@@ -143,8 +143,11 @@ Details:
   (match the key, land on the 5th, or leave) but it's always your call.
 - **Downloads** – the build waits until every file is on this Mac; the service's
   files are kept available offline.
-- **ProPresenter playlist export** – a presentation per Planning Center item
-  (songs in that service's arrangement, a blank-slide placeholder for the rest).
+- **ProPresenter playlist export** – `<service>.proplaylist` next to the set: one
+  item per Planning Center item except headers, in plan order (so note 18's
+  velocity = item number). Songs are copies of their .pro with the service's
+  arrangement selected; other items are one-slide blank placeholders. Songs
+  without lyric timing go in as their raw .pro.
 
 ## Settings
 
