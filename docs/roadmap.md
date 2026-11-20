@@ -39,6 +39,17 @@ Built in this order so each step is useful on its own.
 - Production tracks: LTC, video, trigger enables, ProPresenter item cues.
 - Pads and gaps.
 
+## 2b. Lyrics engine
+
+- [x] Song lyrics stored per section (`lyrics.json`), read from existing cue
+      tracks (`lyrics-import`).
+- [x] Lyrics laid into arrangements and services; ProPresenter files with a
+      matching arrangement, cues numbered straight through.
+- [x] ProPresenter Items track (note 18 per plan item).
+- [ ] ProPresenter playlist export in plan order.
+- [ ] CCLI imports: section matching, first-pass timing, 2-line versions.
+- [ ] Read lyric edits made in Live back into the song.
+
 ## 3. The app
 
 - Mac desktop app around the engine: Library, Song editor, Services, Settings.

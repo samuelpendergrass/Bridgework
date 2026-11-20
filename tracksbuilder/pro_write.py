@@ -104,18 +104,47 @@ def rebuild_arrangement(pro: bytes, cue_velocities: Sequence[str], new_name: str
         for k in range(len(ids)):
             slots.append((gi, gu, k, len(ids)))
 
-    # Split the cue sequence into runs of consecutive slides within one group
-    runs: List[dict] = []
+    pairs = []
     for vel in cue_velocities:
         n = int(float(vel))
         if not 1 <= n <= len(slots):
             raise ValueError(f"cue velocity {vel} is outside the arrangement ({len(slots)} slides)")
-        gi, gu, k, size = slots[n - 1]
+        _, gu, k, _ = slots[n - 1]
+        pairs.append((gu, k))
+    return rebuild_from_slides(pro, pairs, new_name)
+
+
+def rebuild_from_slides(pro: bytes, slides: Sequence[Tuple[str, int]], new_name: str) -> Result:
+    """Add (and select) an arrangement that lists exactly these slides in this
+    order: (group uuid, slide index in group). Whole groups are reused; partial
+    runs become new "(part)" groups with copies of those slides."""
+    top = parse(pro)
+    group_entries: Dict[str, List[Field]] = {}
+    for f, _, v in top:
+        if f == 12:
+            entry = parse(v)
+            group_entries[_uuid_of(first(parse(first(entry, 1)), 1))] = entry
+    cues_raw: Dict[str, bytes] = {_uuid_of(first(parse(v), 1)): v for f, _, v in top if f == 13}
+    arrangements = [parse(v) for f, _, v in top if f == 11]
+    selected = _uuid_of(first(top, 10)) if first(top, 10) else None
+    base_arr = next((a for a in arrangements if _uuid_of(first(a, 1)) == selected), arrangements[0] if arrangements else None)
+
+    def group_name(entry):
+        return first(parse(first(entry, 1)), 2).decode()
+
+    def cue_ids(entry):
+        return [_uuid_of(v) for f, _, v in entry if f == 2]
+
+    runs: List[dict] = []
+    for gu, k in slides:
+        if gu not in group_entries:
+            raise ValueError(f"slide group {gu} isn't in this ProPresenter file")
+        size = len(cue_ids(group_entries[gu]))
         last = runs[-1] if runs else None
         if last and last["gu"] == gu and k == last["last"] + 1:
             last["last"] = k
         else:
-            runs.append({"gi": gi, "gu": gu, "first": k, "last": k, "size": size})
+            runs.append({"gu": gu, "first": k, "last": k, "size": size})
 
     # Turn runs into arrangement groups; consecutive partial runs become one new group
     new_groups: List[bytes] = []
@@ -172,12 +201,14 @@ def rebuild_arrangement(pro: bytes, cue_velocities: Sequence[str], new_name: str
     flush_partial()
 
     slide_count = sum(s[1] for s in sections)
-    if slide_count != len(cue_velocities):
+    if slide_count != len(slides):
         raise AssertionError("internal error: slide count doesn't match cue count")
 
     arr_id = _new_uuid()
     arr_fields = []
     wrote_groups = False
+    if base_arr is None:   # a file with no arrangements yet (straight from CCLI)
+        base_arr = [(1, 2, b""), (2, 2, b""), (3, 2, b"")]
     for f, w, v in base_arr:
         if f == 1:
             arr_fields.append((1, 2, _uuid_msg(arr_id)))
@@ -193,6 +224,8 @@ def rebuild_arrangement(pro: bytes, cue_velocities: Sequence[str], new_name: str
 
     # Insert the new pieces after the last existing field of each kind; select the new arrangement
     last_index = {f: i for i, (f, _, _) in enumerate(top)}
+    if 10 not in last_index or 11 not in last_index:
+        raise ValueError("ProPresenter files without an arrangement aren't supported yet")
     out: List[Field] = []
     for i, (f, w, v) in enumerate(top):
         out.append((f, w, _uuid_msg(arr_id)) if f == 10 else (f, w, v))

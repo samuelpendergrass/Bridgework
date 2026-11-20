@@ -68,6 +68,20 @@ in this arrangement").
 - Only the chosen lyrics track (1 Line or 2 Line) goes in the service set.
 - Lyric sources: ProPresenter .pro (default), text file with delimiter presets,
   or typed.
+- **Song lyrics** live in `<song>/Tracks Builder/lyrics.json`: every cue is
+  stored against the section it's sung in, with its offset from that section's
+  downbeat (negative = pickup). Any arrangement or service lays each section's
+  cues wherever that section lands. Versions: "1 Line", "2 Line", or a single
+  "Lyrics" when a song has one .pro.
+- **Where timing comes from**: existing hand-made cue tracks (`lyrics-import`
+  finds the cue track, the .pro and the arrangement it was made for); new songs:
+  match CCLI blocks to sections (drag in the app), then **tap along once**,
+  quantized to the grid (1/4 or 1/8 note, a setting). 2-line cues are every
+  other 1-line cue.
+- **Services**: one `+LYRICS` track (`--lyrics "1 Line"|"2 Line"`); each song's
+  cues number from 1 in its own presentation; a "ProPresenter Items" track plays
+  note 18 at every plan item (velocity = playlist position) so ProPresenter is
+  on the right song. A song's cues never cross into the next song.
 
 ## Custom tracks
 
