@@ -51,6 +51,10 @@ in this arrangement").
   - **note 19** – trigger slide, **velocity = slide position in the selected
     ProPresenter arrangement** (1 = first slide).
   - **note 18** – trigger playlist item, velocity = position in the playlist.
+- At every cut in an arrangement the **Guide switches one bar early**, so its
+  spoken cue announces the section you're jumping to. Lyrics will need the same
+  care: a cue sung as a pickup just before a cut belongs to the next section
+  (check when lyrics are placed into arrangements).
 - Each Live arrangement gets a ProPresenter arrangement in exactly the same
   order (every repeat listed). Cues are numbered 1, 2, 3 … straight through so
   ProPresenter's Next slide is always correct if tracks stop.
