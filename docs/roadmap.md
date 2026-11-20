@@ -30,6 +30,10 @@ Built in this order so each step is useful on its own.
 
 ## 2. Service builder (command line)
 
+- [x] `pc-build-service`: songs in plan order and arrangement, shared Click /
+      Guide / Sections / Lyrics, tempo steps, keys, locators and STOPs.
+- [ ] Open the first service set in Live.
+
 - Read a Planning Center plan (service order, keys, BPM).
 - Stack songs, locators, tempo automation, transposition.
 - Production tracks: LTC, video, trigger enables, ProPresenter item cues.

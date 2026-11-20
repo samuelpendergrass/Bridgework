@@ -101,8 +101,16 @@ Track order, top to bottom:
 
 Details:
 
+- **Where it's saved** – `Tracks/Services/<date> <service type> - <plan title> vN.als`
+  (named from Planning Center). Audio stays in the Library, referenced relative
+  to the set (Services and Library are side by side).
+- **Flow** – songs with no Planning Center header between them roll straight
+  through (1-bar gap). A header between songs, or a non-song item, ends the run
+  with a STOP. Each non-song item gets a `[nosong]` locator, 4 bars and a STOP.
+- **Warping** – Complex Pro for all audio.
 - **Tempo** – automation per song; BPM editable per service (warn over ±8%).
-- **Keys** – transposition from the plan key vs. the library key.
+- **Keys** – transposition from the plan key vs. the library key, by the
+  smallest move (−5 to +6). Click and Guide are never pitched.
 - **Gaps** – default 1 bar between songs, nudged in ⅛ ¼ ½ 1 2 bar steps.
 - **Pads** – same-key transitions: start 2 bars before the previous song ends,
   slow fade in/out. Key-change transitions: start when the previous song ends

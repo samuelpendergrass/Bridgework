@@ -225,3 +225,12 @@ def plan_items(client: Client, service_type_id: str, plan_id: str) -> List[Item]
         it.key = a.get("key_name") or it.key
         items.append(it)
     return items
+
+
+def plan_info(client: Client, service_type_id: str, plan_id: str) -> Tuple[str, Plan]:
+    """(service type name, plan)."""
+    st = client.get(f"/service_types/{service_type_id}")["data"]["attributes"].get("name", "")
+    r = client.get(f"/service_types/{service_type_id}/plans/{plan_id}")["data"]
+    a = r["attributes"]
+    return st, Plan(r["id"], service_type_id, a.get("title") or "", a.get("dates") or "",
+                    a.get("sort_date") or "", a.get("series_title") or "")

@@ -56,6 +56,9 @@ RULES: List[Tuple[str, Optional[str], bool]] = [
     (r"key|synth|pad|organ", "Pad Keys", True),
 ]
 
+# Live's warp modes: 0 Beats, 1 Tones, 2 Texture, 3 Re-Pitch, 4 Complex, 6 Complex Pro
+WARP_MODE = 6  # Complex Pro
+
 SEND_ON = "1"
 SEND_OFF = "0.0003162277571"
 
@@ -314,13 +317,25 @@ def _insert_arranger_clips(body: str, clips: str) -> str:
     return body[:m.start(2)] + "<Events>\n" + clips + "\n</Events>" + body[m.end(2):]
 
 
-def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None) -> str:
+@dataclass
+class FileLocation:
+    """Where a clip's audio lives. Song sets sit inside the song folder (a Live
+    project), so paths are project-relative. Service sets sit elsewhere and use
+    a path relative to the set file, plus the full path as a fallback."""
+    relative: str
+    relative_type: int = 3      # 3 = relative to the Live project, 1 = relative to the set file
+    absolute: str = ""
+
+
+def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
+                offset: float = 0.0, transpose: int = 0, location: FileLocation = None) -> str:
     """An arrangement clip playing `region` of the stem, warped straight at the song tempo.
     Laid out the way Live writes a split clip: the clip's beat 0 is the region start."""
     c = _skeleton("audio_clip.xml")
     total = song.length
     region = region or Placement(stem.name, 0.0, total, 0.0)
-    s0, length, dst = region.src_start, region.src_end - region.src_start, region.dst_start
+    s0, length, dst = region.src_start, region.src_end - region.src_start, region.dst_start + offset
+    location = location or FileLocation("MultiTracks/" + stem.file)
     spb = 60 / song.bpm  # seconds per beat
     values = {
         "CurrentStart": dst, "CurrentEnd": dst + length, "LoopStart": 0, "LoopEnd": length,
@@ -332,7 +347,11 @@ def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None) 
     c = re.sub(r'<LoopOn Value="[^"]*" />', '<LoopOn Value="false" />', c, count=1)
     name = stem.name if region.src_start == 0 and region.src_end >= total else region.name
     c = re.sub(r'<Name Value="[^"]*" />', f"<Name Value={quoteattr(name)} />", c, count=1)
-    c = re.sub(r'<RelativePath Value="[^"]*" />', f"<RelativePath Value={quoteattr('MultiTracks/' + stem.file)} />", c)
+    c = re.sub(r'<RelativePathType Value="\d+" />', f'<RelativePathType Value="{location.relative_type}" />', c)
+    c = re.sub(r'<RelativePath Value="[^"]*" />', f"<RelativePath Value={quoteattr(location.relative)} />", c)
+    c = re.sub(r'<Path Value="[^"]*" />', f"<Path Value={quoteattr(location.absolute)} />", c)
+    c = re.sub(r'<WarpMode Value="\d+" />', f'<WarpMode Value="{WARP_MODE}" />', c)
+    c = re.sub(r'<PitchCoarse Value="[^"]*" />', f'<PitchCoarse Value="{transpose}" />', c)
     c = re.sub(r'<OriginalFileSize Value="\d+" />', f'<OriginalFileSize Value="{stem.size}" />', c)
     c = re.sub(r'<OriginalCrc Value="\d+" />', '<OriginalCrc Value="0" />', c)
     c = re.sub(r'<DefaultDuration Value="\d+" />', f'<DefaultDuration Value="{stem.frames}" />', c)
