@@ -41,8 +41,9 @@ in this arrangement").
 - Waveform per stem with play / scrub / solo to check routing by ear.
 - **Reference track**: optional .wav/.aif/.mp3, auto-synced to the stems
   (offset, or warp if it's a different version), with nudge.
-- **AbleSet Sections track**: copy the guide's section clips; **Count In** stays
-  at bar 1 and runs until the Intro; every other section shifts one bar right.
+- **AbleSet Sections track**: one clip per section on its real downbeat (the
+  MultiTracks section markers); **Count In** runs from bar 1 to the first
+  section. The Guide is what runs a bar ahead (its cue is in the bar before).
   Section labels can be corrected before building.
 
 ## Lyrics and ProPresenter
@@ -101,9 +102,20 @@ Track order, top to bottom:
 
 Details:
 
+- **Where it's saved** – `Tracks/Services/<date> <service type> - <plan title> vN.als`
+  (named from Planning Center). Audio stays in the Library, referenced relative
+  to the set (Services and Library are side by side).
+- **Flow** – songs with no Planning Center header between them roll straight
+  through (1-bar gap). A header between songs, or a non-song item, ends the run
+  with a STOP. Each non-song item gets a `[nosong]` locator, 4 bars and a STOP.
+- **Warping** – Complex Pro for all audio.
 - **Tempo** – automation per song; BPM editable per service (warn over ±8%).
-- **Keys** – transposition from the plan key vs. the library key.
-- **Gaps** – default 1 bar between songs, nudged in ⅛ ¼ ½ 1 2 bar steps.
+- **Keys** – transposition from the plan key vs. the library key, by the
+  smallest move (−5 to +6). Click and Guide are never pitched.
+- **Gaps** – measured from where the song really ends (the downbeat of its
+  Ending section, where the click stops), not the end of the files. Default
+  1 bar; negative overlaps the next song's Count In. Nudged in ⅛ ¼ ½ 1 2 bar
+  steps. The ending's ring-out keeps playing under the next Count In.
 - **Pads** – same-key transitions: start 2 bars before the previous song ends,
   slow fade in/out. Key-change transitions: start when the previous song ends
   (never earlier). Both continue into the next song (default +2 bars, or to the

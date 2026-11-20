@@ -5,7 +5,7 @@ import argparse
 import re
 from pathlib import Path
 
-from . import als, arrange, lyrics, planning_center as pc, pro_write, song_import
+from . import als, arrange, lyrics, planning_center as pc, pro_write, service, song_import
 from .propresenter import read_presentation
 
 
@@ -151,6 +151,57 @@ def cmd_pc_build_songs(args: argparse.Namespace) -> None:
             print(f"SKIPPED {it.title}: {e}")
 
 
+def _gaps(values) -> dict:
+    out = {}
+    for v in values or []:
+        title, _, bars = v.rpartition("=")
+        try:
+            out[title.strip()] = float(bars)
+        except ValueError:
+            raise SystemExit(f'--gap-before needs "Song title=bars", got {v!r}')
+    return out
+
+
+def build_service(items, library: Path, template: Path, services: Path, name: str, routes=None,
+                  dry_run=False, gap: float = service.GAP_BARS, gap_before=None) -> Path:
+    layout = service.lay_out(items, lambda title: find_song_folder(library, title), _overrides(routes),
+                             gap, _gaps(gap_before))
+    print(name)
+    locs = {t: n for t, n in layout.locators}
+    for t, n in layout.locators:
+        print(f"  bar {t / service.BAR + 1:6g}  {n}")
+    print()
+    for ps in layout.songs:
+        steps = f"{ps.transpose:+d} semitones" if ps.transpose else "no transpose"
+        print(f"  {ps.label}: {ps.song.key} -> {ps.item.key or '?'} ({steps}), {ps.song.bpm:g} bpm, "
+              f"bars {ps.start / service.BAR + 1:g}-{ps.end / service.BAR + 1:g}"
+              + (f" (rings to {ps.audio_end / service.BAR + 1:g})" if ps.audio_end > ps.end else ""))
+    for n in layout.notes:
+        print("note:", n)
+    if dry_run:
+        return None
+    services.mkdir(parents=True, exist_ok=True)
+    out = _next_version(services, name)
+    als.write_als(out, service.build(layout, template, out))
+    print(f"wrote {out}")
+    return out
+
+
+def cmd_pc_build_service(args: argparse.Namespace) -> None:
+    client = pc.Client()
+    st_name, plan = pc.plan_info(client, args.service_type, args.plan)
+    items = [service.PlanItem(i.kind, i.title, i.arrangement, i.key, i.sequence)
+             for i in pc.plan_items(client, args.service_type, args.plan)]
+    library = Path(args.library)
+    services = Path(args.services) if args.services else library.parent / "Services"
+    name = service.file_name(plan.sort_date[:10], st_name, plan.title or plan.dates)
+    try:
+        build_service(items, library, Path(args.template), services, name, args.route, args.dry_run,
+                      args.gap, args.gap_before)
+    except (LookupError, arrange.SectionNotFound) as e:
+        raise SystemExit(str(e))
+
+
 def cmd_pc_login(args: argparse.Namespace) -> None:
     import getpass
     print("Create a Personal Access Token at https://api.planningcenteronline.com/personal_access_tokens")
@@ -237,6 +288,19 @@ def main(argv=None) -> None:
     q.add_argument("--route", action="append", metavar='"STEM=AUX"')
     q.add_argument("--dry-run", action="store_true")
     q.set_defaults(func=cmd_pc_build_songs)
+    q = sub.add_parser("pc-build-service", help="build the Live set for a whole Planning Center plan")
+    q.add_argument("service_type")
+    q.add_argument("plan")
+    q.add_argument("library", help="the Library folder (one folder per song)")
+    q.add_argument("template", help="Template.als")
+    q.add_argument("--services", help="where to save the set (default: Services next to Library)")
+    q.add_argument("--gap", type=float, default=service.GAP_BARS,
+                   help="bars between a song's end and the next song's Count In (negative overlaps; default 1)")
+    q.add_argument("--gap-before", action="append", metavar='"SONG=BARS"',
+                   help='gap before one song, e.g. "Who Else (Live)=-2" (repeatable)')
+    q.add_argument("--route", action="append", metavar='"STEM=AUX"')
+    q.add_argument("--dry-run", action="store_true")
+    q.set_defaults(func=cmd_pc_build_service)
     q = sub.add_parser("pc-plan", help="show a plan's service order (songs, keys, BPM, arrangements)")
     q.add_argument("service_type")
     q.add_argument("plan")

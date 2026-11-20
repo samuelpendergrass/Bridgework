@@ -167,8 +167,8 @@ def test_song_import_rules():
         "Click Track": "Click", "Guide": "Guide", "Drums (Live)": None, "Bass": None,
         "Synth Bass": "Bass Synth", "Ag Group": None, "EG 1": "Rhythm Electric", "Keys 1": "Pad Keys",
         "Arps": "Lead Keys", "Piano": "Piano", "Choir 2": "Background Vocals", "Perc": "Percussion"}
-    # Count In stays at bar 1 up to the (shifted) Intro; everything else moves one bar
-    assert si.sections_for_ableset(song) == [("Count In", 0, 12), ("Intro", 12, 28), ("Verse 1", 28, 44)]
+    # Sections sit on the real downbeats: Count In up to the Intro, then each section
+    assert si.sections_for_ableset(song) == [("Count In", 0, 8), ("Intro", 8, 24), ("Verse 1", 24, 40)]
     assert si._folder_info(Path("Center (Live)-Church Moments-Ab-66.00bpm")) == ("Center", "Ab", 66.0)
 
 
@@ -256,3 +256,44 @@ def test_arrangement_matching_keeps_cuts_low():
     import pytest
     with pytest.raises(arrange.SectionNotFound):
         arrange.place(song, ["Tag"])
+
+
+def test_service_layout_and_keys():
+    from tracksbuilder import service
+    from tracksbuilder import song_import as si
+    assert service.transpose_steps("Ab", "C") == 4
+    assert service.transpose_steps("Gb", "F") == -1
+    assert service.transpose_steps("Ab", "A") == 1
+    assert service.transpose_steps("C", "F#") == 6
+
+    def fake_song(folder):
+        secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("", 40)]
+        return si.Song(Path(folder), str(folder), "C", 70.0, 4, [], secs, length=40)
+
+    import tracksbuilder.service as svc
+    real = svc.si.read_multitracks
+    svc.si.read_multitracks = fake_song
+    try:
+        P = service.PlanItem
+        layout = service.lay_out([P("item", "Video"), P("header", "WORSHIP"), P("song", "A", key="D"),
+                                  P("song", "B", key="C"), P("header", "HOST"), P("song", "C")], lambda t: t)
+    finally:
+        svc.si.read_multitracks = real
+    # video 4 bars + STOP; A at bar 6; B one bar after A; header before C -> STOP, then C
+    assert layout.locators == [(0, "Video [nosong]"), (16, "STOP"), (20, "A"), (64, "B"), (104, "STOP"), (108, "C"),
+                               (148, "STOP")]
+    assert [s.transpose for s in layout.songs] == [2, 0, 0]
+
+    # the song's audio rings on 2 bars past its end marker: spacing follows the end
+    # marker, a STOP waits for the ring-out, and a negative gap overlaps the songs
+    def ringing_song(folder):
+        song = fake_song(folder)
+        song.length = 48
+        return song
+    svc.si.read_multitracks = ringing_song
+    try:
+        layout = service.lay_out([P("song", "A"), P("song", "B")], lambda t: t, gap_before={"B": -2})
+    finally:
+        svc.si.read_multitracks = real
+    assert layout.locators == [(0, "A"), (32, "B"), (80, "STOP")]
+    assert layout.songs[0].placements[-1].tail == 8

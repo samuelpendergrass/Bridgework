@@ -84,6 +84,12 @@ Each song goes to `<song>/Tracks Builder/<Song> - <Arrangement> vN.als`. The
 song's sections are matched to the arrangement's section order, using the
 copies that keep cut points to a minimum.
 
+To build the whole service set (saved in `Services` next to `Library`):
+
+```
+python3 -m tracksbuilder pc-build-service <service type> <plan> "Library" "Template/Template.als"
+```
+
 ## Tests
 
 ```
