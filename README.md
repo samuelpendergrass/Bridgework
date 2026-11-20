@@ -44,6 +44,21 @@ same order as the cues (blanks in the middle included), and renumber the cues
 only part of a section, a small "(part)" group is added. The original
 arrangements and slides are left as they are.
 
+Import a song straight from a MultiTracks download. The download stays as it
+is; the new set goes in a `Tracks Builder` folder inside the song folder:
+
+```
+python3 -m tracksbuilder import-song \
+  "Library/Another Like You (Live)-We Must Respond-Ab-69.50bpm" \
+  "Template/Template.als" \
+  --route "EG 1=Rhythm Electric" --route "Keys 1=Lead Keys"
+```
+
+Stems are sent to the aux returns by name (drums, bass and acoustic stay in the
+set but aren't routed). EG and Keys stems are flagged to check, since they're
+lead/rhythm and lead/pads song by song; `--route` sets them. Add `--dry-run` to
+see the routing and sections without writing anything.
+
 ## Tests
 
 ```
