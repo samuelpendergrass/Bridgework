@@ -172,9 +172,11 @@ class Placement:
     src_start: float
     src_end: float
     dst_start: float
+    tail: float = 0.0   # audio that rings on after the song ends (last section only)
 
     @property
     def dst_end(self) -> float:
+        """Where the section (and, for the last one, the song) really ends."""
         return self.dst_start + self.src_end - self.src_start
 
 
@@ -182,10 +184,18 @@ def is_count_in(name: str) -> bool:
     return bool(re.match(r"count", name, re.I))
 
 
+def song_end(song: Song) -> float:
+    """Where the music ends: the end marker after the last section if there is
+    one, otherwise the end of the audio."""
+    named = [s.time for s in song.sections if s.name]
+    marks = [s.time for s in song.sections if not s.name and (not named or s.time > max(named))]
+    return min(marks) if marks else song.length
+
+
 def source_sections(song: Song) -> List[Tuple[str, float, float]]:
-    """The song's sections as (name, start, end); the last runs to the end of the audio."""
+    """The song's sections as (name, start, end); the last ends where the music ends."""
     named = [s for s in song.sections if s.name]
-    end = max([s.time for s in song.sections if not s.name] + [song.length])
+    end = song_end(song)
     if not named:
         return [(song.title, 0.0, end)]
     out = [(s.name, s.time, named[i + 1].time if i + 1 < len(named) else end) for i, s in enumerate(named)]
@@ -194,23 +204,24 @@ def source_sections(song: Song) -> List[Tuple[str, float, float]]:
     return out
 
 
+def add_tail(song: Song, placements: List[Placement]) -> List[Placement]:
+    """Let the audio ring on after the last section if it's the song's real ending."""
+    if placements and abs(placements[-1].src_end - song_end(song)) < 1e-6:
+        placements[-1].tail = max(0.0, song.length - placements[-1].src_end)
+    return placements
+
+
 def straight_through(song: Song) -> List[Placement]:
-    return [Placement(n, a, b, a) for n, a, b in source_sections(song)]
+    return add_tail(song, [Placement(n, a, b, a) for n, a, b in source_sections(song)])
 
 
 def sections_for_ableset(song: Song, placements: List[Placement] = None) -> List[Tuple[str, float, float]]:
-    """(name, start, end) in beats. Count In runs from bar 1 to the Intro;
-    every other section moves one bar later (AbleSet reads the bar before)."""
-    bar = song.numerator
+    """(name, start, end) in beats, on the real section downbeats: Count In from
+    bar 1 to the first section, then each section where it starts. (The Guide is
+    what runs a bar ahead, so its cue lands in the bar before each section.)"""
     placements = placements if placements is not None else straight_through(song)
-    out = []
-    for i, p in enumerate(placements):
-        nxt = placements[i + 1].dst_start + bar if i + 1 < len(placements) else p.dst_end + bar
-        if i == 0 and is_count_in(p.name):
-            out.append(("Count In", 0.0, nxt))
-        else:
-            out.append((p.name, p.dst_start + bar, nxt))
-    return out
+    return [("Count In" if i == 0 and is_count_in(p.name) else p.name, p.dst_start, p.dst_end)
+            for i, p in enumerate(placements)]
 
 
 def audio_regions(placements: List[Placement]) -> List[Placement]:
@@ -223,6 +234,8 @@ def audio_regions(placements: List[Placement]) -> List[Placement]:
             out[-1] = Placement(last.name, last.src_start, p.src_end, last.dst_start)
         else:
             out.append(Placement(p.name, p.src_start, p.src_end, p.dst_start))
+    if out and placements[-1].tail:
+        out[-1].src_end += placements[-1].tail   # the audio rings on past the end
     return out
 
 
@@ -345,7 +358,7 @@ def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
     for tag, v in values.items():
         c = re.sub(rf'<{tag} Value="[^"]*" />', f'<{tag} Value="{v:.10g}" />', c, count=1)
     c = re.sub(r'<LoopOn Value="[^"]*" />', '<LoopOn Value="false" />', c, count=1)
-    name = stem.name if region.src_start == 0 and region.src_end >= total else region.name
+    name = stem.name
     c = re.sub(r'<Name Value="[^"]*" />', f"<Name Value={quoteattr(name)} />", c, count=1)
     c = re.sub(r'<RelativePathType Value="\d+" />', f'<RelativePathType Value="{location.relative_type}" />', c)
     c = re.sub(r'<RelativePath Value="[^"]*" />', f"<RelativePath Value={quoteattr(location.relative)} />", c)

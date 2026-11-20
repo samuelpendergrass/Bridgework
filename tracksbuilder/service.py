@@ -66,7 +66,22 @@ class PlacedSong:
 
     @property
     def end(self) -> float:
-        return self.start + (self.placements[-1].dst_end if self.placements else 0.0)
+        """Where the song really ends, used for spacing: the downbeat of its Ending
+        section (the final hit, where the click stops), or the end of its last
+        section if it doesn't finish on an Ending."""
+        if not self.placements:
+            return self.start
+        last = self.placements[-1]
+        if re.match(r"(ending|outro|end)\b", arrange.normalize(last.name)):
+            return self.start + last.dst_start
+        return self.start + last.dst_end
+
+    @property
+    def audio_end(self) -> float:
+        """Where its audio stops ringing."""
+        if not self.placements:
+            return self.start
+        return self.start + self.placements[-1].dst_end + self.placements[-1].tail
 
     @property
     def title(self) -> str:
@@ -90,18 +105,23 @@ def _next_bar(t: float) -> float:
     return -(-t // BAR) * BAR
 
 
-def lay_out(items: List[PlanItem], find_folder, routes=None) -> Layout:
+def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BARS,
+            gap_before: dict = None) -> Layout:
+    """`gap` is the space in bars between a song's real end and the next song's
+    Count In; negative overlaps them. `gap_before` sets it per song title."""
+    gap_before = {k.lower(): v for k, v in (gap_before or {}).items()}
     songs: List[PlacedSong] = []
     locators: List[Tuple[float, str]] = []
     notes: List[str] = []
     t = 0.0
     last_song_end: Optional[float] = None   # set while songs are rolling
+    last_audio_end: Optional[float] = None
     header_since_song = False
 
     def stop_after_song():
-        nonlocal t, last_song_end
+        nonlocal t, last_song_end, last_audio_end
         if last_song_end is not None:
-            stop = _next_bar(last_song_end)
+            stop = _next_bar(max(last_song_end, last_audio_end))   # let the ending ring out
             locators.append((stop, "STOP"))
             t = stop + BAR
             last_song_end = None
@@ -127,13 +147,14 @@ def lay_out(items: List[PlanItem], find_folder, routes=None) -> Layout:
             if header_since_song:
                 stop_after_song()
             else:
-                t = _next_bar(last_song_end) + GAP_BARS * BAR
+                g = gap_before.get(it.title.lower(), gap)
+                t = _next_bar(last_song_end) + g * BAR
         placements = arrange.place(song, it.sequence)[0] if it.sequence else si.straight_through(song)
         steps = transpose_steps(song.key, it.key)
         placed = PlacedSong(it, song, placements, t, steps)
         songs.append(placed)
         locators.append((t, placed.title))
-        last_song_end = placed.end
+        last_song_end, last_audio_end = placed.end, placed.audio_end
         header_since_song = False
         t = placed.end
     stop_after_song()
@@ -215,13 +236,23 @@ def build(layout: Layout, template: Path, out: Path) -> str:
         body = si._set_sends(body, aux)
         return si._insert_arranger_clips(body, "\n".join(clips))
 
-    def stem_clips(ps: PlacedSong, stem: si.Stem, pitch: bool) -> List[str]:
-        nonlocal clip_id
+    def stem_regions(ps: PlacedSong, stem: si.Stem) -> List[si.Placement]:
         regions = si.audio_regions(ps.placements)
         if re.search(r"guide", stem.name, re.I):
             regions = si.guide_regions(regions, ps.song.numerator)
+        return regions
+
+    def stem_clips(ps: PlacedSong, stem: si.Stem, pitch: bool, until: Optional[float] = None) -> List[str]:
+        """Clips for one song's stem; `until` trims them so a shared track never overlaps itself."""
+        nonlocal clip_id
         clips = []
-        for r in regions:
+        for r in stem_regions(ps, stem):
+            if until is not None:
+                over = ps.start + r.dst_start + (r.src_end - r.src_start) - until
+                if over > 0:
+                    r = si.Placement(r.name, r.src_start, r.src_end - over, r.dst_start)
+                if r.src_end <= r.src_start:
+                    continue
             clips.append(si._audio_clip(stem, ps.song, clip_id, r, ps.start,
                                         ps.transpose if pitch else 0, location(ps, stem)))
             clip_id += 1
@@ -241,16 +272,26 @@ def build(layout: Layout, template: Path, out: Path) -> str:
     # shared tracks
     for word, name, aux in (("click", "Click", "Click"), ("guide", "Guide", "Guide")):
         clips = []
-        for ps in layout.songs:
+        for k, ps in enumerate(layout.songs):
             stem = find(ps, word)
             if stem:
-                clips += stem_clips(ps, stem, pitch=False)
+                nxt = layout.songs[k + 1] if k + 1 < len(layout.songs) else None
+                until = None
+                if nxt:
+                    nstem = find(nxt, word)
+                    until = nxt.start + (stem_regions(nxt, nstem)[0].dst_start if nstem else 0)
+                clips += stem_clips(ps, stem, pitch=False, until=until)
         parts.append(audio_track(name, aux, None, clips))
     sections = template_track("Sections")
     sec_clips = []
-    for ps in layout.songs:
+    for k, ps in enumerate(layout.songs):
+        limit = layout.songs[k + 1].start if k + 1 < len(layout.songs) else None
         for n, a, b in si.sections_for_ableset(ps.song, ps.placements):
-            sec_clips.append(si._midi_clip(n, ps.start + a, ps.start + b, len(sec_clips)))
+            a, b = ps.start + a, ps.start + b
+            if limit is not None:
+                b = min(b, limit)
+            if b > a:
+                sec_clips.append(si._midi_clip(n, a, b, len(sec_clips)))
     parts.append(si._insert_arranger_clips(sections, "\n".join(sec_clips)) if sec_clips else sections)
     lyrics = next((n for n in bodies if "lyric" in n.lower()), None)
     if lyrics:

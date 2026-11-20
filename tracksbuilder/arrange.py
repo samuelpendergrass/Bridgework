@@ -94,7 +94,8 @@ def place(song: Song, sequence: Sequence[str]) -> Tuple[List[Placement], int]:
         out.append(Placement(wanted, a, b, t))
         t += b - a
     cuts = sum(1 for x, y in zip(out, out[1:]) if abs(x.src_end - y.src_start) > 1e-6)
-    return out, cuts
+    from .song_import import add_tail
+    return add_tail(song, out), cuts
 
 
 # --- songs whose download lost its section markers ------------------------------
@@ -153,6 +154,10 @@ def sections_from_sets(folder: Path) -> Tuple[List[Section], str]:
         if (len(clips), named) <= best_score:
             continue
         best_score = (len(clips), named)
-        best = [Section("Count Off" if is_count_in(n) else n, float(t)) for (t, _), n in zip(clips, names)]
+        # A hand-built Guide is split a bar early (its cue is in the bar before each
+        # section), so the sections themselves start one bar after each split.
+        bar = 4.0
+        best = [Section("Count Off", 0.0) if i == 0 and is_count_in(n) else Section(n, float(t) + bar)
+                for i, ((t, _), n) in enumerate(zip(clips, names))]
         source = path.name
     return best, source

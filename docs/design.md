@@ -41,8 +41,9 @@ in this arrangement").
 - Waveform per stem with play / scrub / solo to check routing by ear.
 - **Reference track**: optional .wav/.aif/.mp3, auto-synced to the stems
   (offset, or warp if it's a different version), with nudge.
-- **AbleSet Sections track**: copy the guide's section clips; **Count In** stays
-  at bar 1 and runs until the Intro; every other section shifts one bar right.
+- **AbleSet Sections track**: one clip per section on its real downbeat (the
+  MultiTracks section markers); **Count In** runs from bar 1 to the first
+  section. The Guide is what runs a bar ahead (its cue is in the bar before).
   Section labels can be corrected before building.
 
 ## Lyrics and ProPresenter
@@ -111,7 +112,10 @@ Details:
 - **Tempo** – automation per song; BPM editable per service (warn over ±8%).
 - **Keys** – transposition from the plan key vs. the library key, by the
   smallest move (−5 to +6). Click and Guide are never pitched.
-- **Gaps** – default 1 bar between songs, nudged in ⅛ ¼ ½ 1 2 bar steps.
+- **Gaps** – measured from where the song really ends (the downbeat of its
+  Ending section, where the click stops), not the end of the files. Default
+  1 bar; negative overlaps the next song's Count In. Nudged in ⅛ ¼ ½ 1 2 bar
+  steps. The ending's ring-out keeps playing under the next Count In.
 - **Pads** – same-key transitions: start 2 bars before the previous song ends,
   slow fade in/out. Key-change transitions: start when the previous song ends
   (never earlier). Both continue into the next song (default +2 bars, or to the
