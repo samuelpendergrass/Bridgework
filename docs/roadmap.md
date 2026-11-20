@@ -46,7 +46,8 @@ Built in this order so each step is useful on its own.
 - [x] Lyrics laid into arrangements and services; ProPresenter files with a
       matching arrangement, cues numbered straight through.
 - [x] ProPresenter Items track (note 18 per plan item).
-- [ ] ProPresenter playlist export in plan order.
+- [x] ProPresenter playlist export in plan order (`.proplaylist` next to the
+      service set; songs on their service arrangement, blank placeholders).
 - [ ] CCLI imports: section matching, first-pass timing, 2-line versions.
 - [ ] Read lyric edits made in Live back into the song.
 

@@ -5,7 +5,7 @@ import argparse
 import re
 from pathlib import Path
 
-from . import als, arrange, lyrics, planning_center as pc, pro_write, service, song_import, song_lyrics
+from . import als, arrange, lyrics, planning_center as pc, pro_playlist, pro_write, service, song_import, song_lyrics
 from .propresenter import read_presentation
 
 
@@ -115,7 +115,7 @@ def build_song(folder: Path, template: Path, routes=None, sequence=None, arrange
             continue
         clips[want] = song_lyrics.cue_clips(placed, v.multiline, end)
         pro_out = out.with_name(f"{out.stem} ({v.name}).pro")
-        pro_out.write_bytes(song_lyrics.presentation(song, v, placed, arrangement or "Tracks Builder"))
+        pro_out.write_bytes(song_lyrics.presentation(song, v, placed, arrangement or "Tracks Builder", pro_out.stem).pro)
         warn = f"  (over {song_lyrics.VELOCITY_LIMIT} slides!)" if len(placed) > song_lyrics.VELOCITY_LIMIT else ""
         print(f"lyrics {want}: {len(placed)} cues from {v.name}; wrote {pro_out.name}{warn}")
     if not versions:
@@ -199,7 +199,10 @@ def _gaps(values) -> dict:
 
 
 def build_service(items, library: Path, template: Path, services: Path, name: str, routes=None,
-                  dry_run=False, gap: float = service.GAP_BARS, gap_before=None, lyrics_version="1 Line") -> Path:
+                  dry_run=False, gap: float = service.GAP_BARS, gap_before=None, lyrics_version="1 Line",
+                  propresenter_library: str = None) -> Path:
+    propresenter_library = propresenter_library or (
+        Path.home() / "Documents" / "ProPresenter" / "Libraries" / "Default").as_uri()
     layout = service.lay_out(items, lambda title: find_song_folder(library, title), _overrides(routes),
                              gap, _gaps(gap_before))
     print(name)
@@ -221,18 +224,46 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
     als.write_als(out, service.build(layout, template, out, lyrics_version))
     print(f"wrote {out}")
 
-    # a ProPresenter file per song, with its arrangement for this service selected
+    # ProPresenter: a playlist in plan order (no headers), one presentation per item.
+    # Songs open on the arrangement built for this service; other items are blank placeholders.
     pro_dir = out.with_name(f"{out.stem} ProPresenter")
-    for k, (ps, got) in enumerate(zip(layout.songs, service.lyrics_for(layout, lyrics_version))):
-        if not got:
-            print(f"  lyrics: {ps.label} has none yet")
+    pro_dir.mkdir(exist_ok=True)
+    lyr = dict(zip((id(ps) for ps in layout.songs), service.lyrics_for(layout, lyrics_version)))
+    song_at = {ps.start: ps for ps in layout.songs}
+    from .propresenter import read_presentation
+    candidates = [Path(ps.song.folder) / v.pro for ps in layout.songs for v in song_lyrics.load(ps.song)]
+    blank_source = next((c for c in candidates
+                         if any(g.name == "Blank" for g in read_presentation(c).groups)), None)
+    playlist = []
+    for t, pos, title in layout.items:
+        ps = song_at.get(t) if any(abs(t - s) < 1e-6 for s in song_at) else None
+        if ps is not None:
+            got = lyr.get(id(ps))
+            name = f"{ps.label}"
+            if got:
+                v, placed = got
+                res = song_lyrics.presentation(ps.song, v, placed, ps.item.arrangement or "Service", name)
+                playlist.append(pro_playlist.Item(name, f"{name}.pro", res.pro, res.arrangement_uuid))
+                warn = f"  (over {song_lyrics.VELOCITY_LIMIT} slides!)" if len(placed) > song_lyrics.VELOCITY_LIMIT else ""
+                print(f"  {pos}. {name}: {len(placed)} cues ({v.name}){warn}")
+                continue
+            raw = sorted(Path(ps.song.folder).glob("*.pro"))
+            if raw:
+                playlist.append(pro_playlist.Item(name, f"{name}.pro", pro_write.retitle(raw[0].read_bytes(), name)))
+                print(f"  {pos}. {name}: no lyrics timing yet ({raw[0].name} as is)")
+                continue
+        name = ps.label if ps else title
+        if blank_source is None:
+            print(f"  {pos}. {name}: skipped (no presentation with a Blank slide to copy)")
             continue
-        v, placed = got
-        pro_dir.mkdir(exist_ok=True)
-        pro = pro_dir / f"{ps.label} ({v.name}).pro"
-        pro.write_bytes(song_lyrics.presentation(ps.song, v, placed, ps.item.arrangement or "Service"))
-        warn = f"  (over {song_lyrics.VELOCITY_LIMIT} slides!)" if len(placed) > song_lyrics.VELOCITY_LIMIT else ""
-        print(f"  lyrics: {ps.label}: {len(placed)} cues ({v.name}); wrote {pro.relative_to(services)}{warn}")
+        playlist.append(pro_playlist.Item(name, f"{name}.pro",
+                                          pro_write.blank_presentation(blank_source.read_bytes(), name)))
+        print(f"  {pos}. {name}: blank placeholder")
+    for i in playlist:
+        (pro_dir / i.file_name).write_bytes(i.pro)
+    pl = out.with_suffix(".proplaylist")
+    pro_playlist.write(pl, out.stem, playlist, propresenter_library)
+    print(f"wrote {pl.name} ({len(playlist)} items; ProPresenter files also in {pro_dir.name}/)")
     return out
 
 
@@ -246,7 +277,7 @@ def cmd_pc_build_service(args: argparse.Namespace) -> None:
     name = service.file_name(plan.sort_date[:10], st_name, plan.title or plan.dates)
     try:
         build_service(items, library, Path(args.template), services, name, args.route, args.dry_run,
-                      args.gap, args.gap_before, args.lyrics)
+                      args.gap, args.gap_before, args.lyrics, args.propresenter_library)
     except (LookupError, arrange.SectionNotFound) as e:
         raise SystemExit(str(e))
 
@@ -350,6 +381,8 @@ def main(argv=None) -> None:
     q.add_argument("--services", help="where to save the set (default: Services next to Library)")
     q.add_argument("--gap", type=float, default=service.GAP_BARS,
                    help="bars between a song's end and the next song's Count In (negative overlaps; default 1)")
+    q.add_argument("--propresenter-library", metavar="URL",
+                   help="ProPresenter library folder as a file:// URL (default: ~/Documents/ProPresenter/Libraries/Default)")
     q.add_argument("--lyrics", default="1 Line", choices=["1 Line", "2 Line"],
                    help="which lyrics go in the set (songs with only one version use it)")
     q.add_argument("--gap-before", action="append", metavar='"SONG=BARS"',

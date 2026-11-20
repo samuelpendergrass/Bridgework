@@ -73,6 +73,7 @@ class Run:
 class Result:
     pro: bytes
     arrangement_name: str
+    arrangement_uuid: str
     sections: List[Tuple[str, int, bool]]  # (group name, slide count, is a new partial group)
     slide_count: int
 
@@ -235,4 +236,56 @@ def rebuild_from_slides(pro: bytes, slides: Sequence[Tuple[str, int]], new_name:
             out.extend((12, 2, g) for g in new_groups)
         if i == last_index.get(13):
             out.extend((13, 2, c) for c in new_cues)
-    return Result(encode(out), new_name, sections, slide_count)
+    return Result(encode(out), new_name, arr_id, sections, slide_count)
+
+
+def retitle(pro: bytes, name: str) -> bytes:
+    """Give a presentation a new name and its own id, so it can sit in the
+    ProPresenter library next to the file it was copied from."""
+    out = []
+    for f, w, v in parse(pro):
+        if f == 2:
+            v = _uuid_msg(_new_uuid())
+        elif f == 3:
+            v = name.encode()
+        out.append((f, w, v))
+    return encode(out)
+
+
+def blank_presentation(source: bytes, name: str) -> bytes:
+    """A one-slide blank presentation (a playlist placeholder), made from the
+    blank slide of an existing presentation."""
+    top = parse(source)
+    groups = {}
+    for f, _, v in top:
+        if f == 12:
+            entry = parse(v)
+            groups[first(parse(first(entry, 1)), 2).decode()] = entry
+    cues = {_uuid_of(first(parse(v), 1)): v for f, _, v in top if f == 13}
+    blank = groups.get("Blank")
+    if blank is None:
+        raise ValueError("no Blank group to copy")
+    cue_id = next(_uuid_of(v) for f, _, v in blank if f == 2)
+    raw = cues[cue_id]
+    new_cue = _UUID.sub(lambda m: _new_uuid().encode(), raw)
+    new_cue_id = _uuid_of(first(parse(new_cue), 1))
+    gid, aid = _new_uuid(), _new_uuid()
+    g = parse(first(blank, 1))
+    g = [(f, w, _uuid_msg(gid)) if f == 1 else (f, w, v) for f, w, v in g]
+    group = encode([(1, 2, encode(g)), (2, 2, _uuid_msg(new_cue_id))])
+    arr = encode([(1, 2, _uuid_msg(aid)), (2, 2, b"Placeholder"), (3, 2, _uuid_msg(gid))])
+    out = []
+    for f, w, v in top:
+        if f == 2:
+            out.append((f, w, _uuid_msg(_new_uuid())))
+        elif f == 3:
+            out.append((f, w, name.encode()))
+        elif f == 10:
+            continue
+        elif f in (11, 12, 13, 14):
+            continue
+        else:
+            out.append((f, w, v))
+        if f == 9:
+            out += [(10, 2, _uuid_msg(aid)), (11, 2, arr), (12, 2, group), (13, 2, new_cue)]
+    return encode(out)

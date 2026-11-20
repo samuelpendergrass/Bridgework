@@ -241,8 +241,13 @@ def cue_clips(placed: List[PlacedCue], multiline: bool, end: float, offset: floa
     return clips
 
 
-def presentation(song: si.Song, version: Version, placed: List[PlacedCue], arrangement: str) -> bytes:
+def presentation(song: si.Song, version: Version, placed: List[PlacedCue], arrangement: str,
+                 title: str = None) -> pro_write.Result:
     """A copy of the song's .pro with a new arrangement listing the slides in the
-    order they're cued (selected), so cue n shows slide n."""
+    order they're cued (selected), so cue n shows slide n. With `title`, the copy
+    gets that name and its own id (so it can live next to the original)."""
     pro = (Path(song.folder) / version.pro).read_bytes()
-    return pro_write.rebuild_from_slides(pro, [(pc.cue.group_uuid, pc.cue.slide) for pc in placed], arrangement).pro
+    result = pro_write.rebuild_from_slides(pro, [(pc.cue.group_uuid, pc.cue.slide) for pc in placed], arrangement)
+    if title:
+        result.pro = pro_write.retitle(result.pro, title)
+    return result

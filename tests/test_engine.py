@@ -319,3 +319,25 @@ def test_song_lyrics_pickups_and_placement():
     # Verse then a single Chorus (the later copy, so straight on is not possible -> its own cues)
     assert [round(p.time, 3) for p in placed][:3] == [6, 8, 24]
     assert len(placed) == 5
+
+
+def test_playlist_roundtrip(tmp_path: Path):
+    from tracksbuilder import pro_playlist as pp
+    from tracksbuilder.protobuf import parse, first, all_of
+    items = [pp.Item("Song A", "Song A.pro", b"\x1a\x01A", "11111111-1111-4111-8111-111111111111"),
+             pp.Item("Host", "Host.pro", b"\x1a\x01H")]
+    path = tmp_path / "x.proplaylist"
+    pp.write(path, "Weekend", items, "file:///Users/me/Documents/ProPresenter/Libraries/Default")
+    files = pp.read(path)
+    assert set(files) == {"Song A.pro", "Host.pro", "data"}
+    top = parse(files["data"])
+    assert first(top, 1) == pp.APP_INFO
+    playlist = parse(first(parse(first(parse(first(top, 3)), 12)), 1))
+    assert first(playlist, 2) == b"Weekend"
+    entries = [parse(e) for e in all_of(parse(first(playlist, 13)), 1)]
+    assert [first(e, 2) for e in entries] == [b"Song A", b"Host"]
+    pres = parse(first(entries[0], 4))
+    assert first(parse(first(pres, 2)), 1) == b"11111111-1111-4111-8111-111111111111"
+    doc = parse(first(pres, 1))
+    assert first(doc, 1).endswith(b"/Song%20A.pro")
+    assert first(parse(first(doc, 4)), 2) == b"Libraries/Default/Song A.pro"
