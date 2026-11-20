@@ -175,6 +175,7 @@ def test_song_import_rules():
 def test_ids_renumber_keeps_references():
     from tracksbuilder.song_import import _Ids
     ids = _Ids('<AudioTrack Id="3"><NextPointeeId Value="100" />')
-    out = ids.renumber('<AutomationTarget Id="7" /><Pointee Id="8" /><PointeeId Value="7" />')
-    assert out == '<AutomationTarget Id="100" /><Pointee Id="101" /><PointeeId Value="100" />'
+    out = ids.renumber('<AutomationTarget Id="7" /><Pointee Id="8" /><PointeeId Value="7" /><ControllerTargets.0 Id="9" />')
+    assert out == ('<AutomationTarget Id="100" /><Pointee Id="101" /><PointeeId Value="100" />'
+                   '<ControllerTargets.0 Id="102" />')
     assert ids.track() == 4

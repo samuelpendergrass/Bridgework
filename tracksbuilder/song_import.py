@@ -177,7 +177,8 @@ def sections_for_ableset(song: Song) -> List[Tuple[str, float, float]]:
 class _Ids:
     """Hands out fresh ids so copied tracks never clash with what's in the set."""
 
-    _POINTEE = re.compile(r'(<\w*(?:Target|Pointee)\w* Id=")(\d+)(")')
+    # AutomationTarget, ModulationTarget, Pointee, ControllerTargets.N, ...
+    _POINTEE = re.compile(r'(<[\w.]*(?:Target|Pointee)[\w.]* Id=")(\d+)(")')
 
     def __init__(self, xml: str):
         self.next_pointee = int(re.search(r'<NextPointeeId Value="(\d+)"', xml).group(1))
