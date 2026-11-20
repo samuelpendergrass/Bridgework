@@ -18,7 +18,9 @@ from __future__ import annotations
 import base64
 import json
 import os
+import ssl
 import subprocess
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -68,12 +70,29 @@ def save_credentials(app_id: str, secret: str) -> None:
 
 # --- HTTP ----------------------------------------------------------------------
 
+def _ssl_context() -> ssl.SSLContext:
+    """Python from python.org on a Mac ships without trusted certificates until
+    "Install Certificates.command" is run. Fall back to the Mac's own root
+    certificates so sign-in works either way."""
+    ctx = ssl.create_default_context()
+    if ctx.cert_store_stats().get("x509_ca", 0) == 0 and sys.platform == "darwin":
+        roots = subprocess.run(["security", "find-certificate", "-a", "-p",
+                                "/System/Library/Keychains/SystemRootCertificates.keychain"],
+                               capture_output=True, text=True).stdout
+        if roots:
+            ctx.load_verify_locations(cadata=roots)
+    return ctx
+
+
 class Client:
     def __init__(self, app_id: str = None, secret: str = None, opener=None):
         if not (app_id and secret):
             app_id, secret = load_credentials()
         self._auth = "Basic " + base64.b64encode(f"{app_id}:{secret}".encode()).decode()
-        self._open = opener or urllib.request.urlopen
+        if opener is None:
+            context = _ssl_context()
+            opener = lambda req: urllib.request.urlopen(req, context=context, timeout=30)  # noqa: E731
+        self._open = opener
 
     def get(self, path_or_url: str, **params) -> dict:
         url = path_or_url if path_or_url.startswith("http") else API + path_or_url
@@ -89,6 +108,8 @@ class Client:
                 raise NotSignedIn("Planning Center didn't accept the token (401). Create a new one "
                                   "and run pc-login again.") from e
             raise
+        except urllib.error.URLError as e:
+            raise ConnectionError(f"couldn't reach Planning Center: {e.reason}") from e
 
     def all(self, path: str, **params) -> Iterator[Tuple[dict, Dict[Tuple[str, str], dict]]]:
         """Every record across pages, with the `included` records indexed by (type, id)."""
