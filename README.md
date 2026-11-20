@@ -73,6 +73,17 @@ Token**, Planning Center's sign-in for tools used only by your own church.
    `python3 -m tracksbuilder pc-plan <service type id> <plan id>` shows the
    service order with each song's arrangement, key, BPM and section order.
 
+To build every song in a plan in its Planning Center arrangement (read only;
+nothing is written to Planning Center):
+
+```
+python3 -m tracksbuilder pc-build-songs <service type> <plan> "Library" "Template/Template.als"
+```
+
+Each song goes to `<song>/Tracks Builder/<Song> - <Arrangement> vN.als`. The
+song's sections are matched to the arrangement's section order, using the
+copies that keep cut points to a minimum.
+
 ## Tests
 
 ```

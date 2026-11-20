@@ -19,6 +19,15 @@ Built in this order so each step is useful on its own.
 - [x] Keep the download untouched; write to `<song>/Tracks Builder/`.
 - [ ] **Open the first import in Live** and compare it with a hand-built song.
 
+## 1b. Arrangements from Planning Center
+
+- [x] Lay a song out in a Planning Center arrangement's section order, picking
+      the section copies with the fewest cut points (`import-song --sequence`,
+      `pc-build-songs`).
+- [x] Songs without section markers: read them from a straight-through set in
+      the song folder.
+- [ ] Open the three test arrangements in Live (Amazing, Who Else, Center).
+
 ## 2. Service builder (command line)
 
 - Read a Planning Center plan (service order, keys, BPM).

@@ -131,6 +131,11 @@ def read_multitracks(folder: Path, als_name: str = "MultiTrack.als") -> Song:
     sections.sort(key=lambda s: s.time)
 
     song = Song(folder, title, key, bpm or 120.0, numerator, stems, sections)
+    if not any(s.name for s in sections):
+        from .arrange import sections_from_sets
+        song.sections, source = sections_from_sets(folder)
+        if song.sections:
+            song.notes.append(f"MultiTrack.als has no section markers; using the sections in {source!r}")
     for s in stems:
         path = folder / "MultiTracks" / s.file
         try:
@@ -156,19 +161,64 @@ def route(song: Song, overrides: Dict[str, Optional[str]] = None) -> None:
                 break
 
 
-def sections_for_ableset(song: Song) -> List[Tuple[str, float, float]]:
+@dataclass
+class Placement:
+    """One section of the song placed in the new arrangement (all in beats)."""
+    name: str
+    src_start: float
+    src_end: float
+    dst_start: float
+
+    @property
+    def dst_end(self) -> float:
+        return self.dst_start + self.src_end - self.src_start
+
+
+def is_count_in(name: str) -> bool:
+    return bool(re.match(r"count", name, re.I))
+
+
+def source_sections(song: Song) -> List[Tuple[str, float, float]]:
+    """The song's sections as (name, start, end); the last runs to the end of the audio."""
+    named = [s for s in song.sections if s.name]
+    end = max([s.time for s in song.sections if not s.name] + [song.length])
+    if not named:
+        return [(song.title, 0.0, end)]
+    out = [(s.name, s.time, named[i + 1].time if i + 1 < len(named) else end) for i, s in enumerate(named)]
+    if out[0][1] > 0:
+        out.insert(0, ("Count In", 0.0, out[0][1]))
+    return out
+
+
+def straight_through(song: Song) -> List[Placement]:
+    return [Placement(n, a, b, a) for n, a, b in source_sections(song)]
+
+
+def sections_for_ableset(song: Song, placements: List[Placement] = None) -> List[Tuple[str, float, float]]:
     """(name, start, end) in beats. Count In runs from bar 1 to the Intro;
     every other section moves one bar later (AbleSet reads the bar before)."""
     bar = song.numerator
-    named = [s for s in song.sections if s.name]
-    end_marker = max([s.time for s in song.sections if not s.name] + [song.length])
+    placements = placements if placements is not None else straight_through(song)
     out = []
-    for i, s in enumerate(named):
-        nxt = named[i + 1].time + bar if i + 1 < len(named) else end_marker + bar
-        if i == 0 and re.match(r"count", s.name, re.I):
+    for i, p in enumerate(placements):
+        nxt = placements[i + 1].dst_start + bar if i + 1 < len(placements) else p.dst_end + bar
+        if i == 0 and is_count_in(p.name):
             out.append(("Count In", 0.0, nxt))
         else:
-            out.append((s.name, s.time + bar, nxt))
+            out.append((p.name, p.dst_start + bar, nxt))
+    return out
+
+
+def audio_regions(placements: List[Placement]) -> List[Placement]:
+    """Join placements that continue straight on in the source, so audio is only
+    cut where the arrangement actually jumps."""
+    out: List[Placement] = []
+    for p in placements:
+        last = out[-1] if out else None
+        if last and abs(last.src_end - p.src_start) < 1e-6 and abs(last.dst_end - p.dst_start) < 1e-6:
+            out[-1] = Placement(last.name, last.src_start, p.src_end, last.dst_start)
+        else:
+            out.append(Placement(p.name, p.src_start, p.src_end, p.dst_start))
     return out
 
 
@@ -251,24 +301,35 @@ def _insert_arranger_clips(body: str, clips: str) -> str:
     return body[:m.start(2)] + "<Events>\n" + clips + "\n</Events>" + body[m.end(2):]
 
 
-def _audio_clip(stem: Stem, song: Song, clip_id: int) -> str:
+def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None) -> str:
+    """An arrangement clip playing `region` of the stem, warped straight at the song tempo.
+    Laid out the way Live writes a split clip: the clip's beat 0 is the region start."""
     c = _skeleton("audio_clip.xml")
-    end = f"{song.length:.10g}"
-    seconds = stem.frames / stem.rate if stem.frames else song.length * 60 / song.bpm
-    # warp straight at the song tempo
-    c = re.sub(r'<AudioClip Id="\d+" Time="[^"]*"', f'<AudioClip Id="{clip_id}" Time="0"', c, count=1)
-    for tag in ("CurrentEnd", "LoopEnd", "OutMarker", "HiddenLoopEnd"):
-        c = re.sub(rf'<{tag} Value="[^"]*" />', f'<{tag} Value="{end}" />', c, count=1)
-    c = re.sub(r'<Name Value="[^"]*" />', f"<Name Value={quoteattr(stem.name)} />", c, count=1)
+    total = song.length
+    region = region or Placement(stem.name, 0.0, total, 0.0)
+    s0, length, dst = region.src_start, region.src_end - region.src_start, region.dst_start
+    spb = 60 / song.bpm  # seconds per beat
+    values = {
+        "CurrentStart": dst, "CurrentEnd": dst + length, "LoopStart": 0, "LoopEnd": length,
+        "StartRelative": 0, "OutMarker": total - s0, "HiddenLoopStart": -s0, "HiddenLoopEnd": total - s0,
+    }
+    c = re.sub(r'<AudioClip Id="\d+" Time="[^"]*"', f'<AudioClip Id="{clip_id}" Time="{dst:.10g}"', c, count=1)
+    for tag, v in values.items():
+        c = re.sub(rf'<{tag} Value="[^"]*" />', f'<{tag} Value="{v:.10g}" />', c, count=1)
+    c = re.sub(r'<LoopOn Value="[^"]*" />', '<LoopOn Value="false" />', c, count=1)
+    name = stem.name if region.src_start == 0 and region.src_end >= total else region.name
+    c = re.sub(r'<Name Value="[^"]*" />', f"<Name Value={quoteattr(name)} />", c, count=1)
     c = re.sub(r'<RelativePath Value="[^"]*" />', f"<RelativePath Value={quoteattr('MultiTracks/' + stem.file)} />", c)
     c = re.sub(r'<OriginalFileSize Value="\d+" />', f'<OriginalFileSize Value="{stem.size}" />', c)
     c = re.sub(r'<OriginalCrc Value="\d+" />', '<OriginalCrc Value="0" />', c)
     c = re.sub(r'<DefaultDuration Value="\d+" />', f'<DefaultDuration Value="{stem.frames}" />', c)
     c = re.sub(r'<DefaultSampleRate Value="\d+" />', f'<DefaultSampleRate Value="{stem.rate}" />', c)
-    beat = 0.03125
-    markers = (f'<WarpMarker Id="0" SecTime="0" BeatTime="0" />'
-               f'<WarpMarker Id="1" SecTime="{beat * 60 / song.bpm:.17g}" BeatTime="{beat}" />')
-    c = re.sub(r"<WarpMarkers>.*?</WarpMarkers>", f"<WarpMarkers>{markers}</WarpMarkers>", c, flags=re.S)
+    tick = 0.03125
+    markers = [(0.0, -s0)] if s0 else []
+    markers += [(s0 * spb, 0.0), ((s0 + tick) * spb, tick)]
+    xml_markers = "".join(f'<WarpMarker Id="{i}" SecTime="{sec:.17g}" BeatTime="{beat:.17g}" />'
+                          for i, (sec, beat) in enumerate(markers))
+    c = re.sub(r"<WarpMarkers>.*?</WarpMarkers>", f"<WarpMarkers>{xml_markers}</WarpMarkers>", c, flags=re.S)
     return c
 
 
@@ -316,7 +377,9 @@ def _set_tempo(xml: str, bpm: float, numerator: int) -> str:
     return head + master
 
 
-def build(song: Song, template: Path) -> str:
+def build(song: Song, template: Path, placements: List[Placement] = None, name: str = None) -> str:
+    placements = placements if placements is not None else straight_through(song)
+    regions = audio_regions(placements)
     xml = als.read_als(template)
     ids = _Ids(xml)
     xml = _rename_returns(xml)
@@ -335,7 +398,7 @@ def build(song: Song, template: Path) -> str:
     group_id = ids.track()
     group = _skeleton("group_track.xml")
     group = _set_track_id(ids.renumber(group), group_id)
-    group = _set_name(group, f"{song.title} {song.numerator}/4 {song.bpm:g}bpm")
+    group = _set_name(group, name or f"{song.title} {song.numerator}/4 {song.bpm:g}bpm")
     group = _set_sends(group, None)
     parts = [group]
 
@@ -349,8 +412,11 @@ def build(song: Song, template: Path) -> str:
         body = _set_name(body, stem.name)
         body = _into_group(body, group_id)
         body = _set_sends(body, stem.aux)
-        body = _insert_arranger_clips(body, _audio_clip(stem, song, clip_id))
-        clip_id += 1
+        clips = []
+        for r in regions:
+            clips.append(_audio_clip(stem, song, clip_id, r))
+            clip_id += 1
+        body = _insert_arranger_clips(body, "\n".join(clips))
         return body
 
     def template_track(name: str, new_name: Optional[str] = None, clear: bool = False) -> str:
@@ -369,7 +435,7 @@ def build(song: Song, template: Path) -> str:
         parts.append(audio_track(s))
 
     sections = template_track("Sections", clear=True)
-    clips = "\n".join(_midi_clip(n, a, b, i) for i, (n, a, b) in enumerate(sections_for_ableset(song)))
+    clips = "\n".join(_midi_clip(n, a, b, i) for i, (n, a, b) in enumerate(sections_for_ableset(song, placements)))
     parts.append(_insert_arranger_clips(sections, clips))
 
     for s in rest:

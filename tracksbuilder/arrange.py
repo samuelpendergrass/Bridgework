@@ -1,0 +1,158 @@
+"""Lay a song out in a Planning Center arrangement's section order.
+
+Planning Center gives a sequence like "Intro / Verse 1 / Chorus / Chorus /
+Bridge ...". The MultiTracks download has the song's sections in order (from
+its section markers). We pick, for each name in the sequence, one of the
+song's sections with that name, choosing the copies that keep the audio
+running straight on as much as possible: the fewest cut points. The Count In
+always comes first.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import List, Sequence, Tuple
+
+from . import als
+from .song_import import Placement, Section, Song, is_count_in, source_sections
+
+# Short names people write on guide clips
+ALIASES = {
+    "v": "verse", "vs": "verse", "ch": "chorus", "chor": "chorus", "pc": "pre chorus", "pre": "pre chorus",
+    "prechorus": "pre chorus", "br": "bridge", "brdg": "bridge", "int": "interlude", "inst": "instrumental",
+    "ref": "refrain", "end": "ending", "outro": "ending", "turn": "turnaround", "ta": "turnaround",
+}
+
+
+def normalize(name: str) -> str:
+    n = re.sub(r"[^a-z0-9]+", " ", name.lower()).strip()
+    m = re.match(r"([a-z]+) ?(\d*)$", n)
+    if m and m.group(1) in ALIASES:
+        n = (ALIASES[m.group(1)] + " " + m.group(2)).strip()
+    return n
+
+
+def _base(name: str) -> str:
+    return re.sub(r" \d+$", "", name)
+
+
+class SectionNotFound(ValueError):
+    pass
+
+
+def candidates(wanted: str, names: Sequence[str]) -> List[int]:
+    """Indexes of song sections that can stand in for `wanted`:
+    exact name first, then the same name without a number ("Chorus 1" ~ "Chorus")."""
+    w = normalize(wanted)
+    norm = [normalize(n) for n in names]
+    exact = [i for i, n in enumerate(norm) if n == w]
+    if exact:
+        return exact
+    loose = [i for i, n in enumerate(norm) if _base(n) == _base(w)]
+    if loose:
+        return loose
+    raise SectionNotFound(f"no {wanted!r} section in the song (it has: {', '.join(dict.fromkeys(names))})")
+
+
+def match(sequence: Sequence[str], names: Sequence[str]) -> List[int]:
+    """For each name in `sequence`, the index of the song section to use.
+    Fewest jumps wins; on a tie, prefer moving forward through the song."""
+    cands = [candidates(w, names) for w in sequence]
+    if not cands:
+        return []
+    cost = [{j: (0.0 if j == 0 else 1.0) for j in cands[0]}]
+    back: List[dict] = [{}]
+    for i in range(1, len(cands)):
+        c, b = {}, {}
+        for j in cands[i]:
+            c[j], b[j] = min((cost[-1][k] + (0 if j == k + 1 else 1) + (0.01 if j <= k else 0), k)
+                             for k in cands[i - 1])
+        cost.append(c)
+        back.append(b)
+    j = min(cost[-1], key=lambda k: (cost[-1][k], k))
+    path = [j]
+    for i in range(len(cands) - 1, 0, -1):
+        j = back[i][j]
+        path.append(j)
+    return path[::-1]
+
+
+def place(song: Song, sequence: Sequence[str]) -> Tuple[List[Placement], int]:
+    """Placements for the arrangement, and how many cut points it has."""
+    secs = source_sections(song)
+    count_in = [s for s in secs if is_count_in(s[0])][:1]
+    body = [s for s in secs if not is_count_in(s[0])]
+    seq = [w for w in sequence if not is_count_in(w)]
+    picks = match(seq, [n for n, _, _ in body])
+    out: List[Placement] = []
+    t = 0.0
+    for n, a, b in count_in:
+        out.append(Placement("Count In", a, b, t))
+        t += b - a
+    for wanted, j in zip(seq, picks):
+        _, a, b = body[j]
+        out.append(Placement(wanted, a, b, t))
+        t += b - a
+    cuts = sum(1 for x, y in zip(out, out[1:]) if abs(x.src_end - y.src_start) > 1e-6)
+    return out, cuts
+
+
+# --- songs whose download lost its section markers ------------------------------
+
+def _tempo(xml: str) -> float:
+    m = xml[xml.find("<MasterTrack"):]
+    return float(re.search(r"<Tempo>.*?<Manual Value=\"([\d.]+)\"", m, re.S).group(1))
+
+
+def _source_beat(clip: str, bpm: float):
+    """Where in the audio file (in beats at `bpm`) an arrangement clip starts playing."""
+    start = float(re.search(r'<LoopStart Value="([-\d.e]+)"', clip).group(1))
+    marks = [(float(b), float(t)) for t, b in re.findall(r'<WarpMarker Id="\d+" SecTime="([-\d.e]+)" BeatTime="([-\d.e]+)"', clip)]
+    if len(marks) < 2:
+        return None
+    marks.sort()
+    for (b0, t0), (b1, t1) in zip(marks, marks[1:]):
+        if start <= b1 or (b1, t1) == marks[-1]:
+            sec = t0 + (start - b0) * (t1 - t0) / (b1 - b0)
+            return sec * bpm / 60
+    return None
+
+
+def sections_from_sets(folder: Path) -> Tuple[List[Section], str]:
+    """Read sections from a hand-built set in the song folder: the Guide track's
+    clip boundaries, named from the set's Sections track when they line up."""
+    best: List[Section] = []
+    best_score = (0, False)
+    source = ""
+    for path in sorted(Path(folder).glob("*.als")):
+        try:
+            xml = als.read_als(path)
+            guide = next(t for t in als.tracks(xml) if t.kind == "AudioTrack" and "guide" in t.name.lower())
+        except (StopIteration, OSError, EOFError):
+            continue
+        bpm = _tempo(xml)
+        found = []
+        for m in re.finditer(r'<AudioClip Id="\d+" Time="([\d.]+)">(.*?)</AudioClip>', guide.body(xml), re.S):
+            found.append((m.group(1), _source_beat(m.group(2), bpm), re.search(r'<Name Value="([^"]*)"', m.group(2)).group(1)))
+        # only sets that play the song straight through (clip position = its place in the audio)
+        if not found or any(src is None or abs(float(t) - src) > 0.01 for t, src, _ in found):
+            continue
+        clips = [(t, n) for t, _, n in found]
+        names = [n for _, n in clips]
+        named = False
+        try:
+            sec = next(t for t in als.tracks(xml) if t.kind == "MidiTrack" and t.name.lower() == "sections")
+            sec_names = re.findall(r'<MidiClip Id="\d+" Time="[\d.]+">.*?<Name Value="([^"]*)"', sec.body(xml), re.S)
+            offset = len(names) - len(sec_names)
+            if offset in (0, 1):
+                names = names[:offset] + sec_names
+                named = True
+        except StopIteration:
+            pass
+        # most sections wins; a set whose Sections track names them beats one with only guide labels
+        if (len(clips), named) <= best_score:
+            continue
+        best_score = (len(clips), named)
+        best = [Section("Count Off" if is_count_in(n) else n, float(t)) for (t, _), n in zip(clips, names)]
+        source = path.name
+    return best, source

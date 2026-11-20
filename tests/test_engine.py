@@ -232,3 +232,25 @@ def test_planning_center_is_read_only():
         client._send(urllib.request.Request("https://example.com/"))
     assert sent == []
     assert not any(hasattr(client, m) for m in ("post", "patch", "put", "delete"))
+
+
+def test_arrangement_matching_keeps_cuts_low():
+    from tracksbuilder import arrange
+    from tracksbuilder import song_import as si
+    names = ["Verse 1", "Chorus", "Bridge", "Chorus", "Bridge", "Bridge", "Chorus", "Ending"]
+    secs = [si.Section("Count Off", 0)] + [si.Section(n, 8 + 32 * i) for i, n in enumerate(names)]
+    song = si.Song(Path("x"), "Song", "C", 70, 4, [], secs + [si.Section("", 8 + 32 * len(names))],
+                   length=8 + 32 * len(names))
+    placements, cuts = arrange.place(song, ["Verse 1", "Chorus", "Bridge", "Bridge", "Chorus 2", "Ending"])
+    # Chorus 2 falls back to "Chorus"; the double bridge comes from the later pair
+    assert [(p.name, p.src_start) for p in placements] == [
+        ("Count In", 0), ("Verse 1", 8), ("Chorus", 40), ("Bridge", 136), ("Bridge", 168),
+        ("Chorus 2", 200), ("Ending", 232)]
+    assert cuts == 1
+    assert [p.dst_start for p in placements] == [0, 8, 40, 72, 104, 136, 168]
+    regions = si.audio_regions(placements)
+    assert [(r.src_start, r.src_end, r.dst_start) for r in regions] == [(0, 72, 0), (136, 264, 72)]
+    assert arrange.normalize("CH") == "chorus" and arrange.normalize("V1") == "verse 1"
+    import pytest
+    with pytest.raises(arrange.SectionNotFound):
+        arrange.place(song, ["Tag"])

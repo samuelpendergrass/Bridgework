@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import re
 from pathlib import Path
 
-from . import als, lyrics, planning_center as pc, pro_write, song_import
+from . import als, arrange, lyrics, planning_center as pc, pro_write, song_import
 from .propresenter import read_presentation
 
 
@@ -50,10 +51,9 @@ def cmd_combine_lyrics(args: argparse.Namespace) -> None:
     print(f"wrote {args.out}")
 
 
-def cmd_import_song(args: argparse.Namespace) -> None:
-    song = song_import.read_multitracks(Path(args.folder))
+def _overrides(routes) -> dict:
     overrides = {}
-    for r in args.route or []:
+    for r in routes or []:
         stem, _, aux = r.partition("=")
         aux = aux.strip()
         if aux.lower() in ("", "none", "off"):
@@ -62,26 +62,93 @@ def cmd_import_song(args: argparse.Namespace) -> None:
             overrides[stem.strip()] = aux
         else:
             raise SystemExit(f"unknown aux {aux!r}; choose from: {', '.join(song_import.AUXES)}")
-    song_import.route(song, overrides)
+    return overrides
 
-    print(f"{song.title}  key {song.key}  {song.bpm:g} bpm  {song.length / song.numerator:g} bars")
-    print("Stems:")
-    for s in song.stems:
-        aux = s.aux or "not routed"
-        print(f"  {s.name:<20} -> {aux}" + ("   (check: lead/rhythm or lead/pads)" if s.check else ""))
+
+def _next_version(folder: Path, stem: str) -> Path:
+    n = 1
+    while (folder / f"{stem} v{n}.als").exists():
+        n += 1
+    return folder / f"{stem} v{n}.als"
+
+
+def build_song(folder: Path, template: Path, routes=None, sequence=None, arrangement=None,
+               out: Path = None, dry_run=False, overwrite=False, show_stems=True) -> Path:
+    song = song_import.read_multitracks(folder)
+    song_import.route(song, _overrides(routes))
+    label = f"{song.title} - {arrangement}" if arrangement else song.title
+
+    placements, cuts = (arrange.place(song, sequence) if sequence else (song_import.straight_through(song), 0))
+    length = placements[-1].dst_end if placements else song.length
+    print(f"{label}  key {song.key}  {song.bpm:g} bpm  {length / song.numerator:g} bars"
+          + (f"  ({cuts} cut point{'s' if cuts != 1 else ''})" if sequence else ""))
+    if show_stems:
+        print("Stems:")
+        for s in song.stems:
+            aux = s.aux or "not routed"
+            print(f"  {s.name:<20} -> {aux}" + ("   (check: lead/rhythm or lead/pads)" if s.check else ""))
     print("Sections:")
-    for name, start, end in song_import.sections_for_ableset(song):
-        print(f"  bar {start / song.numerator + 1:5g}  {name}")
+    for p in placements:
+        src = "" if abs(p.src_start - p.dst_start) < 1e-6 else f"   (from bar {p.src_start / song.numerator + 1:g})"
+        print(f"  bar {p.dst_start / song.numerator + 1:5g}  {p.name}{src}")
     for n in song.notes:
         print("note:", n)
-    if args.dry_run:
-        return
-    out = Path(args.out) if args.out else song_import.output_path(song)
-    if out.exists() and not args.overwrite:
+    if dry_run:
+        return None
+    folder_out = Path(folder) / song_import.OUTPUT_FOLDER
+    if out is None:
+        out = _next_version(folder_out, label)
+    elif out.exists() and not overwrite:
         raise SystemExit(f"{out} already exists (use --overwrite)")
     out.parent.mkdir(parents=True, exist_ok=True)
-    als.write_als(out, song_import.build(song, Path(args.template)))
+    group = f"{label} {song.numerator}/4 {song.bpm:g}bpm"
+    als.write_als(out, song_import.build(song, template, placements, group))
     print(f"wrote {out}")
+    return out
+
+
+def cmd_import_song(args: argparse.Namespace) -> None:
+    sequence = [x.strip() for x in args.sequence.split("/")] if args.sequence else None
+    try:
+        build_song(Path(args.folder), Path(args.template), args.route, sequence, args.arrangement,
+                   Path(args.out) if args.out else None, args.dry_run, args.overwrite)
+    except arrange.SectionNotFound as e:
+        raise SystemExit(str(e))
+
+
+def _title_key(title: str) -> str:
+    title = re.sub(r"\([^)]*\)", "", title)
+    return re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()
+
+
+def find_song_folder(library: Path, title: str) -> Path:
+    want = _title_key(title)
+    hits = [d for d in sorted(Path(library).iterdir())
+            if d.is_dir() and (d / "MultiTrack.als").exists()
+            and _title_key(song_import._folder_info(d)[0]) == want]
+    if len(hits) != 1:
+        found = "none" if not hits else ", ".join(h.name for h in hits)
+        raise LookupError(f"{title!r}: expected one matching song folder in the library, found {found}")
+    return hits[0]
+
+
+def cmd_pc_build_songs(args: argparse.Namespace) -> None:
+    items = [i for i in pc.plan_items(pc.Client(), args.service_type, args.plan) if i.is_song]
+    for it in items:
+        print()
+        try:
+            folder = find_song_folder(Path(args.library), it.title)
+        except LookupError as e:
+            print(f"SKIPPED {e}")
+            continue
+        if not it.sequence:
+            print(f"SKIPPED {it.title}: the {it.arrangement!r} arrangement has no section order in Planning Center")
+            continue
+        try:
+            build_song(folder, Path(args.template), args.route, it.sequence, it.arrangement,
+                       dry_run=args.dry_run, show_stems=False)
+        except arrange.SectionNotFound as e:
+            print(f"SKIPPED {it.title}: {e}")
 
 
 def cmd_pc_login(args: argparse.Namespace) -> None:
@@ -148,7 +215,10 @@ def main(argv=None) -> None:
     i.add_argument("template", help="Template.als")
     i.add_argument("--route", action="append", metavar='"STEM=AUX"',
                    help='override a stem\'s aux, e.g. "EG 1=Rhythm Electric" or "Keys 1=none" (repeatable)')
-    i.add_argument("--out", help='output .als (default: "<folder>/Tracks Builder/<Song>.als")')
+    i.add_argument("--sequence", help='section order, e.g. "Intro / Verse 1 / Chorus / Bridge / Ending" '
+                                      "(default: the song straight through)")
+    i.add_argument("--arrangement", help="arrangement name, used in the file and group name")
+    i.add_argument("--out", help='output .als (default: "<folder>/Tracks Builder/<Song> - <Arrangement> vN.als")')
     i.add_argument("--dry-run", action="store_true", help="show routing and sections without writing")
     i.add_argument("--overwrite", action="store_true")
     i.set_defaults(func=cmd_import_song)
@@ -159,6 +229,14 @@ def main(argv=None) -> None:
     q.add_argument("--when", default="future", choices=["future", "past"])
     q.add_argument("--limit", type=int, default=5)
     q.set_defaults(func=cmd_pc_plans)
+    q = sub.add_parser("pc-build-songs", help="build each song in a plan in its Planning Center arrangement")
+    q.add_argument("service_type")
+    q.add_argument("plan")
+    q.add_argument("library", help="the Library folder (one folder per song)")
+    q.add_argument("template", help="Template.als")
+    q.add_argument("--route", action="append", metavar='"STEM=AUX"')
+    q.add_argument("--dry-run", action="store_true")
+    q.set_defaults(func=cmd_pc_build_songs)
     q = sub.add_parser("pc-plan", help="show a plan's service order (songs, keys, BPM, arrangements)")
     q.add_argument("service_type")
     q.add_argument("plan")
