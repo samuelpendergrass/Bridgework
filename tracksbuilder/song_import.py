@@ -119,8 +119,9 @@ def read_multitracks(folder: Path, als_name: str = "MultiTrack.als") -> Song:
         if t.kind != "AudioTrack":
             continue
         body = t.body(xml)
-        f = re.search(r"<FileRef>.*?<Name Value=\"([^\"]+)\"", body, re.S) or \
-            re.search(r"<RelativePath Value=\"(?:[^\"]*/)?([^\"/]+)\"", body)
+        # Live 9+: <RelativePath Value="MultiTracks/x.wav" />; Live 8: <Name> inside <FileRef>
+        f = re.search(r"<RelativePath Value=\"(?:[^\"]*/)?([^\"/]+)\"", body) or \
+            re.search(r"<FileRef>(?:(?!</FileRef>).)*?<Name Value=\"([^\"]+)\"", body, re.S)
         if f:
             stems.append(Stem(t.name, f.group(1)))
 
@@ -219,6 +220,18 @@ def audio_regions(placements: List[Placement]) -> List[Placement]:
             out[-1] = Placement(last.name, last.src_start, p.src_end, last.dst_start)
         else:
             out.append(Placement(p.name, p.src_start, p.src_end, p.dst_start))
+    return out
+
+
+def guide_regions(regions: List[Placement], bar: float) -> List[Placement]:
+    """The guide calls out the next section in the bar before it, so at every cut
+    the guide switches one bar early: you hear the cue for where you're going."""
+    out = [Placement(r.name, r.src_start, r.src_end, r.dst_start) for r in regions]
+    for prev, cur in zip(out, out[1:]):
+        lead = min(bar, cur.src_start, prev.src_end - prev.src_start)
+        prev.src_end -= lead
+        cur.src_start -= lead
+        cur.dst_start -= lead
     return out
 
 
@@ -413,7 +426,8 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         body = _into_group(body, group_id)
         body = _set_sends(body, stem.aux)
         clips = []
-        for r in regions:
+        is_guide = re.search(r"guide", stem.name, re.I) is not None
+        for r in (guide_regions(regions, song.numerator) if is_guide else regions):
             clips.append(_audio_clip(stem, song, clip_id, r))
             clip_id += 1
         body = _insert_arranger_clips(body, "\n".join(clips))

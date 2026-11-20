@@ -250,6 +250,8 @@ def test_arrangement_matching_keeps_cuts_low():
     assert [p.dst_start for p in placements] == [0, 8, 40, 72, 104, 136, 168]
     regions = si.audio_regions(placements)
     assert [(r.src_start, r.src_end, r.dst_start) for r in regions] == [(0, 104, 0), (168, 264, 104)]
+    guide = si.guide_regions(regions, 4)
+    assert [(r.src_start, r.src_end, r.dst_start) for r in guide] == [(0, 100, 0), (164, 264, 100)]
     assert arrange.normalize("CH") == "chorus" and arrange.normalize("V1") == "verse 1"
     import pytest
     with pytest.raises(arrange.SectionNotFound):
