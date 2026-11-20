@@ -11,6 +11,10 @@ Where the token lives (first found wins):
      account = the app id   (see `tracksbuilder pc-login`)
 
 The token is never written to the repo, the library or the shared drive.
+
+READ ONLY: Tracks Builder never changes anything in Planning Center. This
+client can only send GET requests to api.planningcenteronline.com; anything
+else is refused before it leaves the Mac (see _send).
 Only Python's standard library is used.
 """
 from __future__ import annotations
@@ -34,6 +38,10 @@ USER_AGENT = "Tracks Builder (https://github.com/samuelpendergrass/tracks-builde
 
 class NotSignedIn(Exception):
     pass
+
+
+class WriteRefused(Exception):
+    """Raised if any code tries to change something in Planning Center."""
 
 
 # --- credentials --------------------------------------------------------------
@@ -98,10 +106,11 @@ class Client:
         url = path_or_url if path_or_url.startswith("http") else API + path_or_url
         if params:
             url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
-        req = urllib.request.Request(url, headers={"Authorization": self._auth, "User-Agent": USER_AGENT,
-                                                   "Accept": "application/json"})
+        req = urllib.request.Request(url, method="GET",
+                                     headers={"Authorization": self._auth, "User-Agent": USER_AGENT,
+                                              "Accept": "application/json"})
         try:
-            with self._open(req) as resp:
+            with self._send(req) as resp:
                 return json.loads(resp.read().decode())
         except urllib.error.HTTPError as e:
             if e.code == 401:
@@ -110,6 +119,15 @@ class Client:
             raise
         except urllib.error.URLError as e:
             raise ConnectionError(f"couldn't reach Planning Center: {e.reason}") from e
+
+    def _send(self, req: urllib.request.Request):
+        # The one place requests leave the Mac: reads only, and only to Planning Center.
+        if req.get_method() != "GET" or req.data is not None:
+            raise WriteRefused(f"refused {req.get_method()} {req.full_url}: Tracks Builder is read-only "
+                               "in Planning Center")
+        if urllib.parse.urlsplit(req.full_url).hostname != "api.planningcenteronline.com":
+            raise WriteRefused(f"refused request to {req.full_url}: not Planning Center")
+        return self._open(req)
 
     def all(self, path: str, **params) -> Iterator[Tuple[dict, Dict[Tuple[str, str], dict]]]:
         """Every record across pages, with the `included` records indexed by (type, id)."""
