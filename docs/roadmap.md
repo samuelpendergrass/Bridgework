@@ -13,10 +13,11 @@ Built in this order so each step is useful on its own.
 
 ## 1. Song import (command line)
 
-- Copy MultiTracks stems into the template; set aux sends from name rules.
-- Generate the AbleSet Sections track (Count In rule, one-bar shift).
-- Remove locators, set tempo, add empty lyrics tracks.
-- Compare the result against a hand-built song file.
+- [x] Copy MultiTracks stems into the template; set aux sends from name rules.
+- [x] Generate the AbleSet Sections track (Count In rule, one-bar shift).
+- [x] Remove locators, set tempo, add empty lyrics tracks.
+- [x] Keep the download untouched; write to `<song>/Tracks Builder/`.
+- [ ] **Open the first import in Live** and compare it with a hand-built song.
 
 ## 2. Service builder (command line)
 

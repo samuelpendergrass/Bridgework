@@ -18,3 +18,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["tracksbuilder"]
+
+[tool.setuptools.package-data]
+tracksbuilder = ["skeletons/*.xml"]

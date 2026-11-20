@@ -152,3 +152,30 @@ def test_rebuild_arrangement_follows_cue_order(tmp_path: Path):
     assert p.arrangement().name == "Full"
     assert [s.text for s in p.slides()] == ["v1", "v2", "c1", "c2", "", "c2", ""]
     assert len(p.arrangements) == 2  # the original is kept
+
+
+def test_song_import_rules():
+    from tracksbuilder import song_import as si
+    song = si.Song(Path("x"), "Song", "Ab", 70.0, 4,
+                   [si.Stem(n, n + ".wav") for n in
+                    ["Click Track", "Guide", "Drums (Live)", "Bass", "Synth Bass", "Ag Group", "EG 1",
+                     "Keys 1", "Arps", "Piano", "Choir 2", "Perc"]],
+                   [si.Section("Count Off", 0), si.Section("Intro", 8), si.Section("Verse 1", 24),
+                    si.Section("", 40)], length=38)
+    si.route(song, {"EG 1": "Rhythm Electric"})
+    assert {s.name: s.aux for s in song.stems} == {
+        "Click Track": "Click", "Guide": "Guide", "Drums (Live)": None, "Bass": None,
+        "Synth Bass": "Bass Synth", "Ag Group": None, "EG 1": "Rhythm Electric", "Keys 1": "Pad Keys",
+        "Arps": "Lead Keys", "Piano": "Piano", "Choir 2": "Background Vocals", "Perc": "Percussion"}
+    # Count In stays at bar 1 up to the (shifted) Intro; everything else moves one bar
+    assert si.sections_for_ableset(song) == [("Count In", 0, 12), ("Intro", 12, 28), ("Verse 1", 28, 44)]
+    assert si._folder_info(Path("Center (Live)-Church Moments-Ab-66.00bpm")) == ("Center", "Ab", 66.0)
+
+
+def test_ids_renumber_keeps_references():
+    from tracksbuilder.song_import import _Ids
+    ids = _Ids('<AudioTrack Id="3"><NextPointeeId Value="100" />')
+    out = ids.renumber('<AutomationTarget Id="7" /><Pointee Id="8" /><PointeeId Value="7" /><ControllerTargets.0 Id="9" />')
+    assert out == ('<AutomationTarget Id="100" /><Pointee Id="101" /><PointeeId Value="100" />'
+                   '<ControllerTargets.0 Id="102" />')
+    assert ids.track() == 4

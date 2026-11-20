@@ -30,10 +30,14 @@ in this arrangement").
 
 ## Stems & routing
 
+- MultiTracks downloads stay untouched. Everything Tracks Builder writes goes in
+  a `Tracks Builder` folder inside the song folder.
 - Every stem keeps its own track. Stems reach the auxes through **sends** to
   return tracks; aux returns go to interface outputs.
-- Stem → aux by name rules (Settings → Auxes & stem rules). Bass and Reference
-  are never routed by default.
+- Stem → aux by name rules (Settings → Auxes & stem rules). Live instruments
+  (drums, bass, acoustic) and Reference are never routed by default but stay in
+  the set for rehearsal exports. EG and Keys stems are chosen per song (lead or
+  rhythm; lead or pads).
 - Waveform per stem with play / scrub / solo to check routing by ear.
 - **Reference track**: optional .wav/.aif/.mp3, auto-synced to the stems
   (offset, or warp if it's a different version), with nudge.

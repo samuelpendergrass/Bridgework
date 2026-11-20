@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from . import als, lyrics, pro_write
+from . import als, lyrics, pro_write, song_import
 from .propresenter import read_presentation
 
 
@@ -50,6 +50,40 @@ def cmd_combine_lyrics(args: argparse.Namespace) -> None:
     print(f"wrote {args.out}")
 
 
+def cmd_import_song(args: argparse.Namespace) -> None:
+    song = song_import.read_multitracks(Path(args.folder))
+    overrides = {}
+    for r in args.route or []:
+        stem, _, aux = r.partition("=")
+        aux = aux.strip()
+        if aux.lower() in ("", "none", "off"):
+            overrides[stem.strip()] = None
+        elif aux in song_import.AUXES:
+            overrides[stem.strip()] = aux
+        else:
+            raise SystemExit(f"unknown aux {aux!r}; choose from: {', '.join(song_import.AUXES)}")
+    song_import.route(song, overrides)
+
+    print(f"{song.title}  key {song.key}  {song.bpm:g} bpm  {song.length / song.numerator:g} bars")
+    print("Stems:")
+    for s in song.stems:
+        aux = s.aux or "not routed"
+        print(f"  {s.name:<20} -> {aux}" + ("   (check: lead/rhythm or lead/pads)" if s.check else ""))
+    print("Sections:")
+    for name, start, end in song_import.sections_for_ableset(song):
+        print(f"  bar {start / song.numerator + 1:5g}  {name}")
+    for n in song.notes:
+        print("note:", n)
+    if args.dry_run:
+        return
+    out = Path(args.out) if args.out else song_import.output_path(song)
+    if out.exists() and not args.overwrite:
+        raise SystemExit(f"{out} already exists (use --overwrite)")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    als.write_als(out, song_import.build(song, Path(args.template)))
+    print(f"wrote {out}")
+
+
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="tracksbuilder")
     sub = p.add_subparsers(dest="command", required=True)
@@ -72,6 +106,16 @@ def main(argv=None) -> None:
                    help="also write ProPresenter files with a new arrangement that follows the track exactly, "
                         "and renumber the cues 1, 2, 3 ... (saved next to the output .als)")
     c.set_defaults(func=cmd_combine_lyrics)
+
+    i = sub.add_parser("import-song", help="build a song set from a MultiTracks download and the template")
+    i.add_argument("folder", help="the MultiTracks song folder (left untouched)")
+    i.add_argument("template", help="Template.als")
+    i.add_argument("--route", action="append", metavar='"STEM=AUX"',
+                   help='override a stem\'s aux, e.g. "EG 1=Rhythm Electric" or "Keys 1=none" (repeatable)')
+    i.add_argument("--out", help='output .als (default: "<folder>/Tracks Builder/<Song>.als")')
+    i.add_argument("--dry-run", action="store_true", help="show routing and sections without writing")
+    i.add_argument("--overwrite", action="store_true")
+    i.set_defaults(func=cmd_import_song)
 
     args = p.parse_args(argv)
     args.func(args)
