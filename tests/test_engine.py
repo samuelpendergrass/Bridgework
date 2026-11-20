@@ -1,0 +1,124 @@
+"""Tests that run on synthetic data only, so no song files or lyrics live in the repo."""
+import gzip
+from pathlib import Path
+
+from tracksbuilder import als, lyrics
+from tracksbuilder.propresenter import Slide, read_presentation
+from tracksbuilder.protobuf import parse
+from tracksbuilder.rtf import rtf_to_text
+
+
+# --- tiny protobuf encoder, just for building test files -------------------
+
+def _varint(n: int) -> bytes:
+    out = bytearray()
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        if n:
+            out.append(b | 0x80)
+        else:
+            out.append(b)
+            return bytes(out)
+
+
+def msg(*fields) -> bytes:
+    """fields: (number, bytes|str|int)"""
+    out = b""
+    for num, val in fields:
+        if isinstance(val, int):
+            out += _varint(num << 3) + _varint(val)
+        else:
+            if isinstance(val, str):
+                val = val.encode()
+            out += _varint((num << 3) | 2) + _varint(len(val)) + val
+    return out
+
+
+def uuid(s: str) -> bytes:
+    return msg((1, s))
+
+
+def rtf(text: str) -> str:
+    return "{\\rtf1\\ansi{\\fonttbl\\f0 Arial;}{\\colortbl;\\red255\\green255\\blue255;}\\f0 " + text + "}"
+
+
+# --- tests -----------------------------------------------------------------
+
+def test_protobuf_roundtrip():
+    data = msg((1, "abc"), (2, 150))
+    assert parse(data) == [(1, 2, b"abc"), (2, 0, 150)]
+
+
+def test_rtf_text_and_line_breaks():
+    assert rtf_to_text(rtf("First line\\\nSecond line")) == "First line\nSecond line"
+    assert rtf_to_text(rtf("Caf\\'e9")) == "Café"
+
+
+def test_clip_name_formats():
+    assert lyrics.clip_name("one\ntwo", multiline=True) == "one \\ two"
+    assert lyrics.clip_name("one\ntwo", multiline=False) == "one two"
+
+
+def test_read_presentation_orders_slides_by_arrangement(tmp_path: Path):
+    def cue(cid, text):
+        return msg((1, uuid(cid)), (5, msg((1, msg((3, rtf(text)))))))
+
+    pro = msg(
+        (3, "Test Song"),
+        (10, uuid("arr-b")),
+        (11, msg((1, uuid("arr-a")), (2, "Short"), (3, uuid("g-v")))),
+        (11, msg((1, uuid("arr-b")), (2, "Full"), (3, uuid("g-v")), (3, uuid("g-c")), (3, uuid("g-c")))),
+        (12, msg((1, msg((1, uuid("g-v")), (2, "Verse 1"))), (2, uuid("c1")), (2, uuid("c2")))),
+        (12, msg((1, msg((1, uuid("g-c")), (2, "Chorus"))), (2, uuid("c3")))),
+        (13, cue("c1", "verse line one")),
+        (13, cue("c2", "verse line two")),
+        (13, cue("c3", "chorus line")),
+    )
+    path = tmp_path / "song.pro"
+    path.write_bytes(pro)
+
+    p = read_presentation(path)
+    assert p.name == "Test Song"
+    assert [s.text for s in p.slides()] == ["verse line one", "verse line two", "chorus line", "chorus line"]
+    assert [s.group for s in p.slides("Short")] == ["Verse 1", "Verse 1"]
+
+
+TRACK = """<MidiTrack Id="5">
+<Name><EffectiveName Value="cues" /><UserName Value="cues" /></Name>
+<ArrangerAutomation><Events>
+<MidiClip Id="0" Time="0"><CurrentStart Value="0" /><CurrentEnd Value="16" /><Loop><LoopStart Value="0" /><LoopEnd Value="16" /><StartRelative Value="0" /><OutMarker Value="16" /><HiddenLoopStart Value="0" /><HiddenLoopEnd Value="16" /></Loop><Name Value="cues" /><Notes><KeyTracks><KeyTrack Id="0"><Notes><MidiNoteEvent Time="0" Duration="0.25" Velocity="1" OffVelocity="64" NoteId="1" /><MidiNoteEvent Time="8" Duration="0.25" Velocity="2" OffVelocity="64" NoteId="2" /></Notes><MidiKey Value="19" /></KeyTrack></KeyTracks><NoteIdGenerator><NextId Value="3" /></NoteIdGenerator></Notes></MidiClip>
+</Events></ArrangerAutomation>
+</MidiTrack>"""
+
+
+def test_rebuild_track_splits_cues_into_named_clips():
+    slides = [Slide("Verse", "line one"), Slide("Chorus", "line two\nline three")]
+    body, n = lyrics.rebuild_track(TRACK, "Lyrics +LYRICS", slides, multiline=True, end_of_song=16)
+    assert n == 2
+    assert '<EffectiveName Value="Lyrics +LYRICS" />' in body
+    assert '<Name Value="line one" />' in body
+    assert '<Name Value="line two \\ line three" />' in body
+    # second clip starts at the second cue and runs to the end of the song
+    assert '<CurrentStart Value="8" /><CurrentEnd Value="16" />' in body
+    # notes and velocities are untouched
+    assert lyrics.read_cues(body) == [(0.0, "1"), (8.0, "2")]
+
+
+def test_rebuild_track_rejects_velocity_past_arrangement():
+    try:
+        lyrics.rebuild_track(TRACK, "x", [Slide("Verse", "only one")], multiline=False, end_of_song=16)
+    except ValueError as e:
+        assert "velocity 2" in str(e)
+    else:
+        raise AssertionError("expected ValueError")
+
+
+def test_als_roundtrip(tmp_path: Path):
+    xml = "<Ableton><LiveSet><Tracks>" + TRACK + "</Tracks><Locators>\n<Locators />\n</Locators></LiveSet></Ableton>"
+    path = tmp_path / "s.als"
+    als.write_als(path, xml)
+    assert gzip.open(path).read().decode() == xml
+    assert als.read_als(path) == xml
+    assert als.find_track(xml, "cues").kind == "MidiTrack"
+    assert '<Name Value="Song" />' in als.add_locator(xml, 0, "Song")

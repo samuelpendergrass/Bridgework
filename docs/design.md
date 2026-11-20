@@ -1,0 +1,143 @@
+# Design notes
+
+Decisions made while designing Tracks Builder. Screen mockups:
+https://claude.ai/artifact/4vgAS91GRf1za8ZKGukmdf
+
+## The app
+
+Three areas, plus a settings gear on every screen:
+
+- **Library** – every song, in folders that are real folders in Google Drive.
+  Shows song setup status (what's missing, with Resume) and Google Drive status
+  (on this Mac / uploading / online only). Arrangements can be marked read only.
+- **Song editor** – everything about one song, in tabs:
+  Stems & routing · Lyrics · Custom tracks · Arrangements.
+  A song title picker at the top switches songs (search, "this service" /
+  folder / all songs filters, ‹ › to step through the service). No picker while
+  importing a new song.
+- **Services** – build the Live set for a Planning Center plan (weekend,
+  students, young adults, special services).
+
+Importing is an action (Library → Import song), not a screen. It opens the new
+song on Stems & routing.
+
+## Song data
+
+Lyrics, slide timing and custom tracks belong to the **song**, attached to its
+sections. Arrangements are orders of sections, so everything follows when
+sections move or repeat. An arrangement can override a spot (shown as "custom
+in this arrangement").
+
+## Stems & routing
+
+- Every stem keeps its own track. Stems reach the auxes through **sends** to
+  return tracks; aux returns go to interface outputs.
+- Stem → aux by name rules (Settings → Auxes & stem rules). Bass and Reference
+  are never routed by default.
+- Waveform per stem with play / scrub / solo to check routing by ear.
+- **Reference track**: optional .wav/.aif/.mp3, auto-synced to the stems
+  (offset, or warp if it's a different version), with nudge.
+- **AbleSet Sections track**: copy the guide's section clips; **Count In** stays
+  at bar 1 and runs until the Intro; every other section shifts one bar right.
+  Section labels can be corrected before building.
+
+## Lyrics and ProPresenter
+
+- ProPresenter is driven by MIDI on Network (Session 1), channel 1:
+  - **note 19** – trigger slide, **velocity = slide position in the selected
+    ProPresenter arrangement** (1 = first slide).
+  - **note 18** – trigger playlist item, velocity = position in the playlist.
+- Each Live arrangement gets a ProPresenter arrangement in exactly the same
+  order (every repeat listed). Cues are numbered 1, 2, 3 … straight through so
+  ProPresenter's Next slide is always correct if tracks stop.
+- Velocity tops out at 127: warn if an arrangement has more slides.
+- Partial sections (half chorus) get their own group.
+- **Combined lyrics tracks**: one MIDI clip per slide, clip name = lyric text,
+  track name has `+LYRICS`. AbleSet shows the lyrics; Live still plays the
+  ProPresenter notes. 2-line slides join lines with ` \ `.
+  The 2-line cue times are a subset of the 1-line times.
+- Only the chosen lyrics track (1 Line or 2 Line) goes in the service set.
+- Lyric sources: ProPresenter .pro (default), text file with delimiter presets,
+  or typed.
+
+## Custom tracks
+
+Recorded audio, imported audio files or recorded MIDI, stored with the song.
+Each is **rehearsal only** or routed into the Live set (e.g. a house bass that
+replaces the MultiTracks bass, an extra guitar part, a sub bass MIDI part for a
+template instrument). The key each was recorded in is saved, so every track is
+pitched correctly when the song is transposed.
+
+Rehearsal mixes come from **Settings → Rehearsal rules** (role ↔ Planning Center
+positions, what to highlight, a "without my part" version, click/guide).
+- Song editor export: this song only, one mix per role, attached to the
+  **arrangement** in Planning Center.
+- Services export: whole set with transitions and/or per song, one mix per
+  scheduled person, attached to the **service plan**.
+
+## Services (the Live set)
+
+Track order, top to bottom:
+
+1. Locators – one per Planning Center item, named from Planning Center;
+   non-song items get `[nosong]` for AbleSet. Stop markers are `STOP +STAY` or
+   `STOP +JUMP` locators.
+2. Production group – LTC, Video 1, Video 2, ProPresenter item (note 18),
+   trigger enables.
+3. Drum Pad (Aux 2) – instrument from the template, live input.
+4. Transition pads (Aux 8) – instrument from the template; clips hold the root
+   note of the next song.
+5. Click, Guide, Sections, Lyrics – one track each for the whole service.
+6. One group per song with its stems.
+
+Details:
+
+- **Tempo** – automation per song; BPM editable per service (warn over ±8%).
+- **Keys** – transposition from the plan key vs. the library key.
+- **Gaps** – default 1 bar between songs, nudged in ⅛ ¼ ½ 1 2 bar steps.
+- **Pads** – same-key transitions: start 2 bars before the previous song ends,
+  slow fade in/out. Key-change transitions: start when the previous song ends
+  (never earlier). Both continue into the next song (default +2 bars, or to the
+  end of its Intro).
+- **LTC** – starts at the countdown at a chosen hour (01:00:00:00), restarts one
+  hour later at each song locator, stops after the last song.
+- **Trigger enables** – generated steady tone, songs only; the number of
+  trigger-enable tracks comes from Settings.
+- **Countdown** – 4 files: songs 1–3 and last song, each for Video 1 and
+  Video 2, in sync. Last song's key is stored; the app suggests a transpose
+  (match the key, land on the 5th, or leave) but it's always your call.
+- **Downloads** – the build waits until every file is on this Mac; the service's
+  files are kept available offline.
+- **ProPresenter playlist export** – a presentation per Planning Center item
+  (songs in that service's arrangement, a blank-slide placeholder for the rest).
+
+## Settings
+
+Room profiles with hardware output mapping (default below), auxes and stem
+rules, a variable list of trigger enables, rehearsal rules, MIDI/ProPresenter
+notes, library and template.
+
+| Output | Default |
+|---|---|
+| 1–2 | Video 1 |
+| 3–4 | Video 2 |
+| 5–6 | Aux 1 Percussion |
+| 7 | Aux 2 Drum Pad |
+| 8 | Aux 3 Bass Synth |
+| 9–10 | Aux 4 Lead Electric |
+| 11–12 | Aux 5 Rhythm Electric |
+| 13–14 | Aux 6 Piano |
+| 15–16 | Aux 7 Lead Keys |
+| 17–18 | Aux 8 Pad Keys |
+| 19–20 | Aux 9 Strings |
+| 21–22 | Aux 10 Background Vocals |
+| 23 | Aux 11 Click |
+| 24 | Aux 12 Guide |
+| 25 | LTC |
+| 26–29 | Trigger enables: Kick, Snare, Rack Tom, Floor Tom |
+
+## Working with Live
+
+- Saves in Live are picked up automatically (the app re-reads changed files).
+- While a song is open in Live, editing it in the app is locked.
+- Read-only arrangements open in Live as a working copy.

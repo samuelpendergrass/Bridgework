@@ -1,1 +1,49 @@
-# Tracks-Builder
+# Tracks Builder
+
+Builds Ableton Live playback sets for church services from MultiTracks
+downloads, ProPresenter files and Planning Center plans, with AbleSet lyrics and
+sections and MIDI cues that drive ProPresenter.
+
+- **Design mockups:** https://claude.ai/artifact/4vgAS91GRf1za8ZKGukmdf
+- **Design notes:** [docs/design.md](docs/design.md)
+- **Roadmap:** [docs/roadmap.md](docs/roadmap.md)
+
+## Status
+
+Early engine work. The parts that work today run from the command line.
+
+## Requirements
+
+Python 3.10 or newer. No other packages are needed to run it; tests use pytest.
+
+## Commands
+
+List a ProPresenter file's slides in arrangement order (slide 1 = MIDI velocity 1):
+
+```
+python3 -m tracksbuilder slides "Center (1 Line)(MIDI Cues).pro"
+python3 -m tracksbuilder slides "Center (1 Line)(MIDI Cues).pro" --arrangement Bethel
+```
+
+Turn a song's ProPresenter cue tracks into AbleSet `+LYRICS` tracks that still
+drive ProPresenter:
+
+```
+python3 -m tracksbuilder combine-lyrics \
+  "Multitrack with Lyrics MIDI.als" \
+  "Center (1 Line)(MIDI Cues).pro" \
+  "Center (2 Line)(MIDI Cues).pro" \
+  "Center - Combined Lyrics.als" \
+  --locator Center
+```
+
+## Tests
+
+```
+python3 -m pip install pytest
+python3 -m pytest
+```
+
+Tests use small made-up files only. Song files, audio, and ProPresenter files
+stay out of the repository (see `.gitignore`); keep your own copies in a
+`samples/` folder for local testing.

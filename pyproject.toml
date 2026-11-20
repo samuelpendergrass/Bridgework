@@ -1,0 +1,20 @@
+[project]
+name = "tracksbuilder"
+version = "0.1.0"
+description = "Build Ableton Live playback sets from MultiTracks, ProPresenter and Planning Center"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+tracksbuilder = "tracksbuilder.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["tracksbuilder"]
