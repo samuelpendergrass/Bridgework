@@ -91,7 +91,7 @@ def cmd_pc_login(args: argparse.Namespace) -> None:
     secret = getpass.getpass("Secret (hidden): ").strip()
     try:
         pc.Client(app_id, secret).get("/service_types", per_page=1)
-    except pc.NotSignedIn as e:
+    except (pc.NotSignedIn, ConnectionError) as e:
         raise SystemExit(str(e))
     pc.save_credentials(app_id, secret)
     print("Signed in. The token is saved in this Mac's Keychain.")
@@ -167,7 +167,7 @@ def main(argv=None) -> None:
     args = p.parse_args(argv)
     try:
         args.func(args)
-    except pc.NotSignedIn as e:
+    except (pc.NotSignedIn, ConnectionError) as e:
         raise SystemExit(str(e))
 
 
