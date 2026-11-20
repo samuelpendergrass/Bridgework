@@ -90,6 +90,13 @@ To build the whole service set (saved in `Services` next to `Library`):
 python3 -m tracksbuilder pc-build-service <service type> <plan> "Library" "Template/Template.als"
 ```
 
+### Lyrics
+
+`python3 -m tracksbuilder lyrics-import "<song folder>"` reads a song's existing
+hand-made ProPresenter cue track into `Tracks Builder/lyrics.json` (each cue
+stored against its section). After that, song builds and service builds fill
+the lyrics tracks and write ProPresenter files whose arrangement matches.
+
 ## Tests
 
 ```

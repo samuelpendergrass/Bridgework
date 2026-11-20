@@ -5,7 +5,7 @@ import argparse
 import re
 from pathlib import Path
 
-from . import als, arrange, lyrics, planning_center as pc, pro_write, service, song_import
+from . import als, arrange, lyrics, planning_center as pc, pro_write, service, song_import, song_lyrics
 from .propresenter import read_presentation
 
 
@@ -102,9 +102,45 @@ def build_song(folder: Path, template: Path, routes=None, sequence=None, arrange
         raise SystemExit(f"{out} already exists (use --overwrite)")
     out.parent.mkdir(parents=True, exist_ok=True)
     group = f"{label} {song.numerator}/4 {song.bpm:g}bpm"
-    als.write_als(out, song_import.build(song, template, placements, group))
+
+    # lyrics: one track per version, and a ProPresenter file whose arrangement matches it
+    clips, versions = {}, song_lyrics.load(song)
+    end = placements[-1].dst_end + placements[-1].tail if placements else song.length
+    for want in ("1 Line", "2 Line"):
+        v = song_lyrics.pick(versions, want)
+        if not v or (want == "2 Line" and v.name not in ("2 Line",)):
+            continue
+        placed = song_lyrics.place(song, placements, v)
+        if not placed:
+            continue
+        clips[want] = song_lyrics.cue_clips(placed, v.multiline, end)
+        pro_out = out.with_name(f"{out.stem} ({v.name}).pro")
+        pro_out.write_bytes(song_lyrics.presentation(song, v, placed, arrangement or "Tracks Builder"))
+        warn = f"  (over {song_lyrics.VELOCITY_LIMIT} slides!)" if len(placed) > song_lyrics.VELOCITY_LIMIT else ""
+        print(f"lyrics {want}: {len(placed)} cues from {v.name}; wrote {pro_out.name}{warn}")
+    if not versions:
+        print("lyrics: none yet for this song (run lyrics-import)")
+    als.write_als(out, song_import.build(song, template, placements, group, clips))
     print(f"wrote {out}")
     return out
+
+
+def cmd_lyrics_import(args: argparse.Namespace) -> None:
+    song = song_import.read_multitracks(Path(args.folder))
+    versions = song_lyrics.import_from_sets(song)
+    if not versions:
+        raise SystemExit("no ProPresenter cue tracks found in this song's sets that match its .pro files")
+    secs = song_import.source_sections(song)
+    for v in versions:
+        print(f"{v.name}: {len(v.cues)} cues  ({v.source})")
+        per = {}
+        for c in v.cues:
+            per.setdefault(c.section, 0)
+            per[c.section] += 1
+        print("   " + " | ".join(f"{secs[i][0]} {n}" for i, n in per.items()))
+    if args.dry_run:
+        return
+    print(f"wrote {song_lyrics.save(song, versions)}")
 
 
 def cmd_import_song(args: argparse.Namespace) -> None:
@@ -163,7 +199,7 @@ def _gaps(values) -> dict:
 
 
 def build_service(items, library: Path, template: Path, services: Path, name: str, routes=None,
-                  dry_run=False, gap: float = service.GAP_BARS, gap_before=None) -> Path:
+                  dry_run=False, gap: float = service.GAP_BARS, gap_before=None, lyrics_version="1 Line") -> Path:
     layout = service.lay_out(items, lambda title: find_song_folder(library, title), _overrides(routes),
                              gap, _gaps(gap_before))
     print(name)
@@ -182,8 +218,21 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
         return None
     services.mkdir(parents=True, exist_ok=True)
     out = _next_version(services, name)
-    als.write_als(out, service.build(layout, template, out))
+    als.write_als(out, service.build(layout, template, out, lyrics_version))
     print(f"wrote {out}")
+
+    # a ProPresenter file per song, with its arrangement for this service selected
+    pro_dir = out.with_name(f"{out.stem} ProPresenter")
+    for k, (ps, got) in enumerate(zip(layout.songs, service.lyrics_for(layout, lyrics_version))):
+        if not got:
+            print(f"  lyrics: {ps.label} has none yet")
+            continue
+        v, placed = got
+        pro_dir.mkdir(exist_ok=True)
+        pro = pro_dir / f"{ps.label} ({v.name}).pro"
+        pro.write_bytes(song_lyrics.presentation(ps.song, v, placed, ps.item.arrangement or "Service"))
+        warn = f"  (over {song_lyrics.VELOCITY_LIMIT} slides!)" if len(placed) > song_lyrics.VELOCITY_LIMIT else ""
+        print(f"  lyrics: {ps.label}: {len(placed)} cues ({v.name}); wrote {pro.relative_to(services)}{warn}")
     return out
 
 
@@ -197,7 +246,7 @@ def cmd_pc_build_service(args: argparse.Namespace) -> None:
     name = service.file_name(plan.sort_date[:10], st_name, plan.title or plan.dates)
     try:
         build_service(items, library, Path(args.template), services, name, args.route, args.dry_run,
-                      args.gap, args.gap_before)
+                      args.gap, args.gap_before, args.lyrics)
     except (LookupError, arrange.SectionNotFound) as e:
         raise SystemExit(str(e))
 
@@ -274,6 +323,11 @@ def main(argv=None) -> None:
     i.add_argument("--overwrite", action="store_true")
     i.set_defaults(func=cmd_import_song)
 
+    q = sub.add_parser("lyrics-import", help="read a song's hand-made ProPresenter cues into its song lyrics")
+    q.add_argument("folder", help="the song folder")
+    q.add_argument("--dry-run", action="store_true")
+    q.set_defaults(func=cmd_lyrics_import)
+
     sub.add_parser("pc-login", help="save a Planning Center token in the Keychain").set_defaults(func=cmd_pc_login)
     q = sub.add_parser("pc-plans", help="list upcoming Planning Center plans")
     q.add_argument("--service-type", help="name or id (default: all)")
@@ -296,6 +350,8 @@ def main(argv=None) -> None:
     q.add_argument("--services", help="where to save the set (default: Services next to Library)")
     q.add_argument("--gap", type=float, default=service.GAP_BARS,
                    help="bars between a song's end and the next song's Count In (negative overlaps; default 1)")
+    q.add_argument("--lyrics", default="1 Line", choices=["1 Line", "2 Line"],
+                   help="which lyrics go in the set (songs with only one version use it)")
     q.add_argument("--gap-before", action="append", metavar='"SONG=BARS"',
                    help='gap before one song, e.g. "Who Else (Live)=-2" (repeatable)')
     q.add_argument("--route", action="append", metavar='"STEM=AUX"')

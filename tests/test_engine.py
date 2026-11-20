@@ -297,3 +297,25 @@ def test_service_layout_and_keys():
         svc.si.read_multitracks = real
     assert layout.locators == [(0, "A"), (32, "B"), (80, "STOP")]
     assert layout.songs[0].placements[-1].tail == 8
+
+
+def test_song_lyrics_pickups_and_placement():
+    from tracksbuilder import song_import as si, song_lyrics as sl
+    secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Chorus", 40),
+            si.Section("Chorus", 72), si.Section("", 104)]
+    song = si.Song(Path("x"), "Song", "C", 70, 4, [], secs, length=104)
+    times = [6, 8, 24, 38, 50, 69, 80]
+    groups = ["Blank", "Verse 1", "Verse 1", "Chorus", "Chorus", "Chorus", "Chorus"]
+    firsts = [True, True, False, True, False, True, False]
+    pairs = sl.assign(song, times, groups, firsts)
+    # count-in blank -> first section; chorus pickup 2 beats early -> chorus;
+    # a first chorus line 3 beats before the 2nd chorus belongs to the 2nd chorus
+    assert pairs == [(1, -2), (1, 0), (1, 16), (2, -2), (2, 10), (3, -3), (3, 8)]
+
+    v = sl.Version("1 Line", "x.pro", False,
+                   cues=[sl.Cue(i, off, g, "u", 0, g) for (i, off), g in zip(pairs, groups)])
+    placements, _ = __import__("tracksbuilder.arrange", fromlist=["place"]).place(song, ["Verse 1", "Chorus"])
+    placed = sl.place(song, placements, v)
+    # Verse then a single Chorus (the later copy, so straight on is not possible -> its own cues)
+    assert [round(p.time, 3) for p in placed][:3] == [6, 8, 24]
+    assert len(placed) == 5

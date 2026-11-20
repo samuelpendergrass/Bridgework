@@ -422,7 +422,10 @@ def _set_tempo(xml: str, bpm: float, numerator: int) -> str:
     return head + master
 
 
-def build(song: Song, template: Path, placements: List[Placement] = None, name: str = None) -> str:
+def build(song: Song, template: Path, placements: List[Placement] = None, name: str = None,
+          lyric_clips: Dict[str, List[str]] = None) -> str:
+    """lyric_clips: clips for the lyrics tracks, keyed "1 Line" / "2 Line"."""
+    lyric_clips = lyric_clips or {}
     placements = placements if placements is not None else straight_through(song)
     regions = audio_regions(placements)
     xml = als.read_als(template)
@@ -492,8 +495,11 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         if n != "Sections" and n != lyrics_template:
             parts.append(template_track(n))
     if lyrics_template:
-        parts.append(template_track(lyrics_template, "Lyrics 1 Line +LYRICS", clear=True))
-        parts.append(template_track(lyrics_template, "Lyrics 2 Line +LYRICS", clear=True))
+        for version in ("1 Line", "2 Line"):
+            body = template_track(lyrics_template, f"Lyrics {version} +LYRICS", clear=True)
+            if lyric_clips.get(version):
+                body = _insert_arranger_clips(body, "\n".join(lyric_clips[version]))
+            parts.append(body)
 
     xml = xml[:insert_at] + "\n\t\t\t".join(parts) + "\n\t\t\t" + xml[insert_at:]
     return ids.finish(xml)

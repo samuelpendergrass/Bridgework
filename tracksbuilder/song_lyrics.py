@@ -1,0 +1,248 @@
+"""Lyrics that belong to the song, not to one arrangement.
+
+Each lyric cue is stored against the song section it's sung in, with its offset
+from that section's downbeat (negative for a pickup sung just before it). Any
+arrangement or service then gets its lyrics by laying each section's cues at
+wherever that section lands, and a ProPresenter arrangement is built to match
+so the cues number 1, 2, 3 ... straight through.
+
+Stored in <song folder>/Tracks Builder/lyrics.json, one entry per version
+("1 Line", "2 Line", or a single "Lyrics" version when a song has one file).
+
+Where the timing comes from:
+  * an existing hand-made cue track (a set in the song folder with a MIDI
+    track sending ProPresenter cues), read with `lyrics-import`;
+  * later: tapping along in the app (quantized to the grid).
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence, Tuple
+from xml.sax.saxutils import quoteattr
+
+from . import als, lyrics, pro_write
+from .arrange import normalize
+from .propresenter import read_presentation
+from . import song_import as si
+
+FILE = "lyrics.json"
+PICKUP_BEATS = 4.0       # a cue this close before a section can belong to it
+VELOCITY_LIMIT = 127
+
+
+@dataclass
+class Cue:
+    section: int          # index into song_import.source_sections(song)
+    offset: float         # beats from that section's downbeat
+    group: str            # ProPresenter group name
+    group_uuid: str
+    slide: int            # slide number within the group (0-based)
+    text: str
+
+
+@dataclass
+class Version:
+    name: str             # "1 Line", "2 Line", "Lyrics"
+    pro: str              # .pro file name in the song folder
+    multiline: bool
+    source: str = ""      # where the timing came from
+    cues: List[Cue] = field(default_factory=list)
+
+
+# --- reading hand-made cue tracks -------------------------------------------------
+
+def _base(name: str) -> str:
+    return re.sub(r" \d+$", "", normalize(name))
+
+
+def _is_blank(group: str, text: str) -> bool:
+    return not text.strip() or normalize(group) == "blank"
+
+
+def assign(song: si.Song, times: Sequence[float], groups: Sequence[str],
+           first_slides: Sequence[bool] = None) -> List[Tuple[int, float]]:
+    """(section index, offset) for each cue. A cue just before a section is that
+    section's pickup when its group matches the next section and either doesn't
+    match the current one or is the group's first slide (Chorus into Chorus)."""
+    secs = si.source_sections(song)
+    first_slides = first_slides or [False] * len(times)
+    out = []
+    for t, g, starts in zip(times, groups, first_slides):
+        i = max([k for k, (_, a, _) in enumerate(secs) if a <= t + 1e-6] or [0])
+        nxt = i + 1
+        if nxt < len(secs) and secs[nxt][1] - t <= PICKUP_BEATS and _base(g) != "blank":
+            here, there = _base(secs[i][0]), _base(secs[nxt][0])
+            if _base(g) == there and (_base(g) != here or starts):
+                i = nxt
+        # cues in the Count In belong to the first real section
+        if si.is_count_in(secs[i][0]) and i + 1 < len(secs):
+            i += 1
+        out.append((i, t - secs[i][1]))
+    return out
+
+
+def _score(song: si.Song, times, slides) -> float:
+    secs = si.source_sections(song)
+    pairs = assign(song, times, [s.group for s in slides])
+    good = sum(1 for (i, _), s in zip(pairs, slides)
+               if _is_blank(s.group, s.text) or _base(s.group) == _base(secs[i][0]))
+    return good / max(1, len(slides))
+
+
+def _cue_tracks(folder: Path):
+    """(set file, track name, cues) for every ProPresenter cue track in the folder's sets."""
+    for path in sorted(Path(folder).glob("*.als")):
+        try:
+            xml = als.read_als(path)
+        except (OSError, EOFError):
+            continue
+        for t in als.tracks(xml):
+            if t.kind != "MidiTrack":
+                continue
+            body = t.body(xml)
+            if "Network" not in (re.search(r"<MidiOutputRouting>\s*<Target Value=\"([^\"]*)\"", body) or [""])[0]:
+                continue
+            cues = lyrics.read_cues(body)
+            if len(cues) >= 4:
+                yield path.name, t.name, cues
+
+
+def read_cue_track(song: si.Song, set_name: str, track: str, cues, pro_files: Sequence[Path]) -> Optional[Version]:
+    """Work out which .pro file and arrangement a cue track was made for, and
+    turn its cues into song-section cues."""
+    best = None
+    times = [t for t, _ in cues]
+    top = max(int(float(v)) for _, v in cues)
+    for pro in pro_files:
+        pres = read_presentation(pro)
+        for arr in pres.arrangements:
+            slides = pres.slides(arr.name)
+            if top > len(slides):
+                continue
+            picked = [slides[int(float(v)) - 1] for _, v in cues]   # Live sends the whole number
+            score = _score(song, times, picked)
+            if not best or score > best[0]:
+                best = (score, pro, arr.name, picked, pres)
+    if not best or best[0] < 0.6:
+        return None
+    score, pro, arr, picked, pres = best
+    uuid_of = {g.name: g.uuid for g in pres.groups}
+    multiline = any(len([l for l in s.text.splitlines() if l.strip()]) > 1 for s in picked)
+    name = "2 Line" if re.search(r"2 ?line", f"{track} {pro.name}", re.I) else \
+        "1 Line" if re.search(r"1 ?line", f"{track} {pro.name}", re.I) else "Lyrics"
+    v = Version(name, pro.name, multiline, f"{set_name} / {track} ({arr}, {score:.0%} matched)")
+    # slide index within its group, as ProPresenter numbers them in the arrangement
+    arr_obj = pres.arrangement(arr)
+    groups = {g.uuid: g for g in pres.groups}
+    position = []
+    for gu in arr_obj.group_uuids:
+        for k in range(len(groups[gu].cue_uuids)):
+            position.append((gu, k))
+    slots = [position[int(float(vel)) - 1] for _, vel in cues]
+    pairs = assign(song, times, [p.group for p in picked], [k == 0 for _, k in slots])
+    for (i, off), (gu, k), s in zip(pairs, slots, picked):
+        v.cues.append(Cue(i, round(off, 6), s.group, gu, k, s.text))
+    return v
+
+
+def import_from_sets(song: si.Song) -> List[Version]:
+    pros = sorted(Path(song.folder).glob("*.pro"))
+    found: Dict[str, Version] = {}
+    for set_name, track, cues in _cue_tracks(song.folder):
+        v = read_cue_track(song, set_name, track, cues, pros)
+        if v and (v.name not in found or len(v.cues) > len(found[v.name].cues)):
+            found[v.name] = v
+    return list(found.values())
+
+
+# --- storage -------------------------------------------------------------------------
+
+def path_for(song: si.Song) -> Path:
+    return Path(song.folder) / si.OUTPUT_FOLDER / FILE
+
+
+def save(song: si.Song, versions: List[Version]) -> Path:
+    p = path_for(song)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    secs = si.source_sections(song)
+    data = {"song": song.title,
+            "sections": [{"name": n, "start": a, "end": b} for n, a, b in secs],
+            "versions": [asdict(v) for v in versions]}
+    p.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+    return p
+
+
+def load(song: si.Song) -> List[Version]:
+    p = path_for(song)
+    if not p.exists():
+        return []
+    data = json.loads(p.read_text(encoding="utf-8"))
+    return [Version(v["name"], v["pro"], v["multiline"], v.get("source", ""), [Cue(**c) for c in v["cues"]])
+            for v in data["versions"]]
+
+
+def pick(versions: List[Version], want: str) -> Optional[Version]:
+    """The version asked for ("1 Line" / "2 Line"), else the song's only one."""
+    by = {v.name.lower(): v for v in versions}
+    return by.get(want.lower()) or by.get("lyrics") or (versions[0] if len(versions) == 1 else None)
+
+
+# --- laying lyrics into an arrangement ----------------------------------------------
+
+@dataclass
+class PlacedCue:
+    time: float
+    cue: Cue
+
+
+def place(song: si.Song, placements: List[si.Placement], version: Version) -> List[PlacedCue]:
+    secs = si.source_sections(song)
+    by_section: Dict[int, List[Cue]] = {}
+    for c in version.cues:
+        by_section.setdefault(c.section, []).append(c)
+    out = []
+    for p in placements:
+        idx = next((k for k, (_, a, _) in enumerate(secs) if abs(a - p.src_start) < 1e-6), None)
+        for c in by_section.get(idx, []):
+            out.append(PlacedCue(p.dst_start + c.offset, c))
+    out.sort(key=lambda pc: pc.time)
+    return out
+
+
+def note_clip(t: float, e: float, name: str, note: int, velocity: int, clip_id: int) -> str:
+    """A MIDI clip from t to e holding one note (19 = ProPresenter slide, 18 = playlist item)."""
+    c = re.sub(r'<MidiClip Id="\d+" Time="[\d.]+"', f'<MidiClip Id="{clip_id}" Time="{t:g}"',
+               si._skeleton("cue_clip.xml"), count=1)
+    for tag, val in [("CurrentStart", t), ("CurrentEnd", e), ("LoopStart", t), ("LoopEnd", e),
+                     ("OutMarker", e), ("HiddenLoopStart", t), ("HiddenLoopEnd", e),
+                     ("StartRelative", 0), ("LeftTime", t), ("RightTime", e)]:
+        c = re.sub(rf'<{tag} Value="[^"]*" />', f'<{tag} Value="{val:g}" />', c, count=1)
+    c = c.replace('<Name Value="CLIP" />', f"<Name Value={quoteattr(name)} />", 1)
+    c = c.replace('<MidiKey Value="19" />', f'<MidiKey Value="{note}" />', 1)
+    c = c.replace("<Notes>NOTE</Notes>",
+                  f'<Notes><MidiNoteEvent Time="{t:g}" Duration="0.25" Velocity="{velocity}" VelocityDeviation="0" '
+                  'OffVelocity="64" Probability="1" IsEnabled="true" NoteId="1" /></Notes>', 1)
+    return re.sub(r"(<NoteIdGenerator>\s*<NextId Value=\")\d+", r"\g<1>2", c, count=1)
+
+
+def cue_clips(placed: List[PlacedCue], multiline: bool, end: float, offset: float = 0.0,
+              first_id: int = 0, velocity_start: int = 1) -> List[str]:
+    """One +LYRICS clip per cue (named with the slide text), playing note 19
+    with velocities numbered straight through."""
+    clips = []
+    for i, pc in enumerate(placed):
+        t = pc.time + offset
+        e = (placed[i + 1].time + offset) if i + 1 < len(placed) else end
+        clips.append(note_clip(t, e, lyrics.clip_name(pc.cue.text, multiline), 19, velocity_start + i,
+                               first_id + i))
+    return clips
+
+
+def presentation(song: si.Song, version: Version, placed: List[PlacedCue], arrangement: str) -> bytes:
+    """A copy of the song's .pro with a new arrangement listing the slides in the
+    order they're cued (selected), so cue n shows slide n."""
+    pro = (Path(song.folder) / version.pro).read_bytes()
+    return pro_write.rebuild_from_slides(pro, [(pc.cue.group_uuid, pc.cue.slide) for pc in placed], arrangement).pro

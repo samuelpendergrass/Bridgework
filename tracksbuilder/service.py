@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from . import als, arrange
+from . import als, arrange, song_lyrics
 from . import song_import as si
 
 BAR = 4.0
@@ -99,6 +99,7 @@ class Layout:
     locators: List[Tuple[float, str]]
     tempo: List[Tuple[float, float]]      # (beat, bpm) steps
     notes: List[str]
+    items: List[Tuple[float, int, str]] = field(default_factory=list)   # (beat, playlist position, title)
 
 
 def _next_bar(t: float) -> float:
@@ -126,12 +127,15 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             t = stop + BAR
             last_song_end = None
 
+    playlist: List[Tuple[float, int, str]] = []
     for it in items:
         if it.kind == "header":
             header_since_song = True
             continue
+        position = len(playlist) + 1
         if it.kind != "song":
             stop_after_song()
+            playlist.append((t, position, it.title))
             locators.append((t, f"{it.title} [nosong]"))
             locators.append((t + NONSONG_BARS * BAR, "STOP"))
             t += (NONSONG_BARS + 1) * BAR
@@ -154,13 +158,14 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         placed = PlacedSong(it, song, placements, t, steps)
         songs.append(placed)
         locators.append((t, placed.title))
+        playlist.append((t, position, placed.title))
         last_song_end, last_audio_end = placed.end, placed.audio_end
         header_since_song = False
         t = placed.end
     stop_after_song()
 
     tempo = [(s.start if i else 0.0, s.song.bpm) for i, s in enumerate(songs)]
-    return Layout(songs, sorted(locators), tempo, notes)
+    return Layout(songs, sorted(locators), tempo, notes, playlist)
 
 
 # --- writing ---------------------------------------------------------------------
@@ -205,7 +210,38 @@ def _to_master(body: str) -> str:
                   r"\1AudioOut/Master\2Master\3", body, count=1)
 
 
-def build(layout: Layout, template: Path, out: Path) -> str:
+def lyrics_for(layout: Layout, want: str):
+    """Per song: (version, placed cues) or None, using each song's lyrics.json."""
+    out = []
+    for k, ps in enumerate(layout.songs):
+        v = song_lyrics.pick(song_lyrics.load(ps.song), want)
+        placed = song_lyrics.place(ps.song, ps.placements, v) if v else []
+        nxt = layout.songs[k + 1].start if k + 1 < len(layout.songs) else None
+        placed = fit_cues(placed, ps, nxt)[1]
+        out.append((v, placed) if placed else None)
+    return out
+
+
+def fit_cues(placed, ps: PlacedSong, next_start: Optional[float]):
+    """Keep a song's cues inside its own stretch of the service: ProPresenter
+    switches presentations at each song's start (note 18), so a cue before that
+    or after the next song starts would land in the wrong song. Cues pushed past
+    the edge are pulled in (keeping the last one at each edge)."""
+    lo = 0.0                                        # the song's own start (relative)
+    hi = None if next_start is None else next_start - ps.start - 0.5
+    out = []
+    for pc in placed:
+        t = max(pc.time, lo + 0.25)
+        if hi is not None:
+            t = min(t, hi)
+        if out and abs(out[-1].time - t) < 1e-6:
+            out[-1] = song_lyrics.PlacedCue(t, pc.cue)      # stacked at the edge: the later cue wins
+        else:
+            out.append(song_lyrics.PlacedCue(t, pc.cue))
+    return None, out
+
+
+def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Line") -> str:
     xml = als.read_als(template)
     ids = si._Ids(xml)
     xml = si._rename_returns(xml)
@@ -295,8 +331,26 @@ def build(layout: Layout, template: Path, out: Path) -> str:
     parts.append(si._insert_arranger_clips(sections, "\n".join(sec_clips)) if sec_clips else sections)
     lyrics = next((n for n in bodies if "lyric" in n.lower()), None)
     if lyrics:
-        parts.append(template_track(lyrics, "Lyrics 1 Line +LYRICS"))
-        parts.append(template_track(lyrics, "Lyrics 2 Line +LYRICS"))
+        # ProPresenter playlist items: note 18 at every item, velocity = its place in the playlist
+        items = template_track(lyrics, "ProPresenter Items")
+        item_clips = []
+        for k, (t, pos, title) in enumerate(layout.items):
+            e = layout.items[k + 1][0] if k + 1 < len(layout.items) else t + BAR
+            item_clips.append(song_lyrics.note_clip(t, max(e, t + 0.25), f"{pos} {title}", 18, pos, k))
+        parts.append(si._insert_arranger_clips(items, "\n".join(item_clips)) if item_clips else items)
+
+        # one lyrics track for the service; each song's cues number from 1 in its own presentation
+        track = template_track(lyrics, f"Lyrics {lyrics_version} +LYRICS")
+        clips, per_song = [], lyrics_for(layout, lyrics_version)
+        for k, (ps, got) in enumerate(zip(layout.songs, per_song)):
+            if not got:
+                continue
+            v, placed = got
+            nxt = next((layout.songs[j].start + per_song[j][1][0].time
+                        for j in range(k + 1, len(layout.songs)) if per_song[j]), None)
+            end = ps.audio_end if nxt is None else min(nxt, max(ps.audio_end, ps.start + placed[-1].time + BAR))
+            clips += song_lyrics.cue_clips(placed, v.multiline, end, ps.start, len(clips))
+        parts.append(si._insert_arranger_clips(track, "\n".join(clips)) if clips else track)
 
     # one group per song
     for ps in layout.songs:
