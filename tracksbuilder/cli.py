@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from . import als, lyrics
+from . import als, lyrics, pro_write
 from .propresenter import read_presentation
 
 
@@ -22,12 +22,26 @@ def cmd_combine_lyrics(args: argparse.Namespace) -> None:
     xml = als.read_als(args.als)
     end = round(als.song_end(xml))
     jobs = [
-        (args.one_line_track, "Lyrics 1 Line +LYRICS", read_presentation(args.one_line_pro), False),
-        (args.two_line_track, "Lyrics 2 Line +LYRICS", read_presentation(args.two_line_pro), True),
+        (args.one_line_track, "Lyrics 1 Line +LYRICS", args.one_line_pro, False),
+        (args.two_line_track, "Lyrics 2 Line +LYRICS", args.two_line_pro, True),
     ]
-    for old_name, new_name, pres, multiline in jobs:
+    for old_name, new_name, pro_path, multiline in jobs:
         span = als.find_track(xml, old_name, "MidiTrack")
-        body, n = lyrics.rebuild_track(span.body(xml), new_name, pres.slides(args.arrangement), multiline, end)
+        renumber = bool(args.new_arrangement)
+        if renumber:
+            # Build a ProPresenter arrangement that follows this track exactly
+            cues = lyrics.read_cues(span.body(xml))
+            result = pro_write.rebuild_arrangement(Path(pro_path).read_bytes(), [v for _, v in cues],
+                                                   args.new_arrangement)
+            pro_out = Path(args.out).parent / f"{Path(pro_path).stem} [{args.new_arrangement}].pro"
+            pro_out.write_bytes(result.pro)
+            print(f"wrote {pro_out}  ({result.slide_count} slides)")
+            for name, count, is_new in result.sections:
+                print(f"    {name:<28} {count:2d}" + ("   new group" if is_new else ""))
+            pro_path = pro_out
+        pres = read_presentation(pro_path)
+        body, n = lyrics.rebuild_track(span.body(xml), new_name, pres.slides(args.new_arrangement or args.arrangement),
+                                       multiline, end, renumber=renumber)
         xml = lyrics.replace_track(xml, span, body)
         print(f"{new_name}: {n} clips")
     if args.locator:
@@ -54,6 +68,9 @@ def main(argv=None) -> None:
     c.add_argument("--two-line-track", default="lyrics midi (2 Line)")
     c.add_argument("--arrangement", help="ProPresenter arrangement (default: the selected one)")
     c.add_argument("--locator", help="add a song locator with this name at bar 1 (for AbleSet)")
+    c.add_argument("--new-arrangement", metavar="NAME",
+                   help="also write ProPresenter files with a new arrangement that follows the track exactly, "
+                        "and renumber the cues 1, 2, 3 ... (saved next to the output .als)")
     c.set_defaults(func=cmd_combine_lyrics)
 
     args = p.parse_args(argv)

@@ -122,3 +122,33 @@ def test_als_roundtrip(tmp_path: Path):
     assert als.read_als(path) == xml
     assert als.find_track(xml, "cues").kind == "MidiTrack"
     assert '<Name Value="Song" />' in als.add_locator(xml, 0, "Song")
+
+
+def test_rebuild_arrangement_follows_cue_order(tmp_path: Path):
+    """Cues that jump around (a blank borrowed from the end, a partial group)
+    get a new arrangement that plays straight through, so Next slide is right."""
+    def U(n):
+        return f"00000000-0000-4000-8000-{n:012d}"
+
+    def cue(n, text):
+        return msg((1, uuid(U(n))), (5, msg((1, msg((3, rtf(text)))))))
+
+    pro = msg(
+        (3, "Test Song"),
+        (10, uuid(U(100))),
+        (11, msg((1, uuid(U(100))), (2, "Gateway"), (3, uuid(U(10))), (3, uuid(U(11))), (3, uuid(U(12))))),
+        (12, msg((1, msg((1, uuid(U(10))), (2, "Verse"))), (2, uuid(U(1))), (2, uuid(U(2))))),
+        (12, msg((1, msg((1, uuid(U(11))), (2, "Chorus"))), (2, uuid(U(3))), (2, uuid(U(4))))),
+        (12, msg((1, msg((1, uuid(U(12))), (2, "Blank"))), (2, uuid(U(5))))),
+        (13, cue(1, "v1")), (13, cue(2, "v2")), (13, cue(3, "c1")), (13, cue(4, "c2")), (13, cue(5, "")),
+    )
+    from tracksbuilder import pro_write
+    # verse, chorus, blank (borrowed from the end), last chorus line only, blank
+    result = pro_write.rebuild_arrangement(pro, ["1", "2", "3", "4", "5.8", "4", "5"], "Full")
+    assert [s[0] for s in result.sections] == ["Verse", "Chorus", "Blank", "Chorus (part)", "Blank"]
+    path = tmp_path / "out.pro"
+    path.write_bytes(result.pro)
+    p = read_presentation(path)
+    assert p.arrangement().name == "Full"
+    assert [s.text for s in p.slides()] == ["v1", "v2", "c1", "c2", "", "c2", ""]
+    assert len(p.arrangements) == 2  # the original is kept

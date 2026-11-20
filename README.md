@@ -37,6 +37,13 @@ python3 -m tracksbuilder combine-lyrics \
   --locator Center
 ```
 
+Add `--new-arrangement "Gateway full"` to also write copies of both
+ProPresenter files with a new arrangement that plays straight through in the
+same order as the cues (blanks in the middle included), and renumber the cues
+1, 2, 3 ... so ProPresenter's Next slide is always right. Where a cue run uses
+only part of a section, a small "(part)" group is added. The original
+arrangements and slides are left as they are.
+
 ## Tests
 
 ```
