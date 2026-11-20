@@ -37,8 +37,13 @@ def _set(tag: str, value, clip: str) -> str:
 
 
 def rebuild_track(track_xml: str, new_name: str, slides: Sequence[Slide],
-                  multiline: bool, end_of_song: float) -> Tuple[str, int]:
-    """Split a single-clip cue track into one named clip per cue."""
+                  multiline: bool, end_of_song: float, renumber: bool = False) -> Tuple[str, int]:
+    """Split a single-clip cue track into one named clip per cue.
+
+    With renumber=True, cue n gets velocity n and slide n (use this with an
+    arrangement built by pro_write.rebuild_arrangement, which lists the slides
+    in exactly the order the track plays them).
+    """
     cues = read_cues(track_xml)
     cs = track_xml.find("<MidiClip ")
     ce = track_xml.find("</MidiClip>", cs) + len("</MidiClip>")
@@ -49,6 +54,8 @@ def rebuild_track(track_xml: str, new_name: str, slides: Sequence[Slide],
     clips = []
     for i, (t, vel) in enumerate(cues):
         end = cues[i + 1][0] if i + 1 < len(cues) else end_of_song
+        if renumber:
+            vel = str(i + 1)
         slot = int(float(vel)) - 1  # Live sends whole-number velocities
         if not 0 <= slot < len(slides):
             raise ValueError(f"cue at beat {t:g} has velocity {vel}, but the arrangement has {len(slides)} slides")
