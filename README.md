@@ -59,6 +59,20 @@ set but aren't routed). EG and Keys stems are flagged to check, since they're
 lead/rhythm and lead/pads song by song; `--route` sets them. Add `--dry-run` to
 see the routing and sections without writing anything.
 
+### Planning Center
+
+Tracks Builder reads service plans with a Planning Center **Personal Access
+Token**, Planning Center's sign-in for tools used only by your own church.
+
+1. Sign in at https://api.planningcenteronline.com/personal_access_tokens with
+   an account that can see your Services plans, and create a token (name it
+   "Tracks Builder"). Copy the Application ID and Secret (the secret is shown once).
+2. On the Mac: `python3 -m tracksbuilder pc-login`, paste both. The token is
+   checked and saved in the Keychain, never in the repo or the shared drive.
+3. `python3 -m tracksbuilder pc-plans` lists upcoming plans;
+   `python3 -m tracksbuilder pc-plan <service type id> <plan id>` shows the
+   service order with each song's arrangement, key, BPM and section order.
+
 ## Tests
 
 ```

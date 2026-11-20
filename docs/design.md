@@ -145,3 +145,14 @@ notes, library and template.
 - Saves in Live are picked up automatically (the app re-reads changed files).
 - While a song is open in Live, editing it in the app is locked.
 - Read-only arrangements open in Live as a working copy.
+
+## Planning Center
+
+- Sign-in: a Personal Access Token (app id + secret) saved in the macOS
+  Keychain; Settings has Sign in / Sign out. If Tracks Builder is ever shared
+  with other churches, switch to Planning Center OAuth (one login per church).
+- The token acts as the person who made it: it sees what they can see.
+- Read: service types, plans, items (songs with arrangement, key, BPM, section
+  order; headers, media and other items for locators and ProPresenter).
+- Write (later, for rehearsal mixes): attachments on arrangements and plans.
+

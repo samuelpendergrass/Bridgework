@@ -179,3 +179,40 @@ def test_ids_renumber_keeps_references():
     assert out == ('<AutomationTarget Id="100" /><Pointee Id="101" /><PointeeId Value="100" />'
                    '<ControllerTargets.0 Id="102" />')
     assert ids.track() == 4
+
+
+def test_planning_center_plan_items():
+    import io
+    import json as _json
+    from tracksbuilder import planning_center as pc
+    pages = {
+        "items": {
+            "data": [
+                {"type": "Item", "id": "1", "attributes": {"item_type": "header", "title": "Countdown", "length": 300}},
+                {"type": "Item", "id": "2", "attributes": {"item_type": "song", "title": "Center", "key_name": "Bb"},
+                 "relationships": {"song": {"data": {"type": "Song", "id": "s1"}},
+                                   "arrangement": {"data": {"type": "Arrangement", "id": "a1"}},
+                                   "key": {"data": {"type": "Key", "id": "k1"}}}},
+            ],
+            "included": [
+                {"type": "Song", "id": "s1", "attributes": {"title": "Center"}},
+                {"type": "Arrangement", "id": "a1", "attributes": {"name": "Gateway", "bpm": 66,
+                                                                   "sequence": ["Intro", "Verse 1"]}},
+                {"type": "Key", "id": "k1", "attributes": {"starting_key": "Ab"}},
+            ],
+            "links": {},
+        }
+    }
+    seen = []
+
+    def opener(req):
+        seen.append(req)
+        return io.BytesIO(_json.dumps(pages["items"]).encode())
+
+    items = pc.plan_items(pc.Client("id", "secret", opener=opener), "10", "20")
+    assert [i.title for i in items] == ["Countdown", "Center"]
+    song = items[1]
+    assert (song.arrangement, song.bpm, song.key, song.sequence) == ("Gateway", 66, "Bb", ["Intro", "Verse 1"])
+    assert "/service_types/10/plans/20/items" in seen[0].full_url
+    assert seen[0].get_header("Authorization").startswith("Basic ")
+    assert seen[0].get_header("User-agent")

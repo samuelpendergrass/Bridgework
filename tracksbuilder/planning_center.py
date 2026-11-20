@@ -1,0 +1,188 @@
+"""Read service plans from Planning Center Services.
+
+Sign-in: a Planning Center Personal Access Token (an app id and a secret),
+used with HTTP Basic auth. This is Planning Center's method for tools that
+only work with your own church's account. The token acts as the person who
+created it, so it sees what they can see in Services.
+
+Where the token lives (first found wins):
+  1. environment variables PCO_APP_ID and PCO_SECRET
+  2. the macOS Keychain, service "Tracks Builder Planning Center",
+     account = the app id   (see `tracksbuilder pc-login`)
+
+The token is never written to the repo, the library or the shared drive.
+Only Python's standard library is used.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import subprocess
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field
+from typing import Dict, Iterator, List, Optional, Tuple
+
+API = "https://api.planningcenteronline.com/services/v2"
+KEYCHAIN_SERVICE = "Tracks Builder Planning Center"
+USER_AGENT = "Tracks Builder (https://github.com/samuelpendergrass/tracks-builder)"
+
+
+class NotSignedIn(Exception):
+    pass
+
+
+# --- credentials --------------------------------------------------------------
+
+def _keychain(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["security", *args], capture_output=True, text=True)
+
+
+def load_credentials() -> Tuple[str, str]:
+    app_id, secret = os.environ.get("PCO_APP_ID"), os.environ.get("PCO_SECRET")
+    if app_id and secret:
+        return app_id, secret
+    try:
+        attrs = _keychain("find-generic-password", "-s", KEYCHAIN_SERVICE)
+        secret = _keychain("find-generic-password", "-s", KEYCHAIN_SERVICE, "-w")
+    except FileNotFoundError:  # not a Mac
+        attrs = secret = None
+    if attrs and attrs.returncode == 0 and secret.returncode == 0:
+        app_id = next((line.split('="', 1)[1].rstrip('"') for line in attrs.stdout.splitlines()
+                       if line.strip().startswith('"acct"')), None)
+        if app_id and secret.stdout.strip():
+            return app_id, secret.stdout.strip()
+    raise NotSignedIn("No Planning Center token. Run `python3 -m tracksbuilder pc-login` "
+                      "or set PCO_APP_ID and PCO_SECRET.")
+
+
+def save_credentials(app_id: str, secret: str) -> None:
+    """Store the token in the macOS Keychain (replacing any earlier one)."""
+    _keychain("delete-generic-password", "-s", KEYCHAIN_SERVICE)
+    r = _keychain("add-generic-password", "-s", KEYCHAIN_SERVICE, "-a", app_id, "-w", secret, "-U")
+    if r.returncode != 0:
+        raise RuntimeError(f"couldn't save to the Keychain: {r.stderr.strip()}")
+
+
+# --- HTTP ----------------------------------------------------------------------
+
+class Client:
+    def __init__(self, app_id: str = None, secret: str = None, opener=None):
+        if not (app_id and secret):
+            app_id, secret = load_credentials()
+        self._auth = "Basic " + base64.b64encode(f"{app_id}:{secret}".encode()).decode()
+        self._open = opener or urllib.request.urlopen
+
+    def get(self, path_or_url: str, **params) -> dict:
+        url = path_or_url if path_or_url.startswith("http") else API + path_or_url
+        if params:
+            url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
+        req = urllib.request.Request(url, headers={"Authorization": self._auth, "User-Agent": USER_AGENT,
+                                                   "Accept": "application/json"})
+        try:
+            with self._open(req) as resp:
+                return json.loads(resp.read().decode())
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                raise NotSignedIn("Planning Center didn't accept the token (401). Create a new one "
+                                  "and run pc-login again.") from e
+            raise
+
+    def all(self, path: str, **params) -> Iterator[Tuple[dict, Dict[Tuple[str, str], dict]]]:
+        """Every record across pages, with the `included` records indexed by (type, id)."""
+        page = self.get(path, per_page=100, **params)
+        while True:
+            included = {(r["type"], r["id"]): r for r in page.get("included", [])}
+            for record in page.get("data", []):
+                yield record, included
+            nxt = page.get("links", {}).get("next")
+            if not nxt:
+                return
+            page = self.get(nxt)
+
+
+# --- the parts of a plan Tracks Builder uses ------------------------------------
+
+@dataclass
+class ServiceType:
+    id: str
+    name: str
+
+
+@dataclass
+class Plan:
+    id: str
+    service_type_id: str
+    title: str
+    dates: str
+    sort_date: str
+    series: str = ""
+
+
+@dataclass
+class Item:
+    id: str
+    position: int                 # 1, 2, 3 ... in service order
+    kind: str                     # song, header, media, item
+    title: str
+    length: int = 0               # seconds
+    song_id: str = ""
+    arrangement_id: str = ""
+    arrangement: str = ""
+    sequence: List[str] = field(default_factory=list)   # the arrangement's section order
+    bpm: Optional[float] = None
+    meter: str = ""
+    key: str = ""                 # key chosen for this service (e.g. "Ab")
+
+    @property
+    def is_song(self) -> bool:
+        return self.kind == "song"
+
+
+def service_types(client: Client) -> List[ServiceType]:
+    return [ServiceType(r["id"], r["attributes"]["name"]) for r, _ in client.all("/service_types")]
+
+
+def plans(client: Client, service_type_id: str, when: str = "future") -> List[Plan]:
+    out = []
+    for r, inc in client.all(f"/service_types/{service_type_id}/plans", filter=when, include="series"):
+        a = r["attributes"]
+        s = (r.get("relationships", {}).get("series", {}) or {}).get("data")
+        series = inc.get(("Series", s["id"]), {}).get("attributes", {}).get("title", "") if s else ""
+        out.append(Plan(r["id"], service_type_id, a.get("title") or "", a.get("dates") or "",
+                        a.get("sort_date") or "", series or a.get("series_title") or ""))
+    return out
+
+
+def _related(record: dict, name: str, included: dict) -> Optional[dict]:
+    data = (record.get("relationships", {}).get(name, {}) or {}).get("data")
+    return included.get((data["type"], data["id"])) if data else None
+
+
+def plan_items(client: Client, service_type_id: str, plan_id: str) -> List[Item]:
+    items = []
+    path = f"/service_types/{service_type_id}/plans/{plan_id}/items"
+    for r, inc in client.all(path, include="song,arrangement,key", order="sequence"):
+        a = r["attributes"]
+        it = Item(r["id"], len(items) + 1, a.get("item_type") or "item", a.get("title") or "",
+                  a.get("length") or 0)
+        song = _related(r, "song", inc)
+        arr = _related(r, "arrangement", inc)
+        key = _related(r, "key", inc)
+        if song:
+            it.song_id = song["id"]
+            it.title = song["attributes"].get("title") or it.title
+        if arr:
+            aa = arr["attributes"]
+            it.arrangement_id, it.arrangement = arr["id"], aa.get("name") or ""
+            it.sequence = list(aa.get("sequence") or [])
+            it.bpm = aa.get("bpm")
+            it.meter = aa.get("meter") or ""
+        if key:
+            ka = key["attributes"]
+            it.key = ka.get("starting_key") or ka.get("name") or ""
+        it.key = a.get("key_name") or it.key
+        items.append(it)
+    return items

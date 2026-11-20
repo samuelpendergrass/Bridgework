@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from . import als, lyrics, pro_write, song_import
+from . import als, lyrics, planning_center as pc, pro_write, song_import
 from .propresenter import read_presentation
 
 
@@ -84,6 +84,42 @@ def cmd_import_song(args: argparse.Namespace) -> None:
     print(f"wrote {out}")
 
 
+def cmd_pc_login(args: argparse.Namespace) -> None:
+    import getpass
+    print("Create a Personal Access Token at https://api.planningcenteronline.com/personal_access_tokens")
+    app_id = input("Application ID: ").strip()
+    secret = getpass.getpass("Secret (hidden): ").strip()
+    try:
+        pc.Client(app_id, secret).get("/service_types", per_page=1)
+    except pc.NotSignedIn as e:
+        raise SystemExit(str(e))
+    pc.save_credentials(app_id, secret)
+    print("Signed in. The token is saved in this Mac's Keychain.")
+
+
+def cmd_pc_plans(args: argparse.Namespace) -> None:
+    client = pc.Client()
+    types = pc.service_types(client)
+    for st in types:
+        if args.service_type and args.service_type.lower() not in (st.id, st.name.lower()):
+            continue
+        print(f"{st.name}  (service type {st.id})")
+        for p in pc.plans(client, st.id, args.when)[: args.limit]:
+            extra = f" · {p.title}" if p.title else ""
+            print(f"  {p.dates:<22} plan {p.id}{extra}")
+
+
+def cmd_pc_plan(args: argparse.Namespace) -> None:
+    for it in pc.plan_items(pc.Client(), args.service_type, args.plan):
+        if it.is_song:
+            bpm = f"{it.bpm:g} bpm" if it.bpm else "no bpm"
+            print(f"{it.position:3d}  SONG  {it.title}  [{it.arrangement}]  key {it.key or '?'}  {bpm}")
+            if it.sequence:
+                print(f"           {' / '.join(it.sequence)}")
+        else:
+            print(f"{it.position:3d}  {it.kind:<5} {it.title}")
+
+
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="tracksbuilder")
     sub = p.add_subparsers(dest="command", required=True)
@@ -117,8 +153,22 @@ def main(argv=None) -> None:
     i.add_argument("--overwrite", action="store_true")
     i.set_defaults(func=cmd_import_song)
 
+    sub.add_parser("pc-login", help="save a Planning Center token in the Keychain").set_defaults(func=cmd_pc_login)
+    q = sub.add_parser("pc-plans", help="list upcoming Planning Center plans")
+    q.add_argument("--service-type", help="name or id (default: all)")
+    q.add_argument("--when", default="future", choices=["future", "past"])
+    q.add_argument("--limit", type=int, default=5)
+    q.set_defaults(func=cmd_pc_plans)
+    q = sub.add_parser("pc-plan", help="show a plan's service order (songs, keys, BPM, arrangements)")
+    q.add_argument("service_type")
+    q.add_argument("plan")
+    q.set_defaults(func=cmd_pc_plan)
+
     args = p.parse_args(argv)
-    args.func(args)
+    try:
+        args.func(args)
+    except pc.NotSignedIn as e:
+        raise SystemExit(str(e))
 
 
 if __name__ == "__main__":
