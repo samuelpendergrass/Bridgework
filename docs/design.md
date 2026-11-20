@@ -74,10 +74,11 @@ pitched correctly when the song is transposed.
 
 Rehearsal mixes come from **Settings → Rehearsal rules** (role ↔ Planning Center
 positions, what to highlight, a "without my part" version, click/guide).
-- Song editor export: this song only, one mix per role, attached to the
-  **arrangement** in Planning Center.
+- Song editor export: this song only, one mix per role, saved as files named
+  for the Planning Center **arrangement** (uploaded by hand; the app never
+  writes to Planning Center).
 - Services export: whole set with transitions and/or per song, one mix per
-  scheduled person, attached to the **service plan**.
+  scheduled person, saved as files named for the **service plan**.
 
 ## Services (the Live set)
 
@@ -154,5 +155,7 @@ notes, library and template.
 - The token acts as the person who made it: it sees what they can see.
 - Read: service types, plans, items (songs with arrangement, key, BPM, section
   order; headers, media and other items for locators and ProPresenter).
-- Write (later, for rehearsal mixes): attachments on arrangements and plans.
+- **Never writes to Planning Center.** The client only sends GET requests; any
+  other request is refused in code (and tested). Rehearsal mixes are exported
+  to files for someone to upload by hand, not sent to Planning Center.
 

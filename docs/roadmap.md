@@ -35,4 +35,4 @@ Built in this order so each step is useful on its own.
 
 - Lyric import (ProPresenter / text), tap-to-sync, slide previews.
 - ProPresenter arrangement and playlist export.
-- Recording custom tracks; rehearsal mixes and Planning Center upload.
+- Recording custom tracks; rehearsal mix exports (files only; never written to Planning Center).

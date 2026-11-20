@@ -216,3 +216,19 @@ def test_planning_center_plan_items():
     assert "/service_types/10/plans/20/items" in seen[0].full_url
     assert seen[0].get_header("Authorization").startswith("Basic ")
     assert seen[0].get_header("User-agent")
+
+
+def test_planning_center_is_read_only():
+    import urllib.request
+    import pytest
+    from tracksbuilder import planning_center as pc
+    sent = []
+    client = pc.Client("id", "secret", opener=lambda req: sent.append(req))
+    for method in ("POST", "PATCH", "PUT", "DELETE"):
+        req = urllib.request.Request("https://api.planningcenteronline.com/services/v2/x", method=method, data=b"{}")
+        with pytest.raises(pc.WriteRefused):
+            client._send(req)
+    with pytest.raises(pc.WriteRefused):
+        client._send(urllib.request.Request("https://example.com/"))
+    assert sent == []
+    assert not any(hasattr(client, m) for m in ("post", "patch", "put", "delete"))
