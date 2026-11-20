@@ -1,0 +1,37 @@
+# Roadmap
+
+Built in this order so each step is useful on its own.
+
+## 0. Prove the formats ✅ (in progress)
+
+- [x] Read ProPresenter .pro files: arrangements, groups, slide text.
+- [x] Read and write .als files without disturbing anything we don't change.
+- [x] Combine ProPresenter cue tracks with AbleSet `+LYRICS` clips.
+- [ ] **Test on the playback Mac**: open the combined test file with AbleSet and
+      ProPresenter running. Confirm lyrics show in AbleSet, ProPresenter follows,
+      and the locator added by the tool opens cleanly.
+
+## 1. Song import (command line)
+
+- Copy MultiTracks stems into the template; set aux sends from name rules.
+- Generate the AbleSet Sections track (Count In rule, one-bar shift).
+- Remove locators, set tempo, add empty lyrics tracks.
+- Compare the result against a hand-built song file.
+
+## 2. Service builder (command line)
+
+- Read a Planning Center plan (service order, keys, BPM).
+- Stack songs, locators, tempo automation, transposition.
+- Production tracks: LTC, video, trigger enables, ProPresenter item cues.
+- Pads and gaps.
+
+## 3. The app
+
+- Mac desktop app around the engine: Library, Song editor, Services, Settings.
+- Google Drive status and downloads.
+
+## 4. Lyrics and custom tracks in the app
+
+- Lyric import (ProPresenter / text), tap-to-sync, slide previews.
+- ProPresenter arrangement and playlist export.
+- Recording custom tracks; rehearsal mixes and Planning Center upload.

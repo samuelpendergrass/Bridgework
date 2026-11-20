@@ -1,0 +1,30 @@
+# Song material stays out of the repo (size and licensing)
+samples/
+*.als
+*.alc
+*.wav
+*.aif
+*.aiff
+*.mp3
+*.m4a
+*.flac
+*.pro
+*.proplaylist
+*.probundle
+*.mid
+*.zip
+Backup/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# OS
+.DS_Store
+Thumbs.db
