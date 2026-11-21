@@ -625,3 +625,10 @@ def test_section_length_decides_which_slides_are_exported():
     assert [s.text for s in lt.steps(song, text, pl, "1 Line") if s.text] == ["a", "b"]       # 'c' is past the end
     timing["extend"] = {"BRIDGE": 4}                                                           # dragged a bar longer
     assert [s.text for s in lt.steps(song, text, pl, "1 Line") if s.text] == ["a", "b", "c"]
+
+
+def test_two_line_follows_position_when_a_line_repeats():
+    from tracksbuilder import lyric_text as lt
+    one = ["All hail", "King Jesus", "All hail", "King Jesus", "Forever"]
+    b = lt.Block("BRIDGE", one, {"1 Line": one, "2 Line": ["All hail\nKing Jesus", "All hail\nKing Jesus", "Forever"]})
+    assert lt.two_line_offsets(b, [0, 4, 8, 12, 16]) == [0, 8, 16]

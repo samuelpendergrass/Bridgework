@@ -289,9 +289,20 @@ def import_blocks(song: si.Song, blocks: List[Block], source: str, force: bool =
 # --- timing: from taps to cues ------------------------------------------------------------
 
 def two_line_offsets(block: Block, one: List[float]) -> List[float]:
-    """When each 2-line slide changes: at the 1-line slide that starts it
-    (matched by its first line), so 2-line cues are a subset of 1-line cues."""
+    """When each 2-line slide changes: at the 1-line slide that starts it, so 2-line
+    cues are a subset of 1-line cues. When the 2-line slides are the 1-line lines in
+    order, they're matched by position (a repeated line can't be mistaken for an
+    earlier one); otherwise by each one's first line."""
     ones = [normalize(t) for t in block.slides.get("1 Line", [])]
+    filled = [i for i, t in enumerate(ones) if t]
+    twos = [[normalize(l) for l in t.splitlines() if l.strip()] for t in block.slides.get("2 Line", [])]
+    if [l for ls in twos for l in ls] == [ones[i] for i in filled]:
+        out, at = [], 0
+        for ls in twos:
+            j = filled[at] if ls and at < len(filled) else None
+            out.append(one[j] if j is not None and j < len(one) else (out[-1] if out else None))
+            at += len(ls)
+        return out
     out, k = [], 0
     for t in block.slides.get("2 Line", []):
         first_line = normalize((t.splitlines() or [""])[0])

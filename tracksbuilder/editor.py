@@ -552,6 +552,7 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .lchip{display:inline-flex;align-items:center;gap:4px;background:var(--panel2);border:1px solid var(--line);border-left-width:4px;border-radius:7px;padding:2px 4px 2px 8px;font-size:12px}
 .lchip button{border:0;background:none;color:var(--dim);padding:0 4px;font-size:11px}.lchip button:hover{color:var(--text)}
 .rows .r .cut{flex:none;width:26px;border:0;background:none;color:var(--dim);padding:4px 0 0;font-size:12px;visibility:hidden}.rows .r:hover .cut{visibility:visible}.rows .r .cut:hover{color:var(--accent)}
+#playbtn.going{background:#2f9e55;border-color:#2f9e55;color:#fff;font-weight:600}
 .verbar{display:flex;align-items:center;gap:12px;padding:8px 0 4px}
 .shead .sbtn{padding:3px 9px;font-size:12px}.shead .del{margin-left:0}.shead .tdone{color:#6cc070;font-size:12px}
 .rows .r .t{width:52px;flex:none;border:0;background:none;padding:6px 0 0;text-align:right;color:var(--dim);font:11px ui-monospace,Menlo,monospace}
@@ -691,6 +692,11 @@ const norm=t=>(t||"").toLowerCase().replace(/[^a-z0-9 ]/g,"").replace(/\s+/g," "
 // 2 Line follows 1 Line: a 2-line slide changes with the 1-line slide that starts it.
 function blockTimes(b,v){const one=b.slides["1 Line"]||[];const t1=one.map((t,i)=>{const k=keyFor(b,i);return k&&taps[k]!=null?taps[k]:null});
  if(v==="1 Line")return t1;const ones=one.map(norm),out=[];let k=0;
+ // the 2-line slides are the 1-line lines in order: match by position (a repeated line can't fool it)
+ const filled=ones.map((t,i)=>t?i:-1).filter(i=>i>=0),twos=(b.slides["2 Line"]||[]).map(t=>t.split("\n").filter(l=>l.trim()).map(norm));
+ if(JSON.stringify(twos.flat())===JSON.stringify(filled.map(i=>ones[i]))){let at=0;
+  twos.forEach(ls=>{const j=ls.length&&at<filled.length?filled[at]:null;out.push(j!=null?t1[j]:(out.length?out[out.length-1]:null));at+=ls.length});
+  const o=two[b.name]||{};for(const i in o)if(+i<out.length&&out[+i]!=null)out[+i]=o[i];return out}
  (b.slides["2 Line"]||[]).forEach(t=>{const f=norm(t.split("\n")[0]);let j=-1;
   for(let i=k;i<ones.length;i++)if(ones[i]===f||(f&&ones[i].startsWith(f.slice(0,12)))){j=i;break}
   if(j<0)j=Math.min(k,one.length-1);out.push(j>=0&&j<t1.length?t1[j]:(out.length?out[out.length-1]:null));k=j+1});
@@ -919,7 +925,7 @@ function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;const E=tapE
  document.querySelectorAll(".recbtn[data-b]").forEach(d=>{const b=block(d.dataset.b);d.textContent=b&&sectionDone(b)?"● Record again":"● Record"});
  drawSongMarks();drawSlideMarks();
  const cur=document.querySelector(".rows .r.next")||document.querySelector(".rows .r.now");if(cur&&(playing||rec))cur.scrollIntoView({block:"nearest",behavior:"smooth"});
- const pb=document.getElementById("playbtn");if(pb)pb.textContent=playing&&!rec?"❚❚ Pause":"▶ Play";
+ const pb=document.getElementById("playbtn");if(pb){pb.textContent=playing&&!rec?"❚❚ Pause":"▶ Play";pb.classList.toggle("going",!!playing&&!rec)}
  const ra=document.querySelector(".recall");if(ra)ra.textContent=rec?"■ Stop recording":"● Record sections"}
 function noCoreReason(){return S.sections.filter(s=>!/^count/i.test(s.name)).length<2?
  "This song has no section markers and no labelled Guide clips, so its lyrics can't be matched to parts of the song yet.":
