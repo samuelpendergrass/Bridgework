@@ -26,6 +26,45 @@ SECTION_WORD = re.compile(r"(verse|chorus|pre[- ]?chorus|bridge|tag|refrain|intr
                           r"( ?\d+[a-z]?)?$", re.I)
 
 
+CHORD = re.compile(r"\(?[A-G][#b]?(m|maj|min|dim|aug|sus|add|M)?\d*(sus\d*|add\d+|maj\d*|[#b]\d+)*(/[A-G][#b]?)?\)?$")
+
+
+def clean_line(raw: str) -> str:
+    """A lyric line as it should read: chords, ChordPro codes and the breaks a
+    chord leaves inside a word ("Ama - zing", "Ama-  zing") removed."""
+    line = re.sub(r"\{[^}]*\}", "", raw)                  # {comment: ...} directives
+    line = re.sub(r"\[[^\]]*\]", "", line)                # [G] inline chords
+    tokens = line.split()
+    if tokens and all(CHORD.fullmatch(t) or t in ("|", "/", "-", "x2", "x3", "x4", "%") for t in tokens):
+        return ""                                          # a chord-only line
+    # syllables spread out under chords: "A - ma - zing", "glo-  ry"
+    line = re.sub(r"([A-Za-z']+)(?:\s*-+\s+|\s+-+\s*|-{2,})([a-z][A-Za-z']*)", _join, line)
+    line = re.sub(r"([A-Za-z']+)(?:\s*-+\s+|\s+-+\s*|-{2,})([a-z][A-Za-z']*)", _join, line)
+    return re.sub(r"\s{2,}", " ", line).strip()
+
+
+_WORDS = None
+
+
+def _words():
+    """The Mac's word list (used to tell "glo - ry" from a real dash), if there is one."""
+    global _WORDS
+    if _WORDS is None:
+        try:
+            _WORDS = {w.strip().lower() for w in open("/usr/share/dict/words", encoding="utf-8", errors="ignore")}
+        except OSError:
+            _WORDS = set()
+    return _WORDS
+
+
+def _join(m) -> str:
+    a, b = m.group(1), m.group(2)
+    words = _words()
+    if words and a.lower() in words and b.lower() in words and (a + b).lower() not in words:
+        return f"{a} - {b}"            # two real words with a dash between them
+    return a + b
+
+
 def heading(line: str):
     """The section name if this line is a heading: VERSE 1, [Chorus], Bridge:, (Tag)."""
     t = line.strip()
@@ -69,7 +108,7 @@ def parse_lyrics(text: str) -> List[Block]:
             blocks.append(Block(h.upper()))
             paragraphs.append([[]])
             continue
-        line = re.sub(r"\{[^}]*\}|\[[^\]]*\]", "", raw).strip()     # drop ChordPro bits if any
+        line = clean_line(raw)
         if not blocks:
             blocks.append(Block("LYRICS"))
             paragraphs.append([[]])
