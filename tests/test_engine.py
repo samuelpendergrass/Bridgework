@@ -2,7 +2,10 @@
 import gzip
 from pathlib import Path
 
+import pytest
+
 from tracksbuilder import als, lyrics
+from tracksbuilder import song_import as si
 from tracksbuilder.propresenter import Slide, read_presentation
 from tracksbuilder.protobuf import parse
 from tracksbuilder.rtf import rtf_to_text
@@ -159,14 +162,15 @@ def test_song_import_rules():
     song = si.Song(Path("x"), "Song", "Ab", 70.0, 4,
                    [si.Stem(n, n + ".wav") for n in
                     ["Click Track", "Guide", "Drums (Live)", "Bass", "Synth Bass", "Ag Group", "EG 1",
-                     "Keys 1", "Arps", "Piano", "Choir 2", "Perc"]],
+                     "Keys 1", "Arps", "Piano", "Choir 2", "Perc", "Electric Piano"]],
                    [si.Section("Count Off", 0), si.Section("Intro", 8), si.Section("Verse 1", 24),
                     si.Section("", 40)], length=38)
     si.route(song, {"EG 1": "Rhythm Electric"})
     assert {s.name: s.aux for s in song.stems} == {
         "Click Track": "Click", "Guide": "Guide", "Drums (Live)": None, "Bass": None,
         "Synth Bass": "Bass Synth", "Ag Group": None, "EG 1": "Rhythm Electric", "Keys 1": "Pad Keys",
-        "Arps": "Lead Keys", "Piano": "Piano", "Choir 2": "Background Vocals", "Perc": "Percussion"}
+        "Arps": "Lead Keys", "Piano": "Piano", "Choir 2": "Background Vocals", "Perc": "Percussion",
+        "Electric Piano": "Piano"}
     # Sections sit on the real downbeats: Count In up to the Intro, then each section
     assert si.sections_for_ableset(song) == [("Count In", 0, 8), ("Intro", 8, 24), ("Verse 1", 24, 40)]
     assert si._folder_info(Path("Center (Live)-Church Moments-Ab-66.00bpm")) == ("Center", "Ab", 66.0)
@@ -485,3 +489,73 @@ def test_read_ahead_moves_slides_early():
                         {"blocks": {"CHORUS": {"offsets": [0, 8], "section": "1"}}, "read_ahead": 1})
     got = [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "1 Line")]
     assert got == [(0, ""), (7, "e"), (15, "f"), (23, "")]
+
+
+def test_saved_routing_overrides_rules(tmp_path: Path):
+    from tracksbuilder import song_import as si
+    song = si.Song(tmp_path, "S", "C", 70, 4, [si.Stem("EG 1", "EG 1.wav"), si.Stem("Bass", "Bass.wav")], [])
+    si.save_settings(tmp_path, {"routes": {"EG 1": "Rhythm Electric", "Bass": "Bass Synth"}})
+    si.route(song)
+    assert [(s.aux, s.check) for s in song.stems] == [("Rhythm Electric", False), ("Bass Synth", False)]
+    si.route(song, {"EG 1": None})          # a command-line override still wins
+    assert song.stems[0].aux is None
+
+
+def _aiff(path: Path, frames: list, rate: int = 44100) -> None:
+    """A tiny 16-bit mono AIFF (big-endian), written by hand."""
+    import struct
+    pcm = b"".join(struct.pack(">h", v) for v in frames)
+    exp, mant = 16383 + 15, rate << 48          # rate as an 80-bit extended float
+    while not mant >> 63:
+        mant <<= 1
+        exp -= 1
+    comm = struct.pack(">hIh", 1, len(frames), 16) + struct.pack(">HQ", exp, mant)
+    ssnd = struct.pack(">II", 0, 0) + pcm
+    body = b"AIFF" + b"COMM" + struct.pack(">I", len(comm)) + comm + b"SSND" + struct.pack(">I", len(ssnd)) + ssnd
+    path.write_bytes(b"FORM" + struct.pack(">I", len(body)) + body)
+
+
+def test_aiff_reference_reads_and_plays_as_wav(tmp_path: Path):
+    import io
+    import wave
+    from tracksbuilder import editor
+    path = tmp_path / "ref.aif"
+    _aiff(path, [0, 1000, -1000, 32767], 48000)
+    assert si.audio_info(path) == (4, 48000)
+    with wave.open(io.BytesIO(editor.aiff_as_wav(path))) as w:
+        assert (w.getnframes(), w.getframerate(), w.getsampwidth()) == (4, 48000, 2)
+        assert w.readframes(4) == b"".join(v.to_bytes(2, "little", signed=True) for v in [0, 1000, -1000, 32767])
+
+
+def test_uploaded_reference_never_overwrites(tmp_path: Path):
+    from tracksbuilder import editor
+    a = editor.save_reference(tmp_path, "../My Song.wav", b"one")
+    b = editor.save_reference(tmp_path, "My Song.wav", b"two")
+    assert a.parent == b.parent == tmp_path / "Tracks Builder" / "Reference"
+    assert (a.name, b.name, a.read_bytes()) == ("My Song.wav", "My Song 2.wav", b"one")
+    with pytest.raises(ValueError):
+        editor.save_reference(tmp_path, "notes.txt", b"x")
+
+
+def test_reference_is_pitched_to_the_song_key(tmp_path: Path):
+    song = si.Song(tmp_path, "X", "Ab", 120.0, 4, [], [])
+    for key, want in [("Ab", 0), ("Bb", -2), ("Eb", 5), ("G", 1), ("", 0)]:
+        si.save_settings(tmp_path, {"reference": {"file": "r.wav", "key": key}})
+        assert si.reference_transpose(song) == want, key
+
+
+def test_delete_reference_only_touches_tracks_builder_copies(tmp_path: Path, monkeypatch):
+    from tracksbuilder import editor
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    (tmp_path / "home" / ".Trash").mkdir(parents=True)
+    mine = tmp_path / "Song Ref.wav"
+    mine.write_bytes(b"x")
+    copy = editor.save_reference(tmp_path, "Album.wav", b"y")
+    rel = str(copy.relative_to(tmp_path))
+    si.save_settings(tmp_path, {"reference": {"file": rel}})
+    for bad in ("Song Ref.wav", "Tracks Builder/Reference/../../Song Ref.wav", "Tracks Builder/song.json"):
+        with pytest.raises(ValueError):
+            editor.delete_reference(tmp_path, bad)
+    assert editor.delete_reference(tmp_path, rel) == "Album.wav moved to the Trash."
+    assert mine.exists() and not copy.exists() and (tmp_path / "home" / ".Trash" / "Album.wav").exists()
+    assert si.load_settings(tmp_path)["reference"] == {}

@@ -502,7 +502,8 @@ def main(argv=None) -> None:
     q.add_argument("library", help="the Library folder")
     q.add_argument("--force", action="store_true", help="re-import even over lyrics edited in the editor")
     q.set_defaults(func=cmd_pc_lyrics)
-    q = sub.add_parser("lyrics-editor", help="open a song's lyrics in the song editor (in the browser)")
+    q = sub.add_parser("song-editor", aliases=["lyrics-editor"],
+                       help="open a song in the song editor (in the browser): stems & routing, lyrics")
     q.add_argument("folder", help="the song folder")
     q.add_argument("--port", type=int, default=8765)
     q.add_argument("--no-browser", action="store_true")

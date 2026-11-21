@@ -39,8 +39,14 @@ in this arrangement").
   the set for rehearsal exports. EG and Keys stems are chosen per song (lead or
   rhythm; lead or pads).
 - Waveform per stem with play / scrub / solo to check routing by ear.
+  (Built: song editor → Stems & routing. Routing changes are saved with the
+  song in `Tracks Builder/song.json` and used by every build; Save & build makes
+  the straight-through song set.)
 - **Reference track**: optional .wav/.aif/.mp3, auto-synced to the stems
-  (offset, or warp if it's a different version), with nudge.
+  (offset, or warp if it's a different version), with nudge. (Built: pick a
+  file from the song folder, set the start offset with nudges, listen against
+  the Guide; a WAV reference goes into the set as an unrouted Reference track.
+  Auto-sync and warping a different version are still to come.)
 - **AbleSet Sections track**: one clip per section on its real downbeat (the
   MultiTracks section markers); **Count In** runs from bar 1 to the first
   section. The Guide is what runs a bar ahead (its cue is in the bar before).

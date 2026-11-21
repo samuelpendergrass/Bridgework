@@ -101,10 +101,11 @@ Lyrics straight from Planning Center (read only), mapped to the song's sections:
 
 ```
 python3 -m tracksbuilder pc-lyrics <service type> <plan> "Library"
-python3 -m tracksbuilder lyrics-editor "Library/<song folder>"
+python3 -m tracksbuilder song-editor "Library/<song folder>"
 ```
 
-`lyrics-editor` opens one song's Lyrics page of the song editor in the browser
+`song-editor` (or `lyrics-editor`) opens one song in the song editor in the browser
+(Stems & routing, Lyrics)
 (this Mac only). Import from any of the song's Planning Center arrangements,
 change which lyrics each section uses, and edit the slides for the 1 Line and
 2 Line versions: Option-Return splits a slide at the cursor, Delete at the
