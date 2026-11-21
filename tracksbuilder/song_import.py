@@ -19,6 +19,7 @@ Each stem gets a send to its aux return by name rules; anything without a rule
 """
 from __future__ import annotations
 
+import json
 import re
 import wave
 from dataclasses import dataclass, field
@@ -48,8 +49,8 @@ RULES: List[Tuple[str, Optional[str], bool]] = [
     (r"bass", None, False),
     (r"\bag\b|acoustic", None, False),
     (r"perc|shaker|tamb|loop|clap", "Percussion", False),
+    (r"piano|rhodes|wurli", "Piano", False),          # before "electric" (Electric Piano)
     (r"\beg\b|electric|guitar|gtr", "Lead Electric", True),
-    (r"piano|rhodes|wurli", "Piano", False),
     (r"arp", "Lead Keys", True),
     (r"string|violin|viola|cello|orch", "Strings", False),
     (r"bgv|vocal|vox|choir|harm|alto|tenor|soprano", "Background Vocals", False),
@@ -153,8 +154,30 @@ def read_multitracks(folder: Path, als_name: str = "MultiTrack.als") -> Song:
     return song
 
 
+SETTINGS = "song.json"
+
+
+def load_settings(folder: Path) -> dict:
+    """Per-song choices made in the song editor (routing, reference track)."""
+    p = Path(folder) / OUTPUT_FOLDER / SETTINGS
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_settings(folder: Path, data: dict) -> Path:
+    p = Path(folder) / OUTPUT_FOLDER / SETTINGS
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    return p
+
+
 def route(song: Song, overrides: Dict[str, Optional[str]] = None) -> None:
-    overrides = overrides or {}
+    """Aux for every stem: overrides given here, then the song's saved routing
+    (song editor), then the name rules."""
+    saved = load_settings(song.folder).get("routes") or {}
+    overrides = {**{k: v for k, v in saved.items() if v is None or v in AUXES}, **(overrides or {})}
     for s in song.stems:
         if s.name in overrides:
             s.aux, s.check = overrides[s.name], False
@@ -341,7 +364,8 @@ class FileLocation:
 
 
 def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
-                offset: float = 0.0, transpose: int = 0, location: FileLocation = None) -> str:
+                offset: float = 0.0, transpose: int = 0, location: FileLocation = None,
+                audio_offset: float = 0.0) -> str:
     """An arrangement clip playing `region` of the stem, warped straight at the song tempo.
     Laid out the way Live writes a split clip: the clip's beat 0 is the region start."""
     c = _skeleton("audio_clip.xml")
@@ -370,8 +394,9 @@ def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
     c = re.sub(r'<DefaultDuration Value="\d+" />', f'<DefaultDuration Value="{stem.frames}" />', c)
     c = re.sub(r'<DefaultSampleRate Value="\d+" />', f'<DefaultSampleRate Value="{stem.rate}" />', c)
     tick = 0.03125
-    markers = [(0.0, -s0)] if s0 else []
-    markers += [(s0 * spb, 0.0), ((s0 + tick) * spb, tick)]
+    # audio_offset: where (seconds) the song's beat 0 is in this file (a reference recording)
+    markers = [(audio_offset, -s0)] if s0 else []
+    markers += [(s0 * spb + audio_offset, 0.0), ((s0 + tick) * spb + audio_offset, tick)]
     xml_markers = "".join(f'<WarpMarker Id="{i}" SecTime="{sec:.17g}" BeatTime="{beat:.17g}" />'
                           for i, (sec, beat) in enumerate(markers))
     c = re.sub(r"<WarpMarkers>.*?</WarpMarkers>", f"<WarpMarkers>{xml_markers}</WarpMarkers>", c, flags=re.S)
@@ -490,6 +515,19 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
     for s in rest:
         parts.append(audio_track(s))
 
+    ref = reference_stem(song)
+    if ref is not None:
+        stem, rel, off = ref
+        body = ids.renumber(_skeleton("audio_track.xml"))
+        body = _set_track_id(body, ids.track())
+        body = _set_name(body, "Reference")
+        body = _into_group(body, group_id)
+        body = _set_sends(body, None)
+        clip = _audio_clip(stem, song, clip_id, Placement("Reference", 0.0, song.length, 0.0),
+                           location=FileLocation(rel), audio_offset=off)
+        clip_id += 1
+        parts.append(_insert_arranger_clips(body, clip))
+
     lyrics_template = next((n for n in bodies if "lyric" in n.lower()), None)
     for n in bodies:
         if n != "Sections" and n != lyrics_template:
@@ -503,6 +541,23 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
 
     xml = xml[:insert_at] + "\n\t\t\t".join(parts) + "\n\t\t\t" + xml[insert_at:]
     return ids.finish(xml)
+
+
+def reference_stem(song: Song):
+    """The song's reference recording for the Live set, if one is chosen in the
+    song editor and its length can be read (WAV): (stem, project path, offset)."""
+    ref = load_settings(song.folder).get("reference") or {}
+    if not ref.get("file") or not ref.get("in_set", True):
+        return None
+    path = Path(song.folder) / ref["file"]
+    try:
+        with wave.open(str(path)) as w:
+            frames, rate = w.getnframes(), w.getframerate()
+    except (OSError, wave.Error, EOFError):
+        song.notes.append(f"reference {ref['file']} isn't a WAV file Tracks Builder can read; not added to the set")
+        return None
+    st = Stem("Reference", path.name, frames, rate, path.stat().st_size, None)
+    return st, Path(ref["file"]).as_posix(), float(ref.get("offset") or 0.0)
 
 
 def output_path(song: Song) -> Path:

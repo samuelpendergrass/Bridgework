@@ -159,14 +159,15 @@ def test_song_import_rules():
     song = si.Song(Path("x"), "Song", "Ab", 70.0, 4,
                    [si.Stem(n, n + ".wav") for n in
                     ["Click Track", "Guide", "Drums (Live)", "Bass", "Synth Bass", "Ag Group", "EG 1",
-                     "Keys 1", "Arps", "Piano", "Choir 2", "Perc"]],
+                     "Keys 1", "Arps", "Piano", "Choir 2", "Perc", "Electric Piano"]],
                    [si.Section("Count Off", 0), si.Section("Intro", 8), si.Section("Verse 1", 24),
                     si.Section("", 40)], length=38)
     si.route(song, {"EG 1": "Rhythm Electric"})
     assert {s.name: s.aux for s in song.stems} == {
         "Click Track": "Click", "Guide": "Guide", "Drums (Live)": None, "Bass": None,
         "Synth Bass": "Bass Synth", "Ag Group": None, "EG 1": "Rhythm Electric", "Keys 1": "Pad Keys",
-        "Arps": "Lead Keys", "Piano": "Piano", "Choir 2": "Background Vocals", "Perc": "Percussion"}
+        "Arps": "Lead Keys", "Piano": "Piano", "Choir 2": "Background Vocals", "Perc": "Percussion",
+        "Electric Piano": "Piano"}
     # Sections sit on the real downbeats: Count In up to the Intro, then each section
     assert si.sections_for_ableset(song) == [("Count In", 0, 8), ("Intro", 8, 24), ("Verse 1", 24, 40)]
     assert si._folder_info(Path("Center (Live)-Church Moments-Ab-66.00bpm")) == ("Center", "Ab", 66.0)
@@ -485,3 +486,13 @@ def test_read_ahead_moves_slides_early():
                         {"blocks": {"CHORUS": {"offsets": [0, 8], "section": "1"}}, "read_ahead": 1})
     got = [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "1 Line")]
     assert got == [(0, ""), (7, "e"), (15, "f"), (23, "")]
+
+
+def test_saved_routing_overrides_rules(tmp_path: Path):
+    from tracksbuilder import song_import as si
+    song = si.Song(tmp_path, "S", "C", 70, 4, [si.Stem("EG 1", "EG 1.wav"), si.Stem("Bass", "Bass.wav")], [])
+    si.save_settings(tmp_path, {"routes": {"EG 1": "Rhythm Electric", "Bass": "Bass Synth"}})
+    si.route(song)
+    assert [(s.aux, s.check) for s in song.stems] == [("Rhythm Electric", False), ("Bass Synth", False)]
+    si.route(song, {"EG 1": None})          # a command-line override still wins
+    assert song.stems[0].aux is None
