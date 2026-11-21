@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 from pathlib import Path
+from typing import Optional, Tuple
 
 from . import als, arrange, lyrics, planning_center as pc, pro_playlist, pro_write, service, song_import, song_lyrics
 from .propresenter import read_presentation
@@ -72,6 +74,97 @@ def _next_version(folder: Path, stem: str) -> Path:
     return folder / f"{stem} v{n}.als"
 
 
+def _lyric_clips(song, placements, arrangement, out: Path, quiet: bool = False) -> dict:
+    """The +LYRICS clips for a song set ({"1 Line": [...], "2 Line": [...]}), and the
+    ProPresenter file whose arrangement matches them, written next to `out`."""
+    print_ = (lambda *a, **k: None) if quiet else print
+    clips, versions = {}, song_lyrics.load(song)
+    end = placements[-1].dst_end + placements[-1].tail if placements else song.length
+    for want in ("1 Line", "2 Line"):
+        v = song_lyrics.pick(versions, want)
+        if not v or (want == "2 Line" and v.name not in ("2 Line",)):
+            continue
+        placed = song_lyrics.place(song, placements, v)
+        if not placed:
+            continue
+        clips[want] = song_lyrics.cue_clips(placed, v.multiline, end)
+        pro_out = out.with_name(f"{out.stem} ({v.name}).pro")
+        pro_out.write_bytes(song_lyrics.presentation(song, v, placed, arrangement or "Tracks Builder", pro_out.stem).pro)
+        warn = f"  (over {song_lyrics.VELOCITY_LIMIT} slides!)" if len(placed) > song_lyrics.VELOCITY_LIMIT else ""
+        print_(f"lyrics {want}: {len(placed)} cues from {v.name}; wrote {pro_out.name}{warn}")
+    if not versions:
+        from . import lyric_text, pro_build
+        text = lyric_text.load(song)
+        arr_name = arrangement or "Song"
+        st = {ver: lyric_text.steps(song, text, placements, ver) if text else None for ver in ("1 Line", "2 Line")}
+        if text and all(st.values()):
+            for ver in ("1 Line", "2 Line"):
+                v, placed = lyric_text.as_cues(st[ver], ver)
+                clips[ver] = song_lyrics.cue_clips(placed, v.multiline, end)
+            s1, s2 = pro_build.find_style(Path(song.folder).parent)
+            arrs = [pro_build.Arrangement(f"{arr_name} {ver}", lyric_text.arrangement_sections(st[ver]))
+                    for ver in ("1 Line", "2 Line")]
+            pro_out = out.with_suffix(".pro")
+            pro_out.write_bytes(pro_build.build(song.title, text, arrs, s1.read_bytes(), s2.read_bytes(),
+                                                f"{arr_name} 1 Line", exact=True))
+            print_(f"lyrics: tapped timing, {len(st['1 Line'])} / {len(st['2 Line'])} cues; wrote {pro_out.name}")
+        elif text:
+            print_("lyrics: imported but not tapped yet (tap them in the song editor)")
+        else:
+            print_("lyrics: none yet for this song")
+    return clips
+
+
+def latest_song_build(folder: Path, title: str) -> Optional[Path]:
+    """The newest straight-through build of a song: "<title>.als" or the highest "<title> vN.als"."""
+    out = Path(folder) / song_import.OUTPUT_FOLDER
+    best, best_n = None, -1
+    for f in out.glob("*.als"):
+        m = re.fullmatch(re.escape(title) + r"(?: v(\d+))?\.als", f.name)
+        if m and int(m.group(1) or 0) > best_n:
+            best, best_n = f, int(m.group(1) or 0)
+    return best
+
+
+_LYRICS_TRACK = re.compile(r'<MidiTrack Id="\d+"[^>]*>.*?</MidiTrack>', re.S)
+
+
+def update_song_lyrics(folder: Path) -> Tuple[Optional[Path], str]:
+    """Write the song's lyric timing into its newest song set in place: only the
+    clips on the "Lyrics 1 Line / 2 Line +LYRICS" tracks are replaced, everything
+    else in the set is left as it is. The .pro next to it is rewritten to match.
+    Returns (the set, a note) or (None, why not)."""
+    song = song_import.read_multitracks(folder)
+    target = latest_song_build(folder, song.title)
+    if target is None:
+        return None, "no song set built yet"
+    clips = _lyric_clips(song, song_import.straight_through(song), None, target, quiet=True)
+    if not clips:
+        return None, "no lyric timing yet"
+    xml = als.read_als(target)
+    found = []
+
+    def swap(m):
+        track = m.group(0)
+        name = re.search(r'<EffectiveName Value="([^"]*)"', track)
+        version = next((v for v in ("1 Line", "2 Line")
+                        if name and name.group(1) == f"Lyrics {v} +LYRICS"), None)
+        if version is None:
+            return track
+        found.append(version)
+        events = "<Events>\n" + "\n".join(clips.get(version) or []) + "\n</Events>" if clips.get(version) else "<Events />"
+        return song_import._ARRANGER_EVENTS.sub(lambda e: e.group(1) + events, track, count=1)
+
+    new = _LYRICS_TRACK.sub(swap, xml)
+    if not found:
+        return None, f"{target.name} has no Lyrics +LYRICS tracks"
+    if new != xml:
+        tmp = target.with_name(target.name + ".tmp")
+        als.write_als(tmp, new)
+        os.replace(tmp, target)             # never leave a half-written set
+    return target, "updated " + " and ".join(found)
+
+
 def build_song(folder: Path, template: Path, routes=None, sequence=None, arrangement=None,
                out: Path = None, dry_run=False, overwrite=False, show_stems=True) -> Path:
     song = song_import.read_multitracks(folder)
@@ -104,40 +197,7 @@ def build_song(folder: Path, template: Path, routes=None, sequence=None, arrange
     group = f"{label} {song.numerator}/4 {song.bpm:g}bpm"
 
     # lyrics: one track per version, and a ProPresenter file whose arrangement matches it
-    clips, versions = {}, song_lyrics.load(song)
-    end = placements[-1].dst_end + placements[-1].tail if placements else song.length
-    for want in ("1 Line", "2 Line"):
-        v = song_lyrics.pick(versions, want)
-        if not v or (want == "2 Line" and v.name not in ("2 Line",)):
-            continue
-        placed = song_lyrics.place(song, placements, v)
-        if not placed:
-            continue
-        clips[want] = song_lyrics.cue_clips(placed, v.multiline, end)
-        pro_out = out.with_name(f"{out.stem} ({v.name}).pro")
-        pro_out.write_bytes(song_lyrics.presentation(song, v, placed, arrangement or "Tracks Builder", pro_out.stem).pro)
-        warn = f"  (over {song_lyrics.VELOCITY_LIMIT} slides!)" if len(placed) > song_lyrics.VELOCITY_LIMIT else ""
-        print(f"lyrics {want}: {len(placed)} cues from {v.name}; wrote {pro_out.name}{warn}")
-    if not versions:
-        from . import lyric_text, pro_build
-        text = lyric_text.load(song)
-        arr_name = arrangement or "Song"
-        st = {ver: lyric_text.steps(song, text, placements, ver) if text else None for ver in ("1 Line", "2 Line")}
-        if text and all(st.values()):
-            for ver in ("1 Line", "2 Line"):
-                v, placed = lyric_text.as_cues(st[ver], ver)
-                clips[ver] = song_lyrics.cue_clips(placed, v.multiline, end)
-            s1, s2 = pro_build.find_style(Path(folder).parent)
-            arrs = [pro_build.Arrangement(f"{arr_name} {ver}", lyric_text.arrangement_sections(st[ver]))
-                    for ver in ("1 Line", "2 Line")]
-            pro_out = out.with_suffix(".pro")
-            pro_out.write_bytes(pro_build.build(song.title, text, arrs, s1.read_bytes(), s2.read_bytes(),
-                                                f"{arr_name} 1 Line", exact=True))
-            print(f"lyrics: tapped timing, {len(st['1 Line'])} / {len(st['2 Line'])} cues; wrote {pro_out.name}")
-        elif text:
-            print("lyrics: imported but not tapped yet (tap them in the song editor)")
-        else:
-            print("lyrics: none yet for this song")
+    clips = _lyric_clips(song, placements, arrangement, out)
     als.write_als(out, song_import.build(song, template, placements, group, clips))
     print(f"wrote {out}")
     return out

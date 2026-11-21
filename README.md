@@ -112,8 +112,13 @@ change which lyrics each section uses, and edit the slides for the 1 Line and
 start of a slide joins it to the one before (as in ProPresenter). Lyrics are
 saved with the song and reused by every arrangement and service. **Export to
 ProPresenter** writes `Tracks Builder/<song>.pro` with both versions in one file
-(1 Line and 2 Line arrangements for the song and each Planning Center arrangement); saved edits
-are kept if a plan import runs again (unless `--force`).
+("<arrangement> 1L" and "<arrangement> 2L" arrangements for the song and each Planning Center arrangement); saved edits
+are kept if a plan import runs again (unless `--force`). Saving the lyrics (⌘S)
+also writes the timing straight into the song's newest set (`<Song>.als` or the
+highest `<Song> vN.als`): only the clips on its "Lyrics 1 Line / 2 Line +LYRICS"
+tracks are replaced, and the .pro next to it is rewritten to match. Play on the
+Lyrics tab uses the reference recording when the song has one, otherwise all the
+full stems.
 
 ## Tests
 
