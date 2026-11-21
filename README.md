@@ -105,7 +105,7 @@ python3 -m tracksbuilder song-editor "Library/<song folder>"
 ```
 
 `song-editor` (or `lyrics-editor`) opens one song in the song editor in the browser
-(Stems & routing, Lyrics)
+(Stems & routing, Lyrics, Arrangements)
 (this Mac only). Import from any of the song's Planning Center arrangements,
 change which lyrics each section uses, and edit the slides for the 1 Line and
 2 Line versions: Option-Return splits a slide at the cursor, Delete at the
@@ -114,6 +114,15 @@ saved with the song and reused by every arrangement and service. **Export to
 ProPresenter** writes `Tracks Builder/<song>.pro` with both versions in one file
 (1 Line and 2 Line arrangements for the song and each Planning Center arrangement); saved edits
 are kept if a plan import runs again (unless `--force`).
+
+The **Arrangements** tab keeps arrangements with the song (in
+`Tracks Builder/settings.json`): click or drag the song's sections into a strip,
+drag to reorder, ⌥-drag to copy, Delete to remove. Each part shows where it comes
+from in the song and which lyrics it plays; cuts are marked, with the bar count
+and length. Planning Center arrangements can be copied in to change them (read
+only, as always). **Save & build** writes `<Song> - <Arrangement> vN.als` and its
+.pro, and Export to ProPresenter includes them (a saved arrangement wins over a
+Planning Center one with the same name).
 
 ## Tests
 

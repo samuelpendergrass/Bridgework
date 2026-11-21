@@ -26,6 +26,10 @@ Built in this order so each step is useful on its own.
       `pc-build-songs`).
 - [x] Songs without section markers: read them from a straight-through set in
       the song folder.
+- [x] Song editor Arrangements tab: arrangements kept with the song, built and
+      exported to ProPresenter like Planning Center's.
+- [ ] Arrangements tab, later: Live-open lock and reload, ProPresenter arrangement
+      check, crossfades at cuts, per-arrangement overrides.
 - [ ] Open the three test arrangements in Live (Amazing, Who Else, Center).
 
 ## 2. Service builder (command line)

@@ -178,6 +178,43 @@ def has_lyric_timing(text) -> bool:
     return any(x is not None for b in blocks.values() if isinstance(b, dict) for x in (b.get("offsets") or []))
 
 
+# ---- arrangements kept with the song (settings.json "arrangements") ----------------
+
+def clean_arrangements(items) -> list:
+    """[{name, sequence}] as saved: names trimmed, usable in a file name, unique;
+    sequences are lists of section names (as Planning Center writes them)."""
+    out, seen = [], set()
+    for a in items or []:
+        if not isinstance(a, dict):
+            raise ValueError("bad arrangement")
+        name = re.sub(r"\s+", " ", str(a.get("name") or "")).strip()[:60]
+        if not name:
+            raise ValueError("every arrangement needs a name")
+        if re.search(r'[/\\:*?"<>|]', name):
+            raise ValueError(f"{name!r}: a name can't contain / \\ : * ? \" < > |")
+        if name.lower() == "song":
+            raise ValueError('"Song" is the song straight through; pick another name')
+        if name.lower() in seen:
+            raise ValueError(f"two arrangements are called {name!r}")
+        seen.add(name.lower())
+        seq = [str(x).strip()[:60] for x in (a.get("sequence") or []) if str(x).strip()]
+        out.append({"name": name, "sequence": seq[:200]})
+    return out
+
+
+def arrangement_layout(song: si.Song, sequence) -> dict:
+    """Where each section of an arrangement comes from in the song, and the cuts."""
+    from . import arrange
+    if not [w for w in sequence if not si.is_count_in(w)]:
+        return {"blocks": [], "cuts": 0, "beats": 0.0}
+    placements, cuts = arrange.place(song, list(sequence))
+    index = {round(a, 6): i for i, (_, a, _) in enumerate(si.source_sections(song))}
+    blocks = [{"name": p.name, "index": index.get(round(p.src_start, 6)), "src_start": p.src_start,
+               "src_end": p.src_end, "start": p.dst_start, "end": p.dst_end,
+               "count_in": i == 0 and si.is_count_in(p.name)} for i, p in enumerate(placements)]
+    return {"blocks": blocks, "cuts": cuts, "beats": placements[-1].dst_end if placements else 0.0}
+
+
 def song_payload(song: si.Song) -> dict:
     text = lt.load(song)
     if text is not None and lt.merge_identical(text):       # e.g. CHORUS 1 and CHORUS 2 with the same words
@@ -273,6 +310,11 @@ def make_handler(song_folder: Path):
                     return self._send(200, page().encode(), "text/html; charset=utf-8")
                 if path == "/api/song":
                     return self._send(200, song_payload(song()))
+                if path == "/api/pc/sequences":
+                    try:
+                        return self._send(200, [{"name": n, "sequence": q} for n, q in pc_sequences(song())])
+                    except (pc.NotSignedIn, ConnectionError) as e:
+                        return self._send(400, {"error": str(e)})
                 if path == "/favicon.ico":
                     return self._send(204, b"", "image/x-icon")
                 if path == "/audio":
@@ -368,6 +410,36 @@ def make_handler(song_folder: Path):
                 if path == "/api/reference/delete":
                     msg = delete_reference(song_folder, str(body["file"]))
                     return self._send(200, {"message": msg, "song": song_payload(song())})
+                if path == "/api/arrangements":
+                    cur = si.load_settings(song_folder)
+                    cur["arrangements"] = clean_arrangements(body.get("arrangements"))
+                    si.save_settings(song_folder, cur)
+                    return self._send(200, {"saved": True, "arrangements": cur["arrangements"]})
+                if path == "/api/arrangement/layout":
+                    from . import arrange
+                    try:
+                        return self._send(200, arrangement_layout(s, [str(x) for x in body.get("sequence") or []]))
+                    except arrange.SectionNotFound as e:
+                        return self._send(200, {"error": str(e), "blocks": [], "cuts": 0, "beats": 0.0})
+                if path == "/api/arrangement/build":
+                    from .cli import build_song
+                    from . import arrange
+                    a = clean_arrangements([body])[0]
+                    if not a["sequence"]:
+                        return self._send(400, {"error": "Add some sections first."})
+                    template = template_for(song_folder)
+                    if not template.exists():
+                        return self._send(400, {"error": f"No template at {template}"})
+                    import contextlib
+                    import io
+                    log = io.StringIO()
+                    try:
+                        with contextlib.redirect_stdout(log):
+                            out = build_song(song_folder, template, sequence=a["sequence"], arrangement=a["name"],
+                                             show_stems=False)
+                    except arrange.SectionNotFound as e:
+                        return self._send(400, {"error": str(e)})
+                    return self._send(200, {"message": f"Built {out.name} in Tracks Builder.", "log": log.getvalue()})
                 if path == "/api/build":
                     from .cli import build_song
                     template = template_for(song_folder)
@@ -383,10 +455,15 @@ def make_handler(song_folder: Path):
                     return self._send(200, {"message": f"Built {out.name} in Tracks Builder.", "log": log.getvalue()})
                 if path == "/api/export":
                     from . import pro_build
+                    mine = [(a["name"], a["sequence"]) for a in (si.load_settings(song_folder).get("arrangements") or [])
+                            if a.get("sequence")]
                     try:
                         seqs, note = pc_sequences(s), ""
                     except (pc.NotSignedIn, ConnectionError) as e:
                         seqs, note = [], f" (Planning Center arrangements left out: {e})"
+                    # an arrangement saved here wins over the Planning Center one with the same name
+                    names = {n.lower() for n, _ in mine}
+                    seqs = mine + [(n, q) for n, q in seqs if n.lower() not in names]
                     out, notes = pro_build.export_song(s, song_folder.parent, seqs)
                     msg = f"Saved {out.name} in Tracks Builder with arrangements: Song" + \
                           "".join(f", {n}" for n, _ in seqs) + " (each in 1 Line and 2 Line)." + note
@@ -575,6 +652,24 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .rows .r .t.set{color:var(--text)}.rows .r .t:focus{outline:0}
 .rows .r.next{box-shadow:inset 3px 0 #5b4a2a}
 .rows .r.sel{background:#262c35}.rows .r.sel .t{color:#7aa7e0}.tile.cur{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.35)}
+.arrgrid{display:grid;grid-template-columns:270px minmax(0,1fr);gap:18px;align-items:start}.arrside .cardhead{padding:10px 12px}
+.arrlist{padding:6px;display:flex;flex-direction:column;gap:2px}.arritem{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;cursor:pointer}
+.arritem:hover{background:var(--panel2)}.arritem.on{background:#30353b;font-weight:600}.arritem small{color:var(--dim);font-weight:400}.arritem.pc{cursor:default}
+.arrside h4{margin:12px 16px 2px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}button.addarr{border-style:dashed;margin-top:6px}button.mini{padding:3px 9px;font-size:12px}
+.arrhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}input.arrname{font-size:18px;font-weight:700;width:300px;padding:6px 10px}
+.arrhead button.del{color:var(--dim)}.arrhead button.del:hover{color:#e07a6a;border-color:#e07a6a}
+.palette{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 16px}.pchip{border-left-width:5px;background:var(--panel2);padding:7px 10px;cursor:grab;font-weight:600;font-size:13px}
+.pchip small{font-weight:400;color:var(--dim);margin-left:6px;font-family:ui-monospace,Menlo,monospace;font-size:11px}
+.astrip{padding:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow-x:auto;margin-top:6px}
+.arow{display:flex;gap:3px;min-height:58px}.arow.dropend{box-shadow:inset -4px 0 0 var(--accent);border-radius:6px}
+.ablock{position:relative;flex:1 1 0;min-width:78px;border-radius:7px;padding:6px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:grab;user-select:none;border:2px solid transparent;overflow:hidden}
+.ablock span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:10px}.ablock small{font-weight:400;opacity:.8;font-family:ui-monospace,Menlo,monospace;font-size:10.5px;white-space:nowrap}
+.ablock.sel{border-color:#fff;box-shadow:0 0 0 2px rgba(122,167,224,.6)}.ablock.lock{cursor:default;opacity:.65}
+.ablock.cut{border-left:2px dashed var(--accent)}
+.ablock .x{position:absolute;top:1px;right:2px;border:0;background:none;color:#fff;padding:0 4px;display:none;font-size:13px}.ablock:hover .x{display:block}
+.ablock.dropb{box-shadow:-5px 0 0 var(--accent)}
+.alyrlbl{margin:8px 0 2px}.alyr{display:flex;gap:3px}.alyr span{flex:1 1 0;min-width:78px;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.warnbox{background:#2b2416;border:1px solid #5c4518;color:#f5d59e;border-radius:8px;padding:8px 12px;margin:10px 0;font-size:13px}
 </style></head><body>
 <main id="main"><p class="empty">Loading…</p></main>
 <script>
@@ -693,8 +788,8 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
   lyr?importMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Tracks Builder folder"},"Export to ProPresenter"):"",
   lyr&&S.text?$("button",{id:"undobtn",title:"Undo (⌘Z)",onclick:undo,...(hpos<=0?{disabled:""}:{})},"↶"):"",
   lyr&&S.text?$("button",{id:"redobtn",title:"Redo (⇧⌘Z)",onclick:redo,...(hpos>=hist.length-1?{disabled:""}:{})},"↷"):"",
-  $("span",{class:"status",id:"status",text:(dirty||settingsDirty)?"Unsaved changes":""}),
-  $("button",{class:tab==="stems"?"":"primary",onclick:()=>lyr?save():saveSettings()},"Save"),
+  $("span",{class:"status",id:"status",text:(tab==="arrange"?arrDirty:(dirty||settingsDirty))?"Unsaved changes":""}),
+  $("button",{class:tab==="stems"||tab==="arrange"?"":"primary",onclick:()=>tab==="arrange"?saveArrs():lyr?save():saveSettings()},"Save"),
   tab==="stems"?(hasTiming()?$("button",{class:"primary",onclick:buildSong,title:"Save, then build the song straight through into its Tracks Builder folder"},"Save & build"):
    $("button",{class:"primary",disabled:"",title:"Building needs the lyric timing: tap it on the Lyrics tab first"},"Save & build")):""));
  m.append($("div",{class:"tabs"},...[["stems","Stems & routing"],["lyrics","Lyrics"],["custom","Custom tracks"],["arrange","Arrangements"]].map(([k,l])=>
@@ -702,7 +797,8 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
 function draw(){const m=document.getElementById("main");const y=m.scrollTop;
  if(tab==="stems"){drawStems();return}
  m.innerHTML="";header(m);
- if(tab==="custom"||tab==="arrange"){m.append($("p",{class:"empty",text:tab==="custom"?"Custom tracks (recorded parts, imported audio, MIDI) come next.":"Arrangements come after that. For now, arrangements are built from Planning Center."}));return}
+ if(tab==="arrange"){drawArrange(m);m.scrollTop=y;return}
+ if(tab==="custom"){m.append($("p",{class:"empty",text:"Custom tracks (recorded parts, imported audio, MIDI) come next."}));return}
  if(pcList!==null)m.append(pcPanel());
  if(!S.text){m.append($("p",{class:"empty",text:"No lyrics yet. Use Import lyrics to bring in this song's lyrics."}));return}
  drawLyrics(m);m.scrollTop=y}
@@ -1318,15 +1414,110 @@ function seek(beats){const n=S.numerator||4;beats=Math.round(beats/n)*n;     // 
  if(soloPlay){const args=soloArgs();stopSolo();scrubBeats=beats;playStems(...args)}else{scrubBeats=beats;stemTick()}}
 function soloArgs(){const rc=refChoice(),g=guideStem();if(solo==="ref")return [["ref:"+rc.file,...(g?[g.file]:[])],[rc.offset||0,0]];
  if(solo==="refonly")return [["ref:"+rc.file],[rc.offset||0]];return [[solo],[0]]}
+// ---- Arrangements: section orders kept with the song, built like Planning Center's ----
+let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs=null, pcSeqMsg="", blockSel=null, arrBuild=null, dragData=null;
+function arrInit(){if(!arrs)arrs=JSON.parse(JSON.stringify((S.settings&&S.settings.arrangements)||[]));if(arrSel>=arrs.length)arrSel=Math.max(0,arrs.length-1)}
+function curArr(){return arrs[arrSel]||null}
+function markArr(){arrDirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";draw()}
+function uniqueName(base){const have=new Set(arrs.map(a=>a.name.toLowerCase()));if(!have.has(base.toLowerCase()))return base;let n=2;while(have.has((base+" "+n).toLowerCase()))n++;return base+" "+n}
+// the song's sections, each name once (an arrangement picks the copies with the fewest cuts)
+function arrPalette(){const seen=new Map();S.sections.forEach(s=>{if(s.name&&!seen.has(s.name))seen.set(s.name,s.bars)});return [...seen].map(([name,bars])=>({name,bars}))}
+async function arrRelayout(){const a=curArr();const key=a?JSON.stringify(a.sequence):"";if(key===arrLayoutKey)return;arrLayoutKey=key;
+ if(!a||!a.sequence.length){arrLayout=null;return}
+ const r=await fetch("/api/arrangement/layout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sequence:a.sequence})});
+ const j=await r.json();if(key!==arrLayoutKey)return;arrLayout=r.ok?j:{error:j.error,blocks:[]};if(tab==="arrange")draw()}
+async function saveArrs(){const r=await fetch("/api/arrangements",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({arrangements:arrs})});
+ const j=await r.json();const st=document.getElementById("status");
+ if(!r.ok){if(st)st.textContent="Not saved: "+j.error;return false}
+ S.settings.arrangements=j.arrangements;arrs=JSON.parse(JSON.stringify(j.arrangements));arrDirty=false;if(st)st.textContent="Saved";return true}
+async function loadPcSeqs(){pcSeqs=[];pcSeqMsg="Looking in Planning Center…";draw();
+ const r=await fetch("/api/pc/sequences");const j=await r.json();if(!r.ok){pcSeqMsg=j.error;draw();return}
+ pcSeqs=j;pcSeqMsg=j.length?"":"No arrangements with a sequence for this song in Planning Center.";draw()}
+async function buildArr(){const a=curArr();if(!a||!a.sequence.length)return;if(arrDirty&&!(await saveArrs()))return;
+ arrBuild={msg:"Building "+a.name+"…"};draw();
+ try{const r=await fetch("/api/arrangement/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a)});const j=await r.json();
+  arrBuild=r.ok?{msg:j.message,log:j.log,ok:true}:{msg:j.error,ok:false}}catch(e){arrBuild={msg:"Build failed: "+e.message,ok:false}}
+ S=await (await fetch("/api/song")).json();draw()}
+function seqInsert(at,name){const a=curArr();a.sequence.splice(at,0,name);blockSel=at;markArr()}
+function seqRemove(i){const a=curArr();a.sequence.splice(i,1);blockSel=a.sequence.length?Math.min(i,a.sequence.length-1):null;markArr()}
+function seqMove(from,to,copy){const a=curArr();const name=a.sequence[from];
+ if(copy){a.sequence.splice(to,0,name);blockSel=to}else{a.sequence.splice(from,1);if(to>from)to--;a.sequence.splice(to,0,name);blockSel=to}markArr()}
+function fmtTime(beats){const s=Math.round(beats*60/S.bpm);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+function drawArrange(m){arrInit();arrRelayout();
+ const side=$("div",{class:"card arrside"},$("div",{class:"cardhead"},$("h3",{text:"Arrangements"})));
+ const list=$("div",{class:"arrlist"});
+ arrs.forEach((a,i)=>list.append($("div",{class:"arritem"+(i===arrSel?" on":""),onclick:()=>{if(i===arrSel)return;arrSel=i;blockSel=null;arrBuild=null;draw()}},
+  $("span",{text:a.name}),$("small",{text:a.sequence.length+" sections"}))));
+ list.append($("button",{class:"addarr",onclick:()=>{arrs.push({name:uniqueName("New arrangement"),sequence:[]});arrSel=arrs.length-1;blockSel=null;arrBuild=null;markArr()}},"+ New arrangement"));
+ side.append(list,$("h4",{text:"From Planning Center"}));
+ const pcl=$("div",{class:"arrlist"});
+ if(pcSeqs===null)pcl.append($("button",{onclick:loadPcSeqs,title:"Read this song's arrangements from Planning Center (read only)"},"Show Planning Center arrangements"));
+ else{if(pcSeqMsg)pcl.append($("small",{class:"lbl",text:pcSeqMsg}));
+  pcSeqs.forEach(p=>pcl.append($("div",{class:"arritem pc",title:p.sequence.join(" · ")},$("span",{text:p.name}),
+   $("button",{class:"mini",title:"Make a copy here that you can change (Planning Center isn't changed)",onclick:()=>{
+    const have=arrs.findIndex(a=>a.name.toLowerCase()===p.name.toLowerCase());
+    if(have>=0&&!confirm("Replace your “"+arrs[have].name+"” with Planning Center's sequence?"))return;
+    if(have>=0){arrs[have].sequence=[...p.sequence];arrSel=have}else{arrs.push({name:p.name,sequence:[...p.sequence]});arrSel=arrs.length-1}
+    blockSel=null;arrBuild=null;markArr()}},"Copy to edit"))))}
+ side.append(pcl,$("p",{class:"lbl",style:"margin:8px 12px 12px",text:"An arrangement saved here is used instead of Planning Center's when it has the same name."}));
+ const main=$("div",{class:"arrmain"});
+ const a=curArr();
+ if(!a){main.append($("p",{class:"empty",text:"No arrangements yet. Make one, or copy one from Planning Center to change it."}));m.append($("div",{class:"arrgrid"},side,main));return}
+ const L=arrLayout&&arrLayoutKey===JSON.stringify(a.sequence)?arrLayout:null;const N=S.numerator||4;
+ const body=L&&L.blocks?L.blocks.filter(b=>!b.count_in):[];const ci=L&&L.blocks?L.blocks.find(b=>b.count_in):null;
+ const stats=L&&L.beats?`${Math.round(L.beats/N)} bars · ${fmtTime(L.beats)} · ${L.cuts} cut${L.cuts===1?"":"s"}`:"";
+ const name=$("input",{class:"txt arrname",value:a.name,"aria-label":"Arrangement name",onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=a.name;return}a.name=v;markArr()}});
+ main.append($("div",{class:"arrhead"},name,$("span",{class:"lbl",text:stats}),$("span",{style:"flex:1"}),
+  $("button",{class:"del",onclick:()=>{if(!confirm("Delete the “"+a.name+"” arrangement? (Sets already built from it stay.)"))return;arrs.splice(arrSel,1);arrSel=Math.max(0,arrSel-1);blockSel=null;arrBuild=null;markArr()}},"Delete"),
+  a.sequence.length&&S.template?$("button",{class:"primary",onclick:buildArr,title:"Save, then build “"+S.title+" - "+a.name+" vN.als” and its ProPresenter file in Tracks Builder"},"Save & build"):
+   $("button",{class:"primary",disabled:"",title:S.template?"Add some sections first":"No Template.als found, so it can't build"},"Save & build")));
+ if(arrBuild){const d=$("details",{class:"buildline",style:"margin-bottom:10px"},$("summary",{class:arrBuild.ok===false?"warn":"",text:arrBuild.msg}));if(arrBuild.log)d.append($("pre",{class:"buildlog",text:arrBuild.log}));main.append(d)}
+ // palette: click adds at the end (or after the selected block), drag to drop anywhere
+ main.append($("div",{class:"lbl",text:"Song sections · click to add"+(blockSel!=null?" after the selected one":" at the end")+", or drag into the arrangement"}));
+ main.append($("div",{class:"palette"},...arrPalette().map(p=>{const c=secColor(p.name);
+  const b=$("button",{class:"pchip",draggable:"true",style:`border-left-color:${c}`,onclick:()=>seqInsert(blockSel!=null?blockSel+1:a.sequence.length,p.name),
+   ondragstart:e=>{dragData={add:p.name};e.dataTransfer.effectAllowed="copy";e.dataTransfer.setData("text/plain",p.name)},ondragend:()=>{dragData=null;clearDrop()}},
+   p.name,$("small",{text:p.bars+" bars"}));return b})));
+ // the arrangement strip, sized by bars, with the lyric section each part plays under it
+ const bars=i=>body[i]?(body[i].end-body[i].start)/N:((arrPalette().find(p=>p.name===a.sequence[i])||{}).bars||4);
+ const row=$("div",{class:"arow"}),lyr=$("div",{class:"alyr"});
+ if(ci){row.append($("div",{class:"ablock lock",style:`flex:${(ci.end-ci.start)/N} 1 0;background:#3a3f49`,title:"The count-in always comes first"},$("span",{text:"Count In"}),$("small",{text:(ci.end-ci.start)/N+" bars"})));lyr.append($("span",{style:`flex:${(ci.end-ci.start)/N} 1 0`}))}
+ a.sequence.forEach((n,i)=>{const b=body[i],prev=i?body[i-1]:ci;const cut=b&&prev&&Math.abs(prev.src_end-b.src_start)>1e-6;
+  const from=b?"bar "+(b.src_start/N+1):"";
+  const el=$("div",{class:"ablock"+(blockSel===i?" sel":"")+(cut?" cut":""),draggable:"true","data-i":i,style:`flex:${bars(i)} 1 0;background:${secColor(n)}b3`,
+   title:(b?`${n} · ${bars(i)} bars, from bar ${b.src_start/N+1} of the song`:n)+(cut?` · cut (jumps from bar ${prev.src_end/N+1} to bar ${b.src_start/N+1})`:"")+"\nDrag to move · ⌥-drag to copy · Delete to remove",
+   onclick:e=>{e.stopPropagation();if(blockSel!==i){blockSel=i;draw()}},
+   ondragstart:e=>{dragData={from:i,copy:e.altKey};e.dataTransfer.effectAllowed=e.altKey?"copy":"move";e.dataTransfer.setData("text/plain",n)},ondragend:()=>{dragData=null;clearDrop()}},
+   $("span",{text:n}),$("small",{text:bars(i)+" bars"+(from?" · "+from:"")}),
+   $("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();seqRemove(i)}},"×"));
+  row.append(el);
+  const ln=b&&b.index!=null&&S.text?S.text.mapping[String(b.index)]:null;
+  lyr.append($("span",{style:`flex:${bars(i)} 1 0`,title:ln?"Lyrics: "+ln:"No lyrics",text:ln?ln.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()):"—"}))});
+ if(!a.sequence.length)row.append($("div",{class:"lbl",style:"padding:18px 6px",text:"Drag song sections here, or click them above."}));
+ const strip=$("div",{class:"astrip",onclick:()=>{if(blockSel!=null){blockSel=null;draw()}},ondragover:e=>{if(!dragData)return;e.preventDefault();e.dataTransfer.dropEffect=dragData.add||dragData.copy||e.altKey?"copy":"move";showDrop(row,dropIndex(row,e.clientX))},
+  ondragleave:e=>{if(!strip.contains(e.relatedTarget))clearDrop()},
+  ondrop:e=>{e.preventDefault();const d=dragData;dragData=null;clearDrop();if(!d)return;const at=dropIndex(row,e.clientX);
+   if(d.add)seqInsert(at,d.add);else seqMove(d.from,at,d.copy||e.altKey)}},row,$("div",{class:"alyrlbl lbl",text:"Lyrics"}),lyr);
+ main.append($("div",{class:"lbl",style:"margin-top:4px",text:"Arrangement · drag to reorder · ⌥-drag to copy · Delete removes the selected part"}),strip);
+ if(L&&L.error)main.append($("div",{class:"warnbox",text:L.error}));
+ else if(body.length)main.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut). The Guide switches a bar early at every cut, and lyrics follow their sections."}));
+ m.append($("div",{class:"arrgrid"},side,main))}
+function dropIndex(row,x){const els=[...row.querySelectorAll(".ablock[data-i]")];for(const el of els){const r=el.getBoundingClientRect();if(x<r.left+r.width/2)return +el.dataset.i}return els.length}
+function clearDrop(){document.querySelectorAll(".dropb").forEach(e=>e.classList.remove("dropb"));document.querySelectorAll(".dropend").forEach(e=>e.classList.remove("dropend"))}
+function showDrop(row,at){clearDrop();const el=row.querySelector(`.ablock[data-i="${at}"]`);if(el)el.classList.add("dropb");else row.classList.add("dropend")}
+document.addEventListener("keydown",e=>{if(tab!=="arrange"||blockSel==null||/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)||e.metaKey||e.ctrlKey)return;
+ if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();seqRemove(blockSel)}
+ else if(e.key==="Escape"){blockSel=null;draw()}
+ else if((e.key==="ArrowLeft"||e.key==="ArrowRight")&&e.altKey){e.preventDefault();const to=blockSel+(e.key==="ArrowLeft"?-1:2);if(to>=0&&to<=curArr().sequence.length)seqMove(blockSel,to,false)}});
 async function saveSettings(){const r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.settings)});
  if(r.ok){settingsDirty=false;const st=document.getElementById("status");if(st)st.textContent="Saved"}}
 
 async function save(){if(!S.text)return;const r=await fetch("/api/song",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});
  const st=document.getElementById("status");if(r.ok){dirty=false;S.text.edited=true;st.textContent="Saved"}else st.textContent="Save failed: "+(await r.text())}
-document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){e.preventDefault();if(S&&S.text)save()}
+document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){e.preventDefault();if(tab==="arrange"&&S)saveArrs();else if(S&&S.text)save()}
  // ⌘Z / ⇧⌘Z on the lyrics page (inside a slide's text box, the browser's own text undo)
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&tab==="lyrics"&&S&&S.text&&!/^(TEXTAREA|INPUT)$/.test(e.target.tagName)){e.preventDefault();e.shiftKey?redo():undo()}});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("button");if(b&&tab==="lyrics")setTimeout(()=>b.blur(),0)});
-window.onbeforeunload=()=>(dirty||settingsDirty)?true:undefined;load();
+window.onbeforeunload=()=>(dirty||settingsDirty||arrDirty)?true:undefined;load();
 </script></body></html>
 """

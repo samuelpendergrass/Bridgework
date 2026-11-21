@@ -656,3 +656,21 @@ def test_has_lyric_timing():
     assert not editor.has_lyric_timing(SimpleNamespace(timing={}))
     assert not editor.has_lyric_timing(SimpleNamespace(timing={"blocks": {"V1": {"offsets": [None, None]}}}))
     assert editor.has_lyric_timing(SimpleNamespace(timing={"blocks": {"V1": {"offsets": [None, 4.0]}}}))
+
+
+def test_arrangements_saved_with_the_song_are_cleaned_and_laid_out():
+    from tracksbuilder import editor
+    got = editor.clean_arrangements([{"name": "  Gateway   edit ", "sequence": ["Intro", " ", "Chorus "]}])
+    assert got == [{"name": "Gateway edit", "sequence": ["Intro", "Chorus"]}]
+    for bad in ([{"name": ""}], [{"name": "a/b"}], [{"name": "Song"}], [{"name": "X"}, {"name": "x"}]):
+        with pytest.raises(ValueError):
+            editor.clean_arrangements(bad)
+    names = ["Intro", "Verse 1", "Chorus", "Bridge", "Chorus"]
+    secs = [si.Section("Count In", 0)] + [si.Section(n, 8 + 32 * i) for i, n in enumerate(names)] + [si.Section("", 168)]
+    song = si.Song(Path("x"), "S", "C", 120, 4, [], secs, length=176)
+    lay = editor.arrangement_layout(song, ["Intro", "Chorus", "Chorus", "Bridge"])
+    assert [b["name"] for b in lay["blocks"]] == ["Count In", "Intro", "Chorus", "Chorus", "Bridge"]
+    assert lay["blocks"][0]["count_in"] and lay["beats"] == 8 + 4 * 32
+    assert [b["index"] for b in lay["blocks"][1:]] == [1, 3, 3, 4]      # source sections used
+    assert lay["cuts"] == 2
+    assert editor.arrangement_layout(song, []) == {"blocks": [], "cuts": 0, "beats": 0.0}
