@@ -52,7 +52,8 @@ Built in this order so each step is useful on its own.
       (split / merge / edit / add slides, mapping).
 - [x] Generate ProPresenter files from the text: one .pro with 1 Line and 2 Line
       groups and paired arrangements (style copied from existing files).
-- [ ] Tap-along timing (quantized 1/4 or 1/8).
+- [x] Tap-along timing in the song editor (snap 1/4 or 1/8); tapped songs get
+      cues and ProPresenter arrangements in song sets and services.
 - [ ] Read lyric edits made in Live back into the song.
 
 ## 3. The app

@@ -119,7 +119,25 @@ def build_song(folder: Path, template: Path, routes=None, sequence=None, arrange
         warn = f"  (over {song_lyrics.VELOCITY_LIMIT} slides!)" if len(placed) > song_lyrics.VELOCITY_LIMIT else ""
         print(f"lyrics {want}: {len(placed)} cues from {v.name}; wrote {pro_out.name}{warn}")
     if not versions:
-        print("lyrics: none yet for this song (run lyrics-import)")
+        from . import lyric_text, pro_build
+        text = lyric_text.load(song)
+        arr_name = arrangement or "Song"
+        st = {ver: lyric_text.steps(song, text, placements, ver) if text else None for ver in ("1 Line", "2 Line")}
+        if text and all(st.values()):
+            for ver in ("1 Line", "2 Line"):
+                v, placed = lyric_text.as_cues(st[ver], ver)
+                clips[ver] = song_lyrics.cue_clips(placed, v.multiline, end)
+            s1, s2 = pro_build.find_style(Path(folder).parent)
+            arrs = [pro_build.Arrangement(f"{arr_name} {ver}", lyric_text.arrangement_sections(st[ver]))
+                    for ver in ("1 Line", "2 Line")]
+            pro_out = out.with_suffix(".pro")
+            pro_out.write_bytes(pro_build.build(song.title, text, arrs, s1.read_bytes(), s2.read_bytes(),
+                                                f"{arr_name} 1 Line", exact=True))
+            print(f"lyrics: tapped timing, {len(st['1 Line'])} / {len(st['2 Line'])} cues; wrote {pro_out.name}")
+        elif text:
+            print("lyrics: imported but not tapped yet (tap them in the song editor)")
+        else:
+            print("lyrics: none yet for this song")
     als.write_als(out, song_import.build(song, template, placements, group, clips))
     print(f"wrote {out}")
     return out
@@ -240,6 +258,23 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
         if ps is not None:
             got = lyr.get(id(ps))
             name = f"{ps.label}"
+            if got and got[0].source == "tapped":
+                from . import lyric_text, pro_build
+                from .propresenter import parse_presentation
+                v, placed = got
+                arr_name = ps.item.arrangement or "Service"
+                text = lyric_text.load(ps.song)
+                arrs = []
+                for ver in ("1 Line", "2 Line"):
+                    st = lyric_text.steps(ps.song, text, ps.placements, ver) or []
+                    arrs.append(pro_build.Arrangement(f"{arr_name} {ver}", lyric_text.arrangement_sections(st)))
+                s1, s2 = pro_build.find_style(library)
+                data = pro_build.build(name, text, arrs, s1.read_bytes(), s2.read_bytes(),
+                                       f"{arr_name} {lyrics_version}", exact=True)
+                playlist.append(pro_playlist.Item(name, f"{name}.pro", data,
+                                                  parse_presentation(data).selected_arrangement))
+                print(f"  {pos}. {name}: {len(placed)} tapped cues ({lyrics_version})")
+                continue
             if got:
                 v, placed = got
                 res = song_lyrics.presentation(ps.song, v, placed, ps.item.arrangement or "Service", name)

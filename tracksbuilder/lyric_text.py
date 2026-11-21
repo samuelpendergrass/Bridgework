@@ -96,6 +96,10 @@ class LyricText:
     blocks: List[Block]
     mapping: Dict[str, Optional[str]]             # song section index (as text) -> block name, None = blank
     edited: bool = False
+    # Tapped timing, in beats from each song section's downbeat:
+    #   {"slides": {"<section index>": [offset of each 1-line slide]},
+    #    "blank":  {"<section index>": offset of its blank slide}}
+    timing: Dict[str, Dict[str, object]] = field(default_factory=dict)
 
 
 def parse_lyrics(text: str) -> List[Block]:
@@ -211,7 +215,8 @@ def load(song: si.Song) -> Optional[LyricText]:
     t = json.loads(p.read_text(encoding="utf-8")).get("text")
     if not t:
         return None
-    return LyricText(t["source"], [Block(**b) for b in t["blocks"]], t["mapping"], t.get("edited", False))
+    return LyricText(t["source"], [Block(**b) for b in t["blocks"]], t["mapping"], t.get("edited", False),
+                     t.get("timing") or {})
 
 
 def save(song: si.Song, text: LyricText) -> Path:
@@ -220,7 +225,7 @@ def save(song: si.Song, text: LyricText) -> Path:
     data = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"song": song.title, "versions": []}
     data["sections"] = [{"name": n, "start": a, "end": b} for n, a, b in si.source_sections(song)]
     data["text"] = {"source": text.source, "edited": text.edited, "mapping": text.mapping,
-                    "blocks": [asdict(b) for b in text.blocks]}
+                    "blocks": [asdict(b) for b in text.blocks], "timing": text.timing}
     p.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
     return p
 
@@ -235,3 +240,87 @@ def import_blocks(song: si.Song, blocks: List[Block], source: str, force: bool =
     if old and old.edited and not force:
         return old
     return LyricText(source, blocks, auto_map(song, blocks))
+
+
+
+# --- timing: from taps to cues ------------------------------------------------------------
+
+def two_line_offsets(block: Block, one: List[float]) -> List[float]:
+    """When each 2-line slide changes: at the 1-line slide that starts it
+    (matched by its first line), so 2-line cues are a subset of 1-line cues."""
+    ones = [normalize(t) for t in block.slides.get("1 Line", [])]
+    out, k = [], 0
+    for t in block.slides.get("2 Line", []):
+        first_line = normalize((t.splitlines() or [""])[0])
+        j = next((i for i in range(k, len(ones)) if ones[i] == first_line or
+                  (first_line and ones[i].startswith(first_line[:12]))), None)
+        if j is None:
+            j = min(k, len(one) - 1)
+        out.append(one[j] if 0 <= j < len(one) else (out[-1] if out else 0.0))
+        k = j + 1
+    return out
+
+
+@dataclass
+class Step:
+    """One slide change in an arrangement: a lyric slide or a blank."""
+    time: float                    # beats from the arrangement's start
+    block: Optional[str]           # lyric section (block) name; None = blank
+    slide: int                     # slide number within the block
+    text: str
+
+
+def needs_blank(song: si.Song, p) -> bool:
+    return (p.src_end - p.src_start) > song.numerator
+
+
+def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[List[Step]]:
+    """Every slide change of an arrangement, in order, from the tapped timing.
+    None if a section with lyrics hasn't been tapped (or its slides changed)."""
+    secs = si.source_sections(song)
+    starts = {round(a, 6): i for i, (_, a, _) in enumerate(secs)}
+    blocks = {b.name: b for b in text.blocks}
+    taps = text.timing.get("slides", {})
+    blanks = text.timing.get("blank", {})
+    out: List[Step] = [Step(0.0, None, 0, "")]
+    for p in placements:
+        idx = starts.get(round(p.src_start, 6))
+        b = blocks.get(text.mapping.get(str(idx))) if idx is not None else None
+        if b and b.slides.get("1 Line"):
+            one = taps.get(str(idx))
+            if not one or len(one) != len(b.slides["1 Line"]):
+                return None
+            offs = one if version == "1 Line" else two_line_offsets(b, one)
+            k = 0
+            for off, t in zip(offs, b.slides.get(version) or []):
+                if t.strip():                  # empty slides aren't exported
+                    out.append(Step(p.dst_start + off, b.name, k, t))
+                    k += 1
+        elif needs_blank(song, p) and out[-1].block is not None:
+            out.append(Step(p.dst_start + float(blanks.get(str(idx), 0.0) if idx is not None else 0.0),
+                            None, 0, ""))
+    if out[-1].block is not None and placements:
+        out.append(Step(placements[-1].dst_end, None, 0, ""))
+    # keep them in order (a pickup can't come before the slide it follows)
+    for a, b in zip(out, out[1:]):
+        if b.time <= a.time:
+            b.time = a.time + 0.25
+    return out
+
+
+def arrangement_sections(step_list: List[Step]) -> List[Optional[str]]:
+    """The ProPresenter arrangement for these steps: one group per run of slides."""
+    seq: List[Optional[str]] = []
+    for s in step_list:
+        if s.block is None:
+            seq.append(None)
+        elif s.slide == 0 or not seq or seq[-1] != s.block:
+            seq.append(s.block)
+    return seq
+
+
+def as_cues(step_list: List[Step], version: str):
+    """The steps as song_lyrics cues (for the +LYRICS clips)."""
+    from .song_lyrics import Cue, PlacedCue, Version
+    v = Version(version, "", version == "2 Line", "tapped")
+    return v, [PlacedCue(s.time, Cue(-1, 0.0, s.block or "Blank", "", s.slide, s.text)) for s in step_list]

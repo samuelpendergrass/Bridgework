@@ -442,3 +442,24 @@ def test_text_attribute_ranges_follow_new_text():
     ranges = [parse(first(parse(v), 1)) for f, w, v in parse(fixed) if f == 13]
     assert first(ranges[0], 2) == 12          # whole-text range stretched to the new text
     assert first(ranges[1], 2) == 4           # a partial range is left alone
+
+
+def test_tapped_steps_and_two_line_follow():
+    from tracksbuilder import song_import as si, lyric_text as lt
+    secs = [si.Section("Count Off", 0), si.Section("Intro", 8), si.Section("Verse 1", 24), si.Section("Chorus", 40),
+            si.Section("", 56)]
+    song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=56)
+    v = lt.Block("VERSE 1", ["a", "b", "c", "d"], {"1 Line": ["a", "b", "c", "d"], "2 Line": ["a\nb", "c\nd"]})
+    c = lt.Block("CHORUS", ["e", "f"], {"1 Line": ["e", "f"], "2 Line": ["e\nf"]})
+    text = lt.LyricText("t", [v, c], {"1": None, "2": "VERSE 1", "3": "CHORUS"}, True,
+                        {"slides": {"2": [-1, 4, 8, 12], "3": [0, 8]}, "blank": {"1": 0}})
+    pl = si.straight_through(song)
+    one = lt.steps(song, text, pl, "1 Line")
+    # the Intro needs no second blank: the song already starts on one
+    assert [(s.time, s.text) for s in one] == [(0, ""), (23, "a"), (28, "b"), (32, "c"), (36, "d"),
+                                              (40, "e"), (48, "f"), (56, "")]
+    two = lt.steps(song, text, pl, "2 Line")
+    assert [(s.time, s.text) for s in two] == [(0, ""), (23, "a\nb"), (32, "c\nd"), (40, "e\nf"), (56, "")]
+    assert lt.arrangement_sections(one) == [None, "VERSE 1", "CHORUS", None]
+    text.timing["slides"]["3"] = [0]          # slides changed since tapping -> not ready
+    assert lt.steps(song, text, pl, "1 Line") is None

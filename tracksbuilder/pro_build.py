@@ -267,7 +267,9 @@ def arrangement_for(song: si.Song, text: lt.LyricText, placements: Sequence[si.P
 
 
 def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
-          style1: bytes, style2: bytes, select: str = "") -> bytes:
+          style1: bytes, style2: bytes, select: str = "", exact: bool = False) -> bytes:
+    """exact: the arrangements' section lists are used as given (from tapped steps).
+    Arrangement names that already end in "1 Line"/"2 Line" use that version only."""
     s1, s2 = load_style(style1, 1), load_style(style2, 2)
     groups: List[bytes] = []
     cues: List[bytes] = []
@@ -302,13 +304,15 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
 
     arr_msgs, selected = [], None
     for a in arrangements:
-        for version in ("1 Line", "2 Line"):
+        fixed = next((v for v in ("1 Line", "2 Line") if a.name.endswith(" " + v)), None)
+        for version in ([fixed] if fixed else ["1 Line", "2 Line"]):
             aid = _new_uuid()
             order = [bg if n is None else gid.get((n, version)) for n in a.sections]
             order = [g for g in order if g]
-            arr_msgs.append(encode([(1, 2, _uuid_msg(aid)), (2, 2, f"{a.name} {version}".encode())]
+            label = a.name if fixed else f"{a.name} {version}"
+            arr_msgs.append(encode([(1, 2, _uuid_msg(aid)), (2, 2, label.encode())]
                                    + [(3, 2, _uuid_msg(g)) for g in order]))
-            if selected is None or f"{a.name} {version}" == select:
+            if selected is None or label == select:
                 selected = aid
 
     out = []

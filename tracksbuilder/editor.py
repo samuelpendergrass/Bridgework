@@ -27,11 +27,15 @@ from . import song_import as si
 
 def song_payload(song: si.Song) -> dict:
     text = lt.load(song)
-    secs = [{"index": i, "name": n, "bar": a / song.numerator + 1, "bars": (b - a) / song.numerator}
+    secs = [{"index": i, "name": n, "bar": a / song.numerator + 1, "bars": (b - a) / song.numerator,
+             "start": a, "end": b}
             for i, (n, a, b) in enumerate(si.source_sections(song)) if not si.is_count_in(n)]
-    return {"title": song.title, "key": song.key, "bpm": song.bpm, "sections": secs,
+    stems = [{"name": st.name, "file": st.file} for st in song.stems]
+    return {"title": song.title, "key": song.key, "bpm": song.bpm, "numerator": song.numerator,
+            "length": song.length, "sections": secs, "stems": stems,
             "text": None if text is None else {"source": text.source, "edited": text.edited, "mapping": text.mapping,
-                                               "blocks": [b.__dict__ for b in text.blocks]}}
+                                               "blocks": [b.__dict__ for b in text.blocks],
+                                               "timing": text.timing}}
 
 
 def _key(title: str) -> str:
@@ -93,6 +97,15 @@ def make_handler(song_folder: Path):
                     return self._send(200, PAGE.encode(), "text/html; charset=utf-8")
                 if path == "/api/song":
                     return self._send(200, song_payload(song()))
+                if path == "/favicon.ico":
+                    return self._send(204, b"", "image/x-icon")
+                if path == "/audio":
+                    name = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query)).get("file", "")
+                    allowed = {st.file for st in song().stems}
+                    f = song_folder / "MultiTracks" / name
+                    if name not in allowed or not f.is_file():
+                        return self._send(404, {"error": "no such stem"})
+                    return self._send(200, f.read_bytes(), "audio/wav")
                 if path == "/api/pc/arrangements":
                     return self._send(200, pc_arrangements(song()))
             except (pc.NotSignedIn, ConnectionError) as e:
@@ -113,7 +126,10 @@ def make_handler(song_folder: Path):
                     names = {b.name for b in blocks}
                     mapping = {str(k): (v if v in names else None) for k, v in body["mapping"].items()}
                     old = lt.load(s)
-                    lt.save(s, lt.LyricText(old.source if old else "typed", blocks, mapping, True))
+                    timing = body.get("timing") if isinstance(body.get("timing"), dict) else (old.timing if old else {})
+                    clean = {"slides": {str(k): [float(x) for x in v] for k, v in (timing.get("slides") or {}).items()},
+                             "blank": {str(k): float(v) for k, v in (timing.get("blank") or {}).items()}}
+                    lt.save(s, lt.LyricText(old.source if old else "typed", blocks, mapping, True, clean))
                     return self._send(200, {"saved": True})
                 if path == "/api/export":
                     from . import pro_build
@@ -212,7 +228,18 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 
 .add{width:60px;aspect-ratio:auto;align-self:stretch;min-height:60px;border:1px dashed var(--line);border-radius:10px;background:none;color:var(--dim);font-size:20px}
 .add:hover{color:var(--text);border-color:var(--dim)}
-.empty{color:var(--dim);padding:40px 0}.none{color:var(--dim);font-size:12px;padding:2px 0}
+.empty{color:var(--dim);padding:40px 0}
+.tapbar{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.tapbar .pos{font:600 22px/1 ui-monospace,Menlo,monospace;min-width:90px;color:var(--accent)}
+.lbl{color:var(--dim);font-size:12px}.stems{display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:12px}
+.stems label{display:flex;gap:5px;align-items:center;font-size:13px;color:var(--dim)}
+.taprows{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 0;max-height:calc(100vh - 330px);overflow:auto}
+.tsec{display:flex;align-items:center;gap:10px;padding:10px 14px 4px}.tsec small{color:var(--dim)}.tsec .tdone{color:#6cc070;font-size:12px}
+.tsec button{margin-left:auto;padding:3px 9px;font-size:12px}
+.trow{display:flex;gap:14px;padding:5px 14px;cursor:pointer;border-left:3px solid transparent}
+.trow:hover{background:var(--panel2)}.trow.cur{background:#2c2a24;border-left-color:var(--accent)}
+.trow .tt{width:60px;color:var(--dim);font:13px ui-monospace,Menlo,monospace}.trow.cur .tt{color:var(--accent)}
+.trow.tblank .tx{color:var(--dim);font-style:italic}.none{color:var(--dim);font-size:12px;padding:2px 0}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:18px;align-items:start}
 .group.unused{opacity:.75}.shead .gname{background:transparent;border:0;color:var(--accent);font-family:inherit;font-weight:600;font-size:12px;letter-spacing:.1em;padding:2px 0;width:200px}
 .shead .del{margin-left:auto;padding:3px 9px;font-size:12px;color:var(--dim)}
@@ -315,6 +342,8 @@ function draw(){const m=document.getElementById("main");const y=m.scrollTop;m.in
  m.append($("div",{class:"tabs"},$("span",{text:"Stems & routing"}),$("span",{text:"Arrange"}),$("span",{class:"on",text:"Lyrics"}),$("span",{text:"Custom tracks"})));
  if(pcList!==null)m.append(pcPanel());
  if(!S.text){m.append($("p",{class:"empty",text:"No lyrics yet. Use Import from Planning Center to bring in this song's lyrics."}));return}
+ m.append($("div",{class:"seg",style:"margin-bottom:12px"},...[["edit","Edit slides"],["tap","Tap timing"]].map(([k,l])=>$("button",{class:mode===k?"on":"",onclick:()=>{if(k!==mode){stop();mode=k;draw()}}},l))));
+ if(mode==="tap"){drawTap(m);return}
  if(S.text.source)m.append($("p",{class:"hint",style:"margin-bottom:4px",text:"From "+S.text.source+(S.text.edited?" · edited":"")}));
  const counts={};Object.values(S.text.mapping).forEach(v=>{if(v)counts[v]=(counts[v]||0)+1});
  const order=[];S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!order.includes(b))order.push(b)});
@@ -327,6 +356,57 @@ function draw(){const m=document.getElementById("main");const y=m.scrollTop;m.in
  if(ver==="2 Line")m.append($("button",{style:"margin:4px 0 0 8px",title:"Rebuild every 2-line slide by pairing the 1-line slides",onclick:()=>{if(!confirm("Replace all 2-line slides with pairs of the 1-line slides?"))return;
   S.text.blocks.forEach(b=>{const one=b.slides["1 Line"]||[];b.slides["2 Line"]=[];for(let i=0;i<one.length;i+=2)b.slides["2 Line"].push(one.slice(i,i+2).join("\n"))});mark();draw()}},"Rebuild 2 Line from 1 Line"));
  m.scrollTop=y}
+// ---- tap timing --------------------------------------------------------------
+let mode="edit", Q=1, taps=null, ptr=0, AC=null, buffers={}, chosen=null, playing=null, posBeats=0;
+function tapEntries(){const out=[];
+ S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);const one=b?(b.slides["1 Line"]||[]).filter(t=>t.trim()):[];
+  if(one.length)one.forEach((t,k)=>out.push({sec:s,kind:"slide",k,text:t,key:s.index+":"+k}));
+  else if(s.bars>1)out.push({sec:s,kind:"blank",k:0,text:"(blank)",key:s.index+":blank"})});return out}
+function loadTaps(){taps={};const tm=S.text.timing||{};const sl=tm.slides||{},bl=tm.blank||{};
+ S.sections.forEach(s=>{(sl[s.index]||[]).forEach((o,k)=>taps[s.index+":"+k]=s.start+o);if(bl[s.index]!=null)taps[s.index+":blank"]=s.start+bl[s.index]})}
+function storeTaps(){const slides={},blank={};const E=tapEntries();
+ S.sections.forEach(s=>{const mine=E.filter(e=>e.sec===s&&e.kind==="slide");
+  if(mine.length&&mine.every(e=>taps[e.key]!=null))slides[s.index]=mine.map(e=>taps[e.key]-s.start);
+  const bk=s.index+":blank";if(taps[bk]!=null)blank[s.index]=taps[bk]-s.start});
+ S.text.timing={slides,blank}}
+const fmt=b=>{if(b==null)return"—";const n=S.numerator||4,bar=Math.floor(b/n)+1,beat=b-(bar-1)*n;return bar+"."+(Math.floor(beat)+1)+(beat%1?"½":"")};
+function beatsNow(){if(!playing)return posBeats;const t=playing.offset+(AC.currentTime-playing.at)-(AC.outputLatency||0);return Math.max(0,t*S.bpm/60)}
+async function loadAudio(){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
+ const st=document.getElementById("tapstatus");const need=chosen.filter(f=>!buffers[f]);
+ for(const f of need){st.textContent="Loading "+f+"…";const r=await fetch("/audio?file="+encodeURIComponent(f));buffers[f]=await AC.decodeAudioData(await r.arrayBuffer())}
+ st.textContent=""}
+async function play(fromBeats){stop();await loadAudio();const off=Math.max(0,fromBeats*60/S.bpm);const at=AC.currentTime+0.08;
+ const srcs=chosen.map(f=>{const s=AC.createBufferSource();s.buffer=buffers[f];s.connect(AC.destination);s.start(at,off);return s});
+ playing={srcs,at,offset:off};tick();drawTapRows()}
+function stop(){if(playing){posBeats=beatsNow();playing.srcs.forEach(s=>{try{s.stop()}catch(e){}});playing=null;drawTapRows()}}
+function tick(){const el=document.getElementById("pos");if(el)el.textContent=fmt(Math.floor(beatsNow()*2)/2);if(playing)requestAnimationFrame(tick)}
+function tapNow(){const E=tapEntries();if(ptr>=E.length)return;const q=Math.round(beatsNow()/Q)*Q;taps[E[ptr].key]=q;ptr++;mark();storeTaps();drawTapRows()}
+function untap(){const E=tapEntries();if(ptr<=0)return;ptr--;delete taps[E[ptr].key];mark();storeTaps();drawTapRows()}
+function startAt(i){const E=tapEntries();ptr=i;const e=E[i];const from=(taps[e.key]!=null?taps[e.key]:e.sec.start)-(S.numerator||4);play(Math.max(0,from))}
+function drawTapRows(){const box=document.getElementById("taprows");if(!box)return;const E=tapEntries();box.innerHTML="";let last=null;
+ E.forEach((e,i)=>{if(e.sec!==last){last=e.sec;const done=E.filter(x=>x.sec===e.sec).every(x=>taps[x.key]!=null);
+   box.append($("div",{class:"tsec"},$("b",{text:e.sec.name}),$("small",{text:"bar "+Math.round(e.sec.bar*100)/100}),
+    $("span",{class:"tdone",text:done?"✓ tapped":""}),$("button",{onclick:()=>startAt(i)},"▶ Tap from here")))}
+  box.append($("div",{class:"trow"+(i===ptr?" cur":"")+(e.kind==="blank"?" tblank":""),onclick:()=>{ptr=i;drawTapRows()}},
+   $("span",{class:"tt",text:fmt(taps[e.key])}),$("span",{class:"tx",text:e.text})))});
+ const cur=box.querySelector(".cur");if(cur)cur.scrollIntoView({block:"center",behavior:"smooth"});
+ const pb=document.getElementById("playbtn");if(pb)pb.textContent=playing?"❚❚ Pause":"▶ Play"}
+function drawTap(m){if(!taps)loadTaps();
+ if(!chosen)chosen=S.stems.filter(s=>/guide|bgv|vox|vocal|choir|piano/i.test(s.name)).map(s=>s.file).slice(0,4);
+ const E=tapEntries();if(ptr>E.length)ptr=0;
+ const hint=$("p",{class:"hint"});hint.innerHTML=`Play the song and press <kbd>Space</kbd> each time the next slide should appear · <kbd>Backspace</kbd> undoes the last tap · <kbd>Return</kbd> plays / pauses. Taps snap to the nearest ${Q===1?"quarter":"eighth"} note. 2-line slides follow the 1-line taps.`;
+ const stems=$("div",{class:"stems"},...S.stems.map(s=>{const c=$("input",{type:"checkbox"});c.checked=chosen.includes(s.file);
+  c.onchange=()=>{chosen=c.checked?[...chosen,s.file]:chosen.filter(f=>f!==s.file);if(playing)play(beatsNow())};return $("label",{},c,s.name)}));
+ const qsel=$("div",{class:"seg"},...[[1,"1/4"],[0.5,"1/8"]].map(([v,l])=>$("button",{class:Q===v?"on":"",onclick:()=>{Q=v;draw()}},l)));
+ m.append($("div",{class:"tapbar"},$("button",{id:"playbtn",class:"primary",onclick:()=>playing?stop():play(posBeats)},"▶ Play"),
+  $("button",{onclick:()=>{stop();posBeats=0;drawTapRows();tick()}},"⏮"),$("span",{class:"pos",id:"pos",text:fmt(posBeats)}),
+  $("span",{class:"lbl",text:"Snap"}),qsel,$("span",{class:"status",id:"tapstatus"})),
+  $("div",{class:"lbl",style:"margin:10px 0 4px",text:"Play these stems"}),stems,hint,$("div",{id:"taprows",class:"taprows"}));
+ drawTapRows();tick()}
+document.addEventListener("keydown",e=>{if(mode!=="tap"||!S||!S.text)return;
+ if(e.code==="Space"){e.preventDefault();tapNow()}else if(e.key==="Backspace"){e.preventDefault();untap()}
+ else if(e.key==="Enter"){e.preventDefault();playing?stop():play(posBeats)}});
+
 async function save(){if(!S.text)return;const r=await fetch("/api/song",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});
  const st=document.getElementById("status");if(r.ok){dirty=false;S.text.edited=true;st.textContent="Saved"}else st.textContent="Save failed: "+(await r.text())}
 document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){e.preventDefault();if(S&&S.text)save()}});

@@ -212,10 +212,16 @@ def _to_master(body: str) -> str:
 
 def lyrics_for(layout: Layout, want: str):
     """Per song: (version, placed cues) or None, using each song's lyrics.json."""
+    from . import lyric_text
     out = []
     for k, ps in enumerate(layout.songs):
         v = song_lyrics.pick(song_lyrics.load(ps.song), want)
         placed = song_lyrics.place(ps.song, ps.placements, v) if v else []
+        if not placed:                                       # lyrics from text, timed by tapping
+            text = lyric_text.load(ps.song)
+            st = lyric_text.steps(ps.song, text, ps.placements, want) if text else None
+            if st:
+                v, placed = lyric_text.as_cues(st, want)
         nxt = layout.songs[k + 1].start if k + 1 < len(layout.songs) else None
         placed = fit_cues(placed, ps, nxt)[1]
         out.append((v, placed) if placed else None)
@@ -234,10 +240,9 @@ def fit_cues(placed, ps: PlacedSong, next_start: Optional[float]):
         t = max(pc.time, lo + 0.25)
         if hi is not None:
             t = min(t, hi)
-        if out and abs(out[-1].time - t) < 1e-6:
-            out[-1] = song_lyrics.PlacedCue(t, pc.cue)      # stacked at the edge: the later cue wins
-        else:
-            out.append(song_lyrics.PlacedCue(t, pc.cue))
+        if out and t <= out[-1].time:
+            t = out[-1].time + 0.01                          # squeezed at the edge: keep every cue, in order
+        out.append(song_lyrics.PlacedCue(t, pc.cue))
     return None, out
 
 
