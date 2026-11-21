@@ -105,7 +105,7 @@ python3 -m tracksbuilder song-editor "Library/<song folder>"
 ```
 
 `song-editor` (or `lyrics-editor`) opens one song in the song editor in the browser
-(Stems & routing, Lyrics, Arrangements)
+(Stems & routing, Lyrics, Custom tracks, Arrangements)
 (this Mac only). Import from any of the song's Planning Center arrangements,
 change which lyrics each section uses, and edit the slides for the 1 Line and
 2 Line versions: Option-Return splits a slide at the cursor, Delete at the
@@ -121,6 +121,17 @@ highest `<Song> vN.als`): only the clips on its "Lyrics 1 Line / 2 Line +LYRICS"
 tracks are replaced, and the .pro next to it is rewritten to match. Play on the
 Lyrics tab uses the reference recording when the song has one, otherwise all the
 full stems.
+
+The **Custom tracks** tab records parts the stems don't have (harmonies, a
+house bass part …) from an audio interface input, with pre-roll and a
+count-in, against the reference or the stems plus the other custom tracks.
+**Quick** records each core section once (sections that share lyrics, or a
+name) and plays it at every repeat; **Complete** records the whole song in one
+pass, and ● on a section patches just that section. A track can sit sections
+out ("Nothing here", e.g. no harmonies on Verse 1). Each track has the key it
+was recorded in, Rehearsal only or Live set (with its aux), and a pickup kept
+before each section. Takes are 24-bit WAVs in `Tracks Builder/Custom/`, and
+every song and arrangement build gets a track per custom track.
 
 The **Arrangements** tab keeps arrangements with the song (in
 `Tracks Builder/settings.json`): click or drag the song's sections into a strip,
