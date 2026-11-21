@@ -81,7 +81,8 @@ in this arrangement").
   (split / merge / edit / add slides, change the mapping). Replaces importing
   CCLI into ProPresenter first.
 - **Lyrics editor** lives in the song editor (Lyrics tab), one song at a time:
-  each section in song order is a rounded box with its slides left to right.
+  each section in song order is a rounded box with its slides left to right
+  (previews); the panel on the right lists every slide as a row for editing.
   Option-Return splits a slide at the cursor and Delete at the start of a slide
   joins it to the previous one, as in ProPresenter. Import from any of the
   song's Planning Center arrangements (read only).

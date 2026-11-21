@@ -164,10 +164,22 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .tile .n{position:absolute;top:5px;left:8px;font-size:10px;color:var(--dim);font-variant-numeric:tabular-nums}
 .tile .x{position:absolute;top:3px;right:5px;border:0;background:none;color:var(--dim);padding:0 4px;font-size:13px;display:none}
 .tile:hover .x{display:block}.tile .x:hover{color:var(--text)}
-.tile textarea{width:100%;max-height:100%;background:transparent;border:0;outline:0;color:#fff;text-align:center;font-family:inherit;font-weight:600;font-size:13px;line-height:1.35;resize:none;overflow:hidden;padding:0}
+
 .add{width:60px;aspect-ratio:auto;align-self:stretch;min-height:60px;border:1px dashed var(--line);border-radius:10px;background:none;color:var(--dim);font-size:20px}
 .add:hover{color:var(--text);border-color:var(--dim)}
 .empty{color:var(--dim);padding:40px 0}.none{color:var(--dim);font-size:12px;padding:2px 0}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:22px;align-items:start}
+.tile .txt{white-space:pre-wrap;text-align:center;color:#fff;font-weight:600;font-size:12.5px;line-height:1.35;overflow:hidden;max-height:100%}
+.tile{cursor:pointer}.tile.sel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.25)}
+.rows{position:sticky;top:64px;max-height:calc(100vh - 90px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 0 10px}
+.rows .bh{display:flex;align-items:center;gap:8px;padding:10px 14px 4px;font-size:11px;letter-spacing:.1em;color:var(--accent);font-weight:600}
+.rows .bh .dot{width:8px;height:8px}
+.rows .r{display:flex;gap:8px;padding:2px 14px 2px 10px;align-items:flex-start}
+.rows .r .n{width:20px;text-align:right;color:var(--dim);font-size:11px;padding-top:6px;font-variant-numeric:tabular-nums}
+.rows .r textarea{flex:1;background:var(--bg);color:var(--text);border:1px solid transparent;border-radius:6px;padding:5px 8px;font:inherit;font-size:13px;resize:none;overflow:hidden}
+.rows .r textarea:focus{outline:0;border-color:var(--accent)}
+.rows .r:hover textarea{border-color:var(--line)}
+.rows .addrow{margin:4px 0 0 38px;padding:2px 8px;font-size:12px;color:var(--dim);background:none;border:0}
 h3{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin:26px 0 10px}
 </style></head><body>
 <main id="main"><p class="empty">Loading…</p></main>
@@ -191,18 +203,33 @@ function pcPanel(){const p=$("div",{class:"pcpanel"},$("div",{class:"shead"},$("
   $("small",{text:a.lines?`${a.lines} lines · ${a.sections.join(" / ")||"no section headings"}`:"no lyrics"})),
   a.lines?$("button",{onclick:()=>pcImport(a)},"Import"):"")));return p}
 function mark(){dirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes"}
-function focusTile(bname,i,pos){requestAnimationFrame(()=>{const t=document.querySelector(`textarea[data-b="${CSS.escape(bname)}"][data-i="${i}"]`);if(t){t.focus();t.setSelectionRange(pos,pos)}})}
-function tile(b,i,first){const sl=b.slides[ver];
+function focusTile(bname,i,pos){requestAnimationFrame(()=>{const t=document.querySelector(`.rows textarea[data-b="${CSS.escape(bname)}"][data-i="${i}"]`);if(t){t.focus();t.setSelectionRange(pos,pos);t.scrollIntoView({block:"nearest"})}})}
+function sel(bname,i){document.querySelectorAll(".tile.sel").forEach(t=>t.classList.remove("sel"));
+ document.querySelectorAll(`.tile[data-b="${CSS.escape(bname)}"][data-i="${i}"]`).forEach(t=>t.classList.add("sel"))}
+function tile(b,i){const sl=b.slides[ver];
+ const t=$("div",{class:"tile","data-b":b.name,"data-i":i,onclick:()=>focusTile(b.name,i,(sl[i]||"").length)},
+  $("span",{class:"n",text:i+1}),$("div",{class:"txt",text:sl[i]}));return t}
+function editorRow(b,i){const sl=b.slides[ver];
  const ta=$("textarea",{"data-b":b.name,"data-i":i,rows:1,value:sl[i],spellcheck:"false"});
  const fit=()=>{ta.style.height="auto";ta.style.height=ta.scrollHeight+"px"};requestAnimationFrame(fit);
- ta.oninput=()=>{fit();sl[i]=ta.value;mark();document.querySelectorAll(`textarea[data-b="${CSS.escape(b.name)}"][data-i="${i}"]`).forEach(o=>{if(o!==ta)o.value=ta.value})};
+ ta.onfocus=()=>sel(b.name,i);
+ ta.oninput=()=>{fit();sl[i]=ta.value;mark();
+  document.querySelectorAll(`.tile[data-b="${CSS.escape(b.name)}"][data-i="${i}"] .txt`).forEach(o=>o.textContent=ta.value)};
  ta.onkeydown=e=>{
   if(e.key==="Enter"&&e.altKey){e.preventDefault();const p=ta.selectionStart,a=ta.value.slice(0,p).replace(/\s+$/,""),c=ta.value.slice(p).replace(/^\s+/,"");
    sl.splice(i,1,a,c);mark();draw();focusTile(b.name,i+1,0);return}
   if(e.key==="Backspace"&&ta.selectionStart===0&&ta.selectionEnd===0&&i>0){e.preventDefault();const prev=sl[i-1],cur=sl[i];
-   const joined=cur?(prev?prev+sep()+cur:cur):prev;sl.splice(i-1,2,joined);mark();draw();focusTile(b.name,i-1,cur&&prev?prev.length+1:prev.length);return}};
- return $("div",{class:"tile"},$("span",{class:"n",text:i+1}),
-  $("button",{class:"x",title:"Delete slide",onclick:()=>{sl.splice(i,1);mark();draw()}},"✕"),ta)}
+   const joined=cur?(prev?prev+sep()+cur:cur):prev;sl.splice(i-1,2,joined);mark();draw();focusTile(b.name,i-1,cur&&prev?prev.length+1:prev.length);return}
+  if(e.key==="Backspace"&&i===0&&!ta.value&&sl.length>1){e.preventDefault();sl.splice(0,1);mark();draw();focusTile(b.name,0,0);return}
+  if(e.key==="ArrowDown"&&ta.selectionStart===ta.value.length){const n=document.querySelectorAll(".rows textarea"),k=[...n].indexOf(ta);if(n[k+1]){e.preventDefault();n[k+1].focus()}}
+  if(e.key==="ArrowUp"&&ta.selectionStart===0){const n=document.querySelectorAll(".rows textarea"),k=[...n].indexOf(ta);if(k>0){e.preventDefault();n[k-1].focus()}}};
+ return $("div",{class:"r"},$("span",{class:"n",text:i+1}),ta)}
+function editorPanel(order){const box=$("div",{class:"rows"});
+ order.forEach(b=>{b.slides[ver]=b.slides[ver]||[];
+  box.append($("div",{class:"bh"},$("span",{class:"dot",style:`background:${hue(b.name)}`}),b.name));
+  b.slides[ver].forEach((_,i)=>box.append(editorRow(b,i)));
+  box.append($("button",{class:"addrow",onclick:()=>{b.slides[ver].push("");mark();draw();focusTile(b.name,b.slides[ver].length-1,0)}},"+ slide"))});
+ return box}
 function row(title,meta,b,mappingKey,repeat){const names=S.text.blocks.map(x=>x.name);
  const sel=mappingKey==null?"":$("select",{onchange:e=>{const v=e.target.value;if(v==="__new"){const n=(prompt("Name for the new lyrics (e.g. TAG)")||"").trim();if(!n){draw();return}
    if(!block(n))S.text.blocks.push({name:n,lines:[],slides:{"1 Line":[""],"2 Line":[""]}});S.text.mapping[mappingKey]=n}else S.text.mapping[mappingKey]=v||null;mark();draw()}},
@@ -211,7 +238,7 @@ function row(title,meta,b,mappingKey,repeat){const names=S.text.blocks.map(x=>x.
   $("div",{class:"shead"},$("span",{class:"dot",style:`background:${b?hue(b.name):"#444"}`}),$("b",{text:title}),$("small",{text:meta}),
    repeat?$("span",{class:"repeat",text:"same lyrics as above"}):"",sel));
  if(b){b.slides[ver]=b.slides[ver]||[];const tiles=$("div",{class:"tiles"});b.slides[ver].forEach((_,i)=>tiles.append(tile(b,i)));
-  tiles.append($("button",{class:"add",title:"Add a slide",onclick:()=>{b.slides[ver].push("");mark();draw();focusTile(b.name,b.slides[ver].length-1,0)}},"+"));box.append(tiles)}
+  box.append(tiles)}
  else box.append($("div",{class:"none",text:"Blank slide"}));
  return box}
 function draw(){const m=document.getElementById("main");const y=m.scrollTop;m.innerHTML="";
@@ -224,13 +251,14 @@ function draw(){const m=document.getElementById("main");const y=m.scrollTop;m.in
  if(pcList!==null)m.append(pcPanel());
  if(!S.text){m.append($("p",{class:"empty",text:"No lyrics yet. Use Import from Planning Center to bring in this song's lyrics."}));return}
  if(S.text.source)m.append($("p",{class:"hint",style:"margin-bottom:4px",text:"From "+S.text.source+(S.text.edited?" · edited":"")}));
- const hint=$("p",{class:"hint"});hint.innerHTML=`Editing the <b>${ver}</b> slides. <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits at the cursor · <kbd>Delete</kbd> at the start of a slide joins it to the one before. Sections that share lyrics update together.`;m.append(hint);
- let prev=null;const used=new Set();
- S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b)used.add(b.name);
-  m.append(row(s.name,`bar ${Math.round(s.bar*100)/100} · ${s.bars} bars`,b,s.index,b&&prev===b.name));prev=b?b.name:null});
- const extra=S.text.blocks.filter(b=>!used.has(b.name)&&(b.slides["1 Line"]||[]).some(t=>t.trim()));
- if(extra.length){m.append($("h3",{text:"Lyrics not used by any section"}));extra.forEach(b=>m.append(row(b.name,"",b,null,false)))}
- if(ver==="2 Line")m.append($("button",{style:"margin-top:14px",title:"Rebuild every 2-line slide by pairing the 1-line slides",onclick:()=>{if(!confirm("Replace all 2-line slides with pairs of the 1-line slides?"))return;
+ const hint=$("p",{class:"hint"});hint.innerHTML=`Editing the <b>${ver}</b> slides on the right. <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits at the cursor · <kbd>Delete</kbd> at the start of a slide joins it to the one before. Delete in an empty slide removes it. Click a slide on the left to jump to it.`;m.append(hint);
+ const left=$("div",{});let prev=null;const used=[],seen=new Set();
+ S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!seen.has(b.name)){seen.add(b.name);used.push(b)}
+  left.append(row(s.name,`bar ${Math.round(s.bar*100)/100} · ${s.bars} bars`,b,s.index,b&&prev===b.name));prev=b?b.name:null});
+ const extra=S.text.blocks.filter(b=>!seen.has(b.name));
+ if(extra.length){left.append($("h3",{text:"Lyrics not used by any section"}));extra.forEach(b=>left.append(row(b.name,"",b,null,false)))}
+ m.append($("div",{class:"wrap"},left,editorPanel(used.concat(extra))));
+ if(ver==="2 Line")left.append($("button",{style:"margin-top:14px",title:"Rebuild every 2-line slide by pairing the 1-line slides",onclick:()=>{if(!confirm("Replace all 2-line slides with pairs of the 1-line slides?"))return;
   S.text.blocks.forEach(b=>{const one=b.slides["1 Line"]||[];b.slides["2 Line"]=[];for(let i=0;i<one.length;i+=2)b.slides["2 Line"].push(one.slice(i,i+2).join("\n"))});mark();draw()}},"Rebuild 2 Line from 1 Line"));
  m.scrollTop=y}
 async function save(){if(!S.text)return;const r=await fetch("/api/song",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});
