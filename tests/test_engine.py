@@ -372,3 +372,18 @@ def test_lyrics_from_text_file_and_presentation():
     got = lt.from_presentation(pres)
     assert [b.name for b in got] == ["VERSE 1", "CHORUS"]
     assert got[0].slides == {"1 Line": ["one", "two", "three"], "2 Line": ["one\ntwo", "three"]}
+
+
+def test_clean_chart_lines():
+    from tracksbuilder import lyric_text as lt
+    saved = lt._WORDS
+    try:
+        lt._WORDS = {"one", "the", "only", "amazing", "grace", "a", "glory"}
+        assert lt.clean_line("Ama[D]zing grace") == "Amazing grace"
+        assert lt.clean_line("A - ma - zing  grace") == "Amazing grace"
+        assert lt.clean_line("glo-  ry") == "glory"
+        assert lt.clean_line("the one - the only") == "the one - the only"   # a real dash between words
+        assert lt.clean_line("G  D/F#  Em7 | C") == ""
+        assert lt.clean_line("Ever-lasting") == "Ever-lasting"
+    finally:
+        lt._WORDS = saved
