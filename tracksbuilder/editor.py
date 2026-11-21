@@ -323,7 +323,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .add:hover{color:var(--text);border-color:var(--dim)}
 .empty{color:var(--dim);padding:40px 0}
 .chips{display:flex;gap:8px;margin-bottom:14px}.chipinfo{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 12px;display:flex;gap:8px;font-size:13px}.chipinfo span{color:var(--dim)}.chipinfo b{font-family:ui-monospace,Menlo,monospace}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:16px;overflow:hidden}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:16px}
 .cardhead{display:flex;align-items:baseline;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}.cardhead h3{margin:0;font-size:15px;letter-spacing:0;text-transform:none;color:var(--text)}
 .routing{display:flex;flex-direction:column}.rrow{display:grid;grid-template-columns:190px 190px 44px minmax(0,1fr);gap:12px;align-items:center;padding:6px 14px;border-top:1px solid var(--line)}
 .rrow.rhead{border-top:0;background:var(--panel2);color:var(--dim);font-size:12px}.rrow.soloed{background:#262a31}.sname{font-weight:500}
@@ -332,7 +332,8 @@ button.solo{width:40px;height:32px;padding:0}button.solo.on{background:var(--acc
 .wavebox{position:relative;height:36px;background:var(--bg);border-radius:5px;overflow:hidden}.wave{width:100%;height:36px;display:block}
 .playhead{position:absolute;top:0;bottom:0;width:2px;background:#fff;left:0;pointer-events:none}
 .timeline{position:relative;height:18px}.tsecb{position:absolute;top:0;height:18px;border-radius:3px;font-size:10px;font-weight:600;color:#fff;padding:2px 4px;overflow:hidden;white-space:nowrap;box-sizing:border-box;border-right:1px solid var(--panel2)}
-.scrubrow{display:flex;gap:8px;align-items:center;margin-top:4px}.scrubrow input{flex:1;accent-color:var(--accent)}
+.tlwrap{position:relative}.tlwrap .timeline{cursor:pointer}.tltime{position:absolute;right:0;top:20px}
+.rrow.rhead{position:sticky;top:44px;z-index:3;height:44px}.wavebox{cursor:pointer}
 .refbody{display:grid;grid-template-columns:140px 1fr;gap:10px 12px;align-items:center;padding:12px 14px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .buildlog{margin:0 14px 14px;color:var(--dim);font-size:12px;white-space:pre-wrap;max-height:240px;overflow:auto}.buildlog:empty{display:none}
 .tapbar{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
@@ -606,9 +607,9 @@ async function playStems(files,offsets){stopSolo();if(!AC)AC=new (window.AudioCo
  st.textContent=settingsDirty?"Unsaved changes":"";
  const off=scrubBeats*60/S.bpm,at=AC.currentTime+0.05;
  const srcs=bufs.map((b,i)=>{const x=AC.createBufferSource();x.buffer=b;x.connect(AC.destination);const o=off+(offsets[i]||0);if(o>=0)x.start(at,o);else x.start(at-o,0);return x});
- soloPlay={srcs,at,offset:off};if(tab==="stems")drawStems();else stemTick()}
+ soloPlay={srcs,at,offset:off};if(tab==="stems")updateSoloButtons();stemTick()}
 function stemTick(){const ph=document.querySelectorAll(".playhead"),b=stemTime(),L=S.length||1;ph.forEach(p=>p.style.left=(100*b/L)+"%");
- const t=document.getElementById("stemtime");if(t)t.textContent=fmt(Math.floor(b));const sc=document.getElementById("scrub");if(sc&&soloPlay)sc.value=b;
+ const t=document.getElementById("stemtime");if(t)t.textContent=fmt(Math.floor(b));
  if(soloPlay)requestAnimationFrame(stemTick)}
 function refChoice(){return S.settings.reference||{}}
 function drawStems(){const m=document.getElementById("main");const y=m.scrollTop;m.innerHTML="";header(m);
@@ -617,17 +618,17 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
  // sections timeline + scrub
  const L=S.length||1;const tl=$("div",{class:"timeline"});
  S.sections.forEach(s=>tl.append($("div",{class:"tsecb",style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;background:${secColor(s.name)}`,title:`${s.name} · bar ${s.bar}`},s.name)));
- const scrub=$("input",{type:"range",id:"scrub",min:0,max:L,step:S.numerator||4,value:scrubBeats,oninput:e=>{scrubBeats=+e.target.value;if(soloPlay){const f=solo;stopSolo();solo=f;playStems(...soloArgs())}else stemTick()}});
+ const seekBox=el=>{el.onclick=e=>{const r=el.getBoundingClientRect();seek(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*L)};el.title="Click to move the playhead here";return el};
  const card=$("div",{class:"card"});
  card.append($("div",{class:"cardhead"},$("h3",{text:"Stem routing"}),$("span",{class:"lbl",text:"Matched by name rules · pick an aux to change it · ▶ listens to one stem from the playhead"})));
  const grid=$("div",{class:"routing"});
  grid.append($("div",{class:"rrow rhead"},$("span",{text:"Stem"}),$("span",{text:"Send to aux"}),$("span",{}),
-  $("div",{},tl,$("div",{class:"scrubrow"},scrub,$("span",{id:"stemtime",class:"lbl",text:fmt(scrubBeats)})))));
+  $("div",{class:"tlwrap"},seekBox(tl),$("div",{class:"playhead"}),$("span",{id:"stemtime",class:"lbl tltime",text:fmt(scrubBeats)}))));
  S.stems.filter(s=>!s.reference).forEach(s=>{const cv=$("canvas",{width:800,height:36,class:"wave"});
-  const btn=$("button",{class:"solo"+(solo===s.file&&soloPlay?" on":""),onclick:()=>{if(solo===s.file&&soloPlay){stopSolo();solo=null}else{solo=s.file;playStems([s.file],[0])}drawStems()}},solo===s.file&&soloPlay?"❚❚":"▶");
-  grid.append($("div",{class:"rrow"+(solo===s.file?" soloed":"")},
+  const btn=$("button",{class:"solo"+(solo===s.file&&soloPlay?" on":""),"data-f":s.file,onclick:()=>{if(solo===s.file&&soloPlay){stopSolo();solo=null;updateSoloButtons()}else{solo=s.file;playStems([s.file],[0])}}},solo===s.file&&soloPlay?"❚❚":"▶");
+  grid.append($("div",{class:"rrow"+(solo===s.file?" soloed":""),"data-f":s.file},
    $("div",{},$("div",{class:"sname",text:s.name}),$("div",{class:"lbl"+(s.check?" warn":""),text:s.check?"check: lead / rhythm or lead / pads":(s.aux?"":"live instrument · not routed")})),
-   auxSelect(s),btn,$("div",{class:"wavebox"},cv,$("div",{class:"playhead"}))));
+   auxSelect(s),btn,seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})))));
   loadPeaks(s,cv)});
  card.append(grid);m.append(card);
  // reference
@@ -657,6 +658,10 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
    const r=await fetch("/api/build",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});const j=await r.json();res.textContent=r.ok?j.message+"\n\n"+j.log:j.error;S=await (await fetch("/api/song")).json()}},"Save & build song"),
   $("span",{class:"lbl",text:S.builds&&S.builds.length?"Built so far: "+S.builds.join(", "):"Not built yet"})),res);
  m.append(bcard);m.scrollTop=y;stemTick()}
+function updateSoloButtons(){document.querySelectorAll("button.solo").forEach(b=>{const on=soloPlay&&b.dataset.f===solo;b.classList.toggle("on",!!on);b.textContent=on?"❚❚":"▶"});
+ document.querySelectorAll(".rrow[data-f]").forEach(r=>r.classList.toggle("soloed",r.dataset.f===solo))}
+function seek(beats){const n=S.numerator||4;beats=Math.round(beats/n)*n;     // land on a downbeat
+ if(soloPlay){const args=soloArgs();stopSolo();scrubBeats=beats;playStems(...args)}else{scrubBeats=beats;stemTick()}}
 function soloArgs(){if(solo==="ref"){const rc=refChoice(),g=S.stems.find(s=>/guide/i.test(s.name));return [["ref:"+rc.file,...(g?[g.file]:[])],[rc.offset||0,0]]}return [[solo],[0]]}
 async function saveSettings(){const r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.settings)});
  if(r.ok){settingsDirty=false;const st=document.getElementById("status");if(st)st.textContent="Saved"}}
