@@ -853,3 +853,88 @@ def test_complete_take_plays_every_repeat_as_played_and_quick_takes_patch_it(tmp
     got = [(tk["file"], r.src_start, r.dst_start) for tk, r in ct.clip_regions(song, t, si.straight_through(song), mapping)]
     assert got == [(quick, 16, 16), (quick, 16, 32)]          # a Quick take of the chorus wins
     assert ct.save(tmp_path, {"tracks": [t]})["tracks"][0]["full"]["file"] == full
+
+
+# --- the app (Library, Song editor, Services, Settings) ---------------------------
+
+def _app_library(tmp_path):
+    root = tmp_path / "Tracks"
+    lib = root / "Library"
+    song = lib / "Center (Live)-Church Moments-Ab-66.00bpm"
+    (song / "MultiTracks").mkdir(parents=True)
+    (song / "MultiTrack.als").write_bytes(gzip.compress(b"<Ableton/>"))
+    (song / "MultiTracks" / "Click.wav").write_bytes(b"RIFF" + b"\0" * 100)
+    (lib / "Not a song").mkdir()
+    return root, song
+
+
+def test_app_library_entries(tmp_path):
+    from tracksbuilder import app
+    root, song = _app_library(tmp_path)
+    p = app.folder_parts(song.name)
+    assert (p["title"], p["artist"], p["version"], p["key"], p["bpm"]) == ("Center", "Church Moments", "Live", "Ab", 66.0)
+    assert app.folder_parts("Gratitude-Brandon Lake-B-72.00bpm")["version"] == ""
+
+    lib = app.library_payload(root)
+    assert [s["folder"] for s in lib["songs"]] == [song.name]          # folders without MultiTrack.als are skipped
+    s = lib["songs"][0]
+    assert s["files"]["stems"] == 1 and s["files"]["online"] == 0
+    assert s["setup"] == {"state": "todo", "text": "Lyrics not started", "tab": "lyrics"}
+    assert [a["label"] for a in s["arrangements"]] == ["As imported"]
+
+    tb = song / "Tracks Builder"
+    tb.mkdir()
+    (tb / "lyrics.json").write_text('{"text": {"blocks": [{"name": "V"}], "timing": {"blocks": {"V": {"offsets": [0]}}}}}')
+    si.save_settings(song, {"arrangements": [{"name": "Short", "sequence": ["Intro"], "locked": True}]})
+    for n in ("Center.als", "Center v3.als", "Center v2.als", "Center - Short v1.als", "Center - Shorter v1.als"):
+        (tb / n).write_bytes(b"x")
+    assert app.newest_build(song, "Center").name == "Center v3.als"
+    s = app.song_entry(song)
+    assert s["setup"]["state"] == "done"
+    assert [(a["label"], a["locked"], a["build"]) for a in s["arrangements"]] == \
+        [("As imported", True, "Center v3.als"), ("Short", True, "Center - Short v1.als")]
+
+
+def test_app_server_routes_songs_to_the_editor(tmp_path, monkeypatch):
+    import json
+    import threading
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+    from tracksbuilder import app
+    root, song = _app_library(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+
+    def fake(folder, als_name="MultiTrack.als"):
+        secs = [si.Section("Intro", 0), si.Section("Verse 1", 16), si.Section("", 48)]
+        return si.Song(Path(folder), "Center", "Ab", 66.0, 4, [si.Stem("Click", "Click.wav")], secs, length=48)
+    monkeypatch.setattr(si, "read_multitracks", fake)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler({"root": root}))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    q = urllib.request.quote(song.name)
+
+    def call(path, body=None):
+        req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+    try:
+        code, page = call(f"/song/{q}/?embed=1")
+        assert code == 200 and b'fetch("api/song")' in page                # the editor, with relative requests
+        code, data = call(f"/song/{q}/api/song")
+        assert code == 200 and json.loads(data)["title"] == "Center"
+        assert call("/song/..%2F..%2Fetc/api/song")[0] == 404                # only songs in the library
+        code, data = call("/api/library/duplicate", {"folder": song.name, "default": True})
+        assert json.loads(data)["created"] == "Original"
+        assert si.load_settings(song)["arrangements"][0]["sequence"] == ["Intro", "Verse 1"]
+        code, data = call("/api/library/lock", {"folder": song.name, "name": "Original", "locked": True})
+        assert code == 200 and si.load_settings(song)["arrangements"][0]["locked"] is True
+        assert call("/api/library/lock", {"folder": song.name, "name": song.name, "locked": False})[0] == 400
+        code, data = call("/api/app/settings", {"gap": 2, "propresenter_library": "/Users/x/ProPresenter"})
+        got = json.loads(data)
+        assert got["gap"] == 2 and got["propresenter_library"] == "file:///Users/x/ProPresenter"
+    finally:
+        server.shutdown()

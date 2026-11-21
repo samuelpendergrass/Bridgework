@@ -1,4 +1,4 @@
-"""The song editor's Lyrics page, in the browser on this Mac.
+"""The song editor, in the browser on this Mac.
 
     python3 -m tracksbuilder lyrics-editor "<song folder>"
 
@@ -7,7 +7,8 @@ Lyrics belong to the song: they're saved in its Tracks Builder/lyrics.json and
 reused by every arrangement and service. The page can import them from the
 song's Planning Center arrangements (read only), map them to the song's
 sections, and split, merge, edit and add slides for the 1 Line and 2 Line
-versions. This is the first piece of the app's song editor.
+versions. The app (app.py) shows this same page in its Song editor tab, served
+at /song/<song folder>/, so the page's own requests use relative URLs.
 """
 from __future__ import annotations
 
@@ -581,7 +582,7 @@ PAGE = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Tracks Builder · Lyrics</title>
 <style>
 :root{--bg:#121417;--panel:#1b1e22;--panel2:#22262b;--line:#2d3238;--text:#ecebe7;--dim:#8b9097;--accent:#e0a84f}
-*{box-sizing:border-box}body{margin:0;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;background:var(--bg);color:var(--text);display:flex;height:100vh}
+*{box-sizing:border-box}.embed .crumb{display:none}.embed header h2{visibility:hidden}body{margin:0;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;background:var(--bg);color:var(--text);display:flex;height:100vh}
 main{flex:1;overflow:auto;padding:20px 28px 60px;max-width:1500px;margin:0 auto}
 .crumb{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
 .tabs{display:flex;gap:4px;margin:4px 0 14px;border-bottom:1px solid var(--line)}
@@ -756,12 +757,12 @@ let S=null, ver="1 Line", dirty=false, pcList=null, pcMsg="";
 const $=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x.startsWith("on"))e[x]=y;else if(x==="text")e.textContent=y;else if(x==="value")e.value=y;else e.setAttribute(x,y)}k.forEach(c=>c!==""&&c!=null&&e.append(c));return e};
 const sep=()=>ver==="2 Line"?"\n":" ";
 function block(n){return S.text.blocks.find(b=>b.name===n)}
-async function load(){S=await (await fetch("/api/song")).json();taps=null;dirty=false;draw()}
+async function load(){S=await (await fetch("api/song")).json();taps=null;dirty=false;draw()}
 async function pcFind(){pcList=[];pcMsg="Looking in Planning Center…";draw();
- const r=await fetch("/api/pc/arrangements");const j=await r.json();if(!r.ok){pcMsg=j.error;pcList=[];draw();return}
+ const r=await fetch("api/pc/arrangements");const j=await r.json();if(!r.ok){pcMsg=j.error;pcList=[];draw();return}
  pcList=j;pcMsg=j.length?"":"No song with this title in Planning Center.";draw()}
 async function pcImport(a){if(S.text&&!confirm("Replace this song's lyrics with the "+a.name+" arrangement from Planning Center? Your edits will be lost."))return;
- const r=await fetch("/api/pc/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a)});const j=await r.json();
+ const r=await fetch("api/pc/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a)});const j=await r.json();
  if(!r.ok){pcMsg=j.error;draw();return}S=j;taps=null;pcList=null;pcMsg="";dirty=false;draw();document.getElementById("status").textContent="Imported from Planning Center"}
 function importMenu(){const wrap=$("div",{class:"menu"});
  const pick=(accept,handler)=>{const f=$("input",{type:"file",accept,style:"display:none"});f.onchange=()=>{if(f.files[0])handler(f.files[0])};document.body.append(f);f.click()};
@@ -776,11 +777,11 @@ async function importFile(url,payload){if(S.text&&!confirm("Replace this song's 
  if(!r.ok){alert(j.error);return}S=j;taps=null;pcList=null;dirty=false;draw();document.getElementById("status").textContent="Imported"}
 async function exportPro(){if(dirty&&!confirm("Export the last saved lyrics? (You have unsaved changes.)"))return;
  const st=document.getElementById("status");st.textContent="Exporting…";
- const r=await fetch("/api/export",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});const j=await r.json();
+ const r=await fetch("api/export",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});const j=await r.json();
  st.textContent=r.ok?"Exported":"Export failed";alert(r.ok?j.message:j.error)}
 async function fromPro(file){const buf=new Uint8Array(await file.arrayBuffer());let bin="";for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));
- importFile("/api/import/pro",{name:file.name,data:btoa(bin)})}
-async function fromText(file){importFile("/api/import/text",{name:file.name,text:await file.text()})}
+ importFile("api/import/pro",{name:file.name,data:btoa(bin)})}
+async function fromText(file){importFile("api/import/text",{name:file.name,text:await file.text()})}
 function pcPanel(){const p=$("div",{class:"pcpanel"},$("div",{class:"shead"},$("b",{text:"Import from Planning Center"}),$("small",{text:"read only"}),
   $("button",{style:"margin-left:auto",onclick:()=>{pcList=null;pcMsg="";draw()}},"Close")));
  if(pcMsg)p.append($("div",{class:"none",text:pcMsg}));
@@ -920,7 +921,7 @@ const fmt=b=>{if(b==null)return"—";const n=S.numerator||4,bar=Math.floor(b/n)+
 function beatsNow(){if(!playing)return posBeats;const t=playing.offset+(AC.currentTime-playing.at)-(AC.outputLatency||0);return Math.max(0,t*S.bpm/60)}
 // Stems are summed into one buffer as they load (32 stems would not fit in memory
 // one by one); the reference recording stays separate so it can be offset.
-async function decode(f){const r=await fetch("/audio?file="+encodeURIComponent(f));return AC.decodeAudioData(await r.arrayBuffer())}
+async function decode(f){const r=await fetch("audio?file="+encodeURIComponent(f));return AC.decodeAudioData(await r.arrayBuffer())}
 // one load at a time: pressing Play again while the stems load must not start a second copy
 let loadP=null,starting=false,playGen=0;
 function loadAudio(){if(!loadP)loadP=loadAudioNow().finally(()=>{loadP=null});return loadP}
@@ -1304,7 +1305,7 @@ function markSettings(){settingsDirty=true;const st=document.getElementById("sta
 function auxSelect(s){const sel=$("select",{class:"aux"+(s.aux?"":" off"),onchange:e=>{s.aux=e.target.value||null;s.check=false;s.rule="set by hand";
   S.settings.routes=S.settings.routes||{};S.settings.routes[s.name]=s.aux;markSettings();drawStems()}},
   $("option",{value:"",text:"Not routed"}),...S.auxes.map((a,i)=>{const o=$("option",{value:a,text:(i+1)+" · "+a});if(a===s.aux)o.selected=true;return o}));return sel}
-async function loadPeaks(s,canvas){if(!peaksCache[s.file]){peaksCache[s.file]=fetch("/api/peaks?file="+encodeURIComponent(s.file)).then(r=>r.json())}
+async function loadPeaks(s,canvas){if(!peaksCache[s.file]){peaksCache[s.file]=fetch("api/peaks?file="+encodeURIComponent(s.file)).then(r=>r.json())}
  const p=await peaksCache[s.file];const c=canvas.getContext("2d"),w=canvas.width,h=canvas.height;c.clearRect(0,0,w,h);
  c.fillStyle=solo===s.file?"#e0a84f":(s.aux?"#6f7c91":"#4a505c");const bw=w/p.length;
  p.forEach((v,i)=>{const bh=Math.max(1,v*h*0.9);c.fillRect(i*bw,(h-bh)/2,Math.max(1,bw-0.5),bh)})}
@@ -1326,7 +1327,7 @@ function refChoice(){return S.settings.reference||{}}
 const IN_SET=/\.(wav|aiff?)$/i;
 let lastBuild=null, refZoom="start", bufP={};
 function getBuf(f){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
- if(!bufP[f])bufP[f]=fetch("/audio?file="+encodeURIComponent(f)).then(r=>{if(!r.ok)throw new Error("can't load "+f);return r.arrayBuffer()}).then(x=>AC.decodeAudioData(x)).then(b=>soloBuf[f]=b);
+ if(!bufP[f])bufP[f]=fetch("audio?file="+encodeURIComponent(f)).then(r=>{if(!r.ok)throw new Error("can't load "+f);return r.arrayBuffer()}).then(x=>AC.decodeAudioData(x)).then(b=>soloBuf[f]=b);
  return bufP[f]}
 function guideStem(){return S.stems.find(s=>!s.reference&&/guide/i.test(s.name))}
 function refLabel(){return (refChoice().name||"Reference").trim()||"Reference"}
@@ -1393,17 +1394,17 @@ async function uploadRef(file){if(!file)return;const st=document.getElementById(
  const old=refChoice().file;if(old&&!confirm(`Replace the reference with ${file.name}?\n\nA song has one reference track. `+(old.startsWith("Tracks Builder/Reference/")?`${old.split("/").pop()} goes to the Trash.`:`${old.split("/").pop()} stays in the song's folder but isn't used any more.`)))return;
  if(old&&soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
  if(settingsDirty)await saveSettings();st.textContent="Copying "+file.name+" into the song's folder…";
- const r=await fetch("/api/reference/upload?name="+encodeURIComponent(file.name),{method:"POST",body:file});const j=await r.json();
+ const r=await fetch("api/reference/upload?name="+encodeURIComponent(file.name),{method:"POST",body:file});const j=await r.json();
  if(!r.ok){st.textContent="";alert(j.error);return}if(old){delete bufP["ref:"+old];delete soloBuf["ref:"+old];delete keyGuess[old]}S=j;st.textContent=(old?"Replaced the reference with ":"Added ")+file.name;drawStems()}
 // pick (or stop using) a file already in the song's folder, then reload so every tab sees it
 async function useRef(f){if(soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
  S.settings.reference=f?{file:f,offset:0,in_set:IN_SET.test(f),key:null,name:"Reference"}:{};await saveSettings();
- S=await (await fetch("/api/song")).json();drawStems()}
+ S=await (await fetch("api/song")).json();drawStems()}
 async function deleteRef(f){const name=f.split("/").pop();
  if(!confirm(`Delete ${name}?\n\nIt goes to the Trash, and this song stops using a reference until you add or pick another.`))return;
  if(soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
  if(settingsDirty)await saveSettings();
- const r=await fetch("/api/reference/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({file:f})});const j=await r.json();
+ const r=await fetch("api/reference/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({file:f})});const j=await r.json();
  if(!r.ok){alert(j.error);return}delete bufP["ref:"+f];delete soloBuf["ref:"+f];delete keyGuess[f];S=j.song;drawStems();
  const st=document.getElementById("status");if(st)st.textContent=j.message}
 function refAuxSelect(){const rc=refChoice();const sel=$("select",{class:"aux"+(rc.aux?"":" off"),onchange:e=>setRef({aux:e.target.value||null},true)},
@@ -1458,9 +1459,9 @@ function buildLine(){const d=$("details",{class:"buildline",id:"buildline"});
 // at least one lyric section tapped (building needs it)
 function hasTiming(){const b=(S.text&&S.text.timing&&S.text.timing.blocks)||{};return Object.values(b).some(v=>v&&(v.offsets||[]).some(x=>x!=null))}
 async function buildSong(){if(!hasTiming())return;if(soloPlay){stopSolo();solo=null}if(dirty)await save();await saveSettings();lastBuild={msg:"Building…"};const old=document.getElementById("buildline");if(old)old.replaceWith(buildLine());
- try{const r=await fetch("/api/build",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});const j=await r.json();
+ try{const r=await fetch("api/build",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});const j=await r.json();
   lastBuild=r.ok?{msg:j.message,log:j.log,ok:true}:{msg:j.error,ok:false}}catch(e){lastBuild={msg:"Build failed: "+e.message,ok:false}}
- S=await (await fetch("/api/song")).json();drawStems()}
+ S=await (await fetch("api/song")).json();drawStems()}
 function drawStems(){const m=document.getElementById("main");const y=m.scrollTop;m.innerHTML="";header(m);
  const chip=(k,v,warn)=>$("div",{class:"chipinfo"+(warn?" warn":"")},$("span",{text:k}),$("b",{text:v}));
  m.append($("div",{class:"chips"},chip("Key",S.key||"?"),chip("BPM",String(S.bpm)),chip("Meter",(S.numerator||4)+"/4"),chip("Bars",String(Math.round(S.length/(S.numerator||4)))),
@@ -1527,22 +1528,22 @@ async function arrRelayout(){const a=curArr();const key=a?JSON.stringify(a.seque
  // playing: keep going through an edit (same arrangement), picking up again at the same time in the new layout
  const keep=ap&&apSel===arrSel&&a&&a.sequence.length?apTime():null;if(keep===null)apStop(true);
  if(!a||!a.sequence.length){arrLayout=null;return}
- const r=await fetch("/api/arrangement/layout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sequence:a.sequence})});
+ const r=await fetch("api/arrangement/layout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sequence:a.sequence})});
  const j=await r.json();if(key!==arrLayoutKey)return;arrLayout=r.ok?j:{error:j.error,blocks:[]};
  if(keep!==null){apStop();if(arrLayout.beats){apP=Math.min(keep,Math.max(0,arrLayout.beats-(S.numerator||4)));apPlay()}else apP=0}
  if(tab==="arrange")draw()}
-async function saveArrs(){const r=await fetch("/api/arrangements",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({arrangements:arrs})});
+async function saveArrs(){const r=await fetch("api/arrangements",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({arrangements:arrs})});
  const j=await r.json();const st=document.getElementById("status");
  if(!r.ok){if(st)st.textContent="Not saved: "+j.error;return false}
  S.settings.arrangements=j.arrangements;arrs=JSON.parse(JSON.stringify(j.arrangements));arrDirty=false;if(st)st.textContent="Saved";return true}
 async function loadPcSeqs(){pcSeqs=[];pcSeqMsg="Looking in Planning Center…";draw();
- const r=await fetch("/api/pc/sequences");const j=await r.json();if(!r.ok){pcSeqMsg=j.error;draw();return}
+ const r=await fetch("api/pc/sequences");const j=await r.json();if(!r.ok){pcSeqMsg=j.error;draw();return}
  pcSeqs=j;pcSeqMsg=j.length?"":"No arrangements with a sequence for this song in Planning Center.";draw()}
 async function buildArr(){const a=curArr();if(!a||!a.sequence.length)return;if(arrDirty&&!(await saveArrs()))return;
  arrBuild={msg:"Building "+a.name+"…"};draw();
- try{const r=await fetch("/api/arrangement/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a.default?{default:true}:a)});const j=await r.json();
+ try{const r=await fetch("api/arrangement/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a.default?{default:true}:a)});const j=await r.json();
   arrBuild=r.ok?{msg:j.message,log:j.log,ok:true}:{msg:j.error,ok:false}}catch(e){arrBuild={msg:"Build failed: "+e.message,ok:false}}
- S=await (await fetch("/api/song")).json();draw()}
+ S=await (await fetch("api/song")).json();draw()}
 // ---- editing the selected blocks ----
 // a section picked from the palette: the first of its name is placed automatically (fewest cuts); a later copy of the same name is that very copy
 function seqInsert(at,p){const a=curArr();if(isRO(a))return;a.sequence.splice(at,0,p.first?p.name:{name:p.name,audio:p.index});setSel([at]);markArr()}
@@ -1750,7 +1751,7 @@ function ctStatus(t){ctMsg=t;const e=document.getElementById("ctstatus");if(e)e.
 // changes save straight away (takes are saved as they're recorded)
 function ctChanged(redraw){clearTimeout(ctSaveT);ctSaveT=setTimeout(ctFlush,300);if(redraw!==false)draw()}
 async function ctFlush(){clearTimeout(ctSaveT);ctSaveT=null;
- const r=await fetch("/api/custom",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({custom:S.custom})});
+ const r=await fetch("api/custom",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({custom:S.custom})});
  const j=await r.json();if(!r.ok){ctStatus("Not saved: "+j.error);return}if(!ctRec)S.custom=j.custom}
 function ctNewTrack(){const ids=new Set(S.custom.tracks.map(t=>t.id));let n=1;while(ids.has("t"+n))n++;
  S.custom.tracks.push({id:"t"+n,name:"Custom track "+n,key:S.key||"",in_set:true,aux:null,pickup:1,skip:[],takes:{}});ctFlush().then(draw);draw()}
@@ -1829,7 +1830,7 @@ async function ctFinishRun(complete,stopAll){const R=ctRec;if(!R||!R.cap||R.savi
   const spans=done.map(s=>[ctCoreOf(s.index),s.index]);ctStatus("Saving the take…");
   const q=new URLSearchParams({track:R.t.id,start:String(start),cores:JSON.stringify(spans)});
   if(R.full){q.set("full","1");q.set("end",String(done[done.length-1].end))}
-  const r=await fetch("/api/custom/take?"+q,{method:"POST",body:ctWav(R.cap.chunks,AC.sampleRate)});const j=await r.json();
+  const r=await fetch("api/custom/take?"+q,{method:"POST",body:ctWav(R.cap.chunks,AC.sampleRate)});const j=await r.json();
   if(!r.ok){ctRec=null;ctStatus("Take not saved: "+j.error);draw();return}S.custom=j.custom;R.t=S.custom.tracks.find(x=>x.id===R.t.id)||R.t}
  R.saving=false;R.cap=null;
  if(stopAll||!complete){ctRec=null;ctStatus(done.length?"Stopped. Kept "+done.map(s=>s.name).join(", ")+".":"Stopped. Nothing kept.");draw();return}
@@ -1896,15 +1897,20 @@ function drawCustom(m){if(!chosen||chosenKey!==S.stems.map(s=>s.file).join("|"))
 document.addEventListener("keydown",e=>{if(tab!=="custom"||/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey)return;
  if(e.key===" "){e.preventDefault();if(ctRec){ctFinishRun(false,true);return}ctPlay?ctStop():ctStart(ctPos).then(draw)}
  else if(e.key==="Escape"&&ctRec){ctFinishRun(false,true)}});
-async function saveSettings(){const r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.settings)});
+async function saveSettings(){const r=await fetch("api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.settings)});
  if(r.ok){settingsDirty=false;const st=document.getElementById("status");if(st)st.textContent="Saved"}}
 
-async function save(){if(!S.text)return;const r=await fetch("/api/song",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});
+async function save(){if(!S.text)return;const r=await fetch("api/song",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});
  const st=document.getElementById("status");if(r.ok){dirty=false;S.text.edited=true;const j=await r.json().catch(()=>({}));st.textContent="Saved"+(j.note?" · "+j.note:"")}else st.textContent="Save failed: "+(await r.text())}
 document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){e.preventDefault();if(tab==="arrange"&&S)saveArrs();else if(tab==="custom"&&S)ctFlush().then(()=>ctStatus("Saved"));else if(S&&S.text)save()}
  // ⌘Z / ⇧⌘Z on the lyrics page (inside a slide's text box, the browser's own text undo)
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&tab==="lyrics"&&S&&S.text&&!/^(TEXTAREA|INPUT)$/.test(e.target.tagName)){e.preventDefault();e.shiftKey?redo():undo()}});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("button");if(b&&tab==="lyrics")setTimeout(()=>b.blur(),0)});
-window.onbeforeunload=()=>(dirty||settingsDirty||arrDirty)?true:undefined;load();
+window.onbeforeunload=()=>(dirty||settingsDirty||arrDirty)?true:undefined;
+// opened from the app: ?embed=1 (inside its Song editor tab), ?tab=stems|lyrics|custom|arrange, &arr=<arrangement>
+const QS=new URLSearchParams(location.search);
+if(QS.get("embed"))document.documentElement.classList.add("embed");
+if(["stems","lyrics","custom","arrange"].includes(QS.get("tab")))tab=QS.get("tab");
+load().then(()=>{const n=QS.get("arr");if(n&&tab==="arrange"){arrInit();const i=allArrs().findIndex(a=>a.name===n);if(i>=0){arrSel=i;draw()}}});
 </script></body></html>
 """

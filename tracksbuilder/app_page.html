@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Tracks Builder</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#16181C;--panel:#1B1E23;--panel2:#1F2228;--raise:#262A32;--line:#2C3038;--line2:#343944;--text:#E8EAED;--soft:#C9CED6;--dim:#9AA1AC;--faint:#6E7581;
+ --accent:#F2A541;--accent2:#FFC27A;--green:#7FD18B;--blue:#5AA9F5;--amber:#F2A541;--red:#E07A6A}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Helvetica Neue",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+a{color:var(--accent)}a:hover{color:var(--accent2)}
+.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace}
+.dim{color:var(--dim)}.faint{color:var(--faint)}.green{color:var(--green)}.amber{color:var(--amber)}.blue{color:var(--blue)}.red{color:var(--red)}
+.sr{position:absolute;left:-9999px}
+
+/* header */
+header.top{display:flex;flex-wrap:wrap;align-items:center;gap:24px;padding:12px 24px;border-bottom:1px solid var(--line);background:var(--panel);flex:none}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px}
+nav.main{display:flex;gap:4px}
+nav.main button{padding:8px 14px;border-radius:6px;border:0;background:none;color:var(--dim)}
+nav.main button:hover{color:var(--text)}
+nav.main button.on{background:#2A2E36;color:var(--text);font-weight:600}
+.grow{flex:1}
+.hright{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);font-size:13px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);text-decoration:none}
+.btn:hover:not(:disabled){border-color:#4A505C}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#1A1206;font-weight:600}
+.btn.primary:hover:not(:disabled){background:var(--accent2);border-color:var(--accent2)}
+.btn.blue{background:#1F2A36;border-color:#2E4560;color:#CFE6FF;font-weight:600}
+.btn.small{padding:6px 10px;font-size:13px;border-radius:6px}
+.btn.dashed{border-style:dashed;background:transparent}
+.btn.warn{border-color:#5C4518;background:#2B2416;color:#F5D59E}
+.gear{width:44px;height:44px;padding:0}
+.gear.on{border-color:var(--accent);color:var(--accent);background:#2A2E36}
+
+/* layout */
+#view{flex:1;min-height:0;min-width:0;display:flex}
+.cols{display:flex;flex:1;min-height:0;min-width:0}
+.side{width:240px;flex:none;border-right:1px solid var(--line);background:var(--panel);padding:16px 12px;display:flex;flex-direction:column;gap:4px;overflow:auto}
+.side .navb{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px;border-radius:8px;border:0;background:transparent;color:var(--soft)}
+.side .navb:hover{background:#22262d}
+.side .navb.on{background:#2A2E36;color:var(--text);font-weight:600}
+.side .navb .n{margin-left:auto;color:var(--dim);font-size:12px;font-weight:400}
+.side .foot{margin-top:auto;padding:10px 8px 0;color:var(--dim);font-size:12px;line-height:1.5;word-break:break-word}
+.crumbs{padding:0 8px 8px;color:var(--dim);font-size:12px;line-height:1.4;word-break:break-word}
+.center{flex:1;min-width:0;overflow:auto;padding:24px;display:flex;flex-direction:column;gap:16px}
+.aside{width:360px;flex:none;border-left:1px solid var(--line);background:var(--panel);padding:24px;display:flex;flex-direction:column;gap:18px;overflow:auto}
+@media (max-width:1180px){.aside{width:310px}.side{width:200px}}
+.titlebar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+h1{margin:0;font-size:22px;font-weight:700}
+h2{margin:0;font-size:20px}
+h3{margin:0;font-size:16px}
+.search{width:240px;max-width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text)}
+.label{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+
+/* tables */
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse}
+thead tr{background:var(--panel);color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;text-align:left}
+th{padding:11px 16px;font-weight:600;white-space:nowrap}
+td{padding:12px 16px;vertical-align:top}
+tbody tr{border-top:1px solid var(--line)}
+tr.click{cursor:pointer}tr.click:hover{background:#1D2026}
+tr.sel{background:#232831}tr.sel:hover{background:#252a34}
+tr.warnrow{background:#241F17}
+.t1{font-weight:600}.t2{color:var(--dim);font-size:13px}
+.note{color:var(--dim);font-size:12px;margin-top:2px}
+.bar{display:inline-block;width:80px;height:6px;border-radius:3px;background:var(--line);overflow:hidden;vertical-align:middle}
+.bar>span{display:block;height:100%;background:var(--blue)}
+.linkbtn{border:0;background:none;padding:0;color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+.linkbtn:hover{color:var(--accent2)}
+.empty{color:var(--dim);padding:40px 8px;text-align:center}
+
+/* cards */
+.card{border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.cardhead{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.cardbody{padding:14px 16px}
+.box{padding:12px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);display:flex;flex-direction:column;gap:6px;font-size:13px}
+.warnbox{padding:12px;border-radius:8px;background:#2B2416;border:1px solid #5C4518;color:#F5D59E;font-size:13px;display:flex;flex-direction:column;gap:8px}
+.okbox{padding:12px;border-radius:8px;background:#1E3324;border:1px solid #2F5A3A;color:#9BE3A8;font-size:13px}
+.errbox{padding:12px;border-radius:8px;background:#2A1C1C;border:1px solid #4A3030;color:#F5C2C2;font-size:13px}
+
+/* arrangements in the aside */
+.arr{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);cursor:pointer}
+.arr:hover{border-color:#4A505C}
+.arr.ro{border-color:#5C4518;background:#221E16}
+.arr.on{box-shadow:0 0 0 2px var(--accent)}
+.arr .nm{display:flex;align-items:center;gap:6px;font-weight:600;min-width:0}
+.arr .nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arr .meta{color:var(--dim);font-size:12px}
+.lockb{width:34px;height:34px;flex:none;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);background:transparent;color:var(--dim)}
+.lockb.on{border-color:#5C4518;background:#3A2E16;color:#F5D59E}
+
+/* song editor tab */
+#edview{flex:1;min-height:0;display:flex;flex-direction:column}
+#edview[hidden],#view[hidden]{display:none!important}
+.edbar{display:flex;align-items:center;gap:6px;padding:10px 24px;border-bottom:1px solid var(--line);background:var(--bg);flex:none;position:relative}
+.picker{display:inline-flex;align-items:center;gap:12px;min-height:44px;padding:4px 10px;border-radius:8px;border:1px solid transparent;background:transparent;text-align:left}
+.picker:hover{border-color:var(--line)}
+.picker .pt{font-weight:700;font-size:20px;line-height:1.2}
+.picker .ps{color:var(--dim);font-size:13px}
+.navarrow{width:40px;height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--soft);font-size:16px}
+.pop{position:absolute;top:64px;left:24px;z-index:20;width:480px;max-width:92vw;border-radius:10px;border:1px solid #3A3F49;background:var(--panel);box-shadow:0 16px 40px rgba(0,0,0,.45);display:flex;flex-direction:column}
+.pop .ph{padding:12px;border-bottom:1px solid var(--line)}
+.pop .pl{max-height:420px;overflow:auto;padding:6px 0}
+.pop .pi{display:flex;align-items:center;gap:8px;padding:8px 14px;cursor:pointer}
+.pop .pi:hover,.pop .pi.on{background:#22262d}
+.pop .pi .t{font-weight:600;flex:1}
+iframe#ed{flex:1;width:100%;border:0;background:#121417}
+
+/* services */
+.planpick{font-size:17px;font-weight:700;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);min-width:340px;max-width:100%}
+.strip{display:flex;gap:2px;min-width:700px;height:44px}
+.strip>div{min-width:0;border-radius:4px;padding:4px 6px;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;flex-direction:column;justify-content:center}
+.strip .song{background:#2D4A6B;color:#DCEBFF}
+.strip .song:nth-of-type(4n+2){background:#6B4A1E;color:#FFE6C2}
+.strip .stop{background:#6B1F1F;color:#FFD6D6}
+.strip .item{background:#3A3F49;color:var(--text)}
+.strip small{font-weight:400;opacity:.85}
+.ticks{display:flex;justify-content:space-between;color:var(--faint);font-size:11px;min-width:700px;margin-top:4px}
+.opt{display:flex;flex-direction:column;gap:8px}
+.optrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+select.in,input.in{padding:7px 10px;border-radius:6px;border:1px solid var(--line2);background:var(--raise);color:var(--text)}
+input.in.wide{width:100%}
+.log{white-space:pre-wrap;font:12px/1.5 ui-monospace,Menlo,monospace;color:var(--dim);max-height:260px;overflow:auto;margin:8px 0 0}
+details summary{cursor:pointer}
+
+/* settings */
+.form{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px 16px;align-items:center}
+.form .full{grid-column:1/-1}
+.pill{display:inline-block;padding:3px 8px;border-radius:6px;background:var(--raise);border:1px solid var(--line2);font-size:12px;margin:2px 4px 2px 0}
+.pill.g{background:#1E3324;border-color:#2F5A3A;color:#9BE3A8}
+.ro-note{color:var(--dim);font-size:13px}
+
+/* dialog */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50}
+.dialog{width:520px;max-width:92vw;background:var(--panel);border:1px solid #3A3F49;border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#2A2E36;border:1px solid #3A3F49;color:var(--text);padding:10px 16px;border-radius:8px;z-index:60;max-width:80vw;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.toast.err{background:#2A1C1C;border-color:#4A3030;color:#F5C2C2}
+</style></head>
+<body>
+<header class="top">
+ <div class="brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F2A541" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 18V6M9 18V10M14 18V4M19 18v-8"/></svg>Tracks Builder</div>
+ <nav class="main" aria-label="Main" id="nav"></nav>
+ <div class="grow"></div>
+ <div class="hright" id="hright"></div>
+</header>
+<div id="view"></div>
+<div id="edview" hidden>
+ <div class="edbar" id="edbar"></div>
+ <iframe id="ed" title="Song editor"></iframe>
+</div>
+<script>
+// ---- helpers --------------------------------------------------------------------
+const h=(t,a={},...k)=>{const e=document.createElement(t);
+ for(const[x,y]of Object.entries(a||{})){if(y==null||y===false)continue;
+  if(x.startsWith("on"))e.addEventListener(x.slice(2),y);else if(x==="text")e.textContent=y;else if(x==="html")e.innerHTML=y;
+  else if(x==="value")e.value=y;else if(x==="checked"||x==="selected")e[x]=!!y;else e.setAttribute(x,y===true?"":y)}
+ k.flat().forEach(c=>c!==""&&c!=null&&c!==false&&e.append(c));return e};
+const svg=(d,size=16,extra="")=>{const s=document.createElementNS("http://www.w3.org/2000/svg","svg");s.setAttribute("width",size);s.setAttribute("height",size);s.setAttribute("viewBox","0 0 24 24");
+ s.setAttribute("fill","none");s.setAttribute("stroke","currentColor");s.setAttribute("stroke-width","2");s.setAttribute("stroke-linecap","round");s.setAttribute("stroke-linejoin","round");s.setAttribute("aria-hidden","true");s.innerHTML=d+extra;return s};
+const ICON={gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',cloud:'<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/>',
+ folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+ lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',unlock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
+ down:'<path d="M6 9l6 6 6-6"/>',refresh:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'};
+async function api(url,body){const r=await fetch(url,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+ let j={};try{j=await r.json()}catch(e){}if(!r.ok){const e=new Error(j.error||("HTTP "+r.status));e.data=j;throw e}return j}
+let toastT=null;function toast(msg,err){document.querySelectorAll(".toast").forEach(t=>t.remove());if(!msg)return;const t=h("div",{class:"toast"+(err?" err":""),role:"status",text:msg});document.body.append(t);
+ clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),err?7000:3500)}
+const fmtBytes=b=>b>=1e9?(b/1e9).toFixed(1)+" GB":b>=1e6?Math.round(b/1e6)+" MB":Math.max(1,Math.round(b/1e3))+" KB";
+const fmtBpm=b=>b==null?"":(Math.round(b*100)/100).toString();
+const enc=encodeURIComponent;
+function store(k,v){try{v===undefined?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function recall(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}}
+
+// ---- state ------------------------------------------------------------------------
+let view="library", L=null, libErr="", sel=recall("tb.app.sel",null), selArr=0, filt="all", q="";
+let ed={folder:null,src:""}, pickOpen=false, pickQ="";
+let SV={types:null,err:"",signedOut:false,st:recall("tb.app.st",""),plan:recall("tb.app.plan",""),P:null,loading:false,building:false,result:null,gap:null,lyrics:null};
+let SET=null, setTab="general", setMsg="";
+let pollT=null;
+
+// ---- routing ----------------------------------------------------------------------
+function go(v,extra){const hsh="#"+v+(extra?"/"+extra:"");if(location.hash!==hsh)location.hash=hsh;else route()}
+function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=parts[0]||"library";
+ if(view==="editor"&&v!=="editor")quietEditor();
+ view=["library","editor","services","settings"].includes(v)?v:"library";
+ if(view==="editor"&&parts[1]){const f=decodeURIComponent(parts[1]);if(f!==ed.folder)loadEditor(f)}
+ if(view==="editor"&&!parts[1]&&!ed.folder&&sel)loadEditor(sel);
+ if(view==="settings"&&parts[1])setTab=parts[1];
+ render()}
+window.addEventListener("hashchange",route);
+function quietEditor(){try{const w=document.getElementById("ed").contentWindow;w.stop&&w.stop();w.stopSolo&&w.stopSolo();w.ctStop&&w.ctStop(true)}catch(e){}}
+
+// ---- shell ------------------------------------------------------------------------
+function render(){renderNav();
+ const v=document.getElementById("view"),e=document.getElementById("edview");
+ e.hidden=view!=="editor";v.hidden=view==="editor";
+ if(view==="editor"){renderEdbar();return}
+ v.innerHTML="";
+ if(view==="library")v.append(libraryView());
+ else if(view==="services")v.append(servicesView());
+ else if(view==="settings")v.append(settingsView())}
+function renderNav(){const n=document.getElementById("nav");n.innerHTML="";
+ [["library","Library"],["editor","Song editor"],["services","Services"]].forEach(([k,l])=>n.append(h("button",{class:view===k?"on":"","aria-current":view===k?"page":null,
+  onclick:()=>go(k,k==="editor"&&ed.folder?enc(ed.folder):"")},l)));
+ const r=document.getElementById("hright");r.innerHTML="";
+ if(L&&L.songs.length){const s=L.songs,local=s.filter(x=>!x.files.online).length,online=s.filter(x=>x.files.online).length,dl=s.filter(x=>x.downloading).length;
+  r.append(h("div",{class:"chip",title:"Songs in the library, by whether their files are on this Mac"},svg(ICON.cloud,16),h("span",{text:"Google Drive"}),
+   h("span",{class:"green",text:"● "+local+" on this Mac"}),dl?h("span",{class:"blue",text:"↓ "+dl+" downloading"}):"",online-dl>0?h("span",{class:"amber",text:"☁ "+(online-dl)+" online only"}):""))}
+ if(view==="library")r.append(h("button",{class:"btn primary",onclick:importDialog},svg(ICON.plus,16),"Import song"));
+ r.append(h("button",{class:"btn gear"+(view==="settings"?" on":""),"aria-label":"Settings",title:"Settings","aria-current":view==="settings"?"page":null,onclick:()=>go("settings",setTab)},svg(ICON.gear,20)))}
+
+// ---- library ----------------------------------------------------------------------
+async function loadLibrary(quiet){try{L=await api("/api/library");libErr=""}catch(e){libErr=e.message}
+ if(L&&sel&&!L.songs.some(s=>s.folder===sel))sel=null;
+ if(L&&!sel&&L.songs.length)sel=L.songs[0].folder;
+ clearTimeout(pollT);if(L&&L.songs.some(s=>s.downloading))pollT=setTimeout(()=>loadLibrary(true),2000);
+ if(!quiet||view==="library")render();else{renderNav();if(view==="editor")renderEdbar()}}
+const FILTERS=[["all","All songs",()=>true],["setup","Needs setup",s=>s.setup.state!=="done"],["ready","Ready",s=>s.setup.state==="done"],["online","Not on this Mac",s=>s.files.online>0]];
+function filtered(){const f=FILTERS.find(x=>x[0]===filt)[2];const w=q.trim().toLowerCase();
+ return L.songs.filter(f).filter(s=>!w||[s.title,s.artist,s.key,s.folder,...s.arrangements.map(a=>a.label)].join(" ").toLowerCase().includes(w))}
+function song(f){return L&&L.songs.find(s=>s.folder===f)}
+function driveCell(s){const f=s.files,d=s.downloading;
+ if(d){const pct=d.total?Math.round(d.done/d.total*100):0;return [h("div",{class:"optrow"},h("span",{class:"blue",style:"font-weight:600;font-size:13px",text:"↓ Downloading "+pct+"%"}),h("span",{class:"bar"},h("span",{style:"width:"+pct+"%"}))),
+  h("div",{class:"note",text:d.done+" of "+d.total+" files"})]}
+ if(!f.online)return [h("div",{class:"green",style:"font-weight:600;font-size:13px",text:"● On this Mac"}),h("div",{class:"note",text:f.files+" files · "+fmtBytes(f.bytes)})];
+ const all=f.online>=f.files;
+ return [h("div",{class:"optrow"},h("span",{class:"amber",style:"font-weight:600;font-size:13px",text:all?"☁ Online only":"☁ Partly downloaded"}),
+  h("button",{class:"btn small warn",onclick:e=>{e.stopPropagation();startDownload([s.folder])}},"Download")),
+  h("div",{class:"note",text:all?fmtBytes(f.bytes):(f.files-f.online)+" of "+f.files+" files on this Mac"})]}
+function setupCell(s){const st=s.setup,cls={done:"green",part:"amber",todo:"amber"}[st.state],dot={done:"●",part:"◐",todo:"○"}[st.state];
+ return h("span",{style:"font-size:13px"},h("span",{class:cls,text:dot+" "+st.text}),st.state!=="done"?[" · ",h("button",{class:"linkbtn",onclick:e=>{e.stopPropagation();openEditor(s.folder,st.tab)}},"Resume")]:"",
+  s.custom?h("div",{class:"note",text:s.custom+" custom track"+(s.custom>1?"s":"")}):"")}
+function libraryView(){
+ if(libErr)return h("div",{class:"center"},h("div",{class:"errbox",text:"Couldn't read the library: "+libErr}));
+ if(!L)return h("div",{class:"center"},h("p",{class:"empty",text:"Loading the library…"}));
+ const side=h("nav",{class:"side","aria-label":"Library filters"},h("div",{class:"crumbs",title:L.library,text:L.library}),
+  ...FILTERS.map(([k,label,f])=>h("button",{class:"navb"+(filt===k?" on":""),onclick:()=>{filt=k;render()}},svg(ICON.folder,16),h("span",{text:label}),h("span",{class:"n",text:L.songs.filter(f).length}))),
+  h("button",{class:"btn dashed small",style:"margin-top:8px",onclick:()=>reveal({sub:"Library"})},"Show Library in Finder"),
+  h("div",{class:"foot",text:"Each song is a MultiTracks download in the Library folder on the shared drive, so the team sees the same songs. Tracks Builder never changes the download; everything it makes goes in the song's Tracks Builder folder."}));
+ const list=filtered(),online=list.filter(s=>s.files.online&&!s.downloading);
+ const search=h("input",{class:"search",id:"search",placeholder:"Search title, artist, key…",value:q,oninput:e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById("search");n.focus();n.setSelectionRange(p,p)}});
+ const center=h("main",{class:"center"},
+  h("div",{class:"titlebar"},h("h1",{text:FILTERS.find(x=>x[0]===filt)[1]}),h("span",{class:"dim",text:list.length+" song"+(list.length===1?"":"s")}),h("div",{class:"grow"}),
+   h("label",{for:"search",class:"sr"},"Search songs"),search,
+   online.length?h("button",{class:"btn",onclick:()=>startDownload(online.map(s=>s.folder))},"Download all ("+online.length+")"):"",
+   h("button",{class:"btn",title:"Read the library again",onclick:()=>loadLibrary()},svg(ICON.refresh,15),"Refresh")),
+  L.songs.length?h("div",{class:"tablewrap"},h("table",{style:"min-width:860px"},
+   h("thead",{},h("tr",{},...["Song","Key · BPM","Arrangements","Song setup","Google Drive"].map(t=>h("th",{text:t})))),
+   h("tbody",{},...list.map(s=>h("tr",{class:"click"+(s.folder===sel?" sel":""),tabindex:"0",title:"Double-click to open in the Song editor",
+     onclick:()=>{selectSong(s.folder)},ondblclick:()=>openEditor(s.folder),onkeydown:e=>{if(e.key==="Enter")openEditor(s.folder)}},
+    h("td",{},h("div",{class:"t1",text:s.title}),h("div",{class:"t2",text:[s.artist,s.version].filter(Boolean).join(" · ")})),
+    h("td",{class:"mono",text:[s.key,fmtBpm(s.bpm)].filter(Boolean).join(" · ")||"—"}),
+    h("td",{style:"font-size:13px"},s.arrangements.map(a=>a.label).join(" · ")),
+    h("td",{},setupCell(s)),
+    h("td",{},driveCell(s)))),
+    list.length?"":h("tr",{},h("td",{colspan:"5",class:"empty",text:"No songs match."}))))):
+   h("div",{class:"card"},h("div",{class:"cardbody"},h("p",{style:"margin:0 0 10px",text:"No songs in the library yet."}),h("button",{class:"btn primary",onclick:importDialog},"Import song"))));
+ return h("div",{class:"cols"},side,center,songAside())}
+function selectSong(f){if(sel!==f){sel=f;selArr=0;store("tb.app.sel",f)}render()}
+function songAside(){const s=song(sel);const a=h("aside",{class:"aside","aria-label":"Selected song"});
+ if(!s){a.append(h("p",{class:"dim",text:"Choose a song."}));return a}
+ if(selArr>=s.arrangements.length)selArr=0;const cur=s.arrangements[selArr];
+ a.append(h("div",{},h("div",{class:"label",text:"Selected"}),h("h2",{style:"margin-top:4px",text:s.title}),
+  h("div",{class:"dim",text:[s.artist,s.version].filter(Boolean).join(" · ")}),
+  h("div",{class:"dim mono",style:"font-size:13px;margin-top:2px",text:[s.key,s.bpm?fmtBpm(s.bpm)+" BPM":"",s.files.stems+" stems"].filter(Boolean).join(" · ")})));
+ const f=s.files;a.append(h("div",{class:"box"},h("div",{style:"font-weight:600",text:"Google Drive"}),
+  s.downloading?h("div",{class:"blue",text:"↓ Downloading · "+s.downloading.done+" of "+s.downloading.total+" files"}):
+  f.online?h("div",{class:"amber",text:"☁ "+f.online+" of "+f.files+" files online only · "+fmtBytes(f.bytes)}):h("div",{class:"green",text:"● All "+f.files+" files on this Mac · "+fmtBytes(f.bytes)}),
+  f.online&&!s.downloading?h("button",{class:"btn small warn",style:"align-self:flex-start;margin-top:4px",onclick:()=>startDownload([s.folder])},"Download to this Mac"):""));
+ const arrs=h("div",{style:"display:flex;flex-direction:column;gap:8px"},h("div",{class:"optrow"},h("span",{style:"font-weight:600",text:"Arrangements"}),h("div",{class:"grow"}),
+  h("button",{class:"btn small",onclick:()=>openEditor(s.folder,"arrange")},"+ New")));
+ s.arrangements.forEach((x,i)=>{const ro=x.locked;
+  arrs.append(h("div",{class:"arr"+(ro?" ro":"")+(i===selArr?" on":""),role:"button",tabindex:"0","aria-pressed":i===selArr?"true":"false",onclick:()=>{selArr=i;render()},onkeydown:e=>{if(e.key==="Enter"){selArr=i;render()}}},
+   h("div",{style:"flex:1;min-width:0"},h("div",{class:"nm"},h("span",{text:x.label,title:x.default?x.name:x.label}),ro?h("span",{class:"amber",title:"Read only",style:"display:inline-flex"},svg(ICON.lock,13)):""),
+    h("div",{class:"meta",text:(x.default?"Straight through":x.sections+" section"+(x.sections===1?"":"s"))+" · "+(x.build?"built":"not built yet")+(ro?" · read only":"")})),
+   x.default?"":h("button",{class:"lockb"+(ro?" on":""),"aria-pressed":ro?"true":"false",title:ro?"Allow editing "+x.label:"Make "+x.label+" read only","aria-label":ro?"Allow editing "+x.label:"Make "+x.label+" read only",
+    onclick:e=>{e.stopPropagation();setLock(s,x,!ro)}},svg(ro?ICON.lock:ICON.unlock,16)),
+   ro?h("button",{class:"btn small warn",title:"Make an editable copy",onclick:e=>{e.stopPropagation();duplicate(s,x)}},"Duplicate"):
+    h("button",{class:"btn small",onclick:e=>{e.stopPropagation();openEditor(s.folder,"arrange",x.name)}},"Edit")))});
+ a.append(arrs);
+ a.append(h("div",{style:"margin-top:auto;display:flex;gap:8px;flex-wrap:wrap"},
+  h("div",{class:"note",style:"flex:1 1 100%",text:cur&&cur.build?"Opens "+cur.build+", the newest build of "+cur.label+".":"Build "+(cur?cur.label:"it")+" in the Song editor before opening it in Live."}),
+  h("button",{class:"btn primary",style:"flex:1",disabled:!(cur&&cur.build),onclick:()=>openLive(s,cur)},"Open in Live"),
+  h("button",{class:"btn",style:"flex:1",onclick:()=>openEditor(s.folder)},"Song editor"),
+  h("button",{class:"btn",style:"flex:1 1 100%",onclick:()=>reveal({folder:s.folder})},"Show in Finder")));
+ return a}
+function replaceSong(n){const i=L.songs.findIndex(x=>x.folder===n.folder);if(i>=0)L.songs[i]=n}
+async function setLock(s,x,locked){try{replaceSong(await api("/api/library/lock",{folder:s.folder,name:x.name,locked}));render()}catch(e){toast(e.message,true)}}
+async function duplicate(s,x){try{const n=await api("/api/library/duplicate",{folder:s.folder,name:x.name,default:x.default});replaceSong(n);
+ selArr=n.arrangements.findIndex(a=>a.name===n.created);render();toast("Made "+n.created+", ready to edit.")}catch(e){toast(e.message,true)}}
+async function openLive(s,x){try{const r=await api("/api/library/open",{folder:s.folder,name:x.name,default:x.default});toast(r.message)}catch(e){toast(e.message,true)}}
+async function reveal(b){try{const r=await api("/api/library/reveal",b);if(r.message)toast(r.message)}catch(e){toast(e.message,true)}}
+async function startDownload(folders){try{await api("/api/library/download",{folders});toast("Downloading "+folders.length+" song"+(folders.length>1?"s":"")+" from Google Drive…");setTimeout(()=>loadLibrary(true),600)}catch(e){toast(e.message,true)}}
+function importDialog(){const close=()=>sc.remove();
+ const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"imp-h"},
+  h("h2",{id:"imp-h",text:"Import a song"}),
+  h("p",{style:"margin:0",text:"Download the song from MultiTracks (for Ableton Live), unzip it, and put its folder in the Library folder. It shows up here as a new song, and the Song editor walks you through stems, lyrics and arrangements."}),
+  h("div",{class:"box"},h("div",{class:"dim",text:"Library folder"}),h("div",{class:"mono",style:"word-break:break-all",text:L?L.library:""})),
+  h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:()=>reveal({sub:"Library"})},"Show Library in Finder"),
+   h("button",{class:"btn primary",onclick:()=>{close();loadLibrary()}},"Done, refresh"))));
+ document.body.append(sc);document.addEventListener("keydown",function k(e){if(e.key==="Escape"){close();document.removeEventListener("keydown",k)}})}
+
+// ---- song editor tab --------------------------------------------------------------
+function openEditor(folder,tab,arr){sel=folder;store("tb.app.sel",folder);loadEditor(folder,tab,arr,true);go("editor",enc(folder))}
+function loadEditor(folder,tab,arr,force){if(folder===ed.folder&&!tab&&!force)return;
+ const p=new URLSearchParams({embed:"1"});if(tab)p.set("tab",tab);if(arr)p.set("arr",arr);
+ ed.folder=folder;ed.src="/song/"+enc(folder)+"/?"+p;document.getElementById("ed").src=ed.src;pickOpen=false}
+function renderEdbar(){const b=document.getElementById("edbar");b.innerHTML="";
+ const s=song(ed.folder);const list=L?L.songs:[];const i=list.findIndex(x=>x.folder===ed.folder);
+ if(!ed.folder){b.append(h("div",{style:"padding:8px 0"},h("span",{class:"dim",text:"No song open. "}),h("button",{class:"linkbtn",onclick:()=>{pickOpen=true;renderEdbar()}},"Choose a song"),h("span",{class:"dim",text:" or double-click one in the Library."})));
+  document.getElementById("ed").style.visibility="hidden"}else document.getElementById("ed").style.visibility="visible";
+ const step=d=>{if(!list.length)return;const n=list[(Math.max(i,0)+d+list.length)%list.length];openEditor(n.folder)};
+ if(ed.folder){b.append(h("button",{class:"navarrow","aria-label":"Previous song",title:"Previous song",onclick:()=>step(-1)},"‹"),
+  h("button",{class:"picker","aria-haspopup":"dialog","aria-expanded":pickOpen?"true":"false",title:"Switch song",onclick:e=>{e.stopPropagation();pickOpen=!pickOpen;renderEdbar()}},
+   h("span",{style:"display:flex;flex-direction:column"},h("span",{class:"pt",text:s?s.title:ed.folder}),
+    h("span",{class:"ps",text:s?[s.artist,[s.key,s.bpm?fmtBpm(s.bpm)+" BPM":""].filter(Boolean).join(" · "),(i+1)+" of "+list.length+" in the library"].filter(Boolean).join(" · "):""})),svg(ICON.down,18)),
+  h("button",{class:"navarrow","aria-label":"Next song",title:"Next song",onclick:()=>step(1)},"›"),h("div",{class:"grow"}),
+  h("button",{class:"btn small",onclick:()=>go("library")},"Back to Library"))}
+ if(pickOpen){const w=pickQ.trim().toLowerCase();const inp=h("input",{class:"search",style:"width:100%",placeholder:"Search songs…",value:pickQ,"aria-label":"Search songs",
+   oninput:e=>{pickQ=e.target.value;renderEdbar();const n=document.querySelector(".pop input");n.focus();n.setSelectionRange(pickQ.length,pickQ.length)},
+   onkeydown:e=>{if(e.key==="Escape"){pickOpen=false;renderEdbar()}if(e.key==="Enter"){const f=list.find(x=>!w||(x.title+" "+x.artist).toLowerCase().includes(w));if(f)openEditor(f.folder)}}});
+  b.append(h("div",{class:"pop",role:"dialog","aria-label":"Choose a song",onclick:e=>e.stopPropagation()},h("div",{class:"ph"},inp),
+   h("div",{class:"pl"},...list.filter(x=>!w||(x.title+" "+x.artist+" "+x.key).toLowerCase().includes(w)).map(x=>h("div",{class:"pi"+(x.folder===ed.folder?" on":""),onclick:()=>openEditor(x.folder)},
+    h("span",{class:"t",text:x.title}),h("span",{class:"dim",style:"font-size:12px",text:[x.key,fmtBpm(x.bpm)].filter(Boolean).join(" · ")}),
+    h("span",{class:{done:"green",part:"amber",todo:"amber"}[x.setup.state],style:"font-size:12px",text:{done:"●",part:"◐",todo:"○"}[x.setup.state]})))),
+  ));setTimeout(()=>{const n=document.querySelector(".pop input");if(n&&document.activeElement!==n)n.focus()},0)}}
+document.addEventListener("click",()=>{if(pickOpen){pickOpen=false;if(view==="editor")renderEdbar()}});
+
+// ---- services ---------------------------------------------------------------------
+async function loadPlans(){if(SV.fetching)return;SV.fetching=true;SV.err="";SV.signedOut=false;SV.types=null;
+ try{SV.types=(await api("/api/pc/plans")).types;
+  const all=SV.types.flatMap(t=>t.plans.map(p=>[t.id,p.id]));
+  if(!all.some(([s,p])=>s===SV.st&&p===SV.plan)&&all.length){[SV.st,SV.plan]=all[0]}
+  SV.fetching=false;if(SV.plan)loadPlan();else render()}
+ catch(e){SV.fetching=false;SV.err=e.message;SV.signedOut=!!(e.data&&e.data.signed_out);SV.types=[];render()}}
+async function loadPlan(){if(!SV.st||!SV.plan)return;store("tb.app.st",SV.st);store("tb.app.plan",SV.plan);SV.loading=true;SV.P=null;SV.result=null;render();
+ try{SV.P=await api(planUrl());SV.err=""}catch(e){SV.err=e.message}SV.loading=false;render()}
+function keyCell(r){if(!r.song)return "—";if(!r.folder)return r.key||"?";
+ if(!r.key)return r.library_key+" (no key in plan)";
+ if(!r.transpose)return r.key;return r.library_key+" → "+r.key+" ("+(r.transpose>0?"+":"−")+Math.abs(r.transpose)+")"}
+function bpmCell(r){if(!r.song)return "—";const lib=r.library_bpm,pl=r.bpm;
+ if(lib&&pl&&Math.abs(lib-pl)>0.01)return h("span",{title:"Planning Center has "+fmtBpm(pl)+"; the set plays the MultiTracks tempo"},fmtBpm(lib),h("div",{class:"note amber",text:"plan says "+fmtBpm(pl)}));
+ return fmtBpm(lib||pl)||"—"}
+function contentCell(r){if(!r.song)return h("span",{class:"dim",text:r.kind==="header"?"Header · STOP before the next song":"Locator only"});
+ if(!r.folder)return h("span",{class:"amber",text:"—"});
+ return h("span",{},r.timed?h("span",{class:"green",text:"Lyrics timed"}):r.lyrics?h("span",{class:"amber",text:"Lyric timing not tapped"}):h("span",{class:"amber",text:"No lyrics"}),
+  h("div",{class:"note",text:(r.sequence&&r.sequence.length?r.sequence.length+" sections from Planning Center":"Straight through")+(r.saved_arrangement?" · saved in the song":"")}))}
+function servicesView(){
+ if(SV.types===null&&!SV.err){setTimeout(loadPlans,0);return h("div",{class:"center"},h("p",{class:"empty",text:"Looking for plans in Planning Center…"}))}
+ if(SV.signedOut)return h("div",{class:"center"},h("div",{class:"card",style:"max-width:560px"},h("div",{class:"cardbody",style:"display:flex;flex-direction:column;gap:12px"},
+  h("h3",{text:"Sign in to Planning Center"}),h("p",{style:"margin:0",class:"dim",text:"Services are built from Planning Center plans (read only). Add a Personal Access Token in Settings to see them here."}),
+  h("div",{},h("button",{class:"btn primary",onclick:()=>go("settings","pc")},"Open Planning Center settings")))));
+ const main=h("main",{class:"center"});
+ const pick=h("select",{class:"planpick",id:"plan",onchange:e=>{[SV.st,SV.plan]=e.target.value.split("|");loadPlan()}},
+  ...(SV.types||[]).map(t=>h("optgroup",{label:t.name},...(t.plans.length?t.plans.map(p=>h("option",{value:t.id+"|"+p.id,selected:t.id===SV.st&&p.id===SV.plan,text:t.name+" · "+p.dates+(p.title?" · "+p.title:"")})):[h("option",{disabled:true,text:"No upcoming plans"})]))));
+ main.append(h("div",{class:"titlebar",style:"align-items:flex-end;gap:16px"},
+  h("div",{style:"display:flex;flex-direction:column;gap:6px"},h("label",{for:"plan",class:"label"},"Planning Center plan"),pick),
+  SV.P?h("div",{class:"dim",text:SV.P.service_type+" · read only from Planning Center"}):"",h("div",{class:"grow"}),
+  h("button",{class:"btn",onclick:()=>loadPlan(),disabled:SV.loading||!SV.plan},svg(ICON.refresh,15),"Refresh plan")));
+ if(SV.err)main.append(h("div",{class:"errbox",text:SV.err}));
+ if(SV.loading)main.append(h("p",{class:"empty",text:"Reading the plan…"}));
+ const P=SV.P;
+ if(P){main.append(h("section",{class:"card","aria-labelledby":"order-h"},h("div",{class:"cardhead"},h("h3",{id:"order-h",text:"Service order"}),h("span",{class:"dim",text:P.items.length+" items · "+P.items.filter(r=>r.song).length+" songs"})),
+  h("div",{style:"overflow-x:auto"},h("table",{style:"min-width:980px"},h("thead",{},h("tr",{},...["Item","Library song","On this Mac","Key","BPM","Content"].map(t=>h("th",{text:t})))),
+   h("tbody",{},...P.items.map(r=>h("tr",{class:r.song&&!r.folder?"warnrow":""},
+    h("td",{},h("div",{class:"t1",text:r.title}),h("div",{class:"t2",text:r.song?"Song"+(r.arrangement?" · "+r.arrangement:""):r.kind[0].toUpperCase()+r.kind.slice(1)})),
+    h("td",{},!r.song?h("span",{class:"faint",text:"—"}):r.folder?h("button",{class:"linkbtn",style:"text-align:left",title:"Open in the Song editor",onclick:()=>openEditor(r.folder)},r.folder):
+     h("span",{},h("span",{class:"amber",style:"font-weight:600",text:"▲ Not in library"}),h("div",{class:"note",text:r.error||""}))),
+    h("td",{style:"font-size:13px"},!r.folder?h("span",{class:"faint",text:"—"}):r.files.online?h("span",{},h("span",{class:"amber",text:"☁ "+r.files.online+" files online only "}),
+     h("button",{class:"btn small warn",onclick:()=>startDownload([r.folder])},"Download")):h("span",{class:"green",text:"● On this Mac"})),
+    h("td",{class:"mono",text:keyCell(r)}),h("td",{class:"mono"},bpmCell(r)),h("td",{style:"font-size:13px"},contentCell(r)))))))));
+  main.append(previewCard(P))}
+ return h("div",{class:"cols"},main,serviceAside())}
+function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-h"},h("div",{class:"cardhead"},h("h3",{id:"tl-h",text:"Live set preview"}),h("span",{class:"dim",text:"Locators in order · songs in the plan's key"})));
+ const b=h("div",{class:"cardbody",style:"overflow-x:auto"});c.append(b);const pv=P.preview;
+ if(!pv){b.append(h("div",{class:"dim",text:P.missing?"The preview shows once every song is in the library.":"No songs in this plan."}));return c}
+ if(pv.error){b.append(h("div",{class:"errbox",text:"Couldn't lay out the service: "+pv.error}));return c}
+ const locs=pv.locators,total=Math.max(pv.length,locs.length?locs[locs.length-1].bar+1:1);const strip=h("div",{class:"strip"});
+ locs.forEach((l,i)=>{const end=i+1<locs.length?locs[i+1].bar:total;const w=Math.max(0.5,end-l.bar);const sg=pv.songs.find(s=>Math.abs(s.start-l.bar)<1e-6);
+  const kind=/^STOP/.test(l.name)?"stop":sg?"song":"item";
+  strip.append(h("div",{class:kind,style:"flex:"+w+" 1 0",title:l.name+" · bar "+fmtBpm(l.bar)},h("span",{text:l.name.replace(" [nosong]","")}),
+   sg?h("small",{text:fmtBpm(sg.bpm)+" BPM"+(sg.transpose?" · "+(sg.transpose>0?"+":"−")+Math.abs(sg.transpose):"")}):kind==="item"?h("small",{text:"bar "+fmtBpm(l.bar)}):""))});
+ b.append(strip,h("div",{class:"ticks"},h("span",{text:"bar 1"}),h("span",{text:"bar "+Math.round(total)})));
+ if(pv.notes&&pv.notes.length)b.append(h("div",{class:"warnbox",style:"margin-top:12px"},...pv.notes.map(n=>h("div",{text:n}))));
+ return c}
+function serviceAside(){const a=h("aside",{class:"aside","aria-label":"Build options"});const P=SV.P;
+ const gap=SV.gap!=null?SV.gap:(SET?SET.gap:1),lyr=SV.lyrics||(SET?SET.lyrics:"1 Line");
+ a.append(h("div",{class:"opt"},h("label",{for:"gap",style:"font-weight:600"},"Time between songs"),
+  h("div",{class:"optrow"},h("select",{class:"in",id:"gap",onchange:e=>{SV.gap=+e.target.value;loadPlanQuiet();render()}},...[-2,-1,0,1,2,4].map(v=>h("option",{value:v,selected:v===gap,text:(v>0?v:v===0?"0":"−"+Math.abs(v))+(Math.abs(v)===1?" bar":" bars")+(v<0?" (overlap)":"")}))),
+   h("span",{class:"dim",style:"font-size:13px",text:"from each song's end to the next song's count-in"}))));
+ a.append(h("fieldset",{style:"border:0;padding:0;margin:0",class:"opt"},h("legend",{style:"font-weight:600;padding:0;margin-bottom:6px",text:"Active lyrics track"}),
+  h("div",{class:"optrow",style:"gap:16px"},...["1 Line","2 Line"].map(v=>h("label",{class:"optrow",style:"gap:6px"},h("input",{type:"radio",name:"lyr",checked:v===lyr,onchange:()=>{SV.lyrics=v}}),v))),
+  h("span",{class:"dim",style:"font-size:13px",text:"Songs with only one version use it"})));
+ if(P){const warn=[];P.items.filter(r=>r.song&&!r.folder).forEach(r=>warn.push([h("strong",{text:r.title}),document.createTextNode(" isn't in the library yet.")]));
+  P.items.filter(r=>r.folder&&r.transpose).forEach(r=>warn.push([h("strong",{text:r.title}),document.createTextNode(": plan key "+r.key+", library key "+r.library_key+" → transposed "+(r.transpose>0?"+":"−")+Math.abs(r.transpose)+" semitone"+(Math.abs(r.transpose)>1?"s":""))]));
+  P.items.filter(r=>r.folder&&r.files.online).forEach(r=>warn.push([h("strong",{text:r.title}),document.createTextNode(" has files online only. Download them before building.")]));
+  P.items.filter(r=>r.folder&&!r.timed).forEach(r=>warn.push([h("strong",{text:r.title}),document.createTextNode(r.lyrics?": lyric timing not tapped, so no lyric cues.":": no lyrics, so no lyric cues.")]));
+  if(warn.length)a.append(h("div",{class:"warnbox"},...warn.map(w=>h("div",{},...w))));
+  const ready=!P.missing;
+  a.append(h("div",{style:"margin-top:auto;display:flex;flex-direction:column;gap:8px"},
+   h("div",{class:"mono",style:"font-size:12px;color:var(--soft);word-break:break-all",text:"Services / "+P.file}),
+   h("button",{class:"btn primary",style:"padding:12px",disabled:!ready||SV.building,onclick:buildService},SV.building?"Building…":ready?"Build Live set":"Build Live set · "+P.missing+" song"+(P.missing>1?"s":"")+" missing"),
+   h("div",{class:"note",text:"Also writes the .proplaylist (one presentation per Planning Center item, in order) and the songs' ProPresenter files next to the set."}),
+   SV.result?h("div",{class:SV.result.error?"errbox":"okbox"},h("div",{text:SV.result.error||SV.result.message}),
+    SV.result.log?h("details",{},h("summary",{text:"Build log"}),h("pre",{class:"log",text:SV.result.log})):""):""))}
+ return a}
+async function buildService(){const P=SV.P;if(!P)return;SV.building=true;SV.result=null;render();
+ try{SV.result=await api("/api/service/build",{st:SV.st,plan:SV.plan,gap:SV.gap!=null?SV.gap:(SET?SET.gap:1),lyrics:SV.lyrics||(SET?SET.lyrics:"1 Line")});
+  P.file=null;loadPlanQuiet()}catch(e){SV.result={error:e.message}}SV.building=false;render()}
+function planUrl(){const g=SV.gap!=null?SV.gap:(SET?SET.gap:null);return "/api/pc/plan?st="+enc(SV.st)+"&plan="+enc(SV.plan)+(g!=null?"&gap="+g:"")}
+async function loadPlanQuiet(){try{const p=await api(planUrl());SV.P=p;render()}catch(e){}}
+
+// ---- settings ---------------------------------------------------------------------
+const SECTIONS=[["general","Library & folders"],["pc","Planning Center"],["services","Service defaults"],["auxes","Auxes & stem rules"],["midi","MIDI & ProPresenter"],["template","Live template"]];
+async function loadSettings(){try{SET=await api("/api/app/settings")}catch(e){setMsg=e.message}if(view==="settings"||view==="services")render()}
+function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},h("p",{class:"empty",text:"Loading settings…"}))}
+ const side=h("nav",{class:"side","aria-label":"Settings sections"},h("h1",{style:"margin:0 8px 10px;font-size:18px",text:"Settings"}),
+  ...SECTIONS.map(([k,l])=>h("button",{class:"navb"+(setTab===k?" on":""),onclick:()=>{setMsg="";go("settings",k)}},l)),
+  h("div",{class:"foot",text:"Saved on this Mac in "+SET.config}));
+ const m=h("main",{class:"center",style:"max-width:1100px"});
+ if(setMsg)m.append(h("div",{class:/^Saved|^Signed/.test(setMsg)?"okbox":"errbox",text:setMsg}));
+ const sec=(id,title,sub,...body)=>h("section",{class:"card","aria-labelledby":id},h("div",{class:"cardhead"},h("h2",{id,style:"font-size:16px",text:title}),sub?h("span",{class:"dim",text:sub}):""),h("div",{class:"cardbody"},...body));
+ const save=async(body,msg)=>{try{SET=await api("/api/app/settings",body);setMsg=msg||"Saved.";if(body.root){L=null;ed.folder=null;loadLibrary(true)}}catch(e){setMsg=e.message}render()};
+ if(setTab==="general"){const root=h("input",{class:"in wide mono",id:"root",value:SET.root});
+  m.append(sec("gen-h","Library & folders","Where the songs, services and template live",h("div",{class:"form"},
+   h("label",{for:"root",class:"dim"},"Tracks folder"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},root,h("button",{class:"btn primary",onclick:()=>save({root:root.value},"Saved. The library now reads from "+root.value+".")},"Save")),
+   h("span",{class:"dim"},"Library"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.library}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Library"})},"Show")),
+   h("span",{class:"dim"},"Services"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.services}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Services"})},"Show")),
+   h("div",{class:"full ro-note",text:"The Tracks folder is the one on the shared drive that holds Library, Services and Template (Productions/Tracks). Every computer points at the same folder."}))))}
+ if(setTab==="pc"){const id=h("input",{class:"in wide",id:"pcid",autocomplete:"off",spellcheck:"false"}),secret=h("input",{class:"in wide",id:"pcsecret",type:"password",autocomplete:"off"});
+  m.append(sec("pc-h","Planning Center","Read only: Tracks Builder never changes anything in Planning Center",h("div",{class:"form"},
+   h("span",{class:"dim"},"Status"),SET.pc.signed_in?h("span",{class:"green",text:"● Signed in (token in this Mac's Keychain)"}):h("span",{class:"amber",text:"○ Not signed in"}),
+   h("div",{class:"full ro-note"},(SET.pc.signed_in?"To use a different token, ":"To sign in, ")+"create a Personal Access Token at ",h("a",{href:"https://api.planningcenteronline.com/personal_access_tokens",target:"_blank",rel:"noopener"},"api.planningcenteronline.com"),", then enter it here."),
+   h("label",{for:"pcid",class:"dim"},"Application ID"),id,h("label",{for:"pcsecret",class:"dim"},"Secret"),secret,
+   h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:async()=>{try{await api("/api/pc/login",{app_id:id.value,secret:secret.value});secret.value="";setMsg="Signed in to Planning Center.";SV.types=null;await loadSettings()}catch(e){setMsg=e.message;render()}}},SET.pc.signed_in?"Replace token":"Sign in"))))) }
+ if(setTab==="services"){const gap=h("select",{class:"in",id:"dgap"},...[-2,-1,0,1,2,4].map(v=>h("option",{value:v,selected:v===SET.gap,text:v+(Math.abs(v)===1?" bar":" bars")})));
+  const lyr=h("select",{class:"in",id:"dlyr"},...["1 Line","2 Line"].map(v=>h("option",{value:v,selected:v===SET.lyrics,text:v})));
+  m.append(sec("svc-h","Service defaults","Starting values on the Services tab",h("div",{class:"form"},
+   h("label",{for:"dgap",class:"dim"},"Time between songs"),h("div",{},gap),h("label",{for:"dlyr",class:"dim"},"Active lyrics track"),h("div",{},lyr),
+   h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,lyrics:lyr.value})}},"Save")))))}
+ if(setTab==="auxes"){m.append(sec("aux-h","Auxes","Return tracks in every Live set, in order",h("div",{},...SET.auxes.map((a,i)=>h("span",{class:"pill",text:(i+1)+" · "+a})))),
+  sec("rule-h","Stem rules","First match wins · stems with no aux stay in the set but aren't routed",h("div",{class:"tablewrap"},h("table",{},h("thead",{},h("tr",{},...["Stem name matches","Goes to",""].map(t=>h("th",{text:t})))),
+   h("tbody",{},...SET.rules.map(r=>h("tr",{},h("td",{class:"mono",style:"font-size:13px",text:r.pattern.replace(/\\b/g,"").replace(/\|/g," · ")}),h("td",{},r.aux?h("span",{class:"pill g",text:r.aux}):h("span",{class:"dim",text:r.pattern==="reference"?"Not routed":"Not routed (played live)"})),
+    h("td",{class:"dim",style:"font-size:12px",text:r.check?"Check per song (lead or rhythm)":""})))))),
+   h("p",{class:"ro-note",style:"margin:12px 0 0",text:"A stem's aux can be changed per song in the Song editor (Stems & routing). Editing these rules here comes later; they're set in the code for now."})))}
+ if(setTab==="midi"){const pp=h("input",{class:"in wide mono",id:"pplib",value:SET.propresenter_library,placeholder:SET.propresenter_default});
+  m.append(sec("midi-h","MIDI & ProPresenter","How the Live set drives ProPresenter",h("div",{class:"form"},
+   h("span",{class:"dim"},"Slide cue note"),h("span",{class:"mono",text:SET.midi.slide+"  (velocity = slide number in the song's arrangement)"}),
+   h("span",{class:"dim"},"Playlist item note"),h("span",{class:"mono",text:SET.midi.item+"  (velocity = item number in the playlist)"}),
+   h("label",{for:"pplib",class:"dim"},"ProPresenter library"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},pp,h("button",{class:"btn primary",onclick:()=>save({propresenter_library:pp.value})},"Save")),
+   h("div",{class:"full ro-note",text:"The library folder the .proplaylist points at. Leave it empty for ProPresenter's default ("+decodeURIComponent(SET.propresenter_default.replace("file://",""))+")."}))))}
+ if(setTab==="template"){m.append(sec("tpl-h","Live template","Every song and service set is built from it",h("div",{class:"form"},
+   h("span",{class:"dim"},"Template"),h("span",{class:"mono",text:SET.template.path}),
+   h("span",{class:"dim"},"Status"),SET.template.exists?h("span",{class:"green",text:"● Found"}):h("span",{class:"red",text:"✕ Missing: builds won't work until Template/Template.als is there"}),
+   h("span",{}),h("div",{},h("button",{class:"btn small",onclick:()=>reveal({sub:"Template"})},"Show in Finder")))))}
+ return h("div",{class:"cols"},side,m)}
+
+// ---- start ------------------------------------------------------------------------
+// the editor saves things the Library shows (arrangements, lyrics, builds): read it again when going back
+window.addEventListener("focus",()=>{if(view==="library")loadLibrary(true)});
+document.getElementById("ed").addEventListener("load",()=>{loadLibrary(true)});
+route();loadLibrary(true);loadSettings();
+</script></body></html>

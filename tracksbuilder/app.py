@@ -1,0 +1,534 @@
+"""Tracks Builder, the app: Library, Song editor and Services in one page, plus Settings.
+
+    python3 -m tracksbuilder app "<Tracks folder>"
+
+The Tracks folder is the one that holds Library/ (one folder per MultiTracks
+download), Services/ and Template/Template.als. It's remembered, so next time
+`python3 -m tracksbuilder app` is enough.
+
+Opens http://127.0.0.1:<port>/ (only this Mac can reach it). The song editor is
+the same page `song-editor` serves, shown inside the Song editor tab for the
+chosen song (at /song/<song folder>/). Nothing here writes to Planning Center
+or changes a MultiTracks download.
+"""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import re
+import subprocess
+import sys
+import threading
+import urllib.parse
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from . import editor
+from . import planning_center as pc
+from . import service
+from . import song_import as si
+
+AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
+
+
+# ---- settings for this Mac -------------------------------------------------------
+
+def config_path() -> Path:
+    return Path.home() / "Library" / "Application Support" / "Tracks Builder" / "app.json"
+
+
+def load_config() -> dict:
+    try:
+        return json.loads(config_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_config(data: dict) -> dict:
+    p = config_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    return data
+
+
+def tracks_root(folder) -> Path:
+    """The Tracks folder for a path that is either it or its Library folder."""
+    folder = Path(folder).expanduser()
+    if folder.name == "Library" and not (folder / "Library").is_dir():
+        folder = folder.parent
+    if not (folder / "Library").is_dir():
+        raise ValueError(f"{folder} has no Library folder in it")
+    return folder.resolve()
+
+
+def default_propresenter() -> str:
+    return (Path.home() / "Documents" / "ProPresenter" / "Libraries" / "Default").as_uri()
+
+
+# ---- the library -----------------------------------------------------------------
+
+def folder_parts(name: str) -> dict:
+    """'Center (Live)-Church Moments-Ab-66.00bpm' ->
+    title Center, artist Church Moments, version Live, key Ab, bpm 66."""
+    title, key, bpm = si._folder_info(Path(name))
+    m = re.match(r"(.+)-([A-G][b#]?m?)-([\d.]+)bpm$", name)
+    artist = version = ""
+    if m:
+        head = m.group(1).split("-", 1)
+        artist = head[1].strip() if len(head) > 1 else ""
+        v = re.search(r"\(([^)]*)\)\s*$", head[0])
+        version = v.group(1) if v else ""
+    return {"title": title, "artist": artist, "version": version, "key": key, "bpm": bpm}
+
+
+def song_folders(library: Path) -> list:
+    if not library.is_dir():
+        return []
+    return sorted((d for d in library.iterdir() if d.is_dir() and (d / "MultiTrack.als").exists()),
+                  key=lambda d: d.name.lower())
+
+
+def local_files(folder: Path) -> dict:
+    """How much of a song is on this Mac. Google Drive keeps 'online only' files as
+    placeholders that take no disk space, so a file with a size but no blocks on
+    disk hasn't been downloaded (a heuristic, but the one Finder's cloud icon follows)."""
+    files = [folder / "MultiTrack.als"]
+    mt = folder / "MultiTracks"
+    if mt.is_dir():
+        files += [f for f in mt.rglob("*") if f.is_file() and f.suffix.lower() in AUDIO]
+    total = online = size = 0
+    for f in files:
+        try:
+            st = f.stat()
+        except OSError:
+            continue
+        total += 1
+        size += st.st_size
+        if st.st_size > 0 and getattr(st, "st_blocks", 1) == 0:
+            online += 1
+    return {"files": total, "online": online, "bytes": size,
+            "stems": len([f for f in files[1:] if f.parent == mt])}
+
+
+def _lyrics_state(folder: Path) -> tuple:
+    """(has lyrics, has tapped timing)."""
+    try:
+        t = json.loads((folder / si.OUTPUT_FOLDER / "lyrics.json").read_text(encoding="utf-8")).get("text")
+    except (OSError, ValueError):
+        return False, False
+    if not t or not t.get("blocks"):
+        return False, False
+    blocks = ((t.get("timing") or {}).get("blocks") or {})
+    timed = any(x is not None for b in blocks.values() if isinstance(b, dict) for x in (b.get("offsets") or []))
+    return True, timed
+
+
+def _custom_count(folder: Path) -> int:
+    try:
+        data = json.loads((folder / si.OUTPUT_FOLDER / "Custom" / "custom.json").read_text(encoding="utf-8"))
+        return len(data.get("tracks") or [])
+    except (OSError, ValueError, AttributeError):
+        return 0
+
+
+def newest_build(folder: Path, label: str):
+    """The newest '<label>.als' / '<label> vN.als' in the song's Tracks Builder folder."""
+    best, best_v = None, -1
+    pat = re.compile(re.escape(label) + r"(?: v(\d+))?\.als$")
+    out = folder / si.OUTPUT_FOLDER
+    if out.is_dir():
+        for f in out.glob("*.als"):
+            m = pat.fullmatch(f.name)
+            if m:
+                v = int(m.group(1) or 0)
+                if v > best_v:
+                    best, best_v = f, v
+    return best
+
+
+def arrangements(folder: Path, title: str) -> list:
+    """The song as imported (always read only), then the arrangements saved with it."""
+    saved = si.load_settings(folder).get("arrangements") or []
+    out = [{"name": folder.name, "label": "As imported", "default": True, "locked": True, "sections": None}]
+    out += [{"name": a.get("name", ""), "label": a.get("name", ""), "default": False,
+             "locked": bool(a.get("locked")), "sections": len(a.get("sequence") or [])}
+            for a in saved if isinstance(a, dict)]
+    for a in out:
+        b = newest_build(folder, title if a["default"] else f"{title} - {a['name']}")
+        a["build"] = b.name if b else None
+    return out
+
+
+def setup_state(folder: Path, has_build: bool) -> dict:
+    """The next thing a song needs, for the Song setup column."""
+    lyrics, timed = _lyrics_state(folder)
+    if not lyrics:
+        return {"state": "todo", "text": "Lyrics not started", "tab": "lyrics"}
+    if not timed:
+        return {"state": "part", "text": "Lyric timing not tapped", "tab": "lyrics"}
+    if not has_build:
+        return {"state": "part", "text": "Not built yet", "tab": "stems"}
+    return {"state": "done", "text": "Ready", "tab": "stems"}
+
+
+DOWNLOADS: dict = {}          # song folder name -> {"done": n, "total": n}
+_dl_lock = threading.Lock()
+
+
+def song_entry(folder: Path) -> dict:
+    info = folder_parts(folder.name)
+    arrs = arrangements(folder, info["title"])
+    files = local_files(folder)
+    return dict(info, folder=folder.name, arrangements=arrs, files=files,
+                setup=setup_state(folder, any(a["build"] for a in arrs)),
+                custom=_custom_count(folder), downloading=DOWNLOADS.get(folder.name))
+
+
+def library_payload(root: Path) -> dict:
+    lib = root / "Library"
+    return {"root": str(root), "library": str(lib), "songs": [song_entry(d) for d in song_folders(lib)]}
+
+
+def download(folders: list) -> None:
+    """Read every online-only file once, which makes Google Drive download it."""
+    def run():
+        for f in folders:
+            files = [p for p in [f / "MultiTrack.als", *sorted((f / "MultiTracks").rglob("*"))]
+                     if p.is_file()]
+            with _dl_lock:
+                DOWNLOADS[f.name] = {"done": 0, "total": len(files)}
+            for i, p in enumerate(files):
+                try:
+                    with open(p, "rb") as fh:
+                        while fh.read(1 << 20):
+                            pass
+                except OSError:
+                    pass
+                with _dl_lock:
+                    DOWNLOADS[f.name] = {"done": i + 1, "total": len(files)}
+            with _dl_lock:
+                DOWNLOADS.pop(f.name, None)
+    threading.Thread(target=run, daemon=True).start()
+
+
+def open_on_mac(*args: str) -> bool:
+    if sys.platform != "darwin":
+        return False
+    subprocess.run(["open", *args], check=False)
+    return True
+
+
+# ---- services ----------------------------------------------------------------------
+
+def _plan_items(client, st: str, plan: str) -> list:
+    return [service.PlanItem(i.kind, i.title, i.arrangement, i.key, i.sequence)
+            for i in pc.plan_items(client, st, plan)]
+
+
+def plan_payload(root: Path, st: str, plan: str, gap: float = None) -> dict:
+    from .cli import find_song_folder, _next_version
+    client = pc.Client()
+    st_name, p = pc.plan_info(client, st, plan)
+    raw = pc.plan_items(client, st, plan)
+    lib = root / "Library"
+    rows, missing = [], 0
+    for it in raw:
+        row = {"position": it.position, "kind": it.kind, "title": it.title, "song": it.is_song,
+               "arrangement": it.arrangement, "key": it.key, "bpm": it.bpm, "sequence": it.sequence}
+        if it.is_song:
+            try:
+                f = find_song_folder(lib, it.title)
+            except LookupError as e:
+                row["error"] = str(e)
+                missing += 1
+            else:
+                info = folder_parts(f.name)
+                lyrics, timed = _lyrics_state(f)
+                saved = [a.get("name") for a in (si.load_settings(f).get("arrangements") or [])]
+                row.update(folder=f.name, library_key=info["key"], library_bpm=info["bpm"],
+                           files=local_files(f), lyrics=lyrics, timed=timed,
+                           saved_arrangement=it.arrangement in saved,
+                           transpose=service.transpose_steps(info["key"], it.key)
+                           if info["key"] and it.key and service.key_root(it.key) is not None else 0)
+        rows.append(row)
+    name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
+    preview = None
+    if not missing and any(r["song"] for r in rows):
+        try:
+            cfg = load_config()
+            layout = service.lay_out(_plan_items(client, st, plan),
+                                     lambda title: find_song_folder(lib, title), None,
+                                     float(gap if gap is not None else cfg.get("gap", service.GAP_BARS)))
+            preview = {"locators": [{"bar": t / service.BAR + 1, "name": n} for t, n in layout.locators],
+                       "songs": [{"label": ps.label, "start": ps.start / service.BAR + 1,
+                                  "end": ps.end / service.BAR + 1, "transpose": ps.transpose,
+                                  "bpm": ps.song.bpm} for ps in layout.songs],
+                       "length": max([ps.audio_end for ps in layout.songs] + [t for t, _ in layout.locators])
+                       / service.BAR + 1,
+                       "notes": layout.notes}
+        except Exception as e:  # the preview is a convenience; the build reports properly
+            preview = {"error": str(e)}
+    return {"service_type": st_name, "plan": {"id": p.id, "title": p.title, "dates": p.dates},
+            "items": rows, "missing": missing, "file": _next_version(root / "Services", name).name,
+            "preview": preview}
+
+
+def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> dict:
+    from .cli import build_service as build
+    from . import arrange
+    client = pc.Client()
+    st_name, p = pc.plan_info(client, st, plan)
+    name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
+    template = root / "Template" / "Template.als"
+    if not template.exists():
+        raise ValueError(f"No template at {template}")
+    cfg = load_config()
+    log = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(log):
+            out = build(_plan_items(client, st, plan), root / "Library", template, root / "Services", name,
+                        gap=gap, lyrics_version=lyrics,
+                        propresenter_library=cfg.get("propresenter_library") or None)
+    except (LookupError, arrange.SectionNotFound) as e:
+        raise ValueError(str(e))
+    return {"message": f"Built {out.name} and its ProPresenter playlist in Services.",
+            "file": out.name, "log": log.getvalue()}
+
+
+def pc_signed_in() -> bool:
+    try:
+        pc.load_credentials()
+        return True
+    except Exception:
+        return False
+
+
+def settings_payload(root: Path) -> dict:
+    cfg = load_config()
+    template = root / "Template" / "Template.als"
+    return {"root": str(root), "library": str(root / "Library"), "services": str(root / "Services"),
+            "template": {"path": str(template), "exists": template.exists()},
+            "propresenter_library": cfg.get("propresenter_library") or "",
+            "propresenter_default": default_propresenter(),
+            "gap": float(cfg.get("gap", service.GAP_BARS)), "lyrics": cfg.get("lyrics", "1 Line"),
+            "auxes": si.AUXES,
+            "rules": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.RULES],
+            "midi": {"slide": 19, "item": 18},
+            "pc": {"signed_in": pc_signed_in()}, "mac": sys.platform == "darwin",
+            "config": str(config_path())}
+
+
+# ---- the server ----------------------------------------------------------------------
+
+def make_handler(state: dict):
+    editors: dict = {}
+
+    def root() -> Path:
+        return state["root"]
+
+    def song_folder(name: str) -> Path:
+        lib = (root() / "Library").resolve()
+        f = (lib / name).resolve()
+        if f.parent != lib or not (f / "MultiTrack.als").exists():
+            raise LookupError(f"{name!r} isn't a song in the library")
+        return f
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *a):  # quiet
+            pass
+
+        def _send(self, code: int, body, kind="application/json"):
+            data = body if isinstance(body, bytes) else json.dumps(body).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _editor(self, method: str) -> bool:
+            """/song/<folder>/... goes to that song's editor (the song-editor page and its API)."""
+            parts = urllib.parse.urlsplit(self.path)
+            m = re.match(r"/song/([^/]+)(/.*)?$", parts.path)
+            if not m:
+                return False
+            try:
+                folder = song_folder(urllib.parse.unquote(m.group(1)))
+            except LookupError as e:
+                self._send(404, {"error": str(e)})
+                return True
+            if m.group(2) is None:                  # relative URLs need the trailing slash
+                self.send_response(301)
+                self.send_header("Location", parts.path + "/" + ("?" + parts.query if parts.query else ""))
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return True
+            cls = editors.get(folder)
+            if cls is None:
+                cls = editors[folder] = editor.make_handler(folder)
+            self.path = m.group(2) + ("?" + parts.query if parts.query else "")
+            getattr(cls, method)(self)
+            return True
+
+        def _query(self) -> dict:
+            return dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
+
+        def do_GET(self):
+            if self._editor("do_GET"):
+                return
+            path = urllib.parse.urlsplit(self.path).path
+            try:
+                if path == "/":
+                    return self._send(200, PAGE_FILE.read_bytes(), "text/html; charset=utf-8")
+                if path == "/favicon.ico":
+                    return self._send(204, b"", "image/x-icon")
+                if path == "/api/library":
+                    return self._send(200, library_payload(root()))
+                if path == "/api/app/settings":
+                    return self._send(200, settings_payload(root()))
+                if path == "/api/pc/plans":
+                    client = pc.Client()
+                    out = []
+                    for st in pc.service_types(client):
+                        plans = pc.plans(client, st.id, "future")[:8]
+                        out.append({"id": st.id, "name": st.name,
+                                    "plans": [{"id": p.id, "title": p.title, "dates": p.dates,
+                                               "sort_date": p.sort_date} for p in plans]})
+                    return self._send(200, {"types": out})
+                if path == "/api/pc/plan":
+                    q = self._query()
+                    return self._send(200, plan_payload(root(), q["st"], q["plan"],
+                                                       float(q["gap"]) if q.get("gap") else None))
+            except (pc.NotSignedIn, ConnectionError) as e:
+                return self._send(400, {"error": str(e), "signed_out": isinstance(e, pc.NotSignedIn)})
+            except (KeyError, LookupError, ValueError) as e:
+                return self._send(400, {"error": str(e)})
+            self._send(404, {"error": "not found"})
+
+        def do_POST(self):
+            if self.headers.get("Origin", "").split("//")[-1] not in ("", self.headers.get("Host")):
+                return self._send(403, {"error": "refused"})
+            if self._editor("do_POST"):
+                return
+            path = urllib.parse.urlsplit(self.path).path
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                if path == "/api/library/lock":
+                    f = song_folder(body["folder"])
+                    cur = si.load_settings(f)
+                    arrs = cur.get("arrangements") or []
+                    a = next((a for a in arrs if a.get("name") == body["name"]), None)
+                    if a is None:
+                        raise ValueError("The song as imported is always read only.")
+                    a["locked"] = bool(body.get("locked"))
+                    si.save_settings(f, cur)
+                    return self._send(200, song_entry(f))
+                if path == "/api/library/duplicate":
+                    f = song_folder(body["folder"])
+                    cur = si.load_settings(f)
+                    arrs = list(cur.get("arrangements") or [])
+                    if body.get("default"):
+                        song = si.read_multitracks(f)
+                        seq = [n for n, _, _ in si.source_sections(song) if not si.is_count_in(n)]
+                        base = "Original"
+                    else:
+                        src = next((a for a in arrs if a.get("name") == body["name"]), None)
+                        if src is None:
+                            raise ValueError(f"No arrangement called {body['name']!r}")
+                        seq, base = json.loads(json.dumps(src.get("sequence") or [])), src["name"]
+                    names = {str(a.get("name", "")).lower() for a in arrs}
+                    name, n = (base if base.lower() not in names else f"{base} copy"), 2
+                    while name.lower() in names:
+                        name, n = f"{base} copy {n}", n + 1
+                    arrs.append({"name": name, "sequence": seq, "locked": False})
+                    cur["arrangements"] = editor.clean_arrangements(arrs, f.name)
+                    si.save_settings(f, cur)
+                    return self._send(200, dict(song_entry(f), created=name))
+                if path == "/api/library/open":
+                    f = song_folder(body["folder"])
+                    title = folder_parts(f.name)["title"]
+                    label = title if body.get("default") else f"{title} - {body['name']}"
+                    b = newest_build(f, label)
+                    if b is None:
+                        raise ValueError("Not built yet. Build it in the Song editor first.")
+                    if not open_on_mac(str(b)):
+                        return self._send(200, {"message": f"Open {b} in Live (opening apps only works on a Mac)."})
+                    return self._send(200, {"message": f"Opening {b.name} in Live…"})
+                if path == "/api/library/reveal":
+                    if body.get("folder"):
+                        target = song_folder(body["folder"])
+                        args = ["-R", str(target)]
+                    else:
+                        sub = body.get("sub") if body.get("sub") in ("Library", "Services", "Template") else "Library"
+                        target = root() / sub
+                        args = [str(target)]
+                    return self._send(200, {"message": "" if open_on_mac(*args) else str(target)})
+                if path == "/api/library/download":
+                    names = body.get("folders") or []
+                    folders = [song_folder(n) for n in names]
+                    download([f for f in folders if f.name not in DOWNLOADS])
+                    return self._send(200, {"started": len(folders)})
+                if path == "/api/service/build":
+                    lyrics = body.get("lyrics") if body.get("lyrics") in ("1 Line", "2 Line") else "1 Line"
+                    return self._send(200, build_service(root(), str(body["st"]), str(body["plan"]),
+                                                         float(body.get("gap", service.GAP_BARS)), lyrics))
+                if path == "/api/app/settings":
+                    cfg = load_config()
+                    if "root" in body and body["root"]:
+                        new = tracks_root(body["root"])
+                        cfg["root"] = str(new)
+                        state["root"] = new
+                        editors.clear()
+                    if "propresenter_library" in body:
+                        v = str(body["propresenter_library"] or "").strip()
+                        if v and not v.startswith("file://"):
+                            v = Path(v).expanduser().as_uri() if v.startswith(("/", "~")) else v
+                        cfg["propresenter_library"] = v
+                    if "gap" in body:
+                        cfg["gap"] = max(-8.0, min(16.0, float(body["gap"])))
+                    if body.get("lyrics") in ("1 Line", "2 Line"):
+                        cfg["lyrics"] = body["lyrics"]
+                    save_config(cfg)
+                    return self._send(200, settings_payload(root()))
+                if path == "/api/pc/login":
+                    app_id, secret = str(body.get("app_id") or "").strip(), str(body.get("secret") or "").strip()
+                    if not app_id or not secret:
+                        raise ValueError("Enter both the Application ID and the Secret.")
+                    pc.Client(app_id, secret).get("/service_types", per_page=1)   # read only check
+                    if sys.platform != "darwin":
+                        raise ValueError("Saving the token needs the macOS Keychain.")
+                    pc.save_credentials(app_id, secret)
+                    return self._send(200, {"signed_in": True})
+            except (pc.NotSignedIn, ConnectionError) as e:
+                return self._send(400, {"error": str(e), "signed_out": isinstance(e, pc.NotSignedIn)})
+            except (KeyError, LookupError, ValueError, TypeError, RuntimeError, OSError) as e:
+                return self._send(400, {"error": str(e)})
+            self._send(404, {"error": "not found"})
+
+    return Handler
+
+
+def serve(folder=None, port: int = 8760, open_browser: bool = True) -> None:
+    cfg = load_config()
+    try:
+        root = tracks_root(folder or cfg.get("root") or ".")
+    except ValueError as e:
+        raise SystemExit(f"{e}. Give the Tracks folder (the one with Library, Services and Template in it):\n"
+                         "  python3 -m tracksbuilder app \"<Tracks folder>\"")
+    if cfg.get("root") != str(root):
+        cfg["root"] = str(root)
+        save_config(cfg)
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler({"root": root}))
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    print(f"Tracks Builder: {url}  ({root})  Ctrl-C to stop")
+    if open_browser:
+        threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+PAGE_FILE = Path(__file__).parent / "app_page.html"

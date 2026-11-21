@@ -428,6 +428,11 @@ def cmd_lyrics_editor(args: argparse.Namespace) -> None:
     editor.serve(Path(args.folder), args.port, not args.no_browser)
 
 
+def cmd_app(args: argparse.Namespace) -> None:
+    from . import app
+    app.serve(args.folder, args.port, not args.no_browser)
+
+
 def cmd_pc_lyrics_check(args: argparse.Namespace) -> None:
     """Show what lyrics Planning Center has for each song in a plan (no lyrics printed)."""
     client = pc.Client()
@@ -568,6 +573,12 @@ def main(argv=None) -> None:
     q.add_argument("--port", type=int, default=8765)
     q.add_argument("--no-browser", action="store_true")
     q.set_defaults(func=cmd_lyrics_editor)
+    q = sub.add_parser("app", help="open Tracks Builder (Library, Song editor, Services, Settings) in the browser")
+    q.add_argument("folder", nargs="?", help="the Tracks folder with Library, Services and Template in it "
+                                            "(default: the one used last time)")
+    q.add_argument("--port", type=int, default=8760)
+    q.add_argument("--no-browser", action="store_true")
+    q.set_defaults(func=cmd_app)
     q = sub.add_parser("pc-lyrics-check", help="show which songs in a plan have lyrics in Planning Center")
     q.add_argument("service_type")
     q.add_argument("plan")
