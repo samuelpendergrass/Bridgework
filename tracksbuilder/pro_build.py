@@ -1,7 +1,8 @@
 """Write a ProPresenter presentation from a song's lyrics text.
 
 One .pro holds both versions: every lyric section appears twice, as a 1-line
-group ("VERSE 1") and a 2-line group ("VERSE 1 (2 Line)"), plus a Blank group.
+group ("1L Verse 1") and a 2-line group ("2L Verse 1"): Blank first, then all
+the 1L groups, then all the 2L groups.
 Arrangements pick the groups in order: "<name> 1 Line" uses the 1-line groups,
 "<name> 2 Line" the 2-line groups.
 
@@ -27,7 +28,6 @@ from .propresenter import parse_presentation
 from .protobuf import first, parse, try_parse
 
 BLANK = "Blank"
-TWO = " (2 Line)"
 
 
 def _new_uuid() -> str:
@@ -204,8 +204,9 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
     cues: List[bytes] = []
     gid: Dict[Tuple[str, str], str] = {}
 
-    for b in text.blocks:
-        for version, style, suffix in (("1 Line", s1, ""), ("2 Line", s2, TWO)):
+    # all the 1-line sections first ("1L Verse 1" ...), then all the 2-line ones ("2L Verse 1" ...)
+    for version, style, prefix in (("1 Line", s1, "1L"), ("2 Line", s2, "2L")):
+        for b in text.blocks:
             ids = []
             for t in b.slides.get(version) or []:
                 if not t.strip():
@@ -214,7 +215,7 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
                 ids.append(cid)
                 cues.append(cue)
             if ids:
-                g, entry = _group(style.group, b.name.title() + suffix, ids)
+                g, entry = _group(style.group, f"{prefix} {b.name.title()}", ids)
                 gid[(b.name, version)] = g
                 groups.append(entry)
 
@@ -228,7 +229,7 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
     cid, cue = _copy_slide(blank_s, "") if blank_s is not s1.slide else _copy_slide(s1.slide, " ")
     cues.append(cue)
     bg, entry = _group(blank_g, BLANK, [cid])
-    groups.append(entry)
+    groups.insert(0, entry)                 # Blank first
 
     arr_msgs, selected = [], None
     for a in arrangements:
