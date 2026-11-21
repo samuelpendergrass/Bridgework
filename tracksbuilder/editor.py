@@ -145,6 +145,33 @@ def save_reference(song_folder: Path, name: str, data: bytes) -> Path:
     return out
 
 
+def delete_reference(song_folder: Path, rel: str) -> str:
+    """Remove a reference recording Tracks Builder copied in (Tracks Builder/Reference
+    only; files you put in the song's folder yourself are left alone). It goes to
+    the Trash when there is one, so it can be put back."""
+    import shutil
+    folder = (Path(song_folder) / si.OUTPUT_FOLDER / "Reference").resolve()
+    f = (Path(song_folder) / rel).resolve()
+    if f.parent != folder or not f.is_file():
+        raise ValueError("Only references added here (in Tracks Builder/Reference) can be deleted. "
+                         "Move other files out of the song's folder in Finder.")
+    trash = Path.home() / ".Trash"
+    if trash.is_dir():
+        out, n = trash / f.name, 2
+        while out.exists():
+            out, n = trash / f"{f.stem} {n}{f.suffix}", n + 1
+        shutil.move(str(f), str(out))
+        where = "moved to the Trash"
+    else:
+        f.unlink()
+        where = "deleted"
+    cur = si.load_settings(song_folder)
+    if (cur.get("reference") or {}).get("file") == rel:
+        cur["reference"] = {}
+        si.save_settings(song_folder, cur)
+    return f"{f.name} {where}."
+
+
 def song_payload(song: si.Song) -> dict:
     text = lt.load(song)
     secs = [{"index": i, "name": n, "bar": a / song.numerator + 1, "bars": (b - a) / song.numerator,
@@ -310,6 +337,9 @@ def make_handler(song_folder: Path):
                                         if ref.get("file") in refs else {})
                     si.save_settings(song_folder, cur)
                     return self._send(200, {"saved": True})
+                if path == "/api/reference/delete":
+                    msg = delete_reference(song_folder, str(body["file"]))
+                    return self._send(200, {"message": msg, "song": song_payload(song())})
                 if path == "/api/build":
                     from .cli import build_song
                     template = template_for(song_folder)
@@ -436,7 +466,7 @@ button.solo{width:40px;height:32px;padding:0}button.solo.on{background:var(--acc
 .lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
 .refcard.drop{border-color:var(--accent);background:#23211c}button.addref{border-style:dashed}
 .txt{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 7px;font:inherit;font-size:13px;width:100%}
-.row.nowrap{flex-wrap:nowrap;white-space:nowrap}.seg.small button{padding:3px 9px;font-size:12px}.refleft select.aux{width:auto;max-width:420px}.rrow.refrow{background:#1f1d19}
+.refleft button.del{color:var(--dim)}.refleft button.del:hover{color:#e07a6a;border-color:#e07a6a}button:disabled{opacity:.45;cursor:default}.row.nowrap{flex-wrap:nowrap;white-space:nowrap}.seg.small button{padding:3px 9px;font-size:12px}.refleft select.aux{width:auto;max-width:420px}.rrow.refrow{background:#1f1d19}
 .chips{align-items:center;flex-wrap:wrap}.chipinfo.warn b{color:#e0b062}.buildline{font-size:13px;max-width:560px}.buildline summary{cursor:pointer;color:var(--text)}
 .buildline summary.warn{color:#e0b062}.buildline summary.nolog{list-style:none;cursor:default}.buildline .buildlog{margin:6px 0 0;max-height:300px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .buildlog{margin:0 14px 14px;color:var(--dim);font-size:12px;white-space:pre-wrap;max-height:240px;overflow:auto}.buildlog:empty{display:none}
@@ -789,6 +819,13 @@ async function uploadRef(file){if(!file)return;const st=document.getElementById(
  if(settingsDirty)await saveSettings();st.textContent="Copying "+file.name+" into the song's folder…";
  const r=await fetch("/api/reference/upload?name="+encodeURIComponent(file.name),{method:"POST",body:file});const j=await r.json();
  if(!r.ok){st.textContent="";alert(j.error);return}S=j;st.textContent="Added "+file.name;drawStems()}
+async function deleteRef(f){const name=f.split("/").pop();
+ if(!confirm(`Delete ${name}?\n\nIt goes to the Trash, and this song stops using a reference until you add or pick another.`))return;
+ if(soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
+ if(settingsDirty)await saveSettings();
+ const r=await fetch("/api/reference/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({file:f})});const j=await r.json();
+ if(!r.ok){alert(j.error);return}delete bufP["ref:"+f];delete soloBuf["ref:"+f];delete keyGuess[f];S=j.song;drawStems();
+ const st=document.getElementById("status");if(st)st.textContent=j.message}
 function refAuxSelect(){const rc=refChoice();const sel=$("select",{class:"aux"+(rc.aux?"":" off"),onchange:e=>setRef({aux:e.target.value||null},true)},
  $("option",{value:"",text:"Not routed"}),...S.auxes.map((a,i)=>{const o=$("option",{value:a,text:(i+1)+" · "+a});if(a===rc.aux)o.selected=true;return o}));return sel}
 function laneBox(kind){const [t0,t1]=laneSpan(),L=S.length||1,spb=60/S.bpm;const box=$("div",{class:"wavebox lane"},$("canvas",{width:1000,height:36,class:"wave","data-lane":kind}),
@@ -806,7 +843,9 @@ function refCard(){const refs=S.stems.filter(s=>s.reference),rc=refChoice();
  const pick=$("select",{class:"aux",onchange:e=>{const f=e.target.value;if(!f){S.settings.reference={};markSettings();drawStems();return}
    setRef({file:f,offset:0,in_set:IN_SET.test(f),key:null},true)}},
   $("option",{value:"",text:"No reference"}),...refs.map(r=>{const f=r.file.slice(4);const o=$("option",{value:f,text:f.replace(/^Tracks Builder\/Reference\//,"")});if(rc.file===f)o.selected=true;return o}));
- left.append($("div",{class:"row"},pick,$("span",{class:"lbl",id:"refinfo",text:rc.file?"Loading…":""})));
+ const ours=rc.file&&rc.file.startsWith("Tracks Builder/Reference/");
+ left.append($("div",{class:"row"},pick,$("span",{class:"lbl",id:"refinfo",text:rc.file?"Loading…":""}),
+  rc.file?$("button",{class:"del",title:ours?"Move this file to the Trash and stop using it":"This file is in the song's folder; it can only be removed in Finder",...(ours?{}:{disabled:""}),onclick:()=>deleteRef(rc.file)},"Delete"):""));
  if(rc.file){const g=guideStem();
   left.append($("div",{class:"lanes"},$("span",{class:"lbl",text:g?"Guide":"(no Guide stem)"}),laneBox("guide"),$("span",{class:"lbl",text:"Your file"}),laneBox("ref"),
    $("span",{}),$("div",{class:"row"},$("div",{class:"seg small"},...[["start","Start (12 bars)"],["whole","Whole song"]].map(([k,l])=>$("button",{class:refZoom===k?"on":"",onclick:()=>{refZoom=k;drawStems()}},l))),

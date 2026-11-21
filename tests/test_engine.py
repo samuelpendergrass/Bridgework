@@ -542,3 +542,20 @@ def test_reference_is_pitched_to_the_song_key(tmp_path: Path):
     for key, want in [("Ab", 0), ("Bb", -2), ("Eb", 5), ("G", 1), ("", 0)]:
         si.save_settings(tmp_path, {"reference": {"file": "r.wav", "key": key}})
         assert si.reference_transpose(song) == want, key
+
+
+def test_delete_reference_only_touches_tracks_builder_copies(tmp_path: Path, monkeypatch):
+    from tracksbuilder import editor
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    (tmp_path / "home" / ".Trash").mkdir(parents=True)
+    mine = tmp_path / "Song Ref.wav"
+    mine.write_bytes(b"x")
+    copy = editor.save_reference(tmp_path, "Album.wav", b"y")
+    rel = str(copy.relative_to(tmp_path))
+    si.save_settings(tmp_path, {"reference": {"file": rel}})
+    for bad in ("Song Ref.wav", "Tracks Builder/Reference/../../Song Ref.wav", "Tracks Builder/song.json"):
+        with pytest.raises(ValueError):
+            editor.delete_reference(tmp_path, bad)
+    assert editor.delete_reference(tmp_path, rel) == "Album.wav moved to the Trash."
+    assert mine.exists() and not copy.exists() and (tmp_path / "home" / ".Trash" / "Album.wav").exists()
+    assert si.load_settings(tmp_path)["reference"] == {}
