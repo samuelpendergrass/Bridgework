@@ -73,6 +73,13 @@ in this arrangement").
   downbeat (negative = pickup). Any arrangement or service lays each section's
   cues wherever that section lands. Versions: "1 Line", "2 Line", or a single
   "Lyrics" when a song has one .pro.
+- **Lyrics text comes from Planning Center**: each arrangement's `lyrics` field
+  (plain text with CAPITAL section headings, e.g. from the SongSelect import).
+  Blocks are mapped to the song's sections by name; a section like "Pre Chorus"
+  with numbered blocks (PRE-CHORUS 1, 2) takes block n for its n-th run in the
+  song. 1 Line = one line per slide; 2 Line = pairs. The editor fixes the rest
+  (split / merge / edit / add slides, change the mapping). Replaces importing
+  CCLI into ProPresenter first.
 - **Where timing comes from**: existing hand-made cue tracks (`lyrics-import`
   finds the cue track, the .pro and the arrangement it was made for); new songs:
   match CCLI blocks to sections (drag in the app), then **tap along once**,

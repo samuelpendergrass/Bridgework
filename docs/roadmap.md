@@ -48,7 +48,10 @@ Built in this order so each step is useful on its own.
 - [x] ProPresenter Items track (note 18 per plan item).
 - [x] ProPresenter playlist export in plan order (`.proplaylist` next to the
       service set; songs on their service arrangement, blank placeholders).
-- [ ] CCLI imports: section matching, first-pass timing, 2-line versions.
+- [x] Lyrics text from Planning Center, mapped to sections; browser editor
+      (split / merge / edit / add slides, mapping).
+- [ ] Generate ProPresenter files from the text (style copied from an existing file).
+- [ ] Tap-along timing (quantized 1/4 or 1/8).
 - [ ] Read lyric edits made in Live back into the song.
 
 ## 3. The app
