@@ -748,9 +748,10 @@ function select(b,i){const t=blockTimes(b,ver)[i];if(t==null)return;
  sel=sel&&sel.b===b.name&&sel.v===ver&&sel.i===i?null:{b:b.name,v:ver,i};
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();refreshTaps()}
 function isSel(b,i){return !!sel&&sel.b===b.name&&sel.v===ver&&sel.i===i}
+const NUDGE=1;      // ← / → move a slide one beat (a quarter note), whatever the snap
 function nudge(dir){if(!sel||sel.v!==ver)return;const b=block(sel.b);if(!b)return;
- if(sel.v==="1 Line"){const k=keyFor(b,sel.i);if(!k||taps[k]==null)return;taps[k]=Math.max(0,taps[k]+dir*Q)}
- else{const t=blockTimes(b,"2 Line")[sel.i];if(t==null)return;(two[b.name]=two[b.name]||{})[sel.i]=Math.max(0,t+dir*Q)}
+ if(sel.v==="1 Line"){const k=keyFor(b,sel.i);if(!k||taps[k]==null)return;taps[k]=Math.max(0,taps[k]+dir*NUDGE)}
+ else{const t=blockTimes(b,"2 Line")[sel.i];if(t==null)return;(two[b.name]=two[b.name]||{})[sel.i]=Math.max(0,t+dir*NUDGE)}
  mark();storeTaps();refreshTaps()}
 function unmove(){if(!sel||sel.v!=="2 Line")return false;const o=two[sel.b];if(!o||o[sel.i]==null)return false;
  delete o[sel.i];if(!Object.keys(o).length)delete two[sel.b];mark();storeTaps();refreshTaps();return true}
@@ -863,7 +864,7 @@ function drawLyrics(m){if(!taps)loadTaps();nowKey="";if(!chosen)chosen=S.stems.m
   $("button",{onclick:()=>{const n=(prompt("Name for the new section (e.g. TAG)")||"").trim();if(!n||block(n))return;
    S.text.blocks.push({name:n,lines:[],slides:{"1 Line":[""],"2 Line":[""]}});mark();draw();focusTile(n,0,0)}},"+ New section"));
  m.append($("div",{class:"band"},songBar(),vbar));
- const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> plays each lyric section that still needs taps; it carries straight on when the next one follows in the song, otherwise it jumps there with a one-bar count-in; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a slide, its time or its marker, then <kbd>←</kbd> <kbd>→</kbd> moves it by the snap (on 2 Line just that slide moves, marked <span style=\"color:#7aa7e0\">•</span>, and <kbd>Backspace</kbd> puts it back). Double-click a slide to edit its text. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
+ const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> plays each lyric section that still needs taps; it carries straight on when the next one follows in the song, otherwise it jumps there with a one-bar count-in; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a slide, its time or its marker, then <kbd>←</kbd> <kbd>→</kbd> moves it a beat (on 2 Line just that slide moves, marked <span style=\"color:#7aa7e0\">•</span>, and <kbd>Backspace</kbd> puts it back). Double-click a slide to edit its text. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
  m.append(hint);
  if(!coreList().length)m.append($("div",{class:"notice",text:noCoreReason()}));
  order.forEach(b=>m.append(groupBox(b,counts[b.name]||0)));
