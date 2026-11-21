@@ -304,6 +304,11 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
                             None, 0, ""))
     if out[-1].block is not None and placements:
         out.append(Step(placements[-1].dst_end, None, 0, ""))
+    # read-ahead: show slides a little before the beat they were tapped on
+    ahead = float(text.timing.get("read_ahead") or 0.0)
+    if ahead:
+        for st in out[1:]:
+            st.time = max(0.25, st.time - ahead)
     # keep them in order (a pickup can't come before the slide it follows)
     for a, b in zip(out, out[1:]):
         if b.time <= a.time:

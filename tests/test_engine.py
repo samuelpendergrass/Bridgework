@@ -474,3 +474,14 @@ def test_core_section_taps_are_reused():
                         {"blocks": {"CHORUS": {"offsets": [-1, 8], "section": "1"}}})
     got = [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "1 Line")]
     assert got == [(0, ""), (7, "e"), (16, "f"), (23, "e"), (32, "f"), (40, "")]
+
+
+def test_read_ahead_moves_slides_early():
+    from tracksbuilder import song_import as si, lyric_text as lt
+    secs = [si.Section("Count Off", 0), si.Section("Chorus", 8), si.Section("", 24)]
+    song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=24)
+    c = lt.Block("CHORUS", ["e", "f"], {"1 Line": ["e", "f"], "2 Line": ["e\nf"]})
+    text = lt.LyricText("t", [c], {"1": "CHORUS"}, True,
+                        {"blocks": {"CHORUS": {"offsets": [0, 8], "section": "1"}}, "read_ahead": 1})
+    got = [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "1 Line")]
+    assert got == [(0, ""), (7, "e"), (15, "f"), (23, "")]

@@ -112,15 +112,19 @@ in this arrangement").
   the song folder or Tracks Builder/Reference, with an offset in seconds —
   otherwise Guide, BGVS, Choir, Piano) in the browser; Space marks the next
   1-line slide (or a blank for a lyric-less section longer than a bar),
-  Backspace undoes, Return plays/pauses, **Record sections** records one lyric section at a time: a one-bar
-  click count-in, taps until the section's last slide (or its end), a short pause,
+  Backspace undoes, Return plays/pauses, **Record sections** records one lyric section at a time: a two-bar
+  pre-roll with a one-bar click count-in, taps until the section's last slide (or its end), a short pause,
   then a one-bar pre-roll into the next section that still needs taps. Each
   section can be recorded again on its own. The highlighted row is the slide
   currently showing. **Only the core lyric sections are tapped, once each** (against any
   one of their occurrences, picked from a menu); that timing, in beats from the
   section's downbeat, is reused every time the song comes back to the section
-  and in every arrangement. Taps snap to 1/4 or 1/8 notes. Blanks go on the
-  downbeat of sections without lyrics. 2-line slides change
+  and in every arrangement. Taps snap to the downbeat by default (or ½ bar, 1/4,
+  1/8). **Fill evenly** spaces a section's slides on downbeats (e.g. every 2
+  bars) so only odd sections need recording; a tapped slide can be nudged with
+  ← / →. **Read-ahead** (per song: on the beat, 1 beat or ½ bar early) moves
+  every slide that much earlier when sets are built; taps stay on the grid.
+  Blanks go on the downbeat of sections without lyrics. 2-line slides change
   at the 1-line slide that starts them. Songs with tapped lyrics get +LYRICS
   clips and a matching ProPresenter arrangement (exact slide order) in song sets
   and services, like songs with hand-made cues.

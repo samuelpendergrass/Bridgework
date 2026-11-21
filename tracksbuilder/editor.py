@@ -152,7 +152,8 @@ def make_handler(song_folder: Path):
                                         for k, v in (timing.get("blocks") or {}).items() if isinstance(v, dict)},
                              "slides": {str(k): [float(x) for x in v] for k, v in (timing.get("slides") or {}).items()},
                              "blank": {str(k): float(v) for k, v in (timing.get("blank") or {}).items()},
-                             "reference_offset": float(timing.get("reference_offset") or 0.0)}
+                             "reference_offset": float(timing.get("reference_offset") or 0.0),
+                             "read_ahead": float(timing.get("read_ahead") or 0.0)}
                     lt.save(s, lt.LyricText(old.source if old else "typed", blocks, mapping, True, clean))
                     return self._send(200, {"saved": True})
                 if path == "/api/export":
@@ -262,7 +263,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .tsec button{margin-left:auto;padding:3px 9px;font-size:12px}.tsec .dot{width:9px;height:9px}
 .tsec select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 4px;font-size:12px}
 .trow{display:flex;gap:14px;padding:5px 14px;cursor:pointer;border-left:3px solid transparent}
-.trow.cur{background:#3a2f1c;border-left-color:var(--accent)}.trow.next{border-left-color:#5b4a2a}
+.trow.cur{background:#3a2f1c;border-left-color:var(--accent)}.trow.sel{background:#262c35;border-left-color:#7aa7e0}.trow{cursor:pointer}.trow.next{border-left-color:#5b4a2a}
 .recall{background:#b8322e;border-color:#b8322e;color:#fff;font-weight:600}.recbtn{color:#e46a65}
 .trow .tt{width:60px;color:var(--dim);font:13px ui-monospace,Menlo,monospace}.trow.cur .tt{color:var(--accent)}
 .trow.tblank .tx{color:var(--dim);font-style:italic}.none{color:var(--dim);font-size:12px;padding:2px 0}
@@ -383,7 +384,7 @@ function draw(){const m=document.getElementById("main");const y=m.scrollTop;m.in
   S.text.blocks.forEach(b=>{const one=b.slides["1 Line"]||[];b.slides["2 Line"]=[];for(let i=0;i<one.length;i+=2)b.slides["2 Line"].push(one.slice(i,i+2).join("\n"))});mark();draw()}},"Rebuild 2 Line from 1 Line"));
  m.scrollTop=y}
 // ---- tap timing --------------------------------------------------------------
-let mode="edit", Q=1, taps=null, ptr=0, AC=null, chosen=null, playing=null, posBeats=0, mix=null, mixKey="", refBuf={}, out=null;
+let mode="edit", Q=null, taps=null, selTap=-1, ptr=0, AC=null, chosen=null, playing=null, posBeats=0, mix=null, mixKey="", refBuf={}, out=null;
 let occ={};   // lyric section -> index (into its occurrences) of the one being tapped
 function coreList(){const order=[];S.sections.forEach(s=>{const n=S.text.mapping[s.index];const b=block(n);
   if(b&&(b.slides["1 Line"]||[]).some(t=>t.trim())&&!order.includes(b))order.push(b)});return order}
@@ -397,7 +398,8 @@ function loadTaps(){taps={};const bt=(S.text.timing||{}).blocks||{};
 function storeTaps(){const blocks={};const E=tapEntries();
  coreList().forEach(b=>{const mine=E.filter(e=>e.b===b);if(mine.length&&mine.every(e=>taps[e.key]!=null)){const sec=occOf(b);
   blocks[b.name]={offsets:mine.map(e=>taps[e.key]-sec.start),section:String(sec.index)}}});
- S.text.timing={blocks,slides:{},blank:{},reference_offset:refOff()}}
+ S.text.timing={blocks,slides:{},blank:{},reference_offset:refOff(),read_ahead:readAhead()}}
+function readAhead(){return (S.text.timing&&S.text.timing.read_ahead)||0}
 function refOff(){return (S.text.timing&&S.text.timing.reference_offset)||0}
 const fmt=b=>{if(b==null)return"—";const n=S.numerator||4,bar=Math.floor(b/n)+1,beat=b-(bar-1)*n;return bar+"."+(Math.floor(beat)+1)+(beat%1?"½":"")};
 function beatsNow(){if(!playing)return posBeats;const t=playing.offset+(AC.currentTime-playing.at)-(AC.outputLatency||0);return Math.max(0,t*S.bpm/60)}
@@ -415,7 +417,7 @@ async function loadAudio(){if(!AC){AC=new (window.AudioContext||window.webkitAud
  for(const f of chosen.filter(f=>f.startsWith("ref:")))if(!refBuf[f]){st.textContent="Loading the reference…";refBuf[f]=await decode(f)}
  out.gain.value=stems.length>1?Math.min(1,1.6/Math.sqrt(stems.length)):1;st.textContent=""}
 async function play(fromBeats,count){stop();await loadAudio();const off=Math.max(0,fromBeats*60/S.bpm);const at=AC.currentTime+0.08;
- if(count)countIn(at);
+ if(count)countIn(at+(S.numerator||4)*60/S.bpm);      // two bars of pre-roll; the clicks count in the second
  const bufs=[];if(mix&&mixKey)bufs.push([mix,off]);
  chosen.filter(f=>f.startsWith("ref:")).forEach(f=>bufs.push([refBuf[f],off+refOff()]));
  const srcs=bufs.map(([b,o])=>{const s=AC.createBufferSource();s.buffer=b;s.connect(out);if(o>=0)s.start(at,o);else s.start(at-o,0);return s});
@@ -434,16 +436,22 @@ function firstOf(b){return tapEntries().findIndex(e=>e.b===b)}
 function sectionDone(b){return tapEntries().filter(e=>e.b===b).every(e=>taps[e.key]!=null)}
 async function recordSection(b){const E=tapEntries();E.filter(e=>e.b===b).forEach(e=>delete taps[e.key]);storeTaps();
  rec={b,ending:false};ptr=firstOf(b);lastTap=-1;const sec=occOf(b);
- drawTapRows();await play(Math.max(0,sec.start-(S.numerator||4)),true);
+ drawTapRows();await play(Math.max(0,sec.start-2*(S.numerator||4)),true);
  const st=document.getElementById("tapstatus");if(st&&rec&&rec.b===b)st.textContent="Recording "+b.name}
 function endSection(complete){if(!rec||rec.ending)return;rec.ending=true;const done=rec.b;
  setTimeout(()=>{stop();const st=document.getElementById("tapstatus");
   if(!complete&&!sectionDone(done)){rec=null;st.textContent=done.name+" ended before every slide was tapped. Record it again.";drawTapRows();return}
   const order=coreList(),i=order.indexOf(done);const next=[...order.slice(i+1),...order.slice(0,i)].find(b=>!sectionDone(b));
   if(!next){rec=null;st.textContent="Every section is tapped. Save to keep it.";drawTapRows();return}
-  st.textContent="Next: "+next.name+"…";drawTapRows();setTimeout(()=>{if(mode==="tap")recordSection(next)},1200)},complete?500:0)}
+  st.textContent="Next: "+next.name+"…";drawTapRows();setTimeout(()=>{if(mode==="tap")recordSection(next)},2500)},complete?700:0)}
 function stopRecording(){rec=null;stop();const st=document.getElementById("tapstatus");if(st)st.textContent="";drawTapRows()}
 function startAt(i){recordSection(tapEntries()[i].b)}
+function fillEvenly(b){const n=S.numerator||4,sec=occOf(b),mine=tapEntries().filter(e=>e.b===b);if(!mine.length)return;
+ const bars=Math.max(1,Math.floor(Math.round((sec.end-sec.start)/n)/mine.length));
+ mine.forEach((e,k)=>taps[e.key]=sec.start+k*bars*n);mark();storeTaps();drawTapRows()}
+function fillAllEvenly(){coreList().filter(b=>!sectionDone(b)).forEach(fillEvenly)}
+function nudge(dir){const E=tapEntries();if(selTap<0||selTap>=E.length)return;const e=E[selTap];if(taps[e.key]==null)return;
+ taps[e.key]=Math.max(0,taps[e.key]+dir*Q);mark();storeTaps();drawTapRows()}
 function countIn(at){const n=S.numerator||4,spb=60/S.bpm;           // a bar of clicks before the section
  for(let i=0;i<n;i++){const o=AC.createOscillator(),g=AC.createGain(),t=at+i*spb;o.frequency.value=i===0?1600:1100;
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(0.6,t+0.002);g.gain.exponentialRampToValueAtTime(0.001,t+0.06);
@@ -457,24 +465,29 @@ function drawTapRows(){const box=document.getElementById("taprows");if(!box)retu
      $("small",{text:"at bar "+Math.round(e.sec.bar*100)/100});
    box.append($("div",{class:"tsec"},$("span",{class:"dot",style:`background:${hue(e.b.name)}`}),$("b",{text:e.b.name}),pick,
     $("small",{text:o.length>1?`used ${o.length}× in the song`:""}),
-    $("span",{class:"tdone",text:done?"✓ tapped":""}),$("button",{class:"recbtn",onclick:()=>{stopRecording();recordSection(e.b)}},done?"● Record again":"● Record")))}
-  box.append($("div",{class:"trow"+(i===lastTap&&playing?" cur":"")+(i===ptr&&rec?" next":"")},
+    $("span",{class:"tdone",text:done?"✓ tapped":""}),$("button",{title:"Space this section's slides evenly on downbeats",onclick:()=>fillEvenly(e.b)},"Fill evenly"),$("button",{class:"recbtn",onclick:()=>{stopRecording();recordSection(e.b)}},done?"● Record again":"● Record")))}
+  box.append($("div",{class:"trow"+(i===lastTap&&playing?" cur":"")+(i===ptr&&rec?" next":"")+(i===selTap&&!playing?" sel":""),
+    onclick:()=>{selTap=i;drawTapRows()},title:"Click, then ← / → to move this slide"},
    $("span",{class:"tt",text:taps[e.key]!=null?fmt(taps[e.key]):"—"}),$("span",{class:"tx",text:e.text})))});
  const cur=box.querySelector(".cur")||box.querySelector(".next");if(cur)cur.scrollIntoView({block:"center",behavior:"smooth"});
  const pb=document.getElementById("playbtn");if(pb)pb.textContent=playing&&!rec?"❚❚ Pause":"▶ Play";
  const ra=document.querySelector(".recall");if(ra)ra.textContent=rec?"■ Stop recording":"● Record sections"}
-function drawTap(m){if(!taps)loadTaps();
+function drawTap(m){if(!taps)loadTaps();const N=S.numerator||4;if(Q==null)Q=N;
  if(!chosen)chosen=S.stems.map(s=>s.file);          // everything on by default
  const E=tapEntries();if(ptr>E.length)ptr=0;
- const hint=$("p",{class:"hint"});hint.innerHTML=`Each lyric section is recorded once and reused every time the song comes back to it (blanks go on the downbeat of sections without lyrics). <b>Record sections</b> plays one section at a time with a one-bar count-in, then moves on to the next one that still needs taps. Press <kbd>Space</kbd> each time the next slide should appear · <kbd>Backspace</kbd> undoes the last tap · <kbd>Return</kbd> plays / pauses. Taps snap to the nearest ${Q===1?"quarter":"eighth"} note. 2-line slides follow the 1-line taps.`;
+ const hint=$("p",{class:"hint"});hint.innerHTML=`Each lyric section is recorded once and reused every time the song comes back to it (blanks go on the downbeat of sections without lyrics). <b>Record sections</b> plays one section at a time with a one-bar count-in, then moves on to the next one that still needs taps. Press <kbd>Space</kbd> each time the next slide should appear · <kbd>Backspace</kbd> undoes the last tap · <kbd>Return</kbd> plays / pauses. Taps snap to the nearest ${Q===N?"downbeat":Q===N/2?"half bar":Q===1?"beat":"eighth note"}. Click a tapped slide and use <kbd>←</kbd> <kbd>→</kbd> to move it. 2-line slides follow the 1-line taps.`;
  const stems=$("div",{class:"stems"},...S.stems.map(s=>{const c=$("input",{type:"checkbox"});c.checked=chosen.includes(s.file);
   c.onchange=()=>{chosen=c.checked?[...chosen,s.file]:chosen.filter(f=>f!==s.file);if(playing)play(beatsNow())};return $("label",{class:s.reference?"ref":""},c,s.name)}));
- const qsel=$("div",{class:"seg"},...[[1,"1/4"],[0.5,"1/8"]].map(([v,l])=>$("button",{class:Q===v?"on":"",onclick:()=>{Q=v;draw()}},l)));
+ const qsel=$("div",{class:"seg"},...[[N,"Bar"],[N/2,"½ bar"],[1,"1/4"],[0.5,"1/8"]].map(([v,l])=>$("button",{class:Q===v?"on":"",onclick:()=>{Q=v;draw()}},l)));
+ const ra=$("select",{class:"occ",title:"Slides show this much before the beat you tapped, so people can read ahead (applied when sets are built; taps stay on the grid)",
+   onchange:e=>{S.text.timing=S.text.timing||{};S.text.timing.read_ahead=parseFloat(e.target.value);mark()}},
+   ...[[0,"on the beat"],[1,"1 beat early"],[N/2,"½ bar early"]].map(([v,l])=>{const o=$("option",{value:v,text:l});if(readAhead()===v)o.selected=true;return o}));
  m.append($("div",{class:"tapbar"},
   $("button",{class:"recall",onclick:()=>{if(rec){stopRecording();return}const first=coreList().find(b=>!sectionDone(b))||coreList()[0];if(first)recordSection(first)}},rec?"■ Stop recording":"● Record sections"),
   $("button",{id:"playbtn",onclick:()=>{rec=null;playing?stop():play(posBeats)}},"▶ Play"),
   $("button",{onclick:()=>{stop();posBeats=0;drawTapRows();tick()}},"⏮"),$("span",{class:"pos",id:"pos",text:fmt(posBeats)}),
-  $("span",{class:"lbl",text:"Snap"}),qsel,
+  $("span",{class:"lbl",text:"Snap"}),qsel,$("span",{class:"lbl",text:"Slides show"}),ra,
+  $("button",{title:"Space the slides of every section that isn't tapped yet evenly, on downbeats",onclick:fillAllEvenly},"Fill untapped evenly"),
   S.stems.some(s=>s.reference)?$("span",{class:"lbl",title:"If the reference recording starts earlier or later than the stems, shift it here (seconds; + = the reference starts later in its file)"},"Reference offset"):"",
   S.stems.some(s=>s.reference)?$("input",{type:"number",step:"0.01",value:refOff(),class:"num",onchange:e=>{S.text.timing=S.text.timing||{};S.text.timing.reference_offset=parseFloat(e.target.value)||0;mark();if(playing)play(beatsNow())}}):"",
   $("span",{class:"status",id:"tapstatus"})),
@@ -485,7 +498,8 @@ function drawTap(m){if(!taps)loadTaps();
 document.addEventListener("keydown",e=>{if(mode!=="tap"||!S||!S.text)return;
  if(e.code==="Space"){e.preventDefault();tapNow()}else if(e.key==="Backspace"){e.preventDefault();untap()}
  else if(e.key==="Enter"){e.preventDefault();if(rec)stopRecording();else playing?stop():play(posBeats)}
- else if(e.key==="Escape"){stopRecording()}});
+ else if(e.key==="Escape"){stopRecording()}
+ else if(!playing&&(e.key==="ArrowLeft"||e.key==="ArrowRight")&&e.target.tagName!=="SELECT"&&e.target.tagName!=="INPUT"){e.preventDefault();nudge(e.key==="ArrowLeft"?-1:1)}});
 
 async function save(){if(!S.text)return;const r=await fetch("/api/song",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});
  const st=document.getElementById("status");if(r.ok){dirty=false;S.text.edited=true;st.textContent="Saved"}else st.textContent="Save failed: "+(await r.text())}
