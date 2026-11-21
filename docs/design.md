@@ -108,7 +108,7 @@ in this arrangement").
   longer than 1 bar gets a blank slide at its start; a 1-bar gap keeps the
   previous slide up.
 - **Tap timing** (song editor → Lyrics → Tap timing): plays chosen stems
-  (the song's reference recording plus Guide when there is one — any audio file in
+  (every stem plus the song's reference recording by default — the reference is any audio file in
   the song folder or Tracks Builder/Reference, with an offset in seconds —
   otherwise Guide, BGVS, Choir, Piano) in the browser; Space marks the next
   1-line slide (or a blank for a lyric-less section longer than a bar),

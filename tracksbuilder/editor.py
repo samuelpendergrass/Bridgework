@@ -382,7 +382,7 @@ function draw(){const m=document.getElementById("main");const y=m.scrollTop;m.in
   S.text.blocks.forEach(b=>{const one=b.slides["1 Line"]||[];b.slides["2 Line"]=[];for(let i=0;i<one.length;i+=2)b.slides["2 Line"].push(one.slice(i,i+2).join("\n"))});mark();draw()}},"Rebuild 2 Line from 1 Line"));
  m.scrollTop=y}
 // ---- tap timing --------------------------------------------------------------
-let mode="edit", Q=1, taps=null, ptr=0, AC=null, buffers={}, chosen=null, playing=null, posBeats=0;
+let mode="edit", Q=1, taps=null, ptr=0, AC=null, chosen=null, playing=null, posBeats=0, mix=null, mixKey="", refBuf={}, out=null;
 let occ={};   // lyric section -> index (into its occurrences) of the one being tapped
 function coreList(){const order=[];S.sections.forEach(s=>{const n=S.text.mapping[s.index];const b=block(n);
   if(b&&(b.slides["1 Line"]||[]).some(t=>t.trim())&&!order.includes(b))order.push(b)});return order}
@@ -400,13 +400,23 @@ function storeTaps(){const blocks={};const E=tapEntries();
 function refOff(){return (S.text.timing&&S.text.timing.reference_offset)||0}
 const fmt=b=>{if(b==null)return"—";const n=S.numerator||4,bar=Math.floor(b/n)+1,beat=b-(bar-1)*n;return bar+"."+(Math.floor(beat)+1)+(beat%1?"½":"")};
 function beatsNow(){if(!playing)return posBeats;const t=playing.offset+(AC.currentTime-playing.at)-(AC.outputLatency||0);return Math.max(0,t*S.bpm/60)}
-async function loadAudio(){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
- const st=document.getElementById("tapstatus");const need=chosen.filter(f=>!buffers[f]);
- for(const f of need){st.textContent="Loading "+f.replace(/^ref:/,"")+"…";const r=await fetch("/audio?file="+encodeURIComponent(f));buffers[f]=await AC.decodeAudioData(await r.arrayBuffer())}
- st.textContent=""}
+// Stems are summed into one buffer as they load (32 stems would not fit in memory
+// one by one); the reference recording stays separate so it can be offset.
+async function decode(f){const r=await fetch("/audio?file="+encodeURIComponent(f));return AC.decodeAudioData(await r.arrayBuffer())}
+async function loadAudio(){if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();
+  const comp=AC.createDynamicsCompressor();comp.threshold.value=-6;comp.ratio.value=8;out=AC.createGain();out.connect(comp);comp.connect(AC.destination)}
+ const st=document.getElementById("tapstatus");const stems=chosen.filter(f=>!f.startsWith("ref:")).sort();const key=stems.join("|");
+ if(key!==mixKey){mix=null;mixKey="";let n=0;
+  for(const f of stems){n++;st.textContent=`Loading stems ${n} of ${stems.length}…`;const buf=await decode(f);
+   if(!mix)mix=AC.createBuffer(2,buf.length,buf.sampleRate);
+   for(let c=0;c<2;c++){const src=buf.getChannelData(Math.min(c,buf.numberOfChannels-1)),dst=mix.getChannelData(c);const L=Math.min(src.length,dst.length);for(let i=0;i<L;i++)dst[i]+=src[i]}}
+  mixKey=key}
+ for(const f of chosen.filter(f=>f.startsWith("ref:")))if(!refBuf[f]){st.textContent="Loading the reference…";refBuf[f]=await decode(f)}
+ out.gain.value=stems.length>1?Math.min(1,1.6/Math.sqrt(stems.length)):1;st.textContent=""}
 async function play(fromBeats){stop();await loadAudio();const off=Math.max(0,fromBeats*60/S.bpm);const at=AC.currentTime+0.08;
- const srcs=chosen.map(f=>{const s=AC.createBufferSource();s.buffer=buffers[f];s.connect(AC.destination);
-  const o=f.startsWith("ref:")?off+refOff():off;if(o>=0)s.start(at,o);else s.start(at-o,0);return s});
+ const bufs=[];if(mix&&mixKey)bufs.push([mix,off]);
+ chosen.filter(f=>f.startsWith("ref:")).forEach(f=>bufs.push([refBuf[f],off+refOff()]));
+ const srcs=bufs.map(([b,o])=>{const s=AC.createBufferSource();s.buffer=b;s.connect(out);if(o>=0)s.start(at,o);else s.start(at-o,0);return s});
  playing={srcs,at,offset:off};tick();drawTapRows()}
 function stop(){if(playing){posBeats=beatsNow();playing.srcs.forEach(s=>{try{s.stop()}catch(e){}});playing=null;drawTapRows()}}
 function tick(){const el=document.getElementById("pos");if(el)el.textContent=fmt(Math.floor(beatsNow()*2)/2);if(playing)requestAnimationFrame(tick)}
@@ -428,9 +438,7 @@ function drawTapRows(){const box=document.getElementById("taprows");if(!box)retu
  const cur=box.querySelector(".cur");if(cur)cur.scrollIntoView({block:"center",behavior:"smooth"});
  const pb=document.getElementById("playbtn");if(pb)pb.textContent=playing?"❚❚ Pause":"▶ Play"}
 function drawTap(m){if(!taps)loadTaps();
- if(!chosen){const refs=S.stems.filter(s=>s.reference).map(s=>s.file);
-  chosen=refs.length?[refs[0],...S.stems.filter(s=>/guide/i.test(s.name)).map(s=>s.file)]
-   :S.stems.filter(s=>/guide|bgv|vox|vocal|choir|piano/i.test(s.name)).map(s=>s.file).slice(0,4)}
+ if(!chosen)chosen=S.stems.map(s=>s.file);          // everything on by default
  const E=tapEntries();if(ptr>E.length)ptr=0;
  const hint=$("p",{class:"hint"});hint.innerHTML=`Tap each lyric section once; its timing is used every time the song comes back to it (blanks go on the downbeat of sections without lyrics). Play and press <kbd>Space</kbd> each time the next slide should appear · <kbd>Backspace</kbd> undoes the last tap · <kbd>Return</kbd> plays / pauses. Taps snap to the nearest ${Q===1?"quarter":"eighth"} note. 2-line slides follow the 1-line taps.`;
  const stems=$("div",{class:"stems"},...S.stems.map(s=>{const c=$("input",{type:"checkbox"});c.checked=chosen.includes(s.file);
@@ -442,7 +450,9 @@ function drawTap(m){if(!taps)loadTaps();
   S.stems.some(s=>s.reference)?$("span",{class:"lbl",title:"If the reference recording starts earlier or later than the stems, shift it here (seconds; + = the reference starts later in its file)"},"Reference offset"):"",
   S.stems.some(s=>s.reference)?$("input",{type:"number",step:"0.01",value:refOff(),class:"num",onchange:e=>{S.text.timing=S.text.timing||{};S.text.timing.reference_offset=parseFloat(e.target.value)||0;mark();if(playing)play(beatsNow())}}):"",
   $("span",{class:"status",id:"tapstatus"})),
-  $("div",{class:"lbl",style:"margin:10px 0 4px",text:"Play these stems"}),stems,hint,$("div",{id:"taprows",class:"taprows"}));
+  $("div",{class:"lbl",style:"margin:10px 0 4px"},"Play these stems ",
+   $("button",{style:"padding:1px 7px;font-size:11px;margin-left:6px",onclick:()=>{chosen=S.stems.map(s=>s.file);draw();if(playing)play(beatsNow())}},"All"),
+   $("button",{style:"padding:1px 7px;font-size:11px;margin-left:4px",onclick:()=>{chosen=[];draw();stop()}},"None")),stems,hint,$("div",{id:"taprows",class:"taprows"}));
  drawTapRows();tick()}
 document.addEventListener("keydown",e=>{if(mode!=="tap"||!S||!S.text)return;
  if(e.code==="Space"){e.preventDefault();tapNow()}else if(e.key==="Backspace"){e.preventDefault();untap()}
