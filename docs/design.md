@@ -112,8 +112,11 @@ in this arrangement").
   the song folder or Tracks Builder/Reference, with an offset in seconds —
   otherwise Guide, BGVS, Choir, Piano) in the browser; Space marks the next
   1-line slide (or a blank for a lyric-less section longer than a bar),
-  Backspace undoes, Return plays/pauses, "Tap from here" plays from a bar before a
-  section with a one-bar click count-in. **Only the core lyric sections are tapped, once each** (against any
+  Backspace undoes, Return plays/pauses, **Record sections** records one lyric section at a time: a one-bar
+  click count-in, taps until the section's last slide (or its end), a short pause,
+  then a one-bar pre-roll into the next section that still needs taps. Each
+  section can be recorded again on its own. The highlighted row is the slide
+  currently showing. **Only the core lyric sections are tapped, once each** (against any
   one of their occurrences, picked from a menu); that timing, in beats from the
   section's downbeat, is reused every time the song comes back to the section
   and in every arrangement. Taps snap to 1/4 or 1/8 notes. Blanks go on the

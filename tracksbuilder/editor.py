@@ -262,7 +262,8 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .tsec button{margin-left:auto;padding:3px 9px;font-size:12px}.tsec .dot{width:9px;height:9px}
 .tsec select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 4px;font-size:12px}
 .trow{display:flex;gap:14px;padding:5px 14px;cursor:pointer;border-left:3px solid transparent}
-.trow:hover{background:var(--panel2)}.trow.cur{background:#2c2a24;border-left-color:var(--accent)}
+.trow.cur{background:#3a2f1c;border-left-color:var(--accent)}.trow.next{border-left-color:#5b4a2a}
+.recall{background:#b8322e;border-color:#b8322e;color:#fff;font-weight:600}.recbtn{color:#e46a65}
 .trow .tt{width:60px;color:var(--dim);font:13px ui-monospace,Menlo,monospace}.trow.cur .tt{color:var(--accent)}
 .trow.tblank .tx{color:var(--dim);font-style:italic}.none{color:var(--dim);font-size:12px;padding:2px 0}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:18px;align-items:start}
@@ -420,11 +421,29 @@ async function play(fromBeats,count){stop();await loadAudio();const off=Math.max
  const srcs=bufs.map(([b,o])=>{const s=AC.createBufferSource();s.buffer=b;s.connect(out);if(o>=0)s.start(at,o);else s.start(at-o,0);return s});
  playing={srcs,at,offset:off};tick();drawTapRows()}
 function stop(){if(playing){posBeats=beatsNow();playing.srcs.forEach(s=>{try{s.stop()}catch(e){}});playing=null;drawTapRows()}}
-function tick(){const el=document.getElementById("pos");if(el)el.textContent=fmt(Math.floor(beatsNow()*2)/2);if(playing)requestAnimationFrame(tick)}
-function tapNow(){const E=tapEntries();if(ptr>=E.length)return;const q=Math.round(beatsNow()/Q)*Q;taps[E[ptr].key]=q;ptr++;mark();storeTaps();drawTapRows()}
-function untap(){const E=tapEntries();if(ptr<=0)return;ptr--;delete taps[E[ptr].key];mark();storeTaps();drawTapRows()}
-function startAt(i){const E=tapEntries();ptr=i;while(ptr>0&&E[ptr-1].b===E[i].b)ptr--;   // start at the section's first slide
- const e=E[ptr];play(Math.max(0,e.sec.start-(S.numerator||4)),true)}
+function tick(){const el=document.getElementById("pos");const b=beatsNow();if(el)el.textContent=fmt(Math.floor(b*2)/2);
+ if(rec&&playing&&!rec.ending){const sec=occOf(rec.b);if(b>=sec.end+0.5)endSection(false)}
+ if(playing)requestAnimationFrame(tick)}
+let rec=null, lastTap=-1;     // rec: the section being recorded
+function tapNow(){const E=tapEntries();if(ptr>=E.length||!playing)return;if(rec&&E[ptr].b!==rec.b)return;
+ const q=Math.round(beatsNow()/Q)*Q;taps[E[ptr].key]=q;lastTap=ptr;ptr++;mark();storeTaps();drawTapRows();
+ if(rec&&(ptr>=E.length||E[ptr].b!==rec.b))endSection(true)}
+function untap(){const E=tapEntries();if(ptr<=0)return;if(rec&&E[ptr-1].b!==rec.b)return;ptr--;delete taps[E[ptr].key];lastTap=ptr-1;mark();storeTaps();drawTapRows()}
+// Recording: one section at a time, a one-bar count-in, a short pause, then the next section that still needs taps.
+function firstOf(b){return tapEntries().findIndex(e=>e.b===b)}
+function sectionDone(b){return tapEntries().filter(e=>e.b===b).every(e=>taps[e.key]!=null)}
+async function recordSection(b){const E=tapEntries();E.filter(e=>e.b===b).forEach(e=>delete taps[e.key]);storeTaps();
+ rec={b,ending:false};ptr=firstOf(b);lastTap=-1;const sec=occOf(b);
+ drawTapRows();await play(Math.max(0,sec.start-(S.numerator||4)),true);
+ const st=document.getElementById("tapstatus");if(st&&rec&&rec.b===b)st.textContent="Recording "+b.name}
+function endSection(complete){if(!rec||rec.ending)return;rec.ending=true;const done=rec.b;
+ setTimeout(()=>{stop();const st=document.getElementById("tapstatus");
+  if(!complete&&!sectionDone(done)){rec=null;st.textContent=done.name+" ended before every slide was tapped. Record it again.";drawTapRows();return}
+  const order=coreList(),i=order.indexOf(done);const next=[...order.slice(i+1),...order.slice(0,i)].find(b=>!sectionDone(b));
+  if(!next){rec=null;st.textContent="Every section is tapped. Save to keep it.";drawTapRows();return}
+  st.textContent="Next: "+next.name+"…";drawTapRows();setTimeout(()=>{if(mode==="tap")recordSection(next)},1200)},complete?500:0)}
+function stopRecording(){rec=null;stop();const st=document.getElementById("tapstatus");if(st)st.textContent="";drawTapRows()}
+function startAt(i){recordSection(tapEntries()[i].b)}
 function countIn(at){const n=S.numerator||4,spb=60/S.bpm;           // a bar of clicks before the section
  for(let i=0;i<n;i++){const o=AC.createOscillator(),g=AC.createGain(),t=at+i*spb;o.frequency.value=i===0?1600:1100;
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(0.6,t+0.002);g.gain.exponentialRampToValueAtTime(0.001,t+0.06);
@@ -438,19 +457,22 @@ function drawTapRows(){const box=document.getElementById("taprows");if(!box)retu
      $("small",{text:"at bar "+Math.round(e.sec.bar*100)/100});
    box.append($("div",{class:"tsec"},$("span",{class:"dot",style:`background:${hue(e.b.name)}`}),$("b",{text:e.b.name}),pick,
     $("small",{text:o.length>1?`used ${o.length}× in the song`:""}),
-    $("span",{class:"tdone",text:done?"✓ tapped":""}),$("button",{onclick:()=>startAt(i)},"▶ Tap from here")))}
-  box.append($("div",{class:"trow"+(i===ptr?" cur":""),onclick:()=>{ptr=i;drawTapRows()}},
+    $("span",{class:"tdone",text:done?"✓ tapped":""}),$("button",{class:"recbtn",onclick:()=>{stopRecording();recordSection(e.b)}},done?"● Record again":"● Record")))}
+  box.append($("div",{class:"trow"+(i===lastTap&&playing?" cur":"")+(i===ptr&&rec?" next":"")},
    $("span",{class:"tt",text:taps[e.key]!=null?fmt(taps[e.key]):"—"}),$("span",{class:"tx",text:e.text})))});
- const cur=box.querySelector(".cur");if(cur)cur.scrollIntoView({block:"center",behavior:"smooth"});
- const pb=document.getElementById("playbtn");if(pb)pb.textContent=playing?"❚❚ Pause":"▶ Play"}
+ const cur=box.querySelector(".cur")||box.querySelector(".next");if(cur)cur.scrollIntoView({block:"center",behavior:"smooth"});
+ const pb=document.getElementById("playbtn");if(pb)pb.textContent=playing&&!rec?"❚❚ Pause":"▶ Play";
+ const ra=document.querySelector(".recall");if(ra)ra.textContent=rec?"■ Stop recording":"● Record sections"}
 function drawTap(m){if(!taps)loadTaps();
  if(!chosen)chosen=S.stems.map(s=>s.file);          // everything on by default
  const E=tapEntries();if(ptr>E.length)ptr=0;
- const hint=$("p",{class:"hint"});hint.innerHTML=`Tap each lyric section once; its timing is used every time the song comes back to it (blanks go on the downbeat of sections without lyrics). Play and press <kbd>Space</kbd> each time the next slide should appear · <kbd>Backspace</kbd> undoes the last tap · <kbd>Return</kbd> plays / pauses. Taps snap to the nearest ${Q===1?"quarter":"eighth"} note. 2-line slides follow the 1-line taps.`;
+ const hint=$("p",{class:"hint"});hint.innerHTML=`Each lyric section is recorded once and reused every time the song comes back to it (blanks go on the downbeat of sections without lyrics). <b>Record sections</b> plays one section at a time with a one-bar count-in, then moves on to the next one that still needs taps. Press <kbd>Space</kbd> each time the next slide should appear · <kbd>Backspace</kbd> undoes the last tap · <kbd>Return</kbd> plays / pauses. Taps snap to the nearest ${Q===1?"quarter":"eighth"} note. 2-line slides follow the 1-line taps.`;
  const stems=$("div",{class:"stems"},...S.stems.map(s=>{const c=$("input",{type:"checkbox"});c.checked=chosen.includes(s.file);
   c.onchange=()=>{chosen=c.checked?[...chosen,s.file]:chosen.filter(f=>f!==s.file);if(playing)play(beatsNow())};return $("label",{class:s.reference?"ref":""},c,s.name)}));
  const qsel=$("div",{class:"seg"},...[[1,"1/4"],[0.5,"1/8"]].map(([v,l])=>$("button",{class:Q===v?"on":"",onclick:()=>{Q=v;draw()}},l)));
- m.append($("div",{class:"tapbar"},$("button",{id:"playbtn",class:"primary",onclick:()=>playing?stop():play(posBeats)},"▶ Play"),
+ m.append($("div",{class:"tapbar"},
+  $("button",{class:"recall",onclick:()=>{if(rec){stopRecording();return}const first=coreList().find(b=>!sectionDone(b))||coreList()[0];if(first)recordSection(first)}},rec?"■ Stop recording":"● Record sections"),
+  $("button",{id:"playbtn",onclick:()=>{rec=null;playing?stop():play(posBeats)}},"▶ Play"),
   $("button",{onclick:()=>{stop();posBeats=0;drawTapRows();tick()}},"⏮"),$("span",{class:"pos",id:"pos",text:fmt(posBeats)}),
   $("span",{class:"lbl",text:"Snap"}),qsel,
   S.stems.some(s=>s.reference)?$("span",{class:"lbl",title:"If the reference recording starts earlier or later than the stems, shift it here (seconds; + = the reference starts later in its file)"},"Reference offset"):"",
@@ -462,7 +484,8 @@ function drawTap(m){if(!taps)loadTaps();
  drawTapRows();tick()}
 document.addEventListener("keydown",e=>{if(mode!=="tap"||!S||!S.text)return;
  if(e.code==="Space"){e.preventDefault();tapNow()}else if(e.key==="Backspace"){e.preventDefault();untap()}
- else if(e.key==="Enter"){e.preventDefault();playing?stop():play(posBeats)}});
+ else if(e.key==="Enter"){e.preventDefault();if(rec)stopRecording();else playing?stop():play(posBeats)}
+ else if(e.key==="Escape"){stopRecording()}});
 
 async function save(){if(!S.text)return;const r=await fetch("/api/song",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});
  const st=document.getElementById("status");if(r.ok){dirty=false;S.text.edited=true;st.textContent="Saved"}else st.textContent="Save failed: "+(await r.text())}
