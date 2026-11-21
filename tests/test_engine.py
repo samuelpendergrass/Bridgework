@@ -421,10 +421,10 @@ def test_build_presentation_with_both_versions(tmp_path: Path):
     path.write_bytes(data)
     p = read_presentation(path)
     assert p.name == "Song"
-    assert [a.name for a in p.arrangements] == ["Main 1 Line", "Main 2 Line"]
-    assert p.arrangement().name == "Main 2 Line"
-    assert [s.text for s in p.slides("Main 1 Line")] == ["", "a", "b", "c", "d ’", "a", "b", "c", ""]
-    assert [s.text for s in p.slides("Main 2 Line")] == ["", "a\nb", "c", "d ’", "a\nb", "c", ""]
+    assert [a.name for a in p.arrangements] == ["Main 1L", "Main 2L"]
+    assert p.arrangement().name == "Main 2L"
+    assert [s.text for s in p.slides("Main 1L")] == ["", "a", "b", "c", "d ’", "a", "b", "c", ""]
+    assert [s.text for s in p.slides("Main 2L")] == ["", "a\nb", "c", "d ’", "a\nb", "c", ""]
     assert [g.name for g in p.groups] == ["Blank", "1L Verse 1", "1L Chorus", "2L Verse 1", "2L Chorus"]
 
 
@@ -656,6 +656,44 @@ def test_has_lyric_timing():
     assert not editor.has_lyric_timing(SimpleNamespace(timing={}))
     assert not editor.has_lyric_timing(SimpleNamespace(timing={"blocks": {"V1": {"offsets": [None, None]}}}))
     assert editor.has_lyric_timing(SimpleNamespace(timing={"blocks": {"V1": {"offsets": [None, 4.0]}}}))
+
+
+def test_lyric_timing_written_into_the_newest_song_set_in_place(tmp_path: Path, monkeypatch):
+    from tracksbuilder import cli, song_lyrics as sl
+    song = si.Song(tmp_path, "Song", "C", 70, 4, [], [si.Section("Verse 1", 0), si.Section("", 16)], length=16)
+    monkeypatch.setattr(si, "read_multitracks", lambda folder, *a: song)
+    monkeypatch.setattr(cli, "_lyric_clips", lambda s, p, arr, out, quiet=False: {
+        "1 Line": [sl.note_clip(0, 4, "new a", 19, 1, 0), sl.note_clip(4, 16, "new b", 19, 2, 1)],
+        "2 Line": [sl.note_clip(0, 16, "new ab", 19, 1, 0)]})
+
+    def track(kind, tid, name, clip):
+        return (f'<{kind} Id="{tid}"><Name><EffectiveName Value="{name}" /></Name>'
+                f'<ArrangerAutomation><Events>{clip}</Events></ArrangerAutomation></{kind}>')
+    xml = ("<Ableton><Tracks>"
+           + track("AudioTrack", 1, "Drums", '<AudioClip Id="0" Time="0">kept</AudioClip>')
+           + track("MidiTrack", 2, "Sections", '<MidiClip Id="0" Time="0"><Name Value="Verse 1" /></MidiClip>')
+           + track("MidiTrack", 3, "Lyrics 1 Line +LYRICS", '<MidiClip Id="0" Time="0"><Name Value="old" /></MidiClip>')
+           + track("MidiTrack", 4, "Lyrics 2 Line +LYRICS", '<MidiClip Id="0" Time="0"><Name Value="old" /></MidiClip>')
+           + "</Tracks></Ableton>")
+    out = tmp_path / si.OUTPUT_FOLDER
+    out.mkdir()
+    for n in ("Song v1.als", "Song v2.als", "Song - Gateway v5.als"):
+        als.write_als(out / n, xml)
+
+    target, note = cli.update_song_lyrics(tmp_path)
+    assert target.name == "Song v2.als" and "1 Line" in note and "2 Line" in note
+    got = als.read_als(target)
+    assert "new a" in got and "new b" in got and "new ab" in got and '"old"' not in got
+    assert "kept" in got and 'Value="Verse 1"' in got           # the rest of the set is untouched
+    assert als.read_als(out / "Song v1.als") == xml and als.read_als(out / "Song - Gateway v5.als") == xml
+    assert not list(out.glob("*.tmp"))
+
+
+def test_pro_arrangements_are_named_1l_and_2l():
+    from tracksbuilder import pro_build as pb
+    assert pb.arrangement_label("Gateway", "1 Line") == "Gateway 1L"
+    assert pb.arrangement_label("Gateway 2 Line") == "Gateway 2L"
+    assert pb.arrangement_label("Song 1L") == "Song 1L"
 
 
 def test_arrangements_saved_with_the_song_are_cleaned_and_laid_out():

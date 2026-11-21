@@ -392,7 +392,15 @@ def make_handler(song_folder: Path):
                              "reference_offset": float(timing.get("reference_offset") or 0.0),
                              "read_ahead": float(timing.get("read_ahead") or 0.0)}
                     lt.save(s, lt.LyricText(old.source if old else "typed", blocks, mapping, True, clean))
-                    return self._send(200, {"saved": True})
+                    note = ""
+                    try:                    # lyric timing goes straight into the song's set
+                        from .cli import update_song_lyrics
+                        target, why = update_song_lyrics(song_folder)
+                        if target is not None:
+                            note = f"lyric timing written into {target.name}"
+                    except Exception as e:  # saving the lyrics still counts
+                        note = f"couldn't update the song set: {e}"
+                    return self._send(200, {"saved": True, "note": note})
                 if path == "/api/settings":
                     cur = si.load_settings(song_folder)
                     routes = {str(k): (v if v in si.AUXES else None) for k, v in (body.get("routes") or {}).items()}
@@ -466,7 +474,7 @@ def make_handler(song_folder: Path):
                     seqs = mine + [(n, q) for n, q in seqs if n.lower() not in names]
                     out, notes = pro_build.export_song(s, song_folder.parent, seqs)
                     msg = f"Saved {out.name} in Tracks Builder with arrangements: Song" + \
-                          "".join(f", {n}" for n, _ in seqs) + " (each in 1 Line and 2 Line)." + note
+                          "".join(f", {n}" for n, _ in seqs) + " (each as 1L and 2L)." + note
                     if notes:
                         msg += " Skipped: " + "; ".join(notes)
                     return self._send(200, {"message": msg})
@@ -804,7 +812,7 @@ function draw(){const m=document.getElementById("main");const y=m.scrollTop;
  drawLyrics(m);m.scrollTop=y}
 // ---- the lyric editor: tap timing on top, then the song, then the slides ---------
 let PRE=2;try{PRE=+localStorage.getItem("tb.preroll")||2}catch(e){}
-let Q=null, taps=null, sel=null, two={}, ptr=0, AC=null, chosen=null, playing=null, posBeats=0, mix=null, mixKey="", refBuf={}, out=null;
+let Q=null, taps=null, sel=null, two={}, ptr=0, AC=null, chosen=null, chosenKey="", playing=null, posBeats=0, mix=null, mixKey="", refBuf={}, out=null;
 let occ={};   // lyric section -> index (into its occurrences) of the one being tapped
 function coreList(){const order=[];S.sections.forEach(s=>{const n=S.text.mapping[s.index];const b=block(n);
   if(b&&(b.slides["1 Line"]||[]).some(t=>t.trim())&&!order.includes(b))order.push(b)});return order}
@@ -1171,13 +1179,17 @@ function tapBar(){const N=S.numerator||4;if(Q==null)Q=N/2;      // snap: ½ bar 
  const ra=$("select",{class:"occ",title:"In the exported ProPresenter cues, slides show this much before the beat you tapped, so people can read ahead. Taps stay on the grid.",
    onchange:e=>{S.text.timing=S.text.timing||{};S.text.timing.read_ahead=parseFloat(e.target.value);mark()}},
    ...[[0,"on the beat"],[1,"1 beat early"],[2,"2 beats early"]].map(([v,l])=>{const o=$("option",{value:v,text:l});if(readAhead()===v)o.selected=true;return o}));
- const stemLabel=()=>"Stems: "+(chosen.length===S.stems.length?"all":chosen.length?`${chosen.length} of ${S.stems.length}`:"none")+" ▾";
+ const stemLabel=()=>{const st=S.stems.filter(s=>!s.reference).map(s=>s.file),rf=S.stems.filter(s=>s.reference).map(s=>s.file);
+  const allSt=st.length&&st.every(f=>chosen.includes(f)),anySt=st.some(f=>chosen.includes(f)),hasRf=rf.some(f=>chosen.includes(f));
+  return "Play: "+(!chosen.length?"nothing":hasRf&&!anySt?"reference":allSt&&!hasRf?"all stems":allSt&&hasRf?"reference + all stems":`${chosen.length} of ${S.stems.length}`)+" ▾"};
  const sbtn=$("button",{title:"Which stems play here",onclick:e=>{e.stopPropagation();pop.classList.toggle("open")}},stemLabel());
  const boxes=S.stems.map(s=>{const c=$("input",{type:"checkbox"});c.checked=chosen.includes(s.file);
   c.onchange=()=>{chosen=c.checked?[...chosen,s.file]:chosen.filter(f=>f!==s.file);sbtn.textContent=stemLabel();if(playing)play(beatsNow())};return [s.file,c,$("label",{class:s.reference?"ref":""},c,s.name)]});
  const setAll=on=>{chosen=on?S.stems.map(s=>s.file):[];boxes.forEach(([f,c])=>c.checked=on);sbtn.textContent=stemLabel();if(playing)on?play(beatsNow()):stop()};
+ const setOnly=list=>{chosen=list.map(s=>s.file);boxes.forEach(([f,c])=>c.checked=chosen.includes(f));sbtn.textContent=stemLabel();if(playing)chosen.length?play(beatsNow()):stop()};
  const pop=$("div",{class:"stempop",onclick:e=>e.stopPropagation()},$("div",{class:"row",style:"margin-bottom:8px"},$("span",{class:"lbl",text:"Play these stems"}),
-   $("button",{class:"mini",onclick:()=>setAll(true)},"All"),$("button",{class:"mini",onclick:()=>setAll(false)},"None")),
+   S.stems.some(s=>s.reference)?$("button",{class:"mini",onclick:()=>setOnly(S.stems.filter(s=>s.reference))},"Reference"):"",
+   $("button",{class:"mini",onclick:()=>setOnly(S.stems.filter(s=>!s.reference))},"All stems"),$("button",{class:"mini",onclick:()=>setAll(false)},"None")),
   $("div",{class:"stems"},...boxes.map(x=>x[2])));
  const stems=$("div",{class:"stemwrap"},sbtn,pop);
  return [$("div",{class:"tapbar"},
@@ -1190,7 +1202,9 @@ function tapBar(){const N=S.numerator||4;if(Q==null)Q=N/2;      // snap: ½ bar 
   $("span",{class:"lbl",text:"Snap"}),qsel,$("span",{class:"lbl",text:"Slides show on export"}),ra,
   $("button",{title:"Space the slides of every section that isn't tapped yet evenly, on downbeats",onclick:autofillAll},"Autofill"),stems,
   $("span",{class:"status",id:"tapstatus"}))]}
-function drawLyrics(m){if(!taps){loadTaps();histReset()}nowKey="";if(!chosen)chosen=S.stems.map(s=>s.file);          // every stem on by default
+// Play uses the reference recording when the song has one, otherwise all the full stems.
+function defaultStems(){const r=S.stems.filter(s=>s.reference);return (r.length?r:S.stems).map(s=>s.file)}
+function drawLyrics(m){if(!taps){loadTaps();histReset()}nowKey="";const stemKey=S.stems.map(s=>s.file).join("|");if(!chosen||chosenKey!==stemKey){chosen=defaultStems();chosenKey=stemKey}   // the reference if there is one, else every stem
  const E=tapEntries();if(ptr>E.length)ptr=0;
  const counts={};Object.values(S.text.mapping).forEach(v=>{if(v)counts[v]=(counts[v]||0)+1});
  const order=[];S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!order.includes(b))order.push(b)});
@@ -1513,7 +1527,7 @@ async function saveSettings(){const r=await fetch("/api/settings",{method:"POST"
  if(r.ok){settingsDirty=false;const st=document.getElementById("status");if(st)st.textContent="Saved"}}
 
 async function save(){if(!S.text)return;const r=await fetch("/api/song",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});
- const st=document.getElementById("status");if(r.ok){dirty=false;S.text.edited=true;st.textContent="Saved"}else st.textContent="Save failed: "+(await r.text())}
+ const st=document.getElementById("status");if(r.ok){dirty=false;S.text.edited=true;const j=await r.json().catch(()=>({}));st.textContent="Saved"+(j.note?" · "+j.note:"")}else st.textContent="Save failed: "+(await r.text())}
 document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){e.preventDefault();if(tab==="arrange"&&S)saveArrs();else if(S&&S.text)save()}
  // ⌘Z / ⇧⌘Z on the lyrics page (inside a slide's text box, the browser's own text undo)
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&tab==="lyrics"&&S&&S.text&&!/^(TEXTAREA|INPUT)$/.test(e.target.tagName)){e.preventDefault();e.shiftKey?redo():undo()}});

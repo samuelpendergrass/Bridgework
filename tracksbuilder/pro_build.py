@@ -3,8 +3,8 @@
 One .pro holds both versions: every lyric section appears twice, as a 1-line
 group ("1L Verse 1") and a 2-line group ("2L Verse 1"): Blank first, then all
 the 1L groups, then all the 2L groups.
-Arrangements pick the groups in order: "<name> 1 Line" uses the 1-line groups,
-"<name> 2 Line" the 2-line groups.
+Arrangements pick the groups in order: "<name> 1L" uses the 1-line groups,
+"<name> 2L" the 2-line groups.
 
 Slides are copies of a style slide from an existing presentation (font, size,
 position, colour), with the words replaced. The style comes from a 1-line and a
@@ -266,10 +266,24 @@ def arrangement_for(song: si.Song, text: lt.LyricText, placements: Sequence[si.P
     return Arrangement(name, order)
 
 
+SHORT = {"1 Line": "1L", "2 Line": "2L"}
+
+
+def arrangement_label(name: str, version: str = "") -> str:
+    """ProPresenter arrangement name: "<arrangement> 1L" / "<arrangement> 2L".
+    A name already ending in "1 Line"/"2 Line" (or 1L/2L) gets the short form."""
+    for long, short in SHORT.items():
+        for end in (" " + long, " " + short):
+            if name.endswith(end):
+                return name[: -len(end)] + " " + short
+    return f"{name} {SHORT[version]}" if version else name
+
+
 def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
           style1: bytes, style2: bytes, select: str = "", exact: bool = False) -> bytes:
     """exact: the arrangements' section lists are used as given (from tapped steps).
-    Arrangement names that already end in "1 Line"/"2 Line" use that version only."""
+    Arrangement names that already end in "1 Line"/"2 Line" (or 1L/2L) use that
+    version only. Arrangements are named "<name> 1L" / "<name> 2L"."""
     s1, s2 = load_style(style1, 1), load_style(style2, 2)
     groups: List[bytes] = []
     cues: List[bytes] = []
@@ -304,15 +318,16 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
 
     arr_msgs, selected = [], None
     for a in arrangements:
-        fixed = next((v for v in ("1 Line", "2 Line") if a.name.endswith(" " + v)), None)
+        fixed = next((v for v in ("1 Line", "2 Line")
+                      if a.name.endswith(" " + v) or a.name.endswith(" " + SHORT[v])), None)
         for version in ([fixed] if fixed else ["1 Line", "2 Line"]):
             aid = _new_uuid()
             order = [bg if n is None else gid.get((n, version)) for n in a.sections]
             order = [g for g in order if g]
-            label = a.name if fixed else f"{a.name} {version}"
+            label = arrangement_label(a.name, version)
             arr_msgs.append(encode([(1, 2, _uuid_msg(aid)), (2, 2, label.encode())]
                                    + [(3, 2, _uuid_msg(g)) for g in order]))
-            if selected is None or label == select:
+            if selected is None or label == arrangement_label(select):
                 selected = aid
 
     out = []
