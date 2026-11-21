@@ -287,10 +287,18 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
     by_block = text.timing.get("blocks", {})
     blanks = text.timing.get("blank", {})
     out: List[Step] = [Step(0.0, None, 0, "")]
-    for p in placements:
+
+    def block_at(p):
         idx = starts.get(round(p.src_start, 6))
-        b = blocks.get(text.mapping.get(str(idx))) if idx is not None else None
+        return idx, (blocks.get(text.mapping.get(str(idx))) if idx is not None else None)
+
+    carried = None      # a lyric section whose taps already ran on into this placement
+    for n, p in enumerate(placements):
+        idx, b = block_at(p)
         if b and b.slides.get("1 Line"):
+            if carried == b.name:              # the second of a back-to-back pair: done above
+                carried = None
+                continue
             one = taps.get(str(idx)) or (by_block.get(b.name) or {}).get("offsets")
             if not one or len(one) != len(b.slides["1 Line"]):
                 return None
@@ -299,14 +307,24 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
                 for i, x in ((by_block.get(b.name) or {}).get("two") or {}).items():
                     if 0 <= int(i) < len(offs):
                         offs[int(i)] = float(x)
+            # taps past the end of the section carry on into the next placement; when that is the
+            # same lyrics straight on in the song (two Choruses called separately), it doesn't
+            # repeat them
+            length = p.src_end - p.src_start
+            nxt = placements[n + 1] if n + 1 < len(placements) else None
+            runs_on = nxt is not None and abs(nxt.src_start - p.src_end) < 1e-6 and \
+                abs(nxt.dst_start - p.dst_end) < 1e-6 and block_at(nxt)[1] is b
             k = 0
             for off, t in zip(offs, b.slides.get(version) or []):
                 if t.strip():                  # empty slides aren't exported
                     out.append(Step(p.dst_start + off, b.name, k, t))
                     k += 1
-        elif needs_blank(song, p) and out[-1].block is not None:
-            out.append(Step(p.dst_start + float(blanks.get(str(idx), 0.0) if idx is not None else 0.0),
-                            None, 0, ""))
+            carried = b.name if runs_on and max(one) >= length - 1e-6 else None
+        else:
+            carried = None
+            if needs_blank(song, p) and out[-1].block is not None:
+                out.append(Step(p.dst_start + float(blanks.get(str(idx), 0.0) if idx is not None else 0.0),
+                                None, 0, ""))
     if out[-1].block is not None and placements:
         out.append(Step(placements[-1].dst_end, None, 0, ""))
     # read-ahead: show slides a little before the beat they were tapped on

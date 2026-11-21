@@ -713,7 +713,7 @@ let clicks=[];
 function stop(){clicks.forEach(o=>{try{o.stop()}catch(e){}});clicks=[];if(playing){posBeats=beatsNow();playing.srcs.forEach(s=>{try{s.stop()}catch(e){}});playing=null;refreshTaps();moveSlideHeads(posBeats)}}
 function tick(){const el=document.getElementById("pos");const b=beatsNow();if(el)el.textContent=fmt(Math.floor(b*2)/2);
  const h=document.getElementById("songhead");if(h)h.style.left=(100*Math.min(1,b/(S.length||1)))+"%";moveSlideHeads(b);
- if(rec&&playing&&!rec.ending){const sec=occOf(rec.b);if(b>=sec.end+0.5)endSection(false)}
+ if(rec&&playing&&!rec.ending){if(b>=recEnd(rec.b)+0.5)endSection(false)}      // may run on into a back-to-back repeat
  if(playing)requestAnimationFrame(tick)}
 let rec=null, lastTap=-1;     // rec: the section being recorded
 function tapNow(){const E=tapEntries();if(ptr>=E.length||!playing)return;if(rec&&E[ptr].b!==rec.b)return;
@@ -721,9 +721,22 @@ function tapNow(){const E=tapEntries();if(ptr>=E.length||!playing)return;if(rec&
  if(rec&&(ptr>=E.length||E[ptr].b!==rec.b)){const f=followOn(rec.b);if(f)continueInto(f);else endSection(true)}}
 // The lyric section the song plays next, if it still needs taps (past at most 8 bars
 // without lyrics): recording carries straight on into it instead of stopping and jumping.
-function followOn(b){const n=S.numerator||4,cur=occOf(b),core=coreList();let gap=0;
- for(let k=S.sections.indexOf(cur)+1;k<S.sections.length;k++){const s=S.sections[k],nb=block(S.text.mapping[s.index]);
-  if(nb&&core.includes(nb))return nb!==b&&!sectionDone(nb)?{b:nb,s}:null;
+// Back-to-back song sections with the same lyrics (e.g. two Choruses the Guide calls
+// separately): when a lyric section's taps run past the end of the section they were
+// tapped in, they carry on into the next one, and the pair counts as one stretch.
+const near=(a,b)=>Math.abs(a-b)<1e-6;
+function runOf(s,b){let a=S.sections.indexOf(s),z=a;
+ while(a>0&&S.text.mapping[S.sections[a-1].index]===b.name&&near(S.sections[a-1].end,S.sections[a].start))a--;
+ while(z<S.sections.length-1&&S.text.mapping[S.sections[z+1].index]===b.name&&near(S.sections[z].end,S.sections[z+1].start))z++;
+ return [S.sections[a].start,S.sections[z].end]}
+function recEnd(b){return runOf(occOf(b),b)[1]}
+function spills(b){const end=occOf(b).end;return blockTimes(b,"1 Line").some(t=>t!=null&&t>=end-1e-6)}
+// where song section s's copy of b's taps is measured from
+function anchor(s,b){return spills(b)?runOf(s,b)[0]+(occOf(b).start-runOf(occOf(b),b)[0]):s.start}
+function followOn(b){const n=S.numerator||4,core=coreList();let gap=0;
+ const from=spills(b)?S.sections.findIndex(x=>near(x.end,recEnd(b))):S.sections.indexOf(occOf(b));
+ for(let k=from+1;k<S.sections.length;k++){const s=S.sections[k],nb=block(S.text.mapping[s.index]);
+  if(nb&&core.includes(nb)&&nb!==b)return !sectionDone(nb)?{b:nb,s}:null;
   gap+=s.end-s.start;if(gap>8*n)return null}
  return null}
 function continueInto(f){const o=occurrences(f.b);occ[f.b.name]=Math.max(0,o.indexOf(f.s));        // tap along with this time through
@@ -778,13 +791,13 @@ function songBar(){const L=S.length||1;const bar=$("div",{class:"songbar",title:
  bar.onclick=e=>{const r=bar.getBoundingClientRect();seekTap(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*L)};return bar}
 function drawSongMarks(){const box=document.getElementById("songmarks");if(!box)return;box.innerHTML="";const L=S.length||1;
  S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(!b||!coreList().includes(b))return;const base=occOf(b).start;
-  blockTimes(b,ver).forEach(t=>{if(t==null)return;const at=s.start+(t-base);if(at<s.start-0.01||at>s.end+0.01)return;
+  blockTimes(b,ver).forEach(t=>{if(t==null)return;const at=anchor(s,b)+(t-base);if(at<s.start-0.01||at>s.end+0.01)return;
    box.append($("div",{class:"mk",style:`left:${100*at/L}%`}))})})}
 // under each lyric section: the time through the song it's tapped against (from a bar
 // before, for pickups), with bar lines, a mark per slide change and the reference
-function barSpan(b){const sec=occOf(b),n=S.numerator||4;return [Math.max(0,sec.start-n),sec.end,sec]}
+function barSpan(b){const sec=occOf(b),n=S.numerator||4;return [Math.max(0,sec.start-n),spills(b)?recEnd(b):sec.end,sec]}
 function slideBar(b){const [a,z,sec]=barSpan(b),n=S.numerator||4,W=z-a,pc=x=>100*(x-a)/W;
- const box=$("div",{class:"slidebar","data-b":b.name,title:"Click to move the playhead here"});
+ const box=$("div",{class:"slidebar","data-b":b.name,"data-z":z,title:"Click to move the playhead here"});
  if(sec.start>a)box.append($("div",{class:"lead",style:`width:${pc(sec.start)}%`}));
  const rc=refChoice();if(rc.file){const cv=$("canvas",{width:1200,height:46,class:"wave"});box.append(cv);
   getBuf("ref:"+rc.file).then(buf=>drawLane(cv,buf,rc.offset||0,a*60/S.bpm,z*60/S.bpm,"rgba(224,168,79,.55)",false)).catch(()=>{})}
@@ -793,6 +806,7 @@ function slideBar(b){const [a,z,sec]=barSpan(b),n=S.numerator||4,W=z-a,pc=x=>100
  box.onclick=e=>{if(e.target.closest(".smk"))return;const r=box.getBoundingClientRect();seekTap(a+W*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)))};
  return box}
 function drawSlideMarks(){const E=tapEntries();document.querySelectorAll(".slidebar[data-b]").forEach(box=>{const b=block(box.dataset.b);if(!b)return;
+ if(+box.dataset.z!==barSpan(b)[1]){const nb=slideBar(b);box.replaceWith(nb);box=nb}      // taps now run on into a back-to-back repeat
  const [a,z]=barSpan(b),W=z-a,marks=box.querySelector(".marks");marks.innerHTML="";
  blockTimes(b,ver).forEach((t,i)=>{if(t==null)return;const k=ver==="1 Line"?keyFor(b,i):null,n=k?E.findIndex(e=>e.key===k):-1;
   const m=$("div",{class:"smk"+(isSel(b,i)?" sel":"")+(n>=0&&n===lastTap&&rec?" cur":"")+(moved(b,i)?" moved":""),style:`left:${100*(Math.min(z,Math.max(a,t))-a)/W}%;border-color:${secColor(b.name)}`,
@@ -803,12 +817,12 @@ function drawSlideMarks(){const E=tapEntries();document.querySelectorAll(".slide
 // time through that section is tapped against (repeats reuse that timing)
 function playingAt(beats){const s=S.sections.find(x=>beats>=x.start&&beats<x.end);if(!s)return null;
  const b=block(S.text.mapping[s.index]);if(!b||!coreList().includes(b))return {s,b:null,local:null};
- return {s,b,local:beats-s.start+occOf(b).start}}
+ return {s,b,local:beats-anchor(s,b)+occOf(b).start}}
 let nowKey="";
 function moveSlideHeads(beats){const at=playingAt(beats);
  document.querySelectorAll(".slidebar[data-b]").forEach(box=>{const b=block(box.dataset.b);if(!b)return;const [a,z]=barSpan(b);
   let t=null;const n=S.numerator||4,base=occOf(b).start;
-  for(const o of occurrences(b))if(beats>=o.start-n&&beats<o.end){t=beats-o.start+base;if(beats>=o.start)break}
+  for(const o of occurrences(b))if(beats>=o.start-n&&beats<o.end){t=beats-anchor(o,b)+base;if(beats>=o.start)break}
   const h=box.querySelector(".playhead"),on=t!=null&&t>=a&&t<=z&&(playing||beats>0);h.style.display=on?"":"none";if(on)h.style.left=(100*(t-a)/(z-a))+"%"});
  // the slide showing now (by time, not while recording: then the taps are highlighted)
  let key="";if(at&&at.b&&playing){const times=blockTimes(at.b,ver);let i=-1;times.forEach((t,k)=>{if(t!=null&&t<=at.local+1e-6)i=k});key=at.b.name+"|"+i+"|"+at.s.index}

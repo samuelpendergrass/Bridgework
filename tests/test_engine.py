@@ -581,3 +581,19 @@ def test_guide_clip_labels_name_sections():
     assert [arrange.pretty(x) for x in ["V1", "PreCH", "CH", "Turnaround", "Pre-Chorus 2"]] == \
         ["Verse 1", "Pre-Chorus", "Chorus", "Turnaround", "Pre-Chorus 2"]
     assert arrange.normalize("PreCH") == arrange.normalize("PRE CHORUS") == "pre chorus"
+
+
+def test_taps_run_on_into_a_back_to_back_repeat():
+    from tracksbuilder import song_import as si, lyric_text as lt
+    secs = [si.Section("Chorus", 0), si.Section("Chorus", 16), si.Section("Bridge", 32), si.Section("", 48)]
+    song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=48)
+    c = lt.Block("CHORUS", list("abcd"), {"1 Line": list("abcd"), "2 Line": ["a\nb", "c\nd"]})
+    pl = si.straight_through(song)
+    # four slides over 32 beats: they run on into the second Chorus, which doesn't repeat them
+    long = lt.LyricText("t", [c], {"0": "CHORUS", "1": "CHORUS"}, True,
+                        {"blocks": {"CHORUS": {"offsets": [0, 8, 16, 24], "section": "0"}}})
+    assert [(s.time, s.text) for s in lt.steps(song, long, pl, "1 Line")][1:5] == [(0.25, "a"), (8, "b"), (16, "c"), (24, "d")]
+    # four slides in 16 beats: the second Chorus reuses them
+    short = lt.LyricText("t", [c], {"0": "CHORUS", "1": "CHORUS"}, True,
+                         {"blocks": {"CHORUS": {"offsets": [0, 4, 8, 12], "section": "0"}}})
+    assert [s.time for s in lt.steps(song, short, pl, "1 Line")][1:9] == [0.25, 4, 8, 12, 16, 20, 24, 28]
