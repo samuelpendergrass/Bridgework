@@ -494,7 +494,7 @@ input.txt{background:var(--bg);color:var(--text);border:1px solid var(--line);bo
 .tapbar .pos{font:600 22px/1 ui-monospace,Menlo,monospace;min-width:90px;color:var(--accent)}
 .lbl{color:var(--dim);font-size:12px}.num{width:80px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 7px;font:inherit}.stems{display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:12px}
 .stems label{display:flex;gap:5px;align-items:center;font-size:13px;color:var(--dim)}.stems label.ref{color:var(--accent);font-weight:600}
-.recall{background:#b8322e;border-color:#b8322e;color:#fff;font-weight:600}.recbtn{color:#e46a65}
+.recall{color:#e46a65;font-weight:600}.recall.on{background:#b8322e;border-color:#b8322e;color:#fff}.recbtn{color:#e46a65}
 .none{color:var(--dim);font-size:12px;padding:2px 0}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:18px;align-items:start}
 .group.unused{opacity:.75}.shead .gname{background:transparent;border:0;color:var(--accent);font-family:inherit;font-weight:600;font-size:12px;letter-spacing:.1em;padding:2px 0;width:200px}
@@ -945,7 +945,7 @@ function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;const E=tapE
  drawSongMarks();drawSlideMarks();
  const cur=document.querySelector(".rows .r.next")||document.querySelector(".rows .r.now");if(cur&&(playing||rec))cur.scrollIntoView({block:"nearest",behavior:"smooth"});
  const pb=document.getElementById("playbtn");if(pb){pb.textContent=starting&&!rec?"… Loading":playing&&!rec?"❚❚ Pause":"▶ Play";pb.classList.toggle("going",!!playing&&!rec)}
- const ra=document.querySelector(".recall");if(ra)ra.textContent=rec?"■ Stop recording":"● Record sections"}
+ const ra=document.querySelector(".recall");if(ra){ra.textContent=rec?"■ Stop recording":"● Record sections";ra.classList.toggle("on",!!rec)}}
 function noCoreReason(){return S.sections.filter(s=>!/^count/i.test(s.name)).length<2?
  "This song has no section markers and no labelled Guide clips, so its lyrics can't be matched to parts of the song yet.":
  "None of these lyric sections is matched to a section of the song. Their names have to match the song's (VERSE 1 ↔ Verse 1, PRE CHORUS ↔ Pre-Chorus)."}
