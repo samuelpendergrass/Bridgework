@@ -199,7 +199,7 @@ def clean_arrangements(items, imported: str = "") -> list:
             raise ValueError(f"two arrangements are called {name!r}")
         seen.add(name.lower())
         seq = [str(x).strip()[:60] for x in (a.get("sequence") or []) if str(x).strip()]
-        out.append({"name": name, "sequence": seq[:200]})
+        out.append({"name": name, "sequence": seq[:200], "locked": bool(a.get("locked"))})
     return out
 
 
@@ -464,9 +464,12 @@ def make_handler(song_folder: Path):
                 if path == "/api/arrangement/build":
                     from .cli import build_song
                     from . import arrange
-                    a = clean_arrangements([body], song_folder.name)[0]
-                    if not a["sequence"]:
-                        return self._send(400, {"error": "Add some sections first."})
+                    if body.get("default"):         # the song as imported: straight through, named after its folder
+                        a = {"name": None, "sequence": None}
+                    else:
+                        a = clean_arrangements([body], song_folder.name)[0]
+                        if not a["sequence"]:
+                            return self._send(400, {"error": "Add some sections first."})
                     template = template_for(song_folder)
                     if not template.exists():
                         return self._send(400, {"error": f"No template at {template}"})
@@ -698,7 +701,8 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .arow{display:flex;gap:3px;min-height:58px}.arow.dropend{box-shadow:inset -4px 0 0 var(--accent);border-radius:6px}
 .ablock{position:relative;flex:1 1 0;min-width:78px;border-radius:7px;padding:6px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:grab;user-select:none;border:2px solid transparent;overflow:hidden}
 .ablock span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:10px}.ablock small{font-weight:400;opacity:.8;font-family:ui-monospace,Menlo,monospace;font-size:10.5px;white-space:nowrap}
-.ablock.sel{border-color:#fff;box-shadow:0 0 0 2px rgba(122,167,224,.6)}.ablock.lock{cursor:default;opacity:.65}
+.ablock.sel{border-color:#fff;box-shadow:0 0 0 2px rgba(122,167,224,.6)}.ablock.lock{cursor:default;opacity:.65}.ablock.ro{cursor:default}.ablock{text-shadow:0 1px 2px rgba(0,0,0,.45)}
+.alyr span.early{color:var(--accent)}button.del[disabled]{opacity:.4}
 .ablock.cut{border-left:2px dashed var(--accent)}
 .ablock .x{position:absolute;top:1px;right:2px;border:0;background:none;color:#fff;padding:0 4px;display:none;font-size:13px}.ablock:hover .x{display:block}
 .ablock.dropb{box-shadow:-5px 0 0 var(--accent)}
@@ -1464,10 +1468,15 @@ function soloArgs(){const rc=refChoice(),g=guideStem();if(solo==="ref")return [[
  if(solo==="refonly")return [["ref:"+rc.file],[rc.offset||0]];return [[solo],[0]]}
 // ---- Arrangements: section orders kept with the song, built like Planning Center's ----
 let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs=null, pcSeqMsg="", blockSel=null, arrBuild=null, dragData=null;
-function arrInit(){if(!arrs)arrs=JSON.parse(JSON.stringify((S.settings&&S.settings.arrangements)||[]));if(arrSel>=arrs.length)arrSel=Math.max(0,arrs.length-1)}
-function curArr(){return arrs[arrSel]||null}
+// the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
+function defaultArr(){return {name:S.folder,sequence:S.sections.map(s=>s.name),locked:true,default:true}}
+function arrInit(){if(!arrs)arrs=JSON.parse(JSON.stringify((S.settings&&S.settings.arrangements)||[]));if(arrSel>arrs.length)arrSel=arrs.length}
+function allArrs(){return [defaultArr(),...arrs]}
+function curArr(){return allArrs()[arrSel]||null}
+function isRO(a){return !!(a&&(a.locked||a.default))}
 function markArr(){arrDirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";draw()}
-function uniqueName(base){const have=new Set(arrs.map(a=>a.name.toLowerCase()));if(!have.has(base.toLowerCase()))return base;let n=2;while(have.has((base+" "+n).toLowerCase()))n++;return base+" "+n}
+function uniqueName(base){const have=new Set(allArrs().map(a=>a.name.toLowerCase()));base=base.slice(0,52);if(!have.has(base.toLowerCase()))return base;let n=2;while(have.has((base+" "+n).toLowerCase()))n++;return base+" "+n}
+function addArr(a){arrs.push(a);arrSel=arrs.length;blockSel=null;arrBuild=null;markArr()}
 // the song's sections, each name once (an arrangement picks the copies with the fewest cuts)
 function arrPalette(){const seen=new Map();S.sections.forEach(s=>{if(s.name&&!seen.has(s.name))seen.set(s.name,s.bars)});return [...seen].map(([name,bars])=>({name,bars}))}
 async function arrRelayout(){const a=curArr();const key=a?JSON.stringify(a.sequence):"";if(key===arrLayoutKey)return;arrLayoutKey=key;
@@ -1483,77 +1492,87 @@ async function loadPcSeqs(){pcSeqs=[];pcSeqMsg="Looking in Planning Center…";d
  pcSeqs=j;pcSeqMsg=j.length?"":"No arrangements with a sequence for this song in Planning Center.";draw()}
 async function buildArr(){const a=curArr();if(!a||!a.sequence.length)return;if(arrDirty&&!(await saveArrs()))return;
  arrBuild={msg:"Building "+a.name+"…"};draw();
- try{const r=await fetch("/api/arrangement/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a)});const j=await r.json();
+ try{const r=await fetch("/api/arrangement/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a.default?{default:true}:a)});const j=await r.json();
   arrBuild=r.ok?{msg:j.message,log:j.log,ok:true}:{msg:j.error,ok:false}}catch(e){arrBuild={msg:"Build failed: "+e.message,ok:false}}
  S=await (await fetch("/api/song")).json();draw()}
-function seqInsert(at,name){const a=curArr();a.sequence.splice(at,0,name);blockSel=at;markArr()}
-function seqRemove(i){const a=curArr();a.sequence.splice(i,1);blockSel=a.sequence.length?Math.min(i,a.sequence.length-1):null;markArr()}
-function seqMove(from,to,copy){const a=curArr();const name=a.sequence[from];
+function seqInsert(at,name){const a=curArr();if(isRO(a))return;a.sequence.splice(at,0,name);blockSel=at;markArr()}
+function seqRemove(i){const a=curArr();if(isRO(a))return;a.sequence.splice(i,1);blockSel=a.sequence.length?Math.min(i,a.sequence.length-1):null;markArr()}
+function seqMove(from,to,copy){const a=curArr();if(isRO(a))return;const name=a.sequence[from];
  if(copy){a.sequence.splice(to,0,name);blockSel=to}else{a.sequence.splice(from,1);if(to>from)to--;a.sequence.splice(to,0,name);blockSel=to}markArr()}
 function fmtTime(beats){const s=Math.round(beats*60/S.bpm);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
 function drawArrange(m){arrInit();arrRelayout();
  const side=$("div",{class:"card arrside"},$("div",{class:"cardhead"},$("h3",{text:"Arrangements"})));
  const list=$("div",{class:"arrlist"});
- arrs.forEach((a,i)=>list.append($("div",{class:"arritem"+(i===arrSel?" on":""),onclick:()=>{if(i===arrSel)return;arrSel=i;blockSel=null;arrBuild=null;draw()}},
-  $("span",{text:a.name}),$("small",{text:a.sequence.length+" sections"}))));
- list.append($("button",{class:"addarr",onclick:()=>{arrs.push({name:uniqueName("New arrangement"),sequence:[]});arrSel=arrs.length-1;blockSel=null;arrBuild=null;markArr()}},"+ New arrangement"));
- side.append(list,$("h4",{text:"From Planning Center"}));
+ allArrs().forEach((a,i)=>list.append($("div",{class:"arritem"+(i===arrSel?" on":""),onclick:()=>{if(i===arrSel)return;arrSel=i;blockSel=null;arrBuild=null;draw()}},
+  $("span",{text:(isRO(a)?"🔒 ":"")+a.name}),$("small",{text:a.default?"as imported":a.sequence.length+" sections"}))));
+ list.append($("button",{class:"addarr",onclick:()=>addArr({name:uniqueName("New arrangement"),sequence:[],locked:false})},"+ New custom arrangement"));
+ side.append(list,$("h4",{text:"Planning Center"}));
  const pcl=$("div",{class:"arrlist"});
- if(pcSeqs===null)pcl.append($("button",{onclick:loadPcSeqs,title:"Read this song's arrangements from Planning Center (read only)"},"Show Planning Center arrangements"));
+ if(pcSeqs===null)pcl.append($("button",{onclick:loadPcSeqs,title:"Read this song's arrangements from Planning Center (read only)"},"Import from Planning Center…"));
  else{if(pcSeqMsg)pcl.append($("small",{class:"lbl",text:pcSeqMsg}));
   pcSeqs.forEach(p=>pcl.append($("div",{class:"arritem pc",title:p.sequence.join(" · ")},$("span",{text:p.name}),
-   $("button",{class:"mini",title:"Make a copy here that you can change (Planning Center isn't changed)",onclick:()=>{
+   $("button",{class:"mini",title:"Add this arrangement here (Planning Center isn't changed)",onclick:()=>{
     const have=arrs.findIndex(a=>a.name.toLowerCase()===p.name.toLowerCase());
-    if(have>=0&&!confirm("Replace your “"+arrs[have].name+"” with Planning Center's sequence?"))return;
-    if(have>=0){arrs[have].sequence=[...p.sequence];arrSel=have}else{arrs.push({name:p.name,sequence:[...p.sequence]});arrSel=arrs.length-1}
-    blockSel=null;arrBuild=null;markArr()}},"Copy to edit"))))}
- side.append(pcl,$("p",{class:"lbl",style:"margin:8px 12px 12px",text:"The ProPresenter file has exactly these arrangements, plus the song as imported. Copy a Planning Center arrangement in to include it."}));
+    if(have>=0){if(arrs[have].locked){alert("“"+arrs[have].name+"” is read only. Unlock it to replace it, or duplicate it first.");return}
+     if(!confirm("Replace your “"+arrs[have].name+"” with Planning Center's sequence?"))return;
+     arrs[have].sequence=[...p.sequence];arrSel=have+1;blockSel=null;arrBuild=null;markArr()}
+    else addArr({name:uniqueName(p.name),sequence:[...p.sequence],locked:false})}},"Import"))));
+  pcl.append($("button",{class:"mini",style:"align-self:flex-start;margin-top:4px",onclick:()=>{pcSeqs=null;pcSeqMsg="";draw()}},"Close"))}
+ side.append(pcl,$("p",{class:"lbl",style:"margin:8px 12px 12px",text:"The ProPresenter file has exactly these arrangements. The first one is the song as it came from MultiTracks and can't be changed; duplicate it to start from it."}));
  const main=$("div",{class:"arrmain"});
  const a=curArr();
- if(!a){main.append($("p",{class:"empty",text:"No arrangements yet. Make one, or copy one from Planning Center to change it."}));m.append($("div",{class:"arrgrid"},side,main));return}
+ if(!a){m.append($("div",{class:"arrgrid"},side,main));return}
+ const ro=isRO(a);
  const L=arrLayout&&arrLayoutKey===JSON.stringify(a.sequence)?arrLayout:null;const N=S.numerator||4;
  const body=L&&L.blocks?L.blocks.filter(b=>!b.count_in):[];const ci=L&&L.blocks?L.blocks.find(b=>b.count_in):null;
  const stats=L&&L.beats?`${Math.round(L.beats/N)} bars · ${fmtTime(L.beats)} · ${L.cuts} cut${L.cuts===1?"":"s"}`:"";
- const name=$("input",{class:"txt arrname",value:a.name,"aria-label":"Arrangement name",onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=a.name;return}a.name=v;markArr()}});
+ const name=$("input",{class:"txt arrname",value:a.name,"aria-label":"Arrangement name",...(ro?{disabled:""}:{}),onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=a.name;return}a.name=v;markArr()}});
  main.append($("div",{class:"arrhead"},name,$("span",{class:"lbl",text:stats}),$("span",{style:"flex:1"}),
-  $("button",{class:"del",onclick:()=>{if(!confirm("Delete the “"+a.name+"” arrangement? (Sets already built from it stay.)"))return;arrs.splice(arrSel,1);arrSel=Math.max(0,arrSel-1);blockSel=null;arrBuild=null;markArr()}},"Delete"),
-  a.sequence.length&&S.template?$("button",{class:"primary",onclick:buildArr,title:"Save, then build “"+S.title+" - "+a.name+" vN.als” and its ProPresenter file in Tracks Builder"},"Save & build"):
+  $("button",{title:"Make an editable copy",onclick:()=>addArr({name:uniqueName(a.name+" copy"),sequence:[...a.sequence],locked:false})},"Duplicate"),
+  a.default?$("span",{class:"lbl",text:"🔒 Read only"}):
+   $("button",{title:a.locked?"Allow changes again":"Protect this arrangement from changes",onclick:()=>{a.locked=!a.locked;markArr()}},a.locked?"🔒 Unlock":"Lock"),
+  a.default?null:$("button",{class:"del",...(a.locked?{disabled:"",title:"Unlock it to delete"}:{}),onclick:()=>{if(!confirm("Delete the “"+a.name+"” arrangement? (Sets already built from it stay.)"))return;arrs.splice(arrSel-1,1);arrSel=Math.max(0,arrSel-1);blockSel=null;arrBuild=null;markArr()}},"Delete"),
+  a.sequence.length&&S.template?$("button",{class:"primary",onclick:buildArr,title:"Save, then build "+(a.default?"“"+S.title+" vN.als”":"“"+S.title+" - "+a.name+" vN.als”")+" and its ProPresenter file in Tracks Builder"},"Save & build"):
    $("button",{class:"primary",disabled:"",title:S.template?"Add some sections first":"No Template.als found, so it can't build"},"Save & build")));
  if(arrBuild){const d=$("details",{class:"buildline",style:"margin-bottom:10px"},$("summary",{class:arrBuild.ok===false?"warn":"",text:arrBuild.msg}));if(arrBuild.log)d.append($("pre",{class:"buildlog",text:arrBuild.log}));main.append(d)}
  // palette: click adds at the end (or after the selected block), drag to drop anywhere
- main.append($("div",{class:"lbl",text:"Song sections · click to add"+(blockSel!=null?" after the selected one":" at the end")+", or drag into the arrangement"}));
- main.append($("div",{class:"palette"},...arrPalette().map(p=>{const c=secColor(p.name);
+ if(ro)main.append($("p",{class:"lbl",text:a.default?"The song exactly as it came from MultiTracks. Duplicate it to make changes.":"Read only. Unlock it to make changes."}));
+ else main.append($("div",{class:"lbl",text:"Song sections · click to add"+(blockSel!=null?" after the selected one":" at the end")+", or drag into the arrangement"}));
+ if(!ro)main.append($("div",{class:"palette"},...arrPalette().map(p=>{const c=secColor(p.name);
   const b=$("button",{class:"pchip",draggable:"true",style:`border-left-color:${c}`,onclick:()=>seqInsert(blockSel!=null?blockSel+1:a.sequence.length,p.name),
    ondragstart:e=>{dragData={add:p.name};e.dataTransfer.effectAllowed="copy";e.dataTransfer.setData("text/plain",p.name)},ondragend:()=>{dragData=null;clearDrop()}},
    p.name,$("small",{text:p.bars+" bars"}));return b})));
  // the arrangement strip, sized by bars, with the lyric section each part plays under it
  const bars=i=>body[i]?(body[i].end-body[i].start)/N:((arrPalette().find(p=>p.name===a.sequence[i])||{}).bars||4);
- const row=$("div",{class:"arow"}),lyr=$("div",{class:"alyr"});
- if(ci){row.append($("div",{class:"ablock lock",style:`flex:${(ci.end-ci.start)/N} 1 0;background:#3a3f49`,title:"The count-in always comes first"},$("span",{text:"Count In"}),$("small",{text:(ci.end-ci.start)/N+" bars"})));lyr.append($("span",{style:`flex:${(ci.end-ci.start)/N} 1 0`}))}
+ const row=$("div",{class:"arow"}),lyr=$("div",{class:"alyr"}),gd=$("div",{class:"alyr"});const ra=S.text&&S.text.timing&&S.text.timing.read_ahead||0;
+ const nb=n=>n+" beat"+(n===1?"":"s");
+ if(ci){row.append($("div",{class:"ablock lock",style:`flex:${(ci.end-ci.start)/N} 1 0;background:#3a3f49`,title:"The count-in always comes first"},$("span",{text:"Count In"}),$("small",{text:(ci.end-ci.start)/N+" bars"})));lyr.append($("span",{style:`flex:${(ci.end-ci.start)/N} 1 0`}));gd.append($("span",{style:`flex:${(ci.end-ci.start)/N} 1 0`}))}
  a.sequence.forEach((n,i)=>{const b=body[i],prev=i?body[i-1]:ci;const cut=b&&prev&&Math.abs(prev.src_end-b.src_start)>1e-6;
   const from=b?"bar "+(b.src_start/N+1):"";
-  const el=$("div",{class:"ablock"+(blockSel===i?" sel":"")+(cut?" cut":""),draggable:"true","data-i":i,style:`flex:${bars(i)} 1 0;background:${secColor(n)}b3`,
-   title:(b?`${n} · ${bars(i)} bars, from bar ${b.src_start/N+1} of the song`:n)+(cut?` · cut (jumps from bar ${prev.src_end/N+1} to bar ${b.src_start/N+1})`:"")+"\nDrag to move · ⌥-drag to copy · Delete to remove",
-   onclick:e=>{e.stopPropagation();if(blockSel!==i){blockSel=i;draw()}},
+  const el=$("div",{class:"ablock"+(blockSel===i?" sel":"")+(cut?" cut":"")+(ro?" ro":""),...(ro?{}:{draggable:"true"}),"data-i":i,style:`flex:${bars(i)} 1 0;background:${secColor(n)}`,
+   title:(b?`${n} · ${bars(i)} bars, from bar ${b.src_start/N+1} of the song`:n)+(cut?` · cut (jumps from bar ${prev.src_end/N+1} to bar ${b.src_start/N+1})`:"")+(ro?"":"\nDrag to move · ⌥-drag to copy · Delete to remove"),
+   onclick:e=>{e.stopPropagation();if(!ro&&blockSel!==i){blockSel=i;draw()}},
    ondragstart:e=>{dragData={from:i,copy:e.altKey};e.dataTransfer.effectAllowed=e.altKey?"copy":"move";e.dataTransfer.setData("text/plain",n)},ondragend:()=>{dragData=null;clearDrop()}},
    $("span",{text:n}),$("small",{text:bars(i)+" bars"+(from?" · "+from:"")}),
-   $("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();seqRemove(i)}},"×"));
+   ...(ro?[]:[$("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();seqRemove(i)}},"×")]));
   row.append(el);
   const ln=b&&b.index!=null&&S.text?S.text.mapping[String(b.index)]:null;
-  lyr.append($("span",{style:`flex:${bars(i)} 1 0`,title:ln?"Lyrics: "+ln:"No lyrics",text:ln?ln.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()):"—"}))});
+  const early=cut&&ln&&ra;
+  lyr.append($("span",{style:`flex:${bars(i)} 1 0`,title:(ln?"Lyrics: "+ln:"No lyrics")+(early?` · its first slide shows ${nb(ra)} before the cut`:""),text:(ln?ln.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()):"—")+(early?` ◂${ra}`:"")}));
+  gd.append($("span",{class:cut?"early":"",style:`flex:${bars(i)} 1 0`,title:cut?`The Guide switches 1 bar early here, so it calls out ${n} before you get there`:"",text:cut?"◂ 1 bar":""}))});
  if(!a.sequence.length)row.append($("div",{class:"lbl",style:"padding:18px 6px",text:"Drag song sections here, or click them above."}));
- const strip=$("div",{class:"astrip",onclick:()=>{if(blockSel!=null){blockSel=null;draw()}},ondragover:e=>{if(!dragData)return;e.preventDefault();e.dataTransfer.dropEffect=dragData.add||dragData.copy||e.altKey?"copy":"move";showDrop(row,dropIndex(row,e.clientX))},
+ const strip=$("div",{class:"astrip",onclick:()=>{if(blockSel!=null){blockSel=null;draw()}},ondragover:e=>{if(!dragData||ro)return;e.preventDefault();e.dataTransfer.dropEffect=dragData.add||dragData.copy||e.altKey?"copy":"move";showDrop(row,dropIndex(row,e.clientX))},
   ondragleave:e=>{if(!strip.contains(e.relatedTarget))clearDrop()},
-  ondrop:e=>{e.preventDefault();const d=dragData;dragData=null;clearDrop();if(!d)return;const at=dropIndex(row,e.clientX);
-   if(d.add)seqInsert(at,d.add);else seqMove(d.from,at,d.copy||e.altKey)}},row,$("div",{class:"alyrlbl lbl",text:"Lyrics"}),lyr);
- main.append($("div",{class:"lbl",style:"margin-top:4px",text:"Arrangement · drag to reorder · ⌥-drag to copy · Delete removes the selected part"}),strip);
+  ondrop:e=>{e.preventDefault();if(ro)return;const d=dragData;dragData=null;clearDrop();if(!d)return;const at=dropIndex(row,e.clientX);
+   if(d.add)seqInsert(at,d.add);else seqMove(d.from,at,d.copy||e.altKey)}},row,$("div",{class:"alyrlbl lbl",text:"Guide · switches early at each cut"}),gd,$("div",{class:"alyrlbl lbl",text:"Lyrics"+(ra?" · first slide of a cut section shows "+nb(ra)+" early (set on the Lyrics tab)":"")}),lyr);
+ main.append($("div",{class:"lbl",style:"margin-top:4px",text:ro?"Arrangement":"Arrangement · drag to reorder · ⌥-drag to copy · Delete removes the selected part"}),strip);
  if(L&&L.error)main.append($("div",{class:"warnbox",text:L.error}));
- else if(body.length)main.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut). The Guide switches a bar early at every cut, and lyrics follow their sections."}));
+ else if(body.length)main.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut). Where it cuts, the Guide switches a bar early and lyric slides show a beat or two early, so everyone is ready."}));
  m.append($("div",{class:"arrgrid"},side,main))}
 function dropIndex(row,x){const els=[...row.querySelectorAll(".ablock[data-i]")];for(const el of els){const r=el.getBoundingClientRect();if(x<r.left+r.width/2)return +el.dataset.i}return els.length}
 function clearDrop(){document.querySelectorAll(".dropb").forEach(e=>e.classList.remove("dropb"));document.querySelectorAll(".dropend").forEach(e=>e.classList.remove("dropend"))}
 function showDrop(row,at){clearDrop();const el=row.querySelector(`.ablock[data-i="${at}"]`);if(el)el.classList.add("dropb");else row.classList.add("dropend")}
-document.addEventListener("keydown",e=>{if(tab!=="arrange"||blockSel==null||/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)||e.metaKey||e.ctrlKey)return;
+document.addEventListener("keydown",e=>{if(tab!=="arrange"||blockSel==null||isRO(curArr())||/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)||e.metaKey||e.ctrlKey)return;
  if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();seqRemove(blockSel)}
  else if(e.key==="Escape"){blockSel=null;draw()}
  else if((e.key==="ArrowLeft"||e.key==="ArrowRight")&&e.altKey){e.preventDefault();const to=blockSel+(e.key==="ArrowLeft"?-1:2);if(to>=0&&to<=curArr().sequence.length)seqMove(blockSel,to,false)}});
