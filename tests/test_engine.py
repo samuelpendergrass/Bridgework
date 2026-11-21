@@ -2,7 +2,10 @@
 import gzip
 from pathlib import Path
 
+import pytest
+
 from tracksbuilder import als, lyrics
+from tracksbuilder import song_import as si
 from tracksbuilder.propresenter import Slide, read_presentation
 from tracksbuilder.protobuf import parse
 from tracksbuilder.rtf import rtf_to_text
@@ -496,3 +499,39 @@ def test_saved_routing_overrides_rules(tmp_path: Path):
     assert [(s.aux, s.check) for s in song.stems] == [("Rhythm Electric", False), ("Bass Synth", False)]
     si.route(song, {"EG 1": None})          # a command-line override still wins
     assert song.stems[0].aux is None
+
+
+def _aiff(path: Path, frames: list, rate: int = 44100) -> None:
+    """A tiny 16-bit mono AIFF (big-endian), written by hand."""
+    import struct
+    pcm = b"".join(struct.pack(">h", v) for v in frames)
+    exp, mant = 16383 + 15, rate << 48          # rate as an 80-bit extended float
+    while not mant >> 63:
+        mant <<= 1
+        exp -= 1
+    comm = struct.pack(">hIh", 1, len(frames), 16) + struct.pack(">HQ", exp, mant)
+    ssnd = struct.pack(">II", 0, 0) + pcm
+    body = b"AIFF" + b"COMM" + struct.pack(">I", len(comm)) + comm + b"SSND" + struct.pack(">I", len(ssnd)) + ssnd
+    path.write_bytes(b"FORM" + struct.pack(">I", len(body)) + body)
+
+
+def test_aiff_reference_reads_and_plays_as_wav(tmp_path: Path):
+    import io
+    import wave
+    from tracksbuilder import editor
+    path = tmp_path / "ref.aif"
+    _aiff(path, [0, 1000, -1000, 32767], 48000)
+    assert si.audio_info(path) == (4, 48000)
+    with wave.open(io.BytesIO(editor.aiff_as_wav(path))) as w:
+        assert (w.getnframes(), w.getframerate(), w.getsampwidth()) == (4, 48000, 2)
+        assert w.readframes(4) == b"".join(v.to_bytes(2, "little", signed=True) for v in [0, 1000, -1000, 32767])
+
+
+def test_uploaded_reference_never_overwrites(tmp_path: Path):
+    from tracksbuilder import editor
+    a = editor.save_reference(tmp_path, "../My Song.wav", b"one")
+    b = editor.save_reference(tmp_path, "My Song.wav", b"two")
+    assert a.parent == b.parent == tmp_path / "Tracks Builder" / "Reference"
+    assert (a.name, b.name, a.read_bytes()) == ("My Song.wav", "My Song 2.wav", b"one")
+    with pytest.raises(ValueError):
+        editor.save_reference(tmp_path, "notes.txt", b"x")

@@ -517,12 +517,12 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
 
     ref = reference_stem(song)
     if ref is not None:
-        stem, rel, off = ref
+        stem, rel, off, ref_name, ref_aux = ref
         body = ids.renumber(_skeleton("audio_track.xml"))
         body = _set_track_id(body, ids.track())
-        body = _set_name(body, "Reference")
+        body = _set_name(body, ref_name)
         body = _into_group(body, group_id)
-        body = _set_sends(body, None)
+        body = _set_sends(body, ref_aux)
         clip = _audio_clip(stem, song, clip_id, Placement("Reference", 0.0, song.length, 0.0),
                            location=FileLocation(rel), audio_offset=off)
         clip_id += 1
@@ -543,21 +543,53 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
     return ids.finish(xml)
 
 
+def audio_info(path: Path):
+    """(frames, sample rate) of a WAV or AIFF file; raises ValueError otherwise."""
+    path = Path(path)
+    if path.suffix.lower() in (".aif", ".aiff"):
+        import struct
+        data = path.read_bytes()[:1 << 16]
+        if data[:4] != b"FORM" or data[8:12] not in (b"AIFF", b"AIFC"):
+            raise ValueError("not an AIFF file")
+        i = 12
+        while i + 8 <= len(data):
+            cid, size = data[i:i + 4], struct.unpack(">I", data[i + 4:i + 8])[0]
+            if cid == b"COMM":
+                _, frames, _ = struct.unpack(">hIh", data[i + 8:i + 16])
+                exp, mant = struct.unpack(">HQ", data[i + 16:i + 26])   # 80-bit extended rate
+                rate = mant * 2.0 ** ((exp & 0x7FFF) - 16383 - 63)
+                return frames, int(round(rate))
+            i += 8 + size + (size & 1)
+        raise ValueError("no COMM chunk")
+    try:
+        with wave.open(str(path)) as w:
+            return w.getnframes(), w.getframerate()
+    except (wave.Error, EOFError) as e:
+        raise ValueError(str(e))
+
+
+IN_SET = (".wav", ".aif", ".aiff")
+
+
 def reference_stem(song: Song):
     """The song's reference recording for the Live set, if one is chosen in the
-    song editor and its length can be read (WAV): (stem, project path, offset)."""
+    song editor and its length can be read (WAV or AIFF):
+    (stem, project path, offset, track name, aux)."""
     ref = load_settings(song.folder).get("reference") or {}
     if not ref.get("file") or not ref.get("in_set", True):
         return None
     path = Path(song.folder) / ref["file"]
+    if path.suffix.lower() not in IN_SET:
+        song.notes.append(f"reference {ref['file']} isn't WAV or AIFF; not added to the set")
+        return None
     try:
-        with wave.open(str(path)) as w:
-            frames, rate = w.getnframes(), w.getframerate()
-    except (OSError, wave.Error, EOFError):
-        song.notes.append(f"reference {ref['file']} isn't a WAV file Tracks Builder can read; not added to the set")
+        frames, rate = audio_info(path)
+    except (OSError, ValueError):
+        song.notes.append(f"couldn't read the reference {ref['file']}; not added to the set")
         return None
     st = Stem("Reference", path.name, frames, rate, path.stat().st_size, None)
-    return st, Path(ref["file"]).as_posix(), float(ref.get("offset") or 0.0)
+    aux = ref.get("aux") if ref.get("aux") in AUXES else None
+    return st, Path(ref["file"]).as_posix(), float(ref.get("offset") or 0.0), (ref.get("name") or "Reference").strip() or "Reference", aux
 
 
 def output_path(song: Song) -> Path:

@@ -74,6 +74,77 @@ def peaks(path: Path, buckets: int = 400) -> list:
     return out
 
 
+def aiff_as_wav(path: Path) -> bytes:
+    """An uncompressed AIFF as WAV bytes, for browsers that can't play AIFF (Chrome)."""
+    import io
+    import struct
+    import wave
+    data = Path(path).read_bytes()
+    if data[:4] != b"FORM" or data[8:12] not in (b"AIFF", b"AIFC"):
+        raise ValueError("not an AIFF file")
+    i, comm, ssnd = 12, None, None
+    while i + 8 <= len(data):
+        cid, size = data[i:i + 4], struct.unpack(">I", data[i + 4:i + 8])[0]
+        if cid == b"COMM":
+            comm = data[i + 8:i + 8 + size]
+        elif cid == b"SSND":
+            off = struct.unpack(">I", data[i + 8:i + 12])[0]
+            ssnd = data[i + 16 + off:i + 8 + size]
+        i += 8 + size + (size & 1)
+    if comm is None or ssnd is None:
+        raise ValueError("AIFF file without audio")
+    ch, frames, bits = struct.unpack(">hIh", comm[:8])
+    exp, mant = struct.unpack(">HQ", comm[8:18])
+    rate = int(round(mant * 2.0 ** ((exp & 0x7FFF) - 16383 - 63)))
+    kind = comm[18:22] if data[8:12] == b"AIFC" else b"NONE"
+    width = (bits + 7) // 8
+    if kind not in (b"NONE", b"sowt", b"twos") or width not in (2, 3, 4):
+        raise ValueError("compressed AIFF isn't supported")
+    pcm = bytearray(ssnd[:frames * ch * width])
+    if kind != b"sowt":                       # big-endian samples -> little-endian
+        for k in range(width):
+            pcm[k::width] = ssnd[width - 1 - k:len(pcm):width]
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(ch)
+        w.setsampwidth(width)
+        w.setframerate(rate)
+        w.writeframes(bytes(pcm))
+    return out.getvalue()
+
+
+def rule_label(name: str, settings: dict) -> str:
+    """Why a stem goes where it goes, in words: set by hand, or the name rule that matched."""
+    if name in (settings.get("routes") or {}):
+        return "set by hand"
+    for pattern, aux, _ in si.RULES:
+        m = re.search(pattern, name, re.I)
+        if m:
+            word = m.group(0).strip() or pattern
+            return f'name has "{word}"' + ("" if aux else " · played live")
+    return "no rule matched · not routed"
+
+
+def template_for(song_folder: Path) -> Path:
+    return Path(song_folder).parent.parent / "Template" / "Template.als"
+
+
+def save_reference(song_folder: Path, name: str, data: bytes) -> Path:
+    """Copy an uploaded recording into the song's Tracks Builder/Reference folder
+    (never over an existing file)."""
+    base = re.sub(r"[^\w .()&'-]+", "_", Path(name).name).strip(" .") or "Reference"
+    stem, suffix = Path(base).stem, Path(base).suffix.lower()
+    if suffix not in AUDIO:
+        raise ValueError(f"{name} isn't a .wav, .aif or .mp3 file")
+    folder = Path(song_folder) / si.OUTPUT_FOLDER / "Reference"
+    folder.mkdir(parents=True, exist_ok=True)
+    out, n = folder / f"{stem}{suffix}", 2
+    while out.exists():
+        out, n = folder / f"{stem} {n}{suffix}", n + 1
+    out.write_bytes(data)
+    return out
+
+
 def song_payload(song: si.Song) -> dict:
     text = lt.load(song)
     secs = [{"index": i, "name": n, "bar": a / song.numerator + 1, "bars": (b - a) / song.numerator,
@@ -84,11 +155,14 @@ def song_payload(song: si.Song) -> dict:
     stems = [{"name": f"Reference: {f.stem}", "file": "ref:" + str(f.relative_to(song.folder)), "reference": True}
              for f in references(Path(song.folder))]
     stems += [{"name": st.name, "file": st.file, "aux": st.aux, "check": st.check,
-               "rule": next((pat for pat, aux, _ in si.RULES if re.search(pat, st.name, re.I)), "")} for st in song.stems]
+               "rule": rule_label(st.name, settings)} for st in song.stems]
+    template = template_for(Path(song.folder))
     return {"title": song.title, "key": song.key, "bpm": song.bpm, "numerator": song.numerator,
             "length": song.length, "sections": secs, "stems": stems, "auxes": si.AUXES,
             "settings": settings, "folder": Path(song.folder).name,
-            "builds": sorted(p.name for p in (Path(song.folder) / si.OUTPUT_FOLDER).glob("*.als")),
+            "template": template.name if template.exists() else None,
+            "builds": [p.name for p in sorted((Path(song.folder) / si.OUTPUT_FOLDER).glob("*.als"),
+                                               key=lambda p: p.stat().st_mtime)],
             "text": None if text is None else {"source": text.source, "edited": text.edited, "mapping": text.mapping,
                                                "blocks": [b.__dict__ for b in text.blocks],
                                                "timing": text.timing}}
@@ -164,8 +238,12 @@ def make_handler(song_folder: Path):
                         f = song_folder / "MultiTracks" / name if name in {st.file for st in song().stems} else None
                     if f is None or not f.is_file():
                         return self._send(404, {"error": "no such audio"})
-                    kind = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aif": "audio/aiff",
-                            ".aiff": "audio/aiff"}.get(f.suffix.lower(), "audio/wav")
+                    if f.suffix.lower() in (".aif", ".aiff"):
+                        try:
+                            return self._send(200, aiff_as_wav(f), "audio/wav")
+                        except ValueError as e:
+                            return self._send(415, {"error": f"{f.name}: {e}"})
+                    kind = {".mp3": "audio/mpeg", ".m4a": "audio/mp4"}.get(f.suffix.lower(), "audio/wav")
                     return self._send(200, f.read_bytes(), kind)
                 if path == "/api/peaks":
                     name = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query)).get("file", "")
@@ -182,6 +260,22 @@ def make_handler(song_folder: Path):
             path = urllib.parse.urlsplit(self.path).path
             if self.headers.get("Origin", "").split("//")[-1] not in ("", self.headers.get("Host")):
                 return self._send(403, {"error": "refused"})
+            if path == "/api/reference/upload":
+                size = int(self.headers.get("Content-Length", 0))
+                if not 0 < size <= 1 << 30:
+                    return self._send(400, {"error": "That file is empty or too big."})
+                name = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query)).get("name", "")
+                try:
+                    out = save_reference(song_folder, name, self.rfile.read(size))
+                except (ValueError, OSError) as e:
+                    return self._send(400, {"error": str(e)})
+                cur = si.load_settings(song_folder)
+                old = cur.get("reference") or {}
+                cur["reference"] = {"file": str(out.relative_to(song_folder)), "offset": 0.0,
+                                    "in_set": out.suffix.lower() in si.IN_SET,
+                                    "name": old.get("name") or "Reference", "aux": old.get("aux")}
+                si.save_settings(song_folder, cur)
+                return self._send(200, song_payload(song()))
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 s = song()
@@ -209,13 +303,15 @@ def make_handler(song_folder: Path):
                     ref = body.get("reference") or {}
                     refs = {str(f.relative_to(song_folder)) for f in references(song_folder)}
                     cur["reference"] = ({"file": ref["file"], "offset": float(ref.get("offset") or 0),
-                                         "in_set": bool(ref.get("in_set", True))}
+                                         "in_set": bool(ref.get("in_set", True)),
+                                         "name": str(ref.get("name") or "Reference")[:60],
+                                         "aux": ref.get("aux") if ref.get("aux") in si.AUXES else None}
                                         if ref.get("file") in refs else {})
                     si.save_settings(song_folder, cur)
                     return self._send(200, {"saved": True})
                 if path == "/api/build":
                     from .cli import build_song
-                    template = song_folder.parent.parent / "Template" / "Template.als"
+                    template = template_for(song_folder)
                     if not template.exists():
                         return self._send(400, {"error": f"No template at {template}"})
                     import contextlib
@@ -334,7 +430,14 @@ button.solo{width:40px;height:32px;padding:0}button.solo.on{background:var(--acc
 .timeline{position:relative;height:18px}.tsecb{position:absolute;top:0;height:18px;border-radius:3px;font-size:10px;font-weight:600;color:#fff;padding:2px 4px;overflow:hidden;white-space:nowrap;box-sizing:border-box;border-right:1px solid var(--panel2)}
 .tlwrap{position:relative}.tlwrap .timeline{cursor:pointer}.tltime{position:absolute;right:0;top:20px}
 .rrow.rhead{position:sticky;top:44px;z-index:3;height:44px}.wavebox{cursor:pointer}
-.refbody{display:grid;grid-template-columns:140px 1fr;gap:10px 12px;align-items:center;padding:12px 14px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.refbody{display:flex;flex-wrap:wrap;gap:18px;padding:12px 14px}.refleft{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.refright{flex:0 0 330px;display:grid;grid-template-columns:90px 1fr;gap:8px 10px;align-items:center;align-content:start}
+.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
+.refcard.drop{border-color:var(--accent);background:#23211c}button.addref{border-style:dashed}
+.txt{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 7px;font:inherit;font-size:13px;width:100%}
+.row.nowrap{flex-wrap:nowrap;white-space:nowrap}.seg.small button{padding:3px 9px;font-size:12px}.refleft select.aux{width:auto;max-width:420px}.rrow.refrow{background:#1f1d19}
+.chips{align-items:center;flex-wrap:wrap}.chipinfo.warn b{color:#e0b062}.buildline{font-size:13px;max-width:560px}.buildline summary{cursor:pointer;color:var(--text)}
+.buildline summary.warn{color:#e0b062}.buildline summary.nolog{list-style:none;cursor:default}.buildline .buildlog{margin:6px 0 0;max-height:300px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .buildlog{margin:0 14px 14px;color:var(--dim);font-size:12px;white-space:pre-wrap;max-height:240px;overflow:auto}.buildlog:empty{display:none}
 .tapbar{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .tapbar .pos{font:600 22px/1 ui-monospace,Menlo,monospace;min-width:90px;color:var(--accent)}
@@ -448,7 +551,8 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
   lyr?$("div",{class:"seg"},...["1 Line","2 Line"].map(v=>$("button",{class:v===ver?"on":"",onclick:()=>{ver=v;draw()}},v))):"",
   lyr?importMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Tracks Builder folder"},"Export to ProPresenter"):"",
   $("span",{class:"status",id:"status",text:(dirty||settingsDirty)?"Unsaved changes":""}),
-  $("button",{class:"primary",onclick:()=>lyr?save():saveSettings()},"Save")));
+  $("button",{class:tab==="stems"?"":"primary",onclick:()=>lyr?save():saveSettings()},"Save"),
+  tab==="stems"?$("button",{class:"primary",onclick:buildSong,title:"Save, then build the song straight through into its Tracks Builder folder"},"Save & build"):""));
  m.append($("div",{class:"tabs"},...[["stems","Stems & routing"],["lyrics","Lyrics"],["custom","Custom tracks"],["arrange","Arrangements"]].map(([k,l])=>
   $("span",{class:tab===k?"on":"",onclick:()=>{if(k===tab)return;stop();stopSolo();solo=null;tab=k;draw()}},l))))}
 function draw(){const m=document.getElementById("main");const y=m.scrollTop;
@@ -592,7 +696,7 @@ let tab="stems", peaksCache={}, solo=null, soloBuf={}, soloPlay=null, scrubBeats
 const SECTION_COLORS={verse:"#3375C6",chorus:"#BB274F",bridge:"#6C12C4",prechorus:"#BC3988",tag:"#BB3A33",intro:"#B1A840",ending:"#978F37",outro:"#7D762C",interlude:"#56B158",vamp:"#56B158",turnaround:"#56B158",refrain:"#CC298B",instrumental:"#56B158"};
 function secColor(n){const k=n.toLowerCase().replace(/pre[\s-]*chorus/,"prechorus").replace(/[^a-z]/g,"");for(const w in SECTION_COLORS)if(k.startsWith(w))return SECTION_COLORS[w];return "#4a505c"}
 function markSettings(){settingsDirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes"}
-function auxSelect(s){const sel=$("select",{class:"aux"+(s.aux?"":" off"),onchange:e=>{s.aux=e.target.value||null;s.check=false;
+function auxSelect(s){const sel=$("select",{class:"aux"+(s.aux?"":" off"),onchange:e=>{s.aux=e.target.value||null;s.check=false;s.rule="set by hand";
   S.settings.routes=S.settings.routes||{};S.settings.routes[s.name]=s.aux;markSettings();drawStems()}},
   $("option",{value:"",text:"Not routed"}),...S.auxes.map((a,i)=>{const o=$("option",{value:a,text:(i+1)+" · "+a});if(a===s.aux)o.selected=true;return o}));return sel}
 async function loadPeaks(s,canvas){if(!peaksCache[s.file]){peaksCache[s.file]=fetch("/api/peaks?file="+encodeURIComponent(s.file)).then(r=>r.json())}
@@ -603,19 +707,98 @@ function stemTime(){if(!soloPlay)return scrubBeats;const t=soloPlay.offset+(AC.c
 function stopSolo(){if(soloPlay){scrubBeats=stemTime();soloPlay.srcs.forEach(x=>{try{x.stop()}catch(e){}});soloPlay=null}}
 async function playStems(files,offsets){stopSolo();if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
  const st=document.getElementById("status");const bufs=[];
- for(const f of files){if(!soloBuf[f]){st.textContent="Loading "+f.replace(/^ref:/,"")+"…";const r=await fetch("/audio?file="+encodeURIComponent(f));soloBuf[f]=await AC.decodeAudioData(await r.arrayBuffer())}bufs.push(soloBuf[f])}
+ if(AC.state==="suspended")AC.resume();
+ for(const f of files){if(!soloBuf[f])st.textContent="Loading "+f.replace(/^ref:(Tracks Builder\/Reference\/)?/,"")+"…";bufs.push(await getBuf(f))}
  st.textContent=settingsDirty?"Unsaved changes":"";
  const off=scrubBeats*60/S.bpm,at=AC.currentTime+0.05;
  const srcs=bufs.map((b,i)=>{const x=AC.createBufferSource();x.buffer=b;x.connect(AC.destination);const o=off+(offsets[i]||0);if(o>=0)x.start(at,o);else x.start(at-o,0);return x});
  soloPlay={srcs,at,offset:off};if(tab==="stems")updateSoloButtons();stemTick()}
-function stemTick(){const ph=document.querySelectorAll(".playhead"),b=stemTime(),L=S.length||1;ph.forEach(p=>p.style.left=(100*b/L)+"%");
+function stemTick(){const ph=document.querySelectorAll(".playhead"),b=stemTime(),L=S.length||1,sec=b*60/S.bpm;
+ ph.forEach(p=>{if(p.dataset.t0!=null){const a=+p.dataset.t0,z=+p.dataset.t1,f=(sec-a)/(z-a);p.style.left=(100*f)+"%";p.style.display=f<0||f>1?"none":""}else p.style.left=(100*b/L)+"%"});
  const t=document.getElementById("stemtime");if(t)t.textContent=fmt(Math.floor(b));
  if(soloPlay)requestAnimationFrame(stemTick)}
 function refChoice(){return S.settings.reference||{}}
+const IN_SET=/\.(wav|aiff?)$/i;
+let lastBuild=null, refZoom="start", bufP={};
+function getBuf(f){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
+ if(!bufP[f])bufP[f]=fetch("/audio?file="+encodeURIComponent(f)).then(r=>{if(!r.ok)throw new Error("can't load "+f);return r.arrayBuffer()}).then(x=>AC.decodeAudioData(x)).then(b=>soloBuf[f]=b);
+ return bufP[f]}
+function guideStem(){return S.stems.find(s=>!s.reference&&/guide/i.test(s.name))}
+function refLabel(){return (refChoice().name||"Reference").trim()||"Reference"}
+// the span (seconds of song time) the reference lanes show
+function laneSpan(){const spb=60/S.bpm,n=S.numerator||4,L=S.length*spb;if(refZoom==="whole")return [0,L];
+ const first=S.sections[0];const t0=Math.max(0,((first?first.start:0)-n)*spb);return [t0,Math.min(L,t0+12*n*spb)]}
+// draw a waveform of buf onto canvas: song time t is file time t+off
+function drawLane(cv,buf,off,t0,t1,color,bars){const c=cv.getContext("2d"),w=cv.width,h=cv.height;c.clearRect(0,0,w,h);
+ if(bars){const spb=60/S.bpm,n=S.numerator||4;c.fillStyle="#2d3238";for(let b=Math.ceil(t0/(spb*n));b*spb*n<=t1;b++){const x=(b*spb*n-t0)/(t1-t0)*w;c.fillRect(Math.round(x),0,1,h)}}
+ if(!buf)return;const d=buf.getChannelData(0),sr=buf.sampleRate,vals=new Float32Array(w);let top=0;
+ for(let i=0;i<w;i++){const a=Math.floor((t0+(t1-t0)*i/w+off)*sr),z=Math.floor((t0+(t1-t0)*(i+1)/w+off)*sr);
+  let m=0;const st=Math.max(1,Math.floor((z-a)/2000));for(let k=Math.max(0,a);k<Math.min(d.length,z);k+=st){const v=Math.abs(d[k]);if(v>m)m=v}vals[i]=m;if(m>top)top=m}
+ c.fillStyle=color;for(let i=0;i<w;i++){const bh=Math.max(vals[i]>0?1:0,vals[i]/(top||1)*h*0.9);c.fillRect(i,(h-bh)/2,1,bh)}}
+function drawRefCanvases(){const rc=refChoice();if(!rc.file)return;const g=guideStem(),[t0,t1]=laneSpan();
+ document.querySelectorAll("canvas[data-lane]").forEach(cv=>{const k=cv.dataset.lane;
+  if(k==="guide"&&g)getBuf(g.file).then(b=>drawLane(cv,b,0,t0,t1,"#6f7c91",true)).catch(()=>{});
+  if(k==="ref")getBuf("ref:"+rc.file).then(b=>{drawLane(cv,b,rc.offset||0,t0,t1,"#e0a84f",true);refInfo(b)}).catch(e=>{const i=document.getElementById("refinfo");if(i)i.textContent=e.message});
+  if(k==="row")getBuf("ref:"+rc.file).then(b=>drawLane(cv,b,rc.offset||0,0,S.length*60/S.bpm,solo==="refonly"?"#e0a84f":(rc.aux?"#6f7c91":"#4a505c"),false)).catch(()=>{})})}
+function refInfo(b){const i=document.getElementById("refinfo");if(!i)return;const rc=refChoice(),ext=(rc.file.split(".").pop()||"").toUpperCase(),t=Math.round(b.duration);
+ i.textContent=ext+" · "+Math.floor(t/60)+":"+String(t%60).padStart(2,"0")}
+function setRef(patch,redraw){S.settings.reference={...refChoice(),...patch};markSettings();
+ if(redraw)drawStems();else{const o=document.getElementById("refoff");if(o)o.value=refChoice().offset||0;
+  const t=document.getElementById("offtext");if(t)t.textContent=offText();drawRefCanvases();
+  if(soloPlay&&(solo==="ref"||solo==="refonly")){const args=soloArgs();stopSolo();playStems(...args)}}}
+function offText(){const o=refChoice().offset||0;return o?(o>0?"Your file's music starts "+o.toFixed(3)+" s in":"Your file starts "+(-o).toFixed(3)+" s into the song"):"Lined up at the start of the file"}
+async function uploadRef(file){if(!file)return;const st=document.getElementById("status");
+ if(!/\.(wav|aiff?|mp3|m4a)$/i.test(file.name)){alert(file.name+" isn't a .wav, .aif or .mp3 file");return}
+ if(settingsDirty)await saveSettings();st.textContent="Copying "+file.name+" into the song's folder…";
+ const r=await fetch("/api/reference/upload?name="+encodeURIComponent(file.name),{method:"POST",body:file});const j=await r.json();
+ if(!r.ok){st.textContent="";alert(j.error);return}S=j;st.textContent="Added "+file.name;drawStems()}
+function refAuxSelect(){const rc=refChoice();const sel=$("select",{class:"aux"+(rc.aux?"":" off"),onchange:e=>setRef({aux:e.target.value||null},true)},
+ $("option",{value:"",text:"Not routed"}),...S.auxes.map((a,i)=>{const o=$("option",{value:a,text:(i+1)+" · "+a});if(a===rc.aux)o.selected=true;return o}));return sel}
+function laneBox(kind){const [t0,t1]=laneSpan(),L=S.length||1,spb=60/S.bpm;const box=$("div",{class:"wavebox lane"},$("canvas",{width:1000,height:36,class:"wave","data-lane":kind}),
+  $("div",{class:"playhead lanehead","data-t0":t0,"data-t1":t1}));
+ box.onclick=e=>{const r=box.getBoundingClientRect();seek((t0+(t1-t0)*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)))/spb)};box.title="Click to move the playhead here";return box}
+function refCard(){const refs=S.stems.filter(s=>s.reference),rc=refChoice();
+ const fileIn=$("input",{type:"file",accept:".wav,.aif,.aiff,.mp3,.m4a",style:"display:none",onchange:e=>uploadRef(e.target.files[0])});
+ const card=$("div",{class:"card refcard"},$("div",{class:"cardhead"},$("h3",{text:"Reference track"}),
+  $("span",{class:"lbl",text:"A recording of the song, lined up with the stems · drop a file here or"}),$("span",{style:"flex:1"}),
+  fileIn,$("button",{class:"addref",onclick:()=>fileIn.click()},"+ Add .wav, .aif or .mp3")));
+ card.ondragover=e=>{e.preventDefault();card.classList.add("drop")};card.ondragleave=()=>card.classList.remove("drop");
+ card.ondrop=e=>{e.preventDefault();card.classList.remove("drop");uploadRef(e.dataTransfer.files[0])};
+ if(!refs.length){card.append($("div",{class:"lbl",style:"padding:14px",text:"No reference yet. Add the album or live recording you're matching; it's copied into Tracks Builder/Reference in the song's folder."}));return card}
+ const left=$("div",{class:"refleft"}),right=$("div",{class:"refright"});
+ const pick=$("select",{class:"aux",onchange:e=>{const f=e.target.value;if(!f){S.settings.reference={};markSettings();drawStems();return}
+   setRef({file:f,offset:0,in_set:IN_SET.test(f)},true)}},
+  $("option",{value:"",text:"No reference"}),...refs.map(r=>{const f=r.file.slice(4);const o=$("option",{value:f,text:f.replace(/^Tracks Builder\/Reference\//,"")});if(rc.file===f)o.selected=true;return o}));
+ left.append($("div",{class:"row"},pick,$("span",{class:"lbl",id:"refinfo",text:rc.file?"Loading…":""})));
+ if(rc.file){const g=guideStem();
+  left.append($("div",{class:"lanes"},$("span",{class:"lbl",text:g?"Guide":"(no Guide stem)"}),laneBox("guide"),$("span",{class:"lbl",text:"Your file"}),laneBox("ref"),
+   $("span",{}),$("div",{class:"row"},$("div",{class:"seg small"},...[["start","Start (12 bars)"],["whole","Whole song"]].map(([k,l])=>$("button",{class:refZoom===k?"on":"",onclick:()=>{refZoom=k;drawStems()}},l))),
+    $("span",{class:"lbl",id:"offtext",text:offText()}))));
+  const off=$("input",{type:"number",step:"0.001",class:"num",id:"refoff",value:rc.offset||0,onchange:e=>setRef({offset:parseFloat(e.target.value)||0})});
+  const nud=d=>$("button",{onclick:()=>setRef({offset:Math.round(((refChoice().offset||0)+d)*1000)/1000})},(d>0?"+":"−")+Math.abs(d));
+  const listen=$("button",{class:"solo-ref",onclick:()=>{if(soloPlay&&solo==="ref"){stopSolo();solo=null;updateSoloButtons();return}
+    solo="ref";playStems(...soloArgs())}},soloPlay&&solo==="ref"?"❚❚ Stop":"▶ Listen with the Guide");
+  left.append($("div",{class:"row"},$("span",{class:"lbl",text:"Start offset (s)"}),off,nud(-0.1),nud(-0.01),nud(0.01),nud(0.1),listen),
+   $("div",{class:"lbl",text:"Nudge until the two sound like one recording. + means the music starts later in your file."}));
+  const name=$("input",{class:"txt",value:refLabel(),onchange:e=>setRef({name:e.target.value.trim()||"Reference"},true)});
+  const can=IN_SET.test(rc.file);const cb=$("input",{type:"checkbox"});cb.checked=can&&rc.in_set!==false;cb.disabled=!can;cb.onchange=()=>setRef({in_set:cb.checked});
+  right.append($("label",{class:"lbl",text:"Track name"}),name,$("label",{class:"lbl",text:"Send to aux"}),refAuxSelect(),
+   $("label",{class:"lbl",text:"Live set"}),$("label",{class:"row nowrap"},cb,$("span",{text:"Add it to the song's set"})),
+   $("span",{}),$("span",{class:"lbl"+(can?"":" warn"),text:can?"Lined up with the stems, in the Tracks Builder group":"MP3 and M4A are for listening and tapping only. Add a WAV or AIFF to put it in the set."}))}
+ card.append($("div",{class:"refbody"},left,right));return card}
+function buildLine(){const d=$("details",{class:"buildline",id:"buildline"});
+ if(lastBuild){d.append($("summary",{class:lastBuild.ok===false?"warn":"",text:lastBuild.msg}));if(lastBuild.log)d.append($("pre",{class:"buildlog",text:lastBuild.log}))}
+ else d.append($("summary",{class:"lbl nolog",text:S.builds&&S.builds.length?"Last built: "+S.builds[S.builds.length-1]:"Not built yet",title:(S.builds||[]).join("\n")}));return d}
+async function buildSong(){if(soloPlay){stopSolo();solo=null}await saveSettings();lastBuild={msg:"Building…"};const old=document.getElementById("buildline");if(old)old.replaceWith(buildLine());
+ try{const r=await fetch("/api/build",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});const j=await r.json();
+  lastBuild=r.ok?{msg:j.message,log:j.log,ok:true}:{msg:j.error,ok:false}}catch(e){lastBuild={msg:"Build failed: "+e.message,ok:false}}
+ S=await (await fetch("/api/song")).json();drawStems()}
 function drawStems(){const m=document.getElementById("main");const y=m.scrollTop;m.innerHTML="";header(m);
- const chip=(k,v)=>$("div",{class:"chipinfo"},$("span",{text:k}),$("b",{text:v}));
- m.append($("div",{class:"chips"},chip("Key",S.key||"?"),chip("BPM",String(S.bpm)),chip("Meter",(S.numerator||4)+"/4"),chip("Bars",String(Math.round(S.length/(S.numerator||4))))));
- // sections timeline + scrub
+ const chip=(k,v,warn)=>$("div",{class:"chipinfo"+(warn?" warn":"")},$("span",{text:k}),$("b",{text:v}));
+ m.append($("div",{class:"chips"},chip("Key",S.key||"?"),chip("BPM",String(S.bpm)),chip("Meter",(S.numerator||4)+"/4"),chip("Bars",String(Math.round(S.length/(S.numerator||4)))),
+  chip("Template",S.template||"missing",!S.template),$("span",{style:"flex:1"}),buildLine()));
+ m.append(refCard());
+ // sections timeline + routing
  const L=S.length||1;const tl=$("div",{class:"timeline"});
  S.sections.forEach(s=>tl.append($("div",{class:"tsecb",style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;background:${secColor(s.name)}`,title:`${s.name} · bar ${s.bar}`},s.name)));
  const seekBox=el=>{el.onclick=e=>{const r=el.getBoundingClientRect();seek(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*L)};el.title="Click to move the playhead here";return el};
@@ -624,45 +807,24 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
  const grid=$("div",{class:"routing"});
  grid.append($("div",{class:"rrow rhead"},$("span",{text:"Stem"}),$("span",{text:"Send to aux"}),$("span",{}),
   $("div",{class:"tlwrap"},seekBox(tl),$("div",{class:"playhead"}),$("span",{id:"stemtime",class:"lbl tltime",text:fmt(scrubBeats)}))));
+ const soloBtn=f=>$("button",{class:"solo"+(solo===f&&soloPlay?" on":""),"data-f":f,onclick:()=>{if(solo===f&&soloPlay){stopSolo();solo=null;updateSoloButtons()}else{solo=f;playStems(...soloArgs())}}},solo===f&&soloPlay?"❚❚":"▶");
  S.stems.filter(s=>!s.reference).forEach(s=>{const cv=$("canvas",{width:800,height:36,class:"wave"});
-  const btn=$("button",{class:"solo"+(solo===s.file&&soloPlay?" on":""),"data-f":s.file,onclick:()=>{if(solo===s.file&&soloPlay){stopSolo();solo=null;updateSoloButtons()}else{solo=s.file;playStems([s.file],[0])}}},solo===s.file&&soloPlay?"❚❚":"▶");
   grid.append($("div",{class:"rrow"+(solo===s.file?" soloed":""),"data-f":s.file},
-   $("div",{},$("div",{class:"sname",text:s.name}),$("div",{class:"lbl"+(s.check?" warn":""),text:s.check?"check: lead / rhythm or lead / pads":(s.aux?"":"live instrument · not routed")})),
-   auxSelect(s),btn,seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})))));
+   $("div",{},$("div",{class:"sname",text:s.name}),$("div",{class:"lbl"+(s.check?" warn":""),text:s.check?"check: lead / rhythm or lead / pads":(s.rule||"")})),
+   auxSelect(s),soloBtn(s.file),seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})))));
   loadPeaks(s,cv)});
- card.append(grid);m.append(card);
- // reference
- const refs=S.stems.filter(s=>s.reference);const rc=refChoice();
- const rcard=$("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Reference track"}),
-  $("span",{class:"lbl",text:refs.length?"Audio files in the song folder or Tracks Builder/Reference":"Put a .wav or .mp3 of the song in its folder (or Tracks Builder/Reference) to use it here"})));
- if(refs.length){const body=$("div",{class:"refbody"});
-  const pick=$("select",{class:"aux",onchange:e=>{S.settings.reference={...rc,file:e.target.value||undefined};if(!e.target.value)S.settings.reference={};markSettings();drawStems()}},
-   $("option",{value:"",text:"No reference"}),...refs.map(r=>{const f=r.file.slice(4);const o=$("option",{value:f,text:f});if(rc.file===f)o.selected=true;return o}));
-  body.append($("label",{class:"lbl",text:"File"}),pick);
-  if(rc.file){const off=$("input",{type:"number",step:"0.01",class:"num",value:rc.offset||0,onchange:e=>{rc.offset=parseFloat(e.target.value)||0;S.settings.reference=rc;markSettings()}});
-   const nud=d=>$("button",{onclick:()=>{rc.offset=Math.round(((rc.offset||0)+d)*1000)/1000;S.settings.reference=rc;markSettings();drawStems()}},(d>0?"+":"")+d);
-   const guide=S.stems.find(s=>/guide/i.test(s.name));
-   body.append($("label",{class:"lbl",text:"Start offset (s)"}),$("div",{class:"row"},off,nud(-0.1),nud(-0.01),nud(0.01),nud(0.1),
-     $("span",{class:"lbl",text:"+ = the music starts later in the reference file"})),
-    $("label",{class:"lbl",text:"Check it"}),$("div",{class:"row"},$("button",{onclick:()=>{if(soloPlay&&solo==="ref"){stopSolo();solo=null;drawStems();return}
-      solo="ref";playStems(["ref:"+rc.file,...(guide?[guide.file]:[])],[rc.offset||0,0]);drawStems()}},soloPlay&&solo==="ref"?"❚❚ Stop":"▶ Listen with the Guide"),
-      $("span",{class:"lbl",text:"They should sound like one recording"})),
-    $("label",{class:"lbl",text:"Live set"}),$("label",{class:"row"},(()=>{const c=$("input",{type:"checkbox"});c.checked=rc.in_set!==false;c.onchange=()=>{rc.in_set=c.checked;S.settings.reference=rc;markSettings()};return c})(),
-      $("span",{text:"Add it as a Reference track (not routed)"}),/\.wav$/i.test(rc.file)?"":$("span",{class:"lbl warn",text:" · only WAV files can go in the set; MP3s are for listening and tapping"})))}
-  rcard.append(body)}
- m.append(rcard);
- // build
- const bcard=$("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Build"}),$("span",{class:"lbl",text:"Saves the routing and reference, then builds the song straight through into Tracks Builder"})));
- const res=$("pre",{class:"buildlog",id:"buildlog"});
- bcard.append($("div",{class:"row",style:"padding:12px 14px"},$("button",{class:"primary",onclick:async()=>{await saveSettings();res.textContent="Building…";
-   const r=await fetch("/api/build",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});const j=await r.json();res.textContent=r.ok?j.message+"\n\n"+j.log:j.error;S=await (await fetch("/api/song")).json()}},"Save & build song"),
-  $("span",{class:"lbl",text:S.builds&&S.builds.length?"Built so far: "+S.builds.join(", "):"Not built yet"})),res);
- m.append(bcard);m.scrollTop=y;stemTick()}
+ const rc=refChoice();
+ if(rc.file){const cv=$("canvas",{width:800,height:36,class:"wave","data-lane":"row"});const o=rc.offset||0;
+  grid.append($("div",{class:"rrow refrow"+(solo==="refonly"?" soloed":""),"data-f":"refonly"},
+   $("div",{},$("div",{class:"sname",text:refLabel()}),$("div",{class:"lbl",text:"your reference · "+(o?(o>0?"+":"")+o.toFixed(3)+" s":"no offset")+(IN_SET.test(rc.file)&&rc.in_set!==false?"":" · not in the set")})),
+   refAuxSelect(),soloBtn("refonly"),seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})))))}
+ card.append(grid);m.append(card);m.scrollTop=y;drawRefCanvases();stemTick()}
 function updateSoloButtons(){document.querySelectorAll("button.solo").forEach(b=>{const on=soloPlay&&b.dataset.f===solo;b.classList.toggle("on",!!on);b.textContent=on?"❚❚":"▶"});
  document.querySelectorAll(".rrow[data-f]").forEach(r=>r.classList.toggle("soloed",r.dataset.f===solo))}
 function seek(beats){const n=S.numerator||4;beats=Math.round(beats/n)*n;     // land on a downbeat
  if(soloPlay){const args=soloArgs();stopSolo();scrubBeats=beats;playStems(...args)}else{scrubBeats=beats;stemTick()}}
-function soloArgs(){if(solo==="ref"){const rc=refChoice(),g=S.stems.find(s=>/guide/i.test(s.name));return [["ref:"+rc.file,...(g?[g.file]:[])],[rc.offset||0,0]]}return [[solo],[0]]}
+function soloArgs(){const rc=refChoice(),g=guideStem();if(solo==="ref")return [["ref:"+rc.file,...(g?[g.file]:[])],[rc.offset||0,0]];
+ if(solo==="refonly")return [["ref:"+rc.file],[rc.offset||0]];return [[solo],[0]]}
 async function saveSettings(){const r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.settings)});
  if(r.ok){settingsDirty=false;const st=document.getElementById("status");if(st)st.textContent="Saved"}}
 
