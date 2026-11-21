@@ -98,7 +98,8 @@ class LyricText:
     edited: bool = False
     # Tapped timing, in beats from a section's downbeat. Each lyric section is
     # tapped once and reused wherever the song uses it:
-    #   {"blocks": {"<lyric section>": {"offsets": [one per 1-line slide], "section": "<tapped at>"}},
+    #   {"blocks": {"<lyric section>": {"offsets": [one per 1-line slide], "section": "<tapped at>",
+    #                                   "two": {"<2-line slide>": offset}  (optional: moved by hand)}},
     #    "slides": {"<song section index>": [...]}   (optional per-section override)
     #    "blank":  {"<song section index>": offset}   (optional; blanks default to the downbeat)}
     timing: Dict[str, Dict[str, object]] = field(default_factory=dict)
@@ -204,6 +205,46 @@ def auto_map(song: si.Song, blocks: List[Block]) -> Dict[str, Optional[str]]:
     return mapping
 
 
+def merge_identical(text: LyricText) -> bool:
+    """Lyric sections with the same words (Planning Center's CHORUS 1 and CHORUS 2 when
+    they're identical) become one, played everywhere either was and tapped once. The one
+    already tapped is kept; same-named ones take their shared name (CHORUS)."""
+    def words(b):
+        return tuple(re.sub(r"[^a-z0-9]+", " ", t.lower()).strip() for t in b.slides.get("1 Line", []) if t.strip())
+    groups: Dict[tuple, List[Block]] = {}
+    for b in text.blocks:
+        if words(b):
+            groups.setdefault(words(b), []).append(b)
+    tapped = (text.timing or {}).get("blocks") or {}
+    changed = False
+    for same in groups.values():
+        if len(same) < 2:
+            continue
+        keep = next((b for b in same if b.name in tapped), same[0])
+        for b in same:
+            if b is keep:
+                continue
+            text.blocks.remove(b)
+            for k, v in text.mapping.items():
+                if v == b.name:
+                    text.mapping[k] = keep.name
+            for part in ("blocks", "extend"):
+                (text.timing.get(part) or {}).pop(b.name, None)
+        bases = {re.sub(r"\s*\d+$", "", b.name) for b in same}
+        new = bases.pop() if len(bases) == 1 else keep.name
+        if new != keep.name and not any(x.name == new for x in text.blocks):
+            old, keep.name = keep.name, new
+            for k, v in text.mapping.items():
+                if v == old:
+                    text.mapping[k] = new
+            for part in ("blocks", "extend"):
+                d = text.timing.get(part) or {}
+                if old in d:
+                    d[new] = d.pop(old)
+        changed = True
+    return changed
+
+
 # --- storage (shared lyrics.json) ----------------------------------------------------
 
 def _path(song: si.Song) -> Path:
@@ -248,9 +289,20 @@ def import_blocks(song: si.Song, blocks: List[Block], source: str, force: bool =
 # --- timing: from taps to cues ------------------------------------------------------------
 
 def two_line_offsets(block: Block, one: List[float]) -> List[float]:
-    """When each 2-line slide changes: at the 1-line slide that starts it
-    (matched by its first line), so 2-line cues are a subset of 1-line cues."""
+    """When each 2-line slide changes: at the 1-line slide that starts it, so 2-line
+    cues are a subset of 1-line cues. When the 2-line slides are the 1-line lines in
+    order, they're matched by position (a repeated line can't be mistaken for an
+    earlier one); otherwise by each one's first line."""
     ones = [normalize(t) for t in block.slides.get("1 Line", [])]
+    filled = [i for i, t in enumerate(ones) if t]
+    twos = [[normalize(l) for l in t.splitlines() if l.strip()] for t in block.slides.get("2 Line", [])]
+    if [l for ls in twos for l in ls] == [ones[i] for i in filled]:
+        out, at = [], 0
+        for ls in twos:
+            j = filled[at] if ls and at < len(filled) else None
+            out.append(one[j] if j is not None and j < len(one) else (out[-1] if out else None))
+            at += len(ls)
+        return out
     out, k = [], 0
     for t in block.slides.get("2 Line", []):
         first_line = normalize((t.splitlines() or [""])[0])
@@ -258,7 +310,7 @@ def two_line_offsets(block: Block, one: List[float]) -> List[float]:
                   (first_line and ones[i].startswith(first_line[:12]))), None)
         if j is None:
             j = min(k, len(one) - 1)
-        out.append(one[j] if 0 <= j < len(one) else (out[-1] if out else 0.0))
+        out.append(one[j] if 0 <= j < len(one) else (out[-1] if out else None))
         k = j + 1
     return out
 
@@ -285,23 +337,61 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
     taps = text.timing.get("slides", {})
     by_block = text.timing.get("blocks", {})
     blanks = text.timing.get("blank", {})
+    extend = text.timing.get("extend", {}) or {}          # bars a lyric section runs on (or stops short), in beats
     out: List[Step] = [Step(0.0, None, 0, "")]
-    for p in placements:
+
+    def block_at(p):
         idx = starts.get(round(p.src_start, 6))
-        b = blocks.get(text.mapping.get(str(idx))) if idx is not None else None
+        return idx, (blocks.get(text.mapping.get(str(idx))) if idx is not None else None)
+
+    carried = None      # a lyric section whose taps already ran on into this placement
+    for n, p in enumerate(placements):
+        idx, b = block_at(p)
         if b and b.slides.get("1 Line"):
+            if carried == b.name:              # the second of a back-to-back pair: done above
+                carried = None
+                continue
             one = taps.get(str(idx)) or (by_block.get(b.name) or {}).get("offsets")
             if not one or len(one) != len(b.slides["1 Line"]):
                 return None
             offs = one if version == "1 Line" else two_line_offsets(b, one)
+            if version == "2 Line":            # 2-line slides moved by hand in the editor
+                for i, x in ((by_block.get(b.name) or {}).get("two") or {}).items():
+                    if 0 <= int(i) < len(offs):
+                        offs[int(i)] = float(x)
+            # taps past the end of the section carry on into the next placement; when that is the
+            # same lyrics straight on in the song (two Choruses called separately), it doesn't
+            # repeat them
+            length = p.src_end - p.src_start
+            nxt = placements[n + 1] if n + 1 < len(placements) else None
+            runs_on = nxt is not None and abs(nxt.src_start - p.src_end) < 1e-6 and \
+                abs(nxt.dst_start - p.dst_end) < 1e-6 and block_at(nxt)[1] is b
+            tapped = [x for x in one if x is not None]
+            spill = runs_on and bool(tapped) and max(tapped) >= length - 1e-6
+            # slides past the section's end (its length as set in the editor) or never tapped are left out
+            # a stretch (set in the editor) only runs on over the parts straight after it that have
+            # no lyrics of their own, so where this section goes straight into other lyrics it stops
+            more, room, last = float(extend.get(b.name, 0.0)), 0.0, (nxt if spill else p)
+            for q in placements[n + (2 if spill else 1):]:
+                if more <= 0 or abs(q.src_start - last.src_end) > 1e-6 or abs(q.dst_start - last.dst_end) > 1e-6:
+                    break
+                qb = block_at(q)[1]
+                if qb is not None and qb.slides.get("1 Line"):
+                    break
+                room, last = room + (q.src_end - q.src_start), q
+            limit = length + ((nxt.src_end - nxt.src_start) if spill else 0.0) + (min(more, room) if more > 0 else more)
             k = 0
             for off, t in zip(offs, b.slides.get(version) or []):
                 if t.strip():                  # empty slides aren't exported
-                    out.append(Step(p.dst_start + off, b.name, k, t))
+                    if off is not None and off < limit - 1e-6:
+                        out.append(Step(p.dst_start + off, b.name, k, t))
                     k += 1
-        elif needs_blank(song, p) and out[-1].block is not None:
-            out.append(Step(p.dst_start + float(blanks.get(str(idx), 0.0) if idx is not None else 0.0),
-                            None, 0, ""))
+            carried = b.name if spill else None
+        else:
+            carried = None
+            if needs_blank(song, p) and out[-1].block is not None:
+                out.append(Step(p.dst_start + float(blanks.get(str(idx), 0.0) if idx is not None else 0.0),
+                                None, 0, ""))
     if out[-1].block is not None and placements:
         out.append(Step(placements[-1].dst_end, None, 0, ""))
     # read-ahead: show slides a little before the beat they were tapped on

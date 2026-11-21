@@ -559,3 +559,91 @@ def test_delete_reference_only_touches_tracks_builder_copies(tmp_path: Path, mon
     assert editor.delete_reference(tmp_path, rel) == "Album.wav moved to the Trash."
     assert mine.exists() and not copy.exists() and (tmp_path / "home" / ".Trash" / "Album.wav").exists()
     assert si.load_settings(tmp_path)["reference"] == {}
+
+
+def test_two_line_slides_moved_by_hand():
+    from tracksbuilder import song_import as si, lyric_text as lt
+    secs = [si.Section("Verse 1", 0), si.Section("", 16)]
+    song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=16)
+    v = lt.Block("VERSE 1", ["a", "b", "c", "d"], {"1 Line": ["a", "b", "c", "d"], "2 Line": ["a\nb", "c\nd"]})
+    text = lt.LyricText("t", [v], {"0": "VERSE 1"}, True,
+                        {"blocks": {"VERSE 1": {"offsets": [0, 4, 8, 12], "section": "0", "two": {"1": 7}}}})
+    pl = si.straight_through(song)
+    assert [s.time for s in lt.steps(song, text, pl, "2 Line")][1:3] == [0.25, 7]  # 2nd 2-line slide moved a beat early (nothing lands on beat 0)
+    assert [s.time for s in lt.steps(song, text, pl, "1 Line")][2:5] == [4, 8, 12]  # 1 Line untouched
+
+
+def test_guide_clip_labels_name_sections():
+    from tracksbuilder import arrange
+    # an unwarped clip's LoopStart is in seconds: 3.2432 s at 74 BPM is beat 4
+    clip = '<IsWarped Value="false" /><LoopStart Value="3.2432432432432279" />'
+    assert abs(arrange._source_beat(clip, 74.0) - 4.0) < 1e-6
+    assert [arrange.pretty(x) for x in ["V1", "PreCH", "CH", "Turnaround", "Pre-Chorus 2"]] == \
+        ["Verse 1", "Pre-Chorus", "Chorus", "Turnaround", "Pre-Chorus 2"]
+    assert arrange.normalize("PreCH") == arrange.normalize("PRE CHORUS") == "pre chorus"
+
+
+def test_taps_run_on_into_a_back_to_back_repeat():
+    from tracksbuilder import song_import as si, lyric_text as lt
+    secs = [si.Section("Chorus", 0), si.Section("Chorus", 16), si.Section("Bridge", 32), si.Section("", 48)]
+    song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=48)
+    c = lt.Block("CHORUS", list("abcd"), {"1 Line": list("abcd"), "2 Line": ["a\nb", "c\nd"]})
+    pl = si.straight_through(song)
+    # four slides over 32 beats: they run on into the second Chorus, which doesn't repeat them
+    long = lt.LyricText("t", [c], {"0": "CHORUS", "1": "CHORUS"}, True,
+                        {"blocks": {"CHORUS": {"offsets": [0, 8, 16, 24], "section": "0"}}})
+    assert [(s.time, s.text) for s in lt.steps(song, long, pl, "1 Line")][1:5] == [(0.25, "a"), (8, "b"), (16, "c"), (24, "d")]
+    # four slides in 16 beats: the second Chorus reuses them
+    short = lt.LyricText("t", [c], {"0": "CHORUS", "1": "CHORUS"}, True,
+                         {"blocks": {"CHORUS": {"offsets": [0, 4, 8, 12], "section": "0"}}})
+    assert [s.time for s in lt.steps(song, short, pl, "1 Line")][1:9] == [0.25, 4, 8, 12, 16, 20, 24, 28]
+
+
+def test_identical_lyric_sections_become_one():
+    from tracksbuilder import lyric_text as lt
+    c1 = lt.Block("CHORUS 1", list("ab"), lt.default_slides(list("ab")))
+    c2 = lt.Block("CHORUS 2", ["A!", "b"], lt.default_slides(["A!", "b"]))       # same words
+    v = lt.Block("VERSE 1", list("xy"), lt.default_slides(list("xy")))
+    t = lt.LyricText("pc", [c1, v, c2], {"1": "CHORUS 1", "2": "VERSE 1", "3": "CHORUS 2"}, True,
+                     {"blocks": {"CHORUS 2": {"offsets": [0, 8], "section": "3"}}, "extend": {"CHORUS 2": 4}})
+    assert lt.merge_identical(t)
+    assert [b.name for b in t.blocks] == ["VERSE 1", "CHORUS"]
+    assert t.mapping == {"1": "CHORUS", "2": "VERSE 1", "3": "CHORUS"}
+    assert t.timing["blocks"] == {"CHORUS": {"offsets": [0, 8], "section": "3"}}     # the tapped one's taps kept
+    assert t.timing["extend"] == {"CHORUS": 4}
+    assert not lt.merge_identical(t)
+
+
+def test_section_length_decides_which_slides_are_exported():
+    from tracksbuilder import song_import as si, lyric_text as lt
+    secs = [si.Section("Bridge", 0), si.Section("Refrain", 16), si.Section("Ending", 24), si.Section("", 40)]
+    song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=40)
+    br = lt.Block("BRIDGE", list("abcd"), {"1 Line": list("abcd"), "2 Line": ["a\nb", "c\nd"]})
+    pl = si.straight_through(song)
+    timing = {"blocks": {"BRIDGE": {"offsets": [0, 8, 16, None], "section": "0"}}}     # 'd' never tapped
+    text = lt.LyricText("t", [br], {"0": "BRIDGE"}, True, timing)
+    assert [s.text for s in lt.steps(song, text, pl, "1 Line") if s.text] == ["a", "b"]       # 'c' is past the end
+    timing["extend"] = {"BRIDGE": 4}                                                           # dragged a bar longer
+    assert [s.text for s in lt.steps(song, text, pl, "1 Line") if s.text] == ["a", "b", "c"]
+
+
+def test_two_line_follows_position_when_a_line_repeats():
+    from tracksbuilder import lyric_text as lt
+    one = ["All hail", "King Jesus", "All hail", "King Jesus", "Forever"]
+    b = lt.Block("BRIDGE", one, {"1 Line": one, "2 Line": ["All hail\nKing Jesus", "All hail\nKing Jesus", "Forever"]})
+    assert lt.two_line_offsets(b, [0, 4, 8, 12, 16]) == [0, 8, 16]
+
+
+def test_a_stretch_stops_where_other_lyrics_start():
+    from tracksbuilder import song_import as si, lyric_text as lt
+    # Bridge, Refrain (no lyrics), Chorus, Bridge again straight into the Chorus
+    secs = [si.Section("Bridge", 0), si.Section("Refrain", 16), si.Section("Chorus", 24), si.Section("Bridge", 40),
+            si.Section("Chorus", 56), si.Section("", 72)]
+    song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=72)
+    br = lt.Block("BRIDGE", list("abc"), lt.default_slides(list("abc")))
+    ch = lt.Block("CHORUS", ["x"], lt.default_slides(["x"]))
+    text = lt.LyricText("t", [br, ch], {"0": "BRIDGE", "1": None, "2": "CHORUS", "3": "BRIDGE", "4": "CHORUS"}, True,
+                        {"blocks": {"BRIDGE": {"offsets": [0, 8, 18], "section": "0"}, "CHORUS": {"offsets": [0], "section": "2"}},
+                         "extend": {"BRIDGE": 8}})
+    got = [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "1 Line") if s.text]
+    assert got == [(0.25, "a"), (8, "b"), (18, "c"), (24, "x"), (40, "a"), (48, "b"), (56, "x")]   # no 'c' at the second Bridge
