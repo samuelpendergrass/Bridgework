@@ -96,9 +96,11 @@ class LyricText:
     blocks: List[Block]
     mapping: Dict[str, Optional[str]]             # song section index (as text) -> block name, None = blank
     edited: bool = False
-    # Tapped timing, in beats from each song section's downbeat:
-    #   {"slides": {"<section index>": [offset of each 1-line slide]},
-    #    "blank":  {"<section index>": offset of its blank slide}}
+    # Tapped timing, in beats from a section's downbeat. Each lyric section is
+    # tapped once and reused wherever the song uses it:
+    #   {"blocks": {"<lyric section>": {"offsets": [one per 1-line slide], "section": "<tapped at>"}},
+    #    "slides": {"<song section index>": [...]}   (optional per-section override)
+    #    "blank":  {"<song section index>": offset}   (optional; blanks default to the downbeat)}
     timing: Dict[str, Dict[str, object]] = field(default_factory=dict)
 
 
@@ -281,13 +283,14 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
     starts = {round(a, 6): i for i, (_, a, _) in enumerate(secs)}
     blocks = {b.name: b for b in text.blocks}
     taps = text.timing.get("slides", {})
+    by_block = text.timing.get("blocks", {})
     blanks = text.timing.get("blank", {})
     out: List[Step] = [Step(0.0, None, 0, "")]
     for p in placements:
         idx = starts.get(round(p.src_start, 6))
         b = blocks.get(text.mapping.get(str(idx))) if idx is not None else None
         if b and b.slides.get("1 Line"):
-            one = taps.get(str(idx))
+            one = taps.get(str(idx)) or (by_block.get(b.name) or {}).get("offsets")
             if not one or len(one) != len(b.slides["1 Line"]):
                 return None
             offs = one if version == "1 Line" else two_line_offsets(b, one)

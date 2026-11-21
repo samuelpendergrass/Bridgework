@@ -463,3 +463,14 @@ def test_tapped_steps_and_two_line_follow():
     assert lt.arrangement_sections(one) == [None, "VERSE 1", "CHORUS", None]
     text.timing["slides"]["3"] = [0]          # slides changed since tapping -> not ready
     assert lt.steps(song, text, pl, "1 Line") is None
+
+
+def test_core_section_taps_are_reused():
+    from tracksbuilder import song_import as si, lyric_text as lt
+    secs = [si.Section("Count Off", 0), si.Section("Chorus", 8), si.Section("Chorus", 24), si.Section("", 40)]
+    song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=40)
+    c = lt.Block("CHORUS", ["e", "f"], {"1 Line": ["e", "f"], "2 Line": ["e\nf"]})
+    text = lt.LyricText("t", [c], {"1": "CHORUS", "2": "CHORUS"}, True,
+                        {"blocks": {"CHORUS": {"offsets": [-1, 8], "section": "1"}}})
+    got = [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "1 Line")]
+    assert got == [(0, ""), (7, "e"), (16, "f"), (23, "e"), (32, "f"), (40, "")]

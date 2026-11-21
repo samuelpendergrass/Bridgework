@@ -147,7 +147,10 @@ def make_handler(song_folder: Path):
                     mapping = {str(k): (v if v in names else None) for k, v in body["mapping"].items()}
                     old = lt.load(s)
                     timing = body.get("timing") if isinstance(body.get("timing"), dict) else (old.timing if old else {})
-                    clean = {"slides": {str(k): [float(x) for x in v] for k, v in (timing.get("slides") or {}).items()},
+                    clean = {"blocks": {str(k): {"offsets": [float(x) for x in (v.get("offsets") or [])],
+                                                 "section": str(v.get("section", ""))}
+                                        for k, v in (timing.get("blocks") or {}).items() if isinstance(v, dict)},
+                             "slides": {str(k): [float(x) for x in v] for k, v in (timing.get("slides") or {}).items()},
                              "blank": {str(k): float(v) for k, v in (timing.get("blank") or {}).items()},
                              "reference_offset": float(timing.get("reference_offset") or 0.0)}
                     lt.save(s, lt.LyricText(old.source if old else "typed", blocks, mapping, True, clean))
@@ -256,7 +259,8 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .stems label{display:flex;gap:5px;align-items:center;font-size:13px;color:var(--dim)}.stems label.ref{color:var(--accent);font-weight:600}
 .taprows{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 0;max-height:calc(100vh - 330px);overflow:auto}
 .tsec{display:flex;align-items:center;gap:10px;padding:10px 14px 4px}.tsec small{color:var(--dim)}.tsec .tdone{color:#6cc070;font-size:12px}
-.tsec button{margin-left:auto;padding:3px 9px;font-size:12px}
+.tsec button{margin-left:auto;padding:3px 9px;font-size:12px}.tsec .dot{width:9px;height:9px}
+.tsec select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 4px;font-size:12px}
 .trow{display:flex;gap:14px;padding:5px 14px;cursor:pointer;border-left:3px solid transparent}
 .trow:hover{background:var(--panel2)}.trow.cur{background:#2c2a24;border-left-color:var(--accent)}
 .trow .tt{width:60px;color:var(--dim);font:13px ui-monospace,Menlo,monospace}.trow.cur .tt{color:var(--accent)}
@@ -379,17 +383,20 @@ function draw(){const m=document.getElementById("main");const y=m.scrollTop;m.in
  m.scrollTop=y}
 // ---- tap timing --------------------------------------------------------------
 let mode="edit", Q=1, taps=null, ptr=0, AC=null, buffers={}, chosen=null, playing=null, posBeats=0;
-function tapEntries(){const out=[];
- S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);const one=b?(b.slides["1 Line"]||[]).filter(t=>t.trim()):[];
-  if(one.length)one.forEach((t,k)=>out.push({sec:s,kind:"slide",k,text:t,key:s.index+":"+k}));
-  else if(s.bars>1)out.push({sec:s,kind:"blank",k:0,text:"(blank)",key:s.index+":blank"})});return out}
-function loadTaps(){taps={};const tm=S.text.timing||{};const sl=tm.slides||{},bl=tm.blank||{};
- S.sections.forEach(s=>{(sl[s.index]||[]).forEach((o,k)=>taps[s.index+":"+k]=s.start+o);if(bl[s.index]!=null)taps[s.index+":blank"]=s.start+bl[s.index]})}
-function storeTaps(){const slides={},blank={};const E=tapEntries();
- S.sections.forEach(s=>{const mine=E.filter(e=>e.sec===s&&e.kind==="slide");
-  if(mine.length&&mine.every(e=>taps[e.key]!=null))slides[s.index]=mine.map(e=>taps[e.key]-s.start);
-  const bk=s.index+":blank";if(taps[bk]!=null)blank[s.index]=taps[bk]-s.start});
- S.text.timing={slides,blank,reference_offset:refOff()}}
+let occ={};   // lyric section -> index (into its occurrences) of the one being tapped
+function coreList(){const order=[];S.sections.forEach(s=>{const n=S.text.mapping[s.index];const b=block(n);
+  if(b&&(b.slides["1 Line"]||[]).some(t=>t.trim())&&!order.includes(b))order.push(b)});return order}
+function occurrences(b){return S.sections.filter(s=>S.text.mapping[s.index]===b.name)}
+function occOf(b){const o=occurrences(b);return o[Math.min(occ[b.name]||0,o.length-1)]}
+function tapEntries(){const out=[];coreList().forEach(b=>{const sec=occOf(b);
+  (b.slides["1 Line"]||[]).filter(t=>t.trim()).forEach((t,k)=>out.push({b,sec,k,text:t,key:b.name+":"+k}))});return out}
+function loadTaps(){taps={};const bt=(S.text.timing||{}).blocks||{};
+ coreList().forEach(b=>{const t=bt[b.name];if(!t)return;const o=occurrences(b);const i=Math.max(0,o.findIndex(s=>String(s.index)===String(t.section)));
+  occ[b.name]=i;const sec=o[i];(t.offsets||[]).forEach((x,k)=>taps[b.name+":"+k]=sec.start+x)})}
+function storeTaps(){const blocks={};const E=tapEntries();
+ coreList().forEach(b=>{const mine=E.filter(e=>e.b===b);if(mine.length&&mine.every(e=>taps[e.key]!=null)){const sec=occOf(b);
+  blocks[b.name]={offsets:mine.map(e=>taps[e.key]-sec.start),section:String(sec.index)}}});
+ S.text.timing={blocks,slides:{},blank:{},reference_offset:refOff()}}
 function refOff(){return (S.text.timing&&S.text.timing.reference_offset)||0}
 const fmt=b=>{if(b==null)return"—";const n=S.numerator||4,bar=Math.floor(b/n)+1,beat=b-(bar-1)*n;return bar+"."+(Math.floor(beat)+1)+(beat%1?"½":"")};
 function beatsNow(){if(!playing)return posBeats;const t=playing.offset+(AC.currentTime-playing.at)-(AC.outputLatency||0);return Math.max(0,t*S.bpm/60)}
@@ -407,11 +414,17 @@ function tapNow(){const E=tapEntries();if(ptr>=E.length)return;const q=Math.roun
 function untap(){const E=tapEntries();if(ptr<=0)return;ptr--;delete taps[E[ptr].key];mark();storeTaps();drawTapRows()}
 function startAt(i){const E=tapEntries();ptr=i;const e=E[i];const from=(taps[e.key]!=null?taps[e.key]:e.sec.start)-(S.numerator||4);play(Math.max(0,from))}
 function drawTapRows(){const box=document.getElementById("taprows");if(!box)return;const E=tapEntries();box.innerHTML="";let last=null;
- E.forEach((e,i)=>{if(e.sec!==last){last=e.sec;const done=E.filter(x=>x.sec===e.sec).every(x=>taps[x.key]!=null);
-   box.append($("div",{class:"tsec"},$("b",{text:e.sec.name}),$("small",{text:"bar "+Math.round(e.sec.bar*100)/100}),
+ E.forEach((e,i)=>{if(e.b!==last){last=e.b;const done=E.filter(x=>x.b===e.b).every(x=>taps[x.key]!=null);const o=occurrences(e.b);
+   const pick=o.length>1?$("select",{class:"occ",title:"Which time through the song to tap along with",onchange:ev=>{
+     const old=occOf(e.b);occ[e.b.name]=+ev.target.value;const nu=occOf(e.b);
+     E.filter(x=>x.b===e.b).forEach(x=>{if(taps[x.key]!=null)taps[x.key]+=nu.start-old.start});storeTaps();mark();drawTapRows()}},
+     ...o.map((s,j)=>{const op=$("option",{value:j,text:`at bar ${Math.round(s.bar*100)/100}`});if(j===(occ[e.b.name]||0))op.selected=true;return op})):
+     $("small",{text:"at bar "+Math.round(e.sec.bar*100)/100});
+   box.append($("div",{class:"tsec"},$("span",{class:"dot",style:`background:${hue(e.b.name)}`}),$("b",{text:e.b.name}),pick,
+    $("small",{text:o.length>1?`used ${o.length}× in the song`:""}),
     $("span",{class:"tdone",text:done?"✓ tapped":""}),$("button",{onclick:()=>startAt(i)},"▶ Tap from here")))}
-  box.append($("div",{class:"trow"+(i===ptr?" cur":"")+(e.kind==="blank"?" tblank":""),onclick:()=>{ptr=i;drawTapRows()}},
-   $("span",{class:"tt",text:fmt(taps[e.key])}),$("span",{class:"tx",text:e.text})))});
+  box.append($("div",{class:"trow"+(i===ptr?" cur":""),onclick:()=>{ptr=i;drawTapRows()}},
+   $("span",{class:"tt",text:taps[e.key]!=null?fmt(taps[e.key]):"—"}),$("span",{class:"tx",text:e.text})))});
  const cur=box.querySelector(".cur");if(cur)cur.scrollIntoView({block:"center",behavior:"smooth"});
  const pb=document.getElementById("playbtn");if(pb)pb.textContent=playing?"❚❚ Pause":"▶ Play"}
 function drawTap(m){if(!taps)loadTaps();
@@ -419,7 +432,7 @@ function drawTap(m){if(!taps)loadTaps();
   chosen=refs.length?[refs[0],...S.stems.filter(s=>/guide/i.test(s.name)).map(s=>s.file)]
    :S.stems.filter(s=>/guide|bgv|vox|vocal|choir|piano/i.test(s.name)).map(s=>s.file).slice(0,4)}
  const E=tapEntries();if(ptr>E.length)ptr=0;
- const hint=$("p",{class:"hint"});hint.innerHTML=`Play the song and press <kbd>Space</kbd> each time the next slide should appear · <kbd>Backspace</kbd> undoes the last tap · <kbd>Return</kbd> plays / pauses. Taps snap to the nearest ${Q===1?"quarter":"eighth"} note. 2-line slides follow the 1-line taps.`;
+ const hint=$("p",{class:"hint"});hint.innerHTML=`Tap each lyric section once; its timing is used every time the song comes back to it (blanks go on the downbeat of sections without lyrics). Play and press <kbd>Space</kbd> each time the next slide should appear · <kbd>Backspace</kbd> undoes the last tap · <kbd>Return</kbd> plays / pauses. Taps snap to the nearest ${Q===1?"quarter":"eighth"} note. 2-line slides follow the 1-line taps.`;
  const stems=$("div",{class:"stems"},...S.stems.map(s=>{const c=$("input",{type:"checkbox"});c.checked=chosen.includes(s.file);
   c.onchange=()=>{chosen=c.checked?[...chosen,s.file]:chosen.filter(f=>f!==s.file);if(playing)play(beatsNow())};return $("label",{class:s.reference?"ref":""},c,s.name)}));
  const qsel=$("div",{class:"seg"},...[[1,"1/4"],[0.5,"1/8"]].map(([v,l])=>$("button",{class:Q===v?"on":"",onclick:()=>{Q=v;draw()}},l)));

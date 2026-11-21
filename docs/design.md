@@ -113,8 +113,11 @@ in this arrangement").
   otherwise Guide, BGVS, Choir, Piano) in the browser; Space marks the next
   1-line slide (or a blank for a lyric-less section longer than a bar),
   Backspace undoes, Return plays/pauses, "Tap from here" starts a bar before a
-  section. Taps snap to 1/4 or 1/8 notes and are stored per song section as
-  beats from its downbeat, so every arrangement reuses them. 2-line slides change
+  section. **Only the core lyric sections are tapped, once each** (against any
+  one of their occurrences, picked from a menu); that timing, in beats from the
+  section's downbeat, is reused every time the song comes back to the section
+  and in every arrangement. Taps snap to 1/4 or 1/8 notes. Blanks go on the
+  downbeat of sections without lyrics. 2-line slides change
   at the 1-line slide that starts them. Songs with tapped lyrics get +LYRICS
   clips and a matching ProPresenter arrangement (exact slide order) in song sets
   and services, like songs with hand-made cues.
