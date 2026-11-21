@@ -413,7 +413,8 @@ async function loadAudio(){if(!AC){AC=new (window.AudioContext||window.webkitAud
   mixKey=key}
  for(const f of chosen.filter(f=>f.startsWith("ref:")))if(!refBuf[f]){st.textContent="Loading the reference…";refBuf[f]=await decode(f)}
  out.gain.value=stems.length>1?Math.min(1,1.6/Math.sqrt(stems.length)):1;st.textContent=""}
-async function play(fromBeats){stop();await loadAudio();const off=Math.max(0,fromBeats*60/S.bpm);const at=AC.currentTime+0.08;
+async function play(fromBeats,count){stop();await loadAudio();const off=Math.max(0,fromBeats*60/S.bpm);const at=AC.currentTime+0.08;
+ if(count)countIn(at);
  const bufs=[];if(mix&&mixKey)bufs.push([mix,off]);
  chosen.filter(f=>f.startsWith("ref:")).forEach(f=>bufs.push([refBuf[f],off+refOff()]));
  const srcs=bufs.map(([b,o])=>{const s=AC.createBufferSource();s.buffer=b;s.connect(out);if(o>=0)s.start(at,o);else s.start(at-o,0);return s});
@@ -422,7 +423,12 @@ function stop(){if(playing){posBeats=beatsNow();playing.srcs.forEach(s=>{try{s.s
 function tick(){const el=document.getElementById("pos");if(el)el.textContent=fmt(Math.floor(beatsNow()*2)/2);if(playing)requestAnimationFrame(tick)}
 function tapNow(){const E=tapEntries();if(ptr>=E.length)return;const q=Math.round(beatsNow()/Q)*Q;taps[E[ptr].key]=q;ptr++;mark();storeTaps();drawTapRows()}
 function untap(){const E=tapEntries();if(ptr<=0)return;ptr--;delete taps[E[ptr].key];mark();storeTaps();drawTapRows()}
-function startAt(i){const E=tapEntries();ptr=i;const e=E[i];const from=(taps[e.key]!=null?taps[e.key]:e.sec.start)-(S.numerator||4);play(Math.max(0,from))}
+function startAt(i){const E=tapEntries();ptr=i;while(ptr>0&&E[ptr-1].b===E[i].b)ptr--;   // start at the section's first slide
+ const e=E[ptr];play(Math.max(0,e.sec.start-(S.numerator||4)),true)}
+function countIn(at){const n=S.numerator||4,spb=60/S.bpm;           // a bar of clicks before the section
+ for(let i=0;i<n;i++){const o=AC.createOscillator(),g=AC.createGain(),t=at+i*spb;o.frequency.value=i===0?1600:1100;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(0.6,t+0.002);g.gain.exponentialRampToValueAtTime(0.001,t+0.06);
+  o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+0.08)}}
 function drawTapRows(){const box=document.getElementById("taprows");if(!box)return;const E=tapEntries();box.innerHTML="";let last=null;
  E.forEach((e,i)=>{if(e.b!==last){last=e.b;const done=E.filter(x=>x.b===e.b).every(x=>taps[x.key]!=null);const o=occurrences(e.b);
    const pick=o.length>1?$("select",{class:"occ",title:"Which time through the song to tap along with",onchange:ev=>{
