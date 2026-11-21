@@ -52,6 +52,7 @@ def parse_lyrics(text: str) -> List[Block]:
         if not blocks:
             blocks.append(Block("LYRICS"))
         blocks[-1].lines.append(line)
+    blocks = [b for b in blocks if b.lines]      # INTRO / INSTRUMENTAL headings have no words
     for b in blocks:
         b.slides = default_slides(b.lines)
     return blocks

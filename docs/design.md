@@ -81,14 +81,19 @@ in this arrangement").
   (split / merge / edit / add slides, change the mapping). Replaces importing
   CCLI into ProPresenter first.
 - **Lyrics editor** lives in the song editor (Lyrics tab), one song at a time.
-  It edits the song's core **lyrics groups** (Verse 1, Chorus ...), not each
-  repeat: a strip of the song's sections shows which group each uses; each
-  group is a rounded box with its slides left to right and, aligned beside
-  them, one row per slide for editing. Option-Return splits a slide at the
+  It shows only the song's core lyric sections (Verse 1, Chorus ...), never the
+  whole song, which depends on the arrangement. Each is a rounded box with its
+  slides left to right and, aligned beside them, one row per slide for editing.
+  Which core section each song section uses is matched by name (and set in the
+  Arrange view). Option-Return splits a slide at the
   cursor and Backspace at the start of a slide joins it to the one above, as
   in ProPresenter. Arrangements and services build their slides from these
   groups in section order. Import from any of the
   song's Planning Center arrangements (read only).
+- **Blank slides between sections**: when an arrangement is built, a section
+  with no lyrics (Intro, Interlude, Instrumental, Ending, a turnaround) that is
+  longer than 1 bar gets a blank slide at its start; a 1-bar gap keeps the
+  previous slide up.
 - **Where timing comes from**: existing hand-made cue tracks (`lyrics-import`
   finds the cue track, the .pro and the arrangement it was made for); new songs:
   match CCLI blocks to sections (drag in the app), then **tap along once**,

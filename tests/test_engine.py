@@ -350,8 +350,8 @@ def test_lyric_text_import_and_mapping():
     song = si.Song(Path("x"), "Song", "C", 70, 4, [], secs, length=8 + 32 * len(names))
     text = "INTRO\n\nPRE-CHORUS 1\nA [G]one\nA two\nA three\nCHORUS 1:\nB one\nPRE-CHORUS 2\nC one\nREFRAIN\nD one\nBRIDGE\nE one\nE two\n"
     blocks = lt.parse_lyrics(text)
-    assert [b.name for b in blocks] == ["INTRO", "PRE-CHORUS 1", "CHORUS 1", "PRE-CHORUS 2", "REFRAIN", "BRIDGE"]
-    assert blocks[1].slides == {"1 Line": ["A one", "A two", "A three"], "2 Line": ["A one\nA two", "A three"]}
+    assert [b.name for b in blocks] == ["PRE-CHORUS 1", "CHORUS 1", "PRE-CHORUS 2", "REFRAIN", "BRIDGE"]
+    assert blocks[0].slides == {"1 Line": ["A one", "A two", "A three"], "2 Line": ["A one\nA two", "A three"]}
     m = lt.auto_map(song, blocks)
     got = {names[int(k) - 1] + "@" + k: v for k, v in m.items()}
     # first run of Pre Chorus -> 1, the later run -> 2; Refrain 1 -> REFRAIN; no lyrics -> blank
