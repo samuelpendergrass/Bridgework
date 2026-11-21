@@ -89,6 +89,11 @@ def item_parts(x) -> Tuple[str, Optional[int], Optional[int]]:
     return str(x), None, None
 
 
+def wants_audio_guide(x) -> bool:
+    """A block with its audio chosen by hand keeps the Guide of its own section, unless it says otherwise."""
+    return bool(isinstance(x, dict) and x.get("guide"))
+
+
 def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
     """Placements for the arrangement, and how many cut points it has."""
     secs = source_sections(song)
@@ -101,14 +106,25 @@ def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
     fixed = [pos.get(round(secs[it[1]][1], 6)) if isinstance(it[1], int) and 0 <= it[1] < len(secs) else None
              for it in items]
     picks = match(seq, [n for n, _, _ in body], fixed)
+    # the sections the names themselves stand for (a block renamed to something the song doesn't have keeps its audio's)
+    plain = []
+    for w, f in zip(seq, fixed):
+        try:
+            candidates(w, [n for n, _, _ in body])
+            plain.append(None)
+        except SectionNotFound:
+            plain.append(f)
+    own = match(seq, [n for n, _, _ in body], plain)
     out: List[Placement] = []
     t = 0.0
     for n, a, b in count_in:
         out.append(Placement("Count In", a, b, t))
         t += b - a
-    for (wanted, _, lyr), j in zip(items, picks):
+    raw = [x for x in sequence if not is_count_in(item_parts(x)[0])]
+    for x, (wanted, _, lyr), j, k in zip(raw, items, picks, own):
         _, a, b = body[j]
-        out.append(Placement(wanted, a, b, t, lyric_src=lyr if isinstance(lyr, int) else None))
+        guide = (body[k][1], body[k][2]) if j != k and not wants_audio_guide(x) else None
+        out.append(Placement(wanted, a, b, t, guide=guide, lyric_src=lyr if isinstance(lyr, int) else None))
         t += b - a
     cuts = sum(1 for x, y in zip(out, out[1:]) if abs(x.src_end - y.src_start) > 1e-6)
     from .song_import import add_tail

@@ -742,6 +742,27 @@ def test_arrangement_blocks_can_take_audio_from_one_section_and_lyrics_from_anot
     assert clean[0]["sequence"] == [{"name": "Chorus", "audio": 5, "lyrics": -1}, "Verse 1", "Bridge"]
 
 
+def test_replaced_audio_keeps_its_own_guide_and_no_lyrics_silences_vocals():
+    from tracksbuilder import arrange
+    names = ["Intro", "Verse 1", "Chorus", "Verse 2", "Chorus"]
+    secs = [si.Section("Count In", 0)] + [si.Section(n, 8 + 32 * i) for i, n in enumerate(names)] + [si.Section("", 168)]
+    song = si.Song(Path("x"), "S", "C", 120, 4, [], secs, length=176)
+    # Verse 1's slot plays Verse 2's audio (section 4)
+    pl, _ = arrange.place(song, ["Intro", {"name": "Verse 1", "audio": 4, "lyrics": -1}, "Chorus"])
+    v = pl[2]
+    assert (v.src_start, v.guide) == (8 + 32 * 3, (8 + 32 * 1, 8 + 32 * 2))      # Verse 2's audio, Verse 1's Guide
+    g = si.stem_regions("Guide", pl, 4)
+    assert not any(8 + 32 * 3 - 4 <= r.src_start < 8 + 32 * 4 for r in g)         # Verse 2's Guide isn't used there
+    assert g[0].src_end >= 8 + 32 * 2                                              # Verse 1's runs straight on from the Intro
+    assert si.stem_regions("Click", pl, 4)[1].src_start == 8 + 32 * 3
+    assert all(r.dst_start != v.dst_start for r in si.stem_regions("Lead Vocal", pl, 4))   # silent there
+    pl2, _ = arrange.place(song, ["Intro", {"name": "Verse 1", "audio": 4, "guide": True}, "Chorus"])
+    assert pl2[2].guide is None                                                    # overwritten: the audio's own Guide
+    from tracksbuilder import editor
+    assert editor.clean_arrangements([{"name": "A", "sequence": [{"name": "V", "audio": 4, "guide": True}, {"name": "W", "guide": True}]}])[0]["sequence"] == \
+        [{"name": "V", "audio": 4, "guide": True}, "W"]
+
+
 def _wav(path: Path, seconds: float = 1.0, rate: int = 8000):
     import wave
     path.parent.mkdir(parents=True, exist_ok=True)

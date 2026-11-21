@@ -196,6 +196,7 @@ class Placement:
     src_end: float
     dst_start: float
     tail: float = 0.0   # audio that rings on after the song ends (last section only)
+    guide: Optional[Tuple[float, float]] = None   # play the Guide of this part of the song here instead of the audio's own
     lyric_src: Optional[int] = None   # whose lyrics play here: None = the audio's own section, -1 = none, else a section index
 
     @property
@@ -233,6 +234,25 @@ def add_tail(song: Song, placements: List[Placement]) -> List[Placement]:
     if placements and abs(placements[-1].src_end - song_end(song)) < 1e-6:
         placements[-1].tail = max(0.0, song.length - placements[-1].src_end)
     return placements
+
+
+VOCAL = re.compile(r"bgv|vocal|vox|choir|harm|alto|tenor|soprano", re.I)
+
+
+def is_vocal(name: str) -> bool:
+    return VOCAL.search(name) is not None
+
+
+def stem_regions(name: str, placements: List[Placement], bar: float) -> List[Placement]:
+    """Where a stem's clips go: the Guide may come from a different part than the audio and
+    switches a bar early at every cut; vocal tracks stay silent under parts with lyrics turned off."""
+    if re.search(r"guide", name, re.I):
+        own = [Placement(p.name, p.guide[0], p.guide[0] + min(p.src_end - p.src_start, p.guide[1] - p.guide[0]),
+                         p.dst_start, p.tail) if p.guide else p for p in placements]
+        return guide_regions(audio_regions(own), bar)
+    if is_vocal(name):
+        placements = [p for p in placements if p.lyric_src != -1]
+    return audio_regions(placements)
 
 
 def lyric_section(p: Placement, starts: Dict[float, int]) -> Optional[int]:
@@ -495,7 +515,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         body = _set_sends(body, stem.aux)
         clips = []
         is_guide = re.search(r"guide", stem.name, re.I) is not None
-        for r in (guide_regions(regions, song.numerator) if is_guide else regions):
+        for r in stem_regions(stem.name, placements, song.numerator):
             clips.append(_audio_clip(stem, song, clip_id, r))
             clip_id += 1
         body = _insert_arranger_clips(body, "\n".join(clips))

@@ -207,6 +207,8 @@ def clean_arrangements(items, imported: str = "") -> list:
                     v = x.get(k)
                     if isinstance(v, int) and not isinstance(v, bool) and (v >= 0 or k == "lyrics" and v == -1):
                         item[k] = v
+                if x.get("guide") is True and "audio" in item:      # use the audio's own Guide too
+                    item["guide"] = True
                 if nm:
                     seq.append(item if len(item) > 1 else nm)
             elif str(x).strip():
@@ -225,6 +227,8 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
     blocks = [{"name": p.name, "index": index.get(round(p.src_start, 6)), "src_start": p.src_start,
                "src_end": p.src_end, "start": p.dst_start, "end": p.dst_end,
                "lyrics": (lambda v: -1 if v is None else v)(si.lyric_section(p, index)),
+               "no_lyrics": p.lyric_src == -1,
+               "guide": [p.guide[0], p.guide[1]] if p.guide else None,
                "count_in": i == 0 and si.is_count_in(p.name)} for i, p in enumerate(placements)]
     return {"blocks": blocks, "cuts": cuts, "beats": placements[-1].dst_end if placements else 0.0}
 
@@ -251,7 +255,7 @@ def song_payload(song: si.Song) -> dict:
     found = [str(f.relative_to(song.folder)) for f in references(Path(song.folder))]
     stems = [{"name": f"Reference: {Path(chosen).stem}", "file": "ref:" + chosen, "reference": True}] if chosen in found else []
     stems += [{"name": st.name, "file": st.file, "aux": st.aux, "check": st.check,
-               "rule": rule_label(st.name, settings)} for st in song.stems]
+               "rule": rule_label(st.name, settings), "vocal": si.is_vocal(st.name)} for st in song.stems]
     template = template_for(Path(song.folder))
     return {"title": song.title, "key": song.key, "bpm": song.bpm, "numerator": song.numerator,
             "length": song.length, "sections": secs, "stems": stems, "auxes": si.AUXES,
@@ -1492,7 +1496,7 @@ let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs
 let ap=null, apP=0, apBusy=false;
 const bn=x=>typeof x==="string"?x:x.name;
 const asObj=x=>typeof x==="string"?{name:x}:{...x};
-function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;return Object.keys(r).length>1?r:r.name}
+function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;return Object.keys(r).length>1?r:r.name}
 const selList=()=>[...bsel].sort((x,y)=>x-y);
 function setSel(list){bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
@@ -1505,7 +1509,7 @@ function markArr(){arrDirty=true;const st=document.getElementById("status");if(s
 function uniqueName(base){const have=new Set(allArrs().map(a=>a.name.toLowerCase()));base=base.slice(0,52);if(!have.has(base.toLowerCase()))return base;let n=2;while(have.has((base+" "+n).toLowerCase()))n++;return base+" "+n}
 function addArr(a){arrs.push(a);arrSel=arrs.length;setSel([]);arrBuild=null;markArr()}
 // the song's sections, each name once (an arrangement picks the copies with the fewest cuts)
-function arrPalette(){const seen=new Map();S.sections.forEach(s=>{if(s.name&&!seen.has(s.name))seen.set(s.name,s.bars)});return [...seen].map(([name,bars])=>({name,bars}))}
+function arrPalette(){const seen=new Set();return S.sections.filter(s=>s.name).map(s=>{const first=!seen.has(s.name);seen.add(s.name);return {name:s.name,bars:s.bars,index:s.index,bar:s.bar,first}})}
 function arrBlocks(){const a=curArr();return a&&arrLayout&&arrLayout.blocks&&arrLayoutKey===JSON.stringify(a.sequence)?arrLayout:null}
 function arrBody(){const L=arrBlocks();return L?L.blocks.filter(b=>!b.count_in):[]}
 async function arrRelayout(){const a=curArr();const key=a?JSON.stringify(a.sequence):"";if(key===arrLayoutKey)return;arrLayoutKey=key;apStop(true);
@@ -1525,7 +1529,8 @@ async function buildArr(){const a=curArr();if(!a||!a.sequence.length)return;if(a
   arrBuild=r.ok?{msg:j.message,log:j.log,ok:true}:{msg:j.error,ok:false}}catch(e){arrBuild={msg:"Build failed: "+e.message,ok:false}}
  S=await (await fetch("/api/song")).json();draw()}
 // ---- editing the selected blocks ----
-function seqInsert(at,name){const a=curArr();if(isRO(a))return;a.sequence.splice(at,0,name);setSel([at]);markArr()}
+// a section picked from the palette: the first of its name is placed automatically (fewest cuts); a later copy of the same name is that very copy
+function seqInsert(at,p){const a=curArr();if(isRO(a))return;a.sequence.splice(at,0,p.first?p.name:{name:p.name,audio:p.index});setSel([at]);markArr()}
 function seqRemoveSel(){const a=curArr();if(isRO(a)||!bsel.size)return;const l=selList();a.sequence=a.sequence.filter((_,i)=>!bsel.has(i));
  setSel(a.sequence.length?[Math.min(l[0],a.sequence.length-1)]:[]);markArr()}
 function seqMoveSel(at,copy,mod){const a=curArr();if(isRO(a)||!bsel.size)return;const l=selList();
@@ -1543,9 +1548,12 @@ function toggleLyrics(){const a=curArr();const off=lyricsOff();selList().forEach
  a.sequence[i]=tidyBlock(o)});markArr()}
 // drop a section onto another: the target plays that audio and keeps its own lyrics
 function dropOnto(t,d){const a=curArr();if(isRO(a))return;let src=null;
- if(d.add){const s=S.sections.find(x=>x.name===d.add);src=s?s.index:null}else{const l=selList();src=l.length===1?srcOf(l[0]):null}
+ if(d.add)src=d.pal.index;else{const l=selList();src=l.length===1?srcOf(l[0]):null}
  if(src==null||(!d.add&&selList()[0]===t))return;
  const o=asObj(a.sequence[t]);if(o.lyrics==null){const bt=arrBody()[t];o.lyrics=bt?bt.lyrics:-1}o.audio=src;a.sequence[t]=tidyBlock(o);setSel([t]);markArr()}
+// the Guide of a block whose audio was taken from elsewhere stays its own; this switches to the audio's Guide
+function guideOwn(){const a=curArr();const l=selList().filter(i=>asObj(a.sequence[i]).audio!=null);return l.length?l.every(i=>asObj(a.sequence[i]).guide):null}
+function toggleGuide(){const a=curArr();const on=!guideOwn();selList().forEach(i=>{const o=asObj(a.sequence[i]);if(o.audio==null)return;if(on)o.guide=true;else delete o.guide;a.sequence[i]=tidyBlock(o)});markArr()}
 function setLabel(t){const a=curArr();const i=selList()[0];t=t.trim();if(i==null||!t)return;const o=asObj(a.sequence[i]);
  if(o.audio==null&&srcOf(i)!=null)o.audio=srcOf(i);o.name=t;a.sequence[i]=tidyBlock(o);markArr()}
 function fmtTime(beats){const s=Math.round(beats*60/S.bpm);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
@@ -1553,21 +1561,26 @@ function fmtTime(beats){const s=Math.round(beats*60/S.bpm);return Math.floor(s/6
 function apTime(){return ap?ap.p0+(AC.currentTime-ap.at)*S.bpm/60:apP}
 function apStop(reset){if(ap){const L=arrLayout;apP=Math.min(apTime(),L&&L.beats?L.beats:0);ap.srcs.forEach(x=>{try{x.stop()}catch(e){}});ap=null}if(reset)apP=0;apPaint()}
 // runs of the song played straight on; the Guide switches a bar early at every cut
-function apRegions(L,guide){const out=[];L.blocks.forEach(b=>{const l=out[out.length-1];
-  if(l&&Math.abs(l.s1-b.src_start)<1e-6&&Math.abs(l.d1-b.start)<1e-6){l.s1=b.src_end;l.d1=b.end}else out.push({s0:b.src_start,s1:b.src_end,d0:b.start,d1:b.end})});
- if(guide){const n=S.numerator||4;for(let k=1;k<out.length;k++){const p=out[k-1],c=out[k],lead=Math.min(n,c.s0,p.s1-p.s0);p.s1-=lead;p.d1-=lead;c.s0-=lead;c.d0-=lead}}
+function apRegions(L,kind){const n=S.numerator||4,out=[];
+ L.blocks.forEach(b=>{if(kind==="vocal"&&b.no_lyrics)return;let s0=b.src_start,s1=b.src_end;
+  if(kind==="guide"&&b.guide){s0=b.guide[0];s1=s0+Math.min(b.src_end-b.src_start,b.guide[1]-b.guide[0])}
+  const l=out[out.length-1];
+  if(l&&Math.abs(l.s1-s0)<1e-6&&Math.abs(l.d1-b.start)<1e-6){l.s1=s1;l.d1=b.start+(s1-s0)}else out.push({s0,s1,d0:b.start,d1:b.start+(s1-s0)})});
+ if(kind==="guide"){for(let k=1;k<out.length;k++){const p=out[k-1],c=out[k],lead=Math.min(n,c.s0,p.s1-p.s0);p.s1-=lead;p.d1-=lead;c.s0-=lead;c.d0-=lead}}
  return out}
 async function apPlay(){const L=arrBlocks();if(!L||!L.beats)return;if(ap){apStop();return}if(apBusy)return;apBusy=true;apPaint();
- try{const rc=refChoice();let files=defaultStems();let offs=files.map(f=>f.startsWith("ref:")?(rc.offset||0):0);const g=guideStem();
+ try{const rc=refChoice();let files=defaultStems();
+  if(L.blocks.some(b=>b.no_lyrics)){const st=S.stems.filter(x=>!x.reference).map(x=>x.file);if(st.length)files=st}     // vocals can only be left out of the separate stems
+  let offs=files.map(f=>f.startsWith("ref:")?(rc.offset||0):0);const g=guideStem();
   if(files.some(f=>f.startsWith("ref:"))&&g&&!files.includes(g.file)){files=[...files,g.file];offs=[...offs,0]}
   if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
   const bufs=[];for(const f of files)bufs.push(await getBuf(f));
   if(AC.state==="suspended")AC.resume();
   if(apP>=L.beats-0.01)apP=0;
   const spb=60/S.bpm,at=AC.currentTime+0.05,P=apP,srcs=[];
-  files.forEach((f,k)=>apRegions(L,!!g&&f===g.file).forEach(r=>{const from=Math.max(r.d0,P);if(r.d1<=from)return;
+  files.forEach((f,k)=>{const st=S.stems.find(x=>x.file===f);apRegions(L,g&&f===g.file?"guide":st&&st.vocal?"vocal":"").forEach(r=>{const from=Math.max(r.d0,P);if(r.d1<=from)return;
    let when=at+(from-P)*spb,off=(r.s0+(from-r.d0))*spb+offs[k],dur=(r.d1-from)*spb;if(off<0){when-=off;dur+=off;off=0}if(dur<=0)return;
-   const x=AC.createBufferSource();x.buffer=bufs[k];x.connect(AC.destination);x.start(when,off,dur);srcs.push(x)}));
+   const x=AC.createBufferSource();x.buffer=bufs[k];x.connect(AC.destination);x.start(when,off,dur);srcs.push(x)})});
   ap={srcs,at,p0:P}}catch(e){const st=document.getElementById("status");if(st)st.textContent="Can't play: "+e.message}
  apBusy=false;apPaint();apTick()}
 function apTick(){if(!ap)return;if(tab!=="arrange"){apStop();return}const L=arrLayout;if(L&&apTime()>=L.beats){apStop(true);return}apPaint();requestAnimationFrame(apTick)}
@@ -1626,15 +1639,16 @@ function drawArrange(m){arrInit();arrRelayout();
   main.append($("div",{class:"arrtools"},$("b",{text:l.length+" selected"}),
    $("button",{title:"Copy after the selection (⌥-drag copies anywhere)",onclick:()=>seqMoveSel(l[l.length-1]+1,true)},"Copy"),
    $("button",{class:lyricsOff()?"on":"",title:"Show no lyrics here, e.g. to turn a chorus into an instrumental",onclick:toggleLyrics},lyricsOff()?"No lyrics ✓":"No lyrics"),
+   guideOwn()!==null?$("button",{class:guideOwn()?"on":"",title:"Normally the Guide of the part being replaced stays. This uses the Guide that goes with the new audio instead.",onclick:toggleGuide},guideOwn()?"Guide from this audio ✓":"Guide from this audio"):null,
    $("button",{class:"del",onclick:seqRemoveSel},"Delete"),
    one?$("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:130px",value:bn(a.sequence[l[0]]),title:"What this part is called in Live and AbleSet (e.g. Intro)",onchange:e=>setLabel(e.target.value)})):null));
  }
  // palette: click adds at the end (or after the selection), drag to drop anywhere
  if(!ro){main.append($("div",{class:"lbl",text:"Song sections · click to add"+(bsel.size?" after the selection":" at the end")+", drag between parts to insert, or onto a part to give it that audio (its lyrics stay)"}));
   main.append($("div",{class:"palette"},...arrPalette().map(p=>{const c=secColor(p.name);
-   return $("button",{class:"pchip",draggable:"true",style:`border-left-color:${c}`,onclick:()=>seqInsert(bsel.size?selList().pop()+1:a.sequence.length,p.name),
-    ondragstart:e=>{dragData={add:p.name};e.dataTransfer.effectAllowed="copy";e.dataTransfer.setData("text/plain",p.name)},ondragend:()=>{dragData=null;clearDrop()}},
-    p.name,$("small",{text:p.bars+" bars"}))})))}
+   return $("button",{class:"pchip",draggable:"true",style:`border-left-color:${c}`,onclick:()=>seqInsert(bsel.size?selList().pop()+1:a.sequence.length,p),
+    ondragstart:e=>{dragData={add:p.name,pal:p};e.dataTransfer.effectAllowed="copy";e.dataTransfer.setData("text/plain",p.name)},ondragend:()=>{dragData=null;clearDrop()}},
+    p.name,$("small",{text:p.bars+" bars"+(p.first?"":" · bar "+p.bar)}))})))}
  // the arrangement strip, sized by bars (it always fits the window), with the Guide and the lyric section each part plays
  const bars=i=>body[i]?(body[i].end-body[i].start)/N:((arrPalette().find(p=>p.name===bn(a.sequence[i]))||{}).bars||4);
  const row=$("div",{class:"arow"}),gd=$("div",{class:"alyr"});const ra=S.text&&S.text.timing&&S.text.timing.read_ahead||0;
@@ -1662,7 +1676,7 @@ function drawArrange(m){arrInit();arrRelayout();
  const strip=$("div",{class:"astrip",onclick:()=>{if(bsel.size){setSel([]);draw()}},ondragover:e=>{if(!dragData||ro)return;e.preventDefault();const on=dropOn(row,e);e.dataTransfer.dropEffect=on!=null||dragData.add||dragData.copy||e.altKey?"copy":"move";showDrop(row,dropIndex(row,e.clientX),on)},
   ondragleave:e=>{if(!strip.contains(e.relatedTarget))clearDrop()},
   ondrop:e=>{e.preventDefault();if(ro)return;const d=dragData;const on=dropOn(row,e);dragData=null;clearDrop();if(!d)return;const at=dropIndex(row,e.clientX);
-   if(on!=null)dropOnto(on,d);else if(d.add)seqInsert(at,d.add);else seqMoveSel(at,d.copy||e.altKey)}},row,$("div",{class:"alyrlbl lbl",text:"Guide · switches 1 bar early at each cut"+(ra?" · lyrics show "+nb(ra)+" early (set on the Lyrics tab)":"")}),gd);
+   if(on!=null)dropOnto(on,d);else if(d.add)seqInsert(at,d.pal);else seqMoveSel(at,d.copy||e.altKey)}},row,$("div",{class:"alyrlbl lbl",text:"Guide · switches 1 bar early at each cut"+(ra?" · lyrics show "+nb(ra)+" early (set on the Lyrics tab)":"")}),gd);
  main.append($("div",{class:"lbl",style:"margin-top:4px",text:ro?"Arrangement":"Arrangement · click, ⌘-click or ⇧-click to select · drag to move · ⌥-drag to copy · drop a part onto another to give it that audio · Delete removes the selection"}),strip);
  if(L&&L.error)main.append($("div",{class:"warnbox",text:L.error}));
  else if(arrLayout&&arrLayout.error&&!L)main.append($("div",{class:"warnbox",text:arrLayout.error}));

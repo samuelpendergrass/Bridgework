@@ -278,10 +278,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         return si._insert_arranger_clips(body, "\n".join(clips))
 
     def stem_regions(ps: PlacedSong, stem: si.Stem) -> List[si.Placement]:
-        regions = si.audio_regions(ps.placements)
-        if re.search(r"guide", stem.name, re.I):
-            regions = si.guide_regions(regions, ps.song.numerator)
-        return regions
+        return si.stem_regions(stem.name, ps.placements, ps.song.numerator)
 
     def stem_clips(ps: PlacedSong, stem: si.Stem, pitch: bool, until: Optional[float] = None) -> List[str]:
         """Clips for one song's stem; `until` trims them so a shared track never overlaps itself."""
