@@ -699,7 +699,8 @@ def test_pro_arrangements_are_named_1l_and_2l():
 def test_arrangements_saved_with_the_song_are_cleaned_and_laid_out():
     from tracksbuilder import editor
     got = editor.clean_arrangements([{"name": "  Gateway   edit ", "sequence": ["Intro", " ", "Chorus "]}])
-    assert got == [{"name": "Gateway edit", "sequence": ["Intro", "Chorus"]}]
+    assert got == [{"name": "Gateway edit", "sequence": ["Intro", "Chorus"], "locked": False}]
+    assert editor.clean_arrangements([{"name": "A", "locked": True}])[0]["locked"] is True
     folder = "Center (Live)-Church Moments-Ab-66.00bpm"
     for bad in ([{"name": ""}], [{"name": "a/b"}], [{"name": "X"}, {"name": "x"}]):
         with pytest.raises(ValueError):

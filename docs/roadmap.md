@@ -28,6 +28,11 @@ Built in this order so each step is useful on its own.
       the song folder.
 - [x] Song editor Arrangements tab: arrangements kept with the song, built and
       exported to ProPresenter like Planning Center's.
+- [x] Arrangements tab: the song as imported is always the first arrangement (named after its
+      MultiTracks folder, read only); duplicate any arrangement, lock any arrangement as read
+      only, import from Planning Center, start a new custom one. Blocks use the ProPresenter
+      group colours, and each cut shows the Guide switching a bar early and the lyric slide
+      showing its read-ahead beats early.
 - [ ] Arrangements tab, later: Live-open lock and reload, ProPresenter arrangement
       check, crossfades at cuts, per-arrangement overrides.
 - [ ] Open the three test arrangements in Live (Amazing, Who Else, Center).
