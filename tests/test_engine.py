@@ -382,6 +382,8 @@ def test_clean_chart_lines():
         assert lt.clean_line("Ama[D]zing grace") == "Amazing grace"
         assert lt.clean_line("A - ma - zing  grace") == "Amazing grace"
         assert lt.clean_line("glo-  ry") == "glory"
+        assert lt.clean_line("eterni \u2013 ty") == "eternity"
+        assert lt.clean_line("eterni\u00a0\u2011\u00a0ty") == "eternity"
         assert lt.clean_line("the one - the only") == "the one - the only"   # a real dash between words
         assert lt.clean_line("G  D/F#  Em7 | C") == ""
         assert lt.clean_line("Ever-lasting") == "Ever-lasting"
