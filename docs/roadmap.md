@@ -33,6 +33,10 @@ Built in this order so each step is useful on its own.
       only, import from Planning Center, start a new custom one. Blocks use the ProPresenter
       group colours, and each cut shows the Guide switching a bar early and the lyric slide
       showing its read-ahead beats early.
+- [x] Arrangements tab editing: select several blocks (click, ⌘-click, ⇧-click, ⌘A) to move, copy or
+      delete together; the strip always fits the window; a progress bar plays the arrangement as
+      cut together (Space, click to jump); each block can take its audio from another section and
+      keep or change its lyrics (or have none), with "Copy without lyrics" and a name for Live/AbleSet.
 - [ ] Arrangements tab, later: Live-open lock and reload, ProPresenter arrangement
       check, crossfades at cuts, per-arrangement overrides.
 - [ ] Open the three test arrangements in Live (Amazing, Who Else, Center).

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import List, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 from . import als
 from .song_import import Placement, Section, Song, is_count_in, source_sections
@@ -55,10 +55,12 @@ def candidates(wanted: str, names: Sequence[str]) -> List[int]:
     raise SectionNotFound(f"no {wanted!r} section in the song (it has: {', '.join(dict.fromkeys(names))})")
 
 
-def match(sequence: Sequence[str], names: Sequence[str]) -> List[int]:
+def match(sequence: Sequence[str], names: Sequence[str], fixed: Sequence[Optional[int]] = ()) -> List[int]:
     """For each name in `sequence`, the index of the song section to use.
-    Fewest jumps wins; on a tie, prefer moving forward through the song."""
-    cands = [candidates(w, names) for w in sequence]
+    Fewest jumps wins; on a tie, prefer moving forward through the song.
+    `fixed[i]`, when set, is the section chosen by hand for the i-th name."""
+    cands = [[fixed[i]] if i < len(fixed) and fixed[i] is not None else candidates(w, names)
+             for i, w in enumerate(sequence)]
     if not cands:
         return []
     cost = [{j: (0.0 if j == 0 else 1.0) for j in cands[0]}]
@@ -78,21 +80,59 @@ def match(sequence: Sequence[str], names: Sequence[str]) -> List[int]:
     return path[::-1]
 
 
-def place(song: Song, sequence: Sequence[str]) -> Tuple[List[Placement], int]:
+def item_parts(x) -> Tuple[str, Optional[int], Optional[int]]:
+    """(label, audio section, lyrics section) of an arrangement item: a plain section
+    name, or {"name", "audio", "lyrics"} where audio is a song section index chosen by
+    hand and lyrics is a section index, -1 for none, or missing to follow the audio."""
+    if isinstance(x, dict):
+        return str(x.get("name") or ""), x.get("audio"), x.get("lyrics")
+    return str(x), None, None
+
+
+def item_bars(x) -> Optional[int]:
+    """How many bars of the section a block plays when it has been shortened by hand."""
+    v = x.get("bars") if isinstance(x, dict) else None
+    return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else None
+
+
+def wants_audio_guide(x) -> bool:
+    """A block with its audio chosen by hand keeps the Guide of its own section, unless it says otherwise."""
+    return bool(isinstance(x, dict) and x.get("guide"))
+
+
+def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
     """Placements for the arrangement, and how many cut points it has."""
     secs = source_sections(song)
     count_in = [s for s in secs if is_count_in(s[0])][:1]
     body = [s for s in secs if not is_count_in(s[0])]
-    seq = [w for w in sequence if not is_count_in(w)]
-    picks = match(seq, [n for n, _, _ in body])
+    items = [item_parts(x) for x in sequence]
+    items = [it for it in items if not is_count_in(it[0])]
+    seq = [it[0] for it in items]
+    pos = {round(a, 6): j for j, (_, a, _) in enumerate(body)}
+    fixed = [pos.get(round(secs[it[1]][1], 6)) if isinstance(it[1], int) and 0 <= it[1] < len(secs) else None
+             for it in items]
+    picks = match(seq, [n for n, _, _ in body], fixed)
+    # the sections the names themselves stand for (a block renamed to something the song doesn't have keeps its audio's)
+    plain = []
+    for w, f in zip(seq, fixed):
+        try:
+            candidates(w, [n for n, _, _ in body])
+            plain.append(None)
+        except SectionNotFound:
+            plain.append(f)
+    own = match(seq, [n for n, _, _ in body], plain)
     out: List[Placement] = []
     t = 0.0
     for n, a, b in count_in:
         out.append(Placement("Count In", a, b, t))
         t += b - a
-    for wanted, j in zip(seq, picks):
+    raw = [x for x in sequence if not is_count_in(item_parts(x)[0])]
+    for x, (wanted, _, lyr), j, k in zip(raw, items, picks, own):
         _, a, b = body[j]
-        out.append(Placement(wanted, a, b, t))
+        if item_bars(x):
+            b = min(b, a + item_bars(x) * song.numerator)       # a shortened section plays its first bars
+        guide = (body[k][1], body[k][2]) if j != k and not wants_audio_guide(x) else None
+        out.append(Placement(wanted, a, b, t, guide=guide, lyric_src=lyr if isinstance(lyr, int) else None))
         t += b - a
     cuts = sum(1 for x, y in zip(out, out[1:]) if abs(x.src_end - y.src_start) > 1e-6)
     from .song_import import add_tail

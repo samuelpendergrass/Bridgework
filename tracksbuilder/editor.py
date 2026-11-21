@@ -198,7 +198,23 @@ def clean_arrangements(items, imported: str = "") -> list:
         if name.lower() in seen:
             raise ValueError(f"two arrangements are called {name!r}")
         seen.add(name.lower())
-        seq = [str(x).strip()[:60] for x in (a.get("sequence") or []) if str(x).strip()]
+        seq = []
+        for x in (a.get("sequence") or []):
+            if isinstance(x, dict):             # a block with its audio and/or lyrics chosen by hand
+                nm = re.sub(r"\s+", " ", str(x.get("name") or "")).strip()[:60]
+                item = {"name": nm}
+                for k in ("audio", "lyrics"):
+                    v = x.get(k)
+                    if isinstance(v, int) and not isinstance(v, bool) and (v >= 0 or k == "lyrics" and v == -1):
+                        item[k] = v
+                if x.get("guide") is True and "audio" in item:      # use the audio's own Guide too
+                    item["guide"] = True
+                if isinstance(x.get("bars"), int) and not isinstance(x.get("bars"), bool) and 0 < x["bars"] <= 200:
+                    item["bars"] = x["bars"]                         # a shortened section
+                if nm:
+                    seq.append(item if len(item) > 1 else nm)
+            elif str(x).strip():
+                seq.append(str(x).strip()[:60])
         out.append({"name": name, "sequence": seq[:200], "locked": bool(a.get("locked"))})
     return out
 
@@ -206,12 +222,15 @@ def clean_arrangements(items, imported: str = "") -> list:
 def arrangement_layout(song: si.Song, sequence) -> dict:
     """Where each section of an arrangement comes from in the song, and the cuts."""
     from . import arrange
-    if not [w for w in sequence if not si.is_count_in(w)]:
+    if not [w for w in sequence if not si.is_count_in(arrange.item_parts(w)[0])]:
         return {"blocks": [], "cuts": 0, "beats": 0.0}
     placements, cuts = arrange.place(song, list(sequence))
     index = {round(a, 6): i for i, (_, a, _) in enumerate(si.source_sections(song))}
     blocks = [{"name": p.name, "index": index.get(round(p.src_start, 6)), "src_start": p.src_start,
                "src_end": p.src_end, "start": p.dst_start, "end": p.dst_end,
+               "lyrics": (lambda v: -1 if v is None else v)(si.lyric_section(p, index)),
+               "no_lyrics": p.lyric_src == -1,
+               "guide": [p.guide[0], p.guide[1]] if p.guide else None,
                "count_in": i == 0 and si.is_count_in(p.name)} for i, p in enumerate(placements)]
     return {"blocks": blocks, "cuts": cuts, "beats": placements[-1].dst_end if placements else 0.0}
 
@@ -238,7 +257,7 @@ def song_payload(song: si.Song) -> dict:
     found = [str(f.relative_to(song.folder)) for f in references(Path(song.folder))]
     stems = [{"name": f"Reference: {Path(chosen).stem}", "file": "ref:" + chosen, "reference": True}] if chosen in found else []
     stems += [{"name": st.name, "file": st.file, "aux": st.aux, "check": st.check,
-               "rule": rule_label(st.name, settings)} for st in song.stems]
+               "rule": rule_label(st.name, settings), "vocal": si.is_vocal(st.name)} for st in song.stems]
     template = template_for(Path(song.folder))
     return {"title": song.title, "key": song.key, "bpm": song.bpm, "numerator": song.numerator,
             "length": song.length, "sections": secs, "stems": stems, "auxes": si.AUXES,
@@ -458,7 +477,7 @@ def make_handler(song_folder: Path):
                 if path == "/api/arrangement/layout":
                     from . import arrange
                     try:
-                        return self._send(200, arrangement_layout(s, [str(x) for x in body.get("sequence") or []]))
+                        return self._send(200, arrangement_layout(s, clean_arrangements([{"name": "x", "sequence": body.get("sequence") or []}])[0]["sequence"]))
                     except arrange.SectionNotFound as e:
                         return self._send(200, {"error": str(e), "blocks": [], "cuts": 0, "beats": 0.0})
                 if path == "/api/arrangement/build":
@@ -697,16 +716,24 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .arrhead button.del{color:var(--dim)}.arrhead button.del:hover{color:#e07a6a;border-color:#e07a6a}
 .palette{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 16px}.pchip{border-left-width:5px;background:var(--panel2);padding:7px 10px;cursor:grab;font-weight:600;font-size:13px}
 .pchip small{font-weight:400;color:var(--dim);margin-left:6px;font-family:ui-monospace,Menlo,monospace;font-size:11px}
-.astrip{padding:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow-x:auto;margin-top:6px}
-.arow{display:flex;gap:3px;min-height:58px}.arow.dropend{box-shadow:inset -4px 0 0 var(--accent);border-radius:6px}
-.ablock{position:relative;flex:1 1 0;min-width:78px;border-radius:7px;padding:6px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:grab;user-select:none;border:2px solid transparent;overflow:hidden}
-.ablock span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:10px}.ablock small{font-weight:400;opacity:.8;font-family:ui-monospace,Menlo,monospace;font-size:10.5px;white-space:nowrap}
-.ablock.sel{border-color:#fff;box-shadow:0 0 0 2px rgba(122,167,224,.6)}.ablock.lock{cursor:default;opacity:.65}.ablock.ro{cursor:default}.ablock{text-shadow:0 1px 2px rgba(0,0,0,.45)}
-.alyr span.early{color:var(--accent)}button.del[disabled]{opacity:.4}
+.astrip{position:relative;padding:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow-x:auto;margin-top:6px}
+.arow{position:relative;display:flex;gap:3px;min-height:58px}.arow.dropend{box-shadow:inset -4px 0 0 var(--accent);border-radius:6px}
+.ablock{position:relative;flex:1 1 0;min-width:0;container-type:inline-size;border-radius:7px;padding:6px 6px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:grab;user-select:none;border:2px solid transparent;overflow:hidden;text-shadow:0 1px 2px rgba(0,0,0,.45)}
+.ablock span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:10px}.ablock small{font-weight:400;opacity:.8;font-family:ui-monospace,Menlo,monospace;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@container (max-width:90px){.ablock small{display:none}}@container (max-width:44px){.ablock span{font-size:10px;padding-right:0}}
+.ablock.sel{border-color:#fff;box-shadow:0 0 0 2px rgba(122,167,224,.6)}.ablock.lock{cursor:default;opacity:.65}.ablock.ro{cursor:default}
+.alyr span.early{color:var(--accent)}.alyr span.pin{color:#e0a84f}button.del[disabled]{opacity:.4}
 .ablock.cut{border-left:2px dashed var(--accent)}
 .ablock .x{position:absolute;top:1px;right:2px;border:0;background:none;color:#fff;padding:0 4px;display:none;font-size:13px}.ablock:hover .x{display:block}
-.ablock.dropb{box-shadow:-5px 0 0 var(--accent)}
-.alyrlbl{margin:8px 0 2px}.alyr{display:flex;gap:3px}.alyr span{flex:1 1 0;min-width:78px;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.ablock .rz{position:absolute;right:0;top:0;bottom:0;width:9px;cursor:ew-resize}.ablock:hover .rz{background:rgba(255,255,255,.35)}
+.rzhint{position:fixed;z-index:50;background:#111;color:#fff;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:12px;pointer-events:none}
+.ablock.dropb{box-shadow:-5px 0 0 var(--accent)}.ablock.dropon{outline:3px dashed #fff;outline-offset:-3px}.arrtools button.on{background:#2f6b3a;border-color:#2f6b3a}
+.alyrlbl{margin:8px 0 2px}.alyr{display:flex;gap:3px}.alyr span{flex:1 1 0;min-width:0;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.atrans{display:flex;align-items:center;gap:12px;margin:0 0 12px}.atrans button.on{background:#2f6b3a;border-color:#2f6b3a}.atrans .lbl{font-family:ui-monospace,Menlo,monospace;min-width:92px}
+.abar{position:relative;flex:1;display:flex;gap:1px;height:20px;border-radius:5px;overflow:hidden;cursor:pointer;background:var(--bg)}.abar span{display:block;height:100%;opacity:.8}
+.aph,.aph2{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 4px rgba(255,255,255,.8);pointer-events:none}.aph2{bottom:auto;background:#ffd24a}.arow+.alyr{margin-bottom:8px}.alyr{min-height:14px}
+.arrtools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:8px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:10px}
+.arrtools label{display:flex;align-items:center;gap:6px}
 .warnbox{background:#2b2416;border:1px solid #5c4518;color:#f5d59e;border-radius:8px;padding:8px 12px;margin:10px 0;font-size:13px}
 .ctbar{flex-wrap:wrap}.ctbar button.on{background:#2f6b3a;border-color:#2f6b3a}.ctsong{height:22px}.ctsong .tsecb{height:22px;padding-top:4px}
 .cttrack{border-top:1px solid var(--line);padding:10px 14px 12px}.cttrack.rec{background:#2a1c1c}
@@ -832,6 +859,8 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
  const lyr=tab==="lyrics";
  m.append($("header",{},$("h2",{text:S.title}),
   lyr?importMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Tracks Builder folder"},"Export to ProPresenter"):"",
+  tab==="arrange"?$("button",{title:"Undo (⌘Z)",onclick:arrUndo,...(arrPos<=0?{disabled:""}:{})},"↶"):"",
+  tab==="arrange"?$("button",{title:"Redo (⇧⌘Z)",onclick:arrRedo,...(arrPos>=arrHist.length-1?{disabled:""}:{})},"↷"):"",
   lyr&&S.text?$("button",{id:"undobtn",title:"Undo (⌘Z)",onclick:undo,...(hpos<=0?{disabled:""}:{})},"↶"):"",
   lyr&&S.text?$("button",{id:"redobtn",title:"Redo (⇧⌘Z)",onclick:redo,...(hpos>=hist.length-1?{disabled:""}:{})},"↷"):"",
   $("span",{class:"status",id:"status",text:(tab==="arrange"?arrDirty:(dirty||settingsDirty))?"Unsaved changes":""}),
@@ -1467,22 +1496,41 @@ function seek(beats){const n=S.numerator||4;beats=Math.round(beats/n)*n;     // 
 function soloArgs(){const rc=refChoice(),g=guideStem();if(solo==="ref")return [["ref:"+rc.file,...(g?[g.file]:[])],[rc.offset||0,0]];
  if(solo==="refonly")return [["ref:"+rc.file],[rc.offset||0]];return [[solo],[0]]}
 // ---- Arrangements: section orders kept with the song, built like Planning Center's ----
-let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs=null, pcSeqMsg="", blockSel=null, arrBuild=null, dragData=null;
+// A block is a section name, or {name, audio, lyrics}: audio = a song section chosen by hand, lyrics = a section index,
+// -1 for none, missing = the lyrics that go with the audio.
+let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs=null, pcSeqMsg="", bsel=new Set(), banchor=null, arrBuild=null, dragData=null;
+let ap=null, apP=0, apBusy=false, apSel=0;
+const bn=x=>typeof x==="string"?x:x.name;
+const asObj=x=>typeof x==="string"?{name:x}:{...x};
+function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.bars)r.bars=o.bars;return Object.keys(r).length>1?r:r.name}
+const selList=()=>[...bsel].sort((x,y)=>x-y);
+function setSel(list){bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
 function defaultArr(){return {name:S.folder,sequence:S.sections.map(s=>s.name),locked:true,default:true}}
-function arrInit(){if(!arrs)arrs=JSON.parse(JSON.stringify((S.settings&&S.settings.arrangements)||[]));if(arrSel>arrs.length)arrSel=arrs.length}
+function arrInit(){if(!arrs){arrs=JSON.parse(JSON.stringify((S.settings&&S.settings.arrangements)||[]));arrHist=[arrSnap()];arrPos=0}if(arrSel>arrs.length)arrSel=arrs.length}
 function allArrs(){return [defaultArr(),...arrs]}
 function curArr(){return allArrs()[arrSel]||null}
 function isRO(a){return !!(a&&(a.locked||a.default))}
-function markArr(){arrDirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";draw()}
+let arrHist=[],arrPos=-1;
+const arrSnap=()=>JSON.stringify({arrs,arrSel});
+function arrPush(){if(arrHist[arrPos]===arrSnap())return;arrHist=arrHist.slice(0,arrPos+1);arrHist.push(arrSnap());if(arrHist.length>200)arrHist.shift();arrPos=arrHist.length-1}
+function markArr(){arrDirty=true;arrPush();const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";draw()}
+function arrGo(d){if(arrPos+d<0||arrPos+d>=arrHist.length)return;arrPos+=d;const x=JSON.parse(arrHist[arrPos]);arrs=x.arrs;arrSel=Math.min(x.arrSel,arrs.length);setSel([]);arrBuild=null;arrDirty=true;draw()}
+const arrUndo=()=>arrGo(-1),arrRedo=()=>arrGo(1);
 function uniqueName(base){const have=new Set(allArrs().map(a=>a.name.toLowerCase()));base=base.slice(0,52);if(!have.has(base.toLowerCase()))return base;let n=2;while(have.has((base+" "+n).toLowerCase()))n++;return base+" "+n}
-function addArr(a){arrs.push(a);arrSel=arrs.length;blockSel=null;arrBuild=null;markArr()}
+function addArr(a){arrs.push(a);arrSel=arrs.length;setSel([]);arrBuild=null;markArr()}
 // the song's sections, each name once (an arrangement picks the copies with the fewest cuts)
-function arrPalette(){const seen=new Map();S.sections.forEach(s=>{if(s.name&&!seen.has(s.name))seen.set(s.name,s.bars)});return [...seen].map(([name,bars])=>({name,bars}))}
+function arrPalette(){const seen=new Set();return S.sections.filter(s=>s.name).map(s=>{const first=!seen.has(s.name);seen.add(s.name);return {name:s.name,bars:s.bars,index:s.index,bar:s.bar,first}})}
+function arrBlocks(){const a=curArr();return a&&arrLayout&&arrLayout.blocks&&arrLayoutKey===JSON.stringify(a.sequence)?arrLayout:null}
+function arrBody(){const L=arrBlocks();return L?L.blocks.filter(b=>!b.count_in):[]}
 async function arrRelayout(){const a=curArr();const key=a?JSON.stringify(a.sequence):"";if(key===arrLayoutKey)return;arrLayoutKey=key;
+ // playing: keep going through an edit (same arrangement), picking up again at the same time in the new layout
+ const keep=ap&&apSel===arrSel&&a&&a.sequence.length?apTime():null;if(keep===null)apStop(true);
  if(!a||!a.sequence.length){arrLayout=null;return}
  const r=await fetch("/api/arrangement/layout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sequence:a.sequence})});
- const j=await r.json();if(key!==arrLayoutKey)return;arrLayout=r.ok?j:{error:j.error,blocks:[]};if(tab==="arrange")draw()}
+ const j=await r.json();if(key!==arrLayoutKey)return;arrLayout=r.ok?j:{error:j.error,blocks:[]};
+ if(keep!==null){apStop();if(arrLayout.beats){apP=Math.min(keep,Math.max(0,arrLayout.beats-(S.numerator||4)));apPlay()}else apP=0}
+ if(tab==="arrange")draw()}
 async function saveArrs(){const r=await fetch("/api/arrangements",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({arrangements:arrs})});
  const j=await r.json();const st=document.getElementById("status");
  if(!r.ok){if(st)st.textContent="Not saved: "+j.error;return false}
@@ -1495,15 +1543,89 @@ async function buildArr(){const a=curArr();if(!a||!a.sequence.length)return;if(a
  try{const r=await fetch("/api/arrangement/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a.default?{default:true}:a)});const j=await r.json();
   arrBuild=r.ok?{msg:j.message,log:j.log,ok:true}:{msg:j.error,ok:false}}catch(e){arrBuild={msg:"Build failed: "+e.message,ok:false}}
  S=await (await fetch("/api/song")).json();draw()}
-function seqInsert(at,name){const a=curArr();if(isRO(a))return;a.sequence.splice(at,0,name);blockSel=at;markArr()}
-function seqRemove(i){const a=curArr();if(isRO(a))return;a.sequence.splice(i,1);blockSel=a.sequence.length?Math.min(i,a.sequence.length-1):null;markArr()}
-function seqMove(from,to,copy){const a=curArr();if(isRO(a))return;const name=a.sequence[from];
- if(copy){a.sequence.splice(to,0,name);blockSel=to}else{a.sequence.splice(from,1);if(to>from)to--;a.sequence.splice(to,0,name);blockSel=to}markArr()}
+// ---- editing the selected blocks ----
+// a section picked from the palette: the first of its name is placed automatically (fewest cuts); a later copy of the same name is that very copy
+function seqInsert(at,p){const a=curArr();if(isRO(a))return;a.sequence.splice(at,0,p.first?p.name:{name:p.name,audio:p.index});setSel([at]);markArr()}
+function seqRemoveSel(){const a=curArr();if(isRO(a)||!bsel.size)return;const l=selList();a.sequence=a.sequence.filter((_,i)=>!bsel.has(i));
+ setSel(a.sequence.length?[Math.min(l[0],a.sequence.length-1)]:[]);markArr()}
+function seqMoveSel(at,copy,mod){const a=curArr();if(isRO(a)||!bsel.size)return;const l=selList();
+ const items=l.map(i=>{const x=JSON.parse(JSON.stringify(a.sequence[i]));return mod?mod(x,i):x});let to=at;
+ if(copy)a.sequence.splice(to,0,...items);
+ else{to=at-l.filter(i=>i<at).length;for(let k=l.length-1;k>=0;k--)a.sequence.splice(l[k],1);a.sequence.splice(to,0,...items)}
+ setSel(items.map((_,k)=>to+k));markArr()}
+function seqNudge(dir){const l=selList();if(!l.length)return;const at=dir<0?l[0]-1:l[l.length-1]+2;if(at>=0&&at<=curArr().sequence.length)seqMoveSel(at,false)}
+function srcOf(i){const b=arrBody()[i];return b?b.index:null}
+function copyNoLyrics(){const l=selList();if(!l.length)return;seqMoveSel(l[l.length-1]+1,true,(x,i)=>{const o=asObj(x);if(o.audio==null&&srcOf(i)!=null)o.audio=srcOf(i);o.lyrics=-1;return tidyBlock(o)})}
+// lyrics on or off for the selected blocks; turning them back on gives a block the lyrics of its own name
+function lyricsOff(){const a=curArr();const l=selList();return l.length&&l.every(i=>asObj(a.sequence[i]).lyrics===-1)}
+function toggleLyrics(){const a=curArr();const off=lyricsOff();selList().forEach(i=>{const o=asObj(a.sequence[i]);
+ if(!off)o.lyrics=-1;else{delete o.lyrics;if(o.audio!=null){const s=S.sections.find(x=>x.name===o.name&&S.text&&S.text.mapping[String(x.index)]);if(s)o.lyrics=s.index}}
+ a.sequence[i]=tidyBlock(o)});markArr()}
+// drop a section onto another: the target plays that audio and keeps its own lyrics
+function dropOnto(t,d){const a=curArr();if(isRO(a))return;let src=null;
+ if(d.add)src=d.pal.index;else{const l=selList();src=l.length===1?srcOf(l[0]):null}
+ if(src==null||(!d.add&&selList()[0]===t))return;
+ const o=asObj(a.sequence[t]);if(o.lyrics==null){const bt=arrBody()[t];o.lyrics=bt?bt.lyrics:-1}o.audio=src;a.sequence[t]=tidyBlock(o);setSel([t]);markArr()}
+// the Guide of a block whose audio was taken from elsewhere stays its own; this switches to the audio's Guide
+function guideOwn(){const a=curArr();const l=selList().filter(i=>asObj(a.sequence[i]).audio!=null);return l.length?l.every(i=>asObj(a.sequence[i]).guide):null}
+function toggleGuide(){const a=curArr();const on=!guideOwn();selList().forEach(i=>{const o=asObj(a.sequence[i]);if(o.audio==null)return;if(on)o.guide=true;else delete o.guide;a.sequence[i]=tidyBlock(o)});markArr()}
+function setLabel(t){const a=curArr();const i=selList()[0];t=t.trim();if(i==null||!t)return;const o=asObj(a.sequence[i]);
+ if(o.audio==null&&srcOf(i)!=null)o.audio=srcOf(i);o.name=t;a.sequence[i]=tidyBlock(o);markArr()}
+// drag a part's right edge: left cuts it in half (again for a quarter), right repeats it (a trimmed part goes back to full length first)
+function rzStart(e,i,el){e.preventDefault();e.stopPropagation();const a=curArr();if(isRO(a))return;const b=arrBody()[i];if(!b)return;
+ const N=S.numerator||4,cur=Math.round((b.end-b.start)/N),sec=S.sections.find(s=>s.index===b.index),full=sec?sec.bars:cur;
+ const x0=e.clientX,w=el.getBoundingClientRect().width;el.draggable=false;let act=null;
+ const hint=$("div",{class:"rzhint"});document.body.append(hint);
+ const calc=f=>{if(f<=-0.3){const n=Math.max(1,Math.floor(cur/(f<=-0.65?4:2)));return n<cur?{trim:n,text:"cut to "+n+(n===1?" bar":" bars")}:null}
+  if(f>=0.3){if(cur<full)return {trim:null,text:"back to the full "+full+" bars"};const c=1+Math.floor((f-0.3)/0.8);return {copies:c,text:c===1?"repeat it once":"repeat it "+c+" times"}}return null};
+ const mv=ev=>{act=calc((ev.clientX-x0)/w);hint.textContent=act?act.text:"";hint.style.display=act?"":"none";hint.style.left=ev.clientX+12+"px";hint.style.top=ev.clientY+12+"px"};
+ const up=()=>{window.removeEventListener("mousemove",mv);window.removeEventListener("mouseup",up);hint.remove();el.draggable=true;if(!act)return;
+  const o=asObj(a.sequence[i]);
+  if(act.copies){const c=JSON.parse(JSON.stringify(a.sequence[i]));for(let k=0;k<act.copies;k++)a.sequence.splice(i+1,0,JSON.parse(JSON.stringify(c)));setSel([i])}
+  else{if(act.trim==null||act.trim>=full)delete o.bars;else o.bars=act.trim;a.sequence[i]=tidyBlock(o);setSel([i])}
+  markArr()};
+ window.addEventListener("mousemove",mv);window.addEventListener("mouseup",up)}
 function fmtTime(beats){const s=Math.round(beats*60/S.bpm);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+// ---- playing the arrangement ----
+function apTime(){return ap?ap.p0+(AC.currentTime-ap.at)*S.bpm/60:apP}
+function apStop(reset){if(ap){const L=arrLayout;apP=Math.min(apTime(),L&&L.beats?L.beats:0);ap.srcs.forEach(x=>{try{x.stop()}catch(e){}});ap=null}if(reset)apP=0;apPaint()}
+// runs of the song played straight on; the Guide switches a bar early at every cut
+function apRegions(L,kind){const n=S.numerator||4,out=[];
+ L.blocks.forEach(b=>{if(kind==="vocal"&&b.no_lyrics)return;let s0=b.src_start,s1=b.src_end;
+  if(kind==="guide"&&b.guide){s0=b.guide[0];s1=s0+Math.min(b.src_end-b.src_start,b.guide[1]-b.guide[0])}
+  const l=out[out.length-1];
+  if(l&&Math.abs(l.s1-s0)<1e-6&&Math.abs(l.d1-b.start)<1e-6){l.s1=s1;l.d1=b.start+(s1-s0)}else out.push({s0,s1,d0:b.start,d1:b.start+(s1-s0)})});
+ if(kind==="guide"){for(let k=1;k<out.length;k++){const p=out[k-1],c=out[k],lead=Math.min(n,c.s0,p.s1-p.s0);p.s1-=lead;p.d1-=lead;c.s0-=lead;c.d0-=lead}}
+ return out}
+async function apPlay(){const L=arrBlocks();if(!L||!L.beats)return;if(ap){apStop();return}if(apBusy)return;apBusy=true;apPaint();
+ try{const rc=refChoice();let files=defaultStems();
+  if(L.blocks.some(b=>b.no_lyrics)){const st=S.stems.filter(x=>!x.reference).map(x=>x.file);if(st.length)files=st}     // vocals can only be left out of the separate stems
+  let offs=files.map(f=>f.startsWith("ref:")?(rc.offset||0):0);const g=guideStem();
+  if(files.some(f=>f.startsWith("ref:"))&&g&&!files.includes(g.file)){files=[...files,g.file];offs=[...offs,0]}
+  if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
+  const bufs=[];for(const f of files)bufs.push(await getBuf(f));
+  if(AC.state==="suspended")AC.resume();
+  if(apP>=L.beats-0.01)apP=0;
+  const spb=60/S.bpm,at=AC.currentTime+0.05,P=apP,srcs=[];
+  files.forEach((f,k)=>{const st=S.stems.find(x=>x.file===f);apRegions(L,g&&f===g.file?"guide":st&&st.vocal?"vocal":"").forEach(r=>{const from=Math.max(r.d0,P);if(r.d1<=from)return;
+   let when=at+(from-P)*spb,off=(r.s0+(from-r.d0))*spb+offs[k],dur=(r.d1-from)*spb;if(off<0){when-=off;dur+=off;off=0}if(dur<=0)return;
+   const x=AC.createBufferSource();x.buffer=bufs[k];x.connect(AC.destination);x.start(when,off,dur);srcs.push(x)})});
+  ap={srcs,at,p0:P};apSel=arrSel}catch(e){const st=document.getElementById("status");if(st)st.textContent="Can't play: "+e.message}
+ apBusy=false;apPaint();apTick()}
+function apTick(){if(!ap)return;if(tab!=="arrange"){apStop();return}const L=arrLayout;if(L&&apTime()>=L.beats){apStop(true);return}apPaint();requestAnimationFrame(apTick)}
+function apSeek(beats){const N=S.numerator||4;beats=Math.round(beats/N)*N;const was=!!ap;apStop();apP=beats;apPaint();if(was)apPlay()}
+function apPaint(){const L=arrBlocks();const P=apTime();const pb=document.getElementById("applay");
+ if(pb){const t=apBusy?"Loading…":ap?"⏸ Pause":"▶ Play";if(pb.textContent!==t)pb.textContent=t;pb.classList.toggle("on",!!ap)}
+ const t=document.getElementById("aptime");if(t)t.textContent=L?fmtTime(Math.min(P,L.beats))+" / "+fmtTime(L.beats):"";
+ const bar=document.getElementById("abar"),ph=bar&&bar.querySelector(".aph");if(ph&&L&&L.beats)ph.style.left=(100*Math.min(1,P/L.beats))+"%";
+ const strip=document.querySelector(".astrip"),p2=strip&&strip.querySelector(".aph2");
+ if(p2&&L&&L.blocks.length){p2.style.display=ap||P>0?"":"none";const els=[...strip.querySelectorAll(".ablock")];let k=L.blocks.findIndex(b=>P<b.end-1e-6);if(k<0)k=L.blocks.length-1;
+  const b=L.blocks[k],el=els[k];if(el&&b){const f=Math.max(0,Math.min(1,(P-b.start)/Math.max(1e-6,b.end-b.start)));const sr=strip.getBoundingClientRect(),er=el.getBoundingClientRect();
+   p2.style.left=(er.left-sr.left+strip.scrollLeft+f*er.width)+"px";p2.style.top=(er.top-sr.top+strip.scrollTop-3)+"px";p2.style.height=(er.height+6)+"px"}}}
 function drawArrange(m){arrInit();arrRelayout();
  const side=$("div",{class:"card arrside"},$("div",{class:"cardhead"},$("h3",{text:"Arrangements"})));
  const list=$("div",{class:"arrlist"});
- allArrs().forEach((a,i)=>list.append($("div",{class:"arritem"+(i===arrSel?" on":""),onclick:()=>{if(i===arrSel)return;arrSel=i;blockSel=null;arrBuild=null;draw()}},
+ allArrs().forEach((a,i)=>list.append($("div",{class:"arritem"+(i===arrSel?" on":""),onclick:()=>{if(i===arrSel)return;arrSel=i;setSel([]);arrBuild=null;draw()}},
   $("span",{text:(isRO(a)?"🔒 ":"")+a.name}),$("small",{text:a.default?"as imported":a.sequence.length+" sections"}))));
  list.append($("button",{class:"addarr",onclick:()=>addArr({name:uniqueName("New arrangement"),sequence:[],locked:false})},"+ New custom arrangement"));
  side.append(list,$("h4",{text:"Planning Center"}));
@@ -1515,7 +1637,7 @@ function drawArrange(m){arrInit();arrRelayout();
     const have=arrs.findIndex(a=>a.name.toLowerCase()===p.name.toLowerCase());
     if(have>=0){if(arrs[have].locked){alert("“"+arrs[have].name+"” is read only. Unlock it to replace it, or duplicate it first.");return}
      if(!confirm("Replace your “"+arrs[have].name+"” with Planning Center's sequence?"))return;
-     arrs[have].sequence=[...p.sequence];arrSel=have+1;blockSel=null;arrBuild=null;markArr()}
+     arrs[have].sequence=[...p.sequence];arrSel=have+1;setSel([]);arrBuild=null;markArr()}
     else addArr({name:uniqueName(p.name),sequence:[...p.sequence],locked:false})}},"Import"))));
   pcl.append($("button",{class:"mini",style:"align-self:flex-start;margin-top:4px",onclick:()=>{pcSeqs=null;pcSeqMsg="";draw()}},"Close"))}
  side.append(pcl,$("p",{class:"lbl",style:"margin:8px 12px 12px",text:"The ProPresenter file has exactly these arrangements. The first one is the song as it came from MultiTracks and can't be changed; duplicate it to start from it."}));
@@ -1523,59 +1645,98 @@ function drawArrange(m){arrInit();arrRelayout();
  const a=curArr();
  if(!a){m.append($("div",{class:"arrgrid"},side,main));return}
  const ro=isRO(a);
- const L=arrLayout&&arrLayoutKey===JSON.stringify(a.sequence)?arrLayout:null;const N=S.numerator||4;
- const body=L&&L.blocks?L.blocks.filter(b=>!b.count_in):[];const ci=L&&L.blocks?L.blocks.find(b=>b.count_in):null;
+ const L=arrBlocks();const N=S.numerator||4;
+ const body=L?L.blocks.filter(b=>!b.count_in):[];const ci=L?L.blocks.find(b=>b.count_in):null;
  const stats=L&&L.beats?`${Math.round(L.beats/N)} bars · ${fmtTime(L.beats)} · ${L.cuts} cut${L.cuts===1?"":"s"}`:"";
  const name=$("input",{class:"txt arrname",value:a.name,"aria-label":"Arrangement name",...(ro?{disabled:""}:{}),onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=a.name;return}a.name=v;markArr()}});
  main.append($("div",{class:"arrhead"},name,$("span",{class:"lbl",text:stats}),$("span",{style:"flex:1"}),
-  $("button",{title:"Make an editable copy",onclick:()=>addArr({name:uniqueName(a.name+" copy"),sequence:[...a.sequence],locked:false})},"Duplicate"),
+  $("button",{title:"Make an editable copy",onclick:()=>addArr({name:uniqueName(a.name+" copy"),sequence:JSON.parse(JSON.stringify(a.sequence)),locked:false})},"Duplicate"),
   a.default?$("span",{class:"lbl",text:"🔒 Read only"}):
    $("button",{title:a.locked?"Allow changes again":"Protect this arrangement from changes",onclick:()=>{a.locked=!a.locked;markArr()}},a.locked?"🔒 Unlock":"Lock"),
-  a.default?null:$("button",{class:"del",...(a.locked?{disabled:"",title:"Unlock it to delete"}:{}),onclick:()=>{if(!confirm("Delete the “"+a.name+"” arrangement? (Sets already built from it stay.)"))return;arrs.splice(arrSel-1,1);arrSel=Math.max(0,arrSel-1);blockSel=null;arrBuild=null;markArr()}},"Delete"),
+  a.default?null:$("button",{class:"del",...(a.locked?{disabled:"",title:"Unlock it to delete"}:{}),onclick:()=>{if(!confirm("Delete the “"+a.name+"” arrangement? (Sets already built from it stay.)"))return;arrs.splice(arrSel-1,1);arrSel=Math.max(0,arrSel-1);setSel([]);arrBuild=null;markArr()}},"Delete"),
   a.sequence.length&&S.template?$("button",{class:"primary",onclick:buildArr,title:"Save, then build "+(a.default?"“"+S.title+" vN.als”":"“"+S.title+" - "+a.name+" vN.als”")+" and its ProPresenter file in Tracks Builder"},"Save & build"):
    $("button",{class:"primary",disabled:"",title:S.template?"Add some sections first":"No Template.als found, so it can't build"},"Save & build")));
  if(arrBuild){const d=$("details",{class:"buildline",style:"margin-bottom:10px"},$("summary",{class:arrBuild.ok===false?"warn":"",text:arrBuild.msg}));if(arrBuild.log)d.append($("pre",{class:"buildlog",text:arrBuild.log}));main.append(d)}
- // palette: click adds at the end (or after the selected block), drag to drop anywhere
+ // progress bar for the whole arrangement: play it, click to jump to a bar
+ if(L&&L.beats){const bar=$("div",{class:"abar",id:"abar",title:"Click to jump there",onclick:e=>{const r=bar.getBoundingClientRect();apSeek((e.clientX-r.left)/r.width*L.beats)}},
+   ...L.blocks.map(b=>$("span",{style:`flex:${b.end-b.start} 1 0;background:${b.count_in?"#3a3f49":secColor(b.name)}`,title:b.name})),$("div",{class:"aph"}));
+  main.append($("div",{class:"atrans"},$("button",{id:"applay",class:"primary",onclick:apPlay,title:"Play the arrangement, cut together as it will be built (Space)"},"▶ Play"),
+   $("span",{id:"aptime",class:"lbl"}),bar))}
+ // what the selected blocks can do
+ const l=selList(),one=l.length===1;
  if(ro)main.append($("p",{class:"lbl",text:a.default?"The song exactly as it came from MultiTracks. Duplicate it to make changes.":"Read only. Unlock it to make changes."}));
- else main.append($("div",{class:"lbl",text:"Song sections · click to add"+(blockSel!=null?" after the selected one":" at the end")+", or drag into the arrangement"}));
- if(!ro)main.append($("div",{class:"palette"},...arrPalette().map(p=>{const c=secColor(p.name);
-  const b=$("button",{class:"pchip",draggable:"true",style:`border-left-color:${c}`,onclick:()=>seqInsert(blockSel!=null?blockSel+1:a.sequence.length,p.name),
-   ondragstart:e=>{dragData={add:p.name};e.dataTransfer.effectAllowed="copy";e.dataTransfer.setData("text/plain",p.name)},ondragend:()=>{dragData=null;clearDrop()}},
-   p.name,$("small",{text:p.bars+" bars"}));return b})));
- // the arrangement strip, sized by bars, with the lyric section each part plays under it
- const bars=i=>body[i]?(body[i].end-body[i].start)/N:((arrPalette().find(p=>p.name===a.sequence[i])||{}).bars||4);
- const row=$("div",{class:"arow"}),lyr=$("div",{class:"alyr"}),gd=$("div",{class:"alyr"});const ra=S.text&&S.text.timing&&S.text.timing.read_ahead||0;
+ else if(l.length){
+  main.append($("div",{class:"arrtools"},$("b",{text:l.length+" selected"}),
+   $("button",{title:"Copy after the selection (⌥-drag copies anywhere)",onclick:()=>seqMoveSel(l[l.length-1]+1,true)},"Copy"),
+   $("button",{class:lyricsOff()?"":"on",title:lyricsOff()?"Lyrics are off here. Click to turn them back on.":"Lyrics are on. Click to turn them off here (and silence the vocal tracks), e.g. to make a chorus an instrumental.",onclick:toggleLyrics},"Lyrics"),
+   guideOwn()!==null?$("button",{class:guideOwn()?"on":"",title:"Normally the Guide of the part being replaced stays. This uses the Guide that goes with the copied audio instead.",onclick:toggleGuide},"Guide from copied audio"):null,
+   $("button",{class:"del",onclick:seqRemoveSel},"Delete"),
+   one?$("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:130px",value:bn(a.sequence[l[0]]),title:"What this part is called in Live and AbleSet (e.g. Intro)",onchange:e=>setLabel(e.target.value)})):null));
+ }
+ // palette: click adds at the end (or after the selection), drag to drop anywhere
+ if(!ro){main.append($("div",{class:"lbl",text:"Song sections · click to add"+(bsel.size?" after the selection":" at the end")+", drag between parts to insert, or onto a part to give it that audio (its lyrics stay)"}));
+  main.append($("div",{class:"palette"},...arrPalette().map(p=>{const c=secColor(p.name);
+   return $("button",{class:"pchip",draggable:"true",style:`border-left-color:${c}`,onclick:()=>seqInsert(bsel.size?selList().pop()+1:a.sequence.length,p),
+    ondragstart:e=>{dragData={add:p.name,pal:p};e.dataTransfer.effectAllowed="copy";e.dataTransfer.setData("text/plain",p.name)},ondragend:()=>{dragData=null;clearDrop()}},
+    p.name,$("small",{text:p.bars+" bars"+(p.first?"":" · bar "+p.bar)}))})))}
+ // the arrangement strip, sized by bars (it always fits the window), with the Guide and the lyric section each part plays
+ const bars=i=>body[i]?(body[i].end-body[i].start)/N:((arrPalette().find(p=>p.name===bn(a.sequence[i]))||{}).bars||4);
+ const pairs=[];const ra=S.text&&S.text.timing&&S.text.timing.read_ahead||0;
  const nb=n=>n+" beat"+(n===1?"":"s");
- if(ci){row.append($("div",{class:"ablock lock",style:`flex:${(ci.end-ci.start)/N} 1 0;background:#3a3f49`,title:"The count-in always comes first"},$("span",{text:"Count In"}),$("small",{text:(ci.end-ci.start)/N+" bars"})));lyr.append($("span",{style:`flex:${(ci.end-ci.start)/N} 1 0`}));gd.append($("span",{style:`flex:${(ci.end-ci.start)/N} 1 0`}))}
- a.sequence.forEach((n,i)=>{const b=body[i],prev=i?body[i-1]:ci;const cut=b&&prev&&Math.abs(prev.src_end-b.src_start)>1e-6;
+ if(ci){const w=(ci.end-ci.start)/N;pairs.push({w,el:$("div",{class:"ablock lock",style:"background:#3a3f49",title:"The count-in always comes first"},$("span",{text:"Count In"}),$("small",{text:w+" bars"})),g:$("span",{})})}
+ a.sequence.forEach((item,i)=>{const n=bn(item),o=asObj(item),b=body[i],prev=i?body[i-1]:ci;const cut=b&&prev&&Math.abs(prev.src_end-b.src_start)>1e-6;
+  const srcSec=b&&b.index!=null?S.sections.find(s=>s.index===b.index):null;
   const from=b?"bar "+(b.src_start/N+1):"";
-  const el=$("div",{class:"ablock"+(blockSel===i?" sel":"")+(cut?" cut":"")+(ro?" ro":""),...(ro?{}:{draggable:"true"}),"data-i":i,style:`flex:${bars(i)} 1 0;background:${secColor(n)}`,
-   title:(b?`${n} · ${bars(i)} bars, from bar ${b.src_start/N+1} of the song`:n)+(cut?` · cut (jumps from bar ${prev.src_end/N+1} to bar ${b.src_start/N+1})`:"")+(ro?"":"\nDrag to move · ⌥-drag to copy · Delete to remove"),
-   onclick:e=>{e.stopPropagation();if(!ro&&blockSel!==i){blockSel=i;draw()}},
-   ondragstart:e=>{dragData={from:i,copy:e.altKey};e.dataTransfer.effectAllowed=e.altKey?"copy":"move";e.dataTransfer.setData("text/plain",n)},ondragend:()=>{dragData=null;clearDrop()}},
-   $("span",{text:n}),$("small",{text:bars(i)+" bars"+(from?" · "+from:"")}),
-   ...(ro?[]:[$("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();seqRemove(i)}},"×")]));
-  row.append(el);
-  const ln=b&&b.index!=null&&S.text?S.text.mapping[String(b.index)]:null;
+  const el=$("div",{class:"ablock"+(bsel.has(i)?" sel":"")+(cut?" cut":"")+(ro?" ro":""),...(ro?{}:{draggable:"true"}),"data-i":i,style:`background:${secColor(n)}`,
+   title:(b?`${n} · ${bars(i)} bars, from bar ${b.src_start/N+1} of the song`+(o.audio!=null&&srcSec?` (the audio of ${srcSec.name})`:""):n)+(o.lyrics===-1?" · no lyrics":"")+(cut?` · cut (jumps from bar ${prev.src_end/N+1} to bar ${b.src_start/N+1})`:"")+(ro?"":"\nClick to select · ⌘-click adds · ⇧-click a range\nDrag to move · ⌥-drag to copy · Delete to remove"),
+   onclick:e=>{e.stopPropagation();if(ro)return;
+    if(e.shiftKey&&banchor!=null){const x=Math.min(banchor,i),y=Math.max(banchor,i);bsel=new Set(Array.from({length:y-x+1},(_,k)=>x+k))}
+    else if(e.metaKey||e.ctrlKey){if(bsel.has(i))bsel.delete(i);else bsel.add(i);banchor=i}
+    else{if(bsel.size===1&&bsel.has(i))return;setSel([i])}
+    draw()},
+   ondragstart:e=>{if(!bsel.has(i)){setSel([i]);el.classList.add("sel")}dragData={copy:e.altKey};e.dataTransfer.effectAllowed="copyMove";e.dataTransfer.setData("text/plain",n)},ondragend:()=>{dragData=null;clearDrop()}},
+   $("span",{text:n}),$("small",{text:bars(i)+" bars"+(from?" · "+from:"")+(o.audio!=null?" · ♪":"")+(o.lyrics===-1?" · no lyrics":"")}),
+   ...(ro?[]:[$("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();setSel([i]);seqRemoveSel()}},"×"),
+    $("div",{class:"rz",title:"Drag left to cut it in half, right to repeat it",onmousedown:e=>rzStart(e,i,el)})]));
+  const li=b?b.lyrics:-1,ln=li>=0&&S.text?S.text.mapping[String(li)]:null;
   const early=cut&&ln&&ra;
-  lyr.append($("span",{style:`flex:${bars(i)} 1 0`,title:(ln?"Lyrics: "+ln:"No lyrics")+(early?` · its first slide shows ${nb(ra)} before the cut`:""),text:(ln?ln.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()):"—")+(early?` ◂${ra}`:"")}));
-  gd.append($("span",{class:cut?"early":"",style:`flex:${bars(i)} 1 0`,title:cut?`The Guide switches 1 bar early here, so it calls out ${n} before you get there`:"",text:cut?"◂ 1 bar":""}))});
- if(!a.sequence.length)row.append($("div",{class:"lbl",style:"padding:18px 6px",text:"Drag song sections here, or click them above."}));
- const strip=$("div",{class:"astrip",onclick:()=>{if(blockSel!=null){blockSel=null;draw()}},ondragover:e=>{if(!dragData||ro)return;e.preventDefault();e.dataTransfer.dropEffect=dragData.add||dragData.copy||e.altKey?"copy":"move";showDrop(row,dropIndex(row,e.clientX))},
+  pairs.push({w:bars(i),el,g:$("span",{class:cut?"early":"",title:cut?`The Guide switches 1 bar early here, so it calls out ${n} before you get there`+(early?`, and its first slide shows ${nb(ra)} early`:""):"",text:cut?"◂ 1 bar"+(early?" · "+ra:""):""})})});
+ const rows=$("div",{class:"arows"});
+ const strip=$("div",{class:"astrip",onclick:()=>{if(bsel.size){setSel([]);draw()}},ondragover:e=>{if(!dragData||ro)return;e.preventDefault();const on=dropOn(strip,e);e.dataTransfer.dropEffect=on!=null||dragData.add||dragData.copy||e.altKey?"copy":"move";showDrop(strip,dropIndex(strip,e.clientX,e.clientY),on)},
   ondragleave:e=>{if(!strip.contains(e.relatedTarget))clearDrop()},
-  ondrop:e=>{e.preventDefault();if(ro)return;const d=dragData;dragData=null;clearDrop();if(!d)return;const at=dropIndex(row,e.clientX);
-   if(d.add)seqInsert(at,d.add);else seqMove(d.from,at,d.copy||e.altKey)}},row,$("div",{class:"alyrlbl lbl",text:"Guide · switches early at each cut"}),gd,$("div",{class:"alyrlbl lbl",text:"Lyrics"+(ra?" · first slide of a cut section shows "+nb(ra)+" early (set on the Lyrics tab)":"")}),lyr);
- main.append($("div",{class:"lbl",style:"margin-top:4px",text:ro?"Arrangement":"Arrangement · drag to reorder · ⌥-drag to copy · Delete removes the selected part"}),strip);
+  ondrop:e=>{e.preventDefault();if(ro)return;const d=dragData;const on=dropOn(strip,e);dragData=null;clearDrop();if(!d)return;const at=dropIndex(strip,e.clientX,e.clientY);
+   if(on!=null)dropOnto(on,d);else if(d.add)seqInsert(at,d.pal);else seqMoveSel(at,d.copy||e.altKey)}},rows,$("div",{class:"alyrlbl lbl",text:"◂ marks where the Guide switches 1 bar early at a cut"+(ra?" · lyrics show "+nb(ra)+" early (set on the Lyrics tab)":"")}),$("div",{class:"aph2",style:"display:none"}));
+ strip._pairs=pairs;if(!a.sequence.length)rows.append($("div",{class:"lbl",style:"padding:18px 6px",text:"Drag song sections here, or click them above."}));
+ main.append($("div",{class:"lbl",style:"margin-top:4px",text:ro?"Arrangement":"Arrangement · click, ⌘-click or ⇧-click to select · drag to move · ⌥-drag to copy · drop a part onto another to give it that audio · drag a part's right edge left to cut it in half, right to repeat it · Delete removes the selection"}),strip);
  if(L&&L.error)main.append($("div",{class:"warnbox",text:L.error}));
- else if(body.length)main.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut). Where it cuts, the Guide switches a bar early and lyric slides show a beat or two early, so everyone is ready."}));
- m.append($("div",{class:"arrgrid"},side,main))}
-function dropIndex(row,x){const els=[...row.querySelectorAll(".ablock[data-i]")];for(const el of els){const r=el.getBoundingClientRect();if(x<r.left+r.width/2)return +el.dataset.i}return els.length}
-function clearDrop(){document.querySelectorAll(".dropb").forEach(e=>e.classList.remove("dropb"));document.querySelectorAll(".dropend").forEach(e=>e.classList.remove("dropend"))}
-function showDrop(row,at){clearDrop();const el=row.querySelector(`.ablock[data-i="${at}"]`);if(el)el.classList.add("dropb");else row.classList.add("dropend")}
-document.addEventListener("keydown",e=>{if(tab!=="arrange"||blockSel==null||isRO(curArr())||/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)||e.metaKey||e.ctrlKey)return;
- if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();seqRemove(blockSel)}
- else if(e.key==="Escape"){blockSel=null;draw()}
- else if((e.key==="ArrowLeft"||e.key==="ArrowRight")&&e.altKey){e.preventDefault();const to=blockSel+(e.key==="ArrowLeft"?-1:2);if(to>=0&&to<=curArr().sequence.length)seqMove(blockSel,to,false)}});
+ else if(arrLayout&&arrLayout.error&&!L)main.append($("div",{class:"warnbox",text:arrLayout.error}));
+ else if(body.length)main.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut; ♪ marks audio taken from another section). Where it cuts, the Guide switches a bar early and lyric slides show a beat or two early, so everyone is ready."}));
+ m.append($("div",{class:"arrgrid"},side,main));arrFit();apPaint()}
+// the strip keeps one scale for every part; when they don't all fit across the window they carry on in another row
+function arrFit(){const strip=document.querySelector(".astrip");if(!strip||!strip._pairs)return;const rows=strip.querySelector(".arows");rows.replaceChildren();
+ const P=strip._pairs;if(!P.length)return;const W=rows.clientWidth||600,GAP=3,MIN=15,T=P.reduce((x,p)=>x+p.w,0);
+ let ppb=(W-GAP*(P.length-1))/T;const fits=ppb>=MIN;let chunks=[P];
+ if(!fits){ppb=MIN;chunks=[[]];let used=0;P.forEach(p=>{const w=p.w*ppb,cur=chunks[chunks.length-1];if(cur.length&&used+GAP+w>W){chunks.push([]);used=0}chunks[chunks.length-1].push(p);used+=(used?GAP:0)+w})}
+ chunks.forEach(ch=>{const r=$("div",{class:"arow"}),g=$("div",{class:"alyr"});
+  ch.forEach(p=>{const f=fits?p.w+" 1 0":"0 0 "+(p.w*ppb)+"px";p.el.style.flex=f;p.g.style.flex=f;r.append(p.el);g.append(p.g)});rows.append(r,g)});apPaint()}
+window.addEventListener("resize",()=>{if(typeof tab!=="undefined"&&tab==="arrange"&&S)arrFit()});
+// the drop position among all the rows: before the first part that is below the pointer, or to the right of it in its row
+function dropIndex(strip,x,y){const els=[...strip.querySelectorAll(".ablock[data-i]")];for(const el of els){const r=el.getBoundingClientRect();if(y<r.top-2||(y<=r.bottom+2&&x<r.left+r.width/2))return +el.dataset.i}return els.length}
+// over the middle of a block = drop onto it (its audio is replaced); over an edge or a gap = insert there
+function dropOn(strip,e){if(!dragData||!(dragData.add||selList().length===1))return null;const el=e.target.closest&&e.target.closest(".ablock[data-i]");if(!el)return null;
+ const r=el.getBoundingClientRect(),f=(e.clientX-r.left)/r.width,i=+el.dataset.i;if(f<0.2||f>0.8||(!dragData.add&&selList()[0]===i))return null;return i}
+function clearDrop(){document.querySelectorAll(".dropon").forEach(e=>e.classList.remove("dropon"));document.querySelectorAll(".dropb").forEach(e=>e.classList.remove("dropb"));document.querySelectorAll(".dropend").forEach(e=>e.classList.remove("dropend"))}
+function showDrop(row,at,on){clearDrop();if(on!=null){const t=row.querySelector(`.ablock[data-i="${on}"]`);if(t)t.classList.add("dropon");return}const el=row.querySelector(`.ablock[data-i="${at}"]`);if(el)el.classList.add("dropb");else{const r=row.querySelectorAll(".arow");if(r.length)r[r.length-1].classList.add("dropend")}}
+document.addEventListener("keydown",e=>{if(tab!=="arrange"||!S||e.target.isContentEditable||/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName))return;const a=curArr();
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"){e.preventDefault();e.shiftKey?arrRedo():arrUndo();return}
+ if(e.target.tagName==="BUTTON")return;
+ if(e.key===" "&&!e.metaKey&&!e.ctrlKey){e.preventDefault();apPlay();return}
+ if(!a||isRO(a))return;
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="a"){e.preventDefault();setSel(a.sequence.map((_,i)=>i));draw();return}
+ if(e.metaKey||e.ctrlKey||!bsel.size)return;
+ if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();seqRemoveSel()}
+ else if(e.key==="Escape"){setSel([]);draw()}
+ else if((e.key==="ArrowLeft"||e.key==="ArrowRight")&&e.altKey){e.preventDefault();seqNudge(e.key==="ArrowLeft"?-1:1)}});
 // ---- Custom tracks: parts recorded once per core section, played at every repeat ----
 let ctSaveT=null, ctRec=null, ctPlay=null, ctPos=0, ctMsg="", ctMute={}, ctBufs={}, ctDevices=null;
 let ctMode="quick";try{ctMode=localStorage.getItem("tb.recmode")==="complete"?"complete":"quick"}catch(e){}
