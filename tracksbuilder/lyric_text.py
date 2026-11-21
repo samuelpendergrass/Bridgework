@@ -98,7 +98,8 @@ class LyricText:
     edited: bool = False
     # Tapped timing, in beats from a section's downbeat. Each lyric section is
     # tapped once and reused wherever the song uses it:
-    #   {"blocks": {"<lyric section>": {"offsets": [one per 1-line slide], "section": "<tapped at>"}},
+    #   {"blocks": {"<lyric section>": {"offsets": [one per 1-line slide], "section": "<tapped at>",
+    #                                   "two": {"<2-line slide>": offset}  (optional: moved by hand)}},
     #    "slides": {"<song section index>": [...]}   (optional per-section override)
     #    "blank":  {"<song section index>": offset}   (optional; blanks default to the downbeat)}
     timing: Dict[str, Dict[str, object]] = field(default_factory=dict)
@@ -294,6 +295,10 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
             if not one or len(one) != len(b.slides["1 Line"]):
                 return None
             offs = one if version == "1 Line" else two_line_offsets(b, one)
+            if version == "2 Line":            # 2-line slides moved by hand in the editor
+                for i, x in ((by_block.get(b.name) or {}).get("two") or {}).items():
+                    if 0 <= int(i) < len(offs):
+                        offs[int(i)] = float(x)
             k = 0
             for off, t in zip(offs, b.slides.get(version) or []):
                 if t.strip():                  # empty slides aren't exported

@@ -592,3 +592,15 @@ def test_saved_sections_roundtrip(tmp_path: Path):
     assert [(s.name, s.time) for s in si.saved_sections(tmp_path)] == [("Intro", 8), ("Verse 1", 24), ("Chorus", 56)]
     si.save_sections(tmp_path, [])
     assert si.saved_sections(tmp_path) == []
+
+
+def test_two_line_slides_moved_by_hand():
+    from tracksbuilder import song_import as si, lyric_text as lt
+    secs = [si.Section("Verse 1", 0), si.Section("", 16)]
+    song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=16)
+    v = lt.Block("VERSE 1", ["a", "b", "c", "d"], {"1 Line": ["a", "b", "c", "d"], "2 Line": ["a\nb", "c\nd"]})
+    text = lt.LyricText("t", [v], {"0": "VERSE 1"}, True,
+                        {"blocks": {"VERSE 1": {"offsets": [0, 4, 8, 12], "section": "0", "two": {"1": 7}}}})
+    pl = si.straight_through(song)
+    assert [s.time for s in lt.steps(song, text, pl, "2 Line")][1:3] == [0.25, 7]  # 2nd 2-line slide moved a beat early (nothing lands on beat 0)
+    assert [s.time for s in lt.steps(song, text, pl, "1 Line")][2:5] == [4, 8, 12]  # 1 Line untouched
