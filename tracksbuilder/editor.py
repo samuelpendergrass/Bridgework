@@ -531,13 +531,16 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .slidebar .smk span{position:absolute;top:-1px;left:0;font:600 10px ui-monospace,Menlo,monospace;color:#fff;background:#0b0c0e;border-radius:3px;padding:0 3px}
 .slidebar .smk.sel{border-color:#7aa7e0!important}.slidebar .smk.sel span{background:#7aa7e0;color:#10161e}
 .slidebar .smk.cur span{background:var(--accent);color:#1b1b1b}.slidebar .smk::before{content:"";position:absolute;left:-7px;right:-7px;top:0;bottom:0}
+.stemwrap{position:relative}.stempop{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:6;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:360px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.stempop.open{display:block}.stempop .stems{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:0}button.mini{padding:1px 7px;font-size:11px}
 .notice{display:flex;align-items:center;gap:12px;background:#2b2416;border:1px solid #5c4518;color:#f5d59e;border-radius:10px;padding:10px 14px;margin:0 0 14px;font-size:13px}
 .secbody{padding:12px 14px}.seclist{display:flex;flex-direction:column;gap:4px;max-height:420px;overflow:auto}
 .secrow{display:grid;grid-template-columns:40px 24px 28px 34px 28px 12px minmax(0,320px) 32px;gap:6px;align-items:center}
 .secrow .nb{padding:2px 0;width:28px}.secrow .secbar{text-align:center;font:600 13px ui-monospace,Menlo,monospace}.secrow .del{padding:3px 0;color:var(--dim)}
-.section{scroll-margin-top:110px}.section.playing{border-color:#5c4a2a}.shead .nowat{display:none;color:var(--accent);font-size:12px;font-weight:600}
+.section{scroll-margin-top:150px}.section.playing{border-color:#5c4a2a}.shead .nowat{display:none;color:var(--accent);font-size:12px;font-weight:600}
 .section.playing .shead .nowat{display:inline}.tile.now{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.35)}.rows .r.now{background:#3a2f1c}.rows .r.now .t{color:var(--accent)}
-.verbar{display:flex;align-items:center;gap:12px;position:sticky;top:44px;z-index:2;background:var(--bg);padding:8px 0}
+.band{position:sticky;top:37px;z-index:3;background:var(--bg);padding:8px 0 2px}.band .songbar{margin-bottom:0}
+.verbar{display:flex;align-items:center;gap:12px;padding:8px 0 4px}
 .shead .sbtn{padding:3px 9px;font-size:12px}.shead .del{margin-left:0}.shead .tdone{color:#6cc070;font-size:12px}
 .rows .r .t{width:52px;flex:none;border:0;background:none;padding:6px 0 0;text-align:right;color:var(--dim);font:11px ui-monospace,Menlo,monospace}
 .rows .r .t.set{color:var(--text)}.rows .r .t:focus{outline:0}
@@ -570,7 +573,7 @@ function importMenu(){const wrap=$("div",{class:"menu"});
   $("button",{onclick:()=>{wrap.classList.remove("open");pick(".pro",fromPro)}},"From a ProPresenter file (.pro)…"),
   $("button",{onclick:()=>{wrap.classList.remove("open");pick(".txt,.text,.md,text/plain",fromText)}},"From a text file…"));
  wrap.append($("button",{onclick:e=>{e.stopPropagation();wrap.classList.toggle("open")}},"Import lyrics ▾"),items);return wrap}
-document.addEventListener("click",()=>document.querySelectorAll(".menu.open").forEach(m=>m.classList.remove("open")));
+document.addEventListener("click",()=>document.querySelectorAll(".menu.open,.stempop.open").forEach(m=>m.classList.remove("open")));
 async function importFile(url,payload){if(S.text&&!confirm("Replace this song's lyrics with the imported ones? Your edits will be lost."))return;
  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const j=await r.json();
  if(!r.ok){alert(j.error);return}S=j;taps=null;pcList=null;dirty=false;draw();document.getElementById("status").textContent="Imported"}
@@ -813,22 +816,25 @@ function tapBar(){const N=S.numerator||4;if(Q==null)Q=N;
  const ra=$("select",{class:"occ",title:"In the exported ProPresenter cues, slides show this much before the beat you tapped, so people can read ahead. Taps stay on the grid.",
    onchange:e=>{S.text.timing=S.text.timing||{};S.text.timing.read_ahead=parseFloat(e.target.value);mark()}},
    ...[[0,"on the beat"],[1,"1 beat early"],[2,"2 beats early"]].map(([v,l])=>{const o=$("option",{value:v,text:l});if(readAhead()===v)o.selected=true;return o}));
- const stems=$("div",{class:"stems"},...S.stems.map(s=>{const c=$("input",{type:"checkbox"});c.checked=chosen.includes(s.file);
-  c.onchange=()=>{chosen=c.checked?[...chosen,s.file]:chosen.filter(f=>f!==s.file);if(playing)play(beatsNow())};return $("label",{class:s.reference?"ref":""},c,s.name)}));
+ const stemLabel=()=>"Stems: "+(chosen.length===S.stems.length?"all":chosen.length?`${chosen.length} of ${S.stems.length}`:"none")+" ▾";
+ const sbtn=$("button",{title:"Which stems play here",onclick:e=>{e.stopPropagation();pop.classList.toggle("open")}},stemLabel());
+ const boxes=S.stems.map(s=>{const c=$("input",{type:"checkbox"});c.checked=chosen.includes(s.file);
+  c.onchange=()=>{chosen=c.checked?[...chosen,s.file]:chosen.filter(f=>f!==s.file);sbtn.textContent=stemLabel();if(playing)play(beatsNow())};return [s.file,c,$("label",{class:s.reference?"ref":""},c,s.name)]});
+ const setAll=on=>{chosen=on?S.stems.map(s=>s.file):[];boxes.forEach(([f,c])=>c.checked=on);sbtn.textContent=stemLabel();if(playing)on?play(beatsNow()):stop()};
+ const pop=$("div",{class:"stempop",onclick:e=>e.stopPropagation()},$("div",{class:"row",style:"margin-bottom:8px"},$("span",{class:"lbl",text:"Play these stems"}),
+   $("button",{class:"mini",onclick:()=>setAll(true)},"All"),$("button",{class:"mini",onclick:()=>setAll(false)},"None")),
+  $("div",{class:"stems"},...boxes.map(x=>x[2])));
+ const stems=$("div",{class:"stemwrap"},sbtn,pop);
  return [$("div",{class:"tapbar"},
   $("button",{class:"recall",onclick:()=>{if(rec){stopRecording();return}const first=coreList().find(b=>!sectionDone(b))||coreList()[0];if(first)recordSection(first);else{const st=document.getElementById("tapstatus");if(st)st.textContent=noCoreReason()}}},rec?"■ Stop recording":"● Record sections"),
   $("button",{id:"playbtn",onclick:()=>{rec=null;playing?stop():play(posBeats)}},"▶ Play"),
   $("button",{title:"Back to the start",onclick:()=>{stop();posBeats=0;refreshTaps();tick()}},"⏮"),$("span",{class:"pos",id:"pos",text:fmt(posBeats)}),
   $("span",{class:"lbl",text:"Snap"}),qsel,$("span",{class:"lbl",text:"Slides show on export"}),ra,
-  $("button",{title:"Space the slides of every section that isn't tapped yet evenly, on downbeats",onclick:autofillAll},"Autofill"),
-  $("span",{class:"status",id:"tapstatus"})),
-  $("div",{class:"lbl",style:"margin:10px 0 4px"},"Play these stems ",
-   $("button",{style:"padding:1px 7px;font-size:11px;margin-left:6px",onclick:()=>{chosen=S.stems.map(s=>s.file);draw();if(playing)play(beatsNow())}},"All"),
-   $("button",{style:"padding:1px 7px;font-size:11px;margin-left:4px",onclick:()=>{chosen=[];draw();stop()}},"None")),stems]}
+  $("button",{title:"Space the slides of every section that isn't tapped yet evenly, on downbeats",onclick:autofillAll},"Autofill"),stems,
+  $("span",{class:"status",id:"tapstatus"}))]}
 function drawLyrics(m){if(!taps)loadTaps();if(!chosen)chosen=S.stems.map(s=>s.file);          // every stem on by default
  const E=tapEntries();if(ptr>E.length)ptr=0;
  tapBar().forEach(x=>m.append(x));
- m.append($("div",{class:"lbl",style:"margin:6px 0 4px"},"Song"),songBar());
  const counts={};Object.values(S.text.mapping).forEach(v=>{if(v)counts[v]=(counts[v]||0)+1});
  const order=[];S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!order.includes(b))order.push(b)});
  S.text.blocks.forEach(b=>{if(!order.includes(b))order.push(b)});
@@ -839,8 +845,8 @@ function drawLyrics(m){if(!taps)loadTaps();if(!chosen)chosen=S.stems.map(s=>s.fi
    S.text.blocks.forEach(b=>{const one=b.slides["1 Line"]||[];b.slides["2 Line"]=[];for(let i=0;i<one.length;i+=2)b.slides["2 Line"].push(one.slice(i,i+2).join("\n"))});mark();draw()}},"Rebuild 2 Line from 1 Line"):"",
   $("button",{onclick:()=>{const n=(prompt("Name for the new section (e.g. TAG)")||"").trim();if(!n||block(n))return;
    S.text.blocks.push({name:n,lines:[],slides:{"1 Line":[""],"2 Line":[""]}});mark();draw();focusTile(n,0,0)}},"+ New section"));
- m.append(vbar);
- const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> plays one lyric section at a time with a one-bar count-in; press <kbd>Space</kbd> each time the next slide should appear, <kbd>Backspace</kbd> undoes a tap, <kbd>Return</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a time, then <kbd>←</kbd> <kbd>→</kbd> moves that slide. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
+ m.append($("div",{class:"band"},songBar(),vbar));
+ const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> plays one lyric section at a time with a one-bar count-in; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a time, then <kbd>←</kbd> <kbd>→</kbd> moves that slide. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
  m.append(hint);
  if(!coreList().length)m.append($("div",{class:"notice"},$("span",{text:noCoreReason()}),S.section_source!=="markers"?
   $("button",{onclick:()=>{stop();tab="stems";draw()}},"Set the sections"):""));
@@ -848,7 +854,7 @@ function drawLyrics(m){if(!taps)loadTaps();if(!chosen)chosen=S.stems.map(s=>s.fi
  refreshTaps();tick()}
 document.addEventListener("keydown",e=>{if(tab!=="lyrics"||!S||!S.text||e.metaKey||e.ctrlKey||e.altKey)return;
  const t=e.target.tagName;if(/^(TEXTAREA|INPUT|SELECT)$/.test(t)&&!rec)return;     // typing in the slides
- if(e.code==="Space"){e.preventDefault();tapNow()}
+ if(e.code==="Space"){e.preventDefault();if(rec)tapNow();else playing?stop():play(posBeats)}
  else if(e.key==="Backspace"){if(rec||playing){e.preventDefault();untap()}}
  else if(e.key==="Enter"){if(t==="BUTTON")return;e.preventDefault();if(rec)stopRecording();else playing?stop():play(posBeats)}
  else if(e.key==="Escape"){stopRecording()}
@@ -1101,6 +1107,7 @@ function sectionsCard(){if(S.section_source==="markers")return "";
 async function save(){if(!S.text)return;const r=await fetch("/api/song",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});
  const st=document.getElementById("status");if(r.ok){dirty=false;S.text.edited=true;st.textContent="Saved"}else st.textContent="Save failed: "+(await r.text())}
 document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){e.preventDefault();if(S&&S.text)save()}});
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("button");if(b&&tab==="lyrics")setTimeout(()=>b.blur(),0)});
 window.onbeforeunload=()=>(dirty||settingsDirty)?true:undefined;load();
 </script></body></html>
 """
