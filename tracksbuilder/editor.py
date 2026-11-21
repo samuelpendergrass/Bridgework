@@ -531,9 +531,9 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .stemwrap{position:relative}.stempop{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:6;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:360px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .stempop.open{display:block}.stempop .stems{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:0}button.mini{padding:1px 7px;font-size:11px}
 .notice{display:flex;align-items:center;gap:12px;background:#2b2416;border:1px solid #5c4518;color:#f5d59e;border-radius:10px;padding:10px 14px;margin:0 0 14px;font-size:13px}
-.section{scroll-margin-top:150px}.section.playing{border-color:#5c4a2a}.shead .nowat{display:none;color:var(--accent);font-size:12px;font-weight:600}
+.section{scroll-margin-top:215px}.section.playing{border-color:#5c4a2a}.shead .nowat{display:none;color:var(--accent);font-size:12px;font-weight:600}
 .section.playing .shead .nowat{display:inline}.tile.now{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.35)}.rows .r.now{background:#3a2f1c}.rows .r.now .t{color:var(--accent)}
-.band{position:sticky;top:37px;z-index:3;background:var(--bg);padding:8px 0 2px}.band .songbar{margin-bottom:0}
+.band{position:sticky;top:37px;z-index:3;background:var(--bg);padding:8px 0 2px}.band .songbar{margin:8px 0 0}
 .rows .r .t.moved::after{content:"•";color:#7aa7e0;margin-left:2px}.slidebar .smk.moved span{outline:1px dashed #7aa7e0}
 .slidebar .after{position:absolute;top:0;bottom:0;right:0;background:repeating-linear-gradient(135deg,rgba(0,0,0,.35) 0 6px,rgba(0,0,0,.15) 6px 12px);border-left:2px solid var(--dim);pointer-events:none}
 .slidebar .endh{position:absolute;top:0;bottom:0;width:12px;margin-left:-6px;cursor:ew-resize;z-index:2}.slidebar .endh::after{content:"";position:absolute;left:4px;top:8px;bottom:8px;width:4px;border-radius:2px;background:var(--text);opacity:.7}
@@ -770,6 +770,22 @@ function untap(){const E=tapEntries();if(ptr<=0)return;if(rec&&E[ptr-1].b!==rec.
 // Recording: one section at a time, a one-bar count-in, a short pause, then the next section that still needs taps.
 function firstOf(b){return tapEntries().findIndex(e=>e.b===b)}
 function sectionDone(b){const mine=tapEntries().filter(e=>e.b===b);return mine.length>0&&mine.every(e=>taps[e.key]!=null)}
+// Record from the playhead: the lyric section under it (or the next one), 2 bars of pre-roll
+// with a count-in; taps before the playhead are kept and the rest are recorded again.
+async function recordFrom(beats){const n=S.numerator||4,st=()=>document.getElementById("tapstatus")||{};
+ let at=playingAt(beats),b=at&&at.b,s=at&&at.s,start=beats;
+ if(!b){const nx=S.sections.find(x=>x.start>=beats-1e-6&&coreList().includes(block(S.text.mapping[x.index])));
+  if(!nx){st().textContent="No lyrics after the playhead. Move it back by clicking the song bar.";return}
+  b=block(S.text.mapping[nx.index]);s=nx;start=nx.start;at=null}
+ stop();if(ver!=="1 Line"){ver="1 Line";draw()}
+ if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+ const o=occurrences(b),i=o.indexOf(s);
+ if(i>=0&&o[i]!==occOf(b)){const old=occOf(b);occ[b.name]=i;const d=s.start-old.start;      // tap along with this time through
+  tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null)taps[e.key]+=d});for(const k in two[b.name]||{})two[b.name][k]+=d;draw()}
+ const from=at?beats-anchor(s,b)+occOf(b).start:occOf(b).start;        // the playhead, in the stretch these taps are on
+ tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null&&taps[e.key]>=from-1e-6)delete taps[e.key]});delete two[b.name];storeTaps();
+ rec={b,ending:false};ptr=tapEntries().findIndex(e=>e.b===b&&taps[e.key]==null);if(ptr<0){rec=null;st().textContent=b.name+" has no slides after the playhead.";refreshTaps();return}
+ lastTap=-1;sel=null;refreshTaps();await play(Math.max(0,start-2*n),true);if(rec&&rec.b===b)st().textContent="Recording "+b.name+" from bar "+fmt(start).split(".")[0]}
 async function recordSection(b){if(ver!=="1 Line"){ver="1 Line";draw()}      // taps go on the 1-line slides
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
  const E=tapEntries();E.filter(e=>e.b===b).forEach(e=>delete taps[e.key]);storeTaps();
@@ -998,7 +1014,8 @@ function tapBar(){const N=S.numerator||4;if(Q==null)Q=N/2;      // snap: ½ bar 
   $("div",{class:"stems"},...boxes.map(x=>x[2])));
  const stems=$("div",{class:"stemwrap"},sbtn,pop);
  return [$("div",{class:"tapbar"},
-  $("button",{class:"recall",onclick:()=>{if(rec){stopRecording();return}const first=coreList().find(b=>!sectionDone(b))||coreList()[0];if(first)recordSection(first);else{const st=document.getElementById("tapstatus");if(st)st.textContent=noCoreReason()}}},rec?"■ Stop recording":"● Record sections"),
+  $("button",{class:"recall",title:"Record from the playhead (2 bars of pre-roll with a count-in). Move the playhead by clicking the song bar.",onclick:()=>{if(rec){stopRecording();return}
+   if(!coreList().length){const st=document.getElementById("tapstatus");if(st)st.textContent=noCoreReason();return}recordFrom(playing?beatsNow():posBeats)}},rec?"■ Stop recording":"● Record sections"),
   $("button",{id:"playbtn",onclick:()=>{rec=null;playing?stop():play(posBeats)}},"▶ Play"),
   $("button",{title:"Back to the start",onclick:()=>{stop();posBeats=0;refreshTaps();tick()}},"⏮"),$("span",{class:"pos",id:"pos",text:fmt(posBeats)}),
   $("span",{class:"lbl",text:"Snap"}),qsel,$("span",{class:"lbl",text:"Slides show on export"}),ra,
@@ -1006,7 +1023,6 @@ function tapBar(){const N=S.numerator||4;if(Q==null)Q=N/2;      // snap: ½ bar 
   $("span",{class:"status",id:"tapstatus"}))]}
 function drawLyrics(m){if(!taps)loadTaps();nowKey="";if(!chosen)chosen=S.stems.map(s=>s.file);          // every stem on by default
  const E=tapEntries();if(ptr>E.length)ptr=0;
- tapBar().forEach(x=>m.append(x));
  const counts={};Object.values(S.text.mapping).forEach(v=>{if(v)counts[v]=(counts[v]||0)+1});
  const order=[];S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!order.includes(b))order.push(b)});
  S.text.blocks.forEach(b=>{if(!order.includes(b))order.push(b)});
@@ -1017,8 +1033,8 @@ function drawLyrics(m){if(!taps)loadTaps();nowKey="";if(!chosen)chosen=S.stems.m
    S.text.blocks.forEach(b=>{const one=b.slides["1 Line"]||[];b.slides["2 Line"]=[];for(let i=0;i<one.length;i+=2)b.slides["2 Line"].push(one.slice(i,i+2).join("\n"))});two={};storeTaps();mark();draw()}},"Rebuild 2 Line from 1 Line"):"",
   $("button",{onclick:()=>{const n=(prompt("Name for the new section (e.g. TAG)")||"").trim();if(!n||block(n))return;
    S.text.blocks.push({name:n,lines:[],slides:{"1 Line":[""],"2 Line":[""]}});mark();draw();focusTile(n,0,0)}},"+ New section"));
- m.append($("div",{class:"band"},songBar(),vbar));
- const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> plays each lyric section that still needs taps; it carries straight on when the next one follows in the song, otherwise it jumps there with a one-bar count-in; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a slide, its time or its marker, then <kbd>←</kbd> <kbd>→</kbd> moves it a beat (on 2 Line just that slide moves, marked <span style=\"color:#7aa7e0\">•</span>, and <kbd>Backspace</kbd> puts it back). Double-click a slide to edit its text. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
+ m.append($("div",{class:"band"},...tapBar(),songBar(),vbar));
+ const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> records from the playhead (click the song bar to move it) with 2 bars of pre-roll and a count-in, then carries on into the next sections that need taps; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a slide, its time or its marker, then <kbd>←</kbd> <kbd>→</kbd> moves it a beat (on 2 Line just that slide moves, marked <span style=\"color:#7aa7e0\">•</span>, and <kbd>Backspace</kbd> puts it back). Double-click a slide to edit its text. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
  m.append(hint);
  if(!coreList().length)m.append($("div",{class:"notice",text:noCoreReason()}));
  order.forEach(b=>m.append(groupBox(b,counts[b.name]||0)));
