@@ -712,7 +712,8 @@ async function play(fromBeats,count){stop();await loadAudio();const off=Math.max
  chosen.filter(f=>f.startsWith("ref:")).forEach(f=>bufs.push([refBuf[f],off+refOff()]));
  const srcs=bufs.map(([b,o])=>{const s=AC.createBufferSource();s.buffer=b;s.connect(out);if(o>=0)s.start(at,o);else s.start(at-o,0);return s});
  playing={srcs,at,offset:off};tick();refreshTaps()}
-function stop(){if(playing){posBeats=beatsNow();playing.srcs.forEach(s=>{try{s.stop()}catch(e){}});playing=null;refreshTaps();moveSlideHeads(posBeats)}}
+let clicks=[];
+function stop(){clicks.forEach(o=>{try{o.stop()}catch(e){}});clicks=[];if(playing){posBeats=beatsNow();playing.srcs.forEach(s=>{try{s.stop()}catch(e){}});playing=null;refreshTaps();moveSlideHeads(posBeats)}}
 function tick(){const el=document.getElementById("pos");const b=beatsNow();if(el)el.textContent=fmt(Math.floor(b*2)/2);
  const h=document.getElementById("songhead");if(h)h.style.left=(100*Math.min(1,b/(S.length||1)))+"%";moveSlideHeads(b);
  if(rec&&playing&&!rec.ending){const sec=occOf(rec.b);if(b>=sec.end+0.5)endSection(false)}
@@ -720,7 +721,19 @@ function tick(){const el=document.getElementById("pos");const b=beatsNow();if(el
 let rec=null, lastTap=-1;     // rec: the section being recorded
 function tapNow(){const E=tapEntries();if(ptr>=E.length||!playing)return;if(rec&&E[ptr].b!==rec.b)return;
  const q=Math.round(beatsNow()/Q)*Q;taps[E[ptr].key]=q;lastTap=ptr;ptr++;mark();storeTaps();refreshTaps();
- if(rec&&(ptr>=E.length||E[ptr].b!==rec.b))endSection(true)}
+ if(rec&&(ptr>=E.length||E[ptr].b!==rec.b)){const f=followOn(rec.b);if(f)continueInto(f);else endSection(true)}}
+// The lyric section the song plays next, if it still needs taps (past at most 8 bars
+// without lyrics): recording carries straight on into it instead of stopping and jumping.
+function followOn(b){const n=S.numerator||4,cur=occOf(b),core=coreList();let gap=0;
+ for(let k=S.sections.indexOf(cur)+1;k<S.sections.length;k++){const s=S.sections[k],nb=block(S.text.mapping[s.index]);
+  if(nb&&core.includes(nb))return nb!==b&&!sectionDone(nb)?{b:nb,s}:null;
+  gap+=s.end-s.start;if(gap>8*n)return null}
+ return null}
+function continueInto(f){const o=occurrences(f.b);occ[f.b.name]=Math.max(0,o.indexOf(f.s));        // tap along with this time through
+ tapEntries().filter(e=>e.b===f.b).forEach(e=>delete taps[e.key]);delete two[f.b.name];
+ rec={b:f.b,ending:false};ptr=firstOf(f.b);lastTap=-1;storeTaps();
+ const y=document.getElementById("main").scrollTop;draw();document.getElementById("main").scrollTop=y;
+ const st=document.getElementById("tapstatus");if(st)st.textContent="Recording "+f.b.name}
 function untap(){const E=tapEntries();if(ptr<=0)return;if(rec&&E[ptr-1].b!==rec.b)return;ptr--;delete taps[E[ptr].key];lastTap=ptr-1;mark();storeTaps();refreshTaps()}
 // Recording: one section at a time, a one-bar count-in, a short pause, then the next section that still needs taps.
 function firstOf(b){return tapEntries().findIndex(e=>e.b===b)}
@@ -753,7 +766,7 @@ function nudge(dir){if(!sel||sel.v!==ver)return;const b=block(sel.b);if(!b)retur
 function unmove(){if(!sel||sel.v!=="2 Line")return false;const o=two[sel.b];if(!o||o[sel.i]==null)return false;
  delete o[sel.i];if(!Object.keys(o).length)delete two[sel.b];mark();storeTaps();refreshTaps();return true}
 function countIn(at){const n=S.numerator||4,spb=60/S.bpm;           // a bar of clicks before the section
- for(let i=0;i<n;i++){const o=AC.createOscillator(),g=AC.createGain(),t=at+i*spb;o.frequency.value=i===0?1600:1100;
+ for(let i=0;i<n;i++){const o=AC.createOscillator(),g=AC.createGain(),t=at+i*spb;o.frequency.value=i===0?1600:1100;clicks.push(o);
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(0.6,t+0.002);g.gain.exponentialRampToValueAtTime(0.001,t+0.06);
   o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+0.08)}}
 function seekTap(beats){const n=S.numerator||4;posBeats=Math.max(0,Math.round(beats/n)*n);
@@ -861,7 +874,7 @@ function drawLyrics(m){if(!taps)loadTaps();nowKey="";if(!chosen)chosen=S.stems.m
   $("button",{onclick:()=>{const n=(prompt("Name for the new section (e.g. TAG)")||"").trim();if(!n||block(n))return;
    S.text.blocks.push({name:n,lines:[],slides:{"1 Line":[""],"2 Line":[""]}});mark();draw();focusTile(n,0,0)}},"+ New section"));
  m.append($("div",{class:"band"},songBar(),vbar));
- const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> plays one lyric section at a time with a one-bar count-in; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a slide, its time or its marker, then <kbd>←</kbd> <kbd>→</kbd> moves it by the snap (on 2 Line just that slide moves, marked <span style=\"color:#7aa7e0\">•</span>, and <kbd>Backspace</kbd> puts it back). Double-click a slide to edit its text. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
+ const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> plays each lyric section that still needs taps; it carries straight on when the next one follows in the song, otherwise it jumps there with a one-bar count-in; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a slide, its time or its marker, then <kbd>←</kbd> <kbd>→</kbd> moves it by the snap (on 2 Line just that slide moves, marked <span style=\"color:#7aa7e0\">•</span>, and <kbd>Backspace</kbd> puts it back). Double-click a slide to edit its text. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
  m.append(hint);
  if(!coreList().length)m.append($("div",{class:"notice"},$("span",{text:noCoreReason()}),S.section_source!=="markers"?
   $("button",{onclick:()=>{stop();tab="stems";draw()}},"Set the sections"):""));
