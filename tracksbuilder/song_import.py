@@ -196,6 +196,7 @@ class Placement:
     src_end: float
     dst_start: float
     tail: float = 0.0   # audio that rings on after the song ends (last section only)
+    lyric_src: Optional[int] = None   # whose lyrics play here: None = the audio's own section, -1 = none, else a section index
 
     @property
     def dst_end(self) -> float:
@@ -232,6 +233,13 @@ def add_tail(song: Song, placements: List[Placement]) -> List[Placement]:
     if placements and abs(placements[-1].src_end - song_end(song)) < 1e-6:
         placements[-1].tail = max(0.0, song.length - placements[-1].src_end)
     return placements
+
+
+def lyric_section(p: Placement, starts: Dict[float, int]) -> Optional[int]:
+    """The song section whose lyrics play at this placement (None = no lyrics)."""
+    if p.lyric_src is None:
+        return starts.get(round(p.src_start, 6))
+    return None if p.lyric_src < 0 else p.lyric_src
 
 
 def straight_through(song: Song) -> List[Placement]:

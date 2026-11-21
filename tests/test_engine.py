@@ -721,6 +721,27 @@ def test_arrangements_saved_with_the_song_are_cleaned_and_laid_out():
     assert editor.arrangement_layout(song, []) == {"blocks": [], "cuts": 0, "beats": 0.0}
 
 
+def test_arrangement_blocks_can_take_audio_from_one_section_and_lyrics_from_another():
+    from tracksbuilder import editor, arrange
+    names = ["Intro", "Verse 1", "Chorus", "Verse 2", "Chorus"]
+    secs = [si.Section("Count In", 0)] + [si.Section(n, 8 + 32 * i) for i, n in enumerate(names)] + [si.Section("", 168)]
+    song = si.Song(Path("x"), "S", "C", 120, 4, [], secs, length=176)
+    # Verse 1's slot plays Verse 2's audio (section 4) but keeps Verse 1's lyrics (section 2);
+    # the second Chorus is copied to the front as an intro without lyrics
+    seq = [{"name": "Intro", "audio": 5, "lyrics": -1}, {"name": "Verse 1", "audio": 4, "lyrics": 2}, "Chorus"]
+    lay = editor.arrangement_layout(song, seq)
+    assert [b["name"] for b in lay["blocks"]] == ["Count In", "Intro", "Verse 1", "Chorus"]
+    assert [b["index"] for b in lay["blocks"][1:]] == [5, 4, 5]          # the audio sections used
+    assert [b["lyrics"] for b in lay["blocks"][1:]] == [-1, 2, 5]       # none / Verse 1's / the Chorus's own
+    pl, _ = arrange.place(song, seq)
+    starts = {round(a, 6): i for i, (_, a, _) in enumerate(si.source_sections(song))}
+    assert [si.lyric_section(p, starts) for p in pl[1:]] == [None, 2, 5]
+    assert [p.name for p in pl[1:]] == ["Intro", "Verse 1", "Chorus"]
+    clean = editor.clean_arrangements([{"name": "A", "sequence": [{"name": "Chorus", "audio": 5, "lyrics": -1, "x": 1},
+                                                                   {"name": "Verse 1", "audio": True}, "Bridge"]}])
+    assert clean[0]["sequence"] == [{"name": "Chorus", "audio": 5, "lyrics": -1}, "Verse 1", "Bridge"]
+
+
 def _wav(path: Path, seconds: float = 1.0, rate: int = 8000):
     import wave
     path.parent.mkdir(parents=True, exist_ok=True)
