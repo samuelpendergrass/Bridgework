@@ -38,8 +38,10 @@ def clean_line(raw: str) -> str:
     if tokens and all(CHORD.fullmatch(t) or t in ("|", "/", "-", "x2", "x3", "x4", "%") for t in tokens):
         return ""                                          # a chord-only line
     # syllables spread out under chords: "A - ma - zing", "glo-  ry"
-    line = re.sub(r"([A-Za-z']+)(?:\s*-+\s+|\s+-+\s*|-{2,})([a-z][A-Za-z']*)", _join, line)
-    line = re.sub(r"([A-Za-z']+)(?:\s*-+\s+|\s+-+\s*|-{2,})([a-z][A-Za-z']*)", _join, line)
+    line = re.sub(r"[\u2010-\u2015\u2212]", "-", line)        # en/em dashes, non-breaking hyphens -> "-"
+    split = r"([A-Za-z'\u2019]+)(?:\s*-+\s+|\s+-+\s*|-{2,})([a-z][A-Za-z'\u2019]*)"
+    line = re.sub(split, _join, line)
+    line = re.sub(split, _join, line)
     return re.sub(r"\s{2,}", " ", line).strip()
 
 
