@@ -38,6 +38,21 @@ def _key(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", re.sub(r"\([^)]*\)", "", title.lower())).strip()
 
 
+def pc_sequences(song: si.Song) -> list:
+    """(arrangement name, section order) for this song's Planning Center arrangements."""
+    client = pc.Client()
+    want = _key(song.title)
+    found = client.get("/songs", **{"where[title]": want, "per_page": 25}).get("data", [])
+    exact = [s for s in found if _key(s["attributes"].get("title", "")) == want]
+    out = []
+    for s in (exact or found)[:1]:
+        for a, _ in client.all(f"/songs/{s['id']}/arrangements"):
+            seq = a["attributes"].get("sequence") or []
+            if seq:
+                out.append((a["attributes"].get("name", "Arrangement"), list(seq)))
+    return out
+
+
 def pc_arrangements(song: si.Song) -> list:
     """Planning Center songs matching this song's title, with their arrangements (read only)."""
     client = pc.Client()
@@ -100,6 +115,18 @@ def make_handler(song_folder: Path):
                     old = lt.load(s)
                     lt.save(s, lt.LyricText(old.source if old else "typed", blocks, mapping, True))
                     return self._send(200, {"saved": True})
+                if path == "/api/export":
+                    from . import pro_build
+                    try:
+                        seqs, note = pc_sequences(s), ""
+                    except (pc.NotSignedIn, ConnectionError) as e:
+                        seqs, note = [], f" (Planning Center arrangements left out: {e})"
+                    out, notes = pro_build.export_song(s, song_folder.parent, seqs)
+                    msg = f"Saved {out.name} in Tracks Builder with arrangements: Song" + \
+                          "".join(f", {n}" for n, _ in seqs) + " (each in 1 Line and 2 Line)." + note
+                    if notes:
+                        msg += " Skipped: " + "; ".join(notes)
+                    return self._send(200, {"message": msg})
                 if path == "/api/import/pro":
                     from .propresenter import parse_presentation
                     pres = parse_presentation(base64.b64decode(body["data"]))
@@ -231,6 +258,10 @@ document.addEventListener("click",()=>document.querySelectorAll(".menu.open").fo
 async function importFile(url,payload){if(S.text&&!confirm("Replace this song's lyrics with the imported ones? Your edits will be lost."))return;
  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const j=await r.json();
  if(!r.ok){alert(j.error);return}S=j;pcList=null;dirty=false;draw();document.getElementById("status").textContent="Imported"}
+async function exportPro(){if(dirty&&!confirm("Export the last saved lyrics? (You have unsaved changes.)"))return;
+ const st=document.getElementById("status");st.textContent="Exporting…";
+ const r=await fetch("/api/export",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});const j=await r.json();
+ st.textContent=r.ok?"Exported":"Export failed";alert(r.ok?j.message:j.error)}
 async function fromPro(file){const buf=new Uint8Array(await file.arrayBuffer());let bin="";for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));
  importFile("/api/import/pro",{name:file.name,data:btoa(bin)})}
 async function fromText(file){importFile("/api/import/text",{name:file.name,text:await file.text()})}
@@ -279,7 +310,7 @@ function draw(){const m=document.getElementById("main");const y=m.scrollTop;m.in
  m.append($("div",{class:"crumb",text:"Song editor"}));
  m.append($("header",{},$("h2",{text:S.title}),
   $("div",{class:"seg"},...["1 Line","2 Line"].map(v=>$("button",{class:v===ver?"on":"",onclick:()=>{ver=v;draw()}},v))),
-  importMenu(),
+  importMenu(),$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Tracks Builder folder"},"Export to ProPresenter"),
   $("span",{class:"status",id:"status",text:dirty?"Unsaved changes":""}),$("button",{class:"primary",onclick:save},"Save")));
  m.append($("div",{class:"tabs"},$("span",{text:"Stems & routing"}),$("span",{text:"Arrange"}),$("span",{class:"on",text:"Lyrics"}),$("span",{text:"Custom tracks"})));
  if(pcList!==null)m.append(pcPanel());

@@ -109,7 +109,9 @@ python3 -m tracksbuilder lyrics-editor "Library/<song folder>"
 change which lyrics each section uses, and edit the slides for the 1 Line and
 2 Line versions: Option-Return splits a slide at the cursor, Delete at the
 start of a slide joins it to the one before (as in ProPresenter). Lyrics are
-saved with the song and reused by every arrangement and service; saved edits
+saved with the song and reused by every arrangement and service. **Export to
+ProPresenter** writes `Tracks Builder/<song>.pro` with both versions in one file
+(1 Line and 2 Line arrangements for the song and each Planning Center arrangement); saved edits
 are kept if a plan import runs again (unless `--force`).
 
 ## Tests

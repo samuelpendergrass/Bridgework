@@ -247,6 +247,18 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
                 warn = f"  (over {song_lyrics.VELOCITY_LIMIT} slides!)" if len(placed) > song_lyrics.VELOCITY_LIMIT else ""
                 print(f"  {pos}. {name}: {len(placed)} cues ({v.name}){warn}")
                 continue
+            from . import lyric_text, pro_build
+            from .propresenter import parse_presentation
+            text = lyric_text.load(ps.song)
+            if text:
+                arr_name = ps.item.arrangement or "Service"
+                s1, s2 = pro_build.find_style(library)
+                data = pro_build.build(name, text, [pro_build.arrangement_for(ps.song, text, ps.placements, arr_name)],
+                                       s1.read_bytes(), s2.read_bytes(), f"{arr_name} {lyrics_version}")
+                playlist.append(pro_playlist.Item(name, f"{name}.pro", data,
+                                                  parse_presentation(data).selected_arrangement))
+                print(f"  {pos}. {name}: slides from its lyrics ({arr_name} {lyrics_version}); no cue timing yet")
+                continue
             raw = sorted(Path(ps.song.folder).glob("*.pro"))
             if raw:
                 playlist.append(pro_playlist.Item(name, f"{name}.pro", pro_write.retitle(raw[0].read_bytes(), name)))

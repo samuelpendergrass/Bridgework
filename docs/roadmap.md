@@ -50,7 +50,8 @@ Built in this order so each step is useful on its own.
       service set; songs on their service arrangement, blank placeholders).
 - [x] Lyrics text from Planning Center, mapped to sections; browser editor
       (split / merge / edit / add slides, mapping).
-- [ ] Generate ProPresenter files from the text (style copied from an existing file).
+- [x] Generate ProPresenter files from the text: one .pro with 1 Line and 2 Line
+      groups and paired arrangements (style copied from existing files).
 - [ ] Tap-along timing (quantized 1/4 or 1/8).
 - [ ] Read lyric edits made in Live back into the song.
 

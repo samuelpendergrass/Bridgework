@@ -92,6 +92,14 @@ in this arrangement").
   in ProPresenter. Arrangements and services build their slides from these
   groups in section order. Import from any of the
   song's Planning Center arrangements (read only).
+- **ProPresenter export** (Export to ProPresenter in the song editor, and in
+  service builds for songs whose lyrics come from text): **one .pro holds both
+  versions** – each lyric section as a 1-line group ("Verse 1") and a 2-line
+  group ("Verse 1 (2 Line)"), plus Blank. Arrangements come in pairs, "<name>
+  1 Line" and "<name> 2 Line": "Song" (the song in its own order) and one per
+  Planning Center arrangement. Slide look is copied from style files
+  (`Tracks/Template/ProPresenter Style (1 Line).pro` / `(2 Line).pro`, else the
+  first song with "1 Line"/"2 Line" presentations).
 - **Blank slides between sections**: when an arrangement is built, a section
   with no lyrics (Intro, Interlude, Instrumental, Ending, a turnaround) that is
   longer than 1 bar gets a blank slide at its start; a 1-bar gap keeps the
