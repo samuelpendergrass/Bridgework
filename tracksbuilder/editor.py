@@ -25,12 +25,27 @@ from . import planning_center as pc
 from . import song_import as si
 
 
+AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
+
+
+def references(folder: Path) -> list:
+    """Reference recordings kept with the song: audio files in the song folder
+    itself or in Tracks Builder/Reference (never the MultiTracks stems)."""
+    found = []
+    for d in (folder, folder / si.OUTPUT_FOLDER / "Reference"):
+        if d.is_dir():
+            found += [f for f in sorted(d.iterdir()) if f.is_file() and f.suffix.lower() in AUDIO]
+    return found
+
+
 def song_payload(song: si.Song) -> dict:
     text = lt.load(song)
     secs = [{"index": i, "name": n, "bar": a / song.numerator + 1, "bars": (b - a) / song.numerator,
              "start": a, "end": b}
             for i, (n, a, b) in enumerate(si.source_sections(song)) if not si.is_count_in(n)]
-    stems = [{"name": st.name, "file": st.file} for st in song.stems]
+    stems = [{"name": f"Reference: {f.stem}", "file": "ref:" + str(f.relative_to(song.folder)), "reference": True}
+             for f in references(Path(song.folder))]
+    stems += [{"name": st.name, "file": st.file} for st in song.stems]
     return {"title": song.title, "key": song.key, "bpm": song.bpm, "numerator": song.numerator,
             "length": song.length, "sections": secs, "stems": stems,
             "text": None if text is None else {"source": text.source, "edited": text.edited, "mapping": text.mapping,
@@ -101,11 +116,16 @@ def make_handler(song_folder: Path):
                     return self._send(204, b"", "image/x-icon")
                 if path == "/audio":
                     name = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query)).get("file", "")
-                    allowed = {st.file for st in song().stems}
-                    f = song_folder / "MultiTracks" / name
-                    if name not in allowed or not f.is_file():
-                        return self._send(404, {"error": "no such stem"})
-                    return self._send(200, f.read_bytes(), "audio/wav")
+                    if name.startswith("ref:"):
+                        refs = {"ref:" + str(f.relative_to(song_folder)): f for f in references(song_folder)}
+                        f = refs.get(name)
+                    else:
+                        f = song_folder / "MultiTracks" / name if name in {st.file for st in song().stems} else None
+                    if f is None or not f.is_file():
+                        return self._send(404, {"error": "no such audio"})
+                    kind = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aif": "audio/aiff",
+                            ".aiff": "audio/aiff"}.get(f.suffix.lower(), "audio/wav")
+                    return self._send(200, f.read_bytes(), kind)
                 if path == "/api/pc/arrangements":
                     return self._send(200, pc_arrangements(song()))
             except (pc.NotSignedIn, ConnectionError) as e:
@@ -128,7 +148,8 @@ def make_handler(song_folder: Path):
                     old = lt.load(s)
                     timing = body.get("timing") if isinstance(body.get("timing"), dict) else (old.timing if old else {})
                     clean = {"slides": {str(k): [float(x) for x in v] for k, v in (timing.get("slides") or {}).items()},
-                             "blank": {str(k): float(v) for k, v in (timing.get("blank") or {}).items()}}
+                             "blank": {str(k): float(v) for k, v in (timing.get("blank") or {}).items()},
+                             "reference_offset": float(timing.get("reference_offset") or 0.0)}
                     lt.save(s, lt.LyricText(old.source if old else "typed", blocks, mapping, True, clean))
                     return self._send(200, {"saved": True})
                 if path == "/api/export":
@@ -231,8 +252,8 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .empty{color:var(--dim);padding:40px 0}
 .tapbar{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .tapbar .pos{font:600 22px/1 ui-monospace,Menlo,monospace;min-width:90px;color:var(--accent)}
-.lbl{color:var(--dim);font-size:12px}.stems{display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:12px}
-.stems label{display:flex;gap:5px;align-items:center;font-size:13px;color:var(--dim)}
+.lbl{color:var(--dim);font-size:12px}.num{width:80px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 7px;font:inherit}.stems{display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:12px}
+.stems label{display:flex;gap:5px;align-items:center;font-size:13px;color:var(--dim)}.stems label.ref{color:var(--accent);font-weight:600}
 .taprows{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 0;max-height:calc(100vh - 330px);overflow:auto}
 .tsec{display:flex;align-items:center;gap:10px;padding:10px 14px 4px}.tsec small{color:var(--dim)}.tsec .tdone{color:#6cc070;font-size:12px}
 .tsec button{margin-left:auto;padding:3px 9px;font-size:12px}
@@ -368,15 +389,17 @@ function storeTaps(){const slides={},blank={};const E=tapEntries();
  S.sections.forEach(s=>{const mine=E.filter(e=>e.sec===s&&e.kind==="slide");
   if(mine.length&&mine.every(e=>taps[e.key]!=null))slides[s.index]=mine.map(e=>taps[e.key]-s.start);
   const bk=s.index+":blank";if(taps[bk]!=null)blank[s.index]=taps[bk]-s.start});
- S.text.timing={slides,blank}}
+ S.text.timing={slides,blank,reference_offset:refOff()}}
+function refOff(){return (S.text.timing&&S.text.timing.reference_offset)||0}
 const fmt=b=>{if(b==null)return"—";const n=S.numerator||4,bar=Math.floor(b/n)+1,beat=b-(bar-1)*n;return bar+"."+(Math.floor(beat)+1)+(beat%1?"½":"")};
 function beatsNow(){if(!playing)return posBeats;const t=playing.offset+(AC.currentTime-playing.at)-(AC.outputLatency||0);return Math.max(0,t*S.bpm/60)}
 async function loadAudio(){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
  const st=document.getElementById("tapstatus");const need=chosen.filter(f=>!buffers[f]);
- for(const f of need){st.textContent="Loading "+f+"…";const r=await fetch("/audio?file="+encodeURIComponent(f));buffers[f]=await AC.decodeAudioData(await r.arrayBuffer())}
+ for(const f of need){st.textContent="Loading "+f.replace(/^ref:/,"")+"…";const r=await fetch("/audio?file="+encodeURIComponent(f));buffers[f]=await AC.decodeAudioData(await r.arrayBuffer())}
  st.textContent=""}
 async function play(fromBeats){stop();await loadAudio();const off=Math.max(0,fromBeats*60/S.bpm);const at=AC.currentTime+0.08;
- const srcs=chosen.map(f=>{const s=AC.createBufferSource();s.buffer=buffers[f];s.connect(AC.destination);s.start(at,off);return s});
+ const srcs=chosen.map(f=>{const s=AC.createBufferSource();s.buffer=buffers[f];s.connect(AC.destination);
+  const o=f.startsWith("ref:")?off+refOff():off;if(o>=0)s.start(at,o);else s.start(at-o,0);return s});
  playing={srcs,at,offset:off};tick();drawTapRows()}
 function stop(){if(playing){posBeats=beatsNow();playing.srcs.forEach(s=>{try{s.stop()}catch(e){}});playing=null;drawTapRows()}}
 function tick(){const el=document.getElementById("pos");if(el)el.textContent=fmt(Math.floor(beatsNow()*2)/2);if(playing)requestAnimationFrame(tick)}
@@ -392,15 +415,20 @@ function drawTapRows(){const box=document.getElementById("taprows");if(!box)retu
  const cur=box.querySelector(".cur");if(cur)cur.scrollIntoView({block:"center",behavior:"smooth"});
  const pb=document.getElementById("playbtn");if(pb)pb.textContent=playing?"❚❚ Pause":"▶ Play"}
 function drawTap(m){if(!taps)loadTaps();
- if(!chosen)chosen=S.stems.filter(s=>/guide|bgv|vox|vocal|choir|piano/i.test(s.name)).map(s=>s.file).slice(0,4);
+ if(!chosen){const refs=S.stems.filter(s=>s.reference).map(s=>s.file);
+  chosen=refs.length?[refs[0],...S.stems.filter(s=>/guide/i.test(s.name)).map(s=>s.file)]
+   :S.stems.filter(s=>/guide|bgv|vox|vocal|choir|piano/i.test(s.name)).map(s=>s.file).slice(0,4)}
  const E=tapEntries();if(ptr>E.length)ptr=0;
  const hint=$("p",{class:"hint"});hint.innerHTML=`Play the song and press <kbd>Space</kbd> each time the next slide should appear · <kbd>Backspace</kbd> undoes the last tap · <kbd>Return</kbd> plays / pauses. Taps snap to the nearest ${Q===1?"quarter":"eighth"} note. 2-line slides follow the 1-line taps.`;
  const stems=$("div",{class:"stems"},...S.stems.map(s=>{const c=$("input",{type:"checkbox"});c.checked=chosen.includes(s.file);
-  c.onchange=()=>{chosen=c.checked?[...chosen,s.file]:chosen.filter(f=>f!==s.file);if(playing)play(beatsNow())};return $("label",{},c,s.name)}));
+  c.onchange=()=>{chosen=c.checked?[...chosen,s.file]:chosen.filter(f=>f!==s.file);if(playing)play(beatsNow())};return $("label",{class:s.reference?"ref":""},c,s.name)}));
  const qsel=$("div",{class:"seg"},...[[1,"1/4"],[0.5,"1/8"]].map(([v,l])=>$("button",{class:Q===v?"on":"",onclick:()=>{Q=v;draw()}},l)));
  m.append($("div",{class:"tapbar"},$("button",{id:"playbtn",class:"primary",onclick:()=>playing?stop():play(posBeats)},"▶ Play"),
   $("button",{onclick:()=>{stop();posBeats=0;drawTapRows();tick()}},"⏮"),$("span",{class:"pos",id:"pos",text:fmt(posBeats)}),
-  $("span",{class:"lbl",text:"Snap"}),qsel,$("span",{class:"status",id:"tapstatus"})),
+  $("span",{class:"lbl",text:"Snap"}),qsel,
+  S.stems.some(s=>s.reference)?$("span",{class:"lbl",title:"If the reference recording starts earlier or later than the stems, shift it here (seconds; + = the reference starts later in its file)"},"Reference offset"):"",
+  S.stems.some(s=>s.reference)?$("input",{type:"number",step:"0.01",value:refOff(),class:"num",onchange:e=>{S.text.timing=S.text.timing||{};S.text.timing.reference_offset=parseFloat(e.target.value)||0;mark();if(playing)play(beatsNow())}}):"",
+  $("span",{class:"status",id:"tapstatus"})),
   $("div",{class:"lbl",style:"margin:10px 0 4px",text:"Play these stems"}),stems,hint,$("div",{id:"taprows",class:"taprows"}));
  drawTapRows();tick()}
 document.addEventListener("keydown",e=>{if(mode!=="tap"||!S||!S.text)return;
