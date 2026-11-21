@@ -561,39 +561,6 @@ def test_delete_reference_only_touches_tracks_builder_copies(tmp_path: Path, mon
     assert si.load_settings(tmp_path)["reference"] == {}
 
 
-def _guide_wav(path: Path, bpm: float, bursts, beats: int, rate: int = 8000):
-    """A fake Guide: silence with a short 'voice' at each beat in bursts."""
-    import math, struct, wave
-    spb = 60 / bpm
-    loud = set()
-    for b in bursts:
-        loud.update(range(int(b * spb * rate), int((b + 0.6) * spb * rate)))
-    with wave.open(str(path), "wb") as w:
-        w.setnchannels(2); w.setsampwidth(2); w.setframerate(rate)
-        w.writeframes(b"".join(struct.pack("<hh", *(2 * [int(8000 * math.sin(i / 3)) if i in loud else 0]))
-                               for i in range(int(beats * spb * rate))))
-
-
-def test_guide_cues_put_sections_a_bar_after_each_cue(tmp_path: Path):
-    from tracksbuilder import song_import as si
-    (tmp_path / "MultiTracks").mkdir()
-    # count-in over bars 1-2, "Verse" on bar 6 beats 1-3, "Chorus" on bar 14 beat 1
-    _guide_wav(tmp_path / "MultiTracks" / "Guide.wav", 120, [0, 2, 4, 5, 6, 7, 20, 21, 22, 52], 80)
-    song = si.Song(tmp_path, "T", "C", 120.0, 4, [si.Stem("Guide", "Guide.wav")], [], length=80.0)
-    guide, cues = si.guide_cues(song)
-    assert guide == "Guide.wav"
-    assert [c["time"] / 4 + 1 for c in cues] == [3, 7, 15]          # bars
-    assert [c["cue"] for c in cues] == [0, 20, 52]
-
-
-def test_saved_sections_roundtrip(tmp_path: Path):
-    from tracksbuilder import song_import as si
-    si.save_sections(tmp_path, [("Verse 1", 24), ("Intro", 8), ("", 40), ("Chorus", 56)])
-    assert [(s.name, s.time) for s in si.saved_sections(tmp_path)] == [("Intro", 8), ("Verse 1", 24), ("Chorus", 56)]
-    si.save_sections(tmp_path, [])
-    assert si.saved_sections(tmp_path) == []
-
-
 def test_two_line_slides_moved_by_hand():
     from tracksbuilder import song_import as si, lyric_text as lt
     secs = [si.Section("Verse 1", 0), si.Section("", 16)]
@@ -604,3 +571,13 @@ def test_two_line_slides_moved_by_hand():
     pl = si.straight_through(song)
     assert [s.time for s in lt.steps(song, text, pl, "2 Line")][1:3] == [0.25, 7]  # 2nd 2-line slide moved a beat early (nothing lands on beat 0)
     assert [s.time for s in lt.steps(song, text, pl, "1 Line")][2:5] == [4, 8, 12]  # 1 Line untouched
+
+
+def test_guide_clip_labels_name_sections():
+    from tracksbuilder import arrange
+    # an unwarped clip's LoopStart is in seconds: 3.2432 s at 74 BPM is beat 4
+    clip = '<IsWarped Value="false" /><LoopStart Value="3.2432432432432279" />'
+    assert abs(arrange._source_beat(clip, 74.0) - 4.0) < 1e-6
+    assert [arrange.pretty(x) for x in ["V1", "PreCH", "CH", "Turnaround", "Pre-Chorus 2"]] == \
+        ["Verse 1", "Pre-Chorus", "Chorus", "Turnaround", "Pre-Chorus 2"]
+    assert arrange.normalize("PreCH") == arrange.normalize("PRE CHORUS") == "pre chorus"

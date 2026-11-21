@@ -92,10 +92,6 @@ class Song:
     sections: List[Section]
     length: float = 0.0  # beats
     notes: List[str] = field(default_factory=list)
-    # where the sections came from: "markers" (MultiTrack.als locators), "saved"
-    # (set in the song editor, e.g. from the Guide's cues), "sets" (a hand-built
-    # set in the folder) or "none"
-    section_source: str = "markers"
 
 
 # --- reading the MultiTracks download ----------------------------------------
@@ -141,16 +137,10 @@ def read_multitracks(folder: Path, als_name: str = "MultiTrack.als") -> Song:
 
     song = Song(folder, title, key, bpm or 120.0, numerator, stems, sections)
     if not any(s.name for s in sections):
-        saved = saved_sections(folder)
-        if saved:
-            song.sections, song.section_source = saved, "saved"
-            song.notes.append("MultiTrack.als has no section markers; using the sections set in the song editor")
-        else:
-            from .arrange import sections_from_sets
-            song.sections, source = sections_from_sets(folder)
-            song.section_source = "sets" if song.sections else "none"
-            if song.sections:
-                song.notes.append(f"MultiTrack.als has no section markers; using the sections in {source!r}")
+        from .arrange import sections_from_sets
+        song.sections, source = sections_from_sets(folder)
+        if song.sections:
+            song.notes.append(f"MultiTrack.als has no section markers; using the sections in {source!r}")
     for s in stems:
         path = folder / "MultiTracks" / s.file
         try:
@@ -181,79 +171,6 @@ def save_settings(folder: Path, data: dict) -> Path:
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(data, indent=1), encoding="utf-8")
     return p
-
-
-def saved_sections(folder: Path) -> List[Section]:
-    """Sections set in the song editor for a song without markers (beats from the start)."""
-    out = []
-    for s in load_settings(folder).get("sections") or []:
-        try:
-            out.append(Section(str(s["name"]).strip(), float(s["time"])))
-        except (KeyError, TypeError, ValueError):
-            continue
-    return sorted((s for s in out if s.name and s.time >= 0), key=lambda s: s.time)
-
-
-def save_sections(folder: Path, sections: List[Tuple[str, float]]) -> None:
-    """Keep sections for a song without markers (an empty list forgets them)."""
-    cur = load_settings(folder)
-    clean = sorted({round(float(t), 6): str(n).strip()[:40] for n, t in sections if str(n).strip() and float(t) >= 0}.items())
-    if clean:
-        cur["sections"] = [{"name": n, "time": t} for t, n in clean]
-    else:
-        cur.pop("sections", None)
-    save_settings(folder, cur)
-
-
-def _samples(path: Path):
-    """(first channel's samples as numbers, full scale, frame rate, channels) of a 16/24/32-bit WAV."""
-    import array
-    with wave.open(str(path)) as w:
-        ch, width, rate, n = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
-        raw = w.readframes(n)
-    if width == 2:
-        return array.array("h", raw)[::ch], 32768.0, rate
-    if width == 3:                                   # the high byte of each sample is plenty here
-        return array.array("b", raw[2::3])[::ch], 128.0, rate
-    if width == 4:
-        return array.array("i", raw)[::ch], 2147483648.0, rate
-    raise ValueError(f"{path.name}: {8 * width}-bit audio isn't supported")
-
-
-def guide_cues(song: Song, threshold: float = 0.05) -> Tuple[str, List[Dict[str, float]]]:
-    """Where the Guide speaks, for songs without section markers. The Guide calls
-    each section a bar ahead, so each cue's section starts on the downbeat after
-    the bar the cue ends in. Returns (guide file, [{"cue": beat, "time": beat}]).
-    Cues closer than two beats apart are one cue (a count-in is one cue)."""
-    guide = next((s for s in song.stems if re.search(r"guide", s.name, re.I)), None)
-    if guide is None:
-        raise ValueError("This song has no Guide stem.")
-    data, full, rate = _samples(Path(song.folder) / "MultiTracks" / guide.file)
-    spb = 60.0 / song.bpm
-    beats = int(len(data) / rate / spb)
-    step = max(1, rate // 4000)                     # ~4 kHz is enough to hear a voice
-    levels = []
-    for b in range(beats):
-        part = data[int(b * spb * rate):int((b + 1) * spb * rate):step]
-        levels.append((sum(x * x for x in part) / len(part)) ** 0.5 / full if part else 0.0)
-    top = max(levels or [0.0])
-    if top <= 0:
-        return guide.file, []
-    on = [b for b, v in enumerate(levels) if v / top > threshold]
-    events: List[List[int]] = []
-    for b in on:
-        if events and b - events[-1][1] <= 2:
-            events[-1][1] = b
-        else:
-            events.append([b, b])
-    n = song.numerator
-    out, seen = [], set()
-    for first, last in events:
-        start = float((last // n + 1) * n)
-        if start < song.length and start not in seen:
-            seen.add(start)
-            out.append({"cue": float(first), "time": start})
-    return guide.file, out
 
 
 def route(song: Song, overrides: Dict[str, Optional[str]] = None) -> None:

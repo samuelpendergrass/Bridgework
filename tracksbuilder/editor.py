@@ -16,7 +16,6 @@ import json
 import re
 import threading
 import urllib.parse
-import wave
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -175,6 +174,15 @@ def delete_reference(song_folder: Path, rel: str) -> str:
 
 def song_payload(song: si.Song) -> dict:
     text = lt.load(song)
+    if text is not None:
+        # sections changed since the lyrics were matched (e.g. a song without markers
+        # now read from its Guide's labels): match them again by name
+        want = {str(i) for i, (n, _, _) in enumerate(si.source_sections(song)) if not si.is_count_in(n)}
+        if set(text.mapping) != want or not any(text.mapping.values()):
+            fresh = lt.auto_map(song, text.blocks)
+            if fresh != text.mapping and any(fresh.values()):
+                text.mapping = fresh
+                lt.save(song, text)
     secs = [{"index": i, "name": n, "bar": a / song.numerator + 1, "bars": (b - a) / song.numerator,
              "start": a, "end": b}
             for i, (n, a, b) in enumerate(si.source_sections(song)) if not si.is_count_in(n)]
@@ -186,7 +194,7 @@ def song_payload(song: si.Song) -> dict:
                "rule": rule_label(st.name, settings)} for st in song.stems]
     template = template_for(Path(song.folder))
     return {"title": song.title, "key": song.key, "bpm": song.bpm, "numerator": song.numerator,
-            "length": song.length, "sections": secs, "section_source": song.section_source, "stems": stems, "auxes": si.AUXES,
+            "length": song.length, "sections": secs, "stems": stems, "auxes": si.AUXES,
             "settings": settings, "folder": Path(song.folder).name,
             "template": template.name if template.exists() else None,
             "builds": [p.name for p in sorted((Path(song.folder) / si.OUTPUT_FOLDER).glob("*.als"),
@@ -280,14 +288,6 @@ def make_handler(song_folder: Path):
                     return self._send(200, peaks(song_folder / "MultiTracks" / name))
                 if path == "/api/pc/arrangements":
                     return self._send(200, pc_arrangements(song()))
-                if path == "/api/pc/sequences":
-                    return self._send(200, [{"name": n, "sequence": q} for n, q in pc_sequences(song())])
-                if path == "/api/guide-cues":
-                    try:
-                        guide, cues = si.guide_cues(song())
-                    except (ValueError, OSError, wave.Error, EOFError) as e:
-                        return self._send(400, {"error": str(e)})
-                    return self._send(200, {"guide": guide, "cues": cues})
             except (pc.NotSignedIn, ConnectionError) as e:
                 return self._send(400, {"error": str(e)})
             self._send(404, {"error": "not found"})
@@ -348,14 +348,6 @@ def make_handler(song_folder: Path):
                                         if ref.get("file") in refs else {})
                     si.save_settings(song_folder, cur)
                     return self._send(200, {"saved": True})
-                if path == "/api/sections":
-                    si.save_sections(song_folder, [(str(x["name"]), float(x["time"])) for x in body.get("sections") or []])
-                    s = song()
-                    text = lt.load(s)
-                    if text is not None:                 # match the lyrics to the new sections
-                        text.mapping = lt.auto_map(s, text.blocks)
-                        lt.save(s, text)
-                    return self._send(200, song_payload(s))
                 if path == "/api/reference/delete":
                     msg = delete_reference(song_folder, str(body["file"]))
                     return self._send(200, {"message": msg, "song": song_payload(song())})
@@ -536,9 +528,6 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .stemwrap{position:relative}.stempop{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:6;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:360px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .stempop.open{display:block}.stempop .stems{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:0}button.mini{padding:1px 7px;font-size:11px}
 .notice{display:flex;align-items:center;gap:12px;background:#2b2416;border:1px solid #5c4518;color:#f5d59e;border-radius:10px;padding:10px 14px;margin:0 0 14px;font-size:13px}
-.secbody{padding:12px 14px}.seclist{display:flex;flex-direction:column;gap:4px;max-height:420px;overflow:auto}
-.secrow{display:grid;grid-template-columns:40px 24px 28px 34px 28px 12px minmax(0,320px) 32px;gap:6px;align-items:center}
-.secrow .nb{padding:2px 0;width:28px}.secrow .secbar{text-align:center;font:600 13px ui-monospace,Menlo,monospace}.secrow .del{padding:3px 0;color:var(--dim)}
 .section{scroll-margin-top:150px}.section.playing{border-color:#5c4a2a}.shead .nowat{display:none;color:var(--accent);font-size:12px;font-weight:600}
 .section.playing .shead .nowat{display:inline}.tile.now{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.35)}.rows .r.now{background:#3a2f1c}.rows .r.now .t{color:var(--accent)}
 .band{position:sticky;top:37px;z-index:3;background:var(--bg);padding:8px 0 2px}.band .songbar{margin-bottom:0}
@@ -835,10 +824,9 @@ function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;const E=tapE
  const cur=document.querySelector(".rows .r.cur")||document.querySelector(".rows .r.next");if(cur&&(playing||rec))cur.scrollIntoView({block:"nearest",behavior:"smooth"});
  const pb=document.getElementById("playbtn");if(pb)pb.textContent=playing&&!rec?"❚❚ Pause":"▶ Play";
  const ra=document.querySelector(".recall");if(ra)ra.textContent=rec?"■ Stop recording":"● Record sections"}
-function noCoreReason(){const named=S.sections.filter(s=>!/^count/i.test(s.name));
- if(S.section_source!=="markers"&&S.section_source!=="saved")return "This song has no section markers, so its lyrics can't be matched to the song yet. Set its sections from the Guide on Stems & routing, then come back to record.";
- if(!named.length)return "This song has no sections yet.";
- return "None of these lyric sections is matched to a section of the song yet. Their names have to match the song's (VERSE 1 ↔ Verse 1, PRE CHORUS ↔ Pre-Chorus).";}
+function noCoreReason(){return S.sections.filter(s=>!/^count/i.test(s.name)).length<2?
+ "This song has no section markers and no labelled Guide clips, so its lyrics can't be matched to parts of the song yet.":
+ "None of these lyric sections is matched to a section of the song. Their names have to match the song's (VERSE 1 ↔ Verse 1, PRE CHORUS ↔ Pre-Chorus)."}
 function tapBar(){const N=S.numerator||4;if(Q==null)Q=N;
  const qsel=$("div",{class:"seg"},...[[N,"Bar"],[N/2,"1/2"],[1,"1/4"],[0.5,"1/8"]].map(([v,l])=>$("button",{class:Q===v?"on":"",onclick:()=>{Q=v;draw()}},l)));
  const ra=$("select",{class:"occ",title:"In the exported ProPresenter cues, slides show this much before the beat you tapped, so people can read ahead. Taps stay on the grid.",
@@ -876,8 +864,7 @@ function drawLyrics(m){if(!taps)loadTaps();nowKey="";if(!chosen)chosen=S.stems.m
  m.append($("div",{class:"band"},songBar(),vbar));
  const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> plays each lyric section that still needs taps; it carries straight on when the next one follows in the song, otherwise it jumps there with a one-bar count-in; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a slide, its time or its marker, then <kbd>←</kbd> <kbd>→</kbd> moves it by the snap (on 2 Line just that slide moves, marked <span style=\"color:#7aa7e0\">•</span>, and <kbd>Backspace</kbd> puts it back). Double-click a slide to edit its text. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
  m.append(hint);
- if(!coreList().length)m.append($("div",{class:"notice"},$("span",{text:noCoreReason()}),S.section_source!=="markers"?
-  $("button",{onclick:()=>{stop();tab="stems";draw()}},"Set the sections"):""));
+ if(!coreList().length)m.append($("div",{class:"notice",text:noCoreReason()}));
  order.forEach(b=>m.append(groupBox(b,counts[b.name]||0)));
  refreshTaps();tick()}
 document.addEventListener("keydown",e=>{if(tab!=="lyrics"||!S||!S.text||e.metaKey||e.ctrlKey||e.altKey)return;
@@ -1046,7 +1033,7 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
  const chip=(k,v,warn)=>$("div",{class:"chipinfo"+(warn?" warn":"")},$("span",{text:k}),$("b",{text:v}));
  m.append($("div",{class:"chips"},chip("Key",S.key||"?"),chip("BPM",String(S.bpm)),chip("Meter",(S.numerator||4)+"/4"),chip("Bars",String(Math.round(S.length/(S.numerator||4)))),
   chip("Template",S.template||"missing",!S.template),$("span",{style:"flex:1"}),buildLine()));
- m.append(refCard());const sc=sectionsCard();if(sc)m.append(sc);
+ m.append(refCard());
  // sections timeline + routing
  const L=S.length||1;const tl=$("div",{class:"timeline"});
  S.sections.forEach(s=>tl.append($("div",{class:"tsecb",style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;background:${secColor(s.name)}`,title:`${s.name} · bar ${s.bar}`},s.name)));
@@ -1076,61 +1063,6 @@ function soloArgs(){const rc=refChoice(),g=guideStem();if(solo==="ref")return [[
  if(solo==="refonly")return [["ref:"+rc.file],[rc.offset||0]];return [[solo],[0]]}
 async function saveSettings(){const r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.settings)});
  if(r.ok){settingsDirty=false;const st=document.getElementById("status");if(st)st.textContent="Saved"}}
-
-// ---- sections from the Guide (songs without section markers) --------------------
-let secDraft=null, secMsg="", secBusy=false, secTried=false, pcSeqs=null;
-const SEC_NAMES=["Intro","Verse 1","Verse 2","Verse 3","Verse 4","Pre-Chorus","Pre-Chorus 1","Pre-Chorus 2","Chorus","Chorus 1","Chorus 2","Chorus 3","Bridge","Bridge 1","Bridge 2","Tag","Refrain","Interlude","Instrumental","Turnaround","Vamp","Breakdown","Outro","Ending"];
-function secMark(){secDraft.dirty=true;const st=document.getElementById("secstate");if(st)st.textContent="Not saved yet"}
-function draftFromSong(){return Object.assign(S.sections.filter(s=>S.section_source==="saved").map(s=>({name:s.name,time:s.start,cue:null})),{dirty:false})}
-// fill names in order from a list (a Planning Center sequence), leaving the rest as they are
-function fillNames(list){const first=secDraft[0];const names=first&&first.cue!=null&&first.cue<(S.numerator||4)&&!/intro/i.test(list[0]||"")?["Intro",...list]:list.slice();secDraft.forEach((r,i)=>{if(i<names.length)r.name=names[i]});secMark();drawStems()}
-async function findCues(){secBusy=true;secMsg="Listening to the Guide for its cues…";drawStems();
- try{const r=await fetch("/api/guide-cues");const j=await r.json();if(!r.ok)throw new Error(j.error);
-  secDraft=Object.assign(j.cues.map((c,i)=>({name:"",time:c.time,cue:c.cue})),{dirty:true});
-  secMsg=j.cues.length?`Found ${j.cues.length} cues in ${j.guide}. Each section starts the bar after its cue. Name them, drop any that aren't section calls, then save.`:"The Guide has no spoken cues that could be found.";
-  if(pcSeqs===null){try{const p=await fetch("/api/pc/sequences");pcSeqs=p.ok?await p.json():[]}catch(e){pcSeqs=[]}}
-  if(pcSeqs.length&&secDraft.length){const seq=pcSeqs[0].sequence;
-   fillNames(seq);secMsg+=` Names guessed from the "${pcSeqs[0].name}" arrangement in Planning Center.`}}
- catch(e){secMsg="Couldn't read the Guide: "+e.message}
- secBusy=false;drawStems()}
-function cuePlay(row){const g=guideStem();if(!g)return;const n=S.numerator||4,from=row.cue!=null?row.cue:Math.max(0,row.time-n);
- if(soloPlay&&solo==="cue"){stopSolo();solo=null}scrubBeats=from;solo="cue";playStems([g.file],[0]);
- const until=(row.time+n-from)*60/S.bpm*1000;clearTimeout(cuePlay.t);cuePlay.t=setTimeout(()=>{if(solo==="cue"){stopSolo();solo=null;updateSoloButtons()}},until)}
-async function saveSections(){const rows=secDraft.filter(r=>r.name.trim());
- if(rows.length<secDraft.length&&!confirm(`${secDraft.length-rows.length} section(s) have no name and won't be kept. Save the rest?`))return;
- if(settingsDirty)await saveSettings();
- const r=await fetch("/api/sections",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sections:rows.map(r=>({name:r.name.trim(),time:r.time}))})});const j=await r.json();
- if(!r.ok){alert(j.error);return}S=j;taps=null;secDraft=draftFromSong();secMsg=`Saved ${rows.length} sections. Lyrics with matching names are matched to them.`;drawStems()}
-function sectionsCard(){if(S.section_source==="markers")return "";
- if(secDraft===null){secDraft=draftFromSong();if(!secDraft.length&&!secTried){secTried=true;setTimeout(findCues,0)}}
- const n=S.numerator||4;
- const card=$("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Sections from the guide track"}),
-  $("span",{class:"lbl",text:S.section_source==="saved"?"This song has no section markers; these are the sections you set.":"This song has no section markers, so its sections come from the Guide's spoken cues."}),
-  $("span",{style:"flex:1"}),$("span",{class:"lbl",id:"secstate",text:secDraft.dirty?"Not saved yet":""})));
- const body=$("div",{class:"secbody"});card.append(body);
- if(secMsg)body.append($("div",{class:"lbl",style:"margin-bottom:8px",text:secMsg}));
- const dl=$("datalist",{id:"secnames"},...SEC_NAMES.map(v=>$("option",{value:v})));body.append(dl);
- const list=$("div",{class:"seclist"});
- secDraft.sort((a,b)=>a.time-b.time).forEach(row=>{const bar=Math.round(row.time/n)+1;
-  const name=$("input",{class:"txt",list:"secnames",value:row.name,placeholder:"Name…",oninput:e=>{row.name=e.target.value;secMark()}});
-  list.append($("div",{class:"secrow"},
-   $("button",{class:"solo",title:"Hear the Guide's cue for this section",onclick:()=>cuePlay(row)},"▶"),
-   $("span",{class:"lbl",text:"bar"}),
-   $("button",{class:"nb",title:"A bar earlier",onclick:()=>{row.time=Math.max(0,row.time-n);secMark();drawStems()}},"−"),
-   $("b",{class:"secbar",text:String(bar)}),
-   $("button",{class:"nb",title:"A bar later",onclick:()=>{row.time+=n;secMark();drawStems()}},"+"),
-   $("span",{class:"dot",style:`background:${row.name?secColor(row.name):"#4a505c"}`}),name,
-   $("button",{class:"del",title:"Not a section call: drop it",onclick:()=>{secDraft.splice(secDraft.indexOf(row),1);secMark();drawStems()}},"✕")))});
- if(!secDraft.length&&!secBusy)list.append($("div",{class:"lbl",text:"No sections yet."}));
- body.append(list);
- const seqPick=pcSeqs&&pcSeqs.length?$("select",{class:"aux",style:"width:auto",onchange:e=>{const q=pcSeqs[+e.target.value];if(q)fillNames(q.sequence);e.target.value=""}},
-  $("option",{value:"",text:"Names from Planning Center…"}),...pcSeqs.map((q,i)=>$("option",{value:i,text:`${q.name}: ${q.sequence.join(", ")}`}))):"";
- body.append($("div",{class:"row",style:"margin-top:10px"},
-  $("button",{onclick:()=>{const b=Math.round(scrubBeats/n)*n;secDraft.push({name:"",time:b,cue:null});secMark();drawStems()},title:"Add a section at the playhead"},"+ Add section at the playhead"),
-  $("button",{onclick:()=>{if(secDraft.length&&!confirm("Find the cues again? Your names and changes here will be replaced."))return;findCues()},...(secBusy?{disabled:""}:{})},"Find cues in the Guide"),
-  seqPick,$("span",{style:"flex:1"}),
-  $("button",{class:"primary",onclick:saveSections,...(secBusy||!secDraft.dirty?{disabled:""}:{})},"Save sections")));
- return card}
 
 async function save(){if(!S.text)return;const r=await fetch("/api/song",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});
  const st=document.getElementById("status");if(r.ok){dirty=false;S.text.edited=true;st.textContent="Saved"}else st.textContent="Save failed: "+(await r.text())}

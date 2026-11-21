@@ -26,6 +26,7 @@ ALIASES = {
 
 def normalize(name: str) -> str:
     n = re.sub(r"[^a-z0-9]+", " ", name.lower()).strip()
+    n = re.sub(r"^pre ?ch(?:or|orus)?\b", "pre chorus", n)          # PreCH, Pre-Chorus, Pre Ch
     m = re.match(r"([a-z]+) ?(\d*)$", n)
     if m and m.group(1) in ALIASES:
         n = (ALIASES[m.group(1)] + " " + m.group(2)).strip()
@@ -100,6 +101,12 @@ def place(song: Song, sequence: Sequence[str]) -> Tuple[List[Placement], int]:
 
 # --- songs whose download lost its section markers ------------------------------
 
+def pretty(label: str) -> str:
+    """A Guide clip label as a section name: V1 -> Verse 1, PreCH -> Pre-Chorus, CH -> Chorus."""
+    n = normalize(label)
+    return " ".join(w.capitalize() for w in n.split()).replace("Pre Chorus", "Pre-Chorus") if n else label
+
+
 def _tempo(xml: str) -> float:
     m = xml[xml.find("<MasterTrack"):]
     return float(re.search(r"<Tempo>.*?<Manual Value=\"([\d.]+)\"", m, re.S).group(1))
@@ -108,6 +115,8 @@ def _tempo(xml: str) -> float:
 def _source_beat(clip: str, bpm: float):
     """Where in the audio file (in beats at `bpm`) an arrangement clip starts playing."""
     start = float(re.search(r'<LoopStart Value="([-\d.e]+)"', clip).group(1))
+    if re.search(r'<IsWarped Value="false"', clip):     # an unwarped clip's start is in seconds
+        return start * bpm / 60
     marks = [(float(b), float(t)) for t, b in re.findall(r'<WarpMarker Id="\d+" SecTime="([-\d.e]+)" BeatTime="([-\d.e]+)"', clip)]
     if len(marks) < 2:
         return None
@@ -135,6 +144,9 @@ def sections_from_sets(folder: Path) -> Tuple[List[Section], str]:
         found = []
         for m in re.finditer(r'<AudioClip Id="\d+" Time="([\d.]+)">(.*?)</AudioClip>', guide.body(xml), re.S):
             found.append((m.group(1), _source_beat(m.group(2), bpm), re.search(r'<Name Value="([^"]*)"', m.group(2)).group(1)))
+        # a clip still named after the track or its file (e.g. the tail after the Ending) isn't a section
+        unnamed = {guide.name.lower(), "guide"}
+        found = [f for f in found if f[2].strip().lower() not in unnamed]
         # only sets that play the song straight through (clip position = its place in the audio)
         if not found or any(src is None or abs(float(t) - src) > 0.01 for t, src, _ in found):
             continue
@@ -157,7 +169,7 @@ def sections_from_sets(folder: Path) -> Tuple[List[Section], str]:
         # A hand-built Guide is split a bar early (its cue is in the bar before each
         # section), so the sections themselves start one bar after each split.
         bar = 4.0
-        best = [Section("Count Off", 0.0) if i == 0 and is_count_in(n) else Section(n, float(t) + bar)
+        best = [Section("Count Off", 0.0) if i == 0 and is_count_in(n) else Section(n if named else pretty(n), float(t) + bar)
                 for i, ((t, _), n) in enumerate(zip(clips, names))]
         source = path.name
     return best, source

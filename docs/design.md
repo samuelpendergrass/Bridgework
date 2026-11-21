@@ -113,17 +113,13 @@ in this arrangement").
   with no lyrics (Intro, Interlude, Instrumental, Ending, a turnaround) that is
   longer than 1 bar gets a blank slide at its start; a 1-bar gap keeps the
   previous slide up.
-- **Songs without section markers**: when MultiTrack.als has no locators, the
-  Stems & routing page shows "Sections from the guide track". It finds where
-  the Guide speaks (per-beat level against the loudest moment; cues closer
-  than two beats are one cue, so the count-in is one) and puts a section on
-  the downbeat after the bar each cue ends in, since the Guide calls each
-  section a bar ahead. Names are guessed in order from the first Planning
-  Center arrangement's sequence (with Intro first when the first cue is the
-  count-in); each cue can be heard, moved a bar, renamed or dropped. Saved
-  sections go in Tracks Builder/song.json ("sections", in beats) and are used
-  like markers by builds and the lyric editor; saving re-matches the lyrics
-  to them by name.
+- **Songs without section markers**: the sections come from the Guide track's
+  clip labels in MultiTrack.als (or a hand-built set in the folder): the Guide
+  is cut at each cue, a bar before its section, so each section starts a bar
+  after its clip. Labels are written out (V1 → Verse 1, PreCH → Pre-Chorus,
+  CH → Chorus); a clip still named after the track (the tail) is skipped.
+  Unwarped clips store their start in seconds, warped ones in beats. When the
+  sections change, the lyrics are matched to them again by name.
 - **Lyric editor** (song editor → Lyrics): one screen for the slides and their
   timing. At the top, the tap controls; under them a bar for the whole song
   with every section (lyric sections in their ProPresenter group colour) and a
