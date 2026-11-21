@@ -159,7 +159,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .shead select{margin-left:auto;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:4px 6px;font:inherit;max-width:220px}
 .repeat{color:var(--dim);font-size:12px;margin-left:4px}
 .tiles{display:flex;flex-wrap:wrap;gap:10px}
-.tile{position:relative;width:210px;aspect-ratio:16/9;background:#0b0c0e;border:1px solid var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;padding:18px 10px 10px}
+.tile{position:relative;width:170px;aspect-ratio:16/9;background:#0b0c0e;border:1px solid var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;padding:18px 10px 10px}
 .tile:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.25)}
 .tile .n{position:absolute;top:5px;left:8px;font-size:10px;color:var(--dim);font-variant-numeric:tabular-nums}
 .tile .x{position:absolute;top:3px;right:5px;border:0;background:none;color:var(--dim);padding:0 4px;font-size:13px;display:none}
@@ -168,15 +168,21 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .add{width:60px;aspect-ratio:auto;align-self:stretch;min-height:60px;border:1px dashed var(--line);border-radius:10px;background:none;color:var(--dim);font-size:20px}
 .add:hover{color:var(--text);border-color:var(--dim)}
 .empty{color:var(--dim);padding:40px 0}.none{color:var(--dim);font-size:12px;padding:2px 0}
-.wrap{display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:22px;align-items:start}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:18px;align-items:start}
+.group.unused{opacity:.75}.shead .gname{background:transparent;border:0;color:var(--accent);font-family:inherit;font-weight:600;font-size:12px;letter-spacing:.1em;padding:2px 0;width:200px}
+.shead .del{margin-left:auto;padding:3px 9px;font-size:12px;color:var(--dim)}
+.strip{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.chip{background:var(--panel);border:1px solid var(--line);border-left-width:4px;border-radius:10px;padding:7px 9px;min-width:118px}
+.chip.blank{opacity:.7}.chip .cn{font-weight:600;font-size:13px}
+.chip .cb{color:var(--dim);font-size:11px;margin:1px 0 5px}.chip select{width:100%;font-size:12px;padding:2px 4px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px}
 .tile .txt{white-space:pre-wrap;text-align:center;color:#fff;font-weight:600;font-size:12.5px;line-height:1.35;overflow:hidden;max-height:100%}
 .tile{cursor:pointer}.tile.sel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.25)}
-.rows{position:sticky;top:64px;max-height:calc(100vh - 90px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 0 10px}
+.rows{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 0}
 .rows .bh{display:flex;align-items:center;gap:8px;padding:10px 14px 4px;font-size:11px;letter-spacing:.1em;color:var(--accent);font-weight:600}
 .rows .bh .dot{width:8px;height:8px}
 .rows .r{display:flex;gap:8px;padding:2px 14px 2px 10px;align-items:flex-start}
 .rows .r .n{width:20px;text-align:right;color:var(--dim);font-size:11px;padding-top:6px;font-variant-numeric:tabular-nums}
-.rows .r textarea{flex:1;background:var(--bg);color:var(--text);border:1px solid transparent;border-radius:6px;padding:5px 8px;font:inherit;font-size:13px;resize:none;overflow:hidden}
+.rows .r textarea{flex:1;background:var(--panel2);color:var(--text);border:1px solid transparent;border-radius:6px;padding:5px 8px;font:inherit;font-size:13px;resize:none;overflow:hidden}
 .rows .r textarea:focus{outline:0;border-color:var(--accent)}
 .rows .r:hover textarea{border-color:var(--line)}
 .rows .addrow{margin:4px 0 0 38px;padding:2px 8px;font-size:12px;color:var(--dim);background:none;border:0}
@@ -224,23 +230,29 @@ function editorRow(b,i){const sl=b.slides[ver];
   if(e.key==="ArrowDown"&&ta.selectionStart===ta.value.length){const n=document.querySelectorAll(".rows textarea"),k=[...n].indexOf(ta);if(n[k+1]){e.preventDefault();n[k+1].focus()}}
   if(e.key==="ArrowUp"&&ta.selectionStart===0){const n=document.querySelectorAll(".rows textarea"),k=[...n].indexOf(ta);if(k>0){e.preventDefault();n[k-1].focus()}}};
  return $("div",{class:"r"},$("span",{class:"n",text:i+1}),ta)}
-function editorPanel(order){const box=$("div",{class:"rows"});
- order.forEach(b=>{b.slides[ver]=b.slides[ver]||[];
-  box.append($("div",{class:"bh"},$("span",{class:"dot",style:`background:${hue(b.name)}`}),b.name));
-  b.slides[ver].forEach((_,i)=>box.append(editorRow(b,i)));
-  box.append($("button",{class:"addrow",onclick:()=>{b.slides[ver].push("");mark();draw();focusTile(b.name,b.slides[ver].length-1,0)}},"+ slide"))});
- return box}
-function row(title,meta,b,mappingKey,repeat){const names=S.text.blocks.map(x=>x.name);
- const sel=mappingKey==null?"":$("select",{onchange:e=>{const v=e.target.value;if(v==="__new"){const n=(prompt("Name for the new lyrics (e.g. TAG)")||"").trim();if(!n){draw();return}
-   if(!block(n))S.text.blocks.push({name:n,lines:[],slides:{"1 Line":[""],"2 Line":[""]}});S.text.mapping[mappingKey]=n}else S.text.mapping[mappingKey]=v||null;mark();draw()}},
-   $("option",{value:"",text:"— no lyrics —"}),...names.map(n=>{const o=$("option",{value:n,text:n});if(b&&b.name===n)o.selected=true;return o}),$("option",{value:"__new",text:"+ New lyrics…"}));
- const box=$("div",{class:"section"+(b?"":" blank")},
-  $("div",{class:"shead"},$("span",{class:"dot",style:`background:${b?hue(b.name):"#444"}`}),$("b",{text:title}),$("small",{text:meta}),
-   repeat?$("span",{class:"repeat",text:"same lyrics as above"}):"",sel));
- if(b){b.slides[ver]=b.slides[ver]||[];const tiles=$("div",{class:"tiles"});b.slides[ver].forEach((_,i)=>tiles.append(tile(b,i)));
-  box.append(tiles)}
- else box.append($("div",{class:"none",text:"Blank slide"}));
- return box}
+function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver];
+ const tiles=$("div",{class:"tiles"});sl.forEach((_,i)=>tiles.append(tile(b,i)));
+ if(!sl.length)tiles.append($("div",{class:"none",text:"No slides"}));
+ const rows=$("div",{class:"rows"});sl.forEach((_,i)=>rows.append(editorRow(b,i)));
+ rows.append($("button",{class:"addrow",onclick:()=>{sl.push("");mark();draw();focusTile(b.name,sl.length-1,0)}},"+ slide"));
+ const name=$("input",{class:"gname",value:b.name,onchange:e=>{const old=b.name,n=e.target.value.trim();if(!n||block(n)){e.target.value=old;return}
+  b.name=n;for(const k in S.text.mapping)if(S.text.mapping[k]===old)S.text.mapping[k]=n;mark();draw()}});
+ return $("div",{class:"section group"+(used?"":" unused")},
+  $("div",{class:"shead"},$("span",{class:"dot",style:`background:${hue(b.name)}`}),name,
+   $("small",{text:used?`used ${used}×`:"not used in the song"}),
+   $("button",{class:"del",title:"Delete these lyrics",onclick:()=>{if(!confirm("Delete "+b.name+"?"))return;S.text.blocks=S.text.blocks.filter(x=>x!==b);
+    for(const k in S.text.mapping)if(S.text.mapping[k]===b.name)S.text.mapping[k]=null;mark();draw()}},"Delete")),
+  $("div",{class:"pair"},tiles,rows))}
+function sectionStrip(){const names=S.text.blocks.map(x=>x.name);const strip=$("div",{class:"strip"});
+ S.sections.forEach(s=>{const cur=S.text.mapping[s.index]||"";
+  const sel=$("select",{title:`${s.name} · bar ${Math.round(s.bar*100)/100} · ${s.bars} bars`,onchange:e=>{const v=e.target.value;
+    if(v==="__new"){const n=(prompt("Name for the new lyrics (e.g. TAG)")||"").trim();if(!n){draw();return}
+     if(!block(n))S.text.blocks.push({name:n,lines:[],slides:{"1 Line":[""],"2 Line":[""]}});S.text.mapping[s.index]=n}
+    else S.text.mapping[s.index]=v||null;mark();draw()}},
+   $("option",{value:"",text:"no lyrics"}),...names.map(n=>{const o=$("option",{value:n,text:n});if(cur===n)o.selected=true;return o}),$("option",{value:"__new",text:"+ New lyrics…"}));
+  strip.append($("div",{class:"chip"+(cur?"":" blank"),style:cur?`border-left-color:${hue(cur)}`:""},
+   $("div",{class:"cn"},s.name),$("div",{class:"cb",text:"bar "+Math.round(s.bar*100)/100}),sel))});
+ return strip}
 function draw(){const m=document.getElementById("main");const y=m.scrollTop;m.innerHTML="";
  m.append($("div",{class:"crumb",text:"Song editor"}));
  m.append($("header",{},$("h2",{text:S.title}),
@@ -251,14 +263,16 @@ function draw(){const m=document.getElementById("main");const y=m.scrollTop;m.in
  if(pcList!==null)m.append(pcPanel());
  if(!S.text){m.append($("p",{class:"empty",text:"No lyrics yet. Use Import from Planning Center to bring in this song's lyrics."}));return}
  if(S.text.source)m.append($("p",{class:"hint",style:"margin-bottom:4px",text:"From "+S.text.source+(S.text.edited?" · edited":"")}));
- const hint=$("p",{class:"hint"});hint.innerHTML=`Editing the <b>${ver}</b> slides on the right. <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits at the cursor · <kbd>Delete</kbd> at the start of a slide joins it to the one before. Delete in an empty slide removes it. Click a slide on the left to jump to it.`;m.append(hint);
- const left=$("div",{});let prev=null;const used=[],seen=new Set();
- S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!seen.has(b.name)){seen.add(b.name);used.push(b)}
-  left.append(row(s.name,`bar ${Math.round(s.bar*100)/100} · ${s.bars} bars`,b,s.index,b&&prev===b.name));prev=b?b.name:null});
- const extra=S.text.blocks.filter(b=>!seen.has(b.name));
- if(extra.length){left.append($("h3",{text:"Lyrics not used by any section"}));extra.forEach(b=>left.append(row(b.name,"",b,null,false)))}
- m.append($("div",{class:"wrap"},left,editorPanel(used.concat(extra))));
- if(ver==="2 Line")left.append($("button",{style:"margin-top:14px",title:"Rebuild every 2-line slide by pairing the 1-line slides",onclick:()=>{if(!confirm("Replace all 2-line slides with pairs of the 1-line slides?"))return;
+ m.append($("h3",{text:"Song sections"}),$("p",{class:"hint",text:"Each section of the song (from the MultiTracks markers) uses one lyrics group. Arrangements and services build their slides from these groups."}),sectionStrip());
+ const counts={};Object.values(S.text.mapping).forEach(v=>{if(v)counts[v]=(counts[v]||0)+1});
+ const order=[];S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!order.includes(b))order.push(b)});
+ S.text.blocks.forEach(b=>{if(!order.includes(b))order.push(b)});
+ const hint=$("p",{class:"hint"});hint.innerHTML=`Editing the <b>${ver}</b> slides. <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits at the cursor · <kbd>Backspace</kbd> at the start of a slide joins it to the one above (in an empty slide it removes it) · click a slide to edit it.`;
+ m.append($("h3",{text:"Lyrics groups"}),hint);
+ order.forEach(b=>m.append(groupBox(b,counts[b.name]||0)));
+ m.append($("button",{style:"margin-top:4px",onclick:()=>{const n=(prompt("Name for the new lyrics (e.g. TAG)")||"").trim();if(!n||block(n))return;
+  S.text.blocks.push({name:n,lines:[],slides:{"1 Line":[""],"2 Line":[""]}});mark();draw();focusTile(n,0,0)}},"+ New lyrics group"));
+ if(ver==="2 Line")m.append($("button",{style:"margin:4px 0 0 8px",title:"Rebuild every 2-line slide by pairing the 1-line slides",onclick:()=>{if(!confirm("Replace all 2-line slides with pairs of the 1-line slides?"))return;
   S.text.blocks.forEach(b=>{const one=b.slides["1 Line"]||[];b.slides["2 Line"]=[];for(let i=0;i<one.length;i+=2)b.slides["2 Line"].push(one.slice(i,i+2).join("\n"))});mark();draw()}},"Rebuild 2 Line from 1 Line"));
  m.scrollTop=y}
 async function save(){if(!S.text)return;const r=await fetch("/api/song",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});
