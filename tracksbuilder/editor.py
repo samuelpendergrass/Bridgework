@@ -504,7 +504,7 @@ input.txt{background:var(--bg);color:var(--text);border:1px solid var(--line);bo
 .chip.blank{opacity:.7}.chip .cn{font-weight:600;font-size:13px}
 .chip .cb{color:var(--dim);font-size:11px;margin:1px 0 5px}.chip select{width:100%;font-size:12px;padding:2px 4px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px}
 .tile .txt{white-space:pre-wrap;text-align:center;color:#fff;font-weight:600;font-size:12.5px;line-height:1.35;overflow:hidden;max-height:100%}
-.tile{cursor:pointer}.tile.editing{border-color:#c9ced6;border-style:dashed}.tile.sel{border-color:#7aa7e0;box-shadow:0 0 0 2px rgba(122,167,224,.35)}
+.tile{cursor:pointer}.tile.editing{border-color:#7aa7e0;box-shadow:0 0 0 2px rgba(122,167,224,.35)}.tile.sel{border-color:#7aa7e0;box-shadow:0 0 0 2px rgba(122,167,224,.35)}
 .rows{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 0}
 .rows .bh{display:flex;align-items:center;gap:8px;padding:10px 14px 4px;font-size:11px;letter-spacing:.1em;color:var(--accent);font-weight:600}
 .rows .bh .dot{width:8px;height:8px}
