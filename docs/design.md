@@ -95,7 +95,7 @@ in this arrangement").
 - **ProPresenter export** (Export to ProPresenter in the song editor, and in
   service builds for songs whose lyrics come from text): **one .pro holds both
   versions** – each lyric section as a 1-line group ("1L Verse 1") and a 2-line
-  group ("2L Verse 1"): all the 1L groups first, then all the 2L groups, then Blank. Arrangements come in pairs, "<name>
+  group ("2L Verse 1"): Blank first, then all the 1L groups, then all the 2L groups. Arrangements come in pairs, "<name>
   1 Line" and "<name> 2 Line": "Song" (the song in its own order) and one per
   Planning Center arrangement. Slide look is copied from style files
   (`Tracks/Template/ProPresenter Style (1 Line).pro` / `(2 Line).pro`, else the

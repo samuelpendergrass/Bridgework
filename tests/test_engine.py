@@ -421,4 +421,4 @@ def test_build_presentation_with_both_versions(tmp_path: Path):
     assert p.arrangement().name == "Main 2 Line"
     assert [s.text for s in p.slides("Main 1 Line")] == ["", "a", "b", "c", "d ’", "a", "b", "c", ""]
     assert [s.text for s in p.slides("Main 2 Line")] == ["", "a\nb", "c", "d ’", "a\nb", "c", ""]
-    assert [g.name for g in p.groups] == ["1L Verse 1", "1L Chorus", "2L Verse 1", "2L Chorus", "Blank"]
+    assert [g.name for g in p.groups] == ["Blank", "1L Verse 1", "1L Chorus", "2L Verse 1", "2L Chorus"]

@@ -1,8 +1,8 @@
 """Write a ProPresenter presentation from a song's lyrics text.
 
 One .pro holds both versions: every lyric section appears twice, as a 1-line
-group ("1L Verse 1") and a 2-line group ("2L Verse 1"), all the 1L groups
-first, then all the 2L groups, then a Blank group.
+group ("1L Verse 1") and a 2-line group ("2L Verse 1"): Blank first, then all
+the 1L groups, then all the 2L groups.
 Arrangements pick the groups in order: "<name> 1 Line" uses the 1-line groups,
 "<name> 2 Line" the 2-line groups.
 
@@ -229,7 +229,7 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
     cid, cue = _copy_slide(blank_s, "") if blank_s is not s1.slide else _copy_slide(s1.slide, " ")
     cues.append(cue)
     bg, entry = _group(blank_g, BLANK, [cid])
-    groups.append(entry)
+    groups.insert(0, entry)                 # Blank first
 
     arr_msgs, selected = [], None
     for a in arrangements:
