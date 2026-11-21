@@ -607,7 +607,7 @@ function focusTile(bname,i,pos){requestAnimationFrame(()=>{const t=document.quer
 function editing(bname,i){document.querySelectorAll(".tile.editing").forEach(t=>t.classList.remove("editing"));
  document.querySelectorAll(`.tile[data-b="${CSS.escape(bname)}"][data-i="${i}"]`).forEach(t=>t.classList.add("editing"))}
 function tile(b,i){const sl=b.slides[ver];
- const t=$("div",{class:"tile","data-b":b.name,"data-i":i,title:"Click to select (← / → moves it) · double-click to edit",onclick:()=>select(b,i),ondblclick:()=>focusTile(b.name,i,(sl[i]||"").length)},
+ const t=$("div",{class:"tile","data-b":b.name,"data-i":i,title:"Click to select (← / → moves it) · double-click to edit",onclick:ev=>select(b,i,ev),ondblclick:()=>focusTile(b.name,i,(sl[i]||"").length)},
   $("span",{class:"n",text:i+1}),$("div",{class:"txt",text:sl[i]}));return t}
 function editorRow(b,i){const sl=b.slides[ver];
  const ta=$("textarea",{"data-b":b.name,"data-i":i,rows:1,value:sl[i],spellcheck:"false"});
@@ -624,7 +624,7 @@ function editorRow(b,i){const sl=b.slides[ver];
   if(e.key==="ArrowDown"&&ta.selectionStart===ta.value.length){const n=document.querySelectorAll(".rows textarea"),k=[...n].indexOf(ta);if(n[k+1]){e.preventDefault();n[k+1].focus()}}
   if(e.key==="ArrowUp"&&ta.selectionStart===0){const n=document.querySelectorAll(".rows textarea"),k=[...n].indexOf(ta);if(k>0){e.preventDefault();n[k-1].focus()}}};
  const badge=$("button",{class:"t",title:ver==="1 Line"?"When this slide shows. Click, then ← / → to move it.":"When this slide shows (follows 1 Line). Click, then ← / → to move just this 2-line slide.",
-  onclick:()=>select(b,i)},"—");
+  onclick:ev=>select(b,i,ev)},"—");
  const cut=i>0?$("button",{class:"cut",title:"Start a new lyric section with this slide (and the ones after it)",onclick:()=>splitAt(b,i)},"✂"):
   $("button",{class:"cut",title:"Join these slides onto the end of the lyric section above",onclick:()=>joinUp(b)},"⤒");
  const send=$("select",{class:"send",title:"Send this slide, and the ones after it, to another lyric section",onchange:e=>{const v=e.target.value;e.target.value="";
@@ -805,17 +805,29 @@ function autofill(b){const n=S.numerator||4,sec=occOf(b),mine=tapEntries().filte
  const bars=Math.max(1,Math.floor(Math.round((sec.end-sec.start)/n)/mine.length));
  mine.forEach((e,k)=>taps[e.key]=sec.start+k*bars*n);mark();storeTaps();refreshTaps()}
 function autofillAll(){coreList().filter(b=>!sectionDone(b)).forEach(autofill)}
-function select(b,i){const t=blockTimes(b,ver)[i];if(t==null)return;
- sel=sel&&sel.b===b.name&&sel.v===ver&&sel.i===i?null:{b:b.name,v:ver,i};
+// selected slides (blue): a list of {b, v, i}. Click picks one; ⌘/Ctrl-click adds or
+// removes one; shift-click picks the run from the last one clicked in the same section.
+let selFrom=null;
+function select(b,i,ev){const t=blockTimes(b,ver)[i];if(t==null)return;const one={b:b.name,v:ver,i};
+ const list=(sel||[]).filter(x=>x.v===ver),has=list.some(x=>x.b===b.name&&x.i===i);
+ if(ev&&(ev.metaKey||ev.ctrlKey))sel=has?list.filter(x=>!(x.b===b.name&&x.i===i)):[...list,one];
+ else if(ev&&ev.shiftKey&&selFrom&&selFrom.b===b.name&&selFrom.v===ver){const times=blockTimes(b,ver),lo=Math.min(selFrom.i,i),hi=Math.max(selFrom.i,i);
+  const run=[];for(let k=lo;k<=hi;k++)if(times[k]!=null)run.push({b:b.name,v:ver,i:k});
+  sel=[...list.filter(x=>!(x.b===b.name&&x.i>=lo&&x.i<=hi)),...run]}
+ else sel=has&&list.length===1?[]:[one];
+ if(!(ev&&ev.shiftKey))selFrom=one;if(!sel.length)sel=null;
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();refreshTaps()}
-function isSel(b,i){return !!sel&&sel.b===b.name&&sel.v===ver&&sel.i===i}
-const NUDGE=1;      // ← / → move a slide one beat (a quarter note), whatever the snap
-function nudge(dir){if(!sel||sel.v!==ver)return;const b=block(sel.b);if(!b)return;
- if(sel.v==="1 Line"){const k=keyFor(b,sel.i);if(!k||taps[k]==null)return;taps[k]=Math.max(0,taps[k]+dir*NUDGE)}
- else{const t=blockTimes(b,"2 Line")[sel.i];if(t==null)return;(two[b.name]=two[b.name]||{})[sel.i]=Math.max(0,t+dir*NUDGE)}
- mark();storeTaps();refreshTaps()}
-function unmove(){if(!sel||sel.v!=="2 Line")return false;const o=two[sel.b];if(!o||o[sel.i]==null)return false;
- delete o[sel.i];if(!Object.keys(o).length)delete two[sel.b];mark();storeTaps();refreshTaps();return true}
+function isSel(b,i){return !!sel&&sel.some(x=>x.b===b.name&&x.v===ver&&x.i===i)}
+const NUDGE=1;      // ← / → move slides one beat (a quarter note), whatever the snap
+function nudge(dir){if(!sel)return;let moved=false;
+ // work out every new time first, so moving one 2-line slide can't shift another's
+ const plan=sel.filter(x=>x.v===ver).map(x=>{const b=block(x.b);if(!b)return null;const t=blockTimes(b,ver)[x.i];return t==null?null:{x,b,t:Math.max(0,t+dir*NUDGE)}}).filter(Boolean);
+ plan.forEach(({x,b,t})=>{if(x.v==="1 Line"){const k=keyFor(b,x.i);if(k&&taps[k]!=null){taps[k]=t;moved=true}}
+  else{(two[b.name]=two[b.name]||{})[x.i]=t;moved=true}});
+ if(moved){mark();storeTaps();refreshTaps()}}
+function unmove(){if(!sel)return false;let done=false;
+ sel.filter(x=>x.v==="2 Line").forEach(x=>{const o=two[x.b];if(o&&o[x.i]!=null){delete o[x.i];if(!Object.keys(o).length)delete two[x.b];done=true}});
+ if(done){mark();storeTaps();refreshTaps()}return done}
 function countIn(at,from,to){const n=S.numerator||4,spb=60/S.bpm;
  for(let bt=Math.ceil(Math.max(from,to-n)-1e-6);bt<to-1e-6;bt++){const o=AC.createOscillator(),g=AC.createGain(),t=at+(bt-from)*spb;
   o.frequency.value=((bt%n)+n)%n===0?1600:1100;clicks.push(o);
@@ -867,7 +879,7 @@ function drawSlideMarks(){const E=tapEntries();document.querySelectorAll(".slide
  blockTimes(b,ver).forEach((t,i)=>{if(t==null)return;const k=ver==="1 Line"?keyFor(b,i):null,n=k?E.findIndex(e=>e.key===k):-1;
   const m=$("div",{class:"smk"+(t>=secEnd(b)-1e-6?" out":"")+(isSel(b,i)?" sel":"")+(n>=0&&n===lastTap&&rec?" cur":"")+(moved(b,i)?" moved":""),style:`left:${100*(Math.min(z,Math.max(a,t))-a)/W}%;border-color:${secColor(b.name)}`,
    title:`Slide ${i+1} · ${fmt(t)}`+(moved(b,i)?" · moved by hand (Backspace puts it back)":"")+" · click, then ← / → to move it"},$("span",{text:String(i+1)}));
-  m.onclick=e=>{e.stopPropagation();select(b,i)};
+  m.onclick=e=>{e.stopPropagation();select(b,i,e)};
   marks.append(m)})})}
 // where the song is: the section playing, its lyric section, and the same moment in the
 // time through that section is tapped against (repeats reuse that timing)
@@ -1039,7 +1051,7 @@ function drawLyrics(m){if(!taps)loadTaps();nowKey="";if(!chosen)chosen=S.stems.m
   $("button",{onclick:()=>{const n=(prompt("Name for the new section (e.g. TAG)")||"").trim();if(!n||block(n))return;
    S.text.blocks.push({name:n,lines:[],slides:{"1 Line":[""],"2 Line":[""]}});mark();draw();focusTile(n,0,0)}},"+ New section"));
  m.append($("div",{class:"band"},...tapBar(),songBar(),vbar));
- const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> records from the playhead (click the song bar to move it) after the pre-roll, with a count-in, then carries on into the next sections that need taps; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a slide, its time or its marker, then <kbd>←</kbd> <kbd>→</kbd> moves it a beat (on 2 Line just that slide moves, marked <span style=\"color:#7aa7e0\">•</span>, and <kbd>Backspace</kbd> puts it back). Double-click a slide to edit its text. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
+ const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> records from the playhead (click the song bar to move it) after the pre-roll, with a count-in, then carries on into the next sections that need taps; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a slide, its time or its marker (<kbd>⌘</kbd>-click or <kbd>Shift</kbd>-click for more), then <kbd>←</kbd> <kbd>→</kbd> moves them a beat (on 2 Line just that slide moves, marked <span style=\"color:#7aa7e0\">•</span>, and <kbd>Backspace</kbd> puts it back). Double-click a slide to edit its text. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
  m.append(hint);
  if(!coreList().length)m.append($("div",{class:"notice",text:noCoreReason()}));
  order.forEach(b=>m.append(groupBox(b,counts[b.name]||0)));
