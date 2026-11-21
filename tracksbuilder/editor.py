@@ -506,6 +506,14 @@ h3{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
 .songbar .sb.core{color:#fff}.songbar .mk{position:absolute;bottom:0;height:9px;width:2px;margin-left:-1px;background:rgba(255,255,255,.85);pointer-events:none}
 .songbar .playhead{background:var(--accent)}
 select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 4px;font:inherit;font-size:12px}
+.slidebar{position:relative;height:46px;margin-top:10px;background:var(--bg);border:1px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer}
+.slidebar .wave{position:absolute;inset:0;width:100%;height:100%}.slidebar .lead{position:absolute;left:0;top:0;bottom:0;background:rgba(255,255,255,.04);border-right:1px dashed var(--line)}
+.slidebar .bl{position:absolute;top:0;bottom:0;width:1px;background:#2d3238}.slidebar .bl.down{background:#4a505c}
+.slidebar .bl span{position:absolute;top:1px;left:3px;font:9px ui-monospace,Menlo,monospace;color:var(--dim)}
+.slidebar .smk{position:absolute;top:12px;bottom:0;width:0;border-left:2px solid;cursor:pointer}
+.slidebar .smk span{position:absolute;top:-1px;left:0;font:600 10px ui-monospace,Menlo,monospace;color:#fff;background:#0b0c0e;border-radius:3px;padding:0 3px}
+.slidebar .smk.sel{border-color:#7aa7e0!important}.slidebar .smk.sel span{background:#7aa7e0;color:#10161e}
+.slidebar .smk.cur span{background:var(--accent);color:#1b1b1b}.slidebar .smk::before{content:"";position:absolute;left:-7px;right:-7px;top:0;bottom:0}
 .verbar{display:flex;align-items:center;gap:12px;position:sticky;top:44px;z-index:2;background:var(--bg);padding:8px 0}
 .shead .sbtn{padding:3px 9px;font-size:12px}.shead .del{margin-left:0}.shead .tdone{color:#6cc070;font-size:12px}
 .rows .r .t{width:52px;flex:none;border:0;background:none;padding:6px 0 0;text-align:right;color:var(--dim);font:11px ui-monospace,Menlo,monospace}
@@ -592,7 +600,8 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
  const where=!core?$("small",{text:used?"no lyrics on 1 Line yet":"not matched to a section yet"}):
   o.length>1?$("select",{class:"occ",title:"Which time through the song to tap along with",onchange:ev=>{
     const old=occOf(b);occ[b.name]=+ev.target.value;const nu=occOf(b);
-    tapEntries().filter(x=>x.b===b).forEach(x=>{if(taps[x.key]!=null)taps[x.key]+=nu.start-old.start});storeTaps();mark();refreshTaps()}},
+    tapEntries().filter(x=>x.b===b).forEach(x=>{if(taps[x.key]!=null)taps[x.key]+=nu.start-old.start});storeTaps();mark();
+    const el=document.querySelector(`.slidebar[data-b="${CSS.escape(b.name)}"]`);if(el)el.replaceWith(slideBar(b));refreshTaps()}},
     ...o.map((s,j)=>{const op=$("option",{value:j,text:`at bar ${Math.round(s.bar*100)/100}`});if(j===(occ[b.name]||0))op.selected=true;return op})):
   $("small",{text:"at bar "+Math.round(o[0].bar*100)/100});
  return $("div",{class:"section group"+(used?"":" unused")},
@@ -603,7 +612,7 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
    core?$("button",{class:"sbtn recbtn","data-b":b.name,onclick:()=>{stopRecording();recordSection(b)}},"● Record"):"",
    $("button",{class:"del",title:"Delete these lyrics",onclick:()=>{if(!confirm("Delete "+b.name+"?"))return;S.text.blocks=S.text.blocks.filter(x=>x!==b);
     for(const k in S.text.mapping)if(S.text.mapping[k]===b.name)S.text.mapping[k]=null;mark();draw()}},"Delete")),
-  $("div",{class:"pair"},tiles,rows))}
+  $("div",{class:"pair"},tiles,rows),core?slideBar(b):"")}
 function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
  const lyr=tab==="lyrics";
  m.append($("header",{},$("h2",{text:S.title}),
@@ -662,7 +671,7 @@ async function loadAudio(){if(!AC)AC=new (window.AudioContext||window.webkitAudi
    if(!mix)mix=AC.createBuffer(2,buf.length,buf.sampleRate);
    for(let c=0;c<2;c++){const src=buf.getChannelData(Math.min(c,buf.numberOfChannels-1)),dst=mix.getChannelData(c);const L=Math.min(src.length,dst.length);for(let i=0;i<L;i++)dst[i]+=src[i]}}
   mixKey=key}
- for(const f of chosen.filter(f=>f.startsWith("ref:")))if(!refBuf[f]){st.textContent="Loading the reference…";refBuf[f]=await decode(f)}
+ for(const f of chosen.filter(f=>f.startsWith("ref:")))if(!refBuf[f]){st.textContent="Loading the reference…";refBuf[f]=await getBuf(f)}
  out.gain.value=stems.length>1?Math.min(1,1.6/Math.sqrt(stems.length)):1;st.textContent=""}
 async function play(fromBeats,count){stop();await loadAudio();const off=Math.max(0,fromBeats*60/S.bpm);const at=AC.currentTime+0.08;
  if(count)countIn(at+(S.numerator||4)*60/S.bpm);      // two bars of pre-roll; the clicks count in the second
@@ -672,7 +681,7 @@ async function play(fromBeats,count){stop();await loadAudio();const off=Math.max
  playing={srcs,at,offset:off};tick();refreshTaps()}
 function stop(){if(playing){posBeats=beatsNow();playing.srcs.forEach(s=>{try{s.stop()}catch(e){}});playing=null;refreshTaps()}}
 function tick(){const el=document.getElementById("pos");const b=beatsNow();if(el)el.textContent=fmt(Math.floor(b*2)/2);
- const h=document.getElementById("songhead");if(h)h.style.left=(100*Math.min(1,b/(S.length||1)))+"%";
+ const h=document.getElementById("songhead");if(h)h.style.left=(100*Math.min(1,b/(S.length||1)))+"%";moveSlideHeads(b);
  if(rec&&playing&&!rec.ending){const sec=occOf(rec.b);if(b>=sec.end+0.5)endSection(false)}
  if(playing)requestAnimationFrame(tick)}
 let rec=null, lastTap=-1;     // rec: the section being recorded
@@ -719,6 +728,27 @@ function drawSongMarks(){const box=document.getElementById("songmarks");if(!box)
  S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(!b||!coreList().includes(b))return;const base=occOf(b).start;
   blockTimes(b,ver).forEach(t=>{if(t==null)return;const at=s.start+(t-base);if(at<s.start-0.01||at>s.end+0.01)return;
    box.append($("div",{class:"mk",style:`left:${100*at/L}%`}))})})}
+// under each lyric section: the time through the song it's tapped against (from a bar
+// before, for pickups), with bar lines, a mark per slide change and the reference
+function barSpan(b){const sec=occOf(b),n=S.numerator||4;return [Math.max(0,sec.start-n),sec.end,sec]}
+function slideBar(b){const [a,z,sec]=barSpan(b),n=S.numerator||4,W=z-a,pc=x=>100*(x-a)/W;
+ const box=$("div",{class:"slidebar","data-b":b.name,title:"Click to move the playhead here"});
+ if(sec.start>a)box.append($("div",{class:"lead",style:`width:${pc(sec.start)}%`}));
+ const rc=refChoice();if(rc.file){const cv=$("canvas",{width:1200,height:46,class:"wave"});box.append(cv);
+  getBuf("ref:"+rc.file).then(buf=>drawLane(cv,buf,rc.offset||0,a*60/S.bpm,z*60/S.bpm,"rgba(224,168,79,.55)",false)).catch(()=>{})}
+ for(let t=Math.ceil(a/n)*n;t<z-0.01;t+=n)box.append($("div",{class:"bl"+(t===sec.start?" down":""),style:`left:${pc(t)}%`},$("span",{text:String(Math.round(t/n)+1)})));
+ box.append($("div",{class:"marks"}),$("div",{class:"playhead",style:"display:none"}));
+ box.onclick=e=>{if(e.target.closest(".smk"))return;const r=box.getBoundingClientRect();seekTap(a+W*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)))};
+ return box}
+function drawSlideMarks(){const E=tapEntries();document.querySelectorAll(".slidebar[data-b]").forEach(box=>{const b=block(box.dataset.b);if(!b)return;
+ const [a,z]=barSpan(b),W=z-a,marks=box.querySelector(".marks");marks.innerHTML="";
+ blockTimes(b,ver).forEach((t,i)=>{if(t==null)return;const k=ver==="1 Line"?keyFor(b,i):null,n=k?E.findIndex(e=>e.key===k):-1;
+  const m=$("div",{class:"smk"+(n>=0&&n===selTap&&!playing?" sel":"")+(n>=0&&n===lastTap&&playing?" cur":""),style:`left:${100*(Math.min(z,Math.max(a,t))-a)/W}%;border-color:${secColor(b.name)}`,
+   title:`Slide ${i+1} · ${fmt(t)}`+(ver==="1 Line"?" · click, then ← / → to move it":"")},$("span",{text:String(i+1)}));
+  m.onclick=e=>{e.stopPropagation();if(ver!=="1 Line"||playing||n<0)return;selTap=selTap===n?-1:n;if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();refreshTaps()};
+  marks.append(m)})})}
+function moveSlideHeads(beats){document.querySelectorAll(".slidebar[data-b]").forEach(box=>{const b=block(box.dataset.b);if(!b)return;const [a,z]=barSpan(b);
+ const h=box.querySelector(".playhead"),on=beats>=a&&beats<=z&&(playing||beats>0);h.style.display=on?"":"none";if(on)h.style.left=(100*(beats-a)/(z-a))+"%"})}
 // keep everything that shows taps or playback in step, without redrawing the editor
 function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;const E=tapEntries();const idx={};E.forEach((e,i)=>idx[e.key]=i);
  document.querySelectorAll(".rows .r[data-b]").forEach(r=>{const b=block(r.dataset.b);if(!b)return;const i=+r.dataset.i;
@@ -728,7 +758,7 @@ function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;const E=tapE
   document.querySelectorAll(`.tile[data-b="${CSS.escape(b.name)}"][data-i="${i}"]`).forEach(tl=>tl.classList.toggle("cur",n>=0&&n===lastTap&&!!playing))});
  document.querySelectorAll(".tdone[data-b]").forEach(d=>{const b=block(d.dataset.b);d.textContent=b&&sectionDone(b)?"✓ tapped":""});
  document.querySelectorAll(".recbtn[data-b]").forEach(d=>{const b=block(d.dataset.b);d.textContent=b&&sectionDone(b)?"● Record again":"● Record"});
- drawSongMarks();
+ drawSongMarks();drawSlideMarks();
  const cur=document.querySelector(".rows .r.cur")||document.querySelector(".rows .r.next");if(cur&&(playing||rec))cur.scrollIntoView({block:"nearest",behavior:"smooth"});
  const pb=document.getElementById("playbtn");if(pb)pb.textContent=playing&&!rec?"❚❚ Pause":"▶ Play";
  const ra=document.querySelector(".recall");if(ra)ra.textContent=rec?"■ Stop recording":"● Record sections"}
