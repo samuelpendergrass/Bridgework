@@ -719,7 +719,10 @@ function beatsNow(){if(!playing)return posBeats;const t=playing.offset+(AC.curre
 // Stems are summed into one buffer as they load (32 stems would not fit in memory
 // one by one); the reference recording stays separate so it can be offset.
 async function decode(f){const r=await fetch("/audio?file="+encodeURIComponent(f));return AC.decodeAudioData(await r.arrayBuffer())}
-async function loadAudio(){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
+// one load at a time: pressing Play again while the stems load must not start a second copy
+let loadP=null,starting=false,playGen=0;
+function loadAudio(){if(!loadP)loadP=loadAudioNow().finally(()=>{loadP=null});return loadP}
+async function loadAudioNow(){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
  if(!out){const comp=AC.createDynamicsCompressor();comp.threshold.value=-6;comp.ratio.value=8;out=AC.createGain();out.connect(comp);comp.connect(AC.destination)}
  if(AC.state==="suspended")AC.resume();
  const st=document.getElementById("tapstatus")||{};const stems=chosen.filter(f=>!f.startsWith("ref:")).sort();const key=stems.join("|");
@@ -731,7 +734,10 @@ async function loadAudio(){if(!AC)AC=new (window.AudioContext||window.webkitAudi
  for(const f of chosen.filter(f=>f.startsWith("ref:")))if(!refBuf[f]){st.textContent="Loading the reference…";refBuf[f]=await getBuf(f)}
  out.gain.value=stems.length>1?Math.min(1,1.6/Math.sqrt(stems.length)):1;st.textContent=""}
 // play from fromBeats; with clickTo, count in (a click a beat) through the last bar before it
-async function play(fromBeats,clickTo){stop();await loadAudio();const off=Math.max(0,fromBeats*60/S.bpm);const at=AC.currentTime+0.08;
+async function play(fromBeats,clickTo){stop();const my=++playGen;starting=true;refreshTaps();
+ try{await loadAudio()}finally{if(my===playGen)starting=false}
+ if(my!==playGen)return;                         // stopped (or started again) while the stems loaded
+ const off=Math.max(0,fromBeats*60/S.bpm);const at=AC.currentTime+0.08;
  if(clickTo!=null)countIn(at,fromBeats,clickTo);
  const bufs=[];if(mix&&mixKey)bufs.push([mix,off]);
  chosen.filter(f=>f.startsWith("ref:")).forEach(f=>bufs.push([refBuf[f],off+refOff()]));
@@ -741,7 +747,7 @@ async function play(fromBeats,clickTo){stop();await loadAudio();const off=Math.m
  if(srcs[0])srcs[0].onended=()=>{if(playing&&playing.srcs===srcs){if(rec&&!rec.ending)endSection(false);else{stop();if(posBeats>=S.length-0.5){posBeats=0;tick()}}}};
  tick();refreshTaps()}
 let clicks=[];
-function stop(){clicks.forEach(o=>{try{o.stop()}catch(e){}});clicks=[];if(playing){posBeats=beatsNow();playing.srcs.forEach(s=>{try{s.stop()}catch(e){}});playing=null;refreshTaps();moveSlideHeads(posBeats)}}
+function stop(){playGen++;if(starting){starting=false;refreshTaps()}clicks.forEach(o=>{try{o.stop()}catch(e){}});clicks=[];if(playing){posBeats=beatsNow();playing.srcs.forEach(s=>{try{s.stop()}catch(e){}});playing=null;refreshTaps();moveSlideHeads(posBeats)}}
 function tick(){const el=document.getElementById("pos");const b=beatsNow();if(el)el.textContent=fmt(Math.floor(b*2)/2);
  const h=document.getElementById("songhead");if(h)h.style.left=(100*Math.min(1,b/(S.length||1)))+"%";moveSlideHeads(b);
  if(rec&&playing&&!rec.ending){if(b>=recEnd(rec.b)+0.5)endSection(false)}      // may run on into a back-to-back repeat
@@ -938,7 +944,7 @@ function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;const E=tapE
  document.querySelectorAll(".recbtn[data-b]").forEach(d=>{const b=block(d.dataset.b);d.textContent=b&&sectionDone(b)?"● Record again":"● Record"});
  drawSongMarks();drawSlideMarks();
  const cur=document.querySelector(".rows .r.next")||document.querySelector(".rows .r.now");if(cur&&(playing||rec))cur.scrollIntoView({block:"nearest",behavior:"smooth"});
- const pb=document.getElementById("playbtn");if(pb){pb.textContent=playing&&!rec?"❚❚ Pause":"▶ Play";pb.classList.toggle("going",!!playing&&!rec)}
+ const pb=document.getElementById("playbtn");if(pb){pb.textContent=starting&&!rec?"… Loading":playing&&!rec?"❚❚ Pause":"▶ Play";pb.classList.toggle("going",!!playing&&!rec)}
  const ra=document.querySelector(".recall");if(ra)ra.textContent=rec?"■ Stop recording":"● Record sections"}
 function noCoreReason(){return S.sections.filter(s=>!/^count/i.test(s.name)).length<2?
  "This song has no section markers and no labelled Guide clips, so its lyrics can't be matched to parts of the song yet.":
@@ -1050,7 +1056,7 @@ function tapBar(){const N=S.numerator||4;if(Q==null)Q=N/2;      // snap: ½ bar 
  return [$("div",{class:"tapbar"},
   $("button",{class:"recall",title:"Record from the playhead (2 bars of pre-roll with a count-in). Move the playhead by clicking the song bar.",onclick:()=>{if(rec){stopRecording();return}
    if(!coreList().length){const st=document.getElementById("tapstatus");if(st)st.textContent=noCoreReason();return}recordFrom(playing?beatsNow():posBeats)}},rec?"■ Stop recording":"● Record sections"),
-  $("button",{id:"playbtn",onclick:()=>{rec=null;playing?stop():play(posBeats)}},"▶ Play"),
+  $("button",{id:"playbtn",onclick:()=>{rec=null;playing||starting?stop():play(posBeats)}},"▶ Play"),
   $("button",{title:"Back to the start",onclick:()=>{stop();posBeats=0;refreshTaps();tick()}},"⏮"),$("span",{class:"pos",id:"pos",text:fmt(posBeats)}),
   $("span",{class:"lbl",text:"Pre-roll"}),$("select",{class:"occ",title:"How long recording plays before the slides to tap, with a count-in in the last bar",
    onchange:e=>{PRE=+e.target.value;try{localStorage.setItem("tb.preroll",PRE)}catch(x){}}},...[0.5,1,1.5,2,2.5,3].map(v=>{const o=$("option",{value:v,text:(v===0.5?"½":String(v).replace(".5","½"))+(v>1?" bars":" bar")});if(v===PRE)o.selected=true;return o})),
@@ -1077,9 +1083,9 @@ function drawLyrics(m){if(!taps)loadTaps();nowKey="";if(!chosen)chosen=S.stems.m
  refreshTaps();tick()}
 document.addEventListener("keydown",e=>{if(tab!=="lyrics"||!S||!S.text||e.metaKey||e.ctrlKey||e.altKey)return;
  const t=e.target.tagName;if(/^(TEXTAREA|INPUT|SELECT)$/.test(t)&&!rec)return;     // typing in the slides
- if(e.code==="Space"){e.preventDefault();if(rec)tapNow();else playing?stop():play(posBeats)}
+ if(e.code==="Space"){e.preventDefault();if(rec)tapNow();else playing||starting?stop():play(posBeats)}
  else if(e.key==="Backspace"){if(rec){e.preventDefault();untap()}else if(unmove())e.preventDefault()}
- else if(e.key==="Enter"){if(t==="BUTTON")return;e.preventDefault();if(rec)stopRecording();else playing?stop():play(posBeats)}
+ else if(e.key==="Enter"){if(t==="BUTTON")return;e.preventDefault();if(rec)stopRecording();else playing||starting?stop():play(posBeats)}
  else if(e.key==="Escape"){if(sel){sel=null;refreshTaps()}else if(rec)stopRecording()}
  else if(sel&&(e.key==="ArrowLeft"||e.key==="ArrowRight")){e.preventDefault();nudge(e.key==="ArrowLeft"?-1:1)}});
 
