@@ -461,7 +461,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .repeat{color:var(--dim);font-size:12px;margin-left:4px}
 .tiles{display:flex;flex-wrap:wrap;gap:10px}
 .tile{position:relative;width:170px;aspect-ratio:16/9;background:#0b0c0e;border:1px solid var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;padding:18px 10px 10px}
-.tile:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.25)}
+
 .tile .n{position:absolute;top:5px;left:8px;font-size:10px;color:var(--dim);font-variant-numeric:tabular-nums}
 .tile .x{position:absolute;top:3px;right:5px;border:0;background:none;color:var(--dim);padding:0 4px;font-size:13px;display:none}
 .tile:hover .x{display:block}.tile .x:hover{color:var(--text)}
@@ -504,7 +504,7 @@ input.txt{background:var(--bg);color:var(--text);border:1px solid var(--line);bo
 .chip.blank{opacity:.7}.chip .cn{font-weight:600;font-size:13px}
 .chip .cb{color:var(--dim);font-size:11px;margin:1px 0 5px}.chip select{width:100%;font-size:12px;padding:2px 4px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px}
 .tile .txt{white-space:pre-wrap;text-align:center;color:#fff;font-weight:600;font-size:12.5px;line-height:1.35;overflow:hidden;max-height:100%}
-.tile{cursor:pointer}.tile.editing{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.25)}.tile.sel{border-color:#7aa7e0;box-shadow:0 0 0 2px rgba(122,167,224,.35)}
+.tile{cursor:pointer}.tile.editing{border-color:#c9ced6;border-style:dashed}.tile.sel{border-color:#7aa7e0;box-shadow:0 0 0 2px rgba(122,167,224,.35)}
 .rows{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 0}
 .rows .bh{display:flex;align-items:center;gap:8px;padding:10px 14px 4px;font-size:11px;letter-spacing:.1em;color:var(--accent);font-weight:600}
 .rows .bh .dot{width:8px;height:8px}
@@ -613,7 +613,7 @@ function tile(b,i){const sl=b.slides[ver];
 function editorRow(b,i){const sl=b.slides[ver];
  const ta=$("textarea",{"data-b":b.name,"data-i":i,rows:1,value:sl[i],spellcheck:"false"});
  const fit=()=>{ta.style.height="auto";ta.style.height=ta.scrollHeight+"px"};requestAnimationFrame(fit);
- ta.onfocus=()=>editing(b.name,i);
+ ta.onfocus=()=>editing(b.name,i);ta.onblur=()=>document.querySelectorAll(".tile.editing").forEach(t=>t.classList.remove("editing"));
  ta.oninput=()=>{fit();sl[i]=ta.value;mark();
   document.querySelectorAll(`.tile[data-b="${CSS.escape(b.name)}"][data-i="${i}"] .txt`).forEach(o=>o.textContent=ta.value)};
  ta.onkeydown=e=>{
