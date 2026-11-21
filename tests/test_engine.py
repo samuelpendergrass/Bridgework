@@ -647,3 +647,12 @@ def test_a_stretch_stops_where_other_lyrics_start():
                          "extend": {"BRIDGE": 8}})
     got = [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "1 Line") if s.text]
     assert got == [(0.25, "a"), (8, "b"), (18, "c"), (24, "x"), (40, "a"), (48, "b"), (56, "x")]   # no 'c' at the second Bridge
+
+
+def test_has_lyric_timing():
+    from types import SimpleNamespace
+    from tracksbuilder import editor
+    assert not editor.has_lyric_timing(None)
+    assert not editor.has_lyric_timing(SimpleNamespace(timing={}))
+    assert not editor.has_lyric_timing(SimpleNamespace(timing={"blocks": {"V1": {"offsets": [None, None]}}}))
+    assert editor.has_lyric_timing(SimpleNamespace(timing={"blocks": {"V1": {"offsets": [None, 4.0]}}}))

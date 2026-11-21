@@ -172,6 +172,12 @@ def delete_reference(song_folder: Path, rel: str) -> str:
     return f"{f.name} {where}."
 
 
+def has_lyric_timing(text) -> bool:
+    """True once at least one lyric section has been tapped on the Lyrics tab."""
+    blocks = ((text.timing or {}).get("blocks") or {}) if text is not None else {}
+    return any(x is not None for b in blocks.values() if isinstance(b, dict) for x in (b.get("offsets") or []))
+
+
 def song_payload(song: si.Song) -> dict:
     text = lt.load(song)
     if text is not None and lt.merge_identical(text):       # e.g. CHORUS 1 and CHORUS 2 with the same words
@@ -190,8 +196,9 @@ def song_payload(song: si.Song) -> dict:
             for i, (n, a, b) in enumerate(si.source_sections(song)) if not si.is_count_in(n)]
     si.route(song)
     settings = si.load_settings(song.folder)
-    stems = [{"name": f"Reference: {f.stem}", "file": "ref:" + str(f.relative_to(song.folder)), "reference": True}
-             for f in references(Path(song.folder))]
+    chosen = (settings.get("reference") or {}).get("file")
+    found = [str(f.relative_to(song.folder)) for f in references(Path(song.folder))]
+    stems = [{"name": f"Reference: {Path(chosen).stem}", "file": "ref:" + chosen, "reference": True}] if chosen in found else []
     stems += [{"name": st.name, "file": st.file, "aux": st.aux, "check": st.check,
                "rule": rule_label(st.name, settings)} for st in song.stems]
     template = template_for(Path(song.folder))
@@ -199,6 +206,7 @@ def song_payload(song: si.Song) -> dict:
             "length": song.length, "sections": secs, "stems": stems, "auxes": si.AUXES,
             "settings": settings, "folder": Path(song.folder).name,
             "template": template.name if template.exists() else None,
+            "reference_files": found if chosen not in found else [],
             "builds": [p.name for p in sorted((Path(song.folder) / si.OUTPUT_FOLDER).glob("*.als"),
                                                key=lambda p: p.stat().st_mtime)],
             "text": None if text is None else {"source": text.source, "edited": text.edited, "mapping": text.mapping,
@@ -309,6 +317,12 @@ def make_handler(song_folder: Path):
                     return self._send(400, {"error": str(e)})
                 cur = si.load_settings(song_folder)
                 old = cur.get("reference") or {}
+                if old.get("file") and old["file"].startswith(si.OUTPUT_FOLDER + "/Reference/") and \
+                        (song_folder / old["file"]).is_file():
+                    try:
+                        delete_reference(song_folder, old["file"])     # one reference per song
+                    except (ValueError, OSError):
+                        pass
                 cur["reference"] = {"file": str(out.relative_to(song_folder)), "offset": 0.0,
                                     "in_set": out.suffix.lower() in si.IN_SET,
                                     "name": old.get("name") or "Reference", "aux": old.get("aux")}
@@ -359,6 +373,8 @@ def make_handler(song_folder: Path):
                     template = template_for(song_folder)
                     if not template.exists():
                         return self._send(400, {"error": f"No template at {template}"})
+                    if not has_lyric_timing(lt.load(s)):
+                        return self._send(400, {"error": "Tap the lyric timing on the Lyrics tab first, then build."})
                     import contextlib
                     import io
                     log = io.StringIO()
@@ -530,7 +546,7 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .slidebar .smk.cur span{background:var(--accent);color:#1b1b1b}.slidebar .smk::before{content:"";position:absolute;left:-7px;right:-7px;top:0;bottom:0}
 .stemwrap{position:relative}.stempop{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:6;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:360px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .stempop.open{display:block}.stempop .stems{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:0}button.mini{padding:1px 7px;font-size:11px}
-.notice{display:flex;align-items:center;gap:12px;background:#2b2416;border:1px solid #5c4518;color:#f5d59e;border-radius:10px;padding:10px 14px;margin:0 0 14px;font-size:13px}
+.notice.needtiming span{flex:1}.notice{display:flex;align-items:center;gap:12px;background:#2b2416;border:1px solid #5c4518;color:#f5d59e;border-radius:10px;padding:10px 14px;margin:0 0 14px;font-size:13px}
 .section{scroll-margin-top:215px}.section.playing{border-color:#5c4a2a}.shead .nowat{display:none;color:var(--accent);font-size:12px;font-weight:600}
 .section.playing .shead .nowat{display:inline}.tile.now{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.35)}.rows .r.now{background:#3a2f1c}.rows .r.now .t{color:var(--accent)}
 .band{position:sticky;top:37px;z-index:3;background:var(--bg);padding:8px 0 2px}.band .songbar{margin:8px 0 0}
@@ -679,7 +695,8 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
   lyr&&S.text?$("button",{id:"redobtn",title:"Redo (⇧⌘Z)",onclick:redo,...(hpos>=hist.length-1?{disabled:""}:{})},"↷"):"",
   $("span",{class:"status",id:"status",text:(dirty||settingsDirty)?"Unsaved changes":""}),
   $("button",{class:tab==="stems"?"":"primary",onclick:()=>lyr?save():saveSettings()},"Save"),
-  tab==="stems"?$("button",{class:"primary",onclick:buildSong,title:"Save, then build the song straight through into its Tracks Builder folder"},"Save & build"):""));
+  tab==="stems"?(hasTiming()?$("button",{class:"primary",onclick:buildSong,title:"Save, then build the song straight through into its Tracks Builder folder"},"Save & build"):
+   $("button",{class:"primary",disabled:"",title:"Building needs the lyric timing: tap it on the Lyrics tab first"},"Save & build")):""));
  m.append($("div",{class:"tabs"},...[["stems","Stems & routing"],["lyrics","Lyrics"],["custom","Custom tracks"],["arrange","Arrangements"]].map(([k,l])=>
   $("span",{class:tab===k?"on":"",onclick:()=>{if(k===tab)return;stop();stopSolo();solo=null;tab=k;draw()}},l))))}
 function draw(){const m=document.getElementById("main");const y=m.scrollTop;
@@ -1196,9 +1213,15 @@ function setRef(patch,redraw){S.settings.reference={...refChoice(),...patch};mar
 function offText(){const o=refChoice().offset||0;return o?(o>0?"Your file's music starts "+o.toFixed(3)+" s in":"Your file starts "+(-o).toFixed(3)+" s into the song"):"Lined up at the start of the file"}
 async function uploadRef(file){if(!file)return;const st=document.getElementById("status");
  if(!/\.(wav|aiff?|mp3|m4a)$/i.test(file.name)){alert(file.name+" isn't a .wav, .aif or .mp3 file");return}
+ const old=refChoice().file;if(old&&!confirm(`Replace the reference with ${file.name}?\n\nA song has one reference track. `+(old.startsWith("Tracks Builder/Reference/")?`${old.split("/").pop()} goes to the Trash.`:`${old.split("/").pop()} stays in the song's folder but isn't used any more.`)))return;
+ if(old&&soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
  if(settingsDirty)await saveSettings();st.textContent="Copying "+file.name+" into the song's folder…";
  const r=await fetch("/api/reference/upload?name="+encodeURIComponent(file.name),{method:"POST",body:file});const j=await r.json();
- if(!r.ok){st.textContent="";alert(j.error);return}S=j;st.textContent="Added "+file.name;drawStems()}
+ if(!r.ok){st.textContent="";alert(j.error);return}if(old){delete bufP["ref:"+old];delete soloBuf["ref:"+old];delete keyGuess[old]}S=j;st.textContent=(old?"Replaced the reference with ":"Added ")+file.name;drawStems()}
+// pick (or stop using) a file already in the song's folder, then reload so every tab sees it
+async function useRef(f){if(soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
+ S.settings.reference=f?{file:f,offset:0,in_set:IN_SET.test(f),key:null,name:"Reference"}:{};await saveSettings();
+ S=await (await fetch("/api/song")).json();drawStems()}
 async function deleteRef(f){const name=f.split("/").pop();
  if(!confirm(`Delete ${name}?\n\nIt goes to the Trash, and this song stops using a reference until you add or pick another.`))return;
  if(soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
@@ -1211,21 +1234,23 @@ function refAuxSelect(){const rc=refChoice();const sel=$("select",{class:"aux"+(
 function laneBox(kind){const [t0,t1]=laneSpan(),L=S.length||1,spb=60/S.bpm;const box=$("div",{class:"wavebox lane"},$("canvas",{width:1000,height:36,class:"wave","data-lane":kind}),
   $("div",{class:"playhead lanehead","data-t0":t0,"data-t1":t1}));
  box.onclick=e=>{const r=box.getBoundingClientRect();seek((t0+(t1-t0)*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)))/spb)};box.title="Click to move the playhead here";return box}
-function refCard(){const refs=S.stems.filter(s=>s.reference),rc=refChoice();
+function refCard(){const rc=refChoice(),has=!!rc.file;
  const fileIn=$("input",{type:"file",accept:".wav,.aif,.aiff,.mp3,.m4a",style:"display:none",onchange:e=>uploadRef(e.target.files[0])});
  const card=$("div",{class:"card refcard"},$("div",{class:"cardhead"},$("h3",{text:"Reference track"}),
-  $("span",{class:"lbl",text:"A recording of the song, lined up with the stems · drop a file here or"}),$("span",{style:"flex:1"}),
-  fileIn,$("button",{class:"addref",onclick:()=>fileIn.click()},"+ Add .wav, .aif or .mp3")));
+  $("span",{class:"lbl",text:has?"One per song · drop a file here to replace it":"A recording of the song, lined up with the stems · one per song · drop a file here or"}),$("span",{style:"flex:1"}),
+  fileIn,$("button",{class:"addref",onclick:()=>fileIn.click()},has?"Replace…":"+ Add .wav, .aif or .mp3")));
  card.ondragover=e=>{e.preventDefault();card.classList.add("drop")};card.ondragleave=()=>card.classList.remove("drop");
  card.ondrop=e=>{e.preventDefault();card.classList.remove("drop");uploadRef(e.dataTransfer.files[0])};
- if(!refs.length){card.append($("div",{class:"lbl",style:"padding:14px",text:"No reference yet. Add the album or live recording you're matching; it's copied into Tracks Builder/Reference in the song's folder."}));return card}
+ if(!has){const found=S.reference_files||[];
+  card.append($("div",{class:"lbl",style:"padding:14px",text:"No reference yet. Add the album or live recording you're matching; it's copied into Tracks Builder/Reference in the song's folder."}));
+  if(found.length)card.append($("div",{class:"row",style:"padding:0 14px 14px"},$("span",{class:"lbl",text:"Or use a file already in the song's folder:"}),
+   ...found.map(f=>$("button",{onclick:()=>useRef(f)},f.split("/").pop()))));
+  return card}
  const left=$("div",{class:"refleft"}),right=$("div",{class:"refright"});
- const pick=$("select",{class:"aux",onchange:e=>{const f=e.target.value;if(!f){S.settings.reference={};markSettings();drawStems();return}
-   setRef({file:f,offset:0,in_set:IN_SET.test(f),key:null},true)}},
-  $("option",{value:"",text:"No reference"}),...refs.map(r=>{const f=r.file.slice(4);const o=$("option",{value:f,text:f.replace(/^Tracks Builder\/Reference\//,"")});if(rc.file===f)o.selected=true;return o}));
- const ours=rc.file&&rc.file.startsWith("Tracks Builder/Reference/");
- left.append($("div",{class:"row"},pick,$("span",{class:"lbl",id:"refinfo",text:rc.file?"Loading…":""}),
-  rc.file?$("button",{class:"del",title:ours?"Move this file to the Trash and stop using it":"This file is in the song's folder; it can only be removed in Finder",...(ours?{}:{disabled:""}),onclick:()=>deleteRef(rc.file)},"Delete"):""));
+ const ours=rc.file.startsWith("Tracks Builder/Reference/");
+ left.append($("div",{class:"row"},$("b",{class:"sname",text:rc.file.split("/").pop()}),$("span",{class:"lbl",id:"refinfo",text:"Loading…"}),
+  ours?$("button",{class:"del",title:"Move this file to the Trash and stop using it",onclick:()=>deleteRef(rc.file)},"Delete"):
+   $("button",{class:"del",title:"Stop using this file (it stays in the song's folder)",onclick:()=>useRef(null)},"Remove")));
  if(rc.file){const g=guideStem();
   left.append($("div",{class:"lanes"},$("span",{class:"lbl",text:g?"Guide":"(no Guide stem)"}),laneBox("guide"),$("span",{class:"lbl",text:"Your file"}),laneBox("ref"),
    $("span",{}),$("div",{class:"row"},$("div",{class:"seg small"},...[["start","Start (12 bars)"],["whole","Whole song"]].map(([k,l])=>$("button",{class:refZoom===k?"on":"",onclick:()=>{refZoom=k;drawStems()}},l))),
@@ -1253,14 +1278,18 @@ function drawRefRow(){const e=document.getElementById("reflbl");if(e)e.textConte
 function buildLine(){const d=$("details",{class:"buildline",id:"buildline"});
  if(lastBuild){d.append($("summary",{class:lastBuild.ok===false?"warn":"",text:lastBuild.msg}));if(lastBuild.log)d.append($("pre",{class:"buildlog",text:lastBuild.log}))}
  else d.append($("summary",{class:"lbl nolog",text:S.builds&&S.builds.length?"Last built: "+S.builds[S.builds.length-1]:"Not built yet",title:(S.builds||[]).join("\n")}));return d}
-async function buildSong(){if(soloPlay){stopSolo();solo=null}await saveSettings();lastBuild={msg:"Building…"};const old=document.getElementById("buildline");if(old)old.replaceWith(buildLine());
+// at least one lyric section tapped (building needs it)
+function hasTiming(){const b=(S.text&&S.text.timing&&S.text.timing.blocks)||{};return Object.values(b).some(v=>v&&(v.offsets||[]).some(x=>x!=null))}
+async function buildSong(){if(!hasTiming())return;if(soloPlay){stopSolo();solo=null}if(dirty)await save();await saveSettings();lastBuild={msg:"Building…"};const old=document.getElementById("buildline");if(old)old.replaceWith(buildLine());
  try{const r=await fetch("/api/build",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});const j=await r.json();
   lastBuild=r.ok?{msg:j.message,log:j.log,ok:true}:{msg:j.error,ok:false}}catch(e){lastBuild={msg:"Build failed: "+e.message,ok:false}}
  S=await (await fetch("/api/song")).json();drawStems()}
 function drawStems(){const m=document.getElementById("main");const y=m.scrollTop;m.innerHTML="";header(m);
  const chip=(k,v,warn)=>$("div",{class:"chipinfo"+(warn?" warn":"")},$("span",{text:k}),$("b",{text:v}));
  m.append($("div",{class:"chips"},chip("Key",S.key||"?"),chip("BPM",String(S.bpm)),chip("Meter",(S.numerator||4)+"/4"),chip("Bars",String(Math.round(S.length/(S.numerator||4)))),
-  chip("Template",S.template||"missing",!S.template),$("span",{style:"flex:1"}),buildLine()));
+  S.template?"":chip("Template","missing — can't build",true),$("span",{style:"flex:1"}),buildLine()));
+ if(!hasTiming())m.append($("div",{class:"notice needtiming"},$("span",{text:S.text?"Save & build needs the lyric timing. Tap it on the Lyrics tab, then come back here to build.":"Save & build needs lyrics with timing. Import the lyrics and tap their timing on the Lyrics tab, then come back here to build."}),
+  $("button",{class:"primary",onclick:()=>{stopSolo();solo=null;tab="lyrics";draw()}},"Go to Lyrics →")));
  m.append(refCard());
  // sections timeline + routing
  const L=S.length||1;const tl=$("div",{class:"timeline"});
