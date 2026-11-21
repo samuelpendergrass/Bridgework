@@ -318,7 +318,7 @@ def cmd_pc_lyrics(args: argparse.Namespace) -> None:
 
 def cmd_lyrics_editor(args: argparse.Namespace) -> None:
     from . import editor
-    editor.serve(Path(args.library), args.port, not args.no_browser)
+    editor.serve(Path(args.folder), args.port, not args.no_browser)
 
 
 def cmd_pc_lyrics_check(args: argparse.Namespace) -> None:
@@ -455,8 +455,8 @@ def main(argv=None) -> None:
     q.add_argument("library", help="the Library folder")
     q.add_argument("--force", action="store_true", help="re-import even over lyrics edited in the editor")
     q.set_defaults(func=cmd_pc_lyrics)
-    q = sub.add_parser("lyrics-editor", help="open the lyrics editor in the browser")
-    q.add_argument("library", help="the Library folder")
+    q = sub.add_parser("lyrics-editor", help="open a song's lyrics in the song editor (in the browser)")
+    q.add_argument("folder", help="the song folder")
     q.add_argument("--port", type=int, default=8765)
     q.add_argument("--no-browser", action="store_true")
     q.set_defaults(func=cmd_lyrics_editor)

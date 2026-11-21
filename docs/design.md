@@ -80,6 +80,11 @@ in this arrangement").
   song. 1 Line = one line per slide; 2 Line = pairs. The editor fixes the rest
   (split / merge / edit / add slides, change the mapping). Replaces importing
   CCLI into ProPresenter first.
+- **Lyrics editor** lives in the song editor (Lyrics tab), one song at a time:
+  each section in song order is a rounded box with its slides left to right.
+  Option-Return splits a slide at the cursor and Delete at the start of a slide
+  joins it to the previous one, as in ProPresenter. Import from any of the
+  song's Planning Center arrangements (read only).
 - **Where timing comes from**: existing hand-made cue tracks (`lyrics-import`
   finds the cue track, the .pro and the arrangement it was made for); new songs:
   match CCLI blocks to sections (drag in the app), then **tap along once**,

@@ -1,16 +1,18 @@
-"""A small lyrics editor that runs in the browser on this Mac.
+"""The song editor's Lyrics page, in the browser on this Mac.
 
-    python3 -m tracksbuilder lyrics-editor "<path to Tracks/Library>"
+    python3 -m tracksbuilder lyrics-editor "<song folder>"
 
-Opens http://127.0.0.1:<port>/ (only this Mac can reach it). Pick a song to
-see its sections and the lyric blocks imported from Planning Center; change
-which block each section uses, and split, merge, edit, add or remove slides
-for the 1 Line and 2 Line versions. Save writes the song's lyrics.json.
-This page is the first piece of the app's Lyrics tab.
+Opens http://127.0.0.1:<port>/ (only this Mac can reach it) for that one song.
+Lyrics belong to the song: they're saved in its Tracks Builder/lyrics.json and
+reused by every arrangement and service. The page can import them from the
+song's Planning Center arrangements (read only), map them to the song's
+sections, and split, merge, edit and add slides for the 1 Line and 2 Line
+versions. This is the first piece of the app's song editor.
 """
 from __future__ import annotations
 
 import json
+import re
 import threading
 import urllib.parse
 import webbrowser
@@ -18,26 +20,44 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import lyric_text as lt
+from . import planning_center as pc
 from . import song_import as si
-
-
-def _song(library: Path, folder: str) -> si.Song:
-    path = (library / folder).resolve()
-    if path.parent != library.resolve() or not (path / "MultiTrack.als").exists():
-        raise FileNotFoundError(folder)
-    return si.read_multitracks(path)
 
 
 def song_payload(song: si.Song) -> dict:
     text = lt.load(song)
     secs = [{"index": i, "name": n, "bar": a / song.numerator + 1, "bars": (b - a) / song.numerator}
             for i, (n, a, b) in enumerate(si.source_sections(song)) if not si.is_count_in(n)]
-    return {"title": song.title, "sections": secs,
+    return {"title": song.title, "key": song.key, "bpm": song.bpm, "sections": secs,
             "text": None if text is None else {"source": text.source, "edited": text.edited, "mapping": text.mapping,
                                                "blocks": [b.__dict__ for b in text.blocks]}}
 
 
-def make_handler(library: Path):
+def _key(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", re.sub(r"\([^)]*\)", "", title.lower())).strip()
+
+
+def pc_arrangements(song: si.Song) -> list:
+    """Planning Center songs matching this song's title, with their arrangements (read only)."""
+    client = pc.Client()
+    want = _key(song.title)
+    found = client.get("/songs", **{"where[title]": want, "per_page": 25}).get("data", [])
+    exact = [s for s in found if _key(s["attributes"].get("title", "")) == want]
+    out = []
+    for s in exact or found:
+        for a, _ in client.all(f"/songs/{s['id']}/arrangements"):
+            lyrics = a["attributes"].get("lyrics") or ""
+            out.append({"song_id": s["id"], "song": s["attributes"].get("title", ""), "id": a["id"],
+                        "name": a["attributes"].get("name", ""),
+                        "lines": len([l for l in lyrics.splitlines() if l.strip()]),
+                        "sections": pc.section_headings(lyrics)})
+    return out
+
+
+def make_handler(song_folder: Path):
+    def song():
+        return si.read_multitracks(song_folder)
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):  # quiet
             pass
@@ -51,51 +71,57 @@ def make_handler(library: Path):
             self.wfile.write(data)
 
         def do_GET(self):
-            url = urllib.parse.urlsplit(self.path)
-            q = dict(urllib.parse.parse_qsl(url.query))
+            path = urllib.parse.urlsplit(self.path).path
             try:
-                if url.path == "/":
+                if path == "/":
                     return self._send(200, PAGE.encode(), "text/html; charset=utf-8")
-                if url.path == "/api/songs":
-                    songs = []
-                    for d in sorted(library.iterdir()):
-                        if d.is_dir() and (d / "MultiTrack.als").exists():
-                            has = (d / si.OUTPUT_FOLDER / "lyrics.json").exists() and \
-                                  "text" in json.loads((d / si.OUTPUT_FOLDER / "lyrics.json").read_text(encoding="utf-8"))
-                            songs.append({"folder": d.name, "title": si._folder_info(d)[0], "lyrics": has})
-                    return self._send(200, songs)
-                if url.path == "/api/song":
-                    return self._send(200, song_payload(_song(library, q["folder"])))
-            except (FileNotFoundError, KeyError) as e:
-                return self._send(404, {"error": str(e)})
+                if path == "/api/song":
+                    return self._send(200, song_payload(song()))
+                if path == "/api/pc/arrangements":
+                    return self._send(200, pc_arrangements(song()))
+            except (pc.NotSignedIn, ConnectionError) as e:
+                return self._send(400, {"error": str(e)})
             self._send(404, {"error": "not found"})
 
         def do_POST(self):
-            url = urllib.parse.urlsplit(self.path)
-            q = dict(urllib.parse.parse_qsl(url.query))
-            if url.path != "/api/song" or self.headers.get("Origin", "").split("//")[-1] not in ("", self.headers.get("Host")):
+            path = urllib.parse.urlsplit(self.path).path
+            if self.headers.get("Origin", "").split("//")[-1] not in ("", self.headers.get("Host")):
                 return self._send(403, {"error": "refused"})
             try:
-                song = _song(library, q["folder"])
-                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
-                blocks = [lt.Block(b["name"], list(b.get("lines", [])),
-                                   {v: [str(s) for s in b.get("slides", {}).get(v, [])] for v in lt.VERSIONS})
-                          for b in body["blocks"]]
-                names = {b.name for b in blocks}
-                mapping = {str(k): (v if v in names else None) for k, v in body["mapping"].items()}
-                old = lt.load(song)
-                lt.save(song, lt.LyricText(old.source if old else "edited", blocks, mapping, True))
-                self._send(200, {"saved": True})
-            except (FileNotFoundError, KeyError, ValueError) as e:
-                self._send(400, {"error": str(e)})
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                s = song()
+                if path == "/api/song":
+                    blocks = [lt.Block(b["name"], list(b.get("lines", [])),
+                                       {v: [str(x) for x in b.get("slides", {}).get(v, [])] for v in lt.VERSIONS})
+                              for b in body["blocks"]]
+                    names = {b.name for b in blocks}
+                    mapping = {str(k): (v if v in names else None) for k, v in body["mapping"].items()}
+                    old = lt.load(s)
+                    lt.save(s, lt.LyricText(old.source if old else "typed", blocks, mapping, True))
+                    return self._send(200, {"saved": True})
+                if path == "/api/pc/import":
+                    client = pc.Client()
+                    a = client.get(f"/songs/{int(body['song_id'])}/arrangements/{int(body['id'])}")["data"]["attributes"]
+                    text = lt.import_text(s, a.get("lyrics") or "",
+                                          f"Planning Center: {body.get('song', '')} / {a.get('name', '')}", True)
+                    lt.save(s, text)
+                    return self._send(200, song_payload(s))
+            except (pc.NotSignedIn, ConnectionError) as e:
+                return self._send(400, {"error": str(e)})
+            except (KeyError, ValueError) as e:
+                return self._send(400, {"error": str(e)})
+            self._send(404, {"error": "not found"})
 
     return Handler
 
 
-def serve(library: Path, port: int = 8765, open_browser: bool = True) -> None:
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(Path(library)))
+def serve(song_folder: Path, port: int = 8765, open_browser: bool = True) -> None:
+    song_folder = Path(song_folder)
+    if not (song_folder / "MultiTrack.als").exists():
+        raise SystemExit(f"{song_folder} isn't a song folder (no MultiTrack.als)")
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(song_folder))
     url = f"http://127.0.0.1:{server.server_address[1]}/"
-    print(f"Lyrics editor: {url}  (Ctrl-C to stop)")
+    print(f"Song editor · Lyrics: {url}  (Ctrl-C to stop)")
     if open_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:
@@ -107,71 +133,109 @@ def serve(library: Path, port: int = 8765, open_browser: bool = True) -> None:
 PAGE = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Tracks Builder · Lyrics</title>
 <style>
-:root{--bg:#15171a;--panel:#1d2024;--line:#2c3036;--text:#e8e6e1;--dim:#8d9096;--accent:#e0a84f;--blank:#5b6068}
+:root{--bg:#121417;--panel:#1b1e22;--panel2:#22262b;--line:#2d3238;--text:#ecebe7;--dim:#8b9097;--accent:#e0a84f}
 *{box-sizing:border-box}body{margin:0;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;background:var(--bg);color:var(--text);display:flex;height:100vh}
-aside{width:230px;border-right:1px solid var(--line);overflow:auto;padding:12px 0}
-aside h1{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 16px 8px}
-aside a{display:block;padding:7px 16px;color:var(--text);text-decoration:none;cursor:pointer}
-aside a:hover,aside a.on{background:var(--panel)}aside a small{color:var(--dim);display:block;font-size:11px}
-main{flex:1;overflow:auto;padding:18px 24px}
-header{display:flex;align-items:center;gap:12px;margin-bottom:16px}header h2{margin:0;font-size:20px;flex:1}
-button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 10px;font:inherit;cursor:pointer}
+main{flex:1;overflow:auto;padding:20px 28px 60px;max-width:1500px;margin:0 auto}
+.crumb{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.tabs{display:flex;gap:4px;margin:4px 0 14px;border-bottom:1px solid var(--line)}
+.tabs span{padding:8px 12px;color:#5d6269;font-size:13px;border-bottom:2px solid transparent}
+.tabs span.on{color:var(--text);border-bottom-color:var(--accent)}
+.pcpanel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:16px}
+.pcpanel .arr{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.pcpanel .arr:first-of-type{border-top:0}.pcpanel .arr div{flex:1}.pcpanel small{color:var(--dim)}
+header{display:flex;align-items:center;gap:12px;margin-bottom:6px;position:sticky;top:-20px;background:var(--bg);padding:14px 0 10px;z-index:2}
+header h2{margin:0;font-size:22px;flex:1}
+button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer}
 button:hover{border-color:var(--dim)}button.primary{background:var(--accent);color:#1b1b1b;border-color:var(--accent);font-weight:600}
-.seg button{border-radius:0}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}.seg button.on{background:#33373d;border-color:var(--dim)}
-.cols{display:grid;grid-template-columns:300px 1fr;gap:24px;align-items:start}
-.sections{background:var(--panel);border:1px solid var(--line);border-radius:8px}
-.sec{display:grid;grid-template-columns:1fr 130px;gap:8px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line)}
-.sec:last-child{border:0}.sec small{color:var(--dim)}select{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:3px;width:100%}
-.block{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-bottom:14px}
-.block .head{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line)}
-.block .head input{flex:1;background:transparent;border:0;color:var(--accent);font:600 13px/1 inherit;letter-spacing:.06em}
-.block .head small{color:var(--dim)}
-.slide{display:flex;gap:8px;padding:6px 10px;align-items:flex-start}
-.slide .n{width:22px;color:var(--dim);font-variant-numeric:tabular-nums;padding-top:6px;text-align:right}
-.slide textarea{flex:1;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:6px 8px;font:inherit;resize:vertical;min-height:34px}
-.slide .tools{display:flex;gap:4px;width:150px;justify-content:flex-end}.slide .tools button{padding:3px 7px;font-size:12px}
-.status{color:var(--dim);font-size:12px}.empty{color:var(--dim);padding:40px 0}
-.hint{color:var(--dim);font-size:12px;margin:-8px 0 14px}
+.seg{display:flex}.seg button{border-radius:0}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0;border-left:0}
+.seg button.on{background:#383d44;border-color:#4a5058}
+.status{color:var(--dim);font-size:12px}.hint{color:var(--dim);font-size:12px;margin:0 0 18px}
+kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:var(--text)}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px 14px;margin-bottom:12px}
+.section.blank{opacity:.72}
+.shead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.shead b{font-size:14px}.shead small{color:var(--dim)}
+.shead select{margin-left:auto;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:4px 6px;font:inherit;max-width:220px}
+.repeat{color:var(--dim);font-size:12px;margin-left:4px}
+.tiles{display:flex;flex-wrap:wrap;gap:10px}
+.tile{position:relative;width:210px;aspect-ratio:16/9;background:#0b0c0e;border:1px solid var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;padding:18px 10px 10px}
+.tile:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.25)}
+.tile .n{position:absolute;top:5px;left:8px;font-size:10px;color:var(--dim);font-variant-numeric:tabular-nums}
+.tile .x{position:absolute;top:3px;right:5px;border:0;background:none;color:var(--dim);padding:0 4px;font-size:13px;display:none}
+.tile:hover .x{display:block}.tile .x:hover{color:var(--text)}
+.tile textarea{width:100%;max-height:100%;background:transparent;border:0;outline:0;color:#fff;text-align:center;font-family:inherit;font-weight:600;font-size:13px;line-height:1.35;resize:none;overflow:hidden;padding:0}
+.add{width:60px;aspect-ratio:auto;align-self:stretch;min-height:60px;border:1px dashed var(--line);border-radius:10px;background:none;color:var(--dim);font-size:20px}
+.add:hover{color:var(--text);border-color:var(--dim)}
+.empty{color:var(--dim);padding:40px 0}.none{color:var(--dim);font-size:12px;padding:2px 0}
+h3{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin:26px 0 10px}
 </style></head><body>
-<aside><h1>Songs</h1><div id="songs"></div></aside>
-<main id="main"><p class="empty">Pick a song.</p></main>
+<main id="main"><p class="empty">Loading…</p></main>
 <script>
-let S=null, folder=null, ver="1 Line", dirty=false;
-const $=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x.startsWith("on"))e[x]=y;else if(x==="text")e.textContent=y;else e.setAttribute(x,y)}k.forEach(c=>e.append(c));return e};
-async function songs(){const r=await fetch("/api/songs");const list=await r.json();const box=document.getElementById("songs");box.innerHTML="";
- list.forEach(s=>box.append($("a",{class:s.folder===folder?"on":"",onclick:()=>open(s.folder)},s.title,$("small",{text:s.lyrics?"lyrics imported":"no lyrics yet"}))))}
-async function open(f){if(dirty&&!confirm("Discard unsaved changes?"))return;folder=f;dirty=false;S=await (await fetch("/api/song?folder="+encodeURIComponent(f))).json();songs();draw()}
-function mark(){dirty=true;document.getElementById("status").textContent="Unsaved changes"}
-function draw(){const m=document.getElementById("main");m.innerHTML="";
- const head=$("header",{},$("h2",{text:S.title}),
+let S=null, ver="1 Line", dirty=false, pcList=null, pcMsg="";
+const $=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x.startsWith("on"))e[x]=y;else if(x==="text")e.textContent=y;else if(x==="value")e.value=y;else e.setAttribute(x,y)}k.forEach(c=>c!==""&&c!=null&&e.append(c));return e};
+const sep=()=>ver==="2 Line"?"\n":" ";
+function hue(name){let h=0;for(const c of name.replace(/\s*\d+$/,""))h=(h*31+c.charCodeAt(0))%360;return `hsl(${h} 55% 58%)`}
+function block(n){return S.text.blocks.find(b=>b.name===n)}
+async function load(){S=await (await fetch("/api/song")).json();dirty=false;draw()}
+async function pcFind(){pcList=[];pcMsg="Looking in Planning Center…";draw();
+ const r=await fetch("/api/pc/arrangements");const j=await r.json();if(!r.ok){pcMsg=j.error;pcList=[];draw();return}
+ pcList=j;pcMsg=j.length?"":"No song with this title in Planning Center.";draw()}
+async function pcImport(a){if(S.text&&!confirm("Replace this song's lyrics with the "+a.name+" arrangement from Planning Center? Your edits will be lost."))return;
+ const r=await fetch("/api/pc/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a)});const j=await r.json();
+ if(!r.ok){pcMsg=j.error;draw();return}S=j;pcList=null;pcMsg="";dirty=false;draw();document.getElementById("status").textContent="Imported from Planning Center"}
+function pcPanel(){const p=$("div",{class:"pcpanel"},$("div",{class:"shead"},$("b",{text:"Import from Planning Center"}),$("small",{text:"read only"}),
+  $("button",{style:"margin-left:auto",onclick:()=>{pcList=null;pcMsg="";draw()}},"Close")));
+ if(pcMsg)p.append($("div",{class:"none",text:pcMsg}));
+ (pcList||[]).forEach(a=>p.append($("div",{class:"arr"},$("div",{},$("b",{text:a.name}),$("br"),
+  $("small",{text:a.lines?`${a.lines} lines · ${a.sections.join(" / ")||"no section headings"}`:"no lyrics"})),
+  a.lines?$("button",{onclick:()=>pcImport(a)},"Import"):"")));return p}
+function mark(){dirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes"}
+function focusTile(bname,i,pos){requestAnimationFrame(()=>{const t=document.querySelector(`textarea[data-b="${CSS.escape(bname)}"][data-i="${i}"]`);if(t){t.focus();t.setSelectionRange(pos,pos)}})}
+function tile(b,i,first){const sl=b.slides[ver];
+ const ta=$("textarea",{"data-b":b.name,"data-i":i,rows:1,value:sl[i],spellcheck:"false"});
+ const fit=()=>{ta.style.height="auto";ta.style.height=ta.scrollHeight+"px"};requestAnimationFrame(fit);
+ ta.oninput=()=>{fit();sl[i]=ta.value;mark();document.querySelectorAll(`textarea[data-b="${CSS.escape(b.name)}"][data-i="${i}"]`).forEach(o=>{if(o!==ta)o.value=ta.value})};
+ ta.onkeydown=e=>{
+  if(e.key==="Enter"&&e.altKey){e.preventDefault();const p=ta.selectionStart,a=ta.value.slice(0,p).replace(/\s+$/,""),c=ta.value.slice(p).replace(/^\s+/,"");
+   sl.splice(i,1,a,c);mark();draw();focusTile(b.name,i+1,0);return}
+  if(e.key==="Backspace"&&ta.selectionStart===0&&ta.selectionEnd===0&&i>0){e.preventDefault();const prev=sl[i-1],cur=sl[i];
+   const joined=cur?(prev?prev+sep()+cur:cur):prev;sl.splice(i-1,2,joined);mark();draw();focusTile(b.name,i-1,cur&&prev?prev.length+1:prev.length);return}};
+ return $("div",{class:"tile"},$("span",{class:"n",text:i+1}),
+  $("button",{class:"x",title:"Delete slide",onclick:()=>{sl.splice(i,1);mark();draw()}},"✕"),ta)}
+function row(title,meta,b,mappingKey,repeat){const names=S.text.blocks.map(x=>x.name);
+ const sel=mappingKey==null?"":$("select",{onchange:e=>{const v=e.target.value;if(v==="__new"){const n=(prompt("Name for the new lyrics (e.g. TAG)")||"").trim();if(!n){draw();return}
+   if(!block(n))S.text.blocks.push({name:n,lines:[],slides:{"1 Line":[""],"2 Line":[""]}});S.text.mapping[mappingKey]=n}else S.text.mapping[mappingKey]=v||null;mark();draw()}},
+   $("option",{value:"",text:"— no lyrics —"}),...names.map(n=>{const o=$("option",{value:n,text:n});if(b&&b.name===n)o.selected=true;return o}),$("option",{value:"__new",text:"+ New lyrics…"}));
+ const box=$("div",{class:"section"+(b?"":" blank")},
+  $("div",{class:"shead"},$("span",{class:"dot",style:`background:${b?hue(b.name):"#444"}`}),$("b",{text:title}),$("small",{text:meta}),
+   repeat?$("span",{class:"repeat",text:"same lyrics as above"}):"",sel));
+ if(b){b.slides[ver]=b.slides[ver]||[];const tiles=$("div",{class:"tiles"});b.slides[ver].forEach((_,i)=>tiles.append(tile(b,i)));
+  tiles.append($("button",{class:"add",title:"Add a slide",onclick:()=>{b.slides[ver].push("");mark();draw();focusTile(b.name,b.slides[ver].length-1,0)}},"+"));box.append(tiles)}
+ else box.append($("div",{class:"none",text:"Blank slide"}));
+ return box}
+function draw(){const m=document.getElementById("main");const y=m.scrollTop;m.innerHTML="";
+ m.append($("div",{class:"crumb",text:"Song editor"}));
+ m.append($("header",{},$("h2",{text:S.title}),
   $("div",{class:"seg"},...["1 Line","2 Line"].map(v=>$("button",{class:v===ver?"on":"",onclick:()=>{ver=v;draw()}},v))),
-  $("span",{class:"status",id:"status",text:dirty?"Unsaved changes":""}),$("button",{class:"primary",onclick:save},"Save"));
- m.append(head);
- if(!S.text){m.append($("p",{class:"empty",text:"No lyrics yet. Import them from Planning Center with: python3 -m tracksbuilder pc-lyrics <service type> <plan> <Library>"}));return}
- m.append($("p",{class:"hint",text:"Split puts the text after the cursor on a new slide. Merge joins a slide with the one below. Changes apply to the "+ver+" version."}));
- const names=S.text.blocks.map(b=>b.name);
- const secs=$("div",{class:"sections"});
- S.sections.forEach(s=>{const sel=$("select",{onchange:e=>{S.text.mapping[s.index]=e.target.value||null;mark()}});
-  sel.append($("option",{value:"",text:"— blank —"}));names.forEach(n=>{const o=$("option",{value:n,text:n});if(S.text.mapping[s.index]===n)o.selected=true;sel.append(o)});
-  secs.append($("div",{class:"sec"},$("div",{},s.name,$("br"),$("small",{text:"bar "+Math.round(s.bar*100)/100+" · "+s.bars+" bars"})),sel))});
- const blocks=$("div",{});
- S.text.blocks.forEach((b,bi)=>{const sl=b.slides[ver]=b.slides[ver]||[];
-  const card=$("div",{class:"block"});
-  card.append($("div",{class:"head"},$("input",{value:b.name,onchange:e=>{const old=b.name;b.name=e.target.value.trim()||old;for(const k in S.text.mapping)if(S.text.mapping[k]===old)S.text.mapping[k]=b.name;mark();draw()}}),
-   $("small",{text:sl.length+" slide"+(sl.length===1?"":"s")}),
-   $("button",{onclick:()=>{sl.push("");mark();draw()}},"+ Slide"),
-   ver==="2 Line"?$("button",{title:"Rebuild 2-line slides by pairing the 1-line slides",onclick:()=>{const one=b.slides["1 Line"]||[];b.slides["2 Line"]=[];for(let i=0;i<one.length;i+=2)b.slides["2 Line"].push(one.slice(i,i+2).join("\n"));mark();draw()}},"Pair from 1 Line"):"",
-   $("button",{onclick:()=>{if(!confirm("Delete block "+b.name+"?"))return;S.text.blocks.splice(bi,1);for(const k in S.text.mapping)if(S.text.mapping[k]===b.name)S.text.mapping[k]=null;mark();draw()}},"Delete")));
-  sl.forEach((t,i)=>{const ta=$("textarea",{rows:ver==="2 Line"?2:1,oninput:e=>{sl[i]=e.target.value;mark()}});ta.value=t;
-   card.append($("div",{class:"slide"},$("div",{class:"n",text:i+1}),ta,$("div",{class:"tools"},
-    $("button",{title:"Split at the cursor",onclick:()=>{const p=ta.selectionStart;const a=ta.value.slice(0,p).replace(/\s+$/,""),c=ta.value.slice(p).replace(/^\s+/,"");if(!a||!c)return;sl.splice(i,1,a,c);mark();draw()}},"Split"),
-    i<sl.length-1?$("button",{title:"Join with the next slide",onclick:()=>{sl.splice(i,2,sl[i]+(ver==="2 Line"?"\n":" ")+sl[i+1]);mark();draw()}},"Merge ↓"):"",
-    $("button",{title:"Delete slide",onclick:()=>{sl.splice(i,1);mark();draw()}},"✕"))))});
-  blocks.append(card)});
- blocks.append($("button",{onclick:()=>{const n=prompt("New block name (e.g. TAG)");if(!n)return;S.text.blocks.push({name:n.trim(),lines:[],slides:{"1 Line":[""],"2 Line":[""]}});mark();draw()}},"+ Add block"));
- m.append($("div",{class:"cols"},$("div",{},$("h3",{text:"Sections"}),secs),$("div",{},$("h3",{text:"Lyrics · "+ver}),blocks)))}
-async function save(){const r=await fetch("/api/song?folder="+encodeURIComponent(folder),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});
- const st=document.getElementById("status");if(r.ok){dirty=false;st.textContent="Saved";songs()}else st.textContent="Save failed: "+(await r.text())}
-window.onbeforeunload=()=>dirty?true:undefined;songs();
+  $("button",{onclick:pcFind},"Import from Planning Center"),
+  $("span",{class:"status",id:"status",text:dirty?"Unsaved changes":""}),$("button",{class:"primary",onclick:save},"Save")));
+ m.append($("div",{class:"tabs"},$("span",{text:"Stems & routing"}),$("span",{text:"Arrange"}),$("span",{class:"on",text:"Lyrics"}),$("span",{text:"Custom tracks"})));
+ if(pcList!==null)m.append(pcPanel());
+ if(!S.text){m.append($("p",{class:"empty",text:"No lyrics yet. Use Import from Planning Center to bring in this song's lyrics."}));return}
+ if(S.text.source)m.append($("p",{class:"hint",style:"margin-bottom:4px",text:"From "+S.text.source+(S.text.edited?" · edited":"")}));
+ const hint=$("p",{class:"hint"});hint.innerHTML=`Editing the <b>${ver}</b> slides. <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits at the cursor · <kbd>Delete</kbd> at the start of a slide joins it to the one before. Sections that share lyrics update together.`;m.append(hint);
+ let prev=null;const used=new Set();
+ S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b)used.add(b.name);
+  m.append(row(s.name,`bar ${Math.round(s.bar*100)/100} · ${s.bars} bars`,b,s.index,b&&prev===b.name));prev=b?b.name:null});
+ const extra=S.text.blocks.filter(b=>!used.has(b.name)&&(b.slides["1 Line"]||[]).some(t=>t.trim()));
+ if(extra.length){m.append($("h3",{text:"Lyrics not used by any section"}));extra.forEach(b=>m.append(row(b.name,"",b,null,false)))}
+ if(ver==="2 Line")m.append($("button",{style:"margin-top:14px",title:"Rebuild every 2-line slide by pairing the 1-line slides",onclick:()=>{if(!confirm("Replace all 2-line slides with pairs of the 1-line slides?"))return;
+  S.text.blocks.forEach(b=>{const one=b.slides["1 Line"]||[];b.slides["2 Line"]=[];for(let i=0;i<one.length;i+=2)b.slides["2 Line"].push(one.slice(i,i+2).join("\n"))});mark();draw()}},"Rebuild 2 Line from 1 Line"));
+ m.scrollTop=y}
+async function save(){if(!S.text)return;const r=await fetch("/api/song",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});
+ const st=document.getElementById("status");if(r.ok){dirty=false;S.text.edited=true;st.textContent="Saved"}else st.textContent="Save failed: "+(await r.text())}
+document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){e.preventDefault();if(S&&S.text)save()}});
+window.onbeforeunload=()=>dirty?true:undefined;load();
 </script></body></html>
 """
