@@ -205,6 +205,46 @@ def auto_map(song: si.Song, blocks: List[Block]) -> Dict[str, Optional[str]]:
     return mapping
 
 
+def merge_identical(text: LyricText) -> bool:
+    """Lyric sections with the same words (Planning Center's CHORUS 1 and CHORUS 2 when
+    they're identical) become one, played everywhere either was and tapped once. The one
+    already tapped is kept; same-named ones take their shared name (CHORUS)."""
+    def words(b):
+        return tuple(re.sub(r"[^a-z0-9]+", " ", t.lower()).strip() for t in b.slides.get("1 Line", []) if t.strip())
+    groups: Dict[tuple, List[Block]] = {}
+    for b in text.blocks:
+        if words(b):
+            groups.setdefault(words(b), []).append(b)
+    tapped = (text.timing or {}).get("blocks") or {}
+    changed = False
+    for same in groups.values():
+        if len(same) < 2:
+            continue
+        keep = next((b for b in same if b.name in tapped), same[0])
+        for b in same:
+            if b is keep:
+                continue
+            text.blocks.remove(b)
+            for k, v in text.mapping.items():
+                if v == b.name:
+                    text.mapping[k] = keep.name
+            for part in ("blocks", "extend"):
+                (text.timing.get(part) or {}).pop(b.name, None)
+        bases = {re.sub(r"\s*\d+$", "", b.name) for b in same}
+        new = bases.pop() if len(bases) == 1 else keep.name
+        if new != keep.name and not any(x.name == new for x in text.blocks):
+            old, keep.name = keep.name, new
+            for k, v in text.mapping.items():
+                if v == old:
+                    text.mapping[k] = new
+            for part in ("blocks", "extend"):
+                d = text.timing.get(part) or {}
+                if old in d:
+                    d[new] = d.pop(old)
+        changed = True
+    return changed
+
+
 # --- storage (shared lyrics.json) ----------------------------------------------------
 
 def _path(song: si.Song) -> Path:
@@ -259,7 +299,7 @@ def two_line_offsets(block: Block, one: List[float]) -> List[float]:
                   (first_line and ones[i].startswith(first_line[:12]))), None)
         if j is None:
             j = min(k, len(one) - 1)
-        out.append(one[j] if 0 <= j < len(one) else (out[-1] if out else 0.0))
+        out.append(one[j] if 0 <= j < len(one) else (out[-1] if out else None))
         k = j + 1
     return out
 
@@ -286,6 +326,7 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
     taps = text.timing.get("slides", {})
     by_block = text.timing.get("blocks", {})
     blanks = text.timing.get("blank", {})
+    extend = text.timing.get("extend", {}) or {}          # bars a lyric section runs on (or stops short), in beats
     out: List[Step] = [Step(0.0, None, 0, "")]
 
     def block_at(p):
@@ -314,12 +355,17 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
             nxt = placements[n + 1] if n + 1 < len(placements) else None
             runs_on = nxt is not None and abs(nxt.src_start - p.src_end) < 1e-6 and \
                 abs(nxt.dst_start - p.dst_end) < 1e-6 and block_at(nxt)[1] is b
+            tapped = [x for x in one if x is not None]
+            spill = runs_on and bool(tapped) and max(tapped) >= length - 1e-6
+            # slides past the section's end (its length as set in the editor) or never tapped are left out
+            limit = length + ((nxt.src_end - nxt.src_start) if spill else 0.0) + float(extend.get(b.name, 0.0))
             k = 0
             for off, t in zip(offs, b.slides.get(version) or []):
                 if t.strip():                  # empty slides aren't exported
-                    out.append(Step(p.dst_start + off, b.name, k, t))
+                    if off is not None and off < limit - 1e-6:
+                        out.append(Step(p.dst_start + off, b.name, k, t))
                     k += 1
-            carried = b.name if runs_on and max(one) >= length - 1e-6 else None
+            carried = b.name if spill else None
         else:
             carried = None
             if needs_blank(song, p) and out[-1].block is not None:

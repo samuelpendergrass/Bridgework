@@ -597,3 +597,31 @@ def test_taps_run_on_into_a_back_to_back_repeat():
     short = lt.LyricText("t", [c], {"0": "CHORUS", "1": "CHORUS"}, True,
                          {"blocks": {"CHORUS": {"offsets": [0, 4, 8, 12], "section": "0"}}})
     assert [s.time for s in lt.steps(song, short, pl, "1 Line")][1:9] == [0.25, 4, 8, 12, 16, 20, 24, 28]
+
+
+def test_identical_lyric_sections_become_one():
+    from tracksbuilder import lyric_text as lt
+    c1 = lt.Block("CHORUS 1", list("ab"), lt.default_slides(list("ab")))
+    c2 = lt.Block("CHORUS 2", ["A!", "b"], lt.default_slides(["A!", "b"]))       # same words
+    v = lt.Block("VERSE 1", list("xy"), lt.default_slides(list("xy")))
+    t = lt.LyricText("pc", [c1, v, c2], {"1": "CHORUS 1", "2": "VERSE 1", "3": "CHORUS 2"}, True,
+                     {"blocks": {"CHORUS 2": {"offsets": [0, 8], "section": "3"}}, "extend": {"CHORUS 2": 4}})
+    assert lt.merge_identical(t)
+    assert [b.name for b in t.blocks] == ["VERSE 1", "CHORUS"]
+    assert t.mapping == {"1": "CHORUS", "2": "VERSE 1", "3": "CHORUS"}
+    assert t.timing["blocks"] == {"CHORUS": {"offsets": [0, 8], "section": "3"}}     # the tapped one's taps kept
+    assert t.timing["extend"] == {"CHORUS": 4}
+    assert not lt.merge_identical(t)
+
+
+def test_section_length_decides_which_slides_are_exported():
+    from tracksbuilder import song_import as si, lyric_text as lt
+    secs = [si.Section("Bridge", 0), si.Section("Refrain", 16), si.Section("Ending", 24), si.Section("", 40)]
+    song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=40)
+    br = lt.Block("BRIDGE", list("abcd"), {"1 Line": list("abcd"), "2 Line": ["a\nb", "c\nd"]})
+    pl = si.straight_through(song)
+    timing = {"blocks": {"BRIDGE": {"offsets": [0, 8, 16, None], "section": "0"}}}     # 'd' never tapped
+    text = lt.LyricText("t", [br], {"0": "BRIDGE"}, True, timing)
+    assert [s.text for s in lt.steps(song, text, pl, "1 Line") if s.text] == ["a", "b"]       # 'c' is past the end
+    timing["extend"] = {"BRIDGE": 4}                                                           # dragged a bar longer
+    assert [s.text for s in lt.steps(song, text, pl, "1 Line") if s.text] == ["a", "b", "c"]

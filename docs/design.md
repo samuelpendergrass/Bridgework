@@ -120,6 +120,15 @@ in this arrangement").
   CH → Chorus); a clip still named after the track (the tail) is skipped.
   Unwarped clips store their start in seconds, warped ones in beats. When the
   sections change, the lyrics are matched to them again by name.
+- **Lyric sections vs song sections**: identical lyric sections (Planning
+  Center's CHORUS 1 and CHORUS 2 with the same words) are merged into one
+  (CHORUS), tapped once and played wherever either was. Each lyric section
+  lists the song sections it "Plays at" (link / unlink; ✂ splits a lyric
+  section at a slide, ⤒ joins it onto the one above). Its length is the song
+  section's, changed by dragging the end of the bar under its slides
+  (timing.extend, beats, may be negative); slides past the end, or not tapped,
+  are greyed and left out of the export. Back-to-back song sections with the
+  same lyrics count as one stretch when the slides run past the first.
 - **Lyric editor** (song editor → Lyrics): one screen for the slides and their
   timing. At the top, the tap controls; under them a bar for the whole song
   with every section (lyric sections in their ProPresenter group colour) and a
