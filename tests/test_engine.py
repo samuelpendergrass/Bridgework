@@ -535,3 +535,10 @@ def test_uploaded_reference_never_overwrites(tmp_path: Path):
     assert (a.name, b.name, a.read_bytes()) == ("My Song.wav", "My Song 2.wav", b"one")
     with pytest.raises(ValueError):
         editor.save_reference(tmp_path, "notes.txt", b"x")
+
+
+def test_reference_is_pitched_to_the_song_key(tmp_path: Path):
+    song = si.Song(tmp_path, "X", "Ab", 120.0, 4, [], [])
+    for key, want in [("Ab", 0), ("Bb", -2), ("Eb", 5), ("G", 1), ("", 0)]:
+        si.save_settings(tmp_path, {"reference": {"file": "r.wav", "key": key}})
+        assert si.reference_transpose(song) == want, key

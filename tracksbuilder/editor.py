@@ -305,7 +305,8 @@ def make_handler(song_folder: Path):
                     cur["reference"] = ({"file": ref["file"], "offset": float(ref.get("offset") or 0),
                                          "in_set": bool(ref.get("in_set", True)),
                                          "name": str(ref.get("name") or "Reference")[:60],
-                                         "aux": ref.get("aux") if ref.get("aux") in si.AUXES else None}
+                                         "aux": ref.get("aux") if ref.get("aux") in si.AUXES else None,
+                                         "key": ref["key"] if re.fullmatch(r"[A-G][b#]?m?", str(ref.get("key") or "")) else None}
                                         if ref.get("file") in refs else {})
                     si.save_settings(song_folder, cur)
                     return self._send(200, {"saved": True})
@@ -740,11 +741,47 @@ function drawRefCanvases(){const rc=refChoice();if(!rc.file)return;const g=guide
   if(k==="guide"&&g)getBuf(g.file).then(b=>drawLane(cv,b,0,t0,t1,"#6f7c91",true)).catch(()=>{});
   if(k==="ref")getBuf("ref:"+rc.file).then(b=>{drawLane(cv,b,rc.offset||0,t0,t1,"#e0a84f",true);refInfo(b)}).catch(e=>{const i=document.getElementById("refinfo");if(i)i.textContent=e.message});
   if(k==="row")getBuf("ref:"+rc.file).then(b=>drawLane(cv,b,rc.offset||0,0,S.length*60/S.bpm,solo==="refonly"?"#e0a84f":(rc.aux?"#6f7c91":"#4a505c"),false)).catch(()=>{})})}
+// ---- key of the reference -------------------------------------------------
+const KEYNAMES=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
+const KEYIDX={C:0,"C#":1,Db:1,D:2,"D#":3,Eb:3,E:4,F:5,"F#":6,Gb:6,G:7,"G#":8,Ab:8,A:9,"A#":10,Bb:10,B:11,Cb:11};
+function keyRoot(k){const m=/^\s*([A-G][b#]?)/.exec(k||"");return m&&KEYIDX[m[1]]!=null?KEYIDX[m[1]]:null}
+function isMinor(k){return /^\s*[A-G][b#]?m(?!aj)/.test(k||"")}
+function steps(from,to){const a=keyRoot(from),b=keyRoot(to);if(a==null||b==null)return 0;const d=((b-a)%12+12)%12;return d>6?d-12:d}
+let keyGuess={};
+function fft(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}
+ for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);for(let i=0;i<n;i+=len){let cr=1,ci=0;
+  for(let k=0;k<len/2;k++){const u=i+k,v=u+len/2,tr=re[v]*cr-im[v]*ci,ti=re[v]*ci+im[v]*cr;re[v]=re[u]-tr;im[v]=im[u]-ti;re[u]+=tr;im[u]+=ti;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t}}}}
+// how much of each pitch class the recording has (12 numbers)
+function chroma(buf){const step=Math.max(1,Math.floor(buf.sampleRate/11025)),sr=buf.sampleRate/step,N=8192;
+ const chs=[...Array(Math.min(2,buf.numberOfChannels)).keys()].map(c=>buf.getChannelData(c)),len=Math.floor(buf.length/step);
+ const x=new Float32Array(len);for(let i=0;i<len;i++){let v=0;for(const d of chs)for(let k=0;k<step;k++)v+=d[i*step+k]||0;x[i]=v}
+ const frames=Math.floor(len/N),use=Math.min(frames,240),out=new Float64Array(12),re=new Float64Array(N),im=new Float64Array(N);
+ const pcOf=new Int8Array(N/2).fill(-1);for(let b=1;b<N/2;b++){const f=b*sr/N;if(f>=55&&f<=1760)pcOf[b]=((Math.round(12*Math.log2(f/440))+9)%12+12)%12}
+ for(let u=0;u<use;u++){const at=Math.floor(u*frames/use)*N;let e=0;
+  for(let i=0;i<N;i++){const w=0.5-0.5*Math.cos(2*Math.PI*i/N);re[i]=x[at+i]*w;im[i]=0;e+=x[at+i]*x[at+i]}if(e<1e-6)continue;
+  fft(re,im);const fr=new Float64Array(12);let tot=0;for(let b=1;b<N/2;b++){const pc=pcOf[b];if(pc<0)continue;const m=Math.hypot(re[b],im[b]);fr[pc]+=m;tot+=m}
+  if(tot>0)for(let k=0;k<12;k++)out[k]+=fr[k]/tot}
+ return out}
+const MAJ=[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88],MIN=[6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
+function corr(a,b){const n=a.length,ma=a.reduce((x,y)=>x+y)/n,mb=b.reduce((x,y)=>x+y)/n;let s=0,sa=0,sb=0;for(let i=0;i<n;i++){s+=(a[i]-ma)*(b[i]-mb);sa+=(a[i]-ma)**2;sb+=(b[i]-mb)**2}return s/Math.sqrt(sa*sb||1)}
+// the most likely key; the song's own key settles major vs minor
+function detectKey(buf){const c=chroma(buf),modes=S.key?[isMinor(S.key)]:[false,true],scores=[];
+ for(const minor of modes)for(let r=0;r<12;r++){const prof=minor?MIN:MAJ;scores.push({key:KEYNAMES[r]+(minor?"m":""),v:corr([...c],prof.map((_,i)=>prof[(i-r+12)%12]))})}
+ scores.sort((a,b)=>b.v-a.v);const gap=scores[0].v-scores[1].v;return {key:scores[0].key,sure:gap>0.08?"sure":gap>0.03?"fairly sure":"not sure",v:scores[0].v}}
+function keyText(){const rc=refChoice();if(!rc.key)return "Pick the key your file is in";if(!S.key)return "The song's key isn't known, so it won't be pitched";
+ const n=steps(rc.key,S.key);return n?`Built ${n>0?"up":"down"} ${Math.abs(n)} semitone${Math.abs(n)>1?"s":""} to ${S.key} (not while listening here)`:"Same key as the song"}
+function showKeyGuess(){const g=keyGuess[refChoice().file],e=document.getElementById("keyguess");if(e)e.textContent=g?(g.busy?"Listening for the key…":`Sounds like ${g.key} · ${g.sure}`):"";
+ const t=document.getElementById("keytext");if(t)t.textContent=keyText();const sel=document.getElementById("refkey");if(sel)sel.value=refChoice().key||""}
+async function guessKey(force){const rc=refChoice();if(!rc.file)return;
+ const have=keyGuess[rc.file];if(have&&!force){if(have.key&&!rc.key){S.settings.reference={...rc,key:have.key};markSettings();drawStems();return}return showKeyGuess()}const f=rc.file;keyGuess[f]={busy:true};showKeyGuess();
+ try{const b=await getBuf("ref:"+f);await new Promise(r=>setTimeout(r,30));const g=detectKey(b);keyGuess[f]=g;
+  if(refChoice().file===f&&(force||!refChoice().key)){S.settings.reference={...refChoice(),key:g.key};markSettings();drawStems();return}}
+ catch(e){keyGuess[f]=null}showKeyGuess()}
 function refInfo(b){const i=document.getElementById("refinfo");if(!i)return;const rc=refChoice(),ext=(rc.file.split(".").pop()||"").toUpperCase(),t=Math.round(b.duration);
  i.textContent=ext+" · "+Math.floor(t/60)+":"+String(t%60).padStart(2,"0")}
 function setRef(patch,redraw){S.settings.reference={...refChoice(),...patch};markSettings();
  if(redraw)drawStems();else{const o=document.getElementById("refoff");if(o)o.value=refChoice().offset||0;
-  const t=document.getElementById("offtext");if(t)t.textContent=offText();drawRefCanvases();
+  const t=document.getElementById("offtext");if(t)t.textContent=offText();drawRefRow();drawRefCanvases();
   if(soloPlay&&(solo==="ref"||solo==="refonly")){const args=soloArgs();stopSolo();playStems(...args)}}}
 function offText(){const o=refChoice().offset||0;return o?(o>0?"Your file's music starts "+o.toFixed(3)+" s in":"Your file starts "+(-o).toFixed(3)+" s into the song"):"Lined up at the start of the file"}
 async function uploadRef(file){if(!file)return;const st=document.getElementById("status");
@@ -767,7 +804,7 @@ function refCard(){const refs=S.stems.filter(s=>s.reference),rc=refChoice();
  if(!refs.length){card.append($("div",{class:"lbl",style:"padding:14px",text:"No reference yet. Add the album or live recording you're matching; it's copied into Tracks Builder/Reference in the song's folder."}));return card}
  const left=$("div",{class:"refleft"}),right=$("div",{class:"refright"});
  const pick=$("select",{class:"aux",onchange:e=>{const f=e.target.value;if(!f){S.settings.reference={};markSettings();drawStems();return}
-   setRef({file:f,offset:0,in_set:IN_SET.test(f)},true)}},
+   setRef({file:f,offset:0,in_set:IN_SET.test(f),key:null},true)}},
   $("option",{value:"",text:"No reference"}),...refs.map(r=>{const f=r.file.slice(4);const o=$("option",{value:f,text:f.replace(/^Tracks Builder\/Reference\//,"")});if(rc.file===f)o.selected=true;return o}));
  left.append($("div",{class:"row"},pick,$("span",{class:"lbl",id:"refinfo",text:rc.file?"Loading…":""})));
  if(rc.file){const g=guideStem();
@@ -782,10 +819,18 @@ function refCard(){const refs=S.stems.filter(s=>s.reference),rc=refChoice();
    $("div",{class:"lbl",text:"Nudge until the two sound like one recording. + means the music starts later in your file."}));
   const name=$("input",{class:"txt",value:refLabel(),onchange:e=>setRef({name:e.target.value.trim()||"Reference"},true)});
   const can=IN_SET.test(rc.file);const cb=$("input",{type:"checkbox"});cb.checked=can&&rc.in_set!==false;cb.disabled=!can;cb.onchange=()=>setRef({in_set:cb.checked});
+  const kopts=(S.key&&isMinor(S.key))?KEYNAMES.map(k=>k+"m"):KEYNAMES;
+  const ksel=$("select",{class:"aux",id:"refkey",style:"width:auto",onchange:e=>{S.settings.reference={...refChoice(),key:e.target.value||null};markSettings();showKeyGuess();drawRefRow()}},
+   $("option",{value:"",text:"?"}),...[...new Set([...kopts,...(rc.key?[rc.key]:[])])].map(k=>{const o=$("option",{value:k,text:k});if(rc.key===k)o.selected=true;return o}));
   right.append($("label",{class:"lbl",text:"Track name"}),name,$("label",{class:"lbl",text:"Send to aux"}),refAuxSelect(),
+   $("label",{class:"lbl",text:"Key"}),$("div",{class:"row nowrap"},ksel,$("button",{onclick:()=>guessKey(true),title:"Listen to the file and pick its key"},"Detect"),$("span",{class:"lbl",id:"keyguess"})),
+   $("span",{}),$("span",{class:"lbl",id:"keytext",text:keyText()}),
    $("label",{class:"lbl",text:"Live set"}),$("label",{class:"row nowrap"},cb,$("span",{text:"Add it to the song's set"})),
    $("span",{}),$("span",{class:"lbl"+(can?"":" warn"),text:can?"Lined up with the stems, in the Tracks Builder group":"MP3 and M4A are for listening and tapping only. Add a WAV or AIFF to put it in the set."}))}
  card.append($("div",{class:"refbody"},left,right));return card}
+function refRowText(){const rc=refChoice(),o=rc.offset||0,n=rc.key&&S.key?steps(rc.key,S.key):0;
+ return "your reference · "+(o?(o>0?"+":"")+o.toFixed(3)+" s":"no offset")+(rc.key?" · in "+rc.key+(n?` (${n>0?"+":""}${n})`:""):"")+(IN_SET.test(rc.file)&&rc.in_set!==false?"":" · not in the set")}
+function drawRefRow(){const e=document.getElementById("reflbl");if(e)e.textContent=refRowText()}
 function buildLine(){const d=$("details",{class:"buildline",id:"buildline"});
  if(lastBuild){d.append($("summary",{class:lastBuild.ok===false?"warn":"",text:lastBuild.msg}));if(lastBuild.log)d.append($("pre",{class:"buildlog",text:lastBuild.log}))}
  else d.append($("summary",{class:"lbl nolog",text:S.builds&&S.builds.length?"Last built: "+S.builds[S.builds.length-1]:"Not built yet",title:(S.builds||[]).join("\n")}));return d}
@@ -816,9 +861,9 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
  const rc=refChoice();
  if(rc.file){const cv=$("canvas",{width:800,height:36,class:"wave","data-lane":"row"});const o=rc.offset||0;
   grid.append($("div",{class:"rrow refrow"+(solo==="refonly"?" soloed":""),"data-f":"refonly"},
-   $("div",{},$("div",{class:"sname",text:refLabel()}),$("div",{class:"lbl",text:"your reference · "+(o?(o>0?"+":"")+o.toFixed(3)+" s":"no offset")+(IN_SET.test(rc.file)&&rc.in_set!==false?"":" · not in the set")})),
+   $("div",{},$("div",{class:"sname",text:refLabel()}),$("div",{class:"lbl",id:"reflbl",text:refRowText()})),
    refAuxSelect(),soloBtn("refonly"),seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})))))}
- card.append(grid);m.append(card);m.scrollTop=y;drawRefCanvases();stemTick()}
+ card.append(grid);m.append(card);m.scrollTop=y;drawRefCanvases();stemTick();if(refChoice().file)guessKey(false)}
 function updateSoloButtons(){document.querySelectorAll("button.solo").forEach(b=>{const on=soloPlay&&b.dataset.f===solo;b.classList.toggle("on",!!on);b.textContent=on?"❚❚":"▶"});
  document.querySelectorAll(".rrow[data-f]").forEach(r=>r.classList.toggle("soloed",r.dataset.f===solo))}
 function seek(beats){const n=S.numerator||4;beats=Math.round(beats/n)*n;     // land on a downbeat

@@ -524,7 +524,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         body = _into_group(body, group_id)
         body = _set_sends(body, ref_aux)
         clip = _audio_clip(stem, song, clip_id, Placement("Reference", 0.0, song.length, 0.0),
-                           location=FileLocation(rel), audio_offset=off)
+                           transpose=reference_transpose(song), location=FileLocation(rel), audio_offset=off)
         clip_id += 1
         parts.append(_insert_arranger_clips(body, clip))
 
@@ -590,6 +590,14 @@ def reference_stem(song: Song):
     st = Stem("Reference", path.name, frames, rate, path.stat().st_size, None)
     aux = ref.get("aux") if ref.get("aux") in AUXES else None
     return st, Path(ref["file"]).as_posix(), float(ref.get("offset") or 0.0), (ref.get("name") or "Reference").strip() or "Reference", aux
+
+
+def reference_transpose(song: Song) -> int:
+    """Semitones to move the reference so it plays in the song's key (0 if
+    either key is unknown)."""
+    from .service import transpose_steps
+    key = (load_settings(song.folder).get("reference") or {}).get("key") or ""
+    return transpose_steps(key, song.key) if key and song.key else 0
 
 
 def output_path(song: Song) -> Path:
