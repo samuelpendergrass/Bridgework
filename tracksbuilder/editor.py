@@ -855,6 +855,8 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
  const lyr=tab==="lyrics";
  m.append($("header",{},$("h2",{text:S.title}),
   lyr?importMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Tracks Builder folder"},"Export to ProPresenter"):"",
+  tab==="arrange"?$("button",{title:"Undo (⌘Z)",onclick:arrUndo,...(arrPos<=0?{disabled:""}:{})},"↶"):"",
+  tab==="arrange"?$("button",{title:"Redo (⇧⌘Z)",onclick:arrRedo,...(arrPos>=arrHist.length-1?{disabled:""}:{})},"↷"):"",
   lyr&&S.text?$("button",{id:"undobtn",title:"Undo (⌘Z)",onclick:undo,...(hpos<=0?{disabled:""}:{})},"↶"):"",
   lyr&&S.text?$("button",{id:"redobtn",title:"Redo (⇧⌘Z)",onclick:redo,...(hpos>=hist.length-1?{disabled:""}:{})},"↷"):"",
   $("span",{class:"status",id:"status",text:(tab==="arrange"?arrDirty:(dirty||settingsDirty))?"Unsaved changes":""}),
@@ -1493,7 +1495,7 @@ function soloArgs(){const rc=refChoice(),g=guideStem();if(solo==="ref")return [[
 // A block is a section name, or {name, audio, lyrics}: audio = a song section chosen by hand, lyrics = a section index,
 // -1 for none, missing = the lyrics that go with the audio.
 let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs=null, pcSeqMsg="", bsel=new Set(), banchor=null, arrBuild=null, dragData=null;
-let ap=null, apP=0, apBusy=false;
+let ap=null, apP=0, apBusy=false, apSel=0;
 const bn=x=>typeof x==="string"?x:x.name;
 const asObj=x=>typeof x==="string"?{name:x}:{...x};
 function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;return Object.keys(r).length>1?r:r.name}
@@ -1501,21 +1503,30 @@ const selList=()=>[...bsel].sort((x,y)=>x-y);
 function setSel(list){bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
 function defaultArr(){return {name:S.folder,sequence:S.sections.map(s=>s.name),locked:true,default:true}}
-function arrInit(){if(!arrs)arrs=JSON.parse(JSON.stringify((S.settings&&S.settings.arrangements)||[]));if(arrSel>arrs.length)arrSel=arrs.length}
+function arrInit(){if(!arrs){arrs=JSON.parse(JSON.stringify((S.settings&&S.settings.arrangements)||[]));arrHist=[arrSnap()];arrPos=0}if(arrSel>arrs.length)arrSel=arrs.length}
 function allArrs(){return [defaultArr(),...arrs]}
 function curArr(){return allArrs()[arrSel]||null}
 function isRO(a){return !!(a&&(a.locked||a.default))}
-function markArr(){arrDirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";draw()}
+let arrHist=[],arrPos=-1;
+const arrSnap=()=>JSON.stringify({arrs,arrSel});
+function arrPush(){if(arrHist[arrPos]===arrSnap())return;arrHist=arrHist.slice(0,arrPos+1);arrHist.push(arrSnap());if(arrHist.length>200)arrHist.shift();arrPos=arrHist.length-1}
+function markArr(){arrDirty=true;arrPush();const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";draw()}
+function arrGo(d){if(arrPos+d<0||arrPos+d>=arrHist.length)return;arrPos+=d;const x=JSON.parse(arrHist[arrPos]);arrs=x.arrs;arrSel=Math.min(x.arrSel,arrs.length);setSel([]);arrBuild=null;arrDirty=true;draw()}
+const arrUndo=()=>arrGo(-1),arrRedo=()=>arrGo(1);
 function uniqueName(base){const have=new Set(allArrs().map(a=>a.name.toLowerCase()));base=base.slice(0,52);if(!have.has(base.toLowerCase()))return base;let n=2;while(have.has((base+" "+n).toLowerCase()))n++;return base+" "+n}
 function addArr(a){arrs.push(a);arrSel=arrs.length;setSel([]);arrBuild=null;markArr()}
 // the song's sections, each name once (an arrangement picks the copies with the fewest cuts)
 function arrPalette(){const seen=new Set();return S.sections.filter(s=>s.name).map(s=>{const first=!seen.has(s.name);seen.add(s.name);return {name:s.name,bars:s.bars,index:s.index,bar:s.bar,first}})}
 function arrBlocks(){const a=curArr();return a&&arrLayout&&arrLayout.blocks&&arrLayoutKey===JSON.stringify(a.sequence)?arrLayout:null}
 function arrBody(){const L=arrBlocks();return L?L.blocks.filter(b=>!b.count_in):[]}
-async function arrRelayout(){const a=curArr();const key=a?JSON.stringify(a.sequence):"";if(key===arrLayoutKey)return;arrLayoutKey=key;apStop(true);
+async function arrRelayout(){const a=curArr();const key=a?JSON.stringify(a.sequence):"";if(key===arrLayoutKey)return;arrLayoutKey=key;
+ // playing: keep going through an edit (same arrangement), picking up again at the same time in the new layout
+ const keep=ap&&apSel===arrSel&&a&&a.sequence.length?apTime():null;if(keep===null)apStop(true);
  if(!a||!a.sequence.length){arrLayout=null;return}
  const r=await fetch("/api/arrangement/layout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sequence:a.sequence})});
- const j=await r.json();if(key!==arrLayoutKey)return;arrLayout=r.ok?j:{error:j.error,blocks:[]};if(tab==="arrange")draw()}
+ const j=await r.json();if(key!==arrLayoutKey)return;arrLayout=r.ok?j:{error:j.error,blocks:[]};
+ if(keep!==null){apStop();if(arrLayout.beats){apP=Math.min(keep,Math.max(0,arrLayout.beats-(S.numerator||4)));apPlay()}else apP=0}
+ if(tab==="arrange")draw()}
 async function saveArrs(){const r=await fetch("/api/arrangements",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({arrangements:arrs})});
  const j=await r.json();const st=document.getElementById("status");
  if(!r.ok){if(st)st.textContent="Not saved: "+j.error;return false}
@@ -1581,12 +1592,12 @@ async function apPlay(){const L=arrBlocks();if(!L||!L.beats)return;if(ap){apStop
   files.forEach((f,k)=>{const st=S.stems.find(x=>x.file===f);apRegions(L,g&&f===g.file?"guide":st&&st.vocal?"vocal":"").forEach(r=>{const from=Math.max(r.d0,P);if(r.d1<=from)return;
    let when=at+(from-P)*spb,off=(r.s0+(from-r.d0))*spb+offs[k],dur=(r.d1-from)*spb;if(off<0){when-=off;dur+=off;off=0}if(dur<=0)return;
    const x=AC.createBufferSource();x.buffer=bufs[k];x.connect(AC.destination);x.start(when,off,dur);srcs.push(x)})});
-  ap={srcs,at,p0:P}}catch(e){const st=document.getElementById("status");if(st)st.textContent="Can't play: "+e.message}
+  ap={srcs,at,p0:P};apSel=arrSel}catch(e){const st=document.getElementById("status");if(st)st.textContent="Can't play: "+e.message}
  apBusy=false;apPaint();apTick()}
 function apTick(){if(!ap)return;if(tab!=="arrange"){apStop();return}const L=arrLayout;if(L&&apTime()>=L.beats){apStop(true);return}apPaint();requestAnimationFrame(apTick)}
 function apSeek(beats){const N=S.numerator||4;beats=Math.round(beats/N)*N;const was=!!ap;apStop();apP=beats;apPaint();if(was)apPlay()}
 function apPaint(){const L=arrBlocks();const P=apTime();const pb=document.getElementById("applay");
- if(pb){pb.textContent=apBusy?"Loading…":ap?"⏸ Pause":"▶ Play";pb.classList.toggle("on",!!ap)}
+ if(pb){const t=apBusy?"Loading…":ap?"⏸ Pause":"▶ Play";if(pb.textContent!==t)pb.textContent=t;pb.classList.toggle("on",!!ap)}
  const t=document.getElementById("aptime");if(t)t.textContent=L?fmtTime(Math.min(P,L.beats))+" / "+fmtTime(L.beats):"";
  const bar=document.getElementById("abar"),ph=bar&&bar.querySelector(".aph");if(ph&&L&&L.beats)ph.style.left=(100*Math.min(1,P/L.beats))+"%";
  const row=document.querySelector(".arow"),p2=row&&row.querySelector(".aph2");
@@ -1638,7 +1649,7 @@ function drawArrange(m){arrInit();arrRelayout();
  else if(l.length){
   main.append($("div",{class:"arrtools"},$("b",{text:l.length+" selected"}),
    $("button",{title:"Copy after the selection (⌥-drag copies anywhere)",onclick:()=>seqMoveSel(l[l.length-1]+1,true)},"Copy"),
-   $("button",{class:lyricsOff()?"on":"",title:"Show no lyrics here, e.g. to turn a chorus into an instrumental",onclick:toggleLyrics},lyricsOff()?"No lyrics ✓":"No lyrics"),
+   $("button",{class:lyricsOff()?"":"on",title:lyricsOff()?"Lyrics are off here. Click to turn them back on.":"Lyrics are on. Click to turn them off here (and silence the vocal tracks), e.g. to make a chorus an instrumental.",onclick:toggleLyrics},"Lyrics"),
    guideOwn()!==null?$("button",{class:guideOwn()?"on":"",title:"Normally the Guide of the part being replaced stays. This uses the Guide that goes with the new audio instead.",onclick:toggleGuide},guideOwn()?"Guide from this audio ✓":"Guide from this audio"):null,
    $("button",{class:"del",onclick:seqRemoveSel},"Delete"),
    one?$("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:130px",value:bn(a.sequence[l[0]]),title:"What this part is called in Live and AbleSet (e.g. Intro)",onchange:e=>setLabel(e.target.value)})):null));
@@ -1688,7 +1699,9 @@ function dropOn(row,e){if(!dragData||!(dragData.add||selList().length===1))retur
  const r=el.getBoundingClientRect(),f=(e.clientX-r.left)/r.width,i=+el.dataset.i;if(f<0.2||f>0.8||(!dragData.add&&selList()[0]===i))return null;return i}
 function clearDrop(){document.querySelectorAll(".dropon").forEach(e=>e.classList.remove("dropon"));document.querySelectorAll(".dropb").forEach(e=>e.classList.remove("dropb"));document.querySelectorAll(".dropend").forEach(e=>e.classList.remove("dropend"))}
 function showDrop(row,at,on){clearDrop();if(on!=null){const t=row.querySelector(`.ablock[data-i="${on}"]`);if(t)t.classList.add("dropon");return}const el=row.querySelector(`.ablock[data-i="${at}"]`);if(el)el.classList.add("dropb");else row.classList.add("dropend")}
-document.addEventListener("keydown",e=>{if(tab!=="arrange"||!S||e.target.isContentEditable||/^(TEXTAREA|INPUT|SELECT|BUTTON)$/.test(e.target.tagName))return;const a=curArr();
+document.addEventListener("keydown",e=>{if(tab!=="arrange"||!S||e.target.isContentEditable||/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName))return;const a=curArr();
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"){e.preventDefault();e.shiftKey?arrRedo():arrUndo();return}
+ if(e.target.tagName==="BUTTON")return;
  if(e.key===" "&&!e.metaKey&&!e.ctrlKey){e.preventDefault();apPlay();return}
  if(!a||isRO(a))return;
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="a"){e.preventDefault();setSel(a.sequence.map((_,i)=>i));draw();return}
