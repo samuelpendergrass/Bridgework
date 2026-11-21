@@ -66,7 +66,9 @@ in this arrangement").
   ProPresenter notes. 2-line slides join lines with ` \ `.
   The 2-line cue times are a subset of the 1-line times.
 - Only the chosen lyrics track (1 Line or 2 Line) goes in the service set.
-- Lyric sources: ProPresenter .pro (default), text file with delimiter presets,
+- Lyric sources (Import lyrics menu): Planning Center (default), a ProPresenter
+  .pro file, or a text file (headings like VERSE 1, [Chorus], Bridge:; blank
+  lines mark 2-line slides),
   or typed.
 - **Song lyrics** live in `<song>/Tracks Builder/lyrics.json`: every cue is
   stored against the section it's sung in, with its offset from that section's

@@ -358,3 +358,17 @@ def test_lyric_text_import_and_mapping():
     assert got == {"Intro@1": None, "Pre Chorus@2": "PRE-CHORUS 1", "Pre Chorus@3": "PRE-CHORUS 1",
                    "Chorus 1@4": "CHORUS 1", "Pre Chorus@5": "PRE-CHORUS 2", "Refrain 1@6": "REFRAIN",
                    "Bridge@7": "BRIDGE", "Ending@8": None}
+
+
+def test_lyrics_from_text_file_and_presentation():
+    from tracksbuilder import lyric_text as lt
+    from tracksbuilder.propresenter import Group, Presentation
+    blocks = lt.parse_lyrics("[Verse 1]\na\nb\n\nc\nd\nChorus:\ne\nf\nVerse 2\nh\n")
+    assert [b.name for b in blocks] == ["VERSE 1", "CHORUS", "VERSE 2"]
+    assert blocks[0].slides == {"1 Line": ["a", "b", "c", "d"], "2 Line": ["a\nb", "c\nd"]}
+    pres = Presentation("x", None, [], [Group("g1", "Verse 1", ["c1", "c2"]), Group("g2", "Blank", ["c3"]),
+                                         Group("g3", "Chorus", ["c4"])],
+                        {"c1": "one\ntwo", "c2": "three", "c3": "", "c4": "four"})
+    got = lt.from_presentation(pres)
+    assert [b.name for b in got] == ["VERSE 1", "CHORUS"]
+    assert got[0].slides == {"1 Line": ["one", "two", "three"], "2 Line": ["one\ntwo", "three"]}

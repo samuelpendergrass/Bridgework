@@ -21,6 +21,25 @@ from .arrange import normalize
 
 VERSIONS = ("1 Line", "2 Line")
 HEADING = re.compile(r"[A-Z][A-Z0-9 \-/()']{1,30}")
+SECTION_WORD = re.compile(r"(verse|chorus|pre[- ]?chorus|bridge|tag|refrain|intro|outro|ending|interlude|"
+                          r"instrumental|vamp|turnaround|hook|breakdown|post[- ]?chorus|channel|coda)"
+                          r"( ?\d+[a-z]?)?$", re.I)
+
+
+def heading(line: str):
+    """The section name if this line is a heading: VERSE 1, [Chorus], Bridge:, (Tag)."""
+    t = line.strip()
+    m = re.fullmatch(r"[\[(](.+)[\])]:?", t)
+    if m and SECTION_WORD.fullmatch(m.group(1).strip()):
+        return m.group(1).strip()
+    bare = t.rstrip(":").strip()
+    if bare.upper() == bare and HEADING.fullmatch(bare):
+        return bare
+    if t.endswith(":") and SECTION_WORD.fullmatch(bare):
+        return bare
+    if SECTION_WORD.fullmatch(bare) and len(bare.split()) <= 3:
+        return bare
+    return None
 
 
 @dataclass
@@ -39,22 +58,58 @@ class LyricText:
 
 
 def parse_lyrics(text: str) -> List[Block]:
-    """Blocks by heading; lines before any heading go in an untitled block."""
+    """Blocks by heading (VERSE 1, [Chorus], Bridge:); lines before any heading
+    go in an untitled block. In a text file, blank lines inside a section mark
+    the 2-line slides when every paragraph is one or two lines."""
     blocks: List[Block] = []
+    paragraphs: List[List[List[str]]] = []
     for raw in text.splitlines():
+        h = heading(raw)
+        if h:
+            blocks.append(Block(h.upper()))
+            paragraphs.append([[]])
+            continue
         line = re.sub(r"\{[^}]*\}|\[[^\]]*\]", "", raw).strip()     # drop ChordPro bits if any
-        if not line:
-            continue
-        head = line.rstrip(":")
-        if head.upper() == head and HEADING.fullmatch(head):
-            blocks.append(Block(head))
-            continue
         if not blocks:
             blocks.append(Block("LYRICS"))
+            paragraphs.append([[]])
+        if not line:
+            if paragraphs[-1][-1]:
+                paragraphs[-1].append([])
+            continue
         blocks[-1].lines.append(line)
-    blocks = [b for b in blocks if b.lines]      # INTRO / INSTRUMENTAL headings have no words
-    for b in blocks:
+        paragraphs[-1][-1].append(line)
+    out = []
+    for b, paras in zip(blocks, paragraphs):
+        if not b.lines:                       # INTRO / INSTRUMENTAL headings have no words
+            continue
         b.slides = default_slides(b.lines)
+        paras = [p for p in paras if p]
+        if len(paras) > 1 and all(len(p) <= 2 for p in paras):
+            b.slides["2 Line"] = ["\n".join(p) for p in paras]
+        out.append(b)
+    return out
+
+
+def from_presentation(pres) -> List[Block]:
+    """Blocks from a ProPresenter presentation: one per group (blanks skipped).
+    Slides with two lines become the 2 Line version (1 Line splits them);
+    one-line slides become the 1 Line version (2 Line pairs them)."""
+    blocks: List[Block] = []
+    for g in pres.groups:
+        texts = [pres.cue_text.get(c, "").strip() for c in g.cue_uuids]
+        texts = [t for t in texts if t]
+        if not texts or normalize(g.name) == "blank":
+            continue
+        lines = [l.strip() for t in texts for l in t.splitlines() if l.strip()]
+        b = Block(g.name.upper(), lines, default_slides(lines))
+        if any(len(t.splitlines()) > 1 for t in texts):
+            b.slides["2 Line"] = ["\n".join(l.strip() for l in t.splitlines() if l.strip()) for t in texts]
+        name, n = b.name, 2
+        while any(x.name == b.name for x in blocks):      # repeated group names
+            b.name = f"{name} ({n})"
+            n += 1
+        blocks.append(b)
     return blocks
 
 
@@ -130,9 +185,12 @@ def save(song: si.Song, text: LyricText) -> Path:
 
 
 def import_text(song: si.Song, lyrics: str, source: str, force: bool = False) -> LyricText:
-    """New text from Planning Center. Keeps an edited version unless forced."""
+    """New text (Planning Center or a text file). Keeps an edited version unless forced."""
+    return import_blocks(song, parse_lyrics(lyrics), source, force)
+
+
+def import_blocks(song: si.Song, blocks: List[Block], source: str, force: bool = False) -> LyricText:
     old = load(song)
     if old and old.edited and not force:
         return old
-    blocks = parse_lyrics(lyrics)
     return LyricText(source, blocks, auto_map(song, blocks))

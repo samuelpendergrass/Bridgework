@@ -11,6 +11,7 @@ versions. This is the first piece of the app's song editor.
 """
 from __future__ import annotations
 
+import base64
 import json
 import re
 import threading
@@ -99,6 +100,20 @@ def make_handler(song_folder: Path):
                     old = lt.load(s)
                     lt.save(s, lt.LyricText(old.source if old else "typed", blocks, mapping, True))
                     return self._send(200, {"saved": True})
+                if path == "/api/import/pro":
+                    from .propresenter import parse_presentation
+                    pres = parse_presentation(base64.b64decode(body["data"]))
+                    blocks = lt.from_presentation(pres)
+                    if not blocks:
+                        return self._send(400, {"error": "No lyrics found in that ProPresenter file."})
+                    lt.save(s, lt.import_blocks(s, blocks, f"ProPresenter: {body.get('name', pres.name)}", True))
+                    return self._send(200, song_payload(s))
+                if path == "/api/import/text":
+                    blocks = lt.parse_lyrics(str(body["text"]))
+                    if not blocks:
+                        return self._send(400, {"error": "No lyrics found in that text."})
+                    lt.save(s, lt.import_blocks(s, blocks, f"Text file: {body.get('name', 'pasted')}", True))
+                    return self._send(200, song_payload(s))
                 if path == "/api/pc/import":
                     client = pc.Client()
                     a = client.get(f"/songs/{int(body['song_id'])}/arrangements/{int(body['id'])}")["data"]["attributes"]
@@ -108,7 +123,7 @@ def make_handler(song_folder: Path):
                     return self._send(200, song_payload(s))
             except (pc.NotSignedIn, ConnectionError) as e:
                 return self._send(400, {"error": str(e)})
-            except (KeyError, ValueError) as e:
+            except (KeyError, ValueError, IndexError, TypeError) as e:
                 return self._send(400, {"error": str(e)})
             self._send(404, {"error": "not found"})
 
@@ -140,6 +155,9 @@ main{flex:1;overflow:auto;padding:20px 28px 60px;max-width:1500px;margin:0 auto}
 .tabs{display:flex;gap:4px;margin:4px 0 14px;border-bottom:1px solid var(--line)}
 .tabs span{padding:8px 12px;color:#5d6269;font-size:13px;border-bottom:2px solid transparent}
 .tabs span.on{color:var(--text);border-bottom-color:var(--accent)}
+.menu{position:relative}.menu .items{display:none;position:absolute;right:0;top:calc(100% + 6px);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:5px;z-index:5;min-width:260px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.menu.open .items{display:block}.menu .items button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px}
+.menu .items button:hover{background:#30353b}
 .pcpanel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:16px}
 .pcpanel .arr{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
 .pcpanel .arr:first-of-type{border-top:0}.pcpanel .arr div{flex:1}.pcpanel small{color:var(--dim)}
@@ -202,6 +220,20 @@ async function pcFind(){pcList=[];pcMsg="Looking in Planning Center…";draw();
 async function pcImport(a){if(S.text&&!confirm("Replace this song's lyrics with the "+a.name+" arrangement from Planning Center? Your edits will be lost."))return;
  const r=await fetch("/api/pc/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a)});const j=await r.json();
  if(!r.ok){pcMsg=j.error;draw();return}S=j;pcList=null;pcMsg="";dirty=false;draw();document.getElementById("status").textContent="Imported from Planning Center"}
+function importMenu(){const wrap=$("div",{class:"menu"});
+ const pick=(accept,handler)=>{const f=$("input",{type:"file",accept,style:"display:none"});f.onchange=()=>{if(f.files[0])handler(f.files[0])};document.body.append(f);f.click()};
+ const items=$("div",{class:"items"},
+  $("button",{onclick:()=>{wrap.classList.remove("open");pcFind()}},"From Planning Center…"),
+  $("button",{onclick:()=>{wrap.classList.remove("open");pick(".pro",fromPro)}},"From a ProPresenter file (.pro)…"),
+  $("button",{onclick:()=>{wrap.classList.remove("open");pick(".txt,.text,.md,text/plain",fromText)}},"From a text file…"));
+ wrap.append($("button",{onclick:e=>{e.stopPropagation();wrap.classList.toggle("open")}},"Import lyrics ▾"),items);return wrap}
+document.addEventListener("click",()=>document.querySelectorAll(".menu.open").forEach(m=>m.classList.remove("open")));
+async function importFile(url,payload){if(S.text&&!confirm("Replace this song's lyrics with the imported ones? Your edits will be lost."))return;
+ const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const j=await r.json();
+ if(!r.ok){alert(j.error);return}S=j;pcList=null;dirty=false;draw();document.getElementById("status").textContent="Imported"}
+async function fromPro(file){const buf=new Uint8Array(await file.arrayBuffer());let bin="";for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));
+ importFile("/api/import/pro",{name:file.name,data:btoa(bin)})}
+async function fromText(file){importFile("/api/import/text",{name:file.name,text:await file.text()})}
 function pcPanel(){const p=$("div",{class:"pcpanel"},$("div",{class:"shead"},$("b",{text:"Import from Planning Center"}),$("small",{text:"read only"}),
   $("button",{style:"margin-left:auto",onclick:()=>{pcList=null;pcMsg="";draw()}},"Close")));
  if(pcMsg)p.append($("div",{class:"none",text:pcMsg}));
@@ -247,7 +279,7 @@ function draw(){const m=document.getElementById("main");const y=m.scrollTop;m.in
  m.append($("div",{class:"crumb",text:"Song editor"}));
  m.append($("header",{},$("h2",{text:S.title}),
   $("div",{class:"seg"},...["1 Line","2 Line"].map(v=>$("button",{class:v===ver?"on":"",onclick:()=>{ver=v;draw()}},v))),
-  $("button",{onclick:pcFind},"Import from Planning Center"),
+  importMenu(),
   $("span",{class:"status",id:"status",text:dirty?"Unsaved changes":""}),$("button",{class:"primary",onclick:save},"Save")));
  m.append($("div",{class:"tabs"},$("span",{text:"Stems & routing"}),$("span",{text:"Arrange"}),$("span",{class:"on",text:"Lyrics"}),$("span",{text:"Custom tracks"})));
  if(pcList!==null)m.append(pcPanel());
