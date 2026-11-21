@@ -369,7 +369,17 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
             tapped = [x for x in one if x is not None]
             spill = runs_on and bool(tapped) and max(tapped) >= length - 1e-6
             # slides past the section's end (its length as set in the editor) or never tapped are left out
-            limit = length + ((nxt.src_end - nxt.src_start) if spill else 0.0) + float(extend.get(b.name, 0.0))
+            # a stretch (set in the editor) only runs on over the parts straight after it that have
+            # no lyrics of their own, so where this section goes straight into other lyrics it stops
+            more, room, last = float(extend.get(b.name, 0.0)), 0.0, (nxt if spill else p)
+            for q in placements[n + (2 if spill else 1):]:
+                if more <= 0 or abs(q.src_start - last.src_end) > 1e-6 or abs(q.dst_start - last.dst_end) > 1e-6:
+                    break
+                qb = block_at(q)[1]
+                if qb is not None and qb.slides.get("1 Line"):
+                    break
+                room, last = room + (q.src_end - q.src_start), q
+            limit = length + ((nxt.src_end - nxt.src_start) if spill else 0.0) + (min(more, room) if more > 0 else more)
             k = 0
             for off, t in zip(offs, b.slides.get(version) or []):
                 if t.strip():                  # empty slides aren't exported

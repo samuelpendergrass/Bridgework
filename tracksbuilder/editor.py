@@ -542,7 +542,7 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .smap{position:relative;flex:1;min-width:320px;max-width:900px;height:22px;background:var(--bg);border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .smap .sm{position:absolute;top:0;bottom:0;border-right:1px solid var(--panel);background:#2a2e35;cursor:pointer;overflow:hidden;white-space:nowrap;font-size:9px;line-height:22px;padding-left:3px;color:var(--dim)}
 .smap .sm.other{background:repeating-linear-gradient(135deg,#2a2e35 0 4px,#23262c 4px 8px)}.smap .sm.on{color:#fff;font-weight:600}.smap .sm:hover{outline:1px solid var(--text);outline-offset:-1px;z-index:1}
-.smap .smext{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,rgba(255,255,255,.35) 0 4px,transparent 4px 8px);pointer-events:none}
+.smap .smext{position:absolute;top:0;bottom:0;pointer-events:none}.songbar .sbext{position:absolute;top:0;bottom:0;pointer-events:none}.slidebar .ext{position:absolute;top:0;bottom:0;pointer-events:none}
 .smap .smh{position:absolute;top:0;bottom:0;width:12px;margin-left:-6px;cursor:ew-resize;z-index:2}.smap .smh::after{content:"";position:absolute;left:4px;top:3px;bottom:3px;width:4px;border-radius:2px;background:var(--text)}.smap .smh:hover::after{background:var(--accent)}
 .smap .smtap{position:absolute;bottom:0;height:3px;background:var(--text);pointer-events:none}
 .slidebar .sname{position:absolute;bottom:2px;margin-left:3px;font:600 9px -apple-system,sans-serif;color:var(--dim);pointer-events:none;white-space:nowrap}
@@ -762,6 +762,11 @@ function runOf(s,b){let a=S.sections.indexOf(s),z=a;
  return [S.sections[a].start,S.sections[z].end]}
 // extra bars a lyric section runs on past the end of its song section (set with Length)
 function extendOf(b){return ((S.text.timing||{}).extend||{})[b.name]||0}
+// the stretch after the time through that s is in: only over parts with no lyrics of their
+// own (it stops where the next lyrics start, so elsewhere it may be shorter or none)
+function extAt(s,b){const ex=extendOf(b);if(ex<=0)return ex;const z=runOf(s,b)[1],core=coreList();let room=0;
+ for(const x of S.sections){if(x.start<z-1e-6)continue;const m=block(S.text.mapping[x.index]);if(m&&core.includes(m))break;room=x.end-z}
+ return Math.min(ex,room)}
 function recEnd(b){return runOf(occOf(b),b)[1]+extendOf(b)}
 function spills(b){const end=runOf(occOf(b),b)[0]===occOf(b).start&&runOf(occOf(b),b)[1]>occOf(b).end+1e-6?occOf(b).end:Infinity;return blockTimes(b,"1 Line").some(t=>t!=null&&t>=end-1e-6)}
 // where song section s's copy of b's taps is measured from
@@ -845,15 +850,19 @@ function countIn(at,from,to){const n=S.numerator||4,spb=60/S.bpm;
 function seekTap(beats){const n=S.numerator||4;posBeats=Math.max(0,Math.round(beats/n)*n);
  if(playing&&!rec)play(posBeats);else tick()}
 // the whole song: every section, lyric sections in their group colour, a mark for each slide change
+// a stretched part: the section's colour in diagonal stripes with dark lines
+const stripes=c=>`background:repeating-linear-gradient(135deg,${c} 0 6px,rgba(0,0,0,.55) 6px 10px)`;
 function songBar(){const L=S.length||1;const bar=$("div",{class:"songbar",title:"Click to move the playhead here"});
  S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);const core=b&&(b.slides["1 Line"]||[]).some(t=>t.trim());
   bar.append($("div",{class:"sb"+(core?" core":""),style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;`+(core?`background:${secColor(b.name)}`:""),
    title:`${s.name} · bar ${Math.round(s.bar*100)/100}`+(b?` · ${b.name}`:" · no lyrics")},s.name))});
+ coreList().forEach(b=>S.sections.filter(s=>S.text.mapping[s.index]===b.name).forEach(s=>{const z=runOf(s,b)[1];if(!near(z,s.end))return;   // once, after the run
+  const ex=extAt(s,b);if(ex>0)bar.append($("div",{class:"sbext",style:`left:${100*z/L}%;width:${100*ex/L}%;${stripes(secColor(b.name))}`,title:`${b.name} runs on ${ex/(S.numerator||4)} bar(s)`}))}));
  bar.append($("div",{id:"songmarks"}),$("div",{class:"playhead",id:"songhead"}));
  bar.onclick=e=>{const r=bar.getBoundingClientRect();seekTap(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*L)};return bar}
 function drawSongMarks(){const box=document.getElementById("songmarks");if(!box)return;box.innerHTML="";const L=S.length||1;
  S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(!b||!coreList().includes(b))return;const base=occOf(b).start;
-  blockTimes(b,ver).forEach(t=>{if(t==null)return;const at=anchor(s,b)+(t-base);if(at<s.start-0.01||at>s.end+extendOf(b)+0.01)return;
+  blockTimes(b,ver).forEach(t=>{if(t==null)return;const at=anchor(s,b)+(t-base);if(at<s.start-0.01||at>s.end+(near(runOf(s,b)[1],s.end)?extAt(s,b):0)+0.01)return;
    box.append($("div",{class:"mk",style:`left:${100*at/L}%`}))})})}
 // under each lyric section: the time through the song it's tapped against (from a bar
 // before, for pickups), with bar lines, a mark per slide change and the reference
@@ -870,6 +879,7 @@ function slideBar(b){const [a,z,sec,end]=barSpan(b),n=S.numerator||4,W=z-a,pc=x=
   getBuf("ref:"+rc.file).then(buf=>drawLane(cv,buf,rc.offset||0,a*60/S.bpm,z*60/S.bpm,"rgba(224,168,79,.55)",false)).catch(()=>{})}
  for(let t=Math.ceil(a/n)*n;t<z-0.01;t+=n)box.append($("div",{class:"bl"+(t===sec.start?" down":""),style:`left:${pc(t)}%`},$("span",{text:String(Math.round(t/n)+1)})));
  S.sections.forEach(x=>{if(x.start>=a-1e-6&&x.start<z-1e-6)box.append($("div",{class:"sname",style:`left:${pc(x.start)}%`},x.name))});
+ if(end>baseEnd(b)+1e-6)box.append($("div",{class:"ext",style:`left:${pc(baseEnd(b))}%;width:${pc(end)-pc(baseEnd(b))}%;${stripes(secColor(b.name))};opacity:.45`}));
  box.append($("div",{class:"after",style:`left:${pc(end)}%`}),$("div",{class:"marks"}),$("div",{class:"playhead",style:"display:none"}));
  // drag the end to make the section longer or shorter (whole bars); slides past it are left out
  const lbl=$("span",{class:"endlbl"}),hd=$("div",{class:"endh",style:`left:${pc(end)}%`,title:"Drag to change where these lyrics end"},lbl);box.append(hd);
@@ -895,14 +905,14 @@ function drawSlideMarks(){const E=tapEntries();document.querySelectorAll(".slide
 function playingAt(beats){let s=S.sections.find(x=>beats>=x.start&&beats<x.end);if(!s)return null;
  let b=block(S.text.mapping[s.index]);
  if(!b||!coreList().includes(b)){const i=S.sections.indexOf(s);                       // in the bars a section before runs on into?
-  for(let k=i-1;k>=0;k--){const p=S.sections[k],pb=block(S.text.mapping[p.index]);if(pb&&coreList().includes(pb)){if(beats<p.end+extendOf(pb)){s=p;b=pb}break}}}
+  for(let k=i-1;k>=0;k--){const p=S.sections[k],pb=block(S.text.mapping[p.index]);if(pb&&coreList().includes(pb)){if(beats<runOf(p,pb)[1]+extAt(p,pb)){s=p;b=pb}break}}}
  if(!b||!coreList().includes(b))return {s,b:null,local:null};
  return {s,b,local:beats-anchor(s,b)+occOf(b).start}}
 let nowKey="";
 function moveSlideHeads(beats){const at=playingAt(beats);
  document.querySelectorAll(".slidebar[data-b]").forEach(box=>{const b=block(box.dataset.b);if(!b)return;const [a,z]=barSpan(b);
   let t=null;const n=S.numerator||4,base=occOf(b).start;
-  for(const o of occurrences(b))if(beats>=o.start-n&&beats<o.end+extendOf(b)){t=beats-anchor(o,b)+base;if(beats>=o.start)break}
+  for(const o of occurrences(b))if(beats>=o.start-n&&beats<Math.max(o.end,runOf(o,b)[1]+extAt(o,b))){t=beats-anchor(o,b)+base;if(beats>=o.start)break}
   const h=box.querySelector(".playhead"),on=t!=null&&t>=a&&t<=z&&(playing||beats>0);h.style.display=on?"":"none";if(on)h.style.left=(100*(t-a)/(z-a))+"%"});
  // the slide showing now (by time, not while recording: then the taps are highlighted)
  let key="";if(at&&at.b&&playing){const times=blockTimes(at.b,ver);let i=-1;times.forEach((t,k)=>{if(t!=null&&t<=at.local+1e-6)i=k});key=at.b.name+"|"+i+"|"+at.s.index}
@@ -964,7 +974,7 @@ function songMap(b){const L=S.length||1,map=$("div",{class:"smap"});
   map.append($("div",{class:"smtap",style:`left:${100*occ0.start/L}%;width:${100*(secEnd(b)-occ0.start)/L}%`,title:"Tapped here"}));
   // drag the end of the stretch across the parts after it: the slides carry on into them
   const n=S.numerator||4,base=baseEnd(b),ends=[...new Set(S.sections.map(x=>x.end))].filter(e=>e>=occ0.start+n);
-  const ov=$("div",{class:"smext",style:`left:${100*base/L}%;width:${100*Math.max(0,extendOf(b))/L}%`});
+  const ov=$("div",{class:"smext",style:`left:${100*base/L}%;width:${100*Math.max(0,extendOf(b))/L}%;${stripes(secColor(b.name))}`});
   const h=$("div",{class:"smh",style:`left:${100*secEnd(b)/L}%`,title:"Drag to stretch these lyrics across the parts after them (the slides carry on into them)"});
   h.onmousedown=ev=>{ev.preventDefault();ev.stopPropagation();const r=map.getBoundingClientRect();dragging=b.name;
    const move=m=>{const x=L*(m.clientX-r.left)/r.width;const e=ends.reduce((p,c)=>Math.abs(c-x)<Math.abs(p-x)?c:p,ends[0]);

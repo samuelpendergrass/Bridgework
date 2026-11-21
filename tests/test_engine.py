@@ -632,3 +632,18 @@ def test_two_line_follows_position_when_a_line_repeats():
     one = ["All hail", "King Jesus", "All hail", "King Jesus", "Forever"]
     b = lt.Block("BRIDGE", one, {"1 Line": one, "2 Line": ["All hail\nKing Jesus", "All hail\nKing Jesus", "Forever"]})
     assert lt.two_line_offsets(b, [0, 4, 8, 12, 16]) == [0, 8, 16]
+
+
+def test_a_stretch_stops_where_other_lyrics_start():
+    from tracksbuilder import song_import as si, lyric_text as lt
+    # Bridge, Refrain (no lyrics), Chorus, Bridge again straight into the Chorus
+    secs = [si.Section("Bridge", 0), si.Section("Refrain", 16), si.Section("Chorus", 24), si.Section("Bridge", 40),
+            si.Section("Chorus", 56), si.Section("", 72)]
+    song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=72)
+    br = lt.Block("BRIDGE", list("abc"), lt.default_slides(list("abc")))
+    ch = lt.Block("CHORUS", ["x"], lt.default_slides(["x"]))
+    text = lt.LyricText("t", [br, ch], {"0": "BRIDGE", "1": None, "2": "CHORUS", "3": "BRIDGE", "4": "CHORUS"}, True,
+                        {"blocks": {"BRIDGE": {"offsets": [0, 8, 18], "section": "0"}, "CHORUS": {"offsets": [0], "section": "2"}},
+                         "extend": {"BRIDGE": 8}})
+    got = [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "1 Line") if s.text]
+    assert got == [(0.25, "a"), (8, "b"), (18, "c"), (24, "x"), (40, "a"), (48, "b"), (56, "x")]   # no 'c' at the second Bridge
