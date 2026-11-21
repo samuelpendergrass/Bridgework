@@ -89,6 +89,12 @@ def item_parts(x) -> Tuple[str, Optional[int], Optional[int]]:
     return str(x), None, None
 
 
+def item_bars(x) -> Optional[int]:
+    """How many bars of the section a block plays when it has been shortened by hand."""
+    v = x.get("bars") if isinstance(x, dict) else None
+    return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else None
+
+
 def wants_audio_guide(x) -> bool:
     """A block with its audio chosen by hand keeps the Guide of its own section, unless it says otherwise."""
     return bool(isinstance(x, dict) and x.get("guide"))
@@ -123,6 +129,8 @@ def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
     raw = [x for x in sequence if not is_count_in(item_parts(x)[0])]
     for x, (wanted, _, lyr), j, k in zip(raw, items, picks, own):
         _, a, b = body[j]
+        if item_bars(x):
+            b = min(b, a + item_bars(x) * song.numerator)       # a shortened section plays its first bars
         guide = (body[k][1], body[k][2]) if j != k and not wants_audio_guide(x) else None
         out.append(Placement(wanted, a, b, t, guide=guide, lyric_src=lyr if isinstance(lyr, int) else None))
         t += b - a

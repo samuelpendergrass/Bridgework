@@ -209,6 +209,8 @@ def clean_arrangements(items, imported: str = "") -> list:
                         item[k] = v
                 if x.get("guide") is True and "audio" in item:      # use the audio's own Guide too
                     item["guide"] = True
+                if isinstance(x.get("bars"), int) and not isinstance(x.get("bars"), bool) and 0 < x["bars"] <= 200:
+                    item["bars"] = x["bars"]                         # a shortened section
                 if nm:
                     seq.append(item if len(item) > 1 else nm)
             elif str(x).strip():
@@ -723,6 +725,8 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .alyr span.early{color:var(--accent)}.alyr span.pin{color:#e0a84f}button.del[disabled]{opacity:.4}
 .ablock.cut{border-left:2px dashed var(--accent)}
 .ablock .x{position:absolute;top:1px;right:2px;border:0;background:none;color:#fff;padding:0 4px;display:none;font-size:13px}.ablock:hover .x{display:block}
+.ablock .rz{position:absolute;right:0;top:0;bottom:0;width:9px;cursor:ew-resize}.ablock:hover .rz{background:rgba(255,255,255,.35)}
+.rzhint{position:fixed;z-index:50;background:#111;color:#fff;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:12px;pointer-events:none}
 .ablock.dropb{box-shadow:-5px 0 0 var(--accent)}.ablock.dropon{outline:3px dashed #fff;outline-offset:-3px}.arrtools button.on{background:#2f6b3a;border-color:#2f6b3a}
 .alyrlbl{margin:8px 0 2px}.alyr{display:flex;gap:3px}.alyr span{flex:1 1 0;min-width:0;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
 .atrans{display:flex;align-items:center;gap:12px;margin:0 0 12px}.atrans button.on{background:#2f6b3a;border-color:#2f6b3a}.atrans .lbl{font-family:ui-monospace,Menlo,monospace;min-width:92px}
@@ -1498,7 +1502,7 @@ let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs
 let ap=null, apP=0, apBusy=false, apSel=0;
 const bn=x=>typeof x==="string"?x:x.name;
 const asObj=x=>typeof x==="string"?{name:x}:{...x};
-function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;return Object.keys(r).length>1?r:r.name}
+function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.bars)r.bars=o.bars;return Object.keys(r).length>1?r:r.name}
 const selList=()=>[...bsel].sort((x,y)=>x-y);
 function setSel(list){bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
@@ -1567,6 +1571,20 @@ function guideOwn(){const a=curArr();const l=selList().filter(i=>asObj(a.sequenc
 function toggleGuide(){const a=curArr();const on=!guideOwn();selList().forEach(i=>{const o=asObj(a.sequence[i]);if(o.audio==null)return;if(on)o.guide=true;else delete o.guide;a.sequence[i]=tidyBlock(o)});markArr()}
 function setLabel(t){const a=curArr();const i=selList()[0];t=t.trim();if(i==null||!t)return;const o=asObj(a.sequence[i]);
  if(o.audio==null&&srcOf(i)!=null)o.audio=srcOf(i);o.name=t;a.sequence[i]=tidyBlock(o);markArr()}
+// drag a part's right edge: left cuts it in half (again for a quarter), right repeats it (a trimmed part goes back to full length first)
+function rzStart(e,i,el){e.preventDefault();e.stopPropagation();const a=curArr();if(isRO(a))return;const b=arrBody()[i];if(!b)return;
+ const N=S.numerator||4,cur=Math.round((b.end-b.start)/N),sec=S.sections.find(s=>s.index===b.index),full=sec?sec.bars:cur;
+ const x0=e.clientX,w=el.getBoundingClientRect().width;el.draggable=false;let act=null;
+ const hint=$("div",{class:"rzhint"});document.body.append(hint);
+ const calc=f=>{if(f<=-0.3){const n=Math.max(1,Math.floor(cur/(f<=-0.65?4:2)));return n<cur?{trim:n,text:"cut to "+n+(n===1?" bar":" bars")}:null}
+  if(f>=0.3){if(cur<full)return {trim:null,text:"back to the full "+full+" bars"};const c=1+Math.floor((f-0.3)/0.8);return {copies:c,text:c===1?"repeat it once":"repeat it "+c+" times"}}return null};
+ const mv=ev=>{act=calc((ev.clientX-x0)/w);hint.textContent=act?act.text:"";hint.style.display=act?"":"none";hint.style.left=ev.clientX+12+"px";hint.style.top=ev.clientY+12+"px"};
+ const up=()=>{window.removeEventListener("mousemove",mv);window.removeEventListener("mouseup",up);hint.remove();el.draggable=true;if(!act)return;
+  const o=asObj(a.sequence[i]);
+  if(act.copies){const c=JSON.parse(JSON.stringify(a.sequence[i]));for(let k=0;k<act.copies;k++)a.sequence.splice(i+1,0,JSON.parse(JSON.stringify(c)));setSel([i])}
+  else{if(act.trim==null||act.trim>=full)delete o.bars;else o.bars=act.trim;a.sequence[i]=tidyBlock(o);setSel([i])}
+  markArr()};
+ window.addEventListener("mousemove",mv);window.addEventListener("mouseup",up)}
 function fmtTime(beats){const s=Math.round(beats*60/S.bpm);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
 // ---- playing the arrangement ----
 function apTime(){return ap?ap.p0+(AC.currentTime-ap.at)*S.bpm/60:apP}
@@ -1677,7 +1695,8 @@ function drawArrange(m){arrInit();arrRelayout();
     draw()},
    ondragstart:e=>{if(!bsel.has(i)){setSel([i]);el.classList.add("sel")}dragData={copy:e.altKey};e.dataTransfer.effectAllowed="copyMove";e.dataTransfer.setData("text/plain",n)},ondragend:()=>{dragData=null;clearDrop()}},
    $("span",{text:n}),$("small",{text:bars(i)+" bars"+(from?" · "+from:"")+(o.audio!=null?" · ♪":"")+(o.lyrics===-1?" · no lyrics":"")}),
-   ...(ro?[]:[$("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();setSel([i]);seqRemoveSel()}},"×")]));
+   ...(ro?[]:[$("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();setSel([i]);seqRemoveSel()}},"×"),
+    $("div",{class:"rz",title:"Drag left to cut it in half, right to repeat it",onmousedown:e=>rzStart(e,i,el)})]));
   row.append(el);
   const li=b?b.lyrics:-1,ln=li>=0&&S.text?S.text.mapping[String(li)]:null;
   const early=cut&&ln&&ra;
@@ -1688,7 +1707,7 @@ function drawArrange(m){arrInit();arrRelayout();
   ondragleave:e=>{if(!strip.contains(e.relatedTarget))clearDrop()},
   ondrop:e=>{e.preventDefault();if(ro)return;const d=dragData;const on=dropOn(row,e);dragData=null;clearDrop();if(!d)return;const at=dropIndex(row,e.clientX);
    if(on!=null)dropOnto(on,d);else if(d.add)seqInsert(at,d.pal);else seqMoveSel(at,d.copy||e.altKey)}},row,$("div",{class:"alyrlbl lbl",text:"Guide · switches 1 bar early at each cut"+(ra?" · lyrics show "+nb(ra)+" early (set on the Lyrics tab)":"")}),gd);
- main.append($("div",{class:"lbl",style:"margin-top:4px",text:ro?"Arrangement":"Arrangement · click, ⌘-click or ⇧-click to select · drag to move · ⌥-drag to copy · drop a part onto another to give it that audio · Delete removes the selection"}),strip);
+ main.append($("div",{class:"lbl",style:"margin-top:4px",text:ro?"Arrangement":"Arrangement · click, ⌘-click or ⇧-click to select · drag to move · ⌥-drag to copy · drop a part onto another to give it that audio · drag a part's right edge left to cut it in half, right to repeat it · Delete removes the selection"}),strip);
  if(L&&L.error)main.append($("div",{class:"warnbox",text:L.error}));
  else if(arrLayout&&arrLayout.error&&!L)main.append($("div",{class:"warnbox",text:arrLayout.error}));
  else if(body.length)main.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut; ♪ marks audio taken from another section). Where it cuts, the Guide switches a bar early and lyric slides show a beat or two early, so everyone is ready."}));
