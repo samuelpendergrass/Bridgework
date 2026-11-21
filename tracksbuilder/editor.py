@@ -539,8 +539,15 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .slidebar .endh{position:absolute;top:0;bottom:0;width:12px;margin-left:-6px;cursor:ew-resize;z-index:2}.slidebar .endh::after{content:"";position:absolute;left:4px;top:8px;bottom:8px;width:4px;border-radius:2px;background:var(--text);opacity:.7}
 .slidebar .endh:hover::after{opacity:1;background:var(--accent)}.slidebar .endlbl{position:absolute;right:12px;bottom:2px;font:600 10px ui-monospace,Menlo,monospace;color:var(--dim);white-space:nowrap}
 .slidebar .smk.out{opacity:.35}.rows .r.out textarea{opacity:.45}.rows .r.out .t{text-decoration:line-through}.tile.out{opacity:.35}
+.smap{position:relative;flex:1;min-width:320px;max-width:900px;height:22px;background:var(--bg);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.smap .sm{position:absolute;top:0;bottom:0;border-right:1px solid var(--panel);background:#2a2e35;cursor:pointer;overflow:hidden;white-space:nowrap;font-size:9px;line-height:22px;padding-left:3px;color:var(--dim)}
+.smap .sm.other{background:repeating-linear-gradient(135deg,#2a2e35 0 4px,#23262c 4px 8px)}.smap .sm.on{color:#fff;font-weight:600}.smap .sm:hover{outline:1px solid var(--text);outline-offset:-1px;z-index:1}
+.smap .smext{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,rgba(255,255,255,.35) 0 4px,transparent 4px 8px);pointer-events:none}
+.smap .smtap{position:absolute;bottom:0;height:3px;background:var(--text);pointer-events:none}
+.slidebar .sname{position:absolute;bottom:2px;margin-left:3px;font:600 9px -apple-system,sans-serif;color:var(--dim);pointer-events:none;white-space:nowrap}
+.rows .r .send{display:none;flex:none;width:96px;margin-left:4px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;font-size:11px;padding:2px}.rows .r.out .send{display:inline-block}
 .lenbox{display:inline-flex;align-items:center;gap:5px;margin-right:12px}.lenbox .nb{padding:1px 0;width:24px}.lenbox b{font-size:12px;font-variant-numeric:tabular-nums}
-.links{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-4px 0 10px 20px}
+.links{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:-4px 0 10px 20px}
 .lchip{display:inline-flex;align-items:center;gap:4px;background:var(--panel2);border:1px solid var(--line);border-left-width:4px;border-radius:7px;padding:2px 4px 2px 8px;font-size:12px}
 .lchip button{border:0;background:none;color:var(--dim);padding:0 4px;font-size:11px}.lchip button:hover{color:var(--text)}
 .rows .r .cut{flex:none;width:26px;border:0;background:none;color:var(--dim);padding:4px 0 0;font-size:12px;visibility:hidden}.rows .r:hover .cut{visibility:visible}.rows .r .cut:hover{color:var(--accent)}
@@ -619,7 +626,10 @@ function editorRow(b,i){const sl=b.slides[ver];
   onclick:()=>select(b,i)},"—");
  const cut=i>0?$("button",{class:"cut",title:"Start a new lyric section with this slide (and the ones after it)",onclick:()=>splitAt(b,i)},"✂"):
   $("button",{class:"cut",title:"Join these slides onto the end of the lyric section above",onclick:()=>joinUp(b)},"⤒");
- return $("div",{class:"r","data-b":b.name,"data-i":i},badge,ta,cut)}
+ const send=$("select",{class:"send",title:"Send this slide, and the ones after it, to another lyric section",onchange:e=>{const v=e.target.value;e.target.value="";
+   if(v==="__new")splitAt(b,i);else if(v)sendTo(b,i,block(v))}},
+  $("option",{value:"",text:"Send to…"}),...S.text.blocks.filter(x=>x!==b).map(x=>$("option",{value:x.name,text:x.name})),$("option",{value:"__new",text:"New section…"}));
+ return $("div",{class:"r","data-b":b.name,"data-i":i},badge,ta,send,cut)}
 function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver];
  const tiles=$("div",{class:"tiles"});sl.forEach((_,i)=>tiles.append(tile(b,i)));
  if(!sl.length)tiles.append($("div",{class:"none",text:"No slides"}));
@@ -809,13 +819,16 @@ function drawSongMarks(){const box=document.getElementById("songmarks");if(!box)
 function baseEnd(b){const sec=occOf(b);return spills(b)?runOf(sec,b)[1]:sec.end}
 function secEnd(b){return baseEnd(b)+extendOf(b)}
 let dragging=null;
-function barSpan(b){const sec=occOf(b),n=S.numerator||4,end=secEnd(b);return [Math.max(0,sec.start-n),Math.max(end,Math.min(S.length,end+2*n)),sec,end]}
+function barSpan(b){const sec=occOf(b),n=S.numerator||4,end=secEnd(b);let room=end+2*n;
+ for(const x of S.sections){if(x.end<=end+1e-6||x.start<baseEnd(b)-1e-6)continue;const m=S.text.mapping[x.index];if(m&&m!==b.name)break;room=Math.max(room,Math.min(x.end,end+16*n))}
+ return [Math.max(0,sec.start-n),Math.max(end,Math.min(S.length,room)),sec,end]}
 function slideBar(b){const [a,z,sec,end]=barSpan(b),n=S.numerator||4,W=z-a,pc=x=>100*(x-a)/W;
  const box=$("div",{class:"slidebar","data-b":b.name,"data-z":z,title:"Click to move the playhead here"});
  if(sec.start>a)box.append($("div",{class:"lead",style:`width:${pc(sec.start)}%`}));
  const rc=refChoice();if(rc.file){const cv=$("canvas",{width:1200,height:46,class:"wave"});box.append(cv);
   getBuf("ref:"+rc.file).then(buf=>drawLane(cv,buf,rc.offset||0,a*60/S.bpm,z*60/S.bpm,"rgba(224,168,79,.55)",false)).catch(()=>{})}
  for(let t=Math.ceil(a/n)*n;t<z-0.01;t+=n)box.append($("div",{class:"bl"+(t===sec.start?" down":""),style:`left:${pc(t)}%`},$("span",{text:String(Math.round(t/n)+1)})));
+ S.sections.forEach(x=>{if(x.start>=a-1e-6&&x.start<z-1e-6)box.append($("div",{class:"sname",style:`left:${pc(x.start)}%`},x.name))});
  box.append($("div",{class:"after",style:`left:${pc(end)}%`}),$("div",{class:"marks"}),$("div",{class:"playhead",style:"display:none"}));
  // drag the end to make the section longer or shorter (whole bars); slides past it are left out
  const lbl=$("span",{class:"endlbl"}),hd=$("div",{class:"endh",style:`left:${pc(end)}%`,title:"Drag to change where these lyrics end"},lbl);box.append(hd);
@@ -888,23 +901,44 @@ function relink(fn){const keep={};coreList().forEach(b=>keep[b.name]=occOf(b));f
   if(i<0){i=0;const d=o[0].start-was.start;tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null)taps[e.key]+=d});for(const k in two[b.name]||{})two[b.name][k]+=d}
   occ[b.name]=i});storeTaps();mark();draw()}
 function linkRow(b){const linked=S.sections.filter(s=>S.text.mapping[s.index]===b.name);
- const pick=$("select",{class:"occ",title:"Play these lyrics at another part of the song",onchange:e=>{const k=e.target.value;if(k==="")return;relink(()=>{S.text.mapping[k]=b.name})}},
-  $("option",{value:"",text:"+ Link to a song section…"}),
-  ...S.sections.filter(s=>S.text.mapping[s.index]!==b.name).map(s=>{const cur=S.text.mapping[s.index];
-   return $("option",{value:s.index,text:`${s.name} · bar ${barOf(s)}`+(cur?` (now ${cur})`:" (no lyrics)")})}));
- const n=S.numerator||4,occ0=linked.length?occOf(b):null;
- const len=occ0&&coreList().includes(b)?$("span",{class:"lenbox",title:"How long these lyrics run. Drag the end of the bar under the slides to change it."},
+ const n=S.numerator||4,occ0=linked.length&&coreList().includes(b)?occOf(b):null;
+ const len=occ0?$("span",{class:"lenbox",title:"How long these lyrics run. Drag the end of the bar under the slides to change it."},
   $("span",{class:"lbl",text:"Length"}),$("b",{text:`${Math.round((secEnd(b)-occ0.start)/n*100)/100} bars`}),
   extendOf(b)?$("span",{class:"lbl",text:`(${extendOf(b)>0?"+":"−"}${Math.abs(extendOf(b))/n} ${extendOf(b)>0?"past":"before the end of"} ${occ0.name})`}):"",
   extendOf(b)?$("button",{class:"mini",title:"Back to the song section's own length",onclick:()=>{delete S.text.timing.extend[b.name];storeTaps();mark();draw()}},"Reset"):""):"";
- return $("div",{class:"links"},len,$("span",{class:"lbl",text:"Plays at"}),
-  ...linked.map(s=>$("span",{class:"lchip",style:`border-left-color:${secColor(s.name)}`},`${s.name} · bar ${barOf(s)}`,
-   $("button",{title:"Don't play these lyrics here",onclick:()=>relink(()=>{S.text.mapping[s.index]=null})},"✕"))),
-  linked.length?"":$("span",{class:"lbl",text:"nowhere yet"}),pick)}
+ return $("div",{class:"links"},len,$("span",{class:"lbl",text:"Plays at"}),songMap(b),
+  $("span",{class:"lbl",text:linked.length?`${linked.length}×`:"nowhere yet"}))}
+// the whole song in a strip: click a part to play these lyrics there (or not); shift-click
+// links every part from the last one linked before it
+function songMap(b){const L=S.length||1,map=$("div",{class:"smap"});
+ const occ0=coreList().includes(b)?occOf(b):null;
+ S.sections.forEach((s,i)=>{const cur=S.text.mapping[s.index],mine=cur===b.name;
+  const seg=$("div",{class:"sm"+(mine?" on":"")+(cur&&!mine?" other":""),style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;`+(mine?`background:${secColor(b.name)}`:""),
+   title:`${s.name} · bar ${barOf(s)} · `+(mine?"plays these lyrics: click to take them off":cur?`plays ${cur}: click to play these instead`:"no lyrics: click to play these here")+" (shift-click links everything from the last linked part up to here)"},
+   $("span",{text:s.name}));
+  seg.onclick=ev=>relink(()=>{if(ev.shiftKey&&!mine){let k=i-1;while(k>=0&&S.text.mapping[S.sections[k].index]!==b.name)k--;
+    for(let j=Math.max(0,k+1);j<=i;j++)S.text.mapping[S.sections[j].index]=b.name}else S.text.mapping[s.index]=mine?null:b.name});
+  map.append(seg)});
+ if(occ0){if(extendOf(b)>0)map.append($("div",{class:"smext",style:`left:${100*baseEnd(b)/L}%;width:${100*extendOf(b)/L}%`,title:"Runs on past its section"}));
+  map.append($("div",{class:"smtap",style:`left:${100*occ0.start/L}%;width:${100*(secEnd(b)-occ0.start)/L}%`,title:"Tapped here"}))}
+ return map}
 // the 2-line slides that go with 1-line slides [a, z): the ones whose first line is among them
 function twoFor(b,a,z){const one=(b.slides["1 Line"]||[]).map(norm),first=t=>norm(t.split("\n")[0]);
  const inside=new Set(one.slice(a,z));const out=(b.slides["2 Line"]||[]).filter(t=>inside.has(first(t)));
  if(out.length)return out;const sl=(b.slides["1 Line"]||[]).slice(a,z),p=[];for(let i=0;i<sl.length;i+=2)p.push(sl.slice(i,i+2).join("\n"));return p}
+function sendTo(b,i,t){if(!t)return;if(ver!=="1 Line"){alert("Send slides on 1 Line.");return}
+ const one=b.slides["1 Line"]||[],moving=one.slice(i);if(!moving.length)return;
+ const ta=(occurrences(t)[0]||{}).start,ba=(occurrences(b)[0]||{}).start;const ahead=ta==null||ba==null||ta>ba;   // later in the song: they go first
+ if(!confirm(`Move ${moving.filter(x=>x.trim()).length} slide(s) to the ${ahead?"start":"end"} of ${t.name}?`))return;
+ const keep=one.slice(0,i).filter(x=>x.trim()).length,m=moving.filter(x=>x.trim()).length;
+ Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":")&&+k.slice(b.name.length+1)>=keep)delete taps[k]});
+ if(ahead){const tk=Object.keys(taps).filter(k=>k.startsWith(t.name+":")).map(k=>[+k.slice(t.name.length+1),taps[k]]);
+  tk.forEach(([k])=>delete taps[t.name+":"+k]);tk.forEach(([k,v])=>taps[t.name+":"+(k+m)]=v)}
+ const mv2=twoFor(b,i,one.length),rest2=twoFor(b,0,i),t2=t.slides["2 Line"]||[];
+ t.slides["1 Line"]=ahead?[...moving,...(t.slides["1 Line"]||[])]:[...(t.slides["1 Line"]||[]),...moving];
+ t.slides["2 Line"]=ahead?[...mv2,...t2]:[...t2,...mv2];
+ b.slides={"1 Line":one.slice(0,i),"2 Line":rest2};delete two[b.name];delete two[t.name];
+ b.lines=b.slides["1 Line"].filter(x=>x.trim());t.lines=t.slides["1 Line"].filter(x=>x.trim());storeTaps();mark();draw()}
 function splitAt(b,i){const one=b.slides["1 Line"]||[];if(ver!=="1 Line"){alert("Split on 1 Line: switch to 1 Line and use ✂ on the slide that starts the new section.");return}
  if(i<=0||i>=one.length)return;
  // suggest the next song section after this one that has no lyrics yet (e.g. REFRAIN after the BRIDGE)
