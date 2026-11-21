@@ -95,7 +95,7 @@ def _lyric_clips(song, placements, arrangement, out: Path, quiet: bool = False) 
     if not versions:
         from . import lyric_text, pro_build
         text = lyric_text.load(song)
-        arr_name = arrangement or "Song"
+        arr_name = arrangement or pro_build.imported_name(song)
         st = {ver: lyric_text.steps(song, text, placements, ver) if text else None for ver in ("1 Line", "2 Line")}
         if text and all(st.values()):
             for ver in ("1 Line", "2 Line"):

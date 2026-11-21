@@ -346,15 +346,22 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
     return encode(out)
 
 
+def imported_name(song: si.Song) -> str:
+    """The arrangement name for the song as imported (straight through): the
+    MultiTracks folder's name, e.g. "Center (Live)-Church Moments-Ab-66.00bpm"."""
+    return Path(song.folder).name
+
+
 def export_song(song: si.Song, library: Path, sequences: Sequence[Tuple[str, Sequence[str]]] = (),
                 select: str = "") -> Tuple[Path, List[str]]:
-    """Write <song>/Tracks Builder/<title>.pro: both versions, a "Song" arrangement
+    """Write <song>/Tracks Builder/<title>.pro: both versions, an arrangement named after
+    the MultiTracks folder
     (the song in its own order) and one per (name, section order) given."""
     from . import arrange
     text = lt.load(song)
     if not text:
         raise ValueError("this song has no lyrics yet")
-    arrs = [arrangement_for(song, text, si.straight_through(song), "Song")]
+    arrs = [arrangement_for(song, text, si.straight_through(song), imported_name(song))]
     notes = []
     for name, seq in sequences:
         try:

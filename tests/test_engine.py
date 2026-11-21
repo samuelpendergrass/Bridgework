@@ -694,3 +694,27 @@ def test_pro_arrangements_are_named_1l_and_2l():
     assert pb.arrangement_label("Gateway", "1 Line") == "Gateway 1L"
     assert pb.arrangement_label("Gateway 2 Line") == "Gateway 2L"
     assert pb.arrangement_label("Song 1L") == "Song 1L"
+
+
+def test_arrangements_saved_with_the_song_are_cleaned_and_laid_out():
+    from tracksbuilder import editor
+    got = editor.clean_arrangements([{"name": "  Gateway   edit ", "sequence": ["Intro", " ", "Chorus "]}])
+    assert got == [{"name": "Gateway edit", "sequence": ["Intro", "Chorus"]}]
+    folder = "Center (Live)-Church Moments-Ab-66.00bpm"
+    for bad in ([{"name": ""}], [{"name": "a/b"}], [{"name": "X"}, {"name": "x"}]):
+        with pytest.raises(ValueError):
+            editor.clean_arrangements(bad, folder)
+    with pytest.raises(ValueError):                       # the song as imported is named after its folder
+        editor.clean_arrangements([{"name": "center (live)-church moments-ab-66.00bpm"}], folder)
+    assert editor.clean_arrangements([{"name": "Song"}], folder)[0]["name"] == "Song"
+    from tracksbuilder import pro_build
+    assert pro_build.imported_name(si.Song(Path("Library") / folder, "Center", "Ab", 66, 4, [], [])) == folder
+    names = ["Intro", "Verse 1", "Chorus", "Bridge", "Chorus"]
+    secs = [si.Section("Count In", 0)] + [si.Section(n, 8 + 32 * i) for i, n in enumerate(names)] + [si.Section("", 168)]
+    song = si.Song(Path("x"), "S", "C", 120, 4, [], secs, length=176)
+    lay = editor.arrangement_layout(song, ["Intro", "Chorus", "Chorus", "Bridge"])
+    assert [b["name"] for b in lay["blocks"]] == ["Count In", "Intro", "Chorus", "Chorus", "Bridge"]
+    assert lay["blocks"][0]["count_in"] and lay["beats"] == 8 + 4 * 32
+    assert [b["index"] for b in lay["blocks"][1:]] == [1, 3, 3, 4]      # source sections used
+    assert lay["cuts"] == 2
+    assert editor.arrangement_layout(song, []) == {"blocks": [], "cuts": 0, "beats": 0.0}

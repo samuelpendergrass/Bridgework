@@ -105,20 +105,31 @@ python3 -m tracksbuilder song-editor "Library/<song folder>"
 ```
 
 `song-editor` (or `lyrics-editor`) opens one song in the song editor in the browser
-(Stems & routing, Lyrics)
+(Stems & routing, Lyrics, Arrangements)
 (this Mac only). Import from any of the song's Planning Center arrangements,
 change which lyrics each section uses, and edit the slides for the 1 Line and
 2 Line versions: Option-Return splits a slide at the cursor, Delete at the
 start of a slide joins it to the one before (as in ProPresenter). Lyrics are
 saved with the song and reused by every arrangement and service. **Export to
-ProPresenter** writes `Tracks Builder/<song>.pro` with both versions in one file
-("<arrangement> 1L" and "<arrangement> 2L" arrangements for the song and each Planning Center arrangement); saved edits
+ProPresenter** writes `Tracks Builder/<song>.pro` with both versions in one file:
+"<arrangement> 1L" and "<arrangement> 2L" for the song as imported (named after
+the MultiTracks folder, e.g. "Center (Live)-Church Moments-Ab-66.00bpm 1L") and
+for each arrangement on the Arrangements tab, and nothing else; saved edits
 are kept if a plan import runs again (unless `--force`). Saving the lyrics (⌘S)
 also writes the timing straight into the song's newest set (`<Song>.als` or the
 highest `<Song> vN.als`): only the clips on its "Lyrics 1 Line / 2 Line +LYRICS"
 tracks are replaced, and the .pro next to it is rewritten to match. Play on the
 Lyrics tab uses the reference recording when the song has one, otherwise all the
 full stems.
+
+The **Arrangements** tab keeps arrangements with the song (in
+`Tracks Builder/settings.json`): click or drag the song's sections into a strip,
+drag to reorder, ⌥-drag to copy, Delete to remove. Each part shows where it comes
+from in the song and which lyrics it plays; cuts are marked, with the bar count
+and length. Planning Center arrangements can be copied in to change them (read
+only, as always). **Save & build** writes `<Song> - <Arrangement> vN.als` and its
+.pro. The ProPresenter file mirrors this tab: a Planning Center arrangement is
+only in it once it's copied in here.
 
 ## Tests
 
