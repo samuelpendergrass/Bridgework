@@ -736,7 +736,10 @@ async function play(fromBeats,clickTo){stop();await loadAudio();const off=Math.m
  const bufs=[];if(mix&&mixKey)bufs.push([mix,off]);
  chosen.filter(f=>f.startsWith("ref:")).forEach(f=>bufs.push([refBuf[f],off+refOff()]));
  const srcs=bufs.map(([b,o])=>{const s=AC.createBufferSource();s.buffer=b;s.connect(out);if(o>=0)s.start(at,o);else s.start(at-o,0);return s});
- playing={srcs,at,offset:off};tick();refreshTaps()}
+ playing={srcs,at,offset:off};
+ // when the audio runs out by itself (end of the song), stop for real so Play doesn't stay green
+ if(srcs[0])srcs[0].onended=()=>{if(playing&&playing.srcs===srcs){if(rec&&!rec.ending)endSection(false);else{stop();if(posBeats>=S.length-0.5){posBeats=0;tick()}}}};
+ tick();refreshTaps()}
 let clicks=[];
 function stop(){clicks.forEach(o=>{try{o.stop()}catch(e){}});clicks=[];if(playing){posBeats=beatsNow();playing.srcs.forEach(s=>{try{s.stop()}catch(e){}});playing=null;refreshTaps();moveSlideHeads(posBeats)}}
 function tick(){const el=document.getElementById("pos");const b=beatsNow();if(el)el.textContent=fmt(Math.floor(b*2)/2);
