@@ -1,0 +1,280 @@
+"""Write a ProPresenter presentation from a song's lyrics text.
+
+One .pro holds both versions: every lyric section appears twice, as a 1-line
+group ("VERSE 1") and a 2-line group ("VERSE 1 (2 Line)"), plus a Blank group.
+Arrangements pick the groups in order: "<name> 1 Line" uses the 1-line groups,
+"<name> 2 Line" the 2-line groups.
+
+Slides are copies of a style slide from an existing presentation (font, size,
+position, colour), with the words replaced. The style comes from a 1-line and a
+2-line .pro: `Tracks/Template/ProPresenter Style (1 Line).pro` and
+`(2 Line).pro` if they exist, otherwise the first song in the Library that has
+"(1 Line)" and "(2 Line)" presentations.
+"""
+from __future__ import annotations
+
+import re
+import uuid as uuidlib
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence, Tuple
+
+from . import lyric_text as lt
+from . import song_import as si
+from .arrange import normalize
+from .pro_write import _UUID, _uuid_msg, _uuid_of, encode
+from .propresenter import parse_presentation
+from .protobuf import first, parse, try_parse
+
+BLANK = "Blank"
+TWO = " (2 Line)"
+
+
+def _new_uuid() -> str:
+    return str(uuidlib.uuid4()).upper()
+
+
+# --- RTF -------------------------------------------------------------------------------
+
+def _rtf_escape(text: str) -> str:
+    out = []
+    for ch in text:
+        if ch == "\n":
+            out.append("\\\n")                     # line break inside the paragraph
+        elif ch in "\\{}":
+            out.append("\\" + ch)
+        elif ord(ch) < 128:
+            out.append(ch)
+        else:
+            try:
+                out.append("\\'%02x" % ch.encode("cp1252")[0])
+            except UnicodeEncodeError:
+                out.append("\\uc0\\u%d " % (ord(ch) if ord(ch) < 32768 else ord(ch) - 65536))
+    return "".join(out)
+
+
+CONTROL_LINE = re.compile(r"(?:\\[a-z]+-?\d* ?)+")
+LEADING_CONTROLS = re.compile(r"^(?:\\[a-z]+-?\d* ?)+")
+
+
+def _replace_rtf_text(rtf: bytes, text: str) -> bytes:
+    """Keep the RTF header and formatting, swap the words: everything after the
+    \\pard paragraph setup and the formatting line, up to the closing brace."""
+    s = rtf.decode("latin-1")
+    end = s.rstrip().rfind("}")
+    lines = s[:end].split("\n")
+    k = next((i for i, l in enumerate(lines) if l.startswith("\\pard")), 0) + 1
+    while k < len(lines) and (not lines[k].strip() or CONTROL_LINE.fullmatch(lines[k].strip())):
+        k += 1
+    lead = LEADING_CONTROLS.match(lines[k]).group(0) if k < len(lines) and LEADING_CONTROLS.match(lines[k]) else ""
+    head = "\n".join(lines[:k]) + "\n" + lead
+    return (head + _rtf_escape(text) + s[end:]).encode("latin-1")
+
+
+def _has_words(rtf: bytes) -> bool:
+    from .rtf import rtf_to_text
+    return bool(rtf_to_text(rtf.decode("latin-1")).strip())
+
+
+def _rewrite(buf: bytes, text: str) -> Tuple[bytes, bool]:
+    """Replace the words in every text element of a slide (protobuf, recursively)."""
+    fields = try_parse(buf)
+    if fields is None:
+        return buf, False
+    changed = False
+    out = []
+    for f, w, v in fields:
+        if w == 2 and v.startswith(b"{\\rtf1") and _has_words(v):
+            v, changed = _replace_rtf_text(v, text), True
+        elif w == 2 and len(v) > 2:
+            nv, ch = _rewrite(v, text)
+            if ch:
+                v, changed = nv, True
+        out.append((f, w, v))
+    return (encode(out) if changed else buf), changed
+
+
+# --- style -----------------------------------------------------------------------------
+
+@dataclass
+class Style:
+    top: list                 # the template presentation's top-level fields
+    slide: bytes              # a cue with words
+    group: bytes              # a group message (colour etc.)
+    blank_group: Optional[bytes]
+    blank_slide: Optional[bytes]
+
+
+def load_style(pro: bytes, want_lines: int) -> Style:
+    top = parse(pro)
+    pres = parse_presentation(pro)
+    cues = {_uuid_of(first(parse(v), 1)): v for f, _, v in top if f == 13}
+    groups = {}
+    for f, _, v in top:
+        if f == 12:
+            entry = parse(v)
+            groups[_uuid_of(first(parse(first(entry, 1)), 1))] = entry
+    slide = group = blank_g = blank_s = None
+    for g in pres.groups:
+        if normalize(g.name) == "blank" and g.cue_uuids:
+            blank_g, blank_s = first(groups[g.uuid], 1), cues[g.cue_uuids[0]]
+            continue
+        for c in g.cue_uuids:
+            lines = [l for l in pres.cue_text.get(c, "").splitlines() if l.strip()]
+            if slide is None and lines and (len(lines) >= want_lines or want_lines == 1):
+                slide, group = cues[c], first(groups[g.uuid], 1)
+            if slide is not None and len(lines) == want_lines and want_lines == 2:
+                slide, group = cues[c], first(groups[g.uuid], 1)
+                break
+    if slide is None:
+        raise ValueError("no slide with words to copy the style from")
+    return Style(top, slide, group, blank_g, blank_s)
+
+
+def find_style(library: Path) -> Tuple[Path, Path]:
+    tracks = Path(library).parent
+    t1 = tracks / "Template" / "ProPresenter Style (1 Line).pro"
+    t2 = tracks / "Template" / "ProPresenter Style (2 Line).pro"
+    if t1.exists() and t2.exists():
+        return t1, t2
+    for d in sorted(Path(library).iterdir()):
+        if not d.is_dir():
+            continue
+        one = sorted(d.glob("*1 Line*.pro"))
+        two = sorted(d.glob("*2 Line*.pro"))
+        if one and two:
+            return one[0], two[0]
+    raise FileNotFoundError("no ProPresenter style: add 'ProPresenter Style (1 Line).pro' and "
+                            "'(2 Line).pro' to Tracks/Template")
+
+
+# --- building ----------------------------------------------------------------------------
+
+def _copy_slide(template: bytes, text: str) -> Tuple[str, bytes]:
+    mapping: Dict[bytes, bytes] = {}
+
+    def swap(m):
+        mapping.setdefault(m.group(0), _new_uuid().encode())
+        return mapping[m.group(0)]
+
+    cue = _UUID.sub(swap, template)
+    cue, _ = _rewrite(cue, text)
+    return _uuid_of(first(parse(cue), 1)), cue
+
+
+def _group(template: bytes, name: str, cue_ids: List[str]) -> Tuple[str, bytes]:
+    gid = _new_uuid()
+    g = [(f, w, _uuid_msg(gid)) if f == 1 else (f, w, name.encode()) if f == 2 else (f, w, v)
+         for f, w, v in parse(template)]
+    return gid, encode([(1, 2, encode(g))] + [(2, 2, _uuid_msg(c)) for c in cue_ids])
+
+
+@dataclass
+class Arrangement:
+    name: str
+    sections: List[Optional[str]]      # lyric section names in order; None = blank
+
+
+def arrangement_for(song: si.Song, text: lt.LyricText, placements: Sequence[si.Placement],
+                    name: str) -> Arrangement:
+    """The lyric sections in the order an arrangement plays them; a section with
+    no lyrics that's longer than a bar gets a blank."""
+    secs = si.source_sections(song)
+    starts = {round(a, 6): i for i, (_, a, _) in enumerate(secs)}
+    names = {b.name for b in text.blocks}
+    order: List[Optional[str]] = []
+    for p in placements:
+        idx = starts.get(round(p.src_start, 6))
+        block = text.mapping.get(str(idx)) if idx is not None else None
+        if block in names:
+            order.append(block)
+        elif (p.src_end - p.src_start) > song.numerator and (not order or order[-1] is not None):
+            order.append(None)
+    if not order or order[0] is not None:
+        order.insert(0, None)               # start on a blank
+    if order[-1] is not None:
+        order.append(None)                  # and end on one
+    return Arrangement(name, order)
+
+
+def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
+          style1: bytes, style2: bytes, select: str = "") -> bytes:
+    s1, s2 = load_style(style1, 1), load_style(style2, 2)
+    groups: List[bytes] = []
+    cues: List[bytes] = []
+    gid: Dict[Tuple[str, str], str] = {}
+
+    for b in text.blocks:
+        for version, style, suffix in (("1 Line", s1, ""), ("2 Line", s2, TWO)):
+            ids = []
+            for t in b.slides.get(version) or []:
+                if not t.strip():
+                    continue
+                cid, cue = _copy_slide(style.slide, t)
+                ids.append(cid)
+                cues.append(cue)
+            if ids:
+                g, entry = _group(style.group, b.name.title() + suffix, ids)
+                gid[(b.name, version)] = g
+                groups.append(entry)
+
+    blank_g = blank_s = None
+    for style in (s1, s2):
+        if style.blank_group:
+            blank_g, blank_s = style.blank_group, style.blank_slide
+            break
+    if blank_g is None:
+        blank_g, blank_s = s1.group, s1.slide
+    cid, cue = _copy_slide(blank_s, "") if blank_s is not s1.slide else _copy_slide(s1.slide, " ")
+    cues.append(cue)
+    bg, entry = _group(blank_g, BLANK, [cid])
+    groups.append(entry)
+
+    arr_msgs, selected = [], None
+    for a in arrangements:
+        for version in ("1 Line", "2 Line"):
+            aid = _new_uuid()
+            order = [bg if n is None else gid.get((n, version)) for n in a.sections]
+            order = [g for g in order if g]
+            arr_msgs.append(encode([(1, 2, _uuid_msg(aid)), (2, 2, f"{a.name} {version}".encode())]
+                                   + [(3, 2, _uuid_msg(g)) for g in order]))
+            if selected is None or f"{a.name} {version}" == select:
+                selected = aid
+
+    out = []
+    for f, w, v in s1.top:
+        if f in (10, 11, 12, 13, 14):
+            continue
+        if f == 2:
+            v = _uuid_msg(_new_uuid())
+        elif f == 3:
+            v = title.encode()
+        out.append((f, w, v))
+        if f == 9:
+            if selected:
+                out.append((10, 2, _uuid_msg(selected)))
+            out += [(11, 2, a) for a in arr_msgs] + [(12, 2, g) for g in groups] + [(13, 2, c) for c in cues]
+    return encode(out)
+
+
+def export_song(song: si.Song, library: Path, sequences: Sequence[Tuple[str, Sequence[str]]] = (),
+                select: str = "") -> Tuple[Path, List[str]]:
+    """Write <song>/Tracks Builder/<title>.pro: both versions, a "Song" arrangement
+    (the song in its own order) and one per (name, section order) given."""
+    from . import arrange
+    text = lt.load(song)
+    if not text:
+        raise ValueError("this song has no lyrics yet")
+    arrs = [arrangement_for(song, text, si.straight_through(song), "Song")]
+    notes = []
+    for name, seq in sequences:
+        try:
+            arrs.append(arrangement_for(song, text, arrange.place(song, list(seq))[0], name))
+        except arrange.SectionNotFound as e:
+            notes.append(f"{name}: {e}")
+    s1, s2 = find_style(library)
+    data = build(song.title, text, arrs, s1.read_bytes(), s2.read_bytes(), select)
+    out = Path(song.folder) / si.OUTPUT_FOLDER / f"{song.title}.pro"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(data)
+    return out, notes
