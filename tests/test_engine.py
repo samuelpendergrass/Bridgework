@@ -422,3 +422,13 @@ def test_build_presentation_with_both_versions(tmp_path: Path):
     assert [s.text for s in p.slides("Main 1 Line")] == ["", "a", "b", "c", "d ’", "a", "b", "c", ""]
     assert [s.text for s in p.slides("Main 2 Line")] == ["", "a\nb", "c", "d ’", "a\nb", "c", ""]
     assert [g.name for g in p.groups] == ["Blank", "1L Verse 1", "1L Chorus", "2L Verse 1", "2L Chorus"]
+
+
+def test_group_colors():
+    from tracksbuilder import pro_build as pb
+    assert pb.group_color("1L Verse 1") == "#3375C6"
+    assert pb.group_color("2L Chorus 2") == "#8C1A3C"
+    assert pb.group_color("1L Pre-Chorus 1") == "#BC3988"
+    assert pb.group_color("Verse 7") == "#3375C6"
+    assert pb.group_color("Blank") == "#000000"
+    assert pb.group_color("1L Something Else") is None
