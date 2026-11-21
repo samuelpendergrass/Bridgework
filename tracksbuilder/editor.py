@@ -719,7 +719,7 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .alyr span.early{color:var(--accent)}.alyr span.pin{color:#e0a84f}button.del[disabled]{opacity:.4}
 .ablock.cut{border-left:2px dashed var(--accent)}
 .ablock .x{position:absolute;top:1px;right:2px;border:0;background:none;color:#fff;padding:0 4px;display:none;font-size:13px}.ablock:hover .x{display:block}
-.ablock.dropb{box-shadow:-5px 0 0 var(--accent)}
+.ablock.dropb{box-shadow:-5px 0 0 var(--accent)}.ablock.dropon{outline:3px dashed #fff;outline-offset:-3px}.arrtools button.on{background:#2f6b3a;border-color:#2f6b3a}
 .alyrlbl{margin:8px 0 2px}.alyr{display:flex;gap:3px}.alyr span{flex:1 1 0;min-width:0;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
 .atrans{display:flex;align-items:center;gap:12px;margin:0 0 12px}.atrans button.on{background:#2f6b3a;border-color:#2f6b3a}.atrans .lbl{font-family:ui-monospace,Menlo,monospace;min-width:92px}
 .abar{position:relative;flex:1;display:flex;gap:1px;height:20px;border-radius:5px;overflow:hidden;cursor:pointer;background:var(--bg)}.abar span{display:block;height:100%;opacity:.8}
@@ -1536,9 +1536,16 @@ function seqMoveSel(at,copy,mod){const a=curArr();if(isRO(a)||!bsel.size)return;
 function seqNudge(dir){const l=selList();if(!l.length)return;const at=dir<0?l[0]-1:l[l.length-1]+2;if(at>=0&&at<=curArr().sequence.length)seqMoveSel(at,false)}
 function srcOf(i){const b=arrBody()[i];return b?b.index:null}
 function copyNoLyrics(){const l=selList();if(!l.length)return;seqMoveSel(l[l.length-1]+1,true,(x,i)=>{const o=asObj(x);if(o.audio==null&&srcOf(i)!=null)o.audio=srcOf(i);o.lyrics=-1;return tidyBlock(o)})}
-function setAudio(v){const a=curArr();const body=arrBody();selList().forEach(i=>{const o=asObj(a.sequence[i]);
- if(v===""){delete o.audio}else{if(o.lyrics==null&&body[i])o.lyrics=body[i].lyrics;o.audio=+v}a.sequence[i]=tidyBlock(o)});markArr()}
-function setLyrics(v){const a=curArr();selList().forEach(i=>{const o=asObj(a.sequence[i]);if(v==="")delete o.lyrics;else o.lyrics=+v;a.sequence[i]=tidyBlock(o)});markArr()}
+// lyrics on or off for the selected blocks; turning them back on gives a block the lyrics of its own name
+function lyricsOff(){const a=curArr();const l=selList();return l.length&&l.every(i=>asObj(a.sequence[i]).lyrics===-1)}
+function toggleLyrics(){const a=curArr();const off=lyricsOff();selList().forEach(i=>{const o=asObj(a.sequence[i]);
+ if(!off)o.lyrics=-1;else{delete o.lyrics;if(o.audio!=null){const s=S.sections.find(x=>x.name===o.name&&S.text&&S.text.mapping[String(x.index)]);if(s)o.lyrics=s.index}}
+ a.sequence[i]=tidyBlock(o)});markArr()}
+// drop a section onto another: the target plays that audio and keeps its own lyrics
+function dropOnto(t,d){const a=curArr();if(isRO(a))return;let src=null;
+ if(d.add){const s=S.sections.find(x=>x.name===d.add);src=s?s.index:null}else{const l=selList();src=l.length===1?srcOf(l[0]):null}
+ if(src==null||(!d.add&&selList()[0]===t))return;
+ const o=asObj(a.sequence[t]);if(o.lyrics==null){const bt=arrBody()[t];o.lyrics=bt?bt.lyrics:-1}o.audio=src;a.sequence[t]=tidyBlock(o);setSel([t]);markArr()}
 function setLabel(t){const a=curArr();const i=selList()[0];t=t.trim();if(i==null||!t)return;const o=asObj(a.sequence[i]);
  if(o.audio==null&&srcOf(i)!=null)o.audio=srcOf(i);o.name=t;a.sequence[i]=tidyBlock(o);markArr()}
 function fmtTime(beats){const s=Math.round(beats*60/S.bpm);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
@@ -1616,32 +1623,23 @@ function drawArrange(m){arrInit();arrRelayout();
  const l=selList(),one=l.length===1;
  if(ro)main.append($("p",{class:"lbl",text:a.default?"The song exactly as it came from MultiTracks. Duplicate it to make changes.":"Read only. Unlock it to make changes."}));
  else if(l.length){
-  const same=f=>{const v=l.map(i=>f(asObj(a.sequence[i])));return v.every(x=>x===v[0])?v[0]:"mixed"};
-  const au=same(o=>o.audio==null?"":String(o.audio)),ly=same(o=>o.lyrics==null?"":String(o.lyrics));
-  const opt=(v,t,cur)=>{const o=$("option",{value:v,text:t});if(String(v)===cur)o.selected=true;return o};
-  const mixed=cur=>cur==="mixed"?[$("option",{value:"mixed",text:"Mixed",selected:"",disabled:""})]:[];
-  const lyrSecs=S.text?S.sections.filter(s=>S.text.mapping[String(s.index)]):[];
   main.append($("div",{class:"arrtools"},$("b",{text:l.length+" selected"}),
    $("button",{title:"Copy after the selection (⌥-drag copies anywhere)",onclick:()=>seqMoveSel(l[l.length-1]+1,true)},"Copy"),
-   $("button",{title:"Copy it with no lyrics, e.g. to use a chorus as a big intro",onclick:copyNoLyrics},"Copy without lyrics"),
+   $("button",{class:lyricsOff()?"on":"",title:"Show no lyrics here, e.g. to turn a chorus into an instrumental",onclick:toggleLyrics},lyricsOff()?"No lyrics ✓":"No lyrics"),
    $("button",{class:"del",onclick:seqRemoveSel},"Delete"),
-   $("label",{class:"lbl"},"Audio from ",$("select",{class:"aux",title:"Play the audio of a different section here. The lyrics stay as they are.",onchange:e=>setAudio(e.target.value)},
-     ...mixed(au),opt("","Automatic",au),...S.sections.map(s=>opt(s.index,s.name+" · bar "+s.bar,au)))),
-   $("label",{class:"lbl"},"Lyrics ",$("select",{class:"aux",title:"Which lyrics show here",onchange:e=>setLyrics(e.target.value)},
-     ...mixed(ly),opt("","Follow the audio",ly),opt("-1","No lyrics",ly),...lyrSecs.map(s=>opt(s.index,ctTitle(S.text.mapping[String(s.index)])+" · "+s.name+" bar "+s.bar,ly)))),
    one?$("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:130px",value:bn(a.sequence[l[0]]),title:"What this part is called in Live and AbleSet (e.g. Intro)",onchange:e=>setLabel(e.target.value)})):null));
  }
  // palette: click adds at the end (or after the selection), drag to drop anywhere
- if(!ro){main.append($("div",{class:"lbl",text:"Song sections · click to add"+(bsel.size?" after the selection":" at the end")+", or drag into the arrangement"}));
+ if(!ro){main.append($("div",{class:"lbl",text:"Song sections · click to add"+(bsel.size?" after the selection":" at the end")+", drag between parts to insert, or onto a part to give it that audio (its lyrics stay)"}));
   main.append($("div",{class:"palette"},...arrPalette().map(p=>{const c=secColor(p.name);
    return $("button",{class:"pchip",draggable:"true",style:`border-left-color:${c}`,onclick:()=>seqInsert(bsel.size?selList().pop()+1:a.sequence.length,p.name),
     ondragstart:e=>{dragData={add:p.name};e.dataTransfer.effectAllowed="copy";e.dataTransfer.setData("text/plain",p.name)},ondragend:()=>{dragData=null;clearDrop()}},
     p.name,$("small",{text:p.bars+" bars"}))})))}
  // the arrangement strip, sized by bars (it always fits the window), with the Guide and the lyric section each part plays
  const bars=i=>body[i]?(body[i].end-body[i].start)/N:((arrPalette().find(p=>p.name===bn(a.sequence[i]))||{}).bars||4);
- const row=$("div",{class:"arow"}),lyr=$("div",{class:"alyr"}),gd=$("div",{class:"alyr"});const ra=S.text&&S.text.timing&&S.text.timing.read_ahead||0;
+ const row=$("div",{class:"arow"}),gd=$("div",{class:"alyr"});const ra=S.text&&S.text.timing&&S.text.timing.read_ahead||0;
  const nb=n=>n+" beat"+(n===1?"":"s");
- if(ci){const w=(ci.end-ci.start)/N;row.append($("div",{class:"ablock lock",style:`flex:${w} 1 0;background:#3a3f49`,title:"The count-in always comes first"},$("span",{text:"Count In"}),$("small",{text:w+" bars"})));lyr.append($("span",{style:`flex:${w} 1 0`}));gd.append($("span",{style:`flex:${w} 1 0`}))}
+ if(ci){const w=(ci.end-ci.start)/N;row.append($("div",{class:"ablock lock",style:`flex:${w} 1 0;background:#3a3f49`,title:"The count-in always comes first"},$("span",{text:"Count In"}),$("small",{text:w+" bars"})));gd.append($("span",{style:`flex:${w} 1 0`}))}
  a.sequence.forEach((item,i)=>{const n=bn(item),o=asObj(item),b=body[i],prev=i?body[i-1]:ci;const cut=b&&prev&&Math.abs(prev.src_end-b.src_start)>1e-6;
   const srcSec=b&&b.index!=null?S.sections.find(s=>s.index===b.index):null;
   const from=b?"bar "+(b.src_start/N+1):"";
@@ -1652,28 +1650,30 @@ function drawArrange(m){arrInit();arrRelayout();
     else if(e.metaKey||e.ctrlKey){if(bsel.has(i))bsel.delete(i);else bsel.add(i);banchor=i}
     else{if(bsel.size===1&&bsel.has(i))return;setSel([i])}
     draw()},
-   ondragstart:e=>{if(!bsel.has(i)){setSel([i]);el.classList.add("sel")}dragData={copy:e.altKey};e.dataTransfer.effectAllowed=e.altKey?"copy":"move";e.dataTransfer.setData("text/plain",n)},ondragend:()=>{dragData=null;clearDrop()}},
+   ondragstart:e=>{if(!bsel.has(i)){setSel([i]);el.classList.add("sel")}dragData={copy:e.altKey};e.dataTransfer.effectAllowed="copyMove";e.dataTransfer.setData("text/plain",n)},ondragend:()=>{dragData=null;clearDrop()}},
    $("span",{text:n}),$("small",{text:bars(i)+" bars"+(from?" · "+from:"")+(o.audio!=null?" · ♪":"")+(o.lyrics===-1?" · no lyrics":"")}),
    ...(ro?[]:[$("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();setSel([i]);seqRemoveSel()}},"×")]));
   row.append(el);
   const li=b?b.lyrics:-1,ln=li>=0&&S.text?S.text.mapping[String(li)]:null;
   const early=cut&&ln&&ra;
-  lyr.append($("span",{class:o.lyrics!=null?"pin":"",style:`flex:${bars(i)} 1 0`,title:(ln?"Lyrics: "+ln:"No lyrics")+(early?` · its first slide shows ${nb(ra)} before the cut`:""),text:(ln?ctTitle(ln):"—")+(early?` ◂${ra}`:"")}));
-  gd.append($("span",{class:cut?"early":"",style:`flex:${bars(i)} 1 0`,title:cut?`The Guide switches 1 bar early here, so it calls out ${n} before you get there`:"",text:cut?"◂ 1 bar":""}))});
+  gd.append($("span",{class:cut?"early":"",style:`flex:${bars(i)} 1 0`,title:cut?`The Guide switches 1 bar early here, so it calls out ${n} before you get there`+(early?`, and its first slide shows ${nb(ra)} early`:""):"",text:cut?"◂ 1 bar"+(early?" · "+ra:""):""}))});
  row.append($("div",{class:"aph2",style:"display:none"}));
  if(!a.sequence.length)row.append($("div",{class:"lbl",style:"padding:18px 6px",text:"Drag song sections here, or click them above."}));
- const strip=$("div",{class:"astrip",onclick:()=>{if(bsel.size){setSel([]);draw()}},ondragover:e=>{if(!dragData||ro)return;e.preventDefault();e.dataTransfer.dropEffect=dragData.add||dragData.copy||e.altKey?"copy":"move";showDrop(row,dropIndex(row,e.clientX))},
+ const strip=$("div",{class:"astrip",onclick:()=>{if(bsel.size){setSel([]);draw()}},ondragover:e=>{if(!dragData||ro)return;e.preventDefault();const on=dropOn(row,e);e.dataTransfer.dropEffect=on!=null||dragData.add||dragData.copy||e.altKey?"copy":"move";showDrop(row,dropIndex(row,e.clientX),on)},
   ondragleave:e=>{if(!strip.contains(e.relatedTarget))clearDrop()},
-  ondrop:e=>{e.preventDefault();if(ro)return;const d=dragData;dragData=null;clearDrop();if(!d)return;const at=dropIndex(row,e.clientX);
-   if(d.add)seqInsert(at,d.add);else seqMoveSel(at,d.copy||e.altKey)}},row,$("div",{class:"alyrlbl lbl",text:"Guide · switches early at each cut"}),gd,$("div",{class:"alyrlbl lbl",text:"Lyrics"+(ra?" · first slide of a cut section shows "+nb(ra)+" early (set on the Lyrics tab)":"")}),lyr);
- main.append($("div",{class:"lbl",style:"margin-top:4px",text:ro?"Arrangement":"Arrangement · click, ⌘-click or ⇧-click to select · drag to move · ⌥-drag to copy · Delete removes the selection"}),strip);
+  ondrop:e=>{e.preventDefault();if(ro)return;const d=dragData;const on=dropOn(row,e);dragData=null;clearDrop();if(!d)return;const at=dropIndex(row,e.clientX);
+   if(on!=null)dropOnto(on,d);else if(d.add)seqInsert(at,d.add);else seqMoveSel(at,d.copy||e.altKey)}},row,$("div",{class:"alyrlbl lbl",text:"Guide · switches 1 bar early at each cut"+(ra?" · lyrics show "+nb(ra)+" early (set on the Lyrics tab)":"")}),gd);
+ main.append($("div",{class:"lbl",style:"margin-top:4px",text:ro?"Arrangement":"Arrangement · click, ⌘-click or ⇧-click to select · drag to move · ⌥-drag to copy · drop a part onto another to give it that audio · Delete removes the selection"}),strip);
  if(L&&L.error)main.append($("div",{class:"warnbox",text:L.error}));
  else if(arrLayout&&arrLayout.error&&!L)main.append($("div",{class:"warnbox",text:arrLayout.error}));
  else if(body.length)main.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut; ♪ marks audio taken from another section). Where it cuts, the Guide switches a bar early and lyric slides show a beat or two early, so everyone is ready."}));
  m.append($("div",{class:"arrgrid"},side,main));apPaint()}
 function dropIndex(row,x){const els=[...row.querySelectorAll(".ablock[data-i]")];for(const el of els){const r=el.getBoundingClientRect();if(x<r.left+r.width/2)return +el.dataset.i}return els.length}
-function clearDrop(){document.querySelectorAll(".dropb").forEach(e=>e.classList.remove("dropb"));document.querySelectorAll(".dropend").forEach(e=>e.classList.remove("dropend"))}
-function showDrop(row,at){clearDrop();const el=row.querySelector(`.ablock[data-i="${at}"]`);if(el)el.classList.add("dropb");else row.classList.add("dropend")}
+// over the middle of a block = drop onto it (its audio is replaced); over an edge or a gap = insert there
+function dropOn(row,e){if(!dragData||!(dragData.add||selList().length===1))return null;const el=e.target.closest&&e.target.closest(".ablock[data-i]");if(!el)return null;
+ const r=el.getBoundingClientRect(),f=(e.clientX-r.left)/r.width,i=+el.dataset.i;if(f<0.2||f>0.8||(!dragData.add&&selList()[0]===i))return null;return i}
+function clearDrop(){document.querySelectorAll(".dropon").forEach(e=>e.classList.remove("dropon"));document.querySelectorAll(".dropb").forEach(e=>e.classList.remove("dropb"));document.querySelectorAll(".dropend").forEach(e=>e.classList.remove("dropend"))}
+function showDrop(row,at,on){clearDrop();if(on!=null){const t=row.querySelector(`.ablock[data-i="${on}"]`);if(t)t.classList.add("dropon");return}const el=row.querySelector(`.ablock[data-i="${at}"]`);if(el)el.classList.add("dropb");else row.classList.add("dropend")}
 document.addEventListener("keydown",e=>{if(tab!=="arrange"||!S||e.target.isContentEditable||/^(TEXTAREA|INPUT|SELECT|BUTTON)$/.test(e.target.tagName))return;const a=curArr();
  if(e.key===" "&&!e.metaKey&&!e.ctrlKey){e.preventDefault();apPlay();return}
  if(!a||isRO(a))return;
