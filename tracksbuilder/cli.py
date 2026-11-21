@@ -282,6 +282,26 @@ def cmd_pc_build_service(args: argparse.Namespace) -> None:
         raise SystemExit(str(e))
 
 
+def cmd_pc_lyrics_check(args: argparse.Namespace) -> None:
+    """Show what lyrics Planning Center has for each song in a plan (no lyrics printed)."""
+    client = pc.Client()
+    for it in pc.plan_items(client, args.service_type, args.plan):
+        if not it.is_song:
+            continue
+        print(f"{it.title} [{it.arrangement}]")
+        if not (it.song_id and it.arrangement_id):
+            print("   no arrangement linked")
+            continue
+        fields = pc.arrangement_text(client, it.song_id, it.arrangement_id)
+        if not fields:
+            print("   no lyrics or chart text")
+        for name, text in fields.items():
+            heads = pc.section_headings(text)
+            lines = [l for l in text.splitlines() if l.strip()]
+            print(f"   {name}: {len(lines)} lines; sections: {' / '.join(heads) or '(none found)'}")
+        print(f"   sequence: {' / '.join(it.sequence) or '(none)'}")
+
+
 def cmd_pc_login(args: argparse.Namespace) -> None:
     import getpass
     print("Create a Personal Access Token at https://api.planningcenteronline.com/personal_access_tokens")
@@ -390,6 +410,10 @@ def main(argv=None) -> None:
     q.add_argument("--route", action="append", metavar='"STEM=AUX"')
     q.add_argument("--dry-run", action="store_true")
     q.set_defaults(func=cmd_pc_build_service)
+    q = sub.add_parser("pc-lyrics-check", help="show which songs in a plan have lyrics in Planning Center")
+    q.add_argument("service_type")
+    q.add_argument("plan")
+    q.set_defaults(func=cmd_pc_lyrics_check)
     q = sub.add_parser("pc-plan", help="show a plan's service order (songs, keys, BPM, arrangements)")
     q.add_argument("service_type")
     q.add_argument("plan")

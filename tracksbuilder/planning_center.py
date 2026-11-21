@@ -20,6 +20,7 @@ Only Python's standard library is used.
 from __future__ import annotations
 
 import base64
+import re
 import json
 import os
 import ssl
@@ -234,3 +235,19 @@ def plan_info(client: Client, service_type_id: str, plan_id: str) -> Tuple[str, 
     a = r["attributes"]
     return st, Plan(r["id"], service_type_id, a.get("title") or "", a.get("dates") or "",
                     a.get("sort_date") or "", a.get("series_title") or "")
+
+
+def arrangement_text(client: Client, song_id: str, arrangement_id: str) -> Dict[str, str]:
+    """The text attributes Planning Center has for an arrangement (lyrics, chord chart ...)."""
+    a = client.get(f"/songs/{song_id}/arrangements/{arrangement_id}")["data"]["attributes"]
+    return {k: v for k, v in a.items() if isinstance(v, str) and len(v) > 40}
+
+
+def section_headings(text: str) -> List[str]:
+    """Section labels in a Lyrics & Chords chart: lines like VERSE 1, CHORUS, BRIDGE 2."""
+    out = []
+    for line in text.splitlines():
+        t = re.sub(r"\{[^}]*\}|\[[^\]]*\]", "", line).strip().rstrip(":")
+        if t and t.upper() == t and re.fullmatch(r"[A-Z][A-Z0-9 \-/()']{1,30}", t):
+            out.append(t)
+    return out
