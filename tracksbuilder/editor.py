@@ -504,7 +504,7 @@ h3{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
 .songbar{position:relative;height:30px;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer;margin-bottom:14px}
 .songbar .sb{position:absolute;top:0;bottom:0;background:#262a30;border-right:1px solid var(--bg);font-size:10px;font-weight:600;color:var(--dim);padding:3px 4px;overflow:hidden;white-space:nowrap}
 .songbar .sb.core{color:#fff}.songbar .mk{position:absolute;bottom:0;height:9px;width:2px;margin-left:-1px;background:rgba(255,255,255,.85);pointer-events:none}
-.songbar .playhead{background:var(--accent)}
+.songbar .playhead{background:var(--accent)}.songbar .mk.rep{background:rgba(255,255,255,.35)}
 select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 4px;font:inherit;font-size:12px}
 .verbar{display:flex;align-items:center;gap:12px;position:sticky;top:44px;z-index:2;background:var(--bg);padding:8px 0}
 .shead .sbtn{padding:3px 9px;font-size:12px}.shead .del{margin-left:0}.shead .tdone{color:#6cc070;font-size:12px}
@@ -710,15 +710,17 @@ function seekTap(beats){const n=S.numerator||4;posBeats=Math.max(0,Math.round(be
  if(playing&&!rec)play(posBeats);else tick()}
 // the whole song: every section, lyric sections in their group colour, a mark for each slide change
 function songBar(){const L=S.length||1;const bar=$("div",{class:"songbar",title:"Click to move the playhead here"});
- S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);const core=b&&(b.slides["1 Line"]||[]).some(t=>t.trim());
-  bar.append($("div",{class:"sb"+(core?" core":""),style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;`+(core?`background:${secColor(b.name)}`:""),
-   title:`${s.name} · bar ${Math.round(s.bar*100)/100}`+(b?` · ${b.name}`:" · no lyrics")},s.name))});
+ S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);
+  bar.append($("div",{class:"sb","data-s":s.index,style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;`},s.name))});
  bar.append($("div",{id:"songmarks"}),$("div",{class:"playhead",id:"songhead"}));
  bar.onclick=e=>{const r=bar.getBoundingClientRect();seekTap(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*L)};return bar}
-function drawSongMarks(){const box=document.getElementById("songmarks");if(!box)return;box.innerHTML="";const L=S.length||1;
- S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(!b||!coreList().includes(b))return;const base=occOf(b).start;
+function drawSongMarks(){const box=document.getElementById("songmarks");if(!box)return;box.innerHTML="";const L=S.length||1;const core=coreList();
+ document.querySelectorAll(".songbar .sb[data-s]").forEach(el=>{const s=S.sections.find(x=>String(x.index)===el.dataset.s);const b=block(S.text.mapping[s.index]);
+  const on=b&&core.includes(b)&&occOf(b)===s;el.classList.toggle("core",!!on);el.style.background=on?secColor(b.name):"";
+  el.title=`${s.name} · bar ${Math.round(s.bar*100)/100}`+(!b?" · no lyrics":on?` · ${b.name}, tapped here`:core.includes(b)?` · ${b.name}, uses the timing tapped at bar ${Math.round(occOf(b).bar*100)/100}`:` · ${b.name}`)});
+ S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(!b||!core.includes(b))return;const base=occOf(b).start;const rep=occOf(b)!==s;
   blockTimes(b,ver).forEach(t=>{if(t==null)return;const at=s.start+(t-base);if(at<s.start-0.01||at>s.end+0.01)return;
-   box.append($("div",{class:"mk",style:`left:${100*at/L}%`}))})})}
+   box.append($("div",{class:"mk"+(rep?" rep":""),style:`left:${100*at/L}%`}))})})}
 // keep everything that shows taps or playback in step, without redrawing the editor
 function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;const E=tapEntries();const idx={};E.forEach((e,i)=>idx[e.key]=i);
  document.querySelectorAll(".rows .r[data-b]").forEach(r=>{const b=block(r.dataset.b);if(!b)return;const i=+r.dataset.i;
