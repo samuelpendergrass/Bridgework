@@ -253,7 +253,7 @@ def arrangement_for(song: si.Song, text: lt.LyricText, placements: Sequence[si.P
     names = {b.name for b in text.blocks}
     order: List[Optional[str]] = []
     for p in placements:
-        idx = starts.get(round(p.src_start, 6))
+        idx = si.lyric_section(p, starts)
         block = text.mapping.get(str(idx)) if idx is not None else None
         if block in names:
             order.append(block)

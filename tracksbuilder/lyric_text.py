@@ -341,7 +341,7 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
     out: List[Step] = [Step(0.0, None, 0, "")]
 
     def block_at(p):
-        idx = starts.get(round(p.src_start, 6))
+        idx = si.lyric_section(p, starts)
         return idx, (blocks.get(text.mapping.get(str(idx))) if idx is not None else None)
 
     carried = None      # a lyric section whose taps already ran on into this placement
