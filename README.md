@@ -111,8 +111,10 @@ change which lyrics each section uses, and edit the slides for the 1 Line and
 2 Line versions: Option-Return splits a slide at the cursor, Delete at the
 start of a slide joins it to the one before (as in ProPresenter). Lyrics are
 saved with the song and reused by every arrangement and service. **Export to
-ProPresenter** writes `Tracks Builder/<song>.pro` with both versions in one file
-("<arrangement> 1L" and "<arrangement> 2L" arrangements for the song and each Planning Center arrangement); saved edits
+ProPresenter** writes `Tracks Builder/<song>.pro` with both versions in one file:
+"<arrangement> 1L" and "<arrangement> 2L" for the song as imported (named after
+the MultiTracks folder, e.g. "Center (Live)-Church Moments-Ab-66.00bpm 1L") and
+for each arrangement on the Arrangements tab, and nothing else; saved edits
 are kept if a plan import runs again (unless `--force`). Saving the lyrics (⌘S)
 also writes the timing straight into the song's newest set (`<Song>.als` or the
 highest `<Song> vN.als`): only the clips on its "Lyrics 1 Line / 2 Line +LYRICS"
@@ -126,8 +128,8 @@ drag to reorder, ⌥-drag to copy, Delete to remove. Each part shows where it co
 from in the song and which lyrics it plays; cuts are marked, with the bar count
 and length. Planning Center arrangements can be copied in to change them (read
 only, as always). **Save & build** writes `<Song> - <Arrangement> vN.als` and its
-.pro, and Export to ProPresenter includes them (a saved arrangement wins over a
-Planning Center one with the same name).
+.pro. The ProPresenter file mirrors this tab: a Planning Center arrangement is
+only in it once it's copied in here.
 
 ## Tests
 

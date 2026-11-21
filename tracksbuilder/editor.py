@@ -180,7 +180,7 @@ def has_lyric_timing(text) -> bool:
 
 # ---- arrangements kept with the song (settings.json "arrangements") ----------------
 
-def clean_arrangements(items) -> list:
+def clean_arrangements(items, imported: str = "") -> list:
     """[{name, sequence}] as saved: names trimmed, usable in a file name, unique;
     sequences are lists of section names (as Planning Center writes them)."""
     out, seen = [], set()
@@ -192,8 +192,8 @@ def clean_arrangements(items) -> list:
             raise ValueError("every arrangement needs a name")
         if re.search(r'[/\\:*?"<>|]', name):
             raise ValueError(f"{name!r}: a name can't contain / \\ : * ? \" < > |")
-        if name.lower() == "song":
-            raise ValueError('"Song" is the song straight through; pick another name')
+        if imported and name.lower() == imported.lower():
+            raise ValueError(f"{name!r} is the song as imported (straight through); pick another name")
         if name.lower() in seen:
             raise ValueError(f"two arrangements are called {name!r}")
         seen.add(name.lower())
@@ -420,7 +420,7 @@ def make_handler(song_folder: Path):
                     return self._send(200, {"message": msg, "song": song_payload(song())})
                 if path == "/api/arrangements":
                     cur = si.load_settings(song_folder)
-                    cur["arrangements"] = clean_arrangements(body.get("arrangements"))
+                    cur["arrangements"] = clean_arrangements(body.get("arrangements"), song_folder.name)
                     si.save_settings(song_folder, cur)
                     return self._send(200, {"saved": True, "arrangements": cur["arrangements"]})
                 if path == "/api/arrangement/layout":
@@ -432,7 +432,7 @@ def make_handler(song_folder: Path):
                 if path == "/api/arrangement/build":
                     from .cli import build_song
                     from . import arrange
-                    a = clean_arrangements([body])[0]
+                    a = clean_arrangements([body], song_folder.name)[0]
                     if not a["sequence"]:
                         return self._send(400, {"error": "Add some sections first."})
                     template = template_for(song_folder)
@@ -463,18 +463,12 @@ def make_handler(song_folder: Path):
                     return self._send(200, {"message": f"Built {out.name} in Tracks Builder.", "log": log.getvalue()})
                 if path == "/api/export":
                     from . import pro_build
-                    mine = [(a["name"], a["sequence"]) for a in (si.load_settings(song_folder).get("arrangements") or [])
+                    # the .pro mirrors the Arrangements tab: the song as imported, then each saved arrangement
+                    seqs = [(a["name"], a["sequence"]) for a in (si.load_settings(song_folder).get("arrangements") or [])
                             if a.get("sequence")]
-                    try:
-                        seqs, note = pc_sequences(s), ""
-                    except (pc.NotSignedIn, ConnectionError) as e:
-                        seqs, note = [], f" (Planning Center arrangements left out: {e})"
-                    # an arrangement saved here wins over the Planning Center one with the same name
-                    names = {n.lower() for n, _ in mine}
-                    seqs = mine + [(n, q) for n, q in seqs if n.lower() not in names]
                     out, notes = pro_build.export_song(s, song_folder.parent, seqs)
-                    msg = f"Saved {out.name} in Tracks Builder with arrangements: Song" + \
-                          "".join(f", {n}" for n, _ in seqs) + " (each as 1L and 2L)." + note
+                    msg = f"Saved {out.name} in Tracks Builder with arrangements: {song_folder.name}" + \
+                          "".join(f", {n}" for n, _ in seqs) + " (each as 1L and 2L)."
                     if notes:
                         msg += " Skipped: " + "; ".join(notes)
                     return self._send(200, {"message": msg})
@@ -1473,7 +1467,7 @@ function drawArrange(m){arrInit();arrRelayout();
     if(have>=0&&!confirm("Replace your “"+arrs[have].name+"” with Planning Center's sequence?"))return;
     if(have>=0){arrs[have].sequence=[...p.sequence];arrSel=have}else{arrs.push({name:p.name,sequence:[...p.sequence]});arrSel=arrs.length-1}
     blockSel=null;arrBuild=null;markArr()}},"Copy to edit"))))}
- side.append(pcl,$("p",{class:"lbl",style:"margin:8px 12px 12px",text:"An arrangement saved here is used instead of Planning Center's when it has the same name."}));
+ side.append(pcl,$("p",{class:"lbl",style:"margin:8px 12px 12px",text:"The ProPresenter file has exactly these arrangements, plus the song as imported. Copy a Planning Center arrangement in to include it."}));
  const main=$("div",{class:"arrmain"});
  const a=curArr();
  if(!a){main.append($("p",{class:"empty",text:"No arrangements yet. Make one, or copy one from Planning Center to change it."}));m.append($("div",{class:"arrgrid"},side,main));return}
