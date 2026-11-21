@@ -113,7 +113,14 @@ in this arrangement").
   with no lyrics (Intro, Interlude, Instrumental, Ending, a turnaround) that is
   longer than 1 bar gets a blank slide at its start; a 1-bar gap keeps the
   previous slide up.
-- **Tap timing** (song editor → Lyrics → Tap timing): plays chosen stems
+- **Lyric editor** (song editor → Lyrics): one screen for the slides and their
+  timing. At the top, the tap controls; under them a bar for the whole song
+  with every section (lyric sections in their ProPresenter group colour) and a
+  mark at each slide change of the version shown; then the 1 Line / 2 Line
+  switch; then each lyric section with its slides, its text rows (each row
+  starts with when that slide shows, as bar.beat) and Autofill / Record /
+  Delete in its header.
+- **Tap timing** (in the lyric editor): plays chosen stems
   (every stem plus the song's reference recording by default — the reference is any audio file in
   the song folder or Tracks Builder/Reference, with an offset in seconds —
   otherwise Guide, BGVS, Choir, Piano) in the browser; Space marks the next
@@ -125,11 +132,12 @@ in this arrangement").
   currently showing. **Only the core lyric sections are tapped, once each** (against any
   one of their occurrences, picked from a menu); that timing, in beats from the
   section's downbeat, is reused every time the song comes back to the section
-  and in every arrangement. Taps snap to the downbeat by default (or ½ bar, 1/4,
-  1/8). **Fill evenly** spaces a section's slides on downbeats (e.g. every 2
+  and in every arrangement. Taps snap to the downbeat by default (or 1/2, 1/4,
+  1/8). **Autofill** spaces a section's slides on downbeats (e.g. every 2
   bars) so only odd sections need recording; a tapped slide can be nudged with
-  ← / →. **Read-ahead** (per song: on the beat, 1 beat or ½ bar early) moves
-  every slide that much earlier when sets are built; taps stay on the grid.
+  ← / →. **Slides show on export** (per song: on the beat, 1 beat or 2 beats
+  early) moves every slide that much earlier when sets are built; taps stay on
+  the grid.
   Blanks go on the downbeat of sections without lyrics. 2-line slides change
   at the 1-line slide that starts them. Songs with tapped lyrics get +LYRICS
   clips and a matching ProPresenter arrangement (exact slide order) in song sets
