@@ -99,7 +99,10 @@ in this arrangement").
   1 Line" and "<name> 2 Line": "Song" (the song in its own order) and one per
   Planning Center arrangement. Slide look is copied from style files
   (`Tracks/Template/ProPresenter Style (1 Line).pro` / `(2 Line).pro`, else the
-  first song with "1 Line"/"2 Line" presentations).
+  first song with "1 Line"/"2 Line" presentations). Group colours follow the
+  church defaults (Verse blues, Chorus reds, Bridge purples, PreChorus pink, Tag
+  red, Intro/Ending/Outro olive, Interlude/Vamp/Turnaround green, Blank black;
+  numbered sections beyond the list use their base colour); table in pro_build.py.
 - **Blank slides between sections**: when an arrangement is built, a section
   with no lyrics (Intro, Interlude, Instrumental, Ending, a turnaround) that is
   longer than 1 bar gets a blank slide at its start; a 1-bar gap keeps the

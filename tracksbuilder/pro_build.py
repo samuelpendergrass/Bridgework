@@ -30,6 +30,39 @@ from .protobuf import first, parse, try_parse
 BLANK = "Blank"
 
 
+# ProPresenter group colours (the church's defaults). Numbered sections not
+# listed use their base colour ("Verse 7" -> Verse).
+GROUP_COLORS = {
+    "verse": "#3375C6", "verse 1": "#3375C6", "verse 2": "#245894", "verse 3": "#163B62",
+    "verse 4": "#2B67AD", "verse 5": "#1D497B", "verse 6": "#0F2C4B",
+    "chorus": "#BB274F", "chorus 1": "#BB274F", "chorus 2": "#8C1A3C", "chorus 3": "#5D0E27",
+    "chorus 4": "#A42045",
+    "bridge": "#6C12C4", "bridge 1": "#6C12C4", "bridge 2": "#510B93", "bridge 3": "#350561",
+    "prechorus": "#BC3988", "tag": "#BB3A33",
+    "intro": "#B1A840", "ending": "#978F37", "outro": "#7D762C",
+    "interlude": "#56B158", "vamp": "#56B158", "turnaround": "#56B158",
+    "refrain": "#CC298B",          # not in the defaults; from the Center presentation
+    "blank": "#000000",
+}
+
+
+def group_color(name: str) -> Optional[str]:
+    n = re.sub(r"^[12]l\s+", "", name.strip().lower())
+    n = re.sub(r"\bpre[\s-]*chorus", "prechorus", n)
+    n = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", n)).strip()
+    if n in GROUP_COLORS:
+        return GROUP_COLORS[n]
+    base = re.sub(r" \d+$", "", n)
+    return GROUP_COLORS.get(base)
+
+
+def _color_msg(hex_color: str) -> bytes:
+    import struct
+    r, g, b = (int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return encode([(1, 5, struct.pack("<f", r)), (2, 5, struct.pack("<f", g)),
+                   (3, 5, struct.pack("<f", b)), (4, 5, struct.pack("<f", 1.0))])
+
+
 def _new_uuid() -> str:
     return str(uuidlib.uuid4()).upper()
 
@@ -164,8 +197,12 @@ def _copy_slide(template: bytes, text: str) -> Tuple[str, bytes]:
 
 def _group(template: bytes, name: str, cue_ids: List[str]) -> Tuple[str, bytes]:
     gid = _new_uuid()
+    color = group_color(name)
     g = [(f, w, _uuid_msg(gid)) if f == 1 else (f, w, name.encode()) if f == 2 else (f, w, v)
-         for f, w, v in parse(template)]
+         for f, w, v in parse(template) if not (f == 3 and color)]
+    if color:
+        at = next((i for i, (f, _, _) in enumerate(g) if f > 3), len(g))
+        g.insert(at, (3, 2, _color_msg(color)))
     return gid, encode([(1, 2, encode(g))] + [(2, 2, _uuid_msg(c)) for c in cue_ids])
 
 
