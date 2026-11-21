@@ -511,7 +511,7 @@ input.txt{background:var(--bg);color:var(--text);border:1px solid var(--line);bo
 .rows .r{display:flex;gap:8px;padding:2px 14px 2px 10px;align-items:flex-start}
 .rows .r .n{width:20px;text-align:right;color:var(--dim);font-size:11px;padding-top:6px;font-variant-numeric:tabular-nums}
 .rows .r textarea{flex:1;background:var(--panel2);color:var(--text);border:1px solid transparent;border-radius:6px;padding:5px 8px;font:inherit;font-size:13px;resize:none;overflow:hidden}
-.rows .r textarea:focus{outline:0;border-color:var(--accent)}
+.rows .r textarea:focus{outline:0;border-color:#7aa7e0;box-shadow:0 0 0 1px #7aa7e0}
 .rows .r:hover textarea{border-color:var(--line)}
 .rows .addrow{margin:4px 0 0 38px;padding:2px 8px;font-size:12px;color:var(--dim);background:none;border:0}
 h3{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin:26px 0 10px}
@@ -557,7 +557,7 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .shead .sbtn{padding:3px 9px;font-size:12px}.shead .del{margin-left:0}.shead .tdone{color:#6cc070;font-size:12px}
 .rows .r .t{width:52px;flex:none;border:0;background:none;padding:6px 0 0;text-align:right;color:var(--dim);font:11px ui-monospace,Menlo,monospace}
 .rows .r .t.set{color:var(--text)}.rows .r .t:focus{outline:0}
-.rows .r.cur{background:#3a2f1c}.rows .r.cur .t{color:var(--accent)}.rows .r.next{box-shadow:inset 3px 0 #5b4a2a}
+.rows .r.next{box-shadow:inset 3px 0 #5b4a2a}
 .rows .r.sel{background:#262c35}.rows .r.sel .t{color:#7aa7e0}.tile.cur{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.35)}
 </style></head><body>
 <main id="main"><p class="empty">Loading…</p></main>
