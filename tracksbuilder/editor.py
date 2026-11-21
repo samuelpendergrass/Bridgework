@@ -1650,7 +1650,7 @@ function drawArrange(m){arrInit();arrRelayout();
   main.append($("div",{class:"arrtools"},$("b",{text:l.length+" selected"}),
    $("button",{title:"Copy after the selection (⌥-drag copies anywhere)",onclick:()=>seqMoveSel(l[l.length-1]+1,true)},"Copy"),
    $("button",{class:lyricsOff()?"":"on",title:lyricsOff()?"Lyrics are off here. Click to turn them back on.":"Lyrics are on. Click to turn them off here (and silence the vocal tracks), e.g. to make a chorus an instrumental.",onclick:toggleLyrics},"Lyrics"),
-   guideOwn()!==null?$("button",{class:guideOwn()?"on":"",title:"Normally the Guide of the part being replaced stays. This uses the Guide that goes with the new audio instead.",onclick:toggleGuide},guideOwn()?"Guide from this audio ✓":"Guide from this audio"):null,
+   guideOwn()!==null?$("button",{class:guideOwn()?"on":"",title:"Normally the Guide of the part being replaced stays. This uses the Guide that goes with the copied audio instead.",onclick:toggleGuide},"Guide from copied audio"):null,
    $("button",{class:"del",onclick:seqRemoveSel},"Delete"),
    one?$("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:130px",value:bn(a.sequence[l[0]]),title:"What this part is called in Live and AbleSet (e.g. Intro)",onchange:e=>setLabel(e.target.value)})):null));
  }
