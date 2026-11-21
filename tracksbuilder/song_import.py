@@ -528,6 +528,19 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         clip_id += 1
         parts.append(_insert_arranger_clips(body, clip))
 
+    for track, clips_for in custom_tracks_for_set(song, placements):
+        body = ids.renumber(_skeleton("audio_track.xml"))
+        body = _set_track_id(body, ids.track())
+        body = _set_name(body, track["name"])
+        body = _into_group(body, group_id)
+        body = _set_sends(body, track["aux"])
+        clips = []
+        for stem, rel, take, region, transpose in clips_for:
+            clips.append(_audio_clip(stem, song, clip_id, region, transpose=transpose,
+                                     location=FileLocation(rel), audio_offset=-take["start"] * 60 / song.bpm))
+            clip_id += 1
+        parts.append(_insert_arranger_clips(body, "\n".join(clips)) if clips else body)
+
     lyrics_template = next((n for n in bodies if "lyric" in n.lower()), None)
     for n in bodies:
         if n != "Sections" and n != lyrics_template:
@@ -590,6 +603,34 @@ def reference_stem(song: Song):
     st = Stem("Reference", path.name, frames, rate, path.stat().st_size, None)
     aux = ref.get("aux") if ref.get("aux") in AUXES else None
     return st, Path(ref["file"]).as_posix(), float(ref.get("offset") or 0.0), (ref.get("name") or "Reference").strip() or "Reference", aux
+
+
+def custom_tracks_for_set(song: Song, placements: List[Placement]):
+    """The song's custom tracks that go in the Live set, each with its clips as
+    (stem, project path, take, region, transpose)."""
+    from . import custom_tracks as ct
+    from .service import transpose_steps
+    out = []
+    for t in ct.load(song.folder)["tracks"]:
+        if not t["in_set"]:
+            continue
+        transpose = transpose_steps(t["key"], song.key) if t["key"] and song.key else 0
+        clips, stems = [], {}
+        for take, region in ct.clip_regions(song, t, placements):
+            if take["file"] not in stems:
+                path = ct.folder(song.folder) / take["file"]
+                try:
+                    frames, rate = audio_info(path)
+                except (OSError, ValueError):
+                    song.notes.append(f"couldn't read the take {take['file']}; left out of {t['name']}")
+                    stems[take["file"]] = None
+                    continue
+                stems[take["file"]] = Stem(t["name"], path.name, frames, rate, path.stat().st_size, t["aux"])
+            if stems[take["file"]] is not None:
+                rel = f"{OUTPUT_FOLDER}/{ct.FOLDER}/{take['file']}"
+                clips.append((stems[take["file"]], rel, take, region, transpose))
+        out.append((t, clips))
+    return out
 
 
 def reference_transpose(song: Song) -> int:

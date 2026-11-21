@@ -69,5 +69,10 @@ Built in this order so each step is useful on its own.
 ## 4. Lyrics and custom tracks in the app
 
 - Lyric import (ProPresenter / text), tap-to-sync, slide previews.
+- [x] Custom tracks: record from an interface input (Quick: core sections once;
+      Complete: the whole song), "Nothing here" per section, key, Live set / aux,
+      pickup; built into song and arrangement sets.
+- [ ] Custom tracks, later: import an audio file, MIDI parts, service sets,
+      rehearsal mixes and export, a latency calibration.
 - ProPresenter arrangement and playlist export.
 - Recording custom tracks; rehearsal mix exports (files only; never written to Planning Center).

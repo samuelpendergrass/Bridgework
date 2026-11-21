@@ -718,3 +718,82 @@ def test_arrangements_saved_with_the_song_are_cleaned_and_laid_out():
     assert [b["index"] for b in lay["blocks"][1:]] == [1, 3, 3, 4]      # source sections used
     assert lay["cuts"] == 2
     assert editor.arrangement_layout(song, []) == {"blocks": [], "cuts": 0, "beats": 0.0}
+
+
+def _wav(path: Path, seconds: float = 1.0, rate: int = 8000):
+    import wave
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(3); w.setframerate(rate)
+        w.writeframes(b"\0\0\0" * int(seconds * rate))
+    return path.read_bytes()
+
+
+def test_custom_track_cores_follow_the_lyrics_and_skip_sections(tmp_path: Path):
+    from tracksbuilder import custom_tracks as ct
+    names = ["Intro", "Verse 1", "Chorus", "Verse 2", "Chorus", "Intro"]
+    secs = [si.Section("Count In", 0)] + [si.Section(n, 8 + 16 * i) for i, n in enumerate(names)] + [si.Section("", 104)]
+    song = si.Song(tmp_path, "S", "Ab", 60, 4, [], secs, length=110)
+    mapping = {"2": "VERSE 1", "3": "CHORUS", "4": "VERSE 2", "5": "CHORUS"}
+    assert ct.cores(song, mapping) == [("Intro", [1, 6]), ("VERSE 1", [2]), ("CHORUS", [3, 5]), ("VERSE 2", [4])]
+
+    take = _wav(tmp_path / "x.wav")
+    rel = ct.save_take(tmp_path, "t1", "CHORUS", take)
+    data = ct.save(tmp_path, {"tracks": [{"id": "t1", "name": " Harmony  high ", "key": "G", "pickup": 1,
+                                          "skip": ["VERSE 1"], "aux": "nope",
+                                          "takes": {"CHORUS": {"file": rel, "start": 39.5, "section": 3},
+                                                    "VERSE 1": {"file": "../../evil.wav", "start": 0, "section": 2}}}]})
+    t = data["tracks"][0]
+    assert t["name"] == "Harmony high" and t["aux"] is None and t["pickup"] == 1.0
+    assert list(t["takes"]) == ["CHORUS"]                                     # paths outside Custom/ are dropped
+    # every Chorus plays the one take; the pickup is cut to what the take has (it starts at 39.5)
+    got = [(r.src_start, r.src_end, r.dst_start) for _, r in ct.clip_regions(song, t, si.straight_through(song), mapping)]
+    assert got == [(39.5, 56, 39.5), (39.5, 56, 71.5)]
+    # an arrangement: Chorus right after the count-in, then again
+    pl = [si.Placement("Count In", 0, 8, 0), si.Placement("Chorus", 40, 56, 8), si.Placement("Chorus", 72, 88, 24)]
+    got = [(r.src_start, r.src_end, r.dst_start) for _, r in ct.clip_regions(song, t, pl, mapping)]
+    assert got == [(39.5, 56, 7.5), (40, 56, 24)]             # no room for a pickup straight after the first
+
+    # files no track uses are cleared out
+    stray = ct.folder(tmp_path) / "t1" / "old.wav"
+    _wav(stray)
+    ct.save(tmp_path, data)
+    assert not stray.exists() and (ct.folder(tmp_path) / rel).exists()
+    with pytest.raises(ValueError):
+        ct.save_take(tmp_path, "t1", "x", b"not a wav")
+
+
+def test_custom_tracks_go_into_the_set_with_their_takes(tmp_path: Path, monkeypatch):
+    from tracksbuilder import custom_tracks as ct, lyric_text as lt
+    monkeypatch.setattr(lt, "load", lambda song: None)
+    secs = [si.Section("Intro", 0), si.Section("Chorus", 16), si.Section("", 32)]
+    song = si.Song(tmp_path, "S", "Ab", 60, 4, [], secs, length=32)
+    rel = ct.save_take(tmp_path, "t1", "Chorus", _wav(tmp_path / "x.wav", 4))
+    ct.save(tmp_path, {"tracks": [
+        {"id": "t1", "name": "Bass (house)", "key": "G", "aux": si.AUXES[0], "takes": {"Chorus": {"file": rel, "start": 15.0, "section": 1}}},
+        {"id": "t2", "name": "Rehearsal only", "in_set": False}]})
+    got = si.custom_tracks_for_set(song, si.straight_through(song))
+    assert [t["name"] for t, _ in got] == ["Bass (house)"]
+    (stem, path, take, region, transpose), = got[0][1]
+    assert path == "Tracks Builder/Custom/t1/Chorus.wav" and transpose == 1 and stem.frames == 32000
+    clip = si._audio_clip(stem, song, 0, region, transpose=transpose, location=si.FileLocation(path),
+                          audio_offset=-take["start"])
+    assert 'RelativePath Value="Tracks Builder/Custom/t1/Chorus.wav"' in clip and '<PitchCoarse Value="1" />' in clip
+    assert '<WarpMarker Id="0" SecTime="-15" BeatTime="-16" />' in clip    # beat 0 is 15 s before the file starts
+
+
+def test_complete_take_plays_every_repeat_as_played_and_quick_takes_patch_it(tmp_path: Path):
+    from tracksbuilder import custom_tracks as ct
+    names = ["Verse 1", "Chorus", "Chorus"]
+    secs = [si.Section(n, 16 * i) for i, n in enumerate(names)] + [si.Section("", 48)]
+    song = si.Song(tmp_path, "S", "C", 60, 4, [], secs, length=48)
+    mapping = {"0": "VERSE 1", "1": "CHORUS", "2": "CHORUS"}
+    full = ct.save_take(tmp_path, "t1", "Complete", _wav(tmp_path / "a.wav"))
+    quick = ct.save_take(tmp_path, "t1", "CHORUS", _wav(tmp_path / "b.wav"))
+    t = ct.save(tmp_path, {"tracks": [{"id": "t1", "skip": ["VERSE 1"], "full": {"file": full, "start": -2, "end": 48}}]})["tracks"][0]
+    got = [(tk["file"], r.src_start, r.dst_start) for tk, r in ct.clip_regions(song, t, si.straight_through(song), mapping)]
+    assert got == [(full, 16, 16), (full, 32, 32)]            # each chorus as it was played; Verse 1 sat out
+    t["takes"]["CHORUS"] = {"file": quick, "start": 14, "section": 1}
+    got = [(tk["file"], r.src_start, r.dst_start) for tk, r in ct.clip_regions(song, t, si.straight_through(song), mapping)]
+    assert got == [(quick, 16, 16), (quick, 16, 32)]          # a Quick take of the chorus wins
+    assert ct.save(tmp_path, {"tracks": [t]})["tracks"][0]["full"]["file"] == full
