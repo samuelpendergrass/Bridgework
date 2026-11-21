@@ -432,3 +432,13 @@ def test_group_colors():
     assert pb.group_color("Verse 7") == "#3375C6"
     assert pb.group_color("Blank") == "#000000"
     assert pb.group_color("1L Something Else") is None
+
+
+def test_text_attribute_ranges_follow_new_text():
+    from tracksbuilder import pro_build as pb
+    from tracksbuilder.protobuf import parse, first
+    caps = msg((13, msg((1, msg((2, 5))), (2, 1))), (13, msg((1, msg((1, 2), (2, 4))), (2, 1))))
+    fixed = pb._fix_ranges(caps, 5, 12)
+    ranges = [parse(first(parse(v), 1)) for f, w, v in parse(fixed) if f == 13]
+    assert first(ranges[0], 2) == 12          # whole-text range stretched to the new text
+    assert first(ranges[1], 2) == 4           # a partial range is left alone

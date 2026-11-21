@@ -109,21 +109,53 @@ def _has_words(rtf: bytes) -> bool:
     return bool(rtf_to_text(rtf.decode("latin-1")).strip())
 
 
+def _utf16_len(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _fix_ranges(attrs: bytes, old_len: int, new_len: int) -> bytes:
+    """Text attributes in ProPresenter (like ALL CAPS, or the font) apply to a
+    character range; a range that covered the whole old text must cover the
+    whole new text, or longer slides lose the formatting part-way."""
+    out = []
+    for f, w, v in parse(attrs):
+        if f == 13 and w == 2:
+            sub = parse(v)
+            rng = first(sub, 1)
+            if rng is not None:
+                r = parse(rng)
+                start = first(r, 1) or 0
+                end = first(r, 2)
+                if start == 0 and end is not None and end >= old_len:
+                    r = [(a, b, new_len) if a == 2 else (a, b, c) for a, b, c in r]
+                    sub = [(a, b, encode(r)) if a == 1 else (a, b, c) for a, b, c in sub]
+                    v = encode(sub)
+        out.append((f, w, v))
+    return encode(out)
+
+
 def _rewrite(buf: bytes, text: str) -> Tuple[bytes, bool]:
-    """Replace the words in every text element of a slide (protobuf, recursively)."""
+    """Replace the words in every text element of a slide (protobuf, recursively),
+    keeping its formatting (font, colour, capitalization) over the new text."""
+    from .rtf import rtf_to_text
     fields = try_parse(buf)
     if fields is None:
         return buf, False
     changed = False
+    lengths = None
     out = []
     for f, w, v in fields:
         if w == 2 and v.startswith(b"{\\rtf1") and _has_words(v):
+            lengths = (_utf16_len(rtf_to_text(v.decode("latin-1"))), _utf16_len(text))
             v, changed = _replace_rtf_text(v, text), True
         elif w == 2 and len(v) > 2:
             nv, ch = _rewrite(v, text)
             if ch:
                 v, changed = nv, True
         out.append((f, w, v))
+    if lengths:
+        out = [(f, w, _fix_ranges(v, *lengths)) if f == 3 and w == 2 and try_parse(v) else (f, w, v)
+               for f, w, v in out]
     return (encode(out) if changed else buf), changed
 
 
