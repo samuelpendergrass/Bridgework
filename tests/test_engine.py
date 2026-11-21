@@ -559,3 +559,36 @@ def test_delete_reference_only_touches_tracks_builder_copies(tmp_path: Path, mon
     assert editor.delete_reference(tmp_path, rel) == "Album.wav moved to the Trash."
     assert mine.exists() and not copy.exists() and (tmp_path / "home" / ".Trash" / "Album.wav").exists()
     assert si.load_settings(tmp_path)["reference"] == {}
+
+
+def _guide_wav(path: Path, bpm: float, bursts, beats: int, rate: int = 8000):
+    """A fake Guide: silence with a short 'voice' at each beat in bursts."""
+    import math, struct, wave
+    spb = 60 / bpm
+    loud = set()
+    for b in bursts:
+        loud.update(range(int(b * spb * rate), int((b + 0.6) * spb * rate)))
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(2); w.setsampwidth(2); w.setframerate(rate)
+        w.writeframes(b"".join(struct.pack("<hh", *(2 * [int(8000 * math.sin(i / 3)) if i in loud else 0]))
+                               for i in range(int(beats * spb * rate))))
+
+
+def test_guide_cues_put_sections_a_bar_after_each_cue(tmp_path: Path):
+    from tracksbuilder import song_import as si
+    (tmp_path / "MultiTracks").mkdir()
+    # count-in over bars 1-2, "Verse" on bar 6 beats 1-3, "Chorus" on bar 14 beat 1
+    _guide_wav(tmp_path / "MultiTracks" / "Guide.wav", 120, [0, 2, 4, 5, 6, 7, 20, 21, 22, 52], 80)
+    song = si.Song(tmp_path, "T", "C", 120.0, 4, [si.Stem("Guide", "Guide.wav")], [], length=80.0)
+    guide, cues = si.guide_cues(song)
+    assert guide == "Guide.wav"
+    assert [c["time"] / 4 + 1 for c in cues] == [3, 7, 15]          # bars
+    assert [c["cue"] for c in cues] == [0, 20, 52]
+
+
+def test_saved_sections_roundtrip(tmp_path: Path):
+    from tracksbuilder import song_import as si
+    si.save_sections(tmp_path, [("Verse 1", 24), ("Intro", 8), ("", 40), ("Chorus", 56)])
+    assert [(s.name, s.time) for s in si.saved_sections(tmp_path)] == [("Intro", 8), ("Verse 1", 24), ("Chorus", 56)]
+    si.save_sections(tmp_path, [])
+    assert si.saved_sections(tmp_path) == []
