@@ -535,6 +535,8 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .secbody{padding:12px 14px}.seclist{display:flex;flex-direction:column;gap:4px;max-height:420px;overflow:auto}
 .secrow{display:grid;grid-template-columns:40px 24px 28px 34px 28px 12px minmax(0,320px) 32px;gap:6px;align-items:center}
 .secrow .nb{padding:2px 0;width:28px}.secrow .secbar{text-align:center;font:600 13px ui-monospace,Menlo,monospace}.secrow .del{padding:3px 0;color:var(--dim)}
+.section{scroll-margin-top:110px}.section.playing{border-color:#5c4a2a}.shead .nowat{display:none;color:var(--accent);font-size:12px;font-weight:600}
+.section.playing .shead .nowat{display:inline}.tile.now{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.35)}.rows .r.now{background:#3a2f1c}.rows .r.now .t{color:var(--accent)}
 .verbar{display:flex;align-items:center;gap:12px;position:sticky;top:44px;z-index:2;background:var(--bg);padding:8px 0}
 .shead .sbtn{padding:3px 9px;font-size:12px}.shead .del{margin-left:0}.shead .tdone{color:#6cc070;font-size:12px}
 .rows .r .t{width:52px;flex:none;border:0;background:none;padding:6px 0 0;text-align:right;color:var(--dim);font:11px ui-monospace,Menlo,monospace}
@@ -627,7 +629,7 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
   $("small",{text:"at bar "+Math.round(o[0].bar*100)/100});
  return $("div",{class:"section group"+(used?"":" unused")},
   $("div",{class:"shead"},$("span",{class:"dot",style:`background:${secColor(b.name)}`}),name,where,
-   $("small",{text:o.length>1?`used ${o.length}× in the song`:""}),
+   $("small",{text:o.length>1?`used ${o.length}× in the song`:""}),core?$("span",{class:"nowat"}):"",
    core?$("span",{class:"tdone","data-b":b.name}):"",$("span",{style:"flex:1"}),
    core?$("button",{class:"sbtn",title:"Space this section's slides evenly on downbeats",onclick:()=>autofill(b)},"Autofill"):"",
    core?$("button",{class:"sbtn recbtn","data-b":b.name,onclick:()=>{stopRecording();recordSection(b)}},"● Record"):"",
@@ -700,7 +702,7 @@ async function play(fromBeats,count){stop();await loadAudio();const off=Math.max
  chosen.filter(f=>f.startsWith("ref:")).forEach(f=>bufs.push([refBuf[f],off+refOff()]));
  const srcs=bufs.map(([b,o])=>{const s=AC.createBufferSource();s.buffer=b;s.connect(out);if(o>=0)s.start(at,o);else s.start(at-o,0);return s});
  playing={srcs,at,offset:off};tick();refreshTaps()}
-function stop(){if(playing){posBeats=beatsNow();playing.srcs.forEach(s=>{try{s.stop()}catch(e){}});playing=null;refreshTaps()}}
+function stop(){if(playing){posBeats=beatsNow();playing.srcs.forEach(s=>{try{s.stop()}catch(e){}});playing=null;refreshTaps();moveSlideHeads(posBeats)}}
 function tick(){const el=document.getElementById("pos");const b=beatsNow();if(el)el.textContent=fmt(Math.floor(b*2)/2);
  const h=document.getElementById("songhead");if(h)h.style.left=(100*Math.min(1,b/(S.length||1)))+"%";moveSlideHeads(b);
  if(rec&&playing&&!rec.ending){const sec=occOf(rec.b);if(b>=sec.end+0.5)endSection(false)}
@@ -768,8 +770,27 @@ function drawSlideMarks(){const E=tapEntries();document.querySelectorAll(".slide
    title:`Slide ${i+1} · ${fmt(t)}`+(ver==="1 Line"?" · click, then ← / → to move it":"")},$("span",{text:String(i+1)}));
   m.onclick=e=>{e.stopPropagation();if(ver!=="1 Line"||playing||n<0)return;selTap=selTap===n?-1:n;if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();refreshTaps()};
   marks.append(m)})})}
-function moveSlideHeads(beats){document.querySelectorAll(".slidebar[data-b]").forEach(box=>{const b=block(box.dataset.b);if(!b)return;const [a,z]=barSpan(b);
- const h=box.querySelector(".playhead"),on=beats>=a&&beats<=z&&(playing||beats>0);h.style.display=on?"":"none";if(on)h.style.left=(100*(beats-a)/(z-a))+"%"})}
+// where the song is: the section playing, its lyric section, and the same moment in the
+// time through that section is tapped against (repeats reuse that timing)
+function playingAt(beats){const s=S.sections.find(x=>beats>=x.start&&beats<x.end);if(!s)return null;
+ const b=block(S.text.mapping[s.index]);if(!b||!coreList().includes(b))return {s,b:null,local:null};
+ return {s,b,local:beats-s.start+occOf(b).start}}
+let nowKey="";
+function moveSlideHeads(beats){const at=playingAt(beats);
+ document.querySelectorAll(".slidebar[data-b]").forEach(box=>{const b=block(box.dataset.b);if(!b)return;const [a,z]=barSpan(b);
+  const t=at&&at.b===b?at.local:null;
+  const h=box.querySelector(".playhead"),on=t!=null&&t>=a&&t<=z&&(playing||beats>0);h.style.display=on?"":"none";if(on)h.style.left=(100*(t-a)/(z-a))+"%"});
+ // the slide showing now (by time, not while recording: then the taps are highlighted)
+ let key="";if(at&&at.b&&playing&&!rec){const times=blockTimes(at.b,ver);let i=-1;times.forEach((t,k)=>{if(t!=null&&t<=at.local+1e-6)i=k});key=at.b.name+"|"+i+"|"+at.s.index}
+ if(key===nowKey)return;const prevSec=nowKey.split("|")[2];nowKey=key;
+ document.querySelectorAll(".now").forEach(e=>e.classList.remove("now"));
+ document.querySelectorAll(".section.playing").forEach(e=>e.classList.remove("playing"));
+ if(!key)return;const [bn,i]=key.split("|"),q=`[data-b="${CSS.escape(bn)}"][data-i="${i}"]`;
+ document.querySelectorAll(`.tile${q},.rows .r${q}`).forEach(e=>e.classList.add("now"));
+ const box=document.querySelector(`.slidebar[data-b="${CSS.escape(bn)}"]`),sec=box&&box.closest(".section");
+ if(sec){sec.classList.add("playing");const lbl=sec.querySelector(".nowat");if(lbl)lbl.textContent=`▶ bar ${Math.round(at.s.bar*100)/100}`;
+  const typing=/^(TEXTAREA|INPUT)$/.test((document.activeElement||{}).tagName||"");
+  if(prevSec!==String(at.s.index)&&!typing)sec.scrollIntoView({block:"start",behavior:"smooth"})}}
 // keep everything that shows taps or playback in step, without redrawing the editor
 function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;const E=tapEntries();const idx={};E.forEach((e,i)=>idx[e.key]=i);
  document.querySelectorAll(".rows .r[data-b]").forEach(r=>{const b=block(r.dataset.b);if(!b)return;const i=+r.dataset.i;
