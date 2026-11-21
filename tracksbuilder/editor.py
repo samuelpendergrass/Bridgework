@@ -532,6 +532,10 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .section.playing .shead .nowat{display:inline}.tile.now{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.35)}.rows .r.now{background:#3a2f1c}.rows .r.now .t{color:var(--accent)}
 .band{position:sticky;top:37px;z-index:3;background:var(--bg);padding:8px 0 2px}.band .songbar{margin-bottom:0}
 .rows .r .t.moved::after{content:"•";color:#7aa7e0;margin-left:2px}.slidebar .smk.moved span{outline:1px dashed #7aa7e0}
+.links{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-4px 0 10px 20px}
+.lchip{display:inline-flex;align-items:center;gap:4px;background:var(--panel2);border:1px solid var(--line);border-left-width:4px;border-radius:7px;padding:2px 4px 2px 8px;font-size:12px}
+.lchip button{border:0;background:none;color:var(--dim);padding:0 4px;font-size:11px}.lchip button:hover{color:var(--text)}
+.rows .r .cut{flex:none;width:26px;border:0;background:none;color:var(--dim);padding:4px 0 0;font-size:12px;visibility:hidden}.rows .r:hover .cut{visibility:visible}.rows .r .cut:hover{color:var(--accent)}
 .verbar{display:flex;align-items:center;gap:12px;padding:8px 0 4px}
 .shead .sbtn{padding:3px 9px;font-size:12px}.shead .del{margin-left:0}.shead .tdone{color:#6cc070;font-size:12px}
 .rows .r .t{width:52px;flex:none;border:0;background:none;padding:6px 0 0;text-align:right;color:var(--dim);font:11px ui-monospace,Menlo,monospace}
@@ -605,14 +609,18 @@ function editorRow(b,i){const sl=b.slides[ver];
   if(e.key==="ArrowUp"&&ta.selectionStart===0){const n=document.querySelectorAll(".rows textarea"),k=[...n].indexOf(ta);if(k>0){e.preventDefault();n[k-1].focus()}}};
  const badge=$("button",{class:"t",title:ver==="1 Line"?"When this slide shows. Click, then ← / → to move it.":"When this slide shows (follows 1 Line). Click, then ← / → to move just this 2-line slide.",
   onclick:()=>select(b,i)},"—");
- return $("div",{class:"r","data-b":b.name,"data-i":i},badge,ta)}
+ const cut=i>0?$("button",{class:"cut",title:"Start a new lyric section with this slide (and the ones after it)",onclick:()=>splitAt(b,i)},"✂"):
+  $("button",{class:"cut",title:"Join these slides onto the end of the lyric section above",onclick:()=>joinUp(b)},"⤒");
+ return $("div",{class:"r","data-b":b.name,"data-i":i},badge,ta,cut)}
 function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver];
  const tiles=$("div",{class:"tiles"});sl.forEach((_,i)=>tiles.append(tile(b,i)));
  if(!sl.length)tiles.append($("div",{class:"none",text:"No slides"}));
  const rows=$("div",{class:"rows"});sl.forEach((_,i)=>rows.append(editorRow(b,i)));
  rows.append($("button",{class:"addrow",onclick:()=>{sl.push("");mark();draw();focusTile(b.name,sl.length-1,0)}},"+ slide"));
  const name=$("input",{class:"gname",value:b.name,onchange:e=>{const old=b.name,n=e.target.value.trim();if(!n||block(n)){e.target.value=old;return}
-  b.name=n;for(const k in S.text.mapping)if(S.text.mapping[k]===old)S.text.mapping[k]=n;mark();draw()}});
+  for(const k in taps)if(k.startsWith(old+":")){taps[n+k.slice(old.length)]=taps[k];delete taps[k]}
+  if(two[old]){two[n]=two[old];delete two[old]}if(occ[old]!=null){occ[n]=occ[old];delete occ[old]}
+  b.name=n;for(const k in S.text.mapping)if(S.text.mapping[k]===old)S.text.mapping[k]=n;storeTaps();mark();draw()}});
  const core=coreList().includes(b),o=occurrences(b);
  const where=!core?$("small",{text:used?"no lyrics on 1 Line yet":"not matched to a section yet"}):
   o.length>1?$("select",{class:"occ",title:"Which time through the song to tap along with",onchange:ev=>{
@@ -630,7 +638,7 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
    core?$("button",{class:"sbtn recbtn","data-b":b.name,onclick:()=>{stopRecording();recordSection(b)}},"● Record"):"",
    $("button",{class:"del",title:"Delete these lyrics",onclick:()=>{if(!confirm("Delete "+b.name+"?"))return;S.text.blocks=S.text.blocks.filter(x=>x!==b);
     for(const k in S.text.mapping)if(S.text.mapping[k]===b.name)S.text.mapping[k]=null;mark();draw()}},"Delete")),
-  $("div",{class:"pair"},tiles,rows),core?slideBar(b):"")}
+  linkRow(b),$("div",{class:"pair"},tiles,rows),core?slideBar(b):"")}
 function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
  const lyr=tab==="lyrics";
  m.append($("header",{},$("h2",{text:S.title}),
@@ -829,7 +837,51 @@ function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;const E=tapE
 function noCoreReason(){return S.sections.filter(s=>!/^count/i.test(s.name)).length<2?
  "This song has no section markers and no labelled Guide clips, so its lyrics can't be matched to parts of the song yet.":
  "None of these lyric sections is matched to a section of the song. Their names have to match the song's (VERSE 1 ↔ Verse 1, PRE CHORUS ↔ Pre-Chorus)."}
-function tapBar(){const N=S.numerator||4;if(Q==null)Q=N;
+// ---- which slides belong to which section ------------------------------------------
+const barOf=s=>Math.round(s.bar*100)/100;
+// change which song sections lyric sections play at, keeping each one's taps on the
+// time through it was tapped against (or moving them to its first one if that's gone)
+function relink(fn){const keep={};coreList().forEach(b=>keep[b.name]=occOf(b));fn();
+ coreList().forEach(b=>{const was=keep[b.name];if(!was)return;const o=occurrences(b);let i=o.indexOf(was);
+  if(i<0){i=0;const d=o[0].start-was.start;tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null)taps[e.key]+=d});for(const k in two[b.name]||{})two[b.name][k]+=d}
+  occ[b.name]=i});storeTaps();mark();draw()}
+function linkRow(b){const linked=S.sections.filter(s=>S.text.mapping[s.index]===b.name);
+ const pick=$("select",{class:"occ",title:"Play these lyrics at another part of the song",onchange:e=>{const k=e.target.value;if(k==="")return;relink(()=>{S.text.mapping[k]=b.name})}},
+  $("option",{value:"",text:"+ Link to a song section…"}),
+  ...S.sections.filter(s=>S.text.mapping[s.index]!==b.name).map(s=>{const cur=S.text.mapping[s.index];
+   return $("option",{value:s.index,text:`${s.name} · bar ${barOf(s)}`+(cur?` (now ${cur})`:" (no lyrics)")})}));
+ return $("div",{class:"links"},$("span",{class:"lbl",text:"Plays at"}),
+  ...linked.map(s=>$("span",{class:"lchip",style:`border-left-color:${secColor(s.name)}`},`${s.name} · bar ${barOf(s)}`,
+   $("button",{title:"Don't play these lyrics here",onclick:()=>relink(()=>{S.text.mapping[s.index]=null})},"✕"))),
+  linked.length?"":$("span",{class:"lbl",text:"nowhere yet"}),pick)}
+// the 2-line slides that go with 1-line slides [a, z): the ones whose first line is among them
+function twoFor(b,a,z){const one=(b.slides["1 Line"]||[]).map(norm),first=t=>norm(t.split("\n")[0]);
+ const inside=new Set(one.slice(a,z));const out=(b.slides["2 Line"]||[]).filter(t=>inside.has(first(t)));
+ if(out.length)return out;const sl=(b.slides["1 Line"]||[]).slice(a,z),p=[];for(let i=0;i<sl.length;i+=2)p.push(sl.slice(i,i+2).join("\n"));return p}
+function splitAt(b,i){const one=b.slides["1 Line"]||[];if(ver!=="1 Line"){alert("Split on 1 Line: switch to 1 Line and use ✂ on the slide that starts the new section.");return}
+ if(i<=0||i>=one.length)return;
+ // suggest the next song section after this one that has no lyrics yet (e.g. REFRAIN after the BRIDGE)
+ const mine=S.sections.filter(s=>S.text.mapping[s.index]===b.name);const after=mine.length?S.sections.find(s=>s.start>=mine[0].end&&!S.text.mapping[s.index]):null;
+ const name=(prompt("Name for the new lyric section, starting at this slide:",after?after.name.toUpperCase():"")||"").trim();if(!name)return;
+ if(block(name)){alert("There's already a lyric section called "+name+".");return}
+ const keepTaps=one.slice(0,i).filter(t=>t.trim()).length;
+ Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":")&&+k.slice(b.name.length+1)>=keepTaps)delete taps[k]});delete two[b.name];
+ const first2=twoFor(b,0,i),rest2=twoFor(b,i,one.length),rest1=one.slice(i);
+ b.slides={"1 Line":one.slice(0,i),"2 Line":first2};b.lines=b.slides["1 Line"].filter(t=>t.trim());
+ const nb={name,lines:rest1.filter(t=>t.trim()),slides:{"1 Line":rest1,"2 Line":rest2}};
+ S.text.blocks.splice(S.text.blocks.indexOf(b)+1,0,nb);
+ // link it to the song sections with its name that have no lyrics yet
+ const want=norm(name).replace(/ \d+$/,"");
+ relink(()=>S.sections.forEach(s=>{if(!S.text.mapping[s.index]&&norm(s.name).replace(/ \d+$/,"")===want)S.text.mapping[s.index]=name}))}
+function joinUp(b){if(ver!=="1 Line"){alert("Join on 1 Line: switch to 1 Line and use ⤒ on the first slide.");return}
+ const order=[...document.querySelectorAll(".section .gname")].map(e=>e.value);const k=order.indexOf(b.name);const prev=k>0?block(order[k-1]):null;
+ if(!prev){alert("There's no lyric section above this one.");return}
+ if(!confirm(`Join ${b.name}'s slides onto the end of ${prev.name}? ${b.name} goes away, and the song sections it played at are left without lyrics.`))return;
+ Object.keys(taps).forEach(t=>{if(t.startsWith(b.name+":")||t.startsWith(prev.name+":"))delete taps[t]});delete two[b.name];delete two[prev.name];
+ prev.slides["1 Line"]=[...(prev.slides["1 Line"]||[]),...(b.slides["1 Line"]||[])];prev.slides["2 Line"]=[...(prev.slides["2 Line"]||[]),...(b.slides["2 Line"]||[])];
+ prev.lines=prev.slides["1 Line"].filter(t=>t.trim());
+ relink(()=>{S.text.blocks=S.text.blocks.filter(x=>x!==b);for(const m in S.text.mapping)if(S.text.mapping[m]===b.name)S.text.mapping[m]=null})}
+function tapBar(){const N=S.numerator||4;if(Q==null)Q=N/2;      // snap: ½ bar by default
  const qsel=$("div",{class:"seg"},...[[N,"Bar"],[N/2,"1/2"],[1,"1/4"],[0.5,"1/8"]].map(([v,l])=>$("button",{class:Q===v?"on":"",onclick:()=>{Q=v;draw()}},l)));
  const ra=$("select",{class:"occ",title:"In the exported ProPresenter cues, slides show this much before the beat you tapped, so people can read ahead. Taps stay on the grid.",
    onchange:e=>{S.text.timing=S.text.timing||{};S.text.timing.read_ahead=parseFloat(e.target.value);mark()}},
