@@ -66,13 +66,36 @@ in this arrangement").
   ProPresenter notes. 2-line slides join lines with ` \ `.
   The 2-line cue times are a subset of the 1-line times.
 - Only the chosen lyrics track (1 Line or 2 Line) goes in the service set.
-- Lyric sources: ProPresenter .pro (default), text file with delimiter presets,
+- Lyric sources (Import lyrics menu): Planning Center (default), a ProPresenter
+  .pro file, or a text file (headings like VERSE 1, [Chorus], Bridge:; blank
+  lines mark 2-line slides),
   or typed.
 - **Song lyrics** live in `<song>/Tracks Builder/lyrics.json`: every cue is
   stored against the section it's sung in, with its offset from that section's
   downbeat (negative = pickup). Any arrangement or service lays each section's
   cues wherever that section lands. Versions: "1 Line", "2 Line", or a single
   "Lyrics" when a song has one .pro.
+- **Lyrics text comes from Planning Center**: each arrangement's `lyrics` field
+  (plain text with CAPITAL section headings, e.g. from the SongSelect import).
+  Blocks are mapped to the song's sections by name; a section like "Pre Chorus"
+  with numbered blocks (PRE-CHORUS 1, 2) takes block n for its n-th run in the
+  song. 1 Line = one line per slide; 2 Line = pairs. The editor fixes the rest
+  (split / merge / edit / add slides, change the mapping). Replaces importing
+  CCLI into ProPresenter first.
+- **Lyrics editor** lives in the song editor (Lyrics tab), one song at a time.
+  It shows only the song's core lyric sections (Verse 1, Chorus ...), never the
+  whole song, which depends on the arrangement. Each is a rounded box with its
+  slides left to right and, aligned beside them, one row per slide for editing.
+  Which core section each song section uses is matched by name (and set in the
+  Arrange view). Option-Return splits a slide at the
+  cursor and Backspace at the start of a slide joins it to the one above, as
+  in ProPresenter. Arrangements and services build their slides from these
+  groups in section order. Import from any of the
+  song's Planning Center arrangements (read only).
+- **Blank slides between sections**: when an arrangement is built, a section
+  with no lyrics (Intro, Interlude, Instrumental, Ending, a turnaround) that is
+  longer than 1 bar gets a blank slide at its start; a 1-bar gap keeps the
+  previous slide up.
 - **Where timing comes from**: existing hand-made cue tracks (`lyrics-import`
   finds the cue track, the .pro and the arrangement it was made for); new songs:
   match CCLI blocks to sections (drag in the app), then **tap along once**,

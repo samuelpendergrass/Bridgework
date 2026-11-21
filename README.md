@@ -97,6 +97,21 @@ hand-made ProPresenter cue track into `Tracks Builder/lyrics.json` (each cue
 stored against its section). After that, song builds and service builds fill
 the lyrics tracks and write ProPresenter files whose arrangement matches.
 
+Lyrics straight from Planning Center (read only), mapped to the song's sections:
+
+```
+python3 -m tracksbuilder pc-lyrics <service type> <plan> "Library"
+python3 -m tracksbuilder lyrics-editor "Library/<song folder>"
+```
+
+`lyrics-editor` opens one song's Lyrics page of the song editor in the browser
+(this Mac only). Import from any of the song's Planning Center arrangements,
+change which lyrics each section uses, and edit the slides for the 1 Line and
+2 Line versions: Option-Return splits a slide at the cursor, Delete at the
+start of a slide joins it to the one before (as in ProPresenter). Lyrics are
+saved with the song and reused by every arrangement and service; saved edits
+are kept if a plan import runs again (unless `--force`).
+
 ## Tests
 
 ```

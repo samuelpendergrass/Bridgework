@@ -341,3 +341,34 @@ def test_playlist_roundtrip(tmp_path: Path):
     doc = parse(first(pres, 1))
     assert first(doc, 1).endswith(b"/Song%20A.pro")
     assert first(parse(first(doc, 4)), 2) == b"Libraries/Default/Song A.pro"
+
+
+def test_lyric_text_import_and_mapping():
+    from tracksbuilder import song_import as si, lyric_text as lt
+    names = ["Intro", "Pre Chorus", "Pre Chorus", "Chorus 1", "Pre Chorus", "Refrain 1", "Bridge", "Ending"]
+    secs = [si.Section("Count Off", 0)] + [si.Section(n, 8 + 32 * i) for i, n in enumerate(names)]
+    song = si.Song(Path("x"), "Song", "C", 70, 4, [], secs, length=8 + 32 * len(names))
+    text = "INTRO\n\nPRE-CHORUS 1\nA [G]one\nA two\nA three\nCHORUS 1:\nB one\nPRE-CHORUS 2\nC one\nREFRAIN\nD one\nBRIDGE\nE one\nE two\n"
+    blocks = lt.parse_lyrics(text)
+    assert [b.name for b in blocks] == ["PRE-CHORUS 1", "CHORUS 1", "PRE-CHORUS 2", "REFRAIN", "BRIDGE"]
+    assert blocks[0].slides == {"1 Line": ["A one", "A two", "A three"], "2 Line": ["A one\nA two", "A three"]}
+    m = lt.auto_map(song, blocks)
+    got = {names[int(k) - 1] + "@" + k: v for k, v in m.items()}
+    # first run of Pre Chorus -> 1, the later run -> 2; Refrain 1 -> REFRAIN; no lyrics -> blank
+    assert got == {"Intro@1": None, "Pre Chorus@2": "PRE-CHORUS 1", "Pre Chorus@3": "PRE-CHORUS 1",
+                   "Chorus 1@4": "CHORUS 1", "Pre Chorus@5": "PRE-CHORUS 2", "Refrain 1@6": "REFRAIN",
+                   "Bridge@7": "BRIDGE", "Ending@8": None}
+
+
+def test_lyrics_from_text_file_and_presentation():
+    from tracksbuilder import lyric_text as lt
+    from tracksbuilder.propresenter import Group, Presentation
+    blocks = lt.parse_lyrics("[Verse 1]\na\nb\n\nc\nd\nChorus:\ne\nf\nVerse 2\nh\n")
+    assert [b.name for b in blocks] == ["VERSE 1", "CHORUS", "VERSE 2"]
+    assert blocks[0].slides == {"1 Line": ["a", "b", "c", "d"], "2 Line": ["a\nb", "c\nd"]}
+    pres = Presentation("x", None, [], [Group("g1", "Verse 1", ["c1", "c2"]), Group("g2", "Blank", ["c3"]),
+                                         Group("g3", "Chorus", ["c4"])],
+                        {"c1": "one\ntwo", "c2": "three", "c3": "", "c4": "four"})
+    got = lt.from_presentation(pres)
+    assert [b.name for b in got] == ["VERSE 1", "CHORUS"]
+    assert got[0].slides == {"1 Line": ["one", "two", "three"], "2 Line": ["one\ntwo", "three"]}

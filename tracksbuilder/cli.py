@@ -282,6 +282,65 @@ def cmd_pc_build_service(args: argparse.Namespace) -> None:
         raise SystemExit(str(e))
 
 
+def cmd_pc_lyrics(args: argparse.Namespace) -> None:
+    """Import each song's lyrics from its Planning Center arrangement and map them to sections."""
+    from . import lyric_text
+    client = pc.Client()
+    for it in pc.plan_items(client, args.service_type, args.plan):
+        if not it.is_song:
+            continue
+        print()
+        try:
+            folder = find_song_folder(Path(args.library), it.title)
+        except LookupError as e:
+            print(f"SKIPPED {e}")
+            continue
+        text = pc.arrangement_text(client, it.song_id, it.arrangement_id).get("lyrics") if it.arrangement_id else None
+        if not text:
+            print(f"SKIPPED {it.title}: no lyrics on the {it.arrangement!r} arrangement in Planning Center")
+            continue
+        song = song_import.read_multitracks(folder)
+        old = lyric_text.load(song)
+        lyr = lyric_text.import_text(song, text, f"Planning Center: {it.title} / {it.arrangement}", args.force)
+        if old and old.edited and not args.force:
+            print(f"{it.title}: kept your edited lyrics (use --force to re-import)")
+            continue
+        path = lyric_text.save(song, lyr)
+        secs = song_import.source_sections(song)
+        print(f"{it.title}: {len(lyr.blocks)} blocks ({', '.join(b.name for b in lyr.blocks)})")
+        for k, v in lyr.mapping.items():
+            print(f"   {secs[int(k)][0]:<14} bar {secs[int(k)][1] / song.numerator + 1:<6g} <- {v or '(blank)'}")
+        unused = [b.name for b in lyr.blocks if b.lines and b.name not in lyr.mapping.values()]
+        if unused:
+            print(f"   not used by any section: {', '.join(unused)}")
+        print(f"   saved {path}")
+
+
+def cmd_lyrics_editor(args: argparse.Namespace) -> None:
+    from . import editor
+    editor.serve(Path(args.folder), args.port, not args.no_browser)
+
+
+def cmd_pc_lyrics_check(args: argparse.Namespace) -> None:
+    """Show what lyrics Planning Center has for each song in a plan (no lyrics printed)."""
+    client = pc.Client()
+    for it in pc.plan_items(client, args.service_type, args.plan):
+        if not it.is_song:
+            continue
+        print(f"{it.title} [{it.arrangement}]")
+        if not (it.song_id and it.arrangement_id):
+            print("   no arrangement linked")
+            continue
+        fields = pc.arrangement_text(client, it.song_id, it.arrangement_id)
+        if not fields:
+            print("   no lyrics or chart text")
+        for name, text in fields.items():
+            heads = pc.section_headings(text)
+            lines = [l for l in text.splitlines() if l.strip()]
+            print(f"   {name}: {len(lines)} lines; sections: {' / '.join(heads) or '(none found)'}")
+        print(f"   sequence: {' / '.join(it.sequence) or '(none)'}")
+
+
 def cmd_pc_login(args: argparse.Namespace) -> None:
     import getpass
     print("Create a Personal Access Token at https://api.planningcenteronline.com/personal_access_tokens")
@@ -390,6 +449,21 @@ def main(argv=None) -> None:
     q.add_argument("--route", action="append", metavar='"STEM=AUX"')
     q.add_argument("--dry-run", action="store_true")
     q.set_defaults(func=cmd_pc_build_service)
+    q = sub.add_parser("pc-lyrics", help="import lyrics from Planning Center for the songs in a plan")
+    q.add_argument("service_type")
+    q.add_argument("plan")
+    q.add_argument("library", help="the Library folder")
+    q.add_argument("--force", action="store_true", help="re-import even over lyrics edited in the editor")
+    q.set_defaults(func=cmd_pc_lyrics)
+    q = sub.add_parser("lyrics-editor", help="open a song's lyrics in the song editor (in the browser)")
+    q.add_argument("folder", help="the song folder")
+    q.add_argument("--port", type=int, default=8765)
+    q.add_argument("--no-browser", action="store_true")
+    q.set_defaults(func=cmd_lyrics_editor)
+    q = sub.add_parser("pc-lyrics-check", help="show which songs in a plan have lyrics in Planning Center")
+    q.add_argument("service_type")
+    q.add_argument("plan")
+    q.set_defaults(func=cmd_pc_lyrics_check)
     q = sub.add_parser("pc-plan", help="show a plan's service order (songs, keys, BPM, arrangements)")
     q.add_argument("service_type")
     q.add_argument("plan")

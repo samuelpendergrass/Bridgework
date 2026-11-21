@@ -89,7 +89,11 @@ def _collect_rtf(msg: bytes, found: List[str]) -> None:
 
 
 def read_presentation(path: Path) -> Presentation:
-    top = parse(Path(path).read_bytes())
+    return parse_presentation(Path(path).read_bytes())
+
+
+def parse_presentation(data: bytes) -> Presentation:
+    top = parse(data)
     name = first(top, 3).decode()
     selected = first(top, 10)
     selected_uuid = _uuid(selected) if selected else None
