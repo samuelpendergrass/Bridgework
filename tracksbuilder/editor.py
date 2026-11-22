@@ -128,6 +128,12 @@ def rule_label(name: str, settings: dict) -> str:
 
 
 def template_for(song_folder: Path) -> Path:
+    """Template/Template.als next to the Library, however deep in organizing folders the song is."""
+    d = Path(song_folder).resolve().parent
+    for _ in range(8):
+        if d.name == "Library":
+            return d.parent / "Template" / "Template.als"
+        d = d.parent
     return Path(song_folder).parent.parent / "Template" / "Template.als"
 
 

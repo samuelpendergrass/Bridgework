@@ -895,6 +895,38 @@ def test_app_library_entries(tmp_path):
         [("As imported", True, "Center v3.als"), ("Short", True, "Center - Short v1.als")]
 
 
+def test_app_library_folders(tmp_path):
+    from tracksbuilder import app, cli, editor
+    root, song = _app_library(tmp_path)
+    lib = root / "Library"
+    sub = app.make_folder(lib, "", "Sunday")
+    inner = app.make_folder(lib, "Sunday", "Fast")
+    with pytest.raises(ValueError):
+        app.make_folder(lib, "", "Sunday")
+    with pytest.raises(ValueError):
+        app.make_folder(lib, "", "a/b")
+    assert app.move_songs(lib, [song.name], inner) == {song.name: "Sunday/Fast/" + song.name}
+    payload = app.library_payload(root)
+    s = payload["songs"][0]
+    assert s["folder"] == "Sunday/Fast/" + song.name and s["group"] == "Sunday/Fast"
+    assert [f["path"] for f in payload["folders"]] == ["Not a song", "Sunday", "Sunday/Fast"]   # any folder without a MultiTrack.als organizes
+    # a service build still finds the song and the template, however deep the folder
+    assert cli.find_song_folder(lib, "Center").name == song.name
+    assert editor.template_for(lib / s["folder"]) == lib.parent / "Template" / "Template.als"
+    # renaming a folder moves what's inside; a folder can't go inside itself
+    assert app.rename_folder(lib, "Sunday", "Weekend") == {"Sunday": "Weekend"}
+    assert app.library_payload(root)["songs"][0]["folder"] == "Weekend/Fast/" + song.name
+    with pytest.raises(ValueError):
+        app.move_songs(lib, ["Weekend"], "Weekend/Fast")
+    app.DOWNLOADS["Weekend/Fast/" + song.name] = True
+    try:
+        with pytest.raises(ValueError):
+            app.move_songs(lib, ["Weekend/Fast/" + song.name], "")
+    finally:
+        app.DOWNLOADS.clear()
+    assert app.move_songs(lib, ["Weekend/Fast/" + song.name], "") == {"Weekend/Fast/" + song.name: song.name}
+
+
 def test_app_server_routes_songs_to_the_editor(tmp_path, monkeypatch):
     import json
     import threading

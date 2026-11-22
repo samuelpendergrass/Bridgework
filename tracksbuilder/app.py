@@ -85,11 +85,37 @@ def folder_parts(name: str) -> dict:
     return {"title": title, "artist": artist, "version": version, "key": key, "bpm": bpm}
 
 
+def _walk(library: Path):
+    """(songs, folders) under the Library. A song is a folder holding MultiTrack.als; any other
+    folder is an organizing folder (its songs may sit in folders inside it too). These are real
+    folders, so Finder and Google Drive show the same organization the app does."""
+    songs, folders = [], []
+
+    def go(d: Path, depth: int):
+        try:
+            kids = sorted((k for k in d.iterdir() if k.is_dir() and not k.name.startswith(".")),
+                          key=lambda k: k.name.lower())
+        except OSError:
+            return
+        for k in kids:
+            if (k / "MultiTrack.als").exists():
+                songs.append(k)
+            elif depth < 4:
+                folders.append(k)
+                go(k, depth + 1)
+
+    if library.is_dir():
+        go(library, 0)
+    return songs, folders
+
+
 def song_folders(library: Path) -> list:
-    if not library.is_dir():
-        return []
-    return sorted((d for d in library.iterdir() if d.is_dir() and (d / "MultiTrack.als").exists()),
-                  key=lambda d: d.name.lower())
+    return sorted(_walk(library)[0], key=lambda d: d.name.lower())
+
+
+def rel_id(library: Path, folder: Path) -> str:
+    """A song's (or folder's) path inside the Library, with / between the parts."""
+    return folder.relative_to(library).as_posix()
 
 
 SF_DATALESS = 0x40000000     # macOS: the file's contents are in the cloud, not on this Mac
@@ -216,26 +242,98 @@ def download_state(name: str, files: dict):
             "done_bytes": local, "total_bytes": files["bytes"], "by_app": ours}
 
 
-def song_entry(folder: Path) -> dict:
+def song_entry(folder: Path, library: Path = None) -> dict:
     info = folder_parts(folder.name)
     arrs = arrangements(folder, info["title"])
     files = local_files(folder)
-    return dict(info, folder=folder.name, arrangements=arrs, files=files,
+    fid = rel_id(library, folder) if library else folder.name
+    return dict(info, folder=fid, group=fid.rpartition("/")[0], arrangements=arrs, files=files,
                 setup=setup_state(folder, any(a["build"] for a in arrs)),
-                custom=_custom_count(folder), downloading=download_state(folder.name, files))
+                custom=_custom_count(folder), downloading=download_state(fid, files))
 
 
 def library_payload(root: Path) -> dict:
     lib = root / "Library"
-    return {"root": str(root), "library": str(lib), "songs": [song_entry(d) for d in song_folders(lib)]}
+    songs, folders = _walk(lib)
+    songs.sort(key=lambda d: d.name.lower())
+    return {"root": str(root), "library": str(lib), "songs": [song_entry(d, lib) for d in songs],
+            "folders": [{"path": rel_id(lib, d), "name": d.name} for d in folders]}
 
 
-def download(folders: list) -> None:
+_BAD_NAME = re.compile(r'[/\\:\x00-\x1f]')
+
+
+def clean_folder_name(name: str) -> str:
+    name = str(name or "").strip().strip(".")
+    if not name or _BAD_NAME.search(name):
+        raise ValueError("A folder name can't be empty or contain / or :")
+    return name
+
+
+def make_folder(library: Path, parent: str, name: str) -> str:
+    base = (library / parent).resolve() if parent else library.resolve()
+    if library.resolve() not in (base, *base.parents) or (base / "MultiTrack.als").exists():
+        raise ValueError("That isn't a folder in the Library.")
+    new = base / clean_folder_name(name)
+    if new.exists():
+        raise ValueError(f"There's already a folder called {new.name} there.")
+    new.mkdir()
+    return rel_id(library.resolve(), new)
+
+
+def _under(library: Path, rel: str) -> Path:
+    lib = library.resolve()
+    f = (lib / rel).resolve() if rel else lib
+    if lib != f and lib not in f.parents:
+        raise ValueError(f"{rel!r} isn't in the Library.")
+    return f
+
+
+def move_songs(library: Path, ids: list, to: str) -> dict:
+    """Move song folders (or organizing folders) into another folder of the Library ('' = the top).
+    It is a plain rename inside the shared drive, so Google Drive moves it for everyone."""
+    lib = library.resolve()
+    dest = _under(lib, to)
+    if not dest.is_dir() or (dest / "MultiTrack.als").exists():
+        raise ValueError("Pick a folder to move them into.")
+    moved = {}
+    for i in ids:
+        src = _under(lib, i)
+        if src == lib or not src.is_dir():
+            raise ValueError(f"{i!r} isn't in the Library.")
+        if src == dest or src in dest.parents:
+            raise ValueError("A folder can't go inside itself.")
+        if src.parent == dest:
+            continue
+        if src.name in DOWNLOADS or any(k == i or k.startswith(i + "/") for k in DOWNLOADS):
+            raise ValueError(f"{src.name} is downloading. Wait for it to finish.")
+        target = dest / src.name
+        if target.exists():
+            raise ValueError(f"There's already a {src.name} in {dest.name if dest != lib else 'the Library'}.")
+        src.rename(target)
+        moved[i] = rel_id(lib, target)
+    return moved
+
+
+def rename_folder(library: Path, rel: str, name: str) -> dict:
+    lib = library.resolve()
+    src = _under(lib, rel)
+    if src == lib or not src.is_dir() or (src / "MultiTrack.als").exists():
+        raise ValueError("That isn't an organizing folder.")
+    target = src.with_name(clean_folder_name(name))
+    if target != src:
+        if target.exists():
+            raise ValueError(f"There's already a folder called {target.name} there.")
+        src.rename(target)
+    return {rel: rel_id(lib, target)}
+
+
+def download(folders: list, library: Path) -> None:
     """Open and read every online-only file, which makes Google Drive download it.
     Three at a time; the files already on this Mac are skipped."""
     for f in folders:
         with _dl_lock:
-            DOWNLOADS[f.name] = True
+            DOWNLOADS[rel_id(library.resolve(), f)] = True
 
     def fetch(p: Path):
         try:
@@ -252,7 +350,7 @@ def download(folders: list) -> None:
             for f in folders:
                 list(pool.map(fetch, song_files(f)))
                 with _dl_lock:
-                    DOWNLOADS.pop(f.name, None)
+                    DOWNLOADS.pop(rel_id(library.resolve(), f), None)
     threading.Thread(target=run, daemon=True).start()
 
 
@@ -288,9 +386,10 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None) -> dict:
                 missing += 1
             else:
                 info = folder_parts(f.name)
+                fid = rel_id(lib.resolve(), f.resolve())
                 lyrics, timed = _lyrics_state(f)
                 saved = [a.get("name") for a in (si.load_settings(f).get("arrangements") or [])]
-                row.update(folder=f.name, library_key=info["key"], library_bpm=info["bpm"],
+                row.update(folder=fid, library_key=info["key"], library_bpm=info["bpm"],
                            files=local_files(f), lyrics=lyrics, timed=timed,
                            saved_arrangement=it.arrangement in saved,
                            transpose=service.transpose_steps(info["key"], it.key)
@@ -371,10 +470,13 @@ def make_handler(state: dict):
     def root() -> Path:
         return state["root"]
 
+    def lib() -> Path:
+        return (root() / "Library").resolve()
+
     def song_folder(name: str) -> Path:
         lib = (root() / "Library").resolve()
         f = (lib / name).resolve()
-        if f.parent != lib or not (f / "MultiTrack.als").exists():
+        if lib not in f.parents or not (f / "MultiTrack.als").exists():
             raise LookupError(f"{name!r} isn't a song in the library")
         return f
 
@@ -430,7 +532,7 @@ def make_handler(state: dict):
                 if path == "/api/library":
                     return self._send(200, library_payload(root()))
                 if path == "/api/library/song":
-                    return self._send(200, song_entry(song_folder(self._query()["folder"])))
+                    return self._send(200, song_entry(song_folder(self._query()["folder"]), lib()))
                 if path == "/api/app/settings":
                     return self._send(200, settings_payload(root()))
                 if path == "/api/pc/plans":
@@ -469,7 +571,7 @@ def make_handler(state: dict):
                         raise ValueError("The song as imported is always read only.")
                     a["locked"] = bool(body.get("locked"))
                     si.save_settings(f, cur)
-                    return self._send(200, song_entry(f))
+                    return self._send(200, song_entry(f, lib()))
                 if path == "/api/library/duplicate":
                     f = song_folder(body["folder"])
                     cur = si.load_settings(f)
@@ -490,7 +592,18 @@ def make_handler(state: dict):
                     arrs.append({"name": name, "sequence": seq, "locked": False})
                     cur["arrangements"] = editor.clean_arrangements(arrs, f.name)
                     si.save_settings(f, cur)
-                    return self._send(200, dict(song_entry(f), created=name))
+                    return self._send(200, dict(song_entry(f, lib()), created=name))
+                if path == "/api/library/folder":
+                    made = make_folder(lib(), str(body.get("parent") or ""), body.get("name"))
+                    return self._send(200, {"path": made})
+                if path == "/api/library/rename-folder":
+                    moved = rename_folder(lib(), str(body["path"]), body.get("name"))
+                    editors.clear()
+                    return self._send(200, {"moved": moved})
+                if path == "/api/library/move":
+                    moved = move_songs(lib(), [str(x) for x in body.get("ids") or []], str(body.get("to") or ""))
+                    editors.clear()
+                    return self._send(200, {"moved": moved})
                 if path == "/api/library/open":
                     f = song_folder(body["folder"])
                     title = folder_parts(f.name)["title"]
@@ -513,7 +626,7 @@ def make_handler(state: dict):
                 if path == "/api/library/download":
                     names = body.get("folders") or []
                     folders = [song_folder(n) for n in names]
-                    download([f for f in folders if f.name not in DOWNLOADS])
+                    download([f for f in folders if rel_id(lib().resolve(), f) not in DOWNLOADS], lib())
                     return self._send(200, {"started": len(folders)})
                 if path == "/api/service/build":
                     lyrics = body.get("lyrics") if body.get("lyrics") in ("1 Line", "2 Line") else "1 Line"
