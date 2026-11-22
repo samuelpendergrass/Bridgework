@@ -32,6 +32,7 @@ from pathlib import Path
 from . import shared
 from . import existing_lyrics, editor
 from . import layout as paths
+from . import refresh
 from . import planning_center as pc
 from . import service
 from . import song_import as si
@@ -472,8 +473,99 @@ def apply_state(raw: list, state: dict) -> tuple:
     return items, gaps
 
 
+def working_plan(client, st: str, plan: str, state: dict) -> tuple:
+    """(the plan the service works from, Planning Center's plan now). A service that has saved
+    its plan keeps working from that copy until changes are accepted; a new one uses what's there."""
+    live = pc.plan_items(client, st, plan)
+    return (refresh.from_snapshot(state.get("plan_items")) or live), live
+
+
 def _plan_items(client, st: str, plan: str, state: dict = None) -> tuple:
-    return apply_state(pc.plan_items(client, st, plan), state or {})
+    state = state or {}
+    raw, _ = working_plan(client, st, plan, state)
+    return apply_state(raw, state)
+
+
+def review_effects(root: Path, changes: list, work: list, state: dict) -> list:
+    """Add to each change what it does to the set: the transpose from the library key, whether
+    the pad into a song changes kind, whether a song is missing from the library."""
+    from .cli import find_song_folder
+    songs = state.get("songs") or {}
+    by_id = {i.id: i for i in work}
+    keys = {i.id: (songs.get(i.id) or {}).get("key") or i.key for i in work}
+    prev_song = {}
+    last = None
+    for i in work:
+        if i.kind == "header":
+            continue
+        prev_song[i.id] = last if last and last.is_song and i.is_song else None
+        last = i
+    def lib_key(title):
+        try:
+            return folder_parts(find_song_folder(root / "Library", title).name)["key"]
+        except LookupError:
+            return None
+    for c in changes:
+        eff = []
+        it = by_id.get(c["item"])
+        if c["kind"] == "key" and it:
+            if (songs.get(it.id) or {}).get("key"):
+                eff.append(f"You set this song to {songs[it.id]['key']} here, so that stays.")
+            else:
+                lk = lib_key(it.title)
+                if lk and c["to"] and service.key_root(c["to"]) is not None and service.key_root(lk) is not None:
+                    n = service.transpose_steps(lk, c["to"])
+                    eff.append(f"Transposes {n:+d} from the library's {lk}." + (" That is over ±4." if abs(n) > 4 else ""))
+                prev = prev_song.get(it.id)
+                if prev:
+                    pk = keys.get(prev.id)
+                    if pk == c["from"] and pk != c["to"]:
+                        eff.append("The pad into it becomes a key-change pad, so it no longer overlaps the song before.")
+                    elif pk == c["to"] and pk != c["from"]:
+                        eff.append("The pad into it is now same-key and may overlap the song before.")
+        elif c["kind"] == "added" and c["song"]:
+            eff.append("Not in the library yet." if lib_key(c["title"]) is None else "Gets the default gap and no pad.")
+        elif c["kind"] == "removed":
+            eff.append("Its gap, pad and overrides stop applying.")
+        elif c["kind"] == "arrangement" and it and (songs.get(it.id) or {}).get("arrangement"):
+            eff.append("You chose an arrangement here, so that stays.")
+        elif c["kind"] == "length":
+            eff.append("Shown in the service order. Song lengths come from the arrangement." if c["song"] else "Shown in the service order only.")
+        c["effect"] = " ".join(eff)
+    return changes
+
+
+def apply_refresh(root: Path, st: str, plan: str, rel: str, rev: str, accept: list) -> dict:
+    """Take the ticked changes from Planning Center into the saved service."""
+    client = pc.Client()
+    st_name, p = pc.plan_info(client, st, plan)
+    base_dir = (root / "Services").resolve()
+    folder = (base_dir / rel).resolve()
+    if base_dir not in folder.parents:
+        raise ValueError("Not a service folder")
+    path = folder / "service.json"
+    if shared.revision(path) != (rev or ""):
+        raise shared.Conflict("service", "service")
+    state = load_state(folder)
+    work, live = working_plan(client, st, plan, state)
+    changes = refresh.diff(work, live)
+    ids = {c["id"] for c in changes}
+    take = [a for a in accept if a in ids]
+    if not take:
+        return {"applied": 0}
+    paths.snapshot(folder, [path, paths.set_file(folder, st_name, p.sort_date[:10], ".als")])
+    new = refresh.apply(work, live, take)
+    who = shared.whoami()
+    state = dict(state, plan=plan_meta(st, st_name, p), plan_items=refresh.to_snapshot(new),
+                 saved_at=time.strftime("%Y-%m-%dT%H:%M:%S"), saved_by=who["person"])
+    shared.write_json(path, state)
+    kinds = {}
+    for c in changes:
+        if c["id"] in take:
+            kinds[c["kind"]] = kinds.get(c["kind"], 0) + 1
+    paths.log(folder, f"applied {len(take)} Planning Center change{'s' if len(take) != 1 else ''} ("
+              + ", ".join(f"{n} {k}" for k, n in kinds.items()) + ")")
+    return {"applied": len(take)}
 
 
 def preview_segments(rows: list, layout) -> list:
@@ -509,9 +601,12 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None) -> dict:
     from .cli import find_song_folder
     client = pc.Client()
     st_name, p = pc.plan_info(client, st, plan)
-    raw = pc.plan_items(client, st, plan)
     folder = service_folder(root, st_name, p)
     state = dict(load_state(folder), plan=plan_meta(st, st_name, p))
+    raw, live = working_plan(client, st, plan, state)
+    saved = refresh.from_snapshot(state.get("plan_items")) is not None
+    state.setdefault("plan_items", refresh.to_snapshot(raw))      # carried along; saved with the first edit
+    changes = review_effects(root, refresh.diff(raw, live), raw, state) if saved else []
     items, gaps = apply_state(raw, state)
     lib = root / "Library"
     rows, missing = [], 0
@@ -555,6 +650,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None) -> dict:
             preview = {"error": str(e)}
     return {"service_type": st_name, "plan": {"id": p.id, "title": p.title, "dates": p.dates},
             "items": rows, "missing": missing, "file": paths.set_file(folder, st_name, p.sort_date[:10], ".als").name,
+            "review": {"changes": changes, "saved_plan": saved, "checked": time.strftime("%Y-%m-%dT%H:%M:%S")},
             "preview": preview, "state": state, "state_rev": shared.revision(folder / "service.json"),
             "folder": folder.relative_to(root / "Services").as_posix()}
 
@@ -602,6 +698,11 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
                         propresenter_library=cfg.get("propresenter_library") or None,
                         out=out_als, pro_dir=folder / "ProPresenter")
         paths.log(folder, f"built {out.name}" + (f" (the previous one is in History/{kept.name})" if kept else ""))
+        st_now = load_state(folder)
+        if refresh.from_snapshot(st_now.get("plan_items")) is None:       # the plan this set was built from
+            st_now.update(plan=plan_meta(st, st_name, p), plan_items=refresh.to_snapshot(working_plan(client, st, plan, st_now)[0]),
+                          saved_at=time.strftime("%Y-%m-%dT%H:%M:%S"), saved_by=shared.whoami()["person"])
+            shared.write_json(folder / "service.json", st_now)
     except (LookupError, arrange.SectionNotFound) as e:
         raise ValueError(str(e))
     finally:
@@ -835,6 +936,13 @@ def make_handler(state: dict):
                     except shared.Conflict:
                         return self._send(409, {"error": "Someone else saved this service since you opened it, so "
                                                          "your change wasn't saved. Reload to see their version."})
+                if path == "/api/service/refresh":
+                    try:
+                        return self._send(200, apply_refresh(root(), str(body["st"]), str(body["plan"]), str(body["folder"]),
+                                                             str(body.get("rev") or ""), list(body.get("accept") or [])))
+                    except shared.Conflict:
+                        return self._send(409, {"error": "Someone else saved this service since you opened it. "
+                                                         "Read the plan again to see their version."})
                 if path == "/api/service/build":
                     lyrics = body.get("lyrics") if body.get("lyrics") in ("1 Line", "2 Line") else "1 Line"
                     return self._send(200, build_service(root(), str(body["st"]), str(body["plan"]),

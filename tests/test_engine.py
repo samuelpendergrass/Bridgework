@@ -1315,6 +1315,7 @@ def test_tracks_folder_layout(tmp_path):
 
 
 def test_build_service_writes_into_the_service_folder(tmp_path, monkeypatch):
+    import json
     from types import SimpleNamespace as NS
     from tracksbuilder import app, cli, planning_center as pc
     root, _ = _app_library(tmp_path)
@@ -1323,6 +1324,7 @@ def test_build_service_writes_into_the_service_folder(tmp_path, monkeypatch):
     plan = NS(id="55", title="Hope", dates="Nov 22", sort_date="2026-11-22T09:00:00")
     monkeypatch.setattr(pc, "Client", lambda *a, **k: object())
     monkeypatch.setattr(pc, "plan_info", lambda c, st, p: ("Sunday", plan))
+    monkeypatch.setattr(pc, "plan_items", lambda c, st, p: [pc.Item("1", 1, "song", "Center", key="G")])
     monkeypatch.setattr(app, "_plan_items", lambda c, st, p, state: ([], {}))
     seen = {}
 
@@ -1341,3 +1343,43 @@ def test_build_service_writes_into_the_service_folder(tmp_path, monkeypatch):
     assert len(list((folder / "History").iterdir())) == 1          # the first build was kept
     assert len((folder / "history.jsonl").read_text().splitlines()) == 2
     assert not any(p.suffix == ".als" for p in (root / "Services").iterdir() if p.is_file())
+    saved = json.loads((folder / "service.json").read_text())           # the plan the set was built from
+    assert saved["plan"]["id"] == "55" and [i["title"] for i in saved["plan_items"]] == ["Center"]
+
+
+def test_planning_center_refresh_review():
+    from tracksbuilder import planning_center as pc, refresh
+    I = pc.Item
+    base = [I("1", 1, "song", "Center", 300, arrangement="Gateway", sequence=["V1", "C"], key="G"),
+            I("2", 2, "header", "Message", 600),
+            I("3", 3, "song", "Who Else", 280, arrangement="Default", sequence=["V1"], key="E"),
+            I("4", 4, "item", "Offering", 120)]
+    live = [I("1", 1, "song", "Center", 300, arrangement="Gateway", sequence=["V1", "C"], key="A"),
+            I("5", 2, "song", "Gratitude", 250, key="B"),
+            I("3", 3, "song", "Who Else", 280, arrangement="Short", sequence=["C"], key="E"),
+            I("2", 4, "header", "Message", 900)]
+    ch = refresh.diff(base, live)
+    assert [c["id"] for c in ch] == ["key:1", "added:5", "removed:4", "arrangement:3", "length:2", "order"]
+    assert (ch[0]["from"], ch[0]["to"]) == ("G", "A") and ch[1]["after"] == "Center"
+    assert refresh.diff(base, base) == []
+    assert refresh.from_snapshot(refresh.to_snapshot(base))[0].sequence == ["V1", "C"]
+    # nothing ticked changes nothing
+    assert [(i.title, i.key) for i in refresh.apply(base, live, [])] == [(i.title, i.key) for i in base]
+    # only the ticked changes are taken
+    got = refresh.apply(base, live, ["key:1", "added:5", "removed:4"])
+    assert [(i.title, i.key, i.position) for i in got] == [("Center", "A", 1), ("Gratitude", "B", 2),
+                                                           ("Message", "", 3), ("Who Else", "E", 4)]
+    assert got[3].arrangement == "Default"                      # the arrangement change wasn't ticked
+    got = refresh.apply(base, live, [c["id"] for c in ch])
+    assert [i.title for i in got] == ["Center", "Gratitude", "Who Else", "Message"]
+    assert got[2].sequence == ["C"] and got[3].length == 900
+    # a key change says what it does to the set
+    from tracksbuilder import app
+    eff = app.review_effects(Path("/nonexistent"), [c for c in ch if c["kind"] == "key"], base, {"songs": {}})
+    assert eff[0]["effect"] == ""                                # no library here, first song: nothing to say
+    base[2].key = "G"
+    c3 = [{"id": "key:3", "kind": "key", "item": "3", "title": "Who Else", "song": True, "from": "G", "to": "B"}]
+    base2 = [base[0], base[2]]
+    assert "key-change pad" in app.review_effects(Path("/nonexistent"), c3, base2, {"songs": {}})[0]["effect"]
+    c3[0]["to"] = "G"
+    assert "same-key" not in app.review_effects(Path("/nonexistent"), c3, base2, {"songs": {}})[0]["effect"]
