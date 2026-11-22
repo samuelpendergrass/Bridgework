@@ -982,6 +982,8 @@ def test_app_library_folders(tmp_path):
     assert [f["path"] for f in payload["folders"]] == ["Not a song", "Sunday", "Sunday/Fast"]   # any folder without a MultiTrack.als organizes
     # a service build still finds the song and the template, however deep the folder
     assert cli.find_song_folder(lib, "Center").name == song.name
+    assert editor.template_for(lib / s["folder"]) == lib.parent / "Config" / "Template" / "Template.als"
+    (lib.parent / "Template").mkdir()                 # an older Tracks folder keeps working until it's migrated
     assert editor.template_for(lib / s["folder"]) == lib.parent / "Template" / "Template.als"
     # renaming a folder moves what's inside; a folder can't go inside itself
     assert app.rename_folder(lib, "Sunday", "Weekend") == {"Sunday": "Weekend"}
@@ -1265,3 +1267,119 @@ def test_service_state_overrides():
     assert (items[1].key, items[1].bpm, items[1].sequence) == ("E", None, ["V1", "C"])
     assert items[1].stop_before and not items[3].stop_before
     assert gaps == {"Who Else": 2.5, "Stories": 4.0}     # a header between songs still counts as their transition
+
+
+def test_tracks_folder_layout(tmp_path):
+    import json
+    from tracksbuilder import layout
+    root = tmp_path / "Tracks"
+    (root / "Library").mkdir(parents=True)
+    (root / "Template").mkdir()
+    (root / "Template" / "Template.als").write_text("t")
+    (root / "Samples").mkdir()
+    sv = root / "Services"
+    sv.mkdir()
+    (sv / "2026-01-04 Sunday - Hope v1.als").write_text("old")
+    (sv / "2026-01-04 Sunday - Hope v1.proplaylist").write_text("old")
+    (sv / "2026-01-04 Sunday - Hope v1 ProPresenter").mkdir()
+    (sv / "Sunday" / "2026-11-22 Sunday - New").mkdir(parents=True)
+    (sv / "Sunday" / "2026-11-22 Sunday - New" / "service.json").write_text("{}")
+    (sv / ".building x.json").write_text("{}")
+    assert layout.template_als(root) == root / "Template" / "Template.als"       # not migrated yet
+    plan = layout.migration_plan(root)
+    assert sorted(b.relative_to(root).as_posix() for _, b in plan) == [
+        "Config/Samples", "Config/Template", "Services/Old/2026-01-04 Sunday - Hope v1 ProPresenter",
+        "Services/Old/2026-01-04 Sunday - Hope v1.als", "Services/Old/2026-01-04 Sunday - Hope v1.proplaylist"]
+    assert layout.migrate(root, dry_run=True) == plan and (root / "Template").exists()
+    layout.migrate(root, defaults={"gap": 2})
+    assert layout.template_als(root) == root / "Config" / "Template" / "Template.als"
+    assert (root / "Config" / "Template" / "Template.als").read_text() == "t"
+    assert (sv / "Old" / "2026-01-04 Sunday - Hope v1.als").read_text() == "old"
+    assert (sv / "Sunday" / "2026-11-22 Sunday - New" / "service.json").exists()    # new-style services stay
+    assert (sv / ".building x.json").exists()
+    assert layout.read_settings(root) == {"gap": 2}
+    assert layout.migrate(root) == []                                                # nothing left to move
+    # a service is found by its plan id, whatever the folder is called now
+    folder = layout.service_folder(root, "Sunday", "777", "2026-11-29", "Joy")
+    assert folder == sv / "Sunday" / "2026-11-29 Sunday - Joy"
+    folder.mkdir(parents=True)
+    (folder / "service.json").write_text(json.dumps({"plan": {"id": "777"}}))
+    assert layout.service_folder(root, "Sunday", "777", "2026-11-29", "Renamed") == folder
+    assert layout.set_file(folder, "Sunday", "2026-11-29", ".als").name == "Sunday 2026-11-29.als"
+    # snapshots keep what a build is about to replace, and the log says so
+    (folder / "Sunday 2026-11-29.als").write_text("v1")
+    kept = layout.snapshot(folder, [folder / "Sunday 2026-11-29.als", folder / "missing.proplaylist"])
+    assert [f.name for f in kept.iterdir()] == ["Sunday 2026-11-29.als"] and kept.parent.name == "History"
+    layout.log(folder, "built it", who="Sam")
+    assert json.loads((folder / "history.jsonl").read_text())["what"] == "built it"
+
+
+def test_build_service_writes_into_the_service_folder(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace as NS
+    from tracksbuilder import app, cli, planning_center as pc
+    root, _ = _app_library(tmp_path)
+    (root / "Config" / "Template").mkdir(parents=True)
+    (root / "Config" / "Template" / "Template.als").write_text("t")
+    plan = NS(id="55", title="Hope", dates="Nov 22", sort_date="2026-11-22T09:00:00")
+    monkeypatch.setattr(pc, "Client", lambda *a, **k: object())
+    monkeypatch.setattr(pc, "plan_info", lambda c, st, p: ("Sunday", plan))
+    monkeypatch.setattr(pc, "plan_items", lambda c, st, p: [pc.Item("1", 1, "song", "Center", key="G")])
+    monkeypatch.setattr(app, "_plan_items", lambda c, st, p, state: ([], {}))
+    seen = {}
+
+    def fake(items, library, template, services, name, **kw):
+        seen.update(template=template, **kw)
+        kw["out"].write_text("set")
+        return kw["out"]
+    monkeypatch.setattr(cli, "build_service", fake)
+    r1 = app.build_service(root, "1", "55", 1.0, "1 Line")
+    folder = root / "Services" / "Sunday" / "2026-11-22 Sunday - Hope"
+    assert r1["file"] == "Sunday 2026-11-22.als" and (folder / "Sunday 2026-11-22.als").read_text() == "set"
+    assert seen["template"] == root / "Config" / "Template" / "Template.als"
+    assert seen["pro_dir"] == folder / "ProPresenter"
+    assert not (folder / "History").exists()                       # nothing was there to keep
+    app.build_service(root, "1", "55", 1.0, "1 Line")
+    assert len(list((folder / "History").iterdir())) == 1          # the first build was kept
+    assert len((folder / "history.jsonl").read_text().splitlines()) == 2
+    assert not any(p.suffix == ".als" for p in (root / "Services").iterdir() if p.is_file())
+    saved = json.loads((folder / "service.json").read_text())           # the plan the set was built from
+    assert saved["plan"]["id"] == "55" and [i["title"] for i in saved["plan_items"]] == ["Center"]
+
+
+def test_planning_center_refresh_review():
+    from tracksbuilder import planning_center as pc, refresh
+    I = pc.Item
+    base = [I("1", 1, "song", "Center", 300, arrangement="Gateway", sequence=["V1", "C"], key="G"),
+            I("2", 2, "header", "Message", 600),
+            I("3", 3, "song", "Who Else", 280, arrangement="Default", sequence=["V1"], key="E"),
+            I("4", 4, "item", "Offering", 120)]
+    live = [I("1", 1, "song", "Center", 300, arrangement="Gateway", sequence=["V1", "C"], key="A"),
+            I("5", 2, "song", "Gratitude", 250, key="B"),
+            I("3", 3, "song", "Who Else", 280, arrangement="Short", sequence=["C"], key="E"),
+            I("2", 4, "header", "Message", 900)]
+    ch = refresh.diff(base, live)
+    assert [c["id"] for c in ch] == ["key:1", "added:5", "removed:4", "arrangement:3", "length:2", "order"]
+    assert (ch[0]["from"], ch[0]["to"]) == ("G", "A") and ch[1]["after"] == "Center"
+    assert refresh.diff(base, base) == []
+    assert refresh.from_snapshot(refresh.to_snapshot(base))[0].sequence == ["V1", "C"]
+    # nothing ticked changes nothing
+    assert [(i.title, i.key) for i in refresh.apply(base, live, [])] == [(i.title, i.key) for i in base]
+    # only the ticked changes are taken
+    got = refresh.apply(base, live, ["key:1", "added:5", "removed:4"])
+    assert [(i.title, i.key, i.position) for i in got] == [("Center", "A", 1), ("Gratitude", "B", 2),
+                                                           ("Message", "", 3), ("Who Else", "E", 4)]
+    assert got[3].arrangement == "Default"                      # the arrangement change wasn't ticked
+    got = refresh.apply(base, live, [c["id"] for c in ch])
+    assert [i.title for i in got] == ["Center", "Gratitude", "Who Else", "Message"]
+    assert got[2].sequence == ["C"] and got[3].length == 900
+    # a key change says what it does to the set
+    from tracksbuilder import app
+    eff = app.review_effects(Path("/nonexistent"), [c for c in ch if c["kind"] == "key"], base, {"songs": {}})
+    assert eff[0]["effect"] == ""                                # no library here, first song: nothing to say
+    base[2].key = "G"
+    c3 = [{"id": "key:3", "kind": "key", "item": "3", "title": "Who Else", "song": True, "from": "G", "to": "B"}]
+    base2 = [base[0], base[2]]
+    assert "key-change pad" in app.review_effects(Path("/nonexistent"), c3, base2, {"songs": {}})[0]["effect"]
+    c3[0]["to"] = "G"
+    assert "same-key" not in app.review_effects(Path("/nonexistent"), c3, base2, {"songs": {}})[0]["effect"]

@@ -277,7 +277,9 @@ def _gaps(values) -> dict:
 
 def build_service(items, library: Path, template: Path, services: Path, name: str, routes=None,
                   dry_run=False, gap: float = service.GAP_BARS, gap_before=None, lyrics_version="1 Line",
-                  propresenter_library: str = None) -> Path:
+                  propresenter_library: str = None, out: Path = None, pro_dir: Path = None) -> Path:
+    """`out` and `pro_dir` put the set and its loose presentations at fixed places (the service's
+    own folder); without them the set is written to `services` as the next "name vN"."""
     propresenter_library = propresenter_library or (
         Path.home() / "Documents" / "ProPresenter" / "Libraries" / "Default").as_uri()
     layout = service.lay_out(items, lambda title: find_song_folder(library, title), _overrides(routes),
@@ -296,15 +298,19 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
         print("note:", n)
     if dry_run:
         return None
-    services.mkdir(parents=True, exist_ok=True)
-    out = _next_version(services, name)
+    if out is None:
+        services.mkdir(parents=True, exist_ok=True)
+        out = _next_version(services, name)
+    else:
+        out = Path(out)
+        out.parent.mkdir(parents=True, exist_ok=True)
     als.write_als(out, service.build(layout, template, out, lyrics_version))
     print(f"wrote {out}")
 
     # ProPresenter: a playlist in plan order (no headers), one presentation per item.
     # Songs open on the arrangement built for this service; other items are blank placeholders.
-    pro_dir = out.with_name(f"{out.stem} ProPresenter")
-    pro_dir.mkdir(exist_ok=True)
+    pro_dir = Path(pro_dir) if pro_dir else out.with_name(f"{out.stem} ProPresenter")
+    pro_dir.mkdir(parents=True, exist_ok=True)
     lyr = dict(zip((id(ps) for ps in layout.songs), service.lyrics_for(layout, lyrics_version)))
     song_at = {ps.start: ps for ps in layout.songs}
     from .propresenter import read_presentation
@@ -488,6 +494,17 @@ def cmd_pc_plan(args: argparse.Namespace) -> None:
             print(f"{it.position:3d}  {it.kind:<5} {it.title}")
 
 
+def cmd_migrate_layout(args: argparse.Namespace) -> None:
+    from . import layout
+    root = Path(args.tracks).expanduser()
+    if not (root / "Library").is_dir():
+        raise SystemExit(f"{root} has no Library folder in it")
+    moves = layout.migrate(root, dry_run=args.dry_run)
+    for a, b in moves:
+        print(f"{'would move' if args.dry_run else 'moved'} {a.relative_to(root)}  ->  {b.relative_to(root)}")
+    print("nothing to move" if not moves else ("" if args.dry_run else "done (nothing was deleted or overwritten)"))
+
+
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="tracksbuilder")
     sub = p.add_subparsers(dest="command", required=True)
@@ -572,6 +589,11 @@ def main(argv=None) -> None:
     q.add_argument("--port", type=int, default=8765)
     q.add_argument("--no-browser", action="store_true")
     q.set_defaults(func=cmd_lyrics_editor)
+    q = sub.add_parser("migrate-layout", help="move an older Tracks folder to the Config / Services layout")
+    q.add_argument("tracks", type=Path, help="the Tracks folder (with Library in it)")
+    q.add_argument("--dry-run", action="store_true", help="only list what would move")
+    q.set_defaults(func=cmd_migrate_layout)
+
     q = sub.add_parser("app", help="open Tracks Builder (Library, Song editor, Services, Settings) in the browser")
     q.add_argument("folder", nargs="?", help="the Tracks folder with Library, Services and Template in it "
                                             "(default: the one used last time)")

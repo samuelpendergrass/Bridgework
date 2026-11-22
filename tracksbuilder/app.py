@@ -3,7 +3,7 @@
     python3 -m tracksbuilder app "<Tracks folder>"
 
 The Tracks folder is the one that holds Library/ (one folder per MultiTracks
-download), Services/ and Template/Template.als. It's remembered, so next time
+download), Services/ and Config/Template/Template.als. It's remembered, so next time
 `python3 -m tracksbuilder app` is enough.
 
 Opens http://127.0.0.1:<port>/ (only this Mac can reach it). The song editor is
@@ -31,6 +31,8 @@ from pathlib import Path
 
 from . import shared
 from . import existing_lyrics, editor
+from . import layout as paths
+from . import refresh
 from . import planning_center as pc
 from . import service
 from . import song_import as si
@@ -429,9 +431,14 @@ def open_on_mac(*args: str) -> bool:
 # ---- services ----------------------------------------------------------------------
 
 def service_folder(root: Path, st_name: str, p) -> Path:
-    """Where a service's own files live: Services/<service type>/<date> <type> - <title>/."""
-    safe = re.sub(r'[\\/:*?"<>|]+', "-", st_name).strip() or "Services"
-    return root / "Services" / safe / service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
+    """Where a service's own files live: Services/<service type>/<date> <type> - <title>/
+    (or the folder already holding this plan's id, if the plan was renamed)."""
+    return paths.service_folder(root, st_name, p.id, p.sort_date[:10], p.title or p.dates)
+
+
+def plan_meta(st: str, st_name: str, p) -> dict:
+    return {"id": p.id, "service_type_id": st, "service_type": st_name, "title": p.title or "",
+            "date": p.sort_date[:10]}
 
 
 def load_state(folder: Path) -> dict:
@@ -466,8 +473,99 @@ def apply_state(raw: list, state: dict) -> tuple:
     return items, gaps
 
 
+def working_plan(client, st: str, plan: str, state: dict) -> tuple:
+    """(the plan the service works from, Planning Center's plan now). A service that has saved
+    its plan keeps working from that copy until changes are accepted; a new one uses what's there."""
+    live = pc.plan_items(client, st, plan)
+    return (refresh.from_snapshot(state.get("plan_items")) or live), live
+
+
 def _plan_items(client, st: str, plan: str, state: dict = None) -> tuple:
-    return apply_state(pc.plan_items(client, st, plan), state or {})
+    state = state or {}
+    raw, _ = working_plan(client, st, plan, state)
+    return apply_state(raw, state)
+
+
+def review_effects(root: Path, changes: list, work: list, state: dict) -> list:
+    """Add to each change what it does to the set: the transpose from the library key, whether
+    the pad into a song changes kind, whether a song is missing from the library."""
+    from .cli import find_song_folder
+    songs = state.get("songs") or {}
+    by_id = {i.id: i for i in work}
+    keys = {i.id: (songs.get(i.id) or {}).get("key") or i.key for i in work}
+    prev_song = {}
+    last = None
+    for i in work:
+        if i.kind == "header":
+            continue
+        prev_song[i.id] = last if last and last.is_song and i.is_song else None
+        last = i
+    def lib_key(title):
+        try:
+            return folder_parts(find_song_folder(root / "Library", title).name)["key"]
+        except LookupError:
+            return None
+    for c in changes:
+        eff = []
+        it = by_id.get(c["item"])
+        if c["kind"] == "key" and it:
+            if (songs.get(it.id) or {}).get("key"):
+                eff.append(f"You set this song to {songs[it.id]['key']} here, so that stays.")
+            else:
+                lk = lib_key(it.title)
+                if lk and c["to"] and service.key_root(c["to"]) is not None and service.key_root(lk) is not None:
+                    n = service.transpose_steps(lk, c["to"])
+                    eff.append(f"Transposes {n:+d} from the library's {lk}." + (" That is over ±4." if abs(n) > 4 else ""))
+                prev = prev_song.get(it.id)
+                if prev:
+                    pk = keys.get(prev.id)
+                    if pk == c["from"] and pk != c["to"]:
+                        eff.append("The pad into it becomes a key-change pad, so it no longer overlaps the song before.")
+                    elif pk == c["to"] and pk != c["from"]:
+                        eff.append("The pad into it is now same-key and may overlap the song before.")
+        elif c["kind"] == "added" and c["song"]:
+            eff.append("Not in the library yet." if lib_key(c["title"]) is None else "Gets the default gap and no pad.")
+        elif c["kind"] == "removed":
+            eff.append("Its gap, pad and overrides stop applying.")
+        elif c["kind"] == "arrangement" and it and (songs.get(it.id) or {}).get("arrangement"):
+            eff.append("You chose an arrangement here, so that stays.")
+        elif c["kind"] == "length":
+            eff.append("Shown in the service order. Song lengths come from the arrangement." if c["song"] else "Shown in the service order only.")
+        c["effect"] = " ".join(eff)
+    return changes
+
+
+def apply_refresh(root: Path, st: str, plan: str, rel: str, rev: str, accept: list) -> dict:
+    """Take the ticked changes from Planning Center into the saved service."""
+    client = pc.Client()
+    st_name, p = pc.plan_info(client, st, plan)
+    base_dir = (root / "Services").resolve()
+    folder = (base_dir / rel).resolve()
+    if base_dir not in folder.parents:
+        raise ValueError("Not a service folder")
+    path = folder / "service.json"
+    if shared.revision(path) != (rev or ""):
+        raise shared.Conflict("service", "service")
+    state = load_state(folder)
+    work, live = working_plan(client, st, plan, state)
+    changes = refresh.diff(work, live)
+    ids = {c["id"] for c in changes}
+    take = [a for a in accept if a in ids]
+    if not take:
+        return {"applied": 0}
+    paths.snapshot(folder, [path, paths.set_file(folder, st_name, p.sort_date[:10], ".als")])
+    new = refresh.apply(work, live, take)
+    who = shared.whoami()
+    state = dict(state, plan=plan_meta(st, st_name, p), plan_items=refresh.to_snapshot(new),
+                 saved_at=time.strftime("%Y-%m-%dT%H:%M:%S"), saved_by=who["person"])
+    shared.write_json(path, state)
+    kinds = {}
+    for c in changes:
+        if c["id"] in take:
+            kinds[c["kind"]] = kinds.get(c["kind"], 0) + 1
+    paths.log(folder, f"applied {len(take)} Planning Center change{'s' if len(take) != 1 else ''} ("
+              + ", ".join(f"{n} {k}" for k, n in kinds.items()) + ")")
+    return {"applied": len(take)}
 
 
 def preview_segments(rows: list, layout) -> list:
@@ -500,12 +598,15 @@ def preview_segments(rows: list, layout) -> list:
 
 
 def plan_payload(root: Path, st: str, plan: str, gap: float = None) -> dict:
-    from .cli import find_song_folder, _next_version
+    from .cli import find_song_folder
     client = pc.Client()
     st_name, p = pc.plan_info(client, st, plan)
-    raw = pc.plan_items(client, st, plan)
     folder = service_folder(root, st_name, p)
-    state = load_state(folder)
+    state = dict(load_state(folder), plan=plan_meta(st, st_name, p))
+    raw, live = working_plan(client, st, plan, state)
+    saved = refresh.from_snapshot(state.get("plan_items")) is not None
+    state.setdefault("plan_items", refresh.to_snapshot(raw))      # carried along; saved with the first edit
+    changes = review_effects(root, refresh.diff(raw, live), raw, state) if saved else []
     items, gaps = apply_state(raw, state)
     lib = root / "Library"
     rows, missing = [], 0
@@ -537,7 +638,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None) -> dict:
         try:
             cfg = load_config()
             layout = service.lay_out(items, lambda title: find_song_folder(lib, title), None,
-                                     float(gap if gap is not None else cfg.get("gap", service.GAP_BARS)), gaps)
+                                     float(gap if gap is not None else shared_setting(root, "gap", service.GAP_BARS)), gaps)
             preview = {"locators": [{"bar": t / service.BAR + 1, "name": n} for t, n in layout.locators],
                        "songs": [{"label": ps.label, "start": ps.start / service.BAR + 1,
                                   "end": ps.end / service.BAR + 1, "transpose": ps.transpose,
@@ -548,7 +649,8 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None) -> dict:
         except Exception as e:  # the preview is a convenience; the build reports properly
             preview = {"error": str(e)}
     return {"service_type": st_name, "plan": {"id": p.id, "title": p.title, "dates": p.dates},
-            "items": rows, "missing": missing, "file": _next_version(root / "Services", name).name,
+            "items": rows, "missing": missing, "file": paths.set_file(folder, st_name, p.sort_date[:10], ".als").name,
+            "review": {"changes": changes, "saved_plan": saved, "checked": time.strftime("%Y-%m-%dT%H:%M:%S")},
             "preview": preview, "state": state, "state_rev": shared.revision(folder / "service.json"),
             "folder": folder.relative_to(root / "Services").as_posix()}
 
@@ -574,28 +676,45 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
     client = pc.Client()
     st_name, p = pc.plan_info(client, st, plan)
     name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
-    items, gaps = _plan_items(client, st, plan, load_state(service_folder(root, st_name, p)))
-    template = root / "Template" / "Template.als"
+    folder, date = service_folder(root, st_name, p), p.sort_date[:10]
+    items, gaps = _plan_items(client, st, plan, load_state(folder))
+    template = paths.template_als(root)
     if not template.exists():
         raise ValueError(f"No template at {template}")
     cfg = load_config()
     log = io.StringIO()
-    # one build of a service at a time, across every Mac (both would pick the same "vN")
+    out_als, out_pl = paths.set_file(folder, st_name, date, ".als"), paths.set_file(folder, st_name, date, ".proplaylist")
+    # one build of a service at a time, across every Mac
     lock, sid = shared.Locks(root / "Services", f".building {name}.json"), uuid.uuid4().hex
     got = lock.acquire(sid, what=name)
     if not got["ok"]:
         raise shared.Busy(got["lock"], f"building {name} right now")
     try:
+        folder.mkdir(parents=True, exist_ok=True)
+        kept = paths.snapshot(folder, [out_als, out_pl, folder / "service.json"])   # what was there before
         with contextlib.redirect_stdout(log):
             out = build(items, root / "Library", template, root / "Services", name,
                         gap=gap, gap_before=[f"{t}={g:g}" for t, g in gaps.items()], lyrics_version=lyrics,
-                        propresenter_library=cfg.get("propresenter_library") or None)
+                        propresenter_library=cfg.get("propresenter_library") or None,
+                        out=out_als, pro_dir=folder / "ProPresenter")
+        paths.log(folder, f"built {out.name}" + (f" (the previous one is in History/{kept.name})" if kept else ""))
+        st_now = load_state(folder)
+        if refresh.from_snapshot(st_now.get("plan_items")) is None:       # the plan this set was built from
+            st_now.update(plan=plan_meta(st, st_name, p), plan_items=refresh.to_snapshot(working_plan(client, st, plan, st_now)[0]),
+                          saved_at=time.strftime("%Y-%m-%dT%H:%M:%S"), saved_by=shared.whoami()["person"])
+            shared.write_json(folder / "service.json", st_now)
     except (LookupError, arrange.SectionNotFound) as e:
         raise ValueError(str(e))
     finally:
         lock.release(sid)
-    return {"message": f"Built {out.name} and its ProPresenter playlist in Services.",
-            "file": out.name, "log": log.getvalue()}
+    return {"message": f"Built {out.name} and its ProPresenter playlist in {folder.relative_to(root / 'Services').as_posix()}.",
+            "file": out.name, "folder": folder.relative_to(root / "Services").as_posix(), "log": log.getvalue()}
+
+
+def shared_setting(root: Path, key: str, default):
+    """A setting every Mac shares (Config/settings.json), else this Mac's old copy, else the default."""
+    cfg = paths.read_settings(root)
+    return cfg[key] if key in cfg else load_config().get(key, default)
 
 
 def pc_signed_in() -> bool:
@@ -608,18 +727,21 @@ def pc_signed_in() -> bool:
 
 def settings_payload(root: Path) -> dict:
     cfg = load_config()
-    template = root / "Template" / "Template.als"
+    template = paths.template_als(root)
+    todo = paths.migration_plan(root)
     return {"root": str(root), "library": str(root / "Library"), "services": str(root / "Services"),
+            "config": str(paths.config_dir(root)),
             "template": {"path": str(template), "exists": template.exists()},
+            "migrate": [{"from": str(a.relative_to(root)), "to": str(b.relative_to(root))} for a, b in todo],
             "propresenter_library": cfg.get("propresenter_library") or "",
             "propresenter_default": default_propresenter(),
-            "gap": float(cfg.get("gap", service.GAP_BARS)), "lyrics": cfg.get("lyrics", "1 Line"),
+            "gap": float(shared_setting(root, "gap", service.GAP_BARS)), "lyrics": shared_setting(root, "lyrics", "1 Line"),
             "auxes": si.AUXES,
             "rules": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.RULES],
             "midi": {"slide": 19, "item": 18},
             "pc": {"signed_in": pc_signed_in()}, "mac": sys.platform == "darwin",
             "person": cfg.get("person") or "", "user": getpass.getuser(), "mac_name": shared.whoami("-")["mac"],
-            "config": str(config_path())}
+            "app_config": str(config_path())}
 
 
 # ---- the server ----------------------------------------------------------------------
@@ -798,8 +920,8 @@ def make_handler(state: dict):
                         target = song_folder(body["folder"])
                         args = ["-R", str(target)]
                     else:
-                        sub = body.get("sub") if body.get("sub") in ("Library", "Services", "Template") else "Library"
-                        target = root() / sub
+                        sub = body.get("sub") if body.get("sub") in ("Library", "Services", "Template", "Config") else "Library"
+                        target = paths.template_dir(root()) if sub == "Template" else root() / sub
                         args = [str(target)]
                     return self._send(200, {"message": "" if open_on_mac(*args) else str(target)})
                 if path == "/api/library/download":
@@ -814,10 +936,20 @@ def make_handler(state: dict):
                     except shared.Conflict:
                         return self._send(409, {"error": "Someone else saved this service since you opened it, so "
                                                          "your change wasn't saved. Reload to see their version."})
+                if path == "/api/service/refresh":
+                    try:
+                        return self._send(200, apply_refresh(root(), str(body["st"]), str(body["plan"]), str(body["folder"]),
+                                                             str(body.get("rev") or ""), list(body.get("accept") or [])))
+                    except shared.Conflict:
+                        return self._send(409, {"error": "Someone else saved this service since you opened it. "
+                                                         "Read the plan again to see their version."})
                 if path == "/api/service/build":
                     lyrics = body.get("lyrics") if body.get("lyrics") in ("1 Line", "2 Line") else "1 Line"
                     return self._send(200, build_service(root(), str(body["st"]), str(body["plan"]),
                                                          float(body.get("gap", service.GAP_BARS)), lyrics))
+                if path == "/api/app/migrate":
+                    moved = paths.migrate(root(), defaults={k: v for k, v in load_config().items() if k in ("gap", "lyrics")})
+                    return self._send(200, {"moved": len(moved), "settings": settings_payload(root())})
                 if path == "/api/app/settings":
                     cfg = load_config()
                     if "root" in body and body["root"]:
@@ -830,10 +962,13 @@ def make_handler(state: dict):
                         if v and not v.startswith("file://"):
                             v = Path(v).expanduser().as_uri() if v.startswith(("/", "~")) else v
                         cfg["propresenter_library"] = v
+                    shared_cfg = paths.read_settings(root())     # these two are shared by every Mac
                     if "gap" in body:
-                        cfg["gap"] = max(-8.0, min(16.0, float(body["gap"])))
+                        shared_cfg["gap"] = max(-8.0, min(16.0, float(body["gap"])))
                     if body.get("lyrics") in ("1 Line", "2 Line"):
-                        cfg["lyrics"] = body["lyrics"]
+                        shared_cfg["lyrics"] = body["lyrics"]
+                    if shared_cfg != paths.read_settings(root()):
+                        paths.write_settings(root(), shared_cfg)
                     if "person" in body:
                         cfg["person"] = re.sub(r"\s+", " ", str(body["person"] or "")).strip()[:40]
                     save_config(cfg)
@@ -861,7 +996,7 @@ def serve(folder=None, port: int = 8760, open_browser: bool = True) -> None:
     try:
         root = tracks_root(folder or cfg.get("root") or ".")
     except ValueError as e:
-        raise SystemExit(f"{e}. Give the Tracks folder (the one with Library, Services and Template in it):\n"
+        raise SystemExit(f"{e}. Give the Tracks folder (the one with Library and Services in it):\n"
                          "  python3 -m tracksbuilder app \"<Tracks folder>\"")
     if cfg.get("root") != str(root):
         cfg["root"] = str(root)

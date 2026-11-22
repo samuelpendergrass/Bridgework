@@ -24,8 +24,8 @@ Open Tracks Builder in the browser (only this Mac can reach it):
 python3 -m tracksbuilder app "Productions/Tracks"
 ```
 
-Give it the Tracks folder, the one with `Library`, `Services` and `Template` in
-it. It's remembered, so after the first time `python3 -m tracksbuilder app` is
+Give it the Tracks folder, the one with `Library` and `Services` in it
+(and `Config`, which holds `Template/Template.als`). It's remembered, so after the first time `python3 -m tracksbuilder app` is
 enough. The page has three tabs and Settings:
 
 - **Library:** every song in `Library` with its key and BPM, arrangements, what
@@ -75,7 +75,7 @@ is; the new set goes in a `Tracks Builder` folder inside the song folder:
 ```
 python3 -m tracksbuilder import-song \
   "Library/Another Like You (Live)-We Must Respond-Ab-69.50bpm" \
-  "Template/Template.als" \
+  "Config/Template/Template.als" \
   --route "EG 1=Rhythm Electric" --route "Keys 1=Lead Keys"
 ```
 
@@ -102,7 +102,7 @@ To build every song in a plan in its Planning Center arrangement (read only;
 nothing is written to Planning Center):
 
 ```
-python3 -m tracksbuilder pc-build-songs <service type> <plan> "Library" "Template/Template.als"
+python3 -m tracksbuilder pc-build-songs <service type> <plan> "Library" "Config/Template/Template.als"
 ```
 
 Each song goes to `<song>/Tracks Builder/<Song> - <Arrangement> vN.als`. The
@@ -112,7 +112,7 @@ copies that keep cut points to a minimum.
 To build the whole service set (saved in `Services` next to `Library`):
 
 ```
-python3 -m tracksbuilder pc-build-service <service type> <plan> "Library" "Template/Template.als"
+python3 -m tracksbuilder pc-build-service <service type> <plan> "Library" "Config/Template/Template.als"
 ```
 
 ### Lyrics

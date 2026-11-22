@@ -8,7 +8,7 @@ Arrangements pick the groups in order: "<name> 1L" uses the 1-line groups,
 
 Slides are copies of a style slide from an existing presentation (font, size,
 position, colour), with the words replaced. The style comes from a 1-line and a
-2-line .pro: `Tracks/Template/ProPresenter Style (1 Line).pro` and
+2-line .pro: `Tracks/Config/Template/ProPresenter Style (1 Line).pro` and
 `(2 Line).pro` if they exist, otherwise the first song in the Library that has
 "(1 Line)" and "(2 Line)" presentations.
 """
@@ -199,8 +199,9 @@ def load_style(pro: bytes, want_lines: int) -> Style:
 
 def find_style(library: Path) -> Tuple[Path, Path]:
     tracks = Path(library).parent
-    t1 = tracks / "Template" / "ProPresenter Style (1 Line).pro"
-    t2 = tracks / "Template" / "ProPresenter Style (2 Line).pro"
+    from . import layout
+    t1 = layout.template_dir(tracks) / "ProPresenter Style (1 Line).pro"
+    t2 = layout.template_dir(tracks) / "ProPresenter Style (2 Line).pro"
     if t1.exists() and t2.exists():
         return t1, t2
     for d in sorted(Path(library).iterdir()):
@@ -211,7 +212,7 @@ def find_style(library: Path) -> Tuple[Path, Path]:
         if one and two:
             return one[0], two[0]
     raise FileNotFoundError("no ProPresenter style: add 'ProPresenter Style (1 Line).pro' and "
-                            "'(2 Line).pro' to Tracks/Template")
+                            "'(2 Line).pro' to Tracks/Config/Template")
 
 
 # --- building ----------------------------------------------------------------------------
