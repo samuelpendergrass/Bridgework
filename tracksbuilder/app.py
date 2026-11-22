@@ -27,7 +27,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import editor
+from . import existing_lyrics, editor
 from . import planning_center as pc
 from . import service
 from . import song_import as si
@@ -242,13 +242,53 @@ def download_state(name: str, files: dict):
             "done_bytes": local, "total_bytes": files["bytes"], "by_app": ours}
 
 
+IMPORTS: dict = {}            # song id -> ("running" | "done", the folder's .als/.pro signature)
+_imp_lock = threading.Lock()
+
+
+def maybe_import_existing(fid: str, folder: Path, files: dict) -> bool:
+    """A song that has no lyrics yet, whose folder holds a .pro and a hand-made set with a
+    matching lyrics MIDI track, gets them imported (once, in the background; again if those
+    files change). Anything that doesn't line up is left for the usual setup."""
+    if files["online"] or _lyrics_state(folder)[0]:
+        return False
+    names = [p.name for p in folder.glob("*") if p.suffix.lower() in (".als", ".pro")]
+    if not any(n.lower().endswith(".pro") for n in names) or not any(n != "MultiTrack.als" for n in names if n.lower().endswith(".als")):
+        return False
+    sig = existing_lyrics._signature(folder)
+    with _imp_lock:
+        cur = IMPORTS.get(fid)
+        if cur and (cur[0] == "running" or cur[1] == sig):
+            return cur[0] == "running"
+        IMPORTS[fid] = ("running", sig)
+
+    def run():
+        try:
+            existing_lyrics.try_import(folder)
+        finally:
+            with _imp_lock:
+                IMPORTS[fid] = ("done", sig)
+    threading.Thread(target=run, daemon=True).start()
+    return True
+
+
+def _imported_note(folder: Path) -> str:
+    try:
+        m = json.loads((folder / si.OUTPUT_FOLDER / existing_lyrics.MARKER).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    return m.get("why", "") if m.get("result") == "imported" else ""
+
+
 def song_entry(folder: Path, library: Path = None) -> dict:
     info = folder_parts(folder.name)
     arrs = arrangements(folder, info["title"])
     files = local_files(folder)
     fid = rel_id(library, folder) if library else folder.name
+    importing = maybe_import_existing(fid, folder, files) if library else False
     return dict(info, folder=fid, group=fid.rpartition("/")[0], arrangements=arrs, files=files,
-                setup=setup_state(folder, any(a["build"] for a in arrs)),
+                setup=setup_state(folder, any(a["build"] for a in arrs)), importing=importing,
+                imported=_imported_note(folder),
                 custom=_custom_count(folder), downloading=download_state(fid, files))
 
 

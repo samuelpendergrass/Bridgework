@@ -168,6 +168,16 @@ def _source_beat(clip: str, bpm: float):
     return None
 
 
+def _sections_track(xml: str):
+    """(start in beats, name) for each clip of a set's "Sections" MIDI track."""
+    try:
+        sec = next(t for t in als.tracks(xml) if t.kind == "MidiTrack" and t.name.lower() == "sections")
+    except StopIteration:
+        return []
+    return [(float(t), n) for t, n in
+            re.findall(r'<MidiClip Id="\d+" Time="([\d.]+)">.*?<Name Value="([^"]*)"', sec.body(xml), re.S)]
+
+
 def sections_from_sets(folder: Path) -> Tuple[List[Section], str]:
     """Read sections from a hand-built set in the song folder: the Guide track's
     clip boundaries, named from the set's Sections track when they line up."""
@@ -188,7 +198,18 @@ def sections_from_sets(folder: Path) -> Tuple[List[Section], str]:
         unnamed = {guide.name.lower(), "guide"}
         found = [f for f in found if f[2].strip().lower() not in unnamed]
         # only sets that play the song straight through (clip position = its place in the audio)
-        if not found or any(src is None or abs(float(t) - src) > 0.01 for t, src, _ in found):
+        if not found:
+            continue
+        straight = [f for f in found if f[1] is not None and abs(float(f[0]) - f[1]) <= 0.01]
+        if len(straight) < len(found):
+            # A clip or two that isn't the song (a spoken sample dropped in, say) doesn't stop a set
+            # that has a Sections track: its clips sit on the real downbeats.
+            marks = _sections_track(xml)
+            if marks and len(marks) >= 3 and len(straight) >= 0.75 * len(found) and (len(marks), True) > best_score:
+                first = marks[0][0]
+                best = ([Section("Count Off", 0.0)] if first > 0 else []) + [Section(n, t) for t, n in marks]
+                best_score = (len(marks), True)
+                source = path.name
             continue
         clips = [(t, n) for t, _, n in found]
         names = [n for _, n in clips]

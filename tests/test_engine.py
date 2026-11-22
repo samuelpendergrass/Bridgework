@@ -325,6 +325,57 @@ def test_song_lyrics_pickups_and_placement():
     assert len(placed) == 5
 
 
+def test_existing_lyrics_import_from_cue_track(tmp_path: Path):
+    from tracksbuilder import song_import as si, song_lyrics as sl, existing_lyrics as ex
+
+    def cue(cid, text):
+        return msg((1, uuid(cid)), (5, msg((1, msg((3, rtf(text)))))))
+    pro = tmp_path / "x.pro"
+    pro.write_bytes(msg(
+        (3, "x"), (10, uuid("arr")), (11, msg((1, uuid("arr")), (2, "Main"), (3, uuid("g-v")), (3, uuid("g-c")), (3, uuid("g-b")))),
+        (12, msg((1, msg((1, uuid("g-v")), (2, "Verse 1"))), (2, uuid("v1")), (2, uuid("v2")))),
+        (12, msg((1, msg((1, uuid("g-c")), (2, "Chorus"))), (2, uuid("c1")), (2, uuid("c2")))),
+        (12, msg((1, msg((1, uuid("g-b")), (2, "Blank"))), (2, uuid("b1")))),
+        (13, cue("v1", "verse one")), (13, cue("v2", "verse two\\\ncontinued")),
+        (13, cue("c1", "chorus one")), (13, cue("c2", "chorus two")), (13, cue("b1", ""))))
+    pres = read_presentation(pro)
+    secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Chorus", 40),
+            si.Section("Chorus", 72), si.Section("", 104)]
+    song = si.Song(tmp_path, "Song", "C", 70, 4, [], secs, length=104)
+
+    def version(second):
+        c = lambda i, off, g, u, k: sl.Cue(i, off, g, u, k, "")
+        cues = [c(1, 0, "Verse 1", "g-v", 0), c(1, 16, "Verse 1", "g-v", 1),
+                c(2, -2, "Chorus", "g-c", 0), c(2, 6, "Chorus", "g-c", 1),
+                c(2, 20, "Blank", "g-b", 0),
+                c(3, -2 + second, "Chorus", "g-c", 0), c(3, 6, "Chorus", "g-c", 1)]
+        return sl.Version("Lyrics", "x.pro", True, "set / track", cues)
+
+    text = ex.text_from_version(song, version(0), pres, "test")
+    assert [b.name for b in text.blocks] == ["VERSE 1", "CHORUS"]
+    assert text.blocks[0].slides["1 Line"] == ["verse one", "verse two\ncontinued"]      # two lines stay one slide
+    assert text.mapping == {"1": "VERSE 1", "2": "CHORUS", "3": "CHORUS"}
+    assert text.timing["blocks"]["CHORUS"] == {"offsets": [-2.0, 6.0], "section": "2"}
+    assert "slides" not in text.timing and text.edited
+    # a repeat tapped differently keeps its own timing
+    text = ex.text_from_version(song, version(1.0), pres, "test")
+    assert text.timing["slides"] == {"3": [-1.0, 6.0]}
+    # a cue on a slide that doesn't exist, or a lyric section never played in full, means "redo it"
+    bad = version(0)
+    bad.cues = bad.cues[:3]
+    with pytest.raises(ex.NotComplete):
+        ex.text_from_version(song, bad, pres, "test")
+
+
+def test_sections_from_set_with_an_odd_guide_clip():
+    from tracksbuilder import arrange
+    track = ('<MidiTrack Id="7"><Name><EffectiveName Value="Sections" /></Name><ArrangerAutomation><Events>'
+             + "".join(f'<MidiClip Id="{i}" Time="{t}"><Name Value="{n}" /></MidiClip>'
+                       for i, (t, n) in enumerate([(4, "Intro"), (24, "Verse 1"), (56, "Chorus 1")]))
+             + '</Events></ArrangerAutomation></MidiTrack>')
+    assert arrange._sections_track(f"<Ableton>{track}</Ableton>") == [(4.0, "Intro"), (24.0, "Verse 1"), (56.0, "Chorus 1")]
+
+
 def test_playlist_roundtrip(tmp_path: Path):
     from tracksbuilder import pro_playlist as pp
     from tracksbuilder.protobuf import parse, first, all_of
