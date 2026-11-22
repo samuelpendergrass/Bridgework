@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from . import shared
 from . import song_import as si, song_lyrics
 from .arrange import normalize
 from .lyric_text import Block, LyricText, merge_identical, save, load, default_slides
@@ -206,6 +207,6 @@ def try_import(folder: Path) -> str:
     except (OSError, ValueError, KeyError, IndexError, EOFError, AttributeError) as e:
         arrs = {"imported": [], "skipped": [], "error": f"{type(e).__name__}: {e}"}
     out.mkdir(parents=True, exist_ok=True)
-    marker.write_text(json.dumps({"version": VERSION, "files": sig, "result": result, "why": why,
-                                  "arrangements": arrs}, indent=1), encoding="utf-8")
+    shared.write_json(marker, {"version": VERSION, "files": sig, "result": result, "why": why,
+                               "arrangements": arrs})
     return result

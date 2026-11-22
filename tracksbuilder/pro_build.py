@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from . import shared
 from . import lyric_text as lt
 from . import song_import as si
 from .arrange import normalize
@@ -372,5 +373,5 @@ def export_song(song: si.Song, library: Path, sequences: Sequence[Tuple[str, Seq
     data = build(song.title, text, arrs, s1.read_bytes(), s2.read_bytes(), select)
     out = Path(song.folder) / si.OUTPUT_FOLDER / f"{song.title}.pro"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(data)
+    shared.write_bytes(out, data)
     return out, notes

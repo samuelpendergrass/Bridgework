@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from typing import Optional, Tuple
 
+from . import shared
 from . import als, arrange, lyrics, planning_center as pc, pro_playlist, pro_write, service, song_import, song_lyrics
 from .propresenter import read_presentation
 
@@ -37,7 +38,7 @@ def cmd_combine_lyrics(args: argparse.Namespace) -> None:
             result = pro_write.rebuild_arrangement(Path(pro_path).read_bytes(), [v for _, v in cues],
                                                    args.new_arrangement)
             pro_out = Path(args.out).parent / f"{Path(pro_path).stem} [{args.new_arrangement}].pro"
-            pro_out.write_bytes(result.pro)
+            shared.write_bytes(pro_out, result.pro)
             print(f"wrote {pro_out}  ({result.slide_count} slides)")
             for name, count, is_new in result.sections:
                 print(f"    {name:<28} {count:2d}" + ("   new group" if is_new else ""))
@@ -89,7 +90,7 @@ def _lyric_clips(song, placements, arrangement, out: Path, quiet: bool = False) 
             continue
         clips[want] = song_lyrics.cue_clips(placed, v.multiline, end)
         pro_out = out.with_name(f"{out.stem} ({v.name}).pro")
-        pro_out.write_bytes(song_lyrics.presentation(song, v, placed, arrangement or "Tracks Builder", pro_out.stem).pro)
+        shared.write_bytes(pro_out, song_lyrics.presentation(song, v, placed, arrangement or "Tracks Builder", pro_out.stem).pro)
         warn = f"  (over {song_lyrics.VELOCITY_LIMIT} slides!)" if len(placed) > song_lyrics.VELOCITY_LIMIT else ""
         print_(f"lyrics {want}: {len(placed)} cues from {v.name}; wrote {pro_out.name}{warn}")
     if not versions:
@@ -105,7 +106,7 @@ def _lyric_clips(song, placements, arrangement, out: Path, quiet: bool = False) 
             arrs = [pro_build.Arrangement(f"{arr_name} {ver}", lyric_text.arrangement_sections(st[ver]))
                     for ver in ("1 Line", "2 Line")]
             pro_out = out.with_suffix(".pro")
-            pro_out.write_bytes(pro_build.build(song.title, text, arrs, s1.read_bytes(), s2.read_bytes(),
+            shared.write_bytes(pro_out, pro_build.build(song.title, text, arrs, s1.read_bytes(), s2.read_bytes(),
                                                 f"{arr_name} 1 Line", exact=True))
             print_(f"lyrics: tapped timing, {len(st['1 Line'])} / {len(st['2 Line'])} cues; wrote {pro_out.name}")
         elif text:
@@ -159,9 +160,7 @@ def update_song_lyrics(folder: Path) -> Tuple[Optional[Path], str]:
     if not found:
         return None, f"{target.name} has no Lyrics +LYRICS tracks"
     if new != xml:
-        tmp = target.with_name(target.name + ".tmp")
-        als.write_als(tmp, new)
-        os.replace(tmp, target)             # never leave a half-written set
+        als.write_als(target, new)          # in one step: never a half-written set
     return target, "updated " + " and ".join(found)
 
 
@@ -367,7 +366,7 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
                                           pro_write.blank_presentation(blank_source.read_bytes(), name)))
         print(f"  {pos}. {name}: blank placeholder")
     for i in playlist:
-        (pro_dir / i.file_name).write_bytes(i.pro)
+        shared.write_bytes(pro_dir / i.file_name, i.pro)
     pl = out.with_suffix(".proplaylist")
     pro_playlist.write(pl, out.stem, playlist, propresenter_library)
     print(f"wrote {pl.name} ({len(playlist)} items; ProPresenter files also in {pro_dir.name}/)")

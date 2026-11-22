@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 from xml.sax.saxutils import quoteattr
 
+from . import shared
 from . import als, lyrics, pro_write
 from .arrange import normalize
 from .propresenter import read_presentation
@@ -172,7 +173,7 @@ def save(song: si.Song, versions: List[Version]) -> Path:
     data = {"song": song.title,
             "sections": [{"name": n, "start": a, "end": b} for n, a, b in secs],
             "versions": [asdict(v) for v in versions]}
-    p.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+    shared.write_json(p, data, ensure_ascii=False)
     return p
 
 

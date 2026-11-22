@@ -29,6 +29,7 @@ import wave
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from . import shared
 from . import song_import as si
 
 FOLDER = "Custom"
@@ -69,7 +70,7 @@ def save(song_folder: Path, data: dict) -> dict:
     data = clean(data, song_folder)
     f = folder(song_folder)
     f.mkdir(parents=True, exist_ok=True)
-    (f / "custom.json").write_text(json.dumps(data, indent=1))
+    shared.write_json(f / "custom.json", data)
     _tidy(song_folder, data)
     return data
 
@@ -151,7 +152,7 @@ def save_take(song_folder: Path, track_id: str, label: str, wav: bytes) -> str:
     out, n = d / f"{base}.wav", 2
     while out.exists():
         out, n = d / f"{base} {n}.wav", n + 1
-    out.write_bytes(wav)
+    shared.write_bytes(out, wav)
     try:
         with wave.open(str(out)) as w:
             if w.getnframes() <= 0:

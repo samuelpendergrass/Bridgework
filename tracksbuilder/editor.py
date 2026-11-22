@@ -21,6 +21,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from . import shared
 from . import lyric_text as lt
 from . import planning_center as pc
 from . import song_import as si
@@ -149,7 +150,7 @@ def save_reference(song_folder: Path, name: str, data: bytes) -> Path:
     out, n = folder / f"{stem}{suffix}", 2
     while out.exists():
         out, n = folder / f"{stem} {n}{suffix}", n + 1
-    out.write_bytes(data)
+    shared.write_bytes(out, data)
     return out
 
 
@@ -242,9 +243,11 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
     return {"blocks": blocks, "cuts": cuts, "beats": placements[-1].dst_end if placements else 0.0}
 
 
-def song_payload(song: si.Song) -> dict:
+def song_payload(song: si.Song, write: bool = True) -> dict:
+    """Everything the editor shows. `write` is False for a read-only view (someone
+    else is editing the song): tidying the lyrics is then left to them."""
     text = lt.load(song)
-    if text is not None and lt.merge_identical(text):       # e.g. CHORUS 1 and CHORUS 2 with the same words
+    if text is not None and lt.merge_identical(text) and write:   # e.g. CHORUS 1 and CHORUS 2 with the same words
         lt.save(song, text)
     if text is not None:
         # sections changed since the lyrics were matched (e.g. a song without markers
@@ -254,7 +257,8 @@ def song_payload(song: si.Song) -> dict:
             fresh = lt.auto_map(song, text.blocks)
             if fresh != text.mapping and any(fresh.values()):
                 text.mapping = fresh
-                lt.save(song, text)
+                if write:
+                    lt.save(song, text)
     secs = [{"index": i, "name": n, "bar": a / song.numerator + 1, "bars": (b - a) / song.numerator,
              "start": a, "end": b}
             for i, (n, a, b) in enumerate(si.source_sections(song)) if not si.is_count_in(n)]
@@ -316,21 +320,94 @@ def pc_arrangements(song: si.Song) -> list:
     return out
 
 
+# ---- several people: the editing lock and the files each save changes ------------------
+
+# the song's source files, by kind (each checked against the revision the editor loaded)
+SOURCES = {"settings": si.SETTINGS, "lyrics": "lyrics.json", "custom": "Custom/custom.json"}
+SOURCE_LABELS = {"settings": "routing, reference and arrangements", "lyrics": "lyrics and timing",
+                 "custom": "custom tracks"}
+# what each request changes: source files it writes ([] = builds and exports, which only need the lock)
+WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/text": ["lyrics"],
+          "/api/pc/import": ["lyrics"], "/api/settings": ["settings"], "/api/arrangements": ["settings"],
+          "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"],
+          "/api/custom": ["custom"], "/api/custom/take": ["custom"],
+          "/api/build": [], "/api/arrangement/build": [], "/api/export": []}
+# requests whose answer is the whole song again (the page replaces what it had)
+RELOADS = {"/api/import/pro", "/api/import/text", "/api/pc/import", "/api/reference/upload",
+           "/api/reference/delete"}
+
+
+def revisions(song_folder: Path) -> dict:
+    out = Path(song_folder) / si.OUTPUT_FOLDER
+    return {k: shared.revision(out / f) for k, f in SOURCES.items()}
+
+
 def make_handler(song_folder: Path):
     def song():
         return si.read_multitracks(song_folder)
+
+    locks = shared.Locks(Path(song_folder) / si.OUTPUT_FOLDER)
+    mutex = threading.RLock()          # one save at a time for this song
+    seen: dict = {}                    # editor session -> {kind: revision it has}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):  # quiet
             pass
 
+        def _session(self) -> str:
+            return str(self.headers.get("X-Editor-Session") or "")[:64]
+
         def _send(self, code: int, body, kind="application/json"):
+            after = getattr(self, "_after", None)
+            if after is not None:           # a request that may have written files
+                self._after = None
+                path, = after
+                sid = self._session()
+                if code == 200 and sid:
+                    now = revisions(song_folder)
+                    if path in RELOADS:     # the page takes the whole song again
+                        seen[sid] = now
+                    else:                   # it has what it just wrote
+                        for k in WRITES.get(path, []):
+                            seen.setdefault(sid, {})[k] = now[k]
             data = body if isinstance(body, bytes) else json.dumps(body).encode()
             self.send_response(code)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            sid = self._session()
+            if sid and sid in seen:
+                self.send_header("X-Revs", json.dumps(seen[sid]))
             self.end_headers()
             self.wfile.write(data)
+
+        def _baseline(self, sid: str) -> dict:
+            """The revisions this editor session has: remembered here, or (after the
+            app restarted) what the page says it has."""
+            if sid in seen:
+                return seen[sid]
+            try:
+                got = json.loads(self.headers.get("X-Revs") or "null")
+            except ValueError:
+                got = None
+            if isinstance(got, dict):
+                seen[sid] = {k: str(got.get(k) or "") for k in SOURCES}
+                return seen[sid]
+            return {}
+
+        def _lock_api(self, path: str, body: dict):
+            sid = self._session()
+            if not sid:
+                return self._send(400, {"error": "no editor session"})
+            if path == "/api/lock/release":
+                locks.release(sid)
+                return self._send(200, {"ok": True})
+            res = locks.refresh(sid) if body.get("refresh") else locks.acquire(sid, bool(body.get("force")))
+            out = {"ok": res["ok"], "holder": shared.holder(res["lock"]), "lock": res["lock"],
+                   "heartbeat": shared.HEARTBEAT}
+            if res.get("took_over"):
+                out["took_over"] = shared.holder(res["took_over"])
+            return self._send(200, out)
 
         def do_GET(self):
             path = urllib.parse.urlsplit(self.path).path
@@ -338,7 +415,13 @@ def make_handler(song_folder: Path):
                 if path == "/":
                     return self._send(200, page().encode(), "text/html; charset=utf-8")
                 if path == "/api/song":
-                    return self._send(200, song_payload(song()))
+                    sid = self._session()
+                    with mutex:
+                        payload = song_payload(song(), write=locks.other(sid) is None)
+                        if sid:
+                            seen[sid] = revisions(song_folder)
+                    payload["editing"] = None if not locks.other(sid) else shared.holder(locks.other(sid))
+                    return self._send(200, payload)
                 if path == "/api/pc/sequences":
                     try:
                         return self._send(200, [{"name": n, "sequence": q} for n, q in pc_sequences(song())])
@@ -380,6 +463,36 @@ def make_handler(song_folder: Path):
             path = urllib.parse.urlsplit(self.path).path
             if self.headers.get("Origin", "").split("//")[-1] not in ("", self.headers.get("Host")):
                 return self._send(403, {"error": "refused"})
+            if path in ("/api/lock", "/api/lock/release"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                except ValueError:
+                    body = {}
+                return self._lock_api(path, body if isinstance(body, dict) else {})
+            if path not in WRITES:
+                return self._post(path)
+            sid = self._session()
+            other = locks.other(sid)
+            if other:
+                return self._send(423, {"error": f"{shared.holder(other)} is editing this song, so nothing can "
+                                                 "be changed here until they're done (or you take over).",
+                                        "lock": shared.holder(other)})
+            with mutex:
+                base, now = self._baseline(sid), revisions(song_folder)
+                for k in WRITES[path]:
+                    if k in base and base[k] != now[k]:
+                        return self._send(409, {"error": str(shared.Conflict(k, SOURCE_LABELS[k])),
+                                                "conflict": k})
+                if sid:
+                    locks.acquire(sid)
+                    seen.setdefault(sid, dict(now))
+                self._after = (path,)
+                try:
+                    return self._post(path)
+                finally:
+                    self._after = None
+
+        def _post(self, path: str):
             if path == "/api/custom/take":
                 size = int(self.headers.get("Content-Length", 0))
                 if not 0 < size <= 1 << 30:
@@ -750,8 +863,12 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .ctchips{display:flex;flex-wrap:wrap;gap:8px}.cchip{background:var(--panel2);border:1px solid var(--line);border-left-width:5px;border-radius:9px;padding:6px 8px;min-width:150px}
 .cchip .cn{font-weight:600;font-size:13px}.cchip .cs{font-size:11px;color:var(--dim);margin:1px 0 5px}.cchip .row{gap:4px}
 .cchip.done .cs{color:#9be3a8}.cchip.full .cs{color:#9be3a8}.cchip.need .cs{color:#e0b062}.cchip.skip{opacity:.55;border-style:dashed}.cchip.now{border-color:#e46a65;box-shadow:0 0 0 2px rgba(228,106,101,.35)}
+#lockbar{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;align-items:center;gap:12px;padding:10px 18px;background:#3a2f1a;border-top:1px solid #6b5426;color:#f3dfb6;font-size:13px}
+#lockbar[hidden]{display:none}#lockbar.conflict{background:#3b1f1f;border-top-color:#7a3434;color:#f5c9c9}#lockbar span{flex:1}
+#lockbar button{flex:none}
 </style></head><body>
 <main id="main"><p class="empty">Loading…</p></main>
+<div id="lockbar" role="status" aria-live="polite" hidden></div>
 <script>
 // ProPresenter group colours (the church's defaults, as in pro_build.GROUP_COLORS);
 // numbered sections not listed use their base colour ("Verse 7" -> Verse)
@@ -1967,6 +2084,34 @@ window.onbeforeunload=()=>(dirty||settingsDirty||arrDirty)?true:undefined;
 const QS=new URLSearchParams(location.search);
 if(QS.get("embed"))document.documentElement.classList.add("embed");
 if(["stems","lyrics","custom","arrange"].includes(QS.get("tab")))tab=QS.get("tab");
+// ---- several people: this window's editing lock, and saves that would replace someone else's ----
+// Every request carries this window's session. The server says who holds the song (423 when it's
+// someone else) and refuses a save when the file changed since this window loaded it (409).
+const SID=(self.crypto&&crypto.randomUUID)?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36);
+let REVS=null, LOCK={mine:false,holder:"",conflict:false}, lockT=null;
+const _fetch=window.fetch.bind(window);
+window.fetch=async(u,o={})=>{const url=String(u);if(!url.startsWith("api/"))return _fetch(u,o);
+ const hd=new Headers(o.headers||{});hd.set("X-Editor-Session",SID);if(REVS)hd.set("X-Revs",JSON.stringify(REVS));
+ const r=await _fetch(u,{...o,headers:hd});const v=r.headers.get("X-Revs");if(v){try{REVS=JSON.parse(v)}catch(e){}}
+ if(r.status===423||r.status===409)r.clone().json().then(j=>{if(r.status===423){LOCK.mine=false;LOCK.holder=j.lock||LOCK.holder;lockBar()}else{LOCK.conflict=j.error;lockBar()}}).catch(()=>{});
+ return r};
+function lockBar(){const b=document.getElementById("lockbar");b.innerHTML="";b.className="";
+ if(LOCK.conflict){b.className="conflict";b.append($("span",{text:LOCK.conflict}),$("button",{onclick:()=>{dirty=false;settingsDirty=false;arrDirty=false;location.reload()}},"Reload"));b.hidden=false;return}
+ if(LOCK.mine||!LOCK.holder){b.hidden=true;return}
+ b.append($("span",{text:(LOCK.lost?LOCK.holder+" took over this song. Anything you hadn't saved wasn't saved. ":LOCK.holder+" is editing this song. ")+
+   "You can look and listen here, but changes won't be saved until they're done."}),
+  $("button",{onclick:takeOver},"Take over"));b.hidden=false}
+async function lockAsk(body){try{const r=await fetch("api/lock",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});
+  return await r.json()}catch(e){return null}}
+async function lockStart(){const j=await lockAsk({});if(!j)return;LOCK.mine=j.ok;LOCK.holder=j.ok?"":j.holder;lockBar();
+ clearInterval(lockT);lockT=setInterval(lockBeat,(j.heartbeat||60)*1000)}
+async function lockBeat(){const was=LOCK.mine,j=await lockAsk({refresh:true});if(!j)return;
+ if(j.ok&&!was){LOCK.mine=true;LOCK.holder="";LOCK.lost=false;lockBar();load();return}   // they're done: it's yours now, with their latest
+ if(!j.ok){LOCK.lost=LOCK.lost||was;LOCK.mine=false;LOCK.holder=j.holder;lockBar()}}
+async function takeOver(){if(!confirm(LOCK.holder+" has this song open. Take over? Anything they haven't saved yet will be lost."))return;
+ const j=await lockAsk({force:true});if(j&&j.ok){LOCK.mine=true;LOCK.holder="";LOCK.lost=false;lockBar();load()}}
+window.addEventListener("pagehide",()=>{if(LOCK.mine)_fetch("api/lock/release",{method:"POST",keepalive:true,headers:{"X-Editor-Session":SID},body:"{}"}).catch(()=>{})});
+lockStart();
 load().then(()=>{const n=QS.get("arr");if(n&&tab==="arrange"){arrInit();const i=allArrs().findIndex(a=>a.name===n);if(i>=0){arrSel=i;draw()}}});
 </script></body></html>
 """

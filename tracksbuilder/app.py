@@ -14,6 +14,7 @@ or changes a MultiTracks download.
 from __future__ import annotations
 
 import contextlib
+import getpass
 import io
 import json
 import re
@@ -23,10 +24,12 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 import urllib.parse
+import uuid
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from . import shared
 from . import existing_lyrics, editor
 from . import planning_center as pc
 from . import service
@@ -51,7 +54,7 @@ def load_config() -> dict:
 def save_config(data: dict) -> dict:
     p = config_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    shared.write_json(p, data)
     return data
 
 
@@ -250,7 +253,7 @@ def maybe_import_existing(fid: str, folder: Path, files: dict) -> bool:
     """A song that has no lyrics yet, whose folder holds a .pro and a hand-made set with a
     matching lyrics MIDI track, gets them imported (once, in the background; again if those
     files change). Anything that doesn't line up is left for the usual setup."""
-    if files["online"]:
+    if files["online"] or editing(folder):     # not while someone has it open in the Song editor
         return False
     names = [p.name for p in folder.glob("*") if p.suffix.lower() in (".als", ".pro")]
     if not any(n.lower().endswith(".als") and n != "MultiTrack.als" for n in names):
@@ -272,6 +275,19 @@ def maybe_import_existing(fid: str, folder: Path, files: dict) -> bool:
     return True
 
 
+def editing(folder: Path):
+    """Who has this song open in the Song editor right now (on any Mac), or None."""
+    return shared.Locks(Path(folder) / si.OUTPUT_FOLDER).current()
+
+
+def check_not_editing(folders, doing: str = "editing {name}") -> None:
+    """Refuse to change songs someone has open in the Song editor on another Mac."""
+    for f in folders:
+        other = shared.Locks(Path(f) / si.OUTPUT_FOLDER).other_app()
+        if other:
+            raise shared.Busy(other, doing.format(name=folder_parts(Path(f).name)["title"]))
+
+
 def _import_marker(folder: Path) -> dict:
     try:
         return json.loads((folder / si.OUTPUT_FOLDER / existing_lyrics.MARKER).read_text(encoding="utf-8"))
@@ -290,7 +306,9 @@ def song_entry(folder: Path, library: Path = None) -> dict:
     files = local_files(folder)
     fid = rel_id(library, folder) if library else folder.name
     importing = maybe_import_existing(fid, folder, files) if library else False
+    lock = editing(folder)
     return dict(info, folder=fid, group=fid.rpartition("/")[0], arrangements=arrs, files=files,
+                editing=shared.holder(lock) if lock and lock.get("app") != shared.APP_ID else None,
                 setup=setup_state(folder, any(a["build"] for a in arrs)), importing=importing,
                 imported=_imported_note(folder),
                 sets=(_import_marker(folder).get("arrangements") or {}),
@@ -352,6 +370,7 @@ def move_songs(library: Path, ids: list, to: str) -> dict:
             continue
         if src.name in DOWNLOADS or any(k == i or k.startswith(i + "/") for k in DOWNLOADS):
             raise ValueError(f"{src.name} is downloading. Wait for it to finish.")
+        check_not_editing([src] if (src / "MultiTrack.als").exists() else _walk(src)[0])
         target = dest / src.name
         if target.exists():
             raise ValueError(f"There's already a {src.name} in {dest.name if dest != lib else 'the Library'}.")
@@ -365,6 +384,7 @@ def rename_folder(library: Path, rel: str, name: str) -> dict:
     src = _under(lib, rel)
     if src == lib or not src.is_dir() or (src / "MultiTrack.als").exists():
         raise ValueError("That isn't an organizing folder.")
+    check_not_editing(_walk(src)[0])
     target = src.with_name(clean_folder_name(name))
     if target != src:
         if target.exists():
@@ -473,6 +493,11 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
         raise ValueError(f"No template at {template}")
     cfg = load_config()
     log = io.StringIO()
+    # one build of a service at a time, across every Mac (both would pick the same "vN")
+    lock, sid = shared.Locks(root / "Services", f".building {name}.json"), uuid.uuid4().hex
+    got = lock.acquire(sid, what=name)
+    if not got["ok"]:
+        raise shared.Busy(got["lock"], f"building {name} right now")
     try:
         with contextlib.redirect_stdout(log):
             out = build(_plan_items(client, st, plan), root / "Library", template, root / "Services", name,
@@ -480,6 +505,8 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
                         propresenter_library=cfg.get("propresenter_library") or None)
     except (LookupError, arrange.SectionNotFound) as e:
         raise ValueError(str(e))
+    finally:
+        lock.release(sid)
     return {"message": f"Built {out.name} and its ProPresenter playlist in Services.",
             "file": out.name, "log": log.getvalue()}
 
@@ -504,6 +531,7 @@ def settings_payload(root: Path) -> dict:
             "rules": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.RULES],
             "midi": {"slide": 19, "item": 18},
             "pc": {"signed_in": pc_signed_in()}, "mac": sys.platform == "darwin",
+            "person": cfg.get("person") or "", "user": getpass.getuser(), "mac_name": shared.whoami("-")["mac"],
             "config": str(config_path())}
 
 
@@ -559,7 +587,12 @@ def make_handler(state: dict):
             if cls is None:
                 cls = editors[folder] = editor.make_handler(folder)
             self.path = m.group(2) + ("?" + parts.query if parts.query else "")
-            getattr(cls, method)(self)
+            own = self.__class__
+            self.__class__ = cls                    # the editor's own helpers (lock, revisions) for this request
+            try:
+                getattr(cls, method)(self)
+            finally:
+                self.__class__ = own
             return True
 
         def _query(self) -> dict:
@@ -606,9 +639,16 @@ def make_handler(state: dict):
                 return
             path = urllib.parse.urlsplit(self.path).path
             try:
+                return self._post(path)
+            except shared.Busy as e:
+                return self._send(423, {"error": str(e)})
+
+        def _post(self, path: str):
+            try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 if path == "/api/library/lock":
                     f = song_folder(body["folder"])
+                    check_not_editing([f])
                     cur = si.load_settings(f)
                     arrs = cur.get("arrangements") or []
                     a = next((a for a in arrs if a.get("name") == body["name"]), None)
@@ -619,6 +659,7 @@ def make_handler(state: dict):
                     return self._send(200, song_entry(f, lib()))
                 if path == "/api/library/duplicate":
                     f = song_folder(body["folder"])
+                    check_not_editing([f])
                     cur = si.load_settings(f)
                     arrs = list(cur.get("arrangements") or [])
                     if body.get("default"):
@@ -693,6 +734,8 @@ def make_handler(state: dict):
                         cfg["gap"] = max(-8.0, min(16.0, float(body["gap"])))
                     if body.get("lyrics") in ("1 Line", "2 Line"):
                         cfg["lyrics"] = body["lyrics"]
+                    if "person" in body:
+                        cfg["person"] = re.sub(r"\s+", " ", str(body["person"] or "")).strip()[:40]
                     save_config(cfg)
                     return self._send(200, settings_payload(root()))
                 if path == "/api/pc/login":
