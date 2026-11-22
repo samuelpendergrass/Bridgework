@@ -590,6 +590,21 @@ def review_effects(root: Path, changes: list, work: list, state: dict) -> list:
     return changes
 
 
+def create_service(root: Path, st: str, plan: str) -> dict:
+    """Save a Planning Center plan as a service in the Services folder (its plan, nothing edited),
+    so it shows in the Library and opens later without asking Planning Center."""
+    st_name, p, raw, _now, state, folder, had = plan_context(root, st, plan)
+    name = f"{p.dates}" + (f" · {p.title}" if p.title else "")
+    if had:
+        return {"created": False, "folder": folder.relative_to(root / "Services").as_posix(), "name": name}
+    folder.mkdir(parents=True, exist_ok=True)
+    who = shared.whoami()
+    shared.write_json(folder / "service.json", dict(state, plan=plan_meta(st, st_name, p), plan_items=refresh.to_snapshot(raw),
+                                                    saved_at=time.strftime("%Y-%m-%dT%H:%M:%S"), saved_by=who["person"]))
+    paths.log(folder, "added from Planning Center")
+    return {"created": True, "folder": folder.relative_to(root / "Services").as_posix(), "name": name}
+
+
 def apply_refresh(root: Path, st: str, plan: str, rel: str, rev: str, accept: list) -> dict:
     """Take the ticked changes from Planning Center into the saved service."""
     client = pc.Client()
@@ -990,6 +1005,8 @@ def make_handler(state: dict):
                     except shared.Conflict:
                         return self._send(409, {"error": "Someone else saved this service since you opened it, so "
                                                          "your change wasn't saved. Reload to see their version."})
+                if path == "/api/service/create":
+                    return self._send(200, create_service(root(), str(body["st"]), str(body["plan"])))
                 if path == "/api/service/refresh":
                     try:
                         return self._send(200, apply_refresh(root(), str(body["st"]), str(body["plan"]), str(body["folder"]),

@@ -1410,3 +1410,21 @@ def test_saved_service_opens_without_planning_center(tmp_path, monkeypatch):
     assert [r["title"] for r in p["items"]] == ["Center", "Who Else"] and p["plan"]["dates"] == "Nov 21-22"
     assert p["review"] == {"changes": [], "saved_plan": True, "live": False, "checked": None}
     assert p["folder"] == "Sunday/2026-11-22 Sunday - Hope" and p["items"][1]["key"] == "F"
+
+
+def test_create_service_from_planning_center(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace as NS
+    from tracksbuilder import app, planning_center as pc
+    root, _ = _app_library(tmp_path)
+    plan = NS(id="77", title="Hope", dates="Dec 5-6", sort_date="2026-12-06T09:00:00")
+    monkeypatch.setattr(pc, "Client", lambda *a, **k: object())
+    monkeypatch.setattr(pc, "plan_info", lambda c, st, p: ("Sunday", plan))
+    monkeypatch.setattr(pc, "plan_items", lambda c, st, p: [pc.Item("1", 1, "song", "Center", key="G")])
+    r = app.create_service(root, "9", "77")
+    assert r == {"created": True, "folder": "Sunday/2026-12-06 Sunday - Hope", "name": "Dec 5-6 · Hope"}
+    saved = json.loads((root / "Services" / r["folder"] / "service.json").read_text())
+    assert saved["plan"]["id"] == "77" and [i["title"] for i in saved["plan_items"]] == ["Center"]
+    assert [x["plan_id"] for x in app.saved_services(root)] == ["77"]      # shows in the Library right away
+    monkeypatch.setattr(pc, "Client", lambda *a, **k: (_ for _ in ()).throw(AssertionError("asked again")))
+    assert app.create_service(root, "9", "77")["created"] is False          # already saved: Planning Center isn't asked
