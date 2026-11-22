@@ -938,3 +938,23 @@ def test_app_server_routes_songs_to_the_editor(tmp_path, monkeypatch):
         assert got["gap"] == 2 and got["propresenter_library"] == "file:///Users/x/ProPresenter"
     finally:
         server.shutdown()
+
+
+def test_app_download_progress_follows_the_files(tmp_path, monkeypatch):
+    from types import SimpleNamespace as NS
+    from tracksbuilder import app
+    assert app.is_online_only(NS(st_size=10, st_blocks=0, st_flags=0))
+    assert app.is_online_only(NS(st_size=10, st_blocks=8, st_flags=app.SF_DATALESS))
+    assert not app.is_online_only(NS(st_size=10, st_blocks=8, st_flags=0))
+
+    clock = [1000.0]
+    monkeypatch.setattr(app.time, "time", lambda: clock[0])
+    files = {"files": 4, "online": 3, "bytes": 400, "online_bytes": 300}
+    assert app.download_state("Song", files) is None                    # first look: nothing moving yet
+    files = dict(files, online=2, online_bytes=200)                      # Drive brought one more file down
+    d = app.download_state("Song", files)
+    assert (d["done_files"], d["done_bytes"], d["total_bytes"], d["by_app"]) == (2, 200, 400, False)
+    clock[0] += app.ACTIVE_FOR + 1
+    assert app.download_state("Song", files) is None                    # nothing new for a while: stalled
+    files = dict(files, online=0, online_bytes=0)
+    assert app.download_state("Song", files) is None                    # all here

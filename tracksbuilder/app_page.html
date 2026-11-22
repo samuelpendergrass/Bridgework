@@ -216,18 +216,30 @@ function renderNav(){const n=document.getElementById("nav");n.innerHTML="";
  r.append(h("button",{class:"btn gear"+(view==="settings"?" on":""),"aria-label":"Settings",title:"Settings","aria-current":view==="settings"?"page":null,onclick:()=>go("settings",setTab)},svg(ICON.gear,20)))}
 
 // ---- library ----------------------------------------------------------------------
-async function loadLibrary(quiet){try{L=await api("/api/library");libErr=""}catch(e){libErr=e.message}
+let libSig="";
+async function loadLibrary(quiet){let n=null;try{n=await api("/api/library");libErr=""}catch(e){libErr=e.message}
+ const sig=n?JSON.stringify(n):"";const same=quiet&&n&&sig===libSig;if(n){L=n;libSig=sig}
  if(L&&sel&&!L.songs.some(s=>s.folder===sel))sel=null;
  if(L&&!sel&&L.songs.length)sel=L.songs[0].folder;
- clearTimeout(pollT);if(L&&L.songs.some(s=>s.downloading))pollT=setTimeout(()=>loadLibrary(true),2000);
- if(!quiet||view==="library")render();else{renderNav();if(view==="editor")renderEdbar()}}
+ schedulePoll();if(same)return;
+ if(!quiet||view==="library"||view==="services")keepFocus(render);else{renderNav();if(view==="editor")renderEdbar()}}
+// While any song isn't fully on this Mac, look again every few seconds: Google Drive may be
+// downloading it (started here, by Drive itself, or by the song editor reading the stems).
+function schedulePoll(){clearTimeout(pollT);if(!L)return;const busy=L.songs.some(s=>s.downloading),waiting=L.songs.some(s=>s.files.online);
+ if(busy||waiting)pollT=setTimeout(()=>{if(document.hidden||view==="settings")schedulePoll();else loadLibrary(true)},busy?1500:4000)}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&L)loadLibrary(true)});
+function keepFocus(fn){const a=document.activeElement,id=a&&a.id,ss=a&&a.selectionStart,se=a&&a.selectionEnd;fn();
+ if(id){const n=document.getElementById(id);if(n&&n!==a){n.focus();try{if(ss!=null)n.setSelectionRange(ss,se)}catch(e){}}}}
+function dlInfo(d){const pct=d.total_bytes?Math.floor(d.done_bytes/d.total_bytes*100):0;
+ return {pct,text:"↓ Downloading "+pct+"%",note:d.done_files+" of "+d.total_files+" files · "+fmtBytes(d.done_bytes)+" of "+fmtBytes(d.total_bytes)}}
+const dlBar=(pct,w)=>h("span",{class:"bar",style:w?"width:"+w+"px":null,role:"progressbar","aria-valuenow":pct,"aria-valuemin":"0","aria-valuemax":"100"},h("span",{style:"width:"+pct+"%"}));
 const FILTERS=[["all","All songs",()=>true],["setup","Needs setup",s=>s.setup.state!=="done"],["ready","Ready",s=>s.setup.state==="done"],["online","Not on this Mac",s=>s.files.online>0]];
 function filtered(){const f=FILTERS.find(x=>x[0]===filt)[2];const w=q.trim().toLowerCase();
  return L.songs.filter(f).filter(s=>!w||[s.title,s.artist,s.key,s.folder,...s.arrangements.map(a=>a.label)].join(" ").toLowerCase().includes(w))}
 function song(f){return L&&L.songs.find(s=>s.folder===f)}
 function driveCell(s){const f=s.files,d=s.downloading;
- if(d){const pct=d.total?Math.round(d.done/d.total*100):0;return [h("div",{class:"optrow"},h("span",{class:"blue",style:"font-weight:600;font-size:13px",text:"↓ Downloading "+pct+"%"}),h("span",{class:"bar"},h("span",{style:"width:"+pct+"%"}))),
-  h("div",{class:"note",text:d.done+" of "+d.total+" files"})]}
+ if(d){const i=dlInfo(d);return [h("div",{class:"optrow"},h("span",{class:"blue",style:"font-weight:600;font-size:13px",text:i.text}),dlBar(i.pct)),
+  h("div",{class:"note",text:i.note})]}
  if(!f.online)return [h("div",{class:"green",style:"font-weight:600;font-size:13px",text:"● On this Mac"}),h("div",{class:"note",text:f.files+" files · "+fmtBytes(f.bytes)})];
  const all=f.online>=f.files;
  return [h("div",{class:"optrow"},h("span",{class:"amber",style:"font-weight:600;font-size:13px",text:all?"☁ Online only":"☁ Partly downloaded"}),
@@ -270,7 +282,7 @@ function songAside(){const s=song(sel);const a=h("aside",{class:"aside","aria-la
   h("div",{class:"dim",text:[s.artist,s.version].filter(Boolean).join(" · ")}),
   h("div",{class:"dim mono",style:"font-size:13px;margin-top:2px",text:[s.key,s.bpm?fmtBpm(s.bpm)+" BPM":"",s.files.stems+" stems"].filter(Boolean).join(" · ")})));
  const f=s.files;a.append(h("div",{class:"box"},h("div",{style:"font-weight:600",text:"Google Drive"}),
-  s.downloading?h("div",{class:"blue",text:"↓ Downloading · "+s.downloading.done+" of "+s.downloading.total+" files"}):
+  s.downloading?[h("div",{class:"optrow"},h("span",{class:"blue",text:dlInfo(s.downloading).text}),dlBar(dlInfo(s.downloading).pct,120)),h("div",{class:"dim",text:dlInfo(s.downloading).note})]:
   f.online?h("div",{class:"amber",text:"☁ "+f.online+" of "+f.files+" files online only · "+fmtBytes(f.bytes)}):h("div",{class:"green",text:"● All "+f.files+" files on this Mac · "+fmtBytes(f.bytes)}),
   f.online&&!s.downloading?h("button",{class:"btn small warn",style:"align-self:flex-start;margin-top:4px",onclick:()=>startDownload([s.folder])},"Download to this Mac"):""));
  const arrs=h("div",{style:"display:flex;flex-direction:column;gap:8px"},h("div",{class:"optrow"},h("span",{style:"font-weight:600",text:"Arrangements"}),h("div",{class:"grow"}),
@@ -296,7 +308,7 @@ async function duplicate(s,x){try{const n=await api("/api/library/duplicate",{fo
  selArr=n.arrangements.findIndex(a=>a.name===n.created);render();toast("Made "+n.created+", ready to edit.")}catch(e){toast(e.message,true)}}
 async function openLive(s,x){try{const r=await api("/api/library/open",{folder:s.folder,name:x.name,default:x.default});toast(r.message)}catch(e){toast(e.message,true)}}
 async function reveal(b){try{const r=await api("/api/library/reveal",b);if(r.message)toast(r.message)}catch(e){toast(e.message,true)}}
-async function startDownload(folders){try{await api("/api/library/download",{folders});toast("Downloading "+folders.length+" song"+(folders.length>1?"s":"")+" from Google Drive…");setTimeout(()=>loadLibrary(true),600)}catch(e){toast(e.message,true)}}
+async function startDownload(folders){try{await api("/api/library/download",{folders});libSig="";toast("Downloading "+folders.length+" song"+(folders.length>1?"s":"")+" from Google Drive…");setTimeout(()=>loadLibrary(true),600)}catch(e){toast(e.message,true)}}
 function importDialog(){const close=()=>sc.remove();
  const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"imp-h"},
   h("h2",{id:"imp-h",text:"Import a song"}),
@@ -308,9 +320,20 @@ function importDialog(){const close=()=>sc.remove();
 
 // ---- song editor tab --------------------------------------------------------------
 function openEditor(folder,tab,arr){sel=folder;store("tb.app.sel",folder);loadEditor(folder,tab,arr,true);go("editor",enc(folder))}
-function loadEditor(folder,tab,arr,force){if(folder===ed.folder&&!tab&&!force)return;
+function loadEditor(folder,tab,arr,force){if(folder===ed.folder&&!tab&&!force)return;ed.incomplete=false;
  const p=new URLSearchParams({embed:"1"});if(tab)p.set("tab",tab);if(arr)p.set("arr",arr);
  ed.folder=folder;ed.src="/song/"+enc(folder)+"/?"+p;document.getElementById("ed").src=ed.src;pickOpen=false}
+// Google Drive status for the open song: progress while it downloads, a Download button while
+// files are online only, and a reload once everything has arrived (the editor read them half-there).
+function edDrive(s){if(!s)return "";const f=s.files,d=s.downloading;
+ if(f.online)ed.incomplete=true;
+ if(d){const i=dlInfo(d);return h("div",{class:"chip",title:"Waveforms and playback wait until the stems are on this Mac"},
+  h("span",{class:"blue",style:"font-weight:600",text:i.text}),dlBar(i.pct,140),h("span",{class:"dim",text:i.note}))}
+ if(f.online)return h("div",{class:"chip"},h("span",{class:"amber",text:"☁ "+f.online+" of "+f.files+" files online only"}),
+  h("button",{class:"btn small warn",onclick:()=>startDownload([s.folder])},"Download"));
+ if(ed.incomplete)return h("div",{class:"chip"},h("span",{class:"green",text:"● All files on this Mac"}),
+  h("button",{class:"btn small",onclick:()=>{ed.incomplete=false;loadEditor(ed.folder,null,null,true)}},"Reload song"));
+ return ""}
 function renderEdbar(){const b=document.getElementById("edbar");b.innerHTML="";
  const s=song(ed.folder);const list=L?L.songs:[];const i=list.findIndex(x=>x.folder===ed.folder);
  if(!ed.folder){b.append(h("div",{style:"padding:8px 0"},h("span",{class:"dim",text:"No song open. "}),h("button",{class:"linkbtn",onclick:()=>{pickOpen=true;renderEdbar()}},"Choose a song"),h("span",{class:"dim",text:" or double-click one in the Library."})));
@@ -321,7 +344,7 @@ function renderEdbar(){const b=document.getElementById("edbar");b.innerHTML="";
    h("span",{style:"display:flex;flex-direction:column"},h("span",{class:"pt",text:s?s.title:ed.folder}),
     h("span",{class:"ps",text:s?[s.artist,[s.key,s.bpm?fmtBpm(s.bpm)+" BPM":""].filter(Boolean).join(" · "),(i+1)+" of "+list.length+" in the library"].filter(Boolean).join(" · "):""})),svg(ICON.down,18)),
   h("button",{class:"navarrow","aria-label":"Next song",title:"Next song",onclick:()=>step(1)},"›"),h("div",{class:"grow"}),
-  h("button",{class:"btn small",onclick:()=>go("library")},"Back to Library"))}
+  edDrive(s),h("button",{class:"btn small",onclick:()=>go("library")},"Back to Library"))}
  if(pickOpen){const w=pickQ.trim().toLowerCase();const inp=h("input",{class:"search",style:"width:100%",placeholder:"Search songs…",value:pickQ,"aria-label":"Search songs",
    oninput:e=>{pickQ=e.target.value;renderEdbar();const n=document.querySelector(".pop input");n.focus();n.setSelectionRange(pickQ.length,pickQ.length)},
    onkeydown:e=>{if(e.key==="Escape"){pickOpen=false;renderEdbar()}if(e.key==="Enter"){const f=list.find(x=>!w||(x.title+" "+x.artist).toLowerCase().includes(w));if(f)openEditor(f.folder)}}});
@@ -372,7 +395,8 @@ function servicesView(){
     h("td",{},h("div",{class:"t1",text:r.title}),h("div",{class:"t2",text:r.song?"Song"+(r.arrangement?" · "+r.arrangement:""):r.kind[0].toUpperCase()+r.kind.slice(1)})),
     h("td",{},!r.song?h("span",{class:"faint",text:"—"}):r.folder?h("button",{class:"linkbtn",style:"text-align:left",title:"Open in the Song editor",onclick:()=>openEditor(r.folder)},r.folder):
      h("span",{},h("span",{class:"amber",style:"font-weight:600",text:"▲ Not in library"}),h("div",{class:"note",text:r.error||""}))),
-    h("td",{style:"font-size:13px"},!r.folder?h("span",{class:"faint",text:"—"}):r.files.online?h("span",{},h("span",{class:"amber",text:"☁ "+r.files.online+" files online only "}),
+    h("td",{style:"font-size:13px"},!r.folder?h("span",{class:"faint",text:"—"}):song(r.folder)&&song(r.folder).downloading?h("span",{class:"optrow"},h("span",{class:"blue",text:dlInfo(song(r.folder).downloading).text}),dlBar(dlInfo(song(r.folder).downloading).pct,60)):
+     (song(r.folder)||r).files.online?h("span",{},h("span",{class:"amber",text:"☁ "+(song(r.folder)||r).files.online+" files online only "}),
      h("button",{class:"btn small warn",onclick:()=>startDownload([r.folder])},"Download")):h("span",{class:"green",text:"● On this Mac"})),
     h("td",{class:"mono",text:keyCell(r)}),h("td",{class:"mono"},bpmCell(r)),h("td",{style:"font-size:13px"},contentCell(r)))))))));
   main.append(previewCard(P))}

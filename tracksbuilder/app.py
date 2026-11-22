@@ -20,6 +20,8 @@ import re
 import subprocess
 import sys
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -90,15 +92,30 @@ def song_folders(library: Path) -> list:
                   key=lambda d: d.name.lower())
 
 
-def local_files(folder: Path) -> dict:
-    """How much of a song is on this Mac. Google Drive keeps 'online only' files as
-    placeholders that take no disk space, so a file with a size but no blocks on
-    disk hasn't been downloaded (a heuristic, but the one Finder's cloud icon follows)."""
+SF_DATALESS = 0x40000000     # macOS: the file's contents are in the cloud, not on this Mac
+
+
+def is_online_only(st) -> bool:
+    """Google Drive (like iCloud) keeps 'online only' files as placeholders: macOS
+    flags them dataless, and they take no disk space. Either sign counts."""
+    if getattr(st, "st_flags", 0) & SF_DATALESS:
+        return True
+    return st.st_size > 0 and getattr(st, "st_blocks", 1) == 0
+
+
+def song_files(folder: Path) -> list:
     files = [folder / "MultiTrack.als"]
     mt = folder / "MultiTracks"
     if mt.is_dir():
-        files += [f for f in mt.rglob("*") if f.is_file() and f.suffix.lower() in AUDIO]
-    total = online = size = 0
+        files += sorted(f for f in mt.rglob("*") if f.is_file() and f.suffix.lower() in AUDIO)
+    return files
+
+
+def local_files(folder: Path) -> dict:
+    """How much of a song is on this Mac, in files and bytes."""
+    files = song_files(folder)
+    mt = folder / "MultiTracks"
+    total = online = size = online_bytes = 0
     for f in files:
         try:
             st = f.stat()
@@ -106,9 +123,10 @@ def local_files(folder: Path) -> dict:
             continue
         total += 1
         size += st.st_size
-        if st.st_size > 0 and getattr(st, "st_blocks", 1) == 0:
+        if is_online_only(st):
             online += 1
-    return {"files": total, "online": online, "bytes": size,
+            online_bytes += st.st_size
+    return {"files": total, "online": online, "bytes": size, "online_bytes": online_bytes,
             "stems": len([f for f in files[1:] if f.parent == mt])}
 
 
@@ -173,8 +191,29 @@ def setup_state(folder: Path, has_build: bool) -> dict:
     return {"state": "done", "text": "Ready", "tab": "stems"}
 
 
-DOWNLOADS: dict = {}          # song folder name -> {"done": n, "total": n}
+DOWNLOADS: dict = {}          # song folder name -> files still to fetch, while the app downloads it
+SEEN: dict = {}               # song folder name -> (bytes on this Mac, when that last went up)
+ACTIVE_FOR = 30               # seconds: a song whose local bytes went up this recently is downloading
 _dl_lock = threading.Lock()
+
+
+def download_state(name: str, files: dict):
+    """Progress for a song that is coming down from Google Drive, whoever started it:
+    the app's Download button, Drive itself, or the song editor reading the stems.
+    Drive fills each file in one go, so progress moves a file at a time."""
+    now = time.time()
+    local = files["bytes"] - files["online_bytes"]
+    prev = SEEN.get(name)
+    if prev is None or local < prev[0]:
+        SEEN[name] = (local, 0.0)
+    elif local > prev[0]:
+        SEEN[name] = (local, now)
+    ours = name in DOWNLOADS
+    active = ours or (files["online"] and now - SEEN[name][1] < ACTIVE_FOR)
+    if not active or not files["online"]:
+        return None
+    return {"done_files": files["files"] - files["online"], "total_files": files["files"],
+            "done_bytes": local, "total_bytes": files["bytes"], "by_app": ours}
 
 
 def song_entry(folder: Path) -> dict:
@@ -183,7 +222,7 @@ def song_entry(folder: Path) -> dict:
     files = local_files(folder)
     return dict(info, folder=folder.name, arrangements=arrs, files=files,
                 setup=setup_state(folder, any(a["build"] for a in arrs)),
-                custom=_custom_count(folder), downloading=DOWNLOADS.get(folder.name))
+                custom=_custom_count(folder), downloading=download_state(folder.name, files))
 
 
 def library_payload(root: Path) -> dict:
@@ -192,24 +231,28 @@ def library_payload(root: Path) -> dict:
 
 
 def download(folders: list) -> None:
-    """Read every online-only file once, which makes Google Drive download it."""
-    def run():
-        for f in folders:
-            files = [p for p in [f / "MultiTrack.als", *sorted((f / "MultiTracks").rglob("*"))]
-                     if p.is_file()]
-            with _dl_lock:
-                DOWNLOADS[f.name] = {"done": 0, "total": len(files)}
-            for i, p in enumerate(files):
-                try:
-                    with open(p, "rb") as fh:
-                        while fh.read(1 << 20):
-                            pass
-                except OSError:
+    """Open and read every online-only file, which makes Google Drive download it.
+    Three at a time; the files already on this Mac are skipped."""
+    for f in folders:
+        with _dl_lock:
+            DOWNLOADS[f.name] = True
+
+    def fetch(p: Path):
+        try:
+            if not is_online_only(p.stat()):
+                return
+            with open(p, "rb") as fh:
+                while fh.read(1 << 20):
                     pass
+        except OSError:
+            pass
+
+    def run():
+        with ThreadPoolExecutor(3) as pool:
+            for f in folders:
+                list(pool.map(fetch, song_files(f)))
                 with _dl_lock:
-                    DOWNLOADS[f.name] = {"done": i + 1, "total": len(files)}
-            with _dl_lock:
-                DOWNLOADS.pop(f.name, None)
+                    DOWNLOADS.pop(f.name, None)
     threading.Thread(target=run, daemon=True).start()
 
 
@@ -386,6 +429,8 @@ def make_handler(state: dict):
                     return self._send(204, b"", "image/x-icon")
                 if path == "/api/library":
                     return self._send(200, library_payload(root()))
+                if path == "/api/library/song":
+                    return self._send(200, song_entry(song_folder(self._query()["folder"])))
                 if path == "/api/app/settings":
                     return self._send(200, settings_payload(root()))
                 if path == "/api/pc/plans":
