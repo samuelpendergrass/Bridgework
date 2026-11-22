@@ -737,7 +737,7 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .arrtools label{display:flex;align-items:center;gap:6px}
 .warnbox{background:#2b2416;border:1px solid #5c4518;color:#f5d59e;border-radius:8px;padding:8px 12px;margin:10px 0;font-size:13px}
 .ctbar{flex-wrap:wrap}.tapbar{flex-wrap:wrap;row-gap:8px}.tapbar button,.tapbar .lbl{white-space:nowrap;flex:none}.ctbar button.on,.lmode button.on{background:#2f6b3a;border-color:#2f6b3a}.follows{font-size:12px;color:#9fd4a8;background:#1e3324;border:1px solid #2f5a3a;border-radius:6px;padding:3px 8px}.recplan{color:var(--soft,#c9ced6);font-size:12px;margin:6px 0 4px}.ctsong{height:22px}.ctsong .tsecb{height:22px;padding-top:4px}
-.cttrack{border-top:1px solid var(--line);padding:10px 14px 12px}.cttrack.rec{background:#2a1c1c}
+.cttrack{border-top:1px solid var(--line);padding:10px 14px 12px;border-left:3px solid transparent}.cttrack.armed{border-left-color:var(--accent,#e0a84f);background:rgba(224,168,79,.04)}.cttrack.rec{background:#2a1c1c}
 .cthead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.cthead .aux{width:auto}input.ctname{width:180px;font-weight:600;font-size:14px}
 .cthead button.del{color:var(--dim)}.cthead button.del:hover{color:#e07a6a;border-color:#e07a6a}
 .ctlane{position:relative;height:14px;margin:10px 0 8px;background:var(--bg);border-radius:4px}.ctclip{position:absolute;top:2px;bottom:2px;background:#b48acf;border-radius:3px;opacity:.85}
@@ -1776,6 +1776,14 @@ document.addEventListener("keydown",e=>{if(tab!=="arrange"||!S||e.target.isConte
  else if(e.key==="Escape"){setSel([]);draw()}
  else if((e.key==="ArrowLeft"||e.key==="ArrowRight")&&e.altKey){e.preventDefault();seqNudge(e.key==="ArrowLeft"?-1:1)}});
 // ---- Custom tracks: parts recorded once per core section, played at every repeat ----
+let ctArm=null;   // the track the tap bar's Record records (click a track to pick it)
+function ctLeft(t){return t.full?0:S.cores.filter(c=>!t.skip.includes(c.name)&&!t.takes[c.name]).length}
+function ctArmed(){const T=S.custom.tracks;return T.find(t=>t.id===ctArm)||T.find(t=>ctLeft(t))||T[0]||null}
+// what Record will do for the armed track, like the Lyrics tab's line
+function ctPlanText(){const t=ctArmed();if(!t)return "Add a track, then Record.";
+ if(ctMode==="complete")return "Complete: records "+t.name+" through the whole song in one pass.";
+ const runs=ctRuns(t);if(!runs.length)return t.name+" has every section it needs. Use ● on a section to record it again.";
+ return "Quick records "+t.name+": "+runs.map(r=>r.map(x=>ctTitle(ctCoreOf(x.index)||x.name)).join(" → ")).join(", then ")+"."}
 let ctSaveT=null, ctRec=null, ctPlay=null, ctPos=0, ctMsg="", ctMute={}, ctBufs={}, ctDevices=null;
 let ctMode="quick";try{ctMode=localStorage.getItem("tb.recmode")==="complete"?"complete":"quick"}catch(e){}
 let ctIn={device:"",channel:0,latency:0};try{Object.assign(ctIn,JSON.parse(localStorage.getItem("tb.input")||"{}"))}catch(e){}
@@ -1847,7 +1855,7 @@ function ctRuns(t,only){const want=[];S.cores.forEach(c=>{if(only?c.name!==only:
   const s=ctSec(c.sections[0]);if(s)want.push(s)});
  want.sort((a,b)=>a.start-b.start);const runs=[];
  want.forEach(s=>{const r=runs[runs.length-1];if(r&&Math.abs(r[r.length-1].end-s.start)<1e-6)r.push(s);else runs.push([s])});return runs}
-async function ctRecord(t,only){if(ctRec){ctFinishRun(false,true);return}ctStop(true);await ctFlush();
+async function ctRecord(t,only){if(ctRec){ctFinishRun(false,true);return}if(t)ctArm=t.id;ctStop(true);await ctFlush();
  if(ctMode==="complete"&&!only){if((t.full||Object.keys(t.takes).length)&&!confirm(`Record ${t.name} again, the whole song? Its takes are replaced.`))return;
   ctRec={t,runs:[S.sections.slice()],i:0,full:true};draw();ctNextRun();return}
  const runs=ctRuns(t,only);if(!runs.length){ctStatus("Nothing left to record on "+t.name+". Use ● on a section to record it again.");return}
@@ -1885,7 +1893,10 @@ function ctBar(){const n=S.numerator||4;
   ...(hasRef?[["ref","Reference"]]:[]).concat([["stems","All stems"]]).map(([v,l])=>{const o=$("option",{value:v,text:l});if((v==="ref")===((chosen||defaultStems()).some(f=>f.startsWith("ref:"))))o.selected=true;return o}));
  const mode=$("div",{class:"seg",title:"Complete: record the whole song in one pass, every repeat as played. Quick: record each section once; it plays at every repeat."},
   ...[["complete","Complete"],["quick","Quick"]].map(([v,l])=>$("button",{class:ctMode===v?"on":"",...(ctRec?{disabled:""}:{}),onclick:()=>{ctMode=v;try{localStorage.setItem("tb.recmode",v)}catch(e){}draw()}},l)));
- return $("div",{class:"tapbar ctbar"},mode,
+ const arm=ctArmed();
+ const recAll=$("button",{class:"recall"+(ctRec?" on":""),...(!arm?{disabled:"",title:"Add a track first"}:{title:ctMode==="complete"?"Record "+arm.name+" through the whole song in one pass":"Record the sections "+arm.name+" still needs, each run with the pre-roll and a count-in. Click a track to pick another."}),
+  onclick:()=>{if(ctRec){ctFinishRun(false,true);return}if(arm)ctRecord(arm)}},ctRec?"■ Stop recording":"● Record"+(arm?" "+arm.name:""));
+ return $("div",{class:"tapbar ctbar"},mode,recAll,
   $("button",{id:"ctplay",class:ctPlay&&!ctRec?"on":"",onclick:()=>{if(ctRec)return;ctPlay?ctStop():ctStart(ctPos).then(draw)}},ctPlay&&!ctRec?"❚❚ Pause":"▶ Play"),
   $("button",{title:"Back to the start",onclick:()=>{if(ctRec)return;ctStop(true);ctPos=0;draw()}},"⏮"),$("span",{class:"pos",id:"ctpos",text:fmt(Math.floor(ctBeats()*2)/2)}),
   $("span",{class:"lbl",text:"Backing"}),back,$("span",{class:"lbl",text:"Pre-roll"}),pre,
@@ -1920,10 +1931,12 @@ function ctTrack(t){const recOn=ctRec&&ctRec.t.id===t.id;const L=S.length||1;
     sk?"":$("button",{class:"mini",title:"This track doesn't play in this section (e.g. no harmonies on Verse 1)",onclick:()=>{t.skip=[...t.skip,c.name];ctChanged()}},"Nothing here"),
     tk&&!sk?$("button",{class:"mini",title:"Delete this take",onclick:()=>{delete t.takes[c.name];ctChanged()}},"×"):""))}));
  const lane=$("div",{class:"ctlane"});ctRegions(t).forEach(r=>lane.append($("div",{class:"ctclip",style:`left:${100*r.dst/L}%;width:${100*r.len/L}%`,title:ctTitle(r.core)+" · from the take of bar "+r.sec.bar})));
- return $("div",{class:"cttrack"+(recOn?" rec":"")},head,lane,chips)}
+ const armed=ctArmed()===t&&S.custom.tracks.length>1;
+ return $("div",{class:"cttrack"+(recOn?" rec":"")+(armed?" armed":""),title:armed?"":"Click to record this track with the Record button above",
+  onclick:e=>{if(ctRec||e.target.closest("button,input,select"))return;if(ctArm!==t.id){ctArm=t.id;draw()}}},head,lane,chips)}
 function drawCustom(m){if(!chosen||chosenKey!==S.stems.map(s=>s.file).join("|")){chosen=defaultStems();chosenKey=S.stems.map(s=>s.file).join("|")}
  if(ctDevices===null&&navigator.mediaDevices){ctDevices=[];ctDevicesLoad()}
- m.append(ctBar(),$("div",{class:"tlwrap",style:"margin:12px 0 16px"},ctSongBar()));
+ m.append(ctBar(),$("div",{class:"tlwrap",style:"margin:12px 0 0"},ctSongBar()),$("div",{class:"recplan",style:"margin:8px 0 14px",text:ctPlanText()}));
  if(!S.cores.length){m.append($("p",{class:"empty",text:"This song has no sections yet."}));return}
  const card=$("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Custom tracks"}),
   $("span",{class:"lbl",text:(ctMode==="complete"?"Complete: record the whole song in one pass; every repeat plays as you played it. ● on a section patches just that section.":
