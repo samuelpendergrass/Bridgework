@@ -1041,3 +1041,143 @@ def test_app_download_progress_follows_the_files(tmp_path, monkeypatch):
     assert app.download_state("Song", files) is None                    # nothing new for a while: stalled
     files = dict(files, online=0, online_bytes=0)
     assert app.download_state("Song", files) is None                    # all here
+
+
+# --- several Macs on the shared drive -------------------------------------------------
+
+def test_safe_write_replaces_in_one_step(tmp_path):
+    from tracksbuilder import shared
+    p = tmp_path / "a" / "song.json"
+    shared.write_json(p, {"x": 1})
+    shared.write_json(p, {"x": 2})
+    assert json_load(p) == {"x": 2}
+    assert [f.name for f in p.parent.iterdir()] == ["song.json"]        # no temporary files left behind
+    xml = "<Ableton>" + "x" * 1000 + "</Ableton>"
+    als.write_als(tmp_path / "s.als", xml)
+    assert als.read_als(tmp_path / "s.als") == xml
+
+
+def json_load(p):
+    import json
+    return json.loads(Path(p).read_text())
+
+
+def test_editing_lock_hold_refresh_stale_and_take_over(tmp_path, monkeypatch):
+    from tracksbuilder import shared
+    clock = [1000.0]
+    monkeypatch.setattr(shared.time, "time", lambda: clock[0])
+    a, b = shared.Locks(tmp_path), shared.Locks(tmp_path)           # two windows (or two Macs)
+    assert a.acquire("A")["ok"] and a.current()["session"] == "A"
+    got = b.acquire("B")
+    assert not got["ok"] and got["lock"]["session"] == "A" and b.other("B") and not b.other("A")
+    clock[0] += shared.STALE - 5
+    assert a.refresh("A")["ok"]                                        # A is still there
+    clock[0] += shared.STALE - 5
+    assert not b.acquire("B")["ok"]
+    clock[0] += shared.STALE + 1                                       # A's Mac went to sleep
+    assert b.current() is None and b.acquire("B")["ok"]
+    got = a.refresh("A")
+    assert not got["ok"] and got["lock"]["session"] == "B"             # A sees B has it now
+    got = a.acquire("A", force=True)                                   # take over
+    assert got["ok"] and got["took_over"]["session"] == "B"
+    b.release("B")                                                     # not B's any more: left alone
+    assert a.current()["session"] == "A"
+    a.release("A")
+    assert a.current() is None and not (tmp_path / shared.LOCK_FILE).exists()
+    assert "on " in shared.holder(got["lock"]) and "since" in shared.holder(got["lock"])
+
+
+def test_song_editor_refuses_saves_from_others_and_over_newer_files(tmp_path, monkeypatch):
+    import json
+    import threading
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+    from tracksbuilder import app, shared
+    root, song = _app_library(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+
+    def fake(folder, als_name="MultiTrack.als"):
+        secs = [si.Section("Intro", 0), si.Section("Verse 1", 16), si.Section("", 48)]
+        return si.Song(Path(folder), "Center", "Ab", 66.0, 4, [si.Stem("Click", "Click.wav")], secs, length=48)
+    monkeypatch.setattr(si, "read_multitracks", fake)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler({"root": root}))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}/song/{urllib.request.quote(song.name)}/"
+
+    def call(sid, path, body=None, revs=None):
+        h = {"Content-Type": "application/json", "X-Editor-Session": sid}
+        if revs is not None:
+            h["X-Revs"] = json.dumps(revs)
+        req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(), headers=h)
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read() or b"null"), r.headers.get("X-Revs")
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"null"), None
+    settings = {"routes": {}, "reference": {}}
+    try:
+        assert call("A", "api/song")[0] == 200
+        assert call("A", "api/lock", {})[1]["ok"]
+        code, j, _ = call("B", "api/lock", {})
+        assert code == 200 and not j["ok"] and "since" in j["holder"]     # B gets a read-only view
+        code, j, _ = call("B", "api/song")
+        assert code == 200 and j["editing"]
+        assert call("B", "api/settings", settings)[0] == 423               # B can't change anything
+        assert call("B", "api/arrangement/layout", {"sequence": ["Intro"]})[0] == 200   # looking is fine
+        code, _, revs = call("A", "api/settings", settings)
+        assert code == 200 and json.loads(revs)["settings"]                # A saves; its page learns the revision
+        assert call("A", "api/settings", dict(settings, routes={"Click": None}))[0] == 200   # again: still fine
+
+        # someone else's save reaches this Mac (a lock that synced too late): A's save is refused
+        cur = si.load_settings(song)
+        shared.write_json(song / si.OUTPUT_FOLDER / si.SETTINGS, dict(cur, arrangements=[{"name": "Jess", "sequence": ["Intro"]}]))
+        code, j, _ = call("A", "api/settings", settings)
+        assert code == 409 and j["conflict"] == "settings" and "Reload" in j["error"]
+        assert si.load_settings(song)["arrangements"][0]["name"] == "Jess"        # their work is kept
+        assert call("A", "api/custom", {"custom": {"tracks": []}})[0] == 200      # other files are unaffected
+        assert call("A", "api/song")[0] == 200                                    # reloading takes their version
+        assert call("A", "api/settings", dict(settings, routes={"Click": None}))[0] == 200
+
+        # after the app restarts, the page's own record of what it loaded is used
+        app_editors_reset = app.make_handler({"root": root})               # (a fresh server has no memory)
+        server2 = ThreadingHTTPServer(("127.0.0.1", 0), app_editors_reset)
+        threading.Thread(target=server2.serve_forever, daemon=True).start()
+        base2 = f"http://127.0.0.1:{server2.server_address[1]}/song/{urllib.request.quote(song.name)}/"
+        old = {"settings": "000000000000", "lyrics": "", "custom": ""}
+        req = urllib.request.Request(base2 + "api/settings", data=json.dumps(settings).encode(),
+                                     headers={"Content-Type": "application/json", "X-Editor-Session": "A",
+                                              "X-Revs": json.dumps(old)})
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req)
+        assert e.value.code == 409
+        server2.shutdown()
+
+        # B takes over; A is now read only
+        code, j, _ = call("B", "api/lock", {"force": True})
+        assert j["ok"] and j["took_over"]
+        assert call("A", "api/lock", {"refresh": True})[1]["ok"] is False
+        assert call("A", "api/settings", settings)[0] == 423
+        call("B", "api/lock/release", {})
+        assert shared.Locks(song / si.OUTPUT_FOLDER).current() is None
+    finally:
+        server.shutdown()
+
+
+def test_library_changes_wait_for_someone_editing_on_another_mac(tmp_path, monkeypatch):
+    from tracksbuilder import app, shared
+    root, song = _app_library(tmp_path)
+    lib = root / "Library"
+    other = dict(shared.whoami("Jess"), session="x", app="another-mac", since=shared.time.time(),
+                 beat=shared.time.time(), what="")
+    shared.write_json(song / si.OUTPUT_FOLDER / shared.LOCK_FILE, other)
+    (lib / "Weekend").mkdir()
+    with pytest.raises(shared.Busy) as e:
+        app.move_songs(lib, [song.name], "Weekend")
+    assert "Jess" in str(e.value)
+    assert app.song_entry(song, lib)["editing"].startswith("Jess")
+    with pytest.raises(shared.Busy):
+        app.check_not_editing([song])
+    mine = dict(other, app=shared.APP_ID)                               # this app's own editor window: fine
+    shared.write_json(song / si.OUTPUT_FOLDER / shared.LOCK_FILE, mine)
+    app.check_not_editing([song])
+    assert app.song_entry(song, lib)["editing"] is None

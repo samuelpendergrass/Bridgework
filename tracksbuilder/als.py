@@ -19,8 +19,9 @@ def read_als(path: Path) -> str:
 
 
 def write_als(path: Path, xml: str) -> None:
-    with gzip.open(path, "wb") as f:
-        f.write(xml.encode("utf-8"))
+    """Written in one step (temporary file, then swapped in), so a set is never half-written."""
+    from .shared import write_bytes
+    write_bytes(path, gzip.compress(xml.encode("utf-8"), compresslevel=6))
 
 
 @dataclass

@@ -94,18 +94,18 @@ two Macs change one file, it keeps both and the second becomes a conflict copy
 
 Before a second person edits:
 
-- [ ] **Editing locks** for songs and services: opening a song in the Song editor
+- [x] **Editing locks** for songs and services: opening a song in the Song editor
       writes a lock file in its `Tracks Builder/` folder (person, Mac, time).
       Others see "Sam is editing this on Playback Mac (since 7:40)" and get a
       read-only view. The lock is refreshed every minute or so while open; one not
       refreshed for ~10 minutes counts as abandoned. A **Take over** button (with a
       warning that the other person's unsaved changes are lost). Library moves and
       renames take a short lock while they run. Ties in with the Live-open lock in 1b.
-- [ ] **Check before saving:** remember each file's revision when loading; on save,
+- [x] **Check before saving:** remember each file's revision when loading; on save,
       if someone else saved in between, don't overwrite: offer to reload or show
       what changed. This is the safety net, since Drive takes seconds to a minute to
       sync a lock.
-- [ ] **Safe writes:** write to a temporary file and swap it in, so Drive never syncs
+- [x] **Safe writes:** write to a temporary file and swap it in, so Drive never syncs
       a half-written file. Keep source data (lyrics, timing, arrangements, routing)
       in separate small files so people working on different parts of a song don't
       collide. Built files (.als, .pro) can always be rebuilt; source files are what

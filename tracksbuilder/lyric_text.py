@@ -16,6 +16,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from . import shared
 from . import song_import as si
 from .arrange import normalize
 
@@ -269,7 +270,7 @@ def save(song: si.Song, text: LyricText) -> Path:
     data["sections"] = [{"name": n, "start": a, "end": b} for n, a, b in si.source_sections(song)]
     data["text"] = {"source": text.source, "edited": text.edited, "mapping": text.mapping,
                     "blocks": [asdict(b) for b in text.blocks], "timing": text.timing}
-    p.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+    shared.write_json(p, data, ensure_ascii=False)
     return p
 
 

@@ -262,7 +262,8 @@ function setupCell(s){if(s.importing)return h("span",{class:"blue",style:"font-s
  const st=s.setup,cls={done:"green",part:"amber",todo:"amber"}[st.state],dot={done:"●",part:"◐",todo:"○"}[st.state];
  return h("span",{style:"font-size:13px"},h("span",{class:cls,text:dot+" "+st.text}),st.state!=="done"?[" · ",h("button",{class:"linkbtn",onclick:e=>{e.stopPropagation();openEditor(s.folder,st.tab)}},"Resume")]:"",
   s.imported?h("div",{class:"note",title:s.imported,text:"Lyrics and timing imported from the existing set"}):"",
-  s.custom?h("div",{class:"note",text:s.custom+" custom track"+(s.custom>1?"s":"")}):"")}
+  s.custom?h("div",{class:"note",text:s.custom+" custom track"+(s.custom>1?"s":"")}):"",
+  s.editing?h("div",{class:"note",style:"color:var(--amber)",title:"Open in the Song editor on another Mac. You can look at it here, but changes wait until they're done.",text:"✎ "+s.editing+" is editing"}):"")}
 function libraryView(){
  if(libErr)return h("div",{class:"center"},h("div",{class:"errbox",text:"Couldn't read the library: "+libErr}));
  if(!L)return h("div",{class:"center"},h("p",{class:"empty",text:"Loading the library…"}));
@@ -532,7 +533,12 @@ function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},
    h("label",{for:"root",class:"dim"},"Tracks folder"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},root,h("button",{class:"btn primary",onclick:()=>save({root:root.value},"Saved. The library now reads from "+root.value+".")},"Save")),
    h("span",{class:"dim"},"Library"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.library}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Library"})},"Show")),
    h("span",{class:"dim"},"Services"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.services}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Services"})},"Show")),
-   h("div",{class:"full ro-note",text:"The Tracks folder is the one on the shared drive that holds Library, Services and Template (Productions/Tracks). Every computer points at the same folder."}))))}
+   h("div",{class:"full ro-note",text:"The Tracks folder is the one on the shared drive that holds Library, Services and Template (Productions/Tracks). Every computer points at the same folder."}))));
+  const who=h("input",{class:"in",id:"person",value:SET.person||"",placeholder:SET.user});
+  m.append(sec("who-h","Who's working here","Shown to others while you have a song open, so they know who to ask",h("div",{class:"form"},
+   h("label",{for:"person",class:"dim"},"Your name"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},who,h("button",{class:"btn primary",onclick:()=>save({person:who.value})},"Save")),
+   h("span",{class:"dim"},"This Mac"),h("span",{text:SET.mac_name}),
+   h("div",{class:"full ro-note",text:"While a song is open in the Song editor, it's read only on every other Mac. If someone forgets to close it, it frees up by itself 10 minutes after their Mac stops checking in, or anyone can take over."}))))}
  if(setTab==="pc"){const id=h("input",{class:"in wide",id:"pcid",autocomplete:"off",spellcheck:"false"}),secret=h("input",{class:"in wide",id:"pcsecret",type:"password",autocomplete:"off"});
   m.append(sec("pc-h","Planning Center","Read only: Tracks Builder never changes anything in Planning Center",h("div",{class:"form"},
    h("span",{class:"dim"},"Status"),SET.pc.signed_in?h("span",{class:"green",text:"● Signed in (token in this Mac's Keychain)"}):h("span",{class:"amber",text:"○ Not signed in"}),
