@@ -16,6 +16,31 @@ Early engine work. The parts that work today run from the command line.
 
 Python 3.10 or newer. No other packages are needed to run it; tests use pytest.
 
+## The app
+
+Open Tracks Builder in the browser (only this Mac can reach it):
+
+```
+python3 -m tracksbuilder app "Productions/Tracks"
+```
+
+Give it the Tracks folder, the one with `Library`, `Services` and `Template` in
+it. It's remembered, so after the first time `python3 -m tracksbuilder app` is
+enough. The page has three tabs and Settings:
+
+- **Library:** every song in `Library` with its key and BPM, arrangements, what
+  it still needs (lyrics, timing, a build) and whether its files are on this
+  Mac or online only in Google Drive (with a Download button). Select a song to
+  lock, duplicate or edit its arrangements, or open its newest build in Live.
+- **Song editor:** the song editor (Stems & routing, Lyrics, Custom tracks,
+  Arrangements) for the chosen song, with a song switcher on top.
+- **Services:** pick an upcoming Planning Center plan, check the service order
+  against the library (missing songs, keys, downloads, lyric timing), preview
+  the set's locators and build the Live set and ProPresenter playlist.
+- **Settings** (the gear): the Tracks folder, Planning Center sign-in, service
+  defaults, the ProPresenter library path, and the auxes, stem rules, MIDI notes
+  and template in use.
+
 ## Commands
 
 List a ProPresenter file's slides in arrangement order (slide 1 = MIDI velocity 1):
