@@ -251,6 +251,9 @@ details summary{cursor:pointer}
 
 /* dialog */
 .scrim.anch{background:transparent}
+.spinr{width:16px;height:16px;flex:none;border:2px solid var(--line2);border-top-color:var(--amber);border-radius:50%;animation:spinr .8s linear infinite}
+@keyframes spinr{to{transform:rotate(360deg)}}
+.busyrow{display:flex;align-items:center;gap:10px;padding:22px 20px;color:var(--dim)}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50}
 .dialog{width:520px;max-width:92vw;background:var(--panel);border:1px solid #3A3F49;border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#2A2E36;border:1px solid #3A3F49;color:var(--text);padding:10px 16px;border-radius:8px;z-index:60;max-width:80vw;box-shadow:0 10px 30px rgba(0,0,0,.4)}
@@ -320,14 +323,15 @@ function render(){const same=lastView===view,keep=[...document.querySelectorAll(
 // the "add a service" window: Planning Center's plans over the Library
 function renderAddService(){const old=document.getElementById("addsvc");if(old)old.remove();
  if(!SV.addOpen||view!=="library")return;
- const close=()=>{SV.addOpen=false;render()};
- const body=SV.types==null?h("p",{class:"empty",text:SV.fetching?"Looking for plans in Planning Center…":"Planning Center plans didn't load."}):planColumns();
+ const close=()=>{if(SV.adding)return;SV.addOpen=false;render()};
+ const busy=t=>h("div",{class:"busyrow",role:"status"},h("span",{class:"spinr"}),h("span",{text:t}));
+ const body=SV.adding?busy("Adding "+SV.adding+"…"):SV.types==null?(SV.fetching?busy("Looking for plans in Planning Center…"):h("p",{class:"empty",text:"Planning Center plans didn't load."})):planColumns();
  const sc=h("div",{class:"scrim anch",id:"addsvc",onclick:e=>{if(e.target===sc)close()}},
   h("div",{class:"dialog",id:"addbox",role:"dialog","aria-modal":"true","aria-label":"Add a service from Planning Center",style:"padding:0;overflow:hidden"},
    h("div",{class:"cardhead"},h("h2",{style:"font-size:16px;margin:0",text:"Add a service from Planning Center"}),h("div",{class:"grow"}),h("button",{class:"btn small",onclick:close},"Close")),body));
  document.body.append(sc);const a=SV.addAnchor&&document.body.contains(SV.addAnchor)?SV.addAnchor:document.querySelector("[aria-label='Add a service from Planning Center']");
  if(a)anchorBox(document.getElementById("addbox"),a,820)}
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&SV.addOpen){SV.addOpen=false;render()}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&SV.addOpen&&!SV.adding){SV.addOpen=false;render()}});
 function renderInner(){renderNav();
  const v=document.getElementById("view"),e=document.getElementById("edview");
  e.hidden=view!=="editor";v.hidden=view==="editor";
@@ -438,10 +442,11 @@ function libraryView(){
  return h("div",{class:"cols"},side,center,songAside())}
 const SVC_TAG={built:["Built","#7FD18B"],saved:["Saved","#9CC6F0"],changed:["Changed in PCO","#F2A541"]};
 // "+" next to Services: Planning Center's plans in a window over the Library
-function addService(e){svClose();SV.addOpen=true;SV.addAnchor=e&&e.currentTarget;SV.pickType=null;if(SV.types==null)loadPlans();else render()}
+function addService(e){svClose();SV.addOpen=true;SV.addAnchor=e&&e.currentTarget;SV.pickType=null;if(SV.types==null)loadPlans();render()}
 // a plan picked in the Library is saved to the Services folder right away; it shows in the list and opens only if you click it
-async function createService(st,plan){SV.addOpen=false;render();
- try{const r=await api("/api/service/create",{st,plan});await loadSaved();libSvc=r.folder;toast((r.created?"Added ":"Already saved: ")+r.name+".")}catch(e){toast(e.message,true)}render()}
+async function createService(st,plan,label){SV.adding=label||"the service";render();
+ try{const r=await api("/api/service/create",{st,plan});await loadSaved();libSvc=r.folder;toast((r.created?"Added ":"Already saved: ")+r.name+".")}catch(e){toast(e.message,true)}
+ SV.adding=null;SV.addOpen=false;render()}
 function svcSide(){const list=SV.saved||[],types=[...new Set(list.map(x=>x.service_type))];SV.svcClosed=SV.svcClosed||{};
  const out=[h("div",{class:"sbtop"},h("span",{class:"label",text:"Services"}),h("button",{class:"iconbtn","aria-label":"Add a service from Planning Center",title:"Add a service from Planning Center",onclick:addService},"+"))];
  if(!list.length)out.push(h("div",{class:"dim",style:"padding:4px 8px;font-size:12px",text:SV.saved==null?"Looking in the Services folder…":"None saved yet. Open one in the Service editor."}));
@@ -455,7 +460,7 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
  const ready=x.song_list.filter(s=>s.in_library).length;
  const stat=(l,v,c)=>h("div",{class:"card",style:"flex:1;min-width:150px"},h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:l}),h("div",{class:"big "+(c||""),style:"font-size:20px;font-weight:600",text:v})));
  return h("main",{class:"center"},
-  h("div",{class:"titlebar"},h("h1",{text:x.dates+(x.title?" · "+x.title:"")}),h("span",{class:"dim",text:x.service_type}),h("div",{class:"grow"}),
+  h("div",{class:"titlebar"},h("h1",{text:x.dates}),h("span",{class:"dim",text:x.service_type}),h("div",{class:"grow"}),
    h("button",{class:"btn",onclick:()=>reveal({sub:"Services"})},"Show in Finder"),
    h("button",{class:"btn primary",onclick:()=>openService(x.service_type_id,x.plan_id)},"Open in Service editor")),
   h("div",{style:"display:flex;gap:12px;flex-wrap:wrap"},stat("Songs",String(x.songs)),stat("Ready to build",ready+" of "+x.songs,ready===x.songs?"green":"amber"),
@@ -700,7 +705,7 @@ function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.pl
  const bar=h("div",{class:"planbar"});
  bar.append(h("button",{class:"planbtn svpopbtn","aria-expanded":SV.pickerOpen?"true":"false",onclick:()=>{const o=!SV.pickerOpen;svClose();SV.pickerOpen=o;if(o){SV.folder=t?t.folder:"";loadSaved()}render()}},
   svg(ICON.folder,16),t&&t.folder?h("span",{class:"dim",text:t.folder}):"",t&&t.folder?h("span",{class:"faint",text:"›"}):"",h("span",{class:"dim",text:tn||"Open a service"}),
-  p?h("span",{class:"faint",text:"›"}):"",p?h("strong",{text:p.dates+(p.title?" · "+p.title:"")}):"",h("span",{class:"dim",text:"▾"})));
+  p?h("span",{class:"faint",text:"›"}):"",p?h("strong",{text:p.dates}):"",h("span",{class:"dim",text:"▾"})));
  bar.append(refreshBtn());
  bar.append(h("div",{class:"grow"}));
  if(SV.P)bar.append(h("span",{class:"savedpill"+(SV.saving?" busy":SV.P.state&&SV.P.state.saved_at?"":" none"),title:SV.P.folder?"Services / "+SV.P.folder+" / service.json":""},SV.saving?"":svg('<path d="M5 12l5 5L20 7"/>',14),savedLabel(SV.P)));
@@ -733,7 +738,7 @@ function planPicker(){
  const saved=SV.saved||[];
  const tag=x=>x.built?"Built "+new Date(x.built).toLocaleDateString([],{month:"short",day:"numeric"}):"Saved, not built";
  const cards=saved.length?h("div",{class:"svcards"},...saved.map(x=>h("button",{class:"svcard"+(x.plan_id===SV.plan?" on":""),onclick:()=>{SV.st=x.service_type_id||SV.st;SV.plan=x.plan_id;SV.folder="";svClose();loadPlan()}},
-   h("strong",{text:x.dates+(x.title?" · "+x.title:"")}),h("span",{class:"dim",text:x.service_type}),
+   h("strong",{text:x.dates}),h("span",{class:"dim",text:x.service_type}),
    h("span",{class:"dim",style:"font-size:12px",text:tag(x)+(x.saved_by?" · "+x.saved_by:"")})))):h("div",{class:"dim",style:"padding:6px 8px",text:SV.saved==null?"Looking in the Services folder…":"Nothing saved yet. Choose a plan from Planning Center below."});
  const head=h("div",{class:"label",style:"padding:6px 8px 0",text:"Saved services"});
  const pcPart=SV.types==null?h("div",{style:"padding:8px"},SV.fetching?h("span",{class:"dim",text:"Looking for plans in Planning Center…"}):h("button",{class:"btn",onclick:()=>loadPlans()},"Choose a plan from Planning Center")):planColumns();
@@ -749,7 +754,7 @@ const folders=[...new Set(types.map(t=>t.folder))].sort((a,b)=>a===""?1:b===""?-
  return h("div",{class:"pcols"},
   folders.length>1||folders[0]!==""?col("Folders",...folders.map(x=>item(x===f,x||"Not in a folder",String(types.filter(t=>t.folder===x).length),()=>{SV.folder=x;SV.pickType=null;render()}))):"",
   col("Service types",...inF.map(t=>item(t.id===st,t.name,t.plans[0]?t.plans[0].dates:"",()=>{SV.pickType=t.id;render()}))),
-  col("Upcoming plans",...(T&&T.plans.length?T.plans.map(p=>item(T.id===SV.st&&p.id===SV.plan,p.dates+(p.title?" · "+p.title:""),"",()=>{SV.st=T.id;SV.plan=p.id;SV.folder=T.folder;SV.pickType=null;svClose();if(SV.addOpen)createService(T.id,p.id);else loadPlan()})):[h("div",{class:"dim",style:"padding:8px",text:"No upcoming plans"})])))}
+  col("Upcoming plans",...(T&&T.plans.length?T.plans.map(p=>item(T.id===SV.st&&p.id===SV.plan,p.dates+(p.title?" · "+p.title:""),"",()=>{SV.st=T.id;SV.plan=p.id;SV.folder=T.folder;SV.pickType=null;svClose();if(SV.addOpen)createService(T.id,p.id,p.dates);else loadPlan()})):[h("div",{class:"dim",style:"padding:8px",text:"No upcoming plans"})])))}
 
 function serviceRail(P){const ol=h("ol",{class:"rail"});
  P.items.forEach((r,i)=>{if(r.kind==="header"){ol.append(h("li",{class:"railhead",text:r.title}));return}

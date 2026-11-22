@@ -1422,7 +1422,7 @@ def test_create_service_from_planning_center(tmp_path, monkeypatch):
     monkeypatch.setattr(pc, "plan_info", lambda c, st, p: ("Sunday", plan))
     monkeypatch.setattr(pc, "plan_items", lambda c, st, p: [pc.Item("1", 1, "song", "Center", key="G")])
     r = app.create_service(root, "9", "77")
-    assert r == {"created": True, "folder": "Sunday/2026-12-06 Sunday - Hope", "name": "Dec 5-6 · Hope"}
+    assert r == {"created": True, "folder": "Sunday/2026-12-06 Sunday - Hope", "name": "Dec 5-6"}
     saved = json.loads((root / "Services" / r["folder"] / "service.json").read_text())
     assert saved["plan"]["id"] == "77" and [i["title"] for i in saved["plan_items"]] == ["Center"]
     assert [x["plan_id"] for x in app.saved_services(root)] == ["77"]      # shows in the Library right away

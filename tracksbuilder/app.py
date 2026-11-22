@@ -594,7 +594,7 @@ def create_service(root: Path, st: str, plan: str) -> dict:
     """Save a Planning Center plan as a service in the Services folder (its plan, nothing edited),
     so it shows in the Library and opens later without asking Planning Center."""
     st_name, p, raw, _now, state, folder, had = plan_context(root, st, plan)
-    name = f"{p.dates}" + (f" · {p.title}" if p.title else "")
+    name = p.dates or p.sort_date[:10]
     if had:
         return {"created": False, "folder": folder.relative_to(root / "Services").as_posix(), "name": name}
     folder.mkdir(parents=True, exist_ok=True)
