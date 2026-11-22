@@ -234,7 +234,7 @@ async function loadLibrary(quiet){let n=null;try{n=await api("/api/library");lib
  if(!quiet||view==="library"||view==="services")keepFocus(render);else{renderNav();if(view==="editor")renderEdbar()}}
 // While any song isn't fully on this Mac, look again every few seconds: Google Drive may be
 // downloading it (started here, by Drive itself, or by the song editor reading the stems).
-function schedulePoll(){clearTimeout(pollT);if(!L)return;const busy=L.songs.some(s=>s.downloading),waiting=L.songs.some(s=>s.files.online);
+function schedulePoll(){clearTimeout(pollT);if(!L)return;const busy=L.songs.some(s=>s.downloading||s.importing),waiting=L.songs.some(s=>s.files.online);
  if(busy||waiting)pollT=setTimeout(()=>{if(document.hidden||view==="settings")schedulePoll();else loadLibrary(true)},busy?1500:4000)}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&picked.size&&view==="library"&&!document.querySelector(".scrim")){picked.clear();render()}});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&L)loadLibrary(true)});
@@ -258,8 +258,10 @@ function driveCell(s){const f=s.files,d=s.downloading;
  return [h("div",{class:"optrow"},h("span",{class:"amber",style:"font-weight:600;font-size:13px",text:all?"☁ Online only":"☁ Partly downloaded"}),
   h("button",{class:"btn small warn",onclick:e=>{e.stopPropagation();startDownload([s.folder])}},"Download")),
   h("div",{class:"note",text:all?fmtBytes(f.bytes):(f.files-f.online)+" of "+f.files+" files on this Mac"})]}
-function setupCell(s){const st=s.setup,cls={done:"green",part:"amber",todo:"amber"}[st.state],dot={done:"●",part:"◐",todo:"○"}[st.state];
+function setupCell(s){if(s.importing)return h("span",{class:"blue",style:"font-size:13px",text:"Checking for lyrics that are already done…"});
+ const st=s.setup,cls={done:"green",part:"amber",todo:"amber"}[st.state],dot={done:"●",part:"◐",todo:"○"}[st.state];
  return h("span",{style:"font-size:13px"},h("span",{class:cls,text:dot+" "+st.text}),st.state!=="done"?[" · ",h("button",{class:"linkbtn",onclick:e=>{e.stopPropagation();openEditor(s.folder,st.tab)}},"Resume")]:"",
+  s.imported?h("div",{class:"note",title:s.imported,text:"Lyrics and timing imported from the existing set"}):"",
   s.custom?h("div",{class:"note",text:s.custom+" custom track"+(s.custom>1?"s":"")}):"")}
 function libraryView(){
  if(libErr)return h("div",{class:"center"},h("div",{class:"errbox",text:"Couldn't read the library: "+libErr}));

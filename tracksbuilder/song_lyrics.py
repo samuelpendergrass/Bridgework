@@ -50,6 +50,7 @@ class Version:
     multiline: bool
     source: str = ""      # where the timing came from
     cues: List[Cue] = field(default_factory=list)
+    score: float = 0.0    # how well an imported cue track matched its .pro (0-1)
 
 
 # --- reading hand-made cue tracks -------------------------------------------------
@@ -133,7 +134,7 @@ def read_cue_track(song: si.Song, set_name: str, track: str, cues, pro_files: Se
     multiline = any(len([l for l in s.text.splitlines() if l.strip()]) > 1 for s in picked)
     name = "2 Line" if re.search(r"2 ?line", f"{track} {pro.name}", re.I) else \
         "1 Line" if re.search(r"1 ?line", f"{track} {pro.name}", re.I) else "Lyrics"
-    v = Version(name, pro.name, multiline, f"{set_name} / {track} ({arr}, {score:.0%} matched)")
+    v = Version(name, pro.name, multiline, f"{set_name} / {track} ({arr}, {score:.0%} matched)", score=score)
     # slide index within its group, as ProPresenter numbers them in the arrangement
     arr_obj = pres.arrangement(arr)
     groups = {g.uuid: g for g in pres.groups}
