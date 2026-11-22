@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape, quoteattr
 
+from . import shared
 from . import als
 
 SKELETONS = Path(__file__).parent / "skeletons"
@@ -169,7 +170,7 @@ def load_settings(folder: Path) -> dict:
 def save_settings(folder: Path, data: dict) -> Path:
     p = Path(folder) / OUTPUT_FOLDER / SETTINGS
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    shared.write_json(p, data)
     return p
 
 

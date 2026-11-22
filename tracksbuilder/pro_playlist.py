@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from . import shared
 from .pro_write import _uuid_msg, encode
 
 # The app-info block ProPresenter 7 writes at the top of `data` (copied from a
@@ -90,4 +91,4 @@ def write(path: Path, name: str, items: List[Item], library_url: str) -> None:
                 z.writestr(i.file_name, i.pro)
                 seen.add(i.file_name)
         z.writestr("data", data(name, items, library_url))
-    Path(path).write_bytes(buf.getvalue())
+    shared.write_bytes(path, buf.getvalue())
