@@ -54,6 +54,8 @@ class PlanItem:
     arrangement: str = ""
     key: str = ""
     sequence: List[str] = field(default_factory=list)
+    bpm: Optional[float] = None      # set to play the song at another tempo than its MultiTracks tempo
+    stop_before: bool = False        # a STOP between the song before and this one
 
 
 @dataclass
@@ -75,6 +77,11 @@ class PlacedSong:
         if re.match(r"(ending|outro|end)\b", arrange.normalize(last.name)):
             return self.start + last.dst_start
         return self.start + last.dst_end
+
+    @property
+    def bpm(self) -> float:
+        """The tempo the song plays at in this service."""
+        return self.item.bpm or self.song.bpm
 
     @property
     def audio_end(self) -> float:
@@ -148,7 +155,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         if song.numerator != 4:
             raise ValueError(f"{song.title} is in {song.numerator}/4; only 4/4 is supported so far")
         if last_song_end is not None:
-            if header_since_song:
+            if header_since_song or it.stop_before:
                 stop_after_song()
             else:
                 g = gap_before.get(it.title.lower(), gap)
@@ -164,7 +171,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         t = placed.end
     stop_after_song()
 
-    tempo = [(s.start if i else 0.0, s.song.bpm) for i, s in enumerate(songs)]
+    tempo = [(s.start if i else 0.0, s.bpm) for i, s in enumerate(songs)]
     return Layout(songs, sorted(locators), tempo, notes, playlist)
 
 
@@ -308,7 +315,8 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
 
     parts = []
     # shared tracks
-    for word, name, aux in (("click", "Click", "Click"), ("guide", "Guide", "Guide")):
+    # "+CLICK" and "+GUIDE" tell AbleSet which tracks are the click and the guide
+    for word, name, aux in (("click", "Click +CLICK", "Click"), ("guide", "Guide +GUIDE", "Guide")):
         clips = []
         for k, ps in enumerate(layout.songs):
             stem = find(ps, word)
@@ -359,7 +367,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         gid = ids.track()
         group = si._set_track_id(ids.renumber(si._skeleton("group_track.xml")), gid)
         key = f" {ps.item.key}" if ps.item.key else ""
-        group = si._set_name(group, f"{ps.label}{key} {ps.song.bpm:g}bpm")
+        group = si._set_name(group, f"{ps.label}{key} {ps.bpm:g}bpm")
         parts.append(si._set_sends(group, None))
         for stem in ps.song.stems:
             if re.search(r"click|guide", stem.name, re.I):

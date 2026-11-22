@@ -149,6 +149,14 @@ class Client:
 class ServiceType:
     id: str
     name: str
+    folder_id: str = ""           # the Planning Center folder it sits in ("" = top level)
+
+
+@dataclass
+class Folder:
+    id: str
+    name: str
+    parent_id: str = ""
 
 
 @dataclass
@@ -181,8 +189,32 @@ class Item:
         return self.kind == "song"
 
 
+def _parent_id(record: dict) -> str:
+    data = (record.get("relationships", {}).get("parent", {}) or {}).get("data")
+    return data["id"] if data and data.get("type") == "Folder" else ""
+
+
 def service_types(client: Client) -> List[ServiceType]:
-    return [ServiceType(r["id"], r["attributes"]["name"]) for r, _ in client.all("/service_types")]
+    return [ServiceType(r["id"], r["attributes"]["name"], _parent_id(r)) for r, _ in client.all("/service_types")]
+
+
+def folders(client: Client) -> List[Folder]:
+    """The folders service types are organized in, in Planning Center."""
+    return [Folder(r["id"], r["attributes"].get("name") or "", _parent_id(r)) for r, _ in client.all("/folders")]
+
+
+def folder_paths(found: List[Folder]) -> Dict[str, str]:
+    """Folder id -> its full name, parents first ("Campus A / Weekend")."""
+    by_id = {f.id: f for f in found}
+    out = {}
+    for f in found:
+        names, cur, seen = [], f, set()
+        while cur and cur.id not in seen:
+            seen.add(cur.id)
+            names.append(cur.name)
+            cur = by_id.get(cur.parent_id)
+        out[f.id] = " / ".join(reversed(names))
+    return out
 
 
 def plans(client: Client, service_type_id: str, when: str = "future") -> List[Plan]:
@@ -241,6 +273,16 @@ def arrangement_text(client: Client, song_id: str, arrangement_id: str) -> Dict[
     """The text attributes Planning Center has for an arrangement (lyrics, chord chart ...)."""
     a = client.get(f"/songs/{song_id}/arrangements/{arrangement_id}")["data"]["attributes"]
     return {k: v for k, v in a.items() if isinstance(v, str) and len(v) > 40}
+
+
+def song_arrangements(client: Client, song_id: str) -> List[dict]:
+    """Every arrangement Planning Center has for a song: id, name, sequence, bpm."""
+    out = []
+    for r, _ in client.all(f"/songs/{song_id}/arrangements"):
+        a = r["attributes"]
+        out.append({"id": r["id"], "name": a.get("name") or "", "sequence": list(a.get("sequence") or []),
+                    "bpm": a.get("bpm")})
+    return out
 
 
 def section_headings(text: str) -> List[str]:

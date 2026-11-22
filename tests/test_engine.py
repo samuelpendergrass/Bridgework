@@ -1200,3 +1200,68 @@ def test_library_changes_wait_for_someone_editing_on_another_mac(tmp_path, monke
     shared.write_json(song / si.OUTPUT_FOLDER / shared.LOCK_FILE, mine)
     app.check_not_editing([song])
     assert app.song_entry(song, lib)["editing"] is None
+
+
+def test_planning_center_folders():
+    import io
+    import json as _json
+    from tracksbuilder import planning_center as pc
+    pages = {
+        "/folders": {"data": [
+            {"type": "Folder", "id": "f1", "attributes": {"name": "Campus"}},
+            {"type": "Folder", "id": "f2", "attributes": {"name": "Weekend"},
+             "relationships": {"parent": {"data": {"type": "Folder", "id": "f1"}}}}], "links": {}},
+        "/service_types": {"data": [
+            {"type": "ServiceType", "id": "10", "attributes": {"name": "Weekend"},
+             "relationships": {"parent": {"data": {"type": "Folder", "id": "f2"}}}},
+            {"type": "ServiceType", "id": "11", "attributes": {"name": "Students"}}], "links": {}},
+    }
+
+    def opener(req):
+        path = req.full_url.split("/services/v2")[1].split("?")[0]
+        return io.BytesIO(_json.dumps(pages[path]).encode())
+
+    client = pc.Client("id", "secret", opener=opener)
+    paths = pc.folder_paths(pc.folders(client))
+    assert paths == {"f1": "Campus", "f2": "Campus / Weekend"}
+    types = pc.service_types(client)
+    assert [(t.name, paths.get(t.folder_id, "")) for t in types] == [("Weekend", "Campus / Weekend"), ("Students", "")]
+
+
+def test_preview_segments():
+    from types import SimpleNamespace as NS
+    from tracksbuilder.app import preview_segments
+    rows = [{"kind": "media", "song": False, "title": "Countdown"},
+            {"kind": "song", "song": True, "title": "Center"},
+            {"kind": "header", "song": False, "title": "Message"},
+            {"kind": "item", "song": False, "title": "Sermon"},
+            {"kind": "song", "song": True, "title": "Response"}]
+    def placed(start, end, bpm):
+        return NS(start=start, end=end, audio_end=end + 2, transpose=-1, bpm=bpm, song=NS(bpm=bpm))
+    center, response = placed(20, 120, 60), placed(148, 248, 75)
+    layout = NS(songs=[center, response],
+                items=[(0, 1, "Countdown"), (20, 2, "Center"), (128, 3, "Sermon"), (148, 4, "Response")],
+                locators=[(0, "Countdown [nosong]"), (16, "STOP"), (20, "Center"), (124, "STOP"),
+                          (128, "Sermon [nosong]"), (144, "STOP"), (148, "Response"), (252, "STOP")])
+    segs = preview_segments(rows, layout)
+    assert [s["row"] for s in segs] == [0, 1, 3, 4]
+    assert [s["kind"] for s in segs] == ["item", "song", "item", "song"]
+    assert segs[1]["start"] == 6 and segs[1]["end"] == 31            # bars from 1
+    assert [s["stop"] for s in segs] == [5, 32, 37, 64]
+    assert rows[1]["seconds"] == 100 and rows[4]["seconds"] == 80
+
+
+def test_service_state_overrides():
+    from tracksbuilder import planning_center as pc
+    from tracksbuilder.app import apply_state
+    raw = [pc.Item("1", 1, "song", "Center", arrangement="Gateway", sequence=["V1"], key="G", bpm=66),
+           pc.Item("2", 2, "song", "Who Else", arrangement="Default", sequence=["V1", "C"], key="E"),
+           pc.Item("3", 3, "header", "Message"),
+           pc.Item("4", 4, "song", "Stories", key="C")]
+    state = {"songs": {"1": {"key": "A", "bpm": 70, "arrangement": {"name": "Short", "sequence": ["C"]}}},
+             "transitions": {"1|2": {"gap": 2.5, "stop": True}, "2|4": {"gap": 4}}}
+    items, gaps = apply_state(raw, state)
+    assert (items[0].key, items[0].bpm, items[0].arrangement, items[0].sequence) == ("A", 70.0, "Short", ["C"])
+    assert (items[1].key, items[1].bpm, items[1].sequence) == ("E", None, ["V1", "C"])
+    assert items[1].stop_before and not items[3].stop_before
+    assert gaps == {"Who Else": 2.5, "Stories": 4.0}     # a header between songs still counts as their transition
