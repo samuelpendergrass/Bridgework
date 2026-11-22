@@ -736,7 +736,7 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .arrtools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:8px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:10px}
 .arrtools label{display:flex;align-items:center;gap:6px}
 .warnbox{background:#2b2416;border:1px solid #5c4518;color:#f5d59e;border-radius:8px;padding:8px 12px;margin:10px 0;font-size:13px}
-.ctbar{flex-wrap:wrap}.ctbar button.on{background:#2f6b3a;border-color:#2f6b3a}.ctsong{height:22px}.ctsong .tsecb{height:22px;padding-top:4px}
+.ctbar{flex-wrap:wrap}.tapbar{flex-wrap:wrap;row-gap:8px}.tapbar button,.tapbar .lbl{white-space:nowrap;flex:none}.ctbar button.on,.lmode button.on{background:#2f6b3a;border-color:#2f6b3a}.follows{font-size:12px;color:#9fd4a8;background:#1e3324;border:1px solid #2f5a3a;border-radius:6px;padding:3px 8px}.recplan{color:var(--soft,#c9ced6);font-size:12px;margin:6px 0 4px}.ctsong{height:22px}.ctsong .tsecb{height:22px;padding-top:4px}
 .cttrack{border-top:1px solid var(--line);padding:10px 14px 12px}.cttrack.rec{background:#2a1c1c}
 .cthead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.cthead .aux{width:auto}input.ctname{width:180px;font-weight:600;font-size:14px}
 .cthead button.del{color:var(--dim)}.cthead button.del:hover{color:#e07a6a;border-color:#e07a6a}
@@ -838,9 +838,9 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
   for(const k in taps)if(k.startsWith(old+":")){taps[n+k.slice(old.length)]=taps[k];delete taps[k]}
   if(two[old]){two[n]=two[old];delete two[old]}const ex=(S.text.timing||{}).extend||{};if(ex[old]!=null){ex[n]=ex[old];delete ex[old]}if(occ[old]!=null){occ[n]=occ[old];delete occ[old]}
   b.name=n;for(const k in S.text.mapping)if(S.text.mapping[k]===old)S.text.mapping[k]=n;storeTaps();mark();draw()}});
- const core=coreList().includes(b),o=occurrences(b);
+ const core=coreList().includes(b),o=occurrences(b),lead=core&&leader(b),cand=core&&!lead&&leader(b,true);
  const where=!core?$("small",{text:used?"no lyrics on 1 Line yet":"not matched to a section yet"}):
-  o.length>1?$("select",{class:"occ",title:"Which time through the song to tap along with",onchange:ev=>{
+  o.length>1&&!lead?$("select",{class:"occ",title:"Which time through the song to tap along with",onchange:ev=>{
     const old=occOf(b);occ[b.name]=+ev.target.value;const nu=occOf(b);
     tapEntries().filter(x=>x.b===b).forEach(x=>{if(taps[x.key]!=null)taps[x.key]+=nu.start-old.start});
     for(const k in two[b.name]||{})two[b.name][k]+=nu.start-old.start;storeTaps();mark();
@@ -851,9 +851,12 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
   $("div",{class:"shead"},$("span",{class:"dot",style:`background:${secColor(b.name)}`}),name,where,
    $("small",{text:o.length>1?`used ${o.length}× in the song`:""}),core?$("span",{class:"nowat"}):"",
    core?$("span",{class:"tdone","data-b":b.name}):"",$("span",{style:"flex:1"}),
-   core?$("button",{class:"sbtn",title:"Space this section's slides evenly on downbeats",onclick:()=>autofill(b)},"Autofill"):"",
-   core?$("button",{class:"sbtn recbtn","data-b":b.name,onclick:()=>{stopRecording();recordSection(b)}},"● Record"):"",
-   core?$("button",{class:"sbtn",title:"Clear this section's taps, 2 Line moves and length change",onclick:()=>resetBlock(b)},"Reset"):"",
+   core&&lead?$("span",{class:"follows",title:"Its lyrics are mostly the same as "+lead.name+"’s, so it uses that timing (moved to its own time through)"},"Timing follows "+lead.name):"",
+   core&&lead?$("button",{class:"sbtn",title:"Tap this section on its own",onclick:()=>{histPush();separate().push(b.name);storeTaps();mark();draw()}},"Time separately"):"",
+   core&&!lead&&cand?$("button",{class:"sbtn",title:"Use "+cand.name+"’s timing instead of its own taps",onclick:()=>{histPush();S.text.timing.separate=separate().filter(n=>n!==b.name);storeTaps();mark();draw()}},"Use "+cand.name+"’s timing"):"",
+   core&&!lead?$("button",{class:"sbtn",title:"Space this section's slides evenly on downbeats",onclick:()=>autofill(b)},"Autofill"):"",
+   core&&!lead?$("button",{class:"sbtn recbtn","data-b":b.name,onclick:()=>{stopRecording();recordSection(b)}},"● Record"):"",
+   core&&!lead?$("button",{class:"sbtn",title:"Clear this section's taps, 2 Line moves and length change",onclick:()=>resetBlock(b)},"Reset"):"",
    moreMenu(b)),
   linkRow(b),$("div",{class:"pair"},tiles,rows),core?slideBar(b):"")}
 function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
@@ -881,13 +884,29 @@ function draw(){const m=document.getElementById("main");const y=m.scrollTop;
  drawLyrics(m);m.scrollTop=y}
 // ---- the lyric editor: tap timing on top, then the song, then the slides ---------
 let PRE=2;try{PRE=+localStorage.getItem("tb.preroll")||2}catch(e){}
+// Quick: record only the lyric sections that still need taps; straight on only into the very next
+// part, otherwise stop and jump there with the pre-roll. Complete: straight through from the playhead.
+let LMODE="quick";try{LMODE=localStorage.getItem("tb.lyrmode")==="complete"?"complete":"quick"}catch(e){}
+function separate(){const t=S.text.timing=S.text.timing||{};return t.separate=t.separate||[]}
+// A lyric section that's a variant of an earlier one (as many slides, at least half of them the same:
+// CHORUS 1 / CHORUS 2 with a changed first line) uses that one's timing, unless it's timed separately.
+function leader(b,evenIfSeparate){if(!b||(!evenIfSeparate&&separate().includes(b.name)))return null;
+ const words=x=>(x.slides["1 Line"]||[]).filter(t=>t.trim()).map(norm),mine=words(b);if(!mine.length)return null;
+ const core=coreList(),i=core.indexOf(b);
+ for(let j=0;j<i;j++){const a=core[j],theirs=words(a);if(theirs.length!==mine.length)continue;
+  if(mine.filter((t,k)=>t===theirs[k]).length*2>=mine.length)return leader(a)||a}
+ return null}
+// copy each leader's taps (and 2 Line moves) onto its followers, measured from their own time through
+function syncFollowers(){coreList().forEach(b=>{const a=leader(b);if(!a)return;const d=occOf(b).start-occOf(a).start;
+ (b.slides["1 Line"]||[]).forEach((t,i)=>{const kb=keyFor(b,i);if(!kb)return;const ka=a.name+kb.slice(b.name.length);if(taps[ka]!=null)taps[kb]=taps[ka]+d;else delete taps[kb]});
+ delete two[b.name];const t2={};for(const k in two[a.name]||{})t2[k]=two[a.name][k]+d;if(Object.keys(t2).length)two[b.name]=t2})}
 let Q=null, taps=null, sel=null, two={}, ptr=0, AC=null, chosen=null, chosenKey="", playing=null, posBeats=0, mix=null, mixKey="", refBuf={}, out=null;
 let occ={};   // lyric section -> index (into its occurrences) of the one being tapped
 function coreList(){const order=[];S.sections.forEach(s=>{const n=S.text.mapping[s.index];const b=block(n);
   if(b&&(b.slides["1 Line"]||[]).some(t=>t.trim())&&!order.includes(b))order.push(b)});return order}
 function occurrences(b){return S.sections.filter(s=>S.text.mapping[s.index]===b.name)}
 function occOf(b){const o=occurrences(b);return o[Math.min(occ[b.name]||0,o.length-1)]}
-function tapEntries(){const out=[];coreList().forEach(b=>{const sec=occOf(b);
+function tapEntries(){const out=[];coreList().filter(b=>!leader(b)).forEach(b=>{const sec=occOf(b);
   (b.slides["1 Line"]||[]).filter(t=>t.trim()).forEach((t,k)=>out.push({b,sec,k,text:t,key:b.name+":"+k}))});return out}
 // the tap key of 1-line slide i of block b (empty slides aren't tapped)
 function keyFor(b,i){const sl=b.slides["1 Line"]||[];if(!(sl[i]||"").trim())return null;let k=0;for(let j=0;j<i;j++)if((sl[j]||"").trim())k++;return b.name+":"+k}
@@ -910,12 +929,13 @@ function moved(b,i){return !!(ver==="2 Line"&&two[b.name]&&two[b.name][i]!=null)
 function loadTaps(){taps={};two={};const bt=(S.text.timing||{}).blocks||{};
  coreList().forEach(b=>{const t=bt[b.name];if(!t)return;const o=occurrences(b);const i=Math.max(0,o.findIndex(s=>String(s.index)===String(t.section)));
   occ[b.name]=i;const sec=o[i];(t.offsets||[]).forEach((x,k)=>{if(x!=null)taps[b.name+":"+k]=sec.start+x});
-  for(const k in t.two||{})(two[b.name]=two[b.name]||{})[k]=sec.start+t.two[k]})}
-function storeTaps(){histSoon();const blocks={};const E=tapEntries();
+  for(const k in t.two||{})(two[b.name]=two[b.name]||{})[k]=sec.start+t.two[k]});syncFollowers()}
+function storeTaps(){histSoon();syncFollowers();const blocks={};const sep=separate().filter(n=>block(n));
+ const E=coreList().flatMap(b=>(b.slides["1 Line"]||[]).map((t,i)=>keyFor(b,i)).filter(Boolean).map(key=>({b,key})));
  coreList().forEach(b=>{const mine=E.filter(e=>e.b===b);if(mine.length&&mine.some(e=>taps[e.key]!=null)){const sec=occOf(b);
   blocks[b.name]={offsets:mine.map(e=>taps[e.key]!=null?taps[e.key]-sec.start:null),section:String(sec.index)};
   const o=two[b.name]||{},n2=(b.slides["2 Line"]||[]).length;const t2={};for(const k in o)if(+k<n2)t2[k]=o[k]-sec.start;if(Object.keys(t2).length)blocks[b.name].two=t2}});
- S.text.timing={blocks,slides:{},blank:{},extend:(S.text.timing&&S.text.timing.extend)||{},reference_offset:refOff(),read_ahead:readAhead()}}
+ S.text.timing={blocks,slides:{},blank:{},extend:(S.text.timing&&S.text.timing.extend)||{},reference_offset:refOff(),read_ahead:readAhead(),separate:sep}}
 function readAhead(){return (S.text.timing&&S.text.timing.read_ahead)||0}
 function refOff(){const r=(S.settings&&S.settings.reference)||{};return r.offset!=null&&r.file?r.offset:((S.text&&S.text.timing&&S.text.timing.reference_offset)||0)}
 const fmt=b=>{if(b==null)return"—";const n=S.numerator||4,bar=Math.floor(b/n)+1,beat=b-(bar-1)*n;return bar+"."+(Math.floor(beat)+1)+(beat%1?"½":"")};
@@ -981,11 +1001,11 @@ function recEnd(b){return runOf(occOf(b),b)[1]+extendOf(b)}
 function spills(b){const end=runOf(occOf(b),b)[0]===occOf(b).start&&runOf(occOf(b),b)[1]>occOf(b).end+1e-6?occOf(b).end:Infinity;return blockTimes(b,"1 Line").some(t=>t!=null&&t>=end-1e-6)}
 // where song section s's copy of b's taps is measured from
 function anchor(s,b){return spills(b)?runOf(s,b)[0]+(occOf(b).start-runOf(occOf(b),b)[0]):s.start}
-function followOn(b){const n=S.numerator||4,core=coreList();let gap=0;
- const from=spills(b)?S.sections.findIndex(x=>near(x.end,recEnd(b))):S.sections.indexOf(occOf(b));
- for(let k=from+1;k<S.sections.length;k++){const s=S.sections[k],nb=block(S.text.mapping[s.index]);
-  if(nb&&core.includes(nb)&&nb!==b)return !sectionDone(nb)?{b:nb,s}:null;
-  gap+=s.end-s.start;if(gap>8*n)return null}
+function afterIdx(b){return spills(b)?S.sections.findIndex(x=>near(x.end,recEnd(b))):S.sections.indexOf(occOf(b))}
+function followOn(b){const core=coreList();
+ for(let k=afterIdx(b)+1;k<S.sections.length;k++){const s=S.sections[k],nb=block(S.text.mapping[s.index]);
+  if(nb&&core.includes(nb)&&nb!==b&&!sectionDone(nb))return {b:nb,s};
+  if(LMODE==="quick")return null}        // Quick: a repeat or a part with no lyrics next means stop and jump
  return null}
 function continueInto(f){const o=occurrences(f.b);occ[f.b.name]=Math.max(0,o.indexOf(f.s));        // tap along with this time through
  tapEntries().filter(e=>e.b===f.b).forEach(e=>delete taps[e.key]);delete two[f.b.name];
@@ -995,13 +1015,13 @@ function continueInto(f){const o=occurrences(f.b);occ[f.b.name]=Math.max(0,o.ind
 function untap(){const E=tapEntries();if(ptr<=0)return;if(rec&&E[ptr-1].b!==rec.b)return;ptr--;delete taps[E[ptr].key];lastTap=ptr-1;mark();storeTaps();refreshTaps()}
 // Recording: one section at a time, a one-bar count-in, a short pause, then the next section that still needs taps.
 function firstOf(b){return tapEntries().findIndex(e=>e.b===b)}
-function sectionDone(b){const mine=tapEntries().filter(e=>e.b===b);return mine.length>0&&mine.every(e=>taps[e.key]!=null)}
+function sectionDone(b){if(leader(b))return true;const mine=tapEntries().filter(e=>e.b===b);return mine.length>0&&mine.every(e=>taps[e.key]!=null)}
 // Record from the playhead: the lyric section under it (or the next one), 2 bars of pre-roll
 // with a count-in; taps before the playhead are kept and the rest are recorded again.
 async function recordFrom(beats){histPush();const n=S.numerator||4,st=()=>document.getElementById("tapstatus")||{};
- let at=playingAt(beats),b=at&&at.b,s=at&&at.s,start=beats;
+ let at=playingAt(beats),b=at&&at.b,s=at&&at.s,start=beats;if(b&&leader(b)){at=null;b=null}
  if(!b){const nx=S.sections.find(x=>x.start>=beats-1e-6&&coreList().includes(block(S.text.mapping[x.index])));
-  if(!nx){st().textContent="No lyrics after the playhead. Move it back by clicking the song bar.";return}
+  if(!nx){st().textContent="No lyrics after the playhead. Move it back by clicking the song bar.";return}if(leader(block(S.text.mapping[nx.index])))ownTiming(block(S.text.mapping[nx.index]));
   b=block(S.text.mapping[nx.index]);s=nx;start=nx.start;at=null}
  stop();if(ver!=="1 Line"){ver="1 Line";draw()}
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
@@ -1012,7 +1032,8 @@ async function recordFrom(beats){histPush();const n=S.numerator||4,st=()=>docume
  tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null&&taps[e.key]>=from-1e-6)delete taps[e.key]});delete two[b.name];storeTaps();
  rec={b,ending:false};ptr=tapEntries().findIndex(e=>e.b===b&&taps[e.key]==null);if(ptr<0){rec=null;st().textContent=b.name+" has no slides after the playhead.";refreshTaps();return}
  lastTap=-1;sel=null;refreshTaps();await play(Math.max(0,start-PRE*n),start);if(rec&&rec.b===b)st().textContent="Recording "+b.name+" from bar "+fmt(start).split(".")[0]}
-async function recordSection(b){histPush();if(ver!=="1 Line"){ver="1 Line";draw()}      // taps go on the 1-line slides
+function ownTiming(b){if(leader(b)){separate().push(b.name);storeTaps();mark()}}
+async function recordSection(b){ownTiming(b);histPush();if(ver!=="1 Line"){ver="1 Line";draw()}      // taps go on the 1-line slides
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
  const E=tapEntries();E.filter(e=>e.b===b).forEach(e=>delete taps[e.key]);storeTaps();
  delete two[b.name];rec={b,ending:false};ptr=firstOf(b);lastTap=-1;sel=null;const sec=occOf(b);
@@ -1021,9 +1042,19 @@ async function recordSection(b){histPush();if(ver!=="1 Line"){ver="1 Line";draw(
 function endSection(complete){if(!rec||rec.ending)return;rec.ending=true;const done=rec.b;
  setTimeout(()=>{stop();const st=document.getElementById("tapstatus")||{};
   if(!complete&&!sectionDone(done)){rec=null;histPush();st.textContent=done.name+" ended before every slide was tapped. Record it again.";refreshTaps();return}
-  const order=coreList(),i=order.indexOf(done);const next=[...order.slice(i+1),...order.slice(0,i)].find(b=>!sectionDone(b));
+  const order=coreList().filter(b=>!leader(b)),i=order.indexOf(done);const next=[...order.slice(i+1),...order.slice(0,i)].find(b=>!sectionDone(b));
   if(!next){rec=null;histPush();st.textContent="Every section is tapped. Save to keep it.";refreshTaps();return}
-  st.textContent="Next: "+next.name+"…";refreshTaps();setTimeout(()=>{if(tab==="lyrics"&&rec)recordSection(next)},2500)},complete?700:0)}
+  st.textContent="Next: "+next.name+"…";refreshTaps();setTimeout(()=>{if(tab==="lyrics"&&rec)recordSection(next)},1200)},complete?700:0)}
+function recordNext(){const nx=coreList().find(b=>!leader(b)&&!sectionDone(b));
+ if(!nx){const st=document.getElementById("tapstatus");if(st)st.textContent="Every section is tapped. Use ● Record on a section to record it again.";return}recordSection(nx)}
+// what Quick will record, in order: runs straight through, a jump (with pre-roll) between runs
+function planText(){if(LMODE==="complete")return "Complete: plays straight through from the playhead and records each section that still needs taps as it comes.";
+ const todo=coreList().filter(b=>!leader(b)&&!sectionDone(b)).sort((x,y)=>occOf(x).start-occOf(y).start);
+ const follow=coreList().filter(b=>leader(b)).map(b=>b.name+" uses "+leader(b).name+"’s timing");
+ if(!todo.length)return "Every section is tapped."+(follow.length?" "+follow.join(" · ")+".":"");
+ const runs=[];todo.forEach(b=>{const r=runs[runs.length-1],prev=r&&r[r.length-1];
+  if(prev&&S.sections[afterIdx(prev)+1]===occOf(b))r.push(b);else runs.push([b])});
+ return "Quick records "+runs.map(r=>r.map(b=>b.name).join(" → ")).join(", then ")+"."+(follow.length?" "+follow.join(" · ")+".":"")}
 function stopRecording(){const was=!!rec;rec=null;if(was)histPush();stop();const st=document.getElementById("tapstatus");if(st)st.textContent="";refreshTaps()}
 function autofill(b){const n=S.numerator||4,sec=occOf(b),mine=tapEntries().filter(e=>e.b===b);if(!mine.length)return;delete two[b.name];
  const bars=Math.max(1,Math.floor(Math.round((sec.end-sec.start)/n)/mine.length));
@@ -1045,7 +1076,7 @@ function isSel(b,i){return !!sel&&sel.some(x=>x.b===b.name&&x.v===ver&&x.i===i)}
 const NUDGE=1;      // ← / → move slides one beat (a quarter note), whatever the snap
 function nudge(dir){if(!sel)return;let moved=false;
  // work out every new time first, so moving one 2-line slide can't shift another's
- const plan=sel.filter(x=>x.v===ver).map(x=>{const b=block(x.b);if(!b)return null;const t=blockTimes(b,ver)[x.i];return t==null?null:{x,b,t:Math.max(0,t+dir*NUDGE)}}).filter(Boolean);
+ const plan=sel.filter(x=>x.v===ver).map(x=>{const b=block(x.b);if(!b||leader(b))return null;const t=blockTimes(b,ver)[x.i];return t==null?null:{x,b,t:Math.max(0,t+dir*NUDGE)}}).filter(Boolean);
  plan.forEach(({x,b,t})=>{if(x.v==="1 Line"){const k=keyFor(b,x.i);if(k&&taps[k]!=null){taps[k]=t;moved=true}}
   else{(two[b.name]=two[b.name]||{})[x.i]=t;moved=true}});
  if(moved){mark();storeTaps();refreshTaps()}}
@@ -1136,7 +1167,7 @@ function moveSlideHeads(beats){const at=playingAt(beats);
   const typing=/^(TEXTAREA|INPUT)$/.test((document.activeElement||{}).tagName||"");
   if(prevSec!==String(at.s.index)&&!typing)sec.scrollIntoView({block:"start",behavior:"smooth"})}}
 // keep everything that shows taps or playback in step, without redrawing the editor
-function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;const E=tapEntries();const idx={};E.forEach((e,i)=>idx[e.key]=i);
+function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;{const rp=document.getElementById("recplan");if(rp&&rp.textContent!==planText())rp.textContent=planText()}const E=tapEntries();const idx={};E.forEach((e,i)=>idx[e.key]=i);
  document.querySelectorAll(".rows .r[data-b]").forEach(r=>{const b=block(r.dataset.b);if(!b)return;const i=+r.dataset.i;
   const t=blockTimes(b,ver)[i];const k=ver==="1 Line"?keyFor(b,i):null;const n=k!=null&&idx[k]!=null?idx[k]:-1;
   const badge=r.querySelector(".t");badge.textContent=t!=null?fmt(t):"—";badge.classList.toggle("set",t!=null);badge.classList.toggle("moved",moved(b,i));
@@ -1144,7 +1175,7 @@ function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;const E=tapE
   r.classList.toggle("next",n>=0&&n===ptr&&!!rec);r.classList.toggle("sel",isSel(b,i));r.classList.toggle("out",out);
   badge.title=out?(t!=null?"Past the end of this section: not included. Drag the section's end out to include it.":"Not tapped: not included."):badge.title;
   document.querySelectorAll(`.tile[data-b="${CSS.escape(b.name)}"][data-i="${i}"]`).forEach(tl=>{tl.classList.toggle("sel",isSel(b,i));tl.classList.toggle("out",out)})});
- document.querySelectorAll(".tdone[data-b]").forEach(d=>{const b=block(d.dataset.b);d.textContent=b&&sectionDone(b)?"✓ tapped":""});
+ document.querySelectorAll(".tdone[data-b]").forEach(d=>{const b=block(d.dataset.b);d.textContent=b&&sectionDone(leader(b)||b)?"✓ tapped":""});
  document.querySelectorAll(".recbtn[data-b]").forEach(d=>{const b=block(d.dataset.b);d.textContent=b&&sectionDone(b)?"● Record again":"● Record"});
  drawSongMarks();drawSlideMarks();
  const cur=document.querySelector(".rows .r.next")||document.querySelector(".rows .r.now");if(cur&&(playing||rec))cur.scrollIntoView({block:"nearest",behavior:"smooth"});
@@ -1262,8 +1293,10 @@ function tapBar(){const N=S.numerator||4;if(Q==null)Q=N/2;      // snap: ½ bar 
   $("div",{class:"stems"},...boxes.map(x=>x[2])));
  const stems=$("div",{class:"stemwrap"},sbtn,pop);
  return [$("div",{class:"tapbar"},
-  $("button",{class:"recall",title:"Record from the playhead (2 bars of pre-roll with a count-in). Move the playhead by clicking the song bar.",onclick:()=>{if(rec){stopRecording();return}
-   if(!coreList().length){const st=document.getElementById("tapstatus");if(st)st.textContent=noCoreReason();return}recordFrom(playing?beatsNow():posBeats)}},rec?"■ Stop recording":"● Record sections"),
+  $("div",{class:"seg lmode",title:"Quick: record only the sections that still need taps, straight on into the very next part, otherwise a jump with the pre-roll. Complete: straight through from the playhead."},
+   ...[["complete","Complete"],["quick","Quick"]].map(([v,l])=>$("button",{class:LMODE===v?"on":"",...(rec?{disabled:""}:{}),onclick:()=>{LMODE=v;try{localStorage.setItem("tb.lyrmode",v)}catch(e){}draw()}},l))),
+  $("button",{class:"recall",title:LMODE==="quick"?"Record the sections that still need taps, from the first one, each with the pre-roll and a count-in":"Record from the playhead, straight through (pre-roll with a count-in). Move the playhead by clicking the song bar.",onclick:()=>{if(rec){stopRecording();return}
+   if(!coreList().length){const st=document.getElementById("tapstatus");if(st)st.textContent=noCoreReason();return}LMODE==="quick"?recordNext():recordFrom(playing?beatsNow():posBeats)}},rec?"■ Stop recording":"● Record sections"),
   $("button",{id:"playbtn",onclick:()=>{rec=null;playing||starting?stop():play(posBeats)}},"▶ Play"),
   $("button",{title:"Back to the start",onclick:()=>{stop();posBeats=0;refreshTaps();tick()}},"⏮"),$("span",{class:"pos",id:"pos",text:fmt(posBeats)}),
   $("span",{class:"lbl",text:"Pre-roll"}),$("select",{class:"occ",title:"How long recording plays before the slides to tap, with a count-in in the last bar",
@@ -1290,7 +1323,7 @@ function drawLyrics(m){if(!taps){loadTaps();histReset()}nowKey="";const stemKey=
  const howto=$("details",{class:"howto"},$("summary",{text:"How recording works"}),hint);
  try{if(localStorage.getItem("tb.howto")==="open")howto.open=true}catch(e){}
  howto.ontoggle=()=>{try{localStorage.setItem("tb.howto",howto.open?"open":"closed")}catch(e){}};
- m.append(howto);
+ m.append($("div",{class:"recplan",id:"recplan",text:planText()}),howto);
  if(!coreList().length)m.append($("div",{class:"notice",text:noCoreReason()}));
  order.forEach(b=>m.append(groupBox(b,counts[b.name]||0)));
  refreshTaps();tick()}
