@@ -85,3 +85,45 @@ Built in this order so each step is useful on its own.
       rehearsal mixes and export, a latency calibration.
 - ProPresenter arrangement and playlist export.
 - Recording custom tracks; rehearsal mix exports (files only; never written to Planning Center).
+
+## 5. Several Macs and people on the shared drive
+
+Google Drive syncs files but doesn't know two people are editing the same song: if
+two Macs change one file, it keeps both and the second becomes a conflict copy
+(`lyrics (1).json`) without a warning. The app has to handle this itself.
+
+Before a second person edits:
+
+- [ ] **Editing locks** for songs and services: opening a song in the Song editor
+      writes a lock file in its `Tracks Builder/` folder (person, Mac, time).
+      Others see "Sam is editing this on Playback Mac (since 7:40)" and get a
+      read-only view. The lock is refreshed every minute or so while open; one not
+      refreshed for ~10 minutes counts as abandoned. A **Take over** button (with a
+      warning that the other person's unsaved changes are lost). Library moves and
+      renames take a short lock while they run. Ties in with the Live-open lock in 1b.
+- [ ] **Check before saving:** remember each file's revision when loading; on save,
+      if someone else saved in between, don't overwrite: offer to reload or show
+      what changed. This is the safety net, since Drive takes seconds to a minute to
+      sync a lock.
+- [ ] **Safe writes:** write to a temporary file and swap it in, so Drive never syncs
+      a half-written file. Keep source data (lyrics, timing, arrangements, routing)
+      in separate small files so people working on different parts of a song don't
+      collide. Built files (.als, .pro) can always be rebuilt; source files are what
+      need protecting.
+
+Once more people use it:
+
+- [ ] **Conflict copies:** find Drive's `(1)` copies and show them in the Library
+      ("2 versions of Center's timing — pick one").
+- [ ] **One app version everywhere:** every file records its format version; an
+      older app won't write a file made by a newer one and asks for an update.
+- [ ] **Edit only when online:** if the app can't reach Drive, viewing and playback
+      work but editing is off (an offline Mac can't see anyone's locks).
+- [ ] **Who did what:** each Mac has a name and person in Settings; an activity log
+      ("Jess re-tapped timing on Center, Tue 7:12pm"); the last version of each
+      source file kept beside it, on top of Drive's own version history.
+
+Alternative considered: run the app on one always-on Mac and have everyone use it
+in a browser, so only one program writes files. Simpler for conflicts, but that Mac
+must stay on and reachable, and recording and Live playback still need their own
+Macs. Locks are preferred so nothing depends on one machine.
