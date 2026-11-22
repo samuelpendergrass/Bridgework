@@ -131,7 +131,18 @@ iframe#ed{flex:1;width:100%;border:0;background:#121417}
 .popitem:hover{background:#262A32}
 .popnote{color:var(--dim);font-size:12px;padding:4px 6px}
 .pophead{display:flex;align-items:center;justify-content:space-between;padding:4px 6px}
-.sbhead{padding:6px 10px 2px;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.libside{font-size:13px}
+.libside .navb{font-size:13px;padding:7px 8px;gap:8px}
+.sbtop{display:flex;align-items:center;padding:4px 8px 6px}.sbtop .label{flex:1}
+.iconbtn{width:26px;height:26px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--dim);cursor:pointer;font:inherit;line-height:1}
+.iconbtn:hover{background:#22262d;color:var(--text)}
+.sbrule{height:1px;background:var(--line);margin:12px 4px}
+.sico{width:16px;text-align:center;flex:none}
+.sname{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stag{font-size:12px;white-space:nowrap;font-weight:400}
+.sblinks{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin-top:10px}
+.linkb{background:none;border:0;color:var(--dim);font:inherit;font-size:12px;padding:4px 8px;cursor:pointer;text-align:left}
+.linkb:hover{color:var(--text)}
 .rvtag{flex:none;min-width:84px;text-align:center;padding:1px 7px;border-radius:5px;font-size:11px;font-weight:600;background:var(--raise);border:1px solid var(--line2)}
 .rvtag.key{background:#3b2f12;border-color:#7a5d1c;color:var(--amber)}
 .rvrow{display:flex;gap:10px;align-items:flex-start;padding:6px;border-radius:6px}
@@ -369,7 +380,7 @@ function libraryView(){
  if(SV.saved==null&&!SV.savedBusy)setTimeout(loadSaved,0);
  if(libErr)return h("div",{class:"center"},h("div",{class:"errbox",text:"Couldn't read the library: "+libErr}));
  if(!L)return h("div",{class:"center"},h("p",{class:"empty",text:"Loading the library…"}));
- const folderRow=(label,path,depth,n,extra)=>h("button",{class:"navb"+(fold===path?" on":""),style:depth?"padding-left:"+(10+depth*16)+"px":null,
+ const folderRow=(label,path,depth,n,extra)=>h("button",{class:"navb"+(fold===path?" on":""),style:"padding-left:"+(8+depth*14)+"px",
    onclick:()=>{libSvc=null;fold=path;store("tb.app.fold",path);render()},
    ondragenter:e=>{if(dragIds&&path!==null){e.preventDefault();dropOn(e.currentTarget,path)}},
    ondragover:e=>{if(dragIds&&path!==null){e.preventDefault();e.dataTransfer.dropEffect="move";dropOn(e.currentTarget,path)}},
@@ -377,16 +388,18 @@ function libraryView(){
    ondrop:e=>{e.preventDefault();const ids=dragIds;dropOff();dragIds=null;if(ids&&path!==null)moveTo(ids,path)}},
    svg(ICON.folder,16),h("span",{text:label}),extra||"",h("span",{class:"n",text:n}));
  const tree=foldTree();
- const side=h("nav",{class:"side","aria-label":"Library folders"},h("div",{class:"crumbs",title:L.library,text:L.library}),
-  h("div",{class:"label sbhead",text:"Songs"}),
+ const mkFolder=()=>nameDialog("New folder","","Create",async n=>{const r=await api("/api/library/folder",{parent:fold||"",name:n});fold=r.path;store("tb.app.fold",fold);libSig="";await loadLibrary(true)},fold?"Inside "+foldName(fold):"");
+ const side=h("nav",{class:"side libside","aria-label":"Library folders"},
+  h("div",{class:"sbtop"},h("span",{class:"label",text:"Songs"}),h("button",{class:"iconbtn","aria-label":"New folder",title:fold?"New folder inside "+foldName(fold):"New folder",onclick:mkFolder},"+")),
   folderRow("All songs",null,0,L.songs.length),
-  ...tree.map(f=>folderRow(f.name,f.path,f.path.split("/").length-1,L.songs.filter(s=>inFold(s,f.path)).length)),
-  tree.length||L.songs.some(s=>s.group==="")?folderRow("Unsorted","",0,L.songs.filter(s=>s.group==="").length):"",
-  h("button",{class:"btn dashed small",style:"margin-top:8px",onclick:()=>nameDialog("New folder","","Create",async n=>{const r=await api("/api/library/folder",{parent:fold||"",name:n});fold=r.path;store("tb.app.fold",fold);libSig="";await loadLibrary(true)},fold?"Inside "+foldName(fold):"")},"+ New folder"),
-  fold?h("button",{class:"btn small",style:"align-self:flex-start",onclick:()=>nameDialog("Rename folder",foldName(fold),"Rename",async n=>{const r=await api("/api/library/rename-folder",{path:fold,name:n});remap(r.moved);await loadLibrary(true)})},"Rename “"+foldName(fold)+"”"):"",
-  h("button",{class:"btn dashed small",style:"margin-top:8px",onclick:()=>reveal({sub:"Library"})},"Show Library in Finder"),
+  ...tree.map(f=>folderRow(f.name,f.path,f.path.split("/").length,L.songs.filter(s=>inFold(s,f.path)).length)),
+  tree.length||L.songs.some(s=>s.group==="")?folderRow("Unsorted","",1,L.songs.filter(s=>s.group==="").length):"",
+  h("div",{class:"sbrule"}),
   svcSide(),
-  h("div",{class:"foot",text:"Folders are real folders in the Library on the shared drive. Drag a song onto one, or move them in Finder; either way the team and this app see the same thing. Tracks Builder never changes the download itself."}));
+  h("div",{class:"sblinks"},
+   fold?h("button",{class:"linkb",onclick:()=>nameDialog("Rename folder",foldName(fold),"Rename",async n=>{const r=await api("/api/library/rename-folder",{path:fold,name:n});remap(r.moved);await loadLibrary(true)})},"Rename “"+foldName(fold)+"”"):"",
+   h("button",{class:"linkb",onclick:()=>reveal({sub:"Library"})},"Show Library in Finder")),
+  h("div",{class:"foot",title:L.library,text:"Folders on the Drive: Library / and Services /. Drag a song onto a folder, or move them in Finder; the team sees the same thing."}));
  const list=filtered(),online=list.filter(s=>s.files.online&&!s.downloading);
  const search=h("input",{class:"search",id:"search",placeholder:"Search title, artist, key…",value:q,oninput:e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById("search");n.focus();n.setSelectionRange(p,p)}});
  const center=h("main",{class:"center"},
@@ -411,12 +424,15 @@ function libraryView(){
  const cur=libSvc&&(SV.saved||[]).find(x=>x.folder===libSvc);
  if(cur)return h("div",{class:"cols"},side,svcSummary(cur));
  return h("div",{class:"cols"},side,center,songAside())}
-function svcSide(){const list=SV.saved||[],types=[...new Set(list.map(x=>x.service_type))];
- const out=[h("div",{class:"label sbhead",style:"margin-top:14px",text:"Services"})];
- if(!list.length)out.push(h("div",{class:"dim",style:"padding:4px 10px;font-size:12px",text:SV.saved==null?"Looking in the Services folder…":"None saved yet. Open one in the Service editor."}));
- types.forEach(t=>{out.push(h("div",{class:"dim",style:"padding:6px 10px 2px;font-size:12px",text:t||"Services"}));
-  list.filter(x=>x.service_type===t).forEach(x=>out.push(h("button",{class:"navb"+(libSvc===x.folder?" on":""),style:"padding-left:16px",onclick:()=>{libSvc=x.folder;render()}},
-   h("span",{text:x.dates+(x.title?" · "+x.title:"")}),h("span",{class:x.built?"green":"amber",style:"margin-left:auto;font-size:12px",title:x.built?"Built":"Saved, not built",text:x.built?"●":"○"}))))});
+const SVC_TAG={built:["Built","#7FD18B"],saved:["Saved","#9CC6F0"],changed:["Changed in PCO","#F2A541"]};
+function svcSide(){const list=SV.saved||[],types=[...new Set(list.map(x=>x.service_type))];SV.svcClosed=SV.svcClosed||{};
+ const out=[h("div",{class:"sbtop"},h("span",{class:"label",text:"Services"}))];
+ if(!list.length)out.push(h("div",{class:"dim",style:"padding:4px 8px;font-size:12px",text:SV.saved==null?"Looking in the Services folder…":"None saved yet. Open one in the Service editor."}));
+ types.forEach(t=>{const open=!SV.svcClosed[t];
+  out.push(h("button",{class:"navb",onclick:()=>{SV.svcClosed[t]=open;render()}},h("span",{class:"sico dim",text:open?"▾":"▸"}),h("span",{text:t||"Services"})));
+  if(open)list.filter(x=>x.service_type===t).forEach(x=>{const [tag,col]=SVC_TAG[x.built?"built":"saved"];
+   out.push(h("button",{class:"navb"+(libSvc===x.folder?" on":""),style:"padding-left:22px",title:(x.title?x.title+" · ":"")+tag,onclick:()=>{libSvc=x.folder;render()}},
+    h("span",{class:"sico",style:"color:"+col,text:"●"}),h("span",{class:"sname",text:x.dates}),h("span",{class:"stag",style:"color:"+col,text:tag})))})});
  return h("div",{style:"display:flex;flex-direction:column;gap:2px"},...out)}
 function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
  const ready=x.song_list.filter(s=>s.in_library).length;
