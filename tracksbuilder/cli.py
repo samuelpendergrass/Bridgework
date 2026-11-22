@@ -237,9 +237,9 @@ def _title_key(title: str) -> str:
 
 def find_song_folder(library: Path, title: str) -> Path:
     want = _title_key(title)
-    hits = [d for d in sorted(Path(library).iterdir())
-            if d.is_dir() and (d / "MultiTrack.als").exists()
-            and _title_key(song_import._folder_info(d)[0]) == want]
+    from .app import _walk
+    hits = [d for d in _walk(Path(library))[0]
+            if _title_key(song_import._folder_info(d)[0]) == want]
     if len(hits) != 1:
         found = "none" if not hits else ", ".join(h.name for h in hits)
         raise LookupError(f"{title!r}: expected one matching song folder in the library, found {found}")
