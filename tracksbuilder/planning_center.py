@@ -149,6 +149,14 @@ class Client:
 class ServiceType:
     id: str
     name: str
+    folder_id: str = ""           # the Planning Center folder it sits in ("" = top level)
+
+
+@dataclass
+class Folder:
+    id: str
+    name: str
+    parent_id: str = ""
 
 
 @dataclass
@@ -181,8 +189,32 @@ class Item:
         return self.kind == "song"
 
 
+def _parent_id(record: dict) -> str:
+    data = (record.get("relationships", {}).get("parent", {}) or {}).get("data")
+    return data["id"] if data and data.get("type") == "Folder" else ""
+
+
 def service_types(client: Client) -> List[ServiceType]:
-    return [ServiceType(r["id"], r["attributes"]["name"]) for r, _ in client.all("/service_types")]
+    return [ServiceType(r["id"], r["attributes"]["name"], _parent_id(r)) for r, _ in client.all("/service_types")]
+
+
+def folders(client: Client) -> List[Folder]:
+    """The folders service types are organized in, in Planning Center."""
+    return [Folder(r["id"], r["attributes"].get("name") or "", _parent_id(r)) for r, _ in client.all("/folders")]
+
+
+def folder_paths(found: List[Folder]) -> Dict[str, str]:
+    """Folder id -> its full name, parents first ("Campus A / Weekend")."""
+    by_id = {f.id: f for f in found}
+    out = {}
+    for f in found:
+        names, cur, seen = [], f, set()
+        while cur and cur.id not in seen:
+            seen.add(cur.id)
+            names.append(cur.name)
+            cur = by_id.get(cur.parent_id)
+        out[f.id] = " / ".join(reversed(names))
+    return out
 
 
 def plans(client: Client, service_type_id: str, when: str = "future") -> List[Plan]:

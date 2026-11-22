@@ -1200,3 +1200,52 @@ def test_library_changes_wait_for_someone_editing_on_another_mac(tmp_path, monke
     shared.write_json(song / si.OUTPUT_FOLDER / shared.LOCK_FILE, mine)
     app.check_not_editing([song])
     assert app.song_entry(song, lib)["editing"] is None
+
+
+def test_planning_center_folders():
+    import io
+    import json as _json
+    from tracksbuilder import planning_center as pc
+    pages = {
+        "/folders": {"data": [
+            {"type": "Folder", "id": "f1", "attributes": {"name": "Campus"}},
+            {"type": "Folder", "id": "f2", "attributes": {"name": "Weekend"},
+             "relationships": {"parent": {"data": {"type": "Folder", "id": "f1"}}}}], "links": {}},
+        "/service_types": {"data": [
+            {"type": "ServiceType", "id": "10", "attributes": {"name": "Weekend"},
+             "relationships": {"parent": {"data": {"type": "Folder", "id": "f2"}}}},
+            {"type": "ServiceType", "id": "11", "attributes": {"name": "Students"}}], "links": {}},
+    }
+
+    def opener(req):
+        path = req.full_url.split("/services/v2")[1].split("?")[0]
+        return io.BytesIO(_json.dumps(pages[path]).encode())
+
+    client = pc.Client("id", "secret", opener=opener)
+    paths = pc.folder_paths(pc.folders(client))
+    assert paths == {"f1": "Campus", "f2": "Campus / Weekend"}
+    types = pc.service_types(client)
+    assert [(t.name, paths.get(t.folder_id, "")) for t in types] == [("Weekend", "Campus / Weekend"), ("Students", "")]
+
+
+def test_preview_segments():
+    from types import SimpleNamespace as NS
+    from tracksbuilder.app import preview_segments
+    rows = [{"kind": "media", "song": False, "title": "Countdown"},
+            {"kind": "song", "song": True, "title": "Center"},
+            {"kind": "header", "song": False, "title": "Message"},
+            {"kind": "item", "song": False, "title": "Sermon"},
+            {"kind": "song", "song": True, "title": "Response"}]
+    def placed(start, end, bpm):
+        return NS(start=start, end=end, audio_end=end + 2, transpose=-1, song=NS(bpm=bpm))
+    center, response = placed(20, 120, 60), placed(148, 248, 75)
+    layout = NS(songs=[center, response],
+                items=[(0, 1, "Countdown"), (20, 2, "Center"), (128, 3, "Sermon"), (148, 4, "Response")],
+                locators=[(0, "Countdown [nosong]"), (16, "STOP"), (20, "Center"), (124, "STOP"),
+                          (128, "Sermon [nosong]"), (144, "STOP"), (148, "Response"), (252, "STOP")])
+    segs = preview_segments(rows, layout)
+    assert [s["row"] for s in segs] == [0, 1, 3, 4]
+    assert [s["kind"] for s in segs] == ["item", "song", "item", "song"]
+    assert segs[1]["start"] == 6 and segs[1]["end"] == 31            # bars from 1
+    assert [s["stop"] for s in segs] == [5, 32, 37, 64]
+    assert rows[1]["seconds"] == 100 and rows[4]["seconds"] == 80

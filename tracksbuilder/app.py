@@ -433,6 +433,35 @@ def _plan_items(client, st: str, plan: str) -> list:
             for i in pc.plan_items(client, st, plan)]
 
 
+def preview_segments(rows: list, layout) -> list:
+    """The preview in plan order: one segment per non-header item (bars from 1), each with
+    the plan row it belongs to and whether a STOP follows it before the next one starts."""
+    playable = [i for i, r in enumerate(rows) if r["kind"] != "header"]
+    songs = iter(layout.songs)
+    stops = [t for t, n in layout.locators if n == "STOP"]
+    segs = []
+    for (t, _pos, _title), i in zip(layout.items, playable):
+        r = rows[i]
+        if r["song"]:
+            ps = next(songs)
+            seg = {"row": i, "kind": "song", "start": ps.start, "end": ps.end, "audio_end": ps.audio_end,
+                   "bpm": ps.song.bpm, "transpose": ps.transpose}
+            r["seconds"] = round((ps.end - ps.start) * 60 / ps.song.bpm) if ps.song.bpm else None
+        else:
+            seg = {"row": i, "kind": "item", "start": t, "end": t + service.NONSONG_BARS * service.BAR,
+                   "audio_end": t + service.NONSONG_BARS * service.BAR}
+        segs.append(seg)
+    for a, b in zip(segs, segs[1:] + [None]):
+        nxt = b["start"] if b else float("inf")
+        stop = next((x for x in stops if a["end"] <= x < nxt), None)
+        a["stop"] = stop
+    for sg in segs:
+        for k in ("start", "end", "audio_end", "stop"):
+            if sg.get(k) is not None:
+                sg[k] = sg[k] / service.BAR + 1
+    return segs
+
+
 def plan_payload(root: Path, st: str, plan: str, gap: float = None) -> dict:
     from .cli import find_song_folder, _next_version
     client = pc.Client()
@@ -441,7 +470,8 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None) -> dict:
     lib = root / "Library"
     rows, missing = [], 0
     for it in raw:
-        row = {"position": it.position, "kind": it.kind, "title": it.title, "song": it.is_song,
+        row = {"id": it.id, "position": it.position, "kind": it.kind, "title": it.title, "song": it.is_song,
+               "length": it.length or 0,
                "arrangement": it.arrangement, "key": it.key, "bpm": it.bpm, "sequence": it.sequence}
         if it.is_song:
             try:
@@ -474,7 +504,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None) -> dict:
                                   "bpm": ps.song.bpm} for ps in layout.songs],
                        "length": max([ps.audio_end for ps in layout.songs] + [t for t, _ in layout.locators])
                        / service.BAR + 1,
-                       "notes": layout.notes}
+                       "notes": layout.notes, "segments": preview_segments(rows, layout)}
         except Exception as e:  # the preview is a convenience; the build reports properly
             preview = {"error": str(e)}
     return {"service_type": st_name, "plan": {"id": p.id, "title": p.title, "dates": p.dates},
@@ -615,10 +645,14 @@ def make_handler(state: dict):
                     return self._send(200, settings_payload(root()))
                 if path == "/api/pc/plans":
                     client = pc.Client()
+                    try:
+                        paths = pc.folder_paths(pc.folders(client))
+                    except (OSError, KeyError, ValueError):   # includes HTTP errors and no connection
+                        paths = {}   # folders are only for grouping; plans still work without them
                     out = []
                     for st in pc.service_types(client):
                         plans = pc.plans(client, st.id, "future")[:8]
-                        out.append({"id": st.id, "name": st.name,
+                        out.append({"id": st.id, "name": st.name, "folder": paths.get(st.folder_id, ""),
                                     "plans": [{"id": p.id, "title": p.title, "dates": p.dates,
                                                "sort_date": p.sort_date} for p in plans]})
                     return self._send(200, {"types": out})
