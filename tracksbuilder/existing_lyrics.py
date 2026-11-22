@@ -9,6 +9,7 @@ done. If anything doesn't line up the song is left alone and set up the usual wa
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -21,6 +22,7 @@ from .propresenter import read_presentation
 MIN_MATCH = 0.85          # share of cues that must land in a section of the same name
 SAME = 0.05               # beats: offsets closer than this are the same tap
 MARKER = "existing-set.json"
+VERSION = 2                # bump to look again at songs checked by an older version
 
 
 class NotComplete(Exception):
@@ -178,11 +180,12 @@ def try_import(folder: Path) -> str:
     marker = out / MARKER
     sig = _signature(folder)
     try:
-        if json.loads(marker.read_text(encoding="utf-8")).get("files") == sig:
+        m = json.loads(marker.read_text(encoding="utf-8"))
+        if m.get("files") == sig and m.get("version") == VERSION:
             return "skipped"
     except (OSError, ValueError):
         pass
-    result, why = "no", ""
+    result, why, arrs = "no", "", {}
     try:
         song = si.read_multitracks(folder)
         old = load(song)
@@ -196,6 +199,14 @@ def try_import(folder: Path) -> str:
         why = str(e)
     except (OSError, ValueError, KeyError, IndexError, EOFError) as e:
         why = f"{type(e).__name__}: {e}"
+    try:
+        from . import arrange, set_arrangements
+        song = si.read_multitracks(folder)
+        used = re.search(r"using the sections in '([^']*)'", " ".join(song.notes))
+        arrs = set_arrangements.import_all(song, folder, used.group(1) if used else "")
+    except (OSError, ValueError, KeyError, IndexError, EOFError, AttributeError) as e:
+        arrs = {"imported": [], "skipped": [], "error": f"{type(e).__name__}: {e}"}
     out.mkdir(parents=True, exist_ok=True)
-    shared.write_json(marker, {"files": sig, "result": result, "why": why})
+    shared.write_json(marker, {"version": VERSION, "files": sig, "result": result, "why": why,
+                               "arrangements": arrs})
     return result

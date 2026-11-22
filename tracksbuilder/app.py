@@ -253,11 +253,11 @@ def maybe_import_existing(fid: str, folder: Path, files: dict) -> bool:
     """A song that has no lyrics yet, whose folder holds a .pro and a hand-made set with a
     matching lyrics MIDI track, gets them imported (once, in the background; again if those
     files change). Anything that doesn't line up is left for the usual setup."""
-    if files["online"] or _lyrics_state(folder)[0] or editing(folder):
+    if files["online"] or editing(folder):     # not while someone has it open in the Song editor
         return False
     names = [p.name for p in folder.glob("*") if p.suffix.lower() in (".als", ".pro")]
-    if not any(n.lower().endswith(".pro") for n in names) or not any(n != "MultiTrack.als" for n in names if n.lower().endswith(".als")):
-        return False
+    if not any(n.lower().endswith(".als") and n != "MultiTrack.als" for n in names):
+        return False                      # nothing but the download: no finished set to read
     sig = existing_lyrics._signature(folder)
     with _imp_lock:
         cur = IMPORTS.get(fid)
@@ -288,11 +288,15 @@ def check_not_editing(folders, doing: str = "editing {name}") -> None:
             raise shared.Busy(other, doing.format(name=folder_parts(Path(f).name)["title"]))
 
 
-def _imported_note(folder: Path) -> str:
+def _import_marker(folder: Path) -> dict:
     try:
-        m = json.loads((folder / si.OUTPUT_FOLDER / existing_lyrics.MARKER).read_text(encoding="utf-8"))
+        return json.loads((folder / si.OUTPUT_FOLDER / existing_lyrics.MARKER).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return ""
+        return {}
+
+
+def _imported_note(folder: Path) -> str:
+    m = _import_marker(folder)
     return m.get("why", "") if m.get("result") == "imported" else ""
 
 
@@ -307,6 +311,7 @@ def song_entry(folder: Path, library: Path = None) -> dict:
                 editing=shared.holder(lock) if lock and lock.get("app") != shared.APP_ID else None,
                 setup=setup_state(folder, any(a["build"] for a in arrs)), importing=importing,
                 imported=_imported_note(folder),
+                sets=(_import_marker(folder).get("arrangements") or {}),
                 custom=_custom_count(folder), downloading=download_state(fid, files))
 
 

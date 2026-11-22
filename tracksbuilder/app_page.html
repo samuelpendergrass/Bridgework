@@ -373,6 +373,10 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
    ro?h("button",{class:"btn small warn",title:"Make an editable copy",onclick:e=>{e.stopPropagation();duplicate(s,x)}},"Duplicate"):
     h("button",{class:"btn small",onclick:e=>{e.stopPropagation();openEditor(s.folder,"arrange",x.name)}},"Edit")))});
  a.append(arrs);
+ const sets=s.sets||{},skipped=(sets.skipped||[]).filter(x=>!/is the song as imported/.test(x.reason));
+ if((sets.imported||[]).length||skipped.length)a.append(h("div",{class:"note",style:"display:flex;flex-direction:column;gap:4px"},
+  (sets.imported||[]).length?h("div",{text:"Imported from the old sets in this folder: "+sets.imported.join(", ")+". They're locked; unlock one to edit it."}):"",
+  skipped.length?h("div",{},h("div",{text:"Old sets that weren't imported:"}),...skipped.map(x=>h("div",{style:"margin-left:10px",text:x.file.replace(/\.als$/,"")+" — "+x.reason}))):""));
  a.append(h("div",{style:"margin-top:auto;display:flex;gap:8px;flex-wrap:wrap"},
   h("div",{class:"note",style:"flex:1 1 100%",text:cur&&cur.build?"Opens "+cur.build+", the newest build of "+cur.label+".":"Build "+(cur?cur.label:"it")+" in the Song editor before opening it in Live."}),
   h("button",{class:"btn primary",style:"flex:1",disabled:!(cur&&cur.build),onclick:()=>openLive(s,cur)},"Open in Live"),

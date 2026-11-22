@@ -178,13 +178,52 @@ def _sections_track(xml: str):
             re.findall(r'<MidiClip Id="\d+" Time="([\d.]+)">.*?<Name Value="([^"]*)"', sec.body(xml), re.S)]
 
 
+def guide_rows(xml: str, all_rows: bool = False):
+    """The Guide track's clips as (time, end, source beat or None, audio file, label), in beats.
+    None when the set has no Guide track."""
+    try:
+        guide = next(t for t in als.tracks(xml) if t.kind == "AudioTrack" and "guide" in t.name.lower())
+    except StopIteration:
+        return None
+    bpm = _tempo(xml)
+    rows = []
+    for m in re.finditer(r'<AudioClip Id="\d+" Time="([\d.]+)">(.*?)</AudioClip>', guide.body(xml), re.S):
+        b = m.group(2)
+        end = re.search(r'<CurrentEnd Value="([\d.]+)"', b)
+        f = re.search(r'<RelativePath Value="(?:[^"]*/)?([^"/]*)"', b)
+        label = re.search(r'<Name Value="([^"]*)"', b)
+        rows.append((float(m.group(1)), float(end.group(1)) if end else float(m.group(1)), _source_beat(b, bpm),
+                     f.group(1) if f else "", label.group(1) if label else ""))
+    unnamed = {guide.name.lower(), "guide"}
+    return rows if all_rows else [r for r in rows if r[4].strip().lower() not in unnamed]
+
+
+def _tiles_whole_song(rows, length) -> bool:
+    """Clips that run end to end from the start to the whole length of the original Guide: a set that
+    plays the song straight through even though its audio was consolidated (so its source can't be read)."""
+    if not rows or not length or abs(rows[0][0]) > 0.01 or abs(rows[-1][1] - length) > 1.0:
+        return False
+    return all(abs(a[1] - b[0]) <= 0.01 for a, b in zip(rows, rows[1:]))
+
+
+def original_length(folder: Path) -> float:
+    """How long the MultiTracks download's own Guide is, in beats (0 if unknown)."""
+    try:
+        rows = guide_rows(als.read_als(Path(folder) / "MultiTrack.als"), all_rows=True)
+    except (OSError, EOFError, AttributeError):
+        return 0.0
+    return max((r[1] for r in rows or []), default=0.0)
+
+
 def sections_from_sets(folder: Path) -> Tuple[List[Section], str]:
     """Read sections from a hand-built set in the song folder: the Guide track's
     clip boundaries, named from the set's Sections track when they line up."""
     best: List[Section] = []
     best_score = (0, False)
     source = ""
-    for path in sorted(Path(folder).glob("*.als")):
+    orig_len = original_length(folder)
+    # a file called "test" or "copy" only decides the sections when nothing else does
+    for path in sorted(Path(folder).glob("*.als"), key=lambda p: (bool(re.search(r"test|backup|copy", p.stem, re.I)), p.name)):
         try:
             xml = als.read_als(path)
             guide = next(t for t in als.tracks(xml) if t.kind == "AudioTrack" and "guide" in t.name.lower())
@@ -201,6 +240,8 @@ def sections_from_sets(folder: Path) -> Tuple[List[Section], str]:
         if not found:
             continue
         straight = [f for f in found if f[1] is not None and abs(float(f[0]) - f[1]) <= 0.01]
+        if len(straight) < len(found) and _tiles_whole_song(guide_rows(xml), orig_len):
+            straight = found
         if len(straight) < len(found):
             # A clip or two that isn't the song (a spoken sample dropped in, say) doesn't stop a set
             # that has a Sections track: its clips sit on the real downbeats.
