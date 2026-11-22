@@ -1403,11 +1403,11 @@ def test_saved_service_opens_without_planning_center(tmp_path, monkeypatch):
         raise AssertionError("Planning Center was asked")
     monkeypatch.setattr(pc, "Client", asked)
     (x,) = app.saved_services(root)
-    assert (x["plan_id"], x["service_type_id"], x["dates"], x["songs"], x["saved_by"]) == ("55", "9", "Nov 21-22", 2, "Sam")
+    assert (x["plan_id"], x["service_type_id"], x["dates"], x["songs"], x["saved_by"]) == ("55", "9", "Nov 21–22", 2, "Sam")
     assert [(s["title"], s["key"], s["in_library"]) for s in x["song_list"]] == [("Center", "G", True), ("Who Else", "F", False)]
     assert x["history"][0]["what"] == "built it" and x["built"] is None
     p = app.plan_payload(root, "9", "55")                          # opens from the Drive, no Planning Center
-    assert [r["title"] for r in p["items"]] == ["Center", "Who Else"] and p["plan"]["dates"] == "Nov 21-22"
+    assert [r["title"] for r in p["items"]] == ["Center", "Who Else"] and p["plan"]["dates"] == "Nov 21–22"
     assert p["review"] == {"changes": [], "saved_plan": True, "live": False, "checked": None}
     assert p["folder"] == "Sunday/2026-11-22 Sunday - Hope" and p["items"][1]["key"] == "F"
 
@@ -1422,9 +1422,31 @@ def test_create_service_from_planning_center(tmp_path, monkeypatch):
     monkeypatch.setattr(pc, "plan_info", lambda c, st, p: ("Sunday", plan))
     monkeypatch.setattr(pc, "plan_items", lambda c, st, p: [pc.Item("1", 1, "song", "Center", key="G")])
     r = app.create_service(root, "9", "77")
-    assert r == {"created": True, "folder": "Sunday/2026-12-06 Sunday - Hope", "name": "Dec 5-6"}
+    assert r == {"created": True, "folder": "Sunday/2026-12-06 Sunday - Hope", "name": "Dec 5–6"}
     saved = json.loads((root / "Services" / r["folder"] / "service.json").read_text())
     assert saved["plan"]["id"] == "77" and [i["title"] for i in saved["plan_items"]] == ["Center"]
     assert [x["plan_id"] for x in app.saved_services(root)] == ["77"]      # shows in the Library right away
     monkeypatch.setattr(pc, "Client", lambda *a, **k: (_ for _ in ()).throw(AssertionError("asked again")))
     assert app.create_service(root, "9", "77")["created"] is False          # already saved: Planning Center isn't asked
+
+
+def test_short_dates_and_service_order(tmp_path, monkeypatch):
+    import json
+    from tracksbuilder import app, planning_center as pc
+    sd = pc.short_dates
+    assert sd("November 21 & 22, 2026") == "Nov 21–22"
+    assert sd("Nov 21–22") == "Nov 21–22" and sd("Sat Nov 21") == "Nov 21" and sd("Wed Nov 25, 2026") == "Nov 25"
+    assert sd("November 21, 22 and 23, 2026") == "Nov 21–23"
+    assert sd("December 5 & 19, 2026") == "Dec 5, 19"
+    assert sd("November 30 & December 1, 2026") == "Nov 30–Dec 1"
+    assert sd("", "2026-12-24T09:00:00") == "Dec 24" and sd("Christmas", "") == "Christmas"
+    root, _ = _app_library(tmp_path)
+    today = __import__("time").strftime("%Y-%m-%d")
+    y = int(today[:4])
+    for pid, date in [("a", f"{y + 1}-03-01"), ("b", f"{y}-01-02"), ("c", f"{y}-01-05"), ("d", f"{y + 1}-01-10"), ("e", today)]:
+        d = root / "Services" / "Weekend" / date
+        d.mkdir(parents=True)
+        (d / "service.json").write_text(json.dumps({"plan": {"id": pid, "service_type": "Weekend", "dates": "November 21 & 22, 2026", "date": date}}))
+    # nearest first (today, then later), then the past with the most recent first
+    assert [x["plan_id"] for x in app.saved_services(root)] == ["e", "d", "a", "c", "b"]
+    assert app.saved_services(root)[0]["dates"] == "Nov 21–22"

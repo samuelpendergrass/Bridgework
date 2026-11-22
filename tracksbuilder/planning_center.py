@@ -159,6 +159,43 @@ class Folder:
     parent_id: str = ""
 
 
+_MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september",
+                "october", "november", "december"]
+
+
+def short_dates(dates: str, iso: str = "") -> str:
+    """Planning Center's dates text ("November 21 & 22, 2026", "Sat Nov 21", "Nov 21–22") as
+    month (3 letters) and day or day–day: "Nov 21–22". Days that don't run on are listed
+    ("Nov 21, 28"). Falls back to the plan's sort date, then to the text as it was."""
+    month, found = None, []
+    for tok in re.findall(r"[A-Za-z]{3,9}|\d+", dates or ""):
+        if tok.isalpha():
+            hit = [i for i, n in enumerate(_MONTH_NAMES, 1) if n.startswith(tok.lower())]
+            if hit:
+                month = hit[0]
+        elif month and 1 <= int(tok) <= 31:
+            found.append((month, int(tok)))
+    if not found:
+        m = re.match(r"(\d{4})-(\d\d)-(\d\d)", iso or "")
+        if not m:
+            return dates or ""
+        found = [(int(m.group(2)), int(m.group(3)))]
+    groups: dict = {}
+    for mo, d in found:
+        groups.setdefault(mo, set()).add(d)
+    names = [n[:3].title() for n in _MONTH_NAMES]
+    parts = []
+    for mo, days in groups.items():
+        days = sorted(days)
+        run = days[-1] - days[0] == len(days) - 1
+        parts.append((mo, f"{names[mo - 1]} {days[0]}" + (f"–{days[-1]}" if len(days) > 1 and run else
+                                                           "".join(f", {d}" for d in days[1:]))))
+    keys = list(groups)
+    if len(keys) == 2 and (keys[1] - keys[0]) % 12 == 1 and max(groups[keys[0]]) >= 28 and min(groups[keys[1]]) <= 3:
+        return f"{names[keys[0] - 1]} {max(groups[keys[0]])}–{names[keys[1] - 1]} {min(groups[keys[1]])}"
+    return ", ".join(t for _, t in parts)
+
+
 @dataclass
 class Plan:
     id: str

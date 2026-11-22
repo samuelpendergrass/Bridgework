@@ -439,7 +439,7 @@ def service_folder(root: Path, st_name: str, p) -> Path:
 
 def plan_meta(st: str, st_name: str, p) -> dict:
     return {"id": p.id, "service_type_id": st, "service_type": st_name, "title": p.title or "",
-            "dates": p.dates or "", "date": p.sort_date[:10]}
+            "dates": pc.short_dates(p.dates, p.sort_date), "date": p.sort_date[:10]}
 
 
 def load_state(folder: Path) -> dict:
@@ -533,11 +533,17 @@ def saved_services(root: Path) -> list:
                 history = []
             out.append({"folder": d.relative_to(base).as_posix(), "plan_id": str(m["id"]),
                         "service_type_id": str(m.get("service_type_id") or ""), "service_type": m.get("service_type", ""),
-                        "title": m.get("title", ""), "dates": m.get("dates") or m.get("date", ""), "date": m.get("date", ""),
+                        "title": m.get("title", ""), "dates": pc.short_dates(m.get("dates", ""), m.get("date", "")), "date": m.get("date", ""),
                         "saved_at": state.get("saved_at"), "saved_by": state.get("saved_by"),
                         "built": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(sets[-1].stat().st_mtime)) if sets else None,
                         "songs": len(songs), "song_list": songs, "items": len(items), "history": history[::-1]})
-    out.sort(key=lambda x: x["date"], reverse=True)
+    today = time.strftime("%Y-%m-%d")      # coming up soonest first, then the past, most recent first
+
+    def when(x):
+        d = x["date"] or "0000-00-00"
+        n = int(d[:4] or 0) * 372 + int(d[5:7] or 0) * 31 + int(d[8:10] or 0)
+        return (d < today, -n if d < today else n)
+    out.sort(key=when)
     return out
 
 
@@ -594,7 +600,7 @@ def create_service(root: Path, st: str, plan: str) -> dict:
     """Save a Planning Center plan as a service in the Services folder (its plan, nothing edited),
     so it shows in the Library and opens later without asking Planning Center."""
     st_name, p, raw, _now, state, folder, had = plan_context(root, st, plan)
-    name = p.dates or p.sort_date[:10]
+    name = pc.short_dates(p.dates, p.sort_date)
     if had:
         return {"created": False, "folder": folder.relative_to(root / "Services").as_posix(), "name": name}
     folder.mkdir(parents=True, exist_ok=True)
@@ -714,7 +720,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
                        "notes": layout.notes, "segments": preview_segments(rows, layout)}
         except Exception as e:  # the preview is a convenience; the build reports properly
             preview = {"error": str(e)}
-    return {"service_type": st_name, "plan": {"id": p.id, "title": p.title, "dates": p.dates},
+    return {"service_type": st_name, "plan": {"id": p.id, "title": p.title, "dates": pc.short_dates(p.dates, p.sort_date)},
             "items": rows, "missing": missing, "file": paths.set_file(folder, st_name, p.sort_date[:10], ".als").name,
             "service_type_id": st,
             "review": {"changes": changes, "saved_plan": had_plan, "live": now is not None,
@@ -892,14 +898,14 @@ def make_handler(state: dict):
                 if path == "/api/pc/plans":
                     client = pc.Client()
                     try:
-                        paths = pc.folder_paths(pc.folders(client))
+                        fpaths = pc.folder_paths(pc.folders(client))
                     except (OSError, KeyError, ValueError):   # includes HTTP errors and no connection
-                        paths = {}   # folders are only for grouping; plans still work without them
+                        fpaths = {}   # folders are only for grouping; plans still work without them
                     out = []
                     for st in pc.service_types(client):
-                        plans = pc.plans(client, st.id, "future")[:8]
-                        out.append({"id": st.id, "name": st.name, "folder": paths.get(st.folder_id, ""),
-                                    "plans": [{"id": p.id, "title": p.title, "dates": p.dates,
+                        plans = sorted(pc.plans(client, st.id, "future"), key=lambda p: p.sort_date)[:8]   # soonest first
+                        out.append({"id": st.id, "name": st.name, "folder": fpaths.get(st.folder_id, ""),
+                                    "plans": [{"id": p.id, "title": p.title, "dates": pc.short_dates(p.dates, p.sort_date),
                                                "sort_date": p.sort_date} for p in plans]})
                     return self._send(200, {"types": out})
                 if path == "/api/pc/arrangements":
