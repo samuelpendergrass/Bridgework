@@ -34,9 +34,12 @@ enough. The page has three tabs and Settings:
   lock, duplicate or edit its arrangements, or open its newest build in Live.
 - **Song editor:** the song editor (Stems & routing, Lyrics, Custom tracks,
   Arrangements) for the chosen song, with a song switcher on top.
-- **Services:** pick an upcoming Planning Center plan, check the service order
-  against the library (missing songs, keys, downloads, lyric timing), preview
-  the set's locators and build the Live set and ProPresenter playlist.
+- **Service editor:** open a saved service (they open from the Services folder
+  without asking Planning Center) or pick a plan from Planning Center, check the
+  service order against the library (missing songs, keys, downloads, lyric
+  timing), preview and adjust the set, refresh from Planning Center with a
+  review of what changed, and build the Live set and ProPresenter playlist. The
+  Library tab lists saved services next to the songs.
 - **Settings** (the gear): the Tracks folder, Planning Center sign-in, service
   defaults, the ProPresenter library path, and the auxes, stem rules, MIDI notes
   and template in use.

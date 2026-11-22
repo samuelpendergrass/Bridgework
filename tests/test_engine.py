@@ -1325,7 +1325,6 @@ def test_build_service_writes_into_the_service_folder(tmp_path, monkeypatch):
     monkeypatch.setattr(pc, "Client", lambda *a, **k: object())
     monkeypatch.setattr(pc, "plan_info", lambda c, st, p: ("Sunday", plan))
     monkeypatch.setattr(pc, "plan_items", lambda c, st, p: [pc.Item("1", 1, "song", "Center", key="G")])
-    monkeypatch.setattr(app, "_plan_items", lambda c, st, p, state: ([], {}))
     seen = {}
 
     def fake(items, library, template, services, name, **kw):
@@ -1383,3 +1382,31 @@ def test_planning_center_refresh_review():
     assert "key-change pad" in app.review_effects(Path("/nonexistent"), c3, base2, {"songs": {}})[0]["effect"]
     c3[0]["to"] = "G"
     assert "same-key" not in app.review_effects(Path("/nonexistent"), c3, base2, {"songs": {}})[0]["effect"]
+
+
+def test_saved_service_opens_without_planning_center(tmp_path, monkeypatch):
+    import json
+    from tracksbuilder import app, planning_center as pc, refresh
+    root, song = _app_library(tmp_path)
+    d = root / "Services" / "Sunday" / "2026-11-22 Sunday - Hope"
+    d.mkdir(parents=True)
+    items = [pc.Item("1", 1, "song", "Center", 300, arrangement="Gateway", sequence=["V1"], key="G"),
+             pc.Item("2", 2, "song", "Who Else", 280, key="E")]
+    (d / "service.json").write_text(json.dumps({
+        "plan": {"id": "55", "service_type_id": "9", "service_type": "Sunday", "title": "Hope",
+                 "dates": "Nov 21-22", "date": "2026-11-22"},
+        "plan_items": refresh.to_snapshot(items), "songs": {"2": {"key": "F"}},
+        "saved_at": "2026-11-21T22:00:00", "saved_by": "Sam"}))
+    (d / "history.jsonl").write_text(json.dumps({"at": "2026-11-21T22:00:00", "who": "Sam", "what": "built it"}) + "\n")
+
+    def asked(*a, **k):
+        raise AssertionError("Planning Center was asked")
+    monkeypatch.setattr(pc, "Client", asked)
+    (x,) = app.saved_services(root)
+    assert (x["plan_id"], x["service_type_id"], x["dates"], x["songs"], x["saved_by"]) == ("55", "9", "Nov 21-22", 2, "Sam")
+    assert [(s["title"], s["key"], s["in_library"]) for s in x["song_list"]] == [("Center", "G", True), ("Who Else", "F", False)]
+    assert x["history"][0]["what"] == "built it" and x["built"] is None
+    p = app.plan_payload(root, "9", "55")                          # opens from the Drive, no Planning Center
+    assert [r["title"] for r in p["items"]] == ["Center", "Who Else"] and p["plan"]["dates"] == "Nov 21-22"
+    assert p["review"] == {"changes": [], "saved_plan": True, "live": False, "checked": None}
+    assert p["folder"] == "Sunday/2026-11-22 Sunday - Hope" and p["items"][1]["key"] == "F"

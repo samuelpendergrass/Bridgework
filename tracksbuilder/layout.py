@@ -105,6 +105,24 @@ def service_folder(root: Path, service_type: str, plan_id: str, date: str, title
     return type_dir / service_folder_name(date, service_type, title)
 
 
+def find_by_plan(root: Path, plan_id: str) -> Optional[Path]:
+    """The saved service folder that holds this Planning Center plan, if there is one."""
+    base = services_dir(root)
+    if not plan_id or not base.is_dir():
+        return None
+    for type_dir in sorted(base.iterdir()):
+        if not type_dir.is_dir() or type_dir.name == OLD or type_dir.name.startswith("."):
+            continue
+        for d in sorted(type_dir.iterdir()):
+            try:
+                saved = json.loads((d / "service.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(saved, dict) and str((saved.get("plan") or {}).get("id") or "") == str(plan_id):
+                return d
+    return None
+
+
 def set_file(folder: Path, service_type: str, date: str, ext: str) -> Path:
     """The service's current .als / .proplaylist, always under the same name."""
     return Path(folder) / f"{_safe(' '.join(x for x in (service_type, date) if x)) or 'Service'}{ext}"

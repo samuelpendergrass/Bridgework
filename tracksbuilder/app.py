@@ -26,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 import urllib.parse
 import uuid
 import webbrowser
+from types import SimpleNamespace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -438,7 +439,7 @@ def service_folder(root: Path, st_name: str, p) -> Path:
 
 def plan_meta(st: str, st_name: str, p) -> dict:
     return {"id": p.id, "service_type_id": st, "service_type": st_name, "title": p.title or "",
-            "date": p.sort_date[:10]}
+            "dates": p.dates or "", "date": p.sort_date[:10]}
 
 
 def load_state(folder: Path) -> dict:
@@ -480,10 +481,64 @@ def working_plan(client, st: str, plan: str, state: dict) -> tuple:
     return (refresh.from_snapshot(state.get("plan_items")) or live), live
 
 
-def _plan_items(client, st: str, plan: str, state: dict = None) -> tuple:
-    state = state or {}
-    raw, _ = working_plan(client, st, plan, state)
-    return apply_state(raw, state)
+def plan_context(root: Path, st: str, plan: str, live: bool = False) -> tuple:
+    """(service type name, plan, the plan the service works from, Planning Center's plan or None,
+    saved state, folder, whether the plan was saved). A service that has saved its plan opens from
+    the Drive without asking Planning Center; `live` (or a service not saved yet) reads it."""
+    folder = paths.find_by_plan(root, plan)
+    state = load_state(folder) if folder else {}
+    snap = refresh.from_snapshot(state.get("plan_items"))
+    if snap and not live:
+        m = state.get("plan") or {}
+        p = SimpleNamespace(id=plan, title=m.get("title", ""), dates=m.get("dates") or m.get("date", ""),
+                            sort_date=m.get("date", ""))
+        return m.get("service_type", ""), p, snap, None, state, folder, True
+    client = pc.Client()
+    st_name, p = pc.plan_info(client, st, plan)
+    folder = service_folder(root, st_name, p)
+    state = load_state(folder)
+    raw, now = working_plan(client, st, plan, state)
+    return st_name, p, raw, now, state, folder, refresh.from_snapshot(state.get("plan_items")) is not None
+
+
+def saved_services(root: Path) -> list:
+    """The services saved on the Drive (Services/<type>/<service>/service.json), newest first."""
+    from .cli import find_song_folder
+    out, base = [], paths.services_dir(root)
+    for type_dir in sorted(base.iterdir()) if base.is_dir() else []:
+        if not type_dir.is_dir() or type_dir.name == paths.OLD or type_dir.name.startswith("."):
+            continue
+        for d in sorted(type_dir.iterdir(), reverse=True):
+            state = load_state(d)
+            m = state.get("plan") or {}
+            if not m.get("id"):
+                continue
+            sets = sorted(d.glob("*.als"), key=lambda f: f.stat().st_mtime)
+            items = refresh.from_snapshot(state.get("plan_items")) or []
+            songs = []
+            for i in items:
+                if not i.is_song:
+                    continue
+                ov = (state.get("songs") or {}).get(i.id) or {}
+                try:
+                    find_song_folder(root / "Library", i.title)
+                    have = True
+                except LookupError:
+                    have = False
+                songs.append({"title": i.title, "arrangement": (ov.get("arrangement") or {}).get("name", i.arrangement),
+                              "key": ov.get("key") or i.key, "in_library": have})
+            try:
+                history = [json.loads(x) for x in (d / "history.jsonl").read_text(encoding="utf-8").splitlines()[-15:]]
+            except (OSError, ValueError):
+                history = []
+            out.append({"folder": d.relative_to(base).as_posix(), "plan_id": str(m["id"]),
+                        "service_type_id": str(m.get("service_type_id") or ""), "service_type": m.get("service_type", ""),
+                        "title": m.get("title", ""), "dates": m.get("dates") or m.get("date", ""), "date": m.get("date", ""),
+                        "saved_at": state.get("saved_at"), "saved_by": state.get("saved_by"),
+                        "built": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(sets[-1].stat().st_mtime)) if sets else None,
+                        "songs": len(songs), "song_list": songs, "items": len(items), "history": history[::-1]})
+    out.sort(key=lambda x: x["date"], reverse=True)
+    return out
 
 
 def review_effects(root: Path, changes: list, work: list, state: dict) -> list:
@@ -597,16 +652,12 @@ def preview_segments(rows: list, layout) -> list:
     return segs
 
 
-def plan_payload(root: Path, st: str, plan: str, gap: float = None) -> dict:
+def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool = False) -> dict:
     from .cli import find_song_folder
-    client = pc.Client()
-    st_name, p = pc.plan_info(client, st, plan)
-    folder = service_folder(root, st_name, p)
-    state = dict(load_state(folder), plan=plan_meta(st, st_name, p))
-    raw, live = working_plan(client, st, plan, state)
-    saved = refresh.from_snapshot(state.get("plan_items")) is not None
+    st_name, p, raw, now, state, folder, had_plan = plan_context(root, st, plan, live)
+    state = dict(state, plan=plan_meta(st, st_name, p))
     state.setdefault("plan_items", refresh.to_snapshot(raw))      # carried along; saved with the first edit
-    changes = review_effects(root, refresh.diff(raw, live), raw, state) if saved else []
+    changes = review_effects(root, refresh.diff(raw, now), raw, state) if had_plan and now is not None else []
     items, gaps = apply_state(raw, state)
     lib = root / "Library"
     rows, missing = [], 0
@@ -650,7 +701,9 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None) -> dict:
             preview = {"error": str(e)}
     return {"service_type": st_name, "plan": {"id": p.id, "title": p.title, "dates": p.dates},
             "items": rows, "missing": missing, "file": paths.set_file(folder, st_name, p.sort_date[:10], ".als").name,
-            "review": {"changes": changes, "saved_plan": saved, "checked": time.strftime("%Y-%m-%dT%H:%M:%S")},
+            "service_type_id": st,
+            "review": {"changes": changes, "saved_plan": had_plan, "live": now is not None,
+                       "checked": time.strftime("%Y-%m-%dT%H:%M:%S") if now is not None else None},
             "preview": preview, "state": state, "state_rev": shared.revision(folder / "service.json"),
             "folder": folder.relative_to(root / "Services").as_posix()}
 
@@ -673,11 +726,10 @@ def save_state(root: Path, rel: str, state: dict, rev: str) -> dict:
 def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> dict:
     from .cli import build_service as build
     from . import arrange
-    client = pc.Client()
-    st_name, p = pc.plan_info(client, st, plan)
+    st_name, p, raw, _now, state, folder, saved = plan_context(root, st, plan)
     name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
-    folder, date = service_folder(root, st_name, p), p.sort_date[:10]
-    items, gaps = _plan_items(client, st, plan, load_state(folder))
+    date = p.sort_date[:10]
+    items, gaps = apply_state(raw, state)
     template = paths.template_als(root)
     if not template.exists():
         raise ValueError(f"No template at {template}")
@@ -700,7 +752,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
         paths.log(folder, f"built {out.name}" + (f" (the previous one is in History/{kept.name})" if kept else ""))
         st_now = load_state(folder)
         if refresh.from_snapshot(st_now.get("plan_items")) is None:       # the plan this set was built from
-            st_now.update(plan=plan_meta(st, st_name, p), plan_items=refresh.to_snapshot(working_plan(client, st, plan, st_now)[0]),
+            st_now.update(plan=plan_meta(st, st_name, p), plan_items=refresh.to_snapshot(raw),
                           saved_at=time.strftime("%Y-%m-%dT%H:%M:%S"), saved_by=shared.whoami()["person"])
             shared.write_json(folder / "service.json", st_now)
     except (LookupError, arrange.SectionNotFound) as e:
@@ -840,7 +892,9 @@ def make_handler(state: dict):
                 if path == "/api/pc/plan":
                     q = self._query()
                     return self._send(200, plan_payload(root(), q["st"], q["plan"],
-                                                       float(q["gap"]) if q.get("gap") else None))
+                                                       float(q["gap"]) if q.get("gap") else None, q.get("live") == "1"))
+                if path == "/api/services":
+                    return self._send(200, {"services": saved_services(root())})
             except (pc.NotSignedIn, ConnectionError) as e:
                 return self._send(400, {"error": str(e), "signed_out": isinstance(e, pc.NotSignedIn)})
             except (KeyError, LookupError, ValueError) as e:

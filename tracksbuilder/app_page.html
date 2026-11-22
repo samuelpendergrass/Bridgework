@@ -131,6 +131,7 @@ iframe#ed{flex:1;width:100%;border:0;background:#121417}
 .popitem:hover{background:#262A32}
 .popnote{color:var(--dim);font-size:12px;padding:4px 6px}
 .pophead{display:flex;align-items:center;justify-content:space-between;padding:4px 6px}
+.sbhead{padding:6px 10px 2px;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
 .rvtag{flex:none;min-width:84px;text-align:center;padding:1px 7px;border-radius:5px;font-size:11px;font-weight:600;background:var(--raise);border:1px solid var(--line2)}
 .rvtag.key{background:#3b2f12;border-color:#7a5d1c;color:var(--amber)}
 .rvrow{display:flex;gap:10px;align-items:flex-start;padding:6px;border-radius:6px}
@@ -145,6 +146,11 @@ iframe#ed{flex:1;width:100%;border:0;background:#121417}
 .buildbar.ok .buildgo{background:var(--accent);color:#1A1206}
 .buildbar.ok .readybtn{border-right-color:#7A5A20}
 .picker2{position:absolute;top:66px;left:24px;right:auto;width:min(860px,calc(100vw - 48px));flex-direction:row;padding:0;gap:0;overflow:hidden}
+.picker2.stack{flex-direction:column;gap:4px;padding:6px;max-height:75vh;overflow:auto}
+.pcols{display:flex;border-top:1px solid var(--line);margin-top:6px}
+.svcards{display:flex;flex-wrap:wrap;gap:8px;padding:6px 8px}
+.svcard{display:flex;flex-direction:column;gap:2px;text-align:left;min-width:190px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text)}
+.svcard:hover,.svcard.on{border-color:var(--amber)}
 .pcol{flex:1;min-width:0;padding:12px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;max-height:420px;overflow:auto}
 .pcol:last-child{border-right:0}
 .pitem{display:flex;justify-content:space-between;gap:8px;text-align:left;padding:9px 10px;border-radius:6px;border:0;background:transparent;color:var(--soft)}
@@ -294,7 +300,12 @@ window.addEventListener("hashchange",route);
 function quietEditor(){try{const w=document.getElementById("ed").contentWindow;w.stop&&w.stop();w.stopSolo&&w.stopSolo();w.ctStop&&w.ctStop(true)}catch(e){}}
 
 // ---- shell ------------------------------------------------------------------------
-function render(){renderNav();
+let lastView=null;
+const SCROLLERS="#view .svbody,#view .svwrap,#view .svmain,#view .center,#view .side,#view .cardbody,#view .tablewrap,#view .aside,#view .svpop";
+function render(){const same=lastView===view,keep=[...document.querySelectorAll(SCROLLERS)].map(e=>[e.scrollTop,e.scrollLeft]);
+ renderInner();lastView=view;
+ if(same)document.querySelectorAll(SCROLLERS).forEach((e,i)=>{const k=keep[i];if(k){e.scrollTop=k[0];e.scrollLeft=k[1]}})}
+function renderInner(){renderNav();
  const v=document.getElementById("view"),e=document.getElementById("edview");
  e.hidden=view!=="editor";v.hidden=view==="editor";
  if(view==="editor"){renderEdbar();return}
@@ -303,7 +314,7 @@ function render(){renderNav();
  else if(view==="services")v.append(servicesView());
  else if(view==="settings")v.append(settingsView())}
 function renderNav(){const n=document.getElementById("nav");n.innerHTML="";
- [["library","Library"],["editor","Song editor"],["services","Services"]].forEach(([k,l])=>n.append(h("button",{class:view===k?"on":"","aria-current":view===k?"page":null,
+ [["library","Library"],["editor","Song editor"],["services","Service editor"]].forEach(([k,l])=>n.append(h("button",{class:view===k?"on":"","aria-current":view===k?"page":null,
   onclick:()=>go(k,k==="editor"&&ed.folder?enc(ed.folder):"")},l)));
  const r=document.getElementById("hright");r.innerHTML="";
  if(L&&L.songs.length){const s=L.songs,local=s.filter(x=>!x.files.online).length,online=s.filter(x=>x.files.online).length,dl=s.filter(x=>x.downloading).length;
@@ -353,11 +364,13 @@ function setupCell(s){if(s.importing)return h("span",{class:"blue",style:"font-s
   s.imported?h("div",{class:"note",title:s.imported,text:"Lyrics and timing imported from the existing set"}):"",
   s.custom?h("div",{class:"note",text:s.custom+" custom track"+(s.custom>1?"s":"")}):"",
   s.editing?h("div",{class:"note",style:"color:var(--amber)",title:"Open in the Song editor on another Mac. You can look at it here, but changes wait until they're done.",text:"✎ "+s.editing+" is editing"}):"")}
+let libSvc=null;
 function libraryView(){
+ if(SV.saved==null&&!SV.savedBusy)setTimeout(loadSaved,0);
  if(libErr)return h("div",{class:"center"},h("div",{class:"errbox",text:"Couldn't read the library: "+libErr}));
  if(!L)return h("div",{class:"center"},h("p",{class:"empty",text:"Loading the library…"}));
  const folderRow=(label,path,depth,n,extra)=>h("button",{class:"navb"+(fold===path?" on":""),style:depth?"padding-left:"+(10+depth*16)+"px":null,
-   onclick:()=>{fold=path;store("tb.app.fold",path);render()},
+   onclick:()=>{libSvc=null;fold=path;store("tb.app.fold",path);render()},
    ondragenter:e=>{if(dragIds&&path!==null){e.preventDefault();dropOn(e.currentTarget,path)}},
    ondragover:e=>{if(dragIds&&path!==null){e.preventDefault();e.dataTransfer.dropEffect="move";dropOn(e.currentTarget,path)}},
    ondragleave:e=>{if(!e.currentTarget.contains(e.relatedTarget))dropOff()},
@@ -365,12 +378,14 @@ function libraryView(){
    svg(ICON.folder,16),h("span",{text:label}),extra||"",h("span",{class:"n",text:n}));
  const tree=foldTree();
  const side=h("nav",{class:"side","aria-label":"Library folders"},h("div",{class:"crumbs",title:L.library,text:L.library}),
+  h("div",{class:"label sbhead",text:"Songs"}),
   folderRow("All songs",null,0,L.songs.length),
   ...tree.map(f=>folderRow(f.name,f.path,f.path.split("/").length-1,L.songs.filter(s=>inFold(s,f.path)).length)),
   tree.length||L.songs.some(s=>s.group==="")?folderRow("Unsorted","",0,L.songs.filter(s=>s.group==="").length):"",
   h("button",{class:"btn dashed small",style:"margin-top:8px",onclick:()=>nameDialog("New folder","","Create",async n=>{const r=await api("/api/library/folder",{parent:fold||"",name:n});fold=r.path;store("tb.app.fold",fold);libSig="";await loadLibrary(true)},fold?"Inside "+foldName(fold):"")},"+ New folder"),
   fold?h("button",{class:"btn small",style:"align-self:flex-start",onclick:()=>nameDialog("Rename folder",foldName(fold),"Rename",async n=>{const r=await api("/api/library/rename-folder",{path:fold,name:n});remap(r.moved);await loadLibrary(true)})},"Rename “"+foldName(fold)+"”"):"",
   h("button",{class:"btn dashed small",style:"margin-top:8px",onclick:()=>reveal({sub:"Library"})},"Show Library in Finder"),
+  svcSide(),
   h("div",{class:"foot",text:"Folders are real folders in the Library on the shared drive. Drag a song onto one, or move them in Finder; either way the team and this app see the same thing. Tracks Builder never changes the download itself."}));
  const list=filtered(),online=list.filter(s=>s.files.online&&!s.downloading);
  const search=h("input",{class:"search",id:"search",placeholder:"Search title, artist, key…",value:q,oninput:e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById("search");n.focus();n.setSelectionRange(p,p)}});
@@ -393,7 +408,31 @@ function libraryView(){
     h("td",{},driveCell(s)))),
     list.length?"":h("tr",{},h("td",{colspan:"6",class:"empty",text:"No songs match."}))))):
    h("div",{class:"card"},h("div",{class:"cardbody"},h("p",{style:"margin:0 0 10px",text:"No songs in the library yet."}),h("button",{class:"btn primary",onclick:importDialog},"Import song"))));
+ const cur=libSvc&&(SV.saved||[]).find(x=>x.folder===libSvc);
+ if(cur)return h("div",{class:"cols"},side,svcSummary(cur));
  return h("div",{class:"cols"},side,center,songAside())}
+function svcSide(){const list=SV.saved||[],types=[...new Set(list.map(x=>x.service_type))];
+ const out=[h("div",{class:"label sbhead",style:"margin-top:14px",text:"Services"})];
+ if(!list.length)out.push(h("div",{class:"dim",style:"padding:4px 10px;font-size:12px",text:SV.saved==null?"Looking in the Services folder…":"None saved yet. Open one in the Service editor."}));
+ types.forEach(t=>{out.push(h("div",{class:"dim",style:"padding:6px 10px 2px;font-size:12px",text:t||"Services"}));
+  list.filter(x=>x.service_type===t).forEach(x=>out.push(h("button",{class:"navb"+(libSvc===x.folder?" on":""),style:"padding-left:16px",onclick:()=>{libSvc=x.folder;render()}},
+   h("span",{text:x.dates+(x.title?" · "+x.title:"")}),h("span",{class:x.built?"green":"amber",style:"margin-left:auto;font-size:12px",title:x.built?"Built":"Saved, not built",text:x.built?"●":"○"}))))});
+ return h("div",{style:"display:flex;flex-direction:column;gap:2px"},...out)}
+function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
+ const ready=x.song_list.filter(s=>s.in_library).length;
+ const stat=(l,v,c)=>h("div",{class:"card",style:"flex:1;min-width:150px"},h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:l}),h("div",{class:"big "+(c||""),style:"font-size:20px;font-weight:600",text:v})));
+ return h("main",{class:"center"},
+  h("div",{class:"titlebar"},h("h1",{text:x.dates+(x.title?" · "+x.title:"")}),h("span",{class:"dim",text:x.service_type}),h("div",{class:"grow"}),
+   h("button",{class:"btn",onclick:()=>reveal({sub:"Services"})},"Show in Finder"),
+   h("button",{class:"btn primary",onclick:()=>openService(x.service_type_id,x.plan_id)},"Open in Service editor")),
+  h("div",{style:"display:flex;gap:12px;flex-wrap:wrap"},stat("Songs",String(x.songs)),stat("Ready to build",ready+" of "+x.songs,ready===x.songs?"green":"amber"),
+   stat("Last saved",x.saved_at?when(x.saved_at)+(x.saved_by?" · "+x.saved_by:""):"Not edited yet"),stat("Live set",x.built?"Built "+when(x.built):"Not built yet",x.built?"green":"amber")),
+  h("section",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"Songs in this service"})),
+   h("div",{class:"cardbody"},...(x.song_list.length?x.song_list.map(s=>h("div",{class:"poprow"},h("span",{class:s.in_library?"green":"amber",text:s.in_library?"●":"▲"}),
+    h("span",{class:"grow",text:s.title}),h("span",{class:"dim",text:[s.arrangement||"Straight through",s.key].filter(Boolean).join(" · ")}),
+    s.in_library?"":h("span",{class:"amber",text:"not in the library"}))):[h("span",{class:"dim",text:"No songs in this plan."})]))),
+  h("section",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"History"})),
+   h("div",{class:"cardbody"},...(x.history.length?x.history.map(e=>h("div",{class:"poprow"},h("span",{class:"dim mono",style:"min-width:130px",text:when(e.at)}),h("span",{style:"min-width:60px",text:e.who}),h("span",{class:"grow",text:e.what}))):[h("span",{class:"dim",text:"Nothing yet. Builds and Planning Center changes are logged here."})]))))}
 function remap(moved){const fix=v=>{if(v==null)return v;for(const [o,n] of Object.entries(moved)){if(v===o)return n;if(v.startsWith(o+"/"))return n+v.slice(o.length)}return v};
  const wasEd=ed.folder;[...picked].forEach(i=>{picked.delete(i);picked.add(fix(i))});sel=fix(sel);store("tb.app.sel",sel);fold=fix(fold);store("tb.app.fold",fold);
  if(wasEd){const n=fix(wasEd);if(n!==wasEd){ed.folder=null;loadEditor(n,null,null,true);if(view==="editor")go("editor",enc(n))}}libSig=""}
@@ -529,11 +568,18 @@ document.addEventListener("click",()=>{if(pickOpen){pickOpen=false;if(view==="ed
 async function loadPlans(){if(SV.fetching)return;SV.fetching=true;SV.err="";SV.signedOut=false;SV.types=null;
  try{SV.types=(await api("/api/pc/plans")).types;
   const all=SV.types.flatMap(t=>t.plans.map(p=>[t.id,p.id]));
-  if(!all.some(([s,p])=>s===SV.st&&p===SV.plan)&&all.length){[SV.st,SV.plan]=all[0]}
-  SV.fetching=false;if(SV.plan)loadPlan();else render()}
+  SV.fetching=false;render()}
  catch(e){SV.fetching=false;SV.err=e.message;SV.signedOut=!!(e.data&&e.data.signed_out);SV.types=[];render()}}
+async function loadSaved(){if(SV.savedBusy)return;SV.savedBusy=true;
+ try{SV.saved=(await api("/api/services")).services}catch(e){SV.saved=SV.saved||[]}SV.savedBusy=false;render()}
+// a saved service opens from the Drive; Planning Center is only asked for a plan that hasn't been saved yet
 async function loadPlan(){if(!SV.st||!SV.plan)return;store("tb.app.st",SV.st);store("tb.app.plan",SV.plan);SV.loading=true;SV.P=null;SV.result=null;SV.sel=null;render();
  try{SV.P=await api(planUrl());SV.err=""}catch(e){SV.err=e.message}SV.loading=false;render()}
+// read Planning Center again, keeping the page as it is
+async function refreshLive(){if(!SV.plan||SV.refreshing)return;SV.refreshing=true;render();
+ try{const p=await api(planUrl(true));SV.P=p;SV.err="";if(!p.review.changes.length)toast("Up to date with Planning Center.");else{svClose();SV.reviewOpen=true;SV.rv={};p.review.changes.forEach(c=>SV.rv[c.id]=true)}}
+ catch(e){toast(e.message,true)}SV.refreshing=false;render()}
+function openService(st,plan){SV.st=st;SV.plan=plan;SV.P=null;SV.sel=null;SV.autoTried=false;store("tb.app.st",st);store("tb.app.plan",plan);go("services")}
 const fmtLen=s=>{if(!s&&s!==0)return "";s=Math.round(s);const hh=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (hh?hh+":"+String(m).padStart(2,"0"):m)+":"+String(x).padStart(2,"0")};
 const fmtBars=b=>{const r=Math.round(b*100)/100;return (r===Math.round(r)?r:r.toFixed(2).replace(/0$/,""))+(Math.abs(r)===1?" bar":" bars")};
 const SONGCOL=[["#2D4A6B","#DCEBFF"],["#6B4A1E","#FFE6C2"],["#3F5A3A","#DDF5D6"],["#5A3A5E","#F6DDFA"]];
@@ -561,10 +607,9 @@ document.addEventListener("click",e=>{if(view!=="services")return;if(e.target.cl
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&view==="services"&&(SV.pickerOpen||SV.readyOpen||SV.exportOpen)){svClose();render()}});
 
 function servicesView(){
- if(SV.types===null&&!SV.err){setTimeout(loadPlans,0);return h("div",{class:"center"},h("p",{class:"empty",text:"Looking for plans in Planning Center…"}))}
- if(SV.signedOut)return h("div",{class:"center"},h("div",{class:"card",style:"max-width:560px"},h("div",{class:"cardbody",style:"display:flex;flex-direction:column;gap:12px"},
-  h("h3",{text:"Sign in to Planning Center"}),h("p",{style:"margin:0",class:"dim",text:"Services are built from Planning Center plans (read only). Add a Personal Access Token in Settings to see them here."}),
-  h("div",{},h("button",{class:"btn primary",onclick:()=>go("settings","pc")},"Open Planning Center settings")))));
+ if(SV.saved==null&&!SV.savedBusy)setTimeout(loadSaved,0);
+ if(SV.plan&&!SV.P&&!SV.loading&&!SV.autoTried){SV.autoTried=true;setTimeout(loadPlan,0)}
+ if(!SV.plan&&!SV.P&&!SV.pickerTried&&SV.saved!=null){SV.pickerTried=true;SV.pickerOpen=true}
  const wrap=h("div",{class:"svwrap"});
  wrap.append(planBar());
  if(SV.pickerOpen)wrap.append(planPicker());
@@ -575,7 +620,7 @@ function servicesView(){
   h("button",{class:"btn small",onclick:()=>{SV.result=null;render()}},"Close")));
  if(msgs.childNodes.length)wrap.append(msgs);
  const P=SV.P;
- if(SV.loading||!P){wrap.append(h("p",{class:"empty",text:SV.loading?"Reading the plan…":SV.types&&!SV.types.some(t=>t.plans.length)?"No upcoming plans in Planning Center.":""}));return wrap}
+ if(SV.loading||!P){wrap.append(h("p",{class:"empty",text:SV.loading?"Opening the service…":SV.plan?"":"Open a saved service, or choose a plan from Planning Center."}));return wrap}
  if(!SV.sel){const i=P.items.findIndex(r=>r.song);SV.sel=i>=0?"r"+i:"r0"}
  wrap.append(h("div",{class:"svbody"},serviceRail(P),h("main",{class:"svmain"},previewCard(P),inspector(P))));
  return wrap}
@@ -593,10 +638,10 @@ function rvText(c){const k=v=>v||"no key";
 function refreshBtn(){const P=SV.P,rv=P&&P.review,ch=rv?rv.changes:[],n=ch.length;
  const checked=rv&&rv.checked?new Date(rv.checked).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";
  const w=h("div",{class:"svrel"});
- w.append(h("button",{class:"btn svpopbtn","aria-expanded":SV.reviewOpen?"true":"false",disabled:SV.loading||!SV.plan,
+ w.append(h("button",{class:"btn svpopbtn","aria-expanded":SV.reviewOpen?"true":"false",disabled:SV.loading||SV.refreshing||!SV.plan,
   title:(checked?"Last read from Planning Center at "+checked+". ":"")+"Reads the plan again (read only) and lists what changed.",
-  onclick:async()=>{if(SV.reviewOpen){svClose();render();return}await loadPlan();if(SV.P&&SV.P.review&&SV.P.review.changes.length){svClose();SV.reviewOpen=true;SV.rv={};SV.P.review.changes.forEach(c=>SV.rv[c.id]=true);render()}else if(SV.P)toast("Up to date with Planning Center.")}},
-  svg(ICON.refresh,15),"Refresh from Planning Center",n?h("span",{class:"rvbadge",text:String(n)}):""));
+  onclick:()=>{if(SV.reviewOpen){svClose();render();return}if(SV.P&&SV.P.review&&SV.P.review.live&&n){svClose();SV.reviewOpen=true;render();return}refreshLive()}},
+  svg(ICON.refresh,15),SV.refreshing?"Reading Planning Center…":"Refresh from Planning Center",n?h("span",{class:"rvbadge",text:String(n)}):""));
  if(SV.reviewOpen&&n){const take=ch.filter(c=>SV.rv[c.id]).length;
   const pop=h("div",{class:"svpop",style:"width:560px;max-height:70vh;overflow:auto"},
    h("div",{class:"pophead"},h("strong",{text:"Planning Center changed since you last took changes"}),h("span",{class:"dim",text:n+" change"+(n===1?"":"s")})));
@@ -611,12 +656,12 @@ function refreshBtn(){const P=SV.P,rv=P&&P.review,ch=rv?rv.changes:[],n=ch.lengt
   w.append(pop)}
  return w}
 async function applyReview(){const P=SV.P;const accept=P.review.changes.filter(c=>SV.rv[c.id]).map(c=>c.id);
- try{const r=await api("/api/service/refresh",{st:SV.st,plan:SV.plan,folder:P.folder,rev:P.state_rev,accept});svClose();await loadPlan();toast("Applied "+r.applied+" change"+(r.applied===1?"":"s")+" from Planning Center.")}
+ try{const r=await api("/api/service/refresh",{st:SV.st,plan:SV.plan,folder:P.folder,rev:P.state_rev,accept});svClose();SV.reviewOpen=false;const p2=await api(planUrl());SV.P=p2;loadSaved();toast("Applied "+r.applied+" change"+(r.applied===1?"":"s")+" from Planning Center.")}
  catch(e){SV.err=e.message;toast(e.message,true);render()}}
-function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.plans.find(x=>x.id===SV.plan);
+function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.plans.find(x=>x.id===SV.plan)||(P?P.plan:null),tn=t?t.name:(P?P.service_type:"");
  const bar=h("div",{class:"planbar"});
- bar.append(h("button",{class:"planbtn svpopbtn","aria-expanded":SV.pickerOpen?"true":"false",onclick:()=>{const o=!SV.pickerOpen;svClose();SV.pickerOpen=o;if(o)SV.folder=t?t.folder:"";render()}},
-  svg(ICON.folder,16),t&&t.folder?h("span",{class:"dim",text:t.folder}):"",t&&t.folder?h("span",{class:"faint",text:"›"}):"",h("span",{class:"dim",text:t?t.name:"Choose a plan"}),
+ bar.append(h("button",{class:"planbtn svpopbtn","aria-expanded":SV.pickerOpen?"true":"false",onclick:()=>{const o=!SV.pickerOpen;svClose();SV.pickerOpen=o;if(o){SV.folder=t?t.folder:"";loadSaved()}render()}},
+  svg(ICON.folder,16),t&&t.folder?h("span",{class:"dim",text:t.folder}):"",t&&t.folder?h("span",{class:"faint",text:"›"}):"",h("span",{class:"dim",text:tn||"Open a service"}),
   p?h("span",{class:"faint",text:"›"}):"",p?h("strong",{text:p.dates+(p.title?" · "+p.title:"")}):"",h("span",{class:"dim",text:"▾"})));
  bar.append(refreshBtn());
  bar.append(h("div",{class:"grow"}));
@@ -646,12 +691,24 @@ function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.pl
   bar.append(g)}
  return bar}
 
-function planPicker(){const types=SV.types||[];const folders=[...new Set(types.map(t=>t.folder))].sort((a,b)=>a===""?1:b===""?-1:a.localeCompare(b));
+function planPicker(){
+ const saved=SV.saved||[];
+ const tag=x=>x.built?"Built "+new Date(x.built).toLocaleDateString([],{month:"short",day:"numeric"}):"Saved, not built";
+ const cards=saved.length?h("div",{class:"svcards"},...saved.map(x=>h("button",{class:"svcard"+(x.plan_id===SV.plan?" on":""),onclick:()=>{SV.st=x.service_type_id||SV.st;SV.plan=x.plan_id;SV.folder="";svClose();loadPlan()}},
+   h("strong",{text:x.dates+(x.title?" · "+x.title:"")}),h("span",{class:"dim",text:x.service_type}),
+   h("span",{class:"dim",style:"font-size:12px",text:tag(x)+(x.saved_by?" · "+x.saved_by:"")})))):h("div",{class:"dim",style:"padding:6px 8px",text:SV.saved==null?"Looking in the Services folder…":"Nothing saved yet. Choose a plan from Planning Center below."});
+ const head=h("div",{class:"label",style:"padding:6px 8px 0",text:"Saved services"});
+ const pcPart=SV.types==null?h("div",{style:"padding:8px"},SV.fetching?h("span",{class:"dim",text:"Looking for plans in Planning Center…"}):h("button",{class:"btn",onclick:()=>loadPlans()},"Choose a plan from Planning Center")):planColumns();
+ return h("section",{class:"svpop picker2 stack","aria-label":"Open a service"},head,cards,pcPart)}
+function planColumns(){const types=SV.types||[];
+ if(SV.signedOut)return h("div",{class:"popnote",style:"padding:8px"},"Planning Center isn't signed in. ",h("button",{class:"btn small",onclick:()=>{svClose();go("settings","pc")}},"Open settings"));
+ if(SV.err&&!types.length)return h("div",{class:"errbox",style:"margin:8px",text:SV.err});
+const folders=[...new Set(types.map(t=>t.folder))].sort((a,b)=>a===""?1:b===""?-1:a.localeCompare(b));
  let f=SV.folder;if(!folders.includes(f))f=folders[0];const inF=types.filter(t=>t.folder===f);
  let st=SV.pickType&&inF.some(t=>t.id===SV.pickType)?SV.pickType:(inF.some(t=>t.id===SV.st)?SV.st:(inF[0]||{}).id);const T=types.find(t=>t.id===st);
  const col=(title,...kids)=>h("div",{class:"pcol"},h("div",{class:"label",style:"padding:0 8px 6px",text:title}),...kids);
  const item=(on,label,extra,onclick)=>h("button",{class:"pitem"+(on?" on":""),onclick},h("span",{text:label}),h("span",{class:"faint",text:extra||""}));
- return h("section",{class:"svpop picker2","aria-label":"Choose a plan"},
+ return h("div",{class:"pcols"},
   folders.length>1||folders[0]!==""?col("Folders",...folders.map(x=>item(x===f,x||"Not in a folder",String(types.filter(t=>t.folder===x).length),()=>{SV.folder=x;SV.pickType=null;render()}))):"",
   col("Service types",...inF.map(t=>item(t.id===st,t.name,t.plans[0]?t.plans[0].dates:"",()=>{SV.pickType=t.id;render()}))),
   col("Upcoming plans",...(T&&T.plans.length?T.plans.map(p=>item(T.id===SV.st&&p.id===SV.plan,p.dates+(p.title?" · "+p.title:""),"",()=>{SV.st=T.id;SV.plan=p.id;SV.folder=T.folder;SV.pickType=null;svClose();loadPlan()})):[h("div",{class:"dim",style:"padding:8px",text:"No upcoming plans"})])))}
@@ -716,8 +773,7 @@ function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-
  const div=(w,label,style,cls)=>h("div",{class:"cell "+(cls||""),style:"flex:"+w+" 1 0;"+(style||"")},label||"");
  // every lane: segment cells with a boundary cell after each; a boundary next to a song is a transition, clickable in any lane
  const row=(segFn,tFn)=>{const out=[];segs.forEach((s,i)=>{out.push(segFn(s,i));const t=tAfter(i),last=i===segs.length-1;
-  if(t)out.push(tFn?tFn(t,GW(s,i)):btn(GW(s,i),"t"+t.key,"","tcell","",tTitle(t)));
-  else if(!last)out.push(div(GW(s,i),"","","bound"))});return out};
+  if(t)out.push(tFn?tFn(t,GW(s,i)):btn(GW(s,i),"t"+t.key,"","tcell","",tTitle(t)))});return out};
  const lane=(name,cells,o={})=>{const nm=o.toggle?h("button",{class:"lname tog","aria-expanded":o.open?"true":"false",onclick:o.toggle},(o.open?"▾ ":"▸ ")+name):h("span",{class:"lname"+(o.head?" head":""),text:name});
   lanes.append(h("div",{class:"lane"},nm,h("div",{class:"lcells"+(o.tall?" tall":"")},...cells)))};
  const folder=(id,name)=>{const open=!SV.closed[id];lane(name,row(s=>div(W(s),"","","fold"),t=>div(GW(t.a,t.i),"","","fold")),{toggle:()=>{SV.closed[id]=open;render()},open});return open};
@@ -825,8 +881,8 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
 async function buildService(){const P=SV.P;if(!P)return;svClose();SV.building=true;SV.result=null;render();
  try{SV.result=await api("/api/service/build",{st:SV.st,plan:SV.plan,gap:SV.gap!=null?SV.gap:(SET?SET.gap:1),lyrics:SET?SET.lyrics:"1 Line"});
   P.file=null;loadPlanQuiet()}catch(e){SV.result={error:e.message}}SV.building=false;render()}
-function planUrl(){const g=SV.gap!=null?SV.gap:(SET?SET.gap:null);return "/api/pc/plan?st="+enc(SV.st)+"&plan="+enc(SV.plan)+(g!=null?"&gap="+g:"")}
-async function loadPlanQuiet(){try{const p=await api(planUrl());SV.P=p;render()}catch(e){}}
+function planUrl(live){const g=SV.gap!=null?SV.gap:(SET?SET.gap:null);return "/api/pc/plan?st="+enc(SV.st)+"&plan="+enc(SV.plan)+(g!=null?"&gap="+g:"")+(live?"&live=1":"")}
+async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.review.live&&SV.P&&SV.P.review)p.review=SV.P.review;SV.P=p;render()}catch(e){}}
 
 // ---- settings ---------------------------------------------------------------------
 const SECTIONS=[["general","Library & folders"],["pc","Planning Center"],["services","Service defaults"],["auxes","Auxes & stem rules"],["midi","MIDI & ProPresenter"],["template","Live template"]];
