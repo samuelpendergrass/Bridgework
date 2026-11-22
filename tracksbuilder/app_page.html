@@ -425,8 +425,10 @@ function libraryView(){
  if(cur)return h("div",{class:"cols"},side,svcSummary(cur));
  return h("div",{class:"cols"},side,center,songAside())}
 const SVC_TAG={built:["Built","#7FD18B"],saved:["Saved","#9CC6F0"],changed:["Changed in PCO","#F2A541"]};
+// "+" next to Services: open the Service editor with the Planning Center plan list ready
+function addService(){svClose();SV.pickerOpen=true;SV.pickerTried=true;SV.pickType=null;go("services");if(SV.types==null)loadPlans();else render()}
 function svcSide(){const list=SV.saved||[],types=[...new Set(list.map(x=>x.service_type))];SV.svcClosed=SV.svcClosed||{};
- const out=[h("div",{class:"sbtop"},h("span",{class:"label",text:"Services"}))];
+ const out=[h("div",{class:"sbtop"},h("span",{class:"label",text:"Services"}),h("button",{class:"iconbtn","aria-label":"Add a service from Planning Center",title:"Add a service from Planning Center",onclick:addService},"+"))];
  if(!list.length)out.push(h("div",{class:"dim",style:"padding:4px 8px;font-size:12px",text:SV.saved==null?"Looking in the Services folder…":"None saved yet. Open one in the Service editor."}));
  types.forEach(t=>{const open=!SV.svcClosed[t];
   out.push(h("button",{class:"navb",onclick:()=>{SV.svcClosed[t]=open;render()}},h("span",{class:"sico dim",text:open?"▾":"▸"}),h("span",{text:t||"Services"})));
