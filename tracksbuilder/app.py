@@ -428,9 +428,46 @@ def open_on_mac(*args: str) -> bool:
 
 # ---- services ----------------------------------------------------------------------
 
-def _plan_items(client, st: str, plan: str) -> list:
-    return [service.PlanItem(i.kind, i.title, i.arrangement, i.key, i.sequence)
-            for i in pc.plan_items(client, st, plan)]
+def service_folder(root: Path, st_name: str, p) -> Path:
+    """Where a service's own files live: Services/<service type>/<date> <type> - <title>/."""
+    safe = re.sub(r'[\\/:*?"<>|]+', "-", st_name).strip() or "Services"
+    return root / "Services" / safe / service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
+
+
+def load_state(folder: Path) -> dict:
+    """The edits saved for a service (service.json): per-song overrides and transitions."""
+    try:
+        data = json.loads((folder / "service.json").read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def apply_state(raw: list, state: dict) -> tuple:
+    """Planning Center items with the service's edits: (PlanItems, {song title: gap in bars}).
+    Song overrides change the arrangement, key and tempo; a transition between two songs
+    sets the gap before the second and whether a STOP comes first."""
+    songs, trans = state.get("songs") or {}, state.get("transitions") or {}
+    items, gaps = [], {}
+    for it in raw:
+        o = songs.get(it.id) or {}
+        arr = o.get("arrangement") or {}
+        bpm = o.get("bpm")
+        items.append(service.PlanItem(it.kind, it.title, arr.get("name", it.arrangement), o.get("key") or it.key,
+                                      list(arr["sequence"]) if "sequence" in arr else it.sequence,
+                                      float(bpm) if bpm else None))
+    playable = [(r, i) for r, i in zip(raw, items) if r.kind != "header"]
+    for (ra, a), (rb, b) in zip(playable, playable[1:]):
+        if ra.kind == "song" and rb.kind == "song":
+            t = trans.get(f"{ra.id}|{rb.id}") or {}
+            if t.get("gap") is not None:
+                gaps[b.title] = float(t["gap"])
+            b.stop_before = bool(t.get("stop"))
+    return items, gaps
+
+
+def _plan_items(client, st: str, plan: str, state: dict = None) -> tuple:
+    return apply_state(pc.plan_items(client, st, plan), state or {})
 
 
 def preview_segments(rows: list, layout) -> list:
@@ -445,8 +482,8 @@ def preview_segments(rows: list, layout) -> list:
         if r["song"]:
             ps = next(songs)
             seg = {"row": i, "kind": "song", "start": ps.start, "end": ps.end, "audio_end": ps.audio_end,
-                   "bpm": ps.song.bpm, "transpose": ps.transpose}
-            r["seconds"] = round((ps.end - ps.start) * 60 / ps.song.bpm) if ps.song.bpm else None
+                   "bpm": ps.bpm, "transpose": ps.transpose}
+            r["seconds"] = round((ps.end - ps.start) * 60 / ps.bpm) if ps.bpm else None
         else:
             seg = {"row": i, "kind": "item", "start": t, "end": t + service.NONSONG_BARS * service.BAR,
                    "audio_end": t + service.NONSONG_BARS * service.BAR}
@@ -467,12 +504,16 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None) -> dict:
     client = pc.Client()
     st_name, p = pc.plan_info(client, st, plan)
     raw = pc.plan_items(client, st, plan)
+    folder = service_folder(root, st_name, p)
+    state = load_state(folder)
+    items, gaps = apply_state(raw, state)
     lib = root / "Library"
     rows, missing = [], 0
-    for it in raw:
+    for it, eff in zip(raw, items):
         row = {"id": it.id, "position": it.position, "kind": it.kind, "title": it.title, "song": it.is_song,
-               "length": it.length or 0,
-               "arrangement": it.arrangement, "key": it.key, "bpm": it.bpm, "sequence": it.sequence}
+               "length": it.length or 0, "song_id": it.song_id,
+               "arrangement": eff.arrangement, "key": eff.key, "bpm": it.bpm, "sequence": eff.sequence,
+               "bpm_override": eff.bpm, "pc": {"arrangement": it.arrangement, "key": it.key, "bpm": it.bpm}}
         if it.is_song:
             try:
                 f = find_song_folder(lib, it.title)
@@ -487,17 +528,16 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None) -> dict:
                 row.update(folder=fid, library_key=info["key"], library_bpm=info["bpm"],
                            files=local_files(f), lyrics=lyrics, timed=timed,
                            saved_arrangement=it.arrangement in saved,
-                           transpose=service.transpose_steps(info["key"], it.key)
-                           if info["key"] and it.key and service.key_root(it.key) is not None else 0)
+                           transpose=service.transpose_steps(info["key"], eff.key)
+                           if info["key"] and eff.key and service.key_root(eff.key) is not None else 0)
         rows.append(row)
     name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
     preview = None
     if not missing and any(r["song"] for r in rows):
         try:
             cfg = load_config()
-            layout = service.lay_out(_plan_items(client, st, plan),
-                                     lambda title: find_song_folder(lib, title), None,
-                                     float(gap if gap is not None else cfg.get("gap", service.GAP_BARS)))
+            layout = service.lay_out(items, lambda title: find_song_folder(lib, title), None,
+                                     float(gap if gap is not None else cfg.get("gap", service.GAP_BARS)), gaps)
             preview = {"locators": [{"bar": t / service.BAR + 1, "name": n} for t, n in layout.locators],
                        "songs": [{"label": ps.label, "start": ps.start / service.BAR + 1,
                                   "end": ps.end / service.BAR + 1, "transpose": ps.transpose,
@@ -509,7 +549,23 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None) -> dict:
             preview = {"error": str(e)}
     return {"service_type": st_name, "plan": {"id": p.id, "title": p.title, "dates": p.dates},
             "items": rows, "missing": missing, "file": _next_version(root / "Services", name).name,
-            "preview": preview}
+            "preview": preview, "state": state, "state_rev": shared.revision(folder / "service.json"),
+            "folder": folder.relative_to(root / "Services").as_posix()}
+
+
+def save_state(root: Path, rel: str, state: dict, rev: str) -> dict:
+    """Write a service's edits; refused (Conflict) if someone saved since `rev` was read."""
+    base = (root / "Services").resolve()
+    folder = (base / rel).resolve()
+    if base not in folder.parents:
+        raise ValueError("Not a service folder")
+    path = folder / "service.json"
+    if shared.revision(path) != (rev or ""):
+        raise shared.Conflict("service", "service")
+    who = shared.whoami()
+    state = dict(state, saved_at=time.strftime("%Y-%m-%dT%H:%M:%S"), saved_by=who["person"])
+    shared.write_json(path, state)
+    return {"state": state, "state_rev": shared.revision(path)}
 
 
 def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> dict:
@@ -518,6 +574,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
     client = pc.Client()
     st_name, p = pc.plan_info(client, st, plan)
     name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
+    items, gaps = _plan_items(client, st, plan, load_state(service_folder(root, st_name, p)))
     template = root / "Template" / "Template.als"
     if not template.exists():
         raise ValueError(f"No template at {template}")
@@ -530,8 +587,8 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
         raise shared.Busy(got["lock"], f"building {name} right now")
     try:
         with contextlib.redirect_stdout(log):
-            out = build(_plan_items(client, st, plan), root / "Library", template, root / "Services", name,
-                        gap=gap, lyrics_version=lyrics,
+            out = build(items, root / "Library", template, root / "Services", name,
+                        gap=gap, gap_before=[f"{t}={g:g}" for t, g in gaps.items()], lyrics_version=lyrics,
                         propresenter_library=cfg.get("propresenter_library") or None)
     except (LookupError, arrange.SectionNotFound) as e:
         raise ValueError(str(e))
@@ -656,6 +713,8 @@ def make_handler(state: dict):
                                     "plans": [{"id": p.id, "title": p.title, "dates": p.dates,
                                                "sort_date": p.sort_date} for p in plans]})
                     return self._send(200, {"types": out})
+                if path == "/api/pc/arrangements":
+                    return self._send(200, {"arrangements": pc.song_arrangements(pc.Client(), self._query()["song"])})
                 if path == "/api/pc/plan":
                     q = self._query()
                     return self._send(200, plan_payload(root(), q["st"], q["plan"],
@@ -748,6 +807,13 @@ def make_handler(state: dict):
                     folders = [song_folder(n) for n in names]
                     download([f for f in folders if rel_id(lib().resolve(), f) not in DOWNLOADS], lib())
                     return self._send(200, {"started": len(folders)})
+                if path == "/api/service/state":
+                    try:
+                        return self._send(200, save_state(root(), str(body["folder"]), dict(body["state"]),
+                                                          str(body.get("rev") or "")))
+                    except shared.Conflict:
+                        return self._send(409, {"error": "Someone else saved this service since you opened it, so "
+                                                         "your change wasn't saved. Reload to see their version."})
                 if path == "/api/service/build":
                     lyrics = body.get("lyrics") if body.get("lyrics") in ("1 Line", "2 Line") else "1 Line"
                     return self._send(200, build_service(root(), str(body["st"]), str(body["plan"]),

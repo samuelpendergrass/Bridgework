@@ -275,6 +275,16 @@ def arrangement_text(client: Client, song_id: str, arrangement_id: str) -> Dict[
     return {k: v for k, v in a.items() if isinstance(v, str) and len(v) > 40}
 
 
+def song_arrangements(client: Client, song_id: str) -> List[dict]:
+    """Every arrangement Planning Center has for a song: id, name, sequence, bpm."""
+    out = []
+    for r, _ in client.all(f"/songs/{song_id}/arrangements"):
+        a = r["attributes"]
+        out.append({"id": r["id"], "name": a.get("name") or "", "sequence": list(a.get("sequence") or []),
+                    "bpm": a.get("bpm")})
+    return out
+
+
 def section_headings(text: str) -> List[str]:
     """Section labels in a Lyrics & Chords chart: lines like VERSE 1, CHORUS, BRIDGE 2."""
     out = []
