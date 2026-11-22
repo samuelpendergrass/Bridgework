@@ -376,6 +376,25 @@ def test_sections_from_set_with_an_odd_guide_clip():
     assert arrange._sections_track(f"<Ableton>{track}</Ableton>") == [(4.0, "Intro"), (24.0, "Verse 1"), (56.0, "Chorus 1")]
 
 
+def test_set_arrangements_plan_and_names():
+    from tracksbuilder import set_arrangements as sa
+    from pathlib import Path as P
+    song = si.Song(P("x"), "Song (Live)", "C", 70, 4, [], [], length=0)
+    assert sa.arrangement_name(P("Multitrack with Lyrics MIDI (Landen edit).als"), song) == "Landen edit"
+    assert sa.arrangement_name(P("Multitrack with Lyrics MIDI.als"), song) == "Finished set"
+    # sections of a song: Verse 1 (8 beats), Verse 2 (8), Chorus (8), Tag (4), Ending (8)
+    body = [(i + 1, (n, a, a + L)) for i, (n, a, L) in enumerate(
+        [("Verse 1", 8, 8), ("Verse 2", 16, 8), ("Chorus", 24, 8), ("Tag", 32, 4), ("Ending", 36, 8)])]
+    # a clip that covers two sections, a shortened one, one that jumps back
+    plan = sa._plan(["Verse 1", "Chorus", "Tag", "Chorus", "Ending"], [16, 4, 4, 8, None], [None] * 5, body, 4.0)
+    assert plan == [(0, 2, None), (2, 1, 1), (3, 1, None), (2, 1, None), (4, 1, None)]
+    # a length that fits nothing says so
+    assert "plays" in sa._plan(["Chorus", "Ending"], [19, None], [None, None], body, 4.0)
+    # the Guide is split early by whichever offset puts most clip starts on the song's sections
+    assert sa._offset([0, 12, 28], [8, 16, 32], 4.0) == 4.0
+    assert sa._offset([0, 15, 27], [6, 18, 30], 4.0) == 3.0
+
+
 def test_playlist_roundtrip(tmp_path: Path):
     from tracksbuilder import pro_playlist as pp
     from tracksbuilder.protobuf import parse, first, all_of
