@@ -201,9 +201,12 @@ Track order, top to bottom:
 
 Details:
 
-- **Where it's saved** – `Tracks/Services/<date> <service type> - <plan title> vN.als`
-  (named from Planning Center). Audio stays in the Library, referenced relative
-  to the set (Services and Library are side by side).
+- **Where it's saved** – `Tracks/Services/<service type>/<date> <service type> - <plan title>/`
+  holds `<service type> <date>.als` and `.proplaylist` (always the current set; the
+  previous build is copied to `History/<time>/` first), `service.json` (our state and the
+  Planning Center plan id), `history.jsonl` and `ProPresenter/`. Audio stays in the Library,
+  referenced relative to the set. Template and Samples live in `Tracks/Config/`
+  (`tracksbuilder migrate-layout` or Settings moves an older folder there).
 - **Flow** – songs with no Planning Center header between them roll straight
   through (1-bar gap). A header between songs, or a non-song item, ends the run
   with a STOP. Each non-song item gets a `[nosong]` locator, 4 bars and a STOP.

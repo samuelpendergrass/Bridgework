@@ -129,13 +129,15 @@ def rule_label(name: str, settings: dict) -> str:
 
 
 def template_for(song_folder: Path) -> Path:
-    """Template/Template.als next to the Library, however deep in organizing folders the song is."""
+    """Config/Template/Template.als (or the older Template/Template.als) next to the Library,
+    however deep in organizing folders the song is."""
+    from . import layout
     d = Path(song_folder).resolve().parent
     for _ in range(8):
         if d.name == "Library":
-            return d.parent / "Template" / "Template.als"
+            return layout.template_als(d.parent)
         d = d.parent
-    return Path(song_folder).parent.parent / "Template" / "Template.als"
+    return layout.template_als(Path(song_folder).parent.parent)
 
 
 def save_reference(song_folder: Path, name: str, data: bytes) -> Path:
