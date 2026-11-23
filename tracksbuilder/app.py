@@ -36,6 +36,7 @@ from . import layout as paths
 from . import refresh
 from . import planning_center as pc
 from . import service
+from . import updater
 from . import song_import as si
 
 AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
@@ -895,6 +896,8 @@ def make_handler(state: dict):
                     return self._send(200, song_entry(song_folder(self._query()["folder"]), lib()))
                 if path == "/api/app/settings":
                     return self._send(200, settings_payload(root()))
+                if path == "/api/app/update":
+                    return self._send(200, updater.status())
                 if path == "/api/pc/plans":
                     client = pc.Client()
                     try:
@@ -1050,6 +1053,22 @@ def make_handler(state: dict):
                         cfg["person"] = re.sub(r"\s+", " ", str(body["person"] or "")).strip()[:40]
                     save_config(cfg)
                     return self._send(200, settings_payload(root()))
+                if path == "/api/app/update/token":
+                    updater.save_token(str(body.get("token") or ""))
+                    return self._send(200, updater.status())
+                if path == "/api/app/update/install":
+                    rel = updater.latest_release()
+                    if not updater.is_newer(rel["version"]):
+                        raise ValueError("Already on the newest version.")
+                    if not rel["asset_url"]:
+                        raise ValueError(f"Version {rel['version']} has no download for this Mac yet.")
+                    updater.install(rel, quit_after=lambda: stop_server(state))
+                    return self._send(200, {"installing": rel["version"]})
+                if path == "/api/app/quit":
+                    if not updater.frozen():
+                        raise ValueError("Only the packaged app can be quit from here.")
+                    self._send(200, {"quit": True})
+                    return stop_server(state)
                 if path == "/api/pc/login":
                     app_id, secret = str(body.get("app_id") or "").strip(), str(body.get("secret") or "").strip()
                     if not app_id or not secret:
@@ -1061,11 +1080,18 @@ def make_handler(state: dict):
                     return self._send(200, {"signed_in": True})
             except (pc.NotSignedIn, ConnectionError) as e:
                 return self._send(400, {"error": str(e), "signed_out": isinstance(e, pc.NotSignedIn)})
-            except (KeyError, LookupError, ValueError, TypeError, RuntimeError, OSError) as e:
+            except (KeyError, LookupError, ValueError, TypeError, RuntimeError, OSError, updater.UpdateError) as e:
                 return self._send(400, {"error": str(e)})
             self._send(404, {"error": "not found"})
 
     return Handler
+
+
+def stop_server(state: dict) -> None:
+    """Stop serving shortly (so the reply that asked for it still goes out)."""
+    server = state.get("server")
+    if server:
+        threading.Timer(0.4, server.shutdown).start()
 
 
 def serve(folder=None, port: int = 8760, open_browser: bool = True) -> None:
@@ -1078,7 +1104,9 @@ def serve(folder=None, port: int = 8760, open_browser: bool = True) -> None:
     if cfg.get("root") != str(root):
         cfg["root"] = str(root)
         save_config(cfg)
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler({"root": root}))
+    state = {"root": root}
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(state))
+    state["server"] = server
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"Tracks Builder: {url}  ({root})  Ctrl-C to stop")
     if open_browser:

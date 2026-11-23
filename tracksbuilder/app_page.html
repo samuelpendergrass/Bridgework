@@ -928,7 +928,30 @@ function planUrl(live){const g=SV.gap!=null?SV.gap:(SET?SET.gap:null);return "/a
 async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.review.live&&SV.P&&SV.P.review)p.review=SV.P.review;SV.P=p;render()}catch(e){}}
 
 // ---- settings ---------------------------------------------------------------------
-const SECTIONS=[["general","Library & folders"],["pc","Planning Center"],["services","Service defaults"],["auxes","Auxes & stem rules"],["midi","MIDI & ProPresenter"],["template","Live template"]];
+const SECTIONS=[["general","Library & folders"],["pc","Planning Center"],["services","Service defaults"],["auxes","Auxes & stem rules"],["midi","MIDI & ProPresenter"],["template","Live template"],["about","About & updates"]];
+let UPD=null,updBusy=false;
+async function loadUpdate(){UPD=null;try{UPD=await api("/api/app/update")}catch(e){UPD={error:e.message}}if(view==="settings")render()}
+function aboutSection(sec,m){
+ if(!UPD){loadUpdate();return sec("abt-h","About & updates","",h("p",{class:"empty",text:"Checking for updates…"}))}
+ const tok=h("input",{class:"in wide",id:"ghtok",type:"password",autocomplete:"off",spellcheck:"false"});
+ const rows=[h("span",{class:"dim"},"Installed"),h("span",{text:"Version "+UPD.version+(UPD.packaged?"":" (running from source)")})];
+ if(UPD.latest)rows.push(h("span",{class:"dim"},"Newest"),h("span",{class:UPD.update?"amber":"green",text:UPD.latest+(UPD.update?"  · update available":"  · up to date")}));
+ if(UPD.error)rows.push(h("div",{class:"full errbox",text:UPD.error}));
+ if(UPD.update&&UPD.notes)rows.push(h("div",{class:"full ro-note",style:"white-space:pre-wrap",text:UPD.notes}));
+ const acts=[];
+ if(UPD.update&&UPD.packaged)acts.push(h("button",{class:"btn primary",disabled:updBusy||null,onclick:async()=>{
+   if(!confirm("Update to "+UPD.latest+"? Tracks Builder will close and reopen. Don't do this during a service."))return;
+   updBusy=true;setMsg="";render();
+   try{await api("/api/app/update/install",{});setMsg="Saved. Updating to "+UPD.latest+"… this window will stop working; Tracks Builder reopens by itself in a few seconds.";UPD=null}catch(e){setMsg=e.message;updBusy=false}render()}},updBusy?"Updating…":"Update to "+UPD.latest));
+ acts.push(h("button",{class:"btn",onclick:loadUpdate},"Check again"));
+ if(UPD.packaged)acts.push(h("button",{class:"btn",onclick:async()=>{if(confirm("Quit Tracks Builder?")){try{await api("/api/app/quit",{})}catch(e){}document.body.textContent="Tracks Builder has quit. You can close this tab."}}},"Quit Tracks Builder"));
+ rows.push(h("span",{}),h("div",{class:"optrow"},...acts));
+ const tokenCard=sec("tok-h","GitHub token","Lets this Mac read new releases from the private repo",h("div",{class:"form"},
+  h("span",{class:"dim"},"Status"),UPD.has_token?h("span",{class:"green",text:"● Token saved in this Mac's Keychain"}):h("span",{class:"amber",text:"○ No token yet"}),
+  h("div",{class:"full ro-note"},"Create a fine-grained token at ",h("a",{href:"https://github.com/settings/personal-access-tokens/new",target:"_blank",rel:"noopener"},"github.com/settings"),", limited to the Tracks-Builder repo with only “Contents: Read-only”, and paste it here once."),
+  h("label",{for:"ghtok",class:"dim"},"Token"),tok,
+  h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:async()=>{try{UPD=await api("/api/app/update/token",{token:tok.value});tok.value="";setMsg="Saved. Token stored."}catch(e){setMsg=e.message}render()}},UPD.has_token?"Replace token":"Save token"))));
+ return [sec("abt-h","About & updates","Updates only happen when you press Update",h("div",{class:"form"},...rows)),tokenCard]}
 async function loadSettings(){try{SET=await api("/api/app/settings")}catch(e){setMsg=e.message}if(view==="settings"||view==="services")render()}
 function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},h("p",{class:"empty",text:"Loading settings…"}))}
  const side=h("nav",{class:"side","aria-label":"Settings sections"},h("h1",{style:"margin:0 8px 10px;font-size:18px",text:"Settings"}),
@@ -954,6 +977,7 @@ function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},
    h("label",{for:"person",class:"dim"},"Your name"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},who,h("button",{class:"btn primary",onclick:()=>save({person:who.value})},"Save")),
    h("span",{class:"dim"},"This Mac"),h("span",{text:SET.mac_name}),
    h("div",{class:"full ro-note",text:"While a song is open in the Song editor, it's read only on every other Mac. If someone forgets to close it, it frees up by itself 10 minutes after their Mac stops checking in, or anyone can take over."}))))}
+ if(setTab==="about")m.append(...aboutSection(sec,m));
  if(setTab==="pc"){const id=h("input",{class:"in wide",id:"pcid",autocomplete:"off",spellcheck:"false"}),secret=h("input",{class:"in wide",id:"pcsecret",type:"password",autocomplete:"off"});
   m.append(sec("pc-h","Planning Center","Read only: Tracks Builder never changes anything in Planning Center",h("div",{class:"form"},
    h("span",{class:"dim"},"Status"),SET.pc.signed_in?h("span",{class:"green",text:"● Signed in (token in this Mac's Keychain)"}):h("span",{class:"amber",text:"○ Not signed in"}),
