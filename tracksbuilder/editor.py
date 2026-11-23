@@ -451,11 +451,16 @@ def make_handler(song_folder: Path):
                     return self._send(200, page().encode(), "text/html; charset=utf-8")
                 if path == "/api/song":
                     sid = self._session()
+                    newer = [SOURCE_LABELS[k] for k, f in SOURCES.items()
+                             if shared.newer(song_folder / si.OUTPUT_FOLDER / f)]
                     with mutex:
-                        payload = song_payload(song(), write=locks.other(sid) is None)
+                        payload = song_payload(song(), write=locks.other(sid) is None and not newer)
                         if sid:
                             seen[sid] = revisions(song_folder)
                     payload["editing"] = None if not locks.other(sid) else shared.holder(locks.other(sid))
+                    payload["newer"] = ("This song's " + " and ".join(newer) + " were saved by a newer version of "
+                                        "Tracks Builder, so this Mac can show them but won't change them. Update this "
+                                        "Mac (Settings > About & updates).") if newer else ""
                     return self._send(200, payload)
                 if path == "/api/pc/sequences":
                     try:
@@ -915,7 +920,7 @@ let S=null, ver="1 Line", dirty=false, pcList=null, pcMsg="";
 const $=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x.startsWith("on"))e[x]=y;else if(x==="text")e.textContent=y;else if(x==="value")e.value=y;else e.setAttribute(x,y)}k.forEach(c=>c!==""&&c!=null&&e.append(c));return e};
 const sep=()=>ver==="2 Line"?"\n":" ";
 function block(n){return S.text.blocks.find(b=>b.name===n)}
-async function load(){S=await (await fetch("api/song")).json();taps=null;dirty=false;draw()}
+async function load(){S=await (await fetch("api/song")).json();taps=null;dirty=false;LOCK.newer=S.newer||"";lockBar();draw()}
 async function pcFind(){pcList=[];pcMsg="Looking in Planning Center…";draw();
  const r=await fetch("api/pc/arrangements");const j=await r.json();if(!r.ok){pcMsg=j.error;pcList=[];draw();return}
  pcList=j;pcMsg=j.length?"":"No song with this title in Planning Center.";draw()}
@@ -2158,6 +2163,7 @@ let PEND=null;        // handed to this window: the files' revisions to wait for
 function lockBar(){const b=document.getElementById("lockbar");b.innerHTML="";b.className="";
  const btn=(t,f,cls)=>$("button",{class:cls||"",onclick:f},t);
  if(LOCK.conflict){b.className="conflict";b.append($("span",{text:LOCK.conflict}),btn("Reload",()=>{dirty=false;settingsDirty=false;arrDirty=false;location.reload()}));b.hidden=false;return}
+ if(LOCK.newer){b.className="ask";b.append($("span",{text:LOCK.newer}));b.hidden=false;return}
  if(PEND){b.className="ask";b.append($("span",{text:(PEND.by||"They")+" handed you this song. Getting their latest changes from Google Drive…"}));b.hidden=false;return}
  if(LOCK.mine&&LOCK.request){b.className="ask";
   b.append($("span",{text:LOCK.request.who+" wants to edit this song."}),btn("Hand over",handOver,"primary"),btn("Keep editing",declineAsk));b.hidden=false;return}

@@ -142,3 +142,38 @@ def test_take_over_anyway_only_when_nobody_answers_or_the_mac_went_quiet(tmp_pat
     lock["beat"] -= shared.QUIET + 1                                    # A's Mac went to sleep
     (tmp_path / shared.LOCK_FILE).write_text(json.dumps(lock))
     assert b.asker_state("B") == {"asked": False, "declined": False, "can_force": True, "quiet": True}
+
+
+def test_files_carry_a_format_and_newer_ones_are_never_written_over(tmp_path: Path):
+    import pytest
+    from tracksbuilder import shared
+    f = tmp_path / "service.json"
+    shared.write_json(f, {"songs": {}})
+    assert f.read_text().lstrip("{ \n").startswith('"format"') and shared.file_format(f) == shared.FORMAT
+    assert not shared.newer(f)
+    f.write_text(json.dumps({"format": shared.FORMAT + 1, "songs": {}, "something_new": 1}))
+    assert shared.newer(f)
+    with pytest.raises(shared.NewerFormat) as e:
+        shared.write_json(f, {"songs": {}})
+    assert "newer version of Tracks Builder" in str(e.value)
+    assert json.loads(f.read_text())["something_new"] == 1                  # untouched
+    # files from before formats existed count as 0 and are upgraded on read
+    old = tmp_path / "old.json"
+    old.write_text('{"x": 1}')
+    assert shared.file_format(old) == 0
+    shared.UPGRADES[0] = lambda path, d: dict(d, upgraded=True)
+    try:
+        assert shared.upgrade(old, {"x": 1}) == {"x": 1, "upgraded": True}
+    finally:
+        del shared.UPGRADES[0]
+
+
+def test_song_settings_saved_by_a_newer_app_are_read_but_not_written(tmp_path: Path):
+    import pytest
+    from tracksbuilder import shared
+    f = _song(tmp_path / "Library", "Center (Live)-Church Moments-G-66.00bpm", [{"name": "Short", "sequence": ["Intro"]}])
+    s = f / si.OUTPUT_FOLDER / si.SETTINGS
+    s.write_text(json.dumps({"format": shared.FORMAT + 1, "arrangements": [{"name": "Short", "sequence": ["Intro"]}]}))
+    assert si.load_settings(f)["arrangements"][0]["name"] == "Short"
+    with pytest.raises(shared.NewerFormat):
+        si.save_settings(f, {"arrangements": []})

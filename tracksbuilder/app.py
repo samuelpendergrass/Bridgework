@@ -475,7 +475,7 @@ def plan_meta(st: str, st_name: str, p) -> dict:
 def load_state(folder: Path) -> dict:
     """The edits saved for a service (service.json): per-song overrides and transitions."""
     try:
-        data = json.loads((folder / "service.json").read_text(encoding="utf-8"))
+        data = shared.upgrade(folder / "service.json", json.loads((folder / "service.json").read_text(encoding="utf-8")))
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -759,6 +759,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
             "review": {"changes": changes, "saved_plan": had_plan, "live": now is not None,
                        "checked": time.strftime("%Y-%m-%dT%H:%M:%S") if now is not None else None},
             "preview": preview, "state": state, "state_rev": shared.revision(folder / "service.json"),
+            "newer": shared.newer(folder / "service.json"),
             "folder": folder.relative_to(root / "Services").as_posix()}
 
 
@@ -781,6 +782,8 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
     from .cli import build_service as build
     from . import arrange
     st_name, p, raw, _now, state, folder, saved = plan_context(root, st, plan)
+    if shared.newer(folder / "service.json"):
+        raise shared.NewerFormat(folder / "service.json", shared.file_format(folder / "service.json"))
     name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
     date = p.sort_date[:10]
     items, gaps = apply_state(raw, state)
@@ -838,7 +841,7 @@ def settings_payload(root: Path) -> dict:
     template = paths.template_als(root)
     todo = paths.migration_plan(root)
     return {"root": str(root), "library": str(root / "Library"), "services": str(root / "Services"),
-            "config": str(paths.config_dir(root)),
+            "config": str(paths.config_dir(root)), "newer": shared.newer(paths.settings_path(root)),
             "template": {"path": str(template), "exists": template.exists()},
             "migrate": [{"from": str(a.relative_to(root)), "to": str(b.relative_to(root))} for a, b in todo],
             "propresenter_library": cfg.get("propresenter_library") or "",

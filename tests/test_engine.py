@@ -1091,7 +1091,7 @@ def test_safe_write_replaces_in_one_step(tmp_path):
     p = tmp_path / "a" / "song.json"
     shared.write_json(p, {"x": 1})
     shared.write_json(p, {"x": 2})
-    assert json_load(p) == {"x": 2}
+    assert json_load(p) == {"format": shared.FORMAT, "x": 2}
     assert [f.name for f in p.parent.iterdir()] == ["song.json"]        # no temporary files left behind
     xml = "<Ableton>" + "x" * 1000 + "</Ableton>"
     als.write_als(tmp_path / "s.als", xml)
