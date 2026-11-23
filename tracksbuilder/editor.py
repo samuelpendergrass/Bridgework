@@ -913,7 +913,7 @@ async function fromText(file){importFile("api/import/text",{name:file.name,text:
 function pcPanel(){const p=$("div",{class:"pcpanel"},$("div",{class:"shead"},$("b",{text:"Import from Planning Center"}),$("small",{text:"read only"}),
   $("button",{style:"margin-left:auto",onclick:()=>{pcList=null;pcMsg="";draw()}},"Close")));
  if(pcMsg)p.append($("div",{class:"none",text:pcMsg}));
- (pcList||[]).forEach(a=>p.append($("div",{class:"arr"},$("div",{},$("b",{text:a.name}),$("br"),
+ (pcList||[]).forEach(a=>p.append($("div",{class:"arr"},$("div",{},$("b",{text:S.title+" ["+a.name+"]"}),$("br"),
   $("small",{text:a.lines?`${a.lines} lines · ${a.sections.join(" / ")||"no section headings"}`:"no lyrics"})),
   a.lines?$("button",{onclick:()=>pcImport(a)},"Import"):"")));return p}
 function mark(){dirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";histSoon()}
@@ -1697,6 +1697,8 @@ function arrInit(){if(!arrs){arrs=JSON.parse(JSON.stringify((S.settings&&S.setti
 function allArrs(){return [defaultArr(),...arrs]}
 function curArr(){return allArrs()[arrSel]||null}
 function isRO(a){return !!(a&&(a.locked||a.default))}
+// shown as "Song Name [Arrangement]"; the song as downloaded is [Complete Multitracks]
+function arrLabel(a){return S.title+" ["+(a.default?"Complete Multitracks":a.name)+"]"}
 let arrHist=[],arrPos=-1;
 const arrSnap=()=>JSON.stringify({arrs,arrSel});
 function arrPush(){if(arrHist[arrPos]===arrSnap())return;arrHist=arrHist.slice(0,arrPos+1);arrHist.push(arrSnap());if(arrHist.length>200)arrHist.shift();arrPos=arrHist.length-1}
@@ -1725,7 +1727,7 @@ async function loadPcSeqs(){pcSeqs=[];pcSeqMsg="Looking in Planning Center…";d
  const r=await fetch("api/pc/sequences");const j=await r.json();if(!r.ok){pcSeqMsg=j.error;draw();return}
  pcSeqs=j;pcSeqMsg=j.length?"":"No arrangements with a sequence for this song in Planning Center.";draw()}
 async function buildArr(){const a=curArr();if(!a||!a.sequence.length)return;if(arrDirty&&!(await saveArrs()))return;
- arrBuild={msg:"Building "+a.name+"…"};draw();
+ arrBuild={msg:"Building "+arrLabel(a)+"…"};draw();
  try{const r=await fetch("api/arrangement/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a.default?{default:true}:a)});const j=await r.json();
   arrBuild=r.ok?{msg:j.message,log:j.log,ok:true}:{msg:j.error,ok:false}}catch(e){arrBuild={msg:"Build failed: "+e.message,ok:false}}
  S=await (await fetch("api/song")).json();draw()}
@@ -1812,13 +1814,13 @@ function drawArrange(m){arrInit();arrRelayout();
  const side=$("div",{class:"card arrside"},$("div",{class:"cardhead"},$("h3",{text:"Arrangements"})));
  const list=$("div",{class:"arrlist"});
  allArrs().forEach((a,i)=>list.append($("div",{class:"arritem"+(i===arrSel?" on":""),onclick:()=>{if(i===arrSel)return;arrSel=i;setSel([]);arrBuild=null;draw()}},
-  $("span",{text:(isRO(a)?"🔒 ":"")+(a.default?S.title+" Complete Multitracks":a.name),title:a.default?a.name:""}),$("small",{text:a.default?"the whole song, as downloaded":a.sequence.length+" sections"}))));
+  $("span",{text:(isRO(a)?"🔒 ":"")+arrLabel(a),title:a.default?a.name:""}),$("small",{text:a.default?"the whole song, as downloaded":a.sequence.length+" sections"}))));
  list.append($("button",{class:"addarr",onclick:()=>addArr({name:uniqueName("New arrangement"),sequence:[],locked:false})},"+ New custom arrangement"));
  side.append(list,$("h4",{text:"Planning Center"}));
  const pcl=$("div",{class:"arrlist"});
  if(pcSeqs===null)pcl.append($("button",{onclick:loadPcSeqs,title:"Read this song's arrangements from Planning Center (read only)"},"Import from Planning Center…"));
  else{if(pcSeqMsg)pcl.append($("small",{class:"lbl",text:pcSeqMsg}));
-  pcSeqs.forEach(p=>pcl.append($("div",{class:"arritem pc",title:p.sequence.join(" · ")},$("span",{text:p.name}),
+  pcSeqs.forEach(p=>pcl.append($("div",{class:"arritem pc",title:p.sequence.join(" · ")},$("span",{text:S.title+" ["+p.name+"]"}),
    $("button",{class:"mini",title:"Add this arrangement here (Planning Center isn't changed)",onclick:()=>{
     const have=arrs.findIndex(a=>a.name.toLowerCase()===p.name.toLowerCase());
     if(have>=0){if(arrs[have].locked){alert("“"+arrs[have].name+"” is read only. Unlock it to replace it, or duplicate it first.");return}

@@ -950,7 +950,7 @@ def test_app_library_entries(tmp_path):
     s = lib["songs"][0]
     assert s["files"]["stems"] == 1 and s["files"]["online"] == 0
     assert s["setup"] == {"state": "todo", "text": "Lyrics not started", "tab": "lyrics"}
-    assert [a["label"] for a in s["arrangements"]] == [s["title"] + " Complete Multitracks"]
+    assert [a["label"] for a in s["arrangements"]] == [s["title"] + " [Complete Multitracks]"]
 
     tb = song / "Tracks Builder"
     tb.mkdir()
@@ -962,7 +962,7 @@ def test_app_library_entries(tmp_path):
     s = app.song_entry(song)
     assert s["setup"]["state"] == "done"
     assert [(a["label"], a["locked"], a["build"]) for a in s["arrangements"]] == \
-        [("Center Complete Multitracks", True, "Center v3.als"), ("Short", True, "Center - Short v1.als")]
+        [("Center [Complete Multitracks]", True, "Center v3.als"), ("Center [Short]", True, "Center - Short v1.als")]
 
 
 def test_app_library_folders(tmp_path):

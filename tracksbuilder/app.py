@@ -199,9 +199,18 @@ def newest_build(folder: Path, label: str):
     return best
 
 
+WHOLE = "Complete Multitracks"      # the song as imported: the MultiTracks download in its own order
+OLD_WHOLE = ("Straight through",)
+
+
+def arrangement_label(title: str, name: str) -> str:
+    """How an arrangement is shown everywhere: 'Center [Short]', 'Center [Complete Multitracks]'."""
+    whole = not name or name in OLD_WHOLE or name == WHOLE or name.endswith(" " + WHOLE)
+    return f"{title} [{WHOLE if whole else name}]"
+
+
 def complete_name(title: str) -> str:
-    """What the song as imported (the MultiTracks download in its own order) is called."""
-    return f"{title} Complete Multitracks"
+    return arrangement_label(title, WHOLE)
 
 
 def saved_arrangements(folder: Path) -> list:
@@ -232,7 +241,7 @@ def arrangements(folder: Path, title: str) -> list:
     """The song as imported (always read only), then the arrangements saved with it."""
     saved = si.load_settings(folder).get("arrangements") or []
     out = [{"name": folder.name, "label": complete_name(title), "default": True, "locked": True, "sections": None}]
-    out += [{"name": a.get("name", ""), "label": a.get("name", ""), "default": False,
+    out += [{"name": a.get("name", ""), "label": arrangement_label(title, a.get("name", "")), "default": False,
              "locked": bool(a.get("locked")), "sections": len(a.get("sequence") or [])}
             for a in saved if isinstance(a, dict)]
     for a in out:
@@ -551,11 +560,11 @@ def saved_services(root: Path) -> list:
                     continue
                 ov = (state.get("songs") or {}).get(i.id) or {}
                 try:
-                    find_song_folder(root / "Library", i.title)
+                    name = folder_parts(find_song_folder(root / "Library", i.title).name)["title"] or i.title
                     have = True
                 except LookupError:
-                    have = False
-                songs.append({"title": i.title, "arrangement": (ov.get("arrangement") or {}).get("name", i.arrangement),
+                    name, have = i.title, False
+                songs.append({"title": i.title, "song_name": name, "arrangement": (ov.get("arrangement") or {}).get("name", i.arrangement),
                               "key": ov.get("key") or i.key, "in_library": have})
             try:
                 history = [json.loads(x) for x in (d / "history.jsonl").read_text(encoding="utf-8").splitlines()[-15:]]
@@ -731,7 +740,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
                 mine = saved_arrangements(f)
                 saved = [a["name"] for a in mine]
                 row.update(folder=fid, library_key=info["key"], library_bpm=info["bpm"],
-                           library_arrangements=mine, complete_name=complete_name(info.get("title") or it.title),
+                           library_arrangements=mine, song_name=info.get("title") or it.title,
                            files=local_files(f), lyrics=lyrics, timed=timed,
                            saved_arrangement=it.arrangement in saved,
                            transpose=service.transpose_steps(info["key"], eff.key)
