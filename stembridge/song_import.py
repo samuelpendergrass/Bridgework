@@ -57,8 +57,10 @@ AUXES = [
     "Percussion", "Drum Pad", "Bass Synth", "Lead Electric", "Rhythm Electric", "Piano",
     "Lead Keys", "Pad Keys", "Strings / Organ", "Background Vocals", "Click", "Guide",
 ]
-# older names still found in saved song settings
-AUX_ALIASES = {"Strings": "Strings / Organ"}
+# older names still found in saved song settings (and names changed in Settings > Stems)
+BUILTIN_ALIASES = {"Strings": "Strings / Organ"}
+AUX_ALIASES = dict(BUILTIN_ALIASES)
+MAX_AUXES = 12      # Live allows twelve return tracks
 
 
 def canon_aux(aux) -> Optional[str]:
@@ -68,6 +70,7 @@ def canon_aux(aux) -> Optional[str]:
 
 # Stem name rules, first match wins. None = keep the track, don't route it.
 # "check" marks parts that are often arranged differently song to song.
+# (Settings > Stems can change both lists; configure() puts the saved ones in place.)
 RULES: List[Tuple[str, Optional[str], bool]] = [
     (r"click", "Click", False),
     (r"guide|cues?$", "Guide", False),
@@ -85,6 +88,61 @@ RULES: List[Tuple[str, Optional[str], bool]] = [
     (r"bgv|vocal|vox|choir|harm|alto|tenor|soprano", "Background Vocals", False),
     (r"key|synth|pad|organ", "Pad Keys", True),
 ]
+
+DEFAULT_AUXES = list(AUXES)
+DEFAULT_RULES = list(RULES)
+
+
+def clean_auxes(raw) -> List[str]:
+    """The aux names from Settings: trimmed, no blanks or repeats, at most what Live allows."""
+    names = []
+    for a in raw or []:
+        n = re.sub(r"\s+", " ", str(a or "")).strip()[:40]
+        if not n:
+            raise ValueError("Every Aux Return needs a name.")
+        if n.lower() in (x.lower() for x in names):
+            raise ValueError(f"Two Aux Returns are called {n!r}.")
+        names.append(n)
+    if not names:
+        raise ValueError("Keep at least one Aux Return.")
+    if len(names) > MAX_AUXES:
+        raise ValueError(f"Live allows {MAX_AUXES} return tracks, so there can be at most {MAX_AUXES} Aux Returns.")
+    return names
+
+
+def clean_rules(raw, auxes: List[str]) -> List[Tuple[str, Optional[str], bool]]:
+    rules = []
+    for r in raw or []:
+        pat = str(r.get("pattern") or "").strip()
+        aux = r.get("aux") or None
+        if not pat:
+            raise ValueError("A stem rule has nothing to match. Fill it in or remove it.")
+        try:
+            re.compile(pat)
+        except re.error as e:
+            raise ValueError(f"The stem rule {pat!r} isn't a valid pattern ({e}).")
+        if aux is not None and aux not in auxes:
+            raise ValueError(f"The stem rule {pat!r} goes to {aux!r}, which isn't an Aux Return.")
+        rules.append((pat, aux, bool(r.get("check"))))
+    return rules
+
+
+def configure(cfg: dict) -> None:
+    """Use the Aux Returns and stem rules saved in Config/settings.json (the built-in ones if none)."""
+    try:
+        auxes = clean_auxes(cfg.get("auxes")) if cfg.get("auxes") else list(DEFAULT_AUXES)
+    except ValueError:
+        auxes = list(DEFAULT_AUXES)
+    try:
+        rules = clean_rules(cfg.get("stem_rules"), auxes) if cfg.get("stem_rules") else list(DEFAULT_RULES)
+    except ValueError:
+        rules = list(DEFAULT_RULES)
+    AUXES[:] = auxes
+    RULES[:] = rules
+    AUX_ALIASES.clear()
+    AUX_ALIASES.update(BUILTIN_ALIASES)
+    AUX_ALIASES.update({k: v for k, v in (cfg.get("aux_aliases") or {}).items() if isinstance(v, str)})
+
 
 # Live's warp modes: 0 Beats, 1 Tones, 2 Texture, 3 Re-Pitch, 4 Complex, 6 Complex Pro
 WARP_MODE = 6  # Complex Pro
@@ -544,7 +602,55 @@ def _midi_clip(name: str, start: float, end: float, clip_id: int, color: Optiona
     return c
 
 
-def _rename_returns(xml: str) -> str:
+_SEND = re.compile(r'\s*<TrackSendHolder Id="(\d+)">.*?</TrackSendHolder>', re.S)
+
+
+def _fit_returns(xml: str, ids: "_Ids") -> str:
+    """Make the template have one return track per Aux Return: drop the last ones, or copy the
+    last one. Every track has a send for each return, so those follow."""
+    want = len(AUXES)
+    rets = [t for t in als.tracks(xml) if t.kind == "ReturnTrack"]
+    have = len(rets)
+    if not rets or have == want:
+        return xml
+    if have > want:
+        for t in reversed(rets[want:]):
+            rest = xml[t.end:]
+            xml = xml[:t.start] + rest[len(rest) - len(rest.lstrip()):]
+        return _SEND.sub(lambda m: "" if int(m.group(1)) >= want else m.group(0), xml)
+    last = rets[-1]
+    copies = ""
+    for _ in range(have, want):
+        copies += "\n\t\t\t" + _set_track_id(ids.renumber(last.body(xml)), ids.track())
+    xml = xml[:last.end] + copies + xml[last.end:]
+    return _match_sends(xml, ids)
+
+
+def _match_sends(xml: str, ids: "_Ids") -> str:
+    """Every track gets exactly one send per Aux Return (tracks made from the skeletons start with
+    the template's twelve)."""
+    want = len(AUXES)
+    for t in reversed(list(als.tracks(xml))):
+        body = t.body(xml)
+        holders = list(_SEND.finditer(body))
+        if not holders or len(holders) == want:
+            continue
+        if len(holders) > want:
+            body = _SEND.sub(lambda m: "" if int(m.group(1)) >= want else m.group(0), body)
+        else:
+            tail, extra = holders[-1], ""
+            for k in range(len(holders), want):
+                h = ids.renumber(tail.group(0))
+                h = re.sub(r'(<TrackSendHolder Id=")\d+', rf"\g<1>{k}", h, count=1)
+                extra += re.sub(r'(<Send>\s*<LomId Value="0" />\s*<Manual Value=")[^"]*(")', rf"\g<1>{SEND_OFF}\2", h, count=1)
+            body = body[:tail.end()] + extra + body[tail.end():]
+        xml = xml[:t.start] + body + xml[t.end:]
+    return xml
+
+
+def _rename_returns(xml: str, ids: "_Ids" = None) -> str:
+    if ids is not None:
+        xml = _fit_returns(xml, ids)
     returns = [t for t in als.tracks(xml) if t.kind == "ReturnTrack"]
     if len(returns) != len(AUXES):
         raise ValueError(f"template has {len(returns)} return tracks; expected {len(AUXES)}")
@@ -582,7 +688,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
     regions = audio_regions(placements)
     xml = use_template(als.read_als(template))
     ids = _Ids(xml)
-    xml = _rename_returns(xml)
+    xml = _rename_returns(xml, ids)
     xml = _set_tempo(xml, song.bpm, song.numerator)
     xml = re.sub(r"<Locators>\s*<Locators>.*?</Locators>\s*</Locators>",
                  "<Locators>\n\t\t\t<Locators />\n\t\t</Locators>", xml, count=1, flags=re.S)
@@ -685,7 +791,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
             parts.append(body)
 
     xml = xml[:insert_at] + "\n\t\t\t".join(parts) + "\n\t\t\t" + xml[insert_at:]
-    return ids.finish(xml)
+    return ids.finish(_match_sends(xml, ids))
 
 
 def audio_info(path: Path):

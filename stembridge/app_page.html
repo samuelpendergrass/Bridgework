@@ -312,7 +312,7 @@ let view="library", L=null, libErr="", sel=recall("tb.app.sel",null), selArr=0, 
 let ed={folder:null,src:""}, pickOpen=false, pickQ="";
 const ALLFOLDED=()=>({prod:true,trig:true,core:true,stems:true});
 let SV={arrs:{},closed:ALLFOLDED(),types:null,err:"",signedOut:false,st:recall("tb.app.st",""),plan:recall("tb.app.plan",""),P:null,loading:false,building:false,result:null,gap:null,lyrics:null};
-let SET=null, setTab="general", setMsg="";
+let SET=null, setTab="library", setMsg="";
 let pollT=null;
 
 // ---- routing ----------------------------------------------------------------------
@@ -322,7 +322,7 @@ function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=p
  view=["library","editor","services","settings"].includes(v)?v:"library";
  if(view==="editor"&&parts[1]){const f=decodeURIComponent(parts[1]);if(f!==ed.folder)loadEditor(f)}
  if(view==="editor"&&!parts[1]&&!ed.folder&&sel)loadEditor(sel);
- if(view==="settings"&&parts[1])setTab=parts[1];
+ if(view==="settings"&&parts[1])setTab=OLD_TABS[parts[1]]||parts[1];
  render()}
 window.addEventListener("hashchange",route);
 function quietEditor(){try{const w=document.getElementById("ed").contentWindow;w.stop&&w.stop();w.stopSolo&&w.stopSolo();w.ctStop&&w.ctStop(true)}catch(e){}}
@@ -365,7 +365,7 @@ function renderNav(){const n=document.getElementById("nav");n.innerHTML="";
  if(L&&L.songs.length){const s=L.songs,local=s.filter(x=>!x.files.online).length,online=s.filter(x=>x.files.online).length,dl=s.filter(x=>x.downloading).length;
   r.append(h("div",{class:"chip",title:"Songs in the library, by whether their files are on this Mac"},svg(ICON.cloud,16),h("span",{text:"Google Drive"}),
    h("span",{class:"green",text:"● "+local+" on this Mac"}),dl?h("span",{class:"blue",text:"↓ "+dl+" downloading"}):"",online-dl>0?h("span",{class:"amber",text:"☁ "+(online-dl)+" online only"}):""))}
- if(UPD&&UPD.update&&view!=="settings")r.append(h("button",{class:"btn small warn",title:"Version "+UPD.latest+" is ready. See what's new in Settings.",onclick:()=>go("settings","about")},"Update available"));
+ if(UPD&&UPD.update&&view!=="settings")r.append(h("button",{class:"btn small warn",title:"Version "+UPD.latest+" is ready. See what's new in Settings.",onclick:()=>go("settings","updates")},"Update available"));
  if(view==="library")r.append(h("button",{class:"btn primary",onclick:importDialog},svg(ICON.plus,16),"Import song"));
  r.append(h("button",{class:"btn gear"+(view==="settings"?" on":""),"aria-label":"Settings",title:"Settings","aria-current":view==="settings"?"page":null,onclick:()=>go("settings",setTab)},svg(ICON.gear,20)))}
 
@@ -699,7 +699,7 @@ function servicesView(){
  const P=SV.P;
  if(SV.loading||!P){wrap.append(h("p",{class:"empty",text:SV.loading?"Opening the service…":SV.plan?"":"Open a saved service, or choose a plan from Planning Center."}));return wrap}
  if(!SV.sel){const i=P.items.findIndex(r=>r.song);SV.sel=i>=0?"r"+i:"r0"}
- if(P.newer)wrap.append(h("div",{class:"warnbox",role:"status",text:"This service was saved by a newer version of StemBridge, so this Mac can show it but won't save changes or build it. Update this Mac (Settings > About & updates)."}));
+ if(P.newer)wrap.append(h("div",{class:"warnbox",role:"status",text:"This service was saved by a newer version of StemBridge, so this Mac can show it but won't save changes or build it. Update this Mac (Settings > Updates)."}));
  wrap.append(h("div",{class:"svbody"},serviceRail(P),h("main",{class:"svmain"},previewCard(P),inspector(P))));
  return wrap}
 
@@ -1047,7 +1047,8 @@ async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.
 
 // ---- settings ---------------------------------------------------------------------
 const TAGLINE="Organize stems. Map lyrics. Build worship sets. Easy mode.";
-const SECTIONS=[["profile","Profile"],["general","Library & folders"],["pc","Planning Center"],["services","Service defaults"],["production","Production tracks"],["auxes","Auxes & stem rules"],["midi","MIDI & ProPresenter"],["template","Live template"],["about","About & updates"]];
+const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["pc","Planning Center"],["services","Service defaults"],["production","Production tracks"],["propresenter","ProPresenter"],["template","Live template"],["about","About"],["updates","Updates"]];
+const OLD_TABS={general:"library",auxes:"stems",midi:"propresenter"};
 let UPD=null,updChecking=false,updChecked=null,UPG=null;
 async function loadUpdate(){if(updChecking)return;updChecking=true;if(UPD&&view==="settings")render();try{UPD=await api("/api/app/update")}catch(e){UPD={error:e.message}}updChecking=false;updChecked=new Date();if(view==="settings")render();else renderNav()}
 const mb=n=>(n/1048576).toFixed(1);
@@ -1073,8 +1074,13 @@ function updateCard(){const ch=UPD.changes||[],many=ch.length>1;
   UPD.packaged?h("div",{class:"optrow",style:"margin-top:12px"},h("button",{class:"btn primary",onclick:startUpdate},"Update to "+UPD.latest)):"")}
 async function quitApp(){if(!confirm("Quit StemBridge? It keeps running in the background until you do."))return;
  try{await api("/api/app/quit",{})}catch(e){}document.body.textContent="StemBridge has quit. You can close this tab."}
-function aboutSection(sec,m){
- if(!UPD){loadUpdate();return [sec("abt-h","About & updates","",h("p",{class:"empty",text:"Checking for updates…"}))]}
+function aboutSection(sec,m,which){
+ if(!UPD){loadUpdate();return [sec("abt-h",which==="about"?"About":"Updates","",h("p",{class:"empty",text:"Checking for updates…"}))]}
+ if(which==="about")return [sec("abt-h","About","",h("div",{class:"form"},h("div",{class:"full",style:"font-weight:600",text:"StemBridge: "+TAGLINE}),
+  h("span",{class:"dim"},"Installed"),h("span",{text:"Version "+UPD.version+(UPD.packaged?"":" (running from source)")}),
+  h("span",{class:"dim"},"This Mac"),h("span",{text:SET.mac_name}),
+  h("span",{class:"dim"},"Settings on this Mac"),h("span",{class:"mono",text:SET.app_config}),
+  h("div",{class:"full ro-note"},"Updates are on the ",h("a",{href:"#settings/updates"},"Updates")," page.")))]
  const tok=h("input",{class:"in wide",id:"ghtok",type:"password",autocomplete:"off",spellcheck:"false"});
  const rows=[h("span",{class:"dim"},"Installed"),h("span",{text:"Version "+UPD.version+(UPD.packaged?"":" (running from source)")})];
  if(UPD.latest)rows.push(h("span",{class:"dim"},"Newest"),h("span",{class:UPD.update?"amber":"green",text:UPD.latest+(UPD.update?"  · update available":"  · up to date")}));
@@ -1094,8 +1100,46 @@ function aboutSection(sec,m){
   h("span",{}),h("div",{class:"optrow"},h("button",{class:"btn primary",onclick:async()=>{try{UPD=await api("/api/app/update/token",{token:tok.value,shared:true});tok.value="";updChecked=new Date();await loadSettings();setMsg="Saved for every Mac."}catch(e){setMsg=e.message}render()}},"Save for every Mac"),
    h("button",{class:"btn",onclick:async()=>{try{UPD=await api("/api/app/update/token",{token:tok.value});tok.value="";updChecked=new Date();setMsg="Saved on this Mac."}catch(e){setMsg=e.message}render()}},"Save on this Mac only")),
   h("div",{class:"full ro-note",text:(SET&&SET.github_shared?"A token is saved for every Mac (in Config on the shared drive). ":"")+"For every Mac, the token is kept in Config on the shared drive, so anyone with the drive can read it; it can only read this one repository. This Mac's own Keychain token, if any, is used first."})));
- return [sec("abt-h","About & updates","Updates only happen when you press Update",h("div",{class:"form"},h("div",{class:"full",style:"font-weight:600",text:"StemBridge: "+TAGLINE}),...rows)),tokenCard]}
+ return [sec("abt-h","Updates","Updates only happen when you press Update",h("div",{class:"form"},...rows)),tokenCard]}
 async function loadSettings(){try{SET=await api("/api/app/settings")}catch(e){setMsg=e.message}if(view==="settings"||view==="services")render()}
+let STM=null;     // the Aux Returns and stem rules being edited
+function stemsSettings(sec,save){
+ if(!STM)STM={auxes:SET.auxes.map(n=>({name:n,was:n})),rules:SET.rules.map(r=>({pattern:r.pattern,aux:r.aux||"",check:!!r.check})),test:""};
+ const names=()=>STM.auxes.map(a=>a.name).filter(Boolean);
+ const auxRows=STM.auxes.map((a,i)=>h("div",{class:"optrow",style:"margin-bottom:6px;flex-wrap:nowrap"},
+   h("span",{class:"dim",style:"width:24px;text-align:right",text:String(i+1)}),
+   h("input",{class:"in",id:"aux"+i,value:a.name,"aria-label":"Aux Return "+(i+1)+" name",maxlength:40,
+    oninput:e=>{const v=e.target.value;STM.rules.forEach(r=>{if(r.aux===a.name)r.aux=v});a.name=v},onchange:()=>render()}),
+   a.was&&a.was!==a.name?h("span",{class:"dim",text:"was "+a.was}):"",
+   h("button",{class:"btn small","aria-label":"Remove "+(a.name||"Aux Return"),title:"Remove",onclick:()=>{
+     const n=STM.rules.filter(r=>r.aux===a.name&&a.name).length;
+     if(n&&!confirm(n+" stem rule"+(n===1?"":"s")+" send stems to "+a.name+". They'll become Not routed. Remove it?"))return;
+     STM.rules.forEach(r=>{if(r.aux===a.name)r.aux=""});STM.auxes.splice(i,1);render()}},"✕")));
+ const opts=r=>[h("option",{value:"",selected:!r.aux,text:"Not routed"}),...names().map(n=>h("option",{value:n,selected:n===r.aux,text:n}))];
+ const hit=(()=>{const t=STM.test.trim();if(!t)return -1;return STM.rules.findIndex(r=>{try{return new RegExp(r.pattern,"i").test(t)}catch(e){return false}})})();
+ const rows=STM.rules.map((r,i)=>h("tr",{style:hit===i?"background:var(--hl,#4a90e220)":null},
+   h("td",{class:"dim",text:String(i+1)}),
+   h("td",{},h("input",{class:"in wide mono",value:r.pattern,"aria-label":"Rule "+(i+1)+" pattern",style:"font-size:13px",spellcheck:"false",oninput:e=>{r.pattern=e.target.value},onchange:()=>render()})),
+   h("td",{},h("select",{class:"in","aria-label":"Rule "+(i+1)+" goes to",onchange:e=>{r.aux=e.target.value;render()}},...opts(r))),
+   h("td",{},h("label",{class:"optrow",title:"Ask per song (lead or rhythm)"},h("input",{type:"checkbox",checked:r.check,onchange:e=>{r.check=e.target.checked}}),h("span",{class:"dim",text:"Check"}))),
+   h("td",{},h("div",{class:"optrow",style:"flex-wrap:nowrap"},
+    h("button",{class:"btn small","aria-label":"Move rule "+(i+1)+" up",disabled:i===0||null,onclick:()=>{STM.rules.splice(i-1,0,STM.rules.splice(i,1)[0]);render()}},"↑"),
+    h("button",{class:"btn small","aria-label":"Move rule "+(i+1)+" down",disabled:i===STM.rules.length-1||null,onclick:()=>{STM.rules.splice(i+1,0,STM.rules.splice(i,1)[0]);render()}},"↓"),
+    h("button",{class:"btn small","aria-label":"Remove rule "+(i+1),onclick:()=>{STM.rules.splice(i,1);render()}},"✕")))));
+ const test=h("input",{class:"in",id:"rtest",value:STM.test,placeholder:"e.g. Electric Guitar 2",oninput:e=>{STM.test=e.target.value;clearTimeout(STM.t);STM.t=setTimeout(()=>{render();const x=document.getElementById("rtest");if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250)}});
+ const found=hit>=0?"Rule "+(hit+1)+" matches"+(STM.rules[hit].aux?" and sends it to "+STM.rules[hit].aux:", so it isn't routed"):(STM.test.trim()?"No rule matches: not routed":"");
+ const payload=()=>({auxes:STM.auxes.map(a=>({name:a.name,was:a.was})),rules:STM.rules.map(r=>({pattern:r.pattern,aux:r.aux||null,check:r.check}))});
+ return [sec("aux-h","Aux Returns","The return tracks in every Live set, in order. Rename them or add and remove them",h("div",{},...auxRows,
+   h("div",{class:"optrow",style:"margin-top:8px"},STM.auxes.length<SET.max_auxes?h("button",{class:"btn",onclick:()=>{STM.auxes.push({name:"",was:""});render();const x=document.getElementById("aux"+(STM.auxes.length-1));if(x)x.focus()}},"Add Aux Return"):h("span",{class:"dim",text:"Live allows "+SET.max_auxes+" return tracks."})),
+   h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Each Aux Return becomes a return track, matched to the template's return tracks in order, so a return keeps the effects at its position. Remove from the end to leave the others as they are. Renamed returns keep working in songs that already use them."}))),
+  sec("rule-h","Stem rules","First match wins · stems with no aux stay in the set but aren't routed",h("div",{},
+   h("div",{class:"tablewrap"},h("table",{},h("thead",{},h("tr",{},...["","Stem name matches","Goes to","",""].map(t=>h("th",{text:t})))),h("tbody",{},...rows))),
+   h("div",{class:"optrow",style:"margin-top:8px"},h("button",{class:"btn",onclick:()=>{STM.rules.push({pattern:"",aux:"",check:false});render()}},"Add rule"),
+    h("button",{class:"btn",onclick:()=>{if(confirm("Put back the rules and Aux Returns StemBridge came with?")){save({auxes:SET.auxes_default.map(n=>({name:n,was:null})),rules:SET.rules_default,reset:true});STM=null}}},"Reset to built-in")),
+   h("div",{class:"optrow",style:"margin-top:12px"},h("label",{for:"rtest",class:"dim"},"Try a stem name"),test,h("span",{role:"status",class:hit>=0?"green":"dim",text:found})),
+   h("p",{class:"ro-note",style:"margin:12px 0 0",text:"Each rule is a pattern matched anywhere in the stem's name, ignoring capitals: separate words with |, and \\b means the start of a word (so \\bag\\b doesn't match “bag”). A stem's aux can also be changed per song in the Song editor (Stems & routing)."}))),
+  h("div",{class:"optrow"},h("button",{class:"btn primary",onclick:async()=>{await save(payload(),"Saved. New and rebuilt sets use these.");if(/^Saved/.test(setMsg))STM=null;render()}},"Save Aux Returns and rules"),
+   h("button",{class:"btn",onclick:()=>{STM=null;render()}},"Discard changes"))]}
 let PS=null;     // the production settings being edited: {video_tracks, trigger_tracks, ltc}
 const OUTS=[...Array(16)].map((_,i)=>(2*i+1)+"/"+(2*i+2)).concat([...Array(32)].map((_,i)=>String(i+1)));
 const MONO=[...Array(32)].map((_,i)=>String(i+1)).concat([...Array(16)].map((_,i)=>(2*i+1)+"/"+(2*i+2)));
@@ -1138,11 +1182,11 @@ function productionSettings(sec,save){const PR=SET.production,T=PR.template;
  return out}
 function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},h("p",{class:"empty",text:"Loading settings…"}))}
  const side=h("nav",{class:"side","aria-label":"Settings sections"},h("h1",{style:"margin:0 8px 10px;font-size:18px",text:"Settings"}),
-  ...SECTIONS.map(([k,l])=>h("button",{class:"navb"+(setTab===k?" on":""),onclick:()=>{setMsg="";go("settings",k)}},l)),
+  ...SECTIONS.map(([k,l])=>h("button",{class:"navb"+(setTab===k?" on":""),onclick:()=>{setMsg="";STM=null;go("settings",k)}},l)),
   SET.packaged?h("button",{class:"btn primary",style:"margin-top:auto;width:100%;padding:12px 14px",onclick:quitApp},"Quit StemBridge"):"",
   h("div",{class:"foot",style:SET.packaged?"margin-top:8px":null,text:"Saved on this Mac in "+SET.app_config}));
  const m=h("main",{class:"center",style:"max-width:1100px"});
- if(SET.newer)m.append(h("div",{class:"warnbox",role:"status",text:"The shared settings (Config/settings.json) were saved by a newer version of StemBridge, so this Mac won't change them. Update this Mac (About & updates)."}));
+ if(SET.newer)m.append(h("div",{class:"warnbox",role:"status",text:"The shared settings (Config/settings.json) were saved by a newer version of StemBridge, so this Mac won't change them. Update this Mac (Settings > Updates)."}));
  if(setMsg)m.append(h("div",{class:/^Saved|^Signed/.test(setMsg)?"okbox":"errbox",text:setMsg}));
  const sec=(id,title,sub,...body)=>h("section",{class:"card","aria-labelledby":id},h("div",{class:"cardhead"},h("h2",{id,style:"font-size:16px",text:title}),sub?h("span",{class:"dim",text:sub}):""),h("div",{class:"cardbody"},...body));
  const save=async(body,msg)=>{try{SET=await api("/api/app/settings",body);setMsg=msg||"Saved.";if(body.root){L=null;ed.folder=null;loadLibrary(true)}}catch(e){setMsg=e.message}render()};
@@ -1158,8 +1202,8 @@ function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},
    P.registered?h("div",{class:"full ro-note",text:"Sign in with your own Planning Center account: StemBridge sees what you can see in Services, read only. Your sign-in stays in this Mac's Keychain; sign out before someone else uses this Mac."})
     :h("div",{class:"full ro-note"},"Signing in with your own Planning Center account needs your church's Planning Center app set up once. See ",h("a",{href:"#settings/pc"},"Planning Center"),"."),
    h("div",{class:"full ro-note",text:"Your name is shown to others while you have a song open, so they know who to ask. A song open on another Mac is read only here; use Ask to edit."}))))}
- if(setTab==="general"){const root=h("input",{class:"in wide mono",id:"root",value:SET.root});
-  m.append(sec("gen-h","Library & folders","Where the songs, services and template live",h("div",{class:"form"},
+ if(setTab==="library"){const root=h("input",{class:"in wide mono",id:"root",value:SET.root});
+  m.append(sec("gen-h","Library","Where the songs, services and template live",h("div",{class:"form"},
    h("label",{for:"root",class:"dim"},"Tracks folder"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},root,h("button",{class:"btn primary",onclick:()=>save({root:root.value},"Saved. The library now reads from "+root.value+".")},"Save")),
    h("span",{class:"dim"},"Library"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.library}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Library"})},"Show")),
    h("span",{class:"dim"},"Services"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.services}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Services"})},"Show")),
@@ -1170,7 +1214,7 @@ function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},
    h("div",{class:"full ro-note",text:"Nothing is deleted or overwritten. Update StemBridge on every Mac first: an older version looks for Template next to Library. Services in Old keep working in Live only if you rebuild them, because their file paths point one folder up."}),
    h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:async()=>{try{const r=await api("/api/app/migrate",{});SET=r.settings;setMsg="Saved. Moved "+r.moved+" item"+(r.moved===1?"":"s")+"."}catch(e){setMsg=e.message}render()}},"Move them now")))));
  }
- if(setTab==="about")m.append(...aboutSection(sec,m));
+ if(setTab==="about"||setTab==="updates")m.append(...aboutSection(sec,m,setTab));
  if(setTab==="pc"){const P=SET.pc,cid=h("input",{class:"in wide mono",id:"pccid",autocomplete:"off",spellcheck:"false",value:P.client_id||""}),
    csec=h("input",{class:"in wide",id:"pccsec",type:"password",autocomplete:"off",placeholder:P.registered?"Saved (paste to replace)":""});
   const id=h("input",{class:"in wide",id:"pcid",autocomplete:"off",spellcheck:"false"}),secret=h("input",{class:"in wide",id:"pcsecret",type:"password",autocomplete:"off"});
@@ -1194,17 +1238,15 @@ function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},
    h("label",{for:"dgap",class:"dim"},"Time between songs"),h("div",{},gap),h("label",{for:"dlyr",class:"dim"},"Active lyrics track"),h("div",{},lyr),
    h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,lyrics:lyr.value})}},"Save")))))}
  if(setTab==="production")m.append(...productionSettings(sec,save));
- if(setTab==="auxes"){m.append(sec("aux-h","Auxes","Return tracks in every Live set, in order",h("div",{},...SET.auxes.map((a,i)=>h("span",{class:"pill",text:(i+1)+" · "+a})))),
-  sec("rule-h","Stem rules","First match wins · stems with no aux stay in the set but aren't routed",h("div",{class:"tablewrap"},h("table",{},h("thead",{},h("tr",{},...["Stem name matches","Goes to",""].map(t=>h("th",{text:t})))),
-   h("tbody",{},...SET.rules.map(r=>h("tr",{},h("td",{class:"mono",style:"font-size:13px",text:r.pattern.replace(/\\b/g,"").replace(/\|/g," · ")}),h("td",{},r.aux?h("span",{class:"pill g",text:r.aux}):h("span",{class:"dim",text:r.pattern==="reference"?"Not routed":"Not routed (played live)"})),
-    h("td",{class:"dim",style:"font-size:12px",text:r.check?"Check per song (lead or rhythm)":""})))))),
-   h("p",{class:"ro-note",style:"margin:12px 0 0",text:"A stem's aux can be changed per song in the Song editor (Stems & routing). Editing these rules here comes later; they're set in the code for now."})))}
- if(setTab==="midi"){const pp=h("input",{class:"in wide mono",id:"pplib",value:SET.propresenter_library,placeholder:SET.propresenter_default});
-  m.append(sec("midi-h","MIDI & ProPresenter","How the Live set drives ProPresenter",h("div",{class:"form"},
-   h("span",{class:"dim"},"Slide cue note"),h("span",{class:"mono",text:SET.midi.slide+"  (velocity = slide number in the song's arrangement)"}),
-   h("span",{class:"dim"},"Playlist item note"),h("span",{class:"mono",text:SET.midi.item+"  (velocity = item number in the playlist)"}),
-   h("label",{for:"pplib",class:"dim"},"ProPresenter library"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},pp,h("button",{class:"btn primary",onclick:()=>save({propresenter_library:pp.value})},"Save")),
-   h("div",{class:"full ro-note",text:"The library folder the .proplaylist points at. Leave it empty for ProPresenter's default ("+decodeURIComponent(SET.propresenter_default.replace("file://",""))+")."}))))}
+ if(setTab==="stems")m.append(...stemsSettings(sec,save));
+ if(setTab==="propresenter"){const pp=h("input",{class:"in wide mono",id:"pplib",value:SET.propresenter_library,placeholder:SET.propresenter_default}),
+   ns=h("input",{class:"in",id:"nslide",type:"number",min:0,max:127,value:SET.midi.slide,style:"width:90px"}),ni=h("input",{class:"in",id:"nitem",type:"number",min:0,max:127,value:SET.midi.item,style:"width:90px"});
+  m.append(sec("midi-h","ProPresenter","How the Live set drives ProPresenter",h("div",{class:"form"},
+   h("label",{for:"nslide",class:"dim"},"Slide cue note"),h("div",{class:"optrow"},ns,h("span",{class:"dim",text:"velocity = slide number in the song's arrangement"})),
+   h("label",{for:"nitem",class:"dim"},"Playlist item note"),h("div",{class:"optrow"},ni,h("span",{class:"dim",text:"velocity = item number in the playlist"})),
+   h("label",{for:"pplib",class:"dim"},"ProPresenter library"),pp,
+   h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:()=>save({midi:{slide:ns.value,item:ni.value},propresenter_library:pp.value})},"Save")),
+   h("div",{class:"full ro-note",text:"MIDI notes are numbers 0 to 127 (Live shows 60 as C3). They apply to sets built from now on; change the same notes in ProPresenter's MIDI settings so the two match. The library is the folder the .proplaylist points at. Leave it empty for ProPresenter's default ("+decodeURIComponent(SET.propresenter_default.replace("file://",""))+")."}))))}
  if(setTab==="template"){m.append(sec("tpl-h","Live template","Every song and service set is built from it",h("div",{class:"form"},
    h("span",{class:"dim"},"Template"),h("span",{class:"mono",text:SET.template.path}),
    h("span",{class:"dim"},"Status"),SET.template.exists?h("span",{class:"green",text:"● Found"}):h("span",{class:"red",text:"✕ Missing: builds won't work until Config/Template/Template.als is there"}),

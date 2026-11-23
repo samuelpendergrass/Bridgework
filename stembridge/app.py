@@ -40,6 +40,7 @@ from . import service
 from . import production
 from . import updater
 from . import song_import as si
+from . import song_lyrics
 
 AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
 
@@ -939,6 +940,57 @@ def production_payload(root: Path) -> dict:
             "pad_default": production.default_pad(tinfo["pads"]), "fps_default": production.DEFAULT_FPS}
 
 
+_APPLIED: dict = {}
+
+
+def apply_shared(root: Path, force: bool = False) -> None:
+    """Put the shared settings that shape builds (Aux Returns, stem rules, MIDI notes) in place."""
+    try:
+        stamp = (str(root), paths.settings_path(root).stat().st_mtime_ns)
+    except OSError:
+        stamp = (str(root), 0)
+    if not force and _APPLIED.get("stamp") == stamp:
+        return
+    _APPLIED["stamp"] = stamp
+    cfg = paths.read_settings(root)
+    si.configure(cfg)
+    notes = cfg.get("midi") if isinstance(cfg.get("midi"), dict) else {}
+    for k, d in (("slide", 19), ("item", 18)):
+        v = notes.get(k)
+        song_lyrics.NOTES[k] = v if isinstance(v, int) and 0 <= v <= 127 else d
+
+
+def clean_midi(raw) -> dict:
+    out = {}
+    for k, label in (("slide", "slide cue"), ("item", "playlist item")):
+        try:
+            v = int(str(raw.get(k)).strip())
+        except (TypeError, ValueError):
+            raise ValueError(f"The {label} note must be a number from 0 to 127.")
+        if not 0 <= v <= 127:
+            raise ValueError(f"The {label} note must be a number from 0 to 127.")
+        out[k] = v
+    if out["slide"] == out["item"]:
+        raise ValueError("The slide cue and playlist item notes must be different.")
+    return out
+
+
+def clean_auxes_setting(raw, rules, old: list, aliases: dict):
+    """Aux Returns from Settings: [{name, was}]. Renamed ones keep working in saved songs
+    through aliases from the old name."""
+    names = si.clean_auxes([a.get("name") for a in raw])
+    new_aliases = {k: v for k, v in aliases.items()}
+    for a, n in zip(raw, names):
+        was = str(a.get("was") or "")
+        if was and was != n:
+            new_aliases[was] = n
+            for k, v in list(new_aliases.items()):
+                if v == was:
+                    new_aliases[k] = n
+    new_aliases = {k: v for k, v in new_aliases.items() if k not in names and v in names and k != v}
+    return names, new_aliases, si.clean_rules(rules, names)
+
+
 def shared_setting(root: Path, key: str, default):
     """A setting every Mac shares (Config/settings.json), else this Mac's old copy, else the default."""
     cfg = paths.read_settings(root)
@@ -983,6 +1035,7 @@ OAUTH_STATES: dict = {}     # sign-in in progress: state -> (when, where to send
 
 
 def settings_payload(root: Path, port: int = 8760) -> dict:
+    apply_shared(root)
     cfg = load_config()
     template = paths.template_als(root)
     todo = paths.migration_plan(root)
@@ -993,9 +1046,10 @@ def settings_payload(root: Path, port: int = 8760) -> dict:
             "propresenter_library": cfg.get("propresenter_library") or "",
             "propresenter_default": default_propresenter(),
             "gap": float(shared_setting(root, "gap", service.GAP_BARS)), "lyrics": shared_setting(root, "lyrics", "1 Line"),
-            "auxes": si.AUXES,
+            "auxes": si.AUXES, "max_auxes": si.MAX_AUXES, "auxes_default": si.DEFAULT_AUXES,
+            "rules_default": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.DEFAULT_RULES],
             "rules": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.RULES],
-            "midi": {"slide": 19, "item": 18},
+            "midi": dict(song_lyrics.NOTES),
             "pc": pc_status(root, port), "mac": sys.platform == "darwin",
             "github_shared": bool(shared_setting(root, "github_token", "")),
             "person": cfg.get("person") or "", "user": getpass.getuser(), "mac_name": shared.whoami("-")["mac"],
@@ -1009,6 +1063,7 @@ def make_handler(state: dict):
     editors: dict = {}
 
     def root() -> Path:
+        apply_shared(state["root"])
         return state["root"]
 
     # the church's Planning Center app and the shared GitHub token come from Config (every Mac)
@@ -1295,6 +1350,22 @@ def make_handler(state: dict):
                         shared_cfg["gap"] = max(-8.0, min(16.0, float(body["gap"])))
                     if body.get("lyrics") in ("1 Line", "2 Line"):
                         shared_cfg["lyrics"] = body["lyrics"]
+                    if body.get("reset"):
+                        for k in ("auxes", "aux_aliases", "stem_rules"):
+                            shared_cfg.pop(k, None)
+                    elif "auxes" in body:
+                        old_aliases = dict(shared_cfg.get("aux_aliases") or {})
+                        names, aliases, rules = clean_auxes_setting(
+                            list(body["auxes"]), body.get("rules", [{"pattern": p, "aux": a, "check": c} for p, a, c in si.RULES]),
+                            list(si.AUXES), old_aliases)
+                        shared_cfg["auxes"] = names
+                        shared_cfg["aux_aliases"] = aliases
+                        shared_cfg["stem_rules"] = [{"pattern": p, "aux": a, "check": c} for p, a, c in rules]
+                    elif "rules" in body:
+                        shared_cfg["stem_rules"] = [{"pattern": p, "aux": a, "check": c}
+                                                    for p, a, c in si.clean_rules(body["rules"], list(si.AUXES))]
+                    if isinstance(body.get("midi"), dict):
+                        shared_cfg["midi"] = clean_midi(body["midi"])
                     if "video_tracks" in body:
                         shared_cfg["video_tracks"] = clean_video_tracks(body["video_tracks"])
                     if "trigger_tracks" in body:
@@ -1307,6 +1378,7 @@ def make_handler(state: dict):
                     if "person" in body:
                         cfg["person"] = re.sub(r"\s+", " ", str(body["person"] or "")).strip()[:40]
                     save_config(cfg)
+                    apply_shared(root(), force=True)
                     return self._send(200, settings_payload(root(), self.server.server_address[1]))
                 if path == "/api/pc/logout":
                     pc.clear_oauth()
