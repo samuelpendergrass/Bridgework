@@ -312,7 +312,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
     notes = notes if notes is not None else []
     xml = si.use_template(als.read_als(template))
     ids = si._Ids(xml)
-    xml = si._rename_returns(xml)
+    xml = si._rename_returns(xml, ids)
     xml = si._set_tempo(xml, layout.tempo[0][1] if layout.tempo else 120, 4)
     xml = _set_tempo_steps(xml, layout.tempo) if layout.tempo else xml
     xml = _set_locators(xml, layout.locators)
@@ -412,7 +412,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         item_clips = []
         for k, (t, pos, title) in enumerate(layout.items):
             e = layout.items[k + 1][0] if k + 1 < len(layout.items) else t + BAR
-            item_clips.append(song_lyrics.note_clip(t, max(e, t + 0.25), f"{pos} {title}", 18, pos, k))
+            item_clips.append(song_lyrics.note_clip(t, max(e, t + 0.25), f"{pos} {title}", song_lyrics.NOTES["item"], pos, k))
         parts.append(si._insert_arranger_clips(items, "\n".join(item_clips)) if item_clips else items)
 
         # one lyrics track for the service; each song's cues number from 1 in its own presentation
@@ -443,7 +443,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
     block = "\n\t\t\t".join(parts) + "\n\t\t\t"
     for a, b, text in sorted(edits, key=lambda e: e[0], reverse=True):
         xml = xml[:a] + (block if text == "\x00" else text) + xml[b:]
-    return ids.finish(xml)
+    return ids.finish(si._match_sends(xml, ids))
 
 
 def _beats_for(layout: Layout, a: float, seconds: float) -> float:

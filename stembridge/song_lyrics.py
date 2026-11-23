@@ -250,8 +250,11 @@ def place(song: si.Song, placements: List[si.Placement], version: Version) -> Li
     return out
 
 
+NOTES = {"slide": 19, "item": 18}     # the MIDI notes ProPresenter listens for (Settings > ProPresenter)
+
+
 def note_clip(t: float, e: float, name: str, note: int, velocity: int, clip_id: int) -> str:
-    """A MIDI clip from t to e holding one note (19 = ProPresenter slide, 18 = playlist item)."""
+    """A MIDI clip from t to e holding one note (NOTES: slide, playlist item)."""
     c = re.sub(r'<MidiClip Id="\d+" Time="[\d.]+"', f'<MidiClip Id="{clip_id}" Time="{t:g}"',
                si._skeleton("cue_clip.xml"), count=1)
     for tag, val in [("CurrentStart", t), ("CurrentEnd", e), ("LoopStart", t), ("LoopEnd", e),
@@ -274,7 +277,7 @@ def cue_clips(placed: List[PlacedCue], multiline: bool, end: float, offset: floa
     for i, pc in enumerate(placed):
         t = pc.time + offset
         e = (placed[i + 1].time + offset) if i + 1 < len(placed) else end
-        clips.append(note_clip(t, e, lyrics.clip_name(pc.cue.text, multiline), 19, velocity_start + i,
+        clips.append(note_clip(t, e, lyrics.clip_name(pc.cue.text, multiline), NOTES["slide"], velocity_start + i,
                                first_id + i))
     return clips
 
