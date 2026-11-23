@@ -1,7 +1,7 @@
 """Updates for the packaged Mac app.
 
 Releases are made by GitHub Actions when a version tag (v0.2.0) is pushed: one zip per
-Mac type, `Tracks-Builder-<version>-<arm64|x86_64>.zip`, holding `Tracks Builder.app`.
+Mac type, `StemBridge-<version>-<arm64|x86_64>.zip`, holding `StemBridge.app`.
 This module finds the newest release, downloads the zip for this Mac, swaps the app in
 place and reopens it. Nothing happens by itself: checking is read only, and installing
 only happens when someone presses Update (so nothing changes under a Sunday service).
@@ -31,11 +31,13 @@ from typing import Callable, Optional, Tuple
 from . import __version__
 from . import planning_center as pc
 
-REPO = "samuelpendergrass/Tracks-Builder"
+REPO = "samuelpendergrass/StemBridge"
 API = "https://api.github.com"
-KEYCHAIN_SERVICE = "Tracks Builder GitHub"
-APP_NAME = "Tracks Builder.app"
-USER_AGENT = f"TracksBuilder/{__version__}"
+KEYCHAIN_SERVICE = "StemBridge GitHub"
+pc.OLD_KEYCHAIN[KEYCHAIN_SERVICE] = "Tracks Builder GitHub"     # its name before the rename
+APP_NAME = "StemBridge.app"
+OLD_APP_NAME = "Tracks Builder.app"
+USER_AGENT = f"StemBridge/{__version__}"
 
 
 # What the page shows while an update runs: {"stage", "done", "total", "error"} (stage is "" when idle).
@@ -75,7 +77,7 @@ def arch() -> str:
 
 
 def asset_name(version: str, machine: str = None) -> str:
-    return f"Tracks-Builder-{'.'.join(map(str, parse_version(version)))}-{machine or arch()}.zip"
+    return f"StemBridge-{'.'.join(map(str, parse_version(version)))}-{machine or arch()}.zip"
 
 
 # --- where the running app is -------------------------------------------------------
@@ -268,17 +270,20 @@ def download(rel: dict, dest: Path, token: Optional[str] = None) -> Path:
 SWAP_SCRIPT = """#!/bin/bash
 # Wait for the old app to quit, swap in the new one, reopen it. Keeps the old copy until the
 # new one is in place, and puts it back if anything fails.
-OLD="$1"; NEW="$2"; PID="$3"; BAK="$OLD.previous"
+# DEST is where the new app goes: the same place, under the app's current name (an app still
+# called "Tracks Builder.app" becomes "StemBridge.app" beside it).
+OLD="$1"; NEW="$2"; PID="$3"; DEST="${4:-$1}"; BAK="$OLD.previous"
 for _ in $(seq 1 100); do kill -0 "$PID" 2>/dev/null || break; sleep 0.2; done
 rm -rf "$BAK"
 mv "$OLD" "$BAK" || exit 1
-if ditto "$NEW" "$OLD"; then
-  xattr -dr com.apple.quarantine "$OLD" 2>/dev/null
+if [ "$DEST" != "$OLD" ] && [ -e "$DEST" ]; then rm -rf "$DEST"; fi
+if ditto "$NEW" "$DEST"; then
+  xattr -dr com.apple.quarantine "$DEST" 2>/dev/null
   rm -rf "$BAK" "$(dirname "$(dirname "$NEW")")"
 else
-  rm -rf "$OLD"; mv "$BAK" "$OLD"
+  rm -rf "$DEST"; mv "$BAK" "$OLD"; DEST="$OLD"
 fi
-open "$OLD"
+open "$DEST"
 """
 
 
@@ -288,8 +293,10 @@ def unpack(zip_path: Path, into: Path) -> Path:
     if r.returncode != 0:
         raise UpdateError(f"Couldn't unpack the update: {r.stderr.strip()}")
     app = into / APP_NAME
+    if not app.is_dir() and (into / OLD_APP_NAME).is_dir():
+        app = into / OLD_APP_NAME
     if not (app / "Contents" / "MacOS").is_dir():
-        raise UpdateError("The download isn't a Tracks Builder app.")
+        raise UpdateError("The download isn't a StemBridge app.")
     return app
 
 
@@ -303,9 +310,9 @@ def install(rel: dict, quit_after: Callable[[], None], token: Optional[str] = No
         if bundle is None:
             raise UpdateError("This copy runs from source, so update it with git pull instead.")
         if not os.access(bundle.parent, os.W_OK):
-            raise UpdateError(f"Can't write to {bundle.parent}. Move Tracks Builder to Applications "
+            raise UpdateError(f"Can't write to {bundle.parent}. Move StemBridge to Applications "
                               "(or another folder you own) and try again.")
-        work = Path(tempfile.mkdtemp(prefix="tracksbuilder-update-"))
+        work = Path(tempfile.mkdtemp(prefix="stembridge-update-"))
         _progress(stage="Downloading")
         zip_path = download(rel, work / "update.zip", token)
         _progress(stage="Unpacking")
@@ -320,6 +327,7 @@ def install(rel: dict, quit_after: Callable[[], None], token: Optional[str] = No
         _progress(stage="", error=str(e))
         return
     _progress(stage="Restarting")
-    subprocess.Popen(["/bin/bash", str(script), str(bundle), str(new_app), str(os.getpid())],
+    subprocess.Popen(["/bin/bash", str(script), str(bundle), str(new_app), str(os.getpid()),
+                      str(bundle.parent / APP_NAME)],
                      start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     quit_after()

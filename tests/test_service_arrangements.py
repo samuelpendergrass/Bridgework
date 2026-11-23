@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from tracksbuilder import app, service
-from tracksbuilder import song_import as si
+from stembridge import app, service
+from stembridge import song_import as si
 
 
 def _song(lib: Path, folder: str, arrangements: list) -> Path:
@@ -68,7 +68,7 @@ def test_arrangement_labels():
 
 
 def test_song_sets_are_named_song_and_arrangement_and_older_vn_builds_still_count(tmp_path: Path):
-    from tracksbuilder import cli
+    from stembridge import cli
     f = _song(tmp_path / "Library", "Center (Live)-Church Moments-G-66.00bpm", [])
     tb = f / si.OUTPUT_FOLDER
     for n in ("Center v2.als", "Center v3.als", "Center - Short v1.als"):
@@ -85,7 +85,7 @@ def test_song_sets_are_named_song_and_arrangement_and_older_vn_builds_still_coun
 
 
 def test_a_service_folder_becomes_a_live_project_with_ablesets_settings(tmp_path: Path):
-    from tracksbuilder import layout
+    from stembridge import layout
     t = tmp_path / "Config" / "Template"
     (t / "Ableton Project Info").mkdir(parents=True)
     (t / "Ableton Project Info" / "Project8_1.cfg").write_bytes(b"cfg")
@@ -108,7 +108,7 @@ def test_a_service_folder_becomes_a_live_project_with_ablesets_settings(tmp_path
 
 
 def test_asking_to_edit_hand_over_and_decline(tmp_path: Path, monkeypatch):
-    from tracksbuilder import shared
+    from stembridge import shared
     a, b = shared.Locks(tmp_path), shared.Locks(tmp_path)          # two Macs, one folder
     assert a.acquire("A")["ok"] and not b.acquire("B")["ok"]
     assert a.pending_request("A") is None and b.asker_state("B") == {"asked": False, "declined": False,
@@ -129,7 +129,7 @@ def test_asking_to_edit_hand_over_and_decline(tmp_path: Path, monkeypatch):
 
 
 def test_take_over_anyway_only_when_nobody_answers_or_the_mac_went_quiet(tmp_path: Path, monkeypatch):
-    from tracksbuilder import shared
+    from stembridge import shared
     a, b = shared.Locks(tmp_path), shared.Locks(tmp_path)
     a.acquire("A")
     b.request("B")
@@ -147,7 +147,7 @@ def test_take_over_anyway_only_when_nobody_answers_or_the_mac_went_quiet(tmp_pat
 
 def test_files_carry_a_format_and_newer_ones_are_never_written_over(tmp_path: Path):
     import pytest
-    from tracksbuilder import shared
+    from stembridge import shared
     f = tmp_path / "service.json"
     shared.write_json(f, {"songs": {}})
     assert f.read_text().lstrip("{ \n").startswith('"format"') and shared.file_format(f) == shared.FORMAT
@@ -156,7 +156,7 @@ def test_files_carry_a_format_and_newer_ones_are_never_written_over(tmp_path: Pa
     assert shared.newer(f)
     with pytest.raises(shared.NewerFormat) as e:
         shared.write_json(f, {"songs": {}})
-    assert "newer version of Tracks Builder" in str(e.value)
+    assert "newer version of StemBridge" in str(e.value)
     assert json.loads(f.read_text())["something_new"] == 1                  # untouched
     # files from before formats existed count as 0 and are upgraded on read
     old = tmp_path / "old.json"
@@ -171,7 +171,7 @@ def test_files_carry_a_format_and_newer_ones_are_never_written_over(tmp_path: Pa
 
 def test_song_settings_saved_by_a_newer_app_are_read_but_not_written(tmp_path: Path):
     import pytest
-    from tracksbuilder import shared
+    from stembridge import shared
     f = _song(tmp_path / "Library", "Center (Live)-Church Moments-G-66.00bpm", [{"name": "Short", "sequence": ["Intro"]}])
     s = f / si.OUTPUT_FOLDER / si.SETTINGS
     s.write_text(json.dumps({"format": shared.FORMAT + 1, "arrangements": [{"name": "Short", "sequence": ["Intro"]}]}))
@@ -234,3 +234,32 @@ def test_a_song_with_several_versions_is_picked_per_service(tmp_path: Path):
     c = app.version_choice(lib, new, used)
     assert c["folder"] == fid and c["used"] == "Victorville · Nov 21" and "Gateway Worship" in c["label"]
     assert app.resolve_song(lib, it, {"songs": {"7": {"folder": "gone/elsewhere"}}})[0] is None
+
+
+def test_a_song_folder_from_before_the_rename_moves_once(tmp_path: Path):
+    from stembridge import shared
+    f = tmp_path / "Center (Live)-Church Moments-Ab-66.00bpm"
+    (f / si.OLD_OUTPUT_FOLDER).mkdir(parents=True)
+    (f / si.OLD_OUTPUT_FOLDER / "lyrics.json").write_text("{}")
+    # not while someone has it open on a Mac still running the old version
+    shared.Locks(f / si.OLD_OUTPUT_FOLDER).acquire("someone")
+    assert not si.move_old_output(f)
+    (f / si.OLD_OUTPUT_FOLDER / shared.LOCK_FILE).unlink()
+    assert si.move_old_output(f)
+    assert (f / si.OUTPUT_FOLDER / "lyrics.json").exists() and not (f / si.OLD_OUTPUT_FOLDER).exists()
+    (f / si.OLD_OUTPUT_FOLDER).mkdir()            # an older copy of the app made a new one: left alone
+    assert not si.move_old_output(f) and (f / si.OUTPUT_FOLDER / "lyrics.json").exists()
+
+
+def test_keychain_items_saved_under_the_old_name_are_found(monkeypatch):
+    from stembridge import planning_center as pc
+    import subprocess
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        ok = "Tracks Builder Planning Center sign-in" in cmd
+        return subprocess.CompletedProcess(cmd, 0 if ok else 44, '{"access_token": "A"}' if ok else "", "")
+    monkeypatch.setattr(pc.subprocess, "run", run)
+    assert pc.load_oauth() == {"access_token": "A"}
+    assert calls[0][calls[0].index("-s") + 1] == "StemBridge Planning Center sign-in"

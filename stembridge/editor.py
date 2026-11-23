@@ -1,9 +1,9 @@
 """The song editor, in the browser on this Mac.
 
-    python3 -m tracksbuilder lyrics-editor "<song folder>"
+    python3 -m stembridge lyrics-editor "<song folder>"
 
 Opens http://127.0.0.1:<port>/ (only this Mac can reach it) for that one song.
-Lyrics belong to the song: they're saved in its Tracks Builder/lyrics.json and
+Lyrics belong to the song: they're saved in its StemBridge/lyrics.json and
 reused by every arrangement and service. The page can import them from the
 song's Planning Center arrangements (read only), map them to the song's
 sections, and split, merge, edit and add slides for the 1 Line and 2 Line
@@ -33,7 +33,7 @@ AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
 
 def references(folder: Path) -> list:
     """Reference recordings kept with the song: audio files in the song folder
-    itself or in Tracks Builder/Reference (never the MultiTracks stems)."""
+    itself or in StemBridge/Reference (never the MultiTracks stems)."""
     found = []
     for d in (folder, folder / si.OUTPUT_FOLDER / "Reference"):
         if d.is_dir():
@@ -43,7 +43,7 @@ def references(folder: Path) -> list:
 
 def peaks(path: Path, buckets: int = 400) -> list:
     """A waveform overview (0..1 per bucket) of a 16/24-bit WAV, cached next to
-    the song's other Tracks Builder files."""
+    the song's other StemBridge files."""
     import array
     import wave
     cache = path.parent.parent / si.OUTPUT_FOLDER / "peaks" / (path.name + ".json")
@@ -141,7 +141,7 @@ def template_for(song_folder: Path) -> Path:
 
 
 def save_reference(song_folder: Path, name: str, data: bytes) -> Path:
-    """Copy an uploaded recording into the song's Tracks Builder/Reference folder
+    """Copy an uploaded recording into the song's StemBridge/Reference folder
     (never over an existing file)."""
     base = re.sub(r"[^\w .()&'-]+", "_", Path(name).name).strip(" .") or "Reference"
     stem, suffix = Path(base).stem, Path(base).suffix.lower()
@@ -157,14 +157,14 @@ def save_reference(song_folder: Path, name: str, data: bytes) -> Path:
 
 
 def delete_reference(song_folder: Path, rel: str) -> str:
-    """Remove a reference recording Tracks Builder copied in (Tracks Builder/Reference
+    """Remove a reference recording StemBridge copied in (StemBridge/Reference
     only; files you put in the song's folder yourself are left alone). It goes to
     the Trash when there is one, so it can be put back."""
     import shutil
     folder = (Path(song_folder) / si.OUTPUT_FOLDER / "Reference").resolve()
     f = (Path(song_folder) / rel).resolve()
     if f.parent != folder or not f.is_file():
-        raise ValueError("Only references added here (in Tracks Builder/Reference) can be deleted. "
+        raise ValueError("Only references added here (in StemBridge/Reference) can be deleted. "
                          "Move other files out of the song's folder in Finder.")
     trash = Path.home() / ".Trash"
     if trash.is_dir():
@@ -460,7 +460,7 @@ def make_handler(song_folder: Path):
                             seen[sid] = revisions(song_folder)
                     payload["editing"] = None if not locks.other(sid) else shared.holder(locks.other(sid))
                     payload["newer"] = ("This song's " + " and ".join(newer) + " were saved by a newer version of "
-                                        "Tracks Builder, so this Mac can show them but won't change them. Update this "
+                                        "StemBridge, so this Mac can show them but won't change them. Update this "
                                         "Mac (Settings > About & updates).") if newer else ""
                     return self._send(200, payload)
                 if path == "/api/link/options":
@@ -665,7 +665,7 @@ def make_handler(song_folder: Path):
                                              show_stems=False)
                     except arrange.SectionNotFound as e:
                         return self._send(400, {"error": str(e)})
-                    return self._send(200, {"message": f"Built {out.name} in Tracks Builder.", "log": log.getvalue()})
+                    return self._send(200, {"message": f"Built {out.name} in StemBridge.", "log": log.getvalue()})
                 if path == "/api/build":
                     from .cli import build_song
                     template = template_for(song_folder)
@@ -678,14 +678,14 @@ def make_handler(song_folder: Path):
                     log = io.StringIO()
                     with contextlib.redirect_stdout(log):
                         out = build_song(song_folder, template, show_stems=False)
-                    return self._send(200, {"message": f"Built {out.name} in Tracks Builder.", "log": log.getvalue()})
+                    return self._send(200, {"message": f"Built {out.name} in StemBridge.", "log": log.getvalue()})
                 if path == "/api/export":
                     from . import pro_build
                     # the .pro mirrors the Arrangements tab: the song as imported, then each saved arrangement
                     seqs = [(a["name"], a["sequence"]) for a in (si.load_settings(song_folder).get("arrangements") or [])
                             if a.get("sequence")]
                     out, notes = pro_build.export_song(s, song_folder.parent, seqs)
-                    msg = f"Saved {out.name} in Tracks Builder with arrangements: {song_folder.name}" + \
+                    msg = f"Saved {out.name} in StemBridge with arrangements: {song_folder.name}" + \
                           "".join(f", {n}" for n, _ in seqs) + " (each as 1L and 2L)."
                     if notes:
                         msg += " Skipped: " + "; ".join(notes)
@@ -752,7 +752,7 @@ def page() -> str:
 
 
 PAGE = r"""<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Tracks Builder · Lyrics</title>
+<html lang="en"><head><meta charset="utf-8"><title>StemBridge · Lyrics</title>
 <style>
 :root{--bg:#121417;--panel:#1b1e22;--panel2:#22262b;--line:#2d3238;--text:#ecebe7;--dim:#8b9097;--accent:#e0a84f}
 *{box-sizing:border-box}.embed .crumb{display:none}.embed main{padding-top:10px}.embed header{top:-10px;padding:10px 0 0;margin-bottom:14px;border-bottom:1px solid var(--line);flex-wrap:wrap}.embed .band{top:43px}.embed .rrow.rhead{top:43px}.embed header .tabs{margin:0;border-bottom:0;align-self:flex-end}.embed header .tabs span{padding:10px 12px 12px}.howto{margin:4px 0 14px}.howto summary{cursor:pointer;color:var(--dim);font-size:12px;width:max-content}.howto summary:hover{color:var(--text)}.howto .hint{margin:8px 0 4px}body{margin:0;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;background:var(--bg);color:var(--text);display:flex;height:100vh}
@@ -1065,14 +1065,14 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
  const tabs=$("div",{class:"tabs"},...[["stems","Stems & routing"],["lyrics","Lyrics"],["custom","Custom tracks"],["arrange","Arrangements"]].map(([k,l])=>
   $("span",{class:tab===k?"on":"",onclick:()=>{if(k===tab)return;stop();stopSolo();solo=null;if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}},l)));
  m.append($("header",{},emb?tabs:$("h2",{text:S.title}),emb?$("span",{style:"flex:1"}):"",
-  lyr?importMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Tracks Builder folder"},"Export to ProPresenter"):"",
+  lyr?importMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its StemBridge folder"},"Export to ProPresenter"):"",
   tab==="arrange"?$("button",{title:"Undo (⌘Z)",onclick:arrUndo,...(arrPos<=0?{disabled:""}:{})},"↶"):"",
   tab==="arrange"?$("button",{title:"Redo (⇧⌘Z)",onclick:arrRedo,...(arrPos>=arrHist.length-1?{disabled:""}:{})},"↷"):"",
   lyr&&S.text?$("button",{id:"undobtn",title:"Undo (⌘Z)",onclick:undo,...(hpos<=0?{disabled:""}:{})},"↶"):"",
   lyr&&S.text?$("button",{id:"redobtn",title:"Redo (⇧⌘Z)",onclick:redo,...(hpos>=hist.length-1?{disabled:""}:{})},"↷"):"",
   $("span",{class:"status",id:"status",text:(tab==="arrange"?arrDirty:(dirty||settingsDirty))?"Unsaved changes":""}),
   $("button",{class:tab==="stems"||tab==="arrange"?"":"primary",onclick:()=>tab==="arrange"?saveArrs():tab==="custom"?ctFlush().then(()=>ctStatus("Saved")):lyr?save():saveSettings()},"Save"),
-  tab==="stems"?(hasTiming()?$("button",{class:"primary",onclick:buildSong,title:"Save, then build the song straight through into its Tracks Builder folder"},"Save & build"):
+  tab==="stems"?(hasTiming()?$("button",{class:"primary",onclick:buildSong,title:"Save, then build the song straight through into its StemBridge folder"},"Save & build"):
    $("button",{class:"primary",disabled:"",title:"Building needs the lyric timing: tap it on the Lyrics tab first"},"Save & build")):""));
  if(!emb)m.append(tabs)}
 function draw(){const m=document.getElementById("main");const y=m.scrollTop;
@@ -1147,7 +1147,7 @@ function beatsNow(){if(!playing)return posBeats;const t=playing.offset+(AC.curre
 // Every file gets a minute: one that's missing, unreadable or stuck (Google Drive still
 // fetching it) is skipped with a note, and playback goes on without it.
 const LOAD_TIMEOUT=60000;
-const stemName=f=>f.replace(/^ref:(Tracks Builder\/Reference\/)?/,"").replace(/^custom:/,"").split("/").pop().replace(/\.(wav|aiff?|mp3|m4a|flac)$/i,"");
+const stemName=f=>f.replace(/^ref:(StemBridge\/Reference\/)?/,"").replace(/^custom:/,"").split("/").pop().replace(/\.(wav|aiff?|mp3|m4a|flac)$/i,"");
 async function decode(f){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),LOAD_TIMEOUT);let x;
  try{const r=await fetch("audio?file="+encodeURIComponent(f),{signal:ac.signal});
   if(!r.ok){let m="";try{m=(await r.json()).error}catch(e){}throw new Error(r.status===404?"file not found":m||"error "+r.status)}
@@ -1650,7 +1650,7 @@ function setRef(patch,redraw){S.settings.reference={...refChoice(),...patch};mar
 function offText(){const o=refChoice().offset||0;return o?(o>0?"Your file's music starts "+o.toFixed(3)+" s in":"Your file starts "+(-o).toFixed(3)+" s into the song"):"Lined up at the start of the file"}
 async function uploadRef(file){if(!file)return;const st=document.getElementById("status");
  if(!/\.(wav|aiff?|mp3|m4a)$/i.test(file.name)){alert(file.name+" isn't a .wav, .aif or .mp3 file");return}
- const old=refChoice().file;if(old&&!confirm(`Replace the reference with ${file.name}?\n\nA song has one reference track. `+(old.startsWith("Tracks Builder/Reference/")?`${old.split("/").pop()} goes to the Trash.`:`${old.split("/").pop()} stays in the song's folder but isn't used any more.`)))return;
+ const old=refChoice().file;if(old&&!confirm(`Replace the reference with ${file.name}?\n\nA song has one reference track. `+(old.startsWith("StemBridge/Reference/")?`${old.split("/").pop()} goes to the Trash.`:`${old.split("/").pop()} stays in the song's folder but isn't used any more.`)))return;
  if(old&&soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
  if(settingsDirty)await saveSettings();st.textContent="Copying "+file.name+" into the song's folder…";
  const r=await fetch("api/reference/upload?name="+encodeURIComponent(file.name),{method:"POST",body:file});const j=await r.json();
@@ -1679,12 +1679,12 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
  card.ondragover=e=>{e.preventDefault();card.classList.add("drop")};card.ondragleave=()=>card.classList.remove("drop");
  card.ondrop=e=>{e.preventDefault();card.classList.remove("drop");uploadRef(e.dataTransfer.files[0])};
  if(!has){const found=S.reference_files||[];
-  card.append($("div",{class:"lbl",style:"padding:14px",text:"No reference yet. Add the album or live recording you're matching; it's copied into Tracks Builder/Reference in the song's folder."}));
+  card.append($("div",{class:"lbl",style:"padding:14px",text:"No reference yet. Add the album or live recording you're matching; it's copied into StemBridge/Reference in the song's folder."}));
   if(found.length)card.append($("div",{class:"row",style:"padding:0 14px 14px"},$("span",{class:"lbl",text:"Or use a file already in the song's folder:"}),
    ...found.map(f=>$("button",{onclick:()=>useRef(f)},f.split("/").pop()))));
   return card}
  const left=$("div",{class:"refleft"}),right=$("div",{class:"refright"});
- const ours=rc.file.startsWith("Tracks Builder/Reference/");
+ const ours=rc.file.startsWith("StemBridge/Reference/");
  left.append($("div",{class:"row"},$("b",{class:"sname",text:rc.file.split("/").pop()}),$("span",{class:"lbl",id:"refinfo",text:"Loading…"}),
   ours?$("button",{class:"del",title:"Move this file to the Trash and stop using it",onclick:()=>deleteRef(rc.file)},"Delete"):
    $("button",{class:"del",title:"Stop using this file (it stays in the song's folder)",onclick:()=>useRef(null)},"Remove")));
@@ -1707,7 +1707,7 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
    $("label",{class:"lbl",text:"Key"}),$("div",{class:"row nowrap"},ksel,$("button",{onclick:()=>guessKey(true),title:"Listen to the file and pick its key"},"Detect"),$("span",{class:"lbl",id:"keyguess"})),
    $("span",{}),$("span",{class:"lbl",id:"keytext",text:keyText()}),
    $("label",{class:"lbl",text:"Live set"}),$("label",{class:"row nowrap"},cb,$("span",{text:"Add it to the song's set"})),
-   $("span",{}),$("span",{class:"lbl"+(can?"":" warn"),text:can?"Lined up with the stems, in the Tracks Builder group":"MP3 and M4A are for listening and tapping only. Add a WAV or AIFF to put it in the set."}))}
+   $("span",{}),$("span",{class:"lbl"+(can?"":" warn"),text:can?"Lined up with the stems, in the StemBridge group":"MP3 and M4A are for listening and tapping only. Add a WAV or AIFF to put it in the set."}))}
  card.append($("div",{class:"refbody"},left,right));return card}
 function refRowText(){const rc=refChoice(),o=rc.offset||0,n=rc.key&&S.key?steps(rc.key,S.key):0;
  return "your reference · "+(o?(o>0?"+":"")+o.toFixed(3)+" s":"no offset")+(rc.key?" · in "+rc.key+(n?` (${n>0?"+":""}${n})`:""):"")+(IN_SET.test(rc.file)&&rc.in_set!==false?"":" · not in the set")}
@@ -1916,7 +1916,7 @@ function drawArrange(m){arrInit();arrRelayout();
   a.default?$("span",{class:"lbl",text:"🔒 Read only"}):
    $("button",{title:a.locked?"Allow changes again":"Protect this arrangement from changes",onclick:()=>{a.locked=!a.locked;markArr()}},a.locked?"🔒 Unlock":"Lock"),
   a.default?null:$("button",{class:"del",...(a.locked?{disabled:"",title:"Unlock it to delete"}:{}),onclick:()=>{if(!confirm("Delete the “"+a.name+"” arrangement? (Sets already built from it stay.)"))return;arrs.splice(arrSel-1,1);arrSel=Math.max(0,arrSel-1);setSel([]);arrBuild=null;markArr()}},"Delete"),
-  a.sequence.length&&S.template?$("button",{class:"primary",onclick:buildArr,title:"Save, then build “"+arrLabel(a)+".als” and update “"+S.title+".pro” in Tracks Builder"},"Save & build"):
+  a.sequence.length&&S.template?$("button",{class:"primary",onclick:buildArr,title:"Save, then build “"+arrLabel(a)+".als” and update “"+S.title+".pro” in StemBridge"},"Save & build"):
    $("button",{class:"primary",disabled:"",title:S.template?"Add some sections first":"No Template.als found, so it can't build"},"Save & build")));
  if(arrBuild){const d=$("details",{class:"buildline",style:"margin-bottom:10px"},$("summary",{class:arrBuild.ok===false?"warn":"",text:arrBuild.msg}));if(arrBuild.log)d.append($("pre",{class:"buildlog",text:arrBuild.log}));main.append(d)}
  // progress bar for the whole arrangement: play it, click to jump to a bar

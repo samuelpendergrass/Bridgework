@@ -1,7 +1,7 @@
 [project]
-name = "tracksbuilder"
+name = "stembridge"
 version = "0.1.0"
-description = "Build Ableton Live playback sets from MultiTracks, ProPresenter and Planning Center"
+description = "Organize stems. Map lyrics. Build worship sets. Easy mode."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
@@ -10,17 +10,17 @@ dependencies = []
 test = ["pytest"]
 
 [project.scripts]
-tracksbuilder = "tracksbuilder.cli:main"
+stembridge = "stembridge.cli:main"
 
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["tracksbuilder"]
+packages = ["stembridge"]
 
 [tool.setuptools.package-data]
-tracksbuilder = ["skeletons/*.xml", "app_page.html"]
+stembridge = ["skeletons/*.xml", "app_page.html"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

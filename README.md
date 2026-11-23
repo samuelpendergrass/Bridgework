@@ -1,4 +1,6 @@
-# Tracks Builder
+# StemBridge
+
+**Organize stems. Map lyrics. Build worship sets. Easy mode.**
 
 Builds Ableton Live playback sets for church services from MultiTracks
 downloads, ProPresenter files and Planning Center plans, with AbleSet lyrics and
@@ -18,14 +20,14 @@ Python 3.10 or newer. No other packages are needed to run it; tests use pytest.
 
 ## The app
 
-Open Tracks Builder in the browser (only this Mac can reach it):
+Open StemBridge in the browser (only this Mac can reach it):
 
 ```
-python3 -m tracksbuilder app "Productions/Tracks"
+python3 -m stembridge app "Productions/Tracks"
 ```
 
 Give it the Tracks folder, the one with `Library` and `Services` in it
-(and `Config`, which holds `Template/Template.als`). It's remembered, so after the first time `python3 -m tracksbuilder app` is
+(and `Config`, which holds `Template/Template.als`). It's remembered, so after the first time `python3 -m stembridge app` is
 enough. The page has three tabs and Settings:
 
 - **Library:** every song in `Library` with its key and BPM, arrangements, what
@@ -49,15 +51,15 @@ enough. The page has three tabs and Settings:
 List a ProPresenter file's slides in arrangement order (slide 1 = MIDI velocity 1):
 
 ```
-python3 -m tracksbuilder slides "Center (1 Line)(MIDI Cues).pro"
-python3 -m tracksbuilder slides "Center (1 Line)(MIDI Cues).pro" --arrangement Bethel
+python3 -m stembridge slides "Center (1 Line)(MIDI Cues).pro"
+python3 -m stembridge slides "Center (1 Line)(MIDI Cues).pro" --arrangement Bethel
 ```
 
 Turn a song's ProPresenter cue tracks into AbleSet `+LYRICS` tracks that still
 drive ProPresenter:
 
 ```
-python3 -m tracksbuilder combine-lyrics \
+python3 -m stembridge combine-lyrics \
   "Multitrack with Lyrics MIDI.als" \
   "Center (1 Line)(MIDI Cues).pro" \
   "Center (2 Line)(MIDI Cues).pro" \
@@ -73,10 +75,10 @@ only part of a section, a small "(part)" group is added. The original
 arrangements and slides are left as they are.
 
 Import a song straight from a MultiTracks download. The download stays as it
-is; the new set goes in a `Tracks Builder` folder inside the song folder:
+is; the new set goes in a `StemBridge` folder inside the song folder:
 
 ```
-python3 -m tracksbuilder import-song \
+python3 -m stembridge import-song \
   "Library/Another Like You (Live)-We Must Respond-Ab-69.50bpm" \
   "Config/Template/Template.als" \
   --route "EG 1=Rhythm Electric" --route "Keys 1=Lead Keys"
@@ -89,47 +91,47 @@ see the routing and sections without writing anything.
 
 ### Planning Center
 
-Tracks Builder reads service plans with a Planning Center **Personal Access
+StemBridge reads service plans with a Planning Center **Personal Access
 Token**, Planning Center's sign-in for tools used only by your own church.
 
 1. Sign in at https://api.planningcenteronline.com/personal_access_tokens with
    an account that can see your Services plans, and create a token (name it
-   "Tracks Builder"). Copy the Application ID and Secret (the secret is shown once).
-2. On the Mac: `python3 -m tracksbuilder pc-login`, paste both. The token is
+   "StemBridge"). Copy the Application ID and Secret (the secret is shown once).
+2. On the Mac: `python3 -m stembridge pc-login`, paste both. The token is
    checked and saved in the Keychain, never in the repo or the shared drive.
-3. `python3 -m tracksbuilder pc-plans` lists upcoming plans;
-   `python3 -m tracksbuilder pc-plan <service type id> <plan id>` shows the
+3. `python3 -m stembridge pc-plans` lists upcoming plans;
+   `python3 -m stembridge pc-plan <service type id> <plan id>` shows the
    service order with each song's arrangement, key, BPM and section order.
 
 To build every song in a plan in its Planning Center arrangement (read only;
 nothing is written to Planning Center):
 
 ```
-python3 -m tracksbuilder pc-build-songs <service type> <plan> "Library" "Config/Template/Template.als"
+python3 -m stembridge pc-build-songs <service type> <plan> "Library" "Config/Template/Template.als"
 ```
 
-Each song goes to `<song>/Tracks Builder/<Song> - <Arrangement> vN.als`. The
+Each song goes to `<song>/StemBridge/<Song> - <Arrangement> vN.als`. The
 song's sections are matched to the arrangement's section order, using the
 copies that keep cut points to a minimum.
 
 To build the whole service set (saved in `Services` next to `Library`):
 
 ```
-python3 -m tracksbuilder pc-build-service <service type> <plan> "Library" "Config/Template/Template.als"
+python3 -m stembridge pc-build-service <service type> <plan> "Library" "Config/Template/Template.als"
 ```
 
 ### Lyrics
 
-`python3 -m tracksbuilder lyrics-import "<song folder>"` reads a song's existing
-hand-made ProPresenter cue track into `Tracks Builder/lyrics.json` (each cue
+`python3 -m stembridge lyrics-import "<song folder>"` reads a song's existing
+hand-made ProPresenter cue track into `StemBridge/lyrics.json` (each cue
 stored against its section). After that, song builds and service builds fill
 the lyrics tracks and write ProPresenter files whose arrangement matches.
 
 Lyrics straight from Planning Center (read only), mapped to the song's sections:
 
 ```
-python3 -m tracksbuilder pc-lyrics <service type> <plan> "Library"
-python3 -m tracksbuilder song-editor "Library/<song folder>"
+python3 -m stembridge pc-lyrics <service type> <plan> "Library"
+python3 -m stembridge song-editor "Library/<song folder>"
 ```
 
 `song-editor` (or `lyrics-editor`) opens one song in the song editor in the browser
@@ -139,7 +141,7 @@ change which lyrics each section uses, and edit the slides for the 1 Line and
 2 Line versions: Option-Return splits a slide at the cursor, Delete at the
 start of a slide joins it to the one before (as in ProPresenter). Lyrics are
 saved with the song and reused by every arrangement and service. **Export to
-ProPresenter** writes `Tracks Builder/<song>.pro` with both versions in one file:
+ProPresenter** writes `StemBridge/<song>.pro` with both versions in one file:
 "<arrangement> 1L" and "<arrangement> 2L" for the song as imported (named after
 the MultiTracks folder, e.g. "Center (Live)-Church Moments-Ab-66.00bpm 1L") and
 for each arrangement on the Arrangements tab, and nothing else; saved edits
@@ -158,11 +160,11 @@ name) and plays it at every repeat; **Complete** records the whole song in one
 pass, and ● on a section patches just that section. A track can sit sections
 out ("Nothing here", e.g. no harmonies on Verse 1). Each track has the key it
 was recorded in, Rehearsal only or Live set (with its aux), and a pickup kept
-before each section. Takes are 24-bit WAVs in `Tracks Builder/Custom/`, and
+before each section. Takes are 24-bit WAVs in `StemBridge/Custom/`, and
 every song and arrangement build gets a track per custom track.
 
 The **Arrangements** tab keeps arrangements with the song (in
-`Tracks Builder/settings.json`): click or drag the song's sections into a strip,
+`StemBridge/settings.json`): click or drag the song's sections into a strip,
 drag to reorder, ⌥-drag to copy, Delete to remove. Each part shows where it comes
 from in the song and which lyrics it plays; cuts are marked, with the bar count
 and length. Planning Center arrangements can be copied in to change them (read
@@ -183,7 +185,7 @@ stay out of the repository (see `.gitignore`); keep your own copies in a
 
 ## Packaged Mac app and updates
 
-`packaging/build_mac.sh` builds `Tracks Builder.app` (Python bundled, nothing to install). GitHub Actions
+`packaging/build_mac.sh` builds `StemBridge.app` (Python bundled, nothing to install). GitHub Actions
 does it for you: push a version tag and both Mac types (Apple silicon and Intel) are built, tested and
 attached to a GitHub release.
 
@@ -197,5 +199,5 @@ page shows when a newer version exists, and **Update** downloads it, swaps the a
 Updates never happen on their own, so nothing changes during a service. Songs and settings live outside
 the app and are untouched.
 
-First install on a Mac: unzip the release, drag `Tracks Builder.app` to Applications, then right-click →
+First install on a Mac: unzip the release, drag `StemBridge.app` to Applications, then right-click →
 Open once (the app is ad-hoc signed, not notarized). Later updates made by the Update button skip that step.
