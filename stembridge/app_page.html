@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Tracks Builder</title>
+<html lang="en"><head><meta charset="utf-8"><title>StemBridge</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{--bg:#16181C;--panel:#1B1E23;--panel2:#1F2228;--raise:#262A32;--line:#2C3038;--line2:#343944;--text:#E8EAED;--soft:#C9CED6;--dim:#9AA1AC;--faint:#6E7581;
@@ -261,7 +261,7 @@ details summary{cursor:pointer}
 </style></head>
 <body>
 <header class="top">
- <div class="brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F2A541" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 18V6M9 18V10M14 18V4M19 18v-8"/></svg>Tracks Builder</div>
+ <div class="brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F2A541" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 18V6M9 18V10M14 18V4M19 18v-8"/></svg>StemBridge</div>
  <nav class="main" aria-label="Main" id="nav"></nav>
  <div class="grow"></div>
  <div class="hright" id="hright"></div>
@@ -687,7 +687,7 @@ function servicesView(){
  const P=SV.P;
  if(SV.loading||!P){wrap.append(h("p",{class:"empty",text:SV.loading?"Opening the service…":SV.plan?"":"Open a saved service, or choose a plan from Planning Center."}));return wrap}
  if(!SV.sel){const i=P.items.findIndex(r=>r.song);SV.sel=i>=0?"r"+i:"r0"}
- if(P.newer)wrap.append(h("div",{class:"warnbox",role:"status",text:"This service was saved by a newer version of Tracks Builder, so this Mac can show it but won't save changes or build it. Update this Mac (Settings > About & updates)."}));
+ if(P.newer)wrap.append(h("div",{class:"warnbox",role:"status",text:"This service was saved by a newer version of StemBridge, so this Mac can show it but won't save changes or build it. Update this Mac (Settings > About & updates)."}));
  wrap.append(h("div",{class:"svbody"},serviceRail(P),h("main",{class:"svmain"},previewCard(P),inspector(P))));
  return wrap}
 
@@ -967,7 +967,7 @@ async function loadUpdate(){if(updChecking)return;updChecking=true;if(UPD&&view=
 const mb=n=>(n/1048576).toFixed(1);
 // Follow an update: download, unpack, restart. When the app is back on a new version, reload this page.
 async function followUpdate(from){let down=false;
- const tick=async()=>{let p;try{p=await api("/api/app/update/progress");if(down){const u=await api("/api/app/update");if(u.version!==from){location.reload();return}}}catch(e){down=true;UPG={stage:"Restarting",note:"Waiting for Tracks Builder to reopen…"};render();setTimeout(tick,1000);return}
+ const tick=async()=>{let p;try{p=await api("/api/app/update/progress");if(down){const u=await api("/api/app/update");if(u.version!==from){location.reload();return}}}catch(e){down=true;UPG={stage:"Restarting",note:"Waiting for StemBridge to reopen…"};render();setTimeout(tick,1000);return}
   if(p.error){UPG=null;setMsg=p.error;UPD=null;render();return}
   if(!down){UPG=p;render()}setTimeout(tick,p.stage==="Downloading"?400:1000)};
  tick()}
@@ -985,8 +985,8 @@ function updateCard(){const ch=UPD.changes||[],many=ch.length>1;
   ch.length?h("div",{},...ch.map(c=>h("div",{style:"margin-bottom:6px"},many?h("div",{class:"mono",style:"font-size:12px",text:c.version}):"",
      h("ul",{style:"margin:2px 0 0 18px;padding:0"},...(c.items.length?c.items:["Small fixes and improvements."]).map(t=>h("li",{text:t})))))):h("div",{style:"margin-bottom:6px",text:"Small fixes and improvements."}),
   UPD.packaged?h("div",{class:"optrow",style:"margin-top:12px"},h("button",{class:"btn primary",onclick:startUpdate},"Update to "+UPD.latest)):"")}
-async function quitApp(){if(!confirm("Quit Tracks Builder? It keeps running in the background until you do."))return;
- try{await api("/api/app/quit",{})}catch(e){}document.body.textContent="Tracks Builder has quit. You can close this tab."}
+async function quitApp(){if(!confirm("Quit StemBridge? It keeps running in the background until you do."))return;
+ try{await api("/api/app/quit",{})}catch(e){}document.body.textContent="StemBridge has quit. You can close this tab."}
 function aboutSection(sec,m){
  if(!UPD){loadUpdate();return [sec("abt-h","About & updates","",h("p",{class:"empty",text:"Checking for updates…"}))]}
  const tok=h("input",{class:"in wide",id:"ghtok",type:"password",autocomplete:"off",spellcheck:"false"});
@@ -1003,7 +1003,7 @@ function aboutSection(sec,m){
  rows.push(h("span",{}),h("div",{class:"optrow"},...acts));
  const tokenCard=sec("tok-h","GitHub token","Lets this Mac read new releases from the private repo",h("div",{class:"form"},
   h("span",{class:"dim"},"Status"),UPD.has_token?h("span",{class:"green",text:"● Token saved in this Mac's Keychain"}):h("span",{class:"amber",text:"○ No token yet"}),
-  h("div",{class:"full ro-note"},"Create a fine-grained token at ",h("a",{href:"https://github.com/settings/personal-access-tokens/new",target:"_blank",rel:"noopener"},"github.com/settings"),", limited to the Tracks-Builder repo with only “Contents: Read-only”, and paste it here once."),
+  h("div",{class:"full ro-note"},"Create a fine-grained token at ",h("a",{href:"https://github.com/settings/personal-access-tokens/new",target:"_blank",rel:"noopener"},"github.com/settings"),", limited to the StemBridge repo with only “Contents: Read-only”, and paste it here once."),
   h("label",{for:"ghtok",class:"dim"},"Token"),tok,
   h("span",{}),h("div",{class:"optrow"},h("button",{class:"btn primary",onclick:async()=>{try{UPD=await api("/api/app/update/token",{token:tok.value,shared:true});tok.value="";updChecked=new Date();await loadSettings();setMsg="Saved for every Mac."}catch(e){setMsg=e.message}render()}},"Save for every Mac"),
    h("button",{class:"btn",onclick:async()=>{try{UPD=await api("/api/app/update/token",{token:tok.value});tok.value="";updChecked=new Date();setMsg="Saved on this Mac."}catch(e){setMsg=e.message}render()}},"Save on this Mac only")),
@@ -1013,10 +1013,10 @@ async function loadSettings(){try{SET=await api("/api/app/settings")}catch(e){se
 function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},h("p",{class:"empty",text:"Loading settings…"}))}
  const side=h("nav",{class:"side","aria-label":"Settings sections"},h("h1",{style:"margin:0 8px 10px;font-size:18px",text:"Settings"}),
   ...SECTIONS.map(([k,l])=>h("button",{class:"navb"+(setTab===k?" on":""),onclick:()=>{setMsg="";go("settings",k)}},l)),
-  SET.packaged?h("button",{class:"btn primary",style:"margin-top:auto;width:100%;padding:12px 14px",onclick:quitApp},"Quit Tracks Builder"):"",
+  SET.packaged?h("button",{class:"btn primary",style:"margin-top:auto;width:100%;padding:12px 14px",onclick:quitApp},"Quit StemBridge"):"",
   h("div",{class:"foot",style:SET.packaged?"margin-top:8px":null,text:"Saved on this Mac in "+SET.app_config}));
  const m=h("main",{class:"center",style:"max-width:1100px"});
- if(SET.newer)m.append(h("div",{class:"warnbox",role:"status",text:"The shared settings (Config/settings.json) were saved by a newer version of Tracks Builder, so this Mac won't change them. Update this Mac (About & updates)."}));
+ if(SET.newer)m.append(h("div",{class:"warnbox",role:"status",text:"The shared settings (Config/settings.json) were saved by a newer version of StemBridge, so this Mac won't change them. Update this Mac (About & updates)."}));
  if(setMsg)m.append(h("div",{class:/^Saved|^Signed/.test(setMsg)?"okbox":"errbox",text:setMsg}));
  const sec=(id,title,sub,...body)=>h("section",{class:"card","aria-labelledby":id},h("div",{class:"cardhead"},h("h2",{id,style:"font-size:16px",text:title}),sub?h("span",{class:"dim",text:sub}):""),h("div",{class:"cardbody"},...body));
  const save=async(body,msg)=>{try{SET=await api("/api/app/settings",body);setMsg=msg||"Saved.";if(body.root){L=null;ed.folder=null;loadLibrary(true)}}catch(e){setMsg=e.message}render()};
@@ -1029,7 +1029,7 @@ function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},
    h("label",{for:"person",class:"dim"},"Your name"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},who,h("button",{class:"btn primary",onclick:()=>save({person:who.value})},"Save")),
    h("span",{class:"dim"},"This Mac"),h("span",{text:SET.mac_name}),
    h("span",{class:"dim"},"Planning Center"),pcRow,
-   P.registered?h("div",{class:"full ro-note",text:"Sign in with your own Planning Center account: Tracks Builder sees what you can see in Services, read only. Your sign-in stays in this Mac's Keychain; sign out before someone else uses this Mac."})
+   P.registered?h("div",{class:"full ro-note",text:"Sign in with your own Planning Center account: StemBridge sees what you can see in Services, read only. Your sign-in stays in this Mac's Keychain; sign out before someone else uses this Mac."})
     :h("div",{class:"full ro-note"},"Signing in with your own Planning Center account needs your church's Planning Center app set up once. See ",h("a",{href:"#settings/pc"},"Planning Center"),"."),
    h("div",{class:"full ro-note",text:"Your name is shown to others while you have a song open, so they know who to ask. A song open on another Mac is read only here; use Ask to edit."}))))}
  if(setTab==="general"){const root=h("input",{class:"in wide mono",id:"root",value:SET.root});
@@ -1041,19 +1041,19 @@ function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},
    h("div",{class:"full ro-note",text:"The Tracks folder is the one on the shared drive that holds Library, Services and Config (Productions/Tracks). Every computer points at the same folder."}))));
   if(SET.migrate&&SET.migrate.length)m.append(sec("mig-h","Update the folder layout","Template and Samples move into Config; older service files move into Services/Old",h("div",{class:"form"},
    h("div",{class:"full"},...SET.migrate.map(x=>h("div",{class:"mono",style:"font-size:12px",text:x.from+"  →  "+x.to}))),
-   h("div",{class:"full ro-note",text:"Nothing is deleted or overwritten. Update Tracks Builder on every Mac first: an older version looks for Template next to Library. Services in Old keep working in Live only if you rebuild them, because their file paths point one folder up."}),
+   h("div",{class:"full ro-note",text:"Nothing is deleted or overwritten. Update StemBridge on every Mac first: an older version looks for Template next to Library. Services in Old keep working in Live only if you rebuild them, because their file paths point one folder up."}),
    h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:async()=>{try{const r=await api("/api/app/migrate",{});SET=r.settings;setMsg="Saved. Moved "+r.moved+" item"+(r.moved===1?"":"s")+"."}catch(e){setMsg=e.message}render()}},"Move them now")))));
  }
  if(setTab==="about")m.append(...aboutSection(sec,m));
  if(setTab==="pc"){const P=SET.pc,cid=h("input",{class:"in wide mono",id:"pccid",autocomplete:"off",spellcheck:"false",value:P.client_id||""}),
    csec=h("input",{class:"in wide",id:"pccsec",type:"password",autocomplete:"off",placeholder:P.registered?"Saved (paste to replace)":""});
   const id=h("input",{class:"in wide",id:"pcid",autocomplete:"off",spellcheck:"false"}),secret=h("input",{class:"in wide",id:"pcsecret",type:"password",autocomplete:"off"});
-  m.append(sec("pc-h","Planning Center","Read only: Tracks Builder never changes anything in Planning Center",h("div",{class:"form"},
+  m.append(sec("pc-h","Planning Center","Read only: StemBridge never changes anything in Planning Center",h("div",{class:"form"},
    h("span",{class:"dim"},"This Mac"),P.signed_in?h("span",{class:"green",text:P.method==="account"?"● Signed in as "+P.name+(P.org?" · "+P.org:""):"● Signed in with a Personal Access Token"}):h("span",{class:"amber",text:"○ Not signed in"}),
    h("span",{}),h("div",{},h("a",{href:"#settings/profile"},"Sign in or out in Profile")))),
    sec("pcapp-h","Your church's Planning Center app","Set up once; every Mac uses it (saved in Config on the shared drive)",h("div",{class:"form"},
    h("div",{class:"full ro-note"},"At ",h("a",{href:"https://api.planningcenteronline.com/oauth/applications",target:"_blank",rel:"noopener"},"api.planningcenteronline.com/oauth/applications"),
-    " (signed in as someone who can manage your church's developer apps), create a new OAuth application called Tracks Builder. Give it this Redirect URI, then copy its Client ID and Secret here:"),
+    " (signed in as someone who can manage your church's developer apps), create a new OAuth application called StemBridge. Give it this Redirect URI, then copy its Client ID and Secret here:"),
    h("span",{class:"dim"},"Redirect URI"),h("div",{class:"optrow"},h("span",{class:"mono",text:P.redirect}),h("button",{class:"btn small",onclick:()=>{try{navigator.clipboard.writeText(P.redirect);setMsg="Copied."}catch(e){}render()}},"Copy")),
    h("label",{for:"pccid",class:"dim"},"Client ID"),cid,h("label",{for:"pccsec",class:"dim"},"Secret"),csec,
    h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:async()=>{try{SET=await api("/api/pc/registration",{client_id:cid.value,client_secret:csec.value});setMsg="Saved for every Mac. Now sign in in Profile."}catch(e){setMsg=e.message}render()}},P.registered?"Save changes":"Save")),

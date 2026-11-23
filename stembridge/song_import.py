@@ -2,11 +2,11 @@
 
 The MultiTracks folder stays exactly as downloaded. We read its MultiTrack.als
 (stem list and section markers) and the stem .wav headers, and write a new set
-built from the template into a "Tracks Builder" folder inside the song folder:
+built from the template into a "StemBridge" folder inside the song folder:
 
     <song folder>/
         MultiTrack.als, MultiTracks/...      untouched
-        Tracks Builder/<Song>.als            new
+        StemBridge/<Song>.als            new
 
 Audio paths are relative to the song folder (the Live project), so the new set
 finds the stems the same way the sets in Backup/ do.
@@ -31,7 +31,26 @@ from . import shared
 from . import als
 
 SKELETONS = Path(__file__).parent / "skeletons"
-OUTPUT_FOLDER = "Tracks Builder"
+OUTPUT_FOLDER = "StemBridge"
+OLD_OUTPUT_FOLDER = "Tracks Builder"     # the app's name before StemBridge
+
+
+def move_old_output(folder: Path) -> bool:
+    """A song's "Tracks Builder" folder (from before the app was renamed) becomes its
+    "StemBridge" folder, once. Left alone while someone has the song open, and when both
+    exist (an older copy of the app made a new one): then the StemBridge one is used."""
+    folder = Path(folder)
+    old, new = folder / OLD_OUTPUT_FOLDER, folder / OUTPUT_FOLDER
+    if not old.is_dir() or new.exists():
+        return False
+    from . import shared
+    if shared.Locks(old).current():
+        return False
+    try:
+        old.rename(new)
+        return True
+    except OSError:
+        return False
 
 # Return tracks in the template, in order (Live adds the A-, B- ... prefix itself)
 AUXES = [
@@ -149,6 +168,7 @@ def is_song(folder: Path) -> bool:
 
 def read_multitracks(folder: Path, als_name: str = None) -> Song:
     folder = Path(folder)
+    move_old_output(folder)
     als_name = als_name or main_set(folder) or MAIN_SET
     own = als_name != MAIN_SET
     xml = als.read_als(folder / als_name)

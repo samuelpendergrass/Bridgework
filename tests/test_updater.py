@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from tracksbuilder import updater
+from stembridge import updater
 
 
 def test_versions_compare_numerically():
@@ -17,8 +17,8 @@ def test_versions_compare_numerically():
 
 
 def test_asset_name_per_mac_type():
-    assert updater.asset_name("v0.2.0", "arm64") == "Tracks-Builder-0.2.0-arm64.zip"
-    assert updater.asset_name("0.2", "x86_64") == "Tracks-Builder-0.2.0-x86_64.zip"
+    assert updater.asset_name("v0.2.0", "arm64") == "StemBridge-0.2.0-arm64.zip"
+    assert updater.asset_name("0.2", "x86_64") == "StemBridge-0.2.0-x86_64.zip"
 
 
 class _Resp(io.BytesIO):

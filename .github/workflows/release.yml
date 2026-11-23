@@ -42,13 +42,13 @@ jobs:
       - name: Stamp the version from the tag
         run: |
           V="${VERSION#v}"
-          sed -i '' "s/^__version__ = .*/__version__ = \"$V\"/" tracksbuilder/__init__.py
+          sed -i '' "s/^__version__ = .*/__version__ = \"$V\"/" stembridge/__init__.py
       - run: pip install pyinstaller
       - run: packaging/build_mac.sh
       - uses: actions/upload-artifact@v4
         with:
           name: app-${{ matrix.os }}
-          path: dist/Tracks-Builder-*.zip
+          path: dist/*.zip
 
   publish:
     needs: build

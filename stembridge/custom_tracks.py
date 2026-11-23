@@ -6,7 +6,7 @@ lyric section (every Chorus) are one core; sections without lyrics group by
 name (every Intro). A track can leave a core out ("Nothing here": no harmonies
 on Verse 1).
 
-Stored in <song>/Tracks Builder/Custom/custom.json, takes beside it as WAVs:
+Stored in <song>/StemBridge/Custom/custom.json, takes beside it as WAVs:
 
     {"tracks": [{"id": "t1", "name": "Harmony high", "key": "Ab",
                  "in_set": true, "aux": null, "pickup": 1.0,
