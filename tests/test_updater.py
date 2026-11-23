@@ -84,7 +84,7 @@ def test_download_reports_progress(tmp_path: Path, monkeypatch):
         def open(self, req, timeout=None): return R(data)
     monkeypatch.setattr(updater.urllib.request, "build_opener", lambda *a: Opener())
     updater._progress(done=0, total=len(data))
-    updater.download({"asset_url": "u", "size": len(data)}, tmp_path / "z", "tok")
+    updater.download({"asset_url": "https://example.test/a", "size": len(data)}, tmp_path / "z", "tok")
     assert updater.PROGRESS["done"] == len(data)
 
 
