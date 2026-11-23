@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>StemBridge</title>
+<html lang="en"><head><meta charset="utf-8"><title>StemBridge</title><meta name="description" content="Organize stems. Map lyrics. Build worship sets. Easy mode.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{--bg:#16181C;--panel:#1B1E23;--panel2:#1F2228;--raise:#262A32;--line:#2C3038;--line2:#343944;--text:#E8EAED;--soft:#C9CED6;--dim:#9AA1AC;--faint:#6E7581;
@@ -261,7 +261,7 @@ details summary{cursor:pointer}
 </style></head>
 <body>
 <header class="top">
- <div class="brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F2A541" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 18V6M9 18V10M14 18V4M19 18v-8"/></svg>StemBridge</div>
+ <div class="brand" title="Organize stems. Map lyrics. Build worship sets. Easy mode."><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F2A541" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 18V6M9 18V10M14 18V4M19 18v-8"/></svg>StemBridge</div>
  <nav class="main" aria-label="Main" id="nav"></nav>
  <div class="grow"></div>
  <div class="hright" id="hright"></div>
@@ -961,6 +961,7 @@ function planUrl(live){const g=SV.gap!=null?SV.gap:(SET?SET.gap:null);return "/a
 async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.review.live&&SV.P&&SV.P.review)p.review=SV.P.review;SV.P=p;render()}catch(e){}}
 
 // ---- settings ---------------------------------------------------------------------
+const TAGLINE="Organize stems. Map lyrics. Build worship sets. Easy mode.";
 const SECTIONS=[["profile","Profile"],["general","Library & folders"],["pc","Planning Center"],["services","Service defaults"],["auxes","Auxes & stem rules"],["midi","MIDI & ProPresenter"],["template","Live template"],["about","About & updates"]];
 let UPD=null,updChecking=false,updChecked=null,UPG=null;
 async function loadUpdate(){if(updChecking)return;updChecking=true;if(UPD&&view==="settings")render();try{UPD=await api("/api/app/update")}catch(e){UPD={error:e.message}}updChecking=false;updChecked=new Date();if(view==="settings")render();else renderNav()}
@@ -1008,7 +1009,7 @@ function aboutSection(sec,m){
   h("span",{}),h("div",{class:"optrow"},h("button",{class:"btn primary",onclick:async()=>{try{UPD=await api("/api/app/update/token",{token:tok.value,shared:true});tok.value="";updChecked=new Date();await loadSettings();setMsg="Saved for every Mac."}catch(e){setMsg=e.message}render()}},"Save for every Mac"),
    h("button",{class:"btn",onclick:async()=>{try{UPD=await api("/api/app/update/token",{token:tok.value});tok.value="";updChecked=new Date();setMsg="Saved on this Mac."}catch(e){setMsg=e.message}render()}},"Save on this Mac only")),
   h("div",{class:"full ro-note",text:(SET&&SET.github_shared?"A token is saved for every Mac (in Config on the shared drive). ":"")+"For every Mac, the token is kept in Config on the shared drive, so anyone with the drive can read it; it can only read this one repository. This Mac's own Keychain token, if any, is used first."})));
- return [sec("abt-h","About & updates","Updates only happen when you press Update",h("div",{class:"form"},...rows)),tokenCard]}
+ return [sec("abt-h","About & updates","Updates only happen when you press Update",h("div",{class:"form"},h("div",{class:"full",style:"font-weight:600",text:"StemBridge: "+TAGLINE}),...rows)),tokenCard]}
 async function loadSettings(){try{SET=await api("/api/app/settings")}catch(e){setMsg=e.message}if(view==="settings"||view==="services")render()}
 function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},h("p",{class:"empty",text:"Loading settings…"}))}
  const side=h("nav",{class:"side","aria-label":"Settings sections"},h("h1",{style:"margin:0 8px 10px;font-size:18px",text:"Settings"}),

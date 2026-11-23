@@ -1,7 +1,7 @@
 [project]
 name = "stembridge"
 version = "0.1.0"
-description = "Build Ableton Live playback sets from MultiTracks, ProPresenter and Planning Center"
+description = "Organize stems. Map lyrics. Build worship sets. Easy mode."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []

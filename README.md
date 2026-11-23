@@ -1,5 +1,7 @@
 # StemBridge
 
+**Organize stems. Map lyrics. Build worship sets. Easy mode.**
+
 Builds Ableton Live playback sets for church services from MultiTracks
 downloads, ProPresenter files and Planning Center plans, with AbleSet lyrics and
 sections and MIDI cues that drive ProPresenter.
