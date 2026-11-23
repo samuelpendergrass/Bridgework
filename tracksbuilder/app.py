@@ -815,7 +815,7 @@ def settings_payload(root: Path) -> dict:
             "midi": {"slide": 19, "item": 18},
             "pc": {"signed_in": pc_signed_in()}, "mac": sys.platform == "darwin",
             "person": cfg.get("person") or "", "user": getpass.getuser(), "mac_name": shared.whoami("-")["mac"],
-            "app_config": str(config_path())}
+            "app_config": str(config_path()), "packaged": updater.frozen()}
 
 
 # ---- the server ----------------------------------------------------------------------

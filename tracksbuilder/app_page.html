@@ -960,6 +960,8 @@ function updateAsk(){const ch=UPD.changes||[],many=ch.length>1;
    h("li",{text:"If anything goes wrong, the current version is put back."})),
   h("div",{class:"amber",style:"margin-top:8px",text:"Not during a service: the app restarts, and anything open in the Song editor is closed."}),
   h("div",{class:"optrow",style:"margin-top:12px"},h("button",{class:"btn primary",onclick:startUpdate},"Update now"),h("button",{class:"btn",onclick:()=>{updAsk=false;render()}},"Not now")))}
+async function quitApp(){if(!confirm("Quit Tracks Builder? It keeps running in the background until you do."))return;
+ try{await api("/api/app/quit",{})}catch(e){}document.body.textContent="Tracks Builder has quit. You can close this tab."}
 function aboutSection(sec,m){
  if(!UPD){loadUpdate();return [sec("abt-h","About & updates","",h("p",{class:"empty",text:"Checking for updates…"}))]}
  const tok=h("input",{class:"in wide",id:"ghtok",type:"password",autocomplete:"off",spellcheck:"false"});
@@ -972,7 +974,6 @@ function aboutSection(sec,m){
  const acts=[];
  if(UPD.update&&UPD.packaged&&!updAsk)acts.push(h("button",{class:"btn primary",disabled:!!UPG||null,onclick:()=>{updAsk=true;render()}},UPG?"Updating…":"Update to "+UPD.latest));
  acts.push(h("button",{class:"btn",disabled:updChecking||!!UPG||null,onclick:loadUpdate},updChecking?"Checking…":"Check again"));
- if(UPD.packaged&&!UPG)acts.push(h("button",{class:"btn",onclick:async()=>{if(confirm("Quit Tracks Builder?")){try{await api("/api/app/quit",{})}catch(e){}document.body.textContent="Tracks Builder has quit. You can close this tab."}}},"Quit Tracks Builder"));
  if(updChecking)acts.push(h("span",{class:"dim",role:"status",text:"Asking GitHub…"}));
  else if(updChecked)acts.push(h("span",{class:"dim",role:"status",text:"Checked at "+updChecked.toLocaleTimeString([],{hour:"numeric",minute:"2-digit",second:"2-digit"})}));
  rows.push(h("span",{}),h("div",{class:"optrow"},...acts));
@@ -986,7 +987,8 @@ async function loadSettings(){try{SET=await api("/api/app/settings")}catch(e){se
 function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},h("p",{class:"empty",text:"Loading settings…"}))}
  const side=h("nav",{class:"side","aria-label":"Settings sections"},h("h1",{style:"margin:0 8px 10px;font-size:18px",text:"Settings"}),
   ...SECTIONS.map(([k,l])=>h("button",{class:"navb"+(setTab===k?" on":""),onclick:()=>{setMsg="";go("settings",k)}},l)),
-  h("div",{class:"foot",text:"Saved on this Mac in "+SET.app_config}));
+  SET.packaged?h("button",{class:"btn primary",style:"margin-top:auto;width:100%;padding:12px 14px",onclick:quitApp},"Quit Tracks Builder"):"",
+  h("div",{class:"foot",style:SET.packaged?"margin-top:8px":null,text:"Saved on this Mac in "+SET.app_config}));
  const m=h("main",{class:"center",style:"max-width:1100px"});
  if(setMsg)m.append(h("div",{class:/^Saved|^Signed/.test(setMsg)?"okbox":"errbox",text:setMsg}));
  const sec=(id,title,sub,...body)=>h("section",{class:"card","aria-labelledby":id},h("div",{class:"cardhead"},h("h2",{id,style:"font-size:16px",text:title}),sub?h("span",{class:"dim",text:sub}):""),h("div",{class:"cardbody"},...body));
