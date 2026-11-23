@@ -59,5 +59,6 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: TAG="v${VERSION#v}"
+        run: |
+          TAG="v${VERSION#v}"
           gh release create "$TAG" zips/*.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
