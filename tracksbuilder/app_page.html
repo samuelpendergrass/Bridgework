@@ -347,6 +347,7 @@ function renderNav(){const n=document.getElementById("nav");n.innerHTML="";
  if(L&&L.songs.length){const s=L.songs,local=s.filter(x=>!x.files.online).length,online=s.filter(x=>x.files.online).length,dl=s.filter(x=>x.downloading).length;
   r.append(h("div",{class:"chip",title:"Songs in the library, by whether their files are on this Mac"},svg(ICON.cloud,16),h("span",{text:"Google Drive"}),
    h("span",{class:"green",text:"● "+local+" on this Mac"}),dl?h("span",{class:"blue",text:"↓ "+dl+" downloading"}):"",online-dl>0?h("span",{class:"amber",text:"☁ "+(online-dl)+" online only"}):""))}
+ if(UPD&&UPD.update&&view!=="settings")r.append(h("button",{class:"btn small warn",title:"Version "+UPD.latest+" is ready. See what's new in Settings.",onclick:()=>go("settings","about")},"Update available"));
  if(view==="library")r.append(h("button",{class:"btn primary",onclick:importDialog},svg(ICON.plus,16),"Import song"));
  r.append(h("button",{class:"btn gear"+(view==="settings"?" on":""),"aria-label":"Settings",title:"Settings","aria-current":view==="settings"?"page":null,onclick:()=>go("settings",setTab)},svg(ICON.gear,20)))}
 
@@ -941,8 +942,8 @@ async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.
 
 // ---- settings ---------------------------------------------------------------------
 const SECTIONS=[["general","Library & folders"],["pc","Planning Center"],["services","Service defaults"],["auxes","Auxes & stem rules"],["midi","MIDI & ProPresenter"],["template","Live template"],["about","About & updates"]];
-let UPD=null,updChecking=false,updChecked=null,UPG=null,updAsk=false;
-async function loadUpdate(){if(updChecking)return;updChecking=true;if(UPD)render();try{UPD=await api("/api/app/update")}catch(e){UPD={error:e.message}}updChecking=false;updChecked=new Date();if(view==="settings")render()}
+let UPD=null,updChecking=false,updChecked=null,UPG=null;
+async function loadUpdate(){if(updChecking)return;updChecking=true;if(UPD&&view==="settings")render();try{UPD=await api("/api/app/update")}catch(e){UPD={error:e.message}}updChecking=false;updChecked=new Date();if(view==="settings")render();else renderNav()}
 const mb=n=>(n/1048576).toFixed(1);
 // Follow an update: download, unpack, restart. When the app is back on a new version, reload this page.
 async function followUpdate(from){let down=false;
@@ -956,22 +957,14 @@ function updateProgress(){if(!UPG)return null;const st=["Downloading","Unpacking
   h("div",{style:"display:flex;gap:16px;margin:4px 0 8px"},...st.map((n,k)=>h("span",{class:k<i?"green":k===i?"amber":"dim",text:(k<i?"✓ ":k===i?"● ":"○ ")+n}))),
   h("progress",{style:"width:100%",max:UPG.stage==="Downloading"&&UPG.total?UPG.total:null,value:UPG.stage==="Downloading"&&UPG.total?UPG.done:null}),
   h("div",{class:"dim",style:"margin-top:6px",text:(UPG.note||(UPG.stage+(UPG.stage==="Downloading"?det:"…")))+(UPG.version?"  ·  Updating to "+UPG.version:"")}))}
-async function startUpdate(){updAsk=false;setMsg="";UPG={stage:"Starting",done:0,total:0,version:UPD.latest};render();
+async function startUpdate(){setMsg="";UPG={stage:"Starting",done:0,total:0,version:UPD.latest};render();
  try{await api("/api/app/update/install",{});followUpdate(UPD.version)}catch(e){UPG=null;setMsg=e.message;render()}}
-function updateAsk(){const ch=UPD.changes||[],many=ch.length>1;
- return h("div",{class:"full",role:"group","aria-label":"Update to "+UPD.latest,style:"border:1px solid var(--line,#8884);border-radius:8px;padding:14px 16px;margin:6px 0"},
-  h("div",{style:"font-weight:600;margin-bottom:8px",text:"Update from "+UPD.version+" to "+UPD.latest+"?"}),
-  h("div",{class:"dim",style:"margin-bottom:4px",text:"What's new"}),
+function updateCard(){const ch=UPD.changes||[],many=ch.length>1;
+ return h("div",{class:"full",role:"group","aria-label":"What's new in "+UPD.latest,style:"border:1px solid var(--line,#8884);border-radius:8px;padding:14px 16px;margin:6px 0"},
+  h("div",{style:"font-weight:600;margin-bottom:8px",text:"What's new in "+UPD.latest+(UPD.size?"  ·  about "+mb(UPD.size)+" MB":"")}),
   ch.length?h("div",{},...ch.map(c=>h("div",{style:"margin-bottom:6px"},many?h("div",{class:"mono",style:"font-size:12px",text:c.version}):"",
      h("ul",{style:"margin:2px 0 0 18px;padding:0"},...(c.items.length?c.items:["Small fixes and improvements."]).map(t=>h("li",{text:t})))))):h("div",{style:"margin-bottom:6px",text:"Small fixes and improvements."}),
-  h("div",{class:"dim",style:"margin:10px 0 4px",text:"What will happen"}),
-  h("ul",{style:"margin:2px 0 0 18px;padding:0"},
-   h("li",{text:"Downloads the new version"+(UPD.size?" (about "+mb(UPD.size)+" MB)":"")+"."}),
-   h("li",{text:"Tracks Builder closes and reopens by itself in about 10 seconds."}),
-   h("li",{text:"Your songs, services and settings aren't touched."}),
-   h("li",{text:"If anything goes wrong, the current version is put back."})),
-  h("div",{class:"amber",style:"margin-top:8px",text:"Not during a service: the app restarts, and anything open in the Song editor is closed."}),
-  h("div",{class:"optrow",style:"margin-top:12px"},h("button",{class:"btn primary",onclick:startUpdate},"Update now"),h("button",{class:"btn",onclick:()=>{updAsk=false;render()}},"Not now")))}
+  UPD.packaged?h("div",{class:"optrow",style:"margin-top:12px"},h("button",{class:"btn primary",onclick:startUpdate},"Update to "+UPD.latest)):"")}
 async function quitApp(){if(!confirm("Quit Tracks Builder? It keeps running in the background until you do."))return;
  try{await api("/api/app/quit",{})}catch(e){}document.body.textContent="Tracks Builder has quit. You can close this tab."}
 function aboutSection(sec,m){
@@ -981,10 +974,9 @@ function aboutSection(sec,m){
  if(UPD.latest)rows.push(h("span",{class:"dim"},"Newest"),h("span",{class:UPD.update?"amber":"green",text:UPD.latest+(UPD.update?"  · update available":"  · up to date")}));
  if(UPD.note)rows.push(h("div",{class:"full okbox",text:"✓ "+UPD.note}));
  if(UPD.error)rows.push(h("div",{class:"full dim",text:UPD.error}));
- if(UPD.update&&updAsk&&!UPG)rows.push(updateAsk());
+ if(UPD.update&&!UPG)rows.push(updateCard());
  const prog=updateProgress();if(prog)rows.push(prog);
  const acts=[];
- if(UPD.update&&UPD.packaged&&!updAsk)acts.push(h("button",{class:"btn primary",disabled:!!UPG||null,onclick:()=>{updAsk=true;render()}},UPG?"Updating…":"Update to "+UPD.latest));
  acts.push(h("button",{class:"btn",disabled:updChecking||!!UPG||null,onclick:loadUpdate},updChecking?"Checking…":"Check again"));
  if(updChecking)acts.push(h("span",{class:"dim",role:"status",text:"Asking GitHub…"}));
  else if(updChecked)acts.push(h("span",{class:"dim",role:"status",text:"Checked at "+updChecked.toLocaleTimeString([],{hour:"numeric",minute:"2-digit",second:"2-digit"})}));
@@ -1054,5 +1046,5 @@ function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},
 // the editor saves things the Library shows (arrangements, lyrics, builds): read it again when going back
 window.addEventListener("focus",()=>{if(view==="library")loadLibrary(true)});
 document.getElementById("ed").addEventListener("load",()=>{loadLibrary(true)});
-route();loadLibrary(true);loadSettings();
+route();loadLibrary(true);loadSettings();loadUpdate();
 </script></body></html>
