@@ -83,7 +83,8 @@ def test_what_the_template_holds():
     by_id = {t.id: t for t in ts}
     assert [t.name for t in ts if not prod.is_kept(t, by_id)] == ["Sections"]
     # Settings' list wins once there is one
-    assert prod.video_tracks({"video_tracks": [{"name": "Left", "out": "1/2"}]}, got) == [{"name": "Left", "out": "1/2"}]
+    assert prod.video_tracks({"video_tracks": [{"name": "Left", "out": "1/2"}]}, got) == [{"name": "Left", "out": "1/2", "file": ""}]
+    assert prod.trigger_tracks({}, got) == [{"name": "Trigger - Kick Enable", "out": "26", "file": ""}]
     assert len(prod.video_tracks({}, got)) == 3
 
 
@@ -111,7 +112,7 @@ def test_the_countdown_is_as_long_as_its_video(monkeypatch):
 def test_video_track_list_from_settings_is_checked():
     from stembridge.app import clean_video_tracks
     assert clean_video_tracks([{"name": " Left  one ", "out": "1/2"}, {"name": ""}, {"name": "Right", "out": ""}]) == \
-        [{"name": "Left one", "out": "1/2"}, {"name": "Right", "out": ""}]
+        [{"name": "Left one", "out": "1/2", "file": ""}, {"name": "Right", "out": "", "file": ""}]
     with pytest.raises(ValueError):
         clean_video_tracks([{"name": "A"}, {"name": "a"}])
     with pytest.raises(ValueError):
@@ -126,3 +127,26 @@ def test_live12_templates_use_live12_skeletons():
     finally:
         si.use_template("<Ableton><LiveSet><MasterTrack></MasterTrack></LiveSet></Ableton>")
     assert not si.LIVE12 and "IsSongTempoMaster" in si._skeleton("audio_clip.xml")
+
+
+def test_switched_off_sections_leave_gaps_in_the_tone():
+    secs = [("Intro#1", 0, 8), ("Verse 1#1", 8, 24), ("Chorus#1", 24, 40), ("Chorus#2", 40, 56)]
+    assert prod.tone_regions(0, 60, secs, []) == [(0, 60)]
+    assert prod.tone_regions(0, 60, secs, ["Verse 1#1"]) == [(0, 8), (24, 60)]
+    assert prod.tone_regions(0, 60, secs, ["Chorus#1", "Chorus#2"]) == [(0, 24), (56, 60)]
+    assert prod.tone_regions(0, 56, secs, ["Intro#1", "Verse 1#1", "Chorus#1", "Chorus#2"]) == []
+    assert prod.section_keys(["Chorus", "Verse", "Chorus"]) == ["Chorus#1", "Verse#1", "Chorus#2"]
+
+
+def test_a_service_picks_its_own_files_or_takes_the_defaults(tmp_path):
+    settings = {"video_tracks": [{"name": "A", "out": "1/2", "file": "cd.wav"}, {"name": "B", "out": "3/4", "file": "cd.wav"}],
+                "trigger_tracks": [{"name": "Kick", "out": "26", "file": ""}], "ltc": {"out": "25", "file": "ltc.wav"}}
+    state = {"production": {"videos": {"B": ""}, "trigger_files": {"Kick": "tone.wav"}, "ltc": {"fps": "25"},
+                            "trigger_off": {"Kick": {"a": ["Chorus#1"]}}}}
+    plan = prod.plan_for(tmp_path, state, settings, tmp_path / "Template.als")
+    assert [(v["name"], v["file"]) for v in plan.videos] == [("A", "cd.wav"), ("B", None)]
+    assert plan.triggers == [{"name": "Kick", "out": "26", "file": "tone.wav"}]
+    assert plan.ltc == {"fps": "25", "out": "25", "file": "ltc.wav"}
+    assert plan.trigger_off == {"Kick": {"a": ["Chorus#1"]}}
+    state["production"]["ltc"]["file"] = ""                 # this service goes back to LTC made by StemBridge
+    assert prod.plan_for(tmp_path, state, settings, tmp_path / "Template.als").ltc["file"] is None

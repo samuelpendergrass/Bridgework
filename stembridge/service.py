@@ -446,6 +446,17 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
     return ids.finish(xml)
 
 
+def _beats_for(layout: Layout, a: float, seconds: float) -> float:
+    """How many beats from beat a take `seconds` of real time."""
+    lo, hi = 0.0, max(1.0, seconds * 10)
+    while layout.seconds(a, a + hi) < seconds:
+        hi *= 2
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if layout.seconds(a, a + mid) < seconds else (lo, mid)
+    return hi
+
+
 def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path, plan, notes: List[str]) -> dict:
     """New bodies for the template's kept tracks (by track id): every clip the template had is
     cleared, its samples are pointed at the template folder, and with a plan the LTC, video,
@@ -474,8 +485,23 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
 
     # LTC: from the countdown (or the first song), restarting an hour later at each song
     ltc_clips: List[str] = []
-    if plan and songs:
-        L = plan.ltc or {}
+    L = (plan.ltc or {}) if plan else {}
+    if plan and songs and L.get("file"):
+        # your own LTC file: played as it is from the countdown (one timecode, no restarts)
+        f = Path(plan.config) / prod.FOLDER / L["file"]
+        a = countdown.start if countdown and countdown.start < songs[0].start else songs[0].start
+        b = songs[-1].song.audio_end
+        have = prod.media_seconds(f)
+        if not have:
+            notes.append(f"LTC: can't read {L['file']} in Config/{prod.FOLDER}, so there's no LTC.")
+        else:
+            secs = layout.seconds(a, b)
+            if have < secs:
+                notes.append(f"LTC: {L['file']} is {have / 60:.0f} min, shorter than the service ({secs / 60:.0f} min).")
+                b = a + _beats_for(layout, a, have)
+                secs = have
+            ltc_clips.append(prod.plain_clip(f, prod.file_location(f, out_dir), next_id(), a, b, secs, Path(L["file"]).stem))
+    elif plan and songs:
         fps = L.get("fps") if L.get("fps") in prod.FPS else prod.DEFAULT_FPS
         try:
             hour = int(str(L.get("start") or "01").split(":")[0])
@@ -496,17 +522,39 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
             ltc_clips.append(prod.plain_clip(f, prod.file_location(f, out_dir), next_id(), a, b, secs,
                                              f"LTC {(hour + i) % 24:02d}:00:00:00"))
 
-    # trigger enables: the tone plays while each song plays
-    tone: List[Tuple[float, float, float]] = []
-    if plan and plan.triggers:
-        for k, sg in enumerate(songs):
-            a = sg.start
-            b = sg.song.audio_end
-            if k + 1 < len(songs):
-                b = min(b, songs[k + 1].start)
-            if b > a:
-                tone.append((a, b, layout.seconds(a, b)))
-    tone_path = prod.tone_file(plan.config, max(x[2] for x in tone)) if tone else None
+    # trigger enables: the tone plays while each song plays, except in sections switched off
+    song_spans = []                     # (segment, start, end, [(section key, start, end)])
+    for k, sg in enumerate(songs):
+        a, b = sg.start, sg.song.audio_end
+        if k + 1 < len(songs):
+            b = min(b, songs[k + 1].start)
+        ps = sg.song
+        keys = prod.section_keys([p.name for p in ps.placements])
+        song_spans.append((sg, a, b, [(key, ps.start + p.dst_start, ps.start + p.dst_end)
+                                      for key, p in zip(keys, ps.placements)]))
+
+    def tone_clips(trig: dict) -> List[str]:
+        off = (plan.trigger_off or {}).get(trig["name"]) or {}
+        regions = [r for sg, a, b, secs in song_spans for r in prod.tone_regions(a, b, secs, off.get(sg.item.id) or [])]
+        if not regions:
+            return []
+        if trig.get("file"):
+            f = Path(plan.config) / prod.FOLDER / trig["file"]
+            have = prod.media_seconds(f)
+            if not have:
+                notes.append(f"{trig['name']}: can't read {trig['file']} in Config/{prod.FOLDER}, so it has no tone.")
+                return []
+        else:
+            f = prod.tone_file(plan.config, max(layout.seconds(a, b) for a, b in regions))
+            have = None
+        loc, clips = prod.file_location(f, out_dir), []
+        for a, b in regions:
+            secs = layout.seconds(a, b)
+            if have is not None and have < secs:
+                notes.append(f"{trig['name']}: {trig['file']} is shorter than a stretch it has to cover; it stops early there.")
+                b, secs = a + _beats_for(layout, a, have), have
+            clips.append(prod.plain_clip(f, loc, next_id(), a, b, secs, "Gate open"))
+        return clips
 
     # pads: one held note per transition that has one
     pads = [t.name for t in kept if prod.is_pad(t, by_id)]
@@ -577,16 +625,36 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
         for t in vids[1:]:
             out[t.id] = ""
 
+    # trigger enables: Settings' list, each a copy of the template's first trigger track
+    trigs = [t for t in kept if prod.is_trigger(t, by_id)]
+    if plan and trigs:
+        model = clean(trigs[0])
+        made = []
+        for trig in plan.triggers:
+            body = ids.renumber(model)
+            body = si._set_track_id(body, ids.track())
+            body = si._set_name(body, trig["name"])
+            if trig.get("out"):
+                try:
+                    body = prod.set_output(body, trig["out"])
+                except ValueError as e:
+                    notes.append(f"{trig['name']}: {e}")
+            made.append(with_clips(body, tone_clips(trig) if songs else []))
+        out[trigs[0].id] = "\n\t\t\t".join(made)
+        for t in trigs[1:]:
+            out[t.id] = ""
+
     for t in kept:
         if t.id in out:
             continue
         body = clean(t)
         if prod.is_ltc(t):
+            if L.get("out"):
+                try:
+                    body = prod.set_output(body, L["out"])
+                except ValueError as e:
+                    notes.append(f"LTC: {e}")
             body = with_clips(body, ltc_clips)
-        elif prod.is_trigger(t, by_id) and tone_path:
-            loc = prod.file_location(tone_path, out_dir)
-            body = with_clips(body, [prod.plain_clip(tone_path, loc, next_id(), a, b, secs, "Gate open")
-                                     for a, b, secs in tone])
         elif t.name in pad_clips:
             body = with_clips(body, pad_clips[t.name])
         out[t.id] = body

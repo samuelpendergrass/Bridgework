@@ -395,13 +395,68 @@ def template_info(template: Path) -> dict:
     return _INFO[key]
 
 
-def video_tracks(settings: dict, tinfo: dict) -> List[dict]:
-    """The video tracks for every service: Settings' list, else the template's."""
-    got = settings.get("video_tracks")
+def _track_list(got, fallback: List[dict]) -> List[dict]:
     if isinstance(got, list):
-        return [{"name": str(v.get("name") or "").strip(), "out": str(v.get("out") or "").strip()}
+        return [{"name": str(v.get("name") or "").strip(), "out": str(v.get("out") or "").strip(),
+                 "file": str(v.get("file") or "").strip()}
                 for v in got if isinstance(v, dict) and str(v.get("name") or "").strip()]
-    return [dict(v) for v in tinfo["videos"]]
+    return [dict(v, file="") for v in fallback]
+
+
+def video_tracks(settings: dict, tinfo: dict) -> List[dict]:
+    """The video tracks for every service: Settings' list ({name, out, file}: file = the default
+    countdown file in Config/Videos, "" none), else the template's."""
+    return _track_list(settings.get("video_tracks"), tinfo["videos"])
+
+
+def trigger_tracks(settings: dict, tinfo: dict) -> List[dict]:
+    """The trigger enables for every service: Settings' list ({name, out, file}: file in
+    Config/Production, "" = the tone StemBridge makes), else the template's."""
+    return _track_list(settings.get("trigger_tracks"), tinfo["triggers"])
+
+
+def ltc_track(settings: dict, tinfo: dict) -> dict:
+    """{out, file}: out "" = the template's; file "" = LTC made by StemBridge, else a file in
+    Config/Production played as it is (one timecode, no hourly restarts)."""
+    got = settings.get("ltc") if isinstance(settings.get("ltc"), dict) else {}
+    return {"out": str(got.get("out") or "").strip(), "file": str(got.get("file") or "").strip()}
+
+
+GENERATED = re.compile(r"^(LTC \d\d-00-00-00 [\d.]+(?:df)?fps|Trigger tone C2)\.wav$")
+
+
+def production_files(config: Path) -> List[str]:
+    """Your own files in Config/Production (an LTC recording, a tone), not the ones we make."""
+    base = Path(config) / FOLDER
+    if not base.is_dir():
+        return []
+    return sorted(p.relative_to(base).as_posix() for p in base.rglob("*")
+                  if p.is_file() and p.suffix.lower() in (".wav", ".aif", ".aiff") and not p.name.startswith(".")
+                  and not GENERATED.match(p.name))
+
+
+def section_keys(names: List[str]) -> List[str]:
+    """A key for each section in an arrangement: its name and which time it comes ("Chorus#2")."""
+    seen: Dict[str, int] = {}
+    out = []
+    for n in names:
+        seen[n] = seen.get(n, 0) + 1
+        out.append(f"{n}#{seen[n]}")
+    return out
+
+
+def tone_regions(start: float, end: float, sections: List[Tuple[str, float, float]], off: List[str]) -> List[Tuple[float, float]]:
+    """Where a gate's tone plays in one song: start..end, less the sections switched off
+    (sections: (key, start, end) in beats on the set's timeline)."""
+    cuts = sorted((a, b) for k, a, b in sections if k in set(off or []))
+    out, t = [], start
+    for a, b in cuts:
+        if a > t:
+            out.append((t, min(a, end)))
+        t = max(t, b)
+    if t < end:
+        out.append((t, end))
+    return [(a, b) for a, b in out if b - a > 1e-6]
 
 
 def default_pad(pads: List[str]) -> Optional[str]:
@@ -494,9 +549,10 @@ class Plan:
     config: Path                                   # Config folder (videos, the audio we make)
     template_dir: Path
     transitions: Dict[str, dict] = field(default_factory=dict)     # "<id>|<id>" -> {pad: {...}}
-    ltc: dict = field(default_factory=dict)        # {start, fps, restart}
+    ltc: dict = field(default_factory=dict)        # {start, fps, restart, out, file}
     videos: List[dict] = field(default_factory=list)   # [{name, out, file}] file inside Config/Videos
-    triggers: bool = True
+    triggers: List[dict] = field(default_factory=list)  # [{name, out, file}] file inside Config/Production
+    trigger_off: Dict[str, Dict[str, List[str]]] = field(default_factory=dict)   # track -> item id -> section keys
 
     def countdown_seconds(self) -> Optional[float]:
         """The countdown's length: its longest video file."""
@@ -505,14 +561,24 @@ class Plan:
         return max(lens) if lens else None
 
 
+def chosen(override: dict, name: str, default: str) -> str:
+    """A service's file for a track: its own choice ("" = none / made by StemBridge), else the default."""
+    return str(override[name] or "") if isinstance(override, dict) and name in override else default
+
+
 def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
     from . import layout as paths
     tinfo = template_info(template)
     prod = (state or {}).get("production") or {}
-    chosen = prod.get("videos") or {}
-    vids = [dict(v, file=chosen.get(v["name"]) or None) for v in video_tracks(settings, tinfo)]
+    vids = [dict(v, file=chosen(prod.get("videos"), v["name"], v["file"]) or None) for v in video_tracks(settings, tinfo)]
+    trigs = [dict(t, file=chosen(prod.get("trigger_files"), t["name"], t["file"]) or None)
+             for t in trigger_tracks(settings, tinfo)]
+    lt = ltc_track(settings, tinfo)
+    ltc = dict(prod.get("ltc") or {})
+    ltc = dict(ltc, out=lt["out"], file=(ltc["file"] if "file" in ltc else lt["file"]) or None)
+    off = prod.get("trigger_off") if isinstance(prod.get("trigger_off"), dict) else {}
     return Plan(paths.config_dir(root), Path(template).parent, dict((state or {}).get("transitions") or {}),
-                dict(prod.get("ltc") or {}), vids, prod.get("triggers", True) is not False)
+                ltc, vids, trigs, off)
 
 
 def is_countdown(title: str) -> bool:

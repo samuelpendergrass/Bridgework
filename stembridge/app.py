@@ -748,7 +748,10 @@ def preview_segments(rows: list, layout) -> list:
         if sg.song:
             ps = sg.song
             seg = {"row": i, "kind": "song", "start": ps.start, "end": ps.end, "audio_end": ps.audio_end,
-                   "bpm": ps.bpm, "transpose": ps.transpose}
+                   "bpm": ps.bpm, "transpose": ps.transpose,
+                   "sections": [{"key": k, "name": p.name, "start": (ps.start + p.dst_start) / service.BAR + 1,
+                                 "end": (ps.start + p.dst_end) / service.BAR + 1}
+                                for k, p in zip(production.section_keys([p.name for p in ps.placements]), ps.placements)]}
             r["seconds"] = round((ps.end - ps.start) * 60 / ps.bpm) if ps.bpm else None
         else:
             seg = {"row": i, "kind": "item", "start": sg.start, "end": sg.end, "audio_end": sg.end}
@@ -897,23 +900,26 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
             "file": out.name, "folder": folder.relative_to(root / "Services").as_posix(), "log": log.getvalue()}
 
 
-def clean_video_tracks(raw) -> list:
-    """Settings' video track list: names (unique) and outputs, checked."""
+def clean_video_tracks(raw, what: str = "video tracks") -> list:
+    """Settings' list of video tracks (or trigger enables): names (unique), outputs and default files, checked."""
     if not isinstance(raw, list):
-        raise ValueError("Video tracks should be a list.")
+        raise ValueError(f"The {what} should be a list.")
     out, seen = [], set()
     for v in raw:
         name = re.sub(r"\s+", " ", str((v or {}).get("name") or "")).strip()[:40]
         if not name:
             continue
         if name.lower() in seen:
-            raise ValueError(f"Two video tracks are called {name}. Give each its own name.")
+            raise ValueError(f"Two {what} are called {name}. Give each its own name.")
         seen.add(name.lower())
         o = str((v or {}).get("out") or "").strip()
         if o:
             production.set_output("<AudioOutputRouting><Target Value=\"\" /><UpperDisplayString Value=\"\" />"
                                   "<LowerDisplayString Value=\"\" /></AudioOutputRouting>", o)
-        out.append({"name": name, "out": o})
+        f = str((v or {}).get("file") or "").strip().replace("\\", "/")
+        if f.startswith("/") or ".." in f.split("/"):
+            raise ValueError(f"{name}: pick a file inside the Config folder.")
+        out.append({"name": name, "out": o, "file": f})
     return out
 
 
@@ -925,9 +931,11 @@ def production_plan(root: Path, state: dict):
 def production_payload(root: Path) -> dict:
     tinfo = production.template_info(paths.template_als(root))
     cfg = paths.config_dir(root)
-    return {"template": tinfo, "video_tracks": production.video_tracks(paths.read_settings(root), tinfo),
-            "video_tracks_set": isinstance(paths.read_settings(root).get("video_tracks"), list),
+    st = paths.read_settings(root)
+    return {"template": tinfo, "video_tracks": production.video_tracks(st, tinfo),
+            "trigger_tracks": production.trigger_tracks(st, tinfo), "ltc": production.ltc_track(st, tinfo),
             "videos_dir": str(cfg / production.VIDEOS), "video_files": production.video_files(cfg),
+            "production_dir": str(cfg / production.FOLDER), "production_files": production.production_files(cfg),
             "pad_default": production.default_pad(tinfo["pads"]), "fps_default": production.DEFAULT_FPS}
 
 
@@ -1235,10 +1243,10 @@ def make_handler(state: dict):
                         target = song_folder(body["folder"])
                         args = ["-R", str(target)]
                     else:
-                        sub = body.get("sub") if body.get("sub") in ("Library", "Services", "Template", "Config", "Videos") else "Library"
+                        sub = body.get("sub") if body.get("sub") in ("Library", "Services", "Template", "Config", "Videos", "Production") else "Library"
                         target = paths.template_dir(root()) if sub == "Template" else root() / sub
-                        if sub == "Videos":
-                            target = paths.config_dir(root()) / production.VIDEOS
+                        if sub in ("Videos", "Production"):
+                            target = paths.config_dir(root()) / (production.VIDEOS if sub == "Videos" else production.FOLDER)
                             target.mkdir(parents=True, exist_ok=True)
                         args = [str(target)]
                     return self._send(200, {"message": "" if open_on_mac(*args) else str(target)})
@@ -1289,6 +1297,11 @@ def make_handler(state: dict):
                         shared_cfg["lyrics"] = body["lyrics"]
                     if "video_tracks" in body:
                         shared_cfg["video_tracks"] = clean_video_tracks(body["video_tracks"])
+                    if "trigger_tracks" in body:
+                        shared_cfg["trigger_tracks"] = clean_video_tracks(body["trigger_tracks"], "trigger enables")
+                    if isinstance(body.get("ltc"), dict):
+                        lt = clean_video_tracks([dict(body["ltc"], name="LTC")], "LTC")[0]
+                        shared_cfg["ltc"] = {"out": lt["out"], "file": lt["file"]}
                     if shared_cfg != paths.read_settings(root()):
                         paths.write_settings(root(), shared_cfg)
                     if "person" in body:

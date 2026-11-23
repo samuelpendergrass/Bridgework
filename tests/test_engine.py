@@ -1265,7 +1265,8 @@ def test_preview_segments():
             {"kind": "item", "song": False, "title": "Sermon"},
             {"kind": "song", "song": True, "title": "Response"}]
     def placed(start, end, bpm):
-        return NS(start=start, end=end, audio_end=end + 2, transpose=-1, bpm=bpm, song=NS(bpm=bpm))
+        return NS(start=start, end=end, audio_end=end + 2, transpose=-1, bpm=bpm, song=NS(bpm=bpm),
+                  placements=[NS(name="Chorus", dst_start=0, dst_end=8), NS(name="Chorus", dst_start=8, dst_end=16)])
     center, response = placed(20, 120, 60), placed(148, 248, 75)
     item = lambda a, b: NS(song=None, start=a, end=b)
     layout = NS(songs=[center, response],
@@ -1279,6 +1280,7 @@ def test_preview_segments():
     assert segs[1]["start"] == 6 and segs[1]["end"] == 31            # bars from 1
     assert [s["stop"] for s in segs] == [5, 32, 37, 64]
     assert rows[1]["seconds"] == 100 and rows[4]["seconds"] == 80
+    assert [(x["key"], x["start"]) for x in segs[1]["sections"]] == [("Chorus#1", 6), ("Chorus#2", 8)]
 
 
 def test_service_state_overrides():
