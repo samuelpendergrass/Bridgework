@@ -759,7 +759,7 @@ function planPicker(){
  const pcPart=SV.types==null?h("div",{style:"padding:8px"},SV.fetching?h("span",{class:"dim",text:"Looking for plans in Planning Center…"}):h("button",{class:"btn",onclick:()=>loadPlans()},"Choose a plan from Planning Center")):planColumns();
  return h("section",{class:"svpop picker2 stack","aria-label":"Open a service"},head,cards,pcPart)}
 function planColumns(){const types=SV.types||[];
- if(SV.signedOut)return h("div",{class:"popnote",style:"padding:8px"},"Planning Center isn't signed in. ",h("button",{class:"btn small",onclick:()=>{svClose();go("settings","pc")}},"Open settings"));
+ if(SV.signedOut)return h("div",{class:"popnote",style:"padding:8px"},"Planning Center isn't signed in on this Mac. ",h("button",{class:"btn small",onclick:()=>{svClose();go("settings","profile")}},"Sign in"));
  if(SV.err&&!types.length)return h("div",{class:"errbox",style:"margin:8px",text:SV.err});
 const folders=[...new Set(types.map(t=>t.folder))].sort((a,b)=>a===""?1:b===""?-1:a.localeCompare(b));
  let f=SV.folder;if(!folders.includes(f))f=folders[0];const inF=types.filter(t=>t.folder===f);
@@ -953,7 +953,7 @@ function planUrl(live){const g=SV.gap!=null?SV.gap:(SET?SET.gap:null);return "/a
 async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.review.live&&SV.P&&SV.P.review)p.review=SV.P.review;SV.P=p;render()}catch(e){}}
 
 // ---- settings ---------------------------------------------------------------------
-const SECTIONS=[["general","Library & folders"],["pc","Planning Center"],["services","Service defaults"],["auxes","Auxes & stem rules"],["midi","MIDI & ProPresenter"],["template","Live template"],["about","About & updates"]];
+const SECTIONS=[["profile","Profile"],["general","Library & folders"],["pc","Planning Center"],["services","Service defaults"],["auxes","Auxes & stem rules"],["midi","MIDI & ProPresenter"],["template","Live template"],["about","About & updates"]];
 let UPD=null,updChecking=false,updChecked=null,UPG=null;
 async function loadUpdate(){if(updChecking)return;updChecking=true;if(UPD&&view==="settings")render();try{UPD=await api("/api/app/update")}catch(e){UPD={error:e.message}}updChecking=false;updChecked=new Date();if(view==="settings")render();else renderNav()}
 const mb=n=>(n/1048576).toFixed(1);
@@ -997,7 +997,9 @@ function aboutSection(sec,m){
   h("span",{class:"dim"},"Status"),UPD.has_token?h("span",{class:"green",text:"● Token saved in this Mac's Keychain"}):h("span",{class:"amber",text:"○ No token yet"}),
   h("div",{class:"full ro-note"},"Create a fine-grained token at ",h("a",{href:"https://github.com/settings/personal-access-tokens/new",target:"_blank",rel:"noopener"},"github.com/settings"),", limited to the Tracks-Builder repo with only “Contents: Read-only”, and paste it here once."),
   h("label",{for:"ghtok",class:"dim"},"Token"),tok,
-  h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:async()=>{try{UPD=await api("/api/app/update/token",{token:tok.value});tok.value="";updChecked=new Date();setMsg="Saved. Token stored."}catch(e){setMsg=e.message}render()}},UPD.has_token?"Replace token":"Save token"))));
+  h("span",{}),h("div",{class:"optrow"},h("button",{class:"btn primary",onclick:async()=>{try{UPD=await api("/api/app/update/token",{token:tok.value,shared:true});tok.value="";updChecked=new Date();await loadSettings();setMsg="Saved for every Mac."}catch(e){setMsg=e.message}render()}},"Save for every Mac"),
+   h("button",{class:"btn",onclick:async()=>{try{UPD=await api("/api/app/update/token",{token:tok.value});tok.value="";updChecked=new Date();setMsg="Saved on this Mac."}catch(e){setMsg=e.message}render()}},"Save on this Mac only")),
+  h("div",{class:"full ro-note",text:(SET&&SET.github_shared?"A token is saved for every Mac (in Config on the shared drive). ":"")+"For every Mac, the token is kept in Config on the shared drive, so anyone with the drive can read it; it can only read this one repository. This Mac's own Keychain token, if any, is used first."})));
  return [sec("abt-h","About & updates","Updates only happen when you press Update",h("div",{class:"form"},...rows)),tokenCard]}
 async function loadSettings(){try{SET=await api("/api/app/settings")}catch(e){setMsg=e.message}if(view==="settings"||view==="services")render()}
 function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},h("p",{class:"empty",text:"Loading settings…"}))}
@@ -1010,6 +1012,18 @@ function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},
  if(setMsg)m.append(h("div",{class:/^Saved|^Signed/.test(setMsg)?"okbox":"errbox",text:setMsg}));
  const sec=(id,title,sub,...body)=>h("section",{class:"card","aria-labelledby":id},h("div",{class:"cardhead"},h("h2",{id,style:"font-size:16px",text:title}),sub?h("span",{class:"dim",text:sub}):""),h("div",{class:"cardbody"},...body));
  const save=async(body,msg)=>{try{SET=await api("/api/app/settings",body);setMsg=msg||"Saved.";if(body.root){L=null;ed.folder=null;loadLibrary(true)}}catch(e){setMsg=e.message}render()};
+ if(setTab==="profile"){const who=h("input",{class:"in",id:"person",value:SET.person||"",placeholder:SET.user}),P=SET.pc;
+  const pcRow=P.signed_in&&P.method==="account"?h("div",{class:"optrow"},h("span",{class:"green",text:"● "+P.name+(P.org?" · "+P.org:"")}),
+     h("button",{class:"btn small",onclick:async()=>{if(!confirm("Sign out of Planning Center on this Mac?"))return;try{SET=await api("/api/pc/logout",{});SV.types=null;setMsg="Signed out."}catch(e){setMsg=e.message}render()}},"Sign out"))
+   :h("div",{class:"optrow"},P.signed_in?h("span",{class:"amber",text:"● Using a shared Personal Access Token"}):h("span",{class:"amber",text:"○ Not signed in"}),
+     P.registered?h("button",{class:"btn primary",onclick:()=>{location.href="/pco/login"}},"Sign in with Planning Center"):"");
+  m.append(sec("prof-h","Profile","Who's working on this Mac",h("div",{class:"form"},
+   h("label",{for:"person",class:"dim"},"Your name"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},who,h("button",{class:"btn primary",onclick:()=>save({person:who.value})},"Save")),
+   h("span",{class:"dim"},"This Mac"),h("span",{text:SET.mac_name}),
+   h("span",{class:"dim"},"Planning Center"),pcRow,
+   P.registered?h("div",{class:"full ro-note",text:"Sign in with your own Planning Center account: Tracks Builder sees what you can see in Services, read only. Your sign-in stays in this Mac's Keychain; sign out before someone else uses this Mac."})
+    :h("div",{class:"full ro-note"},"Signing in with your own Planning Center account needs your church's Planning Center app set up once. See ",h("a",{href:"#settings/pc"},"Planning Center"),"."),
+   h("div",{class:"full ro-note",text:"Your name is shown to others while you have a song open, so they know who to ask. A song open on another Mac is read only here; use Ask to edit."}))))}
  if(setTab==="general"){const root=h("input",{class:"in wide mono",id:"root",value:SET.root});
   m.append(sec("gen-h","Library & folders","Where the songs, services and template live",h("div",{class:"form"},
    h("label",{for:"root",class:"dim"},"Tracks folder"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},root,h("button",{class:"btn primary",onclick:()=>save({root:root.value},"Saved. The library now reads from "+root.value+".")},"Save")),
@@ -1021,18 +1035,25 @@ function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},
    h("div",{class:"full"},...SET.migrate.map(x=>h("div",{class:"mono",style:"font-size:12px",text:x.from+"  →  "+x.to}))),
    h("div",{class:"full ro-note",text:"Nothing is deleted or overwritten. Update Tracks Builder on every Mac first: an older version looks for Template next to Library. Services in Old keep working in Live only if you rebuild them, because their file paths point one folder up."}),
    h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:async()=>{try{const r=await api("/api/app/migrate",{});SET=r.settings;setMsg="Saved. Moved "+r.moved+" item"+(r.moved===1?"":"s")+"."}catch(e){setMsg=e.message}render()}},"Move them now")))));
-  const who=h("input",{class:"in",id:"person",value:SET.person||"",placeholder:SET.user});
-  m.append(sec("who-h","Who's working here","Shown to others while you have a song open, so they know who to ask",h("div",{class:"form"},
-   h("label",{for:"person",class:"dim"},"Your name"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},who,h("button",{class:"btn primary",onclick:()=>save({person:who.value})},"Save")),
-   h("span",{class:"dim"},"This Mac"),h("span",{text:SET.mac_name}),
-   h("div",{class:"full ro-note",text:"While a song is open in the Song editor, it's read only on every other Mac. If someone forgets to close it, it frees up by itself 10 minutes after their Mac stops checking in, or anyone can take over."}))))}
+ }
  if(setTab==="about")m.append(...aboutSection(sec,m));
- if(setTab==="pc"){const id=h("input",{class:"in wide",id:"pcid",autocomplete:"off",spellcheck:"false"}),secret=h("input",{class:"in wide",id:"pcsecret",type:"password",autocomplete:"off"});
+ if(setTab==="pc"){const P=SET.pc,cid=h("input",{class:"in wide mono",id:"pccid",autocomplete:"off",spellcheck:"false",value:P.client_id||""}),
+   csec=h("input",{class:"in wide",id:"pccsec",type:"password",autocomplete:"off",placeholder:P.registered?"Saved (paste to replace)":""});
+  const id=h("input",{class:"in wide",id:"pcid",autocomplete:"off",spellcheck:"false"}),secret=h("input",{class:"in wide",id:"pcsecret",type:"password",autocomplete:"off"});
   m.append(sec("pc-h","Planning Center","Read only: Tracks Builder never changes anything in Planning Center",h("div",{class:"form"},
-   h("span",{class:"dim"},"Status"),SET.pc.signed_in?h("span",{class:"green",text:"● Signed in (token in this Mac's Keychain)"}):h("span",{class:"amber",text:"○ Not signed in"}),
-   h("div",{class:"full ro-note"},(SET.pc.signed_in?"To use a different token, ":"To sign in, ")+"create a Personal Access Token at ",h("a",{href:"https://api.planningcenteronline.com/personal_access_tokens",target:"_blank",rel:"noopener"},"api.planningcenteronline.com"),", then enter it here."),
+   h("span",{class:"dim"},"This Mac"),P.signed_in?h("span",{class:"green",text:P.method==="account"?"● Signed in as "+P.name+(P.org?" · "+P.org:""):"● Signed in with a Personal Access Token"}):h("span",{class:"amber",text:"○ Not signed in"}),
+   h("span",{}),h("div",{},h("a",{href:"#settings/profile"},"Sign in or out in Profile")))),
+   sec("pcapp-h","Your church's Planning Center app","Set up once; every Mac uses it (saved in Config on the shared drive)",h("div",{class:"form"},
+   h("div",{class:"full ro-note"},"At ",h("a",{href:"https://api.planningcenteronline.com/oauth/applications",target:"_blank",rel:"noopener"},"api.planningcenteronline.com/oauth/applications"),
+    " (signed in as someone who can manage your church's developer apps), create a new OAuth application called Tracks Builder. Give it this Redirect URI, then copy its Client ID and Secret here:"),
+   h("span",{class:"dim"},"Redirect URI"),h("div",{class:"optrow"},h("span",{class:"mono",text:P.redirect}),h("button",{class:"btn small",onclick:()=>{try{navigator.clipboard.writeText(P.redirect);setMsg="Copied."}catch(e){}render()}},"Copy")),
+   h("label",{for:"pccid",class:"dim"},"Client ID"),cid,h("label",{for:"pccsec",class:"dim"},"Secret"),csec,
+   h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:async()=>{try{SET=await api("/api/pc/registration",{client_id:cid.value,client_secret:csec.value});setMsg="Saved for every Mac. Now sign in in Profile."}catch(e){setMsg=e.message}render()}},P.registered?"Save changes":"Save")),
+   h("div",{class:"full ro-note",text:"The Secret identifies the app, not a person: on its own it can't see anything in Planning Center. Each person still signs in with their own account."}))),
+   sec("pat-h","Personal Access Token (older way)","One token on this Mac, acting as the person who made it",h("div",{class:"form"},
+   h("div",{class:"full ro-note"},"Only needed if you'd rather not set up the app above. Create one at ",h("a",{href:"https://api.planningcenteronline.com/personal_access_tokens",target:"_blank",rel:"noopener"},"api.planningcenteronline.com/personal_access_tokens"),". A sign-in in Profile is used first when there is one."),
    h("label",{for:"pcid",class:"dim"},"Application ID"),id,h("label",{for:"pcsecret",class:"dim"},"Secret"),secret,
-   h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:async()=>{try{await api("/api/pc/login",{app_id:id.value,secret:secret.value});secret.value="";setMsg="Signed in to Planning Center.";SV.types=null;await loadSettings()}catch(e){setMsg=e.message;render()}}},SET.pc.signed_in?"Replace token":"Sign in"))))) }
+   h("span",{}),h("div",{},h("button",{class:"btn",onclick:async()=>{try{await api("/api/pc/login",{app_id:id.value,secret:secret.value});secret.value="";setMsg="Token saved on this Mac.";SV.types=null;await loadSettings()}catch(e){setMsg=e.message;render()}}},"Save token")))))}
  if(setTab==="services"){const gap=h("select",{class:"in",id:"dgap"},...[-2,-1,0,1,2,4].map(v=>h("option",{value:v,selected:v===SET.gap,text:v+(Math.abs(v)===1?" bar":" bars")})));
   const lyr=h("select",{class:"in",id:"dlyr"},...["1 Line","2 Line"].map(v=>h("option",{value:v,selected:v===SET.lyrics,text:v})));
   m.append(sec("svc-h","Service defaults","Starting values on the Services tab",h("div",{class:"form"},

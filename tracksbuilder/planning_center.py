@@ -1,20 +1,22 @@
 """Read service plans from Planning Center Services.
 
-Sign-in: a Planning Center Personal Access Token (an app id and a secret),
-used with HTTP Basic auth. This is Planning Center's method for tools that
-only work with your own church's account. The token acts as the person who
-created it, so it sees what they can see in Services.
+Sign-in, first found wins:
+  1. Each person's own Planning Center account (OAuth 2). The church registers Tracks Builder
+     once as an OAuth application in Planning Center (Client ID and Secret, kept in the shared
+     Config/settings.json); each person then signs in in their browser, and their access and
+     refresh tokens are kept in that Mac's Keychain (service "Tracks Builder Planning Center
+     sign-in"). Access tokens are refreshed by themselves.
+  2. A Personal Access Token (an app id and a secret, HTTP Basic auth), the older way:
+     environment variables PCO_APP_ID and PCO_SECRET, or the Keychain, service
+     "Tracks Builder Planning Center" (see `tracksbuilder pc-login`).
 
-Where the token lives (first found wins):
-  1. environment variables PCO_APP_ID and PCO_SECRET
-  2. the macOS Keychain, service "Tracks Builder Planning Center",
-     account = the app id   (see `tracksbuilder pc-login`)
-
-The token is never written to the repo, the library or the shared drive.
+Tokens are never written to the repo, the library or the shared drive.
 
 READ ONLY: Tracks Builder never changes anything in Planning Center. This
 client can only send GET requests to api.planningcenteronline.com; anything
-else is refused before it leaves the Mac (see _send).
+else is refused before it leaves the Mac (see _send). The one exception is
+signing in itself: a POST to the OAuth token address, which reads nothing
+and changes nothing in the church's data (see _token_post).
 Only Python's standard library is used.
 """
 from __future__ import annotations
@@ -22,6 +24,7 @@ from __future__ import annotations
 import base64
 import re
 import json
+import time
 import os
 import ssl
 import subprocess
@@ -34,6 +37,12 @@ from typing import Dict, Iterator, List, Optional, Tuple
 
 API = "https://api.planningcenteronline.com/services/v2"
 KEYCHAIN_SERVICE = "Tracks Builder Planning Center"
+KEYCHAIN_OAUTH = "Tracks Builder Planning Center sign-in"
+OAUTH_AUTHORIZE = "https://api.planningcenteronline.com/oauth/authorize"
+OAUTH_TOKEN = "https://api.planningcenteronline.com/oauth/token"
+SCOPE = "services"
+# the church's OAuth application: () -> (client_id, client_secret), set by the app from Config
+REGISTRATION = None
 USER_AGENT = "Tracks Builder (https://github.com/samuelpendergrass/tracks-builder)"
 
 
@@ -69,6 +78,85 @@ def load_credentials() -> Tuple[str, str]:
                       "or set PCO_APP_ID and PCO_SECRET.")
 
 
+# --- signing in with a Planning Center account (OAuth 2) -----------------------------
+
+def load_oauth() -> Optional[dict]:
+    """This Mac's sign-in: {access_token, refresh_token, expires_at, name, org}, or None."""
+    try:
+        r = _keychain("find-generic-password", "-s", KEYCHAIN_OAUTH, "-w")
+    except FileNotFoundError:   # not a Mac
+        return None
+    if r.returncode != 0 or not r.stdout.strip():
+        return None
+    try:
+        d = json.loads(r.stdout.strip())
+        return d if isinstance(d, dict) and d.get("access_token") else None
+    except ValueError:
+        return None
+
+
+def save_oauth(tok: dict) -> None:
+    _keychain("delete-generic-password", "-s", KEYCHAIN_OAUTH)
+    r = _keychain("add-generic-password", "-s", KEYCHAIN_OAUTH, "-a", "oauth", "-w", json.dumps(tok), "-U")
+    if r.returncode != 0:
+        raise RuntimeError(f"couldn't save to the Keychain: {r.stderr.strip()}")
+
+
+def clear_oauth() -> None:
+    try:
+        _keychain("delete-generic-password", "-s", KEYCHAIN_OAUTH)
+    except FileNotFoundError:
+        pass
+
+
+def authorize_url(client_id: str, redirect_uri: str, state: str) -> str:
+    return OAUTH_AUTHORIZE + "?" + urllib.parse.urlencode(
+        {"client_id": client_id, "redirect_uri": redirect_uri, "response_type": "code", "scope": SCOPE,
+         "state": state})
+
+
+def _token_post(fields: dict, opener=None) -> dict:
+    """The only request that isn't a GET: to Planning Center's token address, nowhere else."""
+    req = urllib.request.Request(OAUTH_TOKEN, method="POST", data=urllib.parse.urlencode(fields).encode(),
+                                 headers={"User-Agent": USER_AGENT, "Accept": "application/json",
+                                          "Content-Type": "application/x-www-form-urlencoded"})
+    if req.full_url != OAUTH_TOKEN or req.get_method() != "POST":
+        raise WriteRefused("refused: not Planning Center's sign-in address")
+    if opener is None:
+        context = _ssl_context()
+        opener = lambda r: urllib.request.urlopen(r, context=context, timeout=30)  # noqa: E731
+    try:
+        with opener(req) as resp:
+            got = json.loads(resp.read().decode())
+    except urllib.error.HTTPError as e:
+        raise NotSignedIn(f"Planning Center didn't accept the sign-in ({e.code}). Sign in again.") from e
+    except urllib.error.URLError as e:
+        raise ConnectionError(f"couldn't reach Planning Center: {e.reason}") from e
+    if not got.get("access_token"):
+        raise NotSignedIn("Planning Center didn't send a sign-in token. Sign in again.")
+    got["expires_at"] = time.time() + float(got.get("expires_in") or 7200)
+    return got
+
+
+def exchange_code(client_id: str, client_secret: str, code: str, redirect_uri: str, opener=None) -> dict:
+    return _token_post({"grant_type": "authorization_code", "code": code, "client_id": client_id,
+                        "client_secret": client_secret, "redirect_uri": redirect_uri}, opener)
+
+
+def refresh_oauth(tok: dict, opener=None) -> dict:
+    """A new access token from the refresh token; saved to the Keychain."""
+    reg = REGISTRATION() if REGISTRATION else None
+    if not reg or not all(reg) or not tok.get("refresh_token"):
+        raise NotSignedIn("Your Planning Center sign-in has run out. Sign in again in Settings > Profile.")
+    new = _token_post({"grant_type": "refresh_token", "refresh_token": tok["refresh_token"],
+                       "client_id": reg[0], "client_secret": reg[1]}, opener)
+    keep = {k: tok[k] for k in ("name", "org", "person_id") if k in tok}
+    new = dict(keep, **{k: new[k] for k in ("access_token", "refresh_token", "expires_at") if k in new})
+    new.setdefault("refresh_token", tok.get("refresh_token"))
+    save_oauth(new)
+    return new
+
+
 def save_credentials(app_id: str, secret: str) -> None:
     """Store the token in the macOS Keychain (replacing any earlier one)."""
     _keychain("delete-generic-password", "-s", KEYCHAIN_SERVICE)
@@ -94,32 +182,62 @@ def _ssl_context() -> ssl.SSLContext:
 
 
 class Client:
-    def __init__(self, app_id: str = None, secret: str = None, opener=None):
+    def __init__(self, app_id: str = None, secret: str = None, opener=None, oauth: dict = None):
+        self._tok = None
         if not (app_id and secret):
-            app_id, secret = load_credentials()
-        self._auth = "Basic " + base64.b64encode(f"{app_id}:{secret}".encode()).decode()
+            self._tok = oauth or load_oauth()
+            if not self._tok:
+                app_id, secret = load_credentials()
+        self._auth = ("Basic " + base64.b64encode(f"{app_id}:{secret}".encode()).decode()) if not self._tok else ""
         if opener is None:
             context = _ssl_context()
             opener = lambda req: urllib.request.urlopen(req, context=context, timeout=30)  # noqa: E731
         self._open = opener
 
+    def _authorization(self, renew: bool = False) -> str:
+        if self._tok is None:
+            return self._auth
+        if renew or float(self._tok.get("expires_at") or 0) < time.time() + 60:
+            self._tok = refresh_oauth(self._tok)
+        return "Bearer " + self._tok["access_token"]
+
     def get(self, path_or_url: str, **params) -> dict:
         url = path_or_url if path_or_url.startswith("http") else API + path_or_url
         if params:
             url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
-        req = urllib.request.Request(url, method="GET",
-                                     headers={"Authorization": self._auth, "User-Agent": USER_AGENT,
-                                              "Accept": "application/json"})
+        for attempt in (0, 1):
+            req = urllib.request.Request(url, method="GET",
+                                         headers={"Authorization": self._authorization(renew=attempt == 1),
+                                                  "User-Agent": USER_AGENT, "Accept": "application/json"})
+            try:
+                with self._send(req) as resp:
+                    return json.loads(resp.read().decode())
+            except urllib.error.HTTPError as e:
+                if e.code == 401 and self._tok is not None and attempt == 0:
+                    continue                  # the access token ran out early: refresh once and try again
+                if e.code == 401 and self._tok is not None:
+                    raise NotSignedIn("Planning Center didn't accept your sign-in. Sign in again in "
+                                      "Settings > Profile.") from e
+                return self._raise_http(e)
+            except urllib.error.URLError as e:
+                raise ConnectionError(f"couldn't reach Planning Center: {e.reason}") from e
+
+    def _raise_http(self, e):
+        if e.code == 401:
+            raise NotSignedIn("Planning Center didn't accept the token (401). Create a new one "
+                              "and run pc-login again.") from e
+        raise e
+
+    def me(self) -> dict:
+        """Who is signed in, and to which church: {"name", "person_id", "org"}."""
+        person = self.get("/me").get("data") or {}
+        a = person.get("attributes") or {}
+        name = a.get("full_name") or " ".join(x for x in (a.get("first_name"), a.get("last_name")) if x)
         try:
-            with self._send(req) as resp:
-                return json.loads(resp.read().decode())
-        except urllib.error.HTTPError as e:
-            if e.code == 401:
-                raise NotSignedIn("Planning Center didn't accept the token (401). Create a new one "
-                                  "and run pc-login again.") from e
-            raise
-        except urllib.error.URLError as e:
-            raise ConnectionError(f"couldn't reach Planning Center: {e.reason}") from e
+            org = ((self.get(API).get("data") or {}).get("attributes") or {}).get("name") or ""
+        except Exception:                   # the church's name is only for showing
+            org = ""
+        return {"name": name or "Someone", "person_id": str(person.get("id") or ""), "org": org}
 
     def _send(self, req: urllib.request.Request):
         # The one place requests leave the Mac: reads only, and only to Planning Center.
