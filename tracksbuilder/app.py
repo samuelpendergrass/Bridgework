@@ -105,7 +105,7 @@ def _walk(library: Path):
         except OSError:
             return
         for k in kids:
-            if (k / "MultiTrack.als").exists():
+            if si.is_song(k):
                 songs.append(k)
             elif depth < 4:
                 folders.append(k)
@@ -137,7 +137,7 @@ def is_online_only(st) -> bool:
 
 
 def song_files(folder: Path) -> list:
-    files = [folder / "MultiTrack.als"]
+    files = [folder / (si.main_set(folder) or si.MAIN_SET)]
     mt = folder / "MultiTracks"
     if mt.is_dir():
         files += sorted(f for f in mt.rglob("*") if f.is_file() and f.suffix.lower() in AUDIO)
@@ -289,7 +289,7 @@ def maybe_import_existing(fid: str, folder: Path, files: dict) -> bool:
     if files["online"] or editing(folder):     # not while someone has it open in the Song editor
         return False
     names = [p.name for p in folder.glob("*") if p.suffix.lower() in (".als", ".pro")]
-    if not any(n.lower().endswith(".als") and n != "MultiTrack.als" for n in names):
+    if not any(n.lower().endswith(".als") and n != si.MAIN_SET for n in names):
         return False                      # nothing but the download: no finished set to read
     sig = existing_lyrics._signature(folder)
     with _imp_lock:
@@ -368,7 +368,7 @@ def clean_folder_name(name: str) -> str:
 
 def make_folder(library: Path, parent: str, name: str) -> str:
     base = (library / parent).resolve() if parent else library.resolve()
-    if library.resolve() not in (base, *base.parents) or (base / "MultiTrack.als").exists():
+    if library.resolve() not in (base, *base.parents) or si.is_song(base):
         raise ValueError("That isn't a folder in the Library.")
     new = base / clean_folder_name(name)
     if new.exists():
@@ -390,7 +390,7 @@ def move_songs(library: Path, ids: list, to: str) -> dict:
     It is a plain rename inside the shared drive, so Google Drive moves it for everyone."""
     lib = library.resolve()
     dest = _under(lib, to)
-    if not dest.is_dir() or (dest / "MultiTrack.als").exists():
+    if not dest.is_dir() or si.is_song(dest):
         raise ValueError("Pick a folder to move them into.")
     moved = {}
     for i in ids:
@@ -403,7 +403,7 @@ def move_songs(library: Path, ids: list, to: str) -> dict:
             continue
         if src.name in DOWNLOADS or any(k == i or k.startswith(i + "/") for k in DOWNLOADS):
             raise ValueError(f"{src.name} is downloading. Wait for it to finish.")
-        check_not_editing([src] if (src / "MultiTrack.als").exists() else _walk(src)[0])
+        check_not_editing([src] if si.is_song(src) else _walk(src)[0])
         target = dest / src.name
         if target.exists():
             raise ValueError(f"There's already a {src.name} in {dest.name if dest != lib else 'the Library'}.")
@@ -415,7 +415,7 @@ def move_songs(library: Path, ids: list, to: str) -> dict:
 def rename_folder(library: Path, rel: str, name: str) -> dict:
     lib = library.resolve()
     src = _under(lib, rel)
-    if src == lib or not src.is_dir() or (src / "MultiTrack.als").exists():
+    if src == lib or not src.is_dir() or si.is_song(src):
         raise ValueError("That isn't an organizing folder.")
     check_not_editing(_walk(src)[0])
     target = src.with_name(clean_folder_name(name))
@@ -869,7 +869,7 @@ def make_handler(state: dict):
     def song_folder(name: str) -> Path:
         lib = (root() / "Library").resolve()
         f = (lib / name).resolve()
-        if lib not in f.parents or not (f / "MultiTrack.als").exists():
+        if lib not in f.parents or not si.is_song(f):
             raise LookupError(f"{name!r} isn't a song in the library")
         return f
 

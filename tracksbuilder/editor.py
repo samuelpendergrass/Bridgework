@@ -330,12 +330,13 @@ SOURCE_LABELS = {"settings": "routing, reference and arrangements", "lyrics": "l
                  "custom": "custom tracks"}
 # what each request changes: source files it writes ([] = builds and exports, which only need the lock)
 WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/text": ["lyrics"],
+          "/api/import/link": ["lyrics"],
           "/api/pc/import": ["lyrics"], "/api/settings": ["settings"], "/api/arrangements": ["settings"],
           "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
           "/api/build": [], "/api/arrangement/build": [], "/api/export": []}
 # requests whose answer is the whole song again (the page replaces what it had)
-RELOADS = {"/api/import/pro", "/api/import/text", "/api/pc/import", "/api/reference/upload",
+RELOADS = {"/api/import/pro", "/api/import/text", "/api/import/link", "/api/pc/import", "/api/reference/upload",
            "/api/reference/delete"}
 
 
@@ -462,6 +463,9 @@ def make_handler(song_folder: Path):
                                         "Tracks Builder, so this Mac can show them but won't change them. Update this "
                                         "Mac (Settings > About & updates).") if newer else ""
                     return self._send(200, payload)
+                if path == "/api/link/options":
+                    from . import song_lyrics as sl
+                    return self._send(200, sl.link_options(song_folder))
                 if path == "/api/pc/sequences":
                     try:
                         return self._send(200, [{"name": n, "sequence": q} for n, q in pc_sequences(song())])
@@ -694,6 +698,16 @@ def make_handler(song_folder: Path):
                         return self._send(400, {"error": "No lyrics found in that ProPresenter file."})
                     lt.save(s, lt.import_blocks(s, blocks, f"ProPresenter: {body.get('name', pres.name)}", True))
                     return self._send(200, song_payload(s))
+                if path == "/api/import/link":     # a finished set's lyrics MIDI track + a .pro, picked by hand
+                    from . import song_lyrics as sl, existing_lyrics
+                    from .propresenter import read_presentation
+                    v = sl.link_version(s, str(body["set"]), str(body["track"]), str(body["pro"]),
+                                        str(body.get("arrangement") or ""))
+                    pres = read_presentation(song_folder / v.pro)
+                    lt.save(s, existing_lyrics.text_from_version(s, v, pres, v.source))
+                    out = song_payload(s)
+                    out["note"] = f"Linked {body['track']} to {v.pro} ({v.score:.0%} of the cues line up with the sections)."
+                    return self._send(200, out)
                 if path == "/api/import/text":
                     blocks = lt.parse_lyrics(str(body["text"]))
                     if not blocks:
@@ -718,8 +732,8 @@ def make_handler(song_folder: Path):
 
 def serve(song_folder: Path, port: int = 8765, open_browser: bool = True) -> None:
     song_folder = Path(song_folder)
-    if not (song_folder / "MultiTrack.als").exists():
-        raise SystemExit(f"{song_folder} isn't a song folder (no MultiTrack.als)")
+    if not si.is_song(song_folder):
+        raise SystemExit(f"{song_folder} isn't a song folder (no MultiTrack.als, and no set beside a MultiTracks folder)")
     server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(song_folder))
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"Song editor · Lyrics: {url}  (Ctrl-C to stop)")
@@ -932,7 +946,8 @@ function importMenu(){const wrap=$("div",{class:"menu"});
  const items=$("div",{class:"items"},
   $("button",{onclick:()=>{wrap.classList.remove("open");pcFind()}},"From Planning Center…"),
   $("button",{onclick:()=>{wrap.classList.remove("open");pick(".pro",fromPro)}},"From a ProPresenter file (.pro)…"),
-  $("button",{onclick:()=>{wrap.classList.remove("open");pick(".txt,.text,.md,text/plain",fromText)}},"From a text file…"));
+  $("button",{onclick:()=>{wrap.classList.remove("open");pick(".txt,.text,.md,text/plain",fromText)}},"From a text file…"),
+  $("button",{onclick:()=>{wrap.classList.remove("open");linkOpen()}},"From a finished set: link its lyrics track to a .pro…"));
  wrap.append($("button",{onclick:e=>{e.stopPropagation();wrap.classList.toggle("open")}},"Import lyrics ▾"),items);return wrap}
 document.addEventListener("click",()=>document.querySelectorAll(".menu.open,.stempop.open").forEach(m=>m.classList.remove("open")));
 async function importFile(url,payload){if(S.text&&!confirm("Replace this song's lyrics with the imported ones? Your edits will be lost."))return;
@@ -945,6 +960,29 @@ async function exportPro(){if(dirty&&!confirm("Export the last saved lyrics? (Yo
 async function fromPro(file){const buf=new Uint8Array(await file.arrayBuffer());let bin="";for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));
  importFile("api/import/pro",{name:file.name,data:btoa(bin)})}
 async function fromText(file){importFile("api/import/text",{name:file.name,text:await file.text()})}
+// link a finished set's lyrics MIDI track to a .pro by hand (when the automatic import didn't)
+let LINK=null;
+async function linkOpen(){LINK={busy:true};draw();try{const r=await fetch("api/link/options");LINK=await r.json();LINK.sel={}}catch(e){LINK={error:"Couldn't read the song's sets."}}draw()}
+function linkPanel(){const p=$("div",{class:"pcpanel"},$("div",{class:"shead"},$("b",{text:"Link a lyrics track to a ProPresenter file"}),
+  $("small",{text:"for a finished set whose lyrics weren't picked up by themselves"}),
+  $("button",{style:"margin-left:auto",onclick:()=>{LINK=null;draw()}},"Close")));
+ if(LINK.busy){p.append($("div",{class:"none",text:"Reading the song's sets…"}));return p}
+ if(LINK.error){p.append($("div",{class:"none",text:LINK.error}));return p}
+ if(!LINK.sets.length||!LINK.pros.length){p.append($("div",{class:"none",text:!LINK.sets.length?"No MIDI track with notes in this song's sets.":"No .pro file in this song's folder."}));return p}
+ const sel=LINK.sel,tracks=[];LINK.sets.forEach(s=>s.tracks.forEach(t=>tracks.push({set:s.file,track:t.name,cues:t.cues})));
+ if(sel.t==null)sel.t=0;if(sel.p==null)sel.p=0;
+ const pro=LINK.pros[sel.p]||LINK.pros[0];
+ const tSel=$("select",{onchange:e=>{sel.t=+e.target.value}},...tracks.map((t,i)=>$("option",{value:i,selected:i===sel.t?"":null,text:t.set+" / "+t.track+" ("+t.cues+" cues)"})));
+ const pSel=$("select",{onchange:e=>{sel.p=+e.target.value;sel.a="";draw()}},...LINK.pros.map((x,i)=>$("option",{value:i,selected:i===sel.p?"":null,text:x.file})));
+ const aSel=$("select",{onchange:e=>{sel.a=e.target.value}},$("option",{value:"",text:"Whichever arrangement fits best"}),...pro.arrangements.map(a=>$("option",{value:a,selected:sel.a===a?"":null,text:a})));
+ p.append($("div",{class:"arr"},$("div",{},$("small",{text:"Lyrics MIDI track"}),$("br"),tSel)),
+  $("div",{class:"arr"},$("div",{},$("small",{text:"ProPresenter file and arrangement it was made for"}),$("br"),pSel," ",aSel)),
+  $("div",{class:"arr"},$("div",{}),$("button",{class:"primary",onclick:async()=>{const t=tracks[sel.t];
+    if(S.text&&!confirm("Replace this song's lyrics with the ones from "+t.track+"? Your edits will be lost."))return;
+    const r=await fetch("api/import/link",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({set:t.set,track:t.track,pro:pro.file,arrangement:sel.a||""})});
+    const j=await r.json();if(!r.ok){alert(j.error);return}
+    const note=j.note;S=j;taps=null;LINK=null;dirty=false;draw();document.getElementById("status").textContent=note||"Imported"}},"Import")));
+ return p}
 function pcPanel(){const p=$("div",{class:"pcpanel"},$("div",{class:"shead"},$("b",{text:"Import from Planning Center"}),$("small",{text:"read only"}),
   $("button",{style:"margin-left:auto",onclick:()=>{pcList=null;pcMsg="";draw()}},"Close")));
  if(pcMsg)p.append($("div",{class:"none",text:pcMsg}));
@@ -1043,6 +1081,7 @@ function draw(){const m=document.getElementById("main");const y=m.scrollTop;
  if(tab==="arrange"){drawArrange(m);m.scrollTop=y;return}
  if(tab==="custom"){drawCustom(m);m.scrollTop=y;return}
  if(pcList!==null)m.append(pcPanel());
+ if(LINK)m.append(linkPanel());
  if(!S.text){m.append($("p",{class:"empty",text:"No lyrics yet. Use Import lyrics to bring in this song's lyrics."}));return}
  drawLyrics(m);m.scrollTop=y}
 // ---- the lyric editor: tap timing on top, then the song, then the slides ---------

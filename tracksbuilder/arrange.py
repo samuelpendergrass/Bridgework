@@ -209,7 +209,8 @@ def _tiles_whole_song(rows, length) -> bool:
 def original_length(folder: Path) -> float:
     """How long the MultiTracks download's own Guide is, in beats (0 if unknown)."""
     try:
-        rows = guide_rows(als.read_als(Path(folder) / "MultiTrack.als"), all_rows=True)
+        from . import song_import as si
+        rows = guide_rows(als.read_als(Path(folder) / (si.main_set(folder) or si.MAIN_SET)), all_rows=True)
     except (OSError, EOFError, AttributeError):
         return 0.0
     return max((r[1] for r in rows or []), default=0.0)

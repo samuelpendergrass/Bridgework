@@ -117,8 +117,40 @@ def _folder_info(folder: Path) -> Tuple[str, str, Optional[float]]:
     return title, m.group(2), float(m.group(3))
 
 
-def read_multitracks(folder: Path, als_name: str = "MultiTrack.als") -> Song:
+MAIN_SET = "MultiTrack.als"
+_SKIP_SETS = re.compile(r"test|backup|copy|old", re.I)
+
+
+def main_set(folder: Path) -> Optional[str]:
+    """The set a song is read from: the MultiTracks download's MultiTrack.als, or for a song
+    whose download set is gone, one of our own sets beside its MultiTracks folder (the one
+    chosen before, else a plain "Multitrack with Lyrics MIDI.als" over edits like "(Students)").
+    None: not a song folder."""
     folder = Path(folder)
+    if (folder / MAIN_SET).is_file():
+        return MAIN_SET
+    if not (folder / "MultiTracks").is_dir():
+        return None
+    sets = sorted(p.name for p in folder.glob("*.als") if not p.name.startswith("."))
+    if not sets:
+        return None
+    chosen = load_settings(folder).get("main_set")
+    if chosen in sets:
+        return chosen
+
+    def rank(n):
+        return (bool(_SKIP_SETS.search(n)), "(" in n, not re.match(r"multi ?track", n, re.I), len(n), n)
+    return min(sets, key=rank)
+
+
+def is_song(folder: Path) -> bool:
+    return main_set(folder) is not None
+
+
+def read_multitracks(folder: Path, als_name: str = None) -> Song:
+    folder = Path(folder)
+    als_name = als_name or main_set(folder) or MAIN_SET
+    own = als_name != MAIN_SET
     xml = als.read_als(folder / als_name)
     title, key, bpm = _folder_info(folder)
 
@@ -137,6 +169,9 @@ def read_multitracks(folder: Path, als_name: str = "MultiTrack.als") -> Song:
         f = re.search(r"<RelativePath Value=\"(?:[^\"]*/)?([^\"/]+)\"", body) or \
             re.search(r"<FileRef>(?:(?!</FileRef>).)*?<Name Value=\"([^\"]+)\"", body, re.S)
         if f:
+            if own and (not (folder / "MultiTracks" / f.group(1)).is_file()
+                        or any(s.file == f.group(1) for s in stems)):
+                continue                  # our own set: only the downloaded stems, each once
             stems.append(Stem(t.name, f.group(1)))
 
     sections = []
@@ -146,11 +181,13 @@ def read_multitracks(folder: Path, als_name: str = "MultiTrack.als") -> Song:
     sections.sort(key=lambda s: s.time)
 
     song = Song(folder, title, key, bpm or 120.0, numerator, stems, sections)
+    if own:
+        song.notes.append(f"no MultiTrack.als; read from {als_name!r}")
     if not any(s.name for s in sections):
         from .arrange import sections_from_sets
         song.sections, source = sections_from_sets(folder)
         if song.sections:
-            song.notes.append(f"MultiTrack.als has no section markers; using the sections in {source!r}")
+            song.notes.append(f"{als_name} has no section markers; using the sections in {source!r}")
     for s in stems:
         path = folder / "MultiTracks" / s.file
         try:
