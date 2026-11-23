@@ -171,7 +171,7 @@ def load_settings(folder: Path) -> dict:
     """Per-song choices made in the song editor (routing, reference track)."""
     p = Path(folder) / OUTPUT_FOLDER / SETTINGS
     try:
-        data = json.loads(p.read_text(encoding="utf-8"))
+        data = shared.upgrade(p, json.loads(p.read_text(encoding="utf-8")))
     except (OSError, ValueError):
         return {}
     if isinstance(data, dict):            # aux names saved before a rename read as the new name

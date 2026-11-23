@@ -67,8 +67,8 @@ def settings_path(root: Path) -> Path:
 
 def read_settings(root: Path) -> dict:
     try:
-        data = json.loads(settings_path(root).read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
+        data = shared.upgrade(settings_path(root), json.loads(settings_path(root).read_text(encoding="utf-8")))
+        return {k: v for k, v in data.items() if k != "format"} if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
 

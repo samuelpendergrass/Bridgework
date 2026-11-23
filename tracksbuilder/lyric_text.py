@@ -256,7 +256,7 @@ def load(song: si.Song) -> Optional[LyricText]:
     p = _path(song)
     if not p.exists():
         return None
-    t = json.loads(p.read_text(encoding="utf-8")).get("text")
+    t = shared.upgrade(p, json.loads(p.read_text(encoding="utf-8"))).get("text")
     if not t:
         return None
     return LyricText(t["source"], [Block(**b) for b in t["blocks"]], t["mapping"], t.get("edited", False),

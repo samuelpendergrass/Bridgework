@@ -21,6 +21,7 @@ from __future__ import annotations
 import getpass
 import hashlib
 import json
+import re
 import os
 import socket
 import subprocess
@@ -70,7 +71,63 @@ def write_text(path, text: str, encoding: str = "utf-8") -> Path:
     return write_bytes(path, text.encode(encoding))
 
 
+# ---- file format -----------------------------------------------------------------------
+# Every JSON file the app writes starts with "format": FORMAT. A copy of the app that finds a
+# file with a higher number was written by a newer Tracks Builder: it may still read it, but
+# it never writes over it (it could drop things it doesn't know about). Files without a number
+# are from before this was added and count as format 0. When the layout of a file changes,
+# raise FORMAT and add an upgrade step in UPGRADES for the files that need it.
+FORMAT = 1
+UPGRADES: dict = {}      # {from_format: function(path, data) -> data}, applied in order on read
+
+
+class NewerFormat(ValueError):
+    """A file was written by a newer Tracks Builder; this copy won't write over it."""
+
+    def __init__(self, path, version: int):
+        super().__init__(f"{Path(path).name} was saved by a newer version of Tracks Builder, so this Mac "
+                         "won't change it. Update this Mac (Settings > About & updates) and try again.")
+        self.path, self.version = Path(path), version
+
+
+_FORMAT_RE = re.compile(rb'"format"\s*:\s*(\d+)')
+
+
+def file_format(path) -> int:
+    """The format number a JSON file was written with (0: none, or no file)."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(256)            # "format" is written first
+    except OSError:
+        return 0
+    m = _FORMAT_RE.search(head)
+    return int(m.group(1)) if m else 0
+
+
+def newer(path) -> bool:
+    """Was this file written by a newer Tracks Builder?"""
+    return file_format(path) > FORMAT
+
+
+def upgrade(path, data):
+    """A file's data brought up to this version's format (unchanged if it's current or newer)."""
+    v = file_format(path)
+    while isinstance(data, dict) and v < FORMAT:
+        step = UPGRADES.get(v)
+        if step:
+            data = step(path, data)
+        v += 1
+    return data
+
+
 def write_json(path, data, **kw) -> Path:
+    """Write JSON in one step, stamped with this version's format. Refuses (NewerFormat) to
+    write over a file a newer Tracks Builder wrote."""
+    v = file_format(path)
+    if v > FORMAT:
+        raise NewerFormat(path, v)
+    if isinstance(data, dict):
+        data = {"format": FORMAT, **{k: x for k, x in data.items() if k != "format"}}
     kw.setdefault("indent", 1)
     return write_text(path, json.dumps(data, **kw))
 

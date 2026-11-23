@@ -61,7 +61,7 @@ def load(song_folder: Path) -> dict:
     if not p.exists():
         return {"tracks": []}
     try:
-        return clean(json.loads(p.read_text()), song_folder)
+        return clean(shared.upgrade(p, json.loads(p.read_text())), song_folder)
     except (ValueError, OSError):
         return {"tracks": []}
 
