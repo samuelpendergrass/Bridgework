@@ -180,3 +180,22 @@ python3 -m pytest
 Tests use small made-up files only. Song files, audio, and ProPresenter files
 stay out of the repository (see `.gitignore`); keep your own copies in a
 `samples/` folder for local testing.
+
+## Packaged Mac app and updates
+
+`packaging/build_mac.sh` builds `Tracks Builder.app` (Python bundled, nothing to install). GitHub Actions
+does it for you: push a version tag and both Mac types (Apple silicon and Intel) are built, tested and
+attached to a GitHub release.
+
+```
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+On each Mac, open **Settings → About & updates**. The first time, paste a read-only GitHub token (a
+fine-grained token with *Contents: Read-only* on this repo; it's kept in the Keychain). After that the
+page shows when a newer version exists, and **Update** downloads it, swaps the app and reopens it.
+Updates never happen on their own, so nothing changes during a service. Songs and settings live outside
+the app and are untouched.
+
+First install on a Mac: unzip the release, drag `Tracks Builder.app` to Applications, then right-click →
+Open once (the app is ad-hoc signed, not notarized). Later updates made by the Update button skip that step.
