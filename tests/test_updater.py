@@ -124,3 +124,44 @@ def test_swap_script_replaces_the_app_and_restores_on_failure(tmp_path: Path):
     assert (work / "opened").read_text().strip() == str(old)
     old, work = run(True)
     assert (old / "v").read_text() == "old"          # the old app is put back
+
+
+NOTES = """## What's Changed
+* Updates: visible progress and a working Check button by @samuelpendergrass in https://github.com/x/y/pull/47
+* Fix the thing by @someone in https://github.com/x/y/pull/48
+
+## New Contributors
+* @someone made their first contribution in https://github.com/x/y/pull/48
+
+**Full Changelog**: https://github.com/x/y/compare/v0.1.2...v0.1.3"""
+
+
+def test_parse_notes_keeps_titles_only():
+    assert updater.parse_notes(NOTES) == ["Updates: visible progress and a working Check button", "Fix the thing"]
+    assert updater.parse_notes("") == []
+
+
+def test_changes_since_lists_every_newer_release_newest_first():
+    rels = [{"tag_name": "v0.1.3", "body": NOTES}, {"tag_name": "v0.1.2", "body": "## What's Changed\n* Older by @a in https://x/1"},
+            {"tag_name": "v0.1.1", "body": ""}, {"tag_name": "v0.2.0", "body": "", "draft": True}]
+    out = updater.changes_since("0.1.1", "tok", _opener(rels))
+    assert [c["version"] for c in out] == ["0.1.3", "0.1.2"]
+    assert out[1]["items"] == ["Older"]
+
+
+def test_no_releases_but_visible_repo_is_good_news_not_an_error():
+    calls = []
+    def opener(req):
+        calls.append(req.full_url)
+        if req.full_url.endswith("/releases/latest"):
+            raise urllib.error.HTTPError(req.full_url, 404, "x", {}, None)
+        return _Resp(json.dumps({"full_name": "x/y"}).encode())
+    st = updater.status("tok", opener)
+    assert st["error"] is None and "newest version" in st["note"] and not st["update"]
+
+
+def test_hidden_repo_still_reports_the_token_problem():
+    def opener(req):
+        raise urllib.error.HTTPError(req.full_url, 404, "x", {}, None)
+    st = updater.status("tok", opener)
+    assert st["error"] and "token" in st["error"] and not st.get("note")

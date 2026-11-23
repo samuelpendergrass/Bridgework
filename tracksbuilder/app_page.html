@@ -929,7 +929,7 @@ async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.
 
 // ---- settings ---------------------------------------------------------------------
 const SECTIONS=[["general","Library & folders"],["pc","Planning Center"],["services","Service defaults"],["auxes","Auxes & stem rules"],["midi","MIDI & ProPresenter"],["template","Live template"],["about","About & updates"]];
-let UPD=null,updChecking=false,updChecked=null,UPG=null;
+let UPD=null,updChecking=false,updChecked=null,UPG=null,updAsk=false;
 async function loadUpdate(){if(updChecking)return;updChecking=true;if(UPD)render();try{UPD=await api("/api/app/update")}catch(e){UPD={error:e.message}}updChecking=false;updChecked=new Date();if(view==="settings")render()}
 const mb=n=>(n/1048576).toFixed(1);
 // Follow an update: download, unpack, restart. When the app is back on a new version, reload this page.
@@ -944,19 +944,33 @@ function updateProgress(){if(!UPG)return null;const st=["Downloading","Unpacking
   h("div",{style:"display:flex;gap:16px;margin:4px 0 8px"},...st.map((n,k)=>h("span",{class:k<i?"green":k===i?"amber":"dim",text:(k<i?"✓ ":k===i?"● ":"○ ")+n}))),
   h("progress",{style:"width:100%",max:UPG.stage==="Downloading"&&UPG.total?UPG.total:null,value:UPG.stage==="Downloading"&&UPG.total?UPG.done:null}),
   h("div",{class:"dim",style:"margin-top:6px",text:(UPG.note||(UPG.stage+(UPG.stage==="Downloading"?det:"…")))+(UPG.version?"  ·  Updating to "+UPG.version:"")}))}
+async function startUpdate(){updAsk=false;setMsg="";UPG={stage:"Starting",done:0,total:0,version:UPD.latest};render();
+ try{await api("/api/app/update/install",{});followUpdate(UPD.version)}catch(e){UPG=null;setMsg=e.message;render()}}
+function updateAsk(){const ch=UPD.changes||[],many=ch.length>1;
+ return h("div",{class:"full",role:"group","aria-label":"Update to "+UPD.latest,style:"border:1px solid var(--line,#8884);border-radius:8px;padding:14px 16px;margin:6px 0"},
+  h("div",{style:"font-weight:600;margin-bottom:8px",text:"Update from "+UPD.version+" to "+UPD.latest+"?"}),
+  h("div",{class:"dim",style:"margin-bottom:4px",text:"What's new"}),
+  ch.length?h("div",{},...ch.map(c=>h("div",{style:"margin-bottom:6px"},many?h("div",{class:"mono",style:"font-size:12px",text:c.version}):"",
+     h("ul",{style:"margin:2px 0 0 18px;padding:0"},...(c.items.length?c.items:["Small fixes and improvements."]).map(t=>h("li",{text:t})))))):h("div",{style:"margin-bottom:6px",text:"Small fixes and improvements."}),
+  h("div",{class:"dim",style:"margin:10px 0 4px",text:"What will happen"}),
+  h("ul",{style:"margin:2px 0 0 18px;padding:0"},
+   h("li",{text:"Downloads the new version"+(UPD.size?" (about "+mb(UPD.size)+" MB)":"")+"."}),
+   h("li",{text:"Tracks Builder closes and reopens by itself in about 10 seconds."}),
+   h("li",{text:"Your songs, services and settings aren't touched."}),
+   h("li",{text:"If anything goes wrong, the current version is put back."})),
+  h("div",{class:"amber",style:"margin-top:8px",text:"Not during a service: the app restarts, and anything open in the Song editor is closed."}),
+  h("div",{class:"optrow",style:"margin-top:12px"},h("button",{class:"btn primary",onclick:startUpdate},"Update now"),h("button",{class:"btn",onclick:()=>{updAsk=false;render()}},"Not now")))}
 function aboutSection(sec,m){
  if(!UPD){loadUpdate();return [sec("abt-h","About & updates","",h("p",{class:"empty",text:"Checking for updates…"}))]}
  const tok=h("input",{class:"in wide",id:"ghtok",type:"password",autocomplete:"off",spellcheck:"false"});
  const rows=[h("span",{class:"dim"},"Installed"),h("span",{text:"Version "+UPD.version+(UPD.packaged?"":" (running from source)")})];
  if(UPD.latest)rows.push(h("span",{class:"dim"},"Newest"),h("span",{class:UPD.update?"amber":"green",text:UPD.latest+(UPD.update?"  · update available":"  · up to date")}));
+ if(UPD.note)rows.push(h("div",{class:"full okbox",text:"✓ "+UPD.note}));
  if(UPD.error)rows.push(h("div",{class:"full errbox",text:UPD.error}));
- if(UPD.update&&UPD.notes&&!UPG)rows.push(h("div",{class:"full ro-note",style:"white-space:pre-wrap;max-height:160px;overflow:auto",text:UPD.notes}));
+ if(UPD.update&&updAsk&&!UPG)rows.push(updateAsk());
  const prog=updateProgress();if(prog)rows.push(prog);
  const acts=[];
- if(UPD.update&&UPD.packaged)acts.push(h("button",{class:"btn primary",disabled:!!UPG||null,onclick:async()=>{
-   if(!confirm("Update to "+UPD.latest+"? Tracks Builder will close and reopen. Don't do this during a service."))return;
-   setMsg="";UPG={stage:"Starting",done:0,total:0,version:UPD.latest};render();
-   try{await api("/api/app/update/install",{});followUpdate(UPD.version)}catch(e){UPG=null;setMsg=e.message;render()}}},UPG?"Updating…":"Update to "+UPD.latest));
+ if(UPD.update&&UPD.packaged&&!updAsk)acts.push(h("button",{class:"btn primary",disabled:!!UPG||null,onclick:()=>{updAsk=true;render()}},UPG?"Updating…":"Update to "+UPD.latest));
  acts.push(h("button",{class:"btn",disabled:updChecking||!!UPG||null,onclick:loadUpdate},updChecking?"Checking…":"Check again"));
  if(UPD.packaged&&!UPG)acts.push(h("button",{class:"btn",onclick:async()=>{if(confirm("Quit Tracks Builder?")){try{await api("/api/app/quit",{})}catch(e){}document.body.textContent="Tracks Builder has quit. You can close this tab."}}},"Quit Tracks Builder"));
  if(updChecking)acts.push(h("span",{class:"dim",role:"status",text:"Asking GitHub…"}));

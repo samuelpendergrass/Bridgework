@@ -48,6 +48,11 @@ def _progress(**kw) -> None:
 
 class UpdateError(Exception):
     """Anything the person can read and act on."""
+    code = None   # the HTTP status, when GitHub gave one
+
+
+class NoReleases(UpdateError):
+    """The token works, but nothing has been published (so there is nothing newer)."""
 
 
 # --- versions -------------------------------------------------------------------
@@ -135,8 +140,10 @@ def _get_json(url: str, token: Optional[str], opener: Callable = None) -> dict:
             raise UpdateError("GitHub didn't accept the token. Create a new read-only token and save it in "
                               "Settings → About & updates.") from e
         if e.code == 404:   # private repos answer 404 to a missing or wrong token
-            raise UpdateError("Couldn't find any releases. Either none have been published yet, or the "
-                              "token can't see the repo.") from e
+            err = UpdateError("Couldn't find any releases. Either none have been published yet, or the "
+                              "token can't see the repo.")
+            err.code = 404
+            raise err from e
         raise UpdateError(f"GitHub answered {e.code}.") from e
     except urllib.error.URLError as e:
         raise UpdateError(f"Couldn't reach GitHub: {e.reason}") from e
@@ -148,12 +155,50 @@ def latest_release(token: Optional[str] = None, opener: Callable = None) -> dict
     token = token or load_token()
     if not token:
         raise UpdateError("Add a read-only GitHub token in Settings → About & updates to check for updates.")
-    rel = _get_json(f"{API}/repos/{REPO}/releases/latest", token, opener)
+    try:
+        rel = _get_json(f"{API}/repos/{REPO}/releases/latest", token, opener)
+    except UpdateError as e:
+        if e.code != 404:
+            raise
+        _get_json(f"{API}/repos/{REPO}", token, opener)   # raises the token message if the repo is hidden
+        raise NoReleases("No releases have been published yet, so you're on the newest version.") from e
     version = ".".join(map(str, parse_version(rel["tag_name"])))
     want = asset_name(version)
     asset = next((a for a in rel.get("assets", []) if a.get("name") == want), None)
     return {"version": version, "tag": rel["tag_name"], "notes": (rel.get("body") or "").strip(),
             "asset_url": asset["url"] if asset else None, "size": asset["size"] if asset else 0}
+
+
+def parse_notes(body: str) -> list:
+    """GitHub's generated notes -> short lines: "* Title by @who in https://…/pull/9" becomes "Title"."""
+    items, keep = [], True
+    for line in (body or "").splitlines():
+        line = line.strip()
+        if line.startswith("#"):
+            keep = "what's changed" in line.lower()
+            continue
+        if keep and line.startswith(("* ", "- ")):
+            text = re.sub(r"\s+by @\S+\s+in\s+\S+$", "", line[2:]).strip()
+            if text:
+                items.append(text)
+    return items
+
+
+def changes_since(current: str = __version__, token: Optional[str] = None, opener: Callable = None) -> list:
+    """What's new in every release newer than `current`, newest first: [{version, items}]. Best effort."""
+    token = token or load_token()
+    try:
+        rels = _get_json(f"{API}/repos/{REPO}/releases?per_page=20", token, opener)
+        out = []
+        for r in rels:
+            if r.get("draft") or r.get("prerelease"):
+                continue
+            v = ".".join(map(str, parse_version(r["tag_name"])))
+            if is_newer(v, current):
+                out.append({"version": v, "items": parse_notes(r.get("body"))})
+        return sorted(out, key=lambda c: parse_version(c["version"]), reverse=True)
+    except (UpdateError, ValueError, TypeError, KeyError, AttributeError):
+        return []
 
 
 def status(token: Optional[str] = None, opener: Callable = None) -> dict:
@@ -162,12 +207,17 @@ def status(token: Optional[str] = None, opener: Callable = None) -> dict:
            "arch": arch(), "latest": None, "update": False, "error": None}
     try:
         rel = latest_release(token, opener)
+    except NoReleases as e:
+        out["note"] = str(e)
+        return out
     except UpdateError as e:
         out["error"] = str(e)
         return out
     out["latest"] = rel["version"]
-    out["notes"] = rel["notes"]
     out["update"] = is_newer(rel["version"])
+    if out["update"]:
+        out["size"] = rel["size"]
+        out["changes"] = changes_since(__version__, token, opener)
     if out["update"] and not rel["asset_url"]:
         out["update"] = False
         out["error"] = f"Version {rel['version']} has no download for this Mac ({arch()}) yet."
