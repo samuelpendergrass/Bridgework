@@ -325,7 +325,9 @@ class Step:
     text: str
 
 
-MIN_SHOW_BEATS = 1.0    # a slide in a section that's cut short must be on screen at least a quarter note
+# a slide in a section that's cut short must be on screen at least this long. In seconds, so
+# slow songs need fewer beats than fast ones: 66 bpm ≈ 1.3 beats, 100 bpm = 2 beats (half a bar).
+MIN_SHOW_SECONDS = 1.2
 
 
 def needs_blank(song: si.Song, p) -> bool:
@@ -403,9 +405,10 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
     if out[-1].block is not None and placements:
         out.append(Step(placements[-1].dst_end, None, 0, ""))
     # in a section cut short, a slide the next section's first slide (often a pickup) would follow
-    # within MIN_SHOW_BEATS is left out: the next section's lyrics bring us in, nothing flashes
+    # within MIN_SHOW_SECONDS is left out: the next section's lyrics bring us in, nothing flashes
+    min_beats = MIN_SHOW_SECONDS * (song.bpm or 120) / 60
     out = [st for i, st in enumerate(out)
-           if id(st) not in short or i + 1 >= len(out) or out[i + 1].time - st.time >= MIN_SHOW_BEATS - 1e-6]
+           if id(st) not in short or i + 1 >= len(out) or out[i + 1].time - st.time >= min_beats - 1e-6]
     # read-ahead: show slides a little before the beat they were tapped on
     ahead = float(text.timing.get("read_ahead") or 0.0)
     if ahead:
