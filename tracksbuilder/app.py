@@ -898,6 +898,8 @@ def make_handler(state: dict):
                     return self._send(200, settings_payload(root()))
                 if path == "/api/app/update":
                     return self._send(200, updater.status())
+                if path == "/api/app/update/progress":
+                    return self._send(200, dict(updater.PROGRESS))
                 if path == "/api/pc/plans":
                     client = pc.Client()
                     try:
@@ -1062,7 +1064,10 @@ def make_handler(state: dict):
                         raise ValueError("Already on the newest version.")
                     if not rel["asset_url"]:
                         raise ValueError(f"Version {rel['version']} has no download for this Mac yet.")
-                    updater.install(rel, quit_after=lambda: stop_server(state))
+                    if updater.PROGRESS["stage"]:
+                        raise ValueError("An update is already running.")
+                    updater._progress(stage="Starting", done=0, total=rel.get("size") or 0, error=None, version=rel["version"])
+                    threading.Thread(target=updater.install, args=(rel, lambda: stop_server(state)), daemon=True).start()
                     return self._send(200, {"installing": rel["version"]})
                 if path == "/api/app/quit":
                     if not updater.frozen():
