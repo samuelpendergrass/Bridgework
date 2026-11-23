@@ -81,3 +81,26 @@ def test_song_sets_are_named_song_and_arrangement_and_older_vn_builds_still_coun
     assert cli.find_song_build(f, "Center").name == "Center [Complete Multitracks].als"
     assert cli.find_song_build(f, "Center", "Short").name == "Center [Short].als"
     assert cli.find_song_build(f, "Center", "Long") is None
+
+
+def test_a_service_folder_becomes_a_live_project_with_ablesets_settings(tmp_path: Path):
+    from tracksbuilder import layout
+    t = tmp_path / "Config" / "Template"
+    (t / "Ableton Project Info").mkdir(parents=True)
+    (t / "Ableton Project Info" / "Project8_1.cfg").write_bytes(b"cfg")
+    for rel, text in [("Settings/settings.json", '{"countIn": true}'), ("Settings/midi-mappings.json", "[1]"),
+                      ("Custom Styles/styles.css", "a{}"), ("Project File Cache/x.json", "{}"), ("Setlists/s.json", "{}")]:
+        (t / "AbleSet" / rel).parent.mkdir(parents=True, exist_ok=True)
+        (t / "AbleSet" / rel).write_text(text)
+    svc = tmp_path / "Services" / "Sunday" / "2026-11-29 Sunday - Hope"
+    svc.mkdir(parents=True)
+    added = layout.make_live_project(svc, tmp_path)
+    assert (svc / "Ableton Project Info" / "Project8_1.cfg").read_bytes() == b"cfg"
+    assert (svc / "AbleSet" / "Settings" / "midi-mappings.json").read_text() == "[1]"
+    assert (svc / "AbleSet" / "Custom Styles" / "styles.css").exists()
+    assert not (svc / "AbleSet" / "Project File Cache").exists() and not (svc / "AbleSet" / "Setlists").exists()
+    # settings changed in this project are kept on the next build
+    (svc / "AbleSet" / "Settings" / "settings.json").write_text('{"countIn": false}')
+    assert layout.make_live_project(svc, tmp_path) == []
+    assert (svc / "AbleSet" / "Settings" / "settings.json").read_text() == '{"countIn": false}'
+    assert "AbleSet/Settings/settings.json" in added

@@ -798,6 +798,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
         raise shared.Busy(got["lock"], f"building {name} right now")
     try:
         folder.mkdir(parents=True, exist_ok=True)
+        paths.make_live_project(folder, root)          # the set sits at the top of its own Live project
         kept = paths.snapshot(folder, [out_als, out_pl, folder / "service.json"])   # what was there before
         with contextlib.redirect_stdout(log):
             out = build(items, root / "Library", template, root / "Services", name,

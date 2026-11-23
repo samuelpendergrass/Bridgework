@@ -203,6 +203,9 @@ def build_song(folder: Path, template: Path, routes=None, sequence=None, arrange
     elif out.exists() and not overwrite:
         raise SystemExit(f"{out} already exists (use --overwrite)")
     out.parent.mkdir(parents=True, exist_ok=True)
+    # song sets point at their stems relative to the Live project, which is the song folder
+    # (the MultiTracks download brings its "Ableton Project Info"; add it if it's missing)
+    (Path(folder) / "Ableton Project Info").mkdir(exist_ok=True)
     group = f"{label} {song.numerator}/4 {song.bpm:g}bpm"
 
     # lyrics: one track per version, and a ProPresenter file whose arrangement matches it

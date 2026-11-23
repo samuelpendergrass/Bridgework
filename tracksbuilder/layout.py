@@ -128,6 +128,42 @@ def set_file(folder: Path, service_type: str, date: str, ext: str) -> Path:
     return Path(folder) / f"{_safe(' '.join(x for x in (service_type, date) if x)) or 'Service'}{ext}"
 
 
+PROJECT_INFO = "Ableton Project Info"
+ABLESET = "AbleSet"
+# AbleSet's own per-project folders worth starting from the template's; its Project File
+# Cache and Setlists are made fresh for each project.
+ABLESET_SEED = ("Settings", "Custom Styles", "Scripting", "Canvases")
+
+
+def make_live_project(folder: Path, root: Path) -> List[str]:
+    """Make `folder` a Live project, with the set at its top: an "Ableton Project Info"
+    folder (Live finds a set's project by it, and AbleSet keeps its data next to it) and
+    AbleSet's settings, MIDI mappings, styles and scripts from Config/Template/AbleSet.
+    Only what's missing is added, so changes made in this project stay. Returns what was
+    added (relative paths)."""
+    folder, tdir, added = Path(folder), template_dir(root), []
+    info = folder / PROJECT_INFO
+    if not info.is_dir():
+        info.mkdir(parents=True, exist_ok=True)
+        added.append(PROJECT_INFO + "/")
+    src = tdir / PROJECT_INFO
+    for f in sorted(src.iterdir()) if src.is_dir() else []:
+        if f.is_file() and not f.name.startswith(".") and f.suffix.lower() in (".cfg",) and not (info / f.name).exists():
+            shutil.copy2(f, info / f.name)
+            added.append(f"{PROJECT_INFO}/{f.name}")
+    for sub in ABLESET_SEED:
+        src = tdir / ABLESET / sub
+        for f in sorted(src.rglob("*")) if src.is_dir() else []:
+            if not f.is_file() or f.name.startswith("."):
+                continue
+            dest = folder / ABLESET / sub / f.relative_to(src)
+            if not dest.exists():
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(f, dest)
+                added.append(dest.relative_to(folder).as_posix())
+    return added
+
+
 def log(folder: Path, what: str, who: Optional[str] = None) -> None:
     """Append a line to the service's history.jsonl."""
     folder = Path(folder)
