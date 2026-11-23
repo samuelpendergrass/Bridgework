@@ -44,7 +44,7 @@ def test_planning_center_arrangements_are_left_alone(tmp_path: Path):
 def test_the_whole_song_is_called_complete_multitracks(tmp_path: Path):
     f = _song(tmp_path / "Library", "Center (Live)-Church Moments-G-66.00bpm", [])
     arrs = app.arrangements(f, "Center")
-    assert arrs[0]["default"] and arrs[0]["label"] == "Center Complete Multitracks"
+    assert arrs[0]["default"] and arrs[0]["label"] == "Center [Complete Multitracks]"
     assert arrs[0]["name"] == f.name          # the .pro and builds still use the folder name
 
 
@@ -58,3 +58,9 @@ def test_organ_goes_to_strings_and_organ_and_old_saved_routes_still_work(tmp_pat
     si.route(song)
     assert [x.aux for x in song.stems] == ["Strings / Organ", "Strings / Organ", "Pad Keys"]
     assert si.canon_aux("Strings") == "Strings / Organ" and si.canon_aux("Nope") is None
+
+
+def test_arrangement_labels():
+    assert app.arrangement_label("Center", "Short") == "Center [Short]"
+    for old in ("", "Straight through", "Complete Multitracks", "Center Complete Multitracks"):
+        assert app.arrangement_label("Center", old) == "Center [Complete Multitracks]"

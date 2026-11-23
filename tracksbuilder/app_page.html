@@ -351,6 +351,10 @@ function renderNav(){const n=document.getElementById("nav");n.innerHTML="";
  if(view==="library")r.append(h("button",{class:"btn primary",onclick:importDialog},svg(ICON.plus,16),"Import song"));
  r.append(h("button",{class:"btn gear"+(view==="settings"?" on":""),"aria-label":"Settings",title:"Settings","aria-current":view==="settings"?"page":null,onclick:()=>go("settings",setTab)},svg(ICON.gear,20)))}
 
+// Every arrangement is shown as "Song Name [Arrangement]"; the song as downloaded is [Complete Multitracks].
+const WHOLE="Complete Multitracks";
+const isWhole=n=>!n||n==="Straight through"||n===WHOLE||/ Complete Multitracks$/.test(n);
+const arrLabel=(song,name)=>song+" ["+(isWhole(name)?WHOLE:name)+"]";
 // ---- library ----------------------------------------------------------------------
 let libSig="";
 async function loadLibrary(quiet){let n=null;try{n=await api("/api/library");libErr=""}catch(e){libErr=e.message}
@@ -477,7 +481,7 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
    stat("Last saved",x.saved_at?when(x.saved_at)+(x.saved_by?" · "+x.saved_by:""):"Not edited yet"),stat("Live set",x.built?"Built "+when(x.built):"Not built yet",x.built?"green":"amber")),
   h("section",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"Songs in this service"})),
    h("div",{class:"cardbody"},...(x.song_list.length?x.song_list.map(s=>h("div",{class:"poprow"},h("span",{class:s.in_library?"green":"amber",text:s.in_library?"●":"▲"}),
-    h("span",{class:"grow",text:s.title}),h("span",{class:"dim",text:[s.arrangement==="Straight through"||!s.arrangement?s.title+" Complete Multitracks":s.arrangement,s.key].filter(Boolean).join(" · ")}),
+    h("span",{class:"grow",text:s.title}),h("span",{class:"dim",text:[arrLabel(s.song_name||s.title,s.arrangement),s.key].filter(Boolean).join(" · ")}),
     s.in_library?"":h("span",{class:"amber",text:"not in the library"}))):[h("span",{class:"dim",text:"No songs in this plan."})]))),
   h("section",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"History"})),
    h("div",{class:"cardbody"},...(x.history.length?x.history.map(e=>h("div",{class:"poprow"},h("span",{class:"dim mono",style:"min-width:130px",text:when(e.at)}),h("span",{style:"min-width:60px",text:e.who}),h("span",{class:"grow",text:e.what}))):[h("span",{class:"dim",text:"Nothing yet. Builds and Planning Center changes are logged here."})]))))}
@@ -567,7 +571,7 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
 function replaceSong(n){const i=L.songs.findIndex(x=>x.folder===n.folder);if(i>=0)L.songs[i]=n}
 async function setLock(s,x,locked){try{replaceSong(await api("/api/library/lock",{folder:s.folder,name:x.name,locked}));render()}catch(e){toast(e.message,true)}}
 async function duplicate(s,x){try{const n=await api("/api/library/duplicate",{folder:s.folder,name:x.name,default:x.default});replaceSong(n);
- selArr=n.arrangements.findIndex(a=>a.name===n.created);render();toast("Made "+n.created+", ready to edit.")}catch(e){toast(e.message,true)}}
+ selArr=n.arrangements.findIndex(a=>a.name===n.created);render();toast("Made "+arrLabel(s.title,n.created)+", ready to edit.")}catch(e){toast(e.message,true)}}
 async function openLive(s,x){try{const r=await api("/api/library/open",{folder:s.folder,name:x.name,default:x.default});toast(r.message)}catch(e){toast(e.message,true)}}
 async function reveal(b){try{const r=await api("/api/library/reveal",b);if(r.message)toast(r.message)}catch(e){toast(e.message,true)}}
 async function startDownload(folders){try{await api("/api/library/download",{folders});libSig="";toast("Downloading "+folders.length+" song"+(folders.length>1?"s":"")+" from Google Drive…");setTimeout(()=>loadLibrary(true),600)}catch(e){toast(e.message,true)}}
@@ -683,7 +687,7 @@ function rvText(c){const k=v=>v||"no key";
  if(c.kind==="key")return c.title+": "+k(c.from)+" → "+k(c.to);
  if(c.kind==="added")return c.title+" added"+(c.after?" after "+c.after:" at the start")+(c.to?" in "+c.to:"");
  if(c.kind==="removed")return c.title+" removed";
- if(c.kind==="arrangement")return c.title+": "+(c.from!==c.to?(c.from||"default")+" → "+(c.to||"default"):"sections "+(c.from_sequence||[]).join(" ")+" → "+(c.to_sequence||[]).join(" "));
+ if(c.kind==="arrangement")return c.title+": "+(c.from!==c.to?arrLabel(c.title,c.from)+" → "+arrLabel(c.title,c.to):"sections "+(c.from_sequence||[]).join(" ")+" → "+(c.to_sequence||[]).join(" "));
  if(c.kind==="title")return c.from+" is now "+c.to;
  if(c.kind==="bpm")return c.title+": "+(c.from||"?")+" → "+(c.to||"?")+" bpm";
  if(c.kind==="length")return c.title+": "+fmtLen(c.from)+" → "+fmtLen(c.to);
@@ -771,7 +775,7 @@ function serviceRail(P){const ol=h("ol",{class:"rail"});
   const s=svStateRow(r),on=SV.sel==="r"+i;
   ol.append(h("li",{},h("button",{class:"railrow"+(on?" on":""),"aria-current":on?"true":null,onclick:()=>{SV.sel="r"+i;render()}},
    h("span",{class:"ri "+s.cls,text:s.icon}),
-   h("span",{class:"rt"},h("span",{class:"t1",text:r.title}),h("span",{class:"t2",text:r.song?[r.arrangement==="Straight through"||!r.arrangement?(r.complete_name||r.title+" Complete Multitracks"):r.arrangement,r.key].filter(Boolean).join(" · "):r.kind[0].toUpperCase()+r.kind.slice(1)})),
+   h("span",{class:"rt"},h("span",{class:"t1",text:r.title}),h("span",{class:"t2",text:r.song?[arrLabel(r.song_name||r.title,r.arrangement),r.key].filter(Boolean).join(" · "):r.kind[0].toUpperCase()+r.kind.slice(1)})),
    h("span",{class:"mono rl",text:svLength(r)}))))});
  return h("aside",{class:"svrail","aria-label":"Service order"},h("section",{class:"card"},
   h("div",{class:"cardhead"},h("h3",{text:"Service order"}),h("span",{class:"dim",style:"font-size:12px",text:P.items.filter(r=>r.kind!=="header").length+" items · "+P.items.filter(r=>r.song).length+" songs"})),ol,
@@ -906,13 +910,13 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  c.append(head("Song",r.title,r.folder?(edited?"Changed here":""):"Not in the library",r.folder?"bluep":"amberp"));
  // arrangement choices: Planning Center's arrangements for this song, the ones saved with the song in the library, then the whole song
  const A=SV.arrs[r.song_id];if(r.song_id&&A===undefined){SV.arrs[r.song_id]=null;api("/api/pc/arrangements?song="+enc(r.song_id)).then(x=>{SV.arrs[r.song_id]=x.arrangements;render()}).catch(()=>{SV.arrs[r.song_id]=[]})}
- const whole=r.complete_name||(r.title+" Complete Multitracks");
+ const whole=WHOLE,song=r.song_name||r.title;
  const arrOpts=[{name:r.pc.arrangement,sequence:null,pcSel:true}].concat((A||[]).filter(a=>a.name!==r.pc.arrangement))
   .concat((r.library_arrangements||[]).map(a=>({name:a.name,sequence:a.sequence,library:true})))
   .concat(r.folder?[{name:whole,sequence:[],whole:true}]:[]);
- const O=s.arrangement,isCur=a=>a.pcSel?!O:!!O&&(a.whole?!O.library&&(O.name===whole||O.name==="Straight through"):O.name===a.name&&!!O.library===!!a.library);   // older services saved the whole song as "Straight through"
+ const O=s.arrangement,isCur=a=>a.pcSel?!O:!!O&&(a.whole?!O.library&&isWhole(O.name):O.name===a.name&&!!O.library===!!a.library);   // older services saved the whole song as "Straight through"
  const arrSel=h("select",{class:"in wide",onchange:e=>{const a=arrOpts[+e.target.value];setSong(o=>{if(a.pcSel)delete o.arrangement;else o.arrangement=Object.assign({name:a.name,sequence:a.sequence||[]},a.library?{library:true}:{})})}},
-  ...arrOpts.map((a,k)=>h("option",{value:k,selected:isCur(a),text:(a.name||"(no name)")+(a.pcSel?" · Planning Center":a.library?" · Library"+(a.sequence.length?", "+a.sequence.length+" sections":""):a.whole?"":a.sequence&&a.sequence.length?" · "+a.sequence.length+" sections":"")})));
+  ...arrOpts.map((a,k)=>h("option",{value:k,selected:isCur(a),text:arrLabel(song,a.name)+(a.pcSel?" · Planning Center":a.library?" · Library"+(a.sequence.length?", "+a.sequence.length+" sections":""):a.whole?"":a.sequence&&a.sequence.length?" · "+a.sequence.length+" sections":"")})));
  const pk=r.pc.key,keySel=h("select",{class:"in mono",onchange:e=>{const v=e.target.value;setSong(o=>{if(v===pk||!v)delete o.key;else o.key=v})}},
   ...(KEYS.includes(pk)||!pk?[]:[h("option",{value:pk,selected:!s.key,text:pk+" · Planning Center"})]),
   ...KEYS.map(k=>h("option",{value:k,selected:(s.key||pk||r.library_key)===k,text:k+(k===pk?" · Planning Center":k===r.library_key?" · MultiTracks":"")})));
@@ -920,7 +924,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
   onchange:e=>{const v=parseFloat(e.target.value);setSong(o=>{if(!v||Math.abs(v-(lib||0))<0.01)delete o.bpm;else o.bpm=v})}});
  const pct=s.bpm&&lib?(s.bpm-lib)/lib*100:0;
  c.append(h("div",{class:"igrid"},
-  field("Arrangement",arrSel,h("span",{class:"note",text:(r.sequence&&r.sequence.length?r.sequence.length+" sections":"The whole song, as downloaded")+(s.arrangement?" · changed here, Planning Center has "+r.pc.arrangement:"")})),
+  field("Arrangement",arrSel,h("span",{class:"note",text:(r.sequence&&r.sequence.length?r.sequence.length+" sections":"The whole song, as downloaded")+(s.arrangement?" · changed here, Planning Center has "+arrLabel(song,r.pc.arrangement):"")})),
   field("Key",keySel,h("span",{class:"note",text:r.folder?(r.transpose?"Transposed "+(r.transpose>0?"+":"−")+Math.abs(r.transpose)+" from the library key ("+r.library_key+")":"Library key "+r.library_key)+(s.key?" · Planning Center has "+(pk||"no key"):""):""})),
   field("BPM",h("span",{class:"optrow"},bpmIn,r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01&&Math.abs((s.bpm||lib)-r.bpm)>0.01?h("button",{class:"btn small",onclick:()=>setSong(o=>{o.bpm=r.bpm})},"Use Planning Center's "+fmtBpm(r.bpm)):""),
    h("span",{class:"note"+(Math.abs(pct)>8?" amber":""),text:s.bpm?(pct>0?"+":"")+pct.toFixed(1)+"% from the MultiTracks "+fmtBpm(lib)+(Math.abs(pct)>8?" · may sound stretched":""):"MultiTracks tempo"+(r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01?" · Planning Center says "+fmtBpm(r.bpm):"")})),
