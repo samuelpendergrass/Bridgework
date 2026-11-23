@@ -178,7 +178,7 @@ def import_all(song: si.Song, folder: Path, straight: str = "") -> dict:
     folder = Path(folder)
     result: dict = {"imported": [], "skipped": []}
     secs = [x for x in si.source_sections(song) if not si.is_count_in(x[0])]
-    sets = [p for p in sorted(folder.glob("*.als")) if p.name not in ("MultiTrack.als", straight)
+    sets = [p for p in sorted(folder.glob("*.als")) if p.name not in (si.MAIN_SET, si.main_set(folder), straight)
             and not p.name.startswith(".")]
     if not sets:
         return result
@@ -198,7 +198,8 @@ def import_all(song: si.Song, folder: Path, straight: str = "") -> dict:
         if name.lower() in have:
             result["skipped"].append({"file": p.name, "reason": f"there's already an arrangement called {name}"})
             continue
-        arrs.append({"name": name, "sequence": a["sequence"], "locked": True})
+        # an ordinary custom arrangement of the song (same audio, same sections): editable
+        arrs.append({"name": name, "sequence": a["sequence"], "locked": False})
         have.add(name.lower())
         result["imported"].append(name)
     if result["imported"]:

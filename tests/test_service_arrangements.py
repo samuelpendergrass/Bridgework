@@ -177,3 +177,34 @@ def test_song_settings_saved_by_a_newer_app_are_read_but_not_written(tmp_path: P
     assert si.load_settings(f)["arrangements"][0]["name"] == "Short"
     with pytest.raises(shared.NewerFormat):
         si.save_settings(f, {"arrangements": []})
+
+
+def _set(path: Path, stems, locators=(("Intro", 0), ("Verse 1", 16), ("Chorus", 48), ("", 80))):
+    import gzip
+    tracks = "".join(f'<AudioTrack Id="{i}"><Name><EffectiveName Value="{n}" /></Name>'
+                     f'<FileRef><RelativePath Value="{rel}" /></FileRef></AudioTrack>'
+                     for i, (n, rel) in enumerate(stems))
+    locs = "".join(f'<Locator><Time Value="{t}" />\n<Name Value="{n}" /></Locator>' for n, t in locators)
+    xml = (f'<Ableton><LiveSet><Tracks>{tracks}</Tracks><MasterTrack><Tempo><Manual Value="72" /></Tempo>'
+           f'</MasterTrack><Locators><Locators>{locs}</Locators>\n</Locators></LiveSet></Ableton>')
+    path.write_bytes(gzip.compress(xml.encode()))
+
+
+def test_a_song_whose_download_set_is_gone_is_read_from_our_own_set(tmp_path: Path):
+    f = tmp_path / "Holy Forever (Live)-Holy Forever-C-72.00bpm"
+    (f / "MultiTracks").mkdir(parents=True)
+    for n in ("Click Track.wav", "Bass.wav"):
+        (f / "MultiTracks" / n).write_bytes(b"")
+    assert not si.is_song(f)                                   # stems but no set
+    _set(f / "Multitrack with Lyrics MIDI (Students).als", [("Bass", "MultiTracks/Bass.wav")])
+    _set(f / "Multitrack with Lyrics MIDI.als", [("Click", "MultiTracks/Click Track.wav"), ("Bass", "MultiTracks/Bass.wav"),
+                                                 ("Bass copy", "MultiTracks/Bass.wav"),
+                                                 ("Consolidated", "Samples/Processed/Consolidate/x.aif")])
+    assert si.main_set(f) == "Multitrack with Lyrics MIDI.als"   # the plain one, not the Students edit
+    song = si.read_multitracks(f)
+    assert [s.file for s in song.stems] == ["Click Track.wav", "Bass.wav"]   # downloaded stems, each once
+    assert [s.name for s in song.sections] == ["Intro", "Verse 1", "Chorus", ""]
+    assert any("read from 'Multitrack with Lyrics MIDI.als'" in n for n in song.notes)
+    # the Students edit is just another arrangement candidate
+    (f / "MultiTrack.als").write_bytes(b"")
+    assert si.main_set(f) == "MultiTrack.als"

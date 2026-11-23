@@ -94,8 +94,9 @@ def _score(song: si.Song, times, slides) -> float:
     return good / max(1, len(slides))
 
 
-def _cue_tracks(folder: Path):
-    """(set file, track name, cues) for every ProPresenter cue track in the folder's sets."""
+def _cue_tracks(folder: Path, any_midi: bool = False):
+    """(set file, track name, cues) for every ProPresenter cue track in the folder's sets
+    (any_midi: every MIDI track with notes, whatever it's routed to)."""
     for path in sorted(Path(folder).glob("*.als")):
         try:
             xml = als.read_als(path)
@@ -105,14 +106,15 @@ def _cue_tracks(folder: Path):
             if t.kind != "MidiTrack":
                 continue
             body = t.body(xml)
-            if "Network" not in (re.search(r"<MidiOutputRouting>\s*<Target Value=\"([^\"]*)\"", body) or [""])[0]:
+            if not any_midi and "Network" not in (re.search(r"<MidiOutputRouting>\s*<Target Value=\"([^\"]*)\"", body) or [""])[0]:
                 continue
             cues = lyrics.read_cues(body)
-            if len(cues) >= 4:
+            if len(cues) >= (1 if any_midi else 4):
                 yield path.name, t.name, cues
 
 
-def read_cue_track(song: si.Song, set_name: str, track: str, cues, pro_files: Sequence[Path]) -> Optional[Version]:
+def read_cue_track(song: si.Song, set_name: str, track: str, cues, pro_files: Sequence[Path],
+                   min_score: float = 0.6, only_arrangement: str = "") -> Optional[Version]:
     """Work out which .pro file and arrangement a cue track was made for, and
     turn its cues into song-section cues."""
     best = None
@@ -121,6 +123,8 @@ def read_cue_track(song: si.Song, set_name: str, track: str, cues, pro_files: Se
     for pro in pro_files:
         pres = read_presentation(pro)
         for arr in pres.arrangements:
+            if only_arrangement and arr.name != only_arrangement:
+                continue
             slides = pres.slides(arr.name)
             if top > len(slides):
                 continue
@@ -128,7 +132,7 @@ def read_cue_track(song: si.Song, set_name: str, track: str, cues, pro_files: Se
             score = _score(song, times, picked)
             if not best or score > best[0]:
                 best = (score, pro, arr.name, picked, pres)
-    if not best or best[0] < 0.6:
+    if not best or best[0] < min_score:
         return None
     score, pro, arr, picked, pres = best
     uuid_of = {g.name: g.uuid for g in pres.groups}
@@ -148,6 +152,38 @@ def read_cue_track(song: si.Song, set_name: str, track: str, cues, pro_files: Se
     for (i, off), (gu, k), s in zip(pairs, slots, picked):
         v.cues.append(Cue(i, round(off, 6), s.group, gu, k, s.text))
     return v
+
+
+def link_options(folder: Path) -> dict:
+    """What can be linked by hand: every MIDI track with notes in the folder's sets, and every
+    .pro file with its arrangements."""
+    folder = Path(folder)
+    sets: Dict[str, list] = {}
+    for set_name, track, cues in _cue_tracks(folder, any_midi=True):
+        sets.setdefault(set_name, []).append({"name": track, "cues": len(cues)})
+    pros = []
+    for p in sorted(folder.glob("*.pro")):
+        try:
+            pros.append({"file": p.name, "arrangements": [a.name for a in read_presentation(p).arrangements]})
+        except Exception:                 # not a presentation we can read
+            continue
+    return {"sets": [{"file": k, "tracks": v} for k, v in sets.items()], "pros": pros}
+
+
+def link_version(song: si.Song, set_name: str, track: str, pro_name: str, arrangement: str = "") -> Version:
+    """The lyrics cue track picked by hand, read against the .pro (and arrangement) picked by hand,
+    however well it matches; ValueError if the cues can't be laid on that .pro at all."""
+    folder = Path(song.folder)
+    pro = folder / pro_name
+    if pro.parent != folder or not pro.is_file():
+        raise ValueError(f"No {pro_name} in the song's folder.")
+    for s_name, t_name, cues in _cue_tracks(folder, any_midi=True):
+        if s_name == set_name and t_name == track:
+            v = read_cue_track(song, set_name, track, cues, [pro], min_score=0.0, only_arrangement=arrangement)
+            if v is None:
+                raise ValueError(f"The cues on {track} go past the last slide of every arrangement in {pro_name}.")
+            return v
+    raise ValueError(f"No MIDI track called {track} with notes in {set_name}.")
 
 
 def import_from_sets(song: si.Song) -> List[Version]:
