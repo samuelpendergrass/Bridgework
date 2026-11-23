@@ -286,7 +286,9 @@ const ICON={gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0
  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',unlock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
  down:'<path d="M6 9l6 6 6-6"/>',refresh:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'};
 async function api(url,body){const r=await fetch(url,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
- let j={};try{j=await r.json()}catch(e){}if(!r.ok){const e=new Error(j.error||("HTTP "+r.status));e.data=j;throw e}return j}
+ let j={};try{j=await r.json()}catch(e){}if(!r.ok){const e=new Error(j.error||("HTTP "+r.status));e.data=j;throw e}
+ if(body!==undefined)document.querySelectorAll("[data-typed]").forEach(e=>{delete e.dataset.typed});   // saved: the form shows what's saved now
+ return j}
 let toastT=null;function toast(msg,err){document.querySelectorAll(".toast").forEach(t=>t.remove());if(!msg)return;const t=h("div",{class:"toast"+(err?" err":""),role:"status",text:msg});document.body.append(t);
  clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),err?7000:3500)}
 const fmtBytes=b=>b>=1e9?(b/1e9).toFixed(1)+" GB":b>=1e6?Math.round(b/1e6)+" MB":Math.max(1,Math.round(b/1e3))+" KB";
@@ -317,8 +319,13 @@ function quietEditor(){try{const w=document.getElementById("ed").contentWindow;w
 // ---- shell ------------------------------------------------------------------------
 let lastView=null;
 const SCROLLERS="#view .svbody,#view .svwrap,#view .svmain,#view .center,#view .side,#view .cardbody,#view .tablewrap,#view .aside,#view .svpop";
+// Text typed into a field (and not saved yet) survives a redraw: the page redraws when the
+// window comes back, when the Library is read again, and so on.
+document.addEventListener("input",e=>{const t=e.target;if(t&&t.id&&/^(INPUT|TEXTAREA)$/.test(t.tagName))t.dataset.typed="1"},true);
 function render(){const same=lastView===view,keep=[...document.querySelectorAll(SCROLLERS)].map(e=>[e.scrollTop,e.scrollLeft]);
+ const typed=same?[...document.querySelectorAll("input[data-typed],textarea[data-typed]")].map(e=>[e.id,e.value]):[];
  renderInner();lastView=view;renderAddService();
+ typed.forEach(([id,v])=>{const e=document.getElementById(id);if(e&&e.value!==v&&e.type!=="file"){e.value=v;e.dataset.typed="1"}});
  if(same)document.querySelectorAll(SCROLLERS).forEach((e,i)=>{const k=keep[i];if(k){e.scrollTop=k[0];e.scrollLeft=k[1]}})}
 // the "add a service" window: Planning Center's plans over the Library
 function renderAddService(){const old=document.getElementById("addsvc");if(old)old.remove();
@@ -628,7 +635,8 @@ async function loadPlans(){if(SV.fetching)return;SV.fetching=true;SV.err="";SV.s
   SV.fetching=false;render()}
  catch(e){SV.fetching=false;SV.err=e.message;SV.signedOut=!!(e.data&&e.data.signed_out);SV.types=[];render()}}
 async function loadSaved(){if(SV.savedBusy)return;SV.savedBusy=true;
- try{SV.saved=(await api("/api/services")).services}catch(e){SV.saved=SV.saved||[]}SV.savedBusy=false;render()}
+ try{SV.saved=(await api("/api/services")).services}catch(e){SV.saved=SV.saved||[]}SV.savedBusy=false;
+ if(view==="library"||view==="services")render()}
 // a saved service opens from the Drive; Planning Center is only asked for a plan that hasn't been saved yet
 async function loadPlan(){if(!SV.st||!SV.plan)return;store("tb.app.st",SV.st);store("tb.app.plan",SV.plan);SV.loading=true;SV.P=null;SV.result=null;SV.sel=null;render();
  try{SV.P=await api(planUrl());SV.err=""}catch(e){SV.err=e.message}SV.loading=false;render()}
