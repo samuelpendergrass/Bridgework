@@ -1,0 +1,128 @@
+from pathlib import Path
+
+import pytest
+
+from stembridge import production as prod
+from stembridge import service
+from stembridge import song_import as si
+
+
+def test_ltc_reads_back_at_every_frame_rate():
+    for fps in ("24", "25", "30", "29.97df"):
+        frames = prod.read_ltc(prod.ltc_audio(3, fps, 2), fps)
+        assert frames[0][:3] == (2, 0, 0)
+        assert frames[-1][2] == 2                     # three seconds in
+        assert all(b[3] in (a[3] + 1, 0) for a, b in zip(frames, frames[1:]))
+
+
+def test_drop_frame_skips_two_frames_each_minute_but_every_tenth():
+    assert prod.timecode(1800, "29.97df", 1) == (1, 1, 0, 2)
+    assert prod.timecode(17982, "29.97df", 1) == (1, 10, 0, 0)
+    assert prod.timecode(24 * 3600, "24", 1) == (2, 0, 0, 0)
+    assert prod.timecode(0, "24", 23 + 1) == (0, 0, 0, 0)      # hours wrap at 24
+
+
+def test_made_files_are_kept_and_made_again_only_when_too_short(tmp_path: Path):
+    f = prod.ltc_file(tmp_path, 3, "24", 30)
+    assert f.name == "LTC 03-00-00-00 24fps.wav" and f.parent.name == "Production"
+    frames, rate = si.audio_info(f)
+    assert frames / rate == 300                       # five minutes at least
+    stamp = f.stat().st_mtime_ns
+    assert prod.ltc_file(tmp_path, 3, "24", 200).stat().st_mtime_ns == stamp
+    prod.ltc_file(tmp_path, 3, "24", 400)
+    assert si.audio_info(f)[0] / rate == 600
+    t = prod.tone_file(tmp_path, 10)
+    assert si.audio_info(t) == (300 * prod.TONE_RATE, prod.TONE_RATE)
+
+
+def test_progress_is_reported_while_audio_is_made(tmp_path: Path):
+    seen = []
+    old = prod.progress
+    prod.progress = lambda step, done=0, total=0: seen.append((step, done))
+    try:
+        prod.ltc_file(tmp_path, 1, "30", 5)
+    finally:
+        prod.progress = old
+    assert seen[0][0].startswith("Making LTC 01:00:00:00 at 30 fps") and seen[-1][0] == "Writing the Live set"
+
+
+def test_outputs():
+    body = ('<AudioOutputRouting>\n<Target Value="AudioOut/External/S0" />\n<UpperDisplayString Value="Ext. Out" />\n'
+            '<LowerDisplayString Value="1/2" />\n</AudioOutputRouting>')
+    assert prod.output_of(body) == "1/2"
+    assert prod.output_of(prod.set_output(body, "25")) == "25"
+    assert 'Target Value="AudioOut/External/M24"' in prod.set_output(body, "25")
+    assert 'Target Value="AudioOut/External/S1"' in prod.set_output(body, "3/4")
+    for bad in ("2/3", "0", "x"):
+        with pytest.raises(ValueError):
+            prod.set_output(body, bad)
+
+
+def _track(kind, tid, name, group=-1, out="AudioOut/External/S0", lower="1/2"):
+    return (f'<{kind} Id="{tid}"><Name><EffectiveName Value="{name}" /></Name><TrackGroupId Value="{group}" />'
+            f'<AudioOutputRouting><Target Value="{out}" /><UpperDisplayString Value="Ext. Out" />'
+            f'<LowerDisplayString Value="{lower}" /></AudioOutputRouting></{kind}>')
+
+
+def test_what_the_template_holds():
+    xml = "".join([_track("GroupTrack", 55, "PRODUCTIONS"),
+                   _track("AudioTrack", 56, "LTC", 55, "AudioOut/External/M24", "25"),
+                   _track("AudioTrack", 57, "Video C", 55), _track("AudioTrack", 58, "Video D", 55, "AudioOut/External/S1", "3/4"),
+                   _track("AudioTrack", 59, "Video C", 55),
+                   _track("GroupTrack", 50, "Trigger Gates", 55),
+                   _track("AudioTrack", 51, "Trigger - Kick Enable", 50, "AudioOut/External/M25", "26"),
+                   _track("MidiTrack", 45, "Drum Pad"), _track("GroupTrack", 46, "Pad Group"),
+                   _track("MidiTrack", 47, "Pad Warm", 46), _track("MidiTrack", 48, "Pad Clouds", 46),
+                   _track("MidiTrack", 44, "Sections")])
+    got = prod.info(xml)
+    assert got["ltc"] == {"name": "LTC", "out": "25"}
+    assert [v["name"] for v in got["videos"]] == ["Video C", "Video D", "Video C 2"]
+    assert got["triggers"] == [{"name": "Trigger - Kick Enable", "out": "26"}]
+    assert got["pads"] == ["Pad Warm", "Pad Clouds"] and prod.default_pad(got["pads"]) == "Pad Clouds"
+    ts = prod.template_tracks(xml)
+    by_id = {t.id: t for t in ts}
+    assert [t.name for t in ts if not prod.is_kept(t, by_id)] == ["Sections"]
+    # Settings' list wins once there is one
+    assert prod.video_tracks({"video_tracks": [{"name": "Left", "out": "1/2"}]}, got) == [{"name": "Left", "out": "1/2"}]
+    assert len(prod.video_tracks({}, got)) == 3
+
+
+def test_pad_notes_are_on_the_root_from_c4():
+    assert [prod.pad_note(k) for k in ("C", "F", "Bb", "B", "G#m", "")] == [60, 65, 70, 71, 68, None]
+
+
+def test_tempo_steps_give_real_time():
+    lay = service.Layout([], [], [(0.0, 60.0), (8.0, 120.0)], [])
+    assert lay.seconds(0, 8) == 8 and lay.seconds(4, 12) == 6 and lay.seconds(8, 16) == 4
+
+
+def test_the_countdown_is_as_long_as_its_video(monkeypatch):
+    song = si.Song(Path("/x/A"), "A", "G", 60.0, 4, [], [si.Section("Count In", 0), si.Section("Ending", 16)], length=20)
+    monkeypatch.setattr(si, "read_multitracks", lambda folder, *a, **k: song)
+    items = [service.PlanItem("media", "Countdown", id="cd"), service.PlanItem("song", "A", id="a")]
+    lay = service.lay_out(items, lambda t: Path("/x") / t, item_seconds={"cd": 300})
+    cd, a = lay.segments
+    assert (cd.start, cd.end, cd.stop) == (0, 300, 300)          # 300 s at 60 bpm, then a STOP
+    assert a.start == 304 and a.song is not None
+    plain = service.lay_out(items, lambda t: Path("/x") / t)
+    assert plain.segments[0].end == service.NONSONG_BARS * service.BAR
+
+
+def test_video_track_list_from_settings_is_checked():
+    from stembridge.app import clean_video_tracks
+    assert clean_video_tracks([{"name": " Left  one ", "out": "1/2"}, {"name": ""}, {"name": "Right", "out": ""}]) == \
+        [{"name": "Left one", "out": "1/2"}, {"name": "Right", "out": ""}]
+    with pytest.raises(ValueError):
+        clean_video_tracks([{"name": "A"}, {"name": "a"}])
+    with pytest.raises(ValueError):
+        clean_video_tracks([{"name": "A", "out": "2/3"}])
+
+
+def test_live12_templates_use_live12_skeletons():
+    si.use_template("<Ableton><LiveSet><MainTrack></MainTrack></LiveSet></Ableton>")
+    try:
+        assert si.LIVE12 and si.main_target() == "AudioOut/Main"
+        assert "IsSongTempoLeader" in si._skeleton("audio_clip.xml")
+    finally:
+        si.use_template("<Ableton><LiveSet><MasterTrack></MasterTrack></LiveSet></Ableton>")
+    assert not si.LIVE12 and "IsSongTempoMaster" in si._skeleton("audio_clip.xml")

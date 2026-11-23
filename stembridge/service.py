@@ -57,6 +57,7 @@ class PlanItem:
     bpm: Optional[float] = None      # set to play the song at another tempo than its MultiTracks tempo
     stop_before: bool = False        # a STOP between the song before and this one
     folder: Optional[Path] = None    # the song folder, when the service picked one of several versions
+    id: str = ""                     # Planning Center item id (transitions are keyed by these)
 
 
 @dataclass
@@ -102,12 +103,38 @@ class PlacedSong:
 
 
 @dataclass
+class Segment:
+    """One playable item of the plan in the set: a song, or another item's stretch up to its STOP."""
+    item: PlanItem
+    start: float
+    end: float
+    song: Optional[PlacedSong] = None
+    stop: Optional[float] = None          # the STOP locator after it, if one comes before the next item
+
+    @property
+    def kind(self) -> str:
+        return "song" if self.song else "item"
+
+
+@dataclass
 class Layout:
     songs: List[PlacedSong]
     locators: List[Tuple[float, str]]
     tempo: List[Tuple[float, float]]      # (beat, bpm) steps
     notes: List[str]
     items: List[Tuple[float, int, str]] = field(default_factory=list)   # (beat, playlist position, title)
+    segments: List[Segment] = field(default_factory=list)
+
+    def seconds(self, a: float, b: float) -> float:
+        """Real time from beat a to beat b under the tempo steps."""
+        steps = self.tempo or [(0.0, 120.0)]
+        total = 0.0
+        for i, (t, bpm) in enumerate(steps):
+            nxt = steps[i + 1][0] if i + 1 < len(steps) else float("inf")
+            lo, hi = max(a, t if i else float("-inf")), min(b, nxt)
+            if hi > lo:
+                total += (hi - lo) * 60.0 / bpm
+        return total
 
 
 def _next_bar(t: float) -> float:
@@ -115,10 +142,26 @@ def _next_bar(t: float) -> float:
 
 
 def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BARS,
-            gap_before: dict = None) -> Layout:
+            gap_before: dict = None, item_seconds: dict = None) -> Layout:
     """`gap` is the space in bars between a song's real end and the next song's
-    Count In; negative overlaps them. `gap_before` sets it per song title."""
+    Count In; negative overlaps them. `gap_before` sets it per song title.
+    `item_seconds` gives a non-song item (by id) more room than the usual few bars, e.g. the
+    countdown as long as its video; it's counted at the tempo it plays at (the song before it,
+    or the first song's)."""
     gap_before = {k.lower(): v for k, v in (gap_before or {}).items()}
+    item_seconds = item_seconds or {}
+    read: dict = {}
+
+    def song_for(it: PlanItem) -> si.Song:
+        folder = it.folder or find_folder(it.title)
+        if folder not in read:
+            read[folder] = si.read_multitracks(folder)
+        return read[folder]
+    first_bpm = None
+    if any(it.id in item_seconds for it in items if it.kind not in ("song", "header")):
+        first = next((it for it in items if it.kind == "song"), None)
+        first_bpm = (first.bpm or song_for(first).bpm) if first else 120.0
+    segments: List[Segment] = []
     songs: List[PlacedSong] = []
     locators: List[Tuple[float, str]] = []
     notes: List[str] = []
@@ -132,6 +175,8 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         if last_song_end is not None:
             stop = _next_bar(max(last_song_end, last_audio_end))   # let the ending ring out
             locators.append((stop, "STOP"))
+            if segments:
+                segments[-1].stop = stop
             t = stop + BAR
             last_song_end = None
 
@@ -143,14 +188,18 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         position = len(playlist) + 1
         if it.kind != "song":
             stop_after_song()
+            bars = NONSONG_BARS
+            if item_seconds.get(it.id):
+                bpm = songs[-1].bpm if songs else first_bpm
+                bars = max(bars, int(-(-item_seconds[it.id] * bpm / 60 // BAR)))
             playlist.append((t, position, it.title))
             locators.append((t, f"{it.title} [nosong]"))
-            locators.append((t + NONSONG_BARS * BAR, "STOP"))
-            t += (NONSONG_BARS + 1) * BAR
+            locators.append((t + bars * BAR, "STOP"))
+            segments.append(Segment(it, t, t + bars * BAR, stop=t + bars * BAR))
+            t += (bars + 1) * BAR
             continue
 
-        folder = it.folder or find_folder(it.title)
-        song = si.read_multitracks(folder)
+        song = song_for(it)
         si.route(song, routes or {})
         notes += [f"{song.title}: {n}" for n in song.notes]
         if song.numerator != 4:
@@ -165,6 +214,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         steps = transpose_steps(song.key, it.key)
         placed = PlacedSong(it, song, placements, t, steps)
         songs.append(placed)
+        segments.append(Segment(it, t, placed.end, placed))
         locators.append((t, placed.title))
         playlist.append((t, position, placed.title))
         last_song_end, last_audio_end = placed.end, placed.audio_end
@@ -173,7 +223,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
     stop_after_song()
 
     tempo = [(s.start if i else 0.0, s.bpm) for i, s in enumerate(songs)]
-    return Layout(songs, sorted(locators), tempo, notes, playlist)
+    return Layout(songs, sorted(locators), tempo, notes, playlist, segments)
 
 
 # --- writing ---------------------------------------------------------------------
@@ -191,7 +241,7 @@ def _set_locators(xml: str, locators: List[Tuple[float, str]]) -> str:
 
 def _set_tempo_steps(xml: str, steps: List[Tuple[float, float]]) -> str:
     """Tempo automation: one step per song (a hair before the song starts)."""
-    m = xml.find("<MasterTrack")
+    m = si.main_track_at(xml)
     head, master = xml[:m], xml[m:]
     tempo = master[master.find("<Tempo>"):master.find("</Tempo>")]
     target = re.search(r'<AutomationTarget Id="(\d+)"', tempo).group(1)
@@ -215,7 +265,7 @@ def _set_tempo_steps(xml: str, steps: List[Tuple[float, float]]) -> str:
 def _to_master(body: str) -> str:
     body = re.sub(r'<TrackGroupId Value="-?\d+" />', '<TrackGroupId Value="-1" />', body, count=1)
     return re.sub(r'(<AudioOutputRouting>\s*<Target Value=")AudioOut/GroupTrack("\s*/>\s*<UpperDisplayString Value=")Group(")',
-                  r"\1AudioOut/Master\2Master\3", body, count=1)
+                  lambda m: m.group(1) + si.main_target() + m.group(2) + "Master" + m.group(3), body, count=1)
 
 
 def lyrics_for(layout: Layout, want: str):
@@ -254,22 +304,37 @@ def fit_cues(placed, ps: PlacedSong, next_start: Optional[float]):
     return None, out
 
 
-def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Line") -> str:
-    xml = als.read_als(template)
+def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Line",
+          production=None, notes: List[str] = None) -> str:
+    """`production` (production.Plan) fills the template's production tracks (LTC, videos,
+    trigger enables, pads); without it they're left empty. `notes` collects what to tell the user."""
+    from . import production as prod
+    notes = notes if notes is not None else []
+    xml = si.use_template(als.read_als(template))
     ids = si._Ids(xml)
     xml = si._rename_returns(xml)
     xml = si._set_tempo(xml, layout.tempo[0][1] if layout.tempo else 120, 4)
     xml = _set_tempo_steps(xml, layout.tempo) if layout.tempo else xml
     xml = _set_locators(xml, layout.locators)
-
-    own = [t for t in als.tracks(xml) if t.kind in ("MidiTrack", "AudioTrack")]
-    bodies = {t.name: t.body(xml) for t in own}
-    insert_at = own[0].start
-    for t in reversed(own):
-        rest = xml[t.end:]
-        xml = xml[:t.start] + rest[len(rest) - len(rest.lstrip()):]
-
     out_dir = Path(os.path.abspath(out)).parent
+
+    # The template's groups (PRODUCTIONS, Pad Group …) and the Drum Pad stay where they are and are
+    # filled in place; its other tracks (Sections, Lyrics …) are models for the tracks built below.
+    tts = prod.template_tracks(xml)
+    by_id = {t.id: t for t in tts}
+    kept = [t for t in tts if prod.is_kept(t, by_id)]
+    own = [t for t in tts if t.kind in ("MidiTrack", "AudioTrack") and not prod.is_kept(t, by_id)]
+    bodies = {t.name: t.body(xml) for t in own}
+    filled = _production_tracks(layout, kept, by_id, xml, ids, out_dir, production, notes)
+    edits = []                                 # (start, end, new text), applied back to front
+    for t in kept:
+        if t.id in filled:
+            edits.append((t.start, t.end, filled[t.id]))
+    insert_at = own[0].start
+    for t in own:
+        rest = xml[t.end:]
+        edits.append((t.start, t.end + len(rest) - len(rest.lstrip()), "\x00" if t is own[0] else ""))
+
     clip_id = 0
 
     def location(ps: PlacedSong, stem: si.Stem) -> si.FileLocation:
@@ -375,8 +440,162 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
                 continue
             parts.append(audio_track(stem.name, stem.aux, gid, stem_clips(ps, stem, pitch=True)))
 
-    xml = xml[:insert_at] + "\n\t\t\t".join(parts) + "\n\t\t\t" + xml[insert_at:]
+    block = "\n\t\t\t".join(parts) + "\n\t\t\t"
+    for a, b, text in sorted(edits, key=lambda e: e[0], reverse=True):
+        xml = xml[:a] + (block if text == "\x00" else text) + xml[b:]
     return ids.finish(xml)
+
+
+def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path, plan, notes: List[str]) -> dict:
+    """New bodies for the template's kept tracks (by track id): every clip the template had is
+    cleared, its samples are pointed at the template folder, and with a plan the LTC, video,
+    trigger and pad tracks get this service's clips. The video tracks become Settings' list."""
+    from . import production as prod
+    out = {}
+    clip_id = [10000]
+
+    def next_id():
+        clip_id[0] += 1
+        return clip_id[0]
+    missing: List[str] = []
+    tdir = plan.template_dir if plan else None
+    segs = layout.segments
+    countdown = next((sg for sg in segs if sg.kind == "item" and prod.is_countdown(sg.item.title)), None)
+    songs = [sg for sg in segs if sg.song]
+
+    def clean(t) -> str:
+        body = t.body(xml)
+        if t.kind != "GroupTrack":
+            body = si._clear_arranger_clips(body)
+        return prod.relink_samples(body, tdir, out_dir, missing) if tdir else body
+
+    def with_clips(body: str, clips: List[str]) -> str:
+        return si._insert_arranger_clips(body, "\n".join(clips)) if clips else body
+
+    # LTC: from the countdown (or the first song), restarting an hour later at each song
+    ltc_clips: List[str] = []
+    if plan and songs:
+        L = plan.ltc or {}
+        fps = L.get("fps") if L.get("fps") in prod.FPS else prod.DEFAULT_FPS
+        try:
+            hour = int(str(L.get("start") or "01").split(":")[0])
+        except ValueError:
+            hour = 1
+        end = songs[-1].song.audio_end
+        starts = ([countdown.start] if countdown and countdown.start < songs[0].start else [])
+        starts += [sg.start for sg in songs] if L.get("restart", True) is not False else []
+        if not starts:
+            starts = [songs[0].start]
+        starts = sorted(set(starts))
+        for i, a in enumerate(starts):
+            b = starts[i + 1] if i + 1 < len(starts) else end
+            if b <= a:
+                continue
+            secs = layout.seconds(a, b)
+            f = prod.ltc_file(plan.config, (hour + i) % 24, fps, secs)
+            ltc_clips.append(prod.plain_clip(f, prod.file_location(f, out_dir), next_id(), a, b, secs,
+                                             f"LTC {(hour + i) % 24:02d}:00:00:00"))
+
+    # trigger enables: the tone plays while each song plays
+    tone: List[Tuple[float, float, float]] = []
+    if plan and plan.triggers:
+        for k, sg in enumerate(songs):
+            a = sg.start
+            b = sg.song.audio_end
+            if k + 1 < len(songs):
+                b = min(b, songs[k + 1].start)
+            if b > a:
+                tone.append((a, b, layout.seconds(a, b)))
+    tone_path = prod.tone_file(plan.config, max(x[2] for x in tone)) if tone else None
+
+    # pads: one held note per transition that has one
+    pads = [t.name for t in kept if prod.is_pad(t, by_id)]
+    pad_default = prod.default_pad(pads)
+    pad_clips: dict = {}
+    if plan and pads:
+        playable = segs
+        pairs = [(a, playable[i + 1] if i + 1 < len(playable) else None) for i, a in enumerate(playable)]
+        for a, b in pairs:
+            if not (a.song or (b and b.song)):
+                continue
+            t = (plan.transitions or {}).get(f"{a.item.id}|{b.item.id if b else ''}") or {}
+            pad = t.get("pad")
+            if not pad:
+                continue
+            start = a.end + float(pad.get("in") or 0) * BAR
+            if b is not None:
+                end = b.start + float(pad.get("out") or 0) * BAR
+            else:
+                end = (a.stop or _next_bar(a.song.audio_end if a.song else a.end) + BAR)
+            if end <= start:
+                end = start + BAR
+            if pad.get("root") == "prev" and a.song:
+                key = a.item.key or a.song.song.key
+            elif b is not None and b.song:
+                key = b.item.key or b.song.song.key
+            else:
+                key = (a.item.key or a.song.song.key) if a.song else ""
+            note = prod.pad_note(key)
+            if note is None:
+                notes.append(f"Pad after {a.item.title}: no key to play, so it was left out.")
+                continue
+            track = pad.get("track") or pad_default
+            if track not in pads:
+                notes.append(f"Pad after {a.item.title}: the template has no {track!r} pad, so it plays on {pad_default}.")
+                track = pad_default
+            pad_clips.setdefault(track, []).append(prod.pad_clip(start, end, note, key, next_id()))
+
+    # video tracks: Settings' list, each a copy of the template's first video track
+    vids = [t for t in kept if prod.is_video(t)]
+    if plan and vids:
+        model = clean(vids[0])
+        made = []
+        for v in plan.videos:
+            body = ids.renumber(model)
+            body = si._set_track_id(body, ids.track())
+            body = si._set_name(body, v["name"])
+            if v.get("out"):
+                try:
+                    body = prod.set_output(body, v["out"])
+                except ValueError as e:
+                    notes.append(f"{v['name']}: {e}")
+            clips = []
+            if v.get("file"):
+                f = Path(plan.config) / prod.VIDEOS / v["file"]
+                secs = prod.media_seconds(f)
+                if not countdown:
+                    notes.append(f"{v['name']}: this plan has no Countdown item, so {v['file']} wasn't placed.")
+                elif not secs:
+                    notes.append(f"{v['name']}: can't read the length of {v['file']}, so it wasn't placed.")
+                else:
+                    a = countdown.start
+                    bpm = next((bp for tt, bp in reversed(layout.tempo) if tt <= a), layout.tempo[0][1] if layout.tempo else 120)
+                    clips.append(prod.plain_clip(f, prod.file_location(f, out_dir), next_id(), a, a + secs * bpm / 60, secs,
+                                                 Path(v["file"]).stem))
+            made.append(with_clips(body, clips))
+        out[vids[0].id] = "\n\t\t\t".join(made) if made else ""
+        for t in vids[1:]:
+            out[t.id] = ""
+
+    for t in kept:
+        if t.id in out:
+            continue
+        body = clean(t)
+        if prod.is_ltc(t):
+            body = with_clips(body, ltc_clips)
+        elif prod.is_trigger(t, by_id) and tone_path:
+            loc = prod.file_location(tone_path, out_dir)
+            body = with_clips(body, [prod.plain_clip(tone_path, loc, next_id(), a, b, secs, "Gate open")
+                                     for a, b, secs in tone])
+        elif t.name in pad_clips:
+            body = with_clips(body, pad_clips[t.name])
+        out[t.id] = body
+    if missing:
+        notes.append(f"{len(missing)} sample{'s' if len(missing) != 1 else ''} the template's instruments use "
+                     f"{'aren' if len(missing) != 1 else 'isn'}'t in {tdir} (e.g. {missing[0]}), so "
+                     f"{'they' if len(missing) != 1 else 'it'} won't load in the service set. Open Template.als in Live "
+                     "and use File > Collect All and Save.")
+    return out
 
 
 def file_name(date: str, service_type: str, title: str) -> str:

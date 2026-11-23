@@ -177,7 +177,7 @@ def read_multitracks(folder: Path, als_name: str = None) -> Song:
     tempo = re.search(r"<Tempo>.*?<(?:Manual|FloatEvent)[^>]*Value=\"([\d.]+)\"", xml, re.S)
     if bpm is None and tempo:
         bpm = float(tempo.group(1))
-    sig = re.search(r"<TimeSignature>.*?<(?:Manual|EnumEvent)[^>]*Value=\"(\d+)\"", xml[xml.find("<MasterTrack"):], re.S)
+    sig = re.search(r"<TimeSignature>.*?<(?:Manual|EnumEvent)[^>]*Value=\"(\d+)\"", xml[max(0, main_track_at(xml)):], re.S)
     numerator = int(sig.group(1)) % 99 + 1 if sig else 4  # Live stores n/4 as 198 + n - 1 (4/4 = 201)
 
     stems = []
@@ -409,7 +409,31 @@ class _Ids:
         return re.sub(r'<NextPointeeId Value="\d+"', f'<NextPointeeId Value="{self.next_pointee}"', xml, count=1)
 
 
+# Live 12 renamed the master track (MainTrack, "AudioOut/Main") and changed some track and clip
+# elements, so tracks and clips are made from Live 12 skeletons when the template is a Live 12 set.
+LIVE12 = False
+
+
+def use_template(xml: str) -> str:
+    """Pick the skeletons that match the template's Live version (call at the start of a build)."""
+    global LIVE12
+    LIVE12 = main_track_at(xml) >= 0 and xml.find("<MainTrack") >= 0
+    return xml
+
+
+def main_track_at(xml: str) -> int:
+    """Where the master track starts (MasterTrack before Live 12, MainTrack since)."""
+    m = re.search(r"<(?:MasterTrack|MainTrack)\b", xml)
+    return m.start() if m else -1
+
+
+def main_target() -> str:
+    return "AudioOut/Main" if LIVE12 else "AudioOut/Master"
+
+
 def _skeleton(name: str) -> str:
+    if LIVE12 and (SKELETONS / "live12" / name).exists():
+        return (SKELETONS / "live12" / name).read_text(encoding="utf-8")
     return (SKELETONS / name).read_text(encoding="utf-8")
 
 
@@ -425,7 +449,7 @@ def _set_name(body: str, name: str) -> str:
 
 def _into_group(body: str, group_id: int) -> str:
     body = re.sub(r'<TrackGroupId Value="-?\d+" />', f'<TrackGroupId Value="{group_id}" />', body, count=1)
-    return re.sub(r'(<AudioOutputRouting>\s*<Target Value=")AudioOut/Master("\s*/>\s*<UpperDisplayString Value=")Master(")',
+    return re.sub(r'(<AudioOutputRouting>\s*<Target Value=")AudioOut/(?:Master|Main)("\s*/>\s*<UpperDisplayString Value=")[^"]*(")',
                   r"\1AudioOut/GroupTrack\2Group\3", body, count=1)
 
 
@@ -534,7 +558,7 @@ def _rename_returns(xml: str) -> str:
 
 
 def _set_tempo(xml: str, bpm: float, numerator: int) -> str:
-    m = xml.find("<MasterTrack")
+    m = main_track_at(xml)
     head, master = xml[:m], xml[m:]
     tempo = master.find("<Tempo>")
     end = master.find("</Tempo>", tempo)
@@ -556,20 +580,25 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
     lyric_clips = lyric_clips or {}
     placements = placements if placements is not None else straight_through(song)
     regions = audio_regions(placements)
-    xml = als.read_als(template)
+    xml = use_template(als.read_als(template))
     ids = _Ids(xml)
     xml = _rename_returns(xml)
     xml = _set_tempo(xml, song.bpm, song.numerator)
     xml = re.sub(r"<Locators>\s*<Locators>.*?</Locators>\s*</Locators>",
                  "<Locators>\n\t\t\t<Locators />\n\t\t</Locators>", xml, count=1, flags=re.S)
 
-    # Pull the template's own tracks out; they go into the song group
-    own = [t for t in als.tracks(xml) if t.kind in ("MidiTrack", "AudioTrack")]
+    # Pull the template's own tracks out; they go into the song group. Its service production
+    # tracks (the groups: PRODUCTIONS, Pad Group …, and the Drum Pad) aren't part of a song set.
+    from . import production as prod
+    tts = prod.template_tracks(xml)
+    by_id = {t.id: t for t in tts}
+    own = [t for t in tts if t.kind in ("MidiTrack", "AudioTrack") and not prod.is_kept(t, by_id)]
     bodies = {t.name: t.body(xml) for t in own}
-    insert_at = own[0].start
-    for t in reversed(own):
+    drop = [t for t in tts if t.kind in ("MidiTrack", "AudioTrack", "GroupTrack")]
+    for t in reversed(drop):
         rest = xml[t.end:]
         xml = xml[:t.start] + rest[len(rest) - len(rest.lstrip()):]
+    insert_at = drop[0].start        # nothing before it changed: the song group goes there
 
     group_id = ids.track()
     group = _skeleton("group_track.xml")

@@ -1267,7 +1267,9 @@ def test_preview_segments():
     def placed(start, end, bpm):
         return NS(start=start, end=end, audio_end=end + 2, transpose=-1, bpm=bpm, song=NS(bpm=bpm))
     center, response = placed(20, 120, 60), placed(148, 248, 75)
+    item = lambda a, b: NS(song=None, start=a, end=b)
     layout = NS(songs=[center, response],
+                segments=[item(0, 16), NS(song=center, start=20, end=120), item(128, 144), NS(song=response, start=148, end=248)],
                 items=[(0, 1, "Countdown"), (20, 2, "Center"), (128, 3, "Sermon"), (148, 4, "Response")],
                 locators=[(0, "Countdown [nosong]"), (16, "STOP"), (20, "Center"), (124, "STOP"),
                           (128, "Sermon [nosong]"), (144, "STOP"), (148, "Response"), (252, "STOP")])

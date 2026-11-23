@@ -37,6 +37,7 @@ from . import layout as paths
 from . import refresh
 from . import planning_center as pc
 from . import service
+from . import production
 from . import updater
 from . import song_import as si
 
@@ -558,7 +559,7 @@ def apply_state(raw: list, state: dict) -> tuple:
         bpm = o.get("bpm")
         items.append(service.PlanItem(it.kind, it.title, arr.get("name", it.arrangement), o.get("key") or it.key,
                                       list(arr["sequence"]) if "sequence" in arr else it.sequence,
-                                      float(bpm) if bpm else None))
+                                      float(bpm) if bpm else None, id=str(it.id)))
     playable = [(r, i) for r, i in zip(raw, items) if r.kind != "header"]
     for (ra, a), (rb, b) in zip(playable, playable[1:]):
         if ra.kind == "song" and rb.kind == "song":
@@ -740,19 +741,19 @@ def preview_segments(rows: list, layout) -> list:
     """The preview in plan order: one segment per non-header item (bars from 1), each with
     the plan row it belongs to and whether a STOP follows it before the next one starts."""
     playable = [i for i, r in enumerate(rows) if r["kind"] != "header"]
-    songs = iter(layout.songs)
     stops = [t for t, n in layout.locators if n == "STOP"]
     segs = []
-    for (t, _pos, _title), i in zip(layout.items, playable):
+    for sg, i in zip(layout.segments, playable):
         r = rows[i]
-        if r["song"]:
-            ps = next(songs)
+        if sg.song:
+            ps = sg.song
             seg = {"row": i, "kind": "song", "start": ps.start, "end": ps.end, "audio_end": ps.audio_end,
                    "bpm": ps.bpm, "transpose": ps.transpose}
             r["seconds"] = round((ps.end - ps.start) * 60 / ps.bpm) if ps.bpm else None
         else:
-            seg = {"row": i, "kind": "item", "start": t, "end": t + service.NONSONG_BARS * service.BAR,
-                   "audio_end": t + service.NONSONG_BARS * service.BAR}
+            seg = {"row": i, "kind": "item", "start": sg.start, "end": sg.end, "audio_end": sg.end}
+            if sg.end - sg.start > service.NONSONG_BARS * service.BAR:
+                r["seconds"] = round(layout.seconds(sg.start, sg.end))
         segs.append(seg)
     for a, b in zip(segs, segs[1:] + [None]):
         nxt = b["start"] if b else float("inf")
@@ -808,8 +809,10 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
     if not missing and any(r["song"] for r in rows):
         try:
             cfg = load_config()
+            from .cli import item_seconds
             layout = service.lay_out(items, lambda title: find_song_folder(lib, title), None,
-                                     float(gap if gap is not None else shared_setting(root, "gap", service.GAP_BARS)), gaps)
+                                     float(gap if gap is not None else shared_setting(root, "gap", service.GAP_BARS)), gaps,
+                                     item_seconds(items, production_plan(root, state)))
             preview = {"locators": [{"bar": t / service.BAR + 1, "name": n} for t, n in layout.locators],
                        "songs": [{"label": ps.label, "start": ps.start / service.BAR + 1,
                                   "end": ps.end / service.BAR + 1, "transpose": ps.transpose,
@@ -859,6 +862,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
     if not template.exists():
         raise ValueError(f"No template at {template}")
     cfg = load_config()
+    plan_prod = production_plan(root, state)
     log = io.StringIO()
     out_als, out_pl = paths.set_file(folder, st_name, date, ".als"), paths.set_file(folder, st_name, date, ".proplaylist")
     # one build of a service at a time, across every Mac
@@ -866,6 +870,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
     got = lock.acquire(sid, what=name)
     if not got["ok"]:
         raise shared.Busy(got["lock"], f"building {name} right now")
+    production.progress("Getting ready")
     try:
         folder.mkdir(parents=True, exist_ok=True)
         paths.make_live_project(folder, root)          # the set sits at the top of its own Live project
@@ -874,7 +879,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
             out = build(items, root / "Library", template, root / "Services", name,
                         gap=gap, gap_before=[f"{t}={g:g}" for t, g in gaps.items()], lyrics_version=lyrics,
                         propresenter_library=cfg.get("propresenter_library") or None,
-                        out=out_als, pro_dir=folder / "ProPresenter")
+                        out=out_als, pro_dir=folder / "ProPresenter", production=plan_prod)
         paths.log(folder, f"built {out.name}" + (f" (the previous one is in History/{kept.name})" if kept else ""))
         st_now = load_state(folder)
         if refresh.from_snapshot(st_now.get("plan_items")) is None:       # the plan this set was built from
@@ -885,8 +890,45 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
         raise ValueError(str(e))
     finally:
         lock.release(sid)
+        production.progress("")
+    notes = [ln[6:] for ln in log.getvalue().splitlines() if ln.startswith("note: ")]
     return {"message": f"Built {out.name} and its ProPresenter playlist in {folder.relative_to(root / 'Services').as_posix()}.",
+            "notes": notes,
             "file": out.name, "folder": folder.relative_to(root / "Services").as_posix(), "log": log.getvalue()}
+
+
+def clean_video_tracks(raw) -> list:
+    """Settings' video track list: names (unique) and outputs, checked."""
+    if not isinstance(raw, list):
+        raise ValueError("Video tracks should be a list.")
+    out, seen = [], set()
+    for v in raw:
+        name = re.sub(r"\s+", " ", str((v or {}).get("name") or "")).strip()[:40]
+        if not name:
+            continue
+        if name.lower() in seen:
+            raise ValueError(f"Two video tracks are called {name}. Give each its own name.")
+        seen.add(name.lower())
+        o = str((v or {}).get("out") or "").strip()
+        if o:
+            production.set_output("<AudioOutputRouting><Target Value=\"\" /><UpperDisplayString Value=\"\" />"
+                                  "<LowerDisplayString Value=\"\" /></AudioOutputRouting>", o)
+        out.append({"name": name, "out": o})
+    return out
+
+
+def production_plan(root: Path, state: dict):
+    """The service's production choices (pads, LTC, videos) with the shared video track list."""
+    return production.plan_for(root, state, paths.read_settings(root), paths.template_als(root))
+
+
+def production_payload(root: Path) -> dict:
+    tinfo = production.template_info(paths.template_als(root))
+    cfg = paths.config_dir(root)
+    return {"template": tinfo, "video_tracks": production.video_tracks(paths.read_settings(root), tinfo),
+            "video_tracks_set": isinstance(paths.read_settings(root).get("video_tracks"), list),
+            "videos_dir": str(cfg / production.VIDEOS), "video_files": production.video_files(cfg),
+            "pad_default": production.default_pad(tinfo["pads"]), "fps_default": production.DEFAULT_FPS}
 
 
 def shared_setting(root: Path, key: str, default):
@@ -949,7 +991,8 @@ def settings_payload(root: Path, port: int = 8760) -> dict:
             "pc": pc_status(root, port), "mac": sys.platform == "darwin",
             "github_shared": bool(shared_setting(root, "github_token", "")),
             "person": cfg.get("person") or "", "user": getpass.getuser(), "mac_name": shared.whoami("-")["mac"],
-            "app_config": str(config_path()), "packaged": updater.frozen()}
+            "app_config": str(config_path()), "packaged": updater.frozen(),
+            "production": production_payload(root)}
 
 
 # ---- the server ----------------------------------------------------------------------
@@ -1089,6 +1132,8 @@ def make_handler(state: dict):
                     return self._send(200, settings_payload(root(), self.server.server_address[1]))
                 if path == "/api/app/update":
                     return self._send(200, updater.status())
+                if path == "/api/service/build/progress":
+                    return self._send(200, dict(production.PROGRESS))
                 if path == "/api/app/update/progress":
                     return self._send(200, dict(updater.PROGRESS))
                 if path == "/api/pc/plans":
@@ -1190,8 +1235,11 @@ def make_handler(state: dict):
                         target = song_folder(body["folder"])
                         args = ["-R", str(target)]
                     else:
-                        sub = body.get("sub") if body.get("sub") in ("Library", "Services", "Template", "Config") else "Library"
+                        sub = body.get("sub") if body.get("sub") in ("Library", "Services", "Template", "Config", "Videos") else "Library"
                         target = paths.template_dir(root()) if sub == "Template" else root() / sub
+                        if sub == "Videos":
+                            target = paths.config_dir(root()) / production.VIDEOS
+                            target.mkdir(parents=True, exist_ok=True)
                         args = [str(target)]
                     return self._send(200, {"message": "" if open_on_mac(*args) else str(target)})
                 if path == "/api/library/download":
@@ -1239,6 +1287,8 @@ def make_handler(state: dict):
                         shared_cfg["gap"] = max(-8.0, min(16.0, float(body["gap"])))
                     if body.get("lyrics") in ("1 Line", "2 Line"):
                         shared_cfg["lyrics"] = body["lyrics"]
+                    if "video_tracks" in body:
+                        shared_cfg["video_tracks"] = clean_video_tracks(body["video_tracks"])
                     if shared_cfg != paths.read_settings(root()):
                         paths.write_settings(root(), shared_cfg)
                     if "person" in body:

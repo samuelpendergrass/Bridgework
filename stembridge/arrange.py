@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
 from . import als
+from . import song_import as si
 from .song_import import Placement, Section, Song, is_count_in, source_sections
 
 # Short names people write on guide clips
@@ -148,7 +149,7 @@ def pretty(label: str) -> str:
 
 
 def _tempo(xml: str) -> float:
-    m = xml[xml.find("<MasterTrack"):]
+    m = xml[max(0, si.main_track_at(xml)):]
     return float(re.search(r"<Tempo>.*?<Manual Value=\"([\d.]+)\"", m, re.S).group(1))
 
 

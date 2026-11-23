@@ -680,8 +680,9 @@ function servicesView(){
  if(SV.pickerOpen)wrap.append(planPicker());
  const msgs=h("div",{class:"svmsgs"});
  if(SV.err)msgs.append(h("div",{class:"errbox",text:SV.err}));
+ if(SV.building)msgs.append(buildProgressBox());
  if(SV.result)msgs.append(h("div",{class:SV.result.error?"errbox":"okbox",style:"display:flex;gap:12px;align-items:flex-start"},
-  h("div",{style:"flex:1"},h("div",{text:SV.result.error||SV.result.message}),SV.result.log?h("details",{},h("summary",{text:"Build log"}),h("pre",{class:"log",text:SV.result.log})):""),
+  h("div",{style:"flex:1"},h("div",{text:SV.result.error||SV.result.message}),...(SV.result.notes||[]).map(n=>h("div",{class:"amber",style:"margin-top:4px",text:"▲ "+n})),SV.result.log?h("details",{},h("summary",{text:"Build log"}),h("pre",{class:"log",text:SV.result.log})):""),
   h("button",{class:"btn small",onclick:()=>{SV.result=null;render()}},"Close")));
  if(msgs.childNodes.length)wrap.append(msgs);
  const P=SV.P;
@@ -850,8 +851,9 @@ function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-
  if(folder("prod","Production")){
   const first=segs.findIndex(x=>x.kind==="song"),from=cdIdx>=0?cdIdx:first,ltcOn=i=>from>=0&&i>=from&&i<=lastSong;
   lane("   LTC",row((s,i)=>{const on=ltcOn(i);return on?btn(W(s),"ltc",i===cdIdx?"01:00":hour[i]?String(hour[i]).padStart(2,"0")+":00":"","ltc","",'LTC'):div(W(s),"")},(t,w)=>{const on=ltcOn(t.i)&&t.i<lastSong;return on?btn(w,"ltc","","ltc","","LTC"):btn(w,"t"+t.key,"","tcell","",tTitle(t))}));
-  ["Video 1","Video 2"].forEach(v=>lane("   "+v,row((s,i)=>i===cdIdx?btn(W(s),"cd","Countdown","video","","Countdown videos"):div(W(s),""))));
-  lane("   Trigger enables ×4",row(s=>s.kind==="song"?btn(W(s),"trig","tone","trig","","Trigger enables"):div(W(s),"")))}
+  const PR=SET&&SET.production,vf=svState().production.videos||{},nT=PR?PR.template.triggers.length:4;
+  (PR?PR.video_tracks:[{name:"Video 1"},{name:"Video 2"}]).forEach(v=>lane("   "+v.name+(v.out?" · "+v.out:""),row((s,i)=>i===cdIdx?btn(W(s),"cd",vf[v.name]?fileBase(vf[v.name]):"no file","video",vf[v.name]?"":"opacity:.55","Countdown: "+(vf[v.name]||"no file chosen")):div(W(s),""))));
+  if(nT)lane("   Trigger enables ×"+nT,row(s=>s.kind==="song"?btn(W(s),"trig","tone","trig","","Trigger enables"):div(W(s),"")))}
  lane("Transition pads",row(s=>{if(s.kind!=="song")return div(W(s),"");
    const tin=T.find(x=>x.b===s&&x.pad),tout=T.find(x=>x.a===s&&x.pad),len=Math.max(1,s.end-s.start);
    const o=tin&&tin.pad.out>0?Math.min(45,tin.pad.out/len*100*4):0,n=tout&&tout.pad.in<0?Math.min(45,-tout.pad.in/len*100*4):0;
@@ -865,10 +867,24 @@ function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-
    lane("   "+n,row(s=>songCell(s,l(R(s)),"plain"+(n.startsWith("Lyrics")&&!R(s).timed?" warn":"")))))}
  const songs=segs.filter(s=>s.kind==="song");
  if(folder("stems","Song stems · "+songs.length+" group"+(songs.length===1?"":"s")))songs.forEach(sg=>lane("   "+R(sg).title,row(s=>s===sg?songCell(s,(svFiles(R(s)).files||0)+" files","stems"):div(W(s),""))));
- b.append(lanes,h("div",{class:"note",style:"margin-top:8px",text:"Tracks in Live, top to bottom · not to scale · Production lanes and pads are planned here and saved with the service; they aren't written into the Live set yet"}));
+ b.append(lanes,h("div",{class:"note",style:"margin-top:8px",text:"Tracks in Live, top to bottom · not to scale"}));
  if(pv.notes&&pv.notes.length)b.append(h("div",{class:"warnbox",style:"margin-top:12px"},...pv.notes.map(n=>h("div",{text:n}))));
  return c}
 function tTitle(t){return t.rb?t.ra.title+" → "+t.rb.title:"After "+t.ra.title}
+const fileBase=f=>(f||"").split("/").pop().replace(/\.[^.]+$/,"");
+function padPicker(pad,set){const PR=SET&&SET.production,pads=PR?PR.template.pads:[];if(!pads.length)return h("span",{class:"amber",text:"No pad tracks in the template"});
+ const cur=pad.track&&pads.includes(pad.track)?pad.track:PR.pad_default;
+ return h("label",{class:"optrow dim"},"Pad",h("select",{class:"in",onchange:e=>set(e.target.value===PR.pad_default?undefined:e.target.value)},...pads.map(n=>h("option",{value:n,selected:n===cur,text:n+(n===PR.pad_default?" (default)":"")}))))}
+function countdownPickers(){const PR=SET&&SET.production;if(!PR)return [h("div",{class:"dim",text:"Loading…"})];
+ const vf=svState().production.videos||{},files=PR.video_files||[];
+ const setFile=(name,f)=>svEdit(s=>{const v=Object.assign({},s.production.videos);if(f)v[name]=f;else delete v[name];s.production.videos=v},true);
+ const rows=PR.video_tracks.map(v=>h("div",{class:"ifield",style:"min-width:260px"},h("span",{class:"label",text:v.name+(v.out?" · out "+v.out:"")}),
+  h("select",{class:"in","aria-label":"File for "+v.name,onchange:e=>setFile(v.name,e.target.value)},h("option",{value:"",selected:!vf[v.name],text:"— No file —"}),
+   ...files.map(f=>h("option",{value:f,selected:vf[v.name]===f,text:f})),vf[v.name]&&!files.includes(vf[v.name])?h("option",{value:vf[v.name],selected:true,text:vf[v.name]+" (missing)"}):"")));
+ return [PR.video_tracks.length?h("div",{class:"optrow",style:"gap:14px;align-items:flex-end;flex-wrap:wrap"},...rows):h("div",{class:"dim",text:"No video tracks. Add them in Settings > Production tracks."}),
+  h("div",{class:"optrow",style:"gap:10px;margin-top:10px"},h("button",{class:"btn small",onclick:()=>reveal({sub:"Videos"})},"Show Videos folder"),
+   h("button",{class:"btn small",onclick:async()=>{await loadSettings();render()}},"Look again"),h("a",{href:"#settings/production"},"Video tracks in Settings")),
+  h("div",{class:"note",text:files.length?"Every file starts with the countdown and plays unwarped, in real time. The countdown gets as long as its longest file. Files come from Config/Videos.":"Put the countdown files (WAV, AIFF, MOV or MP4) in Config/Videos on the shared drive, then Look again."})]}
 
 function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"insp-h"});const sel=SV.sel||"";
  const head=(kind,title,badge,bcls)=>h("div",{class:"insphead"},h("span",{class:"kind",text:kind}),h("h3",{id:"insp-h",text:title}),badge?h("span",{class:"pill "+(bcls||""),text:badge}):"");
@@ -892,21 +908,23 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
    pb.append(h("div",{class:"optrow",style:"gap:14px"},
     stepper("Pad in",prevSong?"vs. song end":"after the item",pad.in===0?"0 bars":(pad.in<0?"−":"+")+fmtBars(Math.abs(pad.in)),()=>tEdit(T.key,t=>{t.pad.in=Math.max(noOverlap?0:-16,Math.round((t.pad.in-step)*8)/8)}),()=>tEdit(T.key,t=>{t.pad.in=Math.min(8,Math.round((t.pad.in+step)*8)/8)}),noOverlap&&pad.in<=0),
     nextSong?stepper("Pad out","into "+T.rb.title,pad.out===0?"0 bars":"+"+fmtBars(pad.out),()=>tEdit(T.key,t=>{t.pad.out=Math.max(0,Math.round((t.pad.out-step)*8)/8)}),()=>tEdit(T.key,t=>{t.pad.out=Math.min(32,Math.round((t.pad.out+step)*8)/8)}),pad.out<=0):"",
-    h("label",{class:"optrow dim"},"Fade",h("select",{class:"in",onchange:e=>tEdit(T.key,t=>{t.pad.fade=e.target.value})},h("option",{value:"slow",selected:pad.fade==="slow",text:"Slow fade in / out"}),h("option",{value:"short",selected:pad.fade==="short",text:"Short fade in / out"}))),
+    padPicker(pad,v=>tEdit(T.key,t=>{t.pad.track=v})),
     h("label",{class:"optrow dim"},"Root note",h("select",{class:"in",onchange:e=>tEdit(T.key,t=>{t.pad.root=e.target.value})},h("option",{value:"next",selected:pad.root!=="prev",text:(T.padKey||"?")+(nextSong?" (next song)":" (this song)")}),prevSong&&nextSong?h("option",{value:"prev",selected:pad.root==="prev",text:keyOf(T.ra)+" (previous song's root)"}):"")),
     h("div",{class:"grow"}),h("button",{class:"btn small danger",onclick:()=>tEdit(T.key,t=>{delete t.pad})},"Remove pad")),
-    h("div",{class:"note",text:T.kc?"Key change: no overlap with "+T.ra.title+". The pad fades in once it has ended"+(nextSong?", then fades out into "+T.rb.title+".":"."):prevSong?"Always fades in and out. "+(pad.in<0?"Fades in under the last "+fmtBars(-pad.in)+" of "+T.ra.title+".":"Fades in after "+T.ra.title+" ends."):"Fades in after "+T.ra.title+" and out into "+T.rb.title+"."}))}
+    h("div",{class:"note",text:"One held note on the root; the pad instrument fades in and out by itself. "+(T.kc?"Key change: no overlap with "+T.ra.title+". It starts once that song has ended"+(nextSong?" and runs into "+T.rb.title+".":"."):prevSong?(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+".":"Starts after "+T.ra.title+" ends."):"Starts after "+T.ra.title+" and runs into "+T.rb.title+".")}))}
   else pb.append(h("button",{class:"btn small dashed",onclick:()=>tEdit(T.key,t=>{t.pad=newPad(T)})},"+ Add pad"));
-  c.append(pb,h("div",{class:"note",text:"Gaps and stops go into the Live set. Pads are saved with the service and come into the set in a later step."}));return c}
+  c.append(pb);return c}
  if(sel==="ltc"){const pr=svState().production,L=pr.ltc||{};const set=(k,v)=>svEdit(s=>{s.production.ltc=Object.assign({},s.production.ltc,{[k]:v})});
   c.append(head("Production","LTC timecode"));
   c.append(h("div",{class:"optrow",style:"gap:18px"},
    h("label",{class:"optrow dim"},"Start hour",h("select",{class:"in mono",onchange:e=>set("start",e.target.value)},...["01:00:00:00","02:00:00:00","10:00:00:00"].map(v=>h("option",{value:v,selected:(L.start||"01:00:00:00")===v,text:v})))),
-   h("label",{class:"optrow dim"},"Frame rate",h("select",{class:"in",onchange:e=>set("fps",e.target.value)},...["30","29.97df","25","24"].map(v=>h("option",{value:v,selected:(L.fps||"30")===v,text:v==="29.97df"?"29.97 df":v+" fps"})))),
+   h("label",{class:"optrow dim"},"Frame rate",h("select",{class:"in",onchange:e=>set("fps",e.target.value)},...["24","25","29.97df","30"].map(v=>h("option",{value:v,selected:(L.fps||(SET&&SET.production?SET.production.fps_default:"24"))===v,text:v==="29.97df"?"29.97 df":v+" fps"})))),
    h("label",{class:"optrow"},h("input",{type:"checkbox",checked:L.restart!==false,onchange:e=>set("restart",e.target.checked)}),"Restart one hour later at each song")),
-   h("div",{class:"note",text:"Starts at the countdown, restarts at each song, keeps running over items between songs, stops after the last song. A trim tool and the LTC audio come in the LTC step; this is saved with the service for now."}));return c}
- if(sel==="cd"){c.append(head("Production","Countdown videos"),h("div",{class:"dim",text:"Video 1 and Video 2 play the countdown in sync. Choosing the files, detecting the last song's key and transposing it to lead into the first song come in the countdown step."}));return c}
- if(sel==="trig"){c.append(head("Production","Trigger enables"),h("div",{class:"dim",text:"One tone track per drum gate on the console (Kick, Snare, Rack Tom, Floor Tom), each on its own output. The tone plays while a song plays, opening the gates; between songs they stay shut. Names and outputs will be set in Settings."}));return c}
+   h("div",{class:"note",text:"Starts at the countdown, restarts at each song, keeps running over items between songs, stops after the last song. "+(SET&&SET.production&&SET.production.template.ltc?"Plays on the template's "+SET.production.template.ltc.name+" track (output "+SET.production.template.ltc.out+"). StemBridge makes the LTC audio the first time it's needed and keeps it in Config/Production.":"The template has no LTC track, so nothing is written. Add an audio track named LTC to Template.als.")}));return c}
+ if(sel==="cd"){c.append(head("Production","Countdown videos"));c.append(...countdownPickers());return c}
+ if(sel==="trig"){const tr=SET&&SET.production?SET.production.template.triggers:[];c.append(head("Production","Trigger enables"),
+  h("div",{class:"optrow",style:"gap:8px"},...tr.map(t=>h("span",{class:"pill",text:t.name+(t.out?" · out "+t.out:"")}))),
+  h("div",{class:"note",text:tr.length?"A low tone (C2) plays on each while a song plays, opening the console's drum gates; between songs they stay shut. The tracks and their outputs come from Template.als (the Trigger Gates group).":"The template has no trigger enable tracks, so nothing is written."}));return c}
  const i=+sel.slice(1),r=P.items[i];if(!r){c.append(head("","Nothing selected"));return c}
  const segs=(P.preview&&P.preview.segments)||[],seg=segs.find(s=>s.row===i);
  if(!r.song){c.append(head(r.kind==="header"?"Header":"Item",r.title));
@@ -954,7 +972,14 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  if(!r.folder)acts.append(h("button",{class:"btn warn",onclick:()=>{go("library");setTimeout(importDialog,0)}},"Import from MultiTracks"));
  c.append(acts,h("div",{class:"note",text:"Changes here are for this service only; Planning Center and the song folder aren't changed."}));return c}
 
-async function buildService(){const P=SV.P;if(!P)return;svClose();SV.building=true;SV.result=null;render();
+let buildT=null;
+async function buildProgress(){if(!SV.building)return;try{const p=await api("/api/service/build/progress");if(SV.building&&JSON.stringify(p)!==JSON.stringify(SV.prog)){SV.prog=p;render()}}catch(e){}
+ if(SV.building)buildT=setTimeout(buildProgress,400)}
+function buildProgressBox(){if(!SV.building)return "";const p=SV.prog||{},frac=p.total?Math.round(p.done/p.total*100):null;
+ return h("div",{class:"okbox",role:"status","aria-live":"polite",style:"display:flex;flex-direction:column;gap:6px"},h("div",{text:p.step||"Building the Live set…"}),
+  h("progress",{style:"width:100%",max:frac==null?null:100,value:frac==null?null:frac,"aria-label":"Build progress"}),
+  p.step&&/^Making/.test(p.step)?h("div",{class:"dim",style:"font-size:12px",text:"Made once and kept in Config/Production, so later builds skip this."}):"")}
+async function buildService(){const P=SV.P;if(!P)return;svClose();SV.building=true;SV.result=null;SV.prog=null;render();clearTimeout(buildT);buildT=setTimeout(buildProgress,300);
  try{SV.result=await api("/api/service/build",{st:SV.st,plan:SV.plan,gap:SV.gap!=null?SV.gap:(SET?SET.gap:1),lyrics:SET?SET.lyrics:"1 Line"});
   P.file=null;loadPlanQuiet()}catch(e){SV.result={error:e.message}}SV.building=false;render()}
 function planUrl(live){const g=SV.gap!=null?SV.gap:(SET?SET.gap:null);return "/api/pc/plan?st="+enc(SV.st)+"&plan="+enc(SV.plan)+(g!=null?"&gap="+g:"")+(live?"&live=1":"")}
@@ -962,7 +987,7 @@ async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.
 
 // ---- settings ---------------------------------------------------------------------
 const TAGLINE="Organize stems. Map lyrics. Build worship sets. Easy mode.";
-const SECTIONS=[["profile","Profile"],["general","Library & folders"],["pc","Planning Center"],["services","Service defaults"],["auxes","Auxes & stem rules"],["midi","MIDI & ProPresenter"],["template","Live template"],["about","About & updates"]];
+const SECTIONS=[["profile","Profile"],["general","Library & folders"],["pc","Planning Center"],["services","Service defaults"],["production","Production tracks"],["auxes","Auxes & stem rules"],["midi","MIDI & ProPresenter"],["template","Live template"],["about","About & updates"]];
 let UPD=null,updChecking=false,updChecked=null,UPG=null;
 async function loadUpdate(){if(updChecking)return;updChecking=true;if(UPD&&view==="settings")render();try{UPD=await api("/api/app/update")}catch(e){UPD={error:e.message}}updChecking=false;updChecked=new Date();if(view==="settings")render();else renderNav()}
 const mb=n=>(n/1048576).toFixed(1);
@@ -1011,6 +1036,29 @@ function aboutSection(sec,m){
   h("div",{class:"full ro-note",text:(SET&&SET.github_shared?"A token is saved for every Mac (in Config on the shared drive). ":"")+"For every Mac, the token is kept in Config on the shared drive, so anyone with the drive can read it; it can only read this one repository. This Mac's own Keychain token, if any, is used first."})));
  return [sec("abt-h","About & updates","Updates only happen when you press Update",h("div",{class:"form"},h("div",{class:"full",style:"font-weight:600",text:"StemBridge: "+TAGLINE}),...rows)),tokenCard]}
 async function loadSettings(){try{SET=await api("/api/app/settings")}catch(e){setMsg=e.message}if(view==="settings"||view==="services")render()}
+let VT=null;     // the video track list being edited in Settings
+const OUTS=[...Array(16)].map((_,i)=>(2*i+1)+"/"+(2*i+2)).concat([...Array(32)].map((_,i)=>String(i+1)));
+function productionSettings(sec,save){const PR=SET.production,T=PR.template;if(!VT)VT=PR.video_tracks.map(v=>Object.assign({},v));
+ const dirty=JSON.stringify(VT)!==JSON.stringify(PR.video_tracks);
+ const row=(v,i)=>h("div",{class:"optrow",style:"flex-wrap:nowrap;gap:8px;margin-bottom:6px"},
+  h("input",{class:"in",style:"width:200px","aria-label":"Video track "+(i+1)+" name",value:v.name,oninput:e=>{v.name=e.target.value},onchange:()=>render()}),
+  h("select",{class:"in mono","aria-label":"Output for "+(v.name||"video track "+(i+1)),onchange:e=>{v.out=e.target.value;render()}},h("option",{value:"",selected:!v.out,text:"Template's output"}),...OUTS.map(o=>h("option",{value:o,selected:v.out===o,text:"Out "+o}))),
+  h("button",{class:"btn small","aria-label":"Move "+v.name+" up",disabled:i===0,onclick:()=>{VT.splice(i-1,0,VT.splice(i,1)[0]);render()}},"↑"),
+  h("button",{class:"btn small danger","aria-label":"Remove "+v.name,onclick:()=>{VT.splice(i,1);render()}},"Remove"));
+ const out=[sec("vid-h","Video tracks","The countdown's audio for each video machine · every service picks a file for each",h("div",{},
+   ...VT.map(row),
+   h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},h("button",{class:"btn small dashed",onclick:()=>{const n=VT.length+1;VT.push({name:"Video "+n,out:n%2?"1/2":"3/4"});render()}},"+ Add video track"),
+    h("div",{class:"grow"}),dirty?h("button",{class:"btn small",onclick:()=>{VT=null;render()}},"Undo changes"):"",
+    h("button",{class:"btn primary",disabled:!dirty,onclick:async()=>{await save({video_tracks:VT},"Saved for every Mac.");VT=null;render()}},"Save")),
+   h("p",{class:"ro-note",style:"margin:12px 0 0",text:(T.videos.length?"Each one is a copy of the template's "+T.videos[0].name+" track (in its group), routed to the output set here. ":"The template has no video track (an audio track named Video …), so these aren't built yet. ")+"Countdown files go in "+PR.videos_dir+"."}),
+   h("div",{class:"optrow",style:"margin-top:8px"},h("button",{class:"btn small",onclick:()=>reveal({sub:"Videos"})},"Show Videos folder"),PR.video_files.length?h("span",{class:"dim",text:PR.video_files.length+" file"+(PR.video_files.length===1?"":"s")+" there"}):h("span",{class:"amber",text:"No files there yet"}))))];
+ const pill=(t,cls)=>h("span",{class:"pill"+(cls?" "+cls:""),text:t});
+ out.push(sec("prodt-h","From the template","Set up in Template.als; change them there",h("div",{class:"form"},
+  h("span",{class:"dim"},"LTC"),T.ltc?h("div",{},pill(T.ltc.name+(T.ltc.out?" · out "+T.ltc.out:"")),h("span",{class:"dim",text:"  Default frame rate "+PR.fps_default+" fps (per service in its LTC settings)"})):h("span",{class:"amber",text:"No LTC track"}),
+  h("span",{class:"dim"},"Trigger enables"),T.triggers.length?h("div",{class:"optrow",style:"gap:6px"},...T.triggers.map(t=>pill(t.name+(t.out?" · out "+t.out:"")))):h("span",{class:"amber",text:"None"}),
+  h("span",{class:"dim"},"Pads"),T.pads.length?h("div",{class:"optrow",style:"gap:6px"},...T.pads.map(n=>pill(n+(n===PR.pad_default?" · default":""),n===PR.pad_default?"g":""))):h("span",{class:"amber",text:"No pad tracks"}),
+  h("div",{class:"full ro-note",text:"Pads are sampled in C: each transition holds one note on its key's root (C4 = C up to B), and the instrument fades itself in and out. Pick another pad per transition in the Service editor."}))));
+ return out}
 function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},h("p",{class:"empty",text:"Loading settings…"}))}
  const side=h("nav",{class:"side","aria-label":"Settings sections"},h("h1",{style:"margin:0 8px 10px;font-size:18px",text:"Settings"}),
   ...SECTIONS.map(([k,l])=>h("button",{class:"navb"+(setTab===k?" on":""),onclick:()=>{setMsg="";go("settings",k)}},l)),
@@ -1068,6 +1116,7 @@ function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},
   m.append(sec("svc-h","Service defaults","Starting values on the Services tab",h("div",{class:"form"},
    h("label",{for:"dgap",class:"dim"},"Time between songs"),h("div",{},gap),h("label",{for:"dlyr",class:"dim"},"Active lyrics track"),h("div",{},lyr),
    h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,lyrics:lyr.value})}},"Save")))))}
+ if(setTab==="production")m.append(...productionSettings(sec,save));
  if(setTab==="auxes"){m.append(sec("aux-h","Auxes","Return tracks in every Live set, in order",h("div",{},...SET.auxes.map((a,i)=>h("span",{class:"pill",text:(i+1)+" · "+a})))),
   sec("rule-h","Stem rules","First match wins · stems with no aux stay in the set but aren't routed",h("div",{class:"tablewrap"},h("table",{},h("thead",{},h("tr",{},...["Stem name matches","Goes to",""].map(t=>h("th",{text:t})))),
    h("tbody",{},...SET.rules.map(r=>h("tr",{},h("td",{class:"mono",style:"font-size:13px",text:r.pattern.replace(/\\b/g,"").replace(/\|/g," · ")}),h("td",{},r.aux?h("span",{class:"pill g",text:r.aux}):h("span",{class:"dim",text:r.pattern==="reference"?"Not routed":"Not routed (played live)"})),

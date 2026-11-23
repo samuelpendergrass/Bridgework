@@ -293,15 +293,24 @@ def _gaps(values) -> dict:
     return out
 
 
+def item_seconds(items, production) -> dict:
+    """Room for the countdown: as long as its longest video file."""
+    from . import production as prod
+    secs = production.countdown_seconds() if production else None
+    cd = next((it for it in items if it.kind not in ("song", "header") and prod.is_countdown(it.title)), None)
+    return {cd.id: secs} if secs and cd is not None else {}
+
+
 def build_service(items, library: Path, template: Path, services: Path, name: str, routes=None,
                   dry_run=False, gap: float = service.GAP_BARS, gap_before=None, lyrics_version="1 Line",
-                  propresenter_library: str = None, out: Path = None, pro_dir: Path = None) -> Path:
+                  propresenter_library: str = None, out: Path = None, pro_dir: Path = None,
+                  production=None) -> Path:
     """`out` and `pro_dir` put the set and its loose presentations at fixed places (the service's
     own folder); without them the set is written to `services` as "<name>.als" (replaced on each build)."""
     propresenter_library = propresenter_library or (
         Path.home() / "Documents" / "ProPresenter" / "Libraries" / "Default").as_uri()
     layout = service.lay_out(items, lambda title: find_song_folder(library, title), _overrides(routes),
-                             gap, _gaps(gap_before))
+                             gap, _gaps(gap_before), item_seconds(items, production))
     print(name)
     locs = {t: n for t, n in layout.locators}
     for t, n in layout.locators:
@@ -322,7 +331,10 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
     else:
         out = Path(out)
         out.parent.mkdir(parents=True, exist_ok=True)
-    als.write_als(out, service.build(layout, template, out, lyrics_version))
+    notes = []
+    als.write_als(out, service.build(layout, template, out, lyrics_version, production, notes))
+    for n in notes:
+        print("note:", n)
     print(f"wrote {out}")
 
     # ProPresenter: a playlist in plan order (no headers), one presentation per item.
