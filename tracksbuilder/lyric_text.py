@@ -325,6 +325,9 @@ class Step:
     text: str
 
 
+MIN_SHOW_BEATS = 1.0    # a slide in a section that's cut short must be on screen at least a quarter note
+
+
 def needs_blank(song: si.Song, p) -> bool:
     return (p.src_end - p.src_start) > song.numerator
 
@@ -346,6 +349,7 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
         return idx, (blocks.get(text.mapping.get(str(idx))) if idx is not None else None)
 
     carried = None      # a lyric section whose taps already ran on into this placement
+    short = set()       # slides of sections that were cut short
     for n, p in enumerate(placements):
         idx, b = block_at(p)
         if b and b.slides.get("1 Line"):
@@ -381,12 +385,15 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
                     break
                 room, last = room + (q.src_end - q.src_start), q
             limit = length + ((nxt.src_end - nxt.src_start) if spill else 0.0) + (min(more, room) if more > 0 else more)
-            k = 0
-            for off, t in zip(offs, b.slides.get(version) or []):
-                if t.strip():                  # empty slides aren't exported
-                    if off is not None and off < limit - 1e-6:
-                        out.append(Step(p.dst_start + off, b.name, k, t))
-                    k += 1
+            # a section played shorter than it was tapped (a half-length refrain) cuts its slides off
+            # at the end; its last slide may then only flash up before the next section (checked below)
+            slides = [(off, t) for off, t in zip(offs, b.slides.get(version) or []) if t.strip()]
+            cut = any(off is not None and off >= limit - 1e-6 for off, _ in slides)
+            for k, (off, t) in enumerate(slides):   # empty slides aren't exported (k counts the rest)
+                if off is not None and off < limit - 1e-6:
+                    out.append(Step(p.dst_start + off, b.name, k, t))
+                    if cut:
+                        short.add(id(out[-1]))
             carried = b.name if spill else None
         else:
             carried = None
@@ -395,6 +402,10 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
                                 None, 0, ""))
     if out[-1].block is not None and placements:
         out.append(Step(placements[-1].dst_end, None, 0, ""))
+    # in a section cut short, a slide the next section's first slide (often a pickup) would follow
+    # within MIN_SHOW_BEATS is left out: the next section's lyrics bring us in, nothing flashes
+    out = [st for i, st in enumerate(out)
+           if id(st) not in short or i + 1 >= len(out) or out[i + 1].time - st.time >= MIN_SHOW_BEATS - 1e-6]
     # read-ahead: show slides a little before the beat they were tapped on
     ahead = float(text.timing.get("read_ahead") or 0.0)
     if ahead:
