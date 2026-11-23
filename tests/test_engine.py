@@ -1470,7 +1470,8 @@ def test_a_slide_that_would_flash_before_a_shortened_section_ends_is_left_out():
     # g half a beat before the Bridge: left out in the half Chorus, kept in the full one
     assert got(15.5, 0) == [(0, ""), (8, "e"), (16, "f"), (23.5, "g"), (32, "h"), (40, "e"), (48, "f"),
                             (56, "x"), (72, "")]
-    # a beat or more before the next slide: kept
-    assert (55, "g") in got(15, 0)
+    # at 70 bpm the minimum is 1.4 beats: a quarter note (Center's case) is left out, half a bar is kept
+    assert (55, "g") not in got(15, 0)
+    assert (54, "g") in got(14, 0)
     # the Bridge's pickup comes before g would have: g is left out, the pickup fires
     assert got(15.5, -1)[6:8] == [(48, "f"), (55, "x")]
