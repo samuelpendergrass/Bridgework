@@ -35,6 +35,10 @@ LOCK_FILE = "editing.json"
 STALE = 10 * 60          # seconds without a refresh before a lock counts as abandoned
 HEARTBEAT = 60           # how often an open editor refreshes its lock
 CHECK = 10               # how often an open editor looks at the lock (someone took over, or let go)
+REQUEST_FILE = "edit-request.json"   # written only by the Mac asking to edit
+REQUEST_LIFE = 10 * 60   # an unanswered request is dropped after this
+ANSWER_WAIT = 2 * 60     # no answer this long: the asker may take over anyway
+QUIET = 3 * 60           # the holder hasn't refreshed this long (asleep, closed): the same
 
 # One id per running app (a Mac can run the app once; each editor window gets its own session).
 APP_ID = uuid.uuid4().hex[:12]
@@ -128,6 +132,7 @@ class Locks:
 
     def __init__(self, folder: Path, name: str = LOCK_FILE):
         self.path = Path(folder) / name
+        self.req_path = Path(folder) / REQUEST_FILE
         self._mutex = threading.Lock()
 
     def current(self) -> Optional[dict]:
@@ -157,7 +162,14 @@ class Locks:
             mine = lock if lock and lock.get("session") == session and is_live(lock, now) else None
             new = dict(whoami(), session=session, app=APP_ID, since=(mine or {}).get("since") or now,
                        beat=now, what=what or (mine or {}).get("what") or "")
+            if (mine or {}).get("declined"):
+                new["declined"] = mine["declined"]          # a "no" stays said
             write_json(self.path, new)
+            if (_read(self.req_path) or {}).get("session") == session:
+                try:
+                    self.req_path.unlink()                    # got it: the request is done
+                except OSError:
+                    pass
             took = lock if is_live(lock, now) and lock["session"] != session else None
             return {"ok": True, "lock": new, "took_over": took}
 
@@ -168,6 +180,77 @@ class Locks:
             if lock and lock.get("session") != session and is_live(lock):
                 return {"ok": False, "lock": lock}
         return self.acquire(session)
+
+    # ---- asking to edit -------------------------------------------------------------------
+    # Only the Mac holding the lock writes editing.json (to refresh it, hand it over, or say no);
+    # a Mac that wants the song writes only edit-request.json. Google Drive delivers each Mac's
+    # files to the others late, so two Macs never write the same file.
+
+    def request(self, session: str) -> dict:
+        """Ask the holder for the lock."""
+        req = dict(whoami(), session=session, app=APP_ID, at=time.time())
+        write_json(self.req_path, req)
+        return req
+
+    def my_request(self, session: str) -> Optional[dict]:
+        req = _read(self.req_path)
+        return req if req and req.get("session") == session else None
+
+    def cancel_request(self, session: str) -> None:
+        if self.my_request(session):
+            try:
+                self.req_path.unlink()
+            except OSError:
+                pass
+
+    def pending_request(self, session: str) -> Optional[dict]:
+        """For the holder: a request from someone else that hasn't been answered or dropped."""
+        lock, req = _read(self.path), _read(self.req_path)
+        if not req or not lock or lock.get("session") != session or req.get("session") == session:
+            return None
+        if time.time() - float(req.get("at") or 0) > REQUEST_LIFE:
+            return None
+        no = lock.get("declined") or {}
+        if no.get("session") == req.get("session") and no.get("at") == req.get("at"):
+            return None
+        return req
+
+    def hand_over(self, session: str, to_session: str, revs: dict = None) -> dict:
+        """The holder gives the lock to the Mac that asked. `revs` are the song files'
+        revisions as saved, so the new holder can wait until Google Drive has brought them."""
+        with self._mutex:
+            lock, req = _read(self.path), _read(self.req_path)
+            if not lock or lock.get("session") != session:
+                return {"ok": False, "error": "This window isn't editing the song any more."}
+            if not req or req.get("session") != to_session:
+                return {"ok": False, "error": "That request isn't there any more."}
+            now = time.time()
+            new = {k: req.get(k) for k in ("person", "mac", "session", "app")}
+            new.update(since=now, beat=now, what=lock.get("what") or "", handed_by=holder(lock), revs=revs or {})
+            write_json(self.path, new)
+            return {"ok": True, "lock": new}
+
+    def decline(self, session: str, req_session: str) -> dict:
+        with self._mutex:
+            lock, req = _read(self.path), _read(self.req_path)
+            if not lock or lock.get("session") != session or not req or req.get("session") != req_session:
+                return {"ok": False}
+            lock = dict(lock, beat=time.time(), declined={"session": req["session"], "at": req.get("at")})
+            write_json(self.path, lock)
+            return {"ok": True}
+
+    def asker_state(self, session: str) -> dict:
+        """For a Mac that doesn't hold the lock: its request, whether it was turned down, and
+        whether it may take over anyway (no answer for a while, or the holder has gone quiet)."""
+        now, lock, req = time.time(), _read(self.path), self.my_request(session)
+        if not is_live(lock, now) or lock.get("session") == session:
+            return {}
+        no = lock.get("declined") or {}
+        declined = bool(req) and no.get("session") == session and no.get("at") == req.get("at")
+        quiet = now - float(lock.get("beat") or 0) > QUIET
+        waited = bool(req) and not declined and now - float(req.get("at") or 0) > ANSWER_WAIT
+        return {"asked": bool(req) and not declined, "declined": declined, "can_force": quiet or waited,
+                "quiet": quiet}
 
     def release(self, session: str) -> None:
         with self._mutex:

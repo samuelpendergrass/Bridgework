@@ -1173,11 +1173,17 @@ def test_song_editor_refuses_saves_from_others_and_over_newer_files(tmp_path, mo
         assert e.value.code == 409
         server2.shutdown()
 
-        # B takes over; A is now read only
-        code, j, _ = call("B", "api/lock", {"force": True})
-        assert j["ok"] and j["took_over"]
+        # B can't just take over while A is there: it asks, and A hands the song over
+        assert call("B", "api/lock", {"force": True})[0] == 409
+        assert call("B", "api/lock", {"ask": True})[1]["ok"]
+        req = call("A", "api/lock", {"check": True})[1]["request"]
+        assert req["session"] == "B"
+        assert call("A", "api/lock", {"handover": "B"})[1]["ok"]
+        j = call("B", "api/lock", {"check": True})[1]
+        assert j["ok"] and j["handed_revs"]                 # B waits for these files before loading
         assert call("A", "api/lock", {"refresh": True})[1]["ok"] is False
         assert call("A", "api/settings", settings)[0] == 423
+        assert call("B", "api/lock", {"refresh": True})[1]["ok"]
         call("B", "api/lock/release", {})
         assert shared.Locks(song / si.OUTPUT_FOLDER).current() is None
     finally:

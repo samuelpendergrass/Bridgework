@@ -104,3 +104,41 @@ def test_a_service_folder_becomes_a_live_project_with_ablesets_settings(tmp_path
     assert layout.make_live_project(svc, tmp_path) == []
     assert (svc / "AbleSet" / "Settings" / "settings.json").read_text() == '{"countIn": false}'
     assert "AbleSet/Settings/settings.json" in added
+
+
+def test_asking_to_edit_hand_over_and_decline(tmp_path: Path, monkeypatch):
+    from tracksbuilder import shared
+    a, b = shared.Locks(tmp_path), shared.Locks(tmp_path)          # two Macs, one folder
+    assert a.acquire("A")["ok"] and not b.acquire("B")["ok"]
+    assert a.pending_request("A") is None and b.asker_state("B") == {"asked": False, "declined": False,
+                                                                     "can_force": False, "quiet": False}
+    b.request("B")
+    assert a.pending_request("A")["session"] == "B" and b.asker_state("B")["asked"]
+    # "Keep editing": the request stays answered, even after A's next heartbeat
+    assert a.decline("A", "B")["ok"]
+    a.refresh("A")
+    assert a.pending_request("A") is None and b.asker_state("B")["declined"]
+    # asking again, then "Hand over": only A writes the lock, and B gets the files' revisions to wait for
+    b.request("B")
+    assert a.pending_request("A")["session"] == "B"
+    got = a.hand_over("A", "B", {"lyrics": "abc"})
+    assert got["ok"] and got["lock"]["session"] == "B" and got["lock"]["revs"] == {"lyrics": "abc"}
+    assert a.other("A")["session"] == "B" and b.other("B") is None
+    assert b.acquire("B")["ok"] and not (tmp_path / shared.REQUEST_FILE).exists()   # request cleared once B has it
+
+
+def test_take_over_anyway_only_when_nobody_answers_or_the_mac_went_quiet(tmp_path: Path, monkeypatch):
+    from tracksbuilder import shared
+    a, b = shared.Locks(tmp_path), shared.Locks(tmp_path)
+    a.acquire("A")
+    b.request("B")
+    assert not b.asker_state("B")["can_force"]
+    req = json.loads((tmp_path / shared.REQUEST_FILE).read_text())
+    req["at"] -= shared.ANSWER_WAIT + 1                                 # asked over two minutes ago
+    (tmp_path / shared.REQUEST_FILE).write_text(json.dumps(req))
+    assert b.asker_state("B")["can_force"]
+    b.cancel_request("B")
+    lock = json.loads((tmp_path / shared.LOCK_FILE).read_text())
+    lock["beat"] -= shared.QUIET + 1                                    # A's Mac went to sleep
+    (tmp_path / shared.LOCK_FILE).write_text(json.dumps(lock))
+    assert b.asker_state("B") == {"asked": False, "declined": False, "can_force": True, "quiet": True}
