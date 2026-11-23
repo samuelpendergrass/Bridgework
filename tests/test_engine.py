@@ -1460,9 +1460,17 @@ def test_a_slide_that_would_flash_before_a_shortened_section_ends_is_left_out():
     song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=72)
     c = lt.Block("CHORUS", list("efgh"), {"1 Line": list("efgh"), "2 Line": ["e\nf", "g\nh"]})
     b = lt.Block("BRIDGE", ["x"], {"1 Line": ["x"], "2 Line": ["x"]})
-    text = lt.LyricText("t", [c, b], {"1": "CHORUS", "2": "CHORUS", "3": "BRIDGE"}, True,
-                        {"blocks": {"CHORUS": {"offsets": [0, 8, 15.5, 24], "section": "1"},
-                                    "BRIDGE": {"offsets": [0], "section": "3"}}})
-    got = [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "1 Line")]
-    # the full Chorus keeps every slide; the half one keeps e and f, but not g (half a beat before the Bridge)
-    assert got == [(0, ""), (8, "e"), (16, "f"), (23.5, "g"), (32, "h"), (40, "e"), (48, "f"), (56, "x"), (72, "")]
+
+    def got(g, bridge_pickup):
+        text = lt.LyricText("t", [c, b], {"1": "CHORUS", "2": "CHORUS", "3": "BRIDGE"}, True,
+                            {"blocks": {"CHORUS": {"offsets": [0, 8, g, 24], "section": "1"},
+                                        "BRIDGE": {"offsets": [bridge_pickup], "section": "3"}}})
+        return [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "1 Line")]
+
+    # g half a beat before the Bridge: left out in the half Chorus, kept in the full one
+    assert got(15.5, 0) == [(0, ""), (8, "e"), (16, "f"), (23.5, "g"), (32, "h"), (40, "e"), (48, "f"),
+                            (56, "x"), (72, "")]
+    # a beat or more before the next slide: kept
+    assert (55, "g") in got(15, 0)
+    # the Bridge's pickup comes before g would have: g is left out, the pickup fires
+    assert got(15.5, -1)[6:8] == [(48, "f"), (55, "x")]
