@@ -886,6 +886,8 @@ def shared_setting(root: Path, key: str, default):
 
 
 def pc_signed_in() -> bool:
+    if pc.load_oauth():
+        return True
     try:
         pc.load_credentials()
         return True
@@ -893,7 +895,34 @@ def pc_signed_in() -> bool:
         return False
 
 
-def settings_payload(root: Path) -> dict:
+def pco_registration(root: Path) -> tuple:
+    """The church's Planning Center OAuth application (Client ID, Secret), shared by every Mac."""
+    cfg = paths.read_settings(root)
+    return str(cfg.get("pco_client_id") or ""), str(cfg.get("pco_client_secret") or "")
+
+
+def pc_status(root: Path, port: int) -> dict:
+    """Who's signed in to Planning Center on this Mac, and how."""
+    cid, secret = pco_registration(root)
+    out = {"registered": bool(cid and secret), "client_id": cid, "redirect": redirect_uri(port)}
+    tok = pc.load_oauth()
+    if tok:
+        return dict(out, signed_in=True, method="account", name=tok.get("name") or "", org=tok.get("org") or "")
+    try:
+        pc.load_credentials()
+        return dict(out, signed_in=True, method="token")
+    except Exception:
+        return dict(out, signed_in=False)
+
+
+def redirect_uri(port: int) -> str:
+    return f"http://localhost:{port}/pco/callback"
+
+
+OAUTH_STATES: dict = {}     # sign-in in progress: state -> (when, where to send the browser back)
+
+
+def settings_payload(root: Path, port: int = 8760) -> dict:
     cfg = load_config()
     template = paths.template_als(root)
     todo = paths.migration_plan(root)
@@ -907,7 +936,8 @@ def settings_payload(root: Path) -> dict:
             "auxes": si.AUXES,
             "rules": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.RULES],
             "midi": {"slide": 19, "item": 18},
-            "pc": {"signed_in": pc_signed_in()}, "mac": sys.platform == "darwin",
+            "pc": pc_status(root, port), "mac": sys.platform == "darwin",
+            "github_shared": bool(shared_setting(root, "github_token", "")),
             "person": cfg.get("person") or "", "user": getpass.getuser(), "mac_name": shared.whoami("-")["mac"],
             "app_config": str(config_path()), "packaged": updater.frozen()}
 
@@ -919,6 +949,10 @@ def make_handler(state: dict):
 
     def root() -> Path:
         return state["root"]
+
+    # the church's Planning Center app and the shared GitHub token come from Config (every Mac)
+    pc.REGISTRATION = lambda: pco_registration(root())
+    updater.SHARED_TOKEN = lambda: str(shared_setting(root(), "github_token", "") or "")
 
     def lib() -> Path:
         return (root() / "Library").resolve()
@@ -975,11 +1009,64 @@ def make_handler(state: dict):
         def _query(self) -> dict:
             return dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
 
+        def _redirect(self, url: str):
+            self.send_response(302)
+            self.send_header("Location", url)
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+
+        def _page(self, title: str, text: str):
+            html = (f"<!DOCTYPE html><meta charset=utf-8><title>{title}</title><body style='font:15px -apple-system,"
+                    f"sans-serif;max-width:560px;margin:60px auto;line-height:1.5'><h2>{title}</h2><p>{text}</p>"
+                    "<p><a href='/#settings/profile'>Back to Tracks Builder</a></p>")
+            return self._send(200, html.encode(), "text/html; charset=utf-8")
+
+        def _pco(self, path: str):
+            """Signing in with a Planning Center account: off to Planning Center, and back."""
+            import html as _html
+            import secrets
+            port = self.server.server_address[1]
+            cid, csecret = pco_registration(root())
+            if path == "/pco/login":
+                if not (cid and csecret):
+                    return self._page("Planning Center isn't set up yet",
+                                      "Add your church's Planning Center app (Client ID and Secret) in Settings > "
+                                      "Planning Center first.")
+                st = secrets.token_urlsafe(24)
+                now = time.time()
+                for k in [k for k, v in OAUTH_STATES.items() if now - v[0] > 900]:
+                    OAUTH_STATES.pop(k, None)
+                OAUTH_STATES[st] = (now, self.headers.get("Host") or f"127.0.0.1:{port}")
+                return self._redirect(pc.authorize_url(cid, redirect_uri(port), st))
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
+            got = OAUTH_STATES.pop(q.get("state", ""), None)
+            if not got or time.time() - got[0] > 900:
+                return self._page("Sign-in didn't finish", "This sign-in link is old or wasn't started here. "
+                                  "Try Sign in again from Settings > Profile.")
+            if q.get("error") or not q.get("code"):
+                return self._page("Sign-in didn't finish", _html.escape(q.get("error_description") or q.get("error")
+                                                                        or "Planning Center didn't send a code."))
+            try:
+                tok = pc.exchange_code(cid, csecret, q["code"], redirect_uri(port))
+                tok.update(pc.Client(oauth=tok).me())
+                pc.save_oauth({k: tok[k] for k in ("access_token", "refresh_token", "expires_at", "name",
+                                                    "person_id", "org") if k in tok})
+                cfg = load_config()
+                if not cfg.get("person") and tok.get("name") and tok["name"] != "Someone":
+                    cfg["person"] = tok["name"][:40]          # the name shown to others, if none was typed
+                    save_config(cfg)
+            except (pc.NotSignedIn, ConnectionError, RuntimeError) as e:
+                return self._page("Sign-in didn't finish", _html.escape(str(e)))
+            back = got[1] if re.fullmatch(r"(127\.0\.0\.1|localhost):\d+", got[1]) else f"127.0.0.1:{port}"
+            return self._redirect(f"http://{back}/#settings/profile")
+
         def do_GET(self):
             if self._editor("do_GET"):
                 return
             path = urllib.parse.urlsplit(self.path).path
             try:
+                if path in ("/pco/login", "/pco/callback"):
+                    return self._pco(path)
                 if path == "/":
                     return self._send(200, PAGE_FILE.read_bytes(), "text/html; charset=utf-8")
                 if path == "/favicon.ico":
@@ -989,7 +1076,7 @@ def make_handler(state: dict):
                 if path == "/api/library/song":
                     return self._send(200, song_entry(song_folder(self._query()["folder"]), lib()))
                 if path == "/api/app/settings":
-                    return self._send(200, settings_payload(root()))
+                    return self._send(200, settings_payload(root(), self.server.server_address[1]))
                 if path == "/api/app/update":
                     return self._send(200, updater.status())
                 if path == "/api/app/update/progress":
@@ -1124,7 +1211,7 @@ def make_handler(state: dict):
                                                          float(body.get("gap", service.GAP_BARS)), lyrics))
                 if path == "/api/app/migrate":
                     moved = paths.migrate(root(), defaults={k: v for k, v in load_config().items() if k in ("gap", "lyrics")})
-                    return self._send(200, {"moved": len(moved), "settings": settings_payload(root())})
+                    return self._send(200, {"moved": len(moved), "settings": settings_payload(root(), self.server.server_address[1])})
                 if path == "/api/app/settings":
                     cfg = load_config()
                     if "root" in body and body["root"]:
@@ -1147,8 +1234,32 @@ def make_handler(state: dict):
                     if "person" in body:
                         cfg["person"] = re.sub(r"\s+", " ", str(body["person"] or "")).strip()[:40]
                     save_config(cfg)
-                    return self._send(200, settings_payload(root()))
+                    return self._send(200, settings_payload(root(), self.server.server_address[1]))
+                if path == "/api/pc/logout":
+                    pc.clear_oauth()
+                    return self._send(200, settings_payload(root(), self.server.server_address[1]))
+                if path == "/api/pc/registration":       # the church's Planning Center app, for every Mac
+                    cid = str(body.get("client_id") or "").strip()
+                    csecret = str(body.get("client_secret") or "").strip()
+                    if not re.fullmatch(r"[A-Za-z0-9_\-]{8,200}", cid):
+                        raise ValueError("Paste the Client ID from your Planning Center app.")
+                    cfg_shared = paths.read_settings(root())
+                    cfg_shared["pco_client_id"] = cid
+                    if csecret:
+                        cfg_shared["pco_client_secret"] = csecret
+                    elif not cfg_shared.get("pco_client_secret"):
+                        raise ValueError("Paste the Secret from your Planning Center app too.")
+                    paths.write_settings(root(), cfg_shared)
+                    return self._send(200, settings_payload(root(), self.server.server_address[1]))
                 if path == "/api/app/update/token":
+                    if body.get("shared"):               # one read-only token for every Mac (Config)
+                        tok = str(body.get("token") or "").strip()
+                        if not tok:
+                            raise ValueError("Paste the GitHub token first.")
+                        cfg_shared = paths.read_settings(root())
+                        cfg_shared["github_token"] = tok
+                        paths.write_settings(root(), cfg_shared)
+                        return self._send(200, updater.status())
                     updater.save_token(str(body.get("token") or ""))
                     return self._send(200, updater.status())
                 if path == "/api/app/update/install":

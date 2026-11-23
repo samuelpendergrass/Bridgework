@@ -96,14 +96,23 @@ def app_bundle() -> Optional[Path]:
 
 # --- the GitHub token ---------------------------------------------------------------
 
+SHARED_TOKEN = None     # () -> the read-only token saved for every Mac in Config, set by the app
+
+
 def load_token() -> Optional[str]:
+    """This Mac's token (environment, then Keychain), else the one shared by every Mac."""
     if os.environ.get("TRACKS_BUILDER_GITHUB_TOKEN"):
         return os.environ["TRACKS_BUILDER_GITHUB_TOKEN"]
     try:
         r = pc._keychain("find-generic-password", "-s", KEYCHAIN_SERVICE, "-w")
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip()
     except FileNotFoundError:   # not a Mac
+        pass
+    try:
+        return (SHARED_TOKEN() if SHARED_TOKEN else "") or None
+    except Exception:
         return None
-    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
 
 
 def save_token(token: str) -> None:
