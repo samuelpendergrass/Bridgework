@@ -21,3 +21,7 @@ packages = ["tracksbuilder"]
 
 [tool.setuptools.package-data]
 tracksbuilder = ["skeletons/*.xml", "app_page.html"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
