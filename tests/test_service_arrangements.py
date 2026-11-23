@@ -64,3 +64,20 @@ def test_arrangement_labels():
     assert app.arrangement_label("Center", "Short") == "Center [Short]"
     for old in ("", "Straight through", "Complete Multitracks", "Center Complete Multitracks"):
         assert app.arrangement_label("Center", old) == "Center [Complete Multitracks]"
+
+
+def test_song_sets_are_named_song_and_arrangement_and_older_vn_builds_still_count(tmp_path: Path):
+    from tracksbuilder import cli
+    f = _song(tmp_path / "Library", "Center (Live)-Church Moments-G-66.00bpm", [])
+    tb = f / si.OUTPUT_FOLDER
+    for n in ("Center v2.als", "Center v3.als", "Center - Short v1.als"):
+        (tb / n).write_bytes(b"x")
+    assert cli.song_set_name("Center") == "Center [Complete Multitracks]"
+    assert cli.song_set_name("Center", "Short") == "Center [Short]"
+    assert cli.find_song_build(f, "Center").name == "Center v3.als"              # before the change
+    assert cli.find_song_build(f, "Center", "Short").name == "Center - Short v1.als"
+    (tb / "Center [Complete Multitracks].als").write_bytes(b"x")
+    (tb / "Center [Short].als").write_bytes(b"x")
+    assert cli.find_song_build(f, "Center").name == "Center [Complete Multitracks].als"
+    assert cli.find_song_build(f, "Center", "Short").name == "Center [Short].als"
+    assert cli.find_song_build(f, "Center", "Long") is None

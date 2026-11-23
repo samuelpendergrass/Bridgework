@@ -1842,7 +1842,7 @@ function drawArrange(m){arrInit();arrRelayout();
   a.default?$("span",{class:"lbl",text:"🔒 Read only"}):
    $("button",{title:a.locked?"Allow changes again":"Protect this arrangement from changes",onclick:()=>{a.locked=!a.locked;markArr()}},a.locked?"🔒 Unlock":"Lock"),
   a.default?null:$("button",{class:"del",...(a.locked?{disabled:"",title:"Unlock it to delete"}:{}),onclick:()=>{if(!confirm("Delete the “"+a.name+"” arrangement? (Sets already built from it stay.)"))return;arrs.splice(arrSel-1,1);arrSel=Math.max(0,arrSel-1);setSel([]);arrBuild=null;markArr()}},"Delete"),
-  a.sequence.length&&S.template?$("button",{class:"primary",onclick:buildArr,title:"Save, then build "+(a.default?"“"+S.title+" vN.als”":"“"+S.title+" - "+a.name+" vN.als”")+" and its ProPresenter file in Tracks Builder"},"Save & build"):
+  a.sequence.length&&S.template?$("button",{class:"primary",onclick:buildArr,title:"Save, then build “"+arrLabel(a)+".als” and update “"+S.title+".pro” in Tracks Builder"},"Save & build"):
    $("button",{class:"primary",disabled:"",title:S.template?"Add some sections first":"No Template.als found, so it can't build"},"Save & build")));
  if(arrBuild){const d=$("details",{class:"buildline",style:"margin-bottom:10px"},$("summary",{class:arrBuild.ok===false?"warn":"",text:arrBuild.msg}));if(arrBuild.log)d.append($("pre",{class:"buildlog",text:arrBuild.log}));main.append(d)}
  // progress bar for the whole arrangement: play it, click to jump to a bar

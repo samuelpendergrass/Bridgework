@@ -348,6 +348,19 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
     return encode(out)
 
 
+def arrangements_for_song(song: si.Song, text: lt.LyricText, named_placements, notes) -> List[Arrangement]:
+    """ProPresenter arrangements for (name, placements): from the tapped steps when the timing
+    is there (the same slides the Live set's cues count), else from the sections."""
+    out = []
+    for name, placements in named_placements:
+        st = {v: lt.steps(song, text, placements, v) for v in ("1 Line", "2 Line")}
+        if all(st.values()):
+            out += [Arrangement(f"{name} {v}", lt.arrangement_sections(st[v])) for v in ("1 Line", "2 Line")]
+        else:
+            out.append(arrangement_for(song, text, placements, name))
+    return out
+
+
 def imported_name(song: si.Song) -> str:
     """The arrangement name for the song as imported (straight through): the
     MultiTracks folder's name, e.g. "Center (Live)-Church Moments-Ab-66.00bpm"."""
@@ -355,7 +368,7 @@ def imported_name(song: si.Song) -> str:
 
 
 def export_song(song: si.Song, library: Path, sequences: Sequence[Tuple[str, Sequence[str]]] = (),
-                select: str = "") -> Tuple[Path, List[str]]:
+                select: str = "", extra=()) -> Tuple[Path, List[str]]:
     """Write <song>/Tracks Builder/<title>.pro: both versions, an arrangement named after
     the MultiTracks folder
     (the song in its own order) and one per (name, section order) given."""
@@ -363,13 +376,13 @@ def export_song(song: si.Song, library: Path, sequences: Sequence[Tuple[str, Seq
     text = lt.load(song)
     if not text:
         raise ValueError("this song has no lyrics yet")
-    arrs = [arrangement_for(song, text, si.straight_through(song), imported_name(song))]
-    notes = []
+    arrs, notes = arrangements_for_song(song, text, [(imported_name(song), si.straight_through(song))], []), []
     for name, seq in sequences:
         try:
-            arrs.append(arrangement_for(song, text, arrange.place(song, list(seq))[0], name))
+            arrs += arrangements_for_song(song, text, [(name, arrange.place(song, list(seq))[0])], notes)
         except arrange.SectionNotFound as e:
             notes.append(f"{name}: {e}")
+    arrs += arrangements_for_song(song, text, list(extra), notes)    # (name, placements) not saved with the song
     s1, s2 = find_style(library)
     data = build(song.title, text, arrs, s1.read_bytes(), s2.read_bytes(), select)
     out = Path(song.folder) / si.OUTPUT_FOLDER / f"{song.title}.pro"

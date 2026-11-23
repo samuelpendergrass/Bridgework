@@ -184,19 +184,10 @@ def _custom_count(folder: Path) -> int:
         return 0
 
 
-def newest_build(folder: Path, label: str):
-    """The newest '<label>.als' / '<label> vN.als' in the song's Tracks Builder folder."""
-    best, best_v = None, -1
-    pat = re.compile(re.escape(label) + r"(?: v(\d+))?\.als$")
-    out = folder / si.OUTPUT_FOLDER
-    if out.is_dir():
-        for f in out.glob("*.als"):
-            m = pat.fullmatch(f.name)
-            if m:
-                v = int(m.group(1) or 0)
-                if v > best_v:
-                    best, best_v = f, v
-    return best
+def newest_build(folder: Path, title: str, arrangement: str = None):
+    """The song's set for an arrangement ("<title> [<arrangement>].als", or an older vN build)."""
+    from .cli import find_song_build
+    return find_song_build(folder, title, arrangement)
 
 
 WHOLE = "Complete Multitracks"      # the song as imported: the MultiTracks download in its own order
@@ -245,7 +236,7 @@ def arrangements(folder: Path, title: str) -> list:
              "locked": bool(a.get("locked")), "sections": len(a.get("sequence") or [])}
             for a in saved if isinstance(a, dict)]
     for a in out:
-        b = newest_build(folder, title if a["default"] else f"{title} - {a['name']}")
+        b = newest_build(folder, title, None if a["default"] else a["name"])
         a["build"] = b.name if b else None
     return out
 
@@ -1030,8 +1021,7 @@ def make_handler(state: dict):
                 if path == "/api/library/open":
                     f = song_folder(body["folder"])
                     title = folder_parts(f.name)["title"]
-                    label = title if body.get("default") else f"{title} - {body['name']}"
-                    b = newest_build(f, label)
+                    b = newest_build(f, title, None if body.get("default") else body["name"])
                     if b is None:
                         raise ValueError("Not built yet. Build it in the Song editor first.")
                     if not open_on_mac(str(b)):
