@@ -210,18 +210,73 @@ def saved_arrangements(folder: Path) -> list:
             for a in (si.load_settings(folder).get("arrangements") or []) if isinstance(a, dict) and a.get("name")]
 
 
+PICK_VERSION = "Pick a version"
+
+
+def resolve_song(lib: Path, it, state: dict):
+    """(folder or None, every matching folder) for a plan item. One match is used as it is;
+    with several, the service uses the one picked for it (service.json songs[id].folder) and
+    otherwise waits for a pick. A pick is kept per service only: another week may want
+    another version."""
+    from .cli import find_song_folders
+    hits = find_song_folders(lib, it.title)
+    picked = ((state.get("songs") or {}).get(it.id) or {}).get("folder")
+    if picked:
+        f = lib / picked
+        if any(h.resolve() == f.resolve() for h in hits):
+            return f, hits
+    return (hits[0] if len(hits) == 1 else None), hits
+
+
+def resolve_items(lib: Path, raw: list, items: list, state: dict) -> None:
+    """Point each song at its folder (the picked version, or the only one)."""
+    for it, eff in zip(raw, items):
+        if it.is_song:
+            eff.folder = resolve_song(lib, it, state)[0]
+
+
+def version_hints(root: Path) -> dict:
+    """{song folder id: "Victorville · Nov 21"}: where each picked version was last used."""
+    out, base = {}, paths.services_dir(root)
+    for type_dir in sorted(base.iterdir()) if base.is_dir() else []:
+        if not type_dir.is_dir() or type_dir.name == paths.OLD or type_dir.name.startswith("."):
+            continue
+        for d in type_dir.iterdir():
+            st = load_state(d) if d.is_dir() else {}
+            m = st.get("plan") or {}
+            when = m.get("date") or ""
+            for o in (st.get("songs") or {}).values():
+                fid = (o or {}).get("folder")
+                if fid and when >= (out.get(fid) or ("", ""))[0]:
+                    out[fid] = (when, f"{m.get('service_type') or type_dir.name} · "
+                                      f"{pc.short_dates('', when) if when else ''}".strip(" ·"))
+    return {k: v[1] for k, v in out.items()}
+
+
+def version_choice(lib: Path, f: Path, used: dict) -> dict:
+    fid = rel_id(lib.resolve(), f.resolve())
+    info = folder_parts(f.name)
+    main = f / (si.main_set(f) or si.MAIN_SET)
+    try:
+        got = time.strftime("%b %Y", time.localtime((main if main.exists() else f).stat().st_mtime))
+    except OSError:
+        got = ""
+    name = info["title"] + (f" ({info['version']})" if info["version"] else "")
+    return {"folder": fid, "label": " · ".join(x for x in (name, info["artist"], info["key"],
+                                                             f"{info['bpm']:g} bpm" if info["bpm"] else "") if x),
+            "downloaded": got, "used": used.get(fid, "")}
+
+
 def use_library_arrangements(lib: Path, raw: list, items: list, state: dict) -> None:
     """Songs set to one of their own saved arrangements in the service editor play its
     current section order (it may have been edited since it was picked)."""
-    from .cli import find_song_folder
     songs = state.get("songs") or {}
     for it, eff in zip(raw, items):
         arr = (songs.get(it.id) or {}).get("arrangement") or {}
         if not arr.get("library"):
             continue
-        try:
-            f = find_song_folder(lib, it.title)
-        except LookupError:
+        f = eff.folder or resolve_song(lib, it, state)[0]
+        if f is None:
             continue
         a = next((a for a in saved_arrangements(f) if a["name"] == arr.get("name")), None)
         if a:
@@ -550,12 +605,9 @@ def saved_services(root: Path) -> list:
                 if not i.is_song:
                     continue
                 ov = (state.get("songs") or {}).get(i.id) or {}
-                try:
-                    name = folder_parts(find_song_folder(root / "Library", i.title).name)["title"] or i.title
-                    have = True
-                except LookupError:
-                    name, have = i.title, False
-                songs.append({"title": i.title, "song_name": name, "arrangement": (ov.get("arrangement") or {}).get("name", i.arrangement),
+                f, hits = resolve_song(root / "Library", i, state)
+                name, have = (folder_parts(f.name)["title"] or i.title) if f else i.title, f is not None
+                songs.append({"title": i.title, "song_name": name, "pick": f is None and len(hits) > 1, "arrangement": (ov.get("arrangement") or {}).get("name", i.arrangement),
                               "key": ov.get("key") or i.key, "in_library": have})
             try:
                 history = [json.loads(x) for x in (d / "history.jsonl").read_text(encoding="utf-8").splitlines()[-15:]]
@@ -711,7 +763,9 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
     changes = review_effects(root, refresh.diff(raw, now), raw, state) if had_plan and now is not None else []
     items, gaps = apply_state(raw, state)
     lib = root / "Library"
+    resolve_items(lib, raw, items, state)
     use_library_arrangements(lib, raw, items, state)
+    used = None
     rows, missing = [], 0
     for it, eff in zip(raw, items):
         row = {"id": it.id, "position": it.position, "kind": it.kind, "title": it.title, "song": it.is_song,
@@ -719,10 +773,12 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
                "arrangement": eff.arrangement, "key": eff.key, "bpm": it.bpm, "sequence": eff.sequence,
                "bpm_override": eff.bpm, "pc": {"arrangement": it.arrangement, "key": it.key, "bpm": it.bpm}}
         if it.is_song:
-            try:
-                f = find_song_folder(lib, it.title)
-            except LookupError as e:
-                row["error"] = str(e)
+            f, hits = resolve_song(lib, it, state)
+            if len(hits) > 1:               # several versions: the service picks one each time
+                used = version_hints(root) if used is None else used
+                row["versions"] = [version_choice(lib, h, used) for h in hits]
+            if f is None:
+                row["error"] = PICK_VERSION if hits else f"{it.title!r} isn't in the library"
                 missing += 1
             else:
                 info = folder_parts(f.name)
@@ -787,6 +843,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
     name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
     date = p.sort_date[:10]
     items, gaps = apply_state(raw, state)
+    resolve_items(root / "Library", raw, items, state)
     use_library_arrangements(root / "Library", raw, items, state)
     template = paths.template_als(root)
     if not template.exists():

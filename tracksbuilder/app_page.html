@@ -482,7 +482,7 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
   h("section",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"Songs in this service"})),
    h("div",{class:"cardbody"},...(x.song_list.length?x.song_list.map(s=>h("div",{class:"poprow"},h("span",{class:s.in_library?"green":"amber",text:s.in_library?"●":"▲"}),
     h("span",{class:"grow",text:s.title}),h("span",{class:"dim",text:[arrLabel(s.song_name||s.title,s.arrangement),s.key].filter(Boolean).join(" · ")}),
-    s.in_library?"":h("span",{class:"amber",text:"not in the library"}))):[h("span",{class:"dim",text:"No songs in this plan."})]))),
+    s.in_library?"":h("span",{class:"amber",text:s.pick?"pick a version":"not in the library"}))):[h("span",{class:"dim",text:"No songs in this plan."})]))),
   h("section",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"History"})),
    h("div",{class:"cardbody"},...(x.history.length?x.history.map(e=>h("div",{class:"poprow"},h("span",{class:"dim mono",style:"min-width:130px",text:when(e.at)}),h("span",{style:"min-width:60px",text:e.who}),h("span",{class:"grow",text:e.what}))):[h("span",{class:"dim",text:"Nothing yet. Builds and Planning Center changes are logged here."})]))))}
 function remap(moved){const fix=v=>{if(v==null)return v;for(const [o,n] of Object.entries(moved)){if(v===o)return n;if(v.startsWith(o+"/"))return n+v.slice(o.length)}return v};
@@ -650,7 +650,7 @@ function svFiles(r){return (song(r.folder)||r).files||{}}
 function svStateRow(r){// what the service order and the build check show for a row
  if(r.kind==="header")return {icon:"",cls:"faint",text:"Header"};
  if(!r.song)return {icon:"–",cls:"faint",text:""};
- if(!r.folder)return {icon:"▲",cls:"amber",text:"Not in the library"};
+ if(!r.folder)return r.versions?{icon:"?",cls:"amber",text:"Pick a version"}:{icon:"▲",cls:"amber",text:"Not in the library"};
  const s=song(r.folder);if(s&&s.downloading)return {icon:"↓",cls:"blue",text:dlInfo(s.downloading).text};
  if(svFiles(r).online)return {icon:"☁",cls:"amber",text:svFiles(r).online+" files online only"};
  return {icon:"✓",cls:"green",text:"On this Mac"}}
@@ -738,7 +738,7 @@ function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.pl
   if(SV.readyOpen){const pop=h("div",{class:"svpop right",style:"width:380px"},h("div",{class:"pophead"},h("strong",{text:"Before you build"}),h("span",{class:R.ok===R.songs.length?"green":"amber",text:R.ok+" of "+R.songs.length})));
    R.down.forEach(r=>pop.append(h("div",{class:"poprow"},h("span",{class:"blue",text:"↓"}),h("span",{class:"grow",text:r.title}),h("span",{class:"dim",text:dlInfo(song(r.folder).downloading).text}))));
    R.online.forEach(r=>pop.append(h("div",{class:"poprow"},h("span",{class:"amber",text:"☁"}),h("span",{class:"grow",text:r.title+": "+svFiles(r).online+" files online only"}))));
-   R.missing.forEach(r=>pop.append(h("div",{class:"poprow"},h("span",{class:"amber",text:"▲"}),h("span",{class:"grow",text:r.title+" isn't in the library"}))));
+   R.missing.forEach(r=>pop.append(h("div",{class:"poprow"},h("span",{class:"amber",text:r.versions?"?":"▲"}),h("span",{class:"grow",text:r.versions?r.title+": "+r.versions.length+" versions in the library. Pick one in the song's inspector.":r.title+" isn't in the library"}))));
    R.untimed.forEach(r=>pop.append(h("div",{class:"poprow dim"},h("span",{text:"·"}),h("span",{class:"grow",text:r.title+(r.lyrics?": lyric timing not tapped, so no lyric cues":": no lyrics, so no lyric cues")}))));
    if(!issues&&!R.untimed.length)pop.append(h("div",{class:"poprow green",text:"Everything is on this Mac and in the library."}));
    const dl=[...R.online].map(r=>r.folder);
@@ -908,7 +908,14 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  const s=svState().songs[r.id]||{},stt=svStateRow(r);
  const setSong=(fn)=>svEdit(S=>{const o=S.songs[r.id]=S.songs[r.id]||{};fn(o);if(!Object.keys(o).length)delete S.songs[r.id]},true);
  const edited=Object.keys(s).length>0;
- c.append(head("Song",r.title,r.folder?(edited?"Changed here":""):"Not in the library",r.folder?"bluep":"amberp"));
+ c.append(head("Song",r.title,r.folder?(edited?"Changed here":""):r.versions?"Pick a version":"Not in the library",r.folder?"bluep":"amberp"));
+ // several versions of this song in the library: this service picks one (kept for this service only)
+ if(r.versions){const cur=s.folder&&r.versions.some(v=>v.folder===s.folder)?s.folder:r.folder||"";
+  const vSel=h("select",{class:"in wide",onchange:e=>{const v=e.target.value;setSong(o=>{if(v)o.folder=v;else delete o.folder})}},
+   ...(cur?[]:[h("option",{value:"",selected:"",text:"Pick a version…"})]),
+   ...r.versions.map(v=>h("option",{value:v.folder,selected:v.folder===cur?"":null,text:v.label+(v.used?"  ·  used "+v.used:"")})));
+  const pickNote=r.versions.map(v=>v.label.split(" · ").slice(0,2).join(" · ")+": "+(v.downloaded?"downloaded "+v.downloaded:"")+(v.used?(v.downloaded?", ":"")+"last used "+v.used:(v.downloaded?"":"not used yet"))).join(" | ");
+  c.append(h("div",{class:"igrid"},field("Version",vSel,h("span",{class:"note",text:r.versions.length+" versions in the library. "+pickNote}))))}
  // arrangement choices: Planning Center's arrangements for this song, the ones saved with the song in the library, then the whole song
  const A=SV.arrs[r.song_id];if(r.song_id&&A===undefined){SV.arrs[r.song_id]=null;api("/api/pc/arrangements?song="+enc(r.song_id)).then(x=>{SV.arrs[r.song_id]=x.arrangements;render()}).catch(()=>{SV.arrs[r.song_id]=[]})}
  const whole=WHOLE,song=r.song_name||r.title;

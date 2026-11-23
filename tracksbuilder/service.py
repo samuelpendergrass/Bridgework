@@ -56,6 +56,7 @@ class PlanItem:
     sequence: List[str] = field(default_factory=list)
     bpm: Optional[float] = None      # set to play the song at another tempo than its MultiTracks tempo
     stop_before: bool = False        # a STOP between the song before and this one
+    folder: Optional[Path] = None    # the song folder, when the service picked one of several versions
 
 
 @dataclass
@@ -148,7 +149,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             t += (NONSONG_BARS + 1) * BAR
             continue
 
-        folder = find_folder(it.title)
+        folder = it.folder or find_folder(it.title)
         song = si.read_multitracks(folder)
         si.route(song, routes or {})
         notes += [f"{song.title}: {n}" for n in song.notes]

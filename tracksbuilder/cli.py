@@ -247,11 +247,16 @@ def _title_key(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()
 
 
-def find_song_folder(library: Path, title: str) -> Path:
+def find_song_folders(library: Path, title: str) -> List[Path]:
+    """Every song folder in the library for this title (several when a song has more than one
+    version: another artist, a newer recording)."""
     want = _title_key(title)
     from .app import _walk
-    hits = [d for d in _walk(Path(library))[0]
-            if _title_key(song_import._folder_info(d)[0]) == want]
+    return [d for d in _walk(Path(library))[0] if _title_key(song_import._folder_info(d)[0]) == want]
+
+
+def find_song_folder(library: Path, title: str) -> Path:
+    hits = find_song_folders(library, title)
     if len(hits) != 1:
         found = "none" if not hits else ", ".join(h.name for h in hits)
         raise LookupError(f"{title!r}: expected one matching song folder in the library, found {found}")

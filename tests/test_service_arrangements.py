@@ -17,6 +17,7 @@ class _Raw:
     def __init__(self, id, title, arrangement="Default", sequence=("Verse 1", "Chorus")):
         self.id, self.title, self.arrangement, self.sequence = id, title, arrangement, list(sequence)
         self.kind, self.key = "song", "G"
+        self.is_song = True
 
 
 def test_a_saved_arrangement_picked_in_the_service_plays_its_current_order(tmp_path: Path):
@@ -208,3 +209,28 @@ def test_a_song_whose_download_set_is_gone_is_read_from_our_own_set(tmp_path: Pa
     # the Students edit is just another arrangement candidate
     (f / "MultiTrack.als").write_bytes(b"")
     assert si.main_set(f) == "MultiTrack.als"
+
+
+def test_a_song_with_several_versions_is_picked_per_service(tmp_path: Path):
+    lib = tmp_path / "Library"
+    old = _song(lib, "Center (Live)-Church Moments-Ab-66.00bpm", [])
+    new = _song(lib / "Victorville Campus", "Center-Gateway Worship-G-70.00bpm", [])
+    it = _Raw("7", "Center")
+    f, hits = app.resolve_song(lib, it, {})
+    assert f is None and len(hits) == 2                          # nothing picked: the service waits
+    fid = "Victorville Campus/Center-Gateway Worship-G-70.00bpm"
+    f, _ = app.resolve_song(lib, it, {"songs": {"7": {"folder": fid}}})
+    assert f.resolve() == new.resolve()
+    items, _ = app.apply_state([it], {"songs": {"7": {"folder": fid}}})
+    app.resolve_items(lib, [it], items, {"songs": {"7": {"folder": fid}}})
+    assert items[0].folder.resolve() == new.resolve()
+    # where each picked version was last used, from the saved services
+    svc = tmp_path / "Services" / "Victorville" / "2026-11-21 Victorville - Hope"
+    svc.mkdir(parents=True)
+    (svc / "service.json").write_text(json.dumps({"plan": {"id": "1", "date": "2026-11-21", "service_type": "Victorville"},
+                                                  "songs": {"7": {"folder": fid}}}))
+    used = app.version_hints(tmp_path)
+    assert used == {fid: "Victorville · Nov 21"}
+    c = app.version_choice(lib, new, used)
+    assert c["folder"] == fid and c["used"] == "Victorville · Nov 21" and "Gateway Worship" in c["label"]
+    assert app.resolve_song(lib, it, {"songs": {"7": {"folder": "gone/elsewhere"}}})[0] is None
