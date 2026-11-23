@@ -38,6 +38,14 @@ APP_NAME = "Tracks Builder.app"
 USER_AGENT = f"TracksBuilder/{__version__}"
 
 
+# What the page shows while an update runs: {"stage", "done", "total", "error"} (stage is "" when idle).
+PROGRESS = {"stage": "", "done": 0, "total": 0, "error": None, "version": None}
+
+
+def _progress(**kw) -> None:
+    PROGRESS.update(kw)
+
+
 class UpdateError(Exception):
     """Anything the person can read and act on."""
 
@@ -183,7 +191,12 @@ def download(rel: dict, dest: Path, token: Optional[str] = None) -> Path:
                 urllib.request.Request(e.headers["Location"], headers={"User-Agent": USER_AGENT}),
                 context=ctx, timeout=60)
         with resp, open(dest, "wb") as f:
-            shutil.copyfileobj(resp, f, 1 << 20)
+            while True:
+                chunk = resp.read(1 << 18)
+                if not chunk:
+                    break
+                f.write(chunk)
+                _progress(done=PROGRESS["done"] + len(chunk))
     except urllib.error.URLError as e:
         raise UpdateError(f"Download failed: {getattr(e, 'reason', e)}") from e
     if rel.get("size") and dest.stat().st_size != rel["size"]:
@@ -222,24 +235,32 @@ def unpack(zip_path: Path, into: Path) -> Path:
 
 
 def install(rel: dict, quit_after: Callable[[], None], token: Optional[str] = None) -> None:
-    """Download, unpack and hand over to the swap script, then quit so it can run."""
-    bundle = app_bundle()
-    if bundle is None:
-        raise UpdateError("This copy runs from source, so update it with git pull instead.")
-    if not os.access(bundle.parent, os.W_OK):
-        raise UpdateError(f"Can't write to {bundle.parent}. Move Tracks Builder to Applications "
-                          "(or another folder you own) and try again.")
-    work = Path(tempfile.mkdtemp(prefix="tracksbuilder-update-"))
+    """Download, unpack and hand over to the swap script, then quit so it can run.
+    Meant to run in a background thread: the page polls PROGRESS."""
+    _progress(stage="Starting", done=0, total=rel.get("size") or 0, error=None, version=rel.get("version"))
+    work = None
     try:
+        bundle = app_bundle()
+        if bundle is None:
+            raise UpdateError("This copy runs from source, so update it with git pull instead.")
+        if not os.access(bundle.parent, os.W_OK):
+            raise UpdateError(f"Can't write to {bundle.parent}. Move Tracks Builder to Applications "
+                              "(or another folder you own) and try again.")
+        work = Path(tempfile.mkdtemp(prefix="tracksbuilder-update-"))
+        _progress(stage="Downloading")
         zip_path = download(rel, work / "update.zip", token)
+        _progress(stage="Unpacking")
         new_app = unpack(zip_path, work / "new")
         zip_path.unlink()
         script = work / "swap.sh"
         script.write_text(SWAP_SCRIPT, encoding="utf-8")
         script.chmod(0o755)
-    except Exception:
-        shutil.rmtree(work, ignore_errors=True)
-        raise
+    except Exception as e:
+        if work:
+            shutil.rmtree(work, ignore_errors=True)
+        _progress(stage="", error=str(e))
+        return
+    _progress(stage="Restarting")
     subprocess.Popen(["/bin/bash", str(script), str(bundle), str(new_app), str(os.getpid())],
                      start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     quit_after()

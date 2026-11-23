@@ -69,8 +69,23 @@ def test_no_token_asks_for_one(monkeypatch):
 
 
 def test_install_refuses_when_run_from_source():
-    with pytest.raises(updater.UpdateError):
-        updater.install({"asset_url": "x"}, quit_after=lambda: None)
+    quit_called = []
+    updater.install({"asset_url": "x", "version": "9.9.9"}, quit_after=lambda: quit_called.append(1))
+    assert "from source" in updater.PROGRESS["error"] and updater.PROGRESS["stage"] == ""
+    assert not quit_called
+
+
+def test_download_reports_progress(tmp_path: Path, monkeypatch):
+    class R(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): self.close()
+    data = b"x" * 600_000
+    class Opener:
+        def open(self, req, timeout=None): return R(data)
+    monkeypatch.setattr(updater.urllib.request, "build_opener", lambda *a: Opener())
+    updater._progress(done=0, total=len(data))
+    updater.download({"asset_url": "u", "size": len(data)}, tmp_path / "z", "tok")
+    assert updater.PROGRESS["done"] == len(data)
 
 
 def test_swap_script_is_valid_bash(tmp_path: Path):
