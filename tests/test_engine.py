@@ -497,6 +497,26 @@ def test_build_presentation_with_both_versions(tmp_path: Path):
     assert [s.text for s in p.slides("Main 2L")] == ["", "a\nb", "c", "d ’", "a\nb", "c", ""]
     assert [g.name for g in p.groups] == ["Blank", "1L Verse 1", "1L Chorus", "2L Verse 1", "2L Chorus"]
 
+    # a half-length refrain: its own group with just the slides it plays, so ProPresenter's slide
+    # numbers line up with the cue numbers in the set (one per step)
+    from tracksbuilder import song_import as si
+    secs = [si.Section("Count Off", 0), si.Section("Chorus", 8), si.Section("Chorus", 40), si.Section("Bridge", 56),
+            si.Section("", 72)]
+    song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=72)
+    ch = lt.Block("CHORUS", list("efgh"), {"1 Line": list("efgh"), "2 Line": ["e\nf", "g\nh"]})
+    br = lt.Block("BRIDGE", ["x"], {"1 Line": ["x"], "2 Line": ["x"]})
+    t2 = lt.LyricText("t", [ch, br], {"1": "CHORUS", "2": "CHORUS", "3": "BRIDGE"}, True,
+                      {"blocks": {"CHORUS": {"offsets": [0, 8, 16, 24], "section": "1"},
+                                  "BRIDGE": {"offsets": [0], "section": "3"}}})
+    arrs = pro_build.arrangements_for_song(song, t2, [("Main", si.straight_through(song))], [])
+    assert arrs[0].sections == [None, "CHORUS", ("CHORUS", (0, 1)), "BRIDGE", None]
+    path.write_bytes(pro_build.build("S", t2, arrs, style("one line"), style("line one\\\nline two"), "Main 1 Line"))
+    p = read_presentation(path)
+    steps = lt.steps(song, t2, si.straight_through(song), "1 Line")
+    assert [s.text for s in p.slides("Main 1L")] == [s.text for s in steps]
+    assert "1L Chorus (slides 1–2)" in [g.name for g in p.groups]
+    assert pro_build.group_color("1L Chorus (slides 1–2)") == pro_build.group_color("1L Chorus")
+
 
 def test_group_colors():
     from tracksbuilder import pro_build as pb

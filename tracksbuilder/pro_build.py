@@ -48,7 +48,7 @@ GROUP_COLORS = {
 
 
 def group_color(name: str) -> Optional[str]:
-    n = re.sub(r"^[12]l\s+", "", name.strip().lower())
+    n = re.sub(r"^[12]l\s+", "", re.sub(r"\s*\([^)]*\)\s*$", "", name.strip().lower()))   # "(slides 1-2)" too
     n = re.sub(r"\bpre[\s-]*chorus", "prechorus", n)
     n = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", n)).strip()
     if n in GROUP_COLORS:
@@ -292,7 +292,8 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
     gid: Dict[Tuple[str, str], str] = {}
 
     # all the 1-line sections first ("1L Verse 1" ...), then all the 2-line ones ("2L Verse 1" ...)
-    for version, style, prefix in (("1 Line", s1, "1L"), ("2 Line", s2, "2L")):
+    kinds = {"1 Line": (s1, "1L"), "2 Line": (s2, "2L")}
+    for version, (style, prefix) in kinds.items():
         for b in text.blocks:
             ids = []
             for t in b.slides.get(version) or []:
@@ -318,13 +319,40 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
     bg, entry = _group(blank_g, BLANK, [cid])
     groups.insert(0, entry)                 # Blank first
 
+    # part of a section (a half-length refrain): its own group with just those slides, made once
+    blocks_by_name = {b.name: b for b in text.blocks}
+
+    def part_group(item, version):
+        name, ks = item[0], tuple(item[1])
+        if (item, version) in gid:
+            return gid[(item, version)]
+        b = blocks_by_name.get(name)
+        if b is None:
+            return None
+        style, prefix = kinds[version]
+        texts = [t for t in (b.slides.get(version) or []) if t.strip()]
+        ids = []
+        for k in ks:
+            if 0 <= k < len(texts):
+                cid, cue = _copy_slide(style.slide, texts[k])
+                ids.append(cid)
+                cues.append(cue)
+        if not ids:
+            return None
+        runs = f"{ks[0] + 1}–{ks[-1] + 1}" if list(ks) == list(range(ks[0], ks[-1] + 1)) else ", ".join(str(k + 1) for k in ks)
+        g, entry = _group(style.group, f"{prefix} {name.title()} (slides {runs})", ids)
+        gid[(item, version)] = g
+        groups.append(entry)
+        return g
+
     arr_msgs, selected = [], None
     for a in arrangements:
         fixed = next((v for v in ("1 Line", "2 Line")
                       if a.name.endswith(" " + v) or a.name.endswith(" " + SHORT[v])), None)
         for version in ([fixed] if fixed else ["1 Line", "2 Line"]):
             aid = _new_uuid()
-            order = [bg if n is None else gid.get((n, version)) for n in a.sections]
+            order = [bg if n is None else part_group(n, version) if isinstance(n, tuple) else gid.get((n, version))
+                     for n in a.sections]
             order = [g for g in order if g]
             label = arrangement_label(a.name, version)
             arr_msgs.append(encode([(1, 2, _uuid_msg(aid)), (2, 2, label.encode())]
@@ -355,7 +383,7 @@ def arrangements_for_song(song: si.Song, text: lt.LyricText, named_placements, n
     for name, placements in named_placements:
         st = {v: lt.steps(song, text, placements, v) for v in ("1 Line", "2 Line")}
         if all(st.values()):
-            out += [Arrangement(f"{name} {v}", lt.arrangement_sections(st[v])) for v in ("1 Line", "2 Line")]
+            out += [Arrangement(f"{name} {v}", lt.arrangement_sections(st[v], text, v)) for v in ("1 Line", "2 Line")]
         else:
             out.append(arrangement_for(song, text, placements, name))
     return out

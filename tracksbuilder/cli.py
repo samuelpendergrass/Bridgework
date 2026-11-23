@@ -353,7 +353,7 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
                 arrs = []
                 for ver in ("1 Line", "2 Line"):
                     st = lyric_text.steps(ps.song, text, ps.placements, ver) or []
-                    arrs.append(pro_build.Arrangement(f"{arr_name} {ver}", lyric_text.arrangement_sections(st)))
+                    arrs.append(pro_build.Arrangement(f"{arr_name} {ver}", lyric_text.arrangement_sections(st, text, ver)))
                 s1, s2 = pro_build.find_style(library)
                 data = pro_build.build(name, text, arrs, s1.read_bytes(), s2.read_bytes(),
                                        f"{arr_name} {lyrics_version}", exact=True)

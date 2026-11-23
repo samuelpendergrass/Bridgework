@@ -421,15 +421,33 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
     return out
 
 
-def arrangement_sections(step_list: List[Step]) -> List[Optional[str]]:
-    """The ProPresenter arrangement for these steps: one group per run of slides."""
-    seq: List[Optional[str]] = []
+def arrangement_sections(step_list: List[Step], text: Optional["LyricText"] = None,
+                         version: str = "1 Line") -> list:
+    """The ProPresenter arrangement for these steps: one group per run of slides. With the
+    lyrics given, a run that isn't the whole section (a half-length refrain, slides past a
+    section's end left out) becomes (block, (slide numbers)): a group with just those slides,
+    because ProPresenter numbers the cues across every slide of every group in the arrangement."""
+    seq: list = []
+    runs: List[List[Step]] = []
     for s in step_list:
         if s.block is None:
             seq.append(None)
-        elif s.slide == 0 or not seq or seq[-1] != s.block:
+            runs.append([])
+        elif not runs or not runs[-1] or runs[-1][-1].block != s.block or s.slide <= runs[-1][-1].slide:
             seq.append(s.block)
-    return seq
+            runs.append([s])
+        else:
+            runs[-1].append(s)
+    if text is None:
+        return seq
+    count = {b.name: len([t for t in (b.slides.get(version) or []) if t.strip()]) for b in text.blocks}
+    out = []
+    for item, run in zip(seq, runs):
+        ks = [st.slide for st in run]
+        if item is not None and ks != list(range(count.get(item, len(ks)))):
+            item = (item, tuple(ks))
+        out.append(item)
+    return out
 
 
 def as_cues(step_list: List[Step], version: str):
