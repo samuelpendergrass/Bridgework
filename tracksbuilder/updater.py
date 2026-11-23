@@ -137,11 +137,11 @@ def _get_json(url: str, token: Optional[str], opener: Callable = None) -> dict:
             return json.loads(resp.read().decode())
     except urllib.error.HTTPError as e:
         if e.code in (401, 403):
-            raise UpdateError("GitHub didn't accept the token. Create a new read-only token and save it in "
-                              "Settings → About & updates.") from e
+            raise UpdateError("Can't check for updates: GitHub didn't accept this Mac's token. Create a new "
+                              "read-only token and save it below.") from e
         if e.code == 404:   # private repos answer 404 to a missing or wrong token
-            err = UpdateError("Couldn't find any releases. Either none have been published yet, or the "
-                              "token can't see the repo.")
+            err = UpdateError("Can't check for releases yet: this Mac's GitHub token may not have access "
+                              "to the repo (see GitHub token below).")
             err.code = 404
             raise err from e
         raise UpdateError(f"GitHub answered {e.code}.") from e

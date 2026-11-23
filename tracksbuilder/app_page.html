@@ -966,7 +966,7 @@ function aboutSection(sec,m){
  const rows=[h("span",{class:"dim"},"Installed"),h("span",{text:"Version "+UPD.version+(UPD.packaged?"":" (running from source)")})];
  if(UPD.latest)rows.push(h("span",{class:"dim"},"Newest"),h("span",{class:UPD.update?"amber":"green",text:UPD.latest+(UPD.update?"  · update available":"  · up to date")}));
  if(UPD.note)rows.push(h("div",{class:"full okbox",text:"✓ "+UPD.note}));
- if(UPD.error)rows.push(h("div",{class:"full errbox",text:UPD.error}));
+ if(UPD.error)rows.push(h("div",{class:"full dim",text:UPD.error}));
  if(UPD.update&&updAsk&&!UPG)rows.push(updateAsk());
  const prog=updateProgress();if(prog)rows.push(prog);
  const acts=[];
