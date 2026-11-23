@@ -406,7 +406,12 @@ def make_handler(song_folder: Path):
                 return self._send(200, {"ok": True})
             if body.get("check"):           # only look: is it still mine (or free)? Nothing is written.
                 other = locks.other(sid)
-                return self._send(200, {"ok": other is None, "holder": shared.holder(other) if other else ""})
+                # and has another Mac saved this song since this window loaded it? (Google Drive can
+                # deliver a takeover late, so the other Mac may have saved in the meantime)
+                base, now = self._baseline(sid), revisions(song_folder)
+                changed = [SOURCE_LABELS[k] for k in SOURCES if base.get(k) and base[k] != now[k]]
+                return self._send(200, {"ok": other is None, "holder": shared.holder(other) if other else "",
+                                        "changed": changed})
             res = locks.refresh(sid) if body.get("refresh") else locks.acquire(sid, bool(body.get("force")))
             out = {"ok": res["ok"], "holder": shared.holder(res["lock"]), "lock": res["lock"],
                    "heartbeat": shared.HEARTBEAT, "check": shared.CHECK}
@@ -2135,6 +2140,7 @@ async function lockStart(){const j=await lockAsk({});if(!j)return;LOCK.mine=j.ok
  clearInterval(lockC);lockC=setInterval(lockCheck,(j.check||10)*1000)}
 // between heartbeats, look (without writing) so a takeover or a release shows within seconds
 async function lockCheck(){if(document.hidden)return;const j=await lockAsk({check:true});if(!j)return;
+ if(j.changed&&j.changed.length&&!LOCK.conflict){LOCK.conflict="Another Mac saved this song's "+j.changed.join(" and ")+" after this window loaded it. Reload to get their version; anything you haven't saved here would need doing again.";lockBar()}
  if(LOCK.mine&&!j.ok){LOCK.lost=true;LOCK.mine=false;LOCK.holder=j.holder;lockBar()}
  else if(!LOCK.mine&&j.ok)lockBeat()}
 async function lockBeat(){const was=LOCK.mine,j=await lockAsk({refresh:true});if(!j)return;

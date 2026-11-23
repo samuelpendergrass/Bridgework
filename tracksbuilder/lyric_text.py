@@ -325,6 +325,9 @@ class Step:
     text: str
 
 
+MIN_SHOW_BARS = 1.0     # a slide in a section that's cut short must have at least this long on screen
+
+
 def needs_blank(song: si.Song, p) -> bool:
     return (p.src_end - p.src_start) > song.numerator
 
@@ -381,12 +384,14 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
                     break
                 room, last = room + (q.src_end - q.src_start), q
             limit = length + ((nxt.src_end - nxt.src_start) if spill else 0.0) + (min(more, room) if more > 0 else more)
-            k = 0
-            for off, t in zip(offs, b.slides.get(version) or []):
-                if t.strip():                  # empty slides aren't exported
-                    if off is not None and off < limit - 1e-6:
-                        out.append(Step(p.dst_start + off, b.name, k, t))
-                    k += 1
+            # a section played shorter than it was tapped (a half-length refrain) cuts its slides off
+            # at the end; a slide that would only flash up just before the cut is left out too
+            slides = [(off, t) for off, t in zip(offs, b.slides.get(version) or []) if t.strip()]
+            cut = any(off is not None and off >= limit - 1e-6 for off, _ in slides)
+            last_ok = limit - (MIN_SHOW_BARS * song.numerator if cut else 0.0)
+            for k, (off, t) in enumerate(slides):   # empty slides aren't exported (k counts the rest)
+                if off is not None and off < limit - 1e-6 and (off < last_ok - 1e-6 or off <= 1e-6):
+                    out.append(Step(p.dst_start + off, b.name, k, t))
             carried = b.name if spill else None
         else:
             carried = None

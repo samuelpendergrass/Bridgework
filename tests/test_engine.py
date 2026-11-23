@@ -1450,3 +1450,19 @@ def test_short_dates_and_service_order(tmp_path, monkeypatch):
     # nearest first (today, then later), then the past with the most recent first
     assert [x["plan_id"] for x in app.saved_services(root)] == ["e", "d", "a", "c", "b"]
     assert app.saved_services(root)[0]["dates"] == "Nov 21–22"
+
+
+def test_a_slide_that_would_flash_before_a_shortened_section_ends_is_left_out():
+    from tracksbuilder import song_import as si, lyric_text as lt
+    # a full Chorus (8 bars), then a half-length one straight into the Bridge
+    secs = [si.Section("Count Off", 0), si.Section("Chorus", 8), si.Section("Chorus", 40), si.Section("Bridge", 56),
+            si.Section("", 72)]
+    song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=72)
+    c = lt.Block("CHORUS", list("efgh"), {"1 Line": list("efgh"), "2 Line": ["e\nf", "g\nh"]})
+    b = lt.Block("BRIDGE", ["x"], {"1 Line": ["x"], "2 Line": ["x"]})
+    text = lt.LyricText("t", [c, b], {"1": "CHORUS", "2": "CHORUS", "3": "BRIDGE"}, True,
+                        {"blocks": {"CHORUS": {"offsets": [0, 8, 15.5, 24], "section": "1"},
+                                    "BRIDGE": {"offsets": [0], "section": "3"}}})
+    got = [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "1 Line")]
+    # the full Chorus keeps every slide; the half one keeps e and f, but not g (half a beat before the Bridge)
+    assert got == [(0, ""), (8, "e"), (16, "f"), (23.5, "g"), (32, "h"), (40, "e"), (48, "f"), (56, "x"), (72, "")]
