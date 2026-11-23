@@ -68,11 +68,28 @@ def _overrides(routes) -> dict:
     return overrides
 
 
-def _next_version(folder: Path, stem: str) -> Path:
-    n = 1
-    while (folder / f"{stem} v{n}.als").exists():
-        n += 1
-    return folder / f"{stem} v{n}.als"
+WHOLE = "Complete Multitracks"      # the song as downloaded, in its own order
+
+
+def song_set_name(title: str, arrangement: str = None) -> str:
+    """A song set's file name (no extension): "Center [Complete Multitracks]", "Center [Short]"."""
+    return f"{title} [{arrangement or WHOLE}]"
+
+
+def find_song_build(folder: Path, title: str, arrangement: str = None) -> Optional[Path]:
+    """A song's set for an arrangement: "<title> [<arrangement>].als", else (built before the
+    names changed) the highest "<title> vN.als" / "<title> - <arrangement> vN.als"."""
+    out = Path(folder) / song_import.OUTPUT_FOLDER
+    f = out / f"{song_set_name(title, arrangement)}.als"
+    if f.is_file():
+        return f
+    old = f"{title} - {arrangement}" if arrangement else title
+    best, best_n = None, -1
+    for f in out.glob("*.als") if out.is_dir() else []:
+        m = re.fullmatch(re.escape(old) + r"(?: v(\d+))?\.als", f.name)
+        if m and int(m.group(1) or 0) > best_n:
+            best, best_n = f, int(m.group(1) or 0)
+    return best
 
 
 def _lyric_clips(song, placements, arrangement, out: Path, quiet: bool = False) -> dict:
@@ -102,12 +119,11 @@ def _lyric_clips(song, placements, arrangement, out: Path, quiet: bool = False) 
             for ver in ("1 Line", "2 Line"):
                 v, placed = lyric_text.as_cues(st[ver], ver)
                 clips[ver] = song_lyrics.cue_clips(placed, v.multiline, end)
-            s1, s2 = pro_build.find_style(Path(song.folder).parent)
-            arrs = [pro_build.Arrangement(f"{arr_name} {ver}", lyric_text.arrangement_sections(st[ver]))
-                    for ver in ("1 Line", "2 Line")]
-            pro_out = out.with_suffix(".pro")
-            shared.write_bytes(pro_out, pro_build.build(song.title, text, arrs, s1.read_bytes(), s2.read_bytes(),
-                                                f"{arr_name} 1 Line", exact=True))
+            # one .pro per song, named after it, with every arrangement in it
+            seqs = [(a["name"], a["sequence"]) for a in (song_import.load_settings(song.folder).get("arrangements") or [])
+                    if a.get("name") and a.get("sequence")]
+            extra = [(arrangement, placements)] if arrangement and arrangement not in [n for n, _ in seqs] else []
+            pro_out, _notes = pro_build.export_song(song, Path(song.folder).parent, seqs, f"{arr_name} 1 Line", extra)
             print_(f"lyrics: tapped timing, {len(st['1 Line'])} / {len(st['2 Line'])} cues; wrote {pro_out.name}")
         elif text:
             print_("lyrics: imported but not tapped yet (tap them in the song editor)")
@@ -117,14 +133,8 @@ def _lyric_clips(song, placements, arrangement, out: Path, quiet: bool = False) 
 
 
 def latest_song_build(folder: Path, title: str) -> Optional[Path]:
-    """The newest straight-through build of a song: "<title>.als" or the highest "<title> vN.als"."""
-    out = Path(folder) / song_import.OUTPUT_FOLDER
-    best, best_n = None, -1
-    for f in out.glob("*.als"):
-        m = re.fullmatch(re.escape(title) + r"(?: v(\d+))?\.als", f.name)
-        if m and int(m.group(1) or 0) > best_n:
-            best, best_n = f, int(m.group(1) or 0)
-    return best
+    """The song's Complete Multitracks set (or its newest older "<title> vN.als")."""
+    return find_song_build(folder, title)
 
 
 _LYRICS_TRACK = re.compile(r'<MidiTrack Id="\d+"[^>]*>.*?</MidiTrack>', re.S)
@@ -189,7 +199,7 @@ def build_song(folder: Path, template: Path, routes=None, sequence=None, arrange
         return None
     folder_out = Path(folder) / song_import.OUTPUT_FOLDER
     if out is None:
-        out = _next_version(folder_out, label)
+        out = folder_out / f"{song_set_name(song.title, arrangement)}.als"     # rebuilt in place
     elif out.exists() and not overwrite:
         raise SystemExit(f"{out} already exists (use --overwrite)")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -279,7 +289,7 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
                   dry_run=False, gap: float = service.GAP_BARS, gap_before=None, lyrics_version="1 Line",
                   propresenter_library: str = None, out: Path = None, pro_dir: Path = None) -> Path:
     """`out` and `pro_dir` put the set and its loose presentations at fixed places (the service's
-    own folder); without them the set is written to `services` as the next "name vN"."""
+    own folder); without them the set is written to `services` as "<name>.als" (replaced on each build)."""
     propresenter_library = propresenter_library or (
         Path.home() / "Documents" / "ProPresenter" / "Libraries" / "Default").as_uri()
     layout = service.lay_out(items, lambda title: find_song_folder(library, title), _overrides(routes),
@@ -300,7 +310,7 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
         return None
     if out is None:
         services.mkdir(parents=True, exist_ok=True)
-        out = _next_version(services, name)
+        out = services / f"{name}.als"
     else:
         out = Path(out)
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -317,12 +327,20 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
     candidates = [Path(ps.song.folder) / v.pro for ps in layout.songs for v in song_lyrics.load(ps.song)]
     blank_source = next((c for c in candidates
                          if any(g.name == "Blank" for g in read_presentation(c).groups)), None)
-    playlist = []
+    playlist, used = [], set()
+
+    def unique(n: str) -> str:              # a song twice in one service: "Center", "Center (2)"
+        k, i = n, 2
+        while k.lower() in used:
+            k, i = f"{n} ({i})", i + 1
+        used.add(k.lower())
+        return k
+
     for t, pos, title in layout.items:
         ps = song_at.get(t) if any(abs(t - s) < 1e-6 for s in song_at) else None
         if ps is not None:
             got = lyr.get(id(ps))
-            name = f"{ps.label}"
+            name = unique(ps.song.title)    # ProPresenter files are named after the song only
             if got and got[0].source == "tapped":
                 from . import lyric_text, pro_build
                 from .propresenter import parse_presentation
@@ -364,7 +382,7 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
                 playlist.append(pro_playlist.Item(name, f"{name}.pro", pro_write.retitle(raw[0].read_bytes(), name)))
                 print(f"  {pos}. {name}: no lyrics timing yet ({raw[0].name} as is)")
                 continue
-        name = ps.label if ps else title
+        name = unique(ps.song.title if ps else title)
         if blank_source is None:
             print(f"  {pos}. {name}: skipped (no presentation with a Blank slide to copy)")
             continue
@@ -536,7 +554,7 @@ def main(argv=None) -> None:
     i.add_argument("--sequence", help='section order, e.g. "Intro / Verse 1 / Chorus / Bridge / Ending" '
                                       "(default: the song straight through)")
     i.add_argument("--arrangement", help="arrangement name, used in the file and group name")
-    i.add_argument("--out", help='output .als (default: "<folder>/Tracks Builder/<Song> - <Arrangement> vN.als")')
+    i.add_argument("--out", help='output .als (default: "<folder>/Tracks Builder/<Song> [<Arrangement>].als")')
     i.add_argument("--dry-run", action="store_true", help="show routing and sections without writing")
     i.add_argument("--overwrite", action="store_true")
     i.set_defaults(func=cmd_import_song)
