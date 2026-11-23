@@ -34,6 +34,7 @@ from typing import Optional
 LOCK_FILE = "editing.json"
 STALE = 10 * 60          # seconds without a refresh before a lock counts as abandoned
 HEARTBEAT = 60           # how often an open editor refreshes its lock
+CHECK = 10               # how often an open editor looks at the lock (someone took over, or let go)
 
 # One id per running app (a Mac can run the app once; each editor window gets its own session).
 APP_ID = uuid.uuid4().hex[:12]

@@ -61,8 +61,8 @@ def _overrides(routes) -> dict:
         aux = aux.strip()
         if aux.lower() in ("", "none", "off"):
             overrides[stem.strip()] = None
-        elif aux in song_import.AUXES:
-            overrides[stem.strip()] = aux
+        elif song_import.canon_aux(aux):
+            overrides[stem.strip()] = song_import.canon_aux(aux)
         else:
             raise SystemExit(f"unknown aux {aux!r}; choose from: {', '.join(song_import.AUXES)}")
     return overrides

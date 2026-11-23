@@ -114,7 +114,7 @@ def clean(data: dict, song_folder: Path) -> dict:
             "name": (re.sub(r"\s+", " ", str(t.get("name") or "")).strip() or "Custom track")[:40],
             "key": str(t.get("key") or "") if re.fullmatch(r"[A-G][b#]?m?", str(t.get("key") or "")) else "",
             "in_set": bool(t.get("in_set", True)),
-            "aux": t.get("aux") if t.get("aux") in si.AUXES else None,
+            "aux": si.canon_aux(t.get("aux")),
             "pickup": pickup if pickup in PICKUPS else 0.0,
             "skip": sorted({str(x)[:80] for x in (t.get("skip") or [])}),
             "takes": takes,

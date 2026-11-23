@@ -199,10 +199,39 @@ def newest_build(folder: Path, label: str):
     return best
 
 
+def complete_name(title: str) -> str:
+    """What the song as imported (the MultiTracks download in its own order) is called."""
+    return f"{title} Complete Multitracks"
+
+
+def saved_arrangements(folder: Path) -> list:
+    """The arrangements saved with a song: [{name, sequence}]."""
+    return [{"name": a.get("name", ""), "sequence": list(a.get("sequence") or [])}
+            for a in (si.load_settings(folder).get("arrangements") or []) if isinstance(a, dict) and a.get("name")]
+
+
+def use_library_arrangements(lib: Path, raw: list, items: list, state: dict) -> None:
+    """Songs set to one of their own saved arrangements in the service editor play its
+    current section order (it may have been edited since it was picked)."""
+    from .cli import find_song_folder
+    songs = state.get("songs") or {}
+    for it, eff in zip(raw, items):
+        arr = (songs.get(it.id) or {}).get("arrangement") or {}
+        if not arr.get("library"):
+            continue
+        try:
+            f = find_song_folder(lib, it.title)
+        except LookupError:
+            continue
+        a = next((a for a in saved_arrangements(f) if a["name"] == arr.get("name")), None)
+        if a:
+            eff.sequence = a["sequence"]
+
+
 def arrangements(folder: Path, title: str) -> list:
     """The song as imported (always read only), then the arrangements saved with it."""
     saved = si.load_settings(folder).get("arrangements") or []
-    out = [{"name": folder.name, "label": "As imported", "default": True, "locked": True, "sections": None}]
+    out = [{"name": folder.name, "label": complete_name(title), "default": True, "locked": True, "sections": None}]
     out += [{"name": a.get("name", ""), "label": a.get("name", ""), "default": False,
              "locked": bool(a.get("locked")), "sections": len(a.get("sequence") or [])}
             for a in saved if isinstance(a, dict)]
@@ -682,6 +711,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
     changes = review_effects(root, refresh.diff(raw, now), raw, state) if had_plan and now is not None else []
     items, gaps = apply_state(raw, state)
     lib = root / "Library"
+    use_library_arrangements(lib, raw, items, state)
     rows, missing = [], 0
     for it, eff in zip(raw, items):
         row = {"id": it.id, "position": it.position, "kind": it.kind, "title": it.title, "song": it.is_song,
@@ -698,8 +728,10 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
                 info = folder_parts(f.name)
                 fid = rel_id(lib.resolve(), f.resolve())
                 lyrics, timed = _lyrics_state(f)
-                saved = [a.get("name") for a in (si.load_settings(f).get("arrangements") or [])]
+                mine = saved_arrangements(f)
+                saved = [a["name"] for a in mine]
                 row.update(folder=fid, library_key=info["key"], library_bpm=info["bpm"],
+                           library_arrangements=mine, complete_name=complete_name(info.get("title") or it.title),
                            files=local_files(f), lyrics=lyrics, timed=timed,
                            saved_arrangement=it.arrangement in saved,
                            transpose=service.transpose_steps(info["key"], eff.key)
@@ -752,6 +784,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
     name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
     date = p.sort_date[:10]
     items, gaps = apply_state(raw, state)
+    use_library_arrangements(root / "Library", raw, items, state)
     template = paths.template_als(root)
     if not template.exists():
         raise ValueError(f"No template at {template}")

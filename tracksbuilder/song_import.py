@@ -36,8 +36,16 @@ OUTPUT_FOLDER = "Tracks Builder"
 # Return tracks in the template, in order (Live adds the A-, B- ... prefix itself)
 AUXES = [
     "Percussion", "Drum Pad", "Bass Synth", "Lead Electric", "Rhythm Electric", "Piano",
-    "Lead Keys", "Pad Keys", "Strings", "Background Vocals", "Click", "Guide",
+    "Lead Keys", "Pad Keys", "Strings / Organ", "Background Vocals", "Click", "Guide",
 ]
+# older names still found in saved song settings
+AUX_ALIASES = {"Strings": "Strings / Organ"}
+
+
+def canon_aux(aux) -> Optional[str]:
+    """An aux name as it is now, or None if it isn't one."""
+    aux = AUX_ALIASES.get(aux, aux)
+    return aux if aux in AUXES else None
 
 # Stem name rules, first match wins. None = keep the track, don't route it.
 # "check" marks parts that are often arranged differently song to song.
@@ -53,7 +61,8 @@ RULES: List[Tuple[str, Optional[str], bool]] = [
     (r"piano|rhodes|wurli", "Piano", False),          # before "electric" (Electric Piano)
     (r"\beg\b|electric|guitar|gtr", "Lead Electric", True),
     (r"arp", "Lead Keys", True),
-    (r"string|violin|viola|cello|orch", "Strings", False),
+    (r"string|violin|viola|cello|orch", "Strings / Organ", False),
+    (r"organ|hammond", "Strings / Organ", False),         # before "keys" (Organ Keys)
     (r"bgv|vocal|vox|choir|harm|alto|tenor|soprano", "Background Vocals", False),
     (r"key|synth|pad|organ", "Pad Keys", True),
 ]
@@ -162,9 +171,15 @@ def load_settings(folder: Path) -> dict:
     """Per-song choices made in the song editor (routing, reference track)."""
     p = Path(folder) / OUTPUT_FOLDER / SETTINGS
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
+        data = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    if isinstance(data, dict):            # aux names saved before a rename read as the new name
+        if isinstance(data.get("routes"), dict):
+            data["routes"] = {k: AUX_ALIASES.get(v, v) for k, v in data["routes"].items()}
+        if isinstance(data.get("reference"), dict) and data["reference"].get("aux"):
+            data["reference"]["aux"] = AUX_ALIASES.get(data["reference"]["aux"], data["reference"]["aux"])
+    return data
 
 
 def save_settings(folder: Path, data: dict) -> Path:
@@ -178,7 +193,8 @@ def route(song: Song, overrides: Dict[str, Optional[str]] = None) -> None:
     """Aux for every stem: overrides given here, then the song's saved routing
     (song editor), then the name rules."""
     saved = load_settings(song.folder).get("routes") or {}
-    overrides = {**{k: v for k, v in saved.items() if v is None or v in AUXES}, **(overrides or {})}
+    overrides = {**{k: canon_aux(v) for k, v in saved.items() if v is None or canon_aux(v)},
+                 **{k: canon_aux(v) for k, v in (overrides or {}).items()}}
     for s in song.stems:
         if s.name in overrides:
             s.aux, s.check = overrides[s.name], False
@@ -357,6 +373,7 @@ def _into_group(body: str, group_id: int) -> str:
 
 
 def _set_sends(body: str, aux: Optional[str]) -> str:
+    aux = canon_aux(aux)
     on = AUXES.index(aux) if aux else -1
 
     def sub(m):
@@ -630,7 +647,7 @@ def reference_stem(song: Song):
         song.notes.append(f"couldn't read the reference {ref['file']}; not added to the set")
         return None
     st = Stem("Reference", path.name, frames, rate, path.stat().st_size, None)
-    aux = ref.get("aux") if ref.get("aux") in AUXES else None
+    aux = canon_aux(ref.get("aux"))
     return st, Path(ref["file"]).as_posix(), float(ref.get("offset") or 0.0), (ref.get("name") or "Reference").strip() or "Reference", aux
 
 

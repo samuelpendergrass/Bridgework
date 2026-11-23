@@ -204,7 +204,7 @@ def clean_arrangements(items, imported: str = "") -> list:
         if re.search(r'[/\\:*?"<>|]', name):
             raise ValueError(f"{name!r}: a name can't contain / \\ : * ? \" < > |")
         if imported and name.lower() == imported.lower():
-            raise ValueError(f"{name!r} is the song as imported (straight through); pick another name")
+            raise ValueError(f"{name!r} is the song as downloaded (Complete Multitracks); pick another name")
         if name.lower() in seen:
             raise ValueError(f"two arrangements are called {name!r}")
         seen.add(name.lower())
@@ -404,9 +404,12 @@ def make_handler(song_folder: Path):
             if path == "/api/lock/release":
                 locks.release(sid)
                 return self._send(200, {"ok": True})
+            if body.get("check"):           # only look: is it still mine (or free)? Nothing is written.
+                other = locks.other(sid)
+                return self._send(200, {"ok": other is None, "holder": shared.holder(other) if other else ""})
             res = locks.refresh(sid) if body.get("refresh") else locks.acquire(sid, bool(body.get("force")))
             out = {"ok": res["ok"], "holder": shared.holder(res["lock"]), "lock": res["lock"],
-                   "heartbeat": shared.HEARTBEAT}
+                   "heartbeat": shared.HEARTBEAT, "check": shared.CHECK}
             if res.get("took_over"):
                 out["took_over"] = shared.holder(res["took_over"])
             return self._send(200, out)
@@ -574,14 +577,14 @@ def make_handler(song_folder: Path):
                     return self._send(200, {"saved": True, "note": note})
                 if path == "/api/settings":
                     cur = si.load_settings(song_folder)
-                    routes = {str(k): (v if v in si.AUXES else None) for k, v in (body.get("routes") or {}).items()}
+                    routes = {str(k): si.canon_aux(v) for k, v in (body.get("routes") or {}).items()}
                     cur["routes"] = routes
                     ref = body.get("reference") or {}
                     refs = {str(f.relative_to(song_folder)) for f in references(song_folder)}
                     cur["reference"] = ({"file": ref["file"], "offset": float(ref.get("offset") or 0),
                                          "in_set": bool(ref.get("in_set", True)),
                                          "name": str(ref.get("name") or "Reference")[:60],
-                                         "aux": ref.get("aux") if ref.get("aux") in si.AUXES else None,
+                                         "aux": si.canon_aux(ref.get("aux")),
                                          "key": ref["key"] if re.fullmatch(r"[A-G][b#]?m?", str(ref.get("key") or "")) else None}
                                         if ref.get("file") in refs else {})
                     si.save_settings(song_folder, cur)
@@ -1067,21 +1070,38 @@ const fmt=b=>{if(b==null)return"—";const n=S.numerator||4,bar=Math.floor(b/n)+
 function beatsNow(){if(!playing)return posBeats;const t=playing.offset+(AC.currentTime-playing.at)-(AC.outputLatency||0);return Math.max(0,t*S.bpm/60)}
 // Stems are summed into one buffer as they load (32 stems would not fit in memory
 // one by one); the reference recording stays separate so it can be offset.
-async function decode(f){const r=await fetch("audio?file="+encodeURIComponent(f));return AC.decodeAudioData(await r.arrayBuffer())}
+// Every file gets a minute: one that's missing, unreadable or stuck (Google Drive still
+// fetching it) is skipped with a note, and playback goes on without it.
+const LOAD_TIMEOUT=60000;
+const stemName=f=>f.replace(/^ref:(Tracks Builder\/Reference\/)?/,"").replace(/^custom:/,"").split("/").pop().replace(/\.(wav|aiff?|mp3|m4a|flac)$/i,"");
+async function decode(f){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),LOAD_TIMEOUT);let x;
+ try{const r=await fetch("audio?file="+encodeURIComponent(f),{signal:ac.signal});
+  if(!r.ok){let m="";try{m=(await r.json()).error}catch(e){}throw new Error(r.status===404?"file not found":m||"error "+r.status)}
+  x=await r.arrayBuffer()}
+ catch(e){throw e.name==="AbortError"?new Error("didn't load within a minute (still downloading from Google Drive?)"):e}
+ finally{clearTimeout(t)}
+ try{return await AC.decodeAudioData(x)}catch(e){throw new Error("not an audio file the browser can read")}}
+// where loading progress and problems show: the tab's own status line
+function loadStatus(t){const el=["tapstatus","ctstatus","status"].map(i=>document.getElementById(i)).find(Boolean);if(el)el.textContent=t}
+let stemFails=[];
 // one load at a time: pressing Play again while the stems load must not start a second copy
 let loadP=null,starting=false,playGen=0;
 function loadAudio(){if(!loadP)loadP=loadAudioNow().finally(()=>{loadP=null});return loadP}
 async function loadAudioNow(){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
  if(!out){const comp=AC.createDynamicsCompressor();comp.threshold.value=-6;comp.ratio.value=8;out=AC.createGain();out.connect(comp);comp.connect(AC.destination)}
  if(AC.state==="suspended")AC.resume();
- const st=document.getElementById("tapstatus")||{};const stems=chosen.filter(f=>!f.startsWith("ref:")).sort();const key=stems.join("|");
- if(key!==mixKey){mix=null;mixKey="";let n=0;
-  for(const f of stems){n++;st.textContent=`Loading stems ${n} of ${stems.length}…`;const buf=await decode(f);
+ const stems=chosen.filter(f=>!f.startsWith("ref:")).sort();const key=stems.join("|");
+ if(key!==mixKey){mix=null;mixKey="";stemFails=[];let n=0;
+  for(const f of stems){n++;loadStatus(`Loading stems ${n} of ${stems.length}: ${stemName(f)}…`);let buf;
+   try{buf=await decode(f)}catch(e){stemFails.push(stemName(f)+" ("+e.message+")");continue}
    if(!mix)mix=AC.createBuffer(2,buf.length,buf.sampleRate);
    for(let c=0;c<2;c++){const src=buf.getChannelData(Math.min(c,buf.numberOfChannels-1)),dst=mix.getChannelData(c);const L=Math.min(src.length,dst.length);for(let i=0;i<L;i++)dst[i]+=src[i]}}
   mixKey=key}
- for(const f of chosen.filter(f=>f.startsWith("ref:")))if(!refBuf[f]){st.textContent="Loading the reference…";refBuf[f]=await getBuf(f)}
- out.gain.value=stems.length>1?Math.min(1,1.6/Math.sqrt(stems.length)):1;st.textContent=""}
+ const fails=[...stemFails];
+ for(const f of chosen.filter(f=>f.startsWith("ref:")))if(!refBuf[f]){loadStatus("Loading the reference: "+stemName(f)+"…");
+  try{refBuf[f]=await getBuf(f)}catch(e){fails.push("the reference "+stemName(f)+" ("+e.message+")")}}
+ out.gain.value=stems.length>1?Math.min(1,1.6/Math.sqrt(stems.length)):1;
+ loadStatus(fails.length?"Playing without "+fails.join(", ")+". Reload the song to try again.":"")}
 // play from fromBeats; with clickTo, count in (a click a beat) through the last bar before it
 async function play(fromBeats,clickTo){stop();const my=++playGen;starting=true;refreshTaps();
  try{await loadAudio()}finally{if(my===playGen)starting=false}
@@ -1476,8 +1496,11 @@ function stopSolo(){if(soloPlay){scrubBeats=stemTime();soloPlay.srcs.forEach(x=>
 async function playStems(files,offsets){stopSolo();if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
  const st=document.getElementById("status");const bufs=[];
  if(AC.state==="suspended")AC.resume();
- for(const f of files){if(!soloBuf[f])st.textContent="Loading "+f.replace(/^ref:(Tracks Builder\/Reference\/)?/,"")+"…";bufs.push(await getBuf(f))}
- st.textContent=settingsDirty?"Unsaved changes":"";
+ const fails=[],offs=[];let n=0;
+ for(const [i,f] of files.entries()){n++;if(!soloBuf[f])st.textContent=`Loading ${files.length>1?n+" of "+files.length+": ":""}${stemName(f)}…`;
+  try{bufs.push(await getBuf(f));offs.push(offsets[i])}catch(e){fails.push(stemName(f)+" ("+e.message+")")}}
+ offsets=offs;
+ st.textContent=fails.length?"Playing without "+fails.join(", "):settingsDirty?"Unsaved changes":"";
  const off=scrubBeats*60/S.bpm,at=AC.currentTime+0.05;
  const srcs=bufs.map((b,i)=>{const x=AC.createBufferSource();x.buffer=b;x.connect(AC.destination);const o=off+(offsets[i]||0);if(o>=0)x.start(at,o);else x.start(at-o,0);return x});
  soloPlay={srcs,at,offset:off};if(tab==="stems")updateSoloButtons();stemTick()}
@@ -1489,7 +1512,7 @@ function refChoice(){return S.settings.reference||{}}
 const IN_SET=/\.(wav|aiff?)$/i;
 let lastBuild=null, refZoom="start", bufP={};
 function getBuf(f){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
- if(!bufP[f])bufP[f]=fetch("audio?file="+encodeURIComponent(f)).then(r=>{if(!r.ok)throw new Error("can't load "+f);return r.arrayBuffer()}).then(x=>AC.decodeAudioData(x)).then(b=>soloBuf[f]=b);
+ if(!bufP[f])bufP[f]=decode(f).then(b=>soloBuf[f]=b,e=>{delete bufP[f];throw e});   // a failure can be tried again later
  return bufP[f]}
 function guideStem(){return S.stems.find(s=>!s.reference&&/guide/i.test(s.name))}
 function refLabel(){return (refChoice().name||"Reference").trim()||"Reference"}
@@ -1789,7 +1812,7 @@ function drawArrange(m){arrInit();arrRelayout();
  const side=$("div",{class:"card arrside"},$("div",{class:"cardhead"},$("h3",{text:"Arrangements"})));
  const list=$("div",{class:"arrlist"});
  allArrs().forEach((a,i)=>list.append($("div",{class:"arritem"+(i===arrSel?" on":""),onclick:()=>{if(i===arrSel)return;arrSel=i;setSel([]);arrBuild=null;draw()}},
-  $("span",{text:(isRO(a)?"🔒 ":"")+a.name}),$("small",{text:a.default?"as imported":a.sequence.length+" sections"}))));
+  $("span",{text:(isRO(a)?"🔒 ":"")+(a.default?S.title+" Complete Multitracks":a.name),title:a.default?a.name:""}),$("small",{text:a.default?"the whole song, as downloaded":a.sequence.length+" sections"}))));
  list.append($("button",{class:"addarr",onclick:()=>addArr({name:uniqueName("New arrangement"),sequence:[],locked:false})},"+ New custom arrangement"));
  side.append(list,$("h4",{text:"Planning Center"}));
  const pcl=$("div",{class:"arrlist"});
@@ -2090,7 +2113,7 @@ if(["stems","lyrics","custom","arrange"].includes(QS.get("tab")))tab=QS.get("tab
 // Every request carries this window's session. The server says who holds the song (423 when it's
 // someone else) and refuses a save when the file changed since this window loaded it (409).
 const SID=(self.crypto&&crypto.randomUUID)?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36);
-let REVS=null, LOCK={mine:false,holder:"",conflict:false}, lockT=null;
+let REVS=null, LOCK={mine:false,holder:"",conflict:false}, lockT=null, lockC=null;
 const _fetch=window.fetch.bind(window);
 window.fetch=async(u,o={})=>{const url=String(u);if(!url.startsWith("api/"))return _fetch(u,o);
  const hd=new Headers(o.headers||{});hd.set("X-Editor-Session",SID);if(REVS)hd.set("X-Revs",JSON.stringify(REVS));
@@ -2106,7 +2129,12 @@ function lockBar(){const b=document.getElementById("lockbar");b.innerHTML="";b.c
 async function lockAsk(body){try{const r=await fetch("api/lock",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});
   return await r.json()}catch(e){return null}}
 async function lockStart(){const j=await lockAsk({});if(!j)return;LOCK.mine=j.ok;LOCK.holder=j.ok?"":j.holder;lockBar();
- clearInterval(lockT);lockT=setInterval(lockBeat,(j.heartbeat||60)*1000)}
+ clearInterval(lockT);lockT=setInterval(lockBeat,(j.heartbeat||60)*1000);
+ clearInterval(lockC);lockC=setInterval(lockCheck,(j.check||10)*1000)}
+// between heartbeats, look (without writing) so a takeover or a release shows within seconds
+async function lockCheck(){if(document.hidden)return;const j=await lockAsk({check:true});if(!j)return;
+ if(LOCK.mine&&!j.ok){LOCK.lost=true;LOCK.mine=false;LOCK.holder=j.holder;lockBar()}
+ else if(!LOCK.mine&&j.ok)lockBeat()}
 async function lockBeat(){const was=LOCK.mine,j=await lockAsk({refresh:true});if(!j)return;
  if(j.ok&&!was){LOCK.mine=true;LOCK.holder="";LOCK.lost=false;lockBar();load();return}   // they're done: it's yours now, with their latest
  if(!j.ok){LOCK.lost=LOCK.lost||was;LOCK.mine=false;LOCK.holder=j.holder;lockBar()}}

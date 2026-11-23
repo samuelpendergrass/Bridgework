@@ -364,7 +364,14 @@ async function loadLibrary(quiet){let n=null;try{n=await api("/api/library");lib
 function schedulePoll(){clearTimeout(pollT);if(!L)return;const busy=L.songs.some(s=>s.downloading||s.importing),waiting=L.songs.some(s=>s.files.online);
  if(busy||waiting)pollT=setTimeout(()=>{if(document.hidden||view==="settings")schedulePoll();else loadLibrary(true)},busy?1500:4000)}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&picked.size&&view==="library"&&!document.querySelector(".scrim")){picked.clear();render()}});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&L)loadLibrary(true)});
+// Look at the Drive again when the window comes back (songs may have been added in Finder meanwhile),
+// or when Rescan is clicked: the library, the saved services and the open service's readiness.
+let lastScan=0;
+function rescan(force){const now=Date.now();if(!force&&now-lastScan<3000)return;lastScan=now;
+ if(L||force)loadLibrary(!force);loadSaved();if(view==="services"&&SV.P&&!SV.saving)loadPlanQuiet();if(force)toast("Looked at the Library and Services folders again")}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)rescan()});
+window.addEventListener("focus",()=>rescan());
+const rescanBtn=()=>h("button",{class:"btn",title:"Look at the Library and Services folders again (also happens when you come back to this window)",onclick:()=>rescan(true)},svg(ICON.refresh,16),"Rescan");
 function keepFocus(fn){const a=document.activeElement,id=a&&a.id,ss=a&&a.selectionStart,se=a&&a.selectionEnd;fn();
  if(id){const n=document.getElementById(id);if(n&&n!==a){n.focus();try{if(ss!=null)n.setSelectionRange(ss,se)}catch(e){}}}}
 function dlInfo(d){const pct=d.total_bytes?Math.floor(d.done_bytes/d.total_bytes*100):0;
@@ -420,6 +427,7 @@ function libraryView(){
  const search=h("input",{class:"search",id:"search",placeholder:"Search title, artist, key…",value:q,oninput:e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById("search");n.focus();n.setSelectionRange(p,p)}});
  const center=h("main",{class:"center"},
   h("div",{class:"titlebar"},h("h1",{text:foldName(fold)}),h("span",{class:"dim",text:list.length+" song"+(list.length===1?"":"s")}),h("div",{class:"grow"}),
+   rescanBtn(),
    h("label",{for:"search",class:"sr"},"Search songs"),search,
    h("label",{for:"showf",class:"sr"},"Show"),h("select",{id:"showf",class:"search",style:"width:auto",onchange:e=>{filt=e.target.value;render()}},...FILTERS.map(([k,l])=>h("option",{value:k,selected:filt===k,text:l}))),
    online.length?h("button",{class:"btn",onclick:()=>startDownload(online.map(s=>s.folder))},"Download all ("+online.length+")"):"",
@@ -461,13 +469,14 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
  const stat=(l,v,c)=>h("div",{class:"card",style:"flex:1;min-width:150px"},h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:l}),h("div",{class:"big "+(c||""),style:"font-size:20px;font-weight:600",text:v})));
  return h("main",{class:"center"},
   h("div",{class:"titlebar"},h("h1",{text:x.dates}),h("span",{class:"dim",text:x.service_type}),h("div",{class:"grow"}),
+   rescanBtn(),
    h("button",{class:"btn",onclick:()=>reveal({sub:"Services"})},"Show in Finder"),
    h("button",{class:"btn primary",onclick:()=>openService(x.service_type_id,x.plan_id)},"Open in Service editor")),
   h("div",{style:"display:flex;gap:12px;flex-wrap:wrap"},stat("Songs",String(x.songs)),stat("Ready to build",ready+" of "+x.songs,ready===x.songs?"green":"amber"),
    stat("Last saved",x.saved_at?when(x.saved_at)+(x.saved_by?" · "+x.saved_by:""):"Not edited yet"),stat("Live set",x.built?"Built "+when(x.built):"Not built yet",x.built?"green":"amber")),
   h("section",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"Songs in this service"})),
    h("div",{class:"cardbody"},...(x.song_list.length?x.song_list.map(s=>h("div",{class:"poprow"},h("span",{class:s.in_library?"green":"amber",text:s.in_library?"●":"▲"}),
-    h("span",{class:"grow",text:s.title}),h("span",{class:"dim",text:[s.arrangement||"Straight through",s.key].filter(Boolean).join(" · ")}),
+    h("span",{class:"grow",text:s.title}),h("span",{class:"dim",text:[s.arrangement==="Straight through"||!s.arrangement?s.title+" Complete Multitracks":s.arrangement,s.key].filter(Boolean).join(" · ")}),
     s.in_library?"":h("span",{class:"amber",text:"not in the library"}))):[h("span",{class:"dim",text:"No songs in this plan."})]))),
   h("section",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"History"})),
    h("div",{class:"cardbody"},...(x.history.length?x.history.map(e=>h("div",{class:"poprow"},h("span",{class:"dim mono",style:"min-width:130px",text:when(e.at)}),h("span",{style:"min-width:60px",text:e.who}),h("span",{class:"grow",text:e.what}))):[h("span",{class:"dim",text:"Nothing yet. Builds and Planning Center changes are logged here."})]))))}
@@ -538,7 +547,7 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
  s.arrangements.forEach((x,i)=>{const ro=x.locked;
   arrs.append(h("div",{class:"arr"+(ro?" ro":"")+(i===selArr?" on":""),role:"button",tabindex:"0","aria-pressed":i===selArr?"true":"false",onclick:()=>{selArr=i;render()},onkeydown:e=>{if(e.key==="Enter"){selArr=i;render()}}},
    h("div",{style:"flex:1;min-width:0"},h("div",{class:"nm"},h("span",{text:x.label,title:x.default?x.name:x.label}),ro?h("span",{class:"amber",title:"Read only",style:"display:inline-flex"},svg(ICON.lock,13)):""),
-    h("div",{class:"meta",text:(x.default?"Straight through":x.sections+" section"+(x.sections===1?"":"s"))+" · "+(x.build?"built":"not built yet")+(ro?" · read only":"")})),
+    h("div",{class:"meta",text:(x.default?"The whole song, as downloaded":x.sections+" section"+(x.sections===1?"":"s"))+" · "+(x.build?"built":"not built yet")+(ro?" · read only":"")})),
    x.default?"":h("button",{class:"lockb"+(ro?" on":""),"aria-pressed":ro?"true":"false",title:ro?"Allow editing "+x.label:"Make "+x.label+" read only","aria-label":ro?"Allow editing "+x.label:"Make "+x.label+" read only",
     onclick:e=>{e.stopPropagation();setLock(s,x,!ro)}},svg(ro?ICON.lock:ICON.unlock,16)),
    ro?h("button",{class:"btn small warn",title:"Make an editable copy",onclick:e=>{e.stopPropagation();duplicate(s,x)}},"Duplicate"):
@@ -761,7 +770,7 @@ function serviceRail(P){const ol=h("ol",{class:"rail"});
   const s=svStateRow(r),on=SV.sel==="r"+i;
   ol.append(h("li",{},h("button",{class:"railrow"+(on?" on":""),"aria-current":on?"true":null,onclick:()=>{SV.sel="r"+i;render()}},
    h("span",{class:"ri "+s.cls,text:s.icon}),
-   h("span",{class:"rt"},h("span",{class:"t1",text:r.title}),h("span",{class:"t2",text:r.song?[r.arrangement||"Straight through",r.key].filter(Boolean).join(" · "):r.kind[0].toUpperCase()+r.kind.slice(1)})),
+   h("span",{class:"rt"},h("span",{class:"t1",text:r.title}),h("span",{class:"t2",text:r.song?[r.arrangement==="Straight through"||!r.arrangement?(r.complete_name||r.title+" Complete Multitracks"):r.arrangement,r.key].filter(Boolean).join(" · "):r.kind[0].toUpperCase()+r.kind.slice(1)})),
    h("span",{class:"mono rl",text:svLength(r)}))))});
  return h("aside",{class:"svrail","aria-label":"Service order"},h("section",{class:"card"},
   h("div",{class:"cardhead"},h("h3",{text:"Service order"}),h("span",{class:"dim",style:"font-size:12px",text:P.items.filter(r=>r.kind!=="header").length+" items · "+P.items.filter(r=>r.song).length+" songs"})),ol,
@@ -894,12 +903,15 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  const setSong=(fn)=>svEdit(S=>{const o=S.songs[r.id]=S.songs[r.id]||{};fn(o);if(!Object.keys(o).length)delete S.songs[r.id]},true);
  const edited=Object.keys(s).length>0;
  c.append(head("Song",r.title,r.folder?(edited?"Changed here":""):"Not in the library",r.folder?"bluep":"amberp"));
- // arrangement choices: Planning Center's arrangements for this song
+ // arrangement choices: Planning Center's arrangements for this song, the ones saved with the song in the library, then the whole song
  const A=SV.arrs[r.song_id];if(r.song_id&&A===undefined){SV.arrs[r.song_id]=null;api("/api/pc/arrangements?song="+enc(r.song_id)).then(x=>{SV.arrs[r.song_id]=x.arrangements;render()}).catch(()=>{SV.arrs[r.song_id]=[]})}
- const cur=s.arrangement?s.arrangement.name:r.pc.arrangement;
- const arrOpts=[{name:r.pc.arrangement,sequence:null,pcSel:true}].concat((A||[]).filter(a=>a.name!==r.pc.arrangement)).concat([{name:"Straight through",sequence:[]}]);
- const arrSel=h("select",{class:"in wide",onchange:e=>{const a=arrOpts[+e.target.value];setSong(o=>{if(a.pcSel)delete o.arrangement;else o.arrangement={name:a.name,sequence:a.sequence||[]}})}},
-  ...arrOpts.map((a,k)=>h("option",{value:k,selected:a.pcSel?!s.arrangement:s.arrangement&&s.arrangement.name===a.name,text:(a.name||"(no name)")+(a.pcSel?" · Planning Center":a.sequence&&a.sequence.length?" · "+a.sequence.length+" sections":"")})));
+ const whole=r.complete_name||(r.title+" Complete Multitracks");
+ const arrOpts=[{name:r.pc.arrangement,sequence:null,pcSel:true}].concat((A||[]).filter(a=>a.name!==r.pc.arrangement))
+  .concat((r.library_arrangements||[]).map(a=>({name:a.name,sequence:a.sequence,library:true})))
+  .concat(r.folder?[{name:whole,sequence:[],whole:true}]:[]);
+ const O=s.arrangement,isCur=a=>a.pcSel?!O:!!O&&(a.whole?!O.library&&(O.name===whole||O.name==="Straight through"):O.name===a.name&&!!O.library===!!a.library);   // older services saved the whole song as "Straight through"
+ const arrSel=h("select",{class:"in wide",onchange:e=>{const a=arrOpts[+e.target.value];setSong(o=>{if(a.pcSel)delete o.arrangement;else o.arrangement=Object.assign({name:a.name,sequence:a.sequence||[]},a.library?{library:true}:{})})}},
+  ...arrOpts.map((a,k)=>h("option",{value:k,selected:isCur(a),text:(a.name||"(no name)")+(a.pcSel?" · Planning Center":a.library?" · Library"+(a.sequence.length?", "+a.sequence.length+" sections":""):a.whole?"":a.sequence&&a.sequence.length?" · "+a.sequence.length+" sections":"")})));
  const pk=r.pc.key,keySel=h("select",{class:"in mono",onchange:e=>{const v=e.target.value;setSong(o=>{if(v===pk||!v)delete o.key;else o.key=v})}},
   ...(KEYS.includes(pk)||!pk?[]:[h("option",{value:pk,selected:!s.key,text:pk+" · Planning Center"})]),
   ...KEYS.map(k=>h("option",{value:k,selected:(s.key||pk||r.library_key)===k,text:k+(k===pk?" · Planning Center":k===r.library_key?" · MultiTracks":"")})));
@@ -907,7 +919,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
   onchange:e=>{const v=parseFloat(e.target.value);setSong(o=>{if(!v||Math.abs(v-(lib||0))<0.01)delete o.bpm;else o.bpm=v})}});
  const pct=s.bpm&&lib?(s.bpm-lib)/lib*100:0;
  c.append(h("div",{class:"igrid"},
-  field("Arrangement",arrSel,h("span",{class:"note",text:(r.sequence&&r.sequence.length?r.sequence.length+" sections":"Straight through")+(s.arrangement?" · changed here, Planning Center has "+r.pc.arrangement:"")})),
+  field("Arrangement",arrSel,h("span",{class:"note",text:(r.sequence&&r.sequence.length?r.sequence.length+" sections":"The whole song, as downloaded")+(s.arrangement?" · changed here, Planning Center has "+r.pc.arrangement:"")})),
   field("Key",keySel,h("span",{class:"note",text:r.folder?(r.transpose?"Transposed "+(r.transpose>0?"+":"−")+Math.abs(r.transpose)+" from the library key ("+r.library_key+")":"Library key "+r.library_key)+(s.key?" · Planning Center has "+(pk||"no key"):""):""})),
   field("BPM",h("span",{class:"optrow"},bpmIn,r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01&&Math.abs((s.bpm||lib)-r.bpm)>0.01?h("button",{class:"btn small",onclick:()=>setSong(o=>{o.bpm=r.bpm})},"Use Planning Center's "+fmtBpm(r.bpm)):""),
    h("span",{class:"note"+(Math.abs(pct)>8?" amber":""),text:s.bpm?(pct>0?"+":"")+pct.toFixed(1)+"% from the MultiTracks "+fmtBpm(lib)+(Math.abs(pct)>8?" · may sound stretched":""):"MultiTracks tempo"+(r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01?" · Planning Center says "+fmtBpm(r.bpm):"")})),
