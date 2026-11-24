@@ -201,6 +201,7 @@ button.cell{cursor:pointer}
 button.cell:hover{filter:brightness(1.15)}
 .cell.item{background:#3A3F49;color:var(--text)}
 .cell.gap{background:#1F2228;color:var(--faint);justify-content:center}
+.cell.arrow{color:#8FB6E0;font-size:14px}
 .cell.stop{background:#6B1F1F;color:#FFD6D6;justify-content:center}
 .cell.tempo{background:#2A2F38;color:#F2D29B}
 .cell.plain{background:#2F3540;color:var(--soft);font-weight:500}
@@ -864,7 +865,7 @@ function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-
  const segs=pv.segments||[];let k=0;segs.forEach(s=>{if(s.kind==="song")s.col=SONGCOL[k++%SONGCOL.length]});
  const R=s=>P.items[s.row];
  const W=s=>s.kind==="song"?Math.max(12,s.end-s.start):18;
- const tAfter=i=>T.find(x=>x.i===i), GW=(s,i)=>{const n=segs[i+1];return 4+Math.max(0,Math.min(8,(n?n.start:(s.stop||s.end))-s.end))};
+ const tAfter=i=>T.find(x=>x.i===i), GW=(s,i)=>{const n=segs[i+1];return 9+Math.max(0,Math.min(8,(n?n.start:(s.stop||s.end))-s.end))};
  // song index and LTC hours
  const cdIdx=segs.findIndex(s=>s.kind!=="song"&&/count\s*down/i.test(R(s).title));
  let hr=cdIdx>=0?1:0;const hour={};let lastSong=-1;segs.forEach((s,i)=>{if(s.kind==="song"){hr++;hour[i]=hr;lastSong=i}});
@@ -881,7 +882,7 @@ function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-
  const folder=(id,name,segFn)=>{const open=!SV.closed[id];lane(name,row(segFn||(s=>div(W(s),"","","fold")),t=>div(GW(t.a,t.i),"","","fold")),{toggle:()=>{SV.closed[id]=open;render()},open});return open};
  const songCell=(s,label,cls,style)=>s.kind==="song"?btn(W(s),"r"+s.row,label,cls,style,R(s).title):div(W(s),"");
  lane("Locators",row(s=>{const r=R(s),key=keyOf(r);return btn(W(s),"r"+s.row,r.title+(key?" · "+key:""),s.kind==="song"?"song":"item",s.kind==="song"?"background:"+s.col[0]+";color:"+s.col[1]:"",r.title+(key?" in "+key:""))},
-  (t,w)=>btn(w,"t"+t.key,t.stop?"■":"·",t.stop?"stop":"gap","",tTitle(t))),{head:true});
+  (t,w)=>{const paused=t.a.stop!=null;return btn(w,"t"+t.key,paused?"■":"→",paused?"stop":"gap arrow",paused?"":"",tTitle(t)+(paused?" · pauses here":" · plays straight through"))}),{head:true});
  lane("Tempo (BPM)",row(s=>songCell(s,fmtBpm(s.bpm)+(R(s).bpm_override?" *":""),"tempo"),(t,w)=>btn(w,"t"+t.key,t.b&&t.b.kind==="song"?"→":"","tcell","",tTitle(t))));
  if(folder("prod","Production")){
   const first=segs.findIndex(x=>x.kind==="song"),from=cdIdx>=0?cdIdx:first,ltcOn=i=>from>=0&&i>=from&&i<=lastSong;
@@ -1023,8 +1024,8 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
   if(T.both){r1.append(stepper("Gap",T.t.gap!=null?"set here":"default",fmtBars(T.gap),()=>tEdit(T.key,t=>{t.gap=Math.max(-4,Math.round(((t.gap!=null?t.gap:defGap())-step)*8)/8)},true),()=>tEdit(T.key,t=>{t.gap=Math.min(16,Math.round(((t.gap!=null?t.gap:defGap())+step)*8)/8)},true)),steps);
    if(T.t.gap!=null)r1.append(h("button",{class:"btn small",onclick:()=>tEdit(T.key,t=>{delete t.gap},true)},"Use default ("+fmtBars(defGap())+")"));
    r1.append(h("span",{class:"vsep"}));
-   if(T.header)r1.append(h("span",{class:"dim",text:"■ STOP · a Planning Center header comes between these songs"}));
-   else r1.append(h("button",{class:"btn small "+(T.stop?"stopon":"stopoff"),"aria-pressed":T.stop?"true":"false",onclick:()=>tEdit(T.key,t=>{if(t.stop)delete t.stop;else t.stop=true},true)},"■ "+(T.stop?"Stop marker on":"Make this a stop")))}
+   if(T.header)r1.append(h("span",{class:"dim",text:"■ Pause · a Planning Center header comes between these songs"}));
+   else r1.append(h("button",{class:"btn small "+(T.stop?"stopon":"stopoff"),"aria-pressed":T.stop?"true":"false",onclick:()=>tEdit(T.key,t=>{if(t.stop)delete t.stop;else t.stop=true},true)},"■ "+(T.stop?"Pause on":"Make this a pause")))}
   else if(T.ig){const bpm=T.b.bpm||120,cw=Math.ceil(180*bpm/60/4);
    r1.append(stepper("Gap",T.t.gap!=null?"set here":"as built",fmtBars(T.igap),()=>tEdit(T.key,t=>{t.gap=Math.max(0,Math.round(((t.gap!=null?t.gap:T.igap)-step)*8)/8)},true),()=>tEdit(T.key,t=>{t.gap=Math.min(200,Math.round(((t.gap!=null?t.gap:T.igap)+step)*8)/8)},true)),steps,
     h("button",{class:"btn small"+(Math.abs(T.igap-cw)<=1?" on":""),"aria-pressed":Math.abs(T.igap-cw)<=1?"true":"false",title:"About 3 minutes at "+Math.round(bpm)+" bpm",onclick:()=>tEdit(T.key,t=>{t.gap=cw},true)},"Call to worship · 3:00"),
@@ -1032,7 +1033,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
    if(T.t.gap!=null)r1.append(h("button",{class:"btn small",onclick:()=>tEdit(T.key,t=>{delete t.gap},true)},"Use default"));
    r1.append(h("span",{class:"dim",text:"Space between the end of "+T.ra.title+" and "+T.rb.title+" (the pad can run through it)"}))}
   else if(T.isOp&&T.opn.via)r1.append(h("span",{class:"dim",text:"Planning Center lists a call to worship, so the pad runs through it into "+T.opn.song_key+"'s song, whatever the default says. Its length is the item's; set a different gap on the transition after it."}));
-  else r1.append(h("span",{class:"dim",text:T.a.kind==="song"?"■ The set stops after "+T.ra.title+" rings out ("+(T.rb?"the next item isn't a song":"it's the last song")+")":"Starts at "+T.rb.title+"'s locator after the item's STOP"}));
+  else r1.append(h("span",{class:"dim",text:T.a.kind==="song"?"■ The set pauses after "+T.ra.title+" rings out ("+(T.rb?"the next item isn't a song":"it's the last song")+")":"Starts at "+T.rb.title+"'s locator after the item's pause"}));
   c.append(r1);
   const pad=T.pad,pb=h("div",{class:"padbox"});
   if(pad){const nextSong=T.b&&T.b.kind==="song",prevSong=T.a.kind==="song",noOverlap=T.kc;
@@ -1081,7 +1082,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  const segs=(P.preview&&P.preview.segments)||[],seg=segs.find(s=>s.row===i);
  if(!r.song){c.append(head(r.kind==="header"?"Header":"Item",r.title));
   c.append(h("div",{class:"igrid"},field("In Planning Center",h("span",{class:"mono big",text:r.length?fmtLen(r.length):"—"}),h("span",{class:"note",text:"Item length"})),
-   field("In the Live set",h("span",{class:"big",text:r.kind==="header"?"No locator":r.countdown?"Countdown, as long as its longest video":"Locator, 4 bars, then STOP"}),h("span",{class:"note",text:r.kind==="header"?"The set stops before the next song":seg?"Bar "+fmtBpm(seg.start):""}))));
+   field("In the Live set",h("span",{class:"big",text:r.kind==="header"?"No locator":r.countdown?"Countdown, as long as its longest video":"Locator, 4 bars, then a pause"}),h("span",{class:"note",text:r.kind==="header"?"The set pauses before the next song":seg?"Bar "+fmtBpm(seg.start):""}))));
   if(r.kind!=="header")c.append(itemPadBox(P,i,r,seg,stepper,steps));
   if(r.countdown)c.append(openingBox(P,r));
   if(r.kind!=="header"){const mine=svState().production.countdown===r.id,other=P.items.find(x=>x.countdown&&x!==r);
