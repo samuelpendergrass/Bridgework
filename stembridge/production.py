@@ -604,7 +604,8 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
     prod = (state or {}).get("production") or {}
     vp = prod.get("video_pitch") if isinstance(prod.get("video_pitch"), dict) else {}
     vids = [dict(v, file=chosen(prod.get("videos"), v["name"], v["file"]) or None,
-                 pitch=bool(vp[v["name"]]) if v["name"] in vp else bool(v.get("pitch")))
+                 pitch=bool(vp[v["name"]]) if v["name"] in vp else bool(v.get("pitch")),
+                 fade=bool((prod.get("video_fade") or {}).get(v["name"])) if isinstance(prod.get("video_fade"), dict) else False)
             for v in video_tracks(settings, tinfo)]
     trigs = [dict(t, file=chosen(prod.get("trigger_files"), t["name"], t["file"]) or None)
              for t in trigger_tracks(settings, tinfo)]

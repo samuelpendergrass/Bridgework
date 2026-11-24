@@ -60,6 +60,7 @@ class PlanItem:
     stop_before: bool = False        # a STOP between the song before and this one
     folder: Optional[Path] = None    # the song folder, when the service picked one of several versions
     id: str = ""                     # Planning Center item id (transitions are keyed by these)
+    gap_after: Optional[float] = None    # bars of space after a non-song item before the next song (set by hand)
 
 
 @dataclass
@@ -203,6 +204,9 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             if not runs_on:
                 pauses.append(t + bars * BAR)
             segments.append(Segment(it, t, t + bars * BAR, stop=None if runs_on else t + bars * BAR))
+            if it.gap_after is not None:
+                t += (bars + max(0.0, it.gap_after)) * BAR          # chosen by hand: replaces the usual bar and any hold
+                continue
             t += (bars + 1) * BAR
             if item_extra.get(it.id):
                 t += int(-(-item_extra[it.id] * (songs[-1].bpm if songs else first_bpm) / 60 // BAR)) * BAR
@@ -671,10 +675,10 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
                                      f"\"Countdown - D.wav\", or set it in the countdown's inspector), so it isn't matched "
                                      f"and the pad overlaps as if the keys agreed.")
                     steps = fl["applied"] if fl else 0
-                    # the countdown crossfades into the pad: where the pad comes in under the video's
-                    # tail the video fades out over it (a key change has no overlap, so no fade)
+                    # off unless asked for on that video (the video usually fades itself): where the pad
+                    # comes in under its tail it fades out over it
                     fade = 0.0
-                    if opening:
+                    if opening and v.get("fade"):
                         tr = (plan.transitions or {}).get(opening["key"]) or {}
                         pd = tr.get("pad") if "pad" in tr else opening["pad"]
                         if pd and float(pd.get("in") or 0) < 0:
