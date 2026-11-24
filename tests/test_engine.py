@@ -1541,7 +1541,7 @@ def test_pasted_songselect_text_links_itself():
     assert [(b.name, b.lines) for b in blocks] == [("VERSE 1", ["a", "b"]), ("CHORUS 1", ["c", "d"]),
                                                     ("VERSE 2", ["e", "f"]), ("BRIDGE", ["g"]), ("ENDING", ["h"])]
     t = lt.import_blocks(song, blocks, "x", True)
-    got = {names[int(k) - 2]: v for k, v in t.mapping.items() if int(k) > 1}
+    got = {names[int(k) - 1]: v for k, v in t.mapping.items() if int(k) > 0}
     assert got["Chorus"] == "CHORUS 1" and got["Verse 2"] == "VERSE 2" and got["Ending"] == "ENDING"
     assert got["Refrain"] is None and got["Tag"] is None              # not in the text: left without lyrics
     assert "No lyrics yet: Refrain, Tag." in lt.link_report(song, t)
