@@ -331,6 +331,10 @@ class Placement:
     guide: Optional[Tuple[float, float]] = None   # play the Guide of this part of the song here instead of the audio's own
     lyric_src: Optional[int] = None   # whose lyrics play here: None = the audio's own section, -1 = none, else a section index
     fade: float = 0.0   # beats the stems fade out over at the end of this part (0 = none); Click and Guide never fade
+    fade_in: float = 0.0   # beats the stems fade in over at its start
+    guide_off: bool = False   # no Guide cue under this part (chosen by hand)
+    pre: float = 0.0    # a pre-fade: the stems start this many beats early (the song's audio before the section),
+                        # fading in so they're full on the part's downbeat; they replace the end of what came before
 
     @property
     def dst_end(self) -> float:
@@ -377,7 +381,36 @@ def is_vocal(name: str) -> bool:
 
 
 def unfaded(p: Placement) -> Placement:
-    return Placement(p.name, p.src_start, p.src_end, p.dst_start, p.tail, p.guide, p.lyric_src) if p.fade else p
+    return Placement(p.name, p.src_start, p.src_end, p.dst_start, p.tail, p.guide, p.lyric_src) \
+        if p.fade or p.fade_in or p.pre else p
+
+
+def prefaded(regions: List[Placement]) -> List[Placement]:
+    """Pre-fades: a region that asks for one starts `pre` beats early with the song's audio from before
+    its section, fading in; the region before it is cut short there (it can't overlap on one track)."""
+    out: List[Placement] = []
+    for r in regions:
+        r = Placement(r.name, r.src_start, r.src_end, r.dst_start, fade=r.fade, fade_in=r.fade_in, pre=r.pre)
+        if r.pre > 0:
+            prev = out[-1] if out else None
+            room = r.dst_start if prev is None else r.dst_start - prev.dst_end
+            pre = min(r.pre, r.src_start)
+            if prev is not None and room < pre:
+                if abs(room) < 1e-6:           # right after the part before: take its last bar(s)
+                    pre = min(pre, prev.src_end - prev.src_start - 1e-6)
+                    prev.src_end -= pre
+                    prev.fade = min(prev.fade, prev.src_end - prev.src_start)
+                else:
+                    pre = max(0.0, room)
+            elif prev is None:
+                pre = min(pre, r.dst_start)
+            if pre > 0:
+                r.src_start -= pre
+                r.dst_start -= pre
+                r.fade_in = max(r.fade_in, pre)
+            r.pre = 0.0
+        out.append(r)
+    return out
 
 
 def stem_regions(name: str, placements: List[Placement], bar: float) -> List[Placement]:
@@ -385,13 +418,13 @@ def stem_regions(name: str, placements: List[Placement], bar: float) -> List[Pla
     switches a bar early at every cut; vocal tracks stay silent under parts with lyrics turned off."""
     if re.search(r"guide", name, re.I):
         own = [Placement(p.name, p.guide[0], p.guide[0] + min(p.src_end - p.src_start, p.guide[1] - p.guide[0]),
-                         p.dst_start, p.tail) if p.guide else unfaded(p) for p in placements]
+                         p.dst_start, p.tail) if p.guide else unfaded(p) for p in placements if not p.guide_off]
         return guide_regions(audio_regions(own), bar)
     if re.search(r"click", name, re.I):
-        placements = [unfaded(p) for p in placements]          # the click never fades
+        return audio_regions([unfaded(p) for p in placements])          # the click never fades
     if is_vocal(name):
         placements = [p for p in placements if p.lyric_src != -1]
-    return audio_regions(placements)
+    return prefaded(audio_regions(placements))
 
 
 def lyric_section(p: Placement, starts: Dict[float, int]) -> Optional[int]:
@@ -420,11 +453,13 @@ def audio_regions(placements: List[Placement]) -> List[Placement]:
     out: List[Placement] = []
     for p in placements:
         last = out[-1] if out else None
-        # a faded part's clip ends with it, so its fade lands at the part's end
-        if last and not last.fade and abs(last.src_end - p.src_start) < 1e-6 and abs(last.dst_end - p.dst_start) < 1e-6:
-            out[-1] = Placement(last.name, last.src_start, p.src_end, last.dst_start, fade=p.fade)
+        # a faded part gets its own clip, so its fades land at its start and end
+        if last and not last.fade and not p.fade_in and not p.pre and abs(last.src_end - p.src_start) < 1e-6 \
+                and abs(last.dst_end - p.dst_start) < 1e-6:
+            out[-1] = Placement(last.name, last.src_start, p.src_end, last.dst_start, fade=p.fade, fade_in=last.fade_in,
+                                pre=last.pre)
         else:
-            out.append(Placement(p.name, p.src_start, p.src_end, p.dst_start, fade=p.fade))
+            out.append(Placement(p.name, p.src_start, p.src_end, p.dst_start, fade=p.fade, fade_in=p.fade_in, pre=p.pre))
     if out and placements[-1].tail:
         out[-1].src_end += placements[-1].tail   # the audio rings on past the end
     return out
@@ -593,9 +628,14 @@ def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
     xml_markers = "".join(f'<WarpMarker Id="{i}" SecTime="{sec:.17g}" BeatTime="{beat:.17g}" />'
                           for i, (sec, beat) in enumerate(markers))
     c = re.sub(r"<WarpMarkers>.*?</WarpMarkers>", f"<WarpMarkers>{xml_markers}</WarpMarkers>", c, flags=re.S)
-    if region.fade > 0:          # warped, so the fade is in beats
-        c = re.sub(r'<FadeOutLength Value="[^"]*" />', f'<FadeOutLength Value="{min(region.fade, length):.10g}" />', c, count=1)
+    fout = min(region.fade, length)
+    if fout > 0:                 # warped, so fades are in beats
+        c = re.sub(r'<FadeOutLength Value="[^"]*" />', f'<FadeOutLength Value="{fout:.10g}" />', c, count=1)
         c = re.sub(r'<IsDefaultFadeOut Value="[^"]*" />', '<IsDefaultFadeOut Value="false" />', c, count=1)
+    fin = min(region.fade_in, length - fout)        # Live: fade in + fade out fit in the clip
+    if fin > 0:
+        c = re.sub(r'<FadeInLength Value="[^"]*" />', f'<FadeInLength Value="{fin:.10g}" />', c, count=1)
+        c = re.sub(r'<IsDefaultFadeIn Value="[^"]*" />', '<IsDefaultFadeIn Value="false" />', c, count=1)
     return c
 
 

@@ -106,6 +106,26 @@ def item_fade(x, length: float, beats_per_bar: int) -> float:
     return 0.0
 
 
+def item_fade_in(x, length: float, beats_per_bar: int) -> Tuple[float, float]:
+    """(fade in, pre-fade) in beats: {"fadein": 1 or 2 (bars), "all" (whole block) or "pre"
+    (one bar of the song's audio before the section, fading in, so it's full on the downbeat)}."""
+    v = x.get("fadein") if isinstance(x, dict) else None
+    if v == "pre":
+        return 0.0, float(beats_per_bar)
+    if v == "all":
+        return length, 0.0
+    if isinstance(v, int) and not isinstance(v, bool) and v > 0:
+        return min(length, v * beats_per_bar), 0.0
+    return 0.0, 0.0
+
+
+def item_cue(x):
+    """The Guide cue chosen by hand for a block: a song section index (its Guide plays here), -1 for
+    none, or None (automatic: the section the block's name stands for, else its audio's)."""
+    v = x.get("cue") if isinstance(x, dict) else None
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= -1 else None
+
+
 def wants_audio_guide(x) -> bool:
     """A block with its audio chosen by hand keeps the Guide of its own section, unless it says otherwise."""
     return bool(isinstance(x, dict) and x.get("guide"))
@@ -143,8 +163,12 @@ def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
         if item_bars(x):
             b = min(b, a + item_bars(x) * song.numerator)       # a shortened section plays its first bars
         guide = (body[k][1], body[k][2]) if j != k and not wants_audio_guide(x) else None
+        fin, pre = item_fade_in(x, b - a, song.numerator)
+        cue = item_cue(x)
+        if cue is not None and 0 <= cue < len(secs) and not is_count_in(secs[cue][0]):
+            guide = (secs[cue][1], secs[cue][2]) if abs(secs[cue][1] - a) > 1e-6 else None
         out.append(Placement(wanted, a, b, t, guide=guide, lyric_src=lyr if isinstance(lyr, int) else None,
-                             fade=item_fade(x, b - a, song.numerator)))
+                             fade=item_fade(x, b - a, song.numerator), fade_in=fin, pre=pre, guide_off=cue == -1))
         t += b - a
     cuts = sum(1 for x, y in zip(out, out[1:]) if abs(x.src_end - y.src_start) > 1e-6)
     from .song_import import add_tail

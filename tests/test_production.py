@@ -402,3 +402,55 @@ def test_a_faded_part_fades_its_stems_but_not_the_click_or_guide():
     assert short[-1].fade == 8
     plain, _ = arrange.place(song, ["Verse 1", "Chorus", "Ending"])
     assert plain[-1].tail == 8 and all(p.fade == 0 for p in plain)
+
+
+def test_fade_in_and_pre_fade():
+    from stembridge import arrange, song_import as si
+    secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Chorus", 24), si.Section("Bridge", 40),
+            si.Section("Ending", 56), si.Section("", 64)]
+    song = si.Song(Path("x"), "x", "C", 70.0, 4, [], secs, length=64)
+    # Verse, then a jump to the Bridge that pre-fades: it starts a bar early with the song's audio from before
+    # the Bridge (the end of the Chorus), fading in, and the verse is cut a bar short
+    pl, _ = arrange.place(song, ["Verse 1", {"name": "Bridge", "fadein": "pre"}, {"name": "Ending", "fadein": 1}])
+    keys = si.stem_regions("Keys", pl, 4)
+    assert [(r.src_start, r.src_end, r.dst_start, r.fade_in) for r in keys] == \
+        [(0, 20, 0, 0), (36, 56, 20, 4), (56, 64, 40, 4)]
+    # Click and Guide play on untouched
+    assert [(r.src_start, r.src_end, r.dst_start) for r in si.stem_regions("Click", pl, 4)] == [(0, 24, 0), (40, 64, 24)]
+    clip = si._audio_clip(si.Stem("Keys", "Keys.wav"), song, 1, keys[1])
+    assert '<FadeInLength Value="4" />' in clip and '<IsDefaultFadeIn Value="false" />' in clip
+    # fade in over the whole part with a fade out over its last bar: they share the clip
+    both, _ = arrange.place(song, [{"name": "Chorus", "fadein": "all", "fade": 1}])
+    r = si.stem_regions("Keys", both, 4)[-1]
+    c = si._audio_clip(si.Stem("Keys", "Keys.wav"), song, 1, r)
+    assert '<FadeOutLength Value="4" />' in c and '<FadeInLength Value="12" />' in c
+
+
+def test_imported_lyrics_skip_parts_with_lyrics_turned_off():
+    from stembridge import arrange, song_lyrics, song_import as si
+    secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Chorus", 24), si.Section("", 40)]
+    song = si.Song(Path("x"), "x", "C", 70.0, 4, [], secs, length=40)
+    cue = lambda sec, t: song_lyrics.Cue(sec, 0.0, "G", "u", 0, t)
+    v = song_lyrics.Version("1 Line", "x.pro", False, cues=[cue(1, "verse line"), cue(2, "chorus line")])
+    pl, _ = arrange.place(song, ["Verse 1", "Chorus", {"name": "Chorus", "lyrics": -1},
+                                 {"name": "Verse 1", "lyrics": 2}])
+    got = [(pc.time, pc.cue.text) for pc in song_lyrics.place(song, pl, v)]
+    # the instrumental chorus has no cue; the last verse sings the chorus's words, as chosen
+    assert got == [(8, "verse line"), (24, "chorus line"), (56, "chorus line")]
+
+
+def test_a_guide_cue_chosen_by_hand_or_none():
+    from stembridge import arrange, editor, song_import as si
+    secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Chorus", 24), si.Section("Bridge", 40),
+            si.Section("Ending", 56), si.Section("", 64)]
+    song = si.Song(Path("x"), "x", "C", 70.0, 4, [], secs, length=64)
+    seq = ["Verse 1", {"name": "Big Finish", "audio": 2}, {"name": "Big Finish", "audio": 2, "cue": 4},
+           {"name": "Outro bit", "audio": 3, "cue": -1}]
+    pl, _ = arrange.place(song, seq)
+    assert pl[2].guide is None and pl[3].guide == (56, 64) and pl[4].guide_off
+    guide = si.stem_regions("Guide", pl, 4)
+    assert all(r.dst_start < pl[4].dst_start for r in guide)          # nothing on the Guide under the last part
+    lay = editor.arrangement_layout(song, seq)["blocks"]
+    assert [(b["name"], b["guide_says"], b["guide_missing"]) for b in lay[1:]] == \
+        [("Verse 1", "Verse 1", False), ("Big Finish", "Chorus", True), ("Big Finish", "Ending", False),
+         ("Outro bit", None, False)]
