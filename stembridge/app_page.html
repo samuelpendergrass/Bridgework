@@ -223,6 +223,7 @@ button.cell:hover{filter:brightness(1.15)}
 .sval{min-width:78px;text-align:center;color:#EAF4FF}
 .seg{display:flex;background:#16181C;border:1px solid var(--line);border-radius:6px;padding:2px}
 .seg button{border:0;border-radius:4px;padding:5px 9px;font-size:12px;background:transparent;color:var(--dim)}
+.btn.on{background:#2E5A8A;border-color:#2E5A8A;color:#EAF4FF;font-weight:600}
 .seg button.on{background:#2E5A8A;color:#EAF4FF;font-weight:700}
 .vsep{width:1px;height:28px;background:#2E4560}
 .padbox{padding-top:14px;border-top:1px solid #2E4560;display:flex;flex-direction:column;gap:10px}
@@ -824,14 +825,15 @@ const keyOf=r=>r&&r.song?(r.key||r.library_key||""):"";
 const defGap=()=>SV.gap!=null?SV.gap:(SET?SET.gap:1);
 // transitions: on either side of every song
 function svTransitions(P){const segs=(P.preview&&P.preview.segments)||[],out=[];
- for(let i=0;i<segs.length;i++){const a=segs[i],b=segs[i+1]||null;if(a.kind!=="song"&&!(b&&b.kind==="song"))continue;
+ const op0=P.preview&&P.preview.opening;
+ for(let i=0;i<segs.length;i++){const a=segs[i],b=segs[i+1]||null;if(a.kind!=="song"&&!(b&&b.kind==="song")&&!(op0&&b&&op0.key===P.items[a.row].id+"|"+P.items[b.row].id))continue;
   const ra=P.items[a.row],rb=b?P.items[b.row]:null;
   const header=rb?P.items.slice(a.row+1,b.row).some(r=>r.kind==="header"):false;
   const key=ra.id+"|"+(rb?rb.id:"");const t=(svState().transitions[key])||{};
   const opn=P.preview&&P.preview.opening,isOp=!!(opn&&opn.key===key),dpad=isOp&&!("pad" in t)?opn.pad:null;
   const both=a.kind==="song"&&b&&b.kind==="song";
   const kc=(both&&keyOf(ra)&&keyOf(rb)&&keyOf(ra)!==keyOf(rb))||(isOp&&opn.kc);
-  out.push({i,key,a,b,ra,rb,both,header,kc,t,isOp,dpad,opn:isOp?opn:null,pad:("pad" in t)?(t.pad||null):dpad,padKey:b&&b.kind==="song"?keyOf(rb):keyOf(ra),
+  out.push({i,key,a,b,ra,rb,both,header,kc,t,isOp,dpad,opn:isOp?opn:null,pad:("pad" in t)?(t.pad||null):dpad,padKey:b&&b.kind==="song"?keyOf(rb):(isOp&&opn.via?opn.song_key:keyOf(ra)),
    stop:both?(header||!!t.stop):a.kind==="song",gap:both?(t.gap!=null?t.gap:defGap()):null,
    ig:a.kind!=="song"&&b&&b.kind==="song",igap:a.kind!=="song"&&b&&b.kind==="song"?(t.gap!=null?t.gap:Math.round((b.start-a.end)*8)/8):null})}
  return out}
@@ -842,7 +844,8 @@ function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-
  const gap=defGap();const T=P.preview&&P.preview.segments?svTransitions(P):[];
  c.append(h("div",{class:"cardhead"},h("h3",{id:"tl-h",text:"Live set preview"}),h("span",{class:"dim",text:"Click anything to change it below"}),h("div",{class:"grow"}),
   h("label",{class:"optrow dim",style:"font-size:13px"},"Time between songs",h("select",{class:"in",id:"gap",onchange:e=>{SV.gap=+e.target.value;loadPlanQuiet();render()}},...[-2,-1,0,1,2,4].map(v=>h("option",{value:v,selected:v===gap,text:(v>0?v:v===0?"0":"−"+Math.abs(v))+(Math.abs(v)===1?" bar":" bars")+(v<0?" (overlap)":"")})))),
-  T.length?h("button",{class:"btn small",onclick:()=>svEdit(s=>T.forEach(x=>{if(!x.pad)(s.transitions[x.key]=s.transitions[x.key]||{}).pad=newPad(x)}))},"Pad every transition"):""));
+  T.length?(()=>{const all=T.every(x=>x.pad);return h("button",{class:"btn small"+(all?" on":""),"aria-pressed":all?"true":"false",title:all?"Click to remove every pad":"Add a pad to each transition that has none",
+   onclick:()=>svEdit(s=>T.forEach(x=>{const t=s.transitions[x.key]=s.transitions[x.key]||{};if(all){if(x.isOp)t.pad=false;else delete t.pad;if(!Object.keys(t).length)delete s.transitions[x.key]}else if(!x.pad)t.pad=newPad(x)}),true)},"Pad every transition")})():""));
  const b=h("div",{class:"cardbody",style:"overflow-x:auto"});c.append(b);const pv=P.preview;
  if(!pv){b.append(h("div",{class:"dim",text:P.missing?"The preview shows once every song is in the library.":"No songs in this plan."}));return c}
  if(pv.error){b.append(h("div",{class:"errbox",text:"Couldn't lay out the service: "+pv.error}));return c}
@@ -883,7 +886,7 @@ function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-
    const col=x=>x.kc?"#8A6326":"#3A6EA5";
    const sp=(svState().item_pads||{})[R(s).id],spk=sp?(sp.root==="next"&&itemPadKeys(P,s.row).nk)||keyOf(R(s)):"";
    return btn(W(s),"r"+s.row,sp?"♪ "+(spk||""):"+","padsong"+(sp?"":" padadd"),"background-color:#1F2228;background-image:linear-gradient(90deg,"+(o?col(tin):"transparent")+" 0%,transparent "+o+"%,transparent "+(100-n)+"%,"+(n?col(tout):"transparent")+" 100%)",R(s).title)},
-  (t,w)=>{if(!t.pad)return btn(w,"t"+t.key,"+","tcell padadd","",tTitle(t));const col=t.kc?"#6A4A1A":"#2E5A8A";const fin=t.pad.in>=0,fout=t.pad.out<=0||!(t.b&&t.b.kind==="song");
+  (t,w)=>{if(!t.pad)return btn(w,"t"+t.key,"+","tcell padadd","",tTitle(t));const col=t.kc?"#6A4A1A":"#2E5A8A";const fin=true,fout=t.pad.out<=0||!(t.b&&t.b.kind==="song");
    return btn(w,"t"+t.key,"♪ "+(t.padKey||""),"pad","background-color:transparent;background-image:linear-gradient(90deg,"+(fin?"transparent 0%,"+col+" 40%":col+" 0%")+","+(fout?col+" 60%,transparent 100%":col+" 100%")+")",tTitle(t))}),{tall:true});
  if(folder("core","Click · Guide · Sections · Lyrics")){
   const lyr=r=>r.timed?"cues + lyrics":r.lyrics?"lyrics, not timed":"no lyrics";
@@ -1007,10 +1010,11 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
    else r1.append(h("button",{class:"btn small "+(T.stop?"stopon":"stopoff"),"aria-pressed":T.stop?"true":"false",onclick:()=>tEdit(T.key,t=>{if(t.stop)delete t.stop;else t.stop=true},true)},"■ "+(T.stop?"Stop marker on":"Make this a stop")))}
   else if(T.ig){const bpm=T.b.bpm||120,cw=Math.ceil(180*bpm/60/4);
    r1.append(stepper("Gap",T.t.gap!=null?"set here":"as built",fmtBars(T.igap),()=>tEdit(T.key,t=>{t.gap=Math.max(0,Math.round(((t.gap!=null?t.gap:T.igap)-step)*8)/8)},true),()=>tEdit(T.key,t=>{t.gap=Math.min(200,Math.round(((t.gap!=null?t.gap:T.igap)+step)*8)/8)},true)),steps,
-    h("button",{class:"btn small"+(T.t.gap===cw?" on":""),title:"About 3 minutes at "+Math.round(bpm)+" bpm",onclick:()=>tEdit(T.key,t=>{t.gap=cw},true)},"Call to worship · 3:00"),
-    h("button",{class:"btn small",onclick:()=>tEdit(T.key,t=>{t.gap=1},true)},"Straight in · 1 bar"));
+    h("button",{class:"btn small"+(Math.abs(T.igap-cw)<=1?" on":""),"aria-pressed":Math.abs(T.igap-cw)<=1?"true":"false",title:"About 3 minutes at "+Math.round(bpm)+" bpm",onclick:()=>tEdit(T.key,t=>{t.gap=cw},true)},"Call to worship · 3:00"),
+    h("button",{class:"btn small"+(Math.abs(T.igap-1)<0.01?" on":""),"aria-pressed":Math.abs(T.igap-1)<0.01?"true":"false",onclick:()=>tEdit(T.key,t=>{t.gap=1},true)},"Straight in · 1 bar"));
    if(T.t.gap!=null)r1.append(h("button",{class:"btn small",onclick:()=>tEdit(T.key,t=>{delete t.gap},true)},"Use default"));
    r1.append(h("span",{class:"dim",text:"Space between the end of "+T.ra.title+" and "+T.rb.title+" (the pad can run through it)"}))}
+  else if(T.isOp&&T.opn.via)r1.append(h("span",{class:"dim",text:"Planning Center lists a call to worship, so the pad runs through it into "+T.opn.song_key+"'s song, whatever the default says. Its length is the item's; set a different gap on the transition after it."}));
   else r1.append(h("span",{class:"dim",text:T.a.kind==="song"?"■ The set stops after "+T.ra.title+" rings out ("+(T.rb?"the next item isn't a song":"it's the last song")+")":"Starts at "+T.rb.title+"'s locator after the item's STOP"}));
   c.append(r1);
   const pad=T.pad,pb=h("div",{class:"padbox"});

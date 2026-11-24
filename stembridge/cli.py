@@ -298,7 +298,11 @@ def item_seconds(items, production) -> dict:
     from . import production as prod
     secs = production.countdown_seconds() if production else None
     cd = countdown_item(items, production)
-    return {cd.id: secs} if secs and cd is not None else {}
+    out = {cd.id: secs} if secs and cd is not None else {}
+    ctw = call_to_worship(items, production)
+    if ctw is not None:      # as long as Planning Center says (else the usual hold)
+        out[ctw.id] = ctw.seconds or (getattr(production, "opening", None) or {}).get("hold", 180)
+    return out
 
 
 def countdown_item(items, production):
@@ -309,15 +313,32 @@ def countdown_item(items, production):
     return next((it for it in items if str(it.id) == cid), None)
 
 
+def call_to_worship(items, production):
+    """The Planning Center item right after the countdown that is a call to worship (before the first song)."""
+    from . import production as prod
+    cd = countdown_item(items, production)
+    if cd is None:
+        return None
+    after = [it for it in items[items.index(cd) + 1:] if it.kind != "header"]
+    if len(after) > 1 and after[0].kind != "song" and after[1].kind == "song" and prod.CALL_TO_WORSHIP.search(after[0].title):
+        return after[0]
+    return None
+
+
 def item_extra(items, production) -> dict:
     """The countdown that leads straight into the first song doesn't stop: {id: seconds of pad to
     hold before the song (0 when it goes straight in)}. Empty when there is something in between or
     the service wants no automatic opening."""
     cd = countdown_item(items, production)
     op = getattr(production, "opening", None) or {}
-    if cd is None or op.get("mode") not in ("straight", "hold"):
+    if cd is None:
         return {}
     after = [it for it in items[items.index(cd) + 1:] if it.kind != "header"]
+    ctw = call_to_worship(items, production)
+    if ctw is not None:
+        return {cd.id: 0, ctw.id: 0}
+    if op.get("mode") not in ("straight", "hold"):
+        return {}
     if not (after and after[0].kind == "song"):
         return {}
     return {cd.id: op.get("hold", 180) if op["mode"] == "hold" else 0}
