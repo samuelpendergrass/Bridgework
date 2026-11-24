@@ -250,8 +250,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         song = song_for(it)
         si.route(song, routes or {})
         notes += [f"{song.title}: {n}" for n in song.notes]
-        if song.numerator != 4:
-            raise ValueError(f"{song.title} is in {song.numerator}/4; only 4/4 is supported so far")
+        si.check_meter(song)        # the set stays 4/4 in Live's ruler; every position is in beats, so other meters play right
         if last_song_end is not None:
             if header_since_song or it.stop_before:
                 stop_after_song()

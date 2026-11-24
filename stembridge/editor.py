@@ -326,7 +326,7 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
     stems += [{"name": st.name, "file": st.file, "aux": st.aux, "check": st.check,
                "rule": rule_label(st.name, settings), "vocal": si.is_vocal(st.name)} for st in song.stems]
     template = template_for(Path(song.folder))
-    return {"title": song.title, "key": song.key, "bpm": song.bpm, "numerator": song.numerator,
+    return {"title": song.title, "key": song.key, "bpm": song.bpm, "numerator": song.numerator, "meter": si.meter_label(song),
             "length": song.length, "sections": secs, "stems": stems, "auxes": si.AUXES,
             "settings": settings, "folder": Path(song.folder).name,
             "made": __import__("stembridge.made", fromlist=["load"]).load(song.folder),
@@ -1235,7 +1235,7 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
 // the same facts about the song at the top of every tab
 function songStrip(){const n=S.numerator||4,chip=(k,v)=>$("div",{class:"chipinfo"},$("span",{text:k}),$("b",{text:v}));
  const bars=S.made?S.made.sections.reduce((t,x)=>t+x.bars,0):Math.round(S.length/n);
- return $("div",{class:"chips songstrip"},chip("Origin",S.made?"Custom song":"MultiTracks import"),chip("Key",S.key||"?"),chip("BPM",String(S.bpm)),chip("Meter",n+"/4"),chip("Bars",String(bars)),
+ return $("div",{class:"chips songstrip"},chip("Origin",S.made?"Custom song":"MultiTracks import"),chip("Key",S.key||"?"),chip("BPM",String(S.bpm)),chip("Meter",S.meter||n+"/4"),chip("Bars",String(bars)),
 )}
 // the ⋯ menu at the end of the banner: things that apply to the whole song but aren't needed often
 function songMenu(){if(!S.made)return "";const wrap=$("div",{class:"menu"});
@@ -1991,6 +1991,9 @@ async function madeApply(fn,sel){if(madeBusy)return;const E=JSON.parse(JSON.stri
   for(const k in soloBuf)delete soloBuf[k];for(const k in bufP)delete bufP[k];peaksCache={};if(sel)setSel(sel)}
  catch(e){madeMsg="Couldn't save: "+e.message}
  madeBusy=false;draw()}
+// drag a song's sections to reorder them (the selected ones, or the one being dragged)
+function madeMoveSel(at){const l=selList();if(!l.length)return;const to=at-l.filter(i=>i<at).length;
+ madeApply(E=>{const items=l.map(i=>E.sections[i]);for(let k=l.length-1;k>=0;k--)E.sections.splice(l[k],1);E.sections.splice(to,0,...items)},l.map((_,k)=>to+k))}
 function madeDel(i){if(S.made.sections.length<2)return;setSel([]);madeApply(E=>{E.sections.splice(i,1)},[])}
 function madeTools(l){const E=S.made,one=l.length===1?l[0]:null,x=one!=null?E.sections[one]:null,dis=madeBusy?{disabled:""}:{};
  const num=(lbl,v,min,max,f,w)=>$("label",{class:"lbl",style:"white-space:nowrap"},lbl+" ",$("input",{class:"txt mbars",style:"width:64px",type:"number",min:String(min),max:String(max),step:lbl==="BPM"?"0.5":"1",value:String(v),...dis,
@@ -2011,15 +2014,16 @@ function madeTools(l){const E=S.made,one=l.length===1?l[0]:null,x=one!=null?E.se
    $("button",{class:"primary",...dis,onclick:go},"Add"),$("button",{onclick:()=>{madeAdd=null;draw()}},"Cancel"));
   setTimeout(()=>nm.focus(),0)}
  else{const add=$("button",{...dis,title:"Add a section"+(one!=null?" after the selected one":" at the end"),onclick:()=>{madeAdd={name:"",bars:8};draw()}},"+ Add section");
-  tools=one==null?$("div",{class:"arrtools"},add,$("span",{class:"lbl",text:"Click a section to change its name or bars, move it or copy it."})):
-   $("div",{class:"arrtools"},$("b",{text:x.name}),
+  // the add bar stays put; a selected section gets its own bar under it
+  tools=[$("div",{class:"arrtools"},add,$("span",{class:"lbl",text:one==null?"Click a section to change its name or bars, move it or copy it. Drag sections to reorder them.":"New sections go in after "+x.name+"."})),
+   one==null?null:$("div",{class:"arrtools"},$("b",{text:x.name}),
     $("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:130px",value:x.name,...dis,"aria-label":"Section name",onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=x.name;return}madeApply(F=>{F.sections[one].name=v},[one])}})),
     num("Bars",x.bars,1,128,n=>madeApply(F=>{F.sections[one].bars=Math.round(n)},[one])),
     $("button",{title:"Move earlier",...dis,...(one?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(one-1,0,F.sections.splice(one,1)[0])},[one-1])},"←"),
     $("button",{title:"Move later",...dis,...(one<E.sections.length-1?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(one+1,0,F.sections.splice(one,1)[0])},[one+1])},"→"),
     $("button",{title:"Copy it in after itself",...dis,onclick:()=>madeApply(F=>{F.sections.splice(one+1,0,{...F.sections[one]})},[one+1])},"Copy"),
-    add,$("span",{class:"arrright"},$("button",{class:"del",...dis,...(E.sections.length>1?{}:{disabled:""}),onclick:()=>madeDel(one)},"Delete")))}
- return $("div",{},song,tools)}
+    $("span",{class:"arrright"},$("button",{class:"del",...dis,...(E.sections.length>1?{}:{disabled:""}),onclick:()=>madeDel(one)},"Delete")))]}
+ return $("div",{},song,...(Array.isArray(tools)?tools:[tools]))}
 function updateSoloButtons(){document.querySelectorAll("button.solo").forEach(b=>{const on=soloPlay&&b.dataset.f===solo;b.classList.toggle("on",!!on);b.textContent=on?"❚❚":"▶"});
  document.querySelectorAll(".rrow[data-f]").forEach(r=>r.classList.toggle("soloed",r.dataset.f===solo))}
 function seek(beats){const n=S.numerator||4;beats=Math.round(beats/n)*n;     // land on a downbeat
@@ -2275,7 +2279,7 @@ function drawArrange(m){arrInit();arrRelayout();
  a.sequence.forEach((item,i)=>{const n=bn(item),o=asObj(item),b=body[i],prev=i?body[i-1]:ci;const cut=b&&prev&&Math.abs(prev.src_end-b.src_start)>1e-6;
   const srcSec=b&&b.index!=null?S.sections.find(s=>s.index===b.index):null;
   const from=b?"bar "+(b.src_start/N+1):"";
-  const el=$("div",{class:"ablock"+(bsel.has(i)?" sel":"")+(cut?" cut":"")+(ro&&!made?" ro":""),...(ro?{}:{draggable:"true"}),"data-i":i,style:`background:${secColor(n)}`,
+  const el=$("div",{class:"ablock"+(bsel.has(i)?" sel":"")+(cut?" cut":"")+(ro&&!made?" ro":""),...(ro&&!made?{}:{draggable:"true"}),"data-i":i,style:`background:${secColor(n)}`,
    title:(b?`${n} · ${bars(i)} bars, from bar ${b.src_start/N+1} of the song`+(o.audio!=null&&srcSec?` (the audio of ${srcSec.name})`:""):n)+(o.lyrics===-1?" · no lyrics":"")+(o.fadein?" · the stems fade in over "+fadeText(o.fadein):"")+(o.fade?" · the stems fade out over "+fadeText(o.fade):"")+(cut?` · cut (jumps from bar ${prev.src_end/N+1} to bar ${b.src_start/N+1})`:"")+(ro?"":"\nClick to select · ⌘-click adds · ⇧-click a range\nDrag to move · ⌥-drag to copy · Delete to remove"),
    onclick:e=>{e.stopPropagation();if(made){if(madeBusy)return;setSel(bsel.size===1&&bsel.has(i)?[]:[i]);draw();return}if(ro)return;
     if(e.shiftKey&&banchor!=null){const x=Math.min(banchor,i),y=Math.max(banchor,i);bsel=new Set(Array.from({length:y-x+1},(_,k)=>x+k))}
@@ -2300,12 +2304,13 @@ function drawArrange(m){arrInit();arrRelayout();
   const early=cut&&ln&&ra;
   pairs.push({w:bars(i),el,g:$("span",{class:cut?"early":"",title:cut?`The Guide switches 1 bar early here, so it calls out ${n} before you get there`+(early?`, and its first slide shows ${nb(ra)} early`:""):"",text:cut?"◂ 1 bar"+(early?" · "+ra:""):""})})});
  const rows=$("div",{class:"arows"});
- const strip=$("div",{class:"astrip",onclick:()=>{if(bsel.size){setSel([]);draw()}},ondragover:e=>{if(!dragData||ro)return;e.preventDefault();const on=dropOn(strip,e);e.dataTransfer.dropEffect=on!=null||dragData.add||dragData.copy||e.altKey?"copy":"move";showDrop(strip,dropIndex(strip,e.clientX,e.clientY),on)},
+ const strip=$("div",{class:"astrip",onclick:()=>{if(bsel.size){setSel([]);draw()}},ondragover:e=>{if(!dragData||(ro&&!made))return;e.preventDefault();const on=made?null:dropOn(strip,e);e.dataTransfer.dropEffect=on!=null||dragData.add||dragData.copy||e.altKey?"copy":"move";showDrop(strip,dropIndex(strip,e.clientX,e.clientY),on)},
   ondragleave:e=>{if(!strip.contains(e.relatedTarget))clearDrop()},
-  ondrop:e=>{e.preventDefault();if(ro)return;const d=dragData;const on=dropOn(strip,e);dragData=null;clearDrop();if(!d)return;const at=dropIndex(strip,e.clientX,e.clientY);
-   if(on!=null)dropOnto(on,d);else if(d.add)seqInsert(at,d.pal);else seqMoveSel(at,d.copy||e.altKey)}},rows,$("div",{class:"alyrlbl lbl",text:"◂ marks where the Guide switches 1 bar early at a cut"+(ra?" · lyrics show "+nb(ra)+" early (set on the Lyrics tab)":"")}),$("div",{class:"aph2",style:"display:none"}));
+  ondrop:e=>{e.preventDefault();if(ro&&!made)return;const d=dragData;const on=made?null:dropOn(strip,e);dragData=null;clearDrop();if(!d)return;const at=dropIndex(strip,e.clientX,e.clientY);
+   if(made){if(!d.add&&!madeBusy)madeMoveSel(at)}
+   else if(on!=null)dropOnto(on,d);else if(d.add)seqInsert(at,d.pal);else seqMoveSel(at,d.copy||e.altKey)}},rows,$("div",{class:"alyrlbl lbl",text:"◂ marks where the Guide switches 1 bar early at a cut"+(ra?" · lyrics show "+nb(ra)+" early (set on the Lyrics tab)":"")}),$("div",{class:"aph2",style:"display:none"}));
  strip._pairs=pairs;if(!a.sequence.length)rows.append($("div",{class:"lbl",style:"padding:18px 6px",text:"Drag song sections here, or click them below."}));
- arrSlot.append($("div",{class:"lbl",style:"margin-top:4px",text:ro?"Arrangement":"Arrangement · click, ⌘-click or ⇧-click to select · drag to move · ⌥-drag to copy · drop a part onto another to give it that audio · drag a part's right edge left to cut it in half, right to repeat it · Delete removes the selection"}),strip);
+ arrSlot.append($("div",{class:"lbl",style:"margin-top:4px",text:made?"Arrangement · click a section to edit it · drag to reorder":ro?"Arrangement":"Arrangement · click, ⌘-click or ⇧-click to select · drag to move · ⌥-drag to copy · drop a part onto another to give it that audio · drag a part's right edge left to cut it in half, right to repeat it · Delete removes the selection"}),strip);
  if(L&&L.error)arrSlot.append($("div",{class:"warnbox",text:L.error}));
  else if(arrLayout&&arrLayout.error&&!L)arrSlot.append($("div",{class:"warnbox",text:arrLayout.error}));
  else if(body.length&&!made)arrSlot.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut; ♪ marks audio taken from another section). Where it cuts, the Guide switches a bar early and lyric slides show a beat or two early, so everyone is ready."}));

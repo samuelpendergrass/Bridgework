@@ -1569,3 +1569,17 @@ def test_custom_song_meter_rename_and_set_name(tmp_path):
     assert sorted(p.name for p in (new / "StemBridge").iterdir() if p.suffix != ".json") == \
         ["Other [x].als", "Your Tag [Custom Song].als", "Your Tag.pro"]
     assert made.load(new)["title"] == "Your Tag"
+
+
+def test_time_signature_values_and_bar_length():
+    from stembridge import song_import as si
+    assert si.signature_parts(201) == (4, 4) and si.signature_parts(200) == (3, 4) and si.signature_parts(302) == (6, 8)
+    assert si.signature_value("4/4") == 201 and si.signature_value("6/8") == 302 and si.signature_value("6/4") == 203
+    song = si.Song(Path("x"), "Blessed Assurance", "C", 65, 3, [], [], meter="6/8")
+    si.check_meter(song)                                   # 6/8 is a bar of 3 quarter-note beats
+    assert si.meter_label(song) == "6/8"
+    try:
+        si.check_meter(si.Song(Path("x"), "Odd", "C", 65, 4, [], [], meter="9/8"))
+        assert False
+    except ValueError:
+        pass
