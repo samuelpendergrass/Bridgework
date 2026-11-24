@@ -597,6 +597,16 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
             if not pad:
                 continue
             start = a.end + float(pad.get("in") or 0) * BAR
+            # a key change doesn't overlap: the pad waits a few seconds of quiet after the last sound of what
+            # came before (its ring-out) before it comes in
+            akey = a.item.key or (a.song.song.key if a.song else "")
+            bkey = (b.item.key or b.song.song.key) if b is not None and b.song else ""
+            is_open = bool(opening and opening["key"] == tkey)
+            if (is_open and opening["kc"]) or (a.song and b is not None and b.song and akey and bkey and akey != bkey):
+                ring = max(a.end, a.song.audio_end if a.song else a.end)
+                bpm_at = next((bp for tt, bp in reversed(layout.tempo) if tt <= ring), layout.tempo[0][1] if layout.tempo else 120)
+                wait = pad.get("wait") if pad.get("wait") is not None else (plan.opening or {}).get("wait", 3)
+                start = ring + float(wait) * bpm_at / 60 + float(pad.get("in") or 0) * BAR
             if opening and opening["key"] == tkey and opening.get("via"):
                 end = next(g for g in segs if str(g.item.id) == opening["first"]).start + float(pad.get("out") or 0) * BAR
             elif b is not None:
