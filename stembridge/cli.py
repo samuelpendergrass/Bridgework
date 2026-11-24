@@ -297,9 +297,27 @@ def item_seconds(items, production) -> dict:
     """Room for the countdown: as long as its longest video file."""
     from . import production as prod
     secs = production.countdown_seconds() if production else None
-    pick = production.is_countdown if production else lambda i, t: prod.is_countdown(t)
-    cd = next((it for it in items if it.kind not in ("song", "header") and pick(it.id, it.title)), None)
+    cd = countdown_item(items, production)
     return {cd.id: secs} if secs and cd is not None else {}
+
+
+def countdown_item(items, production):
+    """The plan item that is the countdown (the service's pick, else found by its title)."""
+    from . import production as prod
+    pairs = [(it.id, it.title) for it in items if it.kind not in ("song", "header")]
+    cid = production.countdown_id(pairs) if production else prod.countdown_id("", pairs)
+    return next((it for it in items if str(it.id) == cid), None)
+
+
+def item_extra(items, production) -> dict:
+    """Room for the pad that holds the room before the first song (the opening's "hold a pad"),
+    when the first song comes straight after the countdown."""
+    cd = countdown_item(items, production)
+    op = getattr(production, "opening", None) or {}
+    if cd is None or op.get("mode") != "hold":
+        return {}
+    after = [it for it in items[items.index(cd) + 1:] if it.kind != "header"]
+    return {cd.id: op.get("hold", 180)} if after and after[0].kind == "song" else {}
 
 
 def build_service(items, library: Path, template: Path, services: Path, name: str, routes=None,
@@ -311,7 +329,7 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
     propresenter_library = propresenter_library or (
         Path.home() / "Documents" / "ProPresenter" / "Libraries" / "Default").as_uri()
     layout = service.lay_out(items, lambda title: find_song_folder(library, title), _overrides(routes),
-                             gap, _gaps(gap_before), item_seconds(items, production))
+                             gap, _gaps(gap_before), item_seconds(items, production), item_extra(items, production))
     print(name)
     locs = {t: n for t, n in layout.locators}
     for t, n in layout.locators:

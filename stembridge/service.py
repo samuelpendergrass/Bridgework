@@ -142,7 +142,7 @@ def _next_bar(t: float) -> float:
 
 
 def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BARS,
-            gap_before: dict = None, item_seconds: dict = None) -> Layout:
+            gap_before: dict = None, item_seconds: dict = None, item_extra: dict = None) -> Layout:
     """`gap` is the space in bars between a song's real end and the next song's
     Count In; negative overlaps them. `gap_before` sets it per song title.
     `item_seconds` gives a non-song item (by id) more room than the usual few bars, e.g. the
@@ -150,6 +150,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
     or the first song's)."""
     gap_before = {k.lower(): v for k, v in (gap_before or {}).items()}
     item_seconds = item_seconds or {}
+    item_extra = item_extra or {}      # more room after an item (the pad's time before the first song)
     read: dict = {}
 
     def song_for(it: PlanItem) -> si.Song:
@@ -158,7 +159,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             read[folder] = si.read_multitracks(folder)
         return read[folder]
     first_bpm = None
-    if any(it.id in item_seconds for it in items if it.kind not in ("song", "header")):
+    if any(it.id in item_seconds or it.id in item_extra for it in items if it.kind not in ("song", "header")):
         first = next((it for it in items if it.kind == "song"), None)
         first_bpm = (first.bpm or song_for(first).bpm) if first else 120.0
     segments: List[Segment] = []
@@ -197,6 +198,8 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             locators.append((t + bars * BAR, "STOP"))
             segments.append(Segment(it, t, t + bars * BAR, stop=t + bars * BAR))
             t += (bars + 1) * BAR
+            if item_extra.get(it.id):
+                t += int(-(-item_extra[it.id] * (songs[-1].bpm if songs else first_bpm) / 60 // BAR)) * BAR
             continue
 
         song = song_for(it)
@@ -471,8 +474,10 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
     missing: List[str] = []
     tdir = plan.template_dir if plan else None
     segs = layout.segments
-    pick = plan.is_countdown if plan else lambda i, t: prod.is_countdown(t)
-    countdown = next((sg for sg in segs if sg.kind == "item" and pick(sg.item.id, sg.item.title)), None)
+    pairs = [(sg.item.id, sg.item.title) for sg in segs if sg.kind == "item"]
+    cdid = plan.countdown_id(pairs) if plan else prod.countdown_id("", pairs)
+    countdown = next((sg for sg in segs if sg.kind == "item" and str(sg.item.id) == cdid), None)
+    opening = prod.opening_info(plan, segs) if plan else None
     songs = [sg for sg in segs if sg.song]
 
     def clean(t) -> str:
@@ -567,8 +572,9 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
         for a, b in pairs:
             if not (a.song or (b and b.song)):
                 continue
-            t = (plan.transitions or {}).get(f"{a.item.id}|{b.item.id if b else ''}") or {}
-            pad = t.get("pad")
+            tkey = f"{a.item.id}|{b.item.id if b else ''}"
+            t = (plan.transitions or {}).get(tkey) or {}
+            pad = t.get("pad") if "pad" in t else (opening["pad"] if opening and opening["key"] == tkey else None)
             if not pad:
                 continue
             start = a.end + float(pad.get("in") or 0) * BAR
@@ -599,11 +605,13 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
     if plan and pads and getattr(plan, "item_pads", None):
         for i, a in enumerate(segs):
             pad = plan.item_pads.get(str(a.item.id))
-            if not pad or a.song:
+            if not pad:
                 continue
             nxt = next((sg for sg in segs[i + 1:] if sg.song), None)
             prv = next((sg for sg in reversed(segs[:i]) if sg.song), None)
             order = (prv, nxt) if pad.get("root") == "prev" else (nxt, prv)
+            if a.song:                       # on a song: its own key, unless you chose the next one
+                order = (nxt, a) if pad.get("root") == "next" else (a, nxt)
             src = next((sg for sg in order if sg is not None), None)
             key = (src.item.key or src.song.song.key) if src else ""
             note = prod.pad_note(key)
@@ -643,8 +651,16 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
                 else:
                     a = countdown.start
                     bpm = next((bp for tt, bp in reversed(layout.tempo) if tt <= a), layout.tempo[0][1] if layout.tempo else 120)
-                    clips.append(prod.plain_clip(f, prod.file_location(f, out_dir), next_id(), a, a + secs * bpm / 60, secs,
-                                                 Path(v["file"]).stem))
+                    fl = next((x for x in (opening or {}).get("files", []) if x["track"] == v["name"]), None)
+                    steps = fl["applied"] if fl else 0
+                    if steps:
+                        clips.append(prod.pitched_clip(f, prod.file_location(f, out_dir), next_id(), a, bpm, secs,
+                                                       Path(v["file"]).stem, steps))
+                        notes.append(f"{v['name']}: {v['file']} is in {fl['key']} ({fl['source']}); moved {steps:+d} to "
+                                     f"{opening['song_key']} to match the first song.")
+                    else:
+                        clips.append(prod.plain_clip(f, prod.file_location(f, out_dir), next_id(), a, a + secs * bpm / 60, secs,
+                                                     Path(v["file"]).stem))
             made.append(with_clips(body, clips))
         out[vids[0].id] = "\n\t\t\t".join(made) if made else ""
         for t in vids[1:]:
