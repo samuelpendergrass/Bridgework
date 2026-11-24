@@ -270,6 +270,10 @@ details summary{cursor:pointer}
 .dialog{width:520px;max-width:92vw;background:var(--panel);border:1px solid #3A3F49;border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#2A2E36;border:1px solid #3A3F49;color:var(--text);padding:10px 16px;border-radius:8px;z-index:60;max-width:80vw;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .toast.err{background:#2A1C1C;border-color:#4A3030;color:#F5C2C2}
+.swatch{width:30px;height:30px;border-radius:6px;border:2px solid transparent;padding:0;cursor:pointer;font-size:11px;font-weight:700;color:#111}
+.swatch.on{border-color:#fff;box-shadow:0 0 0 2px rgba(122,167,224,.6)}.swrow{gap:10px;flex-wrap:wrap}.swwrap{display:inline-flex;align-items:center;gap:2px}
+.swx{background:none;border:0;color:var(--dim);cursor:pointer;padding:0 3px;font-size:13px}.swx:hover{color:var(--text)}
+.cpick{display:grid;grid-template-columns:repeat(14,30px);gap:4px;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);width:max-content}
 </style></head>
 <body>
 <header class="top">
@@ -1158,7 +1162,7 @@ async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.
 
 // ---- settings ---------------------------------------------------------------------
 const TAGLINE="Organize stems. Map lyrics. Build worship sets. Easy mode.";
-const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["pc","Planning Center"],["services","Service defaults"],["production","Production tracks"],["propresenter","ProPresenter"],["template","Live template"],["about","About"],["updates","Updates"]];
+const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["colors","Colors"],["pc","Planning Center"],["services","Service defaults"],["production","Production tracks"],["propresenter","ProPresenter"],["template","Live template"],["about","About"],["updates","Updates"]];
 const OLD_TABS={general:"library",auxes:"stems",midi:"propresenter"};
 let UPD=null,updChecking=false,updChecked=null,UPG=null;
 async function loadUpdate(){if(updChecking)return;updChecking=true;if(UPD&&view==="settings")render();try{UPD=await api("/api/app/update")}catch(e){UPD={error:e.message}}updChecking=false;updChecked=new Date();if(view==="settings")render();else renderNav()}
@@ -1213,6 +1217,35 @@ function aboutSection(sec,m,which){
    h("button",{class:"btn",onclick:async()=>{try{UPD=await api("/api/app/update/token",{token:tok.value});tok.value="";updChecked=new Date();setMsg="Saved on this Mac."}catch(e){setMsg=e.message}render()}},"Save on this Mac only")),
   h("div",{class:"full ro-note",text:(SET&&SET.github_shared?"A token is saved for every Mac (in Config on the shared drive). ":"")+"For every Mac, the token is kept in Config on the shared drive, so anyone with the drive can read it; it can only read this one repository. This Mac's own Keychain token, if any, is used first."})));
  return [sec("abt-h","Updates","Updates only happen when you press Update",h("div",{class:"form"},...rows)),tokenCard]}
+const LIVE_COLORS=["#FF94A6", "#FFA529", "#CC9927", "#F7F47C", "#BFFB00", "#1AFF2F", "#25FFA8", "#5CFFE8", "#8BC5FF", "#5480E4", "#92A7FF", "#D86CE4", "#E553A0", "#FFFFFF", "#FF3636", "#F66C03", "#99724B", "#FFF034", "#87FF67", "#3DC300", "#00BFAF", "#19E9FF", "#10A4EE", "#007DC0", "#886CE4", "#B677C6", "#FF39D4", "#D0D0D0", "#E2675A", "#FFA374", "#D3AD71", "#EDFFAE", "#D2E498", "#BAD074", "#9BC48D", "#D4FDE1", "#CDF1F8", "#B9C1E3", "#CDBBE4", "#AE98E5", "#E5DCE1", "#A9A9A9", "#C6928B", "#B78256", "#99836A", "#BFBA69", "#A6BE00", "#7DB04B", "#88C2BA", "#9BB3C4", "#85A5C2", "#8393CC", "#A595B5", "#BF9FBE", "#BC7196", "#7B7B7B", "#AF3333", "#A95131", "#724F41", "#DBC300", "#85961F", "#539F31", "#0A9C8E", "#236384", "#1A2F96", "#2F52A2", "#624BAD", "#A34BAD", "#CC2E6E", "#3C3C3C"];
+let colorsState=null,colorPick=null;            // edits not saved yet; which swatch's picker is open
+// Service defaults > Colours: song groups cycle through a list; tracks keep their MultiTracks colours or take the group's
+function colorsForm(CS){const box=h("div",{class:"form"});
+ const sw=(i,label,on,click,extra)=>h("button",{class:"swatch"+(on?" on":""),style:"background:"+LIVE_COLORS[i],title:label+" · Live color "+i,"aria-label":label,onclick:click},extra||"");
+ const picker=(cur,pick)=>h("div",{class:"cpick",role:"listbox","aria-label":"Live's colors"},...LIVE_COLORS.map((c,i)=>sw(i,"Color "+i,i===cur,()=>{pick(i);colorPick=null;render()})));
+ const note=t=>h("div",{class:"dim",style:"font-size:12px;margin-top:4px",text:t});
+ // the song palette: each song group gets the next color
+ const songs=h("div",{class:"optrow swrow"},...CS.songs.map((c,k)=>h("span",{class:"swwrap"},
+   sw(c,"Song "+(k+1),colorPick==="s"+k,()=>{colorPick=colorPick==="s"+k?null:"s"+k;render()},String(k+1)),
+   k>0?h("button",{class:"swx",title:"Move left","aria-label":"Move color "+(k+1)+" left",onclick:()=>{const t=CS.songs[k-1];CS.songs[k-1]=c;CS.songs[k]=t;colorPick=null;render()}},"‹"):"",
+   CS.songs.length>1?h("button",{class:"swx",title:"Remove this color","aria-label":"Remove color "+(k+1),onclick:()=>{CS.songs.splice(k,1);colorPick=null;render()}},"×"):"")),
+  CS.songs.length<24?h("button",{class:"btn small",onclick:()=>{CS.songs.push(CS.songs[CS.songs.length-1]);colorPick="s"+(CS.songs.length-1);render()}},"+ Add color"):"",
+  h("button",{class:"btn small",title:"Back to blue, green, light yellow, red",...(JSON.stringify(CS.songs)===JSON.stringify(SET.colors_default.songs)?{disabled:""}:{}),
+   onclick:()=>{CS.songs=[...SET.colors_default.songs];colorPick=null;render()}},"Default"));
+ const tracks=h("div",{class:"optrow"},...[["multitracks","Keep the MultiTracks colors"],["group","Match the group color"]].map(([v,l])=>
+  h("button",{class:"btn small"+(CS.tracks===v?" on":""),"aria-pressed":CS.tracks===v?"true":"false",onclick:()=>{CS.tracks=v;render()}},l)));
+ const one=(key,label,what)=>[h("span",{class:"dim"},label),h("div",{},h("div",{class:"optrow"},
+   sw(CS[key],label,colorPick===key,()=>{colorPick=colorPick===key?null:key;render()}),h("span",{class:"dim",style:"font-size:12px",text:what})),
+   colorPick===key?picker(CS[key],i=>{CS[key]=i}):"")];
+ box.append(h("span",{class:"dim"},"Song groups"),h("div",{},songs,
+   colorPick&&colorPick[0]==="s"?picker(CS.songs[+colorPick.slice(1)],i=>{CS.songs[+colorPick.slice(1)]=i}):"",
+   note("Each song in a service gets the next color, starting over after the last. A song's own set uses the first. Click a color to change it.")),
+  h("span",{class:"dim"},"Tracks in a song"),h("div",{},tracks,note(CS.tracks==="group"?"Every track takes its song group's color.":"Each track keeps its color from the MultiTracks download (drums, bass, guitars… each their own).")),
+  ...one("productions","PRODUCTIONS group","the template's group (its tracks keep their colors)"),
+  ...one("pads","Pad Group","the template's pad group"),
+  ...one("drum_pad","Drum Pad","the template's Drum Pad track"),
+  h("div",{class:"full optrow"},h("button",{class:"btn small",onclick:()=>{Object.assign(CS,JSON.parse(JSON.stringify(SET.colors_default)));colorPick=null;render()}},"Back to the preset")));
+ return box}
 async function loadSettings(){try{SET=await api("/api/app/settings")}catch(e){setMsg=e.message}if(view==="settings"||view==="services")render()}
 let STM=null;     // the Aux Returns and stem rules being edited
 function stemsSettings(sec,save,m){
@@ -1386,6 +1419,9 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("div",{class:"full ro-note",text:"Only video tracks with “Match key” on (Settings > Production tracks) are pitched. The countdown's key comes from its file name (“… - D.wav”), else StemBridge listens to a WAV file; you can correct it on the countdown item. If a Planning Center item sits between the countdown and the first song (a call to worship), that item takes over and no pad is added here."}))));
   settingsBar(m,{dirty:()=>+gap.value!==SET.gap||lyr.value!==SET.lyrics||JSON.stringify(oread())!==JSON.stringify({mode:O.mode,hold:O.hold,pitch:O.pitch,wait:O.wait!=null?O.wait:3}),
    save:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,lyrics:lyr.value,opening:oread()})},undo:()=>render()})}
+ if(setTab==="colors"){const CS=colorsState||(colorsState=JSON.parse(JSON.stringify(SET.colors)));
+  m.append(sec("col-h","Colors","Group and track colors in the Live sets StemBridge builds, from Live's palette",colorsForm(CS)));
+  settingsBar(m,{dirty:()=>JSON.stringify(CS)!==JSON.stringify(SET.colors),save:()=>{save({colors:CS});colorsState=null},undo:()=>{colorsState=null;colorPick=null;render()}})}
  if(setTab==="production")m.append(...productionSettings(sec,save,m));
  if(setTab==="stems")m.append(...stemsSettings(sec,save,m));
  if(setTab==="propresenter"){const pp=h("input",{class:"in wide mono",id:"pplib",value:SET.propresenter_library,placeholder:SET.propresenter_default}),

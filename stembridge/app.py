@@ -1109,6 +1109,7 @@ def settings_payload(root: Path, port: int = 8760) -> dict:
             "propresenter_default": default_propresenter(),
             "gap": float(shared_setting(root, "gap", service.GAP_BARS)), "lyrics": shared_setting(root, "lyrics", "1 Line"),
             "opening": production.opening_for(paths.read_settings(root)), "opening_default": production.OPENING_DEFAULT,
+            "colors": si.clean_colors(paths.read_settings(root).get("colors")), "colors_default": si.COLORS_DEFAULT,
             "auxes": si.AUXES, "max_auxes": si.MAX_AUXES, "auxes_default": si.DEFAULT_AUXES,
             "rules_default": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.DEFAULT_RULES],
             "rules": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.RULES],
@@ -1428,6 +1429,8 @@ def make_handler(state: dict):
                         shared_cfg["opening"] = production.clean_opening(body["opening"])
                     if "gap" in body:
                         shared_cfg["gap"] = max(-8.0, min(16.0, float(body["gap"])))
+                    if isinstance(body.get("colors"), dict):
+                        shared_cfg["colors"] = si.clean_colors(body["colors"])
                     if body.get("lyrics") in ("1 Line", "2 Line"):
                         shared_cfg["lyrics"] = body["lyrics"]
                     if body.get("reset"):

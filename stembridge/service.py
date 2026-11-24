@@ -503,10 +503,13 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
             clips += song_lyrics.cue_clips(placed, v.multiline, end, ps.start, len(clips))
         parts.append(si._insert_arranger_clips(track, "\n".join(clips)) if clips else track)
 
-    # one group per song
-    for ps in layout.songs:
+    # one group per song, each its own colour (Service defaults > Colours); its tracks keep their
+    # MultiTracks colours or take the group's
+    colors = getattr(production, "colors", None) or si.COLORS_DEFAULT
+    for k, ps in enumerate(layout.songs):
         gid = ids.track()
-        group = si._set_track_id(ids.renumber(si._skeleton("group_track.xml")), gid)
+        gcol = si.song_color(colors, k)
+        group = si.set_color(si._set_track_id(ids.renumber(si._skeleton("group_track.xml")), gid), gcol)
         key = f" {ps.item.key}" if ps.item.key else ""
         group = si._set_name(group, f"{ps.label}{key} {ps.bpm:g}bpm")
         parts.append(si._set_sends(group, None))
@@ -514,12 +517,29 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         for stem in ps.song.stems:
             if re.search(r"click|guide", stem.name, re.I):
                 continue
-            parts.append(si.apply_mix(audio_track(stem.name, stem.aux, gid, stem_clips(ps, stem, pitch=True)), stem.name, mix))
+            body = audio_track(stem.name, stem.aux, gid, stem_clips(ps, stem, pitch=True))
+            parts.append(si.set_color(si.apply_mix(body, stem.name, mix), si.track_color(colors, stem, gcol)))
 
     block = "\n\t\t\t".join(parts) + "\n\t\t\t"
     for a, b, text in sorted(edits, key=lambda e: e[0], reverse=True):
         xml = xml[:a] + (block if text == "\x00" else text) + xml[b:]
+    xml = color_template_tracks(xml, colors)
     return ids.finish(si._match_sends(xml, ids))
+
+
+TEMPLATE_COLORS = (("productions", "GroupTrack", r"productions"), ("pads", "GroupTrack", r"pad"),
+                   ("drum_pad", None, r"drum ?pad"))
+
+
+def color_template_tracks(xml: str, colors: dict) -> str:
+    """Settings > Colors for the template's own groups: PRODUCTIONS, the Pad Group and the Drum Pad
+    (the tracks inside a group keep the template's colours)."""
+    for key, kind, rx in TEMPLATE_COLORS:
+        t = next((t for t in als.tracks(xml) if (kind is None or t.kind == kind)
+                  and re.fullmatch(rx + r"( group)?", t.name.strip(), re.I)), None)
+        if t is not None and colors.get(key) is not None:
+            xml = xml[:t.start] + si.set_color(xml[t.start:t.end], colors[key]) + xml[t.end:]
+    return xml
 
 
 def pad_wait(plan, pad: dict) -> float:
