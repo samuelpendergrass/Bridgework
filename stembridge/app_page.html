@@ -954,7 +954,11 @@ function openingBox(P,r){const S=svState(),o=P.preview&&P.preview.opening,st=S.p
  else{box.append(h("div",{class:"note",text:openingSummary(o)}));
   o.files.filter(f=>f.key&&f.pitch).length||o.files.length?box.append(h("div",{class:"note",text:"Pitched videos: "+(o.files.filter(f=>f.applied).map(f=>f.track+" "+(f.applied>0?"+":"")+f.applied).join(", ")||"none")+". A video is only pitched if its “Match key” is on (Settings > Production tracks, or on the video track here)."})):0}
  return box}
-function openingSummary(o){const r=openingSummary0(o);return o.overlap>0&&!o.kc?r+" The pad starts "+fmtBars(o.overlap)+" before the end, where the countdown clock reads zero (the file plays on past Planning Center's length, or the length set on the video).":r}
+const clk=s=>Math.floor(s/60)+":"+String(Math.round(s%60)).padStart(2,"0");
+function openingSummary(o){const r=openingSummary0(o);if(o.kc||!o.video_secs)return r;
+ return r+" "+(!o.cd_len?"No countdown length is known (Planning Center gave none and none is set on the video), so the pad starts at the end of the file.":
+  o.overlap>0?"The file runs "+clk(o.video_secs)+" and the countdown reads zero at "+clk(o.cd_len)+", so the pad starts "+fmtBars(o.overlap)+" before the end.":
+  "The file runs "+clk(o.video_secs)+" and the countdown reads zero at "+clk(o.cd_len)+", so there is no tail to overlap and the pad starts at the end.")}
 function openingSummary0(o){const fs=o.files.filter(f=>f.pitch);
  if(!fs.length)return "No video is set to match the first song's key, so none is pitched and the pad overlaps the end of the countdown. Turn on “Match key” for a video (Settings > Production tracks) to pitch it.";
  const f=fs.find(x=>x.key);if(!f)return "The key of "+fs[0].file+" isn't known, so it isn't pitched and the pad overlaps the end of the countdown. Name the file with its key (“… - D.wav”) or choose it on the countdown item.";
