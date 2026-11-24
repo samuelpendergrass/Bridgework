@@ -314,9 +314,13 @@ def use_library_arrangements(lib: Path, raw: list, items: list, state: dict) -> 
 
 
 def arrangements(folder: Path, title: str) -> list:
-    """The song as imported (always read only), then the arrangements saved with it."""
+    """The song as imported (always read only), then the arrangements saved with it. A song
+    made without tracks has "Custom Song" first instead, which can be edited."""
+    from . import made as _made
     saved = si.load_settings(folder).get("arrangements") or []
-    out = [{"name": folder.name, "label": complete_name(title), "default": True, "locked": True, "sections": None}]
+    custom = _made.is_made(folder)
+    out = [{"name": folder.name, "label": f"{title} [Custom Song]" if custom else complete_name(title),
+            "default": True, "locked": not custom, "sections": None}]
     out += [{"name": a.get("name", ""), "label": arrangement_label(title, a.get("name", "")), "default": False,
              "locked": bool(a.get("locked")), "sections": len(a.get("sequence") or [])}
             for a in saved if isinstance(a, dict)]
@@ -425,7 +429,8 @@ def song_entry(folder: Path, library: Path = None) -> dict:
     fid = rel_id(library, folder) if library else folder.name
     importing = maybe_import_existing(fid, folder, files) if library else False
     lock = editing(folder)
-    return dict(info, folder=fid, group=fid.rpartition("/")[0], arrangements=arrs, files=files,
+    from . import made as _made
+    return dict(info, folder=fid, group=fid.rpartition("/")[0], arrangements=arrs, files=files, made=_made.is_made(folder),
                 editing=shared.holder(lock) if lock and lock.get("app") != shared.APP_ID else None,
                 setup=setup_state(folder, any(a["build"] for a in arrs)), importing=importing,
                 imported=_imported_note(folder),
@@ -508,6 +513,21 @@ def rename_folder(library: Path, rel: str, name: str) -> dict:
         if target.exists():
             raise ValueError(f"There's already a folder called {target.name} there.")
         src.rename(target)
+    return {rel: rel_id(lib, target)}
+
+
+def rename_song(library: Path, rel: str, name: str) -> dict:
+    """Rename a song made without tracks: its title, its folder and the sets and ProPresenter file
+    built from it. Service sets built earlier hold the old paths and need a rebuild."""
+    from . import made
+    lib = library.resolve()
+    src = _under(lib, rel)
+    if src == lib or not src.is_dir() or not made.is_made(src):
+        raise ValueError("Only a song made without tracks can be renamed here.")
+    if src.name in DOWNLOADS:
+        raise ValueError(f"{src.name} is downloading. Wait for it to finish.")
+    check_not_editing([src])
+    target = made.rename(src, name)
     return {rel: rel_id(lib, target)}
 
 
@@ -1373,6 +1393,10 @@ def make_handler(state: dict):
                     return self._send(200, {"path": made})
                 if path == "/api/library/rename-folder":
                     moved = rename_folder(lib(), str(body["path"]), body.get("name"))
+                    editors.clear()
+                    return self._send(200, {"moved": moved})
+                if path == "/api/library/rename-song":
+                    moved = rename_song(lib(), str(body["folder"]), body.get("name"))
                     editors.clear()
                     return self._send(200, {"moved": moved})
                 if path == "/api/library/move":

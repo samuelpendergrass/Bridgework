@@ -1545,3 +1545,27 @@ def test_pasted_songselect_text_links_itself():
     assert got["Chorus"] == "CHORUS 1" and got["Verse 2"] == "VERSE 2" and got["Ending"] == "ENDING"
     assert got["Refrain"] is None and got["Tag"] is None              # not in the text: left without lyrics
     assert "No lyrics yet: Refrain, Tag." in lt.link_report(song, t)
+
+
+def test_custom_song_meter_rename_and_set_name(tmp_path):
+    from stembridge import made, cli
+    spec = made.clean({"title": "My Tag", "key": "G", "bpm": 90, "numerator": 3, "sections": [{"name": "Verse 1", "bars": 8}]})
+    assert spec["numerator"] == 3
+    try:
+        made.clean({"title": "X", "key": "G", "bpm": 90, "numerator": 9, "sections": [{"name": "V", "bars": 8}]})
+        assert False
+    except ValueError:
+        pass
+    folder = tmp_path / made.folder_name(spec)
+    (folder / "StemBridge").mkdir(parents=True)
+    made.shared.write_json(made.path(folder), spec)
+    out = folder / "StemBridge"
+    for n in ("My Tag [Custom Song].als", "My Tag.pro", "Other [x].als"):
+        (out / n).write_text("x")
+    assert cli.song_set_name("My Tag", None, folder) == "My Tag [Custom Song]"
+    assert cli.find_song_build(folder, "My Tag").name == "My Tag [Custom Song].als"
+    new = made.rename(folder, "Your Tag")
+    assert new.name == "Your Tag-No Tracks-G-90.00bpm" and not folder.exists()
+    assert sorted(p.name for p in (new / "StemBridge").iterdir() if p.suffix != ".json") == \
+        ["Other [x].als", "Your Tag [Custom Song].als", "Your Tag.pro"]
+    assert made.load(new)["title"] == "Your Tag"
