@@ -956,10 +956,10 @@ function openingBox(P,r){const S=svState(),o=P.preview&&P.preview.opening,st=S.p
   o.files.filter(f=>f.key&&f.pitch).length||o.files.length?box.append(h("div",{class:"note",text:"Pitched videos: "+(o.files.filter(f=>f.applied).map(f=>f.track+" "+(f.applied>0?"+":"")+f.applied).join(", ")||"none")+". A video is only pitched if its “Match key” is on (Settings > Production tracks, or on the video track here)."})):0}
  return box}
 const clk=s=>Math.floor(s/60)+":"+String(Math.round(s%60)).padStart(2,"0");
-function openingSummary(o){const r=openingSummary0(o);if(o.kc||!o.video_secs)return r;
- return r+" "+(!o.cd_len?"No countdown length is known (Planning Center gave none and none is set on the video), so the pad starts at the end of the file.":
-  o.overlap>0?"The file runs "+clk(o.video_secs)+" and the countdown reads zero at "+clk(o.cd_len)+", so the pad starts "+fmtBars(o.overlap)+" before the end.":
-  "The file runs "+clk(o.video_secs)+" and the countdown reads zero at "+clk(o.cd_len)+", so there is no tail to overlap and the pad starts at the end.")}
+function openingSummary(o){const r=openingSummary0(o);if(!o.video_secs)return r;
+ return r+" "+(!o.cd_len?"No zero point is known (Planning Center gave no length and none is set on the video as “Ends at”), so the end of the file is used.":
+  "The countdown reads zero at "+clk(Math.min(o.cd_len,o.video_secs))+": the pad and the first song are timed from there"+(o.kc?" (the pad waits its few seconds after it).":".")+
+  (o.overlap>0?" The file plays on to "+clk(o.video_secs)+", "+fmtBars(o.overlap)+" more, under the pad.":""))}
 function openingSummary0(o){const fs=o.files.filter(f=>f.pitch);
  if(!fs.length)return "No video is set to match the first song's key, so none is pitched and the pad overlaps the end of the countdown. Turn on “Match key” for a video (Settings > Production tracks) to pitch it.";
  const f=fs.find(x=>x.key);if(!f)return "The key of "+fs[0].file+" isn't known, so it isn't pitched and the pad overlaps the end of the countdown. Name the file with its key (“… - D.wav”) or choose it on the countdown item.";
@@ -1036,7 +1036,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
     h("button",{class:"btn small"+(Math.abs(T.igap-cw)<=1?" on":""),"aria-pressed":Math.abs(T.igap-cw)<=1?"true":"false",title:"About 3 minutes at "+Math.round(bpm)+" bpm",onclick:()=>tEdit(T.key,t=>{t.gap=cw},true)},"Call to worship · 3:00"),
     h("button",{class:"btn small"+(Math.abs(T.igap-1)<0.01?" on":""),"aria-pressed":Math.abs(T.igap-1)<0.01?"true":"false",onclick:()=>tEdit(T.key,t=>{t.gap=1},true)},"Straight in · 1 bar"));
    if(T.t.gap!=null)r1.append(h("button",{class:"btn small",onclick:()=>tEdit(T.key,t=>{delete t.gap},true)},"Use default"));
-   r1.append(h("span",{class:"dim",text:"Space between the end of "+T.ra.title+" and "+T.rb.title+" (the pad can run through it)"}))}
+   r1.append(h("span",{class:"dim",text:"Space between "+(T.isOp?"where "+T.ra.title+" reads zero":"the end of "+T.ra.title)+" and "+T.rb.title+" (the pad can run through it)"}))}
   else if(T.isOp&&T.opn.via)r1.append(h("span",{class:"dim",text:"Planning Center lists a call to worship, so the pad runs through it into "+T.opn.song_key+"'s song, whatever the default says. Its length is the item's; set a different gap on the transition after it."}));
   else r1.append(h("span",{class:"dim",text:T.a.kind==="song"?"■ The set pauses after "+T.ra.title+" rings out ("+(T.rb?"the next item isn't a song":"it's the last song")+")":"Starts at "+T.rb.title+"'s locator after the item's pause"}));
   c.append(r1);
@@ -1044,13 +1044,14 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
   if(pad){const nextSong=T.b&&T.b.kind==="song",prevSong=T.a.kind==="song",noOverlap=T.kc;
    pb.append(h("div",{class:"optrow",style:"gap:14px"},
     noOverlap?stepper("Wait",T.pad.wait!=null?"set here":"default",(T.pad.wait!=null?T.pad.wait:(SET.opening.wait!=null?SET.opening.wait:3))+" s",()=>tEdit(T.key,t=>{t.pad.wait=Math.max(0,Math.round(((t.pad.wait!=null?t.pad.wait:wdef())-0.5)*2)/2);t.pad.in=0},true),()=>tEdit(T.key,t=>{t.pad.wait=Math.min(30,Math.round(((t.pad.wait!=null?t.pad.wait:wdef())+0.5)*2)/2);t.pad.in=0},true)):
-    stepper("Pad in",prevSong?"vs. song end":"vs. item end",pad.in===0?"0 bars":(pad.in<0?"−":"+")+fmtBars(Math.abs(pad.in)),()=>tEdit(T.key,t=>{t.pad.in=Math.max(noOverlap?0:-64,Math.round((t.pad.in-step)*8)/8)},noOverlap),()=>tEdit(T.key,t=>{t.pad.in=Math.min(8,Math.round((t.pad.in+step)*8)/8)},noOverlap),noOverlap&&pad.in<=0),
+    stepper("Pad in",prevSong?"vs. Ending downbeat":T.isOp?"vs. zero point":"vs. item end",pad.in===0?"0 bars":(pad.in<0?"−":"+")+fmtBars(Math.abs(pad.in)),()=>tEdit(T.key,t=>{t.pad.in=Math.max(noOverlap?0:-64,Math.round((t.pad.in-step)*8)/8)},noOverlap),()=>tEdit(T.key,t=>{t.pad.in=Math.min(8,Math.round((t.pad.in+step)*8)/8)},noOverlap),noOverlap&&pad.in<=0),
     nextSong?stepper("Pad out","into "+T.rb.title,pad.out===0?"0 bars":"+"+fmtBars(pad.out),()=>tEdit(T.key,t=>{t.pad.out=Math.max(0,Math.round((t.pad.out-step)*8)/8)}),()=>tEdit(T.key,t=>{t.pad.out=Math.min(32,Math.round((t.pad.out+step)*8)/8)}),pad.out<=0):"",
     padPicker(pad,v=>tEdit(T.key,t=>{t.pad.track=v})),
     h("label",{class:"optrow dim"},"Root note",h("select",{class:"in",onchange:e=>tEdit(T.key,t=>{t.pad.root=e.target.value})},h("option",{value:"next",selected:pad.root!=="prev",text:(T.padKey||"?")+(nextSong?" (next song)":" (this song)")}),prevSong&&nextSong?h("option",{value:"prev",selected:pad.root==="prev",text:keyOf(T.ra)+" (previous song's root)"}):"")),
     noOverlap&&pad.wait!=null?h("button",{class:"btn small",onclick:()=>tEdit(T.key,t=>{delete t.pad.wait},true)},"Use default ("+wdef()+" s)"):"",
     h("div",{class:"grow"}),h("button",{class:"btn small danger",onclick:()=>tEdit(T.key,t=>{if(T.isOp)t.pad=false;else delete t.pad},T.kc)},"Remove pad")),
-    h("div",{class:"note",text:"One held note on the root; the pad instrument fades in and out by itself. "+(T.kc?"Key change: it comes in "+(T.pad.wait!=null?T.pad.wait:wdef())+" s after "+(prevSong?T.ra.title+"'s Ending downbeat":"the end of "+T.ra.title)+(nextSong?"; "+T.rb.title+"'s count-in starts a bar after the pad is in, over the pad."+(T.str?" That needs more room, so the space grew from "+fmtBars(T.str[0])+" to "+fmtBars(T.str[1])+".":""):"."):prevSong?(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+".":"Starts after "+T.ra.title+" ends."):(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+(nextSong?" and runs into "+T.rb.title+".":"."):"Starts after "+T.ra.title+(nextSong?" and runs into "+T.rb.title+".":".")))}))}
+    h("div",{class:"note",text:"One held note on the root; the pad instrument fades in and out by itself. "+(T.kc?"Key change: it comes in "+(T.pad.wait!=null?T.pad.wait:wdef())+" s after "+(prevSong?T.ra.title+"'s Ending downbeat":"the end of "+T.ra.title)+(nextSong?"; "+T.rb.title+"'s count-in starts a bar after the pad is in, over the pad."+(T.str?" That needs more room, so the space grew from "+fmtBars(T.str[0])+" to "+fmtBars(T.str[1])+".":""):"."):prevSong?(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+".":"Starts after "+T.ra.title+" ends."):(T.isOp&&pad.in===0?"Comes in where "+T.ra.title+" reads zero"+(T.opn.overlap>0?", under the last "+fmtBars(T.opn.overlap)+" the file plays after that,":"")+(nextSong?" and runs into "+T.rb.title+".":"."):
+     pad.in<0?"Starts "+fmtBars(-pad.in)+" before "+(T.isOp?"the zero point of ":"the end of ")+T.ra.title+(nextSong?" and runs into "+T.rb.title+".":"."):"Starts "+(pad.in>0?fmtBars(pad.in)+" after ":"after ")+(T.isOp?T.ra.title+" reads zero":T.ra.title+" ends")+(nextSong?" and runs into "+T.rb.title+".":".")))}))}
   else pb.append(h("button",{class:"btn small dashed",onclick:()=>tEdit(T.key,t=>{t.pad=newPad(T)},T.kc)},"+ Add pad"));
   if(T.opn)pb.append(h("div",{class:"note",text:openingSummary(T.opn)}));
   c.append(pb);return c}

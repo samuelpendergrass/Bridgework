@@ -115,6 +115,7 @@ class Segment:
     end: float
     song: Optional[PlacedSong] = None
     stop: Optional[float] = None          # the pause after it, if one comes before the next item
+    tail_end: Optional[float] = None      # where its file stops playing, when that's past its End (the countdown)
 
     @property
     def kind(self) -> str:
@@ -162,18 +163,21 @@ def key_change_pad_start(end: float, bpm: float, wait: float, pad_in: float = 0.
 
 def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BARS,
             gap_before: dict = None, item_seconds: dict = None, item_extra: dict = None,
-            key_change=None) -> Layout:
+            key_change=None, item_tail: dict = None) -> Layout:
     """`gap` is the space in bars between a song's real end and the next song's
     Count In; negative overlaps them. `gap_before` sets it per song title.
     `key_change(prev, item, song)` says whether the join from the segment `prev` into the song is a
     key change with a pad: None, or (wait seconds, pad in bars). Then the song's count-in waits until the
     pad has played on its own for PAD_LEAD_BARS, so the gap only ever grows.
+    `item_tail` gives an item (by id) a file that plays on past its End: then `item_seconds` is its
+    End (the countdown's zero point), exactly, and the tail is only drawn, or waited for by a pause.
     `item_seconds` gives a non-song item (by id) more room than the usual few bars, e.g. the
     countdown as long as its video; it's counted at the tempo it plays at (the song before it,
     or the first song's)."""
     gap_before = {k.lower(): v for k, v in (gap_before or {}).items()}
     item_seconds = item_seconds or {}
     item_extra = item_extra or {}      # more room after an item (the pad's time before the first song)
+    item_tail = item_tail or {}
     read: dict = {}
 
     def song_for(it: PlanItem) -> si.Song:
@@ -182,7 +186,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             read[folder] = si.read_multitracks(folder)
         return read[folder]
     first_bpm = None
-    if any(it.id in item_seconds or it.id in item_extra for it in items if it.kind not in ("song", "header")):
+    if any(it.id in item_seconds or it.id in item_extra or it.id in item_tail for it in items if it.kind not in ("song", "header")):
         first = next((it for it in items if it.kind == "song"), None)
         first_bpm = (first.bpm or song_for(first).bpm) if first else 120.0
     segments: List[Segment] = []
@@ -215,19 +219,29 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         if it.kind != "song":
             stop_after_song()
             bars = NONSONG_BARS
-            if item_seconds.get(it.id):
-                bpm = songs[-1].bpm if songs else first_bpm
+            bpm = (songs[-1].bpm if songs else first_bpm) or 120.0
+            end = tail = None
+            if item_tail.get(it.id) and item_seconds.get(it.id):
+                # the countdown: its End is where the clock reads zero; the file plays on under what follows
+                end = t + item_seconds[it.id] * bpm / 60
+                tail = max(end, t + item_tail[it.id] * bpm / 60)
+            elif item_seconds.get(it.id):
                 bars = max(bars, int(-(-item_seconds[it.id] * bpm / 60 // BAR)))
+            if end is None:
+                end = tail = t + bars * BAR
             playlist.append((t, position, it.title))
             locators.append((t, f"{it.title} [nosong]"))
             runs_on = it.id in item_extra      # the countdown leading straight into the first song: no pause
-            if not runs_on:
-                pauses.append(t + bars * BAR)
-            segments.append(Segment(it, t, t + bars * BAR, stop=None if runs_on else t + bars * BAR))
+            stop = None if runs_on else _next_bar(tail)        # a pause waits for the file to finish
+            if stop is not None:
+                pauses.append(stop)
+            segments.append(Segment(it, t, end, stop=stop, tail_end=tail if tail > end else None))
+            # timed from the End itself: "1 bar" after the countdown is one bar after its clock reads zero
+            t = stop if stop is not None else (end if tail > end else _next_bar(end))
             if it.gap_after is not None:
-                t += (bars + max(0.0, it.gap_after)) * BAR          # chosen by hand: replaces the usual bar and any hold
+                t += max(0.0, it.gap_after) * BAR          # chosen by hand: replaces the usual bar and any hold
                 continue
-            t += (bars + 1) * BAR
+            t += BAR
             if item_extra.get(it.id):
                 t += int(-(-item_extra[it.id] * (songs[-1].bpm if songs else first_bpm) / 60 // BAR)) * BAR
             continue
@@ -250,7 +264,9 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         if kc:
             wait, pad_in = kc
             bpm = prev.song.bpm if prev.song else (songs[-1].bpm if songs else (first_bpm or it.bpm or song.bpm))
-            need = _next_bar(key_change_pad_start(prev.end, bpm, wait, pad_in) + PAD_LEAD_BARS * BAR)
+            # whole bars after the End (a song's End is on a bar line; the countdown's zero point may not be)
+            lead = key_change_pad_start(prev.end, bpm, wait, pad_in) + PAD_LEAD_BARS * BAR - prev.end
+            need = prev.end + -(-lead // BAR) * BAR
             if need > t:
                 tkey = f"{prev.item.id}|{it.id}"
                 had = (t - prev.end) / BAR
@@ -412,7 +428,8 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
             if until is not None:
                 over = ps.start + r.dst_start + (r.src_end - r.src_start) - until
                 if over > 0:
-                    r = si.Placement(r.name, r.src_start, r.src_end - over, r.dst_start)
+                    r = si.Placement(r.name, r.src_start, r.src_end - over, r.dst_start,
+                                     fade=max(0.0, r.fade - over) if r.fade else 0.0)
                 if r.src_end <= r.src_start:
                     continue
             clips.append(si._audio_clip(stem, ps.song, clip_id, r, ps.start,
@@ -765,8 +782,8 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
                     if opening and v.get("fade"):
                         tr = (plan.transitions or {}).get(opening["key"]) or {}
                         pd = tr.get("pad") if "pad" in tr else opening["pad"]
-                        if pd and float(pd.get("in") or 0) < 0:
-                            fade = min(secs, (a + secs * bpm / 60 - (countdown.end + float(pd["in"]) * BAR)) * 60 / bpm)
+                        if pd:              # the pad comes in at (or near) the zero point, under the file's tail
+                            fade = min(secs, (a + secs * bpm / 60 - (countdown.end + float(pd.get("in") or 0) * BAR)) * 60 / bpm)
                     if steps:
                         c = prod.pitched_clip(f, prod.file_location(f, out_dir), next_id(), a, bpm, secs,
                                               Path(v["file"]).stem, steps)

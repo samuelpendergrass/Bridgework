@@ -221,6 +221,9 @@ def clean_arrangements(items, imported: str = "") -> list:
                     item["guide"] = True
                 if isinstance(x.get("bars"), int) and not isinstance(x.get("bars"), bool) and 0 < x["bars"] <= 200:
                     item["bars"] = x["bars"]                         # a shortened section
+                f = x.get("fade")
+                if f == "all" or isinstance(f, int) and not isinstance(f, bool) and 0 < f <= 200:
+                    item["fade"] = f                                 # the stems fade out at its end
                 if nm:
                     seq.append(item if len(item) > 1 else nm)
             elif str(x).strip():
@@ -898,6 +901,8 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .ablock.sel{border-color:#fff;box-shadow:0 0 0 2px rgba(122,167,224,.6)}.ablock.lock{cursor:default;opacity:.65}.ablock.ro{cursor:default}
 .alyr span.early{color:var(--accent)}.alyr span.pin{color:#e0a84f}button.del[disabled]{opacity:.4}
 .ablock.cut{border-left:2px dashed var(--accent)}
+.ablock .afade{position:absolute;right:0;top:0;bottom:0;pointer-events:none;background:linear-gradient(to bottom left,transparent 49%,rgba(0,0,0,.45) 51%)}
+.fadeset button{margin-left:3px}.fadeset button.on{background:#2f6b3a;border-color:#2f6b3a}
 .ablock .x{position:absolute;top:1px;right:2px;border:0;background:none;color:#fff;padding:0 4px;display:none;font-size:13px}.ablock:hover .x{display:block}
 .ablock .rz{position:absolute;right:0;top:0;bottom:0;width:9px;cursor:ew-resize}.ablock:hover .rz{background:rgba(255,255,255,.35)}
 .rzhint{position:fixed;z-index:50;background:#111;color:#fff;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:12px;pointer-events:none}
@@ -1762,7 +1767,7 @@ let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs
 let ap=null, apP=0, apBusy=false, apSel=0;
 const bn=x=>typeof x==="string"?x:x.name;
 const asObj=x=>typeof x==="string"?{name:x}:{...x};
-function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.bars)r.bars=o.bars;return Object.keys(r).length>1?r:r.name}
+function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;return Object.keys(r).length>1?r:r.name}
 const selList=()=>[...bsel].sort((x,y)=>x-y);
 function setSel(list){bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
@@ -1831,6 +1836,10 @@ function dropOnto(t,d){const a=curArr();if(isRO(a))return;let src=null;
 // the Guide of a block whose audio was taken from elsewhere stays its own; this switches to the audio's Guide
 function guideOwn(){const a=curArr();const l=selList().filter(i=>asObj(a.sequence[i]).audio!=null);return l.length?l.every(i=>asObj(a.sequence[i]).guide):null}
 function toggleGuide(){const a=curArr();const on=!guideOwn();selList().forEach(i=>{const o=asObj(a.sequence[i]);if(o.audio==null)return;if(on)o.guide=true;else delete o.guide;a.sequence[i]=tidyBlock(o)});markArr()}
+// fade a part's stems out at its end: 1 or 2 bars, or the whole part (Click and Guide never fade)
+function setFade(v){const a=curArr();const i=selList()[0];if(i==null)return;const o=asObj(a.sequence[i]);
+ if(v)o.fade=v;else delete o.fade;a.sequence[i]=tidyBlock(o);markArr()}
+const fadeText=f=>f==="all"?"the whole part":f+(f===1?" bar":" bars");
 function setLabel(t){const a=curArr();const i=selList()[0];t=t.trim();if(i==null||!t)return;const o=asObj(a.sequence[i]);
  if(o.audio==null&&srcOf(i)!=null)o.audio=srcOf(i);o.name=t;a.sequence[i]=tidyBlock(o);markArr()}
 // drag a part's right edge: left cuts it in half (again for a quarter), right repeats it (a trimmed part goes back to full length first)
@@ -1933,7 +1942,10 @@ function drawArrange(m){arrInit();arrRelayout();
    $("button",{class:lyricsOff()?"":"on",title:lyricsOff()?"Lyrics are off here. Click to turn them back on.":"Lyrics are on. Click to turn them off here (and silence the vocal tracks), e.g. to make a chorus an instrumental.",onclick:toggleLyrics},"Lyrics"),
    guideOwn()!==null?$("button",{class:guideOwn()?"on":"",title:"Normally the Guide of the part being replaced stays. This uses the Guide that goes with the copied audio instead.",onclick:toggleGuide},"Guide from copied audio"):null,
    $("button",{class:"del",onclick:seqRemoveSel},"Delete"),
-   one?$("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:130px",value:bn(a.sequence[l[0]]),title:"What this part is called in Live and AbleSet (e.g. Intro)",onchange:e=>setLabel(e.target.value)})):null));
+   one?$("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:130px",value:bn(a.sequence[l[0]]),title:"What this part is called in Live and AbleSet (e.g. Intro)",onchange:e=>setLabel(e.target.value)})):null,
+   one?(()=>{const f=asObj(a.sequence[l[0]]).fade||null;return $("span",{class:"lbl fadeset",title:"Fade the stems out at the end of this part (Click and Guide keep playing). A faded last part ends silent, without its ring-out."},"Fade out ",
+    ...[[1,"1 bar"],[2,"2 bars"],["all","Whole part"]].map(([v,t])=>$("button",{class:f===v?"on":"","aria-pressed":f===v?"true":"false",onclick:()=>setFade(f===v?null:v)},t)),
+    f?$("button",{onclick:()=>setFade(null),title:"No fade"},"✕"):null)})():null));
  }
  // palette: click adds at the end (or after the selection), drag to drop anywhere
  if(!ro){main.append($("div",{class:"lbl",text:"Song sections · click to add"+(bsel.size?" after the selection":" at the end")+", drag between parts to insert, or onto a part to give it that audio (its lyrics stay)"}));
@@ -1950,14 +1962,15 @@ function drawArrange(m){arrInit();arrRelayout();
   const srcSec=b&&b.index!=null?S.sections.find(s=>s.index===b.index):null;
   const from=b?"bar "+(b.src_start/N+1):"";
   const el=$("div",{class:"ablock"+(bsel.has(i)?" sel":"")+(cut?" cut":"")+(ro?" ro":""),...(ro?{}:{draggable:"true"}),"data-i":i,style:`background:${secColor(n)}`,
-   title:(b?`${n} · ${bars(i)} bars, from bar ${b.src_start/N+1} of the song`+(o.audio!=null&&srcSec?` (the audio of ${srcSec.name})`:""):n)+(o.lyrics===-1?" · no lyrics":"")+(cut?` · cut (jumps from bar ${prev.src_end/N+1} to bar ${b.src_start/N+1})`:"")+(ro?"":"\nClick to select · ⌘-click adds · ⇧-click a range\nDrag to move · ⌥-drag to copy · Delete to remove"),
+   title:(b?`${n} · ${bars(i)} bars, from bar ${b.src_start/N+1} of the song`+(o.audio!=null&&srcSec?` (the audio of ${srcSec.name})`:""):n)+(o.lyrics===-1?" · no lyrics":"")+(o.fade?" · the stems fade out over "+fadeText(o.fade):"")+(cut?` · cut (jumps from bar ${prev.src_end/N+1} to bar ${b.src_start/N+1})`:"")+(ro?"":"\nClick to select · ⌘-click adds · ⇧-click a range\nDrag to move · ⌥-drag to copy · Delete to remove"),
    onclick:e=>{e.stopPropagation();if(ro)return;
     if(e.shiftKey&&banchor!=null){const x=Math.min(banchor,i),y=Math.max(banchor,i);bsel=new Set(Array.from({length:y-x+1},(_,k)=>x+k))}
     else if(e.metaKey||e.ctrlKey){if(bsel.has(i))bsel.delete(i);else bsel.add(i);banchor=i}
     else{if(bsel.size===1&&bsel.has(i))return;setSel([i])}
     draw()},
    ondragstart:e=>{if(!bsel.has(i)){setSel([i]);el.classList.add("sel")}dragData={copy:e.altKey};e.dataTransfer.effectAllowed="copyMove";e.dataTransfer.setData("text/plain",n)},ondragend:()=>{dragData=null;clearDrop()}},
-   $("span",{text:n}),$("small",{text:bars(i)+" bars"+(from?" · "+from:"")+(o.audio!=null?" · ♪":"")+(o.lyrics===-1?" · no lyrics":"")}),
+   $("span",{text:n}),$("small",{text:bars(i)+" bars"+(from?" · "+from:"")+(o.audio!=null?" · ♪":"")+(o.lyrics===-1?" · no lyrics":"")+(o.fade?" · fades":"")}),
+   o.fade?$("div",{class:"afade",style:"width:"+Math.min(100,o.fade==="all"?100:o.fade/Math.max(1,bars(i))*100)+"%"}):null,
    ...(ro?[]:[$("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();setSel([i]);seqRemoveSel()}},"×"),
     $("div",{class:"rz",title:"Drag left to cut it in half, right to repeat it",onmousedown:e=>rzStart(e,i,el)})]));
   const li=b?b.lyrics:-1,ln=li>=0&&S.text?S.text.mapping[String(li)]:null;
