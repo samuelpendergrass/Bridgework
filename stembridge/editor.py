@@ -224,6 +224,8 @@ def clean_arrangements(items, imported: str = "") -> list:
                 f = x.get("fade")
                 if f == "all" or isinstance(f, int) and not isinstance(f, bool) and 0 < f <= 200:
                     item["fade"] = f                                 # the stems fade out at its end
+                if isinstance(x.get("alt"), str):                   # alternate lyrics chosen ("" = the original)
+                    item["alt"] = re.sub(r"\s+", " ", x["alt"]).strip()[:40]
                 if isinstance(x.get("cue"), int) and not isinstance(x.get("cue"), bool) and x["cue"] >= -1:
                     item["cue"] = x["cue"]                           # the Guide cue chosen by hand (-1: none)
                 f = x.get("fadein")
@@ -266,7 +268,7 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
                "lyrics": (lambda v: -1 if v is None else v)(si.lyric_section(p, index)),
                "no_lyrics": p.lyric_src == -1,
                "guide": [p.guide[0], p.guide[1]] if p.guide else None,
-               "guide_off": p.guide_off, "guide_says": says(p),
+               "guide_off": p.guide_off, "guide_says": says(p), "alt": p.lyric_alt,
                "guide_missing": not p.guide_off and w is not None and not has_cue(p.name) and arrange.item_cue(w) is None,
                "count_in": i == 0 and si.is_count_in(p.name)}
               for i, (p, w) in enumerate(zip(placements, [None] * (len(placements) - len(items)) + items))]
@@ -311,7 +313,7 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
                                                key=lambda p: p.stat().st_mtime)],
             "text": None if text is None else {"source": text.source, "edited": text.edited, "mapping": text.mapping,
                                                "blocks": [b.__dict__ for b in text.blocks],
-                                               "timing": text.timing}}
+                                               "timing": text.timing, "alternates": text.alternates}}
 
 
 def _key(title: str) -> str:
@@ -632,7 +634,15 @@ def make_handler(song_folder: Path):
                              "extend": {str(k): float(v) for k, v in (timing.get("extend") or {}).items() if float(v or 0)},
                              "reference_offset": float(timing.get("reference_offset") or 0.0),
                              "read_ahead": float(timing.get("read_ahead") or 0.0)}
-                    lt.save(s, lt.LyricText(old.source if old else "typed", blocks, mapping, True, clean))
+                    # alternates (an older copy of the app doesn't send them: keep what's saved)
+                    alts = lt.clean_alternates(body["alternates"] if "alternates" in body else (old.alternates if old else {}),
+                                               {b.name: len(b.slides.get("1 Line") or []) for b in blocks})
+                    have = {(p, a["name"]) for p, xs in alts.items() for a in xs}
+                    clean["alt_at"] = {str(k): str(v) for k, v in (timing.get("alt_at") or {}).items()
+                                       if isinstance(v, str) and (mapping.get(str(k)), v) in have}
+                    if not clean["alt_at"]:
+                        del clean["alt_at"]
+                    lt.save(s, lt.LyricText(old.source if old else "typed", blocks, mapping, True, clean, alts))
                     note = ""
                     try:                    # lyric timing goes straight into the song's set
                         from .cli import update_song_lyrics
@@ -808,6 +818,12 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px 14px;margin-bottom:12px}
 .section.blank{opacity:.72}
 .shead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.altstrip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 10px}.alttab{padding:4px 10px;font-size:12px;border-radius:6px}
+.alttab.on{background:#2d1f45;border-color:#6d1fc4;color:#fff;font-weight:600}.altstrip .sbtn{padding:4px 10px;font-size:12px;border-style:dashed}
+.altedit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.altcol{display:flex;flex-direction:column;gap:6px}
+.altrow{display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
+.altrow .txt{flex:1;min-width:0}.altrow.out{border-style:dashed;color:var(--dim)}.altrow.out s{flex:1}.altrow.picked{border-color:#6d1fc4}
+.mono{font-family:ui-monospace,Menlo,monospace}.lbl.caps{text-transform:uppercase;letter-spacing:.04em;font-size:11px}
 .dot{width:10px;height:10px;border-radius:50%;flex:none}
 .shead b{font-size:14px}.shead small{color:var(--dim)}
 .shead select{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:4px 6px;font:inherit;max-width:220px}
@@ -1080,6 +1096,7 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
  const name=$("input",{class:"gname",value:b.name,onchange:e=>{const old=b.name,n=e.target.value.trim();if(!n||block(n)){e.target.value=old;return}
   for(const k in taps)if(k.startsWith(old+":")){taps[n+k.slice(old.length)]=taps[k];delete taps[k]}
   if(two[old]){two[n]=two[old];delete two[old]}const ex=(S.text.timing||{}).extend||{};if(ex[old]!=null){ex[n]=ex[old];delete ex[old]}if(occ[old]!=null){occ[n]=occ[old];delete occ[old]}
+  const AL=S.text.alternates||{};if(AL[old]){AL[n]=AL[old];delete AL[old]}if(altTab[old]!==undefined){altTab[n]=altTab[old];delete altTab[old]}
   b.name=n;for(const k in S.text.mapping)if(S.text.mapping[k]===old)S.text.mapping[k]=n;storeTaps();mark();draw()}});
  const core=coreList().includes(b),o=occurrences(b),lead=core&&leader(b),cand=core&&!lead&&leader(b,true);
  const where=!core?$("small",{text:used?"no lyrics on 1 Line yet":"not matched to a section yet"}):
@@ -1100,8 +1117,54 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
    core&&!lead?$("button",{class:"sbtn",title:"Space this section's slides evenly on downbeats",onclick:()=>autofill(b)},"Autofill"):"",
    core&&!lead?$("button",{class:"sbtn recbtn","data-b":b.name,onclick:()=>{stopRecording();recordSection(b)}},"● Record"):"",
    core&&!lead?$("button",{class:"sbtn",title:"Clear this section's taps, 2 Line moves and length change",onclick:()=>resetBlock(b)},"Reset"):"",
+   core&&!alts(b).length?altAdd(b):"",
    moreMenu(b)),
-  linkRow(b),$("div",{class:"pair"},tiles,rows),core?slideBar(b):"")}
+  core?altStrip(b):"",
+  ...(altTab[b.name]?[altEditor(b)]:[linkRow(b),$("div",{class:"pair"},tiles,rows),core?slideBar(b):""]))}
+// ---- alternate lyrics: other slides for a section, for a time through that sings it differently ----
+// Each alternate's slides point at the original 1-line slide they come from, so they keep its timing.
+let altTab={};                               // lyric section -> the alternate open on its card (absent: Original)
+const alts=b=>((S.text.alternates=S.text.alternates||{})[b.name]=S.text.alternates[b.name]||[]);
+const altAt=()=>((S.text.timing=S.text.timing||{}).alt_at=S.text.timing.alt_at||{});
+function altOne(b){return (b.slides["1 Line"]||[])}
+function altName(b,start,title){const n=(prompt(title,start||"")||"").trim().slice(0,40);if(!n)return null;
+ if(n.includes("·")){alert("Leave out the “·” in the name.");return null}
+ if(alts(b).some(a=>a.name.toLowerCase()===n.toLowerCase()&&a.name!==start)){alert("“"+b.name+"” already has an alternate called “"+n+"”.");return null}return n}
+function altAdd(b){const L=alts(b),cur=altTab[b.name]||null;
+ return $("button",{class:"sbtn",title:"Other slides for this section, for a time through that sings it differently. It starts as a copy of "+(cur?"“"+cur+"”":"the original")+".",onclick:()=>{
+   const n=altName(b,"",cur?"Name the new alternate (copied from “"+cur+"”)":"Name the alternate (e.g. Last time)");if(!n)return;histPush();
+   const from=cur&&L.find(a=>a.name===cur);
+   L.push({name:n,slides:from?JSON.parse(JSON.stringify(from.slides)):altOne(b).map((t,i)=>({src:i,text:t})).filter(x=>x.text.trim())});
+   altTab[b.name]=n;mark();draw()}},"+ Alternate")}
+function altStrip(b){const L=alts(b),cur=altTab[b.name]||null;if(!L.length)return null;
+ const tab=(label,on,click,title)=>$("button",{class:"alttab"+(on?" on":""),role:"tab","aria-selected":on?"true":"false",title:title||"",onclick:click},label);
+ return $("div",{class:"altstrip",role:"tablist","aria-label":"Versions of "+b.name},
+  tab("Original",!cur,()=>{altTab[b.name]=null;draw()}),
+  ...L.map(a=>tab(a.name,cur===a.name,()=>{altTab[b.name]=a.name;draw()})),altAdd(b))}
+function altEditor(b){const L=alts(b),a=L.find(x=>x.name===altTab[b.name]);if(!a){altTab[b.name]=null;return linkRow(b)}
+ const one=altOne(b),byi={};a.slides.forEach(x=>byi[x.src]=x);
+ const setText=(i,t)=>{const x=byi[i];if(x){x.text=t;mark()}};
+ const toggle=i=>{histPush();if(byi[i])a.slides=a.slides.filter(x=>x.src!==i);else{a.slides.push({src:i,text:one[i]});a.slides.sort((p,q)=>p.src-q.src)}mark();draw()};
+ const kept=a.slides.map(x=>x.src),lastKept=kept.length?Math.max(...kept):-1;
+ const rows=one.map((t,i)=>{if(!t.trim())return null;const x=byi[i];
+  return $("div",{class:"altrow"+(x?"":" out")},
+   $("span",{class:"lbl mono",text:String(i+1)}),
+   x?$("input",{class:"txt",value:x.text,"aria-label":"Slide "+(i+1)+" in "+a.name,onchange:e=>setText(i,e.target.value)}):$("s",{text:t}),
+   $("span",{class:"lbl",text:x?(i===lastKept&&lastKept<one.length-1?"held until the next section":"timing from the original"):"left out"}),
+   $("button",{class:"sbtn",onclick:()=>toggle(i)},x?"Leave out":"Put back"))});
+ const AT=altAt(),plays=occurrences(b).map(sec=>{const v=AT[sec.index]||"";
+  return $("div",{class:"altrow"+(v?" picked":"")},$("span",{class:"lbl mono",text:"bar "+Math.round(sec.bar*100)/100}),$("span",{text:sec.name}),$("span",{style:"flex:1"}),
+   $("select",{class:"occ","aria-label":"Lyrics at bar "+sec.bar,onchange:e=>{histPush();if(e.target.value)AT[sec.index]=e.target.value;else delete AT[sec.index];mark();draw()}},
+    $("option",{value:"",...(v?{}:{selected:""}),text:"Original"}),...L.map(z=>$("option",{value:z.name,...(v===z.name?{selected:""}:{}),text:z.name}))))});
+ return $("div",{class:"altedit"},
+  $("div",{class:"altcol"},$("div",{class:"lbl caps",text:"Slides in “"+a.name+"”"+(ver==="2 Line"?" (2 Line pairs them)":"")}),...rows.filter(Boolean),
+   $("div",{class:"lbl",text:"Edit the words or leave slides out. Every slide keeps the original's timing, so nothing needs tapping."}),
+   $("div",{class:"optrow"},$("button",{class:"sbtn",onclick:()=>{const n=altName(b,a.name,"Rename the alternate");if(!n||n===a.name)return;histPush();
+     for(const k in AT)if(AT[k]===a.name&&S.text.mapping[k]===b.name)AT[k]=n;a.name=n;altTab[b.name]=n;mark();draw()}},"Rename"),
+    $("button",{class:"sbtn del",onclick:()=>{if(!confirm("Delete the “"+a.name+"” alternate of "+b.name+"? Times through that use it go back to the original."))return;histPush();
+     S.text.alternates[b.name]=L.filter(z=>z!==a);for(const k in AT)if(AT[k]===a.name&&S.text.mapping[k]===b.name)delete AT[k];altTab[b.name]=null;mark();draw()}},"Delete alternate"))),
+  $("div",{class:"altcol"},$("div",{class:"lbl caps",text:"Plays at · which version each time through"}),...plays,
+   $("div",{class:"lbl",text:"These are the defaults: the song as downloaded and Planning Center's sequences use them. An arrangement can still pick another version for one of its parts."})))}
 function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
  const lyr=tab==="lyrics",emb=document.documentElement.classList.contains("embed");
  const tabs=$("div",{class:"tabs"},...[["stems","Stems & routing"],["lyrics","Lyrics"],["custom","Custom tracks"],["arrange","Arrangements"]].map(([k,l])=>
@@ -1837,7 +1900,7 @@ let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs
 let ap=null, apP=0, apBusy=false, apSel=0;
 const bn=x=>typeof x==="string"?x:x.name;
 const asObj=x=>typeof x==="string"?{name:x}:{...x};
-function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.cue!=null)r.cue=o.cue;return Object.keys(r).length>1?r:r.name}
+function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.cue!=null)r.cue=o.cue;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
 const selList=()=>[...bsel].sort((x,y)=>x-y);
 function setSel(list){bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
@@ -1907,6 +1970,8 @@ function dropOnto(t,d){const a=curArr();if(isRO(a))return;let src=null;
 function guideOwn(){const a=curArr();const l=selList().filter(i=>asObj(a.sequence[i]).audio!=null);return l.length?l.every(i=>asObj(a.sequence[i]).guide):null}
 function toggleGuide(){const a=curArr();const on=!guideOwn();selList().forEach(i=>{const o=asObj(a.sequence[i]);if(o.audio==null)return;if(on)o.guide=true;else delete o.guide;a.sequence[i]=tidyBlock(o)});markArr()}
 // fade a part's stems out at its end: 1 or 2 bars, or the whole part (Click and Guide never fade)
+function setAlt(v){const a=curArr();const i=selList()[0];if(i==null)return;const o=asObj(a.sequence[i]);
+ if(v==null)delete o.alt;else o.alt=v;a.sequence[i]=tidyBlock(o);markArr()}
 function setCue(v){const a=curArr();const i=selList()[0];if(i==null)return;const o=asObj(a.sequence[i]);
  if(v==null)delete o.cue;else o.cue=v;a.sequence[i]=tidyBlock(o);markArr()}
 function setFadeKey(k,v){const a=curArr();const i=selList()[0];if(i==null)return;const o=asObj(a.sequence[i]);
@@ -2025,6 +2090,7 @@ function drawArrange(m){arrInit();arrRelayout();
    ...L.blocks.map(b=>$("span",{style:`flex:${b.end-b.start} 1 0;background:${b.count_in?"#3a3f49":secColor(b.name)}`,title:b.name})),$("div",{class:"aph"}));
   main.append($("div",{class:"atrans"},$("button",{id:"applay",class:"primary",onclick:apPlay,title:"Play the arrangement, cut together as it will be built (Space)"},"▶ Play"),
    $("span",{id:"aptime",class:"lbl"}),bar))}
+ const arrSlot=$("div",{class:"arrslot"});main.append(arrSlot);       // the arrangement sits right under Play
  // what the selected blocks can do
  const l=selList(),one=l.length===1;
  if(ro)main.append($("p",{class:"lbl",text:a.default?"The song exactly as it came from MultiTracks. Duplicate it to make changes.":"Read only. Unlock it to make changes."}));
@@ -2040,6 +2106,14 @@ function drawArrange(m){arrInit();arrRelayout();
       $("option",{value:"",...(cur===""?{selected:""}:{}),text:"Auto ("+(b.guide_says||"?")+(b.guide_missing?", no “"+bn(a.sequence[l[0]])+"” cue":"")+")"}),
       ...S.sections.filter(x=>x.name&&!/count/i.test(x.name)).map(x=>$("option",{value:String(x.index),...(cur===String(x.index)?{selected:""}:{}),text:x.name+" · bar "+x.bar})),
       $("option",{value:"-1",...(cur==="-1"?{selected:""}:{}),text:"None (no Guide here)"})))})():null,
+   one?(()=>{const o=asObj(a.sequence[l[0]]),b=body[l[0]]||{},par=b.lyrics!=null&&b.lyrics>=0&&S.text?S.text.mapping[b.lyrics]:null,
+     L=par&&S.text.alternates&&S.text.alternates[par]||[];if(!L.length)return null;
+     const def=((S.text.timing||{}).alt_at||{})[b.lyrics]||"",cur=o.alt==null?"@":o.alt;
+     return $("label",{class:"lbl",title:"Which version of "+par+"'s lyrics this part shows. Default follows the Lyrics tab's pick for this time through."},"Section lyrics ",
+      $("select",{class:"occ",onchange:e=>setAlt(e.target.value==="@"?null:e.target.value)},
+       $("option",{value:"@",...(cur==="@"?{selected:""}:{}),text:"Default · "+(def||"Original")}),
+       $("option",{value:"",...(cur===""?{selected:""}:{}),text:"Original"}),
+       ...L.map(z=>$("option",{value:z.name,...(cur===z.name?{selected:""}:{}),text:z.name}))))})():null,
    one?fades("Fade in","fadein",[[1,"1 bar"],[2,"2 bars"],["all","Whole"],["pre","Pre-fade","Start a bar early with the song's audio before this section, fading in, so it's full on the downbeat (the part before loses its last bar)"]],
     "Fade the stems in at the start of this part (Click and Guide keep playing). Click a lit choice again to remove it."):null,
    one?fades("Fade out","fade",[[1,"1 bar"],[2,"2 bars"],["all","Whole"]],
@@ -2072,6 +2146,10 @@ function drawArrange(m){arrInit();arrRelayout();
    ondragstart:e=>{if(!bsel.has(i)){setSel([i]);el.classList.add("sel")}dragData={copy:e.altKey};e.dataTransfer.effectAllowed="copyMove";e.dataTransfer.setData("text/plain",n)},ondragend:()=>{dragData=null;clearDrop()}},
    $("span",{text:n}),$("small",{text:bars(i)+" bars"+(from?" · "+from:"")+(o.lyrics===-1?" · no lyrics":"")}),
    o.audio!=null&&srcSec&&srcSec.name!==n?$("small",{class:"aplays",text:"♪ plays "+srcSec.name}):null,
+   (()=>{if(!b||b.lyrics==null||b.lyrics<0||!S.text)return null;const par=S.text.mapping[b.lyrics];if(!par||!(S.text.alternates||{})[par]||!S.text.alternates[par].length)return null;
+    const def=((S.text.timing||{}).alt_at||{})[b.lyrics]||"",v=o.alt==null?def:o.alt;
+    return o.alt!=null&&o.alt!==def?$("small",{class:"gwarn",title:"Chosen here; the Lyrics tab's default for this time through is "+(def||"the original"),text:"✎ lyrics: "+(v||"Original")}):
+     v?$("small",{class:"aplays",text:"lyrics: "+v}):null})(),
    b&&b.guide_missing?$("small",{class:"gwarn",title:"The song's Guide has no “"+n+"” cue, so it calls out “"+b.guide_says+"”. Pick a Guide cue for this part.",text:"⚠ Guide: "+b.guide_says}):
     b&&o.cue!=null?$("small",{class:"aplays",text:b.guide_off?"Guide: none":"Guide: "+b.guide_says}):null,
    o.fadein?$("div",{class:"afadein"+(o.fadein==="pre"?" pre":""),style:"width:"+(o.fadein==="pre"?12:Math.min(100,o.fadein==="all"?100:o.fadein/Math.max(1,bars(i))*100))+"%"}):null,
@@ -2086,11 +2164,11 @@ function drawArrange(m){arrInit();arrRelayout();
   ondragleave:e=>{if(!strip.contains(e.relatedTarget))clearDrop()},
   ondrop:e=>{e.preventDefault();if(ro)return;const d=dragData;const on=dropOn(strip,e);dragData=null;clearDrop();if(!d)return;const at=dropIndex(strip,e.clientX,e.clientY);
    if(on!=null)dropOnto(on,d);else if(d.add)seqInsert(at,d.pal);else seqMoveSel(at,d.copy||e.altKey)}},rows,$("div",{class:"alyrlbl lbl",text:"◂ marks where the Guide switches 1 bar early at a cut"+(ra?" · lyrics show "+nb(ra)+" early (set on the Lyrics tab)":"")}),$("div",{class:"aph2",style:"display:none"}));
- strip._pairs=pairs;if(!a.sequence.length)rows.append($("div",{class:"lbl",style:"padding:18px 6px",text:"Drag song sections here, or click them above."}));
- main.append($("div",{class:"lbl",style:"margin-top:4px",text:ro?"Arrangement":"Arrangement · click, ⌘-click or ⇧-click to select · drag to move · ⌥-drag to copy · drop a part onto another to give it that audio · drag a part's right edge left to cut it in half, right to repeat it · Delete removes the selection"}),strip);
- if(L&&L.error)main.append($("div",{class:"warnbox",text:L.error}));
- else if(arrLayout&&arrLayout.error&&!L)main.append($("div",{class:"warnbox",text:arrLayout.error}));
- else if(body.length)main.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut; ♪ marks audio taken from another section). Where it cuts, the Guide switches a bar early and lyric slides show a beat or two early, so everyone is ready."}));
+ strip._pairs=pairs;if(!a.sequence.length)rows.append($("div",{class:"lbl",style:"padding:18px 6px",text:"Drag song sections here, or click them below."}));
+ arrSlot.append($("div",{class:"lbl",style:"margin-top:4px",text:ro?"Arrangement":"Arrangement · click, ⌘-click or ⇧-click to select · drag to move · ⌥-drag to copy · drop a part onto another to give it that audio · drag a part's right edge left to cut it in half, right to repeat it · Delete removes the selection"}),strip);
+ if(L&&L.error)arrSlot.append($("div",{class:"warnbox",text:L.error}));
+ else if(arrLayout&&arrLayout.error&&!L)arrSlot.append($("div",{class:"warnbox",text:arrLayout.error}));
+ else if(body.length)arrSlot.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut; ♪ marks audio taken from another section). Where it cuts, the Guide switches a bar early and lyric slides show a beat or two early, so everyone is ready."}));
  m.append($("div",{class:"arrgrid"},side,main));arrFit();apPaint()}
 // the strip keeps one scale for every part; when they don't all fit across the window they carry on in another row
 function arrFit(){const strip=document.querySelector(".astrip");if(!strip||!strip._pairs)return;const rows=strip.querySelector(".arows");rows.replaceChildren();

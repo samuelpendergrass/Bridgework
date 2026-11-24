@@ -294,7 +294,7 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
     # all the 1-line sections first ("1L Verse 1" ...), then all the 2-line ones ("2L Verse 1" ...)
     kinds = {"1 Line": (s1, "1L"), "2 Line": (s2, "2L")}
     for version, (style, prefix) in kinds.items():
-        for b in text.blocks:
+        for b in lt.all_blocks(text):          # alternates are groups of their own
             ids = []
             for t in b.slides.get(version) or []:
                 if not t.strip():
@@ -320,7 +320,7 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
     groups.insert(0, entry)                 # Blank first
 
     # part of a section (a half-length refrain): its own group with just those slides, made once
-    blocks_by_name = {b.name: b for b in text.blocks}
+    blocks_by_name = {b.name: b for b in lt.all_blocks(text)}
 
     def part_group(item, version):
         name, ks = item[0], tuple(item[1])

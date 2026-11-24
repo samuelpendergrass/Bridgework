@@ -97,6 +97,9 @@ def _lyric_clips(song, placements, arrangement, out: Path, quiet: bool = False) 
     ProPresenter file whose arrangement matches them, written next to `out`."""
     print_ = (lambda *a, **k: None) if quiet else print
     clips, versions = {}, song_lyrics.load(song)
+    from . import lyric_text as _lt
+    if _lt.has_alternates(_lt.load(song)):
+        versions = []            # alternates live in the Lyrics tab's lyrics: build from those, not imported cues
     end = placements[-1].dst_end + placements[-1].tail if placements else song.length
     for want in ("1 Line", "2 Line"):
         v = song_lyrics.pick(versions, want)

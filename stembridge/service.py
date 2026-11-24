@@ -341,8 +341,9 @@ def lyrics_for(layout: Layout, want: str):
     from . import lyric_text
     out = []
     for k, ps in enumerate(layout.songs):
-        v = song_lyrics.pick(song_lyrics.load(ps.song), want)
-        placed = song_lyrics.place(ps.song, ps.placements, v) if v else []
+        text0 = lyric_text.load(ps.song)
+        v = None if lyric_text.has_alternates(text0) else song_lyrics.pick(song_lyrics.load(ps.song), want)
+        placed = song_lyrics.place(ps.song, ps.placements, v) if v else []   # alternates: the tapped lyrics, below
         if not placed:                                       # lyrics from text, timed by tapping
             text = lyric_text.load(ps.song)
             st = lyric_text.steps(ps.song, text, ps.placements, want) if text else None

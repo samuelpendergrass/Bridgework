@@ -333,6 +333,7 @@ class Placement:
     fade: float = 0.0   # beats the stems fade out over at the end of this part (0 = none); Click and Guide never fade
     fade_in: float = 0.0   # beats the stems fade in over at its start
     guide_off: bool = False   # no Guide cue under this part (chosen by hand)
+    lyric_alt: Optional[str] = None   # alternate lyrics chosen for this part ("" = the original; None = the default)
     pre: float = 0.0    # a pre-fade: the stems start this many beats early (the song's audio before the section),
                         # fading in so they're full on the part's downbeat; they replace the end of what came before
 

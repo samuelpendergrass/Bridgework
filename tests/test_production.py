@@ -487,3 +487,48 @@ def test_a_service_song_keeps_its_mix_pick():
     items, _ = app.apply_state(raw, {"songs": {"1": {"mix": "No keys"}}})
     assert items[0].mix == "No keys"
     assert app.apply_state(raw, {})[0][0].mix is None
+
+
+def test_alternate_lyrics_for_one_time_through():
+    from stembridge import arrange, lyric_text as lt, song_import as si
+    secs = [si.Section("Count Off", 0), si.Section("Bridge", 8), si.Section("Bridge", 40), si.Section("Chorus", 72),
+            si.Section("", 104)]
+    song = si.Song(Path("x"), "x", "C", 70.0, 4, [], secs, length=104)
+    one = ["b1", "b2", "b3", "b4"]
+    text = lt.LyricText("t", [lt.Block("BRIDGE", one, {"1 Line": one, "2 Line": ["b1\nb2", "b3\nb4"]}),
+                              lt.Block("CHORUS", ["c1"], {"1 Line": ["c1"], "2 Line": ["c1"]})],
+                        {"1": "BRIDGE", "2": "BRIDGE", "3": "CHORUS"},
+                        timing={"blocks": {"BRIDGE": {"offsets": [0, 8, 16, 24]}, "CHORUS": {"offsets": [0]}},
+                                "alt_at": {"2": "Last time"}},
+                        alternates=lt.clean_alternates(
+                            {"BRIDGE": [{"name": "Last time", "slides": [{"src": 0, "text": "b1"}, {"src": 1, "text": "b2"},
+                                                                         {"src": 2, "text": "b3 (held)"}]},
+                                        {"name": "Bad", "slides": [{"src": 9, "text": "x"}]}],
+                             "GONE": [{"name": "x", "slides": []}]}, {"BRIDGE": 4, "CHORUS": 1}))
+    assert list(text.alternates) == ["BRIDGE"] and [a["name"] for a in text.alternates["BRIDGE"]] == ["Last time", "Bad"]
+    assert text.alternates["BRIDGE"][1]["slides"] == []                      # a slide pointing nowhere is dropped
+    pl = si.straight_through(song)
+    st = lt.steps(song, text, pl, "1 Line")
+    # the second bridge sings the alternate: three slides on the original's timing, the last held into the chorus
+    assert [(s.time, s.text) for s in st if s.block] == [(8, "b1"), (16, "b2"), (24, "b3"), (32, "b4"),
+                                                          (40, "b1"), (48, "b2"), (56, "b3 (held)"), (72, "c1")]
+    assert lt.arrangement_sections(st, text) == [None, "BRIDGE", "BRIDGE · Last time", "CHORUS", None]
+    # an arrangement's part can pick the original back (or another alternate)
+    pl2, _ = arrange.place(song, ["Bridge", {"name": "Bridge", "alt": ""}, "Chorus"])
+    assert pl2[2].lyric_alt == ""
+    assert [s.text for s in lt.steps(song, text, pl2, "1 Line") if s.block][4:7] == ["b1", "b2", "b3"]
+    assert "BRIDGE · Last time" in [b.name for b in lt.all_blocks(text)] and lt.has_alternates(text)
+    two = lt.steps(song, text, pl, "2 Line")
+    assert [s.text for s in two if s.block == "BRIDGE · Last time"] == ["b1\nb2", "b3 (held)"]
+
+
+def test_alternates_are_saved_beside_the_blocks(tmp_path):
+    import json
+    from stembridge import lyric_text as lt, song_import as si
+    song = si.Song(tmp_path, "x", "C", 70.0, 4, [], [si.Section("Bridge", 0), si.Section("", 32)], length=32)
+    text = lt.LyricText("t", [lt.Block("BRIDGE", ["a", "b"], {"1 Line": ["a", "b"], "2 Line": ["a\nb"]})], {"0": "BRIDGE"},
+                        alternates={"BRIDGE": [{"name": "Last", "slides": [{"src": 0, "text": "a"}]}]})
+    lt.save(song, text)
+    raw = json.loads((tmp_path / si.OUTPUT_FOLDER / "lyrics.json").read_text())
+    assert "alternates" in raw["text"] and all(set(b) == {"name", "lines", "slides"} for b in raw["text"]["blocks"])
+    assert lt.load(song).alternates == text.alternates
