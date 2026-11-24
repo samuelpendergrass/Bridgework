@@ -81,7 +81,7 @@ class PlacedSong:
         if not self.placements:
             return self.start
         last = self.placements[-1]
-        if re.match(r"(ending|outro|end)\b", arrange.normalize(last.name)):
+        if is_ending(last.name):
             return self.start + last.dst_start
         return self.start + last.dst_end
 
@@ -142,6 +142,12 @@ class Layout:
             if hi > lo:
                 total += (hi - lo) * 60.0 / bpm
         return total
+
+
+def is_ending(name: str) -> bool:
+    """A section that marks where a song ends: Ending or End (any number, e.g. "Ending 2").
+    Not Outro (Sam, Nov 24): an Outro is played through, so the song ends after it."""
+    return re.match(r"(ending|end)\b", re.sub(r"[^a-z0-9]+", " ", (name or "").lower()).strip()) is not None
 
 
 def _next_bar(t: float) -> float:

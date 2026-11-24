@@ -339,3 +339,9 @@ def test_the_log_goes_to_config_logs_per_mac_and_old_days_are_dropped(tmp_path):
     recent.write_text("x")
     applog.prune(folder)
     assert not old.exists() and recent.exists()
+
+
+def test_only_ending_and_end_mark_where_a_song_ends():
+    from stembridge import service
+    assert all(service.is_ending(n) for n in ("Ending", "END", "Ending 2", "End"))
+    assert not any(service.is_ending(n) for n in ("Outro", "Intro", "Tag", "Endless Chorus", "Bridge"))
