@@ -353,7 +353,8 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
     propresenter_library = propresenter_library or (
         Path.home() / "Documents" / "ProPresenter" / "Libraries" / "Default").as_uri()
     layout = service.lay_out(items, lambda title: find_song_folder(library, title), _overrides(routes),
-                             gap, _gaps(gap_before), item_seconds(items, production), item_extra(items, production))
+                             gap, _gaps(gap_before), item_seconds(items, production), item_extra(items, production),
+                             service.key_change_rule(production, items))
     print(name)
     locs = {t: n for t, n in layout.locators}
     for t, n in layout.locators:

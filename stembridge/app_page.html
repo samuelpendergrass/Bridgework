@@ -846,7 +846,8 @@ function svTransitions(P){const segs=(P.preview&&P.preview.segments)||[],out=[];
   const opn=P.preview&&P.preview.opening,isOp=!!(opn&&opn.key===key),dpad=isOp&&!("pad" in t)?opn.pad:null;
   const both=a.kind==="song"&&b&&b.kind==="song";
   const kc=(both&&keyOf(ra)&&keyOf(rb)&&keyOf(ra)!==keyOf(rb))||(isOp&&opn.kc);
-  out.push({i,key,a,b,ra,rb,both,header,kc,t,isOp,dpad,opn:isOp?opn:null,pad:("pad" in t)?(t.pad||null):dpad,padKey:b&&b.kind==="song"?keyOf(rb):(isOp&&opn.via?opn.song_key:keyOf(ra)),
+  const str=(P.preview&&P.preview.stretched&&P.preview.stretched[key])||null;
+  out.push({i,key,a,b,ra,rb,both,header,kc,str,t,isOp,dpad,opn:isOp?opn:null,pad:("pad" in t)?(t.pad||null):dpad,padKey:b&&b.kind==="song"?keyOf(rb):(isOp&&opn.via?opn.song_key:keyOf(ra)),
    stop:both?(header||!!t.stop):a.kind==="song",gap:both?(t.gap!=null?t.gap:defGap()):null,
    ig:a.kind!=="song"&&b&&b.kind==="song",igap:a.kind!=="song"&&b&&b.kind==="song"?(t.gap!=null?t.gap:Math.round((b.start-a.end)*8)/8):null})}
  return out}
@@ -1043,14 +1044,14 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
   if(pad){const nextSong=T.b&&T.b.kind==="song",prevSong=T.a.kind==="song",noOverlap=T.kc;
    pb.append(h("div",{class:"optrow",style:"gap:14px"},
     noOverlap?stepper("Wait",T.pad.wait!=null?"set here":"default",(T.pad.wait!=null?T.pad.wait:(SET.opening.wait!=null?SET.opening.wait:3))+" s",()=>tEdit(T.key,t=>{t.pad.wait=Math.max(0,Math.round(((t.pad.wait!=null?t.pad.wait:wdef())-0.5)*2)/2);t.pad.in=0},true),()=>tEdit(T.key,t=>{t.pad.wait=Math.min(30,Math.round(((t.pad.wait!=null?t.pad.wait:wdef())+0.5)*2)/2);t.pad.in=0},true)):
-    stepper("Pad in",prevSong?"vs. song end":"vs. item end",pad.in===0?"0 bars":(pad.in<0?"−":"+")+fmtBars(Math.abs(pad.in)),()=>tEdit(T.key,t=>{t.pad.in=Math.max(noOverlap?0:-64,Math.round((t.pad.in-step)*8)/8)}),()=>tEdit(T.key,t=>{t.pad.in=Math.min(8,Math.round((t.pad.in+step)*8)/8)}),noOverlap&&pad.in<=0),
+    stepper("Pad in",prevSong?"vs. song end":"vs. item end",pad.in===0?"0 bars":(pad.in<0?"−":"+")+fmtBars(Math.abs(pad.in)),()=>tEdit(T.key,t=>{t.pad.in=Math.max(noOverlap?0:-64,Math.round((t.pad.in-step)*8)/8)},noOverlap),()=>tEdit(T.key,t=>{t.pad.in=Math.min(8,Math.round((t.pad.in+step)*8)/8)},noOverlap),noOverlap&&pad.in<=0),
     nextSong?stepper("Pad out","into "+T.rb.title,pad.out===0?"0 bars":"+"+fmtBars(pad.out),()=>tEdit(T.key,t=>{t.pad.out=Math.max(0,Math.round((t.pad.out-step)*8)/8)}),()=>tEdit(T.key,t=>{t.pad.out=Math.min(32,Math.round((t.pad.out+step)*8)/8)}),pad.out<=0):"",
     padPicker(pad,v=>tEdit(T.key,t=>{t.pad.track=v})),
     h("label",{class:"optrow dim"},"Root note",h("select",{class:"in",onchange:e=>tEdit(T.key,t=>{t.pad.root=e.target.value})},h("option",{value:"next",selected:pad.root!=="prev",text:(T.padKey||"?")+(nextSong?" (next song)":" (this song)")}),prevSong&&nextSong?h("option",{value:"prev",selected:pad.root==="prev",text:keyOf(T.ra)+" (previous song's root)"}):"")),
     noOverlap&&pad.wait!=null?h("button",{class:"btn small",onclick:()=>tEdit(T.key,t=>{delete t.pad.wait},true)},"Use default ("+wdef()+" s)"):"",
-    h("div",{class:"grow"}),h("button",{class:"btn small danger",onclick:()=>tEdit(T.key,t=>{if(T.isOp)t.pad=false;else delete t.pad})},"Remove pad")),
-    h("div",{class:"note",text:"One held note on the root; the pad instrument fades in and out by itself. "+(T.kc?"Key change: no overlap with "+T.ra.title+". It comes in "+(T.pad.wait!=null?T.pad.wait:wdef())+" s after the last sound of "+T.ra.title+" has died away"+(nextSong?" and runs into "+T.rb.title+".":"."):prevSong?(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+".":"Starts after "+T.ra.title+" ends."):(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+(nextSong?" and runs into "+T.rb.title+".":"."):"Starts after "+T.ra.title+(nextSong?" and runs into "+T.rb.title+".":".")))}))}
-  else pb.append(h("button",{class:"btn small dashed",onclick:()=>tEdit(T.key,t=>{t.pad=newPad(T)})},"+ Add pad"));
+    h("div",{class:"grow"}),h("button",{class:"btn small danger",onclick:()=>tEdit(T.key,t=>{if(T.isOp)t.pad=false;else delete t.pad},T.kc)},"Remove pad")),
+    h("div",{class:"note",text:"One held note on the root; the pad instrument fades in and out by itself. "+(T.kc?"Key change: it comes in "+(T.pad.wait!=null?T.pad.wait:wdef())+" s after "+(prevSong?T.ra.title+"'s Ending downbeat":"the end of "+T.ra.title)+(nextSong?"; "+T.rb.title+"'s count-in starts a bar after the pad is in, over the pad."+(T.str?" That needs more room, so the space grew from "+fmtBars(T.str[0])+" to "+fmtBars(T.str[1])+".":""):"."):prevSong?(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+".":"Starts after "+T.ra.title+" ends."):(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+(nextSong?" and runs into "+T.rb.title+".":"."):"Starts after "+T.ra.title+(nextSong?" and runs into "+T.rb.title+".":".")))}))}
+  else pb.append(h("button",{class:"btn small dashed",onclick:()=>tEdit(T.key,t=>{t.pad=newPad(T)},T.kc)},"+ Add pad"));
   if(T.opn)pb.append(h("div",{class:"note",text:openingSummary(T.opn)}));
   c.append(pb);return c}
  if(sel==="ltc"){const pr=svState().production,L=pr.ltc||{};const set=(k,v)=>svEdit(s=>{s.production.ltc=Object.assign({},s.production.ltc,{[k]:v})});
@@ -1184,6 +1185,7 @@ function aboutSection(sec,m,which){
   h("span",{class:"dim"},"Installed"),h("span",{text:"Version "+UPD.version+(UPD.packaged?"":" (running from source)")}),
   h("span",{class:"dim"},"This Mac"),h("span",{text:SET.mac_name}),
   h("span",{class:"dim"},"Settings on this Mac"),h("span",{class:"mono",text:SET.app_config}),
+  h("span",{class:"dim"},"Logs"),h("span",{},h("button",{class:"btn small",onclick:()=>reveal({sub:"Logs"})},"Show logs"),h("span",{class:"dim",text:" Config/Logs/"+SET.mac_name+" · one file a day, kept 14 days"})),
   h("div",{class:"full ro-note"},"Updates are on the ",h("a",{href:"#settings/updates"},"Updates")," page.")))]
  const tok=h("input",{class:"in wide",id:"ghtok",type:"password",autocomplete:"off",spellcheck:"false"});
  const rows=[h("span",{class:"dim"},"Installed"),h("span",{text:"Version "+UPD.version+(UPD.packaged?"":" (running from source)")})];
