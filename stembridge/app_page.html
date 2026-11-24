@@ -933,10 +933,11 @@ function openingBox(P,r){const S=svState(),o=P.preview&&P.preview.opening,st=S.p
  else{box.append(h("div",{class:"note",text:openingSummary(o)}));
   o.files.filter(f=>f.key&&f.pitch).length||o.files.length?box.append(h("div",{class:"note",text:"Pitched videos: "+(o.files.filter(f=>f.applied).map(f=>f.track+" "+(f.applied>0?"+":"")+f.applied).join(", ")||"none")+". A video is only pitched if its “Match key” is on (Settings > Production tracks, or on the video track here)."})):0}
  return box}
-function openingSummary(o){const fs=o.files.filter(f=>f.key);
- if(!fs.length)return "The countdown's key isn't known, so nothing is pitched and the pad starts under its end. Name the file with its key (“… - D.wav”) or choose it on the countdown item.";
- const f=fs[0];return f.track+": "+f.file+" is in "+f.key+" ("+f.source+"), the first song is in "+(o.song_key||"?")+". "+
-  (o.kc?(f.steps?"That is "+Math.abs(f.steps)+" semitone"+(Math.abs(f.steps)===1?"":"s")+" apart"+(f.pitch?", more than the limit of "+o.limit:", and this video isn't set to match the key")+", so the pad is a key change: no overlap, it comes in after a short pause.":""):
+function openingSummary(o){const fs=o.files.filter(f=>f.pitch);
+ if(!fs.length)return "No video is set to match the first song's key, so none is pitched and the pad overlaps the end of the countdown. Turn on “Match key” for a video (Settings > Production tracks) to pitch it.";
+ const f=fs.find(x=>x.key);if(!f)return "The key of "+fs[0].file+" isn't known, so it isn't pitched and the pad overlaps the end of the countdown. Name the file with its key (“… - D.wav”) or choose it on the countdown item.";
+ return f.track+": "+f.file+" is in "+f.key+" ("+f.source+"), the first song is in "+(o.song_key||"?")+". "+
+  (o.kc?"That is "+Math.abs(f.steps)+" semitone"+(Math.abs(f.steps)===1?"":"s")+" apart, more than the limit of "+o.limit+", so the pad is a key change: no overlap, it comes in after a short pause.":
    (f.applied?"It's moved "+(f.applied>0?"+":"")+f.applied+" to match, so the pad overlaps the end of the countdown.":"They match, so the pad overlaps the end of the countdown."))}
 function tTitle(t){return t.rb?t.ra.title+" → "+t.rb.title:"After "+t.ra.title}
 const fileBase=f=>(f||"").split("/").pop().replace(/\.[^.]+$/,"");

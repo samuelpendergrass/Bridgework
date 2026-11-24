@@ -310,14 +310,17 @@ def countdown_item(items, production):
 
 
 def item_extra(items, production) -> dict:
-    """Room for the pad that holds the room before the first song (the opening's "hold a pad"),
-    when the first song comes straight after the countdown."""
+    """The countdown that leads straight into the first song doesn't stop: {id: seconds of pad to
+    hold before the song (0 when it goes straight in)}. Empty when there is something in between or
+    the service wants no automatic opening."""
     cd = countdown_item(items, production)
     op = getattr(production, "opening", None) or {}
-    if cd is None or op.get("mode") != "hold":
+    if cd is None or op.get("mode") not in ("straight", "hold"):
         return {}
     after = [it for it in items[items.index(cd) + 1:] if it.kind != "header"]
-    return {cd.id: op.get("hold", 180)} if after and after[0].kind == "song" else {}
+    if not (after and after[0].kind == "song"):
+        return {}
+    return {cd.id: op.get("hold", 180) if op["mode"] == "hold" else 0}
 
 
 def build_service(items, library: Path, template: Path, services: Path, name: str, routes=None,

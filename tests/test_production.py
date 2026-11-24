@@ -187,9 +187,9 @@ def test_the_opening_pad_overlaps_the_countdown_unless_the_key_is_too_far():
     assert near["files"][0]["applied"] == 2 and not near["kc"] and near["pad"]["in"] == -8
     far = prod.opening_info(mk("D", True), segs)                   # five away: too far, so a key-change pad
     assert far["files"][0]["applied"] == 0 and far["kc"] and far["pad"]["in"] == 0
-    off = prod.opening_info(mk("F", False), segs)                  # not set to match: not pitched, key change
-    assert off["files"][0]["applied"] == 0 and off["kc"]
-    assert prod.opening_info(mk("G", False), segs)["kc"] is False
+    off = prod.opening_info(mk("F", False), segs)                  # a video not set to match is none of the pad's business
+    assert off["files"][0]["applied"] == 0 and not off["kc"] and off["pad"]["in"] == -8
+    assert prod.opening_info(mk("G", True), segs)["kc"] is False
 
 
 def test_the_opening_preferences_are_checked():

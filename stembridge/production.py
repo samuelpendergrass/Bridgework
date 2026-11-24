@@ -823,7 +823,9 @@ def opening_info(plan, segs) -> Optional[dict]:
     limit = int(op.get("pitch", 2))
     for fl in files:
         fl["applied"] = fl["steps"] if fl["pitch"] and fl["steps"] is not None and abs(fl["steps"]) <= limit else 0
-    ref = next((fl for fl in files if fl["key"]), None)
+    # only the videos set to match the key count: they are the ones that carry the music the pad has to
+    # blend with. A video left unpitched is none of the pad's business.
+    ref = next((fl for fl in files if fl["pitch"] and fl["key"]), None)
     kc = bool(ref and ref["steps"] and ref["steps"] != ref["applied"])
     pad = None
     if op.get("mode") in ("straight", "hold"):

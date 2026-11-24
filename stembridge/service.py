@@ -195,8 +195,10 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
                 bars = max(bars, int(-(-item_seconds[it.id] * bpm / 60 // BAR)))
             playlist.append((t, position, it.title))
             locators.append((t, f"{it.title} [nosong]"))
-            locators.append((t + bars * BAR, "STOP"))
-            segments.append(Segment(it, t, t + bars * BAR, stop=t + bars * BAR))
+            runs_on = it.id in item_extra      # the countdown leading straight into the first song: no STOP
+            if not runs_on:
+                locators.append((t + bars * BAR, "STOP"))
+            segments.append(Segment(it, t, t + bars * BAR, stop=None if runs_on else t + bars * BAR))
             t += (bars + 1) * BAR
             if item_extra.get(it.id):
                 t += int(-(-item_extra[it.id] * (songs[-1].bpm if songs else first_bpm) / 60 // BAR)) * BAR
