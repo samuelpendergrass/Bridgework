@@ -294,15 +294,23 @@ def _gaps(values) -> dict:
 
 
 def item_seconds(items, production) -> dict:
-    """Room for the countdown: as long as its longest video file."""
+    """Room for the countdown: up to its zero point (where its clock reads zero), which is its End.
+    Its file plays on past that (item_tail)."""
     from . import production as prod
-    secs = production.countdown_seconds() if production else None
     cd = countdown_item(items, production)
-    out = {cd.id: secs} if secs and cd is not None else {}
+    zero = production.countdown_zero(cd.seconds or 0)[0] if production and cd is not None else None
+    out = {cd.id: zero} if zero and cd is not None else {}
     ctw = call_to_worship(items, production)
     if ctw is not None:      # as long as Planning Center says (else the usual hold)
         out[ctw.id] = ctw.seconds or (getattr(production, "opening", None) or {}).get("hold", 180)
     return out
+
+
+def item_tail(items, production) -> dict:
+    """How long the countdown's file plays (its longest video), past its zero point."""
+    cd = countdown_item(items, production)
+    secs = production.countdown_seconds() if production and cd is not None else None
+    return {cd.id: secs} if secs else {}
 
 
 def countdown_item(items, production):
@@ -354,7 +362,7 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
         Path.home() / "Documents" / "ProPresenter" / "Libraries" / "Default").as_uri()
     layout = service.lay_out(items, lambda title: find_song_folder(library, title), _overrides(routes),
                              gap, _gaps(gap_before), item_seconds(items, production), item_extra(items, production),
-                             service.key_change_rule(production, items))
+                             service.key_change_rule(production, items), item_tail(items, production))
     print(name)
     locs = {t: n for t, n in layout.locators}
     for t, n in layout.locators:

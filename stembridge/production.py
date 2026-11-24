@@ -605,10 +605,23 @@ class Plan:
 
 
     def countdown_seconds(self) -> Optional[float]:
-        """The countdown's length: its longest video file."""
+        """The countdown's file length: its longest video file."""
         lens = [media_seconds(Path(self.config) / VIDEOS / v["file"]) for v in self.videos if v.get("file")]
         lens = [x for x in lens if x]
         return max(lens) if lens else None
+
+    def countdown_zero(self, planned: float = 0) -> Tuple[Optional[float], Optional[float]]:
+        """(zero point, file length) in seconds: where the countdown's clock reads zero, which is its End,
+        and how long its longest file plays. The zero point is the video's own "Ends at" (Production
+        tracks), else Planning Center's length for the item, never past the end of the file; with
+        neither, the end of the file."""
+        timed = [(media_seconds(Path(self.config) / VIDEOS / v["file"]) or 0, v) for v in self.videos if v.get("file")]
+        timed = [x for x in timed if x[0]]
+        if not timed:
+            return None, None
+        secs, longest = max(timed, key=lambda x: x[0])
+        zero = float(longest.get("length") or planned or 0)
+        return (min(zero, secs) if zero > 0 else secs), secs
 
 
 def chosen(override: dict, name: str, default: str) -> str:
@@ -872,19 +885,23 @@ def opening_info(plan, segs) -> Optional[dict]:
     song_key = first.item.key or first.song.song.key or ""
     files, kc = opening_files(plan, song_key, op)
     limit = int(op.get("pitch", 2))
-    # Planning Center's countdown length (or the one set on the video) is when the clock reads zero; whatever
-    # the file plays after that is its tail, and the pad comes in under it. The longest file sets the item's length.
+    # The countdown's End is its zero point: where the clock reads zero (the video's "Ends at", else Planning
+    # Center's length). The song and the pad are timed from there; whatever the file plays after it is the
+    # tail, which the pad (same key) plays under. The tail is shown, never used for timing.
     overlap, vsecs, cd_len = 0.0, 0.0, 0
-    timed = [(media_seconds(Path(plan.config) / VIDEOS / v["file"]) or 0, v) for v in plan.videos if v.get("file")]
-    if timed and first.song:
-        vsecs, lv = max(timed, key=lambda x: x[0])
-        cd_len = lv.get("length") or getattr(cd.item, "seconds", 0) or 0
-        if cd_len:
-            overlap = max(0.0, min(64.0, round(((cd.end - cd.start) - cd_len * first.song.bpm / 60) / 4 * 8) / 8))
+    if first.song:
+        zero, vsecs = plan.countdown_zero(getattr(cd.item, "seconds", 0) or 0)
+        vsecs = vsecs or 0.0
+        timed = [v for v in plan.videos if v.get("file")]
+        lv = max(timed, key=lambda v: media_seconds(Path(plan.config) / VIDEOS / v["file"]) or 0) if timed else {}
+        cd_len = (lv.get("length") or getattr(cd.item, "seconds", 0) or 0) if vsecs else 0
+        tail = getattr(cd, "tail_end", None)
+        if tail is not None:
+            overlap = max(0.0, min(64.0, round((tail - cd.end) / 4 * 8) / 8))
     pad = None
     if op.get("mode") in ("straight", "hold"):
         pad = ({"in": 0, "out": 2, "fade": "short", "root": "next"} if kc else
-               {"in": -overlap if overlap else 0, "out": 2, "fade": "slow", "root": "next"})
+               {"in": 0, "out": 2, "fade": "slow", "root": "next"})
     return {"countdown": cid, "first": str(first.item.id), "via": str(via.item.id) if via else None,
             "key": f"{cid}|{(via or first).item.id}", "mode": op.get("mode"),
             "song_key": song_key, "files": files, "kc": kc, "pad": pad, "limit": limit, "overlap": overlap,

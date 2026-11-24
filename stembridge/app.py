@@ -761,7 +761,7 @@ def preview_segments(rows: list, layout) -> list:
                                 for k, p in zip(production.section_keys([p.name for p in ps.placements]), ps.placements)]}
             r["seconds"] = round((ps.end - ps.start) * 60 / ps.bpm) if ps.bpm else None
         else:
-            seg = {"row": i, "kind": "item", "start": sg.start, "end": sg.end, "audio_end": sg.end}
+            seg = {"row": i, "kind": "item", "start": sg.start, "end": sg.end, "audio_end": getattr(sg, "tail_end", None) or sg.end}
             if sg.end - sg.start > service.NONSONG_BARS * service.BAR:
                 r["seconds"] = round(layout.seconds(sg.start, sg.end))
         segs.append(seg)
@@ -823,17 +823,18 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
     if not missing and any(r["song"] for r in rows):
         try:
             cfg = load_config()
-            from .cli import item_seconds, item_extra
+            from .cli import item_seconds, item_extra, item_tail
             pplan = production_plan(root, state)
             layout = service.lay_out(items, lambda title: find_song_folder(lib, title), None,
                                      float(gap if gap is not None else shared_setting(root, "gap", service.GAP_BARS)), gaps,
                                      item_seconds(items, pplan), item_extra(items, pplan),
-                                     service.key_change_rule(pplan, items))
+                                     service.key_change_rule(pplan, items), item_tail(items, pplan))
             preview = {"locators": [{"bar": t / service.BAR + 1, "name": n} for t, n in layout.locators],
                        "songs": [{"label": ps.label, "start": ps.start / service.BAR + 1,
                                   "end": ps.end / service.BAR + 1, "transpose": ps.transpose,
                                   "bpm": ps.song.bpm} for ps in layout.songs],
-                       "length": max([ps.audio_end for ps in layout.songs] + [t for t, _ in layout.locators] + list(layout.pauses))
+                       "length": max([ps.audio_end for ps in layout.songs] + [t for t, _ in layout.locators] + list(layout.pauses)
+                                     + [sg.tail_end for sg in layout.segments if getattr(sg, "tail_end", None)])
                        / service.BAR + 1,
                        "notes": layout.notes, "segments": preview_segments(rows, layout),
                        "stretched": {k: list(v) for k, v in layout.stretched.items()},

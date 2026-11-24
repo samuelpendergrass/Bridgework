@@ -180,17 +180,19 @@ def test_the_countdowns_key_comes_from_its_name_or_its_audio(tmp_path):
 def test_the_opening_pad_overlaps_the_countdown_unless_the_key_is_too_far(monkeypatch):
     from types import SimpleNamespace as NS
     monkeypatch.setattr(prod, "media_seconds", lambda path: 920.0)    # the file runs 20 s past the 15:00 countdown
+    # the countdown's End is its zero point (15:00 = 1080 beats at 72 bpm); its file plays on to 1104
     seg = lambda i, t, song=None: NS(item=NS(id=i, title=t, key="G", seconds=900), song=song, kind="song" if song else "item",
-                                     start=0, end=1104)                 # 276 bars at 72 bpm
+                                     start=0, end=1080, tail_end=1104)
     segs = [seg("c", "Countdown"), seg("s", "Alpha", NS(song=NS(key="G"), bpm=72))]
     mk = lambda key, pitch: prod.Plan(Path("."), Path("."), videos=[{"name": "V", "file": "x - %s.wav" % key, "pitch": pitch}],
                                       opening=dict(prod.OPENING_DEFAULT))
     near = prod.opening_info(mk("F", True), segs)                  # two steps away, matched by pitching
-    assert near["files"][0]["applied"] == 2 and not near["kc"] and near["pad"]["in"] == -6          # 24 beats of tail
+    # the pad comes in at the zero point (in 0) and plays under the file's last 6 bars
+    assert near["files"][0]["applied"] == 2 and not near["kc"] and near["pad"]["in"] == 0 and near["overlap"] == 6
     far = prod.opening_info(mk("D", True), segs)                   # five away: too far, so a key-change pad
     assert far["files"][0]["applied"] == 0 and far["kc"] and far["pad"]["in"] == 0
     off = prod.opening_info(mk("F", False), segs)                  # a video not set to match is none of the pad's business
-    assert off["files"][0]["applied"] == 0 and not off["kc"] and off["pad"]["in"] == -6
+    assert off["files"][0]["applied"] == 0 and not off["kc"] and off["pad"]["in"] == 0
     assert prod.opening_info(mk("G", True), segs)["kc"] is False
 
 
@@ -208,7 +210,7 @@ def test_the_opening_preferences_are_checked(monkeypatch):
         {"mode": "hold", "hold": 120, "pitch": 2, "wait": 3}
     short = prod.opening_info(prod.Plan(Path("."), Path("."), videos=[{"name": "V", "file": "x - G.wav", "pitch": True, "length": 930}],
                                         opening=dict(prod.OPENING_DEFAULT)), segs_for_length())
-    assert short["pad"]["in"] == 0          # the video's own length says it ends with the countdown: no tail
+    assert short["pad"]["in"] == 0 and short["cd_len"] == 930      # the video's own "Ends at" is its zero point
     with pytest.raises(ValueError):
         prod.clean_opening({"mode": "sideways"})
     with pytest.raises(ValueError):
@@ -345,3 +347,33 @@ def test_only_ending_and_end_mark_where_a_song_ends():
     from stembridge import service
     assert all(service.is_ending(n) for n in ("Ending", "END", "Ending 2", "End"))
     assert not any(service.is_ending(n) for n in ("Outro", "Intro", "Tag", "Endless Chorus", "Bridge"))
+
+
+def test_the_countdown_ends_at_its_zero_point_not_the_end_of_its_file(monkeypatch):
+    from stembridge import service
+    P = service.PlanItem
+    items = [P("item", "Countdown", id="c", seconds=900), P("song", "A", key="C", id="a")]
+    plan = prod.Plan(Path("."), Path("."), {}, opening=dict(prod.OPENING_DEFAULT))
+    monkeypatch.setattr(prod, "opening_files", lambda plan, key, op=None: ([], False))
+    # 70 bpm: the clock reads zero at 15:00 = 1050 beats; the file plays on to 15:20 = 1073.33
+    zero = dict(item_seconds={"c": 900}, item_tail={"c": 920})
+    straight = _lay(monkeypatch, items, plan, item_extra={"c": 0}, **zero)
+    cd = straight.segments[0]
+    assert cd.end == 1050 and round(cd.tail_end, 2) == 1073.33 and cd.stop is None
+    assert straight.songs[0].start == 1054            # "Straight in · 1 bar": exactly a bar after the zero point
+    # a key change: the pad comes in 3 s (3.5 beats) after zero, the count-in a bar later, in whole bars after zero
+    monkeypatch.setattr(prod, "opening_files", lambda plan, key, op=None: ([], True))
+    kc = _lay(monkeypatch, items, plan, item_extra={"c": 0}, **zero)
+    assert kc.songs[0].start == 1058 and kc.stretched == {"c|a": (1, 2)}
+    # no automatic opening: the pause waits for the file to finish, then the song
+    paused = _lay(monkeypatch, items, plan, **zero)
+    assert paused.pauses[0] == 1076 and paused.songs[0].start == 1080
+
+
+def test_the_countdown_zero_point(monkeypatch):
+    monkeypatch.setattr(prod, "media_seconds", lambda path: 920.0)
+    plan = lambda **v: prod.Plan(Path("."), Path("."), videos=[dict({"name": "V", "file": "x.wav"}, **v)])
+    assert plan().countdown_zero(900) == (900, 920)          # Planning Center's length
+    assert plan(length=905).countdown_zero(900) == (905, 920)  # the video's own "Ends at" wins
+    assert plan().countdown_zero(0) == (920, 920)            # neither: the end of the file
+    assert plan().countdown_zero(1000) == (920, 920)         # never past the end of the file
