@@ -880,13 +880,19 @@ function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-
   if(TT.length&&folder("trig","   Trigger enables ×"+TT.length,s=>s.kind==="song"?btn(W(s),"trig:*","all gates","trig","","Trigger enables: all gates"):div(W(s),"","","fold")))
    TT.forEach(tr=>lane("      "+tr.name+(tr.out?" · "+tr.out:""),row(s=>s.kind==="song"?trigCell(W(s),s,R(s),[tr.name],"trig:"+tr.name):div(W(s),"")),{pick:"trig:"+tr.name}))}
  lane("Pads",row(s=>{if(s.kind!=="song"){const ip=(svState().item_pads||{})[R(s).id],K=itemPadKeys(P,s.row),k=ip&&(ip.root==="prev"&&K.pk?K.pk:K.nk||K.pk);
-    return ip?btn(W(s),"r"+s.row,"♪ "+(k||""),"pad","background-color:#2E5A8A",R(s).title+": pad of "+fmtBars(ip.len)):btn(W(s),"r"+s.row,"+","tcell padadd","","Add a pad to "+R(s).title)}
+    if(ip)return btn(W(s),"r"+s.row,"♪ "+(k||""),"pad","background-color:#2E5A8A",R(s).title+": pad of "+fmtBars(ip.len));
+    const op=P.preview&&P.preview.opening,otk=T.find(x=>x.key===(op&&op.key)&&x.pad);
+    if(op&&op.via&&R(s).id===op.via&&otk)return btn(W(s),"r"+s.row,"♪ "+(op.song_key||""),"pad","background-color:"+(op.kc?"#6A4A1A":"#2E5A8A"),R(s).title+": the pad runs through the call to worship");
+    const tout=T.find(x=>x.a===s&&x.pad&&x.pad.in<0),len=Math.max(1,s.end-s.start),n=tout?Math.min(45,-tout.pad.in/len*100*4):0;
+    return btn(W(s),"r"+s.row,"+","tcell padadd",n?"background-image:linear-gradient(90deg,transparent "+(100-n)+"%,"+(tout.kc?"#8A6326":"#3A6EA5")+" 100%)":"","Add a pad to "+R(s).title)}
    const tin=T.find(x=>x.b===s&&x.pad),tout=T.find(x=>x.a===s&&x.pad),len=Math.max(1,s.end-s.start);
    const o=tin&&tin.pad.out>0?Math.min(45,tin.pad.out/len*100*4):0,n=tout&&tout.pad.in<0?Math.min(45,-tout.pad.in/len*100*4):0;
    const col=x=>x.kc?"#8A6326":"#3A6EA5";
    const sp=(svState().item_pads||{})[R(s).id],spk=sp?(sp.root==="next"&&itemPadKeys(P,s.row).nk)||keyOf(R(s)):"";
    return btn(W(s),"r"+s.row,sp?"♪ "+(spk||""):"+","padsong"+(sp?"":" padadd"),"background-color:#1F2228;background-image:linear-gradient(90deg,"+(o?col(tin):"transparent")+" 0%,transparent "+o+"%,transparent "+(100-n)+"%,"+(n?col(tout):"transparent")+" 100%)",R(s).title)},
-  (t,w)=>{if(!t.pad)return btn(w,"t"+t.key,"+","tcell padadd","",tTitle(t));const col=t.kc?"#6A4A1A":"#2E5A8A";const fin=true,fout=t.pad.out<=0||!(t.b&&t.b.kind==="song");
+  (t,w)=>{const op=P.preview&&P.preview.opening;
+   if(!t.pad&&op&&op.via&&t.rb&&t.rb.id===op.first&&t.ra.id===op.via&&T.find(x=>x.key===op.key&&x.pad))return btn(w,"t"+t.key,"","pad","background-color:transparent;background-image:linear-gradient(90deg,"+(op.kc?"#6A4A1A":"#2E5A8A")+" 60%,transparent 100%)",tTitle(t));
+   if(!t.pad)return btn(w,"t"+t.key,"+","tcell padadd","",tTitle(t));const col=t.kc?"#6A4A1A":"#2E5A8A";const fin=t.pad.in>=0,fout=!(t.isOp&&t.opn.via)&&(t.pad.out<=0||!(t.b&&t.b.kind==="song"));
    return btn(w,"t"+t.key,"♪ "+(t.padKey||""),"pad","background-color:transparent;background-image:linear-gradient(90deg,"+(fin?"transparent 0%,"+col+" 40%":col+" 0%")+","+(fout?col+" 60%,transparent 100%":col+" 100%")+")",tTitle(t))}),{tall:true});
  if(folder("core","Click · Guide · Sections · Lyrics")){
   const lyr=r=>r.timed?"cues + lyrics":r.lyrics?"lyrics, not timed":"no lyrics";
