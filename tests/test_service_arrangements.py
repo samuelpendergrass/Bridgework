@@ -263,3 +263,20 @@ def test_keychain_items_saved_under_the_old_name_are_found(monkeypatch):
     monkeypatch.setattr(pc.subprocess, "run", run)
     assert pc.load_oauth() == {"access_token": "A"}
     assert calls[0][calls[0].index("-s") + 1] == "StemBridge Planning Center sign-in"
+
+
+def test_an_arrangement_can_carry_its_own_tempo(tmp_path: Path):
+    from stembridge import editor
+    got = editor.clean_arrangements([{"name": "Fast", "sequence": ["Chorus"], "bpm": "70.3"},
+                                     {"name": "Odd", "sequence": ["Chorus"], "bpm": 900},
+                                     {"name": "Plain", "sequence": ["Chorus"]}])
+    assert got[0]["bpm"] == 70.5 and "bpm" not in got[1] and "bpm" not in got[2]
+    lib = tmp_path / "Library"
+    _song(lib, "Center (Live)-Church Moments-G-66.00bpm", [{"name": "Fast", "sequence": ["Chorus"], "bpm": 70}])
+    raw = [_Raw("1", "Center"), _Raw("2", "Center")]
+    pick = {"arrangement": {"name": "Fast", "sequence": ["Chorus"], "library": True}}
+    state = {"songs": {"1": dict(pick), "2": dict(pick, bpm=68)}}
+    items, _ = app.apply_state(raw, state)
+    app.use_library_arrangements(lib, raw, items, state)
+    assert items[0].bpm == 70.0           # the arrangement's tempo
+    assert items[1].bpm == 68.0           # the service's own tempo comes first

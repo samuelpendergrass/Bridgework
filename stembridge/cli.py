@@ -187,7 +187,8 @@ def _colors_for(folder: Path) -> dict:
 
 
 def build_song(folder: Path, template: Path, routes=None, sequence=None, arrangement=None,
-               out: Path = None, dry_run=False, overwrite=False, show_stems=True) -> Path:
+               out: Path = None, dry_run=False, overwrite=False, show_stems=True, bpm=None) -> Path:
+    """bpm: the arrangement's own tempo (None: the song's); Live stretches the stems to it."""
     song = song_import.read_multitracks(folder)
     song_import.route(song, _overrides(routes))
     label = f"{song.title} - {arrangement}" if arrangement else song.title
@@ -218,12 +219,13 @@ def build_song(folder: Path, template: Path, routes=None, sequence=None, arrange
     # song sets point at their stems relative to the Live project, which is the song folder
     # (the MultiTracks download brings its "Ableton Project Info"; add it if it's missing)
     (Path(folder) / "Ableton Project Info").mkdir(exist_ok=True)
-    group = f"{label} {song.numerator}/4 {song.bpm:g}bpm"
+    group = f"{label} {song.numerator}/4 {(bpm or song.bpm):g}bpm"
 
     # lyrics: one track per version, and a ProPresenter file whose arrangement matches it
     clips = _lyric_clips(song, placements, arrangement, out)
     mix = song_import.mix_for(song_import.load_settings(folder))          # the song's default mix
-    als.write_als(out, song_import.build(song, template, placements, group, clips, mix=mix, colors=_colors_for(folder)))
+    als.write_als(out, song_import.build(song, template, placements, group, clips, mix=mix, colors=_colors_for(folder),
+                                              bpm=bpm))
     print(f"wrote {out}")
     return out
 

@@ -223,7 +223,8 @@ def complete_name(title: str) -> str:
 
 def saved_arrangements(folder: Path) -> list:
     """The arrangements saved with a song: [{name, sequence}]."""
-    return [{"name": a.get("name", ""), "sequence": list(a.get("sequence") or [])}
+    return [{"name": a.get("name", ""), "sequence": list(a.get("sequence") or []),
+             **({"bpm": a["bpm"]} if a.get("bpm") else {})}
             for a in (si.load_settings(folder).get("arrangements") or []) if isinstance(a, dict) and a.get("name")]
 
 
@@ -306,6 +307,10 @@ def use_library_arrangements(lib: Path, raw: list, items: list, state: dict) -> 
         a = next((a for a in saved_arrangements(f) if a["name"] == arr.get("name")), None)
         if a:
             eff.sequence = a["sequence"]
+            if a.get("bpm"):
+                eff.arr_bpm = a["bpm"]
+                if eff.bpm is None:          # the service's own tempo, if it set one, comes first
+                    eff.bpm = float(a["bpm"])
 
 
 def arrangements(folder: Path, title: str) -> list:
@@ -829,7 +834,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
                 row.update(folder=fid, library_key=info["key"], library_bpm=info["bpm"],
                            mixes=[m["name"] for m in si.clean_mixes(sset.get("mixes"))[0]],
                            default_mix=si.clean_mixes(sset.get("mixes"), sset.get("default_mix"))[1],
-                           library_arrangements=mine, song_name=info.get("title") or it.title,
+                           library_arrangements=mine, arrangement_bpm=getattr(eff, "arr_bpm", None), song_name=info.get("title") or it.title,
                            files=local_files(f), lyrics=lyrics, timed=timed,
                            saved_arrangement=it.arrangement in saved,
                            transpose=service.transpose_steps(info["key"], eff.key)

@@ -851,15 +851,17 @@ def _set_tempo(xml: str, bpm: float, numerator: int) -> str:
 
 
 def build(song: Song, template: Path, placements: List[Placement] = None, name: str = None,
-          lyric_clips: Dict[str, List[str]] = None, mix: Optional[dict] = None, colors: Optional[dict] = None) -> str:
-    """lyric_clips: clips for the lyrics tracks, keyed "1 Line" / "2 Line". mix: the song's mix (mix_for)."""
+          lyric_clips: Dict[str, List[str]] = None, mix: Optional[dict] = None, colors: Optional[dict] = None,
+          bpm: Optional[float] = None) -> str:
+    """lyric_clips: clips for the lyrics tracks, keyed "1 Line" / "2 Line". mix: the song's mix (mix_for).
+    bpm: the set's tempo when it isn't the song's own (the clips are warped, so Live stretches them)."""
     lyric_clips = lyric_clips or {}
     placements = placements if placements is not None else straight_through(song)
     regions = audio_regions(placements)
     xml = use_template(als.read_als(template))
     ids = _Ids(xml)
     xml = _rename_returns(xml, ids)
-    xml = _set_tempo(xml, song.bpm, song.numerator)
+    xml = _set_tempo(xml, bpm or song.bpm, song.numerator)
     xml = re.sub(r"<Locators>\s*<Locators>.*?</Locators>\s*</Locators>",
                  "<Locators>\n\t\t\t<Locators />\n\t\t</Locators>", xml, count=1, flags=re.S)
 
@@ -879,7 +881,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
     group_id = ids.track()
     group = _skeleton("group_track.xml")
     group = _set_track_id(ids.renumber(group), group_id)
-    group = _set_name(group, name or f"{song.title} {song.numerator}/4 {song.bpm:g}bpm")
+    group = _set_name(group, name or f"{song.title} {song.numerator}/4 {(bpm or song.bpm):g}bpm")
     gcol = song_color(colors or COLORS_DEFAULT, 0)         # a song set's group: the first song colour
     group = set_color(group, gcol)
     group = _set_sends(group, None)

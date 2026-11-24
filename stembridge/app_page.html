@@ -1148,14 +1148,14 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  const pk=r.pc.key,keySel=h("select",{class:"in mono",onchange:e=>{const v=e.target.value;setSong(o=>{if(v===pk||!v)delete o.key;else o.key=v})}},
   ...(KEYS.includes(pk)||!pk?[]:[h("option",{value:pk,selected:!s.key,text:pk+" · Planning Center"})]),
   ...KEYS.map(k=>h("option",{value:k,selected:(s.key||pk||r.library_key)===k,text:k+(k===pk?" · Planning Center":k===r.library_key?" · MultiTracks":"")})));
- const lib=r.library_bpm,bpmIn=h("input",{class:"in mono",type:"number",step:"0.5",min:"30",max:"240",style:"width:90px",value:s.bpm||lib||r.bpm||"",
-  onchange:e=>{const v=parseFloat(e.target.value);setSong(o=>{if(!v||Math.abs(v-(lib||0))<0.01)delete o.bpm;else o.bpm=v})}});
- const pct=s.bpm&&lib?(s.bpm-lib)/lib*100:0;
+ const lib=r.library_bpm,ab=r.arrangement_bpm,base=ab||lib,bpmIn=h("input",{class:"in mono",type:"number",step:"0.5",min:"30",max:"240",style:"width:90px",value:s.bpm||base||r.bpm||"",
+  onchange:e=>{const v=parseFloat(e.target.value);setSong(o=>{if(!v||Math.abs(v-(base||0))<0.01)delete o.bpm;else o.bpm=v})}});
+ const now=s.bpm||ab,pct=now&&lib?(now-lib)/lib*100:0;
  c.append(h("div",{class:"igrid"},
   field("Arrangement",arrSel,h("span",{class:"note",text:(r.sequence&&r.sequence.length?r.sequence.length+" sections":"The whole song, as downloaded")+(s.arrangement?" · changed here, Planning Center has "+arrLabel(song,r.pc.arrangement):"")})),
   field("Key",keySel,h("span",{class:"note",text:r.folder?(r.transpose?"Transposed "+(r.transpose>0?"+":"−")+Math.abs(r.transpose)+" from the library key ("+r.library_key+")":"Library key "+r.library_key)+(s.key?" · Planning Center has "+(pk||"no key"):""):""})),
-  field("BPM",h("span",{class:"optrow"},bpmIn,r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01&&Math.abs((s.bpm||lib)-r.bpm)>0.01?h("button",{class:"btn small",onclick:()=>setSong(o=>{o.bpm=r.bpm})},"Use Planning Center's "+fmtBpm(r.bpm)):""),
-   h("span",{class:"note"+(Math.abs(pct)>8?" amber":""),text:s.bpm?(pct>0?"+":"")+pct.toFixed(1)+"% from the MultiTracks "+fmtBpm(lib)+(Math.abs(pct)>8?" · may sound stretched":""):"MultiTracks tempo"+(r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01?" · Planning Center says "+fmtBpm(r.bpm):"")})),
+  field("BPM",h("span",{class:"optrow"},bpmIn,r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01&&Math.abs((s.bpm||base)-r.bpm)>0.01?h("button",{class:"btn small",onclick:()=>setSong(o=>{o.bpm=r.bpm})},"Use Planning Center's "+fmtBpm(r.bpm)):""),
+   h("span",{class:"note"+(Math.abs(pct)>8?" amber":""),text:now?(s.bpm?"":"The arrangement's tempo · ")+(pct>0?"+":"")+pct.toFixed(1)+"% from the MultiTracks "+fmtBpm(lib)+(Math.abs(pct)>8?" · may sound stretched":""):"MultiTracks tempo"+(r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01?" · Planning Center says "+fmtBpm(r.bpm):"")})),
   r.folder?field("Mix",h("select",{class:"in wide",onchange:e=>{const v=e.target.value;setSong(o=>{if(v==="@default")delete o.mix;else o.mix=v})}},
     h("option",{value:"@default",selected:s.mix===undefined||(s.mix&&!(r.mixes||[]).includes(s.mix)),text:"Song's default"+(r.default_mix?" · "+r.default_mix:" · no mix")}),
     ...(r.mixes||[]).map(n=>h("option",{value:n,selected:s.mix===n,text:n})),
