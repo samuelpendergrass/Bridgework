@@ -60,6 +60,7 @@ class PlanItem:
     stop_before: bool = False        # a STOP between the song before and this one
     folder: Optional[Path] = None    # the song folder, when the service picked one of several versions
     id: str = ""                     # Planning Center item id (transitions are keyed by these)
+    seconds: float = 0               # its length in Planning Center
     gap_after: Optional[float] = None    # bars of space after a non-song item before the next song (set by hand)
 
 

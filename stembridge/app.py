@@ -560,7 +560,7 @@ def apply_state(raw: list, state: dict) -> tuple:
         bpm = o.get("bpm")
         items.append(service.PlanItem(it.kind, it.title, arr.get("name", it.arrangement), o.get("key") or it.key,
                                       list(arr["sequence"]) if "sequence" in arr else it.sequence,
-                                      float(bpm) if bpm else None, id=str(it.id)))
+                                      float(bpm) if bpm else None, id=str(it.id), seconds=float(getattr(it, "length", 0) or 0)))
     playable = [(r, i) for r, i in zip(raw, items) if r.kind != "header"]
     for (ra, a), (rb, b) in zip(playable, playable[1:]):
         if ra.kind != "song" and rb.kind == "song":
@@ -933,6 +933,7 @@ def clean_video_tracks(raw, what: str = "video tracks") -> list:
         item = {"name": name, "out": o, "file": f}
         if what == "video tracks":
             item["pitch"] = bool((v or {}).get("pitch"))
+            item["length"] = production.clean_clock((v or {}).get("length"))
         out.append(item)
     return out
 

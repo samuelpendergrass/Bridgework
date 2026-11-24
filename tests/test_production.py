@@ -83,7 +83,7 @@ def test_what_the_template_holds():
     by_id = {t.id: t for t in ts}
     assert [t.name for t in ts if not prod.is_kept(t, by_id)] == ["Sections"]
     # Settings' list wins once there is one
-    assert prod.video_tracks({"video_tracks": [{"name": "Left", "out": "1/2"}]}, got) == [{"name": "Left", "out": "1/2", "file": "", "pitch": False}]
+    assert prod.video_tracks({"video_tracks": [{"name": "Left", "out": "1/2"}]}, got) == [{"name": "Left", "out": "1/2", "file": "", "pitch": False, "length": None}]
     assert prod.trigger_tracks({}, got) == [{"name": "Trigger - Kick Enable", "out": "26", "file": ""}]
     assert len(prod.video_tracks({}, got)) == 3
 
@@ -112,7 +112,7 @@ def test_the_countdown_is_as_long_as_its_video(monkeypatch):
 def test_video_track_list_from_settings_is_checked():
     from stembridge.app import clean_video_tracks
     assert clean_video_tracks([{"name": " Left  one ", "out": "1/2"}, {"name": ""}, {"name": "Right", "out": ""}]) == \
-        [{"name": "Left one", "out": "1/2", "file": "", "pitch": False}, {"name": "Right", "out": "", "file": "", "pitch": False}]
+        [{"name": "Left one", "out": "1/2", "file": "", "pitch": False, "length": None}, {"name": "Right", "out": "", "file": "", "pitch": False, "length": None}]
     with pytest.raises(ValueError):
         clean_video_tracks([{"name": "A"}, {"name": "a"}])
     with pytest.raises(ValueError):
@@ -177,25 +177,38 @@ def test_the_countdowns_key_comes_from_its_name_or_its_audio(tmp_path):
     assert prod.detect_key(f) == "D" and prod.file_key(f, "bed - G.wav") == ("G", "its name")
 
 
-def test_the_opening_pad_overlaps_the_countdown_unless_the_key_is_too_far():
+def test_the_opening_pad_overlaps_the_countdown_unless_the_key_is_too_far(monkeypatch):
     from types import SimpleNamespace as NS
-    seg = lambda i, t, song=None: NS(item=NS(id=i, title=t, key="G"), song=song, kind="song" if song else "item")
-    segs = [seg("c", "Countdown"), seg("s", "Alpha", NS(song=NS(key="G")))]
+    monkeypatch.setattr(prod, "media_seconds", lambda path: 920.0)    # the file runs 20 s past the 15:00 countdown
+    seg = lambda i, t, song=None: NS(item=NS(id=i, title=t, key="G", seconds=900), song=song, kind="song" if song else "item",
+                                     start=0, end=1104)                 # 276 bars at 72 bpm
+    segs = [seg("c", "Countdown"), seg("s", "Alpha", NS(song=NS(key="G"), bpm=72))]
     mk = lambda key, pitch: prod.Plan(Path("."), Path("."), videos=[{"name": "V", "file": "x - %s.wav" % key, "pitch": pitch}],
                                       opening=dict(prod.OPENING_DEFAULT))
     near = prod.opening_info(mk("F", True), segs)                  # two steps away, matched by pitching
-    assert near["files"][0]["applied"] == 2 and not near["kc"] and near["pad"]["in"] == -8
+    assert near["files"][0]["applied"] == 2 and not near["kc"] and near["pad"]["in"] == -6          # 24 beats of tail
     far = prod.opening_info(mk("D", True), segs)                   # five away: too far, so a key-change pad
     assert far["files"][0]["applied"] == 0 and far["kc"] and far["pad"]["in"] == 0
     off = prod.opening_info(mk("F", False), segs)                  # a video not set to match is none of the pad's business
-    assert off["files"][0]["applied"] == 0 and not off["kc"] and off["pad"]["in"] == -8
+    assert off["files"][0]["applied"] == 0 and not off["kc"] and off["pad"]["in"] == -6
     assert prod.opening_info(mk("G", True), segs)["kc"] is False
 
 
-def test_the_opening_preferences_are_checked():
+def segs_for_length():
+    from types import SimpleNamespace as NS
+    seg = lambda i, t, song=None: NS(item=NS(id=i, title=t, key="G", seconds=900), song=song, kind="song" if song else "item",
+                                     start=0, end=1104)
+    return [seg("c", "Countdown"), seg("s", "Alpha", NS(song=NS(key="G"), bpm=72))]
+
+
+def test_the_opening_preferences_are_checked(monkeypatch):
+    monkeypatch.setattr(prod, "media_seconds", lambda path: 920.0)
     assert prod.opening_for({}) == prod.OPENING_DEFAULT
     assert prod.opening_for({"opening": {"mode": "hold", "hold": 120}}, {"opening": {"overlap": 4}}) == \
-        {"mode": "hold", "hold": 120, "overlap": 4.0, "pitch": 2}
+        {"mode": "hold", "hold": 120, "pitch": 2}
+    short = prod.opening_info(prod.Plan(Path("."), Path("."), videos=[{"name": "V", "file": "x - G.wav", "pitch": True, "length": 930}],
+                                        opening=dict(prod.OPENING_DEFAULT)), segs_for_length())
+    assert short["pad"]["in"] == 0          # the video's own length says it ends with the countdown: no tail
     with pytest.raises(ValueError):
         prod.clean_opening({"mode": "sideways"})
     with pytest.raises(ValueError):

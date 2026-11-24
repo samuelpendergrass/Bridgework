@@ -927,14 +927,14 @@ function openingBox(P,r){const S=svState(),o=P.preview&&P.preview.opening,st=S.p
   h("div",{class:"ifield"},h("span",{class:"label",text:"Into the first song"}),h("select",{class:"in","aria-label":"How the countdown leads into the first song",onchange:e=>set("mode",e.target.value===SET.opening.mode?"":e.target.value)},
    ...[["straight","Straight in, pad under the end of the countdown"],["hold","Hold a pad before the song (call to worship)"],["none","No automatic pad"]].map(([v,l])=>h("option",{value:v,selected:eff.mode===v,text:l+(v===SET.opening.mode?" (default)":"")})))),
   eff.mode==="hold"?h("div",{class:"ifield"},h("span",{class:"label",text:"Pad length (minutes)"}),h("input",{class:"in",type:"number",min:0.2,max:30,step:0.5,style:"width:90px",value:+(eff.hold/60).toFixed(2),onchange:e=>set("hold",Math.round(e.target.value*60))})):"",
-  eff.mode!=="none"?h("div",{class:"ifield"},h("span",{class:"label",text:"Overlap (bars)"}),h("input",{class:"in",type:"number",min:0,max:64,step:1,style:"width:80px",value:eff.overlap,onchange:e=>set("overlap",+e.target.value)})):"",
   h("div",{class:"ifield"},h("span",{class:"label",text:"Countdown's key"}),h("select",{class:"in","aria-label":"The countdown's key",onchange:e=>svEdit(s=>{if(e.target.value)s.production.countdown_key=e.target.value;else delete s.production.countdown_key},true)},
    h("option",{value:"",selected:!st.countdown_key,text:"Find it"}),...KEYS24.map(k=>h("option",{value:k,selected:st.countdown_key===k,text:k}))))));
  if(!o)box.append(h("div",{class:"note",text:"The first song doesn't follow the countdown directly (there's another item between), so no pad is added here. Give that item a pad if you want one."}));
  else{box.append(h("div",{class:"note",text:openingSummary(o)}));
   o.files.filter(f=>f.key&&f.pitch).length||o.files.length?box.append(h("div",{class:"note",text:"Pitched videos: "+(o.files.filter(f=>f.applied).map(f=>f.track+" "+(f.applied>0?"+":"")+f.applied).join(", ")||"none")+". A video is only pitched if its “Match key” is on (Settings > Production tracks, or on the video track here)."})):0}
  return box}
-function openingSummary(o){const fs=o.files.filter(f=>f.pitch);
+function openingSummary(o){const r=openingSummary0(o);return o.overlap>0&&!o.kc?r+" The pad starts "+fmtBars(o.overlap)+" before the end, where the countdown clock reads zero (the file plays on past Planning Center's length, or the length set on the video).":r}
+function openingSummary0(o){const fs=o.files.filter(f=>f.pitch);
  if(!fs.length)return "No video is set to match the first song's key, so none is pitched and the pad overlaps the end of the countdown. Turn on “Match key” for a video (Settings > Production tracks) to pitch it.";
  const f=fs.find(x=>x.key);if(!f)return "The key of "+fs[0].file+" isn't known, so it isn't pitched and the pad overlaps the end of the countdown. Name the file with its key (“… - D.wav”) or choose it on the countdown item.";
  return f.track+": "+f.file+" is in "+f.key+" ("+f.source+"), the first song is in "+(o.song_key||"?")+". "+
@@ -1235,6 +1235,9 @@ function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
   outSel(v,outs,"Output for "+(v.name||what+" "+(i+1))),fileSel(v,files,none,"Default file for "+(v.name||what+" "+(i+1))),
   what==="Video track"?h("label",{class:"optrow",title:"Pitch this file to the first song's key (within the limit in Service defaults). Off: it plays as recorded."},
    h("input",{type:"checkbox","aria-label":"Match the first song's key for "+v.name,checked:!!v.pitch,onchange:e=>{v.pitch=e.target.checked;render()}}),h("span",{class:"dim",text:"Match key"})):"",
+  what==="Video track"?h("label",{class:"optrow",title:"When the countdown clock reads zero, if it isn't Planning Center's length for the item. The file plays on past this; the pad comes in under that tail."},
+   h("span",{class:"dim",text:"Ends at"}),h("input",{class:"in","aria-label":"Countdown length for "+v.name,style:"width:64px",placeholder:"PCO",value:v.length?Math.floor(v.length/60)+":"+String(v.length%60).padStart(2,"0"):"",
+    onchange:e=>{const t=e.target.value.trim();if(!t)v.length=null;else{const p=t.split(":").map(Number);v.length=p.some(isNaN)?v.length:p.reduce((a,b)=>a*60+b,0)};render()}})):"",
   h("button",{class:"btn small","aria-label":"Move "+v.name+" up",disabled:i===0,onclick:()=>{list.splice(i-1,0,list.splice(i,1)[0]);render()}},"↑"),
   h("button",{class:"btn small danger","aria-label":"Remove "+v.name,onclick:()=>{list.splice(i,1);render()}},"Remove")));
  const head=()=>h("div",{class:"optrow",style:"gap:8px;padding:2px 0 8px;font-size:12px"},h("span",{class:"dim",style:"width:210px",text:"Name"}),h("span",{class:"dim",style:"width:130px",text:"Output"}),h("span",{class:"dim",text:"Default file (a service can pick another)"}));
@@ -1334,16 +1337,14 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    )))
   const O=SET.opening,om=h("select",{class:"in",id:"omode"},...[["straight","Straight into the first song, with a pad under the end of the countdown"],["hold","Hold a pad before the first song (for a call to worship)"],["none","No automatic pad"]].map(([v,l])=>h("option",{value:v,selected:O.mode===v,text:l}))),
    oh=h("input",{class:"in",id:"ohold",type:"number",min:0.2,max:30,step:0.5,style:"width:90px",value:+(O.hold/60).toFixed(2)}),
-   oo=h("input",{class:"in",id:"oover",type:"number",min:0,max:64,step:1,style:"width:90px",value:O.overlap}),
    op=h("input",{class:"in",id:"opitch",type:"number",min:0,max:6,step:1,style:"width:90px",value:O.pitch});
-  const oread=()=>({mode:om.value,hold:Math.round(oh.value*60),overlap:+oo.value,pitch:+op.value});
+  const oread=()=>({mode:om.value,hold:Math.round(oh.value*60),pitch:+op.value});
   m.append(sec("open-h","After the countdown","How the countdown leads into the first song. A service can change this on its countdown item",h("div",{class:"form"},
    h("label",{for:"omode",class:"dim"},"Into the first song"),om,
    h("label",{for:"ohold",class:"dim"},"Pad length (minutes)"),h("div",{class:"optrow"},oh,h("span",{class:"dim",text:"when holding a pad"})),
-   h("label",{for:"oover",class:"dim"},"Pad overlap (bars)"),h("div",{class:"optrow"},oo,h("span",{class:"dim",text:"the pad starts this long before the countdown ends (the video's tail)"})),
    h("label",{for:"opitch",class:"dim"},"Pitch up to (semitones)"),h("div",{class:"optrow"},op,h("span",{class:"dim",text:"a countdown further from the first song's key than this is left alone and the pad becomes a key change"})),
    h("div",{class:"full ro-note",text:"Only video tracks with “Match key” on (Settings > Production tracks) are pitched. The countdown's key comes from its file name (“… - D.wav”), else StemBridge listens to a WAV file; you can correct it on the countdown item. If a Planning Center item sits between the countdown and the first song (a call to worship), that item takes over and no pad is added here."}))));
-  settingsBar(m,{dirty:()=>+gap.value!==SET.gap||lyr.value!==SET.lyrics||JSON.stringify(oread())!==JSON.stringify({mode:O.mode,hold:O.hold,overlap:O.overlap,pitch:O.pitch}),
+  settingsBar(m,{dirty:()=>+gap.value!==SET.gap||lyr.value!==SET.lyrics||JSON.stringify(oread())!==JSON.stringify({mode:O.mode,hold:O.hold,pitch:O.pitch}),
    save:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,lyrics:lyr.value,opening:oread()})},undo:()=>render()})}
  if(setTab==="production")m.append(...productionSettings(sec,save,m));
  if(setTab==="stems")m.append(...stemsSettings(sec,save,m));
