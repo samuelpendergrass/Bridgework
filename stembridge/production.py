@@ -865,10 +865,10 @@ def opening_info(plan, segs) -> Optional[dict]:
     kc = bool(ref and ref["steps"] and ref["steps"] != ref["applied"])
     # Planning Center's countdown length (or the one set on the video) is when the clock reads zero; whatever
     # the file plays after that is its tail, and the pad comes in under it. The longest file sets the item's length.
-    overlap = 0.0
+    overlap, vsecs, cd_len = 0.0, 0.0, 0
     timed = [(media_seconds(Path(plan.config) / VIDEOS / v["file"]) or 0, v) for v in plan.videos if v.get("file")]
     if timed and first.song:
-        _, lv = max(timed, key=lambda x: x[0])
+        vsecs, lv = max(timed, key=lambda x: x[0])
         cd_len = lv.get("length") or getattr(cd.item, "seconds", 0) or 0
         if cd_len:
             overlap = max(0.0, min(64.0, round(((cd.end - cd.start) - cd_len * first.song.bpm / 60) / 4 * 8) / 8))
@@ -878,4 +878,5 @@ def opening_info(plan, segs) -> Optional[dict]:
                {"in": -overlap if overlap else 0, "out": 2, "fade": "slow", "root": "next"})
     return {"countdown": cid, "first": str(first.item.id), "via": str(via.item.id) if via else None,
             "key": f"{cid}|{(via or first).item.id}", "mode": op.get("mode"),
-            "song_key": song_key, "files": files, "kc": kc, "pad": pad, "limit": limit, "overlap": overlap}
+            "song_key": song_key, "files": files, "kc": kc, "pad": pad, "limit": limit, "overlap": overlap,
+            "video_secs": round(vsecs), "cd_len": round(cd_len or 0), "room": round((cd.end - cd.start) * 60 / first.song.bpm) if first.song and first.song.bpm else 0}
