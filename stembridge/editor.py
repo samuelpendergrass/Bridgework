@@ -2090,6 +2090,7 @@ function drawArrange(m){arrInit();arrRelayout();
    ...L.blocks.map(b=>$("span",{style:`flex:${b.end-b.start} 1 0;background:${b.count_in?"#3a3f49":secColor(b.name)}`,title:b.name})),$("div",{class:"aph"}));
   main.append($("div",{class:"atrans"},$("button",{id:"applay",class:"primary",onclick:apPlay,title:"Play the arrangement, cut together as it will be built (Space)"},"▶ Play"),
    $("span",{id:"aptime",class:"lbl"}),bar))}
+ const arrSlot=$("div",{class:"arrslot"});main.append(arrSlot);       // the arrangement sits right under Play
  // what the selected blocks can do
  const l=selList(),one=l.length===1;
  if(ro)main.append($("p",{class:"lbl",text:a.default?"The song exactly as it came from MultiTracks. Duplicate it to make changes.":"Read only. Unlock it to make changes."}));
@@ -2163,11 +2164,11 @@ function drawArrange(m){arrInit();arrRelayout();
   ondragleave:e=>{if(!strip.contains(e.relatedTarget))clearDrop()},
   ondrop:e=>{e.preventDefault();if(ro)return;const d=dragData;const on=dropOn(strip,e);dragData=null;clearDrop();if(!d)return;const at=dropIndex(strip,e.clientX,e.clientY);
    if(on!=null)dropOnto(on,d);else if(d.add)seqInsert(at,d.pal);else seqMoveSel(at,d.copy||e.altKey)}},rows,$("div",{class:"alyrlbl lbl",text:"◂ marks where the Guide switches 1 bar early at a cut"+(ra?" · lyrics show "+nb(ra)+" early (set on the Lyrics tab)":"")}),$("div",{class:"aph2",style:"display:none"}));
- strip._pairs=pairs;if(!a.sequence.length)rows.append($("div",{class:"lbl",style:"padding:18px 6px",text:"Drag song sections here, or click them above."}));
- main.append($("div",{class:"lbl",style:"margin-top:4px",text:ro?"Arrangement":"Arrangement · click, ⌘-click or ⇧-click to select · drag to move · ⌥-drag to copy · drop a part onto another to give it that audio · drag a part's right edge left to cut it in half, right to repeat it · Delete removes the selection"}),strip);
- if(L&&L.error)main.append($("div",{class:"warnbox",text:L.error}));
- else if(arrLayout&&arrLayout.error&&!L)main.append($("div",{class:"warnbox",text:arrLayout.error}));
- else if(body.length)main.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut; ♪ marks audio taken from another section). Where it cuts, the Guide switches a bar early and lyric slides show a beat or two early, so everyone is ready."}));
+ strip._pairs=pairs;if(!a.sequence.length)rows.append($("div",{class:"lbl",style:"padding:18px 6px",text:"Drag song sections here, or click them below."}));
+ arrSlot.append($("div",{class:"lbl",style:"margin-top:4px",text:ro?"Arrangement":"Arrangement · click, ⌘-click or ⇧-click to select · drag to move · ⌥-drag to copy · drop a part onto another to give it that audio · drag a part's right edge left to cut it in half, right to repeat it · Delete removes the selection"}),strip);
+ if(L&&L.error)arrSlot.append($("div",{class:"warnbox",text:L.error}));
+ else if(arrLayout&&arrLayout.error&&!L)arrSlot.append($("div",{class:"warnbox",text:arrLayout.error}));
+ else if(body.length)arrSlot.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut; ♪ marks audio taken from another section). Where it cuts, the Guide switches a bar early and lyric slides show a beat or two early, so everyone is ready."}));
  m.append($("div",{class:"arrgrid"},side,main));arrFit();apPaint()}
 // the strip keeps one scale for every part; when they don't all fit across the window they carry on in another row
 function arrFit(){const strip=document.querySelector(".astrip");if(!strip||!strip._pairs)return;const rows=strip.querySelector(".arows");rows.replaceChildren();
