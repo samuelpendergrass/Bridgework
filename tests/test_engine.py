@@ -1583,3 +1583,32 @@ def test_time_signature_values_and_bar_length():
         assert False
     except ValueError:
         pass
+
+
+def test_service_item_attached_to_a_library_song(tmp_path):
+    from stembridge import app, made, planning_center as pc
+    lib = tmp_path / "Library"
+    lib.mkdir()
+    f, _ = made.create(lib, tmp_path / "cfg", {"title": "Nothing but the Blood", "key": "F", "bpm": 68,
+                                                "sections": [{"name": "Verse 1", "bars": 8}]})
+    raw = [pc.Item("7", 1, "item", "Special Music"), pc.Item("8", 2, "header", "Welcome"), pc.Item("9", 3, "item", "Other")]
+    state = {"attached": {"7": f.name}}
+    out = app.attach_items(raw, state)
+    assert [i.kind for i in out] == ["song", "header", "item"] and raw[0].kind == "item"     # a copy; the plan is untouched
+    assert app.resolve_song(lib, out[0], state) == (lib / f.name, [lib / f.name])
+    assert app.resolve_song(lib, out[0], {"attached": {"7": "Gone"}}) == (None, [])
+    assert app.attach_items(raw, {}) is raw
+
+
+def test_service_lays_out_a_6_8_song():
+    from stembridge import song_import as si, service as svc
+    def six_eight(folder):
+        secs = [si.Section("Count Off", 0), si.Section("Verse 1", 6), si.Section("", 54)]
+        return si.Song(Path(folder), str(folder), "C", 65.0, 3, [], secs, length=54, meter="6/8")
+    real = svc.si.read_multitracks
+    svc.si.read_multitracks = six_eight
+    try:
+        layout = svc.lay_out([svc.PlanItem("song", "Blessed Assurance"), svc.PlanItem("song", "Another")], lambda t: t)
+    finally:
+        svc.si.read_multitracks = real
+    assert [s.song.meter for s in layout.songs] == ["6/8", "6/8"] and layout.songs[1].start > layout.songs[0].end
