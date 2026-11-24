@@ -1506,3 +1506,24 @@ def test_a_slide_that_would_flash_before_a_shortened_section_ends_is_left_out():
     assert (54, "g") in got(14, 0)
     # the Bridge's pickup comes before g would have: g is left out, the pickup fires
     assert got(15.5, -1)[6:8] == [(48, "f"), (55, "x")]
+
+
+def test_gap_after_an_item_is_chosen_by_hand():
+    from stembridge import service
+    from stembridge import song_import as si
+    import stembridge.service as svc
+
+    def fake_song(folder):
+        secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("", 40)]
+        return si.Song(Path(folder), str(folder), "C", 70.0, 4, [], secs, length=40)
+    real = svc.si.read_multitracks
+    svc.si.read_multitracks = fake_song
+    try:
+        P = service.PlanItem
+        base = service.lay_out([P("item", "Video"), P("song", "A")], lambda t: t)
+        wide = service.lay_out([P("item", "Video", gap_after=30), P("song", "A")], lambda t: t)
+        tight = service.lay_out([P("item", "Video", gap_after=0), P("song", "A")], lambda t: t)
+    finally:
+        svc.si.read_multitracks = real
+    a = lambda lay: lay.locators[1][0]
+    assert a(wide) - a(base) == 29 * service.BAR and a(base) - a(tight) == service.BAR

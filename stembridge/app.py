@@ -563,6 +563,10 @@ def apply_state(raw: list, state: dict) -> tuple:
                                       float(bpm) if bpm else None, id=str(it.id)))
     playable = [(r, i) for r, i in zip(raw, items) if r.kind != "header"]
     for (ra, a), (rb, b) in zip(playable, playable[1:]):
+        if ra.kind != "song" and rb.kind == "song":
+            g = (trans.get(f"{ra.id}|{rb.id}") or {}).get("gap")
+            if g is not None:
+                a.gap_after = max(0.0, float(g))
         if ra.kind == "song" and rb.kind == "song":
             t = trans.get(f"{ra.id}|{rb.id}") or {}
             if t.get("gap") is not None:
