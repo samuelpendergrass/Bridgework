@@ -638,6 +638,7 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
 
 
 COUNTDOWN = re.compile(r"count\s*-?\s*down", re.I)
+CALL_TO_WORSHIP = re.compile(r"call\s*(?:to|2)\s*worship", re.I)
 OPENING_WORDS = re.compile(r"count\s*-?\s*down|pre\s*-?\s*service|walk\s*-?\s*in|\bvideo\b", re.I)
 
 
@@ -830,10 +831,19 @@ def opening_info(plan, segs) -> Optional[dict]:
     if cid is None:
         return None
     i = next((n for n, sg in enumerate(segs) if str(sg.item.id) == cid), None)
-    if i is None or i + 1 >= len(segs) or not segs[i + 1].song:
+    if i is None or i + 1 >= len(segs):
         return None
-    cd, first = segs[i], segs[i + 1]
-    op = plan.opening or dict(OPENING_DEFAULT)
+    cd, via = segs[i], None
+    if segs[i + 1].song:
+        first = segs[i + 1]
+    elif i + 2 < len(segs) and segs[i + 2].song and CALL_TO_WORSHIP.search(segs[i + 1].item.title):
+        # Planning Center lists the call to worship: it is the pad's hold, whatever the default says
+        via, first = segs[i + 1], segs[i + 2]
+    else:
+        return None
+    op = dict(plan.opening or OPENING_DEFAULT)
+    if via:
+        op["mode"] = "hold"
     song_key = first.item.key or first.song.song.key or ""
     files = []
     for v in plan.videos:
@@ -863,5 +873,6 @@ def opening_info(plan, segs) -> Optional[dict]:
     if op.get("mode") in ("straight", "hold"):
         pad = ({"in": 1 if op["mode"] == "hold" else 0, "out": 2, "fade": "short", "root": "next"} if kc else
                {"in": -overlap, "out": 2, "fade": "slow", "root": "next"})
-    return {"countdown": cid, "first": str(first.item.id), "key": f"{cid}|{first.item.id}", "mode": op.get("mode"),
+    return {"countdown": cid, "first": str(first.item.id), "via": str(via.item.id) if via else None,
+            "key": f"{cid}|{(via or first).item.id}", "mode": op.get("mode"),
             "song_key": song_key, "files": files, "kc": kc, "pad": pad, "limit": limit, "overlap": overlap}

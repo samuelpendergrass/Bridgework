@@ -589,15 +589,17 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
         playable = segs
         pairs = [(a, playable[i + 1] if i + 1 < len(playable) else None) for i, a in enumerate(playable)]
         for a, b in pairs:
-            if not (a.song or (b and b.song)):
-                continue
             tkey = f"{a.item.id}|{b.item.id if b else ''}"
+            if not (a.song or (b and b.song)) and not (opening and opening["key"] == tkey):
+                continue
             t = (plan.transitions or {}).get(tkey) or {}
             pad = t.get("pad") if "pad" in t else (opening["pad"] if opening and opening["key"] == tkey else None)
             if not pad:
                 continue
             start = a.end + float(pad.get("in") or 0) * BAR
-            if b is not None:
+            if opening and opening["key"] == tkey and opening.get("via"):
+                end = next(g for g in segs if str(g.item.id) == opening["first"]).start + float(pad.get("out") or 0) * BAR
+            elif b is not None:
                 end = b.start + float(pad.get("out") or 0) * BAR
             else:
                 end = (a.stop or _next_bar(a.song.audio_end if a.song else a.end) + BAR)
@@ -607,6 +609,8 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
                 key = a.item.key or a.song.song.key
             elif b is not None and b.song:
                 key = b.item.key or b.song.song.key
+            elif opening and opening["key"] == tkey:
+                key = opening["song_key"]
             else:
                 key = (a.item.key or a.song.song.key) if a.song else ""
             note = prod.pad_note(key)
