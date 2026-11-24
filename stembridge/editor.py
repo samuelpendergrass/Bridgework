@@ -1228,14 +1228,19 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
   lyr&&S.text?$("button",{id:"redobtn",title:"Redo (⇧⌘Z)",onclick:redo,...(hpos>=hist.length-1?{disabled:""}:{})},"↷"):"",
   $("span",{class:"status",id:"status",text:(tab==="arrange"?arrDirty:(dirty||settingsDirty))?"Unsaved changes":""}),
   $("button",{onclick:saveAll,title:"Save everything in this song (⌘S)"},"Save"),
-  $("button",{class:"primary",...(canBuild()?{}:{disabled:""}),onclick:buildAll,title:canBuild()?"Save, then build the song and every arrangement into its StemBridge folder":buildWhy()},"Save & build")));
+  $("button",{class:"primary",...(canBuild()?{}:{disabled:""}),onclick:buildAll,title:canBuild()?"Save, then build the song and every arrangement into its StemBridge folder":buildWhy()},"Save & build"),
+  songMenu()));
  if(!emb)m.append(tabs);
  m.append(songStrip())}
 // the same facts about the song at the top of every tab
 function songStrip(){const n=S.numerator||4,chip=(k,v)=>$("div",{class:"chipinfo"},$("span",{text:k}),$("b",{text:v}));
  const bars=S.made?S.made.sections.reduce((t,x)=>t+x.bars,0):Math.round(S.length/n);
  return $("div",{class:"chips songstrip"},chip("Origin",S.made?"Custom song":"MultiTracks import"),chip("Key",S.key||"?"),chip("BPM",String(S.bpm)),chip("Meter",n+"/4"),chip("Bars",String(bars)),
-  S.made?$("button",{onclick:()=>renameSong(),title:"Rename this song: its title, folder and built sets"},"Rename"):"")}
+)}
+// the ⋯ menu at the end of the banner: things that apply to the whole song but aren't needed often
+function songMenu(){if(!S.made)return "";const wrap=$("div",{class:"menu"});
+ wrap.append($("button",{class:"sbtn",title:"More",onclick:e=>{e.stopPropagation();wrap.classList.toggle("open")}},"⋯"),
+  $("div",{class:"items"},$("button",{onclick:()=>{wrap.classList.remove("open");renameSong()},title:"Its title, folder and built sets"},"Rename song…")));return wrap}
 // a custom song's title is the song's name everywhere, so the app renames its folder and sets too
 async function renameSong(name){if(!S.made||!(await saveAll()))return;
  if(window.parent!==window)parent.postMessage({tb:"renameSong",name:name||null},"*");
