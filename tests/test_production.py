@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -454,3 +455,35 @@ def test_a_guide_cue_chosen_by_hand_or_none():
     assert [(b["name"], b["guide_says"], b["guide_missing"]) for b in lay[1:]] == \
         [("Verse 1", "Verse 1", False), ("Big Finish", "Chorus", True), ("Big Finish", "Ending", False),
          ("Outro bit", None, False)]
+
+
+def test_song_mixes():
+    from stembridge import song_import as si
+    mixes, default = si.clean_mixes([
+        {"name": " No keys ", "tracks": {"Keys": {"on": False}, "Bass": {"db": -3.04}, "Click": {"on": False},
+                                         "Drums": {"db": 99}, "AG": {"on": True, "db": 0}}},
+        {"name": "no keys", "tracks": {}},                     # the same name twice: the first wins
+        {"name": "Full", "tracks": {}}], "Full")
+    assert mixes == [{"name": "No keys", "tracks": {"Keys": {"on": False}, "Bass": {"db": -3.0}, "Drums": {"db": 6.0}}},
+                     {"name": "Full", "tracks": {}}] and default == "Full"
+    assert si.clean_mixes(mixes, "Gone")[1] is None
+    st = {"mixes": mixes, "default_mix": "No keys"}
+    assert si.mix_for(st)["Keys"] == {"on": False}                 # the default
+    assert si.mix_for(st, "") == {}                                # no mix
+    assert si.mix_for(st, "Full") == {}
+    assert si.mix_for(st, "Deleted since")["Bass"] == {"db": -3.0}  # a mix that's gone: back to the default
+    body = si._skeleton("audio_track.xml")
+    off = si.apply_mix(body, "Keys", st["mixes"][0]["tracks"])
+    assert re.search(r'<Speaker>\s*<LomId Value="0" />\s*<Manual Value="false" />', off)
+    quiet = si.apply_mix(body, "Bass", st["mixes"][0]["tracks"])
+    assert re.search(r'<Volume>\s*<LomId Value="0" />\s*<Manual Value="0.7079457844" />', quiet)    # -3 dB
+    assert si.apply_mix(body, "Click Track", {"Click Track": {"on": False}}) == body                # never the click
+
+
+def test_a_service_song_keeps_its_mix_pick():
+    from types import SimpleNamespace as NS
+    from stembridge import app
+    raw = [NS(id="1", kind="song", title="Center", arrangement="", key="G", sequence=[], bpm=None, length=0)]
+    items, _ = app.apply_state(raw, {"songs": {"1": {"mix": "No keys"}}})
+    assert items[0].mix == "No keys"
+    assert app.apply_state(raw, {})[0][0].mix is None

@@ -210,7 +210,8 @@ def build_song(folder: Path, template: Path, routes=None, sequence=None, arrange
 
     # lyrics: one track per version, and a ProPresenter file whose arrangement matches it
     clips = _lyric_clips(song, placements, arrangement, out)
-    als.write_als(out, song_import.build(song, template, placements, group, clips))
+    mix = song_import.mix_for(song_import.load_settings(folder))          # the song's default mix
+    als.write_als(out, song_import.build(song, template, placements, group, clips, mix=mix))
     print(f"wrote {out}")
     return out
 

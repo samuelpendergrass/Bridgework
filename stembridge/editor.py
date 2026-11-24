@@ -654,6 +654,8 @@ def make_handler(song_folder: Path):
                                          "aux": si.canon_aux(ref.get("aux")),
                                          "key": ref["key"] if re.fullmatch(r"[A-G][b#]?m?", str(ref.get("key") or "")) else None}
                                         if ref.get("file") in refs else {})
+                    if "mixes" in body:              # an older copy of the app doesn't send them: keep them
+                        cur["mixes"], cur["default_mix"] = si.clean_mixes(body.get("mixes"), body.get("default_mix"))
                     si.save_settings(song_folder, cur)
                     return self._send(200, {"saved": True})
                 if path == "/api/reference/delete":
@@ -824,7 +826,10 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:16px}
 .cardhead{display:flex;align-items:baseline;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}.cardhead h3{margin:0;font-size:15px;letter-spacing:0;text-transform:none;color:var(--text)}
 .routing{display:flex;flex-direction:column}.rrow{display:grid;grid-template-columns:190px 190px 44px minmax(0,1fr);gap:12px;align-items:center;padding:6px 14px;border-top:1px solid var(--line)}
-.rrow.rhead{border-top:0;background:var(--panel2);color:var(--dim);font-size:12px}.rrow.soloed{background:#262a31}.sname{font-weight:500}
+.rrow.rhead{border-top:0;background:var(--panel2);color:var(--dim);font-size:12px}
+.routing.withmix .rrow{grid-template-columns:190px 190px 44px 150px minmax(0,1fr)}.rrow.mixoff .sname,.rrow.mixoff .wavebox{opacity:.4}
+.mixbar{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}.mixbar button.on{background:#2f6b3a;border-color:#2f6b3a}
+.mixcell{display:inline-flex;align-items:center;gap:6px}.mixon{min-width:42px}.mixon.on{background:#2f6b3a;border-color:#2f6b3a}.mixdb{width:64px}.mixh{color:var(--text)}.rrow.soloed{background:#262a31}.sname{font-weight:500}
 .lbl.warn{color:#e0b062}select.aux{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 6px;font:inherit;font-size:13px;width:100%}select.aux.off{color:var(--dim);border-style:dashed}
 button.solo{width:40px;height:32px;padding:0}button.solo.on{background:var(--accent);color:#1b1b1b;border-color:var(--accent)}
 .wavebox{position:relative;height:36px;background:var(--bg);border-radius:5px;overflow:hidden}.wave{width:100%;height:36px;display:block}
@@ -1770,22 +1775,55 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
  S.sections.forEach(s=>tl.append($("div",{class:"tsecb",style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;background:${secColor(s.name)}`,title:`${s.name} · bar ${s.bar}`},s.name)));
  const seekBox=el=>{el.onclick=e=>{const r=el.getBoundingClientRect();seek(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*L)};el.title="Click to move the playhead here";return el};
  const card=$("div",{class:"card"});
- card.append($("div",{class:"cardhead"},$("h3",{text:"Stem routing"}),$("span",{class:"lbl",text:"Matched by name rules · pick an aux to change it · ▶ listens to one stem from the playhead"})));
- const grid=$("div",{class:"routing"});
+ if(mixSel===undefined)mixSel=S.settings.default_mix||null;
+ if(mixSel&&!curMix())mixSel=null;
+ const M=curMix();
+ card.append($("div",{class:"cardhead"},$("h3",{text:"Stem routing"}),$("span",{class:"lbl",text:"Matched by name rules · pick an aux to change it · ▶ listens to one stem from the playhead"}),$("span",{style:"flex:1"}),mixBar()));
+ const grid=$("div",{class:"routing"+(M?" withmix":"")});
  grid.append($("div",{class:"rrow rhead"},$("span",{text:"Stem"}),$("span",{text:"Send to aux"}),$("span",{}),
+  M?$("span",{class:"mixh",text:"In “"+M.name+"”"}):null,
   $("div",{class:"tlwrap"},seekBox(tl),$("div",{class:"playhead"}),$("span",{id:"stemtime",class:"lbl tltime",text:fmt(scrubBeats)}))));
  const soloBtn=f=>$("button",{class:"solo"+(solo===f&&soloPlay?" on":""),"data-f":f,onclick:()=>{if(solo===f&&soloPlay){stopSolo();solo=null;updateSoloButtons()}else{solo=f;playStems(...soloArgs())}}},solo===f&&soloPlay?"❚❚":"▶");
  S.stems.filter(s=>!s.reference).forEach(s=>{const cv=$("canvas",{width:800,height:36,class:"wave"});
   grid.append($("div",{class:"rrow"+(solo===s.file?" soloed":""),"data-f":s.file},
    $("div",{},$("div",{class:"sname",text:s.name}),$("div",{class:"lbl"+(s.check?" warn":""),text:s.check?"check: lead / rhythm or lead / pads":(s.rule||"")})),
-   auxSelect(s),soloBtn(s.file),seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})))));
+   auxSelect(s),soloBtn(s.file),M?mixCell(s.name):null,seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})))));
+  if(M&&mixTrack(s.name).on===false)grid.lastChild.classList.add("mixoff");
   loadPeaks(s,cv)});
  const rc=refChoice();
  if(rc.file){const cv=$("canvas",{width:800,height:36,class:"wave","data-lane":"row"});const o=rc.offset||0;
   grid.append($("div",{class:"rrow refrow"+(solo==="refonly"?" soloed":""),"data-f":"refonly"},
    $("div",{},$("div",{class:"sname",text:refLabel()}),$("div",{class:"lbl",id:"reflbl",text:refRowText()})),
-   refAuxSelect(),soloBtn("refonly"),seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})))))}
+   refAuxSelect(),soloBtn("refonly"),M?$("span",{class:"lbl",text:"—",title:"The reference isn't part of mixes"}):null,seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})))))}
  card.append(grid);m.append(card);m.scrollTop=y;drawRefCanvases();stemTick();if(refChoice().file)guessKey(false)}
+// ---- mixes: each song keeps its own (which tracks play and how loud); a service picks one per song ----
+let mixSel;                                   // the mix being edited (null: none, as downloaded)
+const mixes=()=>(S.settings.mixes=S.settings.mixes||[]);
+const curMix=()=>mixes().find(m=>m.name===mixSel)||null;
+const inMixes=n=>!/click|guide/i.test(n);
+function mixTrack(n){const m=curMix();return (m&&m.tracks&&m.tracks[n])||{}}
+function setMixTrack(n,patch){const m=curMix();if(!m)return;m.tracks=m.tracks||{};const t=Object.assign({},m.tracks[n]||{},patch);
+ if(t.on!==false)delete t.on;if(!t.db)delete t.db;if(Object.keys(t).length)m.tracks[n]=t;else delete m.tracks[n];markSettings();drawStems()}
+function mixName(title,start){const n=(prompt(title,start||"")||"").trim();if(!n)return null;
+ if(mixes().some(m=>m.name.toLowerCase()===n.toLowerCase()&&m.name!==start)){alert("There's already a mix called “"+n+"”.");return null}return n.slice(0,40)}
+function mixBar(){const M=curMix(),def=S.settings.default_mix||null;
+ const sel=$("select",{class:"occ",title:"The mix shown below. A service can pick any of this song's mixes; the default is used unless it picks another.",onchange:e=>{mixSel=e.target.value||null;drawStems()}},
+  $("option",{value:"",...(M?{}:{selected:""}),text:"No mix (all on, 0 dB)"}),
+  ...mixes().map(m=>$("option",{value:m.name,...(M&&M.name===m.name?{selected:""}:{}),text:m.name+(m.name===def?" ★ default":"")})));
+ return $("span",{class:"mixbar"},$("span",{class:"lbl",text:"Mix"}),sel,
+  $("button",{title:"A new mix, starting from the one shown",onclick:()=>{const n=mixName("Name the new mix",M?M.name+" copy":"");if(!n)return;
+   mixes().push({name:n,tracks:JSON.parse(JSON.stringify(M?M.tracks||{}:{}))});mixSel=n;markSettings();drawStems()}},"New mix…"),
+  M?$("button",{onclick:()=>{const n=mixName("Rename the mix",M.name);if(!n||n===M.name)return;if(def===M.name)S.settings.default_mix=n;M.name=n;mixSel=n;markSettings();drawStems()}},"Rename"):null,
+  M?$("button",{class:M.name===def?"on":"",title:M.name===def?"Used unless a service picks another. Click to stop using it by default.":"Use this mix unless a service picks another (also in the song's own set)",
+   onclick:()=>{S.settings.default_mix=M.name===def?null:M.name;markSettings();drawStems()}},M.name===def?"★ Default":"Set as default"):null,
+  M?$("button",{class:"del",onclick:()=>{if(!confirm("Delete the “"+M.name+"” mix? Services that picked it go back to the song's default."))return;
+   S.settings.mixes=mixes().filter(m=>m!==M);if(def===M.name)S.settings.default_mix=null;mixSel=null;markSettings();drawStems()}},"Delete"):null)}
+function mixCell(n){if(!inMixes(n))return $("span",{class:"lbl",text:"—",title:"Click and Guide aren't part of mixes (they're shared by every song in a service)"});
+ const t=mixTrack(n),on=t.on!==false;
+ return $("span",{class:"mixcell"},
+  $("button",{class:"mixon"+(on?" on":""),title:on?"Plays in this mix. Click to mute it (the track stays in the set, muted).":"Muted in this mix. Click to turn it on.",onclick:()=>setMixTrack(n,{on:!on})},on?"On":"Off"),
+  $("input",{class:"txt mixdb",type:"number",step:"0.5",min:"-60",max:"6",value:String(t.db||0),title:"Volume in this mix (dB; 0 = as downloaded)",
+   onchange:e=>{const v=parseFloat(e.target.value);setMixTrack(n,{db:isNaN(v)?0:Math.max(-60,Math.min(6,Math.round(v*2)/2))})}}),$("span",{class:"lbl",text:"dB"}))}
 function updateSoloButtons(){document.querySelectorAll("button.solo").forEach(b=>{const on=soloPlay&&b.dataset.f===solo;b.classList.toggle("on",!!on);b.textContent=on?"❚❚":"▶"});
  document.querySelectorAll(".rrow[data-f]").forEach(r=>r.classList.toggle("soloed",r.dataset.f===solo))}
 function seek(beats){const n=S.numerator||4;beats=Math.round(beats/n)*n;     // land on a downbeat

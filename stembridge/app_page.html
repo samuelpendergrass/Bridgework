@@ -1128,6 +1128,11 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
   field("Key",keySel,h("span",{class:"note",text:r.folder?(r.transpose?"Transposed "+(r.transpose>0?"+":"−")+Math.abs(r.transpose)+" from the library key ("+r.library_key+")":"Library key "+r.library_key)+(s.key?" · Planning Center has "+(pk||"no key"):""):""})),
   field("BPM",h("span",{class:"optrow"},bpmIn,r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01&&Math.abs((s.bpm||lib)-r.bpm)>0.01?h("button",{class:"btn small",onclick:()=>setSong(o=>{o.bpm=r.bpm})},"Use Planning Center's "+fmtBpm(r.bpm)):""),
    h("span",{class:"note"+(Math.abs(pct)>8?" amber":""),text:s.bpm?(pct>0?"+":"")+pct.toFixed(1)+"% from the MultiTracks "+fmtBpm(lib)+(Math.abs(pct)>8?" · may sound stretched":""):"MultiTracks tempo"+(r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01?" · Planning Center says "+fmtBpm(r.bpm):"")})),
+  r.folder?field("Mix",h("select",{class:"in wide",onchange:e=>{const v=e.target.value;setSong(o=>{if(v==="@default")delete o.mix;else o.mix=v})}},
+    h("option",{value:"@default",selected:s.mix===undefined||(s.mix&&!(r.mixes||[]).includes(s.mix)),text:"Song's default"+(r.default_mix?" · "+r.default_mix:" · no mix")}),
+    ...(r.mixes||[]).map(n=>h("option",{value:n,selected:s.mix===n,text:n})),
+    h("option",{value:"",selected:s.mix==="",text:"No mix (all on, 0 dB)"})),
+   h("span",{class:"note",text:(r.mixes||[]).length?"Which tracks play and how loud, for this service. Make mixes in the Song editor > Stems & routing.":"This song has no mixes yet. Make them in the Song editor > Stems & routing."})):"",
   field("Length",h("span",{class:"mono big",text:r.seconds?fmtLen(r.seconds):r.length?fmtLen(r.length)+" *":"—"}),h("span",{class:"note",text:r.seconds?"From the arrangement and tempo":r.length?"From Planning Center":""})),
   field("Files",h("span",{class:"big "+stt.cls,text:stt.icon+" "+stt.text}),h("span",{class:"note",text:r.folder?(svFiles(r).files||0)+" files · "+fmtBytes(svFiles(r).bytes||0):r.error||""})),
   field("Lyrics",h("span",{class:"big "+(r.timed?"green":"amber"),text:r.timed?"Timed":r.lyrics?"Not timed":"None"}),h("span",{class:"note",text:r.timed?"Lyric cues go into the set":"No lyric cues for this song"}))));

@@ -562,7 +562,8 @@ def apply_state(raw: list, state: dict) -> tuple:
         bpm = o.get("bpm")
         items.append(service.PlanItem(it.kind, it.title, arr.get("name", it.arrangement), o.get("key") or it.key,
                                       list(arr["sequence"]) if "sequence" in arr else it.sequence,
-                                      float(bpm) if bpm else None, id=str(it.id), seconds=float(getattr(it, "length", 0) or 0)))
+                                      float(bpm) if bpm else None, id=str(it.id), seconds=float(getattr(it, "length", 0) or 0),
+                                      mix=o.get("mix") if isinstance(o.get("mix"), str) else None))
     playable = [(r, i) for r, i in zip(raw, items) if r.kind != "header"]
     for (ra, a), (rb, b) in zip(playable, playable[1:]):
         if ra.kind != "song" and rb.kind == "song":
@@ -811,7 +812,10 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
                 lyrics, timed = _lyrics_state(f)
                 mine = saved_arrangements(f)
                 saved = [a["name"] for a in mine]
+                sset = si.load_settings(f)
                 row.update(folder=fid, library_key=info["key"], library_bpm=info["bpm"],
+                           mixes=[m["name"] for m in si.clean_mixes(sset.get("mixes"))[0]],
+                           default_mix=si.clean_mixes(sset.get("mixes"), sset.get("default_mix"))[1],
                            library_arrangements=mine, song_name=info.get("title") or it.title,
                            files=local_files(f), lyrics=lyrics, timed=timed,
                            saved_arrangement=it.arrangement in saved,

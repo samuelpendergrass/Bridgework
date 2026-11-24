@@ -554,6 +554,69 @@ def _into_group(body: str, group_id: int) -> str:
                   r"\1AudioOut/GroupTrack\2Group\3", body, count=1)
 
 
+# ---- mixes: per song, which tracks play and how loud (Click and Guide aren't part of them) ----------
+
+MIX_DB = (-60.0, 6.0)          # the volume range a mix can set, in dB (Live's fader tops out at +6 dB)
+
+
+def in_mixes(stem_name: str) -> bool:
+    """Click and Guide are shared tracks in a service set, so a song's mix leaves them alone."""
+    return re.search(r"click|guide", stem_name, re.I) is None
+
+
+def clean_mixes(raw, default=None) -> Tuple[List[dict], Optional[str]]:
+    """[{name, tracks: {stem name: {"on": bool, "db": float}}}] and the default mix's name (or None)."""
+    out, seen = [], set()
+    for m in raw if isinstance(raw, list) else []:
+        name = re.sub(r"\s+", " ", str((m or {}).get("name") or "")).strip()[:40]
+        if not name or name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        tracks = {}
+        for k, v in ((m.get("tracks") or {}) if isinstance(m.get("tracks"), dict) else {}).items():
+            if not isinstance(v, dict) or not in_mixes(str(k)):
+                continue
+            t = {}
+            if v.get("on") is False:
+                t["on"] = False
+            try:
+                db = round(max(MIX_DB[0], min(MIX_DB[1], float(v.get("db") or 0))), 1)
+            except (TypeError, ValueError):
+                db = 0.0
+            if db:
+                t["db"] = db
+            if t:
+                tracks[str(k)[:80]] = t
+        out.append({"name": name, "tracks": tracks})
+    names = {m["name"] for m in out}
+    return out, (default if default in names else None)
+
+
+def mix_for(settings: dict, name: Optional[str] = None) -> dict:
+    """The tracks of a song's mix: `name`, or the song's default mix when None ("" = no mix: all on, 0 dB)."""
+    mixes = settings.get("mixes") if isinstance(settings.get("mixes"), list) else []
+    by = {m.get("name"): m for m in mixes if isinstance(m, dict)}
+    m = by.get(settings.get("default_mix")) if name is None else by.get(name) if name else None
+    if name and m is None:             # a mix the service picked that the song no longer has: its default
+        m = by.get(settings.get("default_mix"))
+    return dict(m.get("tracks") or {}) if m else {}
+
+
+def set_mixer(body: str, on: bool = True, db: float = 0.0) -> str:
+    """A track's activator (on/off) and volume fader (dB; Live stores the fader as a linear gain)."""
+    gain = max(0.0003162277571, min(1.99526238, 10 ** (db / 20)))
+    body = re.sub(r'(<Speaker>\s*<LomId Value="0" />\s*<Manual Value=")[^"]*(")', rf"\g<1>{'true' if on else 'false'}\2",
+                  body, count=1)
+    return re.sub(r'(<Volume>\s*<LomId Value="0" />\s*<Manual Value=")[^"]*(")', rf"\g<1>{gain:.10g}\2", body, count=1)
+
+
+def apply_mix(body: str, stem_name: str, mix: Optional[dict]) -> str:
+    t = (mix or {}).get(stem_name)
+    if not t or not in_mixes(stem_name):
+        return body
+    return set_mixer(body, t.get("on", True) is not False, float(t.get("db") or 0))
+
+
 def _set_sends(body: str, aux: Optional[str]) -> str:
     aux = canon_aux(aux)
     on = AUXES.index(aux) if aux else -1
@@ -732,8 +795,8 @@ def _set_tempo(xml: str, bpm: float, numerator: int) -> str:
 
 
 def build(song: Song, template: Path, placements: List[Placement] = None, name: str = None,
-          lyric_clips: Dict[str, List[str]] = None) -> str:
-    """lyric_clips: clips for the lyrics tracks, keyed "1 Line" / "2 Line"."""
+          lyric_clips: Dict[str, List[str]] = None, mix: Optional[dict] = None) -> str:
+    """lyric_clips: clips for the lyrics tracks, keyed "1 Line" / "2 Line". mix: the song's mix (mix_for)."""
     lyric_clips = lyric_clips or {}
     placements = placements if placements is not None else straight_through(song)
     regions = audio_regions(placements)
@@ -774,6 +837,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         body = _set_name(body, stem.name)
         body = _into_group(body, group_id)
         body = _set_sends(body, stem.aux)
+        body = apply_mix(body, stem.name, mix)
         clips = []
         is_guide = re.search(r"guide", stem.name, re.I) is not None
         for r in stem_regions(stem.name, placements, song.numerator):

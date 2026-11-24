@@ -63,6 +63,7 @@ class PlanItem:
     id: str = ""                     # Planning Center item id (transitions are keyed by these)
     seconds: float = 0               # its length in Planning Center
     gap_after: Optional[float] = None    # bars of space after a non-song item before the next song (set by hand)
+    mix: Optional[str] = None            # the song's mix for this service: a name, "" for none, None for its default
 
 
 @dataclass
@@ -508,10 +509,11 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         key = f" {ps.item.key}" if ps.item.key else ""
         group = si._set_name(group, f"{ps.label}{key} {ps.bpm:g}bpm")
         parts.append(si._set_sends(group, None))
+        mix = si.mix_for(si.load_settings(ps.song.folder), ps.item.mix)
         for stem in ps.song.stems:
             if re.search(r"click|guide", stem.name, re.I):
                 continue
-            parts.append(audio_track(stem.name, stem.aux, gid, stem_clips(ps, stem, pitch=True)))
+            parts.append(si.apply_mix(audio_track(stem.name, stem.aux, gid, stem_clips(ps, stem, pitch=True)), stem.name, mix))
 
     block = "\n\t\t\t".join(parts) + "\n\t\t\t"
     for a, b, text in sorted(edits, key=lambda e: e[0], reverse=True):
