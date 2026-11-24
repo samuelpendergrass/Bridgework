@@ -1229,7 +1229,9 @@ function colorsForm(CS){const box=h("div",{class:"form"});
    sw(c,"Song "+(k+1),colorPick==="s"+k,()=>{colorPick=colorPick==="s"+k?null:"s"+k;render()},String(k+1)),
    k>0?h("button",{class:"swx",title:"Move left","aria-label":"Move color "+(k+1)+" left",onclick:()=>{const t=CS.songs[k-1];CS.songs[k-1]=c;CS.songs[k]=t;colorPick=null;render()}},"‹"):"",
    CS.songs.length>1?h("button",{class:"swx",title:"Remove this color","aria-label":"Remove color "+(k+1),onclick:()=>{CS.songs.splice(k,1);colorPick=null;render()}},"×"):"")),
-  CS.songs.length<24?h("button",{class:"btn small",onclick:()=>{CS.songs.push(CS.songs[CS.songs.length-1]);colorPick="s"+(CS.songs.length-1);render()}},"+ Add color"):"");
+  CS.songs.length<24?h("button",{class:"btn small",onclick:()=>{CS.songs.push(CS.songs[CS.songs.length-1]);colorPick="s"+(CS.songs.length-1);render()}},"+ Add color"):"",
+  h("button",{class:"btn small",title:"Back to blue, green, light yellow, red",...(JSON.stringify(CS.songs)===JSON.stringify(SET.colors_default.songs)?{disabled:""}:{}),
+   onclick:()=>{CS.songs=[...SET.colors_default.songs];colorPick=null;render()}},"Default"));
  const tracks=h("div",{class:"optrow"},...[["multitracks","Keep the MultiTracks colors"],["group","Match the group color"]].map(([v,l])=>
   h("button",{class:"btn small"+(CS.tracks===v?" on":""),"aria-pressed":CS.tracks===v?"true":"false",onclick:()=>{CS.tracks=v;render()}},l)));
  const one=(key,label,what)=>[h("span",{class:"dim"},label),h("div",{},h("div",{class:"optrow"},
