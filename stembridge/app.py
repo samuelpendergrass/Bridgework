@@ -783,14 +783,14 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
     used = None
     rows, missing = [], 0
     cd_plan = production_plan(root, state)
-    cd_found = False
+    cd_id = cd_plan.countdown_id([(it.id, it.title) for it in raw if it.kind not in ("song", "header")])
     for it, eff in zip(raw, items):
         row = {"id": it.id, "position": it.position, "kind": it.kind, "title": it.title, "song": it.is_song,
                "length": it.length or 0, "song_id": it.song_id,
                "arrangement": eff.arrangement, "key": eff.key, "bpm": it.bpm, "sequence": eff.sequence,
                "bpm_override": eff.bpm, "pc": {"arrangement": it.arrangement, "key": it.key, "bpm": it.bpm}}
-        if it.kind not in ("song", "header") and not cd_found and cd_plan.is_countdown(it.id, it.title):
-            row["countdown"] = cd_found = True
+        if it.kind not in ("song", "header") and str(it.id) == cd_id:
+            row["countdown"] = True
         if it.is_song:
             f, hits = resolve_song(lib, it, state)
             if len(hits) > 1:               # several versions: the service picks one each time
@@ -817,17 +817,19 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
     if not missing and any(r["song"] for r in rows):
         try:
             cfg = load_config()
-            from .cli import item_seconds
+            from .cli import item_seconds, item_extra
+            pplan = production_plan(root, state)
             layout = service.lay_out(items, lambda title: find_song_folder(lib, title), None,
                                      float(gap if gap is not None else shared_setting(root, "gap", service.GAP_BARS)), gaps,
-                                     item_seconds(items, production_plan(root, state)))
+                                     item_seconds(items, pplan), item_extra(items, pplan))
             preview = {"locators": [{"bar": t / service.BAR + 1, "name": n} for t, n in layout.locators],
                        "songs": [{"label": ps.label, "start": ps.start / service.BAR + 1,
                                   "end": ps.end / service.BAR + 1, "transpose": ps.transpose,
                                   "bpm": ps.song.bpm} for ps in layout.songs],
                        "length": max([ps.audio_end for ps in layout.songs] + [t for t, _ in layout.locators])
                        / service.BAR + 1,
-                       "notes": layout.notes, "segments": preview_segments(rows, layout)}
+                       "notes": layout.notes, "segments": preview_segments(rows, layout),
+                       "opening": production.opening_info(pplan, layout.segments)}
         except Exception as e:  # the preview is a convenience; the build reports properly
             preview = {"error": str(e)}
     return {"service_type": st_name, "plan": {"id": p.id, "title": p.title, "dates": pc.short_dates(p.dates, p.sort_date)},
@@ -924,7 +926,10 @@ def clean_video_tracks(raw, what: str = "video tracks") -> list:
         f = str((v or {}).get("file") or "").strip().replace("\\", "/")
         if f.startswith("/") or ".." in f.split("/"):
             raise ValueError(f"{name}: pick a file inside the Config folder.")
-        out.append({"name": name, "out": o, "file": f})
+        item = {"name": name, "out": o, "file": f}
+        if what == "video tracks":
+            item["pitch"] = bool((v or {}).get("pitch"))
+        out.append(item)
     return out
 
 
@@ -1050,6 +1055,7 @@ def settings_payload(root: Path, port: int = 8760) -> dict:
             "propresenter_library": cfg.get("propresenter_library") or "",
             "propresenter_default": default_propresenter(),
             "gap": float(shared_setting(root, "gap", service.GAP_BARS)), "lyrics": shared_setting(root, "lyrics", "1 Line"),
+            "opening": production.opening_for(paths.read_settings(root)), "opening_default": production.OPENING_DEFAULT,
             "auxes": si.AUXES, "max_auxes": si.MAX_AUXES, "auxes_default": si.DEFAULT_AUXES,
             "rules_default": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.DEFAULT_RULES],
             "rules": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.RULES],
@@ -1350,6 +1356,8 @@ def make_handler(state: dict):
                             v = Path(v).expanduser().as_uri() if v.startswith(("/", "~")) else v
                         cfg["propresenter_library"] = v
                     shared_cfg = paths.read_settings(root())     # these two are shared by every Mac
+                    if isinstance(body.get("opening"), dict):
+                        shared_cfg["opening"] = production.clean_opening(body["opening"])
                     if "gap" in body:
                         shared_cfg["gap"] = max(-8.0, min(16.0, float(body["gap"])))
                     if body.get("lyrics") in ("1 Line", "2 Line"):

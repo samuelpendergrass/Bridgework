@@ -406,7 +406,10 @@ def _track_list(got, fallback: List[dict]) -> List[dict]:
 def video_tracks(settings: dict, tinfo: dict) -> List[dict]:
     """The video tracks for every service: Settings' list ({name, out, file}: file = the default
     countdown file in Config/Videos, "" none), else the template's."""
-    return _track_list(settings.get("video_tracks"), tinfo["videos"])
+    out = _track_list(settings.get("video_tracks"), tinfo["videos"])
+    got = settings.get("video_tracks") if isinstance(settings.get("video_tracks"), list) else []
+    pitch = {str(v.get("name") or "").strip(): bool(v.get("pitch")) for v in got if isinstance(v, dict)}
+    return [dict(v, pitch=pitch.get(v["name"], False)) for v in out]
 
 
 def trigger_tracks(settings: dict, tinfo: dict) -> List[dict]:
@@ -508,6 +511,21 @@ def plain_clip(path: Path, loc: si.FileLocation, clip_id: int, start: float, end
                   '<WarpMarker Id="1" SecTime="0.015625" BeatTime="0.03125" /></WarpMarkers>', c, flags=re.S)
 
 
+def pitched_clip(path: Path, loc: si.FileLocation, clip_id: int, start: float, bpm: float, seconds: float,
+                 name: str, steps: int) -> str:
+    """The countdown's audio moved `steps` semitones and still in real time: warped, with the
+    file's start and end on the beats they fall on at this tempo (so the video stays in sync)."""
+    beats = seconds * bpm / 60
+    c = plain_clip(path, loc, clip_id, start, start + beats, seconds, name)
+    for tag, v in {"LoopStart": 0, "LoopEnd": beats, "OutMarker": beats, "HiddenLoopStart": 0, "HiddenLoopEnd": beats}.items():
+        c = re.sub(rf'<{tag} Value="[^"]*" />', f'<{tag} Value="{v:.10g}" />', c, count=1)
+    c = re.sub(r'<IsWarped Value="[^"]*" />', '<IsWarped Value="true" />', c, count=1)
+    c = re.sub(r'<WarpMode Value="\d+" />', f'<WarpMode Value="{si.WARP_MODE}" />', c)
+    c = re.sub(r'<PitchCoarse Value="[^"]*" />', f'<PitchCoarse Value="{steps}" />', c)
+    markers = f'<WarpMarker Id="0" SecTime="0" BeatTime="0" /><WarpMarker Id="1" SecTime="{seconds:.17g}" BeatTime="{beats:.17g}" />'
+    return re.sub(r"<WarpMarkers>.*?</WarpMarkers>", f"<WarpMarkers>{markers}</WarpMarkers>", c, flags=re.S)
+
+
 def pad_clip(start: float, end: float, note: int, name: str, clip_id: int) -> str:
     """One held note from start to end; the pad instrument fades in and out by itself."""
     from . import song_lyrics
@@ -555,9 +573,12 @@ class Plan:
     trigger_off: Dict[str, Dict[str, List[str]]] = field(default_factory=dict)   # track -> item id -> section keys
     countdown: str = ""                            # "" = the item titled Countdown, "none", or a plan item's id
     item_pads: Dict[str, dict] = field(default_factory=dict)   # plan item id -> {in, len, track, root}
+    opening: dict = field(default_factory=dict)    # how the countdown leads into the first song (see opening_for)
+    countdown_key: str = ""                        # the countdown's key if you say so; else read from the file
 
-    def is_countdown(self, item_id, title: str) -> bool:
-        return countdown_matches(self.countdown, item_id, title)
+    def countdown_id(self, pairs):
+        return countdown_id(self.countdown, pairs)
+
 
     def countdown_seconds(self) -> Optional[float]:
         """The countdown's length: its longest video file."""
@@ -575,7 +596,10 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
     from . import layout as paths
     tinfo = template_info(template)
     prod = (state or {}).get("production") or {}
-    vids = [dict(v, file=chosen(prod.get("videos"), v["name"], v["file"]) or None) for v in video_tracks(settings, tinfo)]
+    vp = prod.get("video_pitch") if isinstance(prod.get("video_pitch"), dict) else {}
+    vids = [dict(v, file=chosen(prod.get("videos"), v["name"], v["file"]) or None,
+                 pitch=bool(vp[v["name"]]) if v["name"] in vp else bool(v.get("pitch")))
+            for v in video_tracks(settings, tinfo)]
     trigs = [dict(t, file=chosen(prod.get("trigger_files"), t["name"], t["file"]) or None)
              for t in trigger_tracks(settings, tinfo)]
     lt = ltc_track(settings, tinfo)
@@ -584,18 +608,226 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
     off = prod.get("trigger_off") if isinstance(prod.get("trigger_off"), dict) else {}
     return Plan(paths.config_dir(root), Path(template).parent, dict((state or {}).get("transitions") or {}),
                 ltc, vids, trigs, off, str(prod.get("countdown") or ""),
-                dict((state or {}).get("item_pads") or {}))
+                dict((state or {}).get("item_pads") or {}),
+                opening_for(settings, prod), str(prod.get("countdown_key") or ""))
+
+
+COUNTDOWN = re.compile(r"count\s*-?\s*down", re.I)
+OPENING_WORDS = re.compile(r"count\s*-?\s*down|pre\s*-?\s*service|walk\s*-?\s*in|\bvideo\b", re.I)
 
 
 def is_countdown(title: str) -> bool:
-    return re.search(r"count\s*-?\s*down", title or "", re.I) is not None
+    """Titles found as the countdown on their own: countdown, pre-service, walk-in, video."""
+    return OPENING_WORDS.search(title or "") is not None
 
 
-def countdown_matches(chosen: str, item_id, title: str) -> bool:
-    """Is this plan item the countdown? A service can pick one item, or none; otherwise it's the
-    item whose title says countdown."""
+def countdown_id(chosen: str, pairs) -> Optional[str]:
+    """Which plan item is the countdown. pairs: (id, title) of the items that aren't songs or headers,
+    in order. A service can pick one item, or none; otherwise the first titled countdown, else the
+    first pre-service, walk-in or video."""
     if chosen == "none":
-        return False
+        return None
     if chosen:
-        return str(item_id) == chosen
-    return is_countdown(title)
+        return next((str(i) for i, _ in pairs if str(i) == chosen), None)
+    for rx in (COUNTDOWN, OPENING_WORDS):
+        hit = next((str(i) for i, t in pairs if rx.search(t or "")), None)
+        if hit:
+            return hit
+    return None
+
+
+# ---- the countdown's key, and leading it into the first song ---------------------------------------
+
+OPENING_DEFAULT = {"mode": "straight", "hold": 180, "overlap": 8, "pitch": 2}   # seconds, bars, semitones
+OPENING_MODES = ("straight", "hold", "none")
+
+
+def opening_for(settings: dict, prod: dict = None) -> dict:
+    """The opening preferences: Settings' (Service defaults), each one overridable by a service."""
+    out = dict(OPENING_DEFAULT)
+    for src in (settings.get("opening"), (prod or {}).get("opening")):
+        if not isinstance(src, dict):
+            continue
+        if src.get("mode") in OPENING_MODES:
+            out["mode"] = src["mode"]
+        for k, lo, hi in (("hold", 10, 1800), ("overlap", 0, 64), ("pitch", 0, 6)):
+            try:
+                if src.get(k) is not None and src.get(k) != "":
+                    out[k] = max(lo, min(hi, float(src[k])))
+                    if k != "overlap":
+                        out[k] = int(round(out[k]))
+            except (TypeError, ValueError):
+                pass
+    return out
+
+
+def clean_opening(raw) -> dict:
+    if not isinstance(raw, dict):
+        raise ValueError("The opening settings should be a list of choices.")
+    out = {}
+    if raw.get("mode") is not None:
+        if raw["mode"] not in OPENING_MODES:
+            raise ValueError("Pick how the countdown leads into the first song.")
+        out["mode"] = raw["mode"]
+    for k, lo, hi, what in (("hold", 10, 1800, "The pad's length (seconds)"), ("overlap", 0, 64, "The overlap (bars)"),
+                            ("pitch", 0, 6, "The most the countdown is pitched (semitones)")):
+        if raw.get(k) is None or raw.get(k) == "":
+            continue
+        try:
+            v = float(raw[k])
+        except (TypeError, ValueError):
+            raise ValueError(f"{what} must be a number.")
+        if not lo <= v <= hi:
+            raise ValueError(f"{what} must be between {lo} and {hi}.")
+        out[k] = v if k == "overlap" else int(round(v))
+    return out
+
+
+KEY_NAME = re.compile(r"(?:[-\u2013_(\[]|\b(?i:in|key|key of)\b)\s*([A-G][#b]?)(m|min|minor)?\s*[)\]]?\s*$")
+NAMES = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+
+
+def key_from_name(filename: str) -> Optional[str]:
+    """A key written at the end of a file's name: "last song - D", "Countdown (Bb)", "walk-in in Em"."""
+    m = KEY_NAME.search(Path(filename).stem)
+    if not m or m.group(1) not in NOTES:
+        return None
+    return m.group(1) + ("m" if m.group(2) else "")
+
+
+def key_pc(key: str) -> Optional[int]:
+    """A key as one of 12 tonal centres; a minor key counts as its relative major."""
+    m = re.match(r"\s*([A-G][b#]?)(m(?!aj)|min)?", key or "")
+    if not m or m.group(1) not in NOTES:
+        return None
+    return (NOTES[m.group(1)] + (3 if m.group(2) else 0)) % 12
+
+
+def key_steps(src: str, dst: str) -> Optional[int]:
+    """Semitones to move the key `src` to `dst`: -5 .. +6 (None when either isn't a key)."""
+    a, b = key_pc(src), key_pc(dst)
+    if a is None or b is None:
+        return None
+    d = (b - a) % 12
+    return d - 12 if d > 6 else d
+
+
+_MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
+_MINOR = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
+_KEYS: Dict[tuple, Optional[str]] = {}
+
+
+def detect_key(path: Path, windows: int = 36) -> Optional[str]:
+    """The key of a WAV recording, by listening: a handful of short stretches spread through the
+    file, their pitch-class energy matched against major and minor key profiles. None when it
+    can't tell (not a WAV, or nothing clearly tonal). It's a guess; a person can correct it."""
+    import array
+    import wave
+    path = Path(path)
+    try:
+        st = path.stat()
+        memo = (str(path), st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+    if memo in _KEYS:
+        return _KEYS[memo]
+    key = None
+    try:
+        with wave.open(str(path)) as w:
+            n, rate, ch, sw = w.getnframes(), w.getframerate(), w.getnchannels(), w.getsampwidth()
+            if sw not in (2, 3, 4) or n < rate * 4:
+                raise ValueError("unsupported")
+            f = max(1, rate // 4000)
+            frame = 2048
+            span = frame * f
+            chroma = [0.0] * 12
+            hann = [0.5 - 0.5 * math.cos(2 * math.pi * i / (frame - 1)) for i in range(frame)]
+            sr = rate / f
+            coefs = [(m % 12, 2 * math.cos(2 * math.pi * (440.0 * 2 ** ((m - 69) / 12)) / sr)) for m in range(36, 85)]
+            for k in range(windows):
+                start = int((n - span) * (k + 0.5) / windows)
+                w.setpos(max(0, start))
+                raw = w.readframes(span)
+                if sw == 2:
+                    a = array.array("h"); a.frombytes(raw[: len(raw) // 2 * 2])
+                    vals = list(a)
+                elif sw == 4:
+                    a = array.array("i"); a.frombytes(raw[: len(raw) // 4 * 4])
+                    vals = [x / 65536 for x in a]
+                else:
+                    vals = [int.from_bytes(raw[i:i + 3], "little", signed=True) / 256 for i in range(0, len(raw) - 2, 3)]
+                if ch > 1:
+                    vals = [sum(vals[i:i + ch]) / ch for i in range(0, len(vals) - ch + 1, ch)]
+                if len(vals) < span:
+                    continue
+                x = [sum(vals[i * f:(i + 1) * f]) / f * hann[i] for i in range(frame)]
+                if max(abs(v) for v in x) < 8:
+                    continue                                    # silence
+                for pc, c in coefs:
+                    s1 = s2 = 0.0
+                    for v in x:
+                        s1, s2 = v + c * s1 - s2, s1
+                    chroma[pc] += math.sqrt(max(0.0, s1 * s1 + s2 * s2 - c * s1 * s2))
+            tot = sum(chroma)
+            if tot > 0:
+                chroma = [v / tot for v in chroma]
+                best = (-2.0, None)
+                mean = sum(chroma) / 12
+                for tonic in range(12):
+                    for prof, minor in ((_MAJOR, False), (_MINOR, True)):
+                        p = [prof[(i - tonic) % 12] for i in range(12)]
+                        pm = sum(p) / 12
+                        num = sum((chroma[i] - mean) * (p[i] - pm) for i in range(12))
+                        den = math.sqrt(sum((chroma[i] - mean) ** 2 for i in range(12)) * sum((p[i] - pm) ** 2 for i in range(12)))
+                        r = num / den if den else -1
+                        if r > best[0]:
+                            best = (r, NAMES[tonic] + ("m" if minor else ""))
+                if best[0] >= 0.6:
+                    key = best[1]
+    except (wave.Error, EOFError, OSError, ValueError):
+        key = None
+    _KEYS[memo] = key
+    return key
+
+
+def file_key(path: Path, named: str = None) -> Tuple[Optional[str], str]:
+    """(key, where it came from): written in the file's name, or heard in the audio."""
+    k = key_from_name(named or Path(path).name)
+    if k:
+        return k, "its name"
+    k = detect_key(path)
+    return (k, "listening to it") if k else (None, "")
+
+
+def opening_info(plan, segs) -> Optional[dict]:
+    """How the countdown leads into the first song for this service: the countdown item and the
+    song after it, the countdown's key against the song's, and the pad to bridge them."""
+    items = [sg for sg in segs if not sg.song]
+    cid = plan.countdown_id([(sg.item.id, sg.item.title) for sg in items])
+    if cid is None:
+        return None
+    i = next((n for n, sg in enumerate(segs) if str(sg.item.id) == cid), None)
+    if i is None or i + 1 >= len(segs) or not segs[i + 1].song:
+        return None
+    cd, first = segs[i], segs[i + 1]
+    op = plan.opening or dict(OPENING_DEFAULT)
+    song_key = first.item.key or first.song.song.key or ""
+    files = []
+    for v in plan.videos:
+        if not v.get("file"):
+            continue
+        f = Path(plan.config) / VIDEOS / v["file"]
+        k, src = (plan.countdown_key, "your choice") if plan.countdown_key else file_key(f, v["file"])
+        files.append({"track": v["name"], "file": v["file"], "key": k, "source": src, "pitch": bool(v.get("pitch")),
+                      "steps": key_steps(k, song_key) if k else None})
+    limit = int(op.get("pitch", 2))
+    for fl in files:
+        fl["applied"] = fl["steps"] if fl["pitch"] and fl["steps"] is not None and abs(fl["steps"]) <= limit else 0
+    ref = next((fl for fl in files if fl["key"]), None)
+    kc = bool(ref and ref["steps"] and ref["steps"] != ref["applied"])
+    pad = None
+    if op.get("mode") in ("straight", "hold"):
+        pad = ({"in": 1 if op["mode"] == "hold" else 0, "out": 2, "fade": "short", "root": "next"} if kc else
+               {"in": -float(op.get("overlap", 8)), "out": 2, "fade": "slow", "root": "next"})
+    return {"countdown": cid, "first": str(first.item.id), "key": f"{cid}|{first.item.id}", "mode": op.get("mode"),
+            "song_key": song_key, "files": files, "kc": kc, "pad": pad, "limit": limit}

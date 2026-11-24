@@ -83,7 +83,7 @@ def test_what_the_template_holds():
     by_id = {t.id: t for t in ts}
     assert [t.name for t in ts if not prod.is_kept(t, by_id)] == ["Sections"]
     # Settings' list wins once there is one
-    assert prod.video_tracks({"video_tracks": [{"name": "Left", "out": "1/2"}]}, got) == [{"name": "Left", "out": "1/2", "file": ""}]
+    assert prod.video_tracks({"video_tracks": [{"name": "Left", "out": "1/2"}]}, got) == [{"name": "Left", "out": "1/2", "file": "", "pitch": False}]
     assert prod.trigger_tracks({}, got) == [{"name": "Trigger - Kick Enable", "out": "26", "file": ""}]
     assert len(prod.video_tracks({}, got)) == 3
 
@@ -112,7 +112,7 @@ def test_the_countdown_is_as_long_as_its_video(monkeypatch):
 def test_video_track_list_from_settings_is_checked():
     from stembridge.app import clean_video_tracks
     assert clean_video_tracks([{"name": " Left  one ", "out": "1/2"}, {"name": ""}, {"name": "Right", "out": ""}]) == \
-        [{"name": "Left one", "out": "1/2", "file": ""}, {"name": "Right", "out": "", "file": ""}]
+        [{"name": "Left one", "out": "1/2", "file": "", "pitch": False}, {"name": "Right", "out": "", "file": "", "pitch": False}]
     with pytest.raises(ValueError):
         clean_video_tracks([{"name": "A"}, {"name": "a"}])
     with pytest.raises(ValueError):
@@ -153,9 +153,50 @@ def test_a_service_picks_its_own_files_or_takes_the_defaults(tmp_path):
 
 
 def test_a_service_can_pick_which_item_is_the_countdown():
-    m = prod.countdown_matches
-    assert m("", "a", "Countdown") and not m("", "a", "Welcome")      # by name unless picked
-    assert m("w", "w", "Welcome") and not m("w", "a", "Countdown")     # the picked item wins
-    assert not m("none", "a", "Countdown")                             # or none at all
-    p = prod.Plan(Path("."), Path("."), countdown="w")
-    assert p.is_countdown("w", "Welcome") and not p.is_countdown("c", "Countdown")
+    pairs = [("a", "Welcome"), ("b", "Pre-service video"), ("c", "Countdown")]
+    assert prod.countdown_id("", pairs) == "c"                 # one titled countdown beats the others
+    assert prod.countdown_id("", pairs[:2]) == "b"             # pre-service, walk-in and video are found too
+    assert prod.countdown_id("", [("w", "Walk in music")]) == "w" and prod.countdown_id("", [("a", "Welcome")]) is None
+    assert prod.countdown_id("a", pairs) == "a"                # the picked item wins
+    assert prod.countdown_id("none", pairs) is None            # or none at all
+    assert prod.Plan(Path("."), Path("."), countdown="a").countdown_id(pairs) == "a"
+
+
+def test_the_countdowns_key_comes_from_its_name_or_its_audio(tmp_path):
+    import math, struct, wave
+    assert prod.key_from_name("2026_Aug last song - D.wav") == "D" and prod.key_from_name("Walk in (Bbm).wav") == "Bbm"
+    assert prod.key_from_name("2026_Aug 1st 3 songs.wav") is None
+    assert prod.key_steps("D", "F") == 3 and prod.key_steps("A", "Eb") == 6 and prod.key_steps("Em", "G") == 0
+    f = tmp_path / "bed.wav"
+    with wave.open(str(f), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+        hz = lambda m: 440 * 2 ** ((m - 69) / 12)
+        tones = [hz(m) for m in (50, 54, 57, 62, 64, 66, 59, 69)]
+        w.writeframes(b"".join(struct.pack("<h", int(sum(math.sin(2 * math.pi * x * i / 22050) for x in tones) / 8 * 12000))
+                               for i in range(22050 * 12)))
+    assert prod.detect_key(f) == "D" and prod.file_key(f, "bed - G.wav") == ("G", "its name")
+
+
+def test_the_opening_pad_overlaps_the_countdown_unless_the_key_is_too_far():
+    from types import SimpleNamespace as NS
+    seg = lambda i, t, song=None: NS(item=NS(id=i, title=t, key="G"), song=song, kind="song" if song else "item")
+    segs = [seg("c", "Countdown"), seg("s", "Alpha", NS(song=NS(key="G")))]
+    mk = lambda key, pitch: prod.Plan(Path("."), Path("."), videos=[{"name": "V", "file": "x - %s.wav" % key, "pitch": pitch}],
+                                      opening=dict(prod.OPENING_DEFAULT))
+    near = prod.opening_info(mk("F", True), segs)                  # two steps away, matched by pitching
+    assert near["files"][0]["applied"] == 2 and not near["kc"] and near["pad"]["in"] == -8
+    far = prod.opening_info(mk("D", True), segs)                   # five away: too far, so a key-change pad
+    assert far["files"][0]["applied"] == 0 and far["kc"] and far["pad"]["in"] == 0
+    off = prod.opening_info(mk("F", False), segs)                  # not set to match: not pitched, key change
+    assert off["files"][0]["applied"] == 0 and off["kc"]
+    assert prod.opening_info(mk("G", False), segs)["kc"] is False
+
+
+def test_the_opening_preferences_are_checked():
+    assert prod.opening_for({}) == prod.OPENING_DEFAULT
+    assert prod.opening_for({"opening": {"mode": "hold", "hold": 120}}, {"opening": {"overlap": 4}}) == \
+        {"mode": "hold", "hold": 120, "overlap": 4.0, "pitch": 2}
+    with pytest.raises(ValueError):
+        prod.clean_opening({"mode": "sideways"})
+    with pytest.raises(ValueError):
+        prod.clean_opening({"hold": 5})

@@ -828,19 +828,20 @@ function svTransitions(P){const segs=(P.preview&&P.preview.segments)||[],out=[];
   const ra=P.items[a.row],rb=b?P.items[b.row]:null;
   const header=rb?P.items.slice(a.row+1,b.row).some(r=>r.kind==="header"):false;
   const key=ra.id+"|"+(rb?rb.id:"");const t=(svState().transitions[key])||{};
+  const opn=P.preview&&P.preview.opening,isOp=!!(opn&&opn.key===key),dpad=isOp&&!("pad" in t)?opn.pad:null;
   const both=a.kind==="song"&&b&&b.kind==="song";
-  const kc=both&&keyOf(ra)&&keyOf(rb)&&keyOf(ra)!==keyOf(rb);
-  out.push({i,key,a,b,ra,rb,both,header,kc,t,pad:t.pad||null,padKey:b&&b.kind==="song"?keyOf(rb):keyOf(ra),
+  const kc=(both&&keyOf(ra)&&keyOf(rb)&&keyOf(ra)!==keyOf(rb))||(isOp&&opn.kc);
+  out.push({i,key,a,b,ra,rb,both,header,kc,t,isOp,dpad,opn:isOp?opn:null,pad:("pad" in t)?(t.pad||null):dpad,padKey:b&&b.kind==="song"?keyOf(rb):keyOf(ra),
    stop:both?(header||!!t.stop):a.kind==="song",gap:both?(t.gap!=null?t.gap:defGap()):null})}
  return out}
 function tEdit(key,fn,relayout){svEdit(s=>{const t=s.transitions[key]=s.transitions[key]||{};fn(t);if(!Object.keys(t).length)delete s.transitions[key]},relayout)}
-const newPad=T=>({in:T.kc||!T.a||T.a.kind!=="song"?0:-2,out:T.b&&T.b.kind==="song"?2:0,fade:T.kc?"short":"slow",root:"next"});
+const newPad=T=>T.dpad?Object.assign({},T.dpad):({in:T.kc||!T.a||T.a.kind!=="song"?0:-2,out:T.b&&T.b.kind==="song"?2:0,fade:T.kc?"short":"slow",root:"next"});
 
 function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-h"});
  const gap=defGap();const T=P.preview&&P.preview.segments?svTransitions(P):[];
  c.append(h("div",{class:"cardhead"},h("h3",{id:"tl-h",text:"Live set preview"}),h("span",{class:"dim",text:"Click anything to change it below"}),h("div",{class:"grow"}),
   h("label",{class:"optrow dim",style:"font-size:13px"},"Time between songs",h("select",{class:"in",id:"gap",onchange:e=>{SV.gap=+e.target.value;loadPlanQuiet();render()}},...[-2,-1,0,1,2,4].map(v=>h("option",{value:v,selected:v===gap,text:(v>0?v:v===0?"0":"−"+Math.abs(v))+(Math.abs(v)===1?" bar":" bars")+(v<0?" (overlap)":"")})))),
-  T.length?h("button",{class:"btn small",onclick:()=>svEdit(s=>T.forEach(x=>{if(!(s.transitions[x.key]||{}).pad)(s.transitions[x.key]=s.transitions[x.key]||{}).pad=newPad(x)}))},"Pad every transition"):""));
+  T.length?h("button",{class:"btn small",onclick:()=>svEdit(s=>T.forEach(x=>{if(!x.pad)(s.transitions[x.key]=s.transitions[x.key]||{}).pad=newPad(x)}))},"Pad every transition"):""));
  const b=h("div",{class:"cardbody",style:"overflow-x:auto"});c.append(b);const pv=P.preview;
  if(!pv){b.append(h("div",{class:"dim",text:P.missing?"The preview shows once every song is in the library.":"No songs in this plan."}));return c}
  if(pv.error){b.append(h("div",{class:"errbox",text:"Couldn't lay out the service: "+pv.error}));return c}
@@ -879,7 +880,8 @@ function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-
    const tin=T.find(x=>x.b===s&&x.pad),tout=T.find(x=>x.a===s&&x.pad),len=Math.max(1,s.end-s.start);
    const o=tin&&tin.pad.out>0?Math.min(45,tin.pad.out/len*100*4):0,n=tout&&tout.pad.in<0?Math.min(45,-tout.pad.in/len*100*4):0;
    const col=x=>x.kc?"#8A6326":"#3A6EA5";
-   return btn(W(s),"r"+s.row,"","padsong","background-color:#1F2228;background-image:linear-gradient(90deg,"+(o?col(tin):"transparent")+" 0%,transparent "+o+"%,transparent "+(100-n)+"%,"+(n?col(tout):"transparent")+" 100%)",R(s).title)},
+   const sp=(svState().item_pads||{})[R(s).id],spk=sp?(sp.root==="next"&&itemPadKeys(P,s.row).nk)||keyOf(R(s)):"";
+   return btn(W(s),"r"+s.row,sp?"♪ "+(spk||""):"+","padsong"+(sp?"":" padadd"),"background-color:#1F2228;background-image:linear-gradient(90deg,"+(o?col(tin):"transparent")+" 0%,transparent "+o+"%,transparent "+(100-n)+"%,"+(n?col(tout):"transparent")+" 100%)",R(s).title)},
   (t,w)=>{if(!t.pad)return btn(w,"t"+t.key,"+","tcell padadd","",tTitle(t));const col=t.kc?"#6A4A1A":"#2E5A8A";const fin=t.pad.in>=0,fout=t.pad.out<=0||!(t.b&&t.b.kind==="song");
    return btn(w,"t"+t.key,"♪ "+(t.padKey||""),"pad","background-color:transparent;background-image:linear-gradient(90deg,"+(fin?"transparent 0%,"+col+" 40%":col+" 0%")+","+(fout?col+" 60%,transparent 100%":col+" 100%")+")",tTitle(t))}),{tall:true});
  if(folder("core","Click · Guide · Sections · Lyrics")){
@@ -896,22 +898,46 @@ function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-
 function itemPadKeys(P,i){const segs=(P.preview&&P.preview.segments)||[],k=segs.findIndex(s=>s.row===i);
  const nx=segs.slice(k+1).find(s=>s.kind==="song"),pv=segs.slice(0,Math.max(k,0)).reverse().find(s=>s.kind==="song");
  return {nx,pv,nk:nx?keyOf(P.items[nx.row]):"",pk:pv?keyOf(P.items[pv.row]):""}}
-function itemPadBox(P,i,r,seg,stepper,steps){const S=svState(),pad=(S.item_pads||{})[r.id],K=itemPadKeys(P,i),box=h("div",{class:"padbox"});
+function itemPadBox(P,i,r,seg,stepper,steps){const S=svState(),pad=(S.item_pads||{})[r.id],K=itemPadKeys(P,i),box=h("div",{class:"padbox"}),own=r.song?keyOf(r):"";
+ box.append(h("div",{class:"dim",style:"font-size:12px;margin-bottom:4px",text:"Pad on this "+(r.song?"song":"item")}));
  const edit=fn=>svEdit(s=>{s.item_pads=s.item_pads||{};fn(s.item_pads);if(!Object.keys(s.item_pads).length)delete s.item_pads});
  if(!pad){const dl=seg&&K.nx?Math.max(4,Math.round(K.nx.start-seg.start)+2):8;
-  box.append(h("div",{class:"optrow",style:"gap:10px"},h("button",{class:"btn small dashed",disabled:!(K.nk||K.pk),title:K.nk||K.pk?"":"There's no song to take a key from",
-   onclick:()=>edit(o=>{o[r.id]={in:0,len:dl,root:"next"}})},"+ Add pad"),h("span",{class:"dim",text:K.nk?"Plays "+K.nk+", the next song's key":K.pk?"Plays "+K.pk+", the last song's key":"No songs in this plan"})));return box}
+  const sl=seg?Math.max(1,Math.round(seg.end-seg.start)):8;
+  box.append(h("div",{class:"optrow",style:"gap:10px"},h("button",{class:"btn small dashed",disabled:!(r.song||K.nk||K.pk),title:r.song||K.nk||K.pk?"":"There's no song to take a key from",
+   onclick:()=>edit(o=>{o[r.id]={in:0,len:r.song?sl:dl,root:r.song?"self":"next"}})},"+ Add pad"),
+   h("span",{class:"dim",text:r.song?"Plays "+(own||"?")+", this song's key":K.nk?"Plays "+K.nk+", the next song's key":K.pk?"Plays "+K.pk+", the last song's key":"No songs in this plan"})));return box}
  const step=SV.step||1,bpm=((K.nx||K.pv)&&(K.nx||K.pv).bpm)||0,secs=b=>bpm?" (≈ "+Math.round(b*4*60/bpm)+" s at "+Math.round(bpm)+" BPM)":"";
  const set=(k,v)=>edit(o=>{o[r.id][k]=v});const rd=x=>Math.round(x*8)/8;
- const key=pad.root==="prev"&&K.pk?K.pk:K.nk||K.pk;
+ const key=r.song?(pad.root==="next"&&K.nk?K.nk:own):pad.root==="prev"&&K.pk?K.pk:K.nk||K.pk;
  box.append(h("div",{class:"optrow",style:"gap:14px"},
   stepper("Starts","vs. this item's start",pad.in===0?"at the start":(pad.in<0?"−":"+")+fmtBars(Math.abs(pad.in)),()=>set("in",Math.max(-64,rd(pad.in-step))),()=>set("in",Math.min(64,rd(pad.in+step))),false),
   stepper("Length","",fmtBars(pad.len),()=>set("len",Math.max(1,rd(pad.len-step))),()=>set("len",Math.min(256,rd(pad.len+step))),pad.len<=1),
   padPicker(pad,v=>edit(o=>{if(v===undefined)delete o[r.id].track;else o[r.id].track=v})),
+  r.song?(K.nk?h("label",{class:"optrow dim"},"Root note",h("select",{class:"in",onchange:e=>set("root",e.target.value)},h("option",{value:"self",selected:pad.root!=="next",text:own+" (this song)"}),h("option",{value:"next",selected:pad.root==="next",text:K.nk+" (next song)"}))):h("span",{class:"dim",text:"Root "+own})):
   K.nk&&K.pk?h("label",{class:"optrow dim"},"Root note",h("select",{class:"in",onchange:e=>set("root",e.target.value)},h("option",{value:"next",selected:pad.root!=="prev",text:K.nk+" (next song)"}),h("option",{value:"prev",selected:pad.root==="prev",text:K.pk+" (last song)"}))):h("span",{class:"dim",text:"Root "+(key||"?")}),
   h("div",{class:"grow"}),steps,h("button",{class:"btn small danger",onclick:()=>edit(o=>{delete o[r.id]})},"Remove pad")),
   h("div",{class:"note",text:"One held note; the pad instrument fades in and out by itself. Length "+fmtBars(pad.len)+secs(pad.len)+". "+(pad.in<0?"It starts "+fmtBars(-pad.in)+" before this item, under whatever comes before it. ":"")+"Plays on the pad you pick here ("+(pad.track||"default")+")."}));
  return box}
+const KEYS24=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B"].flatMap(k=>[k,k+"m"]);
+function openingBox(P,r){const S=svState(),o=P.preview&&P.preview.opening,st=S.production,eff=Object.assign({},SET.opening,st.opening||{});
+ const set=(k,v)=>svEdit(s=>{const q=Object.assign({},s.production.opening);if(v===""||v==null)delete q[k];else q[k]=v;if(Object.keys(q).length)s.production.opening=q;else delete s.production.opening},true);
+ const box=h("div",{class:"padbox"});
+ box.append(h("div",{class:"optrow",style:"gap:14px;align-items:flex-end"},
+  h("div",{class:"ifield"},h("span",{class:"label",text:"Into the first song"}),h("select",{class:"in","aria-label":"How the countdown leads into the first song",onchange:e=>set("mode",e.target.value===SET.opening.mode?"":e.target.value)},
+   ...[["straight","Straight in, pad under the end of the countdown"],["hold","Hold a pad before the song (call to worship)"],["none","No automatic pad"]].map(([v,l])=>h("option",{value:v,selected:eff.mode===v,text:l+(v===SET.opening.mode?" (default)":"")})))),
+  eff.mode==="hold"?h("div",{class:"ifield"},h("span",{class:"label",text:"Pad length (minutes)"}),h("input",{class:"in",type:"number",min:0.2,max:30,step:0.5,style:"width:90px",value:+(eff.hold/60).toFixed(2),onchange:e=>set("hold",Math.round(e.target.value*60))})):"",
+  eff.mode!=="none"?h("div",{class:"ifield"},h("span",{class:"label",text:"Overlap (bars)"}),h("input",{class:"in",type:"number",min:0,max:64,step:1,style:"width:80px",value:eff.overlap,onchange:e=>set("overlap",+e.target.value)})):"",
+  h("div",{class:"ifield"},h("span",{class:"label",text:"Countdown's key"}),h("select",{class:"in","aria-label":"The countdown's key",onchange:e=>svEdit(s=>{if(e.target.value)s.production.countdown_key=e.target.value;else delete s.production.countdown_key},true)},
+   h("option",{value:"",selected:!st.countdown_key,text:"Find it"}),...KEYS24.map(k=>h("option",{value:k,selected:st.countdown_key===k,text:k}))))));
+ if(!o)box.append(h("div",{class:"note",text:"The first song doesn't follow the countdown directly (there's another item between), so no pad is added here. Give that item a pad if you want one."}));
+ else{box.append(h("div",{class:"note",text:openingSummary(o)}));
+  o.files.filter(f=>f.key&&f.pitch).length||o.files.length?box.append(h("div",{class:"note",text:"Pitched videos: "+(o.files.filter(f=>f.applied).map(f=>f.track+" "+(f.applied>0?"+":"")+f.applied).join(", ")||"none")+". A video is only pitched if its “Match key” is on (Settings > Production tracks, or on the video track here)."})):0}
+ return box}
+function openingSummary(o){const fs=o.files.filter(f=>f.key);
+ if(!fs.length)return "The countdown's key isn't known, so nothing is pitched and the pad starts under its end. Name the file with its key (“… - D.wav”) or choose it on the countdown item.";
+ const f=fs[0];return f.track+": "+f.file+" is in "+f.key+" ("+f.source+"), the first song is in "+(o.song_key||"?")+". "+
+  (o.kc?(f.steps?"That is "+Math.abs(f.steps)+" semitone"+(Math.abs(f.steps)===1?"":"s")+" apart"+(f.pitch?", more than the limit of "+o.limit:", and this video isn't set to match the key")+", so the pad is a key change: no overlap, it comes in after a short pause.":""):
+   (f.applied?"It's moved "+(f.applied>0?"+":"")+f.applied+" to match, so the pad overlaps the end of the countdown.":"They match, so the pad overlaps the end of the countdown."))}
 function tTitle(t){return t.rb?t.ra.title+" → "+t.rb.title:"After "+t.ra.title}
 const fileBase=f=>(f||"").split("/").pop().replace(/\.[^.]+$/,"");
 function padPicker(pad,set){const PR=SET&&SET.production,pads=PR?PR.template.pads:[];if(!pads.length)return h("span",{class:"amber",text:"No pad tracks in the template"});
@@ -919,6 +945,7 @@ function padPicker(pad,set){const PR=SET&&SET.production,pads=PR?PR.template.pad
  return h("label",{class:"optrow dim"},"Pad",h("select",{class:"in",onchange:e=>set(e.target.value===PR.pad_default?undefined:e.target.value)},...pads.map(n=>h("option",{value:n,selected:n===cur,text:n+(n===PR.pad_default?" (default)":"")}))))}
 // production files: a service's own choice, else the default from Settings
 const prodOverride=(kind,name)=>{const o=svState().production[kind]||{};return Object.prototype.hasOwnProperty.call(o,name)?o[name]:undefined};
+const vidPitch=v=>{const o=svState().production.video_pitch||{};return Object.prototype.hasOwnProperty.call(o,v.name)?!!o[v.name]:!!v.pitch};
 const vidFile=v=>{const o=prodOverride("videos",v.name);return o!==undefined?o:(v.file||"")};
 const trigFile=t=>{const o=prodOverride("trigger_files",t.name);return o!==undefined?o:(t.file||"")};
 const ltcFile=()=>{const L=svState().production.ltc||{},P=SET&&SET.production;return "file" in L?(L.file||""):(P?P.ltc.file||"":"")};
@@ -984,9 +1011,10 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
     nextSong?stepper("Pad out","into "+T.rb.title,pad.out===0?"0 bars":"+"+fmtBars(pad.out),()=>tEdit(T.key,t=>{t.pad.out=Math.max(0,Math.round((t.pad.out-step)*8)/8)}),()=>tEdit(T.key,t=>{t.pad.out=Math.min(32,Math.round((t.pad.out+step)*8)/8)}),pad.out<=0):"",
     padPicker(pad,v=>tEdit(T.key,t=>{t.pad.track=v})),
     h("label",{class:"optrow dim"},"Root note",h("select",{class:"in",onchange:e=>tEdit(T.key,t=>{t.pad.root=e.target.value})},h("option",{value:"next",selected:pad.root!=="prev",text:(T.padKey||"?")+(nextSong?" (next song)":" (this song)")}),prevSong&&nextSong?h("option",{value:"prev",selected:pad.root==="prev",text:keyOf(T.ra)+" (previous song's root)"}):"")),
-    h("div",{class:"grow"}),h("button",{class:"btn small danger",onclick:()=>tEdit(T.key,t=>{delete t.pad})},"Remove pad")),
+    h("div",{class:"grow"}),h("button",{class:"btn small danger",onclick:()=>tEdit(T.key,t=>{if(T.isOp)t.pad=false;else delete t.pad})},"Remove pad")),
     h("div",{class:"note",text:"One held note on the root; the pad instrument fades in and out by itself. "+(T.kc?"Key change: no overlap with "+T.ra.title+". It starts once that song has ended"+(nextSong?" and runs into "+T.rb.title+".":"."):prevSong?(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+".":"Starts after "+T.ra.title+" ends."):(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+(nextSong?" and runs into "+T.rb.title+".":"."):"Starts after "+T.ra.title+(nextSong?" and runs into "+T.rb.title+".":".")))}))}
   else pb.append(h("button",{class:"btn small dashed",onclick:()=>tEdit(T.key,t=>{t.pad=newPad(T)})},"+ Add pad"));
+  if(T.opn)pb.append(h("div",{class:"note",text:openingSummary(T.opn)}));
   c.append(pb);return c}
  if(sel==="ltc"){const pr=svState().production,L=pr.ltc||{};const set=(k,v)=>svEdit(s=>{s.production.ltc=Object.assign({},s.production.ltc,{[k]:v})});
   c.append(head("Production","LTC timecode"));
@@ -1003,7 +1031,9 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
   const f=vidFile(v);c.append(head("Video track",v.name,v.out?"Out "+v.out:"","greenp"));
   c.append(h("div",{class:"optrow",style:"gap:14px;align-items:flex-end"},h("div",{class:"ifield",style:"min-width:320px"},h("span",{class:"label",text:"File at the countdown"}),videoPick(v)),
    h("div",{class:"ifield"},h("span",{class:"label",text:"Playing"}),h("span",{class:f?"mono":"dim",text:f||"Nothing"}))),
-   videoFolderRow(),h("div",{class:"note",text:"Starts with the countdown, unwarped. "+(prodOverride("videos",v.name)!==undefined?"Chosen for this service; pick Default to go back to "+(v.file||"no file")+".":"The default from Settings.")}),
+   h("label",{class:"optrow",style:"margin-top:8px"},h("input",{type:"checkbox",checked:vidPitch(v),onchange:e=>svEdit(s=>{s.production.video_pitch=Object.assign({},s.production.video_pitch,{[v.name]:e.target.checked})},true)}),
+    "Match the first song's key (pitch this file to it, within "+((SET.opening||{}).pitch||2)+" semitones)"),
+   videoFolderRow(),h("div",{class:"note",text:"Starts with the countdown, unwarped unless it's pitched. "+(prodOverride("videos",v.name)!==undefined?"Chosen for this service; pick Default to go back to "+(v.file||"no file")+".":"The default from Settings.")}),
    h("button",{class:"linkbtn",onclick:()=>{SV.sel="cd";render()}},"All countdown videos"));return c}
  if(sel.startsWith("trig:")){const PR=SET&&SET.production,TT=PR?PR.trigger_tracks:[];const all=sel==="trig:*",tr=all?null:TT.find(x=>"trig:"+x.name===sel);
   if(!all&&!tr){c.append(head("Production","—"));return c}
@@ -1019,6 +1049,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
   c.append(h("div",{class:"igrid"},field("In Planning Center",h("span",{class:"mono big",text:r.length?fmtLen(r.length):"—"}),h("span",{class:"note",text:"Item length"})),
    field("In the Live set",h("span",{class:"big",text:r.kind==="header"?"No locator":r.countdown?"Countdown, as long as its longest video":"Locator, 4 bars, then STOP"}),h("span",{class:"note",text:r.kind==="header"?"The set stops before the next song":seg?"Bar "+fmtBpm(seg.start):""}))));
   if(r.kind!=="header")c.append(itemPadBox(P,i,r,seg,stepper,steps));
+  if(r.countdown)c.append(openingBox(P,r));
   if(r.kind!=="header"){const mine=svState().production.countdown===r.id,other=P.items.find(x=>x.countdown&&x!==r);
    c.append(h("div",{class:"igrid"},field("Countdown",h("label",{class:"optrow"},h("input",{type:"checkbox",checked:!!r.countdown,
      onchange:e=>svEdit(S=>{S.production.countdown=e.target.checked?r.id:"none"},true)}),"Use this item as the countdown"),
@@ -1028,6 +1059,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  const setSong=(fn)=>svEdit(S=>{const o=S.songs[r.id]=S.songs[r.id]||{};fn(o);if(!Object.keys(o).length)delete S.songs[r.id]},true);
  const edited=Object.keys(s).length>0;
  c.append(head("Song",r.title,r.folder?(edited?"Changed here":""):r.versions?"Pick a version":"Not in the library",r.folder?"bluep":"amberp"));
+ c.append(itemPadBox(P,i,r,seg,stepper,steps));
  // several versions of this song in the library: this service picks one (kept for this service only)
  if(r.versions){const cur=s.folder&&r.versions.some(v=>v.folder===s.folder)?s.folder:r.folder||"";
   const vSel=h("select",{class:"in wide",onchange:e=>{const v=e.target.value;setSong(o=>{if(v)o.folder=v;else delete o.folder})}},
@@ -1190,6 +1222,8 @@ function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
  const rows=(list,outs,files,none,what)=>list.map((v,i)=>h("div",{class:"optrow",style:"flex-wrap:nowrap;gap:8px;margin-bottom:6px"},
   h("input",{class:"in",style:"width:210px","aria-label":what+" "+(i+1)+" name",value:v.name,oninput:e=>{v.name=e.target.value},onchange:()=>render()}),
   outSel(v,outs,"Output for "+(v.name||what+" "+(i+1))),fileSel(v,files,none,"Default file for "+(v.name||what+" "+(i+1))),
+  what==="Video track"?h("label",{class:"optrow",title:"Pitch this file to the first song's key (within the limit in Service defaults). Off: it plays as recorded."},
+   h("input",{type:"checkbox","aria-label":"Match the first song's key for "+v.name,checked:!!v.pitch,onchange:e=>{v.pitch=e.target.checked;render()}}),h("span",{class:"dim",text:"Match key"})):"",
   h("button",{class:"btn small","aria-label":"Move "+v.name+" up",disabled:i===0,onclick:()=>{list.splice(i-1,0,list.splice(i,1)[0]);render()}},"↑"),
   h("button",{class:"btn small danger","aria-label":"Remove "+v.name,onclick:()=>{list.splice(i,1);render()}},"Remove")));
  const head=()=>h("div",{class:"optrow",style:"gap:8px;padding:2px 0 8px;font-size:12px"},h("span",{class:"dim",style:"width:210px",text:"Name"}),h("span",{class:"dim",style:"width:130px",text:"Output"}),h("span",{class:"dim",text:"Default file (a service can pick another)"}));
@@ -1287,7 +1321,19 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
   m.append(sec("svc-h","Service defaults","Starting values on the Services tab",h("div",{class:"form"},
    h("label",{for:"dgap",class:"dim"},"Time between songs"),h("div",{},gap),h("label",{for:"dlyr",class:"dim"},"Active lyrics track"),h("div",{},lyr),
    )))
-  settingsBar(m,{dirty:()=>+gap.value!==SET.gap||lyr.value!==SET.lyrics,save:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,lyrics:lyr.value})},undo:()=>render()})}
+  const O=SET.opening,om=h("select",{class:"in",id:"omode"},...[["straight","Straight into the first song, with a pad under the end of the countdown"],["hold","Hold a pad before the first song (for a call to worship)"],["none","No automatic pad"]].map(([v,l])=>h("option",{value:v,selected:O.mode===v,text:l}))),
+   oh=h("input",{class:"in",id:"ohold",type:"number",min:0.2,max:30,step:0.5,style:"width:90px",value:+(O.hold/60).toFixed(2)}),
+   oo=h("input",{class:"in",id:"oover",type:"number",min:0,max:64,step:1,style:"width:90px",value:O.overlap}),
+   op=h("input",{class:"in",id:"opitch",type:"number",min:0,max:6,step:1,style:"width:90px",value:O.pitch});
+  const oread=()=>({mode:om.value,hold:Math.round(oh.value*60),overlap:+oo.value,pitch:+op.value});
+  m.append(sec("open-h","After the countdown","How the countdown leads into the first song. A service can change this on its countdown item",h("div",{class:"form"},
+   h("label",{for:"omode",class:"dim"},"Into the first song"),om,
+   h("label",{for:"ohold",class:"dim"},"Pad length (minutes)"),h("div",{class:"optrow"},oh,h("span",{class:"dim",text:"when holding a pad"})),
+   h("label",{for:"oover",class:"dim"},"Pad overlap (bars)"),h("div",{class:"optrow"},oo,h("span",{class:"dim",text:"the pad starts this long before the countdown ends (the video's tail)"})),
+   h("label",{for:"opitch",class:"dim"},"Pitch up to (semitones)"),h("div",{class:"optrow"},op,h("span",{class:"dim",text:"a countdown further from the first song's key than this is left alone and the pad becomes a key change"})),
+   h("div",{class:"full ro-note",text:"Only video tracks with “Match key” on (Settings > Production tracks) are pitched. The countdown's key comes from its file name (“… - D.wav”), else StemBridge listens to a WAV file; you can correct it on the countdown item. If a Planning Center item sits between the countdown and the first song (a call to worship), that item takes over and no pad is added here."}))));
+  settingsBar(m,{dirty:()=>+gap.value!==SET.gap||lyr.value!==SET.lyrics||JSON.stringify(oread())!==JSON.stringify({mode:O.mode,hold:O.hold,overlap:O.overlap,pitch:O.pitch}),
+   save:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,lyrics:lyr.value,opening:oread()})},undo:()=>render()})}
  if(setTab==="production")m.append(...productionSettings(sec,save,m));
  if(setTab==="stems")m.append(...stemsSettings(sec,save,m));
  if(setTab==="propresenter"){const pp=h("input",{class:"in wide mono",id:"pplib",value:SET.propresenter_library,placeholder:SET.propresenter_default}),
