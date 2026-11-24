@@ -742,7 +742,7 @@ class FileLocation:
 
 def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
                 offset: float = 0.0, transpose: int = 0, location: FileLocation = None,
-                audio_offset: float = 0.0) -> str:
+                audio_offset: float = 0.0, warp_points: List[Tuple[float, float]] = None) -> str:
     """An arrangement clip playing `region` of the stem, warped straight at the song tempo.
     Laid out the way Live writes a split clip: the clip's beat 0 is the region start."""
     c = _skeleton("audio_clip.xml")
@@ -772,8 +772,11 @@ def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
     c = re.sub(r'<DefaultSampleRate Value="\d+" />', f'<DefaultSampleRate Value="{stem.rate}" />', c)
     tick = 0.03125
     # audio_offset: where (seconds) the song's beat 0 is in this file (a reference recording)
-    markers = [(audio_offset, -s0)] if s0 else []
-    markers += [(s0 * spb + audio_offset, 0.0), ((s0 + tick) * spb + audio_offset, tick)]
+    if warp_points:       # a recording at its own tempo: (song beat, file seconds) pairs, in clip beats
+        markers = [(sec, beat - s0) for beat, sec in warp_points]
+    else:
+        markers = [(audio_offset, -s0)] if s0 else []
+        markers += [(s0 * spb + audio_offset, 0.0), ((s0 + tick) * spb + audio_offset, tick)]
     xml_markers = "".join(f'<WarpMarker Id="{i}" SecTime="{sec:.17g}" BeatTime="{beat:.17g}" />'
                           for i, (sec, beat) in enumerate(markers))
     c = re.sub(r"<WarpMarkers>.*?</WarpMarkers>", f"<WarpMarkers>{xml_markers}</WarpMarkers>", c, flags=re.S)
@@ -964,14 +967,15 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
 
     ref = reference_stem(song)
     if ref is not None:
-        stem, rel, off, ref_name, ref_aux = ref
+        stem, rel, off, ref_name, ref_aux, ref_warp = ref
         body = ids.renumber(_skeleton("audio_track.xml"))
         body = _set_track_id(body, ids.track())
         body = _set_name(body, ref_name)
         body = _into_group(body, group_id)
         body = _set_sends(body, ref_aux)
         clip = _audio_clip(stem, song, clip_id, Placement("Reference", 0.0, song.length, 0.0),
-                           transpose=reference_transpose(song), location=FileLocation(rel), audio_offset=off)
+                           transpose=reference_transpose(song), location=FileLocation(rel), audio_offset=off,
+                           warp_points=ref_warp)
         clip_id += 1
         parts.append(_insert_arranger_clips(body, clip))
 
@@ -1031,10 +1035,50 @@ def audio_info(path: Path):
 IN_SET = (".wav", ".aif", ".aiff")
 
 
+def clean_marks(raw) -> List[Tuple[float, float]]:
+    """A reference's alignment marks, [(song beat, seconds into the file)], in song order. Both numbers
+    must move forward together; a list that doesn't (or isn't numbers) is dropped."""
+    out: List[Tuple[float, float]] = []
+    try:
+        pts = sorted((float(b), float(t)) for b, t in (raw or []))
+    except (TypeError, ValueError):
+        return []
+    for b, t in pts[:64]:
+        if b != b or t != t:
+            return []
+        if out and (b <= out[-1][0] + 1e-6 or t <= out[-1][1] + 1e-6):
+            return []
+        out.append((round(b, 4), round(t, 4)))
+    return out
+
+
+def reference_map(ref: dict, bpm: float):
+    """Where in the reference file each song beat is: a function beat -> seconds, and the marks it
+    came from. No marks: one straight line at the song's tempo from `offset`. One mark: the same line
+    through it. Two or more: straight pieces between the marks (the recording's own tempo), carried on
+    past the first and last with their pieces' pace."""
+    spb = 60.0 / bpm
+    marks = clean_marks(ref.get("marks"))
+    if len(marks) >= 2:
+        def at(beat: float) -> float:
+            i = 0
+            while i < len(marks) - 2 and beat > marks[i + 1][0]:
+                i += 1
+            (b0, t0), (b1, t1) = marks[i], marks[i + 1]
+            return t0 + (beat - b0) * (t1 - t0) / (b1 - b0)
+        return at, marks
+    if marks:
+        offset = marks[0][1] - marks[0][0] * spb
+    else:
+        offset = float(ref.get("offset") or 0.0)
+    return (lambda beat: offset + beat * spb), marks
+
+
 def reference_stem(song: Song):
     """The song's reference recording for the Live set, if one is chosen in the
     song editor and its length can be read (WAV or AIFF):
-    (stem, project path, offset, track name, aux)."""
+    (stem, project path, offset, track name, aux, warp): `warp` is None unless the recording is lined
+    up with two or more marks (it has its own tempo), then [(song beat, file seconds)] including both ends."""
     ref = load_settings(song.folder).get("reference") or {}
     if not ref.get("file") or not ref.get("in_set", True):
         return None
@@ -1049,7 +1093,11 @@ def reference_stem(song: Song):
         return None
     st = Stem("Reference", path.name, frames, rate, path.stat().st_size, None)
     aux = canon_aux(ref.get("aux"))
-    return st, Path(ref["file"]).as_posix(), float(ref.get("offset") or 0.0), (ref.get("name") or "Reference").strip() or "Reference", aux
+    at, marks = reference_map(ref, song.bpm)
+    warp = None
+    if len(marks) >= 2:                   # the recording's tempo isn't the song's: warp between the marks
+        warp = [(b, at(b)) for b in sorted({0.0, float(song.length), *[b for b, _ in marks]})]
+    return (st, Path(ref["file"]).as_posix(), at(0.0), (ref.get("name") or "Reference").strip() or "Reference", aux, warp)
 
 
 def custom_tracks_for_set(song: Song, placements: List[Placement]):

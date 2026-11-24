@@ -167,26 +167,77 @@ def save_reference(song_folder: Path, name: str, data: bytes) -> Path:
     return out
 
 
-def delete_reference(song_folder: Path, rel: str) -> str:
-    """Remove a reference recording StemBridge copied in (StemBridge/Reference
-    only; files you put in the song's folder yourself are left alone). It goes to
-    the Trash when there is one, so it can be put back."""
+def _to_trash(f: Path) -> str:
+    """Move a file to the Trash (or delete it where there is none); how it went, for a message."""
     import shutil
-    folder = (Path(song_folder) / si.OUTPUT_FOLDER / "Reference").resolve()
-    f = (Path(song_folder) / rel).resolve()
-    if f.parent != folder or not f.is_file():
-        raise ValueError("Only references added here (in StemBridge/Reference) can be deleted. "
-                         "Move other files out of the song's folder in Finder.")
     trash = Path.home() / ".Trash"
     if trash.is_dir():
         out, n = trash / f.name, 2
         while out.exists():
             out, n = trash / f"{f.stem} {n}{f.suffix}", n + 1
         shutil.move(str(f), str(out))
-        where = "moved to the Trash"
-    else:
-        f.unlink()
-        where = "deleted"
+        return "moved to the Trash"
+    f.unlink()
+    return "deleted"
+
+
+def convert_reference(song_folder: Path, rel: str) -> str:
+    """An MP3 or M4A reference as a WAV, so it can go in the Live set: written in StemBridge/Reference
+    (macOS afconvert, else ffmpeg), and the song's reference switches to it with its alignment, name,
+    aux and key kept. A copy StemBridge made is moved to the Trash; a file you put in the song's
+    folder yourself stays where it is."""
+    import shutil
+    import subprocess
+    song_folder = Path(song_folder)
+    src = (song_folder / rel).resolve()
+    if song_folder.resolve() not in src.parents or not src.is_file():
+        raise ValueError("That reference file isn't in the song's folder.")
+    if src.suffix.lower() in si.IN_SET:
+        raise ValueError(f"{src.name} is already a WAV or AIFF file.")
+    folder = song_folder / si.OUTPUT_FOLDER / "Reference"
+    folder.mkdir(parents=True, exist_ok=True)
+    out, n = folder / f"{src.stem}.wav", 2
+    while out.exists():
+        out, n = folder / f"{src.stem} {n}.wav", n + 1
+    tools = []
+    if shutil.which("afconvert") or Path("/usr/bin/afconvert").exists():
+        tools.append(["afconvert", "-f", "WAVE", "-d", "LEI16", str(src), str(out)])
+    if shutil.which("ffmpeg"):
+        tools.append(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-c:a", "pcm_s16le", str(out)])
+    done = False
+    for cmd in tools:
+        try:
+            done = subprocess.run(cmd, capture_output=True, timeout=600).returncode == 0 and out.is_file() and out.stat().st_size > 44
+        except (OSError, subprocess.SubprocessError):
+            done = False
+        if done:
+            break
+        out.unlink(missing_ok=True)
+    if not done:
+        raise ValueError(f"Couldn't convert {src.name}: this Mac has no afconvert or ffmpeg that could read it. "
+                         "Export it as a WAV from Music or QuickTime and add that instead.")
+    cur = si.load_settings(song_folder)
+    ref = dict(cur.get("reference") or {})
+    if ref.get("file") == rel:
+        ref.update(file=str(out.relative_to(song_folder)), in_set=True)
+        cur["reference"] = ref
+        si.save_settings(song_folder, cur)
+    where = ""
+    if src.parent == folder.resolve():
+        where = f"; {src.name} {_to_trash(src)}"
+    return f"Converted to {out.name}{where}."
+
+
+def delete_reference(song_folder: Path, rel: str) -> str:
+    """Remove a reference recording StemBridge copied in (StemBridge/Reference
+    only; files you put in the song's folder yourself are left alone). It goes to
+    the Trash when there is one, so it can be put back."""
+    folder = (Path(song_folder) / si.OUTPUT_FOLDER / "Reference").resolve()
+    f = (Path(song_folder) / rel).resolve()
+    if f.parent != folder or not f.is_file():
+        raise ValueError("Only references added here (in StemBridge/Reference) can be deleted. "
+                         "Move other files out of the song's folder in Finder.")
+    where = _to_trash(f)
     cur = si.load_settings(song_folder)
     if (cur.get("reference") or {}).get("file") == rel:
         cur["reference"] = {}
@@ -387,7 +438,7 @@ SOURCE_LABELS = {"settings": "routing, reference and arrangements", "lyrics": "l
 WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/text": ["lyrics"],
           "/api/import/link": ["lyrics"],
           "/api/pc/import": ["lyrics"], "/api/settings": ["settings"], "/api/arrangements": ["settings"],
-          "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"],
+          "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"], "/api/reference/convert": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
           "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": []}
 # requests whose answer is the whole song again (the page replaces what it had)
@@ -689,7 +740,10 @@ def make_handler(song_folder: Path):
                     cur["routes"] = routes
                     ref = body.get("reference") or {}
                     refs = {str(f.relative_to(song_folder)) for f in references(song_folder)}
-                    cur["reference"] = ({"file": ref["file"], "offset": float(ref.get("offset") or 0),
+                    marks = si.clean_marks(ref.get("marks"))
+                    offset = si.reference_map({"offset": ref.get("offset"), "marks": marks}, s.bpm)[0](0.0)
+                    cur["reference"] = ({"file": ref["file"], "offset": round(offset, 4),
+                                         **({"marks": [list(m) for m in marks]} if marks else {}),
                                          "in_set": bool(ref.get("in_set", True)),
                                          "name": str(ref.get("name") or "Reference")[:60],
                                          "aux": si.canon_aux(ref.get("aux")),
@@ -699,6 +753,9 @@ def make_handler(song_folder: Path):
                         cur["mixes"], cur["default_mix"] = si.clean_mixes(body.get("mixes"), body.get("default_mix"))
                     si.save_settings(song_folder, cur)
                     return self._send(200, {"saved": True})
+                if path == "/api/reference/convert":
+                    msg = convert_reference(song_folder, str(body["file"]))
+                    return self._send(200, {"message": msg, "song": song_payload(song())})
                 if path == "/api/reference/delete":
                     msg = delete_reference(song_folder, str(body["file"]))
                     return self._send(200, {"message": msg, "song": song_payload(song())})
