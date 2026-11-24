@@ -1527,3 +1527,21 @@ def test_gap_after_an_item_is_chosen_by_hand():
         svc.si.read_multitracks = real
     a = lambda lay: lay.locators[1][0]
     assert a(wide) - a(base) == 29 * service.BAR and a(base) - a(tight) == service.BAR
+
+
+def test_pasted_songselect_text_links_itself():
+    from stembridge import song_import as si, lyric_text as lt
+    names = ["Intro", "Verse 1", "Chorus", "Verse 2", "Chorus", "Refrain", "Bridge", "Tag", "Ending"]
+    secs = [si.Section("Count Off", 0)] + [si.Section(n, 8 + 32 * i) for i, n in enumerate(names)]
+    song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=8 + 32 * len(names))
+    text = ("My Song\n\nVerse 1\na\nb\n\nChorus 1\nc\nd\nChorus x2\n\nVerse 2\ne\nf\n\nBridge\ng\n\n"
+            "Ending\nh\n\nCCLI Song # 1\nAn Author\n(c) 2020 Pub\n")
+    blocks = lt.parse_lyrics(text)
+    # the title line and the footer are gone; "Chorus x2" is a heading, not a lyric line
+    assert [(b.name, b.lines) for b in blocks] == [("VERSE 1", ["a", "b"]), ("CHORUS 1", ["c", "d"]),
+                                                    ("VERSE 2", ["e", "f"]), ("BRIDGE", ["g"]), ("ENDING", ["h"])]
+    t = lt.import_blocks(song, blocks, "x", True)
+    got = {names[int(k) - 2]: v for k, v in t.mapping.items() if int(k) > 1}
+    assert got["Chorus"] == "CHORUS 1" and got["Verse 2"] == "VERSE 2" and got["Ending"] == "ENDING"
+    assert got["Refrain"] is None and got["Tag"] is None              # not in the text: left without lyrics
+    assert "No lyrics yet: Refrain, Tag." in lt.link_report(song, t)

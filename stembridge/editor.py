@@ -783,8 +783,11 @@ def make_handler(song_folder: Path):
                     blocks = lt.parse_lyrics(str(body["text"]))
                     if not blocks:
                         return self._send(400, {"error": "No lyrics found in that text."})
-                    lt.save(s, lt.import_blocks(s, blocks, ("Pasted from the clipboard" if body.get("name") == "clipboard" else f"Text file: {body.get('name', 'pasted')}"), True))
-                    return self._send(200, song_payload(s))
+                    text = lt.import_blocks(s, blocks, ("Pasted from the clipboard" if body.get("name") == "clipboard" else f"Text file: {body.get('name', 'pasted')}"), True)
+                    lt.save(s, text)
+                    out = song_payload(s)
+                    out["note"] = lt.link_report(s, text)
+                    return self._send(200, out)
                 if path == "/api/pc/import":
                     client = pc.Client()
                     a = client.get(f"/songs/{int(body['song_id'])}/arrangements/{int(body['id'])}")["data"]["attributes"]
@@ -1067,7 +1070,7 @@ function clipPanel(){const ta=$("textarea",{id:"cliptext",class:"cliptext",rows:
      if(S.text&&!confirm("Replace this song's lyrics with the pasted ones? Your edits will be lost."))return;
      const r=await fetch("api/import/text",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"clipboard",text:CLIP.text})});const j=await r.json();
      if(!r.ok){document.getElementById("clipn").textContent=j.error;return}
-     S=j;taps=null;pcList=null;CLIP=null;dirty=false;draw();document.getElementById("status").textContent="Imported from the clipboard"}},"Import")))}
+     const note=j.note;S=j;taps=null;pcList=null;CLIP=null;dirty=false;draw();document.getElementById("status").textContent=note?"Imported from the clipboard. "+note:"Imported from the clipboard"}},"Import")))}
 async function linkOpen(){LINK={busy:true};draw();try{const r=await fetch("api/link/options");LINK=await r.json();LINK.sel={}}catch(e){LINK={error:"Couldn't read the song's sets."}}draw()}
 function linkPanel(){const p=$("div",{class:"pcpanel"},$("div",{class:"shead"},$("b",{text:"Link a lyrics track to a ProPresenter file"}),
   $("small",{text:"for a finished set whose lyrics weren't picked up by themselves"}),
