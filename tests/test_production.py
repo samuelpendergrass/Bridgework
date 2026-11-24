@@ -437,3 +437,20 @@ def test_imported_lyrics_skip_parts_with_lyrics_turned_off():
     got = [(pc.time, pc.cue.text) for pc in song_lyrics.place(song, pl, v)]
     # the instrumental chorus has no cue; the last verse sings the chorus's words, as chosen
     assert got == [(8, "verse line"), (24, "chorus line"), (56, "chorus line")]
+
+
+def test_a_guide_cue_chosen_by_hand_or_none():
+    from stembridge import arrange, editor, song_import as si
+    secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Chorus", 24), si.Section("Bridge", 40),
+            si.Section("Ending", 56), si.Section("", 64)]
+    song = si.Song(Path("x"), "x", "C", 70.0, 4, [], secs, length=64)
+    seq = ["Verse 1", {"name": "Big Finish", "audio": 2}, {"name": "Big Finish", "audio": 2, "cue": 4},
+           {"name": "Outro bit", "audio": 3, "cue": -1}]
+    pl, _ = arrange.place(song, seq)
+    assert pl[2].guide is None and pl[3].guide == (56, 64) and pl[4].guide_off
+    guide = si.stem_regions("Guide", pl, 4)
+    assert all(r.dst_start < pl[4].dst_start for r in guide)          # nothing on the Guide under the last part
+    lay = editor.arrangement_layout(song, seq)["blocks"]
+    assert [(b["name"], b["guide_says"], b["guide_missing"]) for b in lay[1:]] == \
+        [("Verse 1", "Verse 1", False), ("Big Finish", "Chorus", True), ("Big Finish", "Ending", False),
+         ("Outro bit", None, False)]

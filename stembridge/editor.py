@@ -224,6 +224,8 @@ def clean_arrangements(items, imported: str = "") -> list:
                 f = x.get("fade")
                 if f == "all" or isinstance(f, int) and not isinstance(f, bool) and 0 < f <= 200:
                     item["fade"] = f                                 # the stems fade out at its end
+                if isinstance(x.get("cue"), int) and not isinstance(x.get("cue"), bool) and x["cue"] >= -1:
+                    item["cue"] = x["cue"]                           # the Guide cue chosen by hand (-1: none)
                 f = x.get("fadein")
                 if f in ("all", "pre") or isinstance(f, int) and not isinstance(f, bool) and 0 < f <= 200:
                     item["fadein"] = f                               # ... and in at its start (or a bar early)
@@ -241,13 +243,33 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
     if not [w for w in sequence if not si.is_count_in(arrange.item_parts(w)[0])]:
         return {"blocks": [], "cuts": 0, "beats": 0.0}
     placements, cuts = arrange.place(song, list(sequence))
-    index = {round(a, 6): i for i, (_, a, _) in enumerate(si.source_sections(song))}
+    secs = si.source_sections(song)
+    index = {round(a, 6): i for i, (_, a, _) in enumerate(secs)}
+    names = [n for n, _, _ in secs if not si.is_count_in(n)]
+
+    items = [w for w in sequence if not si.is_count_in(arrange.item_parts(w)[0])]
+
+    def has_cue(name: str) -> bool:      # the song has a section by that name, so its Guide says it
+        try:
+            arrange.candidates(name, names)
+            return True
+        except arrange.SectionNotFound:
+            return False
+
+    def says(p):                         # the section whose Guide cue plays before this part
+        if p.guide_off:
+            return None
+        k = index.get(round(p.guide[0] if p.guide else p.src_start, 6))
+        return secs[k][0] if k is not None else None
     blocks = [{"name": p.name, "index": index.get(round(p.src_start, 6)), "src_start": p.src_start,
                "src_end": p.src_end, "start": p.dst_start, "end": p.dst_end,
                "lyrics": (lambda v: -1 if v is None else v)(si.lyric_section(p, index)),
                "no_lyrics": p.lyric_src == -1,
                "guide": [p.guide[0], p.guide[1]] if p.guide else None,
-               "count_in": i == 0 and si.is_count_in(p.name)} for i, p in enumerate(placements)]
+               "guide_off": p.guide_off, "guide_says": says(p),
+               "guide_missing": not p.guide_off and w is not None and not has_cue(p.name) and arrange.item_cue(w) is None,
+               "count_in": i == 0 and si.is_count_in(p.name)}
+              for i, (p, w) in enumerate(zip(placements, [None] * (len(placements) - len(items)) + items))]
     return {"blocks": blocks, "cuts": cuts, "beats": placements[-1].dst_end if placements else 0.0}
 
 
@@ -907,7 +929,8 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .ablock .afade{position:absolute;right:0;top:0;bottom:0;pointer-events:none;background:linear-gradient(to bottom left,transparent 49%,rgba(0,0,0,.45) 51%)}
 .ablock .afadein{position:absolute;left:0;top:0;bottom:0;pointer-events:none;background:linear-gradient(to bottom right,transparent 49%,rgba(0,0,0,.45) 51%)}
 .ablock .afadein.pre{border-left:2px dotted rgba(255,255,255,.8)}
-.ablock small.aplays{opacity:1;font-weight:600}
+.ablock small.aplays{opacity:1;font-weight:600}.ablock small.gwarn{opacity:1;font-weight:700;color:#ffd27a}
+.arrtools label.gwarn{color:#ffd27a}
 .arrright{margin-left:auto;display:inline-flex;gap:8px}
 .pwrap{display:inline-flex;align-items:stretch}.pwrap .pplay{border-radius:6px 0 0 6px;padding:0 8px;font-size:11px;min-width:28px}.pwrap .pplay.on{background:#2f6b3a;border-color:#2f6b3a}
 .pwrap .pchip{border-top-left-radius:0;border-bottom-left-radius:0}
@@ -1776,7 +1799,7 @@ let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs
 let ap=null, apP=0, apBusy=false, apSel=0;
 const bn=x=>typeof x==="string"?x:x.name;
 const asObj=x=>typeof x==="string"?{name:x}:{...x};
-function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;return Object.keys(r).length>1?r:r.name}
+function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.cue!=null)r.cue=o.cue;return Object.keys(r).length>1?r:r.name}
 const selList=()=>[...bsel].sort((x,y)=>x-y);
 function setSel(list){bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
@@ -1846,6 +1869,8 @@ function dropOnto(t,d){const a=curArr();if(isRO(a))return;let src=null;
 function guideOwn(){const a=curArr();const l=selList().filter(i=>asObj(a.sequence[i]).audio!=null);return l.length?l.every(i=>asObj(a.sequence[i]).guide):null}
 function toggleGuide(){const a=curArr();const on=!guideOwn();selList().forEach(i=>{const o=asObj(a.sequence[i]);if(o.audio==null)return;if(on)o.guide=true;else delete o.guide;a.sequence[i]=tidyBlock(o)});markArr()}
 // fade a part's stems out at its end: 1 or 2 bars, or the whole part (Click and Guide never fade)
+function setCue(v){const a=curArr();const i=selList()[0];if(i==null)return;const o=asObj(a.sequence[i]);
+ if(v==null)delete o.cue;else o.cue=v;a.sequence[i]=tidyBlock(o);markArr()}
 function setFadeKey(k,v){const a=curArr();const i=selList()[0];if(i==null)return;const o=asObj(a.sequence[i]);
  if(v)o[k]=v;else delete o[k];a.sequence[i]=tidyBlock(o);markArr()}
 const fadeText=f=>f==="all"?"the whole part":f==="pre"?"a bar before it (pre-fade)":f+(f===1?" bar":" bars");
@@ -1871,7 +1896,7 @@ function apTime(){return ap?ap.p0+(AC.currentTime-ap.at)*S.bpm/60:apP}
 function apStop(reset){if(ap){const L=arrLayout;apP=Math.min(apTime(),L&&L.beats?L.beats:0);ap.srcs.forEach(x=>{try{x.stop()}catch(e){}});ap=null}if(reset)apP=0;apPaint()}
 // runs of the song played straight on; the Guide switches a bar early at every cut
 function apRegions(L,kind){const n=S.numerator||4,out=[];
- L.blocks.forEach(b=>{if(kind==="vocal"&&b.no_lyrics)return;let s0=b.src_start,s1=b.src_end;
+ L.blocks.forEach(b=>{if(kind==="vocal"&&b.no_lyrics)return;if(kind==="guide"&&b.guide_off)return;let s0=b.src_start,s1=b.src_end;
   if(kind==="guide"&&b.guide){s0=b.guide[0];s1=s0+Math.min(b.src_end-b.src_start,b.guide[1]-b.guide[0])}
   const l=out[out.length-1];
   if(l&&Math.abs(l.s1-s0)<1e-6&&Math.abs(l.d1-b.start)<1e-6){l.s1=s1;l.d1=b.start+(s1-s0)}else out.push({s0,s1,d0:b.start,d1:b.start+(s1-s0)})});
@@ -1971,6 +1996,12 @@ function drawArrange(m){arrInit();arrRelayout();
   main.append($("div",{class:"arrtools"},$("b",{text:l.length+" selected"}),
    $("button",{class:lyricsOff()?"":"on",title:lyricsOff()?"Lyrics are off here. Click to turn them back on.":"Lyrics are on. Click to turn them off here (and silence the vocal tracks), e.g. to make a chorus an instrumental.",onclick:toggleLyrics},"Lyrics"),
    one?$("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:130px",value:bn(a.sequence[l[0]]),title:"What this part is called in Live and AbleSet (e.g. Intro). Its Guide cue follows the name.",onchange:e=>setLabel(e.target.value)})):null,
+   one?(()=>{const o=asObj(a.sequence[l[0]]),b=body[l[0]]||{},cur=o.cue!=null?String(o.cue):"";
+    return $("label",{class:"lbl"+(b.guide_missing?" gwarn":""),title:"What the Guide calls out a bar before this part. Automatic uses the section its name matches, else the one its audio comes from."},"Guide cue ",
+     $("select",{class:"occ",onchange:e=>setCue(e.target.value===""?null:+e.target.value)},
+      $("option",{value:"",...(cur===""?{selected:""}:{}),text:"Auto ("+(b.guide_says||"?")+(b.guide_missing?", no “"+bn(a.sequence[l[0]])+"” cue":"")+")"}),
+      ...S.sections.filter(x=>x.name&&!/count/i.test(x.name)).map(x=>$("option",{value:String(x.index),...(cur===String(x.index)?{selected:""}:{}),text:x.name+" · bar "+x.bar})),
+      $("option",{value:"-1",...(cur==="-1"?{selected:""}:{}),text:"None (no Guide here)"})))})():null,
    one?fades("Fade in","fadein",[[1,"1 bar"],[2,"2 bars"],["all","Whole"],["pre","Pre-fade","Start a bar early with the song's audio before this section, fading in, so it's full on the downbeat (the part before loses its last bar)"]],
     "Fade the stems in at the start of this part (Click and Guide keep playing). Click a lit choice again to remove it."):null,
    one?fades("Fade out","fade",[[1,"1 bar"],[2,"2 bars"],["all","Whole"]],
@@ -2003,6 +2034,8 @@ function drawArrange(m){arrInit();arrRelayout();
    ondragstart:e=>{if(!bsel.has(i)){setSel([i]);el.classList.add("sel")}dragData={copy:e.altKey};e.dataTransfer.effectAllowed="copyMove";e.dataTransfer.setData("text/plain",n)},ondragend:()=>{dragData=null;clearDrop()}},
    $("span",{text:n}),$("small",{text:bars(i)+" bars"+(from?" · "+from:"")+(o.lyrics===-1?" · no lyrics":"")}),
    o.audio!=null&&srcSec&&srcSec.name!==n?$("small",{class:"aplays",text:"♪ plays "+srcSec.name}):null,
+   b&&b.guide_missing?$("small",{class:"gwarn",title:"The song's Guide has no “"+n+"” cue, so it calls out “"+b.guide_says+"”. Pick a Guide cue for this part.",text:"⚠ Guide: "+b.guide_says}):
+    b&&o.cue!=null?$("small",{class:"aplays",text:b.guide_off?"Guide: none":"Guide: "+b.guide_says}):null,
    o.fadein?$("div",{class:"afadein"+(o.fadein==="pre"?" pre":""),style:"width:"+(o.fadein==="pre"?12:Math.min(100,o.fadein==="all"?100:o.fadein/Math.max(1,bars(i))*100))+"%"}):null,
    o.fade?$("div",{class:"afade",style:"width:"+Math.min(100,o.fade==="all"?100:o.fade/Math.max(1,bars(i))*100)+"%"}):null,
    ...(ro?[]:[$("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();setSel([i]);seqRemoveSel()}},"×"),

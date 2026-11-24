@@ -332,6 +332,7 @@ class Placement:
     lyric_src: Optional[int] = None   # whose lyrics play here: None = the audio's own section, -1 = none, else a section index
     fade: float = 0.0   # beats the stems fade out over at the end of this part (0 = none); Click and Guide never fade
     fade_in: float = 0.0   # beats the stems fade in over at its start
+    guide_off: bool = False   # no Guide cue under this part (chosen by hand)
     pre: float = 0.0    # a pre-fade: the stems start this many beats early (the song's audio before the section),
                         # fading in so they're full on the part's downbeat; they replace the end of what came before
 
@@ -417,7 +418,7 @@ def stem_regions(name: str, placements: List[Placement], bar: float) -> List[Pla
     switches a bar early at every cut; vocal tracks stay silent under parts with lyrics turned off."""
     if re.search(r"guide", name, re.I):
         own = [Placement(p.name, p.guide[0], p.guide[0] + min(p.src_end - p.src_start, p.guide[1] - p.guide[0]),
-                         p.dst_start, p.tail) if p.guide else unfaded(p) for p in placements]
+                         p.dst_start, p.tail) if p.guide else unfaded(p) for p in placements if not p.guide_off]
         return guide_regions(audio_regions(own), bar)
     if re.search(r"click", name, re.I):
         return audio_regions([unfaded(p) for p in placements])          # the click never fades
