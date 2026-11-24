@@ -1435,7 +1435,7 @@ async function play(fromBeats,clickTo){stop();const my=++playGen;starting=true;r
  const off=Math.max(0,fromBeats*60/S.bpm);const at=AC.currentTime+0.08;
  if(clickTo!=null)countIn(at,fromBeats,clickTo);
  const bufs=[];if(mix&&mixKey)bufs.push([mix,off]);
- chosen.filter(f=>f.startsWith("ref:")).forEach(f=>bufs.push([refBuf[f],off+refOff()]));
+ chosen.filter(f=>f.startsWith("ref:")).forEach(f=>bufs.push([refBuf[f],off+refEff()]));
  const srcs=bufs.map(([b,o])=>{const s=AC.createBufferSource();s.buffer=b;s.connect(out);if(o>=0)s.start(at,o);else s.start(at-o,0);return s});
  playing={srcs,at,offset:off};
  // when the audio runs out by itself (end of the song), stop for real so Play doesn't stay green
@@ -1588,7 +1588,7 @@ function slideBar(b){const [a,z,sec,end]=barSpan(b),n=S.numerator||4,W=z-a,pc=x=
  const box=$("div",{class:"slidebar","data-b":b.name,"data-z":z,title:"Click to move the playhead here"});
  if(sec.start>a)box.append($("div",{class:"lead",style:`width:${pc(sec.start)}%`}));
  const rc=refChoice();if(rc.file){const cv=$("canvas",{width:1200,height:46,class:"wave"});box.append(cv);
-  getBuf("ref:"+rc.file).then(buf=>drawLane(cv,buf,rc.offset||0,a*60/S.bpm,z*60/S.bpm,"rgba(224,168,79,.55)",false)).catch(()=>{})}
+  getBuf("ref:"+rc.file).then(buf=>drawLane(cv,buf,refEff(),a*60/S.bpm,z*60/S.bpm,"rgba(224,168,79,.55)",false)).catch(()=>{})}
  for(let t=Math.ceil(a/n)*n;t<z-0.01;t+=n)box.append($("div",{class:"bl"+(t===sec.start?" down":""),style:`left:${pc(t)}%`},$("span",{text:String(Math.round(t/n)+1)})));
  S.sections.forEach(x=>{if(x.start>=a-1e-6&&x.start<z-1e-6)box.append($("div",{class:"sname",style:`left:${pc(x.start)}%`},x.name))});
  if(end>baseEnd(b)+1e-6)box.append($("div",{class:"ext",style:`left:${pc(baseEnd(b))}%;width:${pc(end)-pc(baseEnd(b))}%;${stripes(secColor(b.name))};opacity:.45`}));
@@ -1837,9 +1837,28 @@ function stemTick(){const ph=document.querySelectorAll(".playhead"),b=stemTime()
 function refChoice(){return S.settings.reference||{}}
 const IN_SET=/\.(wav|aiff?)$/i;
 let lastBuild=null, refZoom="start", bufP={};
+let rawP={};
+function rawBuf(f){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
+ if(!rawP[f])rawP[f]=decode(f).catch(e=>{delete rawP[f];throw e});return rawP[f]}
 function getBuf(f){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
- if(!bufP[f])bufP[f]=decode(f).then(b=>soloBuf[f]=b,e=>{delete bufP[f];throw e});   // a failure can be tried again later
+ if(!bufP[f])bufP[f]=(f.startsWith("ref:")?rawBuf(f).then(conform):decode(f)).then(b=>soloBuf[f]=b,e=>{delete bufP[f];throw e});   // a failure can be tried again later
  return bufP[f]}
+// ---- reference alignment: marks = [[song beat, seconds in your file], ...]
+function refMarks(){const m=(refChoice().marks||[]).filter(x=>Array.isArray(x)&&x.length===2).map(x=>[+x[0],+x[1]]);m.sort((a,b)=>a[0]-b[0]);return m}
+function marksOk(m){for(let i=1;i<m.length;i++)if(!(m[i][0]>m[i-1][0]&&m[i][1]>m[i-1][1]))return false;return true}
+// seconds in the file at a song beat (same rule as the build: one tempo, or the line through the marks)
+function refAt(beat,m,off){m=m||refMarks();const spb=60/S.bpm;if(!m.length)return (off==null?(refChoice().offset||0):off)+beat*spb;
+ if(m.length===1)return m[0][1]+(beat-m[0][0])*spb;
+ let i=1;while(i<m.length-1&&beat>m[i][0])i++;const a=m[i-1],b=m[i];return a[1]+(beat-a[0])*(b[1]-a[1])/(b[0]-a[0])}
+function refEff(){const r=refChoice();return r.file&&refMarks().length>=2?0:refOff()}      // offset of the buffers getBuf gives
+function dropRefBufs(){const r=refChoice();if(!r.file)return;const f="ref:"+r.file;delete bufP[f];delete soloBuf[f];delete refBuf[f]}
+async function conform(b){const m=refMarks();if(m.length<2)return b;
+ const L=S.length*60/S.bpm,spb=60/S.bpm,pts=[...new Set([0,S.length,...m.map(x=>x[0])])].sort((a,c)=>a-c);
+ const oc=new OfflineAudioContext(b.numberOfChannels,Math.max(1,Math.ceil(L*b.sampleRate)),b.sampleRate);
+ for(let i=0;i+1<pts.length;i++){const t0=pts[i]*spb,t1=pts[i+1]*spb,s0=refAt(pts[i],m),s1=refAt(pts[i+1],m);
+  if(!(t1>t0)||!(s1>s0)||s1<=0||s0>=b.duration)continue;const rate=(s1-s0)/(t1-t0),from=Math.max(0,s0),lead=(from-s0)/rate;
+  const src=oc.createBufferSource();src.buffer=b;src.playbackRate.value=rate;src.connect(oc.destination);src.start(t0+lead,from);src.stop(t1)}
+ return oc.startRendering()}
 function guideStem(){return S.stems.find(s=>!s.reference&&/guide/i.test(s.name))}
 function refLabel(){return (refChoice().name||"Reference").trim()||"Reference"}
 // the span (seconds of song time) the reference lanes show
@@ -1855,8 +1874,8 @@ function drawLane(cv,buf,off,t0,t1,color,bars){const c=cv.getContext("2d"),w=cv.
 function drawRefCanvases(){const rc=refChoice();if(!rc.file)return;const g=guideStem(),[t0,t1]=laneSpan();
  document.querySelectorAll("canvas[data-lane]").forEach(cv=>{const k=cv.dataset.lane;
   if(k==="guide"&&g)getBuf(g.file).then(b=>drawLane(cv,b,0,t0,t1,"#6f7c91",true)).catch(()=>{});
-  if(k==="ref")getBuf("ref:"+rc.file).then(b=>{drawLane(cv,b,rc.offset||0,t0,t1,"#e0a84f",true);refInfo(b)}).catch(e=>{const i=document.getElementById("refinfo");if(i)i.textContent=e.message});
-  if(k==="row")getBuf("ref:"+rc.file).then(b=>drawLane(cv,b,rc.offset||0,0,S.length*60/S.bpm,solo==="refonly"?"#e0a84f":(rc.aux?"#6f7c91":"#4a505c"),false)).catch(()=>{})})}
+  if(k==="ref")getBuf("ref:"+rc.file).then(b=>{drawLane(cv,b,refEff(),t0,t1,"#e0a84f",true);refInfo(b)}).catch(e=>{const i=document.getElementById("refinfo");if(i)i.textContent=e.message});
+  if(k==="row")getBuf("ref:"+rc.file).then(b=>drawLane(cv,b,refEff(),0,S.length*60/S.bpm,solo==="refonly"?"#e0a84f":(rc.aux?"#6f7c91":"#4a505c"),false)).catch(()=>{})})}
 // ---- key of the reference -------------------------------------------------
 const KEYNAMES=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
 const KEYIDX={C:0,"C#":1,Db:1,D:2,"D#":3,Eb:3,E:4,F:5,"F#":6,Gb:6,G:7,"G#":8,Ab:8,A:9,"A#":10,Bb:10,B:11,Cb:11};
@@ -1895,11 +1914,16 @@ async function guessKey(force){const rc=refChoice();if(!rc.file)return;
  catch(e){keyGuess[f]=null}showKeyGuess()}
 function refInfo(b){const i=document.getElementById("refinfo");if(!i)return;const rc=refChoice(),ext=(rc.file.split(".").pop()||"").toUpperCase(),t=Math.round(b.duration);
  i.textContent=ext+" · "+Math.floor(t/60)+":"+String(t%60).padStart(2,"0")}
-function setRef(patch,redraw){S.settings.reference={...refChoice(),...patch};markSettings();
- if(redraw)drawStems();else{const o=document.getElementById("refoff");if(o)o.value=refChoice().offset||0;
+function setRef(patch,redraw){const old=refChoice();let nx={...old,...patch};
+ if("offset" in patch&&!("marks" in patch)&&(old.marks||[]).length){const d=(patch.offset||0)-refAt(0);nx.marks=refMarks().map(x=>[x[0],Math.round((x[1]+d)*1000)/1000])}
+ if(nx.marks&&!nx.marks.length)delete nx.marks;
+ if("marks" in patch||"offset" in patch)nx.offset=Math.round(refAt(0,(nx.marks||[]).map(x=>[+x[0],+x[1]]).sort((a,b)=>a[0]-b[0]),nx.offset)*1000)/1000;
+ S.settings.reference=nx;if("marks" in patch||("offset" in patch&&(nx.marks||[]).length>=2)){dropRefBufs();redraw=true}markSettings();
+ if(redraw)drawStems();else{const o=document.getElementById("refoff");if(o)o.value=offBars();
   const t=document.getElementById("offtext");if(t)t.textContent=offText();drawRefRow();drawRefCanvases();
   if(soloPlay&&(solo==="ref"||solo==="refonly")){const args=soloArgs();stopSolo();playStems(...args)}}}
-function offText(){const o=refChoice().offset||0;return o?(o>0?"Your file's music starts "+o.toFixed(3)+" s in":"Your file starts "+(-o).toFixed(3)+" s into the song"):"Lined up at the start of the file"}
+function offBars(){const o=refAt(0);return Math.round(o*S.bpm/60/(S.numerator||4)*100)/100}
+function offText(){const b=offBars(),n=Math.abs(b),w=n+(n===1?" bar":" bars");return b>0?"Song starts "+w+" into your file":b<0?"Your file starts "+w+" into the song":"Song starts at the start of your file"}
 async function uploadRef(file){if(!file)return;const st=document.getElementById("status");
  if(!/\.(wav|aiff?|mp3|m4a)$/i.test(file.name)){alert(file.name+" isn't a .wav, .aif or .mp3 file");return}
  const old=refChoice().file;if(old&&!confirm(`Replace the reference with ${file.name}?\n\nA song has one reference track. `+(old.startsWith("StemBridge/Reference/")?`${old.split("/").pop()} goes to the Trash.`:`${old.split("/").pop()} stays in the song's folder but isn't used any more.`)))return;
@@ -1918,6 +1942,60 @@ async function deleteRef(f){const name=f.split("/").pop();
  const r=await fetch("api/reference/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({file:f})});const j=await r.json();
  if(!r.ok){alert(j.error);return}delete bufP["ref:"+f];delete soloBuf["ref:"+f];delete keyGuess[f];S=j.song;drawStems();
  const st=document.getElementById("status");if(st)st.textContent=j.message}
+// ---- Line up by listening: the whole file, a playhead, and marks that pin song positions to it
+let al={open:false,src:null,from:0,t0:0,tick:null,pos:0,buf:null,target:"0"};
+function alStop(){if(al.src){try{al.src.stop()}catch(e){}al.src=null}if(al.tick){clearInterval(al.tick);al.tick=null}}
+function alNow(){return al.src?al.from+(AC.currentTime-al.t0):al.pos}
+function alSeek(t){const was=!!al.src;alStop();al.pos=Math.max(0,Math.min(al.buf?al.buf.duration:0,t));if(was)alPlay();alShow()}
+function alPlay(){if(!al.buf)return;if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();
+ alStop();const s=AC.createBufferSource();s.buffer=al.buf;s.connect(AC.destination);al.from=al.pos;al.t0=AC.currentTime;s.start(0,al.pos);
+ s.onended=()=>{if(al.src===s){al.pos=al.buf.duration;alStop();alShow()}};al.src=s;al.tick=setInterval(alShow,60);alShow()}
+function alShow(){const t=alNow(),ph=document.getElementById("alph"),tx=document.getElementById("altime"),pb=document.getElementById("alplay");
+ if(ph&&al.buf)ph.style.left=(t/al.buf.duration*100)+"%";if(tx)tx.textContent=fmtT(t);if(pb)pb.textContent=al.src?"❚❚ Pause":"▶ Play"}
+function fmtT(t){const m=Math.floor(t/60);return m+":"+(t-m*60).toFixed(2).padStart(5,"0")}
+function alTargets(){const secs=(S.sections||[]).map((x,i)=>[String(x.start),(x.name||("Section "+(i+1)))+" · bar "+(Math.round(x.start/(S.numerator||4)*100)/100+1)]);
+ return [["0","Song start"],...secs.filter(x=>x[0]!=="0"),[String(S.length),"End of the song"]]}
+function alLabel(beat){const t=alTargets().find(x=>Math.abs(+x[0]-beat)<1e-6);return t?t[1]:"Beat "+beat}
+function alMsg(t){const e=document.getElementById("almsg");if(e)e.textContent=t||""}
+function alMark(){const beat=+al.target,sec=Math.round(alNow()*1000)/1000;
+ const m=refMarks().filter(x=>Math.abs(x[0]-beat)>1e-6);m.push([beat,sec]);m.sort((a,b)=>a[0]-b[0]);
+ if(!marksOk(m)){alMsg("That mark would run the song backwards in your file. Marks have to go forward in both the song and the file.");return}
+ setRef({marks:m},true)}
+function alTempo(m){if(m.length<2)return "";const a=m[0],b=m[m.length-1],bpm=(b[0]-a[0])/(b[1]-a[1])*60,r=bpm/S.bpm;
+ return "Your file runs at about "+bpm.toFixed(1)+" BPM; the song is "+S.bpm+". "+(Math.abs(r-1)<0.005?"They match.":"Live stretches it by "+((r-1)*100).toFixed(1)+"% to keep it on the grid.")}
+function alignPanel(){const rc=refChoice(),m=refMarks(),box=$("div",{class:"card",style:"margin:0 14px 14px;padding:10px 12px"});
+ box.append($("div",{class:"row"},$("b",{text:"Line up by listening"}),$("span",{class:"lbl",text:"For a recording that's longer, a different tempo, or drifts. Play it, then mark where parts of the song happen."}),$("span",{style:"flex:1"}),
+  $("button",{onclick:()=>{al.open=!al.open;if(!al.open)alStop();drawStems()}},al.open?"Hide":m.length?"Show ("+m.length+" mark"+(m.length>1?"s":"")+")":"Open")));
+ if(!al.open)return box;
+ const wrap=$("div",{style:"position:relative;margin:8px 0;cursor:pointer"}),cv=$("canvas",{width:1400,height:64,class:"wave",style:"width:100%;display:block"}),
+  ph=$("div",{id:"alph",style:"position:absolute;top:0;bottom:0;width:2px;background:#fff;left:0;pointer-events:none"});wrap.append(cv,ph);
+ wrap.onclick=e=>{const r=cv.getBoundingClientRect();if(al.buf)alSeek((e.clientX-r.left)/r.width*al.buf.duration)};
+ box.append(wrap,$("div",{class:"row",id:"alrow"},$("span",{class:"lbl",text:"Loading the whole file…"})));
+ rawBuf("ref:"+rc.file).then(b=>{al.buf=b;drawLane(cv,b,0,0,b.duration,"#e0a84f",false);
+  m.forEach(x=>{const d=$("div",{style:"position:absolute;top:0;bottom:0;width:2px;background:#4aa3ff;pointer-events:none;left:"+(x[1]/b.duration*100)+"%",title:alLabel(x[0])});wrap.append(d)});
+  const tg=$("select",{class:"aux",style:"width:auto",onchange:e=>{al.target=e.target.value}},...alTargets().map(([v,l])=>{const o=$("option",{value:v,text:l});if(v===al.target)o.selected=true;return o}));
+  const row=document.getElementById("alrow");if(!row)return;row.textContent="";
+  row.append($("button",{id:"alplay",onclick:()=>al.src?(al.pos=alNow(),alStop(),alShow()):alPlay()},"▶ Play"),$("span",{class:"lbl",id:"altime",text:fmtT(al.pos)}),
+   $("button",{onclick:()=>alSeek(alNow()-5)},"−5 s"),$("button",{onclick:()=>alSeek(alNow()+5)},"+5 s"),$("span",{style:"flex:1"}),
+   $("span",{class:"lbl",text:"This is where"}),tg,$("button",{class:"primary",onclick:alMark},"Mark here"));alShow()}).catch(e=>{const r=document.getElementById("alrow");if(r)r.textContent=e.message});
+ box.append($("div",{class:"lbl",id:"almsg",style:"color:var(--warn,#e0a84f)"}));
+ if(m.length){const tb=$("div",{style:"display:grid;grid-template-columns:1fr auto auto auto;gap:4px 12px;align-items:center;margin-top:6px"});
+  m.forEach((x,i)=>tb.append($("span",{text:alLabel(x[0])}),$("span",{class:"lbl",text:fmtT(x[1])+" in your file"}),
+   $("button",{title:"Play from here",onclick:()=>{al.pos=Math.max(0,x[1]-1);alPlay()}},"▶"),
+   $("button",{title:"Remove this mark",onclick:()=>setRef({marks:m.filter((_,k)=>k!==i)},true)},"✕")));
+  box.append(tb,$("div",{class:"row",style:"margin-top:6px"},$("span",{class:"lbl",text:alTempo(m)||(m.length===1?"One mark sets the start; add a second to fit the tempo.":"")}),$("span",{style:"flex:1"}),
+   $("button",{onclick:()=>setRef({marks:[]},true)},"Clear marks")))}
+ else box.append($("div",{class:"lbl",style:"margin-top:6px",text:"Mark the song start first. A second mark later (such as the end) fits the tempo; add one per section to follow a band that speeds up and slows down."}));
+ return box}
+async function convertRef(f){const b=document.getElementById("convertref"),m=document.getElementById("convertmsg");
+ if(b)b.disabled=true;if(m)m.textContent="Converting…";
+ if(soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
+ try{if(settingsDirty)await saveSettings();
+  const r=await fetch("api/reference/convert",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({file:f})});const j=await r.json();
+  if(!r.ok){alert(j.error);if(b)b.disabled=false;if(m)m.textContent="Couldn't convert it";return}
+  delete bufP["ref:"+f];delete soloBuf["ref:"+f];delete refBuf["ref:"+f];delete keyGuess[f];S=j.song;drawStems();
+  const st=document.getElementById("status");if(st)st.textContent=j.message}
+ catch(e){alert(e.message);if(b)b.disabled=false;if(m)m.textContent="Couldn't convert it"}}
 function refAuxSelect(){const rc=refChoice();const sel=$("select",{class:"aux"+(rc.aux?"":" off"),onchange:e=>setRef({aux:e.target.value||null},true)},
  $("option",{value:"",text:"Not routed"}),...S.auxes.map((a,i)=>{const o=$("option",{value:a,text:(i+1)+" · "+a});if(a===rc.aux)o.selected=true;return o}));return sel}
 function laneBox(kind){const [t0,t1]=laneSpan(),L=S.length||1,spb=60/S.bpm;const box=$("div",{class:"wavebox lane"},$("canvas",{width:1000,height:36,class:"wave","data-lane":kind}),
@@ -1944,12 +2022,12 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
   left.append($("div",{class:"lanes"},$("span",{class:"lbl",text:g?"Guide":"(no Guide stem)"}),laneBox("guide"),$("span",{class:"lbl",text:"Your file"}),laneBox("ref"),
    $("span",{}),$("div",{class:"row"},$("div",{class:"seg small"},...[["start","Start (12 bars)"],["whole","Whole song"]].map(([k,l])=>$("button",{class:refZoom===k?"on":"",onclick:()=>{refZoom=k;drawStems()}},l))),
     $("span",{class:"lbl",id:"offtext",text:offText()}))));
-  const off=$("input",{type:"number",step:"0.001",class:"num",id:"refoff",value:rc.offset||0,onchange:e=>setRef({offset:parseFloat(e.target.value)||0})});
-  const nud=d=>$("button",{onclick:()=>setRef({offset:Math.round(((refChoice().offset||0)+d)*1000)/1000})},(d>0?"+":"−")+Math.abs(d));
+  const off=$("input",{type:"number",step:"0.25",class:"num",id:"refoff",value:offBars(),onchange:e=>setRef({offset:(parseFloat(e.target.value)||0)*(S.numerator||4)*60/S.bpm})});
+  const nud=d=>$("button",{onclick:()=>setRef({offset:Math.round((refAt(0)+d)*1000)/1000})},(d>0?"+":"−")+Math.abs(d));
   const listen=$("button",{class:"solo-ref",onclick:()=>{if(soloPlay&&solo==="ref"){stopSolo();solo=null;updateSoloButtons();return}
     solo="ref";playStems(...soloArgs())}},soloPlay&&solo==="ref"?"❚❚ Stop":"▶ Listen with the Guide");
-  left.append($("div",{class:"row"},$("span",{class:"lbl",text:"Start offset (s)"}),off,nud(-0.1),nud(-0.01),nud(0.01),nud(0.1),listen),
-   $("div",{class:"lbl",text:"Nudge until the two sound like one recording. + means the music starts later in your file."}));
+  left.append($("div",{class:"row"},$("span",{class:"lbl",text:"Song starts at bar"}),off,$("span",{class:"lbl",text:"of your file · nudge (s)"}),nud(-0.1),nud(-0.01),nud(0.01),nud(0.1),listen),
+   $("div",{class:"lbl",text:"Set the bar, then nudge until the two sound like one recording. Use Line up by listening below if you can't tell where the song starts."}));
   const name=$("input",{class:"txt",value:refLabel(),onchange:e=>setRef({name:e.target.value.trim()||"Reference"},true)});
   const can=IN_SET.test(rc.file);const cb=$("input",{type:"checkbox"});cb.checked=can&&rc.in_set!==false;cb.disabled=!can;cb.onchange=()=>setRef({in_set:cb.checked});
   const kopts=(S.key&&isMinor(S.key))?KEYNAMES.map(k=>k+"m"):KEYNAMES;
@@ -1959,8 +2037,11 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
    $("label",{class:"lbl",text:"Key"}),$("div",{class:"row nowrap"},ksel,$("button",{onclick:()=>guessKey(true),title:"Listen to the file and pick its key"},"Detect"),$("span",{class:"lbl",id:"keyguess"})),
    $("span",{}),$("span",{class:"lbl",id:"keytext",text:keyText()}),
    $("label",{class:"lbl",text:"Live set"}),$("label",{class:"row nowrap"},cb,$("span",{text:"Add it to the song's set"})),
-   $("span",{}),$("span",{class:"lbl"+(can?"":" warn"),text:can?"Lined up with the stems, in the StemBridge group":"MP3 and M4A are for listening and tapping only. Add a WAV or AIFF to put it in the set."}))}
- card.append($("div",{class:"refbody"},left,right));return card}
+   $("span",{}),can?$("span",{class:"lbl",text:"Lined up with the stems, in the StemBridge group"}):
+    $("div",{class:"row nowrap"},$("button",{id:"convertref",title:"Make a WAV copy of this file and use that, so it can go in the set",onclick:()=>convertRef(rc.file)},"Convert to WAV"),
+     $("span",{class:"lbl",id:"convertmsg",text:"MP3 and M4A can't go in the set as they are"})))}
+ card.append($("div",{class:"refbody"},left,right));if(has)card.append(alignPanel());return card}
+ 
 function refRowText(){const rc=refChoice(),o=rc.offset||0,n=rc.key&&S.key?steps(rc.key,S.key):0;
  return "your reference · "+(o?(o>0?"+":"")+o.toFixed(3)+" s":"no offset")+(rc.key?" · in "+rc.key+(n?` (${n>0?"+":""}${n})`:""):"")+(IN_SET.test(rc.file)&&rc.in_set!==false?"":" · not in the set")}
 function drawRefRow(){const e=document.getElementById("reflbl");if(e)e.textContent=refRowText()}
@@ -2001,7 +2082,7 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
   if(M&&mixTrack(s.name).on===false)grid.lastChild.classList.add("mixoff");
   loadPeaks(s,cv)});
  const rc=refChoice();
- if(rc.file){const cv=$("canvas",{width:800,height:36,class:"wave","data-lane":"row"});const o=rc.offset||0;
+ if(rc.file){const cv=$("canvas",{width:800,height:36,class:"wave","data-lane":"row"});const o=refEff();
   grid.append($("div",{class:"rrow refrow"+(solo==="refonly"?" soloed":""),"data-f":"refonly"},
    $("div",{},$("div",{class:"sname",text:refLabel()}),$("div",{class:"lbl",id:"reflbl",text:refRowText()})),
    refAuxSelect(),soloBtn("refonly"),M?$("span",{class:"lbl",text:"—",title:"The reference isn't part of mixes"}):null,seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})))))}
@@ -2085,8 +2166,8 @@ function updateSoloButtons(){document.querySelectorAll("button.solo").forEach(b=
  document.querySelectorAll(".rrow[data-f]").forEach(r=>r.classList.toggle("soloed",r.dataset.f===solo))}
 function seek(beats){const n=S.numerator||4;beats=Math.round(beats/n)*n;     // land on a downbeat
  if(soloPlay){const args=soloArgs();stopSolo();scrubBeats=beats;playStems(...args)}else{scrubBeats=beats;stemTick()}}
-function soloArgs(){const rc=refChoice(),g=guideStem();if(solo==="ref")return [["ref:"+rc.file,...(g?[g.file]:[])],[rc.offset||0,0]];
- if(solo==="refonly")return [["ref:"+rc.file],[rc.offset||0]];return [[solo],[0]]}
+function soloArgs(){const rc=refChoice(),g=guideStem();if(solo==="ref")return [["ref:"+rc.file,...(g?[g.file]:[])],[refEff(),0]];
+ if(solo==="refonly")return [["ref:"+rc.file],[refEff()]];return [[solo],[0]]}
 // ---- Arrangements: section orders kept with the song, built like Planning Center's ----
 // A block is a section name, or {name, audio, lyrics}: audio = a song section chosen by hand, lyrics = a section index,
 // -1 for none, missing = the lyrics that go with the audio.
@@ -2202,7 +2283,7 @@ function apRegions(L,kind){const n=S.numerator||4,out=[];
 // the files the arrangement plays (the reference mix if there is one, else the stems) and where each starts
 function apFiles(sep){const rc=refChoice();let files=defaultStems();
  if(sep){const st=S.stems.filter(x=>!x.reference).map(x=>x.file);if(st.length)files=st}     // vocals can only be left out of the separate stems
- let offs=files.map(f=>f.startsWith("ref:")?(rc.offset||0):0);const g=guideStem();
+ let offs=files.map(f=>f.startsWith("ref:")?refEff():0);const g=guideStem();
  if(files.some(f=>f.startsWith("ref:"))&&g&&!files.includes(g.file)){files=[...files,g.file];offs=[...offs,0]}
  return {files,offs,g}}
 // load them, saying which one is loading ("Keys · 2 of 9")
@@ -2441,7 +2522,7 @@ async function ctStart(from,opts={}){ctStop(true);const my=++playGen;if(!chosen)
  const at=AC.currentTime+0.12,off=from*spb,srcs=[];
  if(opts.countTo!=null)countIn(at,from,opts.countTo);
  if(mix){const s=AC.createBufferSource();s.buffer=mix;s.connect(out);s.start(at,Math.max(0,off));srcs.push(s)}
- chosen.filter(f=>f.startsWith("ref:")).forEach(f=>{const b=refBuf[f];if(!b)return;const o=off+refOff();const s=AC.createBufferSource();s.buffer=b;s.connect(out);if(o>=0)s.start(at,o);else s.start(at-o,0);srcs.push(s)});
+ chosen.filter(f=>f.startsWith("ref:")).forEach(f=>{const b=refBuf[f];if(!b)return;const o=off+refEff();const s=AC.createBufferSource();s.buffer=b;s.connect(out);if(o>=0)s.start(at,o);else s.start(at-o,0);srcs.push(s)});
  for(const t of S.custom.tracks){if(ctMute[t.id]||opts.except===t.id)continue;
   for(const r of ctRegions(t)){const b=bufs[r.tk.file];if(!b)continue;const end=r.dst+r.len;if(end<=from)continue;
    const skip=Math.max(0,from-r.dst),when=at+Math.max(0,r.dst-from)*spb,fileOff=(r.src+skip-r.tk.start)*spb,dur=(r.len-skip)*spb;
