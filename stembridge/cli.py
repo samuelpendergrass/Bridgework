@@ -442,7 +442,7 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
 def cmd_pc_build_service(args: argparse.Namespace) -> None:
     client = pc.Client()
     st_name, plan = pc.plan_info(client, args.service_type, args.plan)
-    items = [service.PlanItem(i.kind, i.title, i.arrangement, i.key, i.sequence)
+    items = [service.PlanItem(i.kind, i.title, i.arrangement, i.key, i.sequence, seconds=float(i.length or 0))
              for i in pc.plan_items(client, args.service_type, args.plan)]
     library = Path(args.library)
     services = Path(args.services) if args.services else library.parent / "Services"

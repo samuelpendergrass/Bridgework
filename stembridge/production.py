@@ -409,7 +409,25 @@ def video_tracks(settings: dict, tinfo: dict) -> List[dict]:
     out = _track_list(settings.get("video_tracks"), tinfo["videos"])
     got = settings.get("video_tracks") if isinstance(settings.get("video_tracks"), list) else []
     pitch = {str(v.get("name") or "").strip(): bool(v.get("pitch")) for v in got if isinstance(v, dict)}
-    return [dict(v, pitch=pitch.get(v["name"], False)) for v in out]
+    length = {str(v.get("name") or "").strip(): clean_clock(v.get("length")) for v in got if isinstance(v, dict)}
+    return [dict(v, pitch=pitch.get(v["name"], False), length=length.get(v["name"])) for v in out]
+
+
+def clean_clock(raw) -> Optional[int]:
+    """A length typed as "15:00", "15:30" or seconds -> whole seconds (None = not set)."""
+    if raw is None or raw == "":
+        return None
+    try:
+        if isinstance(raw, str) and ":" in raw:
+            parts = [float(x) for x in raw.strip().split(":")]
+            secs = sum(p * 60 ** (len(parts) - 1 - i) for i, p in enumerate(parts))
+        else:
+            secs = float(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f"{raw!r} isn't a length. Use minutes:seconds, like 15:00.")
+    if not 1 <= secs <= 6 * 3600:
+        raise ValueError("A countdown length must be between 0:01 and 6 hours.")
+    return int(round(secs))
 
 
 def trigger_tracks(settings: dict, tinfo: dict) -> List[dict]:
@@ -604,7 +622,7 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
     prod = (state or {}).get("production") or {}
     vp = prod.get("video_pitch") if isinstance(prod.get("video_pitch"), dict) else {}
     vids = [dict(v, file=chosen(prod.get("videos"), v["name"], v["file"]) or None,
-                 pitch=bool(vp[v["name"]]) if v["name"] in vp else bool(v.get("pitch")),
+                 pitch=bool(vp[v["name"]]) if v["name"] in vp else bool(v.get("pitch")), length=v.get("length"),
                  fade=bool((prod.get("video_fade") or {}).get(v["name"])) if isinstance(prod.get("video_fade"), dict) else False)
             for v in video_tracks(settings, tinfo)]
     trigs = [dict(t, file=chosen(prod.get("trigger_files"), t["name"], t["file"]) or None)
@@ -645,7 +663,7 @@ def countdown_id(chosen: str, pairs) -> Optional[str]:
 
 # ---- the countdown's key, and leading it into the first song ---------------------------------------
 
-OPENING_DEFAULT = {"mode": "straight", "hold": 180, "overlap": 8, "pitch": 2}   # seconds, bars, semitones
+OPENING_DEFAULT = {"mode": "straight", "hold": 180, "pitch": 2}   # seconds, semitones
 OPENING_MODES = ("straight", "hold", "none")
 
 
@@ -657,12 +675,10 @@ def opening_for(settings: dict, prod: dict = None) -> dict:
             continue
         if src.get("mode") in OPENING_MODES:
             out["mode"] = src["mode"]
-        for k, lo, hi in (("hold", 10, 1800), ("overlap", 0, 64), ("pitch", 0, 6)):
+        for k, lo, hi in (("hold", 10, 1800), ("pitch", 0, 6)):
             try:
                 if src.get(k) is not None and src.get(k) != "":
-                    out[k] = max(lo, min(hi, float(src[k])))
-                    if k != "overlap":
-                        out[k] = int(round(out[k]))
+                    out[k] = int(round(max(lo, min(hi, float(src[k])))))
             except (TypeError, ValueError):
                 pass
     return out
@@ -676,7 +692,7 @@ def clean_opening(raw) -> dict:
         if raw["mode"] not in OPENING_MODES:
             raise ValueError("Pick how the countdown leads into the first song.")
         out["mode"] = raw["mode"]
-    for k, lo, hi, what in (("hold", 10, 1800, "The pad's length (seconds)"), ("overlap", 0, 64, "The overlap (bars)"),
+    for k, lo, hi, what in (("hold", 10, 1800, "The pad's length (seconds)"),
                             ("pitch", 0, 6, "The most the countdown is pitched (semitones)")):
         if raw.get(k) is None or raw.get(k) == "":
             continue
@@ -686,7 +702,7 @@ def clean_opening(raw) -> dict:
             raise ValueError(f"{what} must be a number.")
         if not lo <= v <= hi:
             raise ValueError(f"{what} must be between {lo} and {hi}.")
-        out[k] = v if k == "overlap" else int(round(v))
+        out[k] = int(round(v))
     return out
 
 
@@ -834,9 +850,18 @@ def opening_info(plan, segs) -> Optional[dict]:
     # blend with. A video left unpitched is none of the pad's business.
     ref = next((fl for fl in files if fl["pitch"] and fl["key"]), None)
     kc = bool(ref and ref["steps"] and ref["steps"] != ref["applied"])
+    # Planning Center's countdown length (or the one set on the video) is when the clock reads zero; whatever
+    # the file plays after that is its tail, and the pad comes in under it. The longest file sets the item's length.
+    overlap = 0.0
+    timed = [(media_seconds(Path(plan.config) / VIDEOS / v["file"]) or 0, v) for v in plan.videos if v.get("file")]
+    if timed and first.song:
+        _, lv = max(timed, key=lambda x: x[0])
+        cd_len = lv.get("length") or getattr(cd.item, "seconds", 0) or 0
+        if cd_len:
+            overlap = max(0.0, min(64.0, round(((cd.end - cd.start) - cd_len * first.song.bpm / 60) / 4 * 8) / 8))
     pad = None
     if op.get("mode") in ("straight", "hold"):
         pad = ({"in": 1 if op["mode"] == "hold" else 0, "out": 2, "fade": "short", "root": "next"} if kc else
-               {"in": -float(op.get("overlap", 8)), "out": 2, "fade": "slow", "root": "next"})
+               {"in": -overlap, "out": 2, "fade": "slow", "root": "next"})
     return {"countdown": cid, "first": str(first.item.id), "key": f"{cid}|{first.item.id}", "mode": op.get("mode"),
-            "song_key": song_key, "files": files, "kc": kc, "pad": pad, "limit": limit}
+            "song_key": song_key, "files": files, "kc": kc, "pad": pad, "limit": limit, "overlap": overlap}
