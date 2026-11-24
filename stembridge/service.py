@@ -471,7 +471,8 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
     missing: List[str] = []
     tdir = plan.template_dir if plan else None
     segs = layout.segments
-    countdown = next((sg for sg in segs if sg.kind == "item" and prod.is_countdown(sg.item.title)), None)
+    pick = plan.is_countdown if plan else lambda i, t: prod.is_countdown(t)
+    countdown = next((sg for sg in segs if sg.kind == "item" and pick(sg.item.id, sg.item.title)), None)
     songs = [sg for sg in segs if sg.song]
 
     def clean(t) -> str:
@@ -612,7 +613,7 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
                 f = Path(plan.config) / prod.VIDEOS / v["file"]
                 secs = prod.media_seconds(f)
                 if not countdown:
-                    notes.append(f"{v['name']}: this plan has no Countdown item, so {v['file']} wasn't placed.")
+                    notes.append(f"{v['name']}: this plan has no countdown item (pick one in the Service editor), so {v['file']} wasn't placed.")
                 elif not secs:
                     notes.append(f"{v['name']}: can't read the length of {v['file']}, so it wasn't placed.")
                 else:

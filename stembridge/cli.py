@@ -297,7 +297,8 @@ def item_seconds(items, production) -> dict:
     """Room for the countdown: as long as its longest video file."""
     from . import production as prod
     secs = production.countdown_seconds() if production else None
-    cd = next((it for it in items if it.kind not in ("song", "header") and prod.is_countdown(it.title)), None)
+    pick = production.is_countdown if production else lambda i, t: prod.is_countdown(t)
+    cd = next((it for it in items if it.kind not in ("song", "header") and pick(it.id, it.title)), None)
     return {cd.id: secs} if secs and cd is not None else {}
 
 

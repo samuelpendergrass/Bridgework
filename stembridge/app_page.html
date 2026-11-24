@@ -995,7 +995,11 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  const segs=(P.preview&&P.preview.segments)||[],seg=segs.find(s=>s.row===i);
  if(!r.song){c.append(head(r.kind==="header"?"Header":"Item",r.title));
   c.append(h("div",{class:"igrid"},field("In Planning Center",h("span",{class:"mono big",text:r.length?fmtLen(r.length):"—"}),h("span",{class:"note",text:"Item length"})),
-   field("In the Live set",h("span",{class:"big",text:r.kind==="header"?"No locator":"Locator, 4 bars, then STOP"}),h("span",{class:"note",text:r.kind==="header"?"The set stops before the next song":seg?"Bar "+fmtBpm(seg.start):""}))));
+   field("In the Live set",h("span",{class:"big",text:r.kind==="header"?"No locator":r.countdown?"Countdown, as long as its longest video":"Locator, 4 bars, then STOP"}),h("span",{class:"note",text:r.kind==="header"?"The set stops before the next song":seg?"Bar "+fmtBpm(seg.start):""}))));
+  if(r.kind!=="header"){const mine=svState().production.countdown===r.id,other=P.items.find(x=>x.countdown&&x!==r);
+   c.append(h("div",{class:"igrid"},field("Countdown",h("label",{class:"optrow"},h("input",{type:"checkbox",checked:!!r.countdown,
+     onchange:e=>svEdit(S=>{S.production.countdown=e.target.checked?r.id:"none"},true)}),"Use this item as the countdown"),
+    h("span",{class:"note",text:r.countdown?"The video files start here"+(mine?" (chosen for this service).":" (found by its name). Untick it to have no countdown."):other?"Ticking this moves the video files off "+other.title+".":"Tick this to put the video files, LTC start and trigger tone start here."}))))}
   return c}
  const s=svState().songs[r.id]||{},stt=svStateRow(r);
  const setSong=(fn)=>svEdit(S=>{const o=S.songs[r.id]=S.songs[r.id]||{};fn(o);if(!Object.keys(o).length)delete S.songs[r.id]},true);
