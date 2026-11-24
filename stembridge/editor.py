@@ -2109,7 +2109,7 @@ function drawArrange(m){arrInit();arrRelayout();
    one?(()=>{const o=asObj(a.sequence[l[0]]),b=body[l[0]]||{},par=b.lyrics!=null&&b.lyrics>=0&&S.text?S.text.mapping[b.lyrics]:null,
      L=par&&S.text.alternates&&S.text.alternates[par]||[];if(!L.length)return null;
      const def=((S.text.timing||{}).alt_at||{})[b.lyrics]||"",cur=o.alt==null?"@":o.alt;
-     return $("label",{class:"lbl",title:"Which version of "+par+"'s lyrics this part shows. Default follows the Lyrics tab's pick for this time through."},"Alternate lyrics ",
+     return $("label",{class:"lbl",title:"Which version of "+par+"'s lyrics this part shows. Default follows the Lyrics tab's pick for this time through."},"Section lyrics ",
       $("select",{class:"occ",onchange:e=>setAlt(e.target.value==="@"?null:e.target.value)},
        $("option",{value:"@",...(cur==="@"?{selected:""}:{}),text:"Default · "+(def||"Original")}),
        $("option",{value:"",...(cur===""?{selected:""}:{}),text:"Original"}),
