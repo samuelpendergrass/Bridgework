@@ -1612,3 +1612,39 @@ def test_service_lays_out_a_6_8_song():
     finally:
         svc.si.read_multitracks = real
     assert [s.song.meter for s in layout.songs] == ["6/8", "6/8"] and layout.songs[1].start > layout.songs[0].end
+
+
+def test_reference_alignment_map_and_warp_markers():
+    from stembridge import song_import as si
+    assert si.clean_marks([[8, 20], [0, 5]]) == [(0.0, 5.0), (8.0, 20.0)]            # sorted by beat
+    assert si.clean_marks([[0, 5], [8, 4]]) == [] and si.clean_marks("x") == []     # the file can't run backwards
+    at, marks = si.reference_map({"offset": 3.0}, 120)                              # no marks: song tempo from the offset
+    assert marks == [] and at(0) == 3.0 and abs(at(8) - 7.0) < 1e-9
+    at, _ = si.reference_map({"marks": [[16, 40.0]], "offset": 99}, 120)            # one mark: the same line through it
+    assert abs(at(0) - 32.0) < 1e-9
+    at, marks = si.reference_map({"marks": [[0, 10.0], [16, 20.0], [32, 40.0]]}, 120)   # own tempo between marks
+    assert at(8) == 15.0 and at(24) == 30.0 and at(40) == 50.0 and at(-4) == 7.5
+    song = si.Song(Path("x"), "S", "C", 120, 4, [si.Stem("Reference", "r.wav", 44100 * 60, 44100, 1000, None)], [], length=40)
+    xml = si._audio_clip(song.stems[0], song, 1, None, warp_points=[(0.0, 10.0), (16.0, 20.0), (40.0, 50.0)])
+    import re
+    assert re.findall(r'SecTime="([\d.]+)" BeatTime="([\d.]+)"', xml) == [("10", "0"), ("20", "16"), ("50", "40")]
+
+
+def test_convert_mp3_reference_to_wav(tmp_path):
+    import shutil, subprocess, wave
+    if not shutil.which("ffmpeg"):
+        return
+    from stembridge import editor, song_import as si
+    folder = tmp_path / "Song-C-70.00bpm"
+    ref = folder / "StemBridge" / "Reference"
+    ref.mkdir(parents=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+                    str(ref / "live.mp3")], check=True)
+    si.save_settings(folder, {"reference": {"file": "StemBridge/Reference/live.mp3", "offset": 2.5, "name": "Live", "aux": None,
+                                            "in_set": False, "marks": [[0, 2.5], [8, 6.0]]}})
+    msg = editor.convert_reference(folder, "StemBridge/Reference/live.mp3")
+    cur = si.load_settings(folder)["reference"]
+    assert cur["file"] == "StemBridge/Reference/live.wav" and cur["in_set"] is True and cur["offset"] == 2.5 and cur["marks"] == [[0, 2.5], [8, 6.0]]
+    with wave.open(str(folder / cur["file"])) as w:
+        assert w.getnframes() > 40000
+    assert "Converted to live.wav" in msg and not (ref / "live.mp3").exists()

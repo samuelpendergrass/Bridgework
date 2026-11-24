@@ -302,8 +302,14 @@ def render(folder: Path, config: Path) -> List[str]:
     named = [x for x in s.sections if x.name and not si.is_count_in(x.name)]
     if spec["count_in"]:
         first = named[0].time if named else n * spec["count_in"]
-        for k in range(n):                       # "1 2 3 4" in the bar before the bar before the song
-            put(lib.get(str(k + 1)), first - 2 * n + k)
+        # earlier count-in bars: "1" on the downbeat, "2" halfway (1 . 2 .); the last bar: the section's name,
+        # then "2 3 4" (so a 2-bar count-in says: 1, 2, chorus, 2, 3, 4)
+        for bar in range(max(0, int(spec["count_in"]) - 1)):
+            at = first - (spec["count_in"] - bar) * n
+            put(lib.get("1"), at)
+            put(lib.get("2"), at + n // 2)
+        for k in range(1 if named else 0, n):
+            put(lib.get(str(k + 1)), first - n + k)
     missing = []
     for x in named:
         f = cue_for(x.name, lib)
