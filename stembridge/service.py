@@ -3,9 +3,11 @@
 Layout (all positions in beats, 4/4):
   * Songs play in plan order, each in its Planning Center arrangement, in its own
     group. Songs with no header between them roll straight through with a
-    1-bar gap. A header between them (a new part of the service) means a STOP.
-  * Every non-song item gets a `[nosong]` locator, a few bars of space and a
-    STOP, so whoever runs playback starts it when it's time.
+    1-bar gap. A header between them (a new part of the service) means a pause.
+  * Locators only mark Planning Center items (headers are ignored): a song's title, or
+    "<item> [nosong]" for anything else. Nothing stops playback by locator; a pause is a
+    clip named "Pause +PAUSE" on the Sections track, so whoever runs playback starts the
+    next part when it's time.
   * One Click, Guide and Sections track (and the lyrics tracks) for the whole
     service; song stems are pitched to the plan's key. Click and Guide are
     never pitched.
@@ -109,7 +111,7 @@ class Segment:
     start: float
     end: float
     song: Optional[PlacedSong] = None
-    stop: Optional[float] = None          # the STOP locator after it, if one comes before the next item
+    stop: Optional[float] = None          # the pause after it, if one comes before the next item
 
     @property
     def kind(self) -> str:
@@ -124,6 +126,7 @@ class Layout:
     notes: List[str]
     items: List[Tuple[float, int, str]] = field(default_factory=list)   # (beat, playlist position, title)
     segments: List[Segment] = field(default_factory=list)
+    pauses: List[float] = field(default_factory=list)    # where playback pauses (a "+PAUSE" clip on the Sections track)
 
     def seconds(self, a: float, b: float) -> float:
         """Real time from beat a to beat b under the tempo steps."""
@@ -165,6 +168,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
     segments: List[Segment] = []
     songs: List[PlacedSong] = []
     locators: List[Tuple[float, str]] = []
+    pauses: List[float] = []
     notes: List[str] = []
     t = 0.0
     last_song_end: Optional[float] = None   # set while songs are rolling
@@ -175,7 +179,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         nonlocal t, last_song_end, last_audio_end
         if last_song_end is not None:
             stop = _next_bar(max(last_song_end, last_audio_end))   # let the ending ring out
-            locators.append((stop, "STOP"))
+            pauses.append(stop)
             if segments:
                 segments[-1].stop = stop
             t = stop + BAR
@@ -195,9 +199,9 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
                 bars = max(bars, int(-(-item_seconds[it.id] * bpm / 60 // BAR)))
             playlist.append((t, position, it.title))
             locators.append((t, f"{it.title} [nosong]"))
-            runs_on = it.id in item_extra      # the countdown leading straight into the first song: no STOP
+            runs_on = it.id in item_extra      # the countdown leading straight into the first song: no pause
             if not runs_on:
-                locators.append((t + bars * BAR, "STOP"))
+                pauses.append(t + bars * BAR)
             segments.append(Segment(it, t, t + bars * BAR, stop=None if runs_on else t + bars * BAR))
             t += (bars + 1) * BAR
             if item_extra.get(it.id):
@@ -228,7 +232,10 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
     stop_after_song()
 
     tempo = [(s.start if i else 0.0, s.bpm) for i, s in enumerate(songs)]
-    return Layout(songs, sorted(locators), tempo, notes, playlist, segments)
+    return Layout(songs, sorted(locators), tempo, notes, playlist, segments, sorted(pauses))
+
+
+PAUSE_NAME = "Pause +PAUSE"
 
 
 # --- writing ---------------------------------------------------------------------
@@ -403,12 +410,17 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
     sec_clips = []
     for k, ps in enumerate(layout.songs):
         limit = layout.songs[k + 1].start if k + 1 < len(layout.songs) else None
+        seg = next((g for g in layout.segments if g.song is ps), None)
+        if seg and seg.stop is not None:
+            limit = seg.stop if limit is None else min(limit, seg.stop)     # the pause clip takes over there
         for n, a, b in si.sections_for_ableset(ps.song, ps.placements):
             a, b = ps.start + a, ps.start + b
             if limit is not None:
                 b = min(b, limit)
             if b > a:
                 sec_clips.append(si._midi_clip(n, a, b, len(sec_clips)))
+    for pt in layout.pauses:
+        sec_clips.append(si._midi_clip(PAUSE_NAME, pt, pt + BAR, len(sec_clips)))
     parts.append(si._insert_arranger_clips(sections, "\n".join(sec_clips)) if sec_clips else sections)
     lyrics = next((n for n in bodies if "lyric" in n.lower()), None)
     if lyrics:
@@ -654,15 +666,29 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
                     a = countdown.start
                     bpm = next((bp for tt, bp in reversed(layout.tempo) if tt <= a), layout.tempo[0][1] if layout.tempo else 120)
                     fl = next((x for x in (opening or {}).get("files", []) if x["track"] == v["name"]), None)
+                    if fl and fl["pitch"] and not fl["key"]:
+                        notes.append(f"{v['name']}: couldn't tell the key of {v['file']} (put it in the name, like "
+                                     f"\"Countdown - D.wav\", or set it in the countdown's inspector), so it isn't matched "
+                                     f"and the pad overlaps as if the keys agreed.")
                     steps = fl["applied"] if fl else 0
+                    # the countdown crossfades into the pad: where the pad comes in under the video's
+                    # tail the video fades out over it (a key change has no overlap, so no fade)
+                    fade = 0.0
+                    if opening:
+                        tr = (plan.transitions or {}).get(opening["key"]) or {}
+                        pd = tr.get("pad") if "pad" in tr else opening["pad"]
+                        if pd and float(pd.get("in") or 0) < 0:
+                            fade = min(secs, (a + secs * bpm / 60 - (countdown.end + float(pd["in"]) * BAR)) * 60 / bpm)
                     if steps:
-                        clips.append(prod.pitched_clip(f, prod.file_location(f, out_dir), next_id(), a, bpm, secs,
-                                                       Path(v["file"]).stem, steps))
+                        c = prod.pitched_clip(f, prod.file_location(f, out_dir), next_id(), a, bpm, secs,
+                                              Path(v["file"]).stem, steps)
+                        clips.append(prod.fade_out(c, fade * bpm / 60) if fade > 0 else c)
                         notes.append(f"{v['name']}: {v['file']} is in {fl['key']} ({fl['source']}); moved {steps:+d} to "
                                      f"{opening['song_key']} to match the first song.")
                     else:
-                        clips.append(prod.plain_clip(f, prod.file_location(f, out_dir), next_id(), a, a + secs * bpm / 60, secs,
-                                                     Path(v["file"]).stem))
+                        c = prod.plain_clip(f, prod.file_location(f, out_dir), next_id(), a, a + secs * bpm / 60, secs,
+                                            Path(v["file"]).stem)
+                        clips.append(prod.fade_out(c, fade) if fade > 0 else c)
             made.append(with_clips(body, clips))
         out[vids[0].id] = "\n\t\t\t".join(made) if made else ""
         for t in vids[1:]:

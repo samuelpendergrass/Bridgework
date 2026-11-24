@@ -740,9 +740,9 @@ def apply_refresh(root: Path, st: str, plan: str, rel: str, rev: str, accept: li
 
 def preview_segments(rows: list, layout) -> list:
     """The preview in plan order: one segment per non-header item (bars from 1), each with
-    the plan row it belongs to and whether a STOP follows it before the next one starts."""
+    the plan row it belongs to and whether a pause follows it before the next one starts."""
     playable = [i for i, r in enumerate(rows) if r["kind"] != "header"]
-    stops = [t for t, n in layout.locators if n == "STOP"]
+    stops = list(layout.pauses)
     segs = []
     for sg, i in zip(layout.segments, playable):
         r = rows[i]
@@ -826,7 +826,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
                        "songs": [{"label": ps.label, "start": ps.start / service.BAR + 1,
                                   "end": ps.end / service.BAR + 1, "transpose": ps.transpose,
                                   "bpm": ps.song.bpm} for ps in layout.songs],
-                       "length": max([ps.audio_end for ps in layout.songs] + [t for t, _ in layout.locators])
+                       "length": max([ps.audio_end for ps in layout.songs] + [t for t, _ in layout.locators] + list(layout.pauses))
                        / service.BAR + 1,
                        "notes": layout.notes, "segments": preview_segments(rows, layout),
                        "opening": production.opening_info(pplan, layout.segments)}

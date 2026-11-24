@@ -284,8 +284,8 @@ def test_service_layout_and_keys():
     finally:
         svc.si.read_multitracks = real
     # video 4 bars + STOP; A at bar 6; B one bar after A; header before C -> STOP, then C
-    assert layout.locators == [(0, "Video [nosong]"), (16, "STOP"), (20, "A"), (64, "B"), (104, "STOP"), (108, "C"),
-                               (148, "STOP")]
+    assert layout.locators == [(0, "Video [nosong]"), (20, "A"), (64, "B"), (108, "C")]
+    assert layout.pauses == [16, 104, 148]
     assert [s.transpose for s in layout.songs] == [2, 0, 0]
 
     # the song's audio rings on 2 bars past its end marker: spacing follows the end
@@ -299,7 +299,8 @@ def test_service_layout_and_keys():
         layout = service.lay_out([P("song", "A"), P("song", "B")], lambda t: t, gap_before={"B": -2})
     finally:
         svc.si.read_multitracks = real
-    assert layout.locators == [(0, "A"), (32, "B"), (80, "STOP")]
+    assert layout.locators == [(0, "A"), (32, "B")]
+    assert layout.pauses == [80]
     assert layout.songs[0].placements[-1].tail == 8
 
 
@@ -1272,8 +1273,8 @@ def test_preview_segments():
     layout = NS(songs=[center, response],
                 segments=[item(0, 16), NS(song=center, start=20, end=120), item(128, 144), NS(song=response, start=148, end=248)],
                 items=[(0, 1, "Countdown"), (20, 2, "Center"), (128, 3, "Sermon"), (148, 4, "Response")],
-                locators=[(0, "Countdown [nosong]"), (16, "STOP"), (20, "Center"), (124, "STOP"),
-                          (128, "Sermon [nosong]"), (144, "STOP"), (148, "Response"), (252, "STOP")])
+                locators=[(0, "Countdown [nosong]"), (20, "Center"), (128, "Sermon [nosong]"), (148, "Response")],
+                pauses=[16, 124, 144, 252])
     segs = preview_segments(rows, layout)
     assert [s["row"] for s in segs] == [0, 1, 3, 4]
     assert [s["kind"] for s in segs] == ["item", "song", "item", "song"]
