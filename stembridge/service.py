@@ -429,7 +429,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
                 over = ps.start + r.dst_start + (r.src_end - r.src_start) - until
                 if over > 0:
                     r = si.Placement(r.name, r.src_start, r.src_end - over, r.dst_start,
-                                     fade=max(0.0, r.fade - over) if r.fade else 0.0)
+                                     fade=max(0.0, r.fade - over) if r.fade else 0.0, fade_in=r.fade_in)
                 if r.src_end <= r.src_start:
                     continue
             clips.append(si._audio_clip(stem, ps.song, clip_id, r, ps.start,
