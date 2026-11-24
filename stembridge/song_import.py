@@ -187,6 +187,11 @@ class Song:
 def _folder_info(folder: Path) -> Tuple[str, str, Optional[float]]:
     """'Center (Live)-Church Moments-Ab-66.00bpm' -> ('Center', 'Ab', 66.0)"""
     name = folder.name
+    if "-No Tracks-" in name:                  # a song without tracks: its own description says what it is
+        from . import made
+        spec = made.load(folder)
+        if spec:
+            return spec["title"], spec["key"], spec["bpm"]
     m = re.match(r"(.+)-([A-G][b#]?m?)-([\d.]+)bpm$", name)
     if not m:
         return name, "", None
@@ -224,12 +229,19 @@ def main_set(folder: Path) -> Optional[str]:
 
 
 def is_song(folder: Path) -> bool:
-    return main_set(folder) is not None
+    if main_set(folder) is not None:
+        return True
+    from . import made                    # a song without a MultiTracks download (StemBridge/made.json)
+    return made.is_made(folder)
 
 
 def read_multitracks(folder: Path, als_name: str = None) -> Song:
     folder = Path(folder)
     move_old_output(folder)
+    if als_name is None and main_set(folder) is None:
+        from . import made
+        if made.is_made(folder):
+            return made.song(folder)
     als_name = als_name or main_set(folder) or MAIN_SET
     own = als_name != MAIN_SET
     xml = als.read_als(folder / als_name)
@@ -839,15 +851,17 @@ def _set_tempo(xml: str, bpm: float, numerator: int) -> str:
 
 
 def build(song: Song, template: Path, placements: List[Placement] = None, name: str = None,
-          lyric_clips: Dict[str, List[str]] = None, mix: Optional[dict] = None, colors: Optional[dict] = None) -> str:
-    """lyric_clips: clips for the lyrics tracks, keyed "1 Line" / "2 Line". mix: the song's mix (mix_for)."""
+          lyric_clips: Dict[str, List[str]] = None, mix: Optional[dict] = None, colors: Optional[dict] = None,
+          bpm: Optional[float] = None) -> str:
+    """lyric_clips: clips for the lyrics tracks, keyed "1 Line" / "2 Line". mix: the song's mix (mix_for).
+    bpm: the set's tempo when it isn't the song's own (the clips are warped, so Live stretches them)."""
     lyric_clips = lyric_clips or {}
     placements = placements if placements is not None else straight_through(song)
     regions = audio_regions(placements)
     xml = use_template(als.read_als(template))
     ids = _Ids(xml)
     xml = _rename_returns(xml, ids)
-    xml = _set_tempo(xml, song.bpm, song.numerator)
+    xml = _set_tempo(xml, bpm or song.bpm, song.numerator)
     xml = re.sub(r"<Locators>\s*<Locators>.*?</Locators>\s*</Locators>",
                  "<Locators>\n\t\t\t<Locators />\n\t\t</Locators>", xml, count=1, flags=re.S)
 
@@ -867,7 +881,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
     group_id = ids.track()
     group = _skeleton("group_track.xml")
     group = _set_track_id(ids.renumber(group), group_id)
-    group = _set_name(group, name or f"{song.title} {song.numerator}/4 {song.bpm:g}bpm")
+    group = _set_name(group, name or f"{song.title} {song.numerator}/4 {(bpm or song.bpm):g}bpm")
     gcol = song_color(colors or COLORS_DEFAULT, 0)         # a song set's group: the first song colour
     group = set_color(group, gcol)
     group = _set_sends(group, None)

@@ -1,0 +1,335 @@
+"""Songs without a MultiTracks download ("no tracks"): an older song, or a tag, that's scheduled in
+Planning Center but has no stems. It is a song folder in the Library like any other:
+
+    Library/<Title>-No Tracks-<Key>-<BPM>bpm/
+        StemBridge/made.json         what the song is: tempo, key, meter, sections and their bars
+        MultiTracks/Click Track.wav  made from Config/Guide/Met (or a plain synthesized click)
+        MultiTracks/Guide.wav        made from the guide library in Config/Guide (a count-in, then
+                                     each section's name in the bar before it)
+
+So the Song editor plays it (and lyrics can be tapped to it), arrangements, mixes and services work
+as for any song, and Planning Center finds it by title. Changing the sections writes the files again.
+"""
+from __future__ import annotations
+
+import array
+import math
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import wave
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+from . import shared
+from . import song_import as si
+
+FILE = "made.json"
+RATE = 44100
+COUNT_IN_BARS = 2
+DEFAULT_BARS = 8
+DEFAULT_VOICE = "English - Female"
+GUIDE = "Guide"                           # Config/Guide
+TAG = "No Tracks"                         # the "album" part of the folder name
+
+
+# ---- the description ------------------------------------------------------------------------------
+
+def path(folder: Path) -> Path:
+    return Path(folder) / si.OUTPUT_FOLDER / FILE
+
+
+def is_made(folder: Path) -> bool:
+    return path(folder).is_file()
+
+
+def clean(raw: dict) -> dict:
+    """{"title", "key", "bpm", "numerator": 4, "count_in": bars, "sections": [{"name", "bars"}], "voice"}."""
+    raw = raw if isinstance(raw, dict) else {}
+    title = re.sub(r"\s+", " ", str(raw.get("title") or "")).strip()[:80]
+    if not title:
+        raise ValueError("Give the song a title.")
+    if re.search(r'[/\\:*?"<>|]', title):
+        raise ValueError("A title can't contain / \\ : * ? \" < > |")
+    key = str(raw.get("key") or "").strip()
+    if key and not re.fullmatch(r"[A-G][b#]?m?", key):
+        raise ValueError(f"{key!r} isn't a key (e.g. G, Bb, F#m).")
+    try:
+        bpm = round(float(raw.get("bpm") or 0) * 100) / 100
+    except (TypeError, ValueError):
+        bpm = 0
+    if not 30 <= bpm <= 240:
+        raise ValueError("The tempo should be between 30 and 240 BPM.")
+    secs = []
+    for s in raw.get("sections") or []:
+        name = re.sub(r"\s+", " ", str((s or {}).get("name") or "")).strip()[:40]
+        try:
+            bars = int(round(float((s or {}).get("bars") or 0)))
+        except (TypeError, ValueError):
+            bars = 0
+        if name and 1 <= bars <= 128:
+            secs.append({"name": name, "bars": bars})
+    if not secs:
+        raise ValueError("Add at least one section.")
+    count = int(raw.get("count_in", COUNT_IN_BARS)) if str(raw.get("count_in", "")).strip() != "" else COUNT_IN_BARS
+    return {"title": title, "key": key, "bpm": bpm, "numerator": 4, "count_in": max(0, min(4, count)),
+            "sections": secs[:60], "voice": str(raw.get("voice") or DEFAULT_VOICE)[:80]}
+
+
+def load(folder: Path) -> Optional[dict]:
+    import json
+    try:
+        data = shared.upgrade(path(folder), json.loads(path(folder).read_text(encoding="utf-8")))
+        return clean(data)
+    except (OSError, ValueError):
+        return None
+
+
+def folder_name(spec: dict) -> str:
+    return f"{spec['title']}-{TAG}-{spec['key'] or 'C'}-{spec['bpm']:.2f}bpm"
+
+
+def sections_from(sequence: List[str]) -> List[dict]:
+    """Planning Center's section order as this song's sections (8 bars each to start with); a name
+    played again (a second Chorus) stays one entry each time, so every time through has its bars."""
+    return [{"name": n, "bars": DEFAULT_BARS} for n in sequence if str(n).strip()]
+
+
+def song(folder: Path) -> si.Song:
+    """The song as the rest of StemBridge reads it."""
+    folder = Path(folder)
+    spec = load(folder)
+    if spec is None:
+        raise ValueError(f"{folder.name}: its {FILE} can't be read")
+    n = spec["numerator"]
+    t = float(spec["count_in"] * n)
+    sections = [si.Section("Count Off", 0.0)] if t else []
+    for s in spec["sections"]:
+        sections.append(si.Section(s["name"], t))
+        t += s["bars"] * n
+    sections.append(si.Section("", t))                      # the end marker
+    length = t + n                                          # a bar of room after the last section
+    stems = []
+    for name in ("Click Track", "Guide"):
+        f = folder / "MultiTracks" / f"{name}.wav"
+        frames = 0
+        try:
+            with wave.open(str(f)) as w:
+                frames = w.getnframes()
+        except (OSError, wave.Error, EOFError):
+            pass
+        stems.append(si.Stem(name, f.name, frames=frames, rate=RATE, size=f.stat().st_size if f.exists() else 0,
+                             color=13))
+    s = si.Song(folder, spec["title"], spec["key"], spec["bpm"], n, stems, sections, length=length)
+    si.route(s, {})
+    return s
+
+
+# ---- audio ------------------------------------------------------------------------------------------
+
+def _decode(src: Path, cache: Path) -> Optional[Path]:
+    """An mp3/m4a as a WAV (macOS afconvert, else ffmpeg), cached; None if neither can."""
+    out = cache / (src.stem + ".wav")
+    if out.exists() and out.stat().st_mtime >= src.stat().st_mtime:
+        return out
+    cache.mkdir(parents=True, exist_ok=True)
+    tools = []
+    if shutil.which("afconvert") or Path("/usr/bin/afconvert").exists():
+        tools.append(["afconvert", "-f", "WAVE", "-d", "LEI16@44100", str(src), str(out)])
+    if shutil.which("ffmpeg"):
+        tools.append(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-ar", str(RATE), "-ac", "1",
+                      "-sample_fmt", "s16", str(out)])
+    for cmd in tools:
+        try:
+            if subprocess.run(cmd, capture_output=True, timeout=60).returncode == 0 and out.exists():
+                return out
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return None
+
+
+def read_mono(f: Path) -> List[float]:
+    """A WAV (16/24/32-bit, any rate, any channels) as mono floats at RATE."""
+    with wave.open(str(f)) as w:
+        ch, sw, rate, n = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
+        raw = w.readframes(n)
+    if sw == 2:
+        a = array.array("h")
+        a.frombytes(raw[: len(raw) // 2 * 2])
+        vals, scale = a, 32768.0
+    elif sw == 3:
+        vals = [int.from_bytes(raw[i:i + 3], "little", signed=True) for i in range(0, len(raw) - 2, 3)]
+        scale = 8388608.0
+    elif sw == 4:
+        a = array.array("i")
+        a.frombytes(raw[: len(raw) // 4 * 4])
+        vals, scale = a, 2147483648.0
+    else:
+        raise ValueError(f"{f.name}: {sw * 8}-bit audio isn't supported")
+    mono = [sum(vals[i:i + ch]) / ch / scale for i in range(0, len(vals) - ch + 1, ch)]
+    if rate == RATE or not mono:
+        return mono
+    step, out, pos = rate / RATE, [], 0.0                      # resample (linear)
+    while pos < len(mono) - 1:
+        i = int(pos)
+        f_ = pos - i
+        out.append(mono[i] * (1 - f_) + mono[i + 1] * f_)
+        pos += step
+    return out
+
+
+def _synth_click(freq: float) -> List[float]:
+    n = int(RATE * 0.03)
+    return [math.sin(2 * math.pi * freq * i / RATE) * math.exp(-i / (RATE * 0.006)) * 0.8 for i in range(n)]
+
+
+def click_sounds(config: Path) -> Tuple[List[float], List[float], str]:
+    """(downbeat, other beats, where they came from): Config/Guide/Met's MultiTracks clicks, else synthesized."""
+    met = Path(config) / GUIDE / "Met"
+    down, beat = met / "Click-downbeat-Multitracks.mp3", met / "Click-quarter-Multitracks.mp3"
+    if down.exists() and beat.exists():
+        cache = Path(config) / "Production" / "Click sounds"
+        d, b = _decode(down, cache), _decode(beat, cache)
+        if d and b:
+            try:
+                return read_mono(d), read_mono(b), "Config/Guide/Met"
+            except (OSError, wave.Error, ValueError, EOFError):
+                pass
+    return _synth_click(1500), _synth_click(1000), "a plain click (Config/Guide/Met couldn't be read)"
+
+
+def _norm(name: str) -> str:
+    n = re.sub(r"[^a-z0-9]+", " ", name.lower()).strip()
+    return re.sub(r"\bpre chorus\b", "prechorus", re.sub(r"\bprechorus\b", "prechorus", n))
+
+
+def cue_library(config: Path, voice: str = DEFAULT_VOICE) -> Dict[str, Path]:
+    """{cue name: WAV file} from Config/Guide/<voice> (any folder inside it): "English Female - Verse 1.wav"
+    is the cue "verse 1"."""
+    base = Path(config) / GUIDE / voice
+    out: Dict[str, Path] = {}
+    if base.is_dir():
+        for f in sorted(base.rglob("*.wav")):
+            out.setdefault(_norm(f.stem.split(" - ")[-1]), f)
+    return out
+
+
+ALIASES = {"count off": None, "count in": None, "instrumental": "instrumental", "inst": "instrumental",
+           "turn": "turnaround", "ta": "turnaround", "end": "ending", "pre": "prechorus", "pc": "prechorus",
+           "v": "verse", "c": "chorus", "ch": "chorus", "b": "bridge", "br": "bridge"}
+
+
+def cue_for(name: str, lib: Dict[str, Path]) -> Optional[Path]:
+    """The cue for a section: its own name ("Verse 2"), else without the number ("Verse")."""
+    n = _norm(name)
+    m = re.match(r"([a-z ]+?)\s*(\d*)$", n)
+    base, num = (m.group(1).strip(), m.group(2)) if m else (n, "")
+    base = ALIASES.get(base, base) if base in ALIASES else base
+    if base is None:
+        return None
+    for k in ((f"{base} {num}".strip()), base):
+        if k in lib:
+            return lib[k]
+    return None
+
+
+def _mix(buf: array.array, at: int, sound: List[float], gain: float = 1.0) -> None:
+    for i, v in enumerate(sound):
+        j = at + i
+        if 0 <= j < len(buf):
+            buf[j] = max(-32767, min(32767, buf[j] + int(v * gain * 32767)))
+
+
+def _write(f: Path, buf: array.array) -> None:
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_name(f".{f.name}.part")
+    with wave.open(str(tmp), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(buf.tobytes() if sys.byteorder == "little" else _swapped(buf))
+    tmp.replace(f)
+
+
+def _swapped(buf):
+    b = array.array("h", buf)
+    b.byteswap()
+    return b.tobytes()
+
+
+def render(folder: Path, config: Path) -> List[str]:
+    """Write the song's Click Track.wav and Guide.wav. Returns notes (what couldn't be found)."""
+    folder = Path(folder)
+    spec = load(folder)
+    s = song(folder)
+    spb = 60.0 / spec["bpm"]
+    n = spec["numerator"]
+    total = int((s.length * spb + 2.0) * RATE)
+    notes = []
+    # click: every beat, an accent on the downbeat
+    down, beat, src = click_sounds(config)
+    if "plain" in src:
+        notes.append(f"Click: {src}.")
+    click = array.array("h", bytes(2 * total))
+    for b in range(int(s.length)):
+        _mix(click, int(b * spb * RATE), down if b % n == 0 else beat, 0.8)
+    _write(folder / "MultiTracks" / "Click Track.wav", click)
+    # guide: the count-in's numbers on its last bar's beats ("1 2 3 4"), each section's name in the bar before
+    lib = cue_library(config, spec["voice"])
+    guide = array.array("h", bytes(2 * total))
+    cache: Dict[Path, List[float]] = {}
+
+    def put(f: Optional[Path], beat_at: float):
+        if f is None or beat_at < 0:
+            return
+        if f not in cache:
+            try:
+                cache[f] = read_mono(f)
+            except (OSError, wave.Error, ValueError, EOFError):
+                cache[f] = []
+        _mix(guide, int(beat_at * spb * RATE), cache[f])
+
+    if not lib:
+        notes.append(f"Guide: no cues in Config/{GUIDE}/{spec['voice']}, so the Guide is silent.")
+    named = [x for x in s.sections if x.name and not si.is_count_in(x.name)]
+    if spec["count_in"]:
+        first = named[0].time if named else n * spec["count_in"]
+        for k in range(n):                       # "1 2 3 4" in the bar before the bar before the song
+            put(lib.get(str(k + 1)), first - 2 * n + k)
+    missing = []
+    for x in named:
+        f = cue_for(x.name, lib)
+        if f is None and lib:
+            missing.append(x.name)
+        put(f, x.time - n)                       # the section's name on the downbeat of the bar before it
+    if missing:
+        notes.append("Guide: no cue for " + ", ".join(dict.fromkeys(missing)) + ".")
+    _write(folder / "MultiTracks" / "Guide.wav", guide)
+    return notes
+
+
+# ---- making one -----------------------------------------------------------------------------------------
+
+def create(library: Path, config: Path, raw: dict, inside: str = "") -> Tuple[Path, List[str]]:
+    """A new no-tracks song folder in the Library (optionally inside an organizing folder)."""
+    spec = clean(raw)
+    base = (Path(library) / inside).resolve() if inside else Path(library)
+    if Path(library).resolve() not in (base, *base.parents):
+        raise ValueError("Not a Library folder")
+    folder = base / folder_name(spec)
+    if folder.exists():
+        raise ValueError(f"There's already a folder called {folder.name}.")
+    (folder / "MultiTracks").mkdir(parents=True)
+    shared.write_json(path(folder), spec)
+    return folder, render(folder, config)
+
+
+def update(folder: Path, config: Path, raw: dict) -> List[str]:
+    """New title, tempo, key or sections: the files are written again. The folder keeps its name (an
+    open editor and services point at it); the title, key and tempo shown come from made.json."""
+    folder = Path(folder)
+    spec = clean(dict(load(folder) or {}, **(raw or {})))
+    shared.write_json(path(folder), spec)
+    return render(folder, config)

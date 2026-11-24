@@ -140,6 +140,17 @@ def template_for(song_folder: Path) -> Path:
     return layout.template_als(Path(song_folder).parent.parent)
 
 
+def config_for(song_folder: Path) -> Path:
+    """The Tracks folder's Config, however deep in organizing folders the song is."""
+    from . import layout
+    d = Path(song_folder).resolve().parent
+    for _ in range(8):
+        if d.name == "Library":
+            return layout.config_dir(d.parent)
+        d = d.parent
+    return layout.config_dir(Path(song_folder).parent.parent)
+
+
 def save_reference(song_folder: Path, name: str, data: bytes) -> Path:
     """Copy an uploaded recording into the song's StemBridge/Reference folder
     (never over an existing file)."""
@@ -191,6 +202,15 @@ def has_lyric_timing(text) -> bool:
 
 # ---- arrangements kept with the song (settings.json "arrangements") ----------------
 
+def clean_bpm(v):
+    """A tempo between 30 and 240 BPM (to the half beat), or None."""
+    try:
+        v = round(float(v) * 2) / 2
+    except (TypeError, ValueError):
+        return None
+    return v if 30 <= v <= 240 else None
+
+
 def clean_arrangements(items, imported: str = "") -> list:
     """[{name, sequence}] as saved: names trimmed, usable in a file name, unique;
     sequences are lists of section names (as Planning Center writes them)."""
@@ -235,7 +255,11 @@ def clean_arrangements(items, imported: str = "") -> list:
                     seq.append(item if len(item) > 1 else nm)
             elif str(x).strip():
                 seq.append(str(x).strip()[:60])
-        out.append({"name": name, "sequence": seq[:200], "locked": bool(a.get("locked"))})
+        arr = {"name": name, "sequence": seq[:200], "locked": bool(a.get("locked"))}
+        bpm = clean_bpm(a.get("bpm"))
+        if bpm:
+            arr["bpm"] = bpm                     # plays at this tempo instead of the song's own
+        out.append(arr)
     return out
 
 
@@ -305,6 +329,7 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
     return {"title": song.title, "key": song.key, "bpm": song.bpm, "numerator": song.numerator,
             "length": song.length, "sections": secs, "stems": stems, "auxes": si.AUXES,
             "settings": settings, "folder": Path(song.folder).name,
+            "made": __import__("stembridge.made", fromlist=["load"]).load(song.folder),
             "template": template.name if template.exists() else None,
             "reference_files": found if chosen not in found else [],
             "custom": ct.load(Path(song.folder)),
@@ -364,7 +389,7 @@ WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/t
           "/api/pc/import": ["lyrics"], "/api/settings": ["settings"], "/api/arrangements": ["settings"],
           "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
-          "/api/build": [], "/api/arrangement/build": [], "/api/export": []}
+          "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": []}
 # requests whose answer is the whole song again (the page replaces what it had)
 RELOADS = {"/api/import/pro", "/api/import/text", "/api/import/link", "/api/pc/import", "/api/reference/upload",
            "/api/reference/delete"}
@@ -652,6 +677,12 @@ def make_handler(song_folder: Path):
                     except Exception as e:  # saving the lyrics still counts
                         note = f"couldn't update the song set: {e}"
                     return self._send(200, {"saved": True, "note": note})
+                if path == "/api/made":          # a song without tracks: its tempo, key and sections
+                    from . import made
+                    if not made.is_made(song_folder):
+                        raise ValueError("This song has its MultiTracks download; its sections come from there.")
+                    notes = made.update(song_folder, config_for(song_folder), body.get("song") or {})
+                    return self._send(200, {"notes": notes, "song": song_payload(song())})
                 if path == "/api/settings":
                     cur = si.load_settings(song_folder)
                     routes = {str(k): si.canon_aux(v) for k, v in (body.get("routes") or {}).items()}
@@ -702,7 +733,7 @@ def make_handler(song_folder: Path):
                     try:
                         with contextlib.redirect_stdout(log):
                             out = build_song(song_folder, template, sequence=a["sequence"], arrangement=a["name"],
-                                             show_stems=False)
+                                             show_stems=False, bpm=a.get("bpm"))
                     except arrange.SectionNotFound as e:
                         return self._send(400, {"error": str(e)})
                     return self._send(200, {"message": f"Built {out.name} in StemBridge.", "log": log.getvalue()})
@@ -841,6 +872,8 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .chips{display:flex;gap:8px;margin-bottom:14px}.chipinfo{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 12px;display:flex;gap:8px;font-size:13px}.chipinfo span{color:var(--dim)}.chipinfo b{font-family:ui-monospace,Menlo,monospace}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:16px}
 .cardhead{display:flex;align-items:baseline;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}.cardhead h3{margin:0;font-size:15px;letter-spacing:0;text-transform:none;color:var(--text)}
+.madecard{padding-bottom:12px}.madecard>*:not(.cardhead){margin-left:14px;margin-right:14px}.madecard>.mgrid{margin-top:12px}.madecard .mgrid{display:flex;flex-wrap:wrap;gap:14px;align-items:center}.madecard .mrow{display:flex;align-items:center;gap:8px;margin:3px 0}
+.madecard .mrow .txt{width:220px;flex:none}.madecard .txt.mbars,.madecard .mrow .txt.mbars{width:70px;flex:none}.madecard .lbl.caps{text-transform:uppercase;letter-spacing:.04em;font-size:11px}
 .routing{display:flex;flex-direction:column}.rrow{display:grid;grid-template-columns:190px 190px 44px minmax(0,1fr);gap:12px;align-items:center;padding:6px 14px;border-top:1px solid var(--line)}
 .rrow.rhead{border-top:0;background:var(--panel2);color:var(--dim);font-size:12px}
 .routing.withmix .rrow{grid-template-columns:190px 190px 44px 150px minmax(0,1fr)}.rrow.mixoff .sname,.rrow.mixoff .wavebox{opacity:.4}
@@ -1832,6 +1865,7 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
   S.template?"":chip("Template","missing — can't build",true),$("span",{style:"flex:1"}),buildLine()));
  if(!hasTiming())m.append($("div",{class:"notice needtiming"},$("span",{text:S.text?"Save & build needs the lyric timing. Tap it on the Lyrics tab, then come back here to build.":"Save & build needs lyrics with timing. Import the lyrics and tap their timing on the Lyrics tab, then come back here to build."}),
   $("button",{class:"primary",onclick:()=>{stopSolo();solo=null;tab="lyrics";draw()}},"Go to Lyrics →")));
+ if(S.made)m.append($("div",{class:"notice"},$("span",{text:"A song without tracks: its sections, title, key and tempo are set on the Arrangements tab."}),$("button",{onclick:()=>{stopSolo();solo=null;tab="arrange";draw()}},"Go to Arrangements →")));
  m.append(refCard());
  // sections timeline + routing
  const L=S.length||1;const tl=$("div",{class:"timeline"});
@@ -1887,6 +1921,48 @@ function mixCell(n){if(!inMixes(n))return $("span",{class:"lbl",text:"—",title
   $("button",{class:"mixon"+(on?" on":""),title:on?"Plays in this mix. Click to mute it (the track stays in the set, muted).":"Muted in this mix. Click to turn it on.",onclick:()=>setMixTrack(n,{on:!on})},on?"On":"Off"),
   $("input",{class:"txt mixdb",type:"number",step:"0.5",min:"-60",max:"6",value:String(t.db||0),title:"Volume in this mix (dB; 0 = as downloaded)",
    onchange:e=>{const v=parseFloat(e.target.value);setMixTrack(n,{db:isNaN(v)?0:Math.max(-60,Math.min(6,Math.round(v*2)/2))})}}),$("span",{class:"lbl",text:"dB"}))}
+// ---- a song without tracks: its tempo, key and sections; StemBridge writes its click and guide ----
+const KEYS_ALL=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B","Cm","C#m","Dm","Ebm","Em","Fm","F#m","Gm","G#m","Am","Bbm","Bm"];
+let madeMsg="",madeBusy=false,madeAdd=null;
+// A song without tracks: its sections are edited on the first arrangement. Each change is saved
+// and its Click and Guide made again straight away.
+async function madeApply(fn,sel){if(madeBusy)return;const E=JSON.parse(JSON.stringify(S.made));fn(E);
+ if(JSON.stringify(E)===JSON.stringify(S.made))return;
+ if(soloPlay){stopSolo();solo=null}apStop(true);madeBusy=true;madeMsg="Making the click and guide…";draw();
+ try{const r=await fetch("api/made",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({song:E})});
+  const j=await r.json();if(!r.ok)throw new Error(j.error||("HTTP "+r.status));
+  S=j.song;arrLayoutKey="";arrLayout=null;madeMsg=j.notes&&j.notes.length?j.notes.join(" "):"Saved. Click and Guide made.";
+  for(const k in soloBuf)delete soloBuf[k];for(const k in bufP)delete bufP[k];peaksCache={};if(sel)setSel(sel)}
+ catch(e){madeMsg="Couldn't save: "+e.message}
+ madeBusy=false;draw()}
+function madeDel(i){if(S.made.sections.length<2)return;setSel([]);madeApply(E=>{E.sections.splice(i,1)},[])}
+function madeTools(l){const E=S.made,one=l.length===1?l[0]:null,x=one!=null?E.sections[one]:null,dis=madeBusy?{disabled:""}:{};
+ const num=(lbl,v,min,max,f,w)=>$("label",{class:"lbl",style:"white-space:nowrap"},lbl+" ",$("input",{class:"txt mbars",style:"width:64px",type:"number",min:String(min),max:String(max),step:lbl==="BPM"?"0.5":"1",value:String(v),...dis,
+  onchange:e=>{const n=+e.target.value;if(!(n>=min&&n<=max)){e.target.value=String(v);return}f(n)}}),w||"");
+ const song=$("div",{class:"arrtools"},$("b",{text:"Song without tracks"}),
+  $("label",{class:"lbl"},"Key ",$("select",{class:"occ",...dis,onchange:e=>madeApply(F=>{F.key=e.target.value})},...KEYS_ALL.map(k=>$("option",{value:k,...(k===E.key?{selected:""}:{}),text:k})))),
+  num("BPM",E.bpm,30,240,n=>madeApply(F=>{F.bpm=Math.round(n*2)/2})),
+  num("Count-in",E.count_in,0,4,n=>madeApply(F=>{F.count_in=Math.round(n)}),"bars"),
+  $("span",{style:"flex:1"}),madeMsg?$("span",{class:"lbl",text:madeMsg}):null);
+ let tools;
+ if(madeAdd){const nm=$("input",{class:"txt",style:"width:130px",value:madeAdd.name,placeholder:"e.g. Chorus","aria-label":"New section name",oninput:e=>{madeAdd.name=e.target.value}});
+  const bars=$("input",{class:"txt mbars",style:"width:64px",type:"number",min:"1",max:"128",value:String(madeAdd.bars),"aria-label":"Bars in the new section",oninput:e=>{madeAdd.bars=+e.target.value}});
+  const go=()=>{const n=(madeAdd.name||"").trim(),b=Math.round(madeAdd.bars);if(!n){nm.focus();return}if(!(b>=1&&b<=128)){bars.focus();return}
+   const at=one!=null?one+1:E.sections.length;madeAdd=null;madeApply(F=>{F.sections.splice(at,0,{name:n,bars:b})},[at])};
+  [nm,bars].forEach(i=>i.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();go()}else if(e.key==="Escape"){madeAdd=null;draw()}});
+  tools=$("div",{class:"arrtools"},$("b",{text:"New section"+(one!=null?" after "+x.name:"")}),$("label",{class:"lbl"},"Name ",nm),$("label",{class:"lbl"},"Bars ",bars),
+   $("button",{class:"primary",...dis,onclick:go},"Add"),$("button",{onclick:()=>{madeAdd=null;draw()}},"Cancel"));
+  setTimeout(()=>nm.focus(),0)}
+ else{const add=$("button",{...dis,title:"Add a section"+(one!=null?" after the selected one":" at the end"),onclick:()=>{madeAdd={name:"",bars:8};draw()}},"+ Add section");
+  tools=one==null?$("div",{class:"arrtools"},add,$("span",{class:"lbl",text:"Click a section to change its name or bars, move it or copy it."})):
+   $("div",{class:"arrtools"},$("b",{text:x.name}),
+    $("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:130px",value:x.name,...dis,"aria-label":"Section name",onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=x.name;return}madeApply(F=>{F.sections[one].name=v},[one])}})),
+    num("Bars",x.bars,1,128,n=>madeApply(F=>{F.sections[one].bars=Math.round(n)},[one])),
+    $("button",{title:"Move earlier",...dis,...(one?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(one-1,0,F.sections.splice(one,1)[0])},[one-1])},"←"),
+    $("button",{title:"Move later",...dis,...(one<E.sections.length-1?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(one+1,0,F.sections.splice(one,1)[0])},[one+1])},"→"),
+    $("button",{title:"Copy it in after itself",...dis,onclick:()=>madeApply(F=>{F.sections.splice(one+1,0,{...F.sections[one]})},[one+1])},"Copy"),
+    add,$("span",{class:"arrright"},$("button",{class:"del",...dis,...(E.sections.length>1?{}:{disabled:""}),onclick:()=>madeDel(one)},"Delete")))}
+ return $("div",{},song,tools)}
 function updateSoloButtons(){document.querySelectorAll("button.solo").forEach(b=>{const on=soloPlay&&b.dataset.f===solo;b.classList.toggle("on",!!on);b.textContent=on?"❚❚":"▶"});
  document.querySelectorAll(".rrow[data-f]").forEach(r=>r.classList.toggle("soloed",r.dataset.f===solo))}
 function seek(beats){const n=S.numerator||4;beats=Math.round(beats/n)*n;     // land on a downbeat
@@ -2054,7 +2130,7 @@ function drawArrange(m){arrInit();arrRelayout();
  const side=$("div",{class:"card arrside"},$("div",{class:"cardhead"},$("h3",{text:"Arrangements"})));
  const list=$("div",{class:"arrlist"});
  allArrs().forEach((a,i)=>list.append($("div",{class:"arritem"+(i===arrSel?" on":""),onclick:()=>{if(i===arrSel)return;arrSel=i;setSel([]);arrBuild=null;draw()}},
-  $("span",{text:(isRO(a)?"🔒 ":"")+arrLabel(a),title:a.default?a.name:""}),$("small",{text:a.default?"the whole song, as downloaded":a.sequence.length+" sections"}))));
+  $("span",{text:(isRO(a)&&!(a.default&&S.made)?"🔒 ":"")+arrLabel(a),title:a.default?a.name:""}),$("small",{text:a.default?(S.made?"the whole song: set its sections here":"the whole song, as downloaded"):a.sequence.length+" sections"}))));
  list.append($("button",{class:"addarr",onclick:()=>addArr({name:uniqueName("New arrangement"),sequence:[],locked:false})},"+ New custom arrangement"));
  side.append(list,$("h4",{text:"Planning Center"}));
  const pcl=$("div",{class:"arrlist"});
@@ -2068,7 +2144,7 @@ function drawArrange(m){arrInit();arrRelayout();
      arrs[have].sequence=[...p.sequence];arrSel=have+1;setSel([]);arrBuild=null;markArr()}
     else addArr({name:uniqueName(p.name),sequence:[...p.sequence],locked:false})}},"Import"))));
   pcl.append($("button",{class:"mini",style:"align-self:flex-start;margin-top:4px",onclick:()=>{pcSeqs=null;pcSeqMsg="";draw()}},"Close"))}
- side.append(pcl,$("p",{class:"lbl",style:"margin:8px 12px 12px",text:"The ProPresenter file has exactly these arrangements. The first one is the song as it came from MultiTracks and can't be changed; duplicate it to start from it."}));
+ side.append(pcl,$("p",{class:"lbl",style:"margin:8px 12px 12px",text:S.made?"The ProPresenter file has exactly these arrangements. The first one is the whole song, made from the sections you set; duplicate it to start from it.":"The ProPresenter file has exactly these arrangements. The first one is the song as it came from MultiTracks and can't be changed; duplicate it to start from it."}));
  const main=$("div",{class:"arrmain"});
  const a=curArr();
  if(!a){m.append($("div",{class:"arrgrid"},side,main));return}
@@ -2076,10 +2152,15 @@ function drawArrange(m){arrInit();arrRelayout();
  const L=arrBlocks();const N=S.numerator||4;
  const body=L?L.blocks.filter(b=>!b.count_in):[];const ci=L?L.blocks.find(b=>b.count_in):null;
  const stats=L&&L.beats?`${Math.round(L.beats/N)} bars · ${fmtTime(L.beats)} · ${L.cuts} cut${L.cuts===1?"":"s"}`:"";
- const name=$("input",{class:"txt arrname",value:a.name,"aria-label":"Arrangement name",...(ro?{disabled:""}:{}),onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=a.name;return}a.name=v;markArr()}});
- main.append($("div",{class:"arrhead"},name,$("span",{class:"lbl",text:stats}),$("span",{style:"flex:1"}),
-  $("button",{title:"Make an editable copy",onclick:()=>addArr({name:uniqueName(a.name+" copy"),sequence:JSON.parse(JSON.stringify(a.sequence)),locked:false})},"Duplicate"),
-  a.default?$("span",{class:"lbl",text:"🔒 Read only"}):
+ const made=!!(a.default&&S.made);      // a song without tracks: its first arrangement is the song, edited right here
+ const name=made?$("input",{class:"txt arrname",value:S.made.title,"aria-label":"Song title",title:"The song's title",...(madeBusy?{disabled:""}:{}),onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=S.made.title;return}madeApply(E=>{E.title=v})}}):
+  $("input",{class:"txt arrname",value:a.name,"aria-label":"Arrangement name",...(ro?{disabled:""}:{}),onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=a.name;return}a.name=v;markArr()}});
+ const bpmBox=a.default?null:$("label",{class:"lbl",style:"display:flex;align-items:center;gap:6px;white-space:nowrap",title:"Play this arrangement at another tempo (Live stretches the stems). Blank: the song's own "+S.bpm+" BPM. A service can still set its own."},"BPM ",
+  $("input",{class:"txt mbars",style:"width:72px",type:"number",step:"0.5",min:"30",max:"240",placeholder:String(S.bpm),value:a.bpm?String(a.bpm):"","aria-label":"Arrangement BPM",...(ro?{disabled:""}:{}),
+   onchange:e=>{const v=Math.round(parseFloat(e.target.value)*2)/2;if(v>=30&&v<=240&&Math.abs(v-S.bpm)>0.01)a.bpm=v;else{delete a.bpm;e.target.value=""}markArr()}}));
+ main.append($("div",{class:"arrhead"},name,$("span",{class:"lbl",text:stats}),bpmBox,$("span",{style:"flex:1"}),
+  $("button",{title:"Make an editable copy",onclick:()=>addArr({name:uniqueName((made?S.made.title:a.name)+" copy"),sequence:JSON.parse(JSON.stringify(a.sequence)),locked:false})},"Duplicate"),
+  made?null:a.default?$("span",{class:"lbl",text:"🔒 Read only"}):
    $("button",{title:a.locked?"Allow changes again":"Protect this arrangement from changes",onclick:()=>{a.locked=!a.locked;markArr()}},a.locked?"🔒 Unlock":"Lock"),
   a.default?null:$("button",{class:"del",...(a.locked?{disabled:"",title:"Unlock it to delete"}:{}),onclick:()=>{if(!confirm("Delete the “"+a.name+"” arrangement? (Sets already built from it stay.)"))return;arrs.splice(arrSel-1,1);arrSel=Math.max(0,arrSel-1);setSel([]);arrBuild=null;markArr()}},"Delete"),
   a.sequence.length&&S.template?$("button",{class:"primary",onclick:buildArr,title:"Save, then build “"+arrLabel(a)+".als” and update “"+S.title+".pro” in StemBridge"},"Save & build"):
@@ -2093,7 +2174,8 @@ function drawArrange(m){arrInit();arrRelayout();
  const arrSlot=$("div",{class:"arrslot"});main.append(arrSlot);       // the arrangement sits right under Play
  // what the selected blocks can do
  const l=selList(),one=l.length===1;
- if(ro)main.append($("p",{class:"lbl",text:a.default?"The song exactly as it came from MultiTracks. Duplicate it to make changes.":"Read only. Unlock it to make changes."}));
+ if(made)main.append(madeTools(l));
+ else if(ro)main.append($("p",{class:"lbl",text:a.default?"The song exactly as it came from MultiTracks. Duplicate it to make changes.":"Read only. Unlock it to make changes."}));
  else if(l.length){
   const fades=(label,key,opts,tip)=>{const f=asObj(a.sequence[l[0]])[key]||null;return $("span",{class:"lbl fadeset",title:tip},label+" ",
     ...opts.map(([v,t,tt])=>$("button",{class:f===v?"on":"","aria-pressed":f===v?"true":"false",title:tt||"",onclick:()=>setFadeKey(key,f===v?null:v)},t)))};
@@ -2136,9 +2218,9 @@ function drawArrange(m){arrInit();arrRelayout();
  a.sequence.forEach((item,i)=>{const n=bn(item),o=asObj(item),b=body[i],prev=i?body[i-1]:ci;const cut=b&&prev&&Math.abs(prev.src_end-b.src_start)>1e-6;
   const srcSec=b&&b.index!=null?S.sections.find(s=>s.index===b.index):null;
   const from=b?"bar "+(b.src_start/N+1):"";
-  const el=$("div",{class:"ablock"+(bsel.has(i)?" sel":"")+(cut?" cut":"")+(ro?" ro":""),...(ro?{}:{draggable:"true"}),"data-i":i,style:`background:${secColor(n)}`,
+  const el=$("div",{class:"ablock"+(bsel.has(i)?" sel":"")+(cut?" cut":"")+(ro&&!made?" ro":""),...(ro?{}:{draggable:"true"}),"data-i":i,style:`background:${secColor(n)}`,
    title:(b?`${n} · ${bars(i)} bars, from bar ${b.src_start/N+1} of the song`+(o.audio!=null&&srcSec?` (the audio of ${srcSec.name})`:""):n)+(o.lyrics===-1?" · no lyrics":"")+(o.fadein?" · the stems fade in over "+fadeText(o.fadein):"")+(o.fade?" · the stems fade out over "+fadeText(o.fade):"")+(cut?` · cut (jumps from bar ${prev.src_end/N+1} to bar ${b.src_start/N+1})`:"")+(ro?"":"\nClick to select · ⌘-click adds · ⇧-click a range\nDrag to move · ⌥-drag to copy · Delete to remove"),
-   onclick:e=>{e.stopPropagation();if(ro)return;
+   onclick:e=>{e.stopPropagation();if(made){if(madeBusy)return;setSel(bsel.size===1&&bsel.has(i)?[]:[i]);draw();return}if(ro)return;
     if(e.shiftKey&&banchor!=null){const x=Math.min(banchor,i),y=Math.max(banchor,i);bsel=new Set(Array.from({length:y-x+1},(_,k)=>x+k))}
     else if(e.metaKey||e.ctrlKey){if(bsel.has(i))bsel.delete(i);else bsel.add(i);banchor=i}
     else{if(bsel.size===1&&bsel.has(i))return;setSel([i])}
@@ -2154,6 +2236,7 @@ function drawArrange(m){arrInit();arrRelayout();
     b&&o.cue!=null?$("small",{class:"aplays",text:b.guide_off?"Guide: none":"Guide: "+b.guide_says}):null,
    o.fadein?$("div",{class:"afadein"+(o.fadein==="pre"?" pre":""),style:"width:"+(o.fadein==="pre"?12:Math.min(100,o.fadein==="all"?100:o.fadein/Math.max(1,bars(i))*100))+"%"}):null,
    o.fade?$("div",{class:"afade",style:"width:"+Math.min(100,o.fade==="all"?100:o.fade/Math.max(1,bars(i))*100)+"%"}):null,
+   ...(made&&S.made.sections.length>1?[$("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();madeDel(i)}},"×")]:[]),
    ...(ro?[]:[$("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();setSel([i]);seqRemoveSel()}},"×"),
     $("div",{class:"rz",title:"Drag left to cut it in half, right to repeat it",onmousedown:e=>rzStart(e,i,el)})]));
   const li=b?b.lyrics:-1,ln=li>=0&&S.text?S.text.mapping[String(li)]:null;
@@ -2168,7 +2251,7 @@ function drawArrange(m){arrInit();arrRelayout();
  arrSlot.append($("div",{class:"lbl",style:"margin-top:4px",text:ro?"Arrangement":"Arrangement · click, ⌘-click or ⇧-click to select · drag to move · ⌥-drag to copy · drop a part onto another to give it that audio · drag a part's right edge left to cut it in half, right to repeat it · Delete removes the selection"}),strip);
  if(L&&L.error)arrSlot.append($("div",{class:"warnbox",text:L.error}));
  else if(arrLayout&&arrLayout.error&&!L)arrSlot.append($("div",{class:"warnbox",text:arrLayout.error}));
- else if(body.length)arrSlot.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut; ♪ marks audio taken from another section). Where it cuts, the Guide switches a bar early and lyric slides show a beat or two early, so everyone is ready."}));
+ else if(body.length&&!made)arrSlot.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut; ♪ marks audio taken from another section). Where it cuts, the Guide switches a bar early and lyric slides show a beat or two early, so everyone is ready."}));
  m.append($("div",{class:"arrgrid"},side,main));arrFit();apPaint()}
 // the strip keeps one scale for every part; when they don't all fit across the window they carry on in another row
 function arrFit(){const strip=document.querySelector(".astrip");if(!strip||!strip._pairs)return;const rows=strip.querySelector(".arows");rows.replaceChildren();
@@ -2189,6 +2272,8 @@ document.addEventListener("keydown",e=>{if(tab!=="arrange"||!S||e.target.isConte
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"){e.preventDefault();e.shiftKey?arrRedo():arrUndo();return}
  if(e.target.tagName==="BUTTON")return;
  if(e.key===" "&&!e.metaKey&&!e.ctrlKey){e.preventDefault();apPlay();return}
+ if(a&&a.default&&S.made&&bsel.size===1&&(e.key==="Delete"||e.key==="Backspace")&&!madeBusy){e.preventDefault();madeDel(selList()[0]);return}
+ if(a&&a.default&&S.made&&e.key==="Escape"){setSel([]);draw();return}
  if(!a||isRO(a))return;
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="a"){e.preventDefault();setSel(a.sequence.map((_,i)=>i));draw();return}
  if(e.metaKey||e.ctrlKey||!bsel.size)return;

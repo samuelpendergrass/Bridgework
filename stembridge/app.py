@@ -98,8 +98,8 @@ def folder_parts(name: str) -> dict:
     m = re.match(r"(.+)-([A-G][b#]?m?)-([\d.]+)bpm$", name)
     artist = version = ""
     if m:
-        head = m.group(1).split("-", 1)
-        artist = head[1].strip() if len(head) > 1 else ""
+        head = re.split(r"(?<=\S)-(?=\S|$)", m.group(1), maxsplit=1)      # a spaced " - " is part of the title
+        artist = head[1].strip(" -") if len(head) > 1 else ""
         v = re.search(r"\(([^)]*)\)\s*$", head[0])
         version = v.group(1) if v else ""
     return {"title": title, "artist": artist, "version": version, "key": key, "bpm": bpm}
@@ -151,7 +151,10 @@ def is_online_only(st) -> bool:
 
 
 def song_files(folder: Path) -> list:
-    files = [folder / (si.main_set(folder) or si.MAIN_SET)]
+    from . import made
+    main = si.main_set(folder)
+    files = [folder / made.path(folder).relative_to(folder)] if main is None and made.is_made(folder) else \
+        [folder / (main or si.MAIN_SET)]
     mt = folder / "MultiTracks"
     if mt.is_dir():
         files += sorted(f for f in mt.rglob("*") if f.is_file() and f.suffix.lower() in AUDIO)
@@ -220,7 +223,8 @@ def complete_name(title: str) -> str:
 
 def saved_arrangements(folder: Path) -> list:
     """The arrangements saved with a song: [{name, sequence}]."""
-    return [{"name": a.get("name", ""), "sequence": list(a.get("sequence") or [])}
+    return [{"name": a.get("name", ""), "sequence": list(a.get("sequence") or []),
+             **({"bpm": a["bpm"]} if a.get("bpm") else {})}
             for a in (si.load_settings(folder).get("arrangements") or []) if isinstance(a, dict) and a.get("name")]
 
 
@@ -243,10 +247,18 @@ def resolve_song(lib: Path, it, state: dict):
 
 
 def resolve_items(lib: Path, raw: list, items: list, state: dict) -> None:
-    """Point each song at its folder (the picked version, or the only one)."""
+    """Point each song at its folder (the picked version, or the only one). A song without tracks gets
+    a pad under the whole song unless this service has said otherwise (an entry, or false for none)."""
+    from . import made
     for it, eff in zip(raw, items):
         if it.is_song:
             eff.folder = resolve_song(lib, it, state)[0]
+            if eff.folder is not None and made.is_made(eff.folder):
+                pads = state.setdefault("item_pads", {})
+                if str(it.id) not in pads:
+                    spec = made.load(eff.folder) or {}
+                    bars = spec.get("count_in", 0) + sum(s["bars"] for s in spec.get("sections") or [])
+                    pads[str(it.id)] = {"in": 0, "len": max(1, bars), "root": "self"}
 
 
 def version_hints(root: Path) -> dict:
@@ -295,6 +307,10 @@ def use_library_arrangements(lib: Path, raw: list, items: list, state: dict) -> 
         a = next((a for a in saved_arrangements(f) if a["name"] == arr.get("name")), None)
         if a:
             eff.sequence = a["sequence"]
+            if a.get("bpm"):
+                eff.arr_bpm = a["bpm"]
+                if eff.bpm is None:          # the service's own tempo, if it set one, comes first
+                    eff.bpm = float(a["bpm"])
 
 
 def arrangements(folder: Path, title: str) -> list:
@@ -813,10 +829,12 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
                 mine = saved_arrangements(f)
                 saved = [a["name"] for a in mine]
                 sset = si.load_settings(f)
+                from . import made as _made
+                row.update(made=_made.is_made(f))
                 row.update(folder=fid, library_key=info["key"], library_bpm=info["bpm"],
                            mixes=[m["name"] for m in si.clean_mixes(sset.get("mixes"))[0]],
                            default_mix=si.clean_mixes(sset.get("mixes"), sset.get("default_mix"))[1],
-                           library_arrangements=mine, song_name=info.get("title") or it.title,
+                           library_arrangements=mine, arrangement_bpm=getattr(eff, "arr_bpm", None), song_name=info.get("title") or it.title,
                            files=local_files(f), lyrics=lyrics, timed=timed,
                            saved_arrangement=it.arrangement in saved,
                            transpose=service.transpose_steps(info["key"], eff.key)
@@ -1345,6 +1363,11 @@ def make_handler(state: dict):
                     cur["arrangements"] = editor.clean_arrangements(arrs, f.name)
                     si.save_settings(f, cur)
                     return self._send(200, dict(song_entry(f, lib()), created=name))
+                if path == "/api/library/made":
+                    from . import made
+                    f, notes = made.create(lib(), paths.config_dir(root()), body.get("song") or {}, str(body.get("parent") or ""))
+                    log.info("Made %s (no tracks): %s", f.name, "; ".join(notes) or "ok")
+                    return self._send(200, {"folder": rel_id(lib().resolve(), f.resolve()), "name": f.name, "notes": notes})
                 if path == "/api/library/folder":
                     made = make_folder(lib(), str(body.get("parent") or ""), body.get("name"))
                     return self._send(200, {"path": made})
