@@ -30,7 +30,7 @@ from typing import Dict, List, Optional, Tuple
 
 from . import shared
 
-CONFIG, SERVICES, OLD = "Config", "Services", "Old"
+CONFIG, SERVICES, OLD, DELETED = "Config", "Services", "Old", "_Deleted"
 MOVED = ("Template", "Samples")          # folders that move into Config
 
 
@@ -111,7 +111,7 @@ def find_by_plan(root: Path, plan_id: str) -> Optional[Path]:
     if not plan_id or not base.is_dir():
         return None
     for type_dir in sorted(base.iterdir()):
-        if not type_dir.is_dir() or type_dir.name == OLD or type_dir.name.startswith("."):
+        if not type_dir.is_dir() or type_dir.name in (OLD, DELETED) or type_dir.name.startswith("."):
             continue
         for d in sorted(type_dir.iterdir()):
             try:

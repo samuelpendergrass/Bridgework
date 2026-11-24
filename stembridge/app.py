@@ -251,7 +251,7 @@ def version_hints(root: Path) -> dict:
     """{song folder id: "Victorville · Nov 21"}: where each picked version was last used."""
     out, base = {}, paths.services_dir(root)
     for type_dir in sorted(base.iterdir()) if base.is_dir() else []:
-        if not type_dir.is_dir() or type_dir.name == paths.OLD or type_dir.name.startswith("."):
+        if not type_dir.is_dir() or type_dir.name in (paths.OLD, paths.DELETED) or type_dir.name.startswith("."):
             continue
         for d in type_dir.iterdir():
             st = load_state(d) if d.is_dir() else {}
@@ -607,7 +607,7 @@ def saved_services(root: Path) -> list:
     from .cli import find_song_folder
     out, base = [], paths.services_dir(root)
     for type_dir in sorted(base.iterdir()) if base.is_dir() else []:
-        if not type_dir.is_dir() or type_dir.name == paths.OLD or type_dir.name.startswith("."):
+        if not type_dir.is_dir() or type_dir.name in (paths.OLD, paths.DELETED) or type_dir.name.startswith("."):
             continue
         for d in sorted(type_dir.iterdir(), reverse=True):
             state = load_state(d)
@@ -859,6 +859,43 @@ def save_state(root: Path, rel: str, state: dict, rev: str) -> dict:
     state = dict(state, saved_at=time.strftime("%Y-%m-%dT%H:%M:%S"), saved_by=who["person"])
     shared.write_json(path, state)
     return {"state": state, "state_rev": shared.revision(path)}
+
+
+def _service_dir(root: Path, rel: str) -> Path:
+    base = (Path(root) / "Services").resolve()
+    folder = (base / rel).resolve()
+    if base not in folder.parents or not (folder / "service.json").is_file() or folder.parent.name in (paths.OLD, paths.DELETED):
+        raise ValueError("Not a saved service")
+    return folder
+
+
+def reset_service(root: Path, rel: str) -> dict:
+    """Put a service back to its defaults: every edit (songs, transitions, pads, production choices) is
+    dropped; the plan stays. The saved edits are copied to History first."""
+    folder = _service_dir(root, rel)
+    path = folder / "service.json"
+    if shared.newer(path):
+        raise shared.NewerFormat(path, shared.file_format(path))
+    state = load_state(folder)
+    paths.snapshot(folder, [path])
+    who = shared.whoami()
+    fresh = {k: state[k] for k in ("format", "plan", "plan_items") if k in state}
+    fresh.update(saved_at=time.strftime("%Y-%m-%dT%H:%M:%S"), saved_by=who["person"])
+    shared.write_json(path, fresh)
+    paths.log(folder, "Reset to defaults (the earlier edits are in History)", who["person"])
+    return {"state": fresh, "state_rev": shared.revision(path)}
+
+
+def delete_service(root: Path, rel: str) -> dict:
+    """Move a service folder to Services/_Deleted/<type>/ (nothing is erased; take it out of there to bring it back)."""
+    folder = _service_dir(root, rel)
+    dest_dir = paths.services_dir(root) / paths.DELETED / folder.parent.name
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest, n = dest_dir / folder.name, 2
+    while dest.exists():
+        dest, n = dest_dir / f"{folder.name} ({n})", n + 1
+    shutil.move(str(folder), str(dest))
+    return {"moved": dest.relative_to(paths.services_dir(root)).as_posix()}
 
 
 def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> dict:
@@ -1332,6 +1369,10 @@ def make_handler(state: dict):
                     except shared.Conflict:
                         return self._send(409, {"error": "Someone else saved this service since you opened it, so "
                                                          "your change wasn't saved. Reload to see their version."})
+                if path == "/api/service/reset":
+                    return self._send(200, reset_service(root(), str(body["folder"])))
+                if path == "/api/service/delete":
+                    return self._send(200, delete_service(root(), str(body["folder"])))
                 if path == "/api/service/create":
                     return self._send(200, create_service(root(), str(body["st"]), str(body["plan"])))
                 if path == "/api/service/refresh":
