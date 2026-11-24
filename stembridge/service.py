@@ -449,6 +449,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
     def find(ps: PlacedSong, word: str) -> Optional[si.Stem]:
         return next((s for s in ps.song.stems if re.search(word, s.name, re.I)), None)
 
+    colors = getattr(production, "colors", None) or si.COLORS_DEFAULT
     parts = []
     # shared tracks
     # "+CLICK" and "+GUIDE" tell AbleSet which tracks are the click and the guide
@@ -463,7 +464,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
                     nstem = find(nxt, word)
                     until = nxt.start + (stem_regions(nxt, nstem)[0].dst_start if nstem else 0)
                 clips += stem_clips(ps, stem, pitch=False, until=until)
-        parts.append(audio_track(name, aux, None, clips))
+        parts.append(si.set_color(audio_track(name, aux, None, clips), colors.get(word)))
     sections = template_track("Sections")
     sec_clips = []
     for k, ps in enumerate(layout.songs):
@@ -505,7 +506,6 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
 
     # one group per song, each its own colour (Service defaults > Colours); its tracks keep their
     # MultiTracks colours or take the group's
-    colors = getattr(production, "colors", None) or si.COLORS_DEFAULT
     for k, ps in enumerate(layout.songs):
         gid = ids.track()
         gcol = si.song_color(colors, k)
@@ -533,12 +533,21 @@ TEMPLATE_COLORS = (("productions", "GroupTrack", r"productions"), ("pads", "Grou
 
 def color_template_tracks(xml: str, colors: dict) -> str:
     """Settings > Colors for the template's own groups: PRODUCTIONS, the Pad Group and the Drum Pad
-    (the tracks inside a group keep the template's colours)."""
+    (the tracks inside PRODUCTIONS keep the template's colours, or take the group's)."""
     for key, kind, rx in TEMPLATE_COLORS:
         t = next((t for t in als.tracks(xml) if (kind is None or t.kind == kind)
                   and re.fullmatch(rx + r"( group)?", t.name.strip(), re.I)), None)
         if t is not None and colors.get(key) is not None:
             xml = xml[:t.start] + si.set_color(xml[t.start:t.end], colors[key]) + xml[t.end:]
+    if colors.get("productions_tracks") == "group" and colors.get("productions") is not None:
+        from . import production as prod
+        tts = prod.template_tracks(xml)
+        by_id = {t.id: t for t in tts}
+        top = next((t for t in tts if t.kind == "GroupTrack" and re.fullmatch(r"productions( group)?", t.name.strip(), re.I)), None)
+        if top is not None:
+            for t in sorted(tts, key=lambda t: t.start, reverse=True):      # back to front: the offsets stay valid
+                if t is not top and any(a.id == top.id for a in prod.ancestors(t, by_id)):
+                    xml = xml[:t.start] + si.set_color(xml[t.start:t.end], colors["productions"]) + xml[t.end:]
     return xml
 
 

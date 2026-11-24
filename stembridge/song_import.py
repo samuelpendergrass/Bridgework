@@ -637,21 +637,25 @@ def apply_mix(body: str, stem_name: str, mix: Optional[dict]) -> str:
 # ---- colours (Settings > Service defaults > Colours) ----------------------------------------------
 
 # Sam's set, Nov 24: song groups cycle blue, green, light yellow, red; PRODUCTIONS 40, Pad Group 41, Drum Pad 4
-COLORS_DEFAULT = {"tracks": "multitracks", "songs": [23, 47, 31, 28], "productions": 40, "pads": 41, "drum_pad": 4}
+COLORS_DEFAULT = {"tracks": "multitracks", "songs": [23, 47, 31, 28], "productions": 40, "productions_tracks": "template",
+                  "pads": 41, "drum_pad": 4, "click": 19, "guide": 19}
 
 
 def clean_colors(raw) -> dict:
-    """{"tracks": "multitracks" | "group", "songs": [Live colour index...], "productions", "pads", "drum_pad": index}."""
+    """{"tracks": "multitracks" | "group", "productions_tracks": "template" | "group", "songs": [Live colour index...],
+    "productions", "pads", "drum_pad", "click", "guide": index}."""
     out = dict(COLORS_DEFAULT)
     if not isinstance(raw, dict):
         return out
     if raw.get("tracks") in ("multitracks", "group"):
         out["tracks"] = raw["tracks"]
+    if raw.get("productions_tracks") in ("template", "group"):
+        out["productions_tracks"] = raw["productions_tracks"]
     ok = lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 69
     if isinstance(raw.get("songs"), list):
         songs = [v for v in raw["songs"] if ok(v)][:24]
         out["songs"] = songs or list(COLORS_DEFAULT["songs"])
-    for k in ("productions", "pads", "drum_pad"):
+    for k in ("productions", "pads", "drum_pad", "click", "guide"):
         if ok(raw.get(k)):
             out[k] = raw[k]
     return out

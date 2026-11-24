@@ -537,9 +537,13 @@ def test_alternates_are_saved_beside_the_blocks(tmp_path):
 def test_colours():
     from stembridge import song_import as si, service
     assert si.clean_colors(None) == si.COLORS_DEFAULT == \
-        {"tracks": "multitracks", "songs": [23, 47, 31, 28], "productions": 40, "pads": 41, "drum_pad": 4}
+        {"tracks": "multitracks", "songs": [23, 47, 31, 28], "productions": 40, "productions_tracks": "template",
+         "pads": 41, "drum_pad": 4, "click": 19, "guide": 19}
     c = si.clean_colors({"tracks": "group", "songs": [5, 99, "x", 13], "productions": 70, "pads": 3})
-    assert c == {"tracks": "group", "songs": [5, 13], "productions": 40, "pads": 3, "drum_pad": 4}
+    assert c == {"tracks": "group", "songs": [5, 13], "productions": 40, "productions_tracks": "template",
+                 "pads": 3, "drum_pad": 4, "click": 19, "guide": 19}
+    assert si.clean_colors({"productions_tracks": "group", "click": 2, "guide": 99})["productions_tracks"] == "group"
+    assert si.clean_colors({"click": 2, "guide": 99})["click"] == 2 and si.clean_colors({"guide": 99})["guide"] == 19
     assert si.clean_colors({"songs": []})["songs"] == [23, 47, 31, 28]
     assert [si.song_color(si.COLORS_DEFAULT, k) for k in range(6)] == [23, 47, 31, 28, 23, 47]
     keys = si.Stem("Keys", "Keys.wav", color=19)
@@ -553,6 +557,20 @@ def test_colours():
     from stembridge import als
     got = {t.name: re.search(r'<Color Value="(\d+)" />', out[t.start:t.end]).group(1) for t in als.tracks(out)}
     assert got == {"PRODUCTIONS": "7", "Pad Group": "8", "Drum Pad": "9"}
+
+
+def test_productions_tracks_match_group_colour():
+    from stembridge import song_import as si, service, als, production as prod
+    g = lambda n: si._set_track_id(si._set_name(si._skeleton("group_track.xml"), n), 900)
+    a = lambda n, i: si._set_track_id(si._set_name(si._skeleton("audio_track.xml"), n), i)
+    ltc = si._into_group(a("LTC", 901), 900)
+    other = a("Sections", 902)
+    xml = "<Tracks>" + g("PRODUCTIONS") + ltc + other + "</Tracks>"
+    col = lambda x: {t.name: re.search(r'<Color Value="(\d+)" />', x[t.start:t.end]).group(1) for t in als.tracks(x)}
+    keep = col(service.color_template_tracks(xml, dict(si.COLORS_DEFAULT, productions=7)))
+    assert keep["PRODUCTIONS"] == "7" and keep["LTC"] == "19"
+    got = col(service.color_template_tracks(xml, dict(si.COLORS_DEFAULT, productions=7, productions_tracks="group")))
+    assert got["PRODUCTIONS"] == got["LTC"] == "7" and got["Sections"] == "19"
 
 
 def test_multitracks_track_colours_are_read(tmp_path):
