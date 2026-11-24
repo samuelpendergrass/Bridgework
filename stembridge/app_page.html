@@ -1158,10 +1158,14 @@ function productionSettings(sec,save){const PR=SET.production,T=PR.template;
   h("button",{class:"btn small","aria-label":"Move "+v.name+" up",disabled:i===0,onclick:()=>{list.splice(i-1,0,list.splice(i,1)[0]);render()}},"↑"),
   h("button",{class:"btn small danger","aria-label":"Remove "+v.name,onclick:()=>{list.splice(i,1);render()}},"Remove")));
  const head=()=>h("div",{class:"optrow",style:"gap:8px;padding:2px 0 8px;font-size:12px"},h("span",{class:"dim",style:"width:210px",text:"Name"}),h("span",{class:"dim",style:"width:130px",text:"Output"}),h("span",{class:"dim",text:"Default file (a service can pick another)"}));
- const saveBar=h("div",{class:"optrow",style:"gap:8px;justify-content:flex-end"},dirty?h("span",{class:"amber",text:"Unsaved changes"}):"",dirty?h("button",{class:"btn small",onclick:()=>{PS=null;render()}},"Undo changes"):"",
+ const rescan=h("button",{class:"btn small",title:"Look in Config/Videos and Config/Production again",onclick:async()=>{await loadSettings();setMsg="Looked again: "+(SET.production.video_files.length)+" video file"+(SET.production.video_files.length===1?"":"s")+", "+(SET.production.production_files.length)+" other file"+(SET.production.production_files.length===1?"":"s")+".";render()}},"Refresh files");
+ const saveBar=h("div",{class:"optrow",style:"gap:8px;justify-content:flex-end;position:sticky;top:0;z-index:5;background:var(--bg,#16181d);padding:10px 0;border-bottom:1px solid var(--line,#2c2f36)"},rescan,h("span",{style:"flex:1"}),dirty?h("span",{class:"amber",text:"Unsaved changes"}):"",dirty?h("button",{class:"btn small",onclick:()=>{PS=null;render()}},"Undo changes"):"",
   h("button",{class:"btn primary",disabled:!dirty,onclick:async()=>{await save({video_tracks:PS.video_tracks,trigger_tracks:PS.trigger_tracks,ltc:PS.ltc},"Saved for every Mac.");if(!/^Saved/.test(setMsg))return;PS=null;render()}},"Save production tracks"));
  const freeOut=()=>{const used=new Set(PS.trigger_tracks.map(t=>t.out).concat(PR.ltc.out||(T.ltc?T.ltc.out:"")));for(let n=26;n<=64;n++)if(!used.has(String(n)))return String(n);return ""};
  const out=[
+  sec("prodt-h","Pads","Set up in Template.als (the Pad Group)",h("div",{class:"form"},
+   h("span",{class:"dim"},"Pads"),T.pads.length?h("div",{class:"optrow",style:"gap:6px"},...T.pads.map(n=>h("span",{class:"pill"+(n===PR.pad_default?" g":""),text:n+(n===PR.pad_default?" · default":"")}))):h("span",{class:"amber",text:"No pad tracks"}),
+   h("div",{class:"full ro-note",text:"Pads are sampled in C: each transition holds one note on its key's root (C4 = C up to B), and the instrument fades itself in and out. Pick another pad per transition in the Service editor."}))),
   sec("vid-h","Video tracks","The countdown's audio for each video machine",h("div",{},head(),...rows(PS.video_tracks,OUTS,PR.video_files,"No file","Video track"),
    h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},h("button",{class:"btn small dashed",onclick:()=>{const n=PS.video_tracks.length+1;PS.video_tracks.push({name:"Video "+n,out:n%2?"1/2":"3/4",file:""});render()}},"+ Add video track"),
     h("button",{class:"btn small",onclick:()=>reveal({sub:"Videos"})},"Show Videos folder"),PR.video_files.length?h("span",{class:"dim",text:PR.video_files.length+" file"+(PR.video_files.length===1?"":"s")+" in Config/Videos"}):h("span",{class:"amber",text:"No files in Config/Videos yet"})),
@@ -1174,12 +1178,8 @@ function productionSettings(sec,save){const PR=SET.production,T=PR.template;
    h("span",{class:"dim"},"Track"),T.ltc?h("span",{text:T.ltc.name+" (template output "+(T.ltc.out||"—")+")"}):h("span",{class:"amber",text:"The template has no LTC track"}),
    h("span",{class:"dim"},"Output"),h("div",{},outSel(PS.ltc,MONO,"LTC output")),
    h("span",{class:"dim"},"Default audio"),h("div",{},fileSel(PS.ltc,PR.production_files,"Made by StemBridge","Default LTC audio")),
-   h("div",{class:"full ro-note",text:"Made by StemBridge: starts at the countdown and restarts an hour later at each song, "+PR.fps_default+" fps unless a service picks another rate. A file of your own plays as it is from the countdown."}))),
-  saveBar,
-  sec("prodt-h","Pads","Set up in Template.als (the Pad Group)",h("div",{class:"form"},
-   h("span",{class:"dim"},"Pads"),T.pads.length?h("div",{class:"optrow",style:"gap:6px"},...T.pads.map(n=>h("span",{class:"pill"+(n===PR.pad_default?" g":""),text:n+(n===PR.pad_default?" · default":"")}))):h("span",{class:"amber",text:"No pad tracks"}),
-   h("div",{class:"full ro-note",text:"Pads are sampled in C: each transition holds one note on its key's root (C4 = C up to B), and the instrument fades itself in and out. Pick another pad per transition in the Service editor."})))];
- return out}
+   h("div",{class:"full ro-note",text:"Made by StemBridge: starts at the countdown and restarts an hour later at each song, "+PR.fps_default+" fps unless a service picks another rate. A file of your own plays as it is from the countdown."})))];
+ return [saveBar,...out]}
 function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},h("p",{class:"empty",text:"Loading settings…"}))}
  const side=h("nav",{class:"side","aria-label":"Settings sections"},h("h1",{style:"margin:0 8px 10px;font-size:18px",text:"Settings"}),
   ...SECTIONS.map(([k,l])=>h("button",{class:"navb"+(setTab===k?" on":""),onclick:()=>{setMsg="";STM=null;go("settings",k)}},l)),
