@@ -377,3 +377,28 @@ def test_the_countdown_zero_point(monkeypatch):
     assert plan(length=905).countdown_zero(900) == (905, 920)  # the video's own "Ends at" wins
     assert plan().countdown_zero(0) == (920, 920)            # neither: the end of the file
     assert plan().countdown_zero(1000) == (920, 920)         # never past the end of the file
+
+
+def test_a_faded_part_fades_its_stems_but_not_the_click_or_guide():
+    from stembridge import arrange, song_import as si
+    secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Chorus", 24), si.Section("Ending", 40),
+            si.Section("", 48)]
+    song = si.Song(Path("x"), "x", "C", 70.0, 4, [], secs, length=56)       # 8 beats of ring-out after the Ending
+    # the chorus fades over its last bar and runs straight on into the Ending, which fades over the whole part
+    pl, _ = arrange.place(song, ["Verse 1", {"name": "Chorus", "fade": 1}, {"name": "Ending", "fade": "all"}])
+    assert [(p.name, p.fade) for p in pl] == [("Count In", 0), ("Verse 1", 0), ("Chorus", 4), ("Ending", 8)]
+    assert pl[-1].tail == 0                     # a faded last part ends silent: no ring-out
+    keys = si.stem_regions("Keys", pl, 4)
+    # the audio is cut where the chorus ends, so its fade lands there; the Ending is its own clip
+    assert [(r.src_start, r.src_end, r.fade) for r in keys] == [(0, 40, 4), (40, 48, 8)]
+    assert all(r.fade == 0 for r in si.stem_regions("Click Track", pl, 4))
+    assert all(r.fade == 0 for r in si.stem_regions("Guide", pl, 4))
+    clip = si._audio_clip(si.Stem("Keys", "Keys.wav"), song, 1, keys[0])
+    assert '<FadeOutLength Value="4" />' in clip and '<IsDefaultFadeOut Value="false" />' in clip
+    assert '<FadeOutLength Value="4" />' not in si._audio_clip(si.Stem("Click", "Click.wav"), song, 2,
+                                                                si.stem_regions("Click", pl, 4)[0])
+    # bars past the part's length fade the whole part; no fade leaves the ring-out alone
+    short, _ = arrange.place(song, [{"name": "Ending", "fade": 9}])
+    assert short[-1].fade == 8
+    plain, _ = arrange.place(song, ["Verse 1", "Chorus", "Ending"])
+    assert plain[-1].tail == 8 and all(p.fade == 0 for p in plain)

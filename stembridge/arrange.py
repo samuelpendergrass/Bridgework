@@ -96,6 +96,16 @@ def item_bars(x) -> Optional[int]:
     return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else None
 
 
+def item_fade(x, length: float, beats_per_bar: int) -> float:
+    """Beats a block fades out over at its end: {"fade": 1 or 2 (bars), or "all"} (whole block)."""
+    v = x.get("fade") if isinstance(x, dict) else None
+    if v == "all":
+        return length
+    if isinstance(v, int) and not isinstance(v, bool) and v > 0:
+        return min(length, v * beats_per_bar)
+    return 0.0
+
+
 def wants_audio_guide(x) -> bool:
     """A block with its audio chosen by hand keeps the Guide of its own section, unless it says otherwise."""
     return bool(isinstance(x, dict) and x.get("guide"))
@@ -133,7 +143,8 @@ def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
         if item_bars(x):
             b = min(b, a + item_bars(x) * song.numerator)       # a shortened section plays its first bars
         guide = (body[k][1], body[k][2]) if j != k and not wants_audio_guide(x) else None
-        out.append(Placement(wanted, a, b, t, guide=guide, lyric_src=lyr if isinstance(lyr, int) else None))
+        out.append(Placement(wanted, a, b, t, guide=guide, lyric_src=lyr if isinstance(lyr, int) else None,
+                             fade=item_fade(x, b - a, song.numerator)))
         t += b - a
     cuts = sum(1 for x, y in zip(out, out[1:]) if abs(x.src_end - y.src_start) > 1e-6)
     from .song_import import add_tail

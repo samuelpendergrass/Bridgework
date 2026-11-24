@@ -330,6 +330,7 @@ class Placement:
     tail: float = 0.0   # audio that rings on after the song ends (last section only)
     guide: Optional[Tuple[float, float]] = None   # play the Guide of this part of the song here instead of the audio's own
     lyric_src: Optional[int] = None   # whose lyrics play here: None = the audio's own section, -1 = none, else a section index
+    fade: float = 0.0   # beats the stems fade out over at the end of this part (0 = none); Click and Guide never fade
 
     @property
     def dst_end(self) -> float:
@@ -363,8 +364,8 @@ def source_sections(song: Song) -> List[Tuple[str, float, float]]:
 
 def add_tail(song: Song, placements: List[Placement]) -> List[Placement]:
     """Let the audio ring on after the last section if it's the song's real ending."""
-    if placements and abs(placements[-1].src_end - song_end(song)) < 1e-6:
-        placements[-1].tail = max(0.0, song.length - placements[-1].src_end)
+    if placements and abs(placements[-1].src_end - song_end(song)) < 1e-6 and not placements[-1].fade:
+        placements[-1].tail = max(0.0, song.length - placements[-1].src_end)    # a faded last part ends silent instead
     return placements
 
 
@@ -375,13 +376,19 @@ def is_vocal(name: str) -> bool:
     return VOCAL.search(name) is not None
 
 
+def unfaded(p: Placement) -> Placement:
+    return Placement(p.name, p.src_start, p.src_end, p.dst_start, p.tail, p.guide, p.lyric_src) if p.fade else p
+
+
 def stem_regions(name: str, placements: List[Placement], bar: float) -> List[Placement]:
     """Where a stem's clips go: the Guide may come from a different part than the audio and
     switches a bar early at every cut; vocal tracks stay silent under parts with lyrics turned off."""
     if re.search(r"guide", name, re.I):
         own = [Placement(p.name, p.guide[0], p.guide[0] + min(p.src_end - p.src_start, p.guide[1] - p.guide[0]),
-                         p.dst_start, p.tail) if p.guide else p for p in placements]
+                         p.dst_start, p.tail) if p.guide else unfaded(p) for p in placements]
         return guide_regions(audio_regions(own), bar)
+    if re.search(r"click", name, re.I):
+        placements = [unfaded(p) for p in placements]          # the click never fades
     if is_vocal(name):
         placements = [p for p in placements if p.lyric_src != -1]
     return audio_regions(placements)
@@ -413,10 +420,11 @@ def audio_regions(placements: List[Placement]) -> List[Placement]:
     out: List[Placement] = []
     for p in placements:
         last = out[-1] if out else None
-        if last and abs(last.src_end - p.src_start) < 1e-6 and abs(last.dst_end - p.dst_start) < 1e-6:
-            out[-1] = Placement(last.name, last.src_start, p.src_end, last.dst_start)
+        # a faded part's clip ends with it, so its fade lands at the part's end
+        if last and not last.fade and abs(last.src_end - p.src_start) < 1e-6 and abs(last.dst_end - p.dst_start) < 1e-6:
+            out[-1] = Placement(last.name, last.src_start, p.src_end, last.dst_start, fade=p.fade)
         else:
-            out.append(Placement(p.name, p.src_start, p.src_end, p.dst_start))
+            out.append(Placement(p.name, p.src_start, p.src_end, p.dst_start, fade=p.fade))
     if out and placements[-1].tail:
         out[-1].src_end += placements[-1].tail   # the audio rings on past the end
     return out
@@ -585,6 +593,9 @@ def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
     xml_markers = "".join(f'<WarpMarker Id="{i}" SecTime="{sec:.17g}" BeatTime="{beat:.17g}" />'
                           for i, (sec, beat) in enumerate(markers))
     c = re.sub(r"<WarpMarkers>.*?</WarpMarkers>", f"<WarpMarkers>{xml_markers}</WarpMarkers>", c, flags=re.S)
+    if region.fade > 0:          # warped, so the fade is in beats
+        c = re.sub(r'<FadeOutLength Value="[^"]*" />', f'<FadeOutLength Value="{min(region.fade, length):.10g}" />', c, count=1)
+        c = re.sub(r'<IsDefaultFadeOut Value="[^"]*" />', '<IsDefaultFadeOut Value="false" />', c, count=1)
     return c
 
 
