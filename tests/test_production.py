@@ -227,3 +227,20 @@ def test_the_key_change_wait_is_a_checked_setting():
     assert prod.opening_for({"opening": {"wait": 1}})["wait"] == 1
     with pytest.raises(ValueError):
         prod.clean_opening({"wait": 99})
+
+
+def test_reset_and_delete_a_service(tmp_path):
+    import json
+    from stembridge import app
+    d = tmp_path / "Services" / "Sunday" / "2026-11-29 Sunday - Test"
+    d.mkdir(parents=True)
+    state = {"format": 1, "plan": {"id": "p1"}, "plan_items": [], "transitions": {"a|b": {"gap": 3}}, "production": {"videos": {}}}
+    (d / "service.json").write_text(json.dumps(state))
+    got = app.reset_service(tmp_path, "Sunday/2026-11-29 Sunday - Test")
+    assert "transitions" not in got["state"] and got["state"]["plan"] == {"id": "p1"}
+    assert any((d / "History").glob("*/service.json"))                     # the edits were kept
+    with pytest.raises(ValueError):
+        app.reset_service(tmp_path, "../x")
+    moved = app.delete_service(tmp_path, "Sunday/2026-11-29 Sunday - Test")["moved"]
+    assert moved.startswith("_Deleted/Sunday/") and not d.exists() and (tmp_path / "Services" / moved / "service.json").is_file()
+    assert app.saved_services(tmp_path) == []

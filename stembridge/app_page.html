@@ -501,6 +501,12 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
   h("div",{class:"titlebar"},h("h1",{text:x.dates}),h("span",{class:"dim",text:x.service_type}),h("div",{class:"grow"}),
    rescanBtn(),
    h("button",{class:"btn",onclick:()=>reveal({sub:"Services"})},"Show in Finder"),
+   h("button",{class:"btn",title:"Drop every edit (gaps, pads, keys, arrangements, production choices) and go back to what Planning Center says. The earlier edits are kept in History.",
+    onclick:async()=>{if(!confirm("Reset “"+x.dates+"” to its defaults?\n\nEvery edit you made (arrangements, keys, gaps, pads, stops, countdown and video choices) is dropped and the service goes back to Planning Center's plan. The edits are kept in this service's History folder."))return;
+     try{await api("/api/service/reset",{folder:x.folder});toast("Reset “"+x.dates+"” to its defaults.");await loadSaved();render()}catch(e){toast(e.message,true)}}},"Reset to defaults…"),
+   h("button",{class:"btn danger",title:"Moves the service folder to Services/_Deleted; nothing is erased.",
+    onclick:async()=>{if(!confirm("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more."))return;
+     try{await api("/api/service/delete",{folder:x.folder});libSvc=null;toast("Deleted “"+x.dates+"”. Its folder is in Services/_Deleted.");await loadSaved();render()}catch(e){toast(e.message,true)}}},"Delete service…"),
    h("button",{class:"btn primary",onclick:()=>openService(x.service_type_id,x.plan_id)},"Open in Service editor")),
   h("div",{style:"display:flex;gap:12px;flex-wrap:wrap"},stat("Songs",String(x.songs)),stat("Ready to build",ready+" of "+x.songs,ready===x.songs?"green":"amber"),
    stat("Last saved",x.saved_at?when(x.saved_at)+(x.saved_by?" · "+x.saved_by:""):"Not edited yet"),stat("Live set",x.built?"Built "+when(x.built):"Not built yet",x.built?"green":"amber")),
@@ -822,6 +828,11 @@ function savedLabel(P){if(SV.saving)return "Saving…";const s=P&&P.state;if(!s|
  return "Saved "+(today?d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):d.toLocaleDateString([],{month:"short",day:"numeric"}))+(s.saved_by?" · "+s.saved_by:"")}
 const KEYS=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
 const keyOf=r=>r&&r.song?(r.key||r.library_key||""):"";
+// the same buttons wherever the countdown's way into the first song is chosen
+function modeButtons(cur,def,hold,pick){const lab={straight:"Straight in · 1 bar",hold:"Call to worship · "+Math.floor(hold/60)+":"+String(hold%60).padStart(2,"0"),none:"No pad"},
+ tip={straight:"Pad under the end of the countdown, straight into the song",hold:"Hold a pad before the song",none:"No automatic pad"};
+ return h("div",{class:"optrow",style:"gap:6px",role:"group","aria-label":"How the countdown leads into the first song"},...["straight","hold","none"].map(v=>
+  h("button",{class:"btn small"+(cur===v?" on":""),"aria-pressed":cur===v?"true":"false",title:tip[v]+(v===def?" (default)":""),onclick:()=>pick(v)},lab[v])))}
 const wdef=()=>{const w=SET&&SET.opening?SET.opening.wait:3;return w!=null?w:3};
 const defGap=()=>SV.gap!=null?SV.gap:(SET?SET.gap:1);
 // transitions: on either side of every song
@@ -844,7 +855,7 @@ const newPad=T=>T.dpad?Object.assign({},T.dpad):({in:T.kc||!T.a||T.a.kind!=="son
 function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-h"});
  const gap=defGap();const T=P.preview&&P.preview.segments?svTransitions(P):[];
  c.append(h("div",{class:"cardhead"},h("h3",{id:"tl-h",text:"Live set preview"}),h("span",{class:"dim",text:"Click anything to change it below"}),h("div",{class:"grow"}),
-  h("label",{class:"optrow dim",style:"font-size:13px"},"Time between songs",h("select",{class:"in",id:"gap",onchange:e=>{SV.gap=+e.target.value;loadPlanQuiet();render()}},...[-2,-1,0,1,2,4].map(v=>h("option",{value:v,selected:v===gap,text:(v>0?v:v===0?"0":"−"+Math.abs(v))+(Math.abs(v)===1?" bar":" bars")+(v<0?" (overlap)":"")})))),
+  h("label",{class:"optrow dim",style:"font-size:13px"},"Default time between songs",h("select",{class:"in",id:"gap",onchange:e=>{SV.gap=+e.target.value;loadPlanQuiet();render()}},...[-2,-1,0,1,2,4].map(v=>h("option",{value:v,selected:v===gap,text:(v>0?v:v===0?"0":"−"+Math.abs(v))+(Math.abs(v)===1?" bar":" bars")+(v<0?" (overlap)":"")})))),
   T.length?(()=>{const all=T.every(x=>x.pad);return h("button",{class:"btn small"+(all?" on":""),"aria-pressed":all?"true":"false",title:all?"Click to remove every pad":"Add a pad to each transition that has none",
    onclick:()=>svEdit(s=>T.forEach(x=>{const t=s.transitions[x.key]=s.transitions[x.key]||{};if(all){if(x.isOp)t.pad=false;else delete t.pad;if(!Object.keys(t).length)delete s.transitions[x.key]}else if(!x.pad)t.pad=newPad(x)}),true)},"Pad every transition")})():""));
  const b=h("div",{class:"cardbody",style:"overflow-x:auto"});c.append(b);const pv=P.preview;
@@ -934,8 +945,7 @@ function openingBox(P,r){const S=svState(),o=P.preview&&P.preview.opening,st=S.p
  const set=(k,v)=>svEdit(s=>{const q=Object.assign({},s.production.opening);if(v===""||v==null)delete q[k];else q[k]=v;if(Object.keys(q).length)s.production.opening=q;else delete s.production.opening},true);
  const box=h("div",{class:"padbox"});
  box.append(h("div",{class:"optrow",style:"gap:14px;align-items:flex-end"},
-  h("div",{class:"ifield"},h("span",{class:"label",text:"Into the first song"}),h("select",{class:"in","aria-label":"How the countdown leads into the first song",onchange:e=>set("mode",e.target.value===SET.opening.mode?"":e.target.value)},
-   ...[["straight","Straight in, pad under the end of the countdown"],["hold","Hold a pad before the song (call to worship)"],["none","No automatic pad"]].map(([v,l])=>h("option",{value:v,selected:eff.mode===v,text:l+(v===SET.opening.mode?" (default)":"")})))),
+  h("div",{class:"ifield"},h("span",{class:"label",text:"Into the first song"}),modeButtons(eff.mode,SET.opening.mode,eff.hold,v=>set("mode",v===SET.opening.mode?"":v))),
   eff.mode==="hold"?h("div",{class:"ifield"},h("span",{class:"label",text:"Pad length (minutes)"}),h("input",{class:"in",type:"number",min:0.2,max:30,step:0.5,style:"width:90px",value:+(eff.hold/60).toFixed(2),onchange:e=>set("hold",Math.round(e.target.value*60))})):"",
   h("div",{class:"ifield"},h("span",{class:"label",text:"Countdown's key"}),h("select",{class:"in","aria-label":"The countdown's key",onchange:e=>svEdit(s=>{if(e.target.value)s.production.countdown_key=e.target.value;else delete s.production.countdown_key},true)},
    h("option",{value:"",selected:!st.countdown_key,text:"Find it"}),...KEYS24.map(k=>h("option",{value:k,selected:st.countdown_key===k,text:k}))))));
@@ -1346,13 +1356,15 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
  if(setTab==="services"){const gap=h("select",{class:"in",id:"dgap"},...[-2,-1,0,1,2,4].map(v=>h("option",{value:v,selected:v===SET.gap,text:v+(Math.abs(v)===1?" bar":" bars")})));
   const lyr=h("select",{class:"in",id:"dlyr"},...["1 Line","2 Line"].map(v=>h("option",{value:v,selected:v===SET.lyrics,text:v})));
   m.append(sec("svc-h","Service defaults","Starting values on the Services tab",h("div",{class:"form"},
-   h("label",{for:"dgap",class:"dim"},"Time between songs"),h("div",{},gap),h("label",{for:"dlyr",class:"dim"},"Active lyrics track"),h("div",{},lyr),
+   h("label",{for:"dgap",class:"dim"},"Default time between songs"),h("div",{},gap),h("label",{for:"dlyr",class:"dim"},"Active lyrics track"),h("div",{},lyr),
    )))
-  const O=SET.opening,om=h("select",{class:"in",id:"omode"},...[["straight","Straight into the first song, with a pad under the end of the countdown"],["hold","Hold a pad before the first song (for a call to worship)"],["none","No automatic pad"]].map(([v,l])=>h("option",{value:v,selected:O.mode===v,text:l}))),
+  const O=SET.opening,omState={v:O.mode},om=h("div",{});
+  const omDraw=()=>{om.replaceChildren(modeButtons(omState.v,null,Math.round((+oh.value||O.hold/60)*60),v=>{omState.v=v;omDraw();om.dispatchEvent(new Event("change",{bubbles:true}))}))},
    oh=h("input",{class:"in",id:"ohold",type:"number",min:0.2,max:30,step:0.5,style:"width:90px",value:+(O.hold/60).toFixed(2)}),
    op=h("input",{class:"in",id:"opitch",type:"number",min:0,max:6,step:1,style:"width:90px",value:O.pitch}),
    ow=h("input",{class:"in",id:"owait",type:"number",min:0,max:30,step:0.5,style:"width:90px",value:O.wait!=null?O.wait:3});
-  const oread=()=>({mode:om.value,hold:Math.round(oh.value*60),pitch:+op.value,wait:+ow.value});
+  omDraw();oh.addEventListener("change",omDraw);
+  const oread=()=>({mode:omState.v,hold:Math.round(oh.value*60),pitch:+op.value,wait:+ow.value});
   m.append(sec("open-h","After the countdown","How the countdown leads into the first song. A service can change this on its countdown item",h("div",{class:"form"},
    h("label",{for:"omode",class:"dim"},"Into the first song"),om,
    h("label",{for:"ohold",class:"dim"},"Pad length (minutes)"),h("div",{class:"optrow"},oh,h("span",{class:"dim",text:"when holding a pad"})),
