@@ -73,8 +73,14 @@ def clean(raw: dict) -> dict:
             secs.append({"name": name, "bars": bars})
     if not secs:
         raise ValueError("Add at least one section.")
+    try:
+        meter = int(raw.get("numerator") or 4)
+    except (TypeError, ValueError):
+        meter = 4
+    if not 2 <= meter <= 7:
+        raise ValueError("Beats per bar should be 2 to 7 (2/4, 3/4, 4/4, 5/4, 6/4 or 7/4).")
     count = int(raw.get("count_in", COUNT_IN_BARS)) if str(raw.get("count_in", "")).strip() != "" else COUNT_IN_BARS
-    return {"title": title, "key": key, "bpm": bpm, "numerator": 4, "count_in": max(0, min(4, count)),
+    return {"title": title, "key": key, "bpm": bpm, "numerator": meter, "count_in": max(0, min(4, count)),
             "sections": secs[:60], "voice": str(raw.get("voice") or DEFAULT_VOICE)[:80]}
 
 
@@ -324,6 +330,38 @@ def create(library: Path, config: Path, raw: dict, inside: str = "") -> Tuple[Pa
     (folder / "MultiTracks").mkdir(parents=True)
     shared.write_json(path(folder), spec)
     return folder, render(folder, config)
+
+
+def rename(folder: Path, name: str) -> Path:
+    """A new title: made.json, the folder (when it carries the song's name the usual way) and the sets
+    and ProPresenter file in its StemBridge folder, which start with the old title. Returns the folder."""
+    folder = Path(folder)
+    old = load(folder)
+    if old is None:
+        raise ValueError(f"{folder.name}: its {FILE} can't be read")
+    new = clean(dict(old, title=name))
+    if new["title"] == old["title"]:
+        return folder
+    head = old["title"] + "-"       # "<title>-No Tracks-<key>-<bpm>bpm"; a changed key or tempo leaves the rest as it was
+    target = folder.with_name(new["title"] + folder.name[len(old["title"]):]) if folder.name.startswith(head) else folder
+    if target != folder and target.exists():
+        raise ValueError(f"There's already a song called {target.name}.")
+    out = folder / si.OUTPUT_FOLDER
+    renames = []
+    for f in sorted(out.iterdir()) if out.is_dir() else []:
+        for suffix in (" [", ".pro", " v"):
+            if f.name.startswith(old["title"] + suffix):
+                renames.append((f, f.with_name(new["title"] + f.name[len(old["title"]):])))
+                break
+    for _, dst in renames:
+        if dst.exists():
+            raise ValueError(f"{dst.name} already exists in the song's StemBridge folder.")
+    shared.write_json(path(folder), new)
+    for src, dst in renames:
+        src.rename(dst)
+    if target != folder:
+        folder.rename(target)
+    return target
 
 
 def update(folder: Path, config: Path, raw: dict) -> List[str]:

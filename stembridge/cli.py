@@ -69,20 +69,31 @@ def _overrides(routes) -> dict:
 
 
 WHOLE = "Complete Multitracks"      # the song as downloaded, in its own order
+CUSTOM_WHOLE = "Custom Song"        # a song made without tracks: its first arrangement is the song itself
 
 
-def song_set_name(title: str, arrangement: str = None) -> str:
-    """A song set's file name (no extension): "Center [Complete Multitracks]", "Center [Short]"."""
-    return f"{title} [{arrangement or WHOLE}]"
+def whole_label(folder) -> str:
+    from . import made
+    return CUSTOM_WHOLE if folder is not None and made.is_made(Path(folder)) else WHOLE
+
+
+def song_set_name(title: str, arrangement: str = None, folder=None) -> str:
+    """A song set's file name (no extension): "Center [Complete Multitracks]", "Center [Short]",
+    "My Tag [Custom Song]" for a song made without tracks."""
+    return f"{title} [{arrangement or whole_label(folder)}]"
 
 
 def find_song_build(folder: Path, title: str, arrangement: str = None) -> Optional[Path]:
     """A song's set for an arrangement: "<title> [<arrangement>].als", else (built before the
     names changed) the highest "<title> vN.als" / "<title> - <arrangement> vN.als"."""
     out = Path(folder) / song_import.OUTPUT_FOLDER
-    f = out / f"{song_set_name(title, arrangement)}.als"
+    f = out / f"{song_set_name(title, arrangement, folder)}.als"
     if f.is_file():
         return f
+    if not arrangement and whole_label(folder) != WHOLE:        # a custom song built before it had its own name
+        f = out / f"{song_set_name(title, None)}.als"
+        if f.is_file():
+            return f
     old = f"{title} - {arrangement}" if arrangement else title
     best, best_n = None, -1
     for f in out.glob("*.als") if out.is_dir() else []:
@@ -212,7 +223,7 @@ def build_song(folder: Path, template: Path, routes=None, sequence=None, arrange
         return None
     folder_out = Path(folder) / song_import.OUTPUT_FOLDER
     if out is None:
-        out = folder_out / f"{song_set_name(song.title, arrangement)}.als"     # rebuilt in place
+        out = folder_out / f"{song_set_name(song.title, arrangement, folder)}.als"     # rebuilt in place
     elif out.exists() and not overwrite:
         raise SystemExit(f"{out} already exists (use --overwrite)")
     out.parent.mkdir(parents=True, exist_ok=True)

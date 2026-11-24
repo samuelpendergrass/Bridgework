@@ -1227,10 +1227,43 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
   lyr&&S.text?$("button",{id:"undobtn",title:"Undo (⌘Z)",onclick:undo,...(hpos<=0?{disabled:""}:{})},"↶"):"",
   lyr&&S.text?$("button",{id:"redobtn",title:"Redo (⇧⌘Z)",onclick:redo,...(hpos>=hist.length-1?{disabled:""}:{})},"↷"):"",
   $("span",{class:"status",id:"status",text:(tab==="arrange"?arrDirty:(dirty||settingsDirty))?"Unsaved changes":""}),
-  $("button",{class:tab==="stems"||tab==="arrange"?"":"primary",onclick:()=>tab==="arrange"?saveArrs():tab==="custom"?ctFlush().then(()=>ctStatus("Saved")):lyr?save():saveSettings()},"Save"),
-  tab==="stems"?(hasTiming()?$("button",{class:"primary",onclick:buildSong,title:"Save, then build the song straight through into its StemBridge folder"},"Save & build"):
-   $("button",{class:"primary",disabled:"",title:"Building needs the lyric timing: tap it on the Lyrics tab first"},"Save & build")):""));
- if(!emb)m.append(tabs)}
+  $("button",{onclick:saveAll,title:"Save everything in this song (⌘S)"},"Save"),
+  $("button",{class:"primary",...(canBuild()?{}:{disabled:""}),onclick:buildAll,title:canBuild()?"Save, then build the song and every arrangement into its StemBridge folder":buildWhy()},"Save & build")));
+ if(!emb)m.append(tabs);
+ m.append(songStrip())}
+// the same facts about the song at the top of every tab
+function songStrip(){const n=S.numerator||4,chip=(k,v)=>$("div",{class:"chipinfo"},$("span",{text:k}),$("b",{text:v}));
+ const bars=S.made?S.made.sections.reduce((t,x)=>t+x.bars,0):Math.round(S.length/n);
+ return $("div",{class:"chips songstrip"},chip("Origin",S.made?"Custom song":"MultiTracks import"),chip("Key",S.key||"?"),chip("BPM",String(S.bpm)),chip("Meter",n+"/4"),chip("Bars",String(bars)),
+  S.made?$("button",{onclick:()=>renameSong(),title:"Rename this song: its title, folder and built sets"},"Rename"):"")}
+// a custom song's title is the song's name everywhere, so the app renames its folder and sets too
+async function renameSong(name){if(!S.made||!(await saveAll()))return;
+ if(window.parent!==window)parent.postMessage({tb:"renameSong",name:name||null},"*");
+ else{const v=name||(prompt("New name for this song:",S.title)||"").trim();if(v&&v!==S.title)madeApply(E=>{E.title=v})}}
+function canBuild(){return !!S.template&&(hasTiming()||(S.settings.arrangements||[]).some(a=>(a.sequence||[]).length)||!!S.made)}
+function buildWhy(){return S.template?"Tap the lyric timing on the Lyrics tab, or add an arrangement with sections, first":"No Template.als found, so it can't build"}
+// Save is the same on every tab: everything in this song
+async function saveAll(){const st=document.getElementById("status");
+ if(S.text&&dirty)await save();
+ if(settingsDirty)await saveSettings();
+ if(arrs&&arrDirty&&!(await saveArrs()))return false;
+ await ctFlush();
+ if(st)st.textContent="Saved";return true}
+// Save & build: the whole song (once its lyric timing is tapped) and each arrangement that has sections
+async function buildAll(){if(soloPlay){stopSolo();solo=null}apStop(true);if(!(await saveAll()))return;arrInit();
+ const jobs=[];
+ if(hasTiming())jobs.push({label:arrLabel({default:true}),url:"api/build",body:{}});
+ else if(S.made&&S.sections.length)jobs.push({label:arrLabel({default:true}),url:"api/arrangement/build",body:{default:true}});
+ arrs.forEach(a=>{if(a.sequence.length)jobs.push({label:arrLabel(a),url:"api/arrangement/build",body:a})});
+ if(!jobs.length)return;
+ const st=document.getElementById("status"),notes=[];let bad=0;
+ for(const [i,j] of jobs.entries()){if(st)st.textContent="Building "+(i+1)+" of "+jobs.length+": "+j.label+"…";
+  try{const r=await fetch(j.url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(j.body)});const x=await r.json();
+   if(r.ok)notes.push(x.message||("Built "+j.label));else{bad++;notes.push(j.label+": "+(x.error||("HTTP "+r.status)))}}
+  catch(e){bad++;notes.push(j.label+": "+e.message)}}
+ S=await (await fetch("api/song")).json();
+ lastBuild=arrBuild={msg:bad?bad+" of "+jobs.length+" didn't build":"Built "+jobs.length+(jobs.length===1?" set":" sets"),log:notes.join("\n"),ok:!bad};
+ draw();const s2=document.getElementById("status");if(s2)s2.textContent=lastBuild.msg}
 function draw(){const m=document.getElementById("main");const y=m.scrollTop;
  if(tab==="stems"){drawStems();return}
  m.innerHTML="";header(m);
@@ -1880,9 +1913,8 @@ async function buildSong(){if(!hasTiming())return;if(soloPlay){stopSolo();solo=n
  S=await (await fetch("api/song")).json();drawStems()}
 function drawStems(){const m=document.getElementById("main");const y=m.scrollTop;m.innerHTML="";header(m);
  const chip=(k,v,warn)=>$("div",{class:"chipinfo"+(warn?" warn":"")},$("span",{text:k}),$("b",{text:v}));
- m.append($("div",{class:"chips"},chip("Key",S.key||"?"),chip("BPM",String(S.bpm)),chip("Meter",(S.numerator||4)+"/4"),chip("Bars",String(Math.round(S.length/(S.numerator||4)))),
-  S.template?"":chip("Template","missing — can't build",true),$("span",{style:"flex:1"}),buildLine()));
- if(!hasTiming())m.append($("div",{class:"notice needtiming"},$("span",{text:S.text?"Save & build needs the lyric timing. Tap it on the Lyrics tab, then come back here to build.":"Save & build needs lyrics with timing. Import the lyrics and tap their timing on the Lyrics tab, then come back here to build."}),
+ m.append($("div",{class:"chips"},S.template?"":chip("Template","missing — can't build",true),$("span",{style:"flex:1"}),buildLine()));
+ if(!hasTiming())m.append($("div",{class:"notice needtiming"},$("span",{text:S.text?"Building the whole song needs the lyric timing. Tap it on the Lyrics tab, then come back here to build.":"Building the whole song needs lyrics with timing. Import the lyrics and tap their timing on the Lyrics tab, then come back here to build."}),
   $("button",{class:"primary",onclick:()=>{stopSolo();solo=null;tab="lyrics";draw()}},"Go to Lyrics →")));
  if(S.made)m.append($("div",{class:"notice"},$("span",{text:"A song without tracks: its sections, title, key and tempo are set on the Arrangements tab."}),$("button",{onclick:()=>{stopSolo();solo=null;tab="arrange";draw()}},"Go to Arrangements →")));
  m.append(refCard());
@@ -1961,6 +1993,7 @@ function madeTools(l){const E=S.made,one=l.length===1?l[0]:null,x=one!=null?E.se
  const song=$("div",{class:"arrtools"},$("b",{text:"Song without tracks"}),
   $("label",{class:"lbl"},"Key ",$("select",{class:"occ",...dis,onchange:e=>madeApply(F=>{F.key=e.target.value})},...KEYS_ALL.map(k=>$("option",{value:k,...(k===E.key?{selected:""}:{}),text:k})))),
   num("BPM",E.bpm,30,240,n=>madeApply(F=>{F.bpm=Math.round(n*2)/2})),
+  $("label",{class:"lbl"},"Meter ",$("select",{class:"occ",...dis,onchange:e=>madeApply(F=>{F.numerator=+e.target.value})},...[2,3,4,5,6,7].map(n=>$("option",{value:String(n),...(n===(E.numerator||4)?{selected:""}:{}),text:n+"/4"})))),
   num("Count-in",E.count_in,0,4,n=>madeApply(F=>{F.count_in=Math.round(n)}),"bars"),
   $("span",{style:"flex:1"}),madeMsg?$("span",{class:"lbl",text:madeMsg}):null);
  let tools;
@@ -2005,7 +2038,7 @@ function allArrs(){return [defaultArr(),...arrs]}
 function curArr(){return allArrs()[arrSel]||null}
 function isRO(a){return !!(a&&(a.locked||a.default))}
 // shown as "Song Name [Arrangement]"; the song as downloaded is [Complete Multitracks]
-function arrLabel(a){return S.title+" ["+(a.default?"Complete Multitracks":a.name)+"]"}
+function arrLabel(a){return S.title+" ["+(a.default?(S.made?"Custom Song":"Complete Multitracks"):a.name)+"]"}
 let arrHist=[],arrPos=-1;
 const arrSnap=()=>JSON.stringify({arrs,arrSel});
 function arrPush(){if(arrHist[arrPos]===arrSnap())return;arrHist=arrHist.slice(0,arrPos+1);arrHist.push(arrSnap());if(arrHist.length>200)arrHist.shift();arrPos=arrHist.length-1}
@@ -2172,7 +2205,7 @@ function drawArrange(m){arrInit();arrRelayout();
  const body=L?L.blocks.filter(b=>!b.count_in):[];const ci=L?L.blocks.find(b=>b.count_in):null;
  const stats=L&&L.beats?`${Math.round(L.beats/N)} bars · ${fmtTime(L.beats)} · ${L.cuts} cut${L.cuts===1?"":"s"}`:"";
  const made=!!(a.default&&S.made);      // a song without tracks: its first arrangement is the song, edited right here
- const name=made?$("input",{class:"txt arrname",value:S.made.title,"aria-label":"Song title",title:"The song's title",...(madeBusy?{disabled:""}:{}),onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=S.made.title;return}madeApply(E=>{E.title=v})}}):
+ const name=made?$("input",{class:"txt arrname",value:S.made.title,"aria-label":"Song title",title:"The song's title",...(madeBusy?{disabled:""}:{}),onchange:e=>{const v=e.target.value.trim();if(!v||v===S.made.title){e.target.value=S.made.title;return}renameSong(v)}}):
   $("input",{class:"txt arrname",value:a.name,"aria-label":"Arrangement name",...(ro?{disabled:""}:{}),onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=a.name;return}a.name=v;markArr()}});
  const bpmBox=a.default?null:$("label",{class:"lbl",style:"display:flex;align-items:center;gap:6px;white-space:nowrap",title:"Play this arrangement at another tempo (Live stretches the stems). Blank: the song's own "+S.bpm+" BPM. A service can still set its own."},"BPM ",
   $("input",{class:"txt mbars",style:"width:72px",type:"number",step:"0.5",min:"30",max:"240",placeholder:String(S.bpm),value:a.bpm?String(a.bpm):"","aria-label":"Arrangement BPM",...(ro?{disabled:""}:{}),
@@ -2182,8 +2215,8 @@ function drawArrange(m){arrInit();arrRelayout();
   made?null:a.default?$("span",{class:"lbl",text:"🔒 Read only"}):
    $("button",{title:a.locked?"Allow changes again":"Protect this arrangement from changes",onclick:()=>{a.locked=!a.locked;markArr()}},a.locked?"🔒 Unlock":"Lock"),
   a.default?null:$("button",{class:"del",...(a.locked?{disabled:"",title:"Unlock it to delete"}:{}),onclick:()=>{if(!confirm("Delete the “"+a.name+"” arrangement? (Sets already built from it stay.)"))return;arrs.splice(arrSel-1,1);arrSel=Math.max(0,arrSel-1);setSel([]);arrBuild=null;markArr()}},"Delete"),
-  a.sequence.length&&S.template?$("button",{class:"primary",onclick:buildArr,title:"Save, then build “"+arrLabel(a)+".als” and update “"+S.title+".pro” in StemBridge"},"Save & build"):
-   $("button",{class:"primary",disabled:"",title:S.template?"Add some sections first":"No Template.als found, so it can't build"},"Save & build")));
+  null));
+ if(made)main.append(madeTools(selList()));       // the song bar, then the section bar, then the arrangement under them
  if(arrBuild){const d=$("details",{class:"buildline",style:"margin-bottom:10px"},$("summary",{class:arrBuild.ok===false?"warn":"",text:arrBuild.msg}));if(arrBuild.log)d.append($("pre",{class:"buildlog",text:arrBuild.log}));main.append(d)}
  // progress bar for the whole arrangement: play it, click to jump to a bar
  if(L&&L.beats){const bar=$("div",{class:"abar",id:"abar",title:"Click to jump there",onclick:e=>{const r=bar.getBoundingClientRect();apSeek((e.clientX-r.left)/r.width*L.beats)}},
@@ -2193,7 +2226,7 @@ function drawArrange(m){arrInit();arrRelayout();
  const arrSlot=$("div",{class:"arrslot"});main.append(arrSlot);       // the arrangement sits right under Play
  // what the selected blocks can do
  const l=selList(),one=l.length===1;
- if(made)main.append(madeTools(l));
+ if(made){}
  else if(ro)main.append($("p",{class:"lbl",text:a.default?"The song exactly as it came from MultiTracks. Duplicate it to make changes.":"Read only. Unlock it to make changes."}));
  else if(l.length){
   const fades=(label,key,opts,tip)=>{const f=asObj(a.sequence[l[0]])[key]||null;return $("span",{class:"lbl fadeset",title:tip},label+" ",
@@ -2476,7 +2509,7 @@ async function saveSettings(){const r=await fetch("api/settings",{method:"POST",
 
 async function save(){if(!S.text)return;const r=await fetch("api/song",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});
  const st=document.getElementById("status");if(r.ok){dirty=false;S.text.edited=true;const j=await r.json().catch(()=>({}));st.textContent="Saved"+(j.note?" · "+j.note:"")}else st.textContent="Save failed: "+(await r.text())}
-document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){e.preventDefault();if(tab==="arrange"&&S)saveArrs();else if(tab==="custom"&&S)ctFlush().then(()=>ctStatus("Saved"));else if(S&&S.text)save()}
+document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){e.preventDefault();if(S)saveAll()}
  // ⌘Z / ⇧⌘Z on the lyrics page (inside a slide's text box, the browser's own text undo)
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&tab==="lyrics"&&S&&S.text&&!/^(TEXTAREA|INPUT)$/.test(e.target.tagName)){e.preventDefault();e.shiftKey?redo():undo()}});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("button");if(b&&tab==="lyrics")setTimeout(()=>b.blur(),0)});
