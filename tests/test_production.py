@@ -571,3 +571,24 @@ def test_multitracks_track_colours_are_read(tmp_path):
         import pytest
         pytest.skip(f"stand-in set not readable: {e}")
     assert [(s.name, s.color) for s in stems] == [("Bass", 2)]
+
+
+def test_planning_center_titles_find_their_song_folders(tmp_path):
+    import gzip
+    from stembridge import cli, song_import as si
+    names = ["King of Kings - Angels We Have Heard on High-A Very Maverick Christmas-D-68.00bpm", "King of Kings-Awake-D-68.00bpm",
+             "Oh Come All Ye Faithful (Live)-Christmas Volume 1-D-90.00bpm", "The Joy - Joy to the World-The Gift We Bring-C-132.00bpm",
+             "What A Miracle (feat. Chris Brown & Leeland Mooring)-When Wind Meets Fire-D-100.00bpm",
+             "Nothing Else Matters (Live)-Live At The Porch-C-83.00bpm", "Campus/AMAZING!-WASHED-Gb-145.00bpm"]
+    lib = tmp_path / "Library"
+    for n in names:
+        (lib / n).mkdir(parents=True)
+        (lib / n / "MultiTrack.als").write_bytes(gzip.compress(b"<Ableton/>"))
+    assert si._folder_info(lib / names[0])[0] == "King of Kings - Angels We Have Heard on High"   # a medley stays whole
+    find = lambda t: [p.name[:14] for p in cli.find_song_folders(lib, t)]
+    assert find("King of Kings") == ["King of Kings-"] and find("King Of Kings (Hillsong)") == ["King of Kings-"]
+    assert find("King of Kings / Angels We Have Heard on High") == ["King of Kings "]
+    assert find("O Come All Ye Faithful") == ["Oh Come All Ye"]
+    assert find("The Joy") == ["The Joy - Joy "] and find("What A Miracle") == ["What A Miracle"]
+    assert find("Amazing") == ["AMAZING!-WASHE"]
+    assert find("Nothing Else") == [] and find("Great Are You Lord") == []

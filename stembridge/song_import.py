@@ -190,7 +190,9 @@ def _folder_info(folder: Path) -> Tuple[str, str, Optional[float]]:
     m = re.match(r"(.+)-([A-G][b#]?m?)-([\d.]+)bpm$", name)
     if not m:
         return name, "", None
-    title = m.group(1).split("-")[0]
+    # "<title>-<album>": an unspaced hyphen ends the title; a spaced one belongs to it (a medley,
+    # "King of Kings - Angels We Have Heard on High")
+    title = re.split(r"(?<=\S)-(?=\S|$)", m.group(1))[0]
     title = re.sub(r"\s*\(Live[^)]*\)\s*$", "", title).strip()
     return title, m.group(2), float(m.group(3))
 

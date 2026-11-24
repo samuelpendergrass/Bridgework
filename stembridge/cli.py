@@ -260,12 +260,46 @@ def _title_key(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()
 
 
+def _loose_key(title: str) -> str:
+    """A title as words, forgiving how it's written: (Live), (feat. …) and other brackets, "feat. …",
+    "&"/"and", a leading "The", "Oh"/"O", "/" or " - " between medley titles, punctuation."""
+    t = title.lower().replace("&", " and ").replace("’", "'")
+    t = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", t)
+    t = re.sub(r"\b(feat|ft|featuring)\b.*$", " ", t)
+    t = re.sub(r"'", "", t)
+    words = re.sub(r"[^a-z0-9]+", " ", t).split()
+    if words and words[0] == "the":
+        words = words[1:]
+    words = ["o" if w == "oh" else w for w in words]
+    return " ".join(words)
+
+
 def find_song_folders(library: Path, title: str) -> List[Path]:
     """Every song folder in the library for this title (several when a song has more than one
-    version: another artist, a newer recording)."""
-    want = _title_key(title)
+    version: another artist, a newer recording). The exact title first; failing that, the same words
+    written differently (see _loose_key); failing that, a medley whose first song is this one (or
+    the other way round), or a near spelling."""
+    import difflib
     from .app import _walk
-    return [d for d in _walk(Path(library))[0] if _title_key(song_import._folder_info(d)[0]) == want]
+    folders = [(d, song_import._folder_info(d)[0]) for d in _walk(Path(library))[0]]
+    want = _title_key(title)
+    hits = [d for d, t in folders if _title_key(t) == want]
+    if hits or not want:
+        return hits
+    loose = _loose_key(title)
+    keyed = [(d, _loose_key(t)) for d, t in folders]
+    hits = [d for d, k in keyed if k and k == loose]
+    if hits:
+        return hits
+    # a medley: "King of Kings - Angels We Have Heard on High" (or "… / …") is found by its first song's
+    # title, and the other way round; a title that just starts the same ("Nothing Else" / "Nothing Else
+    # Matters") is not
+    parts = lambda t: [_loose_key(x) for x in re.split(r"\s+-\s+|\s*/\s*", t) if _loose_key(x)]
+    mine = parts(title)
+    hits = [d for d, t in folders if mine and parts(t) and parts(t)[0] == mine[0] and max(len(parts(t)), len(mine)) > 1]
+    if hits:
+        return hits
+    return [d for d, k in keyed if k and len(loose) >= 6 and difflib.SequenceMatcher(None, loose, k).ratio() >= 0.88]
 
 
 def find_song_folder(library: Path, title: str) -> Path:
