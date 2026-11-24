@@ -511,6 +511,12 @@ def plain_clip(path: Path, loc: si.FileLocation, clip_id: int, start: float, end
                   '<WarpMarker Id="1" SecTime="0.015625" BeatTime="0.03125" /></WarpMarkers>', c, flags=re.S)
 
 
+def fade_out(clip: str, length: float) -> str:
+    """A fade-out of `length` (the clip's own unit: seconds if unwarped, beats if warped) at the clip's end."""
+    clip = re.sub(r'<FadeOutLength Value="[^"]*" />', f'<FadeOutLength Value="{length:.10g}" />', clip, count=1)
+    return re.sub(r'<IsDefaultFadeOut Value="[^"]*" />', '<IsDefaultFadeOut Value="false" />', clip, count=1)
+
+
 def pitched_clip(path: Path, loc: si.FileLocation, clip_id: int, start: float, bpm: float, seconds: float,
                  name: str, steps: int) -> str:
     """The countdown's audio moved `steps` semitones and still in real time: warped, with the

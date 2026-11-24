@@ -666,15 +666,29 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
                     a = countdown.start
                     bpm = next((bp for tt, bp in reversed(layout.tempo) if tt <= a), layout.tempo[0][1] if layout.tempo else 120)
                     fl = next((x for x in (opening or {}).get("files", []) if x["track"] == v["name"]), None)
+                    if fl and fl["pitch"] and not fl["key"]:
+                        notes.append(f"{v['name']}: couldn't tell the key of {v['file']} (put it in the name, like "
+                                     f"\"Countdown - D.wav\", or set it in the countdown's inspector), so it isn't matched "
+                                     f"and the pad overlaps as if the keys agreed.")
                     steps = fl["applied"] if fl else 0
+                    # the countdown crossfades into the pad: where the pad comes in under the video's
+                    # tail the video fades out over it (a key change has no overlap, so no fade)
+                    fade = 0.0
+                    if opening:
+                        tr = (plan.transitions or {}).get(opening["key"]) or {}
+                        pd = tr.get("pad") if "pad" in tr else opening["pad"]
+                        if pd and float(pd.get("in") or 0) < 0:
+                            fade = min(secs, (a + secs * bpm / 60 - (countdown.end + float(pd["in"]) * BAR)) * 60 / bpm)
                     if steps:
-                        clips.append(prod.pitched_clip(f, prod.file_location(f, out_dir), next_id(), a, bpm, secs,
-                                                       Path(v["file"]).stem, steps))
+                        c = prod.pitched_clip(f, prod.file_location(f, out_dir), next_id(), a, bpm, secs,
+                                              Path(v["file"]).stem, steps)
+                        clips.append(prod.fade_out(c, fade * bpm / 60) if fade > 0 else c)
                         notes.append(f"{v['name']}: {v['file']} is in {fl['key']} ({fl['source']}); moved {steps:+d} to "
                                      f"{opening['song_key']} to match the first song.")
                     else:
-                        clips.append(prod.plain_clip(f, prod.file_location(f, out_dir), next_id(), a, a + secs * bpm / 60, secs,
-                                                     Path(v["file"]).stem))
+                        c = prod.plain_clip(f, prod.file_location(f, out_dir), next_id(), a, a + secs * bpm / 60, secs,
+                                            Path(v["file"]).stem)
+                        clips.append(prod.fade_out(c, fade) if fade > 0 else c)
             made.append(with_clips(body, clips))
         out[vids[0].id] = "\n\t\t\t".join(made) if made else ""
         for t in vids[1:]:

@@ -200,3 +200,9 @@ def test_the_opening_preferences_are_checked():
         prod.clean_opening({"mode": "sideways"})
     with pytest.raises(ValueError):
         prod.clean_opening({"hold": 5})
+
+
+def test_fade_out_sets_the_clip_fade():
+    from stembridge import song_import as si
+    c = prod.fade_out(si._skeleton("audio_clip.xml"), 12.5)
+    assert '<FadeOutLength Value="12.5" />' in c and '<IsDefaultFadeOut Value="false" />' in c
