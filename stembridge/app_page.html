@@ -822,6 +822,7 @@ function savedLabel(P){if(SV.saving)return "Saving…";const s=P&&P.state;if(!s|
  return "Saved "+(today?d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):d.toLocaleDateString([],{month:"short",day:"numeric"}))+(s.saved_by?" · "+s.saved_by:"")}
 const KEYS=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
 const keyOf=r=>r&&r.song?(r.key||r.library_key||""):"";
+const wdef=()=>{const w=SET&&SET.opening?SET.opening.wait:3;return w!=null?w:3};
 const defGap=()=>SV.gap!=null?SV.gap:(SET?SET.gap:1);
 // transitions: on either side of every song
 function svTransitions(P){const segs=(P.preview&&P.preview.segments)||[],out=[];
@@ -1026,12 +1027,14 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
   const pad=T.pad,pb=h("div",{class:"padbox"});
   if(pad){const nextSong=T.b&&T.b.kind==="song",prevSong=T.a.kind==="song",noOverlap=T.kc;
    pb.append(h("div",{class:"optrow",style:"gap:14px"},
+    noOverlap?stepper("Wait",T.pad.wait!=null?"set here":"default",(T.pad.wait!=null?T.pad.wait:(SET.opening.wait!=null?SET.opening.wait:3))+" s",()=>tEdit(T.key,t=>{t.pad.wait=Math.max(0,Math.round(((t.pad.wait!=null?t.pad.wait:wdef())-0.5)*2)/2);t.pad.in=0},true),()=>tEdit(T.key,t=>{t.pad.wait=Math.min(30,Math.round(((t.pad.wait!=null?t.pad.wait:wdef())+0.5)*2)/2);t.pad.in=0},true)):
     stepper("Pad in",prevSong?"vs. song end":"vs. item end",pad.in===0?"0 bars":(pad.in<0?"−":"+")+fmtBars(Math.abs(pad.in)),()=>tEdit(T.key,t=>{t.pad.in=Math.max(noOverlap?0:-64,Math.round((t.pad.in-step)*8)/8)}),()=>tEdit(T.key,t=>{t.pad.in=Math.min(8,Math.round((t.pad.in+step)*8)/8)}),noOverlap&&pad.in<=0),
     nextSong?stepper("Pad out","into "+T.rb.title,pad.out===0?"0 bars":"+"+fmtBars(pad.out),()=>tEdit(T.key,t=>{t.pad.out=Math.max(0,Math.round((t.pad.out-step)*8)/8)}),()=>tEdit(T.key,t=>{t.pad.out=Math.min(32,Math.round((t.pad.out+step)*8)/8)}),pad.out<=0):"",
     padPicker(pad,v=>tEdit(T.key,t=>{t.pad.track=v})),
     h("label",{class:"optrow dim"},"Root note",h("select",{class:"in",onchange:e=>tEdit(T.key,t=>{t.pad.root=e.target.value})},h("option",{value:"next",selected:pad.root!=="prev",text:(T.padKey||"?")+(nextSong?" (next song)":" (this song)")}),prevSong&&nextSong?h("option",{value:"prev",selected:pad.root==="prev",text:keyOf(T.ra)+" (previous song's root)"}):"")),
+    noOverlap&&pad.wait!=null?h("button",{class:"btn small",onclick:()=>tEdit(T.key,t=>{delete t.pad.wait},true)},"Use default ("+wdef()+" s)"):"",
     h("div",{class:"grow"}),h("button",{class:"btn small danger",onclick:()=>tEdit(T.key,t=>{if(T.isOp)t.pad=false;else delete t.pad})},"Remove pad")),
-    h("div",{class:"note",text:"One held note on the root; the pad instrument fades in and out by itself. "+(T.kc?"Key change: no overlap with "+T.ra.title+". It starts once that song has ended"+(nextSong?" and runs into "+T.rb.title+".":"."):prevSong?(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+".":"Starts after "+T.ra.title+" ends."):(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+(nextSong?" and runs into "+T.rb.title+".":"."):"Starts after "+T.ra.title+(nextSong?" and runs into "+T.rb.title+".":".")))}))}
+    h("div",{class:"note",text:"One held note on the root; the pad instrument fades in and out by itself. "+(T.kc?"Key change: no overlap with "+T.ra.title+". It comes in "+(T.pad.wait!=null?T.pad.wait:wdef())+" s after the last sound of "+T.ra.title+" has died away"+(nextSong?" and runs into "+T.rb.title+".":"."):prevSong?(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+".":"Starts after "+T.ra.title+" ends."):(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+(nextSong?" and runs into "+T.rb.title+".":"."):"Starts after "+T.ra.title+(nextSong?" and runs into "+T.rb.title+".":".")))}))}
   else pb.append(h("button",{class:"btn small dashed",onclick:()=>tEdit(T.key,t=>{t.pad=newPad(T)})},"+ Add pad"));
   if(T.opn)pb.append(h("div",{class:"note",text:openingSummary(T.opn)}));
   c.append(pb);return c}
@@ -1347,14 +1350,16 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    )))
   const O=SET.opening,om=h("select",{class:"in",id:"omode"},...[["straight","Straight into the first song, with a pad under the end of the countdown"],["hold","Hold a pad before the first song (for a call to worship)"],["none","No automatic pad"]].map(([v,l])=>h("option",{value:v,selected:O.mode===v,text:l}))),
    oh=h("input",{class:"in",id:"ohold",type:"number",min:0.2,max:30,step:0.5,style:"width:90px",value:+(O.hold/60).toFixed(2)}),
-   op=h("input",{class:"in",id:"opitch",type:"number",min:0,max:6,step:1,style:"width:90px",value:O.pitch});
-  const oread=()=>({mode:om.value,hold:Math.round(oh.value*60),pitch:+op.value});
+   op=h("input",{class:"in",id:"opitch",type:"number",min:0,max:6,step:1,style:"width:90px",value:O.pitch}),
+   ow=h("input",{class:"in",id:"owait",type:"number",min:0,max:30,step:0.5,style:"width:90px",value:O.wait!=null?O.wait:3});
+  const oread=()=>({mode:om.value,hold:Math.round(oh.value*60),pitch:+op.value,wait:+ow.value});
   m.append(sec("open-h","After the countdown","How the countdown leads into the first song. A service can change this on its countdown item",h("div",{class:"form"},
    h("label",{for:"omode",class:"dim"},"Into the first song"),om,
    h("label",{for:"ohold",class:"dim"},"Pad length (minutes)"),h("div",{class:"optrow"},oh,h("span",{class:"dim",text:"when holding a pad"})),
+   h("label",{for:"owait",class:"dim"},"Pause before a key-change pad"),h("div",{class:"optrow"},ow,h("span",{class:"dim",text:"seconds of quiet after the last sound before the pad comes in (any key change, not only the countdown); each transition can set its own"})),
    h("label",{for:"opitch",class:"dim"},"Pitch up to (semitones)"),h("div",{class:"optrow"},op,h("span",{class:"dim",text:"a countdown further from the first song's key than this is left alone and the pad becomes a key change"})),
    h("div",{class:"full ro-note",text:"Only video tracks with “Match key” on (Settings > Production tracks) are pitched. The countdown's key comes from its file name (“… - D.wav”), else StemBridge listens to a WAV file; you can correct it on the countdown item. If a Planning Center item sits between the countdown and the first song (a call to worship), that item takes over and no pad is added here."}))));
-  settingsBar(m,{dirty:()=>+gap.value!==SET.gap||lyr.value!==SET.lyrics||JSON.stringify(oread())!==JSON.stringify({mode:O.mode,hold:O.hold,pitch:O.pitch}),
+  settingsBar(m,{dirty:()=>+gap.value!==SET.gap||lyr.value!==SET.lyrics||JSON.stringify(oread())!==JSON.stringify({mode:O.mode,hold:O.hold,pitch:O.pitch,wait:O.wait!=null?O.wait:3}),
    save:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,lyrics:lyr.value,opening:oread()})},undo:()=>render()})}
  if(setTab==="production")m.append(...productionSettings(sec,save,m));
  if(setTab==="stems")m.append(...stemsSettings(sec,save,m));

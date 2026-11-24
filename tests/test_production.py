@@ -205,7 +205,7 @@ def test_the_opening_preferences_are_checked(monkeypatch):
     monkeypatch.setattr(prod, "media_seconds", lambda path: 920.0)
     assert prod.opening_for({}) == prod.OPENING_DEFAULT
     assert prod.opening_for({"opening": {"mode": "hold", "hold": 120}}, {"opening": {"overlap": 4}}) == \
-        {"mode": "hold", "hold": 120, "pitch": 2}
+        {"mode": "hold", "hold": 120, "pitch": 2, "wait": 3}
     short = prod.opening_info(prod.Plan(Path("."), Path("."), videos=[{"name": "V", "file": "x - G.wav", "pitch": True, "length": 930}],
                                         opening=dict(prod.OPENING_DEFAULT)), segs_for_length())
     assert short["pad"]["in"] == 0          # the video's own length says it ends with the countdown: no tail
@@ -219,3 +219,11 @@ def test_fade_out_sets_the_clip_fade():
     from stembridge import song_import as si
     c = prod.fade_out(si._skeleton("audio_clip.xml"), 12.5)
     assert '<FadeOutLength Value="12.5" />' in c and '<IsDefaultFadeOut Value="false" />' in c
+
+
+def test_the_key_change_wait_is_a_checked_setting():
+    assert prod.OPENING_DEFAULT["wait"] == 3
+    assert prod.clean_opening({"wait": "4.3"})["wait"] == 4.5
+    assert prod.opening_for({"opening": {"wait": 1}})["wait"] == 1
+    with pytest.raises(ValueError):
+        prod.clean_opening({"wait": 99})

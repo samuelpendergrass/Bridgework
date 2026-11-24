@@ -664,7 +664,7 @@ def countdown_id(chosen: str, pairs) -> Optional[str]:
 
 # ---- the countdown's key, and leading it into the first song ---------------------------------------
 
-OPENING_DEFAULT = {"mode": "straight", "hold": 180, "pitch": 2}   # seconds, semitones
+OPENING_DEFAULT = {"mode": "straight", "hold": 180, "pitch": 2, "wait": 3}   # seconds, semitones, seconds
 OPENING_MODES = ("straight", "hold", "none")
 
 
@@ -676,10 +676,10 @@ def opening_for(settings: dict, prod: dict = None) -> dict:
             continue
         if src.get("mode") in OPENING_MODES:
             out["mode"] = src["mode"]
-        for k, lo, hi in (("hold", 10, 1800), ("pitch", 0, 6)):
+        for k, lo, hi in (("hold", 10, 1800), ("pitch", 0, 6), ("wait", 0, 30)):
             try:
                 if src.get(k) is not None and src.get(k) != "":
-                    out[k] = int(round(max(lo, min(hi, float(src[k])))))
+                    out[k] = round(max(lo, min(hi, float(src[k]))) * 2) / 2 if k == "wait" else int(round(max(lo, min(hi, float(src[k])))))
             except (TypeError, ValueError):
                 pass
     return out
@@ -694,7 +694,8 @@ def clean_opening(raw) -> dict:
             raise ValueError("Pick how the countdown leads into the first song.")
         out["mode"] = raw["mode"]
     for k, lo, hi, what in (("hold", 10, 1800, "The pad's length (seconds)"),
-                            ("pitch", 0, 6, "The most the countdown is pitched (semitones)")):
+                            ("pitch", 0, 6, "The most the countdown is pitched (semitones)"),
+                            ("wait", 0, 30, "The pause before a key-change pad (seconds)")):
         if raw.get(k) is None or raw.get(k) == "":
             continue
         try:
@@ -703,7 +704,7 @@ def clean_opening(raw) -> dict:
             raise ValueError(f"{what} must be a number.")
         if not lo <= v <= hi:
             raise ValueError(f"{what} must be between {lo} and {hi}.")
-        out[k] = int(round(v))
+        out[k] = round(v * 2) / 2 if k == "wait" else int(round(v))
     return out
 
 
@@ -808,7 +809,9 @@ def detect_key(path: Path, windows: int = 36) -> Optional[str]:
                             best = (r, NAMES[tonic] + ("m" if minor else ""))
                 if best[0] >= 0.6:
                     key = best[1]
-    except (wave.Error, EOFError, OSError, ValueError):
+    except OSError:
+        return None          # couldn't read it just now (e.g. still downloading from the Drive): try again next time
+    except (wave.Error, EOFError, ValueError):
         key = None
     _KEYS[memo] = key
     return key
@@ -871,8 +874,8 @@ def opening_info(plan, segs) -> Optional[dict]:
             overlap = max(0.0, min(64.0, round(((cd.end - cd.start) - cd_len * first.song.bpm / 60) / 4 * 8) / 8))
     pad = None
     if op.get("mode") in ("straight", "hold"):
-        pad = ({"in": 1 if op["mode"] == "hold" else 0, "out": 2, "fade": "short", "root": "next"} if kc else
-               {"in": -overlap, "out": 2, "fade": "slow", "root": "next"})
+        pad = ({"in": 0, "out": 2, "fade": "short", "root": "next"} if kc else
+               {"in": -overlap if overlap else 0, "out": 2, "fade": "slow", "root": "next"})
     return {"countdown": cid, "first": str(first.item.id), "via": str(via.item.id) if via else None,
             "key": f"{cid}|{(via or first).item.id}", "mode": op.get("mode"),
             "song_key": song_key, "files": files, "kc": kc, "pad": pad, "limit": limit, "overlap": overlap}
