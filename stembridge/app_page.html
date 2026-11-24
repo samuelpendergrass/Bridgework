@@ -874,7 +874,8 @@ function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-
   const TT=PR?PR.trigger_tracks:[];
   if(TT.length&&folder("trig","   Trigger enables ×"+TT.length,s=>s.kind==="song"?btn(W(s),"trig:*","all gates","trig","","Trigger enables: all gates"):div(W(s),"","","fold")))
    TT.forEach(tr=>lane("      "+tr.name+(tr.out?" · "+tr.out:""),row(s=>s.kind==="song"?trigCell(W(s),s,R(s),[tr.name],"trig:"+tr.name):div(W(s),"")),{pick:"trig:"+tr.name}))}
- lane("Transition pads",row(s=>{if(s.kind!=="song")return div(W(s),"");
+ lane("Pads",row(s=>{if(s.kind!=="song"){const ip=(svState().item_pads||{})[R(s).id],K=itemPadKeys(P,s.row),k=ip&&(ip.root==="prev"&&K.pk?K.pk:K.nk||K.pk);
+    return ip?btn(W(s),"r"+s.row,"♪ "+(k||""),"pad","background-color:#2E5A8A",R(s).title+": pad of "+fmtBars(ip.len)):btn(W(s),"r"+s.row,"+","tcell padadd","","Add a pad to "+R(s).title)}
    const tin=T.find(x=>x.b===s&&x.pad),tout=T.find(x=>x.a===s&&x.pad),len=Math.max(1,s.end-s.start);
    const o=tin&&tin.pad.out>0?Math.min(45,tin.pad.out/len*100*4):0,n=tout&&tout.pad.in<0?Math.min(45,-tout.pad.in/len*100*4):0;
    const col=x=>x.kc?"#8A6326":"#3A6EA5";
@@ -890,6 +891,27 @@ function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-
  b.append(lanes,h("div",{class:"note",style:"margin-top:8px",text:"Tracks in Live, top to bottom · not to scale"}));
  if(pv.notes&&pv.notes.length)b.append(h("div",{class:"warnbox",style:"margin-top:12px"},...pv.notes.map(n=>h("div",{text:n}))));
  return c}
+// a pad on a plan item: starts where you say (negative: under the item before it, like the countdown video),
+// lasts as long as you say, plays the next song's key (else the last song's)
+function itemPadKeys(P,i){const segs=(P.preview&&P.preview.segments)||[],k=segs.findIndex(s=>s.row===i);
+ const nx=segs.slice(k+1).find(s=>s.kind==="song"),pv=segs.slice(0,Math.max(k,0)).reverse().find(s=>s.kind==="song");
+ return {nx,pv,nk:nx?keyOf(P.items[nx.row]):"",pk:pv?keyOf(P.items[pv.row]):""}}
+function itemPadBox(P,i,r,seg,stepper,steps){const S=svState(),pad=(S.item_pads||{})[r.id],K=itemPadKeys(P,i),box=h("div",{class:"padbox"});
+ const edit=fn=>svEdit(s=>{s.item_pads=s.item_pads||{};fn(s.item_pads);if(!Object.keys(s.item_pads).length)delete s.item_pads});
+ if(!pad){const dl=seg&&K.nx?Math.max(4,Math.round(K.nx.start-seg.start)+2):8;
+  box.append(h("div",{class:"optrow",style:"gap:10px"},h("button",{class:"btn small dashed",disabled:!(K.nk||K.pk),title:K.nk||K.pk?"":"There's no song to take a key from",
+   onclick:()=>edit(o=>{o[r.id]={in:0,len:dl,root:"next"}})},"+ Add pad"),h("span",{class:"dim",text:K.nk?"Plays "+K.nk+", the next song's key":K.pk?"Plays "+K.pk+", the last song's key":"No songs in this plan"})));return box}
+ const step=SV.step||1,bpm=((K.nx||K.pv)&&(K.nx||K.pv).bpm)||0,secs=b=>bpm?" (≈ "+Math.round(b*4*60/bpm)+" s at "+Math.round(bpm)+" BPM)":"";
+ const set=(k,v)=>edit(o=>{o[r.id][k]=v});const rd=x=>Math.round(x*8)/8;
+ const key=pad.root==="prev"&&K.pk?K.pk:K.nk||K.pk;
+ box.append(h("div",{class:"optrow",style:"gap:14px"},
+  stepper("Starts","vs. this item's start",pad.in===0?"at the start":(pad.in<0?"−":"+")+fmtBars(Math.abs(pad.in)),()=>set("in",Math.max(-64,rd(pad.in-step))),()=>set("in",Math.min(64,rd(pad.in+step))),false),
+  stepper("Length","",fmtBars(pad.len),()=>set("len",Math.max(1,rd(pad.len-step))),()=>set("len",Math.min(256,rd(pad.len+step))),pad.len<=1),
+  padPicker(pad,v=>edit(o=>{if(v===undefined)delete o[r.id].track;else o[r.id].track=v})),
+  K.nk&&K.pk?h("label",{class:"optrow dim"},"Root note",h("select",{class:"in",onchange:e=>set("root",e.target.value)},h("option",{value:"next",selected:pad.root!=="prev",text:K.nk+" (next song)"}),h("option",{value:"prev",selected:pad.root==="prev",text:K.pk+" (last song)"}))):h("span",{class:"dim",text:"Root "+(key||"?")}),
+  h("div",{class:"grow"}),steps,h("button",{class:"btn small danger",onclick:()=>edit(o=>{delete o[r.id]})},"Remove pad")),
+  h("div",{class:"note",text:"One held note; the pad instrument fades in and out by itself. Length "+fmtBars(pad.len)+secs(pad.len)+". "+(pad.in<0?"It starts "+fmtBars(-pad.in)+" before this item, under whatever comes before it. ":"")+"Plays on the pad you pick here ("+(pad.track||"default")+")."}));
+ return box}
 function tTitle(t){return t.rb?t.ra.title+" → "+t.rb.title:"After "+t.ra.title}
 const fileBase=f=>(f||"").split("/").pop().replace(/\.[^.]+$/,"");
 function padPicker(pad,set){const PR=SET&&SET.production,pads=PR?PR.template.pads:[];if(!pads.length)return h("span",{class:"amber",text:"No pad tracks in the template"});
@@ -956,14 +978,14 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
   else r1.append(h("span",{class:"dim",text:T.a.kind==="song"?"■ The set stops after "+T.ra.title+" rings out ("+(T.rb?"the next item isn't a song":"it's the last song")+")":"Starts at "+T.rb.title+"'s locator after the item's STOP"}));
   c.append(r1);
   const pad=T.pad,pb=h("div",{class:"padbox"});
-  if(pad){const nextSong=T.b&&T.b.kind==="song",prevSong=T.a.kind==="song",noOverlap=T.kc||!prevSong;
+  if(pad){const nextSong=T.b&&T.b.kind==="song",prevSong=T.a.kind==="song",noOverlap=T.kc;
    pb.append(h("div",{class:"optrow",style:"gap:14px"},
-    stepper("Pad in",prevSong?"vs. song end":"after the item",pad.in===0?"0 bars":(pad.in<0?"−":"+")+fmtBars(Math.abs(pad.in)),()=>tEdit(T.key,t=>{t.pad.in=Math.max(noOverlap?0:-16,Math.round((t.pad.in-step)*8)/8)}),()=>tEdit(T.key,t=>{t.pad.in=Math.min(8,Math.round((t.pad.in+step)*8)/8)}),noOverlap&&pad.in<=0),
+    stepper("Pad in",prevSong?"vs. song end":"vs. item end",pad.in===0?"0 bars":(pad.in<0?"−":"+")+fmtBars(Math.abs(pad.in)),()=>tEdit(T.key,t=>{t.pad.in=Math.max(noOverlap?0:-64,Math.round((t.pad.in-step)*8)/8)}),()=>tEdit(T.key,t=>{t.pad.in=Math.min(8,Math.round((t.pad.in+step)*8)/8)}),noOverlap&&pad.in<=0),
     nextSong?stepper("Pad out","into "+T.rb.title,pad.out===0?"0 bars":"+"+fmtBars(pad.out),()=>tEdit(T.key,t=>{t.pad.out=Math.max(0,Math.round((t.pad.out-step)*8)/8)}),()=>tEdit(T.key,t=>{t.pad.out=Math.min(32,Math.round((t.pad.out+step)*8)/8)}),pad.out<=0):"",
     padPicker(pad,v=>tEdit(T.key,t=>{t.pad.track=v})),
     h("label",{class:"optrow dim"},"Root note",h("select",{class:"in",onchange:e=>tEdit(T.key,t=>{t.pad.root=e.target.value})},h("option",{value:"next",selected:pad.root!=="prev",text:(T.padKey||"?")+(nextSong?" (next song)":" (this song)")}),prevSong&&nextSong?h("option",{value:"prev",selected:pad.root==="prev",text:keyOf(T.ra)+" (previous song's root)"}):"")),
     h("div",{class:"grow"}),h("button",{class:"btn small danger",onclick:()=>tEdit(T.key,t=>{delete t.pad})},"Remove pad")),
-    h("div",{class:"note",text:"One held note on the root; the pad instrument fades in and out by itself. "+(T.kc?"Key change: no overlap with "+T.ra.title+". It starts once that song has ended"+(nextSong?" and runs into "+T.rb.title+".":"."):prevSong?(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+".":"Starts after "+T.ra.title+" ends."):"Starts after "+T.ra.title+" and runs into "+T.rb.title+".")}))}
+    h("div",{class:"note",text:"One held note on the root; the pad instrument fades in and out by itself. "+(T.kc?"Key change: no overlap with "+T.ra.title+". It starts once that song has ended"+(nextSong?" and runs into "+T.rb.title+".":"."):prevSong?(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+".":"Starts after "+T.ra.title+" ends."):(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+(nextSong?" and runs into "+T.rb.title+".":"."):"Starts after "+T.ra.title+(nextSong?" and runs into "+T.rb.title+".":".")))}))}
   else pb.append(h("button",{class:"btn small dashed",onclick:()=>tEdit(T.key,t=>{t.pad=newPad(T)})},"+ Add pad"));
   c.append(pb);return c}
  if(sel==="ltc"){const pr=svState().production,L=pr.ltc||{};const set=(k,v)=>svEdit(s=>{s.production.ltc=Object.assign({},s.production.ltc,{[k]:v})});
@@ -996,6 +1018,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  if(!r.song){c.append(head(r.kind==="header"?"Header":"Item",r.title));
   c.append(h("div",{class:"igrid"},field("In Planning Center",h("span",{class:"mono big",text:r.length?fmtLen(r.length):"—"}),h("span",{class:"note",text:"Item length"})),
    field("In the Live set",h("span",{class:"big",text:r.kind==="header"?"No locator":r.countdown?"Countdown, as long as its longest video":"Locator, 4 bars, then STOP"}),h("span",{class:"note",text:r.kind==="header"?"The set stops before the next song":seg?"Bar "+fmtBpm(seg.start):""}))));
+  if(r.kind!=="header")c.append(itemPadBox(P,i,r,seg,stepper,steps));
   if(r.kind!=="header"){const mine=svState().production.countdown===r.id,other=P.items.find(x=>x.countdown&&x!==r);
    c.append(h("div",{class:"igrid"},field("Countdown",h("label",{class:"optrow"},h("input",{type:"checkbox",checked:!!r.countdown,
      onchange:e=>svEdit(S=>{S.production.countdown=e.target.checked?r.id:"none"},true)}),"Use this item as the countdown"),

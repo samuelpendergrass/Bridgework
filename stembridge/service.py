@@ -594,6 +594,30 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
                 track = pad_default
             pad_clips.setdefault(track, []).append(prod.pad_clip(start, end, note, key, next_id()))
 
+    # pads on plan items (not songs): they start (and may reach back under the item before) where
+    # the service says, last as long as it says, and play the next song's key (else the last song's)
+    if plan and pads and getattr(plan, "item_pads", None):
+        for i, a in enumerate(segs):
+            pad = plan.item_pads.get(str(a.item.id))
+            if not pad or a.song:
+                continue
+            nxt = next((sg for sg in segs[i + 1:] if sg.song), None)
+            prv = next((sg for sg in reversed(segs[:i]) if sg.song), None)
+            order = (prv, nxt) if pad.get("root") == "prev" else (nxt, prv)
+            src = next((sg for sg in order if sg is not None), None)
+            key = (src.item.key or src.song.song.key) if src else ""
+            note = prod.pad_note(key)
+            if note is None:
+                notes.append(f"Pad on {a.item.title}: no song to take a key from, so it was left out.")
+                continue
+            start = max(0.0, a.start + float(pad.get("in") or 0) * BAR)
+            end = start + max(1.0, float(pad.get("len") or 8)) * BAR
+            track = pad.get("track") or pad_default
+            if track not in pads:
+                notes.append(f"Pad on {a.item.title}: the template has no {track!r} pad, so it plays on {pad_default}.")
+                track = pad_default
+            pad_clips.setdefault(track, []).append(prod.pad_clip(start, end, note, key, next_id()))
+
     # video tracks: Settings' list, each a copy of the template's first video track
     vids = [t for t in kept if prod.is_video(t)]
     if plan and vids:
