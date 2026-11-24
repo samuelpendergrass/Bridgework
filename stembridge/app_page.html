@@ -316,7 +316,9 @@ let SET=null, setTab="library", setMsg="";
 let pollT=null;
 
 // ---- routing ----------------------------------------------------------------------
-function go(v,extra){const hsh="#"+v+(extra?"/"+extra:"");if(location.hash!==hsh)location.hash=hsh;else route()}
+function leaveOk(hsh){return !(view==="settings"&&SETDIRTY&&SETDIRTY()&&hsh!==location.hash)||confirm("This page has changes you haven't saved. Leave without saving them?")}
+function go(v,extra){const hsh="#"+v+(extra?"/"+extra:"");if(location.hash!==hsh){if(!leaveOk(hsh))return;SKIPGUARD=true;location.hash=hsh}else route()}
+let SKIPGUARD=false;
 function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=parts[0]||"library";
  if(view==="editor"&&v!=="editor")quietEditor();
  view=["library","editor","services","settings"].includes(v)?v:"library";
@@ -324,7 +326,11 @@ function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=p
  if(view==="editor"&&!parts[1]&&!ed.folder&&sel)loadEditor(sel);
  if(view==="settings"&&parts[1])setTab=OLD_TABS[parts[1]]||parts[1];
  render()}
-window.addEventListener("hashchange",route);
+let LASTHASH=location.hash;
+window.addEventListener("hashchange",()=>{
+ if(!SKIPGUARD&&view==="settings"&&SETDIRTY&&SETDIRTY()&&LASTHASH!==location.hash&&!confirm("This page has changes you haven't saved. Leave without saving them?")){history.replaceState(null,"",LASTHASH);return}
+ SKIPGUARD=false;setMsg="";STM=null;PS=null;SETDIRTY=null;LASTHASH=location.hash;route()});
+window.addEventListener("beforeunload",e=>{if(view==="settings"&&SETDIRTY&&SETDIRTY()){e.preventDefault();e.returnValue=""}});
 function quietEditor(){try{const w=document.getElementById("ed").contentWindow;w.stop&&w.stop();w.stopSolo&&w.stopSolo();w.ctStop&&w.ctStop(true)}catch(e){}}
 
 // ---- shell ------------------------------------------------------------------------
@@ -1103,7 +1109,7 @@ function aboutSection(sec,m,which){
  return [sec("abt-h","Updates","Updates only happen when you press Update",h("div",{class:"form"},...rows)),tokenCard]}
 async function loadSettings(){try{SET=await api("/api/app/settings")}catch(e){setMsg=e.message}if(view==="settings"||view==="services")render()}
 let STM=null;     // the Aux Returns and stem rules being edited
-function stemsSettings(sec,save){
+function stemsSettings(sec,save,m){
  if(!STM)STM={auxes:SET.auxes.map(n=>({name:n,was:n})),rules:SET.rules.map(r=>({pattern:r.pattern,aux:r.aux||"",check:!!r.check})),test:""};
  const names=()=>STM.auxes.map(a=>a.name).filter(Boolean);
  const auxRows=STM.auxes.map((a,i)=>h("div",{class:"optrow",style:"margin-bottom:6px;flex-wrap:nowrap"},
@@ -1129,6 +1135,10 @@ function stemsSettings(sec,save){
  const test=h("input",{class:"in",id:"rtest",value:STM.test,placeholder:"e.g. Electric Guitar 2",oninput:e=>{STM.test=e.target.value;clearTimeout(STM.t);STM.t=setTimeout(()=>{render();const x=document.getElementById("rtest");if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250)}});
  const found=hit>=0?"Rule "+(hit+1)+" matches"+(STM.rules[hit].aux?" and sends it to "+STM.rules[hit].aux:", so it isn't routed"):(STM.test.trim()?"No rule matches: not routed":"");
  const payload=()=>({auxes:STM.auxes.map(a=>({name:a.name,was:a.was})),rules:STM.rules.map(r=>({pattern:r.pattern,aux:r.aux||null,check:r.check}))});
+ const snap=JSON.stringify({a:SET.auxes.map(n=>({name:n,was:n})),r:SET.rules.map(r=>({pattern:r.pattern,aux:r.aux||null,check:!!r.check}))});
+ settingsBar(m,{dirty:()=>JSON.stringify({a:STM.auxes.map(a=>({name:a.name,was:a.was||a.name})),r:STM.rules.map(r=>({pattern:r.pattern,aux:r.aux||null,check:!!r.check}))})!==snap,
+  label:"Save Aux Returns and rules",undo:()=>{STM=null;render()},
+  save:async()=>{await save(payload(),"Saved. New and rebuilt sets use these.");if(/^Saved/.test(setMsg))STM=null;render()}});
  return [sec("aux-h","Aux Returns","The return tracks in every Live set, in order. Rename them or add and remove them",h("div",{},...auxRows,
    h("div",{class:"optrow",style:"margin-top:8px"},STM.auxes.length<SET.max_auxes?h("button",{class:"btn",onclick:()=>{STM.auxes.push({name:"",was:""});render();const x=document.getElementById("aux"+(STM.auxes.length-1));if(x)x.focus()}},"Add Aux Return"):h("span",{class:"dim",text:"Live allows "+SET.max_auxes+" return tracks."})),
    h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Each Aux Return becomes a return track, matched to the template's return tracks in order, so a return keeps the effects at its position. Remove from the end to leave the others as they are. Renamed returns keep working in songs that already use them."}))),
@@ -1137,13 +1147,11 @@ function stemsSettings(sec,save){
    h("div",{class:"optrow",style:"margin-top:8px"},h("button",{class:"btn",onclick:()=>{STM.rules.push({pattern:"",aux:"",check:false});render()}},"Add rule"),
     h("button",{class:"btn",onclick:()=>{if(confirm("Put back the rules and Aux Returns StemBridge came with?")){save({auxes:SET.auxes_default.map(n=>({name:n,was:null})),rules:SET.rules_default,reset:true});STM=null}}},"Reset to built-in")),
    h("div",{class:"optrow",style:"margin-top:12px"},h("label",{for:"rtest",class:"dim"},"Try a stem name"),test,h("span",{role:"status",class:hit>=0?"green":"dim",text:found})),
-   h("p",{class:"ro-note",style:"margin:12px 0 0",text:"Each rule is a pattern matched anywhere in the stem's name, ignoring capitals: separate words with |, and \\b means the start of a word (so \\bag\\b doesn't match “bag”). A stem's aux can also be changed per song in the Song editor (Stems & routing)."}))),
-  h("div",{class:"optrow"},h("button",{class:"btn primary",onclick:async()=>{await save(payload(),"Saved. New and rebuilt sets use these.");if(/^Saved/.test(setMsg))STM=null;render()}},"Save Aux Returns and rules"),
-   h("button",{class:"btn",onclick:()=>{STM=null;render()}},"Discard changes"))]}
+   h("p",{class:"ro-note",style:"margin:12px 0 0",text:"Each rule is a pattern matched anywhere in the stem's name, ignoring capitals: separate words with |, and \\b means the start of a word (so \\bag\\b doesn't match “bag”). A stem's aux can also be changed per song in the Song editor (Stems & routing)."})))]}
 let PS=null;     // the production settings being edited: {video_tracks, trigger_tracks, ltc}
 const OUTS=[...Array(16)].map((_,i)=>(2*i+1)+"/"+(2*i+2)).concat([...Array(32)].map((_,i)=>String(i+1)));
 const MONO=[...Array(32)].map((_,i)=>String(i+1)).concat([...Array(16)].map((_,i)=>(2*i+1)+"/"+(2*i+2)));
-function productionSettings(sec,save){const PR=SET.production,T=PR.template;
+function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
  const saved=()=>({video_tracks:PR.video_tracks.map(v=>Object.assign({},v)),trigger_tracks:PR.trigger_tracks.map(v=>Object.assign({},v)),ltc:Object.assign({},PR.ltc)});
  if(!PS)PS=saved();
  const dirty=JSON.stringify(PS)!==JSON.stringify(saved());
@@ -1159,8 +1167,8 @@ function productionSettings(sec,save){const PR=SET.production,T=PR.template;
   h("button",{class:"btn small danger","aria-label":"Remove "+v.name,onclick:()=>{list.splice(i,1);render()}},"Remove")));
  const head=()=>h("div",{class:"optrow",style:"gap:8px;padding:2px 0 8px;font-size:12px"},h("span",{class:"dim",style:"width:210px",text:"Name"}),h("span",{class:"dim",style:"width:130px",text:"Output"}),h("span",{class:"dim",text:"Default file (a service can pick another)"}));
  const rescan=h("button",{class:"btn small",title:"Look in Config/Videos and Config/Production again",onclick:async()=>{await loadSettings();setMsg="Looked again: "+(SET.production.video_files.length)+" video file"+(SET.production.video_files.length===1?"":"s")+", "+(SET.production.production_files.length)+" other file"+(SET.production.production_files.length===1?"":"s")+".";render()}},"Refresh files");
- const saveBar=h("div",{class:"optrow",style:"gap:8px;justify-content:flex-end;position:sticky;top:0;z-index:5;background:var(--bg,#16181d);padding:10px 0;border-bottom:1px solid var(--line,#2c2f36)"},rescan,h("span",{style:"flex:1"}),dirty?h("span",{class:"amber",text:"Unsaved changes"}):"",dirty?h("button",{class:"btn small",onclick:()=>{PS=null;render()}},"Undo changes"):"",
-  h("button",{class:"btn primary",disabled:!dirty,onclick:async()=>{await save({video_tracks:PS.video_tracks,trigger_tracks:PS.trigger_tracks,ltc:PS.ltc},"Saved for every Mac.");if(!/^Saved/.test(setMsg))return;PS=null;render()}},"Save production tracks"));
+ settingsBar(m,{dirty:()=>JSON.stringify(PS)!==JSON.stringify(saved()),extra:[rescan],label:"Save production tracks",undo:()=>{PS=null;render()},
+  save:async()=>{await save({video_tracks:PS.video_tracks,trigger_tracks:PS.trigger_tracks,ltc:PS.ltc},"Saved for every Mac.");if(!/^Saved/.test(setMsg))return;PS=null;render()}});
  const freeOut=()=>{const used=new Set(PS.trigger_tracks.map(t=>t.out).concat(PR.ltc.out||(T.ltc?T.ltc.out:"")));for(let n=26;n<=64;n++)if(!used.has(String(n)))return String(n);return ""};
  const out=[
   sec("prodt-h","Pads","Set up in Template.als (the Pad Group)",h("div",{class:"form"},
@@ -1179,10 +1187,23 @@ function productionSettings(sec,save){const PR=SET.production,T=PR.template;
    h("span",{class:"dim"},"Output"),h("div",{},outSel(PS.ltc,MONO,"LTC output")),
    h("span",{class:"dim"},"Default audio"),h("div",{},fileSel(PS.ltc,PR.production_files,"Made by StemBridge","Default LTC audio")),
    h("div",{class:"full ro-note",text:"Made by StemBridge: starts at the countdown and restarts an hour later at each song, "+PR.fps_default+" fps unless a service picks another rate. A file of your own plays as it is from the countdown."})))];
- return [saveBar,...out]}
-function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},h("p",{class:"empty",text:"Loading settings…"}))}
+ return out}
+let SETDIRTY=null;     // asks the open settings page whether it has unsaved changes
+// One save bar for every settings page that has a Save: always the first thing, in the same place.
+// o: {dirty(): are there unsaved changes, save(): saves them, undo(): puts the saved values back,
+//     label: the Save button's name, extra: buttons to show at the left}
+function settingsBar(m,o){
+ const note=h("span",{class:"amber",role:"status"}),undo=h("button",{class:"btn small",onclick:o.undo},"Undo changes"),
+  sv=h("button",{class:"btn primary",onclick:o.save},o.label||"Save");
+ const upd=()=>{const d=!!o.dirty();note.textContent=d?"Unsaved changes":"";undo.style.display=d?"":"none";sv.disabled=!d};
+ upd();SETDIRTY=()=>!!o.dirty();
+ m.addEventListener("input",upd);m.addEventListener("change",upd);
+ m.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT"&&e.target.type!=="checkbox"&&!sv.disabled){e.preventDefault();sv.click()}});
+ m.prepend(h("div",{class:"savebar",style:"display:flex;flex-wrap:wrap;align-items:center;gap:8px;position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0;margin-bottom:6px;border-bottom:1px solid var(--line)"},
+  ...(o.extra||[]),h("span",{style:"flex:1"}),note,undo,sv));}
+function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{class:"center"},h("p",{class:"empty",text:"Loading settings…"}))}
  const side=h("nav",{class:"side","aria-label":"Settings sections"},h("h1",{style:"margin:0 8px 10px;font-size:18px",text:"Settings"}),
-  ...SECTIONS.map(([k,l])=>h("button",{class:"navb"+(setTab===k?" on":""),onclick:()=>{setMsg="";STM=null;go("settings",k)}},l)),
+  ...SECTIONS.map(([k,l])=>h("button",{class:"navb"+(setTab===k?" on":""),onclick:()=>{setMsg="";go("settings",k)}},l)),
   SET.packaged?h("button",{class:"btn primary",style:"margin-top:auto;width:100%;padding:12px 14px",onclick:quitApp},"Quit StemBridge"):"",
   h("div",{class:"foot",style:SET.packaged?"margin-top:8px":null,text:"Saved on this Mac in "+SET.app_config}));
  const m=h("main",{class:"center",style:"max-width:1100px"});
@@ -1195,16 +1216,18 @@ function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},
      h("button",{class:"btn small",onclick:async()=>{if(!confirm("Sign out of Planning Center on this Mac?"))return;try{SET=await api("/api/pc/logout",{});SV.types=null;setMsg="Signed out."}catch(e){setMsg=e.message}render()}},"Sign out"))
    :h("div",{class:"optrow"},P.signed_in?h("span",{class:"amber",text:"● Using a shared Personal Access Token"}):h("span",{class:"amber",text:"○ Not signed in"}),
      P.registered?h("button",{class:"btn primary",onclick:()=>{location.href="/pco/login"}},"Sign in with Planning Center"):"");
+  settingsBar(m,{dirty:()=>who.value!==(SET.person||""),save:()=>save({person:who.value}),undo:()=>render()});
   m.append(sec("prof-h","Profile","Who's working on this Mac",h("div",{class:"form"},
-   h("label",{for:"person",class:"dim"},"Your name"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},who,h("button",{class:"btn primary",onclick:()=>save({person:who.value})},"Save")),
+   h("label",{for:"person",class:"dim"},"Your name"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},who),
    h("span",{class:"dim"},"This Mac"),h("span",{text:SET.mac_name}),
    h("span",{class:"dim"},"Planning Center"),pcRow,
    P.registered?h("div",{class:"full ro-note",text:"Sign in with your own Planning Center account: StemBridge sees what you can see in Services, read only. Your sign-in stays in this Mac's Keychain; sign out before someone else uses this Mac."})
     :h("div",{class:"full ro-note"},"Signing in with your own Planning Center account needs your church's Planning Center app set up once. See ",h("a",{href:"#settings/pc"},"Planning Center"),"."),
    h("div",{class:"full ro-note",text:"Your name is shown to others while you have a song open, so they know who to ask. A song open on another Mac is read only here; use Ask to edit."}))))}
  if(setTab==="library"){const root=h("input",{class:"in wide mono",id:"root",value:SET.root});
+  settingsBar(m,{dirty:()=>root.value!==SET.root,save:()=>save({root:root.value},"Saved. The library now reads from "+root.value+"."),undo:()=>render()});
   m.append(sec("gen-h","Library","Where the songs, services and template live",h("div",{class:"form"},
-   h("label",{for:"root",class:"dim"},"Tracks folder"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},root,h("button",{class:"btn primary",onclick:()=>save({root:root.value},"Saved. The library now reads from "+root.value+".")},"Save")),
+   h("label",{for:"root",class:"dim"},"Tracks folder"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},root),
    h("span",{class:"dim"},"Library"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.library}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Library"})},"Show")),
    h("span",{class:"dim"},"Services"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.services}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Services"})},"Show")),
    h("span",{class:"dim"},"Config"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.config}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Config"})},"Show")),
@@ -1236,16 +1259,17 @@ function settingsView(){if(!SET){loadSettings();return h("div",{class:"center"},
   const lyr=h("select",{class:"in",id:"dlyr"},...["1 Line","2 Line"].map(v=>h("option",{value:v,selected:v===SET.lyrics,text:v})));
   m.append(sec("svc-h","Service defaults","Starting values on the Services tab",h("div",{class:"form"},
    h("label",{for:"dgap",class:"dim"},"Time between songs"),h("div",{},gap),h("label",{for:"dlyr",class:"dim"},"Active lyrics track"),h("div",{},lyr),
-   h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,lyrics:lyr.value})}},"Save")))))}
- if(setTab==="production")m.append(...productionSettings(sec,save));
- if(setTab==="stems")m.append(...stemsSettings(sec,save));
+   )))
+  settingsBar(m,{dirty:()=>+gap.value!==SET.gap||lyr.value!==SET.lyrics,save:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,lyrics:lyr.value})},undo:()=>render()})}
+ if(setTab==="production")m.append(...productionSettings(sec,save,m));
+ if(setTab==="stems")m.append(...stemsSettings(sec,save,m));
  if(setTab==="propresenter"){const pp=h("input",{class:"in wide mono",id:"pplib",value:SET.propresenter_library,placeholder:SET.propresenter_default}),
    ns=h("input",{class:"in",id:"nslide",type:"number",min:0,max:127,value:SET.midi.slide,style:"width:90px"}),ni=h("input",{class:"in",id:"nitem",type:"number",min:0,max:127,value:SET.midi.item,style:"width:90px"});
+  settingsBar(m,{dirty:()=>+ns.value!==SET.midi.slide||+ni.value!==SET.midi.item||pp.value!==(SET.propresenter_library||""),save:()=>save({midi:{slide:ns.value,item:ni.value},propresenter_library:pp.value}),undo:()=>render()});
   m.append(sec("midi-h","ProPresenter","How the Live set drives ProPresenter",h("div",{class:"form"},
    h("label",{for:"nslide",class:"dim"},"Slide cue note"),h("div",{class:"optrow"},ns,h("span",{class:"dim",text:"velocity = slide number in the song's arrangement"})),
    h("label",{for:"nitem",class:"dim"},"Playlist item note"),h("div",{class:"optrow"},ni,h("span",{class:"dim",text:"velocity = item number in the playlist"})),
    h("label",{for:"pplib",class:"dim"},"ProPresenter library"),pp,
-   h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:()=>save({midi:{slide:ns.value,item:ni.value},propresenter_library:pp.value})},"Save")),
    h("div",{class:"full ro-note",text:"MIDI notes are numbers 0 to 127 (Live shows 60 as C3). They apply to sets built from now on; change the same notes in ProPresenter's MIDI settings so the two match. The library is the folder the .proplaylist points at. Leave it empty for ProPresenter's default ("+decodeURIComponent(SET.propresenter_default.replace("file://",""))+")."}))))}
  if(setTab==="template"){m.append(sec("tpl-h","Live template","Every song and service set is built from it",h("div",{class:"form"},
    h("span",{class:"dim"},"Template"),h("span",{class:"mono",text:SET.template.path}),
