@@ -424,3 +424,16 @@ def test_fade_in_and_pre_fade():
     r = si.stem_regions("Keys", both, 4)[-1]
     c = si._audio_clip(si.Stem("Keys", "Keys.wav"), song, 1, r)
     assert '<FadeOutLength Value="4" />' in c and '<FadeInLength Value="12" />' in c
+
+
+def test_imported_lyrics_skip_parts_with_lyrics_turned_off():
+    from stembridge import arrange, song_lyrics, song_import as si
+    secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Chorus", 24), si.Section("", 40)]
+    song = si.Song(Path("x"), "x", "C", 70.0, 4, [], secs, length=40)
+    cue = lambda sec, t: song_lyrics.Cue(sec, 0.0, "G", "u", 0, t)
+    v = song_lyrics.Version("1 Line", "x.pro", False, cues=[cue(1, "verse line"), cue(2, "chorus line")])
+    pl, _ = arrange.place(song, ["Verse 1", "Chorus", {"name": "Chorus", "lyrics": -1},
+                                 {"name": "Verse 1", "lyrics": 2}])
+    got = [(pc.time, pc.cue.text) for pc in song_lyrics.place(song, pl, v)]
+    # the instrumental chorus has no cue; the last verse sings the chorus's words, as chosen
+    assert got == [(8, "verse line"), (24, "chorus line"), (56, "chorus line")]

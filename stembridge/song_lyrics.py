@@ -241,10 +241,13 @@ def place(song: si.Song, placements: List[si.Placement], version: Version) -> Li
     by_section: Dict[int, List[Cue]] = {}
     for c in version.cues:
         by_section.setdefault(c.section, []).append(c)
+    starts = {round(a, 6): k for k, (_, a, _) in enumerate(secs)}
     out = []
     for p in placements:
-        idx = next((k for k, (_, a, _) in enumerate(secs) if abs(a - p.src_start) < 1e-6), None)
-        for c in by_section.get(idx, []):
+        # whose lyrics play here: the audio's own section, another section's chosen by hand, or none
+        # (Lyrics turned off on the part: no cues, so neither AbleSet nor ProPresenter shows them)
+        idx = si.lyric_section(p, starts)
+        for c in by_section.get(idx, []) if idx is not None else []:
             out.append(PlacedCue(p.dst_start + c.offset, c))
     out.sort(key=lambda pc: pc.time)
     return out
