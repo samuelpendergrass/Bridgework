@@ -244,3 +244,104 @@ def test_reset_and_delete_a_service(tmp_path):
     moved = app.delete_service(tmp_path, "Sunday/2026-11-29 Sunday - Test")["moved"]
     assert moved.startswith("_Deleted/Sunday/") and not d.exists() and (tmp_path / "Services" / moved / "service.json").is_file()
     assert app.saved_services(tmp_path) == []
+
+
+def _ending_song(folder):
+    """70 bpm, its Ending downbeat at beat 32, audio ringing on to 40 (whatever the file holds after it)."""
+    from stembridge import song_import as si
+    secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Ending", 32), si.Section("", 40)]
+    return si.Song(Path(folder), str(folder), "C", 70.0, 4, [], secs, length=40)
+
+
+def _lay(monkeypatch, items, plan, **kw):
+    from stembridge import service
+    monkeypatch.setattr(service.si, "read_multitracks", _ending_song)
+    return service.lay_out(items, lambda t: t, key_change=service.key_change_rule(plan, items), **kw)
+
+
+def test_a_key_change_pad_moves_the_next_song(monkeypatch):
+    from stembridge import service
+    P = service.PlanItem
+    items = [P("song", "A", key="D", id="a"), P("song", "B", key="C", id="b")]
+    pad = {"in": 0, "out": 2, "fade": "short", "root": "next"}
+    plan = prod.Plan(Path("."), Path("."), {"a|b": {"pad": pad}}, opening=dict(prod.OPENING_DEFAULT))
+    lay = _lay(monkeypatch, items, plan)
+    # End = beat 32; the pad comes in 3 s (3.5 beats at 70 bpm) later, at 35.5; B's count-in waits a
+    # bar after that and lands on the next bar line, 40 (it would have been at 36)
+    assert service.key_change_pad_start(32, 70, 3) == 35.5
+    assert [s.start for s in lay.songs] == [0, 40]
+    assert lay.stretched == {"a|b": (1, 2)}
+    assert any("grew from 1 to 2 bars" in n for n in lay.notes)
+
+    # same key: nothing moves (1 bar after the Ending downbeat)
+    same = [P("song", "A", key="C", id="a"), P("song", "B", key="C", id="b")]
+    assert [s.start for s in _lay(monkeypatch, same, plan).songs] == [0, 36]
+    # key change without a pad: nothing moves either
+    bare = prod.Plan(Path("."), Path("."), {}, opening=dict(prod.OPENING_DEFAULT))
+    assert [s.start for s in _lay(monkeypatch, items, bare).songs] == [0, 36]
+    # a hand-set gap that already leaves room wins: the wait only ever lengthens the gap
+    wide = _lay(monkeypatch, items, plan, gap_before={"B": 3})
+    assert [s.start for s in wide.songs] == [0, 44] and not wide.stretched
+    # a longer wait set on the transition: 8 s = 9.33 beats -> pad at 41.33, count-in at 48
+    long_ = prod.Plan(Path("."), Path("."), {"a|b": {"pad": dict(pad, wait=8)}}, opening=dict(prod.OPENING_DEFAULT))
+    assert [s.start for s in _lay(monkeypatch, items, long_).songs] == [0, 48]
+
+
+def test_the_built_key_change_pad_comes_in_after_the_ending_downbeat_and_before_the_count_in(monkeypatch):
+    from stembridge import service
+    P = service.PlanItem
+    items = [P("song", "A", key="D", id="a"), P("song", "B", key="C", id="b")]
+    plan = prod.Plan(Path("."), Path("."), {"a|b": {"pad": {"in": 0, "out": 2, "fade": "short", "root": "next"}}},
+                     opening=dict(prod.OPENING_DEFAULT))
+    lay = _lay(monkeypatch, items, plan)
+    seen = {}
+    monkeypatch.setattr(prod, "pad_clip", lambda start, end, note, key, cid: seen.setdefault("pad", (start, end, key)) and "")
+    monkeypatch.setattr(prod, "is_pad", lambda t, by_id: True)
+    monkeypatch.setattr(prod, "default_pad", lambda pads: pads[0])
+    from types import SimpleNamespace as NS
+    plan.item_pads = {}
+    plan.videos, plan.triggers = [], []
+    try:
+        service._production_tracks(lay, [NS(name="Pad Clouds", id="1")], {}, "", NS(), Path("."), plan, [])
+    except Exception:
+        pass                       # only the pad matters here; the rest needs a real template
+    start, end, key = seen["pad"]
+    assert start == 35.5 and start < lay.songs[1].start and key == "C"
+
+
+def test_the_countdown_into_a_song_in_another_key_waits_for_the_pad(monkeypatch):
+    from stembridge import service
+    P = service.PlanItem
+    items = [P("item", "Countdown", id="c"), P("song", "A", key="C", id="a")]
+    plan = prod.Plan(Path("."), Path("."), {}, opening=dict(prod.OPENING_DEFAULT))
+    monkeypatch.setattr(prod, "opening_files", lambda plan, key, op=None: ([], True))     # a key change
+    # the countdown is 4 bars (beats 0-16), runs into A: the pad comes in at 16 + 3.5, A waits to 24
+    kc = _lay(monkeypatch, items, plan, item_extra={"c": 0})
+    assert kc.songs[0].start == 24 and kc.stretched == {"c|a": (1, 2)}
+    monkeypatch.setattr(prod, "opening_files", lambda plan, key, op=None: ([], False))    # same key: 1 bar after
+    assert _lay(monkeypatch, items, plan, item_extra={"c": 0}).songs[0].start == 20
+    # no automatic opening: the countdown pauses, and a pause leaves the next song alone
+    monkeypatch.setattr(prod, "opening_files", lambda plan, key, op=None: ([], True))
+    assert _lay(monkeypatch, items, plan).songs[0].start == 20
+
+
+def test_the_log_goes_to_config_logs_per_mac_and_old_days_are_dropped(tmp_path):
+    import datetime as dt
+    from stembridge import applog
+    folder = applog.setup(tmp_path / "Config", "Booth/Mac: 1", "9.9.9")
+    assert folder == tmp_path / "Config" / "Logs" / "Booth_Mac_ 1"
+    applog.log.warning("GET /x -> 400 nope")
+    today = (folder / f"stembridge-{dt.date.today().isoformat()}.log").read_text()
+    assert "StemBridge 9.9.9 started on Booth/Mac: 1" in today and "nope" in today
+    old = folder / "stembridge-2000-01-01.log"
+    old.write_text("x")
+    recent = folder / f"stembridge-{(dt.date.today() - dt.timedelta(days=3)).isoformat()}.log"
+    recent.write_text("x")
+    applog.prune(folder)
+    assert not old.exists() and recent.exists()
+
+
+def test_only_ending_and_end_mark_where_a_song_ends():
+    from stembridge import service
+    assert all(service.is_ending(n) for n in ("Ending", "END", "Ending 2", "End"))
+    assert not any(service.is_ending(n) for n in ("Outro", "Intro", "Tag", "Endless Chorus", "Bridge"))

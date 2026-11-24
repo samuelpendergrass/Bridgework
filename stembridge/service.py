@@ -30,6 +30,7 @@ from . import song_import as si
 BAR = 4.0
 GAP_BARS = 1
 NONSONG_BARS = 4
+PAD_LEAD_BARS = 1      # a key-change pad plays alone this long before the next song's count-in starts
 
 NOTES = {"C": 0, "C#": 1, "Db": 1, "D": 2, "D#": 3, "Eb": 3, "E": 4, "F": 5, "F#": 6, "Gb": 6,
          "G": 7, "G#": 8, "Ab": 8, "A": 9, "A#": 10, "Bb": 10, "B": 11, "Cb": 11}
@@ -80,7 +81,7 @@ class PlacedSong:
         if not self.placements:
             return self.start
         last = self.placements[-1]
-        if re.match(r"(ending|outro|end)\b", arrange.normalize(last.name)):
+        if is_ending(last.name):
             return self.start + last.dst_start
         return self.start + last.dst_end
 
@@ -129,6 +130,7 @@ class Layout:
     items: List[Tuple[float, int, str]] = field(default_factory=list)   # (beat, playlist position, title)
     segments: List[Segment] = field(default_factory=list)
     pauses: List[float] = field(default_factory=list)    # where playback pauses (a "+PAUSE" clip on the Sections track)
+    stretched: dict = field(default_factory=dict)        # "<id>|<id>" -> (bars of space it would have had, bars it got)
 
     def seconds(self, a: float, b: float) -> float:
         """Real time from beat a to beat b under the tempo steps."""
@@ -142,14 +144,30 @@ class Layout:
         return total
 
 
+def is_ending(name: str) -> bool:
+    """A section that marks where a song ends: Ending or End (any number, e.g. "Ending 2").
+    Not Outro (Sam, Nov 24): an Outro is played through, so the song ends after it."""
+    return re.match(r"(ending|end)\b", re.sub(r"[^a-z0-9]+", " ", (name or "").lower()).strip()) is not None
+
+
 def _next_bar(t: float) -> float:
     return -(-t // BAR) * BAR
 
 
+def key_change_pad_start(end: float, bpm: float, wait: float, pad_in: float = 0.0) -> float:
+    """Where a key-change pad comes in: `wait` seconds after the End (zero point) of what came before
+    (a song's Ending downbeat), never measured from the end of its file, whose ring-out varies."""
+    return end + float(wait) * bpm / 60 + float(pad_in or 0) * BAR
+
+
 def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BARS,
-            gap_before: dict = None, item_seconds: dict = None, item_extra: dict = None) -> Layout:
+            gap_before: dict = None, item_seconds: dict = None, item_extra: dict = None,
+            key_change=None) -> Layout:
     """`gap` is the space in bars between a song's real end and the next song's
     Count In; negative overlaps them. `gap_before` sets it per song title.
+    `key_change(prev, item, song)` says whether the join from the segment `prev` into the song is a
+    key change with a pad: None, or (wait seconds, pad in bars). Then the song's count-in waits until the
+    pad has played on its own for PAD_LEAD_BARS, so the gap only ever grows.
     `item_seconds` gives a non-song item (by id) more room than the usual few bars, e.g. the
     countdown as long as its video; it's counted at the tempo it plays at (the song before it,
     or the first song's)."""
@@ -172,6 +190,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
     locators: List[Tuple[float, str]] = []
     pauses: List[float] = []
     notes: List[str] = []
+    stretched: dict = {}
     t = 0.0
     last_song_end: Optional[float] = None   # set while songs are rolling
     last_audio_end: Optional[float] = None
@@ -224,6 +243,21 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             else:
                 g = gap_before.get(it.title.lower(), gap)
                 t = _next_bar(last_song_end) + g * BAR
+        prev = segments[-1] if segments else None
+        rolling = prev is not None and (prev.song is None and prev.stop is None or
+                                        prev.song is not None and last_song_end is not None)
+        kc = key_change(prev, it, song) if key_change and rolling else None
+        if kc:
+            wait, pad_in = kc
+            bpm = prev.song.bpm if prev.song else (songs[-1].bpm if songs else (first_bpm or it.bpm or song.bpm))
+            need = _next_bar(key_change_pad_start(prev.end, bpm, wait, pad_in) + PAD_LEAD_BARS * BAR)
+            if need > t:
+                tkey = f"{prev.item.id}|{it.id}"
+                had = (t - prev.end) / BAR
+                stretched[tkey] = (round(had * 8) / 8, round((need - prev.end) / BAR * 8) / 8)
+                notes.append(f"{prev.item.title} → {it.title}: the key-change pad needs room to come in before the "
+                             f"count-in, so the space grew from {had:g} to {(need - prev.end) / BAR:g} bars.")
+                t = need
         placements = arrange.place(song, it.sequence)[0] if it.sequence else si.straight_through(song)
         steps = transpose_steps(song.key, it.key)
         placed = PlacedSong(it, song, placements, t, steps)
@@ -237,7 +271,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
     stop_after_song()
 
     tempo = [(s.start if i else 0.0, s.bpm) for i, s in enumerate(songs)]
-    return Layout(songs, sorted(locators), tempo, notes, playlist, segments, sorted(pauses))
+    return Layout(songs, sorted(locators), tempo, notes, playlist, segments, sorted(pauses), stretched)
 
 
 PAUSE_NAME = "Pause +PAUSE"
@@ -468,6 +502,43 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
     return ids.finish(si._match_sends(xml, ids))
 
 
+def pad_wait(plan, pad: dict) -> float:
+    """Seconds a key-change pad waits after the End: set on the transition, else Service defaults."""
+    if pad and pad.get("wait") is not None:
+        return float(pad["wait"])
+    return float((getattr(plan, "opening", None) or {}).get("wait", 3))
+
+
+def key_change_rule(plan, items: List[PlanItem]):
+    """For lay_out: which joins into a song are key changes with a pad, and their (wait, pad in).
+    The same rules the build uses to place the pads."""
+    if plan is None:
+        return None
+    from . import production as prod
+    cid = plan.countdown_id([(it.id, it.title) for it in items if it.kind not in ("song", "header")])
+
+    def rule(prev: Segment, item: PlanItem, song) -> Optional[Tuple[float, float]]:
+        tkey = f"{prev.item.id}|{item.id}"
+        t = (plan.transitions or {}).get(tkey) or {}
+        bkey = item.key or song.key
+        if prev.song:
+            pad = t.get("pad")
+            akey = prev.item.key or prev.song.song.key
+            if not (pad and akey and bkey and akey != bkey):
+                return None
+        else:
+            op = dict(plan.opening or prod.OPENING_DEFAULT)
+            if cid is None or str(prev.item.id) != str(cid) or op.get("mode") not in ("straight", "hold"):
+                return None
+            if not prod.opening_files(plan, bkey)[1]:
+                return None
+            pad = t.get("pad") if "pad" in t else {"in": 0}
+            if not pad:
+                return None
+        return pad_wait(plan, pad), float(pad.get("in") or 0)
+    return rule
+
+
 def _beats_for(layout: Layout, a: float, seconds: float) -> float:
     """How many beats from beat a take `seconds` of real time."""
     lo, hi = 0.0, max(1.0, seconds * 10)
@@ -597,16 +668,14 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
             if not pad:
                 continue
             start = a.end + float(pad.get("in") or 0) * BAR
-            # a key change doesn't overlap: the pad waits a few seconds of quiet after the last sound of what
-            # came before (its ring-out) before it comes in
+            # a key change: the pad comes in a few seconds after the End (Ending downbeat) of what came
+            # before; lay_out has already moved the next song so its count-in starts after the pad is in
             akey = a.item.key or (a.song.song.key if a.song else "")
             bkey = (b.item.key or b.song.song.key) if b is not None and b.song else ""
             is_open = bool(opening and opening["key"] == tkey)
             if (is_open and opening["kc"]) or (a.song and b is not None and b.song and akey and bkey and akey != bkey):
-                ring = max(a.end, a.song.audio_end if a.song else a.end)
-                bpm_at = next((bp for tt, bp in reversed(layout.tempo) if tt <= ring), layout.tempo[0][1] if layout.tempo else 120)
-                wait = pad.get("wait") if pad.get("wait") is not None else (plan.opening or {}).get("wait", 3)
-                start = ring + float(wait) * bpm_at / 60 + float(pad.get("in") or 0) * BAR
+                bpm_at = next((bp for tt, bp in reversed(layout.tempo) if tt <= a.end), layout.tempo[0][1] if layout.tempo else 120)
+                start = key_change_pad_start(a.end, bpm_at, pad_wait(plan, pad), pad.get("in"))
             if opening and opening["key"] == tkey and opening.get("via"):
                 end = next(g for g in segs if str(g.item.id) == opening["first"]).start + float(pad.get("out") or 0) * BAR
             elif b is not None:

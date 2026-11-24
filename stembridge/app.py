@@ -32,6 +32,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import shared
+from . import applog
+from .applog import log
 from . import existing_lyrics, editor
 from . import layout as paths
 from . import refresh
@@ -825,7 +827,8 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
             pplan = production_plan(root, state)
             layout = service.lay_out(items, lambda title: find_song_folder(lib, title), None,
                                      float(gap if gap is not None else shared_setting(root, "gap", service.GAP_BARS)), gaps,
-                                     item_seconds(items, pplan), item_extra(items, pplan))
+                                     item_seconds(items, pplan), item_extra(items, pplan),
+                                     service.key_change_rule(pplan, items))
             preview = {"locators": [{"bar": t / service.BAR + 1, "name": n} for t, n in layout.locators],
                        "songs": [{"label": ps.label, "start": ps.start / service.BAR + 1,
                                   "end": ps.end / service.BAR + 1, "transpose": ps.transpose,
@@ -833,8 +836,10 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
                        "length": max([ps.audio_end for ps in layout.songs] + [t for t, _ in layout.locators] + list(layout.pauses))
                        / service.BAR + 1,
                        "notes": layout.notes, "segments": preview_segments(rows, layout),
+                       "stretched": {k: list(v) for k, v in layout.stretched.items()},
                        "opening": production.opening_info(pplan, layout.segments)}
         except Exception as e:  # the preview is a convenience; the build reports properly
+            log.exception("Preview of %s failed", name)
             preview = {"error": str(e)}
     return {"service_type": st_name, "plan": {"id": p.id, "title": p.title, "dates": pc.short_dates(p.dates, p.sort_date)},
             "items": rows, "missing": missing, "file": paths.set_file(folder, st_name, p.sort_date[:10], ".als").name,
@@ -943,6 +948,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
         lock.release(sid)
         production.progress("")
     notes = [ln[6:] for ln in log.getvalue().splitlines() if ln.startswith("note: ")]
+    applog.log.info("Built %s in %s:\n%s", out.name, folder.relative_to(root / "Services").as_posix(), log.getvalue().rstrip())
     return {"message": f"Built {out.name} and its ProPresenter playlist in {folder.relative_to(root / 'Services').as_posix()}.",
             "notes": notes,
             "file": out.name, "folder": folder.relative_to(root / "Services").as_posix(), "log": log.getvalue()}
@@ -1116,6 +1122,7 @@ def make_handler(state: dict):
 
     def root() -> Path:
         apply_shared(state["root"])
+        start_log(state["root"])
         return state["root"]
 
     # the church's Planning Center app and the shared GitHub token come from Config (every Mac)
@@ -1137,6 +1144,13 @@ def make_handler(state: dict):
             pass
 
         def _send(self, code: int, body, kind="application/json"):
+            if code >= 400 or self.command == "POST":
+                where = urllib.parse.urlsplit(self.path).path
+                if code >= 400:
+                    err = body.get("error") if isinstance(body, dict) else ""
+                    log.warning("%s %s -> %s %s", self.command, where, code, err or "")
+                elif where not in QUIET_POSTS:
+                    log.info("%s %s -> %s", self.command, where, code)
             data = body if isinstance(body, bytes) else json.dumps(body).encode()
             self.send_response(code)
             self.send_header("Content-Type", kind)
@@ -1350,8 +1364,11 @@ def make_handler(state: dict):
                         target = song_folder(body["folder"])
                         args = ["-R", str(target)]
                     else:
-                        sub = body.get("sub") if body.get("sub") in ("Library", "Services", "Template", "Config", "Videos", "Production") else "Library"
+                        sub = body.get("sub") if body.get("sub") in ("Library", "Services", "Template", "Config", "Videos", "Production", "Logs") else "Library"
                         target = paths.template_dir(root()) if sub == "Template" else root() / sub
+                        if sub == "Logs":
+                            target = applog.folder() or paths.config_dir(root()) / "Logs"
+                            target.mkdir(parents=True, exist_ok=True)
                         if sub in ("Videos", "Production"):
                             target = paths.config_dir(root()) / (production.VIDEOS if sub == "Videos" else production.FOLDER)
                             target.mkdir(parents=True, exist_ok=True)
@@ -1506,6 +1523,17 @@ def stop_server(state: dict) -> None:
         threading.Timer(0.4, server.shutdown).start()
 
 
+QUIET_POSTS = ("/api/service/state",)     # saved as you go: too many to log one by one
+
+
+def start_log(root: Path) -> None:
+    from . import __version__
+    try:
+        applog.setup(paths.config_dir(root), shared.whoami()["mac"], __version__)
+    except Exception:
+        pass
+
+
 def serve(folder=None, port: int = 8760, open_browser: bool = True) -> None:
     cfg = load_config()
     try:
@@ -1517,6 +1545,7 @@ def serve(folder=None, port: int = 8760, open_browser: bool = True) -> None:
         cfg["root"] = str(root)
         save_config(cfg)
     state = {"root": root}
+    start_log(root)
     server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(state))
     state["server"] = server
     url = f"http://127.0.0.1:{server.server_address[1]}/"

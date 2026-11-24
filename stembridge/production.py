@@ -826,6 +826,28 @@ def file_key(path: Path, named: str = None) -> Tuple[Optional[str], str]:
     return (k, "listening to it") if k else (None, "")
 
 
+def opening_files(plan, song_key: str, op: dict = None):
+    """The countdown's video files against the first song's key: ([file info], whether the pad
+    into the song is a key change)."""
+    op = op or dict(plan.opening or OPENING_DEFAULT)
+    files = []
+    for v in plan.videos:
+        if not v.get("file"):
+            continue
+        f = Path(plan.config) / VIDEOS / v["file"]
+        k, src = (plan.countdown_key, "your choice") if plan.countdown_key else file_key(f, v["file"])
+        files.append({"track": v["name"], "file": v["file"], "key": k, "source": src, "pitch": bool(v.get("pitch")),
+                      "steps": key_steps(k, song_key) if k else None})
+    limit = int(op.get("pitch", 2))
+    for fl in files:
+        fl["applied"] = fl["steps"] if fl["pitch"] and fl["steps"] is not None and abs(fl["steps"]) <= limit else 0
+    # only the videos set to match the key count: they are the ones that carry the music the pad has to
+    # blend with. A video left unpitched is none of the pad's business.
+    ref = next((fl for fl in files if fl["pitch"] and fl["key"]), None)
+    kc = bool(ref and ref["steps"] and ref["steps"] != ref["applied"])
+    return files, kc
+
+
 def opening_info(plan, segs) -> Optional[dict]:
     """How the countdown leads into the first song for this service: the countdown item and the
     song after it, the countdown's key against the song's, and the pad to bridge them."""
@@ -848,21 +870,8 @@ def opening_info(plan, segs) -> Optional[dict]:
     if via:
         op["mode"] = "hold"
     song_key = first.item.key or first.song.song.key or ""
-    files = []
-    for v in plan.videos:
-        if not v.get("file"):
-            continue
-        f = Path(plan.config) / VIDEOS / v["file"]
-        k, src = (plan.countdown_key, "your choice") if plan.countdown_key else file_key(f, v["file"])
-        files.append({"track": v["name"], "file": v["file"], "key": k, "source": src, "pitch": bool(v.get("pitch")),
-                      "steps": key_steps(k, song_key) if k else None})
+    files, kc = opening_files(plan, song_key, op)
     limit = int(op.get("pitch", 2))
-    for fl in files:
-        fl["applied"] = fl["steps"] if fl["pitch"] and fl["steps"] is not None and abs(fl["steps"]) <= limit else 0
-    # only the videos set to match the key count: they are the ones that carry the music the pad has to
-    # blend with. A video left unpitched is none of the pad's business.
-    ref = next((fl for fl in files if fl["pitch"] and fl["key"]), None)
-    kc = bool(ref and ref["steps"] and ref["steps"] != ref["applied"])
     # Planning Center's countdown length (or the one set on the video) is when the clock reads zero; whatever
     # the file plays after that is its tail, and the pad comes in under it. The longest file sets the item's length.
     overlap, vsecs, cd_len = 0.0, 0.0, 0
