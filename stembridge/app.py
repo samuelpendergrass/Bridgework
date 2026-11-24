@@ -782,11 +782,15 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
     use_library_arrangements(lib, raw, items, state)
     used = None
     rows, missing = [], 0
+    cd_plan = production_plan(root, state)
+    cd_found = False
     for it, eff in zip(raw, items):
         row = {"id": it.id, "position": it.position, "kind": it.kind, "title": it.title, "song": it.is_song,
                "length": it.length or 0, "song_id": it.song_id,
                "arrangement": eff.arrangement, "key": eff.key, "bpm": it.bpm, "sequence": eff.sequence,
                "bpm_override": eff.bpm, "pc": {"arrangement": it.arrangement, "key": it.key, "bpm": it.bpm}}
+        if it.kind not in ("song", "header") and not cd_found and cd_plan.is_countdown(it.id, it.title):
+            row["countdown"] = cd_found = True
         if it.is_song:
             f, hits = resolve_song(lib, it, state)
             if len(hits) > 1:               # several versions: the service picks one each time

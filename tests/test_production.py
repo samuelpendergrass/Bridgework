@@ -150,3 +150,12 @@ def test_a_service_picks_its_own_files_or_takes_the_defaults(tmp_path):
     assert plan.trigger_off == {"Kick": {"a": ["Chorus#1"]}}
     state["production"]["ltc"]["file"] = ""                 # this service goes back to LTC made by StemBridge
     assert prod.plan_for(tmp_path, state, settings, tmp_path / "Template.als").ltc["file"] is None
+
+
+def test_a_service_can_pick_which_item_is_the_countdown():
+    m = prod.countdown_matches
+    assert m("", "a", "Countdown") and not m("", "a", "Welcome")      # by name unless picked
+    assert m("w", "w", "Welcome") and not m("w", "a", "Countdown")     # the picked item wins
+    assert not m("none", "a", "Countdown")                             # or none at all
+    p = prod.Plan(Path("."), Path("."), countdown="w")
+    assert p.is_countdown("w", "Welcome") and not p.is_countdown("c", "Countdown")

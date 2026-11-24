@@ -553,6 +553,10 @@ class Plan:
     videos: List[dict] = field(default_factory=list)   # [{name, out, file}] file inside Config/Videos
     triggers: List[dict] = field(default_factory=list)  # [{name, out, file}] file inside Config/Production
     trigger_off: Dict[str, Dict[str, List[str]]] = field(default_factory=dict)   # track -> item id -> section keys
+    countdown: str = ""                            # "" = the item titled Countdown, "none", or a plan item's id
+
+    def is_countdown(self, item_id, title: str) -> bool:
+        return countdown_matches(self.countdown, item_id, title)
 
     def countdown_seconds(self) -> Optional[float]:
         """The countdown's length: its longest video file."""
@@ -578,8 +582,18 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
     ltc = dict(ltc, out=lt["out"], file=(ltc["file"] if "file" in ltc else lt["file"]) or None)
     off = prod.get("trigger_off") if isinstance(prod.get("trigger_off"), dict) else {}
     return Plan(paths.config_dir(root), Path(template).parent, dict((state or {}).get("transitions") or {}),
-                ltc, vids, trigs, off)
+                ltc, vids, trigs, off, str(prod.get("countdown") or ""))
 
 
 def is_countdown(title: str) -> bool:
     return re.search(r"count\s*-?\s*down", title or "", re.I) is not None
+
+
+def countdown_matches(chosen: str, item_id, title: str) -> bool:
+    """Is this plan item the countdown? A service can pick one item, or none; otherwise it's the
+    item whose title says countdown."""
+    if chosen == "none":
+        return False
+    if chosen:
+        return str(item_id) == chosen
+    return is_countdown(title)
