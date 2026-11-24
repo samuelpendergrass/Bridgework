@@ -30,6 +30,10 @@ SECTION_WORD = re.compile(r"(verse|chorus|pre[- ]?chorus|bridge|tag|refrain|intr
 CHORD = re.compile(r"\(?[A-G][#b]?(m|maj|min|dim|aug|sus|add|M)?\d*(sus\d*|add\d+|maj\d*|[#b]\d+)*(/[A-G][#b]?)?\)?$")
 
 
+# where SongSelect's text download turns from lyrics into credits
+FOOTER = re.compile(r"(CCLI Song\s*#|CCLI License|For use solely with|\u00a9|\(c\)\s*\d{4}|Copyright\b)", re.I)
+
+
 def clean_line(raw: str) -> str:
     """A lyric line as it should read: chords, ChordPro codes and the breaks a
     chord leaves inside a word ("Ama - zing", "Ama-  zing") removed."""
@@ -70,7 +74,7 @@ def _join(m) -> str:
 
 def heading(line: str):
     """The section name if this line is a heading: VERSE 1, [Chorus], Bridge:, (Tag)."""
-    t = line.strip()
+    t = re.sub(r"\s*[\[(]?\s*x\s*\d+\s*[\])]?$", "", line.strip(), flags=re.I) or line.strip()   # "Chorus x2"
     m = re.fullmatch(r"[\[(](.+)[\])]:?", t)
     if m and SECTION_WORD.fullmatch(m.group(1).strip()):
         return m.group(1).strip()
@@ -178,7 +182,12 @@ def parse_lyrics(text: str) -> List[Block]:
     the 2-line slides when every paragraph is one or two lines."""
     blocks: List[Block] = []
     paragraphs: List[List[List[str]]] = []
-    for raw in text.splitlines():
+    raw_lines = text.splitlines()
+    for i, raw in enumerate(raw_lines):                  # SongSelect's footer: CCLI number, authors, (c), licence
+        if FOOTER.match(raw.strip()):
+            raw_lines = raw_lines[:i]
+            break
+    for raw in raw_lines:
         h = heading(raw)
         if h:
             blocks.append(Block(h.upper()))
@@ -195,9 +204,12 @@ def parse_lyrics(text: str) -> List[Block]:
         blocks[-1].lines.append(line)
         paragraphs[-1][-1].append(line)
     out = []
+    titled = any(b.name != "LYRICS" for b in blocks)
     for b, paras in zip(blocks, paragraphs):
         if not b.lines:                       # INTRO / INSTRUMENTAL headings have no words
             continue
+        if titled and b.name == "LYRICS" and len(b.lines) <= 3:
+            continue                          # a title / author line above the first heading
         b.slides = default_slides(b.lines)
         paras = [p for p in paras if p]
         if len(paras) > 1 and all(len(p) <= 2 for p in paras):
@@ -269,7 +281,50 @@ def auto_map(song: si.Song, blocks: List[Block]) -> Dict[str, Optional[str]]:
             mapping[str(i)] = options[max(lower)] if lower else options[min(options)]
         else:
             mapping[str(i)] = None
+    # a lyric section that matched no part by name (the song says "Refrain", the words say
+    # "Chorus 2") goes to the unlinked parts of the same kind
+    used = {v for v in mapping.values() if v}
+    for b in with_lines:
+        if b.name in used:
+            continue
+        kin = _family(_split_name(b.name)[0])
+        if not kin:
+            continue
+        for i, (name, _, _) in enumerate(secs):
+            if mapping.get(str(i), 0) is None and _family(_split_name(name)[0]) == kin:
+                mapping[str(i)] = b.name
     return mapping
+
+
+FAMILIES = [{"chorus", "refrain", "hook"}, {"tag", "ending", "outro", "coda"}, {"bridge"}, {"verse"},
+            {"pre chorus"}]
+# parts that are normally played, not sung
+INSTRUMENTAL = re.compile(r"(intro|interlude|instrumental|turnaround|vamp|solo|ending|outro|count|break|band)", re.I)
+
+
+def _family(base: str):
+    return next((i for i, f in enumerate(FAMILIES) if base in f), None)
+
+
+def link_report(song: si.Song, text: "LyricText") -> str:
+    """One line on how well pasted lyrics lined up with the song's parts: what was linked,
+    lyric sections that went nowhere, and parts that sing but got no words."""
+    secs = [(i, n) for i, (n, _, _) in enumerate(si.source_sections(song)) if not si.is_count_in(n)]
+    linked = [n for i, n in secs if text.mapping.get(str(i))]
+    used = {v for v in text.mapping.values() if v}
+    lost = [b.name for b in text.blocks if b.lines and b.name not in used]
+    bare: List[str] = []
+    for i, n in secs:
+        if not text.mapping.get(str(i)) and not INSTRUMENTAL.search(n) and n not in bare:
+            bare.append(n)
+    out = [f"Linked {len(linked)} of {len(secs)} parts."]
+    if lost:
+        out.append("Not placed: " + ", ".join(lost) + ".")
+    if bare:
+        out.append("No lyrics yet: " + ", ".join(bare) + ".")
+    if lost or bare:
+        out.append("Click a part in a lyric section's song map to link it.")
+    return " ".join(out)
 
 
 def merge_identical(text: LyricText) -> bool:
