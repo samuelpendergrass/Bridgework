@@ -270,6 +270,7 @@ details summary{cursor:pointer}
 .dialog{width:520px;max-width:92vw;background:var(--panel);border:1px solid #3A3F49;border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#2A2E36;border:1px solid #3A3F49;color:var(--text);padding:10px 16px;border-radius:8px;z-index:60;max-width:80vw;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .toast.err{background:#2A1C1C;border-color:#4A3030;color:#F5C2C2}
+.auxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 12px}.auxcell{display:flex;align-items:center;gap:8px;min-width:0}
 .swatch{width:30px;height:30px;border-radius:6px;border:2px solid transparent;padding:0;cursor:pointer;font-size:11px;font-weight:700;color:#111}
 .swatch.on{border-color:#fff;box-shadow:0 0 0 2px rgba(122,167,224,.6)}.swrow{gap:10px;flex-wrap:wrap}.swwrap{display:inline-flex;align-items:center;gap:2px}
 .swx{background:none;border:0;color:var(--dim);cursor:pointer;padding:0 3px;font-size:13px}.swx:hover{color:var(--text)}
@@ -1260,6 +1261,8 @@ function colorsForm(CS){const box=h("div",{class:"form"});
    onclick:()=>{CS.songs=[...SET.colors_default.songs];colorPick=null;render()}},"Default"));
  const tracks=h("div",{class:"optrow"},...[["multitracks","Keep the MultiTracks colors"],["group","Match the group color"]].map(([v,l])=>
   h("button",{class:"btn small"+(CS.tracks===v?" on":""),"aria-pressed":CS.tracks===v?"true":"false",onclick:()=>{CS.tracks=v;render()}},l)));
+ const prodTracks=h("div",{class:"optrow"},...[["template","Keep the Template colors"],["group","Match the group color"]].map(([v,l])=>
+  h("button",{class:"btn small"+(CS.productions_tracks===v?" on":""),"aria-pressed":CS.productions_tracks===v?"true":"false",onclick:()=>{CS.productions_tracks=v;render()}},l)));
  const one=(key,label,what)=>[h("span",{class:"dim"},label),h("div",{},h("div",{class:"optrow"},
    sw(CS[key],label,colorPick===key,()=>{colorPick=colorPick===key?null:key;render()}),h("span",{class:"dim",style:"font-size:12px",text:what})),
    colorPick===key?picker(CS[key],i=>{CS[key]=i}):"")];
@@ -1267,7 +1270,10 @@ function colorsForm(CS){const box=h("div",{class:"form"});
    colorPick&&colorPick[0]==="s"?picker(CS.songs[+colorPick.slice(1)],i=>{CS.songs[+colorPick.slice(1)]=i}):"",
    note("Each song in a service gets the next color, starting over after the last. A song's own set uses the first. Click a color to change it.")),
   h("span",{class:"dim"},"Tracks in a song"),h("div",{},tracks,note(CS.tracks==="group"?"Every track takes its song group's color.":"Each track keeps its color from the MultiTracks download (drums, bass, guitars… each their own).")),
-  ...one("productions","PRODUCTIONS group","the template's group (its tracks keep their colors)"),
+  ...one("productions","PRODUCTIONS group","the template's group"),
+  h("span",{class:"dim"},"Tracks in PRODUCTIONS"),h("div",{},prodTracks,note(CS.productions_tracks==="group"?"Every track in the PRODUCTIONS group (LTC, videos, trigger enables) takes the group's color.":"Each track in the PRODUCTIONS group keeps the color it has in the Live template.")),
+  ...one("click","Click","the Click +CLICK track"),
+  ...one("guide","Guide","the Guide +GUIDE track"),
   ...one("pads","Pad Group","the template's pad group"),
   ...one("drum_pad","Drum Pad","the template's Drum Pad track"),
   h("div",{class:"full optrow"},h("button",{class:"btn small",onclick:()=>{Object.assign(CS,JSON.parse(JSON.stringify(SET.colors_default)));colorPick=null;render()}},"Back to the preset")));
@@ -1277,15 +1283,15 @@ let STM=null;     // the Aux Returns and stem rules being edited
 function stemsSettings(sec,save,m){
  if(!STM)STM={auxes:SET.auxes.map(n=>({name:n,was:n})),rules:SET.rules.map(r=>({pattern:r.pattern,aux:r.aux||"",check:!!r.check})),test:""};
  const names=()=>STM.auxes.map(a=>a.name).filter(Boolean);
- const auxRows=STM.auxes.map((a,i)=>h("div",{class:"optrow",style:"margin-bottom:6px;flex-wrap:nowrap"},
-   h("span",{class:"dim",style:"width:24px;text-align:right",text:String(i+1)}),
-   h("input",{class:"in",id:"aux"+i,value:a.name,"aria-label":"Aux Return "+(i+1)+" name",maxlength:40,
+ const auxRows=STM.auxes.map((a,i)=>h("div",{class:"auxcell"},
+   h("span",{class:"dim",style:"width:20px;text-align:right;flex:none",text:String(i+1)}),
+   h("input",{class:"in",id:"aux"+i,value:a.name,"aria-label":"Aux Return "+(i+1)+" name",title:a.was&&a.was!==a.name?"was "+a.was:null,maxlength:40,style:"min-width:0;flex:1",
     oninput:e=>{const v=e.target.value;STM.rules.forEach(r=>{if(r.aux===a.name)r.aux=v});a.name=v},onchange:()=>render()}),
-   a.was&&a.was!==a.name?h("span",{class:"dim",text:"was "+a.was}):"",
    h("button",{class:"btn small","aria-label":"Remove "+(a.name||"Aux Return"),title:"Remove",onclick:()=>{
      const n=STM.rules.filter(r=>r.aux===a.name&&a.name).length;
      if(n&&!confirm(n+" stem rule"+(n===1?"":"s")+" send stems to "+a.name+". They'll become Not routed. Remove it?"))return;
      STM.rules.forEach(r=>{if(r.aux===a.name)r.aux=""});STM.auxes.splice(i,1);render()}},"✕")));
+ const auxGrid=h("div",{class:"auxgrid"},...auxRows);
  const opts=r=>[h("option",{value:"",selected:!r.aux,text:"Not routed"}),...names().map(n=>h("option",{value:n,selected:n===r.aux,text:n}))];
  const hit=(()=>{const t=STM.test.trim();if(!t)return -1;return STM.rules.findIndex(r=>{try{return new RegExp(r.pattern,"i").test(t)}catch(e){return false}})})();
  const rows=STM.rules.map((r,i)=>h("tr",{style:hit===i?"background:var(--hl,#4a90e220)":null},
@@ -1304,7 +1310,7 @@ function stemsSettings(sec,save,m){
  settingsBar(m,{dirty:()=>JSON.stringify({a:STM.auxes.map(a=>({name:a.name,was:a.was||a.name})),r:STM.rules.map(r=>({pattern:r.pattern,aux:r.aux||null,check:!!r.check}))})!==snap,
   label:"Save Aux Returns and rules",undo:()=>{STM=null;render()},
   save:async()=>{await save(payload(),"Saved. New and rebuilt sets use these.");if(/^Saved/.test(setMsg))STM=null;render()}});
- return [sec("aux-h","Aux Returns","The return tracks in every Live set, in order. Rename them or add and remove them",h("div",{},...auxRows,
+ return [sec("aux-h","Aux Returns","The return tracks in every Live set, in order. Rename them or add and remove them",h("div",{},auxGrid,
    h("div",{class:"optrow",style:"margin-top:8px"},STM.auxes.length<SET.max_auxes?h("button",{class:"btn",onclick:()=>{STM.auxes.push({name:"",was:""});render();const x=document.getElementById("aux"+(STM.auxes.length-1));if(x)x.focus()}},"Add Aux Return"):h("span",{class:"dim",text:"Live allows "+SET.max_auxes+" return tracks."})),
    h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Each Aux Return becomes a return track, matched to the template's return tracks in order, so a return keeps the effects at its position. Remove from the end to leave the others as they are. Renamed returns keep working in songs that already use them."}))),
   sec("rule-h","Stem rules","First match wins · stems with no aux stay in the set but aren't routed",h("div",{},
