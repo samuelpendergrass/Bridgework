@@ -1162,7 +1162,7 @@ async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.
 
 // ---- settings ---------------------------------------------------------------------
 const TAGLINE="Organize stems. Map lyrics. Build worship sets. Easy mode.";
-const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["pc","Planning Center"],["services","Service defaults"],["colors","Colors"],["production","Production tracks"],["propresenter","ProPresenter"],["template","Live template"],["about","About"],["updates","Updates"]];
+const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["colors","Colors"],["pc","Planning Center"],["services","Service defaults"],["production","Production tracks"],["propresenter","ProPresenter"],["template","Live template"],["about","About"],["updates","Updates"]];
 const OLD_TABS={general:"library",auxes:"stems",midi:"propresenter"};
 let UPD=null,updChecking=false,updChecked=null,UPG=null;
 async function loadUpdate(){if(updChecking)return;updChecking=true;if(UPD&&view==="settings")render();try{UPD=await api("/api/app/update")}catch(e){UPD={error:e.message}}updChecking=false;updChecked=new Date();if(view==="settings")render();else renderNav()}
