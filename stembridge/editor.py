@@ -783,7 +783,7 @@ def make_handler(song_folder: Path):
                     blocks = lt.parse_lyrics(str(body["text"]))
                     if not blocks:
                         return self._send(400, {"error": "No lyrics found in that text."})
-                    lt.save(s, lt.import_blocks(s, blocks, f"Text file: {body.get('name', 'pasted')}", True))
+                    lt.save(s, lt.import_blocks(s, blocks, ("Pasted from the clipboard" if body.get("name") == "clipboard" else f"Text file: {body.get('name', 'pasted')}"), True))
                     return self._send(200, song_payload(s))
                 if path == "/api/pc/import":
                     client = pc.Client()
@@ -837,6 +837,7 @@ main{flex:1;overflow:auto;padding:20px 28px 60px;max-width:1500px;margin:0 auto}
 .menu .items button:hover{background:#30353b}
 .pcpanel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:16px}
 .pcpanel .arr{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.pcpanel .cliptext{width:100%;box-sizing:border-box;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font:13px/1.5 ui-monospace,Menlo,monospace;resize:vertical}
 .pcpanel .arr:first-of-type{border-top:0}.pcpanel .arr div{flex:1}.pcpanel small{color:var(--dim)}
 header{display:flex;align-items:center;gap:12px;margin-bottom:6px;position:sticky;top:-20px;background:var(--bg);padding:14px 0 10px;z-index:2}
 header h2{margin:0;font-size:22px;flex:1}
@@ -1037,7 +1038,7 @@ function importMenu(){const wrap=$("div",{class:"menu"});
  const items=$("div",{class:"items"},
   $("button",{onclick:()=>{wrap.classList.remove("open");pcFind()}},"From Planning Center…"),
   $("button",{onclick:()=>{wrap.classList.remove("open");pick(".pro",fromPro)}},"From a ProPresenter file (.pro)…"),
-  $("button",{onclick:()=>{wrap.classList.remove("open");pick(".txt,.text,.md,text/plain",fromText)}},"From a text file…"),
+  $("button",{onclick:()=>{wrap.classList.remove("open");clipOpen()}},"From the clipboard…"),
   $("button",{onclick:()=>{wrap.classList.remove("open");linkOpen()}},"From a finished set: link its lyrics track to a .pro…"));
  wrap.append($("button",{onclick:e=>{e.stopPropagation();wrap.classList.toggle("open")}},"Import lyrics ▾"),items);return wrap}
 document.addEventListener("click",()=>document.querySelectorAll(".menu.open,.stempop.open").forEach(m=>m.classList.remove("open")));
@@ -1050,9 +1051,23 @@ async function exportPro(){if(dirty&&!confirm("Export the last saved lyrics? (Yo
  st.textContent=r.ok?"Exported":"Export failed";alert(r.ok?j.message:j.error)}
 async function fromPro(file){const buf=new Uint8Array(await file.arrayBuffer());let bin="";for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));
  importFile("api/import/pro",{name:file.name,data:btoa(bin)})}
-async function fromText(file){importFile("api/import/text",{name:file.name,text:await file.text()})}
 // link a finished set's lyrics MIDI track to a .pro by hand (when the automatic import didn't)
-let LINK=null;
+let LINK=null,CLIP=null;
+// paste lyrics: filled from the clipboard when the browser allows it, otherwise paste (⌘V) into the box
+async function clipOpen(){CLIP={text:"",msg:""};draw();
+ try{const t=await navigator.clipboard.readText();if(CLIP&&t&&t.trim()){CLIP.text=t;CLIP.msg="Filled from your clipboard."}}catch(e){}
+ if(CLIP&&!CLIP.text)CLIP.msg="Paste the lyrics here (⌘V).";draw();const ta=document.getElementById("cliptext");if(ta)ta.focus()}
+function clipPanel(){const ta=$("textarea",{id:"cliptext",class:"cliptext",rows:"12",spellcheck:"false",placeholder:"VERSE 1\nLine one\nLine two\n\nCHORUS\n…",oninput:e=>{CLIP.text=e.target.value;CLIP.msg="";const n=document.getElementById("clipn");if(n)n.textContent=""},value:CLIP.text});
+ ta.value=CLIP.text;
+ return $("div",{class:"pcpanel"},$("div",{class:"shead"},$("b",{text:"Import lyrics from the clipboard"}),$("small",{text:"headings like VERSE 1, [Chorus] or Bridge: start a section; a blank line inside a section splits 2-line slides"}),
+   $("button",{style:"margin-left:auto",onclick:()=>{CLIP=null;draw()}},"Close")),
+  ta,$("div",{class:"arr"},$("div",{},$("small",{id:"clipn",text:CLIP.msg})),
+   $("button",{onclick:async()=>{try{const t=await navigator.clipboard.readText();ta.value=CLIP.text=t;CLIP.msg=t.trim()?"Filled from your clipboard.":"The clipboard is empty.";document.getElementById("clipn").textContent=CLIP.msg}catch(e){document.getElementById("clipn").textContent="The browser won't let StemBridge read the clipboard. Paste into the box with ⌘V.";ta.focus()}}},"Paste from clipboard"),
+   $("button",{class:"primary",onclick:async()=>{if(!CLIP.text.trim()){document.getElementById("clipn").textContent="Nothing to import yet.";return}
+     if(S.text&&!confirm("Replace this song's lyrics with the pasted ones? Your edits will be lost."))return;
+     const r=await fetch("api/import/text",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"clipboard",text:CLIP.text})});const j=await r.json();
+     if(!r.ok){document.getElementById("clipn").textContent=j.error;return}
+     S=j;taps=null;pcList=null;CLIP=null;dirty=false;draw();document.getElementById("status").textContent="Imported from the clipboard"}},"Import")))}
 async function linkOpen(){LINK={busy:true};draw();try{const r=await fetch("api/link/options");LINK=await r.json();LINK.sel={}}catch(e){LINK={error:"Couldn't read the song's sets."}}draw()}
 function linkPanel(){const p=$("div",{class:"pcpanel"},$("div",{class:"shead"},$("b",{text:"Link a lyrics track to a ProPresenter file"}),
   $("small",{text:"for a finished set whose lyrics weren't picked up by themselves"}),
@@ -1220,6 +1235,7 @@ function draw(){const m=document.getElementById("main");const y=m.scrollTop;
  if(tab==="custom"){drawCustom(m);m.scrollTop=y;return}
  if(pcList!==null)m.append(pcPanel());
  if(LINK)m.append(linkPanel());
+ if(CLIP)m.append(clipPanel());
  if(!S.text){m.append($("p",{class:"empty",text:"No lyrics yet. Use Import lyrics to bring in this song's lyrics."}));return}
  drawLyrics(m);m.scrollTop=y}
 // ---- the lyric editor: tap timing on top, then the song, then the slides ---------
