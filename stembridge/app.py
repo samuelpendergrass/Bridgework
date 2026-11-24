@@ -237,6 +237,10 @@ def resolve_song(lib: Path, it, state: dict):
     otherwise waits for a pick. A pick is kept per service only: another week may want
     another version."""
     from .cli import find_song_folders
+    att = (state.get("attached") or {}).get(str(it.id))
+    if att:                              # a library song the service attached to this plan item by hand
+        f = lib / att
+        return (f, [f]) if f.is_dir() and si.is_song(f) else (None, [])
     hits = find_song_folders(lib, it.title)
     picked = ((state.get("songs") or {}).get(it.id) or {}).get("folder")
     if picked:
@@ -244,6 +248,17 @@ def resolve_song(lib: Path, it, state: dict):
         if any(h.resolve() == f.resolve() for h in hits):
             return f, hits
     return (hits[0] if len(hits) == 1 else None), hits
+
+
+def attach_items(raw: list, state: dict) -> list:
+    """Plan items that Planning Center doesn't tag as songs but the service attached a library song to
+    (service.json attached[item id] = song folder) count as songs from here on."""
+    import dataclasses
+    att = state.get("attached") or {}
+    if not att:
+        return raw
+    return [dataclasses.replace(it, kind="song") if it.kind not in ("song", "header") and str(it.id) in att else it
+            for it in raw]
 
 
 def resolve_items(lib: Path, raw: list, items: list, state: dict) -> None:
@@ -654,7 +669,7 @@ def saved_services(root: Path) -> list:
             if not m.get("id"):
                 continue
             sets = sorted(d.glob("*.als"), key=lambda f: f.stat().st_mtime)
-            items = refresh.from_snapshot(state.get("plan_items")) or []
+            items = attach_items(refresh.from_snapshot(state.get("plan_items")) or [], state)
             songs = []
             for i in items:
                 if not i.is_song:
@@ -819,6 +834,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
     state = dict(state, plan=plan_meta(st, st_name, p))
     state.setdefault("plan_items", refresh.to_snapshot(raw))      # carried along; saved with the first edit
     changes = review_effects(root, refresh.diff(raw, now), raw, state) if had_plan and now is not None else []
+    raw = attach_items(raw, state)
     items, gaps = apply_state(raw, state)
     lib = root / "Library"
     resolve_items(lib, raw, items, state)
@@ -829,6 +845,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
     cd_id = cd_plan.countdown_id([(it.id, it.title) for it in raw if it.kind not in ("song", "header")])
     for it, eff in zip(raw, items):
         row = {"id": it.id, "position": it.position, "kind": it.kind, "title": it.title, "song": it.is_song,
+               "attached": str(it.id) in (state.get("attached") or {}),
                "length": it.length or 0, "song_id": it.song_id,
                "arrangement": eff.arrangement, "key": eff.key, "bpm": it.bpm, "sequence": eff.sequence,
                "bpm_override": eff.bpm, "pc": {"arrangement": it.arrangement, "key": it.key, "bpm": it.bpm}}
@@ -840,7 +857,8 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
                 used = version_hints(root) if used is None else used
                 row["versions"] = [version_choice(lib, h, used) for h in hits]
             if f is None:
-                row["error"] = PICK_VERSION if hits else f"{it.title!r} isn't in the library"
+                row["error"] = (PICK_VERSION if hits else "The song attached to this item isn't in the library any more"
+                                if row["attached"] else f"{it.title!r} isn't in the library")
                 missing += 1
             else:
                 info = folder_parts(f.name)
@@ -954,6 +972,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
         raise shared.NewerFormat(folder / "service.json", shared.file_format(folder / "service.json"))
     name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
     date = p.sort_date[:10]
+    raw = attach_items(raw, state)
     items, gaps = apply_state(raw, state)
     resolve_items(root / "Library", raw, items, state)
     use_library_arrangements(root / "Library", raw, items, state)

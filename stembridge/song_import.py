@@ -180,6 +180,30 @@ class Song:
     sections: List[Section]
     length: float = 0.0  # beats
     notes: List[str] = field(default_factory=list)
+    meter: str = ""      # the time signature as written ("6/8"); numerator is its bar in quarter-note beats (3)
+
+
+def signature_parts(value: int) -> Tuple[int, int]:
+    """Live's time signature value as (numerator, denominator): 99 * log2(denominator) + numerator - 1,
+    so 4/4 is 201, 3/4 is 200 and 6/8 is 302."""
+    return value % 99 + 1, 2 ** (value // 99)
+
+
+def signature_value(meter: str) -> int:
+    num, den = (int(x) for x in meter.split("/"))
+    return 99 * (den.bit_length() - 1) + num - 1
+
+
+def meter_label(song: "Song") -> str:
+    return song.meter or f"{song.numerator}/4"
+
+
+def check_meter(song: "Song") -> None:
+    """A bar that isn't a whole number of quarter-note beats (9/8, 7/8) can't be laid out yet."""
+    if song.meter:
+        num, den = (int(x) for x in song.meter.split("/"))
+        if (num * 4) % den:
+            raise ValueError(f"{song.title} is in {song.meter}: bars of {num * 4 / den:g} beats aren't supported yet")
 
 
 # --- reading the MultiTracks download ----------------------------------------
@@ -251,7 +275,9 @@ def read_multitracks(folder: Path, als_name: str = None) -> Song:
     if bpm is None and tempo:
         bpm = float(tempo.group(1))
     sig = re.search(r"<TimeSignature>.*?<(?:Manual|EnumEvent)[^>]*Value=\"(\d+)\"", xml[max(0, main_track_at(xml)):], re.S)
-    numerator = int(sig.group(1)) % 99 + 1 if sig else 4  # Live stores n/4 as 198 + n - 1 (4/4 = 201)
+    num, den = signature_parts(int(sig.group(1))) if sig else (4, 4)
+    numerator = max(1, round(num * 4 / den))     # a bar in quarter-note beats: 6/8 is 3 beats, not 6
+    meter = f"{num}/{den}" if den != 4 else ""
 
     stems = []
     for t in als.tracks(xml):
@@ -274,7 +300,7 @@ def read_multitracks(folder: Path, als_name: str = None) -> Song:
         sections.append(Section(name.strip(), float(time)))
     sections.sort(key=lambda s: s.time)
 
-    song = Song(folder, title, key, bpm or 120.0, numerator, stems, sections)
+    song = Song(folder, title, key, bpm or 120.0, numerator, stems, sections, meter=meter)
     if own:
         song.notes.append(f"no MultiTrack.als; read from {als_name!r}")
     if not any(s.name for s in sections):
@@ -837,7 +863,7 @@ def _rename_returns(xml: str, ids: "_Ids" = None) -> str:
     return xml
 
 
-def _set_tempo(xml: str, bpm: float, numerator: int) -> str:
+def _set_tempo(xml: str, bpm: float, numerator: int, meter: str = "") -> str:
     m = main_track_at(xml)
     head, master = xml[:m], xml[m:]
     tempo = master.find("<Tempo>")
@@ -849,8 +875,10 @@ def _set_tempo(xml: str, bpm: float, numerator: int) -> str:
     # the tempo automation lane holds the starting value too
     master = re.sub(rf'(<PointeeId Value="{target}" />.*?<FloatEvent Id="\d+" Time="-63072000" Value=")[^"]*(")',
                     rf"\g<1>{bpm:g}\2", master, count=1, flags=re.S)
-    if numerator != 4:
-        raise ValueError("only 4/4 songs are supported so far")
+    # the time signature: the starting value and its automation lane
+    value = signature_value(meter or f"{numerator}/4")
+    master = re.sub(r'(<TimeSignature>.*?<Manual Value=")\d+(")', rf"\g<1>{value}\2", master, count=1, flags=re.S)
+    master = re.sub(r'(<EnumEvent (?:Id="\d+" )?Time="-63072000" Value=")\d+(")', rf"\g<1>{value}\2", master, count=1)
     return head + master
 
 
@@ -865,7 +893,8 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
     xml = use_template(als.read_als(template))
     ids = _Ids(xml)
     xml = _rename_returns(xml, ids)
-    xml = _set_tempo(xml, bpm or song.bpm, song.numerator)
+    check_meter(song)
+    xml = _set_tempo(xml, bpm or song.bpm, song.numerator, song.meter)
     xml = re.sub(r"<Locators>\s*<Locators>.*?</Locators>\s*</Locators>",
                  "<Locators>\n\t\t\t<Locators />\n\t\t</Locators>", xml, count=1, flags=re.S)
 
@@ -885,7 +914,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
     group_id = ids.track()
     group = _skeleton("group_track.xml")
     group = _set_track_id(ids.renumber(group), group_id)
-    group = _set_name(group, name or f"{song.title} {song.numerator}/4 {(bpm or song.bpm):g}bpm")
+    group = _set_name(group, name or f"{song.title} {meter_label(song)} {(bpm or song.bpm):g}bpm")
     gcol = song_color(colors or COLORS_DEFAULT, 0)         # a song set's group: the first song colour
     group = set_color(group, gcol)
     group = _set_sends(group, None)

@@ -957,6 +957,17 @@ function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-
  return c}
 // a pad on a plan item: starts where you say (negative: under the item before it, like the countdown video),
 // lasts as long as you say, plays the next song's key (else the last song's)
+// a plan item Planning Center doesn't tag as a song (a custom song, say): attach a song from the Library, or build one
+function attachBox(r){const box=h("div",{class:"padbox"}),songs=((L&&L.songs)||[]).slice().sort((a,b)=>a.title.localeCompare(b.title)||(a.version||"").localeCompare(b.version||""));
+ const guess=songs.find(x=>x.title.toLowerCase()===String(r.title).toLowerCase());
+ const sel=h("select",{class:"in wide","aria-label":"Library song"},h("option",{value:"",text:songs.length?"Pick a song from the Library…":"The Library has no songs yet"}),
+  ...songs.map(x=>h("option",{value:x.folder,selected:guess&&guess.folder===x.folder?"":null,text:x.title+(x.version?" ("+x.version+")":"")+" · "+(x.key||"?")+(x.bpm?" · "+fmtBpm(x.bpm)+" BPM":"")+(x.made?" · custom":"")})));
+ const attach=f=>svEdit(S=>{S.attached=Object.assign({},S.attached,{[r.id]:f});delete (S.item_pads||{})[r.id]},true);
+ box.append(h("div",{class:"optrow"},h("span",{style:"font-weight:600",text:"Song"}),h("div",{class:"grow"}),
+   h("span",{class:"note",text:"Not tagged as a song in Planning Center"})),
+  h("div",{class:"optrow"},sel,h("button",{class:"btn small primary",onclick:()=>{if(sel.value)attach(sel.value)}},"Attach song"),
+   h("button",{class:"btn small",title:"Make a song without tracks for this item and attach it",onclick:()=>madeDialog({title:r.title,bpm:r.bpm||"",key:r.key||"",sequence:[]},x=>attach(x.folder))},"Build a new one…")),
+  h("div",{class:"note",text:"The item then plays as a song: its pad, key, tempo and arrangement are set here like any song's."}));return box}
 function itemPadKeys(P,i){const segs=(P.preview&&P.preview.segments)||[],k=segs.findIndex(s=>s.row===i);
  const nx=segs.slice(k+1).find(s=>s.kind==="song"),pv=segs.slice(0,Math.max(k,0)).reverse().find(s=>s.kind==="song");
  return {nx,pv,nk:nx?keyOf(P.items[nx.row]):"",pk:pv?keyOf(P.items[pv.row]):""}}
@@ -1127,6 +1138,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  if(!r.song){c.append(head(r.kind==="header"?"Header":"Item",r.title));
   c.append(h("div",{class:"igrid"},field("In Planning Center",h("span",{class:"mono big",text:r.length?fmtLen(r.length):"—"}),h("span",{class:"note",text:"Item length"})),
    field("In the Live set",h("span",{class:"big",text:r.kind==="header"?"No locator":r.countdown?"Countdown, as long as its longest video":"Locator, 4 bars, then a pause"}),h("span",{class:"note",text:r.kind==="header"?"The set pauses before the next song":seg?"Bar "+fmtBpm(seg.start):""}))));
+  if(r.kind!=="header")c.append(attachBox(r));
   if(r.kind!=="header")c.append(itemPadBox(P,i,r,seg,stepper,steps));
   if(r.countdown)c.append(openingBox(P,r));
   if(r.kind!=="header"){const mine=svState().production.countdown===r.id,other=P.items.find(x=>x.countdown&&x!==r);
@@ -1138,6 +1150,8 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  const setSong=(fn)=>svEdit(S=>{const o=S.songs[r.id]=S.songs[r.id]||{};fn(o);if(!Object.keys(o).length)delete S.songs[r.id]},true);
  const edited=Object.keys(s).length>0;
  c.append(head("Song",r.title,r.folder?(edited?"Changed here":""):r.versions?"Pick a version":"Not in the library",r.folder?"bluep":"amberp"));
+ if(r.attached)c.append(h("div",{class:"note"},"Planning Center doesn't tag this item as a song, so this service attached "+(r.song_name||"a song")+" from the Library to it. ",
+  h("button",{class:"linkb",onclick:()=>svEdit(S=>{delete (S.attached||{})[r.id];if(S.attached&&!Object.keys(S.attached).length)delete S.attached;delete (S.item_pads||{})[r.id]},true)},"Detach it")));
  c.append(itemPadBox(P,i,r,seg,stepper,steps));
  // several versions of this song in the library: this service picks one (kept for this service only)
  if(r.versions){const cur=s.folder&&r.versions.some(v=>v.folder===s.folder)?s.folder:r.folder||"";
