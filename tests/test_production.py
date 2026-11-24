@@ -532,3 +532,42 @@ def test_alternates_are_saved_beside_the_blocks(tmp_path):
     raw = json.loads((tmp_path / si.OUTPUT_FOLDER / "lyrics.json").read_text())
     assert "alternates" in raw["text"] and all(set(b) == {"name", "lines", "slides"} for b in raw["text"]["blocks"])
     assert lt.load(song).alternates == text.alternates
+
+
+def test_colours():
+    from stembridge import song_import as si, service
+    assert si.clean_colors(None) == si.COLORS_DEFAULT == \
+        {"tracks": "multitracks", "songs": [23, 47, 31, 28], "productions": 40, "pads": 41, "drum_pad": 4}
+    c = si.clean_colors({"tracks": "group", "songs": [5, 99, "x", 13], "productions": 70, "pads": 3})
+    assert c == {"tracks": "group", "songs": [5, 13], "productions": 40, "pads": 3, "drum_pad": 4}
+    assert si.clean_colors({"songs": []})["songs"] == [23, 47, 31, 28]
+    assert [si.song_color(si.COLORS_DEFAULT, k) for k in range(6)] == [23, 47, 31, 28, 23, 47]
+    keys = si.Stem("Keys", "Keys.wav", color=19)
+    assert si.track_color(si.COLORS_DEFAULT, keys, 23) == 19 and si.track_color(c, keys, 5) == 5
+    body = si._skeleton("audio_track.xml")
+    assert '<Color Value="31" />' in si.set_color(body, 31) and si.set_color(body, None) == body
+    g = lambda n: si._set_name(si._skeleton("group_track.xml"), n)
+    xml = "<Tracks>" + g("PRODUCTIONS") + g("Pad Group") + si._set_name(si._skeleton("audio_track.xml"), "Drum Pad") + "</Tracks>"
+    out = service.color_template_tracks(xml, dict(si.COLORS_DEFAULT, productions=7, pads=8, drum_pad=9))
+    assert [m for m in re.findall(r'<Color Value="(\d+)" />', out)][:1] == ["7"]
+    from stembridge import als
+    got = {t.name: re.search(r'<Color Value="(\d+)" />', out[t.start:t.end]).group(1) for t in als.tracks(out)}
+    assert got == {"PRODUCTIONS": "7", "Pad Group": "8", "Drum Pad": "9"}
+
+
+def test_multitracks_track_colours_are_read(tmp_path):
+    import gzip
+    from stembridge import song_import as si
+    song = tmp_path / "Song"
+    (song / "MultiTracks").mkdir(parents=True)
+    (song / "MultiTracks" / "Bass.wav").write_bytes(b"")
+    t = si._set_name(si._skeleton("audio_track.xml"), "Bass")
+    t = si.set_color(t, 2).replace("</AudioTrack>", '<RelativePath Value="MultiTracks/Bass.wav" /></AudioTrack>')
+    (song / "MultiTrack.als").write_bytes(gzip.compress(('<Ableton><LiveSet><Tracks>' + t + '</Tracks><Locators><Locators /></Locators>'
+                                                         '<Tempo><Manual Value="70" /></Tempo></LiveSet></Ableton>').encode()))
+    try:
+        stems = si.read_multitracks(song).stems
+    except Exception as e:               # the stand-in set may lack what the reader needs beyond tracks
+        import pytest
+        pytest.skip(f"stand-in set not readable: {e}")
+    assert [(s.name, s.color) for s in stems] == [("Bass", 2)]

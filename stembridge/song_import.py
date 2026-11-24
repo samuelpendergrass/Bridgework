@@ -160,6 +160,7 @@ class Stem:
     size: int = 0
     aux: Optional[str] = None
     check: bool = False
+    color: Optional[int] = None   # the track's colour in the MultiTracks set (Live's palette, 0-69)
 
 
 @dataclass
@@ -250,7 +251,8 @@ def read_multitracks(folder: Path, als_name: str = None) -> Song:
             if own and (not (folder / "MultiTracks" / f.group(1)).is_file()
                         or any(s.file == f.group(1) for s in stems)):
                 continue                  # our own set: only the downloaded stems, each once
-            stems.append(Stem(t.name, f.group(1)))
+            c = re.search(r'<Color Value="(\d+)" />', body)
+            stems.append(Stem(t.name, f.group(1), color=int(c.group(1)) if c else None))
 
     sections = []
     loc = xml[xml.find("<Locators>"):xml.find("</Locators>\n", xml.find("<Locators>") + 12)]
@@ -618,6 +620,45 @@ def apply_mix(body: str, stem_name: str, mix: Optional[dict]) -> str:
     return set_mixer(body, t.get("on", True) is not False, float(t.get("db") or 0))
 
 
+# ---- colours (Settings > Service defaults > Colours) ----------------------------------------------
+
+# Sam's set, Nov 24: song groups cycle blue, green, light yellow, red; PRODUCTIONS 40, Pad Group 41, Drum Pad 4
+COLORS_DEFAULT = {"tracks": "multitracks", "songs": [23, 47, 31, 28], "productions": 40, "pads": 41, "drum_pad": 4}
+
+
+def clean_colors(raw) -> dict:
+    """{"tracks": "multitracks" | "group", "songs": [Live colour index...], "productions", "pads", "drum_pad": index}."""
+    out = dict(COLORS_DEFAULT)
+    if not isinstance(raw, dict):
+        return out
+    if raw.get("tracks") in ("multitracks", "group"):
+        out["tracks"] = raw["tracks"]
+    ok = lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 69
+    if isinstance(raw.get("songs"), list):
+        songs = [v for v in raw["songs"] if ok(v)][:24]
+        out["songs"] = songs or list(COLORS_DEFAULT["songs"])
+    for k in ("productions", "pads", "drum_pad"):
+        if ok(raw.get(k)):
+            out[k] = raw[k]
+    return out
+
+
+def set_color(body: str, color: Optional[int]) -> str:
+    """A track's colour (its first <Color>, the track's own; clips come later)."""
+    if color is None:
+        return body
+    return re.sub(r'<Color Value="\d+" />', f'<Color Value="{int(color)}" />', body, count=1)
+
+
+def song_color(colors: dict, k: int) -> int:
+    songs = (colors or COLORS_DEFAULT).get("songs") or COLORS_DEFAULT["songs"]
+    return songs[k % len(songs)]
+
+
+def track_color(colors: dict, stem: "Stem", group: int) -> Optional[int]:
+    return group if (colors or COLORS_DEFAULT).get("tracks") == "group" else stem.color
+
+
 def _set_sends(body: str, aux: Optional[str]) -> str:
     aux = canon_aux(aux)
     on = AUXES.index(aux) if aux else -1
@@ -796,7 +837,7 @@ def _set_tempo(xml: str, bpm: float, numerator: int) -> str:
 
 
 def build(song: Song, template: Path, placements: List[Placement] = None, name: str = None,
-          lyric_clips: Dict[str, List[str]] = None, mix: Optional[dict] = None) -> str:
+          lyric_clips: Dict[str, List[str]] = None, mix: Optional[dict] = None, colors: Optional[dict] = None) -> str:
     """lyric_clips: clips for the lyrics tracks, keyed "1 Line" / "2 Line". mix: the song's mix (mix_for)."""
     lyric_clips = lyric_clips or {}
     placements = placements if placements is not None else straight_through(song)
@@ -825,6 +866,8 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
     group = _skeleton("group_track.xml")
     group = _set_track_id(ids.renumber(group), group_id)
     group = _set_name(group, name or f"{song.title} {song.numerator}/4 {song.bpm:g}bpm")
+    gcol = song_color(colors or COLORS_DEFAULT, 0)         # a song set's group: the first song colour
+    group = set_color(group, gcol)
     group = _set_sends(group, None)
     parts = [group]
 
@@ -839,6 +882,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         body = _into_group(body, group_id)
         body = _set_sends(body, stem.aux)
         body = apply_mix(body, stem.name, mix)
+        body = set_color(body, track_color(colors or COLORS_DEFAULT, stem, gcol))
         clips = []
         is_guide = re.search(r"guide", stem.name, re.I) is not None
         for r in stem_regions(stem.name, placements, song.numerator):

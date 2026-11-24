@@ -599,6 +599,7 @@ class Plan:
     item_pads: Dict[str, dict] = field(default_factory=dict)   # plan item id -> {in, len, track, root}
     opening: dict = field(default_factory=dict)    # how the countdown leads into the first song (see opening_for)
     countdown_key: str = ""                        # the countdown's key if you say so; else read from the file
+    colors: dict = field(default_factory=lambda: dict(si.COLORS_DEFAULT))   # Service defaults > Colours
 
     def countdown_id(self, pairs):
         return countdown_id(self.countdown, pairs)
@@ -647,7 +648,7 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
     return Plan(paths.config_dir(root), Path(template).parent, dict((state or {}).get("transitions") or {}),
                 ltc, vids, trigs, off, str(prod.get("countdown") or ""),
                 dict((state or {}).get("item_pads") or {}),
-                opening_for(settings, prod), str(prod.get("countdown_key") or ""))
+                opening_for(settings, prod), str(prod.get("countdown_key") or ""), si.clean_colors(settings.get("colors")))
 
 
 COUNTDOWN = re.compile(r"count\s*-?\s*down", re.I)

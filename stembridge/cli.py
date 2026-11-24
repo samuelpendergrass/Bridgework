@@ -177,6 +177,15 @@ def update_song_lyrics(folder: Path) -> Tuple[Optional[Path], str]:
     return target, "updated " + " and ".join(found)
 
 
+def _colors_for(folder: Path) -> dict:
+    """Service defaults > Colours, from the Tracks folder the song is in (its Library's parent)."""
+    from . import layout as paths
+    for p in Path(folder).resolve().parents:
+        if p.name == "Library":
+            return song_import.clean_colors(paths.read_settings(p.parent).get("colors"))
+    return dict(song_import.COLORS_DEFAULT)
+
+
 def build_song(folder: Path, template: Path, routes=None, sequence=None, arrangement=None,
                out: Path = None, dry_run=False, overwrite=False, show_stems=True) -> Path:
     song = song_import.read_multitracks(folder)
@@ -214,7 +223,7 @@ def build_song(folder: Path, template: Path, routes=None, sequence=None, arrange
     # lyrics: one track per version, and a ProPresenter file whose arrangement matches it
     clips = _lyric_clips(song, placements, arrangement, out)
     mix = song_import.mix_for(song_import.load_settings(folder))          # the song's default mix
-    als.write_als(out, song_import.build(song, template, placements, group, clips, mix=mix))
+    als.write_als(out, song_import.build(song, template, placements, group, clips, mix=mix, colors=_colors_for(folder)))
     print(f"wrote {out}")
     return out
 
