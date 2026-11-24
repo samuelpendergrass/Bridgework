@@ -104,6 +104,72 @@ class LyricText:
     #    "slides": {"<song section index>": [...]}   (optional per-section override)
     #    "blank":  {"<song section index>": offset}   (optional; blanks default to the downbeat)}
     timing: Dict[str, Dict[str, object]] = field(default_factory=dict)
+    # Alternate slides for a lyric section, for a time through that sings it differently:
+    #   {"<lyric section>": [{"name": "Last time", "slides": [{"src": <1-line slide it comes from>, "text": "..."}]}]}
+    # A slide keeps the timing of the original slide it came from. Which time through plays which
+    # version: timing["alt_at"] = {"<song section index>": "<alternate name>"} (default: the original);
+    # an arrangement's part can choose too ({"alt": name, or "" for the original}).
+    alternates: Dict[str, List[dict]] = field(default_factory=dict)
+
+
+ALT_SEP = " · "
+
+
+def alt_name(parent: str, alt: str) -> str:
+    """The alternate's own lyric section name (its ProPresenter group): "BRIDGE B · Last time"."""
+    return f"{parent}{ALT_SEP}{alt}"
+
+
+def clean_alternates(raw, parents) -> Dict[str, List[dict]]:
+    """Alternates kept for lyric sections that exist, with names unique per section and slides
+    that point at a real slide of the original."""
+    out: Dict[str, List[dict]] = {}
+    for parent, alts in (raw or {}).items() if isinstance(raw, dict) else []:
+        n1 = parents.get(parent)
+        if n1 is None or not isinstance(alts, list):
+            continue
+        seen, keep = set(), []
+        for a in alts:
+            name = re.sub(r"\s+", " ", str((a or {}).get("name") or "")).strip()[:40]
+            if not name or name.lower() in seen or ALT_SEP.strip() in name:
+                continue
+            seen.add(name.lower())
+            slides = []
+            for sl in a.get("slides") or []:
+                src = sl.get("src") if isinstance(sl, dict) else None
+                if isinstance(src, int) and not isinstance(src, bool) and 0 <= src < n1:
+                    slides.append({"src": src, "text": str(sl.get("text") or "")[:400]})
+            keep.append({"name": name, "slides": slides})
+        if keep:
+            out[parent] = keep
+    return out
+
+
+def alt_blocks(text: "LyricText") -> List[Block]:
+    """Each alternate as a lyric section of its own (1 Line as written; 2 Line its lines in pairs)."""
+    out = []
+    for parent, alts in (text.alternates or {}).items():
+        for a in alts:
+            one = [s["text"] for s in a.get("slides") or [] if s.get("text", "").strip()]
+            two = ["\n".join(one[i:i + 2]) for i in range(0, len(one), 2)]
+            out.append(Block(alt_name(parent, a["name"]), list(one), {"1 Line": one, "2 Line": two}))
+    return out
+
+
+def all_blocks(text: "LyricText") -> List[Block]:
+    return list(text.blocks) + alt_blocks(text)
+
+
+def has_alternates(text: Optional["LyricText"]) -> bool:
+    return bool(text is not None and any(text.alternates.values()))
+
+
+def alt_offsets(text: "LyricText", parent: str, alt: str, one: List[Optional[float]]) -> List[Optional[float]]:
+    """An alternate's 1-line offsets, from its original's (`one`), slide by slide."""
+    a = next((x for x in text.alternates.get(parent) or [] if x["name"] == alt), None)
+    if a is None:
+        return []
+    return [one[s["src"]] if s["src"] < len(one) else None for s in a["slides"] if s.get("text", "").strip()]
 
 
 def parse_lyrics(text: str) -> List[Block]:
@@ -259,8 +325,9 @@ def load(song: si.Song) -> Optional[LyricText]:
     t = shared.upgrade(p, json.loads(p.read_text(encoding="utf-8"))).get("text")
     if not t:
         return None
-    return LyricText(t["source"], [Block(**b) for b in t["blocks"]], t["mapping"], t.get("edited", False),
-                     t.get("timing") or {})
+    blocks = [Block(**b) for b in t["blocks"]]
+    return LyricText(t["source"], blocks, t["mapping"], t.get("edited", False), t.get("timing") or {},
+                     clean_alternates(t.get("alternates"), {b.name: len(b.slides.get("1 Line") or []) for b in blocks}))
 
 
 def save(song: si.Song, text: LyricText) -> Path:
@@ -270,6 +337,8 @@ def save(song: si.Song, text: LyricText) -> Path:
     data["sections"] = [{"name": n, "start": a, "end": b} for n, a, b in si.source_sections(song)]
     data["text"] = {"source": text.source, "edited": text.edited, "mapping": text.mapping,
                     "blocks": [asdict(b) for b in text.blocks], "timing": text.timing}
+    if text.alternates:              # beside the blocks, so an older copy of the app still reads the file
+        data["text"]["alternates"] = text.alternates
     shared.write_json(p, data, ensure_ascii=False)
     return p
 
@@ -339,16 +408,26 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
     None if a section with lyrics hasn't been tapped (or its slides changed)."""
     secs = si.source_sections(song)
     starts = {round(a, 6): i for i, (_, a, _) in enumerate(secs)}
-    blocks = {b.name: b for b in text.blocks}
+    blocks = {b.name: b for b in all_blocks(text)}
     taps = text.timing.get("slides", {})
     by_block = text.timing.get("blocks", {})
     blanks = text.timing.get("blank", {})
     extend = text.timing.get("extend", {}) or {}          # bars a lyric section runs on (or stops short), in beats
+    alt_at = text.timing.get("alt_at") or {}
+    parent_of = {alt_name(p, a["name"]): (p, a["name"]) for p, alts in text.alternates.items() for a in alts}
     out: List[Step] = [Step(0.0, None, 0, "")]
 
     def block_at(p):
         idx = si.lyric_section(p, starts)
-        return idx, (blocks.get(text.mapping.get(str(idx))) if idx is not None else None)
+        if idx is None:
+            return idx, None
+        name = text.mapping.get(str(idx))
+        # an alternate: the part's own choice ("" = the original), else the default for this time through
+        alt = getattr(p, "lyric_alt", None)
+        alt = alt_at.get(str(idx)) if alt is None else alt
+        if name and alt and alt_name(name, alt) in blocks:
+            return idx, blocks[alt_name(name, alt)]
+        return idx, blocks.get(name)
 
     carried = None      # a lyric section whose taps already ran on into this placement
     short = set()       # slides of sections that were cut short
@@ -358,7 +437,12 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
             if carried == b.name:              # the second of a back-to-back pair: done above
                 carried = None
                 continue
-            one = taps.get(str(idx)) or (by_block.get(b.name) or {}).get("offsets")
+            if b.name in parent_of:              # an alternate: its original's timing, slide by slide
+                par, an = parent_of[b.name]
+                pone = taps.get(str(idx)) or (by_block.get(par) or {}).get("offsets") or []
+                one = alt_offsets(text, par, an, pone) if pone else None
+            else:
+                one = taps.get(str(idx)) or (by_block.get(b.name) or {}).get("offsets")
             if not one or len(one) != len(b.slides["1 Line"]):
                 return None
             offs = one if version == "1 Line" else two_line_offsets(b, one)
@@ -440,7 +524,7 @@ def arrangement_sections(step_list: List[Step], text: Optional["LyricText"] = No
             runs[-1].append(s)
     if text is None:
         return seq
-    count = {b.name: len([t for t in (b.slides.get(version) or []) if t.strip()]) for b in text.blocks}
+    count = {b.name: len([t for t in (b.slides.get(version) or []) if t.strip()]) for b in all_blocks(text)}
     out = []
     for item, run in zip(seq, runs):
         ks = [st.slide for st in run]

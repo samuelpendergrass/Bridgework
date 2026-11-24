@@ -168,7 +168,8 @@ def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
         if cue is not None and 0 <= cue < len(secs) and not is_count_in(secs[cue][0]):
             guide = (secs[cue][1], secs[cue][2]) if abs(secs[cue][1] - a) > 1e-6 else None
         out.append(Placement(wanted, a, b, t, guide=guide, lyric_src=lyr if isinstance(lyr, int) else None,
-                             fade=item_fade(x, b - a, song.numerator), fade_in=fin, pre=pre, guide_off=cue == -1))
+                             fade=item_fade(x, b - a, song.numerator), fade_in=fin, pre=pre, guide_off=cue == -1,
+                             lyric_alt=x.get("alt") if isinstance(x, dict) and isinstance(x.get("alt"), str) else None))
         t += b - a
     cuts = sum(1 for x, y in zip(out, out[1:]) if abs(x.src_end - y.src_start) > 1e-6)
     from .song_import import add_tail
