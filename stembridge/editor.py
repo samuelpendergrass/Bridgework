@@ -140,6 +140,17 @@ def template_for(song_folder: Path) -> Path:
     return layout.template_als(Path(song_folder).parent.parent)
 
 
+def config_for(song_folder: Path) -> Path:
+    """The Tracks folder's Config, however deep in organizing folders the song is."""
+    from . import layout
+    d = Path(song_folder).resolve().parent
+    for _ in range(8):
+        if d.name == "Library":
+            return layout.config_dir(d.parent)
+        d = d.parent
+    return layout.config_dir(Path(song_folder).parent.parent)
+
+
 def save_reference(song_folder: Path, name: str, data: bytes) -> Path:
     """Copy an uploaded recording into the song's StemBridge/Reference folder
     (never over an existing file)."""
@@ -305,6 +316,7 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
     return {"title": song.title, "key": song.key, "bpm": song.bpm, "numerator": song.numerator,
             "length": song.length, "sections": secs, "stems": stems, "auxes": si.AUXES,
             "settings": settings, "folder": Path(song.folder).name,
+            "made": __import__("stembridge.made", fromlist=["load"]).load(song.folder),
             "template": template.name if template.exists() else None,
             "reference_files": found if chosen not in found else [],
             "custom": ct.load(Path(song.folder)),
@@ -364,7 +376,7 @@ WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/t
           "/api/pc/import": ["lyrics"], "/api/settings": ["settings"], "/api/arrangements": ["settings"],
           "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
-          "/api/build": [], "/api/arrangement/build": [], "/api/export": []}
+          "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": []}
 # requests whose answer is the whole song again (the page replaces what it had)
 RELOADS = {"/api/import/pro", "/api/import/text", "/api/import/link", "/api/pc/import", "/api/reference/upload",
            "/api/reference/delete"}
@@ -652,6 +664,12 @@ def make_handler(song_folder: Path):
                     except Exception as e:  # saving the lyrics still counts
                         note = f"couldn't update the song set: {e}"
                     return self._send(200, {"saved": True, "note": note})
+                if path == "/api/made":          # a song without tracks: its tempo, key and sections
+                    from . import made
+                    if not made.is_made(song_folder):
+                        raise ValueError("This song has its MultiTracks download; its sections come from there.")
+                    notes = made.update(song_folder, config_for(song_folder), body.get("song") or {})
+                    return self._send(200, {"notes": notes, "song": song_payload(song())})
                 if path == "/api/settings":
                     cur = si.load_settings(song_folder)
                     routes = {str(k): si.canon_aux(v) for k, v in (body.get("routes") or {}).items()}
@@ -841,6 +859,8 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .chips{display:flex;gap:8px;margin-bottom:14px}.chipinfo{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 12px;display:flex;gap:8px;font-size:13px}.chipinfo span{color:var(--dim)}.chipinfo b{font-family:ui-monospace,Menlo,monospace}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:16px}
 .cardhead{display:flex;align-items:baseline;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}.cardhead h3{margin:0;font-size:15px;letter-spacing:0;text-transform:none;color:var(--text)}
+.madecard{padding-bottom:12px}.madecard>*:not(.cardhead){margin-left:14px;margin-right:14px}.madecard>.mgrid{margin-top:12px}.madecard .mgrid{display:flex;flex-wrap:wrap;gap:14px;align-items:center}.madecard .mrow{display:flex;align-items:center;gap:8px;margin:3px 0}
+.madecard .mrow .txt{width:220px;flex:none}.madecard .txt.mbars,.madecard .mrow .txt.mbars{width:70px;flex:none}.madecard .lbl.caps{text-transform:uppercase;letter-spacing:.04em;font-size:11px}
 .routing{display:flex;flex-direction:column}.rrow{display:grid;grid-template-columns:190px 190px 44px minmax(0,1fr);gap:12px;align-items:center;padding:6px 14px;border-top:1px solid var(--line)}
 .rrow.rhead{border-top:0;background:var(--panel2);color:var(--dim);font-size:12px}
 .routing.withmix .rrow{grid-template-columns:190px 190px 44px 150px minmax(0,1fr)}.rrow.mixoff .sname,.rrow.mixoff .wavebox{opacity:.4}
@@ -1832,6 +1852,7 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
   S.template?"":chip("Template","missing — can't build",true),$("span",{style:"flex:1"}),buildLine()));
  if(!hasTiming())m.append($("div",{class:"notice needtiming"},$("span",{text:S.text?"Save & build needs the lyric timing. Tap it on the Lyrics tab, then come back here to build.":"Save & build needs lyrics with timing. Import the lyrics and tap their timing on the Lyrics tab, then come back here to build."}),
   $("button",{class:"primary",onclick:()=>{stopSolo();solo=null;tab="lyrics";draw()}},"Go to Lyrics →")));
+ if(S.made)m.append(madeCard());
  m.append(refCard());
  // sections timeline + routing
  const L=S.length||1;const tl=$("div",{class:"timeline"});
@@ -1887,6 +1908,41 @@ function mixCell(n){if(!inMixes(n))return $("span",{class:"lbl",text:"—",title
   $("button",{class:"mixon"+(on?" on":""),title:on?"Plays in this mix. Click to mute it (the track stays in the set, muted).":"Muted in this mix. Click to turn it on.",onclick:()=>setMixTrack(n,{on:!on})},on?"On":"Off"),
   $("input",{class:"txt mixdb",type:"number",step:"0.5",min:"-60",max:"6",value:String(t.db||0),title:"Volume in this mix (dB; 0 = as downloaded)",
    onchange:e=>{const v=parseFloat(e.target.value);setMixTrack(n,{db:isNaN(v)?0:Math.max(-60,Math.min(6,Math.round(v*2)/2))})}}),$("span",{class:"lbl",text:"dB"}))}
+// ---- a song without tracks: its tempo, key and sections; StemBridge writes its click and guide ----
+let madeEdit=null,madeMsg="";
+const KEYS_ALL=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B","Cm","C#m","Dm","Ebm","Em","Fm","F#m","Gm","G#m","Am","Bbm","Bm"];
+function madeCard(){const E=madeEdit||(madeEdit=JSON.parse(JSON.stringify(S.made)));
+ const changed=JSON.stringify(E)!==JSON.stringify(S.made);
+ const set=(k,v)=>{E[k]=v;drawStems()};
+ const rows=E.sections.map((x,i)=>$("div",{class:"mrow"},
+  $("span",{class:"lbl mono",text:String(i+1)}),
+  $("input",{class:"txt",value:x.name,"aria-label":"Section "+(i+1)+" name",onchange:e=>{x.name=e.target.value;drawStems()}}),
+  $("input",{class:"txt mbars",type:"number",min:"1",max:"128",value:String(x.bars),"aria-label":"Bars in section "+(i+1),onchange:e=>{x.bars=Math.max(1,Math.min(128,Math.round(+e.target.value||1)));drawStems()}}),
+  $("span",{class:"lbl",text:"bars"}),
+  $("button",{class:"sbtn",title:"Move up","aria-label":"Move section "+(i+1)+" up",...(i?{}:{disabled:""}),onclick:()=>{E.sections.splice(i-1,0,E.sections.splice(i,1)[0]);drawStems()}},"↑"),
+  $("button",{class:"sbtn",title:"Copy","aria-label":"Copy section "+(i+1),onclick:()=>{E.sections.splice(i+1,0,{...x});drawStems()}},"⧉"),
+  $("button",{class:"sbtn",title:"Remove","aria-label":"Remove section "+(i+1),...(E.sections.length>1?{}:{disabled:""}),onclick:()=>{E.sections.splice(i,1);drawStems()}},"×")));
+ const total=E.count_in+E.sections.reduce((a,x)=>a+x.bars,0);
+ return $("div",{class:"card madecard"},
+  $("div",{class:"cardhead"},$("h3",{text:"Song without tracks"}),$("span",{class:"lbl",text:"StemBridge makes its Click and Guide from these (Guide cues from Config/Guide). Tap lyrics to them like any song."})),
+  $("div",{class:"mgrid"},
+   $("label",{class:"lbl"},"Title ",$("input",{class:"txt",value:E.title,onchange:e=>set("title",e.target.value)})),
+   $("label",{class:"lbl"},"Key ",$("select",{class:"occ",onchange:e=>set("key",e.target.value)},...KEYS_ALL.map(k=>$("option",{value:k,...(k===E.key?{selected:""}:{}),text:k})))),
+   $("label",{class:"lbl"},"BPM ",$("input",{class:"txt mbars",type:"number",step:"0.5",min:"30",max:"240",value:String(E.bpm),onchange:e=>set("bpm",+e.target.value||E.bpm)})),
+   $("label",{class:"lbl"},"Count-in ",$("input",{class:"txt mbars",type:"number",min:"0",max:"4",value:String(E.count_in),onchange:e=>set("count_in",Math.max(0,Math.min(4,Math.round(+e.target.value||0))))}),"bars")),
+  $("div",{class:"lbl caps",style:"margin:10px 0 6px",text:"Sections · "+total+" bars with the count-in, about "+Math.round(total*4*60/(E.bpm||60))+" s"}),
+  ...rows,
+  $("div",{class:"optrow",style:"margin-top:8px"},
+   $("button",{onclick:()=>{E.sections.push({name:"Chorus",bars:8});drawStems()}},"+ Add section"),
+   $("span",{style:"flex:1"}),madeMsg?$("span",{class:"lbl",text:madeMsg}):null,
+   changed?$("button",{onclick:()=>{madeEdit=null;madeMsg="";drawStems()}},"Undo changes"):null,
+   $("button",{class:"primary",...(changed?{}:{disabled:""}),onclick:saveMade},"Save & make the click and guide")))}
+async function saveMade(){if(soloPlay){stopSolo();solo=null}madeMsg="Making the click and guide…";drawStems();
+ try{const r=await fetch("api/made",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({song:madeEdit})});
+  const j=await r.json();if(!r.ok)throw new Error(j.error||("HTTP "+r.status));
+  S=j.song;madeEdit=null;madeMsg=j.notes&&j.notes.length?j.notes.join(" "):"Saved. Click and Guide made.";
+  for(const k in soloBuf)delete soloBuf[k];for(const k in bufP)delete bufP[k];peaksCache={};drawStems()}
+ catch(e){madeMsg="Couldn't save: "+e.message;drawStems()}}
 function updateSoloButtons(){document.querySelectorAll("button.solo").forEach(b=>{const on=soloPlay&&b.dataset.f===solo;b.classList.toggle("on",!!on);b.textContent=on?"❚❚":"▶"});
  document.querySelectorAll(".rrow[data-f]").forEach(r=>r.classList.toggle("soloed",r.dataset.f===solo))}
 function seek(beats){const n=S.numerator||4;beats=Math.round(beats/n)*n;     // land on a downbeat

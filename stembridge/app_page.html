@@ -378,7 +378,8 @@ function renderNav(){const n=document.getElementById("nav");n.innerHTML="";
   r.append(h("div",{class:"chip",title:"Songs in the library, by whether their files are on this Mac"},svg(ICON.cloud,16),h("span",{text:"Google Drive"}),
    h("span",{class:"green",text:"● "+local+" on this Mac"}),dl?h("span",{class:"blue",text:"↓ "+dl+" downloading"}):"",online-dl>0?h("span",{class:"amber",text:"☁ "+(online-dl)+" online only"}):""))}
  if(UPD&&UPD.update&&view!=="settings")r.append(h("button",{class:"btn small warn",title:"Version "+UPD.latest+" is ready. See what's new in Settings.",onclick:()=>go("settings","updates")},"Update available"));
- if(view==="library")r.append(h("button",{class:"btn primary",onclick:importDialog},svg(ICON.plus,16),"Import song"));
+ if(view==="library")r.append(h("button",{class:"btn",title:"A song you have no MultiTracks download for: StemBridge makes its click and guide",onclick:()=>madeDialog({})},"Song without tracks"),
+  h("button",{class:"btn primary",onclick:importDialog},svg(ICON.plus,16),"Import song"));
  r.append(h("button",{class:"btn gear"+(view==="settings"?" on":""),"aria-label":"Settings",title:"Settings","aria-current":view==="settings"?"page":null,onclick:()=>go("settings",setTab)},svg(ICON.gear,20)))}
 
 // Every arrangement is shown as "Song Name [Arrangement]"; the song as downloaded is [Complete Multitracks].
@@ -530,6 +531,27 @@ async function moveTo(ids,to){picked.clear();const t0=(song(ids[0])||{}).title;t
 function anchorBox(box,anchor,width){const r=anchor.getBoundingClientRect();
  const left=Math.min(r.right+10,window.innerWidth-width-12),top=Math.max(12,Math.min(r.top-6,window.innerHeight-(box.offsetHeight||300)-12));
  box.style.cssText+=";position:fixed;left:"+Math.max(12,left)+"px;top:"+top+"px;width:min("+width+"px,calc(100vw - 24px));max-width:none"}
+// a song without a MultiTracks download: title, key, tempo and sections (8 bars each to start with;
+// bars are changed afterwards in the Song editor), made in the Library folder that's open
+function madeDialog(pre,done){const close=()=>sc.remove();
+ const KS=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B","Cm","C#m","Dm","Ebm","Em","Fm","F#m","Gm","G#m","Am","Bbm","Bm"];
+ const t=h("input",{class:"in wide",value:pre.title||"","aria-label":"Title"}),
+  k=h("select",{class:"in","aria-label":"Key"},...KS.map(x=>h("option",{value:x,selected:x===(pre.key||"C"),text:x}))),
+  b=h("input",{class:"in",type:"number",step:"0.5",min:"30",max:"240",value:pre.bpm||"","placeholder":"e.g. 72",style:"width:90px","aria-label":"BPM"}),
+  q=h("textarea",{class:"in wide",rows:"3","aria-label":"Sections",text:(pre.sequence&&pre.sequence.length?pre.sequence:["Verse 1","Chorus","Verse 2","Chorus","Bridge","Chorus"]).join(", ")});
+ const msg=h("div",{class:"errbox",style:"display:none"});
+ async function doit(){msg.style.display="none";
+  const secs=q.value.split(/[,\n]/).map(x=>x.trim()).filter(Boolean).map(name=>({name,bars:8}));
+  try{const r=await api("/api/library/made",{song:{title:t.value,key:k.value,bpm:+b.value,sections:secs},parent:view==="library"?(fold||""):""});
+   close();libSig="";await loadLibrary(true);toast("Made “"+t.value+"” without tracks"+(r.notes&&r.notes.length?". "+r.notes.join(" "):". Set each section's bars in the Song editor."));
+   if(done)done(r)}catch(e){msg.textContent=e.message;msg.style.display=""}}
+ const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true",style:"width:520px"},
+  h("h2",{text:"Song without tracks"}),
+  h("div",{class:"dim",text:"For a song you have no MultiTracks download for. StemBridge makes a click and a guide from these (cues from Config/Guide); you can tap lyrics to them and set each section's bars in the Song editor."}),
+  h("div",{class:"form"},h("label",{class:"dim"},"Title"),t,h("label",{class:"dim"},"Key"),k,h("label",{class:"dim"},"BPM"),b,
+   h("label",{class:"dim"},"Sections"),h("div",{},q,h("div",{class:"dim",style:"font-size:12px",text:"In order, separated by commas; 8 bars each to start with."}))),
+  msg,h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:close},"Cancel"),h("button",{class:"btn primary",onclick:doit},"Make the song")));
+ const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);(pre.title?b:t).focus()}
 function nameDialog(title,value,ok,go,note,anchor){const close=()=>sc.remove();let err;
  const inp=h("input",{class:"search",style:"width:100%",value,"aria-label":title,onkeydown:e=>{if(e.key==="Enter")doit()}});
  const msg=h("div",{class:"errbox",style:"display:none"});
@@ -776,12 +798,14 @@ function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.pl
   if(SV.readyOpen){const pop=h("div",{class:"svpop right",style:"width:380px"},h("div",{class:"pophead"},h("strong",{text:"Before you build"}),h("span",{class:R.ok===R.songs.length?"green":"amber",text:R.ok+" of "+R.songs.length})));
    R.down.forEach(r=>pop.append(h("div",{class:"poprow"},h("span",{class:"blue",text:"↓"}),h("span",{class:"grow",text:r.title}),h("span",{class:"dim",text:dlInfo(song(r.folder).downloading).text}))));
    R.online.forEach(r=>pop.append(h("div",{class:"poprow"},h("span",{class:"amber",text:"☁"}),h("span",{class:"grow",text:r.title+": "+svFiles(r).online+" files online only"}))));
-   R.missing.forEach(r=>pop.append(h("div",{class:"poprow"},h("span",{class:"amber",text:r.versions?"?":"▲"}),h("span",{class:"grow",text:r.versions?r.title+": "+r.versions.length+" versions in the library. Pick one in the song's inspector.":r.title+" isn't in the library"}))));
+   R.missing.forEach(r=>pop.append(h("div",{class:"poprow"},h("span",{class:"amber",text:r.versions?"?":"▲"}),h("span",{class:"grow",text:r.versions?r.title+": "+r.versions.length+" versions in the library. Pick one in the song's inspector.":r.title+" isn't in the library"}),
+    r.versions?"":h("button",{class:"btn small",title:"Make it with a click, guide and pad from Planning Center's tempo, key and sections",onclick:()=>{svClose();
+     madeDialog({title:r.song_name||r.title,key:r.key||r.pc.key,bpm:r.bpm||r.pc.bpm,sequence:r.sequence||[]},()=>loadPlanQuiet())}},"Without tracks"))));
    R.untimed.forEach(r=>pop.append(h("div",{class:"poprow dim"},h("span",{text:"·"}),h("span",{class:"grow",text:r.title+(r.lyrics?": lyric timing not tapped, so no lyric cues":": no lyrics, so no lyric cues")}))));
    if(!issues&&!R.untimed.length)pop.append(h("div",{class:"poprow green",text:"Everything is on this Mac and in the library."}));
    const dl=[...R.online].map(r=>r.folder);
    if(dl.length)pop.append(h("button",{class:"btn blue",onclick:()=>{svClose();startDownload(dl)}},"Download everything"));
-   if(P.missing)pop.append(h("div",{class:"popnote",text:"Import the missing songs from the Library tab; Build waits until every song is in the library."}));
+   if(P.missing)pop.append(h("div",{class:"popnote",text:"Import the missing songs from the Library tab, or make them without tracks (a click, guide and pad). Build waits until every song is in the library."}));
    pop.append(h("div",{class:"popnote mono",text:"Services / "+P.file}));
    g.append(pop)}
   bar.append(g)}
@@ -943,7 +967,7 @@ function itemPadBox(P,i,r,seg,stepper,steps){const S=svState(),pad=(S.item_pads|
   padPicker(pad,v=>edit(o=>{if(v===undefined)delete o[r.id].track;else o[r.id].track=v})),
   r.song?(K.nk?h("label",{class:"optrow dim"},"Root note",h("select",{class:"in",onchange:e=>set("root",e.target.value)},h("option",{value:"self",selected:pad.root!=="next",text:own+" (this song)"}),h("option",{value:"next",selected:pad.root==="next",text:K.nk+" (next song)"}))):h("span",{class:"dim",text:"Root "+own})):
   K.nk&&K.pk?h("label",{class:"optrow dim"},"Root note",h("select",{class:"in",onchange:e=>set("root",e.target.value)},h("option",{value:"next",selected:pad.root!=="prev",text:K.nk+" (next song)"}),h("option",{value:"prev",selected:pad.root==="prev",text:K.pk+" (last song)"}))):h("span",{class:"dim",text:"Root "+(key||"?")}),
-  h("div",{class:"grow"}),steps,h("button",{class:"btn small danger",onclick:()=>edit(o=>{delete o[r.id]})},"Remove pad")),
+  h("div",{class:"grow"}),steps,h("button",{class:"btn small danger",onclick:()=>edit(o=>{if(r.made)o[r.id]=false;else delete o[r.id]})},"Remove pad")),
   h("div",{class:"note",text:"One held note; the pad instrument fades in and out by itself. Length "+fmtBars(pad.len)+secs(pad.len)+". "+(pad.in<0?"It starts "+fmtBars(-pad.in)+" before this item, under whatever comes before it. ":"")+"Plays on the pad you pick here ("+(pad.track||"default")+")."}));
  return box}
 const KEYS24=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B"].flatMap(k=>[k,k+"m"]);
@@ -1144,6 +1168,8 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  if(edited)acts.append(h("button",{class:"btn small",onclick:()=>setSong(o=>{Object.keys(o).forEach(k=>delete o[k])})},"Back to Planning Center's values"));
  if(r.folder)acts.append(h("button",{class:"btn",onclick:()=>openEditor(r.folder)},"Open in Song editor"));
  if(r.folder&&svFiles(r).online&&!(song(r.folder)&&song(r.folder).downloading))acts.append(h("button",{class:"btn warn",onclick:()=>startDownload([r.folder])},"Download"));
+ if(!r.folder&&!r.versions)acts.append(h("button",{class:"btn primary",title:"Build it with a click, guide and pad: StemBridge makes the song from Planning Center's tempo, key and sections",
+   onclick:()=>madeDialog({title:r.song_name||r.title,key:r.key||r.pc.key,bpm:r.bpm||r.pc.bpm,sequence:r.sequence||[]},()=>loadPlanQuiet())},"Make it without tracks"));
  if(!r.folder)acts.append(h("button",{class:"btn warn",onclick:()=>{go("library");setTimeout(importDialog,0)}},"Import from MultiTracks"));
  c.append(acts,h("div",{class:"note",text:"Changes here are for this service only; Planning Center and the song folder aren't changed."}));return c}
 

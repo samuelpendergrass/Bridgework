@@ -187,6 +187,11 @@ class Song:
 def _folder_info(folder: Path) -> Tuple[str, str, Optional[float]]:
     """'Center (Live)-Church Moments-Ab-66.00bpm' -> ('Center', 'Ab', 66.0)"""
     name = folder.name
+    if "-No Tracks-" in name:                  # a song without tracks: its own description says what it is
+        from . import made
+        spec = made.load(folder)
+        if spec:
+            return spec["title"], spec["key"], spec["bpm"]
     m = re.match(r"(.+)-([A-G][b#]?m?)-([\d.]+)bpm$", name)
     if not m:
         return name, "", None
@@ -224,12 +229,19 @@ def main_set(folder: Path) -> Optional[str]:
 
 
 def is_song(folder: Path) -> bool:
-    return main_set(folder) is not None
+    if main_set(folder) is not None:
+        return True
+    from . import made                    # a song without a MultiTracks download (StemBridge/made.json)
+    return made.is_made(folder)
 
 
 def read_multitracks(folder: Path, als_name: str = None) -> Song:
     folder = Path(folder)
     move_old_output(folder)
+    if als_name is None and main_set(folder) is None:
+        from . import made
+        if made.is_made(folder):
+            return made.song(folder)
     als_name = als_name or main_set(folder) or MAIN_SET
     own = als_name != MAIN_SET
     xml = als.read_als(folder / als_name)

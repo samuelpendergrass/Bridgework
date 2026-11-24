@@ -592,3 +592,32 @@ def test_planning_center_titles_find_their_song_folders(tmp_path):
     assert find("The Joy") == ["The Joy - Joy "] and find("What A Miracle") == ["What A Miracle"]
     assert find("Amazing") == ["AMAZING!-WASHE"]
     assert find("Nothing Else") == [] and find("Great Are You Lord") == []
+
+
+def test_a_song_without_tracks(tmp_path):
+    import wave
+    from stembridge import made, song_import as si, cli
+    lib, cfg = tmp_path / "Library", tmp_path / "Config"
+    lib.mkdir()
+    import pytest
+    with pytest.raises(ValueError):
+        made.create(lib, cfg, {"title": "X", "bpm": 10, "sections": [{"name": "Verse", "bars": 8}]})
+    f, notes = made.create(lib, cfg, {"title": "Great Is Thy Faithfulness", "key": "D", "bpm": 72,
+                                      "sections": made.sections_from(["Verse 1", "Chorus", "Verse 2", "Chorus"])})
+    assert f.name == "Great Is Thy Faithfulness-No Tracks-D-72.00bpm" and si.is_song(f)
+    assert any("Guide" in n for n in notes)                      # no guide library here: a silent guide, and a note
+    s = si.read_multitracks(f)
+    assert [(x.name, x.time) for x in s.sections] == [("Count Off", 0), ("Verse 1", 8), ("Chorus", 40), ("Verse 2", 72),
+                                                      ("Chorus", 104), ("", 136)]
+    assert [x.name for x in s.stems] == ["Click Track", "Guide"] and s.bpm == 72 and s.key == "D"
+    with wave.open(str(f / "MultiTracks" / "Click Track.wav")) as w:
+        assert w.getframerate() == 44100 and abs(w.getnframes() / 44100 - (140 * 60 / 72 + 2)) < 0.1
+    # Planning Center finds it by title; changing it keeps the folder and reads the new tempo
+    assert cli.find_song_folders(lib, "Great Is Thy Faithfulness") == [f]
+    made.update(f, cfg, {"bpm": 80, "sections": [{"name": "Verse 1", "bars": 4}]})
+    s2 = si.read_multitracks(f)
+    assert s2.bpm == 80 and si._folder_info(f)[2] == 80 and [x.name for x in s2.sections][1] == "Verse 1"
+    # cues: a section's own name, else without its number
+    lib2 = {"verse": Path("v.wav"), "chorus 2": Path("c2.wav"), "chorus": Path("c.wav")}
+    assert made.cue_for("Verse 3", lib2) == Path("v.wav") and made.cue_for("Chorus 2", lib2) == Path("c2.wav")
+    assert made.cue_for("Count Off", lib2) is None and made.cue_for("Bridge", lib2) is None
