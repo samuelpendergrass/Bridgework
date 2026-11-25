@@ -2157,10 +2157,11 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
    $("span",{}),$("div",{class:"row"},$("div",{class:"seg small"},...[["start","Start (12 bars)"],["whole","Whole song"]].map(([k,l])=>$("button",{class:refZoom===k?"on":"",onclick:()=>{refZoom=k;drawStems()}},l))),
     $("span",{class:"lbl",id:"offtext",text:offText()}))));
   const off=$("input",{type:"number",step:"0.25",class:"num",id:"refoff",value:offBars(),onchange:e=>setRef({offset:(parseFloat(e.target.value)||0)*(S.numerator||4)*60/S.bpm})});
-  const nud=d=>$("button",{onclick:()=>setRef({offset:Math.round((refAt(0)+d)*1000)/1000})},(d>0?"+":"−")+Math.abs(d));
+  // the buttons on the right move the file right (later in the song), the ones on the left move it left
+  const nud=d=>$("button",{title:"Move the file "+(d>0?"right":"left")+" by "+Math.abs(d)+" s",onclick:()=>setRef({offset:Math.round((refAt(0)-d)*1000)/1000})},(d>0?"+":"−")+Math.abs(d));
   const barStep=d=>$("button",{class:"barstep",title:d>0?"Song starts one bar later in your file":"Song starts one bar earlier in your file",
    onclick:()=>setRef({offset:Math.round((refAt(0)+d*(S.numerator||4)*60/S.bpm)*1000)/1000})},d>0?"+ bar":"− bar");
-  left.append($("div",{class:"row"},$("span",{class:"lbl",text:"Song starts at bar"}),off,barStep(-1),barStep(1),$("span",{class:"lbl",text:"of your file · nudge (s)"}),nud(-0.1),nud(-0.01),nud(0.01),nud(0.1)),
+  left.append($("div",{class:"row"},$("span",{class:"lbl",text:"Song starts at bar"}),off,barStep(-1),barStep(1),$("span",{class:"lbl",text:"of your file · nudge the file left / right (s)"}),nud(-0.1),nud(-0.01),nud(0.01),nud(0.1)),
    $("div",{class:"lbl",text:"Set the bar (− bar / + bar move it a whole bar), then nudge until the two sound like one recording. Use Line up by listening below if you can't tell where the song starts."}));
   {const T=tempoOf[rc.file],ok=T>=30&&T<=240,same=ok&&Math.abs(T-S.bpm)<0.02;
    const ti=$("input",{type:"number",step:"0.1",min:"30",max:"240",class:"num",id:"reftempo",value:T?String(T):"",placeholder:"?","aria-label":"The file's tempo",onchange:e=>{const v=parseFloat(e.target.value);if(v>=30&&v<=240)tempoOf[rc.file]=v;else delete tempoOf[rc.file];drawStems()}});

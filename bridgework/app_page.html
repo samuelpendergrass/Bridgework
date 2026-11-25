@@ -1107,8 +1107,6 @@ function leaveOutBtn(r,i){if(SV.P&&SV.P.local)return h("button",{class:"btn smal
 const ITEM_TYPE={song:{label:"Song",live:r=>"A song from the Library once one is attached"},
  countdown:{label:"Countdown",live:r=>"Countdown, as long as its longest video"},
  video:{label:"Video",live:r=>"Locator, 4 bars, then a pause"},
- transition:{label:"Transition",live:r=>"Locator, 4 bars, then a pause"},
- placeholder:{label:"Placeholder",live:r=>"Locator, 4 bars, then a pause"},
  header:{label:"Header",live:r=>"No locator"},
  other:{label:"Item",live:r=>"Locator, 4 bars, then a pause"}};
 const parseLen=t=>{const m=String(t).trim().match(/^(\d+):(\d{1,2})$/);return m?+m[1]*60+ +m[2]:/^\d+$/.test(String(t).trim())?+t*60:null};
@@ -1121,15 +1119,12 @@ function localBox(r){const T=h("input",{class:"in",value:r.title,"aria-label":"I
  return h("div",{class:"igrid"},f("Title",T),f("Length",Ln,h("span",{class:"note",text:"minutes:seconds"})))}
 function typeBox(r){const T=r.type||"other";
  const sel=h("select",{class:"in",style:"align-self:flex-start;min-width:220px","aria-label":"Item type",onchange:e=>{const v=e.target.value;svEdit(S=>{
-   S.item_types=S.item_types||{};
-   if(v==="auto")delete S.item_types[r.id];else S.item_types[r.id]=v;
-   if(!Object.keys(S.item_types).length)delete S.item_types;
+   S.item_types=S.item_types||{};S.item_types[r.id]=v;
    if(v==="countdown")S.production.countdown=r.id;        // the countdown is one item per service
    else if(r.countdown)S.production.countdown="none"},true)}},
-  h("option",{value:"auto",text:"Work it out"+(r.type_guessed?" ("+ITEM_TYPE[T].label+")":"")}),
-  ...Object.keys(ITEM_TYPE).map(k=>h("option",{value:k,text:ITEM_TYPE[k].label,selected:!r.type_guessed&&T===k?true:null})));
+  ...Object.keys(ITEM_TYPE).map(k=>h("option",{value:k,text:ITEM_TYPE[k].label,selected:T===k?true:null})));
  const field=(label,...v)=>h("div",{class:"ifield"},h("span",{class:"label",text:label}),...v);
- return h("div",{class:"igrid"},field("Type",sel,h("span",{class:"note",text:r.type_guessed?"Worked out from Planning Center and the title. Pick one to be sure.":"Chosen for this service."})))}
+ return h("div",{class:"igrid"},field("Type",sel,h("span",{class:"note",text:r.type_guessed?"Worked out from Planning Center and the title. Pick one to confirm it.":"Chosen for this service."})))}
 function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"insp-h"});
  if(SV.newId){const k=P.items.findIndex(x=>String(x.id)===SV.newId);if(k>=0)SV.sel="r"+k}   // an item just added is the one to fill in
  const sel=SV.sel||"";
@@ -1209,9 +1204,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
   c.append(h("div",{class:"igrid"},field(P.local?"Length":"In Planning Center",pl,h("span",{class:"note",text:"Item length"})),
    field("In the Live set",h("span",{class:"big",text:TI.live(r)}),h("span",{class:"note",text:T==="header"?"The set pauses before the next song":seg?"Bar "+fmtBpm(seg.start):""}))));
   if(T==="song")c.append(h("div",{class:"note",text:"Pick the Library song for this item. Until you do, it's a locator and a pause, like any other item."}),attachBox(r));
-  if(T==="placeholder")c.append(h("div",{class:"note",text:"A reminder for something that isn't ready. It's a locator and a pause in the Live set; change its type, or attach a song, when the real thing exists."}),attachBox(r));
   if(T==="video")c.append(h("div",{class:"note",text:"Played from the Production tracks, not from the Live set's audio, so the set holds a locator and a pause here for it."}));
-  if(T==="transition")c.append(h("div",{class:"note",text:"Spoken or musical moment between songs. The set holds a locator and a pause; for a musical bridge between two songs, use the song's Transition setting instead."}));
   if(T==="countdown")c.append(openingBox(P,r));
   if(T!=="header")c.append(itemPadBox(P,i,r,seg,stepper,steps));
   c.append(h("div",{class:"optrow"},leaveOutBtn(r,i)));

@@ -1770,14 +1770,18 @@ def test_item_types_are_guessed_and_the_service_can_override_them():
     assert app.item_type(mk(1, "song", "Holy"), st) == ("song", True)
     assert app.item_type(mk(2, "header", "Worship"), st) == ("header", True)
     assert app.item_type(mk(3, "item", "Pre-Service Countdown"), st, True) == ("countdown", True)
-    assert app.item_type(mk(4, "item", "Transition to message"), st) == ("transition", True)
-    assert app.item_type(mk(5, "item", "Baptism video"), st) == ("video", True)
+    for title in ("Video", "Video - Baptism", "Video | Announcements", "video: Missions"):
+        assert app.item_type(mk(5, "item", title), st) == ("video", True), title
     assert app.item_type(mk(6, "media", "Opening clip"), st) == ("video", True)
-    assert app.item_type(mk(7, "item", "TBD song"), st) == ("placeholder", True)
+    assert app.item_type(mk(7, "item", "Transition to message"), st) == ("other", True)
+    from bridgework import production as pr
+    assert pr.is_countdown("Pre Service Video") and pr.is_countdown("Countdown Video") and pr.is_countdown("Walk-in")
+    assert not pr.is_countdown("Video | Baptism") and not pr.is_countdown("Video")
+    assert pr.countdown_id("", [("1", "Video - Baptism"), ("2", "Pre Service Video")]) == "2"
     assert app.item_type(mk(8, "item", "Welcome"), st) == ("other", True)
     st = {"item_types": {"8": "header", "4": "other"}}
     assert app.item_type(mk(8, "item", "Welcome"), st) == ("header", False)
-    assert app.item_type(mk(4, "item", "Transition to message"), st) == ("other", False)
+    assert app.item_type(mk(4, "item", "Welcome"), {"item_types": {"4": "video"}}) == ("video", False)
     out = app.apply_types([mk(8, "item", "Welcome"), mk(9, "item", "Offering")], st)
     assert [i.kind for i in out] == ["header", "item"]
 
@@ -1801,3 +1805,22 @@ def test_a_service_made_from_scratch_never_asks_planning_center_and_keeps_its_ow
     p = app.plan_payload(tmp_path, "", pid)
     assert [r["title"] for r in p["items"]] == ["Welcome", "Offering"] and p["items"][0]["length"] == 90
     assert {s["plan_id"] for s in app.saved_services(tmp_path)} == {pid, again["plan_id"]}
+
+
+def test_song_length_is_where_the_sets_clips_end_when_the_files_are_padded_longer(tmp_path):
+    import gzip
+    import wave
+    from bridgework import song_import as si
+    folder = tmp_path / "Padded Song"
+    (folder / "MultiTracks").mkdir(parents=True)
+    with wave.open(str(folder / "MultiTracks" / "Bass.wav"), "wb") as w:      # 30 s = 60 beats of file at 120 bpm
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000), w.writeframes(b"\0\0" * 8000 * 30)
+    def xml(end):
+        return ('<Ableton><LiveSet><Tracks><AudioTrack Id="1"><Name><EffectiveName Value="Bass" /></Name>'
+                '<AudioClip Id="0" Time="0"><CurrentStart Value="0" /><CurrentEnd Value="%s" />'
+                '<RelativePath Value="Samples/Bass.aif" /></AudioClip></AudioTrack></Tracks></LiveSet></Ableton>' % end)
+    for end, want in (("20", 20.0), ("60.0001", 60.0)):       # a trimmed set ends the song early; a plain one keeps the file
+        with gzip.open(folder / "Multitracks.als", "wb") as f:
+            f.write(xml(end).encode())
+        song = si.read_multitracks(folder)
+        assert song.bpm == 120 and abs(song.length - want) < 0.01
