@@ -575,7 +575,8 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         mix = si.mix_for(si.load_settings(ps.song.folder), ps.item.mix)
         for stem in stems:
             body = audio_track(stem.name, stem.aux, gid, stem_clips(ps, stem, pitch=True))
-            parts.append(si.clips_like_track(si.set_color(si.apply_mix(body, stem.name, mix), si.track_color(colors, stem, gcol))))
+            parts.append(si.clips_like_track(si.set_color(si.apply_mix(body, stem.name, mix), si.track_color(colors, stem, gcol)),
+                                             si.clip_color(colors, stem, gcol)))
         # custom tracks ticked for the Live set (Song editor > Custom tracks), in the song's group
         for track, clips_for in custom:
             clips = []
@@ -586,7 +587,8 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
                                             audio_offset=-take["start"] * 60 / ps.song.bpm))
                 clip_id += 1
             body = audio_track(track["name"], track["aux"], gid, clips)
-            parts.append(si.clips_like_track(si.set_color(body, gcol if colors.get("tracks") == "group" else None)))
+            parts.append(si.clips_like_track(si.set_color(body, gcol if colors.get("tracks") == "group" else None),
+                                             gcol if colors.get("clips") == "group" else None))
 
     block = "\n\t\t\t".join(parts) + "\n\t\t\t"
     for a, b, text in sorted(edits, key=lambda e: e[0], reverse=True):

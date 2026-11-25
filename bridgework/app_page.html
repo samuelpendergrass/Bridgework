@@ -1518,6 +1518,8 @@ function colorsForm(CS){const box=h("div",{class:"form"});
    onclick:()=>{CS.songs=[...SET.colors_default.songs];colorPick=null;render()}},"Default"));
  const tracks=h("div",{class:"optrow"},...[["multitracks","Keep the MultiTracks colors"],["group","Match the group color"]].map(([v,l])=>
   h("button",{class:"btn small"+(CS.tracks===v?" on":""),"aria-pressed":CS.tracks===v?"true":"false",onclick:()=>{CS.tracks=v;render()}},l)));
+ const clipsRow=h("div",{class:"optrow"},...[["multitracks","Keep the MultiTracks colors"],["group","Match the group color"]].map(([v,l])=>
+  h("button",{class:"btn small"+((CS.clips||"multitracks")===v?" on":""),"aria-pressed":(CS.clips||"multitracks")===v?"true":"false",onclick:()=>{CS.clips=v;render()}},l)));
  const prodTracks=h("div",{class:"optrow"},...[["template","Keep the Template colors"],["group","Match the group color"]].map(([v,l])=>
   h("button",{class:"btn small"+(CS.productions_tracks===v?" on":""),"aria-pressed":CS.productions_tracks===v?"true":"false",onclick:()=>{CS.productions_tracks=v;render()}},l)));
  const one=(key,label,what)=>[h("span",{class:"dim"},label),h("div",{},h("div",{class:"optrow"},
@@ -1527,6 +1529,7 @@ function colorsForm(CS){const box=h("div",{class:"form"});
    colorPick&&colorPick[0]==="s"?picker(CS.songs[+colorPick.slice(1)],i=>{CS.songs[+colorPick.slice(1)]=i}):"",
    note("Each song in a service gets the next color, starting over after the last. A song's own set uses the first. Click a color to change it.")),
   h("span",{class:"dim"},"Tracks in a song"),h("div",{},tracks,note(CS.tracks==="group"?"Every track takes its song group's color.":"Each track keeps its color from the MultiTracks download (drums, bass, guitars… each their own).")),
+  h("span",{class:"dim"},"Clips in a song"),h("div",{},clipsRow,note((CS.clips==="group"?"Every clip takes its song group's color":"Each clip keeps its track's color from the MultiTracks download")+", whatever color the track is. Click, Guide and Reference clips match their own track.")),
   ...one("productions","PRODUCTIONS group","the template's group"),
   h("span",{class:"dim"},"Tracks in PRODUCTIONS"),h("div",{},prodTracks,note(CS.productions_tracks==="group"?"Every track in the PRODUCTIONS group (LTC, videos, trigger enables) takes the group's color.":"Each track in the PRODUCTIONS group keeps the color it has in the Live template.")),
   ...one("click","Click","the Click +CLICK track"),
