@@ -1546,13 +1546,19 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
  if(setTab==="production")m.append(...productionSettings(sec,save,m));
  if(setTab==="stems")m.append(...stemsSettings(sec,save,m));
  if(setTab==="propresenter"){const pp=h("input",{class:"in wide mono",id:"pplib",value:SET.propresenter_library,placeholder:SET.propresenter_default}),
-   ns=h("input",{class:"in",id:"nslide",type:"number",min:0,max:127,value:SET.midi.slide,style:"width:90px"}),ni=h("input",{class:"in",id:"nitem",type:"number",min:0,max:127,value:SET.midi.item,style:"width:90px"});
-  settingsBar(m,{dirty:()=>+ns.value!==SET.midi.slide||+ni.value!==SET.midi.item||pp.value!==(SET.propresenter_library||""),save:()=>save({midi:{slide:ns.value,item:ni.value},propresenter_library:pp.value}),undo:()=>render()});
+   ns=h("input",{class:"in",id:"nslide",type:"number",min:0,max:127,value:SET.midi.slide,style:"width:90px"}),ni=h("input",{class:"in",id:"nitem",type:"number",min:0,max:127,value:SET.midi.item,style:"width:90px"}),
+   LR=SET.lyric_rules||{comma_break:false,strip:""},lrc=h("input",{type:"checkbox",id:"lrcomma",checked:!!LR.comma_break}),lrs=h("input",{class:"in",id:"lrstrip",value:LR.strip||"",placeholder:"? ! ;",style:"width:140px","aria-label":"Characters to remove"}),
+   lrnow=()=>({comma_break:lrc.checked,strip:lrs.value.replace(/\s+/g,"")});
+  settingsBar(m,{dirty:()=>+ns.value!==SET.midi.slide||+ni.value!==SET.midi.item||pp.value!==(SET.propresenter_library||"")||JSON.stringify(lrnow())!==JSON.stringify({comma_break:!!LR.comma_break,strip:LR.strip||""}),
+   save:()=>save({midi:{slide:ns.value,item:ni.value},propresenter_library:pp.value,lyric_rules:lrnow()}),undo:()=>render()});
   m.append(sec("midi-h","ProPresenter","How the Live set drives ProPresenter",h("div",{class:"form"},
    h("label",{for:"nslide",class:"dim"},"Slide cue note"),h("div",{class:"optrow"},ns,h("span",{class:"dim",text:"velocity = slide number in the song's arrangement"})),
    h("label",{for:"nitem",class:"dim"},"Playlist item note"),h("div",{class:"optrow"},ni,h("span",{class:"dim",text:"velocity = item number in the playlist"})),
    h("label",{for:"pplib",class:"dim"},"ProPresenter library"),pp,
-   h("div",{class:"full ro-note",text:"MIDI notes are numbers 0 to 127 (Live shows 60 as C3). They apply to sets built from now on; change the same notes in ProPresenter's MIDI settings so the two match. The library is the folder the .proplaylist points at. Leave it empty for ProPresenter's default ("+decodeURIComponent(SET.propresenter_default.replace("file://",""))+")."}))))}
+   h("div",{class:"full ro-note",text:"MIDI notes are numbers 0 to 127 (Live shows 60 as C3). They apply to sets built from now on; change the same notes in ProPresenter's MIDI settings so the two match. The library is the folder the .proplaylist points at. Leave it empty for ProPresenter's default ("+decodeURIComponent(SET.propresenter_default.replace("file://",""))+")."}))))
+  m.append(sec("lr-h","Text rules","How slide text is tidied when a song's lyrics are exported to ProPresenter and when a set is built. The slides in the song editor stay as typed",h("div",{class:"form"},
+   h("label",{for:"lrcomma",class:"dim"},"One comma"),h("div",{class:"optrow"},lrc,h("span",{class:"dim",text:"a slide with just one comma breaks into two lines there, and the comma goes"})),
+   h("label",{for:"lrstrip",class:"dim"},"Remove characters"),h("div",{class:"optrow"},lrs,h("span",{class:"dim",text:"every one of these is taken out of the slides, e.g. ? to have no question marks"})))));}
  if(setTab==="template"){m.append(sec("tpl-h","Live template","Every song and service set is built from it",h("div",{class:"form"},
    h("span",{class:"dim"},"Template"),h("span",{class:"mono",text:SET.template.path}),
    h("span",{class:"dim"},"Status"),SET.template.exists?h("span",{class:"green",text:"● Found"}):h("span",{class:"red",text:"✕ Missing: builds won't work until Config/Template/Template.als is there"}),

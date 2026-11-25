@@ -1241,6 +1241,7 @@ def settings_payload(root: Path, port: int = 8760) -> dict:
             "rules_default": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.DEFAULT_RULES],
             "rules": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.RULES],
             "midi": dict(song_lyrics.NOTES),
+            "lyric_rules": __import__("bridgework.lyric_text", fromlist=["x"]).clean_rules(paths.read_settings(root).get("lyric_rules")),
             "pc": pc_status(root, port), "mac": sys.platform == "darwin",
             "github_shared": bool(shared_setting(root, "github_token", "")),
             "person": cfg.get("person") or "", "user": getpass.getuser(), "mac_name": shared.whoami("-")["mac"],
@@ -1572,6 +1573,9 @@ def make_handler(state: dict):
                         shared_cfg["colors"] = si.clean_colors(body["colors"])
                     if body.get("lyrics") in ("1 Line", "2 Line"):
                         shared_cfg["lyrics"] = body["lyrics"]
+                    if isinstance(body.get("lyric_rules"), dict):
+                        from . import lyric_text
+                        shared_cfg["lyric_rules"] = lyric_text.clean_rules(body["lyric_rules"])
                     if body.get("reset"):
                         for k in ("auxes", "aux_aliases", "stem_rules"):
                             shared_cfg.pop(k, None)

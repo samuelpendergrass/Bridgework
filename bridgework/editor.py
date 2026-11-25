@@ -855,8 +855,6 @@ def make_handler(song_folder: Path):
                     except (OSError, ValueError, wave.Error) as e:
                         gnotes = [f"Guide: couldn't be remade ({e})"]
                     return self._send(200, {"song": song_payload(song()), "broken": broken, "guide_notes": gnotes})
-                if path == "/api/lyric-rules":
-                    return self._send(200, {"rules": lt.save_rules(config_for(song_folder), body.get("rules"))})
                 if path == "/api/guide-count":
                     from . import made
                     cur = si.load_settings(song_folder)
@@ -1392,22 +1390,12 @@ function altEditor(b){const L=alts(b),a=L.find(x=>x.name===altTab[b.name]);if(!a
      S.text.alternates[b.name]=L.filter(z=>z!==a);for(const k in AT)if(AT[k]===a.name&&S.text.mapping[k]===b.name)delete AT[k];altTab[b.name]=null;mark();draw()}},"Delete alternate"))),
   $("div",{class:"altcol"},$("div",{class:"lbl caps",text:"Plays at · which version each time through"}),...plays,
    $("div",{class:"lbl",text:"These are the defaults: the song as downloaded and Planning Center's sequences use them. An arrangement can still pick another version for one of its parts."})))}
-function rulesMenu(){const wrap=$("div",{class:"menu"}),R=S.lyric_rules||{comma_break:false,strip:""};
- const save=async()=>{try{const r=await fetch("api/lyric-rules",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({rules:S.lyric_rules})});
-  const j=await r.json();if(!r.ok)throw new Error(j.error||"HTTP "+r.status);S.lyric_rules=j.rules;draw()}catch(e){alert("Couldn't save the rules: "+e.message)}};
- const cb=$("input",{type:"checkbox",...(R.comma_break?{checked:""}:{}),onchange:e=>{S.lyric_rules={...(S.lyric_rules||R),comma_break:e.target.checked};save()}});
- const inp=$("input",{class:"txt",style:"width:110px",value:R.strip,placeholder:"? ! ;","aria-label":"Characters to remove",onchange:e=>{S.lyric_rules={...(S.lyric_rules||R),strip:e.target.value};save()}});
- wrap.append($("button",{title:"How slide text is tidied when it's exported",onclick:e=>{e.stopPropagation();wrap.classList.toggle("open")}},"Text rules ▾"),
-  $("div",{class:"items rules",onclick:e=>e.stopPropagation()},
-   $("label",{class:"lbl rule"},cb," A slide with just one comma breaks into two lines there, and the comma goes"),
-   $("label",{class:"lbl rule"},"Remove these characters ",inp),
-   $("div",{class:"lbl",style:"padding:4px 2px",text:"Applied when you export to ProPresenter and when a set is built, for every song. The slides here stay as you typed them."})));return wrap}
 function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
  const lyr=tab==="lyrics",emb=document.documentElement.classList.contains("embed");
  const tabs=$("div",{class:"tabs"},...[["reference","Reference"],["stems","Stem Mix"],["lyrics","Lyrics"],["custom","Custom tracks"],["arrange","Arrangements"]].map(([k,l])=>
   $("span",{class:tab===k?"on":"",onclick:()=>{if(k===tab)return;stop();stopSolo();solo=null;alStop();if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}},l)));
  m.append($("header",{},emb?tabs:$("h2",{text:S.title}),emb?$("span",{style:"flex:1"}):"",
-  lyr?importMenu():"",lyr?rulesMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Bridgework folder"},"Export to ProPresenter"):"",
+  lyr?importMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Bridgework folder"},"Export to ProPresenter"):"",
   tab==="arrange"?$("button",{title:"Undo (⌘Z)",onclick:arrUndo,...(arrPos<=0?{disabled:""}:{})},"↶"):"",
   tab==="arrange"?$("button",{title:"Redo (⇧⌘Z)",onclick:arrRedo,...(arrPos>=arrHist.length-1?{disabled:""}:{})},"↷"):"",
   tab==="reference"?$("button",{id:"refundo",title:"Undo (⌘Z)",onclick:()=>refGo(-1),...(refPos<=0?{disabled:""}:{})},"↶"):"",
@@ -1697,11 +1685,23 @@ function copySel(){const list=(sel||[]).filter(x=>x.v===ver);if(!list.length)ret
  const st=document.getElementById("tapstatus");if(st)st.textContent="Copied "+slideClip.length+" slide"+(slideClip.length===1?"":"s")+". Select a slide in another section and press ⌘V.";updSelBar()}
 // change a section's slides (this version) and keep each slide's taps / 2 Line moves with it: origin[k] = where the new slide k was before (-1: new)
 function editSlides(b,ns,origin){const old=b.slides[ver]||[];
- if(ver==="1 Line"){const oldT=old.map((t,i)=>{const k=keyFor(b,i);return k&&taps[k]!=null?taps[k]:null});
+ if(ver==="1 Line"){const two2=regroup2(b,old,ns,origin);const oldT=old.map((t,i)=>{const k=keyFor(b,i);return k&&taps[k]!=null?taps[k]:null});
   Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":"))delete taps[k]});b.slides["1 Line"]=ns;let n=0;
-  ns.forEach((t,i)=>{if(!t.trim())return;const o=origin[i];if(o>=0&&oldT[o]!=null)taps[b.name+":"+n]=oldT[o];n++});b.lines=ns.filter(t=>t.trim())}
+  ns.forEach((t,i)=>{if(!t.trim())return;const o=origin[i];if(o>=0&&oldT[o]!=null)taps[b.name+":"+n]=oldT[o];n++});b.lines=ns.filter(t=>t.trim());
+  if(two2){b.slides["2 Line"]=two2.slides;if(Object.keys(two2.moves).length)two[b.name]=two2.moves;else delete two[b.name]}}
  else{const o=two[b.name]||{},no={};origin.forEach((from,i)=>{if(from>=0&&o[from]!=null)no[i]=o[from]});b.slides["2 Line"]=ns;
   if(Object.keys(no).length)two[b.name]=no;else delete two[b.name]}}
+// 2 Line follows 1 Line: when its lines are the 1 Line slides in order (as imported), a change to the 1 Line slides is made to the 2 Line ones too:
+// deleted lines leave their slide, pasted lines come in as new slides of two, and moved 2 Line times stay with their slide. Hand-edited 2 Line is left alone.
+function regroup2(b,old,ns,origin){const twos=(b.slides["2 Line"]||[]),filled=old.map((t,i)=>t.trim()?i:-1).filter(i=>i>=0);
+ const lines=twos.map(t=>t.split("\n").filter(l=>l.trim()));
+ if(!twos.length||JSON.stringify(lines.flat().map(norm))!==JSON.stringify(filled.map(i=>norm(old[i]))))return null;
+ const groupOf={};let at=0;lines.forEach((ls,g)=>ls.forEach(()=>{groupOf[filled[at++]]=g}));
+ const out=[];let run=0;
+ ns.forEach((t,i)=>{if(!t.trim())return;const o=origin[i];let g;if(o>=0){g=groupOf[o];run=0}else{g="n"+Math.floor(run/2);run++}
+  const last=out[out.length-1];if(last&&last.g===g&&last.lines.length<(typeof g==="number"?99:2))last.lines.push(t);else out.push({g,lines:[t]})});
+ const o2=two[b.name]||{},moves={},seen=new Set();out.forEach((x,k)=>{if(typeof x.g==="number"&&!seen.has(x.g)){seen.add(x.g);if(o2[x.g]!=null)moves[k]=o2[x.g]}});
+ return {slides:out.map(x=>x.lines.join("\n")),moves}}
 function deleteSel(){const list=(sel||[]).filter(x=>x.v===ver);if(!list.length)return;const by={};list.forEach(x=>(by[x.b]=by[x.b]||new Set()).add(x.i));histPush();
  for(const bn in by){const b=block(bn);if(!b)continue;const old=b.slides[ver]||[],keep=old.map((_,i)=>i).filter(i=>!by[bn].has(i));editSlides(b,keep.map(i=>old[i]),keep)}
  sel=null;selFrom=null;storeTaps();mark();draw()}

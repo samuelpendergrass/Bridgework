@@ -598,10 +598,8 @@ def as_cues(step_list: List[Step], version: str):
 
 
 # ---- text rules: how slide text is tidied on its way into ProPresenter and the Live set -------------------
-# Kept in Config/lyric-rules.json, for every song: {"comma_break": bool, "strip": "?!"}.
-RULES_FILE = "lyric-rules.json"
-
-
+# Kept in the shared settings (Config/settings.json "lyric_rules", Settings > ProPresenter), for every song:
+# {"comma_break": bool, "strip": "?!"}.
 def clean_rules(raw) -> dict:
     raw = raw if isinstance(raw, dict) else {}
     chars = "".join(dict.fromkeys(c for c in str(raw.get("strip") or "") if not c.isspace()))[:20]
@@ -609,18 +607,8 @@ def clean_rules(raw) -> dict:
 
 
 def load_rules(config: Path) -> dict:
-    try:
-        return clean_rules(json.loads((Path(config) / RULES_FILE).read_text(encoding="utf-8")))
-    except (OSError, ValueError):
-        return clean_rules({})
-
-
-def save_rules(config: Path, raw) -> dict:
-    rules = clean_rules(raw)
-    p = Path(config) / RULES_FILE
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(rules, indent=1), encoding="utf-8")
-    return rules
+    from . import layout
+    return clean_rules(layout.read_settings(Path(config).parent).get("lyric_rules"))
 
 
 def apply_rule(t: str, rules: dict) -> str:

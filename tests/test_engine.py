@@ -2032,5 +2032,6 @@ def test_lyric_text_rules_break_at_a_lone_comma_and_drop_chosen_punctuation(tmp_
     out = lt.with_rules(text, r)
     assert out.blocks[0].slides["1 Line"] == ["Hello\nworld"] and text.blocks[0].slides["1 Line"] == ["Hello, world?"]
     assert lt.with_rules(text, lt.clean_rules({})) is text
-    lt.save_rules(tmp_path, {"comma_break": True, "strip": "?"})
-    assert lt.load_rules(tmp_path) == {"comma_break": True, "strip": "?"}
+    from bridgework import layout
+    layout.write_settings(tmp_path, {"lyric_rules": {"comma_break": True, "strip": "? "}})
+    assert lt.load_rules(layout.config_dir(tmp_path)) == {"comma_break": True, "strip": "?"}
