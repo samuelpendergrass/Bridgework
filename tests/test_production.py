@@ -639,3 +639,20 @@ def test_a_song_without_tracks(tmp_path):
     lib2 = {"verse": Path("v.wav"), "chorus 2": Path("c2.wav"), "chorus": Path("c.wav")}
     assert made.cue_for("Verse 3", lib2) == Path("v.wav") and made.cue_for("Chorus 2", lib2) == Path("c2.wav")
     assert made.cue_for("Count Off", lib2) is None and made.cue_for("Bridge", lib2) is None
+
+
+def test_song_groups_go_to_sends_only_or_main():
+    from bridgework import song_import as si, service
+    g = si._skeleton("group_track.xml")
+    assert '<Target Value="AudioOut/None" />' in service.group_output(g, "sends")
+    assert '<UpperDisplayString Value="Sends Only" />' in service.group_output(g, "sends")
+    assert f'<Target Value="{si.main_target()}" />' in service.group_output(g, "main")
+    assert prod.clean_output("Main") == "main" and prod.clean_output(None) == "sends" == prod.clean_output("x")
+
+
+def test_a_service_keeps_its_loops_and_output(tmp_path):
+    assert prod.clean_loops({"a": ["Chorus#2", 3], "b": [], "c": "x"}) == {"a": ["Chorus#2"]}
+    state = {"production": {"loops": {"a": ["Bridge#1"]}, "output": "main"}}
+    plan = prod.plan_for(tmp_path, state, {}, tmp_path / "Template.als")
+    assert plan.loops == {"a": ["Bridge#1"]} and plan.output == "main"
+    assert prod.plan_for(tmp_path, {}, {}, tmp_path / "Template.als").output == "sends"

@@ -875,6 +875,9 @@ def preview_segments(rows: list, layout) -> list:
                    "sections": [{"key": k, "name": p.name, "start": (ps.start + p.dst_start) / service.BAR + 1,
                                  "end": (ps.start + p.dst_end) / service.BAR + 1}
                                 for k, p in zip(production.section_keys([p.name for p in ps.placements]), ps.placements)]}
+            ref = (si.load_settings(ps.song.folder).get("reference") if getattr(ps.song, "folder", None) else None) or {}
+            seg["reference"] = bool(ref.get("file") and ref.get("in_set", True)
+                                    and Path(ref["file"]).suffix.lower() in si.IN_SET)
             r["seconds"] = round((ps.end - ps.start) * 60 / ps.bpm) if ps.bpm else None
         else:
             seg = {"row": i, "kind": "item", "start": sg.start, "end": sg.end, "audio_end": getattr(sg, "tail_end", None) or sg.end}
@@ -1504,7 +1507,10 @@ def make_handler(state: dict):
                         return self._send(200, {"message": f"Open {b} in Live (opening apps only works on a Mac)."})
                     return self._send(200, {"message": f"Opening {b.name} in Live…"})
                 if path == "/api/library/reveal":
-                    if body.get("folder"):
+                    if body.get("service"):
+                        target = _service_dir(root(), str(body["service"]))
+                        args = [str(target)]
+                    elif body.get("folder"):
                         target = song_folder(body["folder"])
                         args = ["-R", str(target)]
                     else:

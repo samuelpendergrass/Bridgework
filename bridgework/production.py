@@ -600,6 +600,8 @@ class Plan:
     opening: dict = field(default_factory=dict)    # how the countdown leads into the first song (see opening_for)
     countdown_key: str = ""                        # the countdown's key if you say so; else read from the file
     colors: dict = field(default_factory=lambda: dict(si.COLORS_DEFAULT))   # Service defaults > Colours
+    loops: Dict[str, List[str]] = field(default_factory=dict)   # plan item id -> section keys AbleSet loops
+    output: str = "sends"                          # song groups: "sends" (Sends Only) or "main"
 
     def countdown_id(self, pairs):
         return countdown_id(self.countdown, pairs)
@@ -648,7 +650,20 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
     return Plan(paths.config_dir(root), Path(template).parent, dict((state or {}).get("transitions") or {}),
                 ltc, vids, trigs, off, str(prod.get("countdown") or ""),
                 dict((state or {}).get("item_pads") or {}),
-                opening_for(settings, prod), str(prod.get("countdown_key") or ""), si.clean_colors(settings.get("colors")))
+                opening_for(settings, prod), str(prod.get("countdown_key") or ""), si.clean_colors(settings.get("colors")),
+                clean_loops(prod.get("loops")), clean_output(prod.get("output") or settings.get("output")))
+
+
+def clean_loops(raw) -> Dict[str, List[str]]:
+    """A service's looped sections: plan item id -> section keys ("Chorus#2")."""
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k): [str(x) for x in v if isinstance(x, str)] for k, v in raw.items() if isinstance(v, list) and v}
+
+
+def clean_output(raw) -> str:
+    """Where song groups go: "main" or (anything else) "sends"."""
+    return "main" if str(raw or "").lower() == "main" else "sends"
 
 
 COUNTDOWN = re.compile(r"count\s*-?\s*down", re.I)
