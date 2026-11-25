@@ -293,10 +293,17 @@ def read_multitracks(folder: Path, als_name: str = None) -> Song:
         # Live 9+: <RelativePath Value="MultiTracks/x.wav" />; Live 8: <Name> inside <FileRef>
         f = re.search(r"<RelativePath Value=\"(?:[^\"]*/)?([^\"/]+)\"", body) or \
             re.search(r"<FileRef>(?:(?!</FileRef>).)*?<Name Value=\"([^\"]+)\"", body, re.S)
-        if f:
-            if own and (not (folder / "MultiTracks" / f.group(1)).is_file()
-                        or any(s.file == f.group(1) for s in stems)):
-                continue                  # our own set: only the downloaded stems, each once
+        if own:
+            # a set saved in Live: only the downloaded stems, each once. Live may have consolidated or
+            # frozen the clips, so a track whose clip now points elsewhere (Samples/Processed/...) is
+            # matched to its download by name: the track "Bass" is MultiTracks/Bass.wav
+            got = next((n for n in ((f.group(1) if f else None), t.name + ".wav")
+                        if n and (folder / "MultiTracks" / n).is_file()
+                        and not any(s.file == n for s in stems)), None)
+            if got:
+                c = re.search(r'<Color Value="(\d+)" />', body)
+                stems.append(Stem(t.name, got, color=int(c.group(1)) if c else None))
+        elif f:
             c = re.search(r'<Color Value="(\d+)" />', body)
             stems.append(Stem(t.name, f.group(1), color=int(c.group(1)) if c else None))
 

@@ -1722,3 +1722,21 @@ def test_items_left_out_of_a_service_are_dropped_but_stay_in_the_saved_plan():
     assert [i.title for i in app.drop_left_out(raw, {"left_out": ["2"]})] == ["A", "B"]
     assert [i.title for i in app.drop_left_out(raw, {"left_out": [2]})] == ["A", "B"]      # ids may be saved as numbers
     assert len(raw) == 3
+
+
+def test_a_resaved_set_whose_clips_were_consolidated_still_finds_its_stems_by_track_name(tmp_path):
+    import gzip
+    from bridgework import song_import as si
+    folder = tmp_path / "Always On Time-F-68bpm"
+    (folder / "MultiTracks").mkdir(parents=True)
+    for n in ("Click Track", "Bass"):
+        (folder / "MultiTracks" / f"{n}.wav").write_bytes(b"")
+    trk = lambda i, name, clip: (f'<AudioTrack Id="{i}"><Name><EffectiveName Value="{name}" /></Name>'
+                                 f'<RelativePath Value="{clip}" /></AudioTrack>')
+    xml = ("<Ableton><LiveSet><Tracks>" + trk(1, "MP3", "Samples/Processed/Consolidate/Song  [x].aif")
+           + trk(2, "Click Track", "Samples/Processed/Consolidate/CLICK  [x].aif")
+           + trk(3, "Bass", "Samples/Processed/Consolidate/Bass  [x].aif") + "</Tracks></LiveSet></Ableton>")
+    with gzip.open(folder / "Multitracks.als", "wb") as f:
+        f.write(xml.encode())
+    song = si.read_multitracks(folder)
+    assert [s.file for s in song.stems] == ["Click Track.wav", "Bass.wav"]
