@@ -251,6 +251,16 @@ def test_a_song_folder_from_before_the_rename_moves_once(tmp_path: Path):
     assert not si.move_old_output(f) and (f / si.OUTPUT_FOLDER / "lyrics.json").exists()
 
 
+def test_a_song_without_tracks_in_an_old_folder_is_still_a_song(tmp_path: Path):
+    from bridgework import made
+    f = tmp_path / "Nothing but the Blood-No Tracks-F-68.00bpm"
+    (f / "MultiTracks").mkdir(parents=True)
+    (f / si.OLD_OUTPUT_FOLDER).mkdir()
+    (f / si.OLD_OUTPUT_FOLDER / made.FILE).write_text("{}")
+    assert si.is_song(f)                                     # found, and its folder moved
+    assert (f / si.OUTPUT_FOLDER / made.FILE).exists() and not (f / si.OLD_OUTPUT_FOLDER).exists()
+
+
 def test_a_tracks_builder_folder_also_moves_straight_to_bridgework(tmp_path: Path):
     f = tmp_path / "Song-Ab-66.00bpm"
     (f / "Tracks Builder").mkdir(parents=True)
