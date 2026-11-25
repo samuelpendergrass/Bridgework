@@ -951,7 +951,7 @@ button.solo{width:40px;height:32px;padding:0}button.solo.on,button.solo-ref.on{b
 .rrow.rhead{position:sticky;top:44px;z-index:3;height:44px}.wavebox{cursor:pointer}
 .refbody{display:flex;flex-wrap:wrap;gap:18px;padding:12px 14px}.refleft{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:10px}
 .refright{flex:0 0 330px;display:grid;grid-template-columns:90px 1fr;gap:8px 10px;align-items:center;align-content:start}
-.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
+.refsecs{margin:8px 0;display:flex;flex-direction:column;gap:4px}.refsec{display:flex;align-items:center;gap:8px;white-space:nowrap;padding:3px 6px;background:#1f1d19;border-radius:6px}.refsec.add{border-left:4px solid transparent}.refsec button.primary{padding:5px 12px;font-size:13px}button.barstep{padding:3px 8px}.seclane{position:relative;overflow:hidden;cursor:pointer}.seclbl{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:9px 6px;font-size:11px;font-weight:600;color:#fff;border-right:1px solid rgba(0,0,0,.55);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}.seclbl small{opacity:.7;font-weight:400}.notice.stretch{margin-top:6px}.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
 .refcard.drop{border-color:var(--accent);background:#23211c}button.addref{border-style:dashed}
 input.txt{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 7px;font:inherit;font-size:13px;width:100%}
 .refleft button.del{color:var(--dim)}.refleft button.del:hover{color:#e07a6a;border-color:#e07a6a}button:disabled{opacity:.45;cursor:default}.row.nowrap{flex-wrap:nowrap;white-space:nowrap}.seg.small button{padding:3px 9px;font-size:12px}.refleft select.aux{width:auto;max-width:420px}.rrow.refrow{background:#1f1d19}
@@ -1277,7 +1277,7 @@ function altEditor(b){const L=alts(b),a=L.find(x=>x.name===altTab[b.name]);if(!a
    $("div",{class:"lbl",text:"These are the defaults: the song as downloaded and Planning Center's sequences use them. An arrangement can still pick another version for one of its parts."})))}
 function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
  const lyr=tab==="lyrics",emb=document.documentElement.classList.contains("embed");
- const tabs=$("div",{class:"tabs"},...[["stems","Stems & routing"],["lyrics","Lyrics"],["custom","Custom tracks"],["arrange","Arrangements"]].map(([k,l])=>
+ const tabs=$("div",{class:"tabs"},...[["reference","Reference"],["stems","Stem Mix"],["lyrics","Lyrics"],["custom","Custom tracks"],["arrange","Arrangements"]].map(([k,l])=>
   $("span",{class:tab===k?"on":"",onclick:()=>{if(k===tab)return;stop();stopSolo();solo=null;alStop();if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}},l)));
  m.append($("header",{},emb?tabs:$("h2",{text:S.title}),emb?$("span",{style:"flex:1"}):"",
   lyr?importMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Bridgework folder"},"Export to ProPresenter"):"",
@@ -1329,7 +1329,7 @@ async function buildAll(){if(soloPlay){stopSolo();solo=null}apStop(true);if(!(aw
  lastBuild=arrBuild={msg:bad?bad+" of "+jobs.length+" didn't build":"Built "+jobs.length+(jobs.length===1?" set":" sets"),log:notes.join("\n"),ok:!bad};
  draw();const s2=document.getElementById("status");if(s2)s2.textContent=lastBuild.msg}
 function draw(){const m=document.getElementById("main");const y=m.scrollTop;
- if(tab==="stems"){drawStems();return}
+ if(tab==="stems"||tab==="reference"){drawStems();return}
  m.innerHTML="";header(m);
  if(tab==="arrange"){drawArrange(m);m.scrollTop=y;return}
  if(tab==="custom"){drawCustom(m);m.scrollTop=y;return}
@@ -2021,6 +2021,34 @@ function refAuxSelect(){const rc=refChoice();const sel=$("select",{class:"aux"+(
 function laneBox(kind){const [t0,t1]=laneSpan(),L=S.length||1,spb=60/S.bpm;const box=$("div",{class:"wavebox lane"},$("canvas",{width:1000,height:36,class:"wave","data-lane":kind}),
   $("div",{class:"playhead lanehead","data-t0":t0,"data-t1":t1}));
  box.onclick=e=>{const r=box.getBoundingClientRect();seek((t0+(t1-t0)*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)))/spb)};box.title="Click to move the playhead here";return box}
+// the song's sections laid along the same bars as the lanes above them, so the reference can be checked against them
+function secLane(){const [t0,t1]=laneSpan(),spb=60/S.bpm,box=$("div",{class:"wavebox lane seclane",title:"The song's sections. Click to move the playhead here"});
+ const items=[];const first=S.sections[0];if(first&&first.start>0)items.push({name:"Count In",a:0,z:first.start,c:"#3a3f49"});
+ S.sections.forEach(x=>items.push({name:x.name,a:x.start,z:x.end,c:secColor(x.name),bars:x.bars}));
+ items.forEach(x=>{const a=x.a*spb,z=x.z*spb;if(z<=t0+1e-6||a>=t1-1e-6)return;const l=Math.max(a,t0),r=Math.min(z,t1);
+  box.append($("div",{class:"seclbl",style:`left:${100*(l-t0)/(t1-t0)}%;width:${100*(r-l)/(t1-t0)}%;background:${x.c}`,title:x.name+(x.bars?" · "+x.bars+" bars":"")},x.name,x.bars?$("small",{text:" "+x.bars}):""))});
+ box.append($("div",{class:"playhead lanehead","data-t0":t0,"data-t1":t1}));
+ box.onclick=e=>{const r=box.getBoundingClientRect();seek((t0+(t1-t0)*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)))/spb)};return box}
+// a song without tracks: its sections edited right beside the reference, so they can be built up in order against it
+let refSecOpen=false,refSecAdd={name:"",bars:8};
+function refSecPanel(){const E=S.made;if(!E)return null;const dis=madeBusy?{disabled:""}:{},N=E.numerator||4;let bar=E.count_in+1;
+ const box=$("div",{class:"refsecs"});
+ E.sections.forEach((x,i)=>{const at=bar;bar+=x.bars;
+  box.append($("div",{class:"refsec",style:`border-left:4px solid ${secColor(x.name)}`},$("span",{class:"lbl",style:"width:46px",text:"bar "+at}),
+   $("input",{class:"txt",style:"width:150px",value:x.name,...dis,"aria-label":"Section name",onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=x.name;return}madeApply(F=>{F.sections[i].name=v})}}),
+   $("input",{class:"txt mbars",style:"width:64px",type:"number",min:"1",max:"128",value:String(x.bars),...dis,"aria-label":"Bars in "+x.name,onchange:e=>{const n=Math.round(+e.target.value);if(n>=1&&n<=128)madeApply(F=>{F.sections[i].bars=n});else e.target.value=x.bars}}),
+   $("span",{class:"lbl",text:"bars"}),$("span",{style:"flex:1"}),
+   $("button",{title:"Move earlier",...dis,...(i?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(i-1,0,F.sections.splice(i,1)[0])})},"↑"),
+   $("button",{title:"Move later",...dis,...(i<E.sections.length-1?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(i+1,0,F.sections.splice(i,1)[0])})},"↓"),
+   $("button",{class:"del",title:"Remove this section",...dis,...(E.sections.length>1?{}:{disabled:""}),onclick:()=>madeDel(i)},"×")))});
+ const nm=$("input",{class:"txt",style:"width:150px",value:refSecAdd.name,placeholder:"New section, e.g. Chorus","aria-label":"New section name",oninput:e=>{refSecAdd.name=e.target.value}});
+ const bs=$("input",{class:"txt mbars",style:"width:64px",type:"number",min:"1",max:"128",value:String(refSecAdd.bars),"aria-label":"Bars in the new section",oninput:e=>{refSecAdd.bars=+e.target.value}});
+ const go=()=>{const n=(refSecAdd.name||"").trim(),b=Math.round(refSecAdd.bars);if(!n){nm.focus();return}if(!(b>=1&&b<=128)){bs.focus();return}
+  refSecAdd={name:"",bars:b};madeApply(F=>{F.sections.push({name:n,bars:b})})};
+ [nm,bs].forEach(i=>i.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();go()}});
+ box.append($("div",{class:"refsec add"},$("span",{class:"lbl",style:"width:46px",text:"bar "+bar}),nm,bs,$("span",{class:"lbl",text:"bars"}),$("button",{class:"primary",...dis,onclick:go},"+ Add section")));
+ if(madeMsg)box.append($("div",{class:"lbl",text:madeMsg}));
+ return box}
 function refCard(){const rc=refChoice(),has=!!rc.file;
  const fileIn=$("input",{type:"file",accept:".wav,.aif,.aiff,.mp3,.m4a",style:"display:none",onchange:e=>uploadRef(e.target.files[0])});
  const card=$("div",{class:"card refcard"},$("div",{class:"cardhead"},$("h3",{text:"Reference track"}),
@@ -2039,17 +2067,24 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
   ours?$("button",{class:"del",title:"Move this file to the Trash and stop using it",onclick:()=>deleteRef(rc.file)},"Delete"):
    $("button",{class:"del",title:"Stop using this file (it stays in the song's folder)",onclick:()=>useRef(null)},"Remove")));
  if(rc.file){const g=guideStem();
-  left.append($("div",{class:"lanes"},$("span",{class:"lbl",text:g?"Guide":"(no Guide stem)"}),laneBox("guide"),$("span",{class:"lbl",text:"Your file"}),laneBox("ref"),
+  left.append($("div",{class:"lanes"},$("span",{class:"lbl",text:g?"Guide":"(no Guide stem)"}),laneBox("guide"),$("span",{class:"lbl",text:refMarks().length>=2?"Your file (stretched)":"Your file"}),laneBox("ref"),
+   $("span",{class:"lbl",text:"Sections"}),secLane(),
    $("span",{}),$("div",{class:"row"},$("div",{class:"seg small"},...[["start","Start (12 bars)"],["whole","Whole song"]].map(([k,l])=>$("button",{class:refZoom===k?"on":"",onclick:()=>{refZoom=k;drawStems()}},l))),
+    S.made?$("button",{class:"small"+(refSecOpen?" on":""),title:"Edit the song's sections right here, next to the reference",onclick:()=>{refSecOpen=!refSecOpen;drawStems()}},refSecOpen?"Sections ▴":"Sections ▾"):null,
     $("span",{class:"lbl",id:"offtext",text:offText()}))));
+  if(S.made&&refSecOpen)left.append(refSecPanel());
   const off=$("input",{type:"number",step:"0.25",class:"num",id:"refoff",value:offBars(),onchange:e=>setRef({offset:(parseFloat(e.target.value)||0)*(S.numerator||4)*60/S.bpm})});
   const nud=d=>$("button",{onclick:()=>setRef({offset:Math.round((refAt(0)+d)*1000)/1000})},(d>0?"+":"−")+Math.abs(d));
+  const barStep=d=>$("button",{class:"barstep",title:d>0?"Song starts one bar later in your file":"Song starts one bar earlier in your file",
+   onclick:()=>setRef({offset:Math.round((refAt(0)+d*(S.numerator||4)*60/S.bpm)*1000)/1000})},d>0?"+ bar":"− bar");
   const listen=$("button",{class:"solo-ref"+(solo==="ref"&&soloPlay?" on":"")+(solo==="ref"&&soloLoad?" loading":""),title:"Plays your file with the stems over the bars shown above, then stops",onclick:()=>{if(solo==="ref"&&(soloPlay||soloLoad)){stopSolo();solo=null;updateSoloButtons();return}
     solo="ref";playStems(...soloArgs())}},soloLoad&&solo==="ref"?"… Loading":soloPlay&&solo==="ref"?"❚❚ Stop":"▶ Listen with");
   const mix=$("select",{class:"aux",style:"width:auto",title:"What plays with your file, to check it's lined up",onchange:e=>{refMix=e.target.value;if(soloPlay&&solo==="ref"){const a=soloArgs();stopSolo();playStems(...a)}}},
    ...[["guide","Guide"],["click","Guide + Click"],["all","All tracks"]].map(([v,l])=>{const o=$("option",{value:v,text:l});if(v===refMix)o.selected=true;return o}));
-  left.append($("div",{class:"row"},$("span",{class:"lbl",text:"Song starts at bar"}),off,$("span",{class:"lbl",text:"of your file · nudge (s)"}),nud(-0.1),nud(-0.01),nud(0.01),nud(0.1),listen,mix),
-   $("div",{class:"lbl",text:"Set the bar, then nudge until the two sound like one recording. Use Line up by listening below if you can't tell where the song starts."}));
+  left.append($("div",{class:"row"},$("span",{class:"lbl",text:"Song starts at bar"}),off,barStep(-1),barStep(1),$("span",{class:"lbl",text:"of your file · nudge (s)"}),nud(-0.1),nud(-0.01),nud(0.01),nud(0.1),listen,mix),
+   $("div",{class:"lbl",text:"Set the bar (− bar / + bar move it a whole bar), then nudge until the two sound like one recording. Use Line up by listening below if you can't tell where the song starts."}));
+  if(refMarks().length>=2)left.append($("div",{class:"notice stretch"},$("span",{text:"Your file is stretched. With two or more marks, Bridgework warps it between the marks so it follows its own tempo. "+alTempo(refMarks())+" The bar and nudge buttons move all the marks together."}),
+   $("button",{onclick:()=>setRef({marks:[]},true)},"Clear marks")));
   const name=$("input",{class:"txt",value:refLabel(),onchange:e=>setRef({name:e.target.value.trim()||"Reference"},true)});
   const can=IN_SET.test(rc.file);const cb=$("input",{type:"checkbox"});cb.checked=can&&rc.in_set!==false;cb.disabled=!can;cb.onchange=()=>setRef({in_set:cb.checked});
   const kopts=(S.key&&isMinor(S.key))?KEYNAMES.map(k=>k+"m"):KEYNAMES;
@@ -2079,10 +2114,10 @@ async function buildSong(){if(!hasTiming())return;if(soloPlay){stopSolo();solo=n
 function drawStems(){const m=document.getElementById("main");const y=m.scrollTop;m.innerHTML="";header(m);
  const chip=(k,v,warn)=>$("div",{class:"chipinfo"+(warn?" warn":"")},$("span",{text:k}),$("b",{text:v}));
  m.append($("div",{class:"chips"},S.template?"":chip("Template","missing — can't build",true),$("span",{style:"flex:1"}),buildLine()));
- if(!hasTiming())m.append($("div",{class:"notice needtiming"},$("span",{text:S.text?"Building the whole song needs the lyric timing. Tap it on the Lyrics tab, then come back here to build.":"Building the whole song needs lyrics with timing. Import the lyrics and tap their timing on the Lyrics tab, then come back here to build."}),
+ if(tab==="stems"&&!hasTiming())m.append($("div",{class:"notice needtiming"},$("span",{text:S.text?"Building the whole song needs the lyric timing. Tap it on the Lyrics tab, then come back here to build.":"Building the whole song needs lyrics with timing. Import the lyrics and tap their timing on the Lyrics tab, then come back here to build."}),
   $("button",{class:"primary",onclick:()=>{stopSolo();solo=null;tab="lyrics";draw()}},"Go to Lyrics →")));
- if(S.made)m.append($("div",{class:"notice"},$("span",{text:"A song without tracks: its sections, title, key and tempo are set on the Arrangements tab."}),$("button",{onclick:()=>{stopSolo();solo=null;tab="arrange";draw()}},"Go to Arrangements →")));
- m.append(refCard());
+ if(S.made&&tab==="stems")m.append($("div",{class:"notice"},$("span",{text:"A song without tracks: its sections, title, key and tempo are set on the Arrangements tab (and its sections also on the Reference tab)."}),$("button",{onclick:()=>{stopSolo();solo=null;tab="arrange";draw()}},"Go to Arrangements →")));
+ if(tab==="reference"){m.append(refCard());m.scrollTop=y;drawRefCanvases();stemTick();if(refChoice().file)guessKey(false);return}      // its own tab
  // sections timeline + routing
  const L=S.length||1;const tl=$("div",{class:"timeline"});
  S.sections.forEach(s=>tl.append($("div",{class:"tsecb",style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;background:${secColor(s.name)}`,title:`${s.name} · bar ${s.bar}`},s.name)));
@@ -2108,7 +2143,7 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
   grid.append($("div",{class:"rrow refrow"+(solo==="refonly"?" soloed":""),"data-f":"refonly"},
    $("div",{},$("div",{class:"sname",text:refLabel()}),$("div",{class:"lbl",id:"reflbl",text:refRowText()})),
    refAuxSelect(),soloBtn("refonly"),M?$("span",{class:"lbl",text:"—",title:"The reference isn't part of mixes"}):null,seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})))))}
- card.append(grid);m.append(card);m.scrollTop=y;drawRefCanvases();stemTick();if(refChoice().file)guessKey(false)}
+ card.append(grid);m.append(card);m.scrollTop=y;drawRefCanvases();stemTick()}
 // ---- mixes: each song keeps its own (which tracks play and how loud); a service picks one per song ----
 let mixSel;                                   // the mix being edited (null: none, as downloaded)
 const mixes=()=>(S.settings.mixes=S.settings.mixes||[]);
@@ -2214,7 +2249,7 @@ function defaultArr(){// a song without tracks carries its sections' fades, so t
  const ms=S.made?S.made.sections:null;
  return {name:S.folder,sequence:S.sections.map((s,i)=>{const m=ms&&ms[i];return m&&(m.fade||m.fadein)?tidyBlock({name:s.name,fade:m.fade,fadein:m.fadein}):s.name}),locked:true,default:true}}
 function arrInit(){if(!arrs){arrs=JSON.parse(JSON.stringify((S.settings&&S.settings.arrangements)||[]));arrHist=[arrSnap()];arrPos=0}if(arrSel>arrs.length)arrSel=arrs.length}
-function allArrs(){return [defaultArr(),...arrs]}
+function allArrs(){return [defaultArr(),...(arrs||[])]}      // arrs is loaded when the Arrangements tab opens; a custom song's sections can be edited before that
 function curArr(){return allArrs()[arrSel]||null}
 function isRO(a){return !!(a&&(a.locked||a.default))}
 // shown as "Song Name [Arrangement]"; the song as downloaded is [Complete Multitracks]
@@ -2695,10 +2730,10 @@ document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&tab==="lyrics"&&S&&S.text&&!/^(TEXTAREA|INPUT)$/.test(e.target.tagName)){e.preventDefault();e.shiftKey?redo():undo()}});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("button");if(b&&tab==="lyrics")setTimeout(()=>b.blur(),0)});
 window.onbeforeunload=()=>(dirty||settingsDirty||arrDirty)?true:undefined;
-// opened from the app: ?embed=1 (inside its Song editor tab), ?tab=stems|lyrics|custom|arrange, &arr=<arrangement>
+// opened from the app: ?embed=1 (inside its Song editor tab), ?tab=reference|stems|lyrics|custom|arrange, &arr=<arrangement>
 const QS=new URLSearchParams(location.search);
 if(QS.get("embed"))document.documentElement.classList.add("embed");
-if(["stems","lyrics","custom","arrange"].includes(QS.get("tab")))tab=QS.get("tab");
+if(["reference","stems","lyrics","custom","arrange"].includes(QS.get("tab")))tab=QS.get("tab");
 // ---- several people: this window's editing lock, and saves that would replace someone else's ----
 // Every request carries this window's session. The server says who holds the song (423 when it's
 // someone else) and refuses a save when the file changed since this window loaded it (409).
