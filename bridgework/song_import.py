@@ -1141,6 +1141,60 @@ def reference_map(ref: dict, bpm: float):
     return (lambda beat: offset + beat * spb), marks
 
 
+_DURATIONS: dict = {}
+
+
+def audio_seconds(path: Path) -> Optional[float]:
+    """How long an audio file plays: WAV and AIFF by their headers, MP3 and the rest by asking ffprobe or
+    afinfo when this machine has one. None if it can't be told."""
+    import shutil
+    import subprocess
+    path = Path(path)
+    try:
+        key = (str(path), path.stat().st_mtime, path.stat().st_size)
+    except OSError:
+        return None
+    if key in _DURATIONS:
+        return _DURATIONS[key]
+    secs = None
+    try:
+        frames, rate = audio_info(path)
+        secs = frames / rate if rate else None
+    except (OSError, ValueError, ZeroDivisionError):
+        cmds = []
+        if shutil.which("ffprobe"):
+            cmds.append(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)])
+        if shutil.which("afinfo") or Path("/usr/bin/afinfo").exists():
+            cmds.append(["afinfo", str(path)])
+        for cmd in cmds:
+            try:
+                out = subprocess.run(cmd, capture_output=True, text=True, timeout=20).stdout
+            except (OSError, subprocess.SubprocessError):
+                continue
+            m = re.search(r"estimated duration:\s*([\d.]+)", out) if cmd[0] == "afinfo" else re.match(r"\s*([\d.]+)", out)
+            if m:
+                secs = float(m.group(1))
+                break
+    _DURATIONS[key] = secs
+    return secs
+
+
+def reference_end_beats(folder: Path, bpm: float) -> Optional[float]:
+    """The song beat where the chosen reference recording ends, lined up as it is now (offset or marks)."""
+    ref = load_settings(folder).get("reference") or {}
+    if not ref.get("file") or not bpm:
+        return None
+    secs = audio_seconds(Path(folder) / ref["file"])
+    if not secs:
+        return None
+    at, _ = reference_map(ref, bpm)
+    lo, hi = -1e4, 1e5                      # at() only grows: find the beat whose file time is the file's end
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if at(mid) < secs else (lo, mid)
+    return round(hi, 6)
+
+
 def reference_stem(song: Song):
     """The song's reference recording for the Live set, if one is chosen in the
     song editor and its length can be read (WAV or AIFF):
