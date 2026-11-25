@@ -192,6 +192,10 @@ iframe#ed{flex:1;width:100%;border:0;background:#121417}
 .rcol.bumper .bl{font-size:10.5px;opacity:.8;letter-spacing:.02em}
 .rcol.bumper .bt{font-size:24px;font-weight:700;letter-spacing:.02em}
 .svtl-row.open{cursor:default}
+.svtl-row.modes{grid-template-columns:56px minmax(0,1fr) auto auto}
+.svtl-modes{display:flex;align-items:center;margin-right:12px}
+.svtl-modes .cdmodes{display:flex;gap:6px;padding:0}
+.svtl-modes .cdmode{flex-direction:row;align-items:baseline;gap:6px;padding:4px 10px;white-space:nowrap}
 .svtl-row.open:hover .svtl-title{text-decoration:underline;text-decoration-color:rgba(255,255,255,.3)}
 .railrow .rl{font-size:12px;color:var(--soft)}
 .railhead{padding:10px 8px 4px;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
@@ -546,6 +550,9 @@ let SVT={key:"",data:null,err:"",busy:false};
 async function loadSvcTimeline(x,key){SVT={key,data:SVT.key===key?SVT.data:null,err:"",busy:true};
  try{const d=await api("/api/pc/plan?st="+enc(x.service_type_id||"")+"&plan="+enc(x.plan_id));if(SVT.key===key)SVT.data=d}catch(e){if(SVT.key===key)SVT.err=e.message}
  if(SVT.key===key){SVT.busy=false;if(view==="library")render()}}
+async function svtlEdit(x,d,fn){const st=JSON.parse(JSON.stringify(d.state||{}));fn(st);
+ try{const r=await api("/api/service/state",{folder:d.folder,state:st,rev:d.state_rev});d.state=r.state;d.state_rev=r.state_rev;render();SVT.key="";render()}
+ catch(e){toast(e.message,true)}}
 const ITEM_KIND={countdown:"Countdown",video:"Video",song:"Song",other:"Item",header:""};
 function svcTimeline(x){const key=x.folder+"|"+(x.saved_at||"")+"|"+(x.built||"")+"|"+((L&&L.songs.map(s=>s.folder+(s.files.online||0)).join())||"");
  if(SVT.key!==key&&!SVT.busy)setTimeout(()=>loadSvcTimeline(x,key),0);
@@ -561,13 +568,17 @@ function svcTimeline(x){const key=x.folder+"|"+(x.saved_at||"")+"|"+(x.built||""
  if(!items.length){body.append(h("div",{class:"dim",text:"No items in this plan."}));return card}
  items.forEach(r=>{
   if(r.kind==="header"){body.append(h("div",{class:"svtl-head",text:r.title}));return}
-  const len=r.seconds||r.length,checks=r.checks||[],judged=r.song||r.countdown;
+  if(r.countdown){const modes=countdownModes(items,d.state&&d.state.production,fn=>svtlEdit(x,d,S=>openingEdit(S,fn)));
+   body.append(svtlRow(r,modes));return}
+  body.append(svtlRow(r))});
+ function svtlRow(r,extra){const len=r.seconds||r.length,checks=r.checks||[],judged=r.song||r.countdown;
   const sub=r.song?[r.folder?arrLabel(r.song_name||r.title,r.arrangement):(r.pc.arrangement||""),r.key,r.bpm_override||r.bpm?fmtBpm(r.bpm_override||r.bpm)+" BPM":"",r.made?"no tracks":""].filter(Boolean).join(" · ")
    :[ITEM_KIND[r.countdown?"countdown":r.type]||"",(r.countdown&&d.state&&d.state.production&&d.state.production.countdown_key)||""].filter(Boolean).join(" · ");
-  body.append(h("div",{class:"svtl-row"+(r.song?" song":"")+(r.song&&r.folder?" open":""),title:r.song&&r.folder?"Double-click to open it in the Song editor":null,ondblclick:r.song?()=>openSongOf(r):null},
+  return (h("div",{class:"svtl-row"+(extra?" modes":"")+(r.song?" song":"")+(r.song&&r.folder?" open":""),title:r.song&&r.folder?"Double-click to open it in the Song editor":null,ondblclick:r.song?()=>openSongOf(r):null},
    h("span",{class:"svtl-len mono",text:len?fmtLen(len):""}),
    h("div",{class:"svtl-main"},h("div",{class:"svtl-title",text:r.title}),sub?h("div",{class:"svtl-sub",text:sub}):""),
-   h("div",{class:"svtl-state"},!judged?"":checks.length?[...new Set(checks.map(c=>c.what))].map(w=>{const cs=checks.filter(c=>c.what===w);return h("span",{class:"svtl-miss",title:cs.map(c=>c.note).join("\n"),text:w+(cs.length>1?" ×"+cs.length:"")})}):h("span",{class:"svtl-ok",title:r.song?"In the library, on this Mac, with lyrics, timing, a reference and a mix":"Every video track has its file"},svg('<path d="M5 12l5 5L20 7"/>',14),"Ready"))))});
+   extra?h("div",{class:"svtl-modes"},extra):"",
+   h("div",{class:"svtl-state"},!judged?"":checks.length?[...new Set(checks.map(c=>c.what))].map(w=>{const cs=checks.filter(c=>c.what===w);return h("span",{class:"svtl-miss",title:cs.map(c=>c.note).join("\n"),text:w+(cs.length>1?" ×"+cs.length:"")})}):h("span",{class:"svtl-ok",title:r.song?"In the library, on this Mac, with lyrics, timing, a reference and a mix":"Every video track has its file"},svg('<path d="M5 12l5 5L20 7"/>',14),"Ready"))))}
  if(d.left_out&&d.left_out.length)body.append(h("div",{class:"dim",style:"font-size:12px;padding-top:8px",text:"Left out of this service: "+d.left_out.map(x=>x.title).join(", ")}));
  return card}
 let svcMore=false;     // the ⋯ menu on a service's summary (Reset, Delete)
@@ -882,8 +893,8 @@ function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.pl
  bar.append(ex);
  if(P){const R=svReady(P),ready=!P.missing,issues=R.missing.length+R.down.length+R.online.length;
   const g=h("div",{class:"buildbar svrel"+(ready&&!issues?" ok":"")});
-  g.append(h("button",{class:"readybtn svpopbtn","aria-expanded":SV.readyOpen?"true":"false",title:bumperTip(P.preview&&P.preview.bumper)+". Click for what's left before you build.",onclick:()=>{const o=!SV.readyOpen;svClose();SV.readyOpen=o;render()}},
-   bumperBox(P.preview&&P.preview.bumper,false),
+  g.append(h("button",{class:"readybtn svpopbtn","aria-expanded":SV.readyOpen?"true":"false",onclick:()=>{const o=!SV.readyOpen;svClose();SV.readyOpen=o;render()}},
+   h("span",{class:"rcol"},h("strong",{text:R.ok+" of "+R.songs.length+" songs ready"}),h("span",{class:"bar",style:"width:96px"},h("span",{style:"width:"+(R.songs.length?Math.round(R.ok/R.songs.length*100):0)+"%;background:var(--green)"}))),
    R.down.length?h("span",{class:"blue",text:"↓"+R.down.length}):"",R.online.length?h("span",{class:"amber",text:"☁"+R.online.length}):"",R.missing.length?h("span",{class:"amber",text:"▲"+R.missing.length}):"",h("span",{class:"dim",text:"▾"})));
   const out=(svState().production.output)||(SET&&SET.output)||"sends";
   bar.append(h("div",{class:"seg",role:"group","aria-label":"Song groups output",title:"Where everything that feeds the aux returns goes (song groups, Click, Guide, Reference). Saved with this service; the default is in Settings > Service defaults."},
@@ -953,15 +964,20 @@ function dragRow(el,r){if(!SV.P||!SV.P.local)return el;el.draggable=true;
  el.ondragstart=e=>{SV.drag=String(r.id);e.dataTransfer.effectAllowed="move";try{e.dataTransfer.setData("text/plain",String(r.id))}catch(x){}};
  el.ondragover=e=>{if(SV.drag){e.preventDefault();el.classList.add("dropto")}};el.ondragleave=()=>el.classList.remove("dropto");
  el.ondrop=e=>{e.preventDefault();el.classList.remove("dropto");const f=SV.drag;SV.drag=null;moveItem(f,r.id)};el.ondragend=()=>{SV.drag=null};return el}
-// under the countdown in the Service order: how it leads into the first song
-function countdownModes(P){const st=svState().production,def=SET&&SET.opening?SET.opening.mode:"straight",eff=Object.assign({},SET&&SET.opening,st.opening||{}),
-  hold=eff.hold||180,o=P.preview&&P.preview.opening,forced=o&&o.via;
- const pick=v=>svEdit(s=>{const q=Object.assign({},s.production.opening);if(v===def)delete q.mode;else q.mode=v;if(Object.keys(q).length)s.production.opening=q;else delete s.production.opening},true);
- const box=(v,t,sub)=>{const on=forced?v==="hold":eff.mode===v;return h("button",{class:"cdmode"+(on?" on":""),"aria-pressed":on?"true":"false",disabled:!!forced,
-   title:forced?"Planning Center lists a call to worship, so the pad holds through it":v===def?"The default (Settings > Service defaults)":"",onclick:()=>{if(!on)pick(v)}},
+// under the countdown (Service order and the Library's plan): how it leads into the first song.
+// Not shown when Planning Center lists a call to worship right after it: that item already says so
+const CTW=/call\s*(?:to|2)\s*worship/i;
+function plannedCTW(items){const k=items.findIndex(r=>r.countdown);if(k<0)return false;
+ const nx=items.slice(k+1).find(r=>r.kind!=="header");return !!(nx&&!nx.song&&CTW.test(nx.title||""))}
+function countdownModes(items,prod,pick){if(plannedCTW(items))return "";
+ const def=SET&&SET.opening?SET.opening.mode:"straight",eff=Object.assign({},SET&&SET.opening,(prod&&prod.opening)||{}),hold=eff.hold||180;
+ const set=v=>pick(q=>{if(v===def)delete q.mode;else q.mode=v});
+ const box=(v,t,sub)=>{const on=eff.mode===v;return h("button",{class:"cdmode"+(on?" on":""),"aria-pressed":on?"true":"false",
+   title:v===def?"The default (Settings > Service defaults)":"",onclick:()=>{if(!on)set(v)}},
   h("span",{class:"cdm-t",text:t}),h("span",{class:"cdm-s",text:sub}))};
  return h("div",{class:"cdmodes",role:"group","aria-label":"How the countdown leads into the first song"},
   box("straight","Straight in","1 bar"),box("hold","Call to worship",Math.floor(hold/60)+":"+String(hold%60).padStart(2,"0")+" pad"))}
+const openingEdit=(s,fn)=>{s.production=s.production||{};const q=Object.assign({},s.production.opening);fn(q);if(Object.keys(q).length)s.production.opening=q;else delete s.production.opening};
 function serviceRail(P){const ol=h("ol",{class:"rail"});
  P.items.forEach((r,i)=>{if(r.kind==="header"){const hon=SV.sel==="r"+i;ol.append(dragRow(h("li",{class:"railhead"+(hon?" on":""),role:"button",tabindex:"0",style:"cursor:pointer",onclick:()=>{SV.sel="r"+i;render()},text:r.title}),r));return}
   const s=svStateRow(r),on=SV.sel==="r"+i;
@@ -970,7 +986,7 @@ function serviceRail(P){const ol=h("ol",{class:"rail"});
    s.icon==="✓"?h("span",{class:"ri ok"},svg('<path d="M5 12l5 5L20 7"/>',12)):h("span",{class:"ri "+s.cls,text:s.icon}),
    h("span",{class:"rt"},h("span",{class:"t1",text:r.title}),h("span",{class:"t2",text:r.song?[arrLabel(r.song_name||r.title,r.arrangement),r.key].filter(Boolean).join(" · "):(ITEM_TYPE[r.type]||ITEM_TYPE.other).label})),
    h("span",{class:"mono rl",text:svLength(r)})));
-  if(r.countdown)li.append(countdownModes(P));
+  if(r.countdown)li.append(countdownModes(P.items,svState().production,fn=>svEdit(S=>openingEdit(S,fn),true)));
   ol.append(dragRow(li,r))});
  return h("aside",{class:"svrail","aria-label":"Service order"},h("section",{class:"card"},
   h("div",{class:"cardhead"},h("h3",{text:"Service order"}),P.local?h("button",{class:"btn small",onclick:addItem,title:"Add an item after the selected one"},"+ Add item"):"",h("span",{class:"dim",style:"font-size:12px",text:P.items.filter(r=>r.kind!=="header").length+" items · "+P.items.filter(r=>r.song).length+" songs"})),ol,
