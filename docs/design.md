@@ -11,7 +11,7 @@ Three areas, plus a settings gear on every screen:
   Shows song setup status (what's missing, with Resume) and Google Drive status
   (on this Mac / uploading / online only). Arrangements can be marked read only.
 - **Song editor** – everything about one song, in tabs:
-  Stems & routing · Lyrics · Custom tracks · Arrangements.
+  Reference · Stems & mixing · Lyrics · Custom tracks · Arrangements.
   A song title picker at the top switches songs (search, "this service" /
   folder / all songs filters, ‹ › to step through the service). No picker while
   importing a new song.
@@ -19,7 +19,7 @@ Three areas, plus a settings gear on every screen:
   students, young adults, special services).
 
 Importing is an action (Library → Import song), not a screen. It opens the new
-song on Stems & routing.
+song on Stems & mixing.
 
 ## Song data
 
@@ -28,7 +28,7 @@ sections. Arrangements are orders of sections, so everything follows when
 sections move or repeat. An arrangement can override a spot (shown as "custom
 in this arrangement").
 
-## Stems & routing
+## Stems & mixing
 
 - MultiTracks downloads stay untouched. Everything Bridgework writes goes in
   a `Bridgework` folder inside the song folder.
@@ -39,7 +39,7 @@ in this arrangement").
   the set for rehearsal exports. EG and Keys stems are chosen per song (lead or
   rhythm; lead or pads).
 - Waveform per stem with play / scrub / solo to check routing by ear.
-  (Built: song editor → Stems & routing. Routing changes are saved with the
+  (Built: song editor → Stems & mixing. Routing changes are saved with the
   song in `Bridgework/song.json` and used by every build; Save & build makes
   the straight-through song set.)
 - **Reference track**: optional .wav/.aif/.mp3, auto-synced to the stems

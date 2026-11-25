@@ -1277,7 +1277,7 @@ function altEditor(b){const L=alts(b),a=L.find(x=>x.name===altTab[b.name]);if(!a
    $("div",{class:"lbl",text:"These are the defaults: the song as downloaded and Planning Center's sequences use them. An arrangement can still pick another version for one of its parts."})))}
 function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
  const lyr=tab==="lyrics",emb=document.documentElement.classList.contains("embed");
- const tabs=$("div",{class:"tabs"},...[["stems","Stems & routing"],["lyrics","Lyrics"],["custom","Custom tracks"],["arrange","Arrangements"]].map(([k,l])=>
+ const tabs=$("div",{class:"tabs"},...[["reference","Reference"],["stems","Stems & mixing"],["lyrics","Lyrics"],["custom","Custom tracks"],["arrange","Arrangements"]].map(([k,l])=>
   $("span",{class:tab===k?"on":"",onclick:()=>{if(k===tab)return;stop();stopSolo();solo=null;alStop();if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}},l)));
  m.append($("header",{},emb?tabs:$("h2",{text:S.title}),emb?$("span",{style:"flex:1"}):"",
   lyr?importMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Bridgework folder"},"Export to ProPresenter"):"",
@@ -1329,7 +1329,7 @@ async function buildAll(){if(soloPlay){stopSolo();solo=null}apStop(true);if(!(aw
  lastBuild=arrBuild={msg:bad?bad+" of "+jobs.length+" didn't build":"Built "+jobs.length+(jobs.length===1?" set":" sets"),log:notes.join("\n"),ok:!bad};
  draw();const s2=document.getElementById("status");if(s2)s2.textContent=lastBuild.msg}
 function draw(){const m=document.getElementById("main");const y=m.scrollTop;
- if(tab==="stems"){drawStems();return}
+ if(tab==="stems"||tab==="reference"){drawStems();return}
  m.innerHTML="";header(m);
  if(tab==="arrange"){drawArrange(m);m.scrollTop=y;return}
  if(tab==="custom"){drawCustom(m);m.scrollTop=y;return}
@@ -2114,10 +2114,10 @@ async function buildSong(){if(!hasTiming())return;if(soloPlay){stopSolo();solo=n
 function drawStems(){const m=document.getElementById("main");const y=m.scrollTop;m.innerHTML="";header(m);
  const chip=(k,v,warn)=>$("div",{class:"chipinfo"+(warn?" warn":"")},$("span",{text:k}),$("b",{text:v}));
  m.append($("div",{class:"chips"},S.template?"":chip("Template","missing — can't build",true),$("span",{style:"flex:1"}),buildLine()));
- if(!hasTiming())m.append($("div",{class:"notice needtiming"},$("span",{text:S.text?"Building the whole song needs the lyric timing. Tap it on the Lyrics tab, then come back here to build.":"Building the whole song needs lyrics with timing. Import the lyrics and tap their timing on the Lyrics tab, then come back here to build."}),
+ if(tab==="stems"&&!hasTiming())m.append($("div",{class:"notice needtiming"},$("span",{text:S.text?"Building the whole song needs the lyric timing. Tap it on the Lyrics tab, then come back here to build.":"Building the whole song needs lyrics with timing. Import the lyrics and tap their timing on the Lyrics tab, then come back here to build."}),
   $("button",{class:"primary",onclick:()=>{stopSolo();solo=null;tab="lyrics";draw()}},"Go to Lyrics →")));
- if(S.made)m.append($("div",{class:"notice"},$("span",{text:"A song without tracks: its sections, title, key and tempo are set on the Arrangements tab."}),$("button",{onclick:()=>{stopSolo();solo=null;tab="arrange";draw()}},"Go to Arrangements →")));
- m.append(refCard());
+ if(S.made&&tab==="stems")m.append($("div",{class:"notice"},$("span",{text:"A song without tracks: its sections, title, key and tempo are set on the Arrangements tab (and its sections also on the Reference tab)."}),$("button",{onclick:()=>{stopSolo();solo=null;tab="arrange";draw()}},"Go to Arrangements →")));
+ if(tab==="reference"){m.append(refCard());m.scrollTop=y;drawRefCanvases();stemTick();if(refChoice().file)guessKey(false);return}      // its own tab
  // sections timeline + routing
  const L=S.length||1;const tl=$("div",{class:"timeline"});
  S.sections.forEach(s=>tl.append($("div",{class:"tsecb",style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;background:${secColor(s.name)}`,title:`${s.name} · bar ${s.bar}`},s.name)));
@@ -2143,7 +2143,7 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
   grid.append($("div",{class:"rrow refrow"+(solo==="refonly"?" soloed":""),"data-f":"refonly"},
    $("div",{},$("div",{class:"sname",text:refLabel()}),$("div",{class:"lbl",id:"reflbl",text:refRowText()})),
    refAuxSelect(),soloBtn("refonly"),M?$("span",{class:"lbl",text:"—",title:"The reference isn't part of mixes"}):null,seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})))))}
- card.append(grid);m.append(card);m.scrollTop=y;drawRefCanvases();stemTick();if(refChoice().file)guessKey(false)}
+ card.append(grid);m.append(card);m.scrollTop=y;drawRefCanvases();stemTick()}
 // ---- mixes: each song keeps its own (which tracks play and how loud); a service picks one per song ----
 let mixSel;                                   // the mix being edited (null: none, as downloaded)
 const mixes=()=>(S.settings.mixes=S.settings.mixes||[]);
@@ -2730,10 +2730,10 @@ document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&tab==="lyrics"&&S&&S.text&&!/^(TEXTAREA|INPUT)$/.test(e.target.tagName)){e.preventDefault();e.shiftKey?redo():undo()}});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("button");if(b&&tab==="lyrics")setTimeout(()=>b.blur(),0)});
 window.onbeforeunload=()=>(dirty||settingsDirty||arrDirty)?true:undefined;
-// opened from the app: ?embed=1 (inside its Song editor tab), ?tab=stems|lyrics|custom|arrange, &arr=<arrangement>
+// opened from the app: ?embed=1 (inside its Song editor tab), ?tab=reference|stems|lyrics|custom|arrange, &arr=<arrangement>
 const QS=new URLSearchParams(location.search);
 if(QS.get("embed"))document.documentElement.classList.add("embed");
-if(["stems","lyrics","custom","arrange"].includes(QS.get("tab")))tab=QS.get("tab");
+if(["reference","stems","lyrics","custom","arrange"].includes(QS.get("tab")))tab=QS.get("tab");
 // ---- several people: this window's editing lock, and saves that would replace someone else's ----
 // Every request carries this window's session. The server says who holds the song (423 when it's
 // someone else) and refuses a save when the file changed since this window loaded it (409).
