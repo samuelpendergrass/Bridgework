@@ -2125,3 +2125,38 @@ def test_style_is_never_borrowed_from_a_song_folder(tmp_path):
     (tmp_path / "Config" / "Template" / "ProPresenter Style (1 Line).pro").write_bytes(b"x")
     with pytest.raises(FileNotFoundError, match=r"'ProPresenter Style \(2 Line\)\.pro' to .*Template"):
         pro_build.find_style(tmp_path / "Library")
+
+
+def test_a_presentation_with_an_unnamed_group_or_arrangement_is_read(tmp_path):
+    # ProPresenter leaves an empty name out of the file; a style saved that way must still load.
+    from bridgework.pro_write import _uuid_msg, encode
+    from bridgework.propresenter import parse_presentation
+    g, a, c = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222", "33333333-3333-3333-3333-333333333333"
+    group = encode([(1, 2, encode([(1, 2, _uuid_msg(g))])), (2, 2, _uuid_msg(c))])
+    arrangement = encode([(1, 2, _uuid_msg(a)), (3, 2, _uuid_msg(g))])
+    p = parse_presentation(encode([(11, 2, arrangement), (12, 2, group)]))
+    assert p.name == "" and [x.name for x in p.groups] == [""] and [x.name for x in p.arrangements] == [""]
+    assert p.groups[0].cue_uuids == [c]
+
+
+def test_a_style_whose_group_has_no_name_builds_named_groups(tmp_path):
+    # The style files Sam saved have one unnamed group and no Blank group.
+    from bridgework import pro_build, lyric_text as lt
+    from bridgework.propresenter import parse_presentation
+
+    def U(n):
+        return f"00000000-0000-4000-8000-{n:012d}"
+
+    def style(text):
+        rtf = ("{\\rtf1\\ansi\\ansicpg1252\n{\\fonttbl\\f0\\fnil Font;}\n{\\colortbl;\\red255\\green255\\blue255;}\n"
+               "\\pard\\qc\\partightenfactor0\n\n\\f0\\fs110 \\cf2 \n" + text + "}")
+        return msg((3, "Style"), (2, uuid(U(99))), (9, b"\x18\x01"),
+                   (12, msg((1, msg((1, uuid(U(10))))), (2, uuid(U(1))))),
+                   (13, msg((1, uuid(U(1))), (5, msg((1, msg((3, rtf))))))))
+
+    text = lt.LyricText("t", [lt.Block("VERSE 1", ["a", "b"], {"1 Line": ["a", "b"], "2 Line": ["a\nb"]})], {})
+    data = pro_build.build("Song", text, [pro_build.Arrangement("Main", [None, "VERSE 1", None])],
+                           style("one line"), style("line one\\\nline two"), "Main 1 Line")
+    p = parse_presentation(data)
+    assert [g.name for g in p.groups] == ["Blank", "1L Verse 1", "2L Verse 1"]
+    assert [a.name for a in p.arrangements] == ["Main 1L", "Main 2L"]
