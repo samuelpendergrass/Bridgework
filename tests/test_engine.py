@@ -1648,3 +1648,24 @@ def test_convert_mp3_reference_to_wav(tmp_path):
     with wave.open(str(folder / cur["file"])) as w:
         assert w.getnframes() > 40000
     assert "Converted to live.wav" in msg and not (ref / "live.mp3").exists()
+
+
+def test_custom_guide_counts_in_like_a_band(tmp_path):
+    import array, wave
+    from stembridge import made
+    cfg = tmp_path / "cfg"
+    voice = cfg / made.GUIDE / made.DEFAULT_VOICE
+    voice.mkdir(parents=True)
+    for name, amp in {"Chorus": 1000, "1": 2000, "2": 3000, "3": 4000, "4": 5000}.items():
+        with wave.open(str(voice / f"V - {name}.wav"), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(made.RATE)
+            w.writeframes(array.array("h", [amp] * 400).tobytes())
+    lib = tmp_path / "Library"; lib.mkdir()
+    folder, _ = made.create(lib, cfg, {"title": "Count", "key": "G", "bpm": 120, "numerator": 4, "count_in": 2,
+                                       "sections": [{"name": "Chorus", "bars": 4}, {"name": "Chorus", "bars": 4}]})
+    made.render(folder, cfg)
+    g = made.read_mono(folder / "MultiTracks" / "Guide.wav")
+    at = lambda beat: round(g[int(beat * 0.5 * made.RATE) + 100] * 32768 / 1000)
+    # a 2-bar count-in: 1, 2 (beat 3), chorus, 2, 3, 4; the next chorus gets one bar: chorus, 2, 3, 4
+    assert [at(b) for b in range(8)] == [2, 0, 3, 0, 1, 3, 4, 5]
+    assert [at(b) for b in range(20, 24)] == [1, 3, 4, 5]

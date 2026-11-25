@@ -311,11 +311,14 @@ def render(folder: Path, config: Path) -> List[str]:
         for k in range(1 if named else 0, n):
             put(lib.get(str(k + 1)), first - n + k)
     missing = []
-    for x in named:
+    for i, x in enumerate(named):
         f = cue_for(x.name, lib)
         if f is None and lib:
             missing.append(x.name)
         put(f, x.time - n)                       # the section's name on the downbeat of the bar before it
+        if i:                                    # later sections get a 1-bar count: name, 2, 3, 4
+            for k in range(1, n):
+                put(lib.get(str(k + 1)), x.time - n + k)
     if missing:
         notes.append("Guide: no cue for " + ", ".join(dict.fromkeys(missing)) + ".")
     _write(folder / "MultiTracks" / "Guide.wav", guide)
