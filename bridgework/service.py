@@ -559,13 +559,15 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
 
     # one group per song, each its own colour (Service defaults > Colours); its tracks keep their
     # MultiTracks colours or take the group's
-    for k, ps in enumerate(layout.songs):
+    made = 0                            # the colours cycle over the groups actually built (Sam: a countdown
+    for ps in layout.songs:             # or a song with no tracks was using one up)
         stems = [s for s in ps.song.stems if not re.search(r"click|guide", s.name, re.I)]
         custom = [(t, c) for t, c in si.custom_tracks_for_set(ps.song, ps.placements)]
         if not stems and not custom:
             continue                    # Live rejects a group with nothing in it (a "No Tracks" song)
         gid = ids.track()
-        gcol = si.song_color(colors, k)
+        gcol = si.song_color(colors, made)
+        made += 1
         group = si.set_color(si._set_track_id(ids.renumber(si._skeleton("group_track.xml")), gid), gcol)
         key = f" {ps.item.key}" if ps.item.key else ""
         group = si._set_name(group, f"{ps.label}{key} {ps.bpm:g}bpm")
