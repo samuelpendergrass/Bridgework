@@ -198,21 +198,19 @@ def load_style(pro: bytes, want_lines: int) -> Style:
 
 
 def find_style(library: Path) -> Tuple[Path, Path]:
-    tracks = Path(library).parent
+    """The ProPresenter styles in Tracks/Config/Template. Only there: presentations that happen
+    to sit in a song folder are never borrowed as the style."""
+    # Song builds pass the song's parent folder, which is an organizing folder inside the
+    # Library when the song is filed in one; climb to the Library itself.
+    library = next((d for d in [Path(library), *Path(library).parents] if d.name == "Library"), Path(library))
     from . import layout
-    t1 = layout.template_dir(tracks) / "ProPresenter Style (1 Line).pro"
-    t2 = layout.template_dir(tracks) / "ProPresenter Style (2 Line).pro"
-    if t1.exists() and t2.exists():
-        return t1, t2
-    for d in sorted(Path(library).iterdir()):
-        if not d.is_dir():
-            continue
-        one = sorted(d.glob("*1 Line*.pro"))
-        two = sorted(d.glob("*2 Line*.pro"))
-        if one and two:
-            return one[0], two[0]
-    raise FileNotFoundError("no ProPresenter style: add 'ProPresenter Style (1 Line).pro' and "
-                            "'(2 Line).pro' to Tracks/Config/Template")
+    folder = layout.template_dir(library.parent)
+    t1 = folder / "ProPresenter Style (1 Line).pro"
+    t2 = folder / "ProPresenter Style (2 Line).pro"
+    missing = [t.name for t in (t1, t2) if not t.exists()]
+    if missing:
+        raise FileNotFoundError(f"no ProPresenter style: add {' and '.join(repr(m) for m in missing)} to {folder}")
+    return t1, t2
 
 
 # --- building ----------------------------------------------------------------------------

@@ -2098,3 +2098,30 @@ def test_an_arrangement_part_renamed_to_a_cue_the_song_lacks_gets_it_from_the_cu
     import re
     c = _audio_clip(g, song, 0, r)
     assert float(re.search(r'<OutMarker Value="([\d.]+)"', c).group(1)) >= r.src_end - r.src_start
+
+
+def test_style_is_found_for_a_song_in_an_organizing_folder(tmp_path):
+    # Song builds pass the song's parent folder; a song filed in Library/<folder>/ must still
+    # find the styles in Tracks/Config/Template.
+    from bridgework import pro_build
+    template = tmp_path / "Config" / "Template"
+    template.mkdir(parents=True)
+    for n in ("1", "2"):
+        (template / f"ProPresenter Style ({n} Line).pro").write_bytes(b"x")
+    folder = tmp_path / "Library" / "Victorville Campus"
+    (folder / "AMAZING!-WASHED-Gb-145.00bpm").mkdir(parents=True)
+    want = (template / "ProPresenter Style (1 Line).pro", template / "ProPresenter Style (2 Line).pro")
+    assert pro_build.find_style(folder) == want
+    assert pro_build.find_style(tmp_path / "Library") == want
+
+
+def test_style_is_never_borrowed_from_a_song_folder(tmp_path):
+    from bridgework import pro_build
+    song = tmp_path / "Library" / "Center (Live)-Church Moments-Ab-66.00bpm"
+    song.mkdir(parents=True)
+    for n in ("1", "2"):
+        (song / f"Center ({n} Line)(MIDI Cues).pro").write_bytes(b"x")
+    (tmp_path / "Config" / "Template").mkdir(parents=True)
+    (tmp_path / "Config" / "Template" / "ProPresenter Style (1 Line).pro").write_bytes(b"x")
+    with pytest.raises(FileNotFoundError, match=r"'ProPresenter Style \(2 Line\)\.pro' to .*Template"):
+        pro_build.find_style(tmp_path / "Library")
