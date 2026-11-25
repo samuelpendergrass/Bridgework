@@ -1277,7 +1277,7 @@ async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.
 
 // ---- settings ---------------------------------------------------------------------
 const TAGLINE="Organize stems, map lyrics, build sets.";
-const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["colors","Colors"],["pc","Planning Center"],["services","Service defaults"],["production","Production tracks"],["propresenter","ProPresenter"],["template","Live template"],["about","About"],["updates","Updates"]];
+const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["colors","Colors"],["pc","Planning Center"],["services","Service defaults"],["production","Production tracks"],["propresenter","Lyrics"],["template","Live template"],["about","About"],["updates","Updates"]];
 const OLD_TABS={general:"library",auxes:"stems",midi:"propresenter"};
 let UPD=null,updChecking=false,updChecked=null,UPG=null;
 async function loadUpdate(){if(updChecking)return;updChecking=true;if(UPD&&view==="settings")render();try{UPD=await api("/api/app/update")}catch(e){UPD={error:e.message}}updChecking=false;updChecked=new Date();if(view==="settings")render();else renderNav()}
@@ -1548,9 +1548,12 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
  if(setTab==="propresenter"){const pp=h("input",{class:"in wide mono",id:"pplib",value:SET.propresenter_library,placeholder:SET.propresenter_default}),
    ns=h("input",{class:"in",id:"nslide",type:"number",min:0,max:127,value:SET.midi.slide,style:"width:90px"}),ni=h("input",{class:"in",id:"nitem",type:"number",min:0,max:127,value:SET.midi.item,style:"width:90px"}),
    LR=SET.lyric_rules||{comma_break:false,strip:""},lrc=h("input",{type:"checkbox",id:"lrcomma",checked:!!LR.comma_break}),lrs=h("input",{class:"in",id:"lrstrip",value:LR.strip||"",placeholder:"? ! ;",style:"width:140px","aria-label":"Characters to remove"}),
-   lrnow=()=>({comma_break:lrc.checked,strip:lrs.value.replace(/\s+/g,"")});
-  settingsBar(m,{dirty:()=>+ns.value!==SET.midi.slide||+ni.value!==SET.midi.item||pp.value!==(SET.propresenter_library||"")||JSON.stringify(lrnow())!==JSON.stringify({comma_break:!!LR.comma_break,strip:LR.strip||""}),
-   save:()=>save({midi:{slide:ns.value,item:ni.value},propresenter_library:pp.value,lyric_rules:lrnow()}),undo:()=>render()});
+   lrnow=()=>({comma_break:lrc.checked,strip:lrs.value.replace(/\s+/g,"")}),
+   snp=h("select",{class:"in",id:"lsnap",style:"width:120px"},...[[1,"Bar"],[0.5,"1/2 bar"],[0.25,"1/4 bar"],[0.125,"1/8 bar"]].map(([v,l])=>h("option",{value:String(v),text:l,...(v===(SET.lyric_snap||0.5)?{selected:true}:{})})));
+  settingsBar(m,{dirty:()=>+ns.value!==SET.midi.slide||+ni.value!==SET.midi.item||pp.value!==(SET.propresenter_library||"")||JSON.stringify(lrnow())!==JSON.stringify({comma_break:!!LR.comma_break,strip:LR.strip||""})||+snp.value!==(SET.lyric_snap||0.5),
+   save:()=>save({midi:{slide:ns.value,item:ni.value},propresenter_library:pp.value,lyric_rules:lrnow(),lyric_snap:+snp.value}),undo:()=>render()});
+  m.append(sec("le-h","Lyric editor","Defaults for the song editor's Lyrics tab",h("div",{class:"form"},
+   h("label",{for:"lsnap",class:"dim"},"Snap"),h("div",{class:"optrow"},snp,h("span",{class:"dim",text:"how far taps and the ← → buttons snap, to start with; the Snap buttons in the editor still change it while you work"})))));
   m.append(sec("midi-h","ProPresenter","How the Live set drives ProPresenter",h("div",{class:"form"},
    h("label",{for:"nslide",class:"dim"},"Slide cue note"),h("div",{class:"optrow"},ns,h("span",{class:"dim",text:"velocity = slide number in the song's arrangement"})),
    h("label",{for:"nitem",class:"dim"},"Playlist item note"),h("div",{class:"optrow"},ni,h("span",{class:"dim",text:"velocity = item number in the playlist"})),

@@ -2035,3 +2035,12 @@ def test_lyric_text_rules_break_at_a_lone_comma_and_drop_chosen_punctuation(tmp_
     from bridgework import layout
     layout.write_settings(tmp_path, {"lyric_rules": {"comma_break": True, "strip": "? "}})
     assert lt.load_rules(layout.config_dir(tmp_path)) == {"comma_break": True, "strip": "?"}
+
+
+def test_lyric_editor_snap_default_comes_from_the_shared_settings(tmp_path):
+    from bridgework import layout, lyric_text as lt
+    cfg = layout.config_dir(tmp_path)
+    assert lt.load_snap(cfg) == 0.5
+    layout.write_settings(tmp_path, {"lyric_snap": 0.25})
+    assert lt.load_snap(cfg) == 0.25
+    assert lt.clean_snap("1") == 1.0 and lt.clean_snap(0.3) == 0.5 and lt.clean_snap(None) == 0.5

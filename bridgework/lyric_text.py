@@ -611,6 +611,22 @@ def load_rules(config: Path) -> dict:
     return clean_rules(layout.read_settings(Path(config).parent).get("lyric_rules"))
 
 
+SNAPS = (1.0, 0.5, 0.25, 0.125)           # the lyric editor's snap, as a fraction of a bar
+
+
+def clean_snap(v) -> float:
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return 0.5
+    return v if v in SNAPS else 0.5
+
+
+def load_snap(config: Path) -> float:
+    from . import layout
+    return clean_snap(layout.read_settings(Path(config).parent).get("lyric_snap"))
+
+
 def apply_rule(t: str, rules: dict) -> str:
     """One slide's text with the rules applied: the characters to drop are removed, then a one-line slide with
     exactly one comma breaks there (the comma goes)."""
