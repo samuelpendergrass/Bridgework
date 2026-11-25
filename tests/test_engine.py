@@ -1852,3 +1852,24 @@ def test_a_reference_longer_than_the_sections_sets_the_editors_length(tmp_path):
 def pytest_approx(x):
     import pytest
     return pytest.approx(x, abs=0.01)
+
+
+def test_sections_come_from_the_sections_track_by_time_not_by_counting_clips(tmp_path):
+    """A Guide cue for a breakdown the Sections track folds into its section left one more guide clip than
+    Sections clips; pairing by count shifted every name after the first one clip late."""
+    import gzip
+    from bridgework import arrange, song_import as si
+    folder = tmp_path / "Song"
+    folder.mkdir()
+    guide = [(0, "INTRO  "), (20, "VERSE 1"), (52, "CHORUS"), (66, "BREAKDOWN"), (72, "ENDING")]    # cues a bar early
+    clips = "".join('<AudioClip Id="%d" Time="%s"><LoopStart Value="%s" /><IsWarped Value="false" /><Name Value="%s" />'
+                    '<CurrentEnd Value="%s" /></AudioClip>' % (i, t, t / 2, n, t + 8) for i, (t, n) in enumerate(guide))
+    midi = "".join('<MidiClip Id="%d" Time="%s"><CurrentEnd Value="%s" /><Name Value="%s" /></MidiClip>' % (i, t, t + 8, n)
+                   for i, (t, n) in enumerate([(4, "Intro"), (24, "Verse 1"), (56, "Chorus"), (76, "Ending")]))
+    xml = ('<Ableton><LiveSet><Tracks><AudioTrack Id="1"><Name><EffectiveName Value="Guide" /></Name>' + clips +
+           '</AudioTrack><MidiTrack Id="2"><Name><EffectiveName Value="Sections" /></Name>' + midi +
+           '</MidiTrack></Tracks><Tempo><Manual Value="120" /></Tempo></LiveSet></Ableton>')
+    with gzip.open(folder / "Song.als", "wb") as f:
+        f.write(xml.encode())
+    secs, source = arrange.sections_from_sets(folder)
+    assert [(s.name, s.time) for s in secs] == [("Count Off", 0.0), ("Intro", 4.0), ("Verse 1", 24.0), ("Chorus", 56.0), ("Ending", 76.0)]
