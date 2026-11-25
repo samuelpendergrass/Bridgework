@@ -538,11 +538,12 @@ def test_colours():
     from bridgework import song_import as si, service
     assert si.clean_colors(None) == si.COLORS_DEFAULT == \
         {"tracks": "multitracks", "songs": [23, 47, 31, 28], "productions": 40, "productions_tracks": "template",
-         "pads": 41, "drum_pad": 4, "click": 19, "guide": 19}
+         "pads": 41, "drum_pad": 4, "click": 19, "guide": 19, "reference": 19}
     c = si.clean_colors({"tracks": "group", "songs": [5, 99, "x", 13], "productions": 70, "pads": 3})
     assert c == {"tracks": "group", "songs": [5, 13], "productions": 40, "productions_tracks": "template",
-                 "pads": 3, "drum_pad": 4, "click": 19, "guide": 19}
+                 "pads": 3, "drum_pad": 4, "click": 19, "guide": 19, "reference": 19}
     assert si.clean_colors({"productions_tracks": "group", "click": 2, "guide": 99})["productions_tracks"] == "group"
+    assert si.clean_colors({"reference": 5})["reference"] == 5
     assert si.clean_colors({"click": 2, "guide": 99})["click"] == 2 and si.clean_colors({"guide": 99})["guide"] == 19
     assert si.clean_colors({"songs": []})["songs"] == [23, 47, 31, 28]
     assert [si.song_color(si.COLORS_DEFAULT, k) for k in range(6)] == [23, 47, 31, 28, 23, 47]

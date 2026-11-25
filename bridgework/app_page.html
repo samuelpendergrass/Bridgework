@@ -215,6 +215,7 @@ button.cell:hover{filter:brightness(1.15)}
 .seg .seglabel{align-self:center;padding:0 8px 0 6px;font-size:12px;color:var(--dim)}
 .bsgrid{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
 .bsalerts{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;color:#F5D59E;font-size:13px}
+.popitem.danger strong{color:#E8907F}
 .cell.stems{background:#2A313C;background-image:repeating-linear-gradient(90deg,#3A4352 0 2px,#2A313C 2px 5px);color:var(--soft)}
 .cell.sel{outline:2px solid #fff;outline-offset:-2px}
 .cell.tcell{background:#1A1D22;justify-content:center;color:var(--faint)}
@@ -476,7 +477,7 @@ function libraryView(){
  const search=h("input",{class:"search",id:"search",placeholder:"Search title, artist, key…",value:q,oninput:e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById("search");n.focus();n.setSelectionRange(p,p)}});
  const center=h("main",{class:"center"},
   h("div",{class:"titlebar"},h("h1",{text:foldName(fold)}),h("span",{class:"dim",text:list.length+" song"+(list.length===1?"":"s")}),
-   h("button",{class:"btn primary",onclick:importDialog},svg(ICON.plus,16),"Import song"),
+   h("button",{class:"btn primary",style:"margin-left:20px",onclick:importDialog},svg(ICON.plus,16),"Import song"),
    h("button",{class:"btn",title:"A song you have no MultiTracks download for: Bridgework makes its click and guide",onclick:()=>madeDialog({})},"Song without tracks"),
    h("div",{class:"grow"}),
    rescanBtn(),
@@ -516,24 +517,33 @@ function svcSide(){const list=SV.saved||[],types=[...new Set(list.map(x=>x.servi
    out.push(h("button",{class:"navb"+(libSvc===x.folder?" on":""),style:"padding-left:22px",title:(x.title?x.title+" · ":"")+tag,onclick:()=>{libSvc=x.folder;render()}},
     h("span",{class:"sico",style:"color:"+col,text:"●"}),h("span",{class:"sname",text:x.dates}),h("span",{class:"stag",style:"color:"+col,text:tag})))})});
  return h("div",{style:"display:flex;flex-direction:column;gap:2px"},...out)}
+let svcMore=false;     // the ⋯ menu on a service's summary (Reset, Delete)
+document.addEventListener("click",e=>{if(svcMore&&!e.target.closest(".svcmore,.svcmorebtn")){svcMore=false;render()}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&svcMore){svcMore=false;render()}});
 function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
  const ready=x.song_list.filter(s=>s.in_library).length;
  const stat=(l,v,c)=>h("div",{class:"card",style:"flex:1;min-width:150px"},h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:l}),h("div",{class:"big "+(c||""),style:"font-size:20px;font-weight:600",text:v})));
  return h("main",{class:"center"},
   h("div",{class:"titlebar"},h("h1",{text:x.dates}),h("span",{class:"dim",text:x.service_type}),
-   h("div",{class:"buildbar"+(ready===x.songs?" ok":"")},h("button",{class:"buildgo",style:"border-radius:7px",disabled:ready<x.songs||SV.building||!x.service_type_id&&!/^local-/.test(x.plan_id),
+   h("div",{class:"buildbar"+(ready===x.songs?" ok":""),style:"margin-left:20px"},
+    h("div",{class:"readybtn",title:ready<x.songs?"Open it in the Service editor to see what's missing":"Every song is in the library"},
+     h("span",{class:"rcol"},h("strong",{text:ready+" of "+x.songs+" songs ready"}),h("span",{class:"bar",style:"width:96px"},h("span",{style:"width:"+(x.songs?Math.round(ready/x.songs*100):0)+"%;background:var(--green)"}))),
+     ready<x.songs?h("span",{class:"amber",text:"▲"+(x.songs-ready)}):""),
+    h("button",{class:"buildgo",disabled:ready<x.songs||SV.building||!x.service_type_id&&!/^local-/.test(x.plan_id),
     title:ready<x.songs?"Every song has to be in the library first. Open it in the Service editor to see what's missing.":"Builds the Live set and ProPresenter playlist with this service's saved edits",
     onclick:()=>runBuild(x.service_type_id,x.plan_id,[x.dates,x.service_type].filter(Boolean).join(" · "),[],()=>loadSaved())},SV.building?"Building…":"Build Live set")),
    h("div",{class:"grow"}),
    rescanBtn(),
    h("button",{class:"btn",onclick:()=>reveal({sub:"Services"})},"Show in Finder"),
-   h("button",{class:"btn",title:"Drop every edit (gaps, pads, keys, arrangements, production choices) and go back to what Planning Center says. The earlier edits are kept in History.",
-    onclick:async()=>{if(!confirm("Reset “"+x.dates+"” to its defaults?\n\nEvery edit you made (arrangements, keys, gaps, pads, stops, countdown and video choices) is dropped and the service goes back to Planning Center's plan. The edits are kept in this service's History folder."))return;
-     try{await api("/api/service/reset",{folder:x.folder});toast("Reset “"+x.dates+"” to its defaults.");await loadSaved();render()}catch(e){toast(e.message,true)}}},"Reset to defaults…"),
-   h("button",{class:"btn danger",title:"Moves the service folder to Services/_Deleted; nothing is erased.",
-    onclick:async()=>{if(!confirm("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more."))return;
-     try{await api("/api/service/delete",{folder:x.folder});libSvc=null;toast("Deleted “"+x.dates+"”. Its folder is in Services/_Deleted.");await loadSaved();render()}catch(e){toast(e.message,true)}}},"Delete service…"),
-   h("button",{class:"btn primary",onclick:()=>openService(x.service_type_id,x.plan_id)},"Open in Service editor")),
+   h("button",{class:"btn primary",onclick:()=>openService(x.service_type_id,x.plan_id)},"Open in Service editor"),
+   h("div",{class:"svrel"},h("button",{class:"btn svcmorebtn","aria-label":"More actions","aria-expanded":svcMore?"true":"false",title:"More",onclick:e=>{e.stopPropagation();svcMore=!svcMore;render()}},"⋯"),
+    svcMore?h("div",{class:"svpop right svcmore",style:"width:300px"},
+     h("button",{class:"popitem",title:"Drop every edit (gaps, pads, keys, arrangements, production choices) and go back to what Planning Center says. The earlier edits are kept in History.",
+      onclick:async()=>{svcMore=false;render();if(!confirm("Reset “"+x.dates+"” to its defaults?\n\nEvery edit you made (arrangements, keys, gaps, pads, stops, countdown and video choices) is dropped and the service goes back to Planning Center's plan. The edits are kept in this service's History folder."))return;
+     try{await api("/api/service/reset",{folder:x.folder});toast("Reset “"+x.dates+"” to its defaults.");await loadSaved();render()}catch(e){toast(e.message,true)}}},h("strong",{text:"Reset to defaults…"}),h("span",{class:"dim",text:"Drop every edit; the old ones stay in History"})),
+     h("button",{class:"popitem danger",title:"Moves the service folder to Services/_Deleted; nothing is erased.",
+      onclick:async()=>{svcMore=false;render();if(!confirm("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more."))return;
+     try{await api("/api/service/delete",{folder:x.folder});libSvc=null;toast("Deleted “"+x.dates+"”. Its folder is in Services/_Deleted.");await loadSaved();render()}catch(e){toast(e.message,true)}}},h("strong",{text:"Delete service…"}),h("span",{class:"dim",text:"Moves its folder to Services/_Deleted"}))):"")),
   h("div",{style:"display:flex;gap:12px;flex-wrap:wrap"},stat("Songs",String(x.songs)),stat("Ready to build",ready+" of "+x.songs,ready===x.songs?"green":"amber"),
    stat("Last saved",x.saved_at?when(x.saved_at)+(x.saved_by?" · "+x.saved_by:""):"Not edited yet"),stat("Live set",x.built?"Built "+when(x.built):"Not built yet",x.built?"green":"amber")),
   h("section",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"Songs in this service"})),
@@ -820,7 +830,7 @@ function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.pl
    h("span",{class:"rcol"},h("strong",{text:R.ok+" of "+R.songs.length+" songs ready"}),h("span",{class:"bar",style:"width:96px"},h("span",{style:"width:"+(R.songs.length?Math.round(R.ok/R.songs.length*100):0)+"%;background:var(--green)"}))),
    R.down.length?h("span",{class:"blue",text:"↓"+R.down.length}):"",R.online.length?h("span",{class:"amber",text:"☁"+R.online.length}):"",R.missing.length?h("span",{class:"amber",text:"▲"+R.missing.length}):"",h("span",{class:"dim",text:"▾"})));
   const out=(svState().production.output)||(SET&&SET.output)||"sends";
-  bar.append(h("div",{class:"seg",role:"group","aria-label":"Song groups output",title:"Where each song's group (and the Reference track) goes in the Live set. Saved with this service."},
+  bar.append(h("div",{class:"seg",role:"group","aria-label":"Song groups output",title:"Where everything that feeds the aux returns goes (song groups, Click, Guide, Reference). Saved with this service; the default is in Settings > Service defaults."},
    h("span",{class:"seglabel",text:"Groups"}),
    ...[["sends","Sends only","Out through the aux returns only (the normal setup)"],["main","Main","Also to the Main, to hear it on this computer's speakers"]].map(([v,l,t])=>
     h("button",{class:out===v?"on":"","aria-pressed":out===v?"true":"false",title:t,onclick:()=>{if(out!==v)svEdit(s=>{s.production.output=v})}},l))));
@@ -1423,6 +1433,7 @@ function colorsForm(CS){const box=h("div",{class:"form"});
   h("span",{class:"dim"},"Tracks in PRODUCTIONS"),h("div",{},prodTracks,note(CS.productions_tracks==="group"?"Every track in the PRODUCTIONS group (LTC, videos, trigger enables) takes the group's color.":"Each track in the PRODUCTIONS group keeps the color it has in the Live template.")),
   ...one("click","Click","the Click +CLICK track"),
   ...one("guide","Guide","the Guide +GUIDE track"),
+  ...one("reference","Reference","the Reference track in a service set, under the lyrics"),
   ...one("pads","Pad Group","the template's pad group"),
   ...one("drum_pad","Drum Pad","the template's Drum Pad track"),
   h("div",{class:"full optrow"},h("button",{class:"btn small",onclick:()=>{Object.assign(CS,JSON.parse(JSON.stringify(SET.colors_default)));colorPick=null;render()}},"Back to the preset")));
@@ -1582,8 +1593,14 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("span",{}),h("div",{},h("button",{class:"btn",onclick:async()=>{try{await api("/api/pc/login",{app_id:id.value,secret:secret.value});secret.value="";setMsg="Token saved on this Mac.";SV.types=null;await loadSettings()}catch(e){setMsg=e.message;render()}}},"Save token")))))}
  if(setTab==="services"){const gap=h("select",{class:"in",id:"dgap"},...[-2,-1,0,1,2,4].map(v=>h("option",{value:v,selected:v===SET.gap,text:v+(Math.abs(v)===1?" bar":" bars")})));
   const lyr=h("select",{class:"in",id:"dlyr"},...["1 Line","2 Line"].map(v=>h("option",{value:v,selected:v===SET.lyrics,text:v})));
+  const outSt={v:SET.output||"sends"},outBox=h("div",{});
+  const outDraw=()=>outBox.replaceChildren(h("div",{class:"optrow"},...[["sends","Sends only"],["main","Main"]].map(([v,l])=>h("button",{class:"btn small"+(outSt.v===v?" on":""),"aria-pressed":outSt.v===v?"true":"false",
+   onclick:()=>{outSt.v=v;outDraw();outBox.dispatchEvent(new Event("change",{bubbles:true}))}},l))),
+   h("div",{class:"dim",style:"font-size:12px;margin-top:4px",text:"For everything that feeds the aux returns: song groups, Click, Guide and Reference. Sends only = out through the aux returns only (the normal setup); Main = also to the Main, to hear it on the computer's speakers. Each service can switch it in the Service editor."}));
+  outDraw();
   m.append(sec("svc-h","Service defaults","Starting values on the Services tab",h("div",{class:"form"},
    h("label",{for:"dgap",class:"dim"},"Default time between songs"),h("div",{},gap),h("label",{for:"dlyr",class:"dim"},"Active lyrics track"),h("div",{},lyr),
+   h("span",{class:"dim"},"Groups output"),outBox,
    )))
   const O=SET.opening,omState={v:O.mode},om=h("div",{});
   const omDraw=()=>{om.replaceChildren(modeButtons(omState.v,null,Math.round((+oh.value||O.hold/60)*60),v=>{omState.v=v;omDraw();om.dispatchEvent(new Event("change",{bubbles:true}))}))},
@@ -1598,8 +1615,8 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("label",{for:"owait",class:"dim"},"Pause before a key-change pad"),h("div",{class:"optrow"},ow,h("span",{class:"dim",text:"seconds of quiet after the last sound before the pad comes in (any key change, not only the countdown); each transition can set its own"})),
    h("label",{for:"opitch",class:"dim"},"Pitch up to (semitones)"),h("div",{class:"optrow"},op,h("span",{class:"dim",text:"a countdown further from the first song's key than this is left alone and the pad becomes a key change"})),
    h("div",{class:"full ro-note",text:"Only video tracks with “Match key” on (Settings > Production tracks) are pitched. The countdown's key comes from its file name (“… - D.wav”), else Bridgework listens to a WAV file; you can correct it on the countdown item. If a Planning Center item sits between the countdown and the first song (a call to worship), that item takes over and no pad is added here."}))));
-  settingsBar(m,{dirty:()=>+gap.value!==SET.gap||lyr.value!==SET.lyrics||JSON.stringify(oread())!==JSON.stringify({mode:O.mode,hold:O.hold,pitch:O.pitch,wait:O.wait!=null?O.wait:3}),
-   save:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,lyrics:lyr.value,opening:oread()})},undo:()=>render()})}
+  settingsBar(m,{dirty:()=>+gap.value!==SET.gap||lyr.value!==SET.lyrics||outSt.v!==(SET.output||"sends")||JSON.stringify(oread())!==JSON.stringify({mode:O.mode,hold:O.hold,pitch:O.pitch,wait:O.wait!=null?O.wait:3}),
+   save:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,lyrics:lyr.value,output:outSt.v,opening:oread()})},undo:()=>render()})}
  if(setTab==="colors"){const CS=colorsState||(colorsState=JSON.parse(JSON.stringify(SET.colors)));
   m.append(sec("col-h","Colors","Group and track colors in the Live sets Bridgework builds, from Live's palette",colorsForm(CS)));
   settingsBar(m,{dirty:()=>JSON.stringify(CS)!==JSON.stringify(SET.colors),save:()=>{save({colors:CS});colorsState=null},undo:()=>{colorsState=null;colorPick=null;render()}})}

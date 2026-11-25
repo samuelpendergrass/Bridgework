@@ -292,13 +292,13 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
 
 PAUSE_NAME = "Pause +PAUSE"
 LOOP_FLAG = "+LOOP"         # AbleSet loops a section whose name carries it (flags are all caps)
-OUTPUTS = ("sends", "main")  # song groups: "Sends Only" (out through the aux returns) or the Main/Master
+OUTPUTS = ("sends", "main")  # tracks that feed the aux returns: "Sends Only" or also the Main/Master
 OUTPUT_DEFAULT = "sends"
-REFERENCE_COLOR = 13        # Live's colour for reference, lyrics and sections tracks in Sam's sets
 
 
 def group_output(body: str, output: str) -> str:
-    """A song group's Audio To: Sends Only (the normal setup) or the Main, for the computer's speakers."""
+    """Audio To for anything that feeds the aux returns (song groups, Click, Guide, Reference): Sends Only
+    (the normal setup) or the Main, to hear it on the computer's speakers."""
     if output == "main":
         target, label = si.main_target(), "Master"
     else:
@@ -478,7 +478,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
                     nstem = find(nxt, word)
                     until = nxt.start + (stem_regions(nxt, nstem)[0].dst_start if nstem else 0)
                 clips += stem_clips(ps, stem, pitch=False, until=until)
-        parts.append(si.set_color(audio_track(name, aux, None, clips), colors.get(word)))
+        parts.append(group_output(si.set_color(audio_track(name, aux, None, clips), colors.get(word)), output))
     sections = template_track("Sections")
     sec_clips = []
     loops = getattr(production, "loops", None) or {}
@@ -553,13 +553,15 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
                                             audio_offset=off, warp_points=warp))
                 clip_id += 1
         aux = next((x[1][4] for x in refs if x[1][4]), None)
-        parts.append(group_output(si.set_color(audio_track("Reference", aux, None, clips), REFERENCE_COLOR), output))
+        body = group_output(si.set_color(audio_track("Reference", aux, None, clips), colors.get("reference")), output)
+        parts.append(si.set_mixer(body, on=False))      # off until someone turns it on in Live (Sam)
 
     # one group per song, each its own colour (Service defaults > Colours); its tracks keep their
     # MultiTracks colours or take the group's
     for k, ps in enumerate(layout.songs):
         stems = [s for s in ps.song.stems if not re.search(r"click|guide", s.name, re.I)]
-        if not stems:
+        custom = [(t, c) for t, c in si.custom_tracks_for_set(ps.song, ps.placements)]
+        if not stems and not custom:
             continue                    # Live rejects a group with nothing in it (a "No Tracks" song)
         gid = ids.track()
         gcol = si.song_color(colors, k)
@@ -571,11 +573,23 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         for stem in stems:
             body = audio_track(stem.name, stem.aux, gid, stem_clips(ps, stem, pitch=True))
             parts.append(si.set_color(si.apply_mix(body, stem.name, mix), si.track_color(colors, stem, gcol)))
+        # custom tracks ticked for the Live set (Song editor > Custom tracks), in the song's group
+        for track, clips_for in custom:
+            clips = []
+            for stem, rel, take, region, transpose in clips_for:
+                path = Path(os.path.abspath(Path(ps.song.folder) / rel))
+                loc = si.FileLocation(os.path.relpath(path, out_dir).replace(os.sep, "/"), 1, str(path))
+                clips.append(si._audio_clip(stem, ps.song, clip_id, region, ps.start, transpose + ps.transpose, loc,
+                                            audio_offset=-take["start"] * 60 / ps.song.bpm))
+                clip_id += 1
+            body = audio_track(track["name"], track["aux"], gid, clips)
+            parts.append(si.set_color(body, gcol if colors.get("tracks") == "group" else None))
 
     block = "\n\t\t\t".join(parts) + "\n\t\t\t"
     for a, b, text in sorted(edits, key=lambda e: e[0], reverse=True):
         xml = xml[:a] + (block if text == "\x00" else text) + xml[b:]
     xml = color_template_tracks(xml, colors)
+    xml = route_template_tracks(xml, output)
     return ids.finish(si._match_sends(xml, ids))
 
 
@@ -600,6 +614,18 @@ def color_template_tracks(xml: str, colors: dict) -> str:
             for t in sorted(tts, key=lambda t: t.start, reverse=True):      # back to front: the offsets stay valid
                 if t is not top and any(a.id == top.id for a in prod.ancestors(t, by_id)):
                     xml = xml[:t.start] + si.set_color(xml[t.start:t.end], colors["productions"]) + xml[t.end:]
+    return xml
+
+
+def route_template_tracks(xml: str, output: str) -> str:
+    """The template's Pad Group and Drum Pad feed the aux returns too, so they follow Sends only / Main."""
+    for key, kind, rx in TEMPLATE_COLORS:
+        if key not in ("pads", "drum_pad"):
+            continue
+        t = next((t for t in als.tracks(xml) if (kind is None or t.kind == kind)
+                  and re.fullmatch(rx + r"( group)?", t.name.strip(), re.I)), None)
+        if t is not None:
+            xml = xml[:t.start] + group_output(xml[t.start:t.end], output) + xml[t.end:]
     return xml
 
 
