@@ -254,6 +254,13 @@ def resolve_song(lib: Path, it, state: dict):
     return (hits[0] if len(hits) == 1 else None), hits
 
 
+def drop_left_out(raw: list, state: dict) -> list:
+    """The plan without the items this service leaves out of its Live set (service.json left_out = item ids).
+    They stay in the saved plan, so a Planning Center refresh doesn't bring them back."""
+    out = {str(x) for x in (state.get("left_out") or [])}
+    return [i for i in raw if str(i.id) not in out] if out else raw
+
+
 def attach_items(raw: list, state: dict) -> list:
     """Plan items that Planning Center doesn't tag as songs but the service attached a library song to
     (service.json attached[item id] = song folder) count as songs from here on."""
@@ -673,7 +680,7 @@ def saved_services(root: Path) -> list:
             if not m.get("id"):
                 continue
             sets = sorted(d.glob("*.als"), key=lambda f: f.stat().st_mtime)
-            items = attach_items(refresh.from_snapshot(state.get("plan_items")) or [], state)
+            items = drop_left_out(attach_items(refresh.from_snapshot(state.get("plan_items")) or [], state), state)
             songs = []
             for i in items:
                 if not i.is_song:
@@ -839,6 +846,8 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
     state.setdefault("plan_items", refresh.to_snapshot(raw))      # carried along; saved with the first edit
     changes = review_effects(root, refresh.diff(raw, now), raw, state) if had_plan and now is not None else []
     raw = attach_items(raw, state)
+    every = raw
+    raw = drop_left_out(raw, state)
     items, gaps = apply_state(raw, state)
     lib = root / "Library"
     resolve_items(lib, raw, items, state)
@@ -907,7 +916,9 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
             log.exception("Preview of %s failed", name)
             preview = {"error": str(e)}
     return {"service_type": st_name, "plan": {"id": p.id, "title": p.title, "dates": pc.short_dates(p.dates, p.sort_date)},
-            "items": rows, "missing": missing, "file": paths.set_file(folder, st_name, p.sort_date[:10], ".als").name,
+            "items": rows, "left_out": [{"id": it.id, "title": it.title, "kind": it.kind, "length": it.length or 0}
+                                        for it in every if str(it.id) not in {str(x.id) for x in raw}],
+            "missing": missing, "file": paths.set_file(folder, st_name, p.sort_date[:10], ".als").name,
             "service_type_id": st,
             "review": {"changes": changes, "saved_plan": had_plan, "live": now is not None,
                        "checked": time.strftime("%Y-%m-%dT%H:%M:%S") if now is not None else None},
@@ -976,7 +987,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
         raise shared.NewerFormat(folder / "service.json", shared.file_format(folder / "service.json"))
     name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
     date = p.sort_date[:10]
-    raw = attach_items(raw, state)
+    raw = drop_left_out(attach_items(raw, state), state)
     items, gaps = apply_state(raw, state)
     resolve_items(root / "Library", raw, items, state)
     use_library_arrangements(root / "Library", raw, items, state)

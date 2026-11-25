@@ -1713,3 +1713,12 @@ def test_custom_song_fades_reach_reference_and_custom_tracks_but_never_click_or_
     track["takes"]["Chorus"]["start"] = 32.0
     r = ct.clip_regions(s, track, si.straight_through(made.song(f)), mapping={})[1][1]
     assert (r.src_start, r.fade_in) == (32.0, 4.0)
+
+
+def test_items_left_out_of_a_service_are_dropped_but_stay_in_the_saved_plan():
+    from bridgework import app, planning_center as pc
+    raw = [pc.Item("1", 1, "song", "A"), pc.Item("2", 2, "item", "Announcements"), pc.Item("3", 3, "song", "B")]
+    assert app.drop_left_out(raw, {}) is raw
+    assert [i.title for i in app.drop_left_out(raw, {"left_out": ["2"]})] == ["A", "B"]
+    assert [i.title for i in app.drop_left_out(raw, {"left_out": [2]})] == ["A", "B"]      # ids may be saved as numbers
+    assert len(raw) == 3
