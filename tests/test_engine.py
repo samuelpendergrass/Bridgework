@@ -1939,3 +1939,24 @@ def test_merging_sections_updates_arrangements_and_takes_that_pointed_at_them(tm
     broken = editor.fix_section_references(f, res)
     seq = si.load_settings(f)["arrangements"][0]["sequence"]
     assert broken == [] and seq[2] == {"name": "Verse 1", "audio": 2}
+
+
+def test_adding_a_section_to_a_detected_song_carves_it_from_the_end_of_one(tmp_path):
+    from bridgework import editor, song_import as si
+    f = _detected_song(tmp_path)
+    st = si.load_settings(f)
+    st["arrangements"] = [{"name": "Short", "sequence": ["Intro", {"name": "Verse 1", "fade": "all"}, "Chorus", "Ending"]}]
+    si.save_settings(f, st)
+    res = si.edit_sections(f, {"op": "add", "i": 1, "name": "Tag", "bars": 2})        # Verse 1 (24-56) gives its last 2 bars
+    secs = [(s.name, s.time) for s in si.read_multitracks(f).sections]
+    assert secs == [("Count Off", 0.0), ("Intro", 4.0), ("Verse 1", 24.0), ("Tag", 48.0), ("Chorus", 56.0), ("Ending", 76.0)]
+    assert res["map"] == {1: 1, 2: 2, 3: 4, 4: 5} and res["split"]["unique"] is True
+    assert editor.fix_section_references(f, res) == []
+    seq = si.load_settings(f)["arrangements"][0]["sequence"]
+    assert seq == ["Intro", {"name": "Verse 1"}, {"name": "Tag", "fade": "all"}, "Chorus", "Ending"]      # the fade-out moves to the end
+    for bad in ({"op": "add", "i": 1, "name": "Tag", "bars": 8}, {"op": "add", "i": 1, "name": "", "bars": 1}):
+        try:
+            si.edit_sections(f, bad)
+            assert False, bad
+        except ValueError:
+            pass

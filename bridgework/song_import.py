@@ -287,7 +287,7 @@ def apply_section_edits(song: "Song") -> None:
 def edit_sections(folder: Path, edit: dict) -> dict:
     """Correct a detected song's sections: {"op": "rename", i, name} | {"op": "resize", i, bars} (the next section
     starts later or earlier; the last can't) | {"op": "merge", i, name?} (section i and the one after it become
-    one) | {"op": "reset"}. Indexes count the music sections, not the count-in. Returns how the old sections map to
+    one) | {"op": "add", i, name, bars} (a new section after i, taking the last bars of it) | {"op": "reset"}. Indexes count the music sections, not the count-in. Returns how the old sections map to
     the new: {"map": {old: new}, "renamed": {old name: new name}}."""
     folder = Path(folder)
     cur = load_settings(folder)
@@ -295,7 +295,7 @@ def edit_sections(folder: Path, edit: dict) -> dict:
     if op == "reset":
         cur.pop("sections", None)
         save_settings(folder, cur)
-        return {"map": None, "renamed": {}}
+        return {"map": None, "renamed": {}, "split": None}
     song = read_multitracks(folder)
     detected = read_multitracks(folder, edits=False)
     idx, base = _real_sections(song), [detected.sections[i].time for i in _real_sections(detected)]
@@ -307,7 +307,7 @@ def edit_sections(folder: Path, edit: dict) -> dict:
         raise ValueError("Which section?")
     if not 0 <= i < n_old:
         raise ValueError("There's no such section.")
-    mapping, renamed = {k: k for k in range(n_old)}, {}
+    mapping, renamed, split = {k: k for k in range(n_old)}, {}, None
     if op == "rename":
         name = str(edit.get("name") or "").strip()
         if not name:
@@ -327,6 +327,23 @@ def edit_sections(folder: Path, edit: dict) -> dict:
         if gone["name"].strip().lower() != rows[i]["name"].strip().lower():
             renamed[gone["name"]] = rows[i]["name"]
         mapping = {k: (k if k <= i else k - 1) for k in range(n_old)}
+    elif op == "add":
+        # the audio is fixed, so a new section is carved out of the end of this one: it takes the last `bars` bars
+        name = str(edit.get("name") or "").strip()
+        try:
+            bars = int(float(edit.get("bars")))
+        except (TypeError, ValueError):
+            bars = 0
+        if not name:
+            raise ValueError("A section needs a name.")
+        end = rows[i + 1]["time"] if i + 1 < n_old else song_end(song)
+        at = end - bars * song.numerator
+        if bars < 1 or at < rows[i]["time"] + song.numerator - 1e-6:
+            raise ValueError(f"{rows[i]['name']} is too short to give {bars} bars to a new section; it has to keep at least one bar.")
+        split = {"name": rows[i]["name"], "new": name,
+                 "unique": sum(1 for r in rows if r["name"].strip().lower() == rows[i]["name"].strip().lower()) == 1}
+        rows.insert(i + 1, {"name": name, "time": round(at, 6)})
+        mapping = {k: (k if k <= i else k + 1) for k in range(n_old)}
     else:
         raise ValueError("Unknown edit.")
     if any(b["time"] <= a["time"] + 0.5 for a, b in zip(rows, rows[1:])):
@@ -341,7 +358,7 @@ def edit_sections(folder: Path, edit: dict) -> dict:
         cur["sections"] = {"base": base, "rows": rows}
     save_settings(folder, cur)
     off = 1 if is_count_in(source_sections(song)[0][0]) else 0       # source_sections counts the count-in
-    return {"map": {k + off: v + off for k, v in mapping.items()}, "renamed": renamed}
+    return {"map": {k + off: v + off for k, v in mapping.items()}, "renamed": renamed, "split": split}
 
 
 def _clip_ends(body: str) -> list:

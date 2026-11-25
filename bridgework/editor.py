@@ -246,6 +246,25 @@ def fix_section_references(song_folder: Path, res: dict) -> list:
                     w["audio"], changed = mapping[w["audio"]], True
             elif nm in renamed and str(w).strip().lower() == nm:
                 a["sequence"][n], changed = renamed[nm], True
+    split, extra = res.get("split"), []
+    if split:
+        # a section was split in two: an arrangement that plays it plays both halves, so the new one follows it
+        old = split["name"].strip().lower()
+        for a in cur.get("arrangements") or []:
+            seq, out = a.get("sequence") or [], []
+            for w in seq:
+                out.append(w)
+                if arrange.item_parts(w)[0].strip().lower() == old and split["unique"]:
+                    nxt = {"name": split["new"]}
+                    if isinstance(w, dict) and "fade" in w:      # a fade-out belongs at the end of the whole section
+                        nxt["fade"] = w.pop("fade")
+                    out.append(nxt if "fade" in nxt else split["new"])
+                    changed = True
+                elif arrange.item_parts(w)[0].strip().lower() == old and a["name"] not in extra:
+                    extra.append(a["name"])
+            if split["unique"]:
+                a["sequence"] = out
+        extra = [f"{n} (plays {split['name']} in more than one place; check each)" for n in extra]
     if changed:
         si.save_settings(song_folder, cur)
     if mapping:
@@ -258,7 +277,7 @@ def fix_section_references(song_folder: Path, res: dict) -> list:
         if moved:
             ct.save(song_folder, custom)
     song = si.read_multitracks(song_folder)
-    broken = []
+    broken = list(extra)
     for a in si.load_settings(song_folder).get("arrangements") or []:
         if a.get("sequence"):
             try:
@@ -2144,24 +2163,34 @@ async function secSave(body){if(secBusy)return;secBusy=true;draw();
   if(!r.ok)alert(j.error);else{S=j.song;
    if(body.op==="merge"&&refSel!=null)refSel=Math.min(body.i,S.sections.length-1);
    if(refZoom==="sec"&&refSecView>=S.sections.length)refSecView=Math.max(0,S.sections.length-1);
-   if(j.broken&&j.broken.length)alert("These arrangements no longer line up with the sections: "+j.broken.join(", ")+".\n\nOpen them in Arrangements and fix the blocks that name a section that was merged.")}}
+   if(j.broken&&j.broken.length)alert("These arrangements need a look after that change: "+j.broken.join(", ")+".\n\nOpen them in Arrangements and check the blocks that name a section that was merged or split.")}}
  catch(e){alert(e.message)}
  secBusy=false;draw()}
 function secReset(){if(confirm("Go back to the sections Bridgework found in the set? Your corrections to names, lengths and merges are dropped."))secSave({op:"reset",i:0})}
+let secNew={name:"",bars:null};
 function detectedEdit(i){const x=S.sections[i],n=S.numerator||4,last=i===S.sections.length-1,nxt=S.sections[i+1],dis=secBusy?{disabled:""}:{};
+ // a new section is carved from the end of this one (the audio is fixed), so it can take at most all but a bar of it
+ const maxNew=Math.max(1,Math.floor(x.bars)-1),newBars=Math.min(secNew.bars||Math.min(8,Math.floor(x.bars/2)||1),maxNew);
+ const addRow=$("div",{class:"arrtools secedit"},$("b",{text:"Add after "+x.name}),
+  $("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:150px",list:"secnames",value:secNew.name,placeholder:"e.g. Tag",...dis,"aria-label":"New section name",oninput:e=>{secNew.name=e.target.value}})),
+  $("label",{class:"lbl"},"Bars ",$("input",{class:"txt mbars",style:"width:64px",type:"number",min:"1",max:String(maxNew),value:String(newBars),...dis,"aria-label":"Bars in the new section",oninput:e=>{secNew.bars=+e.target.value}})),
+  $("button",{class:"primary",...dis,...(Math.floor(x.bars)>=2?{}:{disabled:""}),title:Math.floor(x.bars)>=2?"Takes the last bars of "+x.name+" as a new section":x.name+" is too short to split",
+   onclick:()=>{const nm=(secNew.name||"").trim(),b=Math.round(secNew.bars||newBars);if(!nm)return;const keep=nm;secNew={name:"",bars:null};secSave({op:"add",i,name:keep,bars:b})}},"+ Add section"),
+  $("span",{class:"lbl",text:"takes the last bars of "+x.name}));
  // lengthening a section moves the start of the next one; the next one gives up (or gets) those bars and keeps its end
  const can=d=>!last&&x.bars+d>=1&&(nxt.end-nxt.start)/n-d>=1;
  const step=d=>$("button",{title:last?"The last section ends where the song does":d>0?"One bar longer (the next section starts a bar later)":"One bar shorter (the next section starts a bar earlier)",...dis,...(can(d)?{}:{disabled:""}),
    onclick:()=>secSave({op:"resize",i,bars:x.bars+d})},d>0?"+ bar":"− bar");
  const num=$("input",{class:"txt mbars",style:"width:64px",type:"number",min:"1",max:"128",value:String(x.bars),"aria-label":"Bars in "+x.name,...dis,...(last?{disabled:""}:{}),
   onchange:e=>{const v=Math.round(+e.target.value),d=v-x.bars;if(v>=1&&can(d)&&d)secSave({op:"resize",i,bars:v});else e.target.value=x.bars}});
- return $("div",{class:"arrtools secedit"},$("b",{text:x.name}),
+ const editRow=$("div",{class:"arrtools secedit"},$("b",{text:x.name}),
   $("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:150px",list:"secnames",value:x.name,...dis,"aria-label":"Section name",
    onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=x.name;return}if(v!==x.name)secSave({op:"rename",i,name:v})}})),
   $("label",{class:"lbl"},"Bars ",step(-1),num,step(1)),
   $("button",{title:last?"There's no section after the last one":"Make "+x.name+" and "+nxt.name+" one section, named "+x.name,...dis,...(last?{disabled:""}:{}),
    onclick:()=>{if(confirm("Merge "+x.name+" and "+nxt.name+" into one section called "+x.name+"?\n\nArrangements that name "+nxt.name+" will use "+x.name+" instead."))secSave({op:"merge",i})}},"Merge with next"),
-  S.sections_edited?$("span",{class:"arrright"},$("button",{onclick:secReset,...dis,title:"Go back to the sections Bridgework found in the set"},"Reset to detected")):"")}
+  S.sections_edited?$("span",{class:"arrright"},$("button",{onclick:secReset,...dis,title:"Go back to the sections Bridgework found in the set"},"Reset to detected")):"");
+ return $("div",{},editRow,addRow)}
 const SEC_NAMES=["Intro","Verse","Verse 1","Verse 2","Pre-Chorus","Chorus","Bridge","Tag","Interlude","Instrumental","Ending"];
 function playSection(i){const x=S.sections[i];if(!x)return;
  if(solo==="ref"&&soloSec===i&&(soloPlay||soloLoad)){stopSolo();solo=null;soloSec=null;updateSoloButtons();return}
@@ -2197,6 +2226,7 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
   card.append($("div",{class:"arrtools secedit"},$("b",{text:x.name}),
    $("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:150px",list:"secnames",value:x.name,...dis,"aria-label":"Section name",onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=x.name;return}madeApply(F=>{F.sections[i].name=v})}})),
    $("label",{class:"lbl"},"Bars ",step(-1),num,step(1)),
+   ...madeFades(x,i,dis),
    $("button",{title:"Move earlier",...dis,...(i?{}:{disabled:""}),onclick:()=>{refSel=i-1;madeApply(F=>{F.sections.splice(i-1,0,F.sections.splice(i,1)[0])})}},"←"),
    $("button",{title:"Move later",...dis,...(i<E.sections.length-1?{}:{disabled:""}),onclick:()=>{refSel=i+1;madeApply(F=>{F.sections.splice(i+1,0,F.sections.splice(i,1)[0])})}},"→"),
    $("button",{title:"Copy it in after itself",...dis,onclick:()=>{refSel=i+1;madeApply(F=>{F.sections.splice(i+1,0,{...F.sections[i]})})}},"Copy"),
@@ -2355,6 +2385,13 @@ async function madeApply(fn,sel){if(madeBusy)return;const E=JSON.parse(JSON.stri
 function madeMoveSel(at){const l=selList();if(!l.length)return;const to=at-l.filter(i=>i<at).length;
  madeApply(E=>{const items=l.map(i=>E.sections[i]);for(let k=l.length-1;k>=0;k--)E.sections.splice(l[k],1);E.sections.splice(to,0,...items)},l.map((_,k)=>to+k))}
 function madeDel(i){if(S.made.sections.length<2)return;setSel([]);madeApply(E=>{E.sections.splice(i,1)},[])}
+// per-section fades of a song without tracks (they act on the reference and custom tracks, never the Click or Guide)
+function madeFades(x,idx,dis){return [["Fade in","fadein",[[1,"1 bar"],[2,"2 bars"],["all","Whole"],["pre","Pre-fade","Start a bar early with what was recorded before this section, fading in, so it's full on the downbeat"]],
+      "Fade the reference and custom tracks in at the start of this section (Click and Guide never fade). Click a lit choice again to remove it."],
+     ["Fade out","fade",[[1,"1 bar"],[2,"2 bars"],["all","Whole"]],
+      "Fade the reference and custom tracks out at the end of this section (Click and Guide never fade). A faded last section ends silent. Click a lit choice again to remove it."]]
+     .map(([label,key,opts,tip])=>$("span",{class:"lbl fadeset",title:tip},label+" ",...opts.map(([v,t,tt])=>{const f=x[key]||null;
+       return $("button",{class:f===v?"on":"","aria-pressed":f===v?"true":"false",title:tt||"",...dis,onclick:()=>madeApply(F=>{if(f===v)delete F.sections[idx][key];else F.sections[idx][key]=v},[idx])},t)})))}
 function madeTools(l){const E=S.made,one=l.length===1?l[0]:null,x=one!=null?E.sections[one]:null,dis=madeBusy?{disabled:""}:{};
  const num=(lbl,v,min,max,f,w)=>$("label",{class:"lbl",style:"white-space:nowrap"},lbl+" ",$("input",{class:"txt mbars",style:"width:64px",type:"number",min:String(min),max:String(max),step:lbl==="BPM"?"0.5":"1",value:String(v),...dis,
   onchange:e=>{const n=+e.target.value;if(!(n>=min&&n<=max)){e.target.value=String(v);return}f(n)}}),w||"");
@@ -2379,12 +2416,7 @@ function madeTools(l){const E=S.made,one=l.length===1?l[0]:null,x=one!=null?E.se
    one==null?null:$("div",{class:"arrtools"},$("b",{text:x.name}),
     $("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:130px",value:x.name,...dis,"aria-label":"Section name",onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=x.name;return}madeApply(F=>{F.sections[one].name=v},[one])}})),
     num("Bars",x.bars,1,128,n=>madeApply(F=>{F.sections[one].bars=Math.round(n)},[one])),
-    ...[["Fade in","fadein",[[1,"1 bar"],[2,"2 bars"],["all","Whole"],["pre","Pre-fade","Start a bar early with what was recorded before this section, fading in, so it's full on the downbeat"]],
-      "Fade the reference and custom tracks in at the start of this section (Click and Guide never fade). Click a lit choice again to remove it."],
-     ["Fade out","fade",[[1,"1 bar"],[2,"2 bars"],["all","Whole"]],
-      "Fade the reference and custom tracks out at the end of this section (Click and Guide never fade). A faded last section ends silent. Click a lit choice again to remove it."]]
-     .map(([label,key,opts,tip])=>$("span",{class:"lbl fadeset",title:tip},label+" ",...opts.map(([v,t,tt])=>{const f=x[key]||null;
-       return $("button",{class:f===v?"on":"","aria-pressed":f===v?"true":"false",title:tt||"",...dis,onclick:()=>madeApply(F=>{if(f===v)delete F.sections[one][key];else F.sections[one][key]=v},[one])},t)}))),
+    ...madeFades(x,one,dis),
     $("button",{title:"Move earlier",...dis,...(one?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(one-1,0,F.sections.splice(one,1)[0])},[one-1])},"←"),
     $("button",{title:"Move later",...dis,...(one<E.sections.length-1?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(one+1,0,F.sections.splice(one,1)[0])},[one+1])},"→"),
     $("button",{title:"Copy it in after itself",...dis,onclick:()=>madeApply(F=>{F.sections.splice(one+1,0,{...F.sections[one]})},[one+1])},"Copy"),
