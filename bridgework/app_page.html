@@ -172,7 +172,7 @@ iframe#ed{flex:1;width:100%;border:0;background:#121417}
 .svbody{flex:1;min-height:0;display:flex;overflow:auto}
 .svrail{width:280px;flex:none;padding:20px 8px 20px 24px}
 .svmain{flex:1;min-width:0;padding:20px 24px 24px 12px;display:flex;flex-direction:column;gap:16px}
-.insphead .btn{margin-left:auto}.leftout{border-top:1px solid #2c3038;padding:10px 14px 12px;display:flex;flex-direction:column;gap:6px}.lorow{display:flex;align-items:center;gap:8px}.lorow .lot{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8b93a1;text-decoration:line-through}.rail{list-style:none;margin:0;padding:6px;display:flex;flex-direction:column;gap:2px}
+.insphead .btn{margin-left:auto}.leftout{border-top:1px solid #2c3038;padding:10px 14px 12px;display:flex;flex-direction:column;gap:6px}.lorow{display:flex;align-items:center;gap:8px}.lorow .lot{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8b93a1;text-decoration:line-through}.dropto{outline:2px dashed var(--accent,#f4a340);outline-offset:-2px}.railhead.on{color:var(--text)}.rail li[draggable=true]{cursor:grab}.rail{list-style:none;margin:0;padding:6px;display:flex;flex-direction:column;gap:2px}
 .railrow{width:100%;display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;padding:8px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--text)}
 .railrow:hover{background:#22262d}
 .railrow.on{border-color:#4C7FB5;background:#1F2A36}
@@ -705,7 +705,7 @@ async function loadSaved(){if(SV.savedBusy)return;SV.savedBusy=true;
  try{SV.saved=(await api("/api/services")).services}catch(e){SV.saved=SV.saved||[]}SV.savedBusy=false;
  if(view==="library"||view==="services")render()}
 // a saved service opens from the Drive; Planning Center is only asked for a plan that hasn't been saved yet
-async function loadPlan(){if(!SV.st||!SV.plan)return;store("tb.app.st",SV.st);store("tb.app.plan",SV.plan);SV.loading=true;SV.P=null;SV.result=null;SV.sel=null;SV.closed=ALLFOLDED();render();
+async function loadPlan(){if(!SV.plan||(!SV.st&&!/^local-/.test(SV.plan)))return;store("tb.app.st",SV.st);store("tb.app.plan",SV.plan);SV.loading=true;SV.P=null;SV.result=null;SV.sel=null;SV.closed=ALLFOLDED();render();
  try{SV.P=await api(planUrl());SV.err=""}catch(e){SV.err=e.message}SV.loading=false;render()}
 // read Planning Center again, keeping the page as it is
 async function refreshLive(){if(!SV.plan||SV.refreshing)return;SV.refreshing=true;render();
@@ -797,7 +797,7 @@ function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.pl
  bar.append(h("button",{class:"planbtn svpopbtn","aria-expanded":SV.pickerOpen?"true":"false",onclick:()=>{const o=!SV.pickerOpen;svClose();SV.pickerOpen=o;if(o){SV.folder=t?t.folder:"";loadSaved()}render()}},
   svg(ICON.folder,16),t&&t.folder?h("span",{class:"dim",text:t.folder}):"",t&&t.folder?h("span",{class:"faint",text:"›"}):"",h("span",{class:"dim",text:tn||"Open a service"}),
   p?h("span",{class:"faint",text:"›"}):"",p?h("strong",{text:p.dates}):"",h("span",{class:"dim",text:"▾"})));
- bar.append(refreshBtn());
+ if(!(P&&P.local))bar.append(refreshBtn());
  bar.append(h("div",{class:"grow"}));
  if(SV.P)bar.append(h("span",{class:"savedpill"+(SV.saving?" busy":SV.P.state&&SV.P.state.saved_at?"":" none"),title:SV.P.folder?"Services / "+SV.P.folder+" / service.json":""},SV.saving?"":svg('<path d="M5 12l5 5L20 7"/>',14),savedLabel(SV.P)));
  const ex=h("div",{class:"svrel"},h("button",{class:"btn svpopbtn","aria-expanded":SV.exportOpen?"true":"false",onclick:()=>{const o=!SV.exportOpen;svClose();SV.exportOpen=o;render()}},"Export ▾"));
@@ -835,7 +835,18 @@ function planPicker(){
    h("span",{class:"dim",style:"font-size:12px",text:tag(x)+(x.saved_by?" · "+x.saved_by:"")})))):h("div",{class:"dim",style:"padding:6px 8px",text:SV.saved==null?"Looking in the Services folder…":"Nothing saved yet. Choose a plan from Planning Center below."});
  const head=h("div",{class:"label",style:"padding:6px 8px 0",text:"Saved services"});
  const pcPart=SV.types==null?h("div",{style:"padding:8px"},SV.fetching?h("span",{class:"dim",text:sea("Looking for plans in Planning Center…","plans")}):h("button",{class:"btn",onclick:()=>loadPlans()},"Choose a plan from Planning Center")):planColumns();
- return h("section",{class:"svpop picker2 stack","aria-label":"Open a service"},head,cards,pcPart)}
+ const nf=SV.newForm=SV.newForm||{name:"",date:new Date().toISOString().slice(0,10),type:""};
+ const mk=SV.newOpen?h("form",{class:"stack",style:"padding:8px;gap:6px",onsubmit:e=>{e.preventDefault();newService()}},
+   h("div",{class:"label",text:"New service from scratch"}),
+   h("input",{class:"in",placeholder:"Name (e.g. Easter)","aria-label":"Service name",value:nf.name,oninput:e=>nf.name=e.target.value}),
+   h("div",{class:"optrow"},h("input",{class:"in",type:"date","aria-label":"Date",value:nf.date,oninput:e=>nf.date=e.target.value}),
+    h("input",{class:"in",placeholder:"Folder (Custom)","aria-label":"Service folder",value:nf.type,oninput:e=>nf.type=e.target.value})),
+   h("div",{class:"optrow"},h("button",{class:"btn primary",type:"submit"},"Create"),h("button",{class:"btn",type:"button",onclick:()=>{SV.newOpen=false;render()}},"Cancel"))):
+  h("div",{style:"padding:6px 8px"},h("button",{class:"btn small",onclick:()=>{SV.newOpen=true;render()}},"+ New service from scratch"));
+ return h("section",{class:"svpop picker2 stack","aria-label":"Open a service"},head,cards,mk,pcPart)}
+async function newService(){const f=SV.newForm||{};
+ try{const r=await api("/api/service/new",{name:f.name,date:f.date,type:f.type});SV.newOpen=false;SV.newForm=null;
+  SV.st="";SV.plan=r.plan_id;SV.folder="";svClose();loadSaved();loadPlan()}catch(e){toast(e.message,true)}}
 function planColumns(){const types=SV.types||[];
  if(SV.signedOut)return h("div",{class:"popnote",style:"padding:8px"},"Planning Center isn't signed in on this Mac. ",h("button",{class:"btn small",onclick:()=>{svClose();go("settings","profile")}},"Sign in"));
  if(SV.err&&!types.length)return h("div",{class:"errbox",style:"margin:8px",text:SV.err});
@@ -849,15 +860,28 @@ const folders=[...new Set(types.map(t=>t.folder))].sort((a,b)=>a===""?1:b===""?-
   col("Service types",...inF.map(t=>item(t.id===st,t.name,t.plans[0]?t.plans[0].dates:"",()=>{SV.pickType=t.id;render()}))),
   col("Upcoming plans",...(T&&T.plans.length?T.plans.map(p=>item(T.id===SV.st&&p.id===SV.plan,p.dates+(p.title?" · "+p.title:""),"",()=>{SV.st=T.id;SV.plan=p.id;SV.folder=T.folder;SV.pickType=null;svClose();if(SV.addOpen)createService(T.id,p.id,p.dates);else loadPlan()})):[h("div",{class:"dim",style:"padding:8px",text:sea("No upcoming plans","empty")})])))}
 
+// a service made here owns its item list (service.json plan_items): add, rename, delete and drag them around
+function planEdit(fn){svEdit(S=>{S.plan_items=S.plan_items||[];fn(S.plan_items);S.plan_items.forEach((x,n)=>x.position=n+1)},true)}
+function addItem(){const id="n"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),P=SV.P;
+ const sel=SV.sel&&/^r\d+$/.test(SV.sel)?P.items[+SV.sel.slice(1)]:null;
+ planEdit(L=>{const at=sel?L.findIndex(x=>String(x.id)===String(sel.id))+1:L.length;L.splice(at||L.length,0,{id,position:0,kind:"item",title:"New item",length:0})});
+ SV.newId=id}
+function moveItem(from,to){if(!from||!to||String(from)===String(to))return;
+ planEdit(L=>{const a=L.findIndex(x=>String(x.id)===String(from)),b=L.findIndex(x=>String(x.id)===String(to));if(a<0||b<0)return;
+  const [it]=L.splice(a,1);L.splice(b,0,it)})}
+function dragRow(el,r){if(!SV.P||!SV.P.local)return el;el.draggable=true;
+ el.ondragstart=e=>{SV.drag=String(r.id);e.dataTransfer.effectAllowed="move";try{e.dataTransfer.setData("text/plain",String(r.id))}catch(x){}};
+ el.ondragover=e=>{if(SV.drag){e.preventDefault();el.classList.add("dropto")}};el.ondragleave=()=>el.classList.remove("dropto");
+ el.ondrop=e=>{e.preventDefault();el.classList.remove("dropto");const f=SV.drag;SV.drag=null;moveItem(f,r.id)};el.ondragend=()=>{SV.drag=null};return el}
 function serviceRail(P){const ol=h("ol",{class:"rail"});
- P.items.forEach((r,i)=>{if(r.kind==="header"){ol.append(h("li",{class:"railhead",text:r.title}));return}
+ P.items.forEach((r,i)=>{if(r.kind==="header"){const hon=SV.sel==="r"+i;ol.append(dragRow(h("li",{class:"railhead"+(hon?" on":""),role:"button",tabindex:"0",style:"cursor:pointer",onclick:()=>{SV.sel="r"+i;render()},text:r.title}),r));return}
   const s=svStateRow(r),on=SV.sel==="r"+i;
-  ol.append(h("li",{},h("button",{class:"railrow"+(on?" on":""),"aria-current":on?"true":null,onclick:()=>{SV.sel="r"+i;render()}},
+  ol.append(dragRow(h("li",{},h("button",{class:"railrow"+(on?" on":""),"aria-current":on?"true":null,onclick:()=>{SV.sel="r"+i;render()}},
    h("span",{class:"ri "+s.cls,text:s.icon}),
    h("span",{class:"rt"},h("span",{class:"t1",text:r.title}),h("span",{class:"t2",text:r.song?[arrLabel(r.song_name||r.title,r.arrangement),r.key].filter(Boolean).join(" · "):(ITEM_TYPE[r.type]||ITEM_TYPE.other).label})),
-   h("span",{class:"mono rl",text:svLength(r)}))))});
+   h("span",{class:"mono rl",text:svLength(r)}))),r))});
  return h("aside",{class:"svrail","aria-label":"Service order"},h("section",{class:"card"},
-  h("div",{class:"cardhead"},h("h3",{text:"Service order"}),h("span",{class:"dim",style:"font-size:12px",text:P.items.filter(r=>r.kind!=="header").length+" items · "+P.items.filter(r=>r.song).length+" songs"})),ol,
+  h("div",{class:"cardhead"},h("h3",{text:"Service order"}),P.local?h("button",{class:"btn small",onclick:addItem,title:"Add an item after the selected one"},"+ Add item"):"",h("span",{class:"dim",style:"font-size:12px",text:P.items.filter(r=>r.kind!=="header").length+" items · "+P.items.filter(r=>r.song).length+" songs"})),ol,
   P.items.some(r=>r.song&&!r.seconds&&r.length)?h("div",{class:"note",style:"padding:0 14px 12px",text:"* length from Planning Center until the song is in the library"}):"",
   (P.left_out||[]).length?h("div",{class:"leftout"},h("div",{class:"label",text:"Left out of the Live set ("+P.left_out.length+")"}),
    ...P.left_out.map(x=>h("div",{class:"lorow"},h("span",{class:"lot",text:x.title,title:x.title}),
@@ -908,7 +932,7 @@ function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-
   T.length?(()=>{const all=T.every(x=>x.pad);return h("button",{class:"btn small"+(all?" on":""),"aria-pressed":all?"true":"false",title:all?"Click to remove every pad":"Add a pad to each transition that has none",
    onclick:()=>svEdit(s=>T.forEach(x=>{const t=s.transitions[x.key]=s.transitions[x.key]||{};if(all){if(x.isOp)t.pad=false;else delete t.pad;if(!Object.keys(t).length)delete s.transitions[x.key]}else if(!x.pad)t.pad=newPad(x)}),true)},"Pad every transition")})():""));
  const b=h("div",{class:"cardbody",style:"overflow-x:auto"});c.append(b);const pv=P.preview;
- if(!pv){b.append(h("div",{class:"dim",text:P.missing?"The preview shows once every song is in the library.":"No songs in this plan."}));return c}
+ if(!pv){b.append(h("div",{class:"dim",text:P.missing?"The preview shows once every song is in the library.":P.local?"Add items under Service order, then link a Library song to each song item. Drag items here or there to reorder them.":"No songs in this plan."}));return c}
  if(pv.error){b.append(h("div",{class:"errbox",text:"Couldn't lay out the service: "+pv.error}));return c}
  const segs=pv.segments||[];let k=0;segs.forEach(s=>{if(s.kind==="song")s.col=SONGCOL[k++%SONGCOL.length]});
  const R=s=>P.items[s.row];
@@ -929,7 +953,7 @@ function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-
   lanes.append(h("div",{class:"lane"},nm,h("div",{class:"lcells"+(o.tall?" tall":"")},...cells)))};
  const folder=(id,name,segFn)=>{const open=!SV.closed[id];lane(name,row(segFn||(s=>div(W(s),"","","fold")),t=>div(GW(t.a,t.i),"","","fold")),{toggle:()=>{SV.closed[id]=open;render()},open});return open};
  const songCell=(s,label,cls,style)=>s.kind==="song"?btn(W(s),"r"+s.row,label,cls,style,R(s).title):div(W(s),"");
- lane("Locators",row(s=>{const r=R(s),key=keyOf(r);return btn(W(s),"r"+s.row,r.title+(key?" · "+key:""),s.kind==="song"?"song":"item",s.kind==="song"?"background:"+s.col[0]+";color:"+s.col[1]:"",r.title+(key?" in "+key:""))},
+ lane("Locators",row(s=>{const r=R(s),key=keyOf(r);return dragRow(btn(W(s),"r"+s.row,r.title+(key?" · "+key:""),s.kind==="song"?"song":"item",s.kind==="song"?"background:"+s.col[0]+";color:"+s.col[1]:"",r.title+(key?" in "+key:"")+(P.local?" · drag to move":"")),r)},
   (t,w)=>{const paused=t.a.stop!=null;return btn(w,"t"+t.key,paused?"■":"→",paused?"stop":"gap arrow",paused?"":"",tTitle(t)+(paused?" · pauses here":" · plays straight through"))}),{head:true});
  lane("Tempo (BPM)",row(s=>songCell(s,fmtBpm(s.bpm)+(R(s).bpm_override?" *":""),"tempo"),(t,w)=>btn(w,"t"+t.key,t.b&&t.b.kind==="song"?"→":"","tcell","",tTitle(t))));
  if(folder("prod","Production")){
@@ -973,7 +997,7 @@ function attachBox(r){const box=h("div",{class:"padbox"}),songs=((L&&L.songs)||[
   ...songs.map(x=>h("option",{value:x.folder,selected:guess&&guess.folder===x.folder?"":null,text:x.title+(x.version?" ("+x.version+")":"")+" · "+(x.key||"?")+(x.bpm?" · "+fmtBpm(x.bpm)+" BPM":"")+(x.made?" · custom":"")})));
  const attach=f=>svEdit(S=>{S.attached=Object.assign({},S.attached,{[r.id]:f});delete (S.item_pads||{})[r.id]},true);
  box.append(h("div",{class:"optrow"},h("span",{style:"font-weight:600",text:"Song"}),h("div",{class:"grow"}),
-   h("span",{class:"note",text:"Not tagged as a song in Planning Center"})),
+   h("span",{class:"note",text:SV.P&&SV.P.local?"Link a song from the Library":"Not tagged as a song in Planning Center"})),
   h("div",{class:"optrow"},sel,h("button",{class:"btn small primary",onclick:()=>{if(sel.value)attach(sel.value)}},"Attach song"),
    h("button",{class:"btn small",title:"Make a song without tracks for this item and attach it",onclick:()=>madeDialog({title:r.title,bpm:r.bpm||"",key:r.key||"",sequence:[]},x=>attach(x.folder))},"Build a new one…")),
   h("div",{class:"note",text:"The item then plays as a song: its pad, key, tempo and arrangement are set here like any song's."}));return box}
@@ -1075,7 +1099,9 @@ function trigPanel(P,names,c){const segs=((P.preview&&P.preview.segments)||[]).f
    anyOff?h("button",{class:"btn small",onclick:()=>setTrigOff(names,r.id,secs.map(x=>x.key),true)},"All on"):h("span",{})))})}
 
 // take an item out of this service's Live set without touching Planning Center; it stays listed under "Left out" to put back
-function leaveOutBtn(r,i){return h("button",{class:"btn small danger",title:"Not in the Live set. It stays in the list under Left out, and a Planning Center refresh won't bring it back",
+function leaveOutBtn(r,i){if(SV.P&&SV.P.local)return h("button",{class:"btn small danger",title:"Remove this item from the service",
+  onclick:()=>{if(SV.sel==="r"+i)SV.sel="";planEdit(L=>{const k=L.findIndex(x=>String(x.id)===String(r.id));if(k>=0)L.splice(k,1)})}},"Delete item");
+ return h("button",{class:"btn small danger",title:"Not in the Live set. It stays in the list under Left out, and a Planning Center refresh won't bring it back",
  onclick:()=>svEdit(S=>{S.left_out=[...new Set([...(S.left_out||[]).map(String),String(r.id)])];if(SV.sel==="r"+i)SV.sel=""},true)},"Leave out of the Live set")}
 // item types: what an item is decides what its panel shows. Guessed from Planning Center and the title until the service says
 const ITEM_TYPE={song:{label:"Song",live:r=>"A song from the Library once one is attached"},
@@ -1085,6 +1111,14 @@ const ITEM_TYPE={song:{label:"Song",live:r=>"A song from the Library once one is
  placeholder:{label:"Placeholder",live:r=>"Locator, 4 bars, then a pause"},
  header:{label:"Header",live:r=>"No locator"},
  other:{label:"Item",live:r=>"Locator, 4 bars, then a pause"}};
+const parseLen=t=>{const m=String(t).trim().match(/^(\d+):(\d{1,2})$/);return m?+m[1]*60+ +m[2]:/^\d+$/.test(String(t).trim())?+t*60:null};
+function localBox(r){const T=h("input",{class:"in",value:r.title,"aria-label":"Item title",style:"min-width:260px",
+  onchange:e=>{const v=e.target.value.trim()||"Untitled";planEdit(L=>{const x=L.find(y=>String(y.id)===String(r.id));if(x)x.title=v})}});
+ const Ln=h("input",{class:"in mono",value:r.length?fmtLen(r.length):"",placeholder:"m:ss","aria-label":"Item length",style:"width:90px",
+  onchange:e=>{const v=parseLen(e.target.value);if(v==null){e.target.value=r.length?fmtLen(r.length):"";return}planEdit(L=>{const x=L.find(y=>String(y.id)===String(r.id));if(x)x.length=v})}});
+ if(SV.newId===String(r.id)){SV.newId=null;setTimeout(()=>{T.focus();T.select()},0)}
+ const f=(l,...v)=>h("div",{class:"ifield"},h("span",{class:"label",text:l}),...v);
+ return h("div",{class:"igrid"},f("Title",T),f("Length",Ln,h("span",{class:"note",text:"minutes:seconds"})))}
 function typeBox(r){const T=r.type||"other";
  const sel=h("select",{class:"in",style:"align-self:flex-start;min-width:220px","aria-label":"Item type",onchange:e=>{const v=e.target.value;svEdit(S=>{
    S.item_types=S.item_types||{};
@@ -1096,7 +1130,9 @@ function typeBox(r){const T=r.type||"other";
   ...Object.keys(ITEM_TYPE).map(k=>h("option",{value:k,text:ITEM_TYPE[k].label,selected:!r.type_guessed&&T===k?true:null})));
  const field=(label,...v)=>h("div",{class:"ifield"},h("span",{class:"label",text:label}),...v);
  return h("div",{class:"igrid"},field("Type",sel,h("span",{class:"note",text:r.type_guessed?"Worked out from Planning Center and the title. Pick one to be sure.":"Chosen for this service."})))}
-function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"insp-h"});const sel=SV.sel||"";
+function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"insp-h"});
+ if(SV.newId){const k=P.items.findIndex(x=>String(x.id)===SV.newId);if(k>=0)SV.sel="r"+k}   // an item just added is the one to fill in
+ const sel=SV.sel||"";
  const head=(kind,title,badge,bcls)=>h("div",{class:"insphead"},h("span",{class:"kind",text:kind}),h("h3",{id:"insp-h",text:title}),badge?h("span",{class:"pill "+(bcls||""),text:badge}):"");
  const field=(label,...v)=>h("div",{class:"ifield"},h("span",{class:"label",text:label}),...v);
  const stepper=(label,sub,val,dec,inc,decOff)=>h("div",{class:"stepper",role:"group","aria-label":label},h("span",{class:"slabel"},label,sub?h("small",{text:sub}):""),
@@ -1169,7 +1205,8 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  if(!r.song){const T=r.type||"other",TI=ITEM_TYPE[T]||ITEM_TYPE.other,pl=h("span",{class:"mono big",text:r.length?fmtLen(r.length):"—"});
   c.append(head(TI.label,r.title,r.type_guessed?"Guessed":"","amberp"));
   c.append(typeBox(r));
-  c.append(h("div",{class:"igrid"},field("In Planning Center",pl,h("span",{class:"note",text:"Item length"})),
+  if(P.local)c.append(localBox(r));
+  c.append(h("div",{class:"igrid"},field(P.local?"Length":"In Planning Center",pl,h("span",{class:"note",text:"Item length"})),
    field("In the Live set",h("span",{class:"big",text:TI.live(r)}),h("span",{class:"note",text:T==="header"?"The set pauses before the next song":seg?"Bar "+fmtBpm(seg.start):""}))));
   if(T==="song")c.append(h("div",{class:"note",text:"Pick the Library song for this item. Until you do, it's a locator and a pause, like any other item."}),attachBox(r));
   if(T==="placeholder")c.append(h("div",{class:"note",text:"A reminder for something that isn't ready. It's a locator and a pause in the Live set; change its type, or attach a song, when the real thing exists."}),attachBox(r));
@@ -1185,8 +1222,8 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  const shead=head("Song",r.title,r.folder?(edited?"Changed here":""):r.versions?"Pick a version":"Not in the library",r.folder?"bluep":"amberp");
  if(r.folder)shead.append(h("button",{class:"btn small",title:"Open this song in the Song editor",onclick:()=>openEditor(r.folder)},"Open in Song editor"));
  c.append(shead);
- if(r.attached)c.append(h("div",{class:"note"},"Planning Center doesn't tag this item as a song, so this service attached "+(r.song_name||"a song")+" from the Library to it. ",
-  h("button",{class:"linkb",onclick:()=>svEdit(S=>{delete (S.attached||{})[r.id];if(S.attached&&!Object.keys(S.attached).length)delete S.attached;delete (S.item_pads||{})[r.id]},true)},"Detach it")));
+ if(r.attached)c.append(h("div",{class:"note"},(P.local?"This item is linked to ":"Planning Center doesn't tag this item as a song, so this service attached ")+(r.song_name||"a song")+(P.local?" from the Library. ":" from the Library to it. "),
+  h("button",{class:"linkb",onclick:()=>svEdit(S=>{delete (S.attached||{})[r.id];if(S.attached&&!Object.keys(S.attached).length)delete S.attached;delete (S.item_pads||{})[r.id]},true)},(P.local?"Unlink it":"Detach it"))));
  c.append(itemPadBox(P,i,r,seg,stepper,steps));
  // several versions of this song in the library: this service picks one (kept for this service only)
  if(r.versions){const cur=s.folder&&r.versions.some(v=>v.folder===s.folder)?s.folder:r.folder||"";

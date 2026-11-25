@@ -1780,3 +1780,24 @@ def test_item_types_are_guessed_and_the_service_can_override_them():
     assert app.item_type(mk(4, "item", "Transition to message"), st) == ("other", False)
     out = app.apply_types([mk(8, "item", "Welcome"), mk(9, "item", "Offering")], st)
     assert [i.kind for i in out] == ["header", "item"]
+
+
+def test_a_service_made_from_scratch_never_asks_planning_center_and_keeps_its_own_items(tmp_path):
+    from bridgework import app, shared
+    (tmp_path / "Library").mkdir()
+    (tmp_path / "Services").mkdir()
+    made = app.create_local_service(tmp_path, "Easter", "2026-11-29", "")
+    pid = made["plan_id"]
+    assert pid.startswith("local-") and made["folder"].startswith("Custom/")
+    again = app.create_local_service(tmp_path, "Easter", "2026-11-29", "")       # same name and day: its own folder
+    assert again["folder"] != made["folder"]
+    p = app.plan_payload(tmp_path, "", pid)         # no Planning Center client is made for it
+    assert p["local"] is True and p["items"] == [] and p["plan"]["id"] == pid
+    folder = tmp_path / "Services" / made["folder"]
+    state = app.load_state(folder)
+    state["plan_items"] = [{"id": "a", "position": 1, "kind": "item", "title": "Welcome", "length": 90},
+                           {"id": "b", "position": 2, "kind": "item", "title": "Offering", "length": 0}]
+    app.save_state(tmp_path, made["folder"], state, shared.revision(folder / "service.json"))
+    p = app.plan_payload(tmp_path, "", pid)
+    assert [r["title"] for r in p["items"]] == ["Welcome", "Offering"] and p["items"][0]["length"] == 90
+    assert {s["plan_id"] for s in app.saved_services(tmp_path)} == {pid, again["plan_id"]}
