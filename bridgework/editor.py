@@ -1001,7 +1001,7 @@ main{flex:1;overflow:auto;padding:20px 28px 60px;max-width:1500px;margin:0 auto}
 .tabs span{padding:8px 12px;color:var(--dim);font-size:13px;border-bottom:2px solid transparent;cursor:pointer}.tabs span:hover{color:var(--text)}
 .tabs span.on{color:var(--text);border-bottom-color:var(--accent)}
 .menu{position:relative}.menu .items{display:none;position:absolute;right:0;top:calc(100% + 6px);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:5px;z-index:5;min-width:260px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
-.menu .items.rules{min-width:380px;padding:10px}.menu .items.rules .rule{display:flex;gap:8px;align-items:center;padding:5px 2px;white-space:normal}.tile{user-select:none}.selbar{display:inline-flex;gap:6px;align-items:center}.secplay2.going{background:var(--accent,#3b82f6);color:#fff}.menu.open .items{display:block}.menu .items button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px}
+.menu .items.rules{min-width:380px;padding:10px}.menu .items.rules .rule{display:flex;gap:8px;align-items:center;padding:5px 2px;white-space:normal}.tile{user-select:none}.warn2{display:flex;gap:10px;align-items:center;margin:8px 0;padding:8px 12px;border:1px solid #6b5420;background:#2a2312;border-radius:8px;color:#e6c98a}.selbar{display:inline-flex;gap:6px;align-items:center}.secplay2.going{background:var(--accent,#3b82f6);color:#fff}.menu.open .items{display:block}.menu .items button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px}
 .menu .items button:hover{background:#30353b}
 .pcpanel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:16px}
 .pcpanel .arr{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
@@ -1291,14 +1291,16 @@ function editorRow(b,i){const sl=b.slides[ver];
  const ta=$("textarea",{"data-b":b.name,"data-i":i,rows:1,value:sl[i],spellcheck:"false"});
  const fit=()=>{ta.style.height="auto";ta.style.height=ta.scrollHeight+"px"};requestAnimationFrame(fit);
  ta.onfocus=()=>editing(b.name,i);ta.onblur=()=>document.querySelectorAll(".tile.editing").forEach(t=>t.classList.remove("editing"));
- ta.oninput=()=>{fit();sl[i]=ta.value;mark();
+ ta.oninput=()=>{fit();const before=ver==="1 Line"?sl.slice():null;sl[i]=ta.value;
+  if(before){const t2=regroup2(b,before,sl,sl.map((_,k)=>k));if(t2){b.slides["2 Line"]=t2.slides;if(Object.keys(t2.moves).length)two[b.name]=t2.moves;else delete two[b.name]}}   // 2 Line follows what's typed
+  mark();
   document.querySelectorAll(`.tile[data-b="${CSS.escape(b.name)}"][data-i="${i}"] .txt`).forEach(o=>o.textContent=ruleText(ta.value))};
  ta.onkeydown=e=>{
   if(e.key==="Enter"&&e.altKey){e.preventDefault();const p=ta.selectionStart,a=ta.value.slice(0,p).replace(/\s+$/,""),c=ta.value.slice(p).replace(/^\s+/,"");
-   sl.splice(i,1,a,c);mark();draw();focusTile(b.name,i+1,0);return}
+   const idx=k=>k,o0=sl.map((_,k)=>k);editSlides(b,[...sl.slice(0,i),a,c,...sl.slice(i+1)],[...o0.slice(0,i),i,-1,...o0.slice(i+1)],[...o0.slice(0,i),i,i,...o0.slice(i+1)]);storeTaps();mark();draw();focusTile(b.name,i+1,0);return}
   if(e.key==="Backspace"&&ta.selectionStart===0&&ta.selectionEnd===0&&i>0){e.preventDefault();const prev=sl[i-1],cur=sl[i];
-   const joined=cur?(prev?prev+sep()+cur:cur):prev;sl.splice(i-1,2,joined);mark();draw();focusTile(b.name,i-1,cur&&prev?prev.length+1:prev.length);return}
-  if(e.key==="Backspace"&&i===0&&!ta.value&&sl.length>1){e.preventDefault();sl.splice(0,1);mark();draw();focusTile(b.name,0,0);return}
+   const joined=cur?(prev?prev+sep()+cur:cur):prev,o0=sl.map((_,k)=>k);editSlides(b,[...sl.slice(0,i-1),joined,...sl.slice(i+1)],[...o0.slice(0,i-1),i-1,...o0.slice(i+1)]);storeTaps();mark();draw();focusTile(b.name,i-1,cur&&prev?prev.length+1:prev.length);return}
+  if(e.key==="Backspace"&&i===0&&!ta.value&&sl.length>1){e.preventDefault();const o0=sl.map((_,k)=>k);editSlides(b,sl.slice(1),o0.slice(1));storeTaps();mark();draw();focusTile(b.name,0,0);return}
   if(e.key==="ArrowDown"&&ta.selectionStart===ta.value.length){const n=document.querySelectorAll(".rows textarea"),k=[...n].indexOf(ta);if(n[k+1]){e.preventDefault();n[k+1].focus()}}
   if(e.key==="ArrowUp"&&ta.selectionStart===0){const n=document.querySelectorAll(".rows textarea"),k=[...n].indexOf(ta);if(k>0){e.preventDefault();n[k-1].focus()}}};
  const badge=$("button",{class:"t",title:ver==="1 Line"?"When this slide shows. Click, then ← / → to move it.":"When this slide shows (follows 1 Line). Click, then ← / → to move just this 2-line slide.",
@@ -1345,7 +1347,7 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
    core&&!alts(b).length?altAdd(b):"",
    moreMenu(b)),
   core?altStrip(b):"",
-  ...(altTab[b.name]?[altEditor(b)]:[linkRow(b),$("div",{class:"pair"},tiles,rows),core?slideBar(b):""]))}
+  ...(altTab[b.name]?[altEditor(b)]:[linkRow(b),core?warn2(b):"",$("div",{class:"pair"},tiles,rows),core?slideBar(b):""]))}
 // ---- alternate lyrics: other slides for a section, for a time through that sings it differently ----
 // Each alternate's slides point at the original 1-line slide they come from, so they keep its timing.
 let altTab={};                               // lyric section -> the alternate open on its card (absent: Original)
@@ -1684,8 +1686,8 @@ function copySel(){const list=(sel||[]).filter(x=>x.v===ver);if(!list.length)ret
  try{navigator.clipboard&&navigator.clipboard.writeText(slideClip.join("\n\n"))}catch(e){}
  const st=document.getElementById("tapstatus");if(st)st.textContent="Copied "+slideClip.length+" slide"+(slideClip.length===1?"":"s")+". Select a slide in another section and press ⌘V.";updSelBar()}
 // change a section's slides (this version) and keep each slide's taps / 2 Line moves with it: origin[k] = where the new slide k was before (-1: new)
-function editSlides(b,ns,origin){const old=b.slides[ver]||[];
- if(ver==="1 Line"){const two2=regroup2(b,old,ns,origin);const oldT=old.map((t,i)=>{const k=keyFor(b,i);return k&&taps[k]!=null?taps[k]:null});
+function editSlides(b,ns,origin,grp){const old=b.slides[ver]||[];
+ if(ver==="1 Line"){const two2=regroup2(b,old,ns,origin,grp);const oldT=old.map((t,i)=>{const k=keyFor(b,i);return k&&taps[k]!=null?taps[k]:null});
   Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":"))delete taps[k]});b.slides["1 Line"]=ns;let n=0;
   ns.forEach((t,i)=>{if(!t.trim())return;const o=origin[i];if(o>=0&&oldT[o]!=null)taps[b.name+":"+n]=oldT[o];n++});b.lines=ns.filter(t=>t.trim());
   if(two2){b.slides["2 Line"]=two2.slides;if(Object.keys(two2.moves).length)two[b.name]=two2.moves;else delete two[b.name]}}
@@ -1693,15 +1695,25 @@ function editSlides(b,ns,origin){const old=b.slides[ver]||[];
   if(Object.keys(no).length)two[b.name]=no;else delete two[b.name]}}
 // 2 Line follows 1 Line: when its lines are the 1 Line slides in order (as imported), a change to the 1 Line slides is made to the 2 Line ones too:
 // deleted lines leave their slide, pasted lines come in as new slides of two, and moved 2 Line times stay with their slide. Hand-edited 2 Line is left alone.
-function regroup2(b,old,ns,origin){const twos=(b.slides["2 Line"]||[]),filled=old.map((t,i)=>t.trim()?i:-1).filter(i=>i>=0);
+function regroup2(b,old,ns,origin,grp){const g0=grp||origin;const twos=(b.slides["2 Line"]||[]),filled=old.map((t,i)=>t.trim()?i:-1).filter(i=>i>=0);
  const lines=twos.map(t=>t.split("\n").filter(l=>l.trim()));
  if(!twos.length||JSON.stringify(lines.flat().map(norm))!==JSON.stringify(filled.map(i=>norm(old[i]))))return null;
  const groupOf={};let at=0;lines.forEach((ls,g)=>ls.forEach(()=>{groupOf[filled[at++]]=g}));
  const out=[];let run=0;
- ns.forEach((t,i)=>{if(!t.trim())return;const o=origin[i];let g;if(o>=0){g=groupOf[o];run=0}else{g="n"+Math.floor(run/2);run++}
+ ns.forEach((t,i)=>{if(!t.trim())return;const o=g0[i];let g;if(o>=0&&groupOf[o]!=null){g=groupOf[o];run=0}else{g="n"+Math.floor(run/2);run++}
   const last=out[out.length-1];if(last&&last.g===g&&last.lines.length<(typeof g==="number"?99:2))last.lines.push(t);else out.push({g,lines:[t]})});
  const o2=two[b.name]||{},moves={},seen=new Set();out.forEach((x,k)=>{if(typeof x.g==="number"&&!seen.has(x.g)){seen.add(x.g);if(o2[x.g]!=null)moves[k]=o2[x.g]}});
  return {slides:out.map(x=>x.lines.join("\n")),moves}}
+// 2 Line is built from 1 Line. If it no longer holds the same lines in the same order (edited by hand there), say so and offer to rebuild
+const left2={};
+function desync2(b){const one=(b.slides["1 Line"]||[]).filter(t=>t.trim()).map(norm),tw=b.slides["2 Line"]||[];if(!one.length||!tw.length&&!one.length)return false;
+ return JSON.stringify(tw.flatMap(t=>t.split("\n").filter(l=>l.trim()).map(norm)))!==JSON.stringify(one)}
+function rebuild2(b){const one=(b.slides["1 Line"]||[]).filter(t=>t.trim()),p=[];for(let i=0;i<one.length;i+=2)p.push(one.slice(i,i+2).join("\n"));
+ if(!confirm("Rebuild "+b.name+"'s 2 Line slides from its 1 Line slides, in pairs of lines? Anything you changed by hand on 2 Line, including slides you moved, is replaced."))return;
+ histPush();b.slides["2 Line"]=p;delete two[b.name];storeTaps();mark();draw()}
+function warn2(b){if(!desync2(b)||left2[b.name]===JSON.stringify(b.slides["1 Line"]))return "";
+ return $("div",{class:"warn2"},$("span",{text:"2 Line no longer matches 1 Line here: its lines aren't the 1 Line slides in order."}),
+  $("button",{class:"sbtn",onclick:()=>rebuild2(b)},"Rebuild 2 Line"),$("button",{class:"sbtn",title:"Keep 2 Line as it is. This asks again if 1 Line changes",onclick:()=>{left2[b.name]=JSON.stringify(b.slides["1 Line"]);draw()}},"Leave as is"))}
 function deleteSel(){const list=(sel||[]).filter(x=>x.v===ver);if(!list.length)return;const by={};list.forEach(x=>(by[x.b]=by[x.b]||new Set()).add(x.i));histPush();
  for(const bn in by){const b=block(bn);if(!b)continue;const old=b.slides[ver]||[],keep=old.map((_,i)=>i).filter(i=>!by[bn].has(i));editSlides(b,keep.map(i=>old[i]),keep)}
  sel=null;selFrom=null;storeTaps();mark();draw()}
