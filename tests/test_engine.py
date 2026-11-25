@@ -1713,3 +1713,51 @@ def test_custom_song_fades_reach_reference_and_custom_tracks_but_never_click_or_
     track["takes"]["Chorus"]["start"] = 32.0
     r = ct.clip_regions(s, track, si.straight_through(made.song(f)), mapping={})[1][1]
     assert (r.src_start, r.fade_in) == (32.0, 4.0)
+
+
+def test_items_left_out_of_a_service_are_dropped_but_stay_in_the_saved_plan():
+    from bridgework import app, planning_center as pc
+    raw = [pc.Item("1", 1, "song", "A"), pc.Item("2", 2, "item", "Announcements"), pc.Item("3", 3, "song", "B")]
+    assert app.drop_left_out(raw, {}) is raw
+    assert [i.title for i in app.drop_left_out(raw, {"left_out": ["2"]})] == ["A", "B"]
+    assert [i.title for i in app.drop_left_out(raw, {"left_out": [2]})] == ["A", "B"]      # ids may be saved as numbers
+    assert len(raw) == 3
+
+
+def test_a_resaved_set_whose_clips_were_consolidated_still_finds_its_stems_by_track_name(tmp_path):
+    import gzip
+    from bridgework import song_import as si
+    folder = tmp_path / "Always On Time-F-68bpm"
+    (folder / "MultiTracks").mkdir(parents=True)
+    for n in ("Click Track", "Bass"):
+        (folder / "MultiTracks" / f"{n}.wav").write_bytes(b"")
+    trk = lambda i, name, clip: (f'<AudioTrack Id="{i}"><Name><EffectiveName Value="{name}" /></Name>'
+                                 f'<RelativePath Value="{clip}" /></AudioTrack>')
+    xml = ("<Ableton><LiveSet><Tracks>" + trk(1, "MP3", "Samples/Processed/Consolidate/Song  [x].aif")
+           + trk(2, "Click Track", "Samples/Processed/Consolidate/CLICK  [x].aif")
+           + trk(3, "Bass", "Samples/Processed/Consolidate/Bass  [x].aif") + "</Tracks></LiveSet></Ableton>")
+    with gzip.open(folder / "Multitracks.als", "wb") as f:
+        f.write(xml.encode())
+    song = si.read_multitracks(folder)
+    assert [s.file for s in song.stems] == ["Click Track.wav", "Bass.wav"]
+
+
+def test_the_sets_mp3_track_is_the_reference_and_loads_into_it(tmp_path):
+    import gzip
+    import wave
+    from bridgework import editor as ed, song_import as si
+    folder = tmp_path / "Always On Time-F-68bpm"
+    (folder / "MultiTracks").mkdir(parents=True)
+    (folder / "MP3's").mkdir()
+    with wave.open(str(folder / "MP3's" / "Always On Time (F).wav"), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000), w.writeframes(b"\0\0" * 800)
+    xml = ('<Ableton><LiveSet><Tracks><AudioTrack Id="1"><Name><EffectiveName Value="MP3" /></Name>'
+           '<RelativePath Value="Samples/Processed/Consolidate/Always On Time (F)  [2025-04-30 094013].aif" />'
+           '</AudioTrack></Tracks></LiveSet></Ableton>')
+    with gzip.open(folder / "Multitracks.als", "wb") as f:
+        f.write(xml.encode())
+    assert si.mp3_track_source(folder) == "MP3's/Always On Time (F).wav"
+    assert "Loaded" in ed.use_set_mp3(folder)
+    ref = si.load_settings(folder)["reference"]
+    assert ref["file"] == "Bridgework/Reference/Always On Time (F).wav" and ref["in_set"] and ref["offset"] == 0
+    assert (folder / "MP3's" / "Always On Time (F).wav").is_file()     # the original is left alone
