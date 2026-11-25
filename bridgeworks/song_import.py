@@ -2,11 +2,11 @@
 
 The MultiTracks folder stays exactly as downloaded. We read its MultiTrack.als
 (stem list and section markers) and the stem .wav headers, and write a new set
-built from the template into a "StemBridge" folder inside the song folder:
+built from the template into a "Bridgeworks" folder inside the song folder:
 
     <song folder>/
         MultiTrack.als, MultiTracks/...      untouched
-        StemBridge/<Song>.als            new
+        Bridgeworks/<Song>.als            new
 
 Audio paths are relative to the song folder (the Live project), so the new set
 finds the stems the same way the sets in Backup/ do.
@@ -31,26 +31,32 @@ from . import shared
 from . import als
 
 SKELETONS = Path(__file__).parent / "skeletons"
-OUTPUT_FOLDER = "StemBridge"
-OLD_OUTPUT_FOLDER = "Tracks Builder"     # the app's name before StemBridge
+OUTPUT_FOLDER = "Bridgeworks"
+OLD_OUTPUT_FOLDER = "StemBridge"     # the app's name before Bridgeworks
+OLDER_OUTPUT_FOLDERS = (OLD_OUTPUT_FOLDER, "Tracks Builder")     # every earlier name, newest first
 
 
 def move_old_output(folder: Path) -> bool:
-    """A song's "Tracks Builder" folder (from before the app was renamed) becomes its
-    "StemBridge" folder, once. Left alone while someone has the song open, and when both
-    exist (an older copy of the app made a new one): then the StemBridge one is used."""
+    """A song's folder from an earlier name of the app ("StemBridge", or "Tracks Builder" before
+    that) becomes its "Bridgeworks" folder, once. Left alone while someone has the song open, and
+    when both exist (an older copy of the app made a new one): then the Bridgeworks one is used."""
     folder = Path(folder)
-    old, new = folder / OLD_OUTPUT_FOLDER, folder / OUTPUT_FOLDER
-    if not old.is_dir() or new.exists():
+    new = folder / OUTPUT_FOLDER
+    if new.exists():
         return False
     from . import shared
-    if shared.Locks(old).current():
-        return False
-    try:
-        old.rename(new)
-        return True
-    except OSError:
-        return False
+    for name in OLDER_OUTPUT_FOLDERS:
+        old = folder / name
+        if not old.is_dir():
+            continue
+        if shared.Locks(old).current():
+            return False
+        try:
+            old.rename(new)
+            return True
+        except OSError:
+            return False
+    return False
 
 # Return tracks in the template, in order (Live adds the A-, B- ... prefix itself)
 AUXES = [
@@ -255,7 +261,7 @@ def main_set(folder: Path) -> Optional[str]:
 def is_song(folder: Path) -> bool:
     if main_set(folder) is not None:
         return True
-    from . import made                    # a song without a MultiTracks download (StemBridge/made.json)
+    from . import made                    # a song without a MultiTracks download (Bridgeworks/made.json)
     return made.is_made(folder)
 
 
@@ -336,6 +342,12 @@ def load_settings(folder: Path) -> dict:
             data["routes"] = {k: AUX_ALIASES.get(v, v) for k, v in data["routes"].items()}
         if isinstance(data.get("reference"), dict) and data["reference"].get("aux"):
             data["reference"]["aux"] = AUX_ALIASES.get(data["reference"]["aux"], data["reference"]["aux"])
+        ref = data.get("reference")
+        if isinstance(ref, dict) and isinstance(ref.get("file"), str):     # a path saved under an earlier folder name
+            for old in OLDER_OUTPUT_FOLDERS:
+                if ref["file"].startswith(old + "/"):
+                    ref["file"] = OUTPUT_FOLDER + ref["file"][len(old):]
+                    break
     return data
 
 

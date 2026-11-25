@@ -2,12 +2,12 @@
 
 Google Drive syncs files but doesn't know that two people are editing the same
 song: if two Macs change one file it keeps both, and one becomes a conflict copy
-("lyrics (1).json") without a warning. So StemBridge looks after this itself:
+("lyrics (1).json") without a warning. So Bridgeworks looks after this itself:
 
 - **Safe writes:** every file is written to a temporary file next to it and then
   swapped in, so Drive never syncs (and nobody ever reads) a half-written file.
 - **Editing locks:** whoever has a song open in the Song editor holds its lock
-  (`StemBridge/editing.json`: person, Mac, since when). Everyone else gets a
+  (`Bridgeworks/editing.json`: person, Mac, since when). Everyone else gets a
   read-only view. The lock is refreshed while the editor is open; one that hasn't
   been refreshed for STALE seconds counts as abandoned (a Mac crashed, a lid closed).
   Building a service holds a short lock on that service.
@@ -73,7 +73,7 @@ def write_text(path, text: str, encoding: str = "utf-8") -> Path:
 
 # ---- file format -----------------------------------------------------------------------
 # Every JSON file the app writes starts with "format": FORMAT. A copy of the app that finds a
-# file with a higher number was written by a newer StemBridge: it may still read it, but
+# file with a higher number was written by a newer Bridgeworks: it may still read it, but
 # it never writes over it (it could drop things it doesn't know about). Files without a number
 # are from before this was added and count as format 0. When the layout of a file changes,
 # raise FORMAT and add an upgrade step in UPGRADES for the files that need it.
@@ -82,10 +82,10 @@ UPGRADES: dict = {}      # {from_format: function(path, data) -> data}, applied 
 
 
 class NewerFormat(ValueError):
-    """A file was written by a newer StemBridge; this copy won't write over it."""
+    """A file was written by a newer Bridgeworks; this copy won't write over it."""
 
     def __init__(self, path, version: int):
-        super().__init__(f"{Path(path).name} was saved by a newer version of StemBridge, so this Mac "
+        super().__init__(f"{Path(path).name} was saved by a newer version of Bridgeworks, so this Mac "
                          "won't change it. Update this Mac (Settings > About & updates) and try again.")
         self.path, self.version = Path(path), version
 
@@ -105,7 +105,7 @@ def file_format(path) -> int:
 
 
 def newer(path) -> bool:
-    """Was this file written by a newer StemBridge?"""
+    """Was this file written by a newer Bridgeworks?"""
     return file_format(path) > FORMAT
 
 
@@ -122,7 +122,7 @@ def upgrade(path, data):
 
 def write_json(path, data, **kw) -> Path:
     """Write JSON in one step, stamped with this version's format. Refuses (NewerFormat) to
-    write over a file a newer StemBridge wrote."""
+    write over a file a newer Bridgeworks wrote."""
     v = file_format(path)
     if v > FORMAT:
         raise NewerFormat(path, v)
@@ -185,7 +185,7 @@ def holder(lock: dict) -> str:
 
 
 class Locks:
-    """The editing lock in one folder (a song's StemBridge folder, or Services)."""
+    """The editing lock in one folder (a song's Bridgeworks folder, or Services)."""
 
     def __init__(self, folder: Path, name: str = LOCK_FILE):
         self.path = Path(folder) / name

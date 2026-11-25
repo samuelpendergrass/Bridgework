@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from stembridge import production as prod
-from stembridge import service
-from stembridge import song_import as si
+from bridgeworks import production as prod
+from bridgeworks import service
+from bridgeworks import song_import as si
 
 
 def test_ltc_reads_back_at_every_frame_rate():
@@ -111,7 +111,7 @@ def test_the_countdown_is_as_long_as_its_video(monkeypatch):
 
 
 def test_video_track_list_from_settings_is_checked():
-    from stembridge.app import clean_video_tracks
+    from bridgeworks.app import clean_video_tracks
     assert clean_video_tracks([{"name": " Left  one ", "out": "1/2"}, {"name": ""}, {"name": "Right", "out": ""}]) == \
         [{"name": "Left one", "out": "1/2", "file": "", "pitch": False, "length": None}, {"name": "Right", "out": "", "file": "", "pitch": False, "length": None}]
     with pytest.raises(ValueError):
@@ -149,7 +149,7 @@ def test_a_service_picks_its_own_files_or_takes_the_defaults(tmp_path):
     assert plan.triggers == [{"name": "Kick", "out": "26", "file": "tone.wav"}]
     assert plan.ltc == {"fps": "25", "out": "25", "file": "ltc.wav"}
     assert plan.trigger_off == {"Kick": {"a": ["Chorus#1"]}}
-    state["production"]["ltc"]["file"] = ""                 # this service goes back to LTC made by StemBridge
+    state["production"]["ltc"]["file"] = ""                 # this service goes back to LTC made by Bridgeworks
     assert prod.plan_for(tmp_path, state, settings, tmp_path / "Template.als").ltc["file"] is None
 
 
@@ -219,7 +219,7 @@ def test_the_opening_preferences_are_checked(monkeypatch):
 
 
 def test_fade_out_sets_the_clip_fade():
-    from stembridge import song_import as si
+    from bridgeworks import song_import as si
     c = prod.fade_out(si._skeleton("audio_clip.xml"), 12.5)
     assert '<FadeOutLength Value="12.5" />' in c and '<IsDefaultFadeOut Value="false" />' in c
 
@@ -234,7 +234,7 @@ def test_the_key_change_wait_is_a_checked_setting():
 
 def test_reset_and_delete_a_service(tmp_path):
     import json
-    from stembridge import app
+    from bridgeworks import app
     d = tmp_path / "Services" / "Sunday" / "2026-11-29 Sunday - Test"
     d.mkdir(parents=True)
     state = {"format": 1, "plan": {"id": "p1"}, "plan_items": [], "transitions": {"a|b": {"gap": 3}}, "production": {"videos": {}}}
@@ -251,19 +251,19 @@ def test_reset_and_delete_a_service(tmp_path):
 
 def _ending_song(folder):
     """70 bpm, its Ending downbeat at beat 32, audio ringing on to 40 (whatever the file holds after it)."""
-    from stembridge import song_import as si
+    from bridgeworks import song_import as si
     secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Ending", 32), si.Section("", 40)]
     return si.Song(Path(folder), str(folder), "C", 70.0, 4, [], secs, length=40)
 
 
 def _lay(monkeypatch, items, plan, **kw):
-    from stembridge import service
+    from bridgeworks import service
     monkeypatch.setattr(service.si, "read_multitracks", _ending_song)
     return service.lay_out(items, lambda t: t, key_change=service.key_change_rule(plan, items), **kw)
 
 
 def test_a_key_change_pad_moves_the_next_song(monkeypatch):
-    from stembridge import service
+    from bridgeworks import service
     P = service.PlanItem
     items = [P("song", "A", key="D", id="a"), P("song", "B", key="C", id="b")]
     pad = {"in": 0, "out": 2, "fade": "short", "root": "next"}
@@ -291,7 +291,7 @@ def test_a_key_change_pad_moves_the_next_song(monkeypatch):
 
 
 def test_the_built_key_change_pad_comes_in_after_the_ending_downbeat_and_before_the_count_in(monkeypatch):
-    from stembridge import service
+    from bridgeworks import service
     P = service.PlanItem
     items = [P("song", "A", key="D", id="a"), P("song", "B", key="C", id="b")]
     plan = prod.Plan(Path("."), Path("."), {"a|b": {"pad": {"in": 0, "out": 2, "fade": "short", "root": "next"}}},
@@ -313,7 +313,7 @@ def test_the_built_key_change_pad_comes_in_after_the_ending_downbeat_and_before_
 
 
 def test_the_countdown_into_a_song_in_another_key_waits_for_the_pad(monkeypatch):
-    from stembridge import service
+    from bridgeworks import service
     P = service.PlanItem
     items = [P("item", "Countdown", id="c"), P("song", "A", key="C", id="a")]
     plan = prod.Plan(Path("."), Path("."), {}, opening=dict(prod.OPENING_DEFAULT))
@@ -330,28 +330,28 @@ def test_the_countdown_into_a_song_in_another_key_waits_for_the_pad(monkeypatch)
 
 def test_the_log_goes_to_config_logs_per_mac_and_old_days_are_dropped(tmp_path):
     import datetime as dt
-    from stembridge import applog
+    from bridgeworks import applog
     folder = applog.setup(tmp_path / "Config", "Booth/Mac: 1", "9.9.9")
     assert folder == tmp_path / "Config" / "Logs" / "Booth_Mac_ 1"
     applog.log.warning("GET /x -> 400 nope")
-    today = (folder / f"stembridge-{dt.date.today().isoformat()}.log").read_text()
-    assert "StemBridge 9.9.9 started on Booth/Mac: 1" in today and "nope" in today
-    old = folder / "stembridge-2000-01-01.log"
+    today = (folder / f"bridgeworks-{dt.date.today().isoformat()}.log").read_text()
+    assert "Bridgeworks 9.9.9 started on Booth/Mac: 1" in today and "nope" in today
+    old = folder / "bridgeworks-2000-01-01.log"
     old.write_text("x")
-    recent = folder / f"stembridge-{(dt.date.today() - dt.timedelta(days=3)).isoformat()}.log"
+    recent = folder / f"bridgeworks-{(dt.date.today() - dt.timedelta(days=3)).isoformat()}.log"
     recent.write_text("x")
     applog.prune(folder)
     assert not old.exists() and recent.exists()
 
 
 def test_only_ending_and_end_mark_where_a_song_ends():
-    from stembridge import service
+    from bridgeworks import service
     assert all(service.is_ending(n) for n in ("Ending", "END", "Ending 2", "End"))
     assert not any(service.is_ending(n) for n in ("Outro", "Intro", "Tag", "Endless Chorus", "Bridge"))
 
 
 def test_the_countdown_ends_at_its_zero_point_not_the_end_of_its_file(monkeypatch):
-    from stembridge import service
+    from bridgeworks import service
     P = service.PlanItem
     items = [P("item", "Countdown", id="c", seconds=900), P("song", "A", key="C", id="a")]
     plan = prod.Plan(Path("."), Path("."), {}, opening=dict(prod.OPENING_DEFAULT))
@@ -381,7 +381,7 @@ def test_the_countdown_zero_point(monkeypatch):
 
 
 def test_a_faded_part_fades_its_stems_but_not_the_click_or_guide():
-    from stembridge import arrange, song_import as si
+    from bridgeworks import arrange, song_import as si
     secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Chorus", 24), si.Section("Ending", 40),
             si.Section("", 48)]
     song = si.Song(Path("x"), "x", "C", 70.0, 4, [], secs, length=56)       # 8 beats of ring-out after the Ending
@@ -406,7 +406,7 @@ def test_a_faded_part_fades_its_stems_but_not_the_click_or_guide():
 
 
 def test_fade_in_and_pre_fade():
-    from stembridge import arrange, song_import as si
+    from bridgeworks import arrange, song_import as si
     secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Chorus", 24), si.Section("Bridge", 40),
             si.Section("Ending", 56), si.Section("", 64)]
     song = si.Song(Path("x"), "x", "C", 70.0, 4, [], secs, length=64)
@@ -428,7 +428,7 @@ def test_fade_in_and_pre_fade():
 
 
 def test_imported_lyrics_skip_parts_with_lyrics_turned_off():
-    from stembridge import arrange, song_lyrics, song_import as si
+    from bridgeworks import arrange, song_lyrics, song_import as si
     secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Chorus", 24), si.Section("", 40)]
     song = si.Song(Path("x"), "x", "C", 70.0, 4, [], secs, length=40)
     cue = lambda sec, t: song_lyrics.Cue(sec, 0.0, "G", "u", 0, t)
@@ -441,7 +441,7 @@ def test_imported_lyrics_skip_parts_with_lyrics_turned_off():
 
 
 def test_a_guide_cue_chosen_by_hand_or_none():
-    from stembridge import arrange, editor, song_import as si
+    from bridgeworks import arrange, editor, song_import as si
     secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Chorus", 24), si.Section("Bridge", 40),
             si.Section("Ending", 56), si.Section("", 64)]
     song = si.Song(Path("x"), "x", "C", 70.0, 4, [], secs, length=64)
@@ -458,7 +458,7 @@ def test_a_guide_cue_chosen_by_hand_or_none():
 
 
 def test_song_mixes():
-    from stembridge import song_import as si
+    from bridgeworks import song_import as si
     mixes, default = si.clean_mixes([
         {"name": " No keys ", "tracks": {"Keys": {"on": False}, "Bass": {"db": -3.04}, "Click": {"on": False},
                                          "Drums": {"db": 99}, "AG": {"on": True, "db": 0}}},
@@ -482,7 +482,7 @@ def test_song_mixes():
 
 def test_a_service_song_keeps_its_mix_pick():
     from types import SimpleNamespace as NS
-    from stembridge import app
+    from bridgeworks import app
     raw = [NS(id="1", kind="song", title="Center", arrangement="", key="G", sequence=[], bpm=None, length=0)]
     items, _ = app.apply_state(raw, {"songs": {"1": {"mix": "No keys"}}})
     assert items[0].mix == "No keys"
@@ -490,7 +490,7 @@ def test_a_service_song_keeps_its_mix_pick():
 
 
 def test_alternate_lyrics_for_one_time_through():
-    from stembridge import arrange, lyric_text as lt, song_import as si
+    from bridgeworks import arrange, lyric_text as lt, song_import as si
     secs = [si.Section("Count Off", 0), si.Section("Bridge", 8), si.Section("Bridge", 40), si.Section("Chorus", 72),
             si.Section("", 104)]
     song = si.Song(Path("x"), "x", "C", 70.0, 4, [], secs, length=104)
@@ -524,7 +524,7 @@ def test_alternate_lyrics_for_one_time_through():
 
 def test_alternates_are_saved_beside_the_blocks(tmp_path):
     import json
-    from stembridge import lyric_text as lt, song_import as si
+    from bridgeworks import lyric_text as lt, song_import as si
     song = si.Song(tmp_path, "x", "C", 70.0, 4, [], [si.Section("Bridge", 0), si.Section("", 32)], length=32)
     text = lt.LyricText("t", [lt.Block("BRIDGE", ["a", "b"], {"1 Line": ["a", "b"], "2 Line": ["a\nb"]})], {"0": "BRIDGE"},
                         alternates={"BRIDGE": [{"name": "Last", "slides": [{"src": 0, "text": "a"}]}]})
@@ -535,7 +535,7 @@ def test_alternates_are_saved_beside_the_blocks(tmp_path):
 
 
 def test_colours():
-    from stembridge import song_import as si, service
+    from bridgeworks import song_import as si, service
     assert si.clean_colors(None) == si.COLORS_DEFAULT == \
         {"tracks": "multitracks", "songs": [23, 47, 31, 28], "productions": 40, "productions_tracks": "template",
          "pads": 41, "drum_pad": 4, "click": 19, "guide": 19}
@@ -554,13 +554,13 @@ def test_colours():
     xml = "<Tracks>" + g("PRODUCTIONS") + g("Pad Group") + si._set_name(si._skeleton("audio_track.xml"), "Drum Pad") + "</Tracks>"
     out = service.color_template_tracks(xml, dict(si.COLORS_DEFAULT, productions=7, pads=8, drum_pad=9))
     assert [m for m in re.findall(r'<Color Value="(\d+)" />', out)][:1] == ["7"]
-    from stembridge import als
+    from bridgeworks import als
     got = {t.name: re.search(r'<Color Value="(\d+)" />', out[t.start:t.end]).group(1) for t in als.tracks(out)}
     assert got == {"PRODUCTIONS": "7", "Pad Group": "8", "Drum Pad": "9"}
 
 
 def test_productions_tracks_match_group_colour():
-    from stembridge import song_import as si, service, als, production as prod
+    from bridgeworks import song_import as si, service, als, production as prod
     g = lambda n: si._set_track_id(si._set_name(si._skeleton("group_track.xml"), n), 900)
     a = lambda n, i: si._set_track_id(si._set_name(si._skeleton("audio_track.xml"), n), i)
     ltc = si._into_group(a("LTC", 901), 900)
@@ -575,7 +575,7 @@ def test_productions_tracks_match_group_colour():
 
 def test_multitracks_track_colours_are_read(tmp_path):
     import gzip
-    from stembridge import song_import as si
+    from bridgeworks import song_import as si
     song = tmp_path / "Song"
     (song / "MultiTracks").mkdir(parents=True)
     (song / "MultiTracks" / "Bass.wav").write_bytes(b"")
@@ -593,7 +593,7 @@ def test_multitracks_track_colours_are_read(tmp_path):
 
 def test_planning_center_titles_find_their_song_folders(tmp_path):
     import gzip
-    from stembridge import cli, song_import as si
+    from bridgeworks import cli, song_import as si
     names = ["King of Kings - Angels We Have Heard on High-A Very Maverick Christmas-D-68.00bpm", "King of Kings-Awake-D-68.00bpm",
              "Oh Come All Ye Faithful (Live)-Christmas Volume 1-D-90.00bpm", "The Joy - Joy to the World-The Gift We Bring-C-132.00bpm",
              "What A Miracle (feat. Chris Brown & Leeland Mooring)-When Wind Meets Fire-D-100.00bpm",
@@ -614,7 +614,7 @@ def test_planning_center_titles_find_their_song_folders(tmp_path):
 
 def test_a_song_without_tracks(tmp_path):
     import wave
-    from stembridge import made, song_import as si, cli
+    from bridgeworks import made, song_import as si, cli
     lib, cfg = tmp_path / "Library", tmp_path / "Config"
     lib.mkdir()
     import pytest

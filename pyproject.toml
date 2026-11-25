@@ -1,7 +1,7 @@
 [project]
-name = "stembridge"
+name = "bridgeworks"
 version = "0.1.0"
-description = "Organize stems. Map lyrics. Build worship sets. Easy mode."
+description = "Organize stems, map lyrics, build sets."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
@@ -10,17 +10,17 @@ dependencies = []
 test = ["pytest"]
 
 [project.scripts]
-stembridge = "stembridge.cli:main"
+bridgeworks = "bridgeworks.cli:main"
 
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["stembridge"]
+packages = ["bridgeworks"]
 
 [tool.setuptools.package-data]
-stembridge = ["skeletons/*.xml", "skeletons/live12/*.xml", "app_page.html"]
+bridgeworks = ["skeletons/*.xml", "skeletons/live12/*.xml", "app_page.html"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

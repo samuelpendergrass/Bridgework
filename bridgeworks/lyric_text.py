@@ -6,7 +6,7 @@ slides for each version (1 Line: one line per slide; 2 Line: pairs of lines),
 and map every section of the song to a block by name. The editor can then
 split, merge and edit slides, add text, and change the mapping.
 
-Stored under "text" in <song>/StemBridge/lyrics.json, next to any timing.
+Stored under "text" in <song>/Bridgeworks/lyrics.json, next to any timing.
 """
 from __future__ import annotations
 

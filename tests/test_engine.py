@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from stembridge import als, lyrics
-from stembridge import song_import as si
-from stembridge.propresenter import Slide, read_presentation
-from stembridge.protobuf import parse
-from stembridge.rtf import rtf_to_text
+from bridgeworks import als, lyrics
+from bridgeworks import song_import as si
+from bridgeworks.propresenter import Slide, read_presentation
+from bridgeworks.protobuf import parse
+from bridgeworks.rtf import rtf_to_text
 
 
 # --- tiny protobuf encoder, just for building test files -------------------
@@ -145,7 +145,7 @@ def test_rebuild_arrangement_follows_cue_order(tmp_path: Path):
         (12, msg((1, msg((1, uuid(U(12))), (2, "Blank"))), (2, uuid(U(5))))),
         (13, cue(1, "v1")), (13, cue(2, "v2")), (13, cue(3, "c1")), (13, cue(4, "c2")), (13, cue(5, "")),
     )
-    from stembridge import pro_write
+    from bridgeworks import pro_write
     # verse, chorus, blank (borrowed from the end), last chorus line only, blank
     result = pro_write.rebuild_arrangement(pro, ["1", "2", "3", "4", "5.8", "4", "5"], "Full")
     assert [s[0] for s in result.sections] == ["Verse", "Chorus", "Blank", "Chorus (part)", "Blank"]
@@ -158,7 +158,7 @@ def test_rebuild_arrangement_follows_cue_order(tmp_path: Path):
 
 
 def test_song_import_rules():
-    from stembridge import song_import as si
+    from bridgeworks import song_import as si
     song = si.Song(Path("x"), "Song", "Ab", 70.0, 4,
                    [si.Stem(n, n + ".wav") for n in
                     ["Click Track", "Guide", "Drums (Live)", "Bass", "Synth Bass", "Ag Group", "EG 1",
@@ -177,7 +177,7 @@ def test_song_import_rules():
 
 
 def test_ids_renumber_keeps_references():
-    from stembridge.song_import import _Ids
+    from bridgeworks.song_import import _Ids
     ids = _Ids('<AudioTrack Id="3"><NextPointeeId Value="100" />')
     out = ids.renumber('<AutomationTarget Id="7" /><Pointee Id="8" /><PointeeId Value="7" /><ControllerTargets.0 Id="9" />')
     assert out == ('<AutomationTarget Id="100" /><Pointee Id="101" /><PointeeId Value="100" />'
@@ -188,7 +188,7 @@ def test_ids_renumber_keeps_references():
 def test_planning_center_plan_items():
     import io
     import json as _json
-    from stembridge import planning_center as pc
+    from bridgeworks import planning_center as pc
     pages = {
         "items": {
             "data": [
@@ -225,7 +225,7 @@ def test_planning_center_plan_items():
 def test_planning_center_is_read_only():
     import urllib.request
     import pytest
-    from stembridge import planning_center as pc
+    from bridgeworks import planning_center as pc
     sent = []
     client = pc.Client("id", "secret", opener=lambda req: sent.append(req))
     for method in ("POST", "PATCH", "PUT", "DELETE"):
@@ -239,8 +239,8 @@ def test_planning_center_is_read_only():
 
 
 def test_arrangement_matching_keeps_cuts_low():
-    from stembridge import arrange
-    from stembridge import song_import as si
+    from bridgeworks import arrange
+    from bridgeworks import song_import as si
     names = ["Verse 1", "Chorus", "Bridge", "Chorus", "Bridge", "Bridge", "Chorus", "Ending"]
     secs = [si.Section("Count Off", 0)] + [si.Section(n, 8 + 32 * i) for i, n in enumerate(names)]
     song = si.Song(Path("x"), "Song", "C", 70, 4, [], secs + [si.Section("", 8 + 32 * len(names))],
@@ -263,8 +263,8 @@ def test_arrangement_matching_keeps_cuts_low():
 
 
 def test_service_layout_and_keys():
-    from stembridge import service
-    from stembridge import song_import as si
+    from bridgeworks import service
+    from bridgeworks import song_import as si
     assert service.transpose_steps("Ab", "C") == 4
     assert service.transpose_steps("Gb", "F") == -1
     assert service.transpose_steps("Ab", "A") == 1
@@ -274,7 +274,7 @@ def test_service_layout_and_keys():
         secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("", 40)]
         return si.Song(Path(folder), str(folder), "C", 70.0, 4, [], secs, length=40)
 
-    import stembridge.service as svc
+    import bridgeworks.service as svc
     real = svc.si.read_multitracks
     svc.si.read_multitracks = fake_song
     try:
@@ -305,7 +305,7 @@ def test_service_layout_and_keys():
 
 
 def test_song_lyrics_pickups_and_placement():
-    from stembridge import song_import as si, song_lyrics as sl
+    from bridgeworks import song_import as si, song_lyrics as sl
     secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Chorus", 40),
             si.Section("Chorus", 72), si.Section("", 104)]
     song = si.Song(Path("x"), "Song", "C", 70, 4, [], secs, length=104)
@@ -319,7 +319,7 @@ def test_song_lyrics_pickups_and_placement():
 
     v = sl.Version("1 Line", "x.pro", False,
                    cues=[sl.Cue(i, off, g, "u", 0, g) for (i, off), g in zip(pairs, groups)])
-    placements, _ = __import__("stembridge.arrange", fromlist=["place"]).place(song, ["Verse 1", "Chorus"])
+    placements, _ = __import__("bridgeworks.arrange", fromlist=["place"]).place(song, ["Verse 1", "Chorus"])
     placed = sl.place(song, placements, v)
     # Verse then a single Chorus (the later copy, so straight on is not possible -> its own cues)
     assert [round(p.time, 3) for p in placed][:3] == [6, 8, 24]
@@ -327,7 +327,7 @@ def test_song_lyrics_pickups_and_placement():
 
 
 def test_existing_lyrics_import_from_cue_track(tmp_path: Path):
-    from stembridge import song_import as si, song_lyrics as sl, existing_lyrics as ex
+    from bridgeworks import song_import as si, song_lyrics as sl, existing_lyrics as ex
 
     def cue(cid, text):
         return msg((1, uuid(cid)), (5, msg((1, msg((3, rtf(text)))))))
@@ -369,7 +369,7 @@ def test_existing_lyrics_import_from_cue_track(tmp_path: Path):
 
 
 def test_sections_from_set_with_an_odd_guide_clip():
-    from stembridge import arrange
+    from bridgeworks import arrange
     track = ('<MidiTrack Id="7"><Name><EffectiveName Value="Sections" /></Name><ArrangerAutomation><Events>'
              + "".join(f'<MidiClip Id="{i}" Time="{t}"><Name Value="{n}" /></MidiClip>'
                        for i, (t, n) in enumerate([(4, "Intro"), (24, "Verse 1"), (56, "Chorus 1")]))
@@ -378,7 +378,7 @@ def test_sections_from_set_with_an_odd_guide_clip():
 
 
 def test_set_arrangements_plan_and_names():
-    from stembridge import set_arrangements as sa
+    from bridgeworks import set_arrangements as sa
     from pathlib import Path as P
     song = si.Song(P("x"), "Song (Live)", "C", 70, 4, [], [], length=0)
     assert sa.arrangement_name(P("Multitrack with Lyrics MIDI (Landen edit).als"), song) == "Landen edit"
@@ -397,8 +397,8 @@ def test_set_arrangements_plan_and_names():
 
 
 def test_playlist_roundtrip(tmp_path: Path):
-    from stembridge import pro_playlist as pp
-    from stembridge.protobuf import parse, first, all_of
+    from bridgeworks import pro_playlist as pp
+    from bridgeworks.protobuf import parse, first, all_of
     items = [pp.Item("Song A", "Song A.pro", b"\x1a\x01A", "11111111-1111-4111-8111-111111111111"),
              pp.Item("Host", "Host.pro", b"\x1a\x01H")]
     path = tmp_path / "x.proplaylist"
@@ -419,7 +419,7 @@ def test_playlist_roundtrip(tmp_path: Path):
 
 
 def test_lyric_text_import_and_mapping():
-    from stembridge import song_import as si, lyric_text as lt
+    from bridgeworks import song_import as si, lyric_text as lt
     names = ["Intro", "Pre Chorus", "Pre Chorus", "Chorus 1", "Pre Chorus", "Refrain 1", "Bridge", "Ending"]
     secs = [si.Section("Count Off", 0)] + [si.Section(n, 8 + 32 * i) for i, n in enumerate(names)]
     song = si.Song(Path("x"), "Song", "C", 70, 4, [], secs, length=8 + 32 * len(names))
@@ -436,8 +436,8 @@ def test_lyric_text_import_and_mapping():
 
 
 def test_lyrics_from_text_file_and_presentation():
-    from stembridge import lyric_text as lt
-    from stembridge.propresenter import Group, Presentation
+    from bridgeworks import lyric_text as lt
+    from bridgeworks.propresenter import Group, Presentation
     blocks = lt.parse_lyrics("[Verse 1]\na\nb\n\nc\nd\nChorus:\ne\nf\nVerse 2\nh\n")
     assert [b.name for b in blocks] == ["VERSE 1", "CHORUS", "VERSE 2"]
     assert blocks[0].slides == {"1 Line": ["a", "b", "c", "d"], "2 Line": ["a\nb", "c\nd"]}
@@ -450,7 +450,7 @@ def test_lyrics_from_text_file_and_presentation():
 
 
 def test_clean_chart_lines():
-    from stembridge import lyric_text as lt
+    from bridgeworks import lyric_text as lt
     saved = lt._WORDS
     try:
         lt._WORDS = {"one", "the", "only", "amazing", "grace", "a", "glory"}
@@ -467,8 +467,8 @@ def test_clean_chart_lines():
 
 
 def test_build_presentation_with_both_versions(tmp_path: Path):
-    from stembridge import pro_build, lyric_text as lt
-    from stembridge.propresenter import read_presentation
+    from bridgeworks import pro_build, lyric_text as lt
+    from bridgeworks.propresenter import read_presentation
 
     def U(n):
         return f"00000000-0000-4000-8000-{n:012d}"
@@ -500,7 +500,7 @@ def test_build_presentation_with_both_versions(tmp_path: Path):
 
     # a half-length refrain: its own group with just the slides it plays, so ProPresenter's slide
     # numbers line up with the cue numbers in the set (one per step)
-    from stembridge import song_import as si
+    from bridgeworks import song_import as si
     secs = [si.Section("Count Off", 0), si.Section("Chorus", 8), si.Section("Chorus", 40), si.Section("Bridge", 56),
             si.Section("", 72)]
     song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=72)
@@ -520,7 +520,7 @@ def test_build_presentation_with_both_versions(tmp_path: Path):
 
 
 def test_group_colors():
-    from stembridge import pro_build as pb
+    from bridgeworks import pro_build as pb
     assert pb.group_color("1L Verse 1") == "#3375C6"
     assert pb.group_color("2L Chorus 2") == "#8C1A3C"
     assert pb.group_color("1L Pre-Chorus 1") == "#BC3988"
@@ -530,8 +530,8 @@ def test_group_colors():
 
 
 def test_text_attribute_ranges_follow_new_text():
-    from stembridge import pro_build as pb
-    from stembridge.protobuf import parse, first
+    from bridgeworks import pro_build as pb
+    from bridgeworks.protobuf import parse, first
     caps = msg((13, msg((1, msg((2, 5))), (2, 1))), (13, msg((1, msg((1, 2), (2, 4))), (2, 1))))
     fixed = pb._fix_ranges(caps, 5, 12)
     ranges = [parse(first(parse(v), 1)) for f, w, v in parse(fixed) if f == 13]
@@ -540,7 +540,7 @@ def test_text_attribute_ranges_follow_new_text():
 
 
 def test_tapped_steps_and_two_line_follow():
-    from stembridge import song_import as si, lyric_text as lt
+    from bridgeworks import song_import as si, lyric_text as lt
     secs = [si.Section("Count Off", 0), si.Section("Intro", 8), si.Section("Verse 1", 24), si.Section("Chorus", 40),
             si.Section("", 56)]
     song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=56)
@@ -561,7 +561,7 @@ def test_tapped_steps_and_two_line_follow():
 
 
 def test_core_section_taps_are_reused():
-    from stembridge import song_import as si, lyric_text as lt
+    from bridgeworks import song_import as si, lyric_text as lt
     secs = [si.Section("Count Off", 0), si.Section("Chorus", 8), si.Section("Chorus", 24), si.Section("", 40)]
     song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=40)
     c = lt.Block("CHORUS", ["e", "f"], {"1 Line": ["e", "f"], "2 Line": ["e\nf"]})
@@ -572,7 +572,7 @@ def test_core_section_taps_are_reused():
 
 
 def test_read_ahead_moves_slides_early():
-    from stembridge import song_import as si, lyric_text as lt
+    from bridgeworks import song_import as si, lyric_text as lt
     secs = [si.Section("Count Off", 0), si.Section("Chorus", 8), si.Section("", 24)]
     song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=24)
     c = lt.Block("CHORUS", ["e", "f"], {"1 Line": ["e", "f"], "2 Line": ["e\nf"]})
@@ -583,7 +583,7 @@ def test_read_ahead_moves_slides_early():
 
 
 def test_saved_routing_overrides_rules(tmp_path: Path):
-    from stembridge import song_import as si
+    from bridgeworks import song_import as si
     song = si.Song(tmp_path, "S", "C", 70, 4, [si.Stem("EG 1", "EG 1.wav"), si.Stem("Bass", "Bass.wav")], [])
     si.save_settings(tmp_path, {"routes": {"EG 1": "Rhythm Electric", "Bass": "Bass Synth"}})
     si.route(song)
@@ -609,7 +609,7 @@ def _aiff(path: Path, frames: list, rate: int = 44100) -> None:
 def test_aiff_reference_reads_and_plays_as_wav(tmp_path: Path):
     import io
     import wave
-    from stembridge import editor
+    from bridgeworks import editor
     path = tmp_path / "ref.aif"
     _aiff(path, [0, 1000, -1000, 32767], 48000)
     assert si.audio_info(path) == (4, 48000)
@@ -619,10 +619,10 @@ def test_aiff_reference_reads_and_plays_as_wav(tmp_path: Path):
 
 
 def test_uploaded_reference_never_overwrites(tmp_path: Path):
-    from stembridge import editor
+    from bridgeworks import editor
     a = editor.save_reference(tmp_path, "../My Song.wav", b"one")
     b = editor.save_reference(tmp_path, "My Song.wav", b"two")
-    assert a.parent == b.parent == tmp_path / "StemBridge" / "Reference"
+    assert a.parent == b.parent == tmp_path / "Bridgeworks" / "Reference"
     assert (a.name, b.name, a.read_bytes()) == ("My Song.wav", "My Song 2.wav", b"one")
     with pytest.raises(ValueError):
         editor.save_reference(tmp_path, "notes.txt", b"x")
@@ -636,7 +636,7 @@ def test_reference_is_pitched_to_the_song_key(tmp_path: Path):
 
 
 def test_delete_reference_only_touches_tracks_builder_copies(tmp_path: Path, monkeypatch):
-    from stembridge import editor
+    from bridgeworks import editor
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
     (tmp_path / "home" / ".Trash").mkdir(parents=True)
     mine = tmp_path / "Song Ref.wav"
@@ -644,7 +644,7 @@ def test_delete_reference_only_touches_tracks_builder_copies(tmp_path: Path, mon
     copy = editor.save_reference(tmp_path, "Album.wav", b"y")
     rel = str(copy.relative_to(tmp_path))
     si.save_settings(tmp_path, {"reference": {"file": rel}})
-    for bad in ("Song Ref.wav", "StemBridge/Reference/../../Song Ref.wav", "StemBridge/song.json"):
+    for bad in ("Song Ref.wav", "Bridgeworks/Reference/../../Song Ref.wav", "Bridgeworks/song.json"):
         with pytest.raises(ValueError):
             editor.delete_reference(tmp_path, bad)
     assert editor.delete_reference(tmp_path, rel) == "Album.wav moved to the Trash."
@@ -653,7 +653,7 @@ def test_delete_reference_only_touches_tracks_builder_copies(tmp_path: Path, mon
 
 
 def test_two_line_slides_moved_by_hand():
-    from stembridge import song_import as si, lyric_text as lt
+    from bridgeworks import song_import as si, lyric_text as lt
     secs = [si.Section("Verse 1", 0), si.Section("", 16)]
     song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=16)
     v = lt.Block("VERSE 1", ["a", "b", "c", "d"], {"1 Line": ["a", "b", "c", "d"], "2 Line": ["a\nb", "c\nd"]})
@@ -665,7 +665,7 @@ def test_two_line_slides_moved_by_hand():
 
 
 def test_guide_clip_labels_name_sections():
-    from stembridge import arrange
+    from bridgeworks import arrange
     # an unwarped clip's LoopStart is in seconds: 3.2432 s at 74 BPM is beat 4
     clip = '<IsWarped Value="false" /><LoopStart Value="3.2432432432432279" />'
     assert abs(arrange._source_beat(clip, 74.0) - 4.0) < 1e-6
@@ -675,7 +675,7 @@ def test_guide_clip_labels_name_sections():
 
 
 def test_taps_run_on_into_a_back_to_back_repeat():
-    from stembridge import song_import as si, lyric_text as lt
+    from bridgeworks import song_import as si, lyric_text as lt
     secs = [si.Section("Chorus", 0), si.Section("Chorus", 16), si.Section("Bridge", 32), si.Section("", 48)]
     song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=48)
     c = lt.Block("CHORUS", list("abcd"), {"1 Line": list("abcd"), "2 Line": ["a\nb", "c\nd"]})
@@ -691,7 +691,7 @@ def test_taps_run_on_into_a_back_to_back_repeat():
 
 
 def test_identical_lyric_sections_become_one():
-    from stembridge import lyric_text as lt
+    from bridgeworks import lyric_text as lt
     c1 = lt.Block("CHORUS 1", list("ab"), lt.default_slides(list("ab")))
     c2 = lt.Block("CHORUS 2", ["A!", "b"], lt.default_slides(["A!", "b"]))       # same words
     v = lt.Block("VERSE 1", list("xy"), lt.default_slides(list("xy")))
@@ -706,7 +706,7 @@ def test_identical_lyric_sections_become_one():
 
 
 def test_section_length_decides_which_slides_are_exported():
-    from stembridge import song_import as si, lyric_text as lt
+    from bridgeworks import song_import as si, lyric_text as lt
     secs = [si.Section("Bridge", 0), si.Section("Refrain", 16), si.Section("Ending", 24), si.Section("", 40)]
     song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=40)
     br = lt.Block("BRIDGE", list("abcd"), {"1 Line": list("abcd"), "2 Line": ["a\nb", "c\nd"]})
@@ -719,14 +719,14 @@ def test_section_length_decides_which_slides_are_exported():
 
 
 def test_two_line_follows_position_when_a_line_repeats():
-    from stembridge import lyric_text as lt
+    from bridgeworks import lyric_text as lt
     one = ["All hail", "King Jesus", "All hail", "King Jesus", "Forever"]
     b = lt.Block("BRIDGE", one, {"1 Line": one, "2 Line": ["All hail\nKing Jesus", "All hail\nKing Jesus", "Forever"]})
     assert lt.two_line_offsets(b, [0, 4, 8, 12, 16]) == [0, 8, 16]
 
 
 def test_a_stretch_stops_where_other_lyrics_start():
-    from stembridge import song_import as si, lyric_text as lt
+    from bridgeworks import song_import as si, lyric_text as lt
     # Bridge, Refrain (no lyrics), Chorus, Bridge again straight into the Chorus
     secs = [si.Section("Bridge", 0), si.Section("Refrain", 16), si.Section("Chorus", 24), si.Section("Bridge", 40),
             si.Section("Chorus", 56), si.Section("", 72)]
@@ -742,7 +742,7 @@ def test_a_stretch_stops_where_other_lyrics_start():
 
 def test_has_lyric_timing():
     from types import SimpleNamespace
-    from stembridge import editor
+    from bridgeworks import editor
     assert not editor.has_lyric_timing(None)
     assert not editor.has_lyric_timing(SimpleNamespace(timing={}))
     assert not editor.has_lyric_timing(SimpleNamespace(timing={"blocks": {"V1": {"offsets": [None, None]}}}))
@@ -750,7 +750,7 @@ def test_has_lyric_timing():
 
 
 def test_lyric_timing_written_into_the_newest_song_set_in_place(tmp_path: Path, monkeypatch):
-    from stembridge import cli, song_lyrics as sl
+    from bridgeworks import cli, song_lyrics as sl
     song = si.Song(tmp_path, "Song", "C", 70, 4, [], [si.Section("Verse 1", 0), si.Section("", 16)], length=16)
     monkeypatch.setattr(si, "read_multitracks", lambda folder, *a: song)
     monkeypatch.setattr(cli, "_lyric_clips", lambda s, p, arr, out, quiet=False: {
@@ -781,14 +781,14 @@ def test_lyric_timing_written_into_the_newest_song_set_in_place(tmp_path: Path, 
 
 
 def test_pro_arrangements_are_named_1l_and_2l():
-    from stembridge import pro_build as pb
+    from bridgeworks import pro_build as pb
     assert pb.arrangement_label("Gateway", "1 Line") == "Gateway 1L"
     assert pb.arrangement_label("Gateway 2 Line") == "Gateway 2L"
     assert pb.arrangement_label("Song 1L") == "Song 1L"
 
 
 def test_arrangements_saved_with_the_song_are_cleaned_and_laid_out():
-    from stembridge import editor
+    from bridgeworks import editor
     got = editor.clean_arrangements([{"name": "  Gateway   edit ", "sequence": ["Intro", " ", "Chorus "]}])
     assert got == [{"name": "Gateway edit", "sequence": ["Intro", "Chorus"], "locked": False}]
     assert editor.clean_arrangements([{"name": "A", "locked": True}])[0]["locked"] is True
@@ -799,7 +799,7 @@ def test_arrangements_saved_with_the_song_are_cleaned_and_laid_out():
     with pytest.raises(ValueError):                       # the song as imported is named after its folder
         editor.clean_arrangements([{"name": "center (live)-church moments-ab-66.00bpm"}], folder)
     assert editor.clean_arrangements([{"name": "Song"}], folder)[0]["name"] == "Song"
-    from stembridge import pro_build
+    from bridgeworks import pro_build
     assert pro_build.imported_name(si.Song(Path("Library") / folder, "Center", "Ab", 66, 4, [], [])) == folder
     names = ["Intro", "Verse 1", "Chorus", "Bridge", "Chorus"]
     secs = [si.Section("Count In", 0)] + [si.Section(n, 8 + 32 * i) for i, n in enumerate(names)] + [si.Section("", 168)]
@@ -813,7 +813,7 @@ def test_arrangements_saved_with_the_song_are_cleaned_and_laid_out():
 
 
 def test_arrangement_blocks_can_take_audio_from_one_section_and_lyrics_from_another():
-    from stembridge import editor, arrange
+    from bridgeworks import editor, arrange
     names = ["Intro", "Verse 1", "Chorus", "Verse 2", "Chorus"]
     secs = [si.Section("Count In", 0)] + [si.Section(n, 8 + 32 * i) for i, n in enumerate(names)] + [si.Section("", 168)]
     song = si.Song(Path("x"), "S", "C", 120, 4, [], secs, length=176)
@@ -834,7 +834,7 @@ def test_arrangement_blocks_can_take_audio_from_one_section_and_lyrics_from_anot
 
 
 def test_replaced_audio_keeps_its_own_guide_and_no_lyrics_silences_vocals():
-    from stembridge import arrange
+    from bridgeworks import arrange
     names = ["Intro", "Verse 1", "Chorus", "Verse 2", "Chorus"]
     secs = [si.Section("Count In", 0)] + [si.Section(n, 8 + 32 * i) for i, n in enumerate(names)] + [si.Section("", 168)]
     song = si.Song(Path("x"), "S", "C", 120, 4, [], secs, length=176)
@@ -849,13 +849,13 @@ def test_replaced_audio_keeps_its_own_guide_and_no_lyrics_silences_vocals():
     assert all(r.dst_start != v.dst_start for r in si.stem_regions("Lead Vocal", pl, 4))   # silent there
     pl2, _ = arrange.place(song, ["Intro", {"name": "Verse 1", "audio": 4, "guide": True}, "Chorus"])
     assert pl2[2].guide is None                                                    # overwritten: the audio's own Guide
-    from stembridge import editor
+    from bridgeworks import editor
     assert editor.clean_arrangements([{"name": "A", "sequence": [{"name": "V", "audio": 4, "guide": True}, {"name": "W", "guide": True}]}])[0]["sequence"] == \
         [{"name": "V", "audio": 4, "guide": True}, "W"]
 
 
 def test_a_block_can_play_only_its_first_bars():
-    from stembridge import arrange, editor
+    from bridgeworks import arrange, editor
     names = ["Intro", "Verse 1", "Chorus"]
     secs = [si.Section("Count In", 0)] + [si.Section(n, 8 + 32 * i) for i, n in enumerate(names)] + [si.Section("", 104)]
     song = si.Song(Path("x"), "S", "C", 120, 4, [], secs, length=112)
@@ -877,7 +877,7 @@ def _wav(path: Path, seconds: float = 1.0, rate: int = 8000):
 
 
 def test_custom_track_cores_follow_the_lyrics_and_skip_sections(tmp_path: Path):
-    from stembridge import custom_tracks as ct
+    from bridgeworks import custom_tracks as ct
     names = ["Intro", "Verse 1", "Chorus", "Verse 2", "Chorus", "Intro"]
     secs = [si.Section("Count In", 0)] + [si.Section(n, 8 + 16 * i) for i, n in enumerate(names)] + [si.Section("", 104)]
     song = si.Song(tmp_path, "S", "Ab", 60, 4, [], secs, length=110)
@@ -911,7 +911,7 @@ def test_custom_track_cores_follow_the_lyrics_and_skip_sections(tmp_path: Path):
 
 
 def test_custom_tracks_go_into_the_set_with_their_takes(tmp_path: Path, monkeypatch):
-    from stembridge import custom_tracks as ct, lyric_text as lt
+    from bridgeworks import custom_tracks as ct, lyric_text as lt
     monkeypatch.setattr(lt, "load", lambda song: None)
     secs = [si.Section("Intro", 0), si.Section("Chorus", 16), si.Section("", 32)]
     song = si.Song(tmp_path, "S", "Ab", 60, 4, [], secs, length=32)
@@ -922,15 +922,15 @@ def test_custom_tracks_go_into_the_set_with_their_takes(tmp_path: Path, monkeypa
     got = si.custom_tracks_for_set(song, si.straight_through(song))
     assert [t["name"] for t, _ in got] == ["Bass (house)"]
     (stem, path, take, region, transpose), = got[0][1]
-    assert path == "StemBridge/Custom/t1/Chorus.wav" and transpose == 1 and stem.frames == 32000
+    assert path == "Bridgeworks/Custom/t1/Chorus.wav" and transpose == 1 and stem.frames == 32000
     clip = si._audio_clip(stem, song, 0, region, transpose=transpose, location=si.FileLocation(path),
                           audio_offset=-take["start"])
-    assert 'RelativePath Value="StemBridge/Custom/t1/Chorus.wav"' in clip and '<PitchCoarse Value="1" />' in clip
+    assert 'RelativePath Value="Bridgeworks/Custom/t1/Chorus.wav"' in clip and '<PitchCoarse Value="1" />' in clip
     assert '<WarpMarker Id="0" SecTime="-15" BeatTime="-16" />' in clip    # beat 0 is 15 s before the file starts
 
 
 def test_complete_take_plays_every_repeat_as_played_and_quick_takes_patch_it(tmp_path: Path):
-    from stembridge import custom_tracks as ct
+    from bridgeworks import custom_tracks as ct
     names = ["Verse 1", "Chorus", "Chorus"]
     secs = [si.Section(n, 16 * i) for i, n in enumerate(names)] + [si.Section("", 48)]
     song = si.Song(tmp_path, "S", "C", 60, 4, [], secs, length=48)
@@ -960,7 +960,7 @@ def _app_library(tmp_path):
 
 
 def test_app_library_entries(tmp_path):
-    from stembridge import app
+    from bridgeworks import app
     root, song = _app_library(tmp_path)
     p = app.folder_parts(song.name)
     assert (p["title"], p["artist"], p["version"], p["key"], p["bpm"]) == ("Center", "Church Moments", "Live", "Ab", 66.0)
@@ -973,7 +973,7 @@ def test_app_library_entries(tmp_path):
     assert s["setup"] == {"state": "todo", "text": "Lyrics not started", "tab": "lyrics"}
     assert [a["label"] for a in s["arrangements"]] == [s["title"] + " [Complete Multitracks]"]
 
-    tb = song / "StemBridge"
+    tb = song / "Bridgeworks"
     tb.mkdir()
     (tb / "lyrics.json").write_text('{"text": {"blocks": [{"name": "V"}], "timing": {"blocks": {"V": {"offsets": [0]}}}}}')
     si.save_settings(song, {"arrangements": [{"name": "Short", "sequence": ["Intro"], "locked": True}]})
@@ -987,7 +987,7 @@ def test_app_library_entries(tmp_path):
 
 
 def test_app_library_folders(tmp_path):
-    from stembridge import app, cli, editor
+    from bridgeworks import app, cli, editor
     root, song = _app_library(tmp_path)
     lib = root / "Library"
     sub = app.make_folder(lib, "", "Sunday")
@@ -1025,7 +1025,7 @@ def test_app_server_routes_songs_to_the_editor(tmp_path, monkeypatch):
     import threading
     import urllib.request
     from http.server import ThreadingHTTPServer
-    from stembridge import app
+    from bridgeworks import app
     root, song = _app_library(tmp_path)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
 
@@ -1067,7 +1067,7 @@ def test_app_server_routes_songs_to_the_editor(tmp_path, monkeypatch):
 
 def test_app_download_progress_follows_the_files(tmp_path, monkeypatch):
     from types import SimpleNamespace as NS
-    from stembridge import app
+    from bridgeworks import app
     assert app.is_online_only(NS(st_size=10, st_blocks=0, st_flags=0))
     assert app.is_online_only(NS(st_size=10, st_blocks=8, st_flags=app.SF_DATALESS))
     assert not app.is_online_only(NS(st_size=10, st_blocks=8, st_flags=0))
@@ -1088,7 +1088,7 @@ def test_app_download_progress_follows_the_files(tmp_path, monkeypatch):
 # --- several Macs on the shared drive -------------------------------------------------
 
 def test_safe_write_replaces_in_one_step(tmp_path):
-    from stembridge import shared
+    from bridgeworks import shared
     p = tmp_path / "a" / "song.json"
     shared.write_json(p, {"x": 1})
     shared.write_json(p, {"x": 2})
@@ -1105,7 +1105,7 @@ def json_load(p):
 
 
 def test_editing_lock_hold_refresh_stale_and_take_over(tmp_path, monkeypatch):
-    from stembridge import shared
+    from bridgeworks import shared
     clock = [1000.0]
     monkeypatch.setattr(shared.time, "time", lambda: clock[0])
     a, b = shared.Locks(tmp_path), shared.Locks(tmp_path)           # two windows (or two Macs)
@@ -1134,7 +1134,7 @@ def test_song_editor_refuses_saves_from_others_and_over_newer_files(tmp_path, mo
     import threading
     import urllib.request
     from http.server import ThreadingHTTPServer
-    from stembridge import app, shared
+    from bridgeworks import app, shared
     root, song = _app_library(tmp_path)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
 
@@ -1212,7 +1212,7 @@ def test_song_editor_refuses_saves_from_others_and_over_newer_files(tmp_path, mo
 
 
 def test_library_changes_wait_for_someone_editing_on_another_mac(tmp_path, monkeypatch):
-    from stembridge import app, shared
+    from bridgeworks import app, shared
     root, song = _app_library(tmp_path)
     lib = root / "Library"
     other = dict(shared.whoami("Jess"), session="x", app="another-mac", since=shared.time.time(),
@@ -1234,7 +1234,7 @@ def test_library_changes_wait_for_someone_editing_on_another_mac(tmp_path, monke
 def test_planning_center_folders():
     import io
     import json as _json
-    from stembridge import planning_center as pc
+    from bridgeworks import planning_center as pc
     pages = {
         "/folders": {"data": [
             {"type": "Folder", "id": "f1", "attributes": {"name": "Campus"}},
@@ -1259,7 +1259,7 @@ def test_planning_center_folders():
 
 def test_preview_segments():
     from types import SimpleNamespace as NS
-    from stembridge.app import preview_segments
+    from bridgeworks.app import preview_segments
     rows = [{"kind": "media", "song": False, "title": "Countdown"},
             {"kind": "song", "song": True, "title": "Center"},
             {"kind": "header", "song": False, "title": "Message"},
@@ -1285,8 +1285,8 @@ def test_preview_segments():
 
 
 def test_service_state_overrides():
-    from stembridge import planning_center as pc
-    from stembridge.app import apply_state
+    from bridgeworks import planning_center as pc
+    from bridgeworks.app import apply_state
     raw = [pc.Item("1", 1, "song", "Center", arrangement="Gateway", sequence=["V1"], key="G", bpm=66),
            pc.Item("2", 2, "song", "Who Else", arrangement="Default", sequence=["V1", "C"], key="E"),
            pc.Item("3", 3, "header", "Message"),
@@ -1302,7 +1302,7 @@ def test_service_state_overrides():
 
 def test_tracks_folder_layout(tmp_path):
     import json
-    from stembridge import layout
+    from bridgeworks import layout
     root = tmp_path / "Tracks"
     (root / "Library").mkdir(parents=True)
     (root / "Template").mkdir()
@@ -1348,7 +1348,7 @@ def test_tracks_folder_layout(tmp_path):
 def test_build_service_writes_into_the_service_folder(tmp_path, monkeypatch):
     import json
     from types import SimpleNamespace as NS
-    from stembridge import app, cli, planning_center as pc
+    from bridgeworks import app, cli, planning_center as pc
     root, _ = _app_library(tmp_path)
     (root / "Config" / "Template").mkdir(parents=True)
     (root / "Config" / "Template" / "Template.als").write_text("t")
@@ -1378,7 +1378,7 @@ def test_build_service_writes_into_the_service_folder(tmp_path, monkeypatch):
 
 
 def test_planning_center_refresh_review():
-    from stembridge import planning_center as pc, refresh
+    from bridgeworks import planning_center as pc, refresh
     I = pc.Item
     base = [I("1", 1, "song", "Center", 300, arrangement="Gateway", sequence=["V1", "C"], key="G"),
             I("2", 2, "header", "Message", 600),
@@ -1404,7 +1404,7 @@ def test_planning_center_refresh_review():
     assert [i.title for i in got] == ["Center", "Gratitude", "Who Else", "Message"]
     assert got[2].sequence == ["C"] and got[3].length == 900
     # a key change says what it does to the set
-    from stembridge import app
+    from bridgeworks import app
     eff = app.review_effects(Path("/nonexistent"), [c for c in ch if c["kind"] == "key"], base, {"songs": {}})
     assert eff[0]["effect"] == ""                                # no library here, first song: nothing to say
     base[2].key = "G"
@@ -1417,7 +1417,7 @@ def test_planning_center_refresh_review():
 
 def test_saved_service_opens_without_planning_center(tmp_path, monkeypatch):
     import json
-    from stembridge import app, planning_center as pc, refresh
+    from bridgeworks import app, planning_center as pc, refresh
     root, song = _app_library(tmp_path)
     d = root / "Services" / "Sunday" / "2026-11-22 Sunday - Hope"
     d.mkdir(parents=True)
@@ -1446,7 +1446,7 @@ def test_saved_service_opens_without_planning_center(tmp_path, monkeypatch):
 def test_create_service_from_planning_center(tmp_path, monkeypatch):
     import json
     from types import SimpleNamespace as NS
-    from stembridge import app, planning_center as pc
+    from bridgeworks import app, planning_center as pc
     root, _ = _app_library(tmp_path)
     plan = NS(id="77", title="Hope", dates="Dec 5-6", sort_date="2026-12-06T09:00:00")
     monkeypatch.setattr(pc, "Client", lambda *a, **k: object())
@@ -1463,7 +1463,7 @@ def test_create_service_from_planning_center(tmp_path, monkeypatch):
 
 def test_short_dates_and_service_order(tmp_path, monkeypatch):
     import json
-    from stembridge import app, planning_center as pc
+    from bridgeworks import app, planning_center as pc
     sd = pc.short_dates
     assert sd("November 21 & 22, 2026") == "Nov 21–22"
     assert sd("Nov 21–22") == "Nov 21–22" and sd("Sat Nov 21") == "Nov 21" and sd("Wed Nov 25, 2026") == "Nov 25"
@@ -1484,7 +1484,7 @@ def test_short_dates_and_service_order(tmp_path, monkeypatch):
 
 
 def test_a_slide_that_would_flash_before_a_shortened_section_ends_is_left_out():
-    from stembridge import song_import as si, lyric_text as lt
+    from bridgeworks import song_import as si, lyric_text as lt
     # a full Chorus (8 bars), then a half-length one straight into the Bridge
     secs = [si.Section("Count Off", 0), si.Section("Chorus", 8), si.Section("Chorus", 40), si.Section("Bridge", 56),
             si.Section("", 72)]
@@ -1509,9 +1509,9 @@ def test_a_slide_that_would_flash_before_a_shortened_section_ends_is_left_out():
 
 
 def test_gap_after_an_item_is_chosen_by_hand():
-    from stembridge import service
-    from stembridge import song_import as si
-    import stembridge.service as svc
+    from bridgeworks import service
+    from bridgeworks import song_import as si
+    import bridgeworks.service as svc
 
     def fake_song(folder):
         secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("", 40)]
@@ -1530,7 +1530,7 @@ def test_gap_after_an_item_is_chosen_by_hand():
 
 
 def test_pasted_songselect_text_links_itself():
-    from stembridge import song_import as si, lyric_text as lt
+    from bridgeworks import song_import as si, lyric_text as lt
     names = ["Intro", "Verse 1", "Chorus", "Verse 2", "Chorus", "Refrain", "Bridge", "Tag", "Ending"]
     secs = [si.Section("Count Off", 0)] + [si.Section(n, 8 + 32 * i) for i, n in enumerate(names)]
     song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=8 + 32 * len(names))
@@ -1548,7 +1548,7 @@ def test_pasted_songselect_text_links_itself():
 
 
 def test_custom_song_meter_rename_and_set_name(tmp_path):
-    from stembridge import made, cli
+    from bridgeworks import made, cli
     spec = made.clean({"title": "My Tag", "key": "G", "bpm": 90, "numerator": 3, "sections": [{"name": "Verse 1", "bars": 8}]})
     assert spec["numerator"] == 3
     try:
@@ -1557,22 +1557,22 @@ def test_custom_song_meter_rename_and_set_name(tmp_path):
     except ValueError:
         pass
     folder = tmp_path / made.folder_name(spec)
-    (folder / "StemBridge").mkdir(parents=True)
+    (folder / "Bridgeworks").mkdir(parents=True)
     made.shared.write_json(made.path(folder), spec)
-    out = folder / "StemBridge"
+    out = folder / "Bridgeworks"
     for n in ("My Tag [Custom Song].als", "My Tag.pro", "Other [x].als"):
         (out / n).write_text("x")
     assert cli.song_set_name("My Tag", None, folder) == "My Tag [Custom Song]"
     assert cli.find_song_build(folder, "My Tag").name == "My Tag [Custom Song].als"
     new = made.rename(folder, "Your Tag")
     assert new.name == "Your Tag-No Tracks-G-90.00bpm" and not folder.exists()
-    assert sorted(p.name for p in (new / "StemBridge").iterdir() if p.suffix != ".json") == \
+    assert sorted(p.name for p in (new / "Bridgeworks").iterdir() if p.suffix != ".json") == \
         ["Other [x].als", "Your Tag [Custom Song].als", "Your Tag.pro"]
     assert made.load(new)["title"] == "Your Tag"
 
 
 def test_time_signature_values_and_bar_length():
-    from stembridge import song_import as si
+    from bridgeworks import song_import as si
     assert si.signature_parts(201) == (4, 4) and si.signature_parts(200) == (3, 4) and si.signature_parts(302) == (6, 8)
     assert si.signature_value("4/4") == 201 and si.signature_value("6/8") == 302 and si.signature_value("6/4") == 203
     song = si.Song(Path("x"), "Blessed Assurance", "C", 65, 3, [], [], meter="6/8")
@@ -1586,7 +1586,7 @@ def test_time_signature_values_and_bar_length():
 
 
 def test_service_item_attached_to_a_library_song(tmp_path):
-    from stembridge import app, made, planning_center as pc
+    from bridgeworks import app, made, planning_center as pc
     lib = tmp_path / "Library"
     lib.mkdir()
     f, _ = made.create(lib, tmp_path / "cfg", {"title": "Nothing but the Blood", "key": "F", "bpm": 68,
@@ -1601,7 +1601,7 @@ def test_service_item_attached_to_a_library_song(tmp_path):
 
 
 def test_service_lays_out_a_6_8_song():
-    from stembridge import song_import as si, service as svc
+    from bridgeworks import song_import as si, service as svc
     def six_eight(folder):
         secs = [si.Section("Count Off", 0), si.Section("Verse 1", 6), si.Section("", 54)]
         return si.Song(Path(folder), str(folder), "C", 65.0, 3, [], secs, length=54, meter="6/8")
@@ -1615,7 +1615,7 @@ def test_service_lays_out_a_6_8_song():
 
 
 def test_reference_alignment_map_and_warp_markers():
-    from stembridge import song_import as si
+    from bridgeworks import song_import as si
     assert si.clean_marks([[8, 20], [0, 5]]) == [(0.0, 5.0), (8.0, 20.0)]            # sorted by beat
     assert si.clean_marks([[0, 5], [8, 4]]) == [] and si.clean_marks("x") == []     # the file can't run backwards
     at, marks = si.reference_map({"offset": 3.0}, 120)                              # no marks: song tempo from the offset
@@ -1634,17 +1634,17 @@ def test_convert_mp3_reference_to_wav(tmp_path):
     import shutil, subprocess, wave
     if not shutil.which("ffmpeg"):
         return
-    from stembridge import editor, song_import as si
+    from bridgeworks import editor, song_import as si
     folder = tmp_path / "Song-C-70.00bpm"
-    ref = folder / "StemBridge" / "Reference"
+    ref = folder / "Bridgeworks" / "Reference"
     ref.mkdir(parents=True)
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
                     str(ref / "live.mp3")], check=True)
-    si.save_settings(folder, {"reference": {"file": "StemBridge/Reference/live.mp3", "offset": 2.5, "name": "Live", "aux": None,
+    si.save_settings(folder, {"reference": {"file": "Bridgeworks/Reference/live.mp3", "offset": 2.5, "name": "Live", "aux": None,
                                             "in_set": False, "marks": [[0, 2.5], [8, 6.0]]}})
-    msg = editor.convert_reference(folder, "StemBridge/Reference/live.mp3")
+    msg = editor.convert_reference(folder, "Bridgeworks/Reference/live.mp3")
     cur = si.load_settings(folder)["reference"]
-    assert cur["file"] == "StemBridge/Reference/live.wav" and cur["in_set"] is True and cur["offset"] == 2.5 and cur["marks"] == [[0, 2.5], [8, 6.0]]
+    assert cur["file"] == "Bridgeworks/Reference/live.wav" and cur["in_set"] is True and cur["offset"] == 2.5 and cur["marks"] == [[0, 2.5], [8, 6.0]]
     with wave.open(str(folder / cur["file"])) as w:
         assert w.getnframes() > 40000
     assert "Converted to live.wav" in msg and not (ref / "live.mp3").exists()
@@ -1652,7 +1652,7 @@ def test_convert_mp3_reference_to_wav(tmp_path):
 
 def test_custom_guide_counts_in_like_a_band(tmp_path):
     import array, wave
-    from stembridge import made
+    from bridgeworks import made
     cfg = tmp_path / "cfg"
     voice = cfg / made.GUIDE / made.DEFAULT_VOICE
     voice.mkdir(parents=True)

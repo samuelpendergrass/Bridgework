@@ -6,7 +6,7 @@ arrangement or service then gets its lyrics by laying each section's cues at
 wherever that section lands, and a ProPresenter arrangement is built to match
 so the cues number 1, 2, 3 ... straight through.
 
-Stored in <song folder>/StemBridge/lyrics.json, one entry per version
+Stored in <song folder>/Bridgeworks/lyrics.json, one entry per version
 ("1 Line", "2 Line", or a single "Lyrics" version when a song has one file).
 
 Where the timing comes from:

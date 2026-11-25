@@ -1,7 +1,7 @@
 """The app's log: one file a day per Mac in the shared Config folder, so a problem on any Mac can be
 read from any other.
 
-    Config/Logs/<Mac name>/stembridge-<YYYY-MM-DD>.log
+    Config/Logs/<Mac name>/bridgeworks-<YYYY-MM-DD>.log
 
 Kept for KEEP_DAYS days. Logged: startup, every change the page asks for (POSTs), errors and
 their tracebacks, and each service build with the numbers behind it. Nothing secret is written:
@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Optional
 
 KEEP_DAYS = 14
-log = logging.getLogger("stembridge")
+log = logging.getLogger("bridgeworks")
 _STATE: dict = {"dir": None}
 
 
@@ -27,7 +27,7 @@ def _safe(name: str) -> str:
 
 
 class _DailyFile(logging.Handler):
-    """Writes to stembridge-<today>.log, switching files at midnight."""
+    """Writes to bridgeworks-<today>.log, switching files at midnight."""
 
     def __init__(self, folder: Path):
         super().__init__()
@@ -40,7 +40,7 @@ class _DailyFile(logging.Handler):
             if self._fh:
                 self._fh.close()
             self.folder.mkdir(parents=True, exist_ok=True)
-            self._fh = open(self.folder / f"stembridge-{day}.log", "a", encoding="utf-8")
+            self._fh = open(self.folder / f"bridgeworks-{day}.log", "a", encoding="utf-8")
             self._day = day
         return self._fh
 
@@ -85,8 +85,8 @@ class _Tee:
 
 def prune(folder: Path, keep: int = KEEP_DAYS, today: Optional[_dt.date] = None) -> None:
     today = today or _dt.date.today()
-    for f in folder.glob("stembridge-*.log"):
-        m = re.match(r"stembridge-(\d{4}-\d{2}-\d{2})\.log$", f.name)
+    for f in folder.glob("bridgeworks-*.log"):
+        m = re.match(r"bridgeworks-(\d{4}-\d{2}-\d{2})\.log$", f.name)
         try:
             if m and (today - _dt.date.fromisoformat(m.group(1))).days >= keep:
                 f.unlink()
@@ -114,7 +114,7 @@ def setup(config_dir: Path, mac: str, version: str = "") -> Path:
         prune(folder)
     except OSError:
         pass
-    log.info("StemBridge %s started on %s", version or "?", mac)
+    log.info("Bridgeworks %s started on %s", version or "?", mac)
     return folder
 
 
