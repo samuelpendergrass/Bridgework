@@ -404,7 +404,8 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
     made_spec = __import__("bridgework.made", fromlist=["load"]).load(song.folder)
     # a song without tracks has a bar of room after its last section in its audio; the editor shows only the song
     return {"title": song.title, "key": song.key, "bpm": song.bpm, "numerator": song.numerator, "meter": si.meter_label(song),
-            "length": si.song_end(song) if made_spec else song.length, "sections": secs, "stems": stems, "auxes": si.AUXES,
+            "length": max(si.song_end(song) if made_spec else song.length,
+                          si.reference_end_beats(Path(song.folder), song.bpm) or 0), "sections": secs, "stems": stems, "auxes": si.AUXES,
             "settings": settings, "folder": Path(song.folder).name,
             "made": made_spec,
             "template": template.name if template.exists() else None,
@@ -2154,15 +2155,16 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
   left.append($("div",{class:"row playbar"},listen,mix,$("span",{class:"lbl",text:"plays with your file over the bars shown below, then stops"})));
   left.append($("div",{class:"lanes"},$("span",{class:"lbl",text:g?"Guide":"(no Guide stem)"}),laneBox("guide"),$("span",{class:"lbl",text:refMarks().length>=2?"Your file (stretched)":"Your file"}),laneBox("ref"),
    $("span",{class:"lbl",text:"Sections"}),secLane(),
-   $("span",{}),$("div",{class:"row"},$("div",{class:"seg small"},...[["start","Start (12 bars)"],["whole","Whole song"]].map(([k,l])=>$("button",{class:refZoom===k?"on":"",onclick:()=>{refZoom=k;drawStems()}},l))),
+   $("span",{}),$("div",{class:"row"},$("div",{class:"seg small"},...[["start","Start (12 bars)"],["whole","Whole song"]].map(([k,l])=>$("button",{class:refZoom===k?"on":"",onclick:()=>{const was=solo==="ref"&&soloSec==null&&soloPlay,b=was?stemTime():null;refZoom=k;
+     if(was){const a=soloArgs();stopSolo();scrubBeats=b;drawStems();playStems(...a)}else drawStems()}},l))),
     $("span",{class:"lbl",id:"offtext",text:offText()}))));
   const off=$("input",{type:"number",step:"0.25",class:"num",id:"refoff",value:offBars(),onchange:e=>setRef({offset:(parseFloat(e.target.value)||0)*(S.numerator||4)*60/S.bpm})});
   // the buttons on the right move the file right (later in the song), the ones on the left move it left
   const nud=d=>$("button",{title:"Move the file "+(d>0?"right":"left")+" by "+Math.abs(d)+" s",onclick:()=>setRef({offset:Math.round((refAt(0)-d)*1000)/1000})},(d>0?"+":"−")+Math.abs(d));
-  const barStep=d=>$("button",{class:"barstep",title:d>0?"Song starts one bar later in your file":"Song starts one bar earlier in your file",
-   onclick:()=>setRef({offset:Math.round((refAt(0)+d*(S.numerator||4)*60/S.bpm)*1000)/1000})},d>0?"+ bar":"− bar");
+  const barStep=d=>$("button",{class:"barstep",title:d>0?"Move the file one bar right":"Move the file one bar left",
+   onclick:()=>setRef({offset:Math.round((refAt(0)-d*(S.numerator||4)*60/S.bpm)*1000)/1000})},d>0?"+ bar":"− bar");
   left.append($("div",{class:"row"},$("span",{class:"lbl",text:"Song starts at bar"}),off,barStep(-1),barStep(1),$("span",{class:"lbl",text:"of your file · nudge the file left / right (s)"}),nud(-0.1),nud(-0.01),nud(0.01),nud(0.1)),
-   $("div",{class:"lbl",text:"Set the bar (− bar / + bar move it a whole bar), then nudge until the two sound like one recording. Use Line up by listening below if you can't tell where the song starts."}));
+   $("div",{class:"lbl",text:"Set the bar (− bar / + bar move the file a whole bar left / right), then nudge until the two sound like one recording. Use Line up by listening below if you can't tell where the song starts."}));
   {const T=tempoOf[rc.file],ok=T>=30&&T<=240,same=ok&&Math.abs(T-S.bpm)<0.02;
    const ti=$("input",{type:"number",step:"0.1",min:"30",max:"240",class:"num",id:"reftempo",value:T?String(T):"",placeholder:"?","aria-label":"The file's tempo",onchange:e=>{const v=parseFloat(e.target.value);if(v>=30&&v<=240)tempoOf[rc.file]=v;else delete tempoOf[rc.file];drawStems()}});
    left.append($("div",{class:"row tempo"},$("span",{class:"lbl",text:"Your file's tempo"}),ti,$("span",{class:"lbl",text:"BPM"}),$("button",{title:"Listen to the file and work out its tempo (a guess: check it by ear, and half or double is common)",onclick:detectRefTempo},"Detect"),

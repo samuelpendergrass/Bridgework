@@ -1824,3 +1824,31 @@ def test_song_length_is_where_the_sets_clips_end_when_the_files_are_padded_longe
             f.write(xml(end).encode())
         song = si.read_multitracks(folder)
         assert song.bpm == 120 and abs(song.length - want) < 0.01
+
+
+def test_a_reference_longer_than_the_sections_sets_the_editors_length(tmp_path):
+    """A custom song may not have all its sections yet: the reference recording, lined up, shows the whole song."""
+    import wave
+    from bridgework import made, editor, song_import as si
+    lib = tmp_path / "Library"
+    lib.mkdir()
+    f, _ = made.create(lib, tmp_path / "cfg", {"title": "Eight", "key": "G", "bpm": 120, "count_in": 1,
+                                                "sections": [{"name": "Verse", "bars": 8}]})
+    with wave.open(str(f / "ref.wav"), "wb") as w:              # 60 s = 120 beats at 120 bpm
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000), w.writeframes(b"\0\0" * 8000 * 60)
+    st = si.load_settings(f)
+    st["reference"] = {"file": "ref.wav", "offset": 0, "in_set": True, "name": "Reference"}
+    si.save_settings(f, st)
+    assert abs(si.reference_end_beats(f, 120.0) - 120.0) < 0.01
+    assert editor.song_payload(made.song(f), write=False)["length"] == pytest_approx(120.0)
+    st["reference"]["offset"] = 2.0                             # the song starts 2 s (4 beats) into the file
+    si.save_settings(f, st)
+    assert editor.song_payload(made.song(f), write=False)["length"] == pytest_approx(116.0)
+    st["reference"]["offset"] = 50.0                            # a short tail: the sections are longer again
+    si.save_settings(f, st)
+    assert editor.song_payload(made.song(f), write=False)["length"] == 36.0
+
+
+def pytest_approx(x):
+    import pytest
+    return pytest.approx(x, abs=0.01)
