@@ -189,6 +189,7 @@ iframe#ed{flex:1;width:100%;border:0;background:#121417}
 .cdmode .cdm-t{font-size:12.5px;font-weight:600}
 .cdmode .cdm-s{font-size:11px;opacity:.7}
 .svtl-row.open{cursor:default}
+.stemsbox{border-top:1px solid var(--line);padding-top:14px;margin-top:6px}
 .svtl-row.modes{grid-template-columns:56px minmax(0,1fr) auto auto}
 .svtl-modes{display:flex;align-items:center;margin-right:12px}
 .svtl-modes .cdmodes{display:flex;gap:6px;padding:0}
@@ -1056,8 +1057,12 @@ function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-
    :o.pick?h("button",{class:"lname pick"+(isSel(o.pick)?" sel":""),title:"Show "+name.trim()+" below",onclick:()=>{SV.sel=o.pick;render()}},name):h("span",{class:"lname"+(o.head?" head":""),text:name});
   lanes.append(h("div",{class:"lane"},nm,h("div",{class:"lcells"+(o.tall?" tall":"")},...cells)))};
  const folder=(id,name,segFn)=>{const open=!SV.closed[id];lane(name,row(segFn||(s=>div(W(s),"","","fold")),t=>div(GW(t.a,t.i),"","","fold")),{toggle:()=>{SV.closed[id]=open;render()},open});return open};
+ const songLoc=(w,s,label,style,title)=>{const id="r"+s.row,r=R(s);return h("button",{class:"cell song"+(isSel(id)?" sel":""),style:"flex:"+w+" 1 0;"+style,title:title+" · double-click to open it in the Song editor",
+   onclick:()=>{const now=Date.now();if(lastCell.id==="loc"+id&&now-lastCell.t<450){lastCell={id:"",t:0};openSongOf(r);return}lastCell={id:"loc"+id,t:now};SV.sel=id;render()},
+   ondblclick:()=>{lastCell={id:"",t:0};openSongOf(r)}},label)};
  const songCell=(s,label,cls,style)=>s.kind==="song"?btn(W(s),"r"+s.row,label,cls,style,R(s).title):div(W(s),"");
- lane("Locators",row(s=>{const r=R(s),key=keyOf(r);return dragRow(btn(W(s),"r"+s.row,r.title+(key?" · "+key:""),s.kind==="song"?"song":"item",s.kind==="song"?"background:"+s.col[0]+";color:"+s.col[1]:"",r.title+(key?" in "+key:"")+(P.local?" · drag to move":"")),r)},
+ lane("Locators",row(s=>{const r=R(s),key=keyOf(r),tip=r.title+(key?" in "+key:"")+(P.local?" · drag to move":"");
+   return dragRow(s.kind==="song"?songLoc(W(s),s,r.title+(key?" · "+key:""),"background:"+s.col[0]+";color:"+s.col[1],tip):btn(W(s),"r"+s.row,r.title,"item","",tip),r)},
   (t,w)=>{const paused=t.a.stop!=null;return btn(w,"t"+t.key,paused?"■":"→",paused?"stop":"gap arrow",paused?"":"",tTitle(t)+(paused?" · pauses here":" · plays straight through"))}),{head:true});
  lane("Tempo (BPM)",row(s=>songCell(s,fmtBpm(s.bpm)+(R(s).bpm_override?" *":""),"tempo"),(t,w)=>btn(w,"t"+t.key,t.b&&t.b.kind==="song"?"→":"","tcell","",tTitle(t))));
  if(folder("prod","Production")){
@@ -1089,7 +1094,7 @@ function previewCard(P){const c=h("section",{class:"card","aria-labelledby":"tl-
    lane("   "+n,row(s=>songCell(s,l(R(s)),"plain"+(n.startsWith("Lyrics")&&!R(s).timed?" warn":"")))));
   if(segs.some(s=>s.reference))lane("   Reference",row(s=>s.kind==="song"?songCell(s,s.reference?"reference":"none","plain"+(s.reference?"":" dim")):div(W(s),"")))}
  const songs=segs.filter(s=>s.kind==="song");
- if(folder("stems","Song stems · "+songs.length+" group"+(songs.length===1?"":"s")))songs.forEach(sg=>lane("   "+R(sg).title,row(s=>s===sg?stemsCell(W(s),s,R(s)):div(W(s),"")),{pick:"stems:"+sg.row}));
+ if(folder("stems","Song stems · "+songs.length+" group"+(songs.length===1?"":"s")))songs.forEach(sg=>lane("   "+R(sg).title,row(s=>s===sg?stemsCell(W(s),s,R(s)):div(W(s),"")),{pick:"r"+sg.row}));
  b.append(lanes,h("div",{class:"note",style:"margin-top:8px",text:"Tracks in Live, top to bottom · not to scale"}));
  return c}
 // a pad on a plan item: starts where you say (negative: under the item before it, like the countdown video),
@@ -1187,7 +1192,7 @@ function setLoop(r,key,on){svEdit(s=>{const all=Object.assign({},s.production.lo
 const secLabel=(x,secs)=>x.name+(secs.filter(y=>y.name===x.name).length>1?" ("+x.key.split("#")[1]+")":"");
 let lastCell={id:"",t:0};
 function openSongOf(r){if(r&&r.folder&&song(r.folder))openEditor(r.folder,"arrange",r.arrangement&&!isWhole(r.arrangement)?r.arrangement:undefined);else toast("That song isn't in the library yet.",true)}
-function stemsCell(w,s,r){const id="stems:"+s.row,secs=s.sections||[],lp=loopsOf(r),sel=SV.sel===id,n=svFiles(r).files||0;
+function stemsCell(w,s,r){const id="r"+s.row,secs=s.sections||[],lp=loopsOf(r),sel=SV.sel===id,n=svFiles(r).files||0;
  return h("button",{class:"cell stems"+(secs.length?" secs":"")+(sel?" sel":""),style:"flex:"+w+" 1 0",
    title:r.title+" · "+n+" files"+(lp.length?" · loops "+secs.filter(x=>lp.includes(x.key)).map(x=>secLabel(x,secs)).join(", "):"")+" · click for its sections, double-click to open it in the Song editor",
    onclick:()=>{const now=Date.now();if(lastCell.id===id&&now-lastCell.t<450){lastCell={id:"",t:0};openSongOf(r);return}lastCell={id,t:now};SV.sel=id;render()},
@@ -1195,9 +1200,9 @@ function stemsCell(w,s,r){const id="stems:"+s.row,secs=s.sections||[],lp=loopsOf
   ...(secs.length?secs.map(x=>{const on=lp.includes(x.key);return h("span",{class:on?"loop":"",style:"flex:"+Math.max(0.25,x.end-x.start)+" 1 0",text:(on?"⟲ ":"")+x.name})}):[n+" files"]))}
 function stemsPanel(P,i,c){const seg=((P.preview&&P.preview.segments)||[]).find(x=>x.row===i),r=P.items[i];
  const secs=(seg&&seg.sections)||[],lp=loopsOf(r),n=svFiles(r).files||0;
- c.append(h("div",{class:"optrow",style:"gap:10px;margin-bottom:6px"},h("span",{class:"dim",text:n+" files"+(r.arrangement?" · "+arrLabel(r.song_name||r.title,r.arrangement):"")+(keyOf(r)?" · "+keyOf(r):"")}),h("div",{class:"grow"}),
+ c.append(h("div",{class:"optrow",style:"gap:10px;margin-bottom:6px"},h("div",{class:"grow"}),
   lp.length?h("button",{class:"btn small",onclick:()=>svEdit(s=>{const all=Object.assign({},s.production.loops);delete all[r.id];s.production.loops=all})},"Clear loops"):"",
-  h("button",{class:"btn small",title:"Double-clicking the track does this too",onclick:()=>openSongOf(r)},"Open in Song editor")));
+  ""));
  if(!secs.length){c.append(h("div",{class:"dim",text:"The sections show once the song is laid out."}));return}
  c.append(h("div",{class:"note",style:"margin:0 0 6px",text:"Click a section to loop it in this service. AbleSet loops it until you leave the loop. Loops are saved with this service only, not the song."}),
   h("div",{class:"secchips",role:"group","aria-label":"Sections of "+r.title},...secs.map(x=>{const on=lp.includes(x.key);
@@ -1322,9 +1327,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
    h("div",{class:"optrow",style:"gap:6px"},...TT.filter(x=>x!==tr).map(x=>h("button",{class:"btn small",onclick:()=>{SV.sel="trig:"+x.name;render()}},x.name))),
    h("button",{class:"btn small",onclick:()=>{SV.sel="trig:*";render()}},"All gates")));
   trigPanel(P,all?TT.map(x=>x.name):[tr.name],c);return c}
- if(sel.startsWith("stems:")){const i=+sel.slice(6),r=P.items[i];if(!r){c.append(head("Song stems","—"));return c}
-  const n=loopsOf(r).length;c.append(head("Song stems",r.title,n?n+" loop"+(n===1?"":"s"):"","greenp"));stemsPanel(P,i,c);return c}
- const i=+sel.slice(1),r=P.items[i];if(!r){c.append(head("","Nothing selected"));return c}
+ const i=+sel.slice(sel.startsWith("stems:")?6:1),r=P.items[i];if(!r){c.append(head("","Nothing selected"));return c}
  const segs=(P.preview&&P.preview.segments)||[],seg=segs.find(s=>s.row===i);
  if(!r.song){const T=r.type||"other",TI=ITEM_TYPE[T]||ITEM_TYPE.other,pl=h("span",{class:"mono big",text:r.length?fmtLen(r.length):"—"});
   c.append(head(TI.label,r.title,r.type_guessed?"Guessed":"","amberp"));
@@ -1342,7 +1345,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  const setSong=(fn)=>svEdit(S=>{const o=S.songs[r.id]=S.songs[r.id]||{};fn(o);if(!Object.keys(o).length)delete S.songs[r.id]},true);
  const edited=Object.keys(s).length>0;
  const shead=head("Song",r.title,r.folder?(edited?"Changed here":""):r.versions?"Pick a version":"Not in the library",r.folder?"bluep":"amberp");
- if(r.folder)shead.append(h("button",{class:"btn small",title:"Open this song in the Song editor",onclick:()=>openEditor(r.folder)},"Open in Song editor"));
+ if(r.folder)shead.append(h("button",{class:"btn small",title:"Opens on this service's arrangement. Double-clicking the song's locator or stems does this too",onclick:()=>openSongOf(r)},"Open in Song editor"));
  c.append(shead);
  if(r.attached)c.append(h("div",{class:"note"},(P.local?"This item is linked to ":"Planning Center doesn't tag this item as a song, so this service attached ")+(r.song_name||"a song")+(P.local?" from the Library. ":" from the Library to it. "),
   h("button",{class:"linkb",onclick:()=>svEdit(S=>{delete (S.attached||{})[r.id];if(S.attached&&!Object.keys(S.attached).length)delete S.attached;delete (S.item_pads||{})[r.id]},true)},(P.local?"Unlink it":"Detach it"))));
@@ -1389,6 +1392,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
    onclick:()=>madeDialog({title:r.song_name||r.title,key:r.key||r.pc.key,bpm:r.bpm||r.pc.bpm,sequence:r.sequence||[]},()=>loadPlanQuiet())},"Make it without tracks"));
  if(!r.folder)acts.append(h("button",{class:"btn warn",onclick:()=>{go("library");setTimeout(importDialog,0)}},"Import from MultiTracks"));
  acts.append(h("span",{class:"grow"}),leaveOutBtn(r,i));
+ if(r.folder){const lp=loopsOf(r).length;c.append(h("div",{class:"stemsbox"},h("div",{class:"optrow",style:"gap:8px;margin-bottom:4px"},h("span",{class:"label",text:"Sections and loops"}),lp?h("span",{class:"pill greenp",text:lp+" loop"+(lp===1?"":"s")}):"")));stemsPanel(P,i,c.lastChild)}
  c.append(acts,h("div",{class:"note",text:"Changes here are for this service only; Planning Center and the song folder aren't changed."}));return c}
 
 let buildT=null;
