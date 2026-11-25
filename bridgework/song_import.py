@@ -600,6 +600,8 @@ class Placement:
     pre: float = 0.0    # a pre-fade: the stems start this many beats early (the song's audio before the section),
                         # fading in so they're full on the part's downbeat; they replace the end of what came before
     guide_lib: str = ""   # the Guide cue comes from the cue folder (Config/Guide), not the song's own Guide
+    post: float = 0.0   # a bleed to the right: the stems ring on this many beats past the part's end, fading out;
+                        # they replace the start of what comes after (one track can't play both)
 
     @property
     def dst_end(self) -> float:
@@ -647,7 +649,7 @@ def is_vocal(name: str) -> bool:
 
 def unfaded(p: Placement) -> Placement:
     return Placement(p.name, p.src_start, p.src_end, p.dst_start, p.tail, p.guide, p.lyric_src) \
-        if p.fade or p.fade_in or p.pre else p
+        if p.fade or p.fade_in or p.pre or p.post else p
 
 
 def prefaded(regions: List[Placement]) -> List[Placement]:
@@ -655,7 +657,7 @@ def prefaded(regions: List[Placement]) -> List[Placement]:
     its section, fading in; the region before it is cut short there (it can't overlap on one track)."""
     out: List[Placement] = []
     for r in regions:
-        r = Placement(r.name, r.src_start, r.src_end, r.dst_start, fade=r.fade, fade_in=r.fade_in, pre=r.pre)
+        r = Placement(r.name, r.src_start, r.src_end, r.dst_start, fade=r.fade, fade_in=r.fade_in, pre=r.pre, post=r.post)
         if r.pre > 0:
             prev = out[-1] if out else None
             room = r.dst_start if prev is None else r.dst_start - prev.dst_end
@@ -675,6 +677,25 @@ def prefaded(regions: List[Placement]) -> List[Placement]:
                 r.fade_in = max(r.fade_in, pre)
             r.pre = 0.0
         out.append(r)
+    # bleeds to the right: the part rings on into what follows, fading out, and the next part starts that much later
+    for k, r in enumerate(out):
+        if r.post <= 0:
+            continue
+        nxt = out[k + 1] if k + 1 < len(out) else None
+        if nxt is None:
+            post = 0.0                       # the last part: its own ring-out (the tail) does this
+        elif abs(nxt.dst_start - r.dst_end) < 1e-6:
+            post = min(r.post, nxt.src_end - nxt.src_start - 1e-6)
+            nxt.src_start += post
+            nxt.dst_start += post
+            nxt.fade_in = max(0.0, nxt.fade_in - post)
+            nxt.fade = min(nxt.fade, nxt.src_end - nxt.src_start)
+        else:
+            post = max(0.0, min(r.post, nxt.dst_start - r.dst_end))      # into a gap: only as far as the gap
+        if post > 0:
+            r.src_end += post
+            r.fade = max(r.fade, post)
+        r.post = 0.0
     return out
 
 
@@ -723,12 +744,13 @@ def audio_regions(placements: List[Placement]) -> List[Placement]:
     for p in placements:
         last = out[-1] if out else None
         # a faded part gets its own clip, so its fades land at its start and end
-        if last and not last.fade and not p.fade_in and not p.pre and abs(last.src_end - p.src_start) < 1e-6 \
+        if last and not last.fade and not last.post and not p.fade_in and not p.pre and abs(last.src_end - p.src_start) < 1e-6 \
                 and abs(last.dst_end - p.dst_start) < 1e-6:
             out[-1] = Placement(last.name, last.src_start, p.src_end, last.dst_start, fade=p.fade, fade_in=last.fade_in,
-                                pre=last.pre)
+                                pre=last.pre, post=p.post)
         else:
-            out.append(Placement(p.name, p.src_start, p.src_end, p.dst_start, fade=p.fade, fade_in=p.fade_in, pre=p.pre))
+            out.append(Placement(p.name, p.src_start, p.src_end, p.dst_start, fade=p.fade, fade_in=p.fade_in, pre=p.pre,
+                                 post=p.post))
     if out and placements[-1].tail:
         out[-1].src_end += placements[-1].tail   # the audio rings on past the end
     return out
