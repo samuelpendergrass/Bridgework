@@ -972,6 +972,16 @@ def set_color(body: str, color: Optional[int]) -> str:
     return re.sub(r'<Color Value="\d+" />', f'<Color Value="{int(color)}" />', body, count=1)
 
 
+def clips_like_track(body: str) -> str:
+    """Every audio clip on a track takes the track's colour, as Live does when you record or drop one
+    (the clip skeleton's own colour was showing: green on every clip)."""
+    m = re.search(r'<Color Value="(\d+)" />', body)
+    if m is None:
+        return body
+    return re.sub(r'(<AudioClip Id="\d+" Time="[^"]*">.*?<Color Value=")\d+(" />)',
+                  rf"\g<1>{m.group(1)}\2", body, flags=re.S)
+
+
 def song_color(colors: dict, k: int) -> int:
     songs = (colors or COLORS_DEFAULT).get("songs") or COLORS_DEFAULT["songs"]
     return songs[k % len(songs)]
@@ -1234,7 +1244,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
             clips.append(_audio_clip(stem, song, clip_id, r))
             clip_id += 1
         body = _insert_arranger_clips(body, "\n".join(clips))
-        return body
+        return clips_like_track(body)
 
     def template_track(name: str, new_name: Optional[str] = None, clear: bool = False) -> str:
         body = ids.renumber(bodies[name])
@@ -1272,7 +1282,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
             clips.append(_audio_clip(stem, song, clip_id, r, transpose=reference_transpose(song),
                                      location=FileLocation(rel), audio_offset=off, warp_points=ref_warp))
             clip_id += 1
-        parts.append(_insert_arranger_clips(body, "\n".join(clips)))
+        parts.append(clips_like_track(_insert_arranger_clips(body, "\n".join(clips))))
 
     for track, clips_for in custom_tracks_for_set(song, placements):
         body = ids.renumber(_skeleton("audio_track.xml"))
@@ -1287,7 +1297,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
             clips.append(_audio_clip(stem, song, clip_id, region, transpose=transpose,
                                      location=FileLocation(rel), audio_offset=-take["start"] * 60 / song.bpm))
             clip_id += 1
-        parts.append(_insert_arranger_clips(body, "\n".join(clips)) if clips else body)
+        parts.append(clips_like_track(_insert_arranger_clips(body, "\n".join(clips))) if clips else body)
 
     lyrics_template = next((n for n in bodies if "lyric" in n.lower()), None)
     for n in bodies:

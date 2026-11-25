@@ -746,3 +746,16 @@ def test_click_and_guide_keep_their_own_colours_when_tracks_match_the_group():
     assert si.track_color(c, st("Keys"), 23) == 23
     assert si.track_color(dict(c, tracks="multitracks"), st("Keys"), 23) == 9
     assert si.track_color(dict(c, tracks="multitracks"), st("Click"), 23) == 2
+
+
+def test_clips_take_their_tracks_colour():
+    # Sam, Nov 25: every region came out green (the clip skeleton's colour 19), whatever the track's colour
+    from pathlib import Path
+    song = si.Song(Path("x"), "S", "C", 70.0, 4, [], [si.Section("Verse", 0), si.Section("", 32)], length=40)
+    st = si.Stem("Keys", "Keys.wav", 48000 * 60, 48000, 1000)
+    clips = "\n".join(si._audio_clip(st, song, i, si.Placement("V", a, a + 8, a)) for i, a in enumerate((0, 8)))
+    body = si.set_color(si._insert_arranger_clips(si._skeleton("audio_track.xml"), clips), 23)
+    out = si.clips_like_track(body)
+    import re
+    assert re.findall(r'<AudioClip Id="\d+" Time="[^"]*">.*?<Color Value="(\d+)"', out, re.S) == ["23", "23"]
+    assert re.search(r'<Color Value="(\d+)"', out).group(1) == "23"

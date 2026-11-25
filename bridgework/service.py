@@ -479,7 +479,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
                     nstem = find(nxt, word)
                     until = nxt.start + (stem_regions(nxt, nstem)[0].dst_start if nstem else 0)
                 clips += stem_clips(ps, stem, pitch=False, until=until)
-        parts.append(group_output(si.set_color(audio_track(name, aux, None, clips), colors.get(word)), output))
+        parts.append(group_output(si.clips_like_track(si.set_color(audio_track(name, aux, None, clips), colors.get(word))), output))
     sections = template_track("Sections")
     sec_clips = []
     loops = getattr(production, "loops", None) or {}
@@ -554,7 +554,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
                                             audio_offset=off, warp_points=warp))
                 clip_id += 1
         aux = next((x[1][4] for x in refs if x[1][4]), None)
-        body = group_output(si.set_color(audio_track("Reference", aux, None, clips), colors.get("reference")), output)
+        body = group_output(si.clips_like_track(si.set_color(audio_track("Reference", aux, None, clips), colors.get("reference"))), output)
         parts.append(si.set_mixer(body, on=False))      # off until someone turns it on in Live (Sam)
 
     # one group per song, each its own colour (Service defaults > Colours); its tracks keep their
@@ -575,7 +575,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         mix = si.mix_for(si.load_settings(ps.song.folder), ps.item.mix)
         for stem in stems:
             body = audio_track(stem.name, stem.aux, gid, stem_clips(ps, stem, pitch=True))
-            parts.append(si.set_color(si.apply_mix(body, stem.name, mix), si.track_color(colors, stem, gcol)))
+            parts.append(si.clips_like_track(si.set_color(si.apply_mix(body, stem.name, mix), si.track_color(colors, stem, gcol))))
         # custom tracks ticked for the Live set (Song editor > Custom tracks), in the song's group
         for track, clips_for in custom:
             clips = []
@@ -586,7 +586,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
                                             audio_offset=-take["start"] * 60 / ps.song.bpm))
                 clip_id += 1
             body = audio_track(track["name"], track["aux"], gid, clips)
-            parts.append(si.set_color(body, gcol if colors.get("tracks") == "group" else None))
+            parts.append(si.clips_like_track(si.set_color(body, gcol if colors.get("tracks") == "group" else None)))
 
     block = "\n\t\t\t".join(parts) + "\n\t\t\t"
     for a, b, text in sorted(edits, key=lambda e: e[0], reverse=True):
