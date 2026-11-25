@@ -1001,6 +1001,15 @@ def bumper_info(rows: list, layout, plan) -> Optional[dict]:
     no_len = [r["title"] for r in between if not r.get("length")]
     # real time, not the set's: an item between songs is a short pause in the set but runs its Planning Center length
     at = layout.seconds(segs[c][1].end, segs[c + 1][1].start) if c is not None else 0.0
+    if c is not None and segs[c + 1][1].song:
+        # no call to worship in Planning Center: the pad Bridgework holds before the first song isn't planned
+        # time, so it doesn't count (a planned Call to Worship item is its own segment and counts at its length)
+        op = getattr(plan, "opening", None) or {}
+        if op.get("mode") == "hold":
+            nxt = segs[c + 1][1]
+            bpm = getattr(nxt.song, "bpm", None) or 120.0
+            extra = int(-(-op.get("hold", 180) * bpm / 60 // service.BAR)) * service.BAR
+            at = max(0.0, at - layout.seconds(nxt.start - extra, nxt.start))
     for n in range(c + 1 if c is not None else 0, k):
         j, s = segs[n]
         span = layout.seconds(s.start, segs[n + 1][1].start)
