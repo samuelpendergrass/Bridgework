@@ -530,7 +530,7 @@ WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/t
           "/api/pc/import": ["lyrics"], "/api/settings": ["settings"], "/api/arrangements": ["settings"],
           "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"], "/api/reference/convert": ["settings"], "/api/reference/from-set": ["settings"], "/api/sections": ["settings"], "/api/guide-count": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
-          "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": [], "/api/lyric-rules": []}
+          "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": []}
 # requests whose answer is the whole song again (the page replaces what it had)
 RELOADS = {"/api/import/pro", "/api/import/text", "/api/import/link", "/api/pc/import", "/api/reference/upload",
            "/api/reference/delete"}
@@ -1003,7 +1003,7 @@ main{flex:1;overflow:auto;padding:20px 28px 60px;max-width:1500px;margin:0 auto}
 .tabs span{padding:8px 12px;color:var(--dim);font-size:13px;border-bottom:2px solid transparent;cursor:pointer}.tabs span:hover{color:var(--text)}
 .tabs span.on{color:var(--text);border-bottom-color:var(--accent)}
 .menu{position:relative}.menu .items{display:none;position:absolute;right:0;top:calc(100% + 6px);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:5px;z-index:5;min-width:260px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
-.menu.open .items{display:block}.menu .items button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px}
+.menu .items.rules{min-width:380px;padding:10px}.menu .items.rules .rule{display:flex;gap:8px;align-items:center;padding:5px 2px;white-space:normal}.tile{user-select:none}.selbar{display:inline-flex;gap:6px;align-items:center}.secplay2.going{background:var(--accent,#3b82f6);color:#fff}.menu.open .items{display:block}.menu .items button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px}
 .menu .items button:hover{background:#30353b}
 .pcpanel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:16px}
 .pcpanel .arr{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
@@ -1282,14 +1282,19 @@ function focusTile(bname,i,pos){requestAnimationFrame(()=>{const t=document.quer
 function editing(bname,i){document.querySelectorAll(".tile.editing").forEach(t=>t.classList.remove("editing"));
  document.querySelectorAll(`.tile[data-b="${CSS.escape(bname)}"][data-i="${i}"]`).forEach(t=>t.classList.add("editing"))}
 function tile(b,i){const sl=b.slides[ver];
- const t=$("div",{class:"tile","data-b":b.name,"data-i":i,title:"Click to select (← / → moves it) · double-click to edit",onclick:ev=>select(b,i,ev),ondblclick:()=>focusTile(b.name,i,(sl[i]||"").length)},
-  $("span",{class:"n",text:i+1}),$("div",{class:"txt",text:sl[i]}));return t}
+ const t=$("div",{class:"tile","data-b":b.name,"data-i":i,title:"Click to select (← / → moves it) · drag across slides to select several · double-click to edit",onclick:ev=>select(b,i,ev),
+  onmousedown:ev=>{if(ev.button===0&&!ev.shiftKey&&!ev.metaKey&&!ev.ctrlKey){dragSel={b:b.name,i,v:ver};dragMoved=false;ev.preventDefault()}},ondblclick:()=>focusTile(b.name,i,(sl[i]||"").length)},
+  $("span",{class:"n",text:i+1}),$("div",{class:"txt",style:"white-space:pre-line",text:ruleText(sl[i])}));return t}
+// the export rules (Text rules menu), shown on the slide tiles; the text boxes keep what was typed
+function ruleText(t){const R=S.lyric_rules||{};t=t||"";if(!R.comma_break&&!R.strip)return t;
+ if(R.strip)t=t.split("\n").map(l=>[...l].filter(c=>!R.strip.includes(c)).join("").replace(/[ \t]{2,}/g," ").trim()).join("\n");
+ if(R.comma_break&&!t.includes("\n")&&t.split(",").length===2){const [a,b]=t.split(",");if(a.trim()&&b.trim())t=a.replace(/\s+$/,"")+"\n"+b.replace(/^\s+/,"")}return t}
 function editorRow(b,i){const sl=b.slides[ver];
  const ta=$("textarea",{"data-b":b.name,"data-i":i,rows:1,value:sl[i],spellcheck:"false"});
  const fit=()=>{ta.style.height="auto";ta.style.height=ta.scrollHeight+"px"};requestAnimationFrame(fit);
  ta.onfocus=()=>editing(b.name,i);ta.onblur=()=>document.querySelectorAll(".tile.editing").forEach(t=>t.classList.remove("editing"));
  ta.oninput=()=>{fit();sl[i]=ta.value;mark();
-  document.querySelectorAll(`.tile[data-b="${CSS.escape(b.name)}"][data-i="${i}"] .txt`).forEach(o=>o.textContent=ta.value)};
+  document.querySelectorAll(`.tile[data-b="${CSS.escape(b.name)}"][data-i="${i}"] .txt`).forEach(o=>o.textContent=ruleText(ta.value))};
  ta.onkeydown=e=>{
   if(e.key==="Enter"&&e.altKey){e.preventDefault();const p=ta.selectionStart,a=ta.value.slice(0,p).replace(/\s+$/,""),c=ta.value.slice(p).replace(/^\s+/,"");
    sl.splice(i,1,a,c);mark();draw();focusTile(b.name,i+1,0);return}
@@ -1317,7 +1322,7 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
   const AL=S.text.alternates||{};if(AL[old]){AL[n]=AL[old];delete AL[old]}if(altTab[old]!==undefined){altTab[n]=altTab[old];delete altTab[old]}
   b.name=n;for(const k in S.text.mapping)if(S.text.mapping[k]===old)S.text.mapping[k]=n;storeTaps();mark();draw()}});
  const core=coreList().includes(b),o=occurrences(b),lead=core&&leader(b),cand=core&&!lead&&leader(b,true);
- const where=!core?$("small",{text:used?"no lyrics on 1 Line yet":"not matched to a section yet"}):
+ const where=!core?$("small",{text:used?"no lyrics on 1 Line yet":"not matched to a section yet",title:used?"":"Not matched to a section yet. Select a section below to link these lyrics."}):
   o.length>1&&!lead?$("select",{class:"occ",title:"Which time through the song to tap along with",onchange:ev=>{
     const old=occOf(b);occ[b.name]=+ev.target.value;const nu=occOf(b);
     tapEntries().filter(x=>x.b===b).forEach(x=>{if(taps[x.key]!=null)taps[x.key]+=nu.start-old.start});
@@ -1325,13 +1330,17 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
     const el=document.querySelector(`.slidebar[data-b="${CSS.escape(b.name)}"]`);if(el)el.replaceWith(slideBar(b));refreshTaps()}},
     ...o.map((s,j)=>{const op=$("option",{value:j,text:`at bar ${Math.round(s.bar*100)/100}`});if(j===(occ[b.name]||0))op.selected=true;return op})):
   $("small",{text:"at bar "+Math.round(o[0].bar*100)/100});
- return $("div",{class:"section group"+(used?"":" unused")},
-  $("div",{class:"shead"},$("span",{class:"dot",style:`background:${secColor(b.name)}`}),name,where,
+ return $("div",{class:"section group"+(used?"":" unused"),onmouseenter:()=>{hoverPanel=b.name}},
+  $("div",{class:"shead"},$("span",{class:"dot",style:`background:${secColor(b.name)}`}),
+   core?$("button",{class:"sbtn secplay2","data-b":b.name,title:"Play this section from a bar before it, with its slides, to check the timing",onclick:()=>playPanel(b)},"▶"):"",name,where,
    $("small",{text:o.length>1?`used ${o.length}× in the song`:""}),core?$("span",{class:"nowat"}):"",
    core?$("span",{class:"tdone","data-b":b.name}):"",$("span",{style:"flex:1"}),
    core&&lead?$("span",{class:"follows",title:"Its lyrics are mostly the same as "+lead.name+"’s, so it uses that timing (moved to its own time through)"},"Timing follows "+lead.name):"",
    core&&lead?$("button",{class:"sbtn",title:"Tap this section on its own",onclick:()=>{histPush();separate().push(b.name);storeTaps();mark();draw()}},"Time separately"):"",
    core&&!lead&&cand?$("button",{class:"sbtn",title:"Use "+cand.name+"’s timing instead of its own taps",onclick:()=>{histPush();S.text.timing.separate=separate().filter(n=>n!==b.name);storeTaps();mark();draw()}},"Use "+cand.name+"’s timing"):"",
+   core?selBar(b):"",
+   core&&!lead?$("button",{class:"sbtn",title:"Move every slide in this section earlier by the snap distance",onclick:()=>shiftAll(b,-1)},"←"):"",
+   core&&!lead?$("button",{class:"sbtn",title:"Move every slide in this section later by the snap distance",onclick:()=>shiftAll(b,1)},"→"):"",
    core&&!lead?$("button",{class:"sbtn",title:"Space this section's slides evenly on downbeats",onclick:()=>autofill(b)},"Autofill"):"",
    core&&!lead?$("button",{class:"sbtn recbtn","data-b":b.name,onclick:()=>{stopRecording();recordSection(b)}},"● Record"):"",
    core&&!lead?$("button",{class:"sbtn",title:"Clear this section's taps, 2 Line moves and length change",onclick:()=>resetBlock(b)},"Reset"):"",
@@ -1383,12 +1392,22 @@ function altEditor(b){const L=alts(b),a=L.find(x=>x.name===altTab[b.name]);if(!a
      S.text.alternates[b.name]=L.filter(z=>z!==a);for(const k in AT)if(AT[k]===a.name&&S.text.mapping[k]===b.name)delete AT[k];altTab[b.name]=null;mark();draw()}},"Delete alternate"))),
   $("div",{class:"altcol"},$("div",{class:"lbl caps",text:"Plays at · which version each time through"}),...plays,
    $("div",{class:"lbl",text:"These are the defaults: the song as downloaded and Planning Center's sequences use them. An arrangement can still pick another version for one of its parts."})))}
+function rulesMenu(){const wrap=$("div",{class:"menu"}),R=S.lyric_rules||{comma_break:false,strip:""};
+ const save=async()=>{try{const r=await fetch("api/lyric-rules",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({rules:S.lyric_rules})});
+  const j=await r.json();if(!r.ok)throw new Error(j.error||"HTTP "+r.status);S.lyric_rules=j.rules;draw()}catch(e){alert("Couldn't save the rules: "+e.message)}};
+ const cb=$("input",{type:"checkbox",...(R.comma_break?{checked:""}:{}),onchange:e=>{S.lyric_rules={...(S.lyric_rules||R),comma_break:e.target.checked};save()}});
+ const inp=$("input",{class:"txt",style:"width:110px",value:R.strip,placeholder:"? ! ;","aria-label":"Characters to remove",onchange:e=>{S.lyric_rules={...(S.lyric_rules||R),strip:e.target.value};save()}});
+ wrap.append($("button",{title:"How slide text is tidied when it's exported",onclick:e=>{e.stopPropagation();wrap.classList.toggle("open")}},"Text rules ▾"),
+  $("div",{class:"items rules",onclick:e=>e.stopPropagation()},
+   $("label",{class:"lbl rule"},cb," A slide with just one comma breaks into two lines there, and the comma goes"),
+   $("label",{class:"lbl rule"},"Remove these characters ",inp),
+   $("div",{class:"lbl",style:"padding:4px 2px",text:"Applied when you export to ProPresenter and when a set is built, for every song. The slides here stay as you typed them."})));return wrap}
 function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
  const lyr=tab==="lyrics",emb=document.documentElement.classList.contains("embed");
  const tabs=$("div",{class:"tabs"},...[["reference","Reference"],["stems","Stem Mix"],["lyrics","Lyrics"],["custom","Custom tracks"],["arrange","Arrangements"]].map(([k,l])=>
   $("span",{class:tab===k?"on":"",onclick:()=>{if(k===tab)return;stop();stopSolo();solo=null;alStop();if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}},l)));
  m.append($("header",{},emb?tabs:$("h2",{text:S.title}),emb?$("span",{style:"flex:1"}):"",
-  lyr?importMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Bridgework folder"},"Export to ProPresenter"):"",
+  lyr?importMenu():"",lyr?rulesMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Bridgework folder"},"Export to ProPresenter"):"",
   tab==="arrange"?$("button",{title:"Undo (⌘Z)",onclick:arrUndo,...(arrPos<=0?{disabled:""}:{})},"↶"):"",
   tab==="arrange"?$("button",{title:"Redo (⇧⌘Z)",onclick:arrRedo,...(arrPos>=arrHist.length-1?{disabled:""}:{})},"↷"):"",
   tab==="reference"?$("button",{id:"refundo",title:"Undo (⌘Z)",onclick:()=>refGo(-1),...(refPos<=0?{disabled:""}:{})},"↶"):"",
@@ -1541,7 +1560,8 @@ async function loadAudioNow(){if(!AC)AC=new (window.AudioContext||window.webkitA
  out.gain.value=stems.length>1?Math.min(1,1.6/Math.sqrt(stems.length)):1;
  loadStatus(fails.length?"Playing without "+fails.join(", ")+". Reload the song to try again.":"")}
 // play from fromBeats; with clickTo, count in (a click a beat) through the last bar before it
-async function play(fromBeats,clickTo){stop();const my=++playGen;starting=true;refreshTaps();
+let panelPlay=null,panelStop=null;       // a section's own Play: which one, and the beat it stops at
+async function play(fromBeats,clickTo,until,owner){stop();panelPlay=owner||null;panelStop=until==null?null:until;const my=++playGen;starting=true;refreshTaps();
  try{await loadAudio()}finally{if(my===playGen)starting=false}
  if(my!==playGen)return;                         // stopped (or started again) while the stems loaded
  const off=Math.max(0,fromBeats*60/S.bpm);const at=AC.currentTime+0.08;
@@ -1555,7 +1575,8 @@ async function play(fromBeats,clickTo){stop();const my=++playGen;starting=true;r
  tick();refreshTaps()}
 let clicks=[];
 function stop(){playGen++;if(starting){starting=false;refreshTaps()}clicks.forEach(o=>{try{o.stop()}catch(e){}});clicks=[];if(playing){posBeats=beatsNow();playing.srcs.forEach(s=>{try{s.stop()}catch(e){}});playing=null;refreshTaps();moveSlideHeads(posBeats)}}
-function tick(){const el=document.getElementById("pos");const b=beatsNow();if(el)el.textContent=fmt(Math.floor(b*2)/2);
+function tick(){const el=document.getElementById("pos");const b=beatsNow();
+ if(panelStop!=null&&playing&&b>=panelStop){panelStop=null;panelPlay=null;stop();return}if(el)el.textContent=fmt(Math.floor(b*2)/2);
  const h=document.getElementById("songhead");if(h)h.style.left=(100*Math.min(1,b/(S.length||1)))+"%";moveSlideHeads(b);
  if(rec&&playing&&!rec.ending){if(b>=recEnd(rec.b)+0.5)endSection(false)}      // may run on into a back-to-back repeat
  if(playing)requestAnimationFrame(tick)}
@@ -1646,16 +1667,62 @@ function autofillAll(){coreList().filter(b=>!sectionDone(b)).forEach(autofill)}
 // selected slides (blue): a list of {b, v, i}. Click picks one; ⌘/Ctrl-click adds or
 // removes one; shift-click picks the run from the last one clicked in the same section.
 let selFrom=null;
-function select(b,i,ev){const t=blockTimes(b,ver)[i];if(t==null)return;const one={b:b.name,v:ver,i};
+function select(b,i,ev){if(dragMoved){dragMoved=false;return}hoverPanel=b.name;const one={b:b.name,v:ver,i};
  const list=(sel||[]).filter(x=>x.v===ver),has=list.some(x=>x.b===b.name&&x.i===i);
  if(ev&&(ev.metaKey||ev.ctrlKey))sel=has?list.filter(x=>!(x.b===b.name&&x.i===i)):[...list,one];
- else if(ev&&ev.shiftKey&&selFrom&&selFrom.b===b.name&&selFrom.v===ver){const times=blockTimes(b,ver),lo=Math.min(selFrom.i,i),hi=Math.max(selFrom.i,i);
-  const run=[];for(let k=lo;k<=hi;k++)if(times[k]!=null)run.push({b:b.name,v:ver,i:k});
+ else if(ev&&ev.shiftKey&&selFrom&&selFrom.b===b.name&&selFrom.v===ver){const lo=Math.min(selFrom.i,i),hi=Math.max(selFrom.i,i);
+  const run=[];for(let k=lo;k<=hi;k++)run.push({b:b.name,v:ver,i:k});
   sel=[...list.filter(x=>!(x.b===b.name&&x.i>=lo&&x.i<=hi)),...run]}
  else sel=has&&list.length===1?[]:[one];
  if(!(ev&&ev.shiftKey))selFrom=one;if(!sel.length)sel=null;
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();refreshTaps()}
 function isSel(b,i){return !!sel&&sel.some(x=>x.b===b.name&&x.v===ver&&x.i===i)}
+// ---- selecting slides in bulk: drag across them, ⌘A, copy / paste into another section, delete, shift a whole section ----
+let slideClip=[],dragSel=null,dragMoved=false,hoverPanel=null;
+const selIn=b=>(sel||[]).filter(x=>x.b===b.name&&x.v===ver).map(x=>x.i).sort((a,c)=>a-c);
+const lastSel=b=>{const l=selIn(b);return l.length?l[l.length-1]:null};
+function selectAll(b){const n=(b.slides[ver]||[]).length;sel=n?Array.from({length:n},(_,i)=>({b:b.name,v:ver,i})):null;selFrom=sel?sel[0]:null;hoverPanel=b.name;
+ if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();refreshTaps()}
+function selBar(b){const w=$("span",{class:"selbar","data-b":b.name,style:"display:none"});
+ w.append($("span",{class:"lbl selcount"}),$("button",{class:"sbtn",title:"Copy the selected slides (⌘C)",onclick:copySel},"Copy"),
+  $("button",{class:"sbtn pastebtn",title:"Paste the copied slides after the selected one, or at the end of this section (⌘V)",onclick:()=>pasteInto(b,lastSel(b))},"Paste"),
+  $("button",{class:"sbtn",title:"Delete the selected slides (Delete)",onclick:deleteSel},"Delete"));return w}
+function updSelBar(){document.querySelectorAll(".selbar[data-b]").forEach(w=>{const b=block(w.dataset.b);if(!b)return;const n=selIn(b).length,bt=w.querySelectorAll(".sbtn");
+  w.style.display=n||slideClip.length?"":"none";w.querySelector(".selcount").textContent=n?n+" selected":"";
+  bt[0].style.display=n?"":"none";bt[2].style.display=n?"":"none";bt[1].style.display=slideClip.length?"":"none";bt[1].textContent="Paste "+slideClip.length})}
+function copySel(){const list=(sel||[]).filter(x=>x.v===ver);if(!list.length)return;
+ const order=S.text.blocks.map(x=>x.name);list.sort((a,c)=>order.indexOf(a.b)-order.indexOf(c.b)||a.i-c.i);
+ slideClip=list.map(x=>{const b=block(x.b);return b?(b.slides[ver]||[])[x.i]||"":""}).filter(t=>t.trim());
+ try{navigator.clipboard&&navigator.clipboard.writeText(slideClip.join("\n\n"))}catch(e){}
+ const st=document.getElementById("tapstatus");if(st)st.textContent="Copied "+slideClip.length+" slide"+(slideClip.length===1?"":"s")+". Select a slide in another section and press ⌘V.";updSelBar()}
+// change a section's slides (this version) and keep each slide's taps / 2 Line moves with it: origin[k] = where the new slide k was before (-1: new)
+function editSlides(b,ns,origin){const old=b.slides[ver]||[];
+ if(ver==="1 Line"){const oldT=old.map((t,i)=>{const k=keyFor(b,i);return k&&taps[k]!=null?taps[k]:null});
+  Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":"))delete taps[k]});b.slides["1 Line"]=ns;let n=0;
+  ns.forEach((t,i)=>{if(!t.trim())return;const o=origin[i];if(o>=0&&oldT[o]!=null)taps[b.name+":"+n]=oldT[o];n++});b.lines=ns.filter(t=>t.trim())}
+ else{const o=two[b.name]||{},no={};origin.forEach((from,i)=>{if(from>=0&&o[from]!=null)no[i]=o[from]});b.slides["2 Line"]=ns;
+  if(Object.keys(no).length)two[b.name]=no;else delete two[b.name]}}
+function deleteSel(){const list=(sel||[]).filter(x=>x.v===ver);if(!list.length)return;const by={};list.forEach(x=>(by[x.b]=by[x.b]||new Set()).add(x.i));histPush();
+ for(const bn in by){const b=block(bn);if(!b)continue;const old=b.slides[ver]||[],keep=old.map((_,i)=>i).filter(i=>!by[bn].has(i));editSlides(b,keep.map(i=>old[i]),keep)}
+ sel=null;selFrom=null;storeTaps();mark();draw()}
+function pasteInto(b,after){if(!slideClip.length||rec)return;const old=b.slides[ver]||[],at=after==null?old.length:after+1;histPush();
+ const origin=[...old.slice(0,at).map((_,i)=>i),...slideClip.map(()=>-1),...old.slice(at).map((_,i)=>at+i)];
+ editSlides(b,[...old.slice(0,at),...slideClip,...old.slice(at)],origin);
+ sel=slideClip.map((_,k)=>({b:b.name,v:ver,i:at+k}));selFrom=sel[0];storeTaps();mark();draw()}
+function shiftAll(b,dir){if(rec||leader(b))return;const d=dir*Q,ks=Object.keys(taps).filter(k=>k.startsWith(b.name+":"));if(!ks.length)return;
+ if(Math.min(...ks.map(k=>taps[k]))+d<0)return;histPush();ks.forEach(k=>taps[k]+=d);const o=two[b.name]||{};for(const k in o)o[k]=Math.max(0,o[k]+d);
+ storeTaps();mark();refreshTaps()}
+function playPanel(b){if(rec)return;if(panelPlay===b.name&&(playing||starting)){panelPlay=null;panelStop=null;stop();return}
+ const o=occOf(b);if(!o)return;play(Math.max(0,o.start-(S.numerator||4)),undefined,secEnd(b),b.name)}
+document.addEventListener("mousemove",e=>{if(!dragSel)return;const el=document.elementFromPoint(e.clientX,e.clientY),t=el&&el.closest&&el.closest(".tile[data-b]");
+ if(!t||t.dataset.b!==dragSel.b||dragSel.v!==ver)return;const j=+t.dataset.i;if(j===dragSel.i&&!dragMoved)return;dragMoved=true;
+ const lo=Math.min(dragSel.i,j),hi=Math.max(dragSel.i,j);sel=[];for(let k=lo;k<=hi;k++)sel.push({b:dragSel.b,v:ver,i:k});selFrom={b:dragSel.b,v:ver,i:dragSel.i};refreshTaps()});
+document.addEventListener("mouseup",()=>{if(dragSel){dragSel=null;setTimeout(()=>{dragMoved=false},80)}});
+document.addEventListener("keydown",e=>{if(tab!=="lyrics"||!S||!S.text||!(e.metaKey||e.ctrlKey)||e.altKey||rec)return;
+ if(/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName))return;const k=e.key.toLowerCase();
+ if(k==="a"){const b=block(hoverPanel)||(sel&&sel.length?block(sel[sel.length-1].b):null)||coreList()[0];if(b){e.preventDefault();selectAll(b)}}
+ else if(k==="c"&&sel){e.preventDefault();copySel()}
+ else if(k==="v"&&slideClip.length){const b=(sel&&sel.length?block(sel[sel.length-1].b):null)||block(hoverPanel);if(b){e.preventDefault();pasteInto(b,lastSel(b))}}});
 const NUDGE=1;      // ← / → move slides one beat (a quarter note), whatever the snap
 function nudge(dir){if(!sel)return;let moved=false;
  // work out every new time first, so moving one 2-line slide can't shift another's
@@ -1762,6 +1829,8 @@ function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;{const rp=do
  document.querySelectorAll(".recbtn[data-b]").forEach(d=>{const b=block(d.dataset.b);d.textContent=b&&sectionDone(b)?"● Record again":"● Record"});
  drawSongMarks();drawSlideMarks();
  const cur=document.querySelector(".rows .r.next")||document.querySelector(".rows .r.now");if(cur&&(playing||rec))cur.scrollIntoView({block:"nearest",behavior:"smooth"});
+ document.querySelectorAll(".secplay2[data-b]").forEach(x=>{const on=panelPlay===x.dataset.b&&!!(playing||starting);x.textContent=on?(starting&&!playing?"…":"■"):"▶";x.classList.toggle("going",on)});
+ updSelBar();
  const pb=document.getElementById("playbtn");if(pb){pb.textContent=starting&&!rec?"… Loading":playing&&!rec?"❚❚ Pause":"▶ Play";pb.classList.toggle("going",!!playing&&!rec)}
  const ra=document.querySelector(".recall");if(ra){ra.textContent=rec?"■ Stop recording":"● Record sections";ra.classList.toggle("on",!!rec)}}
 function noCoreReason(){return S.sections.filter(s=>!/^count/i.test(s.name)).length<2?
@@ -1817,7 +1886,10 @@ function resetBlock(b){if(!confirm(`Reset ${b.name}? Its taps, 2 Line moves and 
  if(S.text.timing&&S.text.timing.extend)delete S.text.timing.extend[b.name];if(rec&&rec.b===b)stopRecording();storeTaps();mark();draw()}
 function moreMenu(b){const wrap=$("div",{class:"menu"});
  wrap.append($("button",{class:"sbtn",title:"More",onclick:e=>{e.stopPropagation();wrap.classList.toggle("open")}},"⋯"),
-  $("div",{class:"items"},$("button",{onclick:()=>{wrap.classList.remove("open");if(!confirm("Delete "+b.name+"? Its slides go too."))return;
+  $("div",{class:"items"},coreList().includes(b)?$("button",{title:"The slides stay; link them to a song section again from the song map or the section list",onclick:()=>{wrap.classList.remove("open");
+    if(!confirm("Unlink "+b.name+" from the song? Its slides stay here, with no song section to play at."))return;histPush();
+    relink(()=>{for(const k in S.text.mapping)if(S.text.mapping[k]===b.name)S.text.mapping[k]=null})}},"Unlink these lyrics"):"",
+   $("button",{onclick:()=>{wrap.classList.remove("open");if(!confirm("Delete "+b.name+"? Its slides go too."))return;
    S.text.blocks=S.text.blocks.filter(x=>x!==b);for(const k in S.text.mapping)if(S.text.mapping[k]===b.name)S.text.mapping[k]=null;
    Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":"))delete taps[k]});delete two[b.name];storeTaps();mark();draw()}},"Delete these lyrics")));
  return wrap}
@@ -1913,7 +1985,7 @@ function drawLyrics(m){if(!taps){loadTaps();histReset()}nowKey="";const stemKey=
 document.addEventListener("keydown",e=>{if(tab!=="lyrics"||!S||!S.text||e.metaKey||e.ctrlKey||e.altKey)return;
  const t=e.target.tagName;if(/^(TEXTAREA|INPUT|SELECT)$/.test(t)&&!rec)return;     // typing in the slides
  if(e.code==="Space"){e.preventDefault();if(rec)tapNow();else playing||starting?stop():play(posBeats)}
- else if(e.key==="Backspace"){if(rec){e.preventDefault();untap()}else if(unmove())e.preventDefault()}
+ else if(e.key==="Backspace"||e.key==="Delete"){if(rec){if(e.key==="Backspace"){e.preventDefault();untap()}}else if(e.key==="Backspace"&&unmove())e.preventDefault();else if(sel&&t!=="BUTTON"){e.preventDefault();deleteSel()}}
  else if(e.key==="Enter"){if(t==="BUTTON")return;e.preventDefault();if(rec)stopRecording();else playing||starting?stop():play(posBeats)}
  else if(e.key==="Escape"){if(sel){sel=null;refreshTaps()}else if(rec)stopRecording()}
  else if(sel&&(e.key==="ArrowLeft"||e.key==="ArrowRight")){e.preventDefault();nudge(e.key==="ArrowLeft"?-1:1)}});
