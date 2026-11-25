@@ -941,18 +941,19 @@ def apply_mix(body: str, stem_name: str, mix: Optional[dict]) -> str:
 # ---- colours (Settings > Service defaults > Colours) ----------------------------------------------
 
 # Sam's set, Nov 24: song groups cycle blue, green, light yellow, red; PRODUCTIONS 40, Pad Group 41, Drum Pad 4
-COLORS_DEFAULT = {"tracks": "multitracks", "songs": [23, 47, 31, 28], "productions": 40, "productions_tracks": "template",
+COLORS_DEFAULT = {"tracks": "multitracks", "clips": "multitracks", "songs": [23, 47, 31, 28], "productions": 40, "productions_tracks": "template",
                   "pads": 41, "drum_pad": 4, "click": 19, "guide": 19, "reference": 19}
 
 
 def clean_colors(raw) -> dict:
-    """{"tracks": "multitracks" | "group", "productions_tracks": "template" | "group", "songs": [Live colour index...],
+    """{"tracks": "multitracks" | "group", "clips": "multitracks" | "group", "productions_tracks": "template" | "group", "songs": [Live colour index...],
     "productions", "pads", "drum_pad", "click", "guide", "reference": index}."""
     out = dict(COLORS_DEFAULT)
     if not isinstance(raw, dict):
         return out
-    if raw.get("tracks") in ("multitracks", "group"):
-        out["tracks"] = raw["tracks"]
+    for k in ("tracks", "clips"):
+        if raw.get(k) in ("multitracks", "group"):
+            out[k] = raw[k]
     if raw.get("productions_tracks") in ("template", "group"):
         out["productions_tracks"] = raw["productions_tracks"]
     ok = lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 69
@@ -970,6 +971,29 @@ def set_color(body: str, color: Optional[int]) -> str:
     if color is None:
         return body
     return re.sub(r'<Color Value="\d+" />', f'<Color Value="{int(color)}" />', body, count=1)
+
+
+def clips_like_track(body: str, color: Optional[int] = None) -> str:
+    """Every audio clip on a track takes `color`, else the track's own colour, as Live does when you record or
+    drop one (the clip skeleton's own colour was showing: green on every clip)."""
+    if color is None:
+        m = re.search(r'<Color Value="(\d+)" />', body)
+        if m is None:
+            return body
+        color = int(m.group(1))
+    return re.sub(r'(<AudioClip Id="\d+" Time="[^"]*">.*?<Color Value=")\d+(" />)',
+                  rf"\g<1>{int(color)}\2", body, flags=re.S)
+
+
+def clip_color(colors: dict, stem: "Stem", group: int) -> Optional[int]:
+    """A song track's clips (Settings > Colors > Clips in a song): the group's colour or the MultiTracks colour,
+    whatever the track itself is. Click and Guide clips match their own track (None: the track's colour)."""
+    colors = colors or COLORS_DEFAULT
+    if re.search(r"click|guide", stem.name, re.I):
+        return None
+    if colors.get("clips") == "group":
+        return group
+    return stem.color
 
 
 def song_color(colors: dict, k: int) -> int:
@@ -1234,7 +1258,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
             clips.append(_audio_clip(stem, song, clip_id, r))
             clip_id += 1
         body = _insert_arranger_clips(body, "\n".join(clips))
-        return body
+        return clips_like_track(body, clip_color(colors, stem, gcol))
 
     def template_track(name: str, new_name: Optional[str] = None, clear: bool = False) -> str:
         body = ids.renumber(bodies[name])
@@ -1272,7 +1296,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
             clips.append(_audio_clip(stem, song, clip_id, r, transpose=reference_transpose(song),
                                      location=FileLocation(rel), audio_offset=off, warp_points=ref_warp))
             clip_id += 1
-        parts.append(_insert_arranger_clips(body, "\n".join(clips)))
+        parts.append(clips_like_track(_insert_arranger_clips(body, "\n".join(clips))))
 
     for track, clips_for in custom_tracks_for_set(song, placements):
         body = ids.renumber(_skeleton("audio_track.xml"))
@@ -1287,7 +1311,8 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
             clips.append(_audio_clip(stem, song, clip_id, region, transpose=transpose,
                                      location=FileLocation(rel), audio_offset=-take["start"] * 60 / song.bpm))
             clip_id += 1
-        parts.append(_insert_arranger_clips(body, "\n".join(clips)) if clips else body)
+        clip_col = gcol if (colors or COLORS_DEFAULT).get("clips") == "group" else None
+        parts.append(clips_like_track(_insert_arranger_clips(body, "\n".join(clips)), clip_col) if clips else body)
 
     lyrics_template = next((n for n in bodies if "lyric" in n.lower()), None)
     for n in bodies:

@@ -537,10 +537,10 @@ def test_alternates_are_saved_beside_the_blocks(tmp_path):
 def test_colours():
     from bridgework import song_import as si, service
     assert si.clean_colors(None) == si.COLORS_DEFAULT == \
-        {"tracks": "multitracks", "songs": [23, 47, 31, 28], "productions": 40, "productions_tracks": "template",
+        {"tracks": "multitracks", "clips": "multitracks", "songs": [23, 47, 31, 28], "productions": 40, "productions_tracks": "template",
          "pads": 41, "drum_pad": 4, "click": 19, "guide": 19, "reference": 19}
-    c = si.clean_colors({"tracks": "group", "songs": [5, 99, "x", 13], "productions": 70, "pads": 3})
-    assert c == {"tracks": "group", "songs": [5, 13], "productions": 40, "productions_tracks": "template",
+    c = si.clean_colors({"tracks": "group", "clips": "group", "songs": [5, 99, "x", 13], "productions": 70, "pads": 3})
+    assert c == {"tracks": "group", "clips": "group", "songs": [5, 13], "productions": 40, "productions_tracks": "template",
                  "pads": 3, "drum_pad": 4, "click": 19, "guide": 19, "reference": 19}
     assert si.clean_colors({"productions_tracks": "group", "click": 2, "guide": 99})["productions_tracks"] == "group"
     assert si.clean_colors({"reference": 5})["reference"] == 5
@@ -746,3 +746,30 @@ def test_click_and_guide_keep_their_own_colours_when_tracks_match_the_group():
     assert si.track_color(c, st("Keys"), 23) == 23
     assert si.track_color(dict(c, tracks="multitracks"), st("Keys"), 23) == 9
     assert si.track_color(dict(c, tracks="multitracks"), st("Click"), 23) == 2
+
+
+def test_clips_take_their_tracks_colour():
+    # Sam, Nov 25: every region came out green (the clip skeleton's colour 19), whatever the track's colour
+    from pathlib import Path
+    song = si.Song(Path("x"), "S", "C", 70.0, 4, [], [si.Section("Verse", 0), si.Section("", 32)], length=40)
+    st = si.Stem("Keys", "Keys.wav", 48000 * 60, 48000, 1000)
+    clips = "\n".join(si._audio_clip(st, song, i, si.Placement("V", a, a + 8, a)) for i, a in enumerate((0, 8)))
+    body = si.set_color(si._insert_arranger_clips(si._skeleton("audio_track.xml"), clips), 23)
+    out = si.clips_like_track(body)
+    import re
+    assert re.findall(r'<AudioClip Id="\d+" Time="[^"]*">.*?<Color Value="(\d+)"', out, re.S) == ["23", "23"]
+    assert re.search(r'<Color Value="(\d+)"', out).group(1) == "23"
+
+
+
+def test_clips_can_differ_from_their_track():
+    # Sam, Nov 25: "Clips in a song", beside "Tracks in a song"
+    c = dict(si.COLORS_DEFAULT, tracks="group", clips="multitracks")
+    st = lambda n: si.Stem(n, n + ".wav", color=9)
+    assert si.track_color(c, st("Keys"), 23) == 23 and si.clip_color(c, st("Keys"), 23) == 9
+    assert si.clip_color(dict(c, clips="group"), st("Keys"), 23) == 23
+    assert si.clip_color(dict(c, clips="group"), st("Click"), 23) is None         # its own track's colour
+    body = si.set_color(si._insert_arranger_clips(si._skeleton("audio_track.xml"),
+                                                  si._audio_clip(st("Keys"), si.Song(__import__("pathlib").Path("x"), "S", "C", 70.0, 4, [], [], length=8), 1)), 23)
+    import re
+    assert re.findall(r'<AudioClip Id="\d+" Time="[^"]*">.*?<Color Value="(\d+)"', si.clips_like_track(body, 9), re.S) == ["9"]
