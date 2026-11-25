@@ -375,10 +375,18 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
         if not ref.get("file"):
             add("reference", "No reference recording chosen")
         mix = ((state.get("songs") or {}).get(str(it.id)) or {}).get("mix")
-        if not row.get("mixes"):
-            add("mix", "The song has no mixes yet")
-        elif mix and mix not in row["mixes"]:
-            add("mix", f"The mix {mix!r} is gone; the song's default is used")
+        # every song should play with a mix: this service's pick, else the song's default
+        mixes, default = row.get("mixes") or [], row.get("default_mix")
+        if mix and mix in mixes:
+            pass
+        elif mix == "" and mixes:
+            add("mix", "This service plays it with no mix")
+        elif not mixes:
+            add("mix", "The song has no mixes yet. Make one in the Song editor > Stems & routing")
+        elif mix and not default:
+            add("mix", f"The mix {mix!r} this service picked is gone and the song has no default mix")
+        elif not mix and not default:
+            add("mix", "The song has mixes but no default, and this service doesn't pick one")
         pc_arr = (it.arrangement or "").strip()
         chosen = ((state.get("songs") or {}).get(str(it.id)) or {}).get("arrangement")
         if eff.sequence:

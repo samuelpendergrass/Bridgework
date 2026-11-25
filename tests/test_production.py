@@ -669,8 +669,16 @@ def test_library_timeline_checks_what_a_song_or_countdown_needs(tmp_path):
     got = [c["what"] for c in app.item_checks(tmp_path, it, NS(sequence=[]), row, {}, None, song)]
     assert got == ["stems", "lyric timing", "reference", "mix"]
     (song / "Bridgework" / "song.json").write_text('{"format": 1, "reference": {"file": "Bridgework/Reference/r.wav"}}')
-    row = {"files": {"stems": 4, "online": 0}, "lyrics": True, "timed": True, "mixes": ["Full"]}
+    row = {"files": {"stems": 4, "online": 0}, "lyrics": True, "timed": True, "mixes": ["Full"], "default_mix": "Full"}
     assert app.item_checks(tmp_path, it, NS(sequence=[]), row, {}, None, song) == []
+    # a mix has to end up in use: the service's pick, else the song's default
+    mixwhat = lambda r, st: [c["what"] for c in app.item_checks(tmp_path, it, NS(sequence=[]), r, st, None, song)]
+    nodef = dict(row, default_mix=None)
+    assert mixwhat(nodef, {}) == ["mix"]                                   # mixes, no default, none picked
+    assert mixwhat(nodef, {"songs": {"a": {"mix": "Full"}}}) == []         # the service picks one
+    assert mixwhat(row, {"songs": {"a": {"mix": ""}}}) == ["mix"]          # the service picks no mix
+    assert mixwhat(nodef, {"songs": {"a": {"mix": "Gone"}}}) == ["mix"]    # picked one is gone, no default
+    assert mixwhat(row, {"songs": {"a": {"mix": "Gone"}}}) == []           # gone, but the default stands in
     assert [c["what"] for c in app.item_checks(tmp_path, it, NS(sequence=[]), {"error": "x"}, {}, None, None)] == ["song"]
     cd = NS(is_song=False, id="c", length=0)
     plan = NS(config=tmp_path, videos=[{"name": "Video C", "file": "cd.mp4", "length": 0}])
