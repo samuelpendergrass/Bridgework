@@ -91,7 +91,8 @@ def clean(raw: dict) -> dict:
         raise ValueError("Beats per bar should be 2 to 7 (2/4, 3/4, 4/4, 5/4, 6/4 or 7/4).")
     count = int(raw.get("count_in", COUNT_IN_BARS)) if str(raw.get("count_in", "")).strip() != "" else COUNT_IN_BARS
     return {"title": title, "key": key, "bpm": bpm, "numerator": meter, "count_in": max(0, min(4, count)),
-            "sections": secs[:60], "voice": str(raw.get("voice") or DEFAULT_VOICE)[:80]}
+            "sections": secs[:60], "voice": str(raw.get("voice") or DEFAULT_VOICE)[:80],
+            "full_count": bool(raw.get("full_count"))}
 
 
 def load(folder: Path) -> Optional[dict]:
@@ -289,9 +290,11 @@ def _swapped(buf):
     return b.tobytes()
 
 
-def guide_audio(s, n: int, count_in: int, lib: Dict[str, Path], voice: str, total: int, spb: float):
+def guide_audio(s, n: int, count_in: int, lib: Dict[str, Path], voice: str, total: int, spb: float,
+                full_count: bool = False):
     """(samples, notes) for a Guide track over song `s` (anything with .sections, .length): the count-in's numbers
-    on its last bar's beats ("1 2 3 4"), each section's name in the bar before it."""
+    on its last bar's beats ("1 2 3 4"), each section's name in the bar before it. With `full_count`, every later
+    section is led in by the whole bar ("Chorus, 2, 3, 4"); otherwise it's just its name."""
     notes: List[str] = []
     spec = {"count_in": count_in, "voice": voice}
     # guide: the count-in's numbers on its last bar's beats ("1 2 3 4"), each section's name in the bar before
@@ -327,7 +330,7 @@ def guide_audio(s, n: int, count_in: int, lib: Dict[str, Path], voice: str, tota
         if f is None and lib:
             missing.append(x.name)
         put(f, x.time - n)                       # the section's name on the downbeat of the bar before it
-        if i:                                    # later sections get a 1-bar count: name, 2, 3, 4
+        if i and full_count:                     # a full count into later sections: name, 2, 3, 4
             for k in range(1, n):
                 put(lib.get(str(k + 1)), x.time - n + k)
     if missing:
@@ -352,7 +355,8 @@ def render(folder: Path, config: Path) -> List[str]:
     for b in range(int(s.length)):
         _mix(click, int(b * spb * RATE), down if b % n == 0 else beat, 0.8)
     _write(folder / "MultiTracks" / "Click Track.wav", click)
-    guide, gnotes = guide_audio(s, n, spec["count_in"], cue_library(config, spec["voice"]), spec["voice"], total, spb)
+    guide, gnotes = guide_audio(s, n, spec["count_in"], cue_library(config, spec["voice"]), spec["voice"], total, spb,
+                               bool(spec.get("full_count")))
     notes += gnotes
     _write(folder / "MultiTracks" / "Guide.wav", guide)
     return notes
@@ -437,7 +441,8 @@ def render_set_guide(folder: Path, config: Path) -> List[str]:
     named = [x for x in song.sections if x.name and not si.is_count_in(x.name)]
     count_in = max(1, round(named[0].time / n)) if named else 1
     spb = 60.0 / song.bpm
-    guide, notes = guide_audio(song, n, count_in, lib, DEFAULT_VOICE, int(song.length * spb * RATE), spb)
+    guide, notes = guide_audio(song, n, count_in, lib, DEFAULT_VOICE, int(song.length * spb * RATE), spb,
+                               bool(cur.get("guide_full_count")))
     _write(folder / si.OUTPUT_FOLDER / "Guide.wav", guide)
     cur["sections"]["guide"] = si.section_signature(song)
     si.save_settings(folder, cur)

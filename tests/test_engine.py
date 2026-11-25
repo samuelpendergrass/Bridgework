@@ -1666,8 +1666,11 @@ def test_custom_guide_counts_in_like_a_band(tmp_path):
     made.render(folder, cfg)
     g = made.read_mono(folder / "MultiTracks" / "Guide.wav")
     at = lambda beat: round(g[int(beat * 0.5 * made.RATE) + 100] * 32768 / 1000)
-    # a 2-bar count-in: 1, 2 (beat 3), chorus, 2, 3, 4; the next chorus gets one bar: chorus, 2, 3, 4
+    # a 2-bar count-in: 1, 2 (beat 3), chorus, 2, 3, 4; the next chorus is just its name a bar early
     assert [at(b) for b in range(8)] == [2, 0, 3, 0, 1, 3, 4, 5]
+    assert [at(b) for b in range(20, 24)] == [1, 0, 0, 0]
+    made.update(folder, cfg, {**made.load(folder), "full_count": True})     # the option: a full bar, chorus, 2, 3, 4
+    g = made.read_mono(folder / "MultiTracks" / "Guide.wav")
     assert [at(b) for b in range(20, 24)] == [1, 3, 4, 5]
 
 
