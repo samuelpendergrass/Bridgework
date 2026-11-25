@@ -1740,3 +1740,24 @@ def test_a_resaved_set_whose_clips_were_consolidated_still_finds_its_stems_by_tr
         f.write(xml.encode())
     song = si.read_multitracks(folder)
     assert [s.file for s in song.stems] == ["Click Track.wav", "Bass.wav"]
+
+
+def test_the_sets_mp3_track_is_the_reference_and_loads_into_it(tmp_path):
+    import gzip
+    import wave
+    from bridgework import editor as ed, song_import as si
+    folder = tmp_path / "Always On Time-F-68bpm"
+    (folder / "MultiTracks").mkdir(parents=True)
+    (folder / "MP3's").mkdir()
+    with wave.open(str(folder / "MP3's" / "Always On Time (F).wav"), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000), w.writeframes(b"\0\0" * 800)
+    xml = ('<Ableton><LiveSet><Tracks><AudioTrack Id="1"><Name><EffectiveName Value="MP3" /></Name>'
+           '<RelativePath Value="Samples/Processed/Consolidate/Always On Time (F)  [2025-04-30 094013].aif" />'
+           '</AudioTrack></Tracks></LiveSet></Ableton>')
+    with gzip.open(folder / "Multitracks.als", "wb") as f:
+        f.write(xml.encode())
+    assert si.mp3_track_source(folder) == "MP3's/Always On Time (F).wav"
+    assert "Loaded" in ed.use_set_mp3(folder)
+    ref = si.load_settings(folder)["reference"]
+    assert ref["file"] == "Bridgework/Reference/Always On Time (F).wav" and ref["in_set"] and ref["offset"] == 0
+    assert (folder / "MP3's" / "Always On Time (F).wav").is_file()     # the original is left alone

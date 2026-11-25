@@ -258,6 +258,37 @@ def main_set(folder: Path) -> Optional[str]:
     return min(sets, key=rank)
 
 
+def mp3_track_source(folder: Path) -> Optional[str]:
+    """The recording a set's track named "MP3" stands for, as a path in the song's folder: that track is
+    the song's reference recording. Its clip's own file if it's there; else a file in the folder with the
+    clip's name (an .mp3 in "MP3's", say; Live's consolidated copy is named for it plus a timestamp)."""
+    folder = Path(folder)
+    als_name = main_set(folder)
+    if not als_name:
+        return None
+    try:
+        xml = als.read_als(folder / als_name)
+    except (OSError, ValueError, EOFError):
+        return None
+    for t in als.tracks(xml):
+        if t.kind != "AudioTrack" or t.name.strip().lower() != "mp3":
+            continue
+        m = re.search(r'<RelativePath Value="([^"]+)"', t.body(xml))
+        if not m:
+            return None
+        clip = Path(m.group(1))
+        base = re.sub(r"\s*\[[\d\- ]+\]\s*$", "", clip.stem).strip().lower()
+        audio = (".mp3", ".m4a", ".wav", ".aif", ".aiff")
+        found = [p for p in sorted(folder.rglob("*"))
+                 if p.is_file() and p.suffix.lower() in audio and p.stem.strip().lower() == base
+                 and "Bridgework" not in p.relative_to(folder).parts and "Backup" not in p.relative_to(folder).parts]
+        found.sort(key=lambda p: (p.suffix.lower() not in (".mp3", ".m4a"), len(p.parts)))
+        if found:
+            return found[0].relative_to(folder).as_posix()
+        return clip.as_posix() if (folder / clip).is_file() else None
+    return None
+
+
 def is_song(folder: Path) -> bool:
     if main_set(folder) is not None:
         return True

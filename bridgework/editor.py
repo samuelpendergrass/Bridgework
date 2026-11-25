@@ -228,6 +228,30 @@ def convert_reference(song_folder: Path, rel: str) -> str:
     return f"Converted to {out.name}{where}."
 
 
+def use_set_mp3(song_folder: Path) -> str:
+    """The set's "MP3" track is the song's reference: copy its recording into Bridgework/Reference, make it
+    the reference (alignment starts at the song's start) and convert an MP3 or M4A to WAV."""
+    import shutil
+    song_folder = Path(song_folder)
+    rel = si.mp3_track_source(song_folder)
+    if not rel:
+        raise ValueError("This song's set has no track named MP3, or its recording isn't in the song's folder.")
+    src = song_folder / rel
+    dest = song_folder / si.OUTPUT_FOLDER / "Reference"
+    dest.mkdir(parents=True, exist_ok=True)
+    out, n = dest / src.name, 2
+    while out.exists():
+        out, n = dest / f"{src.stem} {n}{src.suffix}", n + 1
+    shutil.copyfile(src, out)
+    cur = si.load_settings(song_folder)
+    cur["reference"] = {"file": out.relative_to(song_folder).as_posix(), "offset": 0,
+                        "in_set": out.suffix.lower() in si.IN_SET, "key": None, "name": "Reference"}
+    si.save_settings(song_folder, cur)
+    if out.suffix.lower() not in si.IN_SET:
+        return f"Loaded {src.name} from the set's MP3 track. " + convert_reference(song_folder, cur["reference"]["file"])
+    return f"Loaded {src.name} from the set's MP3 track."
+
+
 def delete_reference(song_folder: Path, rel: str) -> str:
     """Remove a reference recording Bridgework copied in (Bridgework/Reference
     only; files you put in the song's folder yourself are left alone). It goes to
@@ -385,6 +409,7 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
             "made": made_spec,
             "template": template.name if template.exists() else None,
             "reference_files": found if chosen not in found else [],
+            "set_mp3": si.mp3_track_source(Path(song.folder)) if not chosen else None,
             "custom": ct.load(Path(song.folder)),
             "cores": [{"name": n, "sections": idx} for n, idx in ct.cores(song, text.mapping if text else {})],
             "builds": [p.name for p in sorted((Path(song.folder) / si.OUTPUT_FOLDER).glob("*.als"),
@@ -440,7 +465,7 @@ SOURCE_LABELS = {"settings": "routing, reference and arrangements", "lyrics": "l
 WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/text": ["lyrics"],
           "/api/import/link": ["lyrics"],
           "/api/pc/import": ["lyrics"], "/api/settings": ["settings"], "/api/arrangements": ["settings"],
-          "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"], "/api/reference/convert": ["settings"],
+          "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"], "/api/reference/convert": ["settings"], "/api/reference/from-set": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
           "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": []}
 # requests whose answer is the whole song again (the page replaces what it had)
@@ -758,6 +783,8 @@ def make_handler(song_folder: Path):
                 if path == "/api/reference/convert":
                     msg = convert_reference(song_folder, str(body["file"]))
                     return self._send(200, {"message": msg, "song": song_payload(song())})
+                if path == "/api/reference/from-set":
+                    return self._send(200, {"message": use_set_mp3(song_folder), "song": song_payload(song())})
                 if path == "/api/reference/delete":
                     msg = delete_reference(song_folder, str(body["file"]))
                     return self._send(200, {"message": msg, "song": song_payload(song())})
@@ -1964,11 +1991,19 @@ async function uploadRef(file){if(!file)return;const st=document.getElementById(
  if(old&&soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
  if(settingsDirty)await saveSettings();st.textContent="Copying "+file.name+" into the song's folder…";
  const r=await fetch("api/reference/upload?name="+encodeURIComponent(file.name),{method:"POST",body:file});const j=await r.json();
- if(!r.ok){st.textContent="";alert(j.error);return}if(old){delete bufP["ref:"+old];delete soloBuf["ref:"+old];delete keyGuess[old]}S=j;st.textContent=(old?"Replaced the reference with ":"Added ")+file.name;drawStems()}
+ if(!r.ok){st.textContent="";alert(j.error);return}if(old){delete bufP["ref:"+old];delete soloBuf["ref:"+old];delete keyGuess[old]}S=j;st.textContent=(old?"Replaced the reference with ":"Added ")+file.name;drawStems();
+ const nf=refChoice().file;if(nf&&/\.(mp3|m4a)$/i.test(nf))convertRef(nf)}
 // pick (or stop using) a file already in the song's folder, then reload so every tab sees it
 async function useRef(f){if(soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
  S.settings.reference=f?{file:f,offset:0,in_set:IN_SET.test(f),key:null,name:"Reference"}:{};await saveSettings();
- S=await (await fetch("api/song")).json();drawStems()}
+ S=await (await fetch("api/song")).json();drawStems();if(f&&/\.(mp3|m4a)$/i.test(f))convertRef(f)}
+// the set's own MP3 track is the reference: copy it in, line it up at the song's start, and convert it to WAV
+async function useSetMp3(){const b=document.getElementById("setmp3"),st=document.getElementById("status");if(b){b.disabled=true;b.textContent="Loading and converting…"}
+ try{if(settingsDirty)await saveSettings();
+  const r=await fetch("api/reference/from-set",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});const j=await r.json();
+  if(!r.ok){alert(j.error);if(b){b.disabled=false;b.textContent="Use it as the reference"}return}
+  S=j.song;drawStems();if(st)st.textContent=j.message}
+ catch(e){alert(e.message);if(b){b.disabled=false;b.textContent="Use it as the reference"}}}
 async function deleteRef(f){const name=f.split("/").pop();
  if(!confirm(`Delete ${name}?\n\nIt goes to the Trash, and this song stops using a reference until you add or pick another.`))return;
  if(soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
@@ -2100,6 +2135,8 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
  card.ondrop=e=>{e.preventDefault();card.classList.remove("drop");uploadRef(e.dataTransfer.files[0])};
  if(!has){const found=S.reference_files||[];
   card.append($("div",{class:"lbl",style:"padding:14px",text:"No reference yet. Add the album or live recording you're matching; it's copied into Bridgework/Reference in the song's folder."}));
+  if(S.set_mp3)card.append($("div",{class:"row",style:"padding:0 14px 14px"},$("span",{class:"lbl",text:"This set has an MP3 track ("+S.set_mp3.split("/").pop()+")."}),
+   $("button",{class:"addref",id:"setmp3",onclick:useSetMp3},"Use it as the reference")));
   if(found.length)card.append($("div",{class:"row",style:"padding:0 14px 14px"},$("span",{class:"lbl",text:"Or use a file already in the song's folder:"}),
    ...found.map(f=>$("button",{onclick:()=>useRef(f)},f.split("/").pop()))));
   return card}
