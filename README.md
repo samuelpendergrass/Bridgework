@@ -36,7 +36,7 @@ enough. The page has three tabs and Settings:
   it still needs (lyrics, timing, a build) and whether its files are on this
   Mac or online only in Google Drive (with a Download button). Select a song to
   lock, duplicate or edit its arrangements, or open its newest build in Live.
-- **Song editor:** the song editor (Reference, Stems & mixing, Lyrics, Custom tracks,
+- **Song editor:** the song editor (Reference, Stem Mix, Lyrics, Custom tracks,
   Arrangements) for the chosen song, with a song switcher on top.
 - **Service editor:** open a saved service (they open from the Services folder
   without asking Planning Center) or pick a plan from Planning Center, check the
@@ -137,7 +137,7 @@ python3 -m bridgework song-editor "Library/<song folder>"
 ```
 
 `song-editor` (or `lyrics-editor`) opens one song in the song editor in the browser
-(Reference, Stems & mixing, Lyrics, Custom tracks, Arrangements)
+(Reference, Stem Mix, Lyrics, Custom tracks, Arrangements)
 (this Mac only). Import from any of the song's Planning Center arrangements,
 change which lyrics each section uses, and edit the slides for the 1 Line and
 2 Line versions: Option-Return splits a slide at the cursor, Delete at the

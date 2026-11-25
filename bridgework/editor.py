@@ -1277,7 +1277,7 @@ function altEditor(b){const L=alts(b),a=L.find(x=>x.name===altTab[b.name]);if(!a
    $("div",{class:"lbl",text:"These are the defaults: the song as downloaded and Planning Center's sequences use them. An arrangement can still pick another version for one of its parts."})))}
 function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
  const lyr=tab==="lyrics",emb=document.documentElement.classList.contains("embed");
- const tabs=$("div",{class:"tabs"},...[["reference","Reference"],["stems","Stems & mixing"],["lyrics","Lyrics"],["custom","Custom tracks"],["arrange","Arrangements"]].map(([k,l])=>
+ const tabs=$("div",{class:"tabs"},...[["reference","Reference"],["stems","Stem Mix"],["lyrics","Lyrics"],["custom","Custom tracks"],["arrange","Arrangements"]].map(([k,l])=>
   $("span",{class:tab===k?"on":"",onclick:()=>{if(k===tab)return;stop();stopSolo();solo=null;alStop();if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}},l)));
  m.append($("header",{},emb?tabs:$("h2",{text:S.title}),emb?$("span",{style:"flex:1"}):"",
   lyr?importMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Bridgework folder"},"Export to ProPresenter"):"",
