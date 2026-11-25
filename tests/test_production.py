@@ -657,3 +657,22 @@ def test_a_service_keeps_its_loops_and_output(tmp_path):
     plan = prod.plan_for(tmp_path, state, {}, tmp_path / "Template.als")
     assert plan.loops == {"a": ["Bridge#1"]} and plan.output == "main"
     assert prod.plan_for(tmp_path, {}, {}, tmp_path / "Template.als").output == "sends"
+
+
+def test_library_timeline_checks_what_a_song_or_countdown_needs(tmp_path):
+    from types import SimpleNamespace as NS
+    from bridgework import app
+    song = tmp_path / "Song"
+    (song / "Bridgework").mkdir(parents=True)
+    it = NS(is_song=True, id="a", arrangement="", sequence=[], length=0)
+    row = {"files": {"stems": 4, "online": 2}, "lyrics": True, "timed": False, "mixes": []}
+    got = [c["what"] for c in app.item_checks(tmp_path, it, NS(sequence=[]), row, {}, None, song)]
+    assert got == ["stems", "lyric timing", "reference", "mix"]
+    (song / "Bridgework" / "song.json").write_text('{"format": 1, "reference": {"file": "Bridgework/Reference/r.wav"}}')
+    row = {"files": {"stems": 4, "online": 0}, "lyrics": True, "timed": True, "mixes": ["Full"]}
+    assert app.item_checks(tmp_path, it, NS(sequence=[]), row, {}, None, song) == []
+    assert [c["what"] for c in app.item_checks(tmp_path, it, NS(sequence=[]), {"error": "x"}, {}, None, None)] == ["song"]
+    cd = NS(is_song=False, id="c", length=0)
+    plan = NS(config=tmp_path, videos=[{"name": "Video C", "file": "cd.mp4", "length": 0}])
+    got = app.item_checks(tmp_path, cd, NS(sequence=[]), {"countdown": True}, {}, plan, None)
+    assert [c["what"] for c in got] == ["video", "zero point"]

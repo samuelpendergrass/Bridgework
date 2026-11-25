@@ -349,6 +349,64 @@ def version_choice(lib: Path, f: Path, used: dict) -> dict:
             "downloaded": got, "used": used.get(fid, "")}
 
 
+def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Optional[Path]) -> list:
+    """What a plan item still needs before a good build, as [{"what", "note"}] (the Library's service
+    timeline shows a green check when the list is empty). Songs: in the library, stems on this Mac,
+    lyrics and their timing, a reference, a mix, and an arrangement that matches Planning Center.
+    The countdown: a file for each video track and where its clock reads zero."""
+    out = []
+    add = lambda what, note: out.append({"what": what, "note": note})
+    if it.is_song:
+        if folder is None:
+            add("song", row.get("error") or "Not in the library")
+            return out
+        files = row.get("files") or {}
+        if row.get("made"):
+            pass                                   # no MultiTracks: Bridgework makes the click and guide
+        elif not files.get("stems"):
+            add("stems", "No stems in its MultiTracks folder")
+        elif files.get("online"):
+            add("stems", f"{files['online']} files are online only; download them to this Mac")
+        if not row.get("lyrics"):
+            add("lyrics", "No lyrics yet")
+        elif not row.get("timed"):
+            add("lyric timing", "Lyrics aren't tapped, so no lyric cues")
+        ref = si.load_settings(folder).get("reference") or {}
+        if not ref.get("file"):
+            add("reference", "No reference recording chosen")
+        mix = ((state.get("songs") or {}).get(str(it.id)) or {}).get("mix")
+        if not row.get("mixes"):
+            add("mix", "The song has no mixes yet")
+        elif mix and mix not in row["mixes"]:
+            add("mix", f"The mix {mix!r} is gone; the song's default is used")
+        pc_arr = (it.arrangement or "").strip()
+        chosen = ((state.get("songs") or {}).get(str(it.id)) or {}).get("arrangement")
+        if eff.sequence:
+            try:
+                from . import arrange
+                arrange.place(si.read_multitracks(folder), eff.sequence)
+            except arrange.SectionNotFound as e:
+                add("arrangement", f"Planning Center's order doesn't fit the song: {e}")
+            except Exception:
+                pass
+        elif pc_arr and not chosen and not row.get("saved_arrangement") and it.sequence == []:
+            add("arrangement", f"Planning Center's arrangement {pc_arr!r} has no section order and no match in the library; "
+                               "the song plays as downloaded")
+        return out
+    if row.get("countdown"):
+        vids = getattr(pplan, "videos", None) or []
+        if not vids:
+            add("video", "No video tracks in Settings > Production tracks")
+        for v in vids:
+            if not v.get("file"):
+                add("video", f"{v['name']}: no file chosen")
+            elif not (Path(pplan.config) / production.VIDEOS / v["file"]).is_file():
+                add("video", f"{v['name']}: {v['file']} isn't in Config/{production.VIDEOS}")
+        if vids and not any(v.get("length") for v in vids) and not (it.length or 0):
+            add("zero point", "No \"Ends at\" on the video and no length in Planning Center; it ends with its file")
+    return out
+
+
 def use_library_arrangements(lib: Path, raw: list, items: list, state: dict) -> None:
     """Songs set to one of their own saved arrangements in the service editor play its
     current section order (it may have been edited since it was picked)."""
@@ -948,6 +1006,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
                            saved_arrangement=it.arrangement in saved,
                            transpose=service.transpose_steps(info["key"], eff.key)
                            if info["key"] and eff.key and service.key_root(eff.key) is not None else 0)
+        row["checks"] = item_checks(root, it, eff, row, state, cd_plan, f if it.is_song else None)
         rows.append(row)
     name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
     preview = None
