@@ -94,7 +94,7 @@ def read_presentation(path: Path) -> Presentation:
 
 def parse_presentation(data: bytes) -> Presentation:
     top = parse(data)
-    name = first(top, 3).decode()
+    name = (first(top, 3) or b"").decode()
     selected = first(top, 10)
     selected_uuid = _uuid(selected) if selected else None
 
@@ -103,7 +103,7 @@ def parse_presentation(data: bytes) -> Presentation:
         a = parse(raw)
         arrangements.append(Arrangement(
             uuid=_uuid(first(a, 1)),
-            name=first(a, 2).decode(),
+            name=(first(a, 2) or b"").decode(),
             group_uuids=[_uuid(x) for x in all_of(a, 3)],
         ))
 
@@ -113,7 +113,7 @@ def parse_presentation(data: bytes) -> Presentation:
         g = parse(first(cg, 1))
         groups.append(Group(
             uuid=_uuid(first(g, 1)),
-            name=first(g, 2).decode(),
+            name=(first(g, 2) or b"").decode(),
             cue_uuids=[_uuid(x) for x in all_of(cg, 2)],
         ))
 

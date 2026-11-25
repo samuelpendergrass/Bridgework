@@ -232,6 +232,8 @@ def _group(template: bytes, name: str, cue_ids: List[str]) -> Tuple[str, bytes]:
     color = group_color(name)
     g = [(f, w, _uuid_msg(gid)) if f == 1 else (f, w, name.encode()) if f == 2 else (f, w, v)
          for f, w, v in parse(template) if not (f == 3 and color)]
+    if not any(f == 2 for f, _, _ in g):           # a style group with no name: ProPresenter leaves the field out
+        g.insert(next((i + 1 for i, (f, _, _) in enumerate(g) if f == 1), 0), (2, 2, name.encode()))
     if color:
         at = next((i for i, (f, _, _) in enumerate(g) if f > 3), len(g))
         g.insert(at, (3, 2, _color_msg(color)))
