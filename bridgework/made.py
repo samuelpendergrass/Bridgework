@@ -42,7 +42,11 @@ def path(folder: Path) -> Path:
 
 
 def is_made(folder: Path) -> bool:
-    return path(folder).is_file()
+    if path(folder).is_file():
+        return True
+    # a song without tracks has no MultiTrack.als to give it away, so its folder from an earlier
+    # name of the app ("StemBridge/") has to be moved here, or it never looks like a song at all
+    return si.move_old_output(folder) and path(folder).is_file()
 
 
 def clean(raw: dict) -> dict:
