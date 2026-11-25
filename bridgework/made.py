@@ -289,25 +289,12 @@ def _swapped(buf):
     return b.tobytes()
 
 
-def render(folder: Path, config: Path) -> List[str]:
-    """Write the song's Click Track.wav and Guide.wav. Returns notes (what couldn't be found)."""
-    folder = Path(folder)
-    spec = load(folder)
-    s = song(folder)
-    spb = 60.0 / spec["bpm"]
-    n = spec["numerator"]
-    total = int((s.length * spb + 2.0) * RATE)
-    notes = []
-    # click: every beat, an accent on the downbeat
-    down, beat, src = click_sounds(config)
-    if "plain" in src:
-        notes.append(f"Click: {src}.")
-    click = array.array("h", bytes(2 * total))
-    for b in range(int(s.length)):
-        _mix(click, int(b * spb * RATE), down if b % n == 0 else beat, 0.8)
-    _write(folder / "MultiTracks" / "Click Track.wav", click)
+def guide_audio(s, n: int, count_in: int, lib: Dict[str, Path], voice: str, total: int, spb: float):
+    """(samples, notes) for a Guide track over song `s` (anything with .sections, .length): the count-in's numbers
+    on its last bar's beats ("1 2 3 4"), each section's name in the bar before it."""
+    notes: List[str] = []
+    spec = {"count_in": count_in, "voice": voice}
     # guide: the count-in's numbers on its last bar's beats ("1 2 3 4"), each section's name in the bar before
-    lib = cue_library(config, spec["voice"])
     guide = array.array("h", bytes(2 * total))
     cache: Dict[Path, List[float]] = {}
 
@@ -345,6 +332,28 @@ def render(folder: Path, config: Path) -> List[str]:
                 put(lib.get(str(k + 1)), x.time - n + k)
     if missing:
         notes.append("Guide: no cue for " + ", ".join(dict.fromkeys(missing)) + ".")
+    return guide, notes
+
+
+def render(folder: Path, config: Path) -> List[str]:
+    """Write the song's Click Track.wav and Guide.wav. Returns notes (what couldn't be found)."""
+    folder = Path(folder)
+    spec = load(folder)
+    s = song(folder)
+    spb = 60.0 / spec["bpm"]
+    n = spec["numerator"]
+    total = int((s.length * spb + 2.0) * RATE)
+    notes = []
+    # click: every beat, an accent on the downbeat
+    down, beat, src = click_sounds(config)
+    if "plain" in src:
+        notes.append(f"Click: {src}.")
+    click = array.array("h", bytes(2 * total))
+    for b in range(int(s.length)):
+        _mix(click, int(b * spb * RATE), down if b % n == 0 else beat, 0.8)
+    _write(folder / "MultiTracks" / "Click Track.wav", click)
+    guide, gnotes = guide_audio(s, n, spec["count_in"], cue_library(config, spec["voice"]), spec["voice"], total, spb)
+    notes += gnotes
     _write(folder / "MultiTracks" / "Guide.wav", guide)
     return notes
 
@@ -409,3 +418,27 @@ def update(folder: Path, config: Path, raw: dict) -> List[str]:
     if old is not None and plain(old) == plain(spec):       # only fades changed: the click and guide are the same
         return []
     return render(folder, config)
+
+
+def render_set_guide(folder: Path, config: Path) -> List[str]:
+    """For a detected song whose sections were corrected: render a Guide from the cue library for those sections
+    (Bridgework/Guide.wav) and remember which sections it was made for. The song then uses it in place of the set's."""
+    folder = Path(folder)
+    cur = si.load_settings(folder)
+    if not isinstance(cur.get("sections"), dict):
+        return []
+    song = si.read_multitracks(folder)
+    if not any(re.fullmatch(r"\s*guide\s*", s.name, re.I) for s in song.stems):
+        return []
+    lib = cue_library(config, DEFAULT_VOICE)
+    if not lib:
+        return [f"Guide: no cues in Config/{GUIDE}/{DEFAULT_VOICE}, so the set's own Guide stays."]
+    n = song.numerator
+    named = [x for x in song.sections if x.name and not si.is_count_in(x.name)]
+    count_in = max(1, round(named[0].time / n)) if named else 1
+    spb = 60.0 / song.bpm
+    guide, notes = guide_audio(song, n, count_in, lib, DEFAULT_VOICE, int(song.length * spb * RATE), spb)
+    _write(folder / si.OUTPUT_FOLDER / "Guide.wav", guide)
+    cur["sections"]["guide"] = si.section_signature(song)
+    si.save_settings(folder, cur)
+    return notes

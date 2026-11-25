@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
 import threading
+import wave
 import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -46,6 +48,7 @@ def peaks(path: Path, buckets: int = 400) -> list:
     the song's other Bridgework files."""
     import array
     import wave
+    path = Path(os.path.normpath(path))      # a stem may live outside MultiTracks ("MultiTracks/../Samples/...")
     cache = path.parent.parent / si.OUTPUT_FOLDER / "peaks" / (path.name + ".json")
     try:
         if cache.stat().st_mtime >= path.stat().st_mtime:
@@ -850,7 +853,12 @@ def make_handler(song_folder: Path):
                 if path == "/api/sections":
                     res = si.edit_sections(song_folder, body)
                     broken = fix_section_references(song_folder, res)
-                    return self._send(200, {"song": song_payload(song()), "broken": broken})
+                    from . import made
+                    try:
+                        gnotes = made.render_set_guide(song_folder, config_for(song_folder))   # the Guide follows the new names
+                    except (OSError, ValueError, wave.Error) as e:
+                        gnotes = [f"Guide: couldn't be remade ({e})"]
+                    return self._send(200, {"song": song_payload(song()), "broken": broken, "guide_notes": gnotes})
                 if path == "/api/reference/from-set":
                     return self._send(200, {"message": use_set_mp3(song_folder), "song": song_payload(song())})
                 if path == "/api/reference/delete":
@@ -1938,6 +1946,8 @@ async function playStems(files,offsets){stopSolo();if(!AC)AC=new (window.AudioCo
  soloPlay={srcs,at,offset:off,start:r0,stopAt};updateSoloButtons();
  if(srcs[0])srcs[0].onended=()=>{if(soloPlay&&soloPlay.srcs===srcs&&AC.currentTime>=stopAt-0.1)endSolo()};stemTick()}
 function stemTick(){const ph=document.querySelectorAll(".playhead"),b=stemTime(),L=S.length||1,sec=b*60/S.bpm;
+ if(soloPlay&&solo==="ref"&&refZoom==="sec"){          // the 12-bar view follows the section the playhead is in
+  const at=S.sections.findIndex(x=>b>=x.start&&b<x.end);if(at>=0&&at!==refSecView&&!secBusy&&!madeBusy){refSecView=at;draw()}}
  ph.forEach(p=>{if(p.dataset.t0!=null){const a=+p.dataset.t0,z=+p.dataset.t1,f=(sec-a)/(z-a);p.style.left=(100*f)+"%";p.style.display=f<0||f>1?"none":""}else p.style.left=(100*b/L)+"%"});
  const t=document.getElementById("stemtime");if(t)t.textContent=fmt(Math.floor(b));
  if(soloPlay){if(AC.currentTime>=soloPlay.stopAt)endSolo();else requestAnimationFrame(stemTick)}}
@@ -2165,6 +2175,8 @@ let refSel=null,refSecAdd={name:"",bars:8},secBusy=false;
 async function secSave(body){if(secBusy)return;secBusy=true;draw();
  try{const r=await fetch("api/sections",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();
   if(!r.ok)alert(j.error);else{S=j.song;
+   for(const k of Object.keys(bufP))if(/Guide\.wav$/i.test(k)){delete bufP[k];delete soloBuf[k]}       // the Guide may have been remade
+   if(j.guide_notes&&j.guide_notes.length)alert(j.guide_notes.join("\n"));
    if(body.op==="merge"&&refSel!=null)refSel=Math.min(body.i,S.sections.length-1);
    if(refZoom==="sec"&&refSecView>=S.sections.length)refSecView=Math.max(0,S.sections.length-1);
    if(j.broken&&j.broken.length)alert("These arrangements need a look after that change: "+j.broken.join(", ")+".\n\nOpen them in Arrangements and check the blocks that name a section that was merged or split.")}}
