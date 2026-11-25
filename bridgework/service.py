@@ -553,7 +553,8 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
                                             audio_offset=off, warp_points=warp))
                 clip_id += 1
         aux = next((x[1][4] for x in refs if x[1][4]), None)
-        parts.append(group_output(si.set_color(audio_track("Reference", aux, None, clips), colors.get("reference")), output))
+        body = group_output(si.set_color(audio_track("Reference", aux, None, clips), colors.get("reference")), output)
+        parts.append(si.set_mixer(body, on=False))      # off until someone turns it on in Live (Sam)
 
     # one group per song, each its own colour (Service defaults > Colours); its tracks keep their
     # MultiTracks colours or take the group's
@@ -588,6 +589,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
     for a, b, text in sorted(edits, key=lambda e: e[0], reverse=True):
         xml = xml[:a] + (block if text == "\x00" else text) + xml[b:]
     xml = color_template_tracks(xml, colors)
+    xml = route_template_tracks(xml, output)
     return ids.finish(si._match_sends(xml, ids))
 
 
@@ -612,6 +614,18 @@ def color_template_tracks(xml: str, colors: dict) -> str:
             for t in sorted(tts, key=lambda t: t.start, reverse=True):      # back to front: the offsets stay valid
                 if t is not top and any(a.id == top.id for a in prod.ancestors(t, by_id)):
                     xml = xml[:t.start] + si.set_color(xml[t.start:t.end], colors["productions"]) + xml[t.end:]
+    return xml
+
+
+def route_template_tracks(xml: str, output: str) -> str:
+    """The template's Pad Group and Drum Pad feed the aux returns too, so they follow Sends only / Main."""
+    for key, kind, rx in TEMPLATE_COLORS:
+        if key not in ("pads", "drum_pad"):
+            continue
+        t = next((t for t in als.tracks(xml) if (kind is None or t.kind == kind)
+                  and re.fullmatch(rx + r"( group)?", t.name.strip(), re.I)), None)
+        if t is not None:
+            xml = xml[:t.start] + group_output(xml[t.start:t.end], output) + xml[t.end:]
     return xml
 
 

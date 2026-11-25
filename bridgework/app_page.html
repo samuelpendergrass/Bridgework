@@ -476,7 +476,7 @@ function libraryView(){
  const search=h("input",{class:"search",id:"search",placeholder:"Search title, artist, key…",value:q,oninput:e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById("search");n.focus();n.setSelectionRange(p,p)}});
  const center=h("main",{class:"center"},
   h("div",{class:"titlebar"},h("h1",{text:foldName(fold)}),h("span",{class:"dim",text:list.length+" song"+(list.length===1?"":"s")}),
-   h("button",{class:"btn primary",onclick:importDialog},svg(ICON.plus,16),"Import song"),
+   h("button",{class:"btn primary",style:"margin-left:20px",onclick:importDialog},svg(ICON.plus,16),"Import song"),
    h("button",{class:"btn",title:"A song you have no MultiTracks download for: Bridgework makes its click and guide",onclick:()=>madeDialog({})},"Song without tracks"),
    h("div",{class:"grow"}),
    rescanBtn(),
@@ -521,7 +521,11 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
  const stat=(l,v,c)=>h("div",{class:"card",style:"flex:1;min-width:150px"},h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:l}),h("div",{class:"big "+(c||""),style:"font-size:20px;font-weight:600",text:v})));
  return h("main",{class:"center"},
   h("div",{class:"titlebar"},h("h1",{text:x.dates}),h("span",{class:"dim",text:x.service_type}),
-   h("div",{class:"buildbar"+(ready===x.songs?" ok":"")},h("button",{class:"buildgo",style:"border-radius:7px",disabled:ready<x.songs||SV.building||!x.service_type_id&&!/^local-/.test(x.plan_id),
+   h("div",{class:"buildbar"+(ready===x.songs?" ok":""),style:"margin-left:20px"},
+    h("div",{class:"readybtn",title:ready<x.songs?"Open it in the Service editor to see what's missing":"Every song is in the library"},
+     h("span",{class:"rcol"},h("strong",{text:ready+" of "+x.songs+" songs ready"}),h("span",{class:"bar",style:"width:96px"},h("span",{style:"width:"+(x.songs?Math.round(ready/x.songs*100):0)+"%;background:var(--green)"}))),
+     ready<x.songs?h("span",{class:"amber",text:"▲"+(x.songs-ready)}):""),
+    h("button",{class:"buildgo",disabled:ready<x.songs||SV.building||!x.service_type_id&&!/^local-/.test(x.plan_id),
     title:ready<x.songs?"Every song has to be in the library first. Open it in the Service editor to see what's missing.":"Builds the Live set and ProPresenter playlist with this service's saved edits",
     onclick:()=>runBuild(x.service_type_id,x.plan_id,[x.dates,x.service_type].filter(Boolean).join(" · "),[],()=>loadSaved())},SV.building?"Building…":"Build Live set")),
    h("div",{class:"grow"}),
