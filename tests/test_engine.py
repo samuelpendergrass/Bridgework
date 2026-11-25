@@ -1873,3 +1873,90 @@ def test_sections_come_from_the_sections_track_by_time_not_by_counting_clips(tmp
         f.write(xml.encode())
     secs, source = arrange.sections_from_sets(folder)
     assert [(s.name, s.time) for s in secs] == [("Count Off", 0.0), ("Intro", 4.0), ("Verse 1", 24.0), ("Chorus", 56.0), ("Ending", 76.0)]
+
+
+def _detected_song(tmp_path):
+    import gzip
+    import wave
+    folder = tmp_path / "Song"
+    (folder / "MultiTracks").mkdir(parents=True)
+    with wave.open(str(folder / "MultiTracks" / "Bass.wav"), "wb") as w:        # 60 s = 120 beats at 120 bpm
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000), w.writeframes(b"\0\0" * 8000 * 60)
+    guide = [(0, "INTRO"), (20, "VERSE 1"), (52, "CHORUS"), (66, "BREAKDOWN"), (72, "ENDING")]
+    clips = "".join('<AudioClip Id="%d" Time="%s"><LoopStart Value="%s" /><IsWarped Value="false" /><Name Value="%s" />'
+                    '<CurrentEnd Value="%s" /></AudioClip>' % (i, t, t / 2, n, t + 8) for i, (t, n) in enumerate(guide))
+    midi = "".join('<MidiClip Id="%d" Time="%s"><CurrentEnd Value="%s" /><Name Value="%s" /></MidiClip>' % (i, t, t + 8, n)
+                   for i, (t, n) in enumerate([(4, "Intro"), (24, "Verse 1"), (56, "Chorus"), (76, "Ending")]))
+    xml = ('<Ableton><LiveSet><Tracks><AudioTrack Id="1"><Name><EffectiveName Value="Guide" /></Name>' + clips +
+           '</AudioTrack><AudioTrack Id="3"><Name><EffectiveName Value="Bass" /></Name><AudioClip Id="9" Time="0">'
+           '<LoopStart Value="0" /><IsWarped Value="false" /><Name Value="Bass" /><CurrentEnd Value="120" />'
+           '<RelativePath Value="MultiTracks/Bass.wav" /></AudioClip></AudioTrack>'
+           '<MidiTrack Id="2"><Name><EffectiveName Value="Sections" /></Name>' + midi +
+           '</MidiTrack></Tracks><Tempo><Manual Value="120" /></Tempo></LiveSet></Ableton>')
+    with gzip.open(folder / "Multitracks.als", "wb") as f:
+        f.write(xml.encode())
+    return folder
+
+
+def test_a_detected_songs_sections_can_be_renamed_resized_merged_and_reset(tmp_path):
+    from bridgework import song_import as si
+    f = _detected_song(tmp_path)
+    names = lambda: [(s.name, s.time) for s in si.read_multitracks(f).sections]
+    base = names()
+    assert [n for n, _ in base] == ["Count Off", "Intro", "Verse 1", "Chorus", "Ending"]
+    si.edit_sections(f, {"op": "rename", "i": 0, "name": "Intro A"})
+    assert names()[1] == ("Intro A", 4.0)
+    res = si.edit_sections(f, {"op": "resize", "i": 0, "bars": 6})          # Verse 1 now starts 6 bars after Intro A
+    assert names()[2] == ("Verse 1", 28.0)
+    res = si.edit_sections(f, {"op": "merge", "i": 1})                      # Chorus folds into Verse 1
+    assert [n for n, _ in names()] == ["Count Off", "Intro A", "Verse 1", "Ending"]
+    assert res["renamed"] == {"Chorus": "Verse 1"} and res["map"] == {1: 1, 2: 2, 3: 2, 4: 3}
+    assert si.read_multitracks(f).sections[3].time == 76.0
+    for bad in ({"op": "merge", "i": 2}, {"op": "resize", "i": 2, "bars": 2}, {"op": "rename", "i": 0, "name": " "}):
+        try:
+            si.edit_sections(f, bad)
+            assert False, bad
+        except ValueError:
+            pass
+    si.edit_sections(f, {"op": "reset", "i": 0})
+    assert names() == base
+    # edits made against one detection are ignored when the set detects something else
+    si.edit_sections(f, {"op": "rename", "i": 0, "name": "Intro A"})
+    st = si.load_settings(f)
+    st["sections"]["base"][0] += 8
+    si.save_settings(f, st)
+    again = si.read_multitracks(f)
+    assert [s.name for s in again.sections][1] == "Intro" and any("ignored" in n for n in again.notes)
+
+
+def test_merging_sections_updates_arrangements_and_takes_that_pointed_at_them(tmp_path):
+    from bridgework import editor, song_import as si
+    f = _detected_song(tmp_path)
+    st = si.load_settings(f)
+    st["arrangements"] = [{"name": "Short", "sequence": ["Intro", "Verse 1", {"name": "Chorus", "audio": 3}, "Ending"]}]
+    si.save_settings(f, st)
+    res = si.edit_sections(f, {"op": "merge", "i": 1})                      # Verse 1 and Chorus
+    broken = editor.fix_section_references(f, res)
+    seq = si.load_settings(f)["arrangements"][0]["sequence"]
+    assert broken == [] and seq[2] == {"name": "Verse 1", "audio": 2}
+
+
+def test_adding_a_section_to_a_detected_song_carves_it_from_the_end_of_one(tmp_path):
+    from bridgework import editor, song_import as si
+    f = _detected_song(tmp_path)
+    st = si.load_settings(f)
+    st["arrangements"] = [{"name": "Short", "sequence": ["Intro", {"name": "Verse 1", "fade": "all"}, "Chorus", "Ending"]}]
+    si.save_settings(f, st)
+    res = si.edit_sections(f, {"op": "add", "i": 1, "name": "Tag", "bars": 2})        # Verse 1 (24-56) gives its last 2 bars
+    secs = [(s.name, s.time) for s in si.read_multitracks(f).sections]
+    assert secs == [("Count Off", 0.0), ("Intro", 4.0), ("Verse 1", 24.0), ("Tag", 48.0), ("Chorus", 56.0), ("Ending", 76.0)]
+    assert res["map"] == {1: 1, 2: 2, 3: 4, 4: 5} and res["split"]["unique"] is True
+    assert editor.fix_section_references(f, res) == []
+    seq = si.load_settings(f)["arrangements"][0]["sequence"]
+    assert seq == ["Intro", {"name": "Verse 1"}, {"name": "Tag", "fade": "all"}, "Chorus", "Ending"]      # the fade-out moves to the end
+    for bad in ({"op": "add", "i": 1, "name": "Tag", "bars": 8}, {"op": "add", "i": 1, "name": "", "bars": 1}):
+        try:
+            si.edit_sections(f, bad)
+            assert False, bad
+        except ValueError:
+            pass

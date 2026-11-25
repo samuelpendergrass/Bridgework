@@ -258,6 +258,109 @@ def main_set(folder: Path) -> Optional[str]:
     return min(sets, key=rank)
 
 
+def _real_sections(song: "Song") -> list:
+    """Indexes (into song.sections) of the sections that are music: named, and not the count-in."""
+    return [i for i, s in enumerate(song.sections) if s.name and not is_count_in(s.name)]
+
+
+def apply_section_edits(song: "Song") -> None:
+    """The song's own corrections to what was detected (Bridgework/song.json "sections": {"base": the starts that
+    were detected, "rows": [{name, time}] the sections now}). They apply while the set still detects what they
+    were made against; if it changed, they're ignored (and Reset clears them)."""
+    ov = load_settings(song.folder).get("sections")
+    if not isinstance(ov, dict) or not ov.get("rows"):
+        return
+    idx = _real_sections(song)
+    try:
+        rows = [(str(r["name"]).strip(), float(r["time"])) for r in ov["rows"]]
+        base = [float(x) for x in ov.get("base") or []]
+    except (KeyError, TypeError, ValueError):
+        rows, base = [], []
+    here = [song.sections[i].time for i in idx]
+    if (not rows or not idx or len(base) != len(here) or any(abs(a - b) > 1e-3 for a, b in zip(base, here))
+            or any(not n for n, _ in rows) or any(b <= a for (_, a), (_, b) in zip(rows, rows[1:]))):
+        song.notes.append("this song's section edits don't fit what is detected in its set any more; they are ignored")
+        return
+    song.sections[idx[0]:idx[-1] + 1] = [Section(n, t) for n, t in rows]
+
+
+def edit_sections(folder: Path, edit: dict) -> dict:
+    """Correct a detected song's sections: {"op": "rename", i, name} | {"op": "resize", i, bars} (the next section
+    starts later or earlier; the last can't) | {"op": "merge", i, name?} (section i and the one after it become
+    one) | {"op": "add", i, name, bars} (a new section after i, taking the last bars of it) | {"op": "reset"}. Indexes count the music sections, not the count-in. Returns how the old sections map to
+    the new: {"map": {old: new}, "renamed": {old name: new name}}."""
+    folder = Path(folder)
+    cur = load_settings(folder)
+    op = edit.get("op")
+    if op == "reset":
+        cur.pop("sections", None)
+        save_settings(folder, cur)
+        return {"map": None, "renamed": {}, "split": None}
+    song = read_multitracks(folder)
+    detected = read_multitracks(folder, edits=False)
+    idx, base = _real_sections(song), [detected.sections[i].time for i in _real_sections(detected)]
+    rows = [{"name": song.sections[i].name, "time": song.sections[i].time} for i in idx]
+    n_old = len(rows)
+    try:
+        i = int(edit.get("i"))
+    except (TypeError, ValueError):
+        raise ValueError("Which section?")
+    if not 0 <= i < n_old:
+        raise ValueError("There's no such section.")
+    mapping, renamed, split = {k: k for k in range(n_old)}, {}, None
+    if op == "rename":
+        name = str(edit.get("name") or "").strip()
+        if not name:
+            raise ValueError("A section needs a name.")
+        rows[i]["name"] = name
+    elif op == "resize":
+        if i + 1 >= n_old:
+            raise ValueError("The last section ends where the song does.")
+        rows[i + 1]["time"] = round(rows[i]["time"] + float(edit.get("bars")) * song.numerator, 6)
+    elif op == "merge":
+        if i + 1 >= n_old:
+            raise ValueError("There's no section after it to merge with.")
+        gone = rows.pop(i + 1)
+        name = str(edit.get("name") or "").strip()
+        if name:
+            rows[i]["name"] = name
+        if gone["name"].strip().lower() != rows[i]["name"].strip().lower():
+            renamed[gone["name"]] = rows[i]["name"]
+        mapping = {k: (k if k <= i else k - 1) for k in range(n_old)}
+    elif op == "add":
+        # the audio is fixed, so a new section is carved out of the end of this one: it takes the last `bars` bars
+        name = str(edit.get("name") or "").strip()
+        try:
+            bars = int(float(edit.get("bars")))
+        except (TypeError, ValueError):
+            bars = 0
+        if not name:
+            raise ValueError("A section needs a name.")
+        end = rows[i + 1]["time"] if i + 1 < n_old else song_end(song)
+        at = end - bars * song.numerator
+        if bars < 1 or at < rows[i]["time"] + song.numerator - 1e-6:
+            raise ValueError(f"{rows[i]['name']} is too short to give {bars} bars to a new section; it has to keep at least one bar.")
+        split = {"name": rows[i]["name"], "new": name,
+                 "unique": sum(1 for r in rows if r["name"].strip().lower() == rows[i]["name"].strip().lower()) == 1}
+        rows.insert(i + 1, {"name": name, "time": round(at, 6)})
+        mapping = {k: (k if k <= i else k + 1) for k in range(n_old)}
+    else:
+        raise ValueError("Unknown edit.")
+    if any(b["time"] <= a["time"] + 0.5 for a, b in zip(rows, rows[1:])):
+        raise ValueError("Each section needs at least a bar before the next one starts.")
+    if rows[-1]["time"] >= song_end(song) - 0.5:
+        raise ValueError("The last section has to start before the song ends.")
+    if idx and idx[0] > 0 and rows[0]["time"] <= 0:
+        raise ValueError("The first section has to start after the count-in begins.")
+    if [(r["name"], r["time"]) for r in rows] == [(detected.sections[k].name, detected.sections[k].time) for k in _real_sections(detected)]:
+        cur.pop("sections", None)            # back to what was detected: nothing to keep
+    else:
+        cur["sections"] = {"base": base, "rows": rows}
+    save_settings(folder, cur)
+    off = 1 if is_count_in(source_sections(song)[0][0]) else 0       # source_sections counts the count-in
+    return {"map": {k + off: v + off for k, v in mapping.items()}, "renamed": renamed, "split": split}
+
+
 def _clip_ends(body: str) -> list:
     """Where a track's audio clips end, in beats."""
     return [float(m) for m in re.findall(r'<AudioClip [^>]*>.*?<CurrentEnd Value="([\d.]+)"', body, re.S)]
@@ -301,7 +404,7 @@ def is_song(folder: Path) -> bool:
     return made.is_made(folder)
 
 
-def read_multitracks(folder: Path, als_name: str = None) -> Song:
+def read_multitracks(folder: Path, als_name: str = None, edits: bool = True) -> Song:
     folder = Path(folder)
     move_old_output(folder)
     if als_name is None and main_set(folder) is None:
@@ -370,6 +473,8 @@ def read_multitracks(folder: Path, als_name: str = None) -> Song:
     if song.sections and song.sections[0].time > 0 and not is_count_in(song.sections[0].name):
         # whatever comes before the first section is the count-in (usually the first two bars)
         song.sections.insert(0, Section("Count Off", 0.0))
+    if edits:
+        apply_section_edits(song)
     lengths = [s.frames / s.rate * song.bpm / 60 for s in stems if s.frames]
     song.length = round(max(lengths), 6) if lengths else (sections[-1].time if sections else 0.0)
     if ends and max(ends) > 0 and (not lengths or max(ends) < song.length - 0.5):
