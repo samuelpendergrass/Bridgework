@@ -186,21 +186,22 @@ def clip_regions(song: si.Song, track: dict, placements: List[si.Placement],
             continue
         a, b = secs[take["section"]][1], secs[take["section"]][2]
         length = min(b - a, p.src_end - p.src_start)
+        pre = max(p.pre, p.xl)      # a crossfade into the part before plays here as a pre-fade
         # a pre-fade starts the take early (a bar, as far as it was recorded), fading in so it's full on the downbeat
-        if p.pre and out:           # the part before gives up its last bar(s) to the pre-fade, as the stems do
-            want = min(p.pre, a - take["start"])
+        if pre and out:           # the part before gives up its last bar(s) to the pre-fade, as the stems do
+            want = min(pre, a - take["start"])
             over = want - (p.dst_start - max(last_end, 0.0))
             prev = out[-1][1]
             if over > 0 and prev.src_end - prev.src_start > over:
                 prev.src_end -= over
                 prev.fade = min(prev.fade, prev.src_end - prev.src_start)
                 last_end -= over
-        head = min(max(track["pickup"], p.pre), a - take["start"], p.dst_start - max(last_end, 0.0))
-        head = max(0.0, head) if not p.fade_in or p.pre else 0.0        # a plain fade-in starts on the downbeat
+        head = min(max(track["pickup"], pre), a - take["start"], p.dst_start - max(last_end, 0.0))
+        head = max(0.0, head) if not p.fade_in or pre else 0.0        # a plain fade-in starts on the downbeat
         if a + length <= take["start"]:
             continue
         r = si.Placement(track["name"], a - head, a + length, p.dst_start - head,
-                         fade=p.fade, fade_in=max(p.fade_in, head if p.pre else 0.0))
+                         fade=p.fade, fade_in=max(p.fade_in, head if pre else 0.0))
         out.append((take, r))
         last_end = r.dst_end
     return out

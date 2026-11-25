@@ -2176,21 +2176,38 @@ def test_a_style_whose_group_has_no_name_builds_named_groups(tmp_path):
     assert [a.name for a in p.arrangements] == ["Main 1L", "Main 2L"]
 
 
-def test_bleed_left_and_right_replaces_the_neighbouring_part():
+def test_crossfades_are_built_the_way_live_does_them():
     from bridgework import arrange, song_import as si
     secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Chorus", 40), si.Section("Bridge", 72),
             si.Section("", 104)]
     song = si.Song(Path("x"), "S", "C", 70.0, 4, [], secs, length=110)
     assert arrange.item_bleed({"name": "Chorus", "bleed": -6}, 4) == -6 and arrange.item_bleed("Chorus", 4) == 0
     assert arrange.item_bleed({"name": "Chorus", "bleed": 1}, 4) == 1                 # quarter bars
-    # Bridge, then Chorus crossfading 1½ bars (6 beats) to the left: the Bridge loses its last 6 beats
+    # Bridge, then Chorus crossfading 1½ bars (6 beats) to the left: the cut stays put; the Bridge fades out over
+    # its last 6 beats while the Chorus (its partner) fades in over them with its own audio from before it
     ps, _ = arrange.place(song, ["Bridge", {"name": "Chorus", "bleed": -6}])
     r = si.stem_regions("Keys", ps, 4)
-    assert (r[1].dst_start, r[1].dst_end) == (8, 34) and (r[2].src_start, r[2].dst_start, r[2].fade_in) == (34, 34, 6)
-    # Chorus ringing on 1 bar (4 beats) to the right into the Verse: the Verse starts 4 beats late
+    assert (r[1].dst_start, r[1].dst_end, r[1].xout, r[1].xin) == (8, 40, 6, 0)
+    assert (r[2].src_start, r[2].dst_start, r[2].fade_in, r[2].xin) == (40, 40, 0, 6)
+    # Chorus ringing on 1 bar (4 beats) to the right into the Verse: as Sam's piano in Blessed Assurance, the Chorus
+    # runs 4 beats past the cut fading out, and the Verse's clip starts there, its partner, from 4 beats in
     ps, _ = arrange.place(song, [{"name": "Chorus", "bleed": 4}, "Verse 1"])
     r = si.stem_regions("Keys", ps, 4)
-    assert (r[1].src_end, r[1].dst_end, r[1].fade) == (76, 44, 4)       # (r[0] is the count-in)
-    assert (r[2].src_start, r[2].dst_start) == (12, 44)
+    assert (r[1].src_end, r[1].dst_end, r[1].xout) == (76, 44, 4)       # (r[0] is the count-in)
+    assert (r[2].src_start, r[2].dst_start, r[2].xin) == (12, 44, 4)
+    # in the Live set: the fade-out on the first clip, CrossfadeInState 1 on its partner
+    st = si.Stem("Keys", "Keys.wav", 48000 * 200, 48000, 1000)
+    a, b = si._audio_clip(st, song, 1, r[1]), si._audio_clip(st, song, 2, r[2])
+    assert '<FadeOutLength Value="4" />' in a and '<CrossfadeInState Value="0" />' in a
+    assert '<CrossfadeInState Value="1" />' in b and '<FadeInLength Value="0" />' in b
+    # its start marker 4 beats in, beat 0 on the Verse's downbeat (source beat 8): as Live wrote Sam's piano
+    assert '<LoopStart Value="4" />' in b and '<LoopEnd Value="32" />' in b and '<HiddenLoopStart Value="-8" />' in b
+    # both ways at once: the cut moves right, and the crossfade covers both
+    both, _ = arrange.place(song, [{"name": "Chorus", "bleed": 4}, {"name": "Verse 1", "bleed": -2}])
+    r = si.stem_regions("Keys", both, 4)
+    assert (r[1].dst_end, r[1].xout, r[2].dst_start) == (44, 6, 44)
+    # with a gap after it, a crossfade to the right just rings on, and to the left with nothing before it pre-fades
+    gap, _ = arrange.place(song, [{"name": "Chorus", "bleed": 4}])
+    assert si.stem_regions("Keys", gap, 4)[-1].xout == 0
     # Click and Guide never bleed
     assert [(x.dst_start, x.dst_end) for x in si.stem_regions("Click", ps, 4)] == [(0, 8), (8, 40), (40, 72)]

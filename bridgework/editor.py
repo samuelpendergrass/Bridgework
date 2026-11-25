@@ -441,8 +441,12 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
               for i, (p, w) in enumerate(zip(placements, [None] * (len(placements) - len(items)) + items))]
     # what the stems actually play, with the pre-fades and bleeds worked out, for listening in the browser
     def play(ps):
-        return [{"s0": r.src_start, "s1": r.src_end, "d0": r.dst_start, "d1": r.dst_end, "fin": r.fade_in, "fout": r.fade}
-                for r in si.prefaded(si.audio_regions(ps))]
+        out = []
+        for r in si.prefaded(si.audio_regions(ps)):
+            x = r.xin if out else 0.0       # a crossfade partner starts early, fading in under the clip before
+            out.append({"s0": r.src_start - x, "s1": r.src_end, "d0": r.dst_start - x, "d1": r.dst_end,
+                        "fin": x or r.fade_in, "fout": max(r.fade, r.xout)})
+        return out
     regions = {"stems": play(placements), "vocal": play([p for p in placements if p.lyric_src != -1])}
     return {"blocks": blocks, "cuts": cuts, "beats": placements[-1].dst_end if placements else 0.0, "regions": regions}
 
