@@ -3073,9 +3073,13 @@ function ctSongBar(){const L=S.length||1;const bar=$("div",{class:"timeline ctso
  bar.append($("div",{class:"playhead",id:"cthead",style:`left:${100*Math.min(1,ctBeats()/L)}%`}));return bar}
 function ctKeySelect(t){const minor=/m$/.test(S.key||"");const sel=$("select",{class:"aux ctkey",title:"The key this track was recorded in. If it isn't the song's key, the set moves it to match.",onchange:e=>{t.key=e.target.value;ctChanged()}},
   ...KEYNAMES.map(k=>k+(minor?"m":"")).map(k=>{const o=$("option",{value:k,text:"in "+k});if(k===t.key)o.selected=true;return o}));return sel}
-function ctDest(t){const sel=$("select",{class:"aux"+(t.in_set?"":" off"),title:"Rehearsal only tracks stay out of the Live set",onchange:e=>{const v=e.target.value;t.in_set=v!=="off";t.aux=v==="off"||v===""?null:v;ctChanged()}},
-  $("option",{value:"off",text:"Rehearsal only"}),$("option",{value:"",text:"Live set · not routed"}),...S.auxes.map(a=>$("option",{value:a,text:"Live set → "+a})));
- sel.value=!t.in_set?"off":(t.aux||"");return sel}
+function ctDest(t){const cb=$("input",{type:"checkbox","aria-label":"Add "+t.name+" to the Live sets"});cb.checked=!!t.in_set;
+ const sel=$("select",{class:"aux"+(t.in_set?"":" off"),title:"Which aux return it feeds in the Live set",onchange:e=>{t.aux=e.target.value||null;ctChanged()}},
+  $("option",{value:"",text:"Not routed"}),...S.auxes.map(a=>$("option",{value:a,text:"→ "+a})));
+ sel.value=t.aux||"";sel.disabled=!t.in_set;
+ cb.onchange=()=>{t.in_set=cb.checked;sel.disabled=!cb.checked;sel.classList.toggle("off",!cb.checked);ctChanged()};
+ return $("span",{class:"row nowrap",title:"Ticked: in the song's set and every service set. Unticked: rehearsal only."},
+  $("label",{class:"row nowrap"},cb,$("span",{text:"Live set"})),sel)}
 function ctTrack(t){const recOn=ctRec&&ctRec.t.id===t.id;const L=S.length||1;
  const name=$("input",{class:"txt ctname",value:t.name,"aria-label":"Track name",onchange:e=>{t.name=e.target.value.trim()||t.name;ctChanged()}});
  const pick=$("select",{class:"aux",title:"Keep this much before each section, for breaths and early entries",onchange:e=>{t.pickup=+e.target.value;ctChanged()}},

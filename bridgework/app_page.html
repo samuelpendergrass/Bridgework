@@ -820,7 +820,7 @@ function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.pl
    h("span",{class:"rcol"},h("strong",{text:R.ok+" of "+R.songs.length+" songs ready"}),h("span",{class:"bar",style:"width:96px"},h("span",{style:"width:"+(R.songs.length?Math.round(R.ok/R.songs.length*100):0)+"%;background:var(--green)"}))),
    R.down.length?h("span",{class:"blue",text:"↓"+R.down.length}):"",R.online.length?h("span",{class:"amber",text:"☁"+R.online.length}):"",R.missing.length?h("span",{class:"amber",text:"▲"+R.missing.length}):"",h("span",{class:"dim",text:"▾"})));
   const out=(svState().production.output)||(SET&&SET.output)||"sends";
-  bar.append(h("div",{class:"seg",role:"group","aria-label":"Song groups output",title:"Where each song's group (and the Reference track) goes in the Live set. Saved with this service."},
+  bar.append(h("div",{class:"seg",role:"group","aria-label":"Song groups output",title:"Where everything that feeds the aux returns goes (song groups, Click, Guide, Reference). Saved with this service; the default is in Settings > Service defaults."},
    h("span",{class:"seglabel",text:"Groups"}),
    ...[["sends","Sends only","Out through the aux returns only (the normal setup)"],["main","Main","Also to the Main, to hear it on this computer's speakers"]].map(([v,l,t])=>
     h("button",{class:out===v?"on":"","aria-pressed":out===v?"true":"false",title:t,onclick:()=>{if(out!==v)svEdit(s=>{s.production.output=v})}},l))));
@@ -1423,6 +1423,7 @@ function colorsForm(CS){const box=h("div",{class:"form"});
   h("span",{class:"dim"},"Tracks in PRODUCTIONS"),h("div",{},prodTracks,note(CS.productions_tracks==="group"?"Every track in the PRODUCTIONS group (LTC, videos, trigger enables) takes the group's color.":"Each track in the PRODUCTIONS group keeps the color it has in the Live template.")),
   ...one("click","Click","the Click +CLICK track"),
   ...one("guide","Guide","the Guide +GUIDE track"),
+  ...one("reference","Reference","the Reference track in a service set, under the lyrics"),
   ...one("pads","Pad Group","the template's pad group"),
   ...one("drum_pad","Drum Pad","the template's Drum Pad track"),
   h("div",{class:"full optrow"},h("button",{class:"btn small",onclick:()=>{Object.assign(CS,JSON.parse(JSON.stringify(SET.colors_default)));colorPick=null;render()}},"Back to the preset")));
@@ -1582,8 +1583,14 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("span",{}),h("div",{},h("button",{class:"btn",onclick:async()=>{try{await api("/api/pc/login",{app_id:id.value,secret:secret.value});secret.value="";setMsg="Token saved on this Mac.";SV.types=null;await loadSettings()}catch(e){setMsg=e.message;render()}}},"Save token")))))}
  if(setTab==="services"){const gap=h("select",{class:"in",id:"dgap"},...[-2,-1,0,1,2,4].map(v=>h("option",{value:v,selected:v===SET.gap,text:v+(Math.abs(v)===1?" bar":" bars")})));
   const lyr=h("select",{class:"in",id:"dlyr"},...["1 Line","2 Line"].map(v=>h("option",{value:v,selected:v===SET.lyrics,text:v})));
+  const outSt={v:SET.output||"sends"},outBox=h("div",{});
+  const outDraw=()=>outBox.replaceChildren(h("div",{class:"optrow"},...[["sends","Sends only"],["main","Main"]].map(([v,l])=>h("button",{class:"btn small"+(outSt.v===v?" on":""),"aria-pressed":outSt.v===v?"true":"false",
+   onclick:()=>{outSt.v=v;outDraw();outBox.dispatchEvent(new Event("change",{bubbles:true}))}},l))),
+   h("div",{class:"dim",style:"font-size:12px;margin-top:4px",text:"For everything that feeds the aux returns: song groups, Click, Guide and Reference. Sends only = out through the aux returns only (the normal setup); Main = also to the Main, to hear it on the computer's speakers. Each service can switch it in the Service editor."}));
+  outDraw();
   m.append(sec("svc-h","Service defaults","Starting values on the Services tab",h("div",{class:"form"},
    h("label",{for:"dgap",class:"dim"},"Default time between songs"),h("div",{},gap),h("label",{for:"dlyr",class:"dim"},"Active lyrics track"),h("div",{},lyr),
+   h("span",{class:"dim"},"Groups output"),outBox,
    )))
   const O=SET.opening,omState={v:O.mode},om=h("div",{});
   const omDraw=()=>{om.replaceChildren(modeButtons(omState.v,null,Math.round((+oh.value||O.hold/60)*60),v=>{omState.v=v;omDraw();om.dispatchEvent(new Event("change",{bubbles:true}))}))},
@@ -1598,8 +1605,8 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("label",{for:"owait",class:"dim"},"Pause before a key-change pad"),h("div",{class:"optrow"},ow,h("span",{class:"dim",text:"seconds of quiet after the last sound before the pad comes in (any key change, not only the countdown); each transition can set its own"})),
    h("label",{for:"opitch",class:"dim"},"Pitch up to (semitones)"),h("div",{class:"optrow"},op,h("span",{class:"dim",text:"a countdown further from the first song's key than this is left alone and the pad becomes a key change"})),
    h("div",{class:"full ro-note",text:"Only video tracks with “Match key” on (Settings > Production tracks) are pitched. The countdown's key comes from its file name (“… - D.wav”), else Bridgework listens to a WAV file; you can correct it on the countdown item. If a Planning Center item sits between the countdown and the first song (a call to worship), that item takes over and no pad is added here."}))));
-  settingsBar(m,{dirty:()=>+gap.value!==SET.gap||lyr.value!==SET.lyrics||JSON.stringify(oread())!==JSON.stringify({mode:O.mode,hold:O.hold,pitch:O.pitch,wait:O.wait!=null?O.wait:3}),
-   save:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,lyrics:lyr.value,opening:oread()})},undo:()=>render()})}
+  settingsBar(m,{dirty:()=>+gap.value!==SET.gap||lyr.value!==SET.lyrics||outSt.v!==(SET.output||"sends")||JSON.stringify(oread())!==JSON.stringify({mode:O.mode,hold:O.hold,pitch:O.pitch,wait:O.wait!=null?O.wait:3}),
+   save:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,lyrics:lyr.value,output:outSt.v,opening:oread()})},undo:()=>render()})}
  if(setTab==="colors"){const CS=colorsState||(colorsState=JSON.parse(JSON.stringify(SET.colors)));
   m.append(sec("col-h","Colors","Group and track colors in the Live sets Bridgework builds, from Live's palette",colorsForm(CS)));
   settingsBar(m,{dirty:()=>JSON.stringify(CS)!==JSON.stringify(SET.colors),save:()=>{save({colors:CS});colorsState=null},undo:()=>{colorsState=null;colorPick=null;render()}})}
