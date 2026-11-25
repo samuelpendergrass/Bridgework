@@ -951,7 +951,7 @@ button.solo{width:40px;height:32px;padding:0}button.solo.on,button.solo-ref.on{b
 .rrow.rhead{position:sticky;top:44px;z-index:3;height:44px}.wavebox{cursor:pointer}
 .refbody{display:flex;flex-wrap:wrap;gap:18px;padding:12px 14px}.refleft{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:10px}
 .refright{flex:0 0 330px;display:grid;grid-template-columns:90px 1fr;gap:8px 10px;align-items:center;align-content:start}
-.refsecs{margin:8px 0;display:flex;flex-direction:column;gap:4px}.refsec{display:flex;align-items:center;gap:8px;white-space:nowrap;padding:3px 6px;background:#1f1d19;border-radius:6px}.refsec.add{border-left:4px solid transparent}.refsec button.primary{padding:5px 12px;font-size:13px}button.barstep{padding:3px 8px}.seclane{position:relative;overflow:hidden;cursor:pointer}.seclbl{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:9px 6px;font-size:11px;font-weight:600;color:#fff;border-right:1px solid rgba(0,0,0,.55);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}.seclbl small{opacity:.7;font-weight:400}.notice.stretch{margin-top:6px}.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
+.secwrap{padding:12px 14px 4px}.secstrip2{position:relative;display:flex;height:70px;border-radius:8px;overflow:hidden;background:#1f2228}.rsec{position:relative;min-width:0;box-sizing:border-box;padding:8px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:pointer;user-select:none;border:2px solid transparent;border-right:1px solid rgba(0,0,0,.45);overflow:hidden;white-space:nowrap}.rsec.ci{background:#3a3f49;cursor:default}.rsec small{font-weight:400;opacity:.8}.rsec.sel{border-color:#fff}.rsec span{overflow:hidden;text-overflow:ellipsis;padding-right:22px}button.secplay{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:10px;line-height:1;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:0}button.secplay.on{background:var(--accent);color:#1b1b1b}button.secplay.loading{opacity:.65;cursor:progress}.secedit{margin:6px 14px 12px}.playbar{margin:0 0 4px}button.barstep{padding:3px 8px}.seclane{position:relative;overflow:hidden;cursor:pointer}.seclbl{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:9px 6px;font-size:11px;font-weight:600;color:#fff;border-right:1px solid rgba(0,0,0,.55);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}.seclbl small{opacity:.7;font-weight:400}.notice.stretch{margin-top:6px}.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
 .refcard.drop{border-color:var(--accent);background:#23211c}button.addref{border-style:dashed}
 input.txt{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 7px;font:inherit;font-size:13px;width:100%}
 .refleft button.del{color:var(--dim)}.refleft button.del:hover{color:#e07a6a;border-color:#e07a6a}button:disabled{opacity:.45;cursor:default}.row.nowrap{flex-wrap:nowrap;white-space:nowrap}.seg.small button{padding:3px 9px;font-size:12px}.refleft select.aux{width:auto;max-width:420px}.rrow.refrow{background:#1f1d19}
@@ -1824,7 +1824,7 @@ function stemTime(){if(!soloPlay)return scrubBeats;const t=soloPlay.offset+(AC.c
 function stopSolo(){soloGen++;if(soloLoad){soloLoad=false;const st=document.getElementById("status");if(st&&/^Loading/.test(st.textContent))st.textContent=settingsDirty?"Unsaved changes":""}
  if(soloPlay){scrubBeats=stemTime();soloPlay.srcs.forEach(x=>{try{x.stop()}catch(e){}});soloPlay=null}}
 // playback reached the end of its range: stop, and park the playhead at the start of the range
-function endSolo(){const r=soloPlay?soloPlay.start:0;stopSolo();solo=null;scrubBeats=r*S.bpm/60;updateSoloButtons();stemTick()}
+function endSolo(){const r=soloPlay?soloPlay.start:0;stopSolo();solo=null;soloSec=null;soloRange=null;scrubBeats=r*S.bpm/60;updateSoloButtons();stemTick()}
 async function playStems(files,offsets){stopSolo();if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
  const my=soloGen,st=document.getElementById("status");const bufs=[];alStop();alShow();soloLoad=true;updateSoloButtons();
  if(AC.state==="suspended")AC.resume();
@@ -1835,7 +1835,7 @@ async function playStems(files,offsets){stopSolo();if(!AC)AC=new (window.AudioCo
  offsets=offs;soloLoad=false;
  st.textContent=fails.length?"Playing without "+fails.join(", "):settingsDirty?"Unsaved changes":"";
  // playback stays inside its range: what the reference lanes show for Listen with, otherwise the song
- const [r0,r1]=solo==="ref"?laneSpan():[0,S.length*60/S.bpm];
+ const [r0,r1]=solo==="ref"?(soloRange||laneSpan()):[0,S.length*60/S.bpm];
  let off=scrubBeats*60/S.bpm;if(off>=r1-0.05||(solo==="ref"&&off<r0))off=r0;
  const at=AC.currentTime+0.05,stopAt=at+(r1-off);
  const srcs=bufs.map((b,i)=>{const x=AC.createBufferSource();x.buffer=b;x.connect(AC.destination);const o=off+(offsets[i]||0);if(o>=0)x.start(at,o);else x.start(at-o,0);x.stop(stopAt);return x});
@@ -1919,6 +1919,26 @@ function detectKey(buf){const c=chroma(buf),modes=S.key?[isMinor(S.key)]:[false,
  scores.sort((a,b)=>b.v-a.v);const gap=scores[0].v-scores[1].v;return {key:scores[0].key,sure:gap>0.08?"sure":gap>0.03?"fairly sure":"not sure",v:scores[0].v}}
 function keyText(){const rc=refChoice();if(!rc.key)return "Pick the key your file is in";if(!S.key)return "The song's key isn't known, so it won't be pitched";
  const n=steps(rc.key,S.key);return n?`Built ${n>0?"up":"down"} ${Math.abs(n)} semitone${Math.abs(n)>1?"s":""} to ${S.key} (not while listening here)`:"Same key as the song"}
+// ---- the file's tempo, when it isn't known: found from the beats in the audio, then either the song follows it
+// (a song without tracks) or the file is stretched to the song's grid
+let tempoOf={};          // file -> BPM typed or detected
+// loudness jumps (onsets), then the tempo whose beat spacing lines them up best (70-180 BPM)
+function detectTempo(buf){const sr=buf.sampleRate,d=buf.getChannelData(0),hop=Math.round(sr/100),n=Math.min(Math.floor(d.length/hop),100*120);   // up to two minutes at 100 frames a second
+ const env=new Float32Array(n);for(let i=0;i<n;i++){let e=0;const a=i*hop,z=Math.min(d.length,a+2*hop);for(let k=a;k<z;k+=2)e+=d[k]*d[k];env[i]=Math.sqrt(e/Math.max(1,(z-a)/2))}
+ const on=new Float32Array(n);let mean=0;for(let i=1;i<n;i++){on[i]=Math.max(0,env[i]-env[i-1]);mean+=on[i]}mean/=n;for(let i=0;i<n;i++)on[i]=Math.max(0,on[i]-mean);
+ // how steadily the onsets repeat at this tempo, over the whole stretch (a Fourier sum at the beat's period, plus its half),
+ // which stays sharp over minutes, so a steady recording gives its tempo to a hundredth
+ const score=bpm=>{let t=0;for(const h of [1,2]){const w=2*Math.PI*bpm*h/6000;let re=0,im=0;for(let i=0;i<n;i++){if(on[i]>0){const a=w*i;re+=on[i]*Math.cos(a);im+=on[i]*Math.sin(a)}}t+=Math.hypot(re,im)/h}return t};
+ let best=0,bb=0;for(let b=70;b<=180;b+=0.1){const v=score(b);if(v>best){best=v;bb=b}}
+ let fine=bb,fv=0;for(let b=bb-0.15;b<=bb+0.15;b+=0.01){const v=score(b);if(v>fv){fv=v;fine=b}}
+ return Math.round(fine*100)/100}
+async function detectRefTempo(){const f=refChoice().file;if(!f)return;const m=document.getElementById("tempomsg");if(m)m.textContent="Listening…";
+ try{const b=await rawBuf("ref:"+f);await new Promise(r=>setTimeout(r,30));tempoOf[f]=detectTempo(b);drawStems()}catch(e){if(m)m.textContent="Couldn't listen to it: "+e.message}}
+// stretch the file so its tempo T sits on the song's grid: its start stays where it is, and the song's end meets the file's
+function warpToSong(T){const f=refChoice().file;if(!f||!(T>30))return;const end=S.sections.length?S.sections[S.sections.length-1].end:S.length,o=refAt(0);
+ if(Math.abs(T-S.bpm)<0.02){setRef({marks:[],offset:o},true);return}
+ setRef({marks:[[0,Math.round(o*1000)/1000],[end,Math.round((o+end*60/T)*1000)/1000]]},true)}
+function songToTempo(T){if(!S.made||!(T>=30&&T<=240))return;if((refChoice().marks||[]).length)setRef({marks:[]});madeApply(F=>{F.bpm=Math.round(T*100)/100})}
 function showKeyGuess(){const g=keyGuess[refChoice().file],e=document.getElementById("keyguess");if(e)e.textContent=g?(g.busy?"Listening for the key…":`Sounds like ${g.key} · ${g.sure}`):"";
  const t=document.getElementById("keytext");if(t)t.textContent=keyText();const sel=document.getElementById("refkey");if(sel)sel.value=refChoice().key||""}
 async function guessKey(force){const rc=refChoice();if(!rc.file)return;
@@ -1957,7 +1977,8 @@ async function deleteRef(f){const name=f.split("/").pop();
  if(!r.ok){alert(j.error);return}delete bufP["ref:"+f];delete soloBuf["ref:"+f];delete keyGuess[f];S=j.song;drawStems();
  const st=document.getElementById("status");if(st)st.textContent=j.message}
 // ---- Line up by listening: the whole file, a playhead, and marks that pin song positions to it
-let refMix="guide";
+let refMix="click";             // Play defaults to the Guide and Click
+let soloSec=null,soloRange=null;   // a section being heard, and its range (seconds); null: the lanes' bars
 let al={open:false,src:null,from:0,t0:0,tick:null,pos:0,buf:null,target:"0"};
 function alStop(){if(al.src){try{al.src.stop()}catch(e){}al.src=null}if(al.tick){clearInterval(al.tick);al.tick=null}}
 function alNow(){return al.src?al.from+(AC.currentTime-al.t0):al.pos}
@@ -2029,26 +2050,47 @@ function secLane(){const [t0,t1]=laneSpan(),spb=60/S.bpm,box=$("div",{class:"wav
   box.append($("div",{class:"seclbl",style:`left:${100*(l-t0)/(t1-t0)}%;width:${100*(r-l)/(t1-t0)}%;background:${x.c}`,title:x.name+(x.bars?" · "+x.bars+" bars":"")},x.name,x.bars?$("small",{text:" "+x.bars}):""))});
  box.append($("div",{class:"playhead lanehead","data-t0":t0,"data-t1":t1}));
  box.onclick=e=>{const r=box.getBoundingClientRect();seek((t0+(t1-t0)*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)))/spb)};return box}
-// a song without tracks: its sections edited right beside the reference, so they can be built up in order against it
-let refSecOpen=false,refSecAdd={name:"",bars:8};
-function refSecPanel(){const E=S.made;if(!E)return null;const dis=madeBusy?{disabled:""}:{},N=E.numerator||4;let bar=E.count_in+1;
- const box=$("div",{class:"refsecs"});
- E.sections.forEach((x,i)=>{const at=bar;bar+=x.bars;
-  box.append($("div",{class:"refsec",style:`border-left:4px solid ${secColor(x.name)}`},$("span",{class:"lbl",style:"width:46px",text:"bar "+at}),
-   $("input",{class:"txt",style:"width:150px",value:x.name,...dis,"aria-label":"Section name",onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=x.name;return}madeApply(F=>{F.sections[i].name=v})}}),
-   $("input",{class:"txt mbars",style:"width:64px",type:"number",min:"1",max:"128",value:String(x.bars),...dis,"aria-label":"Bars in "+x.name,onchange:e=>{const n=Math.round(+e.target.value);if(n>=1&&n<=128)madeApply(F=>{F.sections[i].bars=n});else e.target.value=x.bars}}),
-   $("span",{class:"lbl",text:"bars"}),$("span",{style:"flex:1"}),
-   $("button",{title:"Move earlier",...dis,...(i?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(i-1,0,F.sections.splice(i,1)[0])})},"↑"),
-   $("button",{title:"Move later",...dis,...(i<E.sections.length-1?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(i+1,0,F.sections.splice(i,1)[0])})},"↓"),
-   $("button",{class:"del",title:"Remove this section",...dis,...(E.sections.length>1?{}:{disabled:""}),onclick:()=>madeDel(i)},"×")))});
- const nm=$("input",{class:"txt",style:"width:150px",value:refSecAdd.name,placeholder:"New section, e.g. Chorus","aria-label":"New section name",oninput:e=>{refSecAdd.name=e.target.value}});
- const bs=$("input",{class:"txt mbars",style:"width:64px",type:"number",min:"1",max:"128",value:String(refSecAdd.bars),"aria-label":"Bars in the new section",oninput:e=>{refSecAdd.bars=+e.target.value}});
- const go=()=>{const n=(refSecAdd.name||"").trim(),b=Math.round(refSecAdd.bars);if(!n){nm.focus();return}if(!(b>=1&&b<=128)){bs.focus();return}
-  refSecAdd={name:"",bars:b};madeApply(F=>{F.sections.push({name:n,bars:b})})};
- [nm,bs].forEach(i=>i.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();go()}});
- box.append($("div",{class:"refsec add"},$("span",{class:"lbl",style:"width:46px",text:"bar "+bar}),nm,bs,$("span",{class:"lbl",text:"bars"}),$("button",{class:"primary",...dis,onclick:go},"+ Add section")));
- if(madeMsg)box.append($("div",{class:"lbl",text:madeMsg}));
- return box}
+// the Reference tab's Sections card: the song as blocks sized by bars, a playhead over them, a ▶ on each to hear it
+// over the reference, and (for a song without tracks) the tools to build them in order
+let refSel=null,refSecAdd={name:"",bars:8};
+const SEC_NAMES=["Intro","Verse","Verse 1","Verse 2","Pre-Chorus","Chorus","Bridge","Tag","Interlude","Instrumental","Ending"];
+function playSection(i){const x=S.sections[i];if(!x)return;
+ if(solo==="ref"&&soloSec===i&&(soloPlay||soloLoad)){stopSolo();solo=null;soloSec=null;updateSoloButtons();return}
+ const spb=60/S.bpm,n=S.numerator||4;solo="ref";soloSec=i;soloRange=[Math.max(0,(x.start-n)*spb),x.end*spb];     // from a bar before it
+ scrubBeats=soloRange[0]/spb;playStems(...soloArgs())}
+function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator||4,first=S.sections[0];
+ if(refSel!=null&&!madeBusy&&(!E||refSel>=E.sections.length))refSel=null;        // (while saving, the new section isn't in S yet)
+ const card=$("div",{class:"card secscard"},$("div",{class:"cardhead"},$("h3",{text:"Sections"}),
+  $("span",{class:"lbl",text:E?"Build the song's sections in order. ▶ plays one with the Guide and Click"+(refChoice().file?" and your reference":""):"From the MultiTracks download. ▶ plays a section with the Guide and Click"+(refChoice().file?" and your reference":"")}),$("span",{style:"flex:1"}),
+  ...(E?(()=>{const nm=$("input",{class:"txt",style:"width:150px",list:"secnames",value:refSecAdd.name,placeholder:"Name, e.g. Chorus","aria-label":"New section name",...dis,oninput:e=>{refSecAdd.name=e.target.value}});
+   const bs=$("input",{class:"txt mbars",style:"width:60px",type:"number",min:"1",max:"128",value:String(refSecAdd.bars),"aria-label":"Bars in the new section",...dis,oninput:e=>{refSecAdd.bars=+e.target.value}});
+   const go=()=>{const nme=(refSecAdd.name||"").trim(),b=Math.round(refSecAdd.bars);if(!nme){nm.focus();return}if(!(b>=1&&b<=128)){bs.focus();return}
+    const at=refSel!=null?refSel+1:E.sections.length;refSecAdd={name:"",bars:b};refSel=at;madeApply(F=>{F.sections.splice(at,0,{name:nme,bars:b})})};
+   [nm,bs].forEach(i=>i.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();go()}});
+   return [$("datalist",{id:"secnames"},...SEC_NAMES.map(v=>$("option",{value:v}))),nm,bs,$("span",{class:"lbl",text:"bars"}),$("button",{class:"primary",title:"Add a section"+(refSel!=null?" after the selected one":" at the end"),...dis,onclick:go},"+ Add section")]})():[])));
+ const strip=$("div",{class:"secstrip2"});
+ if(first&&first.start>0)strip.append($("div",{class:"rsec ci",style:`flex:${first.start} 1 0`,title:"The count-in"},$("span",{text:"Count In"}),$("small",{text:first.start/n+" bar"+(first.start/n===1?"":"s")})));
+ S.sections.forEach((x,i)=>{const on=solo==="ref"&&soloSec===i;
+  strip.append($("div",{class:"rsec"+(refSel===i?" sel":""),style:`flex:${x.end-x.start} 1 0;background:${secColor(x.name)}`,title:x.name+" · "+x.bars+" bars"+(E?" · click to edit":""),
+   onclick:()=>{if(!E||madeBusy)return;refSel=refSel===i?null:i;draw()}},
+   $("span",{text:x.name}),$("small",{text:x.bars+" bars"}),
+   $("button",{class:"secplay"+(on&&soloPlay?" on":"")+(on&&soloLoad?" loading":""),"data-i":String(i),title:on&&soloLoad?"Loading… click to cancel":on&&soloPlay?"Stop":"Hear this section",
+    onclick:e=>{e.stopPropagation();playSection(i)}},on&&soloLoad?"…":on&&soloPlay?"❚❚":"▶")))});
+ strip.append($("div",{class:"playhead","data-t0":"0","data-t1":String((S.sections.length?S.sections[S.sections.length-1].end:S.length)*60/S.bpm)}));
+ card.append($("div",{class:"secwrap"},strip));
+ if(E&&refSel!=null&&E.sections[refSel]){const i=refSel,x=E.sections[i];       // (a section just added isn't in S until the save returns)
+  const num=$("input",{class:"txt mbars",style:"width:64px",type:"number",min:"1",max:"128",value:String(x.bars),"aria-label":"Bars in "+x.name,...dis,
+   onchange:e=>{const v=Math.round(+e.target.value);if(v>=1&&v<=128)madeApply(F=>{F.sections[i].bars=v});else e.target.value=x.bars}});
+  const step=d=>$("button",{title:d>0?"One bar longer":"One bar shorter",...dis,...(x.bars+d>=1&&x.bars+d<=128?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections[i].bars=x.bars+d})},d>0?"+ bar":"− bar");
+  card.append($("div",{class:"arrtools secedit"},$("b",{text:x.name}),
+   $("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:150px",list:"secnames",value:x.name,...dis,"aria-label":"Section name",onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=x.name;return}madeApply(F=>{F.sections[i].name=v})}})),
+   $("label",{class:"lbl"},"Bars ",step(-1),num,step(1)),
+   $("button",{title:"Move earlier",...dis,...(i?{}:{disabled:""}),onclick:()=>{refSel=i-1;madeApply(F=>{F.sections.splice(i-1,0,F.sections.splice(i,1)[0])})}},"←"),
+   $("button",{title:"Move later",...dis,...(i<E.sections.length-1?{}:{disabled:""}),onclick:()=>{refSel=i+1;madeApply(F=>{F.sections.splice(i+1,0,F.sections.splice(i,1)[0])})}},"→"),
+   $("button",{title:"Copy it in after itself",...dis,onclick:()=>{refSel=i+1;madeApply(F=>{F.sections.splice(i+1,0,{...F.sections[i]})})}},"Copy"),
+   $("span",{class:"arrright"},$("button",{class:"del",...dis,...(E.sections.length>1?{}:{disabled:""}),onclick:()=>{refSel=null;madeDel(i)}},"Delete"))))}
+ else if(E)card.append($("div",{class:"lbl",style:"padding:0 14px 12px",text:madeMsg||"Click a section to change its name or length."}));
+ return card}
 function refCard(){const rc=refChoice(),has=!!rc.file;
  const fileIn=$("input",{type:"file",accept:".wav,.aif,.aiff,.mp3,.m4a",style:"display:none",onchange:e=>uploadRef(e.target.files[0])});
  const card=$("div",{class:"card refcard"},$("div",{class:"cardhead"},$("h3",{text:"Reference track"}),
@@ -2067,22 +2109,28 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
   ours?$("button",{class:"del",title:"Move this file to the Trash and stop using it",onclick:()=>deleteRef(rc.file)},"Delete"):
    $("button",{class:"del",title:"Stop using this file (it stays in the song's folder)",onclick:()=>useRef(null)},"Remove")));
  if(rc.file){const g=guideStem();
+  const listen=$("button",{class:"solo-ref"+(solo==="ref"&&soloSec==null&&soloPlay?" on":"")+(solo==="ref"&&soloSec==null&&soloLoad?" loading":""),title:"Plays the bars shown below with the Guide and Click, then stops",onclick:()=>{
+    if(solo==="ref"&&soloSec==null&&(soloPlay||soloLoad)){stopSolo();solo=null;updateSoloButtons();return}
+    solo="ref";soloSec=null;soloRange=null;playStems(...soloArgs())}},solo==="ref"&&soloSec==null&&soloLoad?"… Loading":solo==="ref"&&soloSec==null&&soloPlay?"❚❚ Stop":"▶ Play");
+  const mix=$("select",{class:"aux",style:"width:auto",title:"What plays with your file, to check it's lined up",onchange:e=>{refMix=e.target.value;if(soloPlay&&solo==="ref"){const a=soloArgs();stopSolo();playStems(...a)}}},
+   ...[["guide","Guide"],["click","Guide + Click"],["all","All tracks"]].map(([v,l])=>{const o=$("option",{value:v,text:l});if(v===refMix)o.selected=true;return o}));
+  left.append($("div",{class:"row playbar"},listen,mix,$("span",{class:"lbl",text:"plays with your file over the bars shown below, then stops"})));
   left.append($("div",{class:"lanes"},$("span",{class:"lbl",text:g?"Guide":"(no Guide stem)"}),laneBox("guide"),$("span",{class:"lbl",text:refMarks().length>=2?"Your file (stretched)":"Your file"}),laneBox("ref"),
    $("span",{class:"lbl",text:"Sections"}),secLane(),
    $("span",{}),$("div",{class:"row"},$("div",{class:"seg small"},...[["start","Start (12 bars)"],["whole","Whole song"]].map(([k,l])=>$("button",{class:refZoom===k?"on":"",onclick:()=>{refZoom=k;drawStems()}},l))),
-    S.made?$("button",{class:"small"+(refSecOpen?" on":""),title:"Edit the song's sections right here, next to the reference",onclick:()=>{refSecOpen=!refSecOpen;drawStems()}},refSecOpen?"Sections ▴":"Sections ▾"):null,
     $("span",{class:"lbl",id:"offtext",text:offText()}))));
-  if(S.made&&refSecOpen)left.append(refSecPanel());
   const off=$("input",{type:"number",step:"0.25",class:"num",id:"refoff",value:offBars(),onchange:e=>setRef({offset:(parseFloat(e.target.value)||0)*(S.numerator||4)*60/S.bpm})});
   const nud=d=>$("button",{onclick:()=>setRef({offset:Math.round((refAt(0)+d)*1000)/1000})},(d>0?"+":"−")+Math.abs(d));
   const barStep=d=>$("button",{class:"barstep",title:d>0?"Song starts one bar later in your file":"Song starts one bar earlier in your file",
    onclick:()=>setRef({offset:Math.round((refAt(0)+d*(S.numerator||4)*60/S.bpm)*1000)/1000})},d>0?"+ bar":"− bar");
-  const listen=$("button",{class:"solo-ref"+(solo==="ref"&&soloPlay?" on":"")+(solo==="ref"&&soloLoad?" loading":""),title:"Plays your file with the stems over the bars shown above, then stops",onclick:()=>{if(solo==="ref"&&(soloPlay||soloLoad)){stopSolo();solo=null;updateSoloButtons();return}
-    solo="ref";playStems(...soloArgs())}},soloLoad&&solo==="ref"?"… Loading":soloPlay&&solo==="ref"?"❚❚ Stop":"▶ Listen with");
-  const mix=$("select",{class:"aux",style:"width:auto",title:"What plays with your file, to check it's lined up",onchange:e=>{refMix=e.target.value;if(soloPlay&&solo==="ref"){const a=soloArgs();stopSolo();playStems(...a)}}},
-   ...[["guide","Guide"],["click","Guide + Click"],["all","All tracks"]].map(([v,l])=>{const o=$("option",{value:v,text:l});if(v===refMix)o.selected=true;return o}));
-  left.append($("div",{class:"row"},$("span",{class:"lbl",text:"Song starts at bar"}),off,barStep(-1),barStep(1),$("span",{class:"lbl",text:"of your file · nudge (s)"}),nud(-0.1),nud(-0.01),nud(0.01),nud(0.1),listen,mix),
+  left.append($("div",{class:"row"},$("span",{class:"lbl",text:"Song starts at bar"}),off,barStep(-1),barStep(1),$("span",{class:"lbl",text:"of your file · nudge (s)"}),nud(-0.1),nud(-0.01),nud(0.01),nud(0.1)),
    $("div",{class:"lbl",text:"Set the bar (− bar / + bar move it a whole bar), then nudge until the two sound like one recording. Use Line up by listening below if you can't tell where the song starts."}));
+  {const T=tempoOf[rc.file],ok=T>=30&&T<=240,same=ok&&Math.abs(T-S.bpm)<0.02;
+   const ti=$("input",{type:"number",step:"0.1",min:"30",max:"240",class:"num",id:"reftempo",value:T?String(T):"",placeholder:"?","aria-label":"The file's tempo",onchange:e=>{const v=parseFloat(e.target.value);if(v>=30&&v<=240)tempoOf[rc.file]=v;else delete tempoOf[rc.file];drawStems()}});
+   left.append($("div",{class:"row tempo"},$("span",{class:"lbl",text:"Your file's tempo"}),ti,$("span",{class:"lbl",text:"BPM"}),$("button",{title:"Listen to the file and work out its tempo (a guess: check it by ear, and half or double is common)",onclick:detectRefTempo},"Detect"),
+    S.made?$("button",{class:"primary",...(ok&&!same?{}:{disabled:""}),title:"Change the song's tempo to the file's, so the grid, click and Guide follow it",onclick:()=>songToTempo(T)},ok&&!same?"Set the song to "+T+" BPM":"Song follows the file"):null,
+    $("button",{...(ok&&!same?{}:{disabled:""}),title:"Stretch your file to the song's "+S.bpm+" BPM grid (a Warp in Live)",onclick:()=>warpToSong(T)},ok&&!same?"Stretch the file to "+S.bpm+" BPM":"File matches the song"),
+    $("span",{class:"lbl",id:"tempomsg",text:ok?(same?"Same as the song":"The song is "+S.bpm+" BPM"):"Not sure of its tempo? Detect it, or type it if you know it."})))}
   if(refMarks().length>=2)left.append($("div",{class:"notice stretch"},$("span",{text:"Your file is stretched. With two or more marks, Bridgework warps it between the marks so it follows its own tempo. "+alTempo(refMarks())+" The bar and nudge buttons move all the marks together."}),
    $("button",{onclick:()=>setRef({marks:[]},true)},"Clear marks")));
   const name=$("input",{class:"txt",value:refLabel(),onchange:e=>setRef({name:e.target.value.trim()||"Reference"},true)});
@@ -2117,7 +2165,7 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
  if(tab==="stems"&&!hasTiming())m.append($("div",{class:"notice needtiming"},$("span",{text:S.text?"Building the whole song needs the lyric timing. Tap it on the Lyrics tab, then come back here to build.":"Building the whole song needs lyrics with timing. Import the lyrics and tap their timing on the Lyrics tab, then come back here to build."}),
   $("button",{class:"primary",onclick:()=>{stopSolo();solo=null;tab="lyrics";draw()}},"Go to Lyrics →")));
  if(S.made&&tab==="stems")m.append($("div",{class:"notice"},$("span",{text:"A song without tracks: its sections, title, key and tempo are set on the Arrangements tab (and its sections also on the Reference tab)."}),$("button",{onclick:()=>{stopSolo();solo=null;tab="arrange";draw()}},"Go to Arrangements →")));
- if(tab==="reference"){m.append(refCard());m.scrollTop=y;drawRefCanvases();stemTick();if(refChoice().file)guessKey(false);return}      // its own tab
+ if(tab==="reference"){m.append(refSectionsCard(),refCard());m.scrollTop=y;drawRefCanvases();stemTick();if(refChoice().file)guessKey(false);return}      // its own tab
  // sections timeline + routing
  const L=S.length||1;const tl=$("div",{class:"timeline"});
  S.sections.forEach(s=>tl.append($("div",{class:"tsecb",style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;background:${secColor(s.name)}`,title:`${s.name} · bar ${s.bar}`},s.name)));
@@ -2226,13 +2274,14 @@ function madeTools(l){const E=S.made,one=l.length===1?l[0]:null,x=one!=null?E.se
     $("span",{class:"arrright"},$("button",{class:"del",...dis,...(E.sections.length>1?{}:{disabled:""}),onclick:()=>madeDel(one)},"Delete")))]}
  return $("div",{},song,...(Array.isArray(tools)?tools:[tools]))}
 function updateSoloButtons(){document.querySelectorAll("button.solo").forEach(b=>{const me=b.dataset.f===solo,on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);b.textContent=ld?"…":on?"❚❚":"▶";b.title=ld?"Loading… click to cancel":on?"Stop":"Play"});
- document.querySelectorAll("button.solo-ref").forEach(b=>{const me=solo==="ref",on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);b.textContent=ld?"… Loading":on?"❚❚ Stop":"▶ Listen with"});
+ document.querySelectorAll("button.solo-ref").forEach(b=>{const me=solo==="ref"&&soloSec==null,on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);b.textContent=ld?"… Loading":on?"❚❚ Stop":"▶ Play"});
+ document.querySelectorAll("button.secplay").forEach(b=>{const me=solo==="ref"&&soloSec===+b.dataset.i,on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);b.textContent=ld?"…":on?"❚❚":"▶";b.title=ld?"Loading… click to cancel":on?"Stop":"Hear this section"});
  document.querySelectorAll(".rrow[data-f]").forEach(r=>r.classList.toggle("soloed",r.dataset.f===solo))}
 function seek(beats){const n=S.numerator||4;beats=Math.round(beats/n)*n;     // land on a downbeat
  if(soloPlay){const args=soloArgs();stopSolo();scrubBeats=beats;playStems(...args)}else{scrubBeats=beats;stemTick()}}
 function soloArgs(){const rc=refChoice(),g=guideStem();if(solo==="ref"){const real=S.stems.filter(x=>!x.reference),
   base=refMix==="all"?real.map(x=>x.file):[...(g?[g.file]:[]),...(refMix==="click"?real.filter(x=>/click/i.test(x.name)).map(x=>x.file):[])];
-  return [["ref:"+rc.file,...base],[refEff(),...base.map(()=>0)]]}
+  return rc.file?[["ref:"+rc.file,...base],[refEff(),...base.map(()=>0)]]:[base,base.map(()=>0)]}
  if(solo==="refonly")return [["ref:"+rc.file],[refEff()]];return [[solo],[0]]}
 // ---- Arrangements: section orders kept with the song, built like Planning Center's ----
 // A block is a section name, or {name, audio, lyrics}: audio = a song section chosen by hand, lyrics = a section index,
