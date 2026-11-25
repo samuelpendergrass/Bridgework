@@ -714,3 +714,24 @@ def test_bumper_settings_are_cleaned():
     assert app.clean_bumper(None) == {"limit": 1380, "margin": 30}
     assert app.clean_bumper({"limit": "1500", "margin": -4}) == {"limit": 1500, "margin": 0}
     assert app.clean_bumper({"limit": "x", "margin": 45.4}) == {"limit": 1380, "margin": 45}
+
+
+def test_bumper_time_leaves_out_an_unplanned_call_to_worship_pad():
+    from types import SimpleNamespace as N
+    from bridgework import app
+    class L:  # 60 bpm: one beat a second
+        def __init__(s, segs): s.segments = segs
+        def seconds(s, a, b): return b - a
+    rows = [{"kind": "item", "title": "Countdown", "countdown": True}, {"kind": "song", "title": "Song"},
+            {"kind": "item", "title": "Bumper", "length": 60}]
+    song = N(bpm=60.0)
+    seg = lambda a, b, s=None: N(start=a, end=b, song=s)
+    # a 3:00 hold before the song (180 beats at 60 bpm): the song starts 4 + 180 beats after the countdown's zero
+    lay = L([seg(0, 300), seg(484, 684, song), seg(688, 748)])
+    hold = N(opening={"mode": "hold", "hold": 180})
+    assert app.bumper_info(rows, lay, hold)["at"] == 4 + 200 + 4                # the pad isn't counted
+    assert app.bumper_info(rows, lay, N(opening={"mode": "straight"}))["at"] == 184 + 200 + 4
+    # a Call to Worship item in Planning Center counts: it's planned
+    rows.insert(1, {"kind": "item", "title": "Call to Worship", "length": 120})
+    lay = L([seg(0, 300), seg(304, 320), seg(484, 684, song), seg(688, 748)])
+    assert app.bumper_info(rows, lay, hold)["at"] == 4 + 180 + 204
