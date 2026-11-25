@@ -228,6 +228,46 @@ def convert_reference(song_folder: Path, rel: str) -> str:
     return f"Converted to {out.name}{where}."
 
 
+def fix_section_references(song_folder: Path, res: dict) -> list:
+    """After sections were merged: arrangements that named the absorbed section use the surviving one's name, blocks
+    and takes that point at a section by number follow it, and any arrangement that still can't be laid out is listed."""
+    from . import arrange
+    song_folder = Path(song_folder)
+    mapping, renamed = res.get("map"), {k.strip().lower(): v for k, v in (res.get("renamed") or {}).items()}
+    cur = si.load_settings(song_folder)
+    changed = False
+    for a in cur.get("arrangements") or []:
+        for n, w in enumerate(a.get("sequence") or []):
+            nm = arrange.item_parts(w)[0].strip().lower()
+            if isinstance(w, dict):
+                if nm in renamed:
+                    w["name"], changed = renamed[nm], True
+                if mapping and isinstance(w.get("audio"), int) and w["audio"] in mapping and mapping[w["audio"]] != w["audio"]:
+                    w["audio"], changed = mapping[w["audio"]], True
+            elif nm in renamed and str(w).strip().lower() == nm:
+                a["sequence"][n], changed = renamed[nm], True
+    if changed:
+        si.save_settings(song_folder, cur)
+    if mapping:
+        custom = ct.load(song_folder)
+        moved = False
+        for tr in custom.get("tracks") or []:
+            for tk in (tr.get("takes") or {}).values():
+                if isinstance(tk.get("section"), int) and mapping.get(tk["section"], tk["section"]) != tk["section"]:
+                    tk["section"], moved = mapping[tk["section"]], True
+        if moved:
+            ct.save(song_folder, custom)
+    song = si.read_multitracks(song_folder)
+    broken = []
+    for a in si.load_settings(song_folder).get("arrangements") or []:
+        if a.get("sequence"):
+            try:
+                arrange.place(song, list(a["sequence"]))
+            except Exception:
+                broken.append(a.get("name") or "an arrangement")
+    return broken
+
+
 def use_set_mp3(song_folder: Path) -> str:
     """The set's "MP3" track is the song's reference: copy its recording into Bridgework/Reference, make it
     the reference (alignment starts at the song's start) and convert an MP3 or M4A to WAV."""
@@ -407,7 +447,7 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
             "length": max(si.song_end(song) if made_spec else song.length,
                           si.reference_end_beats(Path(song.folder), song.bpm) or 0), "sections": secs, "stems": stems, "auxes": si.AUXES,
             "settings": settings, "folder": Path(song.folder).name,
-            "made": made_spec,
+            "made": made_spec, "sections_edited": bool(settings.get("sections")),
             "template": template.name if template.exists() else None,
             "reference_files": found if chosen not in found else [],
             "set_mp3": si.mp3_track_source(Path(song.folder)) if not chosen else None,
@@ -466,7 +506,7 @@ SOURCE_LABELS = {"settings": "routing, reference and arrangements", "lyrics": "l
 WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/text": ["lyrics"],
           "/api/import/link": ["lyrics"],
           "/api/pc/import": ["lyrics"], "/api/settings": ["settings"], "/api/arrangements": ["settings"],
-          "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"], "/api/reference/convert": ["settings"], "/api/reference/from-set": ["settings"],
+          "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"], "/api/reference/convert": ["settings"], "/api/reference/from-set": ["settings"], "/api/sections": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
           "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": []}
 # requests whose answer is the whole song again (the page replaces what it had)
@@ -784,6 +824,10 @@ def make_handler(song_folder: Path):
                 if path == "/api/reference/convert":
                     msg = convert_reference(song_folder, str(body["file"]))
                     return self._send(200, {"message": msg, "song": song_payload(song())})
+                if path == "/api/sections":
+                    res = si.edit_sections(song_folder, body)
+                    broken = fix_section_references(song_folder, res)
+                    return self._send(200, {"song": song_payload(song()), "broken": broken})
                 if path == "/api/reference/from-set":
                     return self._send(200, {"message": use_set_mp3(song_folder), "song": song_payload(song())})
                 if path == "/api/reference/delete":
@@ -2092,14 +2136,39 @@ function secLane(){const [t0,t1]=laneSpan(),spb=60/S.bpm,box=$("div",{class:"wav
  box.onclick=e=>{const r=box.getBoundingClientRect();seek((t0+(t1-t0)*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)))/spb)};return box}
 // the Reference tab's Sections card: the song as blocks sized by bars, a playhead over them, a ▶ on each to hear it
 // over the reference, and (for a song without tracks) the tools to build them in order
-let refSel=null,refSecAdd={name:"",bars:8};
+let refSel=null,refSecAdd={name:"",bars:8},secBusy=false;
+// a song read from a set: correct what was detected (names, and where a section ends). Saved with the song, so the
+// built set and every arrangement see it. Adding and removing sections isn't offered: arrangements refer to them in order.
+async function secSave(body){if(secBusy)return;secBusy=true;draw();
+ try{const r=await fetch("api/sections",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();
+  if(!r.ok)alert(j.error);else{S=j.song;
+   if(body.op==="merge"&&refSel!=null)refSel=Math.min(body.i,S.sections.length-1);
+   if(refZoom==="sec"&&refSecView>=S.sections.length)refSecView=Math.max(0,S.sections.length-1);
+   if(j.broken&&j.broken.length)alert("These arrangements no longer line up with the sections: "+j.broken.join(", ")+".\n\nOpen them in Arrangements and fix the blocks that name a section that was merged.")}}
+ catch(e){alert(e.message)}
+ secBusy=false;draw()}
+function secReset(){if(confirm("Go back to the sections Bridgework found in the set? Your corrections to names, lengths and merges are dropped."))secSave({op:"reset",i:0})}
+function detectedEdit(i){const x=S.sections[i],n=S.numerator||4,last=i===S.sections.length-1,nxt=S.sections[i+1],dis=secBusy?{disabled:""}:{};
+ // lengthening a section moves the start of the next one; the next one gives up (or gets) those bars and keeps its end
+ const can=d=>!last&&x.bars+d>=1&&(nxt.end-nxt.start)/n-d>=1;
+ const step=d=>$("button",{title:last?"The last section ends where the song does":d>0?"One bar longer (the next section starts a bar later)":"One bar shorter (the next section starts a bar earlier)",...dis,...(can(d)?{}:{disabled:""}),
+   onclick:()=>secSave({op:"resize",i,bars:x.bars+d})},d>0?"+ bar":"− bar");
+ const num=$("input",{class:"txt mbars",style:"width:64px",type:"number",min:"1",max:"128",value:String(x.bars),"aria-label":"Bars in "+x.name,...dis,...(last?{disabled:""}:{}),
+  onchange:e=>{const v=Math.round(+e.target.value),d=v-x.bars;if(v>=1&&can(d)&&d)secSave({op:"resize",i,bars:v});else e.target.value=x.bars}});
+ return $("div",{class:"arrtools secedit"},$("b",{text:x.name}),
+  $("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:150px",list:"secnames",value:x.name,...dis,"aria-label":"Section name",
+   onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=x.name;return}if(v!==x.name)secSave({op:"rename",i,name:v})}})),
+  $("label",{class:"lbl"},"Bars ",step(-1),num,step(1)),
+  $("button",{title:last?"There's no section after the last one":"Make "+x.name+" and "+nxt.name+" one section, named "+x.name,...dis,...(last?{disabled:""}:{}),
+   onclick:()=>{if(confirm("Merge "+x.name+" and "+nxt.name+" into one section called "+x.name+"?\n\nArrangements that name "+nxt.name+" will use "+x.name+" instead."))secSave({op:"merge",i})}},"Merge with next"),
+  S.sections_edited?$("span",{class:"arrright"},$("button",{onclick:secReset,...dis,title:"Go back to the sections Bridgework found in the set"},"Reset to detected")):"")}
 const SEC_NAMES=["Intro","Verse","Verse 1","Verse 2","Pre-Chorus","Chorus","Bridge","Tag","Interlude","Instrumental","Ending"];
 function playSection(i){const x=S.sections[i];if(!x)return;
  if(solo==="ref"&&soloSec===i&&(soloPlay||soloLoad)){stopSolo();solo=null;soloSec=null;updateSoloButtons();return}
  const spb=60/S.bpm,n=S.numerator||4;solo="ref";soloSec=i;soloRange=[Math.max(0,(x.start-n)*spb),x.end*spb];     // from a bar before it
  scrubBeats=soloRange[0]/spb;playStems(...soloArgs())}
 function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator||4,first=S.sections[0];
- if(refSel!=null&&!madeBusy&&(!E||refSel>=E.sections.length))refSel=null;        // (while saving, the new section isn't in S yet)
+ if(refSel!=null&&!madeBusy&&refSel>=(E?E.sections.length:S.sections.length))refSel=null;        // (while saving, the new section isn't in S yet)
  const card=$("div",{class:"card secscard"},$("div",{class:"cardhead"},$("h3",{text:"Sections"}),
   $("span",{class:"lbl",text:E?"Build the song's sections in order. ▶ plays one with the Guide and Click"+(refChoice().file?" and your reference":""):"From the MultiTracks download. ▶ plays a section with the Guide and Click"+(refChoice().file?" and your reference":"")}),$("span",{style:"flex:1"}),
   ...(E?(()=>{const nm=$("input",{class:"txt",style:"width:150px",list:"secnames",value:refSecAdd.name,placeholder:"Name, e.g. Chorus","aria-label":"New section name",...dis,oninput:e=>{refSecAdd.name=e.target.value}});
@@ -2111,13 +2180,16 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
  const strip=$("div",{class:"secstrip2"});
  if(first&&first.start>0)strip.append($("div",{class:"rsec ci",style:`flex:${first.start} 1 0`,title:"The count-in"},$("span",{text:"Count In"}),$("small",{text:first.start/n+" bar"+(first.start/n===1?"":"s")})));
  S.sections.forEach((x,i)=>{const on=solo==="ref"&&soloSec===i;
-  strip.append($("div",{class:"rsec"+(refSel===i?" sel":"")+(refZoom==="sec"&&refSecView===i?" viewing":""),style:`flex:${x.end-x.start} 1 0;background:${secColor(x.name)}`,title:x.name+" · "+x.bars+" bars · click to look at it below"+(E?" and edit it":""),
-   onclick:()=>{if(E&&!madeBusy)refSel=refSel===i?null:i;refZoom="sec";refSecView=i;draw()}},
+  strip.append($("div",{class:"rsec"+(refSel===i?" sel":"")+(refZoom==="sec"&&refSecView===i?" viewing":""),style:`flex:${x.end-x.start} 1 0;background:${secColor(x.name)}`,title:x.name+" · "+x.bars+" bars · click to look at it below and edit it",
+   onclick:()=>{if(!madeBusy&&!secBusy)refSel=E&&refSel===i?null:i;refZoom="sec";refSecView=i;draw()}},
    $("span",{text:x.name}),$("small",{text:x.bars+" bars"}),
    $("button",{class:"secplay"+(on&&soloPlay?" on":"")+(on&&soloLoad?" loading":""),"data-i":String(i),title:on&&soloLoad?"Loading… click to cancel":on&&soloPlay?"Stop":"Hear this section",
     onclick:e=>{e.stopPropagation();playSection(i)}},on&&soloLoad?"…":on&&soloPlay?"❚❚":"▶")))});
  strip.append($("div",{class:"playhead","data-t0":"0","data-t1":String((S.sections.length?S.sections[S.sections.length-1].end:S.length)*60/S.bpm)}));
  card.append($("div",{class:"secwrap"},strip));
+ if(!E&&refSel!=null&&S.sections[refSel])card.append(detectedEdit(refSel));
+ if(!E&&S.sections_edited&&refSel==null)card.append($("div",{class:"arrtools secedit"},$("span",{class:"lbl",text:"This song's sections have been corrected here."}),
+  $("span",{class:"arrright"},$("button",{onclick:secReset,title:"Go back to the sections Bridgework found in the set"},"Reset to detected"))));
  if(E&&refSel!=null&&E.sections[refSel]){const i=refSel,x=E.sections[i];       // (a section just added isn't in S until the save returns)
   const num=$("input",{class:"txt mbars",style:"width:64px",type:"number",min:"1",max:"128",value:String(x.bars),"aria-label":"Bars in "+x.name,...dis,
    onchange:e=>{const v=Math.round(+e.target.value);if(v>=1&&v<=128)madeApply(F=>{F.sections[i].bars=v});else e.target.value=x.bars}});
