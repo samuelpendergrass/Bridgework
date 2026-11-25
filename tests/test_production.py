@@ -735,3 +735,14 @@ def test_bumper_time_leaves_out_an_unplanned_call_to_worship_pad():
     rows.insert(1, {"kind": "item", "title": "Call to Worship", "length": 120})
     lay = L([seg(0, 300), seg(304, 320), seg(484, 684, song), seg(688, 748)])
     assert app.bumper_info(rows, lay, hold)["at"] == 4 + 180 + 204
+
+
+def test_click_and_guide_keep_their_own_colours_when_tracks_match_the_group():
+    # Sam, Nov 25: "Match the group color" is for the song's own tracks; Click, Guide and Reference use theirs,
+    # even in a song set, where Click and Guide sit inside the song's group
+    c = dict(si.COLORS_DEFAULT, tracks="group", click=2, guide=3)
+    st = lambda n: si.Stem(n, n + ".wav", color=9)
+    assert si.track_color(c, st("Click"), 23) == 2 and si.track_color(c, st("Guide"), 23) == 3
+    assert si.track_color(c, st("Keys"), 23) == 23
+    assert si.track_color(dict(c, tracks="multitracks"), st("Keys"), 23) == 9
+    assert si.track_color(dict(c, tracks="multitracks"), st("Click"), 23) == 2

@@ -600,8 +600,13 @@ class Placement:
     pre: float = 0.0    # a pre-fade: the stems start this many beats early (the song's audio before the section),
                         # fading in so they're full on the part's downbeat; they replace the end of what came before
     guide_lib: str = ""   # the Guide cue comes from the cue folder (Config/Guide), not the song's own Guide
-    post: float = 0.0   # a bleed to the right: the stems ring on this many beats past the part's end, fading out;
-                        # they replace the start of what comes after (one track can't play both)
+    post: float = 0.0   # the stems ring on this many beats past the part's end, fading out, where nothing follows
+                        # straight on (into a gap); they'd replace the start of what comes after
+    xl: float = 0.0     # a crossfade with the part before, starting this many beats before this part (Arrangements)
+    xr: float = 0.0     # a crossfade with the part after, running this many beats past this part's end
+    xout: float = 0.0   # (a clip) Live crossfade at its end: the clip fades out over its last `xout` beats while
+                        # the next clip, its partner, fades in over the same stretch with its own audio before its start
+    xin: float = 0.0    # (a clip) the partner of the clip before's crossfade, this many beats long
 
     @property
     def dst_end(self) -> float:
@@ -649,15 +654,40 @@ def is_vocal(name: str) -> bool:
 
 def unfaded(p: Placement) -> Placement:
     return Placement(p.name, p.src_start, p.src_end, p.dst_start, p.tail, p.guide, p.lyric_src) \
-        if p.fade or p.fade_in or p.pre or p.post else p
+        if p.fade or p.fade_in or p.pre or p.post or p.xl or p.xr else p
 
 
 def prefaded(regions: List[Placement]) -> List[Placement]:
-    """Pre-fades: a region that asks for one starts `pre` beats early with the song's audio from before
-    its section, fading in; the region before it is cut short there (it can't overlap on one track)."""
+    """Crossfades, then pre-fades: where two clips meet and a crossfade is asked for, they cross the way Live does
+    it (both play across the stretch, one fading out and the other in). A pre-fade starts `pre` beats early with the
+    song's audio from before its section, fading in; the region before it is cut short there (it can't overlap)."""
+    rs = [Placement(r.name, r.src_start, r.src_end, r.dst_start, fade=r.fade, fade_in=r.fade_in, pre=r.pre, post=r.post,
+                    xl=r.xl, xr=r.xr) for r in regions]
+    for k, r in enumerate(rs):
+        nxt = rs[k + 1] if k + 1 < len(rs) else None
+        if nxt is not None and (r.xr > 0 or nxt.xl > 0) and abs(nxt.dst_start - r.dst_end) < 1e-6:
+            # the cut moves right by the right-hand amount; the crossfade covers both amounts, ending at the new cut
+            right = max(0.0, min(r.xr, nxt.src_end - nxt.src_start - 1e-6))
+            left = max(0.0, min(nxt.xl, r.src_end - r.src_start, nxt.src_start))
+            if right > 0:
+                r.src_end += right
+                nxt.src_start += right
+                nxt.dst_start += right
+                nxt.fade = min(nxt.fade, nxt.src_end - nxt.src_start)
+            length = min(left + right, r.src_end - r.src_start, nxt.src_end - nxt.src_start)
+            if length > 0:
+                r.xout = length
+                nxt.xin = length
+                nxt.fade_in = 0.0          # the crossfade is its fade-in
+                nxt.pre = 0.0
+            nxt.xl = r.xr = 0.0
+        if r.xl > 0:                       # nothing right before it: a pre-fade instead
+            r.pre = max(r.pre, r.xl)
+        if r.xr > 0:                       # nothing right after it: it rings on into the gap
+            r.post = max(r.post, r.xr)
+        r.xl = r.xr = 0.0
     out: List[Placement] = []
-    for r in regions:
-        r = Placement(r.name, r.src_start, r.src_end, r.dst_start, fade=r.fade, fade_in=r.fade_in, pre=r.pre, post=r.post)
+    for r in rs:
         if r.pre > 0:
             prev = out[-1] if out else None
             room = r.dst_start if prev is None else r.dst_start - prev.dst_end
@@ -677,7 +707,7 @@ def prefaded(regions: List[Placement]) -> List[Placement]:
                 r.fade_in = max(r.fade_in, pre)
             r.pre = 0.0
         out.append(r)
-    # bleeds to the right: the part rings on into what follows, fading out, and the next part starts that much later
+    # ringing on to the right with no crossfade partner: into a gap, or (from a pre-fade's neighbour) over what follows
     for k, r in enumerate(out):
         if r.post <= 0:
             continue
@@ -744,13 +774,13 @@ def audio_regions(placements: List[Placement]) -> List[Placement]:
     for p in placements:
         last = out[-1] if out else None
         # a faded part gets its own clip, so its fades land at its start and end
-        if last and not last.fade and not last.post and not p.fade_in and not p.pre and abs(last.src_end - p.src_start) < 1e-6 \
+        if last and not last.fade and not last.post and not last.xr and not p.fade_in and not p.pre and not p.xl and abs(last.src_end - p.src_start) < 1e-6 \
                 and abs(last.dst_end - p.dst_start) < 1e-6:
             out[-1] = Placement(last.name, last.src_start, p.src_end, last.dst_start, fade=p.fade, fade_in=last.fade_in,
-                                pre=last.pre, post=p.post)
+                                pre=last.pre, post=p.post, xl=last.xl, xr=p.xr)
         else:
             out.append(Placement(p.name, p.src_start, p.src_end, p.dst_start, fade=p.fade, fade_in=p.fade_in, pre=p.pre,
-                                 post=p.post))
+                                 post=p.post, xl=p.xl, xr=p.xr))
     if out and placements[-1].tail:
         out[-1].src_end += placements[-1].tail   # the audio rings on past the end
     return out
@@ -948,7 +978,13 @@ def song_color(colors: dict, k: int) -> int:
 
 
 def track_color(colors: dict, stem: "Stem", group: int) -> Optional[int]:
-    return group if (colors or COLORS_DEFAULT).get("tracks") == "group" else stem.color
+    """A song's track: Click and Guide always take their own colours (Sam: they aren't the song's tracks, even
+    inside a song set's group); the rest keep the MultiTracks colour or take the group's."""
+    colors = colors or COLORS_DEFAULT
+    for word in ("click", "guide"):
+        if re.search(word, stem.name, re.I):
+            return colors.get(word, COLORS_DEFAULT[word])
+    return group if colors.get("tracks") == "group" else stem.color
 
 
 def _set_sends(body: str, aux: Optional[str]) -> str:
@@ -1001,8 +1037,12 @@ def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
     s0, length, dst = region.src_start, region.src_end - region.src_start, region.dst_start + offset
     location = location or FileLocation(posixpath.normpath("MultiTracks/" + stem.file))
     spb = 60 / song.bpm  # seconds per beat
+    # a crossfade partner, as Live writes one: the clip's beat 0 stays where the crossfade starts and its start
+    # marker moves in, so the audio the crossfade fades in from is inside the clip
+    lead = min(region.xin, s0) if region.xin else 0.0
+    s0 -= lead
     values = {
-        "CurrentStart": dst, "CurrentEnd": dst + length, "LoopStart": 0, "LoopEnd": length,
+        "CurrentStart": dst, "CurrentEnd": dst + length, "LoopStart": lead, "LoopEnd": lead + length,
         "StartRelative": 0, "OutMarker": total - s0, "HiddenLoopStart": -s0, "HiddenLoopEnd": total - s0,
     }
     c = re.sub(r'<AudioClip Id="\d+" Time="[^"]*"', f'<AudioClip Id="{clip_id}" Time="{dst:.10g}"', c, count=1)
@@ -1030,11 +1070,14 @@ def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
     xml_markers = "".join(f'<WarpMarker Id="{i}" SecTime="{sec:.17g}" BeatTime="{beat:.17g}" />'
                           for i, (sec, beat) in enumerate(markers))
     c = re.sub(r"<WarpMarkers>.*?</WarpMarkers>", f"<WarpMarkers>{xml_markers}</WarpMarkers>", c, flags=re.S)
-    fout = min(region.fade, length)
+    fout = min(max(region.fade, region.xout), length)
     if fout > 0:                 # warped, so fades are in beats
         c = re.sub(r'<FadeOutLength Value="[^"]*" />', f'<FadeOutLength Value="{fout:.10g}" />', c, count=1)
         c = re.sub(r'<IsDefaultFadeOut Value="[^"]*" />', '<IsDefaultFadeOut Value="false" />', c, count=1)
-    fin = min(region.fade_in, length - fout)        # Live: fade in + fade out fit in the clip
+    fin = 0.0 if region.xin else min(region.fade_in, length - fout)        # Live: fade in + fade out fit in the clip
+    if region.xin:               # this clip's fade-in is the clip before's crossfade (Live: CrossfadeInState 1)
+        c = re.sub(r'<CrossfadeInState Value="[^"]*" />', '<CrossfadeInState Value="1" />', c, count=1)
+        c = re.sub(r'<IsDefaultFadeIn Value="[^"]*" />', '<IsDefaultFadeIn Value="false" />', c, count=1)
     if fin > 0:
         c = re.sub(r'<FadeInLength Value="[^"]*" />', f'<FadeInLength Value="{fin:.10g}" />', c, count=1)
         c = re.sub(r'<IsDefaultFadeIn Value="[^"]*" />', '<IsDefaultFadeIn Value="false" />', c, count=1)
@@ -1223,6 +1266,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         body = _set_name(body, ref_name)
         body = _into_group(body, group_id)
         body = _set_sends(body, ref_aux)
+        body = set_color(body, (colors or COLORS_DEFAULT).get("reference", COLORS_DEFAULT["reference"]))
         clips = []
         for r in stem_regions("Reference", placements, song.numerator):      # follows the arrangement, fades with it
             clips.append(_audio_clip(stem, song, clip_id, r, transpose=reference_transpose(song),
@@ -1236,6 +1280,8 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         body = _set_name(body, track["name"])
         body = _into_group(body, group_id)
         body = _set_sends(body, track["aux"])
+        if (colors or COLORS_DEFAULT).get("tracks") == "group":
+            body = set_color(body, gcol)
         clips = []
         for stem, rel, take, region, transpose in clips_for:
             clips.append(_audio_clip(stem, song, clip_id, region, transpose=transpose,
