@@ -506,6 +506,9 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
     # one group per song, each its own colour (Service defaults > Colours); its tracks keep their
     # MultiTracks colours or take the group's
     for k, ps in enumerate(layout.songs):
+        stems = [s for s in ps.song.stems if not re.search(r"click|guide", s.name, re.I)]
+        if not stems:
+            continue                    # Live rejects a group with nothing in it (a "No Tracks" song)
         gid = ids.track()
         gcol = si.song_color(colors, k)
         group = si.set_color(si._set_track_id(ids.renumber(si._skeleton("group_track.xml")), gid), gcol)
@@ -513,9 +516,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         group = si._set_name(group, f"{ps.label}{key} {ps.bpm:g}bpm")
         parts.append(si._set_sends(group, None))
         mix = si.mix_for(si.load_settings(ps.song.folder), ps.item.mix)
-        for stem in ps.song.stems:
-            if re.search(r"click|guide", stem.name, re.I):
-                continue
+        for stem in stems:
             body = audio_track(stem.name, stem.aux, gid, stem_clips(ps, stem, pitch=True))
             parts.append(si.set_color(si.apply_mix(body, stem.name, mix), si.track_color(colors, stem, gcol)))
 
