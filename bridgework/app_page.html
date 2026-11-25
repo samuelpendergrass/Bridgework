@@ -188,9 +188,6 @@ iframe#ed{flex:1;width:100%;border:0;background:#121417}
 .cdmode:disabled{cursor:default;opacity:.85}
 .cdmode .cdm-t{font-size:12.5px;font-weight:600}
 .cdmode .cdm-s{font-size:11px;opacity:.7}
-.rcol.bumper{display:flex;flex-direction:column;align-items:flex-start;line-height:1.05;gap:1px}
-.rcol.bumper .bl{font-size:10.5px;opacity:.8;letter-spacing:.02em}
-.rcol.bumper .bt{font-size:24px;font-weight:700;letter-spacing:.02em}
 .svtl-row.open{cursor:default}
 .svtl-row.modes{grid-template-columns:56px minmax(0,1fr) auto auto}
 .svtl-modes{display:flex;align-items:center;margin-right:12px}
@@ -590,9 +587,9 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
  return h("main",{class:"center"},
   h("div",{class:"titlebar"},h("h1",{text:x.dates}),h("span",{class:"dim",text:x.service_type}),
    h("div",{class:"buildbar"+(ready===x.songs?" ok":""),style:"margin-left:20px"},
-    (()=>{const d=SVT.data&&SVT.data.folder===x.folder?SVT.data:null,b=d&&d.preview&&d.preview.bumper;
-     return h("div",{class:"readybtn",title:d?bumperTip(b):"Reading the plan…"},bumperBox(b,!d),
-     ready<x.songs?h("span",{class:"amber",text:"▲"+(x.songs-ready)}):"")})(),
+    h("div",{class:"readybtn",title:ready<x.songs?"Open it in the Service editor to see what's missing":"Every song is in the library"},
+     h("span",{class:"rcol"},h("strong",{text:ready+" of "+x.songs+" songs ready"}),h("span",{class:"bar",style:"width:96px"},h("span",{style:"width:"+(x.songs?Math.round(ready/x.songs*100):0)+"%;background:var(--green)"}))),
+     ready<x.songs?h("span",{class:"amber",text:"▲"+(x.songs-ready)}):""),
     h("button",{class:"buildgo",disabled:ready<x.songs||SV.building||!x.service_type_id&&!/^local-/.test(x.plan_id),
     title:ready<x.songs?"Every song has to be in the library first. Open it in the Service editor to see what's missing.":"Builds the Live set and ProPresenter playlist with this service's saved edits",
     onclick:()=>runBuild(x.service_type_id,x.plan_id,[x.dates,x.service_type].filter(Boolean).join(" · "),[],()=>loadSaved())},SV.building?"Building…":"Build Live set")),
@@ -608,7 +605,9 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
      h("button",{class:"popitem danger",title:"Moves the service folder to Services/_Deleted; nothing is erased.",
       onclick:async()=>{svcMore=false;render();if(!confirm("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more."))return;
      try{await api("/api/service/delete",{folder:x.folder});libSvc=null;toast("Deleted “"+x.dates+"”. Its folder is in Services/_Deleted.");await loadSaved();render()}catch(e){toast(e.message,true)}}},h("strong",{text:"Delete service…"}),h("span",{class:"dim",text:"Moves its folder to Services/_Deleted"}))):"")),
-  h("div",{style:"display:flex;gap:12px;flex-wrap:wrap"},stat("Songs",String(x.songs)),stat("Ready to build",ready+" of "+x.songs,ready===x.songs?"green":"amber"),
+  h("div",{style:"display:flex;gap:12px;flex-wrap:wrap"},stat("Songs",String(x.songs)),(()=>{const d=SVT.data&&SVT.data.folder===x.folder?SVT.data:null,b=d&&d.preview&&d.preview.bumper;
+   return h("div",{class:"card",style:"flex:1;min-width:150px",title:d?bumperTip(b):"Reading the plan…"},h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:"Bumper plays at:"}),
+    h("div",{class:"big mono",style:"font-size:20px;font-weight:600",text:b?Math.floor(b.at/60)+":"+String(b.at%60).padStart(2,"0"):d?"–:––":"…"})))})(),
    stat("Last saved",x.saved_at?when(x.saved_at)+(x.saved_by?" · "+x.saved_by:""):"Not edited yet"),stat("Live set",x.built?"Built "+when(x.built):"Not built yet",x.built?"green":"amber")),
   svcTimeline(x),
   h("section",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"History"})),
@@ -818,9 +817,6 @@ function svLength(r){return r.song&&r.seconds?fmtLen(r.seconds):r.length?fmtLen(
 function svReady(P){const songs=P.items.filter(r=>r.song);const ok=songs.filter(r=>r.folder&&!(song(r.folder)&&song(r.folder).downloading)&&!svFiles(r).online).length;
  return {songs,ok,missing:songs.filter(r=>!r.folder),down:songs.filter(r=>r.folder&&song(r.folder)&&song(r.folder).downloading),
   online:songs.filter(r=>r.folder&&svFiles(r).online&&!(song(r.folder)&&song(r.folder).downloading)),untimed:songs.filter(r=>r.folder&&!r.timed)}}
-function bumperBox(b,busy,extra){const t=b?Math.floor(b.at/60)+":"+String(b.at%60).padStart(2,"0"):busy?"…":"–:––";
- return h("span",{class:"rcol bumper"},h("span",{class:"bl",text:"Bumper plays at:"}),h("strong",{class:"bt mono",text:t}),
-  extra||"")}
 const bumperTip=b=>b?b.title+" plays "+Math.floor(b.at/60)+":"+String(b.at%60).padStart(2,"0")+" after "+(b.from==="countdown"?"the countdown reads zero":"the Live set starts")
  :"No bumper found: an item titled “bumper”, or the item just before the sermon or message";
 function svClose(){SV.pickerOpen=SV.readyOpen=SV.exportOpen=SV.reviewOpen=false}
