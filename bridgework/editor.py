@@ -379,8 +379,8 @@ def clean_arrangements(items, imported: str = "") -> list:
                 if isinstance(x.get("bars"), int) and not isinstance(x.get("bars"), bool) and 0 < x["bars"] <= 200:
                     item["bars"] = x["bars"]                         # a shortened section
                 f = x.get("fade")
-                if f == "all" or isinstance(f, int) and not isinstance(f, bool) and 0 < f <= 200:
-                    item["fade"] = f                                 # the stems fade out at its end
+                if f in ("all", "ring") or isinstance(f, int) and not isinstance(f, bool) and 0 < f <= 200:
+                    item["fade"] = f                                 # the stems fade out at its end (or ring on past it)
                 if isinstance(x.get("alt"), str):                   # alternate lyrics chosen ("" = the original)
                     item["alt"] = re.sub(r"\s+", " ", x["alt"]).strip()[:40]
                 if isinstance(x.get("cue"), int) and not isinstance(x.get("cue"), bool) and x["cue"] >= -1:
@@ -1180,13 +1180,15 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .ablock.cut{border-left:2px dashed var(--accent)}
 .ablock .afade{position:absolute;right:0;top:0;bottom:0;pointer-events:none;background:linear-gradient(to bottom left,transparent 49%,rgba(0,0,0,.45) 51%)}
 .ablock .afadein{position:absolute;left:0;top:0;bottom:0;pointer-events:none;background:linear-gradient(to bottom right,transparent 49%,rgba(0,0,0,.45) 51%)}
-.ablock .afadein.pre{border-left:2px dotted rgba(255,255,255,.8)}
+.ablock .afadein.pre{border-left:2px dotted rgba(255,255,255,.8)}.ablock .afade.ring{border-right:2px dotted rgba(255,255,255,.8)}
 .ablock small.aplays{opacity:1;font-weight:600}.ablock small.gwarn{opacity:1;font-weight:700;color:#ffd27a}
 .arrtools label.gwarn{color:#ffd27a}
 .arrright{margin-left:auto;display:inline-flex;gap:8px}
 .pwrap{display:inline-flex;align-items:stretch}.pwrap .pplay{border-radius:6px 0 0 6px;padding:0 8px;font-size:11px;min-width:28px}.pwrap .pplay.on{background:#2f6b3a;border-color:#2f6b3a}
 .pwrap .pchip{border-top-left-radius:0;border-bottom-left-radius:0}
 .fadeset button{margin-left:3px}.fadeset button.on{background:#2f6b3a;border-color:#2f6b3a}
+.arrtools.one{flex-wrap:nowrap;gap:8px}.arrtools.one .arrright{gap:6px}.arrtools.one .arrright button,.arrtools.one>button{padding:5px 10px}.arrtools.one select{max-width:150px}.arrtools.one .lbl{white-space:nowrap}
+.seg{display:inline-flex;margin-left:4px}.seg button{margin:0 0 0 -1px;border-radius:0;padding:4px 7px;font-size:12px}.seg button:first-child{border-radius:7px 0 0 7px;margin-left:0}.seg button:last-child{border-radius:0 7px 7px 0}.seg button.on{position:relative;z-index:1}
 .ablock .x{position:absolute;top:1px;right:2px;border:0;background:none;color:#fff;padding:0 4px;display:none;font-size:13px}.ablock:hover .x{display:block}
 .ablock .rz{position:absolute;right:0;top:0;bottom:0;width:9px;cursor:ew-resize}.ablock:hover .rz{background:rgba(255,255,255,.35)}
 .rzhint{position:fixed;z-index:50;background:#111;color:#fff;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:12px;pointer-events:none}
@@ -2705,7 +2707,7 @@ function setCue(v){const a=curArr();const i=selList()[0];if(i==null)return;const
  if(v==null)delete o.cue;else o.cue=v;a.sequence[i]=tidyBlock(o);markArr()}
 function setFadeKey(k,v){const a=curArr();const i=selList()[0];if(i==null)return;const o=asObj(a.sequence[i]);
  if(v)o[k]=v;else delete o[k];a.sequence[i]=tidyBlock(o);markArr()}
-const fadeText=f=>f==="all"?"the whole part":f==="pre"?"a bar before it (pre-fade)":f+(f===1?" bar":" bars");
+const fadeText=f=>f==="all"?"the whole part":f==="pre"?"a bar before it (pre-fade)":f==="ring"?"a bar after it (ring-out)":f+(f===1?" bar":" bars");
 function setLabel(t){const a=curArr();const i=selList()[0];t=t.trim();if(i==null||!t)return;const o=asObj(a.sequence[i]);
  if(o.audio==null&&srcOf(i)!=null)o.audio=srcOf(i);o.name=t;a.sequence[i]=tidyBlock(o);markArr()}
 // drag a part's right edge: left cuts it in half (again for a quarter), right repeats it (a trimmed part goes back to full length first)
@@ -2831,10 +2833,10 @@ function drawArrange(m){arrInit();arrRelayout();
  else if(ro)main.append($("p",{class:"lbl",text:a.default?"The song exactly as it came from MultiTracks. Duplicate it to make changes.":"Read only. Unlock it to make changes."}));
  else if(!l.length)main.append($("div",{class:"arrtools arrhint"},$("span",{class:"lbl",text:"Select a part below to set its lyrics, name, Guide cue and fades."})));
  else if(l.length){
-  const fades=(label,key,opts,tip)=>{const f=asObj(a.sequence[l[0]])[key]||null;return $("span",{class:"lbl fadeset",title:tip},label+" ",
-    ...opts.map(([v,t,tt])=>$("button",{class:f===v?"on":"","aria-pressed":f===v?"true":"false",title:tt||"",onclick:()=>setFadeKey(key,f===v?null:v)},t)))};
-  main.append($("div",{class:"arrtools"},
-   one?$("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:130px",value:bn(a.sequence[l[0]]),title:"What this part is called in Live and AbleSet (e.g. Intro). Its Guide cue follows the name.",onchange:e=>setLabel(e.target.value)})):null,
+  const fades=(label,key,opts,tip)=>{const f=asObj(a.sequence[l[0]])[key]||null;return $("span",{class:"lbl fadeset",title:tip},label,
+    $("span",{class:"seg"},...opts.map(([v,t,tt])=>$("button",{class:f===v?"on":"","aria-pressed":f===v?"true":"false",title:tt||"",onclick:()=>setFadeKey(key,f===v?null:v)},t))))};
+  main.append($("div",{class:"arrtools one"},
+   one?$("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:120px",value:bn(a.sequence[l[0]]),title:"What this part is called in Live and AbleSet (e.g. Intro). Its Guide cue follows the name.",onchange:e=>setLabel(e.target.value)})):null,
    $("button",{class:lyricsOff()?"":"on",title:lyricsOff()?"Lyrics are off here. Click to turn them back on.":"Lyrics are on. Click to turn them off here (and silence the vocal tracks), e.g. to make a chorus an instrumental.",onclick:toggleLyrics},"Lyrics"),
    one?(()=>{const o=asObj(a.sequence[l[0]]),b=body[l[0]]||{},cur=o.cue!=null?String(o.cue):"";
     return $("label",{class:"lbl"+(b.guide_missing?" gwarn":""),title:"What the Guide calls out a bar before this part. Automatic uses the song's own cue for its name; if the song has none, the cue from Config/Guide; else the one its audio comes from."},"Guide cue ",
@@ -2850,9 +2852,9 @@ function drawArrange(m){arrInit();arrRelayout();
        $("option",{value:"@",...(cur==="@"?{selected:""}:{}),text:"Default · "+(def||"Original")}),
        $("option",{value:"",...(cur===""?{selected:""}:{}),text:"Original"}),
        ...L.map(z=>$("option",{value:z.name,...(cur===z.name?{selected:""}:{}),text:z.name}))))})():null,
-   one?fades("Fade in","fadein",[[1,"1 bar"],[2,"2 bars"],["all","Whole"],["pre","Pre-fade","Start a bar early with the song's audio before this section, fading in, so it's full on the downbeat (the part before loses its last bar)"]],
+   one?fades("Fade in","fadein",[[1,"1 bar"],[2,"2 bars"],["all","Whole"],["pre","Pre","Start a bar early with the song's audio before this section, fading in, so it's full on the downbeat (the part before loses its last bar)"]],
     "Fade the stems in at the start of this part (Click and Guide keep playing). Click a lit choice again to remove it."):null,
-   one?fades("Fade out","fade",[[1,"1 bar"],[2,"2 bars"],["all","Whole"]],
+   one?fades("Fade out","fade",[[1,"1 bar"],[2,"2 bars"],["all","Whole"],["ring","Ring out","Let the stems play on a bar past this part with the song's own audio after it, fading out (the next part's stems come in a bar late)"]],
     "Fade the stems out at the end of this part (Click and Guide keep playing). A faded last part ends silent, without its ring-out. Click a lit choice again to remove it."):null,
    $("span",{class:"arrright"},
     $("button",{title:"Copy after the selection (⌥-drag copies anywhere)",onclick:()=>seqMoveSel(l[l.length-1]+1,true)},"Copy"),
@@ -2892,7 +2894,7 @@ function drawArrange(m){arrInit();arrRelayout();
     b&&b.guide_lib&&o.cue==null?$("small",{class:"aplays",title:"The song's own Guide has no “"+n+"” cue, so it comes from the cue folder (Config/Guide)",text:"Guide: "+b.guide_says+" · cue folder"}):
     b&&o.cue!=null?$("small",{class:"aplays",text:b.guide_off?"Guide: none":"Guide: "+b.guide_says}):null,
    o.fadein?$("div",{class:"afadein"+(o.fadein==="pre"?" pre":""),style:"width:"+(o.fadein==="pre"?12:Math.min(100,o.fadein==="all"?100:o.fadein/Math.max(1,bars(i))*100))+"%"}):null,
-   o.fade?$("div",{class:"afade",style:"width:"+Math.min(100,o.fade==="all"?100:o.fade/Math.max(1,bars(i))*100)+"%"}):null,
+   o.fade?$("div",{class:"afade"+(o.fade==="ring"?" ring":""),style:"width:"+(o.fade==="ring"?12:Math.min(100,o.fade==="all"?100:o.fade/Math.max(1,bars(i))*100))+"%"}):null,
    ...(made&&S.made.sections.length>1?[$("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();madeDel(i)}},"×")]:[]),
    ...(ro?[]:[$("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();setSel([i]);seqRemoveSel()}},"×"),
     $("div",{class:"rz",title:"Drag left to cut it in half, right to repeat it",onmousedown:e=>rzStart(e,i,el)})]));

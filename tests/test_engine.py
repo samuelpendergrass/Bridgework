@@ -2098,3 +2098,22 @@ def test_an_arrangement_part_renamed_to_a_cue_the_song_lacks_gets_it_from_the_cu
     import re
     c = _audio_clip(g, song, 0, r)
     assert float(re.search(r'<OutMarker Value="([\d.]+)"', c).group(1)) >= r.src_end - r.src_start
+
+
+def test_a_ring_out_plays_a_bar_past_the_part_and_the_next_part_comes_in_late(tmp_path):
+    from bridgework import arrange, song_import as si
+    song = si.read_multitracks(_detected_song(tmp_path))
+    n = song.numerator
+    seq = ["Intro", {"name": "Verse 1", "fade": "ring"}, "Ending"]       # Verse 1 -> Ending: a cut
+    ps, _ = arrange.place(song, seq)
+    verse = next(p for p in ps if p.name == "Verse 1")
+    assert verse.ring == n
+    bass = si.stem_regions("Bass", ps, n)
+    v = next(r for r in bass if abs(r.dst_start - verse.dst_start) < 1e-6 or r.dst_start < verse.dst_end < r.dst_start + r.src_end - r.src_start + 1e-6)
+    assert abs(v.dst_end - (verse.dst_end + n)) < 1e-6 and v.fade == n            # rings a bar on, fading out
+    nxt = next(r for r in bass if r.dst_start > verse.dst_start + 1e-6 and r.dst_start >= verse.dst_end)
+    assert abs(nxt.dst_start - (verse.dst_end + n)) < 1e-6                      # the Ending's stems come in a bar late
+    click = si.stem_regions("Click", ps, n)
+    assert all(not r.fade for r in click) and abs(click[-1].dst_end - ps[-1].dst_end) < 1e-6  # the click doesn't move
+    from bridgework.editor import clean_arrangements
+    assert clean_arrangements([{"name": "x", "sequence": seq}])[0]["sequence"][1] == {"name": "Verse 1", "fade": "ring"}
