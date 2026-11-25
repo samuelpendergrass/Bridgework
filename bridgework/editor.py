@@ -377,10 +377,12 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
     stems += [{"name": st.name, "file": st.file, "aux": st.aux, "check": st.check,
                "rule": rule_label(st.name, settings), "vocal": si.is_vocal(st.name)} for st in song.stems]
     template = template_for(Path(song.folder))
+    made_spec = __import__("bridgework.made", fromlist=["load"]).load(song.folder)
+    # a song without tracks has a bar of room after its last section in its audio; the editor shows only the song
     return {"title": song.title, "key": song.key, "bpm": song.bpm, "numerator": song.numerator, "meter": si.meter_label(song),
-            "length": song.length, "sections": secs, "stems": stems, "auxes": si.AUXES,
+            "length": si.song_end(song) if made_spec else song.length, "sections": secs, "stems": stems, "auxes": si.AUXES,
             "settings": settings, "folder": Path(song.folder).name,
-            "made": __import__("bridgework.made", fromlist=["load"]).load(song.folder),
+            "made": made_spec,
             "template": template.name if template.exists() else None,
             "reference_files": found if chosen not in found else [],
             "custom": ct.load(Path(song.folder)),
@@ -941,7 +943,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .mixbar{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}.mixbar button.on{background:#2f6b3a;border-color:#2f6b3a}
 .mixcell{display:inline-flex;align-items:center;gap:6px}.mixon{min-width:42px}.mixon.on{background:#2f6b3a;border-color:#2f6b3a}.mixdb{width:64px}.mixh{color:var(--text)}.rrow.soloed{background:#262a31}.sname{font-weight:500}
 .lbl.warn{color:#e0b062}select.aux{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 6px;font:inherit;font-size:13px;width:100%}select.aux.off{color:var(--dim);border-style:dashed}
-button.solo{width:40px;height:32px;padding:0}button.solo.on{background:var(--accent);color:#1b1b1b;border-color:var(--accent)}
+button.solo{width:40px;height:32px;padding:0}button.solo.on,button.solo-ref.on{background:var(--accent);color:#1b1b1b;border-color:var(--accent)}button.solo-ref{min-width:116px}button.solo.loading,button.solo-ref.loading{opacity:.65;cursor:progress}
 .wavebox{position:relative;height:36px;background:var(--bg);border-radius:5px;overflow:hidden}.wave{width:100%;height:36px;display:block}
 .playhead{position:absolute;top:0;bottom:0;width:2px;background:#fff;left:0;pointer-events:none}
 .timeline{position:relative;height:18px}.tsecb{position:absolute;top:0;height:18px;border-radius:3px;font-size:10px;font-weight:600;color:#fff;padding:2px 4px;overflow:hidden;white-space:nowrap;box-sizing:border-box;border-right:1px solid var(--panel2)}
@@ -1276,7 +1278,7 @@ function altEditor(b){const L=alts(b),a=L.find(x=>x.name===altTab[b.name]);if(!a
 function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
  const lyr=tab==="lyrics",emb=document.documentElement.classList.contains("embed");
  const tabs=$("div",{class:"tabs"},...[["stems","Stems & routing"],["lyrics","Lyrics"],["custom","Custom tracks"],["arrange","Arrangements"]].map(([k,l])=>
-  $("span",{class:tab===k?"on":"",onclick:()=>{if(k===tab)return;stop();stopSolo();solo=null;if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}},l)));
+  $("span",{class:tab===k?"on":"",onclick:()=>{if(k===tab)return;stop();stopSolo();solo=null;alStop();if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}},l)));
  m.append($("header",{},emb?tabs:$("h2",{text:S.title}),emb?$("span",{style:"flex:1"}):"",
   lyr?importMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Bridgework folder"},"Export to ProPresenter"):"",
   tab==="arrange"?$("button",{title:"Undo (⌘Z)",onclick:arrUndo,...(arrPos<=0?{disabled:""}:{})},"↶"):"",
@@ -1807,7 +1809,7 @@ document.addEventListener("keydown",e=>{if(tab!=="lyrics"||!S||!S.text||e.metaKe
  else if(sel&&(e.key==="ArrowLeft"||e.key==="ArrowRight")){e.preventDefault();nudge(e.key==="ArrowLeft"?-1:1)}});
 
 // ---- stems & routing ---------------------------------------------------------
-let tab="stems", peaksCache={}, solo=null, soloBuf={}, soloPlay=null, scrubBeats=0, settingsDirty=false;
+let tab="stems", peaksCache={}, solo=null, soloBuf={}, soloPlay=null, soloGen=0, soloLoad=false, scrubBeats=0, settingsDirty=false;
 
 function markSettings(){settingsDirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes"}
 function auxSelect(s){const sel=$("select",{class:"aux"+(s.aux?"":" off"),onchange:e=>{s.aux=e.target.value||null;s.check=false;s.rule="set by hand";
@@ -1818,22 +1820,31 @@ async function loadPeaks(s,canvas){if(!peaksCache[s.file]){peaksCache[s.file]=fe
  c.fillStyle=solo===s.file?"#e0a84f":(s.aux?"#6f7c91":"#4a505c");const bw=w/p.length;
  p.forEach((v,i)=>{const bh=Math.max(1,v*h*0.9);c.fillRect(i*bw,(h-bh)/2,Math.max(1,bw-0.5),bh)})}
 function stemTime(){if(!soloPlay)return scrubBeats;const t=soloPlay.offset+(AC.currentTime-soloPlay.at);return t*S.bpm/60}
-function stopSolo(){if(soloPlay){scrubBeats=stemTime();soloPlay.srcs.forEach(x=>{try{x.stop()}catch(e){}});soloPlay=null}}
+// stopSolo also cancels a play that is still loading its audio (soloGen), so a second click never leaves two playing
+function stopSolo(){soloGen++;if(soloLoad){soloLoad=false;const st=document.getElementById("status");if(st&&/^Loading/.test(st.textContent))st.textContent=settingsDirty?"Unsaved changes":""}
+ if(soloPlay){scrubBeats=stemTime();soloPlay.srcs.forEach(x=>{try{x.stop()}catch(e){}});soloPlay=null}}
+// playback reached the end of its range: stop, and park the playhead at the start of the range
+function endSolo(){const r=soloPlay?soloPlay.start:0;stopSolo();solo=null;scrubBeats=r*S.bpm/60;updateSoloButtons();stemTick()}
 async function playStems(files,offsets){stopSolo();if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
- const st=document.getElementById("status");const bufs=[];
+ const my=soloGen,st=document.getElementById("status");const bufs=[];alStop();alShow();soloLoad=true;updateSoloButtons();
  if(AC.state==="suspended")AC.resume();
  const fails=[],offs=[];let n=0;
  for(const [i,f] of files.entries()){n++;if(!soloBuf[f])st.textContent=`Loading ${files.length>1?n+" of "+files.length+": ":""}${stemName(f)}…`;
-  try{bufs.push(await getBuf(f));offs.push(offsets[i])}catch(e){fails.push(stemName(f)+" ("+e.message+")")}}
- offsets=offs;
+  try{bufs.push(await getBuf(f));offs.push(offsets[i])}catch(e){fails.push(stemName(f)+" ("+e.message+")")}
+  if(my!==soloGen)return}               // stopped (or something else started) while loading
+ offsets=offs;soloLoad=false;
  st.textContent=fails.length?"Playing without "+fails.join(", "):settingsDirty?"Unsaved changes":"";
- const off=scrubBeats*60/S.bpm,at=AC.currentTime+0.05;
- const srcs=bufs.map((b,i)=>{const x=AC.createBufferSource();x.buffer=b;x.connect(AC.destination);const o=off+(offsets[i]||0);if(o>=0)x.start(at,o);else x.start(at-o,0);return x});
- soloPlay={srcs,at,offset:off};if(tab==="stems")updateSoloButtons();stemTick()}
+ // playback stays inside its range: what the reference lanes show for Listen with, otherwise the song
+ const [r0,r1]=solo==="ref"?laneSpan():[0,S.length*60/S.bpm];
+ let off=scrubBeats*60/S.bpm;if(off>=r1-0.05||(solo==="ref"&&off<r0))off=r0;
+ const at=AC.currentTime+0.05,stopAt=at+(r1-off);
+ const srcs=bufs.map((b,i)=>{const x=AC.createBufferSource();x.buffer=b;x.connect(AC.destination);const o=off+(offsets[i]||0);if(o>=0)x.start(at,o);else x.start(at-o,0);x.stop(stopAt);return x});
+ soloPlay={srcs,at,offset:off,start:r0,stopAt};updateSoloButtons();
+ if(srcs[0])srcs[0].onended=()=>{if(soloPlay&&soloPlay.srcs===srcs&&AC.currentTime>=stopAt-0.1)endSolo()};stemTick()}
 function stemTick(){const ph=document.querySelectorAll(".playhead"),b=stemTime(),L=S.length||1,sec=b*60/S.bpm;
  ph.forEach(p=>{if(p.dataset.t0!=null){const a=+p.dataset.t0,z=+p.dataset.t1,f=(sec-a)/(z-a);p.style.left=(100*f)+"%";p.style.display=f<0||f>1?"none":""}else p.style.left=(100*b/L)+"%"});
  const t=document.getElementById("stemtime");if(t)t.textContent=fmt(Math.floor(b));
- if(soloPlay)requestAnimationFrame(stemTick)}
+ if(soloPlay){if(AC.currentTime>=soloPlay.stopAt)endSolo();else requestAnimationFrame(stemTick)}}
 function refChoice(){return S.settings.reference||{}}
 const IN_SET=/\.(wav|aiff?)$/i;
 let lastBuild=null, refZoom="start", bufP={};
@@ -1952,6 +1963,7 @@ function alStop(){if(al.src){try{al.src.stop()}catch(e){}al.src=null}if(al.tick)
 function alNow(){return al.src?al.from+(AC.currentTime-al.t0):al.pos}
 function alSeek(t){const was=!!al.src;alStop();al.pos=Math.max(0,Math.min(al.buf?al.buf.duration:0,t));if(was)alPlay();alShow()}
 function alPlay(){if(!al.buf)return;if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();
+ if(soloPlay||soloLoad){stopSolo();solo=null;updateSoloButtons()}
  alStop();const s=AC.createBufferSource();s.buffer=al.buf;s.connect(AC.destination);al.from=al.pos;al.t0=AC.currentTime;s.start(0,al.pos);
  s.onended=()=>{if(al.src===s){al.pos=al.buf.duration;alStop();alShow()}};al.src=s;al.tick=setInterval(alShow,60);alShow()}
 function alShow(){const t=alNow(),ph=document.getElementById("alph"),tx=document.getElementById("altime"),pb=document.getElementById("alplay");
@@ -2032,8 +2044,8 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
     $("span",{class:"lbl",id:"offtext",text:offText()}))));
   const off=$("input",{type:"number",step:"0.25",class:"num",id:"refoff",value:offBars(),onchange:e=>setRef({offset:(parseFloat(e.target.value)||0)*(S.numerator||4)*60/S.bpm})});
   const nud=d=>$("button",{onclick:()=>setRef({offset:Math.round((refAt(0)+d)*1000)/1000})},(d>0?"+":"−")+Math.abs(d));
-  const listen=$("button",{class:"solo-ref",onclick:()=>{if(soloPlay&&solo==="ref"){stopSolo();solo=null;updateSoloButtons();return}
-    solo="ref";playStems(...soloArgs())}},soloPlay&&solo==="ref"?"❚❚ Stop":"▶ Listen with");
+  const listen=$("button",{class:"solo-ref"+(solo==="ref"&&soloPlay?" on":"")+(solo==="ref"&&soloLoad?" loading":""),title:"Plays your file with the stems over the bars shown above, then stops",onclick:()=>{if(solo==="ref"&&(soloPlay||soloLoad)){stopSolo();solo=null;updateSoloButtons();return}
+    solo="ref";playStems(...soloArgs())}},soloLoad&&solo==="ref"?"… Loading":soloPlay&&solo==="ref"?"❚❚ Stop":"▶ Listen with");
   const mix=$("select",{class:"aux",style:"width:auto",title:"What plays with your file, to check it's lined up",onchange:e=>{refMix=e.target.value;if(soloPlay&&solo==="ref"){const a=soloArgs();stopSolo();playStems(...a)}}},
    ...[["guide","Guide"],["click","Guide + Click"],["all","All tracks"]].map(([v,l])=>{const o=$("option",{value:v,text:l});if(v===refMix)o.selected=true;return o}));
   left.append($("div",{class:"row"},$("span",{class:"lbl",text:"Song starts at bar"}),off,$("span",{class:"lbl",text:"of your file · nudge (s)"}),nud(-0.1),nud(-0.01),nud(0.01),nud(0.1),listen,mix),
@@ -2084,7 +2096,7 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
  grid.append($("div",{class:"rrow rhead"},$("span",{text:"Stem"}),$("span",{text:"Send to aux"}),$("span",{}),
   M?$("span",{class:"mixh",text:"In “"+M.name+"”"}):null,
   $("div",{class:"tlwrap"},seekBox(tl),$("div",{class:"playhead"}),$("span",{id:"stemtime",class:"lbl tltime",text:fmt(scrubBeats)}))));
- const soloBtn=f=>$("button",{class:"solo"+(solo===f&&soloPlay?" on":""),"data-f":f,onclick:()=>{if(solo===f&&soloPlay){stopSolo();solo=null;updateSoloButtons()}else{solo=f;playStems(...soloArgs())}}},solo===f&&soloPlay?"❚❚":"▶");
+ const soloBtn=f=>$("button",{class:"solo"+(solo===f&&soloPlay?" on":"")+(solo===f&&soloLoad?" loading":""),"data-f":f,onclick:()=>{if(solo===f&&(soloPlay||soloLoad)){stopSolo();solo=null;updateSoloButtons()}else{solo=f;playStems(...soloArgs())}}},solo===f&&soloPlay?"❚❚":"▶");
  S.stems.filter(s=>!s.reference).forEach(s=>{const cv=$("canvas",{width:800,height:36,class:"wave"});
   grid.append($("div",{class:"rrow"+(solo===s.file?" soloed":""),"data-f":s.file},
    $("div",{},$("div",{class:"sname",text:s.name}),$("div",{class:"lbl"+(s.check?" warn":""),text:s.check?"check: lead / rhythm or lead / pads":(s.rule||"")})),
@@ -2167,12 +2179,19 @@ function madeTools(l){const E=S.made,one=l.length===1?l[0]:null,x=one!=null?E.se
    one==null?null:$("div",{class:"arrtools"},$("b",{text:x.name}),
     $("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:130px",value:x.name,...dis,"aria-label":"Section name",onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=x.name;return}madeApply(F=>{F.sections[one].name=v},[one])}})),
     num("Bars",x.bars,1,128,n=>madeApply(F=>{F.sections[one].bars=Math.round(n)},[one])),
+    ...[["Fade in","fadein",[[1,"1 bar"],[2,"2 bars"],["all","Whole"],["pre","Pre-fade","Start a bar early with what was recorded before this section, fading in, so it's full on the downbeat"]],
+      "Fade the reference and custom tracks in at the start of this section (Click and Guide never fade). Click a lit choice again to remove it."],
+     ["Fade out","fade",[[1,"1 bar"],[2,"2 bars"],["all","Whole"]],
+      "Fade the reference and custom tracks out at the end of this section (Click and Guide never fade). A faded last section ends silent. Click a lit choice again to remove it."]]
+     .map(([label,key,opts,tip])=>$("span",{class:"lbl fadeset",title:tip},label+" ",...opts.map(([v,t,tt])=>{const f=x[key]||null;
+       return $("button",{class:f===v?"on":"","aria-pressed":f===v?"true":"false",title:tt||"",...dis,onclick:()=>madeApply(F=>{if(f===v)delete F.sections[one][key];else F.sections[one][key]=v},[one])},t)}))),
     $("button",{title:"Move earlier",...dis,...(one?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(one-1,0,F.sections.splice(one,1)[0])},[one-1])},"←"),
     $("button",{title:"Move later",...dis,...(one<E.sections.length-1?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(one+1,0,F.sections.splice(one,1)[0])},[one+1])},"→"),
     $("button",{title:"Copy it in after itself",...dis,onclick:()=>madeApply(F=>{F.sections.splice(one+1,0,{...F.sections[one]})},[one+1])},"Copy"),
     $("span",{class:"arrright"},$("button",{class:"del",...dis,...(E.sections.length>1?{}:{disabled:""}),onclick:()=>madeDel(one)},"Delete")))]}
  return $("div",{},song,...(Array.isArray(tools)?tools:[tools]))}
-function updateSoloButtons(){document.querySelectorAll("button.solo").forEach(b=>{const on=soloPlay&&b.dataset.f===solo;b.classList.toggle("on",!!on);b.textContent=on?"❚❚":"▶"});
+function updateSoloButtons(){document.querySelectorAll("button.solo").forEach(b=>{const me=b.dataset.f===solo,on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);b.textContent=ld?"…":on?"❚❚":"▶";b.title=ld?"Loading… click to cancel":on?"Stop":"Play"});
+ document.querySelectorAll("button.solo-ref").forEach(b=>{const me=solo==="ref",on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);b.textContent=ld?"… Loading":on?"❚❚ Stop":"▶ Listen with"});
  document.querySelectorAll(".rrow[data-f]").forEach(r=>r.classList.toggle("soloed",r.dataset.f===solo))}
 function seek(beats){const n=S.numerator||4;beats=Math.round(beats/n)*n;     // land on a downbeat
  if(soloPlay){const args=soloArgs();stopSolo();scrubBeats=beats;playStems(...args)}else{scrubBeats=beats;stemTick()}}
@@ -2191,7 +2210,9 @@ function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(
 const selList=()=>[...bsel].sort((x,y)=>x-y);
 function setSel(list){bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
-function defaultArr(){return {name:S.folder,sequence:S.sections.map(s=>s.name),locked:true,default:true}}
+function defaultArr(){// a song without tracks carries its sections' fades, so the ramps show on the strip
+ const ms=S.made?S.made.sections:null;
+ return {name:S.folder,sequence:S.sections.map((s,i)=>{const m=ms&&ms[i];return m&&(m.fade||m.fadein)?tidyBlock({name:s.name,fade:m.fade,fadein:m.fadein}):s.name}),locked:true,default:true}}
 function arrInit(){if(!arrs){arrs=JSON.parse(JSON.stringify((S.settings&&S.settings.arrangements)||[]));arrHist=[arrSnap()];arrPos=0}if(arrSel>arrs.length)arrSel=arrs.length}
 function allArrs(){return [defaultArr(),...arrs]}
 function curArr(){return allArrs()[arrSel]||null}

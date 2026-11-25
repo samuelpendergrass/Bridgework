@@ -490,7 +490,11 @@ def lyric_section(p: Placement, starts: Dict[float, int]) -> Optional[int]:
 
 
 def straight_through(song: Song) -> List[Placement]:
-    return add_tail(song, [Placement(n, a, b, a) for n, a, b in source_sections(song)])
+    out = [Placement(n, a, b, a) for n, a, b in source_sections(song)]
+    from . import made
+    if made.is_made(song.folder):                  # a song without tracks keeps its fades on its sections
+        made.apply_fades(song, out)
+    return add_tail(song, out)
 
 
 def sections_for_ableset(song: Song, placements: List[Placement] = None) -> List[Tuple[str, float, float]]:
@@ -985,11 +989,12 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         body = _set_name(body, ref_name)
         body = _into_group(body, group_id)
         body = _set_sends(body, ref_aux)
-        clip = _audio_clip(stem, song, clip_id, Placement("Reference", 0.0, song.length, 0.0),
-                           transpose=reference_transpose(song), location=FileLocation(rel), audio_offset=off,
-                           warp_points=ref_warp)
-        clip_id += 1
-        parts.append(_insert_arranger_clips(body, clip))
+        clips = []
+        for r in stem_regions("Reference", placements, song.numerator):      # follows the arrangement, fades with it
+            clips.append(_audio_clip(stem, song, clip_id, r, transpose=reference_transpose(song),
+                                     location=FileLocation(rel), audio_offset=off, warp_points=ref_warp))
+            clip_id += 1
+        parts.append(_insert_arranger_clips(body, "\n".join(clips)))
 
     for track, clips_for in custom_tracks_for_set(song, placements):
         body = ids.renumber(_skeleton("audio_track.xml"))

@@ -74,7 +74,13 @@ def clean(raw: dict) -> dict:
         except (TypeError, ValueError):
             bars = 0
         if name and 1 <= bars <= 128:
-            secs.append({"name": name, "bars": bars})
+            sec = {"name": name, "bars": bars}
+            f, fi = (s or {}).get("fade"), (s or {}).get("fadein")      # the reference and custom tracks fade here
+            if f == "all" or isinstance(f, int) and not isinstance(f, bool) and 0 < f <= 200:
+                sec["fade"] = f
+            if fi in ("all", "pre") or isinstance(fi, int) and not isinstance(fi, bool) and 0 < fi <= 200:
+                sec["fadein"] = fi
+            secs.append(sec)
     if not secs:
         raise ValueError("Add at least one section.")
     try:
@@ -105,6 +111,20 @@ def sections_from(sequence: List[str]) -> List[dict]:
     """Planning Center's section order as this song's sections (8 bars each to start with); a name
     played again (a second Chorus) stays one entry each time, so every time through has its bars."""
     return [{"name": n, "bars": DEFAULT_BARS} for n in sequence if str(n).strip()]
+
+
+def apply_fades(song: si.Song, placements: List[si.Placement]) -> List[si.Placement]:
+    """The fades set on each section, put on the song's straight-through placements. They act on the reference
+    and the custom tracks; the Click and Guide never fade."""
+    from . import arrange
+    spec = load(song.folder)
+    if spec is None:
+        return placements
+    body = [p for p in placements if not si.is_count_in(p.name)]
+    for p, sec in zip(body, spec["sections"]):
+        p.fade = arrange.item_fade(sec, p.src_end - p.src_start, song.numerator)
+        p.fade_in, p.pre = arrange.item_fade_in(sec, p.src_end - p.src_start, song.numerator)
+    return placements
 
 
 def song(folder: Path) -> si.Song:
@@ -381,6 +401,11 @@ def update(folder: Path, config: Path, raw: dict) -> List[str]:
     """New title, tempo, key or sections: the files are written again. The folder keeps its name (an
     open editor and services point at it); the title, key and tempo shown come from made.json."""
     folder = Path(folder)
-    spec = clean(dict(load(folder) or {}, **(raw or {})))
+    old = load(folder)
+    spec = clean(dict(old or {}, **(raw or {})))
     shared.write_json(path(folder), spec)
+    def plain(d):
+        return {k: v for k, v in d.items() if k != "sections"}, [(x["name"], x["bars"]) for x in d["sections"]]
+    if old is not None and plain(old) == plain(spec):       # only fades changed: the click and guide are the same
+        return []
     return render(folder, config)

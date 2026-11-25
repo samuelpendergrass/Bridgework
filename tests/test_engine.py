@@ -1669,3 +1669,47 @@ def test_custom_guide_counts_in_like_a_band(tmp_path):
     # a 2-bar count-in: 1, 2 (beat 3), chorus, 2, 3, 4; the next chorus gets one bar: chorus, 2, 3, 4
     assert [at(b) for b in range(8)] == [2, 0, 3, 0, 1, 3, 4, 5]
     assert [at(b) for b in range(20, 24)] == [1, 3, 4, 5]
+
+
+def test_custom_song_editor_length_is_its_sections_not_the_spare_bar(tmp_path):
+    """A song without tracks keeps a bar of room in its audio, but the editor (reference lanes, playhead) shows
+    only the count-in and the sections: 1 + 8 bars, not 10."""
+    from bridgework import made, editor
+    lib = tmp_path / "Library"
+    lib.mkdir()
+    f, _ = made.create(lib, tmp_path / "cfg", {"title": "Eight", "key": "G", "bpm": 120, "count_in": 1,
+                                                "sections": [{"name": "Verse", "bars": 8}]})
+    s = made.song(f)
+    assert s.length == 40.0                                  # the audio keeps its spare bar
+    p = editor.song_payload(s, write=False)
+    assert p["length"] == 36.0 and p["sections"][0]["bars"] == 8
+
+
+def test_custom_song_fades_reach_reference_and_custom_tracks_but_never_click_or_guide(tmp_path):
+    from bridgework import made, song_import as si, custom_tracks as ct
+    lib = tmp_path / "Library"
+    lib.mkdir()
+    secs = [{"name": "Verse", "bars": 8, "fadein": 2, "fade": 1}, {"name": "Chorus", "bars": 8, "fade": "all"}]
+    f, _ = made.create(lib, tmp_path / "cfg", {"title": "Fades", "key": "G", "bpm": 120, "count_in": 1, "sections": secs})
+    assert made.load(f)["sections"][0]["fadein"] == 2 and made.load(f)["sections"][1]["fade"] == "all"
+    s = made.song(f)
+    pl = si.straight_through(s)
+    v, c = pl[1], pl[2]
+    assert (v.fade_in, v.fade, c.fade) == (8.0, 4.0, 32.0)               # beats
+    assert pl[-1].tail == 0                                              # a faded last part ends silent
+    for name in ("Click Track", "Guide"):                                # never fade, and nothing is cut for them
+        assert not any(r.fade or r.fade_in for r in si.stem_regions(name, pl, s.numerator))
+    ref = si.stem_regions("Reference", pl, s.numerator)                  # follows the arrangement: cut where fades are
+    assert [(r.src_start, r.fade_in, r.fade) for r in ref] == [(0.0, 0.0, 0.0), (4.0, 8.0, 4.0), (36.0, 0.0, 32.0)]
+    track = {"name": "Pad", "skip": [], "pickup": 0.0, "full": None,
+             "takes": {"Verse": {"file": "a.wav", "start": 4.0, "section": 1}, "Chorus": {"file": "b.wav", "start": 36.0, "section": 2}}}
+    got = ct.clip_regions(s, track, pl, mapping={})
+    assert [(r.fade_in, r.fade) for _, r in got] == [(8.0, 4.0), (0.0, 32.0)]
+    track["pickup"] = 4.0                                                # recorded pickup: a plain fade-in starts on the downbeat
+    assert ct.clip_regions(s, track, pl, mapping={})[0][1].src_start == 4.0
+    # a pre-fade starts the take a bar early (here, the Chorus take was recorded from its count-in)
+    secs[1] = {"name": "Chorus", "bars": 8, "fadein": "pre"}
+    made.update(f, tmp_path / "cfg", {"sections": secs})
+    track["takes"]["Chorus"]["start"] = 32.0
+    r = ct.clip_regions(s, track, si.straight_through(made.song(f)), mapping={})[1][1]
+    assert (r.src_start, r.fade_in) == (32.0, 4.0)
