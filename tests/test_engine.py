@@ -2174,3 +2174,23 @@ def test_a_style_whose_group_has_no_name_builds_named_groups(tmp_path):
     p = parse_presentation(data)
     assert [g.name for g in p.groups] == ["Blank", "1L Verse 1", "2L Verse 1"]
     assert [a.name for a in p.arrangements] == ["Main 1L", "Main 2L"]
+
+
+def test_bleed_left_and_right_replaces_the_neighbouring_part():
+    from bridgework import arrange, song_import as si
+    secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Chorus", 40), si.Section("Bridge", 72),
+            si.Section("", 104)]
+    song = si.Song(Path("x"), "S", "C", 70.0, 4, [], secs, length=110)
+    assert arrange.item_bleed({"name": "Chorus", "bleed": -6}, 4) == -6 and arrange.item_bleed("Chorus", 4) == 0
+    assert arrange.item_bleed({"name": "Chorus", "bleed": 1}, 4) == 1                 # quarter bars
+    # Bridge, then Chorus crossfading 1½ bars (6 beats) to the left: the Bridge loses its last 6 beats
+    ps, _ = arrange.place(song, ["Bridge", {"name": "Chorus", "bleed": -6}])
+    r = si.stem_regions("Keys", ps, 4)
+    assert (r[1].dst_start, r[1].dst_end) == (8, 34) and (r[2].src_start, r[2].dst_start, r[2].fade_in) == (34, 34, 6)
+    # Chorus ringing on 1 bar (4 beats) to the right into the Verse: the Verse starts 4 beats late
+    ps, _ = arrange.place(song, [{"name": "Chorus", "bleed": 4}, "Verse 1"])
+    r = si.stem_regions("Keys", ps, 4)
+    assert (r[1].src_end, r[1].dst_end, r[1].fade) == (76, 44, 4)       # (r[0] is the count-in)
+    assert (r[2].src_start, r[2].dst_start) == (12, 44)
+    # Click and Guide never bleed
+    assert [(x.dst_start, x.dst_end) for x in si.stem_regions("Click", ps, 4)] == [(0, 8), (8, 40), (40, 72)]

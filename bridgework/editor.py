@@ -388,6 +388,9 @@ def clean_arrangements(items, imported: str = "") -> list:
                 f = x.get("fadein")
                 if f in ("all", "pre") or isinstance(f, int) and not isinstance(f, bool) and 0 < f <= 200:
                     item["fadein"] = f                               # ... and in at its start (or a bar early)
+                f = x.get("bleed")
+                if isinstance(f, int) and not isinstance(f, bool) and f and -64 <= f <= 64:
+                    item["bleed"] = f                                # crossfade: quarter bars into the part before (−) or after (+)
                 if nm:
                     seq.append(item if len(item) > 1 else nm)
             elif str(x).strip():
@@ -436,7 +439,12 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
                and arrange.item_cue(w) is None,
                "count_in": i == 0 and si.is_count_in(p.name)}
               for i, (p, w) in enumerate(zip(placements, [None] * (len(placements) - len(items)) + items))]
-    return {"blocks": blocks, "cuts": cuts, "beats": placements[-1].dst_end if placements else 0.0}
+    # what the stems actually play, with the pre-fades and bleeds worked out, for listening in the browser
+    def play(ps):
+        return [{"s0": r.src_start, "s1": r.src_end, "d0": r.dst_start, "d1": r.dst_end, "fin": r.fade_in, "fout": r.fade}
+                for r in si.prefaded(si.audio_regions(ps))]
+    regions = {"stems": play(placements), "vocal": play([p for p in placements if p.lyric_src != -1])}
+    return {"blocks": blocks, "cuts": cuts, "beats": placements[-1].dst_end if placements else 0.0, "regions": regions}
 
 
 def song_payload(song: si.Song, write: bool = True) -> dict:
@@ -1181,6 +1189,17 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .ablock .afade{position:absolute;right:0;top:0;bottom:0;pointer-events:none;background:linear-gradient(to bottom left,transparent 49%,rgba(0,0,0,.45) 51%)}
 .ablock .afadein{position:absolute;left:0;top:0;bottom:0;pointer-events:none;background:linear-gradient(to bottom right,transparent 49%,rgba(0,0,0,.45) 51%)}
 .ablock .afadein.pre{border-left:2px dotted rgba(255,255,255,.8)}
+.ablock.hasbleed{overflow:visible}
+.ablock .ableed{position:absolute;z-index:5;top:-2px;bottom:-2px;pointer-events:none;border-radius:7px;opacity:.95}
+.ablock .ableed.l{right:100%;background:linear-gradient(to left,var(--c) 0%,transparent 100%)}
+.ablock .ableed.r{left:100%;background:linear-gradient(to right,var(--c) 0%,transparent 100%)}
+.ablock .bleedarrow{position:absolute;top:50%;transform:translateY(-50%);pointer-events:auto;cursor:ew-resize;font-size:12px;color:#fff;text-shadow:0 0 3px #000;padding:0 2px}
+.ablock .ableed.l .bleedarrow{left:-2px}.ablock .ableed.r .bleedarrow{right:-2px}
+.ablock .bleedgrip{position:absolute;top:50%;transform:translateY(-50%);cursor:ew-resize;font-size:11px;color:#fff;opacity:.75;padding:0 1px;z-index:3}
+.ablock .bleedgrip:hover{opacity:1}.ablock .bleedgrip.l{left:1px}.ablock .bleedgrip.r{right:10px}
+.seg.bleed .bleedv{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;padding:0 8px;min-width:84px;text-align:center}
+.seg.bleed .bleedv b{font-weight:600;opacity:.75}.seg.bleed .bleedv small{font-size:10.5px;color:var(--accent,#F2A541)}.seg.bleed .bleedv.on b{opacity:1}
+.ablock>span:not(.bleedgrip),.ablock>small{position:relative;z-index:6}
 .ablock small.aplays{opacity:1;font-weight:600}.ablock small.gwarn{opacity:1;font-weight:700;color:#ffd27a}
 .arrtools label.gwarn{color:#ffd27a}
 .arrright{margin-left:auto;display:inline-flex;gap:8px}
@@ -2628,7 +2647,7 @@ let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs
 let ap=null, apP=0, apBusy=false, apSel=0;
 const bn=x=>typeof x==="string"?x:x.name;
 const asObj=x=>typeof x==="string"?{name:x}:{...x};
-function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.cue!=null)r.cue=o.cue;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
+function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.cue!=null)r.cue=o.cue;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
 const selList=()=>[...bsel].sort((x,y)=>x-y);
 function setSel(list){bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
@@ -2707,6 +2726,17 @@ function setCue(v){const a=curArr();const i=selList()[0];if(i==null)return;const
  if(v==null)delete o.cue;else o.cue=v;a.sequence[i]=tidyBlock(o);markArr()}
 function setFadeKey(k,v){const a=curArr();const i=selList()[0];if(i==null)return;const o=asObj(a.sequence[i]);
  if(v)o[k]=v;else delete o[k];a.sequence[i]=tidyBlock(o);markArr()}
+// a fade chosen before the choices were trimmed stays shown (lit) until it's turned off
+const keepOld=(opts,v)=>v==null||opts.some(o=>o[0]===v)?opts:[...opts,[v,fadeText(v)]];
+// crossfade ("bleed"): quarter bars into the part before (−, the stems start early, fading in) or after (+, they ring on, fading out)
+const qBars=v=>{const a=Math.abs(v)/4,w=Math.floor(a),f=["","¼","½","¾"][Math.round((a-w)*4)];return (w||"")+f+(a>1?" bars":" bar")};
+function setBleed(i,v){const a=curArr();const o=asObj(a.sequence[i]);v=Math.max(-64,Math.min(64,v));if(v)o.bleed=v;else delete o.bleed;a.sequence[i]=tidyBlock(o);markArr()}
+function bleedCtl(a,i){const v=asObj(a.sequence[i]).bleed||0;
+ return $("span",{class:"lbl fadeset",title:"Run this part's stems into the part next to it, a quarter bar at a time, fading. ◀ starts it early over the end of the part before; ▶ lets it ring on over the start of the next. It replaces that stretch of the other part (one track can't play both). Click and Guide don't change."},
+  $("span",{class:"seg bleed"},$("button",{title:"A quarter bar more to the left",onclick:()=>setBleed(i,v-1)},"◀"),
+   $("span",{class:"bleedv"+(v?" on":"")},$("b",{text:"Crossfade"}),v?$("small",{text:v<0?qBars(v)+" before":qBars(v)+" after"}):null),
+   $("button",{title:"A quarter bar more to the right",onclick:()=>setBleed(i,v+1)},"▶"),
+   v?$("button",{title:"No crossfade",onclick:()=>setBleed(i,0)},"✕"):null))}
 const fadeText=f=>f==="all"?"the whole part":f==="pre"?"a bar before it (pre-fade)":f+(f===1?" bar":" bars");
 function setLabel(t){const a=curArr();const i=selList()[0];t=t.trim();if(i==null||!t)return;const o=asObj(a.sequence[i]);
  if(o.audio==null&&srcOf(i)!=null)o.audio=srcOf(i);o.name=t;a.sequence[i]=tidyBlock(o);markArr()}
@@ -2724,24 +2754,40 @@ function rzStart(e,i,el){e.preventDefault();e.stopPropagation();const a=curArr()
   else{if(act.trim==null||act.trim>=full)delete o.bars;else o.bars=act.trim;a.sequence[i]=tidyBlock(o);setSel([i])}
   markArr()};
  window.addEventListener("mousemove",mv);window.addEventListener("mouseup",up)}
+// drag a crossfade arrow: a quarter bar at a time, measured on this part's own width
+function bleedDrag(e,i,el,nbars){e.preventDefault();e.stopPropagation();const a=curArr();if(isRO(a))return;el.draggable=false;
+ const x0=e.clientX,per=el.getBoundingClientRect().width/Math.max(0.25,nbars)/4,v0=asObj(a.sequence[i]).bleed||0;let v=v0;
+ const hint=$("div",{class:"rzhint"});document.body.append(hint);
+ const mv=ev=>{v=Math.max(-64,Math.min(64,v0+Math.round((ev.clientX-x0)/per)));hint.textContent=v?"crossfade "+qBars(v)+(v<0?" into the part before":" into the next part"):"no crossfade";
+  hint.style.left=ev.clientX+12+"px";hint.style.top=ev.clientY+12+"px"};
+ const up=()=>{window.removeEventListener("mousemove",mv);window.removeEventListener("mouseup",up);hint.remove();el.draggable=true;if(v!==v0)setBleed(i,v)};
+ window.addEventListener("mousemove",mv);window.addEventListener("mouseup",up)}
 function fmtTime(beats){const s=Math.round(beats*60/S.bpm);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
 // ---- playing the arrangement ----
 function apTime(){return ap?ap.p0+(AC.currentTime-ap.at)*S.bpm/60:apP}
 function apStop(reset){if(ap){const L=arrLayout;apP=Math.min(apTime(),L&&L.beats?L.beats:0);ap.srcs.forEach(x=>{try{x.stop()}catch(e){}});ap=null}if(reset)apP=0;apPaint()}
 // runs of the song played straight on; the Guide switches a bar early at every cut
 function apRegions(L,kind){const n=S.numerator||4,out=[];
+ if((kind===""||kind==="vocal")&&L.regions)return L.regions[kind===""?"stems":"vocal"].map(r=>({s0:r.s0,s1:r.s1,d0:r.d0,d1:r.d1,fin:r.fin||0,fout:r.fout||0}));
  L.blocks.forEach(b=>{if(kind==="vocal"&&b.no_lyrics)return;if(kind==="guide"&&b.guide_off)return;let s0=b.src_start,s1=b.src_end;
   if(kind==="guide"&&b.guide){s0=b.guide[0];s1=s0+Math.min(b.src_end-b.src_start,b.guide[1]-b.guide[0])}
   const l=out[out.length-1];
   if(l&&Math.abs(l.s1-s0)<1e-6&&Math.abs(l.d1-b.start)<1e-6){l.s1=s1;l.d1=b.start+(s1-s0)}else out.push({s0,s1,d0:b.start,d1:b.start+(s1-s0)})});
  if(kind==="guide"){for(let k=1;k<out.length;k++){const p=out[k-1],c=out[k],lead=Math.min(n,c.s0,p.s1-p.s0);p.s1-=lead;p.d1-=lead;c.s0-=lead;c.d0-=lead}}
  return out}
-// the files the arrangement plays (the reference mix if there is one, else the stems) and where each starts
-function apFiles(sep){const rc=refChoice();let files=defaultStems();
- if(sep){const st=S.stems.filter(x=>!x.reference).map(x=>x.file);if(st.length)files=st}     // vocals can only be left out of the separate stems
- let offs=files.map(f=>f.startsWith("ref:")?refEff():0);const g=guideStem();
- if(files.some(f=>f.startsWith("ref:"))&&g&&!files.includes(g.file)){files=[...files,g.file];offs=[...offs,0]}
+// what the arrangement plays: the stems with or without Click and Guide, or the reference (with the Guide)
+const AP_MIX=[["cgt","Click + Guide + Tracks"],["gt","Guide + Tracks"],["t","Tracks"],["ref","Reference"]];
+let apMix=(()=>{try{const v=localStorage.getItem("bw.apmix");return AP_MIX.some(x=>x[0]===v)?v:"cgt"}catch(e){return "cgt"}})();
+const isClick=st=>st&&/click/i.test(st.name);
+function hasRefMix(){return S.stems.some(x=>x.reference)}
+function apFiles(sep){const g=guideStem(),mix=apMix==="ref"&&!hasRefMix()?"cgt":apMix;let files;
+ if(mix==="ref"){files=defaultStems();
+  if(sep){const st=S.stems.filter(x=>!x.reference).map(x=>x.file);if(st.length)files=st}}  // vocals can only be left out of the separate stems
+ else files=S.stems.filter(x=>!x.reference&&(mix==="cgt"||!isClick(x))&&(mix!=="t"||!(g&&x.file===g.file))).map(x=>x.file);
+ if(mix==="ref"&&files.some(f=>f.startsWith("ref:"))&&g&&!files.includes(g.file))files=[...files,g.file];
+ const offs=files.map(f=>f.startsWith("ref:")?refEff():0);
  return {files,offs,g}}
+function setApMix(v){apMix=v;try{localStorage.setItem("bw.apmix",v)}catch(e){}if(ap){apStop();apPlay()}}
 // load them, saying which one is loading ("Keys · 2 of 9")
 async function loadBufs(files,show){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();const bufs=[];
  for(const [k,f] of files.entries()){if(!soloBuf[f])show(stemName(f)+(files.length>1?" · "+(k+1)+" of "+files.length:""));bufs.push(await getBuf(f))}
@@ -2753,9 +2799,16 @@ async function apPlay(){const L=arrBlocks();if(!L||!L.beats)return;if(ap){apStop
   if(AC.state==="suspended")AC.resume();
   if(apP>=L.beats-0.01)apP=0;
   const spb=60/S.bpm,at=AC.currentTime+0.05,P=apP,srcs=[];
-  files.forEach((f,k)=>{const st=S.stems.find(x=>x.file===f);apRegions(L,g&&f===g.file?"guide":st&&st.vocal?"vocal":"").forEach(r=>{const from=Math.max(r.d0,P);if(r.d1<=from)return;
+  files.forEach((f,k)=>{const st=S.stems.find(x=>x.file===f);apRegions(L,g&&f===g.file?"guide":isClick(st)?"click":st&&st.vocal?"vocal":"").forEach(r=>{const from=Math.max(r.d0,P);if(r.d1<=from)return;
    let when=at+(from-P)*spb,off=(r.s0+(from-r.d0))*spb+offs[k],dur=(r.d1-from)*spb;if(off<0){when-=off;dur+=off;off=0}if(dur<=0)return;
-   const x=AC.createBufferSource();x.buffer=bufs[k];x.connect(AC.destination);x.start(when,off,dur);srcs.push(x)})});
+   const x=AC.createBufferSource();x.buffer=bufs[k];
+   if(r.fin||r.fout){const gn=AC.createGain(),t0=at+(r.d0-P)*spb,t1=at+(r.d1-P)*spb,lvl=t=>{let v=1;   // fades as they'll be built
+     if(r.fin)v=Math.min(v,Math.max(0,(t-t0)/(r.fin*spb)));if(r.fout)v=Math.min(v,Math.max(0,(t1-t)/(r.fout*spb)));return v};
+    gn.gain.setValueAtTime(lvl(when),when);
+    if(r.fin&&t0+r.fin*spb>when)gn.gain.linearRampToValueAtTime(1,t0+r.fin*spb);
+    if(r.fout){const fs=Math.max(when,t1-r.fout*spb);gn.gain.setValueAtTime(lvl(fs),fs);gn.gain.linearRampToValueAtTime(0,t1)}
+    x.connect(gn);gn.connect(AC.destination)}else x.connect(AC.destination);
+   x.start(when,off,dur);srcs.push(x)})});
   ap={srcs,at,p0:P};apSel=arrSel}catch(e){const st=document.getElementById("status");if(st)st.textContent="Can't play: "+e.message}
  apBusy=false;apLoad="";apPaint();apTick()}
 // hear one song section from the palette before adding it (the song as downloaded, that section only)
@@ -2825,6 +2878,8 @@ function drawArrange(m){arrInit();arrRelayout();
  if(L&&L.beats){const bar=$("div",{class:"abar",id:"abar",title:"Click to jump there",onclick:e=>{const r=bar.getBoundingClientRect();apSeek((e.clientX-r.left)/r.width*L.beats)}},
    ...L.blocks.map(b=>$("span",{style:`flex:${b.end-b.start} 1 0;background:${b.count_in?"#3a3f49":secColor(b.name)}`,title:b.name})),$("div",{class:"aph"}));
   main.append($("div",{class:"atrans"},$("button",{id:"applay",class:"primary",onclick:apPlay,title:"Play the arrangement, cut together as it will be built (Space)"},"▶ Play"),
+   $("select",{class:"aux",style:"width:auto",title:"What you hear. Fades, pre-fades and bleeds play as they'll be built",onchange:e=>setApMix(e.target.value)},
+    ...AP_MIX.map(([v,l])=>{const o=$("option",{value:v,text:l});if(v==="ref"&&!hasRefMix()){o.disabled=true;o.text=l+" (none yet)"}if(v===apMix)o.selected=true;return o})),
    $("span",{id:"aptime",class:"lbl"}),bar))}
  // what the selected blocks can do: right under the whole-song bar, above the arrangement (always there, so the
  // arrangement doesn't move when a part is selected)
@@ -2852,10 +2907,11 @@ function drawArrange(m){arrInit();arrRelayout();
        $("option",{value:"@",...(cur==="@"?{selected:""}:{}),text:"Default · "+(def||"Original")}),
        $("option",{value:"",...(cur===""?{selected:""}:{}),text:"Original"}),
        ...L.map(z=>$("option",{value:z.name,...(cur===z.name?{selected:""}:{}),text:z.name}))))})():null,
-   one?fades("Fade in","fadein",[[1,"1 bar"],[2,"2 bars"],["all","Whole"],["pre","Pre","Start a bar early with the song's audio before this section, fading in, so it's full on the downbeat (the part before loses its last bar)"]],
+   one?fades("Fade in","fadein",keepOld([[1,"1 bar"],["pre","Pre","Start a bar early with the song's audio before this section, fading in, so it's full on the downbeat (the part before loses its last bar)"]],asObj(a.sequence[l[0]]).fadein),
     "Fade the stems in at the start of this part (Click and Guide keep playing). Click a lit choice again to remove it."):null,
-   one?fades("Fade out","fade",[[1,"1 bar"],[2,"2 bars"],["all","Whole"]],
+   one?fades("Fade out","fade",keepOld([[1,"1 bar"]],asObj(a.sequence[l[0]]).fade),
     "Fade the stems out at the end of this part (Click and Guide keep playing). A faded last part ends silent, without its ring-out. Click a lit choice again to remove it."):null,
+   one?bleedCtl(a,l[0]):null,
    $("span",{class:"arrright"},
     $("button",{title:"Copy after the selection (⌥-drag copies anywhere)",onclick:()=>seqMoveSel(l[l.length-1]+1,true)},"Copy"),
     $("button",{class:"del",onclick:seqRemoveSel},"Delete"))));
@@ -2875,7 +2931,7 @@ function drawArrange(m){arrInit();arrRelayout();
  a.sequence.forEach((item,i)=>{const n=bn(item),o=asObj(item),b=body[i],prev=i?body[i-1]:ci;const cut=b&&prev&&Math.abs(prev.src_end-b.src_start)>1e-6;
   const srcSec=b&&b.index!=null?S.sections.find(s=>s.index===b.index):null;
   const from=b?"bar "+(b.src_start/N+1):"";
-  const el=$("div",{class:"ablock"+(bsel.has(i)?" sel":"")+(cut?" cut":"")+(ro&&!made?" ro":""),...(ro&&!made?{}:{draggable:"true"}),"data-i":i,style:`background:${secColor(n)}`,
+  const el=$("div",{class:"ablock"+(o.bleed?" hasbleed":"")+(bsel.has(i)?" sel":"")+(cut?" cut":"")+(ro&&!made?" ro":""),...(ro&&!made?{}:{draggable:"true"}),"data-i":i,style:`background:${secColor(n)}`,
    title:(b?`${n} · ${bars(i)} bars, from bar ${b.src_start/N+1} of the song`+(o.audio!=null&&srcSec?` (the audio of ${srcSec.name})`:""):n)+(o.lyrics===-1?" · no lyrics":"")+(o.fadein?" · the stems fade in over "+fadeText(o.fadein):"")+(o.fade?" · the stems fade out over "+fadeText(o.fade):"")+(cut?` · cut (jumps from bar ${prev.src_end/N+1} to bar ${b.src_start/N+1})`:"")+(ro?"":"\nClick to select · ⌘-click adds · ⇧-click a range\nDrag to move · ⌥-drag to copy · Delete to remove"),
    onclick:e=>{e.stopPropagation();if(b&&!ap&&!apBusy)apSeek(b.start);       // stopped: the playhead goes to the part clicked (playing: it plays on)
     if(made){if(madeBusy)return;setSel(bsel.size===1&&bsel.has(i)?[]:[i]);draw();return}if(ro)return;
@@ -2895,6 +2951,10 @@ function drawArrange(m){arrInit();arrRelayout();
     b&&o.cue!=null?$("small",{class:"aplays",text:b.guide_off?"Guide: none":"Guide: "+b.guide_says}):null,
    o.fadein?$("div",{class:"afadein"+(o.fadein==="pre"?" pre":""),style:"width:"+(o.fadein==="pre"?12:Math.min(100,o.fadein==="all"?100:o.fadein/Math.max(1,bars(i))*100))+"%"}):null,
    o.fade?$("div",{class:"afade",style:"width:"+Math.min(100,o.fade==="all"?100:o.fade/Math.max(1,bars(i))*100)+"%"}):null,
+   o.bleed?$("div",{class:"ableed "+(o.bleed<0?"l":"r"),style:"width:"+(Math.abs(o.bleed)/4/Math.max(0.25,bars(i))*100)+"%;--c:"+secColor(n),title:"Crossfades "+qBars(o.bleed)+(o.bleed<0?" into the part before":" into the next part")+(ro?"":" · drag the arrow to change it")},
+    $("span",{class:"bleedarrow",text:o.bleed<0?"◀":"▶",onmousedown:ro?null:e=>bleedDrag(e,i,el,bars(i))})):null,
+   ...(!ro&&bsel.size===1&&bsel.has(i)&&!o.bleed?[$("span",{class:"bleedgrip l",title:"Drag left to crossfade into the part before",onmousedown:e=>bleedDrag(e,i,el,bars(i))},"◀"),
+    $("span",{class:"bleedgrip r",title:"Drag right to crossfade into the next part",onmousedown:e=>bleedDrag(e,i,el,bars(i))},"▶")]:[]),
    ...(made&&S.made.sections.length>1?[$("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();madeDel(i)}},"×")]:[]),
    ...(ro?[]:[$("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();setSel([i]);seqRemoveSel()}},"×"),
     $("div",{class:"rz",title:"Drag left to cut it in half, right to repeat it",onmousedown:e=>rzStart(e,i,el)})]));
