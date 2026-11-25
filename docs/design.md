@@ -1,6 +1,6 @@
 # Design notes
 
-Decisions made while designing Bridgeworks. Screen mockups:
+Decisions made while designing Bridgework. Screen mockups:
 https://claude.ai/artifact/4vgAS91GRf1za8ZKGukmdf
 
 ## The app
@@ -30,8 +30,8 @@ in this arrangement").
 
 ## Stems & routing
 
-- MultiTracks downloads stay untouched. Everything Bridgeworks writes goes in
-  a `Bridgeworks` folder inside the song folder.
+- MultiTracks downloads stay untouched. Everything Bridgework writes goes in
+  a `Bridgework` folder inside the song folder.
 - Every stem keeps its own track. Stems reach the auxes through **sends** to
   return tracks; aux returns go to interface outputs.
 - Stem → aux by name rules (Settings → Auxes & stem rules). Live instruments
@@ -40,7 +40,7 @@ in this arrangement").
   rhythm; lead or pads).
 - Waveform per stem with play / scrub / solo to check routing by ear.
   (Built: song editor → Stems & routing. Routing changes are saved with the
-  song in `Bridgeworks/song.json` and used by every build; Save & build makes
+  song in `Bridgework/song.json` and used by every build; Save & build makes
   the straight-through song set.)
 - **Reference track**: optional .wav/.aif/.mp3, auto-synced to the stems
   (offset, or warp if it's a different version), with nudge. (Built: pick a
@@ -76,7 +76,7 @@ in this arrangement").
   .pro file, or a text file (headings like VERSE 1, [Chorus], Bridge:; blank
   lines mark 2-line slides),
   or typed.
-- **Song lyrics** live in `<song>/Bridgeworks/lyrics.json`: every cue is
+- **Song lyrics** live in `<song>/Bridgework/lyrics.json`: every cue is
   stored against the section it's sung in, with its offset from that section's
   downbeat (negative = pickup). Any arrangement or service lays each section's
   cues wherever that section lands. Versions: "1 Line", "2 Line", or a single
@@ -138,7 +138,7 @@ in this arrangement").
   Delete in its header.
 - **Tap timing** (in the lyric editor): plays chosen stems
   (every stem plus the song's reference recording by default — the reference is any audio file in
-  the song folder or Bridgeworks/Reference, with an offset in seconds —
+  the song folder or Bridgework/Reference, with an offset in seconds —
   otherwise Guide, BGVS, Choir, Piano) in the browser; Space marks the next
   1-line slide (or a blank for a lyric-less section longer than a bar),
   Backspace undoes, Return plays/pauses, **Record sections** records one lyric section at a time: a two-bar
@@ -206,7 +206,7 @@ Details:
   previous build is copied to `History/<time>/` first), `service.json` (our state and the
   Planning Center plan id), `history.jsonl` and `ProPresenter/`. Audio stays in the Library,
   referenced relative to the set. Template and Samples live in `Tracks/Config/`
-  (`bridgeworks migrate-layout` or Settings moves an older folder there).
+  (`bridgework migrate-layout` or Settings moves an older folder there).
 - **Flow** – songs with no Planning Center header between them roll straight
   through (1-bar gap). A header between songs, or a non-song item, ends the run
   with a STOP. Each non-song item gets a `[nosong]` locator, 4 bars and a STOP.
@@ -271,7 +271,7 @@ notes, library and template.
 ## Planning Center
 
 - Sign-in: a Personal Access Token (app id + secret) saved in the macOS
-  Keychain; Settings has Sign in / Sign out. If Bridgeworks is ever shared
+  Keychain; Settings has Sign in / Sign out. If Bridgework is ever shared
   with other churches, switch to Planning Center OAuth (one login per church).
 - The token acts as the person who made it: it sees what they can see.
 - Read: service types, plans, items (songs with arrangement, key, BPM, section

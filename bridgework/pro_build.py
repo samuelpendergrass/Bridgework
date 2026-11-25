@@ -397,7 +397,7 @@ def imported_name(song: si.Song) -> str:
 
 def export_song(song: si.Song, library: Path, sequences: Sequence[Tuple[str, Sequence[str]]] = (),
                 select: str = "", extra=()) -> Tuple[Path, List[str]]:
-    """Write <song>/Bridgeworks/<title>.pro: both versions, an arrangement named after
+    """Write <song>/Bridgework/<title>.pro: both versions, an arrangement named after
     the MultiTracks folder
     (the song in its own order) and one per (name, section order) given."""
     from . import arrange

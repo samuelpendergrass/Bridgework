@@ -11,7 +11,7 @@ The template (Config/Template/Template.als) holds them, the way they were set up
   Pad Group (group)
     Pad Clouds, Pad Warm ...  instruments; one held note on the key's root (the instrument fades itself)
 
-A service build keeps those groups where they are and fills them: Bridgeworks makes the LTC and
+A service build keeps those groups where they are and fills them: Bridgework makes the LTC and
 tone audio (cached in Config/Production), places the countdown files chosen for each video
 track, and writes one note per transition pad. Video tracks come from Settings (so there can be
 any number of them); the template's first video track is the model for each.
@@ -432,12 +432,12 @@ def clean_clock(raw) -> Optional[int]:
 
 def trigger_tracks(settings: dict, tinfo: dict) -> List[dict]:
     """The trigger enables for every service: Settings' list ({name, out, file}: file in
-    Config/Production, "" = the tone Bridgeworks makes), else the template's."""
+    Config/Production, "" = the tone Bridgework makes), else the template's."""
     return _track_list(settings.get("trigger_tracks"), tinfo["triggers"])
 
 
 def ltc_track(settings: dict, tinfo: dict) -> dict:
-    """{out, file}: out "" = the template's; file "" = LTC made by Bridgeworks, else a file in
+    """{out, file}: out "" = the template's; file "" = LTC made by Bridgework, else a file in
     Config/Production played as it is (one timecode, no hourly restarts)."""
     got = settings.get("ltc") if isinstance(settings.get("ltc"), dict) else {}
     return {"out": str(got.get("out") or "").strip(), "file": str(got.get("file") or "").strip()}
@@ -626,7 +626,7 @@ class Plan:
 
 
 def chosen(override: dict, name: str, default: str) -> str:
-    """A service's file for a track: its own choice ("" = none / made by Bridgeworks), else the default."""
+    """A service's file for a track: its own choice ("" = none / made by Bridgework), else the default."""
     return str(override[name] or "") if isinstance(override, dict) and name in override else default
 
 

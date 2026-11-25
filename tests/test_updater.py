@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from bridgeworks import updater
+from bridgework import updater
 
 
 def test_versions_compare_numerically():
@@ -18,8 +18,8 @@ def test_versions_compare_numerically():
 
 
 def test_asset_name_per_mac_type():
-    assert updater.asset_name("v0.2.0", "arm64") == "Bridgeworks-0.2.0-arm64.zip"
-    assert updater.asset_name("0.2", "x86_64") == "Bridgeworks-0.2.0-x86_64.zip"
+    assert updater.asset_name("v0.2.0", "arm64") == "Bridgework-0.2.0-arm64.zip"
+    assert updater.asset_name("0.2", "x86_64") == "Bridgework-0.2.0-x86_64.zip"
 
 
 class _Resp(io.BytesIO):
@@ -169,7 +169,7 @@ def test_hidden_repo_still_reports_the_token_problem():
 
 
 def test_unpack_finds_the_app_under_an_earlier_name(tmp_path: Path, monkeypatch):
-    from bridgeworks import updater
+    from bridgework import updater
     for old in ("StemBridge.app", "Tracks Builder.app"):
         into = tmp_path / old.split(".")[0].replace(" ", "")
         (into / old / "Contents" / "MacOS").mkdir(parents=True)

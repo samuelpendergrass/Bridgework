@@ -16,7 +16,7 @@ Built in this order so each step is useful on its own.
 - [x] Copy MultiTracks stems into the template; set aux sends from name rules.
 - [x] Generate the AbleSet Sections track (Count In rule, one-bar shift).
 - [x] Remove locators, set tempo, add empty lyrics tracks.
-- [x] Keep the download untouched; write to `<song>/Bridgeworks/`.
+- [x] Keep the download untouched; write to `<song>/Bridgework/`.
 - [ ] **Open the first import in Live** and compare it with a hand-built song.
 
 ## 1b. Arrangements from Planning Center
@@ -95,7 +95,7 @@ two Macs change one file, it keeps both and the second becomes a conflict copy
 Before a second person edits:
 
 - [x] **Editing locks** for songs and services: opening a song in the Song editor
-      writes a lock file in its `Bridgeworks/` folder (person, Mac, time).
+      writes a lock file in its `Bridgework/` folder (person, Mac, time).
       Others see "Sam is editing this on Playback Mac (since 7:40)" and get a
       read-only view. The lock is refreshed every minute or so while open; one not
       refreshed for ~10 minutes counts as abandoned. A **Take over** button (with a

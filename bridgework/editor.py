@@ -1,9 +1,9 @@
 """The song editor, in the browser on this Mac.
 
-    python3 -m bridgeworks lyrics-editor "<song folder>"
+    python3 -m bridgework lyrics-editor "<song folder>"
 
 Opens http://127.0.0.1:<port>/ (only this Mac can reach it) for that one song.
-Lyrics belong to the song: they're saved in its Bridgeworks/lyrics.json and
+Lyrics belong to the song: they're saved in its Bridgework/lyrics.json and
 reused by every arrangement and service. The page can import them from the
 song's Planning Center arrangements (read only), map them to the song's
 sections, and split, merge, edit and add slides for the 1 Line and 2 Line
@@ -33,7 +33,7 @@ AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
 
 def references(folder: Path) -> list:
     """Reference recordings kept with the song: audio files in the song folder
-    itself or in Bridgeworks/Reference (never the MultiTracks stems)."""
+    itself or in Bridgework/Reference (never the MultiTracks stems)."""
     found = []
     for d in (folder, folder / si.OUTPUT_FOLDER / "Reference"):
         if d.is_dir():
@@ -43,7 +43,7 @@ def references(folder: Path) -> list:
 
 def peaks(path: Path, buckets: int = 400) -> list:
     """A waveform overview (0..1 per bucket) of a 16/24-bit WAV, cached next to
-    the song's other Bridgeworks files."""
+    the song's other Bridgework files."""
     import array
     import wave
     cache = path.parent.parent / si.OUTPUT_FOLDER / "peaks" / (path.name + ".json")
@@ -152,7 +152,7 @@ def config_for(song_folder: Path) -> Path:
 
 
 def save_reference(song_folder: Path, name: str, data: bytes) -> Path:
-    """Copy an uploaded recording into the song's Bridgeworks/Reference folder
+    """Copy an uploaded recording into the song's Bridgework/Reference folder
     (never over an existing file)."""
     base = re.sub(r"[^\w .()&'-]+", "_", Path(name).name).strip(" .") or "Reference"
     stem, suffix = Path(base).stem, Path(base).suffix.lower()
@@ -182,9 +182,9 @@ def _to_trash(f: Path) -> str:
 
 
 def convert_reference(song_folder: Path, rel: str) -> str:
-    """An MP3 or M4A reference as a WAV, so it can go in the Live set: written in Bridgeworks/Reference
+    """An MP3 or M4A reference as a WAV, so it can go in the Live set: written in Bridgework/Reference
     (macOS afconvert, else ffmpeg), and the song's reference switches to it with its alignment, name,
-    aux and key kept. A copy Bridgeworks made is moved to the Trash; a file you put in the song's
+    aux and key kept. A copy Bridgework made is moved to the Trash; a file you put in the song's
     folder yourself stays where it is."""
     import shutil
     import subprocess
@@ -229,13 +229,13 @@ def convert_reference(song_folder: Path, rel: str) -> str:
 
 
 def delete_reference(song_folder: Path, rel: str) -> str:
-    """Remove a reference recording Bridgeworks copied in (Bridgeworks/Reference
+    """Remove a reference recording Bridgework copied in (Bridgework/Reference
     only; files you put in the song's folder yourself are left alone). It goes to
     the Trash when there is one, so it can be put back."""
     folder = (Path(song_folder) / si.OUTPUT_FOLDER / "Reference").resolve()
     f = (Path(song_folder) / rel).resolve()
     if f.parent != folder or not f.is_file():
-        raise ValueError("Only references added here (in Bridgeworks/Reference) can be deleted. "
+        raise ValueError("Only references added here (in Bridgework/Reference) can be deleted. "
                          "Move other files out of the song's folder in Finder.")
     where = _to_trash(f)
     cur = si.load_settings(song_folder)
@@ -380,7 +380,7 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
     return {"title": song.title, "key": song.key, "bpm": song.bpm, "numerator": song.numerator, "meter": si.meter_label(song),
             "length": song.length, "sections": secs, "stems": stems, "auxes": si.AUXES,
             "settings": settings, "folder": Path(song.folder).name,
-            "made": __import__("bridgeworks.made", fromlist=["load"]).load(song.folder),
+            "made": __import__("bridgework.made", fromlist=["load"]).load(song.folder),
             "template": template.name if template.exists() else None,
             "reference_files": found if chosen not in found else [],
             "custom": ct.load(Path(song.folder)),
@@ -566,7 +566,7 @@ def make_handler(song_folder: Path):
                             seen[sid] = revisions(song_folder)
                     payload["editing"] = None if not locks.other(sid) else shared.holder(locks.other(sid))
                     payload["newer"] = ("This song's " + " and ".join(newer) + " were saved by a newer version of "
-                                        "Bridgeworks, so this Mac can show them but won't change them. Update this "
+                                        "Bridgework, so this Mac can show them but won't change them. Update this "
                                         "Mac (Settings > About & updates).") if newer else ""
                     return self._send(200, payload)
                 if path == "/api/link/options":
@@ -793,7 +793,7 @@ def make_handler(song_folder: Path):
                                              show_stems=False, bpm=a.get("bpm"))
                     except arrange.SectionNotFound as e:
                         return self._send(400, {"error": str(e)})
-                    return self._send(200, {"message": f"Built {out.name} in Bridgeworks.", "log": log.getvalue()})
+                    return self._send(200, {"message": f"Built {out.name} in Bridgework.", "log": log.getvalue()})
                 if path == "/api/build":
                     from .cli import build_song
                     template = template_for(song_folder)
@@ -806,14 +806,14 @@ def make_handler(song_folder: Path):
                     log = io.StringIO()
                     with contextlib.redirect_stdout(log):
                         out = build_song(song_folder, template, show_stems=False)
-                    return self._send(200, {"message": f"Built {out.name} in Bridgeworks.", "log": log.getvalue()})
+                    return self._send(200, {"message": f"Built {out.name} in Bridgework.", "log": log.getvalue()})
                 if path == "/api/export":
                     from . import pro_build
                     # the .pro mirrors the Arrangements tab: the song as imported, then each saved arrangement
                     seqs = [(a["name"], a["sequence"]) for a in (si.load_settings(song_folder).get("arrangements") or [])
                             if a.get("sequence")]
                     out, notes = pro_build.export_song(s, song_folder.parent, seqs)
-                    msg = f"Saved {out.name} in Bridgeworks with arrangements: {song_folder.name}" + \
+                    msg = f"Saved {out.name} in Bridgework with arrangements: {song_folder.name}" + \
                           "".join(f", {n}" for n, _ in seqs) + " (each as 1L and 2L)."
                     if notes:
                         msg += " Skipped: " + "; ".join(notes)
@@ -883,7 +883,7 @@ def page() -> str:
 
 
 PAGE = r"""<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Bridgeworks · Lyrics</title>
+<html lang="en"><head><meta charset="utf-8"><title>Bridgework · Lyrics</title>
 <style>
 :root{--bg:#121417;--panel:#1b1e22;--panel2:#22262b;--line:#2d3238;--text:#ecebe7;--dim:#8b9097;--accent:#e0a84f}
 *{box-sizing:border-box}.embed .crumb{display:none}.embed main{padding-top:10px}.embed header{top:-10px;padding:10px 0 0;margin-bottom:14px;border-bottom:1px solid var(--line);flex-wrap:wrap}.embed .band{top:43px}.embed .rrow.rhead{top:43px}.embed header .tabs{margin:0;border-bottom:0;align-self:flex-end}.embed header .tabs span{padding:10px 12px 12px}.howto{margin:4px 0 14px}.howto summary{cursor:pointer;color:var(--dim);font-size:12px;width:max-content}.howto summary:hover{color:var(--text)}.howto .hint{margin:8px 0 4px}body{margin:0;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;background:var(--bg);color:var(--text);display:flex;height:100vh}
@@ -1122,7 +1122,7 @@ function clipPanel(){const ta=$("textarea",{id:"cliptext",class:"cliptext",rows:
  return $("div",{class:"pcpanel"},$("div",{class:"shead"},$("b",{text:"Import lyrics from the clipboard"}),$("small",{text:"headings like VERSE 1, [Chorus] or Bridge: start a section; a blank line inside a section splits 2-line slides"}),
    $("button",{style:"margin-left:auto",onclick:()=>{CLIP=null;draw()}},"Close")),
   ta,$("div",{class:"arr"},$("div",{},$("small",{id:"clipn",text:CLIP.msg})),
-   $("button",{onclick:async()=>{try{const t=await navigator.clipboard.readText();ta.value=CLIP.text=t;CLIP.msg=t.trim()?"Filled from your clipboard.":"The clipboard is empty.";document.getElementById("clipn").textContent=CLIP.msg}catch(e){document.getElementById("clipn").textContent="The browser won't let Bridgeworks read the clipboard. Paste into the box with ⌘V.";ta.focus()}}},"Paste from clipboard"),
+   $("button",{onclick:async()=>{try{const t=await navigator.clipboard.readText();ta.value=CLIP.text=t;CLIP.msg=t.trim()?"Filled from your clipboard.":"The clipboard is empty.";document.getElementById("clipn").textContent=CLIP.msg}catch(e){document.getElementById("clipn").textContent="The browser won't let Bridgework read the clipboard. Paste into the box with ⌘V.";ta.focus()}}},"Paste from clipboard"),
    $("button",{class:"primary",onclick:async()=>{if(!CLIP.text.trim()){document.getElementById("clipn").textContent="Nothing to import yet.";return}
      if(S.text&&!confirm("Replace this song's lyrics with the pasted ones? Your edits will be lost."))return;
      const r=await fetch("api/import/text",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"clipboard",text:CLIP.text})});const j=await r.json();
@@ -1278,14 +1278,14 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
  const tabs=$("div",{class:"tabs"},...[["stems","Stems & routing"],["lyrics","Lyrics"],["custom","Custom tracks"],["arrange","Arrangements"]].map(([k,l])=>
   $("span",{class:tab===k?"on":"",onclick:()=>{if(k===tab)return;stop();stopSolo();solo=null;if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}},l)));
  m.append($("header",{},emb?tabs:$("h2",{text:S.title}),emb?$("span",{style:"flex:1"}):"",
-  lyr?importMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Bridgeworks folder"},"Export to ProPresenter"):"",
+  lyr?importMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Bridgework folder"},"Export to ProPresenter"):"",
   tab==="arrange"?$("button",{title:"Undo (⌘Z)",onclick:arrUndo,...(arrPos<=0?{disabled:""}:{})},"↶"):"",
   tab==="arrange"?$("button",{title:"Redo (⇧⌘Z)",onclick:arrRedo,...(arrPos>=arrHist.length-1?{disabled:""}:{})},"↷"):"",
   lyr&&S.text?$("button",{id:"undobtn",title:"Undo (⌘Z)",onclick:undo,...(hpos<=0?{disabled:""}:{})},"↶"):"",
   lyr&&S.text?$("button",{id:"redobtn",title:"Redo (⇧⌘Z)",onclick:redo,...(hpos>=hist.length-1?{disabled:""}:{})},"↷"):"",
   $("span",{class:"status",id:"status",text:(tab==="arrange"?arrDirty:(dirty||settingsDirty))?"Unsaved changes":""}),
   $("button",{onclick:saveAll,title:"Save everything in this song (⌘S)"},"Save"),
-  $("button",{class:"primary",...(canBuild()?{}:{disabled:""}),onclick:buildAll,title:canBuild()?"Save, then build the song and every arrangement into its Bridgeworks folder":buildWhy()},"Save & build"),
+  $("button",{class:"primary",...(canBuild()?{}:{disabled:""}),onclick:buildAll,title:canBuild()?"Save, then build the song and every arrangement into its Bridgework folder":buildWhy()},"Save & build"),
   songMenu()));
  if(!emb)m.append(tabs);
  m.append(songStrip())}
@@ -1399,7 +1399,7 @@ function beatsNow(){if(!playing)return posBeats;const t=playing.offset+(AC.curre
 // Every file gets a minute: one that's missing, unreadable or stuck (Google Drive still
 // fetching it) is skipped with a note, and playback goes on without it.
 const LOAD_TIMEOUT=60000;
-const stemName=f=>f.replace(/^ref:(Bridgeworks\/Reference\/)?/,"").replace(/^custom:/,"").split("/").pop().replace(/\.(wav|aiff?|mp3|m4a|flac)$/i,"");
+const stemName=f=>f.replace(/^ref:(Bridgework\/Reference\/)?/,"").replace(/^custom:/,"").split("/").pop().replace(/\.(wav|aiff?|mp3|m4a|flac)$/i,"");
 async function decode(f){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),LOAD_TIMEOUT);let x;
  try{const r=await fetch("audio?file="+encodeURIComponent(f),{signal:ac.signal});
   if(!r.ok){let m="";try{m=(await r.json()).error}catch(e){}throw new Error(r.status===404?"file not found":m||"error "+r.status)}
@@ -1929,7 +1929,7 @@ function offBars(){const o=refAt(0);return Math.round(o*S.bpm/60/(S.numerator||4
 function offText(){const b=offBars(),n=Math.abs(b),w=n+(n===1?" bar":" bars");return b>0?"Song starts "+w+" into your file":b<0?"Your file starts "+w+" into the song":"Song starts at the start of your file"}
 async function uploadRef(file){if(!file)return;const st=document.getElementById("status");
  if(!/\.(wav|aiff?|mp3|m4a)$/i.test(file.name)){alert(file.name+" isn't a .wav, .aif or .mp3 file");return}
- const old=refChoice().file;if(old&&!confirm(`Replace the reference with ${file.name}?\n\nA song has one reference track. `+(old.startsWith("Bridgeworks/Reference/")?`${old.split("/").pop()} goes to the Trash.`:`${old.split("/").pop()} stays in the song's folder but isn't used any more.`)))return;
+ const old=refChoice().file;if(old&&!confirm(`Replace the reference with ${file.name}?\n\nA song has one reference track. `+(old.startsWith("Bridgework/Reference/")?`${old.split("/").pop()} goes to the Trash.`:`${old.split("/").pop()} stays in the song's folder but isn't used any more.`)))return;
  if(old&&soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
  if(settingsDirty)await saveSettings();st.textContent="Copying "+file.name+" into the song's folder…";
  const r=await fetch("api/reference/upload?name="+encodeURIComponent(file.name),{method:"POST",body:file});const j=await r.json();
@@ -2017,12 +2017,12 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
  card.ondragover=e=>{e.preventDefault();card.classList.add("drop")};card.ondragleave=()=>card.classList.remove("drop");
  card.ondrop=e=>{e.preventDefault();card.classList.remove("drop");uploadRef(e.dataTransfer.files[0])};
  if(!has){const found=S.reference_files||[];
-  card.append($("div",{class:"lbl",style:"padding:14px",text:"No reference yet. Add the album or live recording you're matching; it's copied into Bridgeworks/Reference in the song's folder."}));
+  card.append($("div",{class:"lbl",style:"padding:14px",text:"No reference yet. Add the album or live recording you're matching; it's copied into Bridgework/Reference in the song's folder."}));
   if(found.length)card.append($("div",{class:"row",style:"padding:0 14px 14px"},$("span",{class:"lbl",text:"Or use a file already in the song's folder:"}),
    ...found.map(f=>$("button",{onclick:()=>useRef(f)},f.split("/").pop()))));
   return card}
  const left=$("div",{class:"refleft"}),right=$("div",{class:"refright"});
- const ours=rc.file.startsWith("Bridgeworks/Reference/");
+ const ours=rc.file.startsWith("Bridgework/Reference/");
  left.append($("div",{class:"row"},$("b",{class:"sname",text:rc.file.split("/").pop()}),$("span",{class:"lbl",id:"refinfo",text:"Loading…"}),
   ours?$("button",{class:"del",title:"Move this file to the Trash and stop using it",onclick:()=>deleteRef(rc.file)},"Delete"):
    $("button",{class:"del",title:"Stop using this file (it stays in the song's folder)",onclick:()=>useRef(null)},"Remove")));
@@ -2047,7 +2047,7 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
    $("label",{class:"lbl",text:"Key"}),$("div",{class:"row nowrap"},ksel,$("button",{onclick:()=>guessKey(true),title:"Listen to the file and pick its key"},"Detect"),$("span",{class:"lbl",id:"keyguess"})),
    $("span",{}),$("span",{class:"lbl",id:"keytext",text:keyText()}),
    $("label",{class:"lbl",text:"Live set"}),$("label",{class:"row nowrap"},cb,$("span",{text:"Add it to the song's set"})),
-   $("span",{}),can?$("span",{class:"lbl",text:"Lined up with the stems, in the Bridgeworks group"}):
+   $("span",{}),can?$("span",{class:"lbl",text:"Lined up with the stems, in the Bridgework group"}):
     $("div",{class:"row nowrap"},$("button",{id:"convertref",title:"Make a WAV copy of this file and use that, so it can go in the set",onclick:()=>convertRef(rc.file)},"Convert to WAV"),
      $("span",{class:"lbl",id:"convertmsg",text:"MP3 and M4A can't go in the set as they are"})))}
  card.append($("div",{class:"refbody"},left,right));if(has)card.append(alignPanel());return card}
@@ -2125,7 +2125,7 @@ function mixCell(n){if(!inMixes(n))return $("span",{class:"lbl",text:"—",title
   $("button",{class:"mixon"+(on?" on":""),title:on?"Plays in this mix. Click to mute it (the track stays in the set, muted).":"Muted in this mix. Click to turn it on.",onclick:()=>setMixTrack(n,{on:!on})},on?"On":"Off"),
   $("input",{class:"txt mixdb",type:"number",step:"0.5",min:"-60",max:"6",value:String(t.db||0),title:"Volume in this mix (dB; 0 = as downloaded)",
    onchange:e=>{const v=parseFloat(e.target.value);setMixTrack(n,{db:isNaN(v)?0:Math.max(-60,Math.min(6,Math.round(v*2)/2))})}}),$("span",{class:"lbl",text:"dB"}))}
-// ---- a song without tracks: its tempo, key and sections; Bridgeworks writes its click and guide ----
+// ---- a song without tracks: its tempo, key and sections; Bridgework writes its click and guide ----
 const KEYS_ALL=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B","Cm","C#m","Dm","Ebm","Em","Fm","F#m","Gm","G#m","Am","Bbm","Bm"];
 let madeMsg="",madeBusy=false,madeAdd=null;
 // A song without tracks: its sections are edited on the first arrangement. Each change is saved

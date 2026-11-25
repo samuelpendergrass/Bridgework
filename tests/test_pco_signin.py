@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from bridgeworks import app, layout, planning_center as pc
+from bridgework import app, layout, planning_center as pc
 
 
 class _Resp(io.BytesIO):

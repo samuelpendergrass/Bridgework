@@ -1,5 +1,5 @@
 [project]
-name = "bridgeworks"
+name = "bridgework"
 version = "0.1.0"
 description = "Organize stems, map lyrics, build sets."
 readme = "README.md"
@@ -10,17 +10,17 @@ dependencies = []
 test = ["pytest"]
 
 [project.scripts]
-bridgeworks = "bridgeworks.cli:main"
+bridgework = "bridgework.cli:main"
 
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["bridgeworks"]
+packages = ["bridgework"]
 
 [tool.setuptools.package-data]
-bridgeworks = ["skeletons/*.xml", "skeletons/live12/*.xml", "app_page.html"]
+bridgework = ["skeletons/*.xml", "skeletons/live12/*.xml", "app_page.html"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

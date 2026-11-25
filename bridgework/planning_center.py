@@ -1,18 +1,18 @@
 """Read service plans from Planning Center Services.
 
 Sign-in, first found wins:
-  1. Each person's own Planning Center account (OAuth 2). The church registers Bridgeworks
+  1. Each person's own Planning Center account (OAuth 2). The church registers Bridgework
      once as an OAuth application in Planning Center (Client ID and Secret, kept in the shared
      Config/settings.json); each person then signs in in their browser, and their access and
-     refresh tokens are kept in that Mac's Keychain (service "Bridgeworks Planning Center
+     refresh tokens are kept in that Mac's Keychain (service "Bridgework Planning Center
      sign-in"). Access tokens are refreshed by themselves.
   2. A Personal Access Token (an app id and a secret, HTTP Basic auth), the older way:
      environment variables PCO_APP_ID and PCO_SECRET, or the Keychain, service
-     "Bridgeworks Planning Center" (see `bridgeworks pc-login`).
+     "Bridgework Planning Center" (see `bridgework pc-login`).
 
 Tokens are never written to the repo, the library or the shared drive.
 
-READ ONLY: Bridgeworks never changes anything in Planning Center. This
+READ ONLY: Bridgework never changes anything in Planning Center. This
 client can only send GET requests to api.planningcenteronline.com; anything
 else is refused before it leaves the Mac (see _send). The one exception is
 signing in itself: a POST to the OAuth token address, which reads nothing
@@ -36,8 +36,8 @@ from dataclasses import dataclass, field
 from typing import Dict, Iterator, List, Optional, Tuple
 
 API = "https://api.planningcenteronline.com/services/v2"
-KEYCHAIN_SERVICE = "Bridgeworks Planning Center"
-KEYCHAIN_OAUTH = "Bridgeworks Planning Center sign-in"
+KEYCHAIN_SERVICE = "Bridgework Planning Center"
+KEYCHAIN_OAUTH = "Bridgework Planning Center sign-in"
 # names before the renames, newest first: an item saved under one is still found
 OLD_KEYCHAIN = {KEYCHAIN_SERVICE: ("StemBridge Planning Center", "Tracks Builder Planning Center"),
                 KEYCHAIN_OAUTH: ("StemBridge Planning Center sign-in", "Tracks Builder Planning Center sign-in")}
@@ -46,7 +46,7 @@ OAUTH_TOKEN = "https://api.planningcenteronline.com/oauth/token"
 SCOPE = "services"
 # the church's OAuth application: () -> (client_id, client_secret), set by the app from Config
 REGISTRATION = None
-USER_AGENT = "Bridgeworks (https://github.com/samuelpendergrass/StemBridge)"     # GitHub forwards the new repo name
+USER_AGENT = "Bridgework (https://github.com/samuelpendergrass/StemBridge)"     # GitHub forwards the new repo name
 
 
 class NotSignedIn(Exception):
@@ -86,7 +86,7 @@ def load_credentials() -> Tuple[str, str]:
                        if line.strip().startswith('"acct"')), None)
         if app_id and secret.stdout.strip():
             return app_id, secret.stdout.strip()
-    raise NotSignedIn("No Planning Center token. Run `python3 -m bridgeworks pc-login` "
+    raise NotSignedIn("No Planning Center token. Run `python3 -m bridgework pc-login` "
                       "or set PCO_APP_ID and PCO_SECRET.")
 
 
@@ -254,7 +254,7 @@ class Client:
     def _send(self, req: urllib.request.Request):
         # The one place requests leave the Mac: reads only, and only to Planning Center.
         if req.get_method() != "GET" or req.data is not None:
-            raise WriteRefused(f"refused {req.get_method()} {req.full_url}: Bridgeworks is read-only "
+            raise WriteRefused(f"refused {req.get_method()} {req.full_url}: Bridgework is read-only "
                                "in Planning Center")
         if urllib.parse.urlsplit(req.full_url).hostname != "api.planningcenteronline.com":
             raise WriteRefused(f"refused request to {req.full_url}: not Planning Center")
@@ -273,7 +273,7 @@ class Client:
             page = self.get(nxt)
 
 
-# --- the parts of a plan Bridgeworks uses ------------------------------------
+# --- the parts of a plan Bridgework uses ------------------------------------
 
 @dataclass
 class ServiceType:

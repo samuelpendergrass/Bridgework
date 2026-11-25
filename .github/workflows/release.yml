@@ -42,7 +42,7 @@ jobs:
       - name: Stamp the version from the tag
         run: |
           V="${VERSION#v}"
-          sed -i '' "s/^__version__ = .*/__version__ = \"$V\"/" bridgeworks/__init__.py
+          sed -i '' "s/^__version__ = .*/__version__ = \"$V\"/" bridgework/__init__.py
       - run: pip install pyinstaller
       - run: packaging/build_mac.sh
       - uses: actions/upload-artifact@v4

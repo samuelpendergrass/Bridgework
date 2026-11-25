@@ -1,4 +1,4 @@
-"""Bridgeworks: Organize stems, map lyrics, build sets.
+"""Bridgework: Organize stems, map lyrics, build sets.
 
 Builds Ableton Live playback sets from MultiTracks, ProPresenter and Planning Center."""
 

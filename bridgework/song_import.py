@@ -2,11 +2,11 @@
 
 The MultiTracks folder stays exactly as downloaded. We read its MultiTrack.als
 (stem list and section markers) and the stem .wav headers, and write a new set
-built from the template into a "Bridgeworks" folder inside the song folder:
+built from the template into a "Bridgework" folder inside the song folder:
 
     <song folder>/
         MultiTrack.als, MultiTracks/...      untouched
-        Bridgeworks/<Song>.als            new
+        Bridgework/<Song>.als            new
 
 Audio paths are relative to the song folder (the Live project), so the new set
 finds the stems the same way the sets in Backup/ do.
@@ -31,15 +31,15 @@ from . import shared
 from . import als
 
 SKELETONS = Path(__file__).parent / "skeletons"
-OUTPUT_FOLDER = "Bridgeworks"
-OLD_OUTPUT_FOLDER = "StemBridge"     # the app's name before Bridgeworks
+OUTPUT_FOLDER = "Bridgework"
+OLD_OUTPUT_FOLDER = "StemBridge"     # the app's name before Bridgework
 OLDER_OUTPUT_FOLDERS = (OLD_OUTPUT_FOLDER, "Tracks Builder")     # every earlier name, newest first
 
 
 def move_old_output(folder: Path) -> bool:
     """A song's folder from an earlier name of the app ("StemBridge", or "Tracks Builder" before
-    that) becomes its "Bridgeworks" folder, once. Left alone while someone has the song open, and
-    when both exist (an older copy of the app made a new one): then the Bridgeworks one is used."""
+    that) becomes its "Bridgework" folder, once. Left alone while someone has the song open, and
+    when both exist (an older copy of the app made a new one): then the Bridgework one is used."""
     folder = Path(folder)
     new = folder / OUTPUT_FOLDER
     if new.exists():
@@ -261,7 +261,7 @@ def main_set(folder: Path) -> Optional[str]:
 def is_song(folder: Path) -> bool:
     if main_set(folder) is not None:
         return True
-    from . import made                    # a song without a MultiTracks download (Bridgeworks/made.json)
+    from . import made                    # a song without a MultiTracks download (Bridgework/made.json)
     return made.is_made(folder)
 
 

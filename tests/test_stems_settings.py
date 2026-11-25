@@ -2,9 +2,9 @@ import re
 
 import pytest
 
-from bridgeworks import als, app
-from bridgeworks import song_import as si
-from bridgeworks import song_lyrics
+from bridgework import als, app
+from bridgework import song_import as si
+from bridgework import song_lyrics
 
 
 @pytest.fixture(autouse=True)

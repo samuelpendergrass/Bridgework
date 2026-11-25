@@ -1,4 +1,4 @@
-"""Command line entry point: `python -m bridgeworks <command> ...`"""
+"""Command line entry point: `python -m bridgework <command> ...`"""
 from __future__ import annotations
 
 import argparse
@@ -121,7 +121,7 @@ def _lyric_clips(song, placements, arrangement, out: Path, quiet: bool = False) 
             continue
         clips[want] = song_lyrics.cue_clips(placed, v.multiline, end)
         pro_out = out.with_name(f"{out.stem} ({v.name}).pro")
-        shared.write_bytes(pro_out, song_lyrics.presentation(song, v, placed, arrangement or "Bridgeworks", pro_out.stem).pro)
+        shared.write_bytes(pro_out, song_lyrics.presentation(song, v, placed, arrangement or "Bridgework", pro_out.stem).pro)
         warn = f"  (over {song_lyrics.VELOCITY_LIMIT} slides!)" if len(placed) > song_lyrics.VELOCITY_LIMIT else ""
         print_(f"lyrics {want}: {len(placed)} cues from {v.name}; wrote {pro_out.name}{warn}")
     if not versions:
@@ -656,7 +656,7 @@ def cmd_migrate_layout(args: argparse.Namespace) -> None:
 
 
 def main(argv=None) -> None:
-    p = argparse.ArgumentParser(prog="bridgeworks")
+    p = argparse.ArgumentParser(prog="bridgework")
     sub = p.add_subparsers(dest="command", required=True)
 
     s = sub.add_parser("slides", help="list a ProPresenter file's slides in arrangement order")
@@ -686,7 +686,7 @@ def main(argv=None) -> None:
     i.add_argument("--sequence", help='section order, e.g. "Intro / Verse 1 / Chorus / Bridge / Ending" '
                                       "(default: the song straight through)")
     i.add_argument("--arrangement", help="arrangement name, used in the file and group name")
-    i.add_argument("--out", help='output .als (default: "<folder>/Bridgeworks/<Song> [<Arrangement>].als")')
+    i.add_argument("--out", help='output .als (default: "<folder>/Bridgework/<Song> [<Arrangement>].als")')
     i.add_argument("--dry-run", action="store_true", help="show routing and sections without writing")
     i.add_argument("--overwrite", action="store_true")
     i.set_defaults(func=cmd_import_song)
@@ -744,7 +744,7 @@ def main(argv=None) -> None:
     q.add_argument("--dry-run", action="store_true", help="only list what would move")
     q.set_defaults(func=cmd_migrate_layout)
 
-    q = sub.add_parser("app", help="open Bridgeworks (Library, Song editor, Services, Settings) in the browser")
+    q = sub.add_parser("app", help="open Bridgework (Library, Song editor, Services, Settings) in the browser")
     q.add_argument("folder", nargs="?", help="the Tracks folder with Library, Services and Template in it "
                                             "(default: the one used last time)")
     q.add_argument("--port", type=int, default=8760)

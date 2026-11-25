@@ -2,7 +2,7 @@
 Planning Center but has no stems. It is a song folder in the Library like any other:
 
     Library/<Title>-No Tracks-<Key>-<BPM>bpm/
-        Bridgeworks/made.json         what the song is: tempo, key, meter, sections and their bars
+        Bridgework/made.json         what the song is: tempo, key, meter, sections and their bars
         MultiTracks/Click Track.wav  made from Config/Guide/Met (or a plain synthesized click)
         MultiTracks/Guide.wav        made from the guide library in Config/Guide (a count-in, then
                                      each section's name in the bar before it)
@@ -104,7 +104,7 @@ def sections_from(sequence: List[str]) -> List[dict]:
 
 
 def song(folder: Path) -> si.Song:
-    """The song as the rest of Bridgeworks reads it."""
+    """The song as the rest of Bridgework reads it."""
     folder = Path(folder)
     spec = load(folder)
     if spec is None:
@@ -343,7 +343,7 @@ def create(library: Path, config: Path, raw: dict, inside: str = "") -> Tuple[Pa
 
 def rename(folder: Path, name: str) -> Path:
     """A new title: made.json, the folder (when it carries the song's name the usual way) and the sets
-    and ProPresenter file in its Bridgeworks folder, which start with the old title. Returns the folder."""
+    and ProPresenter file in its Bridgework folder, which start with the old title. Returns the folder."""
     folder = Path(folder)
     old = load(folder)
     if old is None:
@@ -364,7 +364,7 @@ def rename(folder: Path, name: str) -> Path:
                 break
     for _, dst in renames:
         if dst.exists():
-            raise ValueError(f"{dst.name} already exists in the song's Bridgeworks folder.")
+            raise ValueError(f"{dst.name} already exists in the song's Bridgework folder.")
     shared.write_json(path(folder), new)
     for src, dst in renames:
         src.rename(dst)
