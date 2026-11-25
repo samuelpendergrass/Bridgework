@@ -254,6 +254,43 @@ def resolve_song(lib: Path, it, state: dict):
     return (hits[0] if len(hits) == 1 else None), hits
 
 
+ITEM_TYPES = ("song", "countdown", "video", "transition", "placeholder", "header", "other")
+_TRANSITION = re.compile(r"transition|segue|bumper", re.I)
+_PLACEHOLDER = re.compile(r"placeholder|\btbd\b|\btba\b|to be (determined|announced)", re.I)
+_VIDEO = re.compile(r"\bvideo\b|\bvid\b", re.I)
+
+
+def item_type(it, state: dict, countdown: bool = False) -> tuple:
+    """(type, guessed): what an item is, one of ITEM_TYPES. The service's own choice (service.json
+    item_types[item id]) wins; else it's worked out from what Planning Center says and the title."""
+    mine = (state.get("item_types") or {}).get(str(it.id))
+    if mine in ITEM_TYPES:
+        return mine, False
+    if it.kind == "song":
+        return "song", True
+    if it.kind == "header":
+        return "header", True
+    if countdown:
+        return "countdown", True
+    if _TRANSITION.search(it.title or ""):
+        return "transition", True
+    if _PLACEHOLDER.search(it.title or ""):
+        return "placeholder", True
+    if it.kind == "media" or _VIDEO.search(it.title or ""):
+        return "video", True
+    return "other", True
+
+
+def apply_types(raw: list, state: dict) -> list:
+    """Items the service typed as a header are headers to the Live set (no locator, no pause)."""
+    import dataclasses
+    mine = state.get("item_types") or {}
+    if not any(v == "header" for v in mine.values()):
+        return raw
+    return [dataclasses.replace(i, kind="header") if mine.get(str(i.id)) == "header" and i.kind != "header" else i
+            for i in raw]
+
+
 def drop_left_out(raw: list, state: dict) -> list:
     """The plan without the items this service leaves out of its Live set (service.json left_out = item ids).
     They stay in the saved plan, so a Planning Center refresh doesn't bring them back."""
@@ -598,6 +635,27 @@ def service_folder(root: Path, st_name: str, p) -> Path:
     return paths.service_folder(root, st_name, p.id, p.sort_date[:10], p.title or p.dates)
 
 
+def create_local_service(root: Path, name: str, date: str = "", service_type: str = "") -> dict:
+    """A service made here, with no Planning Center plan: it has its own plan id and an item list the
+    service edits itself (service.json plan_items), and it never asks Planning Center for anything."""
+    date = date if re.fullmatch(r"\d{4}-\d{2}-\d{2}", date or "") else time.strftime("%Y-%m-%d")
+    name, service_type = (name or "").strip(), (service_type or "").strip() or "Custom"
+    pid = "local-" + uuid.uuid4().hex[:12]
+    p = SimpleNamespace(id=pid, title=name, dates=date, sort_date=date)
+    folder = service_folder(root, service_type, p)
+    base, n = folder, 2
+    while folder.exists():
+        folder, n = base.with_name(f"{base.name} {n}"), n + 1
+    folder.mkdir(parents=True, exist_ok=True)
+    meta = dict(plan_meta("", service_type, p), local=True)
+    who = shared.whoami()
+    shared.write_json(folder / "service.json", {"plan": meta, "plan_items": [],
+                                                "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "saved_by": who["person"]})
+    paths.log(folder, "created here")
+    return {"folder": folder.relative_to(root / "Services").as_posix(), "plan_id": pid, "service_type_id": "",
+            "name": name or meta["dates"]}
+
+
 def plan_meta(st: str, st_name: str, p) -> dict:
     return {"id": p.id, "service_type_id": st, "service_type": st_name, "title": p.title or "",
             "dates": pc.short_dates(p.dates, p.sort_date), "date": p.sort_date[:10]}
@@ -654,7 +712,9 @@ def plan_context(root: Path, st: str, plan: str, live: bool = False) -> tuple:
     folder = paths.find_by_plan(root, plan)
     state = load_state(folder) if folder else {}
     snap = refresh.from_snapshot(state.get("plan_items"))
-    if snap and not live:
+    local = bool((state.get("plan") or {}).get("local"))      # a service made here, not read from Planning Center
+    if (snap and not live) or local:
+        snap = snap or []
         m = state.get("plan") or {}
         p = SimpleNamespace(id=plan, title=m.get("title", ""), dates=m.get("dates") or m.get("date", ""),
                             sort_date=m.get("date", ""))
@@ -680,7 +740,7 @@ def saved_services(root: Path) -> list:
             if not m.get("id"):
                 continue
             sets = sorted(d.glob("*.als"), key=lambda f: f.stat().st_mtime)
-            items = drop_left_out(attach_items(refresh.from_snapshot(state.get("plan_items")) or [], state), state)
+            items = apply_types(drop_left_out(attach_items(refresh.from_snapshot(state.get("plan_items")) or [], state), state), state)
             songs = []
             for i in items:
                 if not i.is_song:
@@ -842,12 +902,13 @@ def preview_segments(rows: list, layout) -> list:
 def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool = False) -> dict:
     from .cli import find_song_folder
     st_name, p, raw, now, state, folder, had_plan = plan_context(root, st, plan, live)
-    state = dict(state, plan=plan_meta(st, st_name, p))
+    local = bool((state.get("plan") or {}).get("local"))
+    state = dict(state, plan=dict(plan_meta(st, st_name, p), **({"local": True} if local else {})))
     state.setdefault("plan_items", refresh.to_snapshot(raw))      # carried along; saved with the first edit
     changes = review_effects(root, refresh.diff(raw, now), raw, state) if had_plan and now is not None else []
     raw = attach_items(raw, state)
     every = raw
-    raw = drop_left_out(raw, state)
+    raw = apply_types(drop_left_out(raw, state), state)
     items, gaps = apply_state(raw, state)
     lib = root / "Library"
     resolve_items(lib, raw, items, state)
@@ -864,6 +925,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
                "bpm_override": eff.bpm, "pc": {"arrangement": it.arrangement, "key": it.key, "bpm": it.bpm}}
         if it.kind not in ("song", "header") and str(it.id) == cd_id:
             row["countdown"] = True
+        row["type"], row["type_guessed"] = item_type(it, state, bool(row.get("countdown")))
         if it.is_song:
             f, hits = resolve_song(lib, it, state)
             if len(hits) > 1:               # several versions: the service picks one each time
@@ -919,7 +981,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
             "items": rows, "left_out": [{"id": it.id, "title": it.title, "kind": it.kind, "length": it.length or 0}
                                         for it in every if str(it.id) not in {str(x.id) for x in raw}],
             "missing": missing, "file": paths.set_file(folder, st_name, p.sort_date[:10], ".als").name,
-            "service_type_id": st,
+            "service_type_id": st, "local": local,
             "review": {"changes": changes, "saved_plan": had_plan, "live": now is not None,
                        "checked": time.strftime("%Y-%m-%dT%H:%M:%S") if now is not None else None},
             "preview": preview, "state": state, "state_rev": shared.revision(folder / "service.json"),
@@ -987,7 +1049,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
         raise shared.NewerFormat(folder / "service.json", shared.file_format(folder / "service.json"))
     name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
     date = p.sort_date[:10]
-    raw = drop_left_out(attach_items(raw, state), state)
+    raw = apply_types(drop_left_out(attach_items(raw, state), state), state)
     items, gaps = apply_state(raw, state)
     resolve_items(root / "Library", raw, items, state)
     use_library_arrangements(root / "Library", raw, items, state)
@@ -1360,7 +1422,7 @@ def make_handler(state: dict):
                     return self._send(200, {"arrangements": pc.song_arrangements(pc.Client(), self._query()["song"])})
                 if path == "/api/pc/plan":
                     q = self._query()
-                    return self._send(200, plan_payload(root(), q["st"], q["plan"],
+                    return self._send(200, plan_payload(root(), q.get("st", ""), q["plan"],
                                                        float(q["gap"]) if q.get("gap") else None, q.get("live") == "1"))
                 if path == "/api/services":
                     return self._send(200, {"services": saved_services(root())})
@@ -1477,6 +1539,9 @@ def make_handler(state: dict):
                     return self._send(200, reset_service(root(), str(body["folder"])))
                 if path == "/api/service/delete":
                     return self._send(200, delete_service(root(), str(body["folder"])))
+                if path == "/api/service/new":
+                    return self._send(200, create_local_service(root(), str(body.get("name") or ""), str(body.get("date") or ""),
+                                                                str(body.get("type") or "")))
                 if path == "/api/service/create":
                     return self._send(200, create_service(root(), str(body["st"]), str(body["plan"])))
                 if path == "/api/service/refresh":
