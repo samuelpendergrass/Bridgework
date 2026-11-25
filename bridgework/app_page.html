@@ -215,6 +215,7 @@ button.cell:hover{filter:brightness(1.15)}
 .seg .seglabel{align-self:center;padding:0 8px 0 6px;font-size:12px;color:var(--dim)}
 .bsgrid{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
 .bsalerts{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;color:#F5D59E;font-size:13px}
+.popitem.danger strong{color:#E8907F}
 .cell.stems{background:#2A313C;background-image:repeating-linear-gradient(90deg,#3A4352 0 2px,#2A313C 2px 5px);color:var(--soft)}
 .cell.sel{outline:2px solid #fff;outline-offset:-2px}
 .cell.tcell{background:#1A1D22;justify-content:center;color:var(--faint)}
@@ -516,6 +517,9 @@ function svcSide(){const list=SV.saved||[],types=[...new Set(list.map(x=>x.servi
    out.push(h("button",{class:"navb"+(libSvc===x.folder?" on":""),style:"padding-left:22px",title:(x.title?x.title+" · ":"")+tag,onclick:()=>{libSvc=x.folder;render()}},
     h("span",{class:"sico",style:"color:"+col,text:"●"}),h("span",{class:"sname",text:x.dates}),h("span",{class:"stag",style:"color:"+col,text:tag})))})});
  return h("div",{style:"display:flex;flex-direction:column;gap:2px"},...out)}
+let svcMore=false;     // the ⋯ menu on a service's summary (Reset, Delete)
+document.addEventListener("click",e=>{if(svcMore&&!e.target.closest(".svcmore,.svcmorebtn")){svcMore=false;render()}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&svcMore){svcMore=false;render()}});
 function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
  const ready=x.song_list.filter(s=>s.in_library).length;
  const stat=(l,v,c)=>h("div",{class:"card",style:"flex:1;min-width:150px"},h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:l}),h("div",{class:"big "+(c||""),style:"font-size:20px;font-weight:600",text:v})));
@@ -531,13 +535,15 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
    h("div",{class:"grow"}),
    rescanBtn(),
    h("button",{class:"btn",onclick:()=>reveal({sub:"Services"})},"Show in Finder"),
-   h("button",{class:"btn",title:"Drop every edit (gaps, pads, keys, arrangements, production choices) and go back to what Planning Center says. The earlier edits are kept in History.",
-    onclick:async()=>{if(!confirm("Reset “"+x.dates+"” to its defaults?\n\nEvery edit you made (arrangements, keys, gaps, pads, stops, countdown and video choices) is dropped and the service goes back to Planning Center's plan. The edits are kept in this service's History folder."))return;
-     try{await api("/api/service/reset",{folder:x.folder});toast("Reset “"+x.dates+"” to its defaults.");await loadSaved();render()}catch(e){toast(e.message,true)}}},"Reset to defaults…"),
-   h("button",{class:"btn danger",title:"Moves the service folder to Services/_Deleted; nothing is erased.",
-    onclick:async()=>{if(!confirm("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more."))return;
-     try{await api("/api/service/delete",{folder:x.folder});libSvc=null;toast("Deleted “"+x.dates+"”. Its folder is in Services/_Deleted.");await loadSaved();render()}catch(e){toast(e.message,true)}}},"Delete service…"),
-   h("button",{class:"btn primary",onclick:()=>openService(x.service_type_id,x.plan_id)},"Open in Service editor")),
+   h("button",{class:"btn primary",onclick:()=>openService(x.service_type_id,x.plan_id)},"Open in Service editor"),
+   h("div",{class:"svrel"},h("button",{class:"btn svcmorebtn","aria-label":"More actions","aria-expanded":svcMore?"true":"false",title:"More",onclick:e=>{e.stopPropagation();svcMore=!svcMore;render()}},"⋯"),
+    svcMore?h("div",{class:"svpop right svcmore",style:"width:300px"},
+     h("button",{class:"popitem",title:"Drop every edit (gaps, pads, keys, arrangements, production choices) and go back to what Planning Center says. The earlier edits are kept in History.",
+      onclick:async()=>{svcMore=false;render();if(!confirm("Reset “"+x.dates+"” to its defaults?\n\nEvery edit you made (arrangements, keys, gaps, pads, stops, countdown and video choices) is dropped and the service goes back to Planning Center's plan. The edits are kept in this service's History folder."))return;
+     try{await api("/api/service/reset",{folder:x.folder});toast("Reset “"+x.dates+"” to its defaults.");await loadSaved();render()}catch(e){toast(e.message,true)}}},h("strong",{text:"Reset to defaults…"}),h("span",{class:"dim",text:"Drop every edit; the old ones stay in History"})),
+     h("button",{class:"popitem danger",title:"Moves the service folder to Services/_Deleted; nothing is erased.",
+      onclick:async()=>{svcMore=false;render();if(!confirm("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more."))return;
+     try{await api("/api/service/delete",{folder:x.folder});libSvc=null;toast("Deleted “"+x.dates+"”. Its folder is in Services/_Deleted.");await loadSaved();render()}catch(e){toast(e.message,true)}}},h("strong",{text:"Delete service…"}),h("span",{class:"dim",text:"Moves its folder to Services/_Deleted"}))):"")),
   h("div",{style:"display:flex;gap:12px;flex-wrap:wrap"},stat("Songs",String(x.songs)),stat("Ready to build",ready+" of "+x.songs,ready===x.songs?"green":"amber"),
    stat("Last saved",x.saved_at?when(x.saved_at)+(x.saved_by?" · "+x.saved_by:""):"Not edited yet"),stat("Live set",x.built?"Built "+when(x.built):"Not built yet",x.built?"green":"amber")),
   h("section",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"Songs in this service"})),
