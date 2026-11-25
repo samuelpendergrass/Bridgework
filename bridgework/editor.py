@@ -1993,8 +1993,8 @@ function refLabel(){return (refChoice().name||"Reference").trim()||"Reference"}
 // (it starts 2 bars in, so an 8-bar section has 2 bars on either side), or the whole song. Playback doesn't depend on it.
 function laneSpan(){const spb=60/S.bpm,n=S.numerator||4,L=S.length*spb;if(refZoom==="whole")return [0,L];
  const sec=refZoom==="sec"?S.sections[refSecView]:null,first=S.sections[0];
- const t0=Math.max(0,sec?(sec.start-2*n)*spb:((first?first.start:0)-n)*spb);return [t0,Math.min(L,t0+viewBars()*n*spb)]}
-// 12 bars, or the longest section plus 2 bars either side when a song has sections longer than 8
+ const t0=Math.max(0,sec?(sec.start-2*n)*spb:((first?first.start:0)-n)*spb);return [t0,Math.min(L,t0+(sec?viewBars():12)*n*spb)]}
+// a section view is 12 bars, or the longest section plus 2 bars either side when a song has sections longer than 8 (the start view stays 12)
 function viewBars(){const n=S.numerator||4;return Math.max(12,Math.ceil(Math.max(0,...S.sections.map(x=>(x.end-x.start)/n)))+4)}
 // draw a waveform of buf onto canvas: song time t is file time t+off
 function drawLane(cv,buf,off,t0,t1,color,bars){const c=cv.getContext("2d"),w=cv.width,h=cv.height;c.clearRect(0,0,w,h);
@@ -2290,7 +2290,7 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
   left.append($("div",{class:"row playbar"},listen,mix,$("span",{class:"lbl",text:"plays with your file from the start of the bars shown below, to the end"})));
   left.append($("div",{class:"lanes"},$("span",{class:"lbl",text:g?"Guide":"(no Guide stem)"}),laneBox("guide"),$("span",{class:"lbl",text:refMarks().length>=2?"Your file (stretched)":"Your file"}),laneBox("ref"),
    $("span",{class:"lbl",text:"Sections"}),secLane(),
-   $("span",{}),$("div",{class:"row"},$("div",{class:"seg small"},...[["start","Start ("+viewBars()+" bars)"],["sec","Section ("+viewBars()+" bars)"],["whole","Whole song"]].map(([k,l])=>$("button",{class:refZoom===k?"on":"",
+   $("span",{}),$("div",{class:"row"},$("div",{class:"seg small"},...[["start","Start (12 bars)"],["sec","Section ("+viewBars()+" bars)"],["whole","Whole song"]].map(([k,l])=>$("button",{class:refZoom===k?"on":"",
       title:k==="sec"?"Look at the selected section (click a section above to pick one)":"",...(k==="sec"&&!S.sections.length?{disabled:""}:{}),
       onclick:()=>{refZoom=k;if(k==="sec"&&S.sections[refSecView]==null)refSecView=0;drawStems()}},l))),
     $("span",{class:"lbl",id:"offtext",text:offText()}))));
