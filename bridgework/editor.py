@@ -150,12 +150,7 @@ def template_for(song_folder: Path) -> Path:
 def config_for(song_folder: Path) -> Path:
     """The Tracks folder's Config, however deep in organizing folders the song is."""
     from . import layout
-    d = Path(song_folder).resolve().parent
-    for _ in range(8):
-        if d.name == "Library":
-            return layout.config_dir(d.parent)
-        d = d.parent
-    return layout.config_dir(Path(song_folder).parent.parent)
+    return layout.config_for_song(song_folder)
 
 
 def save_reference(song_folder: Path, name: str, data: bytes) -> Path:
@@ -474,6 +469,7 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
                           si.reference_end_beats(Path(song.folder), song.bpm) or 0), "sections": secs, "stems": stems, "auxes": si.AUXES,
             "settings": settings, "folder": Path(song.folder).name,
             "made": made_spec, "sections_edited": bool(settings.get("sections")),
+            "lyric_rules": lt.load_rules(config_for(Path(song.folder))),
             "template": template.name if template.exists() else None,
             "reference_files": found if chosen not in found else [],
             "set_mp3": si.mp3_track_source(Path(song.folder)) if not chosen else None,
@@ -534,7 +530,7 @@ WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/t
           "/api/pc/import": ["lyrics"], "/api/settings": ["settings"], "/api/arrangements": ["settings"],
           "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"], "/api/reference/convert": ["settings"], "/api/reference/from-set": ["settings"], "/api/sections": ["settings"], "/api/guide-count": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
-          "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": []}
+          "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": [], "/api/lyric-rules": []}
 # requests whose answer is the whole song again (the page replaces what it had)
 RELOADS = {"/api/import/pro", "/api/import/text", "/api/import/link", "/api/pc/import", "/api/reference/upload",
            "/api/reference/delete"}
@@ -859,6 +855,8 @@ def make_handler(song_folder: Path):
                     except (OSError, ValueError, wave.Error) as e:
                         gnotes = [f"Guide: couldn't be remade ({e})"]
                     return self._send(200, {"song": song_payload(song()), "broken": broken, "guide_notes": gnotes})
+                if path == "/api/lyric-rules":
+                    return self._send(200, {"rules": lt.save_rules(config_for(song_folder), body.get("rules"))})
                 if path == "/api/guide-count":
                     from . import made
                     cur = si.load_settings(song_folder)
@@ -1393,6 +1391,8 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
   lyr?importMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Bridgework folder"},"Export to ProPresenter"):"",
   tab==="arrange"?$("button",{title:"Undo (⌘Z)",onclick:arrUndo,...(arrPos<=0?{disabled:""}:{})},"↶"):"",
   tab==="arrange"?$("button",{title:"Redo (⇧⌘Z)",onclick:arrRedo,...(arrPos>=arrHist.length-1?{disabled:""}:{})},"↷"):"",
+  tab==="reference"?$("button",{id:"refundo",title:"Undo (⌘Z)",onclick:()=>refGo(-1),...(refPos<=0?{disabled:""}:{})},"↶"):"",
+  tab==="reference"?$("button",{id:"refredo",title:"Redo (⇧⌘Z)",onclick:()=>refGo(1),...(refPos>=refHist.length-1?{disabled:""}:{})},"↷"):"",
   lyr&&S.text?$("button",{id:"undobtn",title:"Undo (⌘Z)",onclick:undo,...(hpos<=0?{disabled:""}:{})},"↶"):"",
   lyr&&S.text?$("button",{id:"redobtn",title:"Redo (⇧⌘Z)",onclick:redo,...(hpos>=hist.length-1?{disabled:""}:{})},"↷"):"",
   $("span",{class:"status",id:"status",text:(tab==="arrange"?arrDirty:(dirty||settingsDirty))?"Unsaved changes":""}),
@@ -1438,7 +1438,7 @@ async function buildAll(){if(soloPlay){stopSolo();solo=null}apStop(true);if(!(aw
  S=await (await fetch("api/song")).json();
  lastBuild=arrBuild={msg:bad?bad+" of "+jobs.length+" didn't build":"Built "+jobs.length+(jobs.length===1?" set":" sets"),log:notes.join("\n"),ok:!bad};
  draw();const s2=document.getElementById("status");if(s2)s2.textContent=lastBuild.msg}
-function draw(){const m=document.getElementById("main");const y=m.scrollTop;
+function draw(){const m=document.getElementById("main");if(tab==="reference")refInit();const y=m.scrollTop;
  if(tab==="stems"||tab==="reference"){drawStems();return}
  m.innerHTML="";header(m);
  if(tab==="arrange"){drawArrange(m);m.scrollTop=y;return}
@@ -1861,7 +1861,7 @@ function tapBar(){const N=S.numerator||4;if(Q==null)Q=N/2;      // snap: ½ bar 
  const qsel=$("div",{class:"seg"},...[[N,"Bar"],[N/2,"1/2"],[1,"1/4"],[0.5,"1/8"]].map(([v,l])=>$("button",{class:Q===v?"on":"",onclick:()=>{Q=v;draw()}},l)));
  const ra=$("select",{class:"occ",title:"In the exported ProPresenter cues, slides show this much before the beat you tapped, so people can read ahead. Taps stay on the grid.",
    onchange:e=>{S.text.timing=S.text.timing||{};S.text.timing.read_ahead=parseFloat(e.target.value);mark()}},
-   ...[[0,"on the beat"],[1,"1 beat early"],[2,"2 beats early"]].map(([v,l])=>{const o=$("option",{value:v,text:l});if(readAhead()===v)o.selected=true;return o}));
+   ...[[0,"on the beat"],[0.5,"½ beat early"],[1,"1 beat early"],[2,"2 beats early"]].map(([v,l])=>{const o=$("option",{value:v,text:l});if(readAhead()===v)o.selected=true;return o}));
  const stemLabel=()=>{const st=S.stems.filter(s=>!s.reference).map(s=>s.file),rf=S.stems.filter(s=>s.reference).map(s=>s.file);
   const allSt=st.length&&st.every(f=>chosen.includes(f)),anySt=st.some(f=>chosen.includes(f)),hasRf=rf.some(f=>chosen.includes(f));
   return "Play: "+(!chosen.length?"nothing":hasRf&&!anySt?"reference":allSt&&!hasRf?"all stems":allSt&&hasRf?"reference + all stems":`${chosen.length} of ${S.stems.length}`)+" ▾"};
@@ -1921,7 +1921,22 @@ document.addEventListener("keydown",e=>{if(tab!=="lyrics"||!S||!S.text||e.metaKe
 // ---- stems & routing ---------------------------------------------------------
 let tab="stems", peaksCache={}, solo=null, soloBuf={}, soloPlay=null, soloGen=0, soloLoad=false, scrubBeats=0, settingsDirty=false;
 
-function markSettings(){settingsDirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes"}
+function markSettings(){settingsDirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";if(tab==="reference")refPush()}
+// ---- undo on the Reference tab: the reference's file settings (offset, marks, output) and a song without tracks' sections/fades ----
+let refHist=[],refPos=-1,refBusy=false;
+const refSnapStr=()=>JSON.stringify({r:(S.settings||{}).reference||null,m:S.made||null});
+function refInit(){if(refPos<0&&S){refHist=[refSnapStr()];refPos=0}}
+function refPush(){if(refBusy||!S)return;refInit();const v=refSnapStr();if(refHist[refPos]===v)return;
+ const cur=JSON.parse(refHist[refPos]),nx=JSON.parse(v);
+ if(((cur.r||{}).file||null)!==((nx.r||{}).file||null)){refHist=[v];refPos=0;updRefUndo();return}      // another file: start over, its history is its own
+ refHist=refHist.slice(0,refPos+1);refHist.push(v);if(refHist.length>200)refHist.shift();refPos=refHist.length-1;updRefUndo()}
+function updRefUndo(){const u=document.getElementById("refundo"),r=document.getElementById("refredo");if(u)u.disabled=refPos<=0;if(r)r.disabled=refPos>=refHist.length-1}
+async function refGo(d){if(refBusy||madeBusy||!S)return;refInit();refPush();const i=refPos+d;if(i<0||i>=refHist.length)return;
+ refBusy=true;try{const o=JSON.parse(refHist[i]);
+  if(S.made&&o.m&&JSON.stringify(o.m)!==JSON.stringify(S.made))await madeApply(F=>{for(const k of Object.keys(F))delete F[k];Object.assign(F,o.m)});
+  if(o.r)S.settings.reference=o.r;else delete S.settings.reference;
+  refPos=i;dropRefBufs();markSettings();draw()}
+ finally{refBusy=false;updRefUndo()}}
 function auxSelect(s){const sel=$("select",{class:"aux"+(s.aux?"":" off"),onchange:e=>{s.aux=e.target.value||null;s.check=false;s.rule="set by hand";
   S.settings.routes=S.settings.routes||{};S.settings.routes[s.name]=s.aux;markSettings();drawStems()}},
   $("option",{value:"",text:"Not routed"}),...S.auxes.map((a,i)=>{const o=$("option",{value:a,text:(i+1)+" · "+a});if(a===s.aux)o.selected=true;return o}));return sel}
@@ -2406,7 +2421,7 @@ async function madeApply(fn,sel){if(madeBusy)return;const E=JSON.parse(JSON.stri
  if(soloPlay){stopSolo();solo=null}apStop(true);madeBusy=true;madeMsg="Making the click and guide…";draw();
  try{const r=await fetch("api/made",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({song:E})});
   const j=await r.json();if(!r.ok)throw new Error(j.error||("HTTP "+r.status));
-  S=j.song;arrLayoutKey="";arrLayout=null;madeMsg=j.notes&&j.notes.length?j.notes.join(" "):"Saved. Click and Guide made.";
+  S=j.song;refPush();arrLayoutKey="";arrLayout=null;madeMsg=j.notes&&j.notes.length?j.notes.join(" "):"Saved. Click and Guide made.";
   for(const k in soloBuf)delete soloBuf[k];for(const k in bufP)delete bufP[k];peaksCache={};if(sel)setSel(sel)}
  catch(e){madeMsg="Couldn't save: "+e.message}
  madeBusy=false;draw()}
@@ -2956,6 +2971,7 @@ async function save(){if(!S.text)return;const r=await fetch("api/song",{method:"
  const st=document.getElementById("status");if(r.ok){dirty=false;S.text.edited=true;const j=await r.json().catch(()=>({}));st.textContent="Saved"+(j.note?" · "+j.note:"")}else st.textContent="Save failed: "+(await r.text())}
 document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){e.preventDefault();if(S)saveAll()}
  // ⌘Z / ⇧⌘Z on the lyrics page (inside a slide's text box, the browser's own text undo)
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&tab==="reference"&&S&&!/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)){e.preventDefault();refGo(e.shiftKey?1:-1)}
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&tab==="lyrics"&&S&&S.text&&!/^(TEXTAREA|INPUT)$/.test(e.target.tagName)){e.preventDefault();e.shiftKey?redo():undo()}});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("button");if(b&&tab==="lyrics")setTimeout(()=>b.blur(),0)});
 window.onbeforeunload=()=>(dirty||settingsDirty||arrDirty)?true:undefined;

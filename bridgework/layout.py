@@ -44,6 +44,16 @@ def config_dir(root: Path) -> Path:
     return Path(root) / CONFIG
 
 
+def config_for_song(song_folder: Path) -> Path:
+    """The Tracks folder's Config, however deep in organizing folders the song is."""
+    d = Path(song_folder).resolve().parent
+    for _ in range(8):
+        if d.name == "Library":
+            return config_dir(d.parent)
+        d = d.parent
+    return config_dir(Path(song_folder).parent.parent)
+
+
 def _moved_dir(root: Path, name: str) -> Path:
     new, old = config_dir(root) / name, Path(root) / name
     return old if old.is_dir() and not new.is_dir() else new

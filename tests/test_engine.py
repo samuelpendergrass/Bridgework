@@ -2017,3 +2017,20 @@ def test_a_corrected_detected_song_gets_a_guide_made_from_the_cue_folder(tmp_pat
     assert abs(samples[at + 100] - 8000) < 5
     si.edit_sections(f, {"op": "reset", "i": 0})                      # back to the set's own Guide
     assert si.read_multitracks(f).stems[0].file == "Guide.wav"
+
+
+def test_lyric_text_rules_break_at_a_lone_comma_and_drop_chosen_punctuation(tmp_path):
+    from bridgework import lyric_text as lt
+    r = lt.clean_rules({"comma_break": True, "strip": "? !"})
+    assert r == {"comma_break": True, "strip": "?!"}
+    assert lt.apply_rule("Jesus, You are my God", r) == "Jesus\nYou are my God"
+    assert lt.apply_rule("Who is like You?", r) == "Who is like You"
+    assert lt.apply_rule("One, two, three", r) == "One, two, three"            # more than one comma: left alone
+    assert lt.apply_rule("Already\nTwo, lines", r) == "Already\nTwo, lines"
+    assert lt.apply_rule("Come, ", r) == "Come,"                                # nothing after the comma: no break
+    text = lt.LyricText("x", [lt.Block("VERSE 1", ["Hello, world?"], {"1 Line": ["Hello, world?"], "2 Line": ["Hello, world?"]})], {})
+    out = lt.with_rules(text, r)
+    assert out.blocks[0].slides["1 Line"] == ["Hello\nworld"] and text.blocks[0].slides["1 Line"] == ["Hello, world?"]
+    assert lt.with_rules(text, lt.clean_rules({})) is text
+    lt.save_rules(tmp_path, {"comma_break": True, "strip": "?"})
+    assert lt.load_rules(tmp_path) == {"comma_break": True, "strip": "?"}

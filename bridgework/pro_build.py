@@ -412,7 +412,7 @@ def export_song(song: si.Song, library: Path, sequences: Sequence[Tuple[str, Seq
             notes.append(f"{name}: {e}")
     arrs += arrangements_for_song(song, text, list(extra), notes)    # (name, placements) not saved with the song
     s1, s2 = find_style(library)
-    data = build(song.title, text, arrs, s1.read_bytes(), s2.read_bytes(), select)
+    data = build(song.title, lt.with_rules(text, lt.rules_for(song)), arrs, s1.read_bytes(), s2.read_bytes(), select)
     out = Path(song.folder) / si.OUTPUT_FOLDER / f"{song.title}.pro"
     out.parent.mkdir(parents=True, exist_ok=True)
     shared.write_bytes(out, data)
