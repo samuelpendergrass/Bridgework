@@ -961,6 +961,21 @@ def preview_segments(rows: list, layout) -> list:
     return segs
 
 
+BUMPER_DEFAULT = {"limit": 23 * 60, "margin": 30}
+
+
+def clean_bumper(raw) -> dict:
+    """Settings > Service defaults: the latest the bumper should play (seconds after the countdown's zero) and how
+    far from Planning Center's own timing it may be."""
+    out = dict(BUMPER_DEFAULT)
+    for k, lo, hi in (("limit", 60, 3 * 3600), ("margin", 0, 600)):
+        try:
+            out[k] = int(max(lo, min(hi, round(float((raw or {}).get(k))))))
+        except (TypeError, ValueError, AttributeError):
+            pass
+    return out
+
+
 SERMON = re.compile(r"\b(sermon|message|teaching)\b", re.I)
 BUMPER = re.compile(r"\bbumper\b", re.I)
 
@@ -980,13 +995,18 @@ def bumper_info(rows: list, layout, plan) -> Optional[dict]:
     i, sg = hit
     k = segs.index(hit)
     c = next((n for n, (j, s) in enumerate(segs) if rows[j].get("countdown") and n < k), None)
+    # Planning Center's own timing: the lengths of the items between the countdown and the bumper
+    between = [rows[j] for j, _ in segs[(c + 1 if c is not None else 0):k]]
+    pc_at = sum(r.get("length") or 0 for r in between)
+    no_len = [r["title"] for r in between if not r.get("length")]
     # real time, not the set's: an item between songs is a short pause in the set but runs its Planning Center length
     at = layout.seconds(segs[c][1].end, segs[c + 1][1].start) if c is not None else 0.0
     for n in range(c + 1 if c is not None else 0, k):
         j, s = segs[n]
         span = layout.seconds(s.start, segs[n + 1][1].start)
         at += span if s.song else max(span, rows[j].get("length") or 0)
-    return {"row": i, "title": rows[i]["title"], "at": round(at), "from": "countdown" if c is not None else "start"}
+    return {"row": i, "title": rows[i]["title"], "at": round(at), "from": "countdown" if c is not None else "start",
+            "pc_at": round(pc_at), "pc_missing": no_len}
 
 
 def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool = False) -> dict:
@@ -1335,6 +1355,7 @@ def settings_payload(root: Path, port: int = 8760) -> dict:
             "propresenter_default": default_propresenter(),
             "gap": float(shared_setting(root, "gap", service.GAP_BARS)), "lyrics": shared_setting(root, "lyrics", "1 Line"),
             "output": production.clean_output(paths.read_settings(root).get("output")),
+            "bumper": clean_bumper(paths.read_settings(root).get("bumper")), "bumper_default": BUMPER_DEFAULT,
             "opening": production.opening_for(paths.read_settings(root)), "opening_default": production.OPENING_DEFAULT,
             "colors": si.clean_colors(paths.read_settings(root).get("colors")), "colors_default": si.COLORS_DEFAULT,
             "auxes": si.AUXES, "max_auxes": si.MAX_AUXES, "auxes_default": si.DEFAULT_AUXES,
@@ -1675,6 +1696,8 @@ def make_handler(state: dict):
                         shared_cfg["gap"] = max(-8.0, min(16.0, float(body["gap"])))
                     if isinstance(body.get("colors"), dict):
                         shared_cfg["colors"] = si.clean_colors(body["colors"])
+                    if isinstance(body.get("bumper"), dict):
+                        shared_cfg["bumper"] = clean_bumper(body["bumper"])
                     if body.get("output") in service.OUTPUTS:
                         shared_cfg["output"] = body["output"]
                     if body.get("lyrics") in ("1 Line", "2 Line"):

@@ -183,7 +183,7 @@ class Song:
     title: str
     key: str
     bpm: float
-    numerator: int
+    numerator: float     # a bar in quarter-note beats: 4 in 4/4, 3 in 6/8, 4.5 in 9/8 (an int when whole)
     stems: List[Stem]
     sections: List[Section]
     length: float = 0.0  # beats
@@ -209,11 +209,9 @@ def meter_label(song: "Song") -> str:
 
 
 def check_meter(song: "Song") -> None:
-    """A bar that isn't a whole number of quarter-note beats (9/8, 7/8) can't be laid out yet."""
-    if song.meter:
-        num, den = (int(x) for x in song.meter.split("/"))
-        if (num * 4) % den:
-            raise ValueError(f"{song.title} is in {song.meter}: bars of {num * 4 / den:g} beats aren't supported yet")
+    """Every meter can be laid out: positions are in quarter-note beats, so a 9/8 bar is 4.5 of them. A song's set
+    keeps its own meter in Live's ruler; a service set stays 4/4 and each song starts on one of its bar lines."""
+    return None
 
 
 # --- reading the MultiTracks download ----------------------------------------
@@ -464,7 +462,9 @@ def _read_multitracks(folder: Path, als_name: str = None, edits: bool = True) ->
         bpm = float(tempo.group(1))
     sig = re.search(r"<TimeSignature>.*?<(?:Manual|EnumEvent)[^>]*Value=\"(\d+)\"", xml[max(0, main_track_at(xml)):], re.S)
     num, den = signature_parts(int(sig.group(1))) if sig else (4, 4)
-    numerator = max(1, round(num * 4 / den))     # a bar in quarter-note beats: 6/8 is 3 beats, not 6
+    q = num * 4 / den                            # a bar in quarter-note beats: 6/8 is 3 beats, 9/8 is 4.5
+    numerator = int(q) if q == int(q) else q
+    numerator = numerator if numerator > 0 else 1
     meter = f"{num}/{den}" if den != 4 else ""
 
     stems, ends = [], []

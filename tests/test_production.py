@@ -699,10 +699,18 @@ def test_bumper_plays_at_real_time_from_the_countdowns_zero():
     lay = L([seg(0, 300), seg(304, 500, song=True), seg(504, 520), seg(524, 540), seg(544, 560)])
     b = app.bumper_info(rows, lay, None)
     # 4 s gap, the song to the welcome (200 s), the welcome's own 4 minutes (longer than its 20 s in the set)
-    assert b == {"row": 4, "title": "Video", "at": 4 + 200 + 240, "from": "countdown"}
+    # Planning Center: the song has no length there, the welcome 4:00
+    assert b == {"row": 4, "title": "Video", "at": 4 + 200 + 240, "from": "countdown", "pc_at": 240, "pc_missing": ["Song"]}
     rows[4]["title"] = "Sermon Bumper"; rows[5]["title"] = "Sermon"
     assert app.bumper_info(rows, lay, None)["row"] == 4
     rows[4]["title"] = "Prayer"; rows[3]["title"] = "Bumper"
     assert app.bumper_info(rows, lay, None)["at"] == 204
     rows[3]["title"] = "Welcome"; rows[5]["title"] = "Closing"
     assert app.bumper_info(rows, lay, None) is None
+
+
+def test_bumper_settings_are_cleaned():
+    from bridgework import app
+    assert app.clean_bumper(None) == {"limit": 1380, "margin": 30}
+    assert app.clean_bumper({"limit": "1500", "margin": -4}) == {"limit": 1500, "margin": 0}
+    assert app.clean_bumper({"limit": "x", "margin": 45.4}) == {"limit": 1380, "margin": 45}
