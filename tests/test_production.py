@@ -676,3 +676,25 @@ def test_library_timeline_checks_what_a_song_or_countdown_needs(tmp_path):
     plan = NS(config=tmp_path, videos=[{"name": "Video C", "file": "cd.mp4", "length": 0}])
     got = app.item_checks(tmp_path, cd, NS(sequence=[]), {"countdown": True}, {}, plan, None)
     assert [c["what"] for c in got] == ["video", "zero point"]
+
+
+def test_bumper_plays_at_real_time_from_the_countdowns_zero():
+    from types import SimpleNamespace as N
+    from bridgework import app
+    class L:  # 60 bpm: one beat a second
+        def __init__(s, segs): s.segments = segs
+        def seconds(s, a, b): return b - a
+    rows = [{"kind": "header", "title": "Pre"}, {"kind": "item", "title": "Countdown", "countdown": True},
+            {"kind": "song", "title": "Song"}, {"kind": "item", "title": "Welcome", "length": 240},
+            {"kind": "item", "title": "Video"}, {"kind": "item", "title": "Message", "length": 2100}]
+    seg = lambda a, b, song=None: N(start=a, end=b, song=song)
+    lay = L([seg(0, 300), seg(304, 500, song=True), seg(504, 520), seg(524, 540), seg(544, 560)])
+    b = app.bumper_info(rows, lay, None)
+    # 4 s gap, the song to the welcome (200 s), the welcome's own 4 minutes (longer than its 20 s in the set)
+    assert b == {"row": 4, "title": "Video", "at": 4 + 200 + 240, "from": "countdown"}
+    rows[4]["title"] = "Sermon Bumper"; rows[5]["title"] = "Sermon"
+    assert app.bumper_info(rows, lay, None)["row"] == 4
+    rows[4]["title"] = "Prayer"; rows[3]["title"] = "Bumper"
+    assert app.bumper_info(rows, lay, None)["at"] == 204
+    rows[3]["title"] = "Welcome"; rows[5]["title"] = "Closing"
+    assert app.bumper_info(rows, lay, None) is None

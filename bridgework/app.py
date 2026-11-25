@@ -953,6 +953,34 @@ def preview_segments(rows: list, layout) -> list:
     return segs
 
 
+SERMON = re.compile(r"\b(sermon|message|teaching)\b", re.I)
+BUMPER = re.compile(r"\bbumper\b", re.I)
+
+
+def bumper_info(rows: list, layout, plan) -> Optional[dict]:
+    """When the sermon bumper plays: the item titled "bumper", else the item just before the sermon
+    (message), timed from where the countdown reads zero (the service's start), or from the set's start
+    when there's no countdown."""
+    playable = [i for i, r in enumerate(rows) if r["kind"] != "header"]
+    segs = list(zip(playable, layout.segments))
+    hit = next(((i, sg) for i, sg in segs if not sg.song and BUMPER.search(rows[i]["title"] or "")), None)
+    if hit is None:
+        k = next((n for n, (i, sg) in enumerate(segs) if not sg.song and SERMON.search(rows[i]["title"] or "")), None)
+        if k is None or k == 0 or segs[k - 1][1].song:
+            return None
+        hit = segs[k - 1]
+    i, sg = hit
+    k = segs.index(hit)
+    c = next((n for n, (j, s) in enumerate(segs) if rows[j].get("countdown") and n < k), None)
+    # real time, not the set's: an item between songs is a short pause in the set but runs its Planning Center length
+    at = layout.seconds(segs[c][1].end, segs[c + 1][1].start) if c is not None else 0.0
+    for n in range(c + 1 if c is not None else 0, k):
+        j, s = segs[n]
+        span = layout.seconds(s.start, segs[n + 1][1].start)
+        at += span if s.song else max(span, rows[j].get("length") or 0)
+    return {"row": i, "title": rows[i]["title"], "at": round(at), "from": "countdown" if c is not None else "start"}
+
+
 def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool = False) -> dict:
     from .cli import find_song_folder
     st_name, p, raw, now, state, folder, had_plan = plan_context(root, st, plan, live)
@@ -1028,7 +1056,8 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
                        / service.BAR + 1,
                        "notes": layout.notes, "segments": preview_segments(rows, layout),
                        "stretched": {k: list(v) for k, v in layout.stretched.items()},
-                       "opening": production.opening_info(pplan, layout.segments)}
+                       "opening": production.opening_info(pplan, layout.segments),
+                       "bumper": bumper_info(rows, layout, pplan)}
         except Exception as e:  # the preview is a convenience; the build reports properly
             log.exception("Preview of %s failed", name)
             preview = {"error": str(e)}

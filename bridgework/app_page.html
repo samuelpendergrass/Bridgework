@@ -179,6 +179,20 @@ iframe#ed{flex:1;width:100%;border:0;background:#121417}
 .railrow .rt{min-width:0;display:flex;flex-direction:column}
 .railrow .rt>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .railrow .ri{text-align:center;font-size:13px}
+.railrow .ri.ok{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--green);color:#10200F;justify-self:center}
+.railrow .ri.ok svg{stroke-width:3}
+.cdmodes{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:2px 8px 8px 34px}
+.cdmode{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:7px 9px;border:1px solid var(--line,#333);border-radius:7px;background:transparent;color:inherit;cursor:pointer;text-align:left}
+.cdmode:hover:not(:disabled){border-color:#5a6478}
+.cdmode.on{border-color:var(--green);background:rgba(110,200,120,.12)}
+.cdmode:disabled{cursor:default;opacity:.85}
+.cdmode .cdm-t{font-size:12.5px;font-weight:600}
+.cdmode .cdm-s{font-size:11px;opacity:.7}
+.rcol.bumper{display:flex;flex-direction:column;align-items:flex-start;line-height:1.05;gap:1px}
+.rcol.bumper .bl{font-size:10.5px;opacity:.8;letter-spacing:.02em}
+.rcol.bumper .bt{font-size:24px;font-weight:700;letter-spacing:.02em}
+.svtl-row.open{cursor:default}
+.svtl-row.open:hover .svtl-title{text-decoration:underline;text-decoration-color:rgba(255,255,255,.3)}
 .railrow .rl{font-size:12px;color:var(--soft)}
 .railhead{padding:10px 8px 4px;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
 .lanes{min-width:860px;display:flex;flex-direction:column;gap:5px}
@@ -550,7 +564,7 @@ function svcTimeline(x){const key=x.folder+"|"+(x.saved_at||"")+"|"+(x.built||""
   const len=r.seconds||r.length,checks=r.checks||[],judged=r.song||r.countdown;
   const sub=r.song?[r.folder?arrLabel(r.song_name||r.title,r.arrangement):(r.pc.arrangement||""),r.key,r.bpm_override||r.bpm?fmtBpm(r.bpm_override||r.bpm)+" BPM":"",r.made?"no tracks":""].filter(Boolean).join(" · ")
    :[ITEM_KIND[r.countdown?"countdown":r.type]||"",(r.countdown&&d.state&&d.state.production&&d.state.production.countdown_key)||""].filter(Boolean).join(" · ");
-  body.append(h("div",{class:"svtl-row"+(r.song?" song":"")},
+  body.append(h("div",{class:"svtl-row"+(r.song?" song":"")+(r.song&&r.folder?" open":""),title:r.song&&r.folder?"Double-click to open it in the Song editor":null,ondblclick:r.song?()=>openSongOf(r):null},
    h("span",{class:"svtl-len mono",text:len?fmtLen(len):""}),
    h("div",{class:"svtl-main"},h("div",{class:"svtl-title",text:r.title}),sub?h("div",{class:"svtl-sub",text:sub}):""),
    h("div",{class:"svtl-state"},!judged?"":checks.length?[...new Set(checks.map(c=>c.what))].map(w=>{const cs=checks.filter(c=>c.what===w);return h("span",{class:"svtl-miss",title:cs.map(c=>c.note).join("\n"),text:w+(cs.length>1?" ×"+cs.length:"")})}):h("span",{class:"svtl-ok",title:r.song?"In the library, on this Mac, with lyrics, timing, a reference and a mix":"Every video track has its file"},svg('<path d="M5 12l5 5L20 7"/>',14),"Ready"))))});
@@ -565,9 +579,9 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
  return h("main",{class:"center"},
   h("div",{class:"titlebar"},h("h1",{text:x.dates}),h("span",{class:"dim",text:x.service_type}),
    h("div",{class:"buildbar"+(ready===x.songs?" ok":""),style:"margin-left:20px"},
-    h("div",{class:"readybtn",title:ready<x.songs?"Open it in the Service editor to see what's missing":"Every song is in the library"},
-     h("span",{class:"rcol"},h("strong",{text:ready+" of "+x.songs+" songs ready"}),h("span",{class:"bar",style:"width:96px"},h("span",{style:"width:"+(x.songs?Math.round(ready/x.songs*100):0)+"%;background:var(--green)"}))),
-     ready<x.songs?h("span",{class:"amber",text:"▲"+(x.songs-ready)}):""),
+    (()=>{const d=SVT.data&&SVT.data.folder===x.folder?SVT.data:null,b=d&&d.preview&&d.preview.bumper;
+     return h("div",{class:"readybtn",title:d?bumperTip(b):"Reading the plan…"},bumperBox(b,!d),
+     ready<x.songs?h("span",{class:"amber",text:"▲"+(x.songs-ready)}):"")})(),
     h("button",{class:"buildgo",disabled:ready<x.songs||SV.building||!x.service_type_id&&!/^local-/.test(x.plan_id),
     title:ready<x.songs?"Every song has to be in the library first. Open it in the Service editor to see what's missing.":"Builds the Live set and ProPresenter playlist with this service's saved edits",
     onclick:()=>runBuild(x.service_type_id,x.plan_id,[x.dates,x.service_type].filter(Boolean).join(" · "),[],()=>loadSaved())},SV.building?"Building…":"Build Live set")),
@@ -787,11 +801,17 @@ function svStateRow(r){// what the service order and the build check show for a 
  if(!r.folder)return r.versions?{icon:"?",cls:"amber",text:"Pick a version"}:{icon:"▲",cls:"amber",text:"Not in the library"};
  const s=song(r.folder);if(s&&s.downloading)return {icon:"↓",cls:"blue",text:dlInfo(s.downloading).text};
  if(svFiles(r).online)return {icon:"☁",cls:"amber",text:svFiles(r).online+" files online only"};
- return {icon:"✓",cls:"green",text:"On this Mac"}}
+ const ck=r.checks||[];if(ck.length)return {icon:"!",cls:"amber",text:"Missing "+[...new Set(ck.map(c=>c.what))].join(", ")};
+ return {icon:"✓",cls:"green",text:"Ready: in the library, on this Mac, with lyrics, timing, a reference and a mix"}}
 function svLength(r){return r.song&&r.seconds?fmtLen(r.seconds):r.length?fmtLen(r.length)+(r.song?"*":""):""}
-function svReady(P){const songs=P.items.filter(r=>r.song);const ok=songs.filter(r=>svStateRow(r).icon==="✓").length;
+function svReady(P){const songs=P.items.filter(r=>r.song);const ok=songs.filter(r=>r.folder&&!(song(r.folder)&&song(r.folder).downloading)&&!svFiles(r).online).length;
  return {songs,ok,missing:songs.filter(r=>!r.folder),down:songs.filter(r=>r.folder&&song(r.folder)&&song(r.folder).downloading),
   online:songs.filter(r=>r.folder&&svFiles(r).online&&!(song(r.folder)&&song(r.folder).downloading)),untimed:songs.filter(r=>r.folder&&!r.timed)}}
+function bumperBox(b,busy,extra){const t=b?Math.floor(b.at/60)+":"+String(b.at%60).padStart(2,"0"):busy?"…":"–:––";
+ return h("span",{class:"rcol bumper"},h("span",{class:"bl",text:"Bumper plays at:"}),h("strong",{class:"bt mono",text:t}),
+  extra||"")}
+const bumperTip=b=>b?b.title+" plays "+Math.floor(b.at/60)+":"+String(b.at%60).padStart(2,"0")+" after "+(b.from==="countdown"?"the countdown reads zero":"the Live set starts")
+ :"No bumper found: an item titled “bumper”, or the item just before the sermon or message";
 function svClose(){SV.pickerOpen=SV.readyOpen=SV.exportOpen=SV.reviewOpen=false}
 document.addEventListener("click",e=>{if(view!=="services")return;if(e.target.closest(".svpop,.svpopbtn"))return;
  if(SV.pickerOpen||SV.readyOpen||SV.exportOpen){svClose();render()}});
@@ -862,8 +882,8 @@ function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.pl
  bar.append(ex);
  if(P){const R=svReady(P),ready=!P.missing,issues=R.missing.length+R.down.length+R.online.length;
   const g=h("div",{class:"buildbar svrel"+(ready&&!issues?" ok":"")});
-  g.append(h("button",{class:"readybtn svpopbtn","aria-expanded":SV.readyOpen?"true":"false",onclick:()=>{const o=!SV.readyOpen;svClose();SV.readyOpen=o;render()}},
-   h("span",{class:"rcol"},h("strong",{text:R.ok+" of "+R.songs.length+" songs ready"}),h("span",{class:"bar",style:"width:96px"},h("span",{style:"width:"+(R.songs.length?Math.round(R.ok/R.songs.length*100):0)+"%;background:var(--green)"}))),
+  g.append(h("button",{class:"readybtn svpopbtn","aria-expanded":SV.readyOpen?"true":"false",title:bumperTip(P.preview&&P.preview.bumper)+". Click for what's left before you build.",onclick:()=>{const o=!SV.readyOpen;svClose();SV.readyOpen=o;render()}},
+   bumperBox(P.preview&&P.preview.bumper,false),
    R.down.length?h("span",{class:"blue",text:"↓"+R.down.length}):"",R.online.length?h("span",{class:"amber",text:"☁"+R.online.length}):"",R.missing.length?h("span",{class:"amber",text:"▲"+R.missing.length}):"",h("span",{class:"dim",text:"▾"})));
   const out=(svState().production.output)||(SET&&SET.output)||"sends";
   bar.append(h("div",{class:"seg",role:"group","aria-label":"Song groups output",title:"Where everything that feeds the aux returns goes (song groups, Click, Guide, Reference). Saved with this service; the default is in Settings > Service defaults."},
@@ -933,13 +953,25 @@ function dragRow(el,r){if(!SV.P||!SV.P.local)return el;el.draggable=true;
  el.ondragstart=e=>{SV.drag=String(r.id);e.dataTransfer.effectAllowed="move";try{e.dataTransfer.setData("text/plain",String(r.id))}catch(x){}};
  el.ondragover=e=>{if(SV.drag){e.preventDefault();el.classList.add("dropto")}};el.ondragleave=()=>el.classList.remove("dropto");
  el.ondrop=e=>{e.preventDefault();el.classList.remove("dropto");const f=SV.drag;SV.drag=null;moveItem(f,r.id)};el.ondragend=()=>{SV.drag=null};return el}
+// under the countdown in the Service order: how it leads into the first song
+function countdownModes(P){const st=svState().production,def=SET&&SET.opening?SET.opening.mode:"straight",eff=Object.assign({},SET&&SET.opening,st.opening||{}),
+  hold=eff.hold||180,o=P.preview&&P.preview.opening,forced=o&&o.via;
+ const pick=v=>svEdit(s=>{const q=Object.assign({},s.production.opening);if(v===def)delete q.mode;else q.mode=v;if(Object.keys(q).length)s.production.opening=q;else delete s.production.opening},true);
+ const box=(v,t,sub)=>{const on=forced?v==="hold":eff.mode===v;return h("button",{class:"cdmode"+(on?" on":""),"aria-pressed":on?"true":"false",disabled:!!forced,
+   title:forced?"Planning Center lists a call to worship, so the pad holds through it":v===def?"The default (Settings > Service defaults)":"",onclick:()=>{if(!on)pick(v)}},
+  h("span",{class:"cdm-t",text:t}),h("span",{class:"cdm-s",text:sub}))};
+ return h("div",{class:"cdmodes",role:"group","aria-label":"How the countdown leads into the first song"},
+  box("straight","Straight in","1 bar"),box("hold","Call to worship",Math.floor(hold/60)+":"+String(hold%60).padStart(2,"0")+" pad"))}
 function serviceRail(P){const ol=h("ol",{class:"rail"});
  P.items.forEach((r,i)=>{if(r.kind==="header"){const hon=SV.sel==="r"+i;ol.append(dragRow(h("li",{class:"railhead"+(hon?" on":""),role:"button",tabindex:"0",style:"cursor:pointer",onclick:()=>{SV.sel="r"+i;render()},text:r.title}),r));return}
   const s=svStateRow(r),on=SV.sel==="r"+i;
-  ol.append(dragRow(h("li",{},h("button",{class:"railrow"+(on?" on":""),"aria-current":on?"true":null,onclick:()=>{SV.sel="r"+i;render()}},
-   h("span",{class:"ri "+s.cls,text:s.icon}),
+  const li=h("li",{},h("button",{class:"railrow"+(on?" on":""),"aria-current":on?"true":null,title:r.song?(s.text?s.text+". ":"")+"Double-click to open it in the Song editor":null,
+    onclick:()=>{SV.sel="r"+i;render()},ondblclick:r.song?()=>openSongOf(r):null},
+   s.icon==="✓"?h("span",{class:"ri ok"},svg('<path d="M5 12l5 5L20 7"/>',12)):h("span",{class:"ri "+s.cls,text:s.icon}),
    h("span",{class:"rt"},h("span",{class:"t1",text:r.title}),h("span",{class:"t2",text:r.song?[arrLabel(r.song_name||r.title,r.arrangement),r.key].filter(Boolean).join(" · "):(ITEM_TYPE[r.type]||ITEM_TYPE.other).label})),
-   h("span",{class:"mono rl",text:svLength(r)}))),r))});
+   h("span",{class:"mono rl",text:svLength(r)})));
+  if(r.countdown)li.append(countdownModes(P));
+  ol.append(dragRow(li,r))});
  return h("aside",{class:"svrail","aria-label":"Service order"},h("section",{class:"card"},
   h("div",{class:"cardhead"},h("h3",{text:"Service order"}),P.local?h("button",{class:"btn small",onclick:addItem,title:"Add an item after the selected one"},"+ Add item"):"",h("span",{class:"dim",style:"font-size:12px",text:P.items.filter(r=>r.kind!=="header").length+" items · "+P.items.filter(r=>r.song).length+" songs"})),ol,
   P.items.some(r=>r.song&&!r.seconds&&r.length)?h("div",{class:"note",style:"padding:0 14px 12px",text:"* length from Planning Center until the song is in the library"}):"",
