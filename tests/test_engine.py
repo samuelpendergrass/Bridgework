@@ -1669,3 +1669,17 @@ def test_custom_guide_counts_in_like_a_band(tmp_path):
     # a 2-bar count-in: 1, 2 (beat 3), chorus, 2, 3, 4; the next chorus gets one bar: chorus, 2, 3, 4
     assert [at(b) for b in range(8)] == [2, 0, 3, 0, 1, 3, 4, 5]
     assert [at(b) for b in range(20, 24)] == [1, 3, 4, 5]
+
+
+def test_custom_song_editor_length_is_its_sections_not_the_spare_bar(tmp_path):
+    """A song without tracks keeps a bar of room in its audio, but the editor (reference lanes, playhead) shows
+    only the count-in and the sections: 1 + 8 bars, not 10."""
+    from bridgework import made, editor
+    lib = tmp_path / "Library"
+    lib.mkdir()
+    f, _ = made.create(lib, tmp_path / "cfg", {"title": "Eight", "key": "G", "bpm": 120, "count_in": 1,
+                                                "sections": [{"name": "Verse", "bars": 8}]})
+    s = made.song(f)
+    assert s.length == 40.0                                  # the audio keeps its spare bar
+    p = editor.song_payload(s, write=False)
+    assert p["length"] == 36.0 and p["sections"][0]["bars"] == 8
