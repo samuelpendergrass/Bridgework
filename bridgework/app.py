@@ -254,10 +254,7 @@ def resolve_song(lib: Path, it, state: dict):
     return (hits[0] if len(hits) == 1 else None), hits
 
 
-ITEM_TYPES = ("song", "countdown", "video", "transition", "placeholder", "header", "other")
-_TRANSITION = re.compile(r"transition|segue|bumper", re.I)
-_PLACEHOLDER = re.compile(r"placeholder|\btbd\b|\btba\b|to be (determined|announced)", re.I)
-_VIDEO = re.compile(r"\bvideo\b|\bvid\b", re.I)
+ITEM_TYPES = ("song", "countdown", "video", "header", "other")
 
 
 def item_type(it, state: dict, countdown: bool = False) -> tuple:
@@ -272,11 +269,7 @@ def item_type(it, state: dict, countdown: bool = False) -> tuple:
         return "header", True
     if countdown:
         return "countdown", True
-    if _TRANSITION.search(it.title or ""):
-        return "transition", True
-    if _PLACEHOLDER.search(it.title or ""):
-        return "placeholder", True
-    if it.kind == "media" or _VIDEO.search(it.title or ""):
+    if it.kind == "media" or production.VIDEO_ITEM.match(it.title or ""):
         return "video", True
     return "other", True
 

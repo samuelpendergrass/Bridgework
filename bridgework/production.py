@@ -656,9 +656,14 @@ CALL_TO_WORSHIP = re.compile(r"call\s*(?:to|2)\s*worship", re.I)
 OPENING_WORDS = re.compile(r"count\s*-?\s*down|pre\s*-?\s*service|walk\s*-?\s*in|\bvideo\b", re.I)
 
 
+# an item that is just a video: "Video", "Video - Baptism", "Video | Announcements". "Pre Service Video" is the countdown.
+VIDEO_ITEM = re.compile(r"^\s*video\s*(?:[-|\u2013\u2014:].*)?$", re.I)
+
+
 def is_countdown(title: str) -> bool:
     """Titles found as the countdown on their own: countdown, pre-service, walk-in, video."""
-    return OPENING_WORDS.search(title or "") is not None
+    t = title or ""
+    return OPENING_WORDS.search(t) is not None and (COUNTDOWN.search(t) is not None or VIDEO_ITEM.match(t) is None)
 
 
 def countdown_id(chosen: str, pairs) -> Optional[str]:
@@ -670,7 +675,7 @@ def countdown_id(chosen: str, pairs) -> Optional[str]:
     if chosen:
         return next((str(i) for i, _ in pairs if str(i) == chosen), None)
     for rx in (COUNTDOWN, OPENING_WORDS):
-        hit = next((str(i) for i, t in pairs if rx.search(t or "")), None)
+        hit = next((str(i) for i, t in pairs if rx.search(t or "") and (rx is COUNTDOWN or is_countdown(t))), None)
         if hit:
             return hit
     return None

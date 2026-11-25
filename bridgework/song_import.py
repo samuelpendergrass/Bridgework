@@ -258,6 +258,11 @@ def main_set(folder: Path) -> Optional[str]:
     return min(sets, key=rank)
 
 
+def _clip_ends(body: str) -> list:
+    """Where a track's audio clips end, in beats."""
+    return [float(m) for m in re.findall(r'<AudioClip [^>]*>.*?<CurrentEnd Value="([\d.]+)"', body, re.S)]
+
+
 def mp3_track_source(folder: Path) -> Optional[str]:
     """The recording a set's track named "MP3" stands for, as a path in the song's folder: that track is
     the song's reference recording. Its clip's own file if it's there; else a file in the folder with the
@@ -316,7 +321,7 @@ def read_multitracks(folder: Path, als_name: str = None) -> Song:
     numerator = max(1, round(num * 4 / den))     # a bar in quarter-note beats: 6/8 is 3 beats, not 6
     meter = f"{num}/{den}" if den != 4 else ""
 
-    stems = []
+    stems, ends = [], []
     for t in als.tracks(xml):
         if t.kind != "AudioTrack":
             continue
@@ -334,9 +339,11 @@ def read_multitracks(folder: Path, als_name: str = None) -> Song:
             if got:
                 c = re.search(r'<Color Value="(\d+)" />', body)
                 stems.append(Stem(t.name, got, color=int(c.group(1)) if c else None))
+                ends += _clip_ends(body)
         elif f:
             c = re.search(r'<Color Value="(\d+)" />', body)
             stems.append(Stem(t.name, f.group(1), color=int(c.group(1)) if c else None))
+            ends += _clip_ends(body)
 
     sections = []
     loc = xml[xml.find("<Locators>"):xml.find("</Locators>\n", xml.find("<Locators>") + 12)]
@@ -362,6 +369,11 @@ def read_multitracks(folder: Path, als_name: str = None) -> Song:
             song.notes.append(f"couldn't read {s.file}: {e}")
     lengths = [s.frames / s.rate * song.bpm / 60 for s in stems if s.frames]
     song.length = round(max(lengths), 6) if lengths else (sections[-1].time if sections else 0.0)
+    if ends and max(ends) > 0 and (not lengths or max(ends) < song.length - 0.5):
+        # the files can be padded far past the song (a download's stems all run the same long length);
+        # where the set's clips stop is where the song ends
+        song.length = round(max(ends), 6)
+        song.notes.append(f"song length {song.length:g} beats: where the clips in {als_name} end (the files are longer)")
     return song
 
 
