@@ -1,10 +1,10 @@
-"""StemBridge, the app: Library, Song editor and Services in one page, plus Settings.
+"""Bridgework, the app: Library, Song editor and Services in one page, plus Settings.
 
-    python3 -m stembridge app "<Tracks folder>"
+    python3 -m bridgework app "<Tracks folder>"
 
 The Tracks folder is the one that holds Library/ (one folder per MultiTracks
 download), Services/ and Config/Template/Template.als. It's remembered, so next time
-`python3 -m stembridge app` is enough.
+`python3 -m bridgework app` is enough.
 
 Opens http://127.0.0.1:<port>/ (only this Mac can reach it). The song editor is
 the same page `song-editor` serves, shown inside the Song editor tab for the
@@ -50,18 +50,22 @@ AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
 # ---- settings for this Mac -------------------------------------------------------
 
 def config_path() -> Path:
-    return Path.home() / "Library" / "Application Support" / "StemBridge" / "app.json"
+    return Path.home() / "Library" / "Application Support" / "Bridgework" / "app.json"
 
 
 def load_config() -> dict:
     p = config_path()
-    old = Path.home() / "Library" / "Application Support" / "Tracks Builder" / "app.json"
-    if not p.exists() and old.exists():           # from before the app was renamed
-        try:
-            p.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(old, p)
-        except OSError:
-            p = old
+    if not p.exists():                           # from before the app was renamed (newest name first)
+        for name in ("StemBridge", "Tracks Builder"):
+            old = Path.home() / "Library" / "Application Support" / name / "app.json"
+            if not old.exists():
+                continue
+            try:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(old, p)
+            except OSError:
+                p = old
+            break
     try:
         return json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -119,7 +123,7 @@ def _walk(library: Path):
             return
         for k in kids:
             if si.is_song(k):
-                si.move_old_output(k)          # "Tracks Builder" -> "StemBridge", once
+                si.move_old_output(k)          # "StemBridge" / "Tracks Builder" -> "Bridgework", once
                 songs.append(k)
             elif depth < 4:
                 folders.append(k)
@@ -1263,7 +1267,7 @@ def make_handler(state: dict):
         def _page(self, title: str, text: str):
             html = (f"<!DOCTYPE html><meta charset=utf-8><title>{title}</title><body style='font:15px -apple-system,"
                     f"sans-serif;max-width:560px;margin:60px auto;line-height:1.5'><h2>{title}</h2><p>{text}</p>"
-                    "<p><a href='/#settings/profile'>Back to StemBridge</a></p>")
+                    "<p><a href='/#settings/profile'>Back to Bridgework</a></p>")
             return self._send(200, html.encode(), "text/html; charset=utf-8")
 
         def _pco(self, path: str):
@@ -1614,7 +1618,7 @@ def serve(folder=None, port: int = 8760, open_browser: bool = True) -> None:
         root = tracks_root(folder or cfg.get("root") or ".")
     except ValueError as e:
         raise SystemExit(f"{e}. Give the Tracks folder (the one with Library and Services in it):\n"
-                         "  python3 -m stembridge app \"<Tracks folder>\"")
+                         "  python3 -m bridgework app \"<Tracks folder>\"")
     if cfg.get("root") != str(root):
         cfg["root"] = str(root)
         save_config(cfg)
@@ -1623,7 +1627,7 @@ def serve(folder=None, port: int = 8760, open_browser: bool = True) -> None:
     server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(state))
     state["server"] = server
     url = f"http://127.0.0.1:{server.server_address[1]}/"
-    print(f"StemBridge: {url}  ({root})  Ctrl-C to stop")
+    print(f"Bridgework: {url}  ({root})  Ctrl-C to stop")
     if open_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:

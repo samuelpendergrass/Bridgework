@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from stembridge import app, service
-from stembridge import song_import as si
+from bridgework import app, service
+from bridgework import song_import as si
 
 
 def _song(lib: Path, folder: str, arrangements: list) -> Path:
@@ -68,7 +68,7 @@ def test_arrangement_labels():
 
 
 def test_song_sets_are_named_song_and_arrangement_and_older_vn_builds_still_count(tmp_path: Path):
-    from stembridge import cli
+    from bridgework import cli
     f = _song(tmp_path / "Library", "Center (Live)-Church Moments-G-66.00bpm", [])
     tb = f / si.OUTPUT_FOLDER
     for n in ("Center v2.als", "Center v3.als", "Center - Short v1.als"):
@@ -85,7 +85,7 @@ def test_song_sets_are_named_song_and_arrangement_and_older_vn_builds_still_coun
 
 
 def test_a_service_folder_becomes_a_live_project_with_ablesets_settings(tmp_path: Path):
-    from stembridge import layout
+    from bridgework import layout
     t = tmp_path / "Config" / "Template"
     (t / "Ableton Project Info").mkdir(parents=True)
     (t / "Ableton Project Info" / "Project8_1.cfg").write_bytes(b"cfg")
@@ -108,7 +108,7 @@ def test_a_service_folder_becomes_a_live_project_with_ablesets_settings(tmp_path
 
 
 def test_asking_to_edit_hand_over_and_decline(tmp_path: Path, monkeypatch):
-    from stembridge import shared
+    from bridgework import shared
     a, b = shared.Locks(tmp_path), shared.Locks(tmp_path)          # two Macs, one folder
     assert a.acquire("A")["ok"] and not b.acquire("B")["ok"]
     assert a.pending_request("A") is None and b.asker_state("B") == {"asked": False, "declined": False,
@@ -129,7 +129,7 @@ def test_asking_to_edit_hand_over_and_decline(tmp_path: Path, monkeypatch):
 
 
 def test_take_over_anyway_only_when_nobody_answers_or_the_mac_went_quiet(tmp_path: Path, monkeypatch):
-    from stembridge import shared
+    from bridgework import shared
     a, b = shared.Locks(tmp_path), shared.Locks(tmp_path)
     a.acquire("A")
     b.request("B")
@@ -147,7 +147,7 @@ def test_take_over_anyway_only_when_nobody_answers_or_the_mac_went_quiet(tmp_pat
 
 def test_files_carry_a_format_and_newer_ones_are_never_written_over(tmp_path: Path):
     import pytest
-    from stembridge import shared
+    from bridgework import shared
     f = tmp_path / "service.json"
     shared.write_json(f, {"songs": {}})
     assert f.read_text().lstrip("{ \n").startswith('"format"') and shared.file_format(f) == shared.FORMAT
@@ -156,7 +156,7 @@ def test_files_carry_a_format_and_newer_ones_are_never_written_over(tmp_path: Pa
     assert shared.newer(f)
     with pytest.raises(shared.NewerFormat) as e:
         shared.write_json(f, {"songs": {}})
-    assert "newer version of StemBridge" in str(e.value)
+    assert "newer version of Bridgework" in str(e.value)
     assert json.loads(f.read_text())["something_new"] == 1                  # untouched
     # files from before formats existed count as 0 and are upgraded on read
     old = tmp_path / "old.json"
@@ -171,7 +171,7 @@ def test_files_carry_a_format_and_newer_ones_are_never_written_over(tmp_path: Pa
 
 def test_song_settings_saved_by_a_newer_app_are_read_but_not_written(tmp_path: Path):
     import pytest
-    from stembridge import shared
+    from bridgework import shared
     f = _song(tmp_path / "Library", "Center (Live)-Church Moments-G-66.00bpm", [{"name": "Short", "sequence": ["Intro"]}])
     s = f / si.OUTPUT_FOLDER / si.SETTINGS
     s.write_text(json.dumps({"format": shared.FORMAT + 1, "arrangements": [{"name": "Short", "sequence": ["Intro"]}]}))
@@ -237,7 +237,7 @@ def test_a_song_with_several_versions_is_picked_per_service(tmp_path: Path):
 
 
 def test_a_song_folder_from_before_the_rename_moves_once(tmp_path: Path):
-    from stembridge import shared
+    from bridgework import shared
     f = tmp_path / "Center (Live)-Church Moments-Ab-66.00bpm"
     (f / si.OLD_OUTPUT_FOLDER).mkdir(parents=True)
     (f / si.OLD_OUTPUT_FOLDER / "lyrics.json").write_text("{}")
@@ -251,8 +251,33 @@ def test_a_song_folder_from_before_the_rename_moves_once(tmp_path: Path):
     assert not si.move_old_output(f) and (f / si.OUTPUT_FOLDER / "lyrics.json").exists()
 
 
+def test_a_tracks_builder_folder_also_moves_straight_to_bridgework(tmp_path: Path):
+    f = tmp_path / "Song-Ab-66.00bpm"
+    (f / "Tracks Builder").mkdir(parents=True)
+    (f / "Tracks Builder" / "lyrics.json").write_text("{}")
+    assert si.move_old_output(f)
+    assert (f / si.OUTPUT_FOLDER / "lyrics.json").exists() and not (f / "Tracks Builder").exists()
+
+
+def test_a_reference_saved_under_an_earlier_folder_name_still_resolves(tmp_path: Path):
+    f = tmp_path / "Song-Ab-66.00bpm"
+    for old in ("StemBridge", "Tracks Builder"):
+        si.save_settings(f, {"reference": {"file": old + "/Reference/live.wav", "offset": 0.0}})
+        assert si.load_settings(f)["reference"]["file"] == si.OUTPUT_FOLDER + "/Reference/live.wav"
+
+
+def test_the_app_settings_of_an_earlier_name_are_copied(tmp_path: Path, monkeypatch):
+    from bridgework import app
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    old = tmp_path / "Library" / "Application Support" / "StemBridge"
+    old.mkdir(parents=True)
+    (old / "app.json").write_text('{"root": "/x"}')
+    assert app.load_config() == {"root": "/x"}
+    assert (tmp_path / "Library" / "Application Support" / "Bridgework" / "app.json").exists()
+
+
 def test_keychain_items_saved_under_the_old_name_are_found(monkeypatch):
-    from stembridge import planning_center as pc
+    from bridgework import planning_center as pc
     import subprocess
     calls = []
 
@@ -262,11 +287,24 @@ def test_keychain_items_saved_under_the_old_name_are_found(monkeypatch):
         return subprocess.CompletedProcess(cmd, 0 if ok else 44, '{"access_token": "A"}' if ok else "", "")
     monkeypatch.setattr(pc.subprocess, "run", run)
     assert pc.load_oauth() == {"access_token": "A"}
-    assert calls[0][calls[0].index("-s") + 1] == "StemBridge Planning Center sign-in"
+    assert calls[0][calls[0].index("-s") + 1] == "Bridgework Planning Center sign-in"
+
+
+def test_keychain_items_saved_as_stembridge_are_found(monkeypatch):
+    from bridgework import planning_center as pc
+    import subprocess
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        ok = "StemBridge Planning Center sign-in" in cmd
+        return subprocess.CompletedProcess(cmd, 0 if ok else 44, '{"access_token": "B"}' if ok else "", "")
+    monkeypatch.setattr(pc.subprocess, "run", run)
+    assert pc.load_oauth() == {"access_token": "B"}
 
 
 def test_an_arrangement_can_carry_its_own_tempo(tmp_path: Path):
-    from stembridge import editor
+    from bridgework import editor
     got = editor.clean_arrangements([{"name": "Fast", "sequence": ["Chorus"], "bpm": "70.3"},
                                      {"name": "Odd", "sequence": ["Chorus"], "bpm": 900},
                                      {"name": "Plain", "sequence": ["Chorus"]}])

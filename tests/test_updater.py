@@ -1,3 +1,4 @@
+import subprocess
 import io
 import json
 import urllib.error
@@ -5,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from stembridge import updater
+from bridgework import updater
 
 
 def test_versions_compare_numerically():
@@ -17,8 +18,8 @@ def test_versions_compare_numerically():
 
 
 def test_asset_name_per_mac_type():
-    assert updater.asset_name("v0.2.0", "arm64") == "StemBridge-0.2.0-arm64.zip"
-    assert updater.asset_name("0.2", "x86_64") == "StemBridge-0.2.0-x86_64.zip"
+    assert updater.asset_name("v0.2.0", "arm64") == "Bridgework-0.2.0-arm64.zip"
+    assert updater.asset_name("0.2", "x86_64") == "Bridgework-0.2.0-x86_64.zip"
 
 
 class _Resp(io.BytesIO):
@@ -165,3 +166,12 @@ def test_hidden_repo_still_reports_the_token_problem():
         raise urllib.error.HTTPError(req.full_url, 404, "x", {}, None)
     st = updater.status("tok", opener)
     assert st["error"] and "token" in st["error"] and not st.get("note")
+
+
+def test_unpack_finds_the_app_under_an_earlier_name(tmp_path: Path, monkeypatch):
+    from bridgework import updater
+    for old in ("StemBridge.app", "Tracks Builder.app"):
+        into = tmp_path / old.split(".")[0].replace(" ", "")
+        (into / old / "Contents" / "MacOS").mkdir(parents=True)
+        monkeypatch.setattr(updater.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "", ""))
+        assert updater.unpack(tmp_path / "x.zip", into) == into / old

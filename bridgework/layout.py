@@ -1,7 +1,7 @@
 """Where things live in the Tracks folder.
 
     Tracks/
-      Library/                      songs (each with its MultiTracks download and a StemBridge/ folder)
+      Library/                      songs (each with its MultiTracks download and a Bridgework/ folder)
       Services/
         <service type>/
           <date> <service type> - <title>/

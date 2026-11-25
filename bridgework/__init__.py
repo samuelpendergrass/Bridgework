@@ -1,4 +1,4 @@
-"""StemBridge: Organize stems. Map lyrics. Build worship sets. Easy mode.
+"""Bridgework: Organize stems, map lyrics, build sets.
 
 Builds Ableton Live playback sets from MultiTracks, ProPresenter and Planning Center."""
 

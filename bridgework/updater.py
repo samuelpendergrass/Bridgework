@@ -1,7 +1,7 @@
 """Updates for the packaged Mac app.
 
 Releases are made by GitHub Actions when a version tag (v0.2.0) is pushed: one zip per
-Mac type, `StemBridge-<version>-<arm64|x86_64>.zip`, holding `StemBridge.app`.
+Mac type, `Bridgework-<version>-<arm64|x86_64>.zip`, holding `Bridgework.app`.
 This module finds the newest release, downloads the zip for this Mac, swaps the app in
 place and reopens it. Nothing happens by itself: checking is read only, and installing
 only happens when someone presses Update (so nothing changes under a Sunday service).
@@ -31,13 +31,13 @@ from typing import Callable, Optional, Tuple
 from . import __version__
 from . import planning_center as pc
 
-REPO = "samuelpendergrass/StemBridge"
+REPO = "samuelpendergrass/StemBridge"     # change to the new name once the repo is renamed (GitHub forwards the old one)
 API = "https://api.github.com"
-KEYCHAIN_SERVICE = "StemBridge GitHub"
-pc.OLD_KEYCHAIN[KEYCHAIN_SERVICE] = "Tracks Builder GitHub"     # its name before the rename
-APP_NAME = "StemBridge.app"
-OLD_APP_NAME = "Tracks Builder.app"
-USER_AGENT = f"StemBridge/{__version__}"
+KEYCHAIN_SERVICE = "Bridgework GitHub"
+pc.OLD_KEYCHAIN[KEYCHAIN_SERVICE] = ("StemBridge GitHub", "Tracks Builder GitHub")     # its names before the renames
+APP_NAME = "Bridgework.app"
+OLD_APP_NAMES = ("StemBridge.app", "Tracks Builder.app")     # names before the renames, newest first
+USER_AGENT = f"Bridgework/{__version__}"
 
 
 # What the page shows while an update runs: {"stage", "done", "total", "error"} (stage is "" when idle).
@@ -77,7 +77,7 @@ def arch() -> str:
 
 
 def asset_name(version: str, machine: str = None) -> str:
-    return f"StemBridge-{'.'.join(map(str, parse_version(version)))}-{machine or arch()}.zip"
+    return f"Bridgework-{'.'.join(map(str, parse_version(version)))}-{machine or arch()}.zip"
 
 
 # --- where the running app is -------------------------------------------------------
@@ -271,7 +271,7 @@ SWAP_SCRIPT = """#!/bin/bash
 # Wait for the old app to quit, swap in the new one, reopen it. Keeps the old copy until the
 # new one is in place, and puts it back if anything fails.
 # DEST is where the new app goes: the same place, under the app's current name (an app still
-# called "Tracks Builder.app" becomes "StemBridge.app" beside it).
+# called "StemBridge.app" or "Tracks Builder.app" becomes "Bridgework.app" beside it).
 OLD="$1"; NEW="$2"; PID="$3"; DEST="${4:-$1}"; BAK="$OLD.previous"
 for _ in $(seq 1 100); do kill -0 "$PID" 2>/dev/null || break; sleep 0.2; done
 rm -rf "$BAK"
@@ -293,10 +293,13 @@ def unpack(zip_path: Path, into: Path) -> Path:
     if r.returncode != 0:
         raise UpdateError(f"Couldn't unpack the update: {r.stderr.strip()}")
     app = into / APP_NAME
-    if not app.is_dir() and (into / OLD_APP_NAME).is_dir():
-        app = into / OLD_APP_NAME
+    if not app.is_dir():
+        for old in OLD_APP_NAMES:
+            if (into / old).is_dir():
+                app = into / old
+                break
     if not (app / "Contents" / "MacOS").is_dir():
-        raise UpdateError("The download isn't a StemBridge app.")
+        raise UpdateError("The download isn't a Bridgework app.")
     return app
 
 
@@ -310,9 +313,9 @@ def install(rel: dict, quit_after: Callable[[], None], token: Optional[str] = No
         if bundle is None:
             raise UpdateError("This copy runs from source, so update it with git pull instead.")
         if not os.access(bundle.parent, os.W_OK):
-            raise UpdateError(f"Can't write to {bundle.parent}. Move StemBridge to Applications "
+            raise UpdateError(f"Can't write to {bundle.parent}. Move Bridgework to Applications "
                               "(or another folder you own) and try again.")
-        work = Path(tempfile.mkdtemp(prefix="stembridge-update-"))
+        work = Path(tempfile.mkdtemp(prefix="bridgework-update-"))
         _progress(stage="Downloading")
         zip_path = download(rel, work / "update.zip", token)
         _progress(stage="Unpacking")
