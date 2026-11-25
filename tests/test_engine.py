@@ -1761,3 +1761,22 @@ def test_the_sets_mp3_track_is_the_reference_and_loads_into_it(tmp_path):
     ref = si.load_settings(folder)["reference"]
     assert ref["file"] == "Bridgework/Reference/Always On Time (F).wav" and ref["in_set"] and ref["offset"] == 0
     assert (folder / "MP3's" / "Always On Time (F).wav").is_file()     # the original is left alone
+
+
+def test_item_types_are_guessed_and_the_service_can_override_them():
+    from bridgework import app, planning_center as pc
+    mk = lambda i, kind, title: pc.Item(str(i), i, kind, title)
+    st = {}
+    assert app.item_type(mk(1, "song", "Holy"), st) == ("song", True)
+    assert app.item_type(mk(2, "header", "Worship"), st) == ("header", True)
+    assert app.item_type(mk(3, "item", "Pre-Service Countdown"), st, True) == ("countdown", True)
+    assert app.item_type(mk(4, "item", "Transition to message"), st) == ("transition", True)
+    assert app.item_type(mk(5, "item", "Baptism video"), st) == ("video", True)
+    assert app.item_type(mk(6, "media", "Opening clip"), st) == ("video", True)
+    assert app.item_type(mk(7, "item", "TBD song"), st) == ("placeholder", True)
+    assert app.item_type(mk(8, "item", "Welcome"), st) == ("other", True)
+    st = {"item_types": {"8": "header", "4": "other"}}
+    assert app.item_type(mk(8, "item", "Welcome"), st) == ("header", False)
+    assert app.item_type(mk(4, "item", "Transition to message"), st) == ("other", False)
+    out = app.apply_types([mk(8, "item", "Welcome"), mk(9, "item", "Offering")], st)
+    assert [i.kind for i in out] == ["header", "item"]

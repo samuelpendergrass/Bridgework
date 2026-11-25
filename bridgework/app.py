@@ -254,6 +254,43 @@ def resolve_song(lib: Path, it, state: dict):
     return (hits[0] if len(hits) == 1 else None), hits
 
 
+ITEM_TYPES = ("song", "countdown", "video", "transition", "placeholder", "header", "other")
+_TRANSITION = re.compile(r"transition|segue|bumper", re.I)
+_PLACEHOLDER = re.compile(r"placeholder|\btbd\b|\btba\b|to be (determined|announced)", re.I)
+_VIDEO = re.compile(r"\bvideo\b|\bvid\b", re.I)
+
+
+def item_type(it, state: dict, countdown: bool = False) -> tuple:
+    """(type, guessed): what an item is, one of ITEM_TYPES. The service's own choice (service.json
+    item_types[item id]) wins; else it's worked out from what Planning Center says and the title."""
+    mine = (state.get("item_types") or {}).get(str(it.id))
+    if mine in ITEM_TYPES:
+        return mine, False
+    if it.kind == "song":
+        return "song", True
+    if it.kind == "header":
+        return "header", True
+    if countdown:
+        return "countdown", True
+    if _TRANSITION.search(it.title or ""):
+        return "transition", True
+    if _PLACEHOLDER.search(it.title or ""):
+        return "placeholder", True
+    if it.kind == "media" or _VIDEO.search(it.title or ""):
+        return "video", True
+    return "other", True
+
+
+def apply_types(raw: list, state: dict) -> list:
+    """Items the service typed as a header are headers to the Live set (no locator, no pause)."""
+    import dataclasses
+    mine = state.get("item_types") or {}
+    if not any(v == "header" for v in mine.values()):
+        return raw
+    return [dataclasses.replace(i, kind="header") if mine.get(str(i.id)) == "header" and i.kind != "header" else i
+            for i in raw]
+
+
 def drop_left_out(raw: list, state: dict) -> list:
     """The plan without the items this service leaves out of its Live set (service.json left_out = item ids).
     They stay in the saved plan, so a Planning Center refresh doesn't bring them back."""
@@ -680,7 +717,7 @@ def saved_services(root: Path) -> list:
             if not m.get("id"):
                 continue
             sets = sorted(d.glob("*.als"), key=lambda f: f.stat().st_mtime)
-            items = drop_left_out(attach_items(refresh.from_snapshot(state.get("plan_items")) or [], state), state)
+            items = apply_types(drop_left_out(attach_items(refresh.from_snapshot(state.get("plan_items")) or [], state), state), state)
             songs = []
             for i in items:
                 if not i.is_song:
@@ -847,7 +884,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
     changes = review_effects(root, refresh.diff(raw, now), raw, state) if had_plan and now is not None else []
     raw = attach_items(raw, state)
     every = raw
-    raw = drop_left_out(raw, state)
+    raw = apply_types(drop_left_out(raw, state), state)
     items, gaps = apply_state(raw, state)
     lib = root / "Library"
     resolve_items(lib, raw, items, state)
@@ -864,6 +901,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
                "bpm_override": eff.bpm, "pc": {"arrangement": it.arrangement, "key": it.key, "bpm": it.bpm}}
         if it.kind not in ("song", "header") and str(it.id) == cd_id:
             row["countdown"] = True
+        row["type"], row["type_guessed"] = item_type(it, state, bool(row.get("countdown")))
         if it.is_song:
             f, hits = resolve_song(lib, it, state)
             if len(hits) > 1:               # several versions: the service picks one each time
@@ -987,7 +1025,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
         raise shared.NewerFormat(folder / "service.json", shared.file_format(folder / "service.json"))
     name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
     date = p.sort_date[:10]
-    raw = drop_left_out(attach_items(raw, state), state)
+    raw = apply_types(drop_left_out(attach_items(raw, state), state), state)
     items, gaps = apply_state(raw, state)
     resolve_items(root / "Library", raw, items, state)
     use_library_arrangements(root / "Library", raw, items, state)
