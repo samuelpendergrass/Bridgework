@@ -291,6 +291,20 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
 
 
 PAUSE_NAME = "Pause +PAUSE"
+LOOP_FLAG = "+LOOP"         # AbleSet loops a section whose name carries it (flags are all caps)
+OUTPUTS = ("sends", "main")  # song groups: "Sends Only" (out through the aux returns) or the Main/Master
+OUTPUT_DEFAULT = "sends"
+REFERENCE_COLOR = 13        # Live's colour for reference, lyrics and sections tracks in Sam's sets
+
+
+def group_output(body: str, output: str) -> str:
+    """A song group's Audio To: Sends Only (the normal setup) or the Main, for the computer's speakers."""
+    if output == "main":
+        target, label = si.main_target(), "Master"
+    else:
+        target, label = "AudioOut/None", "Sends Only"
+    return re.sub(r'(<AudioOutputRouting>\s*<Target Value=")[^"]*("\s*/>\s*<UpperDisplayString Value=")[^"]*(")',
+                  lambda m: m.group(1) + target + m.group(2) + label + m.group(3), body, count=1)
 
 
 # --- writing ---------------------------------------------------------------------
@@ -449,6 +463,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         return next((s for s in ps.song.stems if re.search(word, s.name, re.I)), None)
 
     colors = getattr(production, "colors", None) or si.COLORS_DEFAULT
+    output = getattr(production, "output", None) or OUTPUT_DEFAULT
     parts = []
     # shared tracks
     # "+CLICK" and "+GUIDE" tell AbleSet which tracks are the click and the guide
@@ -466,15 +481,20 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         parts.append(si.set_color(audio_track(name, aux, None, clips), colors.get(word)))
     sections = template_track("Sections")
     sec_clips = []
+    loops = getattr(production, "loops", None) or {}
     for k, ps in enumerate(layout.songs):
+        looped = set(loops.get(str(ps.item.id)) or [])
+        keys = prod.section_keys([p.name for p in ps.placements])
         limit = layout.songs[k + 1].start if k + 1 < len(layout.songs) else None
         seg = next((g for g in layout.segments if g.song is ps), None)
         if seg and seg.stop is not None:
             limit = seg.stop if limit is None else min(limit, seg.stop)     # the pause clip takes over there
-        for n, a, b in si.sections_for_ableset(ps.song, ps.placements):
+        for key, (n, a, b) in zip(keys, si.sections_for_ableset(ps.song, ps.placements)):
             a, b = ps.start + a, ps.start + b
             if limit is not None:
                 b = min(b, limit)
+            if key in looped:
+                n = f"{n} {LOOP_FLAG}"
             if b > a:
                 sec_clips.append(si._midi_clip(n, a, b, len(sec_clips)))
     for pt in layout.pauses:
@@ -503,6 +523,38 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
             clips += song_lyrics.cue_clips(placed, v.multiline, end, ps.start, len(clips))
         parts.append(si._insert_arranger_clips(track, "\n".join(clips)) if clips else track)
 
+    # one Reference track for the service, under the lyrics (like Click and Guide): each song's reference
+    # recording (Song editor: "add it to the song's set"), trimmed where the next song's starts
+    refs = []
+    for ps in layout.songs:
+        ref = si.reference_stem(ps.song)
+        for n in ps.song.notes:
+            if n.startswith("reference ") or n.startswith("couldn't read the reference"):
+                notes.append(f"{ps.label}: {n}")
+        if ref is not None:
+            refs.append((ps, ref))
+    if refs:
+        clips = []
+        for k, (ps, (stem, rel, off, _name, _aux, warp)) in enumerate(refs):
+            path = Path(os.path.abspath(Path(ps.song.folder) / rel))
+            loc = si.FileLocation(os.path.relpath(path, out_dir).replace(os.sep, "/"), 1, str(path))
+            nxt = refs[k + 1][0] if k + 1 < len(refs) else None
+            until = nxt.start + si.stem_regions("Reference", nxt.placements, nxt.song.numerator)[0].dst_start if nxt else None
+            for r in si.stem_regions("Reference", ps.placements, ps.song.numerator):
+                if until is not None:
+                    over = ps.start + r.dst_start + (r.src_end - r.src_start) - until
+                    if over > 0:
+                        r = si.Placement(r.name, r.src_start, r.src_end - over, r.dst_start,
+                                         fade=max(0.0, r.fade - over) if r.fade else 0.0, fade_in=r.fade_in)
+                    if r.src_end <= r.src_start:
+                        continue
+                clips.append(si._audio_clip(stem, ps.song, clip_id, r, ps.start,
+                                            si.reference_transpose(ps.song) + ps.transpose, loc,
+                                            audio_offset=off, warp_points=warp))
+                clip_id += 1
+        aux = next((x[1][4] for x in refs if x[1][4]), None)
+        parts.append(group_output(si.set_color(audio_track("Reference", aux, None, clips), REFERENCE_COLOR), output))
+
     # one group per song, each its own colour (Service defaults > Colours); its tracks keep their
     # MultiTracks colours or take the group's
     for k, ps in enumerate(layout.songs):
@@ -514,7 +566,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         group = si.set_color(si._set_track_id(ids.renumber(si._skeleton("group_track.xml")), gid), gcol)
         key = f" {ps.item.key}" if ps.item.key else ""
         group = si._set_name(group, f"{ps.label}{key} {ps.bpm:g}bpm")
-        parts.append(si._set_sends(group, None))
+        parts.append(group_output(si._set_sends(group, None), output))
         mix = si.mix_for(si.load_settings(ps.song.folder), ps.item.mix)
         for stem in stems:
             body = audio_track(stem.name, stem.aux, gid, stem_clips(ps, stem, pitch=True))
