@@ -1960,3 +1960,27 @@ def test_adding_a_section_to_a_detected_song_carves_it_from_the_end_of_one(tmp_p
             assert False, bad
         except ValueError:
             pass
+
+
+def test_a_resaved_set_uses_the_consolidated_audio_it_points_at_not_the_same_named_download(tmp_path):
+    import gzip
+    import struct
+    import wave
+    from bridgework import song_import as si
+    folder = tmp_path / "Always On Time-F-68bpm"
+    (folder / "MultiTracks").mkdir(parents=True)
+    (folder / "Samples" / "Processed" / "Consolidate").mkdir(parents=True)
+    with wave.open(str(folder / "MultiTracks" / "Bass.wav"), "wb") as w:        # the download: the long, unedited song
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000), w.writeframes(b"\0\0" * 8000)
+    pcm = b"\0\0" * 4000                                                         # the set's edited audio: half as long
+    rate = b"\x40\x0b\xfa\x00" + b"\0" * 6                                       # 8000 Hz as an 80-bit extended float
+    comm = struct.pack(">hIh", 1, 4000, 16) + rate
+    body = b"AIFF" + b"COMM" + struct.pack(">I", len(comm)) + comm + b"SSND" + struct.pack(">I", len(pcm) + 8) + b"\0" * 8 + pcm
+    (folder / "Samples" / "Processed" / "Consolidate" / "Bass  [x].aif").write_bytes(b"FORM" + struct.pack(">I", len(body)) + body)
+    xml = ('<Ableton><LiveSet><Tracks><AudioTrack Id="1"><Name><EffectiveName Value="Bass" /></Name>'
+           '<RelativePath Value="Samples/Processed/Consolidate/Bass  [x].aif" /></AudioTrack></Tracks></LiveSet></Ableton>')
+    with gzip.open(folder / "Multitracks.als", "wb") as f:
+        f.write(xml.encode())
+    song = si.read_multitracks(folder)
+    assert [s.file for s in song.stems] == ["../Samples/Processed/Consolidate/Bass  [x].aif"]
+    assert (song.stems[0].frames, song.stems[0].rate) == (4000, 8000)

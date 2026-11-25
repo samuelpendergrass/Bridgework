@@ -20,6 +20,8 @@ Each stem gets a send to its aux return by name rules; anything without a rule
 from __future__ import annotations
 
 import json
+import os
+import posixpath
 import re
 import wave
 from dataclasses import dataclass, field
@@ -436,7 +438,16 @@ def read_multitracks(folder: Path, als_name: str = None, edits: bool = True) -> 
             # a set saved in Live: only the downloaded stems, each once. Live may have consolidated or
             # frozen the clips, so a track whose clip now points elsewhere (Samples/Processed/...) is
             # matched to its download by name: the track "Bass" is MultiTracks/Bass.wav
-            got = next((n for n in ((f.group(1) if f else None), t.name + ".wav")
+            # A track whose clips point at Live's consolidated copy (Samples/Processed/Consolidate) holds the
+            # song as it was edited in the set, which can be shorter or rearranged against the download:
+            # that is the audio that goes with the set's sections, so it wins over the same-named download.
+            full = re.search(r'<RelativePath Value="([^"]+)"', body)
+            cons = None
+            if full and t.name.strip().lower() != "mp3":
+                cp = (folder / full.group(1)).resolve()
+                if cp.is_file() and cp.suffix.lower() in IN_SET and cp.parent.name == "Consolidate":
+                    cons = os.path.relpath(cp, (folder / "MultiTracks").resolve()).replace(os.sep, "/")
+            got = next((n for n in (cons, (f.group(1) if f else None), t.name + ".wav")
                         if n and (folder / "MultiTracks" / n).is_file()
                         and not any(s.file == n for s in stems)), None)
             if got:
@@ -465,10 +476,9 @@ def read_multitracks(folder: Path, als_name: str = None, edits: bool = True) -> 
     for s in stems:
         path = folder / "MultiTracks" / s.file
         try:
-            with wave.open(str(path)) as w:
-                s.frames, s.rate = w.getnframes(), w.getframerate()
+            s.frames, s.rate = audio_info(path)
             s.size = path.stat().st_size
-        except (FileNotFoundError, wave.Error, EOFError) as e:
+        except (FileNotFoundError, ValueError, OSError) as e:
             song.notes.append(f"couldn't read {s.file}: {e}")
     if song.sections and song.sections[0].time > 0 and not is_count_in(song.sections[0].name):
         # whatever comes before the first section is the count-in (usually the first two bars)
@@ -923,7 +933,7 @@ def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
     total = song.length
     region = region or Placement(stem.name, 0.0, total, 0.0)
     s0, length, dst = region.src_start, region.src_end - region.src_start, region.dst_start + offset
-    location = location or FileLocation("MultiTracks/" + stem.file)
+    location = location or FileLocation(posixpath.normpath("MultiTracks/" + stem.file))
     spb = 60 / song.bpm  # seconds per beat
     values = {
         "CurrentStart": dst, "CurrentEnd": dst + length, "LoopStart": 0, "LoopEnd": length,
