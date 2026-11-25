@@ -2044,3 +2044,57 @@ def test_lyric_editor_snap_default_comes_from_the_shared_settings(tmp_path):
     layout.write_settings(tmp_path, {"lyric_snap": 0.25})
     assert lt.load_snap(cfg) == 0.25
     assert lt.clean_snap("1") == 1.0 and lt.clean_snap(0.3) == 0.5 and lt.clean_snap(None) == 0.5
+
+
+def test_an_arrangement_part_renamed_to_a_cue_the_song_lacks_gets_it_from_the_cue_folder(tmp_path):
+    import array
+    import wave
+    from bridgework import arrange, made, song_import as si
+    f = _detected_song(tmp_path)
+    with wave.open(str(f / "MultiTracks" / "Guide.wav"), "wb") as w:         # stereo 24-bit at 48 kHz, 60 s
+        w.setnchannels(2), w.setsampwidth(3), w.setframerate(48000), w.writeframes(b"\0" * 6 * 48000 * 60)
+    cfg = tmp_path / "Config"
+    voice = cfg / "Guide" / made.DEFAULT_VOICE
+    voice.mkdir(parents=True)
+    for name in ("Tag", "Chorus"):
+        with wave.open(str(voice / f"English Female - {name}.wav"), "wb") as w:
+            w.setnchannels(1), w.setsampwidth(2), w.setframerate(made.RATE)
+            w.writeframes(array.array("h", [8000] * 2000).tobytes())
+    song = si.read_multitracks(f)
+    chorus = next(i for i, (n, _, _) in enumerate(si.source_sections(song)) if n == "Chorus")
+    seq = ["Intro", "Chorus", {"name": "Tag", "audio": chorus}, {"name": "Vamp", "audio": chorus}]
+    notes = made.ensure_cue_guide(song, cfg, [seq])
+    assert any("Tag" in n and "comes from" in n for n in notes) and any("no cue for Vamp" in n for n in notes)
+    song = si.read_multitracks(f)
+    g = made.guide_stem(song)
+    assert g.file == "../Bridgework/Guide cues.wav" and song.length == 120      # the song itself is unchanged
+    assert set(song.cue_slots) == {"tag"}
+    a, b = song.cue_slots["tag"]
+    assert a > song.length and b - a == 2 * song.numerator
+    ps, _ = arrange.place(song, seq)
+    tag = next(p for p in ps if p.name == "Tag")
+    vamp = next(p for p in ps if p.name == "Vamp")
+    assert tag.guide == (a, b) and tag.guide_lib == "Tag"
+    assert not vamp.guide_lib                                     # no cue anywhere: still the audio's own
+    regions = si.stem_regions("Guide", ps, song.numerator)
+    r = next(r for r in regions if r.src_start >= song.length)
+    assert r.src_start == a - song.numerator and r.dst_start == tag.dst_start - song.numerator   # called a bar early
+    with wave.open(str(f / si.OUTPUT_FOLDER / "Guide cues.wav")) as w:
+        assert (w.getnchannels(), w.getsampwidth(), w.getframerate()) == (2, 3, 48000)
+        at = int(round((a - song.numerator) * 0.5 * 48000))
+        w.setpos(at + 100)
+        fr = w.readframes(1)
+        assert abs(int.from_bytes(fr[:3], "little", signed=True) - int(8000 / 32768 * 8388607)) < 2000
+    # a second part that already has a slot writes nothing; a new one is added after the first, which stays put
+    assert made.ensure_cue_guide(si.read_multitracks(f), cfg, [seq]) == ["Guide: no cue for Vamp in Config/Guide/English - Female."]
+    (voice / "English Female - Vamp.wav").write_bytes((voice / "English Female - Tag.wav").read_bytes())
+    made.ensure_cue_guide(si.read_multitracks(f), cfg, [seq])
+    song = si.read_multitracks(f)
+    assert song.cue_slots["tag"] == (a, b) and song.cue_slots["vamp"][0] > b
+    # a cue chosen by hand, or a name the song has, never uses the cue folder
+    assert made.wanted_cues(song, [[{"name": "Tag", "audio": chorus, "cue": -1}, "Chorus"]]) == []
+    # the clip past the song's end is written inside the file
+    from bridgework.song_import import _audio_clip
+    import re
+    c = _audio_clip(g, song, 0, r)
+    assert float(re.search(r'<OutMarker Value="([\d.]+)"', c).group(1)) >= r.src_end - r.src_start

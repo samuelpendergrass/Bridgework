@@ -189,6 +189,8 @@ class Song:
     length: float = 0.0  # beats
     notes: List[str] = field(default_factory=list)
     meter: str = ""      # the time signature as written ("6/8"); numerator is its bar in quarter-note beats (3)
+    cue_slots: Dict[str, Tuple[float, float]] = field(default_factory=dict)   # cue_key -> where in the Guide file
+                         # (beats, past the song's end) a cue from Config/Guide plays: made.use_cue_guide
 
 
 def signature_parts(value: int) -> Tuple[int, int]:
@@ -432,6 +434,20 @@ def is_song(folder: Path) -> bool:
 
 
 def read_multitracks(folder: Path, als_name: str = None, edits: bool = True) -> Song:
+    song = _read_multitracks(folder, als_name, edits)
+    if als_name is None and edits:
+        from . import made
+        made.use_cue_guide(song)        # cues from Config/Guide for parts the song's own Guide can't call out
+    return song
+
+
+def cue_key(name: str) -> str:
+    """A part's name as the cue-folder Guide knows it ("Pre-Chorus 2" -> "prechorus 2")."""
+    n = re.sub(r"[^a-z0-9]+", " ", str(name).lower()).strip()
+    return re.sub(r"\bpre chorus\b", "prechorus", n)
+
+
+def _read_multitracks(folder: Path, als_name: str = None, edits: bool = True) -> Song:
     folder = Path(folder)
     move_old_output(folder)
     if als_name is None and main_set(folder) is None:
@@ -583,6 +599,7 @@ class Placement:
     lyric_alt: Optional[str] = None   # alternate lyrics chosen for this part ("" = the original; None = the default)
     pre: float = 0.0    # a pre-fade: the stems start this many beats early (the song's audio before the section),
                         # fading in so they're full on the part's downbeat; they replace the end of what came before
+    guide_lib: str = ""   # the Guide cue comes from the cue folder (Config/Guide), not the song's own Guide
 
     @property
     def dst_end(self) -> float:
@@ -957,6 +974,8 @@ def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
     c = _skeleton("audio_clip.xml")
     total = song.length
     region = region or Placement(stem.name, 0.0, total, 0.0)
+    if region.src_end > total and stem.frames and stem.rate:    # e.g. a cue past the song's end in the Guide
+        total = max(region.src_end, stem.frames / stem.rate * song.bpm / 60)
     s0, length, dst = region.src_start, region.src_end - region.src_start, region.dst_start + offset
     location = location or FileLocation(posixpath.normpath("MultiTracks/" + stem.file))
     spb = 60 / song.bpm  # seconds per beat

@@ -447,3 +447,190 @@ def render_set_guide(folder: Path, config: Path) -> List[str]:
     cur["sections"]["guide"] = si.section_signature(song)
     si.save_settings(folder, cur)
     return notes
+
+
+# ---- cues from the cue folder for an arrangement's parts ----------------------------------------------
+# A part renamed on the Arrangements tab to something the song's own Guide never says ("Tag", "Vamp") gets
+# its cue from Config/Guide, like the Reference tab's corrected sections. The song's Guide is copied to
+# Bridgework/Guide cues.wav with each such cue added past the song's end, in a slot of its own: a bar with
+# the cue spoken on its downbeat, then two bars of silence. A part's Guide region then points into its slot
+# (arrange.place), so song builds, services and the editor's Play all work as they do with the song's own cues.
+# Slots are only ever added, never moved, so a set built earlier still finds its cues.
+
+CUE_WAV = "Guide cues.wav"
+CUE_SPEC = "guide-cues.json"
+SLOT_BARS = 3
+
+
+def guide_stem(song):
+    return next((s for s in song.stems if re.fullmatch(r"\s*guide\s*", s.name, re.I)), None)
+
+
+def _stem_path(song, stem) -> Path:
+    return (Path(song.folder) / "MultiTracks" / stem.file).resolve()
+
+
+def _sig(f: Path) -> list:
+    st = f.stat()
+    return [f.name, st.st_size, int(st.st_mtime)]
+
+
+def _cue_spec(folder: Path) -> dict:
+    try:
+        import json
+        d = json.loads((Path(folder) / si.OUTPUT_FOLDER / CUE_SPEC).read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def use_cue_guide(song) -> None:
+    """Point the song's Guide at Bridgework/Guide cues.wav when it was made from the Guide in use now, and
+    tell arrange.place where each cue's slot is (song.cue_slots). Call after song.length is set."""
+    g = guide_stem(song)
+    if g is None or not song.bpm:
+        return
+    spec = _cue_spec(song.folder)
+    wav = Path(song.folder) / si.OUTPUT_FOLDER / CUE_WAV
+    try:
+        if not spec.get("slots") or not wav.is_file() or spec.get("base") != _sig(_stem_path(song, g)):
+            return
+        frames, rate = si.audio_info(wav)
+    except (OSError, ValueError):
+        return
+    g.file, g.frames, g.rate, g.size = f"../{si.OUTPUT_FOLDER}/{CUE_WAV}", frames, rate, wav.stat().st_size
+    song.cue_slots = {k: (float(a), float(b)) for k, a, b in spec["slots"]}
+
+
+def wanted_cues(song, sequences) -> List[str]:
+    """Names of parts (in these arrangements' sequences) that the song's own Guide can't call out and
+    that have no Guide cue chosen by hand, in order, once each."""
+    from . import arrange
+    names = [n for n, _, _ in si.source_sections(song) if not si.is_count_in(n)]
+    out: Dict[str, str] = {}
+    for seq in sequences:
+        for x in seq or []:
+            name = arrange.item_parts(x)[0]
+            if not name or si.is_count_in(name) or arrange.item_cue(x) is not None or arrange.wants_audio_guide(x):
+                continue
+            try:
+                arrange.candidates(name, names)
+                continue
+            except arrange.SectionNotFound:
+                pass
+            out.setdefault(si.cue_key(name), name)
+    return list(out.values())
+
+
+def _encode(vals: List[float], ch: int, sw: int) -> bytes:
+    if sw == 2:
+        a = array.array("h", (max(-32767, min(32767, int(v * 32767))) for v in vals for _ in range(ch)))
+        return a.tobytes() if sys.byteorder == "little" else _swapped(a)
+    if sw == 3:
+        return b"".join(max(-8388607, min(8388607, int(v * 8388607))).to_bytes(3, "little", signed=True) * ch
+                        for v in vals)
+    if sw == 4:
+        a = array.array("i", (max(-2147483647, min(2147483647, int(v * 2147483647))) for v in vals for _ in range(ch)))
+        if sys.byteorder != "little":
+            a.byteswap()
+        return a.tobytes()
+    raise ValueError(f"{sw * 8}-bit audio isn't supported")
+
+
+def _resample(vals: List[float], rate: int) -> List[float]:
+    if rate == RATE or not vals:
+        return vals
+    step, out, pos = RATE / rate, [], 0.0
+    while pos < len(vals) - 1:
+        i = int(pos)
+        f = pos - i
+        out.append(vals[i] * (1 - f) + vals[i + 1] * f)
+        pos += step
+    return out
+
+
+def ensure_cue_guide(song, config: Path, sequences) -> List[str]:
+    """Make sure Bridgework/Guide cues.wav has a slot for every part in `sequences` that needs a cue from
+    Config/Guide. Writes only when something is missing (or the song's Guide changed). Returns notes; the
+    first starts "Guide: “" when the file was written (cue_written)."""
+    g = guide_stem(song)
+    if g is None or not song.bpm:
+        return []
+    want = wanted_cues(song, sequences)
+    spec = _cue_spec(song.folder)
+    # the Guide the cues are added to: the one in use apart from our own copy
+    if g.file == f"../{si.OUTPUT_FOLDER}/{CUE_WAV}":
+        song = si._read_multitracks(song.folder)
+        g = guide_stem(song)
+    base = _stem_path(song, g)
+    try:
+        sig = _sig(base)
+    except OSError:
+        return []
+    order = [k for k, _, _ in spec.get("slots") or []]           # keep earlier slots where they were
+    lib = cue_library(config, DEFAULT_VOICE)
+    missing = [n for n in want if not cue_for(n, lib)]
+    new = [si.cue_key(n) for n in want if cue_for(n, lib) and si.cue_key(n) not in order]
+    if not new and spec.get("base") == sig and (Path(song.folder) / si.OUTPUT_FOLDER / CUE_WAV).is_file():
+        return [f"Guide: no cue for {n} in Config/{GUIDE}/{DEFAULT_VOICE}." for n in missing]
+    keys = order + new
+    if not keys:
+        return [f"Guide: no cue for {n} in Config/{GUIDE}/{DEFAULT_VOICE}." for n in missing]
+    names = {si.cue_key(n): n for n in want}
+    for k, _, _ in spec.get("slots") or []:
+        names.setdefault(k, k)
+    full = bool(si.load_settings(song.folder).get("guide_full_count"))
+    n = song.numerator
+    spb = 60.0 / song.bpm
+    try:
+        with wave.open(str(base)) as w:
+            ch, sw, rate, frames = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
+            out = Path(song.folder) / si.OUTPUT_FOLDER / CUE_WAV
+            out.parent.mkdir(parents=True, exist_ok=True)
+            tmp = out.with_name(f".{out.name}.part")
+            with wave.open(str(tmp), "wb") as o:
+                o.setnchannels(ch)
+                o.setsampwidth(sw)
+                o.setframerate(rate)
+                left = frames
+                while left:
+                    chunk = w.readframes(min(left, 1 << 18))
+                    if not chunk:
+                        break
+                    o.writeframes(chunk)
+                    left -= len(chunk) // (ch * sw)
+                written = frames - left
+                start = (math.ceil(frames / rate / spb / n) + 1) * n      # a bar of room after the song's Guide
+                slots = []
+                for i, k in enumerate(keys):
+                    s0 = start + i * SLOT_BARS * n
+                    at = int(round(s0 * spb * rate))
+                    if at > written:
+                        o.writeframes(_encode([0.0] * (at - written), ch, sw))
+                        written = at
+                    buf = [0.0] * int(round(SLOT_BARS * n * spb * rate))
+                    def put(f, beat):
+                        if f is None:
+                            return
+                        p = int(round(beat * spb * rate))
+                        for j, v in enumerate(_resample(read_mono(f), rate)):
+                            if p + j < len(buf):
+                                buf[p + j] += v
+                    put(cue_for(names.get(k, k), lib), 0)
+                    if full:
+                        for b in range(1, n):
+                            put(lib.get(str(b + 1)), b)
+                    o.writeframes(_encode(buf, ch, sw))
+                    written += len(buf)
+                    slots.append([k, s0 + n, s0 + SLOT_BARS * n])
+        tmp.replace(out)
+    except (OSError, wave.Error, ValueError, EOFError) as e:
+        return [f"Guide: couldn't add cues from Config/{GUIDE} ({e})"]
+    shared.write_json(Path(song.folder) / si.OUTPUT_FOLDER / CUE_SPEC, {"base": sig, "slots": slots})
+    notes = [f"Guide: “{names.get(k, k)}” comes from Config/{GUIDE}/{DEFAULT_VOICE}." for k in new]
+    return notes + [f"Guide: no cue for {n} in Config/{GUIDE}/{DEFAULT_VOICE}." for n in missing]
+
+
+def cue_slots_changed(folder: Path, before: dict) -> bool:
+    """Has Bridgework/Guide cues.wav got slots the song (read with `before`) doesn't know about yet?"""
+    return {k for k, _, _ in _cue_spec(folder).get("slots") or []} != set(before or {})

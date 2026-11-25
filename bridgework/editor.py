@@ -27,6 +27,7 @@ from . import shared
 from . import lyric_text as lt
 from . import planning_center as pc
 from . import song_import as si
+from . import made as made_mod
 from . import custom_tracks as ct
 
 
@@ -421,6 +422,8 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
     def says(p):                         # the section whose Guide cue plays before this part
         if p.guide_off:
             return None
+        if p.guide_lib:                  # a cue from Config/Guide (made.ensure_cue_guide)
+            return p.guide_lib
         k = index.get(round(p.guide[0] if p.guide else p.src_start, 6))
         return secs[k][0] if k is not None else None
     blocks = [{"name": p.name, "index": index.get(round(p.src_start, 6)), "src_start": p.src_start,
@@ -428,8 +431,9 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
                "lyrics": (lambda v: -1 if v is None else v)(si.lyric_section(p, index)),
                "no_lyrics": p.lyric_src == -1,
                "guide": [p.guide[0], p.guide[1]] if p.guide else None,
-               "guide_off": p.guide_off, "guide_says": says(p), "alt": p.lyric_alt,
-               "guide_missing": not p.guide_off and w is not None and not has_cue(p.name) and arrange.item_cue(w) is None,
+               "guide_off": p.guide_off, "guide_says": says(p), "alt": p.lyric_alt, "guide_lib": bool(p.guide_lib),
+               "guide_missing": not p.guide_off and not p.guide_lib and w is not None and not has_cue(p.name)
+               and arrange.item_cue(w) is None,
                "count_in": i == 0 and si.is_count_in(p.name)}
               for i, (p, w) in enumerate(zip(placements, [None] * (len(placements) - len(items)) + items))]
     return {"blocks": blocks, "cuts": cuts, "beats": placements[-1].dst_end if placements else 0.0}
@@ -545,6 +549,15 @@ def revisions(song_folder: Path) -> dict:
 def make_handler(song_folder: Path):
     def song():
         return si.read_multitracks(song_folder)
+
+    def cue_guide(s, extra=()) -> list:
+        """Add cues from Config/Guide to Bridgework/Guide cues.wav for parts of the saved arrangements (and
+        `extra` sequences) that the song's own Guide can't call out. Returns notes; [] if nothing changed."""
+        seqs = [a.get("sequence") for a in si.load_settings(song_folder).get("arrangements") or []] + list(extra)
+        try:
+            return made_mod.ensure_cue_guide(s, config_for(song_folder), seqs)
+        except (OSError, ValueError) as e:
+            return [f"Guide: couldn't add cues from the cue folder ({e})"]
 
     locks = shared.Locks(Path(song_folder) / si.OUTPUT_FOLDER)
     mutex = threading.RLock()          # one save at a time for this song
@@ -855,6 +868,7 @@ def make_handler(song_folder: Path):
                         gnotes = made.render_set_guide(song_folder, config_for(song_folder))   # the Guide follows the new names
                     except (OSError, ValueError, wave.Error) as e:
                         gnotes = [f"Guide: couldn't be remade ({e})"]
+                    cue_guide(song())             # the cue-folder cues follow the new Guide
                     return self._send(200, {"song": song_payload(song()), "broken": broken, "guide_notes": gnotes})
                 if path == "/api/guide-count":
                     from . import made
@@ -862,6 +876,7 @@ def make_handler(song_folder: Path):
                     cur["guide_full_count"] = bool(body.get("on"))
                     si.save_settings(song_folder, cur)
                     gnotes = made.render_set_guide(song_folder, config_for(song_folder))
+                    cue_guide(song())
                     return self._send(200, {"song": song_payload(song()), "guide_notes": gnotes})
                 if path == "/api/reference/from-set":
                     return self._send(200, {"message": use_set_mp3(song_folder), "song": song_payload(song())})
@@ -874,13 +889,24 @@ def make_handler(song_folder: Path):
                     cur = si.load_settings(song_folder)
                     cur["arrangements"] = clean_arrangements(body.get("arrangements"), song_folder.name)
                     si.save_settings(song_folder, cur)
+                    cue_guide(s)                    # cues from Config/Guide for renamed parts
                     return self._send(200, {"saved": True, "arrangements": cur["arrangements"]})
                 if path == "/api/arrangement/layout":
                     from . import arrange
+                    seq = clean_arrangements([{"name": "x", "sequence": body.get("sequence") or []}])[0]["sequence"]
+                    if locks.other(self._session()) is None:      # (only the Mac editing the song writes the cues)
+                        with mutex:
+                            before = s.cue_slots
+                            cue_guide(s, [seq])
+                            if made_mod.cue_slots_changed(song_folder, before):
+                                s = song()
                     try:
-                        return self._send(200, arrangement_layout(s, clean_arrangements([{"name": "x", "sequence": body.get("sequence") or []}])[0]["sequence"]))
+                        out = arrangement_layout(s, seq)
                     except arrange.SectionNotFound as e:
-                        return self._send(200, {"error": str(e), "blocks": [], "cuts": 0, "beats": 0.0})
+                        out = {"error": str(e), "blocks": [], "cuts": 0, "beats": 0.0}
+                    g = made_mod.guide_stem(s)
+                    out["guide_file"] = g.file if g else None
+                    return self._send(200, out)
                 if path == "/api/arrangement/build":
                     from .cli import build_song
                     from . import arrange
@@ -893,6 +919,7 @@ def make_handler(song_folder: Path):
                     template = template_for(song_folder)
                     if not template.exists():
                         return self._send(400, {"error": f"No template at {template}"})
+                    cue_notes = cue_guide(s, [a["sequence"]] if a["sequence"] else [])
                     import contextlib
                     import io
                     log = io.StringIO()
@@ -902,7 +929,8 @@ def make_handler(song_folder: Path):
                                              show_stems=False, bpm=a.get("bpm"))
                     except arrange.SectionNotFound as e:
                         return self._send(400, {"error": str(e)})
-                    return self._send(200, {"message": f"Built {out.name} in Bridgework.", "log": log.getvalue()})
+                    return self._send(200, {"message": f"Built {out.name} in Bridgework.",
+                                            "log": "".join(n + "\n" for n in cue_notes) + log.getvalue()})
                 if path == "/api/build":
                     from .cli import build_song
                     template = template_for(song_folder)
@@ -1159,6 +1187,8 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .pwrap{display:inline-flex;align-items:stretch}.pwrap .pplay{border-radius:6px 0 0 6px;padding:0 8px;font-size:11px;min-width:28px}.pwrap .pplay.on{background:#2f6b3a;border-color:#2f6b3a}
 .pwrap .pchip{border-top-left-radius:0;border-bottom-left-radius:0}
 .fadeset button{margin-left:3px}.fadeset button.on{background:#2f6b3a;border-color:#2f6b3a}
+.arrtools.one{flex-wrap:nowrap;gap:8px}.arrtools.one .lbl{white-space:nowrap}.arrtools.one .arrright{gap:6px}.arrtools.one .arrright button,.arrtools.one>button{padding:5px 10px}.arrtools.one select{max-width:150px}
+.seg{display:inline-flex;margin-left:4px}.seg button{margin:0 0 0 -1px;border-radius:0;padding:4px 7px;font-size:12px}.seg button:first-child{border-radius:7px 0 0 7px;margin-left:0}.seg button:last-child{border-radius:0 7px 7px 0}.seg button.on{position:relative;z-index:1}
 .ablock .x{position:absolute;top:1px;right:2px;border:0;background:none;color:#fff;padding:0 4px;display:none;font-size:13px}.ablock:hover .x{display:block}
 .ablock .rz{position:absolute;right:0;top:0;bottom:0;width:9px;cursor:ew-resize}.ablock:hover .rz{background:rgba(255,255,255,.35)}
 .rzhint{position:fixed;z-index:50;background:#111;color:#fff;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:12px;pointer-events:none}
@@ -2629,6 +2659,7 @@ async function arrRelayout(){const a=curArr();const key=a?JSON.stringify(a.seque
  if(!a||!a.sequence.length){arrLayout=null;return}
  const r=await fetch("api/arrangement/layout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sequence:a.sequence})});
  const j=await r.json();if(key!==arrLayoutKey)return;arrLayout=r.ok?j:{error:j.error,blocks:[]};
+ const g=guideStem();if(g&&j.guide_file&&j.guide_file!==g.file){delete bufP[g.file];delete soloBuf[g.file];g.file=j.guide_file}   // cues added from the cue folder
  if(keep!==null){apStop();if(arrLayout.beats){apP=Math.min(keep,Math.max(0,arrLayout.beats-(S.numerator||4)));apPlay()}else apP=0}
  if(tab==="arrange")draw()}
 async function saveArrs(){const r=await fetch("api/arrangements",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({arrangements:arrs})});
@@ -2795,21 +2826,22 @@ function drawArrange(m){arrInit();arrRelayout();
    ...L.blocks.map(b=>$("span",{style:`flex:${b.end-b.start} 1 0;background:${b.count_in?"#3a3f49":secColor(b.name)}`,title:b.name})),$("div",{class:"aph"}));
   main.append($("div",{class:"atrans"},$("button",{id:"applay",class:"primary",onclick:apPlay,title:"Play the arrangement, cut together as it will be built (Space)"},"▶ Play"),
    $("span",{id:"aptime",class:"lbl"}),bar))}
- const arrSlot=$("div",{class:"arrslot"});main.append(arrSlot);       // the arrangement sits right under Play
- // what the selected blocks can do
+ // what the selected blocks can do: right under the whole-song bar, above the arrangement (always there, so the
+ // arrangement doesn't move when a part is selected)
  const l=selList(),one=l.length===1;
  if(made){}
  else if(ro)main.append($("p",{class:"lbl",text:a.default?"The song exactly as it came from MultiTracks. Duplicate it to make changes.":"Read only. Unlock it to make changes."}));
+ else if(!l.length)main.append($("div",{class:"arrtools arrhint"},$("span",{class:"lbl",text:"Select a part below to set its lyrics, name, Guide cue and fades."})));
  else if(l.length){
-  const fades=(label,key,opts,tip)=>{const f=asObj(a.sequence[l[0]])[key]||null;return $("span",{class:"lbl fadeset",title:tip},label+" ",
-    ...opts.map(([v,t,tt])=>$("button",{class:f===v?"on":"","aria-pressed":f===v?"true":"false",title:tt||"",onclick:()=>setFadeKey(key,f===v?null:v)},t)))};
-  main.append($("div",{class:"arrtools"},$("b",{text:l.length+" selected"}),
+  const fades=(label,key,opts,tip)=>{const f=asObj(a.sequence[l[0]])[key]||null;return $("span",{class:"lbl fadeset",title:tip},label,
+    $("span",{class:"seg"},...opts.map(([v,t,tt])=>$("button",{class:f===v?"on":"","aria-pressed":f===v?"true":"false",title:tt||"",onclick:()=>setFadeKey(key,f===v?null:v)},t))))};
+  main.append($("div",{class:"arrtools one"},
+   one?$("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:120px",value:bn(a.sequence[l[0]]),title:"What this part is called in Live and AbleSet (e.g. Intro). Its Guide cue follows the name.",onchange:e=>setLabel(e.target.value)})):null,
    $("button",{class:lyricsOff()?"":"on",title:lyricsOff()?"Lyrics are off here. Click to turn them back on.":"Lyrics are on. Click to turn them off here (and silence the vocal tracks), e.g. to make a chorus an instrumental.",onclick:toggleLyrics},"Lyrics"),
-   one?$("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:130px",value:bn(a.sequence[l[0]]),title:"What this part is called in Live and AbleSet (e.g. Intro). Its Guide cue follows the name.",onchange:e=>setLabel(e.target.value)})):null,
    one?(()=>{const o=asObj(a.sequence[l[0]]),b=body[l[0]]||{},cur=o.cue!=null?String(o.cue):"";
-    return $("label",{class:"lbl"+(b.guide_missing?" gwarn":""),title:"What the Guide calls out a bar before this part. Automatic uses the section its name matches, else the one its audio comes from."},"Guide cue ",
+    return $("label",{class:"lbl"+(b.guide_missing?" gwarn":""),title:"What the Guide calls out a bar before this part. Automatic uses the song's own cue for its name; if the song has none, the cue from Config/Guide; else the one its audio comes from."},"Guide cue ",
      $("select",{class:"occ",onchange:e=>setCue(e.target.value===""?null:+e.target.value)},
-      $("option",{value:"",...(cur===""?{selected:""}:{}),text:"Auto ("+(b.guide_says||"?")+(b.guide_missing?", no “"+bn(a.sequence[l[0]])+"” cue":"")+")"}),
+      $("option",{value:"",...(cur===""?{selected:""}:{}),text:"Auto ("+(b.guide_says||"?")+(b.guide_lib?" · cue folder":"")+(b.guide_missing?", no “"+bn(a.sequence[l[0]])+"” cue":"")+")"}),
       ...S.sections.filter(x=>x.name&&!/count/i.test(x.name)).map(x=>$("option",{value:String(x.index),...(cur===String(x.index)?{selected:""}:{}),text:x.name+" · bar "+x.bar})),
       $("option",{value:"-1",...(cur==="-1"?{selected:""}:{}),text:"None (no Guide here)"})))})():null,
    one?(()=>{const o=asObj(a.sequence[l[0]]),b=body[l[0]]||{},par=b.lyrics!=null&&b.lyrics>=0&&S.text?S.text.mapping[b.lyrics]:null,
@@ -2820,7 +2852,7 @@ function drawArrange(m){arrInit();arrRelayout();
        $("option",{value:"@",...(cur==="@"?{selected:""}:{}),text:"Default · "+(def||"Original")}),
        $("option",{value:"",...(cur===""?{selected:""}:{}),text:"Original"}),
        ...L.map(z=>$("option",{value:z.name,...(cur===z.name?{selected:""}:{}),text:z.name}))))})():null,
-   one?fades("Fade in","fadein",[[1,"1 bar"],[2,"2 bars"],["all","Whole"],["pre","Pre-fade","Start a bar early with the song's audio before this section, fading in, so it's full on the downbeat (the part before loses its last bar)"]],
+   one?fades("Fade in","fadein",[[1,"1 bar"],[2,"2 bars"],["all","Whole"],["pre","Pre","Start a bar early with the song's audio before this section, fading in, so it's full on the downbeat (the part before loses its last bar)"]],
     "Fade the stems in at the start of this part (Click and Guide keep playing). Click a lit choice again to remove it."):null,
    one?fades("Fade out","fade",[[1,"1 bar"],[2,"2 bars"],["all","Whole"]],
     "Fade the stems out at the end of this part (Click and Guide keep playing). A faded last part ends silent, without its ring-out. Click a lit choice again to remove it."):null,
@@ -2828,6 +2860,7 @@ function drawArrange(m){arrInit();arrRelayout();
     $("button",{title:"Copy after the selection (⌥-drag copies anywhere)",onclick:()=>seqMoveSel(l[l.length-1]+1,true)},"Copy"),
     $("button",{class:"del",onclick:seqRemoveSel},"Delete"))));
  }
+ const arrSlot=$("div",{class:"arrslot"});main.append(arrSlot);       // the arrangement, under Play and the part's settings
  // palette: click adds at the end (or after the selection), drag to drop anywhere
  if(!ro){main.append($("div",{class:"lbl",text:"Song sections · click to add"+(bsel.size?" after the selection":" at the end")+", drag between parts to insert, or onto a part to give it that audio (its lyrics stay)"}));
   main.append($("div",{class:"palette"},...arrPalette().map((p,pi)=>{const c=secColor(p.name);
@@ -2844,7 +2877,8 @@ function drawArrange(m){arrInit();arrRelayout();
   const from=b?"bar "+(b.src_start/N+1):"";
   const el=$("div",{class:"ablock"+(bsel.has(i)?" sel":"")+(cut?" cut":"")+(ro&&!made?" ro":""),...(ro&&!made?{}:{draggable:"true"}),"data-i":i,style:`background:${secColor(n)}`,
    title:(b?`${n} · ${bars(i)} bars, from bar ${b.src_start/N+1} of the song`+(o.audio!=null&&srcSec?` (the audio of ${srcSec.name})`:""):n)+(o.lyrics===-1?" · no lyrics":"")+(o.fadein?" · the stems fade in over "+fadeText(o.fadein):"")+(o.fade?" · the stems fade out over "+fadeText(o.fade):"")+(cut?` · cut (jumps from bar ${prev.src_end/N+1} to bar ${b.src_start/N+1})`:"")+(ro?"":"\nClick to select · ⌘-click adds · ⇧-click a range\nDrag to move · ⌥-drag to copy · Delete to remove"),
-   onclick:e=>{e.stopPropagation();if(made){if(madeBusy)return;setSel(bsel.size===1&&bsel.has(i)?[]:[i]);draw();return}if(ro)return;
+   onclick:e=>{e.stopPropagation();if(b&&!ap&&!apBusy)apSeek(b.start);       // stopped: the playhead goes to the part clicked (playing: it plays on)
+    if(made){if(madeBusy)return;setSel(bsel.size===1&&bsel.has(i)?[]:[i]);draw();return}if(ro)return;
     if(e.shiftKey&&banchor!=null){const x=Math.min(banchor,i),y=Math.max(banchor,i);bsel=new Set(Array.from({length:y-x+1},(_,k)=>x+k))}
     else if(e.metaKey||e.ctrlKey){if(bsel.has(i))bsel.delete(i);else bsel.add(i);banchor=i}
     else{if(bsel.size===1&&bsel.has(i))return;setSel([i])}
@@ -2856,7 +2890,8 @@ function drawArrange(m){arrInit();arrRelayout();
     const def=((S.text.timing||{}).alt_at||{})[b.lyrics]||"",v=o.alt==null?def:o.alt;
     return o.alt!=null&&o.alt!==def?$("small",{class:"gwarn",title:"Chosen here; the Lyrics tab's default for this time through is "+(def||"the original"),text:"✎ lyrics: "+(v||"Original")}):
      v?$("small",{class:"aplays",text:"lyrics: "+v}):null})(),
-   b&&b.guide_missing?$("small",{class:"gwarn",title:"The song's Guide has no “"+n+"” cue, so it calls out “"+b.guide_says+"”. Pick a Guide cue for this part.",text:"⚠ Guide: "+b.guide_says}):
+   b&&b.guide_missing?$("small",{class:"gwarn",title:"Neither the song's Guide nor the cue folder (Config/Guide) has a “"+n+"” cue, so it calls out “"+b.guide_says+"”. Pick a Guide cue for this part.",text:"⚠ Guide: "+b.guide_says}):
+    b&&b.guide_lib&&o.cue==null?$("small",{class:"aplays",title:"The song's own Guide has no “"+n+"” cue, so it comes from the cue folder (Config/Guide)",text:"Guide: "+b.guide_says+" · cue folder"}):
     b&&o.cue!=null?$("small",{class:"aplays",text:b.guide_off?"Guide: none":"Guide: "+b.guide_says}):null,
    o.fadein?$("div",{class:"afadein"+(o.fadein==="pre"?" pre":""),style:"width:"+(o.fadein==="pre"?12:Math.min(100,o.fadein==="all"?100:o.fadein/Math.max(1,bars(i))*100))+"%"}):null,
    o.fade?$("div",{class:"afade",style:"width:"+Math.min(100,o.fade==="all"?100:o.fade/Math.max(1,bars(i))*100)+"%"}):null,

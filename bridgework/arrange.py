@@ -144,13 +144,15 @@ def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
              for it in items]
     picks = match(seq, [n for n, _, _ in body], fixed)
     # the sections the names themselves stand for (a block renamed to something the song doesn't have keeps its audio's)
-    plain = []
+    plain, named = [], []
     for w, f in zip(seq, fixed):
         try:
             candidates(w, [n for n, _, _ in body])
             plain.append(None)
+            named.append(True)
         except SectionNotFound:
             plain.append(f)
+            named.append(False)
     own = match(seq, [n for n, _, _ in body], plain)
     out: List[Placement] = []
     t = 0.0
@@ -158,17 +160,21 @@ def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
         out.append(Placement("Count In", a, b, t))
         t += b - a
     raw = [x for x in sequence if not is_count_in(item_parts(x)[0])]
-    for x, (wanted, _, lyr), j, k in zip(raw, items, picks, own):
+    slots = getattr(song, "cue_slots", None) or {}
+    for x, (wanted, _, lyr), j, k, has_own in zip(raw, items, picks, own, named):
         _, a, b = body[j]
         if item_bars(x):
             b = min(b, a + item_bars(x) * song.numerator)       # a shortened section plays its first bars
         guide = (body[k][1], body[k][2]) if j != k and not wants_audio_guide(x) else None
         fin, pre = item_fade_in(x, b - a, song.numerator)
         cue = item_cue(x)
+        lib = ""
         if cue is not None and 0 <= cue < len(secs) and not is_count_in(secs[cue][0]):
             guide = (secs[cue][1], secs[cue][2]) if abs(secs[cue][1] - a) > 1e-6 else None
+        elif cue is None and not has_own and not wants_audio_guide(x) and si.cue_key(wanted) in slots:
+            guide, lib = slots[si.cue_key(wanted)], wanted      # the song's Guide has no such cue: the cue folder's
         out.append(Placement(wanted, a, b, t, guide=guide, lyric_src=lyr if isinstance(lyr, int) else None,
-                             fade=item_fade(x, b - a, song.numerator), fade_in=fin, pre=pre, guide_off=cue == -1,
+                             fade=item_fade(x, b - a, song.numerator), fade_in=fin, pre=pre, guide_off=cue == -1, guide_lib=lib,
                              lyric_alt=x.get("alt") if isinstance(x, dict) and isinstance(x.get("alt"), str) else None))
         t += b - a
     cuts = sum(1 for x, y in zip(out, out[1:]) if abs(x.src_end - y.src_start) > 1e-6)
