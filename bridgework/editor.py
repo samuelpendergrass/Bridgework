@@ -389,8 +389,8 @@ def clean_arrangements(items, imported: str = "") -> list:
                 if f in ("all", "pre") or isinstance(f, int) and not isinstance(f, bool) and 0 < f <= 200:
                     item["fadein"] = f                               # ... and in at its start (or a bar early)
                 f = x.get("bleed")
-                if isinstance(f, int) and not isinstance(f, bool) and f and -32 <= f <= 32:
-                    item["bleed"] = f                                # half bars into the part before (−) or after (+)
+                if isinstance(f, int) and not isinstance(f, bool) and f and -64 <= f <= 64:
+                    item["bleed"] = f                                # crossfade: quarter bars into the part before (−) or after (+)
                 if nm:
                     seq.append(item if len(item) > 1 else nm)
             elif str(x).strip():
@@ -1197,7 +1197,9 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .ablock .ableed.l .bleedarrow{left:-2px}.ablock .ableed.r .bleedarrow{right:-2px}
 .ablock .bleedgrip{position:absolute;top:50%;transform:translateY(-50%);cursor:ew-resize;font-size:11px;color:#fff;opacity:.75;padding:0 1px;z-index:3}
 .ablock .bleedgrip:hover{opacity:1}.ablock .bleedgrip.l{left:1px}.ablock .bleedgrip.r{right:10px}
-.seg.bleed .bleedv{padding:0 8px;min-width:92px;text-align:center;opacity:.6}.seg.bleed .bleedv.on{opacity:1;color:var(--accent,#F2A541)}
+.seg.bleed .bleedv{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;padding:0 8px;min-width:84px;text-align:center}
+.seg.bleed .bleedv b{font-weight:600;opacity:.75}.seg.bleed .bleedv small{font-size:10.5px;color:var(--accent,#F2A541)}.seg.bleed .bleedv.on b{opacity:1}
+.ablock>span:not(.bleedgrip),.ablock>small{position:relative;z-index:6}
 .ablock small.aplays{opacity:1;font-weight:600}.ablock small.gwarn{opacity:1;font-weight:700;color:#ffd27a}
 .arrtools label.gwarn{color:#ffd27a}
 .arrright{margin-left:auto;display:inline-flex;gap:8px}
@@ -2726,15 +2728,15 @@ function setFadeKey(k,v){const a=curArr();const i=selList()[0];if(i==null)return
  if(v)o[k]=v;else delete o[k];a.sequence[i]=tidyBlock(o);markArr()}
 // a fade chosen before the choices were trimmed stays shown (lit) until it's turned off
 const keepOld=(opts,v)=>v==null||opts.some(o=>o[0]===v)?opts:[...opts,[v,fadeText(v)]];
-// bleed: half bars into the part before (−, the stems start early, fading in) or after (+, they ring on, fading out)
-const halfBars=v=>{const a=Math.abs(v)/2;return (a>=1?Math.floor(a):"")+(a%1?"½":"")+(a>1?" bars":" bar")};
-function setBleed(i,v){const a=curArr();const o=asObj(a.sequence[i]);v=Math.max(-32,Math.min(32,v));if(v)o.bleed=v;else delete o.bleed;a.sequence[i]=tidyBlock(o);markArr()}
+// crossfade ("bleed"): quarter bars into the part before (−, the stems start early, fading in) or after (+, they ring on, fading out)
+const qBars=v=>{const a=Math.abs(v)/4,w=Math.floor(a),f=["","¼","½","¾"][Math.round((a-w)*4)];return (w||"")+f+(a>1?" bars":" bar")};
+function setBleed(i,v){const a=curArr();const o=asObj(a.sequence[i]);v=Math.max(-64,Math.min(64,v));if(v)o.bleed=v;else delete o.bleed;a.sequence[i]=tidyBlock(o);markArr()}
 function bleedCtl(a,i){const v=asObj(a.sequence[i]).bleed||0;
- return $("span",{class:"lbl fadeset",title:"Let this part's stems run into the part next to it, half a bar at a time, fading. ◀ starts it early over the end of the part before; ▶ lets it ring on over the start of the next. It replaces that stretch of the other part (one track can't play both). Click and Guide don't change."},"Bleed into",
-  $("span",{class:"seg bleed"},$("button",{title:"Half a bar more to the left",onclick:()=>setBleed(i,v-1)},"◀"),
-   $("span",{class:"bleedv"+(v?" on":""),text:v<0?halfBars(v)+" before":v>0?halfBars(v)+" after":"none"}),
-   $("button",{title:"Half a bar more to the right",onclick:()=>setBleed(i,v+1)},"▶"),
-   v?$("button",{title:"No bleed",onclick:()=>setBleed(i,0)},"✕"):null))}
+ return $("span",{class:"lbl fadeset",title:"Run this part's stems into the part next to it, a quarter bar at a time, fading. ◀ starts it early over the end of the part before; ▶ lets it ring on over the start of the next. It replaces that stretch of the other part (one track can't play both). Click and Guide don't change."},
+  $("span",{class:"seg bleed"},$("button",{title:"A quarter bar more to the left",onclick:()=>setBleed(i,v-1)},"◀"),
+   $("span",{class:"bleedv"+(v?" on":"")},$("b",{text:"Crossfade"}),v?$("small",{text:v<0?qBars(v)+" before":qBars(v)+" after"}):null),
+   $("button",{title:"A quarter bar more to the right",onclick:()=>setBleed(i,v+1)},"▶"),
+   v?$("button",{title:"No crossfade",onclick:()=>setBleed(i,0)},"✕"):null))}
 const fadeText=f=>f==="all"?"the whole part":f==="pre"?"a bar before it (pre-fade)":f+(f===1?" bar":" bars");
 function setLabel(t){const a=curArr();const i=selList()[0];t=t.trim();if(i==null||!t)return;const o=asObj(a.sequence[i]);
  if(o.audio==null&&srcOf(i)!=null)o.audio=srcOf(i);o.name=t;a.sequence[i]=tidyBlock(o);markArr()}
@@ -2752,11 +2754,11 @@ function rzStart(e,i,el){e.preventDefault();e.stopPropagation();const a=curArr()
   else{if(act.trim==null||act.trim>=full)delete o.bars;else o.bars=act.trim;a.sequence[i]=tidyBlock(o);setSel([i])}
   markArr()};
  window.addEventListener("mousemove",mv);window.addEventListener("mouseup",up)}
-// drag a bleed arrow: half a bar at a time, measured on this part's own width
+// drag a crossfade arrow: a quarter bar at a time, measured on this part's own width
 function bleedDrag(e,i,el,nbars){e.preventDefault();e.stopPropagation();const a=curArr();if(isRO(a))return;el.draggable=false;
- const x0=e.clientX,per=el.getBoundingClientRect().width/Math.max(0.5,nbars)/2,v0=asObj(a.sequence[i]).bleed||0;let v=v0;
+ const x0=e.clientX,per=el.getBoundingClientRect().width/Math.max(0.25,nbars)/4,v0=asObj(a.sequence[i]).bleed||0;let v=v0;
  const hint=$("div",{class:"rzhint"});document.body.append(hint);
- const mv=ev=>{v=Math.max(-32,Math.min(32,v0+Math.round((ev.clientX-x0)/per)));hint.textContent=v?"bleed "+halfBars(v)+(v<0?" into the part before":" into the next part"):"no bleed";
+ const mv=ev=>{v=Math.max(-64,Math.min(64,v0+Math.round((ev.clientX-x0)/per)));hint.textContent=v?"crossfade "+qBars(v)+(v<0?" into the part before":" into the next part"):"no crossfade";
   hint.style.left=ev.clientX+12+"px";hint.style.top=ev.clientY+12+"px"};
  const up=()=>{window.removeEventListener("mousemove",mv);window.removeEventListener("mouseup",up);hint.remove();el.draggable=true;if(v!==v0)setBleed(i,v)};
  window.addEventListener("mousemove",mv);window.addEventListener("mouseup",up)}
@@ -2949,10 +2951,10 @@ function drawArrange(m){arrInit();arrRelayout();
     b&&o.cue!=null?$("small",{class:"aplays",text:b.guide_off?"Guide: none":"Guide: "+b.guide_says}):null,
    o.fadein?$("div",{class:"afadein"+(o.fadein==="pre"?" pre":""),style:"width:"+(o.fadein==="pre"?12:Math.min(100,o.fadein==="all"?100:o.fadein/Math.max(1,bars(i))*100))+"%"}):null,
    o.fade?$("div",{class:"afade",style:"width:"+Math.min(100,o.fade==="all"?100:o.fade/Math.max(1,bars(i))*100)+"%"}):null,
-   o.bleed?$("div",{class:"ableed "+(o.bleed<0?"l":"r"),style:"width:"+(Math.abs(o.bleed)/2/Math.max(0.5,bars(i))*100)+"%;--c:"+secColor(n),title:"Bleeds "+halfBars(o.bleed)+(o.bleed<0?" into the part before":" into the next part")+(ro?"":" · drag the arrow to change it")},
+   o.bleed?$("div",{class:"ableed "+(o.bleed<0?"l":"r"),style:"width:"+(Math.abs(o.bleed)/4/Math.max(0.25,bars(i))*100)+"%;--c:"+secColor(n),title:"Crossfades "+qBars(o.bleed)+(o.bleed<0?" into the part before":" into the next part")+(ro?"":" · drag the arrow to change it")},
     $("span",{class:"bleedarrow",text:o.bleed<0?"◀":"▶",onmousedown:ro?null:e=>bleedDrag(e,i,el,bars(i))})):null,
-   ...(!ro&&bsel.size===1&&bsel.has(i)&&!o.bleed?[$("span",{class:"bleedgrip l",title:"Drag left to bleed into the part before",onmousedown:e=>bleedDrag(e,i,el,bars(i))},"◀"),
-    $("span",{class:"bleedgrip r",title:"Drag right to bleed into the next part",onmousedown:e=>bleedDrag(e,i,el,bars(i))},"▶")]:[]),
+   ...(!ro&&bsel.size===1&&bsel.has(i)&&!o.bleed?[$("span",{class:"bleedgrip l",title:"Drag left to crossfade into the part before",onmousedown:e=>bleedDrag(e,i,el,bars(i))},"◀"),
+    $("span",{class:"bleedgrip r",title:"Drag right to crossfade into the next part",onmousedown:e=>bleedDrag(e,i,el,bars(i))},"▶")]:[]),
    ...(made&&S.made.sections.length>1?[$("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();madeDel(i)}},"×")]:[]),
    ...(ro?[]:[$("button",{class:"x",title:"Remove",onclick:e=>{e.stopPropagation();setSel([i]);seqRemoveSel()}},"×"),
     $("div",{class:"rz",title:"Drag left to cut it in half, right to repeat it",onmousedown:e=>rzStart(e,i,el)})]));

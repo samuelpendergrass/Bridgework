@@ -120,12 +120,12 @@ def item_fade_in(x, length: float, beats_per_bar: int) -> Tuple[float, float]:
 
 
 def item_bleed(x, beats_per_bar: float) -> float:
-    """A bleed in beats, from {"bleed": half bars}: negative starts the part early with the song's audio before it
-    (fading in, over the end of the part before); positive lets it ring on past its end (fading out, over the start
-    of the next part)."""
+    """A crossfade in beats, from {"bleed": quarter bars}: negative starts the part early with the song's audio
+    before it (fading in, over the end of the part before); positive lets it ring on past its end (fading out, over
+    the start of the next part). One track can't play both, so it replaces that stretch of the neighbour."""
     v = x.get("bleed") if isinstance(x, dict) else None
     if isinstance(v, int) and not isinstance(v, bool) and v:
-        return max(-32, min(32, v)) * beats_per_bar / 2
+        return max(-64, min(64, v)) * beats_per_bar / 4
     return 0.0
 
 

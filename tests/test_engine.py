@@ -2181,13 +2181,14 @@ def test_bleed_left_and_right_replaces_the_neighbouring_part():
     secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Chorus", 40), si.Section("Bridge", 72),
             si.Section("", 104)]
     song = si.Song(Path("x"), "S", "C", 70.0, 4, [], secs, length=110)
-    assert arrange.item_bleed({"name": "Chorus", "bleed": -3}, 4) == -6 and arrange.item_bleed("Chorus", 4) == 0
-    # Bridge, then Chorus bleeding 1.5 bars (6 beats) to the left: the Bridge loses its last 6 beats
-    ps, _ = arrange.place(song, ["Bridge", {"name": "Chorus", "bleed": -3}])
+    assert arrange.item_bleed({"name": "Chorus", "bleed": -6}, 4) == -6 and arrange.item_bleed("Chorus", 4) == 0
+    assert arrange.item_bleed({"name": "Chorus", "bleed": 1}, 4) == 1                 # quarter bars
+    # Bridge, then Chorus crossfading 1½ bars (6 beats) to the left: the Bridge loses its last 6 beats
+    ps, _ = arrange.place(song, ["Bridge", {"name": "Chorus", "bleed": -6}])
     r = si.stem_regions("Keys", ps, 4)
     assert (r[1].dst_start, r[1].dst_end) == (8, 34) and (r[2].src_start, r[2].dst_start, r[2].fade_in) == (34, 34, 6)
     # Chorus ringing on 1 bar (4 beats) to the right into the Verse: the Verse starts 4 beats late
-    ps, _ = arrange.place(song, [{"name": "Chorus", "bleed": 2}, "Verse 1"])
+    ps, _ = arrange.place(song, [{"name": "Chorus", "bleed": 4}, "Verse 1"])
     r = si.stem_regions("Keys", ps, 4)
     assert (r[1].src_end, r[1].dst_end, r[1].fade) == (76, 44, 4)       # (r[0] is the count-in)
     assert (r[2].src_start, r[2].dst_start) == (12, 44)
