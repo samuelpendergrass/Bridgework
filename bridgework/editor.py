@@ -2179,6 +2179,12 @@ function madeTools(l){const E=S.made,one=l.length===1?l[0]:null,x=one!=null?E.se
    one==null?null:$("div",{class:"arrtools"},$("b",{text:x.name}),
     $("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:130px",value:x.name,...dis,"aria-label":"Section name",onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=x.name;return}madeApply(F=>{F.sections[one].name=v},[one])}})),
     num("Bars",x.bars,1,128,n=>madeApply(F=>{F.sections[one].bars=Math.round(n)},[one])),
+    ...[["Fade in","fadein",[[1,"1 bar"],[2,"2 bars"],["all","Whole"],["pre","Pre-fade","Start a bar early with what was recorded before this section, fading in, so it's full on the downbeat"]],
+      "Fade the reference and custom tracks in at the start of this section (Click and Guide never fade). Click a lit choice again to remove it."],
+     ["Fade out","fade",[[1,"1 bar"],[2,"2 bars"],["all","Whole"]],
+      "Fade the reference and custom tracks out at the end of this section (Click and Guide never fade). A faded last section ends silent. Click a lit choice again to remove it."]]
+     .map(([label,key,opts,tip])=>$("span",{class:"lbl fadeset",title:tip},label+" ",...opts.map(([v,t,tt])=>{const f=x[key]||null;
+       return $("button",{class:f===v?"on":"","aria-pressed":f===v?"true":"false",title:tt||"",...dis,onclick:()=>madeApply(F=>{if(f===v)delete F.sections[one][key];else F.sections[one][key]=v},[one])},t)}))),
     $("button",{title:"Move earlier",...dis,...(one?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(one-1,0,F.sections.splice(one,1)[0])},[one-1])},"←"),
     $("button",{title:"Move later",...dis,...(one<E.sections.length-1?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(one+1,0,F.sections.splice(one,1)[0])},[one+1])},"→"),
     $("button",{title:"Copy it in after itself",...dis,onclick:()=>madeApply(F=>{F.sections.splice(one+1,0,{...F.sections[one]})},[one+1])},"Copy"),
@@ -2204,7 +2210,9 @@ function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(
 const selList=()=>[...bsel].sort((x,y)=>x-y);
 function setSel(list){bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
-function defaultArr(){return {name:S.folder,sequence:S.sections.map(s=>s.name),locked:true,default:true}}
+function defaultArr(){// a song without tracks carries its sections' fades, so the ramps show on the strip
+ const ms=S.made?S.made.sections:null;
+ return {name:S.folder,sequence:S.sections.map((s,i)=>{const m=ms&&ms[i];return m&&(m.fade||m.fadein)?tidyBlock({name:s.name,fade:m.fade,fadein:m.fadein}):s.name}),locked:true,default:true}}
 function arrInit(){if(!arrs){arrs=JSON.parse(JSON.stringify((S.settings&&S.settings.arrangements)||[]));arrHist=[arrSnap()];arrPos=0}if(arrSel>arrs.length)arrSel=arrs.length}
 function allArrs(){return [defaultArr(),...arrs]}
 function curArr(){return allArrs()[arrSel]||null}
