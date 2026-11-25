@@ -265,13 +265,13 @@ def _real_sections(song: "Song") -> list:
     return [i for i, s in enumerate(song.sections) if s.name and not is_count_in(s.name)]
 
 
-def apply_section_edits(song: "Song") -> None:
+def apply_section_edits(song: "Song") -> bool:
     """The song's own corrections to what was detected (Bridgework/song.json "sections": {"base": the starts that
     were detected, "rows": [{name, time}] the sections now}). They apply while the set still detects what they
     were made against; if it changed, they're ignored (and Reset clears them)."""
     ov = load_settings(song.folder).get("sections")
     if not isinstance(ov, dict) or not ov.get("rows"):
-        return
+        return False
     idx = _real_sections(song)
     try:
         rows = [(str(r["name"]).strip(), float(r["time"])) for r in ov["rows"]]
@@ -282,8 +282,33 @@ def apply_section_edits(song: "Song") -> None:
     if (not rows or not idx or len(base) != len(here) or any(abs(a - b) > 1e-3 for a, b in zip(base, here))
             or any(not n for n, _ in rows) or any(b <= a for (_, a), (_, b) in zip(rows, rows[1:]))):
         song.notes.append("this song's section edits don't fit what is detected in its set any more; they are ignored")
-        return
+        return False
     song.sections[idx[0]:idx[-1] + 1] = [Section(n, t) for n, t in rows]
+    return True
+
+
+def section_signature(song: "Song") -> list:
+    return [[x.name, round(x.time, 3)] for x in song.sections]
+
+
+def use_rendered_guide(song: "Song") -> None:
+    """After sections were corrected, the set's own Guide (which names the sections it was cut with) no longer
+    says the right things; the Guide rendered from the cue library for the corrected sections replaces it."""
+    ov = load_settings(song.folder).get("sections") or {}
+    f = Path(song.folder) / OUTPUT_FOLDER / "Guide.wav"
+    g = next((s for s in song.stems if re.fullmatch(r"\s*guide\s*", s.name, re.I)), None)
+    if g is None:
+        return
+    if ov.get("guide") == section_signature(song) and f.is_file():
+        g.file = f"../{OUTPUT_FOLDER}/Guide.wav"
+        try:
+            g.frames, g.rate = audio_info(f)
+            g.size = f.stat().st_size
+        except (ValueError, OSError):
+            pass
+        song.notes.append("the Guide is made from the guide cues for this song's corrected sections")
+    else:
+        song.notes.append("the Guide is the set's own; the sections were corrected, so it may not match them")
 
 
 def edit_sections(folder: Path, edit: dict) -> dict:
@@ -483,8 +508,8 @@ def read_multitracks(folder: Path, als_name: str = None, edits: bool = True) -> 
     if song.sections and song.sections[0].time > 0 and not is_count_in(song.sections[0].name):
         # whatever comes before the first section is the count-in (usually the first two bars)
         song.sections.insert(0, Section("Count Off", 0.0))
-    if edits:
-        apply_section_edits(song)
+    if edits and apply_section_edits(song):
+        use_rendered_guide(song)
     lengths = [s.frames / s.rate * song.bpm / 60 for s in stems if s.frames]
     song.length = round(max(lengths), 6) if lengths else (sections[-1].time if sections else 0.0)
     if ends and max(ends) > 0 and (not lengths or max(ends) < song.length - 0.5):

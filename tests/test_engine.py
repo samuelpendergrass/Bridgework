@@ -1666,8 +1666,11 @@ def test_custom_guide_counts_in_like_a_band(tmp_path):
     made.render(folder, cfg)
     g = made.read_mono(folder / "MultiTracks" / "Guide.wav")
     at = lambda beat: round(g[int(beat * 0.5 * made.RATE) + 100] * 32768 / 1000)
-    # a 2-bar count-in: 1, 2 (beat 3), chorus, 2, 3, 4; the next chorus gets one bar: chorus, 2, 3, 4
+    # a 2-bar count-in: 1, 2 (beat 3), chorus, 2, 3, 4; the next chorus is just its name a bar early
     assert [at(b) for b in range(8)] == [2, 0, 3, 0, 1, 3, 4, 5]
+    assert [at(b) for b in range(20, 24)] == [1, 0, 0, 0]
+    made.update(folder, cfg, {**made.load(folder), "full_count": True})     # the option: a full bar, chorus, 2, 3, 4
+    g = made.read_mono(folder / "MultiTracks" / "Guide.wav")
     assert [at(b) for b in range(20, 24)] == [1, 3, 4, 5]
 
 
@@ -1984,3 +1987,33 @@ def test_a_resaved_set_uses_the_consolidated_audio_it_points_at_not_the_same_nam
     song = si.read_multitracks(folder)
     assert [s.file for s in song.stems] == ["../Samples/Processed/Consolidate/Bass  [x].aif"]
     assert (song.stems[0].frames, song.stems[0].rate) == (4000, 8000)
+
+
+def test_a_corrected_detected_song_gets_a_guide_made_from_the_cue_folder(tmp_path):
+    import array
+    import wave
+    from bridgework import made, song_import as si
+    f = _detected_song(tmp_path)
+    with wave.open(str(f / "MultiTracks" / "Guide.wav"), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000), w.writeframes(b"\0\0" * 8000 * 60)
+    cfg = tmp_path / "Config"
+    voice = cfg / "Guide" / made.DEFAULT_VOICE
+    voice.mkdir(parents=True)
+    for name in ("Intro", "Verse 1", "Chorus", "Ending", "Bridge", "2", "3", "4"):
+        with wave.open(str(voice / f"English Female - {name}.wav"), "wb") as w:
+            w.setnchannels(1), w.setsampwidth(2), w.setframerate(made.RATE)
+            w.writeframes(array.array("h", [8000] * 2000).tobytes())
+    assert made.render_set_guide(f, cfg) == []                       # nothing corrected: the set's own Guide stands
+    assert si.read_multitracks(f).stems[0].file == "Guide.wav"
+    si.edit_sections(f, {"op": "rename", "i": 1, "name": "Bridge"})   # Chorus -> ... (second music section)
+    assert made.render_set_guide(f, cfg) == []
+    song = si.read_multitracks(f)
+    guide = next(s for s in song.stems if s.name == "Guide")
+    assert guide.file == "../Bridgework/Guide.wav" and any("made from the guide cues" in n for n in song.notes)
+    assert guide.frames == int(song.length * 0.5 * made.RATE)
+    with wave.open(str(f / si.OUTPUT_FOLDER / "Guide.wav")) as w:
+        samples = array.array("h", w.readframes(w.getnframes()))
+    at = int((24 - 4) * 0.5 * made.RATE)                              # the renamed section starts at beat 24: its cue is a bar before
+    assert abs(samples[at + 100] - 8000) < 5
+    si.edit_sections(f, {"op": "reset", "i": 0})                      # back to the set's own Guide
+    assert si.read_multitracks(f).stems[0].file == "Guide.wav"

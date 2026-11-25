@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
 import threading
+import wave
 import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -46,6 +48,7 @@ def peaks(path: Path, buckets: int = 400) -> list:
     the song's other Bridgework files."""
     import array
     import wave
+    path = Path(os.path.normpath(path))      # a stem may live outside MultiTracks ("MultiTracks/../Samples/...")
     cache = path.parent.parent / si.OUTPUT_FOLDER / "peaks" / (path.name + ".json")
     try:
         if cache.stat().st_mtime >= path.stat().st_mtime:
@@ -529,7 +532,7 @@ SOURCE_LABELS = {"settings": "routing, reference and arrangements", "lyrics": "l
 WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/text": ["lyrics"],
           "/api/import/link": ["lyrics"],
           "/api/pc/import": ["lyrics"], "/api/settings": ["settings"], "/api/arrangements": ["settings"],
-          "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"], "/api/reference/convert": ["settings"], "/api/reference/from-set": ["settings"], "/api/sections": ["settings"],
+          "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"], "/api/reference/convert": ["settings"], "/api/reference/from-set": ["settings"], "/api/sections": ["settings"], "/api/guide-count": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
           "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": []}
 # requests whose answer is the whole song again (the page replaces what it had)
@@ -850,7 +853,19 @@ def make_handler(song_folder: Path):
                 if path == "/api/sections":
                     res = si.edit_sections(song_folder, body)
                     broken = fix_section_references(song_folder, res)
-                    return self._send(200, {"song": song_payload(song()), "broken": broken})
+                    from . import made
+                    try:
+                        gnotes = made.render_set_guide(song_folder, config_for(song_folder))   # the Guide follows the new names
+                    except (OSError, ValueError, wave.Error) as e:
+                        gnotes = [f"Guide: couldn't be remade ({e})"]
+                    return self._send(200, {"song": song_payload(song()), "broken": broken, "guide_notes": gnotes})
+                if path == "/api/guide-count":
+                    from . import made
+                    cur = si.load_settings(song_folder)
+                    cur["guide_full_count"] = bool(body.get("on"))
+                    si.save_settings(song_folder, cur)
+                    gnotes = made.render_set_guide(song_folder, config_for(song_folder))
+                    return self._send(200, {"song": song_payload(song()), "guide_notes": gnotes})
                 if path == "/api/reference/from-set":
                     return self._send(200, {"message": use_set_mp3(song_folder), "song": song_payload(song())})
                 if path == "/api/reference/delete":
@@ -1938,6 +1953,8 @@ async function playStems(files,offsets){stopSolo();if(!AC)AC=new (window.AudioCo
  soloPlay={srcs,at,offset:off,start:r0,stopAt};updateSoloButtons();
  if(srcs[0])srcs[0].onended=()=>{if(soloPlay&&soloPlay.srcs===srcs&&AC.currentTime>=stopAt-0.1)endSolo()};stemTick()}
 function stemTick(){const ph=document.querySelectorAll(".playhead"),b=stemTime(),L=S.length||1,sec=b*60/S.bpm;
+ if(soloPlay&&solo==="ref"&&refZoom==="sec"){          // the 12-bar view follows the section the playhead is in
+  const at=S.sections.findIndex(x=>b>=x.start&&b<x.end);if(at>=0&&at!==refSecView&&!secBusy&&!madeBusy){refSecView=at;draw()}}
  ph.forEach(p=>{if(p.dataset.t0!=null){const a=+p.dataset.t0,z=+p.dataset.t1,f=(sec-a)/(z-a);p.style.left=(100*f)+"%";p.style.display=f<0||f>1?"none":""}else p.style.left=(100*b/L)+"%"});
  const t=document.getElementById("stemtime");if(t)t.textContent=fmt(Math.floor(b));
  if(soloPlay){if(AC.currentTime>=soloPlay.stopAt)endSolo();else requestAnimationFrame(stemTick)}}
@@ -2163,8 +2180,10 @@ let refSel=null,refSecAdd={name:"",bars:8},secBusy=false;
 // a song read from a set: correct what was detected (names, and where a section ends). Saved with the song, so the
 // built set and every arrangement see it. Adding and removing sections isn't offered: arrangements refer to them in order.
 async function secSave(body){if(secBusy)return;secBusy=true;draw();
- try{const r=await fetch("api/sections",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();
+ try{const r=await fetch(body.op==="guide-count"?"api/guide-count":"api/sections",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();
   if(!r.ok)alert(j.error);else{S=j.song;
+   for(const k of Object.keys(bufP))if(/Guide\.wav$/i.test(k)){delete bufP[k];delete soloBuf[k]}       // the Guide may have been remade
+   if(j.guide_notes&&j.guide_notes.length)alert(j.guide_notes.join("\n"));
    if(body.op==="merge"&&refSel!=null)refSel=Math.min(body.i,S.sections.length-1);
    if(refZoom==="sec"&&refSecView>=S.sections.length)refSecView=Math.max(0,S.sections.length-1);
    if(j.broken&&j.broken.length)alert("These arrangements need a look after that change: "+j.broken.join(", ")+".\n\nOpen them in Arrangements and check the blocks that name a section that was merged or split.")}}
@@ -2221,6 +2240,8 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
  strip.append($("div",{class:"playhead","data-t0":"0","data-t1":String((S.sections.length?S.sections[S.sections.length-1].end:S.length)*60/S.bpm)}));
  card.append($("div",{class:"secwrap"},strip));
  if(!E&&refSel!=null&&S.sections[refSel])card.append(detectedEdit(refSel));
+ if(!E&&S.sections_edited)card.append($("div",{class:"arrtools secedit"},$("label",{class:"lbl",title:"Off: the Guide just says the next section's name a bar early. On: it counts the whole bar (Chorus, 2, 3, 4)."},
+  $("input",{type:"checkbox",...(S.settings.guide_full_count?{checked:""}:{}),...(secBusy?{disabled:""}:{}),onchange:e=>secSave({op:"guide-count",on:e.target.checked})})," Full count into each section (Chorus, 2, 3, 4)")));
  if(!E&&S.sections_edited&&refSel==null)card.append($("div",{class:"arrtools secedit"},$("span",{class:"lbl",text:"This song's sections have been corrected here."}),
   $("span",{class:"arrright"},$("button",{onclick:secReset,title:"Go back to the sections Bridgework found in the set"},"Reset to detected"))));
  if(E&&refSel!=null&&E.sections[refSel]){const i=refSel,x=E.sections[i];       // (a section just added isn't in S until the save returns)
@@ -2404,6 +2425,8 @@ function madeTools(l){const E=S.made,one=l.length===1?l[0]:null,x=one!=null?E.se
   num("BPM",E.bpm,30,240,n=>madeApply(F=>{F.bpm=Math.round(n*2)/2})),
   $("label",{class:"lbl"},"Meter ",$("select",{class:"occ",...dis,onchange:e=>madeApply(F=>{F.numerator=+e.target.value})},...[2,3,4,5,6,7].map(n=>$("option",{value:String(n),...(n===(E.numerator||4)?{selected:""}:{}),text:n+"/4"})))),
   num("Count-in",E.count_in,0,4,n=>madeApply(F=>{F.count_in=Math.round(n)}),"bars"),
+  $("label",{class:"lbl",title:"Off: the Guide just says the next section's name a bar early. On: it counts the whole bar (Chorus, 2, 3, 4)."},
+   $("input",{type:"checkbox",...(E.full_count?{checked:""}:{}),...dis,onchange:e=>madeApply(F=>{F.full_count=e.target.checked})})," Full count into each section"),
   $("span",{style:"flex:1"}),madeMsg?$("span",{class:"lbl",text:madeMsg}):null);
  let tools;
  if(madeAdd){const nm=$("input",{class:"txt",style:"width:130px",value:madeAdd.name,placeholder:"e.g. Chorus","aria-label":"New section name",oninput:e=>{madeAdd.name=e.target.value}});
