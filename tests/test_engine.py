@@ -1578,11 +1578,25 @@ def test_time_signature_values_and_bar_length():
     song = si.Song(Path("x"), "Blessed Assurance", "C", 65, 3, [], [], meter="6/8")
     si.check_meter(song)                                   # 6/8 is a bar of 3 quarter-note beats
     assert si.meter_label(song) == "6/8"
+    si.check_meter(si.Song(Path("x"), "What a Miracle", "C", 65, 4.5, [], [], meter="9/8"))   # bars of 4.5 beats
+
+
+def test_a_9_8_song_lays_out_in_a_service():
+    from bridgework import service, song_import as si
+    import bridgework.service as svc
+    def nine_eight(folder):    # 9/8: a bar is 4.5 quarter-note beats; 2 bars count-off, 4 bars verse, ending mid-4/4-bar
+        secs = [si.Section("Count Off", 0), si.Section("Verse 1", 9), si.Section("", 27)]
+        return si.Song(Path(folder), str(folder), "C", 70.0, 4.5, [], secs, length=27, meter="9/8")
+    real = svc.si.read_multitracks
+    svc.si.read_multitracks = nine_eight
     try:
-        si.check_meter(si.Song(Path("x"), "Odd", "C", 65, 4, [], [], meter="9/8"))
-        assert False
-    except ValueError:
-        pass
+        P = service.PlanItem
+        layout = service.lay_out([P("song", "What a Miracle"), P("song", "B")], lambda t: t)
+    finally:
+        svc.si.read_multitracks = real
+    a, b = layout.songs
+    assert a.start == 0 and a.end == 27
+    assert b.start % service.BAR == 0 and b.start >= 28      # the next song still starts on a bar line of the set
 
 
 def test_service_item_attached_to_a_library_song(tmp_path):
