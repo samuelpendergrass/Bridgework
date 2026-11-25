@@ -1200,9 +1200,10 @@ function stemsCell(w,s,r){const id="r"+s.row,secs=s.sections||[],lp=loopsOf(r),s
   ...(secs.length?secs.map(x=>{const on=lp.includes(x.key);return h("span",{class:on?"loop":"",style:"flex:"+Math.max(0.25,x.end-x.start)+" 1 0",text:(on?"⟲ ":"")+x.name})}):[n+" files"]))}
 function stemsPanel(P,i,c){const seg=((P.preview&&P.preview.segments)||[]).find(x=>x.row===i),r=P.items[i];
  const secs=(seg&&seg.sections)||[],lp=loopsOf(r),n=svFiles(r).files||0;
- c.append(h("div",{class:"optrow",style:"gap:10px;margin-bottom:6px"},h("div",{class:"grow"}),
+ const hd=c.querySelector&&c.querySelector(".stemshead")||c.appendChild(h("div",{class:"optrow",style:"gap:10px;margin-bottom:6px"}));
+ hd.append(h("div",{class:"grow"}),
   lp.length?h("button",{class:"btn small",onclick:()=>svEdit(s=>{const all=Object.assign({},s.production.loops);delete all[r.id];s.production.loops=all})},"Clear loops"):"",
-  ""));
+  "");
  if(!secs.length){c.append(h("div",{class:"dim",text:"The sections show once the song is laid out."}));return}
  c.append(h("div",{class:"note",style:"margin:0 0 6px",text:"Click a section to loop it in this service. AbleSet loops it until you leave the loop. Loops are saved with this service only, not the song."}),
   h("div",{class:"secchips",role:"group","aria-label":"Sections of "+r.title},...secs.map(x=>{const on=lp.includes(x.key);
@@ -1382,9 +1383,11 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
     ...(r.mixes||[]).map(n=>h("option",{value:n,selected:s.mix===n,text:n})),
     h("option",{value:"",selected:s.mix==="",text:"No mix (all on, 0 dB)"})),
    h("span",{class:"note",text:(r.mixes||[]).length?"Which tracks play and how loud, for this service. Make mixes in the Song editor > Stems & routing.":"This song has no mixes yet. Make them in the Song editor > Stems & routing."})):"",
-  field("Length",h("span",{class:"mono big",text:r.seconds?fmtLen(r.seconds):r.length?fmtLen(r.length)+" *":"—"}),h("span",{class:"note",text:r.seconds?"From the arrangement and tempo":r.length?"From Planning Center":""})),
+  field("Length",h("span",{class:"mono big",text:r.seconds?fmtLen(r.seconds):r.length?fmtLen(r.length)+" *":"—"}),h("span",{class:"note",text:r.seconds?"From the arrangement and tempo":r.length?"From Planning Center":""}))));
+ if(r.folder){const lp=loopsOf(r).length;c.append(h("div",{class:"stemsbox"},h("div",{class:"optrow stemshead",style:"gap:8px;margin-bottom:4px"},h("span",{class:"label",text:"Sections and loops"}),lp?h("span",{class:"pill greenp",text:lp+" loop"+(lp===1?"":"s")}):"")));stemsPanel(P,i,c.lastChild)}
+ const fl=h("div",{class:"igrid stemsbox"},
   field("Files",h("span",{class:"big "+stt.cls,text:stt.icon+" "+stt.text}),h("span",{class:"note",text:r.folder?(svFiles(r).files||0)+" files · "+fmtBytes(svFiles(r).bytes||0):r.error||""})),
-  field("Lyrics",h("span",{class:"big "+(r.timed?"green":"amber"),text:r.timed?"Timed":r.lyrics?"Not timed":"None"}),h("span",{class:"note",text:r.timed?"Lyric cues go into the set":"No lyric cues for this song"}))));
+  field("Lyrics",h("span",{class:"big "+(r.timed?"green":"amber"),text:r.timed?"Timed":r.lyrics?"Not timed":"None"}),h("span",{class:"note",text:r.timed?"Lyric cues go into the set":"No lyric cues for this song"})));
  const acts=h("div",{class:"optrow"});
  if(edited)acts.append(h("button",{class:"btn small",onclick:()=>setSong(o=>{Object.keys(o).forEach(k=>delete o[k])})},"Back to Planning Center's values"));
  if(r.folder&&svFiles(r).online&&!(song(r.folder)&&song(r.folder).downloading))acts.append(h("button",{class:"btn warn",onclick:()=>startDownload([r.folder])},"Download"));
@@ -1392,8 +1395,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
    onclick:()=>madeDialog({title:r.song_name||r.title,key:r.key||r.pc.key,bpm:r.bpm||r.pc.bpm,sequence:r.sequence||[]},()=>loadPlanQuiet())},"Make it without tracks"));
  if(!r.folder)acts.append(h("button",{class:"btn warn",onclick:()=>{go("library");setTimeout(importDialog,0)}},"Import from MultiTracks"));
  acts.append(h("span",{class:"grow"}),leaveOutBtn(r,i));
- if(r.folder){const lp=loopsOf(r).length;c.append(h("div",{class:"stemsbox"},h("div",{class:"optrow",style:"gap:8px;margin-bottom:4px"},h("span",{class:"label",text:"Sections and loops"}),lp?h("span",{class:"pill greenp",text:lp+" loop"+(lp===1?"":"s")}):"")));stemsPanel(P,i,c.lastChild)}
- c.append(acts,h("div",{class:"note",text:"Changes here are for this service only; Planning Center and the song folder aren't changed."}));return c}
+ c.append(fl,acts,h("div",{class:"note",text:"Changes here are for this service only; Planning Center and the song folder aren't changed."}));return c}
 
 let buildT=null;
 async function buildProgress(){if(!SV.building)return;try{const p=await api("/api/service/build/progress");if(SV.building&&JSON.stringify(p)!==JSON.stringify(SV.prog)){SV.prog=p;render()}}catch(e){}
