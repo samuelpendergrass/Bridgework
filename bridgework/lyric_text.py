@@ -461,6 +461,7 @@ def needs_blank(song: si.Song, p) -> bool:
 def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[List[Step]]:
     """Every slide change of an arrangement, in order, from the tapped timing.
     None if a section with lyrics hasn't been tapped (or its slides changed)."""
+    text = with_rules(text, rules_for(song))
     secs = si.source_sections(song)
     starts = {round(a, 6): i for i, (_, a, _) in enumerate(secs)}
     blocks = {b.name: b for b in all_blocks(text)}
@@ -594,3 +595,56 @@ def as_cues(step_list: List[Step], version: str):
     from .song_lyrics import Cue, PlacedCue, Version
     v = Version(version, "", version == "2 Line", "tapped")
     return v, [PlacedCue(s.time, Cue(-1, 0.0, s.block or "Blank", "", s.slide, s.text)) for s in step_list]
+
+
+# ---- text rules: how slide text is tidied on its way into ProPresenter and the Live set -------------------
+# Kept in the shared settings (Config/settings.json "lyric_rules", Settings > ProPresenter), for every song:
+# {"comma_break": bool, "strip": "?!"}.
+def clean_rules(raw) -> dict:
+    raw = raw if isinstance(raw, dict) else {}
+    chars = "".join(dict.fromkeys(c for c in str(raw.get("strip") or "") if not c.isspace()))[:20]
+    return {"comma_break": bool(raw.get("comma_break")), "strip": chars}
+
+
+def load_rules(config: Path) -> dict:
+    from . import layout
+    return clean_rules(layout.read_settings(Path(config).parent).get("lyric_rules"))
+
+
+def apply_rule(t: str, rules: dict) -> str:
+    """One slide's text with the rules applied: the characters to drop are removed, then a one-line slide with
+    exactly one comma breaks there (the comma goes)."""
+    chars = rules.get("strip") or ""
+    if chars:
+        t = "\n".join(re.sub(r"[ \t]{2,}", " ", l.translate({ord(c): None for c in chars})).strip() for l in t.split("\n"))
+    if rules.get("comma_break") and "\n" not in t and t.count(",") == 1:
+        a, b = t.split(",")
+        if a.strip() and b.strip():
+            t = a.rstrip() + "\n" + b.lstrip()
+    return t
+
+
+def with_rules(text: "LyricText", rules: dict) -> "LyricText":
+    """A copy of the lyrics with the rules applied to every slide (what gets exported); the original is untouched."""
+    if not rules or not (rules.get("comma_break") or rules.get("strip")):
+        return text
+    import copy
+    out = copy.deepcopy(text)
+    for b in out.blocks:
+        for v, sl in list(b.slides.items()):
+            b.slides[v] = [apply_rule(t, rules) for t in sl]
+        b.lines = [apply_rule(t, rules) for t in b.lines]
+    for alts in (out.alternates or {}).values():
+        for a in alts:
+            for s in a.get("slides") or []:
+                if isinstance(s.get("text"), str):
+                    s["text"] = apply_rule(s["text"], rules)
+    return out
+
+
+def rules_for(song) -> dict:
+    from . import layout
+    try:
+        return load_rules(layout.config_for_song(Path(song.folder)))
+    except OSError:
+        return clean_rules({})
