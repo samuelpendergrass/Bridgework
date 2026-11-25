@@ -106,11 +106,6 @@ def item_fade(x, length: float, beats_per_bar: int) -> float:
     return 0.0
 
 
-def item_ring(x, beats_per_bar: int) -> float:
-    """Beats a block's stems ring on past its end, fading out ({"fade": "ring"}): one bar."""
-    return float(beats_per_bar) if isinstance(x, dict) and x.get("fade") == "ring" else 0.0
-
-
 def item_fade_in(x, length: float, beats_per_bar: int) -> Tuple[float, float]:
     """(fade in, pre-fade) in beats: {"fadein": 1 or 2 (bars), "all" (whole block) or "pre"
     (one bar of the song's audio before the section, fading in, so it's full on the downbeat)}."""
@@ -178,10 +173,7 @@ def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
             guide = (secs[cue][1], secs[cue][2]) if abs(secs[cue][1] - a) > 1e-6 else None
         elif cue is None and not has_own and not wants_audio_guide(x) and si.cue_key(wanted) in slots:
             guide, lib = slots[si.cue_key(wanted)], wanted      # the song's Guide has no such cue: the cue folder's
-        # a ring-out plays on with the song's own audio after the part (as much as there is, up to a bar);
-        # at the song's real ending the audio rings on anyway (add_tail)
-        ring = min(item_ring(x, song.numerator), max(0.0, si.song_end(song) - b))
-        out.append(Placement(wanted, a, b, t, guide=guide, ring=ring, lyric_src=lyr if isinstance(lyr, int) else None,
+        out.append(Placement(wanted, a, b, t, guide=guide, lyric_src=lyr if isinstance(lyr, int) else None,
                              fade=item_fade(x, b - a, song.numerator), fade_in=fin, pre=pre, guide_off=cue == -1, guide_lib=lib,
                              lyric_alt=x.get("alt") if isinstance(x, dict) and isinstance(x.get("alt"), str) else None))
         t += b - a
