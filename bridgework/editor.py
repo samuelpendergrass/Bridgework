@@ -979,7 +979,7 @@ button.solo{width:40px;height:32px;padding:0}button.solo.on,button.solo-ref.on{b
 .rrow.rhead{position:sticky;top:44px;z-index:3;height:44px}.wavebox{cursor:pointer}
 .refbody{display:flex;flex-wrap:wrap;gap:18px;padding:12px 14px}.refleft{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:10px}
 .refright{flex:0 0 330px;display:grid;grid-template-columns:90px 1fr;gap:8px 10px;align-items:center;align-content:start}
-.secwrap{padding:12px 14px 4px}.secstrip2{position:relative;display:flex;height:70px;border-radius:8px;overflow:hidden;background:#1f2228}.rsec{position:relative;min-width:0;box-sizing:border-box;padding:8px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:pointer;user-select:none;border:2px solid transparent;border-right:1px solid rgba(0,0,0,.45);overflow:hidden;white-space:nowrap}.rsec.ci{background:#3a3f49;cursor:default}.rsec small{font-weight:400;opacity:.8}.rsec.sel{border-color:#fff}.rsec span{overflow:hidden;text-overflow:ellipsis;padding-right:22px}button.secplay{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:10px;line-height:1;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:0}button.secplay.on{background:var(--accent);color:#1b1b1b}button.secplay.loading{opacity:.65;cursor:progress}.secedit{margin:6px 14px 12px}.playbar{margin:0 0 4px}button.barstep{padding:3px 8px}.seclane{position:relative;overflow:hidden;cursor:pointer}.seclbl{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:9px 6px;font-size:11px;font-weight:600;color:#fff;border-right:1px solid rgba(0,0,0,.55);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}.seclbl small{opacity:.7;font-weight:400}.notice.stretch{margin-top:6px}.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
+.rsec.viewing{box-shadow:inset 0 0 0 2px #fff}.secwrap{padding:12px 14px 4px}.secstrip2{position:relative;display:flex;height:70px;border-radius:8px;overflow:hidden;background:#1f2228}.rsec{position:relative;min-width:0;box-sizing:border-box;padding:8px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:pointer;user-select:none;border:2px solid transparent;border-right:1px solid rgba(0,0,0,.45);overflow:hidden;white-space:nowrap}.rsec.ci{background:#3a3f49;cursor:default}.rsec small{font-weight:400;opacity:.8}.rsec.sel{border-color:#fff}.rsec span{overflow:hidden;text-overflow:ellipsis;padding-right:22px}button.secplay{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:10px;line-height:1;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:0}button.secplay.on{background:var(--accent);color:#1b1b1b}button.secplay.loading{opacity:.65;cursor:progress}.secedit{margin:6px 14px 12px}.playbar{margin:0 0 4px}button.barstep{padding:3px 8px}.seclane{position:relative;overflow:hidden;cursor:pointer}.seclbl{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:9px 6px;font-size:11px;font-weight:600;color:#fff;border-right:1px solid rgba(0,0,0,.55);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}.seclbl small{opacity:.7;font-weight:400}.notice.stretch{margin-top:6px}.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
 .refcard.drop{border-color:var(--accent);background:#23211c}button.addref{border-style:dashed}
 input.txt{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 7px;font:inherit;font-size:13px;width:100%}
 .refleft button.del{color:var(--dim)}.refleft button.del:hover{color:#e07a6a;border-color:#e07a6a}button:disabled{opacity:.45;cursor:default}.row.nowrap{flex-wrap:nowrap;white-space:nowrap}.seg.small button{padding:3px 9px;font-size:12px}.refleft select.aux{width:auto;max-width:420px}.rrow.refrow{background:#1f1d19}
@@ -1862,8 +1862,9 @@ async function playStems(files,offsets){stopSolo();if(!AC)AC=new (window.AudioCo
   if(my!==soloGen)return}               // stopped (or something else started) while loading
  offsets=offs;soloLoad=false;
  st.textContent=fails.length?"Playing without "+fails.join(", "):settingsDirty?"Unsaved changes":"";
- // playback stays inside its range: what the reference lanes show for Listen with, otherwise the song
- const [r0,r1]=solo==="ref"?(soloRange||laneSpan()):[0,S.length*60/S.bpm];
+ // playback runs from the start of what the reference lanes show to the end of the song (or the file, if it is longer);
+ // a section played on its own stops at its end
+ const [r0,r1]=solo==="ref"?(soloRange||[laneSpan()[0],S.length*60/S.bpm]):[0,S.length*60/S.bpm];
  let off=scrubBeats*60/S.bpm;if(off>=r1-0.05||(solo==="ref"&&off<r0))off=r0;
  const at=AC.currentTime+0.05,stopAt=at+(r1-off);
  const srcs=bufs.map((b,i)=>{const x=AC.createBufferSource();x.buffer=b;x.connect(AC.destination);const o=off+(offsets[i]||0);if(o>=0)x.start(at,o);else x.start(at-o,0);x.stop(stopAt);return x});
@@ -1875,7 +1876,7 @@ function stemTick(){const ph=document.querySelectorAll(".playhead"),b=stemTime()
  if(soloPlay){if(AC.currentTime>=soloPlay.stopAt)endSolo();else requestAnimationFrame(stemTick)}}
 function refChoice(){return S.settings.reference||{}}
 const IN_SET=/\.(wav|aiff?)$/i;
-let lastBuild=null, refZoom="start", bufP={};
+let lastBuild=null, refZoom="start", refSecView=0, bufP={};
 let rawP={};
 function rawBuf(f){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
  if(!rawP[f])rawP[f]=decode(f).catch(e=>{delete rawP[f];throw e});return rawP[f]}
@@ -1904,8 +1905,11 @@ async function conform(b){const m=refMarks();if(m.length<2)return b;
 function guideStem(){return S.stems.find(s=>!s.reference&&/guide/i.test(s.name))}
 function refLabel(){return (refChoice().name||"Reference").trim()||"Reference"}
 // the span (seconds of song time) the reference lanes show
+// what the reference lanes show: 12 bars at the start of the song (where the file gets lined up), 12 bars around a section
+// (it starts 2 bars in, so an 8-bar section has 2 bars on either side), or the whole song. Playback doesn't depend on it.
 function laneSpan(){const spb=60/S.bpm,n=S.numerator||4,L=S.length*spb;if(refZoom==="whole")return [0,L];
- const first=S.sections[0];const t0=Math.max(0,((first?first.start:0)-n)*spb);return [t0,Math.min(L,t0+12*n*spb)]}
+ const sec=refZoom==="sec"?S.sections[refSecView]:null,first=S.sections[0];
+ const t0=Math.max(0,sec?(sec.start-2*n)*spb:((first?first.start:0)-n)*spb);return [t0,Math.min(L,t0+12*n*spb)]}
 // draw a waveform of buf onto canvas: song time t is file time t+off
 function drawLane(cv,buf,off,t0,t1,color,bars){const c=cv.getContext("2d"),w=cv.width,h=cv.height;c.clearRect(0,0,w,h);
  if(bars){const spb=60/S.bpm,n=S.numerator||4;c.fillStyle="#2d3238";for(let b=Math.ceil(t0/(spb*n));b*spb*n<=t1;b++){const x=(b*spb*n-t0)/(t1-t0)*w;c.fillRect(Math.round(x),0,1,h)}}
@@ -2107,8 +2111,8 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
  const strip=$("div",{class:"secstrip2"});
  if(first&&first.start>0)strip.append($("div",{class:"rsec ci",style:`flex:${first.start} 1 0`,title:"The count-in"},$("span",{text:"Count In"}),$("small",{text:first.start/n+" bar"+(first.start/n===1?"":"s")})));
  S.sections.forEach((x,i)=>{const on=solo==="ref"&&soloSec===i;
-  strip.append($("div",{class:"rsec"+(refSel===i?" sel":""),style:`flex:${x.end-x.start} 1 0;background:${secColor(x.name)}`,title:x.name+" · "+x.bars+" bars"+(E?" · click to edit":""),
-   onclick:()=>{if(!E||madeBusy)return;refSel=refSel===i?null:i;draw()}},
+  strip.append($("div",{class:"rsec"+(refSel===i?" sel":"")+(refZoom==="sec"&&refSecView===i?" viewing":""),style:`flex:${x.end-x.start} 1 0;background:${secColor(x.name)}`,title:x.name+" · "+x.bars+" bars · click to look at it below"+(E?" and edit it":""),
+   onclick:()=>{if(E&&!madeBusy)refSel=refSel===i?null:i;refZoom="sec";refSecView=i;draw()}},
    $("span",{text:x.name}),$("small",{text:x.bars+" bars"}),
    $("button",{class:"secplay"+(on&&soloPlay?" on":"")+(on&&soloLoad?" loading":""),"data-i":String(i),title:on&&soloLoad?"Loading… click to cancel":on&&soloPlay?"Stop":"Hear this section",
     onclick:e=>{e.stopPropagation();playSection(i)}},on&&soloLoad?"…":on&&soloPlay?"❚❚":"▶")))});
@@ -2147,16 +2151,17 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
   ours?$("button",{class:"del",title:"Move this file to the Trash and stop using it",onclick:()=>deleteRef(rc.file)},"Delete"):
    $("button",{class:"del",title:"Stop using this file (it stays in the song's folder)",onclick:()=>useRef(null)},"Remove")));
  if(rc.file){const g=guideStem();
-  const listen=$("button",{class:"solo-ref"+(solo==="ref"&&soloSec==null&&soloPlay?" on":"")+(solo==="ref"&&soloSec==null&&soloLoad?" loading":""),title:"Plays the bars shown below with the Guide and Click, then stops",onclick:()=>{
+  const listen=$("button",{class:"solo-ref"+(solo==="ref"&&soloSec==null&&soloPlay?" on":"")+(solo==="ref"&&soloSec==null&&soloLoad?" loading":""),title:"Plays from the start of the bars shown below to the end of the song, with the Guide and Click",onclick:()=>{
     if(solo==="ref"&&soloSec==null&&(soloPlay||soloLoad)){stopSolo();solo=null;updateSoloButtons();return}
     solo="ref";soloSec=null;soloRange=null;playStems(...soloArgs())}},solo==="ref"&&soloSec==null&&soloLoad?"… Loading":solo==="ref"&&soloSec==null&&soloPlay?"❚❚ Stop":"▶ Play");
   const mix=$("select",{class:"aux",style:"width:auto",title:"What plays with your file, to check it's lined up",onchange:e=>{refMix=e.target.value;if(soloPlay&&solo==="ref"){const a=soloArgs();stopSolo();playStems(...a)}}},
    ...[["guide","Guide"],["click","Guide + Click"],["all","All tracks"]].map(([v,l])=>{const o=$("option",{value:v,text:l});if(v===refMix)o.selected=true;return o}));
-  left.append($("div",{class:"row playbar"},listen,mix,$("span",{class:"lbl",text:"plays with your file over the bars shown below, then stops"})));
+  left.append($("div",{class:"row playbar"},listen,mix,$("span",{class:"lbl",text:"plays with your file from the start of the bars shown below, to the end"})));
   left.append($("div",{class:"lanes"},$("span",{class:"lbl",text:g?"Guide":"(no Guide stem)"}),laneBox("guide"),$("span",{class:"lbl",text:refMarks().length>=2?"Your file (stretched)":"Your file"}),laneBox("ref"),
    $("span",{class:"lbl",text:"Sections"}),secLane(),
-   $("span",{}),$("div",{class:"row"},$("div",{class:"seg small"},...[["start","Start (12 bars)"],["whole","Whole song"]].map(([k,l])=>$("button",{class:refZoom===k?"on":"",onclick:()=>{const was=solo==="ref"&&soloSec==null&&soloPlay,b=was?stemTime():null;refZoom=k;
-     if(was){const a=soloArgs();stopSolo();scrubBeats=b;drawStems();playStems(...a)}else drawStems()}},l))),
+   $("span",{}),$("div",{class:"row"},$("div",{class:"seg small"},...[["start","Start (12 bars)"],["sec","Section (12 bars)"],["whole","Whole song"]].map(([k,l])=>$("button",{class:refZoom===k?"on":"",
+      title:k==="sec"?"Look at the selected section (click a section above to pick one)":"",...(k==="sec"&&!S.sections.length?{disabled:""}:{}),
+      onclick:()=>{refZoom=k;if(k==="sec"&&S.sections[refSecView]==null)refSecView=0;drawStems()}},l))),
     $("span",{class:"lbl",id:"offtext",text:offText()}))));
   const off=$("input",{type:"number",step:"0.25",class:"num",id:"refoff",value:offBars(),onchange:e=>setRef({offset:(parseFloat(e.target.value)||0)*(S.numerator||4)*60/S.bpm})});
   // the buttons on the right move the file right (later in the song), the ones on the left move it left
