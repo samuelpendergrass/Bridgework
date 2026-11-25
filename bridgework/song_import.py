@@ -367,6 +367,9 @@ def read_multitracks(folder: Path, als_name: str = None) -> Song:
             s.size = path.stat().st_size
         except (FileNotFoundError, wave.Error, EOFError) as e:
             song.notes.append(f"couldn't read {s.file}: {e}")
+    if song.sections and song.sections[0].time > 0 and not is_count_in(song.sections[0].name):
+        # whatever comes before the first section is the count-in (usually the first two bars)
+        song.sections.insert(0, Section("Count Off", 0.0))
     lengths = [s.frames / s.rate * song.bpm / 60 for s in stems if s.frames]
     song.length = round(max(lengths), 6) if lengths else (sections[-1].time if sections else 0.0)
     if ends and max(ends) > 0 and (not lengths or max(ends) < song.length - 0.5):

@@ -293,7 +293,16 @@ def sections_from_sets(folder: Path) -> Tuple[List[Section], str]:
         clips = [(t, n) for t, _, n in found]
         names = [n for _, n in clips]
         named = False
+        bar = 4.0
+        # The Sections track is the authority when each of its clips starts where a Guide cue says a section
+        # does (a bar after the cue). The two can differ in count (a cue for a breakdown the Sections track
+        # folds into the section before it), so names are matched by position in time, never by counting.
+        marks = _sections_track(xml)
+        starts = [float(t) + bar for t, _ in clips]
+        aligned = len(marks) >= 2 and all(any(abs(m - st) < 0.01 for st in starts) for m, _ in marks)
         try:
+            if aligned:
+                raise StopIteration
             sec = next(t for t in als.tracks(xml) if t.kind == "MidiTrack" and t.name.lower() == "sections")
             sec_names = re.findall(r'<MidiClip Id="\d+" Time="[\d.]+">.*?<Name Value="([^"]*)"', sec.body(xml), re.S)
             offset = len(names) - len(sec_names)
@@ -308,8 +317,11 @@ def sections_from_sets(folder: Path) -> Tuple[List[Section], str]:
         best_score = (len(clips), named)
         # A hand-built Guide is split a bar early (its cue is in the bar before each
         # section), so the sections themselves start one bar after each split.
-        bar = 4.0
-        best = [Section("Count Off", 0.0) if i == 0 and is_count_in(n) else Section(n if named else pretty(n), float(t) + bar)
-                for i, ((t, _), n) in enumerate(zip(clips, names))]
+        if aligned:
+            best = ([Section("Count Off", 0.0)] if marks[0][0] > 0 else []) + [Section(n, t) for t, n in marks]
+            named = True
+        else:
+            best = [Section("Count Off", 0.0) if i == 0 and is_count_in(n) else Section(n if named else pretty(n), float(t) + bar)
+                    for i, ((t, _), n) in enumerate(zip(clips, names))]
         source = path.name
     return best, source
