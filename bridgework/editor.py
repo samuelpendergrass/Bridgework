@@ -54,7 +54,11 @@ def peaks(path: Path, buckets: int = 400) -> list:
         pass
     out = []
     try:
-        with wave.open(str(path)) as w:
+        src = path
+        if path.suffix.lower() in (".aif", ".aiff"):
+            import io
+            src = io.BytesIO(aiff_as_wav(path))
+        with wave.open(src if not isinstance(src, Path) else str(src)) as w:
             n, ch, width = w.getnframes(), w.getnchannels(), w.getsampwidth()
             per = max(1, n // buckets)
             for _ in range(buckets):
@@ -70,7 +74,7 @@ def peaks(path: Path, buckets: int = 400) -> list:
                 else:
                     top = 0
                 out.append(round(min(1.0, top), 3))
-    except (OSError, wave.Error, EOFError):
+    except (OSError, wave.Error, EOFError, ValueError):
         return []
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(out))
