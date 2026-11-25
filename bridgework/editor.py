@@ -1342,6 +1342,8 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
    core&&!lead?$("button",{class:"sbtn",title:"Move every slide in this section earlier by the snap distance",onclick:()=>shiftAll(b,-1)},"←"):"",
    core&&!lead?$("button",{class:"sbtn",title:"Move every slide in this section later by the snap distance",onclick:()=>shiftAll(b,1)},"→"):"",
    core&&!lead?$("button",{class:"sbtn",title:"Space this section's slides evenly on downbeats",onclick:()=>autofill(b)},"Autofill"):"",
+   core&&!lead?$("button",{class:"sbtn",title:"Each slide that isn't tapped yet comes 1 bar after the one before it (start by tapping the first)",onclick:()=>autoStep(b,1)},"Auto 1 bar"):"",
+   core&&!lead?$("button",{class:"sbtn",title:"Each slide that isn't tapped yet comes 2 bars after the one before it (start by tapping the first)",onclick:()=>autoStep(b,2)},"Auto 2 bar"):"",
    core&&!lead?$("button",{class:"sbtn recbtn","data-b":b.name,onclick:()=>{stopRecording();recordSection(b)}},"● Record"):"",
    core&&!lead?$("button",{class:"sbtn",title:"Clear this section's taps, 2 Line moves and length change",onclick:()=>resetBlock(b)},"Reset"):"",
    core&&!alts(b).length?altAdd(b):"",
@@ -1653,6 +1655,11 @@ function stopRecording(){const was=!!rec;rec=null;if(was)histPush();stop();const
 function autofill(b){const n=S.numerator||4,sec=occOf(b),mine=tapEntries().filter(e=>e.b===b);if(!mine.length)return;delete two[b.name];
  const bars=Math.max(1,Math.floor(Math.round((sec.end-sec.start)/n)/mine.length));
  mine.forEach((e,k)=>taps[e.key]=sec.start+k*bars*n);mark();storeTaps();refreshTaps()}
+// each slide that isn't tapped follows the one before it by 1 or 2 bars; with nothing tapped yet the first goes on the section's downbeat
+function autoStep(b,bars){if(rec||leader(b))return;const n=S.numerator||4,one=b.slides["1 Line"]||[],keys=one.map((_,i)=>keyFor(b,i)).filter(Boolean);if(!keys.length)return;
+ let prev=keys.some(k=>taps[k]!=null)?null:occOf(b).start-bars*n,changed=false;histPush();
+ keys.forEach(k=>{if(taps[k]!=null){prev=taps[k];return}if(prev==null)return;taps[k]=prev+bars*n;prev=taps[k];changed=true});
+ if(changed){mark();storeTaps();refreshTaps()}}
 function autofillAll(){coreList().filter(b=>!sectionDone(b)).forEach(autofill)}
 // selected slides (blue): a list of {b, v, i}. Click picks one; ⌘/Ctrl-click adds or
 // removes one; shift-click picks the run from the last one clicked in the same section.
