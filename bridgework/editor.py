@@ -1989,11 +1989,13 @@ async function conform(b){const m=refMarks();if(m.length<2)return b;
 function guideStem(){return S.stems.find(s=>!s.reference&&/guide/i.test(s.name))}
 function refLabel(){return (refChoice().name||"Reference").trim()||"Reference"}
 // the span (seconds of song time) the reference lanes show
-// what the reference lanes show: 12 bars at the start of the song (where the file gets lined up), 12 bars around a section
+// what the reference lanes show: a window (12 bars) at the start of the song (where the file gets lined up), 12 bars around a section
 // (it starts 2 bars in, so an 8-bar section has 2 bars on either side), or the whole song. Playback doesn't depend on it.
 function laneSpan(){const spb=60/S.bpm,n=S.numerator||4,L=S.length*spb;if(refZoom==="whole")return [0,L];
  const sec=refZoom==="sec"?S.sections[refSecView]:null,first=S.sections[0];
- const t0=Math.max(0,sec?(sec.start-2*n)*spb:((first?first.start:0)-n)*spb);return [t0,Math.min(L,t0+12*n*spb)]}
+ const t0=Math.max(0,sec?(sec.start-2*n)*spb:((first?first.start:0)-n)*spb);return [t0,Math.min(L,t0+(sec?viewBars():12)*n*spb)]}
+// a section view is 12 bars, or the longest section plus 2 bars either side when a song has sections longer than 8 (the start view stays 12)
+function viewBars(){const n=S.numerator||4;return Math.max(12,Math.ceil(Math.max(0,...S.sections.map(x=>(x.end-x.start)/n)))+4)}
 // draw a waveform of buf onto canvas: song time t is file time t+off
 function drawLane(cv,buf,off,t0,t1,color,bars){const c=cv.getContext("2d"),w=cv.width,h=cv.height;c.clearRect(0,0,w,h);
  if(bars){const spb=60/S.bpm,n=S.numerator||4;c.fillStyle="#2d3238";for(let b=Math.ceil(t0/(spb*n));b*spb*n<=t1;b++){const x=(b*spb*n-t0)/(t1-t0)*w;c.fillRect(Math.round(x),0,1,h)}}
@@ -2229,10 +2231,12 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
     const at=refSel!=null?refSel+1:E.sections.length;refSecAdd={name:"",bars:b};refSel=at;madeApply(F=>{F.sections.splice(at,0,{name:nme,bars:b})})};
    [nm,bs].forEach(i=>i.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();go()}});
    return [$("datalist",{id:"secnames"},...SEC_NAMES.map(v=>$("option",{value:v}))),nm,bs,$("span",{class:"lbl",text:"bars"}),$("button",{class:"primary",title:"Add a section"+(refSel!=null?" after the selected one":" at the end"),...dis,onclick:go},"+ Add section")]})():[])));
- const strip=$("div",{class:"secstrip2"});
- if(first&&first.start>0)strip.append($("div",{class:"rsec ci",style:`flex:${first.start} 1 0`,title:"The count-in"},$("span",{text:"Count In"}),$("small",{text:first.start/n+" bar"+(first.start/n===1?"":"s")})));
+ const strip=$("div",{class:"secstrip2"}),tot=(S.sections.length?S.sections[S.sections.length-1].end:S.length)||1;
+ // blocks are placed by percentage, not flex: flex gives short ones a minimum width and shoves the rest out from under the playhead
+ const at=(a,b)=>`position:absolute;top:0;bottom:0;overflow:hidden;left:${100*a/tot}%;width:${100*(b-a)/tot}%`;
+ if(first&&first.start>0)strip.append($("div",{class:"rsec ci",style:at(0,first.start),title:"The count-in"},$("span",{text:"Count In"}),$("small",{text:first.start/n+" bar"+(first.start/n===1?"":"s")})));
  S.sections.forEach((x,i)=>{const on=solo==="ref"&&soloSec===i;
-  strip.append($("div",{class:"rsec"+(refSel===i?" sel":"")+(refZoom==="sec"&&refSecView===i?" viewing":""),style:`flex:${x.end-x.start} 1 0;background:${secColor(x.name)}`,title:x.name+" · "+x.bars+" bars · click to look at it below and edit it",
+  strip.append($("div",{class:"rsec"+(refSel===i?" sel":"")+(refZoom==="sec"&&refSecView===i?" viewing":""),style:at(x.start,x.end)+`;background:${secColor(x.name)}`,title:x.name+" · "+x.bars+" bars · click to look at it below and edit it",
    onclick:()=>{if(!madeBusy&&!secBusy)refSel=E&&refSel===i?null:i;refZoom="sec";refSecView=i;draw()}},
    $("span",{text:x.name}),$("small",{text:x.bars+" bars"}),
    $("button",{class:"secplay"+(on&&soloPlay?" on":"")+(on&&soloLoad?" loading":""),"data-i":String(i),title:on&&soloLoad?"Loading… click to cancel":on&&soloPlay?"Stop":"Hear this section",
@@ -2286,7 +2290,7 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
   left.append($("div",{class:"row playbar"},listen,mix,$("span",{class:"lbl",text:"plays with your file from the start of the bars shown below, to the end"})));
   left.append($("div",{class:"lanes"},$("span",{class:"lbl",text:g?"Guide":"(no Guide stem)"}),laneBox("guide"),$("span",{class:"lbl",text:refMarks().length>=2?"Your file (stretched)":"Your file"}),laneBox("ref"),
    $("span",{class:"lbl",text:"Sections"}),secLane(),
-   $("span",{}),$("div",{class:"row"},$("div",{class:"seg small"},...[["start","Start (12 bars)"],["sec","Section (12 bars)"],["whole","Whole song"]].map(([k,l])=>$("button",{class:refZoom===k?"on":"",
+   $("span",{}),$("div",{class:"row"},$("div",{class:"seg small"},...[["start","Start (12 bars)"],["sec","Section ("+viewBars()+" bars)"],["whole","Whole song"]].map(([k,l])=>$("button",{class:refZoom===k?"on":"",
       title:k==="sec"?"Look at the selected section (click a section above to pick one)":"",...(k==="sec"&&!S.sections.length?{disabled:""}:{}),
       onclick:()=>{refZoom=k;if(k==="sec"&&S.sections[refSecView]==null)refSecView=0;drawStems()}},l))),
     $("span",{class:"lbl",id:"offtext",text:offText()}))));
