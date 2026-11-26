@@ -888,7 +888,8 @@ def saved_services(root: Path) -> list:
                 ov = (state.get("songs") or {}).get(i.id) or {}
                 f, hits = resolve_song(root / "Library", i, state)
                 name, have = (folder_parts(f.name)["title"] or i.title) if f else i.title, f is not None
-                songs.append({"title": i.title, "song_name": name, "pick": f is None and len(hits) > 1, "arrangement": (ov.get("arrangement") or {}).get("name", i.arrangement),
+                songs.append({"title": i.title, "song_name": name, "pick": f is None and len(hits) > 1,
+                              "folder": rel_id(root / "Library", f) if f else "", "arrangement": (ov.get("arrangement") or {}).get("name", i.arrangement),
                               "key": ov.get("key") or i.key, "in_library": have})
             try:
                 history = [json.loads(x) for x in (d / "history.jsonl").read_text(encoding="utf-8").splitlines()[-15:]]
