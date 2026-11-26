@@ -367,7 +367,8 @@ def test_keep_one_without_loaning_it_everywhere(lib3):
     app.library_payload(root)
     for f in ("Students", "Young Adults"):
         shutil.copytree(a, lib / f / a.name)
+    (lib / "Kids").mkdir()
     app.resolve_copies(root, "Weekends/" + a.name, ["Students/" + a.name, "Young Adults/" + a.name], {},
-                       ["Young Adults/" + a.name])
+                       ["Students", "Kids", "Weekends"])            # Young Adults left out, Kids added; its own folder ignored
     s = _by_title(app.library_payload(root))["Center"]
-    assert s["group"] == "Weekends" and s["borrowed"] == ["Students"]
+    assert s["group"] == "Weekends" and s["borrowed"] == ["Kids", "Students"]

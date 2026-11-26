@@ -324,11 +324,11 @@ def deleted_dir(root: Path) -> Path:
 
 
 def remove_copies(root: Path, library: Path, keep: Path, others: List[Path], bring_keys: Dict[str, List[str]] = None,
-                  no_loan: List[str] = None) -> dict:
+                  loan_to: List[str] = None) -> dict:
     """Keep `keep`, after bringing the chosen items over from the others ({other's Library path:
-    [item keys]}); loan it to the folders the others were in (except the ones whose copies are in
-    `no_loan`) and wherever they were loaned, then move the others to <Tracks>/_Deleted Songs/.
-    What `keep` had before is saved once."""
+    [item keys]}), then move the others to <Tracks>/_Deleted Songs/. `loan_to`: the Library folders
+    (paths) the kept song is loaned to afterwards, exactly; without it, the folders the others were
+    in and wherever any of them was loaned. What `keep` had before is saved once."""
     lib = Path(library).resolve()
     keep = Path(keep).resolve()
     others = [Path(o).resolve() for o in others]
@@ -350,7 +350,7 @@ def remove_copies(root: Path, library: Path, keep: Path, others: List[Path], bri
         ki["borrowed"] += [x for x in ci["borrowed"] if x not in ki["borrowed"]]
         ki["distinct"] += [x for x in ci["distinct"] if x not in ki["distinct"]]
         save_song_info(keep, ki)
-        if o.parent != lib and o.relative_to(lib).as_posix() not in (no_loan or []):
+        if o.parent != lib and loan_to is None:
             borrow(lib, keep, o.parent)
         dest_dir = deleted_dir(root)
         dest_dir.mkdir(parents=True, exist_ok=True)
@@ -359,6 +359,14 @@ def remove_copies(root: Path, library: Path, keep: Path, others: List[Path], bri
             dest, n = dest_dir / f"{o.name} {n}", n + 1
         o.rename(dest)
         moved.append(str(dest))
+    if loan_to is not None:
+        ki = song_info(keep)
+        ki["borrowed"] = []
+        save_song_info(keep, ki)
+        for rel in dict.fromkeys(loan_to):
+            f = (lib / rel).resolve()
+            if rel and f.is_dir() and lib in f.parents and not si.is_song(f):
+                borrow(lib, keep, f)
     after_move(keep)
     return {"moved_to": moved, "brought": brought}
 

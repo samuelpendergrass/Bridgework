@@ -837,9 +837,8 @@ function dupGroups(){const ds=L.duplicates||[],of={};ds.forEach(d=>{of[d.copy]=d
  ds.forEach(d=>{const r=root(d.copy);(g[r]=g[r]||{root:r,copies:[],same:false}).copies.push(d.copy);if(d.why==="same")g[r].same=true});
  return Object.values(g).map(x=>({...x,all:[x.root,...x.copies]}))}
 const fOf=p=>{const g=p.includes("/")?p.slice(0,p.lastIndexOf("/")):"";return g?foldName(g):"Unsorted"};
-async function keepOne(keep,others,bring,noLoan){try{const r=await api("/api/library/resolve-copies",{keep,others,bring:bring||{},no_loan:noLoan||[]});const s=song(keep);
-  const lent=others.filter(o=>!(noLoan||[]).includes(o)&&fOf(o)!==fOf(keep)).map(fOf);
-  toast("Kept “"+(s?s.title:keep.split("/").pop())+"” in "+fOf(keep)+(lent.length?", loaned to "+[...new Set(lent)].join(", "):"")+(r.brought&&r.brought.length?", with "+r.brought.join(", ")+" brought over":"")+". The other copies are in _Deleted Songs.");
+async function keepOne(keep,others,bring,loanTo){try{const r=await api("/api/library/resolve-copies",{keep,others,bring:bring||{},loan_to:loanTo});const s=song(keep);
+  toast("Kept “"+(s?s.title:keep.split("/").pop())+"” in "+fOf(keep)+(loanTo.length?", loaned to "+loanTo.map(foldName).join(", "):"")+(r.brought&&r.brought.length?", with "+r.brought.join(", ")+" brought over":"")+". The other copies are in _Deleted Songs.");
   const m={};others.forEach(o=>m[o]=keep);remap(m);libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
 async function notCopies(a,b){try{await api("/api/library/distinct",{a,b});libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
 // Every copy in a list. One is kept (yellow, like its Keep button); click a copy to open it and tick
@@ -848,7 +847,7 @@ async function notCopies(a,b){try{await api("/api/library/distinct",{a,b});libSi
 async function compareDialog(G){let C;try{C=await api("/api/library/compare?songs="+encodeURIComponent(G.all.join("\n")))}catch(e){toast(e.message,true);return}
  const close=()=>{sc.remove();document.removeEventListener("keydown",k)};
  const S={};C.songs.forEach(x=>{S[x.folder]=x;x.byKey={};x.items.forEach(r=>x.byKey[r.key]=r)});
- const order=C.songs.map(x=>x.folder);let keep=G.root;const opened=new Set();let picks={};const noLoan=new Set();
+ const order=C.songs.map(x=>x.folder);let keep=G.root;const opened=new Set();let picks={};let loan=null;
  const when=t=>t?new Date(t*1000).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"never";
  const plural=(n,w)=>n+" "+w+(n===1?"":"s");
  const status=(r,K)=>{const o=K.byKey[r.key];return !o?"only":o.sig===r.sig?"same":"differs"};
@@ -894,16 +893,19 @@ async function compareDialog(G){let C;try{C=await api("/api/library/compare?song
      !kept&&X.id!==S[keep].id&&G.same?h("button",{class:"btn small",title:"A different version (another artist or arrangement): keep both",onclick:e=>{e.stopPropagation();close();notCopies(keep,f)}},"Not the same song"):"",
      h("button",{class:"btn small"+(kept?" keepon":""),"aria-pressed":kept?"true":"false",onclick:e=>{e.stopPropagation();if(!kept){keep=f;suggest();draw()}}},kept?"✓ Keep":"Keep")),
     summary(X),open?itemsOf(f):"")}));
-  // where the song is loaned: the folders the other copies were found in (click one to leave it out)
-  const lend=others.filter(f=>fOf(f)!==fOf(keep));
+  // where the song is loaned: every Library folder; the ones the other copies were found in (and any it
+  // was already loaned to) start highlighted
+  const home=keep.includes("/")?keep.slice(0,keep.lastIndexOf("/")):"";
+  if(loan===null){loan=new Set();order.forEach(f=>{const g=f.includes("/")?f.slice(0,f.lastIndexOf("/")):"";if(g)loan.add(g);((song(f)||{}).borrowed||[]).forEach(b=>loan.add(b))})}
+  const fs=foldTree().filter(x=>x.path!==home);
   foot.replaceChildren(
-   lend.length?h("div",{class:"optrow",style:"flex:1 1 100%"},h("span",{class:"dim",style:"font-size:13px",text:"Loan it to"}),
-    h("div",{class:"secchips"},...lend.map(f=>{const on=!noLoan.has(f);
-     return h("button",{class:"secchip loopchip"+(on?" on":""),"aria-pressed":on?"true":"false",title:on?"The song shows in "+fOf(f)+" too. Click to leave it out.":"Not loaned to "+fOf(f)+". Click to loan it there.",
-      onclick:()=>{on?noLoan.add(f):noLoan.delete(f);draw()}},fOf(f))}))):"",
+   fs.length?h("div",{class:"optrow",style:"flex:1 1 100%;align-items:flex-start"},h("span",{class:"dim",style:"font-size:13px;padding-top:5px",text:"Loan it to"}),
+    h("div",{class:"secchips",style:"flex:1"},...fs.map(x=>{const on=loan.has(x.path);
+     return h("button",{class:"secchip loopchip"+(on?" on":""),"aria-pressed":on?"true":"false",title:on?"The song shows in "+x.name+" too. Click to leave it out.":"Click to loan it to "+x.name+" too.",
+      onclick:()=>{on?loan.delete(x.path):loan.add(x.path);draw()}},x.name)}))):"",
    h("div",{class:"dim",style:"flex:1 1 100%;font-size:12px",text:"The other copies go to _Deleted Songs (nothing is lost)."+(n?" "+plural(n,"item")+" will be brought into the one you keep; items with the same name are replaced, and what it had before is saved there too.":"")}),
    h("div",{class:"grow"}),h("button",{class:"btn",onclick:close},"Cancel"),
-   h("button",{class:"btn primary",onclick:()=>{const b={};others.forEach(f=>{if(picks[f]&&picks[f].size)b[f]=[...picks[f]]});close();keepOne(keep,others,b,[...noLoan])}},
+   h("button",{class:"btn primary",onclick:()=>{const b={};others.forEach(f=>{if(picks[f]&&picks[f].size)b[f]=[...picks[f]]});close();keepOne(keep,others,b,[...loan].filter(p=>p!==home))}},
     "Keep the song in "+fOf(keep)))}
  suggest();
  const upd=Object.values(picks).some(p=>p.size);

@@ -670,7 +670,7 @@ def return_song(library: Path, folder: str, frm: str) -> bool:
     return True
 
 
-def resolve_copies(root: Path, keep: str, others: list, bring: dict = None, no_loan: list = None) -> dict:
+def resolve_copies(root: Path, keep: str, others: list, bring: dict = None, loan_to: list = None) -> dict:
     """Keep one copy of a song: the others go to _Deleted Songs and the kept one is loaned to
     the folders they were in, after bringing the chosen items over from them."""
     lib = (root / "Library").resolve()
@@ -682,7 +682,7 @@ def resolve_copies(root: Path, keep: str, others: list, bring: dict = None, no_l
         raise ValueError("Wait for the download to finish.")
     check_not_editing([k, *os_], "changing {name}")
     out = libids.remove_copies(root, lib, k, os_, {str(a): [str(x) for x in b or []] for a, b in (bring or {}).items()},
-                               [str(x) for x in no_loan or []])
+                               None if loan_to is None else [str(x) for x in loan_to])
     return dict(out, folder=rel_id(lib, k))
 
 
@@ -1834,7 +1834,7 @@ def make_handler(state: dict):
                     return self._send(200, {"ok": True})
                 if path == "/api/library/resolve-copies":
                     r = resolve_copies(root(), str(body["keep"]), [str(x) for x in body.get("others") or []], body.get("bring") or {},
-                                       body.get("no_loan") or [])
+                                       body.get("loan_to"))
                     editors.clear()
                     log.info("Kept %s; copies moved to %s; brought: %s", r["folder"], ", ".join(r["moved_to"]), ", ".join(r["brought"]) or "nothing")
                     return self._send(200, r)
