@@ -311,3 +311,29 @@ def test_subfolders_that_cant_be_read_are_reported(monkeypatch):
     assert [f.id for f in pc.folders(C())] == ["w"]
     assert pc.FOLDER_ERRORS == ["Weekend Services (HTTP 404)"]
     pc.forget_folders()
+
+
+def test_a_service_type_can_be_its_own_library_folder(tmp_path, monkeypatch):
+    from bridgework import planning_center as pc
+    root = tmp_path / "Tracks"
+    lib = root / "Library"
+    lib.mkdir(parents=True)
+    ws = libids.pco_folder(lib, [], "w", "Weekend Services", [])
+    vv = libids.pco_folder(lib, app._walk(lib)[1], "st:1", "Victorville", ["Weekend Services"])
+    assert vv == (lib / "Victorville").resolve() and libids.folder_pco(vv) == "st:1"
+    assert libids.pco_folder(lib, app._walk(lib)[1], "st:1", "Victorville", ["Weekend Services"]) == vv   # not made twice
+    libids.set_folder_auto(vv, True)                    # Victorville adds its plans; the rest of Weekend Services doesn't
+    monkeypatch.setattr(pc, "Client", lambda *a, **k: None)
+    monkeypatch.setattr(pc, "folders", lambda c, fresh=False: [pc.Folder("w", "Weekend Services")])
+    monkeypatch.setattr(pc, "service_types", lambda c: [pc.ServiceType("1", "Victorville", "w"), pc.ServiceType("2", "Hesperia", "w")])
+    today = time.strftime("%Y-%m-%d")
+    monkeypatch.setattr(pc, "plans", lambda c, st, when="future": [pc.Plan(st + "a", st, "", "", today + "T09:00:00Z")])
+    made = []
+    monkeypatch.setattr(app, "create_service", lambda r, st, plan: made.append(plan) or {"created": True, "name": plan})
+    monkeypatch.setattr(app, "known_plan_ids", lambda r: set())
+    app.auto_add_services(root)
+    assert made == ["1a"]
+    libids.set_folder_auto(ws, True)                    # now the folder too: Hesperia comes from it, Victorville still from its own
+    made.clear()
+    app.auto_add_services(root)
+    assert sorted(made) == ["1a", "2a"]
