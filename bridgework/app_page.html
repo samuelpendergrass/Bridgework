@@ -248,11 +248,10 @@ button.cell:hover{filter:brightness(1.15)}
 .svtl-ok{display:inline-flex;align-items:center;gap:4px;color:#7FD18B;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:#1E3324;border:1px solid #2F5A3A}
 .svtl-miss{color:#F5D59E;font:inherit;font-size:12px;padding:3px 9px;border-radius:999px;background:#2B2416;border:1px solid #5C4518;cursor:pointer}
 .svtl-miss:hover{background:#3A2F18;border-color:#8A6A24;text-decoration:underline}
-.bcard .bnums{display:grid;grid-template-columns:1fr 1px 1fr;gap:16px;align-items:end;margin-top:8px}
-.bcard .bnums .rule{align-self:stretch;background:var(--line)}
-.bcard .bnum{font-size:24px;font-weight:600;line-height:1}
-.bcard .blbl{font-size:11px;color:var(--dim);margin-top:4px}
-.bcard .bpill{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.bcard{position:relative;overflow:visible;border-width:1px}
+.bcard.green{border-color:var(--green)}.bcard.amber{border-color:var(--amber)}.bcard.red{border-color:var(--red)}
+.bcard .bpill{position:absolute;top:-9px;left:12px;right:12px;width:max-content;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;
+ font-size:11px;font-weight:600;line-height:16px;padding:0 8px;border-radius:999px;border:1px solid currentColor;background:var(--panel);white-space:nowrap}
 .cell.stems{background:#2A313C;background-image:repeating-linear-gradient(90deg,#3A4352 0 2px,#2A313C 2px 5px);color:var(--soft)}
 .cell.sel{outline:2px solid #fff;outline-offset:-2px}
 .cell.tcell{background:#1A1D22;justify-content:center;color:var(--faint)}
@@ -650,15 +649,19 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
      h("button",{class:"popitem danger",title:"Moves the service folder to Services/_Deleted; nothing is erased.",
       onclick:async()=>{svcMore=false;render();if(!confirm("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more."))return;
      try{await api("/api/service/delete",{folder:x.folder});libSvc=null;toast("Deleted “"+x.dates+"”. Its folder is in Services/_Deleted.");await loadSaved();render()}catch(e){toast(e.message,true)}}},h("strong",{text:"Delete service…"}),h("span",{class:"dim",text:"Moves its folder to Services/_Deleted"}))):"")),
-  h("div",{style:"display:flex;gap:12px;flex-wrap:wrap"},stat("Songs",String(x.songs),"","flex:0 0 auto;min-width:96px"),(()=>{const d=SVT.data&&SVT.data.folder===x.folder?SVT.data:null,b=d&&d.preview&&d.preview.bumper;
-   const J=bumperJudge(b),pcOk=b&&!(b.pc_missing||[]).length;
-   return h("div",{class:"card bcard",style:"flex:1.6;min-width:240px",title:d?bumperTip(b):"Reading the plan…"},h("div",{class:"cardbody"},
-    h("div",{class:"optrow",style:"justify-content:space-between;gap:8px"},h("span",{class:"dim",style:"font-size:12px",text:"Bumper time"}),
-     b?h("span",{class:"bpill "+J.cls,text:J.label}):""),
-    h("div",{class:"bnums"},
-     h("div",{},h("div",{class:"bnum mono "+J.cls,text:b?mmss(b.at):d?"–:––":"…"}),h("div",{class:"blbl",text:"Ableton"})),
-     h("div",{class:"rule"}),
-     h("div",{},h("div",{class:"bnum mono",style:"color:var(--text)",text:pcOk?mmss(b.pc_at):"–:––"}),h("div",{class:"blbl",text:"PCO"})))))})(),
+  h("div",{style:"display:flex;gap:12px;flex-wrap:wrap"},stat("Songs",String(x.songs),"","flex:0 0 auto;min-width:96px"),(()=>{const d=SVT.data&&SVT.data.folder===x.folder?SVT.data:null;
+   // Planning Center's length of the service: every item from where the countdown reads zero (the countdown and
+   // anything before it don't count), at Planning Center's current lengths when it's been read
+   const its=d?d.items.filter(r=>r.kind!=="header"):[],c=its.findIndex(r=>r.countdown),rest=its.slice(c+1);
+   const tot=rest.reduce((a,r)=>a+(("pc_now" in r?r.pc_now:r.length)||0),0),none=rest.filter(r=>!(("pc_now" in r?r.pc_now:r.length)));
+   return h("div",{class:"card",style:"flex:1;min-width:150px",title:d?"Planning Center's lengths added up"+(c>=0?", from when the countdown reads zero":"")+(none.length?". No length for "+none.map(r=>r.title).join(", "):""):"Reading the plan…"},
+    h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:"Service length"}),
+     h("div",{class:"big mono",style:"font-size:20px;font-weight:600",text:d?(tot?fmtLen(tot):"–:––"):"…"})))})(),(()=>{const d=SVT.data&&SVT.data.folder===x.folder?SVT.data:null,b=d&&d.preview&&d.preview.bumper;
+   const J=bumperJudge(b);
+   return h("div",{class:"card bcard"+(b?" "+J.cls:""),style:"flex:1.2;min-width:170px",title:d?bumperTip(b):"Reading the plan…"},
+    b?h("span",{class:"bpill "+J.cls,text:J.label}):"",
+    h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:"Bumper time"}),
+     h("div",{class:"big mono "+J.cls,style:"font-size:20px;font-weight:600",text:b?mmss(b.at):d?"–:––":"…"})))})(),
    stat("Last saved",x.saved_at?when(x.saved_at)+(x.saved_by?" · "+x.saved_by:""):"Not edited yet"),stat("Live set",x.built?"Built "+when(x.built):"Not built yet",x.built?"green":"amber")),
   svcTimeline(x),
   h("section",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"History"})),
