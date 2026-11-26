@@ -1697,7 +1697,7 @@ def make_handler(state: dict):
                                                "sort_date": p.sort_date} for p in plans]})
                     return self._send(200, {"types": out})
                 if path == "/api/pc/folders":
-                    found = pc.folders(pc.Client())
+                    found = pc.folders(pc.Client(), fresh=self._query().get("fresh") == "1")
                     fpaths = pc.folder_paths(found)
                     linked = {libids.folder_pco(d): rel_id(lib().resolve(), d.resolve()) for d in _walk(lib())[1]}
                     return self._send(200, {"folders": sorted(
@@ -1949,6 +1949,7 @@ def make_handler(state: dict):
                     return self._send(200, settings_payload(root(), self.server.server_address[1]))
                 if path == "/api/pc/logout":
                     pc.clear_oauth()
+                    pc.forget_folders()
                     return self._send(200, settings_payload(root(), self.server.server_address[1]))
                 if path == "/api/pc/registration":       # the church's Planning Center app, for every Mac
                     cid = str(body.get("client_id") or "").strip()
