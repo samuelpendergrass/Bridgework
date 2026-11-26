@@ -974,7 +974,7 @@ def test_app_library_entries(tmp_path):
     assert [a["label"] for a in s["arrangements"]] == [s["title"] + " [Complete Multitracks]"]
 
     tb = song / "Bridgework"
-    tb.mkdir()
+    tb.mkdir(exist_ok=True)                  # reading the library gave the song its id (Bridgework/library.json)
     (tb / "lyrics.json").write_text('{"text": {"blocks": [{"name": "V"}], "timing": {"blocks": {"V": {"offsets": [0]}}}}}')
     si.save_settings(song, {"arrangements": [{"name": "Short", "sequence": ["Intro"], "locked": True}]})
     for n in ("Center.als", "Center v3.als", "Center v2.als", "Center - Short v1.als", "Center - Shorter v1.als"):
