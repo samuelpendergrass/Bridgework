@@ -323,30 +323,59 @@ def deleted_dir(root: Path) -> Path:
     return Path(root) / DELETED_SONGS
 
 
-def remove_copy(root: Path, library: Path, keep: Path, copy: Path, bring_keys: List[str] = None) -> dict:
-    """Keep `keep`, after bringing the chosen items over from `copy`; loan it to the folder
-    `copy` was in (and wherever `copy` was loaned), then move `copy` to <Tracks>/_Deleted Songs/.
-    Returns where the copy went and what was brought."""
+def remove_copies(root: Path, library: Path, keep: Path, others: List[Path], bring_keys: Dict[str, List[str]] = None,
+                  loan_to: List[str] = None) -> dict:
+    """Keep `keep`, after bringing the chosen items over from the others ({other's Library path:
+    [item keys]}), then move the others to <Tracks>/_Deleted Songs/. `loan_to`: the Library folders
+    (paths) the kept song is loaned to afterwards, exactly; without it, the folders the others were
+    in and wherever any of them was loaned. What `keep` had before is saved once."""
     lib = Path(library).resolve()
-    keep, copy = Path(keep).resolve(), Path(copy).resolve()
-    if keep == copy:
-        raise ValueError("Pick two different songs.")
-    brought = bring(root, keep, copy, bring_keys or [])
-    ci, ki = song_info(copy), song_info(keep)
-    ki["id"] = ki["id"] or ci["id"] or _new_id()
-    ki["borrowed"] += [x for x in ci["borrowed"] if x not in ki["borrowed"]]
-    ki["distinct"] += [x for x in ci["distinct"] if x not in ki["distinct"]]
-    save_song_info(keep, ki)
-    if copy.parent != lib:
-        borrow(lib, keep, copy.parent)
+    keep = Path(keep).resolve()
+    others = [Path(o).resolve() for o in others]
+    if not others or keep in others or len(set(others)) != len(others):
+        raise ValueError("Pick one copy to keep and the others to remove.")
+    picks = {o: list((bring_keys or {}).get(o.relative_to(lib).as_posix()) or []) for o in others}
+    taken = [k for ks in picks.values() for k in ks]
+    if len(taken) != len(set(taken)):
+        raise ValueError("Each item can only come from one copy.")
+    brought = []
+    if taken:
+        _snapshot(root, keep)
+    for o in others:
+        brought += bring(root, keep, o, picks[o], snapshot=False)
+    moved = []
+    for o in others:
+        ci, ki = song_info(o), song_info(keep)
+        ki["id"] = ki["id"] or ci["id"] or _new_id()
+        ki["borrowed"] += [x for x in ci["borrowed"] if x not in ki["borrowed"]]
+        ki["distinct"] += [x for x in ci["distinct"] if x not in ki["distinct"]]
+        save_song_info(keep, ki)
+        if o.parent != lib and loan_to is None:
+            borrow(lib, keep, o.parent)
+        dest_dir = deleted_dir(root)
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest, n = dest_dir / o.name, 2
+        while dest.exists():
+            dest, n = dest_dir / f"{o.name} {n}", n + 1
+        o.rename(dest)
+        moved.append(str(dest))
+    if loan_to is not None:
+        ki = song_info(keep)
+        ki["borrowed"] = []
+        save_song_info(keep, ki)
+        for rel in dict.fromkeys(loan_to):
+            f = (lib / rel).resolve()
+            if rel and f.is_dir() and lib in f.parents and not si.is_song(f):
+                borrow(lib, keep, f)
     after_move(keep)
-    dest_dir = deleted_dir(root)
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    dest, n = dest_dir / copy.name, 2
-    while dest.exists():
-        dest, n = dest_dir / f"{copy.name} {n}", n + 1
-    copy.rename(dest)
-    return {"moved_to": str(dest), "brought": brought}
+    return {"moved_to": moved, "brought": brought}
+
+
+def remove_copy(root: Path, library: Path, keep: Path, copy: Path, bring_keys: List[str] = None) -> dict:
+    """One copy: see remove_copies."""
+    lib = Path(library).resolve()
+    r = remove_copies(root, lib, keep, [copy], {Path(copy).resolve().relative_to(lib).as_posix(): bring_keys or []})
+    return {"moved_to": r["moved_to"][0], "brought": r["brought"]}
 
 
 # ---- comparing two copies, and bringing items from one into the other ------------------
@@ -414,46 +443,36 @@ def _section_names(folder: Path) -> Optional[List[str]]:
         return None
 
 
-def compare(library: Path, a: Path, b: Path) -> dict:
-    """Both copies side by side. Each item says whether the other copy has it ("only"), has it
-    differently ("differs") or the same ("same"), whether it's newer than the other copy's, and
-    why it can't be brought over (if it can't)."""
+def _sig(value) -> str:
+    import hashlib
+    return hashlib.sha1(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+
+def compare_many(library: Path, folders: List[Path]) -> dict:
+    """Every copy of a song, item by item, so the person can pick one to keep and bring items
+    over from the others. Each item has a signature (same signature = the same content) and
+    when its file last changed; the app works out "only here / different / newer / same"
+    against whichever copy is kept. Section names are read only when the copies aren't all
+    the same download (different ids), to tell whether lyrics and arrangements line up."""
     lib = Path(library).resolve()
-    a, b = Path(a).resolve(), Path(b).resolve()
-    ca, cb = _contents(a), _contents(b)
-    same_id = song_info(a)["id"] and song_info(a)["id"] == song_info(b)["id"]
-    secs = {a: None, b: None} if same_id else {a: _section_names(a), b: _section_names(b)}
-    same_sections = bool(same_id) or (secs[a] is not None and secs[a] == secs[b])
-
-    def side(folder: Path, mine: dict, theirs: dict, other: Path) -> dict:
-        rows = []
-        for k, it in mine.items():
-            o = theirs.get(k)
-            status = "only" if o is None else ("same" if o["value"] == it["value"] else "differs")
-            why = ""
-            if it["kind"] in ("lyrics", "custom") and not same_sections:
-                why = "The two downloads have different sections, so its timing wouldn't line up."
-            elif it["kind"] == "arrangement" and not same_id and secs[other] is not None:
-                missing = [n for n in it["value"] if n not in secs[other]]
-                if missing:
-                    why = "Uses sections the other download doesn't have: " + ", ".join(dict.fromkeys(missing))
+    folders = [Path(f).resolve() for f in folders]
+    ids = {f: song_info(f)["id"] for f in folders}
+    mixed = len(set(ids.values())) > 1 or not all(ids.values())
+    out = []
+    for f in folders:
+        items = []
+        for k, it in _contents(f).items():
             row = {k2: v for k2, v in it.items() if k2 != "value"}
-            row.update(key=k, status=status, newer=bool(o) and it["at"] > o["at"], cant=why)
-            rows.append(row)
+            row.update(key=k, sig=_sig(it["value"]))
+            if it["kind"] == "arrangement":
+                row["uses"] = list(dict.fromkeys(it["value"]))
+            items.append(row)
         order = {"arrangement": 0, "lyrics": 1, "reference": 2, "mix": 3, "custom": 4}
-        rows.sort(key=lambda r: (order[r["kind"]], r["name"].lower()))
-        changed = max([it["at"] for it in mine.values()] + [0.0])
-        return {"folder": folder.relative_to(lib).as_posix(), "items": rows, "changed": changed}
-
-    sa, sb = side(a, ca, cb, b), side(b, cb, ca, a)
-    return {"a": sa, "b": sb, "same_sections": same_sections}
-
-
-def suggested(cmp_side: dict, other_side: dict) -> List[str]:
-    """Items worth bringing from this copy into the other: ones only here, and ones changed here
-    more recently (someone updating the song by dropping in a newer copy)."""
-    return [r["key"] for r in cmp_side["items"] if not r["cant"] and
-            (r["status"] == "only" or (r["status"] == "differs" and r["newer"]))]
+        items.sort(key=lambda r: (order[r["kind"]], r["name"].lower()))
+        out.append({"folder": f.relative_to(lib).as_posix(), "id": ids[f], "items": items,
+                    "changed": max([r["at"] for r in items] + [0.0]),
+                    "sections": _section_names(f) if mixed else None})
+    return {"songs": out}
 
 
 def _snapshot(root: Path, keep: Path) -> Path:
@@ -478,7 +497,7 @@ def _snapshot(root: Path, keep: Path) -> Path:
     return dest.parent
 
 
-def bring(root: Path, keep: Path, src: Path, keys: List[str]) -> List[str]:
+def bring(root: Path, keep: Path, src: Path, keys: List[str], snapshot: bool = True) -> List[str]:
     """Copy items from `src` into `keep` (same name = replaced). Saves what `keep` had first.
     Returns the names brought."""
     import shutil
@@ -490,7 +509,8 @@ def bring(root: Path, keep: Path, src: Path, keys: List[str]) -> List[str]:
     keys = [k for k in keys if k in have]
     if not keys:
         return []
-    _snapshot(root, keep)
+    if snapshot:
+        _snapshot(root, keep)
     kout, sout = keep / si.OUTPUT_FOLDER, src / si.OUTPUT_FOLDER
     ks, ss = si.load_settings(keep), si.load_settings(src)
     done = []
