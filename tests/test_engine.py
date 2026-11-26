@@ -1215,7 +1215,7 @@ def test_library_changes_wait_for_someone_editing_on_another_mac(tmp_path, monke
     from bridgework import app, shared
     root, song = _app_library(tmp_path)
     lib = root / "Library"
-    other = dict(shared.whoami("Jess"), session="x", app="another-mac", since=shared.time.time(),
+    other = dict(shared.whoami("Jess"), mac_id="another-mac", session="x", app="another-mac", since=shared.time.time(),
                  beat=shared.time.time(), what="")
     shared.write_json(song / si.OUTPUT_FOLDER / shared.LOCK_FILE, other)
     (lib / "Weekend").mkdir()

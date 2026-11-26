@@ -2064,10 +2064,19 @@ def serve(folder=None, port: int = 8760, open_browser: bool = True) -> None:
     print(f"Bridgework: {url}  ({root})  Ctrl-C to stop")
     if open_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+    try:                                      # a plain kill (SIGTERM) stops it the same way as Ctrl-C
+        import signal
+        signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+    except (ValueError, OSError):            # not the main thread
+        pass
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:                                  # Quit, Ctrl-C: let go of songs still open here
+        n = shared.release_all()
+        if n:
+            log.info("Let go of %d song%s still open in the Song editor", n, "" if n == 1 else "s")
 
 
 PAGE_FILE = Path(__file__).parent / "app_page.html"
