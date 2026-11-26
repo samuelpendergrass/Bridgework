@@ -43,6 +43,7 @@ from . import production
 from . import updater
 from . import song_import as si
 from . import song_lyrics
+from . import library as libids
 
 AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
 
@@ -547,7 +548,7 @@ def _imported_note(folder: Path) -> str:
     return m.get("why", "") if m.get("result") == "imported" else ""
 
 
-def song_entry(folder: Path, library: Path = None) -> dict:
+def song_entry(folder: Path, library: Path = None, fmap: dict = None) -> dict:
     info = folder_parts(folder.name)
     arrs = arrangements(folder, info["title"])
     files = local_files(folder)
@@ -555,7 +556,13 @@ def song_entry(folder: Path, library: Path = None) -> dict:
     importing = maybe_import_existing(fid, folder, files) if library else False
     lock = editing(folder)
     from . import made as _made
-    return dict(info, folder=fid, group=fid.rpartition("/")[0], arrangements=arrs, files=files, made=_made.is_made(folder),
+    group = fid.rpartition("/")[0]
+    if library and fmap is None:
+        fmap = libids.folder_map(library, _walk(library)[1])
+    ids = libids.song_info(folder)
+    sid = libids.song_id(folder) if library else ids["id"]
+    return dict(info, folder=fid, group=group, id=sid, borrowed=libids.borrowed_paths(ids, fmap or {}, group),
+                arrangements=arrs, files=files, made=_made.is_made(folder),
                 editing=shared.holder(lock) if lock and lock.get("app") != shared.APP_ID else None,
                 setup=setup_state(folder, any(a["build"] for a in arrs)), importing=importing,
                 imported=_imported_note(folder),
@@ -567,8 +574,12 @@ def library_payload(root: Path) -> dict:
     lib = root / "Library"
     songs, folders = _walk(lib)
     songs.sort(key=lambda d: d.name.lower())
-    return {"root": str(root), "library": str(lib), "songs": [song_entry(d, lib) for d in songs],
-            "folders": [{"path": rel_id(lib, d), "name": d.name} for d in folders]}
+    fmap = libids.folder_map(lib, folders)
+    entries = [song_entry(d, lib, fmap) for d in songs]
+    ids = {v: k for k, v in fmap.items()}
+    return {"root": str(root), "library": str(lib), "songs": entries,
+            "folders": [{"path": rel_id(lib, d), "name": d.name, "id": ids.get(rel_id(lib, d), "")} for d in folders],
+            "duplicates": libids.duplicates(lib, songs, lambda f: folder_parts(f.name))}
 
 
 _BAD_NAME = re.compile(r'[/\\:\x00-\x1f]')
@@ -589,6 +600,7 @@ def make_folder(library: Path, parent: str, name: str) -> str:
     if new.exists():
         raise ValueError(f"There's already a folder called {new.name} there.")
     new.mkdir()
+    libids.folder_id(new)                   # its id goes with it through renames and moves in Finder
     return rel_id(library.resolve(), new)
 
 
@@ -623,8 +635,52 @@ def move_songs(library: Path, ids: list, to: str) -> dict:
         if target.exists():
             raise ValueError(f"There's already a {src.name} in {dest.name if dest != lib else 'the Library'}.")
         src.rename(target)
+        if si.is_song(target):
+            libids.after_move(target)          # moved into a folder it was borrowed into: it lives there now
         moved[i] = rel_id(lib, target)
     return moved
+
+
+def borrow_songs(library: Path, ids: list, to: str) -> list:
+    """Show songs in another folder too, without moving or copying them. Returns the ones added."""
+    lib = library.resolve()
+    if not to:
+        raise ValueError("Songs can only be borrowed into a folder.")
+    dest = _under(lib, to)
+    if not dest.is_dir() or si.is_song(dest):
+        raise ValueError("Pick a folder to borrow them into.")
+    added = []
+    for i in ids:
+        src = _under(lib, i)
+        if not si.is_song(src):
+            raise ValueError(f"{src.name} isn't a song. Folders can only be moved.")
+        if libids.borrow(lib, src, dest):
+            added.append(i)
+    return added
+
+
+def return_song(library: Path, folder: str, frm: str) -> bool:
+    lib = library.resolve()
+    src, f = _under(lib, folder), _under(lib, frm)
+    if not si.is_song(src) or not f.is_dir() or f == lib:
+        raise ValueError("That song isn't borrowed into that folder.")
+    if not libids.give_back(src, f):
+        raise ValueError(f"{folder_parts(src.name)['title']} isn't borrowed into {f.name}.")
+    return True
+
+
+def resolve_copy(root: Path, keep: str, copy: str, bring: list = None) -> dict:
+    """Keep one of two copies of a song: the other goes to _Deleted Songs and the kept one is
+    borrowed into the folder it was in."""
+    lib = (root / "Library").resolve()
+    k, c = _under(lib, keep), _under(lib, copy)
+    if not si.is_song(k) or not si.is_song(c) or k == c:
+        raise ValueError("Pick the two copies of the song.")
+    if any(x in DOWNLOADS for x in (keep, copy)):
+        raise ValueError("Wait for the download to finish.")
+    check_not_editing([k, c], "changing {name}")
+    out = libids.remove_copy(root, lib, k, c, [str(x) for x in bring or []])
+    return dict(out, folder=rel_id(lib, k))
 
 
 def rename_folder(library: Path, rel: str, name: str) -> dict:
@@ -1582,6 +1638,12 @@ def make_handler(state: dict):
                     q = self._query()
                     return self._send(200, plan_payload(root(), q.get("st", ""), q["plan"],
                                                        float(q["gap"]) if q.get("gap") else None, q.get("live") == "1"))
+                if path == "/api/library/compare":
+                    q = self._query()
+                    c = libids.compare(lib(), song_folder(q["a"]), song_folder(q["b"]))
+                    for x, y in (("a", "b"), ("b", "a")):
+                        c[x]["suggest"] = libids.suggested(c[x], c[y])
+                    return self._send(200, c)
                 if path == "/api/services":
                     return self._send(200, {"services": saved_services(root())})
             except (pc.NotSignedIn, ConnectionError) as e:
@@ -1657,6 +1719,20 @@ def make_handler(state: dict):
                     moved = move_songs(lib(), [str(x) for x in body.get("ids") or []], str(body.get("to") or ""))
                     editors.clear()
                     return self._send(200, {"moved": moved})
+                if path == "/api/library/borrow":
+                    added = borrow_songs(lib(), [str(x) for x in body.get("ids") or []], str(body.get("to") or ""))
+                    return self._send(200, {"added": added})
+                if path == "/api/library/return":
+                    return_song(lib(), str(body["folder"]), str(body["from"]))
+                    return self._send(200, {"ok": True})
+                if path == "/api/library/resolve-copy":
+                    r = resolve_copy(root(), str(body["keep"]), str(body["copy"]), body.get("bring") or [])
+                    editors.clear()
+                    log.info("Copy of %s moved to %s", r["folder"], r["moved_to"])
+                    return self._send(200, r)
+                if path == "/api/library/distinct":
+                    libids.mark_distinct(song_folder(str(body["a"])), song_folder(str(body["b"])))
+                    return self._send(200, {"ok": True})
                 if path == "/api/library/open":
                     f = song_folder(body["folder"])
                     title = folder_parts(f.name)["title"]
