@@ -108,30 +108,53 @@ def link_pco(folder: Path, pco_id: str) -> None:
     shared.write_json(p, d)
 
 
-def pco_folder(library: Path, folders: List[Path], pco_id: str, path_names: List[str], pco_ids: List[str]) -> Path:
-    """The Library folder for a Planning Center folder, made if needed. `path_names` and
-    `pco_ids` are the Planning Center folder and its parents, top first. Nested like Planning
-    Center; a Library folder already linked to one of them is used wherever it is, and an
-    unlinked one with the right name is linked."""
+def pco_folder(library: Path, folders: List[Path], pco_id: str, name: str, parents: List[str]) -> Path:
+    """The Library folder for a Planning Center folder, made if needed. Only folders that were
+    added exist: no parent folders are made, and each one sits at the top of the Library. A
+    folder already linked to it is used wherever it is; an unlinked folder with its name is linked.
+    When the name is taken, the parents' names go in brackets: "Students (North Campus)".
+    `parents`: the Planning Center parents' names, nearest first."""
     lib = Path(library).resolve()
-    linked = {}
     for f in folders:
-        pid = folder_pco(f)
-        if pid and pid not in linked:
-            linked[pid] = Path(f).resolve()
-    cur = lib
-    for name, pid in zip(path_names, pco_ids):
-        if pid in linked:
-            cur = linked[pid]
+        if folder_pco(f) == str(pco_id):
+            return Path(f).resolve()
+    clean = lambda n: n.replace("/", "-").replace(":", "-").strip().strip(".") or "Folder"
+    tries = [clean(name)] + [f"{clean(name)} ({' - '.join(clean(p) for p in reversed(parents[:i]))})"
+                             for i in range(1, len(parents) + 1)]
+    for n in tries:
+        d = lib / n
+        if not d.exists():
+            d.mkdir()
+        elif not d.is_dir() or si.is_song(d) or folder_pco(d) not in ("", str(pco_id)):
             continue
-        name = name.replace("/", "-").replace(":", "-").strip().strip(".") or "Folder"
-        nxt = cur / name
-        if nxt.exists() and (not nxt.is_dir() or si.is_song(nxt) or folder_pco(nxt) not in ("", pid)):
-            raise ValueError(f"There's already something called {name} there that isn't this Planning Center folder.")
-        nxt.mkdir(exist_ok=True)
-        link_pco(nxt, pid)
-        cur = nxt
-    return cur
+        link_pco(d, pco_id)
+        return d
+    raise ValueError(f"There's already a folder called {tries[-1]} in the Library.")
+
+
+AUTO_WEEKS = 4
+
+
+def folder_settings(folder: Path) -> dict:
+    d = _read(Path(folder) / FOLDER_FILE)
+    try:
+        weeks = max(1, min(26, int(d.get("weeks") or AUTO_WEEKS)))
+    except (TypeError, ValueError):
+        weeks = AUTO_WEEKS
+    return {"auto": bool(d.get("auto")), "weeks": weeks}
+
+
+def set_folder_auto(folder: Path, on: bool = None, weeks: int = None) -> None:
+    """Whether new Planning Center plans in this folder become services by themselves, and how
+    many weeks ahead (shared by every Mac)."""
+    p = Path(folder) / FOLDER_FILE
+    d = {k: v for k, v in _read(p).items() if k != "format"}
+    d.setdefault("id", _new_id())
+    if on is not None:
+        d["auto"] = bool(on)
+    if weeks is not None:
+        d["weeks"] = max(1, min(26, int(weeks)))
+    shared.write_json(p, d)
 
 
 def folder_map(library: Path, folders: List[Path]) -> Dict[str, str]:
