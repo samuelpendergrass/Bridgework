@@ -156,3 +156,67 @@ def test_the_copy_is_told_apart_by_where_the_song_was_seen(lib3, monkeypatch):
     monkeypatch.setattr(libids, "_born", lambda f: 0 if f == c else 1)      # Finder kept (or faked) an older date on the copy
     d = app.library_payload(root)["duplicates"]
     assert (d[0]["copy"], d[0]["of"]) == ("Students/" + a.name, "Weekends/" + a.name)
+
+
+def test_same_title_other_artist_or_version_is_not_a_copy(lib3):
+    root, lib, a, b = lib3
+    _song(lib / "Students", "Center-Other Band-Ab-66.00bpm")
+    _song(lib / "Students", "Center-Church Moments-Ab-66.00bpm")          # studio, not (Live)
+    assert app.library_payload(root)["duplicates"] == []
+
+
+def _settings(song, **kw):
+    from bridgework import song_import as si
+    cur = si.load_settings(song)
+    cur.update(kw)
+    si.save_settings(song, cur)
+
+
+def test_compare_and_bring_items_from_the_copy(lib3):
+    root, lib, a, b = lib3
+    app.library_payload(root)
+    _settings(a, arrangements=[{"name": "Short", "sequence": ["Intro"], "locked": False}],
+              mixes=[{"name": "Full", "tracks": {}}], default_mix="Full")
+    c = lib / "Students" / a.name
+    shutil.copytree(a, c)
+    time.sleep(0.02)
+    # someone updates the copy: a new arrangement, a changed one, lyrics, a reference and a mix
+    (c / "Bridgework" / "Reference").mkdir()
+    (c / "Bridgework" / "Reference" / "ref.mp3").write_bytes(b"ID3")
+    _settings(c, arrangements=[{"name": "Short", "sequence": ["Intro", "Intro"], "locked": False},
+                               {"name": "Students", "sequence": ["Intro"], "locked": False}],
+              mixes=[{"name": "Full", "tracks": {}}, {"name": "No keys", "tracks": {"Keys": {"on": False}}}],
+              default_mix="Full", reference={"file": "Bridgework/Reference/ref.mp3", "offset": 0})
+    (c / "Bridgework" / "lyrics.json").write_text('{"text": {"blocks": [{"name": "V"}], "timing": {"blocks": {"V": {"offsets": [0]}}}}}')
+
+    cmp = libids.compare(lib, a, c)
+    rows = {r["key"]: r for r in cmp["b"]["items"]}
+    assert rows["arr:Students"]["status"] == "only" and rows["arr:Short"]["status"] == "differs"
+    assert rows["mix:Full"]["status"] == "same" and rows["lyrics"]["timed"] == 1
+    assert sorted(libids.suggested(cmp["b"], cmp["a"])) == \
+        ["arr:Short", "arr:Students", "lyrics", "mix:No keys", "reference"]
+    assert libids.suggested(cmp["a"], cmp["b"]) == []
+
+    r = app.resolve_copy(root, "Weekends/" + a.name, "Students/" + a.name, ["arr:Students", "lyrics", "reference", "mix:No keys"])
+    from bridgework import song_import as si
+    s = si.load_settings(a)
+    assert [x["name"] for x in s["arrangements"]] == ["Short", "Students"]
+    assert s["arrangements"][0]["sequence"] == ["Intro"]                 # not picked: kept as it was
+    assert [m["name"] for m in s["mixes"]] == ["Full", "No keys"] and s["default_mix"] == "Full"
+    assert (a / "Bridgework" / "Reference" / "ref.mp3").is_file() and (a / "Bridgework" / "lyrics.json").is_file()
+    assert set(r["brought"]) == {"Students arrangement", "lyrics", "reference", "No keys mix"}
+    before = [p for p in (root / "_Deleted Songs").iterdir() if "before update" in p.name]
+    assert len(before) == 1 and (before[0] / "Bridgework" / "song.json").is_file()
+
+
+def test_lyrics_cant_come_from_a_download_with_other_sections(lib3, monkeypatch):
+    root, lib, a, b = lib3
+    other = _song(lib / "Young Adults", "Center (Live)-Church Moments-A-66.00bpm")
+    (other / "Bridgework").mkdir(exist_ok=True)
+    (other / "Bridgework" / "lyrics.json").write_text('{"text": {"blocks": [{"name": "V"}]}}')
+    names = {a.resolve(): ["Intro", "Verse"], other.resolve(): ["Intro", "Verse", "Tag"]}
+    monkeypatch.setattr(libids, "_section_names", lambda f: names[f.resolve()])
+    cmp = libids.compare(lib, a, other)
+    assert cmp["same_sections"] is False
+    assert [r["cant"] != "" for r in cmp["b"]["items"] if r["key"] == "lyrics"] == [True]
+    assert libids.suggested(cmp["b"], cmp["a"]) == []

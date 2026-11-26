@@ -74,6 +74,13 @@ td.ck,th.ck{width:34px;padding-right:0}td.ck input,th.ck input{accent-color:var(
 .borrowtag{margin-left:8px;font-size:11px;font-weight:600;padding:1px 7px;border-radius:5px;background:#1F2A36;border:1px solid #2E4560;color:#9CC6F0;vertical-align:2px;white-space:nowrap}
 .borrowtag.copy{background:#2B2416;border-color:#5C4518;color:#F5D59E}
 .chipx{background:none;border:0;color:var(--dim);cursor:pointer;font-size:14px;line-height:1;padding:0 2px}.chipx:hover{color:var(--text,#fff)}
+.cmpcols{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-height:60vh;overflow:auto}
+.cmpcol{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--panel2)}
+.cmpcol.kept{border-color:var(--blue,#4A9EFF)}
+.cmphead{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.cmphead input{margin-top:3px}
+.cmpsec{display:flex;flex-direction:column;gap:5px}
+.cmpitem{display:flex;align-items:center;gap:8px;font-size:13px}.cmpitem.same{opacity:.55}
+.cmptag{font-size:11px;color:var(--dim)}.cmptag.only{color:#9CC6F0}.cmptag.newer{color:#FFC56B}
 .drophint{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1F2A36;border:1px solid var(--blue);color:#CFE6FF;border-radius:10px;padding:10px 16px;font-weight:600;z-index:60;pointer-events:none;box-shadow:0 6px 24px rgba(0,0,0,.45)}
 .dragimg{position:fixed;left:-300px;top:-300px;background:#1F2A36;border:1px solid var(--blue);color:#CFE6FF;border-radius:8px;padding:8px 12px;font-weight:600}
 .multibox{border:1px solid #2E4560;background:#1F2A36;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
@@ -716,8 +723,53 @@ async function borrowInto(ids,to){picked.clear();const t0=(song(ids[0])||{}).tit
 async function giveBack(s,from){try{await api("/api/library/return",{folder:s.folder,from});toast(foldName(from)+" returned “"+s.title+"” to "+homeName(s)+".");libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
 // A song in the Library twice. Bridgework keeps one: the other goes to _Deleted Songs, and the kept one is
 // borrowed into the folder the other was in, so both folders still show it.
-async function keepOne(keep,copy){try{await api("/api/library/resolve-copy",{keep,copy});const s=song(keep);
-  toast("Kept “"+(s?s.title:keep.split("/").pop())+"” in "+(s?homeName(s):"its folder")+". The other copy is in _Deleted Songs.");remap({[copy]:keep});libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
+async function keepOne(keep,copy,bring){try{const r=await api("/api/library/resolve-copy",{keep,copy,bring:bring||[]});const s=song(keep);
+  toast("Kept “"+(s?s.title:keep.split("/").pop())+"” in "+(s?homeName(s):"its folder")+(r.brought&&r.brought.length?", with "+r.brought.join(", ")+" from the other copy":"")+". The other copy is in _Deleted Songs.");remap({[copy]:keep});libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
+// Two copies side by side: what each holds (arrangements, lyrics, reference, mixes, custom tracks).
+// Pick the one to keep; items from the other can be brought over (same name = replaced). If the other
+// one has newer or extra items, someone is probably updating the song: those come ticked.
+async function compareDialog(d){let C;try{C=await api("/api/library/compare?a="+encodeURIComponent(d.of)+"&b="+encodeURIComponent(d.copy))}catch(e){toast(e.message,true);return}
+ const fn=p=>{const g=p.includes("/")?p.slice(0,p.lastIndexOf("/")):"";return g?foldName(g):"Unsorted"};
+ const close=()=>{sc.remove();document.removeEventListener("keydown",k)};
+ let keep=C.b.suggest.length&&!C.a.suggest.length?"a":C.a.suggest.length&&!C.b.suggest.length?"b":"a";
+ const picks={a:new Set(C.a.suggest),b:new Set(C.b.suggest)};
+ const body=h("div",{class:"cmpcols"}),foot=h("div",{class:"optrow",style:"justify-content:flex-end;align-items:center"});
+ const when=t=>t?new Date(t*1000).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"never";
+ const KIND=[["arrangement","Arrangements"],["lyrics","Lyrics"],["reference","Reference"],["mix","Mixes"],["custom","Custom tracks"]];
+ const desc=r=>r.kind==="lyrics"?r.blocks+" section"+(r.blocks===1?"":"s")+" · "+(r.timed?r.timed+" timed":"no timing yet"):
+  r.kind==="arrangement"?r.name+" · "+r.sections+" section"+(r.sections===1?"":"s"):r.kind==="mix"?r.name+(r.default?" ★":""):r.name;
+ const tag=r=>r.status==="only"?"only here":r.status==="differs"?(r.newer?"newer here":"different"):"same in both";
+ function col(x){const S=C[x],other=x==="a"?"b":"a",kept=keep===x,sng=song(S.folder);
+  const c=h("div",{class:"cmpcol"+(kept?" kept":"")},
+   h("label",{class:"cmphead"},h("input",{type:"radio",name:"cmpkeep",checked:kept,onchange:()=>{keep=x;draw()}}),
+    h("div",{},h("div",{style:"font-weight:600",text:"The one in "+fn(S.folder)}),h("div",{class:"dim",style:"font-size:12px",text:"Bridgework files last changed "+when(S.changed)}))),
+   h("div",{class:"dim",style:"font-size:12px;margin:-4px 0 4px 26px",text:kept?"Keep this one":"Goes to _Deleted Songs"+(picks[x].size?" after "+picks[x].size+" item"+(picks[x].size>1?"s are":" is")+" brought over":"")}));
+  for(const [kind,label] of KIND){const rows=S.items.filter(r=>r.kind===kind);
+   const sec=h("div",{class:"cmpsec"},h("div",{class:"label",text:label}));
+   if(kind==="arrangement"&&sng){const base=sng.arrangements.find(a=>a.default);if(base)sec.append(h("span",{class:"arrchip base",style:"align-self:flex-start",text:/\[Custom Song\]$/.test(base.label)?"Custom Song":WHOLE}))}
+   if(!rows.length&&!(kind==="arrangement"&&sng))sec.append(h("div",{class:"dim",style:"font-size:13px",text:"None"}));
+   rows.forEach(r=>{const can=!kept&&r.status!=="same"&&!r.cant;
+    sec.append(h("label",{class:"cmpitem"+(r.status==="same"?" same":""),title:r.cant||""},
+     !kept?h("input",{type:"checkbox",disabled:!can,checked:can&&picks[x].has(r.key),onchange:e=>{e.target.checked?picks[x].add(r.key):picks[x].delete(r.key);draw()}}):"",
+     kind==="arrangement"||kind==="mix"||kind==="custom"?h("span",{class:"arrchip",text:desc(r)}):h("span",{style:"font-size:13px",text:desc(r)}),
+     h("span",{class:"cmptag"+(r.newer?" newer":r.status==="only"?" only":""),text:r.cant?"can't bring":tag(r)})))});
+   c.append(sec)}
+  return c}
+ function draw(){body.replaceChildren(col("a"),col("b"));const from=keep==="a"?"b":"a",n=[...picks[from]].filter(k=>C[from].items.some(r=>r.key===k&&r.status!=="same"&&!r.cant)).length;
+  const kf=C[keep].folder,of=C[from].folder;
+  foot.replaceChildren(h("div",{class:"dim",style:"flex:1;font-size:12px",text:n?"Items brought over replace ones with the same name. What the one you keep had before is saved in _Deleted Songs too.":"Nothing from the other copy is brought over; it's still in _Deleted Songs if you need it later."}),
+   h("button",{class:"btn",onclick:close},"Cancel"),
+   h("button",{class:"btn primary",onclick:()=>{const b=[...picks[from]].filter(k=>C[from].items.some(r=>r.key===k&&r.status!=="same"&&!r.cant));close();keepOne(kf,of,b)}},
+    "Keep the one in "+fn(kf)+(n?" and bring "+n+" item"+(n>1?"s":""):"")))}
+ const upd=(C.a.suggest.length&&!C.b.suggest.length)||(C.b.suggest.length&&!C.a.suggest.length);
+ const newerSide=C.b.suggest.length?"b":"a";
+ const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"cmp-h",style:"width:860px;max-width:calc(100vw - 32px)"},
+  h("h2",{id:"cmp-h",text:"“"+(song(d.of)||{}).title+"” is in the Library twice"}),
+  upd?h("div",{class:"okbox",style:"background:#1F2A36;border-color:#2E4560;color:#CFE6FF",text:"Looks like someone is updating this song: the one in "+fn(C[newerSide].folder)+" has newer or extra items. They're ticked, ready to bring over."}):"",
+  C.same_sections?"":h("div",{class:"dim",style:"font-size:13px",text:"These are different downloads with different sections, so lyrics and custom tracks can't be brought over (their timing wouldn't line up)."}),
+  body,foot);
+ const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);
+ function k(e){if(e.key==="Escape")close()}document.addEventListener("keydown",k);draw();document.body.append(sc)}
 async function notCopies(a,b){try{await api("/api/library/distinct",{a,b});libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
 function dupBanner(){const ds=L.duplicates||[];if(!ds.length)return "";
  const fn=p=>{const g=p.includes("/")?p.slice(0,p.lastIndexOf("/")):"";return g?foldName(g):"Unsorted"};
@@ -727,9 +779,8 @@ function dupBanner(){const ds=L.duplicates||[];if(!ds.length)return "";
    h("div",{style:"font-weight:600",text:same?"“"+o.title+"” looks like it's in the Library twice: in "+fn(d.of)+" and in "+fn(d.copy)+(o.key!==c.key?" (keys "+o.key+" and "+c.key+")":"")+".":
     "“"+o.title+"” in "+fn(d.copy)+" is a copy of the one in "+fn(d.of)+"."}),
    h("div",{text:"Bridgework keeps each song once. Keep one: the other goes to _Deleted Songs, and the one you keep is loaned to "+fn(d.copy)+", so both folders still show it."}),
-   d.differs?h("div",{style:"color:#FFC56B",text:"The two have different Bridgework files (arrangements, lyrics, timing or builds). Nothing is lost: the one you don't keep is in _Deleted Songs if you need something from it."}):"",
-   h("div",{class:"optrow"},h("button",{class:"btn small primary",onclick:()=>keepOne(d.of,d.copy)},"Keep the one in "+fn(d.of)),
-    h("button",{class:"btn small",onclick:()=>keepOne(d.copy,d.of)},"Keep the one in "+fn(d.copy)),
+   d.differs?h("div",{style:"color:#FFC56B",text:"The two aren't the same inside (arrangements, lyrics, mixes…). Compare them to pick which to keep and bring anything you need over from the other."}):"",
+   h("div",{class:"optrow"},h("button",{class:"btn small primary",onclick:()=>compareDialog(d)},"Compare and keep one…"),
     same?h("button",{class:"btn small",title:"Different versions (another artist or arrangement): keep both",onclick:()=>notCopies(d.of,d.copy)},"They're different songs"):""))}))}
 // a window that opens beside the control that asked for it (the sidebar "+" buttons) instead of the middle of the page
 function anchorBox(box,anchor,width){const r=anchor.getBoundingClientRect();

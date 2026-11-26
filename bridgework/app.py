@@ -669,7 +669,7 @@ def return_song(library: Path, folder: str, frm: str) -> bool:
     return True
 
 
-def resolve_copy(root: Path, keep: str, copy: str) -> dict:
+def resolve_copy(root: Path, keep: str, copy: str, bring: list = None) -> dict:
     """Keep one of two copies of a song: the other goes to _Deleted Songs and the kept one is
     borrowed into the folder it was in."""
     lib = (root / "Library").resolve()
@@ -679,7 +679,7 @@ def resolve_copy(root: Path, keep: str, copy: str) -> dict:
     if any(x in DOWNLOADS for x in (keep, copy)):
         raise ValueError("Wait for the download to finish.")
     check_not_editing([k, c], "changing {name}")
-    out = libids.remove_copy(root, lib, k, c)
+    out = libids.remove_copy(root, lib, k, c, [str(x) for x in bring or []])
     return dict(out, folder=rel_id(lib, k))
 
 
@@ -1638,6 +1638,12 @@ def make_handler(state: dict):
                     q = self._query()
                     return self._send(200, plan_payload(root(), q.get("st", ""), q["plan"],
                                                        float(q["gap"]) if q.get("gap") else None, q.get("live") == "1"))
+                if path == "/api/library/compare":
+                    q = self._query()
+                    c = libids.compare(lib(), song_folder(q["a"]), song_folder(q["b"]))
+                    for x, y in (("a", "b"), ("b", "a")):
+                        c[x]["suggest"] = libids.suggested(c[x], c[y])
+                    return self._send(200, c)
                 if path == "/api/services":
                     return self._send(200, {"services": saved_services(root())})
             except (pc.NotSignedIn, ConnectionError) as e:
@@ -1720,7 +1726,7 @@ def make_handler(state: dict):
                     return_song(lib(), str(body["folder"]), str(body["from"]))
                     return self._send(200, {"ok": True})
                 if path == "/api/library/resolve-copy":
-                    r = resolve_copy(root(), str(body["keep"]), str(body["copy"]))
+                    r = resolve_copy(root(), str(body["keep"]), str(body["copy"]), body.get("bring") or [])
                     editors.clear()
                     log.info("Copy of %s moved to %s", r["folder"], r["moved_to"])
                     return self._send(200, r)
