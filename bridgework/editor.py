@@ -2600,9 +2600,8 @@ function mixName(title,start){const n=(prompt(title,start||"")||"").trim();if(!n
  if(mixes().some(m=>m.name.toLowerCase()===n.toLowerCase()&&m.name!==start)){alert("There's already a mix called “"+n+"”.");return null}return n.slice(0,40)}
 // your folder (Settings > Profile > My folders) names a new mix: the one this song sits in, else the first.
 // Only the app knows it; the editor on its own just asks for a name.
-let myFolder;
-async function loadMyFolder(){if(myFolder!==undefined)return myFolder;
- try{const r=await fetch("api/my-folder");myFolder=r.ok?((await r.json()).name||""):""}catch(e){myFolder=""}return myFolder}
+// asked each time: it changes when you change your folders in Settings
+async function loadMyFolder(){try{const r=await fetch("api/my-folder");return r.ok?((await r.json()).name||""):""}catch(e){return ""}}
 async function newMix(){const have=n=>mixes().some(m=>m.name.toLowerCase()===n.toLowerCase());
  const f=(await loadMyFolder()).slice(0,40);
  const n=f&&!have(f)?f:mixName("Name the new mix",f?f+" 2":"");if(!n)return;addMix(n,{})}
