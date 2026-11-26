@@ -1382,7 +1382,7 @@ function editorRow(b,i){const sl=b.slides[ver];
   $("option",{value:"",text:"Send to…"}),...S.text.blocks.filter(x=>x!==b).map(x=>$("option",{value:x.name,text:x.name})),$("option",{value:"__new",text:"New section…"}));
  return $("div",{class:"r","data-b":b.name,"data-i":i},badge,ta,send,cut)}
 function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver];
- const tiles=$("div",{class:"tiles"});sl.forEach((_,i)=>tiles.append(tile(b,i)));
+ const tiles=$("div",{class:"tiles","data-tb":b.name,"data-v":""});sl.forEach((_,i)=>tiles.append(tile(b,i)));
  if(!sl.length)tiles.append($("div",{class:"none",text:"No slides"}));
  const rows=$("div",{class:"rows"});sl.forEach((_,i)=>rows.append(editorRow(b,i)));
  rows.append($("button",{class:"addrow",onclick:()=>{sl.push("");mark();draw();focusTile(b.name,sl.length-1,0)}},"+ slide"));
@@ -1443,11 +1443,23 @@ function altStrip(b){const L=alts(b),cur=altTab[b.name]||null;if(!L.length)retur
 const curAlt=b=>{const a=alts(b).find(x=>x.name===altTab[b.name]);if(!a)altTab[b.name]=null;return a||null};
 // the alternate's slides as they'll show (2 Line pairs its lines, as the export does). On 1 Line each tile
 // lights up with the original slide it takes its timing from.
-function altTiles(b){const a=curAlt(b),kept=a.slides.filter(x=>(x.text||"").trim()),box=$("div",{class:"tiles alttiles"});
- const tl=(i,txt,src)=>$("div",{class:"tile",...(src!=null?{"data-b":b.name,"data-i":src}:{}),title:"“"+a.name+"” · edit it below"},$("span",{class:"n",text:i+1}),$("div",{class:"txt",style:"white-space:pre-line",text:ruleText(txt)}));
- if(ver==="2 Line")for(let i=0;i<kept.length;i+=2)box.append(tl(i/2,kept.slice(i,i+2).map(x=>x.text).join("\n"),null));
- else kept.forEach((x,i)=>box.append(tl(i,x.text,x.src)));
- if(!kept.length)box.append($("div",{class:"none",text:"No slides"}));return box}
+function altTiles(b){const a=curAlt(b),box=$("div",{class:"tiles alttiles","data-tb":b.name,"data-v":a.name});box.append(...altTileEls(b,a));return box}
+// an alternate's slides as tiles (data-ai: its own slide number, 2 Line paired)
+function altTileEls(b,a){const kept=a.slides.filter(x=>(x.text||"").trim()),out=[];
+ const tl=(i,txt)=>$("div",{class:"tile alt","data-b":b.name,"data-ai":i,title:"“"+a.name+"”"},$("span",{class:"n",text:i+1}),$("div",{class:"txt",style:"white-space:pre-line",text:ruleText(txt)}));
+ if(ver==="2 Line")for(let i=0;i<kept.length;i+=2)out.push(tl(i/2,kept.slice(i,i+2).map(x=>x.text).join("\n")));
+ else kept.forEach((x,i)=>out.push(tl(i,x.text)));
+ if(!kept.length)out.push($("div",{class:"none",text:"No slides"}));return out}
+// which version a time through plays in the editor: the default set under Plays at ("" = the original)
+function versionAt(b,s){const v=((S.text.timing||{}).alt_at||{})[s.index]||"";return v&&alts(b).some(a=>a.name===v)?v:""}
+// the alternate's slide showing when the original's slide i is up: the last one it keeps at or before i
+// (a slide it leaves out holds the one before it, as the export does); 2 Line pairs them
+function altIndex(b,v,i){const a=alts(b).find(x=>x.name===v);if(!a||i<0)return -1;let j=-1;
+ a.slides.filter(x=>(x.text||"").trim()).forEach((x,k)=>{if(x.src<=i)j=k});return j<0?-1:ver==="2 Line"?Math.floor(j/2):j}
+// show version v's slides in a card's tile viewer (playback switches it to the version playing)
+function showTiles(b,v){document.querySelectorAll(".tiles[data-tb]").forEach(box=>{if(box.dataset.tb!==b.name||box.dataset.v===v)return;
+ const a=v&&alts(b).find(x=>x.name===v);box.innerHTML="";box.dataset.v=v;
+ if(a)box.append(...altTileEls(b,a));else{(b.slides[ver]||[]).forEach((_,i)=>box.append(tile(b,i)));refreshTaps()}})}
 function altEditor(b){const L=alts(b),a=L.find(x=>x.name===altTab[b.name]);if(!a){altTab[b.name]=null;return linkRow(b)}
  const one=altOne(b),byi={};a.slides.forEach(x=>byi[x.src]=x);
  const setText=(i,t)=>{const x=byi[i];if(x){x.text=t;mark()}};
@@ -1612,7 +1624,9 @@ function storeTaps(){histSoon();syncFollowers();const blocks={};const sep=separa
  coreList().forEach(b=>{const mine=E.filter(e=>e.b===b);if(mine.length&&mine.some(e=>taps[e.key]!=null)){const sec=occOf(b);
   blocks[b.name]={offsets:mine.map(e=>taps[e.key]!=null?taps[e.key]-sec.start:null),section:String(sec.index)};
   const o=two[b.name]||{},n2=(b.slides["2 Line"]||[]).length;const t2={};for(const k in o)if(+k<n2)t2[k]=o[k]-sec.start;if(Object.keys(t2).length)blocks[b.name].two=t2}});
- S.text.timing={blocks,slides:{},blank:{},extend:(S.text.timing&&S.text.timing.extend)||{},reference_offset:refOff(),read_ahead:readAhead(),separate:sep}}
+ const at=(S.text.timing&&S.text.timing.alt_at)||null;          // which version each time through plays (Plays at)
+ S.text.timing={blocks,slides:{},blank:{},extend:(S.text.timing&&S.text.timing.extend)||{},reference_offset:refOff(),read_ahead:readAhead(),separate:sep};
+ if(at&&Object.keys(at).length)S.text.timing.alt_at=at}
 function readAhead(){return (S.text.timing&&S.text.timing.read_ahead)||0}
 function refOff(){const r=(S.settings&&S.settings.reference)||{};return r.offset!=null&&r.file?r.offset:((S.text&&S.text.timing&&S.text.timing.reference_offset)||0)}
 const fmt=b=>{if(b==null)return"—";const n=S.numerator||4,bar=Math.floor(b/n)+1,beat=b-(bar-1)*n;return bar+"."+(Math.floor(beat)+1)+(beat%1?"½":"")};
@@ -1954,22 +1968,35 @@ function playingAt(beats){let s=S.sections.find(x=>beats>=x.start&&beats<x.end);
  if(!b||!coreList().includes(b))return {s,b:null,local:null};
  return {s,b,local:beats-anchor(s,b)+occOf(b).start}}
 let nowKey="";
+// the slide up now: {b, s (the time through), i (its 1-line/2-line slide by the original's timing)}.
+// A section's first slide may come before its downbeat (a pickup): then it's up already.
+function slideNow(beats,at){const n=S.numerator||4,core=coreList(),last=(b,local,v)=>{let i=-1;blockTimes(b,v||ver).forEach((t,k)=>{if(t!=null&&t<=local+1e-6)i=k});return i};
+ for(const x of S.sections){if(x.start<=beats+1e-6)continue;if(x.start-beats>2*n)break;
+  const b2=block(S.text.mapping[x.index]);if(!b2||!core.includes(b2))continue;
+  if(runOf(x,b2)[0]<x.start-1e-6)break;                       // the same lyrics straight on: not a new start
+  const loc=beats-anchor(x,b2)+occOf(b2).start,i=last(b2,loc);if(i>=0)return {b:b2,s:x,i,i1:last(b2,loc,"1 Line")};break}
+ if(!at||!at.b)return null;return {b:at.b,s:at.s,i:last(at.b,at.local),i1:last(at.b,at.local,"1 Line")}}
 function moveSlideHeads(beats){const at=playingAt(beats);
  document.querySelectorAll(".slidebar[data-b]").forEach(box=>{const b=block(box.dataset.b);if(!b)return;const [a,z]=barSpan(b);
   let t=null;const n=S.numerator||4,base=occOf(b).start;
   for(const o of occurrences(b))if(beats>=o.start-2*n&&beats<Math.max(o.end,runOf(o,b)[1]+extAt(o,b))){t=beats-anchor(o,b)+base;if(beats>=o.start)break}
   const h=box.querySelector(".playhead"),on=t!=null&&t>=a&&t<=z&&(playing||beats>0);h.style.display=on?"":"none";if(on)h.style.left=(100*(t-a)/(z-a))+"%"});
  // the slide showing now (by time, not while recording: then the taps are highlighted)
- let key="";if(at&&at.b&&playing){const times=blockTimes(at.b,ver);let i=-1;times.forEach((t,k)=>{if(t!=null&&t<=at.local+1e-6)i=k});key=at.b.name+"|"+i+"|"+at.s.index}
+ let key="",now=playing?slideNow(beats,at):null;
+ if(now){const v=versionAt(now.b,now.s);key=now.b.name+"|"+now.i+"|"+now.s.index+"|"+v+"|"+now.i1}
  if(key===nowKey)return;const prevSec=nowKey.split("|")[2];nowKey=key;
  document.querySelectorAll(".now").forEach(e=>e.classList.remove("now"));
  document.querySelectorAll(".section.playing").forEach(e=>e.classList.remove("playing"));
- if(!key)return;const [bn,i]=key.split("|"),q=`[data-b="${CSS.escape(bn)}"][data-i="${i}"]`;
- document.querySelectorAll(`.tile${q},.rows .r${q}`).forEach(e=>e.classList.add("now"));
+ // tile viewers: the version playing in the card that's playing, each other card its own tab's
+ document.querySelectorAll(".tiles[data-tb]").forEach(t=>{const b=block(t.dataset.tb);if(!b)return;
+  showTiles(b,now&&now.b===b?versionAt(b,now.s):(altTab[b.name]&&curAlt(b)?altTab[b.name]:""))});
+ if(!key)return;const [bn,i,,v,i1]=key.split("|"),q=`[data-b="${CSS.escape(bn)}"][data-i="${i}"]`,nb=block(bn);
+ document.querySelectorAll(`.rows .r${q}`+(v?"":`,.tile${q}`)).forEach(e=>e.classList.add("now"));
+ if(v){const j=altIndex(nb,v,+i1);if(j>=0)document.querySelectorAll(`.tile.alt[data-b="${CSS.escape(bn)}"][data-ai="${j}"]`).forEach(e=>e.classList.add("now"))}
  const box=document.querySelector(`.slidebar[data-b="${CSS.escape(bn)}"]`),sec=box&&box.closest(".section");
- if(sec){sec.classList.add("playing");const lbl=sec.querySelector(".nowat");if(lbl)lbl.textContent=`▶ bar ${Math.round(at.s.bar*100)/100}`;
+ if(sec){sec.classList.add("playing");const lbl=sec.querySelector(".nowat");if(lbl)lbl.textContent=`▶ bar ${Math.round(now.s.bar*100)/100}`+(v?" · "+v:"");
   const typing=/^(TEXTAREA|INPUT)$/.test((document.activeElement||{}).tagName||"");
-  if(prevSec!==String(at.s.index)&&!typing)sec.scrollIntoView({block:"start",behavior:"smooth"})}}
+  if(prevSec!==String(now.s.index)&&!typing)sec.scrollIntoView({block:"start",behavior:"smooth"})}}
 // keep everything that shows taps or playback in step, without redrawing the editor
 function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;{const rp=document.getElementById("recplan");if(rp&&rp.textContent!==planText())rp.textContent=planText()}const E=tapEntries();const idx={};E.forEach((e,i)=>idx[e.key]=i);
  document.querySelectorAll(".rows .r[data-b]").forEach(r=>{const b=block(r.dataset.b);if(!b)return;const i=+r.dataset.i;
