@@ -583,6 +583,20 @@ def library_payload(root: Path) -> dict:
             "duplicates": libids.duplicates(lib, songs, lambda f: folder_parts(f.name))}
 
 
+def my_folder_name(lib: Path, song: Path, primary) -> str:
+    """The name a new mix gets: this person's folder (Settings > Profile > My folders). The one
+    the song sits in, else the first by name; "" when they have none."""
+    want = {str(x) for x in primary or [] if x}
+    if not want:
+        return ""
+    _songs, folders = _walk(lib)
+    mine = [d for d in folders if libids.folder_pco(d) in want]
+    song = Path(song).resolve()
+    inside = [d for d in mine if d.resolve() in song.parents]
+    pick = sorted(inside, key=lambda d: -len(d.parts)) or sorted(mine, key=lambda d: d.name.lower())
+    return pick[0].name if pick else ""
+
+
 _BAD_NAME = re.compile(r'[/\\:\x00-\x1f]')
 
 
@@ -1597,6 +1611,9 @@ def make_handler(state: dict):
                 self.send_header("Location", parts.path + "/" + ("?" + parts.query if parts.query else ""))
                 self.send_header("Content-Length", "0")
                 self.end_headers()
+                return True
+            if m.group(2) == "/api/my-folder" and method == "do_GET":     # names a new mix (the editor asks the app)
+                self._send(200, {"name": my_folder_name(root() / "Library", folder, load_config().get("primary_folders"))})
                 return True
             cls = editors.get(folder)
             if cls is None:
