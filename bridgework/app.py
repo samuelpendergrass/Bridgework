@@ -980,10 +980,31 @@ SERMON = re.compile(r"\b(sermon|message|teaching)\b", re.I)
 BUMPER = re.compile(r"\bbumper\b", re.I)
 
 
+def ableton_times(rows: list, layout) -> None:
+    """Each playable row's share of real service time, as the bumper counts it (row["ableton"]): a song
+    from its start to where the next item starts (its Ending, the gap and any pad included); another item
+    at its Planning Center length, or its time in the set if that's longer (row["ableton_set"] holds the
+    set's own time for those). The countdown isn't counted, so it gets none."""
+    playable = [i for i, r in enumerate(rows) if r["kind"] != "header"]
+    segs = list(zip(playable, layout.segments))
+    for n, (j, s) in enumerate(segs):
+        r = rows[j]
+        if r.get("countdown"):
+            continue
+        span = layout.seconds(s.start, segs[n + 1][1].start if n + 1 < len(segs) else s.end)
+        if s.song:
+            r["ableton"] = round(span)
+        else:
+            r["ableton"] = round(max(span, r.get("length") or 0))
+            r["ableton_set"] = round(span)
+
+
 def bumper_info(rows: list, layout, plan) -> Optional[dict]:
     """When the sermon bumper plays: the item titled "bumper", else the item just before the sermon
     (message), timed from where the countdown reads zero (the service's start), or from the set's start
-    when there's no countdown."""
+    when there's no countdown. The items in between count as ableton_times() has them, so the Library's
+    Ableton column adds up to this. Planning Center's time (pc_at) uses its current lengths when the
+    plan was read live (row["pc_now"]), else the saved plan's."""
     playable = [i for i, r in enumerate(rows) if r["kind"] != "header"]
     segs = list(zip(playable, layout.segments))
     hit = next(((i, sg) for i, sg in segs if not sg.song and BUMPER.search(rows[i]["title"] or "")), None)
@@ -997,8 +1018,9 @@ def bumper_info(rows: list, layout, plan) -> Optional[dict]:
     c = next((n for n, (j, s) in enumerate(segs) if rows[j].get("countdown") and n < k), None)
     # Planning Center's own timing: the lengths of the items between the countdown and the bumper
     between = [rows[j] for j, _ in segs[(c + 1 if c is not None else 0):k]]
-    pc_at = sum(r.get("length") or 0 for r in between)
-    no_len = [r["title"] for r in between if not r.get("length")]
+    pc_len = lambda r: r["pc_now"] if "pc_now" in r else (r.get("length") or 0)
+    pc_at = sum(pc_len(r) for r in between)
+    no_len = [r["title"] for r in between if not pc_len(r)]
     # real time, not the set's: an item between songs is a short pause in the set but runs its Planning Center length
     at = layout.seconds(segs[c][1].end, segs[c + 1][1].start) if c is not None else 0.0
     if c is not None and segs[c + 1][1].song:
@@ -1010,12 +1032,13 @@ def bumper_info(rows: list, layout, plan) -> Optional[dict]:
             bpm = getattr(nxt.song, "bpm", None) or 120.0
             extra = int(-(-op.get("hold", 180) * bpm / 60 // service.BAR)) * service.BAR
             at = max(0.0, at - layout.seconds(nxt.start - extra, nxt.start))
-    for n in range(c + 1 if c is not None else 0, k):
-        j, s = segs[n]
-        span = layout.seconds(s.start, segs[n + 1][1].start)
-        at += span if s.song else max(span, rows[j].get("length") or 0)
+    lead = round(at)            # count-in after the countdown's zero, before the first item
+    ableton_times(rows, layout)
+    at = lead + sum(r.get("ableton") or 0 for r in between)
+    saved_pc = sum(r.get("length") or 0 for r in between)
     return {"row": i, "title": rows[i]["title"], "at": round(at), "from": "countdown" if c is not None else "start",
-            "pc_at": round(pc_at), "pc_missing": no_len}
+            "pc_at": round(pc_at), "pc_missing": no_len, "lead": lead,
+            **({"pc_saved_at": round(saved_pc)} if round(saved_pc) != round(pc_at) else {})}
 
 
 def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool = False) -> dict:
@@ -1036,12 +1059,15 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
     rows, missing = [], 0
     cd_plan = production_plan(root, state)
     cd_id = cd_plan.countdown_id([(it.id, it.title) for it in raw if it.kind not in ("song", "header")])
+    live_len = {str(x.id): (x.length or 0) for x in now} if now is not None else None
     for it, eff in zip(raw, items):
         row = {"id": it.id, "position": it.position, "kind": it.kind, "title": it.title, "song": it.is_song,
                "attached": str(it.id) in (state.get("attached") or {}),
                "length": it.length or 0, "song_id": it.song_id,
                "arrangement": eff.arrangement, "key": eff.key, "bpm": it.bpm, "sequence": eff.sequence,
                "bpm_override": eff.bpm, "pc": {"arrangement": it.arrangement, "key": it.key, "bpm": it.bpm}}
+        if live_len is not None and str(it.id) in live_len:
+            row["pc_now"] = live_len[str(it.id)]      # Planning Center's length right now (may differ from the saved plan)
         if it.kind not in ("song", "header") and str(it.id) == cd_id:
             row["countdown"] = True
         row["type"], row["type_guessed"] = item_type(it, state, bool(row.get("countdown")))

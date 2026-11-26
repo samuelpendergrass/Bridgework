@@ -190,7 +190,7 @@ iframe#ed{flex:1;width:100%;border:0;background:#121417}
 .cdmode .cdm-s{font-size:11px;opacity:.7}
 .svtl-row.open{cursor:default}
 .stemsbox{border-top:1px solid var(--line);padding-top:14px;margin-top:6px}
-.svtl-row.modes{grid-template-columns:56px minmax(0,1fr) auto auto}
+.svtl-row.modes{grid-template-columns:48px 52px minmax(0,1fr) auto auto}
 .svtl-modes{display:flex;align-items:center;margin-right:12px}
 .svtl-modes .cdmodes{display:flex;gap:6px;padding:0}
 .svtl-modes .cdmode{flex-direction:row;align-items:baseline;gap:6px;padding:4px 10px;white-space:nowrap}
@@ -234,9 +234,14 @@ button.cell:hover{filter:brightness(1.15)}
 .popitem.danger strong{color:#E8907F}
 .svtl{display:flex;flex-direction:column;padding-top:4px;padding-bottom:6px}
 .svtl-head{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);background:#1A1D22;padding:6px 10px;margin:8px -4px 2px;border-radius:4px}
-.svtl-row{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line)}
+.svtl-row{display:grid;grid-template-columns:48px 52px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line)}
 .svtl-row:last-child{border-bottom:0}
-.svtl-len{color:var(--dim);font-size:12px;text-align:right}
+.svtl-len{color:var(--dim);font-size:12px;text-align:right;line-height:1.3}
+.svtl-len.abl{color:var(--text,#E8EAED)}.svtl-len.abl.item{color:var(--dim)}.svtl-len.off{color:#F2A541}
+.svtl-len s{display:block;font-size:11px;opacity:.7}.svtl-len .chg{color:#F2A541}
+.svtl-cols{display:grid;grid-template-columns:48px 52px minmax(0,1fr);gap:12px;padding:0 6px 2px;font-size:11px;font-weight:600;color:var(--dim)}
+.svtl-cols span{text-align:right}
+.svtl-chg{display:flex;align-items:center;gap:10px;margin:2px 0 6px;padding:8px 12px;border-radius:8px;background:#2B2416;border:1px solid #5C4518;color:#F5D59E;font-size:13px}
 .svtl-title{font-size:14px}.svtl-row.song .svtl-title{font-weight:600}
 .svtl-sub{font-size:12px;color:var(--dim);margin-top:2px}
 .svtl-state{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:460px}
@@ -548,8 +553,13 @@ function svcSide(){const list=SV.saved||[],types=[...new Set(list.map(x=>x.servi
 // the Library's service timeline: every plan item in order, each song or countdown with what it still needs
 let SVT={key:"",data:null,err:"",busy:false};
 async function loadSvcTimeline(x,key){SVT={key,data:SVT.key===key?SVT.data:null,err:"",busy:true};
- try{const d=await api("/api/pc/plan?st="+enc(x.service_type_id||"")+"&plan="+enc(x.plan_id));if(SVT.key===key)SVT.data=d}catch(e){if(SVT.key===key)SVT.err=e.message}
- if(SVT.key===key){SVT.busy=false;if(view==="library")render()}}
+ const url="/api/pc/plan?st="+enc(x.service_type_id||"")+"&plan="+enc(x.plan_id);
+ try{const d=await api(url);if(SVT.key===key)SVT.data=d}catch(e){if(SVT.key===key)SVT.err=e.message}
+ if(SVT.key===key){SVT.busy=false;if(view==="library")render()}
+ // then ask Planning Center what it has now, so the PCO column and the bumper's PCO time aren't stale
+ // (the saved copy only changes when changes are applied in the Service editor). Offline: keep the saved one.
+ if(SVT.key!==key||!x.service_type_id||/^local-/.test(x.plan_id||""))return;
+ try{const d=await api(url+"&live=1");if(SVT.key===key){SVT.data=d;if(view==="library")render()}}catch(e){}}
 async function svtlEdit(x,d,fn){const st=JSON.parse(JSON.stringify(d.state||{}));fn(st);
  try{const r=await api("/api/service/state",{folder:d.folder,state:st,rev:d.state_rev});d.state=r.state;d.state_rev=r.state_rev;render();SVT.key="";render()}
  catch(e){toast(e.message,true)}}
@@ -566,16 +576,31 @@ function svcTimeline(x){const key=x.folder+"|"+(x.saved_at||"")+"|"+(x.built||""
  if(SVT.err&&!d){body.append(h("div",{class:"errbox",text:"Couldn't read the plan: "+SVT.err}));return card}
  if(!d){body.append(h("div",{class:"dim",text:"Reading the plan…"}));return card}
  if(!items.length){body.append(h("div",{class:"dim",text:"No items in this plan."}));return card}
+ const rv=d.review||{},nchg=rv.live?(rv.changes||[]).length:0;
+ if(nchg)body.append(h("div",{class:"svtl-chg"},h("span",{text:"Changed in Planning Center since this service was saved ("+nchg+" change"+(nchg===1?"":"s")+"). The Ableton times and the build use the saved plan until you apply them."}),
+  h("div",{class:"grow"}),h("button",{class:"btn small warn",onclick:()=>{SV.reviewAfterLoad=true;openService(x.service_type_id,x.plan_id)}},"Review")));
+ const B=Object.assign({limit:1380,margin:30},SET&&SET.bumper);
+ body.append(h("div",{class:"svtl-cols"},h("span",{text:"PCO",title:rv.live?"Planning Center's length right now":"Planning Center's length when this service was saved"}),
+  h("span",{text:"Ableton",title:"What each item adds to the service's time in the Live set, as the bumper time counts it: a song from its start to where the next item starts (its ending, the gap and any pad), other items at their Planning Center length. These add up to the bumper time."}),h("span")));
  items.forEach(r=>{
   if(r.kind==="header"){body.append(h("div",{class:"svtl-head",text:r.title}));return}
   if(r.countdown){const modes=countdownModes(items,d.state&&d.state.production,fn=>svtlEdit(x,d,S=>openingEdit(S,fn)));
    body.append(svtlRow(r,modes));return}
   body.append(svtlRow(r))});
- function svtlRow(r,extra){const len=r.seconds||r.length,checks=r.checks||[],judged=r.song||r.countdown;
+ function svtlRow(r,extra){const checks=r.checks||[],judged=r.song||r.countdown;
+  const pcNow="pc_now" in r?r.pc_now:r.length,chg="pc_now" in r&&r.pc_now!==(r.length||0);
+  const pcCell=h("span",{class:"svtl-len mono",title:chg?"Changed in Planning Center: "+(r.length?fmtLen(r.length):"no length")+" → "+(pcNow?fmtLen(pcNow):"no length")+". The service still uses the old one until you apply the change.":null},
+   h("span",{class:chg?"chg":null,text:pcNow?fmtLen(pcNow):"–"}),chg&&r.length?h("s",{text:fmtLen(r.length)}):"");
+  const ab=r.ableton,diff=r.song&&ab!=null&&pcNow?ab-pcNow:0,off=Math.abs(diff)>B.margin;
+  const abCell=h("span",{class:"svtl-len mono abl"+(r.song?"":" item")+(off?" off":""),
+   title:ab==null?(r.countdown?"The countdown isn't counted: the service starts when it reads zero":null)
+    :r.song?(pcNow?(diff===0?"Same as Planning Center":(diff>0?"+":"−")+fmtLen(Math.abs(diff))+" against Planning Center"):"Planning Center has no length for it")+(r.seconds?". The song itself is "+fmtLen(r.seconds)+" to its Ending; the rest is the ending, the gap and any pad.":"")
+    :"Counted at its Planning Center length"+(r.ableton_set!=null?"; it's "+fmtLen(r.ableton_set)+" in the set":"")},
+   ab!=null?fmtLen(ab):"");
   const sub=r.song?[r.folder?arrLabel(r.song_name||r.title,r.arrangement):(r.pc.arrangement||""),r.key,r.bpm_override||r.bpm?fmtBpm(r.bpm_override||r.bpm)+" BPM":"",r.made?"no tracks":""].filter(Boolean).join(" · ")
    :[ITEM_KIND[r.countdown?"countdown":r.type]||"",(r.countdown&&d.state&&d.state.production&&d.state.production.countdown_key)||""].filter(Boolean).join(" · ");
   return (h("div",{class:"svtl-row"+(extra?" modes":"")+(r.song?" song":"")+(r.song&&r.folder?" open":""),title:r.song&&r.folder?"Double-click to open it in the Song editor":null,ondblclick:r.song?()=>openSongOf(r):null},
-   h("span",{class:"svtl-len mono",text:len?fmtLen(len):""}),
+   pcCell,abCell,
    h("div",{class:"svtl-main"},h("div",{class:"svtl-title",text:r.title}),sub?h("div",{class:"svtl-sub",text:sub}):""),
    extra?h("div",{class:"svtl-modes"},extra):"",
    h("div",{class:"svtl-state"},!judged?"":checks.length?[...new Set(checks.map(c=>c.what))].map(w=>{const cs=checks.filter(c=>c.what===w);return h("span",{class:"svtl-miss",title:cs.map(c=>c.note).join("\n"),text:w+(cs.length>1?" ×"+cs.length:"")})}):h("span",{class:"svtl-ok",title:r.song?"In the library, on this Mac, with lyrics, timing, a reference and a mix":"Every video track has its file"},svg('<path d="M5 12l5 5L20 7"/>',14),"Ready"))))}
@@ -793,7 +818,8 @@ async function loadSaved(){if(SV.savedBusy)return;SV.savedBusy=true;
  if(view==="library"||view==="services")render()}
 // a saved service opens from the Drive; Planning Center is only asked for a plan that hasn't been saved yet
 async function loadPlan(){if(!SV.plan||(!SV.st&&!/^local-/.test(SV.plan)))return;store("tb.app.st",SV.st);store("tb.app.plan",SV.plan);SV.loading=true;SV.P=null;SV.sel=null;SV.closed=ALLFOLDED();render();
- try{SV.P=await api(planUrl());SV.err=""}catch(e){SV.err=e.message}SV.loading=false;render()}
+ try{SV.P=await api(planUrl());SV.err=""}catch(e){SV.err=e.message}SV.loading=false;render();
+ if(SV.reviewAfterLoad){SV.reviewAfterLoad=false;if(SV.P)refreshLive()}}
 // read Planning Center again, keeping the page as it is
 async function refreshLive(){if(!SV.plan||SV.refreshing)return;SV.refreshing=true;render();
  try{const p=await api(planUrl(true));SV.P=p;SV.err="";if(!p.review.changes.length)toast("Up to date with Planning Center.");else{svClose();SV.reviewOpen=true;SV.rv={};p.review.changes.forEach(c=>SV.rv[c.id]=true)}}
@@ -828,8 +854,9 @@ function bumperJudge(b){const B=Object.assign({limit:1380,margin:30},SET&&SET.bu
  const pcOk=!(b.pc_missing||[]).length,diff=b.at-b.pc_at,off=pcOk&&Math.abs(diff)>B.margin,late=b.at>B.limit;
  const pcLine=pcOk?"Planning Center has it at "+mmss(b.pc_at)+" ("+(diff===0?"the same":(diff>0?"+":"−")+mmss(Math.abs(diff))+" here")+")."
   :"Planning Center can't be compared: no length for "+b.pc_missing.join(", ")+".";
+ const was=b.pc_saved_at!=null?" It was "+mmss(b.pc_saved_at)+" when this service was saved.":"";
  return {cls:off?"red":late?"amber":"green",
-  why:pcLine+" "+(off?"More than "+B.margin+" s off from Planning Center.":late?"Later than "+mmss(B.limit)+".":"Within "+B.margin+" s of Planning Center and by "+mmss(B.limit)+".")}}
+  why:pcLine+was+" "+(off?"More than "+B.margin+" s off from Planning Center.":late?"Later than "+mmss(B.limit)+".":"Within "+B.margin+" s of Planning Center and by "+mmss(B.limit)+".")}}
 const bumperTip=b=>b?b.title+" plays "+mmss(b.at)+" after "+(b.from==="countdown"?"the countdown reads zero":"the Live set starts")+". "+bumperJudge(b).why
  :"No bumper found: an item titled “bumper”, or the item just before the sermon or message";
 function svClose(){SV.pickerOpen=SV.readyOpen=SV.exportOpen=SV.reviewOpen=false}
