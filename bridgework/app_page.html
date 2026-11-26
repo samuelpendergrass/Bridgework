@@ -1944,7 +1944,8 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("div",{class:"full ro-note",text:"Your name is shown to others while you have a song open, so they know who to ask. A song open on another Mac is read only here; use Ask to edit."}))))}
  if(setTab==="library"){const root=h("input",{class:"in wide mono",id:"root",value:SET.root});
   settingsBar(m,{dirty:()=>root.value!==SET.root,save:()=>save({root:root.value},"Saved. The library now reads from "+root.value+"."),undo:()=>render()});
-  m.append(sec("gen-h","Library","Where the songs, services and template live",h("div",{class:"form"},
+  m.append(sec("fold-h","Folders","Planning Center folders in the Library",foldersPanel()));
+  m.append(sec("gen-h","Bridgework Library","Where the songs, services and template live",h("div",{class:"form"},
    h("label",{for:"root",class:"dim"},"Tracks folder"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},root),
    h("span",{class:"dim"},"Library"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.library}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Library"})},"Show")),
    h("span",{class:"dim"},"Services"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.services}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Services"})},"Show")),
@@ -1954,7 +1955,6 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("div",{class:"full"},...SET.migrate.map(x=>h("div",{class:"mono",style:"font-size:12px",text:x.from+"  →  "+x.to}))),
    h("div",{class:"full ro-note",text:"Nothing is deleted or overwritten. Update Bridgework on every Mac first: an older version looks for Template next to Library. Services in Old keep working in Live only if you rebuild them, because their file paths point one folder up."}),
    h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:async()=>{try{const r=await api("/api/app/migrate",{});SET=r.settings;setMsg="Saved. Moved "+r.moved+" item"+(r.moved===1?"":"s")+"."}catch(e){setMsg=e.message}render()}},"Move them now")))));
-  m.append(sec("fold-h","Folders","Planning Center folders in the Library",foldersPanel()));
  }
  if(setTab==="about"||setTab==="updates")m.append(...aboutSection(sec,m,setTab));
  if(setTab==="pc"){const P=SET.pc,cid=h("input",{class:"in wide mono",id:"pccid",autocomplete:"off",spellcheck:"false",value:P.client_id||""}),
