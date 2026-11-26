@@ -432,9 +432,9 @@ function renderAddService(){const old=document.getElementById("addsvc");if(old)o
  const busy=t=>h("div",{class:"busyrow",role:"status"},h("span",{class:"spinr"}),h("span",{text:t}));
  const body=SV.adding?busy("Adding "+SV.adding+"…"):SV.types==null?(SV.fetching?busy(sea("Looking for plans in Planning Center…","plans")):h("p",{class:"empty",text:"Planning Center plans didn't load."})):planColumns();
  const sc=h("div",{class:"scrim anch",id:"addsvc",onclick:e=>{if(e.target===sc)close()}},
-  h("div",{class:"dialog",id:"addbox",role:"dialog","aria-modal":"true","aria-label":"Add a service from Planning Center",style:"padding:0;overflow:hidden"},
-   h("div",{class:"cardhead"},h("h2",{style:"font-size:16px;margin:0",text:"Add a service from Planning Center"}),h("div",{class:"grow"}),h("button",{class:"btn small",onclick:close},"Close")),body));
- document.body.append(sc);const a=SV.addAnchor&&document.body.contains(SV.addAnchor)?SV.addAnchor:document.querySelector("[aria-label='Add a service from Planning Center']");
+  h("div",{class:"dialog",id:"addbox",role:"dialog","aria-modal":"true","aria-label":"Add a plan from Planning Center",style:"padding:0;overflow:hidden"},
+   h("div",{class:"cardhead"},h("h2",{style:"font-size:16px;margin:0",text:"Add a plan from Planning Center"}),h("div",{class:"grow"}),h("button",{class:"btn small",onclick:close},"Close")),body));
+ document.body.append(sc);const a=SV.addAnchor&&document.body.contains(SV.addAnchor)?SV.addAnchor:document.getElementById("addsvcbtn");
  if(a)anchorBox(document.getElementById("addbox"),a,820)}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&SV.addOpen&&!SV.adding){SV.addOpen=false;render()}});
 function renderInner(){renderNav();
@@ -655,7 +655,7 @@ function svcGroups(){const list=SV.saved||[],types=SV.types||[],mine=new Set((SE
 // Services in folders not added to the Library are under "Other services".
 function svcSide(){if(SV.types==null&&!SV.fetching&&!SV.err&&SET&&SET.pc&&SET.pc.signed_in){setTimeout(loadPlans,0);setTimeout(autoAdd,0)}
  if(!SET&&!SV.setAsked){SV.setAsked=true;setTimeout(()=>loadSettings().then(render),0)}
- const out=[h("div",{class:"sbtop"},h("span",{class:"label",text:"Services"}),h("button",{class:"iconbtn","aria-label":"Add a plan from Planning Center",title:"Add a plan from one of the Library's folders",onclick:addService},"+"))];
+ const out=[h("div",{class:"sbtop"},h("span",{class:"label",text:"Services"}),h("button",{class:"iconbtn",id:"addsvcbtn","aria-label":"Add a plan from Planning Center",title:"Add a plan from one of the Library's folders",onclick:addService},"+"))];
  const groups=svcGroups();SV.svcOpen=SV.svcOpen||{};
  if(!groups.length)out.push(h("div",{class:"dim",style:"padding:4px 8px;font-size:12px",text:SV.saved==null?"Looking in the Services folder…":"None yet. Add a plan with +."}));
  const anyMine=groups.some(G=>G.mine);
@@ -1234,7 +1234,7 @@ const folders=[...new Set(types.map(t=>t.folder))].sort((a,b)=>a===""?1:b===""?-
 
 // Adding a plan from the Library's Services "+": only plans in folders added to the Library, one at a time.
 function addedPlanColumns(types){const m=pcoLib(),fs=(L&&L.folders||[]).filter(f=>f.pco);
- if(!fs.length)return h("div",{class:"popnote",style:"padding:10px"},"Add a Planning Center folder to the Library first, with + next to Songs. Plans are added from those folders.");
+ if(!fs.length)return h("div",{class:"popnote",style:"padding:10px"},"Add a service type or folder from Planning Center to the Library first, with + next to Songs. Plans are added from those.");
  const of=f=>types.filter(t=>{const o=ownerOf(t,m);return o&&o.path===f.path});
  const withTypes=fs.filter(f=>of(f).length);
  if(!withTypes.length)return h("div",{class:"popnote",style:"padding:10px",text:"None of the Library's folders have service types in Planning Center."});
