@@ -140,7 +140,13 @@ tr.warnrow{background:#241F17}
 .picker .ps{color:var(--dim);font-size:13px}
 .navarrow{width:40px;height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--soft);font-size:16px}
 .pop{position:absolute;top:64px;left:24px;z-index:20;width:480px;max-width:92vw;border-radius:10px;border:1px solid #3A3F49;background:var(--panel);box-shadow:0 16px 40px rgba(0,0,0,.45);display:flex;flex-direction:column}
-.pop .ph{padding:12px;border-bottom:1px solid var(--line)}
+.pop .ph{padding:12px 12px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.pchips{display:flex;flex-wrap:wrap;gap:6px}
+.pchip{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12px;height:26px;padding:0 10px;border-radius:6px;border:1px solid #3A4352;background:#2A313C;color:var(--soft,#C9CED6);cursor:pointer;white-space:nowrap}
+.pchip:hover{border-color:#5B6B82}.pchip.on{border-color:#5B8FCB;background:#2E5A8A;color:#EAF4FF;font-weight:700}
+.pchip.svc span:first-child::before{content:"";display:inline-block;width:11px;height:11px;margin:0 5px -1px 0;background:currentColor;opacity:.8;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E") center/contain no-repeat}
+.pchip .pn{font-size:11px;font-weight:500;padding:0 5px;border-radius:4px;background:rgba(0,0,0,.25);color:inherit;opacity:.85}
+.pop .pempty{padding:14px;color:var(--dim);font-size:13px}
 .pop .pl{max-height:420px;overflow:auto;padding:6px 0}
 .pop .pi{display:flex;align-items:center;gap:8px;padding:8px 14px;cursor:pointer}
 .pop .pi:hover,.pop .pi.on{background:#22262d}
@@ -400,6 +406,28 @@ function recall(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.p
 // ---- state ------------------------------------------------------------------------
 let view="library", L=null, libErr="", sel=recall("tb.app.sel",null), selArr=0, filt="all", q="", fold=recall("tb.app.fold",null), dragIds=null, picked=new Set(), pickAnchor=null;
 let ed={folder:null,src:""}, pickOpen=false, pickQ="";
+// the song picker's filter chips: This service (default), your folders (★), the other folders, All songs
+let pickF="svc", pickSvcBusy=false;
+function pickSvcSongs(){const P=SV.P;if(!P||!P.items)return null;return new Set(P.items.filter(r=>r.song&&r.folder).map(r=>r.folder))}      // in service order
+async function pickLoadSvc(){if(SV.P||pickSvcBusy||!SV.plan||(!SV.st&&!/^local-/.test(SV.plan)))return;pickSvcBusy=true;
+ const plan=SV.plan;try{const P=await api(planUrl());if(!SV.P&&SV.plan===plan)SV.P=P}catch(e){}pickSvcBusy=false;if(pickOpen&&view==="editor")renderEdbar()}
+function pickChips(){const tops=(L.folders||[]).filter(f=>!f.path.includes("/"));
+ const mine=tops.filter(isMine).sort((a,b)=>a.name.localeCompare(b.name)),other=tops.filter(f=>!isMine(f)).sort((a,b)=>a.name.localeCompare(b.name));
+ const svc=pickSvcSongs(),chips=[];
+ // named by the service's short date, as in the Library's service panel ("Nov 30")
+ const sv=(SV.saved||[]).find(x=>x.plan_id===SV.plan),when=(SV.P&&SV.P.plan&&SV.P.plan.dates)||(sv&&sv.dates)||"";
+ if(svc||pickSvcBusy)chips.push({id:"svc",label:when||"This service",svc:true,count:svc?svc.size:null,
+  title:"The songs in the service open in the Service editor"+(SV.P&&SV.P.service_type?" ("+SV.P.service_type+(when?", "+when:"")+")":"")+", in service order",has:s=>!!svc&&svc.has(s.folder)});
+ mine.forEach(f=>chips.push({id:"f:"+f.path,label:"★ "+f.name,mine:true,has:s=>inFold(s,f.path)}));
+ other.forEach(f=>chips.push({id:"f:"+f.path,label:f.name,has:s=>inFold(s,f.path)}));
+ if(L.songs.some(s=>!s.group))chips.push({id:"f:",label:"Unsorted",has:s=>!s.group});
+ chips.push({id:"all",label:"All songs",has:()=>true});
+ chips.forEach(c=>{if(c.count==null&&c.id!=="svc")c.count=L.songs.filter(c.has).length});
+ return chips}
+// the chip in use: the one picked, else This service, else your first folder, else All songs
+function pickChip(chips){const f=id=>chips.find(c=>c.id===id);
+ if(pickF==="svc"&&!pickSvcSongs()&&!pickSvcBusy)return chips.find(c=>c.mine)||f("all");
+ return f(pickF)||f("svc")||chips.find(c=>c.mine)||f("all")}
 const ALLFOLDED=()=>({prod:true,trig:true,core:true,stems:true});
 let SV={arrs:{},closed:ALLFOLDED(),types:null,err:"",signedOut:false,st:recall("tb.app.st",""),plan:recall("tb.app.plan",""),P:null,loading:false,building:false,result:null,gap:null,lyrics:null};
 let SET=null, setTab="library", setMsg="";
@@ -1096,9 +1124,21 @@ function renderEdbar(){const b=document.getElementById("edbar");b.innerHTML="";
   edDrive(s),h("button",{class:"btn small",onclick:()=>go("library")},"Back to Library"))}
  if(pickOpen){const w=pickQ.trim().toLowerCase();const inp=h("input",{class:"search",style:"width:100%",placeholder:"Search songs…",value:pickQ,"aria-label":"Search songs",
    oninput:e=>{pickQ=e.target.value;renderEdbar();const n=document.querySelector(".pop input");n.focus();n.setSelectionRange(pickQ.length,pickQ.length)},
-   onkeydown:e=>{if(e.key==="Escape"){pickOpen=false;renderEdbar()}if(e.key==="Enter"){const f=list.find(x=>!w||(x.title+" "+x.artist).toLowerCase().includes(w));if(f)openEditor(f.folder)}}});
-  b.append(h("div",{class:"pop",role:"dialog","aria-label":"Choose a song",onclick:e=>e.stopPropagation()},h("div",{class:"ph"},inp),
-   h("div",{class:"pl"},...list.filter(x=>!w||(x.title+" "+x.artist+" "+x.key).toLowerCase().includes(w)).map(x=>h("div",{class:"pi"+(x.folder===ed.folder?" on":""),onclick:()=>openEditor(x.folder)},
+   onkeydown:e=>{if(e.key==="Escape"){pickOpen=false;renderEdbar()}if(e.key==="Enter"){const f=shown[0];if(f)openEditor(f.folder)}}});
+  if(!SET&&!SV.setAsked){SV.setAsked=true;loadSettings().then(()=>{if(pickOpen)renderEdbar()})}
+  pickLoadSvc();
+  const chips=pickChips(),cur=pickChip(chips),match=x=>!w||(x.title+" "+x.artist+" "+x.key).toLowerCase().includes(w);
+  const svcOrder=[...(pickSvcSongs()||[])];
+  const shown=cur.id==="svc"?svcOrder.map(f=>list.find(x=>x.folder===f)).filter(Boolean).filter(match):list.filter(cur.has).filter(match);
+  const others=w&&!shown.length&&cur.id!=="all"?list.filter(match).length:0;
+  const chipRow=h("div",{class:"pchips",role:"group","aria-label":"Show songs from"},...chips.map(c=>{const on=c===cur;
+   return h("button",{class:"pchip"+(on?" on":"")+(c.mine?" mine":"")+(c.svc?" svc":""),"aria-pressed":on?"true":"false",title:c.title||"",onclick:()=>{pickF=c.id;renderEdbar()}},
+    h("span",{text:c.label}),c.count!=null?h("span",{class:"pn",text:String(c.count)}):c.id==="svc"&&pickSvcBusy?h("span",{class:"pn",text:"…"}):"")}));
+  const empty=cur.id==="svc"&&pickSvcBusy&&!pickSvcSongs()?"Reading the service…":shown.length?"":others?"":w?"No songs match “"+pickQ.trim()+"”.":cur.id==="svc"?"No songs in this service yet.":"No songs here.";
+  b.append(h("div",{class:"pop",role:"dialog","aria-label":"Choose a song",onclick:e=>e.stopPropagation()},h("div",{class:"ph"},inp,chipRow),
+   h("div",{class:"pl"},empty?h("div",{class:"pempty",text:empty}):"",
+    others?h("div",{class:"pempty"},h("span",{text:"Nothing in "+cur.label.replace(/^★ /,"")+" matches. "}),h("button",{class:"linkbtn",onclick:()=>{pickF="all";renderEdbar()}},others+" in All songs")):"",
+    ...shown.map(x=>h("div",{class:"pi"+(x.folder===ed.folder?" on":""),onclick:()=>openEditor(x.folder)},
     h("span",{class:"t",text:x.title}),h("span",{class:"dim",style:"font-size:12px",text:[x.key,fmtBpm(x.bpm)].filter(Boolean).join(" · ")}),
     h("span",{class:{done:"green",part:"amber",todo:"amber"}[x.setup.state],style:"font-size:12px",text:{done:"●",part:"◐",todo:"○"}[x.setup.state]})))),
   ));setTimeout(()=>{const n=document.querySelector(".pop input");if(n&&document.activeElement!==n)n.focus()},0)}}
