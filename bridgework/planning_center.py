@@ -350,6 +350,7 @@ class Item:
     bpm: Optional[float] = None
     meter: str = ""
     key: str = ""                 # key chosen for this service (e.g. "Ab")
+    service_position: str = ""    # Planning Center's "pre", "during" or "post" (service); "" when not known
 
     @property
     def is_song(self) -> bool:
@@ -407,6 +408,7 @@ def plan_items(client: Client, service_type_id: str, plan_id: str) -> List[Item]
         a = r["attributes"]
         it = Item(r["id"], len(items) + 1, a.get("item_type") or "item", a.get("title") or "",
                   a.get("length") or 0)
+        it.service_position = a.get("service_position") or ""
         song = _related(r, "song", inc)
         arr = _related(r, "arrangement", inc)
         key = _related(r, "key", inc)

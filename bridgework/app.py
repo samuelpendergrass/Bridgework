@@ -1063,6 +1063,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
     cd_plan = production_plan(root, state)
     cd_id = cd_plan.countdown_id([(it.id, it.title) for it in raw if it.kind not in ("song", "header")])
     live_len = {str(x.id): (x.length or 0) for x in now} if now is not None else None
+    live_pos = {str(x.id): x.service_position for x in now} if now is not None else {}
     for it, eff in zip(raw, items):
         row = {"id": it.id, "position": it.position, "kind": it.kind, "title": it.title, "song": it.is_song,
                "attached": str(it.id) in (state.get("attached") or {}),
@@ -1071,6 +1072,9 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
                "bpm_override": eff.bpm, "pc": {"arrangement": it.arrangement, "key": it.key, "bpm": it.bpm}}
         if live_len is not None and str(it.id) in live_len:
             row["pc_now"] = live_len[str(it.id)]      # Planning Center's length right now (may differ from the saved plan)
+        pos = live_pos.get(str(it.id)) or getattr(it, "service_position", "")
+        if pos:
+            row["service_position"] = pos             # pre / during / post, as Planning Center has it
         if it.kind not in ("song", "header") and str(it.id) == cd_id:
             row["countdown"] = True
         row["type"], row["type_guessed"] = item_type(it, state, bool(row.get("countdown")))
