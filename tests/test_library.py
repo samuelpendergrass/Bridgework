@@ -360,3 +360,14 @@ def test_a_service_type_can_be_its_own_library_folder(tmp_path, monkeypatch):
     made.clear()
     app.auto_add_services(root)
     assert sorted(made) == ["1a", "2a"]
+
+
+def test_keep_one_without_loaning_it_everywhere(lib3):
+    root, lib, a, b = lib3
+    app.library_payload(root)
+    for f in ("Students", "Young Adults"):
+        shutil.copytree(a, lib / f / a.name)
+    app.resolve_copies(root, "Weekends/" + a.name, ["Students/" + a.name, "Young Adults/" + a.name], {},
+                       ["Young Adults/" + a.name])
+    s = _by_title(app.library_payload(root))["Center"]
+    assert s["group"] == "Weekends" and s["borrowed"] == ["Students"]
