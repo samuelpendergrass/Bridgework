@@ -1066,7 +1066,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .shead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .altstrip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 10px}.alttab{padding:4px 10px;font-size:12px;border-radius:6px}
 .alttab.on{background:#2d1f45;border-color:#6d1fc4;color:#fff;font-weight:600}.altstrip .sbtn{padding:4px 10px;font-size:12px;border-style:dashed}
-.altedit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.altcol{display:flex;flex-direction:column;gap:6px}
+.alttiles{margin:10px 0 14px}.altedit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.altcol{display:flex;flex-direction:column;gap:6px}
 .altrow{display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
 .altrow .txt{flex:1;min-width:0}.altrow.out{border-style:dashed;color:var(--dim)}.altrow.out s{flex:1}.altrow.picked{border-color:#6d1fc4}
 .mono{font-family:ui-monospace,Menlo,monospace}.lbl.caps{text-transform:uppercase;letter-spacing:.04em;font-size:11px}
@@ -1400,7 +1400,7 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
     const el=document.querySelector(`.slidebar[data-b="${CSS.escape(b.name)}"]`);if(el)el.replaceWith(slideBar(b));refreshTaps()}},
     ...o.map((s,j)=>{const op=$("option",{value:j,text:`at bar ${Math.round(s.bar*100)/100}`});if(j===(occ[b.name]||0))op.selected=true;return op})):
   $("small",{text:"at bar "+Math.round(o[0].bar*100)/100});
- return $("div",{class:"section group"+(used?"":" unused"),onmouseenter:()=>{hoverPanel=b.name}},
+ return $("div",{class:"section group"+(used?"":" unused"),"data-sec":b.name,onmouseenter:()=>{hoverPanel=b.name}},
   $("div",{class:"shead"},$("span",{class:"dot",style:`background:${secColor(b.name)}`}),
    core?$("button",{class:"sbtn secplay2","data-b":b.name,title:"Play this section from a bar before it, with its slides, to check the timing",onclick:()=>playPanel(b)},"▶"):"",name,where,
    $("small",{text:o.length>1?`used ${o.length}× in the song`:""}),core?$("span",{class:"nowat"}):"",
@@ -1419,7 +1419,7 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
    core&&!alts(b).length?altAdd(b):"",
    moreMenu(b)),
   core?altStrip(b):"",
-  ...(altTab[b.name]?[altEditor(b)]:[linkRow(b),core?warn2(b):"",$("div",{class:"pair"},tiles,rows),core?slideBar(b):""]))}
+  ...(altTab[b.name]&&curAlt(b)?[linkRow(b),altTiles(b),altEditor(b),core?slideBar(b):""]:[linkRow(b),core?warn2(b):"",$("div",{class:"pair"},tiles,rows),core?slideBar(b):""]))}
 // ---- alternate lyrics: other slides for a section, for a time through that sings it differently ----
 // Each alternate's slides point at the original 1-line slide they come from, so they keep its timing.
 let altTab={};                               // lyric section -> the alternate open on its card (absent: Original)
@@ -1440,6 +1440,14 @@ function altStrip(b){const L=alts(b),cur=altTab[b.name]||null;if(!L.length)retur
  return $("div",{class:"altstrip",role:"tablist","aria-label":"Versions of "+b.name},
   tab("Original",!cur,()=>{altTab[b.name]=null;draw()}),
   ...L.map(a=>tab(a.name,cur===a.name,()=>{altTab[b.name]=a.name;draw()})),altAdd(b))}
+const curAlt=b=>{const a=alts(b).find(x=>x.name===altTab[b.name]);if(!a)altTab[b.name]=null;return a||null};
+// the alternate's slides as they'll show (2 Line pairs its lines, as the export does). On 1 Line each tile
+// lights up with the original slide it takes its timing from.
+function altTiles(b){const a=curAlt(b),kept=a.slides.filter(x=>(x.text||"").trim()),box=$("div",{class:"tiles alttiles"});
+ const tl=(i,txt,src)=>$("div",{class:"tile",...(src!=null?{"data-b":b.name,"data-i":src}:{}),title:"“"+a.name+"” · edit it below"},$("span",{class:"n",text:i+1}),$("div",{class:"txt",style:"white-space:pre-line",text:ruleText(txt)}));
+ if(ver==="2 Line")for(let i=0;i<kept.length;i+=2)box.append(tl(i/2,kept.slice(i,i+2).map(x=>x.text).join("\n"),null));
+ else kept.forEach((x,i)=>box.append(tl(i,x.text,x.src)));
+ if(!kept.length)box.append($("div",{class:"none",text:"No slides"}));return box}
 function altEditor(b){const L=alts(b),a=L.find(x=>x.name===altTab[b.name]);if(!a){altTab[b.name]=null;return linkRow(b)}
  const one=altOne(b),byi={};a.slides.forEach(x=>byi[x.src]=x);
  const setText=(i,t)=>{const x=byi[i];if(x){x.text=t;mark()}};
@@ -1662,10 +1670,12 @@ function stop(){playGen++;if(starting){starting=false;refreshTaps()}clicks.forEa
 function tick(){const el=document.getElementById("pos");const b=beatsNow();
  if(panelStop!=null&&playing&&b>=panelStop){panelStop=null;panelPlay=null;stop();return}if(el)el.textContent=fmt(Math.floor(b*2)/2);
  const h=document.getElementById("songhead");if(h)h.style.left=(100*Math.min(1,b/(S.length||1)))+"%";moveSlideHeads(b);
- if(rec&&playing&&!rec.ending){if(b>=recEnd(rec.b)+0.5)endSection(false)}      // may run on into a back-to-back repeat
+ if(rec&&playing&&!rec.ending){
+  if(rec.auto&&rec.next){if(b>=rec.at-1e-6)continueInto(rec.next)}   // the next section's pre-roll: back to recording
+  else if(b>=recEnd(rec.b)+0.5)endSection(false)}      // may run on into a back-to-back repeat
  if(playing)requestAnimationFrame(tick)}
 let rec=null, lastTap=-1;     // rec: the section being recorded
-function tapNow(){const E=tapEntries();if(ptr>=E.length||!playing)return;if(rec&&E[ptr].b!==rec.b)return;
+function tapNow(){const E=tapEntries();if(ptr>=E.length||!playing||(rec&&rec.auto))return;if(rec&&E[ptr].b!==rec.b)return;
  const q=Math.round(beatsNow()/Q)*Q;taps[E[ptr].key]=q;lastTap=ptr;ptr++;mark();storeTaps();refreshTaps();nowKey="";
  if(rec&&(ptr>=E.length||E[ptr].b!==rec.b)){const f=followOn(rec.b);if(f)continueInto(f);else endSection(true)}}
 // The lyric section the song plays next, if it still needs taps (past at most 8 bars
@@ -1700,7 +1710,7 @@ function continueInto(f){const o=occurrences(f.b);occ[f.b.name]=Math.max(0,o.ind
  rec={b:f.b,ending:false};ptr=firstOf(f.b);lastTap=-1;storeTaps();
  const y=document.getElementById("main").scrollTop;draw();document.getElementById("main").scrollTop=y;
  const st=document.getElementById("tapstatus");if(st)st.textContent="Recording "+f.b.name}
-function untap(){const E=tapEntries();if(ptr<=0)return;if(rec&&E[ptr-1].b!==rec.b)return;ptr--;delete taps[E[ptr].key];lastTap=ptr-1;mark();storeTaps();refreshTaps()}
+function untap(){const E=tapEntries();if(ptr<=0||(rec&&rec.auto))return;if(rec&&E[ptr-1].b!==rec.b)return;ptr--;delete taps[E[ptr].key];lastTap=ptr-1;mark();storeTaps();refreshTaps()}
 // Recording: one section at a time, a one-bar count-in, a short pause, then the next section that still needs taps.
 function firstOf(b){return tapEntries().findIndex(e=>e.b===b)}
 function sectionDone(b){if(leader(b))return true;const mine=tapEntries().filter(e=>e.b===b);return mine.length>0&&mine.every(e=>taps[e.key]!=null)}
@@ -1748,10 +1758,21 @@ function autofill(b){const n=S.numerator||4,sec=occOf(b),mine=tapEntries().filte
  const bars=Math.max(1,Math.floor(Math.round((sec.end-sec.start)/n)/mine.length));
  mine.forEach((e,k)=>taps[e.key]=sec.start+k*bars*n);mark();storeTaps();refreshTaps()}
 // each slide that isn't tapped follows the one before it by 1 or 2 bars; with nothing tapped yet the first goes on the section's downbeat
-function autoStep(b,bars){if(rec||leader(b))return;const n=S.numerator||4,one=b.slides["1 Line"]||[],keys=one.map((_,i)=>keyFor(b,i)).filter(Boolean);if(!keys.length)return;
+function autoStep(b,bars){if(leader(b))return;if(rec&&rec.b===b){if(!rec.auto&&!rec.ending)autoRec(b,bars);return}
+ const n=S.numerator||4,one=b.slides["1 Line"]||[],keys=one.map((_,i)=>keyFor(b,i)).filter(Boolean);if(!keys.length)return;
  let prev=keys.some(k=>taps[k]!=null)?null:occOf(b).start-bars*n,changed=false;histPush();
  keys.forEach(k=>{if(taps[k]!=null){prev=taps[k];return}if(prev==null)return;taps[k]=prev+bars*n;prev=taps[k];changed=true});
  if(changed){mark();storeTaps();refreshTaps()}}
+// Auto 1 / 2 bar on the section being recorded: its remaining slides are filled in, recording turns into
+// playback for the rest of it (Space doesn't tap), and recording picks up again when the next section's
+// pre-roll starts. If the next section isn't straight on (Quick), it jumps there with the pre-roll as usual.
+function autoRec(b,bars){const n=S.numerator||4,mine=tapEntries().filter(e=>e.b===b);
+ let prev=null;mine.forEach(e=>{if(taps[e.key]!=null){prev=taps[e.key];return}taps[e.key]=prev==null?occOf(b).start:prev+bars*n;prev=taps[e.key]});
+ ptr=firstOf(b)+mine.length;lastTap=-1;storeTaps();mark();
+ const f=followOn(b),st=document.getElementById("tapstatus");
+ rec={b,ending:false,auto:true,next:f,at:f?Math.max(beatsNow(),f.s.start-PRE*n):null};
+ if(st)st.textContent="Playing "+b.name+" back"+(f?" · recording "+f.b.name+" from bar "+fmt(f.s.start).split(".")[0]:"");
+ refreshTaps()}
 function autofillAll(){coreList().filter(b=>!sectionDone(b)).forEach(autofill)}
 // selected slides (blue): a list of {b, v, i}. Click picks one; ⌘/Ctrl-click adds or
 // removes one; shift-click picks the run from the last one clicked in the same section.
@@ -1805,11 +1826,13 @@ function regroup2(b,old,ns,origin,grp){const g0=grp||origin;const twos=(b.slides
  return {slides:out.map(x=>x.lines.join("\n")),moves}}
 // 2 Line is built from 1 Line. If it no longer holds the same lines in the same order (edited by hand there), say so and offer to rebuild
 const left2={};
-function desync2(b){const one=(b.slides["1 Line"]||[]).filter(t=>t.trim()).map(norm),tw=b.slides["2 Line"]||[];if(!one.length||!tw.length&&!one.length)return false;
- return JSON.stringify(tw.flatMap(t=>t.split("\n").filter(l=>l.trim()).map(norm)))!==JSON.stringify(one)}
+// compared line by line on both sides: a 1-line slide may hold two lines of text, which a rebuilt 2-line slide splits
+const lines2=sl=>(sl||[]).flatMap(t=>String(t||"").split("\n")).map(norm).filter(Boolean);
+function desync2(b){const one=lines2(b.slides["1 Line"]);if(!one.length)return false;
+ return JSON.stringify(lines2(b.slides["2 Line"]))!==JSON.stringify(one)}
 function rebuild2(b){const one=(b.slides["1 Line"]||[]).filter(t=>t.trim()),p=[];for(let i=0;i<one.length;i+=2)p.push(one.slice(i,i+2).join("\n"));
  if(!confirm("Rebuild "+b.name+"'s 2 Line slides from its 1 Line slides, in pairs of lines? Anything you changed by hand on 2 Line, including slides you moved, is replaced."))return;
- histPush();b.slides["2 Line"]=p;delete two[b.name];storeTaps();mark();draw()}
+ histPush();b.slides["2 Line"]=p;delete two[b.name];left2[b.name]=JSON.stringify(b.slides["1 Line"]);storeTaps();mark();draw()}
 function warn2(b){if(!desync2(b)||left2[b.name]===JSON.stringify(b.slides["1 Line"]))return "";
  return $("div",{class:"warn2"},$("span",{text:"2 Line no longer matches 1 Line here: its lines aren't the 1 Line slides in order."}),
   $("button",{class:"sbtn",onclick:()=>rebuild2(b)},"Rebuild 2 Line"),$("button",{class:"sbtn",title:"Keep 2 Line as it is. This asks again if 1 Line changes",onclick:()=>{left2[b.name]=JSON.stringify(b.slides["1 Line"]);draw()}},"Leave as is"))}
@@ -1891,9 +1914,9 @@ function drawSongMarks(){const box=document.getElementById("songmarks");if(!box)
 function baseEnd(b){const sec=occOf(b);return spills(b)?runOf(sec,b)[1]:sec.end}
 function secEnd(b){return baseEnd(b)+extendOf(b)}
 let dragging=null;
-function barSpan(b){const sec=occOf(b),n=S.numerator||4,end=secEnd(b);let room=end+2*n;
- for(const x of S.sections){if(x.end<=end+1e-6||x.start<baseEnd(b)-1e-6)continue;const m=S.text.mapping[x.index];if(m&&m!==b.name)break;room=Math.max(room,Math.min(x.end,end+16*n))}
- return [Math.max(0,sec.start-n),Math.max(end,Math.min(S.length,room)),sec,end]}
+// always the section's own length plus 2 bars before it and 2 bars after it
+function barSpan(b){const sec=occOf(b),n=S.numerator||4,end=secEnd(b);
+ return [Math.max(0,sec.start-2*n),Math.max(end,Math.min(S.length,end+2*n)),sec,end]}
 function slideBar(b){const [a,z,sec,end]=barSpan(b),n=S.numerator||4,W=z-a,pc=x=>100*(x-a)/W;
  const box=$("div",{class:"slidebar","data-b":b.name,"data-z":z,title:"Click to move the playhead here"});
  if(sec.start>a)box.append($("div",{class:"lead",style:`width:${pc(sec.start)}%`}));
@@ -1934,7 +1957,7 @@ let nowKey="";
 function moveSlideHeads(beats){const at=playingAt(beats);
  document.querySelectorAll(".slidebar[data-b]").forEach(box=>{const b=block(box.dataset.b);if(!b)return;const [a,z]=barSpan(b);
   let t=null;const n=S.numerator||4,base=occOf(b).start;
-  for(const o of occurrences(b))if(beats>=o.start-n&&beats<Math.max(o.end,runOf(o,b)[1]+extAt(o,b))){t=beats-anchor(o,b)+base;if(beats>=o.start)break}
+  for(const o of occurrences(b))if(beats>=o.start-2*n&&beats<Math.max(o.end,runOf(o,b)[1]+extAt(o,b))){t=beats-anchor(o,b)+base;if(beats>=o.start)break}
   const h=box.querySelector(".playhead"),on=t!=null&&t>=a&&t<=z&&(playing||beats>0);h.style.display=on?"":"none";if(on)h.style.left=(100*(t-a)/(z-a))+"%"});
  // the slide showing now (by time, not while recording: then the taps are highlighted)
  let key="";if(at&&at.b&&playing){const times=blockTimes(at.b,ver);let i=-1;times.forEach((t,k)=>{if(t!=null&&t<=at.local+1e-6)i=k});key=at.b.name+"|"+i+"|"+at.s.index}
@@ -1953,7 +1976,7 @@ function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;{const rp=do
   const t=blockTimes(b,ver)[i];const k=ver==="1 Line"?keyFor(b,i):null;const n=k!=null&&idx[k]!=null?idx[k]:-1;
   const badge=r.querySelector(".t");badge.textContent=t!=null?fmt(t):"—";badge.classList.toggle("set",t!=null);badge.classList.toggle("moved",moved(b,i));
   const core=coreList().includes(b),any=core&&blockTimes(b,ver).some(x=>x!=null),out=core&&(t!=null?t>=secEnd(b)-1e-6:any&&(sl(b)[i]||"").trim()!=="");
-  r.classList.toggle("next",n>=0&&n===ptr&&!!rec);r.classList.toggle("sel",isSel(b,i));r.classList.toggle("out",out);
+  r.classList.toggle("next",n>=0&&n===ptr&&!!rec&&!rec.auto);r.classList.toggle("sel",isSel(b,i));r.classList.toggle("out",out);
   badge.title=out?(t!=null?"Past the end of this section: not included. Drag the section's end out to include it.":"Not tapped: not included."):badge.title;
   document.querySelectorAll(`.tile[data-b="${CSS.escape(b.name)}"][data-i="${i}"]`).forEach(tl=>{tl.classList.toggle("sel",isSel(b,i));tl.classList.toggle("out",out)})});
  document.querySelectorAll(".tdone[data-b]").forEach(d=>{const b=block(d.dataset.b);d.textContent=b&&sectionDone(leader(b)||b)?"✓ tapped":""});
@@ -1971,7 +1994,7 @@ function noCoreReason(){return S.sections.filter(s=>!/^count/i.test(s.name)).len
 const barOf=s=>Math.round(s.bar*100)/100;
 // change which song sections lyric sections play at, keeping each one's taps on the
 // time through it was tapped against (or moving them to its first one if that's gone)
-function relink(fn){const keep={};coreList().forEach(b=>keep[b.name]=occOf(b));fn();
+function relink(fn,stay){if(stay){keepSection(stay,()=>relink(fn));return}const keep={};coreList().forEach(b=>keep[b.name]=occOf(b));fn();
  coreList().forEach(b=>{const was=keep[b.name];if(!was)return;const o=occurrences(b);let i=o.indexOf(was);
   if(i<0){i=0;const d=o[0].start-was.start;tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null)taps[e.key]+=d});for(const k in two[b.name]||{})two[b.name][k]+=d}
   occ[b.name]=i});storeTaps();mark();draw()}
@@ -1992,7 +2015,7 @@ function songMap(b){const L=S.length||1,map=$("div",{class:"smap"});
    title:`${s.name} · bar ${barOf(s)} · `+(mine?"repeats these lyrics: click to take them off":cur?`plays ${cur}: click to repeat these here instead`:"no lyrics: click to repeat these lyrics here")+" · shift-click: every part from the last linked one · to carry the slides on into the next parts, drag the white handle"},
    $("span",{text:s.name}));
   seg.onclick=ev=>relink(()=>{if(ev.shiftKey&&!mine){let k=i-1;while(k>=0&&S.text.mapping[S.sections[k].index]!==b.name)k--;
-    for(let j=Math.max(0,k+1);j<=i;j++)S.text.mapping[S.sections[j].index]=b.name}else S.text.mapping[s.index]=mine?null:b.name});
+    for(let j=Math.max(0,k+1);j<=i;j++)S.text.mapping[S.sections[j].index]=b.name}else S.text.mapping[s.index]=mine?null:b.name},b.name);
   map.append(seg)});
  if(occ0){
   map.append($("div",{class:"smtap",style:`left:${100*occ0.start/L}%;width:${100*(secEnd(b)-occ0.start)/L}%`,title:"Tapped here"}));
@@ -2092,12 +2115,21 @@ function tapBar(){const N=S.numerator||4;if(Q==null)Q=(S.lyric_snap||0.5)*N;    
   $("span",{class:"status",id:"tapstatus"}))]}
 // Play uses the reference recording when the song has one, otherwise all the full stems.
 function defaultStems(){const r=S.stems.filter(s=>s.reference);return (r.length?r:S.stems).map(s=>s.file)}
+// keep a lyric section's card where it is on screen through a redraw (1 Line ↔ 2 Line changes the cards' heights;
+// linking can move a card to another place in the song order)
+const secCard=n=>n==null?null:[...document.querySelectorAll(".section.group[data-sec]")].find(e=>e.dataset.sec===n)||null;
+function topSection(){const m=document.getElementById("main").getBoundingClientRect(),band=document.querySelector(".band"),top=band?band.getBoundingClientRect().bottom:m.top;
+ const y=top+Math.min(160,(m.bottom-top)/4),cs=[...document.querySelectorAll(".section.group[data-sec]")];      // the card a little below the pinned bar
+ const c=cs.find(e=>e.getBoundingClientRect().bottom>y)||cs[cs.length-1];return c?c.dataset.sec:null}
+function keepSection(name,fn){const m=document.getElementById("main"),el=secCard(name),y0=el?el.getBoundingClientRect().top:null;fn();
+ if(y0==null)return;const fix=()=>{const nu=secCard(name);if(nu)m.scrollTop+=nu.getBoundingClientRect().top-y0};
+ fix();requestAnimationFrame(fix)}          // and again once the slide text boxes have grown to fit (next frame)
 function drawLyrics(m){if(!taps){loadTaps();histReset()}nowKey="";const stemKey=S.stems.map(s=>s.file).join("|");if(!chosen||chosenKey!==stemKey){chosen=defaultStems();chosenKey=stemKey}   // the reference if there is one, else every stem
  const E=tapEntries();if(ptr>E.length)ptr=0;
  const counts={};Object.values(S.text.mapping).forEach(v=>{if(v)counts[v]=(counts[v]||0)+1});
  const order=[];S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!order.includes(b))order.push(b)});
  S.text.blocks.forEach(b=>{if(!order.includes(b))order.push(b)});
- const vbar=$("div",{class:"verbar"},$("div",{class:"seg"},...["1 Line","2 Line"].map(v=>$("button",{class:v===ver?"on":"",onclick:()=>{if(rec)return;ver=v;sel=null;draw()}},v))),
+ const vbar=$("div",{class:"verbar"},$("div",{class:"seg"},...["1 Line","2 Line"].map(v=>$("button",{class:v===ver?"on":"",onclick:()=>{if(rec||v===ver)return;keepSection(topSection(),()=>{ver=v;sel=null;draw()})}},v))),
   $("span",{class:"lbl",text:ver==="2 Line"?"2-line slides change with the 1-line slide that starts them unless you move one. Taps are recorded on 1 Line.":
    (S.text.source?"From "+S.text.source+(S.text.edited?" · edited":""):"")}),$("span",{style:"flex:1"}),
   ver==="2 Line"?$("button",{title:"Rebuild every 2-line slide by pairing the 1-line slides",onclick:()=>{if(!confirm("Replace all 2-line slides with pairs of the 1-line slides?"))return;
