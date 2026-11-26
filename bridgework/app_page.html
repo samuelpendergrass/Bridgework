@@ -144,6 +144,7 @@ tr.warnrow{background:#241F17}
 .pchips{display:flex;flex-wrap:wrap;gap:6px}
 .pchip{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12px;height:26px;padding:0 10px;border-radius:6px;border:1px solid #3A4352;background:#2A313C;color:var(--soft,#C9CED6);cursor:pointer;white-space:nowrap}
 .pchip:hover{border-color:#5B6B82}.pchip.on{border-color:#5B8FCB;background:#2E5A8A;color:#EAF4FF;font-weight:700}
+.pchip.svc span:first-child::before{content:"";display:inline-block;width:11px;height:11px;margin:0 5px -1px 0;background:currentColor;opacity:.8;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E") center/contain no-repeat}
 .pchip .pn{font-size:11px;font-weight:500;padding:0 5px;border-radius:4px;background:rgba(0,0,0,.25);color:inherit;opacity:.85}
 .pop .pempty{padding:14px;color:var(--dim);font-size:13px}
 .pop .pl{max-height:420px;overflow:auto;padding:6px 0}
@@ -413,7 +414,10 @@ async function pickLoadSvc(){if(SV.P||pickSvcBusy||!SV.plan||(!SV.st&&!/^local-/
 function pickChips(){const tops=(L.folders||[]).filter(f=>!f.path.includes("/"));
  const mine=tops.filter(isMine).sort((a,b)=>a.name.localeCompare(b.name)),other=tops.filter(f=>!isMine(f)).sort((a,b)=>a.name.localeCompare(b.name));
  const svc=pickSvcSongs(),chips=[];
- if(svc||pickSvcBusy)chips.push({id:"svc",label:"This service",count:svc?svc.size:null,title:SV.P&&SV.P.dates?"The songs in "+SV.P.dates:"The songs in the service open in Services",has:s=>!!svc&&svc.has(s.folder)});
+ // named by the service's short date, as in the Library's service panel ("Nov 30")
+ const sv=(SV.saved||[]).find(x=>x.plan_id===SV.plan),when=(SV.P&&SV.P.plan&&SV.P.plan.dates)||(sv&&sv.dates)||"";
+ if(svc||pickSvcBusy)chips.push({id:"svc",label:when||"This service",svc:true,count:svc?svc.size:null,
+  title:"The songs in the service open in the Service editor"+(SV.P&&SV.P.service_type?" ("+SV.P.service_type+(when?", "+when:"")+")":"")+", in service order",has:s=>!!svc&&svc.has(s.folder)});
  mine.forEach(f=>chips.push({id:"f:"+f.path,label:"★ "+f.name,mine:true,has:s=>inFold(s,f.path)}));
  other.forEach(f=>chips.push({id:"f:"+f.path,label:f.name,has:s=>inFold(s,f.path)}));
  if(L.songs.some(s=>!s.group))chips.push({id:"f:",label:"Unsorted",has:s=>!s.group});
@@ -1128,7 +1132,7 @@ function renderEdbar(){const b=document.getElementById("edbar");b.innerHTML="";
   const shown=cur.id==="svc"?svcOrder.map(f=>list.find(x=>x.folder===f)).filter(Boolean).filter(match):list.filter(cur.has).filter(match);
   const others=w&&!shown.length&&cur.id!=="all"?list.filter(match).length:0;
   const chipRow=h("div",{class:"pchips",role:"group","aria-label":"Show songs from"},...chips.map(c=>{const on=c===cur;
-   return h("button",{class:"pchip"+(on?" on":"")+(c.mine?" mine":""),"aria-pressed":on?"true":"false",title:c.title||"",onclick:()=>{pickF=c.id;renderEdbar()}},
+   return h("button",{class:"pchip"+(on?" on":"")+(c.mine?" mine":"")+(c.svc?" svc":""),"aria-pressed":on?"true":"false",title:c.title||"",onclick:()=>{pickF=c.id;renderEdbar()}},
     h("span",{text:c.label}),c.count!=null?h("span",{class:"pn",text:String(c.count)}):c.id==="svc"&&pickSvcBusy?h("span",{class:"pn",text:"…"}):"")}));
   const empty=cur.id==="svc"&&pickSvcBusy&&!pickSvcSongs()?"Reading the service…":shown.length?"":others?"":w?"No songs match “"+pickQ.trim()+"”.":cur.id==="svc"?"No songs in this service yet.":"No songs here.";
   b.append(h("div",{class:"pop",role:"dialog","aria-label":"Choose a song",onclick:e=>e.stopPropagation()},h("div",{class:"ph"},inp,chipRow),
