@@ -81,6 +81,11 @@ td.ck,th.ck{width:34px;padding-right:0}td.ck input,th.ck input{accent-color:var(
 .cmpsec{display:flex;flex-direction:column;gap:5px}
 .cmpitem{display:flex;align-items:center;gap:8px;font-size:13px}.cmpitem.same{opacity:.55}
 .cmptag{font-size:11px;color:var(--dim)}.cmptag.only{color:#9CC6F0}.cmptag.newer{color:#FFC56B}
+.pcflist{display:flex;flex-direction:column;gap:2px;max-height:50vh;overflow:auto}
+.pcflist .navb{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px 10px;border-radius:8px;border:0;background:transparent;color:var(--soft);cursor:pointer}
+.pcflist .navb:hover{background:#22262d}.pcflist .navb .n{margin-left:auto;color:var(--dim);font-size:12px}
+.sttype{font-size:11px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;padding-top:6px;padding-bottom:2px}
+.navb.dimrow{opacity:.65}.navb.mine .n{color:#FFC56B}
 .drophint{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1F2A36;border:1px solid var(--blue);color:#CFE6FF;border-radius:10px;padding:10px 16px;font-weight:600;z-index:60;pointer-events:none;box-shadow:0 6px 24px rgba(0,0,0,.45)}
 .dragimg{position:fixed;left:-300px;top:-300px;background:#1F2A36;border:1px solid var(--blue);color:#CFE6FF;border-radius:8px;padding:8px 12px;font-weight:600}
 .multibox{border:1px solid #2E4560;background:#1F2A36;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
@@ -517,9 +522,8 @@ function libraryView(){
    ondrop:e=>{e.preventDefault();const ids=dragIds,alt=e.altKey;dropOff();dragIds=null;if(ids&&path!==null)dropSongs(ids,path,alt)}},
    svg(ICON.folder,16),h("span",{text:label}),extra||"",h("span",{class:"n",text:n}));
  const tree=foldTree();
- const mkFolder=a=>nameDialog("New folder","","Create",async n=>{const r=await api("/api/library/folder",{parent:fold||"",name:n});fold=r.path;store("tb.app.fold",fold);libSig="";await loadLibrary(true)},fold?"Inside "+foldName(fold):"",a);
  const side=h("nav",{class:"side libside","aria-label":"Library folders"},
-  h("div",{class:"sbtop"},h("span",{class:"label",text:"Songs"}),h("button",{class:"iconbtn","aria-label":"New folder",title:fold?"New folder inside "+foldName(fold):"New folder",onclick:e=>mkFolder(e.currentTarget)},"+")),
+  h("div",{class:"sbtop"},h("span",{class:"label",text:"Songs"}),h("button",{class:"iconbtn","aria-label":"Add a folder from Planning Center",title:"Add a folder from Planning Center",onclick:e=>pcoFolderDialog(e.currentTarget)},"+")),
   folderRow("All songs",null,0,L.songs.length),
   ...tree.map(f=>folderRow(f.name,f.path,f.path.split("/").length,L.songs.filter(s=>inFold(s,f.path)).length)),
   tree.length||L.songs.some(s=>s.group==="")?folderRow("Unsorted","",1,L.songs.filter(s=>s.group==="").length):"",
@@ -570,14 +574,68 @@ function addService(e){svClose();SV.addOpen=true;SV.addAnchor=e&&e.currentTarget
 async function createService(st,plan,label){SV.adding=label||"the service";render();
  try{const r=await api("/api/service/create",{st,plan});await loadSaved();libSvc=r.folder;toast((r.created?"Added ":"Already saved: ")+r.name+".")}catch(e){toast(e.message,true)}
  SV.adding=null;SV.addOpen=false;render()}
-function svcSide(){const list=SV.saved||[],types=[...new Set(list.map(x=>x.service_type))];SV.svcClosed=SV.svcClosed||{};
+// Library folders are Planning Center folders: "+" lists them, and picking one makes it in the Library
+// (nested the same way) and links it, so we know what goes where. PCF caches the list for this page.
+let PCF=null;
+async function loadPcf(force){if(PCF&&!force&&!PCF.busy)return PCF;PCF={busy:true,list:PCF&&PCF.list,err:""};
+ try{const r=await api("/api/pc/folders");PCF={list:r.folders,primary:r.primary,err:""}}catch(e){PCF={list:null,err:e.message,signedOut:!!(e.data&&e.data.signed_out)}}return PCF}
+function pcoFolderDialog(anchor){const close=()=>{sc.remove();document.removeEventListener("keydown",k)};
+ const list=h("div",{class:"pcflist"},h("div",{class:"busyrow",role:"status"},h("span",{class:"spinr"}),h("span",{text:"Looking at Planning Center's folders…"})));
+ const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"pcf-h"},
+  h("h2",{id:"pcf-h",style:"font-size:15px;margin:0",text:"Add a folder from Planning Center"}),
+  h("div",{class:"dim",style:"font-size:13px",text:"Library folders are the Planning Center folders your songs belong to (Weekends, Students, a campus). Pick one to add it."}),list);
+ const sc=h("div",{class:"scrim anch",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);anchorBox(dlg,anchor,380);
+ function k(e){if(e.key==="Escape")close()}document.addEventListener("keydown",k);
+ loadPcf(true).then(P=>{if(P.err){list.replaceChildren(h("div",{class:"errbox",text:P.signedOut?"Planning Center isn't signed in on this Mac.":"Couldn't read Planning Center: "+P.err}),
+    P.signedOut?h("button",{class:"btn small",onclick:()=>{close();go("settings","profile")}},"Sign in"):"");return}
+  if(!P.list.length){list.replaceChildren(h("div",{class:"dim",text:"Planning Center has no folders yet."}));return}
+  list.replaceChildren(...P.list.map(f=>{const depth=f.path.split(" / ").length-1;
+   return h("button",{class:"navb",style:"padding-left:"+(8+depth*14)+"px",
+     onclick:async()=>{if(f.library!=null){close();libSvc=null;fold=f.library;store("tb.app.fold",fold);render();return}
+      try{const r=await api("/api/library/pco-folder",{id:f.id});PCF=null;close();libSvc=null;fold=r.path;store("tb.app.fold",fold);libSig="";await loadLibrary(true);toast("Added "+f.path+" to the Library.")}catch(e){toast(e.message,true)}}},
+    svg(ICON.folder,16),h("span",{text:f.name}),h("span",{class:"n",text:f.library!=null?"In Library":""}))}))})}
+// Settings > Profile: the Planning Center folders this person works in (primary folders). Saved on this Mac.
+function myFoldersBox(){const box=h("div",{style:"display:flex;flex-direction:column;gap:4px"});
+ const fill=P=>{if(P.err){box.replaceChildren(h("span",{class:"dim",text:P.signedOut?"Sign in to Planning Center to pick your folders.":"Couldn't read Planning Center: "+P.err}));return}
+  const mine=new Set(SET.primary_folders||[]);
+  box.replaceChildren(...(P.list||[]).map(f=>h("label",{class:"optrow",style:"padding-left:"+(f.path.split(" / ").length-1)*16+"px"},
+   h("input",{type:"checkbox",checked:mine.has(f.id),onchange:async e=>{e.target.checked?mine.add(f.id):mine.delete(f.id);
+    try{SET=await api("/api/app/settings",{primary_folders:[...mine]});SV.svcOpen={};render()}catch(x){toast(x.message,true)}}}),
+   h("span",{text:f.name}),f.library!=null?"":h("span",{class:"dim",style:"font-size:12px",text:"not in the Library yet"}))),
+   h("div",{class:"ro-note",text:"Your folders come first in the Services list, opened. Pick the ones you work in; you can have more than one."}))};
+ if(PCF&&PCF.list)fill(PCF);else{box.append(h("span",{class:"dim",text:"Looking at Planning Center…"}));loadPcf().then(P=>{fill(P)})}
+ return box}
+// The Library's Services list, grouped like Planning Center: folder > service type > plans. The person's
+// own folders (Settings > Profile) come first and open; the rest are folded. Plans not saved yet show dim;
+// clicking one adds it. Without Planning Center (not signed in, offline) the saved services are grouped by type.
+function svcGroups(){const list=SV.saved||[],types=SV.types||[],mine=new Set((SET&&SET.primary_folders)||[]);
+ const byType={};types.forEach(t=>{byType[t.id]=t});
+ const groups={};const g=(key,label,fid)=>groups[key]=groups[key]||{key,label,fid,mine:mine.has(fid),types:{}};
+ types.forEach(t=>{const G=g("f:"+(t.folder_id||""),t.folder||"Other services",t.folder_id||"");G.types[t.id]={id:t.id,name:t.name,rows:[]};
+  t.plans.slice(0,4).forEach(p=>{if(!list.some(x=>x.plan_id===p.id))G.types[t.id].rows.push({plan:p,st:t})})});
+ list.forEach(x=>{const t=byType[x.service_type_id];
+  const G=t?groups["f:"+(t.folder_id||"")]:g("t:"+x.service_type,types.length?"Other services":"",""),T=G.types[x.service_type_id||x.service_type]=G.types[x.service_type_id||x.service_type]||{id:x.service_type_id,name:x.service_type,rows:[]};T.rows.push({saved:x})});
+ const out=Object.values(groups).filter(G=>Object.values(G.types).some(T=>T.rows.length));
+ out.forEach(G=>Object.values(G.types).forEach(T=>T.rows.sort((a,b)=>{const d=r=>r.saved?r.saved.date:r.plan.sort_date.slice(0,10);return d(a)<d(b)?-1:1})));
+ return out.sort((a,b)=>(b.mine-a.mine)||(a.label.toLowerCase()<b.label.toLowerCase()?-1:1))}
+function svcSide(){if(SV.types==null&&!SV.fetching&&!SV.err&&SET&&SET.pc&&SET.pc.signed_in)setTimeout(loadPlans,0);
+ if(!SET&&!SV.setAsked){SV.setAsked=true;setTimeout(()=>loadSettings().then(render),0)}
  const out=[h("div",{class:"sbtop"},h("span",{class:"label",text:"Services"}),h("button",{class:"iconbtn","aria-label":"Add a service from Planning Center",title:"Add a service from Planning Center",onclick:addService},"+"))];
- if(!list.length)out.push(h("div",{class:"dim",style:"padding:4px 8px;font-size:12px",text:SV.saved==null?"Looking in the Services folder…":"None saved yet. Open one in the Service editor."}));
- types.forEach(t=>{const open=!SV.svcClosed[t];
-  out.push(h("button",{class:"navb",onclick:()=>{SV.svcClosed[t]=open;render()}},h("span",{class:"sico dim",text:open?"▾":"▸"}),h("span",{text:t||"Services"})));
-  if(open)list.filter(x=>x.service_type===t).forEach(x=>{const [tag,col]=SVC_TAG[x.built?"built":"saved"];
-   out.push(h("button",{class:"navb"+(libSvc===x.folder?" on":""),style:"padding-left:22px",title:(x.title?x.title+" · ":"")+tag,onclick:()=>{libSvc=x.folder;render()}},
-    h("span",{class:"sico",style:"color:"+col,text:"●"}),h("span",{class:"sname",text:x.dates}),h("span",{class:"stag",style:"color:"+col,text:tag})))})});
+ const groups=svcGroups();SV.svcOpen=SV.svcOpen||{};
+ if(!groups.length)out.push(h("div",{class:"dim",style:"padding:4px 8px;font-size:12px",text:SV.saved==null||SV.fetching?"Looking for services…":"None yet. Add one with +."}));
+ const anyMine=groups.some(G=>G.mine);
+ groups.forEach((G,i)=>{const multi=groups.length>1&&G.label;const open=SV.svcOpen[G.key]!=null?SV.svcOpen[G.key]:(G.mine||!anyMine&&groups.length===1);
+  if(multi||!open)out.push(h("button",{class:"navb"+(G.mine?" mine":""),onclick:()=>{SV.svcOpen[G.key]=!open;render()}},h("span",{class:"sico dim",text:open?"▾":"▸"}),svg(ICON.folder,15),h("span",{text:G.label||"Services"}),
+   G.mine?h("span",{class:"n",title:"One of your folders (Settings > Profile)",text:"★"}):""));
+  if(!open)return;
+  Object.values(G.types).filter(T=>T.rows.length).forEach(T=>{
+   out.push(h("div",{class:"sttype",style:"padding-left:"+(multi?26:10)+"px",text:T.name||"Services"}));
+   T.rows.forEach(r=>{const pad="padding-left:"+(multi?30:14)+"px";
+    if(r.saved){const x=r.saved,[tag,col]=SVC_TAG[x.built?"built":"saved"];
+     out.push(h("button",{class:"navb"+(libSvc===x.folder?" on":""),style:pad,title:(x.title?x.title+" · ":"")+tag,onclick:()=>{libSvc=x.folder;render()}},
+      h("span",{class:"sico",style:"color:"+col,text:"●"}),h("span",{class:"sname",text:x.dates}),h("span",{class:"stag",style:"color:"+col,text:tag})))}
+    else out.push(h("button",{class:"navb dimrow",style:pad,title:(r.plan.title?r.plan.title+" · ":"")+"In Planning Center, not added yet. Click to add it.",onclick:()=>createService(r.st.id,r.plan.id,r.st.name+" "+r.plan.dates)},
+      h("span",{class:"sico dim",text:"○"}),h("span",{class:"sname",text:r.plan.dates}),h("span",{class:"stag dim",text:"Add"})))})})});
  return h("div",{style:"display:flex;flex-direction:column;gap:2px"},...out)}
 // the Library's service timeline: every plan item in order, each song or countdown with what it still needs
 let SVT={key:"",data:null,err:"",busy:false};
@@ -1839,6 +1897,7 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("label",{for:"person",class:"dim"},"Your name"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},who),
    h("span",{class:"dim"},"This Mac"),h("span",{text:SET.mac_name}),
    h("span",{class:"dim"},"Planning Center"),pcRow,
+   h("span",{class:"dim"},"My folders"),myFoldersBox(),
    P.registered?h("div",{class:"full ro-note",text:"Sign in with your own Planning Center account: Bridgework sees what you can see in Services, read only. Your sign-in stays in this Mac's Keychain; sign out before someone else uses this Mac."})
     :h("div",{class:"full ro-note"},"Signing in with your own Planning Center account needs your church's Planning Center app set up once. See ",h("a",{href:"#settings/pc"},"Planning Center"),"."),
    h("div",{class:"full ro-note",text:"Your name is shown to others while you have a song open, so they know who to ask. A song open on another Mac is read only here; use Ask to edit."}))))}

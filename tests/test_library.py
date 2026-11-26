@@ -220,3 +220,25 @@ def test_lyrics_cant_come_from_a_download_with_other_sections(lib3, monkeypatch)
     assert cmp["same_sections"] is False
     assert [r["cant"] != "" for r in cmp["b"]["items"] if r["key"] == "lyrics"] == [True]
     assert libids.suggested(cmp["b"], cmp["a"]) == []
+
+
+def test_planning_center_folders_become_library_folders(tmp_path):
+    lib = tmp_path / "Tracks" / "Library"
+    lib.mkdir(parents=True)
+    f = libids.pco_folder(lib, [], "c1", ["North Campus", "Students"], ["n1", "c1"])
+    assert f == (lib / "North Campus" / "Students").resolve()
+    assert libids.folder_pco(lib / "North Campus") == "n1" and libids.folder_pco(f) == "c1"
+    # renamed in Finder: still found by its Planning Center id, not made again
+    (lib / "North Campus").rename(lib / "North")
+    folders = app._walk(lib)[1]
+    again = libids.pco_folder(lib, folders, "c1", ["North Campus", "Students"], ["n1", "c1"])
+    assert again == (lib / "North" / "Students").resolve() and not (lib / "North Campus").exists()
+    # an existing unlinked folder with the same name is linked, not duplicated
+    (lib / "Weekends").mkdir()
+    w = libids.pco_folder(lib, app._walk(lib)[1], "w1", ["Weekends"], ["w1"])
+    assert w == (lib / "Weekends").resolve() and libids.folder_pco(w) == "w1"
+    # a folder of that name linked to another Planning Center folder is refused
+    with pytest.raises(ValueError):
+        libids.pco_folder(lib, [], "w2", ["Weekends"], ["w2"])
+    payload = app.library_payload(tmp_path / "Tracks")
+    assert {x["path"]: x["pco"] for x in payload["folders"]} == {"North": "n1", "North/Students": "c1", "Weekends": "w1"}
