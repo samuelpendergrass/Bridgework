@@ -689,7 +689,7 @@ function myFoldersBox(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(vie
  return h("div",{style:"display:flex;flex-direction:column;gap:8px"},
   h("div",{class:"secchips"},...fs.map(f=>{const on=mine.has(f.pco);
    return h("button",{class:"secchip loopchip"+(on?" on":""),"aria-pressed":on?"true":"false",onclick:async()=>{on?mine.delete(f.pco):mine.add(f.pco);
-     try{const r=await api("/api/app/settings",{primary_folders:[...mine]});SET.primary_folders=r.primary_folders;SV.svcOpen={};render();toast(on?"Removed "+f.name+" from your folders.":"Added "+f.name+" to your folders.")}catch(x){toast(x.message,true)}}},
+     try{const r=await api("/api/app/settings",{primary_folders:[...mine]});SET.primary_folders=r.primary_folders;SV.svcOpen={};pickF="svc";render();toast(on?"Removed "+f.name+" from your folders.":"Added "+f.name+" to your folders.")}catch(x){toast(x.message,true)}}},
     on?"★ "+f.name:f.name)})),note)}
 // Settings > Library > Folders: the Planning Center folders added to the Library, and whether new plans
 // in each become services by themselves (recurring services) or are added by hand (one-off events).
