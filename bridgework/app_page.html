@@ -246,7 +246,13 @@ button.cell:hover{filter:brightness(1.15)}
 .svtl-sub{font-size:12px;color:var(--dim);margin-top:2px}
 .svtl-state{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:460px}
 .svtl-ok{display:inline-flex;align-items:center;gap:4px;color:#7FD18B;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:#1E3324;border:1px solid #2F5A3A}
-.svtl-miss{color:#F5D59E;font-size:12px;padding:3px 9px;border-radius:999px;background:#2B2416;border:1px solid #5C4518;cursor:help}
+.svtl-miss{color:#F5D59E;font:inherit;font-size:12px;padding:3px 9px;border-radius:999px;background:#2B2416;border:1px solid #5C4518;cursor:pointer}
+.svtl-miss:hover{background:#3A2F18;border-color:#8A6A24;text-decoration:underline}
+.bcard .bnums{display:grid;grid-template-columns:1fr 1px 1fr;gap:16px;align-items:end;margin-top:8px}
+.bcard .bnums .rule{align-self:stretch;background:var(--line)}
+.bcard .bnum{font-size:24px;font-weight:600;line-height:1}
+.bcard .blbl{font-size:11px;color:var(--dim);margin-top:4px}
+.bcard .bpill{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
 .cell.stems{background:#2A313C;background-image:repeating-linear-gradient(90deg,#3A4352 0 2px,#2A313C 2px 5px);color:var(--soft)}
 .cell.sel{outline:2px solid #fff;outline-offset:-2px}
 .cell.tcell{background:#1A1D22;justify-content:center;color:var(--faint)}
@@ -563,6 +569,13 @@ async function loadSvcTimeline(x,key){SVT={key,data:SVT.key===key?SVT.data:null,
 async function svtlEdit(x,d,fn){const st=JSON.parse(JSON.stringify(d.state||{}));fn(st);
  try{const r=await api("/api/service/state",{folder:d.folder,state:st,rev:d.state_rev});d.state=r.state;d.state_rev=r.state_rev;render();SVT.key="";render()}
  catch(e){toast(e.message,true)}}
+// a tag's shortcut: where its problem is fixed (item_checks' "fix")
+const SONGTAB={stems:"Song editor > Stem Mix",lyrics:"Song editor > Lyrics",reference:"Song editor > Reference",arrange:"Song editor > Arrangements",custom:"Song editor > Custom tracks"};
+function fixWhere(fix){const [k,v]=fix.split(":");return k==="song"?SONGTAB[v]||"Song editor":k==="settings"?"Settings > "+((SECTIONS.find(x=>x[0]===v)||[])[1]||v):"this item in the Service editor"}
+function goFix(x,r,fix){const [k,v]=fix.split(":");
+ if(k==="song"&&r.folder&&song(r.folder))return openEditor(r.folder,v,v==="arrange"&&r.arrangement&&!isWhole(r.arrangement)?r.arrangement:undefined);
+ if(k==="settings")return go("settings",v);
+ SV.selAfterLoad=String(r.id);openService(x.service_type_id,x.plan_id)}
 const ITEM_KIND={countdown:"Countdown",video:"Video",song:"Song",other:"Item",header:""};
 function svcTimeline(x){const key=x.folder+"|"+(x.saved_at||"")+"|"+(x.built||"")+"|"+((L&&L.songs.map(s=>s.folder+(s.files.online||0)).join())||"");
  if(SVT.key!==key&&!SVT.busy)setTimeout(()=>loadSvcTimeline(x,key),0);
@@ -606,7 +619,8 @@ function svcTimeline(x){const key=x.folder+"|"+(x.saved_at||"")+"|"+(x.built||""
    pcCell,abCell,
    h("div",{class:"svtl-main"},h("div",{class:"svtl-title",text:r.title}),sub?h("div",{class:"svtl-sub",text:sub}):""),
    extra?h("div",{class:"svtl-modes"},extra):"",
-   h("div",{class:"svtl-state"},!judged?"":checks.length?[...new Set(checks.map(c=>c.what))].map(w=>{const cs=checks.filter(c=>c.what===w);return h("span",{class:"svtl-miss",title:cs.map(c=>c.note).join("\n"),text:w+(cs.length>1?" ×"+cs.length:"")})}):h("span",{class:"svtl-ok",title:r.song?"In the library, on this Mac, with lyrics, timing, a reference and a mix":"Every video track has its file"},svg('<path d="M5 12l5 5L20 7"/>',14),"Ready"))))}
+   h("div",{class:"svtl-state"},!judged?"":checks.length?[...new Set(checks.map(c=>c.what))].map(w=>{const cs=checks.filter(c=>c.what===w),fix=cs[0].fix||"service";
+    return h("button",{class:"svtl-miss",title:cs.map(c=>c.note).join("\n")+"\n\nClick to fix it: "+fixWhere(fix),onclick:e=>{e.stopPropagation();goFix(x,r,fix)},ondblclick:e=>e.stopPropagation(),text:w+(cs.length>1?" ×"+cs.length:"")})}):h("span",{class:"svtl-ok",title:r.song?"In the library, on this Mac, with lyrics, timing, a reference and a mix":"Every video track has its file"},svg('<path d="M5 12l5 5L20 7"/>',14),"Ready"))))}
  if(d.left_out&&d.left_out.length)body.append(h("div",{class:"dim",style:"font-size:12px;padding-top:8px",text:"Left out of this service: "+d.left_out.map(x=>x.title).join(", ")}));
  return card}
 let svcMore=false;     // the ⋯ menu on a service's summary (Reset, Delete)
@@ -637,13 +651,14 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
       onclick:async()=>{svcMore=false;render();if(!confirm("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more."))return;
      try{await api("/api/service/delete",{folder:x.folder});libSvc=null;toast("Deleted “"+x.dates+"”. Its folder is in Services/_Deleted.");await loadSaved();render()}catch(e){toast(e.message,true)}}},h("strong",{text:"Delete service…"}),h("span",{class:"dim",text:"Moves its folder to Services/_Deleted"}))):"")),
   h("div",{style:"display:flex;gap:12px;flex-wrap:wrap"},stat("Songs",String(x.songs),"","flex:0 0 auto;min-width:96px"),(()=>{const d=SVT.data&&SVT.data.folder===x.folder?SVT.data:null,b=d&&d.preview&&d.preview.bumper;
-   return h("div",{class:"card",style:"flex:1.6;min-width:240px",title:d?bumperTip(b):"Reading the plan…"},h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:"Bumper time"}),
-    h("div",{style:"display:flex;gap:18px;align-items:flex-end;margin-top:4px"},
-     h("div",{},h("div",{class:"dim",style:"font-size:11px",text:"Ableton"}),
-      h("span",{class:"big mono "+bumperJudge(b).cls,style:"font-size:20px;font-weight:600",text:b?mmss(b.at):d?"–:––":"…"})),
-     b&&!(b.pc_missing||[]).length?h("div",{},h("div",{class:"dim",style:"font-size:11px",text:"PCO"}),
-      h("span",{class:"big mono",style:"font-size:20px;font-weight:600;color:var(--text)",text:mmss(b.pc_at)})):""),
-    b?h("div",{class:bumperJudge(b).cls,style:"font-size:12px;font-weight:600;margin-top:4px",text:bumperJudge(b).label}):""))})(),
+   const J=bumperJudge(b),pcOk=b&&!(b.pc_missing||[]).length;
+   return h("div",{class:"card bcard",style:"flex:1.6;min-width:240px",title:d?bumperTip(b):"Reading the plan…"},h("div",{class:"cardbody"},
+    h("div",{class:"optrow",style:"justify-content:space-between;gap:8px"},h("span",{class:"dim",style:"font-size:12px",text:"Bumper time"}),
+     b?h("span",{class:"bpill "+J.cls,text:J.label}):""),
+    h("div",{class:"bnums"},
+     h("div",{},h("div",{class:"bnum mono "+J.cls,text:b?mmss(b.at):d?"–:––":"…"}),h("div",{class:"blbl",text:"Ableton"})),
+     h("div",{class:"rule"}),
+     h("div",{},h("div",{class:"bnum mono",style:"color:var(--text)",text:pcOk?mmss(b.pc_at):"–:––"}),h("div",{class:"blbl",text:"PCO"})))))})(),
    stat("Last saved",x.saved_at?when(x.saved_at)+(x.saved_by?" · "+x.saved_by:""):"Not edited yet"),stat("Live set",x.built?"Built "+when(x.built):"Not built yet",x.built?"green":"amber")),
   svcTimeline(x),
   h("section",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"History"})),
@@ -825,7 +840,8 @@ async function loadSaved(){if(SV.savedBusy)return;SV.savedBusy=true;
  if(view==="library"||view==="services")render()}
 // a saved service opens from the Drive; Planning Center is only asked for a plan that hasn't been saved yet
 async function loadPlan(){if(!SV.plan||(!SV.st&&!/^local-/.test(SV.plan)))return;store("tb.app.st",SV.st);store("tb.app.plan",SV.plan);SV.loading=true;SV.P=null;SV.sel=null;SV.closed=ALLFOLDED();render();
- try{SV.P=await api(planUrl());SV.err=""}catch(e){SV.err=e.message}SV.loading=false;render();
+ try{SV.P=await api(planUrl());SV.err=""}catch(e){SV.err=e.message}SV.loading=false;
+ if(SV.selAfterLoad&&SV.P){const k=SV.P.items.findIndex(y=>String(y.id)===SV.selAfterLoad);if(k>=0)SV.sel="r"+k}SV.selAfterLoad=null;render();
  if(SV.reviewAfterLoad){SV.reviewAfterLoad=false;if(SV.P)refreshLive()}}
 // read Planning Center again, keeping the page as it is
 async function refreshLive(){if(!SV.plan||SV.refreshing)return;SV.refreshing=true;render();

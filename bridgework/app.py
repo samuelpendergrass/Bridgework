@@ -355,7 +355,9 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
     lyrics and their timing, a reference, a mix, and an arrangement that matches Planning Center.
     The countdown: a file for each video track and where its clock reads zero."""
     out = []
-    add = lambda what, note: out.append({"what": what, "note": note})
+    # fix: where it's fixed, for the Library's shortcut: "service" (this item in the Service editor),
+    # "song:<tab>" (the Song editor on that tab) or "settings:<section>"
+    add = lambda what, note, fix="service": out.append({"what": what, "note": note, "fix": fix})
     if it.is_song:
         if folder is None:
             add("song", row.get("error") or "Not in the library")
@@ -364,16 +366,16 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
         if row.get("made"):
             pass                                   # no MultiTracks: Bridgework makes the click and guide
         elif not files.get("stems"):
-            add("stems", "No stems in its MultiTracks folder")
+            add("stems", "No stems in its MultiTracks folder", "song:stems")
         elif files.get("online"):
-            add("stems", f"{files['online']} files are online only; download them to this Mac")
+            add("stems", f"{files['online']} files are online only; download them to this Mac", "song:stems")
         if not row.get("lyrics"):
-            add("lyrics", "No lyrics yet")
+            add("lyrics", "No lyrics yet", "song:lyrics")
         elif not row.get("timed"):
-            add("lyric timing", "Lyrics aren't tapped, so no lyric cues")
+            add("lyric timing", "Lyrics aren't tapped, so no lyric cues", "song:lyrics")
         ref = si.load_settings(folder).get("reference") or {}
         if not ref.get("file"):
-            add("reference", "No reference recording chosen")
+            add("reference", "No reference recording chosen", "song:reference")
         mix = ((state.get("songs") or {}).get(str(it.id)) or {}).get("mix")
         # every song should play with a mix: this service's pick, else the song's default
         mixes, default = row.get("mixes") or [], row.get("default_mix")
@@ -382,7 +384,7 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
         elif mix == "" and mixes:
             add("mix", "This service plays it with no mix")
         elif not mixes:
-            add("mix", "The song has no mixes yet. Make one in the Song editor > Stems & routing")
+            add("mix", "The song has no mixes yet. Make one in the Song editor > Stems & routing", "song:stems")
         elif mix and not default:
             add("mix", f"The mix {mix!r} this service picked is gone and the song has no default mix")
         elif not mix and not default:
@@ -394,24 +396,25 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
                 from . import arrange
                 arrange.place(si.read_multitracks(folder), eff.sequence)
             except arrange.SectionNotFound as e:
-                add("arrangement", f"Planning Center's order doesn't fit the song: {e}")
+                add("arrangement", f"Planning Center's order doesn't fit the song: {e}", "song:arrange")
             except Exception:
                 pass
         elif pc_arr and not chosen and not row.get("saved_arrangement") and it.sequence == []:
             add("arrangement", f"Planning Center's arrangement {pc_arr!r} has no section order and no match in the library; "
-                               "the song plays as downloaded")
+                               "the song plays as downloaded", "song:arrange")
         return out
     if row.get("countdown"):
         vids = getattr(pplan, "videos", None) or []
         if not vids:
-            add("video", "No video tracks in Settings > Production tracks")
+            add("video", "No video tracks in Settings > Production tracks", "settings:production")
         for v in vids:
             if not v.get("file"):
-                add("video", f"{v['name']}: no file chosen")
+                add("video", f"{v['name']}: no file chosen", "settings:production")
             elif not (Path(pplan.config) / production.VIDEOS / v["file"]).is_file():
-                add("video", f"{v['name']}: {v['file']} isn't in Config/{production.VIDEOS}")
+                add("video", f"{v['name']}: {v['file']} isn't in Config/{production.VIDEOS}", "settings:production")
         if vids and not any(v.get("length") for v in vids) and not (it.length or 0):
-            add("zero point", "No \"Ends at\" on the video and no length in Planning Center; it ends with its file")
+            add("zero point", "No \"Ends at\" on the video and no length in Planning Center; it ends with its file",
+                "settings:production")
     return out
 
 
