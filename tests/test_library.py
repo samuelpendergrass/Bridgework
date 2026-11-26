@@ -383,3 +383,25 @@ def test_compare_arrangements_with_shortened_sections(lib3):
     shutil.copytree(a, c)
     cmp = libids.compare_many(lib, [a, c])
     assert [r["uses"] for r in cmp["songs"][0]["items"] if r["kind"] == "arrangement"] == [["Intro", "Verse 1", "Chorus"]]
+
+
+def test_a_lock_this_mac_left_before_a_restart_is_free(tmp_path, monkeypatch):
+    from bridgework import shared
+    monkeypatch.setattr(shared, "_MAC_ID", "mymac")
+    monkeypatch.setattr(shared, "_MAC", "Booth Mac")
+    monkeypatch.setattr(shared, "whoami", lambda person="": {"person": "Sam", "mac": "Booth Mac", "mac_id": "mymac"})
+    locks = shared.Locks(tmp_path)
+    now = time.time()
+    def put(**kw):
+        shared.write_json(tmp_path / shared.LOCK_FILE, dict({"session": "old", "app": "earlierrun", "beat": now, "since": now}, **kw))
+    put(mac_id="mymac")                                        # this Mac, before Bridgework restarted
+    assert locks.current() is None and locks.other_app() is None
+    assert locks.acquire("new")["ok"]
+    put(mac_id="othermac", person="Sam", mac="Booth Mac")      # Sam on another Mac (same name): still busy
+    assert locks.other_app() is not None and not locks.acquire("new")["ok"]
+    put(person="Sam", mac="Booth Mac")                         # written before Macs had an id: name and person
+    assert locks.current() is None
+    put(person="Jess", mac="Booth Mac")
+    assert locks.current() is not None
+    put(mac_id="mymac", app=shared.APP_ID)                     # this run's own other window: still a lock
+    assert locks.current() is not None

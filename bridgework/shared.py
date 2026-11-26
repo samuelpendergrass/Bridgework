@@ -160,7 +160,39 @@ def whoami(person: str = "") -> dict:
             person = str(load_config().get("person") or "").strip()
         except Exception:
             person = ""
-    return {"person": person or getpass.getuser(), "mac": _MAC}
+    return {"person": person or getpass.getuser(), "mac": _MAC, "mac_id": mac_id()}
+
+
+_MAC_ID = None
+
+
+def mac_id() -> str:
+    """This Mac's own id, made once and kept in its app.json (not on the shared drive). Computer
+    names can repeat ("MacBook Pro"), so locks go by this."""
+    global _MAC_ID
+    if _MAC_ID is None:
+        try:
+            from .app import load_config, save_config
+            cfg = load_config()
+            if not cfg.get("mac_id"):
+                cfg["mac_id"] = uuid.uuid4().hex[:12]
+                save_config(cfg)
+            _MAC_ID = str(cfg["mac_id"])
+        except Exception:                   # no config to keep it in: good for this run only
+            _MAC_ID = "run-" + APP_ID
+    return _MAC_ID
+
+
+def from_earlier_run(lock: Optional[dict]) -> bool:
+    """A lock this Mac left from before Bridgework was last restarted. Only one Bridgework runs on
+    a Mac at a time, so it's nobody else's: it counts as let go. Locks written before Macs had an
+    id go by the Mac's name and the person."""
+    if not lock or lock.get("app") == APP_ID:
+        return False
+    if lock.get("mac_id"):
+        return lock["mac_id"] == mac_id()
+    me = whoami()
+    return lock.get("mac") == me["mac"] and lock.get("person") == me["person"]
 
 
 # ---- editing locks ---------------------------------------------------------------------
@@ -174,7 +206,7 @@ def _read(p: Path) -> Optional[dict]:
 
 
 def is_live(lock: Optional[dict], now: float = None) -> bool:
-    return bool(lock) and (now or time.time()) - float(lock.get("beat") or 0) < STALE
+    return bool(lock) and (now or time.time()) - float(lock.get("beat") or 0) < STALE and not from_earlier_run(lock)
 
 
 def holder(lock: dict) -> str:
