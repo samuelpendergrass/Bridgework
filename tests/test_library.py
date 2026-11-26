@@ -372,3 +372,14 @@ def test_keep_one_without_loaning_it_everywhere(lib3):
                        ["Students", "Kids", "Weekends"])            # Young Adults left out, Kids added; its own folder ignored
     s = _by_title(app.library_payload(root))["Center"]
     assert s["group"] == "Weekends" and s["borrowed"] == ["Kids", "Students"]
+
+
+def test_compare_arrangements_with_shortened_sections(lib3):
+    root, lib, a, b = lib3
+    app.library_payload(root)
+    _settings(a, arrangements=[{"name": "Short", "sequence": ["Intro", {"name": "Verse 1", "bars": 8}, {"name": "Chorus", "audio": 3}],
+                                "locked": False}])
+    c = lib / "Students" / a.name
+    shutil.copytree(a, c)
+    cmp = libids.compare_many(lib, [a, c])
+    assert [r["uses"] for r in cmp["songs"][0]["items"] if r["kind"] == "arrangement"] == [["Intro", "Verse 1", "Chorus"]]

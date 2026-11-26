@@ -448,6 +448,11 @@ def _sig(value) -> str:
     return hashlib.sha1(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
 
+def _section_name(entry) -> str:
+    """An arrangement's entry is a section name, or a block chosen by hand ({"name", "bars", "audio", ...})."""
+    return str(entry.get("name") or "") if isinstance(entry, dict) else str(entry or "")
+
+
 def compare_many(library: Path, folders: List[Path]) -> dict:
     """Every copy of a song, item by item, so the person can pick one to keep and bring items
     over from the others. Each item has a signature (same signature = the same content) and
@@ -465,7 +470,7 @@ def compare_many(library: Path, folders: List[Path]) -> dict:
             row = {k2: v for k2, v in it.items() if k2 != "value"}
             row.update(key=k, sig=_sig(it["value"]))
             if it["kind"] == "arrangement":
-                row["uses"] = list(dict.fromkeys(it["value"]))
+                row["uses"] = list(dict.fromkeys(_section_name(x) for x in it["value"] if _section_name(x)))
             items.append(row)
         order = {"arrangement": 0, "lyrics": 1, "reference": 2, "mix": 3, "custom": 4}
         items.sort(key=lambda r: (order[r["kind"]], r["name"].lower()))
