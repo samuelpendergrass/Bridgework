@@ -225,20 +225,56 @@ def test_lyrics_cant_come_from_a_download_with_other_sections(lib3, monkeypatch)
 def test_planning_center_folders_become_library_folders(tmp_path):
     lib = tmp_path / "Tracks" / "Library"
     lib.mkdir(parents=True)
-    f = libids.pco_folder(lib, [], "c1", ["North Campus", "Students"], ["n1", "c1"])
-    assert f == (lib / "North Campus" / "Students").resolve()
-    assert libids.folder_pco(lib / "North Campus") == "n1" and libids.folder_pco(f) == "c1"
+    f = libids.pco_folder(lib, [], "c1", "Students", ["North Campus"])
+    assert f == (lib / "Students").resolve() and libids.folder_pco(f) == "c1"
+    assert not (lib / "North Campus").exists()                                 # no parent folders
+    n = libids.pco_folder(lib, app._walk(lib)[1], "n1", "North Campus", [])     # added on its own: separate
+    assert n == (lib / "North Campus").resolve()
+    s2 = libids.pco_folder(lib, app._walk(lib)[1], "c2", "Students", ["South Campus", "Campuses"])
+    assert s2 == (lib / "Students (South Campus)").resolve()                    # name taken: parent in brackets
     # renamed in Finder: still found by its Planning Center id, not made again
-    (lib / "North Campus").rename(lib / "North")
-    folders = app._walk(lib)[1]
-    again = libids.pco_folder(lib, folders, "c1", ["North Campus", "Students"], ["n1", "c1"])
-    assert again == (lib / "North" / "Students").resolve() and not (lib / "North Campus").exists()
+    (lib / "Students").rename(lib / "North Students")
+    again = libids.pco_folder(lib, app._walk(lib)[1], "c1", "Students", ["North Campus"])
+    assert again == (lib / "North Students").resolve() and not (lib / "Students").exists()
     # an existing unlinked folder with the same name is linked, not duplicated
     (lib / "Weekends").mkdir()
-    w = libids.pco_folder(lib, app._walk(lib)[1], "w1", ["Weekends"], ["w1"])
+    w = libids.pco_folder(lib, app._walk(lib)[1], "w1", "Weekends", [])
     assert w == (lib / "Weekends").resolve() and libids.folder_pco(w) == "w1"
-    # a folder of that name linked to another Planning Center folder is refused
-    with pytest.raises(ValueError):
-        libids.pco_folder(lib, [], "w2", ["Weekends"], ["w2"])
     payload = app.library_payload(tmp_path / "Tracks")
-    assert {x["path"]: x["pco"] for x in payload["folders"]} == {"North": "n1", "North/Students": "c1", "Weekends": "w1"}
+    assert {x["path"]: x["pco"] for x in payload["folders"]} == \
+        {"North Campus": "n1", "North Students": "c1", "Students (South Campus)": "c2", "Weekends": "w1"}
+    assert all(x["auto"] is False and x["weeks"] == 4 for x in payload["folders"])
+
+
+def test_auto_add_plans_in_folders_set_to_add_them(tmp_path, monkeypatch):
+    from bridgework import planning_center as pc
+    root = tmp_path / "Tracks"
+    lib = root / "Library"
+    lib.mkdir(parents=True)
+    wk = libids.pco_folder(lib, [], "w", "Weekends", [])
+    libids.pco_folder(lib, app._walk(lib)[1], "e", "Events", [])
+    libids.set_folder_auto(wk, True)
+    monkeypatch.setattr(pc, "Client", lambda *a, **k: None)
+    monkeypatch.setattr(pc, "folders", lambda c: [pc.Folder("w", "Weekends"), pc.Folder("wn", "North", "w"), pc.Folder("e", "Events")])
+    monkeypatch.setattr(pc, "service_types", lambda c: [pc.ServiceType("1", "Weekend", "wn"), pc.ServiceType("2", "Night of Worship", "e")])
+    today = time.strftime("%Y-%m-%d")
+    far = time.strftime("%Y-%m-%d", time.localtime(time.time() + 60 * 86400))
+    monkeypatch.setattr(pc, "plans", lambda c, st, when="future": [pc.Plan(st + "a", st, "", "", today + "T09:00:00Z"),
+                                                                 pc.Plan(st + "b", st, "", "", far + "T09:00:00Z")])
+    made = []
+    monkeypatch.setattr(app, "create_service", lambda r, st, plan: made.append((st, plan)) or {"created": True, "name": plan})
+    monkeypatch.setattr(app, "known_plan_ids", lambda r: {"1x"})
+    assert app.auto_add_services(root)["added"] == ["1a Weekend"]               # in a subfolder of Weekends; not the far one
+    assert made == [("1", "1a")]                                                 # Events isn't set to add plans
+    libids.set_folder_auto(wk, weeks=10)                                         # this folder looks 10 weeks ahead
+    made.clear()
+    assert app.auto_add_services(root)["added"] == ["1a Weekend", "1b Weekend"]
+
+
+def test_plans_added_before_are_known_even_when_deleted(tmp_path):
+    import json
+    root = tmp_path / "Tracks"
+    for d, pid in (("Services/Weekend/2026-12-06 Weekend", "p1"), ("Services/_Deleted/Weekend/2026-12-13 Weekend", "p2")):
+        (root / d).mkdir(parents=True)
+        (root / d / "service.json").write_text(json.dumps({"plan": {"id": pid}}))
+    assert app.known_plan_ids(root) == {"p1", "p2"}

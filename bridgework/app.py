@@ -579,7 +579,7 @@ def library_payload(root: Path) -> dict:
     ids = {v: k for k, v in fmap.items()}
     return {"root": str(root), "library": str(lib), "songs": entries,
             "folders": [{"path": rel_id(lib, d), "name": d.name, "id": ids.get(rel_id(lib, d), ""),
-                         "pco": libids.folder_pco(d)} for d in folders],
+                         "pco": libids.folder_pco(d), **libids.folder_settings(d)} for d in folders],
             "duplicates": libids.duplicates(lib, songs, lambda f: folder_parts(f.name))}
 
 
@@ -951,6 +951,65 @@ def create_service(root: Path, st: str, plan: str) -> dict:
                                                     saved_at=time.strftime("%Y-%m-%dT%H:%M:%S"), saved_by=who["person"]))
     paths.log(folder, "added from Planning Center")
     return {"created": True, "folder": folder.relative_to(root / "Services").as_posix(), "name": name}
+
+
+def folder_chain(fid: str, parent_of: dict) -> list:
+    """A Planning Center folder and its parents, nearest first."""
+    out = []
+    while fid and fid not in out:
+        out.append(fid)
+        fid = parent_of.get(fid, "")
+    return out
+
+
+def known_plan_ids(root: Path) -> set:
+    """Every plan that was ever added as a service, deleted ones included (Services/_Deleted)."""
+    base, out = paths.services_dir(root), set()
+    dirs = [base, base / paths.DELETED]
+    for top in dirs:
+        for type_dir in (sorted(top.iterdir()) if top.is_dir() else []):
+            if not type_dir.is_dir() or type_dir.name in (paths.OLD, paths.DELETED) or type_dir.name.startswith("."):
+                continue
+            for d in type_dir.iterdir():
+                try:
+                    pid = (json.loads((d / "service.json").read_text(encoding="utf-8")).get("plan") or {}).get("id")
+                except (OSError, ValueError, AttributeError):
+                    continue
+                if pid:
+                    out.add(str(pid))
+    return out
+
+
+def auto_add_services(root: Path) -> dict:
+    """Plans coming up in Library folders set to "Add new plans automatically" become services
+    (as many weeks ahead as the folder says, 4 to start with). A service type belongs to the nearest Library folder above it in Planning
+    Center. A plan added before (and deleted since) isn't added again."""
+    lib = root / "Library"
+    linked = {}
+    for d in _walk(lib)[1]:
+        pid = libids.folder_pco(d)
+        if pid:
+            fs = libids.folder_settings(d)
+            linked[pid] = (d, fs["auto"], fs["weeks"])
+    if not any(v[1] for v in linked.values()):
+        return {"added": []}
+    client = pc.Client()
+    parent_of = {f.id: f.parent_id for f in pc.folders(client)}
+    known, added = known_plan_ids(root), []
+    for st in pc.service_types(client):
+        owner = next((linked[i] for i in folder_chain(st.folder_id, parent_of) if i in linked), None)
+        if not owner or not owner[1]:
+            continue
+        soon = time.strftime("%Y-%m-%d", time.localtime(time.time() + owner[2] * 7 * 86400))
+        for p in pc.plans(client, st.id, "future"):
+            if str(p.id) in known or (p.sort_date or "")[:10] > soon:
+                continue
+            r = create_service(root, st.id, p.id)
+            known.add(str(p.id))
+            if r.get("created"):
+                added.append(r["name"] + " " + st.name)
+                applog.log.info("Added %s %s by itself (%s is set to add new plans)", st.name, r["name"], owner[0].name)
+    return {"added": added}
 
 
 def apply_refresh(root: Path, st: str, plan: str, rel: str, rev: str, accept: list) -> dict:
@@ -1624,13 +1683,16 @@ def make_handler(state: dict):
                 if path == "/api/pc/plans":
                     client = pc.Client()
                     try:
-                        fpaths = pc.folder_paths(pc.folders(client))
+                        found = pc.folders(client)
+                        fpaths = pc.folder_paths(found)
                     except (OSError, KeyError, ValueError):   # includes HTTP errors and no connection
-                        fpaths = {}   # folders are only for grouping; plans still work without them
+                        found, fpaths = [], {}   # folders are only for grouping; plans still work without them
+                    parent_of = {f.id: f.parent_id for f in found}
                     out = []
                     for st in pc.service_types(client):
                         plans = sorted(pc.plans(client, st.id, "future"), key=lambda p: p.sort_date)[:8]   # soonest first
                         out.append({"id": st.id, "name": st.name, "folder": fpaths.get(st.folder_id, ""), "folder_id": st.folder_id,
+                                    "folder_ids": folder_chain(st.folder_id, parent_of),
                                     "plans": [{"id": p.id, "title": p.title, "dates": pc.short_dates(p.dates, p.sort_date),
                                                "sort_date": p.sort_date} for p in plans]})
                     return self._send(200, {"types": out})
@@ -1734,14 +1796,18 @@ def make_handler(state: dict):
                     f = found.get(str(body.get("id") or ""))
                     if f is None:
                         raise ValueError("That folder isn't in Planning Center any more.")
-                    chain, seen = [], set()
-                    while f and f.id not in seen:
-                        seen.add(f.id)
-                        chain.append(f)
-                        f = found.get(f.parent_id)
-                    chain.reverse()
-                    made_dir = libids.pco_folder(lib(), _walk(lib())[1], str(body["id"]), [c.name for c in chain], [c.id for c in chain])
+                    parents = [found[i].name for i in folder_chain(f.parent_id, {k: v.parent_id for k, v in found.items()}) if i in found]
+                    made_dir = libids.pco_folder(lib(), _walk(lib())[1], f.id, f.name, parents)
                     return self._send(200, {"path": rel_id(lib().resolve(), made_dir.resolve())})
+                if path == "/api/library/folder-auto":
+                    f = _under(lib(), str(body["path"]))
+                    if f == lib().resolve() or not f.is_dir() or si.is_song(f):
+                        raise ValueError("That isn't a Library folder.")
+                    libids.set_folder_auto(f, bool(body["auto"]) if "auto" in body else None,
+                                           int(body["weeks"]) if body.get("weeks") else None)
+                    return self._send(200, {"ok": True})
+                if path == "/api/services/auto-add":
+                    return self._send(200, auto_add_services(root()))
                 if path == "/api/library/borrow":
                     added = borrow_songs(lib(), [str(x) for x in body.get("ids") or []], str(body.get("to") or ""))
                     return self._send(200, {"added": added})

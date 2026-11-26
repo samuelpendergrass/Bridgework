@@ -82,6 +82,9 @@ td.ck,th.ck{width:34px;padding-right:0}td.ck input,th.ck input{accent-color:var(
 .cmpitem{display:flex;align-items:center;gap:8px;font-size:13px}.cmpitem.same{opacity:.55}
 .cmptag{font-size:11px;color:var(--dim)}.cmptag.only{color:#9CC6F0}.cmptag.newer{color:#FFC56B}
 .pcflist{display:flex;flex-direction:column;gap:2px;max-height:50vh;overflow:auto}
+.pcfrow{display:flex;align-items:center;gap:8px;padding:3px 4px;border-radius:8px}.pcfrow:hover{background:#22262d}
+.pcfname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.pcftog{width:20px;flex:none;background:none;border:0;color:var(--dim);cursor:pointer;font-size:12px;padding:0}
 .pcflist .navb{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px 10px;border-radius:8px;border:0;background:transparent;color:var(--soft);cursor:pointer}
 .pcflist .navb:hover{background:#22262d}.pcflist .navb .n{margin-left:auto;color:var(--dim);font-size:12px}
 .sttype{font-size:11px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;padding-top:6px;padding-bottom:2px}
@@ -579,63 +582,84 @@ async function createService(st,plan,label){SV.adding=label||"the service";rende
 let PCF=null;
 async function loadPcf(force){if(PCF&&!force&&!PCF.busy)return PCF;PCF={busy:true,list:PCF&&PCF.list,err:""};
  try{const r=await api("/api/pc/folders");PCF={list:r.folders,primary:r.primary,err:""}}catch(e){PCF={list:null,err:e.message,signedOut:!!(e.data&&e.data.signed_out)}}return PCF}
-function pcoFolderDialog(anchor){const close=()=>{sc.remove();document.removeEventListener("keydown",k)};
+function pcoFolderDialog(anchor){const close=()=>{sc.remove();document.removeEventListener("keydown",k)};let P=null,q="";const opened=new Set();
  const list=h("div",{class:"pcflist"},h("div",{class:"busyrow",role:"status"},h("span",{class:"spinr"}),h("span",{text:"Looking at Planning Center's folders…"})));
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"pcf-h"},
+ const search=h("input",{class:"search",style:"width:100%",placeholder:"Search folders…","aria-label":"Search Planning Center folders",oninput:e=>{q=e.target.value.trim().toLowerCase();draw()}});
+ const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"pcf-h",style:"width:420px"},
   h("h2",{id:"pcf-h",style:"font-size:15px;margin:0",text:"Add a folder from Planning Center"}),
-  h("div",{class:"dim",style:"font-size:13px",text:"Library folders are the Planning Center folders your songs belong to (Weekends, Students, a campus). Pick one to add it."}),list);
- const sc=h("div",{class:"scrim anch",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);anchorBox(dlg,anchor,380);
+  h("div",{class:"dim",style:"font-size:13px",text:"Only the folders you add are in the Library, each on its own (no parent folders come with it). Open a folder with ▸ to see the ones inside."}),search,list);
+ const sc=h("div",{class:"scrim anch",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);anchorBox(dlg,anchor,420);search.focus();
  function k(e){if(e.key==="Escape")close()}document.addEventListener("keydown",k);
- loadPcf(true).then(P=>{if(P.err){list.replaceChildren(h("div",{class:"errbox",text:P.signedOut?"Planning Center isn't signed in on this Mac.":"Couldn't read Planning Center: "+P.err}),
+ async function add(f){try{const r=await api("/api/library/pco-folder",{id:f.id});PCF=null;close();libSvc=null;fold=r.path;store("tb.app.fold",fold);libSig="";await loadLibrary(true);toast("Added "+f.name+" to the Library.")}catch(e){toast(e.message,true)}}
+ function row(f,depth){const kids=P.list.filter(x=>x.parent_id===f.id),open=opened.has(f.id);
+  const r=[h("div",{class:"pcfrow",style:"padding-left:"+(4+depth*16)+"px"},
+   kids.length&&!q?h("button",{class:"pcftog","aria-label":(open?"Close ":"Open ")+f.name,"aria-expanded":open?"true":"false",onclick:()=>{open?opened.delete(f.id):opened.add(f.id);draw()}},open?"▾":"▸"):h("span",{class:"pcftog"}),
+   svg(ICON.folder,15),h("span",{class:"pcfname",title:f.path,text:q?f.path:f.name}),
+   f.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();libSvc=null;fold=f.library;store("tb.app.fold",fold);render()}},"In Library"):
+    h("button",{class:"btn small primary",onclick:()=>add(f)},"Add"))];
+  if(open&&!q)kids.forEach(c=>r.push(...row(c,depth+1)));return r}
+ function draw(){if(!P)return;if(P.err){list.replaceChildren(h("div",{class:"errbox",text:P.signedOut?"Planning Center isn't signed in on this Mac.":"Couldn't read Planning Center: "+P.err}),
     P.signedOut?h("button",{class:"btn small",onclick:()=>{close();go("settings","profile")}},"Sign in"):"");return}
   if(!P.list.length){list.replaceChildren(h("div",{class:"dim",text:"Planning Center has no folders yet."}));return}
-  list.replaceChildren(...P.list.map(f=>{const depth=f.path.split(" / ").length-1;
-   return h("button",{class:"navb",style:"padding-left:"+(8+depth*14)+"px",
-     onclick:async()=>{if(f.library!=null){close();libSvc=null;fold=f.library;store("tb.app.fold",fold);render();return}
-      try{const r=await api("/api/library/pco-folder",{id:f.id});PCF=null;close();libSvc=null;fold=r.path;store("tb.app.fold",fold);libSig="";await loadLibrary(true);toast("Added "+f.path+" to the Library.")}catch(e){toast(e.message,true)}}},
-    svg(ICON.folder,16),h("span",{text:f.name}),h("span",{class:"n",text:f.library!=null?"In Library":""}))}))})}
+  const ids=new Set(P.list.map(f=>f.id));
+  const rows=q?P.list.filter(f=>f.path.toLowerCase().includes(q)).flatMap(f=>row(f,0)):P.list.filter(f=>!ids.has(f.parent_id)).flatMap(f=>row(f,0));
+  list.replaceChildren(...(rows.length?rows:[h("div",{class:"dim",text:"No folders match."})]))}
+ loadPcf(true).then(x=>{P=x;draw()})}
 // Settings > Profile: the Planning Center folders this person works in (primary folders). Saved on this Mac.
-function myFoldersBox(){const box=h("div",{style:"display:flex;flex-direction:column;gap:4px"});
- const fill=P=>{if(P.err){box.replaceChildren(h("span",{class:"dim",text:P.signedOut?"Sign in to Planning Center to pick your folders.":"Couldn't read Planning Center: "+P.err}));return}
-  const mine=new Set(SET.primary_folders||[]);
-  box.replaceChildren(...(P.list||[]).map(f=>h("label",{class:"optrow",style:"padding-left:"+(f.path.split(" / ").length-1)*16+"px"},
-   h("input",{type:"checkbox",checked:mine.has(f.id),onchange:async e=>{e.target.checked?mine.add(f.id):mine.delete(f.id);
-    try{SET=await api("/api/app/settings",{primary_folders:[...mine]});SV.svcOpen={};render()}catch(x){toast(x.message,true)}}}),
-   h("span",{text:f.name}),f.library!=null?"":h("span",{class:"dim",style:"font-size:12px",text:"not in the Library yet"}))),
-   h("div",{class:"ro-note",text:"Your folders come first in the Services list, opened. Pick the ones you work in; you can have more than one."}))};
- if(PCF&&PCF.list)fill(PCF);else{box.append(h("span",{class:"dim",text:"Looking at Planning Center…"}));loadPcf().then(P=>{fill(P)})}
- return box}
+function myFoldersBox(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(view==="settings")render()}),0);return h("span",{class:"dim",text:"Reading the Library…"})}
+ const fs=(L.folders||[]).filter(f=>f.pco),mine=new Set(SET.primary_folders||[]);
+ if(!fs.length)return h("span",{class:"dim",text:"No Planning Center folders in the Library yet. Add them with + next to Songs."});
+ return h("div",{style:"display:flex;flex-direction:column;gap:4px"},...fs.map(f=>h("label",{class:"optrow"},
+   h("input",{type:"checkbox",checked:mine.has(f.pco),onchange:async e=>{e.target.checked?mine.add(f.pco):mine.delete(f.pco);
+    try{SET=await api("/api/app/settings",{primary_folders:[...mine]});SV.svcOpen={};render()}catch(x){toast(x.message,true)}}}),h("span",{text:f.name}))),
+  h("div",{class:"ro-note",text:"The Library's folders you work in. They come first in the Services list, opened, and in the + for adding a plan. You can pick more than one."}))}
+// Settings > Library > Folders: the Planning Center folders added to the Library, and whether new plans
+// in each become services by themselves (recurring services) or are added by hand (one-off events).
+function foldersPanel(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(view==="settings")render()}),0);return h("div",{class:"dim",text:"Reading the Library…"})}
+ const fs=(L.folders||[]).filter(f=>f.pco);
+ if(!fs.length)return h("div",{class:"dim",text:"No Planning Center folders in the Library yet. Add them with + next to Songs in the Library."});
+ return h("div",{style:"display:flex;flex-direction:column;gap:6px"},
+  h("div",{class:"form"},...fs.flatMap(f=>[h("span",{text:f.name}),
+   h("div",{class:"optrow"},h("label",{class:"optrow"},h("input",{type:"checkbox",checked:!!f.auto,onchange:async e=>{try{await api("/api/library/folder-auto",{path:f.path,auto:e.target.checked});f.auto=e.target.checked;libSig="";
+      if(f.auto)autoAdd(true);render()}catch(x){toast(x.message,true);render()}}}),h("span",{text:"Add new plans automatically"})),
+    f.auto?h("label",{class:"optrow dim"},h("span",{text:"for the next"}),h("select",{class:"in","aria-label":"Weeks ahead for "+f.name,onchange:async e=>{try{await api("/api/library/folder-auto",{path:f.path,weeks:+e.target.value});f.weeks=+e.target.value;libSig="";autoAdd(true)}catch(x){toast(x.message,true)}}},
+     ...[1,2,3,4,6,8,10,12].map(n=>h("option",{value:String(n),selected:(f.weeks||4)===n,text:n+" week"+(n>1?"s":"")})))):"")])),
+  h("div",{class:"ro-note",text:"When it's on, coming plans in that folder (and its subfolders in Planning Center) are added to the Services list by themselves: good for recurring services. Leave it off for one-off events and add those with + next to Services. Shared by every Mac. A service you delete isn't added again (say, a cancelled week)."}))}
+// new plans in folders set to add them automatically: looked for when the Library opens (at most every 10 minutes)
+let autoAt=0;
+async function autoAdd(force){if(!force&&Date.now()-autoAt<600000)return;autoAt=Date.now();
+ try{const r=await api("/api/services/auto-add",{});if(r.added&&r.added.length){toast("Added from Planning Center: "+r.added.join(", ")+".");await loadSaved();render()}}catch(e){}}
+const pcoLib=()=>{const m={};(L&&L.folders||[]).forEach(f=>{if(f.pco)m[f.pco]=f});return m};
+const ownerOf=(t,m)=>t?(t.folder_ids||[]).map(i=>m[i]).find(Boolean):null;
 // The Library's Services list, grouped like Planning Center: folder > service type > plans. The person's
 // own folders (Settings > Profile) come first and open; the rest are folded. Plans not saved yet show dim;
 // clicking one adds it. Without Planning Center (not signed in, offline) the saved services are grouped by type.
-function svcGroups(){const list=SV.saved||[],types=SV.types||[],mine=new Set((SET&&SET.primary_folders)||[]);
- const byType={};types.forEach(t=>{byType[t.id]=t});
- const groups={};const g=(key,label,fid)=>groups[key]=groups[key]||{key,label,fid,mine:mine.has(fid),types:{}};
- types.forEach(t=>{const G=g("f:"+(t.folder_id||""),t.folder||"Other services",t.folder_id||"");G.types[t.id]={id:t.id,name:t.name,rows:[]};
-  t.plans.slice(0,4).forEach(p=>{if(!list.some(x=>x.plan_id===p.id))G.types[t.id].rows.push({plan:p,st:t})})});
- list.forEach(x=>{const t=byType[x.service_type_id];
-  const G=t?groups["f:"+(t.folder_id||"")]:g("t:"+x.service_type,types.length?"Other services":"",""),T=G.types[x.service_type_id||x.service_type]=G.types[x.service_type_id||x.service_type]||{id:x.service_type_id,name:x.service_type,rows:[]};T.rows.push({saved:x})});
- const out=Object.values(groups).filter(G=>Object.values(G.types).some(T=>T.rows.length));
- out.forEach(G=>Object.values(G.types).forEach(T=>T.rows.sort((a,b)=>{const d=r=>r.saved?r.saved.date:r.plan.sort_date.slice(0,10);return d(a)<d(b)?-1:1})));
- return out.sort((a,b)=>(b.mine-a.mine)||(a.label.toLowerCase()<b.label.toLowerCase()?-1:1))}
-function svcSide(){if(SV.types==null&&!SV.fetching&&!SV.err&&SET&&SET.pc&&SET.pc.signed_in)setTimeout(loadPlans,0);
+function svcGroups(){const list=SV.saved||[],types=SV.types||[],mine=new Set((SET&&SET.primary_folders)||[]),m=pcoLib();
+ const byType={};types.forEach(t=>{byType[t.id]=t});const groups={};
+ list.forEach(x=>{const t=byType[x.service_type_id],o=ownerOf(t,m);
+  const key=o?"f:"+o.path:"other",G=groups[key]=groups[key]||{key,label:o?o.name:(types.length?"Other services":""),mine:!!(o&&mine.has(o.pco)),types:{}};
+  const tk=x.service_type_id||x.service_type,T=G.types[tk]=G.types[tk]||{name:x.service_type,rows:[]};T.rows.push(x)});
+ const out=Object.values(groups);
+ out.forEach(G=>Object.values(G.types).forEach(T=>T.rows.sort((a,b)=>(a.date||"")<(b.date||"")?-1:1)));
+ return out.sort((a,b)=>(b.mine-a.mine)||(a.key==="other")-(b.key==="other")||(a.label.toLowerCase()<b.label.toLowerCase()?-1:1))}
+// The Library's Services list: the services added so far, grouped by the Library folder (Planning Center
+// folder) their service type is in. Your folders (Settings > Profile) come first and open; the rest are folded.
+// Services in folders not added to the Library are under "Other services".
+function svcSide(){if(SV.types==null&&!SV.fetching&&!SV.err&&SET&&SET.pc&&SET.pc.signed_in){setTimeout(loadPlans,0);setTimeout(autoAdd,0)}
  if(!SET&&!SV.setAsked){SV.setAsked=true;setTimeout(()=>loadSettings().then(render),0)}
- const out=[h("div",{class:"sbtop"},h("span",{class:"label",text:"Services"}),h("button",{class:"iconbtn","aria-label":"Add a service from Planning Center",title:"Add a service from Planning Center",onclick:addService},"+"))];
+ const out=[h("div",{class:"sbtop"},h("span",{class:"label",text:"Services"}),h("button",{class:"iconbtn","aria-label":"Add a plan from Planning Center",title:"Add a plan from one of the Library's folders",onclick:addService},"+"))];
  const groups=svcGroups();SV.svcOpen=SV.svcOpen||{};
- if(!groups.length)out.push(h("div",{class:"dim",style:"padding:4px 8px;font-size:12px",text:SV.saved==null||SV.fetching?"Looking for services…":"None yet. Add one with +."}));
+ if(!groups.length)out.push(h("div",{class:"dim",style:"padding:4px 8px;font-size:12px",text:SV.saved==null?"Looking in the Services folder…":"None yet. Add a plan with +."}));
  const anyMine=groups.some(G=>G.mine);
- groups.forEach((G,i)=>{const multi=groups.length>1&&G.label;const open=SV.svcOpen[G.key]!=null?SV.svcOpen[G.key]:(G.mine||!anyMine&&groups.length===1);
-  if(multi||!open)out.push(h("button",{class:"navb"+(G.mine?" mine":""),onclick:()=>{SV.svcOpen[G.key]=!open;render()}},h("span",{class:"sico dim",text:open?"▾":"▸"}),svg(ICON.folder,15),h("span",{text:G.label||"Services"}),
+ groups.forEach(G=>{const multi=groups.length>1||!!G.label;const open=SV.svcOpen[G.key]!=null?SV.svcOpen[G.key]:(G.mine||!anyMine);
+  if(multi)out.push(h("button",{class:"navb"+(G.mine?" mine":""),onclick:()=>{SV.svcOpen[G.key]=!open;render()}},h("span",{class:"sico dim",text:open?"▾":"▸"}),svg(ICON.folder,15),h("span",{text:G.label||"Services"}),
    G.mine?h("span",{class:"n",title:"One of your folders (Settings > Profile)",text:"★"}):""));
   if(!open)return;
-  Object.values(G.types).filter(T=>T.rows.length).forEach(T=>{
-   out.push(h("div",{class:"sttype",style:"padding-left:"+(multi?26:10)+"px",text:T.name||"Services"}));
-   T.rows.forEach(r=>{const pad="padding-left:"+(multi?30:14)+"px";
-    if(r.saved){const x=r.saved,[tag,col]=SVC_TAG[x.built?"built":"saved"];
-     out.push(h("button",{class:"navb"+(libSvc===x.folder?" on":""),style:pad,title:(x.title?x.title+" · ":"")+tag,onclick:()=>{libSvc=x.folder;render()}},
-      h("span",{class:"sico",style:"color:"+col,text:"●"}),h("span",{class:"sname",text:x.dates}),h("span",{class:"stag",style:"color:"+col,text:tag})))}
-    else out.push(h("button",{class:"navb dimrow",style:pad,title:(r.plan.title?r.plan.title+" · ":"")+"In Planning Center, not added yet. Click to add it.",onclick:()=>createService(r.st.id,r.plan.id,r.st.name+" "+r.plan.dates)},
-      h("span",{class:"sico dim",text:"○"}),h("span",{class:"sname",text:r.plan.dates}),h("span",{class:"stag dim",text:"Add"})))})})});
+  const ts=Object.values(G.types);
+  ts.forEach(T=>{if(ts.length>1||multi)out.push(h("div",{class:"sttype",style:"padding-left:"+(multi?26:10)+"px",text:T.name||"Services"}));
+   T.rows.forEach(x=>{const [tag,col]=SVC_TAG[x.built?"built":"saved"];
+    out.push(h("button",{class:"navb"+(libSvc===x.folder?" on":""),style:"padding-left:"+(multi?30:14)+"px",title:(x.title?x.title+" · ":"")+tag,onclick:()=>{libSvc=x.folder;render()}},
+     h("span",{class:"sico",style:"color:"+col,text:"●"}),h("span",{class:"sname",text:x.dates}),h("span",{class:"stag",style:"color:"+col,text:tag})))})})});
  return h("div",{style:"display:flex;flex-direction:column;gap:2px"},...out)}
 // the Library's service timeline: every plan item in order, each song or countdown with what it still needs
 let SVT={key:"",data:null,err:"",busy:false};
@@ -1189,6 +1213,7 @@ async function newService(){const f=SV.newForm||{};
 function planColumns(){const types=SV.types||[];
  if(SV.signedOut)return h("div",{class:"popnote",style:"padding:8px"},"Planning Center isn't signed in on this Mac. ",h("button",{class:"btn small",onclick:()=>{svClose();go("settings","profile")}},"Sign in"));
  if(SV.err&&!types.length)return h("div",{class:"errbox",style:"margin:8px",text:SV.err});
+if(SV.addOpen)return addedPlanColumns(types);
 const folders=[...new Set(types.map(t=>t.folder))].sort((a,b)=>a===""?1:b===""?-1:a.localeCompare(b));
  let f=SV.folder;if(!folders.includes(f))f=folders[0];const inF=types.filter(t=>t.folder===f);
  let st=SV.pickType&&inF.some(t=>t.id===SV.pickType)?SV.pickType:(inF.some(t=>t.id===SV.st)?SV.st:(inF[0]||{}).id);const T=types.find(t=>t.id===st);
@@ -1199,6 +1224,22 @@ const folders=[...new Set(types.map(t=>t.folder))].sort((a,b)=>a===""?1:b===""?-
   col("Service types",...inF.map(t=>item(t.id===st,t.name,t.plans[0]?t.plans[0].dates:"",()=>{SV.pickType=t.id;render()}))),
   col("Upcoming plans",...(T&&T.plans.length?T.plans.map(p=>item(T.id===SV.st&&p.id===SV.plan,p.dates+(p.title?" · "+p.title:""),"",()=>{SV.st=T.id;SV.plan=p.id;SV.folder=T.folder;SV.pickType=null;svClose();if(SV.addOpen)createService(T.id,p.id,p.dates);else loadPlan()})):[h("div",{class:"dim",style:"padding:8px",text:sea("No upcoming plans","empty")})])))}
 
+// Adding a plan from the Library's Services "+": only plans in folders added to the Library, one at a time.
+function addedPlanColumns(types){const m=pcoLib(),fs=(L&&L.folders||[]).filter(f=>f.pco);
+ if(!fs.length)return h("div",{class:"popnote",style:"padding:10px"},"Add a Planning Center folder to the Library first, with + next to Songs. Plans are added from those folders.");
+ const of=f=>types.filter(t=>{const o=ownerOf(t,m);return o&&o.path===f.path});
+ const withTypes=fs.filter(f=>of(f).length);
+ if(!withTypes.length)return h("div",{class:"popnote",style:"padding:10px",text:"None of the Library's folders have service types in Planning Center."});
+ const mine=new Set((SET&&SET.primary_folders)||[]);withTypes.sort((a,b)=>(mine.has(b.pco)-mine.has(a.pco))||a.name.localeCompare(b.name));
+ let f=withTypes.find(x=>x.path===SV.addFolder)||withTypes[0];const inF=of(f);
+ let st=SV.pickType&&inF.some(t=>t.id===SV.pickType)?SV.pickType:inF[0].id;const T=inF.find(t=>t.id===st);
+ const saved=new Set((SV.saved||[]).map(x=>x.plan_id));
+ const col=(title,...kids)=>h("div",{class:"pcol"},h("div",{class:"label",style:"padding:0 8px 6px",text:title}),...kids);
+ const item=(on,label,extra,onclick,dis)=>h("button",{class:"pitem"+(on?" on":""),onclick,disabled:dis?"":null},h("span",{text:label}),h("span",{class:"faint",text:extra||""}));
+ return h("div",{class:"pcols"},
+  col("Folders",...withTypes.map(x=>item(x===f,x.name+(mine.has(x.pco)?" ★":""),String(of(x).length),()=>{SV.addFolder=x.path;SV.pickType=null;render()}))),
+  col("Service types",...inF.map(t=>item(t.id===st,t.name,t.plans[0]?t.plans[0].dates:"",()=>{SV.pickType=t.id;render()}))),
+  col("Upcoming plans",...(T.plans.length?T.plans.map(p=>item(false,p.dates+(p.title?" · "+p.title:""),saved.has(p.id)?"Added":"",()=>{svClose();createService(T.id,p.id,p.dates)},saved.has(p.id))):[h("div",{class:"dim",style:"padding:8px",text:"No upcoming plans"})])))}
 // a service made here owns its item list (service.json plan_items): add, rename, delete and drag them around
 function planEdit(fn){svEdit(S=>{S.plan_items=S.plan_items||[];fn(S.plan_items);S.plan_items.forEach((x,n)=>x.position=n+1)},true)}
 function addItem(){const id="n"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),P=SV.P;
@@ -1913,6 +1954,7 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("div",{class:"full"},...SET.migrate.map(x=>h("div",{class:"mono",style:"font-size:12px",text:x.from+"  →  "+x.to}))),
    h("div",{class:"full ro-note",text:"Nothing is deleted or overwritten. Update Bridgework on every Mac first: an older version looks for Template next to Library. Services in Old keep working in Live only if you rebuild them, because their file paths point one folder up."}),
    h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:async()=>{try{const r=await api("/api/app/migrate",{});SET=r.settings;setMsg="Saved. Moved "+r.moved+" item"+(r.moved===1?"":"s")+"."}catch(e){setMsg=e.message}render()}},"Move them now")))));
+  m.append(sec("fold-h","Folders","Planning Center folders in the Library",foldersPanel()));
  }
  if(setTab==="about"||setTab==="updates")m.append(...aboutSection(sec,m,setTab));
  if(setTab==="pc"){const P=SET.pc,cid=h("input",{class:"in wide mono",id:"pccid",autocomplete:"off",spellcheck:"false",value:P.client_id||""}),
