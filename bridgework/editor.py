@@ -1041,6 +1041,11 @@ main{flex:1;overflow:auto;padding:20px 28px 60px;max-width:1500px;margin:0 auto}
 .tabs{display:flex;gap:4px;margin:4px 0 14px;border-bottom:1px solid var(--line)}
 .tabs span{padding:8px 12px;color:var(--dim);font-size:13px;border-bottom:2px solid transparent;cursor:pointer}.tabs span:hover{color:var(--text)}
 .tabs span.on{color:var(--text);border-bottom-color:var(--accent)}
+.tabs span{display:inline-flex;align-items:center;gap:7px}
+.tmark{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;font-style:normal;font-size:10px;font-weight:800;line-height:1;flex:none}
+.tmark.ok{background:#2f8a4a;color:#eafff0}.tmark.ok::before{content:"✓"}
+.tmark.miss{background:transparent;border:1.5px solid #e0a84f;color:#e0a84f}.tmark.miss::before{content:"!"}
+.tmark.opt{border:1.5px solid #4a505a;opacity:.8}.tabs span.on .tmark.opt{border-color:#6a717c}
 .menu{position:relative}.menu .items{display:none;position:absolute;right:0;top:calc(100% + 6px);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:5px;z-index:5;min-width:260px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .menu .items.rules{min-width:380px;padding:10px}.menu .items.rules .rule{display:flex;gap:8px;align-items:center;padding:5px 2px;white-space:normal}.tile{user-select:none}.warn2{display:flex;gap:10px;align-items:center;margin:8px 0;padding:8px 12px;border:1px solid #6b5420;background:#2a2312;border-radius:8px;color:#e6c98a}.selbar{display:inline-flex;gap:6px;align-items:center}.secplay2.going{background:var(--accent,#3b82f6);color:#fff}.menu.open .items{display:block}.menu .items button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px}
 .menu .items button:hover{background:#30353b}
@@ -1459,10 +1464,32 @@ function altEditor(b){const L=alts(b),a=L.find(x=>x.name===altTab[b.name]);if(!a
      S.text.alternates[b.name]=L.filter(z=>z!==a);for(const k in AT)if(AT[k]===a.name&&S.text.mapping[k]===b.name)delete AT[k];altTab[b.name]=null;mark();draw()}},"Delete alternate"))),
   $("div",{class:"altcol"},$("div",{class:"lbl caps",text:"Plays at · which version each time through"}),...plays,
    $("div",{class:"lbl",text:"These are the defaults: the song as downloaded and Planning Center's sequences use them. An arrangement can still pick another version for one of its parts."})))}
+// what each tab still needs: ok (green ✓), miss (amber !), opt (optional, nothing needed). Read from the song as edited.
+function tabState(k){const ok=n=>({st:"ok",note:n}),miss=n=>({st:"miss",note:n}),opt=n=>({st:"opt",note:n});
+ if(k==="reference"){const r=refChoice();return r.file?ok("Reference: "+String(r.file).split("/").pop()):miss("No reference recording chosen yet")}
+ if(k==="stems"){const real=(S.stems||[]).filter(x=>!x.reference);
+  if(!S.made&&!real.length)return miss("No stems in the MultiTracks folder");
+  const ms=(S.settings&&S.settings.mixes)||[],def=S.settings&&S.settings.default_mix;
+  if(!ms.length)return miss("No mix yet. Every song should have one: + New mix");
+  if(!def||!ms.some(m=>m.name===def))return miss("No default mix: services that don't pick one play it with none");
+  return ok(ms.length+" mix"+(ms.length>1?"es":"")+" · ★ "+def)}
+ if(k==="lyrics"){const bl=S.text&&S.text.blocks||[];
+  if(!bl.length)return miss("No lyrics yet");
+  if(!hasTiming())return miss("Lyric timing not tapped, so no lyric cues");
+  return ok("Lyrics and timing done")}
+ if(k==="custom"){const n=((S.custom&&S.custom.tracks)||[]).length;return n?ok(n+" custom track"+(n>1?"s":"")):opt("Optional: none yet")}
+ if(k==="arrange"){const n=((S.settings&&S.settings.arrangements)||[]).length;
+  return n?ok(n+" arrangement"+(n>1?"s":"")+" besides the song as downloaded"):opt("Optional: the song as downloaded is always there")}
+ return opt("")}
+function goTab(k){if(k===tab||!S)return;stop();stopSolo();solo=null;alStop();if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}
+// the app's banner asks for a tab (Song setup → the tab that needs work)
+window.addEventListener("message",e=>{const d=e.data;if(e.source!==window.parent||!d||d.tb!=="goTab")return;
+ if(["reference","stems","lyrics","custom","arrange"].includes(d.tab))goTab(d.tab)});
 function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
  const lyr=tab==="lyrics",emb=document.documentElement.classList.contains("embed");
  const tabs=$("div",{class:"tabs"},...[["reference","Reference"],["stems","Stem Mix"],["lyrics","Lyrics"],["custom","Custom tracks"],["arrange","Arrangements"]].map(([k,l])=>
-  $("span",{class:tab===k?"on":"",onclick:()=>{if(k===tab)return;stop();stopSolo();solo=null;alStop();if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}},l)));
+  {const t=tabState(k);return $("span",{class:tab===k?"on":"",title:l+": "+t.note,onclick:()=>goTab(k)},
+   $("i",{class:"tmark "+t.st,"aria-label":t.st==="ok"?"done":t.st==="miss"?"needs something":"optional"}),l)}));
  m.append($("header",{},emb?tabs:$("h2",{text:S.title}),emb?$("span",{style:"flex:1"}):"",
   lyr?importMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Bridgework folder"},"Export to ProPresenter"):"",
   tab==="arrange"?$("button",{title:"Undo (⌘Z)",onclick:arrUndo,...(arrPos<=0?{disabled:""}:{})},"↶"):"",
@@ -1513,7 +1540,7 @@ async function buildAll(){if(soloPlay){stopSolo();solo=null}apStop(true);if(!(aw
   catch(e){bad++;notes.push(j.label+": "+e.message)}}
  S=await (await fetch("api/song")).json();
  lastBuild=arrBuild={msg:bad?bad+" of "+jobs.length+" didn't build":"Built "+jobs.length+(jobs.length===1?" set":" sets"),log:notes.join("\n"),ok:!bad};
- draw();const s2=document.getElementById("status");if(s2)s2.textContent=lastBuild.msg}
+ draw();tellApp();const s2=document.getElementById("status");if(s2)s2.textContent=lastBuild.msg}
 function draw(){const m=document.getElementById("main");if(tab==="reference")refInit();const y=m.scrollTop;
  if(tab==="stems"||tab==="reference"){drawStems();return}
  m.innerHTML="";header(m);
@@ -2732,7 +2759,7 @@ async function buildArr(){const a=curArr();if(!a||!a.sequence.length)return;if(a
  arrBuild={msg:"Building "+arrLabel(a)+"…"};draw();
  try{const r=await fetch("api/arrangement/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a.default?{default:true}:a)});const j=await r.json();
   arrBuild=r.ok?{msg:j.message,log:j.log,ok:true}:{msg:j.error,ok:false}}catch(e){arrBuild={msg:"Build failed: "+e.message,ok:false}}
- S=await (await fetch("api/song")).json();draw()}
+ S=await (await fetch("api/song")).json();draw();tellApp()}
 // ---- editing the selected blocks ----
 // a section picked from the palette: the first of its name is placed automatically (fewest cuts); a later copy of the same name is that very copy
 function seqInsert(at,p){const a=curArr();if(isRO(a))return;a.sequence.splice(at,0,p.first?p.name:{name:p.name,audio:p.index});setSel([at]);markArr()}
@@ -3216,11 +3243,13 @@ function drawCustom(m){if(!chosen||chosenKey!==S.stems.map(s=>s.file).join("|"))
 document.addEventListener("keydown",e=>{if(tab!=="custom"||/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey)return;
  if(e.key===" "){e.preventDefault();if(ctRec){ctFinishRun(false,true);return}ctPlay?ctStop():ctStart(ctPos).then(draw)}
  else if(e.key==="Escape"&&ctRec){ctFinishRun(false,true)}});
+// the app's banner (Song setup, tab marks) reads the library again after a save or a build
+function tellApp(){try{if(window.parent!==window)parent.postMessage({tb:"songChanged"},"*")}catch(e){}}
 async function saveSettings(){const r=await fetch("api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.settings)});
- if(r.ok){settingsDirty=false;const st=document.getElementById("status");if(st)st.textContent="Saved"}}
+ if(r.ok){settingsDirty=false;const st=document.getElementById("status");if(st)st.textContent="Saved";tellApp()}}
 
 async function save(){if(!S.text)return;const r=await fetch("api/song",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});
- const st=document.getElementById("status");if(r.ok){dirty=false;S.text.edited=true;const j=await r.json().catch(()=>({}));st.textContent="Saved"+(j.note?" · "+j.note:"")}else st.textContent="Save failed: "+(await r.text())}
+ const st=document.getElementById("status");if(r.ok){dirty=false;S.text.edited=true;tellApp();const j=await r.json().catch(()=>({}));st.textContent="Saved"+(j.note?" · "+j.note:"")}else st.textContent="Save failed: "+(await r.text())}
 document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){e.preventDefault();if(S)saveAll()}
  // ⌘Z / ⇧⌘Z on the lyrics page (inside a slide's text box, the browser's own text undo)
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&tab==="reference"&&S&&!/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)){e.preventDefault();refGo(e.shiftKey?1:-1)}
