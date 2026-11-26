@@ -95,6 +95,45 @@ def folder_id(folder: Path) -> str:
     return fid
 
 
+def folder_pco(folder: Path) -> str:
+    """The Planning Center folder a Library folder stands for ("" = none)."""
+    return str(_read(Path(folder) / FOLDER_FILE).get("pco") or "")
+
+
+def link_pco(folder: Path, pco_id: str) -> None:
+    p = Path(folder) / FOLDER_FILE
+    d = {k: v for k, v in _read(p).items() if k != "format"}
+    d.setdefault("id", _new_id())
+    d["pco"] = str(pco_id)
+    shared.write_json(p, d)
+
+
+def pco_folder(library: Path, folders: List[Path], pco_id: str, path_names: List[str], pco_ids: List[str]) -> Path:
+    """The Library folder for a Planning Center folder, made if needed. `path_names` and
+    `pco_ids` are the Planning Center folder and its parents, top first. Nested like Planning
+    Center; a Library folder already linked to one of them is used wherever it is, and an
+    unlinked one with the right name is linked."""
+    lib = Path(library).resolve()
+    linked = {}
+    for f in folders:
+        pid = folder_pco(f)
+        if pid and pid not in linked:
+            linked[pid] = Path(f).resolve()
+    cur = lib
+    for name, pid in zip(path_names, pco_ids):
+        if pid in linked:
+            cur = linked[pid]
+            continue
+        name = name.replace("/", "-").replace(":", "-").strip().strip(".") or "Folder"
+        nxt = cur / name
+        if nxt.exists() and (not nxt.is_dir() or si.is_song(nxt) or folder_pco(nxt) not in ("", pid)):
+            raise ValueError(f"There's already something called {name} there that isn't this Planning Center folder.")
+        nxt.mkdir(exist_ok=True)
+        link_pco(nxt, pid)
+        cur = nxt
+    return cur
+
+
 def folder_map(library: Path, folders: List[Path]) -> Dict[str, str]:
     """folder id -> the folder's path inside the Library."""
     lib = Path(library).resolve()

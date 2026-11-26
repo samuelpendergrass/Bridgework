@@ -578,7 +578,8 @@ def library_payload(root: Path) -> dict:
     entries = [song_entry(d, lib, fmap) for d in songs]
     ids = {v: k for k, v in fmap.items()}
     return {"root": str(root), "library": str(lib), "songs": entries,
-            "folders": [{"path": rel_id(lib, d), "name": d.name, "id": ids.get(rel_id(lib, d), "")} for d in folders],
+            "folders": [{"path": rel_id(lib, d), "name": d.name, "id": ids.get(rel_id(lib, d), ""),
+                         "pco": libids.folder_pco(d)} for d in folders],
             "duplicates": libids.duplicates(lib, songs, lambda f: folder_parts(f.name))}
 
 
@@ -1464,7 +1465,8 @@ def settings_payload(root: Path, port: int = 8760) -> dict:
             "lyric_snap": __import__("bridgework.lyric_text", fromlist=["x"]).clean_snap(paths.read_settings(root).get("lyric_snap")),
             "pc": pc_status(root, port), "mac": sys.platform == "darwin",
             "github_shared": bool(shared_setting(root, "github_token", "")),
-            "person": cfg.get("person") or "", "user": getpass.getuser(), "mac_name": shared.whoami("-")["mac"],
+            "person": cfg.get("person") or "", "primary_folders": [str(x) for x in cfg.get("primary_folders") or []],
+            "user": getpass.getuser(), "mac_name": shared.whoami("-")["mac"],
             "app_config": str(config_path()), "packaged": updater.frozen(),
             "production": production_payload(root)}
 
@@ -1628,10 +1630,18 @@ def make_handler(state: dict):
                     out = []
                     for st in pc.service_types(client):
                         plans = sorted(pc.plans(client, st.id, "future"), key=lambda p: p.sort_date)[:8]   # soonest first
-                        out.append({"id": st.id, "name": st.name, "folder": fpaths.get(st.folder_id, ""),
+                        out.append({"id": st.id, "name": st.name, "folder": fpaths.get(st.folder_id, ""), "folder_id": st.folder_id,
                                     "plans": [{"id": p.id, "title": p.title, "dates": pc.short_dates(p.dates, p.sort_date),
                                                "sort_date": p.sort_date} for p in plans]})
                     return self._send(200, {"types": out})
+                if path == "/api/pc/folders":
+                    found = pc.folders(pc.Client())
+                    fpaths = pc.folder_paths(found)
+                    linked = {libids.folder_pco(d): rel_id(lib().resolve(), d.resolve()) for d in _walk(lib())[1]}
+                    return self._send(200, {"folders": sorted(
+                        ({"id": f.id, "name": f.name, "path": fpaths[f.id], "parent_id": f.parent_id,
+                          "library": linked.get(f.id)} for f in found), key=lambda x: x["path"].lower()),
+                        "primary": [str(x) for x in load_config().get("primary_folders") or []]})
                 if path == "/api/pc/arrangements":
                     return self._send(200, {"arrangements": pc.song_arrangements(pc.Client(), self._query()["song"])})
                 if path == "/api/pc/plan":
@@ -1719,6 +1729,19 @@ def make_handler(state: dict):
                     moved = move_songs(lib(), [str(x) for x in body.get("ids") or []], str(body.get("to") or ""))
                     editors.clear()
                     return self._send(200, {"moved": moved})
+                if path == "/api/library/pco-folder":
+                    found = {f.id: f for f in pc.folders(pc.Client())}
+                    f = found.get(str(body.get("id") or ""))
+                    if f is None:
+                        raise ValueError("That folder isn't in Planning Center any more.")
+                    chain, seen = [], set()
+                    while f and f.id not in seen:
+                        seen.add(f.id)
+                        chain.append(f)
+                        f = found.get(f.parent_id)
+                    chain.reverse()
+                    made_dir = libids.pco_folder(lib(), _walk(lib())[1], str(body["id"]), [c.name for c in chain], [c.id for c in chain])
+                    return self._send(200, {"path": rel_id(lib().resolve(), made_dir.resolve())})
                 if path == "/api/library/borrow":
                     added = borrow_songs(lib(), [str(x) for x in body.get("ids") or []], str(body.get("to") or ""))
                     return self._send(200, {"added": added})
@@ -1802,6 +1825,8 @@ def make_handler(state: dict):
                         cfg["root"] = str(new)
                         state["root"] = new
                         editors.clear()
+                    if isinstance(body.get("primary_folders"), list):        # this Mac's person: their Planning Center folders
+                        cfg["primary_folders"] = [str(x) for x in body["primary_folders"] if x][:20]
                     if "propresenter_library" in body:
                         v = str(body["propresenter_library"] or "").strip()
                         if v and not v.startswith("file://"):
