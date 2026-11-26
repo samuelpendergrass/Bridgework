@@ -522,7 +522,7 @@ function libraryView(){
    fold?h("button",{class:"linkb",onclick:e=>nameDialog("Rename folder",foldName(fold),"Rename",async n=>{const r=await api("/api/library/rename-folder",{path:fold,name:n});remap(r.moved);await loadLibrary(true)},"",e.currentTarget)},"Rename “"+foldName(fold)+"”"):"",
    h("button",{class:"linkb",onclick:()=>reveal({sub:"Library"})},"Show Library in Finder"),
    recall("tb.app.dropmode",null)?h("button",{class:"linkb",title:"Dropping a song on a folder "+(recall("tb.app.dropmode")==="borrow"?"borrows":"moves")+" it without asking. Hold Option to do the other.",onclick:()=>{store("tb.app.dropmode",undefined);toast("Dragging a song onto a folder asks Move or Borrow again.");render()}},"Ask Move or Borrow when dragging"):""),
-  h("div",{class:"foot",title:L.library,text:"Folders on the Drive: Library / and Services /. Drag a song onto a folder to move or borrow it, or move them in Finder; the team sees the same thing. A borrowed song shows in more than one folder here, but lives in one."}));
+  h("div",{class:"foot",title:L.library,text:"Folders on the Drive: Library / and Services /. Drag a song onto a folder to move it there or have that folder borrow it, or move songs in Finder; the team sees the same thing. A song lives in one folder and can be loaned to others."}));
  const list=filtered(),online=list.filter(s=>s.files.online&&!s.downloading);
  const search=h("input",{class:"search",id:"search",placeholder:"Search title, artist, key…",value:q,oninput:e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById("search");n.focus();n.setSelectionRange(p,p)}});
  const center=h("main",{class:"center"},
@@ -543,7 +543,7 @@ function libraryView(){
      onclick:e=>rowClick(e,s,list),ondblclick:()=>openEditor(s.folder),onkeydown:e=>{if(e.key==="Enter")openEditor(s.folder)}},
     h("td",{class:"ck",onclick:e=>e.stopPropagation()},h("input",{type:"checkbox","aria-label":"Select "+s.title,checked:picked.has(s.folder),onchange:e=>{togglePick(s.folder,e.target.checked);pickAnchor=s.folder;render()}})),
     h("td",{},h("div",{class:"t1"},h("span",{text:s.title}),
-      !lives(s,fold)?h("span",{class:"borrowtag",title:"Lives in "+homeName(s)+". Borrowed here: nothing is copied.",text:"Borrowed from "+homeName(s)}):"",
+      !lives(s,fold)?h("span",{class:"borrowtag",title:"Lives in "+homeName(s)+" and is loaned here: nothing is copied.",text:"Borrowed from "+homeName(s)}):"",
       isCopy(s)?h("span",{class:"borrowtag copy",title:"This song is in the Library twice. See the note above the list.",text:"Copy"}):""),
      h("div",{class:"t2",text:[s.artist,s.version].filter(Boolean).join(" · ")})),
     h("td",{class:"mono",text:[s.key,fmtBpm(s.bpm)].filter(Boolean).join(" · ")||"—"}),
@@ -704,16 +704,16 @@ function moveOrBorrow(ids,to){const close=()=>{sc.remove();document.removeEventL
  const pick=mode=>{close();if(remember.checked)store("tb.app.dropmode",mode);mode==="borrow"?borrowInto(ids,to):moveTo(ids,to)};
  const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"mb-h",style:"width:460px"},
   h("h2",{id:"mb-h",text:"Move or borrow?"}),
-  h("p",{style:"margin:0",text:"Move "+what+" to "+foldName(to)+", or borrow "+(ss.length>1?"them":"it")+" into "+foldName(to)+" and keep "+(ss.length>1?"them":"it")+" in "+(homes.length===1?homes[0]:"their folders")+"?"}),
-  h("div",{class:"dim",style:"font-size:13px",text:"Borrowing doesn't copy anything: the song lives in one folder and shows in both, with the same arrangements, lyrics and timing."}),
+  h("p",{style:"margin:0",text:"Move "+what+" to "+foldName(to)+", or have "+foldName(to)+" borrow "+(ss.length>1?"them":"it")+" from "+(homes.length===1?homes[0]:"their folders")+"?"}),
+  h("div",{class:"dim",style:"font-size:13px",text:"Borrowing doesn't copy anything: the song stays in "+(homes.length===1?homes[0]:"its folder")+", is loaned to "+foldName(to)+", and shows in both with the same arrangements, lyrics and timing."}),
   h("label",{class:"optrow",style:"font-size:13px"},remember,h("span",{text:"Don't ask again (hold ⌥ Option while dropping to do the other)"})),
   h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:close},"Cancel"),
    h("button",{class:"btn",onclick:()=>pick("move")},"Move"),h("button",{class:"btn primary",onclick:()=>pick("borrow")},"Borrow")));
  const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);
  function k(e){if(e.key==="Escape")close()}document.addEventListener("keydown",k);dlg.querySelector(".btn.primary").focus()}
 async function borrowInto(ids,to){picked.clear();const t0=(song(ids[0])||{}).title;try{const r=await api("/api/library/borrow",{ids,to});
-  const n=r.added.length;toast(n?"Borrowed "+(n>1?n+" songs":"“"+t0+"”")+" into "+foldName(to)+". "+(n>1?"They still live":"It still lives")+" where "+(n>1?"they were":"it was")+".":"Already in "+foldName(to)+".");libSig="";await loadLibrary(true)}catch(e){toast(e.message,true);render()}}
-async function giveBack(s,from){try{await api("/api/library/return",{folder:s.folder,from});toast("Returned “"+s.title+"”: it's no longer in "+foldName(from)+". It still lives in "+homeName(s)+".");libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
+  const n=r.added.length;toast(n?foldName(to)+" borrowed "+(n>1?n+" songs":"“"+t0+"”")+". "+(n>1?"They still live":"It still lives")+" where "+(n>1?"they were":"it was")+".":"Already in "+foldName(to)+".");libSig="";await loadLibrary(true)}catch(e){toast(e.message,true);render()}}
+async function giveBack(s,from){try{await api("/api/library/return",{folder:s.folder,from});toast(foldName(from)+" returned “"+s.title+"” to "+homeName(s)+".");libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
 // A song in the Library twice. Bridgework keeps one: the other goes to _Deleted Songs, and the kept one is
 // borrowed into the folder the other was in, so both folders still show it.
 async function keepOne(keep,copy){try{await api("/api/library/resolve-copy",{keep,copy});const s=song(keep);
@@ -726,7 +726,7 @@ function dupBanner(){const ds=L.duplicates||[];if(!ds.length)return "";
   return h("div",{style:"display:flex;flex-direction:column;gap:6px"},
    h("div",{style:"font-weight:600",text:same?"“"+o.title+"” looks like it's in the Library twice: in "+fn(d.of)+" and in "+fn(d.copy)+(o.key!==c.key?" (keys "+o.key+" and "+c.key+")":"")+".":
     "“"+o.title+"” in "+fn(d.copy)+" is a copy of the one in "+fn(d.of)+"."}),
-   h("div",{text:"Bridgework keeps each song once. Keep one: the other goes to _Deleted Songs, and the one you keep is borrowed into "+fn(d.copy)+", so both folders still show it."}),
+   h("div",{text:"Bridgework keeps each song once. Keep one: the other goes to _Deleted Songs, and the one you keep is loaned to "+fn(d.copy)+", so both folders still show it."}),
    d.differs?h("div",{style:"color:#FFC56B",text:"The two have different Bridgework files (arrangements, lyrics, timing or builds). Nothing is lost: the one you don't keep is in _Deleted Songs if you need something from it."}):"",
    h("div",{class:"optrow"},h("button",{class:"btn small primary",onclick:()=>keepOne(d.of,d.copy)},"Keep the one in "+fn(d.of)),
     h("button",{class:"btn small",onclick:()=>keepOne(d.copy,d.of)},"Keep the one in "+fn(d.copy)),
@@ -783,7 +783,7 @@ function dropOn(el,path){const ids=dragIds||[];if(dropEl&&dropEl!==el)dropEl.cla
  const what=ids.length>1?ids.length+" songs":"“"+((song(ids[0])||{}).title||"song")+"”";
  const mode=path===""?"move":recall("tb.app.dropmode",null);
  hint.textContent=here?(ids.length>1?"Already in ":what+" is already in ")+foldName(path):
-  (mode==="move"?"Move "+what+" to “"+foldName(path)+"” (⌥ Option: borrow)":mode==="borrow"?"Borrow "+what+" into “"+foldName(path)+"” (⌥ Option: move)":"Move or borrow "+what+" into “"+foldName(path)+"”")}
+  (mode==="move"?"Move "+what+" to “"+foldName(path)+"” (⌥ Option: borrow)":mode==="borrow"?"“"+foldName(path)+"” borrows "+what+" (⌥ Option: move)":"Move "+what+" to “"+foldName(path)+"”, or borrow it")}
 function dropOff(){if(dropEl){dropEl.classList.remove("drop","nodrop");dropEl=null}const h0=document.getElementById("drophint");if(h0)h0.remove()}
 function selectSong(f){if(sel!==f){sel=f;selArr=0;store("tb.app.sel",f)}render()}
 function multiAside(){const ids=[...picked],ss=ids.map(song).filter(Boolean),a=h("aside",{class:"aside","aria-label":"Selected songs"});
@@ -795,11 +795,11 @@ function multiAside(){const ids=[...picked],ss=ids.map(song).filter(Boolean),a=h
    h("option",{value:"\u0000",selected:true,text:"Choose a folder…"}),h("option",{value:"",text:"Unsorted (top of the Library)"}),
    ...foldTree().map(f=>h("option",{value:f.path,text:"— ".repeat(f.path.split("/").length-1)+f.name}))),
   h("div",{class:"note",text:"Or drag any selected song onto a folder on the left."})));
- a.append(h("div",{class:"box"},h("label",{for:"brmulti",style:"font-weight:600",text:"Borrow into folder"}),
+ a.append(h("div",{class:"box"},h("label",{for:"brmulti",style:"font-weight:600",text:"Loan to folder"}),
   h("select",{id:"brmulti",class:"search",style:"width:100%",onchange:e=>{if(e.target.value!=="\u0000")borrowInto(ids,e.target.value)}},
    h("option",{value:"\u0000",selected:true,text:"Choose a folder…"}),
    ...foldTree().map(f=>h("option",{value:f.path,text:"— ".repeat(f.path.split("/").length-1)+f.name}))),
-  h("div",{class:"note",text:"They keep living where they are and show in this folder too. Nothing is copied."})));
+  h("div",{class:"note",text:"They keep living where they are and show in that folder too. Nothing is copied."})));
  if(online.length)a.append(h("button",{class:"btn warn",onclick:()=>startDownload(online.map(x=>x.folder))},"Download "+online.length+" to this Mac"));
  a.append(h("button",{class:"btn",style:"margin-top:auto",onclick:()=>{picked.clear();render()}},"Clear selection"));
  return a}
@@ -815,14 +815,14 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
    h("option",{value:"",selected:s.group==="",text:"Unsorted (top of the Library)"}),
    ...foldTree().map(f=>h("option",{value:f.path,selected:s.group===f.path,text:"— ".repeat(f.path.split("/").length-1)+f.name}))),
   h("div",{class:"note",text:"Where it lives on the Drive (Finder shows it here)."}),
-  h("div",{style:"font-weight:600;margin-top:6px",text:"Borrowed into"}),
+  h("div",{style:"font-weight:600;margin-top:6px",text:"Loaned to"}),
   (s.borrowed||[]).length?h("div",{class:"arrchips"},...s.borrowed.map(b=>h("span",{class:"arrchip",style:"display:inline-flex;align-items:center;gap:4px"},h("span",{text:foldName(b)}),
-    h("button",{class:"chipx","aria-label":"Return from "+foldName(b),title:"Return: stop showing it in "+foldName(b)+" (the song isn't changed)",onclick:()=>giveBack(s,b)},"×")))):
-   h("div",{class:"note",text:"Not borrowed into other folders."}),
-  h("select",{id:"brsel",class:"search",style:"width:100%","aria-label":"Borrow into a folder",onchange:e=>{if(e.target.value!=="\u0000")borrowInto([s.folder],e.target.value)}},
-   h("option",{value:"\u0000",selected:true,text:"Borrow into…"}),
+    h("button",{class:"chipx","aria-label":foldName(b)+" returns it",title:"Return: "+foldName(b)+" stops showing it (the song isn't changed)",onclick:()=>giveBack(s,b)},"×")))):
+   h("div",{class:"note",text:"Not loaned to other folders."}),
+  h("select",{id:"brsel",class:"search",style:"width:100%","aria-label":"Loan to a folder",onchange:e=>{if(e.target.value!=="\u0000")borrowInto([s.folder],e.target.value)}},
+   h("option",{value:"\u0000",selected:true,text:"Loan to…"}),
    ...foldTree().filter(f=>!within(s.group,f.path)&&!(s.borrowed||[]).includes(f.path)).map(f=>h("option",{value:f.path,text:"— ".repeat(f.path.split("/").length-1)+f.name}))),
-  fold&&!lives(s,fold)&&(s.borrowed||[]).includes(fold)?h("button",{class:"btn small",style:"align-self:flex-start",onclick:()=>giveBack(s,fold)},"Return from "+foldName(fold)):""));
+  fold&&!lives(s,fold)&&(s.borrowed||[]).includes(fold)?h("button",{class:"btn small",style:"align-self:flex-start",onclick:()=>giveBack(s,fold)},"Return to "+homeName(s)):""));
  const f=s.files;a.append(h("div",{class:"box"},h("div",{style:"font-weight:600",text:"Google Drive"}),
   s.downloading?[h("div",{class:"optrow"},h("span",{class:"blue",text:dlInfo(s.downloading).text}),dlBar(dlInfo(s.downloading).pct,120)),h("div",{class:"dim",text:dlInfo(s.downloading).note})]:
   f.online?h("div",{class:"amber",text:"☁ "+f.online+" of "+f.files+" files online only · "+fmtBytes(f.bytes)}):h("div",{class:"green",text:"● All "+f.files+" files on this Mac · "+fmtBytes(f.bytes)}),
