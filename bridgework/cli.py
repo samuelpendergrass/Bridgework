@@ -163,10 +163,10 @@ def update_song_lyrics(folder: Path) -> Tuple[Optional[Path], str]:
     target = latest_song_build(folder, song.title)
     if target is None:
         return None, "no song set built yet"
+    xml = song_import.use_template(als.read_als(target))    # clips in the set's own Live version
     clips = _lyric_clips(song, song_import.straight_through(song), None, target, quiet=True)
     if not clips:
         return None, "no lyric timing yet"
-    xml = als.read_als(target)
     found = []
 
     def swap(m):
@@ -232,7 +232,10 @@ def build_song(folder: Path, template: Path, routes=None, sequence=None, arrange
     (Path(folder) / "Ableton Project Info").mkdir(exist_ok=True)
     group = f"{label} {song_import.meter_label(song)} {(bpm or song.bpm):g}bpm"
 
-    # lyrics: one track per version, and a ProPresenter file whose arrangement matches it
+    # lyrics: one track per version, and a ProPresenter file whose arrangement matches it.
+    # The clips come from skeletons for the template's Live version, so read that first
+    # (build() reads it again; without this the clips use whatever the last build left).
+    song_import.use_template(als.read_als(template))
     clips = _lyric_clips(song, placements, arrangement, out)
     mix = song_import.mix_for(song_import.load_settings(folder))          # the song's default mix
     als.write_als(out, song_import.build(song, template, placements, group, clips, mix=mix, colors=_colors_for(folder),

@@ -780,6 +780,29 @@ def test_lyric_timing_written_into_the_newest_song_set_in_place(tmp_path: Path, 
     assert not list(out.glob("*.tmp"))
 
 
+def test_lyric_clips_match_the_sets_live_version(tmp_path: Path, monkeypatch):
+    """Lyric clips used to be made before the template was read, so the first song build after
+    launch put pre-Live 12 clips (<Name Value="Major" />) into a Live 12 set and Live refused it."""
+    from bridgework import cli, song_lyrics as sl
+    song = si.Song(tmp_path, "Song", "Am", 70, 4, [], [si.Section("Verse 1", 0)], length=16)
+    monkeypatch.setattr(si, "read_multitracks", lambda folder, *a: song)
+    monkeypatch.setattr(cli, "_lyric_clips", lambda s, p, arr, out, quiet=False: {
+        "1 Line": [sl.note_clip(0, 16, "a", 19, 1, 0)]})
+    xml = ('<Ableton><Tracks><MidiTrack Id="3"><Name><EffectiveName Value="Lyrics 1 Line +LYRICS" /></Name>'
+           '<ArrangerAutomation><Events /></ArrangerAutomation></MidiTrack></Tracks><MainTrack /></Ableton>')
+    out = tmp_path / si.OUTPUT_FOLDER
+    out.mkdir()
+    als.write_als(out / "Song.als", xml)
+    si.use_template("<Ableton><MasterTrack /></Ableton>")          # what an earlier build may have left
+    try:
+        target, _ = cli.update_song_lyrics(tmp_path)
+        got = als.read_als(target)
+        assert '<Name Value="Major" />' not in got and "<RootNote " not in got
+        assert '<Root Value="0" />' in got
+    finally:
+        si.use_template("<Ableton><MasterTrack /></Ableton>")
+
+
 def test_pro_arrangements_are_named_1l_and_2l():
     from bridgework import pro_build as pb
     assert pb.arrangement_label("Gateway", "1 Line") == "Gateway 1L"
