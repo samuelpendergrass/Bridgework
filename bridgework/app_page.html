@@ -84,6 +84,7 @@ td.ck,th.ck{width:34px;padding-right:0}td.ck input,th.ck input{accent-color:var(
 .pcflist{display:flex;flex-direction:column;gap:2px;max-height:50vh;overflow:auto}
 .pcfrow{display:flex;align-items:center;gap:8px;padding:3px 4px;border-radius:8px}.pcfrow:hover{background:#22262d}
 .pcfname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.pcftype{opacity:.7;cursor:default}.pcftype:hover{background:transparent}
 .pcftog{width:20px;flex:none;background:none;border:0;color:var(--dim);cursor:pointer;font-size:12px;padding:0}
 .pcflist .navb{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px 10px;border-radius:8px;border:0;background:transparent;color:var(--soft);cursor:pointer}
 .pcflist .navb:hover{background:#22262d}.pcflist .navb .n{margin-left:auto;color:var(--dim);font-size:12px}
@@ -581,7 +582,7 @@ async function createService(st,plan,label){SV.adding=label||"the service";rende
 // (nested the same way) and links it, so we know what goes where. PCF caches the list for this page.
 let PCF=null;
 async function loadPcf(force){if(PCF&&!force&&!PCF.busy)return PCF;PCF={busy:true,list:PCF&&PCF.list,err:""};
- try{const r=await api("/api/pc/folders"+(force?"?fresh=1":""));PCF={list:r.folders,primary:r.primary,err:""}}catch(e){PCF={list:null,err:e.message,signedOut:!!(e.data&&e.data.signed_out)}}return PCF}
+ try{const r=await api("/api/pc/folders"+(force?"?fresh=1":""));PCF={list:r.folders,types:r.types||[],errors:r.errors||[],primary:r.primary,err:""}}catch(e){PCF={list:null,err:e.message,signedOut:!!(e.data&&e.data.signed_out)}}return PCF}
 function pcoFolderDialog(anchor){const close=()=>{sc.remove();document.removeEventListener("keydown",k)};let P=null,q="";const opened=new Set();
  const list=h("div",{class:"pcflist"},h("div",{class:"busyrow",role:"status"},h("span",{class:"spinr"}),h("span",{text:"Looking at Planning Center's folders…"})));
  const search=h("input",{class:"search",style:"width:100%",placeholder:"Search folders…","aria-label":"Search Planning Center folders",oninput:e=>{q=e.target.value.trim().toLowerCase();draw()}});
@@ -591,19 +592,23 @@ function pcoFolderDialog(anchor){const close=()=>{sc.remove();document.removeEve
  const sc=h("div",{class:"scrim anch",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);anchorBox(dlg,anchor,420);search.focus();
  function k(e){if(e.key==="Escape")close()}document.addEventListener("keydown",k);
  async function add(f){try{const r=await api("/api/library/pco-folder",{id:f.id});PCF=null;close();libSvc=null;fold=r.path;store("tb.app.fold",fold);libSig="";await loadLibrary(true);toast("Added "+f.name+" to the Library.")}catch(e){toast(e.message,true)}}
- function row(f,depth){const kids=P.list.filter(x=>x.parent_id===f.id),open=opened.has(f.id);
+ function row(f,depth){const kids=P.list.filter(x=>x.parent_id===f.id),types=P.types.filter(t=>t.folder_id===f.id),open=opened.has(f.id);
   const r=[h("div",{class:"pcfrow",style:"padding-left:"+(4+depth*16)+"px"},
-   kids.length&&!q?h("button",{class:"pcftog","aria-label":(open?"Close ":"Open ")+f.name,"aria-expanded":open?"true":"false",onclick:()=>{open?opened.delete(f.id):opened.add(f.id);draw()}},open?"▾":"▸"):h("span",{class:"pcftog"}),
+   (kids.length||types.length)&&!q?h("button",{class:"pcftog","aria-label":(open?"Close ":"Open ")+f.name,"aria-expanded":open?"true":"false",onclick:()=>{open?opened.delete(f.id):opened.add(f.id);draw()}},open?"▾":"▸"):h("span",{class:"pcftog"}),
    svg(ICON.folder,15),h("span",{class:"pcfname",title:f.path,text:q?f.path:f.name}),
    f.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();libSvc=null;fold=f.library;store("tb.app.fold",fold);render()}},"In Library"):
     h("button",{class:"btn small primary",onclick:()=>add(f)},"Add"))];
-  if(open&&!q)kids.forEach(c=>r.push(...row(c,depth+1)));return r}
+  if(open&&!q){kids.forEach(c=>r.push(...row(c,depth+1)));
+   types.forEach(t=>r.push(h("div",{class:"pcfrow pcftype",style:"padding-left:"+(4+(depth+1)*16)+"px",title:"A service type in "+f.name+". Add the folder to get its plans."},
+    h("span",{class:"pcftog"}),h("span",{class:"sico",text:"▤"}),h("span",{class:"pcfname",text:t.name}),h("span",{class:"faint",style:"font-size:12px",text:"service type"}))))}
+  return r}
  function draw(){if(!P)return;if(P.err){list.replaceChildren(h("div",{class:"errbox",text:P.signedOut?"Planning Center isn't signed in on this Mac.":"Couldn't read Planning Center: "+P.err}),
     P.signedOut?h("button",{class:"btn small",onclick:()=>{close();go("settings","profile")}},"Sign in"):"");return}
   if(!P.list.length){list.replaceChildren(h("div",{class:"dim",text:"Planning Center has no folders yet."}));return}
   const ids=new Set(P.list.map(f=>f.id));
   const rows=q?P.list.filter(f=>f.path.toLowerCase().includes(q)).flatMap(f=>row(f,0)):P.list.filter(f=>!ids.has(f.parent_id)).flatMap(f=>row(f,0));
-  list.replaceChildren(...(rows.length?rows:[h("div",{class:"dim",text:"No folders match."})]))}
+  list.replaceChildren(...(rows.length?rows:[h("div",{class:"dim",text:"No folders match."})]),
+   ...(P.errors&&P.errors.length?[h("div",{class:"errbox",style:"margin-top:6px",text:"Planning Center didn't give the folders inside "+P.errors.join("; ")+". They may have subfolders that aren't shown."})]:[]))}
  loadPcf(true).then(x=>{P=x;draw()})}
 // Settings > Profile: the Planning Center folders this person works in (primary folders). Saved on this Mac.
 function myFoldersBox(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(view==="settings")render()}),0);return h("span",{class:"dim",text:"Reading the Library…"})}

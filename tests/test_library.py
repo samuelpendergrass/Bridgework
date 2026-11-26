@@ -295,3 +295,19 @@ def test_planning_center_subfolders_are_asked_for(monkeypatch):
     assert got == {"c": "", "n": "c", "ns": "n"}
     assert pc.folder_paths(pc.folders(C())) == {"c": "Campuses", "n": "Campuses / North", "ns": "Campuses / North / Students"}
     pc.forget_folders()
+
+
+def test_subfolders_that_cant_be_read_are_reported(monkeypatch):
+    import urllib.error
+    from bridgework import planning_center as pc
+
+    class C:
+        def all(self, path, **kw):
+            if path == "/folders":
+                yield {"id": "w", "attributes": {"name": "Weekend Services"}, "relationships": {}}, {}
+                return
+            raise urllib.error.HTTPError(path, 404, "Not Found", {}, None)
+    pc.forget_folders()
+    assert [f.id for f in pc.folders(C())] == ["w"]
+    assert pc.FOLDER_ERRORS == ["Weekend Services (HTTP 404)"]
+    pc.forget_folders()

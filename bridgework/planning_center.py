@@ -374,12 +374,16 @@ def forget_folders() -> None:
     _FOLDERS.clear()
 
 
+FOLDER_ERRORS: List[str] = []       # what went wrong asking for subfolders last time (shown in the Library's + list)
+
+
 def folders(client: Client, fresh: bool = False) -> List[Folder]:
     """The folders service types are organized in, in Planning Center, subfolders included.
     /folders may list only the top level, so each folder's own subfolders are asked for too
-    (/folders/<id>/folders, a few at a time). Kept for a few minutes."""
+    (/folders/<id>/folders, one at a time). Kept for a couple of minutes."""
+    import logging
     import time
-    from concurrent.futures import ThreadPoolExecutor
+    log = logging.getLogger("bridgework")
     key = "folders"
     got = _FOLDERS.get(key)
     if got and not fresh and time.time() - got[0] < FOLDERS_FOR:
@@ -387,27 +391,32 @@ def folders(client: Client, fresh: bool = False) -> List[Folder]:
     found = {}
     for r, _ in client.all("/folders"):
         found[r["id"]] = Folder(r["id"], r["attributes"].get("name") or "", _parent_id(r))
-
-    def kids(fid: str) -> List[Folder]:
-        try:
-            return [Folder(r["id"], r["attributes"].get("name") or "", _parent_id(r) or fid)
-                    for r, _ in client.all(f"/folders/{fid}/folders")]
-        except Exception:                 # leave a folder's subfolders out rather than fail the list
-            return []
-
+    top = len(found)
+    errors: List[str] = []
     todo, asked = list(found), set()
-    with ThreadPoolExecutor(6) as pool:
-        while todo:
-            batch = [f for f in todo if f not in asked]
-            asked.update(batch)
-            todo = []
-            for fid, sub in zip(batch, pool.map(kids, batch)):
-                for f in sub:
-                    if f.id not in found:
-                        found[f.id] = f
-                        todo.append(f.id)
-                    elif not found[f.id].parent_id:
-                        found[f.id].parent_id = fid
+    while todo:
+        fid = todo.pop(0)
+        if fid in asked:
+            continue
+        asked.add(fid)
+        try:
+            sub = [Folder(r["id"], r["attributes"].get("name") or "", _parent_id(r) or fid)
+                   for r, _ in client.all(f"/folders/{fid}/folders")]
+        except NotSignedIn:
+            raise
+        except Exception as e:            # leave this folder's subfolders out rather than fail the list
+            code = getattr(e, "code", None)
+            errors.append(f"{found[fid].name} ({('HTTP ' + str(code)) if code else e})")
+            continue
+        for f in sub:
+            if f.id not in found:
+                found[f.id] = f
+                todo.append(f.id)
+            elif not found[f.id].parent_id:
+                found[f.id].parent_id = fid
+    log.info("Planning Center folders: %d listed, %d more found inside them%s", top, len(found) - top,
+             ("; couldn't read subfolders of " + "; ".join(errors)) if errors else "")
+    FOLDER_ERRORS[:] = errors
     out = list(found.values())
     _FOLDERS.clear()
     _FOLDERS[key] = (time.time(), out)
