@@ -366,9 +366,52 @@ def service_types(client: Client) -> List[ServiceType]:
     return [ServiceType(r["id"], r["attributes"]["name"], _parent_id(r)) for r, _ in client.all("/service_types")]
 
 
-def folders(client: Client) -> List[Folder]:
-    """The folders service types are organized in, in Planning Center."""
-    return [Folder(r["id"], r["attributes"].get("name") or "", _parent_id(r)) for r, _ in client.all("/folders")]
+_FOLDERS: Dict[str, Tuple[float, List["Folder"]]] = {}
+FOLDERS_FOR = 120.0        # seconds a fetched folder list is reused (plans, auto-add)
+
+
+def forget_folders() -> None:
+    _FOLDERS.clear()
+
+
+def folders(client: Client, fresh: bool = False) -> List[Folder]:
+    """The folders service types are organized in, in Planning Center, subfolders included.
+    /folders may list only the top level, so each folder's own subfolders are asked for too
+    (/folders/<id>/folders, a few at a time). Kept for a few minutes."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    key = "folders"
+    got = _FOLDERS.get(key)
+    if got and not fresh and time.time() - got[0] < FOLDERS_FOR:
+        return list(got[1])
+    found = {}
+    for r, _ in client.all("/folders"):
+        found[r["id"]] = Folder(r["id"], r["attributes"].get("name") or "", _parent_id(r))
+
+    def kids(fid: str) -> List[Folder]:
+        try:
+            return [Folder(r["id"], r["attributes"].get("name") or "", _parent_id(r) or fid)
+                    for r, _ in client.all(f"/folders/{fid}/folders")]
+        except Exception:                 # leave a folder's subfolders out rather than fail the list
+            return []
+
+    todo, asked = list(found), set()
+    with ThreadPoolExecutor(6) as pool:
+        while todo:
+            batch = [f for f in todo if f not in asked]
+            asked.update(batch)
+            todo = []
+            for fid, sub in zip(batch, pool.map(kids, batch)):
+                for f in sub:
+                    if f.id not in found:
+                        found[f.id] = f
+                        todo.append(f.id)
+                    elif not found[f.id].parent_id:
+                        found[f.id].parent_id = fid
+    out = list(found.values())
+    _FOLDERS.clear()
+    _FOLDERS[key] = (time.time(), out)
+    return list(out)
 
 
 def folder_paths(found: List[Folder]) -> Dict[str, str]:
