@@ -614,7 +614,7 @@ document.addEventListener("click",e=>{if(svcMore&&!e.target.closest(".svcmore,.s
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&svcMore){svcMore=false;render()}});
 function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
  const ready=x.song_list.filter(s=>s.in_library).length;
- const stat=(l,v,c)=>h("div",{class:"card",style:"flex:1;min-width:150px"},h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:l}),h("div",{class:"big "+(c||""),style:"font-size:20px;font-weight:600",text:v})));
+ const stat=(l,v,c,st)=>h("div",{class:"card",style:st||"flex:1;min-width:150px"},h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:l}),h("div",{class:"big "+(c||""),style:"font-size:20px;font-weight:600",text:v})));
  return h("main",{class:"center"},
   h("div",{class:"titlebar"},h("h1",{text:x.dates}),h("span",{class:"dim",text:x.service_type}),
    h("div",{class:"buildbar"+(ready===x.songs?" ok":""),style:"margin-left:20px"},
@@ -636,8 +636,8 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
      h("button",{class:"popitem danger",title:"Moves the service folder to Services/_Deleted; nothing is erased.",
       onclick:async()=>{svcMore=false;render();if(!confirm("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more."))return;
      try{await api("/api/service/delete",{folder:x.folder});libSvc=null;toast("Deleted “"+x.dates+"”. Its folder is in Services/_Deleted.");await loadSaved();render()}catch(e){toast(e.message,true)}}},h("strong",{text:"Delete service…"}),h("span",{class:"dim",text:"Moves its folder to Services/_Deleted"}))):"")),
-  h("div",{style:"display:flex;gap:12px;flex-wrap:wrap"},stat("Songs",String(x.songs)),(()=>{const d=SVT.data&&SVT.data.folder===x.folder?SVT.data:null,b=d&&d.preview&&d.preview.bumper;
-   return h("div",{class:"card",style:"flex:1;min-width:150px",title:d?bumperTip(b):"Reading the plan…"},h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:"Bumper time"}),
+  h("div",{style:"display:flex;gap:12px;flex-wrap:wrap"},stat("Songs",String(x.songs),"","flex:0 0 auto;min-width:96px"),(()=>{const d=SVT.data&&SVT.data.folder===x.folder?SVT.data:null,b=d&&d.preview&&d.preview.bumper;
+   return h("div",{class:"card",style:"flex:1.6;min-width:240px",title:d?bumperTip(b):"Reading the plan…"},h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:"Bumper time"}),
     h("div",{style:"display:flex;gap:18px;align-items:flex-end;margin-top:4px"},
      h("div",{},h("div",{class:"dim",style:"font-size:11px",text:"Ableton"}),
       h("span",{class:"big mono "+bumperJudge(b).cls,style:"font-size:20px;font-weight:600",text:b?mmss(b.at):d?"–:––":"…"})),
