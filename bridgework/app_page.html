@@ -411,7 +411,7 @@ function store(k,v){try{v===undefined?localStorage.removeItem(k):localStorage.se
 function recall(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}}
 
 // ---- state ------------------------------------------------------------------------
-let view="library", L=null, libErr="", sel=recall("tb.app.sel",null), selArr=0, filt="all", q="", fold=recall("tb.app.fold",null), dragIds=null, picked=new Set(), pickAnchor=null;
+let view="library", L=null, libErr="", sel=recall("tb.app.sel",null), selArr=0, filt="all", q="", fold=recall("tb.app.fold",null)===""?null:recall("tb.app.fold",null), dragIds=null, picked=new Set(), pickAnchor=null;
 let ed={folder:null,src:""}, pickOpen=false, pickQ="";
 // the song picker's filter chips: This service (default), your folders (★), the other folders, All songs
 let pickF="svc", pickSvcBusy=false, pickAsked=false;      // pickF back to "svc" (the first service chip) when your folders change
@@ -556,12 +556,13 @@ const lives=(s,p)=>p===null||p===""||within(s.group,p);
 const homeName=s=>s.group?foldName(s.group):"Unsorted";
 const isCopy=s=>(L.duplicates||[]).some(d=>d.copy===s.folder);
 const foldName=p=>p===null?"All songs":p===""?"Unsorted":(L.folders.find(f=>f.path===p)||{name:p.split("/").pop()}).name;
-// Library folders: the person's own (Settings > Profile > My folders) first, then by name; a folder's
-// subfolders stay right under it
+// Library folders, top to bottom: the person's own (Settings > Profile > My folders), then the other
+// Planning Center folders, then folders made in Finder; by name within each. A folder's subfolders stay right under it
 const isMine=f=>!!(f&&f.pco&&SET&&(SET.primary_folders||[]).includes(f.pco));
+const foldRank=f=>isMine(f)?0:f&&f.pco?1:2;
 function foldTree(){const fs=L.folders||[],top=p=>p.split("/")[0],byTop={};fs.forEach(f=>{if(!f.path.includes("/"))byTop[f.path]=f});
- const mineTop=p=>isMine(byTop[top(p)])?0:1;
- return fs.slice().sort((a,b)=>(mineTop(a.path)-mineTop(b.path))||(a.path.toLowerCase()<b.path.toLowerCase()?-1:1))}
+ const rank=p=>foldRank(byTop[top(p)]);
+ return fs.slice().sort((a,b)=>(rank(a.path)-rank(b.path))||(a.path.toLowerCase()<b.path.toLowerCase()?-1:1))}
 function filtered(){const f=FILTERS.find(x=>x[0]===filt)[2];const w=q.trim().toLowerCase();
  return L.songs.filter(s=>inFold(s,fold)).filter(f).filter(s=>!w||[s.title,s.artist,s.key,s.folder,...s.arrangements.map(a=>a.label)].join(" ").toLowerCase().includes(w))}
 function song(f){return L&&L.songs.find(s=>s.folder===f)}
@@ -597,7 +598,6 @@ function libraryView(){
   folderRow("All songs",null,0,L.songs.length),
   ...tree.map(f=>folderRow(f.name,f.path,f.path.split("/").length,L.songs.filter(s=>inFold(s,f.path)).length,
     isMine(f)?h("span",{class:"mystar",title:"One of your folders (Settings > Profile)",text:"★"}):null)),
-  tree.length||L.songs.some(s=>s.group==="")?folderRow("Unsorted","",1,L.songs.filter(s=>s.group==="").length):"",
   h("div",{class:"sbrule"}),
   svcSide(),
   h("div",{class:"sblinks"},
