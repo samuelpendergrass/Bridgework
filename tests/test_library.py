@@ -278,3 +278,20 @@ def test_plans_added_before_are_known_even_when_deleted(tmp_path):
         (root / d).mkdir(parents=True)
         (root / d / "service.json").write_text(json.dumps({"plan": {"id": pid}}))
     assert app.known_plan_ids(root) == {"p1", "p2"}
+
+
+def test_planning_center_subfolders_are_asked_for(monkeypatch):
+    from bridgework import planning_center as pc
+    tree = {"/folders": [("c", "Campuses", "")], "/folders/c/folders": [("n", "North", "")],
+            "/folders/n/folders": [("ns", "Students", "n")], "/folders/ns/folders": []}
+
+    class C:
+        def all(self, path, **kw):
+            for i, name, parent in tree[path]:
+                rel = {"parent": {"data": {"type": "Folder", "id": parent}}} if parent else {}
+                yield {"id": i, "attributes": {"name": name}, "relationships": rel}, {}
+    pc.forget_folders()
+    got = {f.id: f.parent_id for f in pc.folders(C())}
+    assert got == {"c": "", "n": "c", "ns": "n"}
+    assert pc.folder_paths(pc.folders(C())) == {"c": "Campuses", "n": "Campuses / North", "ns": "Campuses / North / Students"}
+    pc.forget_folders()

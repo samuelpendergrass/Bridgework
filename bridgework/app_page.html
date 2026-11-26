@@ -581,7 +581,7 @@ async function createService(st,plan,label){SV.adding=label||"the service";rende
 // (nested the same way) and links it, so we know what goes where. PCF caches the list for this page.
 let PCF=null;
 async function loadPcf(force){if(PCF&&!force&&!PCF.busy)return PCF;PCF={busy:true,list:PCF&&PCF.list,err:""};
- try{const r=await api("/api/pc/folders");PCF={list:r.folders,primary:r.primary,err:""}}catch(e){PCF={list:null,err:e.message,signedOut:!!(e.data&&e.data.signed_out)}}return PCF}
+ try{const r=await api("/api/pc/folders"+(force?"?fresh=1":""));PCF={list:r.folders,primary:r.primary,err:""}}catch(e){PCF={list:null,err:e.message,signedOut:!!(e.data&&e.data.signed_out)}}return PCF}
 function pcoFolderDialog(anchor){const close=()=>{sc.remove();document.removeEventListener("keydown",k)};let P=null,q="";const opened=new Set();
  const list=h("div",{class:"pcflist"},h("div",{class:"busyrow",role:"status"},h("span",{class:"spinr"}),h("span",{text:"Looking at Planning Center's folders…"})));
  const search=h("input",{class:"search",style:"width:100%",placeholder:"Search folders…","aria-label":"Search Planning Center folders",oninput:e=>{q=e.target.value.trim().toLowerCase();draw()}});
