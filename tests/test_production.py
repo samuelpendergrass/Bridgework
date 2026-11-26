@@ -700,7 +700,11 @@ def test_bumper_plays_at_real_time_from_the_countdowns_zero():
     b = app.bumper_info(rows, lay, None)
     # 4 s gap, the song to the welcome (200 s), the welcome's own 4 minutes (longer than its 20 s in the set)
     # Planning Center: the song has no length there, the welcome 4:00
-    assert b == {"row": 4, "title": "Video", "at": 4 + 200 + 240, "from": "countdown", "pc_at": 240, "pc_missing": ["Song"]}
+    assert b == {"row": 4, "title": "Video", "at": 4 + 200 + 240, "from": "countdown", "pc_at": 240, "pc_missing": ["Song"],
+                 "lead": 4}
+    # each row's share, so the Library's Ableton column adds up to the bumper time
+    assert [r.get("ableton") for r in rows] == [None, None, 200, 240, 20, 2100]
+    assert rows[3]["ableton_set"] == 20
     rows[4]["title"] = "Sermon Bumper"; rows[5]["title"] = "Sermon"
     assert app.bumper_info(rows, lay, None)["row"] == 4
     rows[4]["title"] = "Prayer"; rows[3]["title"] = "Bumper"
@@ -773,3 +777,19 @@ def test_clips_can_differ_from_their_track():
                                                   si._audio_clip(st("Keys"), si.Song(__import__("pathlib").Path("x"), "S", "C", 70.0, 4, [], [], length=8), 1)), 23)
     import re
     assert re.findall(r'<AudioClip Id="\d+" Time="[^"]*">.*?<Color Value="(\d+)"', si.clips_like_track(body, 9), re.S) == ["9"]
+
+
+def test_bumper_uses_planning_centers_current_lengths_when_read_live():
+    from types import SimpleNamespace as N
+    from bridgework import app
+    class L:  # 60 bpm: one beat a second
+        def __init__(s, segs): s.segments = segs
+        def seconds(s, a, b): return b - a
+    rows = [{"kind": "item", "title": "Countdown", "countdown": True},
+            {"kind": "song", "title": "Song", "length": 90, "pc_now": 429},
+            {"kind": "item", "title": "Bumper", "length": 45, "pc_now": 45}]
+    seg = lambda a, b, s=None: N(start=a, end=b, song=s)
+    b = app.bumper_info(rows, L([seg(0, 300), seg(300, 423, s=True), seg(423, 440)]), None)
+    # the set's time doesn't change until the change is applied; Planning Center's does, and the saved one is kept
+    assert (b["at"], b["pc_at"], b["pc_saved_at"]) == (123, 429, 90)
+    assert rows[1]["ableton"] == 123
