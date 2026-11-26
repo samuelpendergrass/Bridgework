@@ -432,18 +432,17 @@ function pickUpcoming(mine){const m=pcoLib(),types=SV.types||[],byType={};types.
  return out.sort((a,b)=>(a.x.date||"")<(b.x.date||"")?-1:1)}
 function svcChip(id,dates,order,title,sub){const set=new Set(order||[]);
  return {id,label:dates||"Service",sub,svc:true,order,count:order?new Set(order).size:null,title,has:s=>set.has(s.folder)}}
-function pickChips(){const tops=(L.folders||[]).filter(f=>!f.path.includes("/"));
- const mine=tops.filter(isMine).sort((a,b)=>a.name.localeCompare(b.name)),other=tops.filter(f=>!isMine(f)).sort((a,b)=>a.name.localeCompare(b.name));
+function pickChips(){const tops=foldTree().filter(f=>!f.path.includes("/"));
+ const mine=tops.filter(isMine),other=tops.filter(f=>!isMine(f));
  const chips=[];
  // the service open in the Service editor, then the next one in each of your folders, each named by its short date
  const open=pickSvcSongs(),sv=(SV.saved||[]).find(x=>x.plan_id===SV.plan),when=(SV.P&&SV.P.plan&&SV.P.plan.dates)||(sv&&sv.dates)||"";
  const up=pickUpcoming(mine).filter(u=>u.x.plan_id!==SV.plan);
  if(open||pickSvcBusy)chips.push(svcChip("svc:"+SV.plan,when,open,"The service open in the Service editor"+(SV.P&&SV.P.service_type?" ("+SV.P.service_type+")":"")+", in service order",up.length?"open":""));
  up.forEach(u=>chips.push(svcChip("svc:"+u.x.plan_id,u.x.dates,u.x.song_list.map(s=>s.folder).filter(Boolean),"The next service in "+u.f.name+" ("+u.x.service_type+"), in service order",mine.length>1||open?u.f.name:"")));
+ chips.push({id:"all",label:"All songs",has:()=>true});
  mine.forEach(f=>chips.push({id:"f:"+f.path,label:"★ "+f.name,mine:true,has:s=>inFold(s,f.path)}));
  other.forEach(f=>chips.push({id:"f:"+f.path,label:f.name,has:s=>inFold(s,f.path)}));
- if(L.songs.some(s=>!s.group))chips.push({id:"f:",label:"Unsorted",has:s=>!s.group});
- chips.push({id:"all",label:"All songs",has:()=>true});
  chips.forEach(c=>{if(c.count==null&&!c.svc)c.count=L.songs.filter(c.has).length});
  return chips}
 // the chip in use: the one picked, else the first service chip, else your first folder, else All songs
@@ -550,12 +549,12 @@ function dlInfo(d){const pct=d.total_bytes?Math.floor(d.done_bytes/d.total_bytes
 const dlBar=(pct,w)=>h("span",{class:"bar",style:w?"width:"+w+"px":null,role:"progressbar","aria-valuenow":pct,"aria-valuemin":"0","aria-valuemax":"100"},h("span",{style:"width:"+pct+"%"}));
 const FILTERS=[["all","All songs",()=>true],["setup","Needs setup",s=>s.setup.state!=="done"],["ready","Ready",s=>s.setup.state==="done"],["online","Not on this Mac",s=>s.files.online>0]];
 const within=(g,p)=>g===p||g.startsWith(p+"/");
-// a song shows in the folder it lives in and in every folder it's borrowed into (Unsorted: only the ones living at the top)
+// a song shows in the folder it lives in and in every folder it's borrowed into
 const inFold=(s,p)=>p===null||(p===""?s.group==="":within(s.group,p)||(s.borrowed||[]).some(b=>within(b,p)));
 const lives=(s,p)=>p===null||p===""||within(s.group,p);
-const homeName=s=>s.group?foldName(s.group):"Unsorted";
+const homeName=s=>s.group?foldName(s.group):"All songs";
 const isCopy=s=>(L.duplicates||[]).some(d=>d.copy===s.folder);
-const foldName=p=>p===null?"All songs":p===""?"Unsorted":(L.folders.find(f=>f.path===p)||{name:p.split("/").pop()}).name;
+const foldName=p=>p===null||p===""?"All songs":(L.folders.find(f=>f.path===p)||{name:p.split("/").pop()}).name;
 // Library folders, top to bottom: the person's own (Settings > Profile > My folders), then the other
 // Planning Center folders, then folders made in Finder; by name within each. A folder's subfolders stay right under it
 const isMine=f=>!!(f&&f.pco&&SET&&(SET.primary_folders||[]).includes(f.pco));
@@ -694,7 +693,7 @@ function myFoldersBox(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(vie
 // Settings > Library > Folders: the Planning Center folders added to the Library, and whether new plans
 // in each become services by themselves (recurring services) or are added by hand (one-off events).
 function foldersPanel(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(view==="settings")render()}),0);return h("div",{class:"dim",text:"Reading the Library…"})}
- const fs=(L.folders||[]).filter(f=>f.pco);
+ const fs=foldTree().filter(f=>f.pco);
  if(!fs.length)return h("div",{class:"dim",text:"No Planning Center folders in the Library yet. Add them with + next to Songs in the Library."});
  return h("div",{style:"display:flex;flex-direction:column;gap:6px"},
   h("div",{class:"form"},...fs.flatMap(f=>[h("span",{text:f.name}),
@@ -889,7 +888,7 @@ function dupGroups(){const ds=L.duplicates||[],of={};ds.forEach(d=>{of[d.copy]=d
  const root=f=>{let x=f,n=0;while(of[x]&&n++<20)x=of[x];return x};const g={};
  ds.forEach(d=>{const r=root(d.copy);(g[r]=g[r]||{root:r,copies:[],same:false}).copies.push(d.copy);if(d.why==="same")g[r].same=true});
  return Object.values(g).map(x=>({...x,all:[x.root,...x.copies]}))}
-const fOf=p=>{const g=p.includes("/")?p.slice(0,p.lastIndexOf("/")):"";return g?foldName(g):"Unsorted"};
+const fOf=p=>{const g=p.includes("/")?p.slice(0,p.lastIndexOf("/")):"";return g?foldName(g):"All songs"};
 async function keepOne(keep,others,bring,loanTo){try{const r=await api("/api/library/resolve-copies",{keep,others,bring:bring||{},loan_to:loanTo});const s=song(keep);
   toast("Kept “"+(s?s.title:keep.split("/").pop())+"” in "+fOf(keep)+(loanTo.length?", loaned to "+loanTo.map(foldName).join(", "):"")+(r.brought&&r.brought.length?", with "+r.brought.join(", ")+" brought over":"")+". The other copies are in _Deleted Songs.");
   const m={};others.forEach(o=>m[o]=keep);remap(m);libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
@@ -1036,7 +1035,7 @@ function multiAside(){const ids=[...picked],ss=ids.map(song).filter(Boolean),a=h
   h("div",{class:"dim",text:ss.slice(0,6).map(x=>x.title).join(", ")+(ss.length>6?" and "+(ss.length-6)+" more":"")})));
  a.append(h("div",{class:"box"},h("label",{for:"mvmulti",style:"font-weight:600",text:"Move to folder"}),
   h("select",{id:"mvmulti",class:"search",style:"width:100%",onchange:e=>{if(e.target.value!=="\u0000")moveTo(ids,e.target.value)}},
-   h("option",{value:"\u0000",selected:true,text:"Choose a folder…"}),h("option",{value:"",text:"Unsorted (top of the Library)"}),
+   h("option",{value:"\u0000",selected:true,text:"Choose a folder…"}),h("option",{value:"",text:"All songs"}),
    ...foldTree().map(f=>h("option",{value:f.path,text:"— ".repeat(f.path.split("/").length-1)+f.name}))),
   h("div",{class:"note",text:"Or drag any selected song onto a folder on the left."})));
  a.append(h("div",{class:"box"},h("label",{for:"brmulti",style:"font-weight:600",text:"Loan to folder"}),
@@ -1056,7 +1055,7 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
   s.made?h("button",{class:"btn small",style:"margin-top:6px",onclick:e=>renameDialog(s,e.currentTarget)},"Rename"):""));
  a.append(h("div",{class:"box"},h("label",{for:"mvsel",style:"font-weight:600",text:"Folder"}),
   h("select",{id:"mvsel",class:"search",style:"width:100%",onchange:e=>moveTo([s.folder],e.target.value)},
-   h("option",{value:"",selected:s.group==="",text:"Unsorted (top of the Library)"}),
+   h("option",{value:"",selected:s.group==="",text:"All songs"}),
    ...foldTree().map(f=>h("option",{value:f.path,selected:s.group===f.path,text:"— ".repeat(f.path.split("/").length-1)+f.name}))),
   h("div",{class:"note",text:"Where it lives on the Drive (Finder shows it here)."}),
   h("div",{style:"font-weight:600;margin-top:6px",text:"Loaned to"}),
@@ -1363,13 +1362,13 @@ const folders=[...new Set(types.map(t=>t.folder))].sort((a,b)=>a===""?1:b===""?-
 // Adding a plan from the Library's Services "+": plans in the folders added to the Library. A Planning Center
 // folder shows every service type inside it, subfolders included, even ones also added on their own; a
 // service type added on its own shows just that type. "Show all folders and services" lists every one.
-function addedPlanColumns(types){const fs=(L&&L.folders||[]).filter(f=>f.pco);
+function addedPlanColumns(types){const fs=L?foldTree().filter(f=>f.pco):[];
  if(SV.addAll)return allPlanColumns(types);
  if(!fs.length)return h("div",{class:"popnote",style:"padding:10px"},"Add a service type or folder from Planning Center to the Library first, with + next to Songs, or use Show all folders and services.");
  const of=f=>f.pco.startsWith("st:")?types.filter(t=>"st:"+t.id===f.pco):types.filter(t=>(t.folder_ids||[]).includes(f.pco));
  const withTypes=fs.filter(f=>of(f).length);
  if(!withTypes.length)return h("div",{class:"popnote",style:"padding:10px",text:"None of the Library's folders have service types in Planning Center."});
- const mine=new Set((SET&&SET.primary_folders)||[]);withTypes.sort((a,b)=>(mine.has(b.pco)-mine.has(a.pco))||a.name.localeCompare(b.name));
+ const mine=new Set((SET&&SET.primary_folders)||[]);
  let f=withTypes.find(x=>x.path===SV.addFolder)||withTypes[0];
  // a type in a subfolder is named with the subfolders between: "Students / Wednesday"
  const sub=t=>{const k=f.pco.startsWith("st:")?0:(t.folder_ids||[]).indexOf(f.pco);return k>0?(t.folder||"").split(" / ").slice(-k).join(" / ")+" / "+t.name:t.name};
