@@ -138,6 +138,12 @@ tr.warnrow{background:#241F17}
 .picker:hover{border-color:var(--line)}
 .picker .pt{font-weight:700;font-size:20px;line-height:1.2}
 .picker .ps{color:var(--dim);font-size:13px}
+.edstats{display:flex;align-items:stretch;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.edstat{display:flex;flex-direction:column;justify-content:center;gap:3px;height:56px;padding:0 16px;min-width:150px}.edval .btn.small{padding:1px 9px;font-size:11.5px;line-height:18px}.edstat+.edstat{border-left:1px solid var(--line)}
+.edlbl{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);font-weight:600}
+.edval{font-size:13.5px;font-weight:600;white-space:nowrap}.edsub{font-size:11.5px;color:var(--dim);white-space:nowrap}.edsub.amber{color:var(--amber)}
+button.edgo{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:0;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;text-align:left}
+button.edgo .edarrow{opacity:.55;transition:transform .12s,opacity .12s}button.edgo:hover .edarrow{opacity:1;transform:translateX(2px)}button.edgo:hover span:first-child{text-decoration:underline;text-underline-offset:3px}
 .navarrow{width:40px;height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--soft);font-size:16px}
 .pop{position:absolute;top:64px;left:24px;z-index:20;width:480px;max-width:92vw;border-radius:10px;border:1px solid #3A3F49;background:var(--panel);box-shadow:0 16px 40px rgba(0,0,0,.45);display:flex;flex-direction:column}
 .pop .ph{padding:12px 12px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
@@ -1077,6 +1083,7 @@ async function renameSong(s,name){const r=await api("/api/library/rename-song",{
  toast("Renamed to “"+name+"”. Services built with the old name need a rebuild.")}
 function renameDialog(s,anchor){nameDialog("Rename song",s.title,"Rename",n=>renameSong(s,n),"Renames the song's folder and its built sets too. Services built earlier need a rebuild.",anchor)}
 window.addEventListener("message",e=>{const d=e.data,fr=document.getElementById("ed");
+ if(d&&d.tb==="songChanged"&&fr&&e.source===fr.contentWindow){loadLibrary(true);return}
  if(!d||d.tb!=="renameSong"||!fr||e.source!==fr.contentWindow||!ed.folder)return;const s=song(ed.folder);if(!s)return;
  d.name?renameSong(s,d.name).catch(x=>toast(x.message,true)):renameDialog(s)});
 function replaceSong(n){const i=L.songs.findIndex(x=>x.folder===n.folder);if(i>=0)L.songs[i]=n}
@@ -1100,28 +1107,41 @@ function openEditor(folder,tab,arr){sel=folder;store("tb.app.sel",folder);loadEd
 function loadEditor(folder,tab,arr,force){if(folder===ed.folder&&!tab&&!force)return;ed.incomplete=false;
  const p=new URLSearchParams({embed:"1"});if(tab)p.set("tab",tab);if(arr)p.set("arr",arr);
  ed.folder=folder;ed.src="/song/"+enc(folder)+"/?"+p;document.getElementById("ed").src=ed.src;pickOpen=false}
+// the banner's status blocks: Song setup (as in the Library) and Google Drive, each a label over a value.
+// Song setup jumps to the tab that needs work, in the open editor (no reload, nothing lost).
+function edGoTab(t){const fr=document.getElementById("ed");try{fr.contentWindow.postMessage({tb:"goTab",tab:t},"*")}catch(e){}}
+const edStat=(label,...body)=>h("div",{class:"edstat"},h("div",{class:"edlbl",text:label}),...body);
+function edSetup(s){if(!s)return "";
+ if(s.importing)return edStat("Song setup",h("div",{class:"edval blue",text:"Checking for finished lyrics…"}));
+ const st=s.setup,col={done:"green",part:"amber",todo:"amber"}[st.state],dot={done:"●",part:"◐",todo:"○"}[st.state];
+ const TABN={stems:"Stem Mix",lyrics:"Lyrics",reference:"Reference",arrange:"Arrangements",custom:"Custom tracks"};
+ return edStat("Song setup",st.state==="done"?h("div",{class:"edval green",text:dot+" "+st.text}):
+  h("button",{class:"edval edgo "+col,title:"Go to "+(TABN[st.tab]||"the tab"),onclick:()=>edGoTab(st.tab)},h("span",{text:dot+" "+st.text}),h("span",{class:"edarrow",text:"→"})),
+  s.editing?h("div",{class:"edsub amber",title:"Open in the Song editor on another Mac. Changes wait until they're done.",text:"✎ "+s.editing+" is editing"}):
+  s.imported?h("div",{class:"edsub",title:s.imported,text:"Imported from the existing set"}):"")}
 // Google Drive status for the open song: progress while it downloads, a Download button while
 // files are online only, and a reload once everything has arrived (the editor read them half-there).
 function edDrive(s){if(!s)return "";const f=s.files,d=s.downloading;
  if(f.online)ed.incomplete=true;
- if(d){const i=dlInfo(d);return h("div",{class:"chip",title:"Waveforms and playback wait until the stems are on this Mac"},
-  h("span",{class:"blue",style:"font-weight:600",text:i.text}),dlBar(i.pct,140),h("span",{class:"dim",text:i.note}))}
- if(f.online)return h("div",{class:"chip"},h("span",{class:"amber",text:"☁ "+f.online+" of "+f.files+" files online only"}),
-  h("button",{class:"btn small warn",onclick:()=>startDownload([s.folder])},"Download"));
- if(ed.incomplete)return h("div",{class:"chip"},h("span",{class:"green",text:"● All files on this Mac"}),
-  h("button",{class:"btn small",onclick:()=>{ed.incomplete=false;loadEditor(ed.folder,null,null,true)}},"Reload song"));
- return ""}
+ if(d){const i=dlInfo(d);return edStat("Google Drive",h("div",{class:"edval blue",style:"display:flex;align-items:center;gap:8px"},h("span",{text:i.text}),dlBar(i.pct,90)),
+  h("div",{class:"edsub",title:"Waveforms and playback wait until the stems are on this Mac",text:i.note}))}
+ if(f.online)return edStat("Google Drive",h("div",{class:"edval amber",style:"display:flex;align-items:center;gap:8px"},
+   h("span",{text:"☁ "+(f.online>=f.files?"Online only":f.online+" of "+f.files+" online")}),h("button",{class:"btn small warn",onclick:()=>startDownload([s.folder])},"Download")),
+  h("div",{class:"edsub",text:fmtBytes(f.online_bytes||f.bytes)+" to download"}));
+ if(ed.incomplete)return edStat("Google Drive",h("div",{class:"edval green",style:"display:flex;align-items:center;gap:8px"},h("span",{text:"● On this Mac"}),
+  h("button",{class:"btn small",onclick:()=>{ed.incomplete=false;loadEditor(ed.folder,null,null,true)}},"Reload song")),h("div",{class:"edsub",text:"Reload to hear the stems that just arrived"}));
+ return edStat("Google Drive",h("div",{class:"edval green",text:"● On this Mac"}),h("div",{class:"edsub",text:f.files+" files · "+fmtBytes(f.bytes)}))}
 function renderEdbar(){const b=document.getElementById("edbar");b.innerHTML="";
  const s=song(ed.folder);const list=L?L.songs:[];const i=list.findIndex(x=>x.folder===ed.folder);
  if(!ed.folder){b.append(h("div",{style:"padding:8px 0"},h("span",{class:"dim",text:"No song open. "}),h("button",{class:"linkbtn",onclick:()=>{pickOpen=true;renderEdbar()}},"Choose a song"),h("span",{class:"dim",text:" or double-click one in the Library."})));
   document.getElementById("ed").style.visibility="hidden"}else document.getElementById("ed").style.visibility="visible";
- const step=d=>{if(!list.length)return;const n=list[(Math.max(i,0)+d+list.length)%list.length];openEditor(n.folder)};
- if(ed.folder){b.append(h("button",{class:"navarrow","aria-label":"Previous song",title:"Previous song",onclick:()=>step(-1)},"‹"),
+ if(ed.folder){b.append(
   h("button",{class:"picker","aria-haspopup":"dialog","aria-expanded":pickOpen?"true":"false",title:"Switch song",onclick:e=>{e.stopPropagation();pickOpen=!pickOpen;renderEdbar()}},
    h("span",{style:"display:flex;flex-direction:column"},h("span",{class:"pt",text:s?s.title:ed.folder}),
-    h("span",{class:"ps",text:s?[s.artist,[s.key,s.bpm?fmtBpm(s.bpm)+" BPM":""].filter(Boolean).join(" · "),(i+1)+" of "+list.length+" in the library"].filter(Boolean).join(" · "):""})),svg(ICON.down,18)),
-  h("button",{class:"navarrow","aria-label":"Next song",title:"Next song",onclick:()=>step(1)},"›"),h("div",{class:"grow"}),
-  edDrive(s),h("button",{class:"btn small",onclick:()=>go("library")},"Back to Library"))}
+    h("span",{class:"ps",text:s?[s.artist,[s.key,s.bpm?fmtBpm(s.bpm)+" BPM":""].filter(Boolean).join(" · ")].filter(Boolean).join(" · "):""})),svg(ICON.down,18)),
+  h("div",{class:"grow"}),
+  h("div",{class:"edstats"},edSetup(s),edDrive(s)),
+  h("button",{class:"btn small",style:"margin-left:14px",onclick:()=>go("library")},"Back to Library"))}
  if(pickOpen){const w=pickQ.trim().toLowerCase();const inp=h("input",{class:"search",style:"width:100%",placeholder:"Search songs…",value:pickQ,"aria-label":"Search songs",
    oninput:e=>{pickQ=e.target.value;renderEdbar();const n=document.querySelector(".pop input");n.focus();n.setSelectionRange(pickQ.length,pickQ.length)},
    onkeydown:e=>{if(e.key==="Escape"){pickOpen=false;renderEdbar()}if(e.key==="Enter"){const f=shown[0];if(f)openEditor(f.folder)}}});
