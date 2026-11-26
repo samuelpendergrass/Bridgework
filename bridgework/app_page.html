@@ -73,7 +73,7 @@ td.ck,th.ck{width:34px;padding-right:0}td.ck input,th.ck input{accent-color:var(
 .side .navb.nodrop{opacity:.5}
 .borrowtag{margin-left:8px;font-size:11px;font-weight:600;padding:1px 7px;border-radius:5px;background:#1F2A36;border:1px solid #2E4560;color:#9CC6F0;vertical-align:2px;white-space:nowrap}
 .borrowtag.copy{background:#2B2416;border-color:#5C4518;color:#F5D59E}
-.mystar{color:#FFC56B;font-size:12px;margin-left:-4px}
+.mystar{color:#FFC56B;font-size:15px;line-height:16px;width:16px;flex:none;text-align:center}
 .chipx{background:none;border:0;color:var(--dim);cursor:pointer;font-size:14px;line-height:1;padding:0 2px}.chipx:hover{color:var(--text,#fff)}
 .cmpcols{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-height:60vh;overflow:auto}
 .cmpcol{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--panel2)}
@@ -529,13 +529,13 @@ function libraryView(){
    ondragover:e=>{if(dragIds&&path!==null){e.preventDefault();e.dataTransfer.dropEffect="move";dropOn(e.currentTarget,path)}},
    ondragleave:e=>{if(!e.currentTarget.contains(e.relatedTarget))dropOff()},
    ondrop:e=>{e.preventDefault();const ids=dragIds,alt=e.altKey;dropOff();dragIds=null;if(ids&&path!==null)dropSongs(ids,path,alt)}},
-   svg(ICON.folder,16),h("span",{text:label}),extra||"",h("span",{class:"n",text:n}));
+   extra||svg(ICON.folder,16),h("span",{text:label}),h("span",{class:"n",text:n}));
  const tree=foldTree();
  const side=h("nav",{class:"side libside","aria-label":"Library folders"},
   h("div",{class:"sbtop"},h("span",{class:"label",text:"Songs"}),h("button",{class:"iconbtn","aria-label":"Add a folder from Planning Center",title:"Add a folder from Planning Center",onclick:e=>pcoFolderDialog(e.currentTarget)},"+")),
   folderRow("All songs",null,0,L.songs.length),
   ...tree.map(f=>folderRow(f.name,f.path,f.path.split("/").length,L.songs.filter(s=>inFold(s,f.path)).length,
-    isMine(f)?h("span",{class:"mystar",title:"One of your folders (Settings > Profile)",text:"★"}):"")),
+    isMine(f)?h("span",{class:"mystar",title:"One of your folders (Settings > Profile)",text:"★"}):null)),
   tree.length||L.songs.some(s=>s.group==="")?folderRow("Unsorted","",1,L.songs.filter(s=>s.group==="").length):"",
   h("div",{class:"sbrule"}),
   svcSide(),
@@ -669,8 +669,7 @@ function svcSide(){if(SV.types==null&&!SV.fetching&&!SV.err&&SET&&SET.pc&&SET.pc
  if(!groups.length)out.push(h("div",{class:"dim",style:"padding:4px 8px;font-size:12px",text:SV.saved==null?"Looking in the Services folder…":"None yet. Add a plan with +."}));
  const anyMine=groups.some(G=>G.mine);
  groups.forEach(G=>{const multi=groups.length>1||!!G.label;const open=SV.svcOpen[G.key]!=null?SV.svcOpen[G.key]:(G.mine||!anyMine);
-  if(multi)out.push(h("button",{class:"navb"+(G.mine?" mine":""),onclick:()=>{SV.svcOpen[G.key]=!open;render()}},h("span",{class:"sico dim",text:open?"▾":"▸"}),svg(ICON.folder,15),h("span",{text:G.label||"Services"}),
-   G.mine?h("span",{class:"n",title:"One of your folders (Settings > Profile)",text:"★"}):""));
+  if(multi)out.push(h("button",{class:"navb"+(G.mine?" mine":""),onclick:()=>{SV.svcOpen[G.key]=!open;render()}},h("span",{class:"sico dim",text:open?"▾":"▸"}),G.mine?h("span",{class:"mystar",title:"One of your folders (Settings > Profile)",text:"★"}):svg(ICON.folder,15),h("span",{text:G.label||"Services"})));
   if(!open)return;
   const ts=Object.values(G.types);
   ts.forEach(T=>{if(ts.length>1||multi)out.push(h("div",{class:"sttype",style:"padding-left:"+(multi?26:10)+"px",text:T.name||"Services"}));
