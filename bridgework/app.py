@@ -1700,9 +1700,14 @@ def make_handler(state: dict):
                     found = pc.folders(pc.Client(), fresh=self._query().get("fresh") == "1")
                     fpaths = pc.folder_paths(found)
                     linked = {libids.folder_pco(d): rel_id(lib().resolve(), d.resolve()) for d in _walk(lib())[1]}
+                    try:                         # what's in each folder, to see it (only folders can be added)
+                        types = [{"id": t.id, "name": t.name, "folder_id": t.folder_id} for t in pc.service_types(pc.Client())]
+                    except (OSError, KeyError, ValueError):
+                        types = []
                     return self._send(200, {"folders": sorted(
                         ({"id": f.id, "name": f.name, "path": fpaths[f.id], "parent_id": f.parent_id,
                           "library": linked.get(f.id)} for f in found), key=lambda x: x["path"].lower()),
+                        "types": sorted(types, key=lambda t: t["name"].lower()), "errors": list(pc.FOLDER_ERRORS),
                         "primary": [str(x) for x in load_config().get("primary_folders") or []]})
                 if path == "/api/pc/arrangements":
                     return self._send(200, {"arrangements": pc.song_arrangements(pc.Client(), self._query()["song"])})
