@@ -186,6 +186,8 @@ iframe#ed{flex:1;width:100%;border:0;background:#121417}
 .buildbar.ok .readybtn{border-right-color:#7A5A20}
 .picker2{position:absolute;top:66px;left:24px;right:auto;width:min(860px,calc(100vw - 48px));flex-direction:row;padding:0;gap:0;overflow:hidden}
 .picker2.stack{flex-direction:column;gap:4px;padding:6px;max-height:75vh;overflow:auto}
+.addfoot{display:flex;justify-content:flex-start;padding:10px 12px;border-top:1px solid var(--line)}
+.addfoot .btn.blue{border-color:var(--blue)}.addfoot .btn.blue:hover{background:#26364a}
 .pcols{display:flex;border-top:1px solid var(--line);margin-top:6px}
 .svcards{display:flex;flex-wrap:wrap;gap:8px;padding:6px 8px}
 .svcard{display:flex;flex-direction:column;gap:2px;text-align:left;min-width:190px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text)}
@@ -440,9 +442,12 @@ function renderAddService(){const old=document.getElementById("addsvc");if(old)o
  const close=()=>{if(SV.adding)return;SV.addOpen=false;render()};
  const busy=t=>h("div",{class:"busyrow",role:"status"},h("span",{class:"spinr"}),h("span",{text:t}));
  const body=SV.adding?busy("Adding "+SV.adding+"…"):SV.types==null?(SV.fetching?busy(sea("Looking for plans in Planning Center…","plans")):h("p",{class:"empty",text:"Planning Center plans didn't load."})):planColumns();
+ const foot=!SV.adding&&SV.types&&SV.types.length&&!SV.signedOut?h("div",{class:"addfoot"},
+  h("button",{class:"btn blue","aria-pressed":SV.addAll?"true":"false",title:SV.addAll?"Back to the folders added to the Library":"Add a plan from any service type in Planning Center",
+   onclick:()=>{SV.addAll=!SV.addAll;SV.pickType=null;render()}},SV.addAll?"Show only the Library's folders":"Show all folders and services")):"";
  const sc=h("div",{class:"scrim anch",id:"addsvc",onclick:e=>{if(e.target===sc)close()}},
   h("div",{class:"dialog",id:"addbox",role:"dialog","aria-modal":"true","aria-label":"Add a plan from Planning Center",style:"padding:0;overflow:hidden"},
-   h("div",{class:"cardhead"},h("h2",{style:"font-size:16px;margin:0",text:"Add a plan from Planning Center"}),h("div",{class:"grow"}),h("button",{class:"btn small",onclick:close},"Close")),body));
+   h("div",{class:"cardhead"},h("h2",{style:"font-size:16px;margin:0",text:"Add a plan from Planning Center"}),h("div",{class:"grow"}),h("button",{class:"btn small",onclick:close},"Close")),body,foot));
  document.body.append(sc);const a=SV.addAnchor&&document.body.contains(SV.addAnchor)?SV.addAnchor:document.getElementById("addsvcbtn");
  if(a)anchorBox(document.getElementById("addbox"),a,820)}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&SV.addOpen&&!SV.adding){SV.addOpen=false;render()}});
@@ -587,7 +592,7 @@ function libraryView(){
  return h("div",{class:"cols"},side,center,songAside())}
 const SVC_TAG={built:["Built","#7FD18B"],saved:["Saved","#9CC6F0"],changed:["Changed in PCO","#F2A541"]};
 // "+" next to Services: Planning Center's plans in a window over the Library
-function addService(e){svClose();SV.addOpen=true;SV.addAnchor=e&&e.currentTarget;SV.pickType=null;if(SV.types==null)loadPlans();render()}
+function addService(e){svClose();SV.addOpen=true;SV.addAnchor=e&&e.currentTarget;SV.pickType=null;SV.addAll=false;if(SV.types==null)loadPlans();render()}
 // a plan picked in the Library is saved to the Services folder right away; it shows in the list and opens only if you click it
 async function createService(st,plan,label){SV.adding=label||"the service";render();
  try{const r=await api("/api/service/create",{st,plan});await loadSaved();libSvc=r.folder;toast((r.created?"Added ":"Already saved: ")+r.name+".")}catch(e){toast(e.message,true)}
@@ -1282,22 +1287,36 @@ const folders=[...new Set(types.map(t=>t.folder))].sort((a,b)=>a===""?1:b===""?-
   col("Service types",...inF.map(t=>item(t.id===st,t.name,t.plans[0]?t.plans[0].dates:"",()=>{SV.pickType=t.id;render()}))),
   col("Upcoming plans",...(T&&T.plans.length?T.plans.map(p=>item(T.id===SV.st&&p.id===SV.plan,p.dates+(p.title?" · "+p.title:""),"",()=>{SV.st=T.id;SV.plan=p.id;SV.folder=T.folder;SV.pickType=null;svClose();if(SV.addOpen)createService(T.id,p.id,p.dates);else loadPlan()})):[h("div",{class:"dim",style:"padding:8px",text:sea("No upcoming plans","empty")})])))}
 
-// Adding a plan from the Library's Services "+": only plans in folders added to the Library, one at a time.
-function addedPlanColumns(types){const m=pcoLib(),fs=(L&&L.folders||[]).filter(f=>f.pco);
- if(!fs.length)return h("div",{class:"popnote",style:"padding:10px"},"Add a service type or folder from Planning Center to the Library first, with + next to Songs. Plans are added from those.");
- const of=f=>types.filter(t=>{const o=ownerOf(t,m);return o&&o.path===f.path});
+// Adding a plan from the Library's Services "+": plans in the folders added to the Library. A Planning Center
+// folder shows every service type inside it, subfolders included, even ones also added on their own; a
+// service type added on its own shows just that type. "Show all folders and services" lists every one.
+function addedPlanColumns(types){const fs=(L&&L.folders||[]).filter(f=>f.pco);
+ if(SV.addAll)return allPlanColumns(types);
+ if(!fs.length)return h("div",{class:"popnote",style:"padding:10px"},"Add a service type or folder from Planning Center to the Library first, with + next to Songs, or use Show all folders and services.");
+ const of=f=>f.pco.startsWith("st:")?types.filter(t=>"st:"+t.id===f.pco):types.filter(t=>(t.folder_ids||[]).includes(f.pco));
  const withTypes=fs.filter(f=>of(f).length);
  if(!withTypes.length)return h("div",{class:"popnote",style:"padding:10px",text:"None of the Library's folders have service types in Planning Center."});
  const mine=new Set((SET&&SET.primary_folders)||[]);withTypes.sort((a,b)=>(mine.has(b.pco)-mine.has(a.pco))||a.name.localeCompare(b.name));
- let f=withTypes.find(x=>x.path===SV.addFolder)||withTypes[0];const inF=of(f);
- let st=SV.pickType&&inF.some(t=>t.id===SV.pickType)?SV.pickType:inF[0].id;const T=inF.find(t=>t.id===st);
+ let f=withTypes.find(x=>x.path===SV.addFolder)||withTypes[0];
+ // a type in a subfolder is named with the subfolders between: "Students / Wednesday"
+ const sub=t=>{const k=f.pco.startsWith("st:")?0:(t.folder_ids||[]).indexOf(f.pco);return k>0?(t.folder||"").split(" / ").slice(-k).join(" / ")+" / "+t.name:t.name};
+ const inF=of(f).slice().sort((a,b)=>sub(a).localeCompare(sub(b)));
+ return addCols(inF,sub,pcolumn("Folders",...withTypes.map(x=>pitem(x===f,x.name+(mine.has(x.pco)?" ★":""),String(of(x).length),()=>{SV.addFolder=x.path;SV.pickType=null;render()}))))}
+// every Planning Center folder and service type, whether or not it's in the Library
+function allPlanColumns(types){
+ const folders=[...new Set(types.map(t=>t.folder))].sort((a,b)=>a===""?1:b===""?-1:a.localeCompare(b));
+ const f=folders.includes(SV.allFolder)?SV.allFolder:folders[0];
+ const inF=types.filter(t=>t.folder===f).sort((a,b)=>a.name.localeCompare(b.name));
+ return addCols(inF,t=>t.name,pcolumn("Folders",...folders.map(x=>pitem(x===f,x||"Not in a folder",String(types.filter(t=>t.folder===x).length),()=>{SV.allFolder=x;SV.pickType=null;render()}))))}
+const pcolumn=(title,...kids)=>h("div",{class:"pcol"},h("div",{class:"label",style:"padding:0 8px 6px",text:title}),...kids);
+const pitem=(on,label,extra,onclick,dis)=>h("button",{class:"pitem"+(on?" on":""),onclick,disabled:dis?"":null},h("span",{text:label}),h("span",{class:"faint",text:extra||""}));
+function addCols(inF,name,folders){
+ if(!inF.length)return h("div",{class:"pcols"},folders,pcolumn("Service types",h("div",{class:"dim",style:"padding:8px",text:"No service types here"})),pcolumn("Upcoming plans"));
+ const st=SV.pickType&&inF.some(t=>t.id===SV.pickType)?SV.pickType:inF[0].id,T=inF.find(t=>t.id===st);
  const saved=new Set((SV.saved||[]).map(x=>x.plan_id));
- const col=(title,...kids)=>h("div",{class:"pcol"},h("div",{class:"label",style:"padding:0 8px 6px",text:title}),...kids);
- const item=(on,label,extra,onclick,dis)=>h("button",{class:"pitem"+(on?" on":""),onclick,disabled:dis?"":null},h("span",{text:label}),h("span",{class:"faint",text:extra||""}));
- return h("div",{class:"pcols"},
-  col("Folders",...withTypes.map(x=>item(x===f,x.name+(mine.has(x.pco)?" ★":""),String(of(x).length),()=>{SV.addFolder=x.path;SV.pickType=null;render()}))),
-  col("Service types",...inF.map(t=>item(t.id===st,t.name,t.plans[0]?t.plans[0].dates:"",()=>{SV.pickType=t.id;render()}))),
-  col("Upcoming plans",...(T.plans.length?T.plans.map(p=>item(false,p.dates+(p.title?" · "+p.title:""),saved.has(p.id)?"Added":"",()=>{svClose();createService(T.id,p.id,p.dates)},saved.has(p.id))):[h("div",{class:"dim",style:"padding:8px",text:"No upcoming plans"})])))}
+ return h("div",{class:"pcols"},folders,
+  pcolumn("Service types",...inF.map(t=>pitem(t.id===st,name(t),t.plans[0]?t.plans[0].dates:"",()=>{SV.pickType=t.id;render()}))),
+  pcolumn("Upcoming plans",...(T.plans.length?T.plans.map(p=>pitem(false,p.dates+(p.title?" · "+p.title:""),saved.has(p.id)?"Added":"",()=>{svClose();createService(T.id,p.id,p.dates)},saved.has(p.id))):[h("div",{class:"dim",style:"padding:8px",text:"No upcoming plans"})])))}
 // a service made here owns its item list (service.json plan_items): add, rename, delete and drag them around
 function planEdit(fn){svEdit(S=>{S.plan_items=S.plan_items||[];fn(S.plan_items);S.plan_items.forEach((x,n)=>x.position=n+1)},true)}
 function addItem(){const id="n"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),P=SV.P;
