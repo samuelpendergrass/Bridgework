@@ -96,7 +96,8 @@ def folder_id(folder: Path) -> str:
 
 
 def folder_pco(folder: Path) -> str:
-    """The Planning Center folder a Library folder stands for ("" = none)."""
+    """What a Library folder stands for in Planning Center ("" = nothing): a folder's id, or
+    "st:<id>" for a service type."""
     return str(_read(Path(folder) / FOLDER_FILE).get("pco") or "")
 
 

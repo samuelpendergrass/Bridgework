@@ -982,8 +982,8 @@ def known_plan_ids(root: Path) -> set:
 
 def auto_add_services(root: Path) -> dict:
     """Plans coming up in Library folders set to "Add new plans automatically" become services
-    (as many weeks ahead as the folder says, 4 to start with). A service type belongs to the nearest Library folder above it in Planning
-    Center. A plan added before (and deleted since) isn't added again."""
+    (as many weeks ahead as the folder says, 4 to start with). A service type belongs to the Library
+    folder made from it, else to the nearest Library folder above it in Planning Center. A plan added before (and deleted since) isn't added again."""
     lib = root / "Library"
     linked = {}
     for d in _walk(lib)[1]:
@@ -997,7 +997,7 @@ def auto_add_services(root: Path) -> dict:
     parent_of = {f.id: f.parent_id for f in pc.folders(client)}
     known, added = known_plan_ids(root), []
     for st in pc.service_types(client):
-        owner = next((linked[i] for i in folder_chain(st.folder_id, parent_of) if i in linked), None)
+        owner = linked.get("st:" + st.id) or next((linked[i] for i in folder_chain(st.folder_id, parent_of) if i in linked), None)
         if not owner or not owner[1]:
             continue
         soon = time.strftime("%Y-%m-%d", time.localtime(time.time() + owner[2] * 7 * 86400))
@@ -1701,7 +1701,8 @@ def make_handler(state: dict):
                     fpaths = pc.folder_paths(found)
                     linked = {libids.folder_pco(d): rel_id(lib().resolve(), d.resolve()) for d in _walk(lib())[1]}
                     try:                         # what's in each folder, to see it (only folders can be added)
-                        types = [{"id": t.id, "name": t.name, "folder_id": t.folder_id} for t in pc.service_types(pc.Client())]
+                        types = [{"id": t.id, "name": t.name, "folder_id": t.folder_id, "library": linked.get("st:" + t.id)}
+                                 for t in pc.service_types(pc.Client())]
                     except (OSError, KeyError, ValueError):
                         types = []
                     return self._send(200, {"folders": sorted(
@@ -1796,13 +1797,21 @@ def make_handler(state: dict):
                     moved = move_songs(lib(), [str(x) for x in body.get("ids") or []], str(body.get("to") or ""))
                     editors.clear()
                     return self._send(200, {"moved": moved})
-                if path == "/api/library/pco-folder":
-                    found = {f.id: f for f in pc.folders(pc.Client())}
-                    f = found.get(str(body.get("id") or ""))
-                    if f is None:
-                        raise ValueError("That folder isn't in Planning Center any more.")
-                    parents = [found[i].name for i in folder_chain(f.parent_id, {k: v.parent_id for k, v in found.items()}) if i in found]
-                    made_dir = libids.pco_folder(lib(), _walk(lib())[1], f.id, f.name, parents)
+                if path == "/api/library/pco-folder":           # a Planning Center folder, or a service type
+                    client = pc.Client()
+                    found = {f.id: f for f in pc.folders(client)}
+                    parent_names = lambda fid: [found[i].name for i in folder_chain(fid, {k: v.parent_id for k, v in found.items()}) if i in found]
+                    if body.get("type"):
+                        t = next((t for t in pc.service_types(client) if t.id == str(body["type"])), None)
+                        if t is None:
+                            raise ValueError("That service type isn't in Planning Center any more.")
+                        key, name, parents = "st:" + t.id, t.name, parent_names(t.folder_id)
+                    else:
+                        f = found.get(str(body.get("id") or ""))
+                        if f is None:
+                            raise ValueError("That folder isn't in Planning Center any more.")
+                        key, name, parents = f.id, f.name, parent_names(f.parent_id)
+                    made_dir = libids.pco_folder(lib(), _walk(lib())[1], key, name, parents)
                     return self._send(200, {"path": rel_id(lib().resolve(), made_dir.resolve())})
                 if path == "/api/library/folder-auto":
                     f = _under(lib(), str(body["path"]))
