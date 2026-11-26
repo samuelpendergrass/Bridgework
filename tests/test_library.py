@@ -405,3 +405,15 @@ def test_a_lock_this_mac_left_before_a_restart_is_free(tmp_path, monkeypatch):
     assert locks.current() is not None
     put(mac_id="mymac", app=shared.APP_ID)                     # this run's own other window: still a lock
     assert locks.current() is not None
+
+
+def test_locks_are_let_go_when_bridgework_stops(tmp_path):
+    from bridgework import shared
+    shared._HELD.clear()                                 # locks left by earlier tests
+    a, b = shared.Locks(tmp_path / "a"), shared.Locks(tmp_path / "b")
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    assert a.acquire("s1")["ok"] and b.acquire("s2")["ok"]
+    shared.write_json(tmp_path / "b" / shared.LOCK_FILE, dict(shared._read(tmp_path / "b" / shared.LOCK_FILE), app="other"))  # handed to another Mac since
+    assert shared.release_all() == 1
+    assert not (tmp_path / "a" / shared.LOCK_FILE).exists() and (tmp_path / "b" / shared.LOCK_FILE).exists()

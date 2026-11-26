@@ -216,6 +216,25 @@ def holder(lock: dict) -> str:
     return f"{lock.get('person') or 'Someone'} on {lock.get('mac') or 'another Mac'} (since {since})"
 
 
+_HELD: set = set()          # lock files this run has written (let go of when Bridgework stops)
+
+
+def release_all() -> int:
+    """Let go of every lock this run still holds: called when Bridgework stops (Quit, Ctrl-C), so
+    nobody waits on a song nobody has open. Returns how many."""
+    n = 0
+    for p in list(_HELD):
+        lock = _read(p)
+        if lock and lock.get("app") == APP_ID:
+            try:
+                p.unlink()
+                n += 1
+            except OSError:
+                pass
+        _HELD.discard(p)
+    return n
+
+
 class Locks:
     """The editing lock in one folder (a song's Bridgework folder, or Services)."""
 
@@ -254,6 +273,7 @@ class Locks:
             if (mine or {}).get("declined"):
                 new["declined"] = mine["declined"]          # a "no" stays said
             write_json(self.path, new)
+            _HELD.add(self.path)
             if (_read(self.req_path) or {}).get("session") == session:
                 try:
                     self.req_path.unlink()                    # got it: the request is done
