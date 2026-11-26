@@ -73,6 +73,7 @@ td.ck,th.ck{width:34px;padding-right:0}td.ck input,th.ck input{accent-color:var(
 .side .navb.nodrop{opacity:.5}
 .borrowtag{margin-left:8px;font-size:11px;font-weight:600;padding:1px 7px;border-radius:5px;background:#1F2A36;border:1px solid #2E4560;color:#9CC6F0;vertical-align:2px;white-space:nowrap}
 .borrowtag.copy{background:#2B2416;border-color:#5C4518;color:#F5D59E}
+.mystar{color:#FFC56B;font-size:12px;margin-left:-4px}
 .chipx{background:none;border:0;color:var(--dim);cursor:pointer;font-size:14px;line-height:1;padding:0 2px}.chipx:hover{color:var(--text,#fff)}
 .cmpcols{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-height:60vh;overflow:auto}
 .cmpcol{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--panel2)}
@@ -494,7 +495,12 @@ const lives=(s,p)=>p===null||p===""||within(s.group,p);
 const homeName=s=>s.group?foldName(s.group):"Unsorted";
 const isCopy=s=>(L.duplicates||[]).some(d=>d.copy===s.folder);
 const foldName=p=>p===null?"All songs":p===""?"Unsorted":(L.folders.find(f=>f.path===p)||{name:p.split("/").pop()}).name;
-function foldTree(){return (L.folders||[]).slice().sort((a,b)=>a.path.toLowerCase()<b.path.toLowerCase()?-1:1)}
+// Library folders: the person's own (Settings > Profile > My folders) first, then by name; a folder's
+// subfolders stay right under it
+const isMine=f=>!!(f&&f.pco&&SET&&(SET.primary_folders||[]).includes(f.pco));
+function foldTree(){const fs=L.folders||[],top=p=>p.split("/")[0],byTop={};fs.forEach(f=>{if(!f.path.includes("/"))byTop[f.path]=f});
+ const mineTop=p=>isMine(byTop[top(p)])?0:1;
+ return fs.slice().sort((a,b)=>(mineTop(a.path)-mineTop(b.path))||(a.path.toLowerCase()<b.path.toLowerCase()?-1:1))}
 function filtered(){const f=FILTERS.find(x=>x[0]===filt)[2];const w=q.trim().toLowerCase();
  return L.songs.filter(s=>inFold(s,fold)).filter(f).filter(s=>!w||[s.title,s.artist,s.key,s.folder,...s.arrangements.map(a=>a.label)].join(" ").toLowerCase().includes(w))}
 function song(f){return L&&L.songs.find(s=>s.folder===f)}
@@ -528,7 +534,8 @@ function libraryView(){
  const side=h("nav",{class:"side libside","aria-label":"Library folders"},
   h("div",{class:"sbtop"},h("span",{class:"label",text:"Songs"}),h("button",{class:"iconbtn","aria-label":"Add a folder from Planning Center",title:"Add a folder from Planning Center",onclick:e=>pcoFolderDialog(e.currentTarget)},"+")),
   folderRow("All songs",null,0,L.songs.length),
-  ...tree.map(f=>folderRow(f.name,f.path,f.path.split("/").length,L.songs.filter(s=>inFold(s,f.path)).length)),
+  ...tree.map(f=>folderRow(f.name,f.path,f.path.split("/").length,L.songs.filter(s=>inFold(s,f.path)).length,
+    isMine(f)?h("span",{class:"mystar",title:"One of your folders (Settings > Profile)",text:"★"}):"")),
   tree.length||L.songs.some(s=>s.group==="")?folderRow("Unsorted","",1,L.songs.filter(s=>s.group==="").length):"",
   h("div",{class:"sbrule"}),
   svcSide(),
@@ -615,12 +622,14 @@ function pcoFolderDialog(anchor){const close=()=>{sc.remove();document.removeEve
  loadPcf(true).then(x=>{P=x;draw()})}
 // Settings > Profile: the Planning Center folders this person works in (primary folders). Saved on this Mac.
 function myFoldersBox(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(view==="settings")render()}),0);return h("span",{class:"dim",text:"Reading the Library…"})}
- const fs=(L.folders||[]).filter(f=>f.pco),mine=new Set(SET.primary_folders||[]);
+ const fs=(L.folders||[]).filter(f=>f.pco).sort((a,b)=>a.name.localeCompare(b.name)),mine=new Set(SET.primary_folders||[]);
  if(!fs.length)return h("span",{class:"dim",text:"No Planning Center folders in the Library yet. Add them with + next to Songs."});
- return h("div",{style:"display:flex;flex-direction:column;gap:4px"},...fs.map(f=>h("label",{class:"optrow"},
-   h("input",{type:"checkbox",checked:mine.has(f.pco),onchange:async e=>{e.target.checked?mine.add(f.pco):mine.delete(f.pco);
-    try{SET=await api("/api/app/settings",{primary_folders:[...mine]});SV.svcOpen={};render()}catch(x){toast(x.message,true)}}}),h("span",{text:f.name}))),
-  h("div",{class:"ro-note",text:"The Library's folders you work in. They come first in the Services list, opened, and in the + for adding a plan. You can pick more than one."}))}
+ const note=h("div",{class:"ro-note",text:"The Library's folders you work in: they come first, with ★, in the Library and Services lists and in + for adding a plan. Click to pick; you can pick more than one. Saved as you click, on this Mac."});
+ return h("div",{style:"display:flex;flex-direction:column;gap:8px"},
+  h("div",{class:"secchips"},...fs.map(f=>{const on=mine.has(f.pco);
+   return h("button",{class:"secchip loopchip"+(on?" on":""),"aria-pressed":on?"true":"false",onclick:async()=>{on?mine.delete(f.pco):mine.add(f.pco);
+     try{const r=await api("/api/app/settings",{primary_folders:[...mine]});SET.primary_folders=r.primary_folders;SV.svcOpen={};render();toast(on?"Removed "+f.name+" from your folders.":"Added "+f.name+" to your folders.")}catch(x){toast(x.message,true)}}},
+    on?"★ "+f.name:f.name)})),note)}
 // Settings > Library > Folders: the Planning Center folders added to the Library, and whether new plans
 // in each become services by themselves (recurring services) or are added by hand (one-off events).
 function foldersPanel(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(view==="settings")render()}),0);return h("div",{class:"dim",text:"Reading the Library…"})}
