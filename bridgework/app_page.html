@@ -239,14 +239,19 @@ button.cell:hover{filter:brightness(1.15)}
 .svtl-len{color:var(--dim);font-size:12px;text-align:right;line-height:1.3}
 .svtl-len.abl{color:var(--text,#E8EAED)}.svtl-len.abl.item{color:var(--dim)}.svtl-len.off{color:#F2A541}
 .svtl-len s{display:block;font-size:11px;opacity:.7}.svtl-len .chg{color:#F2A541}
-.svtl-cols{display:grid;grid-template-columns:48px 52px minmax(0,1fr);gap:12px;padding:0 6px 2px;font-size:11px;font-weight:600;color:var(--dim)}
-.svtl-cols span{text-align:right}
+.svtl-head.cols{display:grid;grid-template-columns:48px 52px minmax(0,1fr);gap:12px;align-items:baseline;padding:6px 6px;margin:8px 0 2px}
+.svtl-head.cols .lbl{text-align:right;font-weight:600;letter-spacing:0;text-transform:none;font-size:10px;opacity:.8}
 .svtl-chg{display:flex;align-items:center;gap:10px;margin:2px 0 6px;padding:8px 12px;border-radius:8px;background:#2B2416;border:1px solid #5C4518;color:#F5D59E;font-size:13px}
 .svtl-title{font-size:14px}.svtl-row.song .svtl-title{font-weight:600}
 .svtl-sub{font-size:12px;color:var(--dim);margin-top:2px}
 .svtl-state{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:460px}
 .svtl-ok{display:inline-flex;align-items:center;gap:4px;color:#7FD18B;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:#1E3324;border:1px solid #2F5A3A}
-.svtl-miss{color:#F5D59E;font-size:12px;padding:3px 9px;border-radius:999px;background:#2B2416;border:1px solid #5C4518;cursor:help}
+.svtl-miss{color:#F5D59E;font:inherit;font-size:12px;padding:3px 9px;border-radius:999px;background:#2B2416;border:1px solid #5C4518;cursor:pointer}
+.svtl-miss:hover{background:#3A2F18;border-color:#8A6A24;text-decoration:underline}
+.bcard{position:relative;overflow:visible;border-width:1px}
+.bcard.green{border-color:var(--green)}.bcard.amber{border-color:var(--amber)}.bcard.red{border-color:var(--red)}
+.bcard .bpill{position:absolute;top:-9px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;
+ font-size:11px;font-weight:600;line-height:16px;padding:0 8px;border-radius:999px;border:1px solid currentColor;background:var(--panel);white-space:nowrap}
 .cell.stems{background:#2A313C;background-image:repeating-linear-gradient(90deg,#3A4352 0 2px,#2A313C 2px 5px);color:var(--soft)}
 .cell.sel{outline:2px solid #fff;outline-offset:-2px}
 .cell.tcell{background:#1A1D22;justify-content:center;color:var(--faint)}
@@ -563,6 +568,13 @@ async function loadSvcTimeline(x,key){SVT={key,data:SVT.key===key?SVT.data:null,
 async function svtlEdit(x,d,fn){const st=JSON.parse(JSON.stringify(d.state||{}));fn(st);
  try{const r=await api("/api/service/state",{folder:d.folder,state:st,rev:d.state_rev});d.state=r.state;d.state_rev=r.state_rev;render();SVT.key="";render()}
  catch(e){toast(e.message,true)}}
+// a tag's shortcut: where its problem is fixed (item_checks' "fix")
+const SONGTAB={stems:"Song editor > Stem Mix",lyrics:"Song editor > Lyrics",reference:"Song editor > Reference",arrange:"Song editor > Arrangements",custom:"Song editor > Custom tracks"};
+function fixWhere(fix){const [k,v]=fix.split(":");return k==="song"?SONGTAB[v]||"Song editor":k==="settings"?"Settings > "+((SECTIONS.find(x=>x[0]===v)||[])[1]||v):"this item in the Service editor"}
+function goFix(x,r,fix){const [k,v]=fix.split(":");
+ if(k==="song"&&r.folder&&song(r.folder))return openEditor(r.folder,v,v==="arrange"&&r.arrangement&&!isWhole(r.arrangement)?r.arrangement:undefined);
+ if(k==="settings")return go("settings",v);
+ SV.selAfterLoad=String(r.id);openService(x.service_type_id,x.plan_id)}
 const ITEM_KIND={countdown:"Countdown",video:"Video",song:"Song",other:"Item",header:""};
 function svcTimeline(x){const key=x.folder+"|"+(x.saved_at||"")+"|"+(x.built||"")+"|"+((L&&L.songs.map(s=>s.folder+(s.files.online||0)).join())||"");
  if(SVT.key!==key&&!SVT.busy)setTimeout(()=>loadSvcTimeline(x,key),0);
@@ -580,10 +592,13 @@ function svcTimeline(x){const key=x.folder+"|"+(x.saved_at||"")+"|"+(x.built||""
  if(nchg)body.append(h("div",{class:"svtl-chg"},h("span",{text:"Changed in Planning Center since this service was saved ("+nchg+" change"+(nchg===1?"":"s")+"). The Ableton times and the build use the saved plan until you apply them."}),
   h("div",{class:"grow"}),h("button",{class:"btn small warn",onclick:()=>{SV.reviewAfterLoad=true;openService(x.service_type_id,x.plan_id)}},"Review")));
  const B=Object.assign({limit:1380,margin:30},SET&&SET.bumper);
- body.append(h("div",{class:"svtl-cols"},h("span",{text:"PCO",title:rv.live?"Planning Center's length right now":"Planning Center's length when this service was saved"}),
-  h("span",{text:"Ableton",title:"What each item adds to the service's time in the Live set, as the bumper time counts it: a song from its start to where the next item starts (its ending, the gap and any pad), other items at their Planning Center length. These add up to the bumper time."}),h("span")));
+ const pcTip=rv.live?"Planning Center's length right now":"Planning Center's length when this service was saved";
+ const abTip="What each item adds to the service's time in the Live set, as the bumper time counts it: a song from its start to where the next item starts (its ending, the gap and any pad), other items at their Planning Center length. These add up to the bumper time.";
+ const colLabels=()=>[h("span",{class:"lbl",text:"PCO",title:pcTip}),h("span",{class:"lbl",text:"Ableton",title:abTip})];
+ // the labels sit in each section's band, right over their numbers; a plan that starts without a header gets its own row
+ if(items[0].kind!=="header")body.append(h("div",{class:"svtl-head cols"},...colLabels(),h("span")));
  items.forEach(r=>{
-  if(r.kind==="header"){body.append(h("div",{class:"svtl-head",text:r.title}));return}
+  if(r.kind==="header"){body.append(h("div",{class:"svtl-head cols"},...colLabels(),h("span",{text:r.title})));return}
   if(r.countdown){const modes=countdownModes(items,d.state&&d.state.production,fn=>svtlEdit(x,d,S=>openingEdit(S,fn)));
    body.append(svtlRow(r,modes));return}
   body.append(svtlRow(r))});
@@ -603,7 +618,8 @@ function svcTimeline(x){const key=x.folder+"|"+(x.saved_at||"")+"|"+(x.built||""
    pcCell,abCell,
    h("div",{class:"svtl-main"},h("div",{class:"svtl-title",text:r.title}),sub?h("div",{class:"svtl-sub",text:sub}):""),
    extra?h("div",{class:"svtl-modes"},extra):"",
-   h("div",{class:"svtl-state"},!judged?"":checks.length?[...new Set(checks.map(c=>c.what))].map(w=>{const cs=checks.filter(c=>c.what===w);return h("span",{class:"svtl-miss",title:cs.map(c=>c.note).join("\n"),text:w+(cs.length>1?" ×"+cs.length:"")})}):h("span",{class:"svtl-ok",title:r.song?"In the library, on this Mac, with lyrics, timing, a reference and a mix":"Every video track has its file"},svg('<path d="M5 12l5 5L20 7"/>',14),"Ready"))))}
+   h("div",{class:"svtl-state"},!judged?"":checks.length?[...new Set(checks.map(c=>c.what))].map(w=>{const cs=checks.filter(c=>c.what===w),fix=cs[0].fix||"service";
+    return h("button",{class:"svtl-miss",title:cs.map(c=>c.note).join("\n")+"\n\nClick to fix it: "+fixWhere(fix),onclick:e=>{e.stopPropagation();goFix(x,r,fix)},ondblclick:e=>e.stopPropagation(),text:w+(cs.length>1?" ×"+cs.length:"")})}):h("span",{class:"svtl-ok",title:r.song?"In the library, on this Mac, with lyrics, timing, a reference and a mix":"Every video track has its file"},svg('<path d="M5 12l5 5L20 7"/>',14),"Ready"))))}
  if(d.left_out&&d.left_out.length)body.append(h("div",{class:"dim",style:"font-size:12px;padding-top:8px",text:"Left out of this service: "+d.left_out.map(x=>x.title).join(", ")}));
  return card}
 let svcMore=false;     // the ⋯ menu on a service's summary (Reset, Delete)
@@ -611,7 +627,8 @@ document.addEventListener("click",e=>{if(svcMore&&!e.target.closest(".svcmore,.s
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&svcMore){svcMore=false;render()}});
 function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
  const ready=x.song_list.filter(s=>s.in_library).length;
- const stat=(l,v,c)=>h("div",{class:"card",style:"flex:1;min-width:150px"},h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:l}),h("div",{class:"big "+(c||""),style:"font-size:20px;font-weight:600",text:v})));
+ const stat=(l,v,c,sub,vst)=>h("div",{class:"card",style:"flex:1 1 0;min-width:150px"},h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:l}),h("div",{class:"big "+(c||""),style:vst||"font-size:20px;font-weight:600",text:v}),
+  sub?h("div",{class:"dim",style:"font-size:12px;margin-top:2px",text:sub}):""));
  return h("main",{class:"center"},
   h("div",{class:"titlebar"},h("h1",{text:x.dates}),h("span",{class:"dim",text:x.service_type}),
    h("div",{class:"buildbar"+(ready===x.songs?" ok":""),style:"margin-left:20px"},
@@ -633,11 +650,23 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
      h("button",{class:"popitem danger",title:"Moves the service folder to Services/_Deleted; nothing is erased.",
       onclick:async()=>{svcMore=false;render();if(!confirm("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more."))return;
      try{await api("/api/service/delete",{folder:x.folder});libSvc=null;toast("Deleted “"+x.dates+"”. Its folder is in Services/_Deleted.");await loadSaved();render()}catch(e){toast(e.message,true)}}},h("strong",{text:"Delete service…"}),h("span",{class:"dim",text:"Moves its folder to Services/_Deleted"}))):"")),
-  h("div",{style:"display:flex;gap:12px;flex-wrap:wrap"},stat("Songs",String(x.songs)),(()=>{const d=SVT.data&&SVT.data.folder===x.folder?SVT.data:null,b=d&&d.preview&&d.preview.bumper;
-   return h("div",{class:"card",style:"flex:1;min-width:150px",title:d?bumperTip(b):"Reading the plan…"},h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:"Bumper plays at:"}),
-    h("div",{class:"optrow",style:"gap:10px;align-items:baseline"},h("span",{class:"big mono "+bumperJudge(b).cls,style:"font-size:20px;font-weight:600",text:b?mmss(b.at):d?"–:––":"…"}),
-     b&&!(b.pc_missing||[]).length?h("span",{class:"dim",style:"font-size:12px",text:"PCO "+mmss(b.pc_at)}):"")))})(),
-   stat("Last saved",x.saved_at?when(x.saved_at)+(x.saved_by?" · "+x.saved_by:""):"Not edited yet"),stat("Live set",x.built?"Built "+when(x.built):"Not built yet",x.built?"green":"amber")),
+  h("div",{style:"display:flex;gap:12px;flex-wrap:wrap"},stat("Songs",String(x.songs)),(()=>{const d=SVT.data&&SVT.data.folder===x.folder?SVT.data:null;
+   // Planning Center's length of the service: every item from where the countdown reads zero (the countdown and
+   // anything before it don't count), at Planning Center's current lengths when it's been read
+   // Planning Center's own rule when it says which items are in the service: only "during" items (not pre- or
+   // post-service); otherwise everything from where the countdown reads zero
+   const its=d?d.items.filter(r=>r.kind!=="header"):[],c=its.findIndex(r=>r.countdown),byPos=its.some(r=>r.service_position);
+   const rest=byPos?its.filter(r=>r.service_position==="during"):its.slice(c+1);
+   const tot=rest.reduce((a,r)=>a+(("pc_now" in r?r.pc_now:r.length)||0),0),none=rest.filter(r=>!(("pc_now" in r?r.pc_now:r.length)));
+   return h("div",{class:"card",style:"flex:1 1 0;min-width:150px",title:d?"Planning Center's lengths added up"+(byPos?", for the items in the service (not pre- or post-service)":c>=0?", from when the countdown reads zero":"")+(none.length?". No length for "+none.map(r=>r.title).join(", "):""):"Reading the plan…"},
+    h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:"Service length"}),
+     h("div",{class:"big mono",style:"font-size:34px;font-weight:600;line-height:1.1",text:d?(tot?fmtLen(tot):"–:––"):"…"})))})(),(()=>{const d=SVT.data&&SVT.data.folder===x.folder?SVT.data:null,b=d&&d.preview&&d.preview.bumper;
+   const J=bumperJudge(b);
+   return h("div",{class:"card bcard"+(b?" "+J.cls:""),style:"flex:1 1 0;min-width:150px",title:d?bumperTip(b):"Reading the plan…"},
+    b?h("span",{class:"bpill "+J.cls,text:J.label}):"",
+    h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:"Bumper time"}),
+     h("div",{class:"big mono "+J.cls,style:"font-size:34px;font-weight:600;line-height:1.1",text:b?mmss(b.at):d?"–:––":"…"})))})(),
+   stat("Last saved",x.saved_at?when(x.saved_at):"Not edited yet","",x.saved_at&&x.saved_by?"by "+x.saved_by:"","font-size:15px;font-weight:500;margin-top:3px"),stat("Live set",x.built?"Built "+when(x.built):"Not built yet",x.built?"green":"amber")),
   svcTimeline(x),
   h("section",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"History"})),
    h("div",{class:"cardbody"},...(x.history.length?x.history.map(e=>h("div",{class:"poprow"},h("span",{class:"dim mono",style:"min-width:130px",text:when(e.at)}),h("span",{style:"min-width:60px",text:e.who}),h("span",{class:"grow",text:e.what}))):[h("span",{class:"dim",text:"Nothing yet. Builds and Planning Center changes are logged here."})]))))}
@@ -818,7 +847,8 @@ async function loadSaved(){if(SV.savedBusy)return;SV.savedBusy=true;
  if(view==="library"||view==="services")render()}
 // a saved service opens from the Drive; Planning Center is only asked for a plan that hasn't been saved yet
 async function loadPlan(){if(!SV.plan||(!SV.st&&!/^local-/.test(SV.plan)))return;store("tb.app.st",SV.st);store("tb.app.plan",SV.plan);SV.loading=true;SV.P=null;SV.sel=null;SV.closed=ALLFOLDED();render();
- try{SV.P=await api(planUrl());SV.err=""}catch(e){SV.err=e.message}SV.loading=false;render();
+ try{SV.P=await api(planUrl());SV.err=""}catch(e){SV.err=e.message}SV.loading=false;
+ if(SV.selAfterLoad&&SV.P){const k=SV.P.items.findIndex(y=>String(y.id)===SV.selAfterLoad);if(k>=0)SV.sel="r"+k}SV.selAfterLoad=null;render();
  if(SV.reviewAfterLoad){SV.reviewAfterLoad=false;if(SV.P)refreshLive()}}
 // read Planning Center again, keeping the page as it is
 async function refreshLive(){if(!SV.plan||SV.refreshing)return;SV.refreshing=true;render();
@@ -855,7 +885,8 @@ function bumperJudge(b){const B=Object.assign({limit:1380,margin:30},SET&&SET.bu
  const pcLine=pcOk?"Planning Center has it at "+mmss(b.pc_at)+" ("+(diff===0?"the same":(diff>0?"+":"−")+mmss(Math.abs(diff))+" here")+")."
   :"Planning Center can't be compared: no length for "+b.pc_missing.join(", ")+".";
  const was=b.pc_saved_at!=null?" It was "+mmss(b.pc_saved_at)+" when this service was saved.":"";
- return {cls:off?"red":late?"amber":"green",
+ const label=off?"Off PCO by "+mmss(Math.abs(diff)):late?"Past "+mmss(B.limit):pcOk?"On time":"By "+mmss(B.limit);
+ return {cls:off?"red":late?"amber":"green",label,
   why:pcLine+was+" "+(off?"More than "+B.margin+" s off from Planning Center.":late?"Later than "+mmss(B.limit)+".":"Within "+B.margin+" s of Planning Center and by "+mmss(B.limit)+".")}}
 const bumperTip=b=>b?b.title+" plays "+mmss(b.at)+" after "+(b.from==="countdown"?"the countdown reads zero":"the Live set starts")+". "+bumperJudge(b).why
  :"No bumper found: an item titled “bumper”, or the item just before the sermon or message";
