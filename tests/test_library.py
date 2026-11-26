@@ -417,3 +417,20 @@ def test_locks_are_let_go_when_bridgework_stops(tmp_path):
     shared.write_json(tmp_path / "b" / shared.LOCK_FILE, dict(shared._read(tmp_path / "b" / shared.LOCK_FILE), app="other"))  # handed to another Mac since
     assert shared.release_all() == 1
     assert not (tmp_path / "a" / shared.LOCK_FILE).exists() and (tmp_path / "b" / shared.LOCK_FILE).exists()
+
+
+def test_a_new_mix_is_named_after_my_folder(tmp_path):
+    lib = tmp_path / "Library"
+    for f in ("Weekend", "Students"):
+        (lib / f).mkdir(parents=True)
+    (lib / "Weekend" / "Center").mkdir()
+    (lib / "Weekend" / "Center" / "MultiTrack.als").write_bytes(b"")
+    (lib / "Loose").mkdir()
+    (lib / "Loose" / "MultiTrack.als").write_bytes(b"")
+    libids.link_pco(lib / "Weekend", "11")
+    libids.link_pco(lib / "Students", "22")
+    song = lib / "Weekend" / "Center"
+    assert app.my_folder_name(lib, song, []) == ""
+    assert app.my_folder_name(lib, song, ["22"]) == "Students"
+    assert app.my_folder_name(lib, song, ["22", "11"]) == "Weekend"          # the one the song is in
+    assert app.my_folder_name(lib, lib / "Loose", ["22", "11"]) == "Students"  # else the first by name

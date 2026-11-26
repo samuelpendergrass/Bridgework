@@ -1087,7 +1087,17 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .routing{display:flex;flex-direction:column}.rrow{display:grid;grid-template-columns:190px 190px 44px minmax(0,1fr);gap:12px;align-items:center;padding:6px 14px;border-top:1px solid var(--line)}
 .rrow.rhead{border-top:0;background:var(--panel2);color:var(--dim);font-size:12px}
 .routing.withmix .rrow{grid-template-columns:190px 190px 44px 150px minmax(0,1fr)}.rrow.mixoff .sname,.rrow.mixoff .wavebox{opacity:.4}
-.mixbar{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}.mixbar button.on{background:#2f6b3a;border-color:#2f6b3a}
+.cardhead.mixhead{gap:14px;flex-wrap:wrap;align-items:center}.mixhead h3{margin-right:10px}
+.mixchips{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1;min-width:0}.mixsep{width:1px;height:20px;background:var(--line);margin:0 4px}
+button.mixchip{white-space:nowrap;flex:none;width:auto;height:30px;min-width:0;font-size:12.5px;padding:0 12px;border-radius:7px;border:1px solid #5B8FCB;background:#2E5A8A;color:#EAF4FF;font-weight:600;transition:box-shadow .12s,filter .12s}
+button.mixchip:hover{filter:brightness(1.12)}button.mixchip.def{border-color:#4f9a5c;background:#2f6b3a;color:#e8f7ea}
+button.mixchip.cur{box-shadow:0 0 0 2px var(--bg),0 0 0 4px #fff}
+button.mixchip.none{border:1px solid var(--line);background:transparent;color:var(--dim);font-weight:500}button.mixchip.none.cur{color:var(--text)}
+button.mixchip.newmix{border:1px dashed #6a7280;background:transparent;color:var(--text);font-weight:500}button.mixchip.newmix:hover{border-color:var(--text);filter:none}
+.mixacts{display:flex;align-items:center;gap:6px;margin-left:auto}
+button.mixbtn{height:30px;padding:0 12px;font-size:12.5px;border-radius:7px;white-space:nowrap}button.mixbtn.more{width:34px;padding:0;font-size:16px;line-height:1}
+button.mixbtn:disabled{opacity:.4;cursor:default}button.mixbtn.isdef{background:#2f6b3a;border-color:#4f9a5c;color:#e8f7ea}
+.mixacts .menu .items{min-width:210px}.mixacts .menu .items button.danger{color:#e88a7a}
 .mixcell{display:inline-flex;align-items:center;gap:6px}.mixon{min-width:42px}.mixon.on{background:#2f6b3a;border-color:#2f6b3a}.mixdb{width:64px}.mixh{color:var(--text)}.rrow.soloed{background:#262a31}.sname{font-weight:500}
 .lbl.warn{color:#e0b062}select.aux{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 6px;font:inherit;font-size:13px;width:100%}select.aux.off{color:var(--dim);border-style:dashed}
 button.solo{width:40px;height:32px;padding:0}button.solo.on,button.solo-ref.on{background:var(--accent);color:#1b1b1b;border-color:var(--accent)}button.solo-ref{min-width:116px}button.solo.loading,button.solo-ref.loading{opacity:.65;cursor:progress}
@@ -2526,12 +2536,14 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
  // sections timeline + routing
  const L=S.length||1;const tl=$("div",{class:"timeline"});
  S.sections.forEach(s=>tl.append($("div",{class:"tsecb",style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;background:${secColor(s.name)}`,title:`${s.name} · bar ${s.bar}`},s.name)));
- const seekBox=el=>{el.onclick=e=>{const r=el.getBoundingClientRect();seek(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*L)};el.title="Click to move the playhead here";return el};
+ // a track's own lane: while one plays, clicking another track's lane switches playback to it there
+ const seekBox=(el,f)=>{el.onclick=e=>{const r=el.getBoundingClientRect();if(f&&soloPlay&&solo!==f){solo=f;updateSoloButtons()}seek(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*L)};
+  el.title=f?"Click to move the playhead here (while another track plays, this one plays from here instead)":"Click to move the playhead here";return el};
  const card=$("div",{class:"card"});
  if(mixSel===undefined)mixSel=S.settings.default_mix||null;
  if(mixSel&&!curMix())mixSel=null;
  const M=curMix();
- card.append($("div",{class:"cardhead"},$("h3",{text:"Stem routing"}),$("span",{class:"lbl",text:"Matched by name rules · pick an aux to change it · ▶ listens to one stem from the playhead"}),$("span",{style:"flex:1"}),mixBar()));
+ card.append($("div",{class:"cardhead mixhead"},$("h3",{text:"Stem mix"}),...mixBar()));
  const grid=$("div",{class:"routing"+(M?" withmix":"")});
  grid.append($("div",{class:"rrow rhead"},$("span",{text:"Stem"}),$("span",{text:"Send to aux"}),$("span",{}),
   M?$("span",{class:"mixh",text:"In “"+M.name+"”"}):null,
@@ -2540,14 +2552,14 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
  S.stems.filter(s=>!s.reference).forEach(s=>{const cv=$("canvas",{width:800,height:36,class:"wave"});
   grid.append($("div",{class:"rrow"+(solo===s.file?" soloed":""),"data-f":s.file},
    $("div",{},$("div",{class:"sname",text:s.name}),$("div",{class:"lbl"+(s.check?" warn":""),text:s.check?"check: lead / rhythm or lead / pads":(s.rule||"")})),
-   auxSelect(s),soloBtn(s.file),M?mixCell(s.name):null,seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})))));
+   auxSelect(s),soloBtn(s.file),M?mixCell(s.name):null,seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})),s.file)));
   if(M&&mixTrack(s.name).on===false)grid.lastChild.classList.add("mixoff");
   loadPeaks(s,cv)});
  const rc=refChoice();
  if(rc.file){const cv=$("canvas",{width:800,height:36,class:"wave","data-lane":"row"});const o=refEff();
   grid.append($("div",{class:"rrow refrow"+(solo==="refonly"?" soloed":""),"data-f":"refonly"},
    $("div",{},$("div",{class:"sname",text:refLabel()}),$("div",{class:"lbl",id:"reflbl",text:refRowText()})),
-   refAuxSelect(),soloBtn("refonly"),M?$("span",{class:"lbl",text:"—",title:"The reference isn't part of mixes"}):null,seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})))))}
+   refAuxSelect(),soloBtn("refonly"),M?$("span",{class:"lbl",text:"—",title:"The reference isn't part of mixes"}):null,seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})),"refonly")))}
  card.append(grid);m.append(card);m.scrollTop=y;drawRefCanvases();stemTick()}
 // ---- mixes: each song keeps its own (which tracks play and how loud); a service picks one per song ----
 let mixSel;                                   // the mix being edited (null: none, as downloaded)
@@ -2559,18 +2571,42 @@ function setMixTrack(n,patch){const m=curMix();if(!m)return;m.tracks=m.tracks||{
  if(t.on!==false)delete t.on;if(!t.db)delete t.db;if(Object.keys(t).length)m.tracks[n]=t;else delete m.tracks[n];markSettings();drawStems()}
 function mixName(title,start){const n=(prompt(title,start||"")||"").trim();if(!n)return null;
  if(mixes().some(m=>m.name.toLowerCase()===n.toLowerCase()&&m.name!==start)){alert("There's already a mix called “"+n+"”.");return null}return n.slice(0,40)}
+// your folder (Settings > Profile > My folders) names a new mix: the one this song sits in, else the first.
+// Only the app knows it; the editor on its own just asks for a name.
+let myFolder;
+async function loadMyFolder(){if(myFolder!==undefined)return myFolder;
+ try{const r=await fetch("api/my-folder");myFolder=r.ok?((await r.json()).name||""):""}catch(e){myFolder=""}return myFolder}
+async function newMix(){const have=n=>mixes().some(m=>m.name.toLowerCase()===n.toLowerCase());
+ const f=(await loadMyFolder()).slice(0,40);
+ const n=f&&!have(f)?f:mixName("Name the new mix",f?f+" 2":"");if(!n)return;addMix(n,{})}
+function dupMix(){const M=curMix();if(!M)return;const n=mixName("Name the copy of “"+M.name+"”",uniqueMix(M.name+" copy"));if(!n)return;
+ addMix(n,JSON.parse(JSON.stringify(M.tracks||{})))}
+function uniqueMix(base){const have=n=>mixes().some(m=>m.name.toLowerCase()===n.toLowerCase());base=base.slice(0,36);if(!have(base))return base;let k=2;while(have(base+" "+k))k++;return base+" "+k}
+function addMix(n,tracks){mixes().push({name:n,tracks});
+ if(mixes().length===1)S.settings.default_mix=n;          // the song's first mix is its default
+ mixSel=n;markSettings();drawStems()}
+// the header: Stem mix · + New mix · the mixes (blue; the default green ★; the one shown outlined) … Duplicate · Default · ⋯
 function mixBar(){const M=curMix(),def=S.settings.default_mix||null;
- const sel=$("select",{class:"occ",title:"The mix shown below. A service can pick any of this song's mixes; the default is used unless it picks another.",onchange:e=>{mixSel=e.target.value||null;drawStems()}},
-  $("option",{value:"",...(M?{}:{selected:""}),text:"No mix (all on, 0 dB)"}),
-  ...mixes().map(m=>$("option",{value:m.name,...(M&&M.name===m.name?{selected:""}:{}),text:m.name+(m.name===def?" ★ default":"")})));
- return $("span",{class:"mixbar"},$("span",{class:"lbl",text:"Mix"}),sel,
-  $("button",{title:"A new mix, starting from the one shown",onclick:()=>{const n=mixName("Name the new mix",M?M.name+" copy":"");if(!n)return;
-   mixes().push({name:n,tracks:JSON.parse(JSON.stringify(M?M.tracks||{}:{}))});mixSel=n;markSettings();drawStems()}},"New mix…"),
-  M?$("button",{onclick:()=>{const n=mixName("Rename the mix",M.name);if(!n||n===M.name)return;if(def===M.name)S.settings.default_mix=n;M.name=n;mixSel=n;markSettings();drawStems()}},"Rename"):null,
-  M?$("button",{class:M.name===def?"on":"",title:M.name===def?"Used unless a service picks another. Click to stop using it by default.":"Use this mix unless a service picks another (also in the song's own set)",
-   onclick:()=>{S.settings.default_mix=M.name===def?null:M.name;markSettings();drawStems()}},M.name===def?"★ Default":"Set as default"):null,
-  M?$("button",{class:"del",onclick:()=>{if(!confirm("Delete the “"+M.name+"” mix? Services that picked it go back to the song's default."))return;
-   S.settings.mixes=mixes().filter(m=>m!==M);if(def===M.name)S.settings.default_mix=null;mixSel=null;markSettings();drawStems()}},"Delete"):null)}
+ const chip=(name,label,cls,title)=>{const on=(M?M.name:null)===name;
+  return $("button",{class:"mixchip "+cls+(on?" cur":""),"aria-pressed":on?"true":"false",title,onclick:()=>{if(on)return;mixSel=name;drawStems()}},label)};
+ const more=$("div",{class:"menu"});
+ more.append($("button",{class:"mixbtn more",title:M?"More for “"+M.name+"”":"Pick a mix first",...(M?{}:{disabled:""}),onclick:e=>{e.stopPropagation();more.classList.toggle("open")}},"⋯"));
+ if(M)more.append($("div",{class:"items"},
+   $("button",{onclick:()=>{more.classList.remove("open");const n=mixName("Rename the mix",M.name);if(!n||n===M.name)return;if(def===M.name)S.settings.default_mix=n;M.name=n;mixSel=n;markSettings();drawStems()}},"Rename “"+M.name+"”…"),
+   $("button",{class:"danger",onclick:()=>{more.classList.remove("open");if(!confirm("Delete the “"+M.name+"” mix? Services that picked it go back to the song's default."))return;
+    S.settings.mixes=mixes().filter(m=>m!==M);if(def===M.name)S.settings.default_mix=null;mixSel=null;markSettings();drawStems()}},"Delete “"+M.name+"”…")));
+ const isDef=M&&M.name===def,dis=M?{}:{disabled:""};
+ return [
+  $("div",{class:"mixchips"},
+   $("button",{class:"mixchip newmix",title:"A new mix with every track on at 0 dB",onclick:newMix},"+ New mix"),
+   mixes().length?$("span",{class:"mixsep"}):null,
+   ...mixes().map(m=>chip(m.name,(m.name===def?"★ ":"")+m.name,m.name===def?"def":"","Show and edit “"+m.name+"”"+(m.name===def?" (the default: used unless a service picks another)":". A service can pick it."))),
+   mixes().length?chip(null,"Original","none","Every track on at 0 dB, as MultiTracks made it. Not a mix: nothing to edit here."):null),
+  mixes().length?$("div",{class:"mixacts"},
+   $("button",{class:"mixbtn",title:M?"A copy of “"+M.name+"” to change":"Pick a mix to copy",...dis,onclick:dupMix},"Duplicate"),
+   $("button",{class:"mixbtn"+(isDef?" isdef":""),...dis,title:!M?"Pick a mix first":isDef?"Used unless a service picks another. Click to stop using it by default.":"Use this mix unless a service picks another (also in the song's own set)",
+    onclick:()=>{S.settings.default_mix=isDef?null:M.name;markSettings();drawStems()}},isDef?"★ Default":"Set as default"),
+   more):null]}
 function mixCell(n){if(!inMixes(n))return $("span",{class:"lbl",text:"—",title:"Click and Guide aren't part of mixes (they're shared by every song in a service)"});
  const t=mixTrack(n),on=t.on!==false;
  return $("span",{class:"mixcell"},
