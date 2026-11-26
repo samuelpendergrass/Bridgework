@@ -670,18 +670,24 @@ def return_song(library: Path, folder: str, frm: str) -> bool:
     return True
 
 
-def resolve_copy(root: Path, keep: str, copy: str, bring: list = None) -> dict:
-    """Keep one of two copies of a song: the other goes to _Deleted Songs and the kept one is
-    borrowed into the folder it was in."""
+def resolve_copies(root: Path, keep: str, others: list, bring: dict = None) -> dict:
+    """Keep one copy of a song: the others go to _Deleted Songs and the kept one is loaned to
+    the folders they were in, after bringing the chosen items over from them."""
     lib = (root / "Library").resolve()
-    k, c = _under(lib, keep), _under(lib, copy)
-    if not si.is_song(k) or not si.is_song(c) or k == c:
-        raise ValueError("Pick the two copies of the song.")
-    if any(x in DOWNLOADS for x in (keep, copy)):
+    k = _under(lib, keep)
+    os_ = [_under(lib, o) for o in others]
+    if not si.is_song(k) or not all(si.is_song(o) for o in os_) or k in os_:
+        raise ValueError("Pick the copies of the song.")
+    if any(x in DOWNLOADS for x in [keep, *others]):
         raise ValueError("Wait for the download to finish.")
-    check_not_editing([k, c], "changing {name}")
-    out = libids.remove_copy(root, lib, k, c, [str(x) for x in bring or []])
+    check_not_editing([k, *os_], "changing {name}")
+    out = libids.remove_copies(root, lib, k, os_, {str(a): [str(x) for x in b or []] for a, b in (bring or {}).items()})
     return dict(out, folder=rel_id(lib, k))
+
+
+def resolve_copy(root: Path, keep: str, copy: str, bring: list = None) -> dict:
+    r = resolve_copies(root, keep, [copy], {copy: bring or []})
+    return dict(r, moved_to=r["moved_to"][0])
 
 
 def rename_folder(library: Path, rel: str, name: str) -> dict:
@@ -1718,10 +1724,7 @@ def make_handler(state: dict):
                                                        float(q["gap"]) if q.get("gap") else None, q.get("live") == "1"))
                 if path == "/api/library/compare":
                     q = self._query()
-                    c = libids.compare(lib(), song_folder(q["a"]), song_folder(q["b"]))
-                    for x, y in (("a", "b"), ("b", "a")):
-                        c[x]["suggest"] = libids.suggested(c[x], c[y])
-                    return self._send(200, c)
+                    return self._send(200, libids.compare_many(lib(), [song_folder(x) for x in q["songs"].split("\n") if x]))
                 if path == "/api/services":
                     return self._send(200, {"services": saved_services(root())})
             except (pc.NotSignedIn, ConnectionError) as e:
@@ -1828,10 +1831,10 @@ def make_handler(state: dict):
                 if path == "/api/library/return":
                     return_song(lib(), str(body["folder"]), str(body["from"]))
                     return self._send(200, {"ok": True})
-                if path == "/api/library/resolve-copy":
-                    r = resolve_copy(root(), str(body["keep"]), str(body["copy"]), body.get("bring") or [])
+                if path == "/api/library/resolve-copies":
+                    r = resolve_copies(root(), str(body["keep"]), [str(x) for x in body.get("others") or []], body.get("bring") or {})
                     editors.clear()
-                    log.info("Copy of %s moved to %s", r["folder"], r["moved_to"])
+                    log.info("Kept %s; copies moved to %s; brought: %s", r["folder"], ", ".join(r["moved_to"]), ", ".join(r["brought"]) or "nothing")
                     return self._send(200, r)
                 if path == "/api/library/distinct":
                     libids.mark_distinct(song_folder(str(body["a"])), song_folder(str(body["b"])))

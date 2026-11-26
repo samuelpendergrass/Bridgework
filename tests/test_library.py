@@ -189,15 +189,16 @@ def test_compare_and_bring_items_from_the_copy(lib3):
               default_mix="Full", reference={"file": "Bridgework/Reference/ref.mp3", "offset": 0})
     (c / "Bridgework" / "lyrics.json").write_text('{"text": {"blocks": [{"name": "V"}], "timing": {"blocks": {"V": {"offsets": [0]}}}}}')
 
-    cmp = libids.compare(lib, a, c)
-    rows = {r["key"]: r for r in cmp["b"]["items"]}
-    assert rows["arr:Students"]["status"] == "only" and rows["arr:Short"]["status"] == "differs"
-    assert rows["mix:Full"]["status"] == "same" and rows["lyrics"]["timed"] == 1
-    assert sorted(libids.suggested(cmp["b"], cmp["a"])) == \
-        ["arr:Short", "arr:Students", "lyrics", "mix:No keys", "reference"]
-    assert libids.suggested(cmp["a"], cmp["b"]) == []
+    cmp = libids.compare_many(lib, [a, c])
+    ka, kc = ({r["key"]: r for r in x["items"]} for x in cmp["songs"])
+    assert set(kc) - set(ka) == {"arr:Students", "lyrics", "reference", "mix:No keys"}
+    assert kc["arr:Short"]["sig"] != ka["arr:Short"]["sig"] and kc["arr:Short"]["at"] > ka["arr:Short"]["at"]
+    assert kc["mix:Full"]["sig"] == ka["mix:Full"]["sig"] and kc["lyrics"]["timed"] == 1
+    assert kc["arr:Students"]["uses"] == ["Intro"]
+    assert all(x["sections"] is None for x in cmp["songs"])          # the same download: no need to read them
 
-    r = app.resolve_copy(root, "Weekends/" + a.name, "Students/" + a.name, ["arr:Students", "lyrics", "reference", "mix:No keys"])
+    r = app.resolve_copies(root, "Weekends/" + a.name, ["Students/" + a.name],
+                           {"Students/" + a.name: ["arr:Students", "lyrics", "reference", "mix:No keys"]})
     from bridgework import song_import as si
     s = si.load_settings(a)
     assert [x["name"] for x in s["arrangements"]] == ["Short", "Students"]
@@ -209,17 +210,39 @@ def test_compare_and_bring_items_from_the_copy(lib3):
     assert len(before) == 1 and (before[0] / "Bridgework" / "song.json").is_file()
 
 
-def test_lyrics_cant_come_from_a_download_with_other_sections(lib3, monkeypatch):
+def test_one_song_copied_into_several_folders(lib3):
+    root, lib, a, b = lib3
+    app.library_payload(root)
+    copies = []
+    for f in ("Students", "Young Adults"):
+        copies.append(lib / f / a.name)
+        shutil.copytree(a, copies[-1])
+    _settings(copies[0], arrangements=[{"name": "Students", "sequence": ["Intro"], "locked": False}])
+    _settings(copies[1], arrangements=[{"name": "YA", "sequence": ["Intro"], "locked": False}])
+    d = app.library_payload(root)["duplicates"]
+    assert sorted(x["copy"] for x in d) == ["Students/" + a.name, "Young Adults/" + a.name]
+    assert {x["of"] for x in d} == {"Weekends/" + a.name}
+    with pytest.raises(ValueError):                 # the same item can't come from two copies
+        app.resolve_copies(root, "Weekends/" + a.name, ["Students/" + a.name, "Young Adults/" + a.name],
+                           {"Students/" + a.name: ["arr:Students"], "Young Adults/" + a.name: ["arr:Students"]})
+    r = app.resolve_copies(root, "Students/" + a.name, ["Weekends/" + a.name, "Young Adults/" + a.name],
+                           {"Young Adults/" + a.name: ["arr:YA"]})
+    p = app.library_payload(root)
+    s = _by_title(p)["Center"]
+    assert p["duplicates"] == [] and s["group"] == "Students" and s["borrowed"] == ["Weekends", "Young Adults"]
+    from bridgework import song_import as si
+    assert [x["name"] for x in si.load_settings(lib / "Students" / a.name)["arrangements"]] == ["Students", "YA"]
+    assert len(r["moved_to"]) == 2
+
+
+def test_lyrics_and_arrangements_from_another_download(lib3, monkeypatch):
     root, lib, a, b = lib3
     other = _song(lib / "Young Adults", "Center (Live)-Church Moments-A-66.00bpm")
-    (other / "Bridgework").mkdir(exist_ok=True)
-    (other / "Bridgework" / "lyrics.json").write_text('{"text": {"blocks": [{"name": "V"}]}}')
+    app.library_payload(root)
     names = {a.resolve(): ["Intro", "Verse"], other.resolve(): ["Intro", "Verse", "Tag"]}
     monkeypatch.setattr(libids, "_section_names", lambda f: names[f.resolve()])
-    cmp = libids.compare(lib, a, other)
-    assert cmp["same_sections"] is False
-    assert [r["cant"] != "" for r in cmp["b"]["items"] if r["key"] == "lyrics"] == [True]
-    assert libids.suggested(cmp["b"], cmp["a"]) == []
+    cmp = libids.compare_many(lib, [a, other])
+    assert [x["sections"] for x in cmp["songs"]] == [["Intro", "Verse"], ["Intro", "Verse", "Tag"]]
 
 
 def test_planning_center_folders_become_library_folders(tmp_path):
