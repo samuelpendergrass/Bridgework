@@ -1,0 +1,81 @@
+# AGENTS.md: notes for AI coding assistants
+
+Bridgework (formerly Tracks Builder, then StemBridge) builds Ableton Live playback sets for church services. It works from MultiTracks downloads, Planning Center plans and ProPresenter files. The sets carry AbleSet sections and lyrics, plus MIDI cues that drive ProPresenter. Sam (samuelpendergrass) owns it and makes every product decision.
+
+Status and history aren't kept here, because they go stale. Ask Sam what's current. He keeps dated notes in his "Bridgework" claude.ai project (`claude/handoff-qwen.md` is the full handoff).
+
+## Running and testing
+- Python 3.10+, **standard library only**. Don't add dependencies; pytest is used for tests only.
+- App: `python3 -m bridgework app "<path to Productions/Tracks>"`. It serves on `127.0.0.1:8760`. Other commands are in `bridgework/cli.py`, and the Song editor runs alone with `song-editor` on port 8765.
+- Tests: `python3 -m pytest -q`. GitHub Actions may not run (account billing), so **run the tests locally before every PR.**
+- The UI is vanilla JS in `bridgework/app_page.html` and in the `PAGE` string in `bridgework/editor.py`. Syntax-check extracted scripts with `node --check`. Check UI changes in a browser (Chrome + Playwright with a stand-in song).
+
+## Workflow
+- Use one branch and one PR per piece of work. Sam sends small requests one after another: commit and push each to the open PR, check it, and reply briefly.
+- **Merge only when Sam explicitly says so, every time.**
+  - Before merging, check that the PR's `head.sha` matches the branch tip, and pass `sha=` to the merge call.
+  - Check `git push` output; pushes have failed silently.
+  - Push to `https://github.com/samuelpendergrass/Bridgework`. The API path is `repos/samuelpendergrass/bridgework`.
+  - Force-push is blocked: resolve conflicts with a merge commit.
+- Releases: Actions → **Release** → Run workflow on `main` with a new, higher version number (never reuse one). PR titles become the change log, so make them clear.
+
+## Ground rules
+1. **Never write to Planning Center.** The client is GET-only, enforced in `planning_center._send`.
+2. **Never change the MultiTracks download.** Everything Bridgework writes goes in `<song>/Bridgework/`.
+3. Song files live on a Google shared drive (`Productions/Tracks/`: `Library/`, `Services/`, `Config/`).
+   - Library folders stay real Finder/Drive folders.
+   - Nothing is erased: deletes move files to `_Deleted…` folders.
+4. Warping is Complex Pro.
+5. Sections sit on real downbeats, and the Guide calls one bar early.
+6. **Zero point:** items are timed from their End, never from the end of a file. End is a song's **Ending**/**End** downbeat (not Outro), or the countdown's clock reading zero.
+7. No STOP locators.
+   - Locators mark only Planning Center items.
+   - Stops are a `Pause +PAUSE` clip on the Sections track.
+   - Loops are `<Section> +LOOP`.
+8. Lyrics: tap timing once per lyric section and reuse it. One `.pro` per song: Blank, then "1L" groups, then "2L" groups. Arrangements are paired "<arr> 1L" / "<arr> 2L" and mirror the Arrangements tab. Keep ALL CAPS.
+9. Every JSON file starts with `"format": 1` (`shared.write_json`). An older app never writes over a newer file.
+10. Editing locks: only the editing Mac writes `editing.json`. Others use Ask to edit (`edit-request.json`).
+11. Names:
+    - **Song Name [Arrangement]**, and **[Complete Multitracks]** for the download as it comes.
+    - Song sets are rebuilt in place, with no v1/v2 files.
+    - A song lives in one folder. Other folders *borrow* it ("Borrowed from", "Return to", "Loaned to"). Never say "pin" or "share".
+12. Keep it simple; Sam prefers buttons and chips to drop-downs.
+    - UI text is plain.
+    - The nautical flavour (the `VOICE` table in `app_page.html`) is only for loading/status lines, next to the plain text.
+    - Never paste lyrics or secrets into chat, docs or commits.
+
+## Technical notes
+- **`.als` files** are gzipped XML, edited as text.
+  - Every AutomationTarget, ModulationTarget, Pointee and `ControllerTargets.N` id must be unique, and `NextPointeeId` must be updated.
+  - RelativePathType is 3 for songs and 1 for services.
+  - An unwarped clip's LoopStart is in seconds; a warped one's is in beats.
+  - XML templates are in `bridgework/skeletons/`; Live 12 versions are used when the template is Live 12.
+- **Crossfades** are Live's own: `FadeOutLength` on the first clip, and `CrossfadeInState 1` on its partner with `LoopStart` moved in.
+- **MIDI cues:** note 19 is a ProPresenter slide (velocity = slide number in the selected arrangement); note 18 is a playlist item.
+- **`.pro` files are protobuf.** Field 10 is the selected arrangement, 11 the arrangements, 12 the groups (field 3 is the colour as RGBA floats), and 13 the cues. When replacing text, stretch the text-attribute ranges to the new length, or ALL CAPS is lost. A `.proplaylist` is a slightly malformed zip64 holding a `data` protobuf.
+- **Hand-built sets:** Guide clips are split one bar before each section. Only clips whose file is the song's `Guide.wav` have a readable source position.
+- **Front-end:**
+  - Requests stay relative (`fetch("api/…")`).
+  - The editor's `$()` sets every attribute given, so pass `disabled` only when it's true.
+  - The app's `h()` skips null/false and sets `checked`/`selected` from truthiness, so pass real booleans.
+  - Views re-render from state with `render()`. Background polls must not re-render unless the data changed.
+- **Servers** bind to 127.0.0.1 and check Origin.
+- **Planning Center:**
+  - Each person signs in with OAuth; tokens are kept in the macOS Keychain.
+  - The church's client ID and secret are in `Config/settings.json`.
+  - The redirect is `http://localhost:8760/pco/callback`.
+
+## Module map
+| File | Role |
+|---|---|
+| `editor.py` | Song editor: Lyrics, Stem Mix, Reference, Custom tracks, Arrangements |
+| `app_page.html`, `app.py` | Main app (Library, Services, Settings) and its APIs |
+| `song_import.py` | Reads MultiTracks sets; builds song sets |
+| `service.py`, `layout.py`, `production.py` | Service layout, transitions, pads, LTC, videos, trigger gates, countdown |
+| `arrange.py`, `set_arrangements.py` | Arrangements; importing hand-built sets |
+| `lyric_text.py`, `lyrics.py`, `song_lyrics.py`, `existing_lyrics.py` | Lyrics text, timing, alternates, cues |
+| `pro_*.py`, `propresenter.py`, `protobuf.py`, `rtf.py` | ProPresenter files |
+| `made.py` | Songs without tracks; Guide-cue slots |
+| `library.py` | Library folders, ids, borrowing, copies |
+| `planning_center.py` | Planning Center client (GET only) |
+| `updater.py`, `applog.py`, `shared.py`, `als.py` | Self-update, logs, JSON versioning, `.als` helpers |
