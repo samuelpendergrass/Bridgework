@@ -110,6 +110,27 @@ def folder_parts(name: str) -> dict:
     return {"title": title, "artist": artist, "version": version, "key": key, "bpm": bpm}
 
 
+_DOWNLOAD_NAME = re.compile(r"-[A-G][b#]?m?-[\d.]+bpm$", re.I)       # "Center (Live)-Church Moments-Ab-66.00bpm"
+_SONG_BITS = {"multitracks", "bridgework", "stembridge", "tracks builder"}
+_SONG_FILES = (".als", ".wav", ".aif", ".aiff", ".mp3", ".m4a")
+
+
+def looks_like_song(folder: Path) -> bool:
+    """A song folder that isn't readable yet, most often one still being copied into the Library
+    (Finder makes the folder first and MultiTrack.als may arrive last). It's left out of the Library
+    altogether until it's a song, rather than showing up as an organizing folder in the sidebar."""
+    if _DOWNLOAD_NAME.search(folder.name):
+        return True
+    try:
+        for k in folder.iterdir():
+            n = k.name.lower()
+            if n in _SONG_BITS or (k.suffix.lower() in _SONG_FILES and not n.startswith(".")):
+                return True
+    except OSError:
+        pass
+    return False
+
+
 def _walk(library: Path):
     """(songs, folders) under the Library. A song is a folder holding MultiTrack.als; any other
     folder is an organizing folder (its songs may sit in folders inside it too). These are real
@@ -126,6 +147,8 @@ def _walk(library: Path):
             if si.is_song(k):
                 si.move_old_output(k)          # "StemBridge" / "Tracks Builder" -> "Bridgework", once
                 songs.append(k)
+            elif looks_like_song(k):
+                continue                       # still copying in: it shows once MultiTrack.als is there
             elif depth < 4:
                 folders.append(k)
                 go(k, depth + 1)
