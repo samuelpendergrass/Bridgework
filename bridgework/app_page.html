@@ -181,7 +181,7 @@ iframe#ed{flex:1;width:100%;border:0;background:#121417}
 .sico{width:16px;text-align:center;flex:none}
 .sname{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stag{font-size:12px;white-space:nowrap;font-weight:400}
-.sblinks{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin-top:10px}
+.sblinks{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin-top:auto;padding-top:14px}
 .linkb{background:none;border:0;color:var(--dim);font:inherit;font-size:12px;padding:4px 8px;cursor:pointer;text-align:left}
 .linkb:hover{color:var(--text)}
 .rvtag{flex:none;min-width:84px;text-align:center;padding:1px 7px;border-radius:5px;font-size:11px;font-weight:600;background:var(--raise);border:1px solid var(--line2)}
@@ -493,8 +493,8 @@ function renderAddService(){const old=document.getElementById("addsvc");if(old)o
   h("button",{class:"btn blue","aria-pressed":SV.addAll?"true":"false",title:SV.addAll?"Back to the folders added to the Library":"Add a plan from any service type in Planning Center",
    onclick:()=>{SV.addAll=!SV.addAll;SV.pickType=null;render()}},SV.addAll?"Show only the Library's folders":"Show all folders and services")):"";
  const sc=h("div",{class:"scrim anch",id:"addsvc",onclick:e=>{if(e.target===sc)close()}},
-  h("div",{class:"dialog",id:"addbox",role:"dialog","aria-modal":"true","aria-label":"Add a plan from Planning Center",style:"padding:0;overflow:hidden"},
-   h("div",{class:"cardhead"},h("h2",{style:"font-size:16px;margin:0",text:"Add a plan from Planning Center"}),h("div",{class:"grow"}),h("button",{class:"btn small",onclick:close},"Close")),body,foot));
+  h("div",{class:"dialog",id:"addbox",role:"dialog","aria-modal":"true","aria-label":SV.addPast?"Load a previous service":"Add a plan from Planning Center",style:"padding:0;overflow:hidden"},
+   h("div",{class:"cardhead"},h("h2",{style:"font-size:16px;margin:0",text:SV.addPast?"Load a previous service":"Add a plan from Planning Center"}),h("div",{class:"grow"}),h("button",{class:"btn small",onclick:close},"Close")),body,foot));
  document.body.append(sc);const a=SV.addAnchor&&document.body.contains(SV.addAnchor)?SV.addAnchor:document.getElementById("addsvcbtn");
  if(a)anchorBox(document.getElementById("addbox"),a,820)}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&SV.addOpen&&!SV.adding){SV.addOpen=false;render()}});
@@ -600,10 +600,9 @@ function libraryView(){
   h("div",{class:"sbrule"}),
   svcSide(),
   h("div",{class:"sblinks"},
-   fold?h("button",{class:"linkb",onclick:e=>nameDialog("Rename folder",foldName(fold),"Rename",async n=>{const r=await api("/api/library/rename-folder",{path:fold,name:n});remap(r.moved);await loadLibrary(true)},"",e.currentTarget)},"Rename “"+foldName(fold)+"”"):"",
-   h("button",{class:"linkb",onclick:()=>reveal({sub:"Library"})},"Show Library in Finder"),
-   recall("tb.app.dropmode",null)?h("button",{class:"linkb",title:"Dropping a song on a folder "+(recall("tb.app.dropmode")==="borrow"?"borrows":"moves")+" it without asking. Hold Option to do the other.",onclick:()=>{store("tb.app.dropmode",undefined);toast("Dragging a song onto a folder asks Move or Borrow again.");render()}},"Ask Move or Borrow when dragging"):""),
-  h("div",{class:"foot",title:L.library,text:"Folders on the Drive: Library / and Services /. Drag a song onto a folder to move it there or have that folder borrow it, or move songs in Finder; the team sees the same thing. A song lives in one folder and can be loaned to others."}));
+   h("button",{class:"btn small",style:"margin-bottom:6px",title:"Add a plan that's already happened from Planning Center",onclick:loadPrevious},"Load Previous Service"),
+   recall("tb.app.dropmode",null)?h("button",{class:"linkb",title:"Dropping a song on a folder "+(recall("tb.app.dropmode")==="borrow"?"borrows":"moves")+" it without asking. Hold Option to do the other.",onclick:()=>{store("tb.app.dropmode",undefined);toast("Dragging a song onto a folder asks Move or Borrow again.");render()}},"Ask Move or Borrow when dragging"):"",
+   h("button",{class:"linkb",title:L.library,onclick:()=>reveal({sub:"Library"})},"Show Library in Finder")));
  const list=filtered(),online=list.filter(s=>s.files.online&&!s.downloading);
  const search=h("input",{class:"search",id:"search",placeholder:"Search title, artist, key…",value:q,oninput:e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById("search");n.focus();n.setSelectionRange(p,p)}});
  const center=h("main",{class:"center"},
@@ -639,7 +638,13 @@ function libraryView(){
  return h("div",{class:"cols"},side,center,songAside())}
 const SVC_TAG={built:["Built","#7FD18B"],saved:["Saved","#9CC6F0"],changed:["Changed in PCO","#F2A541"]};
 // "+" next to Services: Planning Center's plans in a window over the Library
-function addService(e){svClose();SV.addOpen=true;SV.addAnchor=e&&e.currentTarget;SV.pickType=null;SV.addAll=false;if(SV.types==null)loadPlans();render()}
+function addService(e){svClose();SV.addOpen=true;SV.addPast=false;SV.addAnchor=e&&e.currentTarget;SV.pickType=null;SV.addAll=false;if(SV.types==null)loadPlans();render()}
+// "Load Previous Service": the same window, listing a service type's past plans instead (read when the type is picked)
+function loadPrevious(e){PAST={};addService(e);SV.addPast=true;render()}
+let PAST={};
+async function loadPast(st){if(PAST[st])return;PAST[st]={busy:true};
+ try{PAST[st]={plans:(await api("/api/pc/past-plans?st="+enc(st))).plans}}catch(x){PAST[st]={err:x.message}}
+ if(SV.addOpen)render()}
 // a plan picked in the Library is saved to the Services folder right away; it shows in the list and opens only if you click it
 async function createService(st,plan,label){SV.adding=label||"the service";render();
  try{const r=await api("/api/service/create",{st,plan});await loadSaved();libSvc=r.folder;toast((r.created?"Added ":"Already saved: ")+r.name+".")}catch(e){toast(e.message,true)}
@@ -1383,12 +1388,16 @@ function allPlanColumns(types){
 const pcolumn=(title,...kids)=>h("div",{class:"pcol"},h("div",{class:"label",style:"padding:0 8px 6px",text:title}),...kids);
 const pitem=(on,label,extra,onclick,dis)=>h("button",{class:"pitem"+(on?" on":""),onclick,disabled:dis?"":null},h("span",{text:label}),h("span",{class:"faint",text:extra||""}));
 function addCols(inF,name,folders){
- if(!inF.length)return h("div",{class:"pcols"},folders,pcolumn("Service types",h("div",{class:"dim",style:"padding:8px",text:"No service types here"})),pcolumn("Upcoming plans"));
+ if(!inF.length)return h("div",{class:"pcols"},folders,pcolumn("Service types",h("div",{class:"dim",style:"padding:8px",text:"No service types here"})),pcolumn(SV.addPast?"Past plans":"Upcoming plans"));
  const st=SV.pickType&&inF.some(t=>t.id===SV.pickType)?SV.pickType:inF[0].id,T=inF.find(t=>t.id===st);
  const saved=new Set((SV.saved||[]).map(x=>x.plan_id));
  return h("div",{class:"pcols"},folders,
-  pcolumn("Service types",...inF.map(t=>pitem(t.id===st,name(t),t.plans[0]?t.plans[0].dates:"",()=>{SV.pickType=t.id;render()}))),
-  pcolumn("Upcoming plans",...(T.plans.length?T.plans.map(p=>pitem(false,p.dates+(p.title?" · "+p.title:""),saved.has(p.id)?"Added":"",()=>{svClose();createService(T.id,p.id,p.dates)},saved.has(p.id))):[h("div",{class:"dim",style:"padding:8px",text:"No upcoming plans"})])))}
+  pcolumn("Service types",...inF.map(t=>pitem(t.id===st,name(t),!SV.addPast&&t.plans[0]?t.plans[0].dates:"",()=>{SV.pickType=t.id;render()}))),
+  SV.addPast?pastColumn(T,saved):pcolumn("Upcoming plans",...(T.plans.length?T.plans.map(p=>pitem(false,p.dates+(p.title?" · "+p.title:""),saved.has(p.id)?"Added":"",()=>{svClose();createService(T.id,p.id,p.dates)},saved.has(p.id))):[h("div",{class:"dim",style:"padding:8px",text:"No upcoming plans"})])))}
+function pastColumn(T,saved){const P=PAST[T.id];if(!P)setTimeout(()=>loadPast(T.id),0);
+ const msg=(t,c)=>h("div",{class:c||"dim",style:"padding:8px",text:t});
+ return pcolumn("Past plans",...(!P||P.busy?[msg(sea("Looking for past plans…","plans"))]:P.err?[msg(P.err,"errbox")]:!P.plans.length?[msg("No past plans")]:
+  P.plans.map(p=>pitem(false,p.dates+(p.title?" · "+p.title:""),saved.has(p.id)?"Added":"",()=>{svClose();createService(T.id,p.id,p.dates)},saved.has(p.id)))))}
 // a service made here owns its item list (service.json plan_items): add, rename, delete and drag them around
 function planEdit(fn){svEdit(S=>{S.plan_items=S.plan_items||[];fn(S.plan_items);S.plan_items.forEach((x,n)=>x.position=n+1)},true)}
 function addItem(){const id="n"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),P=SV.P;

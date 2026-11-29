@@ -1721,6 +1721,10 @@ def make_handler(state: dict):
                                     "plans": [{"id": p.id, "title": p.title, "dates": pc.short_dates(p.dates, p.sort_date),
                                                "sort_date": p.sort_date} for p in plans]})
                     return self._send(200, {"types": out})
+                if path == "/api/pc/past-plans":           # Load Previous Service: one service type's past plans
+                    plans = pc.past_plans(pc.Client(), self._query()["st"])
+                    return self._send(200, {"plans": [{"id": p.id, "title": p.title, "dates": pc.short_dates(p.dates, p.sort_date),
+                                                       "sort_date": p.sort_date} for p in plans]})
                 if path == "/api/pc/folders":
                     found = pc.folders(pc.Client(), fresh=self._query().get("fresh") == "1")
                     fpaths = pc.folder_paths(found)

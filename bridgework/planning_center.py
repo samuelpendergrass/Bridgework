@@ -448,6 +448,21 @@ def plans(client: Client, service_type_id: str, when: str = "future") -> List[Pl
     return out
 
 
+def past_plans(client: Client, service_type_id: str, limit: int = 40) -> List[Plan]:
+    """The most recent past plans of a service type, newest first (one page: no need to read years of them)."""
+    page = client.get(f"/service_types/{service_type_id}/plans", filter="past", order="-sort_date",
+                      per_page=max(1, min(int(limit), 100)), include="series")
+    included = {(r["type"], r["id"]): r for r in page.get("included", [])}
+    out = []
+    for r in page.get("data", []):
+        a = r["attributes"]
+        s = (r.get("relationships", {}).get("series", {}) or {}).get("data")
+        series = included.get(("Series", s["id"]), {}).get("attributes", {}).get("title", "") if s else ""
+        out.append(Plan(r["id"], service_type_id, a.get("title") or "", a.get("dates") or "",
+                        a.get("sort_date") or "", series or a.get("series_title") or ""))
+    return sorted(out, key=lambda p: p.sort_date, reverse=True)
+
+
 def _related(record: dict, name: str, included: dict) -> Optional[dict]:
     data = (record.get("relationships", {}).get(name, {}) or {}).get("data")
     return included.get((data["type"], data["id"])) if data else None
