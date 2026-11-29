@@ -3321,7 +3321,7 @@ if(["reference","stems","lyrics","custom","arrange"].includes(QS.get("tab")))tab
 // ---- several people: this window's editing lock, and saves that would replace someone else's ----
 // Every request carries this window's session. The server says who holds the song (423 when it's
 // someone else) and refuses a save when the file changed since this window loaded it (409).
-const SID=(self.crypto&&crypto.randomUUID)?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36);
+const SID=(()=>{const mk=()=>(self.crypto&&crypto.randomUUID)?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36);try{let v=sessionStorage.getItem("bw-editor-sid");if(!v){v=mk();sessionStorage.setItem("bw-editor-sid",v)}return v}catch(_){return mk()}})();
 let REVS=null, LOCK={mine:false,holder:"",conflict:false}, lockT=null, lockC=null;
 const _fetch=window.fetch.bind(window);
 window.fetch=async(u,o={})=>{const url=String(u);if(!url.startsWith("api/"))return _fetch(u,o);

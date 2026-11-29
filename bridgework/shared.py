@@ -205,6 +205,12 @@ def _read(p: Path) -> Optional[dict]:
         return None
 
 
+def same_mac(lock: Optional[dict]) -> bool:
+    """A lock written by this Mac (another window or an earlier page load of this run). It's the
+    same person at the same computer, so a new window takes it over instead of waiting on it."""
+    return bool(lock) and bool(lock.get("mac_id")) and lock["mac_id"] == mac_id()
+
+
 def is_live(lock: Optional[dict], now: float = None) -> bool:
     return bool(lock) and (now or time.time()) - float(lock.get("beat") or 0) < STALE and not from_earlier_run(lock)
 
@@ -265,7 +271,7 @@ class Locks:
         with self._mutex:
             now = time.time()
             lock = _read(self.path)
-            if is_live(lock, now) and lock["session"] != session and not force:
+            if is_live(lock, now) and lock["session"] != session and not force and not same_mac(lock):
                 return {"ok": False, "lock": lock}
             mine = lock if lock and lock.get("session") == session and is_live(lock, now) else None
             new = dict(whoami(), session=session, app=APP_ID, since=(mine or {}).get("since") or now,
@@ -279,7 +285,7 @@ class Locks:
                     self.req_path.unlink()                    # got it: the request is done
                 except OSError:
                     pass
-            took = lock if is_live(lock, now) and lock["session"] != session else None
+            took = lock if is_live(lock, now) and lock["session"] != session and not same_mac(lock) else None
             return {"ok": True, "lock": new, "took_over": took}
 
     def refresh(self, session: str) -> dict:
