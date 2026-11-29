@@ -45,6 +45,9 @@ class SectionNotFound(ValueError):
 def candidates(wanted: str, names: Sequence[str]) -> List[int]:
     """Indexes of song sections that can stand in for `wanted`:
     exact name first, then the same name without a number ("Chorus 1" ~ "Chorus")."""
+    same = [i for i, n in enumerate(names) if n.strip().lower() == wanted.strip().lower()]
+    if same:            # the song's own name first: "Outro" isn't "Ending" when the song has both
+        return same
     w = normalize(wanted)
     norm = [normalize(n) for n in names]
     exact = [i for i, n in enumerate(norm) if n == w]

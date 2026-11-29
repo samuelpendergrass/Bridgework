@@ -85,6 +85,25 @@ def peaks(path: Path, buckets: int = 400) -> list:
     return out
 
 
+def peaks_seconds(path: Path, buckets: int = 400):
+    """How many seconds of the file peaks() covers, so the waveform can be drawn to the
+    song's timeline (a stem rarely ends exactly where the song does). None if unknown."""
+    import wave
+    path = Path(os.path.normpath(path))
+    try:
+        if path.suffix.lower() in (".aif", ".aiff"):
+            import io
+            w = wave.open(io.BytesIO(aiff_as_wav(path)))
+        else:
+            w = wave.open(str(path))
+        with w:
+            n, rate = w.getnframes(), w.getframerate()
+    except (OSError, wave.Error, EOFError, ValueError):
+        return None
+    per = max(1, n // buckets)
+    return min(n, per * buckets) / rate if rate else None
+
+
 def aiff_as_wav(path: Path) -> bytes:
     """An uncompressed AIFF as WAV bytes, for browsers that can't play AIFF (Chrome)."""
     import io
@@ -718,7 +737,8 @@ def make_handler(song_folder: Path):
                     name = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query)).get("file", "")
                     if name not in {st.file for st in song().stems}:
                         return self._send(404, {"error": "no such stem"})
-                    return self._send(200, peaks(song_folder / "MultiTracks" / name))
+                    f = song_folder / "MultiTracks" / name
+                    return self._send(200, {"p": peaks(f), "s": peaks_seconds(f)})
                 if path == "/api/pc/arrangements":
                     return self._send(200, pc_arrangements(song()))
             except (pc.NotSignedIn, ConnectionError) as e:
@@ -2202,10 +2222,13 @@ async function refGo(d){if(refBusy||madeBusy||!S)return;refInit();refPush();cons
 function auxSelect(s){const sel=$("select",{class:"aux"+(s.aux?"":" off"),onchange:e=>{s.aux=e.target.value||null;s.check=false;s.rule="set by hand";
   S.settings.routes=S.settings.routes||{};S.settings.routes[s.name]=s.aux;markSettings();drawStems()}},
   $("option",{value:"",text:"Not routed"}),...S.auxes.map((a,i)=>{const o=$("option",{value:a,text:(i+1)+" · "+a});if(a===s.aux)o.selected=true;return o}));return sel}
+// drawn to the song's timeline: the lane spans the song (S.length beats), and the stem's file
+// time is song time, so a file longer or shorter than the song isn't stretched to fit
 async function loadPeaks(s,canvas){if(!peaksCache[s.file]){peaksCache[s.file]=fetch("api/peaks?file="+encodeURIComponent(s.file)).then(r=>r.json())}
- const p=await peaksCache[s.file];const c=canvas.getContext("2d"),w=canvas.width,h=canvas.height;c.clearRect(0,0,w,h);
- c.fillStyle=solo===s.file?"#e0a84f":(s.aux?"#6f7c91":"#4a505c");const bw=w/p.length;
- p.forEach((v,i)=>{const bh=Math.max(1,v*h*0.9);c.fillRect(i*bw,(h-bh)/2,Math.max(1,bw-0.5),bh)})}
+ const j=await peaksCache[s.file],p=Array.isArray(j)?j:(j.p||[]);const c=canvas.getContext("2d"),w=canvas.width,h=canvas.height;c.clearRect(0,0,w,h);if(!p.length)return;
+ const song=(S.length||1)*60/S.bpm,span=(!Array.isArray(j)&&j.s)?j.s/song:1;
+ c.fillStyle=solo===s.file?"#e0a84f":(s.aux?"#6f7c91":"#4a505c");const bw=w*span/p.length;
+ p.forEach((v,i)=>{const x=i*bw;if(x>w)return;const bh=Math.max(1,v*h*0.9);c.fillRect(x,(h-bh)/2,Math.max(1,bw-0.5),bh)})}
 function stemTime(){if(!soloPlay)return scrubBeats;const t=soloPlay.offset+(AC.currentTime-soloPlay.at);return t*S.bpm/60}
 // stopSolo also cancels a play that is still loading its audio (soloGen), so a second click never leaves two playing
 function stopSolo(){soloGen++;if(soloLoad){soloLoad=false;const st=document.getElementById("status");if(st&&/^Loading/.test(st.textContent))st.textContent=settingsDirty?"Unsaved changes":""}
@@ -2623,8 +2646,10 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
  const L=S.length||1;const tl=$("div",{class:"timeline"});
  S.sections.forEach(s=>tl.append($("div",{class:"tsecb",style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;background:${secColor(s.name)}`,title:`${s.name} · bar ${s.bar}`},s.name)));
  // a track's own lane: while one plays, clicking another track's lane switches playback to it there
- const seekBox=(el,f)=>{el.onclick=e=>{const r=el.getBoundingClientRect();if(f&&soloPlay&&solo!==f){solo=f;updateSoloButtons()}seek(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*L)};
-  el.title=f?"Click to move the playhead here (while another track plays, this one plays from here instead)":"Click to move the playhead here";return el};
+ const seekBox=(el,f)=>{el.onclick=e=>{const r=el.getBoundingClientRect(),at=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*L;
+   if(f&&!soloPlay&&!soloLoad){const n=S.numerator||4;scrubBeats=Math.round(at/n)*n;solo=f;playStems(...soloArgs());return}   // stopped: play this track from here
+   if(f&&soloPlay&&solo!==f){solo=f;updateSoloButtons()}seek(at)};
+  el.title=f?"Click to play this track from here":"Click to move the playhead here";return el};
  const card=$("div",{class:"card"});
  if(mixSel===undefined)mixSel=S.settings.default_mix||null;
  if(mixSel&&!curMix())mixSel=null;
@@ -3314,6 +3339,8 @@ document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&tab==="lyrics"&&S&&S.text&&!/^(TEXTAREA|INPUT)$/.test(e.target.tagName)){e.preventDefault();e.shiftKey?redo():undo()}});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("button");if(b&&tab==="lyrics")setTimeout(()=>b.blur(),0)});
 window.onbeforeunload=()=>(dirty||settingsDirty||arrDirty)?true:undefined;
+// the app asks before switching songs (and keeps the open tab)
+window.bwDirty=()=>!!(dirty||settingsDirty||arrDirty);window.bwTab=()=>tab;
 // opened from the app: ?embed=1 (inside its Song editor tab), ?tab=reference|stems|lyrics|custom|arrange, &arr=<arrangement>
 const QS=new URLSearchParams(location.search);
 if(QS.get("embed"))document.documentElement.classList.add("embed");
