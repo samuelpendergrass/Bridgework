@@ -1131,7 +1131,8 @@ def test_editing_lock_hold_refresh_stale_and_take_over(tmp_path, monkeypatch):
     from bridgework import shared
     clock = [1000.0]
     monkeypatch.setattr(shared.time, "time", lambda: clock[0])
-    a, b = shared.Locks(tmp_path), shared.Locks(tmp_path)           # two windows (or two Macs)
+    monkeypatch.setattr(shared, "same_mac", lambda lock: False)      # as if on two Macs
+    a, b = shared.Locks(tmp_path), shared.Locks(tmp_path)           # two Macs
     assert a.acquire("A")["ok"] and a.current()["session"] == "A"
     got = b.acquire("B")
     assert not got["ok"] and got["lock"]["session"] == "A" and b.other("B") and not b.other("A")
@@ -1153,6 +1154,8 @@ def test_editing_lock_hold_refresh_stale_and_take_over(tmp_path, monkeypatch):
 
 
 def test_song_editor_refuses_saves_from_others_and_over_newer_files(tmp_path, monkeypatch):
+    from bridgework import shared as _sh
+    monkeypatch.setattr(_sh, "same_mac", lambda lock: False)   # as if on two Macs
     import json
     import threading
     import urllib.request
@@ -2234,3 +2237,16 @@ def test_crossfades_are_built_the_way_live_does_them():
     assert si.stem_regions("Keys", gap, 4)[-1].xout == 0
     # Click and Guide never bleed
     assert [(x.dst_start, x.dst_end) for x in si.stem_regions("Click", ps, 4)] == [(0, 8), (8, 40), (40, 72)]
+
+
+def test_a_lock_left_by_another_window_on_this_mac_is_taken_over(tmp_path: Path, monkeypatch):
+    from bridgework import shared
+    monkeypatch.setattr(shared, "mac_id", lambda: "mac-a")
+    locks = shared.Locks(tmp_path)
+    assert locks.acquire("old-tab")["ok"]                 # a page that was reloaded or closed
+    res = locks.acquire("new-tab")
+    assert res["ok"] and not res.get("took_over")
+    assert locks.refresh("old-tab")["ok"] is False        # the old window goes read only
+    # another Mac still has to ask
+    monkeypatch.setattr(shared, "mac_id", lambda: "mac-b")
+    assert locks.acquire("other-mac")["ok"] is False

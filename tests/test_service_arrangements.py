@@ -108,6 +108,8 @@ def test_a_service_folder_becomes_a_live_project_with_ablesets_settings(tmp_path
 
 
 def test_asking_to_edit_hand_over_and_decline(tmp_path: Path, monkeypatch):
+    from bridgework import shared as _sh
+    monkeypatch.setattr(_sh, "same_mac", lambda lock: False)   # as if on two Macs
     from bridgework import shared
     a, b = shared.Locks(tmp_path), shared.Locks(tmp_path)          # two Macs, one folder
     assert a.acquire("A")["ok"] and not b.acquire("B")["ok"]
