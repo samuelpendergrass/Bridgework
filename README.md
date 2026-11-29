@@ -2,8 +2,6 @@
 
 **Organize stems, map lyrics, build sets.**
 
-Vibe-coded with Claude: built by describing what a worship team needs and letting the code get written. It runs real services, and it has rough edges.
-
 Builds Ableton Live playback sets for church services from MultiTracks
 downloads, ProPresenter files and Planning Center plans, with AbleSet lyrics and
 sections and MIDI cues that drive ProPresenter.

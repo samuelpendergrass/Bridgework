@@ -461,7 +461,7 @@ function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=p
  // back from another page: a song may have changed (a new default mix, lyrics, a reference), so read the service again
  if(v!==view&&(v==="library"||v==="services")){SVT.key="";if(v==="services"&&SV.P)loadPlanQuiet()}
  view=["library","editor","services","settings"].includes(v)?v:"library";
- if(view==="editor"&&parts[1]){const f=decodeURIComponent(parts[1]);if(f!==ed.folder)loadEditor(f)}
+ if(view==="editor"&&parts[1]){const f=decodeURIComponent(parts[1]);if(f!==ed.folder&&!loadEditor(f)){history.replaceState(null,"","#editor/"+enc(ed.folder));LASTHASH=location.hash}}
  if(view==="editor"&&!parts[1]&&!ed.folder&&sel)loadEditor(sel);
  if(view==="settings"&&parts[1])setTab=OLD_TABS[parts[1]]||parts[1];
  render()}
@@ -1121,10 +1121,17 @@ function importDialog(){const close=()=>sc.remove();
  document.body.append(sc);document.addEventListener("keydown",function k(e){if(e.key==="Escape"){close();document.removeEventListener("keydown",k)}})}
 
 // ---- song editor tab --------------------------------------------------------------
-function openEditor(folder,tab,arr){sel=folder;store("tb.app.sel",folder);loadEditor(folder,tab,arr,true);go("editor",enc(folder))}
-function loadEditor(folder,tab,arr,force){if(folder===ed.folder&&!tab&&!force)return;ed.incomplete=false;
+function openEditor(folder,tab,arr){if(!loadEditor(folder,tab,arr,true)){pickOpen=false;renderEdbar();return}sel=folder;store("tb.app.sel",folder);go("editor",enc(folder))}
+// Switching songs keeps the tab that's open. Unsaved changes are asked about here, not by the
+// browser's own leave prompt: "Stay on page" there kept the old song while the picker showed the new one.
+function loadEditor(folder,tab,arr,force){if(folder===ed.folder&&!tab&&!force)return true;
+ const fr=document.getElementById("ed");let w=null;try{w=ed.folder&&fr.contentWindow&&fr.contentWindow.bwTab?fr.contentWindow:null}catch(e){}
+ if(w){try{if(w.bwDirty()){const s=song(ed.folder);
+   if(!confirm((s?s.title:"This song")+" has unsaved changes. Leave without saving?"))return false}
+   if(!tab)tab=w.bwTab();w.onbeforeunload=null}catch(e){}}
+ ed.incomplete=false;
  const p=new URLSearchParams({embed:"1"});if(tab)p.set("tab",tab);if(arr)p.set("arr",arr);
- ed.folder=folder;ed.src="/song/"+enc(folder)+"/?"+p;document.getElementById("ed").src=ed.src;pickOpen=false}
+ ed.folder=folder;ed.src="/song/"+enc(folder)+"/?"+p;fr.src=ed.src;pickOpen=false;return true}
 // the banner's status blocks: Song setup (as in the Library) and Google Drive, each a label over a value.
 // Song setup jumps to the tab that needs work, in the open editor (no reload, nothing lost).
 function edGoTab(t){const fr=document.getElementById("ed");try{fr.contentWindow.postMessage({tb:"goTab",tab:t},"*")}catch(e){}}
@@ -1309,8 +1316,7 @@ function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.pl
    h("span",{class:"rcol"},h("strong",{text:R.ok+" of "+R.songs.length+" songs ready"}),h("span",{class:"bar",style:"width:96px"},h("span",{style:"width:"+(R.songs.length?Math.round(R.ok/R.songs.length*100):0)+"%;background:var(--green)"}))),
    R.down.length?h("span",{class:"blue",text:"↓"+R.down.length}):"",R.online.length?h("span",{class:"amber",text:"☁"+R.online.length}):"",R.missing.length?h("span",{class:"amber",text:"▲"+R.missing.length}):"",h("span",{class:"dim",text:"▾"})));
   const out=(svState().production.output)||(SET&&SET.output)||"sends";
-  bar.append(h("div",{class:"seg",role:"group","aria-label":"Song groups output",title:"Where everything that feeds the aux returns goes (song groups, Click, Guide, Reference). Saved with this service; the default is in Settings > Service defaults."},
-   h("span",{class:"seglabel",text:"Groups"}),
+  bar.append(h("div",{class:"seg",role:"group","aria-label":"Output",title:"Where everything that feeds the aux returns goes (song groups, Click, Guide, Reference). Saved with this service; the default is in Settings > Service defaults."},
    ...[["sends","Sends only","Out through the aux returns only (the normal setup)"],["main","Main","Also to the Main, to hear it on this computer's speakers"]].map(([v,l,t])=>
     h("button",{class:out===v?"on":"","aria-pressed":out===v?"true":"false",title:t,onclick:()=>{if(out!==v)svEdit(s=>{s.production.output=v})}},l))));
   g.append(h("button",{class:"buildgo",disabled:!ready||SV.building,title:ready?"":"Every song has to be in the library first",onclick:buildService},SV.building?"Building…":"Build Live set"));
@@ -1913,7 +1919,6 @@ async function quitApp(){if(!confirm("Quit Bridgework? It keeps running in the b
 function aboutSection(sec,m,which){
  if(!UPD){loadUpdate();return [sec("abt-h",which==="about"?"About":"Updates","",h("p",{class:"empty",text:sea("Checking for updates…","update")}))]}
  if(which==="about")return [sec("abt-h","About","",h("div",{class:"form"},h("div",{class:"full",style:"font-weight:600",text:"Bridgework: "+TAGLINE}),
-  h("div",{class:"full ro-note",text:"Bridgework is vibe-coded: built by describing what a worship team needs and letting Claude write the code. It runs real services, and it has rough edges. If something looks wrong, open Show logs and tell Sam."}),
   h("span",{class:"dim"},"Installed"),h("span",{text:"Version "+UPD.version+(UPD.packaged?"":" (running from source)")}),
   h("span",{class:"dim"},"This Mac"),h("span",{text:SET.mac_name}),
   h("span",{class:"dim"},"Settings on this Mac"),h("span",{class:"mono",text:SET.app_config}),
@@ -2147,7 +2152,7 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("label",{for:"dblim",class:"dim"},"Bumper time threshold"),h("div",{class:"optrow"},blim,h("span",{class:"dim",text:"minutes:seconds after the countdown reads zero. A later bumper shows yellow on a service's Library page"})),
    h("label",{for:"dbmar",class:"dim"},"Bumper time margin"),h("div",{class:"optrow"},bmar,h("span",{class:"dim",text:"seconds. Further than this from Planning Center's own timing shows red; within it, and by the threshold, green"})),
    h("label",{for:"dgap",class:"dim"},"Default time between songs"),h("div",{},gap),h("label",{for:"dlyr",class:"dim"},"Active lyrics track"),h("div",{},lyr),
-   h("span",{class:"dim"},"Groups output"),outBox,
+   h("span",{class:"dim"},"Output"),outBox,
    )))
   const O=SET.opening,omState={v:O.mode},om=h("div",{});
   const omDraw=()=>{om.replaceChildren(modeButtons(omState.v,null,Math.round((+oh.value||O.hold/60)*60),v=>{omState.v=v;omDraw();om.dispatchEvent(new Event("change",{bubbles:true}))}))},

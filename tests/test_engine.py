@@ -2250,3 +2250,24 @@ def test_a_lock_left_by_another_window_on_this_mac_is_taken_over(tmp_path: Path,
     # another Mac still has to ask
     monkeypatch.setattr(shared, "mac_id", lambda: "mac-b")
     assert locks.acquire("other-mac")["ok"] is False
+
+
+def test_candidates_prefer_the_songs_own_name():
+    from bridgework import arrange
+    names = ["Intro", "Verse", "Chorus", "Outro", "Ending"]
+    assert arrange.candidates("Outro", names) == [3]          # not the Ending, though they normalize alike
+    assert arrange.candidates("Ending", names) == [4]
+    assert arrange.candidates("End", names) == [3, 4]         # Planning Center shorthand still matches both
+    assert arrange.match(["Chorus", "Outro"], names) == [2, 3]
+
+
+def test_peaks_seconds_covers_what_peaks_draws(tmp_path):
+    import wave
+    from bridgework import editor
+    f = tmp_path / "MultiTracks" / "Click.wav"
+    f.parent.mkdir()
+    with wave.open(str(f), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(1000)
+        w.writeframes(b"\0\0" * 10_050)
+    assert len(editor.peaks(f)) == 400
+    assert editor.peaks_seconds(f) == 10.0                    # 400 buckets of 25 frames; the last 50 frames aren't drawn
