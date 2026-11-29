@@ -236,6 +236,11 @@ def test_a_song_with_several_versions_is_picked_per_service(tmp_path: Path):
     c = app.version_choice(lib, new, used)
     assert c["folder"] == fid and c["used"] == "Victorville · Nov 21" and "Gateway Worship" in c["label"]
     assert app.resolve_song(lib, it, {"songs": {"7": {"folder": "gone/elsewhere"}}})[0] is None
+    # a pick saved before the song moved into a Library folder still finds it, by its folder name
+    f, _ = app.resolve_song(lib, it, {"songs": {"7": {"folder": "Center-Gateway Worship-G-70.00bpm"}}})
+    assert f.resolve() == new.resolve()
+    f, _ = app.resolve_song(lib, it, {"attached": {"7": "Center-Gateway Worship-G-70.00bpm"}})
+    assert f.resolve() == new.resolve()
 
 
 def test_a_song_folder_from_before_the_rename_moves_once(tmp_path: Path):

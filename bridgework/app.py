@@ -268,13 +268,17 @@ def resolve_song(lib: Path, it, state: dict):
     att = (state.get("attached") or {}).get(str(it.id))
     if att:                              # a library song the service attached to this plan item by hand
         f = lib / att
+        if not f.is_dir():               # saved before the song moved into a Library folder: find it by name
+            f = next((d for d in song_folders(lib) if d.name == Path(att).name), f)
         return (f, [f]) if f.is_dir() and si.is_song(f) else (None, [])
     hits = find_song_folders(lib, it.title)
     picked = ((state.get("songs") or {}).get(it.id) or {}).get("folder")
     if picked:
         f = lib / picked
-        if any(h.resolve() == f.resolve() for h in hits):
-            return f, hits
+        same = [h for h in hits if h.resolve() == f.resolve()] or \
+            [h for h in hits if h.name == Path(picked).name]      # a pick saved before the song moved folders
+        if len(same) == 1:
+            return same[0], hits
     return (hits[0] if len(hits) == 1 else None), hits
 
 
