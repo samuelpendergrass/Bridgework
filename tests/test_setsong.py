@@ -91,24 +91,91 @@ def test_add_as_arrangements_moves_the_projects_into_the_kept_song(tmp_path):
     assert libids.song_info(keep)["borrowed"]                    # Young Adults borrows it now
 
 
-def test_a_folder_of_downloads_named_for_it_is_one_song(tmp_path):
-    """Son Of Suffering holding its Passion and Homecoming downloads: one song, each recording an arrangement."""
-    f = tmp_path / "Library" / "Young Adults" / "Son Of Suffering"
-    for rec in ("Son of Suffering - Live from Passion 2022-Burn Bright-Db-67.50bpm", "Son of Suffering-Homecoming-Db-67.50bpm"):
-        d = f / rec
-        _wav(d / "MultiTracks" / "Guide.wav")
-        _wav(d / "MultiTracks" / "Bass.wav")
-        loc = "".join(f'<Locator><Time Value="{t}" /><Name Value="{n}" /></Locator>' for t, n in [(8, "Intro"), (40, "Verse 1"), (72, "Chorus")])
-        import gzip
-        xml = ('<Ableton><LiveSet><Tracks>'
-               + _track("Guide", [_clip(0, 104, 0, "Guide", "MultiTracks/Guide.wav")])
-               + _track("Bass", [_clip(0, 104, 0, file="MultiTracks/Bass.wav")])
-               + f'</Tracks><MasterTrack><DeviceChain><Mixer><Tempo><Manual Value="67.5" /></Tempo></Mixer></DeviceChain></MasterTrack>'
-               f'<Locators><Locators>{loc}</Locators></Locators></LiveSet></Ableton>')
-        (d / "MultiTrack.als").write_bytes(gzip.compress(xml.encode()))
-    assert setsong.is_set_song(f) and si.is_song(f)
-    ls = setsong.layouts(f)
-    assert sorted(g["variant"] for g in ls) == ["Burn Bright", "Homecoming"]
-    assert [k for g in ls for _, k in g["sets"]] == ["Db", "Db"]
-    song = si.read_multitracks(f)
-    assert song.key == "Db" and [x.name for x in song.sections][:4] == ["Count In", "Intro", "Verse 1", "Chorus"]
+def _download(d: Path, bpm: float = 67.5):
+    import gzip
+    _wav(d / "MultiTracks" / "Guide.wav")
+    _wav(d / "MultiTracks" / "Bass.wav")
+    loc = "".join(f'<Locator><Time Value="{t}" /><Name Value="{n}" /></Locator>' for t, n in [(8, "Intro"), (40, "Verse 1"), (72, "Chorus")])
+    xml = ('<Ableton><LiveSet><Tracks>'
+           + _track("Guide", [_clip(0, 104, 0, "Guide", "MultiTracks/Guide.wav")])
+           + _track("Bass", [_clip(0, 104, 0, file="MultiTracks/Bass.wav")])
+           + f'</Tracks><MasterTrack><DeviceChain><Mixer><Tempo><Manual Value="{bpm}" /></Tempo></Mixer></DeviceChain></MasterTrack>'
+           f'<Locators><Locators>{loc}</Locators></Locators></LiveSet></Ableton>')
+    (d / "MultiTrack.als").write_bytes(gzip.compress(xml.encode()))
+
+
+def test_a_folder_of_two_recordings_is_two_songs(tmp_path):
+    """Son Of Suffering holding its Passion and Homecoming downloads: one song per recording (Sam, Nov 29)."""
+    from bridgework import app, scan
+    lib = tmp_path / "Library"
+    f = lib / "Young Adults" / "Son Of Suffering"
+    recs = [f / "Son of Suffering - Live from Passion 2022-Burn Bright-Db-67.50bpm", f / "Son of Suffering-Homecoming-Db-67.50bpm"]
+    for d in recs:
+        _download(d)
+    assert not si.is_song(f) and not setsong.is_set_song(f)
+    assert scan.classify(f).reason == "holds downloads, each its own song"
+    songs, folders = app._walk(lib)
+    assert sorted(songs) == sorted(recs) and f in folders
+
+
+def test_a_nested_download_at_another_tempo_is_its_own_song(tmp_path):
+    """Lead Me To The Cross: the YA projects (66) and a Hillsong download (70) beside them. The download is
+    another recording: a song of its own, not an arrangement of the projects."""
+    from bridgework import app, scan
+    lib = tmp_path / "Library"
+    f = lib / "Young Adults" / "Lead Me To The Cross"
+    for k in ("A", "G"):
+        _project(f / "YA", f"({k}) Lead Me To The Cross 66bpm")
+    hill = f / "Hillsong" / "Lead Me To The Cross-EIGHT-D-70.00bpm"
+    _download(hill, 70)
+    k = scan.classify(f)
+    assert k.kind == "projects" and k.separate == [hill]
+    assert all(not r.startswith("Hillsong") for r in setsong.projects(f))
+    songs, _ = app._walk(lib)
+    assert f in songs and hill in songs
+
+
+def test_a_project_folder_is_a_song_even_with_a_multitracks_folder(tmp_path):
+    """"So Will I (C) 64bpm Project" sitting in Young Adults, with the download's stems copied in."""
+    from bridgework import scan
+    lib = tmp_path / "Library"
+    p = _project(lib / "Young Adults", "So Will I (C) 64bpm")
+    _wav(p / "MultiTracks" / "Bass.wav")
+    assert scan.classify(p).kind == "projects" and si.main_set(p) is None
+    assert scan.classify(lib / "Young Adults").kind is None
+
+
+def test_a_stray_file_does_not_hide_a_folder_of_songs(tmp_path):
+    from bridgework import app
+    lib = tmp_path / "Library"
+    f = _center(lib)
+    (lib / "Young Adults" / "stray.mp3").write_bytes(b"")
+    songs, folders = app._walk(lib)
+    assert songs == [f] and folders == [lib / "Young Adults"]
+
+
+def test_found_lists_each_set_and_ignore_sticks(tmp_path):
+    """The song's Library panel lists every set with what it became; Ignore keeps a set out of the lyrics,
+    sections and arrangements, and is undone by Use."""
+    from bridgework import scan, song_lyrics
+    f = _center(tmp_path / "Library")
+    found = scan.found(f)
+    assert found["kind"] == "projects" and len(found["sets"]) == 4
+    rel = next(x["file"] for x in found["sets"] if "Short" in x["file"])
+    scan.set_ignored(f, rel, True)
+    assert rel not in scan.song_sets(f) and rel not in song_lyrics.song_sets(f)
+    assert all(len(g["sets"]) for g in setsong.layouts(f)) and not any(r == rel for g in setsong.layouts(f) for r, _ in g["sets"])
+    assert next(x for x in scan.found(f)["sets"] if x["file"] == rel)["ignored"]
+    scan.set_ignored(f, rel, False)
+    assert rel in scan.song_sets(f) and "ignore_sets" not in si.load_settings(f)
+
+
+def test_audio_tempo_is_weighted_by_how_long_clips_play():
+    """Hundreds of short chopped clips with their own warp markers don't outvote stems that run the whole song
+    (Desperate for Jesus read as 122 BPM; its audio is 72.5)."""
+    from bridgework.setaudio import SetClip, audio_tempo
+    def clip(t, length, bpm):
+        return SetClip(t, t + length, 0, True, [(0.0, 0.0), (bpm / 60 * 10, 10.0)], 0, 0, 0, "", "x.wav")
+    clips = [clip(i * 0.25, 0.2, 122) for i in range(700)] + [clip(0, 400, 72.5) for _ in range(20)]
+    assert audio_tempo(clips, 72.5) == 72.5
+    assert audio_tempo([], 129) == 129

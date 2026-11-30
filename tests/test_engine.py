@@ -361,11 +361,18 @@ def test_existing_lyrics_import_from_cue_track(tmp_path: Path):
     # a repeat tapped differently keeps its own timing
     text = ex.text_from_version(song, version(1.0), pres, "test")
     assert text.timing["slides"] == {"3": [-1.0, 6.0]}
-    # a cue on a slide that doesn't exist, or a lyric section never played in full, means "redo it"
+    # a lyric section never played in full keeps what was cued; the rest is listed to tap (Sam, Nov 29)
     bad = version(0)
     bad.cues = bad.cues[:3]
+    text, left = ex.text_and_left(song, bad, pres, "test")
+    assert text.timing["blocks"]["VERSE 1"]["offsets"] == [0.0, 16.0]
+    assert text.timing["blocks"]["CHORUS"]["offsets"] == [-2.0, None]
+    assert any("CHORUS" in x for x in left)
+    # nothing lining up at all is still "redo it"
+    none = version(0)
+    none.cues = [c for c in none.cues if c.group == "Blank"]
     with pytest.raises(ex.NotComplete):
-        ex.text_from_version(song, bad, pres, "test")
+        ex.text_from_version(song, none, pres, "test")
 
 
 def test_sections_from_set_with_an_odd_guide_clip():

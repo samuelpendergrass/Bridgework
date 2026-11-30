@@ -17,6 +17,7 @@ Where the timing comes from:
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -94,23 +95,36 @@ def _score(song: si.Song, times, slides) -> float:
     return good / max(1, len(slides))
 
 
+def song_sets(folder: Path) -> List[str]:
+    """Every set of the song that could hold its lyrics (paths from the song folder): scan.song_sets (a
+    download's sets beside it; a song made of projects, all of its projects and its recording's download),
+    plus sets that joined it from a leader's projects (Sets/)."""
+    from . import scan, setsong
+    folder = Path(folder)
+    out = scan.song_sets(folder)
+    if (folder / setsong.SETS).is_dir():
+        out += [r for r in setsong.projects(folder, setsong.SETS) if r not in out]
+    return out
+
+
+def pro_files(folder: Path) -> List[Path]:
+    """The song's ProPresenter files: in its folder, and beside any of its sets (a download nested in it
+    keeps its own), not Bridgework's own."""
+    folder = Path(folder)
+    dirs = {folder} | {(folder / r).parent for r in song_sets(folder)}
+    out = []
+    for d in sorted(dirs, key=lambda d: (d != folder, str(d))):
+        out += [p for p in sorted(d.glob("*.pro")) if not p.name.startswith(".") and p not in out]
+    return out
+
+
 def _cue_tracks(folder: Path, any_midi: bool = False):
-    """(set file, track name, cues) for every ProPresenter cue track in the folder's sets
-    (any_midi: every MIDI track with notes, whatever it's routed to)."""
-    for path in sorted(Path(folder).glob("*.als")):
-        try:
-            xml = als.read_als(path)
-        except (OSError, EOFError):
-            continue
-        for t in als.tracks(xml):
-            if t.kind != "MidiTrack":
-                continue
-            body = t.body(xml)
-            if not any_midi and "Network" not in (re.search(r"<MidiOutputRouting>\s*<Target Value=\"([^\"]*)\"", body) or [""])[0]:
-                continue
-            cues = lyrics.read_cues(body)
-            if len(cues) >= (1 if any_midi else 4):
-                yield path.name, t.name, cues
+    """(set, track name, cues) for every lyric cue track in the song's sets: a MIDI track with slide cues
+    (note 19), however it's routed (any_midi: every MIDI track with notes)."""
+    from . import setaudio
+    for rel in song_sets(folder):
+        for name, cues in setaudio.cue_tracks(Path(folder) / rel, all_notes=any_midi):
+            yield rel, name, cues
 
 
 def read_cue_track(song: si.Song, set_name: str, track: str, cues, pro_files: Sequence[Path],
@@ -139,7 +153,8 @@ def read_cue_track(song: si.Song, set_name: str, track: str, cues, pro_files: Se
     multiline = any(len([l for l in s.text.splitlines() if l.strip()]) > 1 for s in picked)
     name = "2 Line" if re.search(r"2 ?line", f"{track} {pro.name}", re.I) else \
         "1 Line" if re.search(r"1 ?line", f"{track} {pro.name}", re.I) else "Lyrics"
-    v = Version(name, pro.name, multiline, f"{set_name} / {track} ({arr}, {score:.0%} matched)", score=score)
+    rel = os.path.relpath(pro, song.folder).replace(os.sep, "/")
+    v = Version(name, rel, multiline, f"{set_name} / {track} ({arr}, {score:.0%} matched)", score=score)
     # slide index within its group, as ProPresenter numbers them in the arrangement
     arr_obj = pres.arrangement(arr)
     groups = {g.uuid: g for g in pres.groups}
@@ -162,9 +177,10 @@ def link_options(folder: Path) -> dict:
     for set_name, track, cues in _cue_tracks(folder, any_midi=True):
         sets.setdefault(set_name, []).append({"name": track, "cues": len(cues)})
     pros = []
-    for p in sorted(folder.glob("*.pro")):
+    for p in pro_files(folder):
         try:
-            pros.append({"file": p.name, "arrangements": [a.name for a in read_presentation(p).arrangements]})
+            pros.append({"file": os.path.relpath(p, folder).replace(os.sep, "/"),
+                         "arrangements": [a.name for a in read_presentation(p).arrangements]})
         except Exception:                 # not a presentation we can read
             continue
     return {"sets": [{"file": k, "tracks": v} for k, v in sets.items()], "pros": pros}
@@ -175,7 +191,7 @@ def link_version(song: si.Song, set_name: str, track: str, pro_name: str, arrang
     however well it matches; ValueError if the cues can't be laid on that .pro at all."""
     folder = Path(song.folder)
     pro = folder / pro_name
-    if pro.parent != folder or not pro.is_file():
+    if pro not in pro_files(folder):
         raise ValueError(f"No {pro_name} in the song's folder.")
     for s_name, t_name, cues in _cue_tracks(folder, any_midi=True):
         if s_name == set_name and t_name == track:
@@ -186,13 +202,24 @@ def link_version(song: si.Song, set_name: str, track: str, pro_name: str, arrang
     raise ValueError(f"No MIDI track called {track} with notes in {set_name}.")
 
 
-def import_from_sets(song: si.Song) -> List[Version]:
-    pros = sorted(Path(song.folder).glob("*.pro"))
+def import_from_sets(song: si.Song, min_score: float = 0.6) -> List[Version]:
+    """The best lyric version of each kind ("1 Line", "2 Line", "Lyrics") the song's sets hold. Each cue
+    track is read twice, as it is and moved through its set's own sections (a rearranged set, one of his
+    projects), and whichever lines up better with the song wins."""
+    from . import setaudio
+    pros = pro_files(song.folder)
     found: Dict[str, Version] = {}
     for set_name, track, cues in _cue_tracks(song.folder):
-        v = read_cue_track(song, set_name, track, cues, pros)
-        if v and (v.name not in found or len(v.cues) > len(found[v.name].cues)):
-            found[v.name] = v
+        tries = [cues]
+        moved = setaudio.to_song_times(song, set_name, [t for t, _ in cues])
+        if moved is not None:
+            tries.append([(t, v) for t, (_, v) in zip(moved, cues) if t is not None])
+        for cs in tries:
+            if len(cs) < 4:
+                continue
+            v = read_cue_track(song, set_name, track, cs, pros, min_score=min_score)
+            if v and (v.name not in found or (v.score, len(v.cues)) > (found[v.name].score, len(found[v.name].cues))):
+                found[v.name] = v
     return list(found.values())
 
 

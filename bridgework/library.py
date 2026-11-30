@@ -301,10 +301,11 @@ def duplicates(library: Path, songs: List[Path], parts) -> List[dict]:
     for f in songs:
         titles.setdefault(setsong.title_key(parts(f)["title"]), []).append(f)
     for f in songs:
-        if f in seen or si.main_set(f) is not None or not setsong.is_set_song(f):
+        if f in seen or not setsong.is_set_song(f):
             continue
+        # (not another recording nested in its own folder: that's a separate version by design)
         keep = next((k for k in sorted(titles.get(setsong.title_key(parts(f)["title"]), []), key=lambda x: (_born(x), rel(x).lower()))
-                     if k != f and not apart(k, f) and not (si.main_set(k) is None and setsong.is_set_song(k))), None)
+                     if k != f and not apart(k, f) and not setsong.is_set_song(k) and Path(f) not in Path(k).parents), None)
         if keep is not None:
             seen.add(f)
             out.append({"copy": rel(f), "of": rel(keep), "why": "sets", "differs": True})

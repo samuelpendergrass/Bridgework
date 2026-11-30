@@ -285,7 +285,8 @@ def sections_from_sets(folder: Path) -> Tuple[List[Section], str]:
     source = ""
     orig_len = original_length(folder)
     # a file called "test" or "copy" only decides the sections when nothing else does
-    for path in sorted(Path(folder).glob("*.als"), key=lambda p: (bool(re.search(r"test|backup|copy", p.stem, re.I)), p.name)):
+    from . import scan
+    for path in sorted(Path(folder).glob("*.als"), key=lambda p: (scan.is_skip_set(p.stem), p.name)):
         try:
             xml = als.read_als(path)
             guide = next(t for t in als.tracks(xml) if t.kind == "AudioTrack" and "guide" in t.name.lower())

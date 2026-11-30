@@ -1,0 +1,355 @@
+"""What a folder in the Library is, decided in one place.
+
+Every Library folder is one of:
+
+- **download**: a MultiTracks download (`MultiTrack.als` at the top), edited or not;
+- **own set**: a download whose `MultiTrack.als` is gone, read from one of our sets beside its
+  `MultiTracks/` folder (a Live project folder, named "… Project" by Live, is a project instead);
+- **projects**: a song made of Live projects (one leader's hand-made sets, e.g. Landen's key copies):
+  either a project folder itself ("So Will I (C) 64bpm Project") or a folder named for a song that holds
+  project folders, directly or one folder down ("Center/(C) Center 66bpm Project", "Lead Me To The
+  Cross/YA/(A) Lead Me To The Cross Project");
+- **made**: a song without tracks (`Bridgework/made.json`);
+- not a song (an organizing folder), with the reason.
+
+**One song per recording.** A download nested inside a song made of projects is the recording the
+projects were cut from when its tempo matches theirs; one at another tempo is another recording and its
+own song (it shows in the Library as a song of its own). A folder holding only downloads isn't a song:
+each download is (Son Of Suffering holding its Passion and Homecoming downloads is two versions).
+
+Everything else (is_song, main_set, setsong, the Library walk, the lyrics and arrangement imports) asks
+`classify()` instead of working it out again.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+MAIN_SET = "MultiTrack.als"
+DOWNLOAD_NAME = re.compile(r"-[A-G][b#]?m?-[\d.]+bpm$", re.I)       # "Center (Live)-Church Moments-Ab-66.00bpm"
+SKIP_DIRS = {"backup", "samples", "multitracks", "bridgework", "stembridge", "tracks builder",
+             "ableton project info", "mp3's", "mp3s", "mp3", "_deleted songs", "abletonset", "ableset"}
+# a set that is someone's test or copy: the word on its own, outside the song's own title
+SKIP_WORDS = re.compile(r"\b(test|backup|copy|old)\b", re.I)
+TEMPO_MATCH = 1.0            # BPM: a nested download within this of the projects is their recording
+
+
+@dataclass
+class Kind:
+    kind: Optional[str]                  # "download", "own set", "projects", "made" or None (not a song)
+    reason: str = ""
+    main: Optional[str] = None           # the set a download / own-set song is read from
+    separate: List[Path] = field(default_factory=list)   # nested downloads that are other recordings
+    belongs: List[str] = field(default_factory=list)     # nested downloads that are this song's recording
+
+    @property
+    def song(self) -> bool:
+        return self.kind is not None
+
+
+def _hidden(p: Path) -> bool:
+    return p.name.startswith(".")
+
+
+def sets_here(d: Path) -> List[Path]:
+    """The .als files directly in a folder (not hidden, not Live's "._" files)."""
+    try:
+        return sorted(p for p in d.iterdir() if p.suffix.lower() == ".als" and not _hidden(p) and p.is_file())
+    except OSError:
+        return []
+
+
+def subdirs(d: Path) -> List[Path]:
+    try:
+        return sorted((k for k in d.iterdir() if k.is_dir() and not _hidden(k) and k.name.lower() not in SKIP_DIRS),
+                      key=lambda k: k.name.lower())
+    except OSError:
+        return []
+
+
+def is_download(d: Path) -> bool:
+    return (Path(d) / MAIN_SET).is_file()
+
+
+def looks_like_download(d: Path) -> bool:
+    """Named like a MultiTracks download (it may still be copying in)."""
+    return bool(DOWNLOAD_NAME.search(Path(d).name))
+
+
+def title_words(name: str) -> set:
+    from .setsong import title_key
+    return set(title_key(name).split())
+
+
+def same_title(a: str, b: str) -> bool:
+    """Two names for the same song: all of one's title words are in the other ("Center" and
+    "(C) Center 66bpm Project"; "Firm Foundation (He Won't)" and "Firm Foundation (He Won't) (Db) Project")."""
+    wa, wb = title_words(a), title_words(b)
+    return bool(wa and wb) and (wa <= wb or wb <= wa)
+
+
+def is_skip_set(name: str, title: str = "") -> bool:
+    """A test, backup or copy, by the word on its own and not as part of the song's title ("Old Church
+    Choir", "Behold" and "Greatest" aren't)."""
+    stem = re.sub(r"\.als$", "", name, flags=re.I)
+    if title:
+        stem = re.sub(re.escape(title), " ", stem, flags=re.I)
+    return bool(SKIP_WORDS.search(stem))
+
+
+def _rank_own_set(folder: Path, sets: List[str]) -> str:
+    from . import song_import as si
+    chosen = si.load_settings(folder).get("main_set")
+    if chosen in sets:
+        return chosen
+    title = si._folder_info(folder)[0]
+
+    def rank(n):
+        return (is_skip_set(n, title), "(" in n, not re.match(r"multi ?track", n, re.I), len(n), n)
+    return min(sets, key=rank)
+
+
+def _leaf_project(d: Path) -> bool:
+    """A Live project folder: sets directly in it, and no sets further down (outside its own Backup/Samples)."""
+    if not sets_here(d) or is_download(d):
+        return False
+    return not any(_has_sets(k, 3) for k in subdirs(d))
+
+
+def _has_sets(d: Path, depth: int) -> bool:
+    if sets_here(d):
+        return True
+    return depth > 0 and any(_has_sets(k, depth - 1) for k in subdirs(d))
+
+
+def _project_children(d: Path) -> List[Path]:
+    return [k for k in subdirs(d) if sets_here(k) and not is_download(k)]
+
+
+def _downloads_below(d: Path, depth: int = 3) -> List[Path]:
+    out = []
+    for k in subdirs(d):
+        if is_download(k):
+            out.append(k)
+        elif depth > 0:
+            out.extend(_downloads_below(k, depth - 1))
+    return out
+
+
+_CACHE: Dict[tuple, Kind] = {}
+
+
+def _stamp(folder: Path) -> tuple:
+    """Changes when anything in the folder's top two levels is added, removed or renamed."""
+    out = []
+    try:
+        out.append(folder.stat().st_mtime)
+        for k in folder.iterdir():
+            if k.is_dir():
+                out.append((k.name, k.stat().st_mtime))
+    except OSError:
+        pass
+    return tuple(out)
+
+
+def classify(folder: Path) -> Kind:
+    folder = Path(folder)
+    key = (str(folder), _stamp(folder))
+    if key not in _CACHE:
+        _CACHE[key] = _classify(folder)
+    return _CACHE[key]
+
+
+def _classify(folder: Path) -> Kind:
+    from . import made
+    if not folder.is_dir() or folder.name.lower() in SKIP_DIRS or _hidden(folder):
+        return Kind(None, "not a folder of songs")
+    if is_download(folder):
+        return Kind("download", main=MAIN_SET)
+    if made.is_made(folder):
+        return Kind("made")
+    here = sets_here(folder)
+    if here:
+        # a download read from our own set; a Live project ("So Will I (C) 64bpm Project") keeps Live's name
+        if (folder / "MultiTracks").is_dir() and not re.search(r"\bproject\s*$", folder.name, re.I):
+            return Kind("own set", main=_rank_own_set(folder, [p.name for p in here]))
+        if _leaf_project(folder):
+            return Kind("projects", "a Live project")
+        return Kind(None, "holds a set, but also folders of other sets")
+    # a folder named for a song, holding that song's projects (directly or one folder down)
+    proj = [k for k in _project_children(folder) if same_title(folder.name, k.name)]
+    for g in subdirs(folder):
+        if g in proj or is_download(g) or sets_here(g):
+            continue
+        proj += [k for k in _project_children(g) if same_title(folder.name, k.name)]
+    if not proj:
+        if _downloads_below(folder, 1):
+            return Kind(None, "holds downloads, each its own song")
+        return Kind(None, "")
+    k = Kind("projects", f"{len(proj)} Live project(s) named for it")
+    tempo = _projects_tempo(proj)
+    for d in _downloads_below(folder):
+        bpm = _download_bpm(d)
+        if tempo and bpm and abs(bpm - tempo) > TEMPO_MATCH:
+            k.separate.append(d)                    # another recording: its own song
+        else:
+            k.belongs.append(d.relative_to(folder).as_posix())
+    return k
+
+
+def _download_bpm(d: Path) -> Optional[float]:
+    m = re.search(r"-([\d.]+)bpm$", d.name)
+    return float(m.group(1)) if m else None
+
+
+def _projects_tempo(projects: List[Path]) -> Optional[float]:
+    """The tempo the projects' audio plays at (the most common one)."""
+    from . import setaudio
+    seen: Dict[float, int] = {}
+    for p in projects:
+        for s in sets_here(p):
+            try:
+                bpm = round(setaudio.read(s, p).bpm, 1)
+            except (ValueError, OSError):
+                continue
+            seen[bpm] = seen.get(bpm, 0) + 1
+            break
+    return max(seen, key=lambda b: (seen[b], -b)) if seen else None
+
+
+# --- the sets of a song ------------------------------------------------------------------------------
+
+def ignored(folder: Path) -> List[str]:
+    """Sets someone marked Ignore in the Library (song.json "ignore_sets"): not read for lyrics, sections
+    or arrangements."""
+    from . import song_import as si
+    v = si.load_settings(Path(folder)).get("ignore_sets")
+    return [str(x) for x in v] if isinstance(v, list) else []
+
+
+def set_ignored(folder: Path, rel: str, on: bool) -> None:
+    from . import song_import as si
+    cur = si.load_settings(Path(folder))
+    have = [x for x in ignored(folder) if x != rel]
+    cur["ignore_sets"] = have + ([rel] if on else [])
+    if not cur["ignore_sets"]:
+        cur.pop("ignore_sets")
+    si.save_settings(Path(folder), cur)
+
+
+def song_sets(folder: Path, with_ignored: bool = False) -> List[str]:
+    """Every set that belongs to a song (paths from the song folder): a download's own sets beside it; a
+    song made of projects, its projects and the downloads that are its recording (not other recordings,
+    backups or Bridgework's own builds)."""
+    folder = Path(folder)
+    k = classify(folder)
+    skip_sets = set() if with_ignored else set(ignored(folder))
+    if k.kind in ("download", "own set"):
+        return [p.name for p in sets_here(folder) if p.name not in skip_sets]
+    if k.kind != "projects":
+        return []
+    skip = {d.resolve() for d in k.separate}
+    out: List[str] = []
+
+    def go(d: Path, depth: int):
+        if d.resolve() in skip:
+            return
+        out.extend(r for r in (p.relative_to(folder).as_posix() for p in sets_here(d)) if r not in skip_sets)
+        if depth < 4:
+            for c in subdirs(d):
+                go(c, depth + 1)
+    go(folder, 0)
+    return out
+
+
+def songs_in(folder: Path) -> List[Path]:
+    """The songs a Library folder is or holds at its own level: itself, plus the other recordings nested
+    in a song made of projects."""
+    k = classify(folder)
+    return ([Path(folder)] + list(k.separate)) if k.song else []
+
+
+def origin(folder: Path, song=None) -> Tuple[str, str]:
+    """Where a song's audio and sections come from, in plain words, for the Origin chip: (label, detail).
+    Only a download whose MultiTrack.als still has MultiTracks' own section markers is called "MultiTracks";
+    one edited in Live, or read from someone's set or Live projects, is a custom edit."""
+    folder = Path(folder)
+    k = classify(folder)
+    notes = " ".join(getattr(song, "notes", []) or [])
+    if k.kind == "made":
+        return "Custom song", "Made in Bridgework: a click and guide from the sections you set"
+    if k.kind == "download":
+        if "has no section markers" in notes or (song is None and download_edited(folder)):
+            return "Custom edit", "A MultiTracks download whose set was edited in Live: its sections come from the Guide clips"
+        return "MultiTracks", "The MultiTracks download as it came"
+    if k.kind == "own set":
+        return "Custom edit", f"Read from {k.main}: the download's own set isn't in the folder"
+    if k.kind == "projects":
+        return "Live projects", "Hand-made Live projects: each plays its own audio as it was cut"
+    return "", ""
+
+
+_EDITED: Dict[tuple, bool] = {}
+
+
+def download_edited(folder: Path) -> bool:
+    """Whether a download's MultiTrack.als was edited in Live so far that MultiTracks' own section markers
+    are gone (its sections come from the Guide clips). False when it can't be told without downloading the
+    file from Google Drive."""
+    p = Path(folder) / MAIN_SET
+    try:
+        st = p.stat()
+    except OSError:
+        return False
+    if st.st_size > 0 and getattr(st, "st_blocks", 1) == 0 or getattr(st, "st_flags", 0) & 0x40000000:
+        return False                         # online only: not worth a download to label it
+    key = (str(p), st.st_mtime, st.st_size)
+    if key not in _EDITED:
+        from . import als
+        try:
+            xml = als.read_als(p)
+            loc = xml[xml.find("<Locators>"):xml.find("</Locators>")]
+            _EDITED[key] = not re.search(r'<Name Value="[^"]+"', loc)
+        except (OSError, EOFError, ValueError):
+            _EDITED[key] = False
+    return _EDITED[key]
+
+
+def found(folder: Path) -> dict:
+    """What the song's folder holds and what Bridgework made of it, for the song's Library panel: every
+    set with what it became (from the last look: existing-set.json) and whether it's ignored, the lyrics,
+    and the other recordings that are songs of their own."""
+    import json
+    from . import song_import as si, existing_lyrics
+    folder = Path(folder)
+    k = classify(folder)
+    try:
+        m = json.loads((folder / si.OUTPUT_FOLDER / existing_lyrics.MARKER).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        m = {}
+    arrs = m.get("arrangements") or {}
+    skipped = {x.get("file"): x.get("reason", "") for x in arrs.get("skipped") or [] if isinstance(x, dict)}
+    made_of = {x.get("file"): x.get("name") for x in arrs.get("from") or [] if isinstance(x, dict)}
+    ign = set(ignored(folder))
+    sets = []
+    for rel in song_sets(folder, with_ignored=True):
+        name = Path(rel).name
+        if rel == k.main:
+            what = "the song is read from this set"
+        elif rel in ign:
+            what = "ignored"
+        elif name in made_of:
+            what = f"arrangement {made_of[name]}"
+        elif name in skipped:
+            what = "not used: " + skipped[name]
+        elif k.kind == "projects":
+            what = "a Live project of the song"
+        elif name == MAIN_SET:
+            what = "the MultiTracks set"
+        else:
+            what = ""
+        sets.append({"file": rel, "what": what, "ignored": rel in ign, "main": rel == k.main})
+    return {"kind": k.kind, "origin": list(origin(folder)), "sets": sets, "lyrics": {"result": m.get("result", ""), "why": m.get("why", "")},
+            "separate": [d.relative_to(folder).as_posix() for d in k.separate]}

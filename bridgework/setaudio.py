@@ -154,6 +154,25 @@ def audio_bpm(warp: List[Tuple[float, float]]) -> Optional[float]:
     return max(spans)[1] if spans else None
 
 
+def audio_tempo(clips, fallback: float) -> float:
+    """The tempo a set's audio plays at: the rate its warped clips play at, weighted by how long each plays
+    (hundreds of short chopped clips with their own warp markers don't outvote the stems that run the
+    whole song). The set's tempo box only when nothing is warped."""
+    weight: Dict[float, float] = {}
+    rates: Dict[float, List[float]] = {}
+    for c in clips:
+        r = audio_bpm(c.warp) if c.warped else None
+        if not r:
+            continue
+        k = round(r, 1)
+        weight[k] = weight.get(k, 0.0) + max(0.0, c.end - c.time)
+        rates.setdefault(k, []).append(r)
+    if not weight:
+        return fallback
+    best = max(weight, key=lambda k: (weight[k], -abs(k - fallback)))
+    return round(statistics.median(rates[best]), 2)
+
+
 def clean_label(name: str) -> str:
     return FREEZE_TAG.sub("", (name or "").strip()).strip()
 
@@ -244,9 +263,7 @@ def read(path: Path, song_dir: Path = None, bar: float = None) -> SetAudio:
     if sections and sections[0][1] > 0:
         sections.insert(0, ("Count In", 0.0, sections[0][1]))
     # tempo: what the warped audio says (the Click and stems agree), else the set's
-    rates = [audio_bpm(c.warp) for tr in tracks for c in tr.clips if c.warped]
-    rates = [r for r in rates if r]
-    bpm = round(statistics.median(rates), 2) if rates else set_bpm
+    bpm = audio_tempo([c for tr in tracks for c in tr.clips], set_bpm)
     # its key against the download: drums and loops are left alone when stems are transposed, so the
     # transposition the pitched tracks share (a third of the tracks or more) is the set's
     per = [statistics.mode([c.pitch for c in tr.clips]) for tr in tracks if not re.search(r"click|guide", tr.name, re.I)]
@@ -444,3 +461,80 @@ def stems_of(sa: SetAudio, folder: Path, bpm: float) -> list:
         stem.clips = regions
         stems.append(stem)
     return stems
+
+
+# --- lyric cue tracks: the MIDI tracks that send ProPresenter slide cues ----------------------------------
+
+SLIDE_NOTE = 19                # ProPresenter: velocity = slide number in the selected arrangement
+
+
+def cue_tracks(path: Path, all_notes: bool = False) -> List[Tuple[str, List[Tuple[float, str]]]]:
+    """[(track name, [(time in the set's beats, velocity as written)])] for each MIDI track in a set with
+    slide cues (note 19), whatever it's routed to. Note times are clip-relative in Live, so each is placed
+    by its clip (clip start + note time - loop start); muted notes and disabled clips don't count.
+    `all_notes`: every MIDI track with notes, any pitch (for linking a track by hand)."""
+    try:
+        root = ET.fromstring(gzip.open(Path(path)).read())
+    except (OSError, EOFError, ET.ParseError):
+        return []
+    out = []
+    for t in root.find("LiveSet/Tracks") or []:
+        if t.tag != "MidiTrack":
+            continue
+        name = (_v(t.find("Name"), "EffectiveName", "") or "").strip()
+        cues: List[Tuple[float, str]] = []
+        for c in t.iter("MidiClip"):
+            if _v(c, "Disabled", "false") == "true" or c.get("Time") is None:
+                continue
+            at, loop = float(c.get("Time")), _f(c, "Loop/LoopStart")
+            end = _f(c, "CurrentEnd", float("inf"))
+            for kt in c.iter("KeyTrack"):
+                key = int(float(_v(kt, "MidiKey", "-1")))
+                if not all_notes and key != SLIDE_NOTE:
+                    continue
+                for n in kt.iter("MidiNoteEvent"):
+                    if n.get("IsEnabled", "true") == "false":
+                        continue
+                    tm = at + float(n.get("Time", 0)) - loop
+                    if tm < end + 1e-6:
+                        cues.append((round(tm, 6), n.get("Velocity", "0")))
+        if len(cues) >= (1 if all_notes else 4):
+            out.append((name, sorted(cues)))
+    return out
+
+
+def to_song_times(song, rel: str, times: List[float]) -> Optional[List[Optional[float]]]:
+    """Where a set's cue times fall in the song: each time is moved with the set section it's in (by its
+    Guide label: the set's Verse 2 is the song's Verse 2), so a cue track in a rearranged set, or in one of
+    his projects, lines up with the song's own sections. A cue just before a section moves with that
+    section. None when the set's sections can't be read; None for a time whose section the song lacks."""
+    from . import song_import as si
+    try:
+        sa = load(Path(song.folder), rel, song.numerator)
+    except ValueError:
+        return None
+    secs = si.source_sections(song)
+    body = [(k, n) for k, (n, _, _) in enumerate(secs) if not si.is_count_in(n)]
+    mine = list(sa.sections)
+    labels = [n for n, _, _ in mine if not si.is_count_in(n)]
+    picks = iter(_match(labels, [n for _, n in body]))
+    where: List[Optional[float]] = []            # where each of the set's sections starts in the song
+    for n, a, b in mine:
+        if si.is_count_in(n):
+            ci = next((s for s in secs if si.is_count_in(s[0])), None)
+            where.append(ci[1] if ci else 0.0)
+        else:
+            k = next(picks)
+            where.append(secs[body[k][0]][1] if k is not None else None)
+    out: List[Optional[float]] = []
+    PICKUP = 4.0
+    for t in times:
+        rt = t - sa.start
+        k = max([i for i, (_, a, _) in enumerate(mine) if a <= rt + 1e-6] or [0])
+        if k + 1 < len(mine) and mine[k + 1][1] - rt <= PICKUP and where[k + 1] is not None:
+            out.append(where[k + 1] - (mine[k + 1][1] - rt))         # a pickup into the next section
+        elif where[k] is not None:
+            out.append(where[k] + (rt - mine[k][1]))
+        else:
+            out.append(None)
+    return out

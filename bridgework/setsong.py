@@ -22,7 +22,7 @@ from typing import Dict, List, Optional, Tuple
 
 SKIP = {"backup", "samples", "multitracks", "bridgework", "ableton project info", "mp3's", "mp3s", "_deleted songs"}
 SETS = "Sets"                       # where sets that joined a song live inside it
-KEY_RX = re.compile(r"(?:^|[\s(\[])([A-G](?:#|b)?m?)(?=[)\]\s]|$)")
+KEY_RX = re.compile(r"(?:^|\s|-)([A-G](?:#|b)?m?)$")      # a key as the name's last word: "Goodness Of God - E"
 
 
 def _skip(d: Path) -> bool:
@@ -48,8 +48,10 @@ def key_of(path: str) -> str:
         m = re.search(r"\(([A-G](?:#|b)?m?)\)", part)
         if m:
             return m.group(1)
-    m = KEY_RX.search(Path(path).stem)
-    return m.group(1) if m else ""
+    # never a title's first word ("A Thousand Hallelujahs"); bpm and numbers after the key don't count
+    stem = re.sub(r"\b\d+(\.\d+)?\s*(bpm)?\b", " ", Path(path).stem, flags=re.I).strip()
+    m = KEY_RX.search(stem)
+    return m.group(1) if m and m.start(1) > 0 else ""
 
 
 NOT_VARIANT = {"project", "original", "key", "ya", "copy", "new", "final", "the", "a"}
@@ -93,6 +95,9 @@ def projects(folder: Path, under: str = "") -> List[str]:
     """Every set in the folder's projects (paths from the folder), not in backups or a download of its own.
     `under`: only those inside that subfolder (a song's Sets/)."""
     folder = Path(folder)
+    if not under and is_set_song(folder):
+        from . import scan
+        return scan.song_sets(folder)        # its projects and its recording, not other recordings
     top = folder / under if under else folder
     out: List[str] = []
 
@@ -115,34 +120,11 @@ def projects(folder: Path, under: str = "") -> List[str]:
     return out
 
 
-_SONGS: Dict[tuple, bool] = {}
-
-
 def is_set_song(folder: Path) -> bool:
-    """A folder of one song (no download of its own at the top): at least one Live project or MultiTracks download
-    below it named for the folder ("Center" holding "(C) Center 66bpm Project"; "Son Of Suffering" holding
-    "Son of Suffering-Homecoming-Db-67.50bpm")."""
-    folder = Path(folder)
-    try:
-        st = folder.stat()
-    except OSError:
-        return False
-    from . import song_import as si
-    if (folder / si.MAIN_SET).is_file() or (folder / "MultiTracks").is_dir() or _skip(folder):
-        return False
-    k = (str(folder), st.st_mtime)
-    if k not in _SONGS:
-        want = title_key(folder.name)
-        hit = False
-        if want:
-            for rel in projects(folder):
-                p = Path(rel)
-                names = [p.stem, p.parent.name, _title(folder / p.parent) if _is_download(folder / p.parent) else ""]
-                if any(got and (got in want or want in got) for got in map(title_key, names)):
-                    hit = True             # a project, or a download, named for the folder
-                    break
-        _SONGS[k] = hit
-    return _SONGS[k]
+    """A song made of Live projects (scan.classify decides: a project folder, or a folder named for a song
+    holding its projects)."""
+    from . import scan
+    return scan.classify(Path(folder)).kind == "projects"
 
 
 _LAYOUTS: Dict[tuple, list] = {}

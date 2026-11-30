@@ -239,29 +239,14 @@ def _folder_info(folder: Path) -> Tuple[str, str, Optional[float]]:
 
 
 MAIN_SET = "MultiTrack.als"
-_SKIP_SETS = re.compile(r"test|backup|copy|old", re.I)
 
 
 def main_set(folder: Path) -> Optional[str]:
-    """The set a song is read from: the MultiTracks download's MultiTrack.als, or for a song
-    whose download set is gone, one of our own sets beside its MultiTracks folder (the one
-    chosen before, else a plain "Multitrack with Lyrics MIDI.als" over edits like "(Students)").
-    None: not a song folder."""
-    folder = Path(folder)
-    if (folder / MAIN_SET).is_file():
-        return MAIN_SET
-    if not (folder / "MultiTracks").is_dir():
-        return None
-    sets = sorted(p.name for p in folder.glob("*.als") if not p.name.startswith("."))
-    if not sets:
-        return None
-    chosen = load_settings(folder).get("main_set")
-    if chosen in sets:
-        return chosen
-
-    def rank(n):
-        return (bool(_SKIP_SETS.search(n)), "(" in n, not re.match(r"multi ?track", n, re.I), len(n), n)
-    return min(sets, key=rank)
+    """The set a song is read from: the MultiTracks download's MultiTrack.als, or for a download whose
+    MultiTrack.als is gone, one of our own sets beside its MultiTracks folder (scan.classify decides).
+    None: not a download (a song made of projects or without tracks, or not a song)."""
+    from . import scan
+    return scan.classify(Path(folder)).main
 
 
 def _real_sections(song: "Song") -> list:
@@ -429,13 +414,8 @@ def mp3_track_source(folder: Path) -> Optional[str]:
 
 
 def is_song(folder: Path) -> bool:
-    if main_set(folder) is not None:
-        return True
-    from . import made                    # a song without a MultiTracks download (Bridgework/made.json)
-    if made.is_made(folder):
-        return True
-    from . import setsong                 # a folder of one song's Live projects (setsong)
-    return setsong.is_set_song(folder)
+    from . import scan                    # what a folder is: decided in one place
+    return scan.classify(Path(folder)).song
 
 
 def read_multitracks(folder: Path, als_name: str = None, edits: bool = True) -> Song:
