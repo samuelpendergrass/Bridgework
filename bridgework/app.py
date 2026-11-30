@@ -345,6 +345,84 @@ def resolve_items(lib: Path, raw: list, items: list, state: dict) -> None:
                     pads[str(it.id)] = {"in": 0, "len": max(1, bars), "root": "self"}
 
 
+def song_map(folder: Path) -> dict:
+    """A song's sections and length from its set's locators, in seconds, without opening its audio (a copy
+    may be online only): {"bpm", "length", "sections": [[name, start, end]]}, or {} if it can't be read."""
+    from . import made as _made, als
+    main = si.main_set(folder)
+    try:
+        if main is None:
+            if not _made.is_made(folder):
+                return {}
+            song = si.read_multitracks(folder)          # a song without tracks: its own small spec
+            spb = 60 / song.bpm
+            return {"bpm": song.bpm, "length": song.length * spb,
+                    "sections": [[n, a * spb, b * spb] for n, a, b in si.source_sections(song)]}
+        xml = als.read_als(folder / main)
+    except (OSError, EOFError, ValueError):
+        return {}
+    _, _, bpm = si._folder_info(folder)
+    t = re.search(r"<Tempo>.*?<(?:Manual|FloatEvent)[^>]*Value=\"([\d.]+)\"", xml, re.S)
+    bpm = bpm or (float(t.group(1)) if t else 120.0)
+    loc = xml[xml.find("<Locators>"):xml.find("</Locators>\n", xml.find("<Locators>") + 12)]
+    marks = sorted((float(a), n.strip()) for a, n in re.findall(r"<Time Value=\"([\d.]+)\" />\s*<Name Value=\"([^\"]*)\"", loc))
+    end = als.song_end(xml)
+    named = [(a, n) for a, n in marks if n]
+    if not named:                    # a download that lost its markers: the sections a hand-built set has
+        from .arrange import sections_from_sets
+        try:
+            found, _ = sections_from_sets(folder)
+        except (OSError, EOFError, ValueError):
+            found = []
+        named = [(x.time, x.name) for x in found if x.name]
+        marks = marks + [(x.time, "") for x in found if not x.name]
+    stops = [a for a, n in marks if not n and (not named or a > named[-1][0])]
+    last = min(stops) if stops else end
+    secs = [[n, a, named[k + 1][0] if k + 1 < len(named) else last] for k, (a, n) in enumerate(named)]
+    if secs and secs[0][1] > 0 and not si.is_count_in(secs[0][0]):
+        secs.insert(0, ["Count In", 0.0, secs[0][1]])
+    spb = 60 / bpm
+    return {"bpm": bpm, "length": max(end, last) * spb, "sections": [[n, a * spb, b * spb] for n, a, b in secs]}
+
+
+def compare_about(root: Path, lib: Path, folder: Path, used: dict) -> dict:
+    """What a copy is, for the Compare window: its download (artist, version, key, tempo, stems and their
+    sizes, when it was added), whether it's on this Mac, where it was last used, and its song map."""
+    fid = rel_id(lib.resolve(), folder.resolve())
+    mt = folder / "MultiTracks"
+    stems = []
+    if mt.is_dir():
+        for f in sorted(mt.iterdir(), key=lambda p: p.name.lower()):
+            if f.is_file() and f.suffix.lower() in AUDIO:
+                try:
+                    stems.append([f.name, f.stat().st_size])
+                except OSError:
+                    pass
+    try:
+        added = libids._born(folder)
+    except OSError:
+        added = 0
+    return dict(folder_parts(folder.name), main=si.main_set(folder) or "", files=local_files(folder), stems=stems,
+                added=added, used=used.get(fid, ""), map=song_map(folder))
+
+
+def compare_wave(folder: Path) -> dict:
+    """The Guide's waveform (else the Click's) for the Compare window: {"p": peaks, "s": seconds, "stem"},
+    or {"online": true} when it's only in Google Drive (reading it would download it)."""
+    from .editor import peaks, peaks_seconds
+    mt = folder / "MultiTracks"
+    files = [f for f in (sorted(mt.iterdir()) if mt.is_dir() else []) if f.suffix.lower() in (".wav", ".aif", ".aiff")]
+    pick = next((f for w in ("guide", "click") for f in files if w in f.name.lower() and "-1." not in f.name), None)
+    if pick is None:
+        return {}
+    try:
+        if is_online_only(pick.stat()):
+            return {"online": True, "stem": pick.stem}
+    except OSError:
+        return {}
+    return {"p": peaks(pick), "s": peaks_seconds(pick), "stem": pick.stem}
+
+
 def version_hints(root: Path) -> dict:
     """{song folder id: "Victorville · Nov 21"}: where each picked version was last used."""
     out, base = {}, paths.services_dir(root)
@@ -1717,7 +1795,7 @@ def make_handler(state: dict):
                 if path in ("/pco/login", "/pco/callback"):
                     return self._pco(path)
                 if path == "/":
-                    return self._send(200, PAGE_FILE.read_bytes(), "text/html; charset=utf-8")
+                    return self._send(200, app_page(), "text/html; charset=utf-8")
                 if path == "/favicon.ico":
                     return self._send(204, b"", "image/x-icon")
                 if path == "/api/library":
@@ -1774,7 +1852,14 @@ def make_handler(state: dict):
                                                        float(q["gap"]) if q.get("gap") else None, q.get("live") == "1"))
                 if path == "/api/library/compare":
                     q = self._query()
-                    return self._send(200, libids.compare_many(lib(), [song_folder(x) for x in q["songs"].split("\n") if x]))
+                    folders = [song_folder(x) for x in q["songs"].split("\n") if x]
+                    out = libids.compare_many(lib(), folders)
+                    used = version_hints(root())
+                    for row, f in zip(out["songs"], folders):
+                        row["about"] = compare_about(root(), lib(), f, used)
+                    return self._send(200, out)
+                if path == "/api/library/compare-wave":
+                    return self._send(200, compare_wave(song_folder(self._query()["song"])))
                 if path == "/api/services":
                     return self._send(200, {"services": saved_services(root())})
             except (pc.NotSignedIn, ConnectionError) as e:
@@ -2129,3 +2214,10 @@ def serve(folder=None, port: int = 8760, open_browser: bool = True) -> None:
 
 
 PAGE_FILE = Path(__file__).parent / "app_page.html"
+
+
+def app_page() -> bytes:
+    """The app's page, with ProPresenter's section colours (the Song editor's) for song maps."""
+    from .pro_build import GROUP_COLORS
+    colors = dict(GROUP_COLORS, instrumental="#56B158")
+    return PAGE_FILE.read_text(encoding="utf-8").replace("__GC__", json.dumps(colors)).encode("utf-8")

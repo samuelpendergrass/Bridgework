@@ -471,6 +471,8 @@ def compare_many(library: Path, folders: List[Path]) -> dict:
             row.update(key=k, sig=_sig(it["value"]))
             if it["kind"] == "arrangement":
                 row["uses"] = list(dict.fromkeys(_section_name(x) for x in it["value"] if _section_name(x)))
+                row["seq"] = [_section_name(x) for x in it["value"] if _section_name(x)][:200]
+                row["set"] = next((x["set"] for x in it["value"] if isinstance(x, dict) and x.get("set")), "")
             items.append(row)
         order = {"arrangement": 0, "lyrics": 1, "reference": 2, "mix": 3, "custom": 4}
         items.sort(key=lambda r: (order[r["kind"]], r["name"].lower()))

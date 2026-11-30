@@ -81,6 +81,17 @@ td.ck,th.ck{width:34px;padding-right:0}td.ck input,th.ck input{accent-color:var(
 .cmprowhead{display:flex;align-items:center;gap:10px;cursor:pointer}
 .btn.keepon{background:var(--accent,#F4A340);border-color:var(--accent,#F4A340);color:#1B1408;font-weight:700}
 .sumboxes{display:flex;flex-wrap:wrap;gap:6px;margin-left:30px}
+.cmpabout{margin-left:30px;font-size:12px;color:var(--soft);display:flex;flex-wrap:wrap;gap:4px 12px}
+.cmpdiffs{margin-left:30px;display:flex;flex-wrap:wrap;gap:6px}
+.cmpdiff{font-size:12px;padding:2px 8px;border-radius:6px;border:1px solid var(--line2)}
+.cmpdiff.ok{color:#9FE0A8;border-color:#2F5A38;background:#1B2A1F}.cmpdiff.warn{color:#FFC56B;border-color:#5A4423;background:#2A2116}.cmpdiff.dim{color:var(--dim)}
+.cmpmap{margin-left:30px;position:relative}
+.cmpsecs{position:relative;height:20px;border-radius:4px;overflow:hidden;background:var(--raise)}
+.cmpsecs span{position:absolute;top:0;bottom:0;font-size:10px;line-height:20px;padding-left:3px;color:#111;white-space:nowrap;overflow:hidden;border-right:1px solid rgba(0,0,0,.35)}
+.cmpwave{display:block;width:100%;height:30px;margin-top:2px}
+.cmpwavenote{font-size:11px;color:var(--dim);margin-top:2px}
+.cmpseq{display:inline-flex;flex-wrap:wrap;gap:2px;margin-left:6px;vertical-align:middle}
+.cmpseq i{display:inline-block;height:10px;width:10px;border-radius:2px}
 .sumbox{font-size:12px;padding:3px 8px;border-radius:6px;background:var(--raise);border:1px solid var(--line2);color:var(--soft)}
 .cmpitems{display:flex;flex-direction:column;gap:5px;margin-left:30px;padding-top:4px;border-top:1px solid var(--line)}
 .cmpcols{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-height:60vh;overflow:auto}
@@ -889,6 +900,11 @@ async function giveBack(s,from){try{await api("/api/library/return",{folder:s.fo
 // A song in the Library more than once (copied into several folders, or downloaded again): every copy
 // with its folder, grouped. Bridgework keeps one: the others go to _Deleted Songs and the one kept is
 // loaned to their folders, so each folder still shows it.
+// section colours, as the Song editor and ProPresenter use them (numbered sections take their base colour)
+const GROUP_COLORS=__GC__;
+function secColor(n){const k=(n||"").trim().toLowerCase().replace(/^[12]l\s+/,"").replace(/\bpre[\s-]*chorus/,"prechorus").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+ if(GROUP_COLORS[k])return GROUP_COLORS[k];const base=k.replace(/ \d+$/,"");if(GROUP_COLORS[base])return GROUP_COLORS[base];
+ const w=Object.keys(GROUP_COLORS).find(w=>base.replace(/ /g,"").startsWith(w));return w?GROUP_COLORS[w]:"#4a505c"}
 function dupGroups(){const ds=L.duplicates||[],of={};ds.forEach(d=>{of[d.copy]=d.of});
  const root=f=>{let x=f,n=0;while(of[x]&&n++<20)x=of[x];return x};const g={};
  ds.forEach(d=>{const r=root(d.copy);(g[r]=g[r]||{root:r,copies:[],same:false}).copies.push(d.copy);if(d.why==="same")g[r].same=true});
@@ -909,7 +925,8 @@ async function compareDialog(G){let C;try{C=await api("/api/library/compare?song
  const plural=(n,w)=>n+" "+w+(n===1?"":"s");
  const status=(r,K)=>{const o=K.byKey[r.key];return !o?"only":o.sig===r.sig?"same":"differs"};
  const newer=(r,K)=>{const o=K.byKey[r.key];return !!o&&o.sig!==r.sig&&r.at>o.at};
- const cant=(r,X,K)=>{if(X.id&&X.id===K.id)return "";
+ const cant=(r,X,K)=>{if(r.set)return "It plays a Live set in this copy's folder (“"+r.set.split("/").pop()+"”): keep this copy to keep it.";
+  if(X.id&&X.id===K.id)return "";
   if((r.kind==="lyrics"||r.kind==="custom")&&!(X.sections&&K.sections&&JSON.stringify(X.sections)===JSON.stringify(K.sections)))return "The two downloads have different sections, so its timing wouldn't line up.";
   if(r.kind==="arrangement"&&K.sections){const miss=(r.uses||[]).filter(n=>!K.sections.includes(n));if(miss.length)return "Uses sections the kept one doesn't have: "+miss.join(", ")}
   return ""};
@@ -926,17 +943,60 @@ async function compareDialog(G){let C;try{C=await api("/api/library/compare?song
    box(ly?"Lyrics · "+(ly.timed?ly.timed+" timed":"no timing"):"No lyrics"),box(ref?"Reference":"No reference"),
    box(n("mix")?plural(n("mix"),"mix").replace("mixs","mixes"):"No mixes"),n("custom")?box(plural(n("custom"),"custom track")):"")}
  const KIND={arrangement:"Arrangements",lyrics:"Lyrics",reference:"Reference",mix:"Mixes",custom:"Custom tracks"};
+ // what each copy is: its download, and how it differs from the one kept
+ const W={};const span=Math.max(1,...C.songs.map(x=>(x.about&&x.about.map&&x.about.map.length)||0));
+ const day=t=>t?new Date(t*1000).toLocaleDateString([], {month:"short",day:"numeric",year:"numeric"}):"";
+ function about(X){const a=X.about||{},f=a.files||{};
+  return h("div",{class:"cmpabout"},
+   h("span",{text:[a.artist,a.version].filter(Boolean).join(" · ")||"Artist unknown"}),
+   h("span",{text:[a.key,a.bpm?fmtBpm(a.bpm)+" BPM":""].filter(Boolean).join(" · ")}),
+   h("span",{text:plural((a.stems||[]).length,"stem")+(f.bytes?" · "+fmtBytes(f.bytes):"")}),
+   f.online?h("span",{class:"amber",text:"☁ "+(f.online>=f.files?"online only":f.online+" of "+f.files+" online")}):h("span",{class:"green",text:"● on this Mac"}),
+   a.added?h("span",{text:"Added "+day(a.added)}):"",
+   a.used?h("span",{text:"Last used "+a.used}):h("span",{class:"dim",text:"Not used in a service yet"}),
+   a.main&&a.main!=="MultiTrack.als"?h("span",{class:"dim",title:"No MultiTrack.als: read from this set",text:"Read from “"+a.main+"”"}):"")}
+ function diffs(X,K){const a=X.about||{},b=K.about||{},out=[];
+  if((a.artist||"")!==(b.artist||"")||(a.version||"")!==(b.version||""))out.push(["warn","Another recording: "+([a.artist,a.version].filter(Boolean).join(" · ")||"?")+" vs "+([b.artist,b.version].filter(Boolean).join(" · ")||"?")]);
+  if(a.key&&b.key&&a.key!==b.key)out.push(["warn","Key "+a.key+" vs "+b.key]);
+  if(a.bpm&&b.bpm&&Math.abs(a.bpm-b.bpm)>0.01)out.push(["warn",fmtBpm(a.bpm)+" vs "+fmtBpm(b.bpm)+" BPM"]);
+  const sa=new Map((a.stems||[]).map(x=>[x[0],x[1]])),sb=new Map((b.stems||[]).map(x=>[x[0],x[1]]));
+  const only=[...sa.keys()].filter(n=>!sb.has(n)),miss=[...sb.keys()].filter(n=>!sa.has(n)),size=[...sa.keys()].filter(n=>sb.has(n)&&sa.get(n)!==sb.get(n));
+  if(!only.length&&!miss.length&&!size.length)out.push(["ok","Same "+plural(sa.size,"stem")]);
+  else{if(only.length)out.push(["warn","Only here: "+only.map(n=>n.replace(/\.[^.]+$/,"")).join(", ")]);
+   if(miss.length)out.push(["warn","Missing here: "+miss.map(n=>n.replace(/\.[^.]+$/,"")).join(", ")]);
+   if(size.length)out.push(["warn",plural(size.length,"stem")+" with the same name but a different file: "+size.slice(0,4).map(n=>n.replace(/\.[^.]+$/,"")).join(", ")+(size.length>4?"…":"")])}
+  const ma=a.map&&a.map.sections,mb=b.map&&b.map.sections;
+  if(!ma||!mb||!ma.length||!mb.length)out.push(["dim","Sections unknown"]);
+  else{const same=ma.length===mb.length&&ma.every((x,i)=>x[0]===mb[i][0]&&Math.abs(x[1]-mb[i][1])<0.1);
+   out.push(same?["ok","Same "+plural(ma.length,"section")+" at the same times"]:["warn",ma.length===mb.length&&ma.every((x,i)=>x[0]===mb[i][0])?"Same sections, at different times":"Different sections"])}
+  if(a.map&&b.map&&a.map.length&&b.map.length&&Math.abs(a.map.length-b.map.length)>1)out.push(["warn","Length "+fmtDur(a.map.length)+" vs "+fmtDur(b.map.length)]);
+  return h("div",{class:"cmpdiffs"},...out.map(([c,t])=>h("span",{class:"cmpdiff "+c,text:t})))}
+ const fmtDur=s=>Math.floor(s/60)+":"+String(Math.round(s%60)).padStart(2,"0");
+ // the song map (sections over time, one scale for every copy) with the Guide's waveform under it
+ function mapOf(X){const m=(X.about||{}).map||{},secs=m.sections||[];
+  const box=h("div",{class:"cmpmap",title:secs.length?"Sections over time, on the same scale for every copy":""});
+  if(!secs.length)box.append(h("div",{class:"cmpwavenote",text:"No section markers to show."}));
+  else box.append(h("div",{class:"cmpsecs"},...secs.map(([n,a,b])=>h("span",{style:"left:"+(100*a/span)+"%;width:"+(100*(b-a)/span)+"%;background:"+secColor(n),title:n+" · "+fmtDur(a)+"–"+fmtDur(b),text:n}))));
+  const w=W[X.folder];
+  if(w&&w.p&&w.p.length){const cv=h("canvas",{class:"cmpwave",width:1400,height:60});box.append(cv);
+   requestAnimationFrame(()=>{const c=cv.getContext("2d"),bw=1400*(w.s||span)/span/w.p.length;c.fillStyle="#7c8698";
+    w.p.forEach((v,i)=>{const x=i*bw;if(x>1400)return;const bh=Math.max(1,v*54);c.fillRect(x,(60-bh)/2,Math.max(1,bw-0.4),bh)})});
+   box.append(h("div",{class:"cmpwavenote",text:w.stem+" waveform"}))}
+  else box.append(h("div",{class:"cmpwavenote",text:w?(w.online?"Waveform: "+(w.stem||"the Guide")+" is online only. Download the song to see it.":"No Guide or Click waveform."):"Loading the waveform…"}));
+  return box}
+ C.songs.forEach(X=>api("/api/library/compare-wave?song="+encodeURIComponent(X.folder)).then(r=>{W[X.folder]=r;if(document.body.contains(list))draw()}).catch(()=>{W[X.folder]={};if(document.body.contains(list))draw()}));
+ const seqOf=r=>r.kind==="arrangement"&&r.seq&&r.seq.length?h("span",{class:"cmpseq",title:r.seq.join(" · ")},...r.seq.map(n=>h("i",{style:"background:"+secColor(n),title:n}))):"";
  const desc=r=>r.kind==="lyrics"?plural(r.blocks,"section")+" · "+(r.timed?r.timed+" timed":"no timing yet"):r.kind==="arrangement"?r.name+" · "+plural(r.sections,"section"):r.kind==="mix"?r.name+(r.default?" ★":""):r.name;
  function itemsOf(f){const X=S[f],K=S[keep],kept=f===keep,box=h("div",{class:"cmpitems"});
   if(!X.items.length){box.append(h("div",{class:"dim",style:"font-size:13px",text:"Nothing but the song as downloaded."}));return box}
   for(const kind of Object.keys(KIND)){const rows=X.items.filter(r=>r.kind===kind);if(!rows.length)continue;
    box.append(h("div",{class:"label",style:"margin-top:4px",text:KIND[kind]}));
-   rows.forEach(r=>{if(kept){box.append(h("div",{class:"cmpitem"},h("span",{class:kind==="lyrics"||kind==="reference"?"":"arrchip",text:desc(r)})));return}
+   rows.forEach(r=>{if(kept){box.append(h("div",{class:"cmpitem"},h("span",{class:kind==="lyrics"||kind==="reference"?"":"arrchip",text:desc(r)}),seqOf(r)));return}
     const st=status(r,K),why=cant(r,X,K),ok=st!=="same"&&!why,on=!!(picks[f]&&picks[f].has(r.key));
     const elsewhere=!on&&Object.keys(picks).some(o=>o!==f&&picks[o].has(r.key));
     box.append(h("label",{class:"cmpitem"+(st==="same"?" same":""),title:why||(elsewhere?"Ticked in another copy; ticking it here brings this one instead.":"")},
      h("input",{type:"checkbox",disabled:!ok,checked:on,onchange:e=>pick(f,r.key,e.target.checked)}),
-     h("span",{class:kind==="lyrics"||kind==="reference"?"":"arrchip",text:desc(r)}),
+     h("span",{class:kind==="lyrics"||kind==="reference"?"":"arrchip",text:desc(r)}),seqOf(r),
      h("span",{class:"cmptag"+(st==="only"?" only":newer(r,K)?" newer":""),text:why?"can't bring":st==="same"?"same as the kept one":st==="only"?"not in the kept one":newer(r,K)?"newer here":"different"})))})}
   return box}
  const list=h("div",{class:"cmplist"}),foot=h("div",{class:"optrow",style:"justify-content:flex-end;align-items:center"});
@@ -949,6 +1009,7 @@ async function compareDialog(G){let C;try{C=await api("/api/library/compare?song
       h("div",{class:"dim",style:"font-size:12px",text:"Bridgework files changed "+when(X.changed)+(kept?"":np?" · bringing "+plural(np,"item"):"")})),
      !kept&&X.id!==S[keep].id&&G.same?h("button",{class:"btn small",title:"A different version (another artist or arrangement): keep both",onclick:e=>{e.stopPropagation();close();notCopies(keep,f)}},"Not the same song"):"",
      h("button",{class:"btn small"+(kept?" keepon":""),"aria-pressed":kept?"true":"false",onclick:e=>{e.stopPropagation();if(!kept){keep=f;suggest();draw()}}},kept?"✓ Keep":"Keep")),
+    about(X),kept?h("div",{class:"cmpdiffs"},h("span",{class:"cmpdiff dim",text:"The one you keep: the others are compared with it"})):diffs(X,S[keep]),mapOf(X),
     summary(X),open?itemsOf(f):"")}));
   // where the song is loaned: every Library folder; the ones the other copies were found in (and any it
   // was already loaned to) start highlighted
@@ -966,7 +1027,7 @@ async function compareDialog(G){let C;try{C=await api("/api/library/compare?song
     "Keep the song in "+fOf(keep)))}
  suggest();
  const upd=Object.values(picks).some(p=>p.size);
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"cmp-h",style:"width:760px;max-width:calc(100vw - 32px)"},
+ const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"cmp-h",style:"width:960px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto"},
   h("h2",{id:"cmp-h",text:"“"+((song(G.root)||{}).title||"This song")+"” is in the Library "+(G.all.length===2?"twice":G.all.length+" times")}),
   h("div",{class:"dim",style:"font-size:13px",text:"Bridgework keeps each song once. Pick the one to keep; click a copy to see what's in it and bring things over from it."}),
   upd?h("div",{class:"okbox",style:"background:#1F2A36;border-color:#2E4560;color:#CFE6FF",text:"Looks like someone is updating this song: items that are newer or only in another copy are ticked, ready to bring over."}):"",
