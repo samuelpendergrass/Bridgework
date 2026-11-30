@@ -44,13 +44,17 @@ def references(folder: Path) -> list:
     return found
 
 
-def peaks(path: Path, buckets: int = 400) -> list:
+def peaks(path: Path, buckets: int = 400, song_folder: Path = None) -> list:
     """A waveform overview (0..1 per bucket) of a 16/24-bit WAV, cached next to
-    the song's other Bridgework files."""
+    the song's other Bridgework files (never inside a Live project's own folders)."""
     import array
     import wave
     path = Path(os.path.normpath(path))      # a stem may live outside MultiTracks ("MultiTracks/../Samples/...")
-    cache = path.parent.parent / si.OUTPUT_FOLDER / "peaks" / (path.name + ".json")
+    if song_folder is not None and path.parent.parent != Path(song_folder):
+        rel = os.path.relpath(path, song_folder).replace(os.sep, "/")
+        cache = Path(song_folder) / si.OUTPUT_FOLDER / "peaks" / (re.sub(r"[/\\:]+", " · ", rel) + ".json")
+    else:
+        cache = path.parent.parent / si.OUTPUT_FOLDER / "peaks" / (path.name + ".json")
     try:
         if cache.stat().st_mtime >= path.stat().st_mtime:
             return json.loads(cache.read_text())
@@ -426,6 +430,8 @@ def clean_arrangements(items, imported: str = "") -> list:
         arr = {"name": name, "sequence": seq[:200], "locked": bool(a.get("locked"))}
         if isinstance(a.get("set"), str) and _safe_set(a["set"]):
             arr["set"], arr["locked"] = _safe_set(a["set"]), True      # plays the set's own clips: not rearranged here
+            if a.get("named") is False:
+                arr["named"] = False                 # named from its file: asked once, on first use
         bpm = clean_bpm(a.get("bpm"))
         if bpm:
             arr["bpm"] = bpm                     # plays at this tempo instead of the song's own
@@ -494,6 +500,21 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
     return {"blocks": blocks, "cuts": cuts, "beats": beats, "regions": regions}
 
 
+def _set_names(song: si.Song, write: bool):
+    """A song with Live projects as arrangements (a folder of his key copies, or sets that joined it): the
+    names to ask for once (setsong.naming); its new layouts are added as arrangements first."""
+    from . import setsong
+    try:
+        folder = Path(song.folder)
+        if not (song.set_path or (folder / setsong.SETS).is_dir()):
+            return None
+        if write:
+            setsong.sync(folder)
+        return setsong.naming(folder)
+    except (OSError, ValueError, shared.NewerFormat):
+        return None
+
+
 def song_payload(song: si.Song, write: bool = True) -> dict:
     """Everything the editor shows. `write` is False for a read-only view (someone
     else is editing the song): tidying the lyrics is then left to them."""
@@ -526,7 +547,7 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
     return {"title": song.title, "key": song.key, "bpm": song.bpm, "numerator": song.numerator, "meter": si.meter_label(song),
             "length": max(si.song_end(song) if made_spec else song.length,
                           si.reference_end_beats(Path(song.folder), song.bpm) or 0), "sections": secs, "stems": stems, "auxes": si.AUXES,
-            "settings": settings, "folder": Path(song.folder).name,
+            "settings": settings, "folder": Path(song.folder).name, "set_names": _set_names(song, write),
             "made": made_spec, "sections_edited": bool(settings.get("sections")),
             "lyric_rules": lt.load_rules(config_for(Path(song.folder))),
             "lyric_snap": lt.load_snap(config_for(Path(song.folder))),
@@ -587,7 +608,7 @@ SOURCE_LABELS = {"settings": "routing, reference and arrangements", "lyrics": "l
 # what each request changes: source files it writes ([] = builds and exports, which only need the lock)
 WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/text": ["lyrics"],
           "/api/import/link": ["lyrics"],
-          "/api/pc/import": ["lyrics"], "/api/settings": ["settings"], "/api/arrangements": ["settings"],
+          "/api/pc/import": ["lyrics"], "/api/settings": ["settings"], "/api/arrangements": ["settings"], "/api/names": ["settings"],
           "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"], "/api/reference/convert": ["settings"], "/api/reference/from-set": ["settings"], "/api/sections": ["settings"], "/api/guide-count": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
           "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": []}
@@ -747,7 +768,8 @@ def make_handler(song_folder: Path):
                         rel = ct._safe_rel(song_folder, name[7:])
                         f = ct.folder(song_folder) / rel if rel else None
                     else:
-                        f = song_folder / "MultiTracks" / name if name in {st.file for st in song().stems} else None
+                        f = Path(os.path.normpath(song_folder / "MultiTracks" / name)) \
+                            if name in {st.file for st in song().stems} else None      # a project's audio: ../(C) …
                     if f is None or not f.is_file():
                         return self._send(404, {"error": "no such audio"})
                     if f.suffix.lower() in (".aif", ".aiff"):
@@ -761,8 +783,8 @@ def make_handler(song_folder: Path):
                     name = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query)).get("file", "")
                     if name not in {st.file for st in song().stems}:
                         return self._send(404, {"error": "no such stem"})
-                    f = song_folder / "MultiTracks" / name
-                    return self._send(200, {"p": peaks(f), "s": peaks_seconds(f)})
+                    f = Path(os.path.normpath(song_folder / "MultiTracks" / name))
+                    return self._send(200, {"p": peaks(f, song_folder=song_folder), "s": peaks_seconds(f)})
                 if path == "/api/pc/arrangements":
                     return self._send(200, pc_arrangements(song()))
             except (pc.NotSignedIn, ConnectionError) as e:
@@ -941,6 +963,10 @@ def make_handler(song_folder: Path):
                     return self._send(200, {"message": msg, "song": song_payload(song())})
                 if path == "/api/custom":
                     return self._send(200, {"custom": ct.save(song_folder, body.get("custom") or {})})
+                if path == "/api/names":                # the first-use names of a song made of Live projects
+                    from . import setsong
+                    setsong.set_names(song_folder, body.get("base"), {str(k): str(v) for k, v in (body.get("names") or {}).items()})
+                    return self._send(200, {"song": song_payload(song())})
                 if path == "/api/arrangements":
                     cur = si.load_settings(song_folder)
                     cur["arrangements"] = clean_arrangements(body.get("arrangements"), song_folder.name)
@@ -1307,7 +1333,29 @@ let S=null, ver="1 Line", dirty=false, pcList=null, pcMsg="";
 const $=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x.startsWith("on"))e[x]=y;else if(x==="text")e.textContent=y;else if(x==="value")e.value=y;else e.setAttribute(x,y)}k.forEach(c=>c!==""&&c!=null&&e.append(c));return e};
 const sep=()=>ver==="2 Line"?"\n":" ";
 function block(n){return S.text.blocks.find(b=>b.name===n)}
-async function load(){S=await (await fetch("api/song")).json();taps=null;dirty=false;LOCK.newer=S.newer||"";lockBar();draw()}
+async function load(){S=await (await fetch("api/song")).json();taps=null;dirty=false;LOCK.newer=S.newer||"";lockBar();draw();
+ if(S.set_names&&S.set_names.ask&&!namesSeen){namesSeen=true;namesAsk()}}
+// a song made of Live projects (his key copies, or sets that joined it): name its arrangements once, on first
+// use. Projects with the same sections in different keys are one arrangement, so there's one name per layout.
+let namesSeen=false;
+function namesAsk(){const N=S.set_names;if(!N)return;
+ const keys=ks=>ks&&ks.length?$("span",{class:"lbl",style:"white-space:nowrap",text:(ks.length>1?"keys ":"key ")+ks.join(" · ")}):$("span",{});
+ const rows=[],inputs={};let baseIn=null;
+ if(N.base){baseIn=$("input",{class:"txt",style:"flex:1",value:N.base.name||"","aria-label":"The song's own arrangement"});
+  rows.push($("div",{style:"display:flex;gap:10px;align-items:center"},$("span",{class:"lbl",style:"width:150px",text:"The song itself"}),baseIn,keys(N.base.keys)))}
+ N.others.forEach(o=>{const i=$("input",{class:"txt",style:"flex:1",value:o.name,"aria-label":"Arrangement from "+o.set});inputs[o.set]=i;
+  rows.push($("div",{style:"display:flex;gap:10px;align-items:center"},$("span",{class:"lbl",style:"width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap",title:o.set,text:o.set.split("/").pop().replace(/\.als$/i,"")}),i,keys(o.keys)))});
+ const close=()=>sc.remove();
+ const box=$("div",{class:"card",style:"width:min(640px,calc(100vw - 32px));padding:18px 20px;display:flex;flex-direction:column;gap:12px",role:"dialog","aria-modal":"true"},
+  $("h3",{style:"margin:0",text:"Name this song's arrangements"}),
+  $("p",{class:"lbl",style:"margin:0",text:"These come from Live projects. Projects with the same sections in different keys are one arrangement: name it once, and a service picks the key. The names are a guess from the file names; change any you like."}),
+  ...rows,
+  $("div",{style:"display:flex;gap:8px;justify-content:flex-end"},$("button",{onclick:close},"Later"),
+   $("button",{class:"primary",onclick:async()=>{const names={};Object.entries(inputs).forEach(([k,i])=>names[k]=i.value.trim());
+    const r=await fetch("api/names",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({base:baseIn?baseIn.value.trim():null,names})});
+    const j=await r.json().catch(()=>({}));if(!r.ok){alert(j.error||"Couldn't save the names");return}close();S=j.song;arrs=null;draw();tellApp()}},"Save names")));
+ const sc=$("div",{style:"position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50",onclick:e=>{if(e.target===sc)close()}},box);
+ document.body.append(sc);const f=box.querySelector("input");if(f)f.focus()}
 async function pcFind(){pcList=[];pcMsg="Looking in Planning Center…";draw();
  const r=await fetch("api/pc/arrangements");const j=await r.json();if(!r.ok){pcMsg=j.error;pcList=[];draw();return}
  pcList=j;pcMsg=j.length?"":"No song with this title in Planning Center.";draw()}
@@ -2833,7 +2881,7 @@ function allArrs(){return [defaultArr(),...(arrs||[])]}      // arrs is loaded w
 function curArr(){return allArrs()[arrSel]||null}
 function isRO(a){return !!(a&&(a.locked||a.default))}
 // shown as "Song Name [Arrangement]"; the song as downloaded is [Complete Multitracks]
-function arrLabel(a){return S.title+" ["+(a.default?(S.made?"Custom Song":"Complete Multitracks"):a.name)+"]"}
+function arrLabel(a){return S.title+" ["+(a.default?(S.made?"Custom Song":S.set_names&&S.set_names.base?(S.set_names.base.name||"Live projects"):"Complete Multitracks"):a.name)+"]"}
 let arrHist=[],arrPos=-1;
 const arrSnap=()=>JSON.stringify({arrs,arrSel});
 function arrPush(){if(arrHist[arrPos]===arrSnap())return;arrHist=arrHist.slice(0,arrPos+1);arrHist.push(arrSnap());if(arrHist.length>200)arrHist.shift();arrPos=arrHist.length-1}
@@ -3014,6 +3062,7 @@ function drawArrange(m){arrInit();arrRelayout();
  allArrs().forEach((a,i)=>list.append($("div",{class:"arritem"+(i===arrSel?" on":""),onclick:()=>{if(i===arrSel)return;arrSel=i;setSel([]);arrBuild=null;draw()}},
   $("span",{text:(isRO(a)&&!(a.default&&S.made)?"🔒 ":"")+arrLabel(a),title:a.default?a.name:""}),$("small",{text:a.default?(S.made?"the whole song: set its sections here":"the whole song, as downloaded"):a.set?"plays its Live set as cut":a.sequence.length+" sections"}))));
  list.append($("button",{class:"addarr",onclick:()=>addArr({name:uniqueName("New arrangement"),sequence:[],locked:false})},"+ New custom arrangement"));
+ if(S.set_names)list.append($("button",{class:"addarr",title:"The names of the arrangements that come from Live projects",onclick:namesAsk},"Name the project arrangements…"));
  side.append(list,$("h4",{text:"Planning Center"}));
  const pcl=$("div",{class:"arrlist"});
  if(pcSeqs===null)pcl.append($("button",{onclick:loadPcSeqs,title:"Read this song's arrangements from Planning Center (read only)"},"Import from Planning Center…"));

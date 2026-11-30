@@ -294,6 +294,20 @@ def duplicates(library: Path, songs: List[Path], parts) -> List[dict]:
         ia, ib = infos[a], infos[b]
         return bool(ia["id"] and ib["id"]) and (ib["id"] in ia["distinct"] or ia["id"] in ib["distinct"])
 
+    # a folder of Live projects (setsong) and another song of the same title: the projects may be arrangements
+    # of it ("Add as arrangements" in the Compare window)
+    from . import setsong
+    titles: Dict[str, List[Path]] = {}
+    for f in songs:
+        titles.setdefault(setsong.title_key(parts(f)["title"]), []).append(f)
+    for f in songs:
+        if f in seen or si.main_set(f) is not None or not setsong.is_set_song(f):
+            continue
+        keep = next((k for k in sorted(titles.get(setsong.title_key(parts(f)["title"]), []), key=lambda x: (_born(x), rel(x).lower()))
+                     if k != f and not apart(k, f) and not (si.main_set(k) is None and setsong.is_set_song(k))), None)
+        if keep is not None:
+            seen.add(f)
+            out.append({"copy": rel(f), "of": rel(keep), "why": "sets", "differs": True})
     for g in by_name.values():
         if len(g) < 2:
             continue
@@ -324,7 +338,7 @@ def deleted_dir(root: Path) -> Path:
 
 
 def remove_copies(root: Path, library: Path, keep: Path, others: List[Path], bring_keys: Dict[str, List[str]] = None,
-                  loan_to: List[str] = None) -> dict:
+                  loan_to: List[str] = None, add_sets: List[Path] = None) -> dict:
     """Keep `keep`, after bringing the chosen items over from the others ({other's Library path:
     [item keys]}), then move the others to <Tracks>/_Deleted Songs/. `loan_to`: the Library folders
     (paths) the kept song is loaned to afterwards, exactly; without it, the folders the others were
@@ -338,6 +352,9 @@ def remove_copies(root: Path, library: Path, keep: Path, others: List[Path], bri
     taken = [k for ks in picks.values() for k in ks]
     if len(taken) != len(set(taken)):
         raise ValueError("Each item can only come from one copy.")
+    add_sets = [Path(a).resolve() for a in (add_sets or [])]
+    if any(a not in others for a in add_sets):
+        raise ValueError("Only another copy can be added as arrangements.")
     brought = []
     if taken:
         _snapshot(root, keep)
@@ -352,6 +369,9 @@ def remove_copies(root: Path, library: Path, keep: Path, others: List[Path], bri
         save_song_info(keep, ki)
         if o.parent != lib and loan_to is None:
             borrow(lib, keep, o.parent)
+        if o in add_sets:                    # a folder of Live projects: its sets become the kept song's arrangements
+            moved.append(str(add_as_arrangements(keep, o)))
+            continue
         dest_dir = deleted_dir(root)
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest, n = dest_dir / o.name, 2
@@ -369,6 +389,32 @@ def remove_copies(root: Path, library: Path, keep: Path, others: List[Path], bri
                 borrow(lib, keep, f)
     after_move(keep)
     return {"moved_to": moved, "brought": brought}
+
+
+def add_as_arrangements(keep: Path, src: Path) -> Path:
+    """Move a folder of Live projects (a song made of them, e.g. one leader's key copies) into the kept song's
+    Sets/ folder, unchanged, and make its layouts arrangements of the kept song, with the names they had."""
+    from . import setsong
+    keep, src = Path(keep), Path(src)
+    s_old = si.load_settings(src)
+    names = {a["set"]: a.get("name") for a in s_old.get("arrangements") or [] if isinstance(a, dict) and a.get("set")}
+    base = s_old.get("base_name") or (src.parent.name if src.parent.name.lower() != "library" else "")
+    try:
+        first = setsong.layouts(src)[0]["sets"][0][0]
+    except (IndexError, OSError, ValueError):
+        first = ""
+    named = bool(s_old.get("names_ok"))
+    sets_dir = keep / setsong.SETS
+    sets_dir.mkdir(exist_ok=True)
+    dest, n = sets_dir / src.name.strip(), 2
+    while dest.exists():
+        dest, n = sets_dir / f"{src.name.strip()} {n}", n + 1
+    src.rename(dest)
+    prefix = dest.relative_to(keep).as_posix() + "/"
+    if first and base:
+        names.setdefault(first, base)
+    setsong.sync(keep, {prefix + k: v for k, v in names.items() if v}, named)
+    return dest
 
 
 def remove_copy(root: Path, library: Path, keep: Path, copy: Path, bring_keys: List[str] = None) -> dict:

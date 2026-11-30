@@ -146,7 +146,10 @@ def text_from_version(song: si.Song, v: "song_lyrics.Version", pres, source: str
 
 def _signature(folder: Path) -> list:
     out = []
-    for p in sorted(Path(folder).glob("*")):
+    from . import setsong
+    extra = [Path(folder) / r for r in setsong.projects(folder, "" if setsong.is_set_song(folder) else setsong.SETS)] \
+        if (Path(folder) / setsong.SETS).is_dir() or setsong.is_set_song(folder) else []
+    for p in sorted(Path(folder).glob("*")) + extra:
         if p.suffix.lower() in (".als", ".pro"):
             try:
                 st = p.stat()
@@ -206,6 +209,9 @@ def try_import(folder: Path) -> str:
         song = si.read_multitracks(folder)
         used = re.search(r"using the sections in '([^']*)'", " ".join(song.notes))
         arrs = set_arrangements.import_all(song, folder, used.group(1) if used else "", before)
+        from . import setsong
+        if (folder / setsong.SETS).is_dir() or song.set_path:
+            setsong.sync(folder)              # arrangements from Live projects (his key copies, Sets/)
     except (OSError, ValueError, KeyError, IndexError, EOFError, AttributeError) as e:
         arrs = {"imported": [], "skipped": [], "error": f"{type(e).__name__}: {e}"}
     out.mkdir(parents=True, exist_ok=True)

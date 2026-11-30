@@ -323,17 +323,26 @@ _SONGS: Dict[tuple, object] = {}
 KEY_NAMES = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
 
 
-def song_for(song, sequence):
+def song_for(song, sequence, key: str = None):
     """The song as a set arrangement plays it: the set's tracks and clips instead of the download's stems,
-    in the key and at the tempo the set's audio is (the song itself is untouched). Other sequences: the song."""
+    in the key and at the tempo the set's audio is (the song itself is untouched). With `key` (a service's),
+    the arrangement's project in that key, else the one needing the least transposing. Other sequences:
+    the song (a song made of projects: its project in that key)."""
+    from . import setsong
     rel = set_of(sequence)
     if not rel:
+        if song.set_path and key:            # a song made of projects, as itself: its project in that key
+            v = setsong.variant(song.folder, song.set_path, key)
+            if v != song.set_path:
+                return setsong.song(song.folder, v)
         return song
+    if key:
+        rel = setsong.variant(song.folder, rel, key, song.numerator)
     from copy import copy
     from . import song_import as si
     from .service import key_root
     sa = load(song.folder, rel, song.numerator)
-    k = (id(song), str(sa.path), id(sa))
+    k = (id(song), str(sa.path), id(sa), song.key)
     if k in _SONGS:
         return _SONGS[k]
     out = copy(song)
@@ -342,18 +351,34 @@ def song_for(song, sequence):
     out.cue_slots = {}
     if abs(sa.bpm - song.bpm) > 0.5:
         out.bpm = sa.bpm                      # audio rendered at another tempo
+    named = setsong.key_of(rel)              # a project named for its key ("(C) Center 66bpm")
     root = key_root(song.key)
-    if root is not None and sa.pitch:
+    if named:
+        out.key = named
+    elif root is not None and sa.pitch:
         r = (root + sa.pitch) % 12
         out.key = KEY_NAMES[r] + ("m" if song.key.rstrip().endswith("m") else "")
-    mt = Path(song.folder) / "MultiTracks"
+    stems = stems_of(sa, Path(song.folder), out.bpm)
+    out.stems = stems
+    out.length = sa.end - sa.start
+    _SONGS[k] = out
+    return out
+
+
+def stems_of(sa: SetAudio, folder: Path, bpm: float) -> list:
+    """The set's tracks as stems that play its own clips (from the song's start), each clip with its file,
+    warp markers, transposition and fades. Files are kept relative to the song's MultiTracks folder, as
+    the builds expect (e.g. "../(C) Center Project/Samples/Processed/Freeze/Bass.wav")."""
+    from . import song_import as si
+    song_folder = Path(folder)
+    mt = song_folder / "MultiTracks"
     files: Dict[str, si.Stem] = {}
 
     def stem_of(name: str, rel_file: str, color, on: bool) -> si.Stem:
-        f = os.path.relpath(Path(song.folder) / rel_file, mt).replace(os.sep, "/")
+        f = os.path.relpath(song_folder / rel_file, mt).replace(os.sep, "/")
         if rel_file not in files:
             st = si.Stem(name, f, color=color, on=on)
-            path = Path(song.folder) / rel_file
+            path = song_folder / rel_file
             try:
                 st.frames, st.rate = si.audio_info(path)
                 st.size = path.stat().st_size
@@ -377,7 +402,7 @@ def song_for(song, sequence):
                 src, warp = c.start, list(c.warp) or None
                 fin, fout = c.fade_in, c.fade_out
             else:                              # seconds into the file: beats at the song's tempo
-                spb = out.bpm / 60
+                spb = bpm / 60
                 src, warp = c.start * spb, None
                 fin, fout = c.fade_in * spb, c.fade_out * spb
             regions.append(si.Placement(tr.name, src, src + length, dst, fade=min(fout, length),
@@ -385,7 +410,4 @@ def song_for(song, sequence):
                                         src_stem=stem_of(tr.name, c.file, tr.color, tr.on)))
         stem.clips = regions
         stems.append(stem)
-    out.stems = stems
-    out.length = sa.end - sa.start
-    _SONGS[k] = out
-    return out
+    return stems

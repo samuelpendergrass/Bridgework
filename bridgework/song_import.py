@@ -431,7 +431,10 @@ def is_song(folder: Path) -> bool:
     if main_set(folder) is not None:
         return True
     from . import made                    # a song without a MultiTracks download (Bridgework/made.json)
-    return made.is_made(folder)
+    if made.is_made(folder):
+        return True
+    from . import setsong                 # a folder of one song's Live projects (setsong)
+    return setsong.is_set_song(folder)
 
 
 def read_multitracks(folder: Path, als_name: str = None, edits: bool = True) -> Song:
@@ -452,9 +455,11 @@ def _read_multitracks(folder: Path, als_name: str = None, edits: bool = True) ->
     folder = Path(folder)
     move_old_output(folder)
     if als_name is None and main_set(folder) is None:
-        from . import made
+        from . import made, setsong
         if made.is_made(folder):
             return made.song(folder)
+        if setsong.is_set_song(folder):
+            return setsong.song(folder)
     als_name = als_name or main_set(folder) or MAIN_SET
     own = als_name != MAIN_SET
     xml = als.read_als(folder / als_name)
