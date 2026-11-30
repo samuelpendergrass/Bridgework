@@ -1137,7 +1137,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .shead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .altstrip{display:flex;flex-direction:column;gap:8px;margin:-2px 0 12px}.altstrip>.mixchips{flex:none}button.mixchip.altchip{color:#fff}
 .pair.wide{grid-template-columns:minmax(0,1fr) minmax(400px,56%)}
-.altsum{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 10px;padding:8px 12px;border-radius:8px;background:#2a2213;border:1px solid #6b5420;color:#ffd59a;font-size:13px}
+.altbtns{display:flex;gap:6px}.altbtns .sbtn{height:30px;padding:0 12px;font-size:12.5px}.althint{margin-left:12px}
 .altrows{display:flex;flex-direction:column;gap:6px}.alttag{font-size:11px;padding:2px 8px;border-radius:10px;background:#262a33;color:var(--dim);white-space:nowrap}.alttag:empty{display:none}
 .alttag.ch{background:#3a2c14;color:#ffd59a}.altrow.changed{border-color:#7a5a20}
 .altrow{display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
@@ -1516,7 +1516,7 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
    core&&!alts(b).length?altAdd(b):"",
    moreMenu(b)),
   core?altStrip(b):"",
-  ...(altTab[b.name]&&curAlt(b)?[linkRow(b),altSummary(b),$("div",{class:"pair wide"},altTiles(b),altRows(b)),core?slideBar(b):""]:
+  ...(altTab[b.name]&&curAlt(b)?[linkRow(b),$("div",{class:"pair wide"},altTiles(b),altRows(b)),core?slideBar(b):""]:
    [linkRow(b),core?warn2(b):"",$("div",{class:"pair"+(core&&alts(b).length?" wide":"")},tiles,rows),core?slideBar(b):""]))}
 // ---- alternate lyrics: other slides for a section, for a time through that sings it differently ----
 // Each alternate's slides point at the original 1-line slide they come from, so they keep its timing.
@@ -1549,7 +1549,8 @@ function altStrip(b){const L=alts(b),cur=altTab[b.name]||null;if(!L.length)retur
    onclick:()=>{if(!on)keepSection(b.name,()=>{altTab[b.name]=v||null;draw()})}},label+(n?" · "+n+"×":""))};
  return $("div",{class:"altstrip"},
   $("div",{class:"mixchips"},$("span",{class:"lbl",text:"Lyrics"}),chip("","Original"),...L.map(a=>chip(a.name,a.name)),altAdd(b,true),
-   $("span",{class:"lbl",text:"Click a time through in the song strip below to give it "+(cur?"“"+cur+"”":"the Original")+". An arrangement can still pick another version for a part."})))}
+   cur?$("span",{class:"mixsep"}):"",cur?altButtons(b):"",
+   $("span",{class:"lbl althint",title:"An arrangement can still pick another version for a part.",text:"Click a time through in the song strip below to give it "+(cur?"“"+cur+"”":"the Original")+"."})))}
 const curAlt=b=>{const a=alts(b).find(x=>x.name===altTab[b.name]);if(!a)altTab[b.name]=null;return a||null};
 // the alternate's slides as they'll show (2 Line pairs its lines, as the export does). On 1 Line each tile
 // lights up with the original slide it takes its timing from.
@@ -1570,14 +1571,9 @@ function altIndex(b,v,i){const a=alts(b).find(x=>x.name===v);if(!a||i<0)return -
 function showTiles(b,v){document.querySelectorAll(".tiles[data-tb]").forEach(box=>{if(box.dataset.tb!==b.name||box.dataset.v===v)return;
  const a=v&&alts(b).find(x=>x.name===v);box.innerHTML="";box.dataset.v=v;
  if(a)box.append(...altTileEls(b,a));else{(b.slides[ver]||[]).forEach((_,i)=>box.append(tile(b,i)));refreshTaps()}})}
-// above an open alternate: what differs from the Original, and Rename / Delete
-function altSummary(b){const a=curAlt(b),one=altOne(b),AT=altAt(),L=alts(b);
- const changed=a.slides.filter(x=>(x.text||"").trim()&&norm(x.text)!==norm(one[x.src]||"")).length;
- const left=one.filter((t,i)=>t.trim()&&!a.slides.some(x=>x.src===i)).length;
- const n=occurrences(b).filter(s=>versionAt(b,s)===a.name).length;
- const bits=[changed?changed+(changed>1?" lines have":" line has")+" different words":"Same words as the Original",left?left+" left out":"",
-  n?"plays "+n+"×":"not played anywhere yet (click a time through above)","timing follows the Original"].filter(Boolean);
- return $("div",{class:"altsum"},$("b",{text:a.name}),...bits.map(t=>$("span",{text:t})),$("span",{style:"flex:1"}),
+// Rename / Delete for the open alternate, at the right end of the song strip's row
+function altButtons(b){const a=curAlt(b);if(!a)return null;const AT=altAt(),L=alts(b);
+ return $("span",{class:"altbtns"},
   $("button",{class:"sbtn",onclick:()=>{const nn=altName(b,a.name,"Rename the alternate");if(!nn||nn===a.name)return;histPush();
     for(const k in AT)if(AT[k]===a.name&&S.text.mapping[k]===b.name)AT[k]=nn;a.name=nn;altTab[b.name]=nn;mark();keepSection(b.name,draw)}},"Rename"),
   $("button",{class:"sbtn del",onclick:()=>{if(!confirm("Delete the “"+a.name+"” alternate of "+b.name+"? Times through that use it go back to the original."))return;histPush();
