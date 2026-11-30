@@ -434,3 +434,24 @@ def test_a_new_mix_is_named_after_my_folder(tmp_path):
     assert app.my_folder_name(lib, song, ["22"]) == "Students"
     assert app.my_folder_name(lib, song, ["22", "11"]) == "Weekend"          # the one the song is in
     assert app.my_folder_name(lib, lib / "Loose", ["22", "11"]) == "Students"  # else the first by name
+
+
+def test_compare_shows_what_each_copy_is(tmp_path):
+    import gzip
+    from bridgework import app
+    lib = tmp_path / "Tracks" / "Library"
+    f = lib / "Victorville" / "Center (Live)-Church Moments-Ab-60.00bpm"
+    (f / "MultiTracks").mkdir(parents=True)
+    loc = "".join(f'<Locator Id="{i}"><Time Value="{t}" /><Name Value="{n}" /></Locator>'
+                  for i, (t, n) in enumerate([(8, "Intro"), (40, "Verse 1"), (72, "Chorus"), (104, " ")]))
+    (f / "MultiTrack.als").write_bytes(gzip.compress(
+        f'<Ableton><LiveSet><Locators><Locators>{loc}</Locators>\n</Locators><CurrentEnd Value="120" /></LiveSet></Ableton>'.encode()))
+    (f / "MultiTracks" / "Guide.wav").write_bytes(b"x" * 10)
+    (f / "MultiTracks" / "Bass.wav").write_bytes(b"x" * 20)
+    m = app.song_map(f)
+    assert m["bpm"] == 60 and m["length"] == 120
+    assert m["sections"] == [["Count In", 0.0, 8.0], ["Intro", 8.0, 40.0], ["Verse 1", 40.0, 72.0], ["Chorus", 72.0, 104.0]]
+    a = app.compare_about(tmp_path / "Tracks", lib, f, {"Victorville/Center (Live)-Church Moments-Ab-60.00bpm": "Victorville · Nov 21"})
+    assert (a["artist"], a["version"], a["key"]) == ("Church Moments", "Live", "Ab")
+    assert a["stems"] == [["Bass.wav", 20], ["Guide.wav", 10]] and a["used"] == "Victorville · Nov 21"
+    assert app.compare_wave(f)["p"] == []      # not a WAV it can read: no waveform, no error
