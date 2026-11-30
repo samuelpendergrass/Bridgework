@@ -123,7 +123,12 @@ def _master(root):
 
 def _tempo(root) -> float:
     m = _master(root)
-    x = m.find(".//Tempo/Manual") if m is not None else None
+    t = m.find(".//Tempo") if m is not None else None
+    x = None
+    if t is not None:
+        x = t.find("Manual")
+        if x is None:                        # Live 8: the tempo is its automation's first event
+            x = t.find(".//FloatEvent")
     try:
         return float(x.get("Value")) if x is not None else 120.0
     except (TypeError, ValueError):
@@ -204,9 +209,11 @@ def read(path: Path, song_dir: Path = None, bar: float = None) -> SetAudio:
         raise ValueError(f"{path.name} has no Guide track")
     named = [c for c in guide.clips if c.name and c.name.lower() not in ("guide", guide.name.lower())
              and not re.match(r"english (fe)?male", c.name, re.I)]
-    if len(named) < 2:
-        raise ValueError(f"{path.name}'s Guide isn't cut into sections")
-    start = named[0].time
+    marks = sorted((_f(l, "Time"), (_v(l, "Name", "") or "").strip()) for l in root.iter("Locator"))
+    by_markers = len(named) < 2
+    if by_markers and len([n for _, n in marks if n]) < 2:
+        raise ValueError(f"{path.name}'s Guide isn't cut into sections and it has no section markers")
+    start = 0.0 if by_markers else named[0].time
     for tr in tracks:                    # clips parked before the song (or empty) aren't part of it
         tr.clips = [c for c in tr.clips if c.end > start + 1e-6 and c.end - c.time > 1e-3]
     tracks = [tr for tr in tracks if tr.clips]
@@ -216,6 +223,14 @@ def read(path: Path, song_dir: Path = None, bar: float = None) -> SetAudio:
     sections: List[Tuple[str, float, float]] = []
     body = [c for c in named if not _is_count_in(c.name)]
     q = lambda x: round(x * 64) / 64          # Live keeps clip edges with a little float noise
+    if by_markers:                            # a MultiTracks download as it came: its section markers, on downbeats
+        body = []
+        pts = [(t, n) for t, n in marks if n]
+        stops = [t for t, n in marks if not n and t > pts[-1][0]]
+        for k, (t, n) in enumerate(pts):
+            b = pts[k + 1][0] if k + 1 < len(pts) else (min(stops) if stops else end)
+            if not _is_count_in(n):
+                sections.append((n, q(t), q(b)))
     for k, c in enumerate(body):
         a = q(c.time + bar - start)
         b = q(body[k + 1].time + bar - start) if k + 1 < len(body) else max(a, q(end - start))

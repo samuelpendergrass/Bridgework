@@ -39,7 +39,11 @@ def title_key(name: str) -> str:
 
 
 def key_of(path: str) -> str:
-    """The key a project is in, from its file or folder name: "(C) Center 66bpm.als" -> "C"."""
+    """The key a project is in, from its file or folder name: "(C) Center 66bpm.als" -> "C"; a download's
+    sets, from the download's name ("Son of Suffering-Homecoming-Db-67.50bpm" -> "Db")."""
+    m = re.search(r"-([A-G](?:#|b)?m?)-[\d.]+bpm$", Path(path).parent.name)
+    if m:
+        return m.group(1)
     for part in (Path(path).name, Path(path).parent.name):
         m = re.search(r"\(([A-G](?:#|b)?m?)\)", part)
         if m:
@@ -56,6 +60,16 @@ def variant_of(rel: str, title: str) -> str:
     "Firm Foundation (He Won't) (Db) SHORT" -> "Short"; "" for a plain key copy. A project inside a
     subfolder of the song (his ORIGINAL) counts that subfolder too."""
     stem = Path(rel).stem
+    dl = re.search(r"-[A-G](?:#|b)?m?-[\d.]+bpm$", Path(rel).parent.name)
+    if dl:                                   # a set in a MultiTracks download: its recording, then the edit
+        from .app import folder_parts
+        fp = folder_parts(Path(rel).parent.name)
+        rec = fp["artist"] or fp["version"] or fp["title"]
+        edit = re.sub(r"multi ?tracks?|with|lyrics?|midi|\.als", " ", stem, flags=re.I)
+        edit = " ".join(re.sub(r"[()\[\]]", " ", edit).split())
+        if not edit and Path(rel).name.lower() != "multitrack.als":
+            edit = "edit"                        # "Multitrack with Lyrics MIDI.als": someone's edit of it
+        return f"{rec} · {edit}" if edit else rec
     own = set(re.findall(r"[a-z0-9']+", title.lower()))
     parens = [g.strip() for g in re.findall(r"\(([^)]*)\)", stem)
               if g.strip() and not re.fullmatch(r"[A-G](?:#|b)?m?", g.strip())
@@ -90,8 +104,12 @@ def projects(folder: Path, under: str = "") -> List[str]:
         for k in kids:
             if k.is_file() and k.suffix.lower() == ".als" and not k.name.startswith(("._", ".")):
                 out.append(k.relative_to(folder).as_posix())
-            elif k.is_dir() and not _skip(k) and depth < 4 and not _is_download(k):
-                go(k, depth + 1)             # a MultiTracks download inside (his ORIGINAL) isn't one of the projects
+            elif k.is_dir() and not _skip(k) and depth < 4:
+                if _is_download(k):          # a MultiTracks download inside: its own sets (MultiTrack.als and any
+                    out.extend(x.relative_to(folder).as_posix() for x in sorted(k.glob("*.als"))   # edits beside it)
+                               if not x.name.startswith(("._", ".")))
+                else:
+                    go(k, depth + 1)
     if top.is_dir():
         go(top, 0)
     return out
@@ -101,8 +119,9 @@ _SONGS: Dict[tuple, bool] = {}
 
 
 def is_set_song(folder: Path) -> bool:
-    """A folder of projects of one song (no download of its own at the top): at least one project, below it,
-    named for the folder ("Center" holding "(C) Center 66bpm Project")."""
+    """A folder of one song (no download of its own at the top): at least one Live project or MultiTracks download
+    below it named for the folder ("Center" holding "(C) Center 66bpm Project"; "Son Of Suffering" holding
+    "Son of Suffering-Homecoming-Db-67.50bpm")."""
     folder = Path(folder)
     try:
         st = folder.stat()
@@ -117,9 +136,10 @@ def is_set_song(folder: Path) -> bool:
         hit = False
         if want:
             for rel in projects(folder):
-                got = title_key(Path(rel).stem) or title_key(Path(rel).parent.name)
-                if got and (got in want or want in got):
-                    hit = True
+                p = Path(rel)
+                names = [p.stem, p.parent.name, _title(folder / p.parent) if _is_download(folder / p.parent) else ""]
+                if any(got and (got in want or want in got) for got in map(title_key, names)):
+                    hit = True             # a project, or a download, named for the folder
                     break
         _SONGS[k] = hit
     return _SONGS[k]
@@ -156,7 +176,9 @@ def layouts(folder: Path, bar: float = None) -> List[dict]:
         g = groups.setdefault((sig, var.lower()), {"sets": [], "variant": var, "bpm": sa.bpm,
                                                    "sections": [n for n, _, _ in sa.sections if not si.is_count_in(n)]})
         g["sets"].append((r, key_of(r)))
-    out = sorted(groups.values(), key=lambda g: (-len(g["sets"]), g["sets"][0][0].lower()))
+    # the song itself: the layout with the most keys; on a tie a download as it came (MultiTrack.als) first
+    out = sorted(groups.values(), key=lambda g: (-len(g["sets"]), not any(Path(r).name == si.MAIN_SET for r, _ in g["sets"]),
+                                                 g["sets"][0][0].lower()))
     for g in out:                      # the original key first, then by name
         g["sets"].sort(key=lambda x: ("original" not in x[0].lower(), x[0].lower()))
     _LAYOUTS[k] = out
