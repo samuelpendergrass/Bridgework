@@ -179,8 +179,14 @@ def is_online_only(st) -> bool:
 
 
 def song_files(folder: Path) -> list:
-    from . import made
+    from . import made, setsong
     main = si.main_set(folder)
+    if main is None and not made.is_made(folder) and setsong.is_set_song(folder):
+        # a song made of Live projects: its sets, then every audio file in its projects (not backups)
+        sets = [folder / r for r in setsong.projects(folder)]
+        audio = sorted(f for f in folder.rglob("*") if f.suffix.lower() in AUDIO and f.is_file()
+                       and not any(p.lower() in ("backup", "bridgework") for p in f.relative_to(folder).parts[:-1]))
+        return sets + audio
     files = [folder / made.path(folder).relative_to(folder)] if main is None and made.is_made(folder) else \
         [folder / (main or si.MAIN_SET)]
     mt = folder / "MultiTracks"
@@ -353,7 +359,13 @@ def song_map(folder: Path) -> dict:
     try:
         if main is None:
             if not _made.is_made(folder):
-                return {}
+                from . import setsong
+                if not setsong.is_set_song(folder):
+                    return {}
+                song = setsong.song(folder)         # a folder of Live projects: its first project's sections
+                spb = 60 / song.bpm
+                return {"bpm": song.bpm, "length": song.length * spb,
+                        "sections": [[n, a * spb, b * spb] for n, a, b in si.source_sections(song)]}
             song = si.read_multitracks(folder)          # a song without tracks: its own small spec
             spb = 60 / song.bpm
             return {"bpm": song.bpm, "length": song.length * spb,
@@ -402,8 +414,16 @@ def compare_about(root: Path, lib: Path, folder: Path, used: dict) -> dict:
         added = libids._born(folder)
     except OSError:
         added = 0
+    projects = None
+    from . import setsong
+    if si.main_set(folder) is None and setsong.is_set_song(folder):
+        try:                              # a folder of Live projects: its arrangements and keys
+            projects = [{"name": g["variant"] or "", "keys": [k for _, k in g["sets"] if k], "sets": len(g["sets"]),
+                         "bpm": g["bpm"]} for g in setsong.layouts(folder)]
+        except (OSError, ValueError):
+            projects = []
     return dict(folder_parts(folder.name), main=si.main_set(folder) or "", files=local_files(folder), stems=stems,
-                added=added, used=used.get(fid, ""), map=song_map(folder))
+                added=added, used=used.get(fid, ""), map=song_map(folder), projects=projects)
 
 
 def compare_wave(folder: Path) -> dict:
@@ -421,6 +441,20 @@ def compare_wave(folder: Path) -> dict:
     except OSError:
         return {}
     return {"p": peaks(pick), "s": peaks_seconds(pick), "stem": pick.stem}
+
+
+def _set_keys(folder: Path, sequence) -> list:
+    """[(key, project)] an arrangement has audio in, when it plays Live projects (his key copies)."""
+    from . import setaudio, setsong
+    rel = setaudio.set_of(sequence)
+    try:
+        if not rel and not sequence and setsong.is_set_song(folder):
+            ls = setsong.layouts(folder)
+            rel = ls[0]["sets"][0][0] if ls else ""
+        g = setsong.layout_of(folder, rel) if rel else None
+    except (OSError, ValueError):
+        return []
+    return [(k, r) for r, k in g["sets"] if k] if g else []
 
 
 def version_hints(root: Path) -> dict:
@@ -550,7 +584,11 @@ def arrangements(folder: Path, title: str) -> list:
     from . import made as _made
     saved = si.load_settings(folder).get("arrangements") or []
     custom = _made.is_made(folder)
-    out = [{"name": folder.name, "label": f"{title} [Custom Song]" if custom else complete_name(title),
+    from . import setsong
+    projects = not custom and si.main_set(folder) is None and setsong.is_set_song(folder)
+    base = si.load_settings(folder).get("base_name") or "Live projects"
+    out = [{"name": folder.name, "label": f"{title} [Custom Song]" if custom else
+            arrangement_label(title, base) if projects else complete_name(title),
             "default": True, "locked": not custom, "sections": None}]
     out += [{"name": a.get("name", ""), "label": arrangement_label(title, a.get("name", "")), "default": False,
              "locked": bool(a.get("locked")), "sections": len(a.get("sequence") or []), "set": a.get("set") or ""}
@@ -609,7 +647,9 @@ def maybe_import_existing(fid: str, folder: Path, files: dict) -> bool:
     if files["online"] or editing(folder):     # not while someone has it open in the Song editor
         return False
     names = [p.name for p in folder.glob("*") if p.suffix.lower() in (".als", ".pro")]
-    if not any(n.lower().endswith(".als") and n != si.MAIN_SET for n in names):
+    from . import setsong
+    projects = (folder / setsong.SETS).is_dir() or (si.main_set(folder) is None and setsong.is_set_song(folder))
+    if not projects and not any(n.lower().endswith(".als") and n != si.MAIN_SET for n in names):
         return False                      # nothing but the download: no finished set to read
     sig = existing_lyrics._signature(folder)
     with _imp_lock:
@@ -655,6 +695,14 @@ def _imported_note(folder: Path) -> str:
 
 def song_entry(folder: Path, library: Path = None, fmap: dict = None) -> dict:
     info = folder_parts(folder.name)
+    from . import setsong
+    projects = si.main_set(folder) is None and setsong.is_set_song(folder)
+    if projects:                         # a folder of Live projects: its first project's key and tempo
+        try:
+            g = setsong.layouts(folder)[0]
+            info.update(key=g["sets"][0][1] or info["key"], bpm=g["bpm"])
+        except (IndexError, OSError, ValueError):
+            pass
     arrs = arrangements(folder, info["title"])
     files = local_files(folder)
     fid = rel_id(library, folder) if library else folder.name
@@ -667,7 +715,7 @@ def song_entry(folder: Path, library: Path = None, fmap: dict = None) -> dict:
     ids = libids.song_info(folder)
     sid = libids.song_id(folder) if library else ids["id"]
     return dict(info, folder=fid, group=group, id=sid, borrowed=libids.borrowed_paths(ids, fmap or {}, group),
-                arrangements=arrs, files=files, made=_made.is_made(folder),
+                arrangements=arrs, files=files, made=_made.is_made(folder), projects=projects,
                 editing=shared.holder(lock) if lock and lock.get("app") != shared.APP_ID else None,
                 setup=setup_state(folder, any(a["build"] for a in arrs)), importing=importing,
                 imported=_imported_note(folder),
@@ -789,9 +837,11 @@ def return_song(library: Path, folder: str, frm: str) -> bool:
     return True
 
 
-def resolve_copies(root: Path, keep: str, others: list, bring: dict = None, loan_to: list = None) -> dict:
+def resolve_copies(root: Path, keep: str, others: list, bring: dict = None, loan_to: list = None,
+                   add_sets: list = None) -> dict:
     """Keep one copy of a song: the others go to _Deleted Songs and the kept one is loaned to
-    the folders they were in, after bringing the chosen items over from them."""
+    the folders they were in, after bringing the chosen items over from them. `add_sets`: other copies
+    that are folders of Live projects; they move into the kept song (Sets/) as its arrangements."""
     lib = (root / "Library").resolve()
     k = _under(lib, keep)
     os_ = [_under(lib, o) for o in others]
@@ -801,7 +851,8 @@ def resolve_copies(root: Path, keep: str, others: list, bring: dict = None, loan
         raise ValueError("Wait for the download to finish.")
     check_not_editing([k, *os_], "changing {name}")
     out = libids.remove_copies(root, lib, k, os_, {str(a): [str(x) for x in b or []] for a, b in (bring or {}).items()},
-                               None if loan_to is None else [str(x) for x in loan_to])
+                               None if loan_to is None else [str(x) for x in loan_to],
+                               [_under(lib, a) for a in add_sets or []])
     return dict(out, folder=rel_id(lib, k))
 
 
@@ -1347,6 +1398,11 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
                            saved_arrangement=it.arrangement in saved,
                            transpose=service.transpose_steps(info["key"], eff.key)
                            if info["key"] and eff.key and service.key_root(eff.key) is not None else 0)
+                set_keys = _set_keys(f, eff.sequence)
+                if set_keys:                     # his projects in several keys: the one nearest plays as it is
+                    row.update(set_keys=[k for k, _ in set_keys])
+                    near = min(set_keys, key=lambda x: abs(service.transpose_steps(x[0], eff.key))) if eff.key else set_keys[0]
+                    row.update(library_key=near[0], transpose=service.transpose_steps(near[0], eff.key) if eff.key else 0)
         row["checks"] = item_checks(root, it, eff, row, state, cd_plan, f if it.is_song else None)
         rows.append(row)
     name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
@@ -1968,7 +2024,7 @@ def make_handler(state: dict):
                     return self._send(200, {"ok": True})
                 if path == "/api/library/resolve-copies":
                     r = resolve_copies(root(), str(body["keep"]), [str(x) for x in body.get("others") or []], body.get("bring") or {},
-                                       body.get("loan_to"))
+                                       body.get("loan_to"), [str(x) for x in body.get("add_sets") or []])
                     editors.clear()
                     log.info("Kept %s; copies moved to %s; brought: %s", r["folder"], ", ".join(r["moved_to"]), ", ".join(r["brought"]) or "nothing")
                     return self._send(200, r)

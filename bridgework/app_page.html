@@ -638,7 +638,7 @@ function libraryView(){
       isCopy(s)?h("span",{class:"borrowtag copy",title:"This song is in the Library twice. See the note above the list.",text:"Copy"}):""),
      h("div",{class:"t2",text:[s.artist,s.version].filter(Boolean).join(" · ")})),
     h("td",{class:"mono",text:[s.key,fmtBpm(s.bpm)].filter(Boolean).join(" · ")||"—"}),
-    h("td",{},h("div",{class:"arrchips"},s.arrangements.map(a=>{const n=a.default?(/\[Custom Song\]$/.test(a.label)?"Custom Song":WHOLE):a.name;
+    h("td",{},h("div",{class:"arrchips"},s.arrangements.map(a=>{const n=a.default?(/\[Custom Song\]$/.test(a.label)?"Custom Song":s.projects?(a.label.match(/\[([^\]]*)\]$/)||[,WHOLE])[1]:WHOLE):a.name;
      return h("span",{class:"arrchip"+(a.default?" base":""),title:a.label+(a.sections?" · "+a.sections+" sections":""),text:n})}))),
     h("td",{},setupCell(s)),
     h("td",{},driveCell(s)))),
@@ -907,11 +907,11 @@ function secColor(n){const k=(n||"").trim().toLowerCase().replace(/^[12]l\s+/,""
  const w=Object.keys(GROUP_COLORS).find(w=>base.replace(/ /g,"").startsWith(w));return w?GROUP_COLORS[w]:"#4a505c"}
 function dupGroups(){const ds=L.duplicates||[],of={};ds.forEach(d=>{of[d.copy]=d.of});
  const root=f=>{let x=f,n=0;while(of[x]&&n++<20)x=of[x];return x};const g={};
- ds.forEach(d=>{const r=root(d.copy);(g[r]=g[r]||{root:r,copies:[],same:false}).copies.push(d.copy);if(d.why==="same")g[r].same=true});
+ ds.forEach(d=>{const r=root(d.copy);(g[r]=g[r]||{root:r,copies:[],same:false,sets:false}).copies.push(d.copy);if(d.why==="same")g[r].same=true;if(d.why==="sets")g[r].sets=true});
  return Object.values(g).map(x=>({...x,all:[x.root,...x.copies]}))}
 const fOf=p=>{const g=p.includes("/")?p.slice(0,p.lastIndexOf("/")):"";return g?foldName(g):"All songs"};
-async function keepOne(keep,others,bring,loanTo){try{const r=await api("/api/library/resolve-copies",{keep,others,bring:bring||{},loan_to:loanTo});const s=song(keep);
-  toast("Kept “"+(s?s.title:keep.split("/").pop())+"” in "+fOf(keep)+(loanTo.length?", loaned to "+loanTo.map(foldName).join(", "):"")+(r.brought&&r.brought.length?", with "+r.brought.join(", ")+" brought over":"")+". The other copies are in _Deleted Songs.");
+async function keepOne(keep,others,bring,loanTo,addSets){try{const r=await api("/api/library/resolve-copies",{keep,others,bring:bring||{},loan_to:loanTo,add_sets:addSets||[]});const s=song(keep);
+  toast("Kept “"+(s?s.title:keep.split("/").pop())+"” in "+fOf(keep)+(loanTo.length?", loaned to "+loanTo.map(foldName).join(", "):"")+(r.brought&&r.brought.length?", with "+r.brought.join(", ")+" brought over":"")+"."+((addSets||[]).length?" Its Live projects are now its arrangements (in its Sets folder).":"")+(others.length>(addSets||[]).length?" The other copies are in _Deleted Songs.":""));
   const m={};others.forEach(o=>m[o]=keep);remap(m);libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
 async function notCopies(a,b){try{await api("/api/library/distinct",{a,b});libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
 // Every copy in a list. One is kept (yellow, like its Keep button); click a copy to open it and tick
@@ -921,6 +921,7 @@ async function compareDialog(G){let C;try{C=await api("/api/library/compare?song
  const close=()=>{sc.remove();document.removeEventListener("keydown",k)};
  const S={};C.songs.forEach(x=>{S[x.folder]=x;x.byKey={};x.items.forEach(r=>x.byKey[r.key]=r)});
  const order=C.songs.map(x=>x.folder);let keep=G.root;const opened=new Set();let picks={};let loan=null;
+ const addSet=new Set();const resetSets=()=>{addSet.clear();if(!isProj(S[keep]))order.forEach(f=>{if(f!==keep&&isProj(S[f]))addSet.add(f)})};
  const when=t=>t?new Date(t*1000).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"never";
  const plural=(n,w)=>n+" "+w+(n===1?"":"s");
  const status=(r,K)=>{const o=K.byKey[r.key];return !o?"only":o.sig===r.sig?"same":"differs"};
@@ -942,11 +943,20 @@ async function compareDialog(G){let C;try{C=await api("/api/library/compare?song
   return h("div",{class:"sumboxes"},box(plural(n("arrangement")+1,"arrangement")),
    box(ly?"Lyrics · "+(ly.timed?ly.timed+" timed":"no timing"):"No lyrics"),box(ref?"Reference":"No reference"),
    box(n("mix")?plural(n("mix"),"mix").replace("mixs","mixes"):"No mixes"),n("custom")?box(plural(n("custom"),"custom track")):"")}
+ // who has it now: the folders this copy is already loaned to (a copy lives where it is)
+ const loanLine=f=>{const b=((song(f)||{}).borrowed||[]).map(foldName);return b.length?"Loaned to "+b.join(", ")+" · ":""};
  const KIND={arrangement:"Arrangements",lyrics:"Lyrics",reference:"Reference",mix:"Mixes",custom:"Custom tracks"};
  // what each copy is: its download, and how it differs from the one kept
  const W={};const span=Math.max(1,...C.songs.map(x=>(x.about&&x.about.map&&x.about.map.length)||0));
  const day=t=>t?new Date(t*1000).toLocaleDateString([], {month:"short",day:"numeric",year:"numeric"}):"";
+ const isProj=X=>!!(X.about&&X.about.projects);
  function about(X){const a=X.about||{},f=a.files||{};
+  if(a.projects)return h("div",{class:"cmpabout"},
+   h("span",{text:"Live projects: "+a.projects.map(p=>(p.name||"the song")+" ("+(p.keys.length?p.keys.join(", "):plural(p.sets,"set"))+")").join(" · ")}),
+   a.projects[0]?h("span",{text:fmtBpm(a.projects[0].bpm)+" BPM"}):"",
+   h("span",{text:(f.bytes?fmtBytes(f.bytes):"")}),
+   f.online?h("span",{class:"amber",text:"☁ "+(f.online>=f.files?"online only":f.online+" of "+f.files+" online")}):h("span",{class:"green",text:"● on this Mac"}),
+   a.added?h("span",{text:"Added "+day(a.added)}):"");
   return h("div",{class:"cmpabout"},
    h("span",{text:[a.artist,a.version].filter(Boolean).join(" · ")||"Artist unknown"}),
    h("span",{text:[a.key,a.bpm?fmtBpm(a.bpm)+" BPM":""].filter(Boolean).join(" · ")}),
@@ -956,6 +966,12 @@ async function compareDialog(G){let C;try{C=await api("/api/library/compare?song
    a.used?h("span",{text:"Last used "+a.used}):h("span",{class:"dim",text:"Not used in a service yet"}),
    a.main&&a.main!=="MultiTrack.als"?h("span",{class:"dim",title:"No MultiTrack.als: read from this set",text:"Read from “"+a.main+"”"}):"")}
  function diffs(X,K){const a=X.about||{},b=K.about||{},out=[];
+  if(a.projects&&!b.projects){const ma=a.map&&a.map.sections,mb=b.map&&b.map.sections;
+   if(a.map&&b.map&&a.map.bpm&&b.map.bpm)out.push(Math.abs(a.map.bpm-b.map.bpm)<0.6?["ok","Same tempo ("+fmtBpm(b.map.bpm)+")"]:["warn",fmtBpm(a.map.bpm)+" vs "+fmtBpm(b.map.bpm)+" BPM: another recording?"]);
+   if(ma&&mb&&ma.length&&mb.length){const nb=new Set(mb.map(x=>x[0].toLowerCase().replace(/[^a-z]/g,"")));const hit=ma.filter(x=>nb.has(x[0].toLowerCase().replace(/[^a-z]/g,""))).length;
+    out.push(hit*2>=ma.length?["ok",hit+" of "+ma.length+" sections have names the kept one has"]:["warn","Few section names in common: another recording?"])}
+   out.push(addSet.has(X.folder)?["ok","Joins the kept one as arrangements (its projects move into its Sets folder)"]:["dim","Not added: it goes to _Deleted Songs"]);
+   return h("div",{class:"cmpdiffs"},...out.map(([c,t])=>h("span",{class:"cmpdiff "+c,text:t})))}
   if((a.artist||"")!==(b.artist||"")||(a.version||"")!==(b.version||""))out.push(["warn","Another recording: "+([a.artist,a.version].filter(Boolean).join(" · ")||"?")+" vs "+([b.artist,b.version].filter(Boolean).join(" · ")||"?")]);
   if(a.key&&b.key&&a.key!==b.key)out.push(["warn","Key "+a.key+" vs "+b.key]);
   if(a.bpm&&b.bpm&&Math.abs(a.bpm-b.bpm)>0.01)out.push(["warn",fmtBpm(a.bpm)+" vs "+fmtBpm(b.bpm)+" BPM"]);
@@ -1005,27 +1021,32 @@ async function compareDialog(G){let C;try{C=await api("/api/library/compare?song
    return h("div",{class:"cmprow"+(kept?" kept":"")},
     h("div",{class:"cmprowhead",role:"button",tabindex:"0","aria-expanded":open?"true":"false",onclick:()=>{open?opened.delete(f):opened.add(f);draw()},onkeydown:e=>{if(e.key==="Enter"){open?opened.delete(f):opened.add(f);draw()}}},
      h("span",{class:"pcftog",text:open?"▾":"▸"}),
-     h("div",{style:"flex:1;min-width:0"},h("div",{style:"font-weight:600",text:"In "+fOf(f)}),
-      h("div",{class:"dim",style:"font-size:12px",text:"Bridgework files changed "+when(X.changed)+(kept?"":np?" · bringing "+plural(np,"item"):"")})),
-     !kept&&X.id!==S[keep].id&&G.same?h("button",{class:"btn small",title:"A different version (another artist or arrangement): keep both",onclick:e=>{e.stopPropagation();close();notCopies(keep,f)}},"Not the same song"):"",
-     h("button",{class:"btn small"+(kept?" keepon":""),"aria-pressed":kept?"true":"false",onclick:e=>{e.stopPropagation();if(!kept){keep=f;suggest();draw()}}},kept?"✓ Keep":"Keep")),
+     h("div",{style:"flex:1;min-width:0"},h("div",{style:"font-weight:600",text:(kept?"Lives in ":"In ")+fOf(f)}),
+      h("div",{class:"mono",style:"font-size:11px;color:var(--soft);word-break:break-all;margin:2px 0",title:"Where this copy is on the Drive",text:"Library/"+f}),
+      h("div",{class:"dim",style:"font-size:12px",text:loanLine(f)+"Bridgework files changed "+when(X.changed)+(kept?"":np?" · bringing "+plural(np,"item"):"")})),
+     h("button",{class:"btn small",title:"Open this copy's folder in Finder",onclick:e=>{e.stopPropagation();reveal({folder:f})}},"Show in Finder"),
+     !kept&&isProj(X)&&!isProj(S[keep])?h("button",{class:"btn small"+(addSet.has(f)?" keepon":""),"aria-pressed":addSet.has(f)?"true":"false",
+      title:"Its Live projects become arrangements of the song you keep (they move into its Sets folder, unchanged)",
+      onclick:e=>{e.stopPropagation();addSet.has(f)?addSet.delete(f):addSet.add(f);draw()}},addSet.has(f)?"✓ Add as arrangements":"Add as arrangements"):"",
+     !kept&&X.id!==S[keep].id&&(G.same||G.sets)?h("button",{class:"btn small",title:"A different version (another artist or arrangement): keep both",onclick:e=>{e.stopPropagation();close();notCopies(keep,f)}},"Not the same song"):"",
+     h("button",{class:"btn small"+(kept?" keepon":""),"aria-pressed":kept?"true":"false",onclick:e=>{e.stopPropagation();if(!kept){keep=f;suggest();resetSets();draw()}}},kept?"✓ Keep":"Keep")),
     about(X),kept?h("div",{class:"cmpdiffs"},h("span",{class:"cmpdiff dim",text:"The one you keep: the others are compared with it"})):diffs(X,S[keep]),mapOf(X),
     summary(X),open?itemsOf(f):"")}));
   // where the song is loaned: every Library folder; the ones the other copies were found in (and any it
   // was already loaned to) start highlighted
   const home=keep.includes("/")?keep.slice(0,keep.lastIndexOf("/")):"";
   if(loan===null){loan=new Set();order.forEach(f=>{const g=f.includes("/")?f.slice(0,f.lastIndexOf("/")):"";if(g)loan.add(g);((song(f)||{}).borrowed||[]).forEach(b=>loan.add(b))})}
-  const fs=foldTree().filter(x=>x.path!==home);
+  const fs=foldTree().filter(x=>x.path!==home&&(x.pco||!x.path.includes("/")));
   foot.replaceChildren(
    fs.length?h("div",{class:"optrow",style:"flex:1 1 100%;align-items:flex-start"},h("span",{class:"dim",style:"font-size:13px;padding-top:5px",text:"Loan it to"}),
     h("div",{class:"secchips",style:"flex:1"},...fs.map(x=>{const on=loan.has(x.path);
      return h("button",{class:"secchip loopchip"+(on?" on":""),"aria-pressed":on?"true":"false",title:on?"The song shows in "+x.name+" too. Click to leave it out.":"Click to loan it to "+x.name+" too.",
       onclick:()=>{on?loan.delete(x.path):loan.add(x.path);draw()}},x.name)}))):"",
-   h("div",{class:"dim",style:"flex:1 1 100%;font-size:12px",text:"The other copies go to _Deleted Songs (nothing is lost)."+(n?" "+plural(n,"item")+" will be brought into the one you keep; items with the same name are replaced, and what it had before is saved there too.":"")}),
+   h("div",{class:"dim",style:"flex:1 1 100%;font-size:12px",text:(addSet.size?plural(addSet.size,"folder")+" of Live projects "+(addSet.size>1?"become":"becomes")+" arrangements of the one you keep. ":"")+"The other copies go to _Deleted Songs (nothing is lost)."+(n?" "+plural(n,"item")+" will be brought into the one you keep; items with the same name are replaced, and what it had before is saved there too.":"")}),
    h("div",{class:"grow"}),h("button",{class:"btn",onclick:close},"Cancel"),
-   h("button",{class:"btn primary",onclick:()=>{const b={};others.forEach(f=>{if(picks[f]&&picks[f].size)b[f]=[...picks[f]]});close();keepOne(keep,others,b,[...loan].filter(p=>p!==home))}},
+   h("button",{class:"btn primary",onclick:()=>{const b={};others.forEach(f=>{if(picks[f]&&picks[f].size)b[f]=[...picks[f]]});close();keepOne(keep,others,b,[...loan].filter(p=>p!==home),[...addSet])}},
     "Keep the song in "+fOf(keep)))}
- suggest();
+ suggest();resetSets();
  const upd=Object.values(picks).some(p=>p.size);
  const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"cmp-h",style:"width:960px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto"},
   h("h2",{id:"cmp-h",text:"“"+((song(G.root)||{}).title||"This song")+"” is in the Library "+(G.all.length===2?"twice":G.all.length+" times")}),
@@ -1117,7 +1138,7 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
  if(selArr>=s.arrangements.length)selArr=0;const cur=s.arrangements[selArr];
  a.append(h("div",{},h("div",{class:"label",text:"Selected"}),h("h2",{style:"margin-top:4px",text:s.title}),
   h("div",{class:"dim",text:[s.artist,s.version].filter(Boolean).join(" · ")}),
-  h("div",{class:"dim mono",style:"font-size:13px;margin-top:2px",text:[s.made?"Custom song":"MultiTracks import",s.key,s.bpm?fmtBpm(s.bpm)+" BPM":"",s.files.stems+" stems"].filter(Boolean).join(" · ")}),
+  h("div",{class:"dim mono",style:"font-size:13px;margin-top:2px",text:[s.made?"Custom song":s.projects?"Live projects":"MultiTracks import",s.key,s.bpm?fmtBpm(s.bpm)+" BPM":"",s.projects?"":s.files.stems+" stems"].filter(Boolean).join(" · ")}),
   s.made?h("button",{class:"btn small",style:"margin-top:6px",onclick:e=>renameDialog(s,e.currentTarget)},"Rename"):""));
  a.append(h("div",{class:"box"},h("label",{for:"mvsel",style:"font-weight:600",text:"Folder"}),
   h("select",{id:"mvsel",class:"search",style:"width:100%",onchange:e=>moveTo([s.folder],e.target.value)},
@@ -1141,7 +1162,7 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
  s.arrangements.forEach((x,i)=>{const ro=x.locked;
   arrs.append(h("div",{class:"arr"+(ro?" ro":"")+(i===selArr?" on":""),role:"button",tabindex:"0","aria-pressed":i===selArr?"true":"false",onclick:()=>{selArr=i;render()},onkeydown:e=>{if(e.key==="Enter"){selArr=i;render()}}},
    h("div",{style:"flex:1;min-width:0"},h("div",{class:"nm"},h("span",{text:x.label,title:x.default?x.name:x.label}),ro?h("span",{class:"amber",title:"Read only",style:"display:inline-flex"},svg(ICON.lock,13)):""),
-    h("div",{class:"meta",text:(x.default?(s.made?"The whole song, as you made it":"The whole song, as downloaded"):x.sections+" section"+(x.sections===1?"":"s"))+" · "+(x.build?"built":"not built yet")+(ro?" · read only":"")})),
+    h("div",{class:"meta",text:(x.default?(s.made?"The whole song, as you made it":s.projects?"The song, as its Live projects play it":"The whole song, as downloaded"):x.set?"Plays its Live set as cut":x.sections+" section"+(x.sections===1?"":"s"))+" · "+(x.build?"built":"not built yet")+(ro?" · read only":"")})),
    x.default?"":h("button",{class:"lockb"+(ro?" on":""),"aria-pressed":ro?"true":"false",title:ro?"Allow editing "+x.label:"Make "+x.label+" read only","aria-label":ro?"Allow editing "+x.label:"Make "+x.label+" read only",
     onclick:e=>{e.stopPropagation();setLock(s,x,!ro)}},svg(ro?ICON.lock:ICON.unlock,16)),
    ro?h("button",{class:"btn small warn",title:"Make an editable copy",onclick:e=>{e.stopPropagation();duplicate(s,x)}},"Duplicate"):
@@ -1892,7 +1913,10 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  const now=s.bpm||ab,pct=now&&lib?(now-lib)/lib*100:0;
  c.append(h("div",{class:"igrid"},
   field("Arrangement",arrSel,h("span",{class:"note",text:(r.sequence&&r.sequence.length?r.sequence.length+" sections":"The whole song, as downloaded")+(s.arrangement?" · changed here, Planning Center has "+arrLabel(song,r.pc.arrangement):"")})),
-  field("Key",keySel,h("span",{class:"note",text:r.folder?(r.transpose?"Transposed "+(r.transpose>0?"+":"−")+Math.abs(r.transpose)+" from the library key ("+r.library_key+")":"Library key "+r.library_key)+(s.key?" · Planning Center has "+(pk||"no key"):""):""})),
+  field("Key",r.set_keys&&r.set_keys.length?h("span",{style:"display:flex;flex-direction:column;gap:6px"},keySel,
+    h("span",{class:"secchips",title:"This arrangement's Live projects come in these keys: picking one plays it as it is, with nothing transposed"},
+     ...r.set_keys.map(k=>{const on=(s.key||pk)===k;return h("button",{class:"secchip"+(on?" on":""),"aria-pressed":on?"true":"false",
+      onclick:()=>setSong(o=>{if(k===pk)delete o.key;else o.key=k})},k)}))):keySel,h("span",{class:"note",text:r.folder?(r.transpose?"Transposed "+(r.transpose>0?"+":"−")+Math.abs(r.transpose)+" from the library key ("+r.library_key+")":"Library key "+r.library_key)+(s.key?" · Planning Center has "+(pk||"no key"):""):""})),
   field("BPM",h("span",{class:"optrow"},bpmIn,r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01&&Math.abs((s.bpm||base)-r.bpm)>0.01?h("button",{class:"btn small",onclick:()=>setSong(o=>{o.bpm=r.bpm})},"Use Planning Center's "+fmtBpm(r.bpm)):""),
    h("span",{class:"note"+(Math.abs(pct)>8?" amber":""),text:now?(s.bpm?"":"The arrangement's tempo · ")+(pct>0?"+":"")+pct.toFixed(1)+"% from the MultiTracks "+fmtBpm(lib)+(Math.abs(pct)>8?" · may sound stretched":""):"MultiTracks tempo"+(r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01?" · Planning Center says "+fmtBpm(r.bpm):"")})),
   r.folder?field("Mix",h("select",{class:"in wide",onchange:e=>{const v=e.target.value;setSong(o=>{if(v==="@default")delete o.mix;else o.mix=v})}},

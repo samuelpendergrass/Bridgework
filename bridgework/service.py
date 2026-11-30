@@ -274,9 +274,10 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
                 notes.append(f"{prev.item.title} → {it.title}: the key-change pad needs room to come in before the "
                              f"count-in, so the space grew from {had:g} to {(need - prev.end) / BAR:g} bars.")
                 t = need
-        if it.sequence:
+        if it.sequence or song.set_path:
             from . import setaudio
-            song = setaudio.song_for(song, it.sequence)     # a set arrangement plays the set's own clips
+            # a set arrangement plays the set's own clips, from its project in the service's key if it has one
+            song = setaudio.song_for(song, it.sequence, it.key)
             si.route(song, routes or {})
         placements = arrange.place(song, it.sequence)[0] if it.sequence else si.straight_through(song)
         steps = transpose_steps(song.key, it.key)
