@@ -63,6 +63,7 @@ class SetAudio:
     sections: List[Tuple[str, float, float]]    # (label, start, end) from the song's start, on downbeats
     tracks: List[SetTrack]             # audio that plays (the Guide and Click included)
     pitch: int = 0                     # how far most of its audio is transposed (semitones)
+    reference: Optional[SetTrack] = None   # the recording he played along to (a muted "Song"/"MP3" track)
     missing: List[str] = field(default_factory=list)   # audio files that couldn't be found
     notes: List[str] = field(default_factory=list)
 
@@ -123,7 +124,12 @@ def _master(root):
 
 def _tempo(root) -> float:
     m = _master(root)
-    x = m.find(".//Tempo/Manual") if m is not None else None
+    t = m.find(".//Tempo") if m is not None else None
+    x = None
+    if t is not None:
+        x = t.find("Manual")
+        if x is None:                        # Live 8: the tempo is its automation's first event
+            x = t.find(".//FloatEvent")
     try:
         return float(x.get("Value")) if x is not None else 120.0
     except (TypeError, ValueError):
@@ -169,6 +175,7 @@ def read(path: Path, song_dir: Path = None, bar: float = None) -> SetAudio:
     set_bpm, bar = _tempo(root), bar or _bar(root)
     tracks: List[SetTrack] = []
     guide: Optional[SetTrack] = None
+    reference: Optional[SetTrack] = None
     missing: List[str] = []
     for t in root.find("LiveSet/Tracks"):
         if t.tag != "AudioTrack":
@@ -198,24 +205,38 @@ def read(path: Path, song_dir: Path = None, bar: float = None) -> SetAudio:
             guide = track
         track.on = on
         if REFERENCE.match(name):
-            continue                     # the recording he played along to: not a stem
+            if reference is None:
+                reference = track        # the recording he played along to: not a stem, the song's reference
+            continue
         tracks.append(track)
     if guide is None:
         raise ValueError(f"{path.name} has no Guide track")
     named = [c for c in guide.clips if c.name and c.name.lower() not in ("guide", guide.name.lower())
              and not re.match(r"english (fe)?male", c.name, re.I)]
-    if len(named) < 2:
-        raise ValueError(f"{path.name}'s Guide isn't cut into sections")
-    start = named[0].time
-    for tr in tracks:                    # clips parked before the song (or empty) aren't part of it
+    marks = sorted((_f(l, "Time"), (_v(l, "Name", "") or "").strip()) for l in root.iter("Locator"))
+    by_markers = len(named) < 2
+    if by_markers and len([n for _, n in marks if n]) < 2:
+        raise ValueError(f"{path.name}'s Guide isn't cut into sections and it has no section markers")
+    start = 0.0 if by_markers else named[0].time
+    for tr in tracks + ([reference] if reference else []):   # clips parked before the song (or empty) aren't part of it
         tr.clips = [c for c in tr.clips if c.end > start + 1e-6 and c.end - c.time > 1e-3]
     tracks = [tr for tr in tracks if tr.clips]
+    if reference is not None and not reference.clips:
+        reference = None
     ends = [c.end for tr in tracks for c in tr.clips if c.end > start]
     end = max(ends) if ends else named[-1].end
     # sections: each named clip one bar before its section's downbeat; a Count In clip is the count-in
     sections: List[Tuple[str, float, float]] = []
     body = [c for c in named if not _is_count_in(c.name)]
     q = lambda x: round(x * 64) / 64          # Live keeps clip edges with a little float noise
+    if by_markers:                            # a MultiTracks download as it came: its section markers, on downbeats
+        body = []
+        pts = [(t, n) for t, n in marks if n]
+        stops = [t for t, n in marks if not n and t > pts[-1][0]]
+        for k, (t, n) in enumerate(pts):
+            b = pts[k + 1][0] if k + 1 < len(pts) else (min(stops) if stops else end)
+            if not _is_count_in(n):
+                sections.append((n, q(t), q(b)))
     for k, c in enumerate(body):
         a = q(c.time + bar - start)
         b = q(body[k + 1].time + bar - start) if k + 1 < len(body) else max(a, q(end - start))
@@ -231,7 +252,7 @@ def read(path: Path, song_dir: Path = None, bar: float = None) -> SetAudio:
     per = [statistics.mode([c.pitch for c in tr.clips]) for tr in tracks if not re.search(r"click|guide", tr.name, re.I)]
     moved = [x for x in per if x]
     pitch = statistics.mode(moved) if moved and len(moved) * 3 >= len(per) else 0
-    sa = SetAudio(path, set_bpm, bpm, bar, start, end, sections, tracks, pitch, sorted(set(missing)))
+    sa = SetAudio(path, set_bpm, bpm, bar, start, end, sections, tracks, pitch, reference, sorted(set(missing)))
     if abs(bpm - set_bpm) > 1:
         sa.notes.append(f"This set is saved at {set_bpm:g} BPM, but its audio is {bpm:g} BPM. Using {bpm:g}.")
     if missing:
@@ -359,10 +380,22 @@ def song_for(song, sequence, key: str = None):
         r = (root + sa.pitch) % 12
         out.key = KEY_NAMES[r] + ("m" if song.key.rstrip().endswith("m") else "")
     stems = stems_of(sa, Path(song.folder), out.bpm)
+    out.set_reference = reference_of(sa, Path(song.folder), out.bpm)
     out.stems = stems
     out.length = sa.end - sa.start
     _SONGS[k] = out
     return out
+
+
+def reference_of(sa: SetAudio, folder: Path, bpm: float):
+    """The set's reference recording as a stem with its clips (None if it has none)."""
+    if sa.reference is None:
+        return None
+    one = SetAudio(sa.path, sa.set_bpm, sa.bpm, sa.bar, sa.start, sa.end, sa.sections, [sa.reference])
+    got = stems_of(one, folder, bpm)
+    if got:
+        got[0].on = False
+    return got[0] if got else None
 
 
 def stems_of(sa: SetAudio, folder: Path, bpm: float) -> list:

@@ -135,3 +135,13 @@ def test_set_arrangements_are_kept_when_saved():
     assert a["set"] == "Song (wit hits).als" and a["locked"] is True and a["sequence"][0]["set"] == "Song (wit hits).als"
     bad = clean_arrangements([{"name": "x", "set": "../../etc/x.als", "sequence": []}])[0]
     assert "set" not in bad
+
+
+def test_a_sets_reference_recording_comes_with_it(tmp_path):
+    p = _hits(tmp_path)
+    _wav(tmp_path / "Samples" / "song.mp3")
+    sa = setaudio.read(p, tmp_path)
+    assert sa.reference is not None and sa.reference.name == "Reference MP3"
+    ss = setaudio.song_for(_song(tmp_path), [{"name": "Intro", "set": p.name}])
+    assert ss.set_reference is not None and ss.set_reference.on is False
+    assert [r.dst_start for r in ss.set_reference.clips] == [0]

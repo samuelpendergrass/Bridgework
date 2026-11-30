@@ -89,3 +89,26 @@ def test_add_as_arrangements_moves_the_projects_into_the_kept_song(tmp_path):
     assert [a["name"] for a in arrs] == ["Young Adults", "Short"]
     assert arrs[0]["set"].startswith("Sets/Center/") and setsong.keys_of(keep, arrs[0]["set"]) == ["A", "C", "D"]
     assert libids.song_info(keep)["borrowed"]                    # Young Adults borrows it now
+
+
+def test_a_folder_of_downloads_named_for_it_is_one_song(tmp_path):
+    """Son Of Suffering holding its Passion and Homecoming downloads: one song, each recording an arrangement."""
+    f = tmp_path / "Library" / "Young Adults" / "Son Of Suffering"
+    for rec in ("Son of Suffering - Live from Passion 2022-Burn Bright-Db-67.50bpm", "Son of Suffering-Homecoming-Db-67.50bpm"):
+        d = f / rec
+        _wav(d / "MultiTracks" / "Guide.wav")
+        _wav(d / "MultiTracks" / "Bass.wav")
+        loc = "".join(f'<Locator><Time Value="{t}" /><Name Value="{n}" /></Locator>' for t, n in [(8, "Intro"), (40, "Verse 1"), (72, "Chorus")])
+        import gzip
+        xml = ('<Ableton><LiveSet><Tracks>'
+               + _track("Guide", [_clip(0, 104, 0, "Guide", "MultiTracks/Guide.wav")])
+               + _track("Bass", [_clip(0, 104, 0, file="MultiTracks/Bass.wav")])
+               + f'</Tracks><MasterTrack><DeviceChain><Mixer><Tempo><Manual Value="67.5" /></Tempo></Mixer></DeviceChain></MasterTrack>'
+               f'<Locators><Locators>{loc}</Locators></Locators></LiveSet></Ableton>')
+        (d / "MultiTrack.als").write_bytes(gzip.compress(xml.encode()))
+    assert setsong.is_set_song(f) and si.is_song(f)
+    ls = setsong.layouts(f)
+    assert sorted(g["variant"] for g in ls) == ["Burn Bright", "Homecoming"]
+    assert [k for g in ls for _, k in g["sets"]] == ["Db", "Db"]
+    song = si.read_multitracks(f)
+    assert song.key == "Db" and [x.name for x in song.sections][:4] == ["Count In", "Intro", "Verse 1", "Chorus"]

@@ -194,6 +194,7 @@ class Song:
     cue_slots: Dict[str, Tuple[float, float]] = field(default_factory=dict)   # cue_key -> where in the Guide file
                          # (beats, past the song's end) a cue from Config/Guide plays: made.use_cue_guide
     set_path: str = ""   # the set whose own clips this song plays (a set arrangement: setaudio.song_for)
+    set_reference: Optional["Stem"] = None   # that set's reference recording (a muted "Song"/"MP3" track), its clips
 
 
 def signature_parts(value: int) -> Tuple[int, int]:
@@ -1310,6 +1311,19 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         parts.append(audio_track(s))
 
     ref = None if song.set_path else reference_stem(song)      # a set arrangement plays its own audio only
+    if song.set_reference is not None:          # the set's own reference recording, as it plays there; built switched off
+        rs = song.set_reference
+        body = ids.renumber(_skeleton("audio_track.xml"))
+        body = _set_track_id(body, ids.track())
+        body = _set_name(body, "Reference")
+        body = _into_group(body, group_id)
+        body = _set_sends(body, None)
+        body = set_color(body, (colors or COLORS_DEFAULT).get("reference", COLORS_DEFAULT["reference"]))
+        clips = []
+        for r in regions_for(rs, placements, song.numerator):
+            clips.append(_audio_clip(rs, song, clip_id, r))
+            clip_id += 1
+        parts.append(set_mixer(clips_like_track(_insert_arranger_clips(body, "\n".join(clips))), on=False))
     if ref is not None:
         stem, rel, off, ref_name, ref_aux, ref_warp = ref
         body = ids.renumber(_skeleton("audio_track.xml"))
@@ -1342,9 +1356,10 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         parts.append(clips_like_track(_insert_arranger_clips(body, "\n".join(clips)), clip_col) if clips else body)
 
     lyrics_template = next((n for n in bodies if "lyric" in n.lower()), None)
+    built_ref = song.set_reference is not None or ref is not None
     for n in bodies:
-        if n != "Sections" and n != lyrics_template:
-            parts.append(template_track(n))
+        if n != "Sections" and n != lyrics_template and not (built_ref and n.strip().lower() == "reference"):
+            parts.append(template_track(n))           # (the template's empty Reference: one was built above)
     if lyrics_template:
         for version in ("1 Line", "2 Line"):
             body = template_track(lyrics_template, f"Lyrics {version} +LYRICS", clear=True)
