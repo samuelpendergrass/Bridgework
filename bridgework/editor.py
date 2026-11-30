@@ -1245,11 +1245,11 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .smap{position:relative;flex:1;min-width:320px;max-width:900px;height:40px;background:var(--bg);border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .smap .sm{position:absolute;top:9px;height:20px;border:2px solid var(--bg);border-radius:7px;background:#2a2e35;background-clip:padding-box;cursor:pointer;overflow:hidden;white-space:nowrap;font-size:9px;line-height:16px;padding-left:5px;color:var(--dim)}
 .smap .sm.other{background:repeating-linear-gradient(135deg,#2a2e35 0 4px,#23262c 4px 8px)}.smap .sm:hover{box-shadow:inset 0 0 0 1px var(--text);z-index:1}
-.smap button.sm.on{top:2px;bottom:2px;height:auto;padding:0 6px;border-radius:7px;border:1px solid rgba(255,255,255,.22);background-clip:border-box;color:#fff;font:inherit;font-size:11px;line-height:1.15;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;z-index:1}
+.smap button.sm.on{top:2px;bottom:2px;height:auto;padding:0 6px;border-radius:7px;border:0;background-clip:border-box;color:#fff;font:inherit;font-size:11px;line-height:1.15;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;z-index:1}
 .smap button.sm.on .mono{font-size:9px;opacity:.85}.smap button.sm.on b{font-weight:600}.smap button.sm.on:hover{filter:brightness(1.15);outline:0}.smap .sm.on.here,.smap .sm.on.here:hover{box-shadow:inset 0 0 0 2px #fff}
 .smap .smext{position:absolute;top:0;bottom:0;pointer-events:none}.songbar .sbext{position:absolute;top:0;bottom:0;pointer-events:none}.slidebar .ext{position:absolute;top:0;bottom:0;pointer-events:none}
 .smap .smh{position:absolute;top:0;bottom:0;width:12px;margin-left:-6px;cursor:ew-resize;z-index:2}.smap .smh::after{content:"";position:absolute;left:4px;top:3px;bottom:3px;width:4px;border-radius:2px;background:var(--text)}.smap .smh:hover::after{background:var(--accent)}
-.smap .smtap{position:absolute;bottom:0;height:3px;background:var(--text);pointer-events:none;z-index:2}
+.smap .smtap{position:absolute;bottom:5px;height:2px;margin-left:7px;border-radius:1px;background:rgba(255,255,255,.7);pointer-events:none;z-index:2}
 .slidebar .sname{position:absolute;bottom:2px;margin-left:3px;font:600 9px -apple-system,sans-serif;color:var(--dim);pointer-events:none;white-space:nowrap}
 .rows .r .send{display:none;flex:none;width:96px;margin-left:4px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;font-size:11px;padding:2px}.rows .r.out .send{display:inline-block}
 .lenbox{display:inline-flex;align-items:center;gap:5px;margin-right:12px}.lenbox .nb{padding:1px 0;width:24px}.lenbox b{font-size:12px;font-variant-numeric:tabular-nums}
@@ -2166,7 +2166,7 @@ function songMap(b){const L=S.length||1,map=$("div",{class:"smap"});
     for(let j=Math.max(0,k+1);j<=i;j++)S.text.mapping[S.sections[j].index]=b.name}else S.text.mapping[s.index]=mine?null:b.name},b.name)};
   map.append(seg)});
  if(occ0){
-  map.append($("div",{class:"smtap",style:`left:${100*occ0.start/L}%;width:${100*(secEnd(b)-occ0.start)/L}%`,title:"Tapped here"}));
+  map.append($("div",{class:"smtap",style:`left:${100*occ0.start/L}%;width:calc(${100*(secEnd(b)-occ0.start)/L}% - 14px)`,title:"Tapped here"}));
   // drag the end of the stretch across the parts after it: the slides carry on into them
   const n=S.numerator||4,base=baseEnd(b),ends=[...new Set(S.sections.map(x=>x.end))].filter(e=>e>=occ0.start+n);
   const ov=$("div",{class:"smext",style:`left:${100*base/L}%;width:${100*Math.max(0,extendOf(b))/L}%;${stripes(secColor(b.name))}`});
@@ -2174,7 +2174,7 @@ function songMap(b){const L=S.length||1,map=$("div",{class:"smap"});
   h.onmousedown=ev=>{ev.preventDefault();ev.stopPropagation();const r=map.getBoundingClientRect();dragging=b.name;
    const move=m=>{const x=L*(m.clientX-r.left)/r.width;const e=ends.reduce((p,c)=>Math.abs(c-x)<Math.abs(p-x)?c:p,ends[0]);
     S.text.timing=S.text.timing||{};const ex=S.text.timing.extend=S.text.timing.extend||{};if(e-base)ex[b.name]=e-base;else delete ex[b.name];
-    h.style.left=100*e/L+"%";ov.style.width=100*Math.max(0,e-base)/L+"%";map.querySelector(".smtap").style.width=100*(e-occ0.start)/L+"%";refreshTaps()};
+    h.style.left=100*e/L+"%";ov.style.width=100*Math.max(0,e-base)/L+"%";map.querySelector(".smtap").style.width=`calc(${100*(e-occ0.start)/L}% - 14px)`;refreshTaps()};
    const up=()=>{document.removeEventListener("mousemove",move);document.removeEventListener("mouseup",up);dragging=null;storeTaps();mark();draw()};
    document.addEventListener("mousemove",move);document.addEventListener("mouseup",up)};
   map.append(ov,h)}
