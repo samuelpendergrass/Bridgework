@@ -1243,10 +1243,10 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .slidebar .endh:hover::after{opacity:1;background:var(--accent)}.slidebar .endlbl{position:absolute;right:12px;bottom:2px;font:600 10px ui-monospace,Menlo,monospace;color:var(--dim);white-space:nowrap}
 .slidebar .smk.out{opacity:.35}.rows .r.out textarea{opacity:.45}.rows .r.out .t{text-decoration:line-through}.tile.out{opacity:.35}
 .smap{position:relative;flex:1;min-width:320px;max-width:900px;height:40px;background:var(--bg);border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.smap .sm{position:absolute;top:10px;height:18px;border-right:1px solid var(--panel);background:#2a2e35;cursor:pointer;overflow:hidden;white-space:nowrap;font-size:9px;line-height:18px;padding-left:3px;color:var(--dim)}
-.smap .sm.other{background:repeating-linear-gradient(135deg,#2a2e35 0 4px,#23262c 4px 8px)}.smap .sm:hover{outline:1px solid var(--text);outline-offset:-1px;z-index:1}
-.smap button.sm.on{top:2px;bottom:2px;height:auto;padding:0 5px;border-radius:5px;border:1px solid rgba(255,255,255,.22);color:#fff;font:inherit;font-size:11px;line-height:1.15;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;z-index:1}
-.smap button.sm.on .mono{font-size:9px;opacity:.85}.smap button.sm.on b{font-weight:600}.smap button.sm.on:hover{filter:brightness(1.15);outline:0}.smap .sm.on.here{box-shadow:inset 0 0 0 2px #fff}
+.smap .sm{position:absolute;top:9px;height:20px;border:2px solid var(--bg);border-radius:7px;background:#2a2e35;background-clip:padding-box;cursor:pointer;overflow:hidden;white-space:nowrap;font-size:9px;line-height:16px;padding-left:5px;color:var(--dim)}
+.smap .sm.other{background:repeating-linear-gradient(135deg,#2a2e35 0 4px,#23262c 4px 8px)}.smap .sm:hover{box-shadow:inset 0 0 0 1px var(--text);z-index:1}
+.smap button.sm.on{top:2px;bottom:2px;height:auto;padding:0 6px;border-radius:7px;border:1px solid rgba(255,255,255,.22);background-clip:border-box;color:#fff;font:inherit;font-size:11px;line-height:1.15;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;z-index:1}
+.smap button.sm.on .mono{font-size:9px;opacity:.85}.smap button.sm.on b{font-weight:600}.smap button.sm.on:hover{filter:brightness(1.15);outline:0}.smap .sm.on.here,.smap .sm.on.here:hover{box-shadow:inset 0 0 0 2px #fff}
 .smap .smext{position:absolute;top:0;bottom:0;pointer-events:none}.songbar .sbext{position:absolute;top:0;bottom:0;pointer-events:none}.slidebar .ext{position:absolute;top:0;bottom:0;pointer-events:none}
 .smap .smh{position:absolute;top:0;bottom:0;width:12px;margin-left:-6px;cursor:ew-resize;z-index:2}.smap .smh::after{content:"";position:absolute;left:4px;top:3px;bottom:3px;width:4px;border-radius:2px;background:var(--text)}.smap .smh:hover::after{background:var(--accent)}
 .smap .smtap{position:absolute;bottom:0;height:3px;background:var(--text);pointer-events:none;z-index:2}
