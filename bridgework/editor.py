@@ -1248,8 +1248,8 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .smap button.sm.on{top:2px;bottom:2px;height:auto;padding:0 6px;border-radius:7px;border:0;background-clip:border-box;color:#fff;font:inherit;font-size:11px;line-height:1.15;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;z-index:1}
 .smap button.sm.on .mono{font-size:9px;opacity:.85}.smap button.sm.on b{font-weight:600}.smap button.sm.on:hover{filter:brightness(1.15);outline:0}.smap .sm.on.here,.smap .sm.on.here:hover{box-shadow:inset 0 0 0 2px #fff}
 .smap .smext{position:absolute;top:0;bottom:0;pointer-events:none}.songbar .sbext{position:absolute;top:0;bottom:0;pointer-events:none}.slidebar .ext{position:absolute;top:0;bottom:0;pointer-events:none}
-.smap .smh{position:absolute;top:0;bottom:0;width:12px;margin-left:-6px;cursor:ew-resize;z-index:2}.smap .smh::after{content:"";position:absolute;left:4px;top:3px;bottom:3px;width:4px;border-radius:2px;background:var(--text)}.smap .smh:hover::after{background:var(--accent)}
-.smap .smtap{position:absolute;bottom:5px;height:2px;margin-left:7px;border-radius:1px;background:rgba(255,255,255,.7);pointer-events:none;z-index:2}
+.smap .smh{position:absolute;top:0;bottom:0;width:12px;margin-left:-6px;cursor:ew-resize;z-index:2}.smap .smh::after{content:"";position:absolute;left:5px;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--text);opacity:0;transition:opacity .12s}.smap:hover .smh::after{opacity:.75}.smap .smh:hover::after{background:var(--accent)}
+
 .slidebar .sname{position:absolute;bottom:2px;margin-left:3px;font:600 9px -apple-system,sans-serif;color:var(--dim);pointer-events:none;white-space:nowrap}
 .rows .r .send{display:none;flex:none;width:96px;margin-left:4px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;font-size:11px;padding:2px}.rows .r.out .send{display:inline-block}
 .lenbox{display:inline-flex;align-items:center;gap:5px;margin-right:12px}.lenbox .nb{padding:1px 0;width:24px}.lenbox b{font-size:12px;font-variant-numeric:tabular-nums}
@@ -2160,13 +2160,12 @@ function songMap(b){const L=S.length||1,map=$("div",{class:"smap"});
    here?(open?`plays “${open}”: click to play the Original here`:"plays the Original: click to take these lyrics off"):`plays ${v?"“"+v+"”":"the Original"}: click to play ${open?"“"+open+"”":"the Original"} here`;
   const seg=$(mine?"button":"div",{class:"sm"+(mine?" on":"")+(here?" here":"")+(cur&&!mine?" other":""),style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;`+(mine?`background:${altColor(b,v)}`:""),
    title:`${s.name} · bar ${barOf(s)} · ${tip} · shift-click: every part from the last linked one · to carry the slides on into the next parts, drag the white handle`},
-   ...(mine?[$("span",{class:"mono",text:"bar "+barOf(s)}),$("b",{text:hasAlt?(v||"Original"):s.name})]:[$("span",{text:s.name})]));
+   ...(mine?[$("span",{class:"mono",text:"bar "+barOf(s)+(occ0&&s===occ0?" · tapped":"")}),$("b",{text:hasAlt?(v||"Original"):s.name})]:[$("span",{text:s.name})]));
   seg.onclick=ev=>{if(mine&&hasAlt&&!(here&&!open)){histPush();const AT=altAt();if(here||!open)delete AT[s.index];else AT[s.index]=open;mark();keepSection(b.name,draw);return}
    relink(()=>{if(ev.shiftKey&&!mine){let k=i-1;while(k>=0&&S.text.mapping[S.sections[k].index]!==b.name)k--;
     for(let j=Math.max(0,k+1);j<=i;j++)S.text.mapping[S.sections[j].index]=b.name}else S.text.mapping[s.index]=mine?null:b.name},b.name)};
   map.append(seg)});
  if(occ0){
-  map.append($("div",{class:"smtap",style:`left:${100*occ0.start/L}%;width:calc(${100*(secEnd(b)-occ0.start)/L}% - 14px)`,title:"Tapped here"}));
   // drag the end of the stretch across the parts after it: the slides carry on into them
   const n=S.numerator||4,base=baseEnd(b),ends=[...new Set(S.sections.map(x=>x.end))].filter(e=>e>=occ0.start+n);
   const ov=$("div",{class:"smext",style:`left:${100*base/L}%;width:${100*Math.max(0,extendOf(b))/L}%;${stripes(secColor(b.name))}`});
@@ -2174,7 +2173,7 @@ function songMap(b){const L=S.length||1,map=$("div",{class:"smap"});
   h.onmousedown=ev=>{ev.preventDefault();ev.stopPropagation();const r=map.getBoundingClientRect();dragging=b.name;
    const move=m=>{const x=L*(m.clientX-r.left)/r.width;const e=ends.reduce((p,c)=>Math.abs(c-x)<Math.abs(p-x)?c:p,ends[0]);
     S.text.timing=S.text.timing||{};const ex=S.text.timing.extend=S.text.timing.extend||{};if(e-base)ex[b.name]=e-base;else delete ex[b.name];
-    h.style.left=100*e/L+"%";ov.style.width=100*Math.max(0,e-base)/L+"%";map.querySelector(".smtap").style.width=`calc(${100*(e-occ0.start)/L}% - 14px)`;refreshTaps()};
+    h.style.left=100*e/L+"%";ov.style.width=100*Math.max(0,e-base)/L+"%";refreshTaps()};
    const up=()=>{document.removeEventListener("mousemove",move);document.removeEventListener("mouseup",up);dragging=null;storeTaps();mark();draw()};
    document.addEventListener("mousemove",move);document.addEventListener("mouseup",up)};
   map.append(ov,h)}
