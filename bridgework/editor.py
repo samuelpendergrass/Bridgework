@@ -1137,7 +1137,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .shead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .altstrip{display:flex;flex-direction:column;gap:8px;margin:-2px 0 12px}.altstrip>.mixchips{flex:none}button.mixchip.altchip{color:#fff}
 .pair.wide{grid-template-columns:minmax(0,1fr) minmax(400px,56%)}
-.altbtns{display:flex;gap:6px;margin-left:auto}
+.altbtns{display:flex;gap:6px}.altbtns .sbtn{height:30px;padding:0 12px;font-size:12.5px}.althint{margin-left:12px}
 .altrows{display:flex;flex-direction:column;gap:6px}.alttag{font-size:11px;padding:2px 8px;border-radius:10px;background:#262a33;color:var(--dim);white-space:nowrap}.alttag:empty{display:none}
 .alttag.ch{background:#3a2c14;color:#ffd59a}.altrow.changed{border-color:#7a5a20}
 .altrow{display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
@@ -1549,7 +1549,8 @@ function altStrip(b){const L=alts(b),cur=altTab[b.name]||null;if(!L.length)retur
    onclick:()=>{if(!on)keepSection(b.name,()=>{altTab[b.name]=v||null;draw()})}},label+(n?" · "+n+"×":""))};
  return $("div",{class:"altstrip"},
   $("div",{class:"mixchips"},$("span",{class:"lbl",text:"Lyrics"}),chip("","Original"),...L.map(a=>chip(a.name,a.name)),altAdd(b,true),
-   $("span",{class:"lbl",text:"Click a time through in the song strip below to give it "+(cur?"“"+cur+"”":"the Original")+". An arrangement can still pick another version for a part."})))}
+   cur?$("span",{class:"mixsep"}):"",cur?altButtons(b):"",
+   $("span",{class:"lbl althint",title:"An arrangement can still pick another version for a part.",text:"Click a time through in the song strip below to give it "+(cur?"“"+cur+"”":"the Original")+"."})))}
 const curAlt=b=>{const a=alts(b).find(x=>x.name===altTab[b.name]);if(!a)altTab[b.name]=null;return a||null};
 // the alternate's slides as they'll show (2 Line pairs its lines, as the export does). On 1 Line each tile
 // lights up with the original slide it takes its timing from.
@@ -2142,7 +2143,7 @@ function linkRow(b){const linked=S.sections.filter(s=>S.text.mapping[s.index]===
   extendOf(b)?$("span",{class:"lbl",text:`(${extendOf(b)>0?"+":"−"}${Math.abs(extendOf(b))/n} ${extendOf(b)>0?"past":"before the end of"} ${occ0.name})`}):"",
   extendOf(b)?$("button",{class:"mini",title:"Back to the song section's own length",onclick:()=>{delete S.text.timing.extend[b.name];storeTaps();mark();draw()}},"✕"):""):"";
  return $("div",{class:"links"},len,$("span",{class:"lbl",text:"Plays at"}),songMap(b),
-  $("span",{class:"lbl",text:linked.length?`${linked.length}×`:"nowhere yet"}),altTab[b.name]?altButtons(b):"")}
+  $("span",{class:"lbl",text:linked.length?`${linked.length}×`:"nowhere yet"}))}
 // the whole song in a strip: click a part to play these lyrics there (or not); shift-click
 // links every part from the last one linked before it
 // with alternates, each time through is coloured by the version it plays; clicking one gives it the version open
