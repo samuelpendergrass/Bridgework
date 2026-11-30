@@ -215,9 +215,10 @@ def read(path: Path, song_dir: Path = None, bar: float = None) -> SetAudio:
     # sections: each named clip one bar before its section's downbeat; a Count In clip is the count-in
     sections: List[Tuple[str, float, float]] = []
     body = [c for c in named if not _is_count_in(c.name)]
+    q = lambda x: round(x * 64) / 64          # Live keeps clip edges with a little float noise
     for k, c in enumerate(body):
-        a = c.time + bar - start
-        b = (body[k + 1].time + bar - start) if k + 1 < len(body) else max(a, c.end - start)
+        a = q(c.time + bar - start)
+        b = q(body[k + 1].time + bar - start) if k + 1 < len(body) else max(a, q(end - start))
         sections.append((c.name, a, b))
     if sections and sections[0][1] > 0:
         sections.insert(0, ("Count In", 0.0, sections[0][1]))
