@@ -19,10 +19,10 @@ from .arrange import normalize
 from .lyric_text import Block, LyricText, merge_identical, save, load, default_slides
 from .propresenter import read_presentation
 
-MIN_MATCH = 0.85          # share of cues that must land in a section of the same name
+MIN_MATCH = 0.75          # share of cues that must land in a section of the same name (the rest is left to tap)
 SAME = 0.05               # beats: offsets closer than this are the same tap
 MARKER = "existing-set.json"
-VERSION = 3                # bump to look again at songs checked by an older version (3: set arrangements)
+VERSION = 4                # bump to look again at songs checked by an older version (4: every set, partial lyrics)
 
 
 class NotComplete(Exception):
@@ -52,11 +52,20 @@ def _blocks(pres) -> Tuple[List[Block], Dict[str, Tuple[str, List[int]]]]:
 
 
 def text_from_version(song: si.Song, v: "song_lyrics.Version", pres, source: str) -> LyricText:
-    """The editor's lyric text and timing for a cue track that matches its presentation."""
+    """The editor's lyric text and timing for a cue track that matches its presentation (what doesn't line
+    up is left to tap: `text_and_left`)."""
+    return text_and_left(song, v, pres, source)[0]
+
+
+def text_and_left(song: si.Song, v: "song_lyrics.Version", pres, source: str) -> Tuple[LyricText, List[str]]:
+    """The lyric text (every lyric section of the .pro) and the timing of each lyric section whose cues
+    line up with the song; the rest is listed, to tap in the Lyrics tab. NotComplete only when nothing
+    lines up at all."""
     secs = si.source_sections(song)
     blocks, where = _blocks(pres)
     by_name = {b.name: b for b in blocks}
     cues = sorted(v.cues, key=lambda c: secs[c.section][1] + c.offset)
+    left: List[str] = []
 
     starts = [x[1] for x in secs]
 
@@ -65,6 +74,7 @@ def text_from_version(song: si.Song, v: "song_lyrics.Version", pres, source: str
 
     # runs of one group's slides in order, each with the beats it's tapped at
     runs: List[dict] = []
+    empty = 0
     for c in cues:
         t = secs[c.section][1] + c.offset
         if c.group_uuid not in where:                       # a blank
@@ -73,18 +83,22 @@ def text_from_version(song: si.Song, v: "song_lyrics.Version", pres, source: str
         name, keep = where[c.group_uuid]
         pos = keep.index(c.slide) if c.slide in keep else None
         if pos is None:
-            raise NotComplete("a cue lands on an empty slide")
+            empty += 1                                      # a cue on an empty slide: left out
+            continue
         last = runs[-1] if runs else None
         if last and not last.get("blank") and last["block"] == name and pos > last["pos"][-1]:
             last["pos"].append(pos)
             last["t"].append(t)
         else:
             runs.append({"block": name, "pos": [pos], "t": [t]})
+    if empty:
+        left.append(f"{empty} cue(s) land on an empty slide")
     runs = [r for r in runs if not r.get("blank")]
     if not runs:
         raise NotComplete("no lyric cues")
 
     all_t = [t for r in runs for t in r["t"]]
+    placed = []
     for r in runs:
         first, base = r["t"][0], song_lyrics._base(r["block"])
         i = containing(first)
@@ -98,19 +112,27 @@ def text_from_version(song: si.Song, v: "song_lyrics.Version", pres, source: str
             i += 1
         j = max(i, containing(r["t"][-1]))
         if j > i + 1:
-            raise NotComplete(f"{r['block']} runs over more than two song sections")
+            left.append(f"{r['block']} at {secs[i][0]}: runs over more than two song sections")
+            continue
         r["start"], r["end"] = i, j
+        placed.append(r)
+    runs = placed
 
     mapping: Dict[str, Optional[str]] = {str(i): None for i, (n, _, _) in enumerate(secs) if not si.is_count_in(n)}
+    kept = []
     for r in runs:
-        for i in range(r["start"], r["end"] + 1):
-            if mapping.get(str(i)) not in (None, r["block"]):
-                raise NotComplete("a section has two different lyric sections in it")
+        span = range(r["start"], r["end"] + 1)
+        if any(mapping.get(str(i)) not in (None, r["block"]) for i in span):
+            left.append(f"{r['block']} at {secs[r['start']][0]}: that section already has {mapping[str(r['start'])] or 'other lyrics'}")
+            continue
+        for i in span:
             mapping[str(i)] = r["block"]
+        kept.append(r)
+    runs = kept
 
     timing: Dict[str, dict] = {"blocks": {}}
-    default: Dict[str, List[Optional[float]]] = {}
     per_section: Dict[str, List[Optional[float]]] = {}
+    uses: Dict[str, List[Tuple[str, List[Optional[float]]]]] = {}
     seen_in: Dict[Tuple[str, int], int] = {}
     for r in runs:
         b = by_name[r["block"]]
@@ -122,57 +144,68 @@ def text_from_version(song: si.Song, v: "song_lyrics.Version", pres, source: str
         key = (r["block"], r["start"])
         seen_in[key] = seen_in.get(key, 0) + 1
         if seen_in[key] > 1:
-            raise NotComplete("a lyric section is sung twice inside one song section")
-        complete = all(x is not None for x in offs)
-        if r["block"] not in default:
-            if not complete:
-                # the first use is partial: leave it as an override, wait for a full one
-                per_section[str(r["start"])] = offs
-                default.setdefault("~" + r["block"], offs)
-                continue
-            default[r["block"]] = offs
-            timing["blocks"][r["block"]] = {"offsets": offs, "section": str(r["start"])}
-        elif not (complete and all(abs(a - c) <= SAME for a, c in zip(offs, default[r["block"]]))):
-            per_section[str(r["start"])] = offs
-    for r in runs:
-        if r["block"] not in default:
-            raise NotComplete(f"{r['block']} is never played in full")
+            left.append(f"{r['block']} is sung twice in {secs[r['start']][0]}: only the first is kept")
+            continue
+        uses.setdefault(r["block"], []).append((str(r["start"]), offs))
+    for name, us in uses.items():
+        # the lyric section's timing: its first full time through, else the one with the most taps
+        full = [u for u in us if all(x is not None for x in u[1])]
+        sec, offs = full[0] if full else max(us, key=lambda u: sum(x is not None for x in u[1]))
+        if not full:
+            left.append(f"{name}: some lines never cued, to tap")
+        timing["blocks"][name] = {"offsets": offs, "section": sec}
+        for s2, o2 in us:
+            if s2 != sec and not (len(o2) == len(offs) and all(
+                    a is not None and c is not None and abs(a - c) <= SAME for a, c in zip(o2, offs))):
+                per_section[s2] = o2
+    for b in blocks:
+        if b.name not in uses:
+            left.append(f"{b.name}: no cues, to tap")
+    if not uses:
+        raise NotComplete("no lyric section lines up with the song")
+    left = list(dict.fromkeys(left))                     # each problem once
     if per_section:
         timing["slides"] = per_section
     text = LyricText(source, blocks, mapping, True, timing)
     merge_identical(text)
-    return text
+    return text, left
 
 
 def _signature(folder: Path) -> list:
     out = []
-    from . import setsong
-    extra = [Path(folder) / r for r in setsong.projects(folder, "" if setsong.is_set_song(folder) else setsong.SETS)] \
-        if (Path(folder) / setsong.SETS).is_dir() or setsong.is_set_song(folder) else []
-    for p in sorted(Path(folder).glob("*")) + extra:
+    folder = Path(folder)
+    paths = [folder / r for r in song_lyrics.song_sets(folder)] + song_lyrics.pro_files(folder)
+    for p in sorted(set(paths)):
         if p.suffix.lower() in (".als", ".pro"):
             try:
                 st = p.stat()
-                out.append([p.name, st.st_size, int(st.st_mtime)])
+                out.append([p.relative_to(folder).as_posix(), st.st_size, int(st.st_mtime)])
             except OSError:
                 pass
-    return out
+    from . import scan
+    ign = scan.ignored(folder)
+    return out + ([["ignored", len(ign), " ".join(sorted(ign))]] if ign else [])     # look again when that changes
 
 
 def find(song: si.Song) -> Tuple[LyricText, str]:
-    """The lyrics for a song folder that holds a matching .pro and cue track, or NotComplete."""
+    """The lyrics for a song whose sets hold a cue track that matches one of its .pro files (anywhere in
+    the song: beside a nested download or in a project too), or NotComplete. What doesn't line up is left
+    to tap (`find_with_left`)."""
+    return find_with_left(song)[:2]
+
+
+def find_with_left(song: si.Song) -> Tuple[LyricText, str, List[str]]:
     folder = Path(song.folder)
-    pros = sorted(folder.glob("*.pro"))
-    if not pros:
+    if not song_lyrics.pro_files(folder):
         raise NotComplete("no .pro file")
-    versions = [v for v in song_lyrics.import_from_sets(song)
-                if v.score >= MIN_MATCH and v.name in ("1 Line", "Lyrics")]
+    versions = [v for v in song_lyrics.import_from_sets(song) if v.score >= MIN_MATCH]
     if not versions:
         raise NotComplete("no cue track matches a .pro file")
-    v = max(versions, key=lambda x: (x.score, len(x.cues)))
+    # 1 Line (or a single "Lyrics" track) first: its slides are the editor's; a 2 Line track still works
+    v = max(versions, key=lambda x: (x.name != "2 Line", x.score, len(x.cues)))
     pres = read_presentation(folder / v.pro)
-    source = v.source
-    return text_from_version(song, v, pres, source), v.pro
+    text, left = text_and_left(song, v, pres, v.source)
+    return text, v.pro, left
 
 
 def try_import(folder: Path) -> str:
@@ -197,9 +230,9 @@ def try_import(folder: Path) -> str:
         if old and old.blocks:
             result, why = "skipped", "already has lyrics"
         else:
-            text, pro = find(song)
+            text, pro, left = find_with_left(song)
             save(song, text)
-            result, why = "imported", pro
+            result, why = "imported", pro + (f"; left to tap: {'; '.join(left)}" if left else "")
     except NotComplete as e:
         why = str(e)
     except (OSError, ValueError, KeyError, IndexError, EOFError) as e:

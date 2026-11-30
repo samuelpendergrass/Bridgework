@@ -549,6 +549,7 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
                           si.reference_end_beats(Path(song.folder), song.bpm) or 0), "sections": secs, "stems": stems, "auxes": si.AUXES,
             "settings": settings, "folder": Path(song.folder).name, "set_names": _set_names(song, write),
             "made": made_spec, "sections_edited": bool(settings.get("sections")),
+            "origin": list(__import__("bridgework.scan", fromlist=["origin"]).origin(song.folder, song)),
             "lyric_rules": lt.load_rules(config_for(Path(song.folder))),
             "lyric_snap": lt.load_snap(config_for(Path(song.folder))),
             "template": template.name if template.exists() else None,
@@ -1617,9 +1618,9 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
  if(!emb)m.append(tabs);
  m.append(songStrip())}
 // the same facts about the song at the top of every tab
-function songStrip(){const n=S.numerator||4,chip=(k,v)=>$("div",{class:"chipinfo"},$("span",{text:k}),$("b",{text:v}));
+function songStrip(){const n=S.numerator||4,chip=(k,v,t)=>$("div",t?{class:"chipinfo",title:t}:{class:"chipinfo"},$("span",{text:k}),$("b",{text:v}));
  const bars=S.made?S.made.sections.reduce((t,x)=>t+x.bars,0):Math.round(S.length/n);
- return $("div",{class:"chips songstrip"},chip("Origin",S.made?"Custom song":"MultiTracks import"),chip("Key",S.key||"?"),chip("BPM",String(S.bpm)),chip("Meter",S.meter||n+"/4"),chip("Bars",String(bars)),
+ return $("div",{class:"chips songstrip"},chip("Origin",(S.origin&&S.origin[0])||(S.made?"Custom song":"MultiTracks"),S.origin&&S.origin[1]),chip("Key",S.key||"?"),chip("BPM",String(S.bpm)),chip("Meter",S.meter||n+"/4"),chip("Bars",String(bars)),
 )}
 // the ⋯ menu at the end of the banner: things that apply to the whole song but aren't needed often
 function songMenu(){if(!S.made)return "";const wrap=$("div",{class:"menu"});

@@ -661,6 +661,27 @@ def cmd_migrate_layout(args: argparse.Namespace) -> None:
     print("nothing to move" if not moves else ("" if args.dry_run else "done (nothing was deleted or overwritten)"))
 
 
+def cmd_survey(args: argparse.Namespace) -> None:
+    """What Bridgework makes of every folder in the Library, read only: each song's kind and origin, its
+    sets and what each became, other recordings nested in it, and the folders that aren't songs (with why)."""
+    from . import app, scan
+    lib = Path(args.tracks) / "Library"
+    songs, folders = app._walk(lib)
+    for f in folders:
+        k = scan.classify(f)
+        if k.reason:
+            print(f"[folder] {f.relative_to(lib)}: {k.reason}")
+    for f in sorted(songs, key=lambda p: str(p).lower()):
+        info = scan.found(f)
+        print(f"\n{f.relative_to(lib)}  [{info['kind']}: {info['origin'][0]}]")
+        for x in info["sets"]:
+            print(f"   {x['file']}: {x['what'] or '-'}")
+        if info["lyrics"]["result"]:
+            print(f"   lyrics: {info['lyrics']['result']} ({info['lyrics']['why']})")
+        for d in info["separate"]:
+            print(f"   another recording, its own song: {d}")
+
+
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="bridgework")
     sub = p.add_subparsers(dest="command", required=True)
@@ -696,6 +717,10 @@ def main(argv=None) -> None:
     i.add_argument("--dry-run", action="store_true", help="show routing and sections without writing")
     i.add_argument("--overwrite", action="store_true")
     i.set_defaults(func=cmd_import_song)
+
+    v = sub.add_parser("survey", help="read only: what Bridgework makes of every folder and set in the Library")
+    v.add_argument("tracks", help="the Productions/Tracks folder")
+    v.set_defaults(func=cmd_survey)
 
     q = sub.add_parser("lyrics-import", help="read a song's hand-made ProPresenter cues into its song lyrics")
     q.add_argument("folder", help="the song folder")

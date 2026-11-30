@@ -34,7 +34,7 @@ from pathlib import Path
 from . import shared
 from . import applog
 from .applog import log
-from . import existing_lyrics, editor
+from . import existing_lyrics, editor, scan
 from . import layout as paths
 from . import refresh
 from . import planning_center as pc
@@ -111,24 +111,23 @@ def folder_parts(name: str) -> dict:
 
 
 _DOWNLOAD_NAME = re.compile(r"-[A-G][b#]?m?-[\d.]+bpm$", re.I)       # "Center (Live)-Church Moments-Ab-66.00bpm"
-_SONG_BITS = {"multitracks", "bridgework", "stembridge", "tracks builder"}
 _SONG_FILES = (".als", ".wav", ".aif", ".aiff", ".mp3", ".m4a")
 
 
 def looks_like_song(folder: Path) -> bool:
-    """A song folder that isn't readable yet, most often one still being copied into the Library
-    (Finder makes the folder first and MultiTrack.als may arrive last). It's left out of the Library
-    altogether until it's a song, rather than showing up as an organizing folder in the sidebar."""
-    if _DOWNLOAD_NAME.search(folder.name):
+    """A song folder that isn't readable yet, most often a download still being copied into the Library
+    (Finder makes the folder first and MultiTrack.als may arrive last): named like a download, or holding a
+    MultiTracks folder, or only loose audio or sets so far. It's left out until it's a song, rather than
+    showing up as an organizing folder. A loose file in a folder that holds other folders doesn't hide it
+    (or the songs in it)."""
+    if _DOWNLOAD_NAME.search(folder.name) or (folder / "MultiTracks").is_dir():
         return True
+    if scan.subdirs(folder):
+        return False
     try:
-        for k in folder.iterdir():
-            n = k.name.lower()
-            if n in _SONG_BITS or (k.suffix.lower() in _SONG_FILES and not n.startswith(".")):
-                return True
+        return any(k.suffix.lower() in _SONG_FILES and not k.name.startswith(".") for k in folder.iterdir())
     except OSError:
-        pass
-    return False
+        return False
 
 
 def _walk(library: Path):
@@ -145,8 +144,9 @@ def _walk(library: Path):
             return
         for k in kids:
             if si.is_song(k):
-                si.move_old_output(k)          # "StemBridge" / "Tracks Builder" -> "Bridgework", once
-                songs.append(k)
+                for f in scan.songs_in(k):     # the song, and any other recording nested in it
+                    si.move_old_output(f)      # "StemBridge" / "Tracks Builder" -> "Bridgework", once
+                    songs.append(f)
             elif looks_like_song(k):
                 continue                       # still copying in: it shows once MultiTrack.als is there
             elif depth < 4:
@@ -181,11 +181,13 @@ def is_online_only(st) -> bool:
 def song_files(folder: Path) -> list:
     from . import made, setsong
     main = si.main_set(folder)
-    if main is None and not made.is_made(folder) and setsong.is_set_song(folder):
+    if setsong.is_set_song(folder):
         # a song made of Live projects: its sets, then every audio file in its projects (not backups)
         sets = [folder / r for r in setsong.projects(folder)]
+        other = [d.resolve() for d in scan.classify(folder).separate]     # other recordings are songs of their own
         audio = sorted(f for f in folder.rglob("*") if f.suffix.lower() in AUDIO and f.is_file()
-                       and not any(p.lower() in ("backup", "bridgework") for p in f.relative_to(folder).parts[:-1]))
+                       and not any(p.lower() in ("backup", "bridgework") for p in f.relative_to(folder).parts[:-1])
+                       and not any(d in f.resolve().parents for d in other))
         return sets + audio
     files = [folder / made.path(folder).relative_to(folder)] if main is None and made.is_made(folder) else \
         [folder / (main or si.MAIN_SET)]
@@ -416,7 +418,7 @@ def compare_about(root: Path, lib: Path, folder: Path, used: dict) -> dict:
         added = 0
     projects = None
     from . import setsong
-    if si.main_set(folder) is None and setsong.is_set_song(folder):
+    if setsong.is_set_song(folder):
         try:                              # a folder of Live projects: its arrangements and keys
             projects = [{"name": g["variant"] or "", "keys": [k for _, k in g["sets"] if k], "sets": len(g["sets"]),
                          "bpm": g["bpm"]} for g in setsong.layouts(folder)]
@@ -585,7 +587,7 @@ def arrangements(folder: Path, title: str) -> list:
     saved = si.load_settings(folder).get("arrangements") or []
     custom = _made.is_made(folder)
     from . import setsong
-    projects = not custom and si.main_set(folder) is None and setsong.is_set_song(folder)
+    projects = not custom and setsong.is_set_song(folder)
     base = si.load_settings(folder).get("base_name") or "Live projects"
     out = [{"name": folder.name, "label": f"{title} [Custom Song]" if custom else
             arrangement_label(title, base) if projects else complete_name(title),
@@ -646,12 +648,10 @@ def maybe_import_existing(fid: str, folder: Path, files: dict) -> bool:
     files change). Anything that doesn't line up is left for the usual setup."""
     if files["online"] or editing(folder):     # not while someone has it open in the Song editor
         return False
-    names = [p.name for p in folder.glob("*") if p.suffix.lower() in (".als", ".pro")]
-    from . import setsong
-    projects = (folder / setsong.SETS).is_dir() or (si.main_set(folder) is None and setsong.is_set_song(folder))
-    if not projects and not any(n.lower().endswith(".als") and n != si.MAIN_SET for n in names):
-        return False                      # nothing but the download: no finished set to read
     sig = existing_lyrics._signature(folder)
+    if not any(n.lower().endswith(".pro") for n, _, _ in sig) and not any(
+            n.lower().endswith(".als") and n != si.MAIN_SET for n, _, _ in sig):
+        return False                      # nothing but the download: no finished set or lyrics to read
     with _imp_lock:
         cur = IMPORTS.get(fid)
         if cur and (cur[0] == "running" or cur[1] == sig):
@@ -696,7 +696,7 @@ def _imported_note(folder: Path) -> str:
 def song_entry(folder: Path, library: Path = None, fmap: dict = None) -> dict:
     info = folder_parts(folder.name)
     from . import setsong
-    projects = si.main_set(folder) is None and setsong.is_set_song(folder)
+    projects = setsong.is_set_song(folder)
     if projects:                         # a folder of Live projects: its first project's key and tempo
         try:
             g = setsong.layouts(folder)[0]
@@ -719,7 +719,7 @@ def song_entry(folder: Path, library: Path = None, fmap: dict = None) -> dict:
                 editing=shared.holder(lock) if lock and lock.get("app") != shared.APP_ID else None,
                 setup=setup_state(folder, any(a["build"] for a in arrs)), importing=importing,
                 imported=_imported_note(folder),
-                sets=(_import_marker(folder).get("arrangements") or {}),
+                sets=(_import_marker(folder).get("arrangements") or {}), found=scan.found(folder),
                 custom=_custom_count(folder), downloading=download_state(fid, files))
 
 
@@ -1948,6 +1948,14 @@ def make_handler(state: dict):
                         raise ValueError("The song as imported is always read only.")
                     a["locked"] = bool(body.get("locked"))
                     si.save_settings(f, cur)
+                    return self._send(200, song_entry(f, lib()))
+                if path == "/api/library/ignore-set":       # a set Bridgework shouldn't read (a test, an old copy)
+                    f = song_folder(body["folder"])
+                    check_not_editing([f])
+                    rel = str(body["file"])
+                    if rel not in scan.song_sets(f, with_ignored=True):
+                        raise ValueError(f"No set called {rel} in this song.")
+                    scan.set_ignored(f, rel, bool(body.get("ignore")))
                     return self._send(200, song_entry(f, lib()))
                 if path == "/api/library/duplicate":
                     f = song_folder(body["folder"])

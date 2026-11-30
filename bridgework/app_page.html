@@ -1138,7 +1138,7 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
  if(selArr>=s.arrangements.length)selArr=0;const cur=s.arrangements[selArr];
  a.append(h("div",{},h("div",{class:"label",text:"Selected"}),h("h2",{style:"margin-top:4px",text:s.title}),
   h("div",{class:"dim",text:[s.artist,s.version].filter(Boolean).join(" · ")}),
-  h("div",{class:"dim mono",style:"font-size:13px;margin-top:2px",text:[s.made?"Custom song":s.projects?"Live projects":"MultiTracks import",s.key,s.bpm?fmtBpm(s.bpm)+" BPM":"",s.projects?"":s.files.stems+" stems"].filter(Boolean).join(" · ")}),
+  h("div",{class:"dim mono",style:"font-size:13px;margin-top:2px",title:(s.found&&s.found.origin&&s.found.origin[1])||null,text:[(s.found&&s.found.origin&&s.found.origin[0])||(s.made?"Custom song":s.projects?"Live projects":"MultiTracks"),s.key,s.bpm?fmtBpm(s.bpm)+" BPM":"",s.projects?"":s.files.stems+" stems"].filter(Boolean).join(" · ")}),
   s.made?h("button",{class:"btn small",style:"margin-top:6px",onclick:e=>renameDialog(s,e.currentTarget)},"Rename"):""));
  a.append(h("div",{class:"box"},h("label",{for:"mvsel",style:"font-weight:600",text:"Folder"}),
   h("select",{id:"mvsel",class:"search",style:"width:100%",onchange:e=>moveTo([s.folder],e.target.value)},
@@ -1162,16 +1162,13 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
  s.arrangements.forEach((x,i)=>{const ro=x.locked;
   arrs.append(h("div",{class:"arr"+(ro?" ro":"")+(i===selArr?" on":""),role:"button",tabindex:"0","aria-pressed":i===selArr?"true":"false",onclick:()=>{selArr=i;render()},onkeydown:e=>{if(e.key==="Enter"){selArr=i;render()}}},
    h("div",{style:"flex:1;min-width:0"},h("div",{class:"nm"},h("span",{text:x.label,title:x.default?x.name:x.label}),ro?h("span",{class:"amber",title:"Read only",style:"display:inline-flex"},svg(ICON.lock,13)):""),
-    h("div",{class:"meta",text:(x.default?(s.made?"The whole song, as you made it":s.projects?"The song, as its Live projects play it":"The whole song, as downloaded"):x.set?"Plays its Live set as cut":x.sections+" section"+(x.sections===1?"":"s"))+" · "+(x.build?"built":"not built yet")+(ro?" · read only":"")})),
+    h("div",{class:"meta",text:(x.default?(s.made?"The whole song, as you made it":s.projects?"The song, as its Live projects play it":(s.found&&s.found.origin&&s.found.origin[0]==="Custom edit")?"The whole song, as its set was edited":"The whole song, as downloaded"):x.set?"Plays its Live set as cut":x.sections+" section"+(x.sections===1?"":"s"))+" · "+(x.build?"built":"not built yet")+(ro?" · read only":"")})),
    x.default?"":h("button",{class:"lockb"+(ro?" on":""),"aria-pressed":ro?"true":"false",title:ro?"Allow editing "+x.label:"Make "+x.label+" read only","aria-label":ro?"Allow editing "+x.label:"Make "+x.label+" read only",
     onclick:e=>{e.stopPropagation();setLock(s,x,!ro)}},svg(ro?ICON.lock:ICON.unlock,16)),
    ro?h("button",{class:"btn small warn",title:"Make an editable copy",onclick:e=>{e.stopPropagation();duplicate(s,x)}},"Duplicate"):
     h("button",{class:"btn small",onclick:e=>{e.stopPropagation();openEditor(s.folder,"arrange",x.name)}},"Edit")))});
  a.append(arrs);
- const sets=s.sets||{},skipped=(sets.skipped||[]).filter(x=>!/is the song as imported/.test(x.reason));
- if((sets.imported||[]).length||skipped.length)a.append(h("div",{class:"note",style:"display:flex;flex-direction:column;gap:4px"},
-  (sets.imported||[]).length?h("div",{text:"Imported from the old sets in this folder: "+sets.imported.join(", ")+". They're locked; unlock one to edit it."}):"",
-  skipped.length?h("div",{},h("div",{text:"Old sets that weren't imported:"}),...skipped.map(x=>h("div",{style:"margin-left:10px",text:x.file.replace(/\.als$/,"")+" — "+x.reason}))):""));
+ a.append(foundBox(s));
  a.append(h("div",{style:"margin-top:auto;display:flex;gap:8px;flex-wrap:wrap"},
   h("div",{class:"note",style:"flex:1 1 100%",text:cur&&cur.build?"Opens "+cur.build+", the newest build of "+cur.label+".":"Build "+(cur?cur.label:"it")+" in the Song editor before opening it in Live."}),
   h("button",{class:"btn primary",style:"flex:1",disabled:!(cur&&cur.build),onclick:()=>openLive(s,cur)},"Open in Live"),
@@ -1187,6 +1184,23 @@ window.addEventListener("message",e=>{const d=e.data,fr=document.getElementById(
  if(!d||d.tb!=="renameSong"||!fr||e.source!==fr.contentWindow||!ed.folder)return;const s=song(ed.folder);if(!s)return;
  d.name?renameSong(s,d.name).catch(x=>toast(x.message,true)):renameDialog(s)});
 function replaceSong(n){const i=L.songs.findIndex(x=>x.folder===n.folder);if(i>=0)L.songs[i]=n}
+// What the song's folder holds and what Bridgework made of it (scan.found): each set with what it became and
+// an Ignore button, the lyrics it found, and other recordings that are songs of their own.
+const foundOpen={};                 // song folder -> its "Sets in this folder" list is open (kept across redraws)
+function foundBox(s){const F=s.found||{},sets=F.sets||[],L=F.lyrics||{};if(!sets.length&&!L.result)return "";
+ const short=f=>f.replace(/\.als$/i,""),line=(t,cls)=>h("div",{class:cls||"",text:t});
+ const ly=L.result==="imported"?"Lyrics and timing came from "+L.why.replace(/; left to tap: /," — left to tap: "):
+  L.result==="no"&&L.why&&!/no \.pro file/.test(L.why)?"Finished lyrics weren't imported: "+L.why+".":"";
+ const det=h("details",{class:"note",open:!!foundOpen[s.folder],ontoggle:e=>{foundOpen[s.folder]=e.target.open}},
+  h("summary",{text:"Sets in this folder ("+sets.length+")"}),
+  ...sets.map(x=>h("div",{style:"display:flex;gap:8px;align-items:baseline;margin-left:10px"},
+   h("span",{style:"flex:1;min-width:0;overflow-wrap:anywhere"+(x.ignored?";opacity:.55":""),title:x.file},
+    h("b",{text:short(x.file.split("/").pop())}),x.what?" — "+x.what:""),
+   x.main?"":h("button",{class:"btn small",title:x.ignored?"Read this set again for lyrics, sections and arrangements":"Don't read this set (a test, an old copy). Arrangements already made from it stay.",
+    onclick:e=>{e.preventDefault();ignoreSet(s,x.file,!x.ignored)}},x.ignored?"Use":"Ignore"))),
+  (F.separate||[]).length?line("Another recording in this folder is a song of its own: "+F.separate.map(d=>d.split("/").pop()).join(", ")+".","dim"):"");
+ return h("div",{style:"display:flex;flex-direction:column;gap:6px"},ly?line(ly,"note"):"",sets.length?det:"")}
+async function ignoreSet(s,file,ignore){try{replaceSong(await api("/api/library/ignore-set",{folder:s.folder,file,ignore}));render()}catch(e){toast(e.message,true)}}
 async function setLock(s,x,locked){try{replaceSong(await api("/api/library/lock",{folder:s.folder,name:x.name,locked}));render()}catch(e){toast(e.message,true)}}
 async function duplicate(s,x){try{const n=await api("/api/library/duplicate",{folder:s.folder,name:x.name,default:x.default});replaceSong(n);
  selArr=n.arrangements.findIndex(a=>a.name===n.created);render();toast("Made "+arrLabel(s.title,n.created)+", ready to edit.")}catch(e){toast(e.message,true)}}

@@ -54,6 +54,7 @@ Status and history aren't kept here, because they go stale. Ask Sam what's curre
 - **MIDI cues:** note 19 is a ProPresenter slide (velocity = slide number in the selected arrangement); note 18 is a playlist item.
 - **`.pro` files are protobuf.** Field 10 is the selected arrangement, 11 the arrangements, 12 the groups (field 3 is the colour as RGBA floats), and 13 the cues. When replacing text, stretch the text-attribute ranges to the new length, or ALL CAPS is lost. A `.proplaylist` is a slightly malformed zip64 holding a `data` protobuf.
 - **Hand-built sets:** Guide clips are split one bar before each section. Only clips whose file is the song's `Guide.wav` have a readable source position.
+- **Existing sets:** ask `scan.classify(folder)` / `scan.song_sets(folder)` what a folder is and which sets belong to it; don't add new name rules elsewhere. A set's tempo is its audio's (`setaudio.audio_tempo`), never the tempo box. `python3 -m bridgework survey "<Tracks>"` prints what the scan makes of the whole Library (read only).
 - **Front-end:**
   - Requests stay relative (`fetch("api/…")`).
   - The editor's `$()` sets every attribute given, so pass `disabled` only when it's true.
@@ -76,6 +77,7 @@ Status and history aren't kept here, because they go stale. Ask Sam what's curre
 | `lyric_text.py`, `lyrics.py`, `song_lyrics.py`, `existing_lyrics.py` | Lyrics text, timing, alternates, cues |
 | `pro_*.py`, `propresenter.py`, `protobuf.py`, `rtf.py` | ProPresenter files |
 | `made.py` | Songs without tracks; Guide-cue slots |
+| `scan.py` | **What a Library folder is, in one place:** download / own set / Live projects / made / not a song; the sets that belong to a song (one song per recording); Ignore; the Origin label; what the song panel lists |
 | `library.py` | Library folders, ids, borrowing, copies |
 | `planning_center.py` | Planning Center client (GET only) |
 | `updater.py`, `applog.py`, `shared.py`, `als.py` | Self-update, logs, JSON versioning, `.als` helpers |

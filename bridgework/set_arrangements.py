@@ -17,7 +17,6 @@ from . import als, arrange
 from . import song_import as si
 
 TOL = 0.01
-SKIP_NAMES = re.compile(r"test|backup|copy|old", re.I)
 
 
 def arrangement_name(path: Path, song: si.Song) -> str:
@@ -111,14 +110,18 @@ def _plan(label_names: List[str], lengths: List[Optional[float]], pins: List[Opt
 
 def analyze(song: si.Song, path: Path) -> dict:
     """{"sequence": [...]} for a set that can be imported, else {"reason": why not}."""
-    if SKIP_NAMES.search(path.stem):
+    from . import scan, setaudio
+    if scan.is_skip_set(path.stem, song.title):
         return {"reason": "looks like a test or copy"}
     try:
         xml = als.read_als(path)
-        bpm = arrange._tempo(xml)
         rows = arrange.guide_rows(xml)
     except (OSError, EOFError, AttributeError, ValueError):
         return {"reason": "couldn't be read"}
+    try:                     # the tempo its audio plays at, not the tempo box (sets get saved at 129 by mistake)
+        bpm = setaudio.read(path, Path(song.folder), song.numerator).bpm
+    except ValueError:
+        bpm = arrange._tempo(xml)
     if abs(bpm - song.bpm) > 0.05:
         return {"reason": f"plays at {bpm:g} bpm, not the song's {song.bpm:g}"}
     if not rows:
@@ -193,11 +196,13 @@ def import_all(song: si.Song, folder: Path, straight: str = "", before: List[str
     """Add every other set in the folder that can be laid out as an arrangement, else as a set arrangement
     (it plays its own clips). Returns {"imported": [names], "skipped": [{"file", "reason"}]} for the Library
     to show. `before`: names imported by an earlier look, not added again (they may have been deleted since)."""
+    from . import scan
     folder = Path(folder)
     result: dict = {"imported": [], "skipped": []}
     secs = [x for x in si.source_sections(song) if not si.is_count_in(x[0])]
+    skip = set(scan.ignored(folder))
     sets = [p for p in sorted(folder.glob("*.als")) if p.name not in (si.MAIN_SET, si.main_set(folder), straight)
-            and not p.name.startswith(".")]
+            and not p.name.startswith(".") and p.name not in skip]
     if not sets:
         return result
     if len(secs) < 3:
@@ -212,7 +217,7 @@ def import_all(song: si.Song, folder: Path, straight: str = "", before: List[str
         a = analyze(song, p)
         name = arrangement_name(p, song)
         if "reason" in a:
-            sa = None if a["reason"] == "is the song as imported" or SKIP_NAMES.search(p.stem) else \
+            sa = None if a["reason"] == "is the song as imported" or scan.is_skip_set(p.stem, song.title) else \
                 set_arrangement(song, folder, p)
             if sa is None:
                 result["skipped"].append({"file": p.name, "reason": a["reason"]})
@@ -220,12 +225,14 @@ def import_all(song: si.Song, folder: Path, straight: str = "", before: List[str
             a = sa
         if name.lower() in have or name.lower() in before:
             result["skipped"].append({"file": p.name, "reason": f"there's already an arrangement called {name}"})
+            result.setdefault("from", []).append({"file": p.name, "name": name})
             continue
         # an ordinary custom arrangement of the song (same audio, same sections): editable;
         # or a set arrangement: plays the set's own clips (its parts can't be moved here)
         arrs.append({"name": name, **a} if "set" in a else {"name": name, "sequence": a["sequence"], "locked": False})
         have.add(name.lower())
         result["imported"].append(name)
+        result.setdefault("from", []).append({"file": p.name, "name": name})
         if "set" in a:
             result.setdefault("sets", []).append(name)
     if result["imported"]:
