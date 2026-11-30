@@ -475,7 +475,7 @@ def arrangements(folder: Path, title: str) -> list:
     out = [{"name": folder.name, "label": f"{title} [Custom Song]" if custom else complete_name(title),
             "default": True, "locked": not custom, "sections": None}]
     out += [{"name": a.get("name", ""), "label": arrangement_label(title, a.get("name", "")), "default": False,
-             "locked": bool(a.get("locked")), "sections": len(a.get("sequence") or [])}
+             "locked": bool(a.get("locked")), "sections": len(a.get("sequence") or []), "set": a.get("set") or ""}
             for a in saved if isinstance(a, dict)]
     for a in out:
         b = newest_build(folder, title, None if a["default"] else a["name"])

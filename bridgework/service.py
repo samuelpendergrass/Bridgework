@@ -274,6 +274,10 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
                 notes.append(f"{prev.item.title} → {it.title}: the key-change pad needs room to come in before the "
                              f"count-in, so the space grew from {had:g} to {(need - prev.end) / BAR:g} bars.")
                 t = need
+        if it.sequence:
+            from . import setaudio
+            song = setaudio.song_for(song, it.sequence)     # a set arrangement plays the set's own clips
+            si.route(song, routes or {})
         placements = arrange.place(song, it.sequence)[0] if it.sequence else si.straight_through(song)
         steps = transpose_steps(song.key, it.key)
         placed = PlacedSong(it, song, placements, t, steps)
@@ -433,7 +437,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         return si._insert_arranger_clips(body, "\n".join(clips))
 
     def stem_regions(ps: PlacedSong, stem: si.Stem) -> List[si.Placement]:
-        return si.stem_regions(stem.name, ps.placements, ps.song.numerator)
+        return si.regions_for(stem, ps.placements, ps.song.numerator)
 
     def stem_clips(ps: PlacedSong, stem: si.Stem, pitch: bool, until: Optional[float] = None) -> List[str]:
         """Clips for one song's stem; `until` trims them so a shared track never overlaps itself."""
@@ -449,7 +453,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
                 if r.src_end <= r.src_start:
                     continue
             clips.append(si._audio_clip(stem, ps.song, clip_id, r, ps.start,
-                                        ps.transpose if pitch else 0, location(ps, stem)))
+                                        ps.transpose if pitch else 0, location(ps, r.src_stem or stem)))
             clip_id += 1
         return clips
 
@@ -528,7 +532,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
     # recording (Song editor: "add it to the song's set"), trimmed where the next song's starts
     refs = []
     for ps in layout.songs:
-        ref = si.reference_stem(ps.song)
+        ref = None if ps.song.set_path else si.reference_stem(ps.song)
         for n in ps.song.notes:
             if n.startswith("reference ") or n.startswith("couldn't read the reference"):
                 notes.append(f"{ps.label}: {n}")
@@ -562,7 +566,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
     made = 0                            # the colours cycle over the groups actually built (Sam: a countdown
     for ps in layout.songs:             # or a song with no tracks was using one up)
         stems = [s for s in ps.song.stems if not re.search(r"click|guide", s.name, re.I)]
-        custom = [(t, c) for t, c in si.custom_tracks_for_set(ps.song, ps.placements)]
+        custom = [] if ps.song.set_path else [(t, c) for t, c in si.custom_tracks_for_set(ps.song, ps.placements)]
         if not stems and not custom:
             continue                    # Live rejects a group with nothing in it (a "No Tracks" song)
         gid = ids.track()
@@ -575,6 +579,8 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         mix = si.mix_for(si.load_settings(ps.song.folder), ps.item.mix)
         for stem in stems:
             body = audio_track(stem.name, stem.aux, gid, stem_clips(ps, stem, pitch=True))
+            if not stem.on:
+                body = si.set_mixer(body, on=False)
             parts.append(si.clips_like_track(si.set_color(si.apply_mix(body, stem.name, mix), si.track_color(colors, stem, gcol)),
                                              si.clip_color(colors, stem, gcol)))
         # custom tracks ticked for the Live set (Song editor > Custom tracks), in the song's group

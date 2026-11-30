@@ -367,6 +367,13 @@ def clean_bpm(v):
     return v if 30 <= v <= 240 else None
 
 
+def _safe_set(rel: str) -> str:
+    """A set's path inside the song folder (no way out of it), or ""."""
+    rel = str(rel).replace("\\", "/").strip()
+    parts = [p for p in rel.split("/") if p not in ("", ".")]
+    return "/".join(parts) if parts and ".." not in parts and rel.lower().endswith(".als") else ""
+
+
 def clean_arrangements(items, imported: str = "") -> list:
     """[{name, sequence}] as saved: names trimmed, usable in a file name, unique;
     sequences are lists of section names (as Planning Center writes them)."""
@@ -410,11 +417,15 @@ def clean_arrangements(items, imported: str = "") -> list:
                 f = x.get("bleed")
                 if isinstance(f, int) and not isinstance(f, bool) and f and -64 <= f <= 64:
                     item["bleed"] = f                                # crossfade: quarter bars into the part before (−) or after (+)
+                if isinstance(x.get("set"), str) and _safe_set(x["set"]):
+                    item["set"] = _safe_set(x["set"])                # a set arrangement's part
                 if nm:
                     seq.append(item if len(item) > 1 else nm)
             elif str(x).strip():
                 seq.append(str(x).strip()[:60])
         arr = {"name": name, "sequence": seq[:200], "locked": bool(a.get("locked"))}
+        if isinstance(a.get("set"), str) and _safe_set(a["set"]):
+            arr["set"], arr["locked"] = _safe_set(a["set"]), True      # plays the set's own clips: not rearranged here
         bpm = clean_bpm(a.get("bpm"))
         if bpm:
             arr["bpm"] = bpm                     # plays at this tempo instead of the song's own
@@ -427,7 +438,12 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
     from . import arrange
     if not [w for w in sequence if not si.is_count_in(arrange.item_parts(w)[0])]:
         return {"blocks": [], "cuts": 0, "beats": 0.0}
-    placements, cuts = arrange.place(song, list(sequence))
+    from . import setaudio
+    set_rel = setaudio.set_of(sequence)
+    try:
+        placements, cuts = arrange.place(song, list(sequence))
+    except ValueError as e:                # a set arrangement whose set is gone or can't be read
+        return {"blocks": [], "cuts": 0, "beats": 0.0, "error": str(e)}
     secs = si.source_sections(song)
     index = {round(a, 6): i for i, (_, a, _) in enumerate(secs)}
     names = [n for n, _, _ in secs if not si.is_count_in(n)]
@@ -466,8 +482,16 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
             out.append({"s0": r.src_start - x, "s1": r.src_end, "d0": r.dst_start - x, "d1": r.dst_end,
                         "fin": x or r.fade_in, "fout": max(r.fade, r.xout)})
         return out
+    beats = placements[-1].dst_end if placements else 0.0
+    if set_rel:                          # plays the set's own clips: not something the browser can cut together
+        ss = setaudio.song_for(song, sequence)
+        for b in blocks:
+            b["guide_missing"] = False
+        return {"blocks": blocks, "cuts": 0, "beats": beats, "regions": None,
+                "set": {"file": set_rel, "key": ss.key, "bpm": ss.bpm,
+                        "notes": [n.split("] ", 1)[-1] for n in ss.notes if n.startswith("[")]}}
     regions = {"stems": play(placements), "vocal": play([p for p in placements if p.lyric_src != -1])}
-    return {"blocks": blocks, "cuts": cuts, "beats": placements[-1].dst_end if placements else 0.0, "regions": regions}
+    return {"blocks": blocks, "cuts": cuts, "beats": beats, "regions": regions}
 
 
 def song_payload(song: si.Song, write: bool = True) -> dict:
@@ -2943,7 +2967,7 @@ async function loadBufs(files,show){if(!AC)AC=new (window.AudioContext||window.w
  for(const [k,f] of files.entries()){if(!soloBuf[f])show(stemName(f)+(files.length>1?" · "+(k+1)+" of "+files.length:""));bufs.push(await getBuf(f))}
  show("");return bufs}
 let apLoad="";
-async function apPlay(){const L=arrBlocks();if(!L||!L.beats)return;if(ap){apStop();return}if(apBusy)return;pvStop();apBusy=true;apPaint();
+async function apPlay(){const L=arrBlocks();if(!L||!L.beats||L.set)return;if(ap){apStop();return}if(apBusy)return;pvStop();apBusy=true;apPaint();
  try{const {files,offs,g}=apFiles(L.blocks.some(b=>b.no_lyrics));
   const bufs=await loadBufs(files,t=>{apLoad=t;apPaint()});
   if(AC.state==="suspended")AC.resume();
@@ -2988,7 +3012,7 @@ function drawArrange(m){arrInit();arrRelayout();
  const side=$("div",{class:"card arrside"},$("div",{class:"cardhead"},$("h3",{text:"Arrangements"})));
  const list=$("div",{class:"arrlist"});
  allArrs().forEach((a,i)=>list.append($("div",{class:"arritem"+(i===arrSel?" on":""),onclick:()=>{if(i===arrSel)return;arrSel=i;setSel([]);arrBuild=null;draw()}},
-  $("span",{text:(isRO(a)&&!(a.default&&S.made)?"🔒 ":"")+arrLabel(a),title:a.default?a.name:""}),$("small",{text:a.default?(S.made?"the whole song: set its sections here":"the whole song, as downloaded"):a.sequence.length+" sections"}))));
+  $("span",{text:(isRO(a)&&!(a.default&&S.made)?"🔒 ":"")+arrLabel(a),title:a.default?a.name:""}),$("small",{text:a.default?(S.made?"the whole song: set its sections here":"the whole song, as downloaded"):a.set?"plays its Live set as cut":a.sequence.length+" sections"}))));
  list.append($("button",{class:"addarr",onclick:()=>addArr({name:uniqueName("New arrangement"),sequence:[],locked:false})},"+ New custom arrangement"));
  side.append(list,$("h4",{text:"Planning Center"}));
  const pcl=$("div",{class:"arrlist"});
@@ -3012,22 +3036,23 @@ function drawArrange(m){arrInit();arrRelayout();
  const stats=L&&L.beats?`${Math.round(L.beats/N)} bars · ${fmtTime(L.beats)} · ${L.cuts} cut${L.cuts===1?"":"s"}`:"";
  const made=!!(a.default&&S.made);      // a song without tracks: its first arrangement is the song, edited right here
  const name=made?$("input",{class:"txt arrname",value:S.made.title,"aria-label":"Song title",title:"The song's title",...(madeBusy?{disabled:""}:{}),onchange:e=>{const v=e.target.value.trim();if(!v||v===S.made.title){e.target.value=S.made.title;return}renameSong(v)}}):
-  $("input",{class:"txt arrname",value:a.name,"aria-label":"Arrangement name",...(ro?{disabled:""}:{}),onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=a.name;return}a.name=v;markArr()}});
+  $("input",{class:"txt arrname",value:a.name,"aria-label":"Arrangement name",...(ro&&!a.set?{disabled:""}:{}),onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=a.name;return}a.name=v;markArr()}});
  const bpmBox=a.default?null:$("label",{class:"lbl",style:"display:flex;align-items:center;gap:6px;white-space:nowrap",title:"Play this arrangement at another tempo (Live stretches the stems). Blank: the song's own "+S.bpm+" BPM. A service can still set its own."},"BPM ",
   $("input",{class:"txt mbars",style:"width:72px",type:"number",step:"0.5",min:"30",max:"240",placeholder:String(S.bpm),value:a.bpm?String(a.bpm):"","aria-label":"Arrangement BPM",...(ro?{disabled:""}:{}),
    onchange:e=>{const v=Math.round(parseFloat(e.target.value)*2)/2;if(v>=30&&v<=240&&Math.abs(v-S.bpm)>0.01)a.bpm=v;else{delete a.bpm;e.target.value=""}markArr()}}));
  main.append($("div",{class:"arrhead"},name,$("span",{class:"lbl",text:stats}),bpmBox,$("span",{style:"flex:1"}),
   $("button",{title:"Make an editable copy",onclick:()=>addArr({name:uniqueName((made?S.made.title:a.name)+" copy"),sequence:JSON.parse(JSON.stringify(a.sequence)),locked:false})},"Duplicate"),
-  made?null:a.default?$("span",{class:"lbl",text:"🔒 Read only"}):
+  made?null:a.default?$("span",{class:"lbl",text:"🔒 Read only"}):a.set?$("span",{class:"lbl",title:a.set,text:"🎛 From a Live set"}):
    $("button",{title:a.locked?"Allow changes again":"Protect this arrangement from changes",onclick:()=>{a.locked=!a.locked;markArr()}},a.locked?"🔒 Unlock":"Lock"),
-  a.default?null:$("button",{class:"del",...(a.locked?{disabled:"",title:"Unlock it to delete"}:{}),onclick:()=>{if(!confirm("Delete the “"+a.name+"” arrangement? (Sets already built from it stay.)"))return;arrs.splice(arrSel-1,1);arrSel=Math.max(0,arrSel-1);setSel([]);arrBuild=null;markArr()}},"Delete"),
+  a.default?null:$("button",{class:"del",...(a.locked&&!a.set?{disabled:"",title:"Unlock it to delete"}:{}),onclick:()=>{if(!confirm("Delete the “"+a.name+"” arrangement? (Sets already built from it stay.)"))return;arrs.splice(arrSel-1,1);arrSel=Math.max(0,arrSel-1);setSel([]);arrBuild=null;markArr()}},"Delete"),
   null));
  if(made)main.append(madeTools(selList()));       // the song bar, then the section bar, then the arrangement under them
  if(arrBuild){const d=$("details",{class:"buildline",style:"margin-bottom:10px"},$("summary",{class:arrBuild.ok===false?"warn":"",text:arrBuild.msg}));if(arrBuild.log)d.append($("pre",{class:"buildlog",text:arrBuild.log}));main.append(d)}
  // progress bar for the whole arrangement: play it, click to jump to a bar
  if(L&&L.beats){const bar=$("div",{class:"abar",id:"abar",title:"Click to jump there",onclick:e=>{const r=bar.getBoundingClientRect();apSeek((e.clientX-r.left)/r.width*L.beats)}},
    ...L.blocks.map(b=>$("span",{style:`flex:${b.end-b.start} 1 0;background:${b.count_in?"#3a3f49":secColor(b.name)}`,title:b.name})),$("div",{class:"aph"}));
-  main.append($("div",{class:"atrans"},$("button",{id:"applay",class:"primary",onclick:apPlay,title:"Play the arrangement, cut together as it will be built (Space)"},"▶ Play"),
+  if(L.set)main.append($("div",{class:"notice"},$("span",{text:"Plays “"+L.set.file.split("/").pop()+"” exactly as it was cut in Live"+(L.set.key?", in "+L.set.key:"")+", at "+L.set.bpm+" BPM. Its parts are named from its Guide clips and can't be moved here: change them in the set, in Live. Lyrics follow the part names. Hear it in the built set."+(L.set.notes.length?" "+L.set.notes.join(" "):"")})));
+  else main.append($("div",{class:"atrans"},$("button",{id:"applay",class:"primary",onclick:apPlay,title:"Play the arrangement, cut together as it will be built (Space)"},"▶ Play"),
    $("select",{class:"aux",style:"width:auto",title:"What you hear. Fades, pre-fades and bleeds play as they'll be built",onchange:e=>setApMix(e.target.value)},
     ...AP_MIX.map(([v,l])=>{const o=$("option",{value:v,text:l});if(v==="ref"&&!hasRefMix()){o.disabled=true;o.text=l+" (none yet)"}if(v===apMix)o.selected=true;return o})),
    $("span",{id:"aptime",class:"lbl"}),bar))}
@@ -3035,7 +3060,7 @@ function drawArrange(m){arrInit();arrRelayout();
  // arrangement doesn't move when a part is selected)
  const l=selList(),one=l.length===1;
  if(made){}
- else if(ro)main.append($("p",{class:"lbl",text:a.default?"The song exactly as it came from MultiTracks. Duplicate it to make changes.":"Read only. Unlock it to make changes."}));
+ else if(ro)main.append($("p",{class:"lbl",text:a.default?"The song exactly as it came from MultiTracks. Duplicate it to make changes.":a.set?"":"Read only. Unlock it to make changes."}));
  else if(!l.length)main.append($("div",{class:"arrtools arrhint"},$("span",{class:"lbl",text:"Select a part below to set its lyrics, name, Guide cue and fades."})));
  else if(l.length){
   const fades=(label,key,opts,tip)=>{const f=asObj(a.sequence[l[0]])[key]||null;return $("span",{class:"lbl fadeset",title:tip},label,
