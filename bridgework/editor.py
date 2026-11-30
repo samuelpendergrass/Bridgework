@@ -1136,11 +1136,6 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .section.blank{opacity:.72}
 .shead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .altstrip{display:flex;flex-direction:column;gap:8px;margin:-2px 0 12px}.altstrip>.mixchips{flex:none}button.mixchip.altchip{color:#fff}
-.altwhere{display:flex;flex-direction:column;gap:4px}
-.alttrack{position:relative;height:40px;max-width:900px;background:var(--bg);border:1px solid var(--line);border-radius:6px}
-.alttrack .atseg{position:absolute;top:10px;height:18px;background:#2a2e35;border-right:1px solid var(--panel);overflow:hidden;white-space:nowrap;font-size:9px;line-height:18px;padding-left:3px;color:var(--dim)}
-.alttrack .atocc{position:absolute;top:2px;bottom:2px;padding:0 5px;border-radius:5px;border:1px solid rgba(255,255,255,.22);color:#fff;font-size:11px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;overflow:hidden;white-space:nowrap;line-height:1.15;z-index:1}
-.alttrack .atocc:hover{filter:brightness(1.15)}.alttrack .atocc.mine{box-shadow:0 0 0 2px #fff}.alttrack .atocc .mono{font-size:9px;opacity:.85}
 .pair.wide{grid-template-columns:minmax(0,1fr) minmax(400px,56%)}
 .altsum{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 10px;padding:8px 12px;border-radius:8px;background:#2a2213;border:1px solid #6b5420;color:#ffd59a;font-size:13px}
 .altrows{display:flex;flex-direction:column;gap:6px}.alttag{font-size:11px;padding:2px 8px;border-radius:10px;background:#262a33;color:var(--dim);white-space:nowrap}.alttag:empty{display:none}
@@ -1247,12 +1242,14 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .slidebar .endh{position:absolute;top:0;bottom:0;width:12px;margin-left:-6px;cursor:ew-resize;z-index:2}.slidebar .endh::after{content:"";position:absolute;left:4px;top:8px;bottom:8px;width:4px;border-radius:2px;background:var(--text);opacity:.7}
 .slidebar .endh:hover::after{opacity:1;background:var(--accent)}.slidebar .endlbl{position:absolute;right:12px;bottom:2px;font:600 10px ui-monospace,Menlo,monospace;color:var(--dim);white-space:nowrap}
 .slidebar .smk.out{opacity:.35}.rows .r.out textarea{opacity:.45}.rows .r.out .t{text-decoration:line-through}.tile.out{opacity:.35}
-.smap{position:relative;flex:1;min-width:320px;max-width:900px;height:22px;background:var(--bg);border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.smap .sm{position:absolute;top:0;bottom:0;border-right:1px solid var(--panel);background:#2a2e35;cursor:pointer;overflow:hidden;white-space:nowrap;font-size:9px;line-height:22px;padding-left:3px;color:var(--dim)}
-.smap .sm.other{background:repeating-linear-gradient(135deg,#2a2e35 0 4px,#23262c 4px 8px)}.smap .sm.on{color:#fff;font-weight:600}.smap .sm:hover{outline:1px solid var(--text);outline-offset:-1px;z-index:1}
+.smap{position:relative;flex:1;min-width:320px;max-width:900px;height:40px;background:var(--bg);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.smap .sm{position:absolute;top:10px;height:18px;border-right:1px solid var(--panel);background:#2a2e35;cursor:pointer;overflow:hidden;white-space:nowrap;font-size:9px;line-height:18px;padding-left:3px;color:var(--dim)}
+.smap .sm.other{background:repeating-linear-gradient(135deg,#2a2e35 0 4px,#23262c 4px 8px)}.smap .sm:hover{outline:1px solid var(--text);outline-offset:-1px;z-index:1}
+.smap button.sm.on{top:2px;bottom:2px;height:auto;padding:0 5px;border-radius:5px;border:1px solid rgba(255,255,255,.22);color:#fff;font:inherit;font-size:11px;line-height:1.15;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;z-index:1}
+.smap button.sm.on .mono{font-size:9px;opacity:.85}.smap button.sm.on b{font-weight:600}.smap button.sm.on:hover{filter:brightness(1.15);outline:0}.smap .sm.on.here{box-shadow:inset 0 0 0 2px #fff}
 .smap .smext{position:absolute;top:0;bottom:0;pointer-events:none}.songbar .sbext{position:absolute;top:0;bottom:0;pointer-events:none}.slidebar .ext{position:absolute;top:0;bottom:0;pointer-events:none}
 .smap .smh{position:absolute;top:0;bottom:0;width:12px;margin-left:-6px;cursor:ew-resize;z-index:2}.smap .smh::after{content:"";position:absolute;left:4px;top:3px;bottom:3px;width:4px;border-radius:2px;background:var(--text)}.smap .smh:hover::after{background:var(--accent)}
-.smap .smtap{position:absolute;bottom:0;height:3px;background:var(--text);pointer-events:none}
+.smap .smtap{position:absolute;bottom:0;height:3px;background:var(--text);pointer-events:none;z-index:2}
 .slidebar .sname{position:absolute;bottom:2px;margin-left:3px;font:600 9px -apple-system,sans-serif;color:var(--dim);pointer-events:none;white-space:nowrap}
 .rows .r .send{display:none;flex:none;width:96px;margin-left:4px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;font-size:11px;padding:2px}.rows .r.out .send{display:inline-block}
 .lenbox{display:inline-flex;align-items:center;gap:5px;margin-right:12px}.lenbox .nb{padding:1px 0;width:24px}.lenbox b{font-size:12px;font-variant-numeric:tabular-nums}
@@ -1537,8 +1534,12 @@ function altAdd(b,chip){const L=alts(b),cur=altTab[b.name]||null;
    L.push({name:n,slides:from?JSON.parse(JSON.stringify(from.slides)):altOne(b).map((t,i)=>({src:i,text:t})).filter(x=>x.text.trim())});
    altTab[b.name]=n;mark();keepSection(b.name,draw)}},"+ Alternate")}
 // version colours: the Original grey, each alternate its own (chips and the where-it-plays track match)
-const ALTC=["#6d3fc4","#a8701c","#23806f","#a83f6c","#3d6fb0"];
-function altColor(b,v){if(!v)return "#454b56";const i=alts(b).findIndex(a=>a.name===v);return ALTC[Math.max(0,i)%ALTC.length]}
+// (alternates skip colours too close to the section's own, so they never look like the Original)
+const ALTC=["#b9771f","#23806f","#a83f6c","#3d6fb0","#6d3fc4","#7a8a2a"];
+const rgbOf=h=>{const m=/^#?([0-9a-f]{6})$/i.exec(String(h||"").trim());if(!m)return null;const n=parseInt(m[1],16);return[n>>16,(n>>8)&255,n&255]};
+function altColor(b,v){const own=secColor(b.name);if(!v)return own;const o=rgbOf(own);
+ const pal=ALTC.filter(c=>{const q=rgbOf(c);return !o||Math.hypot(q[0]-o[0],q[1]-o[1],q[2]-o[2])>110});
+ const i=alts(b).findIndex(a=>a.name===v);return (pal.length?pal:ALTC)[Math.max(0,i)%(pal.length||ALTC.length)]}
 // the versions as chips (like Stem Mix's mixes), then the song with each time through these lyrics play
 function altStrip(b){const L=alts(b),cur=altTab[b.name]||null;if(!L.length)return null;
  const o=occurrences(b),uses=v=>o.filter(s=>versionAt(b,s)===v).length;
@@ -1547,18 +1548,8 @@ function altStrip(b){const L=alts(b),cur=altTab[b.name]||null;if(!L.length)retur
    title:(v?"Open “"+v+"”":"Open the original slides")+(n?" · plays "+n+"×":" · not played anywhere yet"),
    onclick:()=>{if(!on)keepSection(b.name,()=>{altTab[b.name]=v||null;draw()})}},label+(n?" · "+n+"×":""))};
  return $("div",{class:"altstrip"},
-  $("div",{class:"mixchips"},$("span",{class:"lbl",text:"Lyrics"}),chip("","Original"),...L.map(a=>chip(a.name,a.name)),altAdd(b,true)),
-  altTrack(b))}
-function altTrack(b){const len=S.length||1,cur=altTab[b.name]||"",AT=altAt();
- const box=$("div",{class:"alttrack",role:"group","aria-label":"Which lyrics each time through "+b.name+" plays"});
- S.sections.forEach(s=>{const st=`left:${100*s.start/len}%;width:${100*(s.end-s.start)/len}%;`;
-  if(S.text.mapping[s.index]!==b.name){box.append($("div",{class:"atseg",style:st,title:s.name},$("span",{text:s.name})));return}
-  const v=versionAt(b,s),mine=v===cur;
-  box.append($("button",{class:"atocc"+(mine?" mine":""),style:st+`background:${altColor(b,v)}`,
-   title:`${s.name} · bar ${barOf(s)} · plays ${v||"the Original"}`+(mine?(cur?". Click to play the Original here.":""):`. Click to play ${cur?"“"+cur+"”":"the Original"} here.`),
-   onclick:()=>{if(mine&&!cur)return;histPush();if(mine||!cur)delete AT[s.index];else AT[s.index]=cur;mark();keepSection(b.name,draw)}},
-   $("span",{class:"mono",text:"bar "+barOf(s)}),$("b",{text:v||"Original"})))});
- return $("div",{class:"altwhere"},$("span",{class:"lbl",text:"Where it plays · click a time through to give it "+(cur?"“"+cur+"”":"the Original")+". These are the defaults; an arrangement can still pick another version for a part."}),box)}
+  $("div",{class:"mixchips"},$("span",{class:"lbl",text:"Lyrics"}),chip("","Original"),...L.map(a=>chip(a.name,a.name)),altAdd(b,true),
+   $("span",{class:"lbl",text:"Click a time through in the song strip below to give it "+(cur?"“"+cur+"”":"the Original")+". An arrangement can still pick another version for a part."})))}
 const curAlt=b=>{const a=alts(b).find(x=>x.name===altTab[b.name]);if(!a)altTab[b.name]=null;return a||null};
 // the alternate's slides as they'll show (2 Line pairs its lines, as the export does). On 1 Line each tile
 // lights up with the original slide it takes its timing from.
@@ -2159,14 +2150,20 @@ function linkRow(b){const linked=S.sections.filter(s=>S.text.mapping[s.index]===
   $("span",{class:"lbl",text:linked.length?`${linked.length}×`:"nowhere yet"}))}
 // the whole song in a strip: click a part to play these lyrics there (or not); shift-click
 // links every part from the last one linked before it
+// with alternates, each time through is coloured by the version it plays; clicking one gives it the version open
+// on the card (one that already plays it goes back to the Original; the Original's click takes the lyrics off, as before)
 function songMap(b){const L=S.length||1,map=$("div",{class:"smap"});
- const occ0=coreList().includes(b)?occOf(b):null;
- S.sections.forEach((s,i)=>{const cur=S.text.mapping[s.index],mine=cur===b.name;
-  const seg=$("div",{class:"sm"+(mine?" on":"")+(cur&&!mine?" other":""),style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;`+(mine?`background:${secColor(b.name)}`:""),
-   title:`${s.name} · bar ${barOf(s)} · `+(mine?"repeats these lyrics: click to take them off":cur?`plays ${cur}: click to repeat these here instead`:"no lyrics: click to repeat these lyrics here")+" · shift-click: every part from the last linked one · to carry the slides on into the next parts, drag the white handle"},
-   $("span",{text:s.name}));
-  seg.onclick=ev=>relink(()=>{if(ev.shiftKey&&!mine){let k=i-1;while(k>=0&&S.text.mapping[S.sections[k].index]!==b.name)k--;
-    for(let j=Math.max(0,k+1);j<=i;j++)S.text.mapping[S.sections[j].index]=b.name}else S.text.mapping[s.index]=mine?null:b.name},b.name);
+ const occ0=coreList().includes(b)?occOf(b):null,hasAlt=alts(b).length>0,open=hasAlt?(altTab[b.name]||""):"";
+ S.sections.forEach((s,i)=>{const cur=S.text.mapping[s.index],mine=cur===b.name,v=mine?versionAt(b,s):"",here=mine&&v===open;
+  const tip=!mine?(cur?`plays ${cur}: click to repeat these here instead`:"no lyrics: click to repeat these lyrics here"):
+   !hasAlt?"repeats these lyrics: click to take them off":
+   here?(open?`plays “${open}”: click to play the Original here`:"plays the Original: click to take these lyrics off"):`plays ${v?"“"+v+"”":"the Original"}: click to play ${open?"“"+open+"”":"the Original"} here`;
+  const seg=$(mine?"button":"div",{class:"sm"+(mine?" on":"")+(here?" here":"")+(cur&&!mine?" other":""),style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;`+(mine?`background:${altColor(b,v)}`:""),
+   title:`${s.name} · bar ${barOf(s)} · ${tip} · shift-click: every part from the last linked one · to carry the slides on into the next parts, drag the white handle`},
+   ...(mine?[$("span",{class:"mono",text:"bar "+barOf(s)}),$("b",{text:hasAlt?(v||"Original"):s.name})]:[$("span",{text:s.name})]));
+  seg.onclick=ev=>{if(mine&&hasAlt&&!(here&&!open)){histPush();const AT=altAt();if(here||!open)delete AT[s.index];else AT[s.index]=open;mark();keepSection(b.name,draw);return}
+   relink(()=>{if(ev.shiftKey&&!mine){let k=i-1;while(k>=0&&S.text.mapping[S.sections[k].index]!==b.name)k--;
+    for(let j=Math.max(0,k+1);j<=i;j++)S.text.mapping[S.sections[j].index]=b.name}else S.text.mapping[s.index]=mine?null:b.name},b.name)};
   map.append(seg)});
  if(occ0){
   map.append($("div",{class:"smtap",style:`left:${100*occ0.start/L}%;width:${100*(secEnd(b)-occ0.start)/L}%`,title:"Tapped here"}));
