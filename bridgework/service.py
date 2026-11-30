@@ -533,6 +533,9 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
     # recording (Song editor: "add it to the song's set"), trimmed where the next song's starts
     refs = []
     for ps in layout.songs:
+        if ps.song.set_reference is not None:        # a set's own reference recording, as it plays there
+            refs.append((ps, None))
+            continue
         ref = None if ps.song.set_path else si.reference_stem(ps.song)
         for n in ps.song.notes:
             if n.startswith("reference ") or n.startswith("couldn't read the reference"):
@@ -541,11 +544,27 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
             refs.append((ps, ref))
     if refs:
         clips = []
-        for k, (ps, (stem, rel, off, _name, _aux, warp)) in enumerate(refs):
+        def ref_regions(p):
+            rs = p.song.set_reference
+            return si.regions_for(rs, p.placements, p.song.numerator) if rs is not None else \
+                si.stem_regions("Reference", p.placements, p.song.numerator)
+        for k, (ps, got) in enumerate(refs):
+            nxt = refs[k + 1][0] if k + 1 < len(refs) else None
+            until = nxt.start + ref_regions(nxt)[0].dst_start if nxt and ref_regions(nxt) else None
+            if got is None:                            # the set's own reference: its clips where it has them
+                rs = ps.song.set_reference
+                for r in ref_regions(ps):
+                    if until is not None and ps.start + r.dst_start + (r.src_end - r.src_start) > until:
+                        r = si.Placement(r.name, r.src_start, r.src_end - (ps.start + r.dst_start + r.src_end - r.src_start - until),
+                                         r.dst_start, fade=r.fade, fade_in=r.fade_in, pitch=r.pitch, warp=r.warp, src_stem=r.src_stem)
+                        if r.src_end <= r.src_start:
+                            continue
+                    clips.append(si._audio_clip(rs, ps.song, clip_id, r, ps.start, ps.transpose, location(ps, r.src_stem or rs)))
+                    clip_id += 1
+                continue
+            stem, rel, off, _name, _aux, warp = got
             path = Path(os.path.abspath(Path(ps.song.folder) / rel))
             loc = si.FileLocation(os.path.relpath(path, out_dir).replace(os.sep, "/"), 1, str(path))
-            nxt = refs[k + 1][0] if k + 1 < len(refs) else None
-            until = nxt.start + si.stem_regions("Reference", nxt.placements, nxt.song.numerator)[0].dst_start if nxt else None
             for r in si.stem_regions("Reference", ps.placements, ps.song.numerator):
                 if until is not None:
                     over = ps.start + r.dst_start + (r.src_end - r.src_start) - until
@@ -558,7 +577,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
                                             si.reference_transpose(ps.song) + ps.transpose, loc,
                                             audio_offset=off, warp_points=warp))
                 clip_id += 1
-        aux = next((x[1][4] for x in refs if x[1][4]), None)
+        aux = next((x[1][4] for x in refs if x[1] and x[1][4]), None)
         body = group_output(si.clips_like_track(si.set_color(audio_track("Reference", aux, None, clips), colors.get("reference"))), output)
         parts.append(si.set_mixer(body, on=False))      # off until someone turns it on in Live (Sam)
 

@@ -236,6 +236,7 @@ def song(folder: Path, rel: str = None):
     out = si.Song(folder, folder.name.strip(), key, sa.bpm, numerator, setaudio.stems_of(sa, folder, sa.bpm),
                   sections, length=sa.end - sa.start, meter="" if bar in (4, 3, 2) else f"{int(bar * 2)}/8")
     out.set_path = rel
+    out.set_reference = setaudio.reference_of(sa, folder, sa.bpm)
     out.notes = [f"read from {rel}"] + list(sa.notes)
     return out
 
