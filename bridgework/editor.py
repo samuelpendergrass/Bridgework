@@ -1135,9 +1135,16 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px 14px;margin-bottom:12px}
 .section.blank{opacity:.72}
 .shead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.altstrip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 10px}.alttab{padding:4px 10px;font-size:12px;border-radius:6px}
-.alttab.on{background:#2d1f45;border-color:#6d1fc4;color:#fff;font-weight:600}.altstrip .sbtn{padding:4px 10px;font-size:12px;border-style:dashed}
-.alttiles{margin:10px 0 14px}.altedit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.altcol{display:flex;flex-direction:column;gap:6px}
+.altstrip{display:flex;flex-direction:column;gap:8px;margin:-2px 0 12px}.altstrip>.mixchips{flex:none}button.mixchip.altchip{color:#fff}
+.altwhere{display:flex;flex-direction:column;gap:4px}
+.alttrack{position:relative;height:40px;max-width:900px;background:var(--bg);border:1px solid var(--line);border-radius:6px}
+.alttrack .atseg{position:absolute;top:10px;height:18px;background:#2a2e35;border-right:1px solid var(--panel);overflow:hidden;white-space:nowrap;font-size:9px;line-height:18px;padding-left:3px;color:var(--dim)}
+.alttrack .atocc{position:absolute;top:2px;bottom:2px;padding:0 5px;border-radius:5px;border:1px solid rgba(255,255,255,.22);color:#fff;font-size:11px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;overflow:hidden;white-space:nowrap;line-height:1.15;z-index:1}
+.alttrack .atocc:hover{filter:brightness(1.15)}.alttrack .atocc.mine{box-shadow:0 0 0 2px #fff}.alttrack .atocc .mono{font-size:9px;opacity:.85}
+.pair.wide{grid-template-columns:minmax(0,1fr) minmax(400px,56%)}
+.altsum{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 10px;padding:8px 12px;border-radius:8px;background:#2a2213;border:1px solid #6b5420;color:#ffd59a;font-size:13px}
+.altrows{display:flex;flex-direction:column;gap:6px}.alttag{font-size:11px;padding:2px 8px;border-radius:10px;background:#262a33;color:var(--dim);white-space:nowrap}.alttag:empty{display:none}
+.alttag.ch{background:#3a2c14;color:#ffd59a}.altrow.changed{border-color:#7a5a20}
 .altrow{display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
 .altrow .txt{flex:1;min-width:0}.altrow.out{border-style:dashed;color:var(--dim)}.altrow.out s{flex:1}.altrow.picked{border-color:#6d1fc4}
 .mono{font-family:ui-monospace,Menlo,monospace}.lbl.caps{text-transform:uppercase;letter-spacing:.04em;font-size:11px}
@@ -1512,7 +1519,8 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
    core&&!alts(b).length?altAdd(b):"",
    moreMenu(b)),
   core?altStrip(b):"",
-  ...(altTab[b.name]&&curAlt(b)?[linkRow(b),altTiles(b),altEditor(b),core?slideBar(b):""]:[linkRow(b),core?warn2(b):"",$("div",{class:"pair"},tiles,rows),core?slideBar(b):""]))}
+  ...(altTab[b.name]&&curAlt(b)?[linkRow(b),altSummary(b),$("div",{class:"pair wide"},altTiles(b),altRows(b)),core?slideBar(b):""]:
+   [linkRow(b),core?warn2(b):"",$("div",{class:"pair"+(core&&alts(b).length?" wide":"")},tiles,rows),core?slideBar(b):""]))}
 // ---- alternate lyrics: other slides for a section, for a time through that sings it differently ----
 // Each alternate's slides point at the original 1-line slide they come from, so they keep its timing.
 let altTab={};                               // lyric section -> the alternate open on its card (absent: Original)
@@ -1522,17 +1530,35 @@ function altOne(b){return (b.slides["1 Line"]||[])}
 function altName(b,start,title){const n=(prompt(title,start||"")||"").trim().slice(0,40);if(!n)return null;
  if(n.includes("·")){alert("Leave out the “·” in the name.");return null}
  if(alts(b).some(a=>a.name.toLowerCase()===n.toLowerCase()&&a.name!==start)){alert("“"+b.name+"” already has an alternate called “"+n+"”.");return null}return n}
-function altAdd(b){const L=alts(b),cur=altTab[b.name]||null;
- return $("button",{class:"sbtn",title:"Other slides for this section, for a time through that sings it differently. It starts as a copy of "+(cur?"“"+cur+"”":"the original")+".",onclick:()=>{
+function altAdd(b,chip){const L=alts(b),cur=altTab[b.name]||null;
+ return $("button",{class:chip?"mixchip newmix":"sbtn",title:"Other slides for this section, for a time through that sings it differently. It starts as a copy of "+(cur?"“"+cur+"”":"the original")+".",onclick:()=>{
    const n=altName(b,"",cur?"Name the new alternate (copied from “"+cur+"”)":"Name the alternate (e.g. Last time)");if(!n)return;histPush();
    const from=cur&&L.find(a=>a.name===cur);
    L.push({name:n,slides:from?JSON.parse(JSON.stringify(from.slides)):altOne(b).map((t,i)=>({src:i,text:t})).filter(x=>x.text.trim())});
-   altTab[b.name]=n;mark();draw()}},"+ Alternate")}
+   altTab[b.name]=n;mark();keepSection(b.name,draw)}},"+ Alternate")}
+// version colours: the Original grey, each alternate its own (chips and the where-it-plays track match)
+const ALTC=["#6d3fc4","#a8701c","#23806f","#a83f6c","#3d6fb0"];
+function altColor(b,v){if(!v)return "#454b56";const i=alts(b).findIndex(a=>a.name===v);return ALTC[Math.max(0,i)%ALTC.length]}
+// the versions as chips (like Stem Mix's mixes), then the song with each time through these lyrics play
 function altStrip(b){const L=alts(b),cur=altTab[b.name]||null;if(!L.length)return null;
- const tab=(label,on,click,title)=>$("button",{class:"alttab"+(on?" on":""),role:"tab","aria-selected":on?"true":"false",title:title||"",onclick:click},label);
- return $("div",{class:"altstrip",role:"tablist","aria-label":"Versions of "+b.name},
-  tab("Original",!cur,()=>{altTab[b.name]=null;draw()}),
-  ...L.map(a=>tab(a.name,cur===a.name,()=>{altTab[b.name]=a.name;draw()})),altAdd(b))}
+ const o=occurrences(b),uses=v=>o.filter(s=>versionAt(b,s)===v).length;
+ const chip=(v,label)=>{const on=(cur||"")===v,n=uses(v),c=altColor(b,v);
+  return $("button",{class:"mixchip altchip"+(on?" cur":""),"aria-pressed":on?"true":"false",style:`background:${c};border-color:${c}`,
+   title:(v?"Open “"+v+"”":"Open the original slides")+(n?" · plays "+n+"×":" · not played anywhere yet"),
+   onclick:()=>{if(!on)keepSection(b.name,()=>{altTab[b.name]=v||null;draw()})}},label+(n?" · "+n+"×":""))};
+ return $("div",{class:"altstrip"},
+  $("div",{class:"mixchips"},$("span",{class:"lbl",text:"Lyrics"}),chip("","Original"),...L.map(a=>chip(a.name,a.name)),altAdd(b,true)),
+  altTrack(b))}
+function altTrack(b){const len=S.length||1,cur=altTab[b.name]||"",AT=altAt();
+ const box=$("div",{class:"alttrack",role:"group","aria-label":"Which lyrics each time through "+b.name+" plays"});
+ S.sections.forEach(s=>{const st=`left:${100*s.start/len}%;width:${100*(s.end-s.start)/len}%;`;
+  if(S.text.mapping[s.index]!==b.name){box.append($("div",{class:"atseg",style:st,title:s.name},$("span",{text:s.name})));return}
+  const v=versionAt(b,s),mine=v===cur;
+  box.append($("button",{class:"atocc"+(mine?" mine":""),style:st+`background:${altColor(b,v)}`,
+   title:`${s.name} · bar ${barOf(s)} · plays ${v||"the Original"}`+(mine?(cur?". Click to play the Original here.":""):`. Click to play ${cur?"“"+cur+"”":"the Original"} here.`),
+   onclick:()=>{if(mine&&!cur)return;histPush();if(mine||!cur)delete AT[s.index];else AT[s.index]=cur;mark();keepSection(b.name,draw)}},
+   $("span",{class:"mono",text:"bar "+barOf(s)}),$("b",{text:v||"Original"})))});
+ return $("div",{class:"altwhere"},$("span",{class:"lbl",text:"Where it plays · click a time through to give it "+(cur?"“"+cur+"”":"the Original")+". These are the defaults; an arrangement can still pick another version for a part."}),box)}
 const curAlt=b=>{const a=alts(b).find(x=>x.name===altTab[b.name]);if(!a)altTab[b.name]=null;return a||null};
 // the alternate's slides as they'll show (2 Line pairs its lines, as the export does). On 1 Line each tile
 // lights up with the original slide it takes its timing from.
@@ -1553,30 +1579,35 @@ function altIndex(b,v,i){const a=alts(b).find(x=>x.name===v);if(!a||i<0)return -
 function showTiles(b,v){document.querySelectorAll(".tiles[data-tb]").forEach(box=>{if(box.dataset.tb!==b.name||box.dataset.v===v)return;
  const a=v&&alts(b).find(x=>x.name===v);box.innerHTML="";box.dataset.v=v;
  if(a)box.append(...altTileEls(b,a));else{(b.slides[ver]||[]).forEach((_,i)=>box.append(tile(b,i)));refreshTaps()}})}
-function altEditor(b){const L=alts(b),a=L.find(x=>x.name===altTab[b.name]);if(!a){altTab[b.name]=null;return linkRow(b)}
- const one=altOne(b),byi={};a.slides.forEach(x=>byi[x.src]=x);
- const setText=(i,t)=>{const x=byi[i];if(x){x.text=t;mark()}};
- const toggle=i=>{histPush();if(byi[i])a.slides=a.slides.filter(x=>x.src!==i);else{a.slides.push({src:i,text:one[i]});a.slides.sort((p,q)=>p.src-q.src)}mark();draw()};
+// above an open alternate: what differs from the Original, and Rename / Delete
+function altSummary(b){const a=curAlt(b),one=altOne(b),AT=altAt(),L=alts(b);
+ const changed=a.slides.filter(x=>(x.text||"").trim()&&norm(x.text)!==norm(one[x.src]||"")).length;
+ const left=one.filter((t,i)=>t.trim()&&!a.slides.some(x=>x.src===i)).length;
+ const n=occurrences(b).filter(s=>versionAt(b,s)===a.name).length;
+ const bits=[changed?changed+(changed>1?" lines have":" line has")+" different words":"Same words as the Original",left?left+" left out":"",
+  n?"plays "+n+"×":"not played anywhere yet (click a time through above)","timing follows the Original"].filter(Boolean);
+ return $("div",{class:"altsum"},$("b",{text:a.name}),...bits.map(t=>$("span",{text:t})),$("span",{style:"flex:1"}),
+  $("button",{class:"sbtn",onclick:()=>{const nn=altName(b,a.name,"Rename the alternate");if(!nn||nn===a.name)return;histPush();
+    for(const k in AT)if(AT[k]===a.name&&S.text.mapping[k]===b.name)AT[k]=nn;a.name=nn;altTab[b.name]=nn;mark();keepSection(b.name,draw)}},"Rename"),
+  $("button",{class:"sbtn del",onclick:()=>{if(!confirm("Delete the “"+a.name+"” alternate of "+b.name+"? Times through that use it go back to the original."))return;histPush();
+    S.text.alternates[b.name]=L.filter(z=>z!==a);for(const k in AT)if(AT[k]===a.name&&S.text.mapping[k]===b.name)delete AT[k];altTab[b.name]=null;mark();keepSection(b.name,draw)}},"Delete alternate"))}
+// an alternate's slides where the reflow editor sits: edit the words, Leave out / Put back
+function altRows(b){const a=curAlt(b),one=altOne(b),byi={};a.slides.forEach(x=>byi[x.src]=x);
+ const toggle=i=>{histPush();if(byi[i])a.slides=a.slides.filter(x=>x.src!==i);else{a.slides.push({src:i,text:one[i]});a.slides.sort((p,q)=>p.src-q.src)}mark();keepSection(b.name,draw)};
  const kept=a.slides.map(x=>x.src),lastKept=kept.length?Math.max(...kept):-1;
- const rows=one.map((t,i)=>{if(!t.trim())return null;const x=byi[i];
-  return $("div",{class:"altrow"+(x?"":" out")},
+ const tagOf=(i,x)=>!x?["left out","out"]:norm(x.text)!==norm(one[i])?["words changed","ch"]:i===lastKept&&lastKept<one.length-1?["held until the next section",""]:["",""];
+ const box=$("div",{class:"rows altrows"});
+ one.forEach((t,i)=>{if(!t.trim())return;const x=byi[i],[tg,tc]=tagOf(i,x);
+  const tag=$("span",{class:"alttag "+tc,text:tg});
+  const row=$("div",{class:"altrow"+(x?"":" out")+(tc==="ch"?" changed":"")},
    $("span",{class:"lbl mono",text:String(i+1)}),
-   x?$("input",{class:"txt",value:x.text,"aria-label":"Slide "+(i+1)+" in "+a.name,onchange:e=>setText(i,e.target.value)}):$("s",{text:t}),
-   $("span",{class:"lbl",text:x?(i===lastKept&&lastKept<one.length-1?"held until the next section":"timing from the original"):"left out"}),
-   $("button",{class:"sbtn",onclick:()=>toggle(i)},x?"Leave out":"Put back"))});
- const AT=altAt(),plays=occurrences(b).map(sec=>{const v=AT[sec.index]||"";
-  return $("div",{class:"altrow"+(v?" picked":"")},$("span",{class:"lbl mono",text:"bar "+Math.round(sec.bar*100)/100}),$("span",{text:sec.name}),$("span",{style:"flex:1"}),
-   $("select",{class:"occ","aria-label":"Lyrics at bar "+sec.bar,onchange:e=>{histPush();if(e.target.value)AT[sec.index]=e.target.value;else delete AT[sec.index];mark();draw()}},
-    $("option",{value:"",...(v?{}:{selected:""}),text:"Original"}),...L.map(z=>$("option",{value:z.name,...(v===z.name?{selected:""}:{}),text:z.name}))))});
- return $("div",{class:"altedit"},
-  $("div",{class:"altcol"},$("div",{class:"lbl caps",text:"Slides in “"+a.name+"”"+(ver==="2 Line"?" (2 Line pairs them)":"")}),...rows.filter(Boolean),
-   $("div",{class:"lbl",text:"Edit the words or leave slides out. Every slide keeps the original's timing, so nothing needs tapping."}),
-   $("div",{class:"optrow"},$("button",{class:"sbtn",onclick:()=>{const n=altName(b,a.name,"Rename the alternate");if(!n||n===a.name)return;histPush();
-     for(const k in AT)if(AT[k]===a.name&&S.text.mapping[k]===b.name)AT[k]=n;a.name=n;altTab[b.name]=n;mark();draw()}},"Rename"),
-    $("button",{class:"sbtn del",onclick:()=>{if(!confirm("Delete the “"+a.name+"” alternate of "+b.name+"? Times through that use it go back to the original."))return;histPush();
-     S.text.alternates[b.name]=L.filter(z=>z!==a);for(const k in AT)if(AT[k]===a.name&&S.text.mapping[k]===b.name)delete AT[k];altTab[b.name]=null;mark();draw()}},"Delete alternate"))),
-  $("div",{class:"altcol"},$("div",{class:"lbl caps",text:"Plays at · which version each time through"}),...plays,
-   $("div",{class:"lbl",text:"These are the defaults: the song as downloaded and Planning Center's sequences use them. An arrangement can still pick another version for one of its parts."})))}
+   x?$("input",{class:"txt",value:x.text,"aria-label":"Slide "+(i+1)+" in "+a.name,onchange:e=>{x.text=e.target.value;mark();
+     const [g,c]=tagOf(i,x);tag.textContent=g;tag.className="alttag "+c;row.classList.toggle("changed",c==="ch");
+     const tb=document.querySelector(`.tiles[data-tb="${CSS.escape(b.name)}"]`);if(tb&&tb.dataset.v===a.name){tb.innerHTML="";tb.append(...altTileEls(b,a))}}}):$("s",{text:t}),
+   tag,$("button",{class:"sbtn",onclick:()=>toggle(i)},x?"Leave out":"Put back"));
+  box.append(row)});
+ box.append($("div",{class:"lbl",text:"Every slide keeps the original's timing, so nothing needs tapping."}));
+ return box}
 // what each tab still needs: ok (green ✓), miss (amber !), opt (optional, nothing needed). Read from the song as edited.
 function tabState(k){const ok=n=>({st:"ok",note:n}),miss=n=>({st:"miss",note:n}),opt=n=>({st:"opt",note:n});
  if(k==="reference"){const r=refChoice();return r.file?ok("Reference: "+String(r.file).split("/").pop()):miss("No reference recording chosen yet")}
