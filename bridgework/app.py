@@ -268,13 +268,17 @@ def resolve_song(lib: Path, it, state: dict):
     att = (state.get("attached") or {}).get(str(it.id))
     if att:                              # a library song the service attached to this plan item by hand
         f = lib / att
+        if not f.is_dir():               # saved before the song moved into a Library folder: find it by name
+            f = next((d for d in song_folders(lib) if d.name == Path(att).name), f)
         return (f, [f]) if f.is_dir() and si.is_song(f) else (None, [])
     hits = find_song_folders(lib, it.title)
     picked = ((state.get("songs") or {}).get(it.id) or {}).get("folder")
     if picked:
         f = lib / picked
-        if any(h.resolve() == f.resolve() for h in hits):
-            return f, hits
+        same = [h for h in hits if h.resolve() == f.resolve()] or \
+            [h for h in hits if h.name == Path(picked).name]      # a pick saved before the song moved folders
+        if len(same) == 1:
+            return same[0], hits
     return (hits[0] if len(hits) == 1 else None), hits
 
 
@@ -471,7 +475,7 @@ def arrangements(folder: Path, title: str) -> list:
     out = [{"name": folder.name, "label": f"{title} [Custom Song]" if custom else complete_name(title),
             "default": True, "locked": not custom, "sections": None}]
     out += [{"name": a.get("name", ""), "label": arrangement_label(title, a.get("name", "")), "default": False,
-             "locked": bool(a.get("locked")), "sections": len(a.get("sequence") or [])}
+             "locked": bool(a.get("locked")), "sections": len(a.get("sequence") or []), "set": a.get("set") or ""}
             for a in saved if isinstance(a, dict)]
     for a in out:
         b = newest_build(folder, title, None if a["default"] else a["name"])

@@ -22,7 +22,7 @@ from .propresenter import read_presentation
 MIN_MATCH = 0.85          # share of cues that must land in a section of the same name
 SAME = 0.05               # beats: offsets closer than this are the same tap
 MARKER = "existing-set.json"
-VERSION = 2                # bump to look again at songs checked by an older version
+VERSION = 3                # bump to look again at songs checked by an older version (3: set arrangements)
 
 
 class NotComplete(Exception):
@@ -179,10 +179,12 @@ def try_import(folder: Path) -> str:
     out = folder / si.OUTPUT_FOLDER
     marker = out / MARKER
     sig = _signature(folder)
+    before: list = []
     try:
         m = json.loads(marker.read_text(encoding="utf-8"))
         if m.get("files") == sig and m.get("version") == VERSION:
             return "skipped"
+        before = list((m.get("arrangements") or {}).get("imported") or [])      # not again, if deleted since
     except (OSError, ValueError):
         pass
     result, why, arrs = "no", "", {}
@@ -203,7 +205,7 @@ def try_import(folder: Path) -> str:
         from . import arrange, set_arrangements
         song = si.read_multitracks(folder)
         used = re.search(r"using the sections in '([^']*)'", " ".join(song.notes))
-        arrs = set_arrangements.import_all(song, folder, used.group(1) if used else "")
+        arrs = set_arrangements.import_all(song, folder, used.group(1) if used else "", before)
     except (OSError, ValueError, KeyError, IndexError, EOFError, AttributeError) as e:
         arrs = {"imported": [], "skipped": [], "error": f"{type(e).__name__}: {e}"}
     out.mkdir(parents=True, exist_ok=True)

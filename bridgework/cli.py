@@ -201,6 +201,9 @@ def build_song(folder: Path, template: Path, routes=None, sequence=None, arrange
                out: Path = None, dry_run=False, overwrite=False, show_stems=True, bpm=None) -> Path:
     """bpm: the arrangement's own tempo (None: the song's); Live stretches the stems to it."""
     song = song_import.read_multitracks(folder)
+    if sequence:
+        from . import setaudio
+        song = setaudio.song_for(song, sequence)       # a set arrangement plays the set's own clips
     song_import.route(song, _overrides(routes))
     label = f"{song.title} - {arrangement}" if arrangement else song.title
 

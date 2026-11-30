@@ -169,6 +169,8 @@ class Stem:
     aux: Optional[str] = None
     check: bool = False
     color: Optional[int] = None   # the track's colour in the MultiTracks set (Live's palette, 0-69)
+    on: bool = True               # built switched off (a track switched off in the set an arrangement plays)
+    clips: Optional[List["Placement"]] = None    # its clips as a set cut them (setaudio), instead of the arrangement's
 
 
 @dataclass
@@ -191,6 +193,7 @@ class Song:
     meter: str = ""      # the time signature as written ("6/8"); numerator is its bar in quarter-note beats (3)
     cue_slots: Dict[str, Tuple[float, float]] = field(default_factory=dict)   # cue_key -> where in the Guide file
                          # (beats, past the song's end) a cue from Config/Guide plays: made.use_cue_guide
+    set_path: str = ""   # the set whose own clips this song plays (a set arrangement: setaudio.song_for)
 
 
 def signature_parts(value: int) -> Tuple[int, int]:
@@ -607,6 +610,9 @@ class Placement:
     xout: float = 0.0   # (a clip) Live crossfade at its end: the clip fades out over its last `xout` beats while
                         # the next clip, its partner, fades in over the same stretch with its own audio before its start
     xin: float = 0.0    # (a clip) the partner of the clip before's crossfade, this many beats long
+    pitch: int = 0      # (a clip from a set) its own transposition, on top of the service's
+    warp: Optional[List[Tuple[float, float]]] = None   # (a clip from a set) its warp markers: (clip beat, file seconds)
+    src_stem: Optional["Stem"] = None   # (a clip from a set) the audio file it plays, when not the track's first
 
     @property
     def dst_end(self) -> float:
@@ -741,6 +747,14 @@ def stem_regions(name: str, placements: List[Placement], bar: float) -> List[Pla
     if is_vocal(name):
         placements = [p for p in placements if p.lyric_src != -1]
     return prefaded(audio_regions(placements))
+
+
+def regions_for(stem: Stem, placements: List[Placement], bar: float) -> List[Placement]:
+    """A stem's clips: as a set cut them (a set arrangement), else from the arrangement's placements."""
+    if stem.clips is not None:
+        return [Placement(r.name, r.src_start, r.src_end, r.dst_start, fade=r.fade, fade_in=r.fade_in,
+                          pitch=r.pitch, warp=r.warp, src_stem=r.src_stem) for r in stem.clips]
+    return stem_regions(stem.name, placements, bar)
 
 
 def lyric_section(p: Placement, starts: Dict[float, int]) -> Optional[int]:
@@ -1056,6 +1070,13 @@ def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
     c = _skeleton("audio_clip.xml")
     total = song.length
     region = region or Placement(stem.name, 0.0, total, 0.0)
+    name = stem.name
+    if region.src_stem is not None:          # a set's clip playing another file than the track's first
+        stem = region.src_stem
+    transpose += region.pitch
+    if region.warp:                          # a set's own warp markers: (clip beat, file seconds)
+        warp_points = region.warp
+        total = max(total, region.src_end, max(b for b, _ in region.warp))
     if region.src_end > total and stem.frames and stem.rate:    # e.g. a cue past the song's end in the Guide
         total = max(region.src_end, stem.frames / stem.rate * song.bpm / 60)
     s0, length, dst = region.src_start, region.src_end - region.src_start, region.dst_start + offset
@@ -1073,7 +1094,6 @@ def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
     for tag, v in values.items():
         c = re.sub(rf'<{tag} Value="[^"]*" />', f'<{tag} Value="{v:.10g}" />', c, count=1)
     c = re.sub(r'<LoopOn Value="[^"]*" />', '<LoopOn Value="false" />', c, count=1)
-    name = stem.name
     c = re.sub(r'<Name Value="[^"]*" />', f"<Name Value={quoteattr(name)} />", c, count=1)
     c = re.sub(r'<RelativePathType Value="\d+" />', f'<RelativePathType Value="{location.relative_type}" />', c)
     c = re.sub(r'<RelativePath Value="[^"]*" />', f"<RelativePath Value={quoteattr(location.relative)} />", c)
@@ -1254,10 +1274,12 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         body = set_color(body, track_color(colors or COLORS_DEFAULT, stem, gcol))
         clips = []
         is_guide = re.search(r"guide", stem.name, re.I) is not None
-        for r in stem_regions(stem.name, placements, song.numerator):
+        for r in regions_for(stem, placements, song.numerator):
             clips.append(_audio_clip(stem, song, clip_id, r))
             clip_id += 1
         body = _insert_arranger_clips(body, "\n".join(clips))
+        if not stem.on:
+            body = set_mixer(body, on=False)
         return clips_like_track(body, clip_color(colors, stem, gcol))
 
     def template_track(name: str, new_name: Optional[str] = None, clear: bool = False) -> str:
@@ -1282,7 +1304,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
     for s in rest:
         parts.append(audio_track(s))
 
-    ref = reference_stem(song)
+    ref = None if song.set_path else reference_stem(song)      # a set arrangement plays its own audio only
     if ref is not None:
         stem, rel, off, ref_name, ref_aux, ref_warp = ref
         body = ids.renumber(_skeleton("audio_track.xml"))
@@ -1298,7 +1320,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
             clip_id += 1
         parts.append(clips_like_track(_insert_arranger_clips(body, "\n".join(clips))))
 
-    for track, clips_for in custom_tracks_for_set(song, placements):
+    for track, clips_for in ([] if song.set_path else custom_tracks_for_set(song, placements)):
         body = ids.renumber(_skeleton("audio_track.xml"))
         body = _set_track_id(body, ids.track())
         body = _set_name(body, track["name"])

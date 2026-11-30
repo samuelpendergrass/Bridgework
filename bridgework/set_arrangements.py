@@ -172,9 +172,27 @@ def analyze(song: si.Song, path: Path) -> dict:
     return {"sequence": items}
 
 
-def import_all(song: si.Song, folder: Path, straight: str = "") -> dict:
-    """Add every other set in the folder that can be laid out as an arrangement. Returns
-    {"imported": [names], "skipped": [{"file", "reason"}]} for the Library to show."""
+def set_arrangement(song: si.Song, folder: Path, p: Path) -> Optional[dict]:
+    """A set that can't be laid out from the song's sections (hits, half bars, transposed partway, its own
+    rendered audio) still plays as it was cut: a set arrangement, its parts named by its Guide clips.
+    None when it can't (no Guide cut into sections, or most of its audio missing)."""
+    from . import setaudio
+    try:
+        sa = setaudio.read(p, folder, song.numerator)
+    except ValueError:
+        return None
+    clips = [c for t in sa.tracks for c in t.clips]
+    if not clips or sum(1 for c in clips if c.file) < len(clips) / 2:
+        return None
+    rel = p.relative_to(folder).as_posix()
+    return {"set": rel, "sequence": [{"name": n, "set": rel} for n, _, _ in sa.sections if not si.is_count_in(n)],
+            "locked": True}
+
+
+def import_all(song: si.Song, folder: Path, straight: str = "", before: List[str] = None) -> dict:
+    """Add every other set in the folder that can be laid out as an arrangement, else as a set arrangement
+    (it plays its own clips). Returns {"imported": [names], "skipped": [{"file", "reason"}]} for the Library
+    to show. `before`: names imported by an earlier look, not added again (they may have been deleted since)."""
     folder = Path(folder)
     result: dict = {"imported": [], "skipped": []}
     secs = [x for x in si.source_sections(song) if not si.is_count_in(x[0])]
@@ -189,19 +207,27 @@ def import_all(song: si.Song, folder: Path, straight: str = "") -> dict:
     cur = si.load_settings(folder)
     arrs = list(cur.get("arrangements") or [])
     have = {str(a.get("name", "")).lower() for a in arrs}
+    before = {n.lower() for n in (before or [])}
     for p in sets:
         a = analyze(song, p)
-        if "reason" in a:
-            result["skipped"].append({"file": p.name, "reason": a["reason"]})
-            continue
         name = arrangement_name(p, song)
-        if name.lower() in have:
+        if "reason" in a:
+            sa = None if a["reason"] == "is the song as imported" or SKIP_NAMES.search(p.stem) else \
+                set_arrangement(song, folder, p)
+            if sa is None:
+                result["skipped"].append({"file": p.name, "reason": a["reason"]})
+                continue
+            a = sa
+        if name.lower() in have or name.lower() in before:
             result["skipped"].append({"file": p.name, "reason": f"there's already an arrangement called {name}"})
             continue
-        # an ordinary custom arrangement of the song (same audio, same sections): editable
-        arrs.append({"name": name, "sequence": a["sequence"], "locked": False})
+        # an ordinary custom arrangement of the song (same audio, same sections): editable;
+        # or a set arrangement: plays the set's own clips (its parts can't be moved here)
+        arrs.append({"name": name, **a} if "set" in a else {"name": name, "sequence": a["sequence"], "locked": False})
         have.add(name.lower())
         result["imported"].append(name)
+        if "set" in a:
+            result.setdefault("sets", []).append(name)
     if result["imported"]:
         cur["arrangements"] = clean_arrangements(arrs, folder.name)
         si.save_settings(folder, cur)

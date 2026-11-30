@@ -146,6 +146,9 @@ def wants_audio_guide(x) -> bool:
 
 def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
     """Placements for the arrangement, and how many cut points it has."""
+    from . import setaudio
+    if setaudio.set_of(sequence):              # a set arrangement: where the set itself plays its parts
+        return setaudio.placements(song, sequence)
     secs = source_sections(song)
     count_in = [s for s in secs if is_count_in(s[0])][:1]
     body = [s for s in secs if not is_count_in(s[0])]
