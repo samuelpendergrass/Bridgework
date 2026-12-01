@@ -1192,7 +1192,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .add{width:60px;aspect-ratio:auto;align-self:stretch;min-height:60px;border:1px dashed var(--line);border-radius:10px;background:none;color:var(--dim);font-size:20px}
 .add:hover{color:var(--text);border-color:var(--dim)}
 .empty{color:var(--dim);padding:40px 0}
-.chips{display:flex;gap:8px;margin-bottom:14px}.chipinfo{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 12px;display:flex;gap:8px;font-size:13px}.chipinfo span{color:var(--dim)}.chipinfo b{font-family:ui-monospace,Menlo,monospace}.chipinfo.chiplink{margin-left:auto;cursor:pointer}.chipinfo.chiplink:hover,.chipinfo.chiplink:focus-visible{border-color:var(--accent,#e8a33d)}
+.chips{display:flex;gap:8px;margin-bottom:14px}.chipinfo{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 12px;display:flex;gap:8px;font-size:13px}.chipinfo span{color:var(--dim)}.chipinfo b{font-family:ui-monospace,Menlo,monospace}.chipinfo.chiplink{cursor:pointer}.chipinfo.chiplink:hover,.chipinfo.chiplink:focus-visible{border-color:var(--accent,#e8a33d)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:16px}
 .cardhead{display:flex;align-items:baseline;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}.cardhead h3{margin:0;font-size:15px;letter-spacing:0;text-transform:none;color:var(--text)}
 .madecard{padding-bottom:12px}.madecard>*:not(.cardhead){margin-left:14px;margin-right:14px}.madecard>.mgrid{margin-top:12px}.madecard .mgrid{display:flex;flex-wrap:wrap;gap:14px;align-items:center}.madecard .mrow{display:flex;align-items:center;gap:8px;margin:3px 0}
@@ -1685,10 +1685,10 @@ function filesChip(chip){const F=S.files||{},a=tab==="arrange"&&typeof arrSel===
  const where=f.folder||(top?top[0]+" + "+(f.folders.length-1)+" more":"No audio");
  const tip="Library/"+S.folder_path+"\n"+f.set+" plays "+f.files+" file"+(f.files===1?"":"s")+(f.missing?", "+f.missing+" missing":"")+":\n"+f.folders.map(([d,n])=>"• "+d+" ("+n+")").join("\n")+
   (S.origin&&S.origin[0]?"\n\n"+S.origin[0]+": "+S.origin[1]:"");
- const proj=f.set.includes("/")?f.set.slice(0,f.set.lastIndexOf("/")):"";     // the folder the .als lives in
- const c=chip("Files",where+(f.missing?" · "+f.missing+" missing":""),tip+"\n\nClick to open its project folder in Finder ("+(proj||"the song folder")+")");
- const open=proj;
- {c.classList.add("chiplink");c.setAttribute("role","button");c.tabIndex=0;
+ const last=f.folders.length?f.folders[f.folders.length-1][0]:"";       // the last folder in the list above
+ const c=chip("Files",where+(f.missing?" · "+f.missing+" missing":""),tip+(last?"\n\nClick to open "+last+" in Finder":""));
+ const open=last;
+ if(last){c.classList.add("chiplink");c.setAttribute("role","button");c.tabIndex=0;
   const go=async()=>{try{const r=await fetch("api/reveal",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({path:open})});
    const j=await r.json();if(!r.ok)throw new Error(j.error||"Couldn't open it");if(j.message)alert(j.message)}catch(e){alert(e.message)}};
   c.onclick=go;c.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}}
