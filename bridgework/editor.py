@@ -1344,21 +1344,23 @@ async function load(){S=await (await fetch("api/song")).json();taps=null;dirty=f
 // use. Projects with the same sections in different keys are one arrangement, so there's one name per layout.
 let namesSeen=false;
 function namesAsk(){const N=S.set_names;if(!N)return;
- const keys=ks=>ks&&ks.length?$("span",{class:"lbl",style:"white-space:nowrap",text:(ks.length>1?"keys ":"key ")+ks.join(" · ")}):$("span",{});
+ const chip=t=>$("span",{style:"display:inline-block;padding:1px 7px;margin:0 3px 3px 0;border:1px solid var(--line);border-radius:9px;font-size:11px",text:t});
+ const keys=ks=>ks&&ks.length?$("span",{style:"flex:none;width:130px",title:(ks.length>1?"Keys: ":"Key: ")+ks.join(", ")},...ks.map(chip)):$("span",{style:"flex:none;width:130px"});
  const rows=[],inputs={};let baseIn=null;
  if(N.base){baseIn=$("input",{class:"txt",style:"flex:1",value:N.base.name||"","aria-label":"The song's own arrangement"});
-  rows.push($("div",{style:"display:flex;gap:10px;align-items:center"},$("span",{class:"lbl",style:"width:150px",text:"The song itself"}),baseIn,keys(N.base.keys)))}
+  rows.push($("div",{style:"display:flex;gap:10px;align-items:center"},$("span",{class:"lbl",style:"width:170px",title:"The layout most of the song's Live projects share",text:"The song itself"+(N.base.sets>1?" ("+N.base.sets+" sets)":"")}),baseIn,keys(N.base.keys)))}
  N.others.forEach(o=>{const i=$("input",{class:"txt",style:"flex:1",value:o.name,"aria-label":"Arrangement from "+o.set});inputs[o.set]=i;
-  rows.push($("div",{style:"display:flex;gap:10px;align-items:center"},$("span",{class:"lbl",style:"width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap",title:o.set,text:o.set.split("/").pop().replace(/\.als$/i,"")}),i,keys(o.keys)))});
+  rows.push($("div",{style:"display:flex;gap:10px;align-items:center"},$("span",{class:"lbl",style:"width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap",title:"From "+o.set,text:"From “"+o.set.split("/").pop().replace(/\.als$/i,"")+"”"}),i,keys(o.keys)))});
  const close=()=>sc.remove();
  const box=$("div",{class:"card",style:"width:min(640px,calc(100vw - 32px));padding:18px 20px;display:flex;flex-direction:column;gap:12px",role:"dialog","aria-modal":"true"},
-  $("h3",{style:"margin:0",text:"Name this song's arrangements"}),
-  $("p",{class:"lbl",style:"margin:0",text:"These come from Live projects. Projects with the same sections in different keys are one arrangement: name it once, and a service picks the key. The names are a guess from the file names; change any you like."}),
+  $("h3",{style:"margin:0",text:"These Live sets are arrangements of "+(S.title||"this song")}),
+  $("p",{class:"lbl",style:"margin:0",text:"Bridgework found Live sets for this song and made each layout an arrangement you can pick in a service. Sets with the same parts in different keys are one arrangement, with their keys to choose from."}),
+  $("p",{class:"lbl",style:"margin:0",text:"Give each one a name. These are guesses from the file names. Nothing in the sets is changed, and you can rename them any time in Arrangements."}),
   ...rows,
-  $("div",{style:"display:flex;gap:8px;justify-content:flex-end"},$("button",{onclick:close},"Later"),
+  $("div",{style:"display:flex;gap:8px;justify-content:flex-end"},$("button",{onclick:close,title:"Keep these names for now; this window comes back next time"},"Later"),
    $("button",{class:"primary",onclick:async()=>{const names={};Object.entries(inputs).forEach(([k,i])=>names[k]=i.value.trim());
     const r=await fetch("api/names",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({base:baseIn?baseIn.value.trim():null,names})});
-    const j=await r.json().catch(()=>({}));if(!r.ok){alert(j.error||"Couldn't save the names");return}close();S=j.song;arrs=null;draw();tellApp()}},"Save names")));
+    const j=await r.json().catch(()=>({}));if(!r.ok){alert(j.error||"Couldn't save the names");return}close();S=j.song;arrs=null;draw();tellApp()}},"Use these names")));
  const sc=$("div",{style:"position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50",onclick:e=>{if(e.target===sc)close()}},box);
  document.body.append(sc);const f=box.querySelector("input");if(f)f.focus()}
 async function pcFind(){pcList=[];pcMsg="Looking in Planning Center…";draw();
