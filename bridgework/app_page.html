@@ -910,14 +910,25 @@ function dupGroups(){const ds=L.duplicates||[],of={};ds.forEach(d=>{of[d.copy]=d
  ds.forEach(d=>{const r=root(d.copy);(g[r]=g[r]||{root:r,copies:[],same:false,sets:false}).copies.push(d.copy);if(d.why==="same")g[r].same=true;if(d.why==="sets")g[r].sets=true});
  return Object.values(g).map(x=>({...x,all:[x.root,...x.copies]}))}
 const fOf=p=>{const g=p.includes("/")?p.slice(0,p.lastIndexOf("/")):"";return g?foldName(g):"All songs"};
-async function keepOne(keep,others,bring,loanTo,addSets){try{const r=await api("/api/library/resolve-copies",{keep,others,bring:bring||{},loan_to:loanTo,add_sets:addSets||[]});const s=song(keep);
+let keeping=false;
+async function keepOne(keep,others,bring,loanTo,addSets){if(keeping)return;keeping=true;
+ toast("Keeping the song in "+fOf(keep)+"… moving the other "+(others.length===1?"copy":"copies")+" to _Deleted Songs.");
+ try{const r=await api("/api/library/resolve-copies",{keep,others,bring:bring||{},loan_to:loanTo,add_sets:addSets||[]});const s=song(keep);
   toast("Kept “"+(s?s.title:keep.split("/").pop())+"” in "+fOf(keep)+(loanTo.length?", loaned to "+loanTo.map(foldName).join(", "):"")+(r.brought&&r.brought.length?", with "+r.brought.join(", ")+" brought over":"")+"."+((addSets||[]).length?" Its Live projects are now its arrangements (in its Sets folder).":"")+(others.length>(addSets||[]).length?" The other copies are in _Deleted Songs.":""));
-  const m={};others.forEach(o=>m[o]=keep);remap(m);libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
+  const m={};others.forEach(o=>m[o]=keep);remap(m);libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}finally{keeping=false}}
 async function notCopies(a,b){try{await api("/api/library/distinct",{a,b});libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
 // Every copy in a list. One is kept (yellow, like its Keep button); click a copy to open it and tick
 // items to bring into the one kept (same name = replaced; each item from one copy only). Items that are
 // only in a copy, or newer there, come ticked: someone may be updating the song.
-async function compareDialog(G){let C;try{C=await api("/api/library/compare?songs="+encodeURIComponent(G.all.join("\n")))}catch(e){toast(e.message,true);return}
+async function compareDialog(G){
+ // one Compare window at a time: a second click while it loads (or while it's open) would stack another
+ // copy of it, and each Keep would then only close the top one
+ if(document.getElementById("cmp-scrim"))return;
+ const wait=h("div",{class:"scrim",id:"cmp-scrim"},h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-busy":"true",style:"width:420px;max-width:calc(100vw - 32px)"},
+  h("h2",{text:"Comparing the copies…"}),h("div",{class:"dim",style:"font-size:13px",text:"Reading each copy's arrangements, lyrics, mixes and sections."})));
+ document.body.append(wait);
+ let C;try{C=await api("/api/library/compare?songs="+encodeURIComponent(G.all.join("\n")))}catch(e){wait.remove();toast(e.message,true);return}
+ wait.remove();
  const close=()=>{sc.remove();document.removeEventListener("keydown",k)};
  const S={};C.songs.forEach(x=>{S[x.folder]=x;x.byKey={};x.items.forEach(r=>x.byKey[r.key]=r)});
  const order=C.songs.map(x=>x.folder);let keep=G.root;const opened=new Set();let picks={};let loan=null;
@@ -1000,7 +1011,9 @@ async function compareDialog(G){let C;try{C=await api("/api/library/compare?song
    box.append(h("div",{class:"cmpwavenote",text:w.stem+" waveform"}))}
   else box.append(h("div",{class:"cmpwavenote",text:w?(w.online?"Waveform: "+(w.stem||"the Guide")+" is online only. Download the song to see it.":"No Guide or Click waveform."):"Loading the waveform…"}));
   return box}
- C.songs.forEach(X=>api("/api/library/compare-wave?song="+encodeURIComponent(X.folder)).then(r=>{W[X.folder]=r;if(document.body.contains(list))draw()}).catch(()=>{W[X.folder]={};if(document.body.contains(list))draw()}));
+ const mapEl={};
+ const waveIn=(X,r)=>{W[X.folder]=r;const el=mapEl[X.folder];if(el&&document.body.contains(el)){const m=mapOf(X);el.replaceWith(m);mapEl[X.folder]=m}};
+ C.songs.forEach(X=>api("/api/library/compare-wave?song="+encodeURIComponent(X.folder)).then(r=>waveIn(X,r)).catch(()=>waveIn(X,{})));
  const seqOf=r=>r.kind==="arrangement"&&r.seq&&r.seq.length?h("span",{class:"cmpseq",title:r.seq.join(" · ")},...r.seq.map(n=>h("i",{style:"background:"+secColor(n),title:n}))):"";
  const desc=r=>r.kind==="lyrics"?plural(r.blocks,"section")+" · "+(r.timed?r.timed+" timed":"no timing yet"):r.kind==="arrangement"?r.name+" · "+plural(r.sections,"section"):r.kind==="mix"?r.name+(r.default?" ★":""):r.name;
  function itemsOf(f){const X=S[f],K=S[keep],kept=f===keep,box=h("div",{class:"cmpitems"});
@@ -1030,7 +1043,7 @@ async function compareDialog(G){let C;try{C=await api("/api/library/compare?song
       onclick:e=>{e.stopPropagation();addSet.has(f)?addSet.delete(f):addSet.add(f);draw()}},addSet.has(f)?"✓ Add as arrangements":"Add as arrangements"):"",
      !kept&&X.id!==S[keep].id&&(G.same||G.sets)?h("button",{class:"btn small",title:"A different version (another artist or arrangement): keep both",onclick:e=>{e.stopPropagation();close();notCopies(keep,f)}},"Not the same song"):"",
      h("button",{class:"btn small"+(kept?" keepon":""),"aria-pressed":kept?"true":"false",onclick:e=>{e.stopPropagation();if(!kept){keep=f;suggest();resetSets();draw()}}},kept?"✓ Keep":"Keep")),
-    about(X),kept?h("div",{class:"cmpdiffs"},h("span",{class:"cmpdiff dim",text:"The one you keep: the others are compared with it"})):diffs(X,S[keep]),mapOf(X),
+    about(X),kept?h("div",{class:"cmpdiffs"},h("span",{class:"cmpdiff dim",text:"The one you keep: the others are compared with it"})):diffs(X,S[keep]),(mapEl[f]=mapOf(X)),
     summary(X),open?itemsOf(f):"")}));
   // where the song is loaned: every Library folder; the ones the other copies were found in (and any it
   // was already loaned to) start highlighted
@@ -1053,7 +1066,7 @@ async function compareDialog(G){let C;try{C=await api("/api/library/compare?song
   h("div",{class:"dim",style:"font-size:13px",text:"Bridgework keeps each song once. Pick the one to keep; click a copy to see what's in it and bring things over from it."}),
   upd?h("div",{class:"okbox",style:"background:#1F2A36;border-color:#2E4560;color:#CFE6FF",text:"Looks like someone is updating this song: items that are newer or only in another copy are ticked, ready to bring over."}):"",
   list,foot);
- const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);
+ const sc=h("div",{class:"scrim",id:"cmp-scrim",onclick:e=>{if(e.target===sc)close()}},dlg);
  function k(e){if(e.key==="Escape")close()}document.addEventListener("keydown",k);draw();document.body.append(sc)}
 function dupBanner(){const gs=dupGroups();if(!gs.length)return "";
  return h("div",{class:"warnbox",style:"margin:0 0 12px"},...gs.map(G=>{const o=song(G.root);if(!o)return "";
