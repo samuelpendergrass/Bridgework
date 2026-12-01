@@ -1823,24 +1823,32 @@ const vidPitch=v=>{const o=svState().production.video_pitch||{};return Object.pr
 const cdType=()=>{const T=(SET&&SET.production&&SET.production.countdown_types)||{},id=SV.P&&SV.P.service_type_id;return (id&&T[id])||T.other||{default:"",alternates:[]}};
 const cdLegacy=()=>{const p=svState().production;return !("countdown_video" in p)&&!!p.videos&&Object.keys(p.videos).length>0};
 const cdFile=()=>{const p=svState().production;return "countdown_video" in p?(p.countdown_video||""):(cdType().default||"")};
+// what a track plays for this service: the countdown (part 1) or the file that plays with it (part 2),
+// unless the service picked another file for that track (production.video_files; video_d: the second track)
+const cdWith=c=>(((SET&&SET.production&&SET.production.countdowns)||{})[c]||{}).with||"";
+const vidOwn=v=>{const p=svState().production,own=p.video_files||{},PR=SET&&SET.production;
+ if(typeof own[v.name]==="string")return own[v.name];
+ if(PR&&PR.video_tracks[1]===v&&typeof p.video_d==="string")return p.video_d;return undefined};
+const vidPart=v=>{const c=cdFile();return !c?"":v.part===2?cdWith(c):c};
 const vidFile=v=>{if(cdLegacy()){const o=prodOverride("videos",v.name);return o!==undefined?o:(v.file||"")}
- const c=cdFile(),PR=SET&&SET.production,i=PR?PR.video_tracks.findIndex(x=>x.name===v.name):0,d=svState().production.video_d;
- return !c?"":i<=0?c:typeof d==="string"?d:c};
+ if(!cdFile())return "";const o=vidOwn(v);return o!==undefined?o:vidPart(v)};
 function setCountdown(f){svEdit(s=>{s.production.countdown_video=f;delete s.production.videos},true)}
-function setVideoD(f){svEdit(s=>{if(f===undefined)delete s.production.video_d;else s.production.video_d=f},true)}
+function setTrackFile(v,f){svEdit(s=>{const o=Object.assign({},s.production.video_files);if(f===undefined)delete o[v.name];else o[v.name]=f;s.production.video_files=o;
+ const PR=SET.production;if(PR.video_tracks[1]===v)delete s.production.video_d},true)}
 const cdChip=(on,label,title,pick)=>h("button",{class:"secchip loopchip"+(on?" on":""),"aria-pressed":on?"true":"false",title,onclick:pick},label);
-function countdownChips(){const PR=SET.production,T=cdType(),cur=cdFile(),opts=[T.default,...T.alternates].filter(Boolean);
+function countdownChips(){const PR=SET.production,T=cdType(),cur=cdFile(),opts=[T.default,...T.alternates].filter(Boolean),comp=new Set(PR.companions||[]);
  if(cur&&!opts.includes(cur))opts.push(cur);
- const rest=PR.video_files.filter(f=>!opts.includes(f));
+ const rest=PR.video_files.filter(f=>!opts.includes(f)&&!comp.has(f));
  return h("div",{class:"secchips",role:"group","aria-label":"The countdown for this service"},
   ...opts.map(f=>cdChip(cur===f,fileBase(f)+(f===T.default?" · default":""),f+(PR.video_files.includes(f)?"":" (not in Config/Videos)"),()=>setCountdown(f))),
   cdChip(cur==="","No countdown"+(T.default===""?" · default":""),"The set starts with the first Planning Center item",()=>setCountdown("")),
   rest.length?h("select",{class:"in","aria-label":"Another countdown for this service",style:"width:auto",onchange:e=>{if(e.target.value)setCountdown(e.target.value)}},
    h("option",{value:"",text:"Other…"}),...rest.map(f=>h("option",{value:f,text:f}))):"")}
-function videoDPick(v){const PR=SET.production,c=PR.video_tracks[0],d=svState().production.video_d,same=typeof d!=="string";
- return h("div",{class:"optrow",style:"gap:6px"},cdChip(same,"Same as "+(c?c.name:"the countdown"),"A copy of the countdown",()=>setVideoD(undefined)),
-  h("select",{class:"in","aria-label":"Another file for "+v.name,style:"width:auto",onchange:e=>setVideoD(e.target.value==="__same"?undefined:e.target.value)},
-   h("option",{value:"__same",selected:same,text:same?"Another file…":"Same as "+(c?c.name:"the countdown")}),h("option",{value:"",selected:d==="",text:"Nothing"}),
+function trackPick(v){const PR=SET.production,d=vidOwn(v),same=d===undefined,p=vidPart(v);
+ const lab=v.part===2?(p?"Second file · "+fileBase(p):"Second file · none"):"The countdown";
+ return h("div",{class:"optrow",style:"gap:6px"},cdChip(same,lab,v.part===2?"The file that plays with the countdown (Settings > Production tracks > Countdowns)":"The countdown",()=>setTrackFile(v,undefined)),
+  h("select",{class:"in","aria-label":"Another file for "+v.name,style:"width:auto",onchange:e=>setTrackFile(v,e.target.value==="__same"?undefined:e.target.value)},
+   h("option",{value:"__same",selected:same,text:same?"Another file…":lab}),h("option",{value:"",selected:d==="",text:"Nothing"}),
    ...PR.video_files.map(f=>h("option",{value:f,selected:d===f,text:f})),
    !same&&d&&!PR.video_files.includes(d)?h("option",{value:d,selected:true,text:d+" (missing)"}):""))}
 const trigFile=t=>{const o=prodOverride("trigger_files",t.name);return o!==undefined?o:(t.file||"")};
@@ -1856,9 +1864,9 @@ function videoPick(v){const PR=SET.production;return filePick("File for "+v.name
 function countdownPickers(){const PR=SET&&SET.production;if(!PR)return [h("div",{class:"dim",text:"Loading…"})];
  if(!cdLegacy()){const T=cdType(),cur=cdFile(),TT=(SET.production.countdown_types)||{},sid=SV.P&&SV.P.service_type_id,tn=sid&&TT[sid]?(SV.P.service_type||"this service type")+" services":"Other services";
   return [h("div",{class:"ifield"},h("span",{class:"label",text:"Countdown"}),countdownChips()),
-   ...(cur?PR.video_tracks.slice(1).map(v=>h("div",{class:"ifield",style:"margin-top:10px"},h("span",{class:"label",text:v.name+(v.out?" · out "+v.out:"")}),videoDPick(v))):[]),
+   ...(cur?PR.video_tracks.map(v=>h("div",{class:"ifield",style:"margin-top:10px"},h("span",{class:"label",text:v.name+(v.out?" · out "+v.out:"")}),trackPick(v))):[]),
    videoFolderRow(),
-   h("div",{class:"note",text:(cur?"Plays from the countdown item, unwarped, in real time"+(PR.video_tracks.length>1?"; "+PR.video_tracks.slice(1).map(v=>v.name).join(", ")+" play"+(PR.video_tracks.length>2?"":"s")+" a copy unless you pick another file":"")+". ":
+   h("div",{class:"note",text:(cur?"Plays from the countdown item, unwarped, in real time"+(cdWith(cur)?", with "+fileBase(cdWith(cur))+" in sync":"")+". Each track plays the countdown or its second file unless you pick another file for it. ":
      "No countdown: the set starts with the first Planning Center item, and the first song's LTC is 02:00 (01 is the countdown's hour). ")+
     (cur===T.default?"The default for "+tn+".":"Chosen for this service; "+tn+" defaults to "+(T.default?fileBase(T.default):"no countdown")+".")+
     " Defaults and alternates are set in Settings > Production tracks."})]}
@@ -1996,13 +2004,13 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  if(sel==="cd"){c.append(head("Production","Countdown videos"));c.append(...countdownPickers());return c}
  if(sel.startsWith("vid:")){const PR=SET&&SET.production,v=PR&&PR.video_tracks.find(x=>"vid:"+x.name===sel);if(!v){c.append(head("Production","—"));return c}
   const f=vidFile(v);c.append(head("Video track",v.name,v.out?"Out "+v.out:"","greenp"));
-  c.append(h("div",{class:"optrow",style:"gap:14px;align-items:flex-end"},h("div",{class:"ifield",style:"min-width:320px"},h("span",{class:"label",text:"File at the countdown"}),cdLegacy()?videoPick(v):PR.video_tracks[0]===v?countdownChips():videoDPick(v)),
+  c.append(h("div",{class:"optrow",style:"gap:14px;align-items:flex-end"},h("div",{class:"ifield",style:"min-width:320px"},h("span",{class:"label",text:"File at the countdown"}),cdLegacy()?videoPick(v):trackPick(v)),
    h("div",{class:"ifield"},h("span",{class:"label",text:"Playing"}),h("span",{class:f?"mono":"dim",text:f||"Nothing"}))),
    h("label",{class:"optrow",style:"margin-top:8px"},h("input",{type:"checkbox",checked:vidPitch(v),onchange:e=>svEdit(s=>{s.production.video_pitch=Object.assign({},s.production.video_pitch,{[v.name]:e.target.checked})},true)}),
     "Match the first song's key (pitch this file to it, within "+((SET.opening||{}).pitch||2)+" semitones)"),
    h("label",{class:"optrow"},h("input",{type:"checkbox",checked:vidFade(v),onchange:e=>svEdit(s=>{s.production.video_fade=Object.assign({},s.production.video_fade,{[v.name]:e.target.checked})},true)}),
     "Fade the video out under the pad (off: the video ends on its own)"),
-   videoFolderRow(),h("div",{class:"note",text:"Starts with the countdown, unwarped unless it's pitched. "+(!cdLegacy()?(PR.video_tracks[0]===v?"The countdown for this service.":"A copy of the countdown unless you pick another file."):prodOverride("videos",v.name)!==undefined?"Chosen for this service; pick Default to go back to "+(v.file||"no file")+".":"The default from Settings.")}),
+   videoFolderRow(),h("div",{class:"note",text:"Starts with the countdown, unwarped unless it's pitched. "+(!cdLegacy()?(v.part===2?"The countdown's second file unless you pick another file.":"The countdown unless you pick another file."):prodOverride("videos",v.name)!==undefined?"Chosen for this service; pick Default to go back to "+(v.file||"no file")+".":"The default from Settings.")}),
    h("button",{class:"linkbtn",onclick:()=>{SV.sel="cd";render()}},"All countdown videos"));return c}
  if(sel.startsWith("trig:")){const PR=SET&&SET.production,TT=PR?PR.trigger_tracks:[];const all=sel==="trig:*",tr=all?null:TT.find(x=>"trig:"+x.name===sel);
   if(!all&&!tr){c.append(head("Production","—"));return c}
@@ -2269,7 +2277,8 @@ function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
    v.file&&!files.includes(v.file)?h("option",{value:v.file,selected:true,text:v.file+" (missing)"}):"");
  const rows=(list,outs,files,none,what)=>list.map((v,i)=>h("div",{class:"optrow",style:"flex-wrap:nowrap;gap:8px;margin-bottom:6px"},
   h("input",{class:"in",style:"width:210px","aria-label":what+" "+(i+1)+" name",value:v.name,oninput:e=>{v.name=e.target.value},onchange:()=>render()}),
-  outSel(v,outs,"Output for "+(v.name||what+" "+(i+1))),what==="Video track"?h("span",{class:"dim",style:"font-size:12px",text:i===0?"The countdown":"A copy of the countdown"}):fileSel(v,files,none,"Default file for "+(v.name||what+" "+(i+1))),
+  outSel(v,outs,"Output for "+(v.name||what+" "+(i+1))),what==="Video track"?h("select",{class:"in",style:"width:200px","aria-label":"What "+(v.name||"this track")+" plays",onchange:e=>{v.part=+e.target.value;render()}},
+   h("option",{value:"1",selected:v.part!==2,text:"The countdown"}),h("option",{value:"2",selected:v.part===2,text:"Its second file"})):fileSel(v,files,none,"Default file for "+(v.name||what+" "+(i+1))),
   false?h("label",{class:"optrow",title:"Pitch this file to the first song's key (within the limit in Service defaults). Off: it plays as recorded."},
    h("input",{type:"checkbox","aria-label":"Match the first song's key for "+v.name,checked:!!v.pitch,onchange:e=>{v.pitch=e.target.checked;render()}}),h("span",{class:"dim",text:"Match key"})):"",
   false?h("label",{class:"optrow",title:"When the countdown clock reads zero, if it isn't Planning Center's length for the item. The file plays on past this; the pad comes in under that tail."},
@@ -2289,7 +2298,7 @@ function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
   sec("vid-h","Video tracks","The countdown's audio for each video machine",h("div",{},head("Plays"),...rows(PS.video_tracks,OUTS,PR.video_files,"No file","Video track"),
    h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},h("button",{class:"btn small dashed",onclick:()=>{const n=PS.video_tracks.length+1;PS.video_tracks.push({name:"Video "+n,out:n%2?"1/2":"3/4",file:""});render()}},"+ Add video track"),
     h("button",{class:"btn small",onclick:()=>reveal({sub:"Videos"})},"Show Videos folder"),PR.video_files.length?h("span",{class:"dim",text:PR.video_files.length+" file"+(PR.video_files.length===1?"":"s")+" in Config/Videos"}):h("span",{class:"amber",text:"No files in Config/Videos yet"})),
-   h("p",{class:"ro-note",style:"margin:10px 0 0",text:T.videos.length?"Each is a copy of the template's "+T.videos[0].name+" track. The first plays the service's countdown; the others play a copy unless a service picks another file.":"The template has no video track (an audio track named Video …), so these aren't built yet."}))),
+   h("p",{class:"ro-note",style:"margin:10px 0 0",text:T.videos.length?"Each is a copy of the template's "+T.videos[0].name+" track. Each plays the service's countdown or the file that plays with it (its second file, set under Countdowns). Tracks that play the same one are copies, for each output. A service can pick another file for any track.":"The template has no video track (an audio track named Video …), so these aren't built yet."}))),
   countdownSettings(sec,PR),
   sec("trg-h","Trigger enables","A tone opens a drum gate on the console while songs play",h("div",{},head(),...rows(PS.trigger_tracks,MONO,PR.production_files,"Tone made by Bridgework (C2)","Trigger enable"),
    h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},h("button",{class:"btn small dashed",onclick:()=>{PS.trigger_tracks.push({name:"Trigger "+(PS.trigger_tracks.length+1)+" Enable",out:freeOut(),file:""});render()}},"+ Add trigger enable"),
@@ -2310,20 +2319,25 @@ function countdownSettings(sec,PR){const files=PR.video_files,C=PS.countdowns,TY
  const clockIn=(f,v)=>h("input",{class:"in","aria-label":"Ends at for "+fileBase(f),style:"width:64px",placeholder:"PCO",value:v.length?Math.floor(v.length/60)+":"+String(v.length%60).padStart(2,"0"):"",
   title:"When the countdown clock reads zero, if it isn't Planning Center's length for the item. The file plays on past this; the pad comes in under that tail.",
   onchange:e=>{const t=e.target.value.trim(),x=fact(f);if(!t)x.length=null;else{const p=t.split(":").map(Number);x.length=p.some(isNaN)?x.length:p.reduce((a,b)=>a*60+b,0)};render()}});
+ const comp=new Set(files.map(f=>(C[f]||{}).with).filter(Boolean));
  const fileRows=files.map(f=>{const v=fact(f);return h("div",{class:"optrow",style:"flex-wrap:nowrap;gap:10px;margin-bottom:6px"},
   h("span",{class:"mono",style:"width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap",title:f,text:f}),
   h("label",{class:"optrow"},h("span",{class:"dim",text:"Ends at"}),clockIn(f,v)),
   h("label",{class:"optrow"},h("span",{class:"dim",text:"Key"}),h("select",{class:"in","aria-label":"Key of "+fileBase(f),style:"width:90px",onchange:e=>{fact(f).key=e.target.value;render()}},
    h("option",{value:"",selected:!v.key,text:"Find it"}),...KEYS24.map(k=>h("option",{value:k,selected:v.key===k,text:k})))),
   h("label",{class:"optrow",title:"Pitch it to the first song's key (within the limit in Service defaults). Off: it plays as recorded."},
-   h("input",{type:"checkbox","aria-label":"Match the first song's key for "+fileBase(f),checked:!!v.pitch,onchange:e=>{fact(f).pitch=e.target.checked;render()}}),h("span",{class:"dim",text:"Match key"})))});
+   h("input",{type:"checkbox","aria-label":"Match the first song's key for "+fileBase(f),checked:!!v.pitch,onchange:e=>{fact(f).pitch=e.target.checked;render()}}),h("span",{class:"dim",text:"Match key"})),
+  comp.has(f)?h("span",{class:"dim",style:"font-size:12px",text:"Plays with "+files.filter(x=>(C[x]||{}).with===f).map(fileBase).join(", ")}):
+  h("label",{class:"optrow",title:"A second file that plays in sync with this one, on the tracks set to play the second file"},h("span",{class:"dim",text:"Plays with"}),
+   h("select",{class:"in","aria-label":"Second file for "+fileBase(f),style:"width:180px",onchange:e=>{fact(f).with=e.target.value;render()}},
+    h("option",{value:"",selected:!v.with,text:"Nothing"}),...files.filter(x=>x!==f&&!(C[x]||{}).with).map(x=>h("option",{value:x,selected:v.with===x,text:fileBase(x)})))))});
  // only the service types in the Library (a Library folder made from them, or from a Planning Center folder above them)
  const pcTypes=((PCF&&PCF.types)||[]).filter(t=>t.in_library),names={};pcTypes.forEach(t=>names[t.id]=t.name);
  const ids=pcTypes.map(t=>t.id);
  const entry=(id,name)=>{if(!TY[id]){const o=TY.other||{default:"",alternates:[]};TY[id]={default:o.default,alternates:[...o.alternates]}}if(name&&id!=="other")TY[id].name=name;return TY[id]};
  const typeRow=(id,name,sub)=>{const cur=TY[id]||TY.other||{default:"",alternates:[]},d=cur.default||"",alts=cur.alternates||[];
   const chip=(on,label,title,pick)=>h("button",{class:"secchip loopchip"+(on?" on":""),"aria-pressed":on?"true":"false",title,onclick:pick},label);
-  const known=[...new Set([...files,...(d?[d]:[]),...alts])];
+  const known=[...new Set([...files.filter(f=>!comp.has(f)),...(d?[d]:[]),...alts])];
   return h("div",{style:"padding:10px 0;border-top:1px solid var(--line)"},
    h("div",{class:"optrow",style:"gap:8px;margin-bottom:6px"},h("b",{text:name}),sub?h("span",{class:"dim",text:sub}):"",!TY[id]&&id!=="other"?h("span",{class:"dim",text:"· same as Other until you pick"}):""),
    h("div",{class:"optrow",style:"gap:8px;align-items:flex-start;flex-wrap:nowrap"},h("span",{class:"dim",style:"width:90px;padding-top:5px",text:"Default"}),
@@ -2336,7 +2350,7 @@ function countdownSettings(sec,PR){const files=PR.video_files,C=PS.countdowns,TY
      known.filter(f=>f!==d).length?"":h("span",{class:"dim",text:"Put more files in Config/Videos"}))))};
  return sec("cd-h","Countdowns","Each service type's default, picked by itself when a plan comes in",h("div",{},
   files.length?h("div",{},...fileRows):h("div",{class:"amber",text:"No files in Config/Videos yet. Put the countdown files (WAV, AIFF, MOV or MP4) there, then Refresh files."}),
-  h("p",{class:"ro-note",style:"margin:4px 0 12px",text:"Ends at, Key and Match key belong to the file, wherever it plays. A service can still change the key and Match key for itself."}),
+  h("p",{class:"ro-note",style:"margin:4px 0 12px",text:"Ends at, Key and Match key belong to the file, wherever it plays. A countdown can have a second file that plays with it in sync (say the last song, pitched to the first song's key); a second file isn't a countdown on its own. A service can still change the key and Match key for itself."}),
   ...ids.map(id=>typeRow(id,names[id]||(TY[id]&&TY[id].name)||"Service type "+id,"")),
   PCF&&!PCF.busy&&!PCF.err&&!ids.length?h("p",{class:"dim",text:"No Planning Center service types in the Library yet. Add a Planning Center folder or service type to the Library to give it its own countdown."}):"",
   typeRow("other","Other","services made here, and any service type not listed"),

@@ -410,7 +410,13 @@ def video_tracks(settings: dict, tinfo: dict) -> List[dict]:
     got = settings.get("video_tracks") if isinstance(settings.get("video_tracks"), list) else []
     pitch = {str(v.get("name") or "").strip(): bool(v.get("pitch")) for v in got if isinstance(v, dict)}
     length = {str(v.get("name") or "").strip(): clean_clock(v.get("length")) for v in got if isinstance(v, dict)}
-    return [dict(v, pitch=pitch.get(v["name"], False), length=length.get(v["name"])) for v in out]
+    part = {str(v.get("name") or "").strip(): v.get("part") for v in got if isinstance(v, dict)}
+    first = next((v["file"] for v in out if v.get("file")), "")
+    # which countdown file each track plays: 1 = the countdown, 2 = the file that plays with it. Before
+    # tracks said so, a track whose own file differed from the first track's played the second file.
+    return [dict(v, pitch=pitch.get(v["name"], False), length=length.get(v["name"]),
+                 part=part[v["name"]] if part.get(v["name"]) in (1, 2) else (2 if v.get("file") and first and v["file"] != first else 1))
+            for v in out]
 
 
 # ---- countdowns: the files in Config/Videos, and which one each service type plays -----------------
@@ -434,9 +440,19 @@ def countdown_facts(settings: dict, file: str) -> dict:
     settings these lived on the video track that played the file, so that's the fallback."""
     got = (settings.get("countdowns") or {}).get(file) if isinstance(settings.get("countdowns"), dict) else None
     if isinstance(got, dict):
-        return {"length": clean_clock(got.get("length")), "pitch": bool(got.get("pitch")), "key": clean_key(got.get("key"))}
+        w = str(got.get("with") or "").strip()
+        return {"length": clean_clock(got.get("length")), "pitch": bool(got.get("pitch")), "key": clean_key(got.get("key")),
+                "with": w if w != file else ""}
     old = next((v for v in _legacy_tracks(settings) if str(v.get("file") or "").strip() == file), None)
-    return {"length": clean_clock(old.get("length")) if old else None, "pitch": bool(old and old.get("pitch")), "key": ""}
+    # before: the first track's file was the countdown, and another track's different file played with it
+    files = [str(v.get("file") or "").strip() for v in _legacy_tracks(settings)]
+    w = next((f for f in files if f and f != file), "") if files and files[0] == file else ""
+    return {"length": clean_clock(old.get("length")) if old else None, "pitch": bool(old and old.get("pitch")), "key": "", "with": w}
+
+
+def companions(settings: dict, files: List[str]) -> set:
+    """The files that play with another countdown (its second file): not countdowns on their own."""
+    return {countdown_facts(settings, f)["with"] for f in files} - {""}
 
 
 def clean_key(raw) -> str:
@@ -708,11 +724,17 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
         if cd is None:                  # files picked per track, the old way
             f, facts = chosen(prod.get("videos"), v["name"], v["file"]) or None, {"length": v.get("length"), "pitch": v.get("pitch"), "key": ""}
         else:
-            # the countdown on the first video track; the others play a copy unless the service picked another file
-            f = cd if n == 0 or not isinstance(prod.get("video_d"), str) else prod["video_d"]
+            # each track plays the countdown (part 1) or the file that plays with it (part 2), unless the
+            # service picked another file for that track (production.video_files; video_d: the second track)
+            own = prod.get("video_files") if isinstance(prod.get("video_files"), dict) else {}
+            if n == 1 and isinstance(prod.get("video_d"), str) and v["name"] not in own:
+                own = dict(own, **{v["name"]: prod["video_d"]})
+            f = cd if v.get("part") != 2 else countdown_facts(settings, cd)["with"] if cd else ""
+            if isinstance(own.get(v["name"]), str):
+                f = own[v["name"]]
             f = (f or None) if cd else None
             facts = countdown_facts(settings, f) if f else {"length": None, "pitch": False, "key": ""}
-        key = str(prod.get("countdown_key") or "") if f and (n == 0 or f == cd) else ""
+        key = str(prod.get("countdown_key") or "") if f and f == cd else ""
         vids.append(dict(v, file=f, pitch=bool(vp[v["name"]]) if v["name"] in vp else bool(facts["pitch"]),
                          length=facts["length"], key=key or facts["key"], fade=bool(fades.get(v["name"]))))
     trigs = [dict(t, file=chosen(prod.get("trigger_files"), t["name"], t["file"]) or None)

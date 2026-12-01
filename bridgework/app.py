@@ -567,6 +567,8 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
         if not vids:
             add("video", "No video tracks in Settings > Production tracks", "settings:production")
         for v in vids:
+            if not v.get("file") and v.get("part") == 2:
+                continue                # the countdown has no second file: nothing to play on this track
             if not v.get("file"):
                 add("video", f"{v['name']}: no file chosen", "settings:production")
             elif not (Path(pplan.config) / production.VIDEOS / v["file"]).is_file():
@@ -1611,6 +1613,7 @@ def clean_video_tracks(raw, what: str = "video tracks") -> list:
             raise ValueError(f"{name}: pick a file inside the Config folder.")
         item = {"name": name, "out": o, "file": f}
         if what == "video tracks":
+            item["part"] = 2 if (v or {}).get("part") == 2 else 1
             item["pitch"] = bool((v or {}).get("pitch"))
             item["length"] = production.clean_clock((v or {}).get("length"))
         out.append(item)
@@ -1633,6 +1636,7 @@ def production_payload(root: Path) -> dict:
             "pad_default": production.default_pad(tinfo["pads"]), "fps_default": production.DEFAULT_FPS,
             # countdowns: what's known about each file, and each service type's default and alternates
             "countdowns": {f: production.countdown_facts(st, f) for f in production.video_files(cfg)},
+            "companions": sorted(production.companions(st, production.video_files(cfg))),
             "countdown_types": countdown_types_payload(st)}
 
 
@@ -1657,8 +1661,11 @@ def clean_countdowns(raw) -> dict:
         f = str(f).replace("\\", "/").strip()
         if not f or f.startswith("/") or ".." in f.split("/") or not isinstance(v, dict):
             continue
+        w = str(v.get("with") or "").replace("\\", "/").strip()
+        if w.startswith("/") or ".." in w.split("/") or w == f:
+            w = ""
         out[f] = {"length": production.clean_clock(v.get("length")), "pitch": bool(v.get("pitch")),
-                  "key": production.clean_key(v.get("key"))}
+                  "key": production.clean_key(v.get("key")), "with": w}
     return out
 
 

@@ -14,8 +14,8 @@ def plan(tmp_path, state, settings):
 
 def test_before_countdowns_are_set_up_every_type_plays_the_first_tracks_file():
     assert prod.type_countdowns(OLD, "123") == {"default": "Weekend - D.wav", "alternates": []}
-    assert prod.countdown_facts(OLD, "Weekend - D.wav") == {"length": 900, "pitch": True, "key": ""}
-    assert prod.countdown_facts(OLD, "Other.wav") == {"length": None, "pitch": False, "key": ""}
+    assert prod.countdown_facts(OLD, "Weekend - D.wav") == {"length": 900, "pitch": True, "key": "", "with": ""}
+    assert prod.countdown_facts(OLD, "Other.wav") == {"length": None, "pitch": False, "key": "", "with": ""}
 
 
 def test_each_type_has_a_default_and_alternates_and_unlisted_types_play_other():
@@ -71,7 +71,32 @@ def test_a_new_service_records_its_types_default(tmp_path):
 
 def test_settings_are_checked():
     assert app.clean_countdowns({"a.wav": {"length": "15:00", "pitch": 1, "key": "bb"}, "../x.wav": {}}) == {
-        "a.wav": {"length": 900, "pitch": True, "key": "Bb"}}
+        "a.wav": {"length": 900, "pitch": True, "key": "Bb", "with": ""}}
     got = app.clean_countdown_types({"7": {"default": "a.wav", "alternates": ["a.wav", "b.wav", "b.wav"], "name": "Weekend"}})
     assert got == {"7": {"default": "a.wav", "alternates": ["b.wav"], "name": "Weekend"}, "other": {"default": "", "alternates": []}}
     assert prod.clean_key("F#m") == "F#m" and prod.clean_key("H") == ""
+
+
+# Sam's setup: two files in sync, the first few songs (not pitched) and the last song (pitched), each on
+# its own track pair; Video D and Video D 2 are copies of Video C and Video C 2 for the other output
+SAM = {"video_tracks": [{"name": "Video C", "out": "1/2", "file": "first.wav", "pitch": False, "length": 900},
+                        {"name": "Video D", "out": "3/4", "file": "first.wav", "pitch": False, "length": 900},
+                        {"name": "Video C 2", "out": "1/2", "file": "last - D.wav", "pitch": True, "length": 900},
+                        {"name": "Video D 2", "out": "3/4", "file": "last - D.wav", "pitch": True, "length": 900}]}
+
+
+def test_a_setup_from_before_keeps_its_two_files_in_sync(tmp_path):
+    assert prod.countdown_facts(SAM, "first.wav")["with"] == "last - D.wav"
+    assert prod.companions(SAM, ["first.wav", "last - D.wav"]) == {"last - D.wav"}
+    p = plan(tmp_path, {"production": {"countdown_video": "first.wav"}}, SAM)
+    assert [(v["file"], v["pitch"]) for v in p.videos] == [("first.wav", False), ("first.wav", False),
+                                                          ("last - D.wav", True), ("last - D.wav", True)]
+
+
+def test_each_track_plays_the_countdown_or_its_second_file(tmp_path):
+    st = {"video_tracks": [{"name": "C", "part": 1}, {"name": "D", "part": 1}, {"name": "C2", "part": 2}],
+          "countdowns": {"a.wav": {"with": "b.wav", "pitch": False}, "b.wav": {"pitch": True}, "solo.wav": {}}}
+    assert [v["file"] for v in plan(tmp_path, {"production": {"countdown_video": "a.wav"}}, st).videos] == ["a.wav", "a.wav", "b.wav"]
+    assert [v["file"] for v in plan(tmp_path, {"production": {"countdown_video": "solo.wav"}}, st).videos] == ["solo.wav", "solo.wav", None]
+    own = {"countdown_video": "a.wav", "video_files": {"D": "lobby.wav", "C2": ""}}
+    assert [v["file"] for v in plan(tmp_path, {"production": own}, st).videos] == ["a.wav", "lobby.wav", None]

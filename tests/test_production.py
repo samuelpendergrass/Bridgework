@@ -84,7 +84,7 @@ def test_what_the_template_holds():
     by_id = {t.id: t for t in ts}
     assert [t.name for t in ts if not prod.is_kept(t, by_id)] == ["Sections"]
     # Settings' list wins once there is one
-    assert prod.video_tracks({"video_tracks": [{"name": "Left", "out": "1/2"}]}, got) == [{"name": "Left", "out": "1/2", "file": "", "pitch": False, "length": None}]
+    assert prod.video_tracks({"video_tracks": [{"name": "Left", "out": "1/2"}]}, got) == [{"name": "Left", "out": "1/2", "file": "", "pitch": False, "length": None, "part": 1}]
     assert prod.trigger_tracks({}, got) == [{"name": "Trigger - Kick Enable", "out": "26", "file": ""}]
     assert len(prod.video_tracks({}, got)) == 3
 
@@ -113,7 +113,7 @@ def test_the_countdown_is_as_long_as_its_video(monkeypatch):
 def test_video_track_list_from_settings_is_checked():
     from bridgework.app import clean_video_tracks
     assert clean_video_tracks([{"name": " Left  one ", "out": "1/2"}, {"name": ""}, {"name": "Right", "out": ""}]) == \
-        [{"name": "Left one", "out": "1/2", "file": "", "pitch": False, "length": None}, {"name": "Right", "out": "", "file": "", "pitch": False, "length": None}]
+        [{"name": "Left one", "out": "1/2", "file": "", "part": 1, "pitch": False, "length": None}, {"name": "Right", "out": "", "file": "", "part": 1, "pitch": False, "length": None}]
     with pytest.raises(ValueError):
         clean_video_tracks([{"name": "A"}, {"name": "a"}])
     with pytest.raises(ValueError):
