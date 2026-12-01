@@ -1087,6 +1087,7 @@ def saved_services(root: Path) -> list:
             out.append({"folder": d.relative_to(base).as_posix(), "plan_id": str(m["id"]),
                         "service_type_id": str(m.get("service_type_id") or ""), "service_type": m.get("service_type", ""),
                         "title": m.get("title", ""), "dates": pc.short_dates(m.get("dates", ""), m.get("date", "")), "date": m.get("date", ""),
+                        "days": pc.plan_days(m.get("dates", ""), m.get("date", "")),
                         "saved_at": state.get("saved_at"), "saved_by": state.get("saved_by"),
                         "built": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(sets[-1].stat().st_mtime)) if sets else None,
                         "songs": len(songs), "song_list": songs, "items": len(items), "history": history[::-1]})
@@ -1986,12 +1987,12 @@ def make_handler(state: dict):
                         out.append({"id": st.id, "name": st.name, "folder": fpaths.get(st.folder_id, ""), "folder_id": st.folder_id,
                                     "folder_ids": folder_chain(st.folder_id, parent_of),
                                     "plans": [{"id": p.id, "title": p.title, "dates": pc.short_dates(p.dates, p.sort_date),
-                                               "sort_date": p.sort_date} for p in plans]})
+                                               "sort_date": p.sort_date, "days": pc.plan_days(p.dates, p.sort_date)} for p in plans]})
                     return self._send(200, {"types": out})
                 if path == "/api/pc/past-plans":           # Load Previous Service: one service type's past plans
                     plans = pc.past_plans(pc.Client(), self._query()["st"])
                     return self._send(200, {"plans": [{"id": p.id, "title": p.title, "dates": pc.short_dates(p.dates, p.sort_date),
-                                                       "sort_date": p.sort_date} for p in plans]})
+                                                       "sort_date": p.sort_date, "days": pc.plan_days(p.dates, p.sort_date)} for p in plans]})
                 if path == "/api/pc/folders":
                     found = pc.folders(pc.Client(), fresh=self._query().get("fresh") == "1")
                     fpaths = pc.folder_paths(found)

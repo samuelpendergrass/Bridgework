@@ -757,7 +757,7 @@ function foldersPanel(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(vie
      ...["broadcast","decode","free"].map(md=>{const on=(f.mode||"broadcast")===md;return h("button",{class:"secchip loopchip"+(on?" on":""),"aria-pressed":on?"true":"false",
       onclick:async()=>{try{await api("/api/library/folder-auto",{path:f.path,mode:md});f.mode=md;libSig="";render()}catch(x){toast(x.message,true)}}},MODE_NAME[md])})))])),
   h("div",{class:"ro-note",text:"When it's on, coming plans in that folder (and its subfolders in Planning Center) are added to the Services list by themselves: good for recurring services. Leave it off for one-off events and add those with + next to Services. Shared by every Mac. A service you delete isn't added again (say, a cancelled week)."}),
-  h("div",{class:"ro-note",text:"Broadcast, Decode or Free sets how its services' bumper time is judged. Broadcast: by the threshold (Service defaults), with a Buffer time card for the Decode services on the same date. Decode: no sooner than the threshold plus the minimum buffer, with a Buffer time card after the Broadcast service. Free: only against Planning Center."}))}
+  h("div",{class:"ro-note",text:"Broadcast, Decode or Free sets how its services' bumper time is judged. Broadcast: by the threshold (Service defaults), with a Buffer time card for the Decode services on the same day (a Saturday and Sunday plan matches a Sunday-only one). Decode: no sooner than the threshold plus the minimum buffer, with a Buffer time card after the Broadcast service. Free: only against Planning Center."}))}
 // new plans in folders set to add them automatically: looked for when the Library opens (at most every 10 minutes)
 let autoAt=0;
 async function autoAdd(force){if(!force&&Date.now()-autoAt<600000)return;autoAt=Date.now();
@@ -911,12 +911,14 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
    const lines=b?bufferLines(x,b,mode):[],worst=lines.some(l=>l.cls==="red")?"red":lines.length&&lines.every(l=>l.cls==="green")?"green":"";
    const min=Object.assign({},BDEF,SET&&SET.bumper).buffer;
    const buf=h("div",{class:"card bcard"+(worst?" "+worst:""),style:"flex:1 1 0;min-width:150px",
-     title:(mode==="broadcast"?"How long after this service's bumper each Decode service on the same date plays its own":"How long after the Broadcast service's bumper on the same date this one plays")+" (the Ableton bumper times). Red under the minimum buffer, "+mmss(min)+"."},
+     title:(mode==="broadcast"?"How long after this service's bumper each Decode service on the same day plays its own":"How long after the Broadcast service's bumper on the same day this one plays")+
+      " (the Ableton bumper times; a service not saved in Bridgework uses its time in Planning Center). A Saturday and Sunday plan matches a Sunday-only one. Red under the minimum buffer, "+mmss(min)+"."},
     h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:"Buffer time"}),
      !d?h("div",{class:"big mono",style:"font-size:34px;font-weight:600;line-height:1.1",text:"…"}):
      !lines.length?h("div",{class:"dim",style:"font-size:13px;margin-top:8px",text:b?"No "+(mode==="broadcast"?"Decode":"Broadcast")+" service on "+(x.dates||"this date"):"No bumper to compare"}):
      h("div",{},...lines.map(l=>h("div",{class:"mono "+l.cls,style:"font-size:"+(lines.length>1?16:34)+"px;font-weight:600;line-height:1.2",
-      text:(lines.length>1?l.name+": ":"")+(l.wait?"…":l.buf==null?"–:––":smmss(l.buf))})),lines.length===1?h("div",{class:"dim",style:"font-size:12px",text:lines[0].name}):"")));
+      title:l.pco?l.name+" isn't saved in Bridgework, so this uses its bumper time in Planning Center":null,
+      text:(lines.length>1?l.name+(l.pco?" (PCO)":"")+": ":"")+(l.wait?"…":l.buf==null?"–:––":smmss(l.buf))})),lines.length===1?h("div",{class:"dim",style:"font-size:12px",text:lines[0].name+(lines[0].pco?" · Planning Center time":"")}):"")));
    return h("div",{style:"display:contents"},bcard,buf)})(),
    stat("Last saved",x.saved_at?when(x.saved_at):"Not edited yet","",x.saved_at&&x.saved_by?"by "+x.saved_by:"","font-size:15px;font-weight:500;margin-top:3px"),stat("Live set",x.built?"Built "+when(x.built):"Not built yet",x.built?"green":"amber")),
   svcTimeline(x),
@@ -1433,11 +1435,25 @@ const BUF={};
 function bumperOf(x){const k=x.folder+"|"+(x.saved_at||"");if(k in BUF)return BUF[k];BUF[k]=undefined;
  api("/api/pc/plan?st="+enc(x.service_type_id||"")+"&plan="+enc(x.plan_id)).then(d=>{BUF[k]=(d.preview&&d.preview.bumper)||null;if(view==="library")render()},()=>{BUF[k]=null;if(view==="library")render()});
  return undefined}
-const sameDate=(x,mode)=>(SV.saved||[]).filter(y=>y.folder!==x.folder&&y.date&&y.date===x.date&&y.service_type_id&&svcMode(y.service_type_id)===mode);
+// Services match when they share a day: a Saturday and Sunday plan matches a Sunday-only one (days: every day a plan runs)
+const daysOf=y=>y.days&&y.days.length?y.days:[(y.date||y.sort_date||"").slice(0,10)];
+const shareDay=(a,b)=>{const B=new Set(daysOf(b));return daysOf(a).some(d=>d&&B.has(d))};
+// Planning Center's coming plans for every service type, for types that have no saved service on that day
+let BUFT=null;
+function bufTypes(){if(SV.types&&SV.types.length)return SV.types;
+ if(BUFT==null){BUFT=[];api("/api/pc/plans").then(d=>{BUFT=d.types||[];if(view==="library")render()},()=>{})}return BUFT}
+const inLibrary=t=>!!ownerOf(t,pcoLib());
+// the other services to compare with: saved ones (their Ableton bumper time), else that type's Planning Center plan (its time there)
+function partners(x,mode){
+ const saved=(SV.saved||[]).filter(y=>y.folder!==x.folder&&y.service_type_id&&svcMode(y.service_type_id)===mode&&shareDay(x,y));
+ const have=new Set(saved.map(y=>y.service_type_id));
+ const pco=bufTypes().filter(t=>t.id!==x.service_type_id&&!have.has(t.id)&&inLibrary(t)&&svcMode(t.id)===mode).flatMap(t=>{
+  const p=(t.plans||[]).find(p=>shareDay(x,p));return p?[{folder:"pco:"+p.id,service_type_id:t.id,service_type:t.name,plan_id:p.id,pco:true}]:[]});
+ return [...saved,...pco]}
 function bufferLines(x,b,mode){const min=Object.assign({},BDEF,SET&&SET.bumper).buffer;
- const others=sameDate(x,mode==="broadcast"?"decode":"broadcast");
- return others.map(y=>{const ob=bumperOf(y);const buf=ob&&b?(mode==="broadcast"?ob.at-b.at:b.at-ob.at):null;
-  return {name:y.service_type||"Service",buf,cls:buf==null?"":buf<min?"red":"green",wait:ob===undefined,min}})}
+ const others=partners(x,mode==="broadcast"?"decode":"broadcast");
+ return others.map(y=>{const ob=bumperOf(y);const t=ob?(y.pco?ob.pc_at:ob.at):null;const buf=ob&&b?(mode==="broadcast"?t-b.at:b.at-t):null;
+  return {name:y.service_type||"Service",pco:!!y.pco,buf,cls:buf==null?"":buf<min?"red":"green",wait:ob===undefined,min}})}
 function svClose(){SV.pickerOpen=SV.readyOpen=SV.exportOpen=SV.reviewOpen=false}
 document.addEventListener("click",e=>{if(view!=="services")return;if(e.target.closest(".svpop,.svpopbtn"))return;
  if(SV.pickerOpen||SV.readyOpen||SV.exportOpen){svClose();render()}});
