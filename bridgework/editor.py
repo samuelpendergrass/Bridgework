@@ -933,6 +933,19 @@ def make_handler(song_folder: Path):
                     except Exception as e:  # saving the lyrics still counts
                         note = f"couldn't update the song set: {e}"
                     return self._send(200, {"saved": True, "note": note})
+                if path == "/api/reveal":        # the Files chip: open a folder the set plays from in Finder
+                    rel = str(body.get("path") or "")
+                    lib = next((d for d in song_folder.parents if d.name == "Library"), None)
+                    target = (lib / rel[len("Library/"):]) if rel.startswith("Library/") and lib else song_folder / rel
+                    target = target.resolve()
+                    base = (lib or song_folder).resolve()
+                    if target != base and base not in target.parents or not target.is_dir():
+                        raise ValueError(f"{rel or 'That folder'} isn't a folder in the Library.")
+                    import subprocess, sys
+                    if sys.platform == "darwin":
+                        subprocess.run(["open", str(target)], check=False)
+                        return self._send(200, {"message": ""})
+                    return self._send(200, {"message": str(target)})
                 if path == "/api/made":          # a song without tracks: its tempo, key and sections
                     from . import made
                     if not made.is_made(song_folder):
@@ -1179,7 +1192,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .add{width:60px;aspect-ratio:auto;align-self:stretch;min-height:60px;border:1px dashed var(--line);border-radius:10px;background:none;color:var(--dim);font-size:20px}
 .add:hover{color:var(--text);border-color:var(--dim)}
 .empty{color:var(--dim);padding:40px 0}
-.chips{display:flex;gap:8px;margin-bottom:14px}.chipinfo{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 12px;display:flex;gap:8px;font-size:13px}.chipinfo span{color:var(--dim)}.chipinfo b{font-family:ui-monospace,Menlo,monospace}
+.chips{display:flex;gap:8px;margin-bottom:14px}.chipinfo{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 12px;display:flex;gap:8px;font-size:13px}.chipinfo span{color:var(--dim)}.chipinfo b{font-family:ui-monospace,Menlo,monospace}.chipinfo.chiplink{margin-left:auto;cursor:pointer}.chipinfo.chiplink:hover,.chipinfo.chiplink:focus-visible{border-color:var(--accent,#e8a33d)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:16px}
 .cardhead{display:flex;align-items:baseline;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}.cardhead h3{margin:0;font-size:15px;letter-spacing:0;text-transform:none;color:var(--text)}
 .madecard{padding-bottom:12px}.madecard>*:not(.cardhead){margin-left:14px;margin-right:14px}.madecard>.mgrid{margin-top:12px}.madecard .mgrid{display:flex;flex-wrap:wrap;gap:14px;align-items:center}.madecard .mrow{display:flex;align-items:center;gap:8px;margin:3px 0}
@@ -1662,7 +1675,7 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
 // the same facts about the song at the top of every tab
 function songStrip(){const n=S.numerator||4,chip=(k,v,t)=>$("div",t?{class:"chipinfo",title:t}:{class:"chipinfo"},$("span",{text:k}),$("b",{text:v}));
  const bars=S.made?S.made.sections.reduce((t,x)=>t+x.bars,0):Math.round(S.length/n);
- return $("div",{class:"chips songstrip"},filesChip(chip),chip("Key",S.key||"?"),chip("BPM",String(S.bpm)),chip("Meter",S.meter||n+"/4"),chip("Bars",String(bars)),
+ return $("div",{class:"chips songstrip"},chip("Key",S.key||"?"),chip("BPM",String(S.bpm)),chip("Meter",S.meter||n+"/4"),chip("Bars",String(bars)),filesChip(chip),
 )}
 // Files: where the audio the set plays lives (the open arrangement's own set, on Arrangements; else the song's set)
 function filesChip(chip){const F=S.files||{},a=tab==="arrange"&&typeof arrSel==="number"?(allArrs()[arrSel]||{}):{};
@@ -1672,7 +1685,13 @@ function filesChip(chip){const F=S.files||{},a=tab==="arrange"&&typeof arrSel===
  const where=f.folder||(top?top[0]+" + "+(f.folders.length-1)+" more":"No audio");
  const tip="Library/"+S.folder_path+"\n"+f.set+" plays "+f.files+" file"+(f.files===1?"":"s")+(f.missing?", "+f.missing+" missing":"")+":\n"+f.folders.map(([d,n])=>"• "+d+" ("+n+")").join("\n")+
   (S.origin&&S.origin[0]?"\n\n"+S.origin[0]+": "+S.origin[1]:"");
- return chip("Files",where+(f.missing?" · "+f.missing+" missing":""),tip)}
+ const c=chip("Files",where+(f.missing?" · "+f.missing+" missing":""),tip+"\n\nClick to open it in Finder");
+ const open=f.folder||(top&&top[0]);
+ if(open){c.classList.add("chiplink");c.setAttribute("role","button");c.tabIndex=0;
+  const go=async()=>{try{const r=await fetch("api/reveal",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({path:open})});
+   const j=await r.json();if(!r.ok)throw new Error(j.error||"Couldn't open it");if(j.message)alert(j.message)}catch(e){alert(e.message)}};
+  c.onclick=go;c.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}}
+ return c}
 // the ⋯ menu at the end of the banner: things that apply to the whole song but aren't needed often
 function songMenu(){if(!S.made)return "";const wrap=$("div",{class:"menu"});
  wrap.append($("button",{class:"sbtn",title:"More",onclick:e=>{e.stopPropagation();wrap.classList.toggle("open")}},"⋯"),
