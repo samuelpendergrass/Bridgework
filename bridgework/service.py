@@ -565,7 +565,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
             stem, rel, off, _name, _aux, warp = got
             path = Path(os.path.abspath(Path(ps.song.folder) / rel))
             loc = si.FileLocation(os.path.relpath(path, out_dir).replace(os.sep, "/"), 1, str(path))
-            for r in si.stem_regions("Reference", ps.placements, ps.song.numerator):
+            for r, r_off, r_warp in si.reference_clips(ps.song, got, si.stem_regions("Reference", ps.placements, ps.song.numerator)):
                 if until is not None:
                     over = ps.start + r.dst_start + (r.src_end - r.src_start) - until
                     if over > 0:
@@ -575,7 +575,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
                         continue
                 clips.append(si._audio_clip(stem, ps.song, clip_id, r, ps.start,
                                             si.reference_transpose(ps.song) + ps.transpose, loc,
-                                            audio_offset=off, warp_points=warp))
+                                            audio_offset=r_off, warp_points=r_warp))
                 clip_id += 1
         aux = next((x[1][4] for x in refs if x[1] and x[1][4]), None)
         body = group_output(si.clips_like_track(si.set_color(audio_track("Reference", aux, None, clips), colors.get("reference"))), output)
