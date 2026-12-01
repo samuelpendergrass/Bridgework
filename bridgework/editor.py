@@ -500,6 +500,26 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
     return {"blocks": blocks, "cuts": cuts, "beats": beats, "regions": regions}
 
 
+def _lib_path(folder: Path) -> str:
+    """The song folder from the Library ("Victorville/How Great Thou Art ..."), else its name."""
+    lib = next((d for d in folder.parents if d.name == "Library"), None)
+    return folder.relative_to(lib).as_posix() if lib else folder.name
+
+
+def _played(folder: Path, settings: dict) -> dict:
+    """The files each set the song plays from: its main set ("" key) and each set arrangement's own set."""
+    from . import scan
+    out = {}
+    main = scan.classify(folder).main
+    if main:
+        out[""] = scan.played_files(folder, main)
+    for a in settings.get("arrangements") or []:
+        rel = a.get("set") if isinstance(a, dict) else None
+        if isinstance(rel, str) and rel and rel not in out and _safe_set(rel):
+            out[rel] = scan.played_files(folder, rel)
+    return {k: v for k, v in out.items() if v}
+
+
 def _set_names(song: si.Song, write: bool):
     """A song with Live projects as arrangements (a folder of his key copies, or sets that joined it): the
     names to ask for once (setsong.naming); its new layouts are added as arrangements first."""
@@ -550,6 +570,8 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
             "settings": settings, "folder": Path(song.folder).name, "set_names": _set_names(song, write),
             "made": made_spec, "sections_edited": bool(settings.get("sections")),
             "origin": list(__import__("bridgework.scan", fromlist=["origin"]).origin(song.folder, song)),
+            "files": _played(Path(song.folder), settings),
+            "folder_path": _lib_path(Path(song.folder)),
             "lyric_rules": lt.load_rules(config_for(Path(song.folder))),
             "lyric_snap": lt.load_snap(config_for(Path(song.folder))),
             "template": template.name if template.exists() else None,
@@ -1640,8 +1662,17 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
 // the same facts about the song at the top of every tab
 function songStrip(){const n=S.numerator||4,chip=(k,v,t)=>$("div",t?{class:"chipinfo",title:t}:{class:"chipinfo"},$("span",{text:k}),$("b",{text:v}));
  const bars=S.made?S.made.sections.reduce((t,x)=>t+x.bars,0):Math.round(S.length/n);
- return $("div",{class:"chips songstrip"},chip("Origin",(S.origin&&S.origin[0])||(S.made?"Custom song":"MultiTracks"),S.origin&&S.origin[1]),chip("Key",S.key||"?"),chip("BPM",String(S.bpm)),chip("Meter",S.meter||n+"/4"),chip("Bars",String(bars)),
+ return $("div",{class:"chips songstrip"},filesChip(chip),chip("Key",S.key||"?"),chip("BPM",String(S.bpm)),chip("Meter",S.meter||n+"/4"),chip("Bars",String(bars)),
 )}
+// Files: where the audio the set plays lives (the open arrangement's own set, on Arrangements; else the song's set)
+function filesChip(chip){const F=S.files||{},a=tab==="arrange"&&typeof arrSel==="number"?(allArrs()[arrSel]||{}):{};
+ const f=a.set&&F[a.set]||F[""];
+ if(!f)return chip("Files",S.made?"Made in Bridgework":"—",S.made?"A click and guide Bridgework makes from the sections you set":(S.origin&&S.origin[1])||"");
+ const top=[...f.folders].sort((x,y)=>y[1]-x[1])[0];
+ const where=f.folder||(top?top[0]+" + "+(f.folders.length-1)+" more":"No audio");
+ const tip="Library/"+S.folder_path+"\n"+f.set+" plays "+f.files+" file"+(f.files===1?"":"s")+(f.missing?", "+f.missing+" missing":"")+":\n"+f.folders.map(([d,n])=>"• "+d+" ("+n+")").join("\n")+
+  (S.origin&&S.origin[0]?"\n\n"+S.origin[0]+": "+S.origin[1]:"");
+ return chip("Files",where+(f.missing?" · "+f.missing+" missing":""),tip)}
 // the ⋯ menu at the end of the banner: things that apply to the whole song but aren't needed often
 function songMenu(){if(!S.made)return "";const wrap=$("div",{class:"menu"});
  wrap.append($("button",{class:"sbtn",title:"More",onclick:e=>{e.stopPropagation();wrap.classList.toggle("open")}},"⋯"),
