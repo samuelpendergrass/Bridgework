@@ -519,7 +519,12 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
     add = lambda what, note, fix="service": out.append({"what": what, "note": note, "fix": fix})
     if it.is_song:
         if folder is None:
-            add("song", row.get("error") or "Not in the library")
+            # the same words the Service editor uses for the song
+            if row.get("versions"):
+                add("pick a version", f"{len(row['versions'])} versions of this song are in the Library. "
+                                      "Pick the one this service plays")
+            else:
+                add("not in the library", row.get("error") or "Not in the library")
             return out
         files = row.get("files") or {}
         if row.get("made"):

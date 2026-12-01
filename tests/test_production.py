@@ -679,7 +679,8 @@ def test_library_timeline_checks_what_a_song_or_countdown_needs(tmp_path):
     assert mixwhat(row, {"songs": {"a": {"mix": ""}}}) == ["mix"]          # the service picks no mix
     assert mixwhat(nodef, {"songs": {"a": {"mix": "Gone"}}}) == ["mix"]    # picked one is gone, no default
     assert mixwhat(row, {"songs": {"a": {"mix": "Gone"}}}) == []           # gone, but the default stands in
-    assert [c["what"] for c in app.item_checks(tmp_path, it, NS(sequence=[]), {"error": "x"}, {}, None, None)] == ["song"]
+    assert [c["what"] for c in app.item_checks(tmp_path, it, NS(sequence=[]), {"error": "x"}, {}, None, None)] == ["not in the library"]
+    assert [c["what"] for c in app.item_checks(tmp_path, it, NS(sequence=[]), {"versions": [{}, {}]}, {}, None, None)] == ["pick a version"]
     cd = NS(is_song=False, id="c", length=0)
     plan = NS(config=tmp_path, videos=[{"name": "Video C", "file": "cd.mp4", "length": 0}])
     got = app.item_checks(tmp_path, cd, NS(sequence=[]), {"countdown": True}, {}, plan, None)
