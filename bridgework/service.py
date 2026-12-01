@@ -762,6 +762,8 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
         except ValueError:
             hour = 1
         end = songs[-1].song.audio_end
+        if plan.no_countdown:
+            hour += 1                   # the 01 hour is the countdown's (Resolume plays it there): skip it
         starts = ([countdown.start] if countdown and countdown.start < songs[0].start else [])
         starts += [sg.start for sg in songs] if L.get("restart", True) is not False else []
         if not starts:

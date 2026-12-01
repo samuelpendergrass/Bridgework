@@ -971,7 +971,7 @@ def create_local_service(root: Path, name: str, date: str = "", service_type: st
     folder.mkdir(parents=True, exist_ok=True)
     meta = dict(plan_meta("", service_type, p), local=True)
     who = shared.whoami()
-    shared.write_json(folder / "service.json", {"plan": meta, "plan_items": [],
+    shared.write_json(folder / "service.json", {"plan": meta, "plan_items": [], **with_countdown(root, {}, ""),
                                                 "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "saved_by": who["person"]})
     paths.log(folder, "created here")
     return {"folder": folder.relative_to(root / "Services").as_posix(), "plan_id": pid, "service_type_id": "",
@@ -1142,6 +1142,16 @@ def review_effects(root: Path, changes: list, work: list, state: dict) -> list:
     return changes
 
 
+def with_countdown(root: Path, state: dict, st: str) -> dict:
+    """A new service gets its service type's default countdown (Settings › Countdowns), written into
+    it so changing the default later doesn't change services already made."""
+    prod = dict((state or {}).get("production") or {})
+    if "countdown_video" in prod or (isinstance(prod.get("videos"), dict) and prod["videos"]):
+        return state
+    prod["countdown_video"] = production.type_countdowns(paths.read_settings(root), st)["default"]
+    return dict(state or {}, production=prod)
+
+
 def create_service(root: Path, st: str, plan: str) -> dict:
     """Save a Planning Center plan as a service in the Services folder (its plan, nothing edited),
     so it shows in the Library and opens later without asking Planning Center."""
@@ -1151,6 +1161,7 @@ def create_service(root: Path, st: str, plan: str) -> dict:
         return {"created": False, "folder": folder.relative_to(root / "Services").as_posix(), "name": name}
     folder.mkdir(parents=True, exist_ok=True)
     who = shared.whoami()
+    state = with_countdown(root, state, st)
     shared.write_json(folder / "service.json", dict(state, plan=plan_meta(st, st_name, p), plan_items=refresh.to_snapshot(raw),
                                                     saved_at=time.strftime("%Y-%m-%dT%H:%M:%S"), saved_by=who["person"]))
     paths.log(folder, "added from Planning Center")
@@ -1502,6 +1513,7 @@ def reset_service(root: Path, rel: str) -> dict:
     paths.snapshot(folder, [path])
     who = shared.whoami()
     fresh = {k: state[k] for k in ("format", "plan", "plan_items") if k in state}
+    fresh = with_countdown(root, fresh, (state.get("plan") or {}).get("service_type_id") or "")
     fresh.update(saved_at=time.strftime("%Y-%m-%dT%H:%M:%S"), saved_by=who["person"])
     shared.write_json(path, fresh)
     paths.log(folder, "Reset to defaults (the earlier edits are in History)", who["person"])
@@ -1612,7 +1624,55 @@ def production_payload(root: Path) -> dict:
             "trigger_tracks": production.trigger_tracks(st, tinfo), "ltc": production.ltc_track(st, tinfo),
             "videos_dir": str(cfg / production.VIDEOS), "video_files": production.video_files(cfg),
             "production_dir": str(cfg / production.FOLDER), "production_files": production.production_files(cfg),
-            "pad_default": production.default_pad(tinfo["pads"]), "fps_default": production.DEFAULT_FPS}
+            "pad_default": production.default_pad(tinfo["pads"]), "fps_default": production.DEFAULT_FPS,
+            # countdowns: what's known about each file, and each service type's default and alternates
+            "countdowns": {f: production.countdown_facts(st, f) for f in production.video_files(cfg)},
+            "countdown_types": countdown_types_payload(st)}
+
+
+def countdown_types_payload(st: dict) -> dict:
+    """Every service type set up in Settings › Countdowns (by id), plus Other: what a service type that
+    isn't set up, or a service made here, plays."""
+    by = st.get("countdown_types") if isinstance(st.get("countdown_types"), dict) else {}
+    out = {k: production.type_countdowns(st, k) for k in by}
+    out[production.OTHER_TYPE] = production.type_countdowns(st, production.OTHER_TYPE)
+    for k, v in by.items():
+        if isinstance(v, dict) and v.get("name"):
+            out[k]["name"] = str(v["name"])[:80]
+    return out
+
+
+def clean_countdowns(raw) -> dict:
+    """Settings › Countdowns: facts about each file ({file: {length, pitch, key}})."""
+    if not isinstance(raw, dict):
+        raise ValueError("The countdowns should be a list of files.")
+    out = {}
+    for f, v in raw.items():
+        f = str(f).replace("\\", "/").strip()
+        if not f or f.startswith("/") or ".." in f.split("/") or not isinstance(v, dict):
+            continue
+        out[f] = {"length": production.clean_clock(v.get("length")), "pitch": bool(v.get("pitch")),
+                  "key": production.clean_key(v.get("key"))}
+    return out
+
+
+def clean_countdown_types(raw) -> dict:
+    """Settings › Countdowns: each service type's default ("" = no countdown) and alternates."""
+    if not isinstance(raw, dict):
+        raise ValueError("The service types' countdowns should be a list.")
+    out = {}
+    for k, v in raw.items():
+        k = str(k).strip()[:40]
+        if not k or not isinstance(v, dict):
+            continue
+        d = str(v.get("default") or "").strip()
+        alts = [str(f).strip() for f in (v.get("alternates") or []) if isinstance(f, str) and str(f).strip()]
+        item = {"default": d, "alternates": [f for f in dict.fromkeys(alts) if f != d]}
+        if v.get("name"):
+            item["name"] = re.sub(r"\s+", " ", str(v["name"])).strip()[:80]
+        out[k] = item
+    out.setdefault(production.OTHER_TYPE, {"default": "", "alternates": []})
+    return out
 
 
 _APPLIED: dict = {}
@@ -2180,6 +2240,10 @@ def make_handler(state: dict):
                         shared_cfg["midi"] = clean_midi(body["midi"])
                     if "video_tracks" in body:
                         shared_cfg["video_tracks"] = clean_video_tracks(body["video_tracks"])
+                    if "countdowns" in body:
+                        shared_cfg["countdowns"] = clean_countdowns(body["countdowns"])
+                    if "countdown_types" in body:
+                        shared_cfg["countdown_types"] = clean_countdown_types(body["countdown_types"])
                     if "trigger_tracks" in body:
                         shared_cfg["trigger_tracks"] = clean_video_tracks(body["trigger_tracks"], "trigger enables")
                     if isinstance(body.get("ltc"), dict):

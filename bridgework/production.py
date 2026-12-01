@@ -413,6 +413,68 @@ def video_tracks(settings: dict, tinfo: dict) -> List[dict]:
     return [dict(v, pitch=pitch.get(v["name"], False), length=length.get(v["name"])) for v in out]
 
 
+# ---- countdowns: the files in Config/Videos, and which one each service type plays -----------------
+# Settings (Config/settings.json, every Mac):
+#   countdowns:      {"<file>": {"length": secs|None, "pitch": bool, "key": "D"|""}}   facts about each file
+#   countdown_types: {"<service type id>"|"other": {"default": "<file>"|"", "alternates": ["<file>", ...]}}
+# A service records its own choice when it's made (production.countdown_video: "<file>", or "" for none),
+# and Video D plays a copy of the countdown unless the service picks another file (production.video_d).
+
+OTHER_TYPE = "other"          # services made in Bridgework (no Planning Center service type)
+
+
+def _legacy_tracks(settings: dict) -> List[dict]:
+    got = settings.get("video_tracks")
+    return [v for v in got if isinstance(v, dict)] if isinstance(got, list) else []
+
+
+def countdown_facts(settings: dict, file: str) -> dict:
+    """What's known about one countdown file: {length (its "Ends at", secs or None), pitch (match the
+    first song's key), key ("" = from its name or by listening)}. Before countdowns had their own
+    settings these lived on the video track that played the file, so that's the fallback."""
+    got = (settings.get("countdowns") or {}).get(file) if isinstance(settings.get("countdowns"), dict) else None
+    if isinstance(got, dict):
+        return {"length": clean_clock(got.get("length")), "pitch": bool(got.get("pitch")), "key": clean_key(got.get("key"))}
+    old = next((v for v in _legacy_tracks(settings) if str(v.get("file") or "").strip() == file), None)
+    return {"length": clean_clock(old.get("length")) if old else None, "pitch": bool(old and old.get("pitch")), "key": ""}
+
+
+def clean_key(raw) -> str:
+    """A key typed for a countdown ("D", "Bb", "F#m"): "" when it isn't one."""
+    m = re.fullmatch(r"\s*([A-Ga-g])([#b]?)\s*(m|min|minor)?\s*", str(raw or ""))
+    if not m:
+        return ""
+    k = m.group(1).upper() + m.group(2)
+    return (k + ("m" if m.group(3) else "")) if k in NOTES else ""
+
+
+def type_countdowns(settings: dict, type_id: str) -> dict:
+    """A service type's countdowns: {default: file ("" = no countdown), alternates: [files]}. A type not
+    set up plays what Other plays; before any were set up, what the first video track played (its
+    default file), with no alternates."""
+    by = settings.get("countdown_types") if isinstance(settings.get("countdown_types"), dict) else {}
+    got = by.get(str(type_id or "") or OTHER_TYPE)
+    if not isinstance(got, dict):
+        got = by.get(OTHER_TYPE)        # a type not set up plays what Other plays
+    if isinstance(got, dict):
+        alts = [str(f) for f in (got.get("alternates") or []) if isinstance(f, str) and f]
+        d = str(got.get("default") or "")
+        return {"default": d, "alternates": [f for f in dict.fromkeys(alts) if f != d]}
+    first = next((str(v.get("file") or "").strip() for v in _legacy_tracks(settings)), "")
+    return {"default": first, "alternates": []}
+
+
+def service_countdown(state: dict, settings: dict) -> Optional[str]:
+    """The countdown a service plays: its own choice, else (made before it had one, with no files of its
+    own picked per track) its service type's default. None = it picked files per track (the old way)."""
+    prod = (state or {}).get("production") or {}
+    if "countdown_video" in prod:
+        return str(prod.get("countdown_video") or "")
+    if isinstance(prod.get("videos"), dict) and prod["videos"]:
+        return None
+    return type_countdowns(settings, ((state or {}).get("plan") or {}).get("service_type_id") or "")["default"]
+
+
 def clean_clock(raw) -> Optional[int]:
     """A length typed as "15:00", "15:30" or seconds -> whole seconds (None = not set)."""
     if raw is None or raw == "":
@@ -602,6 +664,7 @@ class Plan:
     colors: dict = field(default_factory=lambda: dict(si.COLORS_DEFAULT))   # Service defaults > Colours
     loops: Dict[str, List[str]] = field(default_factory=dict)   # plan item id -> section keys AbleSet loops
     output: str = "sends"                          # song groups: "sends" (Sends Only) or "main"
+    no_countdown: bool = False                     # the service plays no countdown: the songs' LTC starts at 02
 
     def countdown_id(self, pairs):
         return countdown_id(self.countdown, pairs)
@@ -637,21 +700,33 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
     tinfo = template_info(template)
     prod = (state or {}).get("production") or {}
     vp = prod.get("video_pitch") if isinstance(prod.get("video_pitch"), dict) else {}
-    vids = [dict(v, file=chosen(prod.get("videos"), v["name"], v["file"]) or None,
-                 pitch=bool(vp[v["name"]]) if v["name"] in vp else bool(v.get("pitch")), length=v.get("length"),
-                 fade=bool((prod.get("video_fade") or {}).get(v["name"])) if isinstance(prod.get("video_fade"), dict) else False)
-            for v in video_tracks(settings, tinfo)]
+    fades = prod.get("video_fade") if isinstance(prod.get("video_fade"), dict) else {}
+    cd = service_countdown(state, settings)
+    tracks = video_tracks(settings, tinfo)
+    vids = []
+    for n, v in enumerate(tracks):
+        if cd is None:                  # files picked per track, the old way
+            f, facts = chosen(prod.get("videos"), v["name"], v["file"]) or None, {"length": v.get("length"), "pitch": v.get("pitch"), "key": ""}
+        else:
+            # the countdown on the first video track; the others play a copy unless the service picked another file
+            f = cd if n == 0 or not isinstance(prod.get("video_d"), str) else prod["video_d"]
+            f = (f or None) if cd else None
+            facts = countdown_facts(settings, f) if f else {"length": None, "pitch": False, "key": ""}
+        key = str(prod.get("countdown_key") or "") if f and (n == 0 or f == cd) else ""
+        vids.append(dict(v, file=f, pitch=bool(vp[v["name"]]) if v["name"] in vp else bool(facts["pitch"]),
+                         length=facts["length"], key=key or facts["key"], fade=bool(fades.get(v["name"]))))
     trigs = [dict(t, file=chosen(prod.get("trigger_files"), t["name"], t["file"]) or None)
              for t in trigger_tracks(settings, tinfo)]
     lt = ltc_track(settings, tinfo)
     ltc = dict(prod.get("ltc") or {})
     ltc = dict(ltc, out=lt["out"], file=(ltc["file"] if "file" in ltc else lt["file"]) or None)
     off = prod.get("trigger_off") if isinstance(prod.get("trigger_off"), dict) else {}
+    none = cd == ""
     return Plan(paths.config_dir(root), Path(template).parent, dict((state or {}).get("transitions") or {}),
-                ltc, vids, trigs, off, str(prod.get("countdown") or ""),
+                ltc, vids, trigs, off, "none" if none else str(prod.get("countdown") or ""),
                 dict((state or {}).get("item_pads") or {}),
                 opening_for(settings, prod), str(prod.get("countdown_key") or ""), si.clean_colors(settings.get("colors")),
-                clean_loops(prod.get("loops")), clean_output(prod.get("output") or settings.get("output")))
+                clean_loops(prod.get("loops")), clean_output(prod.get("output") or settings.get("output")), none)
 
 
 def clean_loops(raw) -> Dict[str, List[str]]:
@@ -869,7 +944,7 @@ def opening_files(plan, song_key: str, op: dict = None):
         if not v.get("file"):
             continue
         f = Path(plan.config) / VIDEOS / v["file"]
-        k, src = (plan.countdown_key, "your choice") if plan.countdown_key else file_key(f, v["file"])
+        k, src = (v["key"], "your choice") if v.get("key") else file_key(f, v["file"])
         files.append({"track": v["name"], "file": v["file"], "key": k, "source": src, "pitch": bool(v.get("pitch")),
                       "steps": key_steps(k, song_key) if k else None})
     limit = int(op.get("pitch", 2))
