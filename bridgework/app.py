@@ -1295,14 +1295,27 @@ def preview_segments(rows: list, layout) -> list:
     return segs
 
 
-BUMPER_DEFAULT = {"limit": 23 * 60, "margin": 30}
+BUMPER_DEFAULT = {"limit": 23 * 60, "margin": 30, "buffer": 5 * 60}
+MODES = ("broadcast", "decode", "free")      # how a service type's bumper time is judged (Settings > Service defaults)
+
+
+def clean_modes(raw) -> dict:
+    """Settings > Service defaults: each Library service type's mode ({type id: broadcast|decode|free})."""
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k)[:40]: v for k, v in raw.items() if v in MODES and str(k).strip()}
+
+
+def service_mode(settings: dict, type_id: str) -> str:
+    """A service type's mode: Broadcast unless it's set."""
+    return clean_modes(settings.get("service_modes")).get(str(type_id or ""), "broadcast")
 
 
 def clean_bumper(raw) -> dict:
     """Settings > Service defaults: the latest the bumper should play (seconds after the countdown's zero) and how
     far from Planning Center's own timing it may be."""
     out = dict(BUMPER_DEFAULT)
-    for k, lo, hi in (("limit", 60, 3 * 3600), ("margin", 0, 600)):
+    for k, lo, hi in (("limit", 60, 3 * 3600), ("margin", 0, 600), ("buffer", 0, 3600)):
         try:
             out[k] = int(max(lo, min(hi, round(float((raw or {}).get(k))))))
         except (TypeError, ValueError, AttributeError):
@@ -1342,14 +1355,20 @@ def bumper_info(rows: list, layout, plan) -> Optional[dict]:
     playable = [i for i, r in enumerate(rows) if r["kind"] != "header"]
     segs = list(zip(playable, layout.segments))
     hit = next(((i, sg) for i, sg in segs if not sg.song and BUMPER.search(rows[i]["title"] or "")), None)
+    kind = "bumper"
     if hit is None:
-        k = next((n for n, (i, sg) in enumerate(segs) if not sg.song and SERMON.search(rows[i]["title"] or "")), None)
-        if k is None or k == 0 or segs[k - 1][1].song:
+        # no bumper in the plan: the time is when the message starts
+        hit = next(((i, sg) for i, sg in segs if not sg.song and SERMON.search(rows[i]["title"] or "")), None)
+        kind = "message"
+        if hit is None:
             return None
-        hit = segs[k - 1]
     i, sg = hit
     k = segs.index(hit)
     c = next((n for n, (j, s) in enumerate(segs) if rows[j].get("countdown") and n < k), None)
+    if c is None and getattr(plan, "no_countdown", False):
+        # no countdown plays, but Planning Center's countdown item is still before the service starts: time from its end
+        cid = production.countdown_id("", [(rows[j]["id"], rows[j]["title"]) for j, s in segs[:k] if not s.song])
+        c = next((n for n, (j, s) in enumerate(segs) if str(rows[j]["id"]) == str(cid) and n < k), None)
     # Planning Center's own timing: the lengths of the items between the countdown and the bumper
     between = [rows[j] for j, _ in segs[(c + 1 if c is not None else 0):k]]
     pc_len = lambda r: r["pc_now"] if "pc_now" in r else (r.get("length") or 0)
@@ -1370,7 +1389,7 @@ def bumper_info(rows: list, layout, plan) -> Optional[dict]:
     ableton_times(rows, layout)
     at = lead + sum(r.get("ableton") or 0 for r in between)
     saved_pc = sum(r.get("length") or 0 for r in between)
-    return {"row": i, "title": rows[i]["title"], "at": round(at), "from": "countdown" if c is not None else "start",
+    return {"row": i, "title": rows[i]["title"], "kind": kind, "at": round(at), "from": "countdown" if c is not None else "start",
             "pc_at": round(pc_at), "pc_missing": no_len, "lead": lead,
             **({"pc_saved_at": round(saved_pc)} if round(saved_pc) != round(pc_at) else {})}
 
@@ -1471,7 +1490,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
             "items": rows, "left_out": [{"id": it.id, "title": it.title, "kind": it.kind, "length": it.length or 0}
                                         for it in every if str(it.id) not in {str(x.id) for x in raw}],
             "missing": missing, "file": paths.set_file(folder, st_name, p.sort_date[:10], ".als").name,
-            "service_type_id": st, "local": local,
+            "service_type_id": st, "local": local, "mode": service_mode(paths.read_settings(root), st),
             "review": {"changes": changes, "saved_plan": had_plan, "live": now is not None,
                        "checked": time.strftime("%Y-%m-%dT%H:%M:%S") if now is not None else None},
             "preview": preview, "state": state, "state_rev": shared.revision(folder / "service.json"),
@@ -1783,6 +1802,7 @@ def settings_payload(root: Path, port: int = 8760) -> dict:
             "gap": float(shared_setting(root, "gap", service.GAP_BARS)), "lyrics": shared_setting(root, "lyrics", "1 Line"),
             "output": production.clean_output(paths.read_settings(root).get("output")),
             "bumper": clean_bumper(paths.read_settings(root).get("bumper")), "bumper_default": BUMPER_DEFAULT,
+            "service_modes": clean_modes(paths.read_settings(root).get("service_modes")),
             "opening": production.opening_for(paths.read_settings(root)), "opening_default": production.OPENING_DEFAULT,
             "colors": si.clean_colors(paths.read_settings(root).get("colors")), "colors_default": si.COLORS_DEFAULT,
             "auxes": si.AUXES, "max_auxes": si.MAX_AUXES, "auxes_default": si.DEFAULT_AUXES,
@@ -2217,6 +2237,8 @@ def make_handler(state: dict):
                         shared_cfg["colors"] = si.clean_colors(body["colors"])
                     if isinstance(body.get("bumper"), dict):
                         shared_cfg["bumper"] = clean_bumper(body["bumper"])
+                    if isinstance(body.get("service_modes"), dict):
+                        shared_cfg["service_modes"] = clean_modes(body["service_modes"])
                     if body.get("output") in service.OUTPUTS:
                         shared_cfg["output"] = body["output"]
                     if body.get("lyrics") in ("1 Line", "2 Line"):

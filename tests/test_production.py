@@ -698,10 +698,11 @@ def test_bumper_plays_at_real_time_from_the_countdowns_zero():
     seg = lambda a, b, song=None: N(start=a, end=b, song=song)
     lay = L([seg(0, 300), seg(304, 500, song=True), seg(504, 520), seg(524, 540), seg(544, 560)])
     b = app.bumper_info(rows, lay, None)
-    # 4 s gap, the song to the welcome (200 s), the welcome's own 4 minutes (longer than its 20 s in the set)
-    # Planning Center: the song has no length there, the welcome 4:00
-    assert b == {"row": 4, "title": "Video", "at": 4 + 200 + 240, "from": "countdown", "pc_at": 240, "pc_missing": ["Song"],
-                 "lead": 4}
+    # no bumper in the plan: the time is when the message starts. 4 s gap, the song to the welcome (200 s),
+    # the welcome's own 4 minutes (longer than its 20 s in the set), the video's 20 s.
+    # Planning Center: the song and the video have no length there, the welcome 4:00
+    assert b == {"row": 5, "title": "Message", "kind": "message", "at": 4 + 200 + 240 + 20, "from": "countdown", "pc_at": 240,
+                 "pc_missing": ["Song", "Video"], "lead": 4}
     # each row's share, so the Library's Ableton column adds up to the bumper time
     assert [r.get("ableton") for r in rows] == [None, None, 200, 240, 20, 2100]
     assert rows[3]["ableton_set"] == 20
@@ -711,13 +712,23 @@ def test_bumper_plays_at_real_time_from_the_countdowns_zero():
     assert app.bumper_info(rows, lay, None)["at"] == 204
     rows[3]["title"] = "Welcome"; rows[5]["title"] = "Closing"
     assert app.bumper_info(rows, lay, None) is None
+    # no countdown plays: still timed from the end of Planning Center's countdown item (it's before the start)
+    rows[1]["countdown"] = False; rows[1]["id"] = "c"; rows[5]["title"] = "Message"
+    for n, r in enumerate(rows):
+        r.setdefault("id", str(n))
+    assert app.bumper_info(rows, lay, None)["from"] == "start"
+    b = app.bumper_info(rows, lay, N(no_countdown=True))
+    assert b["from"] == "countdown" and b["at"] == 464
 
 
 def test_bumper_settings_are_cleaned():
     from bridgework import app
-    assert app.clean_bumper(None) == {"limit": 1380, "margin": 30}
-    assert app.clean_bumper({"limit": "1500", "margin": -4}) == {"limit": 1500, "margin": 0}
-    assert app.clean_bumper({"limit": "x", "margin": 45.4}) == {"limit": 1380, "margin": 45}
+    assert app.clean_bumper(None) == {"limit": 1380, "margin": 30, "buffer": 300}
+    assert app.clean_bumper({"limit": "1500", "margin": -4}) == {"limit": 1500, "margin": 0, "buffer": 300}
+    assert app.clean_bumper({"limit": "x", "margin": 45.4, "buffer": 420}) == {"limit": 1380, "margin": 45, "buffer": 420}
+    assert app.clean_modes({"1": "decode", "2": "loud", "3": "free"}) == {"1": "decode", "3": "free"}
+    assert app.service_mode({"service_modes": {"1": "decode"}}, "1") == "decode"
+    assert app.service_mode({}, "9") == "broadcast"
 
 
 def test_bumper_time_leaves_out_an_unplanned_call_to_worship_pad():
