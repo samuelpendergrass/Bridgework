@@ -1685,9 +1685,10 @@ function filesChip(chip){const F=S.files||{},a=tab==="arrange"&&typeof arrSel===
  const where=f.folder||(top?top[0]+" + "+(f.folders.length-1)+" more":"No audio");
  const tip="Library/"+S.folder_path+"\n"+f.set+" plays "+f.files+" file"+(f.files===1?"":"s")+(f.missing?", "+f.missing+" missing":"")+":\n"+f.folders.map(([d,n])=>"• "+d+" ("+n+")").join("\n")+
   (S.origin&&S.origin[0]?"\n\n"+S.origin[0]+": "+S.origin[1]:"");
- const c=chip("Files",where+(f.missing?" · "+f.missing+" missing":""),tip+"\n\nClick to open it in Finder");
- const open=f.folder||(top&&top[0]);
- if(open){c.classList.add("chiplink");c.setAttribute("role","button");c.tabIndex=0;
+ const proj=f.set.includes("/")?f.set.slice(0,f.set.lastIndexOf("/")):"";     // the folder the .als lives in
+ const c=chip("Files",where+(f.missing?" · "+f.missing+" missing":""),tip+"\n\nClick to open its project folder in Finder ("+(proj||"the song folder")+")");
+ const open=proj;
+ {c.classList.add("chiplink");c.setAttribute("role","button");c.tabIndex=0;
   const go=async()=>{try{const r=await fetch("api/reveal",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({path:open})});
    const j=await r.json();if(!r.ok)throw new Error(j.error||"Couldn't open it");if(j.message)alert(j.message)}catch(e){alert(e.message)}};
   c.onclick=go;c.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}}
