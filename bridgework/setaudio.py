@@ -404,6 +404,16 @@ def song_for(song, sequence, key: str = None):
     return out
 
 
+def reference_name(folder: Path, rel: str) -> str:
+    """The name of a set's own reference track (a muted Song / MP3 / Reference track), "" when it has none
+    or can't be read. A custom .als only ever plays its own reference, never the song's main one."""
+    try:
+        sa = load(folder, rel)
+    except (OSError, ValueError, EOFError):
+        return ""
+    return sa.reference.name if sa.reference is not None else ""
+
+
 def reference_of(sa: SetAudio, folder: Path, bpm: float):
     """The set's reference recording as a stem with its clips (None if it has none)."""
     if sa.reference is None:

@@ -8,7 +8,7 @@ from bridgework import song_import as si
 from test_setaudio import _clip, _set, _track, _wav
 
 
-def _project(folder: Path, name: str, labels=("Intro", "Verse 1", "Chorus"), key_pitch=0):
+def _project(folder: Path, name: str, labels=("Intro", "Verse 1", "Chorus"), key_pitch=0, ref=True):
     """A project like Landen's: one frozen clip per stem from bar 1, the Guide cut into sections."""
     proj = folder / f"{name} Project"
     for f in ("Click.wav", "Guide.wav", "Bass.wav"):
@@ -21,8 +21,7 @@ def _project(folder: Path, name: str, labels=("Intro", "Verse 1", "Chorus"), key
         _track("Click Track", [_clip(0, t, 0, file="Samples/Processed/Freeze/Click.wav")]),
         _track("Guide", guide),
         _track("Bass", [_clip(0, t, 0, file="Samples/Processed/Freeze/Bass.wav", pitch=key_pitch)]),
-        _track("Song", [_clip(0, t, 0, file="Samples/song.wav")], on=False),
-    ], tempo=66)
+    ] + ([_track("Song", [_clip(0, t, 0, file="Samples/song.wav")], on=False)] if ref else []), tempo=66)
     return proj
 
 
@@ -179,3 +178,25 @@ def test_audio_tempo_is_weighted_by_how_long_clips_play():
     clips = [clip(i * 0.25, 0.2, 122) for i in range(700)] + [clip(0, 400, 72.5) for _ in range(20)]
     assert audio_tempo(clips, 72.5) == 72.5
     assert audio_tempo([], 129) == 129
+
+
+def test_custom_sets_play_only_their_own_reference(tmp_path):
+    """A custom .als plays its own reference track (never the song's main one): a key copy without one plays none,
+    and that's what the service's check and the Reference tab say."""
+    from types import SimpleNamespace as NS
+    from bridgework import app, editor
+    f = tmp_path / "Library" / "Young Adults" / "Center"
+    for k in ("A", "C"):
+        _project(f, f"({k}) Center 66bpm")
+    _project(f, "(D) Center 66bpm", ref=False)
+    assert app.played_set(f, [], "C").startswith("(C)") and app.played_set(f, [], "D").startswith("(D)")
+    assert setaudio.reference_name(f, app.played_set(f, [], "C")) == "Song"
+    assert setaudio.reference_name(f, app.played_set(f, [], "D")) == ""
+    it = NS(is_song=True, id="a", arrangement="", sequence=[], length=0)
+    row = {"files": {"stems": 3, "online": 0}, "lyrics": True, "timed": True, "mixes": ["Full"], "default_mix": "Full"}
+    checks = lambda key: [c["what"] for c in app.item_checks(tmp_path, it, NS(sequence=[], key=key), row, {}, None, f)]
+    assert checks("C") == []                    # no main reference chosen: the (C) set's own counts
+    assert checks("D") == ["reference"]         # (D) has none, so none plays
+    refs = editor._set_refs(f, {})
+    assert [(r["key"], r["reference"]) for r in refs] == [("A", "Song"), ("C", "Song"), ("D", "")]
+    assert app.played_set(tmp_path / "nothing", [], "C") == ""
