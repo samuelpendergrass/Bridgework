@@ -22,6 +22,7 @@ Everything else (is_song, main_set, setsong, the Library walk, the lyrics and ar
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -294,6 +295,71 @@ def origin(folder: Path, song=None) -> Tuple[str, str]:
     if k.kind == "projects":
         return "Live projects", "Hand-made Live projects: each plays its own audio as it was cut"
     return "", ""
+
+
+_PLAYED: Dict[tuple, dict] = {}
+
+
+def played_files(folder: Path, set_rel: str) -> Optional[dict]:
+    """The audio files a set's audio tracks play, for the Files chip: {"set", "folder" (the folder they share,
+    from the song folder, else the Library, else the full path), "folders": [[folder, files]], "files",
+    "missing"}. Each clip's file is found as the importer finds it (setaudio): its path from the set, else its
+    full path, else a file of that name in the song folder. None: no such set."""
+    folder = Path(folder)
+    p = folder / set_rel
+    try:
+        st = p.stat()
+    except OSError:
+        return None
+    key = (str(p), st.st_mtime, st.st_size)
+    if key in _PLAYED:
+        return _PLAYED[key]
+    from . import als, setaudio
+    import xml.etree.ElementTree as ET
+    try:
+        root = ET.fromstring(als.read_als(p))
+    except (OSError, EOFError, ValueError, ET.ParseError):
+        return None
+    lib = next((d for d in [folder, *folder.parents] if d.name == "Library"), None)
+
+    def shown(f: Path) -> str:
+        for base, pre in ((folder, ""), (lib, "Library/")):
+            if base is not None:
+                try:
+                    return pre + f.relative_to(base).as_posix()
+                except ValueError:
+                    pass
+        return f.as_posix()
+    seen, missing = {}, 0
+    for track in root.iter("AudioTrack"):
+        for clip in track.iter("AudioClip"):
+            rel, absolute = setaudio._file_ref(clip)          # Live 9+ and Live 8/10 sets
+            if not rel and not absolute:
+                continue
+            hit = setaudio._locate(p.parent, folder, rel, absolute)    # as Live finds it, else by name in the song
+            f = hit or ((p.parent / rel) if rel else Path(absolute))
+            key_f = os.path.normpath(f.as_posix())
+            if key_f in seen:
+                continue
+            seen[key_f] = hit is not None
+            missing += hit is None
+    if not seen:
+        out = {"set": set_rel, "folder": "", "folders": [], "files": 0, "missing": 0}
+    else:
+        dirs: Dict[str, int] = {}
+        for f in seen:
+            d = shown(Path(f).parent)
+            dirs[d] = dirs.get(d, 0) + 1
+        parts = [d.split("/") for d in dirs]
+        common = []
+        for bits in zip(*parts):
+            if len(set(bits)) != 1:
+                break
+            common.append(bits[0])
+        out = {"set": set_rel, "folder": "/".join(common) or (next(iter(dirs)) if len(dirs) == 1 else ""),
+               "folders": sorted([d, n] for d, n in dirs.items()), "files": len(seen), "missing": missing}
+    _PLAYED[key] = out
+    return out
 
 
 _EDITED: Dict[tuple, bool] = {}
