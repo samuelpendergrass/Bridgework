@@ -22,6 +22,8 @@ TOL = 0.01
 def arrangement_name(path: Path, song: si.Song) -> str:
     """"Multitrack with Lyrics MIDI (Landen edit).als" -> "Landen edit"."""
     stem = path.stem
+    if path.name == si.MAIN_SET and si.main_set(path.parent) != si.MAIN_SET:
+        return "Custom edit"              # MultiTrack.als edited in Live; the download is read from its backup
     parens = [p.strip() for p in re.findall(r"\(([^()]*)\)", stem) if p.strip()]
     if parens:
         return parens[-1][:60]
@@ -201,7 +203,8 @@ def import_all(song: si.Song, folder: Path, straight: str = "", before: List[str
     result: dict = {"imported": [], "skipped": []}
     secs = [x for x in si.source_sections(song) if not si.is_count_in(x[0])]
     skip = set(scan.ignored(folder))
-    sets = [p for p in sorted(folder.glob("*.als")) if p.name not in (si.MAIN_SET, si.main_set(folder), straight)
+    main = si.main_set(folder) or si.MAIN_SET     # MultiTrack.als too, unless the song is read from its backup
+    sets = [p for p in sorted(folder.glob("*.als")) if p.name not in (main, straight)
             and not p.name.startswith(".") and p.name not in skip]
     if not sets:
         return result

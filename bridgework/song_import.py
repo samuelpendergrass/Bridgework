@@ -377,9 +377,22 @@ def edit_sections(folder: Path, edit: dict) -> dict:
     return {"map": {k + off: v + off for k, v in mapping.items()}, "renamed": renamed, "split": split}
 
 
-def _clip_ends(body: str) -> list:
-    """Where a track's audio clips end, in beats."""
-    return [float(m) for m in re.findall(r'<AudioClip [^>]*>.*?<CurrentEnd Value="([\d.]+)"', body, re.S)]
+def _clip_ends(body: str, bpm: float = None) -> list:
+    """Where a track's audio clips end, in beats. An unwarped clip plays its audio at the file's own speed and
+    keeps its loop in seconds (MultiTracks' Live 8 sets save CurrentEnd in seconds too: 445.14 for a 979-beat
+    song at 132), so with the tempo known its end is its start plus its audio's length in beats."""
+    out = []
+    for m in re.finditer(r'<AudioClip [^>]*Time="([-\d.e]+)"[^>]*>(.*?)</AudioClip>', body, re.S):
+        c = m.group(2)
+        end = re.search(r'<CurrentEnd Value="([-\d.e]+)"', c)
+        if not end:
+            continue
+        a, b = re.search(r'<LoopStart Value="([-\d.e]+)"', c), re.search(r'<LoopEnd Value="([-\d.e]+)"', c)
+        if bpm and a and b and re.search(r'<IsWarped Value="false"', c):
+            out.append(float(m.group(1)) + (float(b.group(1)) - float(a.group(1))) * bpm / 60)
+        else:
+            out.append(float(end.group(1)))
+    return out
 
 
 def mp3_track_source(folder: Path) -> Optional[str]:
@@ -483,20 +496,22 @@ def _read_multitracks(folder: Path, als_name: str = None, edits: bool = True) ->
             if got:
                 c = re.search(r'<Color Value="(\d+)" />', body)
                 stems.append(Stem(t.name, got, color=int(c.group(1)) if c else None))
-                ends += _clip_ends(body)
+                ends += _clip_ends(body, bpm)
         elif f:
             c = re.search(r'<Color Value="(\d+)" />', body)
             stems.append(Stem(t.name, f.group(1), color=int(c.group(1)) if c else None))
-            ends += _clip_ends(body)
+            ends += _clip_ends(body, bpm)
 
     sections = []
     loc = xml[xml.find("<Locators>"):xml.find("</Locators>\n", xml.find("<Locators>") + 12)]
     for time, name in re.findall(r"<Time Value=\"([\d.]+)\" />\s*<Name Value=\"([^\"]*)\"", loc):
-        sections.append(Section(name.strip(), float(time)))
+        sections.append(Section(name.strip(), float(time)))     # a blank one marks where the song stops
     sections.sort(key=lambda s: s.time)
 
     song = Song(folder, title, key, bpm or 120.0, numerator, stems, sections, meter=meter)
-    if own:
+    if own and Path(als_name).parent.name.lower() == "backup":
+        song.notes.append(f"MultiTrack.als was edited in Live; the download as it came is read from {als_name!r}")
+    elif own:
         song.notes.append(f"no MultiTrack.als; read from {als_name!r}")
     if not any(s.name for s in sections):
         from .arrange import sections_from_sets

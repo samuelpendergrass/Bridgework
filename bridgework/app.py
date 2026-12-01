@@ -194,6 +194,12 @@ def song_files(folder: Path) -> list:
     mt = folder / "MultiTracks"
     if mt.is_dir():
         files += sorted(f for f in mt.rglob("*") if f.is_file() and f.suffix.lower() in AUDIO)
+    if main and main != si.MAIN_SET and (folder / si.MAIN_SET).is_file():
+        # read from the download's backup: the edited MultiTrack.als is an arrangement with Live's own audio
+        files.append(folder / si.MAIN_SET)
+        proc = folder / "Samples" / "Processed"
+        if proc.is_dir():
+            files += sorted(f for f in proc.rglob("*") if f.is_file() and f.suffix.lower() in AUDIO)
     return files
 
 
@@ -650,7 +656,7 @@ def maybe_import_existing(fid: str, folder: Path, files: dict) -> bool:
         return False
     sig = existing_lyrics._signature(folder)
     if not any(n.lower().endswith(".pro") for n, _, _ in sig) and not any(
-            n.lower().endswith(".als") and n != si.MAIN_SET for n, _, _ in sig):
+            n.lower().endswith(".als") and n != (si.main_set(folder) or si.MAIN_SET) for n, _, _ in sig):
         return False                      # nothing but the download: no finished set or lyrics to read
     with _imp_lock:
         cur = IMPORTS.get(fid)
