@@ -326,6 +326,55 @@ def short_dates(dates: str, iso: str = "") -> str:
     return ", ".join(t for _, t in parts)
 
 
+def plan_days(dates: str, iso: str = "") -> List[str]:
+    """Every day a plan runs, as ISO dates, from its dates text ("November 21 & 22, 2026", "Nov 21–22",
+    "Nov 21, 28", "Dec 31–Jan 1") and its sort date (the year, and the day when the text has none). A Saturday
+    and Sunday plan gives both days, so a Sunday-only plan can be matched with it."""
+    import datetime as _dt
+    m = re.match(r"(\d{4})-(\d\d)-(\d\d)", iso or "")
+    first = _dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
+    month, out, last = None, [], None
+    for tok in re.findall(r"[A-Za-z]{3,9}|\d+|[–-]", dates or ""):
+        if tok in "–-":
+            last = ("range", last)
+            continue
+        if tok.isalpha():
+            hit = [i for i, n in enumerate(_MONTH_NAMES, 1) if n.startswith(tok.lower())]
+            if hit:
+                month = hit[0]
+            continue
+        if not month or not 1 <= int(tok) <= 31 or len(tok) == 4:
+            continue
+        day = (month, int(tok))
+        if isinstance(last, tuple) and last[0] == "range" and last[1]:
+            out.append(("to", day))
+        else:
+            out.append(day)
+        last = day
+    if first is None:
+        return []
+    days, prev = [], None
+
+    def at(mo, d):
+        y = first.year + (1 if mo < first.month else 0)
+        try:
+            return _dt.date(y, mo, d)
+        except ValueError:
+            return None
+    for x in out:
+        if x[0] == "to" and prev:
+            end = at(*x[1])
+            while end and prev < end:
+                prev = prev + _dt.timedelta(days=1)
+                days.append(prev)
+            continue
+        prev = at(*x)
+        if prev:
+            days.append(prev)
+    days = sorted(set(days) | {first})
+    return [d.isoformat() for d in days]
+
+
 @dataclass
 class Plan:
     id: str

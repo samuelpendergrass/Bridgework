@@ -100,3 +100,13 @@ def test_each_track_plays_the_countdown_or_its_second_file(tmp_path):
     assert [v["file"] for v in plan(tmp_path, {"production": {"countdown_video": "solo.wav"}}, st).videos] == ["solo.wav", "solo.wav", None]
     own = {"countdown_video": "a.wav", "video_files": {"D": "lobby.wav", "C2": ""}}
     assert [v["file"] for v in plan(tmp_path, {"production": own}, st).videos] == ["a.wav", "lobby.wav", None]
+
+
+def test_plan_days_lets_a_weekend_plan_match_a_sunday_only_one():
+    from bridgework import planning_center as pc
+    assert pc.plan_days("November 21 & 22, 2026", "2026-11-21") == ["2026-11-21", "2026-11-22"]
+    assert pc.plan_days("Nov 21–22", "2026-11-21") == ["2026-11-21", "2026-11-22"]
+    assert pc.plan_days("Nov 21, 28", "2026-11-21") == ["2026-11-21", "2026-11-28"]
+    assert pc.plan_days("Dec 31–Jan 1", "2026-12-31") == ["2026-12-31", "2027-01-01"]
+    assert pc.plan_days("", "2026-11-22") == ["2026-11-22"]
+    assert pc.plan_days("Sun Nov 22", "") == []
