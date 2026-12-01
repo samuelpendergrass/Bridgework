@@ -735,8 +735,12 @@ function foldersPanel(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(vie
    h("div",{class:"optrow"},h("label",{class:"optrow"},h("input",{type:"checkbox",checked:!!f.auto,onchange:async e=>{try{await api("/api/library/folder-auto",{path:f.path,auto:e.target.checked});f.auto=e.target.checked;libSig="";
       if(f.auto)autoAdd(true);render()}catch(x){toast(x.message,true);render()}}}),h("span",{text:"Add new plans automatically"})),
     f.auto?h("label",{class:"optrow dim"},h("span",{text:"for the next"}),h("select",{class:"in","aria-label":"Weeks ahead for "+f.name,onchange:async e=>{try{await api("/api/library/folder-auto",{path:f.path,weeks:+e.target.value});f.weeks=+e.target.value;libSig="";autoAdd(true)}catch(x){toast(x.message,true)}}},
-     ...[1,2,3,4,6,8,10,12].map(n=>h("option",{value:String(n),selected:(f.weeks||4)===n,text:n+" week"+(n>1?"s":"")})))):"")])),
-  h("div",{class:"ro-note",text:"When it's on, coming plans in that folder (and its subfolders in Planning Center) are added to the Services list by themselves: good for recurring services. Leave it off for one-off events and add those with + next to Services. Shared by every Mac. A service you delete isn't added again (say, a cancelled week)."}))}
+     ...[1,2,3,4,6,8,10,12].map(n=>h("option",{value:String(n),selected:(f.weeks||4)===n,text:n+" week"+(n>1?"s":"")})))):"",
+    h("div",{class:"secchips",role:"group","aria-label":"Mode for "+f.name,style:"margin-left:auto",title:"How its services' bumper time is judged on the Library page"},
+     ...["broadcast","decode","free"].map(md=>{const on=(f.mode||"broadcast")===md;return h("button",{class:"secchip loopchip"+(on?" on":""),"aria-pressed":on?"true":"false",
+      onclick:async()=>{try{await api("/api/library/folder-auto",{path:f.path,mode:md});f.mode=md;libSig="";render()}catch(x){toast(x.message,true)}}},MODE_NAME[md])})))])),
+  h("div",{class:"ro-note",text:"When it's on, coming plans in that folder (and its subfolders in Planning Center) are added to the Services list by themselves: good for recurring services. Leave it off for one-off events and add those with + next to Services. Shared by every Mac. A service you delete isn't added again (say, a cancelled week)."}),
+  h("div",{class:"ro-note",text:"Broadcast, Decode or Free sets how its services' bumper time is judged. Broadcast: by the threshold (Service defaults), with a Buffer time card for the Decode services on the same date. Decode: no sooner than the threshold plus the minimum buffer, with a Buffer time card after the Broadcast service. Free: only against Planning Center."}))}
 // new plans in folders set to add them automatically: looked for when the Library opens (at most every 10 minutes)
 let autoAt=0;
 async function autoAdd(force){if(!force&&Date.now()-autoAt<600000)return;autoAt=Date.now();
@@ -879,22 +883,21 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
     h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:"Service length"}),
      h("div",{class:"big mono",style:"font-size:34px;font-weight:600;line-height:1.1",text:d?(tot?fmtLen(tot):"–:––"):"…"})))})(),(()=>{const d=SVT.data&&SVT.data.folder===x.folder?SVT.data:null,b=d&&d.preview&&d.preview.bumper;
    if(!SET&&!SETBUSY){SETBUSY=true;loadSettings().then(()=>render())}
-   const mode=d?d.mode||"broadcast":svcMode(x.service_type_id),J=bumperJudge(b,mode),msg=b&&b.kind==="message";
-   const own=mode==="decode"&&b?bufferLines(x,b,mode):[];
-   const bcard=h("div",{class:"card bcard"+(b?" "+J.cls:""),style:"flex:1 1 0;min-width:150px",title:d?bumperTip(b,mode)+(own.length?" Buffer after "+own.map(l=>l.name+": "+(l.buf==null?"not known yet":smmss(l.buf))).join(", ")+" (minimum "+mmss(own[0].min)+").":""):"Reading the plan…"},
+   if(!PCF&&!CDT_ASKED&&SET&&SET.pc&&SET.pc.signed_in){CDT_ASKED=true;loadPcf().then(()=>render())}
+   const mode=svcMode(x.service_type_id),J=bumperJudge(b,mode),msg=b&&b.kind==="message";
+   const bcard=h("div",{class:"card bcard"+(b?" "+J.cls:""),style:"flex:1 1 0;min-width:150px",title:d?bumperTip(b,mode):"Reading the plan…"},
     b?h("span",{class:"bpill "+J.cls,text:J.label}):"",
     h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:msg?"Message time":"Bumper time"}),
      h("div",{class:"big mono "+J.cls,style:"font-size:34px;font-weight:600;line-height:1.1",text:b?mmss(b.at):d?"–:––":"…"}),
-     h("div",{class:"dim",style:"font-size:11px",text:MODE_NAME[mode]}),
-     ...own.map(l=>h("div",{class:"mono "+l.cls,style:"font-size:12px;margin-top:2px",text:"Buffer after "+l.name+": "+(l.wait?"…":l.buf==null?"–:––":smmss(l.buf))}))));
-   if(mode!=="broadcast")return bcard;
+     h("div",{class:"dim",style:"font-size:11px",text:MODE_NAME[mode]})));
+   if(mode==="free")return bcard;
    const lines=b?bufferLines(x,b,mode):[],worst=lines.some(l=>l.cls==="red")?"red":lines.length&&lines.every(l=>l.cls==="green")?"green":"";
    const min=Object.assign({},BDEF,SET&&SET.bumper).buffer;
    const buf=h("div",{class:"card bcard"+(worst?" "+worst:""),style:"flex:1 1 0;min-width:150px",
-     title:"How long after this service's "+(msg?"message":"bumper")+" each Decode service on the same date plays its own (Bridgework's times). Red under the minimum buffer, "+mmss(min)+"."},
+     title:(mode==="broadcast"?"How long after this service's bumper each Decode service on the same date plays its own":"How long after the Broadcast service's bumper on the same date this one plays")+" (the Ableton bumper times). Red under the minimum buffer, "+mmss(min)+"."},
     h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:"Buffer time"}),
      !d?h("div",{class:"big mono",style:"font-size:34px;font-weight:600;line-height:1.1",text:"…"}):
-     !lines.length?h("div",{class:"dim",style:"font-size:13px;margin-top:8px",text:b?"No Decode service on "+(x.dates||"this date"):"No bumper to compare"}):
+     !lines.length?h("div",{class:"dim",style:"font-size:13px;margin-top:8px",text:b?"No "+(mode==="broadcast"?"Decode":"Broadcast")+" service on "+(x.dates||"this date"):"No bumper to compare"}):
      h("div",{},...lines.map(l=>h("div",{class:"mono "+l.cls,style:"font-size:"+(lines.length>1?16:34)+"px;font-weight:600;line-height:1.2",
       text:(lines.length>1?l.name+": ":"")+(l.wait?"…":l.buf==null?"–:––":smmss(l.buf))})),lines.length===1?h("div",{class:"dim",style:"font-size:12px",text:lines[0].name}):"")));
    return h("div",{style:"display:contents"},bcard,buf)})(),
@@ -1379,9 +1382,14 @@ const mmss=t=>Math.floor(t/60)+":"+String(Math.round(t)%60).padStart(2,"0");
 //  Broadcast: by the threshold (yellow if later); Decode: no sooner than threshold + minimum buffer (yellow if
 //  sooner, by Planning Center's time when it can be compared); Free: only against Planning Center.
 //  Always red when it's more than the margin off from Planning Center.
-const BDEF={limit:1380,margin:30,buffer:300};
+const BDEF={limit:1380,margin:30,buffer:120};
 const MODE_NAME={broadcast:"Broadcast",decode:"Decode",free:"Free"};
-const svcMode=id=>((SET&&SET.service_modes)||{})[id||""]||"broadcast";
+// a service type's mode is its Library folder's (Settings > Library > Folders): the folder made from the type,
+// else the nearest one above it in Planning Center
+function svcMode(id){if(!id)return "broadcast";const m=pcoLib();let f=m["st:"+id];
+ if(!f){const t=(SV.types||[]).find(t=>t.id===id);if(t)f=ownerOf(t,m)}
+ if(!f){const t=((PCF&&PCF.types)||[]).find(t=>t.id===id);if(t&&t.in_library)f=((L&&L.folders)||[]).find(x=>x.path===t.in_library)}
+ return (f&&f.mode)||"broadcast"}
 const smmss=t=>(t<0?"−":"")+mmss(Math.abs(t));
 function bumperJudge(b,mode){const B=Object.assign({},BDEF,SET&&SET.bumper);if(!b)return {cls:"",why:""};mode=mode||"broadcast";
  const pcOk=!(b.pc_missing||[]).length,diff=b.at-b.pc_at,off=pcOk&&Math.abs(diff)>B.margin;
@@ -1391,9 +1399,9 @@ function bumperJudge(b,mode){const B=Object.assign({},BDEF,SET&&SET.bumper);if(!
  const offWhy="More than "+B.margin+" s off from Planning Center.";
  if(mode==="free")return {cls:off?"red":"green",label:off?"Off PCO by "+mmss(Math.abs(diff)):pcOk?"On time":"Not compared",
   why:pcLine+was+" "+(off?offWhy:pcOk?"Within "+B.margin+" s of Planning Center (Free: no threshold).":"Free: only Planning Center's timing is checked.")};
- if(mode==="decode"){const tgt=B.limit+B.buffer,ref=pcOk?b.pc_at:b.at,soon=ref<tgt;
+ if(mode==="decode"){const tgt=B.limit+B.buffer,soon=b.at<tgt;
   return {cls:off?"red":soon?"amber":"green",label:off?"Off PCO by "+mmss(Math.abs(diff)):soon?"Before "+mmss(tgt):pcOk?"On time":"By "+mmss(tgt),
-   why:pcLine+was+" "+(off?offWhy:soon?(pcOk?"Planning Center has it":"It plays")+" sooner than "+mmss(tgt)+" (threshold "+mmss(B.limit)+" + minimum buffer "+mmss(B.buffer)+").":
+   why:pcLine+was+" "+(off?offWhy:soon?"It plays sooner than "+mmss(tgt)+" (threshold "+mmss(B.limit)+" + minimum buffer "+mmss(B.buffer)+").":
     "Within "+B.margin+" s of Planning Center and no sooner than "+mmss(tgt)+" (threshold + minimum buffer).")}}
  const late=b.at>B.limit;
  const label=off?"Off PCO by "+mmss(Math.abs(diff)):late?"Past "+mmss(B.limit):pcOk?"On time":"By "+mmss(B.limit);
@@ -2395,16 +2403,8 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    bmar=h("input",{class:"in",id:"dbmar",type:"number",min:0,max:600,step:5,style:"width:90px",value:BD.margin}),
    bbuf=h("input",{class:"in mono",id:"dbbuf",style:"width:90px",value:mmss(BD.buffer),placeholder:"m:ss"});
   const bread=()=>({limit:parseLen(blim.value)??BD.limit,margin:Math.max(0,Math.round(+bmar.value||0)),buffer:parseLen(bbuf.value)??BD.buffer});
-  // each Library service type's mode: Broadcast, Decode or Free (what its bumper time is judged by)
-  if(!PCF&&!CDT_ASKED){CDT_ASKED=true;loadPcf().then(()=>render())}
-  const modes=Object.assign({},SET.service_modes),modesBox=h("div",{});
-  const modesDraw=()=>{const types=((PCF&&PCF.types)||[]).filter(t=>t.in_library);
-   modesBox.replaceChildren(...(types.length?types.map(t=>h("div",{class:"optrow",style:"gap:8px;margin-bottom:6px"},h("span",{style:"min-width:160px",text:t.name}),
-     h("div",{class:"secchips",role:"group","aria-label":"Mode for "+t.name},...["broadcast","decode","free"].map(m=>{const on=(modes[t.id]||"broadcast")===m;
-      return h("button",{class:"secchip loopchip"+(on?" on":""),"aria-pressed":on?"true":"false",onclick:()=>{modes[t.id]=m;modesDraw();modesBox.dispatchEvent(new Event("change",{bubbles:true}))}},MODE_NAME[m])}))))
-    :[h("span",{class:"dim",text:PCF&&PCF.busy?"Asking Planning Center for the service types…":PCF&&PCF.err?"Couldn't list Planning Center's service types: "+PCF.err:"No Planning Center service types in the Library yet."})]),
-    h("div",{class:"dim",style:"font-size:12px;margin-top:4px",text:"Broadcast: the bumper by the threshold, and a Buffer time card for the Decode services on the same date. Decode: the bumper no sooner than the threshold plus the minimum buffer. Free: only checked against Planning Center."}))};
-  modesDraw();
+
+
   const outSt={v:SET.output||"sends"},outBox=h("div",{});
   const outDraw=()=>outBox.replaceChildren(h("div",{class:"optrow"},...[["sends","Sends only"],["main","Main"]].map(([v,l])=>h("button",{class:"btn small"+(outSt.v===v?" on":""),"aria-pressed":outSt.v===v?"true":"false",
    onclick:()=>{outSt.v=v;outDraw();outBox.dispatchEvent(new Event("change",{bubbles:true}))}},l))),
@@ -2414,7 +2414,6 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("label",{for:"dblim",class:"dim"},"Bumper time threshold"),h("div",{class:"optrow"},blim,h("span",{class:"dim",text:"minutes:seconds after the countdown reads zero. A later bumper shows yellow on a service's Library page"})),
    h("label",{for:"dbmar",class:"dim"},"Bumper time margin"),h("div",{class:"optrow"},bmar,h("span",{class:"dim",text:"seconds. Further than this from Planning Center's own timing shows red; within it, and by the threshold, green"})),
    h("label",{for:"dbbuf",class:"dim"},"Minimum buffer time"),h("div",{class:"optrow"},bbuf,h("span",{class:"dim",text:"minutes:seconds a Decode service's bumper comes after the Broadcast service's on the same date. Less shows red"})),
-   h("span",{class:"dim"},"Service types"),modesBox,
    h("label",{for:"dgap",class:"dim"},"Default time between songs"),h("div",{},gap),h("label",{for:"dlyr",class:"dim"},"Active lyrics track"),h("div",{},lyr),
    h("span",{class:"dim"},"Output"),outBox,
    )))
@@ -2431,8 +2430,8 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("label",{for:"owait",class:"dim"},"Pause before a key-change pad"),h("div",{class:"optrow"},ow,h("span",{class:"dim",text:"seconds of quiet after the last sound before the pad comes in (any key change, not only the countdown); each transition can set its own"})),
    h("label",{for:"opitch",class:"dim"},"Pitch up to (semitones)"),h("div",{class:"optrow"},op,h("span",{class:"dim",text:"a countdown further from the first song's key than this is left alone and the pad becomes a key change"})),
    h("div",{class:"full ro-note",text:"Only video tracks with “Match key” on (Settings > Production tracks) are pitched. The countdown's key comes from its file name (“… - D.wav”), else Bridgework listens to a WAV file; you can correct it on the countdown item. If a Planning Center item sits between the countdown and the first song (a call to worship), that item takes over and no pad is added here."}))));
-  settingsBar(m,{dirty:()=>+gap.value!==SET.gap||lyr.value!==SET.lyrics||outSt.v!==(SET.output||"sends")||JSON.stringify(bread())!==JSON.stringify({limit:BD.limit,margin:BD.margin,buffer:BD.buffer})||JSON.stringify(modes)!==JSON.stringify(Object.assign({},SET.service_modes))||JSON.stringify(oread())!==JSON.stringify({mode:O.mode,hold:O.hold,pitch:O.pitch,wait:O.wait!=null?O.wait:3}),
-   save:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,lyrics:lyr.value,output:outSt.v,bumper:bread(),opening:oread(),service_modes:modes})},undo:()=>render()})}
+  settingsBar(m,{dirty:()=>+gap.value!==SET.gap||lyr.value!==SET.lyrics||outSt.v!==(SET.output||"sends")||JSON.stringify(bread())!==JSON.stringify({limit:BD.limit,margin:BD.margin,buffer:BD.buffer})||JSON.stringify(oread())!==JSON.stringify({mode:O.mode,hold:O.hold,pitch:O.pitch,wait:O.wait!=null?O.wait:3}),
+   save:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,lyrics:lyr.value,output:outSt.v,bumper:bread(),opening:oread()})},undo:()=>render()})}
  if(setTab==="colors"){const CS=colorsState||(colorsState=JSON.parse(JSON.stringify(SET.colors)));
   m.append(sec("col-h","Colors","Group and track colors in the Live sets Bridgework builds, from Live's palette",colorsForm(CS)));
   settingsBar(m,{dirty:()=>JSON.stringify(CS)!==JSON.stringify(SET.colors),save:()=>{save({colors:CS});colorsState=null},undo:()=>{colorsState=null;colorPick=null;render()}})}

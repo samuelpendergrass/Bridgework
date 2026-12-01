@@ -1295,20 +1295,7 @@ def preview_segments(rows: list, layout) -> list:
     return segs
 
 
-BUMPER_DEFAULT = {"limit": 23 * 60, "margin": 30, "buffer": 5 * 60}
-MODES = ("broadcast", "decode", "free")      # how a service type's bumper time is judged (Settings > Service defaults)
-
-
-def clean_modes(raw) -> dict:
-    """Settings > Service defaults: each Library service type's mode ({type id: broadcast|decode|free})."""
-    if not isinstance(raw, dict):
-        return {}
-    return {str(k)[:40]: v for k, v in raw.items() if v in MODES and str(k).strip()}
-
-
-def service_mode(settings: dict, type_id: str) -> str:
-    """A service type's mode: Broadcast unless it's set."""
-    return clean_modes(settings.get("service_modes")).get(str(type_id or ""), "broadcast")
+BUMPER_DEFAULT = {"limit": 23 * 60, "margin": 30, "buffer": 2 * 60}
 
 
 def clean_bumper(raw) -> dict:
@@ -1490,7 +1477,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
             "items": rows, "left_out": [{"id": it.id, "title": it.title, "kind": it.kind, "length": it.length or 0}
                                         for it in every if str(it.id) not in {str(x.id) for x in raw}],
             "missing": missing, "file": paths.set_file(folder, st_name, p.sort_date[:10], ".als").name,
-            "service_type_id": st, "local": local, "mode": service_mode(paths.read_settings(root), st),
+            "service_type_id": st, "local": local,
             "review": {"changes": changes, "saved_plan": had_plan, "live": now is not None,
                        "checked": time.strftime("%Y-%m-%dT%H:%M:%S") if now is not None else None},
             "preview": preview, "state": state, "state_rev": shared.revision(folder / "service.json"),
@@ -1802,7 +1789,6 @@ def settings_payload(root: Path, port: int = 8760) -> dict:
             "gap": float(shared_setting(root, "gap", service.GAP_BARS)), "lyrics": shared_setting(root, "lyrics", "1 Line"),
             "output": production.clean_output(paths.read_settings(root).get("output")),
             "bumper": clean_bumper(paths.read_settings(root).get("bumper")), "bumper_default": BUMPER_DEFAULT,
-            "service_modes": clean_modes(paths.read_settings(root).get("service_modes")),
             "opening": production.opening_for(paths.read_settings(root)), "opening_default": production.OPENING_DEFAULT,
             "colors": si.clean_colors(paths.read_settings(root).get("colors")), "colors_default": si.COLORS_DEFAULT,
             "auxes": si.AUXES, "max_auxes": si.MAX_AUXES, "auxes_default": si.DEFAULT_AUXES,
@@ -2133,7 +2119,8 @@ def make_handler(state: dict):
                     if f == lib().resolve() or not f.is_dir() or si.is_song(f):
                         raise ValueError("That isn't a Library folder.")
                     libids.set_folder_auto(f, bool(body["auto"]) if "auto" in body else None,
-                                           int(body["weeks"]) if body.get("weeks") else None)
+                                           int(body["weeks"]) if body.get("weeks") else None,
+                                           str(body["mode"]) if body.get("mode") else None)
                     return self._send(200, {"ok": True})
                 if path == "/api/services/auto-add":
                     return self._send(200, auto_add_services(root()))
@@ -2237,8 +2224,7 @@ def make_handler(state: dict):
                         shared_cfg["colors"] = si.clean_colors(body["colors"])
                     if isinstance(body.get("bumper"), dict):
                         shared_cfg["bumper"] = clean_bumper(body["bumper"])
-                    if isinstance(body.get("service_modes"), dict):
-                        shared_cfg["service_modes"] = clean_modes(body["service_modes"])
+
                     if body.get("output") in service.OUTPUTS:
                         shared_cfg["output"] = body["output"]
                     if body.get("lyrics") in ("1 Line", "2 Line"):

@@ -723,12 +723,19 @@ def test_bumper_plays_at_real_time_from_the_countdowns_zero():
 
 def test_bumper_settings_are_cleaned():
     from bridgework import app
-    assert app.clean_bumper(None) == {"limit": 1380, "margin": 30, "buffer": 300}
-    assert app.clean_bumper({"limit": "1500", "margin": -4}) == {"limit": 1500, "margin": 0, "buffer": 300}
+    assert app.clean_bumper(None) == {"limit": 1380, "margin": 30, "buffer": 120}
+    assert app.clean_bumper({"limit": "1500", "margin": -4}) == {"limit": 1500, "margin": 0, "buffer": 120}
     assert app.clean_bumper({"limit": "x", "margin": 45.4, "buffer": 420}) == {"limit": 1380, "margin": 45, "buffer": 420}
-    assert app.clean_modes({"1": "decode", "2": "loud", "3": "free"}) == {"1": "decode", "3": "free"}
-    assert app.service_mode({"service_modes": {"1": "decode"}}, "1") == "decode"
-    assert app.service_mode({}, "9") == "broadcast"
+
+
+def test_a_library_folder_has_a_mode(tmp_path):
+    import pytest
+    from bridgework import library
+    assert library.folder_settings(tmp_path)["mode"] == "broadcast"
+    library.set_folder_auto(tmp_path, mode="decode")
+    assert library.folder_settings(tmp_path) == {"auto": False, "weeks": library.AUTO_WEEKS, "mode": "decode"}
+    with pytest.raises(ValueError):
+        library.set_folder_auto(tmp_path, mode="loud")
 
 
 def test_bumper_time_leaves_out_an_unplanned_call_to_worship_pad():
