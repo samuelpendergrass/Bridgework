@@ -110,3 +110,17 @@ def test_plan_days_lets_a_weekend_plan_match_a_sunday_only_one():
     assert pc.plan_days("Dec 31–Jan 1", "2026-12-31") == ["2026-12-31", "2027-01-01"]
     assert pc.plan_days("", "2026-11-22") == ["2026-11-22"]
     assert pc.plan_days("Sun Nov 22", "") == []
+
+
+def test_a_service_with_no_ableton_time_uses_planning_centers_bumper_time():
+    from bridgework import app
+    row = lambda kind, title, length=0, **k: dict(kind=kind, title=title, length=length, song=kind == "song", **k)
+    rows = [row("header", "PRE-SERVICE"), row("item", "Intro Music", 1200), row("item", "Delay start", 180),
+            row("header", "WORSHIP"), row("song", "A", 300), row("item", "Welcome", 120),
+            row("header", "MESSAGE"), row("item", "Message", 2100)]
+    b = app.pc_bumper(rows)                     # no countdown item: timed from after the pre-service items
+    assert (b["title"], b["kind"], b["at"], b["from"], b["pc_only"]) == ("Message", "message", 420, "pre", True)
+    rows[1]["countdown"] = True
+    rows.insert(6, row("item", "Sermon Bumper", 45))
+    b = app.pc_bumper(rows)                     # timed from the countdown, to the bumper
+    assert (b["title"], b["at"], b["from"]) == ("Sermon Bumper", 600, "countdown")

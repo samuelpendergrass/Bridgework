@@ -1320,6 +1320,7 @@ def clean_bumper(raw) -> dict:
 
 SERMON = re.compile(r"\b(sermon|message|teaching)\b", re.I)
 BUMPER = re.compile(r"\bbumper\b", re.I)
+PRE_SERVICE = re.compile(r"\bpre[-\s]?service\b", re.I)
 
 
 def ableton_times(rows: list, layout) -> None:
@@ -1387,6 +1388,38 @@ def bumper_info(rows: list, layout, plan) -> Optional[dict]:
     return {"row": i, "title": rows[i]["title"], "kind": kind, "at": round(at), "from": "countdown" if c is not None else "start",
             "pc_at": round(pc_at), "pc_missing": no_len, "lead": lead,
             **({"pc_saved_at": round(saved_pc)} if round(saved_pc) != round(pc_at) else {})}
+
+
+def pc_bumper(rows: list) -> Optional[dict]:
+    """The bumper's time from Planning Center alone, for a service with no Ableton time yet (a song not in the
+    Library, so there's no layout): the lengths of the items between the countdown and the bumper (else the
+    message). Shaped like bumper_info(), with at = pc_at and pc_only set."""
+    playable = [r for r in rows if r["kind"] != "header"]
+    hit = next((r for r in playable if not r["song"] and BUMPER.search(r["title"] or "")), None)
+    kind = "bumper"
+    if hit is None:
+        hit, kind = next((r for r in playable if not r["song"] and SERMON.search(r["title"] or "")), None), "message"
+        if hit is None:
+            return None
+    k = playable.index(hit)
+    c = next((n for n, r in enumerate(playable[:k]) if r.get("countdown")), None)
+    if c is None:
+        # no countdown item: the service starts after the items under a PRE-SERVICE header (walk-in music, a delay)
+        head, pre = "", []
+        for r in rows:
+            if r["kind"] == "header":
+                head = r["title"] or ""
+            elif r in playable[:k] and PRE_SERVICE.search(head):
+                pre.append(playable.index(r))
+        c = max(pre) if pre else None
+        start = "pre" if pre else "start"
+    else:
+        start = "countdown"
+    between = playable[(c + 1 if c is not None else 0):k]
+    pc_len = lambda r: r["pc_now"] if "pc_now" in r else (r.get("length") or 0)
+    at = round(sum(pc_len(r) for r in between))
+    return {"row": rows.index(hit), "title": hit["title"], "kind": kind, "at": at, "pc_at": at, "lead": 0,
+            "from": start, "pc_missing": [r["title"] for r in between if not pc_len(r)], "pc_only": True}
 
 
 def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool = False) -> dict:
@@ -1488,7 +1521,8 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
             "service_type_id": st, "local": local,
             "review": {"changes": changes, "saved_plan": had_plan, "live": now is not None,
                        "checked": time.strftime("%Y-%m-%dT%H:%M:%S") if now is not None else None},
-            "preview": preview, "state": state, "state_rev": shared.revision(folder / "service.json"),
+            "preview": preview, "state": state,
+            **({"pc_bumper": pc_bumper(rows)} if not (preview or {}).get("bumper") else {}), "state_rev": shared.revision(folder / "service.json"),
             "newer": shared.newer(folder / "service.json"),
             "folder": folder.relative_to(root / "Services").as_posix()}
 

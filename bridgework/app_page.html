@@ -898,7 +898,7 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
    const tot=rest.reduce((a,r)=>a+(("pc_now" in r?r.pc_now:r.length)||0),0),none=rest.filter(r=>!(("pc_now" in r?r.pc_now:r.length)));
    return h("div",{class:"card",style:"flex:1 1 0;min-width:150px",title:d?"Planning Center's lengths added up"+(byPos?", for the items in the service (not pre- or post-service)":c>=0?", from when the countdown reads zero":"")+(none.length?". No length for "+none.map(r=>r.title).join(", "):""):"Reading the plan…"},
     h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:"Service length"}),
-     h("div",{class:"big mono",style:"font-size:34px;font-weight:600;line-height:1.1",text:d?(tot?fmtLen(tot):"–:––"):"…"})))})(),(()=>{const d=SVT.data&&SVT.data.folder===x.folder?SVT.data:null,b=d&&d.preview&&d.preview.bumper;
+     h("div",{class:"big mono",style:"font-size:34px;font-weight:600;line-height:1.1",text:d?(tot?fmtLen(tot):"–:––"):"…"})))})(),(()=>{const d=SVT.data&&SVT.data.folder===x.folder?SVT.data:null,b=d&&(d.preview&&d.preview.bumper||d.pc_bumper);
    if(!SET&&!SETBUSY){SETBUSY=true;loadSettings().then(()=>render())}
    if(!PCF&&!CDT_ASKED&&SET&&SET.pc&&SET.pc.signed_in){CDT_ASKED=true;loadPcf().then(()=>render())}
    const mode=svcMode(x.service_type_id),J=bumperJudge(b,mode),msg=b&&b.kind==="message";
@@ -906,7 +906,7 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
     b?h("span",{class:"bpill "+J.cls,text:J.label}):"",
     h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:msg?"Message time":"Bumper time"}),
      h("div",{class:"big mono "+J.cls,style:"font-size:34px;font-weight:600;line-height:1.1",text:b?mmss(b.at):d?"–:––":"…"}),
-     h("div",{class:"dim",style:"font-size:11px",text:MODE_NAME[mode]})));
+     h("div",{class:"dim",style:"font-size:11px",text:MODE_NAME[mode]+(b&&b.pc_only?" · Planning Center time":"")})));
    if(mode==="free")return bcard;
    const lines=b?bufferLines(x,b,mode):[],worst=lines.some(l=>l.cls==="red")?"red":lines.length&&lines.every(l=>l.cls==="green")?"green":"";
    const min=Object.assign({},BDEF,SET&&SET.bumper).buffer;
@@ -917,7 +917,7 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
      !d?h("div",{class:"big mono",style:"font-size:34px;font-weight:600;line-height:1.1",text:"…"}):
      !lines.length?h("div",{class:"dim",style:"font-size:13px;margin-top:8px",text:b?"No "+(mode==="broadcast"?"Decode":"Broadcast")+" service on "+(x.dates||"this date"):"No bumper to compare"}):
      h("div",{},...lines.map(l=>h("div",{class:"mono "+l.cls,style:"font-size:"+(lines.length>1?16:34)+"px;font-weight:600;line-height:1.2",
-      title:l.pco?l.name+" isn't saved in Bridgework, so this uses its bumper time in Planning Center":null,
+      title:l.pco?l.name+" has no Ableton time (not saved in Bridgework, or a song isn't in the Library), so this uses its bumper time in Planning Center":null,
       text:(lines.length>1?l.name+(l.pco?" (PCO)":"")+": ":"")+(l.wait?"…":l.buf==null?"–:––":smmss(l.buf))})),lines.length===1?h("div",{class:"dim",style:"font-size:12px",text:lines[0].name+(lines[0].pco?" · Planning Center time":"")}):"")));
    return h("div",{style:"display:contents"},bcard,buf)})(),
    stat("Last saved",x.saved_at?when(x.saved_at):"Not edited yet","",x.saved_at&&x.saved_by?"by "+x.saved_by:"","font-size:15px;font-weight:500;margin-top:3px"),stat("Live set",x.built?"Built "+when(x.built):"Not built yet",x.built?"green":"amber")),
@@ -1426,14 +1426,14 @@ function bumperJudge(b,mode){const B=Object.assign({},BDEF,SET&&SET.bumper);if(!
  const label=off?"Off PCO by "+mmss(Math.abs(diff)):late?"Past "+mmss(B.limit):pcOk?"On time":"By "+mmss(B.limit);
  return {cls:off?"red":late?"amber":"green",label,
   why:pcLine+was+" "+(off?offWhy:late?"Later than "+mmss(B.limit)+".":"Within "+B.margin+" s of Planning Center and by "+mmss(B.limit)+".")}}
-const bumperTip=(b,mode)=>b?b.title+" "+(b.kind==="message"?"starts ":"plays ")+mmss(b.at)+" after "+(b.from==="countdown"?"the countdown reads zero":"the Live set starts")+
+const bumperTip=(b,mode)=>b?(b.pc_only?"Planning Center's time: not every song is in the Library yet, so there's no Ableton time. ":"")+b.title+" "+(b.kind==="message"?"starts ":"plays ")+mmss(b.at)+" after "+(b.from==="countdown"?"the countdown reads zero":b.from==="pre"?"the pre-service items":"the Live set starts")+
  (b.kind==="message"?" (no bumper in the plan, so this is the message)":"")+". "+bumperJudge(b,mode).why
  :"No bumper or message found: an item titled “bumper”, else one titled sermon, message or teaching";
 // Buffer time: how long after the Broadcast service's bumper a Decode service's comes, on the same date.
 // Read from the other services' plans (their saved copies), kept while their saved_at stays the same.
 const BUF={};
 function bumperOf(x){const k=x.folder+"|"+(x.saved_at||"");if(k in BUF)return BUF[k];BUF[k]=undefined;
- api("/api/pc/plan?st="+enc(x.service_type_id||"")+"&plan="+enc(x.plan_id)).then(d=>{BUF[k]=(d.preview&&d.preview.bumper)||null;if(view==="library")render()},()=>{BUF[k]=null;if(view==="library")render()});
+ api("/api/pc/plan?st="+enc(x.service_type_id||"")+"&plan="+enc(x.plan_id)).then(d=>{BUF[k]=(d.preview&&d.preview.bumper)||d.pc_bumper||null;if(view==="library")render()},()=>{BUF[k]=null;if(view==="library")render()});
  return undefined}
 // Services match when they share a day: a Saturday and Sunday plan matches a Sunday-only one (days: every day a plan runs)
 const daysOf=y=>y.days&&y.days.length?y.days:[(y.date||y.sort_date||"").slice(0,10)];
@@ -1453,7 +1453,7 @@ function partners(x,mode){
 function bufferLines(x,b,mode){const min=Object.assign({},BDEF,SET&&SET.bumper).buffer;
  const others=partners(x,mode==="broadcast"?"decode":"broadcast");
  return others.map(y=>{const ob=bumperOf(y);const t=ob?(y.pco?ob.pc_at:ob.at):null;const buf=ob&&b?(mode==="broadcast"?t-b.at:b.at-t):null;
-  return {name:y.service_type||"Service",pco:!!y.pco,buf,cls:buf==null?"":buf<min?"red":"green",wait:ob===undefined,min}})}
+  return {name:y.service_type||"Service",pco:!!(y.pco||ob&&ob.pc_only),buf,cls:buf==null?"":buf<min?"red":"green",wait:ob===undefined,min}})}
 function svClose(){SV.pickerOpen=SV.readyOpen=SV.exportOpen=SV.reviewOpen=false}
 document.addEventListener("click",e=>{if(view!=="services")return;if(e.target.closest(".svpop,.svpopbtn"))return;
  if(SV.pickerOpen||SV.readyOpen||SV.exportOpen){svClose();render()}});
