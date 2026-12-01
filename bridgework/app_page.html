@@ -2249,8 +2249,9 @@ function countdownSettings(sec,PR){const files=PR.video_files,C=PS.countdowns,TY
    h("option",{value:"",selected:!v.key,text:"Find it"}),...KEYS24.map(k=>h("option",{value:k,selected:v.key===k,text:k})))),
   h("label",{class:"optrow",title:"Pitch it to the first song's key (within the limit in Service defaults). Off: it plays as recorded."},
    h("input",{type:"checkbox","aria-label":"Match the first song's key for "+fileBase(f),checked:!!v.pitch,onchange:e=>{fact(f).pitch=e.target.checked;render()}}),h("span",{class:"dim",text:"Match key"})))});
- const pcTypes=(PCF&&PCF.types)||[],names={};pcTypes.forEach(t=>names[t.id]=t.name);
- const ids=[...pcTypes.map(t=>t.id),...Object.keys(TY).filter(k=>k!=="other"&&!names[k])];
+ // only the service types in the Library (a Library folder made from them, or from a Planning Center folder above them)
+ const pcTypes=((PCF&&PCF.types)||[]).filter(t=>t.in_library),names={};pcTypes.forEach(t=>names[t.id]=t.name);
+ const ids=pcTypes.map(t=>t.id);
  const entry=(id,name)=>{if(!TY[id]){const o=TY.other||{default:"",alternates:[]};TY[id]={default:o.default,alternates:[...o.alternates]}}if(name&&id!=="other")TY[id].name=name;return TY[id]};
  const typeRow=(id,name,sub)=>{const cur=TY[id]||TY.other||{default:"",alternates:[]},d=cur.default||"",alts=cur.alternates||[];
   const chip=(on,label,title,pick)=>h("button",{class:"secchip loopchip"+(on?" on":""),"aria-pressed":on?"true":"false",title,onclick:pick},label);
@@ -2269,6 +2270,7 @@ function countdownSettings(sec,PR){const files=PR.video_files,C=PS.countdowns,TY
   files.length?h("div",{},...fileRows):h("div",{class:"amber",text:"No files in Config/Videos yet. Put the countdown files (WAV, AIFF, MOV or MP4) there, then Refresh files."}),
   h("p",{class:"ro-note",style:"margin:4px 0 12px",text:"Ends at, Key and Match key belong to the file, wherever it plays. A service can still change the key and Match key for itself."}),
   ...ids.map(id=>typeRow(id,names[id]||(TY[id]&&TY[id].name)||"Service type "+id,"")),
+  PCF&&!PCF.busy&&!PCF.err&&!ids.length?h("p",{class:"dim",text:"No Planning Center service types in the Library yet. Add a Planning Center folder or service type to the Library to give it its own countdown."}):"",
   typeRow("other","Other","services made here, and any service type not listed"),
   PCF&&PCF.err?h("p",{class:"amber",text:"Couldn't list Planning Center's service types: "+PCF.err}):PCF&&PCF.busy?h("p",{class:"dim",text:"Asking Planning Center for the service types…"}):"",
   h("p",{class:"ro-note",style:"margin:10px 0 0",text:"A new service gets its type's default when it's added (by itself or by hand), and keeps it if the default changes later. The alternates are one click away in the Service editor's countdown, with No countdown; Other… picks any file."})))}

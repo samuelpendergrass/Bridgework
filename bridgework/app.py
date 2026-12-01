@@ -1979,7 +1979,12 @@ def make_handler(state: dict):
                     fpaths = pc.folder_paths(found)
                     linked = {libids.folder_pco(d): rel_id(lib().resolve(), d.resolve()) for d in _walk(lib())[1]}
                     try:                         # what's in each folder, to see it (only folders can be added)
-                        types = [{"id": t.id, "name": t.name, "folder_id": t.folder_id, "library": linked.get("st:" + t.id)}
+                        parent_of = {f.id: f.parent_id for f in found}
+                        # in_library: the Library folder a service type belongs to (made from it, else the
+                        # nearest one above it in Planning Center), as auto-add decides
+                        types = [{"id": t.id, "name": t.name, "folder_id": t.folder_id, "library": linked.get("st:" + t.id),
+                                  "in_library": linked.get("st:" + t.id) or next((linked[i] for i in folder_chain(t.folder_id, parent_of)
+                                                                                 if i in linked), None)}
                                  for t in pc.service_types(pc.Client())]
                     except (OSError, KeyError, ValueError):
                         types = []
