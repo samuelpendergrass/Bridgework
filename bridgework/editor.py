@@ -500,6 +500,39 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
     return {"blocks": blocks, "cuts": cuts, "beats": beats, "regions": regions}
 
 
+def _set_refs(folder: Path, settings: dict) -> list:
+    """Each custom .als the song can play and its own reference track, for the Reference tab:
+    [{"arrangement", "set", "key", "reference"}] ("" reference: none plays with it). Every key copy counts."""
+    from . import setaudio, setsong
+    named = []
+    try:
+        if setsong.is_set_song(folder):
+            ls = setsong.layouts(folder)
+            chosen = settings.get("set_main")
+            main = chosen if any(chosen == r for g in ls for r, _ in g["sets"]) else (ls[0]["sets"][0][0] if ls else "")
+            if main:
+                named.append(("The song itself", main))
+    except (OSError, ValueError):
+        pass
+    for a in settings.get("arrangements") or []:
+        rel = setaudio.set_of(a.get("sequence")) if isinstance(a, dict) else ""
+        rel = rel or (a.get("set") if isinstance(a, dict) and isinstance(a.get("set"), str) else "")
+        if rel and _safe_set(rel):
+            named.append((a.get("name") or Path(rel).stem, rel))
+    out, seen = [], set()
+    for name, rel in named:
+        try:
+            g = setsong.layout_of(folder, rel)
+        except (OSError, ValueError):
+            g = None
+        for r, k in (g["sets"] if g else [(rel, setsong.key_of(rel))]):
+            if (name, r) in seen:
+                continue
+            seen.add((name, r))
+            out.append({"arrangement": name, "set": r, "key": k or "", "reference": setaudio.reference_name(folder, r)})
+    return out
+
+
 def _lib_path(folder: Path) -> str:
     """The song folder from the Library ("Victorville/How Great Thou Art ..."), else its name."""
     lib = next((d for d in folder.parents if d.name == "Library"), None)
@@ -511,6 +544,15 @@ def _played(folder: Path, settings: dict) -> dict:
     from . import scan
     out = {}
     main = scan.classify(folder).main
+    if not main:                         # a song made of Live projects: the project it plays as itself
+        from . import setsong
+        try:
+            if setsong.is_set_song(folder):
+                ls = setsong.layouts(folder)
+                chosen = settings.get("set_main")
+                main = chosen if any(chosen == r for g in ls for r, _ in g["sets"]) else (ls[0]["sets"][0][0] if ls else "")
+        except (OSError, ValueError):
+            main = ""
     if main:
         out[""] = scan.played_files(folder, main)
     for a in settings.get("arrangements") or []:
@@ -571,6 +613,7 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
             "made": made_spec, "sections_edited": bool(settings.get("sections")),
             "origin": list(__import__("bridgework.scan", fromlist=["origin"]).origin(song.folder, song)),
             "files": _played(Path(song.folder), settings),
+            "set_refs": _set_refs(Path(song.folder), settings),
             "folder_path": _lib_path(Path(song.folder)),
             "lyric_rules": lt.load_rules(config_for(Path(song.folder))),
             "lyric_snap": lt.load_snap(config_for(Path(song.folder))),
@@ -1634,7 +1677,10 @@ function altRows(b){const a=curAlt(b),one=altOne(b),byi={};a.slides.forEach(x=>b
  return box}
 // what each tab still needs: ok (green ✓), miss (amber !), opt (optional, nothing needed). Read from the song as edited.
 function tabState(k){const ok=n=>({st:"ok",note:n}),miss=n=>({st:"miss",note:n}),opt=n=>({st:"opt",note:n});
- if(k==="reference"){const r=refChoice();return r.file?ok("Reference: "+String(r.file).split("/").pop()):miss("No reference recording chosen yet")}
+ if(k==="reference"){const r=refChoice(),sr=S.set_refs||[],none=sr.filter(x=>!x.reference);
+  if(sr.length&&sr[0].arrangement==="The song itself"&&!r.file)      // a song made of Live projects: each plays its own reference
+   return none.length?miss(none.length+" of its sets ha"+(none.length>1?"ve":"s")+" no reference track"):ok("Each set plays its own reference track");
+  return r.file?ok("Reference: "+String(r.file).split("/").pop()):miss("No reference recording chosen yet")}
  if(k==="stems"){const real=(S.stems||[]).filter(x=>!x.reference);
   if(!S.made&&!real.length)return miss("No stems in the MultiTracks folder");
   const ms=(S.settings&&S.settings.mixes)||[],def=S.settings&&S.settings.default_mix;
@@ -2711,6 +2757,13 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
    $("span",{class:"arrright"},$("button",{class:"del",...dis,...(E.sections.length>1?{}:{disabled:""}),onclick:()=>{refSel=null;madeDel(i)}},"Delete"))))}
  else if(E)card.append($("div",{class:"lbl",style:"padding:0 14px 12px",text:madeMsg||"Click a section to change its name or length."}));
  return card}
+// custom .als arrangements play their own reference track, never the one above
+function setRefsCard(){const card=$("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Custom arrangements"}),
+  $("span",{class:"lbl",text:"Each plays its own .als's reference track (a muted Song, MP3 or Reference track), never the one above. Without one, no reference plays."})));
+ const body=$("div",{class:"cardbody",style:"display:grid;grid-template-columns:auto auto 1fr;gap:6px 16px;align-items:baseline;padding:12px 16px"});
+ (S.set_refs||[]).forEach(x=>body.append($("span",{text:x.arrangement}),$("span",{class:"lbl mono",text:x.key||""}),
+  $("span",{title:x.set,style:x.reference?"":"color:#e6c98a",text:x.reference?"✓ "+x.reference+" · "+x.set.split("/").pop():"No reference track · "+x.set.split("/").pop()})));
+ card.append(body);return card}
 function refCard(){const rc=refChoice(),has=!!rc.file;
  const fileIn=$("input",{type:"file",accept:".wav,.aif,.aiff,.mp3,.m4a",style:"display:none",onchange:e=>uploadRef(e.target.files[0])});
  const card=$("div",{class:"card refcard"},$("div",{class:"cardhead"},$("h3",{text:"Reference track"}),
@@ -2790,7 +2843,7 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
  if(tab==="stems"&&!hasTiming())m.append($("div",{class:"notice needtiming"},$("span",{text:S.text?"Building the whole song needs the lyric timing. Tap it on the Lyrics tab, then come back here to build.":"Building the whole song needs lyrics with timing. Import the lyrics and tap their timing on the Lyrics tab, then come back here to build."}),
   $("button",{class:"primary",onclick:()=>{stopSolo();solo=null;tab="lyrics";draw()}},"Go to Lyrics →")));
  if(S.made&&tab==="stems")m.append($("div",{class:"notice"},$("span",{text:"A song without tracks: its sections, title, key and tempo are set on the Arrangements tab (and its sections also on the Reference tab)."}),$("button",{onclick:()=>{stopSolo();solo=null;tab="arrange";draw()}},"Go to Arrangements →")));
- if(tab==="reference"){m.append(refSectionsCard(),refCard());m.scrollTop=y;drawRefCanvases();stemTick();if(refChoice().file)guessKey(false);return}      // its own tab
+ if(tab==="reference"){m.append(refSectionsCard(),refCard());if((S.set_refs||[]).length)m.append(setRefsCard());m.scrollTop=y;drawRefCanvases();stemTick();if(refChoice().file)guessKey(false);return}      // its own tab
  // sections timeline + routing
  const L=S.length||1;const tl=$("div",{class:"timeline"});
  S.sections.forEach(s=>tl.append($("div",{class:"tsecb",style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;background:${secColor(s.name)}`,title:`${s.name} · bar ${s.bar}`},s.name)));

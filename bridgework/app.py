@@ -508,6 +508,21 @@ def version_choice(lib: Path, f: Path, used: dict) -> dict:
             "downloaded": got, "used": used.get(fid, "")}
 
 
+def played_set(folder: Path, sequence, key: str = None) -> str:
+    """The custom .als a song plays as this arrangement (from the song folder), or "" when it plays the
+    MultiTracks download: a set arrangement's set, or a song made of Live projects; with several key copies,
+    the one a service in `key` plays (setaudio.song_for picks the same)."""
+    from . import setaudio, setsong
+    rel = setaudio.set_of(sequence)
+    if not rel:
+        if sequence or not setsong.is_set_song(folder):
+            return ""
+        ls = setsong.layouts(folder)
+        chosen = si.load_settings(folder).get("set_main")
+        rel = chosen if any(chosen == r for g in ls for r, _ in g["sets"]) else (ls[0]["sets"][0][0] if ls else "")
+    return setsong.variant(folder, rel, key) if rel and key else rel
+
+
 def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Optional[Path]) -> list:
     """What a plan item still needs before a good build, as [{"what", "note"}] (the Library's service
     timeline shows a green check when the list is empty). Songs: in the library, stems on this Mac,
@@ -537,8 +552,17 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
             add("lyrics", "No lyrics yet", "song:lyrics")
         elif not row.get("timed"):
             add("lyric timing", "Lyrics aren't tapped, so no lyric cues", "song:lyrics")
-        ref = si.load_settings(folder).get("reference") or {}
-        if not ref.get("file"):
+        try:
+            rel = played_set(folder, eff.sequence, getattr(eff, "key", None))
+        except (OSError, ValueError):
+            rel = ""
+        if rel:
+            # a custom .als plays its own reference track (a muted Song / MP3 / Reference track), never the main one
+            from . import setaudio
+            if not setaudio.reference_name(folder, rel):
+                add("reference", f"{Path(rel).stem} has no reference track (a muted track named Song, MP3 or Reference), "
+                                 "so none plays with this arrangement. Add one to the set in Live", "song:reference")
+        elif not (si.load_settings(folder).get("reference") or {}).get("file"):
             add("reference", "No reference recording chosen", "song:reference")
         mix = ((state.get("songs") or {}).get(str(it.id)) or {}).get("mix")
         # every song should play with a mix: this service's pick, else the song's default
@@ -1283,9 +1307,12 @@ def preview_segments(rows: list, layout) -> list:
                    "sections": [{"key": k, "name": p.name, "start": (ps.start + p.dst_start) / service.BAR + 1,
                                  "end": (ps.start + p.dst_end) / service.BAR + 1}
                                 for k, p in zip(production.section_keys([p.name for p in ps.placements]), ps.placements)]}
-            ref = (si.load_settings(ps.song.folder).get("reference") if getattr(ps.song, "folder", None) else None) or {}
-            seg["reference"] = bool(ref.get("file") and ref.get("in_set", True)
-                                    and Path(ref["file"]).suffix.lower() in si.IN_SET)
+            if getattr(ps.song, "set_path", None):      # a custom .als: only its own reference track plays
+                seg["reference"] = getattr(ps.song, "set_reference", None) is not None
+            else:
+                ref = (si.load_settings(ps.song.folder).get("reference") if getattr(ps.song, "folder", None) else None) or {}
+                seg["reference"] = bool(ref.get("file") and ref.get("in_set", True)
+                                        and Path(ref["file"]).suffix.lower() in si.IN_SET)
             r["seconds"] = round((ps.end - ps.start) * 60 / ps.bpm) if ps.bpm else None
         else:
             seg = {"row": i, "kind": "item", "start": sg.start, "end": sg.end, "audio_end": getattr(sg, "tail_end", None) or sg.end}
