@@ -1328,9 +1328,9 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         body = _set_sends(body, ref_aux)
         body = set_color(body, (colors or COLORS_DEFAULT).get("reference", COLORS_DEFAULT["reference"]))
         clips = []
-        for r in stem_regions("Reference", placements, song.numerator):      # follows the arrangement, fades with it
-            clips.append(_audio_clip(stem, song, clip_id, r, transpose=reference_transpose(song),
-                                     location=FileLocation(rel), audio_offset=off, warp_points=ref_warp))
+        for r, r_off, r_warp in reference_clips(song, ref, stem_regions("Reference", placements, song.numerator)):
+            clips.append(_audio_clip(stem, song, clip_id, r, transpose=reference_transpose(song),     # follows the
+                                     location=FileLocation(rel), audio_offset=r_off, warp_points=r_warp))  # arrangement
             clip_id += 1
         parts.append(clips_like_track(_insert_arranger_clips(body, "\n".join(clips))))
 
@@ -1433,6 +1433,99 @@ def reference_map(ref: dict, bpm: float):
     return (lambda beat: offset + beat * spb), marks
 
 
+def clean_ref_map(raw) -> List[Tuple[float, float, Optional[float], Optional[float]]]:
+    """A reference's section map: [(song beat from, to, seconds in the file at `from`, at `to`)], in song
+    order, the pieces not overlapping. `None` seconds: the recording doesn't have that stretch (nothing of
+    it plays there). Each piece runs forward in the file, but a piece may start anywhere in it, so a
+    recording laid out differently (a section left out, repeated, moved) still lines up section by
+    section. Pieces that don't make sense are dropped one by one, the rest kept."""
+    out: list = []
+    try:
+        items = list(raw or [])[:400]
+    except TypeError:
+        return []
+    pts = []
+    for it in items:
+        try:
+            b0, b1 = float(it[0]), float(it[1])
+            s0 = None if it[2] is None else float(it[2])
+            s1 = None if it[3] is None else float(it[3])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if not (b1 > b0) or b0 != b0 or b1 != b1 or (s0 is None) != (s1 is None):
+            continue
+        if s0 is not None and (s0 != s0 or s1 != s1 or not (s1 > s0) or abs(s0) > 1e6 or abs(s1) > 1e6):
+            continue
+        pts.append((round(b0, 4), round(b1, 4), None if s0 is None else round(s0, 4), None if s1 is None else round(s1, 4)))
+    pts.sort(key=lambda x: x[0])
+    for p in pts:
+        if out and p[0] < out[-1][1] - 1e-6:
+            continue
+        out.append(p)
+    return out
+
+
+def reference_pieces(ref: dict, bpm: float, length: float):
+    """Where each stretch of the song plays from in the reference: [(beat from, to, file seconds at from,
+    at to)], merged where one piece carries straight on into the next. With a section map, its pieces
+    (missing parts left out); otherwise one piece over the whole song from the offset / marks (the marks'
+    own pieces when there are two or more). `length` = the song's length in beats."""
+    m = clean_ref_map(ref.get("map"))
+    if m:
+        pieces = [(b0, b1, s0, s1) for b0, b1, s0, s1 in m if s0 is not None]
+    else:
+        at, marks = reference_map(ref, bpm)
+        cuts = sorted({0.0, float(length), *[b for b, _ in marks if 0 < b < length]})
+        pieces = [(a, b, at(a), at(b)) for a, b in zip(cuts, cuts[1:]) if b > a]
+    out: list = []
+    for p in pieces:
+        if out:
+            a0, a1, t0, t1 = out[-1]
+            r0, r1 = (t1 - t0) / (a1 - a0), (p[3] - p[2]) / (p[1] - p[0])
+            if abs(p[0] - a1) < 1e-6 and abs(p[2] - t1) < 0.002 and abs(r0 - r1) < 1e-4 * max(abs(r0), 1e-9):
+                out[-1] = (a0, p[1], t0, p[3])
+                continue
+        out.append(p)
+    return out
+
+
+def map_has_gaps(ref: dict, length: float) -> bool:
+    """The section map leaves part of the song (up to `length` beats) without reference audio."""
+    m = clean_ref_map(ref.get("map"))
+    if not m:
+        return False
+    b = 0.0
+    for b0, b1, s0, _ in m:
+        if s0 is None or b0 > b + 1e-6:
+            return True
+        b = max(b, b1)
+    return b < length - 1e-6
+
+
+def split_reference(region: "Placement", pieces) -> List[Tuple["Placement", List[Tuple[float, float]]]]:
+    """A reference clip region cut where the section map's pieces start and end: [(sub-region, its warp
+    points (song beat, file seconds))]. A stretch no piece covers plays nothing; a sub-region keeps the
+    region's fade-out / crossfade out only if it ends where the region ends, its fade-in only if it starts
+    where the region starts. Audio before the file's start is left out."""
+    out = []
+    a, e = region.src_start, region.src_end
+    for b0, b1, s0, s1 in pieces:
+        lo, hi = max(a, b0), min(e, b1)
+        if hi - lo < 1e-6:
+            continue
+        rate = (s1 - s0) / (b1 - b0)
+        if s0 + (lo - b0) * rate < 0:           # the file starts after this point: begin where it does
+            lo = b0 - s0 / rate
+            if hi - lo < 1e-6:
+                continue
+        first, last = abs(lo - a) < 1e-6, abs(hi - e) < 1e-6
+        sub = Placement(region.name, lo, hi, region.dst_start + (lo - a),
+                        fade=region.fade if last else 0.0, fade_in=region.fade_in if first else 0.0,
+                        xout=region.xout if last else 0.0, xin=region.xin if first else 0.0, pitch=region.pitch)
+        out.append((sub, [(b0, s0), (b1, s1)]))
+    return out
+
+
 _DURATIONS: dict = {}
 
 
@@ -1479,6 +1572,13 @@ def reference_end_beats(folder: Path, bpm: float) -> Optional[float]:
     secs = audio_seconds(Path(folder) / ref["file"])
     if not secs:
         return None
+    m = clean_ref_map(ref.get("map"))
+    if m:                                   # a section map: the last piece that has audio, carried to the file's end
+        last = [p for p in m if p[2] is not None]
+        if not last:
+            return None
+        b0, b1, s0, s1 = last[-1]
+        return round(b0 + (secs - s0) * (b1 - b0) / (s1 - s0), 6)
     at, _ = reference_map(ref, bpm)
     lo, hi = -1e4, 1e5                      # at() only grows: find the beat whose file time is the file's end
     for _ in range(60):
@@ -1491,7 +1591,8 @@ def reference_stem(song: Song):
     """The song's reference recording for the Live set, if one is chosen in the
     song editor and its length can be read (WAV or AIFF):
     (stem, project path, offset, track name, aux, warp): `warp` is None unless the recording is lined
-    up with two or more marks (it has its own tempo), then [(song beat, file seconds)] including both ends."""
+    up with two or more marks (it has its own tempo), then [(song beat, file seconds)] including both ends.
+    With a section map, offset and warp are unused: `reference_clips` cuts each region by the map."""
     ref = load_settings(song.folder).get("reference") or {}
     if not ref.get("file") or not ref.get("in_set", True):
         return None
@@ -1511,6 +1612,18 @@ def reference_stem(song: Song):
     if len(marks) >= 2:                   # the recording's tempo isn't the song's: warp between the marks
         warp = [(b, at(b)) for b in sorted({0.0, float(song.length), *[b for b, _ in marks]})]
     return (st, Path(ref["file"]).as_posix(), at(0.0), (ref.get("name") or "Reference").strip() or "Reference", aux, warp)
+
+
+def reference_clips(song: Song, ref_tuple, regions: List[Placement]):
+    """The reference's clips for these regions: [(region, audio_offset, warp_points)]. Without a section
+    map, each region as it is (one offset, or the marks' warp); with one, each region cut by the map's
+    pieces, each piece its own warp (and nothing where the recording doesn't have that part)."""
+    ref = load_settings(song.folder).get("reference") or {}
+    _stem, _rel, off, _name, _aux, warp = ref_tuple
+    if not clean_ref_map(ref.get("map")):
+        return [(r, off, warp) for r in regions]
+    pieces = reference_pieces(ref, song.bpm, song.length)
+    return [(sub, 0.0, w) for r in regions for sub, w in split_reference(r, pieces)]
 
 
 def custom_tracks_for_set(song: Song, placements: List[Placement]):

@@ -34,6 +34,19 @@ from . import custom_tracks as ct
 AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
 
 
+def clean_map_auto(raw) -> dict:
+    """What the Reference tab's Find sections worked out, kept with the map so the tab can show how sure
+    it was: {"scores": [0..1 or None per song section], "tempo": the file's BPM, "steps": semitones}."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("scores"), list):
+        return {}
+    out = {"scores": [round(float(v), 3) if isinstance(v, (int, float)) and 0 <= v <= 1 else None
+                      for v in raw["scores"][:400]]}
+    for k, lo, hi in (("tempo", 20, 400), ("steps", -11, 11)):
+        if isinstance(raw.get(k), (int, float)) and lo <= raw[k] <= hi:
+            out[k] = round(float(raw[k]), 3)
+    return out
+
+
 def references(folder: Path) -> list:
     """Reference recordings kept with the song: audio files in the song folder
     itself or in Bridgework/Reference (never the MultiTracks stems)."""
@@ -614,6 +627,7 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
             "origin": list(__import__("bridgework.scan", fromlist=["origin"]).origin(song.folder, song)),
             "files": _played(Path(song.folder), settings),
             "set_refs": _set_refs(Path(song.folder), settings),
+            "ref_end": si.reference_end_beats(Path(song.folder), song.bpm) if chosen in found else None,
             "folder_path": _lib_path(Path(song.folder)),
             "lyric_rules": lt.load_rules(config_for(Path(song.folder))),
             "lyric_snap": lt.load_snap(config_for(Path(song.folder))),
@@ -1005,6 +1019,10 @@ def make_handler(song_folder: Path):
                     offset = si.reference_map({"offset": ref.get("offset"), "marks": marks}, s.bpm)[0](0.0)
                     cur["reference"] = ({"file": ref["file"], "offset": round(offset, 4),
                                          **({"marks": [list(m) for m in marks]} if marks else {}),
+                                         **({"map": [list(m) for m in si.clean_ref_map(ref.get("map"))]}
+                                            if si.clean_ref_map(ref.get("map")) else {}),
+                                         **({"map_auto": clean_map_auto(ref.get("map_auto"))}
+                                            if clean_map_auto(ref.get("map_auto")) and si.clean_ref_map(ref.get("map")) else {}),
                                          "in_set": bool(ref.get("in_set", True)),
                                          "name": str(ref.get("name") or "Reference")[:60],
                                          "aux": si.canon_aux(ref.get("aux")),
@@ -1262,6 +1280,9 @@ button.solo{width:40px;height:32px;padding:0}button.solo.on,button.solo-ref.on{b
 .timeline{position:relative;height:18px}.tsecb{position:absolute;top:0;height:18px;border-radius:3px;font-size:10px;font-weight:600;color:#fff;padding:2px 4px;overflow:hidden;white-space:nowrap;box-sizing:border-box;border-right:1px solid var(--panel2)}
 .tlwrap{position:relative}.tlwrap .timeline{cursor:pointer}.tltime{position:absolute;right:0;top:20px}
 .rrow.rhead{position:sticky;top:44px;z-index:3;height:44px}.wavebox{cursor:pointer}
+.mapcard .maprows{padding:8px 14px 12px;display:flex;flex-direction:column;gap:3px}.maprow{display:flex;align-items:center;gap:8px;padding:3px 6px;border-radius:6px;cursor:pointer;flex-wrap:wrap}
+.maprow:hover{background:#23252a}.maprow.viewing{background:#26241f}.maprow b{min-width:110px}.maprow .swatch{width:10px;height:18px;border-radius:3px}
+.mapstate{font-size:12px;color:var(--dim)}.mapstate.warn{color:#e6c98a}.maprow button.mini{padding:2px 7px;font-size:12px}.notice.warn{border-color:#8a6d3b}
 .refbody{display:flex;flex-wrap:wrap;gap:18px;padding:12px 14px}.refleft{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:10px}
 .refright{flex:0 0 330px;display:grid;grid-template-columns:90px 1fr;gap:8px 10px;align-items:center;align-content:start}
 .rsec.viewing{box-shadow:inset 0 0 0 2px #fff}.secwrap{padding:12px 14px 4px}.secstrip2{position:relative;display:flex;height:70px;border-radius:8px;overflow:hidden;background:#1f2228}.rsec{position:relative;min-width:0;box-sizing:border-box;padding:8px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:pointer;user-select:none;border:2px solid transparent;border-right:1px solid rgba(0,0,0,.45);overflow:hidden;white-space:nowrap}.rsec.ci{background:#3a3f49;cursor:default}.rsec small{font-weight:400;opacity:.8}.rsec.sel{border-color:#fff}.rsec span{overflow:hidden;text-overflow:ellipsis;padding-right:22px}button.secplay{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:10px;line-height:1;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:0}button.secplay.on{background:var(--accent);color:#1b1b1b}button.secplay.loading{opacity:.65;cursor:progress}.secedit{margin:6px 14px 12px}.playbar{margin:0 0 4px}button.barstep{padding:3px 8px}.seclane{position:relative;overflow:hidden;cursor:pointer}.seclbl{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:9px 6px;font-size:11px;font-weight:600;color:#fff;border-right:1px solid rgba(0,0,0,.55);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}.seclbl small{opacity:.7;font-weight:400}.notice.stretch{margin-top:6px}.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
@@ -1884,7 +1905,12 @@ async function play(fromBeats,clickTo,until,owner){stop();panelPlay=owner||null;
  if(clickTo!=null)countIn(at,fromBeats,clickTo);
  const bufs=[];if(mix&&mixKey)bufs.push([mix,off]);
  chosen.filter(f=>f.startsWith("ref:")).forEach(f=>bufs.push([refBuf[f],off+refEff()]));
- const srcs=bufs.map(([b,o])=>{const s=AC.createBufferSource();s.buffer=b;s.connect(out);if(o>=0)s.start(at,o);else s.start(at-o,0);return s});
+ const gaps=fillGaps()?refGaps():null;
+ const srcs=bufs.map(([b,o],k)=>{const s=AC.createBufferSource();s.buffer=b;
+  if(gaps&&k===0&&mixKey){const g=AC.createGain(),inGap=t=>gaps.some(([a,z])=>t>=a&&t<z);g.gain.setValueAtTime(inGap(off)?1:0,at);       // the stems only where the
+   for(const [a,z] of gaps){if(z<=off)continue;if(a>off){g.gain.setValueAtTime(0,at+a-off-0.03);g.gain.linearRampToValueAtTime(1,at+a-off)}       // reference has nothing
+    g.gain.setValueAtTime(1,at+z-off-0.03);g.gain.linearRampToValueAtTime(0,at+z-off)}s.connect(g);g.connect(out)}else s.connect(out);
+  if(o>=0)s.start(at,o);else s.start(at-o,0);return s});
  playing={srcs,at,offset:off};
  // when the audio runs out by itself (end of the song), stop for real so Play doesn't stay green
  if(srcs[0])srcs[0].onended=()=>{if(playing&&playing.srcs===srcs){if(rec&&!rec.ending)endSection(false);else{stop();if(posBeats>=S.length-0.5){posBeats=0;tick()}}}};
@@ -2332,6 +2358,7 @@ function tapBar(){const N=S.numerator||4;if(Q==null)Q=(S.lyric_snap||0.5)*N;    
    ...[[0,"on the beat"],[0.5,"½ beat early"],[1,"1 beat early"],[2,"2 beats early"]].map(([v,l])=>{const o=$("option",{value:v,text:l});if(readAhead()===v)o.selected=true;return o}));
  const stemLabel=()=>{const st=S.stems.filter(s=>!s.reference).map(s=>s.file),rf=S.stems.filter(s=>s.reference).map(s=>s.file);
   const allSt=st.length&&st.every(f=>chosen.includes(f)),anySt=st.some(f=>chosen.includes(f)),hasRf=rf.some(f=>chosen.includes(f));
+  if(fillGaps())return "Play: reference (stems where it's missing) ▾";
   return "Play: "+(!chosen.length?"nothing":hasRf&&!anySt?"reference":allSt&&!hasRf?"all stems":allSt&&hasRf?"reference + all stems":`${chosen.length} of ${S.stems.length}`)+" ▾"};
  const sbtn=$("button",{title:"Which stems play here",onclick:e=>{e.stopPropagation();pop.classList.toggle("open")}},stemLabel());
  const boxes=S.stems.map(s=>{const c=$("input",{type:"checkbox"});c.checked=chosen.includes(s.file);
@@ -2356,7 +2383,9 @@ function tapBar(){const N=S.numerator||4;if(Q==null)Q=(S.lyric_snap||0.5)*N;    
   $("button",{title:"Space the slides of every section that isn't tapped yet evenly, on downbeats",onclick:autofillAll},"Autofill"),stems,
   $("span",{class:"status",id:"tapstatus"}))]}
 // Play uses the reference recording when the song has one, otherwise all the full stems.
-function defaultStems(){const r=S.stems.filter(s=>s.reference);return (r.length?r:S.stems).map(s=>s.file)}
+// With a section map that leaves parts out, the stems play there (fillGaps).
+function defaultStems(){const r=S.stems.filter(s=>s.reference);if(r.length&&refGaps().length)return S.stems.map(s=>s.file);return (r.length?r:S.stems).map(s=>s.file)}
+function fillGaps(){if(!refGaps().length||!chosen||!chosen.some(f=>f.startsWith("ref:")))return false;const d=defaultStems();return d.length===chosen.length&&d.every(f=>chosen.includes(f))}
 // keep a lyric section's card where it is on screen through a redraw (1 Line ↔ 2 Line changes the cards' heights;
 // linking can move a card to another place in the song order)
 const secCard=n=>n==null?null:[...document.querySelectorAll(".section.group[data-sec]")].find(e=>e.dataset.sec===n)||null;
@@ -2366,7 +2395,7 @@ function topSection(){const m=document.getElementById("main").getBoundingClientR
 function keepSection(name,fn){const m=document.getElementById("main"),el=secCard(name),y0=el?el.getBoundingClientRect().top:null;fn();
  if(y0==null)return;const fix=()=>{const nu=secCard(name);if(nu)m.scrollTop+=nu.getBoundingClientRect().top-y0};
  fix();requestAnimationFrame(fix)}          // and again once the slide text boxes have grown to fit (next frame)
-function drawLyrics(m){if(!taps){loadTaps();histReset()}nowKey="";const stemKey=S.stems.map(s=>s.file).join("|");if(!chosen||chosenKey!==stemKey){chosen=defaultStems();chosenKey=stemKey}   // the reference if there is one, else every stem
+function drawLyrics(m){if(!taps){loadTaps();histReset()}nowKey="";const stemKey=S.stems.map(s=>s.file).join("|")+"#"+JSON.stringify(refGaps());if(!chosen||chosenKey!==stemKey){chosen=defaultStems();chosenKey=stemKey}   // the reference if there is one, else every stem
  const E=tapEntries();if(ptr>E.length)ptr=0;
  const counts={};Object.values(S.text.mapping).forEach(v=>{if(v)counts[v]=(counts[v]||0)+1});
  const order=[];S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!order.includes(b))order.push(b)});
@@ -2385,6 +2414,8 @@ function drawLyrics(m){if(!taps){loadTaps();histReset()}nowKey="";const stemKey=
  howto.ontoggle=()=>{try{localStorage.setItem("tb.howto",howto.open?"open":"closed")}catch(e){}};
  m.append($("div",{class:"recplan",id:"recplan",text:planText()}),howto);
  if(!coreList().length)m.append($("div",{class:"notice",text:noCoreReason()}));
+ if(refLooksOff()&&chosen.some(f=>f.startsWith("ref:")))m.append($("div",{class:"notice warn"},$("span",{text:refOffText()+" Taps made against it can land in the wrong place."}),
+  $("button",{class:"primary",onclick:()=>{stop();tab="reference";draw();if(canFind())findSections()}},canFind()?"Find its sections →":"Check it on the Reference tab →")));
  order.forEach(b=>m.append(groupBox(b,counts[b.name]||0)));
  refreshTaps();tick()}
 document.addEventListener("keydown",e=>{if(tab!=="lyrics"||!S||!S.text||e.metaKey||e.ctrlKey||e.altKey)return;
@@ -2472,9 +2503,17 @@ function refAt(beat,m,off){m=m||refMarks();const spb=60/S.bpm;if(!m.length)retur
 // the song beat at a time in the file (the inverse of refAt)
 function refBeatAt(sec,m){m=m||refMarks();const spb=60/S.bpm;if(m.length<2)return (m.length?m[0][0]:0)+(sec-(m.length?m[0][1]:(refChoice().offset||0)))/spb;
  let i=1;while(i<m.length-1&&sec>m[i][1])i++;const a=m[i-1],b=m[i];return a[0]+(sec-a[1])*(b[0]-a[0])/(b[1]-a[1])}
-function refEff(){const r=refChoice();return r.file&&refMarks().length>=2?0:refOff()}      // offset of the buffers getBuf gives
+function refEff(){const r=refChoice();return r.file&&(refMap().length||refMarks().length>=2)?0:refOff()}      // offset of the buffers getBuf gives
 function dropRefBufs(){const r=refChoice();if(!r.file)return;const f="ref:"+r.file;delete bufP[f];delete soloBuf[f];delete refBuf[f]}
-async function conform(b){const m=refMarks();if(m.length<2)return b;
+async function conform(b){const pm=refChoice().file?refMap():[];
+ if(pm.length){const spb=60/S.bpm,L=S.length*spb,oc=new OfflineAudioContext(b.numberOfChannels,Math.max(1,Math.ceil(L*b.sampleRate)),b.sampleRate);
+  for(const p of pm){if(p[2]==null)continue;const t0=p[0]*spb,t1=p[1]*spb,s0=p[2],s1=p[3];if(!(t1>t0)||!(s1>s0)||s1<=0||s0>=b.duration)continue;
+   const rate=(s1-s0)/(t1-t0),from=Math.max(0,s0),lead=(from-s0)/rate,g=oc.createGain(),src=oc.createBufferSource(),a=t0+lead,z=Math.min(t1,a+(b.duration-from)/rate);
+   src.buffer=b;src.playbackRate.value=rate;src.connect(g);g.connect(oc.destination);       // 10 ms fades where one piece meets the next
+   g.gain.setValueAtTime(0,a);g.gain.linearRampToValueAtTime(1,a+0.01);g.gain.setValueAtTime(1,Math.max(a+0.01,z-0.01));g.gain.linearRampToValueAtTime(0,z);
+   src.start(a,from);src.stop(t1)}
+  return oc.startRendering()}
+ const m=refMarks();if(m.length<2)return b;
  const L=S.length*60/S.bpm,spb=60/S.bpm,pts=[...new Set([0,S.length,...m.map(x=>x[0])])].sort((a,c)=>a-c);
  const oc=new OfflineAudioContext(b.numberOfChannels,Math.max(1,Math.ceil(L*b.sampleRate)),b.sampleRate);
  for(let i=0;i+1<pts.length;i++){const t0=pts[i]*spb,t1=pts[i+1]*spb,s0=refAt(pts[i],m),s1=refAt(pts[i+1],m);
@@ -2501,7 +2540,7 @@ function drawLane(cv,buf,off,t0,t1,color,bars){const c=cv.getContext("2d"),w=cv.
 function drawRefCanvases(){const rc=refChoice();if(!rc.file)return;const g=guideStem(),[t0,t1]=laneSpan();
  document.querySelectorAll("canvas[data-lane]").forEach(cv=>{const k=cv.dataset.lane;
   if(k==="guide"&&g)getBuf(g.file).then(b=>drawLane(cv,b,0,t0,t1,"#6f7c91",true)).catch(()=>{});
-  if(k==="ref")getBuf("ref:"+rc.file).then(b=>{drawLane(cv,b,refEff(),t0,t1,"#e0a84f",true);refInfo(b)}).catch(e=>{const i=document.getElementById("refinfo");if(i)i.textContent=e.message});
+  if(k==="ref")getBuf("ref:"+rc.file).then(b=>{drawLane(cv,b,refEff(),t0,t1,"#e0a84f",true);return rawBuf("ref:"+rc.file).then(refInfo)}).catch(e=>{const i=document.getElementById("refinfo");if(i)i.textContent=e.message});
   if(k==="row")getBuf("ref:"+rc.file).then(b=>drawLane(cv,b,refEff(),0,S.length*60/S.bpm,solo==="refonly"?"#e0a84f":(rc.aux?"#6f7c91":"#4a505c"),false)).catch(()=>{})})}
 // ---- key of the reference -------------------------------------------------
 const KEYNAMES=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
@@ -2545,6 +2584,100 @@ function detectTempo(buf){const sr=buf.sampleRate,d=buf.getChannelData(0),hop=Ma
  let best=0,bb=0;for(let b=70;b<=180;b+=0.1){const v=score(b);if(v>best){best=v;bb=b}}
  let fine=bb,fv=0;for(let b=bb-0.15;b<=bb+0.15;b+=0.01){const v=score(b);if(v>fv){fv=v;fine=b}}
  return Math.round(fine*100)/100}
+// ---- section matching: where each song section is in a reference recording -------------------
+// Pure functions on mono signals (Float32Array at `sr`), so they can be checked outside the page.
+// smFeatures: pitch classes (chroma) and loudness every `hop` seconds. smMatch: for each song section,
+// the place in the recording that sounds most like it, choosing the whole layout at once (a section
+// may be missing, sections usually follow straight on, a jump costs a little), so a chorus that
+// repeats lands on the right time through. smPieces: each section's exact start, on finer features.
+function smFeatures(x,sr,hop){const N=2048,hs=Math.max(1,Math.round(hop*sr)),F=Math.max(0,Math.floor((x.length-N)/hs)+1);
+ const c=new Float32Array(F*12),e=new Float32Array(F),re=new Float64Array(N),im=new Float64Array(N),win=new Float64Array(N);
+ for(let i=0;i<N;i++)win[i]=0.5-0.5*Math.cos(2*Math.PI*i/N);
+ const pc=new Int8Array(N/2).fill(-1);for(let b=1;b<N/2;b++){const f=b*sr/N;if(f>=80&&f<=2500)pc[b]=((Math.round(12*Math.log2(f/440))+9)%12+12)%12}
+ for(let f=0;f<F;f++){const at=f*hs;let en=0;for(let i=0;i<N;i++){const v=x[at+i];en+=v*v;re[i]=v*win[i];im[i]=0}
+  e[f]=Math.sqrt(en/N);if(en<1e-9)continue;fft(re,im);
+  for(let b=1;b<N/2;b++){const p=pc[b];if(p>=0)c[f*12+p]+=Math.sqrt(Math.hypot(re[b],im[b]))}}
+ return {c,e,F,hop:hs/sr}}
+// the signal's onsets (rises in loudness), 100 a second
+function smOnsets(x,sr){const hs=Math.max(1,Math.round(sr/100)),n=Math.floor(x.length/hs),env=new Float32Array(n),on=new Float32Array(n);
+ for(let i=0;i<n;i++){let s=0;for(let k=i*hs;k<(i+1)*hs;k++)s+=x[k]*x[k];env[i]=Math.log(1e-6+Math.sqrt(s/hs))}
+ for(let i=1;i<n;i++)on[i]=Math.max(0,env[i]-env[i-1]);return on}
+// semitones to move the recording's pitch classes so they line up with the song's (its key against the song's)
+function smRotation(a,b){const pa=new Float64Array(12),pb=new Float64Array(12);
+ for(let f=0;f<a.F;f++)for(let k=0;k<12;k++)pa[k]+=a.c[f*12+k];for(let f=0;f<b.F;f++)for(let k=0;k<12;k++)pb[k]+=b.c[f*12+k];
+ let best=0,bv=-2;for(let r=0;r<12;r++){const q=[...Array(12)].map((_,k)=>pb[(k+r)%12]);const v=corr([...pa],q);if(v>bv){bv=v;best=r}}return best}
+// unit vectors with the recording's average sound taken out (so only what changes from part to part counts);
+// a frame much quieter than the rest is silent (all zeros)
+function smPrep(ft,rot){const {c,e,F}=ft,out=new Float32Array(F*12),loud=[...e].filter(v=>v>0).sort((p,q)=>p-q),med=loud.length?loud[Math.floor(loud.length*0.6)]:0;
+ const on=new Uint8Array(F),mean=new Float64Array(12);let n=0;
+ for(let f=0;f<F;f++){if(!(e[f]>med*0.08))continue;let s=0;for(let k=0;k<12;k++)s+=c[f*12+k];if(s<=0)continue;on[f]=1;n++;
+  for(let k=0;k<12;k++){const v=c[f*12+(k+rot)%12]/s;out[f*12+k]=v;mean[k]+=v}}
+ for(let k=0;k<12;k++)mean[k]/=Math.max(1,n);
+ for(let f=0;f<F;f++){if(!on[f])continue;let s=0;for(let k=0;k<12;k++){const v=out[f*12+k]-mean[k];out[f*12+k]=v;s+=v*v}s=Math.sqrt(s)||1;for(let k=0;k<12;k++)out[f*12+k]/=s}
+ return {v:out,on,F,hop:ft.hop}}
+// sections: [{start,end}] in song beats; spb: song seconds a beat; ratio: the recording's tempo over the song's.
+// Returns {at:[recording seconds at each section's downbeat, or null = not in the recording], score:[0..1|null], cost}
+function smMatch(song,ref,sections,spb,ratio){const H=ref.hop,MISS=0.72,JUMP=3,SIL=0.6;
+ const n=sections.length,T=ref.F,step=0.5*spb/ratio/H;
+ // each section's half-beats in the song (feature frame), and whether it has enough sound to go by
+ const samp=sections.map(s=>{const out=[];for(let b=s.start;b<s.end-1e-6;b+=0.5){const f=Math.round(b*spb/song.hop);out.push(f>=0&&f<song.F&&song.on[f]?f:-1)}return out});
+ const silent=samp.map(a=>a.filter(f=>f<0).length>a.length*SIL);
+ const cost=(i,t)=>{const a=samp[i];let c=0;for(let k=0;k<a.length;k++){const sf=a[k];if(sf<0){c+=MISS;continue}const rf=Math.round(t+k*step);
+   if(rf>=T){c+=1.3;continue}if(!ref.on[rf]){c+=1;continue}let d=0;for(let q=0;q<12;q++)d+=song.v[sf*12+q]*ref.v[rf*12+q];c+=1-d}return c*0.5};
+ const len=i=>(sections[i].end-sections[i].start)*spb/ratio/H;
+ const idx=[...Array(n).keys()].filter(i=>!silent[i]),m=idx.length;
+ const M=[],X=[],fromM=[],fromX=[];let prevNext=null,prevMin=0,prevArg=null;
+ for(let j=0;j<m;j++){const i=idx[j],beats=sections[i].end-sections[i].start,dm=new Float64Array(T),dx=new Float64Array(T),bm=new Int32Array(T),bx=new Int32Array(T);
+  // straight on (within a frame), or a jump forward over part of the recording; never back into audio already used
+  const entry=t=>{if(!prevNext)return [0,-1];let v=Infinity,w=-1;for(let d=-1;d<=1;d++){const u=t+d;if(u>=0&&u<T&&prevNext[0][u]<v){v=prevNext[0][u];w=prevNext[1][u]}}
+   return v<=prevNext[2][t]+JUMP?[v,w]:[prevNext[2][t]+JUMP,prevNext[3][t]]};
+  for(let t=0;t<T;t++){const [v,w]=entry(t);dm[t]=v+cost(i,t);bm[t]=w;dx[t]=v+MISS*beats;bx[t]=w}
+  M.push(dm);X.push(dx);fromM.push(bm);fromX.push(bx);
+  // where the next section would start straight on: after this one played (t+len) or after it was left out (t)
+  const nv=new Float64Array(T).fill(Infinity),nw=new Int32Array(T).fill(-1),L=len(i);
+  for(let t=0;t<T;t++){if(dx[t]<nv[t]){nv[t]=dx[t];nw[t]=2*t+1}const u=Math.round(t+L);if(u<T&&dm[t]<nv[u]){nv[u]=dm[t];nw[u]=2*t}}
+  const pv=new Float64Array(T),pw=new Int32Array(T);let bv=Infinity,bw=-1;for(let t=0;t<T;t++){if(nv[t]<bv){bv=nv[t];bw=nw[t]}pv[t]=bv;pw[t]=bw}
+  prevNext=[nv,nw,pv,pw];prevMin=Infinity;for(let t=0;t<T;t++){if(dm[t]<prevMin){prevMin=dm[t];prevArg=2*t}if(dx[t]<prevMin){prevMin=dx[t];prevArg=2*t+1}}}
+ // back from the best end: each state is 2t (played starting at t) or 2t+1 (left out, the recording at t)
+ const at=Array(n).fill(null),score=Array(n).fill(null);if(!m)return {at,score,cost:0,silent};
+ let s=prevArg;const total=prevMin;
+ for(let j=m-1;j>=0;j--){const i=idx[j],t=s>>1,played=!(s&1);
+  if(played){at[i]=t*H;const a=samp[i];let d=0,c=0;for(let k=0;k<a.length;k++){const sf=a[k],rf=Math.round(t+k*step);if(sf<0||rf>=T||!ref.on[rf])continue;let x=0;for(let q=0;q<12;q++)x+=song.v[sf*12+q]*ref.v[rf*12+q];d+=x;c++}score[i]=c?Math.max(0,Math.min(1,d/c)):0}
+  const w=(played?fromM:fromX)[j][t];if(j===0)break;
+  s=w}
+ return {at,score,cost:total/Math.max(1,sections.reduce((a,x)=>a+x.end-x.start,0)),silent}}
+// the layout as pieces [song beat from, to, file seconds at from, at to] (null: not in the recording). Each section's
+// start is fine-tuned within 0.4 s on finer features (sF, rF: smPrep at a short hop), since a different performance
+// of the song pushes and pulls; one that ends up within 30 ms of following straight on from the section before is
+// made to (it plays on as one piece). A section too quiet to match (a count-in) carries on the section next to it.
+function smPieces(sections,res,spb,ratio,sF,rF){const n=sections.length,rate=spb/ratio,s0=res.at.slice();
+ if(sF&&rF){const H=rF.hop,W=Math.round(0.4/H);
+  for(let i=0;i<n;i++){if(s0[i]==null||res.silent[i])continue;const f0=Math.round(sections[i].start*spb/sF.hop),K=Math.round((sections[i].end-sections[i].start)*spb/sF.hop),c=Math.round(s0[i]/H);
+   const fit=t=>{let v=0;for(let k=0;k<K;k+=2){const sf=f0+k,rf=Math.round(t/H+k*sF.hop/H/ratio);if(sf>=sF.F||rf<0||rf>=rF.F||!sF.on[sf]||!rF.on[rf])continue;
+     for(let q=0;q<12;q++)v+=sF.v[sf*12+q]*rF.v[rf*12+q]}return v};
+   let best=-1e9,bt=s0[i];for(let d=-W;d<=W;d++){const v=fit((c+d)*H);if(v>best){best=v;bt=(c+d)*H}}
+   // straight on from the section before, when that fits about as well (a repeated part sounds alike a beat apart)
+   const on=i>0&&s0[i-1]!=null&&!res.silent[i-1]&&Math.abs(sections[i-1].end-sections[i].start)<1e-6?s0[i-1]+(sections[i-1].end-sections[i-1].start)*rate:null;
+   s0[i]=on!=null&&Math.abs(on-bt)<0.45&&fit(on)>=best-Math.abs(best)*0.04?on:bt}}
+ const touch=(i,j)=>Math.abs(sections[i].end-sections[j].start)<1e-6,len=i=>(sections[i].end-sections[i].start)*rate;
+ for(let i=1;i<n;i++)if(s0[i]!=null&&s0[i-1]!=null&&!res.silent[i]&&!res.silent[i-1]&&touch(i-1,i)&&Math.abs(s0[i]-(s0[i-1]+len(i-1)))<0.03)s0[i]=s0[i-1]+len(i-1);
+ for(let i=n-1;i>=0;i--)if(res.silent[i]&&i+1<n&&s0[i+1]!=null&&!res.silent[i+1]&&touch(i,i+1))s0[i]=s0[i+1]-len(i);     // a quiet count-in
+ for(let i=0;i<n;i++)if(res.silent[i]&&s0[i]==null&&i>0&&s0[i-1]!=null&&touch(i-1,i))s0[i]=s0[i-1]+len(i-1);              // a quiet tail
+ const r3=v=>Math.round(v*1000)/1000;
+ return sections.map((x,i)=>s0[i]==null?[x.start,x.end,null,null]:[x.start,x.end,r3(s0[i]),r3(s0[i]+len(i))])}
+// the whole search: song and recording as mono signals at sr; refBpm: the recording's tempo if known (else the
+// song's and, when it differs, a detected one are both tried); steps: semitones from the recording up to the song
+// (null: found from the sound). Returns {map, scores, tempo, steps}. onStep(text) reports progress.
+async function smFind(songX,refX,sr,sections,bpm,refBpm,steps,onStep){const spb=60/bpm,say=async t=>{if(onStep)onStep(t);await new Promise(r=>setTimeout(r,0))};
+ await say("Listening to the stems…");const sc=smFeatures(songX,sr,0.1);await say("Listening to your file…");const rc=smFeatures(refX,sr,0.1);
+ const rot=steps==null?smRotation(sc,rc):((-steps%12)+12)%12;
+ const a=smPrep(sc,0),b=smPrep(rc,rot);
+ const tempos=[...new Set([bpm,...(refBpm>0?[refBpm]:[])].map(t=>Math.round(t*100)/100))];
+ let best=null;for(const t of tempos){await say("Matching the sections"+(tempos.length>1?" at "+t+" BPM":"")+"…");const res=smMatch(a,b,sections,spb,t/bpm);if(!best||res.cost<best.res.cost)best={res,t}}
+ await say("Fine-tuning where each section starts…");
+ const map=smPieces(sections,best.res,spb,best.t/bpm,smPrep(smFeatures(songX,sr,0.025),0),smPrep(smFeatures(refX,sr,0.025),rot));
+ return {map,scores:best.res.score,tempo:best.t,steps:((12-rot)%12+18)%12-6}}
+// ---- end of section matching
 async function detectRefTempo(){const f=refChoice().file;if(!f)return;const m=document.getElementById("tempomsg");if(m)m.textContent="Listening…";
  try{const b=await rawBuf("ref:"+f);await new Promise(r=>setTimeout(r,30));tempoOf[f]=detectTempo(b);drawStems()}catch(e){if(m)m.textContent="Couldn't listen to it: "+e.message}}
 // stretch the file so its tempo T sits on the song's grid: its start stays where it is, and the song's end meets the file's
@@ -2577,18 +2710,18 @@ async function uploadRef(file){if(!file)return;const st=document.getElementById(
  if(old&&soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
  if(settingsDirty)await saveSettings();st.textContent="Copying "+file.name+" into the song's folder…";
  const r=await fetch("api/reference/upload?name="+encodeURIComponent(file.name),{method:"POST",body:file});const j=await r.json();
- if(!r.ok){st.textContent="";alert(j.error);return}if(old){delete bufP["ref:"+old];delete soloBuf["ref:"+old];delete keyGuess[old]}S=j;st.textContent=(old?"Replaced the reference with ":"Added ")+file.name;drawStems();
+ if(!r.ok){st.textContent="";alert(j.error);return}if(old){delete bufP["ref:"+old];delete soloBuf["ref:"+old];delete keyGuess[old]}S=j;st.textContent=(old?"Replaced the reference with ":"Added ")+file.name;mapMsg="";drawStems();maybeFind();
  const nf=refChoice().file;if(nf&&/\.(mp3|m4a)$/i.test(nf))convertRef(nf)}
 // pick (or stop using) a file already in the song's folder, then reload so every tab sees it
 async function useRef(f){if(soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
  S.settings.reference=f?{file:f,offset:0,in_set:IN_SET.test(f),key:null,name:"Reference"}:{};await saveSettings();
- S=await (await fetch("api/song")).json();drawStems();if(f&&/\.(mp3|m4a)$/i.test(f))convertRef(f)}
+ S=await (await fetch("api/song")).json();mapMsg="";drawStems();if(f&&/\.(mp3|m4a)$/i.test(f))convertRef(f);else maybeFind()}
 // the set's own MP3 track is the reference: copy it in, line it up at the song's start, and convert it to WAV
 async function useSetMp3(){const b=document.getElementById("setmp3"),st=document.getElementById("status");if(b){b.disabled=true;b.textContent="Loading and converting…"}
  try{if(settingsDirty)await saveSettings();
   const r=await fetch("api/reference/from-set",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});const j=await r.json();
   if(!r.ok){alert(j.error);if(b){b.disabled=false;b.textContent="Use it as the reference"}return}
-  S=j.song;drawStems();if(st)st.textContent=j.message}
+  S=j.song;mapMsg="";drawStems();if(st)st.textContent=j.message;maybeFind()}
  catch(e){alert(e.message);if(b){b.disabled=false;b.textContent="Use it as the reference"}}}
 async function deleteRef(f){const name=f.split("/").pop();
  if(!confirm(`Delete ${name}?\n\nIt goes to the Trash, and this song stops using a reference until you add or pick another.`))return;
@@ -2656,7 +2789,7 @@ async function convertRef(f){const b=document.getElementById("convertref"),m=doc
   const r=await fetch("api/reference/convert",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({file:f})});const j=await r.json();
   if(!r.ok){alert(j.error);if(b)b.disabled=false;if(m)m.textContent="Couldn't convert it";return}
   delete bufP["ref:"+f];delete soloBuf["ref:"+f];delete refBuf["ref:"+f];delete keyGuess[f];S=j.song;drawStems();
-  const st=document.getElementById("status");if(st)st.textContent=j.message}
+  const st=document.getElementById("status");if(st)st.textContent=j.message;maybeFind()}
  catch(e){alert(e.message);if(b)b.disabled=false;if(m)m.textContent="Couldn't convert it"}}
 function refAuxSelect(){const rc=refChoice();const sel=$("select",{class:"aux"+(rc.aux?"":" off"),onchange:e=>setRef({aux:e.target.value||null},true)},
  $("option",{value:"",text:"Not routed"}),...S.auxes.map((a,i)=>{const o=$("option",{value:a,text:(i+1)+" · "+a});if(a===rc.aux)o.selected=true;return o}));return sel}
@@ -2790,26 +2923,27 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
   const mix=$("select",{class:"aux",style:"width:auto",title:"What plays with your file, to check it's lined up",onchange:e=>{refMix=e.target.value;if(soloPlay&&solo==="ref"){const a=soloArgs();stopSolo();playStems(...a)}}},
    ...[["guide","Guide"],["click","Guide + Click"],["all","All tracks"]].map(([v,l])=>{const o=$("option",{value:v,text:l});if(v===refMix)o.selected=true;return o}));
   left.append($("div",{class:"row playbar"},listen,mix,$("span",{class:"lbl",text:"plays with your file from the start of the bars shown below, to the end"})));
-  left.append($("div",{class:"lanes"},$("span",{class:"lbl",text:g?"Guide":"(no Guide stem)"}),laneBox("guide"),$("span",{class:"lbl",text:refMarks().length>=2?"Your file (stretched)":"Your file"}),laneBox("ref"),
+  left.append($("div",{class:"lanes"},$("span",{class:"lbl",text:g?"Guide":"(no Guide stem)"}),laneBox("guide"),$("span",{class:"lbl",text:hasMap()?"Your file (by sections)":refMarks().length>=2?"Your file (stretched)":"Your file"}),laneBox("ref"),
    $("span",{class:"lbl",text:"Sections"}),secLane(),
    $("span",{}),$("div",{class:"row"},$("div",{class:"seg small"},...[["start","Start (12 bars)"],["sec","Section ("+viewBars()+" bars)"],["whole","Whole song"]].map(([k,l])=>$("button",{class:refZoom===k?"on":"",
       title:k==="sec"?"Look at the selected section (click a section above to pick one)":"",...(k==="sec"&&!S.sections.length?{disabled:""}:{}),
       onclick:()=>{refZoom=k;if(k==="sec"&&S.sections[refSecView]==null)refSecView=0;drawStems()}},l))),
-    $("span",{class:"lbl",id:"offtext",text:offText()}))));
+    $("span",{class:"lbl",id:"offtext",text:hasMap()?"":offText()}))));
   const off=$("input",{type:"number",step:"0.25",class:"num",id:"refoff",value:offBars(),onchange:e=>setRef({offset:(parseFloat(e.target.value)||0)*(S.numerator||4)*60/S.bpm})});
   // the buttons on the right move the file right (later in the song), the ones on the left move it left
   const nud=d=>$("button",{title:"Move the file "+(d>0?"right":"left")+" by "+Math.abs(d)+" s",onclick:()=>setRef({offset:Math.round((refAt(0)-d)*1000)/1000})},(d>0?"+":"−")+Math.abs(d));
   const barStep=d=>$("button",{class:"barstep",title:d>0?"Move the file one bar right":"Move the file one bar left",
    onclick:()=>setRef({offset:Math.round((refAt(0)-d*(S.numerator||4)*60/S.bpm)*1000)/1000})},d>0?"+ bar":"− bar");
-  left.append($("div",{class:"row"},$("span",{class:"lbl",text:"Song starts at bar"}),off,barStep(-1),barStep(1),$("span",{class:"lbl",text:"of your file · nudge the file left / right (s)"}),nud(-0.1),nud(-0.01),nud(0.01),nud(0.1)),
-   $("div",{class:"lbl",text:"Set the bar (− bar / + bar move the file a whole bar left / right), then nudge until the two sound like one recording. Use Line up by listening below if you can't tell where the song starts."}));
-  {const T=tempoOf[rc.file],ok=T>=30&&T<=240,same=ok&&Math.abs(T-S.bpm)<0.02;
+  if(!hasMap())left.append($("div",{class:"row"},$("span",{class:"lbl",text:"Song starts at bar"}),off,barStep(-1),barStep(1),$("span",{class:"lbl",text:"of your file · nudge the file left / right (s)"}),nud(-0.1),nud(-0.01),nud(0.01),nud(0.1)),
+   hasMap()?null:$("div",{class:"lbl",text:"Set the bar (− bar / + bar move the file a whole bar left / right), then nudge until the two sound like one recording. Use Line up by listening below if you can't tell where the song starts."}));
+  if(hasMap())left.append($("div",{class:"lbl",text:"Lined up section by section (Sections in your file, below). Clear that to line the whole file up with one offset again."}));
+  else{const T=tempoOf[rc.file],ok=T>=30&&T<=240,same=ok&&Math.abs(T-S.bpm)<0.02;
    const ti=$("input",{type:"number",step:"0.1",min:"30",max:"240",class:"num",id:"reftempo",value:T?String(T):"",placeholder:"?","aria-label":"The file's tempo",onchange:e=>{const v=parseFloat(e.target.value);if(v>=30&&v<=240)tempoOf[rc.file]=v;else delete tempoOf[rc.file];drawStems()}});
    left.append($("div",{class:"row tempo"},$("span",{class:"lbl",text:"Your file's tempo"}),ti,$("span",{class:"lbl",text:"BPM"}),$("button",{title:"Listen to the file and work out its tempo (a guess: check it by ear, and half or double is common)",onclick:detectRefTempo},"Detect"),
     S.made?$("button",{class:"primary",...(ok&&!same?{}:{disabled:""}),title:"Change the song's tempo to the file's, so the grid, click and Guide follow it",onclick:()=>songToTempo(T)},ok&&!same?"Set the song to "+T+" BPM":"Song follows the file"):null,
     $("button",{...(ok&&!same?{}:{disabled:""}),title:"Stretch your file to the song's "+S.bpm+" BPM grid (a Warp in Live)",onclick:()=>warpToSong(T)},ok&&!same?"Stretch the file to "+S.bpm+" BPM":"File matches the song"),
     $("span",{class:"lbl",id:"tempomsg",text:ok?(same?"Same as the song":"The song is "+S.bpm+" BPM"):"Not sure of its tempo? Detect it, or type it if you know it."})))}
-  if(refMarks().length>=2)left.append($("div",{class:"notice stretch"},$("span",{text:"Your file is stretched. With two or more marks, Bridgework warps it between the marks so it follows its own tempo. "+alTempo(refMarks())+" The bar and nudge buttons move all the marks together."}),
+  if(!hasMap()&&refMarks().length>=2)left.append($("div",{class:"notice stretch"},$("span",{text:"Your file is stretched. With two or more marks, Bridgework warps it between the marks so it follows its own tempo. "+alTempo(refMarks())+" The bar and nudge buttons move all the marks together."}),
    $("button",{onclick:()=>setRef({marks:[]},true)},"Clear marks")));
   const name=$("input",{class:"txt",value:refLabel(),onchange:e=>setRef({name:e.target.value.trim()||"Reference"},true)});
   const can=IN_SET.test(rc.file);const cb=$("input",{type:"checkbox"});cb.checked=can&&rc.in_set!==false;cb.disabled=!can;cb.onchange=()=>setRef({in_set:cb.checked});
@@ -2823,8 +2957,96 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
    $("span",{}),can?$("span",{class:"lbl",text:"Lined up with the stems, in the Bridgework group"}):
     $("div",{class:"row nowrap"},$("button",{id:"convertref",title:"Make a WAV copy of this file and use that, so it can go in the set",onclick:()=>convertRef(rc.file)},"Convert to WAV"),
      $("span",{class:"lbl",id:"convertmsg",text:"MP3 and M4A can't go in the set as they are"})))}
- card.append($("div",{class:"refbody"},left,right));if(has)card.append(alignPanel());return card}
+ card.append($("div",{class:"refbody"},left,right));if(has&&!hasMap())card.append(alignPanel());return card}
  
+// ---- the section map: where each section of the song is in your file, or that your file doesn't have it ----
+// map = [[song beat from, to, seconds in your file at from, at to | null, null]]: each piece plays on its own, so a
+// recording laid out differently (a part left out, an extra chorus, an edit) still lines up section by section
+let mapBusy=false,mapMsg="";
+function refMap(){const m=(refChoice().map||[]).filter(x=>Array.isArray(x)&&x.length===4&&+x[1]>+x[0]).map(x=>[+x[0],+x[1],x[2]==null?null:+x[2],x[3]==null?null:+x[3]]);m.sort((a,b)=>a[0]-b[0]);return m}
+function hasMap(){return !!refChoice().file&&refMap().length>0}
+// the stretches of the song (seconds of song time, up to the end of its last section) with none of your file under them
+function refGaps(){if(!hasMap())return [];const spb=60/S.bpm,end=S.sections.length?S.sections[S.sections.length-1].end:S.length,raw=[];let b=0;
+ for(const p of refMap()){if(p[0]>b+1e-6)raw.push([b,p[0]]);if(p[2]==null)raw.push([p[0],p[1]]);b=Math.max(b,p[1])}if(b<end-1e-6)raw.push([b,end]);
+ const g=[];for(const x of raw){const y=[Math.max(0,x[0]),Math.min(end,x[1])];if(!(y[1]>y[0]))continue;if(g.length&&y[0]<=g[g.length-1][1]+1e-6)g[g.length-1][1]=Math.max(g[g.length-1][1],y[1]);else g.push(y)}
+ const first=S.sections[0];return g.filter(x=>!(first&&x[1]<=first.start+1e-6)).map(x=>[x[0]*spb,x[1]*spb])}      // (a count-in doesn't count)
+function mapRate(){const a=refChoice().map_auto;return 60/((a&&a.tempo)||S.bpm)}          // seconds of your file a song beat
+function pieceFor(x){return refMap().find(p=>Math.abs(p[0]-x.start)<1e-6&&Math.abs(p[1]-x.end)<1e-6)}
+function setMap(m,auto){const r={...refChoice()};
+ if(m&&m.length){r.map=m.map(p=>p.map(v=>v==null?null:Math.round(v*1000)/1000));if(auto!==undefined)r.map_auto=auto}else{delete r.map;delete r.map_auto}
+ S.settings.reference=r;dropRefBufs();refBuf={};markSettings();drawStems()}
+// put section i at s0 seconds of your file (null: not in your file); its pace stays what it was
+function setPiece(i,s0){const x=S.sections[i],old=pieceFor(x),rate=old&&old[2]!=null?(old[3]-old[2])/(old[1]-old[0]):mapRate();
+ const m=refMap().filter(p=>!(p[0]<x.end-1e-6&&p[1]>x.start+1e-6));m.push(s0==null?[x.start,x.end,null,null]:[x.start,x.end,s0,s0+(x.end-x.start)*rate]);
+ m.sort((a,b)=>a[0]-b[0]);setMap(m)}
+// where your file would be if section i followed straight on from the last part before it that plays
+function straightOn(i){const x=S.sections[i],prev=refMap().filter(p=>p[1]<=x.start+1e-6&&p[2]!=null).pop();return prev?prev[3]:null}
+function shiftMap(d){setMap(refMap().map(p=>p[2]==null?p:[p[0],p[1],p[2]+d,p[3]+d]))}
+const fmtS=t=>{const neg=t<0;t=Math.abs(t);const m=Math.floor(t/60);return (neg?"−":"")+m+":"+(t-m*60).toFixed(2).padStart(5,"0")};
+// the reference ends well before or after the song (as lined up now): probably laid out differently
+function refLooksOff(){const rc=refChoice();if(!rc.file||hasMap()||!(S.ref_end>0)||!S.sections.length)return false;
+ const end=S.sections[S.sections.length-1].end,bar=S.numerator||4;return S.ref_end<end-2*bar||S.ref_end>end+12*bar}
+function refOffText(){const end=S.sections[S.sections.length-1].end,d=Math.abs(S.ref_end-end)*60/S.bpm,mm=Math.floor(d/60)+":"+String(Math.round(d%60)).padStart(2,"0");
+ return "Your reference recording "+(S.ref_end<end?"ends "+mm+" before":"runs "+mm+" past")+" the song, so it's probably laid out differently (a section left out or added). Lined up in one piece, it drifts away from the stems after that point."}
+function canFind(){return S.stems.some(s=>!s.reference&&!/click|guide/i.test(s.name))}
+function mapStems(){const all=S.stems.filter(s=>!s.reference&&!/click|guide|count/i.test(s.name)),
+  tonal=all.filter(s=>!/drum|perc|kick|snare|cymbal|hat|tom|loop|fx|sfx|clap|shaker|tamb/i.test(s.name));return (tonal.length?tonal:all).slice(0,12)}
+async function findSections(){const rc=refChoice();if(mapBusy||!rc.file)return;
+ if(!canFind()){mapMsg="Finding sections needs the song's stems to compare with.";drawStems();return}
+ if(soloPlay||soloLoad){stopSolo();solo=null}
+ const f=rc.file;mapBusy=true;const say=t=>{mapMsg=t;const e=document.getElementById("mapmsg");if(e)e.textContent=t};say("Loading…");drawStems();
+ try{const SR=11025,low=new OfflineAudioContext(1,1,SR);
+  const get=async file=>{const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),LOAD_TIMEOUT);let x;
+   try{const r=await fetch("audio?file="+encodeURIComponent(file),{signal:ac.signal});if(!r.ok)throw new Error(r.status===404?"file not found":"error "+r.status);x=await r.arrayBuffer()}
+   catch(e){throw e.name==="AbortError"?new Error("didn't load within a minute"):e}finally{clearTimeout(tm)}
+   const b=await low.decodeAudioData(x),o=new Float32Array(b.length);for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let i=0;i<o.length;i++)o[i]+=d[i]}return o};
+  const use=mapStems(),fails=[];let mix=null,k=0;
+  for(const st of use){k++;say(`Loading stems ${k} of ${use.length}: ${st.name}…`);let x;try{x=await get(st.file)}catch(e){fails.push(st.name);continue}
+   if(!mix)mix=new Float32Array(Math.ceil((S.length*60/S.bpm+2)*SR));const L=Math.min(x.length,mix.length);for(let i=0;i<L;i++)mix[i]+=x[i]}
+  if(!mix)throw new Error("none of the stems would load");
+  say("Loading your file…");const rx=await get("ref:"+f);
+  let T=tempoOf[f];if(!(T>0)){say("Listening for your file's tempo…");await new Promise(r=>setTimeout(r,0));T=detectTempo({sampleRate:SR,length:rx.length,getChannelData:()=>rx})}
+  while(T>S.bpm*1.25)T/=2;while(T<S.bpm*0.8)T*=2;if(Math.abs(T/S.bpm-1)<0.003)T=S.bpm;
+  const first=S.sections[0],lead=first&&first.start>0?[{start:0,end:first.start}]:[];
+  const secs=[...lead,...S.sections.map(x=>({start:x.start,end:x.end}))];
+  const r=await smFind(mix,rx,SR,secs,S.bpm,T,rc.key&&S.key?steps(rc.key,S.key):null,say);
+  if(refChoice().file!==f){mapBusy=false;return}
+  const scores=S.sections.map((_,i)=>r.scores[i+lead.length]==null?null:Math.round(r.scores[i+lead.length]*1000)/1000);
+  const gone=S.sections.filter((x,i)=>r.map[i+lead.length][2]==null).map(x=>x.name);
+  mapBusy=false;
+  mapMsg=(gone.length?`Found ${S.sections.length-gone.length} of ${S.sections.length} sections in your file. Not in it: ${[...new Set(gone)].map(n=>{const c=gone.filter(g=>g===n).length;return c>1?n+" ×"+c:n}).join(", ")}.`:
+   "Found every section in your file.")+(fails.length?" (Couldn't load "+fails.join(", ")+".)":"")+" Play a few to check, and fix any by hand.";
+  if(!refChoice().key&&S.key&&r.steps!=null){const ki=keyRoot(S.key);if(ki!=null)S.settings.reference={...refChoice(),key:KEYNAMES[((ki-r.steps)%12+12)%12]+(isMinor(S.key)?"m":"")}}
+  setMap(r.map,{scores,tempo:r.tempo,steps:r.steps})}
+ catch(e){mapBusy=false;mapMsg="Couldn't finish: "+e.message;drawStems()}}
+function mapCard(){const rc=refChoice();if(!rc.file)return null;const m=refMap(),has=m.length>0,dis=mapBusy?{disabled:""}:{},n=S.numerator||4,auto=rc.map_auto||{};
+ const card=$("div",{class:"card mapcard"},$("div",{class:"cardhead"},$("h3",{text:"Sections in your file"}),
+  $("span",{class:"lbl",text:has?"Each section plays from its own place in your file, here, on the Lyrics tab and in Live":"Matches each section of the song to your file, for a recording laid out differently (an album or radio version, an edit)"}),$("span",{style:"flex:1"}),
+  $("button",{class:has?"":"primary",...dis,...(canFind()?{}:{disabled:"",title:"Needs the song's stems to compare with"}),onclick:findSections},mapBusy?"Finding…":has?"Find again":"Find sections"),
+  has?$("button",{...dis,title:"Go back to lining up the whole file with one offset",onclick:()=>{if(confirm("Stop lining up your file section by section?\n\nIt goes back to one offset for the whole file."))setMap(null)}},"Clear"):null));
+ if(refLooksOff())card.append($("div",{class:"notice warn",style:"margin:10px 14px 0"},$("span",{text:refOffText()})));
+ card.append($("div",{class:"lbl",id:"mapmsg",style:"padding:8px 14px 0",text:mapMsg||(has?"":"Your file plays in one piece, lined up by the offset above.")}));
+ if(!has)return card;
+ const rate=mapRate(),tb=$("div",{class:"maprows"});
+ tb.append($("div",{class:"row",style:"padding:4px 0 8px"},$("span",{class:"lbl",text:"Move everything"}),
+  ...[[-n*rate,"− bar"],[-rate,"− beat"],[-0.02,"−0.02 s"],[0.02,"+0.02 s"],[rate,"+ beat"],[n*rate,"+ bar"]].map(([d,l])=>$("button",{class:"mini",...dis,onclick:()=>shiftMap(d)},l)),
+  auto.tempo&&Math.abs(auto.tempo-S.bpm)>0.01?$("span",{class:"lbl",text:"Your file runs at about "+auto.tempo+" BPM (the song is "+S.bpm+"); each section is stretched to fit."}):null));
+ S.sections.forEach((x,i)=>{const p=pieceFor(x),sc=(auto.scores||[])[i],on=solo==="ref"&&soloSec===i,isIn=!!(p&&p[2]!=null),so=straightOn(i);
+  const jump=isIn&&so!=null&&Math.abs(p[2]-so)>0.05,weak=isIn&&sc!=null&&sc<0.3;
+  const state=!p?["Not set","warn"]:!isIn?["Not in your file","warn"]:weak?["Check by ear","warn"]:jump?["From another place in your file",""]:["✓",""];
+  const nudge=(d,l,t)=>$("button",{class:"mini",title:t,...dis,...(isIn?{}:{disabled:""}),onclick:e=>{e.stopPropagation();setPiece(i,p[2]+d)}},l);
+  tb.append($("div",{class:"maprow"+(refZoom==="sec"&&refSecView===i?" viewing":""),title:"Click to look at it in the lanes above",onclick:()=>{refZoom="sec";refSecView=i;drawStems()}},
+   $("span",{class:"swatch",style:`background:${secColor(x.name)}`}),$("b",{text:x.name}),$("span",{class:"lbl mono",text:"bar "+(x.start/n+1)}),
+   $("button",{class:"mini"+(on&&soloPlay?" on":""),title:"Hear it with your file, the Guide and Click (from a bar before)",onclick:e=>{e.stopPropagation();playSection(i)}},on&&soloPlay?"❚❚":"▶"),
+   $("span",{class:"mono",style:"min-width:70px",text:isIn?fmtS(p[2]):"—"}),
+   $("span",{class:"mapstate"+(state[1]?" "+state[1]:""),text:state[0]+(isIn&&sc!=null?" · "+Math.round(sc*100)+"%":""),title:sc!=null?"How alike the stems and your file sound here":""}),
+   $("span",{style:"flex:1"}),
+   nudge(-n*rate,"− bar","Earlier in your file by a bar"),nudge(-rate,"− beat","Earlier by a beat"),nudge(-0.02,"−.02 s","Earlier by 0.02 s"),nudge(0.02,"+.02 s","Later by 0.02 s"),nudge(rate,"+ beat","Later by a beat"),nudge(n*rate,"+ bar","Later by a bar"),
+   so!=null&&(!isIn||jump)?$("button",{class:"mini",...dis,title:"Play on from where the part before it ends in your file",onclick:e=>{e.stopPropagation();setPiece(i,so)}},"Straight on"):null,
+   isIn?$("button",{class:"mini del",...dis,title:"Your file doesn't have this part: nothing of it plays here (the Lyrics tab plays the stems)",onclick:e=>{e.stopPropagation();setPiece(i,null)}},"Not in file"):
+    $("button",{class:"mini",...dis,title:"Your file has this part: put it back",onclick:e=>{e.stopPropagation();setPiece(i,so!=null?so:(p&&p[2]!=null?p[2]:x.start*rate))}},"In file")))});
+ card.append(tb);return card}
+async function maybeFind(){if(refLooksOff()&&canFind()&&!mapBusy)findSections()}
 function refRowText(){const rc=refChoice(),o=rc.offset||0,n=rc.key&&S.key?steps(rc.key,S.key):0;
  return "your reference · "+(o?(o>0?"+":"")+o.toFixed(3)+" s":"no offset")+(rc.key?" · in "+rc.key+(n?` (${n>0?"+":""}${n})`:""):"")+(IN_SET.test(rc.file)&&rc.in_set!==false?"":" · not in the set")}
 function drawRefRow(){const e=document.getElementById("reflbl");if(e)e.textContent=refRowText()}
@@ -2843,7 +3065,7 @@ function drawStems(){const m=document.getElementById("main");const y=m.scrollTop
  if(tab==="stems"&&!hasTiming())m.append($("div",{class:"notice needtiming"},$("span",{text:S.text?"Building the whole song needs the lyric timing. Tap it on the Lyrics tab, then come back here to build.":"Building the whole song needs lyrics with timing. Import the lyrics and tap their timing on the Lyrics tab, then come back here to build."}),
   $("button",{class:"primary",onclick:()=>{stopSolo();solo=null;tab="lyrics";draw()}},"Go to Lyrics →")));
  if(S.made&&tab==="stems")m.append($("div",{class:"notice"},$("span",{text:"A song without tracks: its sections, title, key and tempo are set on the Arrangements tab (and its sections also on the Reference tab)."}),$("button",{onclick:()=>{stopSolo();solo=null;tab="arrange";draw()}},"Go to Arrangements →")));
- if(tab==="reference"){m.append(refSectionsCard(),refCard());if((S.set_refs||[]).length)m.append(setRefsCard());m.scrollTop=y;drawRefCanvases();stemTick();if(refChoice().file)guessKey(false);return}      // its own tab
+ if(tab==="reference"){m.append(refSectionsCard(),refCard());{const mc=mapCard();if(mc)m.append(mc)}if((S.set_refs||[]).length)m.append(setRefsCard());m.scrollTop=y;drawRefCanvases();stemTick();if(refChoice().file)guessKey(false);return}      // its own tab
  // sections timeline + routing
  const L=S.length||1;const tl=$("div",{class:"timeline"});
  S.sections.forEach(s=>tl.append($("div",{class:"tsecb",style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;background:${secColor(s.name)}`,title:`${s.name} · bar ${s.bar}`},s.name)));
