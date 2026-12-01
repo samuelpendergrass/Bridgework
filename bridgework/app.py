@@ -130,6 +130,16 @@ def looks_like_song(folder: Path) -> bool:
         return False
 
 
+# What the Library read is doing right now, for the loading screen: {"step", "item", "n", "total", "at"}.
+# One dict replaced whole, so a reader on another thread never sees half of it.
+PROGRESS: dict = {}
+
+
+def _progress(step: str, item: str = "", n: int = 0, total: int = 0) -> None:
+    global PROGRESS
+    PROGRESS = {"step": step, "item": item, "n": n, "total": total, "at": time.time()}
+
+
 def _walk(library: Path):
     """(songs, folders) under the Library. A song is a folder holding MultiTrack.als; any other
     folder is an organizing folder (its songs may sit in folders inside it too). These are real
@@ -143,6 +153,7 @@ def _walk(library: Path):
         except OSError:
             return
         for k in kids:
+            _progress("Finding songs", k.relative_to(library).as_posix(), len(songs))
             if si.is_song(k):
                 for f in scan.songs_in(k):     # the song, and any other recording nested in it
                     si.move_old_output(f)      # "StemBridge" / "Tracks Builder" -> "Bridgework", once
@@ -731,15 +742,24 @@ def song_entry(folder: Path, library: Path = None, fmap: dict = None) -> dict:
 
 def library_payload(root: Path) -> dict:
     lib = root / "Library"
+    _progress("Finding songs")
     songs, folders = _walk(lib)
     songs.sort(key=lambda d: d.name.lower())
+    _progress("Reading folders", "", 0, len(folders))
     fmap = libids.folder_map(lib, folders)
-    entries = [song_entry(d, lib, fmap) for d in songs]
+    entries = []
+    for i, d in enumerate(songs):
+        # what each song is on this Mac (online or here), its sets, arrangements and lyrics
+        _progress("Reading songs", folder_parts(d.name)["title"] or d.name, i + 1, len(songs))
+        entries.append(song_entry(d, lib, fmap))
     ids = {v: k for k, v in fmap.items()}
+    _progress("Checking for copies", "", len(songs), len(songs))
+    dups = libids.duplicates(lib, songs, lambda f: folder_parts(f.name))
+    _progress("Done", f"{len(songs)} songs in {len(folders)} folders", len(songs), len(songs))
     return {"root": str(root), "library": str(lib), "songs": entries,
             "folders": [{"path": rel_id(lib, d), "name": d.name, "id": ids.get(rel_id(lib, d), ""),
                          "pco": libids.folder_pco(d), **libids.folder_settings(d)} for d in folders],
-            "duplicates": libids.duplicates(lib, songs, lambda f: folder_parts(f.name))}
+            "duplicates": dups}
 
 
 def my_folder_name(lib: Path, song: Path, primary) -> str:
@@ -1862,6 +1882,8 @@ def make_handler(state: dict):
                     return self._send(204, b"", "image/x-icon")
                 if path == "/api/library":
                     return self._send(200, library_payload(root()))
+                if path == "/api/library/progress":         # what the Library read is doing (the loading screen)
+                    return self._send(200, PROGRESS)
                 if path == "/api/library/song":
                     return self._send(200, song_entry(song_folder(self._query()["folder"]), lib()))
                 if path == "/api/app/settings":

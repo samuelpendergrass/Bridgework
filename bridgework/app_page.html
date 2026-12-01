@@ -533,7 +533,24 @@ const isWhole=n=>!n||n==="Straight through"||n===WHOLE||/ Complete Multitracks$/
 const arrLabel=(song,name)=>song+" ["+(isWhole(name)?WHOLE:name)+"]";
 // ---- library ----------------------------------------------------------------------
 let libSig="";
-async function loadLibrary(quiet){let n=null;try{n=await api("/api/library");libErr=""}catch(e){libErr=e.message}
+// While the Library is read (the first time, or Refresh), say what it's doing: the server reports its step
+// ("Reading songs", which one, n of total). Shown on the loading screen, or in a status line over the list.
+function progText(p){if(!p||!p.step)return "";
+ if(p.step==="Reading songs")return "Reading “"+p.item+"” ("+p.n+" of "+p.total+")";
+ if(p.step==="Finding songs")return "Finding songs"+(p.item?" in "+p.item:"")+(p.n?" · "+p.n+" so far":"")+"…";
+ if(p.step==="Reading folders")return "Reading "+p.total+" folder"+(p.total===1?"":"s")+"…";
+ if(p.step==="Done")return "Done: "+p.item;
+ return p.step+(p.item?": "+p.item:"")+"…"}
+let progT=null,progToast=false;
+function watchProgress(on){clearInterval(progT);progT=null;if(!on){if(progToast){progToast=false;toast("")}return}const t0=Date.now()/1000;
+ progT=setInterval(async()=>{let p;try{p=await api("/api/library/progress")}catch(e){return}
+  if(!p||!p.at||p.at<t0-1)return;                 // from an earlier read
+  const txt=progText(p),pct=p.total&&p.step==="Reading songs"?Math.round(100*p.n/p.total):null;
+  const box=document.getElementById("libprog");
+  if(box){box.querySelector(".pt").textContent=txt;const b=box.querySelector(".bar");
+   if(pct!=null){b.style.visibility="visible";b.firstChild.style.width=pct+"%";b.setAttribute("aria-valuenow",pct)}}
+  else if(L&&txt&&p.step!=="Done"){progToast=true;toast(txt+" · "+VOICE.library)}},400)}
+async function loadLibrary(quiet){let n=null;watchProgress(!quiet||!L);try{n=await api("/api/library");libErr=""}catch(e){libErr=e.message}finally{watchProgress(false)}
  const sig=n?JSON.stringify(n):"";const same=quiet&&n&&sig===libSig;if(n){L=n;libSig=sig}
  if(L)[...picked].forEach(i=>{if(!L.songs.some(s=>s.folder===i))picked.delete(i)});
  if(L&&sel&&!L.songs.some(s=>s.folder===sel))sel=null;
@@ -594,7 +611,9 @@ let libSvc=null;
 function libraryView(){
  if(SV.saved==null&&!SV.savedBusy)setTimeout(loadSaved,0);
  if(libErr)return h("div",{class:"center"},h("div",{class:"errbox",text:"Couldn't read the library: "+libErr}));
- if(!L)return h("div",{class:"center"},h("p",{class:"empty",text:sea("Loading the library…","library")}));
+ if(!L)return h("div",{class:"center"},h("div",{id:"libprog",class:"empty",role:"status","aria-live":"polite",style:"display:flex;flex-direction:column;align-items:center;gap:8px"},
+  h("div",{class:"pt",text:"Loading the library…"}),h("div",{class:"dim",style:"font-size:12px",text:VOICE.library}),
+  h("span",{class:"bar",style:"width:260px;visibility:hidden",role:"progressbar","aria-valuemin":"0","aria-valuemax":"100"},h("span",{style:"width:0%"}))));
  const folderRow=(label,path,depth,n,extra)=>h("button",{class:"navb"+(fold===path?" on":""),style:"padding-left:"+(8+depth*14)+"px",
    onclick:()=>{libSvc=null;fold=path;store("tb.app.fold",path);render()},
    ondragenter:e=>{if(dragIds&&path!==null){e.preventDefault();dropOn(e.currentTarget,path)}},
