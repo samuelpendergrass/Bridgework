@@ -559,8 +559,8 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
             except Exception:
                 pass
         elif pc_arr and not chosen and not row.get("saved_arrangement") and it.sequence == []:
-            add("arrangement", f"Planning Center's arrangement {pc_arr!r} has no section order and no match in the library; "
-                               "the song plays as downloaded", "song:arrange")
+            add("check arrangement", f"Planning Center's arrangement {pc_arr!r} doesn't match an arrangement in the Library. "
+                                     "Pick one for this service; until then the song plays as downloaded")
         return out
     if row.get("countdown"):
         vids = getattr(pplan, "videos", None) or []
