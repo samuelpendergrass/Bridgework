@@ -676,6 +676,12 @@ def cmd_survey(args: argparse.Namespace) -> None:
         print(f"\n{f.relative_to(lib)}  [{info['kind']}: {info['origin'][0]}]")
         for x in info["sets"]:
             print(f"   {x['file']}: {x['what'] or '-'}")
+        secs = [s for s in (app.song_map(f).get("sections") or []) if not song_import.is_count_in(s[0])]
+        if secs:
+            print(f"   sections: {len(secs)} ({secs[0][0]} … {secs[-1][0]})")
+        elif info["kind"] in ("download", "own set"):
+            print("   sections: none found (its set has no named markers, and no set's Guide is cut into "
+                  "labelled clips that play the song straight through)")
         if info["lyrics"]["result"]:
             print(f"   lyrics: {info['lyrics']['result']} ({info['lyrics']['why']})")
         for d in info["separate"]:

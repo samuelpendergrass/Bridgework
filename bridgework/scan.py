@@ -167,7 +167,9 @@ def _classify(folder: Path) -> Kind:
     if not folder.is_dir() or folder.name.lower() in SKIP_DIRS or _hidden(folder):
         return Kind(None, "not a folder of songs")
     if is_download(folder):
-        return Kind("download", main=MAIN_SET)
+        # MultiTrack.als edited in Live and saved over (markers gone, cut and consolidated): the download as
+        # it came is still in Live's Backup/ folder, so the song is read from that; the edit is an arrangement
+        return Kind("download", main=original_backup(folder) or MAIN_SET)
     if made.is_made(folder):
         return Kind("made")
     here = sets_here(folder)
@@ -281,6 +283,9 @@ def origin(folder: Path, song=None) -> Tuple[str, str]:
     if k.kind == "made":
         return "Custom song", "Made in Bridgework: a click and guide from the sections you set"
     if k.kind == "download":
+        if k.main and k.main != MAIN_SET:
+            return "MultiTracks", (f"The download as it came, from Live's backup ({k.main}). Its MultiTrack.als "
+                                   "was edited in Live and plays as the arrangement Custom edit")
         if "has no section markers" in notes or (song is None and download_edited(folder)):
             return "Custom edit", "A MultiTracks download whose set was edited in Live: its sections come from the Guide clips"
         return "MultiTracks", "The MultiTracks download as it came"
@@ -292,6 +297,57 @@ def origin(folder: Path, song=None) -> Tuple[str, str]:
 
 
 _EDITED: Dict[tuple, bool] = {}
+_BACKUP: Dict[tuple, Optional[str]] = {}
+
+
+def _named_markers(xml: str) -> int:
+    loc = xml[xml.find("<Locators>"):xml.find("</Locators>")]
+    return len(re.findall(r'<Name Value="[^"]*[^"\s][^"]*"', loc))
+
+
+def _plays_download(xml: str) -> bool:
+    """Every audio clip in the set plays one of the download's own files in MultiTracks/ (nothing
+    consolidated, frozen or recorded): the set as MultiTracks made it."""
+    from . import als
+    files = 0
+    for t in als.tracks(xml):
+        if t.kind != "AudioTrack":
+            continue
+        body = t.body(xml)
+        rel = re.findall(r'<RelativePath Value="([^"]+)"', body)
+        if any(not r.replace("\\", "/").startswith("MultiTracks/") for r in rel):
+            return False
+        files += len(rel) or len(re.findall(r"<FileRef>", body))
+    return files > 0
+
+
+def original_backup(folder: Path) -> Optional[str]:
+    """A download whose MultiTrack.als was edited in Live and saved over, so MultiTracks' section markers
+    are gone (The Joy: cut from 982 to 624 beats, stems consolidated, Guide relabelled): Live kept the set as
+    it was downloaded in Backup/. That backup ("Backup/MultiTrack [date].als", the oldest one that still
+    has the markers and plays only the download's own files), or None."""
+    folder = Path(folder)
+    if not download_edited(folder):
+        return None
+    bdir = folder / "Backup"
+    try:
+        cands = sorted((p for p in bdir.iterdir() if p.suffix.lower() == ".als" and not _hidden(p)
+                        and re.match(r"multi ?track\b", p.name, re.I)), key=lambda p: (p.stat().st_mtime, p.name))
+    except OSError:
+        return None
+    key = (str(folder), tuple((p.name, p.stat().st_mtime, p.stat().st_size) for p in cands))
+    if key not in _BACKUP:
+        from . import als
+        _BACKUP[key] = None
+        for p in cands:
+            try:
+                xml = als.read_als(p)
+            except (OSError, EOFError, ValueError):
+                continue
+            if _named_markers(xml) >= 2 and _plays_download(xml):
+                _BACKUP[key] = p.relative_to(folder).as_posix()
+                break
+    return _BACKUP[key]
 
 
 def download_edited(folder: Path) -> bool:
@@ -310,8 +366,7 @@ def download_edited(folder: Path) -> bool:
         from . import als
         try:
             xml = als.read_als(p)
-            loc = xml[xml.find("<Locators>"):xml.find("</Locators>")]
-            _EDITED[key] = not re.search(r'<Name Value="[^"]+"', loc)
+            _EDITED[key] = _named_markers(xml) == 0        # a marker named " " is no section
         except (OSError, EOFError, ValueError):
             _EDITED[key] = False
     return _EDITED[key]
@@ -334,6 +389,9 @@ def found(folder: Path) -> dict:
     made_of = {x.get("file"): x.get("name") for x in arrs.get("from") or [] if isinstance(x, dict)}
     ign = set(ignored(folder))
     sets = []
+    if k.kind == "download" and k.main and k.main != MAIN_SET:
+        sets.append({"file": k.main, "what": "the download as it came (MultiTrack.als was edited): the song is read from this set",
+                     "ignored": False, "main": True})
     for rel in song_sets(folder, with_ignored=True):
         name = Path(rel).name
         if rel == k.main:
@@ -346,6 +404,8 @@ def found(folder: Path) -> dict:
             what = "not used: " + skipped[name]
         elif k.kind == "projects":
             what = "a Live project of the song"
+        elif name == MAIN_SET and k.main != MAIN_SET:
+            what = "edited in Live: an arrangement once it's read"
         elif name == MAIN_SET:
             what = "the MultiTracks set"
         else:

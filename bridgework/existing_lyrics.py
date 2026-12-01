@@ -22,7 +22,7 @@ from .propresenter import read_presentation
 MIN_MATCH = 0.75          # share of cues that must land in a section of the same name (the rest is left to tap)
 SAME = 0.05               # beats: offsets closer than this are the same tap
 MARKER = "existing-set.json"
-VERSION = 4                # bump to look again at songs checked by an older version (4: every set, partial lyrics)
+VERSION = 5                # bump to look again at songs checked by an older version (5: edited MultiTrack.als with its original in Backup/)
 
 
 class NotComplete(Exception):
