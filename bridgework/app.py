@@ -2122,6 +2122,18 @@ def make_handler(state: dict):
                                            int(body["weeks"]) if body.get("weeks") else None,
                                            str(body["mode"]) if body.get("mode") else None)
                     return self._send(200, {"ok": True})
+                if path == "/api/library/relink":          # change what a Library folder is linked to in Planning Center
+                    f = _under(lib(), str(body["path"]))
+                    if f == lib().resolve() or not f.is_dir() or si.is_song(f) or not libids.folder_pco(f):
+                        raise ValueError("That isn't a Library folder linked to Planning Center.")
+                    new = str(body.get("pco") or "").strip()
+                    if not re.fullmatch(r"(st:)?\d+", new):
+                        raise ValueError("Pick a Planning Center folder or service type.")
+                    taken = next((d for d in _walk(lib())[1] if libids.folder_pco(d) == new and d.resolve() != f), None)
+                    if taken:
+                        raise ValueError(f"{taken.name} in the Library is already linked to that.")
+                    libids.link_pco(f, new)
+                    return self._send(200, {"ok": True})
                 if path == "/api/services/auto-add":
                     return self._send(200, auto_add_services(root()))
                 if path == "/api/library/borrow":

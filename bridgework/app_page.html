@@ -684,6 +684,11 @@ async function createService(st,plan,label){SV.adding=label||"the service";rende
 let PCF=null;
 async function loadPcf(force){if(PCF&&!force&&!PCF.busy)return PCF;PCF={busy:true,list:PCF&&PCF.list,err:""};
  try{const r=await api("/api/pc/folders"+(force?"?fresh=1":""));PCF={list:r.folders,types:r.types||[],errors:r.errors||[],primary:r.primary,err:""}}catch(e){PCF={list:null,err:e.message,signedOut:!!(e.data&&e.data.signed_out)}}return PCF}
+// every service type inside a Planning Center folder, its subfolders' included
+function folderTypes(P,id){const ids=new Set([String(id)]);let grew=true;
+ while(grew){grew=false;(P.list||[]).forEach(x=>{if(ids.has(String(x.parent_id))&&!ids.has(String(x.id))){ids.add(String(x.id));grew=true}})}
+ return (P.types||[]).filter(t=>ids.has(String(t.folder_id)))}
+const nTypes=n=>n+" service type"+(n===1?"":"s");
 function pcoFolderDialog(anchor){const close=()=>{sc.remove();document.removeEventListener("keydown",k)};let P=null,q="";const opened=new Set();
  const list=h("div",{class:"pcflist"},h("div",{class:"busyrow",role:"status"},h("span",{class:"spinr"}),h("span",{text:"Looking at Planning Center's folders…"})));
  const search=h("input",{class:"search",style:"width:100%",placeholder:"Search folders…","aria-label":"Search Planning Center folders",oninput:e=>{q=e.target.value.trim().toLowerCase();draw()}});
@@ -696,13 +701,15 @@ function pcoFolderDialog(anchor){const close=()=>{sc.remove();document.removeEve
  function typeRow(t,depth){return h("div",{class:"pcfrow",style:"padding-left:"+(4+depth*16)+"px",title:"Service type"},
    h("span",{class:"pcftog"}),h("span",{class:"sico dim",text:"▤"}),h("span",{class:"pcfname",text:t.name}),h("span",{class:"faint",style:"font-size:12px",text:"service type"}),
    t.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();libSvc=null;fold=t.library;store("tb.app.fold",fold);render()}},"In Library"):
-    h("button",{class:"btn small primary",onclick:()=>add(t,true)},"Add"))}
+    h("button",{class:"btn small primary",title:"Add only this service type",onclick:()=>add(t,true)},"Add service type"))}
  function row(f,depth){const kids=P.list.filter(x=>x.parent_id===f.id),types=P.types.filter(t=>t.folder_id===f.id),open=opened.has(f.id);
   const r=[h("div",{class:"pcfrow",style:"padding-left:"+(4+depth*16)+"px"},
    (kids.length||types.length)&&!q?h("button",{class:"pcftog","aria-label":(open?"Close ":"Open ")+f.name,"aria-expanded":open?"true":"false",onclick:()=>{open?opened.delete(f.id):opened.add(f.id);draw()}},open?"▾":"▸"):h("span",{class:"pcftog"}),
    svg(ICON.folder,15),h("span",{class:"pcfname",title:f.path,text:q?f.path:f.name}),
    f.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();libSvc=null;fold=f.library;store("tb.app.fold",fold);render()}},"In Library"):
-    h("button",{class:"btn small primary",onclick:()=>add(f)},"Add"))];
+    (()=>{const ts=folderTypes(P,f.id);return h("button",{class:"btn small",title:"Add everything in this folder: "+(ts.map(t=>t.name).join(", ")||"no service types yet"),
+     onclick:()=>{if(confirm("Add the whole “"+f.name+"” folder?\n\nIts Library folder takes in every service type inside it, now and any added later"+(ts.length?":\n"+ts.map(t=>"• "+t.name).join("\n"):".")+
+      "\n\nTo add just one, press Cancel, open the folder with ▸ and press Add service type on that one."))add(f)}},"Add whole folder"+(ts.length?" ("+nTypes(ts.length)+")":""))})())];
   if(open&&!q){kids.forEach(c=>r.push(...row(c,depth+1)));
    types.forEach(t=>r.push(typeRow(t,depth+1)))}
   return r}
@@ -727,11 +734,21 @@ function myFoldersBox(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(vie
     on?"★ "+f.name:f.name)})),note)}
 // Settings > Library > Folders: the Planning Center folders added to the Library, and whether new plans
 // in each become services by themselves (recurring services) or are added by hand (one-off events).
+function linkLine(f){if(!PCF||PCF.busy)return h("span",{class:"dim",style:"font-size:12px",text:"…"});
+ if(PCF.err)return h("span",{class:"dim",style:"font-size:12px",text:f.pco.startsWith("st:")?"Service type":"Planning Center folder"});
+ if(f.pco.startsWith("st:")){const t=(PCF.types||[]).find(x=>"st:"+x.id===f.pco);return h("span",{class:"dim",style:"font-size:12px",text:"Service type: "+(t?t.name:f.pco.slice(3)+" (not found)")})}
+ const fo=(PCF.list||[]).find(x=>String(x.id)===f.pco),ts=folderTypes(PCF,f.pco);
+ return h("span",{class:"optrow",style:"gap:8px;font-size:12px"},h("span",{class:"amber",title:ts.map(t=>t.name).join(", "),text:"Whole Planning Center folder: "+(fo?fo.path:f.pco)+" · "+nTypes(ts.length)}),
+  ts.length?h("select",{class:"in","aria-label":"Change what "+f.name+" is linked to",style:"width:auto;font-size:12px",onchange:async e=>{const t=ts.find(x=>x.id===e.target.value);if(!t)return;
+    if(!confirm("Link “"+f.name+"” to the "+t.name+" service type only?\n\nThe other service types in "+(fo?fo.name:"that folder")+" stop belonging to it. Its songs and settings stay.")){e.target.value="";return}
+    try{await api("/api/library/relink",{path:f.path,pco:"st:"+t.id});toast("“"+f.name+"” is linked to "+t.name+" only.");PCF=null;libSig="";await loadLibrary(true);loadPcf().then(()=>render());render()}catch(x){toast(x.message,true);render()}}},
+   h("option",{value:"",text:"Change to one service type…"}),...ts.map(t=>h("option",{value:t.id,text:t.name}))):"")}
 function foldersPanel(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(view==="settings")render()}),0);return h("div",{class:"dim",text:"Reading the Library…"})}
+ if(!PCF&&!CDT_ASKED&&SET&&SET.pc&&SET.pc.signed_in){CDT_ASKED=true;loadPcf().then(()=>{if(view==="settings")render()})}
  const fs=foldTree().filter(f=>f.pco);
  if(!fs.length)return h("div",{class:"dim",text:"No Planning Center folders in the Library yet. Add them with + next to Songs in the Library."});
  return h("div",{style:"display:flex;flex-direction:column;gap:6px"},
-  h("div",{class:"form"},...fs.flatMap(f=>[h("span",{text:f.name}),
+  h("div",{class:"form"},...fs.flatMap(f=>[h("div",{style:"display:flex;flex-direction:column;gap:2px"},h("span",{text:f.name}),linkLine(f)),
    h("div",{class:"optrow"},h("label",{class:"optrow"},h("input",{type:"checkbox",checked:!!f.auto,onchange:async e=>{try{await api("/api/library/folder-auto",{path:f.path,auto:e.target.checked});f.auto=e.target.checked;libSig="";
       if(f.auto)autoAdd(true);render()}catch(x){toast(x.message,true);render()}}}),h("span",{text:"Add new plans automatically"})),
     f.auto?h("label",{class:"optrow dim"},h("span",{text:"for the next"}),h("select",{class:"in","aria-label":"Weeks ahead for "+f.name,onchange:async e=>{try{await api("/api/library/folder-auto",{path:f.path,weeks:+e.target.value});f.weeks=+e.target.value;libSig="";autoAdd(true)}catch(x){toast(x.message,true)}}},
