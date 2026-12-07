@@ -105,7 +105,7 @@ Bridgework itself adds nothing). Each different line is translated once, so a
 repeated chorus reads the same everywhere. The glossary is `English => Spanish`
 lines. Without the model, `--export lines.json` writes each English line once
 with a blank `es` to fill in, and `--worksheet lines.json` builds the track from
-it; a line with no Spanish gets no clip and phones show the English one. Review
+it; `--table check.csv` writes each English line beside its Spanish, in service order, for someone to review; a line with no Spanish gets no clip and phones show the English one. Review
 the Spanish before a service: it's a machine translation of song words.
 
 Import a song straight from a MultiTracks download. The download stays as it

@@ -162,3 +162,13 @@ def test_capitals_come_back():
     assert lt.restore_case("Praise the Lord \\ He is King", "alabado el señor \\ él es rey") == "Alabado el Señor \\ Él es Rey"
     assert lt.restore_case("Sing to Israel", "canta a israel") == "Canta a Israel"                # a name the English capitalizes
     assert "capital" in lt.SYSTEM_PROMPT
+
+
+def test_table_to_have_checked(song):
+    import csv as _csv
+    tb = song / "check.csv"
+    lt.convert(song / "s.als", song / "out.als", translate=Fake(), table=tb)
+    rows = list(_csv.reader(open(tb, encoding="utf-8-sig", newline="")))
+    assert rows[0] == ["English", "Spanish", "Times used", "First at beat"]
+    assert rows[1] == ["alpha bravo", "ES alpha bravo", "2", "8"] and rows[3][:2] == ["echo", "ES echo"]
+    assert len(rows) == 5

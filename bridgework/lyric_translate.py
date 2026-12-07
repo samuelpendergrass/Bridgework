@@ -15,6 +15,7 @@ from it. A line with no Spanish gets no clip, and SundayBridge shows the English
 """
 from __future__ import annotations
 
+import csv
 import json
 import re
 from dataclasses import dataclass
@@ -213,6 +214,22 @@ def worksheet(track: str, rs: Sequence[Region], spanish: Dict[str, str]) -> dict
             "lines": [{"en": en, "es": spanish.get(en, ""), "times": count[en]} for en in unique_lines(rs)]}
 
 
+def write_table(path: Path, rs: Sequence[Region], spanish: Dict[str, str]) -> None:
+    """A table for someone to check: each English line with its Spanish, in service order, as a CSV that opens
+    in Numbers, Excel and Google Sheets (a line with no Spanish has an empty cell)."""
+    first: Dict[str, float] = {}
+    count: Dict[str, int] = {}
+    for r in rs:
+        for p in parts(r.text):
+            first.setdefault(p, r.start)
+            count[p] = count.get(p, 0) + 1
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["English", "Spanish", "Times used", "First at beat"])
+        for en in unique_lines(rs):
+            w.writerow([en, spanish.get(en, ""), count[en], f"{first[en]:g}"])
+
+
 def read_worksheet(path: Path) -> Dict[str, str]:
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     return {x["en"]: x.get("es", "") for x in data.get("lines", []) if x.get("en")}
@@ -267,7 +284,7 @@ class Result:
 def convert(set_path: Path, out: Optional[Path] = None, track: Optional[str] = None, name: str = NAME,
             worksheet_in: Optional[Path] = None, translate: Optional[Translator] = None,
             export: Optional[Path] = None, progress: Callable[[int, int], None] = lambda i, n: None,
-            write: bool = True) -> Result:
+            write: bool = True, table: Optional[Path] = None) -> Result:
     """Build the Spanish track from a worksheet and/or a translator; or, with `export` and nothing to translate
     with, only write the worksheet to fill in."""
     xml = als.read_als(set_path)
@@ -278,6 +295,8 @@ def convert(set_path: Path, out: Optional[Path] = None, track: Optional[str] = N
     spanish = translate_lines(unique_lines(rs), translate, known, progress) if translate else \
         {k: v for k, v in known.items() if v and v.strip()}
     res = Result(english.name, rs, spanish, [], 0)
+    if table:
+        write_table(Path(table), rs, spanish)
     if export:
         res.worksheet = Path(export)
         shared.write_json(res.worksheet, worksheet(english.name, rs, spanish), ensure_ascii=False)

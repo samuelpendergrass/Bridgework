@@ -46,13 +46,15 @@ def cmd_lyrics_translate(args: argparse.Namespace) -> None:
         r = lyric_translate.convert(
             args.als, args.out, args.track, args.name, args.worksheet, translate, args.export,
             progress=lambda i, n: print(f"  {i + 1}/{n}", end="\r", flush=True) if translate else None,
-            write=not args.dry_run)
+            write=not args.dry_run, table=args.table)
     except (KeyError, ValueError, RuntimeError) as e:
         raise SystemExit(e.args[0] if e.args else str(e))
     lines = len(lyric_translate.unique_lines(r.regions))
     print(f"{r.track}: {len(r.regions)} lyric regions, {lines} different lines, {len(r.spanish)} with Spanish")
     if r.worksheet:
         print(f"worksheet: {r.worksheet}")
+    if args.table:
+        print(f"table: {args.table}")
     if r.out is None and not r.xml:
         print("nothing built: fill in the worksheet's \"es\" lines, then run again with --worksheet")
         return
@@ -770,6 +772,8 @@ def main(argv=None) -> None:
     t.add_argument("--name", default=lyric_translate.NAME, help="the Spanish track's name (default: %(default)s)")
     t.add_argument("--export", type=Path, help="write a worksheet of the English lines (each once) to fill in; "
                                                "with nothing to translate with, that's all it does")
+    t.add_argument("--table", type=Path, help="write a CSV of each English line beside its Spanish, in service order, "
+                                              "to have the translation checked (opens in Numbers, Excel, Sheets)")
     t.add_argument("--worksheet", type=Path, help="Spanish lines from a worksheet (the ones it has; --translate does the rest)")
     t.add_argument("--translate", action="store_true",
                    help="translate with SundayBridge's local model (MLX, Apple silicon: pip install mlx-lm)")
