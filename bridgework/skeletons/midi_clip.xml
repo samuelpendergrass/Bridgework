@@ -68,11 +68,21 @@
 										<FreezeEnd Value="0" />
 										<IsWarped Value="true" />
 										<TakeId Value="1" />
+										<IsInKey Value="false" />
+										<ScaleInformation>
+											<Root Value="0" />
+											<Name Value="0" />
+										</ScaleInformation>
+										<AutomationEnvelopesListWrapper LomId="0" />
 										<Notes>
 											<KeyTracks />
 											<PerNoteEventStore>
 												<EventLists />
 											</PerNoteEventStore>
+											<NoteProbabilityGroups />
+											<ProbabilityGroupIdGenerator>
+												<NextId Value="1" />
+											</ProbabilityGroupIdGenerator>
 											<NoteIdGenerator>
 												<NextId Value="1" />
 											</NoteIdGenerator>
@@ -86,12 +96,8 @@
 										<NoteEditorFoldOutScroll Value="-364" />
 										<NoteEditorFoldScaleZoom Value="-1" />
 										<NoteEditorFoldScaleScroll Value="0" />
-										<ScaleInformation>
-											<RootNote Value="0" />
-											<Name Value="Major" />
-										</ScaleInformation>
-										<IsInKey Value="false" />
-										<NoteSpellingPreference Value="3" />
+										<NoteSpellingPreference Value="0" />
+										<AccidentalSpellingPreference Value="3" />
 										<PreferFlatRootNote Value="false" />
 										<ExpressionGrid>
 											<FixedNumerator Value="1" />
