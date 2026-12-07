@@ -294,8 +294,8 @@ def note_clip(t: float, e: float, name: str, note: int, velocity: int, clip_id: 
     c = c.replace('<Name Value="CLIP" />', f"<Name Value={quoteattr(name)} />", 1)
     c = c.replace('<MidiKey Value="19" />', f'<MidiKey Value="{note}" />', 1)
     c = c.replace("<Notes>NOTE</Notes>",
-                  f'<Notes><MidiNoteEvent Time="{t:g}" Duration="0.25" Velocity="{velocity}" VelocityDeviation="0" '
-                  'OffVelocity="64" Probability="1" IsEnabled="true" NoteId="1" /></Notes>', 1)
+                  f'<Notes><MidiNoteEvent Time="{t:g}" Duration="0.25" Velocity="{velocity}" '
+                  'OffVelocity="64" NoteId="1" /></Notes>', 1)
     return re.sub(r"(<NoteIdGenerator>\s*<NextId Value=\")\d+", r"\g<1>2", c, count=1)
 
 
