@@ -82,13 +82,13 @@ def test_spanish_track_lines_up_with_the_english_one(song):
     r = lt.convert(song / "s.als", song / "out.als", translate=fake)
     assert fake.asked == ["alpha bravo", "charlie delta", "echo", "foxtrot"]        # each line once, the repeat reused
     assert fake.context[0] == [] and fake.context[2] == [("alpha bravo", "ES alpha bravo"), ("charlie delta", "ES charlie delta")]
-    assert (r.clips, r.missing) == (4, [])
+    assert (r.clips, r.missing) == (5, [])                                         # four with words and the blank one
     xml = als.read_als(r.out)
     spanish = als.find_track(xml, "Spanish +LYRICS", "MidiTrack")
     english = als.find_track(xml, "Lyrics 1 Line +LYRICS", "MidiTrack")
     assert spanish.start == english.end + len("\n\t\t\t")                          # right after the English track
-    got = [(x.start, x.end, x.text) for x in lt.regions(spanish.body(xml))]
-    assert got == [(8, 12, "ES alpha bravo"), (16, 24, "ES charlie delta"), (40, 44, "ES alpha bravo"),
+    got = [(x.start, x.end, x.text) for x in lt.regions(spanish.body(xml), keep_blank=True)]
+    assert got == [(8, 12, "ES alpha bravo"), (12, 16, ""), (16, 24, "ES charlie delta"), (40, 44, "ES alpha bravo"),
                    (44, 52, "ES echo \\ ES foxtrot")]                                # a two-line slide keeps its break
     assert "<MidiNoteEvent" not in spanish.body(xml)                                # no MIDI for ProPresenter to hear
     # the English track is byte for byte what it was
@@ -123,7 +123,7 @@ def test_worksheet_to_fill_in_and_build_from(song):
         line["es"] = es
     ws.write_text(json.dumps(data), encoding="utf-8")
     r = lt.convert(song / "s.als", song / "out.als", worksheet_in=ws)
-    assert r.clips == 3 and [m.text for m in r.missing] == ["echo \\ foxtrot"]     # a line with no Spanish: no clip, English shows
+    assert r.clips == 4 and [m.text for m in r.missing] == ["echo \\ foxtrot"]     # a line with no Spanish: no clip, English shows
     xml = als.read_als(r.out)
     assert [x.text for x in lt.regions(als.find_track(xml, "Spanish +LYRICS").body(xml))] == ["uno dos", "tres", "uno dos"]
 
@@ -154,3 +154,21 @@ def test_the_model_is_told_what_sundaybridge_tells_it():
 def test_without_mlx_the_error_says_what_to_do():
     with pytest.raises(RuntimeError, match="pip install mlx-lm"):
         lt.MlxTranslator().load()
+
+
+def test_capitals_come_back():
+    assert lt.restore_case("Rejoice rejoice", "alégrense alégrense") == "Alégrense alégrense"
+    assert lt.restore_case("that mourns in exile", "que lamenta") == "que lamenta"             # English starts lower: so does Spanish
+    assert lt.restore_case("Praise the Lord \\ He is King", "alabado el señor \\ él es rey") == "Alabado el Señor \\ Él es Rey"
+    assert lt.restore_case("Sing to Israel", "canta a israel") == "Canta a Israel"                # a name the English capitalizes
+    assert "capital" in lt.SYSTEM_PROMPT
+
+
+def test_table_to_have_checked(song):
+    import csv as _csv
+    tb = song / "check.csv"
+    lt.convert(song / "s.als", song / "out.als", translate=Fake(), table=tb)
+    rows = list(_csv.reader(open(tb, encoding="utf-8-sig", newline="")))
+    assert rows[0] == ["English", "Spanish", "Times used", "First at beat"]
+    assert rows[1] == ["alpha bravo", "ES alpha bravo", "2", "8"] and rows[3][:2] == ["echo", "ES echo"]
+    assert len(rows) == 5
