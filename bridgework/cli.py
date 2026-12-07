@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 from . import shared
-from . import als, arrange, lyric_regions, lyrics, planning_center as pc, pro_playlist, pro_write, service, song_import, song_lyrics
+from . import als, arrange, lyric_regions, lyric_translate, lyrics, planning_center as pc, pro_playlist, pro_write, service, song_import, song_lyrics
 from .propresenter import read_presentation
 
 
@@ -34,6 +34,31 @@ def cmd_lyric_regions(args: argparse.Namespace) -> None:
     if not r.problems:
         print("  no problems found")
     print(f"wrote {r.out}" if r.out else "dry run: nothing written")
+
+
+def cmd_lyrics_translate(args: argparse.Namespace) -> None:
+    translate = None
+    if args.translate:
+        glossary = args.glossary.read_text(encoding="utf-8") if args.glossary else ""
+        translate = lyric_translate.MlxTranslator(args.llm_model, glossary)
+        print(f"translating with {translate.model} (the first run loads it, and may download it) ...")
+    try:
+        r = lyric_translate.convert(
+            args.als, args.out, args.track, args.name, args.worksheet, translate, args.export,
+            progress=lambda i, n: print(f"  {i + 1}/{n}", end="\r", flush=True) if translate else None,
+            write=not args.dry_run)
+    except (KeyError, ValueError, RuntimeError) as e:
+        raise SystemExit(e.args[0] if e.args else str(e))
+    lines = len(lyric_translate.unique_lines(r.regions))
+    print(f"{r.track}: {len(r.regions)} lyric regions, {lines} different lines, {len(r.spanish)} with Spanish")
+    if r.worksheet:
+        print(f"worksheet: {r.worksheet}")
+    if r.out is None and not r.xml:
+        print("nothing built: fill in the worksheet's \"es\" lines, then run again with --worksheet")
+        return
+    if r.missing:
+        print(f"  ! {len(r.missing)} region(s) have no Spanish and get no clip, so phones show English there")
+    print(f"wrote {r.out} ({r.clips} Spanish clips)" if r.out else "dry run: nothing written")
 
 
 def cmd_combine_lyrics(args: argparse.Namespace) -> None:
@@ -737,6 +762,21 @@ def main(argv=None) -> None:
                    help="join a slide's lines with ' \\ ' for AbleSet (auto: when the item's arrangement is 2L)")
     r.add_argument("--dry-run", action="store_true", help="read and report; write nothing")
     r.set_defaults(func=cmd_lyric_regions)
+
+    t = sub.add_parser("lyrics-translate", help="add a Spanish +LYRICS track beside the English one, for SundayBridge")
+    t.add_argument("als", type=Path, help="the set with the English +LYRICS track")
+    t.add_argument("-o", "--out", type=Path, help="where to write the new .als (default: '<set> + Spanish lyrics.als' beside it)")
+    t.add_argument("--track", help="the English lyrics track (default: the +LYRICS track with the most named clips, 1 Line first)")
+    t.add_argument("--name", default=lyric_translate.NAME, help="the Spanish track's name (default: %(default)s)")
+    t.add_argument("--export", type=Path, help="write a worksheet of the English lines (each once) to fill in; "
+                                               "with nothing to translate with, that's all it does")
+    t.add_argument("--worksheet", type=Path, help="Spanish lines from a worksheet (the ones it has; --translate does the rest)")
+    t.add_argument("--translate", action="store_true",
+                   help="translate with SundayBridge's local model (MLX, Apple silicon: pip install mlx-lm)")
+    t.add_argument("--llm-model", default=lyric_translate.DEFAULT_MODEL, help="the MLX model (default: %(default)s)")
+    t.add_argument("--glossary", type=Path, help="a file of 'English => Spanish' lines the model must follow")
+    t.add_argument("--dry-run", action="store_true", help="work it out and report; write no set")
+    t.set_defaults(func=cmd_lyrics_translate)
 
     i = sub.add_parser("import-song", help="build a song set from a MultiTracks download and the template")
     i.add_argument("folder", help="the MultiTracks song folder (left untouched)")

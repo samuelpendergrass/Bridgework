@@ -89,6 +89,25 @@ flagged `+LYRICS`, and every note kept so ProPresenter still follows. Anything
 that doesn't line up (a slide number past the end of a song, a playlist item with
 no cue) is listed. Add `--dry-run` to only check.
 
+Add a Spanish lyrics track for SundayBridge. SundayBridge shows Spanish lyrics on
+phones from an AbleSet track named `Spanish +LYRICS` (or `Español`, `ES`) whose
+clips line up with the English `+LYRICS` ones. This copies the English track
+beside it with the same clips and the names translated; the Spanish clips hold no
+MIDI, and the English track is not touched:
+
+```
+python3 -m bridgework lyrics-translate "Service.als" --translate [--glossary glossary.txt]
+```
+
+`--translate` uses the same local model SundayBridge uses for captions
+(Qwen2.5-7B-Instruct 4-bit with MLX: `pip install mlx-lm`, Apple silicon only;
+Bridgework itself adds nothing). Each different line is translated once, so a
+repeated chorus reads the same everywhere. The glossary is `English => Spanish`
+lines. Without the model, `--export lines.json` writes each English line once
+with a blank `es` to fill in, and `--worksheet lines.json` builds the track from
+it; a line with no Spanish gets no clip and phones show the English one. Review
+the Spanish before a service: it's a machine translation of song words.
+
 Import a song straight from a MultiTracks download. The download stays as it
 is; the new set goes in a `Bridgework` folder inside the song folder:
 
