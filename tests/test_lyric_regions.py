@@ -45,7 +45,7 @@ def pro(base: int, name: str, groups, arrangements, selected: int = 0):
     return msg(*out), arr_ids
 
 
-def clip(at, loop, end, notes):
+def clip(at, loop, end, notes, loop_end=None):
     """A MIDI clip whose notes are (time in the clip, key, velocity, enabled)."""
     keys = {}
     for t, k, v, *on in notes:
@@ -55,7 +55,7 @@ def clip(at, loop, end, notes):
     kts = "".join(f'<KeyTrack Id="{i}"><Notes>{"".join(n)}</Notes><MidiKey Value="{k}" /></KeyTrack>'
                   for i, (k, n) in enumerate(keys.items()))
     return (f'<MidiClip Id="0" Time="{at}"><CurrentStart Value="{at}" /><CurrentEnd Value="{end}" />'
-            f'<Loop><LoopStart Value="{loop}" /></Loop><Name Value="old" /><Disabled Value="false" />'
+            f'<Loop><LoopStart Value="{loop}" />{f"<LoopEnd Value=\"{loop_end}\" />" if loop_end is not None else ""}</Loop><Name Value="old" /><Disabled Value="false" />'
             f'<Notes><KeyTracks>{kts}</KeyTracks></Notes></MidiClip>')
 
 
@@ -172,3 +172,13 @@ def test_a_presentation_the_playlist_lacks_is_looked_for_in_a_folder(tmp_path):
     (folder / "Song One.pro").write_bytes(one)
     r = lyric_regions.convert(tmp_path / "s.als", playlist, pro_dir=folder, write=False)
     assert r.problems == [] and names(r)[1] == (19, "2", "words")
+
+
+def test_a_split_clip_counts_only_the_notes_that_play():
+    """Live's Split keeps every note in both halves; only the part between the markers plays."""
+    notes = [(8, 19, 1), (16, 19, 2), (24, 19, 3), (32, 19, 4)]
+    first = clip(100, 8, 116, notes, loop_end=24)            # plays notes at 8 and 16
+    second = clip(116, 24, 132, notes, loop_end=40)          # plays notes at 24 and 32
+    xml = '<Tracks>' + first + second + '</Tracks>'
+    cues, end = lyric_regions.read_cues(xml)
+    assert [(c.beat, c.number) for c in cues] == [(100, 1), (108, 2), (116, 3), (124, 4)]
