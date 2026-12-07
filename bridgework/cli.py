@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 from . import shared
-from . import als, arrange, lyrics, planning_center as pc, pro_playlist, pro_write, service, song_import, song_lyrics
+from . import als, arrange, lyric_regions, lyrics, planning_center as pc, pro_playlist, pro_write, service, song_import, song_lyrics
 from .propresenter import read_presentation
 
 
@@ -20,6 +20,20 @@ def cmd_slides(args: argparse.Namespace) -> None:
         print(f"  arrangement: {a.name}{mark}")
     for i, s in enumerate(pres.slides(args.arrangement), 1):
         print(f"  {i:3d}  {s.group:<16} {s.text.replace(chr(10), ' / ')}")
+
+
+def cmd_lyric_regions(args: argparse.Namespace) -> None:
+    try:
+        r = lyric_regions.convert(args.als, args.playlist, args.out, args.track, args.pro_dir, args.lines,
+                                  args.name, write=not args.dry_run)
+    except (KeyError, ValueError) as e:
+        raise SystemExit(e.args[0] if e.args else str(e))
+    print(f"{r.track}: {len(r.regions)} clips, {r.named} lyric regions named")
+    for p in r.problems:
+        print(f"  ! {p}")
+    if not r.problems:
+        print("  no problems found")
+    print(f"wrote {r.out}" if r.out else "dry run: nothing written")
 
 
 def cmd_combine_lyrics(args: argparse.Namespace) -> None:
@@ -710,6 +724,19 @@ def main(argv=None) -> None:
                    help="also write ProPresenter files with a new arrangement that follows the track exactly, "
                         "and renumber the cues 1, 2, 3 ... (saved next to the output .als)")
     c.set_defaults(func=cmd_combine_lyrics)
+
+    r = sub.add_parser("lyrics-regions", help="name a service set's ProPresenter cue track for AbleSet lyrics, "
+                                              "from the service's ProPresenter playlist")
+    r.add_argument("als", type=Path, help="the service .als with the cue track (note 18 = playlist item, note 19 = slide)")
+    r.add_argument("playlist", type=Path, help="the .proplaylist the cues were made for")
+    r.add_argument("-o", "--out", type=Path, help="where to write the new .als (default: '<set> + AbleSet lyrics.als' beside it)")
+    r.add_argument("--track", help="the cue track's name (default: the MIDI track with the most slide cues)")
+    r.add_argument("--name", help="new track name (default: the track's name plus +LYRICS)")
+    r.add_argument("--pro-dir", type=Path, help="a folder to find .pro files the playlist doesn't hold")
+    r.add_argument("--lines", choices=["auto", "1", "2"], default="auto",
+                   help="join a slide's lines with ' \\ ' for AbleSet (auto: when the item's arrangement is 2L)")
+    r.add_argument("--dry-run", action="store_true", help="read and report; write nothing")
+    r.set_defaults(func=cmd_lyric_regions)
 
     i = sub.add_parser("import-song", help="build a song set from a MultiTracks download and the template")
     i.add_argument("folder", help="the MultiTracks song folder (left untouched)")

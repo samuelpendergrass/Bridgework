@@ -21,6 +21,7 @@ from typing import Dict, List, Optional
 
 from . import shared
 from .pro_write import _uuid_msg, encode
+from .protobuf import all_of, first, parse
 
 # The app-info block ProPresenter 7 writes at the top of `data` (copied from a
 # real export; ProPresenter reads newer files the same way).
@@ -57,6 +58,35 @@ class Item:
     file_name: str              # the .pro inside the playlist
     pro: bytes
     arrangement_uuid: Optional[str] = None
+
+
+def items(path: Path) -> List[Item]:
+    """The playlist's items in order, as `data()` writes them: the name shown, the .pro it opens (with its
+    bytes, empty when the playlist doesn't hold it) and the arrangement it names. An item that isn't a
+    presentation keeps its place with no file, because cue numbers count every item."""
+    files = read(path)
+    root = parse(files["data"])
+    doc = parse(first(root, 3))
+    playlist = parse(first(parse(first(doc, 12)), 1))
+    out: List[Item] = []
+    for raw in all_of(parse(first(playlist, 13) or b""), 1):
+        it = parse(raw)
+        name = (first(it, 2) or b"").decode("utf-8", "replace")
+        pres_raw = first(it, 4)
+        file_name, arrangement = "", None
+        if pres_raw:
+            pres = parse(pres_raw)
+            ref = first(pres, 1)
+            if ref:
+                r = parse(ref)
+                where = first(r, 4)
+                rel = (first(parse(where), 2) or b"").decode("utf-8", "replace") if where else ""
+                file_name = rel.rsplit("/", 1)[-1] or urllib.parse.unquote((first(r, 1) or b"").decode().rsplit("/", 1)[-1])
+            arr = first(pres, 2)
+            if arr:
+                arrangement = (first(parse(arr), 1) or b"").decode() or None
+        out.append(Item(name, file_name, files.get(file_name, b""), arrangement))
+    return out
 
 
 def _new_uuid() -> str:

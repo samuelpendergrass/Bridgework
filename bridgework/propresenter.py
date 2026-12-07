@@ -62,9 +62,20 @@ class Presentation:
 
         Index 0 is the slide that MIDI velocity 1 triggers, index 1 velocity 2, and so on.
         """
+        return self._slides_of(self.arrangement(arrangement))
+
+    def slides_by_uuid(self, uuid: Optional[str] = None) -> List[Slide]:
+        """Like `slides`, for the arrangement with this id (a playlist item names its arrangement by id).
+        An id this presentation doesn't have gives the selected arrangement, as ProPresenter does."""
+        for a in self.arrangements:
+            if uuid and a.uuid == uuid:
+                return self._slides_of(a)
+        return self.slides()
+
+    def _slides_of(self, arrangement: Arrangement) -> List[Slide]:
         groups = {g.uuid: g for g in self.groups}
         out: List[Slide] = []
-        for gu in self.arrangement(arrangement).group_uuids:
+        for gu in arrangement.group_uuids:
             g = groups[gu]
             for cu in g.cue_uuids:
                 out.append(Slide(group=g.name, text=self.cue_text.get(cu, "")))

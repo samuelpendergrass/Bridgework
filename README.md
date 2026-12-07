@@ -74,6 +74,21 @@ same order as the cues (blanks in the middle included), and renumber the cues
 only part of a section, a small "(part)" group is added. The original
 arrangements and slides are left as they are.
 
+Name a whole service's cue track for AbleSet from the service's ProPresenter
+playlist. The track has note 18 (playlist item) and note 19 (slide) cues; each
+song's slides and arrangement come from the playlist, so nothing has to be
+matched by hand:
+
+```
+python3 -m bridgework lyrics-regions "Service.als" "Service.proplaylist"
+```
+
+It writes `Service + AbleSet lyrics.als` beside the set (the original is
+untouched): one clip per cue, a slide's clip named with its words, the track
+flagged `+LYRICS`, and every note kept so ProPresenter still follows. Anything
+that doesn't line up (a slide number past the end of a song, a playlist item with
+no cue) is listed. Add `--dry-run` to only check.
+
 Import a song straight from a MultiTracks download. The download stays as it
 is; the new set goes in a `Bridgework` folder inside the song folder:
 
