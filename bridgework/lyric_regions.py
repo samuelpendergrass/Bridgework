@@ -85,7 +85,8 @@ def _clips(track_xml: str):
 def read_cues(track_xml: str) -> Tuple[List[Cue], float]:
     """Every enabled note 18 and 19 on the track, placed in the set's beats, and where the last clip ends.
     Note times are clip-relative in Live, so each is placed by its clip (clip start + note time - loop
-    start), as `setaudio.cue_tracks` does; muted notes and disabled clips don't count."""
+    start), as `setaudio.cue_tracks` does; muted notes, disabled clips and notes outside the part of a clip that plays (between its start
+    and end markers; Live's Split keeps every note in both halves) don't count."""
     cues: List[Cue] = []
     extent = 0.0
     for m, end in _clips(track_xml):
@@ -95,6 +96,8 @@ def read_cues(track_xml: str) -> Tuple[List[Cue], float]:
             continue
         at = float(m.group(1))
         loop = float(re.search(r'<LoopStart Value="([^"]*)"', clip).group(1))
+        found = re.search(r'<LoopEnd Value="([^"]*)"', clip)
+        loop_end = float(found.group(1)) if found else float("inf")
         stop = float(re.search(r'<CurrentEnd Value="([^"]*)"', clip).group(1))
         for kt in re.finditer(r'<KeyTrack Id="\d+">(.*?)</KeyTrack>', clip, re.S):
             key = int(float(re.search(r'<MidiKey Value="([^"]*)"', kt.group(1)).group(1)))
@@ -104,7 +107,10 @@ def read_cues(track_xml: str) -> Tuple[List[Cue], float]:
                 a = dict(_ATTR.findall(n.group(1)))
                 if a.get("IsEnabled", "true") == "false":
                     continue
-                t = at + float(a.get("Time", 0)) - loop
+                nt = float(a.get("Time", 0))
+                if nt < loop - 1e-6 or nt >= loop_end - 1e-6:
+                    continue                      # outside the part of the clip that plays (a split clip keeps every note)
+                t = at + nt - loop
                 if t < stop + 1e-6:
                     cues.append(Cue(round(t, 6), key, a.get("Velocity", "0")))
     # at one beat a song's start comes before its first slide
