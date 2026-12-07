@@ -35,7 +35,8 @@ SYSTEM_PROMPT = (
     "in Spanish-language churches (Dios, Señor, Espíritu Santo, gracia). Keep the line's meaning and "
     "its length close to the English so it can be read at a glance. The line may be a fragment of "
     "a sentence; translate it as it is without completing it. Reply with ONLY the Spanish line: no "
-    "notes, no quotation marks, no English."
+    "notes, no quotation marks, no English. Keep the capital letters the English has: start the line "
+    "with a capital if the English does, and capitalize names such as Dios, Señor and Jesús."
 )
 
 _CLIP = re.compile(r'<MidiClip Id="\d+" Time="[^"]*">')
@@ -53,14 +54,14 @@ Translator = Callable[[str, Sequence[Tuple[str, str]]], str]    # (English line,
 
 
 # ----------------------------------------------------------------------- reading
-def regions(track_xml: str) -> List[Region]:
+def regions(track_xml: str, keep_blank: bool = False) -> List[Region]:
     """The named clips of a lyrics track, in time order. Clips with no name (a song's start, a blank slide) are
-    silence in AbleSet, so they get no Spanish clip either."""
+    silence in AbleSet; `keep_blank` returns them too, with empty text, so the Spanish track can keep them."""
     out: List[Region] = []
     for m in _CLIP.finditer(track_xml):
         clip = track_xml[m.start():track_xml.index("</MidiClip>", m.start())]
         name = unescape(re.search(r'<Name Value="([^"]*)"', clip).group(1), {"&quot;": '"', "&apos;": "'", "&#x0A;": "\n"})
-        if not name.strip():
+        if not name.strip() and not keep_blank:
             continue
         start = float(re.search(r'<CurrentStart Value="([^"]*)"', clip).group(1))
         end = float(re.search(r'<CurrentEnd Value="([^"]*)"', clip).group(1))
@@ -174,11 +175,32 @@ def translate_lines(lines: Sequence[str], translate: Translator, known: Optional
         if line in out:
             context.append((line, out[line]))
         else:
-            es = translate(line, context[-3:]).strip()
+            es = restore_case(line, translate(line, context[-3:]).strip())
             if es:
                 out[line] = es
                 context.append((line, es))
     return out
+
+
+_SACRED = ("Dios", "Señor", "Jesús", "Jesucristo", "Cristo", "Espíritu", "Padre", "Rey", "Salvador", "Mesías",
+           "Emanuel", "Redentor", "Creador", "Cordero", "Todopoderoso")
+
+
+def restore_case(en: str, es: str) -> str:
+    """The model tends to hand back lower case. Start the Spanish with a capital when the English starts with one
+    (also after a ` \\ ` break), keep capitals the English gives a name, and capitalize God's names."""
+    def first(t: str, like: str) -> str:
+        for i, ch in enumerate(t):
+            if ch.isalpha():
+                return t[:i] + (ch.upper() if like[:1].isupper() else ch) + t[i + 1:]
+        return t
+    pairs = zip(parts(en), parts(es)) if len(parts(en)) == len(parts(es)) else [(en, es)]
+    es = BREAK.join(first(b, a) for a, b in pairs)
+    caps = {w.lower() for w in re.findall(r"(?<=\s)[A-Z][\w']+", en)} - {"i"}
+    def fix(m):
+        w = m.group(0)
+        return w[0].upper() + w[1:] if w.lower() in caps or w.lower() in {x.lower() for x in _SACRED} else w
+    return re.sub(r"[^\W\d_][\w']*", fix, es)
 
 
 # ---------------------------------------------------------------------- worksheet
@@ -199,6 +221,8 @@ def read_worksheet(path: Path) -> Dict[str, str]:
 # ----------------------------------------------------------------------- the track
 def spanish_text(r: Region, spanish: Dict[str, str]) -> Optional[str]:
     """The clip's Spanish, or None when any of its lines has none (that region then shows English)."""
+    if not r.text.strip():
+        return ""                                                # a blank region stays blank
     es = [spanish.get(p, "").strip() for p in parts(r.text)]
     return BREAK.join(es) if all(es) else None
 
@@ -248,7 +272,8 @@ def convert(set_path: Path, out: Optional[Path] = None, track: Optional[str] = N
     with, only write the worksheet to fill in."""
     xml = als.read_als(set_path)
     english = find_english_track(xml, track)
-    rs = regions(english.body(xml))
+    every = regions(english.body(xml), keep_blank=True)
+    rs = [r for r in every if r.text.strip()]
     known = read_worksheet(worksheet_in) if worksheet_in else {}
     spanish = translate_lines(unique_lines(rs), translate, known, progress) if translate else \
         {k: v for k, v in known.items() if v and v.strip()}
@@ -258,7 +283,7 @@ def convert(set_path: Path, out: Optional[Path] = None, track: Optional[str] = N
         shared.write_json(res.worksheet, worksheet(english.name, rs, spanish), ensure_ascii=False)
         if not (translate or worksheet_in):
             return res                                           # only the worksheet to fill in was asked for
-    res.xml, res.missing, res.clips = build_track(xml, english, rs, spanish, name)
+    res.xml, res.missing, res.clips = build_track(xml, english, every, spanish, name)
     if write:
         res.out = Path(out) if out else Path(set_path).with_name(Path(set_path).stem + " + Spanish lyrics.als")
         als.write_als(res.out, res.xml)
