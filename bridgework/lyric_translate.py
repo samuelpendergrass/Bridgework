@@ -121,6 +121,12 @@ def parse_glossary(text: str) -> List[Tuple[str, str]]:
     return rules
 
 
+def has_foreign_script(text: str) -> bool:
+    """True when the text has letters beyond Latin ones (Chinese, Cyrillic, Arabic ...). The small Qwen model now
+    and then slips into Chinese in the middle of a Spanish line."""
+    return any(ch.isalpha() and ord(ch) > 0x24F for ch in text)
+
+
 def clean_output(text: str) -> str:
     """What a chatty model adds around its translation: a label, quotation marks, a note on a second line."""
     t = text.strip().splitlines()[0].strip() if text.strip() else ""
@@ -147,8 +153,11 @@ class MlxTranslator:
                                "(or use --export and --worksheet)") from e
         self.mdl, self.tok = load(self.model)
 
-    def messages(self, text: str, context: Sequence[Tuple[str, str]]) -> List[dict]:
+    def messages(self, text: str, context: Sequence[Tuple[str, str]], strict: bool = False) -> List[dict]:
         system = SYSTEM_PROMPT
+        if strict:
+            system += ("\nWrite ONLY in Spanish, using only the Latin alphabet. Never use Chinese characters or "
+                       "any other language or script, not even one word.")
         if self.rules:
             system += "\nAlways use these translations:\n" + "\n".join(f"- {a} = {b}" for a, b in self.rules)
         msgs = [{"role": "system", "content": system}]
@@ -160,9 +169,16 @@ class MlxTranslator:
     def __call__(self, text: str, context: Sequence[Tuple[str, str]] = ()) -> str:
         self.load()
         from mlx_lm import generate
-        prompt = self.tok.apply_chat_template(self.messages(text, context), add_generation_prompt=True, tokenize=False)
-        out = generate(self.mdl, self.tok, prompt=prompt, max_tokens=max(48, int(len(text.split()) * 4)), verbose=False)
-        return clean_output(out)
+        for attempt in range(3):                          # a line with Chinese in it is asked for again, firmly
+            msgs = self.messages(text, context, strict=attempt > 0)
+            if attempt == 2:
+                msgs[-1] = {"role": "user", "content": f"{text}\n(Spanish only, Latin letters only.)"}
+            prompt = self.tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=False)
+            out = clean_output(generate(self.mdl, self.tok, prompt=prompt,
+                                        max_tokens=max(48, int(len(text.split()) * 4)), verbose=False))
+            if not has_foreign_script(out):
+                return out
+        return ""                                         # still not Spanish: no clip, and it is reported
 
 
 def translate_lines(lines: Sequence[str], translate: Translator, known: Optional[Dict[str, str]] = None,
