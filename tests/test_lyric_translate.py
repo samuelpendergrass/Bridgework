@@ -172,3 +172,25 @@ def test_table_to_have_checked(song):
     assert rows[0] == ["English", "Spanish", "Times used", "First at beat"]
     assert rows[1] == ["alpha bravo", "ES alpha bravo", "2", "8"] and rows[3][:2] == ["echo", "ES echo"]
     assert len(rows) == 5
+
+
+def test_chinese_in_the_output_is_caught(monkeypatch):
+    assert lt.has_foreign_script("Pasaron los años y los季节变化") and not lt.has_foreign_script("¿Qué años, señor? Ñandú")
+    assert "Never use Chinese" in lt.MlxTranslator().messages("x", [], strict=True)[0]["content"]
+    assert "Never use Chinese" not in lt.MlxTranslator().messages("x", [])[0]["content"]
+    replies = iter(["Pasaron los años y los季节变化", "Pasaron los años y las estaciones cambiaron"])
+
+    class Tok:
+        def apply_chat_template(self, msgs, **kw):
+            return msgs[-1]["content"]
+
+    import sys, types
+    mod = types.ModuleType("mlx_lm")
+    mod.generate = lambda *a, **k: next(replies)
+    monkeypatch.setitem(sys.modules, "mlx_lm", mod)
+    m = lt.MlxTranslator()
+    m.mdl, m.tok = object(), Tok()
+    assert m("Years went by and seasons changed") == "Pasaron los años y las estaciones cambiaron"
+    replies = iter(["季节", "季节", "季节"])
+    mod.generate = lambda *a, **k: next(replies)
+    assert m("Years went by") == ""                                                   # never Spanish: left out, not mixed in
