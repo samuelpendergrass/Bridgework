@@ -396,6 +396,10 @@ details summary{cursor:pointer}
 .trows th,.trows td{text-align:left;padding:5px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .trows th{position:sticky;top:0;background:var(--panel2);color:var(--dim);font-weight:600}
 .trows tr.other{color:var(--faint)}
+.trows.tall{max-height:56vh}
+.tes{width:100%;min-width:200px;padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg)}
+.tgloss{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);resize:vertical}
+.tstate{white-space:nowrap}.tstate.ok{border-color:#2F5A3A;background:#1E3324;color:#9BE3A8}.tstate.todo{border-color:#5C4518;color:#F5D59E}
 </style></head>
 <body>
 <header class="top">
@@ -558,10 +562,12 @@ const arrLabel=(song,name)=>song+" ["+(isWhole(name)?WHOLE:name)+"]";
 // Small jobs on files picked by hand. AbleSet lyrics: name a set's ProPresenter cues with the slides' words.
 const TOOLS=[
  {id:"song",scope:"one",name:"Write song lyrics",about:"Write AbleSet lyric regions from an imported ProPresenter song."},
- {id:"set",scope:"set",name:"Write set lyrics",about:"Write AbleSet lyric regions from an imported ProPresenter playlist."}];
+ {id:"set",scope:"set",name:"Write set lyrics",about:"Write AbleSet lyric regions from an imported ProPresenter playlist."},
+ {id:"pro",name:"Write ProPresenter file",about:"Build a ProPresenter song or playlist from a set's AbleSet lyric regions."},
+ {id:"spanish",name:"Write Spanish lyrics",about:"Translate a set's AbleSet lyric regions, proof them and add a Spanish track."}];
 const TL={id:"",set:"",source:"",S:null,Src:null,scope:"one",lines:"auto",tracks:{},item:null,song:null,from:"",to:"",P:null,err:"",busy:"",wrote:"",seq:0,shown:0};
 // each tool starts empty; coming back to the one you were on keeps what you had
-function toolOpen(id){const t=TOOLS.find(x=>x.id===id);if(!t||TL.id===id){TL.at=t?id:"";return}
+function toolOpen(id){const t=TOOLS.find(x=>x.id===id);if(!t||!t.scope||TL.id===id){TL.at=t?id:"";return}
  Object.assign(TL,{id,at:id,scope:t.scope,set:"",source:"",S:null,Src:null,lines:"auto",tracks:{},item:null,song:null,from:"",to:"",busy:"",sent:null,seq:TL.seq+1});toolReset()}
 function toolReset(){TL.P=null;TL.wrote="";TL.err=""}
 async function toolFile(which,path){const set=which==="set";TL[which]=path;TL[set?"S":"Src"]=null;toolReset();const n=++TL.seq;
@@ -609,9 +615,121 @@ async function toolWrite(){if(!TL.sent||TL.busy)return;
  const n=++TL.seq;TL.busy="Writing the new copy…";TL.err="";render();
  try{const d=await api("/api/tools/lyrics/write",TL.sent);if(n!==TL.seq)return;TL.P=d;TL.P.exists=true;TL.wrote=d.wrote}catch(e){if(n!==TL.seq)return;TL.err=e.message}
  TL.busy="";render()}
+function toolHead(tool,more){return h("div",{},h("button",{class:"btn small",style:"margin-bottom:10px",onclick:()=>go("tools")},"← All tools"),
+ h("h1",{text:tool.name}),h("div",{class:"dim",text:tool.about+" "+more}))}
+function toolPath(id,label,value,hint,load,pick){return h("div",{class:"tstep"},h("div",{class:"label",text:label}),h("div",{class:"tfile"},
+ h("button",{class:"btn",onclick:pick},"Choose…"),h("input",{id,class:"mono",value,placeholder:hint,"aria-label":label+" file path",spellcheck:"false",
+  onchange:e=>{delete e.target.dataset.typed;load(e.target.value)}})))}
+async function pickPath(kind,then){try{const d=await api("/api/tools/pick",{kind});
+  if(d.unsupported)toast("Paste the file's path into the box.");else if(d.path)then(d.path)}catch(e){toast(e.message,true)}}
+const toolChip=(label,on,pick,title)=>h("button",{class:"btn small","aria-pressed":on?"true":"false",title:title||null,onclick:pick},label);
+const toolBusy=t=>h("div",{class:"busyrow",role:"status"},h("span",{class:"spinr"}),h("span",{text:t}));
+const toolsHere=()=>view==="tools";
+
+// ---- write ProPresenter file: only the regions' words and order count; every cue is numbered again
+const PF={path:"",P:null,track:"",one:false,names:[],busy:"",err:"",wrote:null,seq:0};
+async function proLoad(path,keep){const n=++PF.seq;if(!keep)Object.assign(PF,{track:"",one:false,names:[]});
+ Object.assign(PF,{path,err:"",wrote:null,busy:path.trim()?"Reading the set…":""});if(!keep)PF.P=null;render();if(!path.trim())return;
+ try{const d=await api("/api/tools/pro/preview",{path,track:PF.track,one_song:PF.one,names:PF.names});if(n!==PF.seq)return;
+  PF.P=d;PF.path=d.path;PF.track=d.track}catch(e){if(n!==PF.seq)return;PF.err=e.message;PF.P=null}
+ PF.busy="";if(toolsHere())render()}
+async function proWrite(){const P=PF.P;if(!P||PF.busy)return;
+ if(P.exists.length&&!confirm("Already there. Replace?\n\n"+P.exists.join("\n")))return;
+ const n=++PF.seq;PF.busy="Writing…";PF.err="";render();
+ try{const d=await api("/api/tools/pro/write",{path:PF.path,track:PF.track,one_song:PF.one,names:PF.names});if(n!==PF.seq)return;
+  PF.P=d;PF.wrote=d.wrote}catch(e){if(n!==PF.seq)return;PF.err=e.message}
+ PF.busy="";if(toolsHere())render()}
+function proView(tool){const P=PF.P,step=(l,...k)=>h("div",{class:"tstep"},h("div",{class:"label",text:l}),...k);
+ const form=[toolPath("tool-proset","Live set",PF.path,"…or paste the .als file's path",v=>proLoad(v),()=>pickPath("set",v=>proLoad(v)))];
+ if(P){if(P.tracks.length>1)form.push(step("Take the words from",h("div",{class:"tchips"},P.tracks.map(t=>toolChip(t.name+" · "+t.regions+" regions",P.track===t.name,()=>{PF.track=t.name;PF.names=[];proLoad(PF.path,true)})))));
+  if(P.playlist||PF.one)form.push(step("Build",h("div",{class:"tchips"},toolChip("Playlist, one song each",!PF.one,()=>{PF.one=false;PF.names=[];proLoad(PF.path,true)}),
+    toolChip("One song",PF.one,()=>{PF.one=true;PF.names=[];proLoad(PF.path,true)}))))}
+ const out=[];
+ if(PF.err)out.push(h("p",{class:"red",role:"alert",text:PF.err}));
+ if(PF.busy)out.push(toolBusy(PF.busy));
+ if(P){if(P.blocked)out.push(h("p",{class:"red",role:"alert",text:P.blocked}));
+  if(P.problems.length)out.push(h("ul",{class:"twarn"},P.problems.map(p=>h("li",{text:p}))));
+  P.songs.forEach((s,i)=>out.push(h("div",{class:"card"},h("div",{class:"cardhead"},
+    h("input",{id:"tool-name"+i,class:"search",style:"width:260px",value:s.name,"aria-label":"Name of song "+(i+1),
+     onchange:e=>{delete e.target.dataset.typed;PF.names=P.songs.map((x,k)=>k===i?e.target.value:x.name);proLoad(PF.path,true)}}),
+    h("span",{class:"dim",text:s.slides.length+(s.slides.length===1?" slide":" slides")+(s.two_line?" · 2 lines":"")})),
+   h("div",{class:"cardbody"},h("div",{class:"trows",tabindex:"0"},h("table",{},h("thead",{},h("tr",{},h("th",{text:"Slide"}),h("th",{text:"Words"}))),
+     h("tbody",{},s.slides.map((t,n)=>h("tr",{},h("td",{text:String(n+1)}),h("td",{text:t||"(blank)",class:t?"":"faint"}))))))))));
+  out.push(h("div",{class:"titlebar"},h("button",{class:"btn primary",disabled:!!PF.busy||!!P.blocked,onclick:proWrite},P.playlist?"Write playlist and new set":"Write song and new set"),
+    h("div",{class:PF.wrote?"green":"dim",role:"status",style:"word-break:break-all"},(PF.wrote||P.outs).map(o=>h("div",{text:(PF.wrote?"Wrote ":"")+o})))))}
+ return h("div",{class:"center"},h("div",{class:"tool"},toolHead(tool,"Only the words and their order are used, and every cue is numbered again in a new copy of the set."),
+  h("div",{class:"card"},h("div",{class:"cardbody"},form)),out))}
+
+// ---- Spanish lyrics: translate, proof side by side, write the track. Edits are saved as you go.
+const SP={path:"",D:null,busy:"",err:"",note:"",glossary:recall("tb.app.glossary",""),only:false,job:null,seq:0,saveT:null,dirty:false};
+const spBody=()=>({path:SP.D.path,track:SP.D.track,lines:SP.D.lines});
+async function spSave(){clearTimeout(SP.saveT);if(!SP.D||!SP.dirty)return;SP.dirty=false;
+ try{await api("/api/tools/spanish/save",spBody())}catch(e){SP.dirty=true;toast("Not saved: "+e.message,true)}}
+function spLater(){SP.dirty=true;clearTimeout(SP.saveT);SP.saveT=setTimeout(spSave,700)}
+window.addEventListener("pagehide",()=>{if(SP.dirty&&SP.D)navigator.sendBeacon&&navigator.sendBeacon("/api/tools/spanish/save",new Blob([JSON.stringify(spBody())],{type:"application/json"}))});
+async function spLoad(path){if(SP.job){toast("Wait for the translation to finish.");render();return}
+ await spSave();const n=++SP.seq;Object.assign(SP,{path,D:null,err:"",note:"",busy:path.trim()?"Reading the set…":""});render();if(!path.trim())return;
+ try{const d=await api("/api/tools/spanish/read",{path});if(n!==SP.seq)return;SP.D=d;SP.path=d.path}catch(e){if(n!==SP.seq)return;SP.err=e.message}
+ SP.busy="";if(toolsHere())render()}
+async function spTranslate(){const D=SP.D;if(!D||SP.job)return;
+ const known={};D.lines.forEach(l=>{if(l.es)known[l.en]=l.es});
+ try{await api("/api/tools/spanish/translate",{path:D.path,lines:D.lines.map(l=>l.en),known,glossary:SP.glossary})}catch(e){SP.err=e.message;render();return}
+ SP.job={done:0,total:D.lines.length,D};SP.err="";render();spPoll()}
+async function spPoll(){const job=SP.job;if(!job)return;let d;
+ try{d=await api("/api/tools/spanish/progress",{})}catch(e){setTimeout(spPoll,2000);return}
+ job.done=d.done;job.total=d.total;
+ job.D.lines.forEach(l=>{const es=d.spanish[l.en];if(es&&!l.es){l.es=es;l.state="machine";SP.dirty=true}});
+ if(d.running)setTimeout(spPoll,1000);else{SP.job=null;SP.err=d.error||"";await spSave()}
+ if(toolsHere()&&TL.at==="spanish"&&!(document.activeElement&&document.activeElement.classList.contains("tes")))render()}
+async function spAct(what){const D=SP.D;if(!D||SP.busy)return;
+ if(what==="write"&&D.exists&&!confirm("A copy with this name is already there. Replace it?\n\n"+D.out))return;
+ SP.busy=what==="write"?"Writing the Spanish track…":"Writing the table…";SP.err="";render();
+ try{const r=await api("/api/tools/spanish/"+what,spBody());SP.dirty=false;
+  if(what==="write"){D.exists=true;SP.note="Wrote "+r.wrote+" ("+r.clips+" Spanish clips"+(r.missing?"; "+r.missing+" regions have no Spanish and stay English":"")+")"}
+  else SP.note="Wrote "+r.wrote}catch(e){SP.err=e.message}
+ SP.busy="";if(toolsHere())render()}
+async function spImport(){const load=async table=>{try{const r=await api("/api/tools/spanish/import",{table});let n=0;
+   SP.D.lines.forEach(l=>{const es=r.spanish[l.en];if(es&&es!==l.es){l.es=es;l.state="checked";n++}});if(n){SP.dirty=true;await spSave()}
+   SP.note=n+" line"+(n===1?"":"s")+" updated from the table";render()}catch(e){toast(e.message,true)}};
+ try{const d=await api("/api/tools/pick",{kind:"table"});if(d.path)load(d.path);else if(d.unsupported){const p=prompt("Path of the checked .csv");if(p)load(p)}}catch(e){toast(e.message,true)}}
+function spCounts(){const L=SP.D.lines,has=L.filter(l=>l.es),c=has.filter(l=>l.state==="checked").length;
+ return L.length+" lines · "+c+" checked · "+(has.length-c)+" to check · "+(L.length-has.length)+" missing"}
+function spRow(l,i){const state=h("button",{class:"btn small"}),show=()=>{const ok=l.state==="checked";
+   state.textContent=!l.es?"Missing":ok?"✓ Checked":"Mark checked";state.disabled=!l.es;state.setAttribute("aria-pressed",ok?"true":"false");state.className="btn small tstate"+(ok?" ok":l.es?" todo":"")};
+ const recount=()=>{const c=document.getElementById("tool-spcount");if(c)c.textContent=spCounts()};
+ state.addEventListener("click",()=>{l.state=l.state==="checked"?"machine":"checked";show();recount();spLater()});show();
+ return h("tr",{},h("td",{},l.en,l.times>1?h("span",{class:"faint",text:" ×"+l.times}):""),
+  h("td",{},h("input",{class:"tes",lang:"es",value:l.es,"aria-label":"Spanish for line "+(i+1),
+   oninput:e=>{l.es=e.target.value;l.state=l.es.trim()?"checked":"";show();recount();spLater()}})),h("td",{},state))}
+function spView(tool){const D=SP.D;
+ const form=[toolPath("tool-spset","Live set",SP.path,"…or paste the .als file's path",spLoad,()=>pickPath("set",spLoad))];
+ if(D)form.push(h("div",{class:"tstep"},h("div",{class:"label",text:"Glossary (optional)"}),
+   h("textarea",{id:"tool-glossary",class:"tgloss mono",rows:"2",placeholder:"One per line:  grace => gracia",value:SP.glossary,
+    oninput:e=>{SP.glossary=e.target.value;localStorage.setItem("tb.app.glossary",JSON.stringify(SP.glossary))}})),
+  h("div",{class:"titlebar"},h("button",{class:"btn blue",disabled:!D.model||!!SP.job||D.lines.every(l=>l.es),onclick:spTranslate},"Translate missing lines"),
+   h("button",{class:"btn",disabled:!!SP.job,onclick:()=>spAct("table")},"Export table"),h("button",{class:"btn",disabled:!!SP.job,onclick:spImport},"Import checked table")),
+  D.model?h("div",{class:"note",text:"Translated on this Mac. It's a machine translation of song words, so check every line. If a song has a published Spanish version, use that instead."}):
+   h("div",{class:"note amber",text:"The translation model isn't available to this copy of Bridgework (it needs mlx-lm on an Apple silicon Mac, run from the source folder). You can still type or paste Spanish, or import a table."}));
+ const out=[];
+ if(SP.err)out.push(h("p",{class:"red",role:"alert",text:SP.err}));
+ if(SP.busy)out.push(toolBusy(SP.busy));
+ if(SP.job)out.push(toolBusy("Translating "+SP.job.done+" of "+SP.job.total+"… (the first run loads the model, and may download it)"));
+ if(D){const shown=D.lines.map((l,i)=>[l,i]).filter(([l])=>!SP.only||l.state!=="checked");
+  out.push(h("div",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:D.track}),h("span",{class:"dim",id:"tool-spcount",text:spCounts()}),h("div",{class:"grow"}),
+     toolChip("Only unchecked",SP.only,()=>{SP.only=!SP.only;render()})),
+   h("div",{class:"cardbody"},h("div",{class:"trows tall",tabindex:"0"},h("table",{},h("thead",{},h("tr",{},h("th",{text:"English"}),h("th",{text:"Spanish"}),h("th",{text:""}))),
+     h("tbody",{},shown.map(([l,i])=>spRow(l,i))))))));
+  out.push(h("div",{class:"titlebar"},h("button",{class:"btn primary",disabled:!!SP.busy||!!SP.job,onclick:()=>spAct("write")},"Write Spanish track"),
+   h("div",{class:SP.note?"green":"dim",role:"status",style:"word-break:break-all",text:SP.note||D.out})),
+   h("div",{class:"note",text:"Your lines are saved as you go in "+D.saved}))}
+ return h("div",{class:"center"},h("div",{class:"tool"},toolHead(tool,"You get a new copy beside the set; the original isn't changed."),
+  h("div",{class:"card"},h("div",{class:"cardbody"},form)),out))}
+
 function toolsView(){const S=TL.S,Src=TL.Src,tool=TOOLS.find(t=>t.id===TL.at);
  if(!tool)return h("div",{class:"center"},h("div",{class:"tool"},h("h1",{text:"Tools"}),
   h("div",{class:"tpicks"},TOOLS.map(t=>h("button",{class:"tpick",onclick:()=>go("tools",t.id)},h("h3",{text:t.name}),h("span",{class:"dim",text:t.about}))))));
+ if(tool.id==="pro")return proView(tool);
+ if(tool.id==="spanish")return spView(tool);
  const chip=(label,on,pick,title)=>h("button",{class:"btn small","aria-pressed":on?"true":"false",title:title||null,onclick:pick},label);
  const step=(label,...k)=>h("div",{class:"tstep"},h("div",{class:"label",text:label}),...k);
  const seg=(opts,cur,pick)=>h("div",{class:"seg"},opts.map(([v,l])=>h("button",{class:cur===v?"on":"","aria-pressed":cur===v?"true":"false",onclick:()=>pick(v)},l)));
