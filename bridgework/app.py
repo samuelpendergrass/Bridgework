@@ -45,6 +45,8 @@ from . import song_import as si
 from . import song_lyrics
 from . import rehearsal
 from . import spanish_engine
+from . import set_rehearsal
+from . import custom_tracks
 from . import library as libids
 
 AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
@@ -1661,6 +1663,89 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
             "file": out.name, "folder": folder.relative_to(root / "Services").as_posix(), "log": log.getvalue()}
 
 
+def rehearsal_follow(lib: Path, before, after, gap: float, gaps: dict, key_change) -> Optional[float]:
+    """Seconds from the start of one song's mix to the start of the next one's, by the Live set's own layout
+    (the time between songs, overlaps, room for a key-change pad), or None when playback pauses between them."""
+    from .cli import find_song_folder
+    layout = service.lay_out([before, after], lambda title: find_song_folder(lib, title), None, gap, gaps,
+                             key_change=key_change)
+    first, second = layout.songs
+    if layout.segments[0].stop is not None:
+        return None
+    return (second.start - first.start) * 60.0 / first.song.bpm          # the mixes play at the song's tempo
+
+
+def rehearsal_set(root: Path, st: str, plan: str, gap: Optional[float] = None) -> dict:
+    """What a whole-set rehearsal export mixes: the service's songs in order (the countdown, the call to
+    worship and every other item aside), each with its arrangement, key and mix for this service, and the
+    parts Planning Center has people scheduled for."""
+    from .cli import find_song_folder
+    st_name, p, raw, _now, state, folder, _saved = plan_context(root, st, plan)
+    raw = apply_types(drop_left_out(attach_items(raw, state), state), state)
+    items, gaps = apply_state(raw, state)
+    lib = root / "Library"
+    resolve_items(lib, raw, items, state)
+    use_library_arrangements(lib, raw, items, state)
+    songs, notes, found = [], [], set()
+    gap = float(gap if gap is not None else shared_setting(root, "gap", service.GAP_BARS))
+    try:
+        key_change = service.key_change_rule(production_plan(root, state), items)
+    except Exception as e:                                  # no template yet: the pads' extra room is skipped
+        log.info("No key-change rule for the rehearsal timing: %s", e)
+        key_change = None
+    before = None                                           # (place in the plan, item) of the last song taken
+    for i, it in enumerate(items):
+        if it.kind != "song" or set_rehearsal.LEFT_OUT.search(it.title or ""):
+            continue
+        try:
+            f = it.folder or find_song_folder(lib, it.title)
+            song = si.read_multitracks(f)
+        except (LookupError, OSError, ValueError) as e:
+            notes.append(f"{it.title} is left out: {e}")
+            continue
+        if song.set_path:
+            notes.append(f"{it.title} is left out: it plays a Live set's own clips, which can't be mixed yet.")
+            continue
+        cur = si.load_settings(f)
+        parts = {rehearsal.stem_part(s.name, cur.get("rehearsal")) for s in song.stems
+                 if not re.search(r"click|guide", s.name, re.I)}
+        parts |= {rehearsal.custom_part(t) for t in custom_tracks.load(f)["tracks"]}
+        found |= parts - {""}
+        steps = service.transpose_steps(song.key, it.key) if song.key and it.key else 0
+        if it.bpm and abs(it.bpm - song.bpm) > 0.05:
+            notes.append(f"{it.title} plays at {it.bpm:g} BPM in this service. The mix is at the song's {song.bpm:g}.")
+        follow = None                                       # None: a short silence first
+        if before and before[0] == i - 1 and not it.stop_before:
+            try:
+                follow = rehearsal_follow(lib, before[1], it, gap, gaps, key_change)
+            except Exception as e:
+                notes.append(f"Couldn't work out the timing into {it.title}, so there's a short silence before it: {e}")
+        before = (i, it)
+        songs.append({"follow": follow, "id": rel_id(lib.resolve(), f.resolve()), "title": it.title, "sequence": it.sequence or None,
+                      "arrangement": it.arrangement if it.sequence else "", "key": it.key or song.key,
+                      "steps": steps, "mix": it.mix})
+    ordered = [x for x in rehearsal.PARTS if x in found]
+    positions: list = []
+    if not (state.get("plan") or {}).get("local"):
+        try:                                               # read only
+            for rec, _inc in pc.Client().all(f"/service_types/{int(st)}/plans/{int(plan)}/team_members"):
+                a = rec.get("attributes") or {}
+                if a.get("status") != "D" and a.get("team_position_name"):       # not the ones who declined
+                    positions.append(str(a["team_position_name"]))
+        except Exception as e:                             # not signed in, offline: every part stays on
+            log.info("No team positions from Planning Center: %s", e)
+    can = rehearsal.formats()
+    return {"songs": songs, "parts": ordered, "scheduled": set_rehearsal.scheduled_parts(positions, ordered),
+            "notes": notes, "formats": can, "pitch": rehearsal.tool_status()["tools"]["rubberband"],
+            "name": folder.name, "folder": folder.relative_to(root / "Services").as_posix()}
+
+
+def rehearsal_set_start(root: Path, st: str, plan: str, fmt: str) -> dict:
+    folder = plan_context(root, st, plan)[5]
+    return {"job": set_rehearsal.start(folder, folder.name, fmt),
+            "folder": folder.relative_to(root / "Services").as_posix()}
+
+
 def clean_video_tracks(raw, what: str = "video tracks") -> list:
     """Settings' list of video tracks (or trigger enables): names (unique), outputs and default files, checked."""
     if not isinstance(raw, list):
@@ -2119,12 +2204,23 @@ def make_handler(state: dict):
 
         def _post(self, path: str):
             try:
+                if path == "/api/service/rehearsal/add":    # one song's stretch of one file, as a WAV
+                    size = int(self.headers.get("Content-Length", 0))
+                    if not 0 < size <= 1 << 29:
+                        raise ValueError("That mix is empty or too big.")
+                    q = self._query()
+                    set_rehearsal.add(q.get("job", ""), q.get("part", ""), q.get("kind", ""), self.rfile.read(size),
+                                      float(q["follow"]) if q.get("follow") else None)
+                    return self._send(200, {"added": True})
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 if path == "/api/tools/pro/write":          # needs the ProPresenter styles in Config/Template
-                    return self._send(200, tools.pro_write(body, root(),
-                                                           load_config().get("propresenter_library") or ""))
+                    return self._send(200, tools.remember(tools.pro_write(body, root(),
+                                                                          load_config().get("propresenter_library") or "")))
+                if path == "/api/tools/reveal":             # Show in Finder, for a file a tool wrote
+                    target = tools.written(str(body.get("path") or ""))
+                    return self._send(200, {"message": "" if open_on_mac("-R", str(target)) else str(target)})
                 if path in tools.POSTS:                     # Tools: files picked by hand
-                    return self._send(200, tools.POSTS[path](body))
+                    return self._send(200, tools.remember(tools.POSTS[path](body)))
                 if path == "/api/library/lock":
                     f = song_folder(body["folder"])
                     check_not_editing([f])
@@ -2248,8 +2344,26 @@ def make_handler(state: dict):
                     if not open_on_mac(str(b)):
                         return self._send(200, {"message": f"Open {b} in Live (opening apps only works on a Mac)."})
                     return self._send(200, {"message": f"Opening {b.name} in Live…"})
+                if path == "/api/service/rehearsal/plan":
+                    return self._send(200, rehearsal_set(root(), str(body["st"]), str(body["plan"]),
+                                                          body.get("gap")))
+                if path == "/api/service/rehearsal/start":
+                    return self._send(200, rehearsal_set_start(root(), str(body["st"]), str(body["plan"]),
+                                                               str(body.get("format") or "mp3")))
+                if path == "/api/service/rehearsal/finish":
+                    got = set_rehearsal.finish(str(body.get("job") or ""))
+                    log.info("Rehearsal tracks for the set: %d files in %s", len(got["files"]), got["folder"])
+                    return self._send(200, got)
+                if path == "/api/service/rehearsal/cancel":
+                    return self._send(200, set_rehearsal.cancel(str(body.get("job") or "")))
                 if path == "/api/library/reveal":
-                    if body.get("service"):
+                    if body.get("rehearsal"):               # a service's rehearsal tracks (it needn't be saved yet)
+                        base = (root() / "Services").resolve()
+                        target = (base / str(body["rehearsal"]) / set_rehearsal.FOLDER).resolve()
+                        if base not in target.parents or not target.is_dir():
+                            raise ValueError("No rehearsal tracks there")
+                        args = [str(target)]
+                    elif body.get("service"):
                         target = _service_dir(root(), str(body["service"]))
                         args = [str(target)]
                     elif body.get("folder"):

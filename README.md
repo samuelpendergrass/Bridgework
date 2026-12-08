@@ -107,7 +107,8 @@ On the Song editor's **Stem Mix** and **Custom tracks** tabs, the **Rehearsal** 
 says whose part each track is. Drums, bass, piano, acoustic, electric and named vocal
 parts are tagged from the track's name (**Settings > Rehearsal** sets the parts and the words); click a tag to take that track out, or ▾ to
 pick another part. **Export > Rehearsal tracks…** then makes two MP3s for each part: *focus*
-(the rest turned down) and *practice* (the part left out), in
+(that part at full level) and *practice* (the part left out); everything else, Click and Guide
+included, sits 12 dB down in both (or 6 or 18), in
 `<song>/Bridgework/Rehearsal/`. Tagged tracks play even if the stem mix turns them off for the live player.
 Where an instrument has a tagged track and untagged ones (the other guitar parts), the
 export asks whether to **Mute** or **Play** the untagged ones; Mute is the default. **Key** exports in another key: Click, Guide,
@@ -119,8 +120,15 @@ with Homebrew. M4A works without either.
 Every Song editor tab has **Export**, **Save** and **Save & build** at the top right.
 **Export** makes one thing: the full band or your reference recording as an MP3 (in an
 arrangement and key), rehearsal tracks, the ProPresenter file, or the Live sets.
-**Save & build** makes the sets, the ProPresenter file and rehearsal tracks for the
-song and each arrangement, which takes a few minutes per version.
+**Save & build** makes the Live sets and the ProPresenter file. Rehearsal tracks take
+longer, so they're only made from Export. Every export summary has **Show in Finder**.
+
+In the Service editor, **Export > Rehearsal tracks for the set** makes one focus and one
+practice file per part for the whole service: its songs in order, each in the service's
+key, arrangement and mix, spaced by the Service editor's timing (overlaps included; the
+next song's Click and Guide take over), with a short silence where playback pauses or an
+item is left out. Pads, countdowns, the call to worship and other items aren't in them. Parts start on for the team positions scheduled in
+Planning Center (read only). They go in the service's `Rehearsal/` folder.
 
 **Tools > Write ProPresenter file** goes the other way, for lyrics edited or moved
 around in Live. It takes only the lyric regions' words and order (every velocity is
