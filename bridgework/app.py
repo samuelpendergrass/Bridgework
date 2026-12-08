@@ -43,6 +43,7 @@ from . import production
 from . import updater
 from . import song_import as si
 from . import song_lyrics
+from . import rehearsal
 from . import library as libids
 
 AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
@@ -1769,6 +1770,7 @@ def apply_shared(root: Path, force: bool = False) -> None:
     _APPLIED["stamp"] = stamp
     cfg = paths.read_settings(root)
     si.configure(cfg)
+    rehearsal.configure(cfg)
     notes = cfg.get("midi") if isinstance(cfg.get("midi"), dict) else {}
     for k, d in (("slide", 19), ("item", 18)):
         v = notes.get(k)
@@ -1868,6 +1870,7 @@ def settings_payload(root: Path, port: int = 8760) -> dict:
             "auxes": si.AUXES, "max_auxes": si.MAX_AUXES, "auxes_default": si.DEFAULT_AUXES,
             "rules_default": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.DEFAULT_RULES],
             "rules": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.RULES],
+            "rehearsal_parts": [dict(p) for p in rehearsal.RULES],
             "midi": dict(song_lyrics.NOTES),
             "lyric_rules": __import__("bridgework.lyric_text", fromlist=["x"]).clean_rules(paths.read_settings(root).get("lyric_rules")),
             "lyric_snap": __import__("bridgework.lyric_text", fromlist=["x"]).clean_snap(paths.read_settings(root).get("lyric_snap")),
@@ -2340,6 +2343,10 @@ def make_handler(state: dict):
                     elif "rules" in body:
                         shared_cfg["stem_rules"] = [{"pattern": p, "aux": a, "check": c}
                                                     for p, a, c in si.clean_rules(body["rules"], list(si.AUXES))]
+                    if body.get("rehearsal_reset"):
+                        shared_cfg.pop("rehearsal_parts", None)
+                    elif "rehearsal_parts" in body:
+                        shared_cfg["rehearsal_parts"] = rehearsal.clean_parts(body["rehearsal_parts"])
                     if isinstance(body.get("midi"), dict):
                         shared_cfg["midi"] = clean_midi(body["midi"])
                     if "video_tracks" in body:

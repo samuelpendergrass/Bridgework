@@ -3182,8 +3182,10 @@ function mixCell(n){if(!inMixes(n))return $("span",{class:"lbl",text:"—",title
   $("input",{class:"txt mixdb",type:"number",step:"0.5",min:"-60",max:"6",value:String(t.db||0),title:"Volume in this mix (dB; 0 = as downloaded)",
    onchange:e=>{const v=parseFloat(e.target.value);setMixTrack(n,{db:isNaN(v)?0:Math.max(-60,Math.min(6,Math.round(v*2)/2))})}}),$("span",{class:"lbl",text:"dB"}))}
 // ---- rehearsal tracks: whose part each track is, and the focus and practice mixes made from them ----
-const stemPart=s=>{const t=(S.settings.rehearsal||{})[s.name];return t==null?(s.part_auto||""):t};
-const ctPart=t=>t.rehearsal==null?(t.part_auto||""):t.rehearsal;
+// a part picked by hand wins while Settings still has it ("" = none); else the name decides
+const partNow=(saved,auto)=>saved===""||(saved!=null&&(S.parts||[]).includes(saved))?saved:(auto||"");
+const stemPart=s=>partNow((S.settings.rehearsal||{})[s.name],s.part_auto);
+const ctPart=t=>partNow(t.rehearsal,t.part_auto);
 function setStemPart(s,p){const tags=S.settings.rehearsal=S.settings.rehearsal||{};
  if(p===(s.part_auto||""))delete tags[s.name];else tags[s.name]=p;markSettings();drawStems()}
 function setCtPart(t,p){if(p===(t.part_auto||""))delete t.rehearsal;else t.rehearsal=p;ctChanged()}
@@ -3195,11 +3197,16 @@ function partCell(name,cur,auto,set){const menu=$("div",{class:"menu rpmenu"});
  const back=cur||auto;
  return $("span",{class:"rpcell"},
   $("button",{class:"rptag"+(cur?" on":""),"aria-pressed":cur?"true":"false",
-   title:cur?name+" is the "+cur+" part. Click to take it out (it still plays with the band).":back?"Not part of any rehearsal part. Click to put it back in "+back+".":"Not part of any rehearsal part. Click to pick one.",
+   title:cur?name+" is the "+cur+" part. Click to take it out.":back?"Not part of any rehearsal part. Click to put it back in "+back+".":"Not part of any rehearsal part. Click to pick one.",
    onclick:e=>{if(cur)set("");else if(back)set(back);else open(e)}},cur?"✓ "+cur:"—"),menu)}
 let rh=null;      // the export window: {arr, mix, off, kinds, click, guide, down, format, busy, msg, notes, done, plan}
 const rhArrs=()=>[{name:null,label:arrLabel({default:true})},...((S.settings.arrangements)||[]).filter(a=>a.sequence&&a.sequence.length).map(a=>({name:a.name,label:arrLabel(a),sequence:a.sequence,bpm:a.bpm}))];
 const rhArr=()=>rhArrs().find(a=>a.name===rh.arr)||rhArrs()[0];
+// spare tracks: untagged ones whose name says they're an instrument that has a tagged track (the guitar parts nobody plays)
+const rhSpare=(part,auto,used)=>!part&&!!auto&&used.has(auto);
+function rhUsed(){return new Set([...S.stems.filter(s=>!s.reference).map(stemPart),...((rh.plan&&rh.plan.tracks)||[]).map(t=>t.part)].filter(Boolean))}
+function rhSpares(p){const used=rhUsed();return [...S.stems.filter(s=>!s.reference&&rhSpare(stemPart(s),s.part_auto,used)&&s.part_auto===p).map(s=>s.name),
+ ...((rh.plan&&rh.plan.tracks)||[]).filter(t=>rhSpare(t.part,t.auto,used)&&t.auto===p).map(t=>t.name+" (custom)")]}
 // every tagged part and the tracks in it
 function rhParts(){const by={};for(const s of S.stems)if(!s.reference&&stemPart(s))(by[stemPart(s)]=by[stemPart(s)]||[]).push(s.name);
  for(const t of (rh.plan&&rh.plan.tracks)||[])if(t.part)(by[t.part]=by[t.part]||[]).push(t.name+" (custom)");
@@ -3211,7 +3218,8 @@ async function rhLoadPlan(){const a=rhArr();rh.plan=null;rh.msg="Reading the cus
  rhDraw()}
 async function rhOpen(){stop();stopSolo();solo=null;ctStop(true);
  if(ctSaveT)await ctFlush();
- rh={arr:null,mix:S.settings.default_mix||"",off:{},kinds:{focus:true,practice:true},click:true,guide:true,down:9,format:"mp3",busy:false,msg:"",done:null,plan:null};
+ let spare=true;try{spare=localStorage.getItem("bw.rhspare")!=="keep"}catch(e){}
+ rh={spare,arr:null,mix:S.settings.default_mix||"",off:{},kinds:{focus:true,practice:true},click:true,guide:true,down:9,format:"mp3",busy:false,msg:"",done:null,plan:null};
  rhDraw();rhLoadPlan()}
 function rhClose(){if(rh&&rh.busy&&!confirm("Stop exporting?"))return;rh=null;const o=document.getElementById("rhover");if(o)o.remove()}
 function rhDraw(){let o=document.getElementById("rhover");if(!rh){if(o)o.remove();return}
@@ -3230,8 +3238,11 @@ function rhDraw(){let o=document.getElementById("rhover");if(!rh){if(o)o.remove(
   row("Arrangement",...rhArrs().map(x=>chip(x.name===a.name,x.label,()=>{rh.arr=x.name;rh.done=null;setTimeout(rhLoadPlan,0)}))),
   mixes_.length?row("Levels from",...mixes_.map(m=>chip(rh.mix===m.name,m.name,()=>{rh.mix=m.name})),chip(!rh.mix,"Original",()=>{rh.mix=""})):null,
   $("div",{class:"rhrow top"},$("span",{class:"lbl",text:"Parts"}),
-   $("div",{class:"rhparts"},...(parts.length?parts.map(([p,names])=>$("div",{class:"rhpart"},chip(!rh.off[p],p,()=>{rh.off[p]=!rh.off[p]}),$("span",{class:"lbl",text:names.join(", ")}))):
+   $("div",{class:"rhparts"},...(parts.length?parts.map(([p,names])=>$("div",{class:"rhpart"},chip(!rh.off[p],p,()=>{rh.off[p]=!rh.off[p]}),$("span",{class:"lbl"},names.join(", "),rhSpares(p).length?$("span",{class:rh.spare?"warn":"",text:" · "+(rh.spare?"muted: ":"also playing: ")+rhSpares(p).join(", ")}):""))):
     [$("span",{class:"lbl",text:"No tracks are tagged yet. Tag them on the Stem Mix or Custom tracks tab."})]))),
+  mixes_.length?$("div",{class:"lbl",text:"Tagged tracks always play, even ones this mix turns off for the live player."}):null,
+  row("Spare tracks",...[[true,"Mute"],[false,"Keep"]].map(([v,l])=>chip(rh.spare===v,l,()=>{rh.spare=v;try{localStorage.setItem("bw.rhspare",v?"mute":"keep")}catch(e){}},
+   "Untagged tracks of an instrument that has a tagged one, such as the other guitar parts. Mute leaves them out of every file."))),
   row("Files",chip(rh.kinds.focus,"Focus",()=>{rh.kinds.focus=!rh.kinds.focus},"The part at full level, the rest turned down"),
    chip(rh.kinds.practice,"Practice",()=>{rh.kinds.practice=!rh.kinds.practice},"Everything except the part, to play along")),
   rh.kinds.focus?row("Focus: rest down",...[6,9,12].map(d=>chip(rh.down===d,d+" dB",()=>{rh.down=d}))):null,
@@ -3267,12 +3278,13 @@ async function rhExport(){const my=rh,a=rhArr(),alive=()=>rh===my;
   const group=k=>groups[k]||(groups[k]={l:new Float32Array(size),r:new Float32Array(size),end:0});
   const guide=guideStem();if(L&&guide&&L.guide_file&&L.guide_file!==guide.file){delete bufP[guide.file];delete soloBuf[guide.file];guide.file=L.guide_file}   // as the preview does
   const levels=(((S.settings.mixes)||[]).find(m=>m.name===my.mix)||{}).tracks||{};
+  const used=rhUsed(),drop=(part,auto)=>my.spare&&rhSpare(part,auto,used);
   const stems=S.stems.filter(s=>!s.reference).filter(s=>{const isG=guide&&s.file===guide.file;
-   return isG?my.guide:isClick(s)?my.click:(levels[s.name]||{}).on!==false});
-  let k=0;const custom=my.plan.tracks,files=new Set(custom.flatMap(t=>t.clips.map(c=>c.file))),total=stems.length+files.size;
+   return isG?my.guide:isClick(s)?my.click:!!stemPart(s)||((levels[s.name]||{}).on!==false&&!drop(stemPart(s),s.part_auto))});   // a part plays even if the live mix turns it off
+  let k=0;const custom=my.plan.tracks.filter(t=>!drop(t.part,t.auto)),files=new Set(custom.flatMap(t=>t.clips.map(c=>c.file))),total=stems.length+files.size;
   const load=async(f,label)=>{rhStatus("Loading "+label+" · "+(++k)+" of "+total);try{return soloBuf[f]||await decode(f)}catch(e){throw new Error(label+": "+e.message)}};
   for(const s of stems){const isG=guide&&s.file===guide.file,cue=isG||isClick(s),buf=await load(s.file,s.name);if(!alive())return;
-   const acc=group(cue?"cues":stemPart(s)||"rest"),gain=cue?1:Math.pow(10,((levels[s.name]||{}).db||0)/20);
+   const acc=group(cue?"cues":stemPart(s)||"rest"),lv=levels[s.name]||{},gain=cue||lv.on===false?1:Math.pow(10,(lv.db||0)/20);
    if(!L)rhAdd(acc,buf,0,0,buf.duration,gain);
    else for(const r of apRegions(L,isG?"guide":isClick(s)?"click":s.vocal?"vocal":""))rhAdd(acc,buf,r.s0*spb,r.d0*spb,(r.d1-r.d0)*spb,gain,(r.fin||0)*spb,(r.fout||0)*spb)}
   for(const f of files){const buf=await load("custom:"+f,"a custom take");if(!alive())return;

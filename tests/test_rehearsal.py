@@ -26,7 +26,7 @@ def test_parts_come_from_track_names():
 
 
 def test_a_hand_picked_part_wins_and_is_kept(tmp_path):
-    assert rh.clean_tags({"EG 2": "", "Keys": "Piano", "Pad": "Kazoo"}) == {"EG 2": "", "Keys": "Piano"}
+    assert rh.clean_tags({"EG 2": "", "Keys": "Piano", "Pad": 3}) == {"EG 2": "", "Keys": "Piano"}
     folder = _detected_song(tmp_path)
     ct.save(folder, {"tracks": [{"id": "t1", "name": "Alto"}, {"id": "t2", "name": "Alto 2", "rehearsal": ""},
                                 {"id": "t3", "name": "Harmony", "rehearsal": "Tenor"}]})
@@ -82,3 +82,19 @@ def test_without_an_encoder_it_says_what_to_do(tmp_path, monkeypatch):
     assert rh.formats() == {"mp3": False, "m4a": False}
     with pytest.raises(ValueError, match="brew install lame"):
         rh.save_mix(tmp_path, "a", "Alto", "focus", "mp3", _wav())
+
+
+def test_parts_can_be_changed_in_settings():
+    try:
+        rh.configure({"rehearsal_parts": [{"name": "Keys", "words": "Keys, synth pad, =melody", "skip": ""},
+                                          {"name": "Electric", "words": ["eg", "lead gtr"], "skip": "swell"}]})
+        assert rh.PARTS == ["Keys", "Electric"]
+        got = [rh.auto_part(n) for n in ["Keys 2", "Synth Pad", "Melody 1", "Melody Synth", "EG3", "EG Swell", "Drums"]]
+        assert got == ["Keys", "Keys", "Keys", "", "Electric", "", ""]
+        assert rh.custom_part({"name": "EG", "rehearsal": "Drums"}) == "Electric"      # that part is gone for now
+        with pytest.raises(ValueError, match="two parts"):
+            rh.clean_parts([{"name": "A"}, {"name": "a"}])
+        assert rh.clean_parts([{"name": "Gtr / 2:"}])[0]["name"] == "Gtr 2"
+    finally:
+        rh.configure({})
+    assert "Drums" in rh.PARTS

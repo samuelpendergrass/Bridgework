@@ -105,10 +105,12 @@ written, bar ranges for sets without note 18, and 1 Line and 2 Line tracks toget
 
 On the Song editor's **Stem Mix** and **Custom tracks** tabs, the **Rehearsal** column
 says whose part each track is. Drums, bass, piano, acoustic, electric and named vocal
-parts are tagged from the track's name; click a tag to take that track out, or ▾ to
+parts are tagged from the track's name (**Settings > Rehearsal** sets the parts and the words); click a tag to take that track out, or ▾ to
 pick another part. **Rehearsal tracks…** then makes two MP3s for each part: *focus*
 (the rest turned down) and *practice* (the part left out), in
-`<song>/Bridgework/Rehearsal/`. MP3s need `lame` or `ffmpeg` on the Mac
+`<song>/Bridgework/Rehearsal/`. Tagged tracks play even if the stem mix turns them off for the live player.
+**Spare tracks: Mute** leaves out the untagged tracks of
+an instrument that has a tagged one (the other guitar parts). MP3s need `lame` or `ffmpeg` on the Mac
 (`brew install lame`); M4A works without. Mixes are in the song's own key and tempo.
 
 **Tools > Write ProPresenter file** goes the other way, for lyrics edited or moved

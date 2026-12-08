@@ -120,7 +120,7 @@ def clean(data: dict, song_folder: Path) -> dict:
             "takes": takes,
             **({"full": full} if full else {}),
             # the rehearsal part picked by hand ("" = none); without it the name decides
-            **({"rehearsal": str(t["rehearsal"])[:20]} if isinstance(t.get("rehearsal"), str) else {}),
+            **({"rehearsal": str(t["rehearsal"])[:30]} if isinstance(t.get("rehearsal"), str) else {}),
         })
     return {"tracks": tracks}
 
