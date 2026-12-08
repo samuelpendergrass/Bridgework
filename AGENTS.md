@@ -81,6 +81,7 @@ Status and history aren't kept here, because they go stale. Ask Sam what's curre
 | `pro_from_set.py` | Tools > Write ProPresenter file: a `.pro` or `.proplaylist` from a set's lyric regions (words and order only), cues renumbered |
 | `lyric_translate.py` | `lyrics-translate`: a `Spanish +LYRICS` track lined up with the English one (SundayBridge's convention), translated with its MLX model or from a worksheet |
 | `pro_*.py`, `propresenter.py`, `protobuf.py`, `rtf.py` | ProPresenter files |
+| `spanish_engine.py` | The Spanish translation model: installing Homebrew's `mlx-lm` and the model, and running it as its own process |
 | `rehearsal.py` | Rehearsal tracks: the part each track is, what never changes key (`keeps_pitch`, also used by service sets and custom takes), custom takes in a mix, MP3/M4A files, changing key and installing the tools (the mixing itself is in the editor page, `rhExport`) |
 | `made.py` | Songs without tracks; Guide-cue slots |
 | `scan.py` | **What a Library folder is, in one place:** download / own set / Live projects / made / not a song; the sets that belong to a song (one song per recording); Ignore; the Origin label; what the song panel lists |

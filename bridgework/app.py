@@ -44,6 +44,7 @@ from . import updater
 from . import song_import as si
 from . import song_lyrics
 from . import rehearsal
+from . import spanish_engine
 from . import library as libids
 
 AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
@@ -2038,6 +2039,8 @@ def make_handler(state: dict):
                     return self._send(200, dict(production.PROGRESS))
                 if path == "/api/app/tools":
                     return self._send(200, rehearsal.tool_status())
+                if path == "/api/app/spanish":
+                    return self._send(200, spanish_engine.status())
                 if path == "/api/app/update/progress":
                     return self._send(200, dict(updater.PROGRESS))
                 if path == "/api/pc/plans":
@@ -2297,6 +2300,8 @@ def make_handler(state: dict):
                                                          float(body.get("gap", service.GAP_BARS)), lyrics))
                 if path == "/api/app/tools/install":
                     return self._send(200, rehearsal.install(str(body.get("tool"))))
+                if path == "/api/app/spanish/install":
+                    return self._send(200, spanish_engine.install())
                 if path == "/api/app/migrate":
                     moved = paths.migrate(root(), defaults={k: v for k, v in load_config().items() if k in ("gap", "lyrics")})
                     return self._send(200, {"moved": len(moved), "settings": settings_payload(root(), self.server.server_address[1])})

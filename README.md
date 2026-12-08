@@ -106,7 +106,7 @@ written, bar ranges for sets without note 18, and 1 Line and 2 Line tracks toget
 On the Song editor's **Stem Mix** and **Custom tracks** tabs, the **Rehearsal** column
 says whose part each track is. Drums, bass, piano, acoustic, electric and named vocal
 parts are tagged from the track's name (**Settings > Rehearsal** sets the parts and the words); click a tag to take that track out, or ▾ to
-pick another part. **Rehearsal tracks…** then makes two MP3s for each part: *focus*
+pick another part. **Export > Rehearsal tracks…** then makes two MP3s for each part: *focus*
 (the rest turned down) and *practice* (the part left out), in
 `<song>/Bridgework/Rehearsal/`. Tagged tracks play even if the stem mix turns them off for the live player.
 Where an instrument has a tagged track and untagged ones (the other guitar parts), the
@@ -116,11 +116,20 @@ track names never change key; service sets follow the same list). Tempo is the s
 `ffmpeg`) and changing key needs `rubberband`; **Settings > Rehearsal** installs both
 with Homebrew. M4A works without either.
 
+Every Song editor tab has **Export**, **Save** and **Save & build** at the top right.
+**Export** makes one thing: the full band or your reference recording as an MP3 (in an
+arrangement and key), rehearsal tracks, the ProPresenter file, or the Live sets.
+**Save & build** makes the sets, the ProPresenter file and rehearsal tracks for the
+song and each arrangement, which takes a few minutes per version.
+
 **Tools > Write ProPresenter file** goes the other way, for lyrics edited or moved
 around in Live. It takes only the lyric regions' words and order (every velocity is
 assumed wrong): one slide per region, a `.pro` for one song or a `.proplaylist` for
 several (split at song start cues, else locators), and a new copy of the set with the
 cues numbered to match. It uses the styles in `Config/Template`.
+
+Its translation model is installed from **Settings > Lyrics** (Homebrew's `mlx-lm`,
+then the model, about 4.5 GB; Apple silicon only).
 
 **Tools > Write Spanish lyrics** is `lyrics-translate` with proofing: English and
 Spanish side by side, saved as you go in `<set> Spanish lines.json`, with a table to

@@ -31,6 +31,7 @@ from . import custom_tracks as ct
 from . import song_import as si
 
 KINDS = ("focus", "practice")
+WHOLE = {"full": "Full band", "recording": "Recording"}       # the two Reference exports
 FOLDER = "Rehearsal"
 
 
@@ -324,15 +325,17 @@ def _safe(text: str, fallback: str) -> str:
 
 
 def save_mix(song_folder: Path, arrangement: str, part: str, kind: str, fmt: str, wav: bytes) -> Path:
-    """Encode one mix. An earlier export of the same one is written over."""
-    if part not in PARTS or kind not in KINDS or fmt not in ("mp3", "m4a"):
+    """Encode one mix: a part's focus or practice file, or (no part) the full band or the recording.
+    An earlier export of the same one is written over."""
+    if (kind in WHOLE and part) or (kind not in WHOLE and (part not in PARTS or kind not in KINDS)) \
+            or fmt not in ("mp3", "m4a"):
         raise ValueError("not a rehearsal mix")
     if not wav.startswith(b"RIFF") or wav[8:12] != b"WAVE":
         raise ValueError("a mix must arrive as a WAV")
     song_folder = Path(song_folder)
     name = _safe(arrangement, song_folder.name)          # "Song Name [Arrangement]"
     dest = song_folder / si.OUTPUT_FOLDER / FOLDER / name
-    out = dest / f"{name} - {_safe(part, 'Part')} {kind}.{fmt}"
+    out = dest / f"{name} - {WHOLE.get(kind) or _safe(part, 'Part') + ' ' + kind}.{fmt}"
     with tempfile.TemporaryDirectory() as tmp:           # made on this Mac, then moved onto the Drive
         src, made = Path(tmp, "mix.wav"), Path(tmp, "mix." + fmt)
         src.write_bytes(wav)

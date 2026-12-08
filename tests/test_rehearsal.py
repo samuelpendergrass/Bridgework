@@ -191,3 +191,11 @@ def test_drums_and_percussion_are_never_transposed(tmp_path):
     assert got == {"Shaker": 0, "Harmony": 1}
     mixed = {t["name"]: (t["steps"], t["unpitched"]) for t in rh.custom_clips(song, None)["tracks"]}
     assert mixed.get("Shaker") == (0, True)
+
+
+def test_the_two_reference_exports_are_named_without_a_part(tmp_path, monkeypatch):
+    monkeypatch.setattr(rh, "encoder", lambda fmt, src, out: ["cp", str(src), str(out)])
+    got = [rh.save_mix(tmp_path, "Song [Short]", "", kind, "mp3", _wav(1)).name for kind in ("full", "recording")]
+    assert got == ["Song [Short] - Full band.mp3", "Song [Short] - Recording.mp3"]
+    with pytest.raises(ValueError):
+        rh.save_mix(tmp_path, "Song", "Drums", "full", "mp3", _wav(1))

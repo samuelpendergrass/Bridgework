@@ -1165,7 +1165,10 @@ def make_handler(song_folder: Path):
                     # the .pro mirrors the Arrangements tab: the song as imported, then each saved arrangement
                     seqs = [(a["name"], a["sequence"]) for a in (si.load_settings(song_folder).get("arrangements") or [])
                             if a.get("sequence")]
-                    out, notes = pro_build.export_song(s, song_folder.parent, seqs)
+                    try:
+                        out, notes = pro_build.export_song(s, song_folder.parent, seqs)
+                    except OSError as e:                # no style file, a Drive file not there yet …
+                        return self._send(400, {"error": str(e)})
                     msg = f"Saved {out.name} in Bridgework with arrangements: {song_folder.name}" + \
                           "".join(f", {n}" for n, _ in seqs) + " (each as 1L and 2L)."
                     if notes:
@@ -1311,6 +1314,8 @@ button.mixbtn:disabled{opacity:.4;cursor:default}button.mixbtn.isdef{background:
 .mixacts .menu .items{min-width:210px}.mixacts .menu .items button.danger{color:#e88a7a}
 .rpcell{display:inline-flex;align-items:center;gap:3px}.rptag{min-width:104px;white-space:nowrap}.rptag.on{background:#4a3d5c;border-color:#7a649a}button.rpmore{padding:5px 7px;color:var(--dim)}
 .rpmenu .items.rpitems{min-width:150px}.rpmenu.open .items{display:flex;flex-direction:column}.rpitems button{text-align:left;border-color:transparent;background:transparent}.rpitems button.on{background:#4a3d5c}
+.exportmenu .items{min-width:250px}.menu .items button small{display:block;font-size:11px;color:var(--dim);white-space:normal}.menu .items button[disabled]{opacity:.5;cursor:default}
+.prog{display:flex;flex-direction:column;gap:6px}.progtop{display:flex;gap:10px;font-size:13px;align-items:baseline}.progtop b{font-family:ui-monospace,Menlo,monospace;color:var(--accent)}.progtrack{height:10px;border-radius:6px;background:var(--bg);border:1px solid var(--line);overflow:hidden}.progfill{height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#b9822f,var(--accent));transition:width .35s ease}.runlog{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim);max-height:220px;overflow:auto;word-break:break-word}.runlog:empty{display:none}
 .rhover{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}.rhbox{width:640px;max-width:100%;max-height:100%;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}.rhbox h3{margin:0}
 .rhrow{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center}.rhrow.top{align-items:start}.rhchips{display:flex;flex-wrap:wrap;gap:6px}.rhchip.on{background:#2E5A8A;border-color:#5B8FCB;color:#EAF4FF}.rhparts{display:flex;flex-direction:column;gap:6px}.rhpart{display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px;align-items:center}.rhdone{border:1px solid #2f6b3a;border-radius:8px;padding:8px 12px}.rhpath{word-break:break-all;user-select:all}
 .mixcell{display:inline-flex;align-items:center;gap:6px}.mixon{min-width:42px}.mixon.on{background:#2f6b3a;border-color:#2f6b3a}.mixdb{width:64px}.mixh{color:var(--text)}.rrow.soloed{background:#262a31}.sname{font-weight:500}
@@ -1767,18 +1772,18 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
   {const t=tabState(k);return $("span",{class:tab===k?"on":"",title:l+": "+t.note,onclick:()=>goTab(k)},
    $("i",{class:"tmark "+t.st,"aria-label":t.st==="ok"?"done":t.st==="miss"?"needs something":"optional"}),l)}));
  m.append($("header",{},emb?tabs:$("h2",{text:S.title}),emb?$("span",{style:"flex:1"}):"",
-  lyr?importMenu():"",lyr?$("button",{onclick:exportPro,title:"Write this song's ProPresenter file (1 Line and 2 Line) into its Bridgework folder"},"Export to ProPresenter"):"",
+  lyr?importMenu():"",
   tab==="arrange"?$("button",{title:"Undo (⌘Z)",onclick:arrUndo,...(arrPos<=0?{disabled:""}:{})},"↶"):"",
   tab==="arrange"?$("button",{title:"Redo (⇧⌘Z)",onclick:arrRedo,...(arrPos>=arrHist.length-1?{disabled:""}:{})},"↷"):"",
   tab==="reference"?$("button",{id:"refundo",title:"Undo (⌘Z)",onclick:()=>refGo(-1),...(refPos<=0?{disabled:""}:{})},"↶"):"",
   tab==="reference"?$("button",{id:"refredo",title:"Redo (⇧⌘Z)",onclick:()=>refGo(1),...(refPos>=refHist.length-1?{disabled:""}:{})},"↷"):"",
   lyr&&S.text?$("button",{id:"undobtn",title:"Undo (⌘Z)",onclick:undo,...(hpos<=0?{disabled:""}:{})},"↶"):"",
   lyr&&S.text?$("button",{id:"redobtn",title:"Redo (⇧⌘Z)",onclick:redo,...(hpos>=hist.length-1?{disabled:""}:{})},"↷"):"",
+  songMenu(),
   $("span",{class:"status",id:"status",text:(tab==="arrange"?arrDirty:(dirty||settingsDirty))?"Unsaved changes":""}),
+  exportMenu(),
   $("button",{onclick:saveAll,title:"Save everything in this song (⌘S)"},"Save"),
-  $("button",{class:"primary",...(canBuild()?{}:{disabled:""}),onclick:buildAll,title:canBuild()?"Save, then build the song and every arrangement into its Bridgework folder":buildWhy()},"Save & build"),
-  tab==="stems"||tab==="custom"?$("button",{title:"Make focus and practice mixes for each part",onclick:rhOpen},"Rehearsal tracks…"):"",
-  songMenu()));
+  $("button",{class:"primary",...(canBuild()?{}:{disabled:""}),onclick:buildAll,title:canBuild()?"Save, then make everything: the Live sets, the ProPresenter file and the rehearsal tracks":buildWhy()},"Save & build")));
  if(!emb)m.append(tabs);
  m.append(songStrip())}
 // the same facts about the song at the top of every tab
@@ -1810,6 +1815,18 @@ function songMenu(){if(!S.made)return "";const wrap=$("div",{class:"menu"});
 async function renameSong(name){if(!S.made||!(await saveAll()))return;
  if(window.parent!==window)parent.postMessage({tb:"renameSong",name:name||null},"*");
  else{const v=name||(prompt("New name for this song:",S.title)||"").trim();if(v&&v!==S.title)madeApply(E=>{E.title=v})}}
+// Export: one thing at a time. (Save & build makes the lot.)
+function exportMenu(){const wrap=$("div",{class:"menu exportmenu"});
+ const item=(label,why,go)=>$("button",{...(why?{disabled:"",title:why}:{}),onclick:e=>{e.stopPropagation();wrap.classList.remove("open");go()}},label,why?$("small",{text:why}):"");
+ const real=S.stems.some(x=>!x.reference),noAudio=real?"":"This song has no tracks";
+ wrap.append($("button",{title:"Make one of this song's files","aria-haspopup":"true",onclick:e=>{e.stopPropagation();const was=wrap.classList.contains("open");document.querySelectorAll(".menu.open").forEach(x=>x.classList.remove("open"));if(!was)wrap.classList.add("open")}},"Export ▾"),
+  $("div",{class:"items"},
+   item("Reference: full band…",noAudio,()=>rhOpen("full")),
+   item("Reference: your recording…",refChoice().file?"":"No recording on the Reference tab",()=>rhOpen("recording")),
+   item("Rehearsal tracks…",noAudio,()=>rhOpen("rehearsal")),
+   item("Lyrics (ProPresenter)",S.text?"":"No lyrics yet",exportPro),
+   item("Live sets (.als)",canBuild()?"":buildWhy(),buildSets)));
+ return wrap}
 function canBuild(){return !!S.template&&(hasTiming()||(S.settings.arrangements||[]).some(a=>(a.sequence||[]).length)||!!S.made)}
 function buildWhy(){return S.template?"Tap the lyric timing on the Lyrics tab, or add an arrangement with sections, first":"No Template.als found, so it can't build"}
 // Save is the same on every tab: everything in this song
@@ -1819,21 +1836,59 @@ async function saveAll(){const st=document.getElementById("status");
  if(arrs&&arrDirty&&!(await saveArrs()))return false;
  await ctFlush();
  if(st)st.textContent="Saved";return true}
-// Save & build: the whole song (once its lyric timing is tapped) and each arrangement that has sections
-async function buildAll(){if(soloPlay){stopSolo();solo=null}apStop(true);if(!(await saveAll()))return;arrInit();
+// Save & build makes everything the song has: the whole song (once its lyric timing is tapped) and each
+// arrangement as Live sets, the ProPresenter file, and rehearsal tracks for each of those versions.
+// Export > Live sets (.als) makes the sets alone.
+const buildAll=()=>makeFiles(true),buildSets=()=>makeFiles(false);
+let making=null;
+// a progress bar: made once, then moved, so it slides rather than jumps
+function progBar(){const fill=$("div",{class:"progfill"}),text=$("span",{}),pct=$("b",{}),time=$("span",{class:"lbl"}),
+  track=$("div",{class:"progtrack",role:"progressbar","aria-valuemin":"0","aria-valuemax":"100"},fill),t0=Date.now();
+ const el=$("div",{class:"prog"},$("div",{class:"progtop"},text,$("span",{style:"flex:1"}),pct),track,time);
+ const clock=()=>{const s=Math.round((Date.now()-t0)/1000);time.textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0")+" so far"};
+ const timer=setInterval(clock,1000);clock();
+ return {el,set(f,t){const p=Math.round(Math.max(0,Math.min(1,f))*100);fill.style.width=p+"%";pct.textContent=p+"%";track.setAttribute("aria-valuenow",p);if(t!=null)text.textContent=t},stop(){clearInterval(timer);time.textContent=time.textContent.replace("so far","in all")}}}
+async function makeFiles(all){if(making||(rh&&rh.busy))return;if(soloPlay){stopSolo();solo=null}stop();apStop(true);ctStop(true);
+ if(!(await saveAll()))return;arrInit();
  const jobs=[];
  if(hasTiming())jobs.push({label:arrLabel({default:true}),url:"api/build",body:{}});
  else if(S.made&&S.sections.length)jobs.push({label:arrLabel({default:true}),url:"api/arrangement/build",body:{default:true}});
  arrs.forEach(a=>{if(a.sequence.length)jobs.push({label:arrLabel(a),url:"api/arrangement/build",body:a})});
  if(!jobs.length)return;
- const st=document.getElementById("status"),notes=[];let bad=0;
- for(const [i,j] of jobs.entries()){if(st)st.textContent="Building "+(i+1)+" of "+jobs.length+": "+j.label+"…";
-  try{const r=await fetch(j.url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(j.body)});const x=await r.json();
-   if(r.ok)notes.push(x.message||("Built "+j.label));else{bad++;notes.push(j.label+": "+(x.error||("HTTP "+r.status)))}}
-  catch(e){bad++;notes.push(j.label+": "+e.message)}}
- S=await (await fetch("api/song")).json();
- lastBuild=arrBuild={msg:bad?bad+" of "+jobs.length+" didn't build":"Built "+jobs.length+(jobs.length===1?" set":" sets"),log:notes.join("\n"),ok:!bad};
- draw();tellApp();const s2=document.getElementById("status");if(s2)s2.textContent=lastBuild.msg}
+ const mixes=all&&S.stems.some(x=>!x.reference)?rhArrs():[];      // the versions that get rehearsal tracks
+ const bar=progBar(),title=$("h3",{text:all?"Save & build":"Live sets"}),result=$("div",{class:"runlog"});
+ const hint=$("div",{class:"lbl",text:"Stay on this song until it finishes."});
+ const btn=$("button",{onclick:()=>{if(!making){box.remove();return}making.stop=true;btn.disabled=true;btn.textContent="Stopping…"}},"Stop");
+ const box=$("div",{id:"bwrun",class:"rhover"},$("div",{class:"rhbox",role:"dialog","aria-label":"Building"},title,bar.el,hint,result,$("div",{class:"row"},$("span",{style:"flex:1"}),btn)));
+ document.body.append(box);making={stop:false};
+ const log=[];let bad=0,sets=0,files=0,done=0;
+ if(!S.made&&!hasTiming())log.push("No Live set for "+arrLabel({default:true})+": tap its lyric timing on the Lyrics tab first.");
+ const total=jobs.length+(all&&S.text?1:0)+mixes.length*8;      // a rehearsal export takes far longer than a set
+ const at=(f,t)=>bar.set((done+f)/total,t);
+ try{for(const [i,j] of jobs.entries()){if(making.stop)break;at(0,"Building set "+(i+1)+" of "+jobs.length+": "+j.label);
+   try{const x=await rhPost(j.url,j.body);sets++;log.push(x.message||("Built "+j.label))}catch(e){bad++;log.push(j.label+": "+e.message)}done++}
+  if(all&&S.text&&!making.stop){at(0,"Writing the ProPresenter file");
+   try{log.push((await rhPost("api/export",{})).message)}catch(e){bad++;log.push("ProPresenter file: "+e.message)}done++}
+  S=await (await fetch("api/song")).json();
+  for(const [i,a] of mixes.entries()){if(making.stop)break;
+   const label="Rehearsal tracks "+(i+1)+" of "+mixes.length+": "+a.label;at(0,label);
+   try{rh=rhState("rehearsal");rh.arr=a.name;
+    rh.plan=await rhPost("api/rehearsal/plan",{sequence:a.sequence||null});
+    if(!rhParts().length){log.push("No tracks are tagged for rehearsal, so no rehearsal tracks were made.");break}
+    const f=rh.plan.formats;if(!f[rh.format])rh.format=f.mp3?"mp3":"m4a";
+    if(!f[rh.format])throw new Error("this Mac can't make MP3s yet. Install the MP3 maker in Settings > Rehearsal.");
+    const got=await rhRender(rh,a,(p,t)=>at(p*8,label+" · "+t),()=>!making.stop);
+    if(got){files+=got.files.length;log.push(got.files.length+" rehearsal files for "+a.label+(rh.format==="m4a"?" (M4A: this Mac can't make MP3s yet)":""),...rh.plan.notes)}}
+   catch(e){bad++;log.push("Rehearsal tracks for "+a.label+": "+e.message)}
+   done+=8}}
+ catch(e){bad++;log.push(e.message)}
+ const stopped=making.stop;rh=null;making=null;bar.stop();
+ if(!stopped)bar.set(1,"Done");
+ const made=sets+(sets===1?" set":" sets")+(files?" and "+files+" rehearsal files":"");
+ const msg=stopped?"Stopped after building "+made:bad?"Built "+made+"; "+bad+(bad===1?" step failed":" steps failed"):"Built "+made;
+ title.textContent=msg;hint.remove();result.append(...[...new Set(log)].map(t=>$("div",{text:t})));btn.disabled=false;btn.textContent="Close";
+ lastBuild=arrBuild={msg,log:log.join("\n"),ok:!bad&&!stopped};
+ draw();tellApp();const s2=document.getElementById("status");if(s2)s2.textContent=msg}
 function draw(){const m=document.getElementById("main");if(tab==="reference")refInit();const y=m.scrollTop;
  if(tab==="stems"||tab==="reference"){drawStems();return}
  m.innerHTML="";header(m);
@@ -3245,53 +3300,73 @@ function rhParts(){const by={};for(const s of S.stems)if(!s.reference&&stemPart(
  for(const t of (rh.plan&&rh.plan.tracks)||[])if(t.part)(by[t.part]=by[t.part]||[]).push(t.name+" (custom)");
  return (S.parts||[]).filter(p=>by[p]).map(p=>[p,by[p]])}
 async function rhPost(url,body){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||"error "+r.status);return j}
-async function rhLoadPlan(){const a=rhArr();rh.plan=null;rh.msg="Reading the custom tracks…";rhDraw();
- try{const p=await rhPost("api/rehearsal/plan",{sequence:a.sequence||null});if(!rh||rhArr().name!==a.name)return;rh.plan=p;rh.msg="";
-  if(!p.formats[rh.format]&&p.formats.m4a&&!p.formats.mp3)rh.format="m4a"}catch(e){if(rh)rh.msg=e.message}
+async function rhLoadPlan(){const my=rh,a=rhArr();my.plan=null;my.msg="Reading the custom tracks…";rhDraw();
+ try{const p=await rhPost("api/rehearsal/plan",{sequence:a.sequence||null});if(rh!==my||rhArr().name!==a.name)return;my.plan=p;my.msg="";
+  if(!p.formats[my.format]&&p.formats.m4a&&!p.formats.mp3)my.format="m4a"}catch(e){if(rh===my)my.msg=e.message}
  rhDraw()}
-async function rhOpen(){stop();stopSolo();solo=null;ctStop(true);
+const RH_TITLES={rehearsal:"Rehearsal tracks",full:"Reference: full band",recording:"Reference: your recording"};
+const RH_REMEMBER=["kinds","click","guide","down","format"];      // kept for next time, and used by Save & build
+function rhState(mode){let spare=true,kept={};
+ try{spare=!["play","keep"].includes(localStorage.getItem("bw.rhspare"));kept=JSON.parse(localStorage.getItem("bw.rhprefs"))||{}}catch(e){}
+ const st={mode,spare,steps:0,arr:null,mix:S.settings.default_mix||"",off:{},kinds:{focus:true,practice:true},click:true,guide:true,down:12,format:"mp3",busy:false,msg:"",done:null,plan:null,bar:null};
+ for(const k of RH_REMEMBER)if(kept[k]!=null)st[k]=k==="kinds"?{...kept[k]}:kept[k];
+ if(![6,12,18].includes(st.down))st.down=12;
+ if(mode==="full"){st.click=false;st.guide=true}      // something to listen to, not to play along to
+ return st}
+function rhRemember(){if(!rh||rh.mode!=="rehearsal")return;try{localStorage.setItem("bw.rhprefs",JSON.stringify(Object.fromEntries(RH_REMEMBER.map(k=>[k,rh[k]]))))}catch(e){}}
+async function rhOpen(mode){stop();stopSolo();solo=null;ctStop(true);apStop();
  if(ctSaveT)await ctFlush();
- let spare=true;try{spare=!["play","keep"].includes(localStorage.getItem("bw.rhspare"))}catch(e){}
- rh={spare,steps:0,arr:null,mix:S.settings.default_mix||"",off:{},kinds:{focus:true,practice:true},click:true,guide:true,down:9,format:"mp3",busy:false,msg:"",done:null,plan:null};
- rhDraw();rhLoadPlan()}
-function rhClose(){if(rh&&rh.busy&&!confirm("Stop exporting?"))return;rh=null;const o=document.getElementById("rhover");if(o)o.remove()}
-function rhDraw(){let o=document.getElementById("rhover");if(!rh){if(o)o.remove();return}
+ rh=rhState(mode||"rehearsal");rhDraw();rhLoadPlan()}
+function rhClose(){if(rh&&rh.busy&&!confirm("Stop exporting?"))return;if(rh&&rh.bar)rh.bar.stop();rh=null;const o=document.getElementById("rhover");if(o)o.remove()}
+// how far the recording's own key is from the song's (0 if either is unknown)
+const rhRefSteps=()=>{const k=refChoice().key;return rhRoot(k)!=null&&rhRoot(S.key)!=null?rhSteps(k,S.key):0};
+// lined up by playing some of it faster or slower, which moves its pitch too
+function rhRefStretched(){const spb=60/S.bpm,pm=refMap(),m=refMarks(),off=x=>Math.abs(x-1)>0.005;
+ if(pm.length)return pm.some(p=>p[2]!=null&&off((p[3]-p[2])/((p[1]-p[0])*spb)));
+ return m.some((x,i)=>i&&off((x[1]-m[i-1][1])/((x[0]-m[i-1][0])*spb)))}
+function rhDraw(){let o=document.getElementById("rhover");if(!rh||making){if(o)o.remove();return}
  if(!o){o=$("div",{id:"rhover",class:"rhover"});document.body.append(o)}
- const dis=rh.busy?{disabled:""}:{};
- const chip=(on,label,set,title)=>$("button",{class:"rhchip"+(on?" on":""),"aria-pressed":on?"true":"false",title:title||"",...dis,onclick:()=>{set();rhDraw()}},label);
+ const dis=rh.busy?{disabled:""}:{},mode=rh.mode,band=mode!=="recording",reh=mode==="rehearsal";
+ const chip=(on,label,set,title)=>$("button",{class:"rhchip"+(on?" on":""),"aria-pressed":on?"true":"false",title:title||"",...dis,onclick:()=>{set();rhRemember();rhDraw()}},label);
  const row=(label,...kids)=>$("div",{class:"rhrow"},$("span",{class:"lbl",text:label}),$("div",{class:"rhchips"},...kids));
- const parts=rhParts(),picked=parts.filter(([p])=>!rh.off[p]),kinds=["focus","practice"].filter(k=>rh.kinds[k]);
+ const parts=band?rhParts():[],picked=parts.filter(([p])=>!rh.off[p]),kinds=["focus","practice"].filter(k=>rh.kinds[k]);
  const extra=parts.map(x=>x[0]).filter(p=>rhSpares(p).length);      // instruments with untagged tracks as well
- const n=picked.length*kinds.length,f=rh.plan&&rh.plan.formats,ready=rh.plan&&n&&f[rh.format];
+ const n=reh?picked.length*kinds.length:1,f=rh.plan&&rh.plan.formats,ready=rh.plan&&n&&f[rh.format];
  const a=rhArr(),mixes_=(S.settings.mixes)||[];
- const notes=[...((rh.plan&&rh.plan.notes)||[])];
- if(a.bpm&&a.bpm!==S.bpm)notes.push("This arrangement has its own tempo. The mixes play at the song's "+S.bpm+" BPM.");
+ const notes=[...((band&&rh.plan&&rh.plan.notes)||[])];
+ if(a.bpm&&a.bpm!==S.bpm)notes.push("This arrangement has its own tempo. The export plays at the song's "+S.bpm+" BPM.");
+ if(!band&&rhRefStretched())notes.push("Your recording was lined up by changing its speed in places, so its pitch moves a little there.");
+ if(!band&&rhRefSteps()&&rh.plan&&!rh.plan.pitch)notes.push("Your recording is in "+refChoice().key+" and the song is in "+S.key+". Without the transposer it stays in "+refChoice().key+".");
  if(f&&!f.mp3)notes.push("This Mac can't make MP3s yet. Install the MP3 maker in Settings > Rehearsal"+(f.m4a?", or export M4A.":"."));
- o.replaceChildren($("div",{class:"rhbox",role:"dialog","aria-label":"Rehearsal tracks"},
-  $("div",{class:"row"},$("h3",{text:"Rehearsal tracks"}),$("span",{style:"flex:1"}),$("button",{"aria-label":"Close",onclick:rhClose},"×")),
+ let bar=null;if(rh.busy){if(!rh.bar)rh.bar=progBar();bar=rh.bar.el}
+ o.replaceChildren($("div",{class:"rhbox",role:"dialog","aria-label":RH_TITLES[mode]},
+  $("div",{class:"row"},$("h3",{text:RH_TITLES[mode]}),$("span",{style:"flex:1"}),$("button",{"aria-label":"Close",onclick:rhClose},"×")),
+  mode==="full"?$("div",{class:"lbl",text:"Every part together in one file, for the team to learn from."}):null,
+  mode==="recording"?$("div",{class:"lbl",text:"The recording on the Reference tab, cut to the arrangement's section order."}):null,
   row("Arrangement",...rhArrs().map(x=>chip(x.name===a.name,x.label,()=>{rh.arr=x.name;rh.done=null;setTimeout(rhLoadPlan,0)}))),
   row("Key",...rhKeyChoices().map(([v,l])=>$("button",{class:"rhchip"+(rh.steps===v?" on":""),"aria-pressed":rh.steps===v?"true":"false",
     ...(rh.busy||(v&&!(rh.plan&&rh.plan.pitch))?{disabled:""}:{}),title:v?rhSigned(v)+" semitones":"No change",onclick:()=>{rh.steps=v;rh.done=null;rhDraw()}},l))),
   rh.plan&&!rh.plan.pitch?$("div",{class:"lbl warn",text:"To change key, install the transposer in Settings > Rehearsal."}):null,
-  rh.steps?$("div",{class:"lbl",text:(rhRoot(S.key)==null?rhSigned(rh.steps)+" semitones":rhSigned(rh.steps)+" semitones from "+S.key)+". Click, Guide and the tracks Settings > Rehearsal keeps at pitch (drums, percussion) don't move. Changing key takes longer."}):null,
-  mixes_.length?row("Levels from",...mixes_.map(m=>chip(rh.mix===m.name,m.name,()=>{rh.mix=m.name})),chip(!rh.mix,"Original",()=>{rh.mix=""})):null,
-  $("div",{class:"rhrow top"},$("span",{class:"lbl",text:"Parts"}),
+  rh.steps?$("div",{class:"lbl",text:(rhRoot(S.key)==null?rhSigned(rh.steps)+" semitones":rhSigned(rh.steps)+" semitones from "+S.key)+(band?". Click, Guide and the tracks Settings > Rehearsal keeps at pitch (drums, percussion) don't move.":". The whole recording moves, drums included.")+" Changing key takes longer."}):null,
+  band&&mixes_.length?row("Levels from",...mixes_.map(m=>chip(rh.mix===m.name,m.name,()=>{rh.mix=m.name})),chip(!rh.mix,"Original",()=>{rh.mix=""})):null,
+  reh?$("div",{class:"rhrow top"},$("span",{class:"lbl",text:"Parts"}),
    $("div",{class:"rhparts"},...(parts.length?parts.map(([p,names])=>$("div",{class:"rhpart"},chip(!rh.off[p],p,()=>{rh.off[p]=!rh.off[p]}),$("span",{class:"lbl"},names.join(", "),rhSpares(p).length?$("span",{class:rh.spare?"warn":"",text:" · "+(rh.spare?"muted: ":"also playing: ")+rhSpares(p).join(", ")}):""))):
-    [$("span",{class:"lbl",text:"No tracks are tagged yet. Tag them on the Stem Mix or Custom tracks tab."})]))),
-  mixes_.length?$("div",{class:"lbl",text:"Tagged tracks always play, even ones this mix turns off for the live player."}):null,
+    [$("span",{class:"lbl",text:"No tracks are tagged yet. Tag them on the Stem Mix or Custom tracks tab."})]))):null,
+  band&&mixes_.length?$("div",{class:"lbl",text:"Tagged tracks always play, even ones this mix turns off for the live player."}):null,
   extra.length?row("Untagged "+(extra.length>1?extra.slice(0,-1).join(", ")+" and "+extra[extra.length-1]:extra[0]),
    ...[[true,"Mute"],[false,"Play"]].map(([v,l])=>chip(rh.spare===v,l,()=>{rh.spare=v;try{localStorage.setItem("bw.rhspare",v?"mute":"play")}catch(e){}},
     v?"Leave these tracks out of every file":"Let these tracks play with the band"))):null,
-  row("Files",chip(rh.kinds.focus,"Focus",()=>{rh.kinds.focus=!rh.kinds.focus},"The part at full level, the rest turned down"),
-   chip(rh.kinds.practice,"Practice",()=>{rh.kinds.practice=!rh.kinds.practice},"Everything except the part, to play along")),
-  rh.kinds.focus?row("Focus: rest down",...[6,9,12].map(d=>chip(rh.down===d,d+" dB",()=>{rh.down=d}))):null,
-  row("Also in",chip(rh.click,"Click",()=>{rh.click=!rh.click}),chip(rh.guide,"Guide",()=>{rh.guide=!rh.guide})),
+  reh?row("Files",chip(rh.kinds.focus,"Focus",()=>{rh.kinds.focus=!rh.kinds.focus},"The part at full level, the rest turned down"),
+   chip(rh.kinds.practice,"Practice",()=>{rh.kinds.practice=!rh.kinds.practice},"Everything except the part, to play along")):null,
+  reh&&rh.kinds.focus?row("Focus: rest down",...[6,12,18].map(d=>chip(rh.down===d,d+" dB",()=>{rh.down=d}))):null,
+  band?row("Also in",chip(rh.click,"Click",()=>{rh.click=!rh.click}),chip(rh.guide,"Guide",()=>{rh.guide=!rh.guide})):null,
   row("Format",chip(rh.format==="mp3","MP3",()=>{rh.format="mp3"}),chip(rh.format==="m4a","M4A",()=>{rh.format="m4a"})),
   ...notes.map(t=>$("div",{class:"lbl warn",text:t})),
   rh.done?$("div",{class:"rhdone"},$("div",{text:rh.done.files.length+(rh.done.files.length===1?" file":" files")+" saved in"}),$("div",{class:"lbl rhpath",text:rh.done.folder})):null,
-  $("div",{class:"row"},$("span",{class:"status",id:"rhstatus",text:rh.msg}),$("span",{style:"flex:1"}),
-   $("button",{class:"primary",...(ready&&!rh.busy?{}:{disabled:""}),onclick:rhExport},n?"Export "+n+(n===1?" file":" files"):"Export"))))}
-function rhStatus(t){if(rh)rh.msg=t;const e=document.getElementById("rhstatus");if(e)e.textContent=t}
+  bar,
+  $("div",{class:"row"},$("span",{class:"status",id:"rhstatus",text:rh.busy?"":rh.msg}),$("span",{style:"flex:1"}),
+   rh.busy?$("button",{onclick:()=>{rh.stop=true}},"Stop"):
+   $("button",{class:"primary",...(ready?{}:{disabled:""}),onclick:rhExport},reh?(n?"Export "+n+(n===1?" file":" files"):"Export"):"Export"))))}
 // add a stretch of a track into a stereo mix: from `src` seconds in it, at `dst` seconds, with linear fades
 function rhAdd(acc,buf,src,dst,dur,gain,fin,fout){const sr=buf.sampleRate;if(src<0){dst-=src;dur+=src;src=0}
  let s=Math.round(src*sr),d=Math.round(dst*sr);const len=Math.min(Math.round(dur*sr),buf.length-s,acc.l.length-d);if(!(len>0)||d<0)return;
@@ -3306,43 +3381,58 @@ function rhWav(l,r,n,sr){let peak=0;for(let i=0;i<n;i++){const a=Math.abs(l[i]),
  v.setUint32(24,sr,true);v.setUint32(28,sr*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);str(36,"data");v.setUint32(40,n*4,true);
  const out=new Int16Array(buf,44);for(let i=0;i<n;i++){out[2*i]=Math.round(l[i]*k);out[2*i+1]=Math.round(r[i]*k)}
  return new Blob([buf],{type:"audio/wav"})}
-async function rhExport(){const my=rh,a=rhArr(),alive=()=>rh===my;
- const parts=rhParts().map(x=>x[0]).filter(p=>!my.off[p]),kinds=["focus","practice"].filter(k=>my.kinds[k]);
- my.busy=true;my.done=null;my.msg="Getting ready…";rhDraw();
- try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
-  const L=a.sequence?await rhPost("api/arrangement/layout",{sequence:a.sequence}):null;
-  if(L&&L.set)throw new Error("This arrangement plays a Live set's own clips, which can't be mixed here yet.");
-  const spb=60/S.bpm,sr=AC.sampleRate,size=Math.ceil(((L?L.beats:S.length)*spb+15)*sr),groups={};
-  // tracks are summed by part, and apart by how far they move in pitch (and whether they're voices)
-  const group=(part,steps,vocal)=>{const k=part+"|"+steps+"|"+(steps&&vocal?1:0);return groups[k]||(groups[k]={part,steps,vocal:!!(steps&&vocal),l:new Float32Array(size),r:new Float32Array(size),end:0})};
-  const guide=guideStem();if(L&&guide&&L.guide_file&&L.guide_file!==guide.file){delete bufP[guide.file];delete soloBuf[guide.file];guide.file=L.guide_file}   // as the preview does
+async function rhExport(){const my=rh,a=rhArr();
+ my.busy=true;my.stop=false;my.done=null;my.msg="";my.bar=progBar();my.bar.set(0,"Getting ready");rhDraw();
+ try{const got=await rhRender(my,a,(f,t)=>my.bar.set(f,t),()=>rh===my&&!my.stop);
+  if(got)my.done=got;else my.msg="Stopped."}
+ catch(e){my.msg="Couldn't export: "+e.message}
+ my.bar.stop();my.bar=null;my.busy=false;if(rh===my)rhDraw()}
+// mix and save one version of the song: `my` is the choices (also in `rh`, which the part lists read),
+// `report(fraction, text)` the progress. Returns {files, folder}, or null if stopped.
+async function rhRender(my,a,report,alive){
+ const rec=my.mode==="recording",full=my.mode==="full",reh=!rec&&!full;
+ const parts=reh?rhParts().map(x=>x[0]).filter(p=>!my.off[p]):[""],kinds=reh?["focus","practice"].filter(k=>my.kinds[k]):[my.mode];
+ if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
+ report(0,"Getting ready");
+ const L=a.sequence?await rhPost("api/arrangement/layout",{sequence:a.sequence}):null;
+ if(L&&L.set)throw new Error("This arrangement plays a Live set's own clips, which can't be mixed here yet.");
+ const spb=60/S.bpm,sr=AC.sampleRate,size=Math.ceil(((L?L.beats:S.length)*spb+15)*sr),groups={};
+ // tracks are summed by part, and apart by how far they move in pitch (and whether they're voices)
+ const group=(part,steps,vocal)=>{const k=part+"|"+steps+"|"+(steps&&vocal?1:0);return groups[k]||(groups[k]={part,steps,vocal:!!(steps&&vocal),l:new Float32Array(size),r:new Float32Array(size),end:0})};
+ let k=0,total=1;
+ const load=async(get,label)=>{report(0.5*k/total,"Loading "+label+" · "+(++k)+" of "+total);try{return await get()}catch(e){throw new Error(label+": "+e.message)}};
+ if(rec){const f="ref:"+refChoice().file,buf=await load(()=>getBuf(f),"your recording"),off=refEff();if(!alive())return null;
+  let steps=((my.steps+rhRefSteps())%12+12)%12;if(steps>6)steps-=12;if(!my.plan.pitch)steps=0;
+  const acc=group("rest",steps,false);
+  for(const r of L?apRegions(L,""):[{s0:0,d0:0,d1:S.length}])rhAdd(acc,buf,r.s0*spb+off,r.d0*spb,(r.d1-r.d0)*spb,1,(r.fin||0)*spb,(r.fout||0)*spb)}
+ else{const guide=guideStem(),guideFile=guide&&((L&&L.guide_file)||guide.file);
   const levels=(((S.settings.mixes)||[]).find(m=>m.name===my.mix)||{}).tracks||{};
   const used=rhUsed(),drop=(part,auto)=>my.spare&&rhSpare(part,auto,used);
   const stems=S.stems.filter(s=>!s.reference).filter(s=>{const isG=guide&&s.file===guide.file;
    return isG?my.guide:isClick(s)?my.click:!!stemPart(s)||((levels[s.name]||{}).on!==false&&!drop(stemPart(s),s.part_auto))});   // a part plays even if the live mix turns it off
-  let k=0;const custom=my.plan.tracks.filter(t=>!drop(t.part,t.auto)),files=new Set(custom.flatMap(t=>t.clips.map(c=>c.file))),total=stems.length+files.size;
-  const load=async(f,label)=>{rhStatus("Loading "+label+" · "+(++k)+" of "+total);try{return soloBuf[f]||await decode(f)}catch(e){throw new Error(label+": "+e.message)}};
-  for(const s of stems){const isG=guide&&s.file===guide.file,cue=isG||isClick(s),buf=await load(s.file,s.name);if(!alive())return;
+  const custom=my.plan.tracks.filter(t=>!drop(t.part,t.auto)),files=new Set(custom.flatMap(t=>t.clips.map(c=>c.file)));total=stems.length+files.size;
+  for(const s of stems){const isG=guide&&s.file===guide.file,cue=isG||isClick(s),file=isG?guideFile:s.file;
+   const buf=await load(async()=>soloBuf[file]||decode(file),s.name);if(!alive())return null;
    const part=cue?"cues":stemPart(s)||"rest",acc=group(part,cue||s.unpitched||rhKeeps(part)?0:my.steps,s.vocal||/vocal|soprano|alto|tenor/i.test(part)),lv=levels[s.name]||{},gain=cue||lv.on===false?1:Math.pow(10,(lv.db||0)/20);
    if(!L)rhAdd(acc,buf,0,0,buf.duration,gain);
    else for(const r of apRegions(L,isG?"guide":isClick(s)?"click":s.vocal?"vocal":""))rhAdd(acc,buf,r.s0*spb,r.d0*spb,(r.d1-r.d0)*spb,gain,(r.fin||0)*spb,(r.fout||0)*spb)}
-  for(const f of files){const buf=await load("custom:"+f,"a custom take");if(!alive())return;
-   for(const t of custom)for(const c of t.clips)if(c.file===f)rhAdd(group(t.part||"rest",t.unpitched||rhKeeps(t.part)?t.steps:my.steps+t.steps,t.vocal),buf,c.src*spb,c.at*spb,c.len*spb,1,c.fin*spb,c.fout*spb)}
-  const n=Math.max(0,...Object.values(groups).map(g=>g.end));if(!n)throw new Error("There's no audio to mix.");
-  const move=Object.values(groups).filter(g=>g.steps&&g.end);
-  for(const [j,g] of move.entries()){rhStatus("Changing key · "+(j+1)+" of "+move.length);await rhPitch(g,n);if(!alive())return}
-  const l=new Float32Array(n),r=new Float32Array(n),saved=[];let folder="",i=0;
-  for(const p of parts)for(const kind of kinds){rhStatus("Making "+p+" "+kind+" · "+(++i)+" of "+parts.length*kinds.length);
-   await new Promise(done=>setTimeout(done,20));if(!alive())return;l.fill(0);r.fill(0);
-   const rest=Math.pow(10,-my.down/20);
-   for(const g of Object.values(groups)){const gain=g.part===p?(kind==="focus"?1:0):g.part==="cues"||kind==="practice"?1:rest;
-    if(!gain)continue;for(let x=0;x<n;x++){l[x]+=g.l[x]*gain;r[x]+=g.r[x]*gain}}
-   const q=new URLSearchParams({arr:a.label+(my.steps?" in "+rhKeyName(my.steps):""),part:p,kind,format:my.format});
-   const res=await fetch("api/rehearsal/save?"+q,{method:"POST",body:rhWav(l,r,n,sr)});const j=await res.json();
-   if(!res.ok)throw new Error(j.error||"error "+res.status);saved.push(j.file);folder=j.folder;if(!alive())return}
-  my.done={files:saved,folder};my.msg=""}
- catch(e){my.msg="Couldn't export: "+e.message}
- my.busy=false;if(alive())rhDraw()}
+  for(const f of files){const buf=await load(async()=>soloBuf["custom:"+f]||decode("custom:"+f),"a custom take");if(!alive())return null;
+   for(const t of custom)for(const c of t.clips)if(c.file===f)rhAdd(group(t.part||"rest",t.unpitched||rhKeeps(t.part)?t.steps:my.steps+t.steps,t.vocal),buf,c.src*spb,c.at*spb,c.len*spb,1,c.fin*spb,c.fout*spb)}}
+ const n=Math.max(0,...Object.values(groups).map(g=>g.end));if(!n)throw new Error("There's no audio to mix.");
+ const move=Object.values(groups).filter(g=>g.steps&&g.end),from=move.length?0.75:0.5;
+ for(const [j,g] of move.entries()){report(0.5+0.25*j/move.length,"Changing key · "+(j+1)+" of "+move.length);await rhPitch(g,n);if(!alive())return null}
+ const l=new Float32Array(n),r=new Float32Array(n),saved=[];let folder="",i=0;
+ const count=parts.length*kinds.length;
+ for(const p of parts)for(const kind of kinds){report(from+(1-from)*i/count,"Making "+(reh?p+" "+kind+" · "+(i+1)+" of "+count:"the file"));i++;
+  await new Promise(done=>setTimeout(done,20));if(!alive())return null;l.fill(0);r.fill(0);
+  const rest=Math.pow(10,-my.down/20);
+  for(const g of Object.values(groups)){const gain=!reh?1:g.part===p?(kind==="focus"?1:0):g.part==="cues"||kind==="practice"?1:rest;
+   if(!gain)continue;for(let x=0;x<n;x++){l[x]+=g.l[x]*gain;r[x]+=g.r[x]*gain}}
+  const q=new URLSearchParams({arr:a.label+(my.steps?" in "+rhKeyName(my.steps):""),part:p,kind,format:my.format});
+  const res=await fetch("api/rehearsal/save?"+q,{method:"POST",body:rhWav(l,r,n,sr)});const j=await res.json();
+  if(!res.ok)throw new Error(j.error||"error "+res.status);saved.push(j.file);folder=j.folder;if(!alive())return null}
+ report(1,"Done");
+ return {files:saved,folder}}
 // ---- a song without tracks: its tempo, key and sections; Bridgework writes its click and guide ----
 const KEYS_ALL=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B","Cm","C#m","Dm","Ebm","Em","Fm","F#m","Gm","G#m","Am","Bbm","Bm"];
 let madeMsg="",madeBusy=false,madeAdd=null;
