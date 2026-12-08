@@ -1,5 +1,6 @@
 """Rehearsal tracks: parts from names, tags by hand, custom takes and the exported files."""
 import io
+import time
 import wave
 
 import pytest
@@ -80,7 +81,7 @@ def test_a_mix_is_saved_as_an_mp3_in_the_songs_bridgework_folder(tmp_path):
 def test_without_an_encoder_it_says_what_to_do(tmp_path, monkeypatch):
     monkeypatch.setattr(rh, "_tool", lambda name: None)
     assert rh.formats() == {"mp3": False, "m4a": False}
-    with pytest.raises(ValueError, match="brew install lame"):
+    with pytest.raises(ValueError, match="Settings > Rehearsal"):
         rh.save_mix(tmp_path, "a", "Alto", "focus", "mp3", _wav())
 
 
@@ -98,3 +99,95 @@ def test_parts_can_be_changed_in_settings():
     finally:
         rh.configure({})
     assert "Drums" in rh.PARTS
+
+
+def _script(path, body):
+    path.write_text("#!/bin/sh\n" + body)
+    path.chmod(0o755)
+    return str(path)
+
+
+def test_drums_click_and_guide_keep_their_pitch():
+    for n in ["Drums", "Kick In", "Perc", "Click Track", "Guide", "Toms", "Shaker", "Drum Loop"]:
+        assert rh.unpitched(n), n
+    for n in ["Bass", "EG 1", "Piano", "Drum Pad", "Loop", "Alto", "Synth"]:
+        assert not rh.unpitched(n), n
+
+
+def test_changing_key_runs_rubberband(tmp_path, monkeypatch):
+    # a stand-in that records what it was asked for and copies the audio; it has no -3, like an older one
+    tool = _script(tmp_path / "rubberband", 'echo "$@" >> "%s/args"\n[ "$1" = "-3" ] && exit 2\n'
+                   'while [ $# -gt 2 ]; do shift; done\ncp "$1" "$2"\n' % tmp_path)
+    monkeypatch.setattr(rh, "_tool", lambda name: tool if name == "rubberband" else None)
+    wav = _wav()
+    assert rh.pitch(wav, -2, vocal=True) == wav
+    first, second = (tmp_path / "args").read_text().splitlines()
+    assert first.startswith("-3 -q -p -2 -F ") and second.startswith("-q -p -2 -F ")
+    with pytest.raises(ValueError, match="octave"):
+        rh.pitch(wav, 13)
+    monkeypatch.setattr(rh, "_tool", lambda name: None)
+    with pytest.raises(ValueError, match="Settings > Rehearsal"):
+        rh.pitch(wav, 2)
+
+
+def test_a_take_in_another_key_is_moved_when_this_mac_can(tmp_path, monkeypatch):
+    folder = _detected_song(tmp_path)
+    song = si.read_multitracks(folder)
+    i = [n for n, _, _ in si.source_sections(song)].index("Chorus")
+    core = [name for name, idx in ct.cores(song) if i in idx][0]
+    (ct.folder(folder) / "t1").mkdir(parents=True)
+    (ct.folder(folder) / "t1" / "c.wav").write_bytes(_wav(10))
+    ct.save(folder, {"tracks": [{"id": "t1", "name": "Tenor", "key": "D",
+                                 "takes": {core: {"file": "t1/c.wav", "start": si.source_sections(song)[i][1], "section": i}}}]})
+    song.key = "C"
+    monkeypatch.setattr(rh, "_tool", lambda name: "/x/" + name)
+    track, = rh.custom_clips(song, None)["tracks"]
+    assert track["steps"] == -2 and track["vocal"] and not track["unpitched"]
+
+
+def test_tools_are_installed_with_homebrew(tmp_path, monkeypatch):
+    brew = _script(tmp_path / "brew", 'echo "Pouring $2"\ntouch "%s/$2"\n' % tmp_path)
+    monkeypatch.setattr(rh, "_tool", lambda name: brew if name == "brew" else
+                        str(tmp_path / name) if (tmp_path / name).is_file() else None)
+    with pytest.raises(ValueError, match="not a tool"):
+        rh.install("rm")
+    rh.install("rubberband")
+    for _ in range(200):
+        if not rh.tool_status()["job"]["running"]:
+            break
+        time.sleep(0.02)
+    status = rh.tool_status()
+    assert status["tools"]["rubberband"] and not status["job"]["error"] and status["job"]["line"] == "Pouring rubberband"
+    monkeypatch.setattr(rh, "_tool", lambda name: None)
+    with pytest.raises(ValueError, match="brew.sh"):
+        rh.install("lame")
+
+
+def test_settings_say_what_keeps_its_pitch():
+    assert rh.keep_pitch_parts() == ["Drums"]
+    try:
+        rh.configure({"rehearsal_keep_pitch": "loop, shaker"})
+        assert rh.unpitched("Loop 2") and rh.unpitched("Click Track") and not rh.unpitched("Perc")
+        rh.configure({"rehearsal_parts": [{"name": "Drums", "words": "drum", "transpose": True},
+                                          {"name": "Bass", "words": "bass", "transpose": False}]})
+        assert rh.keep_pitch_parts() == ["Bass"] and rh.unpitched("Perc")
+    finally:
+        rh.configure({})
+
+
+def test_drums_and_percussion_are_never_transposed(tmp_path):
+    for name, tags in [("Drums", {}), ("Perc 2", {}), ("Congas", {}), ("Cymbals", {}), ("Kit", {"Kit": "Drums"})]:
+        assert rh.keeps_pitch(name, rh.stem_part(name, tags)), name
+    for name in ["Bass", "EG 1", "Drum Pad", "Alto"]:
+        assert not rh.keeps_pitch(name, rh.stem_part(name, {})), name
+    # a take in another key is moved to the song's, unless it's percussion
+    (ct.folder(tmp_path) / "t1").mkdir(parents=True)
+    (ct.folder(tmp_path) / "t1" / "c.wav").write_bytes(_wav(4))
+    take = {"Chorus": {"file": "t1/c.wav", "start": 15.0, "section": 1}}
+    song = si.Song(tmp_path, "S", "Ab", 60, 4, [], [si.Section("Intro", 0), si.Section("Chorus", 16), si.Section("", 32)], length=32)
+    ct.save(tmp_path, {"tracks": [{"id": "t1", "name": "Shaker", "key": "G", "takes": take},
+                                  {"id": "t2", "name": "Harmony", "key": "G", "takes": take}]})
+    got = {t["name"]: clips[0][4] for t, clips in si.custom_tracks_for_set(song, si.straight_through(song))}
+    assert got == {"Shaker": 0, "Harmony": 1}
+    mixed = {t["name"]: (t["steps"], t["unpitched"]) for t in rh.custom_clips(song, None)["tracks"]}
+    assert mixed.get("Shaker") == (0, True)

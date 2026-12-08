@@ -110,8 +110,11 @@ pick another part. **Rehearsal tracks…** then makes two MP3s for each part: *f
 (the rest turned down) and *practice* (the part left out), in
 `<song>/Bridgework/Rehearsal/`. Tagged tracks play even if the stem mix turns them off for the live player.
 Where an instrument has a tagged track and untagged ones (the other guitar parts), the
-export asks whether to **Mute** or **Play** the untagged ones; Mute is the default. MP3s need `lame` or `ffmpeg` on the Mac
-(`brew install lame`); M4A works without. Mixes are in the song's own key and tempo.
+export asks whether to **Mute** or **Play** the untagged ones; Mute is the default. **Key** exports in another key: Click, Guide,
+drums and percussion stay as they are (**Settings > Rehearsal** says which parts and
+track names never change key; service sets follow the same list). Tempo is the song's own. MP3 needs `lame` (or
+`ffmpeg`) and changing key needs `rubberband`; **Settings > Rehearsal** installs both
+with Homebrew. M4A works without either.
 
 **Tools > Write ProPresenter file** goes the other way, for lyrics edited or moved
 around in Live. It takes only the lyric regions' words and order (every velocity is

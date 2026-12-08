@@ -1871,6 +1871,7 @@ def settings_payload(root: Path, port: int = 8760) -> dict:
             "rules_default": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.DEFAULT_RULES],
             "rules": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.RULES],
             "rehearsal_parts": [dict(p) for p in rehearsal.RULES],
+            "rehearsal_keep_pitch": list(rehearsal.KEEP_PITCH),
             "midi": dict(song_lyrics.NOTES),
             "lyric_rules": __import__("bridgework.lyric_text", fromlist=["x"]).clean_rules(paths.read_settings(root).get("lyric_rules")),
             "lyric_snap": __import__("bridgework.lyric_text", fromlist=["x"]).clean_snap(paths.read_settings(root).get("lyric_snap")),
@@ -2035,6 +2036,8 @@ def make_handler(state: dict):
                     return self._send(200, updater.status())
                 if path == "/api/service/build/progress":
                     return self._send(200, dict(production.PROGRESS))
+                if path == "/api/app/tools":
+                    return self._send(200, rehearsal.tool_status())
                 if path == "/api/app/update/progress":
                     return self._send(200, dict(updater.PROGRESS))
                 if path == "/api/pc/plans":
@@ -2292,6 +2295,8 @@ def make_handler(state: dict):
                     lyrics = body.get("lyrics") if body.get("lyrics") in ("1 Line", "2 Line") else "1 Line"
                     return self._send(200, build_service(root(), str(body["st"]), str(body["plan"]),
                                                          float(body.get("gap", service.GAP_BARS)), lyrics))
+                if path == "/api/app/tools/install":
+                    return self._send(200, rehearsal.install(str(body.get("tool"))))
                 if path == "/api/app/migrate":
                     moved = paths.migrate(root(), defaults={k: v for k, v in load_config().items() if k in ("gap", "lyrics")})
                     return self._send(200, {"moved": len(moved), "settings": settings_payload(root(), self.server.server_address[1])})
@@ -2345,8 +2350,12 @@ def make_handler(state: dict):
                                                     for p, a, c in si.clean_rules(body["rules"], list(si.AUXES))]
                     if body.get("rehearsal_reset"):
                         shared_cfg.pop("rehearsal_parts", None)
-                    elif "rehearsal_parts" in body:
-                        shared_cfg["rehearsal_parts"] = rehearsal.clean_parts(body["rehearsal_parts"])
+                        shared_cfg.pop("rehearsal_keep_pitch", None)
+                    else:
+                        if "rehearsal_parts" in body:
+                            shared_cfg["rehearsal_parts"] = rehearsal.clean_parts(body["rehearsal_parts"])
+                        if "rehearsal_keep_pitch" in body:
+                            shared_cfg["rehearsal_keep_pitch"] = rehearsal.clean_words(body["rehearsal_keep_pitch"])
                     if isinstance(body.get("midi"), dict):
                         shared_cfg["midi"] = clean_midi(body["midi"])
                     if "video_tracks" in body:
