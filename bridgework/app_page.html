@@ -504,7 +504,7 @@ function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=p
 let LASTHASH=location.hash;
 window.addEventListener("hashchange",()=>{
  if(!SKIPGUARD&&view==="settings"&&SETDIRTY&&SETDIRTY()&&LASTHASH!==location.hash&&!confirm("This page has changes you haven't saved. Leave without saving them?")){history.replaceState(null,"",LASTHASH);return}
- SKIPGUARD=false;setMsg="";STM=null;PS=null;RHS=null;RHT=null;SETDIRTY=null;LASTHASH=location.hash;route()});
+ SKIPGUARD=false;setMsg="";STM=null;PS=null;RHS=null;RHT=null;SPE=null;SETDIRTY=null;LASTHASH=location.hash;route()});
 window.addEventListener("beforeunload",e=>{if(view==="settings"&&SETDIRTY&&SETDIRTY()){e.preventDefault();e.returnValue=""}});
 function quietEditor(){try{const w=document.getElementById("ed").contentWindow;w.stop&&w.stop();w.stopSolo&&w.stopSolo();w.ctStop&&w.ctStop(true)}catch(e){}}
 
@@ -708,8 +708,9 @@ function spView(tool){const D=SP.D;
     oninput:e=>{SP.glossary=e.target.value;localStorage.setItem("tb.app.glossary",JSON.stringify(SP.glossary))}})),
   h("div",{class:"titlebar"},h("button",{class:"btn blue",disabled:!D.model||!!SP.job||D.lines.every(l=>l.es),onclick:spTranslate},"Translate missing lines"),
    h("button",{class:"btn",disabled:!!SP.job,onclick:()=>spAct("table")},"Export table"),h("button",{class:"btn",disabled:!!SP.job,onclick:spImport},"Import checked table")),
-  D.model?h("div",{class:"note",text:"Translated on this Mac. It's a machine translation of song words, so check every line. If a song has a published Spanish version, use that instead."}):
-   h("div",{class:"note amber",text:"The translation model isn't available to this copy of Bridgework (it needs mlx-lm on an Apple silicon Mac, run from the source folder). You can still type or paste Spanish, or import a table."}));
+  D.model?h("div",{class:"note",text:"Translated on this Mac. It's a machine translation of song words, so check every line. If a song has a published Spanish version, use that instead."+(D.downloaded?"":" The model isn't downloaded yet, so the first run takes a while.")}):
+   h("div",{class:"note amber"},"The translation model isn't installed on this Mac. You can still type or paste Spanish, or import a table. ",
+    h("button",{class:"btn small",onclick:()=>{SPE=null;go("settings","propresenter")}},"Install it in Settings > Lyrics")));
  const out=[];
  if(SP.err)out.push(h("p",{class:"red",role:"alert",text:SP.err}));
  if(SP.busy)out.push(toolBusy(SP.busy));
@@ -2548,6 +2549,29 @@ function toolsCard(sec){
  if(!RHT.brew&&RH_TOOLS.some(t=>!RHT.tools[t[0]]))rows.push(h("div",{class:"full ro-note"},"Installing needs Homebrew, which isn't on this Mac. Get it from ",h("a",{href:"https://brew.sh",target:"_blank",rel:"noopener"},"brew.sh"),", then ",
   h("button",{class:"btn small",onclick:loadTools},"check again"),"."));
  return sec("rht-h","Tools on this Mac","Installed with Homebrew, on each Mac that exports rehearsal tracks",h("div",{class:"form"},...rows))}
+let SPE=null,speTimer=null;    // the Spanish translation model on this Mac
+async function loadSpanishEngine(){clearTimeout(speTimer);let next;try{next=await api("/api/app/spanish")}catch(e){next={error:e.message}}
+ const changed=JSON.stringify(next)!==JSON.stringify(SPE);SPE=next;
+ if(view!=="settings"||setTab!=="propresenter")return;
+ if(SPE.job&&SPE.job.running)speTimer=setTimeout(loadSpanishEngine,1000);
+ if(changed)keepFocus(render)}
+async function installSpanishEngine(){try{SPE=await api("/api/app/spanish/install",{})}catch(e){SPE=Object.assign({},SPE,{failed:e.message})}render();speTimer=setTimeout(loadSpanishEngine,800)}
+function spanishCard(sec){
+ const card=(...kids)=>sec("spe-h","Spanish translation","The model Tools > Write Spanish lyrics translates with, on this Mac",...kids);
+ if(!SPE){loadSpanishEngine();return card(h("p",{class:"empty",text:"Looking…"}))}
+ if(SPE.error)return card(h("p",{class:"empty",text:SPE.error}));
+ const job=SPE.job||{},have=SPE.engine&&SPE.model,needBrew=!SPE.engine&&!SPE.brew;
+ const part=(name,ok)=>[h("span",{class:"dim",text:name}),h("span",{class:ok?"green":"amber",text:ok?"● Installed":"○ Not installed"})];
+ const rows=[...part("Translator",SPE.engine),...part("Model",SPE.model)];
+ if(job.running)rows.push(h("div",{class:"full",role:"status"},h("div",{text:job.step+"…"}),h("div",{class:"mono dim",style:"font-size:12px;word-break:break-all",text:job.line})));
+ else if(!have)rows.push(h("div",{class:"full optrow"},h("button",{class:"btn primary",disabled:!SPE.apple_silicon||needBrew||null,onclick:installSpanishEngine},"Install"),
+  h("span",{class:"dim",text:SPE.model?"":"Downloads "+SPE.size+" the first time."})));
+ if(job.error&&!job.running)rows.push(h("div",{class:"full amber",role:"alert",text:job.error}));
+ if(SPE.failed)rows.push(h("div",{class:"full amber",role:"alert",text:SPE.failed}));
+ if(!have&&!SPE.apple_silicon)rows.push(h("div",{class:"full ro-note",text:"The model needs a Mac with Apple silicon."}));
+ else if(!have&&needBrew)rows.push(h("div",{class:"full ro-note"},"Installing needs Homebrew, which isn't on this Mac. Get it from ",h("a",{href:"https://brew.sh",target:"_blank",rel:"noopener"},"brew.sh"),", then ",
+  h("button",{class:"btn small",onclick:loadSpanishEngine},"check again"),"."));
+ return card(h("div",{class:"form"},...rows))}
 let RHS=null;    // the rehearsal parts being edited
 function rehearsalSettings(sec,save,m){
  const saved=()=>({parts:SET.rehearsal_parts.map(p=>({name:p.name,words:p.words.join(", "),skip:p.skip.join(", "),transpose:p.transpose!==false})),keep:SET.rehearsal_keep_pitch.join(", ")});
@@ -2798,7 +2822,8 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("div",{class:"full ro-note",text:"MIDI notes are numbers 0 to 127 (Live shows 60 as C3). They apply to sets built from now on; change the same notes in ProPresenter's MIDI settings so the two match. The library is the folder the .proplaylist points at. Leave it empty for ProPresenter's default ("+decodeURIComponent(SET.propresenter_default.replace("file://",""))+")."}))))
   m.append(sec("lr-h","Text rules","How slide text is tidied when a song's lyrics are exported to ProPresenter and when a set is built. The slides in the song editor stay as typed",h("div",{class:"form"},
    h("label",{for:"lrcomma",class:"dim"},"One comma"),h("div",{class:"optrow"},lrc,h("span",{class:"dim",text:"a slide with just one comma breaks into two lines there, and the comma goes"})),
-   h("label",{for:"lrstrip",class:"dim"},"Remove characters"),h("div",{class:"optrow"},lrs,h("span",{class:"dim",text:"every one of these is taken out of the slides, e.g. ? to have no question marks"})))));}
+   h("label",{for:"lrstrip",class:"dim"},"Remove characters"),h("div",{class:"optrow"},lrs,h("span",{class:"dim",text:"every one of these is taken out of the slides, e.g. ? to have no question marks"})))));
+  m.append(spanishCard(sec));}
  if(setTab==="template"){m.append(sec("tpl-h","Live template","Every song and service set is built from it",h("div",{class:"form"},
    h("span",{class:"dim"},"Template"),h("span",{class:"mono",text:SET.template.path}),
    h("span",{class:"dim"},"Status"),SET.template.exists?h("span",{class:"green",text:"● Found"}):h("span",{class:"red",text:"✕ Missing: builds won't work until Config/Template/Template.als is there"}),

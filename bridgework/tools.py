@@ -9,7 +9,6 @@ is kept beside the set in "<set> Spanish lines.json".
 from __future__ import annotations
 
 import csv
-import importlib.util
 import json
 import subprocess
 import sys
@@ -17,7 +16,7 @@ import threading
 from pathlib import Path
 from typing import Dict, List
 
-from . import als, layout, pro_build, pro_from_set, pro_playlist, shared
+from . import als, layout, pro_build, pro_from_set, pro_playlist, shared, spanish_engine
 from . import lyric_regions as lr
 from . import lyric_translate as tr
 from .propresenter import read_presentation
@@ -225,7 +224,7 @@ def spanish_read(body: dict) -> dict:
                           "state": (old.get("state") or "checked") if es else ""})
         out = p.with_name(p.stem + " + Spanish lyrics.als")
         return {"path": str(p), "track": span.name, "lines": lines, "out": str(out), "exists": out.exists(),
-                "saved": str(lines_file(p)), "model": importlib.util.find_spec("mlx_lm") is not None}
+                "saved": str(lines_file(p)), "model": spanish_engine.engine_ready(), "downloaded": spanish_engine.model_ready()}
 
     return _reading(p, run)
 
@@ -302,6 +301,7 @@ def translate_start(body: dict, make=tr.MlxTranslator) -> dict:
         JOB.update(running=True, done=0, total=len(lines), spanish={}, error="", id=str(body.get("path") or ""))
 
     def run():
+        model = None
         try:
             model = make(glossary=str(body.get("glossary") or ""))
 
@@ -315,6 +315,8 @@ def translate_start(body: dict, make=tr.MlxTranslator) -> dict:
         except Exception as e:                      # no model, no memory, no network for the download
             JOB["error"] = str(e)
         finally:
+            if hasattr(model, "close"):
+                model.close()                       # frees the model's memory
             JOB["running"] = False
 
     threading.Thread(target=run, daemon=True).start()

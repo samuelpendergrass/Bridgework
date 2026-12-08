@@ -23,11 +23,11 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from xml.sax.saxutils import unescape
 
-from . import als, shared
+from . import als, shared, spanish_engine
 from . import song_import as si
 
 NAME = "Spanish +LYRICS"
-DEFAULT_MODEL = "mlx-community/Qwen2.5-7B-Instruct-4bit"       # SundayBridge's default (4.5 GB; a 3B one for 8 GB Macs)
+DEFAULT_MODEL = spanish_engine.MODEL       # SundayBridge's default (4.5 GB; a 3B one for 8 GB Macs)
 BREAK = " \\ "                                                  # how a two-line slide's lines are joined in a clip name
 
 SYSTEM_PROMPT = (
@@ -141,16 +141,20 @@ class MlxTranslator:
 
     def __init__(self, model: str = DEFAULT_MODEL, glossary: str = ""):
         self.model, self.rules = model or DEFAULT_MODEL, parse_glossary(glossary)
-        self.mdl = self.tok = None
+        self.mdl = self.tok = self.worker = None
 
     def load(self) -> None:
-        if self.mdl is not None:
+        if self.mdl is not None or self.worker is not None:
             return
         try:
             from mlx_lm import load
         except ImportError as e:
-            raise RuntimeError("translating needs mlx-lm on an Apple silicon Mac: pip install mlx-lm "
-                               "(or use --export and --worksheet)") from e
+            python = spanish_engine.homebrew_python()           # installed from Settings > Lyrics
+            if not python:
+                raise RuntimeError("translating needs mlx-lm on an Apple silicon Mac: install it in Bridgework's "
+                                   "Settings > Lyrics, or pip install mlx-lm (or use --export and --worksheet)") from e
+            self.worker = spanish_engine.Worker(python, self.model)
+            return
         self.mdl, self.tok = load(self.model)
 
     def messages(self, text: str, context: Sequence[Tuple[str, str]], strict: bool = False) -> List[dict]:
@@ -168,17 +172,26 @@ class MlxTranslator:
 
     def __call__(self, text: str, context: Sequence[Tuple[str, str]] = ()) -> str:
         self.load()
-        from mlx_lm import generate
         for attempt in range(3):                          # a line with Chinese in it is asked for again, firmly
             msgs = self.messages(text, context, strict=attempt > 0)
             if attempt == 2:
                 msgs[-1] = {"role": "user", "content": f"{text}\n(Spanish only, Latin letters only.)"}
-            prompt = self.tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=False)
-            out = clean_output(generate(self.mdl, self.tok, prompt=prompt,
-                                        max_tokens=max(48, int(len(text.split()) * 4)), verbose=False))
+            out = clean_output(self._generate(msgs, max(48, int(len(text.split()) * 4))))
             if not has_foreign_script(out):
                 return out
         return ""                                         # still not Spanish: no clip, and it is reported
+
+    def _generate(self, msgs: List[dict], max_tokens: int) -> str:
+        if self.worker is not None:
+            return self.worker.generate(msgs, max_tokens)
+        from mlx_lm import generate
+        prompt = self.tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=False)
+        return generate(self.mdl, self.tok, prompt=prompt, max_tokens=max_tokens, verbose=False)
+
+    def close(self) -> None:
+        if self.worker is not None:
+            self.worker.close()
+            self.worker = None
 
 
 def translate_lines(lines: Sequence[str], translate: Translator, known: Optional[Dict[str, str]] = None,

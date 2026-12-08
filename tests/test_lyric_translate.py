@@ -194,3 +194,41 @@ def test_chinese_in_the_output_is_caught(monkeypatch):
     replies = iter(["季节", "季节", "季节"])
     mod.generate = lambda *a, **k: next(replies)
     assert m("Years went by") == ""                                                   # never Spanish: left out, not mixed in
+
+
+def test_the_model_installed_by_homebrew_runs_as_its_own_process(tmp_path, monkeypatch):
+    import stat, sys
+    from bridgework import spanish_engine as se
+    # a stand-in for the Python inside Homebrew's mlx-lm: it runs the real worker against a fake mlx_lm
+    (tmp_path / "mlx_lm.py").write_text(
+        "def load(m):\n    class T:\n        def apply_chat_template(self, msgs, **kw):\n            return msgs[-1]['content']\n"
+        "    return 'model', T()\n"
+        "def generate(m, t, prompt, **kw):\n    print('noise on stdout')\n    return 'ES ' + prompt\n")
+    python = tmp_path / "python"
+    python.write_text(f"#!/bin/sh\nPYTHONPATH='{tmp_path}' exec '{sys.executable}' \"$@\"\n")
+    python.chmod(python.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setattr(se, "homebrew_python", lambda: str(python))
+    monkeypatch.setitem(sys.modules, "mlx_lm", None)                  # not importable in this process
+    m = lt.MlxTranslator()
+    assert m("grace") == "ES grace" and m.worker is not None
+    assert m("mercy") == "ES mercy"
+    m.close()
+    assert m.worker is None
+
+
+def test_the_model_counts_as_downloaded_only_when_complete(tmp_path, monkeypatch):
+    from bridgework import spanish_engine as se
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
+    repo = tmp_path / ("models--" + se.MODEL.replace("/", "--"))
+    snap = repo / "snapshots" / "abc"
+    snap.mkdir(parents=True)
+    (snap / "config.json").write_text("{}")
+    assert not se.model_ready()
+    (snap / "model.safetensors").write_bytes(b"x")
+    assert se.model_ready()
+    (repo / "blobs").mkdir()
+    (repo / "blobs" / "y.incomplete").write_bytes(b"")
+    assert not se.model_ready()
+    monkeypatch.setattr(se, "apple_silicon", lambda: False)
+    with pytest.raises(ValueError):
+        se.install()
