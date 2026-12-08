@@ -377,6 +377,21 @@ details summary{cursor:pointer}
 .swatch.on{border-color:#fff;box-shadow:0 0 0 2px rgba(122,167,224,.6)}.swrow{gap:10px;flex-wrap:wrap}.swwrap{display:inline-flex;align-items:center;gap:2px}
 .swx{background:none;border:0;color:var(--dim);cursor:pointer;padding:0 3px;font-size:13px}.swx:hover{color:var(--text)}
 .cpick{display:grid;grid-template-columns:repeat(14,30px);gap:4px;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);width:max-content}
+.tool{width:100%;max-width:880px;margin:0 auto;display:flex;flex-direction:column;gap:16px;flex:none}
+.tool .card .cardbody{display:flex;flex-direction:column;gap:14px}
+.tstep{display:flex;flex-direction:column;gap:6px}
+.tfile{display:flex;gap:8px;align-items:center}
+.tfile input{flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+.tchips{display:flex;flex-wrap:wrap;gap:6px}
+.tchips .btn[aria-pressed="true"]{background:#2E5A8A;border-color:#2E5A8A;color:#EAF4FF;font-weight:600}
+.tool .seg{align-self:flex-start}
+.tnum{width:80px;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg)}
+.twarn{margin:0;padding:10px 12px 10px 28px;border-radius:8px;background:#2B2416;border:1px solid #5C4518;color:#F5D59E}
+.trows{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.trows table{width:100%;border-collapse:collapse;font-size:13px}
+.trows th,.trows td{text-align:left;padding:5px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.trows th{position:sticky;top:0;background:var(--panel2);color:var(--dim);font-weight:600}
+.trows tr.other{color:var(--faint)}
 </style></head>
 <body>
 <header class="top">
@@ -471,7 +486,7 @@ function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=p
  if(view==="editor"&&v!=="editor")quietEditor();
  // back from another page: a song may have changed (a new default mix, lyrics, a reference), so read the service again
  if(v!==view&&(v==="library"||v==="services")){SVT.key="";if(v==="services"&&SV.P)loadPlanQuiet()}
- view=["library","editor","services","settings"].includes(v)?v:"library";
+ view=["library","editor","services","tools","settings"].includes(v)?v:"library";
  if(view==="editor"&&parts[1]){const f=decodeURIComponent(parts[1]);if(f!==ed.folder&&!loadEditor(f)){history.replaceState(null,"","#editor/"+enc(ed.folder));LASTHASH=location.hash}}
  if(view==="editor"&&!parts[1]&&!ed.folder&&sel)loadEditor(sel);
  if(view==="settings"&&parts[1])setTab=OLD_TABS[parts[1]]||parts[1];
@@ -485,7 +500,7 @@ function quietEditor(){try{const w=document.getElementById("ed").contentWindow;w
 
 // ---- shell ------------------------------------------------------------------------
 let lastView=null;
-const SCROLLERS="#view .svbody,#view .svwrap,#view .svmain,#view .center,#view .side,#view .cardbody,#view .tablewrap,#view .aside,#view .svpop";
+const SCROLLERS="#view .svbody,#view .svwrap,#view .svmain,#view .center,#view .side,#view .cardbody,#view .tablewrap,#view .aside,#view .svpop,#view .trows";
 // Text typed into a field (and not saved yet) survives a redraw: the page redraws when the
 // window comes back, when the Library is read again, and so on.
 document.addEventListener("input",e=>{const t=e.target;if(t&&t.id&&/^(INPUT|TEXTAREA)$/.test(t.tagName))t.dataset.typed="1"},true);
@@ -516,9 +531,10 @@ function renderInner(){renderNav();
  v.innerHTML="";
  if(view==="library")v.append(libraryView());
  else if(view==="services")v.append(servicesView());
+ else if(view==="tools")v.append(toolsView());
  else if(view==="settings")v.append(settingsView())}
 function renderNav(){const n=document.getElementById("nav");n.innerHTML="";
- [["library","Library"],["editor","Song editor"],["services","Service editor"]].forEach(([k,l])=>n.append(h("button",{class:view===k?"on":"","aria-current":view===k?"page":null,
+ [["library","Library"],["editor","Song editor"],["services","Service editor"],["tools","Tools"]].forEach(([k,l])=>n.append(h("button",{class:view===k?"on":"","aria-current":view===k?"page":null,
   onclick:()=>go(k,k==="editor"&&ed.folder?enc(ed.folder):"")},l)));
  const r=document.getElementById("hright");r.innerHTML="";
  if(L&&L.songs.length){const s=L.songs,local=s.filter(x=>!x.files.online).length,online=s.filter(x=>x.files.online).length,dl=s.filter(x=>x.downloading).length;
@@ -531,6 +547,106 @@ function renderNav(){const n=document.getElementById("nav");n.innerHTML="";
 const WHOLE="Complete Multitracks";
 const isWhole=n=>!n||n==="Straight through"||n===WHOLE||/ Complete Multitracks$/.test(n);
 const arrLabel=(song,name)=>song+" ["+(isWhole(name)?WHOLE:name)+"]";
+// ---- tools ------------------------------------------------------------------------
+// Small jobs on files picked by hand. AbleSet lyrics: name a set's ProPresenter cues with the slides' words.
+const TL={set:"",source:"",S:null,Src:null,scope:"one",lines:"auto",tracks:{},item:null,song:null,from:"",to:"",P:null,err:"",busy:"",wrote:"",seq:0,shown:0};
+function toolReset(){TL.P=null;TL.wrote="";TL.err=""}
+async function toolFile(which,path){const set=which==="set";TL[which]=path;TL[set?"S":"Src"]=null;toolReset();const n=++TL.seq;
+ if(!path.trim()){render();return}
+ TL.busy="Reading…";render();
+ try{const d=await api("/api/tools/lyrics/"+which,{path});if(TL[which]!==path)return;
+  if(set){TL.S=d;TL[which]=d.path;TL.tracks={};TL.song=null;TL.from=TL.to="";
+   const best=d.tracks.slice().sort((a,b)=>b.cues-a.cues)[0];if(best)TL.tracks[best.name]={on:true,arrangement:""};
+   TL.scope=best&&best.songs.length>1?"set":"one";if(best&&best.songs.length)TL.song=best.songs[0].song}
+  else{TL.Src=d;TL[which]=d.path;TL.item=null;Object.values(TL.tracks).forEach(t=>t.arrangement="");
+   if(d.kind==="playlist"){const u=d.items.filter(i=>i.usable);if(u.length===1)TL.item=u[0].number}
+   else if(TL.scope==="set")TL.scope="one"}
+  TL.busy="";toolPreview()}
+ catch(e){if(TL[which]!==path)return;TL.busy="";TL.err=e.message;render()}}
+async function toolPick(which){try{const d=await api("/api/tools/pick",{kind:which});
+  if(d.unsupported)toast("Paste the file's path into the box.");else if(d.path)toolFile(which,d.path)}catch(e){toast(e.message,true)}}
+// the arrangement a track takes: the one picked, else the one that fits its name (a 2 Line track), else the selected one
+function toolArr(name){const t=TL.tracks[name],a=(TL.Src&&TL.Src.arrangements)||[];if(t&&t.arrangement)return t.arrangement;
+ const two=/\b2\s*l(ine)?s?\b/i.test(name),sel=a.find(x=>x.selected)||a[0];
+ const fit=sel&&sel.two_line===two?sel:a.find(x=>x.two_line===two);return ((fit||sel)||{}).name||""}
+function toolPicked(){return ((TL.S&&TL.S.tracks)||[]).filter(t=>(TL.tracks[t.name]||{}).on)}
+function toolSongTrack(){return toolPicked().find(t=>t.songs.length>1)}
+const toolBeat=bar=>bar===""?"":TL.S.beats_per_bar?(Number(bar)-1)*TL.S.beats_per_bar:Number(bar);
+function toolWhere(beat){const n=TL.S&&TL.S.beats_per_bar;if(!n)return "beat "+(+beat.toFixed(2));
+ return (Math.floor(beat/n)+1)+"."+(+(beat%n+1).toFixed(2))}
+// what to send, or what's still needed
+function toolAsk(){if(!TL.S)return {need:"Choose the Live set."};
+ if(!TL.S.tracks.length)return {need:"This set has no ProPresenter slide cues (note 19)."};
+ if(!TL.Src)return {need:TL.scope==="set"?"Choose the set's .proplaylist.":"Choose the song's .pro, or a .proplaylist that has it."};
+ const tracks=toolPicked();if(!tracks.length)return {need:"Pick a cue track."};
+ const body={set:TL.S.path,source:TL.Src.path,scope:TL.scope,lines:TL.lines};
+ if(TL.scope==="set"){if(TL.Src.kind!=="playlist")return {need:"A whole set needs its .proplaylist."};
+  body.tracks=[{track:tracks[0].name}];return {body}}
+ if(TL.Src.kind==="playlist"){if(!TL.item)return {need:"Pick which playlist item is this song."};body.item=TL.item}
+ body.tracks=tracks.map(t=>({track:t.name,arrangement:TL.Src.kind==="pro"?toolArr(t.name):""}));
+ if(toolSongTrack())body.song=TL.song;
+ else{body.start=toolBeat(TL.from);body.end=TL.to===""?"":toolBeat(Number(TL.to)+(TL.S.beats_per_bar?1:0))}
+ return {body}}
+async function toolPreview(){toolReset();const a=toolAsk(),n=++TL.seq;TL.sent=a.body||null;
+ if(!a.body){render();return}
+ TL.busy="Matching cues to slides…";render();
+ try{const d=await api("/api/tools/lyrics/preview",a.body);if(n!==TL.seq)return;TL.P=d}catch(e){if(n!==TL.seq)return;TL.err=e.message}
+ TL.busy="";render()}
+async function toolWrite(){if(!TL.sent||TL.busy)return;
+ if(TL.P.exists&&!confirm("A copy with this name is already there. Replace it?\n\n"+TL.P.out))return;
+ const n=++TL.seq;TL.busy="Writing the new copy…";TL.err="";render();
+ try{const d=await api("/api/tools/lyrics/write",TL.sent);if(n!==TL.seq)return;TL.P=d;TL.P.exists=true;TL.wrote=d.wrote}catch(e){if(n!==TL.seq)return;TL.err=e.message}
+ TL.busy="";render()}
+function toolsView(){const S=TL.S,Src=TL.Src;
+ const chip=(label,on,pick,title)=>h("button",{class:"btn small","aria-pressed":on?"true":"false",title:title||null,onclick:pick},label);
+ const step=(label,...k)=>h("div",{class:"tstep"},h("div",{class:"label",text:label}),...k);
+ const seg=(opts,cur,pick)=>h("div",{class:"seg"},opts.map(([v,l])=>h("button",{class:cur===v?"on":"","aria-pressed":cur===v?"true":"false",onclick:()=>pick(v)},l)));
+ const file=(which,label,hint)=>step(label,h("div",{class:"tfile"},
+   h("button",{class:"btn",onclick:()=>toolPick(which)},"Choose…"),
+   h("input",{id:"tool-"+which,class:"mono",value:TL[which],placeholder:hint,"aria-label":label+" file path",spellcheck:"false",
+    onchange:e=>{delete e.target.dataset.typed;toolFile(which,e.target.value)}})));
+ const form=[file("set","Live set","…or paste the .als file's path")];
+ if(S)form.push(step("What to name",seg([["one","One song"],["set","Whole set"]],TL.scope,v=>{TL.scope=v;
+   if(v==="set"){const on=toolPicked()[0];Object.entries(TL.tracks).forEach(([k,t])=>t.on=!!on&&k===on.name)}toolPreview()})));
+ form.push(file("source",TL.scope==="set"?"ProPresenter playlist":"ProPresenter file",TL.scope==="set"?"…or paste the .proplaylist file's path":"…or paste the .pro or .proplaylist file's path"));
+ if(S&&S.tracks.length){
+  form.push(step(S.tracks.length>1&&TL.scope==="one"?"Cue tracks":"Cue track",h("div",{class:"tchips"},S.tracks.map(t=>{const on=!!(TL.tracks[t.name]||{}).on;
+    return chip(t.name+" · "+t.cues+" cues",on,()=>{if(TL.scope==="set")TL.tracks={[t.name]:{on:true,arrangement:""}};
+      else TL.tracks[t.name]=Object.assign({arrangement:""},TL.tracks[t.name],{on:!on});toolPreview()})}))));
+  if(TL.scope==="one"){
+   if(Src&&Src.kind==="pro")toolPicked().forEach(t=>form.push(step("Arrangement"+(toolPicked().length>1?" for "+t.name:""),h("div",{class:"tchips"},
+     Src.arrangements.map(a=>chip(a.name+" · "+a.slides+" slides",toolArr(t.name)===a.name,()=>{TL.tracks[t.name].arrangement=a.name;toolPreview()}))))));
+   if(Src&&Src.kind==="playlist")form.push(step("Playlist item",h("div",{class:"tchips"},Src.items.filter(i=>i.usable).map(i=>
+     chip(i.number+". "+i.name+" · "+i.slides+" slides",TL.item===i.number,()=>{TL.item=i.number;toolPreview()},i.arrangement)))));
+   const many=toolSongTrack();
+   if(many)form.push(step("Which song in the set",h("div",{class:"tchips"},many.songs.map(x=>
+     chip("Song "+x.song+" · "+toolWhere(x.beat)+" · "+x.cues+" cues",TL.song===x.song,()=>{TL.song=x.song;toolPreview()}))),
+     h("div",{class:"note",text:"The other songs' cues stay as they are."})));
+   else{const unit=S.beats_per_bar?"bar":"beat",num=(k,l)=>h("label",{},l+" ",h("input",{id:"tool-"+k,class:"tnum",type:"number",min:"1",value:TL[k],
+       onchange:e=>{delete e.target.dataset.typed;TL[k]=e.target.value;toolPreview()}}));
+    form.push(step("Where the song is (leave empty for the whole set)",h("div",{class:"tchips",style:"align-items:center;gap:12px"},num("from","From "+unit),num("to","to "+unit)),
+     S.locators.length?h("div",{class:"tchips"},S.locators.map((l,i)=>{const n=S.beats_per_bar,at=b=>String(n?Math.floor(b/n)+1:b),next=S.locators[i+1];
+       const from=at(l.beat),to=next?String(Number(at(next.beat))-(n?1:0)):"";
+       return chip(l.name||toolWhere(l.beat),TL.from===from&&TL.to===to,()=>{TL.from=from;TL.to=to;toolPreview()})})):""))}}
+  form.push(step("A slide with two lines",seg([["auto","Auto"],["1","One line"],["2","Two lines"]],TL.lines,v=>{TL.lines=v;toolPreview()}),
+   h("div",{class:"note",text:"Auto shows two lines when the arrangement is named 2L or 2 Line."})))}
+ const out=[];
+ if(TL.err)out.push(h("p",{class:"red",role:"alert",text:TL.err}));
+ if(TL.busy)out.push(h("div",{class:"busyrow",role:"status"},h("span",{class:"spinr"}),h("span",{text:TL.busy})));
+ else if(!TL.P&&!TL.err)out.push(h("p",{class:"dim",text:toolAsk().need||""}));
+ if(TL.P){TL.P.tracks.forEach(t=>{const counts=TL.scope==="set"?t.cues+" slide cues":t.cues+" cues · "+t.slides+" slides";
+   out.push(h("div",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:t.new_name}),h("span",{class:"dim",text:counts+" · "+t.named+" named"}),h("div",{class:"grow"}),
+      h("span",{class:t.problems.length?"amber":"green",text:t.problems.length?t.problems.length+" to check":"No problems found"})),
+     h("div",{class:"cardbody"},t.problems.length?h("ul",{class:"twarn"},t.problems.map(p=>h("li",{text:p}))):"",
+      h("div",{class:"trows",tabindex:"0"},h("table",{},h("thead",{},h("tr",{},h("th",{text:S&&S.beats_per_bar?"Bar.beat":"Beat"}),h("th",{text:"Slide"}),h("th",{text:"Words"}))),
+       h("tbody",{},t.rows.map(r=>h("tr",{class:r.mine||TL.scope==="set"?"":"other"},h("td",{class:"mono",text:toolWhere(r.beat).replace("beat ","")}),h("td",{text:String(r.slide)}),
+        h("td",{text:r.text||"(blank)",class:r.text?"":"faint"})))))))))});
+  out.push(h("div",{class:"titlebar"},h("button",{class:"btn primary",disabled:!!TL.busy,onclick:toolWrite},"Write new copy"),
+   h("div",{class:TL.wrote?"green":"dim",role:"status",style:"word-break:break-all",text:TL.wrote?"Wrote "+TL.wrote:TL.P.out})))}
+ return h("div",{class:"center"},h("div",{class:"tool"},
+  h("div",{},h("h1",{text:"AbleSet lyrics"}),h("div",{class:"dim",text:"Name a set's ProPresenter cues with each slide's words. You get a new copy beside the set; the original isn't changed."})),
+  h("div",{class:"card"},h("div",{class:"cardbody"},form)),out))}
+
 // ---- library ----------------------------------------------------------------------
 let libSig="";
 // While the Library is read (the first time, or Refresh), say what it's doing: the server reports its step

@@ -76,7 +76,8 @@ Status and history aren't kept here, because they go stale. Ask Sam what's curre
 | `service.py`, `layout.py`, `production.py` | Service layout, transitions, pads, LTC, videos, trigger gates, countdown |
 | `arrange.py`, `set_arrangements.py` | Arrangements; importing hand-built sets |
 | `lyric_text.py`, `lyrics.py`, `song_lyrics.py`, `existing_lyrics.py` | Lyrics text, timing, alternates, cues |
-| `lyric_regions.py` | `lyrics-regions`: names a whole service's cue track (note 18 item, note 19 slide) from its `.proplaylist` for AbleSet |
+| `lyric_regions.py` | `lyrics-regions` and the Tools tab: names a set's cue track(s) for AbleSet, from a `.proplaylist` (whole set; note 18 item, note 19 slide) or a `.pro` / playlist item (one song) |
+| `tools.py` | The app's Tools tab APIs: files picked by hand, preview, write a new copy |
 | `lyric_translate.py` | `lyrics-translate`: a `Spanish +LYRICS` track lined up with the English one (SundayBridge's convention), translated with its MLX model or from a worksheet |
 | `pro_*.py`, `propresenter.py`, `protobuf.py`, `rtf.py` | ProPresenter files |
 | `made.py` | Songs without tracks; Guide-cue slots |

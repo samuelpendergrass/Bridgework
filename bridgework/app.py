@@ -34,7 +34,7 @@ from pathlib import Path
 from . import shared
 from . import applog
 from .applog import log
-from . import existing_lyrics, editor, scan
+from . import existing_lyrics, editor, scan, tools
 from . import layout as paths
 from . import refresh
 from . import planning_center as pc
@@ -2111,6 +2111,8 @@ def make_handler(state: dict):
         def _post(self, path: str):
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                if path in tools.POSTS:                     # the Tools tab: files picked by hand
+                    return self._send(200, tools.POSTS[path](body))
                 if path == "/api/library/lock":
                     f = song_folder(body["folder"])
                     check_not_editing([f])

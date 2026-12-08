@@ -182,3 +182,128 @@ def test_a_split_clip_counts_only_the_notes_that_play():
     xml = '<Tracks>' + first + second + '</Tracks>'
     cues, end = lyric_regions.read_cues(xml)
     assert [(c.beat, c.number) for c in cues] == [(100, 1), (108, 2), (116, 3), (124, 4)]
+
+
+# ------------------------------------------------------------------------- one song
+@pytest.fixture
+def one_song(tmp_path):
+    data, _ = pro(10, "Song One",
+                  [("Blank", [""]), ("Verse", ["first line", "second line"]), ("Chorus", ["up\ndown"])],
+                  [("Main", ["Blank", "Verse", "Chorus"]), ("Short 2L", ["Blank", "Chorus"])])
+    path = tmp_path / "Song One.pro"
+    path.write_bytes(data)
+    return tmp_path, path
+
+
+def test_one_song_needs_a_pro_and_no_item_cues(one_song):
+    tmp, path = one_song
+    make_set(tmp / "s.als", [clip(0, 0, 20, [(4, 19, 1), (8, 19, "2.99999976"), (12, 19, 3), (16, 19, 4)])])
+    entry = lyric_regions.pro_entry(path)
+    r, = lyric_regions.convert_song(tmp / "s.als", [lyric_regions.Job(entry)])
+    assert r.problems == [] and (r.cues, r.slides) == (4, 4)
+    # a fractional velocity is cut, not rounded, as Live sends it; what's written is left as it was
+    assert names(r) == [(19, "1", ""), (19, "2.99999976", "first line"), (19, "3", "second line"), (19, "4", "up down")]
+    assert r.out == tmp / "s + AbleSet lyrics.als"
+    xml = als.read_als(r.out)
+    t = als.find_track(xml, "lyrics midi +LYRICS", "MidiTrack").body(xml)
+    assert t.count("<MidiClip ") == 4 and '<MidiKey Value="18" />' not in t
+    assert 'Name Value="old"' in als.read_als(tmp / "s.als")                 # the original is untouched
+
+
+def test_one_song_takes_the_arrangement_asked_for(one_song):
+    tmp, path = one_song
+    make_set(tmp / "s.als", [clip(0, 0, 12, [(0, 19, 1), (4, 19, 2)])])
+    r, = lyric_regions.convert_song(tmp / "s.als", [lyric_regions.Job(lyric_regions.pro_entry(path, "Short 2L"))],
+                                    write=False)
+    assert names(r)[1] == (19, "2", "up \\ down") and r.out is None and r.slides == 2
+    with pytest.raises(KeyError, match="nope"):
+        lyric_regions.pro_entry(path, "nope")
+
+
+def two_songs(tmp):
+    """Two songs on one track: the first already labelled (a clip each), the second one long clip."""
+    done = [clip(0, 0, 4, [(0, 18, 1)]).replace('Value="old"', 'Value=""'),
+            clip(4, 0, 8, [(0, 19, 2)]).replace('Value="old"', 'Value="keep &amp; hold"')]
+    make_set(tmp / "s.als", done + [clip(16, 0, 40, [(0, 18, 2), (4, 19, 2), (8, 19, 3)])])
+
+
+def test_one_song_in_a_set_with_several_leaves_the_others_as_they_were(one_song):
+    tmp, path = one_song
+    two_songs(tmp)
+    r, = lyric_regions.convert_song(tmp / "s.als", [lyric_regions.Job(lyric_regions.pro_entry(path))],
+                                    song=2, write=False)
+    assert names(r) == [(18, "1", ""), (19, "2", "keep & hold"), (18, "2", ""),
+                        (19, "2", "first line"), (19, "3", "second line")]
+    assert r.cues == 2
+    found = lyric_regions.scan(tmp / "s.als")
+    assert [(s["song"], s["cues"]) for s in found["tracks"][0]["songs"]] == [(1, 1), (2, 2)]
+    assert found["beats_per_bar"] == 4 and found["locators"] == []
+
+
+def test_one_song_can_be_picked_by_where_it_is(one_song):
+    tmp, path = one_song
+    make_set(tmp / "s.als", [clip(0, 0, 40, [(0, 19, 1), (8, 19, 2), (16, 19, 3), (24, 19, 4)])])
+    job = lyric_regions.Job(lyric_regions.pro_entry(path))
+    r, = lyric_regions.convert_song(tmp / "s.als", [job], start=8, end=24, write=False)
+    assert [x.name for x in r.regions] == ["", "first line", "second line", ""] and r.cues == 2
+    with pytest.raises(ValueError, match="no slide cues"):
+        lyric_regions.convert_song(tmp / "s.als", [job], start=100, write=False)
+    with pytest.raises(ValueError, match="there's no song 1"):
+        lyric_regions.convert_song(tmp / "s.als", [job], song=1, write=False)
+
+
+def test_one_song_names_a_one_line_and_a_two_line_track_together(one_song):
+    tmp, path = one_song
+    make_set(tmp / "s.als", [clip(0, 0, 12, [(0, 19, 4)])])
+    xml = als.read_als(tmp / "s.als")
+    first = als.find_track(xml, "lyrics midi", "MidiTrack")
+    second = first.body(xml).replace("lyrics midi", "lyrics 2L")
+    als.write_als(tmp / "s.als", xml[:first.end] + second + xml[first.end:])
+    jobs = [lyric_regions.Job(lyric_regions.pro_entry(path), "lyrics midi"),
+            lyric_regions.Job(lyric_regions.pro_entry(path, lines="2"), "lyrics 2L")]
+    a, b = lyric_regions.convert_song(tmp / "s.als", jobs)
+    assert (a.regions[0].name, b.regions[0].name) == ("up down", "up \\ down")
+    out = als.read_als(a.out)
+    assert als.find_track(out, "lyrics midi +LYRICS") and als.find_track(out, "lyrics 2L +LYRICS")
+    with pytest.raises(ValueError, match="picked twice"):
+        lyric_regions.convert_song(tmp / "s.als", [jobs[0], jobs[0]], write=False)
+
+
+def test_one_song_from_a_playlist_item_and_the_original_is_never_replaced(service):
+    tmp, playlist = service
+    make_set(tmp / "s.als", [clip(0, 0, 12, [(0, 19, 2), (4, 19, 9)])])
+    job = lyric_regions.Job(lyric_regions.item_entry(playlist, 2))
+    r, = lyric_regions.convert_song(tmp / "s.als", [job], write=False)
+    assert r.regions[0].name == "a one \\ b two" and "past the end" in r.problems[0]
+    with pytest.raises(ValueError, match="doesn't exist"):
+        lyric_regions.item_entry(playlist, 3)
+    with pytest.raises(ValueError, match="can't replace the original"):
+        lyric_regions.convert_song(tmp / "s.als", [job], out=tmp / "s.als")
+
+
+def test_notes_that_arent_cues_are_reported(one_song):
+    tmp, path = one_song
+    make_set(tmp / "s.als", [clip(0, 0, 12, [(0, 19, 2), (4, 19, 3, False), (6, 60, 100)])])
+    r, = lyric_regions.convert_song(tmp / "s.als", [lyric_regions.Job(lyric_regions.pro_entry(path))], write=False)
+    assert any("1 note(s) that aren't ProPresenter cues" in p for p in r.problems)
+
+
+def test_the_tools_tab_reads_previews_and_writes(one_song):
+    from bridgework import tools
+    tmp, path = one_song
+    make_set(tmp / "s.als", [clip(0, 0, 12, [(0, 19, 2), (4, 19, 3)])])
+    found = tools.read_set({"path": f"'{tmp / 's.als'}'"})                # a quoted path, as Terminal gives it
+    assert [(t["name"], t["cues"]) for t in found["tracks"]] == [("lyrics midi", 2)]
+    assert [a["name"] for a in tools.read_source({"path": str(path)})["arrangements"]] == ["Main", "Short 2L"]
+    body = {"set": found["path"], "source": str(path), "scope": "one", "tracks": [{"track": "lyrics midi"}]}
+    seen = tools.preview(body)
+    assert not seen["exists"] and not Path(seen["out"]).exists()
+    assert [r["text"] for r in seen["tracks"][0]["rows"]] == ["first line", "second line"]
+    assert Path(tools.write(body)["wrote"]).is_file() and tools.preview(body)["exists"]
+    with pytest.raises(ValueError, match="needs its .proplaylist"):
+        tools.preview(dict(body, scope="set"))
+    with pytest.raises(ValueError, match="isn't a .als"):
+        tools.read_set({"path": str(path)})
+    (tmp / "bad.pro").write_bytes(b"\xff\xff\xff")
+    with pytest.raises(ValueError):
+        tools.read_source({"path": str(tmp / "bad.pro")})

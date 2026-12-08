@@ -4,7 +4,9 @@ A service set can already have its ProPresenter cue track (one MIDI track):
   * note 18, velocity N: playlist item N starts (a song, a video ...)
   * note 19, velocity N: slide N of that item's arrangement
 
-`combine-lyrics` does this for one song and one .pro. Here the playlist is the source: each item names
+Two ways in. A whole set: the playlist is the source (`convert`). One song: a .pro and an arrangement, or one
+playlist item (`convert_song`); it needs no note 18, and in a set with several songs it names only the cues of
+the song picked. For a whole set the playlist is the source: each item names
 its .pro and the arrangement it plays, so every song's slides are known without telling Bridgework
 which file goes where.
 
@@ -18,12 +20,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional, Tuple
-from xml.sax.saxutils import quoteattr
+from typing import Dict, List, Optional, Sequence, Tuple
+from xml.sax.saxutils import quoteattr, unescape
 
 from . import als, pro_playlist
 from .lyrics import clip_name, replace_track
-from .propresenter import Presentation, parse_presentation
+from .propresenter import Presentation, parse_presentation, read_presentation
 from .song_lyrics import NOTES, note_clip
 
 SLIDE, ITEM = NOTES["slide"], NOTES["item"]
@@ -71,6 +73,9 @@ class Result:
     problems: List[str]
     xml: str = ""
     out: Optional[Path] = None
+    cues: int = 0          # slide cues being named
+    slides: int = 0        # slides they were named from (one song only)
+    new_name: str = ""
 
     @property
     def named(self) -> int:
@@ -236,6 +241,171 @@ def find_cue_track(xml: str, name: Optional[str] = None) -> als.TrackSpan:
     return best
 
 
+def flagged(name: str) -> str:
+    return name if FLAG in name else f"{name} {FLAG}".strip()
+
+
+def default_out(set_path: Path) -> Path:
+    return Path(set_path).with_name(Path(set_path).stem + " + AbleSet lyrics.als")
+
+
+def other_notes(track_xml: str) -> int:
+    """Notes of other pitches on the track, which the new copy won't have. (Muted and trimmed-off cues are left
+    out on purpose: they never played.)"""
+    n = 0
+    for kt in re.finditer(r'<KeyTrack Id="\d+">(.*?)</KeyTrack>', track_xml, re.S):
+        if int(float(re.search(r'<MidiKey Value="([^"]*)"', kt.group(1)).group(1))) not in (ITEM, SLIDE):
+            n += len(_NOTE.findall(kt.group(1)))
+    return n
+
+
+def _other_message(track: str, n: int) -> List[str]:
+    return [f"{track!r}: {n} note(s) that aren't ProPresenter cues are left out of the new copy"] if n else []
+
+
+def _names_by_beat(track_xml: str) -> Dict[float, str]:
+    """The name of every clip that holds exactly one cue, by that cue's beat: what's already labelled."""
+    out: Dict[float, str] = {}
+    for m, end in _clips(track_xml):
+        clip = track_xml[m.start():end]
+        cues = read_cues(clip)[0]
+        found = re.search(r'<Name Value="([^"]*)"', clip)
+        if len(cues) == 1 and found:
+            out[cues[0].beat] = unescape(found.group(1), {"&quot;": '"', "&apos;": "'", "&#10;": "\n"})
+    return out
+
+
+def pro_entry(pro: Path, arrangement: Optional[str] = None, lines: str = "auto") -> Entry:
+    """One .pro file as a lyrics source: the named arrangement, else the one selected in ProPresenter."""
+    pres = read_presentation(pro)
+    arr = pres.arrangement(arrangement)
+    multiline = (lines == "2") or (lines == "auto" and is_two_line(arr.name))
+    return Entry(Path(pro).stem, pres, arr.name, [s.text for s in pres.slides_by_uuid(arr.uuid)], multiline)
+
+
+def item_entry(playlist: Path, number: int, lines: str = "auto") -> Entry:
+    """One item of a playlist (counted from 1, as note 18 counts them) as a lyrics source."""
+    items, problems = entries(playlist, lines=lines)
+    if not 1 <= number <= len(items):
+        raise ValueError(f"playlist item {number} doesn't exist (the playlist has {len(items)})")
+    e = items[number - 1]
+    if e.presentation is None:
+        about = [p for p in problems if p.startswith(f"item {number} ")]
+        raise ValueError(about[0] if about else f"playlist item {number} {e.name!r} isn't a presentation")
+    return e
+
+
+def in_song(cues: List[Cue], song: Optional[int] = None, start: Optional[float] = None,
+            end: Optional[float] = None) -> List[Cue]:
+    """The cues of one song: those after the `song`th note-18 cue on the track (counted in time order, from 1)
+    up to the next, and/or those from `start` up to `end` in beats. With none of the three, every cue."""
+    if song is not None:
+        marks = [c.beat for c in cues if c.note == ITEM]
+        if not 1 <= song <= len(marks):
+            raise ValueError(f"the track has {len(marks)} song start cue(s); there's no song {song}")
+        a, b = marks[song - 1], marks[song] if song < len(marks) else float("inf")
+        cues = [c for c in cues if a <= c.beat < b]
+    return [c for c in cues if (start is None or c.beat >= start) and (end is None or c.beat < end)]
+
+
+def name_song(track_xml: str, entry: Entry, song: Optional[int] = None, start: Optional[float] = None,
+              end: Optional[float] = None) -> Tuple[List[Region], List[str], int]:
+    """One region per cue on the track, naming only the chosen song's slide cues. Every other cue keeps the
+    name its clip had (when that clip was its own). Returns (regions, problems, slide cues named)."""
+    cues, extent = read_cues(track_xml)
+    mine = [c for c in in_song(cues, song, start, end) if c.note == SLIDE]
+    if not mine:
+        raise ValueError("there are no slide cues in the part of the track picked")
+    named, problems = regions_for([Cue(mine[0].beat, ITEM, "1")] + mine, [entry], extent)
+    names = {(r.start, r.velocity): r for r in named if r.note == SLIDE}
+    before = _names_by_beat(track_xml)
+    ids = {id(c) for c in mine}
+    regions = []
+    for i, c in enumerate(cues):
+        stop = cues[i + 1].beat if i + 1 < len(cues) else max(extent, c.beat + 4)
+        if stop <= c.beat:
+            stop = c.beat + 0.25
+        if id(c) in ids:
+            name, label = names[(c.beat, c.velocity)].name, f"{entry.name} / slide {c.number}"
+        else:
+            name, label = ("" if c.note == ITEM else before.get(c.beat, "")), ""
+        regions.append(Region(c.beat, stop, c.note, c.velocity, name, label))
+    return regions, problems, len(mine)
+
+
+@dataclass
+class Job:
+    """One cue track to name from one source (a set can have a 1 Line and a 2 Line track)."""
+    entry: Entry
+    track: Optional[str] = None
+
+
+def convert_song(set_path: Path, jobs: Sequence[Job], out: Optional[Path] = None, song: Optional[int] = None,
+                 start: Optional[float] = None, end: Optional[float] = None,
+                 write: bool = True) -> List[Result]:
+    """Name one song's cues on one or more tracks, writing one new copy of the set."""
+    if not jobs:
+        raise ValueError("pick a cue track")
+    xml = als.read_als(set_path)
+    picked = [find_cue_track(xml, j.track).name for j in jobs]      # all found before any is renamed
+    if len(set(picked)) < len(picked):
+        raise ValueError("a track is picked twice")
+    results: List[Result] = []
+    for job, track in zip(jobs, picked):
+        span = find_cue_track(xml, track)
+        body = span.body(xml)
+        regions, problems, n = name_song(body, job.entry, song, start, end)
+        problems += _other_message(span.name, other_notes(body))
+        new_name = flagged(span.name)
+        xml = replace_track(xml, span, rebuild_track(body, new_name, regions))
+        results.append(Result(span.name, regions, problems, cues=n, slides=len(job.entry.slides), new_name=new_name))
+    target = Path(out) if out else default_out(set_path)
+    if target.resolve() == Path(set_path).resolve():
+        raise ValueError("the new copy can't replace the original set")
+    for r in results:
+        r.xml = xml
+    if write:
+        als.write_als(target, xml)
+        for r in results:
+            r.out = target
+    return results
+
+
+def locators(xml: str) -> List[Tuple[float, str]]:
+    found = re.findall(r'<Locator Id="\d+">.*?<Time Value="([^"]*)".*?<Name Value="([^"]*)"', xml, re.S)
+    return sorted((float(t), unescape(n, {"&quot;": '"', "&apos;": "'"})) for t, n in found)
+
+
+def beats_per_bar(xml: str) -> Optional[float]:
+    """The set's bar length in quarter-note beats, or None when its time signatures differ."""
+    found = {(int(a), int(b)) for a, b in re.findall(
+        r'<Numerator Value="(\d+)" />\s*<Denominator Value="(\d+)" />', xml)}
+    if len(found) > 1:
+        return None
+    num, den = found.pop() if found else (4, 4)
+    return num * 4 / den
+
+
+def scan(set_path: Path) -> dict:
+    """What the tool shows about a set: its cue tracks, the songs their note-18 cues mark, and its locators."""
+    xml = als.read_als(set_path)
+    out = []
+    for t in als.tracks(xml):
+        if t.kind != "MidiTrack":
+            continue
+        cues = read_cues(t.body(xml))[0]
+        slides = [c for c in cues if c.note == SLIDE]
+        if not slides:
+            continue
+        marks = [c for c in cues if c.note == ITEM]
+        songs = [{"song": i, "item": m.number, "beat": m.beat,
+                  "cues": sum(1 for c in in_song(cues, i) if c.note == SLIDE)} for i, m in enumerate(marks, 1)]
+        out.append({"name": t.name, "cues": len(slides), "first": slides[0].beat, "last": slides[-1].beat,
+                    "highest": max(c.number for c in slides), "songs": songs})
+    return {"tracks": out, "locators": [{"beat": b, "name": n} for b, n in locators(xml)],
+            "beats_per_bar": beats_per_bar(xml)}
+
+
 def convert(set_path: Path, playlist: Path, out: Optional[Path] = None, track: Optional[str] = None,
             pro_dir: Optional[Path] = None, lines: str = "auto", name: Optional[str] = None,
             write: bool = True) -> Result:
@@ -248,10 +418,13 @@ def convert(set_path: Path, playlist: Path, out: Optional[Path] = None, track: O
                          "item a slide belongs to")
     items, problems = entries(playlist, pro_dir, lines)
     regions, more = regions_for(cues, items, extent)
-    new_name = name or (span.name if FLAG in span.name else f"{span.name} {FLAG}".strip())
+    new_name = name or flagged(span.name)
     new_xml = replace_track(xml, span, rebuild_track(body, new_name, regions))
-    res = Result(span.name, regions, problems + more, new_xml)
+    res = Result(span.name, regions, problems + more + _other_message(span.name, other_notes(body)), new_xml,
+                 cues=sum(1 for c in cues if c.note == SLIDE), new_name=new_name)
     if write:
-        res.out = Path(out) if out else Path(set_path).with_name(Path(set_path).stem + " + AbleSet lyrics.als")
+        res.out = Path(out) if out else default_out(set_path)
+        if res.out.resolve() == Path(set_path).resolve():
+            raise ValueError("the new copy can't replace the original set")
         als.write_als(res.out, new_xml)
     return res
