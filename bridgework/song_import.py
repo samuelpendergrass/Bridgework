@@ -1630,12 +1630,15 @@ def custom_tracks_for_set(song: Song, placements: List[Placement]):
     """The song's custom tracks that go in the Live set, each with its clips as
     (stem, project path, take, region, transpose)."""
     from . import custom_tracks as ct
+    from . import rehearsal
     from .service import transpose_steps
     out = []
     for t in ct.load(song.folder)["tracks"]:
         if not t["in_set"]:
             continue
         transpose = transpose_steps(t["key"], song.key) if t["key"] and song.key else 0
+        if rehearsal.keeps_pitch(t["name"], rehearsal.custom_part(t)):
+            transpose = 0                 # a percussion take isn't moved to match the key
         clips, stems = [], {}
         for take, region in ct.clip_regions(song, t, placements):
             if take["file"] not in stems:

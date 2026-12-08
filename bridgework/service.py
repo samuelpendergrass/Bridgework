@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 from . import als, arrange, song_lyrics
+from . import rehearsal
 from . import song_import as si
 
 BAR = 4.0
@@ -596,9 +597,12 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         key = f" {ps.item.key}" if ps.item.key else ""
         group = si._set_name(group, f"{ps.label}{key} {ps.bpm:g}bpm")
         parts.append(group_output(si._set_sends(group, None), output))
-        mix = si.mix_for(si.load_settings(ps.song.folder), ps.item.mix)
+        song_settings = si.load_settings(ps.song.folder)
+        mix = si.mix_for(song_settings, ps.item.mix)
         for stem in stems:
-            body = audio_track(stem.name, stem.aux, gid, stem_clips(ps, stem, pitch=True))
+            # drums and percussion stay at their own pitch whatever key the service is in (Settings > Rehearsal)
+            keep = rehearsal.keeps_pitch(stem.name, rehearsal.stem_part(stem.name, song_settings.get("rehearsal")))
+            body = audio_track(stem.name, stem.aux, gid, stem_clips(ps, stem, pitch=not keep))
             if not stem.on:
                 body = si.set_mixer(body, on=False)
             parts.append(si.clips_like_track(si.set_color(si.apply_mix(body, stem.name, mix), si.track_color(colors, stem, gcol)),
@@ -606,10 +610,11 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         # custom tracks ticked for the Live set (Song editor > Custom tracks), in the song's group
         for track, clips_for in custom:
             clips = []
+            keep = rehearsal.keeps_pitch(track["name"], rehearsal.custom_part(track))
             for stem, rel, take, region, transpose in clips_for:
                 path = Path(os.path.abspath(Path(ps.song.folder) / rel))
                 loc = si.FileLocation(os.path.relpath(path, out_dir).replace(os.sep, "/"), 1, str(path))
-                clips.append(si._audio_clip(stem, ps.song, clip_id, region, ps.start, transpose + ps.transpose, loc,
+                clips.append(si._audio_clip(stem, ps.song, clip_id, region, ps.start, 0 if keep else transpose + ps.transpose, loc,
                                             audio_offset=-take["start"] * 60 / ps.song.bpm))
                 clip_id += 1
             body = audio_track(track["name"], track["aux"], gid, clips)

@@ -504,7 +504,7 @@ function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=p
 let LASTHASH=location.hash;
 window.addEventListener("hashchange",()=>{
  if(!SKIPGUARD&&view==="settings"&&SETDIRTY&&SETDIRTY()&&LASTHASH!==location.hash&&!confirm("This page has changes you haven't saved. Leave without saving them?")){history.replaceState(null,"",LASTHASH);return}
- SKIPGUARD=false;setMsg="";STM=null;PS=null;SETDIRTY=null;LASTHASH=location.hash;route()});
+ SKIPGUARD=false;setMsg="";STM=null;PS=null;RHS=null;RHT=null;SETDIRTY=null;LASTHASH=location.hash;route()});
 window.addEventListener("beforeunload",e=>{if(view==="settings"&&SETDIRTY&&SETDIRTY()){e.preventDefault();e.returnValue=""}});
 function quietEditor(){try{const w=document.getElementById("ed").contentWindow;w.stop&&w.stop();w.stopSolo&&w.stopSolo();w.ctStop&&w.ctStop(true)}catch(e){}}
 
@@ -2391,7 +2391,7 @@ async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.
 
 // ---- settings ---------------------------------------------------------------------
 const TAGLINE="Organize stems, map lyrics, build sets.";
-const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["colors","Colors"],["pc","Planning Center"],["services","Service defaults"],["production","Production tracks"],["propresenter","Lyrics"],["template","Live template"],["about","About"],["updates","Updates"]];
+const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["rehearsal","Rehearsal"],["colors","Colors"],["pc","Planning Center"],["services","Service defaults"],["production","Production tracks"],["propresenter","Lyrics"],["template","Live template"],["about","About"],["updates","Updates"]];
 const OLD_TABS={general:"library",auxes:"stems",midi:"propresenter"};
 let UPD=null,updChecking=false,updChecked=null,UPG=null;
 async function loadUpdate(){if(updChecking)return;updChecking=true;if(UPD&&view==="settings")render();try{UPD=await api("/api/app/update")}catch(e){UPD={error:e.message}}updChecking=false;updChecked=new Date();if(view==="settings")render();else renderNav()}
@@ -2525,6 +2525,56 @@ function stemsSettings(sec,save,m){
     h("button",{class:"btn",onclick:()=>{if(confirm("Put back the rules and Aux Returns Bridgework came with?")){save({auxes:SET.auxes_default.map(n=>({name:n,was:null})),rules:SET.rules_default,reset:true});STM=null}}},"Reset to built-in")),
    h("div",{class:"optrow",style:"margin-top:12px"},h("label",{for:"rtest",class:"dim"},"Try a stem name"),test,h("span",{role:"status",class:hit>=0?"green":"dim",text:found})),
    h("p",{class:"ro-note",style:"margin:12px 0 0",text:"Each rule is a pattern matched anywhere in the stem's name, ignoring capitals: separate words with |, and \\b means the start of a word (so \\bag\\b doesn't match “bag”). A stem's aux can also be changed per song in the Song editor (Stems & routing)."})))]}
+let RHT=null,rhtTimer=null;    // which rehearsal tools are on this Mac, and an install under way
+const RH_TOOLS=[["lame","MP3 maker","LAME. Needed to export MP3 files."],["rubberband","Transposer","Rubber Band. Needed to export in another key."]];
+async function loadTools(){clearTimeout(rhtTimer);let next;try{next=await api("/api/app/tools")}catch(e){next={error:e.message}}
+ const changed=JSON.stringify(next)!==JSON.stringify(RHT);RHT=next;
+ if(view!=="settings"||setTab!=="rehearsal")return;
+ if(RHT.job&&RHT.job.running)rhtTimer=setTimeout(loadTools,1000);
+ if(changed)keepFocus(render)}
+async function installTool(name){try{RHT=await api("/api/app/tools/install",{tool:name})}catch(e){RHT=Object.assign({},RHT,{failed:e.message})}render();rhtTimer=setTimeout(loadTools,800)}
+function toolsCard(sec){
+ if(!RHT){loadTools();return sec("rht-h","Tools on this Mac","",h("p",{class:"empty",text:"Looking…"}))}
+ if(RHT.error)return sec("rht-h","Tools on this Mac","",h("p",{class:"empty",text:RHT.error}));
+ const job=RHT.job||{},rows=[];
+ for(const [id,name,about] of RH_TOOLS){const have=RHT.tools[id],busy=job.running&&job.tool===id;
+  rows.push(h("span",{class:"dim",text:name}),h("div",{},h("div",{class:"optrow"},
+    have?h("span",{class:"green",text:"● Installed"}):h("span",{class:"amber",text:busy?"Installing…":"○ Not installed"}),
+    have||busy?"":h("button",{class:"btn small",disabled:!RHT.brew||job.running||null,"aria-label":"Install the "+name,onclick:()=>installTool(id)},"Install")),
+   h("div",{class:"dim",style:"font-size:12px;margin-top:4px",text:about}),
+   busy?h("div",{class:"mono dim",style:"font-size:12px;word-break:break-all",role:"status",text:job.line}):"",
+   !busy&&!have&&job.tool===id&&job.error?h("div",{class:"amber",role:"alert",style:"font-size:12px",text:job.error}):""))}
+ if(RHT.failed)rows.push(h("div",{class:"full amber",role:"alert",text:RHT.failed}));
+ if(!RHT.brew&&RH_TOOLS.some(t=>!RHT.tools[t[0]]))rows.push(h("div",{class:"full ro-note"},"Installing needs Homebrew, which isn't on this Mac. Get it from ",h("a",{href:"https://brew.sh",target:"_blank",rel:"noopener"},"brew.sh"),", then ",
+  h("button",{class:"btn small",onclick:loadTools},"check again"),"."));
+ return sec("rht-h","Tools on this Mac","Installed with Homebrew, on each Mac that exports rehearsal tracks",h("div",{class:"form"},...rows))}
+let RHS=null;    // the rehearsal parts being edited
+function rehearsalSettings(sec,save,m){
+ const saved=()=>({parts:SET.rehearsal_parts.map(p=>({name:p.name,words:p.words.join(", "),skip:p.skip.join(", "),transpose:p.transpose!==false})),keep:SET.rehearsal_keep_pitch.join(", ")});
+ if(!RHS)RHS=saved();
+ const P=RHS.parts;
+ const field=(p,i,key,label,width)=>h("input",{class:"in"+(width?"":" wide"),style:width?"width:"+width:null,id:"rh"+key+i,value:p[key],spellcheck:"false","aria-label":"Part "+(i+1)+" "+label,oninput:e=>{p[key]=e.target.value}});   // no redraw on leaving a box: it would drop the next one's typing
+ const move=(i,d)=>{P.splice(i+d,0,P.splice(i,1)[0]);render()};
+ const rows=P.map((p,i)=>h("tr",{},
+  h("td",{},field(p,i,"name","name","140px")),
+  h("td",{},field(p,i,"words","words")),
+  h("td",{},field(p,i,"skip","words that rule it out")),
+  h("td",{},h("div",{class:"optrow",style:"flex-wrap:nowrap"},...[[true,"Yes"],[false,"No"]].map(([v,l])=>h("button",{class:"btn small"+(p.transpose===v?" on":""),"aria-pressed":p.transpose===v?"true":"false",
+   "aria-label":(p.name||"Part "+(i+1))+" changes key: "+l,onclick:()=>{p.transpose=v;render()}},l)))),
+  h("td",{},h("div",{class:"optrow",style:"flex-wrap:nowrap"},
+   h("button",{class:"btn small","aria-label":"Move part "+(i+1)+" up",disabled:i===0||null,onclick:()=>move(i,-1)},"↑"),
+   h("button",{class:"btn small","aria-label":"Move part "+(i+1)+" down",disabled:i===P.length-1||null,onclick:()=>move(i,1)},"↓"),
+   h("button",{class:"btn small","aria-label":"Remove "+(p.name||"part "+(i+1)),onclick:()=>{P.splice(i,1);render()}},"✕")))));
+ settingsBar(m,{dirty:()=>JSON.stringify(RHS)!==JSON.stringify(saved()),label:"Save parts",undo:()=>{RHS=null;render()},
+  save:async()=>{await save({rehearsal_parts:RHS.parts,rehearsal_keep_pitch:RHS.keep},"Saved. Songs use these when you next open them.");if(/^Saved/.test(setMsg))RHS=null;render()}});
+ return [toolsCard(sec),sec("rhp-h","Rehearsal parts","Who gets a rehearsal track, and which track names tag themselves for each",h("div",{},
+  h("div",{class:"tablewrap"},h("table",{},h("thead",{},h("tr",{},...["Part","Tag tracks named with","But not with","Changes key",""].map(t=>h("th",{text:t})))),h("tbody",{},...rows))),
+  h("div",{class:"optrow",style:"margin-top:8px"},h("button",{class:"btn",onclick:()=>{P.push({name:"",words:"",skip:"",transpose:true});render();const x=document.getElementById("rhname"+(P.length-1));if(x)x.focus()}},"Add part"),
+   h("button",{class:"btn",onclick:async()=>{if(!confirm("Put back the parts Bridgework came with?"))return;await save({rehearsal_reset:true},"Saved the built-in parts.");RHS=null;render()}},"Reset to built-in")),
+  h("p",{class:"ro-note",style:"margin:12px 0 0",text:"Separate words with commas. A word matches whole words in a track's name, ignoring capitals (eg matches “EG 2”); =lead matches only a track named just that. The longest match wins. Renaming a part sets aside the tags picked by hand for it. Any track's part can be changed in the Song editor."}),
+  h("div",{class:"form",style:"margin-top:14px"},h("label",{for:"rhkeep",class:"dim"},"Never change key"),
+   h("div",{},h("input",{class:"in wide",id:"rhkeep",value:RHS.keep,spellcheck:"false",oninput:e=>{RHS.keep=e.target.value}}),
+    h("div",{class:"dim",style:"font-size:12px;margin-top:4px",text:"Tracks whose names have these words stay at their own pitch in rehearsal exports and service sets, as do the parts set to No. Click and Guide never move. A pad always does."})))))]}
 let PS=null;     // the production settings being edited: {video_tracks, trigger_tracks, ltc, countdowns, countdown_types}
 const OUTS=[...Array(16)].map((_,i)=>(2*i+1)+"/"+(2*i+2)).concat([...Array(32)].map((_,i)=>String(i+1)));
 const MONO=[...Array(32)].map((_,i)=>String(i+1)).concat([...Array(16)].map((_,i)=>(2*i+1)+"/"+(2*i+2)));
@@ -2731,6 +2781,7 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
   settingsBar(m,{dirty:()=>JSON.stringify(CS)!==JSON.stringify(SET.colors),save:()=>{save({colors:CS});colorsState=null},undo:()=>{colorsState=null;colorPick=null;render()}})}
  if(setTab==="production")m.append(...productionSettings(sec,save,m));
  if(setTab==="stems")m.append(...stemsSettings(sec,save,m));
+ if(setTab==="rehearsal")m.append(...rehearsalSettings(sec,save,m));
  if(setTab==="propresenter"){const pp=h("input",{class:"in wide mono",id:"pplib",value:SET.propresenter_library,placeholder:SET.propresenter_default}),
    ns=h("input",{class:"in",id:"nslide",type:"number",min:0,max:127,value:SET.midi.slide,style:"width:90px"}),ni=h("input",{class:"in",id:"nitem",type:"number",min:0,max:127,value:SET.midi.item,style:"width:90px"}),
    LR=SET.lyric_rules||{comma_break:false,strip:""},lrc=h("input",{type:"checkbox",id:"lrcomma",checked:!!LR.comma_break}),lrs=h("input",{class:"in",id:"lrstrip",value:LR.strip||"",placeholder:"? ! ;",style:"width:140px","aria-label":"Characters to remove"}),
