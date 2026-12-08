@@ -109,8 +109,8 @@ parts are tagged from the track's name (**Settings > Rehearsal** sets the parts 
 pick another part. **Rehearsal tracks…** then makes two MP3s for each part: *focus*
 (the rest turned down) and *practice* (the part left out), in
 `<song>/Bridgework/Rehearsal/`. Tagged tracks play even if the stem mix turns them off for the live player.
-**Spare tracks: Mute** leaves out the untagged tracks of
-an instrument that has a tagged one (the other guitar parts). MP3s need `lame` or `ffmpeg` on the Mac
+Where an instrument has a tagged track and untagged ones (the other guitar parts), the
+export asks whether to **Mute** or **Play** the untagged ones; Mute is the default. MP3s need `lame` or `ffmpeg` on the Mac
 (`brew install lame`); M4A works without. Mixes are in the song's own key and tempo.
 
 **Tools > Write ProPresenter file** goes the other way, for lyrics edited or moved

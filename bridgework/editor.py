@@ -3218,7 +3218,7 @@ async function rhLoadPlan(){const a=rhArr();rh.plan=null;rh.msg="Reading the cus
  rhDraw()}
 async function rhOpen(){stop();stopSolo();solo=null;ctStop(true);
  if(ctSaveT)await ctFlush();
- let spare=true;try{spare=localStorage.getItem("bw.rhspare")!=="keep"}catch(e){}
+ let spare=true;try{spare=!["play","keep"].includes(localStorage.getItem("bw.rhspare"))}catch(e){}
  rh={spare,arr:null,mix:S.settings.default_mix||"",off:{},kinds:{focus:true,practice:true},click:true,guide:true,down:9,format:"mp3",busy:false,msg:"",done:null,plan:null};
  rhDraw();rhLoadPlan()}
 function rhClose(){if(rh&&rh.busy&&!confirm("Stop exporting?"))return;rh=null;const o=document.getElementById("rhover");if(o)o.remove()}
@@ -3228,6 +3228,7 @@ function rhDraw(){let o=document.getElementById("rhover");if(!rh){if(o)o.remove(
  const chip=(on,label,set,title)=>$("button",{class:"rhchip"+(on?" on":""),"aria-pressed":on?"true":"false",title:title||"",...dis,onclick:()=>{set();rhDraw()}},label);
  const row=(label,...kids)=>$("div",{class:"rhrow"},$("span",{class:"lbl",text:label}),$("div",{class:"rhchips"},...kids));
  const parts=rhParts(),picked=parts.filter(([p])=>!rh.off[p]),kinds=["focus","practice"].filter(k=>rh.kinds[k]);
+ const extra=parts.map(x=>x[0]).filter(p=>rhSpares(p).length);      // instruments with untagged tracks as well
  const n=picked.length*kinds.length,f=rh.plan&&rh.plan.formats,ready=rh.plan&&n&&f[rh.format];
  const a=rhArr(),mixes_=(S.settings.mixes)||[];
  const notes=[...((rh.plan&&rh.plan.notes)||[])];
@@ -3241,8 +3242,9 @@ function rhDraw(){let o=document.getElementById("rhover");if(!rh){if(o)o.remove(
    $("div",{class:"rhparts"},...(parts.length?parts.map(([p,names])=>$("div",{class:"rhpart"},chip(!rh.off[p],p,()=>{rh.off[p]=!rh.off[p]}),$("span",{class:"lbl"},names.join(", "),rhSpares(p).length?$("span",{class:rh.spare?"warn":"",text:" · "+(rh.spare?"muted: ":"also playing: ")+rhSpares(p).join(", ")}):""))):
     [$("span",{class:"lbl",text:"No tracks are tagged yet. Tag them on the Stem Mix or Custom tracks tab."})]))),
   mixes_.length?$("div",{class:"lbl",text:"Tagged tracks always play, even ones this mix turns off for the live player."}):null,
-  row("Spare tracks",...[[true,"Mute"],[false,"Keep"]].map(([v,l])=>chip(rh.spare===v,l,()=>{rh.spare=v;try{localStorage.setItem("bw.rhspare",v?"mute":"keep")}catch(e){}},
-   "Untagged tracks of an instrument that has a tagged one, such as the other guitar parts. Mute leaves them out of every file."))),
+  extra.length?row("Untagged "+(extra.length>1?extra.slice(0,-1).join(", ")+" and "+extra[extra.length-1]:extra[0]),
+   ...[[true,"Mute"],[false,"Play"]].map(([v,l])=>chip(rh.spare===v,l,()=>{rh.spare=v;try{localStorage.setItem("bw.rhspare",v?"mute":"play")}catch(e){}},
+    v?"Leave these tracks out of every file":"Let these tracks play with the band"))):null,
   row("Files",chip(rh.kinds.focus,"Focus",()=>{rh.kinds.focus=!rh.kinds.focus},"The part at full level, the rest turned down"),
    chip(rh.kinds.practice,"Practice",()=>{rh.kinds.practice=!rh.kinds.practice},"Everything except the part, to play along")),
   rh.kinds.focus?row("Focus: rest down",...[6,9,12].map(d=>chip(rh.down===d,d+" dB",()=>{rh.down=d}))):null,
