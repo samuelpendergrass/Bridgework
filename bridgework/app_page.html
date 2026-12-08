@@ -557,8 +557,8 @@ const arrLabel=(song,name)=>song+" ["+(isWhole(name)?WHOLE:name)+"]";
 // ---- tools ------------------------------------------------------------------------
 // Small jobs on files picked by hand. AbleSet lyrics: name a set's ProPresenter cues with the slides' words.
 const TOOLS=[
- {id:"song",scope:"one",name:"AbleSet lyrics for a song",about:"Name one song's ProPresenter cues with each slide's words. Takes the set and the song's .pro."},
- {id:"set",scope:"set",name:"AbleSet lyrics for a set",about:"Name a whole service's cues in one go. Takes the set and its .proplaylist."}];
+ {id:"song",scope:"one",name:"Write song lyrics",about:"Write AbleSet lyric regions from an imported ProPresenter song."},
+ {id:"set",scope:"set",name:"Write set lyrics",about:"Write AbleSet lyric regions from an imported ProPresenter playlist."}];
 const TL={id:"",set:"",source:"",S:null,Src:null,scope:"one",lines:"auto",tracks:{},item:null,song:null,from:"",to:"",P:null,err:"",busy:"",wrote:"",seq:0,shown:0};
 // each tool starts empty; coming back to the one you were on keeps what you had
 function toolOpen(id){const t=TOOLS.find(x=>x.id===id);if(!t||TL.id===id){TL.at=t?id:"";return}
