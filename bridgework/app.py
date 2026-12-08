@@ -34,7 +34,7 @@ from pathlib import Path
 from . import shared
 from . import applog
 from .applog import log
-from . import existing_lyrics, editor, scan
+from . import existing_lyrics, editor, scan, tools
 from . import layout as paths
 from . import refresh
 from . import planning_center as pc
@@ -2111,6 +2111,11 @@ def make_handler(state: dict):
         def _post(self, path: str):
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                if path == "/api/tools/pro/write":          # needs the ProPresenter styles in Config/Template
+                    return self._send(200, tools.pro_write(body, root(),
+                                                           load_config().get("propresenter_library") or ""))
+                if path in tools.POSTS:                     # Tools: files picked by hand
+                    return self._send(200, tools.POSTS[path](body))
                 if path == "/api/library/lock":
                     f = song_folder(body["folder"])
                     check_not_editing([f])
@@ -2424,7 +2429,7 @@ def stop_server(state: dict) -> None:
         threading.Timer(0.4, server.shutdown).start()
 
 
-QUIET_POSTS = ("/api/service/state",)     # saved as you go: too many to log one by one
+QUIET_POSTS = ("/api/service/state", "/api/tools/spanish/save", "/api/tools/spanish/progress")     # saved as you go: too many to log one by one
 
 
 def start_log(root: Path) -> None:

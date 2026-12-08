@@ -89,6 +89,28 @@ flagged `+LYRICS`, and every note kept so ProPresenter still follows. Anything
 that doesn't line up (a slide number past the end of a song, a playlist item with
 no cue) is listed. Add `--dry-run` to only check.
 
+For one song, give its `.pro` instead (no playlist or note 18 needed):
+
+```
+python3 -m bridgework lyrics-regions "Song.als" "Song.pro" [--arrangement "Name"]
+```
+
+In a set with several songs, `--song 2` names only the second song's cues (counted
+by their note-18 cues). `--item N` takes one song from a playlist instead of a `.pro`.
+
+The same is in the app under **Tools** (beside the gear), with a preview before anything is
+written, bar ranges for sets without note 18, and 1 Line and 2 Line tracks together.
+
+**Tools > Write ProPresenter file** goes the other way, for lyrics edited or moved
+around in Live. It takes only the lyric regions' words and order (every velocity is
+assumed wrong): one slide per region, a `.pro` for one song or a `.proplaylist` for
+several (split at song start cues, else locators), and a new copy of the set with the
+cues numbered to match. It uses the styles in `Config/Template`.
+
+**Tools > Write Spanish lyrics** is `lyrics-translate` with proofing: English and
+Spanish side by side, saved as you go in `<set> Spanish lines.json`, with a table to
+export and import, and a new copy of the set with the Spanish track.
+
 Add a Spanish lyrics track for SundayBridge. SundayBridge shows Spanish lyrics on
 phones from an AbleSet track named `Spanish +LYRICS` (or `Español`, `ES`) whose
 clips line up with the English `+LYRICS` ones. This copies the English track

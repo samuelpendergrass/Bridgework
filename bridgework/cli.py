@@ -23,12 +23,25 @@ def cmd_slides(args: argparse.Namespace) -> None:
 
 
 def cmd_lyric_regions(args: argparse.Namespace) -> None:
+    source = args.playlist
+    one = source.suffix.lower() == ".pro" or args.item is not None or args.song is not None
     try:
-        r = lyric_regions.convert(args.als, args.playlist, args.out, args.track, args.pro_dir, args.lines,
-                                  args.name, write=not args.dry_run)
+        if one:
+            if source.suffix.lower() == ".pro":
+                entry = lyric_regions.pro_entry(source, args.arrangement, args.lines)
+            elif args.item is not None:
+                entry = lyric_regions.item_entry(source, args.item, args.lines)
+            else:
+                raise ValueError("with a playlist, say which item is the song: --item N")
+            r = lyric_regions.convert_song(args.als, [lyric_regions.Job(entry, args.track)], args.out, args.song,
+                                           write=not args.dry_run)[0]
+        else:
+            r = lyric_regions.convert(args.als, source, args.out, args.track, args.pro_dir, args.lines,
+                                      args.name, write=not args.dry_run)
     except (KeyError, ValueError) as e:
         raise SystemExit(e.args[0] if e.args else str(e))
-    print(f"{r.track}: {len(r.regions)} clips, {r.named} lyric regions named")
+    print(f"{r.track}: {len(r.regions)} clips, {r.named} lyric regions named"
+          + (f" ({r.cues} cues, {r.slides} slides)" if one else ""))
     for p in r.problems:
         print(f"  ! {p}")
     if not r.problems:
@@ -752,10 +765,13 @@ def main(argv=None) -> None:
                         "and renumber the cues 1, 2, 3 ... (saved next to the output .als)")
     c.set_defaults(func=cmd_combine_lyrics)
 
-    r = sub.add_parser("lyrics-regions", help="name a service set's ProPresenter cue track for AbleSet lyrics, "
-                                              "from the service's ProPresenter playlist")
-    r.add_argument("als", type=Path, help="the service .als with the cue track (note 18 = playlist item, note 19 = slide)")
-    r.add_argument("playlist", type=Path, help="the .proplaylist the cues were made for")
+    r = sub.add_parser("lyrics-regions", help="name a set's ProPresenter cue track for AbleSet lyrics, from a "
+                                              ".proplaylist (whole set) or a .pro (one song)")
+    r.add_argument("als", type=Path, help="the .als with the cue track (note 19 = slide; note 18 = playlist item)")
+    r.add_argument("playlist", type=Path, metavar="source", help="the .proplaylist the cues were made for, or one song's .pro")
+    r.add_argument("--arrangement", help="one song from a .pro: its arrangement (default: the selected one)")
+    r.add_argument("--item", type=int, help="one song from a playlist: which item, counted from 1")
+    r.add_argument("--song", type=int, help="one song in a set with several: which, by its note-18 cue, counted from 1")
     r.add_argument("-o", "--out", type=Path, help="where to write the new .als (default: '<set> + AbleSet lyrics.als' beside it)")
     r.add_argument("--track", help="the cue track's name (default: the MIDI track with the most slide cues)")
     r.add_argument("--name", help="new track name (default: the track's name plus +LYRICS)")

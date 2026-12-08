@@ -35,6 +35,7 @@ nav.main button.on{background:#2A2E36;color:var(--text);font-weight:600}
 .btn.dashed{border-style:dashed;background:transparent}
 .btn.warn{border-color:#5C4518;background:#2B2416;color:#F5D59E}
 .gear{width:44px;height:44px;padding:0}
+.toolsb{height:44px}.toolsb.on{border-color:var(--accent);color:var(--accent);background:#2A2E36}
 .gear.on{border-color:var(--accent);color:var(--accent);background:#2A2E36}
 
 /* layout */
@@ -377,6 +378,28 @@ details summary{cursor:pointer}
 .swatch.on{border-color:#fff;box-shadow:0 0 0 2px rgba(122,167,224,.6)}.swrow{gap:10px;flex-wrap:wrap}.swwrap{display:inline-flex;align-items:center;gap:2px}
 .swx{background:none;border:0;color:var(--dim);cursor:pointer;padding:0 3px;font-size:13px}.swx:hover{color:var(--text)}
 .cpick{display:grid;grid-template-columns:repeat(14,30px);gap:4px;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);width:max-content}
+.tool{width:100%;max-width:880px;margin:0 auto;display:flex;flex-direction:column;gap:16px;flex:none}
+.tool .card .cardbody{display:flex;flex-direction:column;gap:14px}
+.tpicks{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.tpick{display:flex;flex-direction:column;gap:6px;text-align:left;padding:16px;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
+.tpick:hover{border-color:#4A505C}
+.tstep{display:flex;flex-direction:column;gap:6px}
+.tfile{display:flex;gap:8px;align-items:center}
+.tfile input{flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+.tchips{display:flex;flex-wrap:wrap;gap:6px}
+.tchips .btn[aria-pressed="true"]{background:#2E5A8A;border-color:#2E5A8A;color:#EAF4FF;font-weight:600}
+.tool .seg{align-self:flex-start}
+.tnum{width:80px;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg)}
+.twarn{margin:0;padding:10px 12px 10px 28px;border-radius:8px;background:#2B2416;border:1px solid #5C4518;color:#F5D59E}
+.trows{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.trows table{width:100%;border-collapse:collapse;font-size:13px}
+.trows th,.trows td{text-align:left;padding:5px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.trows th{position:sticky;top:0;background:var(--panel2);color:var(--dim);font-weight:600}
+.trows tr.other{color:var(--faint)}
+.trows.tall{max-height:56vh}
+.tes{width:100%;min-width:200px;padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg)}
+.tgloss{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);resize:vertical}
+.tstate{white-space:nowrap}.tstate.ok{border-color:#2F5A3A;background:#1E3324;color:#9BE3A8}.tstate.todo{border-color:#5C4518;color:#F5D59E}
 </style></head>
 <body>
 <header class="top">
@@ -403,6 +426,7 @@ const ICON={gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0
  plus:'<path d="M12 5v14M5 12h14"/>',cloud:'<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/>',
  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',unlock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
+ wrench:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L3.6 17.1a2.1 2.1 0 0 0 3 3l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
  down:'<path d="M6 9l6 6 6-6"/>',refresh:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'};
 async function api(url,body){const r=await fetch(url,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
  let j={};try{j=await r.json()}catch(e){}if(!r.ok){const e=new Error(j.error||("HTTP "+r.status));e.data=j;throw e}
@@ -471,9 +495,10 @@ function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=p
  if(view==="editor"&&v!=="editor")quietEditor();
  // back from another page: a song may have changed (a new default mix, lyrics, a reference), so read the service again
  if(v!==view&&(v==="library"||v==="services")){SVT.key="";if(v==="services"&&SV.P)loadPlanQuiet()}
- view=["library","editor","services","settings"].includes(v)?v:"library";
+ view=["library","editor","services","tools","settings"].includes(v)?v:"library";
  if(view==="editor"&&parts[1]){const f=decodeURIComponent(parts[1]);if(f!==ed.folder&&!loadEditor(f)){history.replaceState(null,"","#editor/"+enc(ed.folder));LASTHASH=location.hash}}
  if(view==="editor"&&!parts[1]&&!ed.folder&&sel)loadEditor(sel);
+ if(view==="tools")toolOpen(parts[1]||"");
  if(view==="settings"&&parts[1])setTab=OLD_TABS[parts[1]]||parts[1];
  render()}
 let LASTHASH=location.hash;
@@ -485,7 +510,7 @@ function quietEditor(){try{const w=document.getElementById("ed").contentWindow;w
 
 // ---- shell ------------------------------------------------------------------------
 let lastView=null;
-const SCROLLERS="#view .svbody,#view .svwrap,#view .svmain,#view .center,#view .side,#view .cardbody,#view .tablewrap,#view .aside,#view .svpop";
+const SCROLLERS="#view .svbody,#view .svwrap,#view .svmain,#view .center,#view .side,#view .cardbody,#view .tablewrap,#view .aside,#view .svpop,#view .trows";
 // Text typed into a field (and not saved yet) survives a redraw: the page redraws when the
 // window comes back, when the Library is read again, and so on.
 document.addEventListener("input",e=>{const t=e.target;if(t&&t.id&&/^(INPUT|TEXTAREA)$/.test(t.tagName))t.dataset.typed="1"},true);
@@ -516,6 +541,7 @@ function renderInner(){renderNav();
  v.innerHTML="";
  if(view==="library")v.append(libraryView());
  else if(view==="services")v.append(servicesView());
+ else if(view==="tools")v.append(toolsView());
  else if(view==="settings")v.append(settingsView())}
 function renderNav(){const n=document.getElementById("nav");n.innerHTML="";
  [["library","Library"],["editor","Song editor"],["services","Service editor"]].forEach(([k,l])=>n.append(h("button",{class:view===k?"on":"","aria-current":view===k?"page":null,
@@ -525,12 +551,233 @@ function renderNav(){const n=document.getElementById("nav");n.innerHTML="";
   r.append(h("div",{class:"chip",title:"Songs in the library, by whether their files are on this Mac"},svg(ICON.cloud,16),h("span",{text:"Google Drive"}),
    h("span",{class:"green",text:"● "+local+" on this Mac"}),dl?h("span",{class:"blue",text:"↓ "+dl+" downloading"}):"",online-dl>0?h("span",{class:"amber",text:"☁ "+(online-dl)+" online only"}):""))}
  if(UPD&&UPD.update&&view!=="settings")r.append(h("button",{class:"btn small warn",title:"Version "+UPD.latest+" is ready. See what's new in Settings.",onclick:()=>go("settings","updates")},"Update available"));
+ r.append(h("button",{class:"btn toolsb"+(view==="tools"?" on":""),title:"Small jobs on files you pick","aria-current":view==="tools"?"page":null,onclick:()=>go("tools")},svg(ICON.wrench,18),"Tools"));
  r.append(h("button",{class:"btn gear"+(view==="settings"?" on":""),"aria-label":"Settings",title:"Settings","aria-current":view==="settings"?"page":null,onclick:()=>go("settings",setTab)},svg(ICON.gear,20)))}
 
 // Every arrangement is shown as "Song Name [Arrangement]"; the song as downloaded is [Complete Multitracks].
 const WHOLE="Complete Multitracks";
 const isWhole=n=>!n||n==="Straight through"||n===WHOLE||/ Complete Multitracks$/.test(n);
 const arrLabel=(song,name)=>song+" ["+(isWhole(name)?WHOLE:name)+"]";
+// ---- tools ------------------------------------------------------------------------
+// Small jobs on files picked by hand. AbleSet lyrics: name a set's ProPresenter cues with the slides' words.
+const TOOLS=[
+ {id:"song",scope:"one",name:"Write song lyrics",about:"Write AbleSet lyric regions from an imported ProPresenter song."},
+ {id:"set",scope:"set",name:"Write set lyrics",about:"Write AbleSet lyric regions from an imported ProPresenter playlist."},
+ {id:"pro",name:"Write ProPresenter file",about:"Build a ProPresenter song or playlist from a set's AbleSet lyric regions."},
+ {id:"spanish",name:"Write Spanish lyrics",about:"Translate a set's AbleSet lyric regions, proof them and add a Spanish track."}];
+const TL={id:"",set:"",source:"",S:null,Src:null,scope:"one",lines:"auto",tracks:{},item:null,song:null,from:"",to:"",P:null,err:"",busy:"",wrote:"",seq:0,shown:0};
+// each tool starts empty; coming back to the one you were on keeps what you had
+function toolOpen(id){const t=TOOLS.find(x=>x.id===id);if(!t||!t.scope||TL.id===id){TL.at=t?id:"";return}
+ Object.assign(TL,{id,at:id,scope:t.scope,set:"",source:"",S:null,Src:null,lines:"auto",tracks:{},item:null,song:null,from:"",to:"",busy:"",sent:null,seq:TL.seq+1});toolReset()}
+function toolReset(){TL.P=null;TL.wrote="";TL.err=""}
+async function toolFile(which,path){const set=which==="set";TL[which]=path;TL[set?"S":"Src"]=null;toolReset();const n=++TL.seq;
+ if(!path.trim()){render();return}
+ TL.busy="Reading…";render();
+ try{const d=await api("/api/tools/lyrics/"+which,{path});if(TL[which]!==path)return;
+  if(set){TL.S=d;TL[which]=d.path;TL.tracks={};TL.song=null;TL.from=TL.to="";
+   const best=d.tracks.slice().sort((a,b)=>b.cues-a.cues)[0];if(best)TL.tracks[best.name]={on:true,arrangement:""};
+   if(best&&best.songs.length)TL.song=best.songs[0].song}
+  else{TL.Src=d;TL[which]=d.path;TL.item=null;Object.values(TL.tracks).forEach(t=>t.arrangement="");
+   if(d.kind==="playlist"){const u=d.items.filter(i=>i.usable);if(u.length===1)TL.item=u[0].number}}
+  TL.busy="";toolPreview()}
+ catch(e){if(TL[which]!==path)return;TL.busy="";TL.err=e.message;render()}}
+async function toolPick(which){try{const d=await api("/api/tools/pick",{kind:which});
+  if(d.unsupported)toast("Paste the file's path into the box.");else if(d.path)toolFile(which,d.path)}catch(e){toast(e.message,true)}}
+// the arrangement a track takes: the one picked, else the one that fits its name (a 2 Line track), else the selected one
+function toolArr(name){const t=TL.tracks[name],a=(TL.Src&&TL.Src.arrangements)||[];if(t&&t.arrangement)return t.arrangement;
+ const two=/\b2\s*l(ine)?s?\b/i.test(name),sel=a.find(x=>x.selected)||a[0];
+ const fit=sel&&sel.two_line===two?sel:a.find(x=>x.two_line===two);return ((fit||sel)||{}).name||""}
+function toolPicked(){return ((TL.S&&TL.S.tracks)||[]).filter(t=>(TL.tracks[t.name]||{}).on)}
+function toolSongTrack(){return toolPicked().find(t=>t.songs.length>1)}
+const toolBeat=bar=>bar===""?"":TL.S.beats_per_bar?(Number(bar)-1)*TL.S.beats_per_bar:Number(bar);
+function toolWhere(beat){const n=TL.S&&TL.S.beats_per_bar;if(!n)return "beat "+(+beat.toFixed(2));
+ return (Math.floor(beat/n)+1)+"."+(+(beat%n+1).toFixed(2))}
+// what to send, or what's still needed
+function toolAsk(){if(!TL.S)return {need:"Choose the Live set."};
+ if(!TL.S.tracks.length)return {need:"This set has no ProPresenter slide cues (note 19)."};
+ if(!TL.Src)return {need:TL.scope==="set"?"Choose the set's .proplaylist.":"Choose the song's .pro, or a .proplaylist that has it."};
+ const tracks=toolPicked();if(!tracks.length)return {need:"Pick a cue track."};
+ const body={set:TL.S.path,source:TL.Src.path,scope:TL.scope,lines:TL.lines};
+ if(TL.scope==="set"){if(TL.Src.kind!=="playlist")return {need:"A whole set needs its .proplaylist."};
+  body.tracks=[{track:tracks[0].name}];return {body}}
+ if(TL.Src.kind==="playlist"){if(!TL.item)return {need:"Pick which playlist item is this song."};body.item=TL.item}
+ body.tracks=tracks.map(t=>({track:t.name,arrangement:TL.Src.kind==="pro"?toolArr(t.name):""}));
+ if(toolSongTrack())body.song=TL.song;
+ else{body.start=toolBeat(TL.from);body.end=TL.to===""?"":toolBeat(Number(TL.to)+(TL.S.beats_per_bar?1:0))}
+ return {body}}
+async function toolPreview(){toolReset();const a=toolAsk(),n=++TL.seq;TL.sent=a.body||null;
+ if(!a.body){render();return}
+ TL.busy="Matching cues to slides…";render();
+ try{const d=await api("/api/tools/lyrics/preview",a.body);if(n!==TL.seq)return;TL.P=d}catch(e){if(n!==TL.seq)return;TL.err=e.message}
+ TL.busy="";render()}
+async function toolWrite(){if(!TL.sent||TL.busy)return;
+ if(TL.P.exists&&!confirm("A copy with this name is already there. Replace it?\n\n"+TL.P.out))return;
+ const n=++TL.seq;TL.busy="Writing the new copy…";TL.err="";render();
+ try{const d=await api("/api/tools/lyrics/write",TL.sent);if(n!==TL.seq)return;TL.P=d;TL.P.exists=true;TL.wrote=d.wrote}catch(e){if(n!==TL.seq)return;TL.err=e.message}
+ TL.busy="";render()}
+function toolHead(tool,more){return h("div",{},h("button",{class:"btn small",style:"margin-bottom:10px",onclick:()=>go("tools")},"← All tools"),
+ h("h1",{text:tool.name}),h("div",{class:"dim",text:tool.about+" "+more}))}
+function toolPath(id,label,value,hint,load,pick){return h("div",{class:"tstep"},h("div",{class:"label",text:label}),h("div",{class:"tfile"},
+ h("button",{class:"btn",onclick:pick},"Choose…"),h("input",{id,class:"mono",value,placeholder:hint,"aria-label":label+" file path",spellcheck:"false",
+  onchange:e=>{delete e.target.dataset.typed;load(e.target.value)}})))}
+async function pickPath(kind,then){try{const d=await api("/api/tools/pick",{kind});
+  if(d.unsupported)toast("Paste the file's path into the box.");else if(d.path)then(d.path)}catch(e){toast(e.message,true)}}
+const toolChip=(label,on,pick,title)=>h("button",{class:"btn small","aria-pressed":on?"true":"false",title:title||null,onclick:pick},label);
+const toolBusy=t=>h("div",{class:"busyrow",role:"status"},h("span",{class:"spinr"}),h("span",{text:t}));
+const toolsHere=()=>view==="tools";
+
+// ---- write ProPresenter file: only the regions' words and order count; every cue is numbered again
+const PF={path:"",P:null,track:"",one:false,names:[],busy:"",err:"",wrote:null,seq:0};
+async function proLoad(path,keep){const n=++PF.seq;if(!keep)Object.assign(PF,{track:"",one:false,names:[]});
+ Object.assign(PF,{path,err:"",wrote:null,busy:path.trim()?"Reading the set…":""});if(!keep)PF.P=null;render();if(!path.trim())return;
+ try{const d=await api("/api/tools/pro/preview",{path,track:PF.track,one_song:PF.one,names:PF.names});if(n!==PF.seq)return;
+  PF.P=d;PF.path=d.path;PF.track=d.track}catch(e){if(n!==PF.seq)return;PF.err=e.message;PF.P=null}
+ PF.busy="";if(toolsHere())render()}
+async function proWrite(){const P=PF.P;if(!P||PF.busy)return;
+ if(P.exists.length&&!confirm("Already there. Replace?\n\n"+P.exists.join("\n")))return;
+ const n=++PF.seq;PF.busy="Writing…";PF.err="";render();
+ try{const d=await api("/api/tools/pro/write",{path:PF.path,track:PF.track,one_song:PF.one,names:PF.names});if(n!==PF.seq)return;
+  PF.P=d;PF.wrote=d.wrote}catch(e){if(n!==PF.seq)return;PF.err=e.message}
+ PF.busy="";if(toolsHere())render()}
+function proView(tool){const P=PF.P,step=(l,...k)=>h("div",{class:"tstep"},h("div",{class:"label",text:l}),...k);
+ const form=[toolPath("tool-proset","Live set",PF.path,"…or paste the .als file's path",v=>proLoad(v),()=>pickPath("set",v=>proLoad(v)))];
+ if(P){if(P.tracks.length>1)form.push(step("Take the words from",h("div",{class:"tchips"},P.tracks.map(t=>toolChip(t.name+" · "+t.regions+" regions",P.track===t.name,()=>{PF.track=t.name;PF.names=[];proLoad(PF.path,true)})))));
+  if(P.playlist||PF.one)form.push(step("Build",h("div",{class:"tchips"},toolChip("Playlist, one song each",!PF.one,()=>{PF.one=false;PF.names=[];proLoad(PF.path,true)}),
+    toolChip("One song",PF.one,()=>{PF.one=true;PF.names=[];proLoad(PF.path,true)}))))}
+ const out=[];
+ if(PF.err)out.push(h("p",{class:"red",role:"alert",text:PF.err}));
+ if(PF.busy)out.push(toolBusy(PF.busy));
+ if(P){if(P.blocked)out.push(h("p",{class:"red",role:"alert",text:P.blocked}));
+  if(P.problems.length)out.push(h("ul",{class:"twarn"},P.problems.map(p=>h("li",{text:p}))));
+  P.songs.forEach((s,i)=>out.push(h("div",{class:"card"},h("div",{class:"cardhead"},
+    h("input",{id:"tool-name"+i,class:"search",style:"width:260px",value:s.name,"aria-label":"Name of song "+(i+1),
+     onchange:e=>{delete e.target.dataset.typed;PF.names=P.songs.map((x,k)=>k===i?e.target.value:x.name);proLoad(PF.path,true)}}),
+    h("span",{class:"dim",text:s.slides.length+(s.slides.length===1?" slide":" slides")+(s.two_line?" · 2 lines":"")})),
+   h("div",{class:"cardbody"},h("div",{class:"trows",tabindex:"0"},h("table",{},h("thead",{},h("tr",{},h("th",{text:"Slide"}),h("th",{text:"Words"}))),
+     h("tbody",{},s.slides.map((t,n)=>h("tr",{},h("td",{text:String(n+1)}),h("td",{text:t||"(blank)",class:t?"":"faint"}))))))))));
+  out.push(h("div",{class:"titlebar"},h("button",{class:"btn primary",disabled:!!PF.busy||!!P.blocked,onclick:proWrite},P.playlist?"Write playlist and new set":"Write song and new set"),
+    h("div",{class:PF.wrote?"green":"dim",role:"status",style:"word-break:break-all"},(PF.wrote||P.outs).map(o=>h("div",{text:(PF.wrote?"Wrote ":"")+o})))))}
+ return h("div",{class:"center"},h("div",{class:"tool"},toolHead(tool,"Only the words and their order are used, and every cue is numbered again in a new copy of the set."),
+  h("div",{class:"card"},h("div",{class:"cardbody"},form)),out))}
+
+// ---- Spanish lyrics: translate, proof side by side, write the track. Edits are saved as you go.
+const SP={path:"",D:null,busy:"",err:"",note:"",glossary:recall("tb.app.glossary",""),only:false,job:null,seq:0,saveT:null,dirty:false};
+const spBody=()=>({path:SP.D.path,track:SP.D.track,lines:SP.D.lines});
+async function spSave(){clearTimeout(SP.saveT);if(!SP.D||!SP.dirty)return;SP.dirty=false;
+ try{await api("/api/tools/spanish/save",spBody())}catch(e){SP.dirty=true;toast("Not saved: "+e.message,true)}}
+function spLater(){SP.dirty=true;clearTimeout(SP.saveT);SP.saveT=setTimeout(spSave,700)}
+window.addEventListener("pagehide",()=>{if(SP.dirty&&SP.D)navigator.sendBeacon&&navigator.sendBeacon("/api/tools/spanish/save",new Blob([JSON.stringify(spBody())],{type:"application/json"}))});
+async function spLoad(path){if(SP.job){toast("Wait for the translation to finish.");render();return}
+ await spSave();const n=++SP.seq;Object.assign(SP,{path,D:null,err:"",note:"",busy:path.trim()?"Reading the set…":""});render();if(!path.trim())return;
+ try{const d=await api("/api/tools/spanish/read",{path});if(n!==SP.seq)return;SP.D=d;SP.path=d.path}catch(e){if(n!==SP.seq)return;SP.err=e.message}
+ SP.busy="";if(toolsHere())render()}
+async function spTranslate(){const D=SP.D;if(!D||SP.job)return;
+ const known={};D.lines.forEach(l=>{if(l.es)known[l.en]=l.es});
+ try{await api("/api/tools/spanish/translate",{path:D.path,lines:D.lines.map(l=>l.en),known,glossary:SP.glossary})}catch(e){SP.err=e.message;render();return}
+ SP.job={done:0,total:D.lines.length,D};SP.err="";render();spPoll()}
+async function spPoll(){const job=SP.job;if(!job)return;let d;
+ try{d=await api("/api/tools/spanish/progress",{})}catch(e){setTimeout(spPoll,2000);return}
+ job.done=d.done;job.total=d.total;
+ job.D.lines.forEach(l=>{const es=d.spanish[l.en];if(es&&!l.es){l.es=es;l.state="machine";SP.dirty=true}});
+ if(d.running)setTimeout(spPoll,1000);else{SP.job=null;SP.err=d.error||"";await spSave()}
+ if(toolsHere()&&TL.at==="spanish"&&!(document.activeElement&&document.activeElement.classList.contains("tes")))render()}
+async function spAct(what){const D=SP.D;if(!D||SP.busy)return;
+ if(what==="write"&&D.exists&&!confirm("A copy with this name is already there. Replace it?\n\n"+D.out))return;
+ SP.busy=what==="write"?"Writing the Spanish track…":"Writing the table…";SP.err="";render();
+ try{const r=await api("/api/tools/spanish/"+what,spBody());SP.dirty=false;
+  if(what==="write"){D.exists=true;SP.note="Wrote "+r.wrote+" ("+r.clips+" Spanish clips"+(r.missing?"; "+r.missing+" regions have no Spanish and stay English":"")+")"}
+  else SP.note="Wrote "+r.wrote}catch(e){SP.err=e.message}
+ SP.busy="";if(toolsHere())render()}
+async function spImport(){const load=async table=>{try{const r=await api("/api/tools/spanish/import",{table});let n=0;
+   SP.D.lines.forEach(l=>{const es=r.spanish[l.en];if(es&&es!==l.es){l.es=es;l.state="checked";n++}});if(n){SP.dirty=true;await spSave()}
+   SP.note=n+" line"+(n===1?"":"s")+" updated from the table";render()}catch(e){toast(e.message,true)}};
+ try{const d=await api("/api/tools/pick",{kind:"table"});if(d.path)load(d.path);else if(d.unsupported){const p=prompt("Path of the checked .csv");if(p)load(p)}}catch(e){toast(e.message,true)}}
+function spCounts(){const L=SP.D.lines,has=L.filter(l=>l.es),c=has.filter(l=>l.state==="checked").length;
+ return L.length+" lines · "+c+" checked · "+(has.length-c)+" to check · "+(L.length-has.length)+" missing"}
+function spRow(l,i){const state=h("button",{class:"btn small"}),show=()=>{const ok=l.state==="checked";
+   state.textContent=!l.es?"Missing":ok?"✓ Checked":"Mark checked";state.disabled=!l.es;state.setAttribute("aria-pressed",ok?"true":"false");state.className="btn small tstate"+(ok?" ok":l.es?" todo":"")};
+ const recount=()=>{const c=document.getElementById("tool-spcount");if(c)c.textContent=spCounts()};
+ state.addEventListener("click",()=>{l.state=l.state==="checked"?"machine":"checked";show();recount();spLater()});show();
+ return h("tr",{},h("td",{},l.en,l.times>1?h("span",{class:"faint",text:" ×"+l.times}):""),
+  h("td",{},h("input",{class:"tes",lang:"es",value:l.es,"aria-label":"Spanish for line "+(i+1),
+   oninput:e=>{l.es=e.target.value;l.state=l.es.trim()?"checked":"";show();recount();spLater()}})),h("td",{},state))}
+function spView(tool){const D=SP.D;
+ const form=[toolPath("tool-spset","Live set",SP.path,"…or paste the .als file's path",spLoad,()=>pickPath("set",spLoad))];
+ if(D)form.push(h("div",{class:"tstep"},h("div",{class:"label",text:"Glossary (optional)"}),
+   h("textarea",{id:"tool-glossary",class:"tgloss mono",rows:"2",placeholder:"One per line:  grace => gracia",value:SP.glossary,
+    oninput:e=>{SP.glossary=e.target.value;localStorage.setItem("tb.app.glossary",JSON.stringify(SP.glossary))}})),
+  h("div",{class:"titlebar"},h("button",{class:"btn blue",disabled:!D.model||!!SP.job||D.lines.every(l=>l.es),onclick:spTranslate},"Translate missing lines"),
+   h("button",{class:"btn",disabled:!!SP.job,onclick:()=>spAct("table")},"Export table"),h("button",{class:"btn",disabled:!!SP.job,onclick:spImport},"Import checked table")),
+  D.model?h("div",{class:"note",text:"Translated on this Mac. It's a machine translation of song words, so check every line. If a song has a published Spanish version, use that instead."}):
+   h("div",{class:"note amber",text:"The translation model isn't available to this copy of Bridgework (it needs mlx-lm on an Apple silicon Mac, run from the source folder). You can still type or paste Spanish, or import a table."}));
+ const out=[];
+ if(SP.err)out.push(h("p",{class:"red",role:"alert",text:SP.err}));
+ if(SP.busy)out.push(toolBusy(SP.busy));
+ if(SP.job)out.push(toolBusy("Translating "+SP.job.done+" of "+SP.job.total+"… (the first run loads the model, and may download it)"));
+ if(D){const shown=D.lines.map((l,i)=>[l,i]).filter(([l])=>!SP.only||l.state!=="checked");
+  out.push(h("div",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:D.track}),h("span",{class:"dim",id:"tool-spcount",text:spCounts()}),h("div",{class:"grow"}),
+     toolChip("Only unchecked",SP.only,()=>{SP.only=!SP.only;render()})),
+   h("div",{class:"cardbody"},h("div",{class:"trows tall",tabindex:"0"},h("table",{},h("thead",{},h("tr",{},h("th",{text:"English"}),h("th",{text:"Spanish"}),h("th",{text:""}))),
+     h("tbody",{},shown.map(([l,i])=>spRow(l,i))))))));
+  out.push(h("div",{class:"titlebar"},h("button",{class:"btn primary",disabled:!!SP.busy||!!SP.job,onclick:()=>spAct("write")},"Write Spanish track"),
+   h("div",{class:SP.note?"green":"dim",role:"status",style:"word-break:break-all",text:SP.note||D.out})),
+   h("div",{class:"note",text:"Your lines are saved as you go in "+D.saved}))}
+ return h("div",{class:"center"},h("div",{class:"tool"},toolHead(tool,"You get a new copy beside the set; the original isn't changed."),
+  h("div",{class:"card"},h("div",{class:"cardbody"},form)),out))}
+
+function toolsView(){const S=TL.S,Src=TL.Src,tool=TOOLS.find(t=>t.id===TL.at);
+ if(!tool)return h("div",{class:"center"},h("div",{class:"tool"},h("h1",{text:"Tools"}),
+  h("div",{class:"tpicks"},TOOLS.map(t=>h("button",{class:"tpick",onclick:()=>go("tools",t.id)},h("h3",{text:t.name}),h("span",{class:"dim",text:t.about}))))));
+ if(tool.id==="pro")return proView(tool);
+ if(tool.id==="spanish")return spView(tool);
+ const chip=(label,on,pick,title)=>h("button",{class:"btn small","aria-pressed":on?"true":"false",title:title||null,onclick:pick},label);
+ const step=(label,...k)=>h("div",{class:"tstep"},h("div",{class:"label",text:label}),...k);
+ const seg=(opts,cur,pick)=>h("div",{class:"seg"},opts.map(([v,l])=>h("button",{class:cur===v?"on":"","aria-pressed":cur===v?"true":"false",onclick:()=>pick(v)},l)));
+ const file=(which,label,hint)=>step(label,h("div",{class:"tfile"},
+   h("button",{class:"btn",onclick:()=>toolPick(which)},"Choose…"),
+   h("input",{id:"tool-"+which,class:"mono",value:TL[which],placeholder:hint,"aria-label":label+" file path",spellcheck:"false",
+    onchange:e=>{delete e.target.dataset.typed;toolFile(which,e.target.value)}})));
+ const form=[file("set","Live set","…or paste the .als file's path")];
+ form.push(file("source",TL.scope==="set"?"ProPresenter playlist":"ProPresenter file",TL.scope==="set"?"…or paste the .proplaylist file's path":"…or paste the .pro or .proplaylist file's path"));
+ if(S&&S.tracks.length){
+  form.push(step(S.tracks.length>1&&TL.scope==="one"?"Cue tracks":"Cue track",h("div",{class:"tchips"},S.tracks.map(t=>{const on=!!(TL.tracks[t.name]||{}).on;
+    return chip(t.name+" · "+t.cues+" cues",on,()=>{if(TL.scope==="set")TL.tracks={[t.name]:{on:true,arrangement:""}};
+      else TL.tracks[t.name]=Object.assign({arrangement:""},TL.tracks[t.name],{on:!on});toolPreview()})}))));
+  if(TL.scope==="one"){
+   if(Src&&Src.kind==="pro")toolPicked().forEach(t=>form.push(step("Arrangement"+(toolPicked().length>1?" for "+t.name:""),h("div",{class:"tchips"},
+     Src.arrangements.map(a=>chip(a.name+" · "+a.slides+" slides",toolArr(t.name)===a.name,()=>{TL.tracks[t.name].arrangement=a.name;toolPreview()}))))));
+   if(Src&&Src.kind==="playlist")form.push(step("Playlist item",h("div",{class:"tchips"},Src.items.filter(i=>i.usable).map(i=>
+     chip(i.number+". "+i.name+" · "+i.slides+" slides",TL.item===i.number,()=>{TL.item=i.number;toolPreview()},i.arrangement)))));
+   const many=toolSongTrack();
+   if(many)form.push(step("Which song in the set",h("div",{class:"tchips"},many.songs.map(x=>
+     chip("Song "+x.song+" · "+toolWhere(x.beat)+" · "+x.cues+" cues",TL.song===x.song,()=>{TL.song=x.song;toolPreview()}))),
+     h("div",{class:"note",text:"The other songs' cues stay as they are."})));
+   else{const unit=S.beats_per_bar?"bar":"beat",num=(k,l)=>h("label",{},l+" ",h("input",{id:"tool-"+k,class:"tnum",type:"number",min:"1",value:TL[k],
+       onchange:e=>{delete e.target.dataset.typed;TL[k]=e.target.value;toolPreview()}}));
+    form.push(step("Where the song is (leave empty for the whole set)",h("div",{class:"tchips",style:"align-items:center;gap:12px"},num("from","From "+unit),num("to","to "+unit)),
+     S.locators.length?h("div",{class:"tchips"},S.locators.map((l,i)=>{const n=S.beats_per_bar,at=b=>String(n?Math.floor(b/n)+1:b),next=S.locators[i+1];
+       const from=at(l.beat),to=next?String(Number(at(next.beat))-(n?1:0)):"";
+       return chip(l.name||toolWhere(l.beat),TL.from===from&&TL.to===to,()=>{TL.from=from;TL.to=to;toolPreview()})})):""))}}
+  form.push(step("A slide with two lines",seg([["auto","Auto"],["1","One line"],["2","Two lines"]],TL.lines,v=>{TL.lines=v;toolPreview()}),
+   h("div",{class:"note",text:"Auto shows two lines when the arrangement is named 2L or 2 Line."})))}
+ const out=[];
+ if(TL.err)out.push(h("p",{class:"red",role:"alert",text:TL.err}));
+ if(TL.busy)out.push(h("div",{class:"busyrow",role:"status"},h("span",{class:"spinr"}),h("span",{text:TL.busy})));
+ else if(!TL.P&&!TL.err)out.push(h("p",{class:"dim",text:toolAsk().need||""}));
+ if(TL.P){TL.P.tracks.forEach(t=>{const counts=TL.scope==="set"?t.cues+" slide cues":t.cues+" cues · "+t.slides+" slides";
+   out.push(h("div",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:t.new_name}),h("span",{class:"dim",text:counts+" · "+t.named+" named"}),h("div",{class:"grow"}),
+      h("span",{class:t.problems.length?"amber":"green",text:t.problems.length?t.problems.length+" to check":"No problems found"})),
+     h("div",{class:"cardbody"},t.problems.length?h("ul",{class:"twarn"},t.problems.map(p=>h("li",{text:p}))):"",
+      h("div",{class:"trows",tabindex:"0"},h("table",{},h("thead",{},h("tr",{},h("th",{text:S&&S.beats_per_bar?"Bar.beat":"Beat"}),h("th",{text:"Slide"}),h("th",{text:"Words"}))),
+       h("tbody",{},t.rows.map(r=>h("tr",{class:r.mine||TL.scope==="set"?"":"other"},h("td",{class:"mono",text:toolWhere(r.beat).replace("beat ","")}),h("td",{text:String(r.slide)}),
+        h("td",{text:r.text||"(blank)",class:r.text?"":"faint"})))))))))});
+  out.push(h("div",{class:"titlebar"},h("button",{class:"btn primary",disabled:!!TL.busy,onclick:toolWrite},"Write new copy"),
+   h("div",{class:TL.wrote?"green":"dim",role:"status",style:"word-break:break-all",text:TL.wrote?"Wrote "+TL.wrote:TL.P.out})))}
+ return h("div",{class:"center"},h("div",{class:"tool"},
+  h("div",{},h("button",{class:"btn small",style:"margin-bottom:10px",onclick:()=>go("tools")},"← All tools"),h("h1",{text:tool.name}),
+   h("div",{class:"dim",text:tool.about+" You get a new copy beside the set; the original isn't changed."})),
+  h("div",{class:"card"},h("div",{class:"cardbody"},form)),out))}
+
 // ---- library ----------------------------------------------------------------------
 let libSig="";
 // While the Library is read (the first time, or Refresh), say what it's doing: the server reports its step

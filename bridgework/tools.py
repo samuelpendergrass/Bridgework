@@ -1,0 +1,335 @@
+"""The app's Tools tab: small jobs on files you pick, outside the Library. Each reads the originals and writes
+a new copy beside them.
+
+AbleSet lyrics (`lyric_regions`): name a set's ProPresenter cue track(s) with the slides' words.
+ProPresenter file (`pro_from_set`): a .pro or playlist from a set's lyric regions, cues numbered again.
+Spanish lyrics (`lyric_translate`): translate a set's lyric regions, proof them, write a Spanish track. The work
+is kept beside the set in "<set> Spanish lines.json".
+"""
+from __future__ import annotations
+
+import csv
+import importlib.util
+import json
+import subprocess
+import sys
+import threading
+from pathlib import Path
+from typing import Dict, List
+
+from . import als, layout, pro_build, pro_from_set, pro_playlist, shared
+from . import lyric_regions as lr
+from . import lyric_translate as tr
+from .propresenter import read_presentation
+
+KINDS = {"set": ((".als",), "Choose the Live set"),
+         "source": ((".pro", ".proplaylist"), "Choose a .pro (one song) or a .proplaylist"),
+         "table": ((".csv",), "Choose the checked table (.csv)")}
+
+
+def pick_file(kind: str) -> dict:
+    """The Mac's own file window (the browser can't give a file's path). Elsewhere the path is typed."""
+    _, prompt = KINDS[kind]
+    if sys.platform != "darwin":
+        return {"unsupported": True}
+    script = f'activate\nPOSIX path of (choose file with prompt "{prompt}")'
+    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+    return {"path": r.stdout.rstrip("\n")} if r.returncode == 0 else {"cancelled": True}
+
+
+def _file(path, kind: str) -> Path:
+    suffixes, _ = KINDS[kind]
+    text = str(path or "").strip().strip("'\"")          # a path dragged into Terminal comes quoted
+    if not text:
+        raise ValueError("Choose a file first.")
+    p = Path(text).expanduser()
+    if p.suffix.lower() not in suffixes:
+        raise ValueError(f"{p.name} isn't a {' or '.join(suffixes)} file.")
+    if not p.is_file():
+        raise ValueError(f"There's no file at {p}.")
+    return p
+
+
+def _reading(path: Path, fn):
+    """A file that isn't what its name says fails in many ways; say which file."""
+    try:
+        return fn()
+    except (KeyError, ValueError) as e:
+        raise ValueError(str(e.args[0] if e.args else e))
+    except Exception as e:
+        raise ValueError(f"Couldn't read {path.name}: {e}")
+
+
+def read_set(body: dict) -> dict:
+    p = _file(body.get("path"), "set")
+    return dict(_reading(p, lambda: lr.scan(p)), path=str(p))
+
+
+def read_source(body: dict) -> dict:
+    p = _file(body.get("path"), "source")
+
+    def read():
+        if p.suffix.lower() == ".pro":
+            pres = read_presentation(p)
+            return {"kind": "pro", "arrangements": [
+                {"name": a.name, "slides": len(pres.slides_by_uuid(a.uuid)),
+                 "selected": a.uuid == pres.selected_arrangement, "two_line": lr.is_two_line(a.name)}
+                for a in pres.arrangements]}
+        entries, problems = lr.entries(p)
+        names = [i.name for i in pro_playlist.items(p)]
+        return {"kind": "playlist", "problems": problems, "items": [
+            {"number": n, "name": name, "arrangement": e.arrangement, "slides": len(e.slides),
+             "usable": e.presentation is not None}
+            for n, (name, e) in enumerate(zip(names, entries), 1)]}
+
+    return dict(_reading(p, read), path=str(p), name=p.name)
+
+
+def _results(body: dict, write: bool) -> List[lr.Result]:
+    als_path = _file(body.get("set"), "set")
+    source = _file(body.get("source"), "source")
+    lines = body.get("lines") if body.get("lines") in ("auto", "1", "2") else "auto"
+
+    def number(key, kind=float):
+        v = body.get(key)
+        return None if v in (None, "") else kind(v)
+
+    def run():
+        if body.get("scope") == "set":
+            if source.suffix.lower() != ".proplaylist":
+                raise ValueError("A whole set needs its .proplaylist. For one .pro, pick One song.")
+            track = (body.get("tracks") or [{}])[0].get("track")
+            return [lr.convert(als_path, source, track=track, lines=lines, write=write)]
+        jobs = []
+        for t in body.get("tracks") or []:
+            if source.suffix.lower() == ".pro":
+                entry = lr.pro_entry(source, t.get("arrangement") or None, lines)
+            else:
+                if number("item", int) is None:
+                    raise ValueError("Pick which playlist item is the song.")
+                entry = lr.item_entry(source, number("item", int), lines)
+            jobs.append(lr.Job(entry, t.get("track")))
+        return lr.convert_song(als_path, jobs, song=number("song", int), start=number("start"),
+                               end=number("end"), write=write)
+
+    return _reading(als_path, run)
+
+
+def _reply(body: dict, results: List[lr.Result]) -> dict:
+    out = lr.default_out(_file(body.get("set"), "set"))
+    return {"out": str(out), "exists": out.exists(), "tracks": [
+        {"track": r.track, "new_name": r.new_name, "cues": r.cues, "slides": r.slides, "named": r.named,
+         "problems": r.problems,
+         "rows": [{"beat": x.start, "slide": int(float(x.velocity)), "text": x.name, "mine": bool(x.label)}
+                  for x in r.regions if x.note == lr.SLIDE]}
+        for r in results]}
+
+
+def preview(body: dict) -> dict:
+    return _reply(body, _results(body, write=False))
+
+
+def write(body: dict) -> dict:
+    results = _results(body, write=True)
+    return dict(_reply(body, results), wrote=str(results[0].out))
+
+
+# ------------------------------------------------------------------ ProPresenter file
+def _styles(root: Path):
+    try:
+        s1, s2 = pro_build.find_style(Path(root) / "Library")
+    except FileNotFoundError as e:
+        raise ValueError(str(e))
+    return s1.read_bytes(), s2.read_bytes()
+
+
+def _pro_reply(path: Path, plan: pro_from_set.Plan, tracks) -> dict:
+    outs = pro_from_set.outputs(path, plan)
+    return {"path": str(path), "track": plan.track, "tracks": [{"name": n, "regions": c} for n, c in tracks],
+            "playlist": plan.playlist, "problems": plan.problems, "blocked": plan.blocked,
+            "outs": [str(o) for o in outs], "exists": [o.name for o in outs if o.exists()],
+            "songs": [{"name": s.name, "two_line": s.two_line, "slides": [r.text for r in s.regions]} for s in plan.songs]}
+
+
+def _pro_args(body: dict):
+    return {"track": body.get("track") or None, "one_song": bool(body.get("one_song")),
+            "names": body.get("names") or []}
+
+
+def pro_preview(body: dict) -> dict:
+    p = _file(body.get("path"), "set")
+
+    def run():
+        plan = pro_from_set.plan(p, **_pro_args(body))[0]
+        return _pro_reply(p, plan, pro_from_set.lyric_tracks(als.read_als(p)))
+
+    return _reading(p, run)
+
+
+def pro_write(body: dict, root: Path, library_url: str = "") -> dict:
+    p = _file(body.get("path"), "set")
+    s1, s2 = _styles(root)
+
+    def run():
+        plan, outs = pro_from_set.build(p, s1, s2, library_url=library_url, **_pro_args(body))
+        return dict(_pro_reply(p, plan, pro_from_set.lyric_tracks(als.read_als(p))), wrote=[str(o) for o in outs])
+
+    return _reading(p, run)
+
+
+# ------------------------------------------------------------------------ Spanish
+def lines_file(set_path: Path) -> Path:
+    return set_path.with_name(set_path.stem + " Spanish lines.json")
+
+
+def _saved(set_path: Path) -> Dict[str, dict]:
+    f = lines_file(set_path)
+    if not f.is_file():
+        return {}
+    data = shared.upgrade(f, json.loads(f.read_text(encoding="utf-8")))
+    return {x["en"]: x for x in data.get("lines", []) if x.get("en")}
+
+
+def _english(set_path: Path, track=None):
+    xml = als.read_als(set_path)
+    span = tr.find_english_track(xml, track or None)
+    return xml, span, tr.regions(span.body(xml), keep_blank=True)
+
+
+def _from_track(xml: str, english) -> Dict[str, str]:
+    """Spanish already on a Spanish track in the set, matched to the English clips by where they start."""
+    out: Dict[str, str] = {}
+    for t in als.tracks(xml):
+        if t.kind == "MidiTrack" and tr.is_spanish(t.name):
+            at = {round(r.start, 4): r.text for r in tr.regions(t.body(xml))}
+            for r in english:
+                es = at.get(round(r.start, 4))
+                if r.text and es and len(tr.parts(es)) == len(tr.parts(r.text)):
+                    for a, b in zip(tr.parts(r.text), tr.parts(es)):
+                        out.setdefault(a, b)
+    return out
+
+
+def spanish_read(body: dict) -> dict:
+    p = _file(body.get("path"), "set")
+
+    def run():
+        xml, span, every = _english(p, body.get("track"))
+        rs = [r for r in every if r.text.strip()]
+        saved, there = _saved(p), _from_track(xml, rs)
+        lines = []
+        for x in tr.worksheet(span.name, rs, {})["lines"]:
+            old = saved.get(x["en"], {})
+            es = old.get("es") or there.get(x["en"], "")
+            lines.append({"en": x["en"], "es": es, "times": x["times"],
+                          "state": (old.get("state") or "checked") if es else ""})
+        out = p.with_name(p.stem + " + Spanish lyrics.als")
+        return {"path": str(p), "track": span.name, "lines": lines, "out": str(out), "exists": out.exists(),
+                "saved": str(lines_file(p)), "model": importlib.util.find_spec("mlx_lm") is not None}
+
+    return _reading(p, run)
+
+
+def spanish_save(body: dict) -> dict:
+    """Keep the lines as they are on screen. Lines saved before that this set no longer has are kept too."""
+    p = _file(body.get("path"), "set")
+    kept = _saved(p)
+    for x in body.get("lines") or []:
+        en, es = str(x.get("en") or ""), str(x.get("es") or "").replace("\n", " ").strip()
+        if en:
+            kept[en] = {"en": en, "es": es, "times": x.get("times", 1),
+                        "state": x.get("state") if es and x.get("state") in ("machine", "checked") else ""}
+    shared.write_json(lines_file(p), {"lines": list(kept.values())}, ensure_ascii=False)
+    return {"saved": str(lines_file(p))}
+
+
+def spanish_write(body: dict) -> dict:
+    p = _file(body.get("path"), "set")
+    spanish_save(body)
+
+    def run():
+        xml, span, every = _english(p, body.get("track"))
+        spanish = {k: v["es"] for k, v in _saved(p).items() if v.get("es")}
+        new, missing, clips = tr.build_track(xml, span, every, spanish)
+        out = p.with_name(p.stem + " + Spanish lyrics.als")
+        als.write_als(out, new)
+        return {"wrote": str(out), "clips": clips, "missing": len(missing)}
+
+    return _reading(p, run)
+
+
+def spanish_table(body: dict) -> dict:
+    """A table beside the set for someone to check in Numbers, Excel or Sheets."""
+    p = _file(body.get("path"), "set")
+    spanish_save(body)
+
+    def run():
+        _, _, every = _english(p, body.get("track"))
+        out = p.with_name(p.stem + " Spanish check.csv")
+        tr.write_table(out, [r for r in every if r.text.strip()],
+                       {k: v["es"] for k, v in _saved(p).items() if v.get("es")})
+        return {"wrote": str(out)}
+
+    return _reading(p, run)
+
+
+def spanish_import(body: dict) -> dict:
+    """The checked table read back: its English and Spanish columns."""
+    table = _file(body.get("table"), "table")
+
+    def run():
+        with open(table, encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.DictReader(f))
+        if not rows or not {"English", "Spanish"} <= set(rows[0]):
+            raise ValueError(f"{table.name} needs columns headed English and Spanish.")
+        return {"spanish": {r["English"]: (r["Spanish"] or "").strip() for r in rows if r["English"]}}
+
+    return _reading(table, run)
+
+
+JOB: dict = {"running": False}
+_JOB_LOCK = threading.Lock()
+
+
+def translate_start(body: dict, make=tr.MlxTranslator) -> dict:
+    """Translate the lines that have no Spanish, in the background; `translate_progress` says how far."""
+    lines = [str(x) for x in body.get("lines") or [] if str(x).strip()]
+    known = {str(k): str(v) for k, v in (body.get("known") or {}).items() if str(v).strip()}
+    with _JOB_LOCK:
+        if JOB.get("running"):
+            raise ValueError("A translation is already running.")
+        JOB.clear()
+        JOB.update(running=True, done=0, total=len(lines), spanish={}, error="", id=str(body.get("path") or ""))
+
+    def run():
+        try:
+            model = make(glossary=str(body.get("glossary") or ""))
+
+            def one(text, context=()):
+                es = model(text, context)
+                JOB["spanish"][text] = tr.restore_case(text, es.strip()) if es.strip() else ""
+                return es
+
+            tr.translate_lines(lines, one, known, lambda i, n: JOB.update(done=i))
+            JOB["done"] = len(lines)
+        except Exception as e:                      # no model, no memory, no network for the download
+            JOB["error"] = str(e)
+        finally:
+            JOB["running"] = False
+
+    threading.Thread(target=run, daemon=True).start()
+    return {"started": True}
+
+
+def translate_progress(body: dict) -> dict:
+    return dict(JOB, spanish=dict(JOB.get("spanish") or {}))
+
+
+POSTS = {"/api/tools/pro/preview": pro_preview,
+         "/api/tools/spanish/read": spanish_read, "/api/tools/spanish/save": spanish_save,
+         "/api/tools/spanish/write": spanish_write, "/api/tools/spanish/table": spanish_table,
+         "/api/tools/spanish/import": spanish_import, "/api/tools/spanish/translate": translate_start,
+         "/api/tools/spanish/progress": translate_progress,
+         "/api/tools/pick": lambda b: pick_file(b.get("kind")),
+         "/api/tools/lyrics/set": read_set, "/api/tools/lyrics/source": read_source,
+         "/api/tools/lyrics/preview": preview, "/api/tools/lyrics/write": write}
