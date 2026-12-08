@@ -3455,6 +3455,7 @@ window.bwRender=async(o,report,alive)=>{await rhReady;
  rh.plan=await rhPost("api/rehearsal/plan",{sequence:o.sequence});
  if(o.steps&&!rh.plan.pitch)throw new Error("it needs to change key. Install the transposer in Settings > Rehearsal.");
  const got=await rhGroups(rh,{sequence:o.sequence},report,alive);
+ if(got&&o.cueEnd!=null)for(const g of got.groups)if(g.part==="cues"){const at=Math.max(0,Math.round(o.cueEnd*got.sr));if(at<g.l.length){g.l.fill(0,at);g.r.fill(0,at)}}
  return got&&Object.assign(got,{notes:rh.plan.notes,headroom:rhHeadroom,sum:rhSum,wav:rhWav})};
 // ---- a song without tracks: its tempo, key and sections; Bridgework writes its click and guide ----
 const KEYS_ALL=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B","Cm","C#m","Dm","Ebm","Em","Fm","F#m","Gm","G#m","Am","Bbm","Bm"];

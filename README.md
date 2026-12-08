@@ -125,8 +125,9 @@ longer, so they're only made from Export. Every export summary has **Show in Fin
 
 In the Service editor, **Export > Rehearsal tracks for the set** makes one focus and one
 practice file per part for the whole service: its songs in order, each in the service's
-key, arrangement and mix, with a short silence between. Countdowns, the call to worship
-and other items are left out. Parts start on for the team positions scheduled in
+key, arrangement and mix, spaced by the Service editor's timing (overlaps included; the
+next song's Click and Guide take over), with a short silence where playback pauses or an
+item is left out. Pads, countdowns, the call to worship and other items aren't in them. Parts start on for the team positions scheduled in
 Planning Center (read only). They go in the service's `Rehearsal/` folder.
 
 **Tools > Write ProPresenter file** goes the other way, for lyrics edited or moved

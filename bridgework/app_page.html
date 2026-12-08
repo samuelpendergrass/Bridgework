@@ -2400,18 +2400,19 @@ async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.
 let SX=null;
 function setExportOpen(){svClose();render();
  let p={},spare=true;try{p=JSON.parse(localStorage.getItem("bw.rhprefs"))||{};spare=!["play","keep"].includes(localStorage.getItem("bw.rhspare"))}catch(e){}
- SX={st:SV.st,plan:SV.plan,label:[SV.P&&SV.P.plan&&SV.P.plan.dates,SV.P&&SV.P.service_type].filter(Boolean).join(" · "),
+ SX={st:SV.st,plan:SV.plan,gap:defGap(),label:[SV.P&&SV.P.plan&&SV.P.plan.dates,SV.P&&SV.P.service_type].filter(Boolean).join(" · "),
   D:null,err:"",busy:false,stop:false,done:null,songOff:{},partOff:{},kinds:{focus:true,practice:true,...p.kinds},click:p.click!==false,guide:p.guide!==false,
   down:[6,12,18].includes(p.down)?p.down:12,format:p.format==="m4a"?"m4a":"mp3",spare,frac:0,step:"",t0:0};
  setExportDraw();setExportLoad()}
 async function setExportLoad(){const my=SX;
- try{const d=await api("/api/service/rehearsal/plan",{st:my.st,plan:my.plan});if(SX!==my)return;my.D=d;
+ try{const d=await api("/api/service/rehearsal/plan",{st:my.st,plan:my.plan,gap:my.gap});if(SX!==my)return;my.D=d;
   if(d.scheduled.length)d.parts.forEach(p=>{if(!d.scheduled.includes(p))my.partOff[p]=true});
   if(!d.formats[my.format])my.format=d.formats.mp3?"mp3":"m4a"}
  catch(e){if(SX!==my)return;my.err=e.message}
  setExportDraw()}
 function setExportClose(){if(SX&&SX.busy){if(!confirm("Stop exporting?"))return;SX.stop=true}SX=null;setExportDraw()}
-const setSongs=()=>((SX.D&&SX.D.songs)||[]).filter((s,i)=>!SX.songOff[i]);
+// the songs to export; one whose neighbour was turned off no longer runs on from it
+const setSongs=()=>((SX.D&&SX.D.songs)||[]).map((s,i)=>({...s,i,follow:i&&!SX.songOff[i-1]?s.follow:null})).filter(s=>!SX.songOff[s.i]);
 const setParts=()=>((SX.D&&SX.D.parts)||[]).filter(p=>!SX.partOff[p]);
 const setKinds=()=>["focus","practice"].filter(k=>SX.kinds[k]);
 function setProgress(frac,step){if(!SX)return;SX.frac=frac;if(step!=null)SX.step=step;
@@ -2442,7 +2443,7 @@ function setExportDraw(){const old=document.getElementById("setx"),top=old?old.f
   if(noKey.length)notes.push(noKey.map(s=>s.title).join(", ")+" need"+(noKey.length===1?"s":"")+" to change key. Install the transposer in Settings > Rehearsal, or turn "+(noKey.length===1?"it":"them")+" off.");
   if(!D.formats.mp3)notes.push("This Mac can't make MP3s yet. Install the MP3 maker in Settings > Rehearsal.");
   if(notes.length)dlg.append(h("ul",{class:"bsalerts"},...notes.map(n=>h("li",{text:n}))));
-  dlg.append(h("div",{class:"dim",style:"font-size:12px",text:"Songs play one after another with a short silence between, each in this service's key and arrangement. Countdowns, the call to worship and other items aren't included."}))}
+  dlg.append(h("div",{class:"dim",style:"font-size:12px",text:"Songs follow the Service editor's timing, overlaps included, each in this service's key and arrangement, with a short silence where playback pauses. Pads, countdowns, the call to worship and other items aren't included."}))}
  if(SX.busy)dlg.append(h("div",{role:"status"},h("div",{class:"optrow",style:"justify-content:space-between"},h("span",{id:"sx-step"}),h("strong",{id:"sx-pct"})),
   h("div",{class:"sxtrack",role:"progressbar","aria-valuemin":"0","aria-valuemax":"100"},h("div",{class:"sxfill",id:"sx-fill"})),h("div",{class:"dim",id:"sx-time",style:"font-size:12px"})));
  if(SX.err)dlg.append(h("div",{class:"errbox",role:"alert",text:SX.err}));
@@ -2467,14 +2468,15 @@ async function setExportRun(){const my=SX,songs=setSongs(),parts=setParts(),kind
  try{const s=await api("/api/service/rehearsal/start",{st:my.st,plan:my.plan,format:my.format});job=s.job;service=s.folder;
   for(const [i,song] of songs.entries()){if(!alive())break;title=song.title;const label="Song "+(i+1)+" of "+songs.length+": "+title,at=(f,t)=>{if(alive())setProgress((i+f)/total,label+" · "+t)};
    at(0,"Opening");frame=await setSongFrame(song.id);
-   const got=await frame.contentWindow.bwRender({sequence:song.sequence,steps:song.steps,mix:song.mix,click:my.click,guide:my.guide,spare:my.spare},(f,t)=>at(f*0.7,t),alive);
+   const next=songs[i+1],cueEnd=next?next.follow:null;   // the next song's click takes over there, as in the set
+   const got=await frame.contentWindow.bwRender({cueEnd,sequence:song.sequence,steps:song.steps,mix:song.mix,click:my.click,guide:my.guide,spare:my.spare},(f,t)=>at(f*0.7,t),alive);
    if(!got)break;
    got.notes.forEach(n=>notes.push(title+": "+n));
    const l=new Float32Array(got.n),r=new Float32Array(got.n);at(0.7,"Setting the level");
    const level=await got.headroom(got,l,r,mixes,my.down,alive);
    for(const [m,[p,kind]] of mixes.entries()){if(!alive())break;at(0.7+0.3*m/mixes.length,"Making "+p+" "+kind);
     await new Promise(done=>setTimeout(done,10));got.sum(got,l,r,p,kind,my.down);
-    const res=await fetch("/api/service/rehearsal/add?"+new URLSearchParams({job,part:p,kind}),{method:"POST",body:got.wav(l,r,got.n,got.sr,level)});
+    const res=await fetch("/api/service/rehearsal/add?"+new URLSearchParams({job,part:p,kind,follow:song.follow==null?"":song.follow}),{method:"POST",body:got.wav(l,r,got.n,got.sr,level)});
     if(!res.ok){let msg="";try{msg=(await res.json()).error}catch(e){}throw new Error(msg||"error "+res.status)}}
    frame.remove();frame=null}
   title="";

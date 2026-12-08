@@ -1663,19 +1663,38 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
             "file": out.name, "folder": folder.relative_to(root / "Services").as_posix(), "log": log.getvalue()}
 
 
-def rehearsal_set(root: Path, st: str, plan: str) -> dict:
+def rehearsal_follow(lib: Path, before, after, gap: float, gaps: dict, key_change) -> Optional[float]:
+    """Seconds from the start of one song's mix to the start of the next one's, by the Live set's own layout
+    (the time between songs, overlaps, room for a key-change pad), or None when playback pauses between them."""
+    from .cli import find_song_folder
+    layout = service.lay_out([before, after], lambda title: find_song_folder(lib, title), None, gap, gaps,
+                             key_change=key_change)
+    first, second = layout.songs
+    if layout.segments[0].stop is not None:
+        return None
+    return (second.start - first.start) * 60.0 / first.song.bpm          # the mixes play at the song's tempo
+
+
+def rehearsal_set(root: Path, st: str, plan: str, gap: Optional[float] = None) -> dict:
     """What a whole-set rehearsal export mixes: the service's songs in order (the countdown, the call to
     worship and every other item aside), each with its arrangement, key and mix for this service, and the
     parts Planning Center has people scheduled for."""
     from .cli import find_song_folder
     st_name, p, raw, _now, state, folder, _saved = plan_context(root, st, plan)
     raw = apply_types(drop_left_out(attach_items(raw, state), state), state)
-    items, _gaps = apply_state(raw, state)
+    items, gaps = apply_state(raw, state)
     lib = root / "Library"
     resolve_items(lib, raw, items, state)
     use_library_arrangements(lib, raw, items, state)
     songs, notes, found = [], [], set()
-    for it in items:
+    gap = float(gap if gap is not None else shared_setting(root, "gap", service.GAP_BARS))
+    try:
+        key_change = service.key_change_rule(production_plan(root, state), items)
+    except Exception as e:                                  # no template yet: the pads' extra room is skipped
+        log.info("No key-change rule for the rehearsal timing: %s", e)
+        key_change = None
+    before = None                                           # (place in the plan, item) of the last song taken
+    for i, it in enumerate(items):
         if it.kind != "song" or set_rehearsal.LEFT_OUT.search(it.title or ""):
             continue
         try:
@@ -1695,7 +1714,14 @@ def rehearsal_set(root: Path, st: str, plan: str) -> dict:
         steps = service.transpose_steps(song.key, it.key) if song.key and it.key else 0
         if it.bpm and abs(it.bpm - song.bpm) > 0.05:
             notes.append(f"{it.title} plays at {it.bpm:g} BPM in this service. The mix is at the song's {song.bpm:g}.")
-        songs.append({"id": rel_id(lib.resolve(), f.resolve()), "title": it.title, "sequence": it.sequence or None,
+        follow = None                                       # None: a short silence first
+        if before and before[0] == i - 1 and not it.stop_before:
+            try:
+                follow = rehearsal_follow(lib, before[1], it, gap, gaps, key_change)
+            except Exception as e:
+                notes.append(f"Couldn't work out the timing into {it.title}, so there's a short silence before it: {e}")
+        before = (i, it)
+        songs.append({"follow": follow, "id": rel_id(lib.resolve(), f.resolve()), "title": it.title, "sequence": it.sequence or None,
                       "arrangement": it.arrangement if it.sequence else "", "key": it.key or song.key,
                       "steps": steps, "mix": it.mix})
     ordered = [x for x in rehearsal.PARTS if x in found]
@@ -2183,7 +2209,8 @@ def make_handler(state: dict):
                     if not 0 < size <= 1 << 29:
                         raise ValueError("That mix is empty or too big.")
                     q = self._query()
-                    set_rehearsal.add(q.get("job", ""), q.get("part", ""), q.get("kind", ""), self.rfile.read(size))
+                    set_rehearsal.add(q.get("job", ""), q.get("part", ""), q.get("kind", ""), self.rfile.read(size),
+                                      float(q["follow"]) if q.get("follow") else None)
                     return self._send(200, {"added": True})
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 if path == "/api/tools/pro/write":          # needs the ProPresenter styles in Config/Template
@@ -2318,7 +2345,8 @@ def make_handler(state: dict):
                         return self._send(200, {"message": f"Open {b} in Live (opening apps only works on a Mac)."})
                     return self._send(200, {"message": f"Opening {b.name} in Live…"})
                 if path == "/api/service/rehearsal/plan":
-                    return self._send(200, rehearsal_set(root(), str(body["st"]), str(body["plan"])))
+                    return self._send(200, rehearsal_set(root(), str(body["st"]), str(body["plan"]),
+                                                          body.get("gap")))
                 if path == "/api/service/rehearsal/start":
                     return self._send(200, rehearsal_set_start(root(), str(body["st"]), str(body["plan"]),
                                                                str(body.get("format") or "mp3")))

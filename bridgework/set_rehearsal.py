@@ -1,15 +1,19 @@
 """A whole service's rehearsal tracks: one focus and one practice file per part, the songs one after another.
 
 The mixing is the Song editor's (`rhGroups` in editor.py, loaded unseen once per song); it sends each song's
-stretch of every file here, where they are joined with a short silence between songs and encoded at the end.
+stretch of every file here, where they are joined by the Service editor's timing (a short silence where playback
+would pause) and encoded at the end.
 The files go in the service's own folder, under Rehearsal/. Planning Center is only read.
 """
 from __future__ import annotations
 
+import array
 import io
+import math
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import uuid
@@ -19,7 +23,7 @@ from typing import List, Optional
 
 from . import rehearsal
 
-GAP_SECONDS = 2.0                     # silence between songs
+GAP_SECONDS = 2.0                     # silence where playback would pause
 FOLDER = rehearsal.FOLDER
 # songs that are not part of what the band rehearses, even if the plan lists them as songs
 LEFT_OUT = re.compile(r"count\s*-?\s*down|call\s+to\s+worship", re.I)
@@ -60,7 +64,7 @@ def start(dest: Path, name: str, fmt: str) -> str:
     with _LOCK:
         _drop()
         _JOB.update(id=uuid.uuid4().hex, dest=Path(dest), name=rehearsal._safe(name, "Service"), fmt=fmt,
-                    tmp=tempfile.mkdtemp(prefix="bridgework-set-"), rate=None, files={})
+                    tmp=tempfile.mkdtemp(prefix="bridgework-set-"), rate=None, files={}, starts={})
         return _JOB["id"]
 
 
@@ -70,8 +74,40 @@ def _job(job: str) -> dict:
     return _JOB
 
 
-def add(job: str, part: str, kind: str, wav: bytes) -> None:
-    """One song's stretch of one file, as a 16-bit stereo WAV, after what is already there."""
+def _samples(data: bytes) -> array.array:
+    a = array.array("h", data)
+    if sys.byteorder == "big":
+        a.byteswap()
+    return a
+
+
+def _place(raw: Path, frames: bytes, at: int) -> None:
+    """Write `frames` into the file of samples `raw` from frame `at`, summed with whatever already plays there."""
+    with open(raw, "r+b") as f:
+        end = f.seek(0, 2)
+        pos = at * 4
+        if pos >= end:
+            f.write(bytes(pos - end))
+            f.write(frames)
+            return
+        f.seek(pos)
+        under = f.read(min(end - pos, len(frames)))
+        mixed = _samples(under)
+        for i, v in enumerate(_samples(frames[:len(under)])):
+            mixed[i] = max(-32768, min(32767, mixed[i] + v))
+        if sys.byteorder == "big":
+            mixed.byteswap()
+        f.seek(pos)
+        f.write(mixed.tobytes())
+        f.write(frames[len(under):])
+
+
+def add(job: str, part: str, kind: str, wav: bytes, follow: Optional[float] = None) -> None:
+    """One song's stretch of one file, as a 16-bit stereo WAV. It starts `follow` seconds after the song
+    before it started (overlapping it if that one is still playing), or with no `follow`, a short silence
+    after everything already there."""
+    if follow is not None and not (math.isfinite(follow) and -3600 <= follow <= 3600):
+        raise ValueError("not a place in the set")
     if part not in rehearsal.PARTS or kind not in rehearsal.KINDS:
         raise ValueError("not a rehearsal mix")
     try:
@@ -88,11 +124,16 @@ def add(job: str, part: str, kind: str, wav: bytes) -> None:
         j["rate"] = rate
         key = (part, kind)
         raw = j["files"].get(key) or Path(j["tmp"]) / f"{len(j['files'])}.pcm"
-        with open(raw, "ab") as f:
-            if key in j["files"]:
-                f.write(bytes(int(GAP_SECONDS * rate) * 4))
-            f.write(frames)
-        j["files"][key] = raw
+        at = 0
+        if key in j["files"]:
+            if follow is None:
+                at = raw.stat().st_size // 4 + int(GAP_SECONDS * rate)
+            else:
+                at = max(0, j["starts"][key] + round(follow * rate))
+        else:
+            raw.write_bytes(b"")
+        _place(raw, frames, at)
+        j["files"][key], j["starts"][key] = raw, at
 
 
 def finish(job: str) -> dict:

@@ -35,6 +35,21 @@ def test_songs_are_joined_with_a_short_silence_into_one_file_per_part(tmp_path, 
         sr.add(job, "Drums", "focus", _wav(1, 1))
 
 
+def test_a_song_starts_where_the_service_timing_puts_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(rh, "encoder", lambda fmt, src, out: ["cp", str(src), str(out)])
+    job = sr.start(tmp_path, "x", "mp3")
+    sr.add(job, "Drums", "focus", _wav(8000, 100))               # a second long
+    sr.add(job, "Drums", "focus", _wav(8000, 30), follow=0.5)    # overlaps its last half
+    sr.add(job, "Drums", "focus", _wav(80, 7), follow=2.0)       # 2 s after the second one started
+    sr.add(job, "Drums", "focus", _wav(80, 32767), follow=0.0)   # on top of it: no wrapping round
+    sr.finish(job)
+    with wave.open(str(tmp_path / "Rehearsal" / "x - Drums focus.mp3")) as w:
+        data, total = w.readframes(w.getnframes()), w.getnframes()
+    at = lambda s: int.from_bytes(data[int(s * 8000) * 4:int(s * 8000) * 4 + 2], "little", signed=True)
+    assert total == 4000 + 16000 + 80
+    assert [at(0.25), at(0.75), at(1.25), at(1.75), at(2.5)] == [100, 130, 30, 0, 32767]
+
+
 def test_a_set_export_refuses_bad_pieces_and_can_be_stopped(tmp_path, monkeypatch):
     monkeypatch.setattr(rh, "encoder", lambda fmt, src, out: ["cp", str(src), str(out)])
     old = sr.start(tmp_path, "x", "mp3")
