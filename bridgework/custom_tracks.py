@@ -119,6 +119,8 @@ def clean(data: dict, song_folder: Path) -> dict:
             "skip": sorted({str(x)[:80] for x in (t.get("skip") or [])}),
             "takes": takes,
             **({"full": full} if full else {}),
+            # the rehearsal part picked by hand ("" = none); without it the name decides
+            **({"rehearsal": str(t["rehearsal"])[:20]} if isinstance(t.get("rehearsal"), str) else {}),
         })
     return {"tracks": tracks}
 

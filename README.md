@@ -101,6 +101,16 @@ by their note-18 cues). `--item N` takes one song from a playlist instead of a `
 The same is in the app under **Tools** (beside the gear), with a preview before anything is
 written, bar ranges for sets without note 18, and 1 Line and 2 Line tracks together.
 
+### Rehearsal tracks
+
+On the Song editor's **Stem Mix** and **Custom tracks** tabs, the **Rehearsal** column
+says whose part each track is. Drums, bass, piano, acoustic, electric and named vocal
+parts are tagged from the track's name; click a tag to take that track out, or ▾ to
+pick another part. **Rehearsal tracks…** then makes two MP3s for each part: *focus*
+(the rest turned down) and *practice* (the part left out), in
+`<song>/Bridgework/Rehearsal/`. MP3s need `lame` or `ffmpeg` on the Mac
+(`brew install lame`); M4A works without. Mixes are in the song's own key and tempo.
+
 **Tools > Write ProPresenter file** goes the other way, for lyrics edited or moved
 around in Live. It takes only the lyric regions' words and order (every velocity is
 assumed wrong): one slide per region, a `.pro` for one song or a `.proplaylist` for
