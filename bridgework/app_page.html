@@ -35,6 +35,7 @@ nav.main button.on{background:#2A2E36;color:var(--text);font-weight:600}
 .btn.dashed{border-style:dashed;background:transparent}
 .btn.warn{border-color:#5C4518;background:#2B2416;color:#F5D59E}
 .gear{width:44px;height:44px;padding:0}
+.toolsb{height:44px}.toolsb.on{border-color:var(--accent);color:var(--accent);background:#2A2E36}
 .gear.on{border-color:var(--accent);color:var(--accent);background:#2A2E36}
 
 /* layout */
@@ -379,6 +380,9 @@ details summary{cursor:pointer}
 .cpick{display:grid;grid-template-columns:repeat(14,30px);gap:4px;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);width:max-content}
 .tool{width:100%;max-width:880px;margin:0 auto;display:flex;flex-direction:column;gap:16px;flex:none}
 .tool .card .cardbody{display:flex;flex-direction:column;gap:14px}
+.tpicks{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.tpick{display:flex;flex-direction:column;gap:6px;text-align:left;padding:16px;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
+.tpick:hover{border-color:#4A505C}
 .tstep{display:flex;flex-direction:column;gap:6px}
 .tfile{display:flex;gap:8px;align-items:center}
 .tfile input{flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
@@ -418,6 +422,7 @@ const ICON={gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0
  plus:'<path d="M12 5v14M5 12h14"/>',cloud:'<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/>',
  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',unlock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
+ wrench:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L3.6 17.1a2.1 2.1 0 0 0 3 3l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
  down:'<path d="M6 9l6 6 6-6"/>',refresh:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'};
 async function api(url,body){const r=await fetch(url,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
  let j={};try{j=await r.json()}catch(e){}if(!r.ok){const e=new Error(j.error||("HTTP "+r.status));e.data=j;throw e}
@@ -489,6 +494,7 @@ function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=p
  view=["library","editor","services","tools","settings"].includes(v)?v:"library";
  if(view==="editor"&&parts[1]){const f=decodeURIComponent(parts[1]);if(f!==ed.folder&&!loadEditor(f)){history.replaceState(null,"","#editor/"+enc(ed.folder));LASTHASH=location.hash}}
  if(view==="editor"&&!parts[1]&&!ed.folder&&sel)loadEditor(sel);
+ if(view==="tools")toolOpen(parts[1]||"");
  if(view==="settings"&&parts[1])setTab=OLD_TABS[parts[1]]||parts[1];
  render()}
 let LASTHASH=location.hash;
@@ -534,13 +540,14 @@ function renderInner(){renderNav();
  else if(view==="tools")v.append(toolsView());
  else if(view==="settings")v.append(settingsView())}
 function renderNav(){const n=document.getElementById("nav");n.innerHTML="";
- [["library","Library"],["editor","Song editor"],["services","Service editor"],["tools","Tools"]].forEach(([k,l])=>n.append(h("button",{class:view===k?"on":"","aria-current":view===k?"page":null,
+ [["library","Library"],["editor","Song editor"],["services","Service editor"]].forEach(([k,l])=>n.append(h("button",{class:view===k?"on":"","aria-current":view===k?"page":null,
   onclick:()=>go(k,k==="editor"&&ed.folder?enc(ed.folder):"")},l)));
  const r=document.getElementById("hright");r.innerHTML="";
  if(L&&L.songs.length){const s=L.songs,local=s.filter(x=>!x.files.online).length,online=s.filter(x=>x.files.online).length,dl=s.filter(x=>x.downloading).length;
   r.append(h("div",{class:"chip",title:"Songs in the library, by whether their files are on this Mac"},svg(ICON.cloud,16),h("span",{text:"Google Drive"}),
    h("span",{class:"green",text:"● "+local+" on this Mac"}),dl?h("span",{class:"blue",text:"↓ "+dl+" downloading"}):"",online-dl>0?h("span",{class:"amber",text:"☁ "+(online-dl)+" online only"}):""))}
  if(UPD&&UPD.update&&view!=="settings")r.append(h("button",{class:"btn small warn",title:"Version "+UPD.latest+" is ready. See what's new in Settings.",onclick:()=>go("settings","updates")},"Update available"));
+ r.append(h("button",{class:"btn toolsb"+(view==="tools"?" on":""),title:"Small jobs on files you pick","aria-current":view==="tools"?"page":null,onclick:()=>go("tools")},svg(ICON.wrench,18),"Tools"));
  r.append(h("button",{class:"btn gear"+(view==="settings"?" on":""),"aria-label":"Settings",title:"Settings","aria-current":view==="settings"?"page":null,onclick:()=>go("settings",setTab)},svg(ICON.gear,20)))}
 
 // Every arrangement is shown as "Song Name [Arrangement]"; the song as downloaded is [Complete Multitracks].
@@ -549,7 +556,13 @@ const isWhole=n=>!n||n==="Straight through"||n===WHOLE||/ Complete Multitracks$/
 const arrLabel=(song,name)=>song+" ["+(isWhole(name)?WHOLE:name)+"]";
 // ---- tools ------------------------------------------------------------------------
 // Small jobs on files picked by hand. AbleSet lyrics: name a set's ProPresenter cues with the slides' words.
-const TL={set:"",source:"",S:null,Src:null,scope:"one",lines:"auto",tracks:{},item:null,song:null,from:"",to:"",P:null,err:"",busy:"",wrote:"",seq:0,shown:0};
+const TOOLS=[
+ {id:"song",scope:"one",name:"AbleSet lyrics for a song",about:"Name one song's ProPresenter cues with each slide's words. Takes the set and the song's .pro."},
+ {id:"set",scope:"set",name:"AbleSet lyrics for a set",about:"Name a whole service's cues in one go. Takes the set and its .proplaylist."}];
+const TL={id:"",set:"",source:"",S:null,Src:null,scope:"one",lines:"auto",tracks:{},item:null,song:null,from:"",to:"",P:null,err:"",busy:"",wrote:"",seq:0,shown:0};
+// each tool starts empty; coming back to the one you were on keeps what you had
+function toolOpen(id){const t=TOOLS.find(x=>x.id===id);if(!t||TL.id===id){TL.at=t?id:"";return}
+ Object.assign(TL,{id,at:id,scope:t.scope,set:"",source:"",S:null,Src:null,lines:"auto",tracks:{},item:null,song:null,from:"",to:"",busy:"",sent:null,seq:TL.seq+1});toolReset()}
 function toolReset(){TL.P=null;TL.wrote="";TL.err=""}
 async function toolFile(which,path){const set=which==="set";TL[which]=path;TL[set?"S":"Src"]=null;toolReset();const n=++TL.seq;
  if(!path.trim()){render();return}
@@ -557,10 +570,9 @@ async function toolFile(which,path){const set=which==="set";TL[which]=path;TL[se
  try{const d=await api("/api/tools/lyrics/"+which,{path});if(TL[which]!==path)return;
   if(set){TL.S=d;TL[which]=d.path;TL.tracks={};TL.song=null;TL.from=TL.to="";
    const best=d.tracks.slice().sort((a,b)=>b.cues-a.cues)[0];if(best)TL.tracks[best.name]={on:true,arrangement:""};
-   TL.scope=best&&best.songs.length>1?"set":"one";if(best&&best.songs.length)TL.song=best.songs[0].song}
+   if(best&&best.songs.length)TL.song=best.songs[0].song}
   else{TL.Src=d;TL[which]=d.path;TL.item=null;Object.values(TL.tracks).forEach(t=>t.arrangement="");
-   if(d.kind==="playlist"){const u=d.items.filter(i=>i.usable);if(u.length===1)TL.item=u[0].number}
-   else if(TL.scope==="set")TL.scope="one"}
+   if(d.kind==="playlist"){const u=d.items.filter(i=>i.usable);if(u.length===1)TL.item=u[0].number}}
   TL.busy="";toolPreview()}
  catch(e){if(TL[which]!==path)return;TL.busy="";TL.err=e.message;render()}}
 async function toolPick(which){try{const d=await api("/api/tools/pick",{kind:which});
@@ -597,7 +609,9 @@ async function toolWrite(){if(!TL.sent||TL.busy)return;
  const n=++TL.seq;TL.busy="Writing the new copy…";TL.err="";render();
  try{const d=await api("/api/tools/lyrics/write",TL.sent);if(n!==TL.seq)return;TL.P=d;TL.P.exists=true;TL.wrote=d.wrote}catch(e){if(n!==TL.seq)return;TL.err=e.message}
  TL.busy="";render()}
-function toolsView(){const S=TL.S,Src=TL.Src;
+function toolsView(){const S=TL.S,Src=TL.Src,tool=TOOLS.find(t=>t.id===TL.at);
+ if(!tool)return h("div",{class:"center"},h("div",{class:"tool"},h("h1",{text:"Tools"}),
+  h("div",{class:"tpicks"},TOOLS.map(t=>h("button",{class:"tpick",onclick:()=>go("tools",t.id)},h("h3",{text:t.name}),h("span",{class:"dim",text:t.about}))))));
  const chip=(label,on,pick,title)=>h("button",{class:"btn small","aria-pressed":on?"true":"false",title:title||null,onclick:pick},label);
  const step=(label,...k)=>h("div",{class:"tstep"},h("div",{class:"label",text:label}),...k);
  const seg=(opts,cur,pick)=>h("div",{class:"seg"},opts.map(([v,l])=>h("button",{class:cur===v?"on":"","aria-pressed":cur===v?"true":"false",onclick:()=>pick(v)},l)));
@@ -606,8 +620,6 @@ function toolsView(){const S=TL.S,Src=TL.Src;
    h("input",{id:"tool-"+which,class:"mono",value:TL[which],placeholder:hint,"aria-label":label+" file path",spellcheck:"false",
     onchange:e=>{delete e.target.dataset.typed;toolFile(which,e.target.value)}})));
  const form=[file("set","Live set","…or paste the .als file's path")];
- if(S)form.push(step("What to name",seg([["one","One song"],["set","Whole set"]],TL.scope,v=>{TL.scope=v;
-   if(v==="set"){const on=toolPicked()[0];Object.entries(TL.tracks).forEach(([k,t])=>t.on=!!on&&k===on.name)}toolPreview()})));
  form.push(file("source",TL.scope==="set"?"ProPresenter playlist":"ProPresenter file",TL.scope==="set"?"…or paste the .proplaylist file's path":"…or paste the .pro or .proplaylist file's path"));
  if(S&&S.tracks.length){
   form.push(step(S.tracks.length>1&&TL.scope==="one"?"Cue tracks":"Cue track",h("div",{class:"tchips"},S.tracks.map(t=>{const on=!!(TL.tracks[t.name]||{}).on;
@@ -644,7 +656,8 @@ function toolsView(){const S=TL.S,Src=TL.Src;
   out.push(h("div",{class:"titlebar"},h("button",{class:"btn primary",disabled:!!TL.busy,onclick:toolWrite},"Write new copy"),
    h("div",{class:TL.wrote?"green":"dim",role:"status",style:"word-break:break-all",text:TL.wrote?"Wrote "+TL.wrote:TL.P.out})))}
  return h("div",{class:"center"},h("div",{class:"tool"},
-  h("div",{},h("h1",{text:"AbleSet lyrics"}),h("div",{class:"dim",text:"Name a set's ProPresenter cues with each slide's words. You get a new copy beside the set; the original isn't changed."})),
+  h("div",{},h("button",{class:"btn small",style:"margin-bottom:10px",onclick:()=>go("tools")},"← All tools"),h("h1",{text:tool.name}),
+   h("div",{class:"dim",text:tool.about+" You get a new copy beside the set; the original isn't changed."})),
   h("div",{class:"card"},h("div",{class:"cardbody"},form)),out))}
 
 // ---- library ----------------------------------------------------------------------

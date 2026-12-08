@@ -98,7 +98,7 @@ python3 -m bridgework lyrics-regions "Song.als" "Song.pro" [--arrangement "Name"
 In a set with several songs, `--song 2` names only the second song's cues (counted
 by their note-18 cues). `--item N` takes one song from a playlist instead of a `.pro`.
 
-The same tool is in the app under **Tools**, with a preview before anything is
+The same is in the app under **Tools** (beside the gear), with a preview before anything is
 written, bar ranges for sets without note 18, and 1 Line and 2 Line tracks together.
 
 Add a Spanish lyrics track for SundayBridge. SundayBridge shows Spanish lyrics on
