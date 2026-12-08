@@ -923,7 +923,8 @@ def make_handler(song_folder: Path):
                                              q.get("format", "mp3"), self.rfile.read(size))
                 except (ValueError, OSError, subprocess.SubprocessError) as e:
                     return self._send(400, {"error": str(e)})
-                return self._send(200, {"file": out.name, "folder": str(out.parent)})
+                return self._send(200, {"file": out.name, "folder": str(out.parent),
+                                        "rel": out.parent.relative_to(song_folder).as_posix()})
             if path == "/api/rehearsal/pitch":
                 size = int(self.headers.get("Content-Length", 0))
                 if not 0 < size <= 1 << 29:
@@ -1526,10 +1527,17 @@ document.addEventListener("click",()=>document.querySelectorAll(".menu.open,.ste
 async function importFile(url,payload){if(S.text&&!confirm("Replace this song's lyrics with the imported ones? Your edits will be lost."))return;
  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const j=await r.json();
  if(!r.ok){alert(j.error);return}S=j;taps=null;pcList=null;dirty=false;draw();document.getElementById("status").textContent="Imported"}
+// Show in Finder: a folder of this song (off a Mac, say where it is)
+function showBtn(rel){return $("button",{onclick:async e=>{e.stopPropagation();try{const j=await rhPost("api/reveal",{path:rel});if(j.message)alert(j.message)}catch(x){alert(x.message)}}},"Show in Finder")}
+// a small summary window for an export that has no window of its own
+function exportDone(title,text){const box=$("div",{class:"rhover",id:"bwdone"});
+ box.append($("div",{class:"rhbox",role:"dialog","aria-label":title},$("h3",{text:title}),$("div",{text,style:"word-break:break-word"}),
+  $("div",{class:"row"},$("span",{style:"flex:1"}),showBtn("Bridgework"),$("button",{class:"primary",onclick:()=>box.remove()},"Close"))));
+ document.body.append(box)}
 async function exportPro(){if(dirty&&!confirm("Export the last saved lyrics? (You have unsaved changes.)"))return;
  const st=document.getElementById("status");st.textContent="Exporting…";
  const r=await fetch("api/export",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});const j=await r.json();
- st.textContent=r.ok?"Exported":"Export failed";alert(r.ok?j.message:j.error)}
+ st.textContent=r.ok?"Exported":"Export failed";if(r.ok)exportDone("ProPresenter file",j.message);else alert(j.error)}
 async function fromPro(file){const buf=new Uint8Array(await file.arrayBuffer());let bin="";for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));
  importFile("api/import/pro",{name:file.name,data:btoa(bin)})}
 // link a finished set's lyrics MIDI track to a .pro by hand (when the automatic import didn't)
@@ -1783,7 +1791,7 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
   $("span",{class:"status",id:"status",text:(tab==="arrange"?arrDirty:(dirty||settingsDirty))?"Unsaved changes":""}),
   exportMenu(),
   $("button",{onclick:saveAll,title:"Save everything in this song (⌘S)"},"Save"),
-  $("button",{class:"primary",...(canBuild()?{}:{disabled:""}),onclick:buildAll,title:canBuild()?"Save, then make everything: the Live sets, the ProPresenter file and the rehearsal tracks":buildWhy()},"Save & build")));
+  $("button",{class:"primary",...(canBuild()?{}:{disabled:""}),onclick:buildAll,title:canBuild()?"Save, then build the Live sets and the ProPresenter file":buildWhy()},"Save & build")));
  if(!emb)m.append(tabs);
  m.append(songStrip())}
 // the same facts about the song at the top of every tab
@@ -1836,8 +1844,8 @@ async function saveAll(){const st=document.getElementById("status");
  if(arrs&&arrDirty&&!(await saveArrs()))return false;
  await ctFlush();
  if(st)st.textContent="Saved";return true}
-// Save & build makes everything the song has: the whole song (once its lyric timing is tapped) and each
-// arrangement as Live sets, the ProPresenter file, and rehearsal tracks for each of those versions.
+// Save & build: the whole song (once its lyric timing is tapped) and each arrangement as Live sets, and the
+// ProPresenter file. Rehearsal tracks take too long for this: they're made from Export.
 // Export > Live sets (.als) makes the sets alone.
 const buildAll=()=>makeFiles(true),buildSets=()=>makeFiles(false);
 let making=null;
@@ -1855,38 +1863,27 @@ async function makeFiles(all){if(making||(rh&&rh.busy))return;if(soloPlay){stopS
  else if(S.made&&S.sections.length)jobs.push({label:arrLabel({default:true}),url:"api/arrangement/build",body:{default:true}});
  arrs.forEach(a=>{if(a.sequence.length)jobs.push({label:arrLabel(a),url:"api/arrangement/build",body:a})});
  if(!jobs.length)return;
- const mixes=all&&S.stems.some(x=>!x.reference)?rhArrs():[];      // the versions that get rehearsal tracks
  const bar=progBar(),title=$("h3",{text:all?"Save & build":"Live sets"}),result=$("div",{class:"runlog"});
  const hint=$("div",{class:"lbl",text:"Stay on this song until it finishes."});
  const btn=$("button",{onclick:()=>{if(!making){box.remove();return}making.stop=true;btn.disabled=true;btn.textContent="Stopping…"}},"Stop");
  const box=$("div",{id:"bwrun",class:"rhover"},$("div",{class:"rhbox",role:"dialog","aria-label":"Building"},title,bar.el,hint,result,$("div",{class:"row"},$("span",{style:"flex:1"}),btn)));
  document.body.append(box);making={stop:false};
- const log=[];let bad=0,sets=0,files=0,done=0;
+ const log=[];let bad=0,sets=0,done=0;
  if(!S.made&&!hasTiming())log.push("No Live set for "+arrLabel({default:true})+": tap its lyric timing on the Lyrics tab first.");
- const total=jobs.length+(all&&S.text?1:0)+mixes.length*8;      // a rehearsal export takes far longer than a set
+ const total=jobs.length+(all&&S.text?1:0);
  const at=(f,t)=>bar.set((done+f)/total,t);
  try{for(const [i,j] of jobs.entries()){if(making.stop)break;at(0,"Building set "+(i+1)+" of "+jobs.length+": "+j.label);
    try{const x=await rhPost(j.url,j.body);sets++;log.push(x.message||("Built "+j.label))}catch(e){bad++;log.push(j.label+": "+e.message)}done++}
   if(all&&S.text&&!making.stop){at(0,"Writing the ProPresenter file");
    try{log.push((await rhPost("api/export",{})).message)}catch(e){bad++;log.push("ProPresenter file: "+e.message)}done++}
-  S=await (await fetch("api/song")).json();
-  for(const [i,a] of mixes.entries()){if(making.stop)break;
-   const label="Rehearsal tracks "+(i+1)+" of "+mixes.length+": "+a.label;at(0,label);
-   try{rh=rhState("rehearsal");rh.arr=a.name;
-    rh.plan=await rhPost("api/rehearsal/plan",{sequence:a.sequence||null});
-    if(!rhParts().length){log.push("No tracks are tagged for rehearsal, so no rehearsal tracks were made.");break}
-    const f=rh.plan.formats;if(!f[rh.format])rh.format=f.mp3?"mp3":"m4a";
-    if(!f[rh.format])throw new Error("this Mac can't make MP3s yet. Install the MP3 maker in Settings > Rehearsal.");
-    const got=await rhRender(rh,a,(p,t)=>at(p*8,label+" · "+t),()=>!making.stop);
-    if(got){files+=got.files.length;log.push(got.files.length+" rehearsal files for "+a.label+(rh.format==="m4a"?" (M4A: this Mac can't make MP3s yet)":""),...rh.plan.notes)}}
-   catch(e){bad++;log.push("Rehearsal tracks for "+a.label+": "+e.message)}
-   done+=8}}
+  S=await (await fetch("api/song")).json()}
  catch(e){bad++;log.push(e.message)}
- const stopped=making.stop;rh=null;making=null;bar.stop();
+ const stopped=making.stop;making=null;bar.stop();
  if(!stopped)bar.set(1,"Done");
- const made=sets+(sets===1?" set":" sets")+(files?" and "+files+" rehearsal files":"");
+ const made=sets+(sets===1?" set":" sets");
  const msg=stopped?"Stopped after building "+made:bad?"Built "+made+"; "+bad+(bad===1?" step failed":" steps failed"):"Built "+made;
  title.textContent=msg;hint.remove();result.append(...[...new Set(log)].map(t=>$("div",{text:t})));btn.disabled=false;btn.textContent="Close";
+ if(sets)btn.before(showBtn("Bridgework"));
  lastBuild=arrBuild={msg,log:log.join("\n"),ok:!bad&&!stopped};
  draw();tellApp();const s2=document.getElementById("status");if(s2)s2.textContent=msg}
 function draw(){const m=document.getElementById("main");if(tab==="reference")refInit();const y=m.scrollTop;
@@ -3305,7 +3302,7 @@ async function rhLoadPlan(){const my=rh,a=rhArr();my.plan=null;my.msg="Reading t
   if(!p.formats[my.format]&&p.formats.m4a&&!p.formats.mp3)my.format="m4a"}catch(e){if(rh===my)my.msg=e.message}
  rhDraw()}
 const RH_TITLES={rehearsal:"Rehearsal tracks",full:"Reference: full band",recording:"Reference: your recording"};
-const RH_REMEMBER=["kinds","click","guide","down","format"];      // kept for next time, and used by Save & build
+const RH_REMEMBER=["kinds","click","guide","down","format"];      // kept for next time (the Service editor's export reads them too)
 function rhState(mode){let spare=true,kept={};
  try{spare=!["play","keep"].includes(localStorage.getItem("bw.rhspare"));kept=JSON.parse(localStorage.getItem("bw.rhprefs"))||{}}catch(e){}
  const st={mode,spare,steps:0,arr:null,mix:S.settings.default_mix||"",off:{},kinds:{focus:true,practice:true},click:true,guide:true,down:12,format:"mp3",busy:false,msg:"",done:null,plan:null,bar:null};
@@ -3356,13 +3353,14 @@ function rhDraw(){let o=document.getElementById("rhover");if(!rh||making){if(o)o
   extra.length?row("Untagged "+(extra.length>1?extra.slice(0,-1).join(", ")+" and "+extra[extra.length-1]:extra[0]),
    ...[[true,"Mute"],[false,"Play"]].map(([v,l])=>chip(rh.spare===v,l,()=>{rh.spare=v;try{localStorage.setItem("bw.rhspare",v?"mute":"play")}catch(e){}},
     v?"Leave these tracks out of every file":"Let these tracks play with the band"))):null,
-  reh?row("Files",chip(rh.kinds.focus,"Focus",()=>{rh.kinds.focus=!rh.kinds.focus},"The part at full level, the rest turned down"),
+  reh?row("Files",chip(rh.kinds.focus,"Focus",()=>{rh.kinds.focus=!rh.kinds.focus},"The part at full level, everything else turned down"),
    chip(rh.kinds.practice,"Practice",()=>{rh.kinds.practice=!rh.kinds.practice},"Everything except the part, to play along")):null,
-  reh&&rh.kinds.focus?row("Focus: rest down",...[6,12,18].map(d=>chip(rh.down===d,d+" dB",()=>{rh.down=d}))):null,
+  reh?row("Everything else",...[6,12,18].map(d=>chip(rh.down===d,"−"+d+" dB",()=>{rh.down=d}))):null,
+  reh?$("div",{class:"lbl",text:"Only the focus part plays at full level. Everything else sits this far down in both files, so the volume doesn't jump between them."}):null,
   band?row("Also in",chip(rh.click,"Click",()=>{rh.click=!rh.click}),chip(rh.guide,"Guide",()=>{rh.guide=!rh.guide})):null,
   row("Format",chip(rh.format==="mp3","MP3",()=>{rh.format="mp3"}),chip(rh.format==="m4a","M4A",()=>{rh.format="m4a"})),
   ...notes.map(t=>$("div",{class:"lbl warn",text:t})),
-  rh.done?$("div",{class:"rhdone"},$("div",{text:rh.done.files.length+(rh.done.files.length===1?" file":" files")+" saved in"}),$("div",{class:"lbl rhpath",text:rh.done.folder})):null,
+  rh.done?$("div",{class:"rhdone"},$("div",{text:rh.done.files.length+(rh.done.files.length===1?" file":" files")+" saved in"}),$("div",{class:"lbl rhpath",text:rh.done.folder}),showBtn(rh.done.rel)):null,
   bar,
   $("div",{class:"row"},$("span",{class:"status",id:"rhstatus",text:rh.busy?"":rh.msg}),$("span",{style:"flex:1"}),
    rh.busy?$("button",{onclick:()=>{rh.stop=true}},"Stop"):
@@ -3374,12 +3372,11 @@ function rhAdd(acc,buf,src,dst,dur,gain,fin,fout){const sr=buf.sampleRate;if(src
  for(let c=0;c<2;c++){const x=buf.getChannelData(Math.min(c,buf.numberOfChannels-1)),y=c?acc.r:acc.l;
   for(let i=0;i<len;i++){let g=gain;if(a&&i<a)g*=i/a;if(z&&i>full-z)g*=Math.max(0,(full-i)/z);y[d+i]+=x[s+i]*g}}
  acc.end=Math.max(acc.end,d+len)}
-// 16-bit stereo WAV; turned down as a whole if the sum would clip
-function rhWav(l,r,n,sr){let peak=0;for(let i=0;i<n;i++){const a=Math.abs(l[i]),b=Math.abs(r[i]);if(a>peak)peak=a;if(b>peak)peak=b}
- const k=(peak>0.97?0.97/peak:1)*32767,buf=new ArrayBuffer(44+n*4),v=new DataView(buf),str=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+// 16-bit stereo WAV at the export's level `k` (see rhHeadroom)
+function rhWav(l,r,n,sr,k0){const k=(k0==null?1:k0)*32767,buf=new ArrayBuffer(44+n*4),v=new DataView(buf),str=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
  str(0,"RIFF");v.setUint32(4,36+n*4,true);str(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);
  v.setUint32(24,sr,true);v.setUint32(28,sr*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);str(36,"data");v.setUint32(40,n*4,true);
- const out=new Int16Array(buf,44);for(let i=0;i<n;i++){out[2*i]=Math.round(l[i]*k);out[2*i+1]=Math.round(r[i]*k)}
+ const out=new Int16Array(buf,44),c=x=>Math.max(-32767,Math.min(32767,Math.round(x*k)));for(let i=0;i<n;i++){out[2*i]=c(l[i]);out[2*i+1]=c(r[i])}
  return new Blob([buf],{type:"audio/wav"})}
 async function rhExport(){const my=rh,a=rhArr();
  my.busy=true;my.stop=false;my.done=null;my.msg="";my.bar=progBar();my.bar.set(0,"Getting ready");rhDraw();
@@ -3387,11 +3384,11 @@ async function rhExport(){const my=rh,a=rhArr();
   if(got)my.done=got;else my.msg="Stopped."}
  catch(e){my.msg="Couldn't export: "+e.message}
  my.bar.stop();my.bar=null;my.busy=false;if(rh===my)rhDraw()}
-// mix and save one version of the song: `my` is the choices (also in `rh`, which the part lists read),
-// `report(fraction, text)` the progress. Returns {files, folder}, or null if stopped.
-async function rhRender(my,a,report,alive){
- const rec=my.mode==="recording",full=my.mode==="full",reh=!rec&&!full;
- const parts=reh?rhParts().map(x=>x[0]).filter(p=>!my.off[p]):[""],kinds=reh?["focus","practice"].filter(k=>my.kinds[k]):[my.mode];
+// one version of the song summed into groups (a part, apart by how far it moves in pitch), already in key.
+// `my` is the choices (also in `rh`, which the part lists read), `report(fraction, text)` the progress.
+// Returns {groups, n (samples), sr, moved (whether anything changed key)}, or null if stopped.
+async function rhGroups(my,a,report,alive){
+ const rec=my.mode==="recording";
  if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
  report(0,"Getting ready");
  const L=a.sequence?await rhPost("api/arrangement/layout",{sequence:a.sequence}):null;
@@ -3419,20 +3416,46 @@ async function rhRender(my,a,report,alive){
   for(const f of files){const buf=await load(async()=>soloBuf["custom:"+f]||decode("custom:"+f),"a custom take");if(!alive())return null;
    for(const t of custom)for(const c of t.clips)if(c.file===f)rhAdd(group(t.part||"rest",t.unpitched||rhKeeps(t.part)?t.steps:my.steps+t.steps,t.vocal),buf,c.src*spb,c.at*spb,c.len*spb,1,c.fin*spb,c.fout*spb)}}
  const n=Math.max(0,...Object.values(groups).map(g=>g.end));if(!n)throw new Error("There's no audio to mix.");
- const move=Object.values(groups).filter(g=>g.steps&&g.end),from=move.length?0.75:0.5;
+ const move=Object.values(groups).filter(g=>g.steps&&g.end);
  for(const [j,g] of move.entries()){report(0.5+0.25*j/move.length,"Changing key · "+(j+1)+" of "+move.length);await rhPitch(g,n);if(!alive())return null}
- const l=new Float32Array(n),r=new Float32Array(n),saved=[];let folder="",i=0;
- const count=parts.length*kinds.length;
- for(const p of parts)for(const kind of kinds){report(from+(1-from)*i/count,"Making "+(reh?p+" "+kind+" · "+(i+1)+" of "+count:"the file"));i++;
-  await new Promise(done=>setTimeout(done,20));if(!alive())return null;l.fill(0);r.fill(0);
-  const rest=Math.pow(10,-my.down/20);
-  for(const g of Object.values(groups)){const gain=!reh?1:g.part===p?(kind==="focus"?1:0):g.part==="cues"||kind==="practice"?1:rest;
-   if(!gain)continue;for(let x=0;x<n;x++){l[x]+=g.l[x]*gain;r[x]+=g.r[x]*gain}}
+ return {groups:Object.values(groups),n,sr,moved:move.length>0}}
+// A part's file: the part itself at full level (focus) or left out (practice), and everything else, Click and
+// Guide included, `down` dB below in both. Full band and the recording (no part) play as they are.
+function rhSum(got,l,r,part,kind,down){l.fill(0);r.fill(0);const rest=Math.pow(10,-down/20);
+ for(const g of got.groups){const gain=!part?1:g.part===part?(kind==="focus"?1:0):rest;
+  if(gain)for(let x=0;x<got.n;x++){l[x]+=g.l[x]*gain;r[x]+=g.r[x]*gain}}}
+// one turn-down for every file of an export if any of them would clip, so they stay level with each other
+async function rhHeadroom(got,l,r,mixes,down,alive){let peak=0;
+ for(const [p,kind] of mixes){rhSum(got,l,r,p,kind,down);for(let i=0;i<got.n;i++){const a=Math.abs(l[i]),b=Math.abs(r[i]);if(a>peak)peak=a;if(b>peak)peak=b}
+  await new Promise(done=>setTimeout(done,0));if(!alive())break}
+ return peak>0.97?0.97/peak:1}
+// mix and save one version of the song. Returns {files, folder, rel}, or null if stopped.
+async function rhRender(my,a,report,alive){
+ const reh=my.mode==="rehearsal";
+ const parts=reh?rhParts().map(x=>x[0]).filter(p=>!my.off[p]):[""],kinds=reh?["focus","practice"].filter(k=>my.kinds[k]):[my.mode];
+ const got=await rhGroups(my,a,report,alive);if(!got)return null;
+ const n=got.n,from=got.moved?0.75:0.5,l=new Float32Array(n),r=new Float32Array(n),saved=[];let folder="",rel="",i=0;
+ const mixes=[];for(const p of parts)for(const kind of kinds)mixes.push([p,kind]);
+ report(from,"Setting the level");
+ const k=await rhHeadroom(got,l,r,mixes,my.down,alive);if(!alive())return null;
+ for(const [p,kind] of mixes){report(from+(1-from)*i/mixes.length,"Making "+(reh?p+" "+kind+" · "+(i+1)+" of "+mixes.length:"the file"));i++;
+  await new Promise(done=>setTimeout(done,20));if(!alive())return null;
+  rhSum(got,l,r,p,kind,my.down);
   const q=new URLSearchParams({arr:a.label+(my.steps?" in "+rhKeyName(my.steps):""),part:p,kind,format:my.format});
-  const res=await fetch("api/rehearsal/save?"+q,{method:"POST",body:rhWav(l,r,n,sr)});const j=await res.json();
-  if(!res.ok)throw new Error(j.error||"error "+res.status);saved.push(j.file);folder=j.folder;if(!alive())return null}
+  const res=await fetch("api/rehearsal/save?"+q,{method:"POST",body:rhWav(l,r,n,got.sr,k)});const j=await res.json();
+  if(!res.ok)throw new Error(j.error||"error "+res.status);saved.push(j.file);folder=j.folder;rel=j.rel;if(!alive())return null}
  report(1,"Done");
- return {files:saved,folder}}
+ return {files:saved,folder,rel}}
+// The Service editor's whole-set export loads this page unseen (?render=1) and asks it for one song, mixed
+// its way: the service's arrangement, key and mix. Nothing is drawn, saved or locked.
+let rhReady=null;
+window.bwRender=async(o,report,alive)=>{await rhReady;
+ rh=rhState("rehearsal");Object.assign(rh,{click:o.click,guide:o.guide,spare:o.spare,steps:o.steps});
+ if(o.mix!=null)rh.mix=o.mix;
+ rh.plan=await rhPost("api/rehearsal/plan",{sequence:o.sequence});
+ if(o.steps&&!rh.plan.pitch)throw new Error("it needs to change key. Install the transposer in Settings > Rehearsal.");
+ const got=await rhGroups(rh,{sequence:o.sequence},report,alive);
+ return got&&Object.assign(got,{notes:rh.plan.notes,headroom:rhHeadroom,sum:rhSum,wav:rhWav})};
 // ---- a song without tracks: its tempo, key and sections; Bridgework writes its click and guide ----
 const KEYS_ALL=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B","Cm","C#m","Dm","Ebm","Em","Fm","F#m","Gm","G#m","Am","Bbm","Bm"];
 let madeMsg="",madeBusy=false,madeAdd=null;
@@ -4127,7 +4150,8 @@ async function handOver(){const r=LOCK.request;if(!r)return;
 async function takeOver(){if(!confirm(LOCK.holder+" has this song open"+(LOCK.quiet?" but their Mac hasn't checked in for a few minutes":" and hasn't answered")+". Take over anyway? Anything they haven't saved will be lost."))return;
  const j=await lockAsk({force:true});if(j&&j.ok){LOCK.mine=true;LOCK.holder="";LOCK.lost=false;LOCK.asked=false;lockBar();load()}else if(j&&j.error)alert(j.error)}
 window.addEventListener("pagehide",()=>{if(LOCK.mine)_fetch("api/lock/release",{method:"POST",keepalive:true,headers:{"X-Editor-Session":SID},body:"{}"}).catch(()=>{})});
-lockStart();
-load().then(()=>{const n=QS.get("arr");if(n&&tab==="arrange"){arrInit();const i=allArrs().findIndex(a=>a.name===n);if(i>=0){arrSel=i;draw()}}});
+if(QS.get("render"))rhReady=fetch("api/song").then(r=>r.json()).then(j=>{if(j.error)throw new Error(j.error);S=j});
+else{lockStart();
+load().then(()=>{const n=QS.get("arr");if(n&&tab==="arrange"){arrInit();const i=allArrs().findIndex(a=>a.name===n);if(i>=0){arrSel=i;draw()}}})}
 </script></body></html>
 """

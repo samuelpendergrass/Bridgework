@@ -327,6 +327,22 @@ def translate_progress(body: dict) -> dict:
     return dict(JOB, spanish=dict(JOB.get("spanish") or {}))
 
 
+_WRITTEN: set = set()          # files the tools wrote since the app started: the only ones Show in Finder opens
+
+
+def remember(result: dict) -> dict:
+    wrote = result.get("wrote") if isinstance(result, dict) else None
+    for w in [wrote] if isinstance(wrote, str) else wrote or []:
+        _WRITTEN.add(str(w))
+    return result
+
+
+def written(path: str) -> Path:
+    if path not in _WRITTEN or not Path(path).exists():
+        raise ValueError("Bridgework didn't write that file, or it has moved.")
+    return Path(path)
+
+
 POSTS = {"/api/tools/pro/preview": pro_preview,
          "/api/tools/spanish/read": spanish_read, "/api/tools/spanish/save": spanish_save,
          "/api/tools/spanish/write": spanish_write, "/api/tools/spanish/table": spanish_table,
