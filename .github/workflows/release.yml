@@ -49,6 +49,7 @@ jobs:
         with:
           name: app-${{ matrix.os }}
           path: dist/*.zip
+          retention-days: 1     # only needed until publish attaches the zips to the release (storage quota)
 
   publish:
     needs: build
