@@ -1666,6 +1666,7 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
    core&&!lead?$("button",{class:"sbtn",title:"Space this section's slides evenly on downbeats",onclick:()=>autofill(b)},"Autofill"):"",
    core&&!lead?$("button",{class:"sbtn",title:"Each slide that isn't tapped yet comes 1 bar after the one before it (start by tapping the first)",onclick:()=>autoStep(b,1)},"Auto 1 bar"):"",
    core&&!lead?$("button",{class:"sbtn",title:"Each slide that isn't tapped yet comes 2 bars after the one before it (start by tapping the first)",onclick:()=>autoStep(b,2)},"Auto 2 bar"):"",
+   core&&!lead?$("button",{class:"sbtn",title:"Each slide that isn't tapped yet comes 4 bars after the one before it (start by tapping the first)",onclick:()=>autoStep(b,4)},"Auto 4 bar"):"",
    core&&!lead?$("button",{class:"sbtn recbtn","data-b":b.name,onclick:()=>{stopRecording();recordSection(b)}},"● Record"):"",
    core&&!lead?$("button",{class:"sbtn",title:"Clear this section's taps, 2 Line moves and length change",onclick:()=>resetBlock(b)},"Reset"):"",
    core&&!alts(b).length?altAdd(b):"",
@@ -2107,7 +2108,7 @@ function autoStep(b,bars){if(leader(b))return;if(rec&&rec.b===b){if(!rec.auto&&!
  let prev=keys.some(k=>taps[k]!=null)?null:occOf(b).start-bars*n,changed=false;histPush();
  keys.forEach(k=>{if(taps[k]!=null){prev=taps[k];return}if(prev==null)return;taps[k]=prev+bars*n;prev=taps[k];changed=true});
  if(changed){mark();storeTaps();refreshTaps()}}
-// Auto 1 / 2 bar on the section being recorded: its remaining slides are filled in, recording turns into
+// Auto 1 / 2 / 4 bar on the section being recorded: its remaining slides are filled in, recording turns into
 // playback for the rest of it (Space doesn't tap), and recording picks up again when the next section's
 // pre-roll starts. If the next section isn't straight on (Quick), it jumps there with the pre-roll as usual.
 function autoRec(b,bars){const n=S.numerator||4,mine=tapEntries().filter(e=>e.b===b);
