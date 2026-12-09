@@ -170,6 +170,7 @@ class Stem:
     check: bool = False
     color: Optional[int] = None   # the track's colour in the MultiTracks set (Live's palette, 0-69)
     on: bool = True               # built switched off (a track switched off in the set an arrangement plays)
+    db: float = 0.0               # its level in the set an arrangement plays (the song's mixes go on top)
     clips: Optional[List["Placement"]] = None    # its clips as a set cut them (setaudio), instead of the arrangement's
 
 
@@ -946,6 +947,17 @@ def set_mixer(body: str, on: bool = True, db: float = 0.0) -> str:
     return re.sub(r'(<Volume>\s*<LomId Value="0" />\s*<Manual Value=")[^"]*(")', rf"\g<1>{gain:.10g}\2", body, count=1)
 
 
+def stem_mixer(body: str, stem: "Stem", mix: Optional[dict]) -> str:
+    """A stem's on/off and level: the set's own (a set arrangement starts from how the set was balanced),
+    with the song's mix on top for the tracks it names. A track switched off in the set stays off."""
+    t = (mix or {}).get(stem.name) if in_mixes(stem.name) else None
+    on = stem.on and (t.get("on", True) is not False if t else True)
+    db = float(t.get("db") or 0) if t else float(stem.db or 0)
+    if on and not db and not t:
+        return body
+    return set_mixer(body, on, db)
+
+
 def apply_mix(body: str, stem_name: str, mix: Optional[dict]) -> str:
     t = (mix or {}).get(stem_name)
     if not t or not in_mixes(stem_name):
@@ -1271,7 +1283,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         body = _set_name(body, stem.name)
         body = _into_group(body, group_id)
         body = _set_sends(body, stem.aux)
-        body = apply_mix(body, stem.name, mix)
+        body = stem_mixer(body, stem, mix)
         body = set_color(body, track_color(colors or COLORS_DEFAULT, stem, gcol))
         clips = []
         is_guide = re.search(r"guide", stem.name, re.I) is not None
@@ -1279,8 +1291,6 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
             clips.append(_audio_clip(stem, song, clip_id, r))
             clip_id += 1
         body = _insert_arranger_clips(body, "\n".join(clips))
-        if not stem.on:
-            body = set_mixer(body, on=False)
         return clips_like_track(body, clip_color(colors, stem, gcol))
 
     def template_track(name: str, new_name: Optional[str] = None, clear: bool = False) -> str:

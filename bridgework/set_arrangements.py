@@ -3,9 +3,15 @@
 Before the app, each arrangement was its own Ableton set ("Multitrack with Lyrics MIDI
 (students).als"). The app keeps the arrangements itself, so those sets are read once: the order
 of their Guide clips (and how long each plays) becomes an arrangement of the song's sections.
-A set is only imported when what it plays can be laid out again from the song's own sections and
-lines up with it; anything else (another tempo, extra audio, a section the song doesn't have, a
-cut that starts partway in) is listed with the reason and left alone. The old files aren't touched.
+One rule for every set, whatever made it (Sam, Dec 8: "we can't plan for every situation"):
+- read every clip of it (`setaudio.read`), nothing decided yet;
+- an **editable arrangement** only when the song's own sections, laid out as its Guide says, play exactly
+  what its stems play (`differs` rebuilds it and compares, clip by clip);
+- the **song as imported** only when that layout is the song straight through, checked the same way;
+- **anything else plays as it was cut** (a set arrangement, read only): hits, half bars, stems re-cut under
+  an unchanged Guide (Holy Forever "Big Intro"), its own rendered audio, no Guide at all. Lyrics and
+  mixes still work on it. A set is only left out when it can't be read or most of its audio is missing.
+The old files aren't touched.
 """
 from __future__ import annotations
 
@@ -17,6 +23,82 @@ from . import als, arrange
 from . import song_import as si
 
 TOL = 0.01
+SAME = "is the song as imported"
+SLACK = 0.25          # beats a stem's cut may sit off its section's (a late edit, a crossfade) without counting
+
+
+def differs(song: si.Song, path: Path, placed: list) -> Optional[str]:
+    """Rebuild and compare: None when every stem in the set plays the download audio that `placed` (the
+    layout read from its Guide, in the set's own beats) would play there; else what's different, in words.
+    More than a bar of a track playing other audio counts; a stray beat at a cut doesn't."""
+    from . import setaudio
+    try:
+        sa = setaudio.read(path, Path(song.folder), song.numerator, loose=True)
+    except ValueError as e:
+        return str(e)
+    if sa.pitch:
+        return f"is transposed {sa.pitch:+d} semitones"
+    own = setaudio.song_files(song)
+    secs = si.source_sections(song)
+    body = [p for p in placed]
+    if not body:
+        return None
+    last = body[-1]
+
+    def expect(t: float):
+        for p in body:
+            if p.dst_start - 1e-6 <= t < p.dst_end:
+                return p.name, p.src_start + (t - p.dst_start)
+        if t >= last.dst_end:
+            return last.name, last.src_end + (t - last.dst_end)
+        return None
+
+    def sec_name(x: float) -> str:
+        return next((n for n, a, b in secs if a - 1e-6 <= x < b), "the end")
+
+    bar = float(song.numerator)
+    worst: Dict[tuple, float] = {}
+    for tr in sa.tracks:
+        if not tr.on or re.search(r"click", tr.name, re.I):
+            continue
+        foreign = sum(c.end - c.time for c in tr.clips if c.file and setaudio.audio_key(c.file) not in own)
+        if foreign >= bar:
+            worst[(tr.name, "", "its own audio")] = foreign
+        if re.search(r"guide", tr.name, re.I):
+            continue                           # cut a bar early by design; its layout was checked already
+        for c in tr.clips:
+            if not c.file or setaudio.audio_key(c.file) not in own:
+                continue
+            t = c.time + SLACK
+            while t < c.end - SLACK:
+                e = expect(t)
+                if e is not None:
+                    heard = setaudio.src_at(c, t, sa.bpm)
+                    if c.pitch or abs(heard - e[1]) > SLACK:
+                        k = (tr.name, e[0], sec_name(heard))
+                        worst[k] = worst.get(k, 0.0) + 1
+                t += 1.0
+    per_track: Dict[str, float] = {}
+    for (name, _, _), n in worst.items():
+        per_track[name] = per_track.get(name, 0.0) + n
+    bad = {k: n for k, n in worst.items() if per_track[k[0]] >= bar}
+    if not bad:
+        return None
+    own_audio = sorted({k[0] for k in bad if k[2] == "its own audio"})
+    moves: Dict[tuple, set] = {}
+    for (name, where, what), n in bad.items():
+        if what != "its own audio" and n >= 1:
+            moves.setdefault((where, what), set()).add(name)
+    said = []
+    if moves:
+        (where, what), who = max(moves.items(), key=lambda x: (len(x[1]), -len(x[0][0])))
+        n = len({k[0] for k in bad if k[2] != "its own audio"})
+        tracks = f"{n} tracks" if n > 1 else sorted(who)[0]
+        said.append(f"{where} is cut from {what} ({tracks} re-cut)" if where != what else f"{tracks} re-cut in {where}")
+    if own_audio:
+        said.append(f"{', '.join(own_audio[:2])}{' and more' if len(own_audio) > 2 else ''} "
+                    f"{'has' if len(own_audio) == 1 else 'have'} audio that isn't the download's")
+    return "; ".join(said)
 
 
 def arrangement_name(path: Path, song: si.Song) -> str:
@@ -171,27 +253,40 @@ def analyze(song: si.Song, path: Path) -> dict:
     for i, (a, n) in enumerate(zip(starts, labels)):
         if abs(got[first[i]].dst_start - a) > TOL:
             return {"reason": f"lines up differently from {n} on"}
+    cut = differs(song, path, placed)          # its stems must play what that layout plays, clip by clip
+    if cut:
+        return {"reason": cut, "cut": True}
     if len(items) == len(body) and all(isinstance(i, str) for i in items) and \
             all(abs(g.src_start - b[1][1]) <= TOL for g, b in zip(got, body)):
-        return {"reason": "is the song as imported"}
+        return {"reason": SAME}
     return {"sequence": items}
 
 
 def set_arrangement(song: si.Song, folder: Path, p: Path) -> Optional[dict]:
     """A set that can't be laid out from the song's sections (hits, half bars, transposed partway, its own
-    rendered audio) still plays as it was cut: a set arrangement, its parts named by its Guide clips.
-    None when it can't (no Guide cut into sections, or most of its audio missing)."""
+    rendered audio, no Guide at all) still plays as it was cut: a set arrangement, its parts named by its
+    Guide clips, else by the download sections its audio plays, else one part. None when it can't be
+    read or most of its audio is missing."""
     from . import setaudio
     try:
-        sa = setaudio.read(p, folder, song.numerator)
+        sa = setaudio.read(p, folder, song.numerator, loose=True)
     except ValueError:
         return None
     clips = [c for t in sa.tracks for c in t.clips]
     if not clips or sum(1 for c in clips if c.file) < len(clips) / 2:
         return None
     rel = p.relative_to(folder).as_posix()
-    return {"set": rel, "sequence": [{"name": n, "set": rel} for n, _, _ in sa.sections if not si.is_count_in(n)],
-            "locked": True}
+    names = [n for n, _, _ in setaudio.parts(song, sa) if not si.is_count_in(n)]
+    return {"set": rel, "sequence": [{"name": n, "set": rel} for n in names], "locked": True}
+
+
+def _readable(song: si.Song, folder: Path, p: Path) -> bool:
+    from . import setaudio
+    try:
+        setaudio.read(p, folder, song.numerator, loose=True)
+        return True
+    except ValueError:
+        return False
 
 
 def import_all(song: si.Song, folder: Path, straight: str = "", before: List[str] = None) -> dict:
@@ -208,34 +303,35 @@ def import_all(song: si.Song, folder: Path, straight: str = "", before: List[str
             and not p.name.startswith(".") and p.name not in skip]
     if not sets:
         return result
-    if len(secs) < 3:
-        result["skipped"] = [{"file": p.name, "reason": "the song's sections couldn't be found"} for p in sets]
-        return result
+    few = len(secs) < 3                         # no sections to lay a set out by: each can still play as cut
     from .editor import clean_arrangements
     cur = si.load_settings(folder)
     arrs = list(cur.get("arrangements") or [])
     have = {str(a.get("name", "")).lower() for a in arrs}
     before = {n.lower() for n in (before or [])}
     for p in sets:
-        a = analyze(song, p)
+        a = {"reason": "the song's sections couldn't be found"} if few else analyze(song, p)
         name = arrangement_name(p, song)
         if "reason" in a:
-            sa = None if a["reason"] == "is the song as imported" or scan.is_skip_set(p.stem, song.title) else \
-                set_arrangement(song, folder, p)
+            why = a["reason"]
+            sa = None if why == SAME or scan.is_skip_set(p.stem, song.title) else set_arrangement(song, folder, p)
             if sa is None:
-                result["skipped"].append({"file": p.name, "reason": a["reason"]})
+                if why not in (SAME, "looks like a test or copy", "couldn't be read"):
+                    why = "most of its audio is missing" if _readable(song, folder, p) else "couldn't be read"
+                result["skipped"].append({"file": p.name, "reason": why})
                 continue
-            a = sa
+            a = dict(sa, why=why)
         if name.lower() in have or name.lower() in before:
             result["skipped"].append({"file": p.name, "reason": f"there's already an arrangement called {name}"})
             result.setdefault("from", []).append({"file": p.name, "name": name})
             continue
         # an ordinary custom arrangement of the song (same audio, same sections): editable;
         # or a set arrangement: plays the set's own clips (its parts can't be moved here)
+        why = a.pop("why", "")
         arrs.append({"name": name, **a} if "set" in a else {"name": name, "sequence": a["sequence"], "locked": False})
         have.add(name.lower())
         result["imported"].append(name)
-        result.setdefault("from", []).append({"file": p.name, "name": name})
+        result.setdefault("from", []).append({"file": p.name, "name": name, **({"cut": why} if "set" in a else {})})
         if "set" in a:
             result.setdefault("sets", []).append(name)
     if result["imported"]:

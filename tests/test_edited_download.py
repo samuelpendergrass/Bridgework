@@ -109,4 +109,4 @@ def test_the_edit_becomes_a_set_arrangement(tmp_path):
     names = [x if isinstance(x, str) else x.get("name") for x in edit["sequence"]]
     assert [n.lower() for n in names] == ["intro", "verse 1", "bridge", "ending"]
     sets = {x["file"]: x for x in scan.found(f)["sets"]}
-    assert sets["MultiTrack.als"]["what"] == "arrangement Custom edit"
+    assert sets["MultiTrack.als"]["what"] == "arrangement Custom edit, plays as cut: Bass has audio that isn't the download's"
