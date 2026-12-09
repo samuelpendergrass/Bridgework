@@ -3,8 +3,8 @@ name: Release
 # Publish a version either way:
 #   - GitHub → Actions → Release → "Run workflow", enter a version such as 0.1.1 (no git needed), or
 #   - git tag v0.2.0 && git push origin v0.2.0
-# Builds the Mac app for Apple silicon and Intel and attaches both zips to a GitHub release;
-# the Update button in the app finds it there.
+# Builds the Mac app for Apple silicon and Intel and attaches both zips to a GitHub release (a draft
+# until both are on it); the Update button in the app finds it there. No Actions artifact storage is used.
 on:
   push:
     tags: ["v*"]
@@ -29,8 +29,25 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install pytest && python -m pytest -q
 
-  build:
+  # A draft release first: the app's updater can't see a draft, so it never finds a half-made release.
+  # The zips go straight onto it, not through Actions artifact storage (that quota fills up).
+  draft:
     needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${VERSION#v}"
+          if DRAFT=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null); then
+            [ "$DRAFT" = "true" ] && { echo "Reusing the draft $TAG left by an earlier run."; exit 0; }
+            echo "$TAG is already released; use a new version number."; exit 1
+          fi
+          gh release create "$TAG" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+
+  build:
+    needs: draft
     strategy:
       matrix:
         os: [macos-15, macos-15-intel]   # Apple silicon, Intel
@@ -45,21 +62,16 @@ jobs:
           sed -i '' "s/^__version__ = .*/__version__ = \"$V\"/" bridgework/__init__.py
       - run: pip install pyinstaller
       - run: packaging/build_mac.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: app-${{ matrix.os }}
-          path: dist/*.zip
-          retention-days: 1     # only needed until publish attaches the zips to the release (storage quota)
+      - name: Attach the zips to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "v${VERSION#v}" dist/*.zip --clobber --repo "$GITHUB_REPOSITORY"
 
   publish:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
-        with: { path: zips, merge-multiple: true }
-      - name: Create the release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="v${VERSION#v}"
-          gh release create "$TAG" zips/*.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+        run: gh release edit "v${VERSION#v}" --draft=false --repo "$GITHUB_REPOSITORY"
