@@ -453,6 +453,7 @@ def found(folder: Path) -> dict:
     arrs = m.get("arrangements") or {}
     skipped = {x.get("file"): x.get("reason", "") for x in arrs.get("skipped") or [] if isinstance(x, dict)}
     made_of = {x.get("file"): x.get("name") for x in arrs.get("from") or [] if isinstance(x, dict)}
+    cut = {x.get("file"): x.get("cut") for x in arrs.get("from") or [] if isinstance(x, dict) and x.get("cut")}
     ign = set(ignored(folder))
     sets = []
     if k.kind == "download" and k.main and k.main != MAIN_SET:
@@ -465,7 +466,7 @@ def found(folder: Path) -> dict:
         elif rel in ign:
             what = "ignored"
         elif name in made_of:
-            what = f"arrangement {made_of[name]}"
+            what = f"arrangement {made_of[name]}" + (f", plays as cut: {cut[name]}" if name in cut else "")
         elif name in skipped:
             what = "not used: " + skipped[name]
         elif k.kind == "projects":

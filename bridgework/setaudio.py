@@ -18,6 +18,7 @@ The set and its audio are only read, never changed.
 from __future__ import annotations
 
 import gzip
+import math
 import os
 import re
 import statistics
@@ -50,6 +51,7 @@ class SetTrack:
     clips: List[SetClip]
     color: Optional[int] = None
     on: bool = True        # switched off in the set: built switched off too (kept, like a mix's muted track)
+    db: float = 0.0        # its fader in the set: the arrangement's default level (the song's mixes go on top)
 
 
 @dataclass
@@ -181,10 +183,21 @@ def _is_count_in(label: str) -> bool:
     return bool(re.match(r"count", label, re.I))
 
 
-def read(path: Path, song_dir: Path = None, bar: float = None) -> SetAudio:
+def _db(t) -> float:
+    """A track's fader in dB (Live keeps it as a linear gain)."""
+    try:
+        g = float(_v(t, "DeviceChain/Mixer/Volume/Manual", "1"))
+    except (TypeError, ValueError):
+        return 0.0
+    return round(20 * math.log10(g), 1) if g > 0 else -60.0
+
+
+def read(path: Path, song_dir: Path = None, bar: float = None, loose: bool = False) -> SetAudio:
     """Read a set's audio, sections, start, tempo and transposition. Raises ValueError when the set has no
     Guide clips named by section (nothing to place the song's sections or lyrics by). `bar`: a bar in
-    quarter-note beats when the song's own meter is known (a 6/8 song in a set left at 4/4)."""
+    quarter-note beats when the song's own meter is known (a 6/8 song in a set left at 4/4).
+    `loose`: a set with no Guide or no sections is still read (it can still play as it was cut): its
+    sections are left empty, for `parts` to work out from the song, and it starts at its first clip."""
     path = Path(path)
     song_dir = Path(song_dir or path.parent)
     try:
@@ -223,32 +236,41 @@ def read(path: Path, song_dir: Path = None, bar: float = None) -> SetAudio:
         if re.search(r"guide", name, re.I) and guide is None:
             guide = track
         track.on = on
+        track.db = _db(t)
         if REFERENCE.match(name):
             if reference is None:
                 reference = track        # the recording he played along to: not a stem, the song's reference
             continue
         tracks.append(track)
-    if guide is None:
+    if guide is None and not loose:
         raise ValueError(f"{path.name} has no Guide track")
-    named = [c for c in guide.clips if c.name and c.name.lower() not in ("guide", guide.name.lower())
+    named = [c for c in (guide.clips if guide else []) if c.name and c.name.lower() not in ("guide", guide.name.lower())
              and not re.match(r"english (fe)?male", c.name, re.I)]
     marks = sorted((_f(l, "Time"), (_v(l, "Name", "") or "").strip()) for l in root.iter("Locator"))
     by_markers = len(named) < 2
-    if by_markers and len([n for _, n in marks if n]) < 2:
+    bare = by_markers and len([n for _, n in marks if n]) < 2      # nothing in the set names its sections
+    if bare and not loose:
         raise ValueError(f"{path.name}'s Guide isn't cut into sections and it has no section markers")
-    start = 0.0 if by_markers else named[0].time
+    if not tracks:
+        raise ValueError(f"{path.name} has no audio")
+    if bare:
+        named, marks = [], []
+        start = min(c.time for tr in tracks for c in tr.clips)
+        start = 0.0 if start < 1e-6 else start
+    else:
+        start = 0.0 if by_markers else named[0].time
     for tr in tracks + ([reference] if reference else []):   # clips parked before the song (or empty) aren't part of it
         tr.clips = [c for c in tr.clips if c.end > start + 1e-6 and c.end - c.time > 1e-3]
     tracks = [tr for tr in tracks if tr.clips]
     if reference is not None and not reference.clips:
         reference = None
     ends = [c.end for tr in tracks for c in tr.clips if c.end > start]
-    end = max(ends) if ends else named[-1].end
+    end = max(ends) if ends else (named[-1].end if named else start)
     # sections: each named clip one bar before its section's downbeat; a Count In clip is the count-in
     sections: List[Tuple[str, float, float]] = []
     body = [c for c in named if not _is_count_in(c.name)]
     q = lambda x: round(x * 64) / 64          # Live keeps clip edges with a little float noise
-    if by_markers:                            # a MultiTracks download as it came: its section markers, on downbeats
+    if by_markers and not bare:               # a MultiTracks download as it came: its section markers, on downbeats
         body = []
         pts = [(t, n) for t, n in marks if n]
         stops = [t for t, n in marks if not n and t > pts[-1][0]]
@@ -293,17 +315,108 @@ def set_of(sequence) -> str:
 _CACHE: Dict[tuple, SetAudio] = {}
 
 
-def load(song_dir: Path, rel: str, bar: float = None) -> SetAudio:
-    """The set (by its path in the song folder), read once while it doesn't change."""
+def load(song_dir: Path, rel: str, bar: float = None, loose: bool = False) -> SetAudio:
+    """The set (by its path in the song folder), read once while it doesn't change. `loose`: see `read`."""
     p = (Path(song_dir) / rel)
     try:
         st = p.stat()
     except OSError:
         raise ValueError(f"{rel} isn't in the song's folder any more")
-    k = (str(p), st.st_mtime, st.st_size, bar)
+    k = (str(p), st.st_mtime, st.st_size, bar, loose)
     if k not in _CACHE:
-        _CACHE[k] = read(p, song_dir, bar)
+        _CACHE[k] = read(p, song_dir, bar, loose)
     return _CACHE[k]
+
+
+def audio_key(f: str) -> str:
+    """A file's name without its folder, extension or Live's Collect All "-1" suffix, lower case."""
+    return re.sub(r"-\d+$", "", Path(f or "").stem).strip().lower()
+
+
+AUDIO_EXT = {".wav", ".aif", ".aiff", ".mp3", ".m4a", ".flac"}
+
+
+def song_files(song) -> set:
+    """The download's own stem files, by `audio_key`: the song's stems and the audio in its MultiTracks folder."""
+    out = {audio_key(s.file) for s in song.stems if s.file}
+    try:
+        out |= {audio_key(f.name) for f in (Path(song.folder) / "MultiTracks").iterdir() if f.suffix.lower() in AUDIO_EXT}
+    except OSError:
+        pass
+    return out
+
+
+def src_at(c: SetClip, t: float, bpm: float) -> float:
+    """Where in its audio a clip plays at set time `t` (beats of the download, when it's the download's)."""
+    base = c.start if c.warped else c.start * bpm / 60
+    return base + (t - c.time)
+
+
+def segments(song, sa: SetAudio, vocal: bool = False) -> List[Tuple[float, float, float]]:
+    """[(from, to, source start)] from the song's start: where the set plays the download's audio, by its
+    spine (the track playing the most of the download, the Guide when it's even). Empty when the set's
+    audio isn't the download's (rendered stems). `vocal`: only the vocal tracks count (lyrics follow the
+    singers: where they drop out, as under hits, there are no lyrics), empty when it has none."""
+    from . import song_import as si
+    own = song_files(song)
+    best, best_len = None, 0.0
+    for tr in sa.tracks:
+        if re.search(r"click", tr.name, re.I) or (vocal and not si.is_vocal(tr.name)):
+            continue
+        n = sum(c.end - c.time for c in tr.clips if c.file and audio_key(c.file) in own)
+        n += 0.5 if re.search(r"guide", tr.name, re.I) else 0
+        if n > best_len:
+            best, best_len = tr, n
+    if best is None:
+        return []
+    return [(c.time - sa.start, c.end - sa.start, src_at(c, c.time, sa.bpm)) for c in best.clips
+            if c.file and audio_key(c.file) in own]
+
+
+def source_pos(song, sa: SetAudio, t: float, vocal: bool = False) -> Optional[float]:
+    """Where in the download the set plays at `t` (from the song's start), None where it isn't the download."""
+    for a, b, src in segments(song, sa, vocal):
+        if a - 1e-6 <= t < b:
+            return src + (t - a)
+    return None
+
+
+def source_at(song, sa: SetAudio, t: float, vocal: bool = False) -> Optional[int]:
+    """The song section (an index into `source_sections`) the set plays at `t` (from the song's start)."""
+    from . import song_import as si
+    x = source_pos(song, sa, t, vocal)
+    if x is None:
+        return None
+    return next((i for i, (_, s0, s1) in enumerate(si.source_sections(song)) if s0 - 1e-6 <= x < s1), None)
+
+
+def parts(song, sa: SetAudio) -> List[Tuple[str, float, float]]:
+    """The set's sections: its own (Guide clips or markers), else worked out from which of the download's
+    sections its audio plays, else the whole set as one part named for the song."""
+    from . import song_import as si
+    if sa.sections:
+        return list(sa.sections)
+    secs = si.source_sections(song)
+    out: List[Tuple[str, float, float, int, float]] = []          # name, from, to, section, source at `to`
+    for a, b, src in segments(song, sa):
+        t = a
+        while t < b - 1e-6:
+            x = src + (t - a)
+            k = next((i for i, (_, s0, s1) in enumerate(secs) if s0 - 1e-6 <= x < s1), None)
+            if k is None:
+                break
+            stop = min(b, a + (secs[k][2] - src))
+            if out and out[-1][3] == k and abs(out[-1][2] - t) < 1e-6 and abs(out[-1][4] - x) < 0.05:
+                out[-1] = (out[-1][0], out[-1][1], stop, k, src + (stop - a))     # carries straight on
+            else:
+                out.append((secs[k][0], t, stop, k, src + (stop - a)))
+            t = stop
+    out = [x for x in out if x[2] - x[1] > 0.5]
+    if out:
+        res = [(n, a, b) for n, a, b, _, _ in out]
+        res[-1] = (res[-1][0], res[-1][1], max(res[-1][2], sa.end - sa.start))
+        return res
+    return [(song.title or "Song", 0.0, max(0.0, sa.end - sa.start))]
 
 
 def _match(labels: List[str], names: List[str]) -> List[Optional[int]]:
@@ -325,18 +438,20 @@ def _match(labels: List[str], names: List[str]) -> List[Optional[int]]:
 
 def placements(song, sequence) -> Tuple[list, int]:
     """The parts of a set arrangement where the set plays them (its own positions, half bars included).
-    Each part takes the lyrics of the song section its Guide label names (none if the song has no such
-    section, or the part says so)."""
+    Each part takes the lyrics of the song section its Guide label names; when the label isn't one of the
+    song's (or the set has no labels), the section its audio plays, if it's the download's (none if neither,
+    or the part says so)."""
     from . import song_import as si
-    sa = load(song.folder, set_of(sequence), song.numerator)
+    sa = load(song.folder, set_of(sequence), song.numerator, loose=True)
     secs = si.source_sections(song)
     body = [(k, n) for k, (n, _, _) in enumerate(secs) if not si.is_count_in(n)]
-    labels = [n for n, _, _ in sa.sections if not si.is_count_in(n)]
+    mine = parts(song, sa)
+    labels = [n for n, _, _ in mine if not si.is_count_in(n)]
     picks = _match(labels, [n for _, n in body])
     own = {str(x.get("name")): x for x in sequence if isinstance(x, dict)}
     by_label = iter(picks)
     out = []
-    for n, a, b in sa.sections:
+    for n, a, b in mine:
         if si.is_count_in(n):
             ci = next((s for s in secs if si.is_count_in(s[0])), None)
             src = ci[1] if ci else 0.0
@@ -345,8 +460,13 @@ def placements(song, sequence) -> Tuple[list, int]:
         k = next(by_label)
         item = own.get(n) or {}
         lyr = item.get("lyrics") if isinstance(item.get("lyrics"), int) else None
-        if k is None:
+        heard = source_at(song, sa, a + min(1.0, (b - a) / 2), vocal=True) if k is None else None
+        if k is None and (heard is None or si.is_count_in(secs[heard][0])):
             out.append(si.Placement(n, a, b, a, lyric_src=-1 if lyr is None else lyr))
+        elif k is None:
+            src = secs[heard][1]
+            out.append(si.Placement(n, src, src + (b - a), a, lyric_src=heard if lyr is None else lyr,
+                                    lyric_alt=item.get("alt") if isinstance(item.get("alt"), str) else None))
         else:
             idx, _ = body[k]
             src = secs[idx][1]
@@ -379,7 +499,7 @@ def song_for(song, sequence, key: str = None):
     from copy import copy
     from . import song_import as si
     from .service import key_root
-    sa = load(song.folder, rel, song.numerator)
+    sa = load(song.folder, rel, song.numerator, loose=True)
     k = (id(song), str(sa.path), id(sa), song.key)
     if k in _SONGS:
         return _SONGS[k]
@@ -408,7 +528,7 @@ def reference_name(folder: Path, rel: str) -> str:
     """The name of a set's own reference track (a muted Song / MP3 / Reference track), "" when it has none
     or can't be read. A custom .als only ever plays its own reference, never the song's main one."""
     try:
-        sa = load(folder, rel)
+        sa = load(folder, rel, loose=True)
     except (OSError, ValueError, EOFError):
         return ""
     return sa.reference.name if sa.reference is not None else ""
@@ -452,7 +572,8 @@ def stems_of(sa: SetAudio, folder: Path, bpm: float) -> list:
         clips = [c for c in tr.clips if c.file]
         if not clips:
             continue
-        stem = si.Stem(tr.name, stem_of(tr.name, clips[0].file, tr.color, tr.on).file, color=tr.color, on=tr.on)
+        stem = si.Stem(tr.name, stem_of(tr.name, clips[0].file, tr.color, tr.on).file, color=tr.color, on=tr.on,
+                       db=tr.db)
         first = files[clips[0].file]
         stem.frames, stem.rate, stem.size = first.frames, first.rate, first.size
         regions = []
@@ -520,12 +641,12 @@ def to_song_times(song, rel: str, times: List[float]) -> Optional[List[Optional[
     section. None when the set's sections can't be read; None for a time whose section the song lacks."""
     from . import song_import as si
     try:
-        sa = load(Path(song.folder), rel, song.numerator)
+        sa = load(Path(song.folder), rel, song.numerator, loose=True)
     except ValueError:
         return None
     secs = si.source_sections(song)
     body = [(k, n) for k, (n, _, _) in enumerate(secs) if not si.is_count_in(n)]
-    mine = list(sa.sections)
+    mine = parts(song, sa)
     labels = [n for n, _, _ in mine if not si.is_count_in(n)]
     picks = iter(_match(labels, [n for _, n in body]))
     where: List[Optional[float]] = []            # where each of the set's sections starts in the song
@@ -535,7 +656,10 @@ def to_song_times(song, rel: str, times: List[float]) -> Optional[List[Optional[
             where.append(ci[1] if ci else 0.0)
         else:
             k = next(picks)
-            where.append(secs[body[k][0]][1] if k is not None else None)
+            if k is not None:
+                where.append(secs[body[k][0]][1])
+            else:                                    # not one of the song's names: where its audio comes from
+                where.append(source_pos(song, sa, a, vocal=True))
     out: List[Optional[float]] = []
     PICKUP = 4.0
     for t in times:

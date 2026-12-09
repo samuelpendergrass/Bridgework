@@ -603,9 +603,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
             # drums and percussion stay at their own pitch whatever key the service is in (Settings > Rehearsal)
             keep = rehearsal.keeps_pitch(stem.name, rehearsal.stem_part(stem.name, song_settings.get("rehearsal")))
             body = audio_track(stem.name, stem.aux, gid, stem_clips(ps, stem, pitch=not keep))
-            if not stem.on:
-                body = si.set_mixer(body, on=False)
-            parts.append(si.clips_like_track(si.set_color(si.apply_mix(body, stem.name, mix), si.track_color(colors, stem, gcol)),
+            parts.append(si.clips_like_track(si.set_color(si.stem_mixer(body, stem, mix), si.track_color(colors, stem, gcol)),
                                              si.clip_color(colors, stem, gcol)))
         # custom tracks ticked for the Live set (Song editor > Custom tracks), in the song's group
         for track, clips_for in custom:
