@@ -324,6 +324,26 @@ def _safe(text: str, fallback: str) -> str:
     return re.sub(r'[/\\:*?"<>|\x00-\x1f]+', " ", str(text or "")).strip(" .")[:80] or fallback
 
 
+STEMS = "Stems"
+
+
+def save_stem(song_folder: Path, arrangement: str, name: str, aiff: bytes) -> Path:
+    """One track of Export > Stems: <song>/Bridgework/Stems/<Song [Arrangement]>/<track>.aif.
+    An earlier export of the same track is written over."""
+    if len(aiff) <= 54 or aiff[:4] != b"FORM" or aiff[8:12] != b"AIFF":
+        raise ValueError("a stem must arrive as an AIFF")
+    song_folder = Path(song_folder)
+    folder = _safe(arrangement, song_folder.name)
+    dest = song_folder / si.OUTPUT_FOLDER / STEMS / folder
+    out = dest / f"{_safe(name, 'Track')}.aif"
+    with tempfile.TemporaryDirectory() as tmp:           # made on this Mac, then moved onto the Drive
+        made = Path(tmp, "stem.aif")
+        made.write_bytes(aiff)
+        dest.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(made), str(out))
+    return out
+
+
 def save_mix(song_folder: Path, arrangement: str, part: str, kind: str, fmt: str, wav: bytes) -> Path:
     """Encode one mix: a part's focus or practice file, or (no part) the full band or the recording.
     An earlier export of the same one is written over."""

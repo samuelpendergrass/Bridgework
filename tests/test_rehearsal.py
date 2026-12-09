@@ -199,3 +199,13 @@ def test_the_two_reference_exports_are_named_without_a_part(tmp_path, monkeypatc
     assert got == ["Song [Short] - Full band.mp3", "Song [Short] - Recording.mp3"]
     with pytest.raises(ValueError):
         rh.save_mix(tmp_path, "Song", "Drums", "full", "mp3", _wav(1))
+
+
+def test_a_stem_is_saved_as_an_aiff_in_the_songs_stems_folder(tmp_path):
+    aiff = b"FORM" + (100).to_bytes(4, "big") + b"AIFF" + b"\0" * 100
+    out = rh.save_stem(tmp_path, "Center [Short] in D", "Click Track", aiff)
+    assert out == tmp_path / "Bridgework" / "Stems" / "Center [Short] in D" / "Click Track.aif"
+    assert out.read_bytes() == aiff
+    assert rh.save_stem(tmp_path, "../../x", "a/b", aiff).parent.parent == tmp_path / "Bridgework" / "Stems"
+    with pytest.raises(ValueError):
+        rh.save_stem(tmp_path, "a", "b", _wav())
