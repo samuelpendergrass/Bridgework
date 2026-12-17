@@ -2912,6 +2912,7 @@ function keyText(){const rc=refChoice();if(!rc.key)return "Pick the key your fil
 // (a song without tracks) or the file is stretched to the song's grid
 let tempoOf={};          // file -> BPM typed or detected
 // loudness jumps (onsets), then the tempo whose beat spacing lines them up best (70-180 BPM)
+function roundTempo(T){const w=Math.round(T),h=Math.round(T*2)/2;return h!==w&&Math.abs(T-h)<=0.1?h:w}
 function detectTempo(buf){const sr=buf.sampleRate,d=buf.getChannelData(0),hop=Math.round(sr/100),n=Math.min(Math.floor(d.length/hop),100*120);   // up to two minutes at 100 frames a second
  const env=new Float32Array(n);for(let i=0;i<n;i++){let e=0;const a=i*hop,z=Math.min(d.length,a+2*hop);for(let k=a;k<z;k+=2)e+=d[k]*d[k];env[i]=Math.sqrt(e/Math.max(1,(z-a)/2))}
  const on=new Float32Array(n);let mean=0;for(let i=1;i<n;i++){on[i]=Math.max(0,env[i]-env[i-1]);mean+=on[i]}mean/=n;for(let i=0;i<n;i++)on[i]=Math.max(0,on[i]-mean);
@@ -3038,7 +3039,7 @@ async function smFind(songX,refX,sr,sections,bpm,refBpm,steps,onStep){const spb=
  return {map,scores:best.res.score,tempo:best.t,steps:((12-rot)%12+18)%12-6}}
 // ---- end of section matching
 async function detectRefTempo(){const f=refChoice().file;if(!f)return;const m=document.getElementById("tempomsg");if(m)m.textContent="Listening…";
- try{const b=await rawBuf("ref:"+f);await new Promise(r=>setTimeout(r,30));tempoOf[f]=detectTempo(b);drawStems()}catch(e){if(m)m.textContent="Couldn't listen to it: "+e.message}}
+ try{const b=await rawBuf("ref:"+f);await new Promise(r=>setTimeout(r,30));tempoOf[f]=roundTempo(detectTempo(b));drawStems()}catch(e){if(m)m.textContent="Couldn't listen to it: "+e.message}}
 // stretch the file so its tempo T sits on the song's grid: its start stays where it is, and the song's end meets the file's
 function warpToSong(T){const f=refChoice().file;if(!f||!(T>30))return;const end=S.sections.length?S.sections[S.sections.length-1].end:S.length,o=refAt(0);
  if(Math.abs(T-S.bpm)<0.02){setRef({marks:[],offset:o},true);return}
@@ -3216,7 +3217,7 @@ function recordingCard(){const E=S.made;if(!E)return "";const rc=refChoice(),f=r
  const on=solo==="ref"&&soloSec==null&&(soloPlay||soloLoad);
  const listen=$("button",{class:"solo-ref"+(on&&soloPlay?" on":"")+(on&&soloLoad?" loading":""),title:"Plays your recording from the start with the Click and Guide",
   onclick:()=>{if(on){stopSolo();solo=null;updateSoloButtons();return}refZoom="start";refMix="click";solo="ref";soloSec=null;soloRange=null;playStems(...soloArgs())}},
-  on&&soloLoad?"… Loading":on&&soloPlay?"❚❚ Stop":"▶ Listen with the click");
+  on&&soloLoad?"… Loading":on&&soloPlay?"❚❚ Stop":"▶ Listen with the click");listen.dataset.idle="▶ Listen with the click";
  card.append($("div",{class:"fitbox"},
   $("div",{class:"row",style:"gap:10px;flex-wrap:wrap"},
    $("span",{class:"lbl",text:"Tempo"}),$("b",{text:(Math.round(S.bpm*100)/100)+" BPM"+(E.denominator===8?" ("+E.bpm+" eighths)":"")}),
@@ -3234,7 +3235,7 @@ function recordingCard(){const E=S.made;if(!E)return "";const rc=refChoice(),f=r
 async function fitRecording(){const f=refChoice().file,E=S.made;if(!f||!E||fitBusy)return;
  fitBusy=true;fitMsg="Listening for the tempo, then the first downbeat…";drawStems();
  try{const b=await rawBuf("ref:"+f);await new Promise(r=>setTimeout(r,30));
-  const T=detectTempo(b),d=findDownbeat(b.getChannelData(0),b.sampleRate,T,madeBar(E));
+  const raw=detectTempo(b),T=roundTempo(raw),d=findDownbeat(b.getChannelData(0),b.sampleRate,raw,madeBar(E));
   tempoOf[f]=T;songToTempo(T);
   setRef({offset:Math.round((d.t-(E.count_in||0)*madeBar(E)*60/T)*1000)/1000},true);await saveSettings();
   fitMsg="Found "+T+" BPM and the first downbeat at "+clockOf(d.t)+(d.sure?".":" (not sure which beat is beat one: listen, and use − beat / + beat if it's off).")+" Listen with the click to check."}
@@ -3341,6 +3342,36 @@ function secDrag(e,i,blk){e.preventDefault();e.stopPropagation();const strip=blk
  ed.onpointerup=ed.onpointercancel=()=>{ed.onpointermove=ed.onpointerup=ed.onpointercancel=null;blk.classList.remove("dragging");
   if(nb===orig){draw();return}
   if(E)madeEdit(i,s=>{s.bars=nb});else secSave({op:"resize",i,bars:nb})}}
+// ---- the space bar: play / stop on every tab, wherever the focus is (a clicked button doesn't take it), except
+// while typing in a field. While lyrics are being recorded it's the tap. It never starts a recording: record
+// buttons are clicked. On the Song tab it plays from a bar before the selected section (the Guide's count-in).
+// ← → on the Song tab make the selected section a bar shorter or longer when the focus isn't in a field.
+const typing=t=>!!t&&(t.isContentEditable||t.tagName==="TEXTAREA"||t.tagName==="SELECT"||(t.tagName==="INPUT"&&!/^(checkbox|radio|button|submit|reset|range|color|file)$/i.test(t.type||"")));
+window.addEventListener("keydown",e=>{const sp=e.code==="Space"||e.key===" ";if(!S||e.metaKey||e.ctrlKey)return;
+ if(sp&&!e.altKey){
+  if(tab==="lyrics"&&rec){e.preventDefault();e.stopPropagation();if(!e.repeat)tapNow();return}
+  if(typing(e.target))return;
+  e.preventDefault();e.stopPropagation();if(!e.repeat)spaceToggle();return}
+ if((e.key==="ArrowLeft"||e.key==="ArrowRight")&&!e.altKey&&!e.shiftKey&&tab==="song"&&refSel!=null&&!typing(e.target)){e.preventDefault();e.stopPropagation();barStep(refSel,e.key==="ArrowRight"?1:-1)}},true);
+window.addEventListener("keyup",e=>{if((e.code==="Space"||e.key===" ")&&!typing(e.target)&&!(e.metaKey||e.ctrlKey))e.preventDefault()},true);
+function spaceToggle(){
+ if(tab==="lyrics"){if(!S.text)return;playing||starting?stop():play(posBeats);return}
+ if(tab==="arrange"){apPlay();return}
+ if(tab==="tracks"){if(ctRec){ctFinishRun(false,true);return}ctPlay?ctStop():ctStart(ctPos).then(draw);return}
+ if(tab!=="song"&&tab!=="stems")return;
+ if(soloPlay||soloLoad){stopSolo();updateSoloButtons();stemTick();return}
+ if(tab==="song"){playFrom(refSel??0);return}
+ if(!solo||solo==="refonly"){solo="ref";refMix="all";soloSec=null;soloRange=null}      // nothing picked yet: the whole mix
+ playStems(...soloArgs());updateSoloButtons()}
+// from a bar before section i (the Guide calls it) to the end of the song
+function playFrom(i){const x=S.sections[i]||S.sections[0];if(!x)return;const spb=60/S.bpm,n=S.numerator||4,end=Math.max(S.length,S.sections[S.sections.length-1].end);
+ solo="ref";soloSec=null;soloRange=[Math.max(0,(x.start-n)*spb),end*spb];scrubBeats=soloRange[0]/spb;playStems(...soloArgs());updateSoloButtons()}
+// the selected section a bar longer (+1) or shorter (−1): a Bridgework song's own length (and its linked ones);
+// a download's moves where the next one starts, and the last one ends where the song does
+function barStep(i,d){const E=S.made;
+ if(E){const x=E.sections[i];if(!x||madeBusy)return;const b=x.bars+d;if(b<1||b>128)return;madeEdit(i,s=>{s.bars=b});return}
+ const x=S.sections[i],nx=S.sections[i+1],n=S.numerator||4;if(!x||!nx||secBusy)return;const b=Math.round(x.bars)+d;
+ if(b<1||(nx.end-nx.start)/n-d<1)return;secSave({op:"resize",i,bars:b})}
 // ---- the section sheet (Song tab): a row per section, typed like the lyric editor's lines ----------------------
 // Name, bars and (a Bridgework song's) odd last bar are typed; Tab goes name → bars → last bar, Return to the next
 // section (or a new one after the last), ⌥ Return adds a section under the one you're in, ↑ ↓ previous / next,
@@ -3367,7 +3398,7 @@ function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n
  for(let i=0;i<count;i++){
   const x=E?E.sections[i]:S.sections[i],bars=E?x.bars:Math.round(x.bars),start=E?bar:Math.round(S.sections[i].bar);
   list.push({i,x,bars,start});if(E)bar+=x.bars;
-  if(D&&D.at===i+1)list.push({draft:true,i:i+1,bars:D.bars,start:E?bar:start+bars-D.bars})}
+  if(D&&D.at===i+1)list.push({draft:true,i:i+1,bars:D.bars,start:E?bar:D.above?Math.round(S.sections[i+1].bar):start+bars-D.bars})}
  if(D&&D.at===0)list.unshift({draft:true,i:0,bars:D.bars,start:E?(E.count_in||0)+1:1});
  const shown=sheetAll?list:list.filter(r=>D?r.draft:r.i===refSel);
  const cols=E?"34px 10px minmax(150px,1fr) 80px 96px 84px 84px 132px":"34px 10px minmax(150px,1fr) 80px 84px 100px";
@@ -3375,16 +3406,22 @@ function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n
   const fields=E?["name","bars","last"]:["name","bars"];
   // move the cursor: another row (same field, or its name), or a new draft after this row
   const toRow=(j,f)=>{if(j<0||j>=count)return false;sheetDraft=null;refSel=j;sheetGo(j+":"+f);draw();return true};
-  const addAfter=()=>{const b=E?x.bars:Math.floor(x.bars/2);
+  const addAfter=()=>addAt(i+1,"",false);
+  // a new section's draft at `at` (above this one, or after it): a Bridgework song's starts as long as this one;
+  // a download's takes half of this one (the start of it when above, the end when after)
+  const addAt=(at,nm,above)=>{const b=E?x.bars:Math.floor(x.bars/2);
    if(!E&&b<1){alert(x.name+" is too short to split.");return}
-   sheetDraft={at:i+1,bars:b};sheetGo("d:name");draw()};
+   sheetDraft={at,bars:b,name:nm||"",above:!!above&&!E};sheetGo("d:name");draw()};
   const commit=(f,v)=>{                                     // true when something is being saved (it redraws then)
    v=String(v).trim();
    if(r.draft){if(!sheetDraft)return false;                // (already added: the field's change event after a key)
-    if(f==="bars"){const b=Math.round(+v);if(b>=1&&b<=(E?128:Math.round(S.sections[i-1].bars)-1))sheetDraft.bars=b;return false}
+    if(f==="bars"){const b=Math.round(+v),from=S.sections[D.above?D.at:D.at-1];if(b>=1&&b<=(E?128:Math.round(from.bars)-1))sheetDraft.bars=b;return false}
     if(f!=="name"||!v)return false;
-    const at=D.at,b=D.bars;sheetDraft=null;refSel=at;
-    if(E)madeApply(F=>{F.sections.splice(at,0,{name:v,bars:b})},[at]);else secSave({op:"add",i:at-1,name:v,bars:b});
+    const at=D.at,b=D.bars,above=D.above;sheetDraft=null;refSel=at;
+    if(E)madeApply(F=>{F.sections.splice(at,0,{name:v,bars:b})},[at]);
+    else if(above){const x0=S.sections[at];      // the section keeps its name on its later bars; the new one takes its first bars
+     secSave({op:"add",i:at,name:x0.name,bars:Math.round(x0.bars)-b}).then(()=>{if(S.sections[at]&&S.sections[at+1]&&S.sections[at+1].name===x0.name)return secSave({op:"rename",i:at,name:v})})}
+    else secSave({op:"add",i:at-1,name:v,bars:b});
     return true}
    if(E){
     if(f==="name"){if(!v||v===x.name)return false;madeApply(F=>{F.sections[i].name=v});return true}      // only this one: a new name is how it stops being linked (Chorus → Chorus 2)
@@ -3400,7 +3437,14 @@ function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n
    return false};
   const keys=f=>e=>{const k=e.key,v=e.target.value,fi=fields.indexOf(f);
    if(["Enter","Tab","ArrowUp","ArrowDown","Escape"].includes(k))e.target.dataset.done=v;      // saved by the key: not again by the change event
-   if(k==="Enter"&&e.altKey){e.preventDefault();if(r.draft){commit(f,v);return}const saved=commit(f,v);if(saved&&!E)return;addAfter();return}
+   if(k==="Enter"&&e.altKey){e.preventDefault();if(r.draft){commit(f,v);return}
+    const pos=e.target.selectionStart,txt=v.trim();
+    if(f==="name"&&txt&&pos===0){addAt(i,"",true);return}                                   // cursor before the name: above
+    if(f==="name"&&txt&&pos<v.length){const left=v.slice(0,pos).trim(),right=v.slice(pos).trim();
+     if(!left){addAt(i,right,true);return}
+     if(left!==x.name){if(E)madeApply(F=>{F.sections[i].name=left});else{sheetDraft={at:i+1,bars:Math.floor(x.bars/2),name:right};sheetGo("d:name");secSave({op:"rename",i,name:left});return}}
+     addAt(i+1,right,false);return}
+    const saved=commit(f,v);if(saved&&!E)return;addAfter();return}
    if(k==="Enter"){e.preventDefault();if(r.draft){if(f==="name"&&v.trim()){sheetGo((D.at)+":bars",true);commit(f,v)}return}
     const j=i+1;if(j<count){sheetGo(j+":name");refSel=j;if(!commit(f,v))draw()}else{if(!commit(f,v)||E)addAfter()}return}
    if(k==="Tab"){const g=fields[fi+(e.shiftKey?-1:1)];if(!g)return;e.preventDefault();
@@ -3415,7 +3459,7 @@ function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n
   const inp=(f,val,attrs)=>$("input",{class:"txt sheetin","data-sheet":key(f),value:String(val??""),...dis,...attrs,onkeydown:keys(f),
    onfocus:()=>{if(!r.draft&&refSel!==i){refSel=i;document.querySelectorAll(".rsec[data-i]").forEach(b=>b.classList.toggle("sel",+b.dataset.i===i))}},
    onchange:e=>{const v=e.target.value;if(e.target.dataset.done===v)return;setTimeout(()=>commit(f,v),0)}});
-  const name=inp("name",r.draft?"":x.name,{list:"secnames",placeholder:r.draft?"New section's name":"Name","aria-label":"Section name"});
+  const name=inp("name",r.draft?(D.name||""):x.name,{list:"secnames",placeholder:r.draft?"New section's name":"Name","aria-label":"Section name"});
   const bars=inp("bars",r.bars,{inputmode:"numeric","aria-label":"Bars",style:"text-align:right",...(!E&&!r.draft&&i===count-1?{disabled:"",title:"The last section ends where the song does"}:{})});
   const cells=[$("span",{class:"lbl",text:String(i+1)}),$("span",{class:"sheetsw",style:`background:${r.draft?"#3A3F48":secColor(x.name)}`})];
   let chip="";
@@ -3443,7 +3487,7 @@ function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n
   $("button",{"aria-expanded":sheetAll?"true":"false",onclick:()=>{sheetAll=!sheetAll;try{localStorage.setItem("tb.sheetall",sheetAll?"1":"0")}catch(e){}draw()}},sheetAll?"▴ Show only the selected section":"▾ Show all "+count+" sections"),
   E?$("button",{...dis,onclick:()=>{sheetDraft={at:count,bars:E.sections[count-1].bars};sheetGo("d:name");draw()}},"+ Add section"):"",
   !E&&S.sections_edited?$("button",{...dis,onclick:secReset,title:"Go back to the sections Bridgework found in the set"},"Reset to detected"):"",
-  $("span",{class:"lbl sheetkeys"},$("kbd",{text:"⌥ Return"}),E?" adds a section under this one · ":" splits this section · ",$("kbd",{text:"Return"})," next · ",$("kbd",{text:"Tab"})," name → bars"+(E?" → last bar":"")+" · ",$("kbd",{text:"↑ ↓"})," previous / next"+(E?" · ":""),E?$("kbd",{text:"⌫"}):"",E?" in an empty name deletes it":""));
+  $("span",{class:"lbl sheetkeys"},$("kbd",{text:"⌥ Return"}),E?" adds a section where the cursor is (before the name: above) · ":" splits this section where the cursor is · ",$("kbd",{text:"← →"})," bars (section selected) · ",$("kbd",{text:"Return"})," next · ",$("kbd",{text:"Tab"})," name → bars"+(E?" → last bar":"")+" · ",$("kbd",{text:"↑ ↓"})," previous / next"+(E?" · ":""),E?$("kbd",{text:"⌫"}):"",E?" in an empty name deletes it":""));
  return $("div",{class:"sheet"},head,...shown.map(row),foot)}
 function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator||4,first=S.sections[0];
  if(refSel!=null&&!madeBusy&&refSel>=(E?E.sections.length:S.sections.length))refSel=null;        // (while saving, the new section isn't in S yet)
@@ -4096,7 +4140,7 @@ function madeTools(l){const E=S.made,one=l.length===1?l[0]:null,x=one!=null?E.se
     $("span",{class:"arrright"},$("button",{class:"del",...dis,...(E.sections.length>1?{}:{disabled:""}),onclick:()=>madeDel(one)},"Delete")))]}
  return $("div",{},song,...(Array.isArray(tools)?tools:[tools]))}
 function updateSoloButtons(){document.querySelectorAll("button.solo").forEach(b=>{const me=b.dataset.f===solo,on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);b.textContent=ld?"…":on?"❚❚":"▶";b.title=ld?"Loading… click to cancel":on?"Stop":"Play"});
- document.querySelectorAll("button.solo-ref").forEach(b=>{const me=solo==="ref"&&soloSec==null,on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);b.textContent=ld?"… Loading":on?"❚❚ Stop":"▶ Play"});
+ document.querySelectorAll("button.solo-ref").forEach(b=>{const me=solo==="ref"&&soloSec==null,on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);b.textContent=ld?"… Loading":on?"❚❚ Stop":(b.dataset.idle||"▶ Play")});
  document.querySelectorAll("button.secplay").forEach(b=>{const me=solo==="ref"&&soloSec===+b.dataset.i,on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);b.textContent=ld?"…":on?"❚❚":"▶";b.title=ld?"Loading… click to cancel":on?"Stop":"Hear this section"});
  document.querySelectorAll(".rrow[data-f]").forEach(r=>r.classList.toggle("soloed",r.dataset.f===solo))}
 function seek(beats){const n=S.numerator||4;beats=Math.round(beats/n)*n;     // land on a downbeat
