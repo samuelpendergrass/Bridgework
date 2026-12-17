@@ -1559,7 +1559,7 @@ button.solo{width:40px;height:32px;padding:0}button.solo.on,button.solo-ref.on{b
 .mapstate{font-size:12px;color:var(--dim)}.mapstate.warn{color:#e6c98a}.maprow button.mini{padding:2px 7px;font-size:12px}.notice.warn{border-color:#8a6d3b}
 .refbody{display:flex;flex-wrap:wrap;gap:18px;padding:12px 14px}.refleft{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:10px}
 .refright{flex:0 0 330px;display:grid;grid-template-columns:90px 1fr;gap:8px 10px;align-items:center;align-content:start}
-.rsec.viewing{box-shadow:inset 0 0 0 2px #fff}.rsec.movable{cursor:grab}.rsec.moving{opacity:.55;cursor:grabbing}.rsins{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff;border-radius:2px;z-index:6;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.5)}.rsins.same{opacity:.35}.secwrap{padding:12px 14px 4px}.rsedge{position:absolute;top:0;bottom:0;right:0;width:9px;cursor:ew-resize;z-index:3}.rsedge::after{content:"";position:absolute;top:22%;bottom:22%;left:4px;width:2px;border-radius:2px;background:rgba(255,255,255,.55);opacity:0}.rsec:hover .rsedge::after,.rsec.dragging .rsedge::after{opacity:1}.rsec.dragging{box-shadow:inset 0 0 0 2px #fff}.secstrip2{position:relative;display:flex;height:70px;border-radius:8px;overflow:hidden;background:#1f2228}.rsec{position:relative;min-width:0;box-sizing:border-box;padding:8px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:pointer;user-select:none;border:2px solid transparent;border-right:1px solid rgba(0,0,0,.45);overflow:hidden;white-space:nowrap}.rsec.ci{background:#3a3f49;cursor:default}.rsec small{font-weight:400;opacity:.8}.rsec.sel{border-color:#fff}.rsec span{overflow:hidden;text-overflow:ellipsis;padding-right:22px}button.secplay{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:10px;line-height:1;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:0}button.secplay.on{background:var(--accent);color:#1b1b1b}button.secplay.loading{opacity:.65;cursor:progress}.secedit{margin:6px 14px 12px}.playbar{margin:0 0 4px}button.barstep{padding:3px 8px}.seclane{position:relative;overflow:hidden;cursor:pointer}.seclbl{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:9px 6px;font-size:11px;font-weight:600;color:#fff;border-right:1px solid rgba(0,0,0,.55);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}.seclbl small{opacity:.7;font-weight:400}.notice.stretch{margin-top:6px}.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
+.rsec.viewing{box-shadow:inset 0 0 0 2px #fff}.rsec.movable{cursor:grab}.rsec.moving{opacity:.55;cursor:grabbing}.rsins{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff;border-radius:2px;z-index:6;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.5)}.rsins.same{opacity:.35}.secwrap{padding:12px 14px 4px}.rsedge{position:absolute;top:0;bottom:0;right:0;width:9px;cursor:ew-resize;z-index:3}.rsedge::after{content:"";position:absolute;top:22%;bottom:22%;left:4px;width:2px;border-radius:2px;background:rgba(255,255,255,.55);opacity:0}.rsec:hover .rsedge::after,.rsec.dragging .rsedge::after{opacity:1}.rsec.dragging{box-shadow:inset 0 0 0 2px #fff}.secstrip2{position:relative;display:flex;height:70px;border-radius:8px;overflow:hidden;background:#1f2228}.rsec{position:relative;min-width:0;box-sizing:border-box;padding:8px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:pointer;user-select:none;border:2px solid transparent;border-right:1px solid rgba(0,0,0,.45);overflow:hidden;white-space:nowrap}.rsec.ci{background:#3a3f49;cursor:default}.rsec small{font-weight:400;opacity:.8}.rsec.sel{border-color:#fff}.rsec span{overflow:hidden;text-overflow:ellipsis;padding-right:22px}button.secplay{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:10px;line-height:1;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:0}button.secplay.on{background:var(--accent);color:#1b1b1b}button.secplay.loading{opacity:.65;cursor:progress}.secedit{margin:6px 14px 12px}.sheet{margin:10px 14px 14px;border:1px solid var(--line,#2c3038);border-radius:10px;overflow:hidden}.sheetrow{display:grid;gap:8px;align-items:center;padding:4px 10px;border-bottom:1px solid #22252b}.sheetrow.sel{background:#20242b}.sheetrow.draft{background:#1f2a22}.sheethead{background:#181a1f;font-size:11px;letter-spacing:.06em;color:#9aa1ac;padding:7px 10px}.sheetsw{width:8px;height:24px;border-radius:3px}.sheetname{display:flex;align-items:center;gap:8px;min-width:0}.sheetin{width:100%;box-sizing:border-box;background:transparent;border:1px solid transparent;font-size:14px;padding:6px 8px;min-height:34px}.sheetin:hover{border-color:#2c3038}.sheetin:focus{border-color:var(--accent);background:#1f2228;outline:none}.sheetin:disabled{opacity:.6}.sheetchip{font-size:12px;padding:2px 8px;border-radius:999px;white-space:nowrap;background:#262a31;border:1px solid #3a3f48;color:#c9ced6}.sheetchip.own{color:#f7c27a;border-color:#6a5330}.sheettog{font-size:12px;padding:4px 8px;white-space:nowrap;color:#9aa1ac;background:transparent;border:1px solid #3a3f48}.sheettog.on{color:#1b1e23;background:#9be3a8;border-color:#9be3a8}.sheetacts{display:flex;gap:2px;justify-content:flex-end}.sheetacts .ib{min-width:32px;min-height:32px;padding:0 6px;background:transparent;border:1px solid transparent;color:#c9ced6}.sheetacts .ib:hover{background:#262a31;border-color:#2c3038}.sheetfoot{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 10px;background:#181a1f}.sheetkeys kbd{font:inherit;font-size:11px;padding:1px 5px;border:1px solid #3a3f48;border-bottom-width:2px;border-radius:4px;background:#262a31;color:#c9ced6}.playbar{margin:0 0 4px}button.barstep{padding:3px 8px}.seclane{position:relative;overflow:hidden;cursor:pointer}.seclbl{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:9px 6px;font-size:11px;font-weight:600;color:#fff;border-right:1px solid rgba(0,0,0,.55);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}.seclbl small{opacity:.7;font-weight:400}.notice.stretch{margin-top:6px}.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
 .refcard.drop{border-color:var(--accent);background:#23211c}button.addref{border-style:dashed}
 input.txt{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 7px;font:inherit;font-size:13px;width:100%}
 .refleft button.del{color:var(--dim)}.refleft button.del:hover{color:#e07a6a;border-color:#e07a6a}button:disabled{opacity:.45;cursor:default}.row.nowrap{flex-wrap:nowrap;white-space:nowrap}.seg.small button{padding:3px 9px;font-size:12px}.refleft select.aux{width:auto;max-width:420px}.rrow.refrow{background:#1f1d19}
@@ -3144,7 +3144,7 @@ function secLane(){const [t0,t1]=laneSpan(),spb=60/S.bpm,box=$("div",{class:"wav
  box.onclick=e=>{const r=box.getBoundingClientRect();seek((t0+(t1-t0)*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)))/spb)};return box}
 // the Reference tab's Sections card: the song as blocks sized by bars, a playhead over them, a ▶ on each to hear it
 // over the reference, and (for a song without tracks) the tools to build them in order
-let refSel=null,refSecAdd={name:"",bars:8},secBusy=false;
+let refSel=null,secBusy=false;
 // a song read from a set: correct what was detected (names, and where a section ends). Saved with the song, so the
 // built set and every arrangement see it. Adding and removing sections isn't offered: arrangements refer to them in order.
 async function secSave(body){if(secBusy)return;secBusy=true;draw();
@@ -3158,30 +3158,6 @@ async function secSave(body){if(secBusy)return;secBusy=true;draw();
  catch(e){alert(e.message)}
  secBusy=false;draw()}
 function secReset(){if(confirm("Go back to the sections Bridgework found in the set? Your corrections to names, lengths and merges are dropped."))secSave({op:"reset",i:0})}
-let secNew={name:"",bars:null};
-function detectedEdit(i){const x=S.sections[i],n=S.numerator||4,last=i===S.sections.length-1,nxt=S.sections[i+1],dis=secBusy?{disabled:""}:{};
- // a new section is carved from the end of this one (the audio is fixed), so it can take at most all but a bar of it
- const maxNew=Math.max(1,Math.floor(x.bars)-1),newBars=Math.min(secNew.bars||Math.min(8,Math.floor(x.bars/2)||1),maxNew);
- const addRow=$("div",{class:"arrtools secedit"},$("b",{text:"Add after "+x.name}),
-  $("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:150px",list:"secnames",value:secNew.name,placeholder:"e.g. Tag",...dis,"aria-label":"New section name",oninput:e=>{secNew.name=e.target.value}})),
-  $("label",{class:"lbl"},"Bars ",$("input",{class:"txt mbars",style:"width:64px",type:"number",min:"1",max:String(maxNew),value:String(newBars),...dis,"aria-label":"Bars in the new section",oninput:e=>{secNew.bars=+e.target.value}})),
-  $("button",{class:"primary",...dis,...(Math.floor(x.bars)>=2?{}:{disabled:""}),title:Math.floor(x.bars)>=2?"Takes the last bars of "+x.name+" as a new section":x.name+" is too short to split",
-   onclick:()=>{const nm=(secNew.name||"").trim(),b=Math.round(secNew.bars||newBars);if(!nm)return;const keep=nm;secNew={name:"",bars:null};secSave({op:"add",i,name:keep,bars:b})}},"+ Add section"),
-  $("span",{class:"lbl",text:"takes the last bars of "+x.name}));
- // lengthening a section moves the start of the next one; the next one gives up (or gets) those bars and keeps its end
- const can=d=>!last&&x.bars+d>=1&&(nxt.end-nxt.start)/n-d>=1;
- const step=d=>$("button",{title:last?"The last section ends where the song does":d>0?"One bar longer (the next section starts a bar later)":"One bar shorter (the next section starts a bar earlier)",...dis,...(can(d)?{}:{disabled:""}),
-   onclick:()=>secSave({op:"resize",i,bars:x.bars+d})},d>0?"+ bar":"− bar");
- const num=$("input",{class:"txt mbars",style:"width:64px",type:"number",min:"1",max:"128",value:String(x.bars),"aria-label":"Bars in "+x.name,...dis,...(last?{disabled:""}:{}),
-  onchange:e=>{const v=Math.round(+e.target.value),d=v-x.bars;if(v>=1&&can(d)&&d)secSave({op:"resize",i,bars:v});else e.target.value=x.bars}});
- const editRow=$("div",{class:"arrtools secedit"},$("b",{text:x.name}),
-  $("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:150px",list:"secnames",value:x.name,...dis,"aria-label":"Section name",
-   onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=x.name;return}if(v!==x.name)secSave({op:"rename",i,name:v})}})),
-  $("label",{class:"lbl"},"Bars ",step(-1),num,step(1)),
-  $("button",{title:last?"There's no section after the last one":"Make "+x.name+" and "+nxt.name+" one section, named "+x.name,...dis,...(last?{disabled:""}:{}),
-   onclick:()=>{if(confirm("Merge "+x.name+" and "+nxt.name+" into one section called "+x.name+"?\n\nArrangements that name "+nxt.name+" will use "+x.name+" instead."))secSave({op:"merge",i})}},"Merge with next"),
-  S.sections_edited?$("span",{class:"arrright"},$("button",{onclick:secReset,...dis,title:"Go back to the sections Bridgework found in the set"},"Reset to detected")):"");
- return $("div",{},editRow,addRow)}
 const SEC_NAMES=["Intro","Verse","Verse 1","Verse 2","Pre-Chorus","Chorus","Bridge","Tag","Interlude","Instrumental","Ending"];
 function playSection(i){const x=S.sections[i];if(!x)return;
  if(solo==="ref"&&soloSec===i&&(soloPlay||soloLoad)){stopSolo();solo=null;soloSec=null;updateSoloButtons();return}
@@ -3298,16 +3274,115 @@ function secDrag(e,i,blk){e.preventDefault();e.stopPropagation();const strip=blk
  ed.onpointerup=ed.onpointercancel=()=>{ed.onpointermove=ed.onpointerup=ed.onpointercancel=null;blk.classList.remove("dragging");
   if(nb===orig){draw();return}
   if(E)madeEdit(i,s=>{s.bars=nb});else secSave({op:"resize",i,bars:nb})}}
+// ---- the section sheet (Song tab): a row per section, typed like the lyric editor's lines ----------------------
+// Name, bars and (a Bridgework song's) odd last bar are typed; Tab goes name → bars → last bar, Return to the next
+// section (or a new one after the last), ⌥ Return adds a section under the one you're in, ↑ ↓ previous / next,
+// ⌫ in an empty name deletes it. Only the selected section's row shows until "Show all". A Bridgework song's new
+// section starts as long as the one above it; a download's splits the one it's typed in (its audio can't grow), and
+// its bars move where the next section starts. Linked sections (the same name) change together, as on the strip.
+// A new section is a draft row until it has a name (a nameless section isn't kept), then it's added.
+let sheetAll=false;try{sheetAll=localStorage.getItem("tb.sheetall")==="1"}catch(e){}
+let sheetFocus=null,sheetDraft=null;       // where the cursor goes after the next draw; {at, bars} of a new row
+function sheetKeep(){if(sheetFocus)return sheetFocus;const a=document.activeElement;    // a move asked for (Tab, Return) wins
+ if(a&&a.dataset&&a.dataset.sheet)return {k:a.dataset.sheet,v:a.value,s:a.selectionStart,e:a.selectionEnd,dirty:a.value!==a.defaultValue};
+ return sheetFocus}
+function sheetRestore(k){if(!k)return;const el=document.querySelector(`[data-sheet="${k.k}"]`);if(!el||el.disabled)return;
+ sheetFocus=null;if(k.dirty&&k.v!=null)el.value=k.v;el.focus();
+ try{if(k.all)el.select();else{const p=k.s!=null?Math.min(k.s,el.value.length):el.value.length;el.setSelectionRange(p,k.e!=null?Math.min(k.e,el.value.length):p)}}catch(e){}}
+function sheetGo(k,all){sheetFocus={k,all:!!all}}
+function lastBar(text,E){const t=String(text||"").trim(),nm=E.numerator||4,dn=E.denominator||4;if(!t)return nm;
+ const m=t.match(/^(\d{1,2})(?:\s*\/\s*(\d))?$/);if(!m||(m[2]&&+m[2]!==dn))return null;const k=+m[1];return k>=1&&k<=15?k:null}
+function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n=S.numerator||4;if(!count)return "";
+ const busy=E?madeBusy:secBusy,dis=busy?{disabled:""}:{},D=sheetDraft;
+ if(refSel==null||refSel>=count)refSel=Math.min(refSel==null?0:refSel,count-1);
+ // the rows in order, a draft among them
+ const list=[];let bar=E?(E.count_in||0)+1:0;
+ for(let i=0;i<count;i++){
+  const x=E?E.sections[i]:S.sections[i],bars=E?x.bars:Math.round(x.bars),start=E?bar:Math.round(S.sections[i].bar);
+  list.push({i,x,bars,start});if(E)bar+=x.bars;
+  if(D&&D.at===i+1)list.push({draft:true,i:i+1,bars:D.bars,start:E?bar:start+bars-D.bars})}
+ if(D&&D.at===0)list.unshift({draft:true,i:0,bars:D.bars,start:E?(E.count_in||0)+1:1});
+ const shown=sheetAll?list:list.filter(r=>D?r.draft:r.i===refSel);
+ const cols=E?"34px 10px minmax(150px,1fr) 80px 96px 84px 84px 132px":"34px 10px minmax(150px,1fr) 80px 84px 100px";
+ const row=r=>{const key=f=>(r.draft?"d":r.i)+":"+f,x=r.x,i=r.i;
+  const fields=E?["name","bars","last"]:["name","bars"];
+  // move the cursor: another row (same field, or its name), or a new draft after this row
+  const toRow=(j,f)=>{if(j<0||j>=count)return false;sheetDraft=null;refSel=j;sheetGo(j+":"+f);draw();return true};
+  const addAfter=()=>{const b=E?x.bars:Math.floor(x.bars/2);
+   if(!E&&b<1){alert(x.name+" is too short to split.");return}
+   sheetDraft={at:i+1,bars:b};sheetGo("d:name");draw()};
+  const commit=(f,v)=>{                                     // true when something is being saved (it redraws then)
+   v=String(v).trim();
+   if(r.draft){if(!sheetDraft)return false;                // (already added: the field's change event after a key)
+    if(f==="bars"){const b=Math.round(+v);if(b>=1&&b<=(E?128:Math.round(S.sections[i-1].bars)-1))sheetDraft.bars=b;return false}
+    if(f!=="name"||!v)return false;
+    const at=D.at,b=D.bars;sheetDraft=null;refSel=at;
+    if(E)madeApply(F=>{F.sections.splice(at,0,{name:v,bars:b})},[at]);else secSave({op:"add",i:at-1,name:v,bars:b});
+    return true}
+   if(E){
+    if(f==="name"){if(!v||v===x.name)return false;madeApply(F=>{F.sections[i].name=v});return true}      // only this one: a new name is how it stops being linked (Chorus → Chorus 2)
+    if(f==="bars"){const b=Math.round(+v);if(!(b>=1&&b<=128)||b===x.bars)return false;madeEdit(i,s=>{s.bars=b});return true}
+    if(f==="last"){const k=lastBar(v,E);if(k==null){alert("Type the last bar as beats, like 2 or 2/"+(E.denominator||4)+". Leave it empty for an ordinary bar.");return false}
+     if(k===(x.beats||E.numerator||4))return false;madeEdit(i,s=>{if(k===(E.numerator||4))delete s.beats;else s.beats=k});return true}
+    return false}
+   if(f==="name"){if(!v||v===x.name)return false;secSave({op:"rename",i,name:v});return true}
+   if(f==="bars"){const b=Math.round(+v),last=i===count-1,nx=S.sections[i+1];
+    if(b===r.bars)return false;
+    if(last||!(b>=1)||!(nx&&(nx.end-nx.start)/n-(b-r.bars)>=1)){alert(last?"The last section ends where the song does.":"There isn't room: the next section would have no bars left.");return false}
+    secSave({op:"resize",i,bars:b});return true}
+   return false};
+  const keys=f=>e=>{const k=e.key,v=e.target.value,fi=fields.indexOf(f);
+   if(["Enter","Tab","ArrowUp","ArrowDown","Escape"].includes(k))e.target.dataset.done=v;      // saved by the key: not again by the change event
+   if(k==="Enter"&&e.altKey){e.preventDefault();if(r.draft){commit(f,v);return}const saved=commit(f,v);if(saved&&!E)return;addAfter();return}
+   if(k==="Enter"){e.preventDefault();if(r.draft){if(f==="name"&&v.trim()){sheetGo((D.at)+":bars",true);commit(f,v)}return}
+    const j=i+1;if(j<count){sheetGo(j+":name");refSel=j;if(!commit(f,v))draw()}else{if(!commit(f,v)||E)addAfter()}return}
+   if(k==="Tab"){const g=fields[fi+(e.shiftKey?-1:1)];if(!g)return;e.preventDefault();
+    if(r.draft){if(f==="name"&&v.trim()){sheetGo(D.at+":"+g,true);commit(f,v)}else{commit(f,v);sheetGo(key(g),true);draw()}return}
+    sheetGo(key(g),true);if(!commit(f,v))draw();return}
+   if(k==="ArrowDown"||k==="ArrowUp"){if(k==="ArrowDown"&&e.target.selectionStart!==v.length)return;if(k==="ArrowUp"&&e.target.selectionStart!==0)return;
+    if(r.draft)return;e.preventDefault();const j=i+(k==="ArrowDown"?1:-1);if(j<0||j>=count)return;sheetGo(j+":"+f);refSel=j;if(!commit(f,v))draw();return}
+   if(k==="Escape"&&r.draft){e.preventDefault();sheetDraft=null;refSel=Math.max(0,D.at-1);sheetGo(refSel+":name");draw();return}
+   if(k==="Backspace"&&f==="name"&&!v){
+    if(r.draft){e.preventDefault();sheetDraft=null;refSel=Math.max(0,D.at-1);sheetGo(refSel+":name");draw();return}
+    if(E&&count>1){e.preventDefault();const j=Math.max(0,i-1);sheetGo(j+":name");refSel=j;madeDel(i)}}};
+  const inp=(f,val,attrs)=>$("input",{class:"txt sheetin","data-sheet":key(f),value:String(val??""),...dis,...attrs,onkeydown:keys(f),
+   onfocus:()=>{if(!r.draft&&refSel!==i){refSel=i;document.querySelectorAll(".rsec[data-i]").forEach(b=>b.classList.toggle("sel",+b.dataset.i===i))}},
+   onchange:e=>{const v=e.target.value;if(e.target.dataset.done===v)return;setTimeout(()=>commit(f,v),0)}});
+  const name=inp("name",r.draft?"":x.name,{list:"secnames",placeholder:r.draft?"New section's name":"Name","aria-label":"Section name"});
+  const bars=inp("bars",r.bars,{inputmode:"numeric","aria-label":"Bars",style:"text-align:right",...(!E&&!r.draft&&i===count-1?{disabled:"",title:"The last section ends where the song does"}:{})});
+  const cells=[$("span",{class:"lbl",text:String(i+1)}),$("span",{class:"sheetsw",style:`background:${r.draft?"#3A3F48":secColor(x.name)}`})];
+  let chip="";
+  if(E&&!r.draft){const others=sameName(E,i),ps=peersOf(E,i).length;
+   chip=x.linked===false?(others?$("button",{class:"sheetchip own",tabindex:"-1",title:"Edited on its own. Click to change with the other "+x.name+" sections again (it takes their length and settings).",...dis,onclick:()=>linkSec(i)},"own"):""):
+    ps>1?$("button",{class:"sheetchip",tabindex:"-1",title:"Linked: the "+ps+" "+x.name+" sections change length together. Click to edit this one on its own.",...dis,onclick:()=>unlinkSec(i)},"⛓ ×"+ps):""}
+  cells.push($("div",{class:"sheetname"},name,chip),bars);
+  if(E){cells.push(r.draft?$("span"):inp("last",x.beats?x.beats+"/"+(E.denominator||4):"",{placeholder:(E.numerator||4)+"/"+(E.denominator||4),"aria-label":"Last bar, when it's odd",title:"An odd last bar: 5/4 ending a 4/4 section, or a 2/4 push. Empty is an ordinary bar.",...(x.beats?{style:"color:#F7C27A"}:{})}));
+   const on=r.draft?true:clickOn(x);
+   cells.push(r.draft?$("span"):$("button",{class:"sheettog"+(on?" on":""),"aria-pressed":on?"true":"false",tabindex:"-1",...dis,title:on?"The click plays in this section":"No click in this section",onclick:()=>madeEdit(i,s=>{s.click=!on})},on?"Click on":"No click"))}
+  cells.push($("span",{class:"lbl",text:"bar "+r.start}));
+  const acts=$("div",{class:"sheetacts"});
+  if(!r.draft){acts.append($("button",{class:"ib",tabindex:"-1",title:"Hear this section","aria-label":"Play "+x.name,onclick:()=>playSection(i)},"▶"));
+   if(E)acts.append($("button",{class:"ib",tabindex:"-1",title:"Copy it in after itself","aria-label":"Copy "+x.name,...dis,onclick:()=>{refSel=i+1;madeApply(F=>{F.sections.splice(i+1,0,secCopy(F.sections[i]))})}},"⧉"),
+    $("button",{class:"ib",tabindex:"-1",title:"Delete this section","aria-label":"Delete "+x.name,...dis,...(count>1?{}:{disabled:""}),onclick:()=>{refSel=Math.max(0,i-1);madeDel(i)}},"✕"));
+   else if(count>1){const into=i>0?i-1:0;
+    acts.append($("button",{class:"ib",tabindex:"-1",...dis,title:i>0?"Merge into "+S.sections[i-1].name+", the section before":"Merge "+S.sections[1].name+" into this one","aria-label":"Merge "+x.name,
+     onclick:()=>{const keep=S.sections[into].name,gone=S.sections[into+1].name;if(confirm("Merge "+keep+" and "+gone+" into one section called "+keep+"?\n\nArrangements that name "+gone+" will use "+keep+" instead.")){refSel=into;secSave({op:"merge",i:into})}}},i>0?"⤒":"⤓"))}}
+  else acts.append($("span",{class:"lbl",text:E?"new":"split"}));
+  cells.push(acts);
+  return $("div",{class:"sheetrow"+(!r.draft&&i===refSel?" sel":"")+(r.draft?" draft":""),style:`grid-template-columns:${cols}`},...cells)};
+ const head=$("div",{class:"sheetrow sheethead",style:`grid-template-columns:${cols}`},$("span",{text:"#"}),$("span"),$("span",{text:"SECTION"}),$("span",{text:"BARS"}),
+  ...(E?[$("span",{text:"LAST BAR"}),$("span",{text:"CLICK"})]:[]),$("span",{text:"STARTS"}),$("span"));
+ const foot=$("div",{class:"sheetfoot"},
+  $("button",{"aria-expanded":sheetAll?"true":"false",onclick:()=>{sheetAll=!sheetAll;try{localStorage.setItem("tb.sheetall",sheetAll?"1":"0")}catch(e){}draw()}},sheetAll?"▴ Show only the selected section":"▾ Show all "+count+" sections"),
+  E?$("button",{...dis,onclick:()=>{sheetDraft={at:count,bars:E.sections[count-1].bars};sheetGo("d:name");draw()}},"+ Add section"):"",
+  !E&&S.sections_edited?$("button",{...dis,onclick:secReset,title:"Go back to the sections Bridgework found in the set"},"Reset to detected"):"",
+  $("span",{class:"lbl sheetkeys"},$("kbd",{text:"⌥ Return"}),E?" adds a section under this one · ":" splits this section · ",$("kbd",{text:"Return"})," next · ",$("kbd",{text:"Tab"})," name → bars"+(E?" → last bar":"")+" · ",$("kbd",{text:"↑ ↓"})," previous / next"+(E?" · ":""),E?$("kbd",{text:"⌫"}):"",E?" in an empty name deletes it":""));
+ return $("div",{class:"sheet"},head,...shown.map(row),foot)}
 function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator||4,first=S.sections[0];
  if(refSel!=null&&!madeBusy&&refSel>=(E?E.sections.length:S.sections.length))refSel=null;        // (while saving, the new section isn't in S yet)
  const card=$("div",{class:"card secscard"},$("div",{class:"cardhead"},$("h3",{text:"Sections"}),
   $("span",{class:"lbl",text:E?"Build the song's sections in order. ▶ plays one with the Guide and Click"+(refChoice().file?" and your reference":""):"From "+(S.origin&&S.origin[0]==="Ableton song"?"the Ableton sets":"the MultiTracks download")+". ▶ plays a section with the Guide and Click"+(refChoice().file?" and your reference":"")}),$("span",{style:"flex:1"}),
-  ...(E?(()=>{const nm=$("input",{class:"txt",style:"width:150px",list:"secnames",value:refSecAdd.name,placeholder:"Name, e.g. Chorus","aria-label":"New section name",...dis,oninput:e=>{refSecAdd.name=e.target.value}});
-   const bs=$("input",{class:"txt mbars",style:"width:60px",type:"number",min:"1",max:"128",value:String(refSecAdd.bars),"aria-label":"Bars in the new section",...dis,oninput:e=>{refSecAdd.bars=+e.target.value}});
-   const go=()=>{const nme=(refSecAdd.name||"").trim(),b=Math.round(refSecAdd.bars);if(!nme){nm.focus();return}if(!(b>=1&&b<=128)){bs.focus();return}
-    const at=refSel!=null?refSel+1:E.sections.length;refSecAdd={name:"",bars:b};refSel=at;madeApply(F=>{F.sections.splice(at,0,{name:nme,bars:b})})};
-   [nm,bs].forEach(i=>i.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();go()}});
-   return [$("datalist",{id:"secnames"},...SEC_NAMES.map(v=>$("option",{value:v}))),nm,bs,$("span",{class:"lbl",text:"bars"}),$("button",{class:"primary",title:"Add a section"+(refSel!=null?" after the selected one":" at the end"),...dis,onclick:go},"+ Add section")]})():[])));
+  $("datalist",{id:"secnames"},...SEC_NAMES.map(v=>$("option",{value:v})))));
  const strip=$("div",{class:"secstrip2"}),tot=(S.sections.length?S.sections[S.sections.length-1].end:S.length)||1;
  // blocks are placed by percentage, not flex: flex gives short ones a minimum width and shoves the rest out from under the playhead
  const at=(a,b)=>`position:absolute;top:0;bottom:0;overflow:hidden;left:${100*a/tot}%;width:${100*(b-a)/tot}%`;
@@ -3316,7 +3391,7 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
   const label=ms?ms.bars+" bars"+(ms.beats?" · ends "+ms.beats+"/"+(E.denominator||4):"")+(clickOn(ms)?"":" · no click")+(ms.linked===false?" · own":""):x.bars+" bars";
   const canDrag=E?!!ms:(i<S.sections.length-1&&!secBusy);
   const blk=$("div",{class:"rsec"+(ms?" movable":"")+(refSel===i?" sel":"")+(refZoom==="sec"&&refSecView===i?" viewing":""),"data-i":String(i),style:at(x.start,x.end)+`;background:${secColor(x.name)}`,title:x.name+" · "+label+" · click to look at it below and edit it"+(ms?" · drag it to move it":"")+(canDrag?" · drag its right edge to change its length":""),
-   onclick:()=>{if(secMoved){secMoved=false;return}if(!madeBusy&&!secBusy)refSel=E&&refSel===i?null:i;refZoom="sec";refSecView=i;draw()},
+   onclick:()=>{if(secMoved){secMoved=false;return}if(!madeBusy&&!secBusy){refSel=i;sheetDraft=null}refZoom="sec";refSecView=i;draw()},
    ...(ms&&!madeBusy?{onpointerdown:e=>secMove(e,i,blk)}:{})},
    $("span",{text:x.name}),$("small",{class:"rlen",text:label}),
    $("button",{class:"secplay"+(on&&soloPlay?" on":"")+(on&&soloLoad?" loading":""),"data-i":String(i),title:on&&soloLoad?"Loading… click to cancel":on&&soloPlay?"Stop":"Hear this section",
@@ -3325,31 +3400,8 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
   strip.append(blk)});
  strip.append($("div",{class:"playhead","data-t0":"0","data-t1":String((S.sections.length?S.sections[S.sections.length-1].end:S.length)*60/S.bpm)}));
  card.append($("div",{class:"secwrap"},strip));
- if(!E&&refSel!=null&&S.sections[refSel])card.append(detectedEdit(refSel));
- if(!E&&S.sections_edited&&refSel==null)card.append($("div",{class:"arrtools secedit"},$("span",{class:"lbl",text:"This song's sections have been corrected here."}),
-  $("span",{class:"arrright"},$("button",{onclick:secReset,title:"Go back to the sections Bridgework found in the set"},"Reset to detected"))));
- if(E&&refSel!=null&&E.sections[refSel]){const i=refSel,x=E.sections[i];       // (a section just added isn't in S until the save returns)
-  const num=$("input",{class:"txt mbars",style:"width:64px",type:"number",min:"1",max:"128",value:String(x.bars),"aria-label":"Bars in "+x.name,...dis,
-   onchange:e=>{const v=Math.round(+e.target.value);if(v>=1&&v<=128)madeEdit(i,s=>{s.bars=v});else e.target.value=x.bars}});
-  const step=d=>$("button",{title:d>0?"One bar longer":"One bar shorter",...dis,...(x.bars+d>=1&&x.bars+d<=128?{}:{disabled:""}),onclick:()=>madeEdit(i,s=>{s.bars=x.bars+d})},d>0?"+ bar":"− bar");
-  const nm=E.numerator||4,dn=E.denominator||4,last=$("select",{class:"occ","aria-label":"Last bar of "+x.name,title:"An odd last bar: a 5/4 bar ending a 4/4 section, or a 2/4 push. The click counts it and Live's grid follows.",...dis,
-    onchange:e=>{const v=+e.target.value;madeEdit(i,s=>{if(v===nm)delete s.beats;else s.beats=v})}},
-   ...Array.from({length:15},(_,j)=>j+1).map(k=>$("option",{value:String(k),...((x.beats||nm)===k?{selected:""}:{}),text:k+"/"+dn+(k===nm?" (normal)":"")})));
-  const click=$("input",{type:"checkbox",...(clickOn(x)?{checked:""}:{}),...dis,onchange:e=>{const v=e.target.checked;madeEdit(i,s=>{s.click=v})}});
-  const others=sameName(E,i),ps=peersOf(E,i).length-1;
-  const link=x.linked===false?$("span",{class:"lbl row nowrap"},"On its own ",others?$("button",{title:"Change with the other "+x.name+" sections again (it takes their length and settings)",...dis,onclick:()=>linkSec(i)},"Link again"):""):
-   others?$("span",{class:"lbl row nowrap",title:"Changes here apply to every linked "+x.name},"🔗 Linked with "+ps+" other"+(ps===1?"":"s")+" ",$("button",{title:"Edit this one on its own",...dis,onclick:()=>unlinkSec(i)},"Unlink")):"";
-  card.append($("div",{class:"arrtools secedit"},$("b",{text:x.name}),
-   $("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:150px",list:"secnames",value:x.name,...dis,"aria-label":"Section name",onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=x.name;return}madeEdit(i,s=>{s.name=v})}})),
-   $("label",{class:"lbl"},"Bars ",step(-1),num,step(1)),
-   $("label",{class:"lbl"},"Last bar ",last),
-   $("label",{class:"lbl row nowrap"},click," Click"),
-   link,
-   $("button",{title:"Move earlier",...dis,...(i?{}:{disabled:""}),onclick:()=>{refSel=i-1;madeApply(F=>{F.sections.splice(i-1,0,F.sections.splice(i,1)[0])})}},"←"),
-   $("button",{title:"Move later",...dis,...(i<E.sections.length-1?{}:{disabled:""}),onclick:()=>{refSel=i+1;madeApply(F=>{F.sections.splice(i+1,0,F.sections.splice(i,1)[0])})}},"→"),
-   $("button",{title:"Copy it in after itself",...dis,onclick:()=>{refSel=i+1;madeApply(F=>{F.sections.splice(i+1,0,secCopy(F.sections[i]))})}},"Copy"),
-   $("span",{class:"arrright"},$("button",{class:"del",...dis,...(E.sections.length>1?{}:{disabled:""}),onclick:()=>{refSel=null;madeDel(i)}},"Delete"))))}
- else if(E)card.append($("div",{class:"lbl",style:"padding:0 14px 12px",text:madeMsg||"Click a section to change its name or length. Drag it to move it."}));
+ card.append(secSheet());
+ if(E&&madeMsg)card.append($("div",{class:"lbl",style:"padding:0 14px 12px",text:madeMsg}));
  return card}
 // custom .als arrangements and Live projects play their own reference track, never the song's main one.
 // Found by name (a muted Song, MP3 or Reference track); when it isn't, pick one of the set's own tracks.
@@ -3533,13 +3585,13 @@ async function buildSong(){if(!hasTiming())return;if(soloPlay){stopSolo();solo=n
   lastBuild=r.ok?{msg:j.message,log:j.log,ok:true}:{msg:j.error,ok:false}}catch(e){lastBuild={msg:"Build failed: "+e.message,ok:false}}
  S=await (await fetch("api/song")).json();drawStems()}
 function drawStems(){if(tab!=="stems"&&tab!=="song"){draw();return}      // the reference's own redraws, called from the Tracks tab
- const m=document.getElementById("main");const y=m.scrollTop;m.innerHTML="";header(m);
+ const m=document.getElementById("main");const y=m.scrollTop,keep=tab==="song"?sheetKeep():null;m.innerHTML="";header(m);
  const chip=(k,v,warn)=>$("div",{class:"chipinfo"+(warn?" warn":"")},$("span",{text:k}),$("b",{text:v}));
  m.append($("div",{class:"chips"},S.template?"":chip("Template","missing — can't build",true),$("span",{style:"flex:1"}),buildLine()));
  if(tab==="stems"&&!hasTiming())m.append($("div",{class:"notice needtiming"},$("span",{text:S.text?"Building the whole song needs the lyric timing. Tap it on the Lyrics tab, then come back here to build.":"Building the whole song needs lyrics with timing. Import the lyrics and tap their timing on the Lyrics tab, then come back here to build."}),
   $("button",{class:"primary",onclick:()=>{stopSolo();solo=null;tab="lyrics";draw()}},"Go to Lyrics →")));
  if(S.made&&tab==="stems")m.append($("div",{class:"notice"},$("span",{text:"A Bridgework song: its sections, key and tempo are set on the Song tab."}),$("button",{onclick:()=>{stopSolo();solo=null;tab="song";draw()}},"Go to Song →")));
- if(tab==="song"){m.append(sourceCard(),detailsCard(),refSectionsCard(),guideCard());if((S.set_refs||[]).length)m.append(setRefsCard());m.scrollTop=y;stemTick();return}      // its own tab
+ if(tab==="song"){m.append(sourceCard(),detailsCard(),refSectionsCard(),guideCard());if((S.set_refs||[]).length)m.append(setRefsCard());m.scrollTop=y;sheetRestore(keep);stemTick();return}      // its own tab
  // sections timeline + routing
  const L=S.length||1;const tl=$("div",{class:"timeline"});
  S.sections.forEach(s=>tl.append($("div",{class:"tsecb",style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;background:${secColor(s.name)}`,title:`${s.name} · bar ${s.bar}`},s.name)));
@@ -3921,7 +3973,8 @@ async function madeSave(){const seq=madeSeq;
   arrLayoutKey="";arrLayout=null;madeMsg=j.notes&&j.notes.length?j.notes.join(" "):"Saved. Click and Guide made.";tellApp()}
  catch(e){madeMsg="Couldn't save: "+e.message}
  if(seq===madeSeq)draw()}
-// Linked sections: those with the same name change together (length, last bar, click, name; never fades,
+// Linked sections: those with the same name change together (length, last bar, click; never a rename, which is
+// how one becomes its own section, nor fades,
 // which are an arrangement's: they belong to the one part they're set on),
 // unless one is set to go on its own ("linked": false).
 const secKey=x=>String((x&&x.name)||"").trim().toLowerCase();
