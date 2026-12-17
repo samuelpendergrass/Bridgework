@@ -57,7 +57,10 @@ def clean(raw: dict) -> dict:
     quarters, dotted quarters or halves), whatever the meter.
     A section may also have "beats": its last bar's beats (in the meter's note) when that bar is odd (a 5/4 bar ending a 4/4 Chorus,
     a 2/4 push), "click": false where the click is silent (an Ending, by default), "linked": false when it's
-    edited on its own instead of with the sections of the same name."""
+    edited on its own instead of with the sections of the same name.
+    Every section has an "id" that stays with it when it's moved, so what points at a section by its place in the
+    song (lyrics, timing, an arrangement's part chosen by hand, a take) can follow it (`section_moves`). A section
+    without one (new, or from an older made.json) gets the next free "s<n>", in order."""
     raw = raw if isinstance(raw, dict) else {}
     title = re.sub(r"\s+", " ", str(raw.get("title") or "")).strip()[:80]
     if not title:
@@ -95,7 +98,23 @@ def clean(raw: dict) -> dict:
                 sec["click"] = click               # only when it isn't the default (off in an Ending, else on)
             if (s or {}).get("linked") is False:
                 sec["linked"] = False
+            sid = (s or {}).get("id")
+            if isinstance(sid, str) and re.fullmatch(r"[a-z0-9]{1,12}", sid):
+                sec["id"] = sid
             secs.append(sec)
+    used = set()
+    for sec in secs:
+        if sec.get("id") in used:
+            del sec["id"]                          # a copy keeps its section's id: it gets its own
+        elif "id" in sec:
+            used.add(sec["id"])
+    k = 1
+    for sec in secs:
+        if "id" not in sec:
+            while f"s{k}" in used:
+                k += 1
+            sec["id"] = f"s{k}"
+            used.add(sec["id"])
     if not secs:
         raise ValueError("Add at least one section.")
     meter, den = parse_meter(raw.get("meter") or f"{raw.get('numerator') or 4}/{raw.get('denominator') or 4}")
@@ -140,6 +159,22 @@ def default_click_unit(num: int, den: int) -> str:
     if den == 4:
         return "quarter"
     return "dotted" if num % 3 == 0 else "eighth"
+
+
+def section_moves(old: dict, new: dict) -> Optional[Dict[int, int]]:
+    """How the song's sections moved between two versions of made.json, as {old index: new index} in the song's
+    own section list (the count-in counts, as in si.source_sections). Sections that were deleted aren't in it.
+    None when nothing points anywhere else (only lengths, names or the like changed)."""
+    if not old or not new:
+        return None
+    off_old, off_new = (1 if old.get("count_in") else 0), (1 if new.get("count_in") else 0)
+    where = {s["id"]: j for j, s in enumerate(new["sections"])}
+    moves = {i + off_old: where[s["id"]] + off_new for i, s in enumerate(old["sections"]) if s["id"] in where}
+    if off_old and off_new:
+        moves[0] = 0
+    if len(moves) == len(old["sections"]) + off_old and all(a == b for a, b in moves.items()):
+        return None
+    return moves
 
 
 def click_by_default(name: str) -> bool:

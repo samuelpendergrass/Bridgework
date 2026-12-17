@@ -331,6 +331,79 @@ def fix_section_references(song_folder: Path, res: dict) -> list:
     return broken
 
 
+def follow_made_moves(song_folder: Path, moves: dict, before: si.Song) -> list:
+    """A song without tracks had sections moved, deleted or added ({old index: new index}, made.section_moves):
+    what points at a section by its place in the song follows it. Lyrics and their timing per section, an
+    arrangement's part chosen by hand, recorded takes, and the lining up of a file track by sections (its map
+    pieces move with their section). A deleted section's lyrics and pieces go; a new one's lyrics are matched by
+    its name. Returns the arrangements that need a look (fix_section_references)."""
+    song_folder = Path(song_folder)
+    after = si.read_multitracks(song_folder)
+    # arrangements' parts chosen by hand: a deleted section's goes back to being found by name; words taken from
+    # another section (`lyrics`, -1 for none) follow that section
+    cur = si.load_settings(song_folder)
+    gone = False
+    for a in cur.get("arrangements") or []:
+        for w in a.get("sequence") or []:
+            if not isinstance(w, dict):
+                continue
+            if isinstance(w.get("audio"), int) and w["audio"] not in moves:
+                del w["audio"]
+                gone = True
+            ly = w.get("lyrics")
+            if isinstance(ly, int) and not isinstance(ly, bool) and ly >= 0 and moves.get(ly) != ly:
+                if ly in moves:
+                    w["lyrics"] = moves[ly]
+                else:
+                    del w["lyrics"]
+                gone = True
+    if gone:
+        si.save_settings(song_folder, cur)
+    broken = fix_section_references(song_folder, {"map": moves, "renamed": {}, "split": None})
+    # lyrics: the words and timing for each section by its place in the song
+    text = lt.load(after)
+    if text is not None:
+        new_n = len(si.source_sections(after))
+        remap = lambda d: {str(moves[int(k)]): v for k, v in (d or {}).items()
+                           if str(k).isdigit() and int(k) in moves and moves[int(k)] < new_n}
+        mapping = remap(text.mapping)
+        fresh = lt.auto_map(after, text.blocks)              # a section that's new: its words by its name
+        for k, v in fresh.items():
+            if int(k) not in moves.values():
+                mapping[k] = v
+        text.mapping = mapping
+        for key in ("slides", "blank", "alt_at"):
+            if isinstance(text.timing.get(key), dict):
+                text.timing[key] = remap(text.timing[key])
+        lt.save(after, text)
+    # file tracks lined up by sections: each piece moves with the section it's in
+    old_secs, new_secs = si.source_sections(before), si.source_sections(after)
+    data = ct.load(song_folder)
+    moved = False
+    for tr in data["tracks"]:
+        m = si.clean_ref_map(tr.get("map")) if tr.get("file") else []
+        if not m:
+            continue
+        out = []
+        for b0, b1, s0, s1 in m:
+            k = next((i for i, (_, a, b) in enumerate(old_secs) if a - 1e-6 <= b0 and b1 <= b + 1e-6), None)
+            if k is None:
+                out.append((b0, b1, s0, s1))            # across sections: left where it is
+            elif k in moves and moves[k] < len(new_secs):
+                d = new_secs[moves[k]][1] - old_secs[k][1]
+                out.append((b0 + d, b1 + d, s0, s1))
+        out.sort(key=lambda r: r[0])
+        new = [list(r) for r in si.clean_ref_map(out)]
+        if new != [list(r) for r in m]:
+            tr["map"], moved = new, True
+            if not new:
+                tr.pop("map", None)
+                tr.pop("map_auto", None)
+    if moved:
+        ct.save(song_folder, data)
+    return broken
+
+
 def use_set_mp3(song_folder: Path) -> str:
     """The set's "MP3" track is the song's reference: copy its recording into Bridgework/Reference, make it
     the reference (alignment starts at the song's start) and convert an MP3 or M4A to WAV."""
@@ -707,9 +780,9 @@ WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/t
           "/api/reference/upload": ["settings", "custom"], "/api/reference/delete": ["settings", "custom"], "/api/reference/convert": ["settings", "custom"], "/api/reference/from-set": ["settings", "custom"], "/api/key": ["settings"], "/api/tracks/add": ["custom"], "/api/tracks/use": ["custom"],
           "/api/tracks/role": ["custom"], "/api/tracks/delete": ["custom"], "/api/set-reference": ["settings"], "/api/sections": ["settings"], "/api/guide-count": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
-          "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": [], "/api/rehearsal/save": [], "/api/stems/save": []}
+          "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": ["settings", "lyrics", "custom"], "/api/rehearsal/save": [], "/api/stems/save": []}
 # requests whose answer is the whole song again (the page replaces what it had)
-RELOADS = {"/api/tracks/add", "/api/import/pro", "/api/import/text", "/api/import/link", "/api/pc/import", "/api/reference/upload",
+RELOADS = {"/api/made", "/api/tracks/add", "/api/import/pro", "/api/import/text", "/api/import/link", "/api/pc/import", "/api/reference/upload",
            "/api/reference/delete"}
 
 
@@ -1065,7 +1138,12 @@ def make_handler(song_folder: Path):
                     from . import made
                     if not made.is_made(song_folder):
                         raise ValueError("This song has its MultiTracks download; its sections come from there.")
+                    old, before = made.load(song_folder), song()
                     notes = made.update(song_folder, config_for(song_folder), body.get("song") or {})
+                    moves = made.section_moves(old, made.load(song_folder))
+                    broken = follow_made_moves(song_folder, moves, before) if moves else []
+                    if broken:
+                        notes.append("These arrangements need a look after that change: " + ", ".join(broken) + ".")
                     return self._send(200, {"notes": notes, "song": song_payload(song())})
                 if path == "/api/settings":
                     cur = si.load_settings(song_folder)
@@ -1434,7 +1512,7 @@ button.solo{width:40px;height:32px;padding:0}button.solo.on,button.solo-ref.on{b
 .mapstate{font-size:12px;color:var(--dim)}.mapstate.warn{color:#e6c98a}.maprow button.mini{padding:2px 7px;font-size:12px}.notice.warn{border-color:#8a6d3b}
 .refbody{display:flex;flex-wrap:wrap;gap:18px;padding:12px 14px}.refleft{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:10px}
 .refright{flex:0 0 330px;display:grid;grid-template-columns:90px 1fr;gap:8px 10px;align-items:center;align-content:start}
-.rsec.viewing{box-shadow:inset 0 0 0 2px #fff}.secwrap{padding:12px 14px 4px}.rsedge{position:absolute;top:0;bottom:0;right:0;width:9px;cursor:ew-resize;z-index:3}.rsedge::after{content:"";position:absolute;top:22%;bottom:22%;left:4px;width:2px;border-radius:2px;background:rgba(255,255,255,.55);opacity:0}.rsec:hover .rsedge::after,.rsec.dragging .rsedge::after{opacity:1}.rsec.dragging{box-shadow:inset 0 0 0 2px #fff}.secstrip2{position:relative;display:flex;height:70px;border-radius:8px;overflow:hidden;background:#1f2228}.rsec{position:relative;min-width:0;box-sizing:border-box;padding:8px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:pointer;user-select:none;border:2px solid transparent;border-right:1px solid rgba(0,0,0,.45);overflow:hidden;white-space:nowrap}.rsec.ci{background:#3a3f49;cursor:default}.rsec small{font-weight:400;opacity:.8}.rsec.sel{border-color:#fff}.rsec span{overflow:hidden;text-overflow:ellipsis;padding-right:22px}button.secplay{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:10px;line-height:1;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:0}button.secplay.on{background:var(--accent);color:#1b1b1b}button.secplay.loading{opacity:.65;cursor:progress}.secedit{margin:6px 14px 12px}.playbar{margin:0 0 4px}button.barstep{padding:3px 8px}.seclane{position:relative;overflow:hidden;cursor:pointer}.seclbl{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:9px 6px;font-size:11px;font-weight:600;color:#fff;border-right:1px solid rgba(0,0,0,.55);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}.seclbl small{opacity:.7;font-weight:400}.notice.stretch{margin-top:6px}.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
+.rsec.viewing{box-shadow:inset 0 0 0 2px #fff}.rsec.movable{cursor:grab}.rsec.moving{opacity:.55;cursor:grabbing}.rsins{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff;border-radius:2px;z-index:6;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.5)}.rsins.same{opacity:.35}.secwrap{padding:12px 14px 4px}.rsedge{position:absolute;top:0;bottom:0;right:0;width:9px;cursor:ew-resize;z-index:3}.rsedge::after{content:"";position:absolute;top:22%;bottom:22%;left:4px;width:2px;border-radius:2px;background:rgba(255,255,255,.55);opacity:0}.rsec:hover .rsedge::after,.rsec.dragging .rsedge::after{opacity:1}.rsec.dragging{box-shadow:inset 0 0 0 2px #fff}.secstrip2{position:relative;display:flex;height:70px;border-radius:8px;overflow:hidden;background:#1f2228}.rsec{position:relative;min-width:0;box-sizing:border-box;padding:8px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:pointer;user-select:none;border:2px solid transparent;border-right:1px solid rgba(0,0,0,.45);overflow:hidden;white-space:nowrap}.rsec.ci{background:#3a3f49;cursor:default}.rsec small{font-weight:400;opacity:.8}.rsec.sel{border-color:#fff}.rsec span{overflow:hidden;text-overflow:ellipsis;padding-right:22px}button.secplay{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:10px;line-height:1;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:0}button.secplay.on{background:var(--accent);color:#1b1b1b}button.secplay.loading{opacity:.65;cursor:progress}.secedit{margin:6px 14px 12px}.playbar{margin:0 0 4px}button.barstep{padding:3px 8px}.seclane{position:relative;overflow:hidden;cursor:pointer}.seclbl{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:9px 6px;font-size:11px;font-weight:600;color:#fff;border-right:1px solid rgba(0,0,0,.55);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}.seclbl small{opacity:.7;font-weight:400}.notice.stretch{margin-top:6px}.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
 .refcard.drop{border-color:var(--accent);background:#23211c}button.addref{border-style:dashed}
 input.txt{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 7px;font:inherit;font-size:13px;width:100%}
 .refleft button.del{color:var(--dim)}.refleft button.del:hover{color:#e07a6a;border-color:#e07a6a}button:disabled{opacity:.45;cursor:default}.row.nowrap{flex-wrap:nowrap;white-space:nowrap}.seg.small button{padding:3px 9px;font-size:12px}.refleft select.aux{width:auto;max-width:420px}.rrow.refrow{background:#1f1d19}
@@ -3127,6 +3205,21 @@ function guideCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator|
    col("Guide",S.sections_edited?$("label",{class:"lbl",title:fullTip},$("input",{type:"checkbox",...(S.settings.guide_full_count?{checked:""}:{}),...(secBusy?{disabled:""}:{}),onchange:e=>secSave({op:"guide-count",on:e.target.checked})})," Full count into each section (Chorus, 2, 3, 4)"):"",
     $("span",{class:"dnote",text:S.sections_edited?"Your corrected sections have their own Guide, cut at the new downbeats.":
      "The download's Guide calls each section. Where it can't call a part, cues from Config/Guide fill in; changing the sections makes Bridgework cut its own."}))))}
+// A song without tracks: drag a section along the strip to move it. A line shows where it will go; dropping it
+// there moves it (only it: sections linked to it stay where they are). Lyrics, timing and parts chosen by hand
+// follow it (the save, made.section_moves). A click without a drag still selects it.
+let secMoved=false;
+function secMove(e,i,blk){if(e.button||e.target.closest("button,.rsedge"))return;const strip=blk.parentNode,x0=e.clientX;let go=false,g=i;
+ const tot=(S.sections.length?S.sections[S.sections.length-1].end:S.length)||1,R=()=>strip.getBoundingClientRect();
+ const gaps=[...S.sections.map(s=>s.start),S.sections.length?S.sections[S.sections.length-1].end:tot];
+ const line=$("div",{class:"rsins"});
+ const mv=ev=>{if(!go){if(Math.abs(ev.clientX-x0)<6)return;go=true;blk.classList.add("moving");strip.append(line);try{blk.setPointerCapture(e.pointerId)}catch(_){}}
+  const r=R(),at=(ev.clientX-r.left)/r.width*tot;g=gaps.reduce((b,v,k)=>Math.abs(v-at)<Math.abs(gaps[b]-at)?k:b,0);
+  line.style.left=100*gaps[g]/tot+"%";line.style.marginLeft=g===0?"0":g===gaps.length-1?"-4px":"";line.classList.toggle("same",g===i||g===i+1)};
+ const up=()=>{window.removeEventListener("pointermove",mv);window.removeEventListener("pointerup",up);window.removeEventListener("pointercancel",up);
+  line.remove();blk.classList.remove("moving");if(!go)return;secMoved=true;setTimeout(()=>{secMoved=false},0);
+  if(g===i||g===i+1)return;const to=g>i?g-1:g;refSel=to;refSecView=to;madeApply(F=>{F.sections.splice(to,0,F.sections.splice(i,1)[0])})};
+ window.addEventListener("pointermove",mv);window.addEventListener("pointerup",up);window.addEventListener("pointercancel",up)}
 // Drag a section's right edge in whole bars. A song without tracks: the section (and the ones linked to it) gets
 // longer or shorter. A download: the next section starts earlier or later (its audio can't change length).
 function secDrag(e,i,blk){e.preventDefault();e.stopPropagation();const strip=blk.parentNode,E=S.made,n=S.numerator||4;
@@ -3160,10 +3253,11 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
  const at=(a,b)=>`position:absolute;top:0;bottom:0;overflow:hidden;left:${100*a/tot}%;width:${100*(b-a)/tot}%`;
  if(first&&first.start>0)strip.append($("div",{class:"rsec ci",style:at(0,first.start),title:"The count-in"},$("span",{text:"Count In"}),$("small",{text:first.start/n+" bar"+(first.start/n===1?"":"s")})));
  S.sections.forEach((x,i)=>{const on=solo==="ref"&&soloSec===i,ms=E&&E.sections[i];
-  const label=ms?ms.bars+" bars"+(ms.beats?" · ends "+ms.beats+"/4":"")+(clickOn(ms)?"":" · no click")+(ms.linked===false?" · own":""):x.bars+" bars";
+  const label=ms?ms.bars+" bars"+(ms.beats?" · ends "+ms.beats+"/"+(E.denominator||4):"")+(clickOn(ms)?"":" · no click")+(ms.linked===false?" · own":""):x.bars+" bars";
   const canDrag=E?!!ms:(i<S.sections.length-1&&!secBusy);
-  const blk=$("div",{class:"rsec"+(refSel===i?" sel":"")+(refZoom==="sec"&&refSecView===i?" viewing":""),"data-i":String(i),style:at(x.start,x.end)+`;background:${secColor(x.name)}`,title:x.name+" · "+label+" · click to look at it below and edit it"+(canDrag?" · drag its right edge to change its length":""),
-   onclick:()=>{if(!madeBusy&&!secBusy)refSel=E&&refSel===i?null:i;refZoom="sec";refSecView=i;draw()}},
+  const blk=$("div",{class:"rsec"+(ms?" movable":"")+(refSel===i?" sel":"")+(refZoom==="sec"&&refSecView===i?" viewing":""),"data-i":String(i),style:at(x.start,x.end)+`;background:${secColor(x.name)}`,title:x.name+" · "+label+" · click to look at it below and edit it"+(ms?" · drag it to move it":"")+(canDrag?" · drag its right edge to change its length":""),
+   onclick:()=>{if(secMoved){secMoved=false;return}if(!madeBusy&&!secBusy)refSel=E&&refSel===i?null:i;refZoom="sec";refSecView=i;draw()},
+   ...(ms&&!madeBusy?{onpointerdown:e=>secMove(e,i,blk)}:{})},
    $("span",{text:x.name}),$("small",{class:"rlen",text:label}),
    $("button",{class:"secplay"+(on&&soloPlay?" on":"")+(on&&soloLoad?" loading":""),"data-i":String(i),title:on&&soloLoad?"Loading… click to cancel":on&&soloPlay?"Stop":"Hear this section",
     onclick:e=>{e.stopPropagation();playSection(i)}},on&&soloLoad?"…":on&&soloPlay?"❚❚":"▶"));
@@ -3193,9 +3287,9 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
    link,
    $("button",{title:"Move earlier",...dis,...(i?{}:{disabled:""}),onclick:()=>{refSel=i-1;madeApply(F=>{F.sections.splice(i-1,0,F.sections.splice(i,1)[0])})}},"←"),
    $("button",{title:"Move later",...dis,...(i<E.sections.length-1?{}:{disabled:""}),onclick:()=>{refSel=i+1;madeApply(F=>{F.sections.splice(i+1,0,F.sections.splice(i,1)[0])})}},"→"),
-   $("button",{title:"Copy it in after itself",...dis,onclick:()=>{refSel=i+1;madeApply(F=>{F.sections.splice(i+1,0,{...F.sections[i]})})}},"Copy"),
+   $("button",{title:"Copy it in after itself",...dis,onclick:()=>{refSel=i+1;madeApply(F=>{F.sections.splice(i+1,0,secCopy(F.sections[i]))})}},"Copy"),
    $("span",{class:"arrright"},$("button",{class:"del",...dis,...(E.sections.length>1?{}:{disabled:""}),onclick:()=>{refSel=null;madeDel(i)}},"Delete"))))}
- else if(E)card.append($("div",{class:"lbl",style:"padding:0 14px 12px",text:madeMsg||"Click a section to change its name or length."}));
+ else if(E)card.append($("div",{class:"lbl",style:"padding:0 14px 12px",text:madeMsg||"Click a section to change its name or length. Drag it to move it."}));
  return card}
 // custom .als arrangements and Live projects play their own reference track, never the song's main one.
 // Found by name (a muted Song, MP3 or Reference track); when it isn't, pick one of the set's own tracks.
@@ -3785,6 +3879,7 @@ const clickOn=x=>("click" in x)?!!x.click:clickDefault(x.name);
 // drag a song's sections to reorder them (the selected ones, or the one being dragged)
 function madeMoveSel(at){const l=selList();if(!l.length)return;const to=at-l.filter(i=>i<at).length;
  madeApply(E=>{const items=l.map(i=>E.sections[i]);for(let k=l.length-1;k>=0;k--)E.sections.splice(l[k],1);E.sections.splice(to,0,...items)},l.map((_,k)=>to+k))}
+const secCopy=x=>{const c={...x};delete c.id;return c};      // a copy gets its own id (made.clean)
 function madeDel(i){if(S.made.sections.length<2)return;setSel([]);madeApply(E=>{E.sections.splice(i,1)},[])}
 // per-section fades of a song without tracks (they act on the reference and custom tracks, never the Click or Guide)
 function madeFades(x,idx,dis){return [["Fade in","fadein",[[1,"1 bar"],[2,"2 bars"],["all","Whole"],["pre","Pre-fade","Start a bar early with what was recorded before this section, fading in, so it's full on the downbeat"]],
@@ -3817,7 +3912,7 @@ function madeTools(l){const E=S.made,one=l.length===1?l[0]:null,x=one!=null?E.se
     ...madeFades(x,one,dis),
     $("button",{title:"Move earlier",...dis,...(one?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(one-1,0,F.sections.splice(one,1)[0])},[one-1])},"←"),
     $("button",{title:"Move later",...dis,...(one<E.sections.length-1?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(one+1,0,F.sections.splice(one,1)[0])},[one+1])},"→"),
-    $("button",{title:"Copy it in after itself",...dis,onclick:()=>madeApply(F=>{F.sections.splice(one+1,0,{...F.sections[one]})},[one+1])},"Copy"),
+    $("button",{title:"Copy it in after itself",...dis,onclick:()=>madeApply(F=>{F.sections.splice(one+1,0,secCopy(F.sections[one]))},[one+1])},"Copy"),
     $("span",{class:"arrright"},$("button",{class:"del",...dis,...(E.sections.length>1?{}:{disabled:""}),onclick:()=>madeDel(one)},"Delete")))]}
  return $("div",{},song,...(Array.isArray(tools)?tools:[tools]))}
 function updateSoloButtons(){document.querySelectorAll("button.solo").forEach(b=>{const me=b.dataset.f===solo,on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);b.textContent=ld?"…":on?"❚❚":"▶";b.title=ld?"Loading… click to cancel":on?"Stop":"Play"});
