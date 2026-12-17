@@ -67,3 +67,42 @@ def test_a_set_already_in_the_library_or_a_taken_name_is_refused(tmp_path):
         ai.add_song(lib, other / "(D) Center 66bpm.als", "Center")
     with pytest.raises(ValueError, match="isn't an Ableton"):
         ai.check(tmp_path / "song.mp3", lib)
+
+
+# ---- Arrangements › Add Ableton set ----
+
+def _song(tmp_path):
+    from test_setsong import _download
+    d = tmp_path / "Library" / "Center-Album-C-66.00bpm"
+    _download(d, 66)
+    return d
+
+
+def test_a_set_becomes_one_of_the_songs_arrangements(tmp_path):
+    from bridgework import song_import as si
+    song = _song(tmp_path)
+    proj = _project(tmp_path / "Elsewhere", "(C) Center 66bpm", labels=("Intro", "Chorus", "Bridge"))
+    c = ai.check_set(song, proj / "(C) Center 66bpm.als")
+    assert not c["problem"] and c["files"] == 3
+    r = ai.add_set(song, proj / "(C) Center 66bpm.als", "Down Bridge")
+    assert r == {"set": "Sets/(C) Center 66bpm Project/(C) Center 66bpm.als", "arrangement": "Down Bridge", "joined": False}
+    arr = next(a for a in si.load_settings(song)["arrangements"] if a["name"] == "Down Bridge")
+    assert arr["set"] == r["set"] and arr["locked"]
+    assert (song / r["set"]).is_file() and (song / "Sets/(C) Center 66bpm Project/Samples/Processed/Freeze/Bass.wav").is_file()
+    # the same layout in another key joins it
+    other = _project(tmp_path / "Elsewhere2", "(D) Center 66bpm", labels=("Intro", "Chorus", "Bridge"), key_pitch=2)
+    r2 = ai.add_set(song, other / "(D) Center 66bpm.als", "ignored")
+    assert r2["arrangement"] == "Down Bridge" and r2["joined"]
+    assert [a["name"] for a in si.load_settings(song)["arrangements"]].count("Down Bridge") == 1
+
+
+def test_a_set_already_in_the_song_or_without_sections_is_refused(tmp_path):
+    song = _song(tmp_path)
+    inside = _project(song / "Sets", "(C) Center 66bpm")
+    assert "already in this song" in ai.check_set(song, inside / "(C) Center 66bpm.als")["problem"]
+    _wav(tmp_path / "Loose Project" / "Bass.wav")
+    _set(tmp_path / "Loose Project" / "Loose.als", [_track("Bass", [_clip(0, 64, 0, file="Bass.wav")])], tempo=66)
+    with pytest.raises(ValueError, match="sections"):
+        ai.add_set(song, tmp_path / "Loose Project" / "Loose.als", "Loose")
+    assert not (song / "Sets" / "Loose Project").exists()             # nothing left behind
+    assert (tmp_path / "Loose Project" / "Loose.als").is_file()
