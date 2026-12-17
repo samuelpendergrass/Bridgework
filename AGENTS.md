@@ -1,8 +1,8 @@
 # AGENTS.md: notes for AI coding assistants
 
-Bridgework (formerly Tracks Builder, then StemBridge) builds Ableton Live playback sets for church services. It works from MultiTracks downloads, Planning Center plans and ProPresenter files. The sets carry AbleSet sections and lyrics, plus MIDI cues that drive ProPresenter. Sam (samuelpendergrass) owns it and makes every product decision.
+Bridgework (formerly Tracks Builder, then StemBridge) builds Ableton Live playback sets for church services. It works from MultiTracks downloads, Planning Center plans and ProPresenter files. The sets carry AbleSet sections and lyrics, plus MIDI cues that drive ProPresenter. The repo owner makes every product decision.
 
-Status and history aren't kept here, because they go stale. Ask Sam what's current. He keeps dated notes in his "Bridgework" claude.ai project (`claude/handoff-qwen.md` is the full handoff).
+Status and history aren't kept here, because they go stale. Ask the owner what's current.
 
 ## Running and testing
 - Python 3.10+, **standard library only**. Don't add dependencies; pytest is used for tests only.
@@ -11,8 +11,8 @@ Status and history aren't kept here, because they go stale. Ask Sam what's curre
 - The UI is vanilla JS in `bridgework/app_page.html` and in the `PAGE` string in `bridgework/editor.py`. Syntax-check extracted scripts with `node --check`. Check UI changes in a browser (Chrome + Playwright with a stand-in song).
 
 ## Workflow
-- Use one branch and one PR per piece of work. Sam sends small requests one after another: commit and push each to the open PR, check it, and reply briefly.
-- **Merge only when Sam explicitly says so, every time.**
+- Use one branch and one PR per piece of work. The owner sends small requests one after another: commit and push each to the open PR, check it, and reply briefly.
+- **Merge only when the owner explicitly says so, every time.**
   - Before merging, check that the PR's `head.sha` matches the branch tip, and pass `sha=` to the merge call.
   - Check `git push` output; pushes have failed silently.
   - Push to `https://github.com/samuelpendergrass/Bridgework`. The API path is `repos/samuelpendergrass/bridgework`.
@@ -39,7 +39,7 @@ Status and history aren't kept here, because they go stale. Ask Sam what's curre
     - **Song Name [Arrangement]**, and **[Complete Multitracks]** for the download as it comes.
     - Song sets are rebuilt in place, with no v1/v2 files.
     - A song lives in one folder. Other folders *borrow* it ("Borrowed from", "Return to", "Loaned to"). Never say "pin" or "share".
-12. Keep it simple; Sam prefers buttons and chips to drop-downs.
+12. Keep it simple; the owner prefers buttons and chips to drop-downs.
     - UI text is plain.
     - The nautical flavour (the `VOICE` table in `app_page.html`) is only for loading/status lines, next to the plain text.
     - Never paste lyrics or secrets into chat, docs or commits.

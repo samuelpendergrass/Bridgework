@@ -5,7 +5,7 @@ Every Library folder is one of:
 - **download**: a MultiTracks download (`MultiTrack.als` at the top), edited or not;
 - **own set**: a download whose `MultiTrack.als` is gone, read from one of our sets beside its
   `MultiTracks/` folder (a Live project folder, named "… Project" by Live, is a project instead);
-- **projects**: a song made of Live projects (one leader's hand-made sets, e.g. Landen's key copies):
+- **projects**: a song made of Live projects (one leader's hand-made sets, e.g. key copies):
   either a project folder itself ("So Will I (C) 64bpm Project") or a folder named for a song that holds
   project folders, directly or one folder down ("Center/(C) Center 66bpm Project", "Lead Me To The
   Cross/YA/(A) Lead Me To The Cross Project");

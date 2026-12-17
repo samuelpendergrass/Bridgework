@@ -361,7 +361,7 @@ def test_existing_lyrics_import_from_cue_track(tmp_path: Path):
     # a repeat tapped differently keeps its own timing
     text = ex.text_from_version(song, version(1.0), pres, "test")
     assert text.timing["slides"] == {"3": [-1.0, 6.0]}
-    # a lyric section never played in full keeps what was cued; the rest is listed to tap (Sam, Nov 29)
+    # a lyric section never played in full keeps what was cued; the rest is listed to tap
     bad = version(0)
     bad.cues = bad.cues[:3]
     text, left = ex.text_and_left(song, bad, pres, "test")
@@ -388,7 +388,7 @@ def test_set_arrangements_plan_and_names():
     from bridgework import set_arrangements as sa
     from pathlib import Path as P
     song = si.Song(P("x"), "Song (Live)", "C", 70, 4, [], [], length=0)
-    assert sa.arrangement_name(P("Multitrack with Lyrics MIDI (Landen edit).als"), song) == "Landen edit"
+    assert sa.arrangement_name(P("Multitrack with Lyrics MIDI (Leader edit).als"), song) == "Leader edit"
     assert sa.arrangement_name(P("Multitrack with Lyrics MIDI.als"), song) == "Finished set"
     # sections of a song: Verse 1 (8 beats), Verse 2 (8), Chorus (8), Tag (4), Ending (8)
     body = [(i + 1, (n, a, a + L)) for i, (n, a, L) in enumerate(
@@ -727,8 +727,8 @@ def test_section_length_decides_which_slides_are_exported():
 
 def test_two_line_follows_position_when_a_line_repeats():
     from bridgework import lyric_text as lt
-    one = ["All hail", "King Jesus", "All hail", "King Jesus", "Forever"]
-    b = lt.Block("BRIDGE", one, {"1 Line": one, "2 Line": ["All hail\nKing Jesus", "All hail\nKing Jesus", "Forever"]})
+    one = ["Line one", "Line two", "Line one", "Line two", "Last line"]
+    b = lt.Block("BRIDGE", one, {"1 Line": one, "2 Line": ["Line one\nLine two", "Line one\nLine two", "Last line"]})
     assert lt.two_line_offsets(b, [0, 4, 8, 12, 16]) == [0, 8, 16]
 
 
@@ -1374,7 +1374,7 @@ def test_tracks_folder_layout(tmp_path):
     (folder / "Sunday 2026-11-29.als").write_text("v1")
     kept = layout.snapshot(folder, [folder / "Sunday 2026-11-29.als", folder / "missing.proplaylist"])
     assert [f.name for f in kept.iterdir()] == ["Sunday 2026-11-29.als"] and kept.parent.name == "History"
-    layout.log(folder, "built it", who="Sam")
+    layout.log(folder, "built it", who="Alex")
     assert json.loads((folder / "history.jsonl").read_text())["what"] == "built it"
 
 
@@ -1460,14 +1460,14 @@ def test_saved_service_opens_without_planning_center(tmp_path, monkeypatch):
         "plan": {"id": "55", "service_type_id": "9", "service_type": "Sunday", "title": "Hope",
                  "dates": "Nov 21-22", "date": "2026-11-22"},
         "plan_items": refresh.to_snapshot(items), "songs": {"2": {"key": "F"}},
-        "saved_at": "2026-11-21T22:00:00", "saved_by": "Sam"}))
-    (d / "history.jsonl").write_text(json.dumps({"at": "2026-11-21T22:00:00", "who": "Sam", "what": "built it"}) + "\n")
+        "saved_at": "2026-11-21T22:00:00", "saved_by": "Alex"}))
+    (d / "history.jsonl").write_text(json.dumps({"at": "2026-11-21T22:00:00", "who": "Alex", "what": "built it"}) + "\n")
 
     def asked(*a, **k):
         raise AssertionError("Planning Center was asked")
     monkeypatch.setattr(pc, "Client", asked)
     (x,) = app.saved_services(root)
-    assert (x["plan_id"], x["service_type_id"], x["dates"], x["songs"], x["saved_by"]) == ("55", "9", "Nov 21–22", 2, "Sam")
+    assert (x["plan_id"], x["service_type_id"], x["dates"], x["songs"], x["saved_by"]) == ("55", "9", "Nov 21–22", 2, "Alex")
     assert [(s["title"], s["key"], s["in_library"]) for s in x["song_list"]] == [("Center", "G", True), ("Who Else", "F", False)]
     assert x["history"][0]["what"] == "built it" and x["built"] is None
     p = app.plan_payload(root, "9", "55")                          # opens from the Drive, no Planning Center
@@ -2187,7 +2187,7 @@ def test_a_presentation_with_an_unnamed_group_or_arrangement_is_read(tmp_path):
 
 
 def test_a_style_whose_group_has_no_name_builds_named_groups(tmp_path):
-    # The style files Sam saved have one unnamed group and no Blank group.
+    # The saved style files have one unnamed group and no Blank group.
     from bridgework import pro_build, lyric_text as lt
     from bridgework.propresenter import parse_presentation
 
@@ -2222,7 +2222,7 @@ def test_crossfades_are_built_the_way_live_does_them():
     r = si.stem_regions("Keys", ps, 4)
     assert (r[1].dst_start, r[1].dst_end, r[1].xout, r[1].xin) == (8, 40, 6, 0)
     assert (r[2].src_start, r[2].dst_start, r[2].fade_in, r[2].xin) == (40, 40, 0, 6)
-    # Chorus ringing on 1 bar (4 beats) to the right into the Verse: as Sam's piano in Blessed Assurance, the Chorus
+    # Chorus ringing on 1 bar (4 beats) to the right into the Verse: as a piano part in Blessed Assurance, the Chorus
     # runs 4 beats past the cut fading out, and the Verse's clip starts there, its partner, from 4 beats in
     ps, _ = arrange.place(song, [{"name": "Chorus", "bleed": 4}, "Verse 1"])
     r = si.stem_regions("Keys", ps, 4)
@@ -2233,7 +2233,7 @@ def test_crossfades_are_built_the_way_live_does_them():
     a, b = si._audio_clip(st, song, 1, r[1]), si._audio_clip(st, song, 2, r[2])
     assert '<FadeOutLength Value="4" />' in a and '<CrossfadeInState Value="0" />' in a
     assert '<CrossfadeInState Value="1" />' in b and '<FadeInLength Value="0" />' in b
-    # its start marker 4 beats in, beat 0 on the Verse's downbeat (source beat 8): as Live wrote Sam's piano
+    # its start marker 4 beats in, beat 0 on the Verse's downbeat (source beat 8): as Live wrote that piano part
     assert '<LoopStart Value="4" />' in b and '<LoopEnd Value="32" />' in b and '<HiddenLoopStart Value="-8" />' in b
     # both ways at once: the cut moves right, and the crossfade covers both
     both, _ = arrange.place(song, [{"name": "Chorus", "bleed": 4}, {"name": "Verse 1", "bleed": -2}])

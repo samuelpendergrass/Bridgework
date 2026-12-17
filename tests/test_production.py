@@ -761,7 +761,7 @@ def test_bumper_time_leaves_out_an_unplanned_call_to_worship_pad():
 
 
 def test_click_and_guide_keep_their_own_colours_when_tracks_match_the_group():
-    # Sam, Nov 25: "Match the group color" is for the song's own tracks; Click, Guide and Reference use theirs,
+    # "Match the group color" is for the song's own tracks; Click, Guide and Reference use theirs,
     # even in a song set, where Click and Guide sit inside the song's group
     c = dict(si.COLORS_DEFAULT, tracks="group", click=2, guide=3)
     st = lambda n: si.Stem(n, n + ".wav", color=9)
@@ -772,7 +772,7 @@ def test_click_and_guide_keep_their_own_colours_when_tracks_match_the_group():
 
 
 def test_clips_take_their_tracks_colour():
-    # Sam, Nov 25: every region came out green (the clip skeleton's colour 19), whatever the track's colour
+    # every region came out green (the clip skeleton's colour 19), whatever the track's colour
     from pathlib import Path
     song = si.Song(Path("x"), "S", "C", 70.0, 4, [], [si.Section("Verse", 0), si.Section("", 32)], length=40)
     st = si.Stem("Keys", "Keys.wav", 48000 * 60, 48000, 1000)
@@ -786,7 +786,7 @@ def test_clips_take_their_tracks_colour():
 
 
 def test_clips_can_differ_from_their_track():
-    # Sam, Nov 25: "Clips in a song", beside "Tracks in a song"
+    # "Clips in a song", beside "Tracks in a song"
     c = dict(si.COLORS_DEFAULT, tracks="group", clips="multitracks")
     st = lambda n: si.Stem(n, n + ".wav", color=9)
     assert si.track_color(c, st("Keys"), 23) == 23 and si.clip_color(c, st("Keys"), 23) == 9

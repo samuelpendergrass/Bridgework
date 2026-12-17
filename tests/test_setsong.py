@@ -9,7 +9,7 @@ from test_setaudio import _clip, _set, _track, _wav
 
 
 def _project(folder: Path, name: str, labels=("Intro", "Verse 1", "Chorus"), key_pitch=0, ref=True):
-    """A project like Landen's: one frozen clip per stem from bar 1, the Guide cut into sections."""
+    """A project like a leader's hand-made one: one frozen clip per stem from bar 1, the Guide cut into sections."""
     proj = folder / f"{name} Project"
     for f in ("Click.wav", "Guide.wav", "Bass.wav"):
         _wav(proj / "Samples" / "Processed" / "Freeze" / f)
@@ -104,7 +104,7 @@ def _download(d: Path, bpm: float = 67.5):
 
 
 def test_a_folder_of_two_recordings_is_two_songs(tmp_path):
-    """Son Of Suffering holding its Passion and Homecoming downloads: one song per recording (Sam, Nov 29)."""
+    """Son Of Suffering holding its Passion and Homecoming downloads: one song per recording."""
     from bridgework import app, scan
     lib = tmp_path / "Library"
     f = lib / "Young Adults" / "Son Of Suffering"

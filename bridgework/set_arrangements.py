@@ -3,7 +3,7 @@
 Before the app, each arrangement was its own Ableton set ("Multitrack with Lyrics MIDI
 (students).als"). The app keeps the arrangements itself, so those sets are read once: the order
 of their Guide clips (and how long each plays) becomes an arrangement of the song's sections.
-One rule for every set, whatever made it (Sam, Dec 8: "we can't plan for every situation"):
+One rule for every set, whatever made it (we can't plan for every situation):
 - read every clip of it (`setaudio.read`), nothing decided yet;
 - an **editable arrangement** only when the song's own sections, laid out as its Guide says, play exactly
   what its stems play (`differs` rebuilds it and compares, clip by clip);
@@ -102,7 +102,7 @@ def differs(song: si.Song, path: Path, placed: list) -> Optional[str]:
 
 
 def arrangement_name(path: Path, song: si.Song) -> str:
-    """"Multitrack with Lyrics MIDI (Landen edit).als" -> "Landen edit"."""
+    """"Multitrack with Lyrics MIDI (Leader edit).als" -> "Leader edit"."""
     stem = path.stem
     if path.name == si.MAIN_SET and si.main_set(path.parent) != si.MAIN_SET:
         return "Custom edit"              # MultiTrack.als edited in Live; the download is read from its backup

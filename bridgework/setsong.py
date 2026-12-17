@@ -1,4 +1,4 @@
-"""Songs made of Live projects: a folder of one leader's hand-made sets (Landen's way of working).
+"""Songs made of Live projects: a folder of one leader's hand-made sets.
 
 A folder like `Young Adults/Center/` holding `(C) Center 66bpm Project/(C) Center 66bpm.als`,
 `(D) Center 66bpm Project/…` and so on, with no MultiTracks download of its own, is a song. Each project

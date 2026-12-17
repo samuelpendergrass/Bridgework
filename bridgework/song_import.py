@@ -967,7 +967,7 @@ def apply_mix(body: str, stem_name: str, mix: Optional[dict]) -> str:
 
 # ---- colours (Settings > Service defaults > Colours) ----------------------------------------------
 
-# Sam's set, Nov 24: song groups cycle blue, green, light yellow, red; PRODUCTIONS 40, Pad Group 41, Drum Pad 4
+# The reference set: song groups cycle blue, green, light yellow, red; PRODUCTIONS 40, Pad Group 41, Drum Pad 4
 COLORS_DEFAULT = {"tracks": "multitracks", "clips": "multitracks", "songs": [23, 47, 31, 28], "productions": 40, "productions_tracks": "template",
                   "pads": 41, "drum_pad": 4, "click": 19, "guide": 19, "reference": 19}
 
@@ -1029,7 +1029,7 @@ def song_color(colors: dict, k: int) -> int:
 
 
 def track_color(colors: dict, stem: "Stem", group: int) -> Optional[int]:
-    """A song's track: Click and Guide always take their own colours (Sam: they aren't the song's tracks, even
+    """A song's track: Click and Guide always take their own colours (they aren't the song's tracks, even
     inside a song set's group); the rest keep the MultiTracks colour or take the group's."""
     colors = colors or COLORS_DEFAULT
     for word in ("click", "guide"):
