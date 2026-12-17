@@ -1291,7 +1291,7 @@ def make_handler(song_folder: Path):
                     return self._send(200, {"song": song_payload(song())})
                 if path == "/api/key":                  # the key corrected on the Song tab (not a song without tracks)
                     if made_mod.is_made(song_folder):
-                        raise ValueError("A song without tracks keeps its key with its sections.")
+                        raise ValueError("A Bridgework song keeps its key with its sections.")
                     key = si.clean_song_key(body.get("key"))
                     if not key:
                         raise ValueError("Pick a key, e.g. Bb or F#m.")
@@ -1711,7 +1711,7 @@ function namesAsk(){const N=S.set_names;if(!N)return;
  const keys=ks=>ks&&ks.length?$("span",{style:"flex:none;width:130px",title:(ks.length>1?"Keys: ":"Key: ")+ks.join(", ")},...ks.map(chip)):$("span",{style:"flex:none;width:130px"});
  const rows=[],inputs={};let baseIn=null;
  if(N.base){baseIn=$("input",{class:"txt",style:"flex:1",value:N.base.name||"","aria-label":"The song's own arrangement"});
-  rows.push($("div",{style:"display:flex;gap:10px;align-items:center"},$("span",{class:"lbl",style:"width:170px",title:"The layout most of the song's Live projects share",text:"The song itself"+(N.base.sets>1?" ("+N.base.sets+" sets)":"")}),baseIn,keys(N.base.keys)))}
+  rows.push($("div",{style:"display:flex;gap:10px;align-items:center"},$("span",{class:"lbl",style:"width:170px",title:"The layout most of the song's Ableton sets share",text:"The song itself"+(N.base.sets>1?" ("+N.base.sets+" sets)":"")}),baseIn,keys(N.base.keys)))}
  N.others.forEach(o=>{const i=$("input",{class:"txt",style:"flex:1",value:o.name,"aria-label":"Arrangement from "+o.set});inputs[o.set]=i;
   rows.push($("div",{style:"display:flex;gap:10px;align-items:center"},$("span",{class:"lbl",style:"width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap",title:"From "+o.set,text:"From “"+o.set.split("/").pop().replace(/\.als$/i,"")+"”"}),i,keys(o.keys)))});
  const close=()=>sc.remove();
@@ -3189,7 +3189,7 @@ function sourceCard(){const o=S.origin||["",""],E=S.made,stems=(S.stems||[]).fil
    $("span",{class:"lbl mono",text:facts.join(" · ")})))}
 function detailsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator||4;
  const bars=E?E.sections.reduce((t,x)=>t+x.bars,0):Math.round(S.length/n);       // as the chips on the other tabs count it
- const projects=S.origin&&S.origin[0]==="Live projects",from=projects?"the projects' audio":"the download";
+ const projects=S.origin&&S.origin[0]==="Ableton song",from=projects?"the Ableton sets' audio":"the download";
  const lock=()=>lockIcon("Read from "+from);
  const field=(label,ctl,note)=>$("div",{class:"dfield"},$("span",{class:"lbl",text:label}),ctl,$("span",{class:"dnote",text:note}));
  const ro=(v)=>$("div",{class:"dro"},$("span",{text:v}),$("span",{style:"flex:1"}),lock());
@@ -3209,7 +3209,7 @@ function detailsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerato
      F.numerator=k;F.denominator=d;F.click_unit=d===4?"quarter":k%3===0?"dotted":"eighth";      // a new meter starts from its usual count
      for(const s of F.sections)if(s.beats>15)delete s.beats})}}):ro(S.meter||n+"/4");
  return $("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Song details"}),
-   $("span",{class:"lbl",text:E?"A song without tracks: you set these, and its click and guide follow them":"Tempo and meter come from the audio, so they're locked here"})),
+   $("span",{class:"lbl",text:E?"A Bridgework song: you set these, and its click and guide follow them":"Tempo and meter come from the audio, so they're locked here"})),
   $("div",{class:"dgrid"},
    field("Key",keyBox,keyNote),
    field("Tempo",E?$("div",{class:"dro edit"},tempo,$("span",{class:"lbl",text:(E.denominator||4)===8?"BPM (eighths)":"BPM"})):tempo,E?((E.denominator||4)===8?"In eighth notes, as charts give it (Live counts quarters: "+Math.round(E.bpm/2*100)/100+"). ":"")+"The click and guide are made at this tempo. An arrangement can still have its own.":
@@ -3291,7 +3291,7 @@ function secDrag(e,i,blk){e.preventDefault();e.stopPropagation();const strip=blk
 function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator||4,first=S.sections[0];
  if(refSel!=null&&!madeBusy&&refSel>=(E?E.sections.length:S.sections.length))refSel=null;        // (while saving, the new section isn't in S yet)
  const card=$("div",{class:"card secscard"},$("div",{class:"cardhead"},$("h3",{text:"Sections"}),
-  $("span",{class:"lbl",text:E?"Build the song's sections in order. ▶ plays one with the Guide and Click"+(refChoice().file?" and your reference":""):"From "+(S.origin&&S.origin[0]==="Live projects"?"the Live projects":"the MultiTracks download")+". ▶ plays a section with the Guide and Click"+(refChoice().file?" and your reference":"")}),$("span",{style:"flex:1"}),
+  $("span",{class:"lbl",text:E?"Build the song's sections in order. ▶ plays one with the Guide and Click"+(refChoice().file?" and your reference":""):"From "+(S.origin&&S.origin[0]==="Ableton song"?"the Ableton sets":"the MultiTracks download")+". ▶ plays a section with the Guide and Click"+(refChoice().file?" and your reference":"")}),$("span",{style:"flex:1"}),
   ...(E?(()=>{const nm=$("input",{class:"txt",style:"width:150px",list:"secnames",value:refSecAdd.name,placeholder:"Name, e.g. Chorus","aria-label":"New section name",...dis,oninput:e=>{refSecAdd.name=e.target.value}});
    const bs=$("input",{class:"txt mbars",style:"width:60px",type:"number",min:"1",max:"128",value:String(refSecAdd.bars),"aria-label":"Bars in the new section",...dis,oninput:e=>{refSecAdd.bars=+e.target.value}});
    const go=()=>{const nme=(refSecAdd.name||"").trim(),b=Math.round(refSecAdd.bars);if(!nme){nm.focus();return}if(!(b>=1&&b<=128)){bs.focus();return}
@@ -3528,7 +3528,7 @@ function drawStems(){if(tab!=="stems"&&tab!=="song"){draw();return}      // the 
  m.append($("div",{class:"chips"},S.template?"":chip("Template","missing — can't build",true),$("span",{style:"flex:1"}),buildLine()));
  if(tab==="stems"&&!hasTiming())m.append($("div",{class:"notice needtiming"},$("span",{text:S.text?"Building the whole song needs the lyric timing. Tap it on the Lyrics tab, then come back here to build.":"Building the whole song needs lyrics with timing. Import the lyrics and tap their timing on the Lyrics tab, then come back here to build."}),
   $("button",{class:"primary",onclick:()=>{stopSolo();solo=null;tab="lyrics";draw()}},"Go to Lyrics →")));
- if(S.made&&tab==="stems")m.append($("div",{class:"notice"},$("span",{text:"A song without tracks: its sections, key and tempo are set on the Song tab."}),$("button",{onclick:()=>{stopSolo();solo=null;tab="song";draw()}},"Go to Song →")));
+ if(S.made&&tab==="stems")m.append($("div",{class:"notice"},$("span",{text:"A Bridgework song: its sections, key and tempo are set on the Song tab."}),$("button",{onclick:()=>{stopSolo();solo=null;tab="song";draw()}},"Go to Song →")));
  if(tab==="song"){m.append(sourceCard(),detailsCard(),refSectionsCard(),guideCard());if((S.set_refs||[]).length)m.append(setRefsCard());m.scrollTop=y;stemTick();return}      // its own tab
  // sections timeline + routing
  const L=S.length||1;const tl=$("div",{class:"timeline"});
@@ -3940,7 +3940,7 @@ function madeFades(x,idx,dis){return [["Fade in","fadein",[[1,"1 bar"],[2,"2 bar
 function madeTools(l){const E=S.made,one=l.length===1?l[0]:null,x=one!=null?E.sections[one]:null,dis=madeBusy?{disabled:""}:{};
  const num=(lbl,v,min,max,f,w)=>$("label",{class:"lbl",style:"white-space:nowrap"},lbl+" ",$("input",{class:"txt mbars",style:"width:64px",type:"number",min:String(min),max:String(max),step:lbl==="BPM"?"0.5":"1",value:String(v),...dis,
   onchange:e=>{const n=+e.target.value;if(!(n>=min&&n<=max)){e.target.value=String(v);return}f(n)}}),w||"");
- const song=$("div",{class:"arrtools"},$("b",{text:"Song without tracks"}),
+ const song=$("div",{class:"arrtools"},$("b",{text:"Bridgework song"}),
   $("span",{class:"lbl",text:"Its key, tempo, meter and count-in are on the Song tab."}),$("button",{onclick:()=>goTab("song")},"Song tab →"),
   $("span",{style:"flex:1"}),madeMsg?$("span",{class:"lbl",text:madeMsg}):null);
  let tools;
@@ -4174,7 +4174,7 @@ function drawArrange(m){arrInit();arrRelayout();
  allArrs().forEach((a,i)=>list.append($("div",{class:"arritem"+(i===arrSel?" on":""),onclick:()=>{if(i===arrSel)return;arrSel=i;setSel([]);arrBuild=null;draw()}},
   $("span",{text:(isRO(a)&&!(a.default&&S.made)?"🔒 ":"")+arrLabel(a),title:a.default?a.name:""}),$("small",{text:a.default?(S.made?"the whole song: set its sections here":"the whole song, as downloaded"):a.set?"plays its Live set as cut":a.sequence.length+" sections"}))));
  list.append($("button",{class:"addarr",onclick:()=>addArr({name:uniqueName("New arrangement"),sequence:[],locked:false})},"+ New custom arrangement"));
- if(S.set_names)list.append($("button",{class:"addarr",title:"The names of the arrangements that come from Live projects",onclick:namesAsk},"Name the project arrangements…"));
+ if(S.set_names)list.append($("button",{class:"addarr",title:"The names of the arrangements that come from the Ableton sets",onclick:namesAsk},"Name the Ableton set arrangements…"));
  side.append(list,$("h4",{text:"Planning Center"}));
  const pcl=$("div",{class:"arrlist"});
  if(pcSeqs===null)pcl.append($("button",{onclick:loadPcSeqs,title:"Read this song's arrangements from Planning Center (read only)"},"Import from Planning Center…"));

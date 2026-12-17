@@ -295,18 +295,18 @@ def origin(folder: Path, song=None) -> Tuple[str, str]:
     k = classify(folder)
     notes = " ".join(getattr(song, "notes", []) or [])
     if k.kind == "made":
-        return "Custom song", "Made in Bridgework: a click and guide from the sections you set"
+        return "Bridgework song", "Made in Bridgework: a click and guide from the sections you set"
     if k.kind == "download":
         if k.main and k.main != MAIN_SET:
-            return "MultiTracks", (f"The download as it came, from Live's backup ({k.main}). Its MultiTrack.als "
+            return "MultiTracks download", (f"The download as it came, from Live's backup ({k.main}). Its MultiTrack.als "
                                    "was edited in Live and plays as the arrangement Custom edit")
         if "has no section markers" in notes or (song is None and download_edited(folder)):
-            return "Custom edit", "A MultiTracks download whose set was edited in Live: its sections come from the Guide clips"
-        return "MultiTracks", "The MultiTracks download as it came"
+            return "MultiTracks, edited in Live", "A MultiTracks download whose set was changed and saved in Live: its sections come from the Guide clips"
+        return "MultiTracks download", "The MultiTracks download as it came"
     if k.kind == "own set":
-        return "Custom edit", f"Read from {k.main}: the download's own set isn't in the folder"
+        return "MultiTracks, edited in Live", f"Read from {k.main}: the download's own set isn't in the folder"
     if k.kind == "projects":
-        return "Live projects", "Hand-made Live projects: each plays its own audio as it was cut"
+        return "Ableton song", "Ableton sets made by hand. Each plays its own audio, as it was cut"
     return "", ""
 
 

@@ -371,6 +371,7 @@ details summary{cursor:pointer}
 @keyframes spinr{to{transform:rotate(360deg)}}
 .busyrow{display:flex;align-items:center;gap:10px;padding:22px 20px;color:var(--dim)}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50}
+.addpicks{display:flex;flex-direction:column;gap:8px}.addpick{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:14px 16px;border-radius:10px;border:1px solid #3A3F49;background:#1F2228;color:inherit;font:inherit;cursor:pointer}.addpick:hover{border-color:var(--accent,#F2A541);background:#252930}.addpick b{font-size:15px}.addpick span{font-size:13px}
 .dialog{width:520px;max-width:92vw;background:var(--panel);border:1px solid #3A3F49;border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#2A2E36;border:1px solid #3A3F49;color:var(--text);padding:10px 16px;border-radius:8px;z-index:60;max-width:80vw;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .toast.err{background:#2A1C1C;border-color:#4A3030;color:#F5C2C2}
@@ -887,8 +888,7 @@ function libraryView(){
  const search=h("input",{class:"search",id:"search",placeholder:"Search title, artist, key…",value:q,oninput:e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById("search");n.focus();n.setSelectionRange(p,p)}});
  const center=h("main",{class:"center"},
   h("div",{class:"titlebar"},h("h1",{text:foldName(fold)}),h("span",{class:"dim",text:list.length+" song"+(list.length===1?"":"s")}),
-   h("button",{class:"btn primary",style:"margin-left:20px",onclick:importDialog},svg(ICON.plus,16),"Import song"),
-   h("button",{class:"btn",title:"A song you have no MultiTracks download for: Bridgework makes its click and guide",onclick:()=>madeDialog({})},"Song without tracks"),
+   h("button",{class:"btn primary",style:"margin-left:20px",onclick:addSongDialog},svg(ICON.plus,16),"Add song"),
    h("div",{class:"grow"}),
    rescanBtn(),
    h("label",{for:"search",class:"sr"},"Search songs"),search,
@@ -912,7 +912,7 @@ function libraryView(){
     h("td",{},setupCell(s)),
     h("td",{},driveCell(s)))),
     list.length?"":h("tr",{},h("td",{colspan:"6",class:"empty",text:"No songs match."}))))):
-   h("div",{class:"card"},h("div",{class:"cardbody"},h("p",{style:"margin:0 0 10px",text:"No songs in the library yet."}),h("button",{class:"btn primary",onclick:importDialog},"Import song"))));
+   h("div",{class:"card"},h("div",{class:"cardbody"},h("p",{style:"margin:0 0 10px",text:"No songs in the library yet."}),h("button",{class:"btn primary",onclick:addSongDialog},"Add song"))));
  const cur=libSvc&&(SV.saved||[]).find(x=>x.folder===libSvc);
  if(cur)return h("div",{class:"cols"},side,svcSummary(cur));
  return h("div",{class:"cols"},side,center,songAside())}
@@ -1100,7 +1100,7 @@ function svcTimeline(x){const key=x.folder+"|"+(x.saved_at||"")+"|"+(x.built||""
     :r.song?(pcNow?(diff===0?"Same as Planning Center":(diff>0?"+":"−")+fmtLen(Math.abs(diff))+" against Planning Center"):"Planning Center has no length for it")+(r.seconds?". The song itself is "+fmtLen(r.seconds)+" to its Ending; the rest is the ending, the gap and any pad.":"")
     :"Counted at its Planning Center length"+(r.ableton_set!=null?"; it's "+fmtLen(r.ableton_set)+" in the set":"")},
    ab!=null?fmtLen(ab):"");
-  const sub=r.song?[r.folder?arrLabel(r.song_name||r.title,r.arrangement):(r.pc.arrangement||""),r.key,r.bpm_override||r.bpm?fmtBpm(r.bpm_override||r.bpm)+" BPM":"",r.made?"no tracks":""].filter(Boolean).join(" · ")
+  const sub=r.song?[r.folder?arrLabel(r.song_name||r.title,r.arrangement):(r.pc.arrangement||""),r.key,r.bpm_override||r.bpm?fmtBpm(r.bpm_override||r.bpm)+" BPM":"",r.made?"Bridgework song":""].filter(Boolean).join(" · ")
    :[ITEM_KIND[r.countdown?"countdown":r.type]||"",(r.countdown&&d.state&&d.state.production&&d.state.production.countdown_key)||""].filter(Boolean).join(" · ");
   return (h("div",{class:"svtl-row"+(extra?" modes":"")+(r.song?" song":"")+(r.song&&r.folder?" open":""),title:r.song&&r.folder?"Double-click to open it in the Song editor":null,ondblclick:r.song?()=>openSongOf(r):null},
    pcCell,abCell,
@@ -1220,7 +1220,7 @@ let keeping=false;
 async function keepOne(keep,others,bring,loanTo,addSets){if(keeping)return;keeping=true;
  toast("Keeping the song in "+fOf(keep)+"… moving the other "+(others.length===1?"copy":"copies")+" to _Deleted Songs.");
  try{const r=await api("/api/library/resolve-copies",{keep,others,bring:bring||{},loan_to:loanTo,add_sets:addSets||[]});const s=song(keep);
-  toast("Kept “"+(s?s.title:keep.split("/").pop())+"” in "+fOf(keep)+(loanTo.length?", loaned to "+loanTo.map(foldName).join(", "):"")+(r.brought&&r.brought.length?", with "+r.brought.join(", ")+" brought over":"")+"."+((addSets||[]).length?" Its Live projects are now its arrangements (in its Sets folder).":"")+(others.length>(addSets||[]).length?" The other copies are in _Deleted Songs.":""));
+  toast("Kept “"+(s?s.title:keep.split("/").pop())+"” in "+fOf(keep)+(loanTo.length?", loaned to "+loanTo.map(foldName).join(", "):"")+(r.brought&&r.brought.length?", with "+r.brought.join(", ")+" brought over":"")+"."+((addSets||[]).length?" Its Ableton sets are now its arrangements (in its Sets folder).":"")+(others.length>(addSets||[]).length?" The other copies are in _Deleted Songs.":""));
   const m={};others.forEach(o=>m[o]=keep);remap(m);libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}finally{keeping=false}}
 async function notCopies(a,b){try{await api("/api/library/distinct",{a,b});libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
 // Every copy in a list. One is kept (yellow, like its Keep button); click a copy to open it and tick
@@ -1269,7 +1269,7 @@ async function compareDialog(G){
  const isProj=X=>!!(X.about&&X.about.projects);
  function about(X){const a=X.about||{},f=a.files||{};
   if(a.projects)return h("div",{class:"cmpabout"},
-   h("span",{text:"Live projects: "+a.projects.map(p=>(p.name||"the song")+" ("+(p.keys.length?p.keys.join(", "):plural(p.sets,"set"))+")").join(" · ")}),
+   h("span",{text:"Ableton sets: "+a.projects.map(p=>(p.name||"the song")+" ("+(p.keys.length?p.keys.join(", "):plural(p.sets,"set"))+")").join(" · ")}),
    a.projects[0]?h("span",{text:fmtBpm(a.projects[0].bpm)+" BPM"}):"",
    h("span",{text:(f.bytes?fmtBytes(f.bytes):"")}),
    f.online?h("span",{class:"amber",text:"☁ "+(f.online>=f.files?"online only":f.online+" of "+f.files+" online")}):h("span",{class:"green",text:"● on this Mac"}),
@@ -1345,7 +1345,7 @@ async function compareDialog(G){
       h("div",{class:"dim",style:"font-size:12px",text:loanLine(f)+"Bridgework files changed "+when(X.changed)+(kept?"":np?" · bringing "+plural(np,"item"):"")})),
      h("button",{class:"btn small",title:"Open this copy's folder in Finder",onclick:e=>{e.stopPropagation();reveal({folder:f})}},"Show in Finder"),
      !kept&&isProj(X)&&!isProj(S[keep])?h("button",{class:"btn small"+(addSet.has(f)?" keepon":""),"aria-pressed":addSet.has(f)?"true":"false",
-      title:"Its Live projects become arrangements of the song you keep (they move into its Sets folder, unchanged)",
+      title:"Its Ableton sets become arrangements of the song you keep (they move into its Sets folder, unchanged)",
       onclick:e=>{e.stopPropagation();addSet.has(f)?addSet.delete(f):addSet.add(f);draw()}},addSet.has(f)?"✓ Add as arrangements":"Add as arrangements"):"",
      !kept&&X.id!==S[keep].id&&(G.same||G.sets)?h("button",{class:"btn small",title:"A different version (another artist or arrangement): keep both",onclick:e=>{e.stopPropagation();close();notCopies(keep,f)}},"Not the same song"):"",
      h("button",{class:"btn small"+(kept?" keepon":""),"aria-pressed":kept?"true":"false",onclick:e=>{e.stopPropagation();if(!kept){keep=f;suggest();resetSets();draw()}}},kept?"✓ Keep":"Keep")),
@@ -1361,7 +1361,7 @@ async function compareDialog(G){
     h("div",{class:"secchips",style:"flex:1"},...fs.map(x=>{const on=loan.has(x.path);
      return h("button",{class:"secchip loopchip"+(on?" on":""),"aria-pressed":on?"true":"false",title:on?"The song shows in "+x.name+" too. Click to leave it out.":"Click to loan it to "+x.name+" too.",
       onclick:()=>{on?loan.delete(x.path):loan.add(x.path);draw()}},x.name)}))):"",
-   h("div",{class:"dim",style:"flex:1 1 100%;font-size:12px",text:(addSet.size?plural(addSet.size,"folder")+" of Live projects "+(addSet.size>1?"become":"becomes")+" arrangements of the one you keep. ":"")+"The other copies go to _Deleted Songs (nothing is lost)."+(n?" "+plural(n,"item")+" will be brought into the one you keep; items with the same name are replaced, and what it had before is saved there too.":"")}),
+   h("div",{class:"dim",style:"flex:1 1 100%;font-size:12px",text:(addSet.size?plural(addSet.size,"folder")+" of Ableton sets "+(addSet.size>1?"become":"becomes")+" arrangements of the one you keep. ":"")+"The other copies go to _Deleted Songs (nothing is lost)."+(n?" "+plural(n,"item")+" will be brought into the one you keep; items with the same name are replaced, and what it had before is saved there too.":"")}),
    h("div",{class:"grow"}),h("button",{class:"btn",onclick:close},"Cancel"),
    h("button",{class:"btn primary",onclick:()=>{const b={};others.forEach(f=>{if(picks[f]&&picks[f].size)b[f]=[...picks[f]]});close();keepOne(keep,others,b,[...loan].filter(p=>p!==home),[...addSet])}},
     "Keep the song in "+fOf(keep)))}
@@ -1391,17 +1391,17 @@ function madeDialog(pre,done){const close=()=>sc.remove();
  const t=h("input",{class:"in wide",value:pre.title||"","aria-label":"Title"}),
   k=h("select",{class:"in","aria-label":"Key"},...KS.map(x=>h("option",{value:x,selected:x===(pre.key||"C"),text:x}))),
   b=h("input",{class:"in",type:"number",step:"0.5",min:"30",max:"240",value:pre.bpm||"","placeholder":"e.g. 72",style:"width:90px","aria-label":"BPM"}),
-  mt=h("select",{class:"in","aria-label":"Meter"},...[2,3,4,5,6,7].map(n=>h("option",{value:String(n),selected:n===4,text:n+"/4"}))),
+  mt=h("input",{class:"in",value:"4/4",style:"width:70px","aria-label":"Meter",title:"Like 4/4, 5/4, 6/8 or 12/8. An x/8 tempo is in eighths."}),
   q=h("textarea",{class:"in wide",rows:"3","aria-label":"Sections",text:(pre.sequence&&pre.sequence.length?pre.sequence:["Verse 1","Chorus","Verse 2","Chorus","Bridge","Chorus"]).join(", ")});
  const msg=h("div",{class:"errbox",style:"display:none"});
  async function doit(){msg.style.display="none";
   const secs=q.value.split(/[,\n]/).map(x=>x.trim()).filter(Boolean).map(name=>({name,bars:8}));
-  try{const r=await api("/api/library/made",{song:{title:t.value,key:k.value,bpm:+b.value,numerator:+mt.value,sections:secs},parent:view==="library"?(fold||""):""});
-   close();libSig="";await loadLibrary(true);toast("Made “"+t.value+"” without tracks"+(r.notes&&r.notes.length?". "+r.notes.join(" "):". Set each section's bars in the Song editor."));
+  try{const r=await api("/api/library/made",{song:{title:t.value,key:k.value,bpm:+b.value,meter:mt.value,sections:secs},parent:view==="library"?(fold||""):""});
+   close();libSig="";await loadLibrary(true);toast("Made “"+t.value+"” as a Bridgework song"+(r.notes&&r.notes.length?". "+r.notes.join(" "):". Set each section's bars in the Song editor."));
    if(done)done(r)}catch(e){msg.textContent=e.message;msg.style.display=""}}
  const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true",style:"width:520px"},
-  h("h2",{text:"Song without tracks"}),
-  h("div",{class:"dim",text:"For a song you have no MultiTracks download for. Bridgework makes a click and a guide from these (cues from Config/Guide); you can tap lyrics to them and set each section's bars in the Song editor."}),
+  h("h2",{text:"Bridgework song"}),
+  h("div",{class:"dim",text:"For a song you have no tracks for. Bridgework makes a click and a guide from these (cues from Config/Guide); you can tap lyrics to them and set each section's bars in the Song editor."}),
   h("div",{class:"form"},h("label",{class:"dim"},"Title"),t,h("label",{class:"dim"},"Key"),k,h("label",{class:"dim"},"BPM"),h("div",{class:"optrow"},b,h("label",{class:"dim"},"Meter"),mt),
    h("label",{class:"dim"},"Sections"),h("div",{},q,h("div",{class:"dim",style:"font-size:12px",text:"In order, separated by commas; 8 bars each to start with."}))),
   msg,h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:close},"Cancel"),h("button",{class:"btn primary",onclick:doit},"Make the song")));
@@ -1457,7 +1457,7 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
  if(selArr>=s.arrangements.length)selArr=0;const cur=s.arrangements[selArr];
  a.append(h("div",{},h("div",{class:"label",text:"Selected"}),h("h2",{style:"margin-top:4px",text:s.title}),
   h("div",{class:"dim",text:[s.artist,s.version].filter(Boolean).join(" · ")}),
-  h("div",{class:"dim mono",style:"font-size:13px;margin-top:2px",title:(s.found&&s.found.origin&&s.found.origin[1])||null,text:[(s.found&&s.found.origin&&s.found.origin[0])||(s.made?"Custom song":s.projects?"Live projects":"MultiTracks"),s.key,s.bpm?fmtBpm(s.bpm)+" BPM":"",s.projects?"":s.files.stems+" stems"].filter(Boolean).join(" · ")}),
+  h("div",{class:"dim mono",style:"font-size:13px;margin-top:2px",title:(s.found&&s.found.origin&&s.found.origin[1])||null,text:[(s.found&&s.found.origin&&s.found.origin[0])||(s.made?"Bridgework song":s.projects?"Ableton song":"MultiTracks download"),s.key,s.bpm?fmtBpm(s.bpm)+" BPM":"",s.projects?"":s.files.stems+" stems"].filter(Boolean).join(" · ")}),
   s.made?h("button",{class:"btn small",style:"margin-top:6px",onclick:e=>renameDialog(s,e.currentTarget)},"Rename"):""));
  a.append(h("div",{class:"box"},h("label",{for:"mvsel",style:"font-weight:600",text:"Folder"}),
   h("select",{id:"mvsel",class:"search",style:"width:100%",onchange:e=>moveTo([s.folder],e.target.value)},
@@ -1481,7 +1481,7 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
  s.arrangements.forEach((x,i)=>{const ro=x.locked;
   arrs.append(h("div",{class:"arr"+(ro?" ro":"")+(i===selArr?" on":""),role:"button",tabindex:"0","aria-pressed":i===selArr?"true":"false",onclick:()=>{selArr=i;render()},onkeydown:e=>{if(e.key==="Enter"){selArr=i;render()}}},
    h("div",{style:"flex:1;min-width:0"},h("div",{class:"nm"},h("span",{text:x.label,title:x.default?x.name:x.label}),ro?h("span",{class:"amber",title:"Read only",style:"display:inline-flex"},svg(ICON.lock,13)):""),
-    h("div",{class:"meta",text:(x.default?(s.made?"The whole song, as you made it":s.projects?"The song, as its Live projects play it":(s.found&&s.found.origin&&s.found.origin[0]==="Custom edit")?"The whole song, as its set was edited":"The whole song, as downloaded"):x.set?"Plays its Live set as cut":x.sections+" section"+(x.sections===1?"":"s"))+" · "+(x.build?"built":"not built yet")+(ro?" · read only":"")})),
+    h("div",{class:"meta",text:(x.default?(s.made?"The whole song, as you made it":s.projects?"The song, as its Ableton sets play it":(s.found&&s.found.origin&&s.found.origin[0]==="MultiTracks, edited in Live")?"The whole song, as its set was edited":"The whole song, as downloaded"):x.set?"Plays its Live set as cut":x.sections+" section"+(x.sections===1?"":"s"))+" · "+(x.build?"built":"not built yet")+(ro?" · read only":"")})),
    x.default?"":h("button",{class:"lockb"+(ro?" on":""),"aria-pressed":ro?"true":"false",title:ro?"Allow editing "+x.label:"Make "+x.label+" read only","aria-label":ro?"Allow editing "+x.label:"Make "+x.label+" read only",
     onclick:e=>{e.stopPropagation();setLock(s,x,!ro)}},svg(ro?ICON.lock:ICON.unlock,16)),
    ro?h("button",{class:"btn small warn",title:"Make an editable copy",onclick:e=>{e.stopPropagation();duplicate(s,x)}},"Duplicate"):
@@ -1526,9 +1526,47 @@ async function duplicate(s,x){try{const n=await api("/api/library/duplicate",{fo
 async function openLive(s,x){try{const r=await api("/api/library/open",{folder:s.folder,name:x.name,default:x.default});toast(r.message)}catch(e){toast(e.message,true)}}
 async function reveal(b){try{const r=await api("/api/library/reveal",b);if(r.message)toast(r.message)}catch(e){toast(e.message,true)}}
 async function startDownload(folders){try{await api("/api/library/download",{folders});libSig="";toast("Downloading "+folders.length+" song"+(folders.length>1?"s":"")+" from Google Drive…"+" · "+VOICE.download);setTimeout(()=>loadLibrary(true),600)}catch(e){toast(e.message,true)}}
+// Add song: one button, three ways a song comes into the Library
+function addSongDialog(){const close=()=>sc.remove();
+ const pick=(title,text,go)=>h("button",{class:"addpick",onclick:()=>{close();go()}},h("b",{text:title}),h("span",{class:"dim",text}));
+ const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"add-h",style:"width:560px"},
+  h("h2",{id:"add-h",text:"Add a song"}),
+  h("div",{class:"addpicks"},
+   pick("MultiTracks download","A song downloaded from MultiTracks for Ableton Live. Copy its folder into the Library.",importDialog),
+   pick("Ableton song","An Ableton set made by hand that plays its own audio. Pick the .als and Bridgework copies it in.",abletonDialog),
+   pick("Bridgework song","No tracks? Bridgework makes a click and guide from the sections you set.",()=>madeDialog({}))),
+  h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:close},"Cancel")));
+ const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);
+ document.addEventListener("keydown",function k(e){if(e.key==="Escape"){close();document.removeEventListener("keydown",k)}})}
+// Add song › Ableton song: the Mac's file window picks the set; Bridgework says what it plays, then copies the set and
+// its audio into the open Library folder (the original stays where it is)
+async function abletonDialog(){let r;
+ try{r=await api("/api/tools/pick",{kind:"set"})}catch(e){toast(e.message);return}
+ if(r.unsupported){toast("Picking a file needs the Mac app.");return}
+ if(r.cancelled||!r.path)return;
+ let c;try{c=await api("/api/library/ableton/check",{path:r.path})}catch(e){toast(e.message);return}
+ const close=()=>sc.remove(),mb=c.bytes/1048576;
+ const t=h("input",{class:"in wide",value:c.title,"aria-label":"Title"}),msg=h("div",{class:"errbox",style:"display:none"});
+ const where=view==="library"&&fold?foldName(fold):"the Library";
+ const go=h("button",{class:"btn primary",onclick:doit,...(c.problem||c.in_library?{disabled:true}:{})},"Copy into "+where);
+ async function doit(){msg.style.display="none";go.disabled=true;go.textContent="Copying…";
+  try{const x=await api("/api/library/ableton/add",{path:c.path,title:t.value,parent:view==="library"?(fold||""):""});
+   close();libSig="";await loadLibrary(true);toast("Added “"+t.value+"” as an Ableton song.")}
+  catch(e){msg.textContent=e.message;msg.style.display="";go.disabled=false;go.textContent="Copy into "+where}}
+ const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true",style:"width:520px"},
+  h("h2",{text:"Ableton song"}),
+  h("div",{class:"box"},h("div",{class:"mono",style:"word-break:break-all",text:c.name}),
+   h("div",{class:"dim",text:c.files+" audio file"+(c.files===1?"":"s")+" · "+(mb>=1024?(mb/1024).toFixed(1)+" GB":Math.max(1,Math.round(mb))+" MB")})),
+  c.in_library?h("div",{class:"errbox",text:"That set is already in the Library. Open its song from the list instead."}):
+   c.problem?h("div",{class:"errbox",text:c.problem}):
+   h("div",{class:"form"},h("label",{class:"dim"},"Title"),t),
+  c.warning&&!c.problem?h("div",{class:"warnbox",text:c.warning}):"",
+  h("div",{class:"dim",style:"font-size:12px",text:"Bridgework copies the set and the audio it plays into "+where+", in a folder named for the song. The set you picked isn't moved or changed."}),
+  msg,h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:close},"Cancel"),go));
+ const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);if(!c.problem&&!c.in_library){t.focus();t.select()}}
 function importDialog(){const close=()=>sc.remove();
  const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"imp-h"},
-  h("h2",{id:"imp-h",text:"Import a song"}),
+  h("h2",{id:"imp-h",text:"MultiTracks download"}),
   h("p",{style:"margin:0",text:"Download the song from MultiTracks (for Ableton Live), unzip it, and put its folder in the Library folder. It shows up here as a new song, and the Song editor walks you through stems, lyrics and arrangements."}),
   h("div",{class:"box"},h("div",{class:"dim",text:"Library folder"}),h("div",{class:"mono",style:"word-break:break-all",text:L?L.library:""})),
   h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:()=>reveal({sub:"Library"})},"Show Library in Finder"),
@@ -1788,12 +1826,12 @@ function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.pl
    R.online.forEach(r=>pop.append(h("div",{class:"poprow"},h("span",{class:"amber",text:"☁"}),h("span",{class:"grow",text:r.title+": "+svFiles(r).online+" files online only"}))));
    R.missing.forEach(r=>pop.append(h("div",{class:"poprow"},h("span",{class:"amber",text:r.versions?"?":"▲"}),h("span",{class:"grow",text:r.versions?r.title+": "+r.versions.length+" versions in the library. Pick one in the song's inspector.":r.title+" isn't in the library"}),
     r.versions?"":h("button",{class:"btn small",title:"Make it with a click, guide and pad from Planning Center's tempo, key and sections",onclick:()=>{svClose();
-     madeDialog({title:r.song_name||r.title,key:r.key||r.pc.key,bpm:r.bpm||r.pc.bpm,sequence:r.sequence||[]},()=>loadPlanQuiet())}},"Without tracks"))));
+     madeDialog({title:r.song_name||r.title,key:r.key||r.pc.key,bpm:r.bpm||r.pc.bpm,sequence:r.sequence||[]},()=>loadPlanQuiet())}},"Bridgework song"))));
    R.untimed.forEach(r=>pop.append(h("div",{class:"poprow dim"},h("span",{text:"·"}),h("span",{class:"grow",text:r.title+(r.lyrics?": lyric timing not tapped, so no lyric cues":": no lyrics, so no lyric cues")}))));
    if(!issues&&!R.untimed.length)pop.append(h("div",{class:"poprow green",text:"Everything is on this Mac and in the library."}));
    const dl=[...R.online].map(r=>r.folder);
    if(dl.length)pop.append(h("button",{class:"btn blue",onclick:()=>{svClose();startDownload(dl)}},"Download everything"));
-   if(P.missing)pop.append(h("div",{class:"popnote",text:"Import the missing songs from the Library tab, or make them without tracks (a click, guide and pad). Build waits until every song is in the library."}));
+   if(P.missing)pop.append(h("div",{class:"popnote",text:"Add the missing songs from the Library tab, or make them as Bridgework songs (a click, guide and pad). Build waits until every song is in the library."}));
    pop.append(h("div",{class:"popnote mono",text:"Services / "+P.file}));
    g.append(pop)}
   bar.append(g)}
@@ -2027,7 +2065,7 @@ function attachBox(r){const box=h("div",{class:"padbox"}),songs=((L&&L.songs)||[
  box.append(h("div",{class:"optrow"},h("span",{style:"font-weight:600",text:"Song"}),h("div",{class:"grow"}),
    h("span",{class:"note",text:SV.P&&SV.P.local?"Link a song from the Library":"Not tagged as a song in Planning Center"})),
   h("div",{class:"optrow"},sel,h("button",{class:"btn small primary",onclick:()=>{if(sel.value)attach(sel.value)}},"Attach song"),
-   h("button",{class:"btn small",title:"Make a song without tracks for this item and attach it",onclick:()=>madeDialog({title:r.title,bpm:r.bpm||"",key:r.key||"",sequence:[]},x=>attach(x.folder))},"Build a new one…")),
+   h("button",{class:"btn small",title:"Make a Bridgework song for this item and attach it",onclick:()=>madeDialog({title:r.title,bpm:r.bpm||"",key:r.key||"",sequence:[]},x=>attach(x.folder))},"Build a new one…")),
   h("div",{class:"note",text:"The item then plays as a song: its pad, key, tempo and arrangement are set here like any song's."}));return box}
 function itemPadKeys(P,i){const segs=(P.preview&&P.preview.segments)||[],k=segs.findIndex(s=>s.row===i);
  const nx=segs.slice(k+1).find(s=>s.kind==="song"),pv=segs.slice(0,Math.max(k,0)).reverse().find(s=>s.kind==="song");
@@ -2335,7 +2373,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  c.append(h("div",{class:"igrid"},
   field("Arrangement",arrSel,h("span",{class:"note",text:(r.sequence&&r.sequence.length?r.sequence.length+" sections":"The whole song, as downloaded")+(s.arrangement?" · changed here, Planning Center has "+arrLabel(song,r.pc.arrangement):"")})),
   field("Key",r.set_keys&&r.set_keys.length?h("span",{style:"display:flex;flex-direction:column;gap:6px"},keySel,
-    h("span",{class:"secchips",title:"This arrangement's Live projects come in these keys: picking one plays it as it is, with nothing transposed"},
+    h("span",{class:"secchips",title:"This arrangement's Ableton sets come in these keys: picking one plays it as it is, with nothing transposed"},
      ...r.set_keys.map(k=>{const on=(s.key||pk)===k;return h("button",{class:"secchip"+(on?" on":""),"aria-pressed":on?"true":"false",
       onclick:()=>setSong(o=>{if(k===pk)delete o.key;else o.key=k})},k)}))):keySel,h("span",{class:"note",text:r.folder?(r.transpose?"Transposed "+(r.transpose>0?"+":"−")+Math.abs(r.transpose)+" from the library key ("+r.library_key+")":"Library key "+r.library_key)+(s.key?" · Planning Center has "+(pk||"no key"):""):""})),
   field("BPM",h("span",{class:"optrow"},bpmIn,r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01&&Math.abs((s.bpm||base)-r.bpm)>0.01?h("button",{class:"btn small",onclick:()=>setSong(o=>{o.bpm=r.bpm})},"Use Planning Center's "+fmtBpm(r.bpm)):""),
@@ -2354,7 +2392,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  if(edited)acts.append(h("button",{class:"btn small",onclick:()=>setSong(o=>{Object.keys(o).forEach(k=>delete o[k])})},"Back to Planning Center's values"));
  if(r.folder&&svFiles(r).online&&!(song(r.folder)&&song(r.folder).downloading))acts.append(h("button",{class:"btn warn",onclick:()=>startDownload([r.folder])},"Download"));
  if(!r.folder&&!r.versions)acts.append(h("button",{class:"btn primary",title:"Build it with a click, guide and pad: Bridgework makes the song from Planning Center's tempo, key and sections",
-   onclick:()=>madeDialog({title:r.song_name||r.title,key:r.key||r.pc.key,bpm:r.bpm||r.pc.bpm,sequence:r.sequence||[]},()=>loadPlanQuiet())},"Make it without tracks"));
+   onclick:()=>madeDialog({title:r.song_name||r.title,key:r.key||r.pc.key,bpm:r.bpm||r.pc.bpm,sequence:r.sequence||[]},()=>loadPlanQuiet())},"Make it a Bridgework song"));
  if(!r.folder)acts.append(h("button",{class:"btn warn",onclick:()=>{go("library");setTimeout(importDialog,0)}},"Import from MultiTracks"));
  acts.append(h("span",{class:"grow"}),leaveOutBtn(r,i));
  c.append(fl,acts,h("div",{class:"note",text:"Changes here are for this service only; Planning Center and the song folder aren't changed."}));return c}
