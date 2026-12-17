@@ -1396,7 +1396,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .add{width:60px;aspect-ratio:auto;align-self:stretch;min-height:60px;border:1px dashed var(--line);border-radius:10px;background:none;color:var(--dim);font-size:20px}
 .add:hover{color:var(--text);border-color:var(--dim)}
 .empty{color:var(--dim);padding:40px 0}
-.chips{display:flex;gap:8px;margin-bottom:14px}.tlist{display:flex;flex-direction:column;padding:4px 14px 10px}.trow{display:grid;grid-template-columns:120px minmax(0,1.2fr) minmax(0,1.6fr) auto auto auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.trow:last-child{border-bottom:0}.trow.open{background:rgba(242,165,65,.06)}.tname{display:flex;flex-direction:column;gap:2px;min-width:0}.tname b,.tname span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tstat{font-size:12px}.rolechip{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;justify-self:start;background:#2A3B5C;color:#A9C5F5}.rolechip.reference{background:#F2A541;color:#1B1E23}.rolechip.instrument{background:#2C4A33;color:#9BE3A8}.srcbox{display:flex;flex-direction:column;gap:6px;padding:12px 16px 14px}.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;padding:12px 16px 16px}.dfield{display:flex;flex-direction:column;gap:6px;min-width:0}.dnote{color:var(--dim);font-size:12px;line-height:1.4}.dro{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 10px;border:1px dashed var(--line);border-radius:8px}.dro.edit{border-style:solid;padding:0 6px}.dro.edit input.txt{width:80px}.lock{color:var(--dim);display:inline-flex}.chipinfo{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 12px;display:flex;gap:8px;font-size:13px}.chipinfo span{color:var(--dim)}.chipinfo b{font-family:ui-monospace,Menlo,monospace}.chipinfo.chiplink{cursor:pointer}.chipinfo.chiplink:hover,.chipinfo.chiplink:focus-visible{border-color:var(--accent,#e8a33d)}
+.chips{display:flex;gap:8px;margin-bottom:14px}.tlist{display:flex;flex-direction:column;padding:4px 14px 10px}.trow{display:grid;grid-template-columns:120px minmax(0,1.2fr) minmax(0,1.6fr) auto auto auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.trow:last-child{border-bottom:0}.trow.open{background:rgba(242,165,65,.07)}.titem{border:1px solid #F2A541;border-radius:10px;margin:6px 0;overflow:hidden}.titem>.trow{padding:10px 12px;border-bottom:1px solid rgba(242,165,65,.35)}.lineup{background:rgba(242,165,65,.03)}.lineup>.card{background:transparent;border:0;border-radius:0;margin:0;box-shadow:none}.lineup>.card+.card{border-top:1px solid var(--line)}.lineup>.card>.cardhead{background:transparent}.tname{display:flex;flex-direction:column;gap:2px;min-width:0}.tname b,.tname span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tstat{font-size:12px}.rolechip{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;justify-self:start;background:#2A3B5C;color:#A9C5F5}.rolechip.reference{background:#F2A541;color:#1B1E23}.rolechip.instrument{background:#2C4A33;color:#9BE3A8}.srcbox{display:flex;flex-direction:column;gap:6px;padding:12px 16px 14px}.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;padding:12px 16px 16px}.dfield{display:flex;flex-direction:column;gap:6px;min-width:0}.dnote{color:var(--dim);font-size:12px;line-height:1.4}.dro{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 10px;border:1px dashed var(--line);border-radius:8px}.dro.edit{border-style:solid;padding:0 6px}.dro.edit input.txt{width:80px}.lock{color:var(--dim);display:inline-flex}.chipinfo{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 12px;display:flex;gap:8px;font-size:13px}.chipinfo span{color:var(--dim)}.chipinfo b{font-family:ui-monospace,Menlo,monospace}.chipinfo.chiplink{cursor:pointer}.chipinfo.chiplink:hover,.chipinfo.chiplink:focus-visible{border-color:var(--accent,#e8a33d)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:16px}
 .cardhead{display:flex;align-items:baseline;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}.cardhead h3{margin:0;font-size:15px;letter-spacing:0;text-transform:none;color:var(--text)}
 .madecard{padding-bottom:12px}.madecard>*:not(.cardhead){margin-left:14px;margin-right:14px}.madecard>.mgrid{margin-top:12px}.madecard .mgrid{display:flex;flex-wrap:wrap;gap:14px;align-items:center}.madecard .mrow{display:flex;align-items:center;gap:8px;margin:3px 0}
@@ -3216,7 +3216,7 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
   $("span",{class:"lbl",text:has?"One per song · drop a file here to replace it":"A recording of the song, lined up with the stems · one per song · drop a file here or"}),$("span",{style:"flex:1"}),
   fileIn,$("button",{class:"addref",onclick:()=>fileIn.click()},has?"Replace…":"+ Add .wav, .aif or .mp3")));
  if(!LINE_T){card.ondragover=e=>{e.preventDefault();card.classList.add("drop")};card.ondragleave=()=>card.classList.remove("drop");
-  card.ondrop=e=>{e.preventDefault();card.classList.remove("drop");uploadRef(e.dataTransfer.files[0])}}
+  card.ondrop=e=>{e.preventDefault();e.stopPropagation();card.classList.remove("drop");uploadRef(e.dataTransfer.files[0])}}
  if(!has){const found=S.reference_files||[];
   card.append($("div",{class:"lbl",style:"padding:14px",text:"No reference yet. Add the album or live recording you're matching; it's copied into Bridgework/Reference in the song's folder."}));
   if(S.set_mp3)card.append($("div",{class:"row",style:"padding:0 14px 14px"},$("span",{class:"lbl",text:"This set has an MP3 track ("+S.set_mp3.split("/").pop()+")."}),
@@ -3298,7 +3298,7 @@ function straightOn(i){const x=S.sections[i],prev=refMap().filter(p=>p[1]<=x.sta
 function shiftMap(d){setMap(refMap().map(p=>p[2]==null?p:[p[0],p[1],p[2]+d,p[3]+d]))}
 const fmtS=t=>{const neg=t<0;t=Math.abs(t);const m=Math.floor(t/60);return (neg?"−":"")+m+":"+(t-m*60).toFixed(2).padStart(5,"0")};
 // the reference ends well before or after the song (as lined up now): probably laid out differently
-function refLooksOff(){const rc=refChoice();if(!rc.file||hasMap()||!(S.ref_end>0)||!S.sections.length)return false;
+function refLooksOff(){const rc=refChoice();if(LINE_T||!rc.file||hasMap()||!(S.ref_end>0)||!S.sections.length)return false;      // (S.ref_end is the reference's)
  const end=S.sections[S.sections.length-1].end,bar=S.numerator||4;return S.ref_end<end-2*bar||S.ref_end>end+12*bar}
 function refOffText(){const end=S.sections[S.sections.length-1].end,d=Math.abs(S.ref_end-end)*60/S.bpm,mm=Math.floor(d/60)+":"+String(Math.round(d%60)).padStart(2,"0");
  return "Your reference recording "+(S.ref_end<end?"ends "+mm+" before":"runs "+mm+" past")+" the song, so it's probably laid out differently (a section left out or added). Lined up in one piece, it drifts away from the stems after that point."}
@@ -4351,7 +4351,6 @@ function drawCustom(m){if(!chosen||chosenKey!==S.stems.map(s=>s.file).join("|"))
  LINE_T=lineOpen&&lineOpen!=="@ref"?(S.file_tracks||[]).find(x=>x.id===lineOpen)||null:null;     // (S may have been reloaded)
  if(lineOpen&&lineOpen!=="@ref"&&!LINE_T)lineOpen=null;
  m.append(tracksCard());
- if(lineOpen){m.append(refCard());const mc=mapCard();if(mc)m.append(mc)}
  if(!S.cores.length){m.append($("p",{class:"empty",text:"This song has no sections yet."}));refAfter();return}
  const card=$("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Recorded tracks"}),
   $("span",{class:"lbl",text:(ctMode==="complete"?"Complete: record the whole song in one pass; every repeat plays as you played it. ● on a section patches just that section.":
@@ -4399,10 +4398,13 @@ function tracksCard(){const ref=S.settings.reference||{},files=S.file_tracks||[]
  card.ondragover=e=>{e.preventDefault();card.classList.add("drop")};card.ondragleave=()=>card.classList.remove("drop");
  card.ondrop=e=>{e.preventDefault();card.classList.remove("drop");addTrackFile(e.dataTransfer.files[0])};
  const body=$("div",{class:"tlist"});
- if(ref.file)body.append(fileRow(ref,S.ref_id,true));
- else body.append($("div",{class:"trow"},$("span",{class:"rolechip reference"},"★ Reference"),$("span",{class:"lbl",text:"No reference yet: add the album or live recording you're matching"}),$("span",{style:"flex:1"}),
-  $("button",{class:lineOpen==="@ref"?"on":"",onclick:()=>openLine("@ref")},lineOpen==="@ref"?"Hide ▴":"Add one ▾")));
- files.forEach(t=>body.append(fileRow(t,t.id,false)));
+ // the open track's line-up tools (the Reference card and Sections in your file) sit under its row, in one box with it
+ const lineup=()=>{const box=$("div",{class:"lineup"},refCard());const mc=mapCard();if(mc)box.append(mc);return box};
+ const item=(row,key)=>{if(lineOpen!==key)return row;row.classList.add("open");return $("div",{class:"titem"},row,lineup())};
+ if(ref.file)body.append(item(fileRow(ref,S.ref_id,true),"@ref"));
+ else body.append(item($("div",{class:"trow"},$("span",{class:"rolechip reference"},"★ Reference"),$("span",{class:"lbl",text:"No reference yet: add the album or live recording you're matching"}),$("span",{style:"flex:1"}),
+  $("button",{class:lineOpen==="@ref"?"on":"",onclick:()=>openLine("@ref")},lineOpen==="@ref"?"Hide ▴":"Add one ▾")),"@ref"));
+ files.forEach(t=>body.append(item(fileRow(t,t.id,false),t.id)));
  if(mapMsg&&trackBusy)body.append($("div",{class:"lbl",style:"padding:8px 0",text:mapMsg}));
  card.append(body);return card}
 
