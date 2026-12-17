@@ -207,6 +207,19 @@ def _download_bpm(d: Path) -> Optional[float]:
     return float(m.group(1)) if m else None
 
 
+def _set_tempo(s: Path, p: Path) -> float:
+    """A set's audio tempo, remembered on this Mac by the set's size and modified time (reading it again after
+    the app restarts would download it from Drive)."""
+    from . import libcache, setaudio
+    st = s.stat()
+    key = f"{s}|{st.st_size}|{st.st_mtime_ns}"
+    got = libcache.memo("tempo", key)
+    if got is None:
+        got = round(setaudio.read(s, p).bpm, 1)
+        libcache.memo("tempo", key, got)
+    return got
+
+
 def _projects_tempo(projects: List[Path]) -> Optional[float]:
     """The tempo the projects' audio plays at (the most common one)."""
     from . import setaudio
@@ -214,7 +227,7 @@ def _projects_tempo(projects: List[Path]) -> Optional[float]:
     for p in projects:
         for s in sets_here(p):
             try:
-                bpm = round(setaudio.read(s, p).bpm, 1)
+                bpm = _set_tempo(s, p)
             except (ValueError, OSError):
                 continue
             seen[bpm] = seen.get(bpm, 0) + 1

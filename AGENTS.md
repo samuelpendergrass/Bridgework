@@ -88,5 +88,6 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 | `made.py` | Songs without tracks (sections with an optional odd last bar `beats`, `click` off by default in an Ending/Outro, `linked`: false to edit one on its own; `bars_of` is the bar list the click, guide and Live time signature follow); Guide-cue slots |
 | `scan.py` | **What a Library folder is, in one place:** download / own set / Live projects / made / not a song; the sets that belong to a song (one song per recording); Ignore; the Origin label; what the song panel lists |
 | `library.py` | Library folders, ids, borrowing, copies |
+| `libcache.py` | The Library's cache on this Mac (`~/Library/Application Support/Bridgework/library-cache.json`): each song's entry kept with a fingerprint of its folder (paths, sizes, modified times; nothing read, so nothing downloaded from Drive), plus set tempos by size and time. Download state, editing and imports are always fresh (`app.cached_entry`) |
 | `planning_center.py` | Planning Center client (GET only) |
 | `updater.py`, `applog.py`, `shared.py`, `als.py` | Self-update, logs, JSON versioning, `.als` helpers |
