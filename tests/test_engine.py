@@ -1586,7 +1586,7 @@ def test_custom_song_meter_rename_and_set_name(tmp_path):
     spec = made.clean({"title": "My Tag", "key": "G", "bpm": 90, "numerator": 3, "sections": [{"name": "Verse 1", "bars": 8}]})
     assert spec["numerator"] == 3
     try:
-        made.clean({"title": "X", "key": "G", "bpm": 90, "numerator": 9, "sections": [{"name": "V", "bars": 8}]})
+        made.clean({"title": "X", "key": "G", "bpm": 90, "numerator": 16, "sections": [{"name": "V", "bars": 8}]})
         assert False
     except ValueError:
         pass

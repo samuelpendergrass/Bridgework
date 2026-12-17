@@ -1907,7 +1907,7 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
 // the same facts about the song at the top of every tab
 function songStrip(){const n=S.numerator||4,chip=(k,v,t)=>$("div",t?{class:"chipinfo",title:t}:{class:"chipinfo"},$("span",{text:k}),$("b",{text:v}));
  const bars=S.made?S.made.sections.reduce((t,x)=>t+x.bars,0):Math.round(S.length/n);
- return $("div",{class:"chips songstrip"},chip("Key",S.key||"?"),chip("BPM",String(S.bpm)),chip("Meter",S.meter||n+"/4"),chip("Bars",String(bars)),filesChip(chip),
+ return $("div",{class:"chips songstrip"},chip("Key",S.key||"?"),chip("BPM",S.made&&(S.made.denominator||4)===8?S.made.bpm+" ♪":String(S.bpm)),chip("Meter",S.meter||n+"/4"),chip("Bars",String(bars)),filesChip(chip),
 )}
 // Files: where the audio the set plays lives (the open arrangement's own set, on Arrangements; else the song's set)
 function filesChip(chip){const F=S.files||{},a=tab==="arrange"&&typeof arrSel==="number"?(allArrs()[arrSel]||{}):{};
@@ -2896,7 +2896,7 @@ async function detectRefTempo(){const f=refChoice().file;if(!f)return;const m=do
 function warpToSong(T){const f=refChoice().file;if(!f||!(T>30))return;const end=S.sections.length?S.sections[S.sections.length-1].end:S.length,o=refAt(0);
  if(Math.abs(T-S.bpm)<0.02){setRef({marks:[],offset:o},true);return}
  setRef({marks:[[0,Math.round(o*1000)/1000],[end,Math.round((o+end*60/T)*1000)/1000]]},true)}
-function songToTempo(T){if(!S.made||!(T>=30&&T<=240))return;if((refChoice().marks||[]).length)setRef({marks:[]});madeApply(F=>{F.bpm=Math.round(T*100)/100})}
+function songToTempo(T){if(!S.made||!(T>=30&&T<=240))return;if((refChoice().marks||[]).length)setRef({marks:[]});madeApply(F=>{F.bpm=Math.round(T*(F.denominator||4)/4*100)/100})}      // T is in quarter notes; an x/8 song's tempo is in eighths
 function showKeyGuess(){const g=keyGuess[refChoice().file],e=document.getElementById("keyguess");if(e)e.textContent=g?(g.busy?"Listening for the key…":`Sounds like ${g.key} · ${g.sure}`):"";
  const t=document.getElementById("keytext");if(t)t.textContent=keyText();const sel=document.getElementById("refkey");if(sel)sel.value=refChoice().key||""}
 async function guessKey(force){const rc=refChoice();if(!rc.file)return;
@@ -3087,15 +3087,19 @@ function detailsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerato
  const keyBox=$("div",{class:"dro edit"},keySel,fixed?$("button",{...dis,onclick:()=>setKey(S.key_detected)},"Use "+S.key_detected):"");
  const tempo=E?$("input",{class:"txt",type:"number",min:"30",max:"240",step:"0.5",value:String(E.bpm),...dis,"aria-label":"Tempo",
    onchange:e=>{const v=+e.target.value;if(!(v>=30&&v<=240)){e.target.value=String(E.bpm);return}madeApply(F=>{F.bpm=Math.round(v*2)/2})}}):ro(S.bpm+" BPM");
- const meter=E?$("select",{class:"occ",...dis,"aria-label":"Meter",onchange:e=>madeApply(F=>{F.numerator=+e.target.value})},
-   ...[2,3,4,5,6,7].map(k=>$("option",{value:String(k),...(k===(E.numerator||4)?{selected:""}:{}),text:k+"/4"}))):ro(S.meter||n+"/4");
+ const meter=E?$("input",{class:"txt",style:"width:80px",value:(E.numerator||4)+"/"+(E.denominator||4),placeholder:"4/4",...dis,"aria-label":"Meter",
+   onchange:e=>{const m=String(e.target.value).match(/^\s*(\d{1,2})\s*\/\s*(4|8)\s*$/),k=m?+m[1]:0;
+    if(!m||k<2||k>15){alert("Type the meter as beats / note, like 4/4, 5/4, 9/4, 6/8 or 12/8 (2 to 15 beats, /4 or /8).");e.target.value=(E.numerator||4)+"/"+(E.denominator||4);return}
+    const d=+m[2];madeApply(F=>{if(d!==(F.denominator||4))F.bpm=Math.round(F.bpm*d/(F.denominator||4)*100)/100;   // the same speed, counted in the new note
+     F.numerator=k;F.denominator=d;F.click_unit=d===4?"quarter":k%3===0?"dotted":"eighth";      // a new meter starts from its usual count
+     for(const s of F.sections)if(s.beats>15)delete s.beats})}}):ro(S.meter||n+"/4");
  return $("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Song details"}),
    $("span",{class:"lbl",text:E?"A song without tracks: you set these, and its click and guide follow them":"Tempo and meter come from the audio, so they're locked here"})),
   $("div",{class:"dgrid"},
    field("Key",keyBox,keyNote),
-   field("Tempo",E?$("div",{class:"dro edit"},tempo,$("span",{class:"lbl",text:"BPM"})):tempo,E?"The click and guide are made at this tempo. An arrangement can still have its own.":
+   field("Tempo",E?$("div",{class:"dro edit"},tempo,$("span",{class:"lbl",text:(E.denominator||4)===8?"BPM (eighths)":"BPM"})):tempo,E?((E.denominator||4)===8?"In eighth notes, as charts give it (Live counts quarters: "+Math.round(E.bpm/2*100)/100+"). ":"")+"The click and guide are made at this tempo. An arrangement can still have its own.":
     "Measured from "+from+". The stems were recorded at it, so it can't change here; an arrangement can have its own tempo."),
-   field("Meter",E?$("div",{class:"dro edit"},meter):meter,E?"Sections are counted in bars of it.":"Read from "+from+"."),
+   field("Meter",E?$("div",{class:"dro edit"},meter):meter,E?"Type it as it's counted: 4/4, 5/4, 9/4, 6/8, 12/8. What the click counts is under Click and Guide.":"Read from "+from+"."),
    field("Bars",$("div",{class:"dro"},$("span",{text:String(bars)})),"The sections below add up to this. Change a section's length to change it.")))}
 async function setKey(k){if(S.made){madeApply(F=>{F.key=k});return}
  try{const r=await fetch("api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:k})});const j=await r.json();
@@ -3109,6 +3113,9 @@ function guideCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator|
    col("Count-in",$("div",{class:"dro edit"},$("input",{class:"txt",type:"number",min:"0",max:"4",value:String(E.count_in),...dis,"aria-label":"Count-in bars",
     onchange:e=>{const v=Math.round(+e.target.value);if(!(v>=0&&v<=4)){e.target.value=String(E.count_in);return}madeApply(F=>{F.count_in=v})}}),$("span",{class:"lbl",text:"bars"})),
     $("span",{class:"dnote",text:"Played before the first section of every arrangement."})),
+   col("Click counts",$("div",{class:"row",style:"gap:6px;flex-wrap:wrap"},...clickUnits(E).map(([u,q,l])=>{const on=(E.click_unit||"")===u,per=Math.round(madeBar(E)/q);
+     return $("button",{class:on?"on":"","aria-pressed":on?"true":"false",...dis,onclick:()=>madeApply(F=>{F.click_unit=u})},l+" ("+per+" a bar)")})),
+    $("span",{class:"dnote",text:"Half or double the click without changing the song: its sections, lyrics and arrangements stay where they are."})),
    col("Guide",$("label",{class:"lbl",title:fullTip},$("input",{type:"checkbox",...(E.full_count?{checked:""}:{}),...dis,onchange:e=>madeApply(F=>{F.full_count=e.target.checked})})," Full count into each section (Chorus, 2, 3, 4)"),
     $("span",{class:"dnote",text:"Calls each section a bar early, from the cues in Config/Guide."}))));
  const ci=first&&first.start>0?first.start/n:0;
@@ -3124,12 +3131,12 @@ function guideCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator|
 // longer or shorter. A download: the next section starts earlier or later (its audio can't change length).
 function secDrag(e,i,blk){e.preventDefault();e.stopPropagation();const strip=blk.parentNode,E=S.made,n=S.numerator||4;
  const W=strip.getBoundingClientRect().width,tot=(S.sections.length?S.sections[S.sections.length-1].end:S.length)||1,x0=e.clientX;
- const sec=S.sections[i],nxt=S.sections[i+1],orig=E?E.sections[i].bars:Math.round(sec.bars),odd=E?((E.sections[i].beats||n)-n):0;
+ const sec=S.sections[i],nxt=S.sections[i+1],orig=E?E.sections[i].bars:Math.round(sec.bars);
  const max=E?128:Math.round(sec.bars+(nxt.end-nxt.start)/n)-1,lab=blk.querySelector(".rlen"),was=lab.textContent;let nb=orig;
  const ed=e.currentTarget;ed.setPointerCapture(e.pointerId);blk.classList.add("dragging");
  const peers=E?peersOf(E,i):[i];
  const layout=()=>{const out={};let at=E?(E.count_in||0)*n:0;
-  S.sections.forEach((s,j)=>{let len;if(E){const b=peers.includes(j)?nb:E.sections[j].bars;len=(b-1)*n+(E.sections[j].beats||n)}
+  S.sections.forEach((s,j)=>{let len;if(E){const b=peers.includes(j)?nb:E.sections[j].bars;len=madeSecLen(E,{...E.sections[j],bars:b})}
    else len=j===i?nb*n:j===i+1?(nxt.end-(sec.start+nb*n)):s.end-s.start;const a=E?at:(j===i+1?sec.start+nb*n:s.start);out[j]=[a,a+len];at+=len});return out};
  const show=()=>{const L=layout(),T=E?Math.max(...Object.values(L).map(v=>v[1])):tot;
   for(const el of strip.querySelectorAll(".rsec[data-i]")){const [a,b]=L[+el.dataset.i]||[0,0];el.style.left=100*a/T+"%";el.style.width=100*(b-a)/T+"%"}
@@ -3171,9 +3178,9 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
   const num=$("input",{class:"txt mbars",style:"width:64px",type:"number",min:"1",max:"128",value:String(x.bars),"aria-label":"Bars in "+x.name,...dis,
    onchange:e=>{const v=Math.round(+e.target.value);if(v>=1&&v<=128)madeEdit(i,s=>{s.bars=v});else e.target.value=x.bars}});
   const step=d=>$("button",{title:d>0?"One bar longer":"One bar shorter",...dis,...(x.bars+d>=1&&x.bars+d<=128?{}:{disabled:""}),onclick:()=>madeEdit(i,s=>{s.bars=x.bars+d})},d>0?"+ bar":"− bar");
-  const nm=E.numerator||4,last=$("select",{class:"occ","aria-label":"Last bar of "+x.name,title:"An odd last bar: a 5/4 bar ending a 4/4 section, or a 2/4 push. The click counts it and Live's grid follows.",...dis,
+  const nm=E.numerator||4,dn=E.denominator||4,last=$("select",{class:"occ","aria-label":"Last bar of "+x.name,title:"An odd last bar: a 5/4 bar ending a 4/4 section, or a 2/4 push. The click counts it and Live's grid follows.",...dis,
     onchange:e=>{const v=+e.target.value;madeEdit(i,s=>{if(v===nm)delete s.beats;else s.beats=v})}},
-   ...[1,2,3,4,5,6,7].map(k=>$("option",{value:String(k),...((x.beats||nm)===k?{selected:""}:{}),text:k+"/4"+(k===nm?" (normal)":"")})));
+   ...Array.from({length:15},(_,j)=>j+1).map(k=>$("option",{value:String(k),...((x.beats||nm)===k?{selected:""}:{}),text:k+"/"+dn+(k===nm?" (normal)":"")})));
   const click=$("input",{type:"checkbox",...(clickOn(x)?{checked:""}:{}),...dis,onchange:e=>{const v=e.target.checked;madeEdit(i,s=>{s.click=v})}});
   const others=sameName(E,i),ps=peersOf(E,i).length-1;
   const link=x.linked===false?$("span",{class:"lbl row nowrap"},"On its own ",others?$("button",{title:"Change with the other "+x.name+" sections again (it takes their length and settings)",...dis,onclick:()=>linkSec(i)},"Link again"):""):
@@ -3738,9 +3745,15 @@ let madeMsg="",madeBusy=false,madeAdd=null;
 // and its Click and Guide made again straight away.
 let madeTimer=null,madeSeq=0;
 // The song's sections and timings as the page shows them, worked out from S.made (no wait for the server)
-function madeDerive(){const E=S.made;if(!E)return;const n=E.numerator||4;let at=(E.count_in||0)*n;
- S.sections=E.sections.map((x,i)=>{const b=(x.bars-1)*n+(x.beats||n),s={index:i,name:x.name,bar:at/n+1,bars:b/n,start:at,end:at+b};at+=b;return s});
- S.length=Math.max(at,S.ref_end||0);S.bpm=E.bpm;S.numerator=n;S.key=E.key;S.meter=n+"/4"}
+// a song without tracks' meter as written (6/8) and its sections' lengths in quarter notes (6/8: 3 a bar)
+const madeQ=E=>4/(E.denominator||4),madeBar=E=>(E.numerator||4)*madeQ(E);
+const madeSecLen=(E,x)=>((x.bars-1)*(E.numerator||4)+(x.beats||E.numerator||4))*madeQ(E);
+function madeDerive(){const E=S.made;if(!E)return;const n=madeBar(E);let at=(E.count_in||0)*n;
+ S.sections=E.sections.map((x,i)=>{const b=madeSecLen(E,x),s={index:i,name:x.name,bar:at/n+1,bars:b/n,start:at,end:at+b};at+=b;return s});
+ S.length=Math.max(at,S.ref_end||0);S.bpm=E.bpm*madeQ(E);S.numerator=n;S.key=E.key;S.meter=(E.numerator||4)+"/"+(E.denominator||4)}
+// what the click can count in a meter (units that divide its bar), as Bridgework makes it
+const CLICK_UNITS=[["eighth",0.5,"Eighths"],["quarter",1,"Quarters"],["dotted",1.5,"Dotted quarters"],["half",2,"Halves"]];
+function clickUnits(E){const bar=madeBar(E);return CLICK_UNITS.filter(([u,q])=>Math.abs(bar/q-Math.round(bar/q))<1e-9&&bar/q>=1&&!((E.denominator||4)===4&&u==="dotted"))}
 function madeApply(fn,sel){const E=JSON.parse(JSON.stringify(S.made));fn(E);
  if(JSON.stringify(E)===JSON.stringify(S.made))return Promise.resolve();
  if(soloPlay){stopSolo();solo=null}apStop(true);
