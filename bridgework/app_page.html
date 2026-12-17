@@ -402,6 +402,7 @@ details summary{cursor:pointer}
 .tes{width:100%;min-width:200px;padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg)}
 .tgloss{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);resize:vertical}
 .tstate{white-space:nowrap}.tstate.ok{border-color:#2F5A3A;background:#1E3324;color:#9BE3A8}.tstate.todo{border-color:#5C4518;color:#F5D59E}
+.songcell{display:flex;align-items:center;gap:12px;min-width:0}.songtext{min-width:0}.art{width:40px;height:40px;flex:0 0 40px;border-radius:6px;object-fit:cover;background:#262A31;display:flex;align-items:center;justify-content:center;color:#5A616D}
 </style></head>
 <body>
 <header class="top">
@@ -424,7 +425,7 @@ const h=(t,a={},...k)=>{const e=document.createElement(t);
  k.flat().forEach(c=>c!==""&&c!=null&&c!==false&&e.append(c));return e};
 const svg=(d,size=16,extra="")=>{const s=document.createElementNS("http://www.w3.org/2000/svg","svg");s.setAttribute("width",size);s.setAttribute("height",size);s.setAttribute("viewBox","0 0 24 24");
  s.setAttribute("fill","none");s.setAttribute("stroke","currentColor");s.setAttribute("stroke-width","2");s.setAttribute("stroke-linecap","round");s.setAttribute("stroke-linejoin","round");s.setAttribute("aria-hidden","true");s.innerHTML=d+extra;return s};
-const ICON={gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+const ICON={music:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
  plus:'<path d="M12 5v14M5 12h14"/>',cloud:'<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/>',
  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',unlock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
@@ -902,10 +903,10 @@ function libraryView(){
      ondragstart:e=>dragStart(e,s),ondragend:()=>{dragIds=null;dropOff()},title:"Double-click to open in the Song editor",
      onclick:e=>rowClick(e,s,list),ondblclick:()=>openEditor(s.folder),onkeydown:e=>{if(e.key==="Enter")openEditor(s.folder)}},
     h("td",{class:"ck",onclick:e=>e.stopPropagation()},h("input",{type:"checkbox","aria-label":"Select "+s.title,checked:picked.has(s.folder),onchange:e=>{togglePick(s.folder,e.target.checked);pickAnchor=s.folder;render()}})),
-    h("td",{},h("div",{class:"t1"},h("span",{text:s.title}),
+    h("td",{},h("div",{class:"songcell"},artThumb(s),h("div",{class:"songtext"},h("div",{class:"t1"},h("span",{text:s.title}),
       !lives(s,fold)?h("span",{class:"borrowtag",title:"Lives in "+homeName(s)+" and is loaned here: nothing is copied.",text:"Borrowed from "+homeName(s)}):"",
       isCopy(s)?h("span",{class:"borrowtag copy",title:"This song is in the Library twice. See the note above the list.",text:"Copy"}):""),
-     h("div",{class:"t2",text:[s.artist,s.version].filter(Boolean).join(" · ")})),
+     h("div",{class:"t2",text:[s.artist,s.version].filter(Boolean).join(" · ")})))),
     h("td",{class:"mono",text:[s.key,fmtBpm(s.bpm)].filter(Boolean).join(" · ")||"—"}),
     h("td",{},h("div",{class:"arrchips"},s.arrangements.map(a=>{const n=a.default?(/\[Custom Song\]$/.test(a.label)?"Bridgework song":s.projects?(a.label.match(/\[([^\]]*)\]$/)||[,WHOLE])[1]:WHOLE):a.name;
      return h("span",{class:"arrchip"+(a.default?" base":""),title:a.label+(a.sections?" · "+a.sections+" sections":""),text:n})}))),
@@ -1415,6 +1416,11 @@ function nameDialog(title,value,ok,go,note,anchor){const close=()=>sc.remove();l
   h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:close},"Cancel"),h("button",{class:"btn primary",onclick:doit},ok)));
  const sc=h("div",{class:"scrim"+(anchor?" anch":""),onclick:e=>{if(e.target===sc)close()}},dlg);
  document.body.append(sc);if(anchor)anchorBox(dlg,anchor,340);inp.focus();inp.select();document.addEventListener("keydown",function k(e){if(e.key==="Escape"){close();document.removeEventListener("keydown",k)}})}
+// a song's album artwork in the Library list (a MultiTracks download comes with one); a plain tile otherwise, so
+// titles stay lined up. Loaded as its row comes into view; the server keeps a small copy on this Mac.
+function artThumb(s){const A=s.art;
+ if(!A)return h("div",{class:"art none","aria-hidden":"true"},svg(ICON.music,16));
+ return h("img",{class:"art",alt:"",loading:"lazy",src:"/api/library/art?"+new URLSearchParams({folder:s.folder,f:A.file,v:A.v}),onerror:e=>{e.target.replaceWith(h("div",{class:"art none","aria-hidden":"true"}))}})}
 function togglePick(id,on){if(on===undefined)on=!picked.has(id);on?picked.add(id):picked.delete(id)}
 function rowClick(e,s,list){
  if(e.shiftKey&&pickAnchor){const ids=list.map(x=>x.folder),a=ids.indexOf(pickAnchor),b=ids.indexOf(s.folder);

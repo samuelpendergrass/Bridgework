@@ -763,7 +763,7 @@ def song_entry(folder: Path, library: Path = None, fmap: dict = None) -> dict:
     fid = rel_id(library, folder) if library else folder.name
     importing = maybe_import_existing(fid, folder, files) if library else False
     lock = editing(folder)
-    from . import made as _made
+    from . import made as _made, art as _art
     group = fid.rpartition("/")[0]
     if library and fmap is None:
         fmap = libids.folder_map(library, _walk(library)[1])
@@ -775,7 +775,7 @@ def song_entry(folder: Path, library: Path = None, fmap: dict = None) -> dict:
                 setup=setup_state(folder, any(a["build"] for a in arrs)), importing=importing,
                 imported=_imported_note(folder),
                 sets=(_import_marker(folder).get("arrangements") or {}), found=scan.found(folder),
-                custom=_custom_count(folder), downloading=download_state(fid, files))
+                custom=_custom_count(folder), downloading=download_state(fid, files), art=_art.find(folder))
 
 
 LOCK_FRESH = shared.STALE    # the editing Mac rewrites its lock every minute; one untouched this long is stale
@@ -2161,6 +2161,20 @@ def make_handler(state: dict):
                     return self._send(200, library_payload(root()))
                 if path == "/api/library/progress":         # what the Library read is doing (the loading screen)
                     return self._send(200, PROGRESS)
+                if path == "/api/library/art":          # a song's artwork, small, for the Library list
+                    from . import art
+                    q = self._query()
+                    f = (song_folder(q["folder"]) / q.get("f", "")).resolve()
+                    if lib() not in f.parents or f.suffix.lower() not in art.IMAGES or not f.is_file():
+                        return self._send(404, {"error": "No such picture"})
+                    data, kind = art.thumbnail(f)
+                    self.send_response(200)
+                    self.send_header("Content-Type", kind)
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "private, max-age=31536000")    # the address carries its version
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 if path == "/api/library/song":
                     return self._send(200, song_entry(song_folder(self._query()["folder"]), lib()))
                 if path == "/api/app/settings":
