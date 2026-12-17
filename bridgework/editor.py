@@ -1559,7 +1559,7 @@ button.solo{width:40px;height:32px;padding:0}button.solo.on,button.solo-ref.on{b
 .mapstate{font-size:12px;color:var(--dim)}.mapstate.warn{color:#e6c98a}.maprow button.mini{padding:2px 7px;font-size:12px}.notice.warn{border-color:#8a6d3b}
 .refbody{display:flex;flex-wrap:wrap;gap:18px;padding:12px 14px}.refleft{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:10px}
 .refright{flex:0 0 330px;display:grid;grid-template-columns:90px 1fr;gap:8px 10px;align-items:center;align-content:start}
-.rsec.viewing{box-shadow:inset 0 0 0 2px #fff}.rsec.movable{cursor:grab}.rsec.moving{opacity:.55;cursor:grabbing}.rsins{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff;border-radius:2px;z-index:6;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.5)}.rsins.same{opacity:.35}.secwrap{padding:12px 14px 4px}.rsedge{position:absolute;top:0;bottom:0;right:0;width:9px;cursor:ew-resize;z-index:3}.rsedge::after{content:"";position:absolute;top:22%;bottom:22%;left:4px;width:2px;border-radius:2px;background:rgba(255,255,255,.55);opacity:0}.rsec:hover .rsedge::after,.rsec.dragging .rsedge::after{opacity:1}.rsec.dragging{box-shadow:inset 0 0 0 2px #fff}.secstrip2{position:relative;display:flex;height:70px;border-radius:8px;overflow:hidden;background:#1f2228}.rsec{position:relative;min-width:0;box-sizing:border-box;padding:8px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:pointer;user-select:none;border:2px solid transparent;border-right:1px solid rgba(0,0,0,.45);overflow:hidden;white-space:nowrap}.rsec.ci{background:#3a3f49;cursor:default}.rsec small{font-weight:400;opacity:.8}.rsec.sel{border-color:#fff}.rsec span{overflow:hidden;text-overflow:ellipsis;padding-right:22px}button.secplay{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:10px;line-height:1;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:0}button.secplay.on{background:var(--accent);color:#1b1b1b}button.secplay.loading{opacity:.65;cursor:progress}.secedit{margin:6px 14px 12px}.playbar{margin:0 0 4px}button.barstep{padding:3px 8px}.seclane{position:relative;overflow:hidden;cursor:pointer}.seclbl{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:9px 6px;font-size:11px;font-weight:600;color:#fff;border-right:1px solid rgba(0,0,0,.55);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}.seclbl small{opacity:.7;font-weight:400}.notice.stretch{margin-top:6px}.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
+.rsec.viewing{box-shadow:inset 0 0 0 2px #fff}.rsec.movable{cursor:grab}.rsec.moving{opacity:.55;cursor:grabbing}.rsins{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff;border-radius:2px;z-index:6;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.5)}.rsins.same{opacity:.35}.secwrap{padding:12px 14px 4px}.rsedge{position:absolute;top:0;bottom:0;right:0;width:9px;cursor:ew-resize;z-index:3}.rsedge::after{content:"";position:absolute;top:22%;bottom:22%;left:4px;width:2px;border-radius:2px;background:rgba(255,255,255,.55);opacity:0}.rsec:hover .rsedge::after,.rsec.dragging .rsedge::after{opacity:1}.rsec.dragging{box-shadow:inset 0 0 0 2px #fff}.secstrip2{position:relative;display:flex;height:70px;border-radius:8px;overflow:hidden;background:#1f2228}.rsec{position:relative;min-width:0;box-sizing:border-box;padding:8px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:pointer;user-select:none;border:2px solid transparent;border-right:1px solid rgba(0,0,0,.45);overflow:hidden;white-space:nowrap}.rsec.ci{background:#3a3f49;cursor:default}.rsec small{font-weight:400;opacity:.8}.rsec.sel{border-color:#fff}.rsec span{overflow:hidden;text-overflow:ellipsis;padding-right:22px}button.secplay{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:10px;line-height:1;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:0}button.secplay.on{background:var(--accent);color:#1b1b1b}button.secplay.loading{opacity:.65;cursor:progress}.secedit{margin:6px 14px 12px}.fitbox{padding:12px 14px;display:flex;flex-direction:column;gap:10px}.playbar{margin:0 0 4px}button.barstep{padding:3px 8px}.seclane{position:relative;overflow:hidden;cursor:pointer}.seclbl{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:9px 6px;font-size:11px;font-weight:600;color:#fff;border-right:1px solid rgba(0,0,0,.55);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}.seclbl small{opacity:.7;font-weight:400}.notice.stretch{margin-top:6px}.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
 .refcard.drop{border-color:var(--accent);background:#23211c}button.addref{border-style:dashed}
 input.txt{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 7px;font:inherit;font-size:13px;width:100%}
 .refleft button.del{color:var(--dim)}.refleft button.del:hover{color:#e07a6a;border-color:#e07a6a}button:disabled{opacity:.45;cursor:default}.row.nowrap{flex-wrap:nowrap;white-space:nowrap}.seg.small button{padding:3px 9px;font-size:12px}.refleft select.aux{width:auto;max-width:420px}.rrow.refrow{background:#1f1d19}
@@ -2921,6 +2921,27 @@ function detectTempo(buf){const sr=buf.sampleRate,d=buf.getChannelData(0),hop=Ma
  let best=0,bb=0;for(let b=70;b<=180;b+=0.1){const v=score(b);if(v>best){best=v;bb=b}}
  let fine=bb,fv=0;for(let b=bb-0.15;b<=bb+0.15;b+=0.01){const v=score(b);if(v>fv){fv=v;fine=b}}
  return Math.round(fine*100)/100}
+// ---- the first downbeat -------------------------------------------------------------------------
+// Where a steady recording's first downbeat is, given its tempo (quarter notes) and the bar's length in quarters.
+// The beat grid's phase is where the onsets line up best; the bar's phase is the beat of the bar with the most bass
+// on it (a kick or bass note on beat one), as songs usually have; the first downbeat is the first one at or after
+// the music starts (a pickup before it doesn't count). {t: seconds, sure: whether the bar's phase stood out}.
+function findDownbeat(x,sr,bpm,barQ){const fps=100,hs=Math.max(1,Math.round(sr/fps)),n=Math.min(Math.floor(x.length/hs),fps*90);
+ const env=new Float32Array(n),low=new Float32Array(n),a=1-Math.exp(-2*Math.PI*150/sr);let y=0;
+ for(let i=0;i<n;i++){let s=0,l=0;for(let k=i*hs;k<(i+1)*hs;k++){const v=x[k];s+=v*v;y+=a*(v-y);l+=y*y}env[i]=Math.sqrt(s/hs);low[i]=Math.sqrt(l/hs)}
+ const rise=e=>{const o=new Float32Array(n);for(let i=1;i<n;i++)o[i]=Math.max(0,Math.log(1e-4+e[i])-Math.log(1e-4+e[i-1]));return o};
+ const on=rise(env),lo=rise(low);
+ const at=(o,f)=>{const i=Math.floor(f),w=f-i;return i<0||i+1>=n?0:o[i]*(1-w)+o[i+1]*w};
+ // the beat grid: the unit is a quarter, or an eighth when the bar isn't whole quarters (6/8, 7/8)
+ const unit=Number.isInteger(barQ)?1:0.5,per=fps*60/bpm*unit,B=Math.round(barQ/unit);
+ let ph=0,best=-1;for(let f=0;f<per;f+=0.25){let s=0;for(let k=f;k<n;k+=per)s+=Math.max(at(on,k-1),at(on,k),at(on,k+1));if(s>best){best=s;ph=f}}
+ const sc=[];for(let j=0;j<B;j++){let s=0;for(let k=ph+j*per;k<n;k+=per*B)s+=Math.max(at(lo,k-1),at(lo,k),at(lo,k+1))+0.25*at(on,k);sc.push(s)}
+ const order=[...sc.keys()].sort((p,q)=>sc[q]-sc[p]),j=order[0],sure=B<2||sc[order[1]]<0.8*sc[j];
+ // the music starts where it first gets to a tenth of its loud parts
+ const loud=[...env].sort((p,q)=>p-q)[Math.floor(n*0.95)]||0;let s0=0;while(s0<n&&env[s0]<0.1*loud)s0++;
+ let f=ph+j*per;while(f-per*B>=s0-per*0.5)f-=per*B;while(f<s0-per*0.5)f+=per*B;
+ return {t:Math.round(f/fps*1000)/1000,sure}}
+// ---- end of the first downbeat
 // ---- section matching: where each song section is in a reference recording -------------------
 // Pure functions on mono signals (Float32Array at `sr`), so they can be checked outside the page.
 // smFeatures: pitch classes (chroma) and loudness every `hop` seconds. smMatch: for each song section,
@@ -3049,7 +3070,7 @@ async function uploadRef(file){if(!file)return;const st=document.getElementById(
  if(settingsDirty)await saveSettings();st.textContent="Copying "+file.name+" into the song's folder…";
  const r=await fetch("api/reference/upload?name="+encodeURIComponent(file.name),{method:"POST",body:file});const j=await r.json();
  if(!r.ok){st.textContent="";alert(j.error);return}if(old){delete bufP["ref:"+old];delete soloBuf["ref:"+old];delete keyGuess[old]}S=j;st.textContent=(old?"Replaced the reference with ":"Added ")+file.name;mapMsg="";drawStems();maybeFind();
- const nf=refChoice().file;if(nf&&/\.(mp3|m4a)$/i.test(nf))convertRef(nf)}
+ const nf=refChoice().file;if(nf&&/\.(mp3|m4a)$/i.test(nf))await convertRef(nf)}
 // pick (or stop using) a file already in the song's folder, then reload so every tab sees it
 async function useRef(f){if(soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
  S.settings.reference=f?{file:f,offset:0,in_set:IN_SET.test(f),key:null,name:"Reference"}:{};await saveSettings();
@@ -3197,6 +3218,51 @@ function sourceCard(){const o=S.origin||["",""],E=S.made,stems=(S.stems||[]).fil
    $("span",{class:"lbl",text:"Bridgework reads the song's stems, tempo and sections from here"})),
   $("div",{class:"srcbox"},$("b",{text:o[0]||"Song"}),$("span",{class:"lbl",text:o[1]||""}),
    $("span",{class:"lbl mono",text:facts.join(" · ")})))}
+// A Bridgework song built to a recording: the reference (an MP3, say) gives the song its tempo and the place its
+// first section starts, so the click lines up with it. Find does both (the song follows the file's tempo; the
+// file is lined up so the song's first downbeat lands on the recording's), Listen plays it with the click, and the
+// buttons move the downbeat, or halve or double the tempo (a guess can be off by that), keeping the downbeat put.
+let fitMsg="",fitBusy=false;
+const clockOf=s=>{const neg=s<0,a=Math.abs(s),m=Math.floor(a/60);return (neg?"−":"")+m+":"+(a-m*60).toFixed(2).padStart(5,"0")};
+function recordingCard(){const E=S.made;if(!E)return "";const rc=refChoice(),f=rc.file;
+ const head=$("div",{class:"cardhead"},$("h3",{text:"From a recording"}),
+  $("span",{class:"lbl",text:f?"The song's tempo and first downbeat come from your reference, "+f.split("/").pop():"Building the song to an MP3? Add it: Bridgework finds its tempo and first downbeat so the click lines up with it, then you type the sections below"}));
+ const card=$("div",{class:"card"},head);
+ if(!f){const inp=$("input",{type:"file",accept:".mp3,.m4a,.wav,.aif,.aiff",style:"display:none",onchange:async e=>{const x=e.target.files[0];e.target.value="";if(!x)return;await uploadRef(x);if(refChoice().file)fitRecording()}});
+  card.append($("div",{class:"row",style:"padding:12px 14px;gap:10px"},$("button",{class:"primary",onclick:()=>inp.click()},"Add the recording…"),inp,
+   $("span",{class:"lbl",text:"It becomes the song's Reference (on the Tracks tab). Steady tempos only: a recording that speeds up or slows down won't stay with a click."})));return card}
+ if(hasMap()||refMarks().length>=2){card.append($("div",{class:"lbl",style:"padding:12px 14px",text:"Your reference is lined up "+(hasMap()?"section by section":"by marks")+" on the Tracks tab, so it follows its own timing there. Clear that on the Tracks tab to line it up from here."}));return card}
+ const spb=60/S.bpm,ciQ=(E.count_in||0)*madeBar(E),down=refAt(0)+ciQ*spb,dis=fitBusy||madeBusy?{disabled:""}:{};
+ const move=d=>setRef({offset:Math.round((refAt(0)+d)*1000)/1000});
+ const tempoTo=q=>{const keep=down;songToTempo(q);setRef({offset:Math.round((keep-ciQ*60/q)*1000)/1000},true)};
+ const nb=(d,l,tip)=>$("button",{...dis,title:tip,onclick:()=>move(d)},l);
+ const on=solo==="ref"&&soloSec==null&&(soloPlay||soloLoad);
+ const listen=$("button",{class:"solo-ref"+(on&&soloPlay?" on":"")+(on&&soloLoad?" loading":""),title:"Plays your recording from the start with the Click and Guide",
+  onclick:()=>{if(on){stopSolo();solo=null;updateSoloButtons();return}refZoom="start";refMix="click";solo="ref";soloSec=null;soloRange=null;playStems(...soloArgs())}},
+  on&&soloLoad?"… Loading":on&&soloPlay?"❚❚ Stop":"▶ Listen with the click");
+ card.append($("div",{class:"fitbox"},
+  $("div",{class:"row",style:"gap:10px;flex-wrap:wrap"},
+   $("span",{class:"lbl",text:"Tempo"}),$("b",{text:(Math.round(S.bpm*100)/100)+" BPM"+(E.denominator===8?" ("+E.bpm+" eighths)":"")}),
+   $("button",{...dis,title:"Half the tempo, if the guess counted twice too many beats",onclick:()=>tempoTo(S.bpm/2)},"½"),
+   $("button",{...dis,title:"Double the tempo, if the guess counted half the beats",onclick:()=>tempoTo(S.bpm*2)},"×2"),
+   $("span",{class:"lbl",style:"margin-left:12px",text:"First downbeat"}),$("b",{text:clockOf(down)+" in the file"}),
+   $("span",{style:"flex:1"}),
+   $("button",{class:"primary",...dis,title:"Listen to the recording: its tempo, then where the first downbeat is. The song's tempo follows it.",onclick:fitRecording},fitBusy?"Listening…":"Find tempo and downbeat")),
+  $("div",{class:"row",style:"gap:6px;flex-wrap:wrap"},listen,
+   $("span",{class:"lbl",style:"margin-left:10px",text:"Move the downbeat"}),
+   nb(-spb,"− beat","A beat earlier"),nb(-0.1,"−0.1 s","A little earlier"),nb(-0.01,"−0.01 s","A touch earlier"),
+   nb(0.01,"+0.01 s","A touch later"),nb(0.1,"+0.1 s","A little later"),nb(spb,"+ beat","A beat later")),
+  $("div",{class:"lbl",text:fitMsg||"Listen with the click. If it drifts, the tempo's off (try ½ or ×2, or type it in Song details); if it's steady but early or late, move the downbeat."})));
+ return card}
+async function fitRecording(){const f=refChoice().file,E=S.made;if(!f||!E||fitBusy)return;
+ fitBusy=true;fitMsg="Listening for the tempo, then the first downbeat…";drawStems();
+ try{const b=await rawBuf("ref:"+f);await new Promise(r=>setTimeout(r,30));
+  const T=detectTempo(b),d=findDownbeat(b.getChannelData(0),b.sampleRate,T,madeBar(E));
+  tempoOf[f]=T;songToTempo(T);
+  setRef({offset:Math.round((d.t-(E.count_in||0)*madeBar(E)*60/T)*1000)/1000},true);await saveSettings();
+  fitMsg="Found "+T+" BPM and the first downbeat at "+clockOf(d.t)+(d.sure?".":" (not sure which beat is beat one: listen, and use − beat / + beat if it's off).")+" Listen with the click to check."}
+ catch(e){fitMsg="Couldn't listen to it: "+e.message}
+ fitBusy=false;drawStems()}
 function detailsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator||4;
  const bars=E?E.sections.reduce((t,x)=>t+x.bars,0):Math.round(S.length/n);       // as the chips on the other tabs count it
  const projects=S.origin&&S.origin[0]==="Ableton song",from=projects?"the Ableton sets' audio":"the download";
@@ -3539,7 +3605,7 @@ function drawStems(){if(tab!=="stems"&&tab!=="song"){draw();return}      // the 
  if(tab==="stems"&&!hasTiming())m.append($("div",{class:"notice needtiming"},$("span",{text:S.text?"Building the whole song needs the lyric timing. Tap it on the Lyrics tab, then come back here to build.":"Building the whole song needs lyrics with timing. Import the lyrics and tap their timing on the Lyrics tab, then come back here to build."}),
   $("button",{class:"primary",onclick:()=>{stopSolo();solo=null;tab="lyrics";draw()}},"Go to Lyrics →")));
  if(S.made&&tab==="stems")m.append($("div",{class:"notice"},$("span",{text:"A Bridgework song: its sections, key and tempo are set on the Song tab."}),$("button",{onclick:()=>{stopSolo();solo=null;tab="song";draw()}},"Go to Song →")));
- if(tab==="song"){m.append(sourceCard(),detailsCard(),refSectionsCard(),guideCard());if((S.set_refs||[]).length)m.append(setRefsCard());m.scrollTop=y;stemTick();return}      // its own tab
+ if(tab==="song"){m.append(sourceCard(),recordingCard(),detailsCard(),refSectionsCard(),guideCard());if((S.set_refs||[]).length)m.append(setRefsCard());m.scrollTop=y;stemTick();return}      // its own tab
  // sections timeline + routing
  const L=S.length||1;const tl=$("div",{class:"timeline"});
  S.sections.forEach(s=>tl.append($("div",{class:"tsecb",style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;background:${secColor(s.name)}`,title:`${s.name} · bar ${s.bar}`},s.name)));
@@ -3917,7 +3983,8 @@ async function madeSave(){const seq=madeSeq;
   const j=await r.json();if(!r.ok)throw new Error(j.error||("HTTP "+r.status));
   for(const k in soloBuf)if(/Click|Guide/i.test(k))delete soloBuf[k];for(const k in bufP)if(/Click|Guide/i.test(k))delete bufP[k];peaksCache={};
   if(seq!==madeSeq)return;                         // more edits came in: their save brings the song back
-  const keep=S.made;S=j.song;if(JSON.stringify(S.made)!==JSON.stringify(keep))madeDerive();
+  const keep=S.made,mine=settingsDirty?{settings:S.settings,file_tracks:S.file_tracks}:null;
+  S=j.song;if(mine)Object.assign(S,mine);if(JSON.stringify(S.made)!==JSON.stringify(keep))madeDerive();
   arrLayoutKey="";arrLayout=null;madeMsg=j.notes&&j.notes.length?j.notes.join(" "):"Saved. Click and Guide made.";tellApp()}
  catch(e){madeMsg="Couldn't save: "+e.message}
  if(seq===madeSeq)draw()}
