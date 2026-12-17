@@ -2491,8 +2491,8 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&SX&&!SX.busy)setExp
 
 // ---- settings ---------------------------------------------------------------------
 const TAGLINE="Organize stems, map lyrics, build sets.";
-const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["rehearsal","Rehearsal"],["colors","Colors"],["pc","Planning Center"],["services","Service defaults"],["production","Production tracks"],["propresenter","Lyrics"],["template","Live template"],["about","About"],["updates","Updates"]];
-const OLD_TABS={general:"library",auxes:"stems",midi:"propresenter"};
+const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["rehearsal","Rehearsal"],["colors","Colors"],["services","Service defaults"],["production","Production tracks"],["propresenter","Lyrics"],["template","Live template"],["about","About"],["updates","Updates"]];
+const OLD_TABS={general:"library",auxes:"stems",midi:"propresenter",pc:"profile"};
 let UPD=null,updChecking=false,updChecked=null,UPG=null;
 async function loadUpdate(){if(updChecking)return;updChecking=true;if(UPD&&view==="settings")render();try{UPD=await api("/api/app/update")}catch(e){UPD={error:e.message}}updChecking=false;updChecked=new Date();if(view==="settings")render();else renderNav()}
 const mb=n=>(n/1048576).toFixed(1);
@@ -2818,18 +2818,17 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
  const sec=(id,title,sub,...body)=>h("section",{class:"card","aria-labelledby":id},h("div",{class:"cardhead"},h("h2",{id,style:"font-size:16px",text:title}),sub?h("span",{class:"dim",text:sub}):""),h("div",{class:"cardbody"},...body));
  const save=async(body,msg)=>{try{SET=await api("/api/app/settings",body);setMsg=msg||"Saved.";if(body.root){L=null;ed.folder=null;loadLibrary(true)}}catch(e){setMsg=e.message}render()};
  if(setTab==="profile"){const who=h("input",{class:"in",id:"person",value:SET.person||"",placeholder:SET.user}),P=SET.pc;
-  const pcRow=P.signed_in&&P.method==="account"?h("div",{class:"optrow"},h("span",{class:"green",text:"● "+P.name+(P.org?" · "+P.org:"")}),
+  const pcRow=P.signed_in?h("div",{class:"optrow"},h("span",{class:"green",text:"● "+P.name+(P.org?" · "+P.org:"")}),
      h("button",{class:"btn small",onclick:async()=>{if(!confirm("Sign out of Planning Center on this Mac?"))return;try{SET=await api("/api/pc/logout",{});SV.types=null;setMsg="Signed out."}catch(e){setMsg=e.message}render()}},"Sign out"))
-   :h("div",{class:"optrow"},P.signed_in?h("span",{class:"amber",text:"● Using a shared Personal Access Token"}):h("span",{class:"amber",text:"○ Not signed in"}),
-     P.registered?h("button",{class:"btn primary",onclick:()=>{location.href="/pco/login"}},"Sign in with Planning Center"):"");
+   :h("div",{class:"optrow"},h("span",{class:"amber",text:"○ Not signed in"}),
+     h("button",{class:"btn primary",onclick:()=>{location.href="/pco/login"}},"Sign in with Planning Center"));
   settingsBar(m,{dirty:()=>who.value!==(SET.person||""),save:()=>save({person:who.value}),undo:()=>render()});
   m.append(sec("prof-h","Profile","Who's working on this Mac",h("div",{class:"form"},
    h("label",{for:"person",class:"dim"},"Your name"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},who),
    h("span",{class:"dim"},"This Mac"),h("span",{text:SET.mac_name}),
    h("span",{class:"dim"},"Planning Center"),pcRow,
    h("span",{class:"dim"},"My folders"),myFoldersBox(),
-   P.registered?h("div",{class:"full ro-note",text:"Sign in with your own Planning Center account: Bridgework sees what you can see in Services, read only. Your sign-in stays in this Mac's Keychain; sign out before someone else uses this Mac."})
-    :h("div",{class:"full ro-note"},"Signing in with your own Planning Center account needs your church's Planning Center app set up once. See ",h("a",{href:"#settings/pc"},"Planning Center"),"."),
+   h("div",{class:"full ro-note",text:"Sign in with your own Planning Center account: Bridgework sees what you can see in Services, read only, and never changes anything there. Your sign-in stays in this Mac's Keychain and renews by itself; after 90 days without opening Bridgework you'll be asked to sign in again. Sign out before someone else uses this Mac."}),
    h("div",{class:"full ro-note",text:"Your name is shown to others while you have a song open, so they know who to ask. A song open on another Mac is read only here; use Ask to edit."}))))}
  if(setTab==="library"){const root=h("input",{class:"in wide mono",id:"root",value:SET.root});
   settingsBar(m,{dirty:()=>root.value!==SET.root,save:()=>save({root:root.value},"Saved. The library now reads from "+root.value+"."),undo:()=>render()});
@@ -2846,23 +2845,6 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:async()=>{try{const r=await api("/api/app/migrate",{});SET=r.settings;setMsg="Saved. Moved "+r.moved+" item"+(r.moved===1?"":"s")+"."}catch(e){setMsg=e.message}render()}},"Move them now")))));
  }
  if(setTab==="about"||setTab==="updates")m.append(...aboutSection(sec,m,setTab));
- if(setTab==="pc"){const P=SET.pc,cid=h("input",{class:"in wide mono",id:"pccid",autocomplete:"off",spellcheck:"false",value:P.client_id||""}),
-   csec=h("input",{class:"in wide",id:"pccsec",type:"password",autocomplete:"off",placeholder:P.registered?"Saved (paste to replace)":""});
-  const id=h("input",{class:"in wide",id:"pcid",autocomplete:"off",spellcheck:"false"}),secret=h("input",{class:"in wide",id:"pcsecret",type:"password",autocomplete:"off"});
-  m.append(sec("pc-h","Planning Center","Read only: Bridgework never changes anything in Planning Center",h("div",{class:"form"},
-   h("span",{class:"dim"},"This Mac"),P.signed_in?h("span",{class:"green",text:P.method==="account"?"● Signed in as "+P.name+(P.org?" · "+P.org:""):"● Signed in with a Personal Access Token"}):h("span",{class:"amber",text:"○ Not signed in"}),
-   h("span",{}),h("div",{},h("a",{href:"#settings/profile"},"Sign in or out in Profile")))),
-   sec("pcapp-h","Your church's Planning Center app","Set up once; every Mac uses it (saved in Config on the shared drive)",h("div",{class:"form"},
-   h("div",{class:"full ro-note"},"At ",h("a",{href:"https://api.planningcenteronline.com/oauth/applications",target:"_blank",rel:"noopener"},"api.planningcenteronline.com/oauth/applications"),
-    " (signed in as someone who can manage your church's developer apps), create a new OAuth application called Bridgework. Give it this Redirect URI, then copy its Client ID and Secret here:"),
-   h("span",{class:"dim"},"Redirect URI"),h("div",{class:"optrow"},h("span",{class:"mono",text:P.redirect}),h("button",{class:"btn small",onclick:()=>{try{navigator.clipboard.writeText(P.redirect);setMsg="Copied."}catch(e){}render()}},"Copy")),
-   h("label",{for:"pccid",class:"dim"},"Client ID"),cid,h("label",{for:"pccsec",class:"dim"},"Secret"),csec,
-   h("span",{}),h("div",{},h("button",{class:"btn primary",onclick:async()=>{try{SET=await api("/api/pc/registration",{client_id:cid.value,client_secret:csec.value});setMsg="Saved for every Mac. Now sign in in Profile."}catch(e){setMsg=e.message}render()}},P.registered?"Save changes":"Save")),
-   h("div",{class:"full ro-note",text:"The Secret identifies the app, not a person: on its own it can't see anything in Planning Center. Each person still signs in with their own account."}))),
-   sec("pat-h","Personal Access Token (older way)","One token on this Mac, acting as the person who made it",h("div",{class:"form"},
-   h("div",{class:"full ro-note"},"Only needed if you'd rather not set up the app above. Create one at ",h("a",{href:"https://api.planningcenteronline.com/personal_access_tokens",target:"_blank",rel:"noopener"},"api.planningcenteronline.com/personal_access_tokens"),". A sign-in in Profile is used first when there is one."),
-   h("label",{for:"pcid",class:"dim"},"Application ID"),id,h("label",{for:"pcsecret",class:"dim"},"Secret"),secret,
-   h("span",{}),h("div",{},h("button",{class:"btn",onclick:async()=>{try{await api("/api/pc/login",{app_id:id.value,secret:secret.value});secret.value="";setMsg="Token saved on this Mac.";SV.types=null;await loadSettings()}catch(e){setMsg=e.message;render()}}},"Save token")))))}
  if(setTab==="services"){const gap=h("select",{class:"in",id:"dgap"},...[-2,-1,0,1,2,4].map(v=>h("option",{value:v,selected:v===SET.gap,text:v+(Math.abs(v)===1?" bar":" bars")})));
   const lyr=h("select",{class:"in",id:"dlyr"},...["1 Line","2 Line"].map(v=>h("option",{value:v,selected:v===SET.lyrics,text:v})));
   const BD=Object.assign({},BDEF,SET.bumper);

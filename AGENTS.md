@@ -63,8 +63,8 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
   - Views re-render from state with `render()`. Background polls must not re-render unless the data changed.
 - **Servers** bind to 127.0.0.1 and check Origin.
 - **Planning Center:**
-  - Each person signs in with OAuth; tokens are kept in the macOS Keychain.
-  - The church's client ID and secret are in `Config/settings.json`.
+  - Each person signs in with OAuth 2 + PKCE (S256). Bridgework is a *public* OAuth app in Planning Center: the Client ID is built in (`planning_center.CLIENT_ID`) and there is **no client secret** anywhere. No Personal Access Tokens.
+  - Tokens are kept in the macOS Keychain. Access tokens last 2 h and refresh by themselves; refresh tokens last up to 90 days.
   - The redirect is `http://localhost:8760/pco/callback`.
 
 ## Module map

@@ -1,14 +1,12 @@
 """Read service plans from Planning Center Services.
 
-Sign-in, first found wins:
-  1. Each person's own Planning Center account (OAuth 2). The church registers Bridgework
-     once as an OAuth application in Planning Center (Client ID and Secret, kept in the shared
-     Config/settings.json); each person then signs in in their browser, and their access and
-     refresh tokens are kept in that Mac's Keychain (service "Bridgework Planning Center
-     sign-in"). Access tokens are refreshed by themselves.
-  2. A Personal Access Token (an app id and a secret, HTTP Basic auth), the older way:
-     environment variables PCO_APP_ID and PCO_SECRET, or the Keychain, service
-     "Bridgework Planning Center" (see `bridgework pc-login`).
+Sign-in: each person signs in with their own Planning Center account (OAuth 2 with PKCE).
+Bridgework is registered with Planning Center as a *public* OAuth application: it runs on the
+Mac with no server of its own, so it has no client secret, only the Client ID below (which
+isn't secret). Each sign-in proves itself with a one-time PKCE code instead, as Planning
+Center requires for public apps. The access and refresh tokens are kept in that Mac's
+Keychain (service "Bridgework Planning Center sign-in"); access tokens last 2 hours and are
+refreshed by themselves, and a refresh token is honoured for up to 90 days.
 
 Tokens are never written to the repo, the library or the shared drive.
 
@@ -22,7 +20,9 @@ Only Python's standard library is used.
 from __future__ import annotations
 
 import base64
+import hashlib
 import re
+import secrets
 import json
 import time
 import os
@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from typing import Dict, Iterator, List, Optional, Tuple
 
 API = "https://api.planningcenteronline.com/services/v2"
-KEYCHAIN_SERVICE = "Bridgework Planning Center"
+KEYCHAIN_SERVICE = "Bridgework Planning Center"         # an old Personal Access Token; only ever removed now
 KEYCHAIN_OAUTH = "Bridgework Planning Center sign-in"
 # names before the renames, newest first: an item saved under one is still found
 OLD_KEYCHAIN = {KEYCHAIN_SERVICE: ("StemBridge Planning Center", "Tracks Builder Planning Center"),
@@ -44,9 +44,9 @@ OLD_KEYCHAIN = {KEYCHAIN_SERVICE: ("StemBridge Planning Center", "Tracks Builder
 OAUTH_AUTHORIZE = "https://api.planningcenteronline.com/oauth/authorize"
 OAUTH_TOKEN = "https://api.planningcenteronline.com/oauth/token"
 SCOPE = "services"
-# the church's OAuth application: () -> (client_id, client_secret), set by the app from Config
-REGISTRATION = None
-USER_AGENT = "Bridgework (https://github.com/samuelpendergrass/StemBridge)"     # GitHub forwards the new repo name
+# Bridgework's public OAuth application in Planning Center. A Client ID isn't a secret.
+CLIENT_ID = "9a241bafcaf8968042625e8e42e8013d190f04f5d130235d95c7fe527e7a1cb7"
+USER_AGENT = "Bridgework (https://github.com/samuelpendergrass/bridgework)"
 
 
 class NotSignedIn(Exception):
@@ -70,24 +70,6 @@ def _keychain(*args: str) -> subprocess.CompletedProcess:
             if r.returncode == 0:
                 break
     return r
-
-
-def load_credentials() -> Tuple[str, str]:
-    app_id, secret = os.environ.get("PCO_APP_ID"), os.environ.get("PCO_SECRET")
-    if app_id and secret:
-        return app_id, secret
-    try:
-        attrs = _keychain("find-generic-password", "-s", KEYCHAIN_SERVICE)
-        secret = _keychain("find-generic-password", "-s", KEYCHAIN_SERVICE, "-w")
-    except FileNotFoundError:  # not a Mac
-        attrs = secret = None
-    if attrs and attrs.returncode == 0 and secret.returncode == 0:
-        app_id = next((line.split('="', 1)[1].rstrip('"') for line in attrs.stdout.splitlines()
-                       if line.strip().startswith('"acct"')), None)
-        if app_id and secret.stdout.strip():
-            return app_id, secret.stdout.strip()
-    raise NotSignedIn("No Planning Center token. Run `python3 -m bridgework pc-login` "
-                      "or set PCO_APP_ID and PCO_SECRET.")
 
 
 # --- signing in with a Planning Center account (OAuth 2) -----------------------------
@@ -121,10 +103,18 @@ def clear_oauth() -> None:
         pass
 
 
-def authorize_url(client_id: str, redirect_uri: str, state: str) -> str:
+def pkce_pair() -> Tuple[str, str]:
+    """A one-time (code_verifier, code_challenge) for one sign-in (RFC 7636, S256).
+    The verifier is 86 unreserved URL characters; the challenge is its SHA-256, base64url without padding."""
+    verifier = secrets.token_urlsafe(64)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).decode().rstrip("=")
+    return verifier, challenge
+
+
+def authorize_url(redirect_uri: str, state: str, challenge: str) -> str:
     return OAUTH_AUTHORIZE + "?" + urllib.parse.urlencode(
-        {"client_id": client_id, "redirect_uri": redirect_uri, "response_type": "code", "scope": SCOPE,
-         "state": state})
+        {"client_id": CLIENT_ID, "redirect_uri": redirect_uri, "response_type": "code", "scope": SCOPE,
+         "state": state, "code_challenge": challenge, "code_challenge_method": "S256"})
 
 
 def _token_post(fields: dict, opener=None) -> dict:
@@ -150,18 +140,18 @@ def _token_post(fields: dict, opener=None) -> dict:
     return got
 
 
-def exchange_code(client_id: str, client_secret: str, code: str, redirect_uri: str, opener=None) -> dict:
-    return _token_post({"grant_type": "authorization_code", "code": code, "client_id": client_id,
-                        "client_secret": client_secret, "redirect_uri": redirect_uri}, opener)
+def exchange_code(code: str, redirect_uri: str, verifier: str, opener=None) -> dict:
+    """The code from the callback, plus this sign-in's PKCE verifier, for tokens. No client secret."""
+    return _token_post({"grant_type": "authorization_code", "code": code, "client_id": CLIENT_ID,
+                        "code_verifier": verifier, "redirect_uri": redirect_uri}, opener)
 
 
 def refresh_oauth(tok: dict, opener=None) -> dict:
     """A new access token from the refresh token; saved to the Keychain."""
-    reg = REGISTRATION() if REGISTRATION else None
-    if not reg or not all(reg) or not tok.get("refresh_token"):
+    if not tok.get("refresh_token"):
         raise NotSignedIn("Your Planning Center sign-in has run out. Sign in again in Settings > Profile.")
     new = _token_post({"grant_type": "refresh_token", "refresh_token": tok["refresh_token"],
-                       "client_id": reg[0], "client_secret": reg[1]}, opener)
+                       "client_id": CLIENT_ID}, opener)
     keep = {k: tok[k] for k in ("name", "org", "person_id") if k in tok}
     new = dict(keep, **{k: new[k] for k in ("access_token", "refresh_token", "expires_at") if k in new})
     new.setdefault("refresh_token", tok.get("refresh_token"))
@@ -169,12 +159,12 @@ def refresh_oauth(tok: dict, opener=None) -> dict:
     return new
 
 
-def save_credentials(app_id: str, secret: str) -> None:
-    """Store the token in the macOS Keychain (replacing any earlier one)."""
-    _keychain("delete-generic-password", "-s", KEYCHAIN_SERVICE)
-    r = _keychain("add-generic-password", "-s", KEYCHAIN_SERVICE, "-a", app_id, "-w", secret, "-U")
-    if r.returncode != 0:
-        raise RuntimeError(f"couldn't save to the Keychain: {r.stderr.strip()}")
+def forget_old_token() -> None:
+    """Remove a Personal Access Token saved by an older Bridgework (no longer used)."""
+    try:
+        _keychain("delete-generic-password", "-s", KEYCHAIN_SERVICE)
+    except FileNotFoundError:
+        pass
 
 
 # --- HTTP ----------------------------------------------------------------------
@@ -194,21 +184,16 @@ def _ssl_context() -> ssl.SSLContext:
 
 
 class Client:
-    def __init__(self, app_id: str = None, secret: str = None, opener=None, oauth: dict = None):
-        self._tok = None
-        if not (app_id and secret):
-            self._tok = oauth or load_oauth()
-            if not self._tok:
-                app_id, secret = load_credentials()
-        self._auth = ("Basic " + base64.b64encode(f"{app_id}:{secret}".encode()).decode()) if not self._tok else ""
+    def __init__(self, opener=None, oauth: dict = None):
+        self._tok = oauth or load_oauth()
+        if not self._tok:
+            raise NotSignedIn("Not signed in to Planning Center. Sign in in Settings > Profile.")
         if opener is None:
             context = _ssl_context()
             opener = lambda req: urllib.request.urlopen(req, context=context, timeout=30)  # noqa: E731
         self._open = opener
 
     def _authorization(self, renew: bool = False) -> str:
-        if self._tok is None:
-            return self._auth
         if renew or float(self._tok.get("expires_at") or 0) < time.time() + 60:
             self._tok = refresh_oauth(self._tok)
         return "Bearer " + self._tok["access_token"]
@@ -225,9 +210,9 @@ class Client:
                 with self._send(req) as resp:
                     return json.loads(resp.read().decode())
             except urllib.error.HTTPError as e:
-                if e.code == 401 and self._tok is not None and attempt == 0:
+                if e.code == 401 and attempt == 0:
                     continue                  # the access token ran out early: refresh once and try again
-                if e.code == 401 and self._tok is not None:
+                if e.code == 401:
                     raise NotSignedIn("Planning Center didn't accept your sign-in. Sign in again in "
                                       "Settings > Profile.") from e
                 return self._raise_http(e)
@@ -236,8 +221,8 @@ class Client:
 
     def _raise_http(self, e):
         if e.code == 401:
-            raise NotSignedIn("Planning Center didn't accept the token (401). Create a new one "
-                              "and run pc-login again.") from e
+            raise NotSignedIn("Planning Center didn't accept your sign-in. Sign in again in "
+                              "Settings > Profile.") from e
         raise e
 
     def me(self) -> dict:
