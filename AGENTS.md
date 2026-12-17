@@ -85,7 +85,7 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 | `set_rehearsal.py` | A whole service's rehearsal tracks: joins each song's mix (made by the Song editor page, `?render=1`) into one file per part, in the service folder |
 | `spanish_engine.py` | The Spanish translation model: installing Homebrew's `mlx-lm` and the model, and running it as its own process |
 | `rehearsal.py` | Rehearsal tracks: the part each track is, what never changes key (`keeps_pitch`, also used by service sets and custom takes), custom takes in a mix, MP3/M4A files, changing key and installing the tools (the mixing itself is in the editor page, `rhExport`) |
-| `made.py` | Songs without tracks; Guide-cue slots |
+| `made.py` | Songs without tracks (sections with an optional odd last bar `beats`, `click` off by default in an Ending/Outro, `linked`: false to edit one on its own; `bars_of` is the bar list the click, guide and Live time signature follow); Guide-cue slots |
 | `scan.py` | **What a Library folder is, in one place:** download / own set / Live projects / made / not a song; the sets that belong to a song (one song per recording); Ignore; the Origin label; what the song panel lists |
 | `library.py` | Library folders, ids, borrowing, copies |
 | `planning_center.py` | Planning Center client (GET only) |
