@@ -129,3 +129,12 @@ def test_an_added_file_plays_in_the_set_and_the_mixes_lined_up(tmp_path, monkeyp
     assert abs(first["src"] * spb - (3.0 + first["at"] * spb)) < 1e-6     # file seconds = offset + song seconds
     ct.update(f, tid, {"in_set": False})
     assert si.custom_tracks_for_set(song, si.straight_through(song)) == []
+
+
+def test_an_added_file_named_guide_still_fades_like_any_track(tmp_path):
+    from bridgework import song_import as si
+    assert si.track_region_name("Guide vocal") == "Track" and si.track_region_name("Click loop") == "Track"
+    assert si.track_region_name("Alto") == "Alto"
+    p = si.Placement("Chorus", 0.0, 32.0, 0.0, fade=4.0)
+    assert si.stem_regions(si.track_region_name("Guide vocal"), [p], 4)[0].fade == 4.0    # faded, not the Guide's
+    assert si.stem_regions("Guide", [p], 4)[0].fade == 0.0
