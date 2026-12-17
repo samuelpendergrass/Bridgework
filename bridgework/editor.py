@@ -3407,6 +3407,11 @@ function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n
   // move the cursor: another row (same field, or its name), or a new draft after this row
   const toRow=(j,f)=>{if(j<0||j>=count)return false;sheetDraft=null;refSel=j;sheetGo(j+":"+f);draw();return true};
   const addAfter=()=>addAt(i+1,"",false);
+  // this section and the one before become one, with this one's name and both lengths, in the one before's place
+  const mergeUp=(i,nm)=>{const at=i-1;refSel=at;sheetFocus={k:at+":name",s:0,e:0};
+   if(E){const p0=E.sections[at];if(p0.beats){alert(p0.name+" ends on an odd bar, so it can't be joined to "+nm+". Make its last bar whole first.");sheetFocus=null;return}
+    const linked=E.sections.some((y,j)=>j!==i&&j!==at&&secKey(y)===secKey({...E.sections[i],name:nm}));madeApply(F=>{const p=F.sections[at],c=F.sections[i];c.name=nm;c.bars+=p.bars;if(linked)c.linked=false;F.sections.splice(at,1)},[at]);return}
+   const keep=S.sections[at].name;secSave({op:"merge",i:at}).then(()=>{if(nm!==keep&&S.sections[at]&&S.sections[at].name===keep)return secSave({op:"rename",i:at,name:nm})})};
   // a new section's draft at `at` (above this one, or after it): a Bridgework song's starts as long as this one;
   // a download's takes half of this one (the start of it when above, the end when after)
   const addAt=(at,nm,above)=>{const b=E?x.bars:Math.floor(x.bars/2);
@@ -3453,6 +3458,8 @@ function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n
    if(k==="ArrowDown"||k==="ArrowUp"){if(k==="ArrowDown"&&e.target.selectionStart!==v.length)return;if(k==="ArrowUp"&&e.target.selectionStart!==0)return;
     if(r.draft)return;e.preventDefault();const j=i+(k==="ArrowDown"?1:-1);if(j<0||j>=count)return;sheetGo(j+":"+f);refSel=j;if(!commit(f,v))draw();return}
    if(k==="Escape"&&r.draft){e.preventDefault();sheetDraft=null;refSel=Math.max(0,D.at-1);sheetGo(refSel+":name");draw();return}
+   if(k==="Backspace"&&f==="name"&&v.trim()&&!r.draft&&i>0&&e.target.selectionStart===0&&e.target.selectionEnd===0){
+    e.preventDefault();e.target.dataset.done=v;mergeUp(i,v.trim());return}
    if(k==="Backspace"&&f==="name"&&!v){
     if(r.draft){e.preventDefault();sheetDraft=null;refSel=Math.max(0,D.at-1);sheetGo(refSel+":name");draw();return}
     if(E&&count>1){e.preventDefault();const j=Math.max(0,i-1);sheetGo(j+":name");refSel=j;madeDel(i)}}};
@@ -3487,7 +3494,7 @@ function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n
   $("button",{"aria-expanded":sheetAll?"true":"false",onclick:()=>{sheetAll=!sheetAll;try{localStorage.setItem("tb.sheetall",sheetAll?"1":"0")}catch(e){}draw()}},sheetAll?"▴ Show only the selected section":"▾ Show all "+count+" sections"),
   E?$("button",{...dis,onclick:()=>{sheetDraft={at:count,bars:E.sections[count-1].bars};sheetGo("d:name");draw()}},"+ Add section"):"",
   !E&&S.sections_edited?$("button",{...dis,onclick:secReset,title:"Go back to the sections Bridgework found in the set"},"Reset to detected"):"",
-  $("span",{class:"lbl sheetkeys"},$("kbd",{text:"⌥ Return"}),E?" adds a section where the cursor is (before the name: above) · ":" splits this section where the cursor is · ",$("kbd",{text:"← →"})," bars (section selected) · ",$("kbd",{text:"Return"})," next · ",$("kbd",{text:"Tab"})," name → bars"+(E?" → last bar":"")+" · ",$("kbd",{text:"↑ ↓"})," previous / next"+(E?" · ":""),E?$("kbd",{text:"⌫"}):"",E?" in an empty name deletes it":""));
+  $("span",{class:"lbl sheetkeys"},$("kbd",{text:"⌥ Return"}),E?" adds a section where the cursor is (before the name: above) · ":" splits this section where the cursor is · ",$("kbd",{text:"← →"})," bars (section selected) · ",$("kbd",{text:"Return"})," next · ",$("kbd",{text:"Tab"})," name → bars"+(E?" → last bar":"")+" · ",$("kbd",{text:"↑ ↓"})," previous / next"+(E?" · ":""),E?$("kbd",{text:"⌫"}):"",E?" in an empty name deletes it, at the start of a name joins it to the one before":""));
  return $("div",{class:"sheet"},head,...shown.map(row),foot)}
 function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator||4,first=S.sections[0];
  if(refSel!=null&&!madeBusy&&refSel>=(E?E.sections.length:S.sections.length))refSel=null;        // (while saving, the new section isn't in S yet)
@@ -4072,7 +4079,7 @@ const CLICK_UNITS=[["eighth",0.5,"Eighths"],["quarter",1,"Quarters"],["dotted",1
 function clickUnits(E){const bar=madeBar(E);return CLICK_UNITS.filter(([u,q])=>Math.abs(bar/q-Math.round(bar/q))<1e-9&&bar/q>=1&&!((E.denominator||4)===4&&u==="dotted"))}
 function madeApply(fn,sel){const E=JSON.parse(JSON.stringify(S.made));fn(E);
  if(JSON.stringify(E)===JSON.stringify(S.made))return Promise.resolve();
- if(soloPlay){stopSolo();solo=null}apStop(true);
+ apStop(true);                                    // the song's own playback carries on: only space (or Stop) stops it
  S.made=E;madeDerive();madeSeq++;madeMsg="Saving…";arrLayoutKey="";arrLayout=null;if(sel)setSel(sel);refPush();draw();
  clearTimeout(madeTimer);return new Promise(res=>{madeTimer=setTimeout(()=>madeSave().then(res),450)})}
 async function madeSave(){const seq=madeSeq;
