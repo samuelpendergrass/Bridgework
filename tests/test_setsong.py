@@ -200,3 +200,40 @@ def test_custom_sets_play_only_their_own_reference(tmp_path):
     refs = editor._set_refs(f, {})
     assert [(r["key"], r["reference"]) for r in refs] == [("A", "Song"), ("C", "Song"), ("D", "")]
     assert app.played_set(tmp_path / "nothing", [], "C") == ""
+
+
+def test_a_sets_reference_can_be_picked_from_its_own_tracks(tmp_path):
+    """No muted Song/MP3/Reference track: pick one of the set's tracks on the Song tab. It becomes the set's
+    reference (not a stem), the service check stops asking, and clearing the pick finds it by name again."""
+    from types import SimpleNamespace as NS
+    from bridgework import app, editor
+    f = tmp_path / "Library" / "Young Adults" / "Center"
+    _project(f, "(C) Center 66bpm")
+    proj = _project(f, "(D) Center 66bpm", ref=False)
+    t = 96
+    _wav(proj / "Samples" / "album.wav")
+    _set(proj / "(D) Center 66bpm.als", [                       # its recording sits on a track named "Album take"
+        _track("Click Track", [_clip(0, t, 0, file="Samples/Processed/Freeze/Click.wav")]),
+        _track("Guide", [_clip(i * 32, i * 32 + 32, i * 32, lab, "Samples/Processed/Freeze/Guide.wav")
+                         for i, lab in enumerate(("INTRO", "VERSE 1", "CHORUS"))]),
+        _track("Bass", [_clip(0, t, 0, file="Samples/Processed/Freeze/Bass.wav")]),
+        _track("Album take", [_clip(0, t, 0, file="Samples/album.wav")], on=False)], tempo=66)
+    d = app.played_set(f, [], "D")
+    assert setaudio.reference_name(f, d) == ""
+    assert setaudio.audio_track_names(f, d) == ["Bass", "Album take"]
+    it = NS(is_song=True, id="a", arrangement="", sequence=[], length=0)
+    row = {"files": {"stems": 3, "online": 0}, "lyrics": True, "timed": True, "mixes": ["Full"], "default_mix": "Full"}
+    checks = lambda key: [c["what"] for c in app.item_checks(tmp_path, it, NS(sequence=[], key=key), row, {}, None, f)]
+    assert checks("D") == ["reference"]
+    s = si.load_settings(f)
+    s["set_reference"] = {d: "Album take"}
+    si.save_settings(f, s)
+    assert setaudio.reference_name(f, d) == "Album take"
+    assert "Album take" not in [x.name for x in setaudio.load(f, d, loose=True).tracks]     # not a stem any more
+    assert checks("D") == []
+    refs = {r["key"]: r for r in editor._set_refs(f, si.load_settings(f))}
+    assert refs["D"]["reference"] == "Album take" and refs["D"]["picked"] == "Album take"
+    assert refs["C"]["reference"] == "Song" and refs["C"]["picked"] == ""
+    s.pop("set_reference")
+    si.save_settings(f, s)
+    assert setaudio.reference_name(f, d) == ""                    # back to finding it by name

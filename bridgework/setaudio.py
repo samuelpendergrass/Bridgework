@@ -192,6 +192,19 @@ def _db(t) -> float:
     return round(20 * math.log10(g), 1) if g > 0 else -60.0
 
 
+def chosen_reference(song_dir: Path, path: Path) -> str:
+    """The track picked on the Song tab as this set's reference (song.json "set_reference", by the set's
+    path in the song folder), or "" to find it by name as usual."""
+    from . import song_import as si
+    try:
+        rel = Path(path).resolve().relative_to(Path(song_dir).resolve()).as_posix()
+    except (OSError, ValueError):
+        return ""
+    got = (si.load_settings(song_dir).get("set_reference") or {})
+    v = got.get(rel) if isinstance(got, dict) else None
+    return v.strip() if isinstance(v, str) else ""
+
+
 def read(path: Path, song_dir: Path = None, bar: float = None, loose: bool = False) -> SetAudio:
     """Read a set's audio, sections, start, tempo and transposition. Raises ValueError when the set has no
     Guide clips named by section (nothing to place the song's sections or lyrics by). `bar`: a bar in
@@ -200,6 +213,7 @@ def read(path: Path, song_dir: Path = None, bar: float = None, loose: bool = Fal
     sections are left empty, for `parts` to work out from the song, and it starts at its first clip."""
     path = Path(path)
     song_dir = Path(song_dir or path.parent)
+    picked = chosen_reference(song_dir, path)      # a track picked by hand wins over one found by its name
     try:
         root = ET.fromstring(gzip.open(path).read())
     except (OSError, EOFError, ET.ParseError) as e:
@@ -237,8 +251,11 @@ def read(path: Path, song_dir: Path = None, bar: float = None, loose: bool = Fal
             guide = track
         track.on = on
         track.db = _db(t)
+        if picked and name == picked:
+            reference = track            # picked on the Song tab: the set's reference, not a stem
+            continue
         if REFERENCE.match(name):
-            if reference is None:
+            if reference is None and not picked:
                 reference = track        # the recording he played along to: not a stem, the song's reference
             continue
         tracks.append(track)
@@ -322,7 +339,7 @@ def load(song_dir: Path, rel: str, bar: float = None, loose: bool = False) -> Se
         st = p.stat()
     except OSError:
         raise ValueError(f"{rel} isn't in the song's folder any more")
-    k = (str(p), st.st_mtime, st.st_size, bar, loose)
+    k = (str(p), st.st_mtime, st.st_size, bar, loose, chosen_reference(song_dir, p))
     if k not in _CACHE:
         _CACHE[k] = read(p, song_dir, bar, loose)
     return _CACHE[k]
@@ -532,6 +549,21 @@ def reference_name(folder: Path, rel: str) -> str:
     except (OSError, ValueError, EOFError):
         return ""
     return sa.reference.name if sa.reference is not None else ""
+
+
+def audio_track_names(folder: Path, rel: str) -> list:
+    """The set's audio tracks that play something, by name (Click and Guide left out), for picking its
+    reference by hand. [] when it can't be read."""
+    try:
+        sa = load(folder, rel, loose=True)
+    except (OSError, ValueError, EOFError):
+        return []
+    names = [t.name for t in sa.tracks] + ([sa.reference.name] if sa.reference is not None else [])
+    out = []
+    for n in names:
+        if n and n not in out and not re.search(r"click|guide", n, re.I):
+            out.append(n)
+    return out
 
 
 def reference_of(sa: SetAudio, folder: Path, bpm: float):
