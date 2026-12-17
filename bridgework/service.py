@@ -609,11 +609,11 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         for track, clips_for in custom:
             clips = []
             keep = rehearsal.keeps_pitch(track["name"], rehearsal.custom_part(track))
-            for stem, rel, take, region, transpose in clips_for:
+            for stem, rel, region, transpose, audio_offset, warp in clips_for:
                 path = Path(os.path.abspath(Path(ps.song.folder) / rel))
                 loc = si.FileLocation(os.path.relpath(path, out_dir).replace(os.sep, "/"), 1, str(path))
                 clips.append(si._audio_clip(stem, ps.song, clip_id, region, ps.start, 0 if keep else transpose + ps.transpose, loc,
-                                            audio_offset=-take["start"] * 60 / ps.song.bpm))
+                                            audio_offset=audio_offset, warp_points=warp))
                 clip_id += 1
             body = audio_track(track["name"], track["aux"], gid, clips)
             parts.append(si.clips_like_track(si.set_color(body, gcol if colors.get("tracks") == "group" else None),

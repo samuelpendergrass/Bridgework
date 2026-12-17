@@ -258,8 +258,24 @@ def custom_clips(song: si.Song, sequence: Optional[list]) -> dict:
     out: List[dict] = []
     notes: List[str] = []
     for t in ct.load(Path(song.folder))["tracks"]:
+        if t["role"] == "reference":
+            continue                             # the reference is mixed on its own (Export > Reference)
         part = custom_part(t)
         if not part and not t["in_set"]:
+            continue
+        if t.get("file"):                        # an added file: each clip starts where its offset or map says
+            clips = _file_clips(song, t, placements)
+            if not clips:
+                notes.append(f"{t['name']} can't be read, so it isn't in the mixes.")
+                continue
+            keep = keeps_pitch(t["name"], part)
+            steps = 0 if keep else si.reference_transpose(song, ct.as_reference(t))
+            if steps and not can_pitch:
+                notes.append(f"{t['name']} is in {t['key']} and the song is in {song.key}, so it was left out. "
+                             "Install the transposer in Settings > Rehearsal to include it.")
+                continue
+            out.append({"name": t["name"], "part": part, "auto": auto_part(t["name"]), "steps": steps,
+                        "vocal": si.is_vocal(t["name"]) or si.is_vocal(part), "unpitched": keep, "clips": clips})
             continue
         clips = []
         for take, r in ct.clip_regions(song, t, placements):
@@ -283,6 +299,36 @@ def custom_clips(song: si.Song, sequence: Optional[list]) -> dict:
                     "vocal": si.is_vocal(t["name"]) or si.is_vocal(part), "unpitched": keep,
                     "clips": clips})
     return {"tracks": out, "notes": notes}
+
+
+def _file_clips(song: si.Song, t: dict, placements) -> list:
+    """An added file's clips for a mix, as recorded takes give them: `file` "ref:<path in the song folder>",
+    and `src` the beats (at the song's tempo) into the file where each clip starts, from its offset, marks or
+    section map. A stretch the map says the file doesn't have plays nothing."""
+    ref = ct.as_reference(t)
+    if not ref.get("file") or not (Path(song.folder) / ref["file"]).is_file():
+        return []
+    spb = 60.0 / song.bpm
+    at, _ = si.reference_map(ref, song.bpm)
+    out = []
+    for r in si.stem_regions(t["name"], placements, song.numerator):
+        pieces = si.split_reference(r, si.reference_pieces(ref, song.bpm, song.length)) if si.clean_ref_map(ref.get("map")) \
+            else [(r, None)]
+        for sub, w in pieces:
+            if w:
+                (b0, s0), (b1, s1) = w
+                sec = s0 + (sub.src_start - b0) * (s1 - s0) / (b1 - b0)
+            else:
+                sec = at(sub.src_start)
+            length = sub.src_end - sub.src_start
+            if sec < 0:                          # the file starts after this point
+                sub_at, length, sec = sub.dst_start - sec / spb, length + sec / spb, 0.0
+            else:
+                sub_at = sub.dst_start
+            if length > 0:
+                out.append({"file": "ref:" + ref["file"], "at": sub_at, "src": sec / spb, "len": length,
+                            "fin": sub.fade_in, "fout": sub.fade})
+    return out
 
 
 # ---- files ----------------------------------------------------------------------------------------

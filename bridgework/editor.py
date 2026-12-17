@@ -49,11 +49,14 @@ def clean_map_auto(raw) -> dict:
     return out
 
 
+ADDED = "Audio"           # files added on the Tracks tab for a harmony or instrument (Bridgework/Audio)
+
+
 def references(folder: Path) -> list:
-    """Reference recordings kept with the song: audio files in the song folder
-    itself or in Bridgework/Reference (never the MultiTracks stems)."""
+    """Audio files kept with the song that a track can play: in the song folder itself, Bridgework/Reference
+    or Bridgework/Audio (never the MultiTracks stems)."""
     found = []
-    for d in (folder, folder / si.OUTPUT_FOLDER / "Reference"):
+    for d in (folder, folder / si.OUTPUT_FOLDER / "Reference", folder / si.OUTPUT_FOLDER / ADDED):
         if d.is_dir():
             found += [f for f in sorted(d.iterdir()) if f.is_file() and f.suffix.lower() in AUDIO]
     return found
@@ -192,14 +195,14 @@ def config_for(song_folder: Path) -> Path:
     return layout.config_for_song(song_folder)
 
 
-def save_reference(song_folder: Path, name: str, data: bytes) -> Path:
-    """Copy an uploaded recording into the song's Bridgework/Reference folder
-    (never over an existing file)."""
+def save_reference(song_folder: Path, name: str, data: bytes, sub: str = "Reference") -> Path:
+    """Copy an uploaded recording into the song's Bridgework/Reference folder (Bridgework/Audio for a
+    harmony or instrument file), never over an existing file."""
     base = re.sub(r"[^\w .()&'-]+", "_", Path(name).name).strip(" .") or "Reference"
     stem, suffix = Path(base).stem, Path(base).suffix.lower()
     if suffix not in AUDIO:
         raise ValueError(f"{name} isn't a .wav, .aif or .mp3 file")
-    folder = Path(song_folder) / si.OUTPUT_FOLDER / "Reference"
+    folder = Path(song_folder) / si.OUTPUT_FOLDER / sub
     folder.mkdir(parents=True, exist_ok=True)
     out, n = folder / f"{stem}{suffix}", 2
     while out.exists():
@@ -235,7 +238,8 @@ def convert_reference(song_folder: Path, rel: str) -> str:
         raise ValueError("That reference file isn't in the song's folder.")
     if src.suffix.lower() in si.IN_SET:
         raise ValueError(f"{src.name} is already a WAV or AIFF file.")
-    folder = song_folder / si.OUTPUT_FOLDER / "Reference"
+    folder = src.parent if src.parent.name == ADDED and src.parent.parent.name == si.OUTPUT_FOLDER \
+        else song_folder / si.OUTPUT_FOLDER / "Reference"
     folder.mkdir(parents=True, exist_ok=True)
     out, n = folder / f"{src.stem}.wav", 2
     while out.exists():
@@ -257,12 +261,11 @@ def convert_reference(song_folder: Path, rel: str) -> str:
     if not done:
         raise ValueError(f"Couldn't convert {src.name}: this Mac has no afconvert or ffmpeg that could read it. "
                          "Export it as a WAV from Music or QuickTime and add that instead.")
-    cur = si.load_settings(song_folder)
-    ref = dict(cur.get("reference") or {})
-    if ref.get("file") == rel:
-        ref.update(file=str(out.relative_to(song_folder)), in_set=True)
-        cur["reference"] = ref
-        si.save_settings(song_folder, cur)
+    data = ct.load(song_folder)
+    for tr in data["tracks"]:
+        if tr.get("file") == Path(rel).as_posix():
+            tr.update(file=out.relative_to(song_folder).as_posix(), in_set=True)
+    ct.save(song_folder, data)
     where = ""
     if src.parent == folder.resolve():
         where = f"; {src.name} {_to_trash(src)}"
@@ -311,7 +314,7 @@ def fix_section_references(song_folder: Path, res: dict) -> list:
     if mapping:
         custom = ct.load(song_folder)
         moved = False
-        for tr in custom.get("tracks") or []:
+        for tr in ct.recorded(custom):
             for tk in (tr.get("takes") or {}).values():
                 if isinstance(tk.get("section"), int) and mapping.get(tk["section"], tk["section"]) != tk["section"]:
                     tk["section"], moved = mapping[tk["section"]], True
@@ -343,12 +346,11 @@ def use_set_mp3(song_folder: Path) -> str:
     while out.exists():
         out, n = dest / f"{src.stem} {n}{src.suffix}", n + 1
     shutil.copyfile(src, out)
-    cur = si.load_settings(song_folder)
-    cur["reference"] = {"file": out.relative_to(song_folder).as_posix(), "offset": 0,
-                        "in_set": out.suffix.lower() in si.IN_SET, "key": None, "name": "Reference"}
-    si.save_settings(song_folder, cur)
+    rel_out = out.relative_to(song_folder).as_posix()
+    ct.set_reference(song_folder, {"file": rel_out, "offset": 0, "in_set": out.suffix.lower() in si.IN_SET,
+                                   "key": None, "name": "Reference"})
     if out.suffix.lower() not in si.IN_SET:
-        return f"Loaded {src.name} from the set's MP3 track. " + convert_reference(song_folder, cur["reference"]["file"])
+        return f"Loaded {src.name} from the set's MP3 track. " + convert_reference(song_folder, rel_out)
     return f"Loaded {src.name} from the set's MP3 track."
 
 
@@ -356,16 +358,14 @@ def delete_reference(song_folder: Path, rel: str) -> str:
     """Remove a reference recording Bridgework copied in (Bridgework/Reference
     only; files you put in the song's folder yourself are left alone). It goes to
     the Trash when there is one, so it can be put back."""
-    folder = (Path(song_folder) / si.OUTPUT_FOLDER / "Reference").resolve()
+    out = (Path(song_folder) / si.OUTPUT_FOLDER).resolve()
     f = (Path(song_folder) / rel).resolve()
-    if f.parent != folder or not f.is_file():
+    if f.parent not in (out / "Reference", out / ADDED) or not f.is_file():
         raise ValueError("Only references added here (in Bridgework/Reference) can be deleted. "
                          "Move other files out of the song's folder in Finder.")
     where = _to_trash(f)
-    cur = si.load_settings(song_folder)
-    if (cur.get("reference") or {}).get("file") == rel:
-        cur["reference"] = {}
-        si.save_settings(song_folder, cur)
+    if ct.reference(song_folder).get("file") == Path(rel).as_posix():
+        ct.set_reference(song_folder, None)
     return f"{f.name} {where}."
 
 
@@ -596,7 +596,7 @@ def _set_names(song: si.Song, write: bool):
 
 def custom_view(data: dict) -> dict:
     """Custom tracks as the page gets them: with the rehearsal part each name suggests."""
-    return {**data, "tracks": [{**t, "part_auto": rehearsal.auto_part(t["name"])} for t in data["tracks"]]}
+    return {**data, "tracks": [{**t, "part_auto": rehearsal.auto_part(t["name"])} for t in ct.recorded(data)]}
 
 
 def song_payload(song: si.Song, write: bool = True) -> dict:
@@ -619,8 +619,9 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
              "start": a, "end": b}
             for i, (n, a, b) in enumerate(si.source_sections(song)) if not si.is_count_in(n)]
     si.route(song)
-    settings = si.load_settings(song.folder)
-    chosen = (settings.get("reference") or {}).get("file")
+    ref = ct.reference(Path(song.folder))          # (moves an old song.json reference into the tracks first)
+    settings = dict(si.load_settings(song.folder), reference=ref)       # the page reads it here
+    chosen = ref.get("file")
     found = [str(f.relative_to(song.folder)) for f in references(Path(song.folder))]
     stems = [{"name": f"Reference: {Path(chosen).stem}", "file": "ref:" + chosen, "reference": True}] if chosen in found else []
     stems += [{"name": st.name, "file": st.file, "aux": st.aux, "check": st.check,
@@ -644,6 +645,10 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
             "template": template.name if template.exists() else None,
             "reference_files": found if chosen not in found else [],
             "set_mp3": si.mp3_track_source(Path(song.folder)) if not chosen else None,
+            "ref_id": next((t["id"] for t in ct.load(Path(song.folder))["tracks"] if t["role"] == "reference"), None),
+            "file_tracks": [dict(ct.as_reference(t), id=t["id"], role=t["role"], part_auto=rehearsal.auto_part(t["name"]),
+                                 **({"rehearsal": t["rehearsal"]} if "rehearsal" in t else {}))
+                            for t in ct.files(ct.load(Path(song.folder)))],
             "custom": custom_view(ct.load(Path(song.folder))), "parts": rehearsal.PARTS, "keep_parts": rehearsal.keep_pitch_parts(),
             "cores": [{"name": n, "sections": idx} for n, idx in ct.cores(song, text.mapping if text else {})],
             "builds": [p.name for p in sorted((Path(song.folder) / si.OUTPUT_FOLDER).glob("*.als"),
@@ -698,12 +703,13 @@ SOURCE_LABELS = {"settings": "routing, reference and arrangements", "lyrics": "l
 # what each request changes: source files it writes ([] = builds and exports, which only need the lock)
 WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/text": ["lyrics"],
           "/api/import/link": ["lyrics"],
-          "/api/pc/import": ["lyrics"], "/api/settings": ["settings"], "/api/arrangements": ["settings"], "/api/names": ["settings"],
-          "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"], "/api/reference/convert": ["settings"], "/api/reference/from-set": ["settings"], "/api/key": ["settings"], "/api/set-reference": ["settings"], "/api/sections": ["settings"], "/api/guide-count": ["settings"],
+          "/api/pc/import": ["lyrics"], "/api/settings": ["settings", "custom"], "/api/arrangements": ["settings"], "/api/names": ["settings"],
+          "/api/reference/upload": ["settings", "custom"], "/api/reference/delete": ["settings", "custom"], "/api/reference/convert": ["settings", "custom"], "/api/reference/from-set": ["settings", "custom"], "/api/key": ["settings"], "/api/tracks/add": ["custom"], "/api/tracks/use": ["custom"],
+          "/api/tracks/role": ["custom"], "/api/tracks/delete": ["custom"], "/api/set-reference": ["settings"], "/api/sections": ["settings"], "/api/guide-count": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
           "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": [], "/api/rehearsal/save": [], "/api/stems/save": []}
 # requests whose answer is the whole song again (the page replaces what it had)
-RELOADS = {"/api/import/pro", "/api/import/text", "/api/import/link", "/api/pc/import", "/api/reference/upload",
+RELOADS = {"/api/tracks/add", "/api/import/pro", "/api/import/text", "/api/import/link", "/api/pc/import", "/api/reference/upload",
            "/api/reference/delete"}
 
 
@@ -972,6 +978,17 @@ def make_handler(song_folder: Path):
                     return self._send(400, {"error": "Save the track first."})
                 except (KeyError, ValueError, TypeError, OSError) as e:
                     return self._send(400, {"error": str(e)})
+            if path == "/api/tracks/add":            # a harmony or instrument file, copied into Bridgework/Audio
+                size = int(self.headers.get("Content-Length", 0))
+                if not 0 < size <= 1 << 30:
+                    return self._send(400, {"error": "That file is empty or too big."})
+                q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
+                try:
+                    out = save_reference(song_folder, q.get("name", ""), self.rfile.read(size), ADDED)
+                except (ValueError, OSError) as e:
+                    return self._send(400, {"error": str(e)})
+                ct.add_file(song_folder, out.relative_to(song_folder).as_posix(), out.stem[:60], q.get("role", ""))
+                return self._send(200, song_payload(song()))
             if path == "/api/reference/upload":
                 size = int(self.headers.get("Content-Length", 0))
                 if not 0 < size <= 1 << 30:
@@ -981,18 +998,16 @@ def make_handler(song_folder: Path):
                     out = save_reference(song_folder, name, self.rfile.read(size))
                 except (ValueError, OSError) as e:
                     return self._send(400, {"error": str(e)})
-                cur = si.load_settings(song_folder)
-                old = cur.get("reference") or {}
+                old = ct.reference(song_folder)
                 if old.get("file") and old["file"].startswith(si.OUTPUT_FOLDER + "/Reference/") and \
                         (song_folder / old["file"]).is_file():
                     try:
                         delete_reference(song_folder, old["file"])     # one reference per song
                     except (ValueError, OSError):
                         pass
-                cur["reference"] = {"file": str(out.relative_to(song_folder)), "offset": 0.0,
-                                    "in_set": out.suffix.lower() in si.IN_SET,
-                                    "name": old.get("name") or "Reference", "aux": old.get("aux")}
-                si.save_settings(song_folder, cur)
+                ct.set_reference(song_folder, {"file": out.relative_to(song_folder).as_posix(), "offset": 0.0,
+                                               "in_set": out.suffix.lower() in si.IN_SET,
+                                               "name": old.get("name") or "Reference", "aux": old.get("aux")})
                 return self._send(200, song_payload(song()))
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
@@ -1060,7 +1075,7 @@ def make_handler(song_folder: Path):
                     refs = {str(f.relative_to(song_folder)) for f in references(song_folder)}
                     marks = si.clean_marks(ref.get("marks"))
                     offset = si.reference_map({"offset": ref.get("offset"), "marks": marks}, s.bpm)[0](0.0)
-                    cur["reference"] = ({"file": ref["file"], "offset": round(offset, 4),
+                    newref = ({"file": Path(ref["file"]).as_posix(), "offset": round(offset, 4),
                                          **({"marks": [list(m) for m in marks]} if marks else {}),
                                          **({"map": [list(m) for m in si.clean_ref_map(ref.get("map"))]}
                                             if si.clean_ref_map(ref.get("map")) else {}),
@@ -1071,6 +1086,25 @@ def make_handler(song_folder: Path):
                                          "aux": si.canon_aux(ref.get("aux")),
                                          "key": ref["key"] if re.fullmatch(r"[A-G][b#]?m?", str(ref.get("key") or "")) else None}
                                         if ref.get("file") in refs else {})
+                    cur.pop("reference", None)
+                    if newref != ct.reference(song_folder):
+                        ct.set_reference(song_folder, newref)
+                    have = {x["id"]: x for x in ct.files(ct.load(song_folder))}
+                    for ft in body.get("file_tracks") or []:
+                        if not isinstance(ft, dict) or ft.get("id") not in have:
+                            continue
+                        marks = si.clean_marks(ft.get("marks"))
+                        offset = si.reference_map({"offset": ft.get("offset"), "marks": marks}, s.bpm)[0](0.0)
+                        m = si.clean_ref_map(ft.get("map"))
+                        fields = {"offset": round(offset, 4), "marks": [list(x) for x in marks] or None,
+                                  "map": [list(x) for x in m] or None,
+                                  "map_auto": (clean_map_auto(ft.get("map_auto")) or None) if m else None,
+                                  "in_set": bool(ft.get("in_set", True)), "aux": si.canon_aux(ft.get("aux")),
+                                  "name": str(ft.get("name") or have[ft["id"]]["name"])[:60],
+                                  "key": ft["key"] if re.fullmatch(r"[A-G][b#]?m?", str(ft.get("key") or "")) else ""}
+                        if isinstance(ft.get("rehearsal"), str):
+                            fields["rehearsal"] = ft["rehearsal"][:30]
+                        ct.update(song_folder, ft["id"], fields)
                     if "mixes" in body:              # an older copy of the app doesn't send them: keep them
                         cur["mixes"], cur["default_mix"] = si.clean_mixes(body.get("mixes"), body.get("default_mix"))
                     if "rehearsal" in body:          # likewise
@@ -1100,6 +1134,26 @@ def make_handler(song_folder: Path):
                     return self._send(200, {"song": song_payload(song()), "guide_notes": gnotes})
                 if path == "/api/reference/from-set":
                     return self._send(200, {"message": use_set_mp3(song_folder), "song": song_payload(song())})
+                if path == "/api/tracks/use":           # a file already in the song's folder, as a track
+                    rel = Path(str(body.get("file") or "")).as_posix()
+                    if rel not in {f.relative_to(song_folder).as_posix() for f in references(song_folder)}:
+                        raise ValueError("That file isn't in the song's folder.")
+                    if any(x.get("file") == rel for x in ct.load(song_folder)["tracks"]):
+                        raise ValueError(f"{Path(rel).name} is already a track.")
+                    ct.add_file(song_folder, rel, Path(rel).stem[:60], str(body.get("role") or ""))
+                    return self._send(200, {"song": song_payload(song())})
+                if path == "/api/tracks/role":
+                    ct.set_role(song_folder, str(body.get("id") or ""), str(body.get("role") or ""))
+                    return self._send(200, {"song": song_payload(song())})
+                if path == "/api/tracks/delete":         # an added file goes to the Trash if Bridgework copied it in
+                    gone = ct.remove(song_folder, str(body.get("id") or ""))
+                    msg = ""
+                    if gone and gone.get("file") and not any(x.get("file") == gone["file"] for x in ct.load(song_folder)["tracks"]):
+                        try:
+                            msg = delete_reference(song_folder, gone["file"])
+                        except ValueError:
+                            msg = f"{Path(gone['file']).name} stays in the song's folder."
+                    return self._send(200, {"message": msg, "song": song_payload(song())})
                 if path == "/api/set-reference":        # a Live set's reference, picked from its own tracks
                     from . import setaudio
                     rel = _safe_set(str(body.get("set") or ""))
@@ -1143,7 +1197,9 @@ def make_handler(song_folder: Path):
                     out = rehearsal.custom_clips(song(), seq or None)
                     return self._send(200, {**out, "formats": rehearsal.formats(), "pitch": rehearsal.tool_status()["tools"]["rubberband"]})
                 if path == "/api/custom":
-                    return self._send(200, {"custom": custom_view(ct.save(song_folder, body.get("custom") or {}))})
+                    files = [x for x in ct.load(song_folder)["tracks"] if x.get("file")]
+                    sent = [x for x in ((body.get("custom") or {}).get("tracks") or []) if isinstance(x, dict) and not x.get("file")]
+                    return self._send(200, {"custom": custom_view(ct.save(song_folder, {"tracks": files + sent}))})
                 if path == "/api/names":                # the first-use names of a song made of Live projects
                     from . import setsong
                     setsong.set_names(song_folder, body.get("base"), {str(k): str(v) for k, v in (body.get("names") or {}).items()})
@@ -1340,7 +1396,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .add{width:60px;aspect-ratio:auto;align-self:stretch;min-height:60px;border:1px dashed var(--line);border-radius:10px;background:none;color:var(--dim);font-size:20px}
 .add:hover{color:var(--text);border-color:var(--dim)}
 .empty{color:var(--dim);padding:40px 0}
-.chips{display:flex;gap:8px;margin-bottom:14px}.srcbox{display:flex;flex-direction:column;gap:6px;padding:12px 16px 14px}.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;padding:12px 16px 16px}.dfield{display:flex;flex-direction:column;gap:6px;min-width:0}.dnote{color:var(--dim);font-size:12px;line-height:1.4}.dro{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 10px;border:1px dashed var(--line);border-radius:8px}.dro.edit{border-style:solid;padding:0 6px}.dro.edit input.txt{width:80px}.lock{color:var(--dim);display:inline-flex}.chipinfo{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 12px;display:flex;gap:8px;font-size:13px}.chipinfo span{color:var(--dim)}.chipinfo b{font-family:ui-monospace,Menlo,monospace}.chipinfo.chiplink{cursor:pointer}.chipinfo.chiplink:hover,.chipinfo.chiplink:focus-visible{border-color:var(--accent,#e8a33d)}
+.chips{display:flex;gap:8px;margin-bottom:14px}.tlist{display:flex;flex-direction:column;padding:4px 14px 10px}.trow{display:grid;grid-template-columns:120px minmax(0,1.2fr) minmax(0,1.6fr) auto auto auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.trow:last-child{border-bottom:0}.trow.open{background:rgba(242,165,65,.06)}.tname{display:flex;flex-direction:column;gap:2px;min-width:0}.tname b,.tname span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tstat{font-size:12px}.rolechip{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;justify-self:start;background:#2A3B5C;color:#A9C5F5}.rolechip.reference{background:#F2A541;color:#1B1E23}.rolechip.instrument{background:#2C4A33;color:#9BE3A8}.srcbox{display:flex;flex-direction:column;gap:6px;padding:12px 16px 14px}.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;padding:12px 16px 16px}.dfield{display:flex;flex-direction:column;gap:6px;min-width:0}.dnote{color:var(--dim);font-size:12px;line-height:1.4}.dro{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 10px;border:1px dashed var(--line);border-radius:8px}.dro.edit{border-style:solid;padding:0 6px}.dro.edit input.txt{width:80px}.lock{color:var(--dim);display:inline-flex}.chipinfo{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 12px;display:flex;gap:8px;font-size:13px}.chipinfo span{color:var(--dim)}.chipinfo b{font-family:ui-monospace,Menlo,monospace}.chipinfo.chiplink{cursor:pointer}.chipinfo.chiplink:hover,.chipinfo.chiplink:focus-visible{border-color:var(--accent,#e8a33d)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:16px}
 .cardhead{display:flex;align-items:baseline;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}.cardhead h3{margin:0;font-size:15px;letter-spacing:0;text-transform:none;color:var(--text)}
 .madecard{padding-bottom:12px}.madecard>*:not(.cardhead){margin-left:14px;margin-right:14px}.madecard>.mgrid{margin-top:12px}.madecard .mgrid{display:flex;flex-wrap:wrap;gap:14px;align-items:center}.madecard .mrow{display:flex;align-items:center;gap:8px;margin:3px 0}
@@ -1820,7 +1876,7 @@ function tabState(k){const ok=n=>({st:"ok",note:n}),miss=n=>({st:"miss",note:n})
  if(k==="arrange"){const n=((S.settings&&S.settings.arrangements)||[]).length;
   return n?ok(n+" arrangement"+(n>1?"s":"")+" besides the song as downloaded"):opt("Optional: the song as downloaded is always there")}
  return opt("")}
-function goTab(k){if(k===tab||!S)return;stop();stopSolo();solo=null;alStop();if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}
+function goTab(k){if(k===tab||!S)return;stop();stopSolo();solo=null;alStop();LINE_T=null;lineOpen="@ref";if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}
 // the app's banner asks for a tab (Song setup → the tab that needs work)
 window.addEventListener("message",e=>{const d=e.data;if(e.source!==window.parent||!d||d.tb!=="goTab")return;
  const k=tabId(d.tab);if(k)goTab(k)});
@@ -2581,7 +2637,7 @@ let tab="song", peaksCache={}, solo=null, soloBuf={}, soloPlay=null, soloGen=0, 
 function markSettings(){settingsDirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";if(onRefTab())refPush()}
 // ---- undo on the Reference tab: the reference's file settings (offset, marks, output) and a song without tracks' sections/fades ----
 let refHist=[],refPos=-1,refBusy=false;
-const refSnapStr=()=>JSON.stringify({r:(S.settings||{}).reference||null,m:S.made||null});
+const refSnapStr=()=>JSON.stringify({r:(S.settings||{}).reference||null,f:S.file_tracks||[],m:S.made||null});
 function refInit(){if(refPos<0&&S){refHist=[refSnapStr()];refPos=0}}
 function refPush(){if(refBusy||!S)return;refInit();const v=refSnapStr();if(refHist[refPos]===v)return;
  const cur=JSON.parse(refHist[refPos]),nx=JSON.parse(v);
@@ -2592,6 +2648,7 @@ async function refGo(d){if(refBusy||madeBusy||!S)return;refInit();refPush();cons
  refBusy=true;try{const o=JSON.parse(refHist[i]);
   if(S.made&&o.m&&JSON.stringify(o.m)!==JSON.stringify(S.made))await madeApply(F=>{for(const k of Object.keys(F))delete F[k];Object.assign(F,o.m)});
   if(o.r)S.settings.reference=o.r;else delete S.settings.reference;
+  S.file_tracks=o.f||[];LINE_T=lineOpen&&lineOpen!=="@ref"?S.file_tracks.find(x=>x.id===lineOpen)||null:null;
   refPos=i;dropRefBufs();markSettings();draw()}
  finally{refBusy=false;updRefUndo()}}
 function auxSelect(s){const sel=$("select",{class:"aux"+(s.aux?"":" off"),onchange:e=>{s.aux=e.target.value||null;s.check=false;s.rule="set by hand";
@@ -2633,7 +2690,13 @@ function stemTick(){const ph=document.querySelectorAll(".playhead"),b=stemTime()
  ph.forEach(p=>{if(p.dataset.t0!=null){const a=+p.dataset.t0,z=+p.dataset.t1,f=(sec-a)/(z-a);p.style.left=(100*f)+"%";p.style.display=f<0||f>1?"none":""}else p.style.left=(100*b/L)+"%"});
  const t=document.getElementById("stemtime");if(t)t.textContent=fmt(Math.floor(b));
  if(soloPlay){if(AC.currentTime>=soloPlay.stopAt)endSolo();else requestAnimationFrame(stemTick)}}
-function refChoice(){return S.settings.reference||{}}
+// The line-up tools (Reference card, Sections in your file) work on refChoice(): the Reference, or the added
+// file whose Line up is open on the Tracks tab (LINE_T). What must always be the Reference reads S.settings.reference.
+let LINE_T=null,lineOpen="@ref";
+function refChoice(){return LINE_T||S.settings.reference||{}}
+function putRef(nx){if(LINE_T){for(const k of Object.keys(LINE_T))delete LINE_T[k];Object.assign(LINE_T,nx)}else S.settings.reference=nx}
+function openLine(id){stop();stopSolo();solo=null;lineOpen=lineOpen===id?null:id;
+ LINE_T=lineOpen&&lineOpen!=="@ref"?(S.file_tracks||[]).find(x=>x.id===lineOpen)||null:null;mapMsg="";draw()}
 const IN_SET=/\.(wav|aiff?)$/i;
 let lastBuild=null, refZoom="start", refSecView=0, bufP={};
 let rawP={};
@@ -2837,9 +2900,9 @@ function songToTempo(T){if(!S.made||!(T>=30&&T<=240))return;if((refChoice().mark
 function showKeyGuess(){const g=keyGuess[refChoice().file],e=document.getElementById("keyguess");if(e)e.textContent=g?(g.busy?"Listening for the key…":`Sounds like ${g.key} · ${g.sure}`):"";
  const t=document.getElementById("keytext");if(t)t.textContent=keyText();const sel=document.getElementById("refkey");if(sel)sel.value=refChoice().key||""}
 async function guessKey(force){const rc=refChoice();if(!rc.file)return;
- const have=keyGuess[rc.file];if(have&&!force){if(have.key&&!rc.key){S.settings.reference={...rc,key:have.key};markSettings();drawStems();return}return showKeyGuess()}const f=rc.file;keyGuess[f]={busy:true};showKeyGuess();
+ const have=keyGuess[rc.file];if(have&&!force){if(have.key&&!rc.key){putRef({...rc,key:have.key});markSettings();drawStems();return}return showKeyGuess()}const f=rc.file;keyGuess[f]={busy:true};showKeyGuess();
  try{const b=await getBuf("ref:"+f);await new Promise(r=>setTimeout(r,30));const g=detectKey(b);keyGuess[f]=g;
-  if(refChoice().file===f&&(force||!refChoice().key)){S.settings.reference={...refChoice(),key:g.key};markSettings();drawStems();return}}
+  if(refChoice().file===f&&(force||!refChoice().key)){putRef({...refChoice(),key:g.key});markSettings();drawStems();return}}
  catch(e){keyGuess[f]=null}showKeyGuess()}
 function refInfo(b){const i=document.getElementById("refinfo");if(!i)return;const rc=refChoice(),ext=(rc.file.split(".").pop()||"").toUpperCase(),t=Math.round(b.duration);
  i.textContent=ext+" · "+Math.floor(t/60)+":"+String(t%60).padStart(2,"0")}
@@ -2847,7 +2910,8 @@ function setRef(patch,redraw){const old=refChoice();let nx={...old,...patch};
  if("offset" in patch&&!("marks" in patch)&&(old.marks||[]).length){const d=(patch.offset||0)-refAt(0);nx.marks=refMarks().map(x=>[x[0],Math.round((x[1]+d)*1000)/1000])}
  if(nx.marks&&!nx.marks.length)delete nx.marks;
  if("marks" in patch||"offset" in patch)nx.offset=Math.round(refAt(0,(nx.marks||[]).map(x=>[+x[0],+x[1]]).sort((a,b)=>a[0]-b[0]),nx.offset)*1000)/1000;
- S.settings.reference=nx;if("marks" in patch||("offset" in patch&&(nx.marks||[]).length>=2)){dropRefBufs();redraw=true}markSettings();
+ putRef(nx);if("marks" in patch||("offset" in patch&&(nx.marks||[]).length>=2)){dropRefBufs();redraw=true}markSettings();
+ {const ts=document.getElementById("tstat-"+(LINE_T?LINE_T.id:"@ref"));if(ts)ts.textContent=lineStatus(refChoice())}
  if(redraw)drawStems();else{const o=document.getElementById("refoff");if(o)o.value=offBars();
   const t=document.getElementById("offtext");if(t)t.textContent=offText();drawRefRow();drawRefCanvases();
   if(soloPlay&&(solo==="ref"||solo==="refonly")){const args=soloArgs();stopSolo();playStems(...args)}}}
@@ -3114,11 +3178,13 @@ async function pickSetRef(set,track){if(setRefBusy)return;setRefBusy=true;draw()
  setRefBusy=false;draw()}
 function refCard(){const rc=refChoice(),has=!!rc.file;
  const fileIn=$("input",{type:"file",accept:".wav,.aif,.aiff,.mp3,.m4a",style:"display:none",onchange:e=>uploadRef(e.target.files[0])});
- const card=$("div",{class:"card refcard"},$("div",{class:"cardhead"},$("h3",{text:"Reference track"}),
+ const card=$("div",{class:"card refcard"},LINE_T?$("div",{class:"cardhead"},$("h3",{text:"Line up: "+(rc.name||"")}),
+   $("span",{class:"lbl",text:"Line this file up with the song, as you would the reference: by the bar and nudges, by listening, or section by section below"})):
+  $("div",{class:"cardhead"},$("h3",{text:"Line up: the reference"}),
   $("span",{class:"lbl",text:has?"One per song · drop a file here to replace it":"A recording of the song, lined up with the stems · one per song · drop a file here or"}),$("span",{style:"flex:1"}),
   fileIn,$("button",{class:"addref",onclick:()=>fileIn.click()},has?"Replace…":"+ Add .wav, .aif or .mp3")));
- card.ondragover=e=>{e.preventDefault();card.classList.add("drop")};card.ondragleave=()=>card.classList.remove("drop");
- card.ondrop=e=>{e.preventDefault();card.classList.remove("drop");uploadRef(e.dataTransfer.files[0])};
+ if(!LINE_T){card.ondragover=e=>{e.preventDefault();card.classList.add("drop")};card.ondragleave=()=>card.classList.remove("drop");
+  card.ondrop=e=>{e.preventDefault();card.classList.remove("drop");uploadRef(e.dataTransfer.files[0])}}
  if(!has){const found=S.reference_files||[];
   card.append($("div",{class:"lbl",style:"padding:14px",text:"No reference yet. Add the album or live recording you're matching; it's copied into Bridgework/Reference in the song's folder."}));
   if(S.set_mp3)card.append($("div",{class:"row",style:"padding:0 14px 14px"},$("span",{class:"lbl",text:"This set has an MP3 track ("+S.set_mp3.split("/").pop()+")."}),
@@ -3127,8 +3193,9 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
    ...found.map(f=>$("button",{onclick:()=>useRef(f)},f.split("/").pop()))));
   return card}
  const left=$("div",{class:"refleft"}),right=$("div",{class:"refright"});
- const ours=rc.file.startsWith("Bridgework/Reference/");
+ const ours=/^Bridgework\/(Reference|Audio)\//.test(rc.file);
  left.append($("div",{class:"row"},$("b",{class:"sname",text:rc.file.split("/").pop()}),$("span",{class:"lbl",id:"refinfo",text:"Loading…"}),
+  LINE_T?$("button",{class:"del",title:ours?"Move this file to the Trash and take the track out":"Take the track out (the file stays in the song's folder)",onclick:()=>deleteTrack(LINE_T)},ours?"Delete":"Remove"):
   ours?$("button",{class:"del",title:"Move this file to the Trash and stop using it",onclick:()=>deleteRef(rc.file)},"Delete"):
    $("button",{class:"del",title:"Stop using this file (it stays in the song's folder)",onclick:()=>useRef(null)},"Remove")));
  if(rc.file){const g=guideStem();
@@ -3160,10 +3227,10 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
     $("span",{class:"lbl",id:"tempomsg",text:ok?(same?"Same as the song":"The song is "+S.bpm+" BPM"):"Not sure of its tempo? Detect it, or type it if you know it."})))}
   if(!hasMap()&&refMarks().length>=2)left.append($("div",{class:"notice stretch"},$("span",{text:"Your file is stretched. With two or more marks, Bridgework warps it between the marks so it follows its own tempo. "+alTempo(refMarks())+" The bar and nudge buttons move all the marks together."}),
    $("button",{onclick:()=>setRef({marks:[]},true)},"Clear marks")));
-  const name=$("input",{class:"txt",value:refLabel(),onchange:e=>setRef({name:e.target.value.trim()||"Reference"},true)});
+  const name=$("input",{class:"txt",value:LINE_T?rc.name||"":refLabel(),onchange:e=>setRef({name:e.target.value.trim()||(LINE_T?rc.name:"Reference")},true)});
   const can=IN_SET.test(rc.file);const cb=$("input",{type:"checkbox"});cb.checked=can&&rc.in_set!==false;cb.disabled=!can;cb.onchange=()=>setRef({in_set:cb.checked});
   const kopts=(S.key&&isMinor(S.key))?KEYNAMES.map(k=>k+"m"):KEYNAMES;
-  const ksel=$("select",{class:"aux",id:"refkey",style:"width:auto",onchange:e=>{S.settings.reference={...refChoice(),key:e.target.value||null};markSettings();showKeyGuess();drawRefRow()}},
+  const ksel=$("select",{class:"aux",id:"refkey",style:"width:auto",onchange:e=>{putRef({...refChoice(),key:e.target.value||null});markSettings();showKeyGuess();drawRefRow()}},
    $("option",{value:"",text:"?"}),...[...new Set([...kopts,...(rc.key?[rc.key]:[])])].map(k=>{const o=$("option",{value:k,text:k});if(rc.key===k)o.selected=true;return o}));
   right.append($("label",{class:"lbl",text:"Track name"}),name,$("label",{class:"lbl",text:"Send to aux"}),refAuxSelect(),
    $("label",{class:"lbl",text:"Key"}),$("div",{class:"row nowrap"},ksel,$("button",{onclick:()=>guessKey(true),title:"Listen to the file and pick its key"},"Detect"),$("span",{class:"lbl",id:"keyguess"})),
@@ -3189,7 +3256,7 @@ function mapRate(){const a=refChoice().map_auto;return 60/((a&&a.tempo)||S.bpm)}
 function pieceFor(x){return refMap().find(p=>Math.abs(p[0]-x.start)<1e-6&&Math.abs(p[1]-x.end)<1e-6)}
 function setMap(m,auto){const r={...refChoice()};
  if(m&&m.length){r.map=m.map(p=>p.map(v=>v==null?null:Math.round(v*1000)/1000));if(auto!==undefined)r.map_auto=auto}else{delete r.map;delete r.map_auto}
- S.settings.reference=r;dropRefBufs();refBuf={};markSettings();drawStems()}
+ putRef(r);dropRefBufs();refBuf={};markSettings();drawStems()}
 // put section i at s0 seconds of your file (null: not in your file); its pace stays what it was
 function setPiece(i,s0){const x=S.sections[i],old=pieceFor(x),rate=old&&old[2]!=null?(old[3]-old[2])/(old[1]-old[0]):mapRate();
  const m=refMap().filter(p=>!(p[0]<x.end-1e-6&&p[1]>x.start+1e-6));m.push(s0==null?[x.start,x.end,null,null]:[x.start,x.end,s0,s0+(x.end-x.start)*rate]);
@@ -3231,7 +3298,7 @@ async function findSections(){const rc=refChoice();if(mapBusy||!rc.file)return;
   mapBusy=false;
   mapMsg=(gone.length?`Found ${S.sections.length-gone.length} of ${S.sections.length} sections in your file. Not in it: ${[...new Set(gone)].map(n=>{const c=gone.filter(g=>g===n).length;return c>1?n+" ×"+c:n}).join(", ")}.`:
    "Found every section in your file.")+(fails.length?" (Couldn't load "+fails.join(", ")+".)":"")+" Play a few to check, and fix any by hand.";
-  if(!refChoice().key&&S.key&&r.steps!=null){const ki=keyRoot(S.key);if(ki!=null)S.settings.reference={...refChoice(),key:KEYNAMES[((ki-r.steps)%12+12)%12]+(isMinor(S.key)?"m":"")}}
+  if(!refChoice().key&&S.key&&r.steps!=null){const ki=keyRoot(S.key);if(ki!=null)putRef({...refChoice(),key:KEYNAMES[((ki-r.steps)%12+12)%12]+(isMinor(S.key)?"m":"")})}
   setMap(r.map,{scores,tempo:r.tempo,steps:r.steps})}
  catch(e){mapBusy=false;mapMsg="Couldn't finish: "+e.message;drawStems()}}
 function mapCard(){const rc=refChoice();if(!rc.file)return null;const m=refMap(),has=m.length>0,dis=mapBusy?{disabled:""}:{},n=S.numerator||4,auto=rc.map_auto||{};
@@ -3434,7 +3501,8 @@ function rhState(mode){let spare=true,kept={};
  if(mode==="stems")Object.assign(st,{click:true,guide:true,ref:true,custom:true});
  return st}
 function rhRemember(){if(!rh||rh.mode!=="rehearsal")return;try{localStorage.setItem("bw.rhprefs",JSON.stringify(Object.fromEntries(RH_REMEMBER.map(k=>[k,rh[k]]))))}catch(e){}}
-async function rhOpen(mode){stop();stopSolo();solo=null;ctStop(true);apStop();
+async function rhOpen(mode){if(LINE_T){LINE_T=null;lineOpen="@ref";stopSolo();solo=null;draw()}       // exports use the Reference, never the open line-up
+ stop();stopSolo();solo=null;ctStop(true);apStop();
  if(ctSaveT)await ctFlush();
  rh=rhState(mode||"rehearsal");rhDraw();rhLoadPlan()}
 function rhClose(){if(rh&&rh.busy&&!confirm("Stop exporting?"))return;if(rh&&rh.bar)rh.bar.stop();rh=null;const o=document.getElementById("rhover");if(o)o.remove()}
@@ -3540,7 +3608,7 @@ async function rhGroups(my,a,report,alive){
    const part=cue?"cues":stemPart(s)||"rest",acc=group(part,cue||s.unpitched||rhKeeps(part)?0:my.steps,s.vocal||/vocal|soprano|alto|tenor/i.test(part)),lv=levels[s.name]||{},gain=cue||lv.on===false?1:Math.pow(10,(lv.db||0)/20);
    if(!L)rhAdd(acc,buf,0,0,buf.duration,gain);
    else for(const r of apRegions(L,isG?"guide":isClick(s)?"click":s.vocal?"vocal":""))rhAdd(acc,buf,r.s0*spb,r.d0*spb,(r.d1-r.d0)*spb,gain,(r.fin||0)*spb,(r.fout||0)*spb)}
-  for(const f of files){const buf=await load(async()=>soloBuf["custom:"+f]||decode("custom:"+f),"a custom take");if(!alive())return null;
+  for(const f of files){const k=f.startsWith("ref:")?f:"custom:"+f,buf=await load(async()=>soloBuf[k]||decode(k),"a custom take");if(!alive())return null;
    for(const t of custom)for(const c of t.clips)if(c.file===f)rhAdd(group(t.part||"rest",t.unpitched||rhKeeps(t.part)?t.steps:my.steps+t.steps,t.vocal),buf,c.src*spb,c.at*spb,c.len*spb,1,c.fin*spb,c.fout*spb)}}
  const n=Math.max(0,...Object.values(groups).map(g=>g.end));if(!n)throw new Error("There's no audio to mix.");
  const move=Object.values(groups).filter(g=>g.steps&&g.end);
@@ -3606,7 +3674,7 @@ async function rhStems(my,a,report,alive){
    let st=((my.steps+rhRefSteps())%12+12)%12;if(st>6)st-=12;g.steps=my.plan.pitch?st:0;
    for(const r of L?apRegions(L,""):[{s0:0,d0:0,d1:S.length}])rhAdd(g,buf,r.s0*spb+off,r.d0*spb,(r.d1-r.d0)*spb,1,(r.fin||0)*spb,(r.fout||0)*spb)}
   else if(j.t){const t=j.t;g.steps=t.unpitched||rhKeeps(t.part)?t.steps:my.steps+t.steps;g.vocal=!!(g.steps&&t.vocal);
-   for(const c of t.clips){const buf=await get("custom:"+c.file);if(!alive())return null;rhAdd(g,buf,c.src*spb,c.at*spb,c.len*spb,1,c.fin*spb,c.fout*spb)}}
+   for(const c of t.clips){const buf=await get(c.file.startsWith("ref:")?c.file:"custom:"+c.file);if(!alive())return null;rhAdd(g,buf,c.src*spb,c.at*spb,c.len*spb,1,c.fin*spb,c.fout*spb)}}
   else{const s=j.s,isG=guide&&s.file===guide.file,cue=isG||isClick(s),file=isG?((L&&L.guide_file)||guide.file):s.file,part=stemPart(s);
    const buf=await get(file);
    g.steps=cue||s.unpitched||rhKeeps(part)?0:my.steps;g.vocal=!!(g.steps&&(s.vocal||/vocal|soprano|alto|tenor/i.test(part||"")));
@@ -4201,7 +4269,9 @@ function ctTrack(t){const recOn=ctRec&&ctRec.t.id===t.id;const L=S.length||1;
  const pick=$("select",{class:"aux",title:"Keep this much before each section, for breaths and early entries",onchange:e=>{t.pickup=+e.target.value;ctChanged()}},
   ...CT_PICKUPS.map(([v,l])=>{const o=$("option",{value:v,text:"Pickup: "+l});if(v===t.pickup)o.selected=true;return o}));
  const left=t.full?0:S.cores.filter(c=>!t.skip.includes(c.name)&&!t.takes[c.name]).length;
- const head=$("div",{class:"cthead"},name,ctKeySelect(t),ctDest(t),pick,
+ const role=$("select",{class:"aux",style:"width:auto","aria-label":"Role of "+t.name,onchange:e=>{t.role=e.target.value;ctChanged()}},
+  ...ROLES.filter(x=>x[0]!=="reference").map(([v,l])=>$("option",{value:v,...(t.role===v?{selected:""}:{}),text:l})));
+ const head=$("div",{class:"cthead"},name,role,ctKeySelect(t),ctDest(t),pick,
   $("span",{class:"row nowrap"},$("span",{class:"lbl",text:"Rehearsal"}),partCell(t.name,ctPart(t),t.part_auto||"",p=>setCtPart(t,p))),$("span",{style:"flex:1"}),
   $("button",{class:"recall"+(recOn?" on":""),...(ctRec&&!recOn?{disabled:""}:{}),title:ctMode==="complete"?"Record the whole song in one pass":"Record every section this track still needs, with pre-roll",onclick:()=>ctRecord(t)},recOn?"■ Stop":ctMode==="complete"?"● Record complete":"● Record"+(left?` (${left})`:"")),
   $("button",{class:"solo"+(ctMute[t.id]?" on":""),title:"Mute this track while playing",onclick:()=>{ctMute[t.id]=!ctMute[t.id];if(ctPlay)ctStart(ctBeats());else draw()}},"M"),
@@ -4223,21 +4293,70 @@ function ctTrack(t){const recOn=ctRec&&ctRec.t.id===t.id;const L=S.length||1;
 function drawCustom(m){if(!chosen||chosenKey!==S.stems.map(s=>s.file).join("|")){chosen=defaultStems();chosenKey=S.stems.map(s=>s.file).join("|")}
  if(ctDevices===null&&navigator.mediaDevices){ctDevices=[];ctDevicesLoad()}
  m.append(ctBar(),$("div",{class:"tlwrap",style:"margin:12px 0 0"},ctSongBar()),$("div",{class:"recplan",style:"margin:8px 0 14px",text:ctPlanText()}));
- m.append(refCard());{const mc=mapCard();if(mc)m.append(mc)}
+ LINE_T=lineOpen&&lineOpen!=="@ref"?(S.file_tracks||[]).find(x=>x.id===lineOpen)||null:null;     // (S may have been reloaded)
+ if(lineOpen&&lineOpen!=="@ref"&&!LINE_T)lineOpen=null;
+ m.append(tracksCard());
+ if(lineOpen){m.append(refCard());const mc=mapCard();if(mc)m.append(mc)}
  if(!S.cores.length){m.append($("p",{class:"empty",text:"This song has no sections yet."}));refAfter();return}
  const card=$("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Recorded tracks"}),
   $("span",{class:"lbl",text:(ctMode==="complete"?"Complete: record the whole song in one pass; every repeat plays as you played it. ● on a section patches just that section.":
    "Quick: record each section once; it plays at every repeat and in every arrangement.")+" Mark the sections a track sits out as “Nothing here”."}),
-  $("span",{style:"flex:1"}),$("button",{class:"addref",onclick:ctNewTrack},"+ Add track")));
- if(!S.custom.tracks.length)card.append($("p",{class:"empty",style:"padding:24px 14px",text:"No custom tracks yet. Add one for a harmony, a house bass part, anything the stems don't have."}));
+  $("span",{style:"flex:1"}),$("button",{class:"addref",onclick:ctNewTrack},"● Record a track")));
+ if(!S.custom.tracks.length)card.append($("p",{class:"empty",style:"padding:24px 14px",text:"Nothing recorded yet. Record a harmony, a house bass part, anything the stems don't have."}));
  S.custom.tracks.forEach(t=>card.append(ctTrack(t)));m.append(card);refAfter()}
 function refAfter(){drawRefCanvases();stemTick();if(refChoice().file)guessKey(false)}
+// ---- the Tracks tab's list: the reference and added files (each lined up with the song), then recorded tracks ----
+const ROLES=[["reference","Reference"],["harmony","Harmony"],["instrument","Instrument"]];
+let addRole="harmony",trackBusy=false;
+function lineStatus(r){const m=(r.map||[]).filter(x=>Array.isArray(x)),mk=(r.marks||[]).length;
+ if(m.length){const all=S.sections.length,miss=m.filter(x=>x[2]==null).length;return "Lined up section by section"+(miss?" · "+miss+" part"+(miss>1?"s":"")+" not in the file":"")}
+ if(mk>=2)return "Stretched to follow its own tempo ("+mk+" marks)";
+ const o=+r.offset||0;return o?"One offset: the song starts "+Math.abs(o).toFixed(2)+" s "+(o>0?"into":"before")+" the file":"Lined up from the file's start"}
+async function trackPost(path,body){if(trackBusy)return;trackBusy=true;draw();
+ try{const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();
+  if(!r.ok)alert(j.error);else{S=j.song;if(j.message)mapMsg=j.message;tellApp()}}catch(e){alert("Couldn't save: "+e.message)}
+ trackBusy=false;draw()}
+function setRole(id,role){if(settingsDirty)saveSettings().then(()=>trackPost("api/tracks/role",{id,role}));else trackPost("api/tracks/role",{id,role})}
+function deleteTrack(t){if(!confirm("Take “"+(t.name||"this track")+"” out of the song?"))return;
+ if(lineOpen===t.id){lineOpen=null;LINE_T=null}stopSolo();solo=null;trackPost("api/tracks/delete",{id:t.id})}
+async function addTrackFile(f){if(!f)return;if(addRole==="reference"){lineOpen="@ref";LINE_T=null;return uploadRef(f)}
+ if(trackBusy)return;trackBusy=true;mapMsg="Copying "+f.name+"…";draw();
+ try{const r=await fetch("api/tracks/add?"+new URLSearchParams({name:f.name,role:addRole}),{method:"POST",body:f});const j=await r.json();
+  if(!r.ok)alert(j.error);else{S=j;const n=(S.file_tracks||[])[S.file_tracks.length-1];if(n){lineOpen=n.id;LINE_T=n}mapMsg="";tellApp()}}
+ catch(e){alert("Couldn't add it: "+e.message)}trackBusy=false;draw()}
+function fileRow(r,id,isRef){const open=lineOpen===(isRef?"@ref":id),dis=trackBusy?{disabled:""}:{};
+ const role=$("select",{class:"aux",style:"width:auto","aria-label":"Role of "+(r.name||"the track"),...dis,onchange:e=>setRole(id,e.target.value)},
+  ...ROLES.map(([v,l])=>$("option",{value:v,...((isRef?"reference":r.role)===v?{selected:""}:{}),text:l})));
+ const can=IN_SET.test(r.file||""),cb=$("input",{type:"checkbox","aria-label":"In the Live set",...(can&&r.in_set!==false?{checked:""}:{}),...(can?{}:{disabled:""}),
+  onchange:e=>{if(isRef){S.settings.reference={...S.settings.reference,in_set:e.target.checked}}else r.in_set=e.target.checked;markSettings()}});
+ return $("div",{class:"trow"+(open?" open":"")},$("span",{class:"rolechip "+(isRef?"reference":r.role)},isRef?"★ Reference":(r.role==="harmony"?"Harmony":"Instrument")),
+  $("div",{class:"tname"},$("b",{text:r.name||"Reference"}),$("span",{class:"lbl",text:(r.file||"").split("/").pop()+(r.key?" · "+r.key:"")})),
+  $("span",{class:"lbl tstat",id:"tstat-"+(isRef?"@ref":id),text:lineStatus(r)}),role,
+  $("label",{class:"lbl row nowrap",title:can?"In the song's Live set and every service set":"MP3 and M4A can't go in the set as they are: open Line up to convert it"},cb," Live set"),
+  $("button",{class:open?"on":"","aria-expanded":open?"true":"false",onclick:()=>openLine(isRef?"@ref":id)},open?"Line up ▴":"Line up ▾"))}
+function tracksCard(){const ref=S.settings.reference||{},files=S.file_tracks||[],dis=trackBusy?{disabled:""}:{};
+ const fileIn=$("input",{type:"file",accept:".wav,.aif,.aiff,.mp3,.m4a",style:"display:none",onchange:e=>addTrackFile(e.target.files[0])});
+ const as=$("select",{class:"aux",style:"width:auto","aria-label":"Add the file as",onchange:e=>{addRole=e.target.value}},
+  ...ROLES.map(([v,l])=>$("option",{value:v,...(v===addRole?{selected:""}:{}),text:"as "+l})));
+ const card=$("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Tracks"}),
+  $("span",{class:"lbl",text:"Recordings added from files and parts recorded here, each lined up with the song. One reference per song: it's what Lyrics plays and the service's Reference track."}),
+  $("span",{style:"flex:1"}),fileIn,as,$("button",{class:"primary",style:"white-space:nowrap",...dis,onclick:()=>fileIn.click()},"+ Add audio file"),$("button",{class:"addref",style:"white-space:nowrap",...dis,onclick:ctNewTrack},"● Record a track")));
+ card.ondragover=e=>{e.preventDefault();card.classList.add("drop")};card.ondragleave=()=>card.classList.remove("drop");
+ card.ondrop=e=>{e.preventDefault();card.classList.remove("drop");addTrackFile(e.dataTransfer.files[0])};
+ const body=$("div",{class:"tlist"});
+ if(ref.file)body.append(fileRow(ref,S.ref_id,true));
+ else body.append($("div",{class:"trow"},$("span",{class:"rolechip reference"},"★ Reference"),$("span",{class:"lbl",text:"No reference yet: add the album or live recording you're matching"}),$("span",{style:"flex:1"}),
+  $("button",{class:lineOpen==="@ref"?"on":"",onclick:()=>openLine("@ref")},lineOpen==="@ref"?"Hide ▴":"Add one ▾")));
+ files.forEach(t=>body.append(fileRow(t,t.id,false)));
+ if(mapMsg&&trackBusy)body.append($("div",{class:"lbl",style:"padding:8px 0",text:mapMsg}));
+ card.append(body);return card}
+
 document.addEventListener("keydown",e=>{if(tab!=="tracks"||/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey)return;
  if(e.key===" "){e.preventDefault();if(ctRec){ctFinishRun(false,true);return}ctPlay?ctStop():ctStart(ctPos).then(draw)}
  else if(e.key==="Escape"&&ctRec){ctFinishRun(false,true)}});
 // the app's banner (Song setup, tab marks) reads the library again after a save or a build
 function tellApp(){try{if(window.parent!==window)parent.postMessage({tb:"songChanged"},"*")}catch(e){}}
-async function saveSettings(){const r=await fetch("api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.settings)});
+async function saveSettings(){const r=await fetch("api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...S.settings,file_tracks:S.file_tracks||[]})});
  if(r.ok){settingsDirty=false;const st=document.getElementById("status");if(st)st.textContent="Saved";tellApp()}}
 
 async function save(){if(!S.text)return;const r=await fetch("api/song",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});

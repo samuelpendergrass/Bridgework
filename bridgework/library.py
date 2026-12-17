@@ -472,13 +472,15 @@ def _contents(folder: Path) -> dict:
         items["lyrics"] = {"kind": "lyrics", "name": "Lyrics",
                            "value": {k: v for k, v in lyr.items() if k != "format"},
                            "blocks": len(text["blocks"]), "timed": timed, "at": _mtime(lj)}
-    ref = s.get("reference") if isinstance(s.get("reference"), dict) else {}
+    tracks = [t for t in (_json(cj).get("tracks") or []) if isinstance(t, dict) and t.get("id")]
+    rt = next((t for t in tracks if t.get("role") == "reference" and t.get("file")), None)
+    ref = rt or (s.get("reference") if isinstance(s.get("reference"), dict) else {})     # (not moved to the tracks yet)
     if ref.get("file"):
         rp = Path(folder) / ref["file"]
         items["reference"] = {"kind": "reference", "name": Path(ref["file"]).name,
-                              "value": [ref["file"], _size(rp)], "at": max(_mtime(sj), _mtime(rp))}
-    for t in (_json(cj).get("tracks") or []):
-        if isinstance(t, dict) and t.get("id"):
+                              "value": [ref["file"], _size(rp)], "at": max(_mtime(cj if rt else sj), _mtime(rp))}
+    for t in tracks:
+        if t is not rt:
             items["custom:" + t["id"]] = {"kind": "custom", "name": t.get("name") or t["id"], "value": t,
                                           "at": _mtime(cj)}
     return items
@@ -594,15 +596,20 @@ def bring(root: Path, keep: Path, src: Path, keys: List[str], snapshot: bool = T
                 kdef = m["name"]
     ks["mixes"], ks["default_mix"] = kmix, kdef
 
-    if "reference" in keys and isinstance(ss.get("reference"), dict):
-        ref = dict(ss["reference"])
-        f = ref.get("file") or ""
+    si.save_settings(keep, ks)
+    from . import custom_tracks as ct
+
+    def copy_file(f: str) -> None:              # an added file Bridgework keeps (Bridgework/...) comes along
         if f.startswith(si.OUTPUT_FOLDER + "/") and (src / f).is_file():
             (keep / f).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src / f, keep / f)
-        ks["reference"] = ref
-        done.append("reference")
-    si.save_settings(keep, ks)
+
+    if "reference" in keys:
+        ref = ct.reference(src)
+        if ref.get("file"):
+            copy_file(ref["file"])
+            ct.set_reference(keep, ref)
+            done.append("reference")
 
     if "lyrics" in keys and (sout / "lyrics.json").is_file():
         kout.mkdir(parents=True, exist_ok=True)
@@ -613,7 +620,7 @@ def bring(root: Path, keep: Path, src: Path, keys: List[str], snapshot: bool = T
 
     picked = [k[len("custom:"):] for k in keys if k.startswith("custom:")]
     if picked:
-        from . import custom_tracks as ct
+        ct.load(src), ct.load(keep)               # each song's old reference moved into its tracks first
         sc, kc = _json(ct.folder(src) / "custom.json"), _json(ct.folder(keep) / "custom.json")
         tracks = [t for t in kc.get("tracks") or [] if isinstance(t, dict)]
         for t in sc.get("tracks") or []:
@@ -621,6 +628,8 @@ def bring(root: Path, keep: Path, src: Path, keys: List[str], snapshot: bool = T
                 tracks = [x for x in tracks if x.get("id") != t["id"]] + [t]
                 if (ct.folder(src) / t["id"]).is_dir():
                     shutil.copytree(ct.folder(src) / t["id"], ct.folder(keep) / t["id"], dirs_exist_ok=True)
+                if isinstance(t.get("file"), str):
+                    copy_file(t["file"])
                 done.append((t.get("name") or t["id"]) + " track")
         kc = {k: v for k, v in kc.items() if k != "format"}
         kc["tracks"] = tracks

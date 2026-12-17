@@ -253,7 +253,7 @@ def _lyrics_state(folder: Path) -> tuple:
 def _custom_count(folder: Path) -> int:
     try:
         data = json.loads((folder / si.OUTPUT_FOLDER / "Custom" / "custom.json").read_text(encoding="utf-8"))
-        return len(data.get("tracks") or [])
+        return sum(1 for x in data.get("tracks") or [] if isinstance(x, dict) and x.get("role") != "reference")
     except (OSError, ValueError, AttributeError):
         return 0
 
@@ -566,7 +566,7 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
             if not setaudio.reference_name(folder, rel):
                 add("reference", f"{Path(rel).stem} has no reference track (a muted track named Song, MP3 or Reference), "
                                  "so none plays with this arrangement. Add one to the set in Live", "song:song")
-        elif not (si.load_settings(folder).get("reference") or {}).get("file"):
+        elif not si.song_reference(folder).get("file"):
             add("reference", "No reference recording chosen", "song:tracks")
         mix = ((state.get("songs") or {}).get(str(it.id)) or {}).get("mix")
         # every song should play with a mix: this service's pick, else the song's default
@@ -1314,7 +1314,7 @@ def preview_segments(rows: list, layout) -> list:
             if getattr(ps.song, "set_path", None):      # a custom .als: only its own reference track plays
                 seg["reference"] = getattr(ps.song, "set_reference", None) is not None
             else:
-                ref = (si.load_settings(ps.song.folder).get("reference") if getattr(ps.song, "folder", None) else None) or {}
+                ref = (si.song_reference(ps.song.folder) if getattr(ps.song, "folder", None) else None) or {}
                 seg["reference"] = bool(ref.get("file") and ref.get("in_set", True)
                                         and Path(ref["file"]).suffix.lower() in si.IN_SET)
             r["seconds"] = round((ps.end - ps.start) * 60 / ps.bpm) if ps.bpm else None
@@ -1709,7 +1709,7 @@ def rehearsal_set(root: Path, st: str, plan: str, gap: Optional[float] = None) -
         cur = si.load_settings(f)
         parts = {rehearsal.stem_part(s.name, cur.get("rehearsal")) for s in song.stems
                  if not re.search(r"click|guide", s.name, re.I)}
-        parts |= {rehearsal.custom_part(t) for t in custom_tracks.load(f)["tracks"]}
+        parts |= {rehearsal.custom_part(t) for t in custom_tracks.load(f)["tracks"] if t["role"] != "reference"}
         found |= parts - {""}
         steps = service.transpose_steps(song.key, it.key) if song.key and it.key else 0
         if it.bpm and abs(it.bpm - song.bpm) > 0.05:
