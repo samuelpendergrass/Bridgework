@@ -50,7 +50,10 @@ def is_made(folder: Path) -> bool:
 
 
 def clean(raw: dict) -> dict:
-    """{"title", "key", "bpm", "numerator": 4, "count_in": bars, "sections": [{"name", "bars"}], "voice"}."""
+    """{"title", "key", "bpm", "numerator": 4, "count_in": bars, "sections": [{"name", "bars"}], "voice"}.
+    A section may also have "beats": its last bar's beats when that bar is odd (a 5/4 bar ending a 4/4 Chorus,
+    a 2/4 push), "click": false where the click is silent (an Ending, by default), "linked": false when it's
+    edited on its own instead of with the sections of the same name."""
     raw = raw if isinstance(raw, dict) else {}
     title = re.sub(r"\s+", " ", str(raw.get("title") or "")).strip()[:80]
     if not title:
@@ -80,6 +83,14 @@ def clean(raw: dict) -> dict:
                 sec["fade"] = f
             if fi in ("all", "pre") or isinstance(fi, int) and not isinstance(fi, bool) and 0 < fi <= 200:
                 sec["fadein"] = fi
+            b = (s or {}).get("beats")
+            if isinstance(b, (int, float)) and not isinstance(b, bool) and 1 <= int(b) <= 7:
+                sec["beats"] = int(b)
+            click = (s or {}).get("click")
+            if isinstance(click, bool) and click != click_by_default(name):
+                sec["click"] = click               # only when it isn't the default (off in an Ending, else on)
+            if (s or {}).get("linked") is False:
+                sec["linked"] = False
             secs.append(sec)
     if not secs:
         raise ValueError("Add at least one section.")
@@ -89,10 +100,51 @@ def clean(raw: dict) -> dict:
         meter = 4
     if not 2 <= meter <= 7:
         raise ValueError("Beats per bar should be 2 to 7 (2/4, 3/4, 4/4, 5/4, 6/4 or 7/4).")
+    for sec in secs:
+        if sec.get("beats") == meter:
+            del sec["beats"]                       # an ordinary last bar
     count = int(raw.get("count_in", COUNT_IN_BARS)) if str(raw.get("count_in", "")).strip() != "" else COUNT_IN_BARS
     return {"title": title, "key": key, "bpm": bpm, "numerator": meter, "count_in": max(0, min(4, count)),
             "sections": secs[:60], "voice": str(raw.get("voice") or DEFAULT_VOICE)[:80],
             "full_count": bool(raw.get("full_count"))}
+
+
+def click_by_default(name: str) -> bool:
+    """The click plays in a section unless it's the song's Ending or Outro (or set otherwise)."""
+    return not re.match(r"\s*(ending|end|outro)\b", str(name or ""), re.I)
+
+
+def click_on(sec: dict) -> bool:
+    """Whether the click plays in this section."""
+    return bool(sec.get("click", click_by_default(sec.get("name"))))
+
+
+def section_beats(sec: dict, n: int) -> int:
+    """How long a section is in beats: its bars, the last one `beats` long when that's set."""
+    return (sec["bars"] - 1) * n + int(sec.get("beats") or n)
+
+
+def bars_of(spec: dict) -> List[Tuple[float, int, bool]]:
+    """Every bar of the song, count-in included, as (start beat, beats in it, click plays)."""
+    n, out, t = spec["numerator"], [], 0.0
+    for _ in range(spec["count_in"]):
+        out.append((t, n, True))
+        t += n
+    for s in spec["sections"]:
+        on = click_on(s)
+        for k in range(s["bars"]):
+            b = int(s.get("beats") or n) if k == s["bars"] - 1 else n
+            out.append((t, b, on))
+            t += b
+    return out
+
+
+def odd_bars(folder: Path) -> List[Tuple[float, int]]:
+    """(song beat, beats) of each odd bar (a 5/4 bar in a 4/4 song), for the Live set's time signature."""
+    spec = load(folder)
+    if spec is None:
+        return []
+    return [(t, b) for t, b, _ in bars_of(spec) if b != spec["numerator"]]
 
 
 def load(folder: Path) -> Optional[dict]:
@@ -139,7 +191,7 @@ def song(folder: Path) -> si.Song:
     sections = [si.Section("Count Off", 0.0)] if t else []
     for s in spec["sections"]:
         sections.append(si.Section(s["name"], t))
-        t += s["bars"] * n
+        t += section_beats(s, n)
     sections.append(si.Section("", t))                      # the end marker
     length = t + n                                          # a bar of room after the last section
     stems = []
@@ -325,14 +377,17 @@ def guide_audio(s, n: int, count_in: int, lib: Dict[str, Path], voice: str, tota
         for k in range(1 if named else 0, n):
             put(lib.get(str(k + 1)), first - n + k)
     missing = []
+    bars = getattr(s, "bar_starts", None) or {}           # bar start -> beats in it, when bars differ in length
     for i, x in enumerate(named):
         f = cue_for(x.name, lib)
         if f is None and lib:
             missing.append(x.name)
-        put(f, x.time - n)                       # the section's name on the downbeat of the bar before it
+        prev = next((a for a in sorted(bars, reverse=True) if a < x.time - 1e-6), None) if bars else None
+        lead = int(x.time - prev) if prev is not None and 0 < x.time - prev <= 7 else n
+        put(f, x.time - lead)                    # the section's name on the downbeat of the bar before it
         if i and full_count:                     # a full count into later sections: name, 2, 3, 4
-            for k in range(1, n):
-                put(lib.get(str(k + 1)), x.time - n + k)
+            for k in range(1, lead):
+                put(lib.get(str(k + 1)), x.time - lead + k)
     if missing:
         notes.append("Guide: no cue for " + ", ".join(dict.fromkeys(missing)) + ".")
     return guide, notes
@@ -352,9 +407,12 @@ def render(folder: Path, config: Path) -> List[str]:
     if "plain" in src:
         notes.append(f"Click: {src}.")
     click = array.array("h", bytes(2 * total))
-    for b in range(int(s.length)):
-        _mix(click, int(b * spb * RATE), down if b % n == 0 else beat, 0.8)
+    for at, beats, on in bars_of(spec):
+        if on:
+            for k in range(beats):
+                _mix(click, int((at + k) * spb * RATE), down if k == 0 else beat, 0.8)
     _write(folder / "MultiTracks" / "Click Track.wav", click)
+    s.bar_starts = {at: b for at, b, _ in bars_of(spec)}
     guide, gnotes = guide_audio(s, n, spec["count_in"], cue_library(config, spec["voice"]), spec["voice"], total, spb,
                                bool(spec.get("full_count")))
     notes += gnotes
@@ -418,7 +476,8 @@ def update(folder: Path, config: Path, raw: dict) -> List[str]:
     spec = clean(dict(old or {}, **(raw or {})))
     shared.write_json(path(folder), spec)
     def plain(d):
-        return {k: v for k, v in d.items() if k != "sections"}, [(x["name"], x["bars"]) for x in d["sections"]]
+        return {k: v for k, v in d.items() if k != "sections"}, \
+            [(x["name"], x["bars"], x.get("beats"), click_on(x)) for x in d["sections"]]
     if old is not None and plain(old) == plain(spec):       # only fades changed: the click and guide are the same
         return []
     return render(folder, config)

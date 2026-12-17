@@ -1434,7 +1434,7 @@ button.solo{width:40px;height:32px;padding:0}button.solo.on,button.solo-ref.on{b
 .mapstate{font-size:12px;color:var(--dim)}.mapstate.warn{color:#e6c98a}.maprow button.mini{padding:2px 7px;font-size:12px}.notice.warn{border-color:#8a6d3b}
 .refbody{display:flex;flex-wrap:wrap;gap:18px;padding:12px 14px}.refleft{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:10px}
 .refright{flex:0 0 330px;display:grid;grid-template-columns:90px 1fr;gap:8px 10px;align-items:center;align-content:start}
-.rsec.viewing{box-shadow:inset 0 0 0 2px #fff}.secwrap{padding:12px 14px 4px}.secstrip2{position:relative;display:flex;height:70px;border-radius:8px;overflow:hidden;background:#1f2228}.rsec{position:relative;min-width:0;box-sizing:border-box;padding:8px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:pointer;user-select:none;border:2px solid transparent;border-right:1px solid rgba(0,0,0,.45);overflow:hidden;white-space:nowrap}.rsec.ci{background:#3a3f49;cursor:default}.rsec small{font-weight:400;opacity:.8}.rsec.sel{border-color:#fff}.rsec span{overflow:hidden;text-overflow:ellipsis;padding-right:22px}button.secplay{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:10px;line-height:1;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:0}button.secplay.on{background:var(--accent);color:#1b1b1b}button.secplay.loading{opacity:.65;cursor:progress}.secedit{margin:6px 14px 12px}.playbar{margin:0 0 4px}button.barstep{padding:3px 8px}.seclane{position:relative;overflow:hidden;cursor:pointer}.seclbl{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:9px 6px;font-size:11px;font-weight:600;color:#fff;border-right:1px solid rgba(0,0,0,.55);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}.seclbl small{opacity:.7;font-weight:400}.notice.stretch{margin-top:6px}.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
+.rsec.viewing{box-shadow:inset 0 0 0 2px #fff}.secwrap{padding:12px 14px 4px}.rsedge{position:absolute;top:0;bottom:0;right:0;width:9px;cursor:ew-resize;z-index:3}.rsedge::after{content:"";position:absolute;top:22%;bottom:22%;left:4px;width:2px;border-radius:2px;background:rgba(255,255,255,.55);opacity:0}.rsec:hover .rsedge::after,.rsec.dragging .rsedge::after{opacity:1}.rsec.dragging{box-shadow:inset 0 0 0 2px #fff}.secstrip2{position:relative;display:flex;height:70px;border-radius:8px;overflow:hidden;background:#1f2228}.rsec{position:relative;min-width:0;box-sizing:border-box;padding:8px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:pointer;user-select:none;border:2px solid transparent;border-right:1px solid rgba(0,0,0,.45);overflow:hidden;white-space:nowrap}.rsec.ci{background:#3a3f49;cursor:default}.rsec small{font-weight:400;opacity:.8}.rsec.sel{border-color:#fff}.rsec span{overflow:hidden;text-overflow:ellipsis;padding-right:22px}button.secplay{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:10px;line-height:1;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:0}button.secplay.on{background:var(--accent);color:#1b1b1b}button.secplay.loading{opacity:.65;cursor:progress}.secedit{margin:6px 14px 12px}.playbar{margin:0 0 4px}button.barstep{padding:3px 8px}.seclane{position:relative;overflow:hidden;cursor:pointer}.seclbl{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:9px 6px;font-size:11px;font-weight:600;color:#fff;border-right:1px solid rgba(0,0,0,.55);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}.seclbl small{opacity:.7;font-weight:400}.notice.stretch{margin-top:6px}.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
 .refcard.drop{border-color:var(--accent);background:#23211c}button.addref{border-style:dashed}
 input.txt{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 7px;font:inherit;font-size:13px;width:100%}
 .refleft button.del{color:var(--dim)}.refleft button.del:hover{color:#e07a6a;border-color:#e07a6a}button:disabled{opacity:.45;cursor:default}.row.nowrap{flex-wrap:nowrap;white-space:nowrap}.seg.small button{padding:3px 9px;font-size:12px}.refleft select.aux{width:auto;max-width:420px}.rrow.refrow{background:#1f1d19}
@@ -3120,6 +3120,24 @@ function guideCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator|
    col("Guide",S.sections_edited?$("label",{class:"lbl",title:fullTip},$("input",{type:"checkbox",...(S.settings.guide_full_count?{checked:""}:{}),...(secBusy?{disabled:""}:{}),onchange:e=>secSave({op:"guide-count",on:e.target.checked})})," Full count into each section (Chorus, 2, 3, 4)"):"",
     $("span",{class:"dnote",text:S.sections_edited?"Your corrected sections have their own Guide, cut at the new downbeats.":
      "The download's Guide calls each section. Where it can't call a part, cues from Config/Guide fill in; changing the sections makes Bridgework cut its own."}))))}
+// Drag a section's right edge in whole bars. A song without tracks: the section (and the ones linked to it) gets
+// longer or shorter. A download: the next section starts earlier or later (its audio can't change length).
+function secDrag(e,i,blk){e.preventDefault();e.stopPropagation();const strip=blk.parentNode,E=S.made,n=S.numerator||4;
+ const W=strip.getBoundingClientRect().width,tot=(S.sections.length?S.sections[S.sections.length-1].end:S.length)||1,x0=e.clientX;
+ const sec=S.sections[i],nxt=S.sections[i+1],orig=E?E.sections[i].bars:Math.round(sec.bars),odd=E?((E.sections[i].beats||n)-n):0;
+ const max=E?128:Math.round(sec.bars+(nxt.end-nxt.start)/n)-1,lab=blk.querySelector(".rlen"),was=lab.textContent;let nb=orig;
+ const ed=e.currentTarget;ed.setPointerCapture(e.pointerId);blk.classList.add("dragging");
+ const peers=E?peersOf(E,i):[i];
+ const layout=()=>{const out={};let at=E?(E.count_in||0)*n:0;
+  S.sections.forEach((s,j)=>{let len;if(E){const b=peers.includes(j)?nb:E.sections[j].bars;len=(b-1)*n+(E.sections[j].beats||n)}
+   else len=j===i?nb*n:j===i+1?(nxt.end-(sec.start+nb*n)):s.end-s.start;const a=E?at:(j===i+1?sec.start+nb*n:s.start);out[j]=[a,a+len];at+=len});return out};
+ const show=()=>{const L=layout(),T=E?Math.max(...Object.values(L).map(v=>v[1])):tot;
+  for(const el of strip.querySelectorAll(".rsec[data-i]")){const [a,b]=L[+el.dataset.i]||[0,0];el.style.left=100*a/T+"%";el.style.width=100*(b-a)/T+"%"}
+  lab.textContent=orig===nb?was:orig+" → "+nb+" bars"+(peers.length>1?" (×"+peers.length+")":"")};
+ ed.onpointermove=ev=>{const v=Math.max(1,Math.min(max,orig+Math.round((ev.clientX-x0)/W*tot/n)));if(v!==nb){nb=v;show()}};
+ ed.onpointerup=ed.onpointercancel=()=>{ed.onpointermove=ed.onpointerup=ed.onpointercancel=null;blk.classList.remove("dragging");
+  if(nb===orig){draw();return}
+  if(E)madeEdit(i,s=>{s.bars=nb});else secSave({op:"resize",i,bars:nb})}}
 function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator||4,first=S.sections[0];
  if(refSel!=null&&!madeBusy&&refSel>=(E?E.sections.length:S.sections.length))refSel=null;        // (while saving, the new section isn't in S yet)
  const card=$("div",{class:"card secscard"},$("div",{class:"cardhead"},$("h3",{text:"Sections"}),
@@ -3134,12 +3152,16 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
  // blocks are placed by percentage, not flex: flex gives short ones a minimum width and shoves the rest out from under the playhead
  const at=(a,b)=>`position:absolute;top:0;bottom:0;overflow:hidden;left:${100*a/tot}%;width:${100*(b-a)/tot}%`;
  if(first&&first.start>0)strip.append($("div",{class:"rsec ci",style:at(0,first.start),title:"The count-in"},$("span",{text:"Count In"}),$("small",{text:first.start/n+" bar"+(first.start/n===1?"":"s")})));
- S.sections.forEach((x,i)=>{const on=solo==="ref"&&soloSec===i;
-  strip.append($("div",{class:"rsec"+(refSel===i?" sel":"")+(refZoom==="sec"&&refSecView===i?" viewing":""),style:at(x.start,x.end)+`;background:${secColor(x.name)}`,title:x.name+" · "+x.bars+" bars · click to look at it below and edit it",
+ S.sections.forEach((x,i)=>{const on=solo==="ref"&&soloSec===i,ms=E&&E.sections[i];
+  const label=ms?ms.bars+" bars"+(ms.beats?" · ends "+ms.beats+"/4":"")+(clickOn(ms)?"":" · no click")+(ms.linked===false?" · own":""):x.bars+" bars";
+  const canDrag=E?!!ms:(i<S.sections.length-1&&!secBusy);
+  const blk=$("div",{class:"rsec"+(refSel===i?" sel":"")+(refZoom==="sec"&&refSecView===i?" viewing":""),"data-i":String(i),style:at(x.start,x.end)+`;background:${secColor(x.name)}`,title:x.name+" · "+label+" · click to look at it below and edit it"+(canDrag?" · drag its right edge to change its length":""),
    onclick:()=>{if(!madeBusy&&!secBusy)refSel=E&&refSel===i?null:i;refZoom="sec";refSecView=i;draw()}},
-   $("span",{text:x.name}),$("small",{text:x.bars+" bars"}),
+   $("span",{text:x.name}),$("small",{class:"rlen",text:label}),
    $("button",{class:"secplay"+(on&&soloPlay?" on":"")+(on&&soloLoad?" loading":""),"data-i":String(i),title:on&&soloLoad?"Loading… click to cancel":on&&soloPlay?"Stop":"Hear this section",
-    onclick:e=>{e.stopPropagation();playSection(i)}},on&&soloLoad?"…":on&&soloPlay?"❚❚":"▶")))});
+    onclick:e=>{e.stopPropagation();playSection(i)}},on&&soloLoad?"…":on&&soloPlay?"❚❚":"▶"));
+  if(canDrag)blk.append($("div",{class:"rsedge",role:"separator","aria-label":"Drag to change the length of "+x.name,onpointerdown:e=>secDrag(e,i,blk)}));
+  strip.append(blk)});
  strip.append($("div",{class:"playhead","data-t0":"0","data-t1":String((S.sections.length?S.sections[S.sections.length-1].end:S.length)*60/S.bpm)}));
  card.append($("div",{class:"secwrap"},strip));
  if(!E&&refSel!=null&&S.sections[refSel])card.append(detectedEdit(refSel));
@@ -3147,11 +3169,21 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
   $("span",{class:"arrright"},$("button",{onclick:secReset,title:"Go back to the sections Bridgework found in the set"},"Reset to detected"))));
  if(E&&refSel!=null&&E.sections[refSel]){const i=refSel,x=E.sections[i];       // (a section just added isn't in S until the save returns)
   const num=$("input",{class:"txt mbars",style:"width:64px",type:"number",min:"1",max:"128",value:String(x.bars),"aria-label":"Bars in "+x.name,...dis,
-   onchange:e=>{const v=Math.round(+e.target.value);if(v>=1&&v<=128)madeApply(F=>{F.sections[i].bars=v});else e.target.value=x.bars}});
-  const step=d=>$("button",{title:d>0?"One bar longer":"One bar shorter",...dis,...(x.bars+d>=1&&x.bars+d<=128?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections[i].bars=x.bars+d})},d>0?"+ bar":"− bar");
+   onchange:e=>{const v=Math.round(+e.target.value);if(v>=1&&v<=128)madeEdit(i,s=>{s.bars=v});else e.target.value=x.bars}});
+  const step=d=>$("button",{title:d>0?"One bar longer":"One bar shorter",...dis,...(x.bars+d>=1&&x.bars+d<=128?{}:{disabled:""}),onclick:()=>madeEdit(i,s=>{s.bars=x.bars+d})},d>0?"+ bar":"− bar");
+  const nm=E.numerator||4,last=$("select",{class:"occ","aria-label":"Last bar of "+x.name,title:"An odd last bar: a 5/4 bar ending a 4/4 section, or a 2/4 push. The click counts it and Live's grid follows.",...dis,
+    onchange:e=>{const v=+e.target.value;madeEdit(i,s=>{if(v===nm)delete s.beats;else s.beats=v})}},
+   ...[1,2,3,4,5,6,7].map(k=>$("option",{value:String(k),...((x.beats||nm)===k?{selected:""}:{}),text:k+"/4"+(k===nm?" (normal)":"")})));
+  const click=$("input",{type:"checkbox",...(clickOn(x)?{checked:""}:{}),...dis,onchange:e=>{const v=e.target.checked;madeEdit(i,s=>{s.click=v})}});
+  const others=sameName(E,i),ps=peersOf(E,i).length-1;
+  const link=x.linked===false?$("span",{class:"lbl row nowrap"},"On its own ",others?$("button",{title:"Change with the other "+x.name+" sections again (it takes their length and settings)",...dis,onclick:()=>linkSec(i)},"Link again"):""):
+   others?$("span",{class:"lbl row nowrap",title:"Changes here apply to every linked "+x.name},"🔗 Linked with "+ps+" other"+(ps===1?"":"s")+" ",$("button",{title:"Edit this one on its own",...dis,onclick:()=>unlinkSec(i)},"Unlink")):"";
   card.append($("div",{class:"arrtools secedit"},$("b",{text:x.name}),
-   $("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:150px",list:"secnames",value:x.name,...dis,"aria-label":"Section name",onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=x.name;return}madeApply(F=>{F.sections[i].name=v})}})),
+   $("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:150px",list:"secnames",value:x.name,...dis,"aria-label":"Section name",onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=x.name;return}madeEdit(i,s=>{s.name=v})}})),
    $("label",{class:"lbl"},"Bars ",step(-1),num,step(1)),
+   $("label",{class:"lbl"},"Last bar ",last),
+   $("label",{class:"lbl row nowrap"},click," Click"),
+   link,
    ...madeFades(x,i,dis),
    $("button",{title:"Move earlier",...dis,...(i?{}:{disabled:""}),onclick:()=>{refSel=i-1;madeApply(F=>{F.sections.splice(i-1,0,F.sections.splice(i,1)[0])})}},"←"),
    $("button",{title:"Move later",...dis,...(i<E.sections.length-1?{}:{disabled:""}),onclick:()=>{refSel=i+1;madeApply(F=>{F.sections.splice(i+1,0,F.sections.splice(i,1)[0])})}},"→"),
@@ -3705,15 +3737,38 @@ const KEYS_ALL=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B","Cm","C#m",
 let madeMsg="",madeBusy=false,madeAdd=null;
 // A song without tracks: its sections are edited on the first arrangement. Each change is saved
 // and its Click and Guide made again straight away.
-async function madeApply(fn,sel){if(madeBusy)return;const E=JSON.parse(JSON.stringify(S.made));fn(E);
- if(JSON.stringify(E)===JSON.stringify(S.made))return;
- if(soloPlay){stopSolo();solo=null}apStop(true);madeBusy=true;madeMsg="Making the click and guide…";draw();
- try{const r=await fetch("api/made",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({song:E})});
+let madeTimer=null,madeSeq=0;
+// The song's sections and timings as the page shows them, worked out from S.made (no wait for the server)
+function madeDerive(){const E=S.made;if(!E)return;const n=E.numerator||4;let at=(E.count_in||0)*n;
+ S.sections=E.sections.map((x,i)=>{const b=(x.bars-1)*n+(x.beats||n),s={index:i,name:x.name,bar:at/n+1,bars:b/n,start:at,end:at+b};at+=b;return s});
+ S.length=Math.max(at,S.ref_end||0);S.bpm=E.bpm;S.numerator=n;S.key=E.key;S.meter=n+"/4"}
+function madeApply(fn,sel){const E=JSON.parse(JSON.stringify(S.made));fn(E);
+ if(JSON.stringify(E)===JSON.stringify(S.made))return Promise.resolve();
+ if(soloPlay){stopSolo();solo=null}apStop(true);
+ S.made=E;madeDerive();madeSeq++;madeMsg="Saving…";arrLayoutKey="";arrLayout=null;if(sel)setSel(sel);refPush();draw();
+ clearTimeout(madeTimer);return new Promise(res=>{madeTimer=setTimeout(()=>madeSave().then(res),450)})}
+async function madeSave(){const seq=madeSeq;
+ try{const r=await fetch("api/made",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({song:S.made})});
   const j=await r.json();if(!r.ok)throw new Error(j.error||("HTTP "+r.status));
-  S=j.song;refPush();arrLayoutKey="";arrLayout=null;madeMsg=j.notes&&j.notes.length?j.notes.join(" "):"Saved. Click and Guide made.";
-  for(const k in soloBuf)delete soloBuf[k];for(const k in bufP)delete bufP[k];peaksCache={};if(sel)setSel(sel)}
+  for(const k in soloBuf)if(/Click|Guide/i.test(k))delete soloBuf[k];for(const k in bufP)if(/Click|Guide/i.test(k))delete bufP[k];peaksCache={};
+  if(seq!==madeSeq)return;                         // more edits came in: their save brings the song back
+  const keep=S.made;S=j.song;if(JSON.stringify(S.made)!==JSON.stringify(keep))madeDerive();
+  arrLayoutKey="";arrLayout=null;madeMsg=j.notes&&j.notes.length?j.notes.join(" "):"Saved. Click and Guide made.";tellApp()}
  catch(e){madeMsg="Couldn't save: "+e.message}
- madeBusy=false;draw()}
+ if(seq===madeSeq)draw()}
+// Linked sections: those with the same name change together (length, last bar, click, fades, name),
+// unless one is set to go on its own ("linked": false).
+const secKey=x=>String((x&&x.name)||"").trim().toLowerCase();
+function peersOf(E,i){const x=E.sections[i];if(!x||x.linked===false)return [i];
+ return E.sections.map((_,j)=>j).filter(j=>j===i||(E.sections[j].linked!==false&&secKey(E.sections[j])===secKey(x)))}
+function madeEdit(i,fn,sel){return madeApply(E=>{for(const j of peersOf(E,i))fn(E.sections[j],j)},sel)}
+function sameName(E,i){return E.sections.filter((y,j)=>j!==i&&secKey(y)===secKey(E.sections[i])).length}
+function unlinkSec(i){madeApply(E=>{E.sections[i].linked=false})}
+function linkSec(i){madeApply(E=>{const x=E.sections[i];delete x.linked;
+ const g=E.sections.find((y,j)=>j!==i&&y.linked!==false&&secKey(y)===secKey(x));
+ if(g){x.bars=g.bars;for(const k of ["beats","click","fade","fadein"]){if(k in g)x[k]=g[k];else delete x[k]}}})}
+const clickDefault=name=>!/^\s*(ending|end|outro)\b/i.test(name||"");
+const clickOn=x=>("click" in x)?!!x.click:clickDefault(x.name);
 // drag a song's sections to reorder them (the selected ones, or the one being dragged)
 function madeMoveSel(at){const l=selList();if(!l.length)return;const to=at-l.filter(i=>i<at).length;
  madeApply(E=>{const items=l.map(i=>E.sections[i]);for(let k=l.length-1;k>=0;k--)E.sections.splice(l[k],1);E.sections.splice(to,0,...items)},l.map((_,k)=>to+k))}
@@ -3724,7 +3779,7 @@ function madeFades(x,idx,dis){return [["Fade in","fadein",[[1,"1 bar"],[2,"2 bar
      ["Fade out","fade",[[1,"1 bar"],[2,"2 bars"],["all","Whole"]],
       "Fade the reference and custom tracks out at the end of this section (Click and Guide never fade). A faded last section ends silent. Click a lit choice again to remove it."]]
      .map(([label,key,opts,tip])=>$("span",{class:"lbl fadeset",title:tip},label+" ",...opts.map(([v,t,tt])=>{const f=x[key]||null;
-       return $("button",{class:f===v?"on":"","aria-pressed":f===v?"true":"false",title:tt||"",...dis,onclick:()=>madeApply(F=>{if(f===v)delete F.sections[idx][key];else F.sections[idx][key]=v},[idx])},t)})))}
+       return $("button",{class:f===v?"on":"","aria-pressed":f===v?"true":"false",title:tt||"",...dis,onclick:()=>madeEdit(idx,s=>{if(f===v)delete s[key];else s[key]=v},[idx])},t)})))}
 function madeTools(l){const E=S.made,one=l.length===1?l[0]:null,x=one!=null?E.sections[one]:null,dis=madeBusy?{disabled:""}:{};
  const num=(lbl,v,min,max,f,w)=>$("label",{class:"lbl",style:"white-space:nowrap"},lbl+" ",$("input",{class:"txt mbars",style:"width:64px",type:"number",min:String(min),max:String(max),step:lbl==="BPM"?"0.5":"1",value:String(v),...dis,
   onchange:e=>{const n=+e.target.value;if(!(n>=min&&n<=max)){e.target.value=String(v);return}f(n)}}),w||"");
