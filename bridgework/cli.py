@@ -669,16 +669,8 @@ def cmd_pc_lyrics_check(args: argparse.Namespace) -> None:
 
 
 def cmd_pc_login(args: argparse.Namespace) -> None:
-    import getpass
-    print("Create a Personal Access Token at https://api.planningcenteronline.com/personal_access_tokens")
-    app_id = input("Application ID: ").strip()
-    secret = getpass.getpass("Secret (hidden): ").strip()
-    try:
-        pc.Client(app_id, secret).get("/service_types", per_page=1)
-    except (pc.NotSignedIn, ConnectionError) as e:
-        raise SystemExit(str(e))
-    pc.save_credentials(app_id, secret)
-    print("Signed in. The token is saved in this Mac's Keychain.")
+    raise SystemExit("Sign in to Planning Center from the app: Settings > Profile > Sign in with Planning Center.\n"
+                     "The command-line tools then use that sign-in from this Mac's Keychain.")
 
 
 def cmd_pc_plans(args: argparse.Namespace) -> None:
@@ -820,7 +812,7 @@ def main(argv=None) -> None:
     q.add_argument("--dry-run", action="store_true")
     q.set_defaults(func=cmd_lyrics_import)
 
-    sub.add_parser("pc-login", help="save a Planning Center token in the Keychain").set_defaults(func=cmd_pc_login)
+    sub.add_parser("pc-login", help="how to sign in to Planning Center (from the app)").set_defaults(func=cmd_pc_login)
     q = sub.add_parser("pc-plans", help="list upcoming Planning Center plans")
     q.add_argument("--service-type", help="name or id (default: all)")
     q.add_argument("--when", default="future", choices=["future", "past"])

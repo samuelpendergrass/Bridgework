@@ -213,12 +213,12 @@ def test_planning_center_plan_items():
         seen.append(req)
         return io.BytesIO(_json.dumps(pages["items"]).encode())
 
-    items = pc.plan_items(pc.Client("id", "secret", opener=opener), "10", "20")
+    items = pc.plan_items(pc.Client(oauth={"access_token": "T", "expires_at": 4e9}, opener=opener), "10", "20")
     assert [i.title for i in items] == ["Countdown", "Center"]
     song = items[1]
     assert (song.arrangement, song.bpm, song.key, song.sequence) == ("Gateway", 66, "Bb", ["Intro", "Verse 1"])
     assert "/service_types/10/plans/20/items" in seen[0].full_url
-    assert seen[0].get_header("Authorization").startswith("Basic ")
+    assert seen[0].get_header("Authorization") == "Bearer T"
     assert seen[0].get_header("User-agent")
 
 
@@ -227,7 +227,7 @@ def test_planning_center_is_read_only():
     import pytest
     from bridgework import planning_center as pc
     sent = []
-    client = pc.Client("id", "secret", opener=lambda req: sent.append(req))
+    client = pc.Client(oauth={"access_token": "T", "expires_at": 4e9}, opener=lambda req: sent.append(req))
     for method in ("POST", "PATCH", "PUT", "DELETE"):
         req = urllib.request.Request("https://api.planningcenteronline.com/services/v2/x", method=method, data=b"{}")
         with pytest.raises(pc.WriteRefused):
@@ -1283,7 +1283,7 @@ def test_planning_center_folders():
         path = req.full_url.split("/services/v2")[1].split("?")[0]
         return io.BytesIO(_json.dumps(pages[path]).encode())
 
-    client = pc.Client("id", "secret", opener=opener)
+    client = pc.Client(oauth={"access_token": "T", "expires_at": 4e9}, opener=opener)
     paths = pc.folder_paths(pc.folders(client))
     assert paths == {"f1": "Campus", "f2": "Campus / Weekend"}
     types = pc.service_types(client)

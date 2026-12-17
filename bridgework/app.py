@@ -1901,40 +1901,33 @@ def shared_setting(root: Path, key: str, default):
 
 
 def pc_signed_in() -> bool:
-    if pc.load_oauth():
-        return True
-    try:
-        pc.load_credentials()
-        return True
-    except Exception:
-        return False
+    return bool(pc.load_oauth())
 
 
-def pco_registration(root: Path) -> tuple:
-    """The church's Planning Center OAuth application (Client ID, Secret), shared by every Mac."""
+OLD_PCO_KEYS = ("pco_client_id", "pco_client_secret")     # the church's app from before PKCE, in Config
+
+
+def forget_old_pco_app(root: Path) -> None:
+    """Take the old Planning Center Client ID and Secret out of the shared Config/settings.json:
+    Bridgework's own public app (no secret) is built in now."""
     cfg = paths.read_settings(root)
-    return str(cfg.get("pco_client_id") or ""), str(cfg.get("pco_client_secret") or "")
+    if any(k in cfg for k in OLD_PCO_KEYS):
+        paths.write_settings(root, {k: v for k, v in cfg.items() if k not in OLD_PCO_KEYS})
 
 
 def pc_status(root: Path, port: int) -> dict:
-    """Who's signed in to Planning Center on this Mac, and how."""
-    cid, secret = pco_registration(root)
-    out = {"registered": bool(cid and secret), "client_id": cid, "redirect": redirect_uri(port)}
+    """Who's signed in to Planning Center on this Mac."""
     tok = pc.load_oauth()
     if tok:
-        return dict(out, signed_in=True, method="account", name=tok.get("name") or "", org=tok.get("org") or "")
-    try:
-        pc.load_credentials()
-        return dict(out, signed_in=True, method="token")
-    except Exception:
-        return dict(out, signed_in=False)
+        return {"signed_in": True, "name": tok.get("name") or "", "org": tok.get("org") or ""}
+    return {"signed_in": False}
 
 
 def redirect_uri(port: int) -> str:
     return f"http://localhost:{port}/pco/callback"
 
 
-OAUTH_STATES: dict = {}     # sign-in in progress: state -> (when, where to send the browser back)
+OAUTH_STATES: dict = {}     # sign-in in progress: state -> (when, where to send the browser back, PKCE verifier)
 
 
 def settings_payload(root: Path, port: int = 8760) -> dict:
@@ -1980,7 +1973,6 @@ def make_handler(state: dict):
         return state["root"]
 
     # the church's Planning Center app and the shared GitHub token come from Config (every Mac)
-    pc.REGISTRATION = lambda: pco_registration(root())
     updater.SHARED_TOKEN = lambda: str(shared_setting(root(), "github_token", "") or "")
 
     def lib() -> Path:
@@ -2065,18 +2057,14 @@ def make_handler(state: dict):
             import html as _html
             import secrets
             port = self.server.server_address[1]
-            cid, csecret = pco_registration(root())
             if path == "/pco/login":
-                if not (cid and csecret):
-                    return self._page("Planning Center isn't set up yet",
-                                      "Add your church's Planning Center app (Client ID and Secret) in Settings > "
-                                      "Planning Center first.")
                 st = secrets.token_urlsafe(24)
+                verifier, challenge = pc.pkce_pair()       # a new one for every sign-in
                 now = time.time()
                 for k in [k for k, v in OAUTH_STATES.items() if now - v[0] > 900]:
                     OAUTH_STATES.pop(k, None)
-                OAUTH_STATES[st] = (now, self.headers.get("Host") or f"127.0.0.1:{port}")
-                return self._redirect(pc.authorize_url(cid, redirect_uri(port), st))
+                OAUTH_STATES[st] = (now, self.headers.get("Host") or f"127.0.0.1:{port}", verifier)
+                return self._redirect(pc.authorize_url(redirect_uri(port), st, challenge))
             q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
             got = OAUTH_STATES.pop(q.get("state", ""), None)
             if not got or time.time() - got[0] > 900:
@@ -2086,10 +2074,12 @@ def make_handler(state: dict):
                 return self._page("Sign-in didn't finish", _html.escape(q.get("error_description") or q.get("error")
                                                                         or "Planning Center didn't send a code."))
             try:
-                tok = pc.exchange_code(cid, csecret, q["code"], redirect_uri(port))
+                tok = pc.exchange_code(q["code"], redirect_uri(port), got[2])
                 tok.update(pc.Client(oauth=tok).me())
                 pc.save_oauth({k: tok[k] for k in ("access_token", "refresh_token", "expires_at", "name",
                                                     "person_id", "org") if k in tok})
+                pc.forget_old_token()                     # an old Personal Access Token isn't used any more
+                forget_old_pco_app(root())                # nor the old app's Secret in Config
                 cfg = load_config()
                 if not cfg.get("person") and tok.get("name") and tok["name"] != "Someone":
                     cfg["person"] = tok["name"][:40]          # the name shown to others, if none was typed
@@ -2499,19 +2489,6 @@ def make_handler(state: dict):
                     pc.clear_oauth()
                     pc.forget_folders()
                     return self._send(200, settings_payload(root(), self.server.server_address[1]))
-                if path == "/api/pc/registration":       # the church's Planning Center app, for every Mac
-                    cid = str(body.get("client_id") or "").strip()
-                    csecret = str(body.get("client_secret") or "").strip()
-                    if not re.fullmatch(r"[A-Za-z0-9_\-]{8,200}", cid):
-                        raise ValueError("Paste the Client ID from your Planning Center app.")
-                    cfg_shared = paths.read_settings(root())
-                    cfg_shared["pco_client_id"] = cid
-                    if csecret:
-                        cfg_shared["pco_client_secret"] = csecret
-                    elif not cfg_shared.get("pco_client_secret"):
-                        raise ValueError("Paste the Secret from your Planning Center app too.")
-                    paths.write_settings(root(), cfg_shared)
-                    return self._send(200, settings_payload(root(), self.server.server_address[1]))
                 if path == "/api/app/update/token":
                     if body.get("shared"):               # one read-only token for every Mac (Config)
                         tok = str(body.get("token") or "").strip()
@@ -2539,15 +2516,6 @@ def make_handler(state: dict):
                         raise ValueError("Only the packaged app can be quit from here.")
                     self._send(200, {"quit": True})
                     return stop_server(state)
-                if path == "/api/pc/login":
-                    app_id, secret = str(body.get("app_id") or "").strip(), str(body.get("secret") or "").strip()
-                    if not app_id or not secret:
-                        raise ValueError("Enter both the Application ID and the Secret.")
-                    pc.Client(app_id, secret).get("/service_types", per_page=1)   # read only check
-                    if sys.platform != "darwin":
-                        raise ValueError("Saving the token needs the macOS Keychain.")
-                    pc.save_credentials(app_id, secret)
-                    return self._send(200, {"signed_in": True})
             except (pc.NotSignedIn, ConnectionError) as e:
                 return self._send(400, {"error": str(e), "signed_out": isinstance(e, pc.NotSignedIn)})
             except (KeyError, LookupError, ValueError, TypeError, RuntimeError, OSError, updater.UpdateError) as e:
