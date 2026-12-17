@@ -907,7 +907,7 @@ function libraryView(){
       isCopy(s)?h("span",{class:"borrowtag copy",title:"This song is in the Library twice. See the note above the list.",text:"Copy"}):""),
      h("div",{class:"t2",text:[s.artist,s.version].filter(Boolean).join(" · ")})),
     h("td",{class:"mono",text:[s.key,fmtBpm(s.bpm)].filter(Boolean).join(" · ")||"—"}),
-    h("td",{},h("div",{class:"arrchips"},s.arrangements.map(a=>{const n=a.default?(/\[Custom Song\]$/.test(a.label)?"Custom Song":s.projects?(a.label.match(/\[([^\]]*)\]$/)||[,WHOLE])[1]:WHOLE):a.name;
+    h("td",{},h("div",{class:"arrchips"},s.arrangements.map(a=>{const n=a.default?(/\[Custom Song\]$/.test(a.label)?"Bridgework song":s.projects?(a.label.match(/\[([^\]]*)\]$/)||[,WHOLE])[1]:WHOLE):a.name;
      return h("span",{class:"arrchip"+(a.default?" base":""),title:a.label+(a.sections?" · "+a.sections+" sections":""),text:n})}))),
     h("td",{},setupCell(s)),
     h("td",{},driveCell(s)))),
@@ -1532,46 +1532,40 @@ function addSongDialog(){const close=()=>sc.remove();
  const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"add-h",style:"width:560px"},
   h("h2",{id:"add-h",text:"Add a song"}),
   h("div",{class:"addpicks"},
-   pick("MultiTracks download","A song downloaded from MultiTracks for Ableton Live. Copy its folder into the Library.",importDialog),
-   pick("Ableton song","An Ableton set made by hand that plays its own audio. Pick the .als and Bridgework copies it in.",abletonDialog),
+   pick("From Ableton","A MultiTracks download (its .zip, or its folder's MultiTrack.als), or an Ableton set made by hand. Pick the file and Bridgework copies it in.",abletonDialog),
    pick("Bridgework song","No tracks? Bridgework makes a click and guide from the sections you set.",()=>madeDialog({}))),
-  h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:close},"Cancel")));
+  h("div",{class:"dim",style:"font-size:12px",text:"Copying a song's folder into the Library in Finder works too."}),
+  h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:()=>reveal({sub:"Library"})},"Show Library in Finder"),h("button",{class:"btn",onclick:close},"Cancel")));
  const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);
  document.addEventListener("keydown",function k(e){if(e.key==="Escape"){close();document.removeEventListener("keydown",k)}})}
-// Add song › Ableton song: the Mac's file window picks the set; Bridgework says what it plays, then copies the set and
-// its audio into the open Library folder (the original stays where it is)
+// Add song › From Ableton: the Mac's file window picks an .als or a MultiTracks .zip. A MultiTracks download comes in
+// whole under its own name (a .zip is unzipped); a set made by hand comes in with the audio it plays, under the title
+// given. Either way into the open Library folder; what was picked stays where it is.
 async function abletonDialog(){let r;
- try{r=await api("/api/tools/pick",{kind:"set"})}catch(e){toast(e.message);return}
+ try{r=await api("/api/tools/pick",{kind:"song"})}catch(e){toast(e.message);return}
  if(r.unsupported){toast("Picking a file needs the Mac app.");return}
  if(r.cancelled||!r.path)return;
  let c;try{c=await api("/api/library/ableton/check",{path:r.path})}catch(e){toast(e.message);return}
- const close=()=>sc.remove(),mb=c.bytes/1048576;
+ const close=()=>sc.remove(),mb=c.bytes/1048576,dl=c.kind==="download"||c.kind==="zip",verb=c.kind==="zip"?"Unzip into ":"Copy into ";
  const t=h("input",{class:"in wide",value:c.title,"aria-label":"Title"}),msg=h("div",{class:"errbox",style:"display:none"});
  const where=view==="library"&&fold?foldName(fold):"the Library";
- const go=h("button",{class:"btn primary",onclick:doit,...(c.problem||c.in_library?{disabled:true}:{})},"Copy into "+where);
+ const go=h("button",{class:"btn primary",onclick:doit,...(c.problem||c.in_library?{disabled:true}:{})},verb+where);
  async function doit(){msg.style.display="none";go.disabled=true;go.textContent="Copying…";
   try{const x=await api("/api/library/ableton/add",{path:c.path,title:t.value,parent:view==="library"?(fold||""):""});
-   close();libSig="";await loadLibrary(true);toast("Added “"+t.value+"” as an Ableton song.")}
-  catch(e){msg.textContent=e.message;msg.style.display="";go.disabled=false;go.textContent="Copy into "+where}}
+   close();libSig="";await loadLibrary(true);toast(dl?"Added the MultiTracks download “"+c.folder+"”.":"Added “"+t.value+"” as an Ableton song.")}
+  catch(e){msg.textContent=e.message;msg.style.display="";go.disabled=false;go.textContent=verb+where}}
  const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true",style:"width:520px"},
-  h("h2",{text:"Ableton song"}),
-  h("div",{class:"box"},h("div",{class:"mono",style:"word-break:break-all",text:c.name}),
-   h("div",{class:"dim",text:c.files+" audio file"+(c.files===1?"":"s")+" · "+(mb>=1024?(mb/1024).toFixed(1)+" GB":Math.max(1,Math.round(mb))+" MB")})),
-  c.in_library?h("div",{class:"errbox",text:"That set is already in the Library. Open its song from the list instead."}):
+  h("h2",{text:dl?"MultiTracks download":"Ableton song"}),
+  h("div",{class:"box"},h("div",{class:"mono",style:"word-break:break-all",text:dl&&c.folder?c.folder:c.name}),
+   h("div",{class:"dim",text:c.files+(dl?" file":" audio file")+(c.files===1?"":"s")+" · "+(mb>=1024?(mb/1024).toFixed(1)+" GB":Math.max(1,Math.round(mb))+" MB")})),
+  c.in_library?h("div",{class:"errbox",text:"That's already in the Library. Open its song from the list instead."}):
    c.problem?h("div",{class:"errbox",text:c.problem}):
-   h("div",{class:"form"},h("label",{class:"dim"},"Title"),t),
+   dl?"":h("div",{class:"form"},h("label",{class:"dim"},"Title"),t),
   c.warning&&!c.problem?h("div",{class:"warnbox",text:c.warning}):"",
-  h("div",{class:"dim",style:"font-size:12px",text:"Bridgework copies the set and the audio it plays into "+where+", in a folder named for the song. The set you picked isn't moved or changed."}),
+  h("div",{class:"dim",style:"font-size:12px",text:dl?(c.kind==="zip"?"Bridgework unzips the download into "+where+", in its own folder. The .zip isn't moved or changed.":"Bridgework copies the whole download folder into "+where+", under its own name. The original isn't moved or changed."):
+   "Bridgework copies the set and the audio it plays into "+where+", in a folder named for the song. The set you picked isn't moved or changed."}),
   msg,h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:close},"Cancel"),go));
- const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);if(!c.problem&&!c.in_library){t.focus();t.select()}}
-function importDialog(){const close=()=>sc.remove();
- const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"imp-h"},
-  h("h2",{id:"imp-h",text:"MultiTracks download"}),
-  h("p",{style:"margin:0",text:"Download the song from MultiTracks (for Ableton Live), unzip it, and put its folder in the Library folder. It shows up here as a new song, and the Song editor walks you through stems, lyrics and arrangements."}),
-  h("div",{class:"box"},h("div",{class:"dim",text:"Library folder"}),h("div",{class:"mono",style:"word-break:break-all",text:L?L.library:""})),
-  h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:()=>reveal({sub:"Library"})},"Show Library in Finder"),
-   h("button",{class:"btn primary",onclick:()=>{close();loadLibrary()}},"Done, refresh"))));
- document.body.append(sc);document.addEventListener("keydown",function k(e){if(e.key==="Escape"){close();document.removeEventListener("keydown",k)}})}
+ const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);if(!dl&&!c.problem&&!c.in_library){t.focus();t.select()}}
 
 // ---- song editor tab --------------------------------------------------------------
 function openEditor(folder,tab,arr){if(!loadEditor(folder,tab,arr,true)){pickOpen=false;renderEdbar();return}sel=folder;store("tb.app.sel",folder);go("editor",enc(folder))}
@@ -2393,7 +2387,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  if(r.folder&&svFiles(r).online&&!(song(r.folder)&&song(r.folder).downloading))acts.append(h("button",{class:"btn warn",onclick:()=>startDownload([r.folder])},"Download"));
  if(!r.folder&&!r.versions)acts.append(h("button",{class:"btn primary",title:"Build it with a click, guide and pad: Bridgework makes the song from Planning Center's tempo, key and sections",
    onclick:()=>madeDialog({title:r.song_name||r.title,key:r.key||r.pc.key,bpm:r.bpm||r.pc.bpm,sequence:r.sequence||[]},()=>loadPlanQuiet())},"Make it a Bridgework song"));
- if(!r.folder)acts.append(h("button",{class:"btn warn",onclick:()=>{go("library");setTimeout(importDialog,0)}},"Import from MultiTracks"));
+ if(!r.folder)acts.append(h("button",{class:"btn warn",onclick:()=>{go("library");setTimeout(addSongDialog,0)}},"Add the song…"));
  acts.append(h("span",{class:"grow"}),leaveOutBtn(r,i));
  c.append(fl,acts,h("div",{class:"note",text:"Changes here are for this service only; Planning Center and the song folder aren't changed."}));return c}
 

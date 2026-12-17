@@ -67,3 +67,57 @@ def test_a_set_already_in_the_library_or_a_taken_name_is_refused(tmp_path):
         ai.add_song(lib, other / "(D) Center 66bpm.als", "Center")
     with pytest.raises(ValueError, match="isn't an Ableton"):
         ai.check(tmp_path / "song.mp3", lib)
+
+
+# ---- a MultiTracks download: the whole folder, under its own name ----
+
+def _dl(d):
+    from test_setsong import _download
+    _download(d, 66)
+    (d / "Artwork.jpg").write_bytes(b"\xff\xd8xx")
+    return d
+
+
+def test_a_multitracks_download_comes_in_whole_under_its_own_name(tmp_path):
+    src = _dl(tmp_path / "Downloads" / "Center-Album-C-66.00bpm")
+    lib = tmp_path / "Library"
+    (lib / "Sunday").mkdir(parents=True)
+    c = ai.check(src / "MultiTrack.als", lib)
+    assert c["kind"] == "download" and c["folder"] == "Center-Album-C-66.00bpm" and not c["problem"]
+    f = ai.add_song(lib, src / "MultiTrack.als", "ignored", "Sunday")
+    assert f == lib / "Sunday" / "Center-Album-C-66.00bpm" and scan.classify(f).kind == "download"
+    assert (f / "Artwork.jpg").is_file() and (f / "MultiTracks" / "Bass.wav").is_file()
+    assert (src / "MultiTrack.als").is_file()                         # the original stays
+    with pytest.raises(ValueError, match="already a folder"):
+        ai.add_song(lib, src / "MultiTrack.als", "", "Sunday")
+
+
+def test_a_multitracks_zip_is_unzipped_into_the_library(tmp_path):
+    import zipfile
+    src = _dl(tmp_path / "x" / "Center-Album-C-66.00bpm")
+    zp = tmp_path / "Center.zip"
+    with zipfile.ZipFile(zp, "w") as z:
+        for f in src.rglob("*"):
+            if f.is_file():
+                z.write(f, f.relative_to(src.parent).as_posix())
+        z.writestr("__MACOSX/Center-Album-C-66.00bpm/._MultiTrack.als", b"junk")
+        z.writestr("../evil.txt", b"no")                                 # never written outside
+    lib = tmp_path / "Library"
+    lib.mkdir()
+    c = ai.check(zp, lib)
+    assert c["kind"] == "zip" and c["folder"] == "Center-Album-C-66.00bpm" and not c["problem"]
+    f = ai.add_song(lib, zp, "", "")
+    assert f == lib / "Center-Album-C-66.00bpm" and scan.classify(f).kind == "download"
+    assert not (f / "__MACOSX").exists() and not (tmp_path / "evil.txt").exists()
+    assert not any(p.name.startswith(".") for p in lib.iterdir())       # no half-made folder left
+
+
+def test_a_zip_without_a_multitrack_set_is_refused(tmp_path):
+    import zipfile
+    zp = tmp_path / "photos.zip"
+    with zipfile.ZipFile(zp, "w") as z:
+        z.writestr("a.jpg", b"x")
+    assert "isn't a MultiTracks download" in ai.check(zp, tmp_path / "Library")["problem"]
+    (tmp_path / "Library").mkdir()
+    with pytest.raises(ValueError, match="MultiTrack.als"):
+        ai.add_song(tmp_path / "Library", zp, "", "")

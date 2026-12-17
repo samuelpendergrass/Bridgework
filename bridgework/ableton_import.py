@@ -1,5 +1,10 @@
-"""Bringing an Ableton set made by hand into the Library (Add song › Ableton song), or into a song as one of its
+"""Bringing a song into the Library from Ableton (Add song › From Ableton), or a set into a song as one of its
 arrangements (Arrangements › Add Ableton set).
+
+What's picked decides what happens, not where it came from:
+- a MultiTracks download (its MultiTrack.als, or the .zip as downloaded): the whole download folder, under its own
+  name (title, key and tempo are in it), artwork and all; a .zip is unzipped into the Library;
+- any other set (made by hand): the set and the audio it plays, as below.
 
 Only the set and the audio it plays are copied, keeping their places inside the set's project folder, so Live and
 Bridgework find them as they did; nothing else around the .als comes along (a set saved on the Desktop doesn't bring
@@ -11,6 +16,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -18,13 +24,100 @@ from typing import Dict, List, Optional
 from . import als, scan, setaudio
 
 
-def _als(path) -> Path:
+def _als(path, zip_ok: bool = False) -> Path:
     p = Path(str(path or "").strip().strip("'\"")).expanduser()
-    if p.suffix.lower() != ".als":
-        raise ValueError(f"{p.name or 'That'} isn't an Ableton Live set (.als).")
+    if p.suffix.lower() not in ((".als", ".zip") if zip_ok else (".als",)):
+        raise ValueError(f"{p.name or 'That'} isn't an Ableton Live set (.als)" + (" or a MultiTracks .zip." if zip_ok else "."))
     if not p.is_file():
-        raise ValueError(f"There's no set at {p}.")
+        raise ValueError(f"There's no file at {p}.")
     return p
+
+
+# ---- a MultiTracks download: the whole folder ----------------------------------------------------------------
+
+def _zip_download(z: zipfile.ZipFile, zname: str) -> tuple:
+    """(the download's folder in the zip ("" when its files are at the top), the folder name it gets): the folder
+    holding MultiTrack.als. None when the zip has no MultiTrack.als."""
+    names = [n for n in z.namelist() if not n.startswith("__MACOSX/") and "/._" not in "/" + n]
+    sets = sorted((n for n in names if n.rsplit("/", 1)[-1] == "MultiTrack.als"), key=lambda n: n.count("/"))
+    if not sets:
+        return None
+    top = sets[0].rpartition("/")[0]
+    return top, (top.rsplit("/", 1)[-1] if top else Path(zname).stem)
+
+
+def _download_check(p: Path, lib: Path) -> Optional[dict]:
+    """check() for a MultiTracks download (its MultiTrack.als or its .zip); None when it isn't one."""
+    if p.suffix.lower() == ".zip":
+        try:
+            with zipfile.ZipFile(p) as z:
+                got = _zip_download(z, p.name)
+                if got is None:
+                    return {"kind": "zip", "problem": "That .zip has no MultiTrack.als in it, so it isn't a MultiTracks download for Ableton Live."}
+                top, folder = got
+                pre = top + "/" if top else ""
+                inner = [i for i in z.infolist() if i.filename.startswith(pre) and not i.is_dir()
+                         and not i.filename.startswith("__MACOSX/")]
+                return {"kind": "zip", "folder": folder, "files": len(inner), "bytes": sum(i.file_size for i in inner)}
+        except zipfile.BadZipFile:
+            return {"kind": "zip", "problem": "That .zip can't be opened."}
+    if not scan.is_download(p.parent):
+        return None
+    files = [f for f in p.parent.rglob("*") if f.is_file() and not f.name.startswith(".")]
+    return {"kind": "download", "folder": p.parent.name, "files": len(files), "bytes": sum(f.stat().st_size for f in files)}
+
+
+def _safe_extract(z: zipfile.ZipFile, top: str, dest: Path) -> None:
+    pre = top + "/" if top else ""
+    for i in z.infolist():
+        n = i.filename
+        if not n.startswith(pre) or n.startswith("__MACOSX/") or "/._" in "/" + n:
+            continue
+        rel = n[len(pre):]
+        if not rel or rel.startswith("/") or ".." in Path(rel).parts:
+            continue
+        out = dest / rel
+        if i.is_dir():
+            out.mkdir(parents=True, exist_ok=True)
+            continue
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with z.open(i) as src, open(out, "wb") as f:
+            shutil.copyfileobj(src, f, 1 << 20)
+
+
+def _add_download(p: Path, base: Path) -> Path:
+    """The download folder (or the unzipped .zip) into `base`, under its own name. Returns the song's folder."""
+    if p.suffix.lower() == ".zip":
+        with zipfile.ZipFile(p) as z:
+            top, name = _zip_download(z, p.name)
+            dest = base / name
+            if dest.exists():
+                raise ValueError(f"There's already a folder called {name} here.")
+            tmp = base / f".{name}.part"
+            shutil.rmtree(tmp, ignore_errors=True)
+            try:
+                _safe_extract(z, top, tmp)
+                tmp.rename(dest)
+            except BaseException:
+                shutil.rmtree(tmp, ignore_errors=True)
+                raise
+    else:
+        src = p.parent
+        dest = base / src.name
+        if dest.exists():
+            raise ValueError(f"There's already a folder called {src.name} here.")
+        tmp = base / f".{src.name}.part"
+        shutil.rmtree(tmp, ignore_errors=True)
+        try:
+            shutil.copytree(src, tmp, ignore=shutil.ignore_patterns(".*"))
+            tmp.rename(dest)
+        except BaseException:
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise
+    if not scan.is_download(dest):
+        shutil.rmtree(dest, ignore_errors=True)
+        raise ValueError("Bridgework couldn't find the download's MultiTrack.als after copying it.")
+    return dest
 
 
 def project_dir(p: Path) -> Path:
@@ -73,13 +166,18 @@ def audio(p: Path) -> Dict[str, list]:
 
 def check(path, library: Path) -> dict:
     """What adding this set would bring: its title to start from, the audio it plays and how big that is, and
-    anything that stops it (audio outside its project, audio missing, already in the Library)."""
-    p = _als(path)
+    anything that stops it (audio outside its project, audio missing, already in the Library). "kind": "download"
+    (a MultiTracks download's set), "zip" (its .zip) or "ableton" (a set made by hand)."""
+    p = _als(path, zip_ok=True)
+    lib = Path(library).resolve()
+    in_lib = lib in p.resolve().parents
+    d = _download_check(p, lib)
+    if d is not None:
+        return dict({"path": str(p), "name": p.name, "title": d.get("folder", ""), "files": 0, "bytes": 0,
+                     "in_library": in_lib, "problem": "", "warning": ""}, **d)
     a = audio(p)
     base = project_dir(p)
     size = p.stat().st_size + sum((base / r).stat().st_size for r in a["inside"] if (base / r).is_file())
-    lib = Path(library).resolve()
-    in_lib = lib in p.resolve().parents
     problem, warning = "", ""
     if a["outside"]:
         problem = (f"{len(a['outside'])} of the files it plays aren't in its project folder (like "
@@ -89,7 +187,7 @@ def check(path, library: Path) -> dict:
     if a["missing"] and not problem:        # silent in Live too (often a track that's turned off): it still comes in
         warning = (f"{len(a['missing'])} of the files it names can't be found (like {a['missing'][0]}); "
                    "those clips stay silent, as they are in Live now.")
-    return {"path": str(p), "name": p.name, "title": song_title(p), "project": project_name(p),
+    return {"kind": "ableton", "path": str(p), "name": p.name, "title": song_title(p), "project": project_name(p),
             "files": len(a["inside"]), "bytes": size, "in_library": in_lib, "problem": problem, "warning": warning}
 
 
@@ -126,15 +224,21 @@ def _name_ok(name: str) -> str:
 
 
 def add_song(library: Path, path, title: str, parent: str = "") -> Path:
-    """A new song in the Library from an Ableton set: Library/<parent>/<title>/<project>/<set>.als and its audio.
-    Returns the song's folder."""
-    p = _als(path)
+    """A new song in the Library from Ableton: a MultiTracks download (its set or its .zip) as its whole folder, under
+    its own name; a set made by hand as Library/<parent>/<title>/<project>/<set>.als with its audio. Returns the
+    song's folder."""
+    p = _als(path, zip_ok=True)
     lib = Path(library)
     if lib.resolve() in p.resolve().parents:
-        raise ValueError("That set is already in the Library.")
+        raise ValueError("That's already in the Library.")
     base = (lib / parent).resolve() if parent else lib.resolve()
     if lib.resolve() not in (base, *base.parents) or not base.is_dir():
         raise ValueError("Not a Library folder.")
+    d = _download_check(p, lib.resolve())
+    if d is not None:
+        if d.get("problem"):
+            raise ValueError(d["problem"])
+        return _add_download(p, base)
     folder = base / _name_ok(title)
     if folder.exists():
         raise ValueError(f"There's already a folder called {folder.name} here.")
