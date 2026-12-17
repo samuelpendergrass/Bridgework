@@ -1246,20 +1246,20 @@ def _set_tempo(xml: str, bpm: float, numerator: int, meter: str = "") -> str:
     return head + master
 
 
-def signature_steps(song: Song, placements: List[Placement]) -> List[Tuple[float, int]]:
+def signature_steps(song: Song, placements: List[Placement]) -> List[Tuple[float, str]]:
     """(set beat, beats per bar) wherever an odd bar of a song without tracks plays in this arrangement (a 5/4
     bar in a 4/4 song), and back to the song's meter after it. [] for any other song."""
     from . import made
     if not made.is_made(song.folder):
         return []
-    out: List[Tuple[float, int]] = []
-    for at, beats in made.odd_bars(song.folder):
+    out: List[Tuple[float, str]] = []
+    for at, length, odd, usual in made.odd_bars(song.folder):
         for p in placements:
-            if p.src_start - 1e-6 <= at and at + beats <= p.src_end + 1e-6:
+            if p.src_start - 1e-6 <= at and at + length <= p.src_end + 1e-6:
                 d = p.dst_start + (at - p.src_start)
-                out += [(d, beats), (d + beats, song.numerator)]
+                out += [(d, odd), (d + length, usual)]
     out.sort()
-    tidy: List[Tuple[float, int]] = []
+    tidy: List[Tuple[float, str]] = []
     for d, b in out:                      # an odd bar straight after another: one change, not back-and-forth
         if tidy and abs(tidy[-1][0] - d) < 1e-6:
             tidy[-1] = (d, b)
@@ -1268,7 +1268,7 @@ def signature_steps(song: Song, placements: List[Placement]) -> List[Tuple[float
     return tidy
 
 
-def _set_signature_steps(xml: str, steps: List[Tuple[float, int]]) -> str:
+def _set_signature_steps(xml: str, steps: List[Tuple[float, str]]) -> str:
     """Time signature changes on the main track's automation lane, after its starting value."""
     if not steps:
         return xml
@@ -1277,8 +1277,8 @@ def _set_signature_steps(xml: str, steps: List[Tuple[float, int]]) -> str:
     first = re.search(r'<EnumEvent (?:Id="\d+" )?Time="-63072000" Value="\d+" />', master)
     if not first:
         return xml
-    events = "".join(f'\n<EnumEvent Id="{900000 + i}" Time="{d:g}" Value="{signature_value(f"{b}/4")}" />'
-                     for i, (d, b) in enumerate(steps))
+    events = "".join(f'\n<EnumEvent Id="{900000 + i}" Time="{d:g}" Value="{signature_value(m)}" />'
+                     for i, (d, m) in enumerate(steps))
     return head + master[:first.end()] + events + master[first.end():]
 
 

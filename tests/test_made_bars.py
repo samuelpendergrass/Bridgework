@@ -31,9 +31,9 @@ def test_an_odd_last_bar_moves_everything_after_it(tmp_path):
     spec = made.load(f)
     assert spec["sections"][0]["beats"] == 5 and "beats" not in spec["sections"][1]
     assert [s.time for s in made.song(f).sections] == [0.0, 4.0, 13.0, 21.0, 25.0]     # Count Off, Verse 4+5, Chorus...
-    assert made.bars_of(spec) == [(0.0, 4, True), (4.0, 4, True), (8.0, 5, True), (13.0, 4, True), (17.0, 4, True),
-                                  (21.0, 4, False)]                                   # the click is off in the Ending
-    assert made.odd_bars(f) == [(8.0, 5)]
+    assert made.bars_of(spec) == [(0.0, 4, True, 4), (4.0, 4, True, 4), (8.0, 5, True, 5), (13.0, 4, True, 4),
+                                  (17.0, 4, True, 4), (21.0, 4, False, 4)]            # the click is off in the Ending
+    assert made.odd_bars(f) == [(8.0, 5, "5/4", "4/4")]
     made.update(f, f.parent.parent / "cfg", {**spec, "sections": [dict(spec["sections"][0], beats=4)] + spec["sections"][1:]})
     assert "beats" not in made.load(f)["sections"][0]                                 # a 4/4 last bar is no odd bar
 
@@ -65,9 +65,49 @@ def test_the_live_set_changes_time_signature_for_the_odd_bar(tmp_path):
                             {"name": "Verse", "bars": 2, "beats": 5}])
     song = made.song(f)
     steps = si.signature_steps(song, si.straight_through(song))
-    assert steps == [(8.0, 5), (13.0, 4), (25.0, 5), (30.0, 4)]
+    assert steps == [(8.0, "5/4"), (13.0, "4/4"), (25.0, "5/4"), (30.0, "4/4")]
     master = ('<MasterTrack><TimeSignature><Manual Value="201" /></TimeSignature><Events>'
               '<EnumEvent Id="0" Time="-63072000" Value="201" /></Events></MasterTrack>')
     xml = si._set_signature_steps("<Ableton><LiveSet>" + master + "</LiveSet></Ableton>", steps)
     assert '<EnumEvent Id="900000" Time="8" Value="202" />' in xml and '<EnumEvent Id="900001" Time="13" Value="201" />' in xml
     assert si.signature_steps(si.Song(tmp_path, "X", "C", 120.0, 4, [], []), []) == []     # songs with tracks: none
+
+
+
+def test_meters_are_typed_and_x8_tempos_are_eighths(tmp_path):
+    assert made.parse_meter("6/8") == (6, 8) and made.parse_meter(" 12 / 8 ") == (12, 8) and made.parse_meter("9/4") == (9, 4)
+    for bad in ("7/16", "1/4", "16/8", "six", ""):
+        try:
+            made.parse_meter(bad)
+            assert False, bad
+        except ValueError:
+            pass
+    f, cfg = _song(tmp_path, [{"name": "Verse", "bars": 2}], count_in=1, meter="6/8")
+    spec = made.load(f)
+    assert (spec["numerator"], spec["denominator"], spec["click_unit"]) == (6, 8, "dotted")   # 6/8: the big pulse
+    s = made.song(f)
+    assert s.bpm == 60 and s.numerator == 3 and s.meter == "6/8"     # 120 eighths = 60 quarters; a bar is 3 quarters
+    assert [x.time for x in s.sections] == [0.0, 3.0, 9.0]
+    assert made.click_units(6, 8) == ["eighth", "quarter", "dotted"] and made.click_units(12, 8)[-1] == "half"
+    assert made.click_units(7, 8) == ["eighth"] and made.default_click_unit(7, 8) == "eighth"
+    assert made.click_units(5, 4) == ["quarter", "eighth"][::-1] and made.default_click_unit(9, 4) == "quarter"
+
+
+def test_the_click_counts_the_chosen_unit(tmp_path):
+    f, cfg = _song(tmp_path, [{"name": "Verse", "bars": 1}], count_in=0, meter="6/8")
+    def ticks():
+        made.render(f, cfg)
+        c = made.read_mono(f / "MultiTracks" / "Click Track.wav")
+        spq = 60 / made.song(f).bpm                       # seconds per quarter note
+        return [round(q * 2) / 2 for q in [x / 2 for x in range(0, 6)] if max(abs(v) for v in c[int(q * spq * made.RATE):int(q * spq * made.RATE) + 400]) > 0.01]
+    assert ticks() == [0.0, 1.5]                          # dotted quarters: 2 a bar
+    made.update(f, cfg, {**made.load(f), "click_unit": "eighth"})
+    assert ticks() == [0.0, 0.5, 1.0, 1.5, 2.0, 2.5]      # eighths: all 6
+    made.update(f, cfg, {**made.load(f), "click_unit": "half"})        # halves don't divide 6/8: back to the default
+    assert made.load(f)["click_unit"] == "dotted"
+
+
+def test_an_odd_x8_bar_sets_lives_signature_in_eighths(tmp_path):
+    f, _ = _song(tmp_path, [{"name": "Verse", "bars": 2, "beats": 9}, {"name": "Chorus", "bars": 1}], count_in=0, meter="6/8")
+    song = made.song(f)
+    assert si.signature_steps(song, si.straight_through(song)) == [(3.0, "9/8"), (7.5, "6/8")]

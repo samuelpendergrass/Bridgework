@@ -50,8 +50,12 @@ def is_made(folder: Path) -> bool:
 
 
 def clean(raw: dict) -> dict:
-    """{"title", "key", "bpm", "numerator": 4, "count_in": bars, "sections": [{"name", "bars"}], "voice"}.
-    A section may also have "beats": its last bar's beats when that bar is odd (a 5/4 bar ending a 4/4 Chorus,
+    """{"title", "key", "bpm", "numerator": 4, "denominator": 4, "count_in": bars, "sections": [{"name", "bars"}],
+    "voice", "click_unit"}. The meter is written as it's counted (6/8, 12/8, 5/4, 9/4); "bpm" is in the meter's
+    own note (eighths for x/8, as charts give it). The rest of Bridgework counts in quarter notes: `song()` turns
+    a 6/8 bar into 3 quarter beats and 180 eighths into 90. "click_unit" is what the click counts (eighths,
+    quarters, dotted quarters or halves), whatever the meter.
+    A section may also have "beats": its last bar's beats (in the meter's note) when that bar is odd (a 5/4 bar ending a 4/4 Chorus,
     a 2/4 push), "click": false where the click is silent (an Ending, by default), "linked": false when it's
     edited on its own instead of with the sections of the same name."""
     raw = raw if isinstance(raw, dict) else {}
@@ -84,7 +88,7 @@ def clean(raw: dict) -> dict:
             if fi in ("all", "pre") or isinstance(fi, int) and not isinstance(fi, bool) and 0 < fi <= 200:
                 sec["fadein"] = fi
             b = (s or {}).get("beats")
-            if isinstance(b, (int, float)) and not isinstance(b, bool) and 1 <= int(b) <= 7:
+            if isinstance(b, (int, float)) and not isinstance(b, bool) and 1 <= int(b) <= 15:
                 sec["beats"] = int(b)
             click = (s or {}).get("click")
             if isinstance(click, bool) and click != click_by_default(name):
@@ -94,19 +98,48 @@ def clean(raw: dict) -> dict:
             secs.append(sec)
     if not secs:
         raise ValueError("Add at least one section.")
-    try:
-        meter = int(raw.get("numerator") or 4)
-    except (TypeError, ValueError):
-        meter = 4
-    if not 2 <= meter <= 7:
-        raise ValueError("Beats per bar should be 2 to 7 (2/4, 3/4, 4/4, 5/4, 6/4 or 7/4).")
+    meter, den = parse_meter(raw.get("meter") or f"{raw.get('numerator') or 4}/{raw.get('denominator') or 4}")
     for sec in secs:
         if sec.get("beats") == meter:
             del sec["beats"]                       # an ordinary last bar
     count = int(raw.get("count_in", COUNT_IN_BARS)) if str(raw.get("count_in", "")).strip() != "" else COUNT_IN_BARS
-    return {"title": title, "key": key, "bpm": bpm, "numerator": meter, "count_in": max(0, min(4, count)),
-            "sections": secs[:60], "voice": str(raw.get("voice") or DEFAULT_VOICE)[:80],
-            "full_count": bool(raw.get("full_count"))}
+    unit = raw.get("click_unit")
+    if unit not in click_units(meter, den):
+        unit = default_click_unit(meter, den)
+    return {"title": title, "key": key, "bpm": bpm, "numerator": meter, "denominator": den,
+            "count_in": max(0, min(4, count)), "sections": secs[:60], "voice": str(raw.get("voice") or DEFAULT_VOICE)[:80],
+            "full_count": bool(raw.get("full_count")), "click_unit": unit}
+
+
+UNITS = {"eighth": 0.5, "quarter": 1.0, "dotted": 1.5, "half": 2.0}       # in quarter notes
+
+
+def parse_meter(text) -> Tuple[int, int]:
+    """'6/8' -> (6, 8). 2 to 15 beats of quarter or eighth notes."""
+    m = re.fullmatch(r"\s*(\d{1,2})\s*/\s*(\d)\s*", str(text or ""))
+    num, den = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+    if den not in (4, 8) or not 2 <= num <= 15:
+        raise ValueError("Type the meter as beats / note, like 4/4, 5/4, 9/4, 6/8 or 12/8 (2 to 15 beats, /4 or /8).")
+    return num, den
+
+
+def bar_quarters(num: int, den: int) -> float:
+    """A bar's length in quarter notes (6/8 -> 3, 7/8 -> 3.5)."""
+    return num * 4 / den
+
+
+def click_units(num: int, den: int) -> List[str]:
+    """What the click can count in this meter: units that divide the bar evenly."""
+    bar = bar_quarters(num, den)
+    return [u for u, q in UNITS.items() if abs(bar / q - round(bar / q)) < 1e-9 and bar / q >= 1
+            and not (den == 4 and u == "dotted")]
+
+
+def default_click_unit(num: int, den: int) -> str:
+    """Quarters in x/4; the dotted-quarter pulse in 6/8, 9/8, 12/8; else eighths."""
+    if den == 4:
+        return "quarter"
+    return "dotted" if num % 3 == 0 else "eighth"
 
 
 def click_by_default(name: str) -> bool:
@@ -119,32 +152,51 @@ def click_on(sec: dict) -> bool:
     return bool(sec.get("click", click_by_default(sec.get("name"))))
 
 
-def section_beats(sec: dict, n: int) -> int:
-    """How long a section is in beats: its bars, the last one `beats` long when that's set."""
-    return (sec["bars"] - 1) * n + int(sec.get("beats") or n)
+def section_quarters(spec: dict, sec: dict) -> float:
+    """How long a section is in quarter notes: its bars, the last one `beats` long when that's set."""
+    num, q = spec["numerator"], 4 / spec.get("denominator", 4)
+    return ((sec["bars"] - 1) * num + int(sec.get("beats") or num)) * q
 
 
-def bars_of(spec: dict) -> List[Tuple[float, int, bool]]:
-    """Every bar of the song, count-in included, as (start beat, beats in it, click plays)."""
-    n, out, t = spec["numerator"], [], 0.0
+def bars_of(spec: dict) -> List[Tuple[float, float, bool, int]]:
+    """Every bar of the song, count-in included, as (start, length, click plays, beats in the meter's note);
+    start and length in quarter notes."""
+    num, q = spec["numerator"], 4 / spec.get("denominator", 4)
+    out, t = [], 0.0
     for _ in range(spec["count_in"]):
-        out.append((t, n, True))
-        t += n
+        out.append((t, num * q, True, num))
+        t += num * q
     for s in spec["sections"]:
         on = click_on(s)
         for k in range(s["bars"]):
-            b = int(s.get("beats") or n) if k == s["bars"] - 1 else n
-            out.append((t, b, on))
-            t += b
+            b = int(s.get("beats") or num) if k == s["bars"] - 1 else num
+            out.append((t, b * q, on, b))
+            t += b * q
     return out
 
 
-def odd_bars(folder: Path) -> List[Tuple[float, int]]:
-    """(song beat, beats) of each odd bar (a 5/4 bar in a 4/4 song), for the Live set's time signature."""
+def click_ticks(spec: dict, length: float) -> List[float]:
+    """Where the click sounds in a bar of this length (quarter notes from its downbeat): every click unit; an odd
+    bar the unit doesn't divide restarts the count on each downbeat."""
+    u = UNITS.get(spec.get("click_unit") or "", 1.0)
+    out, k = [], 0
+    while k * u < length - 1e-9:
+        out.append(k * u)
+        k += 1
+    return out
+
+
+def meter_label(spec: dict, beats: int = None) -> str:
+    return f"{spec['numerator'] if beats is None else beats}/{spec.get('denominator', 4)}"
+
+
+def odd_bars(folder: Path) -> List[Tuple[float, float, str, str]]:
+    """(start, length, its meter, the song's meter) of each odd bar (a 5/4 bar in a 4/4 song), quarter notes,
+    for the Live set's time signature."""
     spec = load(folder)
     if spec is None:
         return []
-    return [(t, b) for t, b, _ in bars_of(spec) if b != spec["numerator"]]
+    return [(t, n, meter_label(spec, b), meter_label(spec)) for t, n, _, b in bars_of(spec) if b != spec["numerator"]]
 
 
 def load(folder: Path) -> Optional[dict]:
@@ -186,12 +238,13 @@ def song(folder: Path) -> si.Song:
     spec = load(folder)
     if spec is None:
         raise ValueError(f"{folder.name}: its {FILE} can't be read")
-    n = spec["numerator"]
+    n = bar_quarters(spec["numerator"], spec["denominator"])
+    n = int(n) if n == int(n) else n
     t = float(spec["count_in"] * n)
     sections = [si.Section("Count Off", 0.0)] if t else []
     for s in spec["sections"]:
         sections.append(si.Section(s["name"], t))
-        t += section_beats(s, n)
+        t += section_quarters(spec, s)
     sections.append(si.Section("", t))                      # the end marker
     length = t + n                                          # a bar of room after the last section
     stems = []
@@ -205,7 +258,8 @@ def song(folder: Path) -> si.Song:
             pass
         stems.append(si.Stem(name, f.name, frames=frames, rate=RATE, size=f.stat().st_size if f.exists() else 0,
                              color=13))
-    s = si.Song(folder, spec["title"], spec["key"], spec["bpm"], n, stems, sections, length=length)
+    s = si.Song(folder, spec["title"], spec["key"], spec["bpm"] * 4 / spec["denominator"], n, stems, sections,
+                length=length, meter=meter_label(spec))
     si.route(s, {})
     return s
 
@@ -342,8 +396,8 @@ def _swapped(buf):
     return b.tobytes()
 
 
-def guide_audio(s, n: int, count_in: int, lib: Dict[str, Path], voice: str, total: int, spb: float,
-                full_count: bool = False):
+def guide_audio(s, n: float, count_in: int, lib: Dict[str, Path], voice: str, total: int, spb: float,
+                full_count: bool = False, ticks=None):
     """(samples, notes) for a Guide track over song `s` (anything with .sections, .length): the count-in's numbers
     on its last bar's beats ("1 2 3 4"), each section's name in the bar before it. With `full_count`, every later
     section is led in by the whole bar ("Chorus, 2, 3, 4"); otherwise it's just its name."""
@@ -365,6 +419,8 @@ def guide_audio(s, n: int, count_in: int, lib: Dict[str, Path], voice: str, tota
 
     if not lib:
         notes.append(f"Guide: no cues in Config/{GUIDE}/{spec['voice']}, so the Guide is silent.")
+    # where the counts go in a bar of a given length (quarter notes): each click by default, else every beat
+    ticks = ticks or (lambda length: [float(k) for k in range(int(math.ceil(length - 1e-9)))])
     named = [x for x in s.sections if x.name and not si.is_count_in(x.name)]
     if spec["count_in"]:
         first = named[0].time if named else n * spec["count_in"]
@@ -373,9 +429,10 @@ def guide_audio(s, n: int, count_in: int, lib: Dict[str, Path], voice: str, tota
         for bar in range(max(0, int(spec["count_in"]) - 1)):
             at = first - (spec["count_in"] - bar) * n
             put(lib.get("1"), at)
-            put(lib.get("2"), at + n // 2)
-        for k in range(1 if named else 0, n):
-            put(lib.get(str(k + 1)), first - n + k)
+            put(lib.get("2"), at + n / 2)
+        for k, at in enumerate(ticks(n)):
+            if k or not named:
+                put(lib.get(str(k + 1)), first - n + at)
     missing = []
     bars = getattr(s, "bar_starts", None) or {}           # bar start -> beats in it, when bars differ in length
     for i, x in enumerate(named):
@@ -383,11 +440,12 @@ def guide_audio(s, n: int, count_in: int, lib: Dict[str, Path], voice: str, tota
         if f is None and lib:
             missing.append(x.name)
         prev = next((a for a in sorted(bars, reverse=True) if a < x.time - 1e-6), None) if bars else None
-        lead = int(x.time - prev) if prev is not None and 0 < x.time - prev <= 7 else n
+        lead = x.time - prev if prev is not None and 0 < x.time - prev <= 16 else n
         put(f, x.time - lead)                    # the section's name on the downbeat of the bar before it
         if i and full_count:                     # a full count into later sections: name, 2, 3, 4
-            for k in range(1, lead):
-                put(lib.get(str(k + 1)), x.time - lead + k)
+            for k, at in enumerate(ticks(lead)):
+                if k:
+                    put(lib.get(str(k + 1)), x.time - lead + at)
     if missing:
         notes.append("Guide: no cue for " + ", ".join(dict.fromkeys(missing)) + ".")
     return guide, notes
@@ -398,8 +456,8 @@ def render(folder: Path, config: Path) -> List[str]:
     folder = Path(folder)
     spec = load(folder)
     s = song(folder)
-    spb = 60.0 / spec["bpm"]
-    n = spec["numerator"]
+    spb = 60.0 / s.bpm                      # seconds per quarter note
+    n = s.numerator
     total = int((s.length * spb + 2.0) * RATE)
     notes = []
     # click: every beat, an accent on the downbeat
@@ -407,14 +465,14 @@ def render(folder: Path, config: Path) -> List[str]:
     if "plain" in src:
         notes.append(f"Click: {src}.")
     click = array.array("h", bytes(2 * total))
-    for at, beats, on in bars_of(spec):
+    for at, length, on, _b in bars_of(spec):
         if on:
-            for k in range(beats):
-                _mix(click, int((at + k) * spb * RATE), down if k == 0 else beat, 0.8)
+            for k, off in enumerate(click_ticks(spec, length)):
+                _mix(click, int((at + off) * spb * RATE), down if k == 0 else beat, 0.8)
     _write(folder / "MultiTracks" / "Click Track.wav", click)
-    s.bar_starts = {at: b for at, b, _ in bars_of(spec)}
+    s.bar_starts = {at: length for at, length, _, _ in bars_of(spec)}
     guide, gnotes = guide_audio(s, n, spec["count_in"], cue_library(config, spec["voice"]), spec["voice"], total, spb,
-                               bool(spec.get("full_count")))
+                               bool(spec.get("full_count")), ticks=lambda length: click_ticks(spec, length))
     notes += gnotes
     _write(folder / "MultiTracks" / "Guide.wav", guide)
     return notes
