@@ -243,6 +243,82 @@ def _song_file(song_folder: Path, rel) -> Optional[str]:
     return Path(rel).as_posix()
 
 
+def files(data: dict) -> list:
+    """The added files that aren't the Reference."""
+    return [t for t in data["tracks"] if t.get("file") and t["role"] != "reference"]
+
+
+def _new_id(tracks: list) -> str:
+    n = 1
+    while f"t{n}" in {t["id"] for t in tracks}:
+        n += 1
+    return f"t{n}"
+
+
+def add_file(song_folder: Path, rel: str, name: str, role: str) -> str:
+    """An added file as a new track (not the Reference: that's set with `set_reference`). Returns its id."""
+    data = load(song_folder)
+    tid = _new_id(data["tracks"])
+    role = role if role in ("harmony", "instrument") else ("harmony" if si.is_vocal(name) else "instrument")
+    data["tracks"].append({"id": tid, "name": name, "role": role, "file": rel, "offset": 0.0,
+                           "in_set": Path(rel).suffix.lower() in si.IN_SET})
+    save(song_folder, data)
+    return tid
+
+
+EDITABLE = ("name", "key", "in_set", "aux", "rehearsal", "offset", "marks", "map", "map_auto")
+
+
+def update(song_folder: Path, tid: str, fields: dict) -> dict:
+    """Change a track's settings (EDITABLE; the lining up only for a file). Role: `set_role`."""
+    data = load(song_folder)
+    t = next((x for x in data["tracks"] if x["id"] == tid), None)
+    if t is None:
+        raise ValueError("That track isn't in the song any more.")
+    for k in EDITABLE:
+        if k in fields:
+            if k in ("offset", "marks", "map", "map_auto") and not t.get("file"):
+                continue
+            if fields[k] is None and k in ("marks", "map", "map_auto"):
+                t.pop(k, None)
+            else:
+                t[k] = fields[k]
+    if "marks" in fields and not fields.get("marks"):
+        t.pop("marks", None)
+    if "map" in fields and not fields.get("map"):
+        t.pop("map", None)
+        t.pop("map_auto", None)
+    return save(song_folder, data)
+
+
+def set_role(song_folder: Path, tid: str, role: str) -> dict:
+    """A track's role. Only a file can be the Reference; the one that was steps down to harmony or
+    instrument (by its name) and stays a track."""
+    if role not in ROLES:
+        raise ValueError("Pick Reference, Harmony or Instrument.")
+    data = load(song_folder)
+    t = next((x for x in data["tracks"] if x["id"] == tid), None)
+    if t is None:
+        raise ValueError("That track isn't in the song any more.")
+    if role == "reference":
+        if not t.get("file"):
+            raise ValueError("Only an added file can be the reference: a recorded track is in pieces, one per section.")
+        for x in data["tracks"]:
+            if x["role"] == "reference" and x is not t:
+                x["role"] = "harmony" if si.is_vocal(x["name"]) else "instrument"
+    t["role"] = role
+    return save(song_folder, data)
+
+
+def remove(song_folder: Path, tid: str) -> Optional[dict]:
+    """Take a track out of the song; returns it (None if it wasn't there). Its takes go with it."""
+    data = load(song_folder)
+    t = next((x for x in data["tracks"] if x["id"] == tid), None)
+    if t is not None:
+        save(song_folder, {"tracks": [x for x in data["tracks"] if x is not t]})
+    return t
+
+
 def recorded(data: dict) -> list:
     """The tracks recorded here (not files)."""
     return [t for t in data["tracks"] if not t.get("file")]

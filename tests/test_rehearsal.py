@@ -187,7 +187,7 @@ def test_drums_and_percussion_are_never_transposed(tmp_path):
     song = si.Song(tmp_path, "S", "Ab", 60, 4, [], [si.Section("Intro", 0), si.Section("Chorus", 16), si.Section("", 32)], length=32)
     ct.save(tmp_path, {"tracks": [{"id": "t1", "name": "Shaker", "key": "G", "takes": take},
                                   {"id": "t2", "name": "Harmony", "key": "G", "takes": take}]})
-    got = {t["name"]: clips[0][4] for t, clips in si.custom_tracks_for_set(song, si.straight_through(song))}
+    got = {t["name"]: clips[0][3] for t, clips in si.custom_tracks_for_set(song, si.straight_through(song))}
     assert got == {"Shaker": 0, "Harmony": 1}
     mixed = {t["name"]: (t["steps"], t["unpitched"]) for t in rh.custom_clips(song, None)["tracks"]}
     assert mixed.get("Shaker") == (0, True)

@@ -1364,9 +1364,9 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         if (colors or COLORS_DEFAULT).get("tracks") == "group":
             body = set_color(body, gcol)
         clips = []
-        for stem, rel, take, region, transpose in clips_for:
+        for stem, rel, region, transpose, audio_offset, warp in clips_for:
             clips.append(_audio_clip(stem, song, clip_id, region, transpose=transpose,
-                                     location=FileLocation(rel), audio_offset=-take["start"] * 60 / song.bpm))
+                                     location=FileLocation(rel), audio_offset=audio_offset, warp_points=warp))
             clip_id += 1
         clip_col = gcol if (colors or COLORS_DEFAULT).get("clips") == "group" else None
         parts.append(clips_like_track(_insert_arranger_clips(body, "\n".join(clips)), clip_col) if clips else body)
@@ -1656,14 +1656,27 @@ def reference_clips(song: Song, ref_tuple, regions: List[Placement], ref: dict =
 
 
 def custom_tracks_for_set(song: Song, placements: List[Placement]):
-    """The song's custom tracks that go in the Live set, each with its clips as
-    (stem, project path, take, region, transpose)."""
+    """The song's tracks that go in the Live set besides the Reference: recorded tracks and added files (a
+    harmony or instrument file), each with its clips as (stem, project path, region, transpose, audio
+    offset in seconds, warp points or None)."""
     from . import custom_tracks as ct
     from . import rehearsal
     from .service import transpose_steps
     out = []
-    for t in ct.recorded(ct.load(song.folder)):
-        if not t["in_set"]:
+    for t in ct.load(song.folder)["tracks"]:
+        if not t["in_set"] or t["role"] == "reference":
+            continue
+        if t.get("file"):                  # an added file: lined up like the reference (offset, marks or map)
+            ref = ct.as_reference(t)
+            got = reference_stem(song, ref, label=t["name"])
+            if got is None:
+                continue
+            stem, rel, _off, _name, _aux, _warp = got
+            stem = Stem(t["name"], stem.file, stem.frames, stem.rate, stem.size, t["aux"])
+            transpose = 0 if rehearsal.keeps_pitch(t["name"], rehearsal.custom_part(t)) else reference_transpose(song, ref)
+            clips = [(stem, rel, r, transpose, off, warp)
+                     for r, off, warp in reference_clips(song, got, stem_regions(t["name"], placements, song.numerator), ref)]
+            out.append((t, clips))
             continue
         transpose = transpose_steps(t["key"], song.key) if t["key"] and song.key else 0
         if rehearsal.keeps_pitch(t["name"], rehearsal.custom_part(t)):
@@ -1681,7 +1694,7 @@ def custom_tracks_for_set(song: Song, placements: List[Placement]):
                 stems[take["file"]] = Stem(t["name"], path.name, frames, rate, path.stat().st_size, t["aux"])
             if stems[take["file"]] is not None:
                 rel = f"{OUTPUT_FOLDER}/{ct.FOLDER}/{take['file']}"
-                clips.append((stems[take["file"]], rel, take, region, transpose))
+                clips.append((stems[take["file"]], rel, region, transpose, -take["start"] * 60 / song.bpm, None))
         out.append((t, clips))
     return out
 

@@ -951,10 +951,11 @@ def test_custom_tracks_go_into_the_set_with_their_takes(tmp_path: Path, monkeypa
         {"id": "t2", "name": "Rehearsal only", "in_set": False}]})
     got = si.custom_tracks_for_set(song, si.straight_through(song))
     assert [t["name"] for t, _ in got] == ["Bass (house)"]
-    (stem, path, take, region, transpose), = got[0][1]
-    assert path == "Bridgework/Custom/t1/Chorus.wav" and transpose == 1 and stem.frames == 32000
+    (stem, path, region, transpose, audio_offset, warp), = got[0][1]
+    assert path == "Bridgework/Custom/t1/Chorus.wav" and transpose == 1 and stem.frames == 32000 and warp is None
+    assert audio_offset == -15.0 * 60 / song.bpm          # the take starts 15 beats into the song
     clip = si._audio_clip(stem, song, 0, region, transpose=transpose, location=si.FileLocation(path),
-                          audio_offset=-take["start"])
+                          audio_offset=audio_offset)
     assert 'RelativePath Value="Bridgework/Custom/t1/Chorus.wav"' in clip and '<PitchCoarse Value="1" />' in clip
     assert '<WarpMarker Id="0" SecTime="-15" BeatTime="-16" />' in clip    # beat 0 is 15 s before the file starts
 

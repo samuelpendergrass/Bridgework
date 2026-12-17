@@ -91,3 +91,41 @@ def test_borrowing_brings_the_reference_and_added_files(tmp_path):
     assert (b / "Bridgework" / "Reference" / "Alto.mp3").is_file()
     assert ct.reference(b)["offset"] == 2.0
     assert [(t["id"], t["role"]) for t in ct.load(b)["tracks"]] == [("ref", "reference"), ("alto", "harmony")]
+
+
+def test_an_added_file_plays_in_the_set_and_the_mixes_lined_up(tmp_path, monkeypatch):
+    """A harmony file goes in the song's Live set and rehearsal mixes like a recorded track, cut where its
+    offset puts it, moved to the song's key; the Reference stays its own thing."""
+    import math, struct, wave
+    from bridgework import rehearsal
+    from tests.test_engine import _detected_song
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    f = _detected_song(tmp_path)
+    d = f / "Bridgework" / "Audio"
+    d.mkdir(parents=True)
+    with wave.open(str(d / "Alto.wav"), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000)
+        w.writeframes(b"".join(struct.pack("<h", int(3000 * math.sin(i / 7))) for i in range(8000 * 70)))
+    tid = ct.add_file(f, "Bridgework/Audio/Alto.wav", "Alto", "harmony")
+    ct.update(f, tid, {"offset": 3.0, "key": "D"})                # the song starts 3 s into the file
+    song = si.read_multitracks(f)
+    song.key = "C"
+    got = si.custom_tracks_for_set(song, si.straight_through(song))
+    assert [t["name"] for t, _ in got] == ["Alto"]
+    clips = got[0][1]
+    stem, rel, region, transpose, audio_offset, warp = clips[0]
+    assert rel == "Bridgework/Audio/Alto.wav" and transpose == -2 and warp is None and audio_offset == 3.0
+    clip = si._audio_clip(stem, song, 0, region, transpose=transpose, location=si.FileLocation(rel),
+                          audio_offset=audio_offset, warp_points=warp)
+    assert 'RelativePath Value="Bridgework/Audio/Alto.wav"' in clip
+    if not rehearsal._tool("rubberband"):                        # without the transposer it's left out, and says so
+        assert any("Alto is in D" in n for n in rehearsal.custom_clips(song, None)["notes"])
+        ct.update(f, tid, {"key": "C"})
+    mix = rehearsal.custom_clips(song, None)["tracks"]
+    alto = next(t for t in mix if t["name"] == "Alto")
+    spb = 60 / song.bpm
+    first = alto["clips"][0]
+    assert first["file"] == "ref:Bridgework/Audio/Alto.wav"
+    assert abs(first["src"] * spb - (3.0 + first["at"] * spb)) < 1e-6     # file seconds = offset + song seconds
+    ct.update(f, tid, {"in_set": False})
+    assert si.custom_tracks_for_set(song, si.straight_through(song)) == []
