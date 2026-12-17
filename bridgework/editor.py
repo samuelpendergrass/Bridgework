@@ -11,6 +11,7 @@ versions. The app (app.py) shows this same page in its Song editor tab, served
 at /song/<song folder>/, so the page's own requests use relative URLs.
 """
 from __future__ import annotations
+from typing import Optional
 
 import base64
 import json
@@ -635,6 +636,7 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
                           si.reference_end_beats(Path(song.folder), song.bpm) or 0), "sections": secs, "stems": stems, "auxes": si.AUXES,
             "settings": settings, "folder": Path(song.folder).name, "set_names": _set_names(song, write),
             "made": made_spec, "sections_edited": bool(settings.get("sections")),
+            "set_click": _set_click_info(song) if not made_spec else None,
             "origin": list(__import__("bridgework.scan", fromlist=["origin"]).origin(song.folder, song)),
             "files": _played(Path(song.folder), settings),
             "set_refs": _set_refs(Path(song.folder), settings),
@@ -711,6 +713,18 @@ WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/t
 # requests whose answer is the whole song again (the page replaces what it had)
 RELOADS = {"/api/tracks/add", "/api/import/pro", "/api/import/text", "/api/import/link", "/api/pc/import", "/api/reference/upload",
            "/api/reference/delete"}
+
+
+def _set_click_info(song) -> Optional[dict]:
+    """For a download: what Bridgework's click can count, what's chosen, and whether it's playing."""
+    if not si.main_set(Path(song.folder)) or made_mod.click_stem(song) is None:
+        return None
+    num, den = made_mod.song_meter(song)
+    c = made_mod.click_stem(song)
+    return {"units": made_mod.click_units(num, den), "unit": made_mod.set_click_unit(Path(song.folder), song),
+            "bar": made_mod.bar_quarters(num, den), "meter": f"{num}/{den}",
+            "steady": not made_mod.tempo_changes(Path(song.folder)),
+            "playing": c.file.endswith(made_mod.SET_CLICK)}
 
 
 def revisions(song_folder: Path) -> dict:
@@ -837,6 +851,11 @@ def make_handler(song_folder: Path):
                     newer = [SOURCE_LABELS[k] for k, f in SOURCES.items()
                              if shared.newer(song_folder / si.OUTPUT_FOLDER / f)]
                     with mutex:
+                        if locks.other(sid) is None and made_mod.set_click_stale(song_folder):
+                            try:
+                                made_mod.render_set_click(song_folder, config_for(song_folder))
+                            except (OSError, ValueError, wave.Error):
+                                pass
                         payload = song_payload(song(), write=locks.other(sid) is None and not newer)
                         if sid:
                             seen[sid] = revisions(song_folder)
@@ -1122,8 +1141,26 @@ def make_handler(song_folder: Path):
                         gnotes = made.render_set_guide(song_folder, config_for(song_folder))   # the Guide follows the new names
                     except (OSError, ValueError, wave.Error) as e:
                         gnotes = [f"Guide: couldn't be remade ({e})"]
+                    try:
+                        gnotes += made.render_set_click(song_folder, config_for(song_folder))  # and Bridgework's click
+                    except (OSError, ValueError, wave.Error) as e:
+                        gnotes.append(f"Click: couldn't be remade ({e})")
                     cue_guide(song())             # the cue-folder cues follow the new Guide
                     return self._send(200, {"song": song_payload(song()), "broken": broken, "guide_notes": gnotes})
+                if path == "/api/click-unit":           # a download: Bridgework's click, or "" for the download's own
+                    from . import made
+                    unit = str(body.get("unit") or "")
+                    s0 = si._read_multitracks(song_folder)
+                    if unit and unit not in made.click_units(*made.song_meter(s0)):
+                        raise ValueError("The click can't count that in this song's meter.")
+                    cur = si.load_settings(song_folder)
+                    if unit:
+                        cur["click_unit"] = unit
+                    else:
+                        cur.pop("click_unit", None)
+                    si.save_settings(song_folder, cur)
+                    gnotes = made.render_set_click(song_folder, config_for(song_folder))
+                    return self._send(200, {"song": song_payload(song()), "guide_notes": gnotes})
                 if path == "/api/guide-count":
                     from . import made
                     cur = si.load_settings(song_folder)
@@ -3023,9 +3060,9 @@ let refSel=null,refSecAdd={name:"",bars:8},secBusy=false;
 // a song read from a set: correct what was detected (names, and where a section ends). Saved with the song, so the
 // built set and every arrangement see it. Adding and removing sections isn't offered: arrangements refer to them in order.
 async function secSave(body){if(secBusy)return;secBusy=true;draw();
- try{const r=await fetch(body.op==="guide-count"?"api/guide-count":"api/sections",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();
+ try{const r=await fetch(body.op==="guide-count"?"api/guide-count":body.op==="click-unit"?"api/click-unit":"api/sections",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();
   if(!r.ok)alert(j.error);else{S=j.song;
-   for(const k of Object.keys(bufP))if(/Guide\.wav$/i.test(k)){delete bufP[k];delete soloBuf[k]}       // the Guide may have been remade
+   for(const k of Object.keys(bufP))if(/(Guide|Click)\.wav$/i.test(k)){delete bufP[k];delete soloBuf[k]}       // the Guide or click may have been remade
    if(j.guide_notes&&j.guide_notes.length)alert(j.guide_notes.join("\n"));
    if(body.op==="merge"&&refSel!=null)refSel=Math.min(body.i,S.sections.length-1);
    if(refZoom==="sec"&&refSecView>=S.sections.length)refSecView=Math.max(0,S.sections.length-1);
@@ -3120,13 +3157,26 @@ function guideCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator|
     $("span",{class:"dnote",text:"Calls each section a bar early, from the cues in Config/Guide."}))));
  const ci=first&&first.start>0?first.start/n:0;
  return $("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Click and Guide"}),
-   $("span",{class:"lbl",text:"What the band hears: the download's own Click and Guide tracks"})),
+   $("span",{class:"lbl",text:"What the band hears: the download's own Click and Guide tracks, or a click Bridgework makes"})),
   $("div",{class:"dgrid"},
    col("Count-in",$("div",{class:"dro"},$("span",{text:ci?ci+" bar"+(ci===1?"":"s"):"None"}),$("span",{style:"flex:1"}),lockIcon("From the download")),
     $("span",{class:"dnote",text:"From the download, before the first section."})),
+   setClickCol(col),
    col("Guide",S.sections_edited?$("label",{class:"lbl",title:fullTip},$("input",{type:"checkbox",...(S.settings.guide_full_count?{checked:""}:{}),...(secBusy?{disabled:""}:{}),onchange:e=>secSave({op:"guide-count",on:e.target.checked})})," Full count into each section (Chorus, 2, 3, 4)"):"",
     $("span",{class:"dnote",text:S.sections_edited?"Your corrected sections have their own Guide, cut at the new downbeats.":
      "The download's Guide calls each section. Where it can't call a part, cues from Config/Guide fill in; changing the sections makes Bridgework cut its own."}))))}
+// A download's click: its own Click stem, or one Bridgework makes counting what the band wants (eighths, dotted
+// quarters...), at the song's tempo from each section's downbeat. Not for a song that changes tempo.
+function setClickCol(col){const C=S.set_click;if(!C)return "";const dis=secBusy?{disabled:""}:{};
+ const tip="Bridgework writes its own click at the song's tempo and uses it in place of the download's Click. The download isn't changed.";
+ if(!C.steady)return col("Click counts",$("div",{class:"dro"},$("span",{text:"As downloaded"}),$("span",{style:"flex:1"}),lockIcon("This song changes tempo")),
+  $("span",{class:"dnote",text:"This song changes tempo, so it keeps the download's own Click."}));
+ const btn=(u,label,on)=>$("button",{class:on?"on":"","aria-pressed":on?"true":"false",...dis,title:u?tip:"The download's own Click track",onclick:()=>{if(!on)secSave({op:"click-unit",unit:u})}},label);
+ const names={eighth:"Eighths",quarter:"Quarters",dotted:"Dotted quarters",half:"Halves"},q={eighth:0.5,quarter:1,dotted:1.5,half:2};
+ return col("Click counts",$("div",{class:"row",style:"gap:6px;flex-wrap:wrap"},btn("","As downloaded",!C.unit),
+   ...C.units.map(u=>btn(u,names[u]+" ("+Math.round(C.bar/q[u])+" a bar)",C.unit===u))),
+  $("span",{class:"dnote",text:C.unit?(C.playing?"Bridgework's click ("+C.meter+"), accented on each downbeat and silent in the Ending. Sections, lyrics and arrangements stay where they are.":
+    "Bridgework's click couldn't be made, so the download's Click plays."):"The click that came with the download. Pick a count to have Bridgework make one instead."}))}
 // Drag a section's right edge in whole bars. A song without tracks: the section (and the ones linked to it) gets
 // longer or shorter. A download: the next section starts earlier or later (its audio can't change length).
 function secDrag(e,i,blk){e.preventDefault();e.stopPropagation();const strip=blk.parentNode,E=S.made,n=S.numerator||4;
