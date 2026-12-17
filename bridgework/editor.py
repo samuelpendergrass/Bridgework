@@ -2924,18 +2924,19 @@ function detectTempo(buf){const sr=buf.sampleRate,d=buf.getChannelData(0),hop=Ma
 // ---- the first downbeat -------------------------------------------------------------------------
 // Where a steady recording's first downbeat is, given its tempo (quarter notes) and the bar's length in quarters.
 // The beat grid's phase is where the onsets line up best; the bar's phase is the beat of the bar with the most bass
-// on it (a kick or bass note on beat one), as songs usually have; the first downbeat is the first one at or after
+// on it (how loud the low end gets there, not how sharply it rises: a snare's bit of bass rises sharply too),
+// as songs usually have a kick or bass note on beat one; the first downbeat is the first one at or after
 // the music starts (a pickup before it doesn't count). {t: seconds, sure: whether the bar's phase stood out}.
 function findDownbeat(x,sr,bpm,barQ){const fps=100,hs=Math.max(1,Math.round(sr/fps)),n=Math.min(Math.floor(x.length/hs),fps*90);
  const env=new Float32Array(n),low=new Float32Array(n),a=1-Math.exp(-2*Math.PI*150/sr);let y=0;
  for(let i=0;i<n;i++){let s=0,l=0;for(let k=i*hs;k<(i+1)*hs;k++){const v=x[k];s+=v*v;y+=a*(v-y);l+=y*y}env[i]=Math.sqrt(s/hs);low[i]=Math.sqrt(l/hs)}
  const rise=e=>{const o=new Float32Array(n);for(let i=1;i<n;i++)o[i]=Math.max(0,Math.log(1e-4+e[i])-Math.log(1e-4+e[i-1]));return o};
- const on=rise(env),lo=rise(low);
+ const on=rise(env),lo=new Float32Array(n);for(let i=1;i<n;i++)lo[i]=Math.max(0,low[i]-low[i-1]);
  const at=(o,f)=>{const i=Math.floor(f),w=f-i;return i<0||i+1>=n?0:o[i]*(1-w)+o[i+1]*w};
  // the beat grid: the unit is a quarter, or an eighth when the bar isn't whole quarters (6/8, 7/8)
  const unit=Number.isInteger(barQ)?1:0.5,per=fps*60/bpm*unit,B=Math.round(barQ/unit);
  let ph=0,best=-1;for(let f=0;f<per;f+=0.25){let s=0;for(let k=f;k<n;k+=per)s+=Math.max(at(on,k-1),at(on,k),at(on,k+1));if(s>best){best=s;ph=f}}
- const sc=[];for(let j=0;j<B;j++){let s=0;for(let k=ph+j*per;k<n;k+=per*B)s+=Math.max(at(lo,k-1),at(lo,k),at(lo,k+1))+0.25*at(on,k);sc.push(s)}
+ const sc=[];for(let j=0;j<B;j++){let s=0;for(let k=ph+j*per;k<n;k+=per*B)s+=Math.max(at(lo,k-1),at(lo,k),at(lo,k+1),at(lo,k+2));sc.push(s)}
  const order=[...sc.keys()].sort((p,q)=>sc[q]-sc[p]),j=order[0],sure=B<2||sc[order[1]]<0.8*sc[j];
  // the music starts where it first gets to a tenth of its loud parts
  const loud=[...env].sort((p,q)=>p-q)[Math.floor(n*0.95)]||0;let s0=0;while(s0<n&&env[s0]<0.1*loud)s0++;
@@ -3209,7 +3210,7 @@ function recordingCard(){const E=S.made;if(!E)return "";const rc=refChoice(),f=r
    $("span",{class:"lbl",text:"It becomes the song's Reference (on the Tracks tab). Steady tempos only: a recording that speeds up or slows down won't stay with a click."})));return card}
  if(hasMap()||refMarks().length>=2){card.append($("div",{class:"lbl",style:"padding:12px 14px",text:"Your reference is lined up "+(hasMap()?"section by section":"by marks")+" on the Tracks tab, so it follows its own timing there. Clear that on the Tracks tab to line it up from here."}));return card}
  const spb=60/S.bpm,ciQ=(E.count_in||0)*madeBar(E),down=refAt(0)+ciQ*spb,dis=fitBusy||madeBusy?{disabled:""}:{};
- const move=d=>setRef({offset:Math.round((refAt(0)+d)*1000)/1000});
+ const move=d=>setRef({offset:Math.round((refAt(0)+d)*1000)/1000},true);
  const tempoTo=q=>{const keep=down;songToTempo(q);setRef({offset:Math.round((keep-ciQ*60/q)*1000)/1000},true)};
  const nb=(d,l,tip)=>$("button",{...dis,title:tip,onclick:()=>move(d)},l);
  const on=solo==="ref"&&soloSec==null&&(soloPlay||soloLoad);
