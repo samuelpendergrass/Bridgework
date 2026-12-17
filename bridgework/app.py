@@ -1900,6 +1900,18 @@ def shared_setting(root: Path, key: str, default):
     return cfg[key] if key in cfg else load_config().get(key, default)
 
 
+def forget_old_github_token(root: Path) -> None:
+    """The repo is public now: take the old read-only GitHub token out of the shared
+    Config/settings.json and out of this Mac's Keychain."""
+    try:
+        cfg = paths.read_settings(root)
+        if "github_token" in cfg:
+            paths.write_settings(root, {k: v for k, v in cfg.items() if k != "github_token"})
+    except OSError:
+        pass
+    updater.forget_old_token()
+
+
 def pc_signed_in() -> bool:
     return bool(pc.load_oauth())
 
@@ -1955,7 +1967,6 @@ def settings_payload(root: Path, port: int = 8760) -> dict:
             "lyric_rules": __import__("bridgework.lyric_text", fromlist=["x"]).clean_rules(paths.read_settings(root).get("lyric_rules")),
             "lyric_snap": __import__("bridgework.lyric_text", fromlist=["x"]).clean_snap(paths.read_settings(root).get("lyric_snap")),
             "pc": pc_status(root, port), "mac": sys.platform == "darwin",
-            "github_shared": bool(shared_setting(root, "github_token", "")),
             "person": cfg.get("person") or "", "primary_folders": [str(x) for x in cfg.get("primary_folders") or []],
             "user": getpass.getuser(), "mac_name": shared.whoami("-")["mac"],
             "app_config": str(config_path()), "packaged": updater.frozen(),
@@ -1972,8 +1983,7 @@ def make_handler(state: dict):
         start_log(state["root"])
         return state["root"]
 
-    # the church's Planning Center app and the shared GitHub token come from Config (every Mac)
-    updater.SHARED_TOKEN = lambda: str(shared_setting(root(), "github_token", "") or "")
+    forget_old_github_token(state["root"])     # the repo is public: no update token any more
 
     def lib() -> Path:
         return (root() / "Library").resolve()
@@ -2489,17 +2499,6 @@ def make_handler(state: dict):
                     pc.clear_oauth()
                     pc.forget_folders()
                     return self._send(200, settings_payload(root(), self.server.server_address[1]))
-                if path == "/api/app/update/token":
-                    if body.get("shared"):               # one read-only token for every Mac (Config)
-                        tok = str(body.get("token") or "").strip()
-                        if not tok:
-                            raise ValueError("Paste the GitHub token first.")
-                        cfg_shared = paths.read_settings(root())
-                        cfg_shared["github_token"] = tok
-                        paths.write_settings(root(), cfg_shared)
-                        return self._send(200, updater.status())
-                    updater.save_token(str(body.get("token") or ""))
-                    return self._send(200, updater.status())
                 if path == "/api/app/update/install":
                     rel = updater.latest_release()
                     if not updater.is_newer(rel["version"]):

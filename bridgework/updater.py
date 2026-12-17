@@ -6,13 +6,14 @@ This module finds the newest release, downloads the zip for this Mac, swaps the 
 place and reopens it. Nothing happens by itself: checking is read only, and installing
 only happens when someone presses Update (so nothing changes under a Sunday service).
 
-The repo is private, so reading releases needs a read-only GitHub token (a fine-grained
-token with "Contents: read" on this one repo). It's kept in the Keychain, like the
-Planning Center one. Songs, settings and the Tracks folder are never touched: they live
-outside the app.
+The repo is public, so reading releases needs no token. Before installing, the download is
+checked against its SHA-256: GitHub's own digest for the file, and the `.sha256` file the
+Release workflow attaches beside it. A download that doesn't match is never installed.
+Songs, settings and the Tracks folder are never touched: they live outside the app.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import platform
@@ -31,10 +32,10 @@ from typing import Callable, Optional, Tuple
 from . import __version__
 from . import planning_center as pc
 
-REPO = "samuelpendergrass/StemBridge"     # change to the new name once the repo is renamed (GitHub forwards the old one)
+REPO = "samuelpendergrass/bridgework"     # public
 API = "https://api.github.com"
-KEYCHAIN_SERVICE = "Bridgework GitHub"
-pc.OLD_KEYCHAIN[KEYCHAIN_SERVICE] = ("StemBridge GitHub", "Tracks Builder GitHub")     # its names before the renames
+DOWNLOAD_HOST = "https://github.com/"
+OLD_TOKEN_KEYCHAIN = ("Bridgework GitHub", "StemBridge GitHub", "Tracks Builder GitHub")   # from when the repo was private
 APP_NAME = "Bridgework.app"
 OLD_APP_NAMES = ("StemBridge.app", "Tracks Builder.app")     # names before the renames, newest first
 USER_AGENT = f"Bridgework/{__version__}"
@@ -54,7 +55,7 @@ class UpdateError(Exception):
 
 
 class NoReleases(UpdateError):
-    """The token works, but nothing has been published (so there is nothing newer)."""
+    """Nothing has been published (so there is nothing newer)."""
 
 
 # --- versions -------------------------------------------------------------------
@@ -96,63 +97,39 @@ def app_bundle() -> Optional[Path]:
     return None
 
 
-# --- the GitHub token ---------------------------------------------------------------
+# --- the old GitHub token -------------------------------------------------------------
 
-SHARED_TOKEN = None     # () -> the read-only token saved for every Mac in Config, set by the app
-
-
-def load_token() -> Optional[str]:
-    """This Mac's token (environment, then Keychain), else the one shared by every Mac."""
-    if os.environ.get("TRACKS_BUILDER_GITHUB_TOKEN"):
-        return os.environ["TRACKS_BUILDER_GITHUB_TOKEN"]
-    try:
-        r = pc._keychain("find-generic-password", "-s", KEYCHAIN_SERVICE, "-w")
-        if r.returncode == 0 and r.stdout.strip():
-            return r.stdout.strip()
-    except FileNotFoundError:   # not a Mac
-        pass
-    try:
-        return (SHARED_TOKEN() if SHARED_TOKEN else "") or None
-    except Exception:
-        return None
-
-
-def save_token(token: str) -> None:
-    token = token.strip()
-    if not token:
-        raise ValueError("Paste the GitHub token first.")
-    pc._keychain("delete-generic-password", "-s", KEYCHAIN_SERVICE)
-    r = pc._keychain("add-generic-password", "-s", KEYCHAIN_SERVICE, "-a", "github", "-w", token, "-U")
-    if r.returncode != 0:
-        raise RuntimeError(f"couldn't save to the Keychain: {r.stderr.strip()}")
+def forget_old_token() -> None:
+    """Remove the read-only GitHub token an older Bridgework kept in this Mac's Keychain."""
+    for name in OLD_TOKEN_KEYCHAIN:
+        try:
+            subprocess.run(["security", "delete-generic-password", "-s", name], capture_output=True)
+        except FileNotFoundError:   # not a Mac
+            return
 
 
 # --- talking to GitHub --------------------------------------------------------------
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k):
-        return None
-
-
-def _request(url: str, token: Optional[str], accept: str = "application/vnd.github+json"):
+def _request(url: str, accept: str = "application/vnd.github+json"):
     headers = {"Accept": accept, "User-Agent": USER_AGENT, "X-GitHub-Api-Version": "2022-11-28"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
     return urllib.request.Request(url, headers=headers, method="GET")
 
 
-def _get_json(url: str, token: Optional[str], opener: Callable = None) -> dict:
-    opener = opener or (lambda req: urllib.request.urlopen(req, context=pc._ssl_context(), timeout=30))
+def _open(req, timeout: int = 30):
+    return urllib.request.urlopen(req, context=pc._ssl_context(), timeout=timeout)
+
+
+def _get_json(url: str, opener: Callable = None) -> dict:
+    opener = opener or _open
     try:
-        with opener(_request(url, token)) as resp:
+        with opener(_request(url)) as resp:
             return json.loads(resp.read().decode())
     except urllib.error.HTTPError as e:
-        if e.code in (401, 403):
-            raise UpdateError("Can't check for updates: GitHub didn't accept this Mac's token. Create a new "
-                              "read-only token and save it below.") from e
-        if e.code == 404:   # private repos answer 404 to a missing or wrong token
-            err = UpdateError("Can't check for releases yet: this Mac's GitHub token may not have access "
-                              "to the repo (see GitHub token below).")
+        if e.code in (403, 429):    # without a token GitHub allows 60 checks an hour from one address
+            raise UpdateError("GitHub is limiting update checks from this network for now. "
+                              "Try again in an hour.") from e
+        if e.code == 404:
+            err = UpdateError("No releases found.")
             err.code = 404
             raise err from e
         raise UpdateError(f"GitHub answered {e.code}.") from e
@@ -160,24 +137,31 @@ def _get_json(url: str, token: Optional[str], opener: Callable = None) -> dict:
         raise UpdateError(f"Couldn't reach GitHub: {e.reason}") from e
 
 
-def latest_release(token: Optional[str] = None, opener: Callable = None) -> dict:
-    """The newest release for this Mac: {version, tag, notes, asset_url, size} (asset_url None if
-    that release has no zip for this Mac type)."""
-    token = token or load_token()
-    if not token:
-        raise UpdateError("Add a read-only GitHub token in Settings → About & updates to check for updates.")
+def _sha256_of(digest: str) -> Optional[str]:
+    """GitHub's asset digest ("sha256:<hex>") -> the hex, or None."""
+    m = re.fullmatch(r"sha256:([0-9a-f]{64})", (digest or "").strip().lower())
+    return m.group(1) if m else None
+
+
+def latest_release(opener: Callable = None) -> dict:
+    """The newest release for this Mac: {version, tag, notes, asset_url, size, sha256, sha256_url}
+    (asset_url None if that release has no zip for this Mac type)."""
     try:
-        rel = _get_json(f"{API}/repos/{REPO}/releases/latest", token, opener)
+        rel = _get_json(f"{API}/repos/{REPO}/releases/latest", opener)
     except UpdateError as e:
         if e.code != 404:
             raise
-        _get_json(f"{API}/repos/{REPO}", token, opener)   # raises the token message if the repo is hidden
         raise NoReleases("No releases have been published yet, so you're on the newest version.") from e
     version = ".".join(map(str, parse_version(rel["tag_name"])))
     want = asset_name(version)
-    asset = next((a for a in rel.get("assets", []) if a.get("name") == want), None)
+    assets = rel.get("assets", [])
+    asset = next((a for a in assets if a.get("name") == want), None)
+    side = next((a for a in assets if a.get("name") == want + ".sha256"), None)
     return {"version": version, "tag": rel["tag_name"], "notes": (rel.get("body") or "").strip(),
-            "asset_url": asset["url"] if asset else None, "size": asset["size"] if asset else 0}
+            "asset_url": asset.get("browser_download_url") if asset else None,
+            "size": asset["size"] if asset else 0,
+            "sha256": _sha256_of(asset.get("digest")) if asset else None,
+            "sha256_url": side.get("browser_download_url") if side else None}
 
 
 def parse_notes(body: str) -> list:
@@ -195,11 +179,10 @@ def parse_notes(body: str) -> list:
     return items
 
 
-def changes_since(current: str = __version__, token: Optional[str] = None, opener: Callable = None) -> list:
+def changes_since(current: str = __version__, opener: Callable = None) -> list:
     """What's new in every release newer than `current`, newest first: [{version, items}]. Best effort."""
-    token = token or load_token()
     try:
-        rels = _get_json(f"{API}/repos/{REPO}/releases?per_page=20", token, opener)
+        rels = _get_json(f"{API}/repos/{REPO}/releases?per_page=20", opener)
         out = []
         for r in rels:
             if r.get("draft") or r.get("prerelease"):
@@ -212,12 +195,12 @@ def changes_since(current: str = __version__, token: Optional[str] = None, opene
         return []
 
 
-def status(token: Optional[str] = None, opener: Callable = None) -> dict:
+def status(opener: Callable = None) -> dict:
     """What Settings shows. Never raises: problems come back as `error`."""
-    out = {"version": __version__, "packaged": frozen(), "has_token": bool(token or load_token()),
-           "arch": arch(), "latest": None, "update": False, "error": None}
+    out = {"version": __version__, "packaged": frozen(), "arch": arch(), "latest": None, "update": False,
+           "error": None}
     try:
-        rel = latest_release(token, opener)
+        rel = latest_release(opener)
     except NoReleases as e:
         out["note"] = str(e)
         return out
@@ -228,40 +211,64 @@ def status(token: Optional[str] = None, opener: Callable = None) -> dict:
     out["update"] = is_newer(rel["version"])
     if out["update"]:
         out["size"] = rel["size"]
-        out["changes"] = changes_since(__version__, token, opener)
+        out["changes"] = changes_since(__version__, opener)
     if out["update"] and not rel["asset_url"]:
         out["update"] = False
         out["error"] = f"Version {rel['version']} has no download for this Mac ({arch()}) yet."
     return out
 
 
-def download(rel: dict, dest: Path, token: Optional[str] = None) -> Path:
-    """Fetch the release zip into dest. GitHub answers with a redirect to signed storage, and
-    that second request must NOT carry the token, so the redirect is followed by hand."""
-    token = token or load_token()
-    ctx = pc._ssl_context()
-    opener = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=ctx))
-    req = _request(rel["asset_url"], token, "application/octet-stream")
-    try:
+def _github_url(url: str) -> str:
+    if not (url or "").startswith(DOWNLOAD_HOST):
+        raise UpdateError("The update's download address isn't on GitHub.")
+    return url
+
+
+def expected_sha256(rel: dict, opener: Callable = None) -> str:
+    """The zip's SHA-256 from GitHub's digest and the release's .sha256 file. Both must agree when
+    both are there; with neither, there's nothing to check against, so nothing is installed."""
+    opener = opener or _open
+    found = [rel["sha256"]] if rel.get("sha256") else []
+    if rel.get("sha256_url"):
         try:
-            resp = opener.open(req, timeout=60)
-        except urllib.error.HTTPError as e:
-            if e.code not in (301, 302, 303, 307, 308) or not e.headers.get("Location"):
-                raise
-            resp = urllib.request.urlopen(
-                urllib.request.Request(e.headers["Location"], headers={"User-Agent": USER_AGENT}),
-                context=ctx, timeout=60)
-        with resp, open(dest, "wb") as f:
+            with opener(_request(_github_url(rel["sha256_url"]), "application/octet-stream")) as resp:
+                m = re.match(r"\s*([0-9a-fA-F]{64})\b", resp.read(4096).decode("utf-8", "replace"))
+        except urllib.error.URLError as e:
+            raise UpdateError(f"Couldn't fetch the update's checksum: {getattr(e, 'reason', e)}") from e
+        if not m:
+            raise UpdateError("The update's checksum file isn't readable.")
+        found.append(m.group(1).lower())
+    if not found:
+        raise UpdateError("This release has no checksum to check the download against, so it won't be "
+                          "installed. Download it from GitHub by hand.")
+    if len(set(found)) > 1:
+        raise UpdateError("The update's checksums disagree, so it won't be installed.")
+    return found[0]
+
+
+def download(rel: dict, dest: Path, opener: Callable = None) -> Path:
+    """Fetch the release zip into dest and check its SHA-256 before anything uses it."""
+    opener = opener or (lambda req: _open(req, timeout=60))
+    want = expected_sha256(rel, opener)
+    h = hashlib.sha256()
+    try:
+        with opener(_request(_github_url(rel["asset_url"]), "application/octet-stream")) as resp, \
+                open(dest, "wb") as f:
             while True:
                 chunk = resp.read(1 << 18)
                 if not chunk:
                     break
                 f.write(chunk)
+                h.update(chunk)
                 _progress(done=PROGRESS["done"] + len(chunk))
     except urllib.error.URLError as e:
         raise UpdateError(f"Download failed: {getattr(e, 'reason', e)}") from e
     if rel.get("size") and dest.stat().st_size != rel["size"]:
+        dest.unlink(missing_ok=True)
         raise UpdateError("The download was cut short. Try again.")
+    if h.hexdigest() != want:
+        dest.unlink(missing_ok=True)
+        raise UpdateError("The download doesn't match its checksum, so it wasn't installed. Try again.")
     return dest
 
 
@@ -303,7 +310,7 @@ def unpack(zip_path: Path, into: Path) -> Path:
     return app
 
 
-def install(rel: dict, quit_after: Callable[[], None], token: Optional[str] = None) -> None:
+def install(rel: dict, quit_after: Callable[[], None]) -> None:
     """Download, unpack and hand over to the swap script, then quit so it can run.
     Meant to run in a background thread: the page polls PROGRESS."""
     _progress(stage="Starting", done=0, total=rel.get("size") or 0, error=None, version=rel.get("version"))
@@ -317,7 +324,7 @@ def install(rel: dict, quit_after: Callable[[], None], token: Optional[str] = No
                               "(or another folder you own) and try again.")
         work = Path(tempfile.mkdtemp(prefix="bridgework-update-"))
         _progress(stage="Downloading")
-        zip_path = download(rel, work / "update.zip", token)
+        zip_path = download(rel, work / "update.zip")
         _progress(stage="Unpacking")
         new_app = unpack(zip_path, work / "new")
         zip_path.unlink()

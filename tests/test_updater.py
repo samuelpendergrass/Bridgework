@@ -1,3 +1,4 @@
+import hashlib
 import subprocess
 import io
 import json
@@ -29,7 +30,7 @@ class _Resp(io.BytesIO):
 
 def _opener(payload=None, code=None):
     def opener(req):
-        assert req.get_header("Authorization") == "Bearer tok"
+        assert req.get_header("Authorization") is None          # public repo: no token is ever sent
         if code:
             raise urllib.error.HTTPError(req.full_url, code, "x", {}, None)
         return _Resp(json.dumps(payload).encode())
@@ -39,34 +40,40 @@ def _opener(payload=None, code=None):
 def _release(version="0.2.0"):
     name = updater.asset_name(version)
     return {"tag_name": "v" + version, "body": "Fixes",
-            "assets": [{"name": name, "url": "https://api.github.com/assets/1", "size": 10}]}
+            "assets": [{"name": name, "url": "https://api.github.com/assets/1", "size": 10, "digest": "sha256:" + "ab" * 32,
+                        "browser_download_url": f"https://github.com/samuelpendergrass/bridgework/releases/download/v{version}/{name}"}]}
 
 
 def test_status_finds_a_newer_release():
-    st = updater.status("tok", _opener(_release("99.0.0")))
+    st = updater.status(_opener(_release("99.0.0")))
     assert st["update"] and st["latest"] == "99.0.0" and st["error"] is None
 
 
 def test_status_up_to_date():
-    st = updater.status("tok", _opener(_release(updater.__version__)))
+    st = updater.status(_opener(_release(updater.__version__)))
     assert not st["update"]
 
 
 def test_status_release_without_a_zip_for_this_mac():
     rel = _release("99.0.0")
     rel["assets"] = []
-    st = updater.status("tok", _opener(rel))
+    st = updater.status(_opener(rel))
     assert not st["update"] and "no download" in st["error"]
 
 
-def test_status_reports_bad_token_and_missing_release_without_raising():
-    assert "token" in updater.status("tok", _opener(code=401))["error"]
-    assert "releases" in updater.status("tok", _opener(code=404))["error"]
+def test_status_reports_rate_limits_and_errors_without_raising():
+    assert "an hour" in updater.status(_opener(code=403))["error"]
+    assert "500" in updater.status(_opener(code=500))["error"]
 
 
-def test_no_token_asks_for_one(monkeypatch):
-    monkeypatch.setattr(updater, "load_token", lambda: None)
-    assert "token" in updater.status()["error"]
+def test_latest_release_reads_the_digest_and_the_checksum_file():
+    rel = _release("99.0.0")
+    name = rel["assets"][0]["name"]
+    rel["assets"].append({"name": name + ".sha256", "size": 90,
+                          "browser_download_url": "https://github.com/x/y/releases/download/v99.0.0/" + name + ".sha256"})
+    got = updater.latest_release(_opener(rel))
+    assert got["sha256"] == "ab" * 32 and got["sha256_url"].endswith(".sha256")
+    assert got["asset_url"].startswith("https://github.com/")
 
 
 def test_install_refuses_when_run_from_source():
@@ -76,17 +83,47 @@ def test_install_refuses_when_run_from_source():
     assert not quit_called
 
 
-def test_download_reports_progress(tmp_path: Path, monkeypatch):
-    class R(io.BytesIO):
-        def __enter__(self): return self
-        def __exit__(self, *a): self.close()
+def _dl_opener(files):
+    def opener(req):
+        assert req.get_header("Authorization") is None
+        return _Resp(files[req.full_url])
+    return opener
+
+
+def test_download_checks_the_sha256_and_reports_progress(tmp_path: Path):
     data = b"x" * 600_000
-    class Opener:
-        def open(self, req, timeout=None): return R(data)
-    monkeypatch.setattr(updater.urllib.request, "build_opener", lambda *a: Opener())
+    good = hashlib.sha256(data).hexdigest()
+    zurl, surl = "https://github.com/x/y/releases/download/v9/a.zip", "https://github.com/x/y/releases/download/v9/a.zip.sha256"
+    files = {zurl: data, surl: f"{good}  a.zip\n".encode()}
     updater._progress(done=0, total=len(data))
-    updater.download({"asset_url": "https://example.test/a", "size": len(data)}, tmp_path / "z", "tok")
-    assert updater.PROGRESS["done"] == len(data)
+    rel = {"asset_url": zurl, "size": len(data), "sha256": good, "sha256_url": surl}
+    updater.download(rel, tmp_path / "z", _dl_opener(files))
+    assert updater.PROGRESS["done"] == len(data) and (tmp_path / "z").read_bytes() == data
+
+
+def test_a_download_that_doesnt_match_is_never_kept(tmp_path: Path):
+    zurl = "https://github.com/x/y/releases/download/v9/a.zip"
+    rel = {"asset_url": zurl, "size": 3, "sha256": "0" * 64}
+    with pytest.raises(updater.UpdateError, match="checksum"):
+        updater.download(rel, tmp_path / "z", _dl_opener({zurl: b"abc"}))
+    assert not (tmp_path / "z").exists()
+
+
+def test_no_checksum_or_disagreeing_checksums_install_nothing(tmp_path: Path):
+    zurl, surl = "https://github.com/x/y/releases/download/v9/a.zip", "https://github.com/x/y/releases/download/v9/a.zip.sha256"
+    with pytest.raises(updater.UpdateError, match="no checksum"):
+        updater.download({"asset_url": zurl, "size": 3}, tmp_path / "z", _dl_opener({zurl: b"abc"}))
+    files = {zurl: b"abc", surl: ("1" * 64 + "  a.zip").encode()}
+    with pytest.raises(updater.UpdateError, match="disagree"):
+        updater.download({"asset_url": zurl, "size": 3, "sha256": "2" * 64, "sha256_url": surl}, tmp_path / "z",
+                         _dl_opener(files))
+
+
+def test_downloads_only_come_from_github(tmp_path: Path):
+    good = hashlib.sha256(b"abc").hexdigest()
+    with pytest.raises(updater.UpdateError, match="isn't on GitHub"):
+        updater.download({"asset_url": "https://example.test/a.zip", "size": 3, "sha256": good}, tmp_path / "z",
+                         _dl_opener({}))
 
 
 def test_swap_script_is_valid_bash(tmp_path: Path):
@@ -145,27 +182,16 @@ def test_parse_notes_keeps_titles_only():
 def test_changes_since_lists_every_newer_release_newest_first():
     rels = [{"tag_name": "v0.1.3", "body": NOTES}, {"tag_name": "v0.1.2", "body": "## What's Changed\n* Older by @a in https://x/1"},
             {"tag_name": "v0.1.1", "body": ""}, {"tag_name": "v0.2.0", "body": "", "draft": True}]
-    out = updater.changes_since("0.1.1", "tok", _opener(rels))
+    out = updater.changes_since("0.1.1", _opener(rels))
     assert [c["version"] for c in out] == ["0.1.3", "0.1.2"]
     assert out[1]["items"] == ["Older"]
 
 
-def test_no_releases_but_visible_repo_is_good_news_not_an_error():
-    calls = []
-    def opener(req):
-        calls.append(req.full_url)
-        if req.full_url.endswith("/releases/latest"):
-            raise urllib.error.HTTPError(req.full_url, 404, "x", {}, None)
-        return _Resp(json.dumps({"full_name": "x/y"}).encode())
-    st = updater.status("tok", opener)
-    assert st["error"] is None and "newest version" in st["note"] and not st["update"]
-
-
-def test_hidden_repo_still_reports_the_token_problem():
+def test_no_releases_yet_is_good_news_not_an_error():
     def opener(req):
         raise urllib.error.HTTPError(req.full_url, 404, "x", {}, None)
-    st = updater.status("tok", opener)
-    assert st["error"] and "token" in st["error"] and not st.get("note")
+    st = updater.status(opener)
+    assert st["error"] is None and "newest version" in st["note"] and not st["update"]
 
 
 def test_unpack_finds_the_app_under_an_earlier_name(tmp_path: Path, monkeypatch):
@@ -175,3 +201,14 @@ def test_unpack_finds_the_app_under_an_earlier_name(tmp_path: Path, monkeypatch)
         (into / old / "Contents" / "MacOS").mkdir(parents=True)
         monkeypatch.setattr(updater.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "", ""))
         assert updater.unpack(tmp_path / "x.zip", into) == into / old
+
+
+def test_the_old_github_token_leaves_the_shared_config(tmp_path: Path, monkeypatch):
+    from bridgework import app, layout
+    root = tmp_path / "Tracks"
+    (root / "Library").mkdir(parents=True)
+    layout.write_settings(root, {"github_token": "old", "gap": 2})
+    forgot = []
+    monkeypatch.setattr(updater, "forget_old_token", lambda: forgot.append(1))
+    app.forget_old_github_token(root)
+    assert layout.read_settings(root) == {"gap": 2} and forgot == [1]
