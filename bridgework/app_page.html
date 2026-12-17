@@ -1057,7 +1057,7 @@ async function svtlEdit(x,d,fn){const st=JSON.parse(JSON.stringify(d.state||{}))
  try{const r=await api("/api/service/state",{folder:d.folder,state:st,rev:d.state_rev});d.state=r.state;d.state_rev=r.state_rev;render();SVT.key="";render()}
  catch(e){toast(e.message,true)}}
 // a tag's shortcut: where its problem is fixed (item_checks' "fix")
-const SONGTAB={stems:"Song editor > Stem Mix",lyrics:"Song editor > Lyrics",reference:"Song editor > Reference",arrange:"Song editor > Arrangements",custom:"Song editor > Custom tracks"};
+const SONGTAB={song:"Song editor > Song",tracks:"Song editor > Tracks",stems:"Song editor > Stem Mix",lyrics:"Song editor > Lyrics",reference:"Song editor > Tracks",arrange:"Song editor > Arrangements",custom:"Song editor > Tracks"};
 function fixWhere(fix){const [k,v]=fix.split(":");return k==="song"?SONGTAB[v]||"Song editor":k==="settings"?"Settings > "+((SECTIONS.find(x=>x[0]===v)||[])[1]||v):"this item in the Service editor"}
 function goFix(x,r,fix){const [k,v]=fix.split(":");
  if(k==="song"&&r.folder&&song(r.folder))return openEditor(r.folder,v,v==="arrange"&&r.arrangement&&!isWhole(r.arrangement)?r.arrangement:undefined);
@@ -1554,7 +1554,7 @@ const edStat=(label,...body)=>h("div",{class:"edstat"},h("div",{class:"edlbl",te
 function edSetup(s){if(!s)return "";
  if(s.importing)return edStat("Song setup",h("div",{class:"edval blue",text:"Checking for finished lyrics…"}));
  const st=s.setup,col={done:"green",part:"amber",todo:"amber"}[st.state],dot={done:"●",part:"◐",todo:"○"}[st.state];
- const TABN={stems:"Stem Mix",lyrics:"Lyrics",reference:"Reference",arrange:"Arrangements",custom:"Custom tracks"};
+ const TABN={song:"Song",tracks:"Tracks",stems:"Stem Mix",lyrics:"Lyrics",reference:"Tracks",arrange:"Arrangements",custom:"Tracks"};
  return edStat("Song setup",st.state==="done"?h("div",{class:"edval green",text:dot+" "+st.text}):
   h("button",{class:"edval edgo "+col,title:"Go to "+(TABN[st.tab]||"the tab"),onclick:()=>edGoTab(st.tab)},h("span",{text:dot+" "+st.text}),h("span",{class:"edarrow",text:"→"})),
   s.editing?h("div",{class:"edsub amber",title:"Open in the Song editor on another Mac. Changes wait until they're done.",text:"✎ "+s.editing+" is editing"}):

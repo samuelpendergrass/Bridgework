@@ -565,9 +565,9 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
             from . import setaudio
             if not setaudio.reference_name(folder, rel):
                 add("reference", f"{Path(rel).stem} has no reference track (a muted track named Song, MP3 or Reference), "
-                                 "so none plays with this arrangement. Add one to the set in Live", "song:reference")
+                                 "so none plays with this arrangement. Add one to the set in Live", "song:song")
         elif not (si.load_settings(folder).get("reference") or {}).get("file"):
-            add("reference", "No reference recording chosen", "song:reference")
+            add("reference", "No reference recording chosen", "song:tracks")
         mix = ((state.get("songs") or {}).get(str(it.id)) or {}).get("mix")
         # every song should play with a mix: this service's pick, else the song's default
         mixes, default = row.get("mixes") or [], row.get("default_mix")
