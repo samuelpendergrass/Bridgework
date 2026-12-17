@@ -2526,7 +2526,6 @@ function aboutSection(sec,m,which){
   h("span",{class:"dim"},"Settings on this Mac"),h("span",{class:"mono",text:SET.app_config}),
   h("span",{class:"dim"},"Logs"),h("span",{},h("button",{class:"btn small",onclick:()=>reveal({sub:"Logs"})},"Show logs"),h("span",{class:"dim",text:" Config/Logs/"+SET.mac_name+" · one file a day, kept 14 days"})),
   h("div",{class:"full ro-note"},"Updates are on the ",h("a",{href:"#settings/updates"},"Updates")," page.")))]
- const tok=h("input",{class:"in wide",id:"ghtok",type:"password",autocomplete:"off",spellcheck:"false"});
  const rows=[h("span",{class:"dim"},"Installed"),h("span",{text:"Version "+UPD.version+(UPD.packaged?"":" (running from source)")})];
  if(UPD.latest)rows.push(h("span",{class:"dim"},"Newest"),h("span",{class:UPD.update?"amber":"green",text:UPD.latest+(UPD.update?"  · update available":"  · up to date")}));
  if(UPD.note)rows.push(h("div",{class:"full okbox",text:"✓ "+UPD.note}));
@@ -2538,14 +2537,8 @@ function aboutSection(sec,m,which){
  if(updChecking)acts.push(h("span",{class:"dim",role:"status",text:"Asking GitHub…"}));
  else if(updChecked)acts.push(h("span",{class:"dim",role:"status",text:"Checked at "+updChecked.toLocaleTimeString([],{hour:"numeric",minute:"2-digit",second:"2-digit"})}));
  rows.push(h("span",{}),h("div",{class:"optrow"},...acts));
- const tokenCard=sec("tok-h","GitHub token","Lets this Mac read new releases from the private repo",h("div",{class:"form"},
-  h("span",{class:"dim"},"Status"),UPD.has_token?h("span",{class:"green",text:"● Token saved in this Mac's Keychain"}):h("span",{class:"amber",text:"○ No token yet"}),
-  h("div",{class:"full ro-note"},"Create a fine-grained token at ",h("a",{href:"https://github.com/settings/personal-access-tokens/new",target:"_blank",rel:"noopener"},"github.com/settings"),", limited to the Bridgework repo with only “Contents: Read-only”, and paste it here once."),
-  h("label",{for:"ghtok",class:"dim"},"Token"),tok,
-  h("span",{}),h("div",{class:"optrow"},h("button",{class:"btn primary",onclick:async()=>{try{UPD=await api("/api/app/update/token",{token:tok.value,shared:true});tok.value="";updChecked=new Date();await loadSettings();setMsg="Saved for every Mac."}catch(e){setMsg=e.message}render()}},"Save for every Mac"),
-   h("button",{class:"btn",onclick:async()=>{try{UPD=await api("/api/app/update/token",{token:tok.value});tok.value="";updChecked=new Date();setMsg="Saved on this Mac."}catch(e){setMsg=e.message}render()}},"Save on this Mac only")),
-  h("div",{class:"full ro-note",text:(SET&&SET.github_shared?"A token is saved for every Mac (in Config on the shared drive). ":"")+"For every Mac, the token is kept in Config on the shared drive, so anyone with the drive can read it; it can only read this one repository. This Mac's own Keychain token, if any, is used first."})));
- return [sec("abt-h","Updates","Updates only happen when you press Update",h("div",{class:"form"},...rows)),tokenCard]}
+ rows.push(h("div",{class:"full ro-note",text:"Updates come from Bridgework's public GitHub releases. Each download is checked against its SHA-256 before it's installed."}));
+ return [sec("abt-h","Updates","Updates only happen when you press Update",h("div",{class:"form"},...rows))]}
 const LIVE_COLORS=["#FF94A6", "#FFA529", "#CC9927", "#F7F47C", "#BFFB00", "#1AFF2F", "#25FFA8", "#5CFFE8", "#8BC5FF", "#5480E4", "#92A7FF", "#D86CE4", "#E553A0", "#FFFFFF", "#FF3636", "#F66C03", "#99724B", "#FFF034", "#87FF67", "#3DC300", "#00BFAF", "#19E9FF", "#10A4EE", "#007DC0", "#886CE4", "#B677C6", "#FF39D4", "#D0D0D0", "#E2675A", "#FFA374", "#D3AD71", "#EDFFAE", "#D2E498", "#BAD074", "#9BC48D", "#D4FDE1", "#CDF1F8", "#B9C1E3", "#CDBBE4", "#AE98E5", "#E5DCE1", "#A9A9A9", "#C6928B", "#B78256", "#99836A", "#BFBA69", "#A6BE00", "#7DB04B", "#88C2BA", "#9BB3C4", "#85A5C2", "#8393CC", "#A595B5", "#BF9FBE", "#BC7196", "#7B7B7B", "#AF3333", "#A95131", "#724F41", "#DBC300", "#85961F", "#539F31", "#0A9C8E", "#236384", "#1A2F96", "#2F52A2", "#624BAD", "#A34BAD", "#CC2E6E", "#3C3C3C"];
 let colorsState=null,colorPick=null;            // edits not saved yet; which swatch's picker is open
 // Service defaults > Colours: song groups cycle through a list; tracks keep their MultiTracks colours or take the group's

@@ -29,16 +29,6 @@ plutil -replace CFBundleVersion -string "$VERSION" "$PLIST"
 # Re-sign after editing the plist (ad hoc: needed on Apple silicon; no Apple developer account).
 codesign --force --deep --sign - "$APP"
 ditto -c -k --keepParent "$APP" "dist/Bridgework-$VERSION-$ARCH.zip"
-echo "Built dist/Bridgework-$VERSION-$ARCH.zip"
-# For copies installed before the renames: the same app under the old names, in the zips their
-# updaters look for. Once updated, the app installs itself as Bridgework.app on its next update.
-# Drop these when every Mac is on Bridgework.
-mkdir -p dist/legacy
-LEGACY="dist/legacy/StemBridge.app"          # StemBridge-<version>-<arch>.zip holding "StemBridge.app"
-ditto "$APP" "$LEGACY"
-ditto -c -k --keepParent "$LEGACY" "dist/StemBridge-$VERSION-$ARCH.zip"
-echo "Built dist/StemBridge-$VERSION-$ARCH.zip (for copies from before the rename)"
-LEGACY="dist/legacy/Tracks Builder.app"      # Tracks-Builder-<version>-<arch>.zip holding "Tracks Builder.app"
-ditto "$APP" "$LEGACY"
-ditto -c -k --keepParent "$LEGACY" "dist/Tracks-Builder-$VERSION-$ARCH.zip"
-echo "Built dist/Tracks-Builder-$VERSION-$ARCH.zip (for copies from before the first rename)"
+# The updater checks the download against this SHA-256 before installing it.
+(cd dist && shasum -a 256 "Bridgework-$VERSION-$ARCH.zip" > "Bridgework-$VERSION-$ARCH.zip.sha256")
+echo "Built dist/Bridgework-$VERSION-$ARCH.zip and its .sha256"
