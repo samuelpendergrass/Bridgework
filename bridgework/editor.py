@@ -3184,7 +3184,6 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
    $("label",{class:"lbl"},"Last bar ",last),
    $("label",{class:"lbl row nowrap"},click," Click"),
    link,
-   ...madeFades(x,i,dis),
    $("button",{title:"Move earlier",...dis,...(i?{}:{disabled:""}),onclick:()=>{refSel=i-1;madeApply(F=>{F.sections.splice(i-1,0,F.sections.splice(i,1)[0])})}},"←"),
    $("button",{title:"Move later",...dis,...(i<E.sections.length-1?{}:{disabled:""}),onclick:()=>{refSel=i+1;madeApply(F=>{F.sections.splice(i+1,0,F.sections.splice(i,1)[0])})}},"→"),
    $("button",{title:"Copy it in after itself",...dis,onclick:()=>{refSel=i+1;madeApply(F=>{F.sections.splice(i+1,0,{...F.sections[i]})})}},"Copy"),
@@ -3756,7 +3755,8 @@ async function madeSave(){const seq=madeSeq;
   arrLayoutKey="";arrLayout=null;madeMsg=j.notes&&j.notes.length?j.notes.join(" "):"Saved. Click and Guide made.";tellApp()}
  catch(e){madeMsg="Couldn't save: "+e.message}
  if(seq===madeSeq)draw()}
-// Linked sections: those with the same name change together (length, last bar, click, fades, name),
+// Linked sections: those with the same name change together (length, last bar, click, name; never fades,
+// which are an arrangement's: they belong to the one part they're set on),
 // unless one is set to go on its own ("linked": false).
 const secKey=x=>String((x&&x.name)||"").trim().toLowerCase();
 function peersOf(E,i){const x=E.sections[i];if(!x||x.linked===false)return [i];
@@ -3766,7 +3766,7 @@ function sameName(E,i){return E.sections.filter((y,j)=>j!==i&&secKey(y)===secKey
 function unlinkSec(i){madeApply(E=>{E.sections[i].linked=false})}
 function linkSec(i){madeApply(E=>{const x=E.sections[i];delete x.linked;
  const g=E.sections.find((y,j)=>j!==i&&y.linked!==false&&secKey(y)===secKey(x));
- if(g){x.bars=g.bars;for(const k of ["beats","click","fade","fadein"]){if(k in g)x[k]=g[k];else delete x[k]}}})}
+ if(g){x.bars=g.bars;for(const k of ["beats","click"]){if(k in g)x[k]=g[k];else delete x[k]}}})}
 const clickDefault=name=>!/^\s*(ending|end|outro)\b/i.test(name||"");
 const clickOn=x=>("click" in x)?!!x.click:clickDefault(x.name);
 // drag a song's sections to reorder them (the selected ones, or the one being dragged)
@@ -3779,7 +3779,7 @@ function madeFades(x,idx,dis){return [["Fade in","fadein",[[1,"1 bar"],[2,"2 bar
      ["Fade out","fade",[[1,"1 bar"],[2,"2 bars"],["all","Whole"]],
       "Fade the reference and custom tracks out at the end of this section (Click and Guide never fade). A faded last section ends silent. Click a lit choice again to remove it."]]
      .map(([label,key,opts,tip])=>$("span",{class:"lbl fadeset",title:tip},label+" ",...opts.map(([v,t,tt])=>{const f=x[key]||null;
-       return $("button",{class:f===v?"on":"","aria-pressed":f===v?"true":"false",title:tt||"",...dis,onclick:()=>madeEdit(idx,s=>{if(f===v)delete s[key];else s[key]=v},[idx])},t)})))}
+       return $("button",{class:f===v?"on":"","aria-pressed":f===v?"true":"false",title:tt||"",...dis,onclick:()=>madeApply(F=>{if(f===v)delete F.sections[idx][key];else F.sections[idx][key]=v},[idx])},t)})))}
 function madeTools(l){const E=S.made,one=l.length===1?l[0]:null,x=one!=null?E.sections[one]:null,dis=madeBusy?{disabled:""}:{};
  const num=(lbl,v,min,max,f,w)=>$("label",{class:"lbl",style:"white-space:nowrap"},lbl+" ",$("input",{class:"txt mbars",style:"width:64px",type:"number",min:String(min),max:String(max),step:lbl==="BPM"?"0.5":"1",value:String(v),...dis,
   onchange:e=>{const n=+e.target.value;if(!(n>=min&&n<=max)){e.target.value=String(v);return}f(n)}}),w||"");
@@ -3799,8 +3799,8 @@ function madeTools(l){const E=S.made,one=l.length===1?l[0]:null,x=one!=null?E.se
   // the add bar stays put; a selected section gets its own bar under it
   tools=[$("div",{class:"arrtools"},add,$("span",{class:"lbl",text:one==null?"Click a section to change its name or bars, move it or copy it. Drag sections to reorder them.":"New sections go in after "+x.name+"."})),
    one==null?null:$("div",{class:"arrtools"},$("b",{text:x.name}),
-    $("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:130px",value:x.name,...dis,"aria-label":"Section name",onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=x.name;return}madeApply(F=>{F.sections[one].name=v},[one])}})),
-    num("Bars",x.bars,1,128,n=>madeApply(F=>{F.sections[one].bars=Math.round(n)},[one])),
+    $("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:130px",value:x.name,...dis,"aria-label":"Section name",onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=x.name;return}madeEdit(one,s=>{s.name=v},[one])}})),
+    num("Bars",x.bars,1,128,n=>madeEdit(one,s=>{s.bars=Math.round(n)},[one])),
     ...madeFades(x,one,dis),
     $("button",{title:"Move earlier",...dis,...(one?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(one-1,0,F.sections.splice(one,1)[0])},[one-1])},"←"),
     $("button",{title:"Move later",...dis,...(one<E.sections.length-1?{}:{disabled:""}),onclick:()=>madeApply(F=>{F.sections.splice(one+1,0,F.sections.splice(one,1)[0])},[one+1])},"→"),

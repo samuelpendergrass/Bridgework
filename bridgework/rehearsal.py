@@ -311,7 +311,7 @@ def _file_clips(song: si.Song, t: dict, placements) -> list:
     spb = 60.0 / song.bpm
     at, _ = si.reference_map(ref, song.bpm)
     out = []
-    for r in si.stem_regions(t["name"], placements, song.numerator):
+    for r in si.stem_regions(si.track_region_name(t["name"]), placements, song.numerator):
         pieces = si.split_reference(r, si.reference_pieces(ref, song.bpm, song.length)) if si.clean_ref_map(ref.get("map")) \
             else [(r, None)]
         for sub, w in pieces:
