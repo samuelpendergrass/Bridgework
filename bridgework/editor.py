@@ -3266,17 +3266,16 @@ function refCard(){const rc=refChoice(),has=!!rc.file;
   if(!hasMap()&&refMarks().length>=2)left.append($("div",{class:"notice stretch"},$("span",{text:"Your file is stretched. With two or more marks, Bridgework warps it between the marks so it follows its own tempo. "+alTempo(refMarks())+" The bar and nudge buttons move all the marks together."}),
    $("button",{onclick:()=>setRef({marks:[]},true)},"Clear marks")));
   const name=$("input",{class:"txt",value:LINE_T?rc.name||"":refLabel(),onchange:e=>setRef({name:e.target.value.trim()||(LINE_T?rc.name:"Reference")},true)});
-  const can=IN_SET.test(rc.file);const cb=$("input",{type:"checkbox"});cb.checked=can&&rc.in_set!==false;cb.disabled=!can;cb.onchange=()=>setRef({in_set:cb.checked});
+  const can=IN_SET.test(rc.file);       // whether it goes in the Live set is the track row's "Live set" checkbox
   const kopts=(S.key&&isMinor(S.key))?KEYNAMES.map(k=>k+"m"):KEYNAMES;
   const ksel=$("select",{class:"aux",id:"refkey",style:"width:auto",onchange:e=>{putRef({...refChoice(),key:e.target.value||null});markSettings();showKeyGuess();drawRefRow()}},
    $("option",{value:"",text:"?"}),...[...new Set([...kopts,...(rc.key?[rc.key]:[])])].map(k=>{const o=$("option",{value:k,text:k});if(rc.key===k)o.selected=true;return o}));
   right.append($("label",{class:"lbl",text:"Track name"}),name,$("label",{class:"lbl",text:"Send to aux"}),refAuxSelect(),
    $("label",{class:"lbl",text:"Key"}),$("div",{class:"row nowrap"},ksel,$("button",{onclick:()=>guessKey(true),title:"Listen to the file and pick its key"},"Detect"),$("span",{class:"lbl",id:"keyguess"})),
    $("span",{}),$("span",{class:"lbl",id:"keytext",text:keyText()}),
-   $("label",{class:"lbl",text:"Live set"}),$("label",{class:"row nowrap"},cb,$("span",{text:"Add it to the song's set"})),
-   $("span",{}),can?$("span",{class:"lbl",text:"Lined up with the stems, in the Bridgework group"}):
+   ...(can?[]:[$("label",{class:"lbl",text:"Live set"}),
     $("div",{class:"row nowrap"},$("button",{id:"convertref",title:"Make a WAV copy of this file and use that, so it can go in the set",onclick:()=>convertRef(rc.file)},"Convert to WAV"),
-     $("span",{class:"lbl",id:"convertmsg",text:"MP3 and M4A can't go in the set as they are"})))}
+     $("span",{class:"lbl",id:"convertmsg",text:"MP3 and M4A can't go in the set as they are"}))]))}
  card.append($("div",{class:"refbody"},left,right));if(has&&!hasMap())card.append(alignPanel());return card}
  
 // ---- the section map: where each section of the song is in your file, or that your file doesn't have it ----
@@ -4395,7 +4394,7 @@ function fileRow(r,id,isRef){const open=lineOpen===(isRef?"@ref":id),dis=trackBu
  const role=$("select",{class:"aux",style:"width:auto","aria-label":"Role of "+(r.name||"the track"),...dis,onchange:e=>setRole(id,e.target.value)},
   ...ROLES.map(([v,l])=>$("option",{value:v,...((isRef?"reference":r.role)===v?{selected:""}:{}),text:l})));
  const can=IN_SET.test(r.file||""),cb=$("input",{type:"checkbox","aria-label":"In the Live set",...(can&&r.in_set!==false?{checked:""}:{}),...(can?{}:{disabled:""}),
-  onchange:e=>{if(isRef){S.settings.reference={...S.settings.reference,in_set:e.target.checked}}else r.in_set=e.target.checked;markSettings()}});
+  onchange:e=>{if(isRef){S.settings.reference={...S.settings.reference,in_set:e.target.checked}}else r.in_set=e.target.checked;markSettings();draw()}});
  return $("div",{class:"trow"+(open?" open":"")},$("span",{class:"rolechip "+(isRef?"reference":r.role)},isRef?"★ Reference":(r.role==="harmony"?"Harmony":"Instrument")),
   $("div",{class:"tname"},$("b",{text:r.name||"Reference"}),$("span",{class:"lbl",text:(r.file||"").split("/").pop()+(r.key?" · "+r.key:"")})),
   $("span",{class:"lbl tstat",id:"tstat-"+(isRef?"@ref":id),text:lineStatus(r)}),role,
