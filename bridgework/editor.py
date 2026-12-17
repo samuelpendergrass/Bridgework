@@ -782,9 +782,9 @@ WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/t
           "/api/reference/upload": ["settings", "custom"], "/api/reference/delete": ["settings", "custom"], "/api/reference/convert": ["settings", "custom"], "/api/reference/from-set": ["settings", "custom"], "/api/key": ["settings"], "/api/tracks/add": ["custom"], "/api/tracks/use": ["custom"],
           "/api/tracks/role": ["custom"], "/api/tracks/delete": ["custom"], "/api/set-reference": ["settings"], "/api/sections": ["settings"], "/api/guide-count": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
-          "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": ["settings", "lyrics", "custom"], "/api/rehearsal/save": [], "/api/stems/save": []}
+          "/api/sets/add": ["settings"], "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": ["settings", "lyrics", "custom"], "/api/rehearsal/save": [], "/api/stems/save": []}
 # requests whose answer is the whole song again (the page replaces what it had)
-RELOADS = {"/api/made", "/api/tracks/add", "/api/import/pro", "/api/import/text", "/api/import/link", "/api/pc/import", "/api/reference/upload",
+RELOADS = {"/api/sets/add", "/api/made", "/api/tracks/add", "/api/import/pro", "/api/import/text", "/api/import/link", "/api/pc/import", "/api/reference/upload",
            "/api/reference/delete"}
 
 
@@ -1319,6 +1319,16 @@ def make_handler(song_folder: Path):
                     from . import setsong
                     setsong.set_names(song_folder, body.get("base"), {str(k): str(v) for k, v in (body.get("names") or {}).items()})
                     return self._send(200, {"song": song_payload(song())})
+                if path == "/api/sets/pick":             # Arrangements › Add Ableton set: the Mac's file window
+                    from . import tools
+                    return self._send(200, tools.pick_file("set"))
+                if path == "/api/sets/check":
+                    from . import ableton_import
+                    return self._send(200, ableton_import.check_set(song_folder, body.get("path")))
+                if path == "/api/sets/add":
+                    from . import ableton_import
+                    r = ableton_import.add_set(song_folder, body.get("path"), str(body.get("name") or ""))
+                    return self._send(200, dict(r, song=song_payload(song())))
                 if path == "/api/arrangements":
                     cur = si.load_settings(song_folder)
                     cur["arrangements"] = clean_arrangements(body.get("arrangements"), song_folder.name)
@@ -4015,6 +4025,30 @@ async function arrRelayout(){const a=curArr();const key=a?JSON.stringify(a.seque
  const g=guideStem();if(g&&j.guide_file&&j.guide_file!==g.file){delete bufP[g.file];delete soloBuf[g.file];g.file=j.guide_file}   // cues added from the cue folder
  if(keep!==null){apStop();if(arrLayout.beats){apP=Math.min(keep,Math.max(0,arrLayout.beats-(S.numerator||4)));apPlay()}else apP=0}
  if(tab==="arrange")draw()}
+// Arrangements › Add Ableton set: the Mac's file window picks a set; Bridgework says what it plays, then copies it
+// (and the audio from its own project) into the song's Sets folder. It plays as cut, as a new arrangement, or as
+// another key of the arrangement whose sections it shares. The picked set isn't moved or changed.
+async function addAbleton(){
+ if(arrDirty&&!(await saveArrs()))return;
+ const post=async(u,b)=>{const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})});const j=await r.json();if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j};
+ let c;try{const p=await post("api/sets/pick");if(p.unsupported){alert("Picking a file needs the Mac app.");return}if(p.cancelled||!p.path)return;c=await post("api/sets/check",{path:p.path})}
+ catch(e){alert(e.message);return}
+ const mb=c.bytes/1048576,close=()=>sc.remove();
+ const nm=$("input",{class:"txt",style:"width:100%",value:c.arrangement,"aria-label":"Arrangement name"}),msg=$("div",{class:"notice",style:"display:none"});
+ const go=$("button",{class:"primary",...(c.problem?{disabled:""}:{}),onclick:async()=>{go.disabled=true;go.textContent="Copying…";msg.style.display="none";
+   try{const j=await post("api/sets/add",{path:c.path,name:nm.value});close();S=j.song;arrs=null;arrInit();
+    const k=arrs.findIndex(a=>a.name===j.arrangement);if(k>=0)arrSel=k+1;draw();
+    alert(j.joined?(j.arrangement?"Added as another key of “"+j.arrangement+"”: its sections are the same.":"Added as another key of the song itself: its sections are the same."):"Added the arrangement “"+j.arrangement+"”. It plays the set as it was cut.")}
+   catch(e){msg.textContent=e.message;msg.style.display="";go.disabled=false;go.textContent="Add to this song"}}},"Add to this song");
+ const box=$("div",{class:"card",style:"width:500px;max-width:92vw;padding:18px;display:flex;flex-direction:column;gap:12px"},
+  $("h3",{style:"margin:0",text:"Add Ableton set"}),
+  $("div",{},$("div",{style:"font-family:monospace;word-break:break-all",text:c.name}),$("div",{class:"lbl",text:c.files+" audio file"+(c.files===1?"":"s")+" · "+(mb>=1024?(mb/1024).toFixed(1)+" GB":Math.max(1,Math.round(mb))+" MB")})),
+  c.problem?$("div",{class:"notice",text:c.problem}):$("label",{class:"lbl"},"Arrangement name",nm),
+  c.warning&&!c.problem?$("div",{class:"notice",text:c.warning}):"",
+  $("div",{class:"lbl",text:"It's copied into this song's Sets folder and plays as it was cut. If its sections match an arrangement it already has, it becomes another key of that one. The set you picked isn't moved or changed."}),
+  msg,$("div",{style:"display:flex;gap:8px;justify-content:flex-end"},$("button",{onclick:close},"Cancel"),go));
+ const sc=$("div",{style:"position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50",onclick:e=>{if(e.target===sc)close()}},box);
+ document.body.append(sc);if(!c.problem){nm.focus();nm.select()}}
 async function saveArrs(){const r=await fetch("api/arrangements",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({arrangements:arrs})});
  const j=await r.json();const st=document.getElementById("status");
  if(!r.ok){if(st)st.textContent="Not saved: "+j.error;return false}
@@ -4172,8 +4206,9 @@ function drawArrange(m){arrInit();arrRelayout();
  const side=$("div",{class:"card arrside"},$("div",{class:"cardhead"},$("h3",{text:"Arrangements"})));
  const list=$("div",{class:"arrlist"});
  allArrs().forEach((a,i)=>list.append($("div",{class:"arritem"+(i===arrSel?" on":""),onclick:()=>{if(i===arrSel)return;arrSel=i;setSel([]);arrBuild=null;draw()}},
-  $("span",{text:(isRO(a)&&!(a.default&&S.made)?"🔒 ":"")+arrLabel(a),title:a.default?a.name:""}),$("small",{text:a.default?(S.made?"the whole song: set its sections here":"the whole song, as downloaded"):a.set?"plays its Live set as cut":a.sequence.length+" sections"}))));
+  $("span",{text:(isRO(a)&&!(a.default&&S.made)?"🔒 ":"")+arrLabel(a),title:a.default?a.name:""}),$("small",{text:a.default?(S.made?"the whole song: set its sections here":"the whole song, as downloaded"):a.set?"plays its Ableton set as cut":a.sequence.length+" sections"}))));
  list.append($("button",{class:"addarr",onclick:()=>addArr({name:uniqueName("New arrangement"),sequence:[],locked:false})},"+ New custom arrangement"));
+ if(!S.made)list.append($("button",{class:"addarr",title:"An Ableton set made by hand that plays this song its own way: it's copied into the song and plays as it was cut",onclick:addAbleton},"+ Add Ableton set…"));
  if(S.set_names)list.append($("button",{class:"addarr",title:"The names of the arrangements that come from the Ableton sets",onclick:namesAsk},"Name the Ableton set arrangements…"));
  side.append(list,$("h4",{text:"Planning Center"}));
  const pcl=$("div",{class:"arrlist"});
