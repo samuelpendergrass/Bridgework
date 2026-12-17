@@ -27,14 +27,18 @@ def _count_set_reads(monkeypatch):
     return seen
 
 
+def _imports_done():
+    for _ in range(250):
+        if all(v[0] == "done" for v in app.IMPORTS.values()):
+            return
+        time.sleep(0.02)
+
+
 def test_an_unchanged_song_isnt_read_again_after_a_restart(tmp_path, monkeypatch):
     root = _library(tmp_path, monkeypatch)
     app.library_payload(root)
     assert libcache.path().is_file()
-    for _ in range(100):                                      # the background look for lyrics in its sets finishes
-        if all(v[0] == "done" for v in app.IMPORTS.values()):
-            break
-        time.sleep(0.02)
+    _imports_done()                                           # the background look for lyrics in its sets finishes
     first = app.library_payload(root)                         # (that look wrote to the folder: read again once)
     monkeypatch.setattr(libcache, "_mem", None)            # the app restarted: only the file on this Mac is left
     from bridgework import setaudio, scan
@@ -50,14 +54,18 @@ def test_an_unchanged_song_isnt_read_again_after_a_restart(tmp_path, monkeypatch
 def test_a_changed_song_is_read_again(tmp_path, monkeypatch):
     root = _library(tmp_path, monkeypatch)
     app.library_payload(root)
+    _imports_done()                                           # the background look for lyrics may write to the folder
+    app.library_payload(root)
     song = root / "Library" / "Young Adults" / "Center"
     als = next(song.rglob("*.als"))
-    time.sleep(0.01)
-    os.utime(als, None)                                       # someone saved the set in Live
+    st = als.stat()
+    os.utime(als, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))   # someone saved the set in Live
     monkeypatch.setattr(libcache, "_mem", None)
     seen = _count_set_reads(monkeypatch)
     app.library_payload(root)
     assert seen                                               # read again
+    _imports_done()                                           # (and the lyrics look for the changed sets runs again)
+    app.library_payload(root)
     monkeypatch.setattr(libcache, "_mem", None)
     seen.clear()
     app.library_payload(root)
