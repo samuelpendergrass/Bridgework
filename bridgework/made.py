@@ -57,7 +57,10 @@ def clean(raw: dict) -> dict:
     quarters, dotted quarters or halves), whatever the meter.
     A section may also have "beats": its last bar's beats (in the meter's note) when that bar is odd (a 5/4 bar ending a 4/4 Chorus,
     a 2/4 push), "click": false where the click is silent (an Ending, by default), "linked": false when it's
-    edited on its own instead of with the sections of the same name."""
+    edited on its own instead of with the sections of the same name.
+    Every section has an "id" that stays with it when it's moved, so what points at a section by its place in the
+    song (lyrics, timing, an arrangement's part chosen by hand, a take) can follow it (`section_moves`). A section
+    without one (new, or from an older made.json) gets the next free "s<n>", in order."""
     raw = raw if isinstance(raw, dict) else {}
     title = re.sub(r"\s+", " ", str(raw.get("title") or "")).strip()[:80]
     if not title:
@@ -95,7 +98,23 @@ def clean(raw: dict) -> dict:
                 sec["click"] = click               # only when it isn't the default (off in an Ending, else on)
             if (s or {}).get("linked") is False:
                 sec["linked"] = False
+            sid = (s or {}).get("id")
+            if isinstance(sid, str) and re.fullmatch(r"[a-z0-9]{1,12}", sid):
+                sec["id"] = sid
             secs.append(sec)
+    used = set()
+    for sec in secs:
+        if sec.get("id") in used:
+            del sec["id"]                          # a copy keeps its section's id: it gets its own
+        elif "id" in sec:
+            used.add(sec["id"])
+    k = 1
+    for sec in secs:
+        if "id" not in sec:
+            while f"s{k}" in used:
+                k += 1
+            sec["id"] = f"s{k}"
+            used.add(sec["id"])
     if not secs:
         raise ValueError("Add at least one section.")
     meter, den = parse_meter(raw.get("meter") or f"{raw.get('numerator') or 4}/{raw.get('denominator') or 4}")
@@ -140,6 +159,22 @@ def default_click_unit(num: int, den: int) -> str:
     if den == 4:
         return "quarter"
     return "dotted" if num % 3 == 0 else "eighth"
+
+
+def section_moves(old: dict, new: dict) -> Optional[Dict[int, int]]:
+    """How the song's sections moved between two versions of made.json, as {old index: new index} in the song's
+    own section list (the count-in counts, as in si.source_sections). Sections that were deleted aren't in it.
+    None when nothing points anywhere else (only lengths, names or the like changed)."""
+    if not old or not new:
+        return None
+    off_old, off_new = (1 if old.get("count_in") else 0), (1 if new.get("count_in") else 0)
+    where = {s["id"]: j for j, s in enumerate(new["sections"])}
+    moves = {i + off_old: where[s["id"]] + off_new for i, s in enumerate(old["sections"]) if s["id"] in where}
+    if off_old and off_new:
+        moves[0] = 0
+    if len(moves) == len(old["sections"]) + off_old and all(a == b for a, b in moves.items()):
+        return None
+    return moves
 
 
 def click_by_default(name: str) -> bool:
@@ -564,6 +599,158 @@ def render_set_guide(folder: Path, config: Path) -> List[str]:
     cur["sections"]["guide"] = si.section_signature(song)
     si.save_settings(folder, cur)
     return notes
+
+
+# ---- a click Bridgework makes for a download ----------------------------------------------------------
+# A download's Click stem counts the way MultiTracks wrote it (often every eighth of a fast 6/8). With a click
+# unit chosen on the Song tab (song.json "click_unit"), Bridgework writes Bridgework/Click.wav at the song's tempo,
+# counting that unit and accenting each downbeat, and the song uses it in place of the download's Click (the
+# download itself is never changed). The bars restart on every section's downbeat, so a corrected section or an
+# odd bar keeps the click on the music; it's silent in an Ending/End/Outro, as in a song without tracks. Only for
+# a steady tempo: a set with tempo changes keeps its own Click.
+
+SET_CLICK = "Click.wav"
+SET_CLICK_SPEC = "click.json"
+
+
+def click_stem(song):
+    """The song's Click stem ("Click Track", "Click"), or None."""
+    return next((s for s in song.stems if re.search(r"click", s.name, re.I)
+                 and not re.search(r"guide", s.name, re.I)), None)
+
+
+def song_meter(song) -> Tuple[int, int]:
+    """(beats, note) of a song read from its set: its meter label ("6/8"), else beats of quarters."""
+    try:
+        return parse_meter(getattr(song, "meter", "") or "")
+    except ValueError:
+        n = song.numerator
+        return (int(n), 4) if n == int(n) and 2 <= n <= 15 else (4, 4)
+
+
+def tempo_changes(folder: Path) -> bool:
+    """Does the download's set change tempo along the way (more than one value in its tempo automation)?"""
+    name = si.main_set(folder)
+    if not name:
+        return False
+    try:
+        from . import als
+        xml = als.read_als(Path(folder) / name)
+    except (OSError, ValueError):
+        return False
+    master = xml[max(0, si.main_track_at(xml)):]
+    tempo = master.find("<Tempo>")
+    if tempo < 0:
+        return False
+    target = re.search(r'<AutomationTarget Id="(\d+)"', master[tempo:master.find("</Tempo>", tempo)])
+    if not target:
+        return False
+    env = re.search(rf'<PointeeId Value="{target.group(1)}" />(.*?)</AutomationEnvelope>', master, re.S)
+    values = {round(float(v), 3) for v in re.findall(r'<FloatEvent[^>]*Value="([\d.]+)"', env.group(1))} if env else set()
+    return len(values) > 1
+
+
+def set_click_unit(folder: Path, song=None) -> str:
+    """The click unit chosen for a download ("" for the download's own Click), when it fits the song's meter."""
+    unit = str(si.load_settings(folder).get("click_unit") or "")
+    if unit not in UNITS:
+        return ""
+    if song is not None and unit not in click_units(*song_meter(song)):
+        return ""
+    return unit
+
+
+def _set_click_sig(song, unit: str) -> dict:
+    return {"unit": unit, "bpm": round(song.bpm, 4), "meter": "%d/%d" % song_meter(song),
+            "sections": si.section_signature(song), "length": round(song.length, 3)}
+
+
+def set_click_ticks(song, unit: str) -> List[Tuple[float, bool]]:
+    """(quarter-note beat, downbeat) of each click: bars of the song's meter from each section's start, every
+    `unit`, up to the next section; none in an Ending/End/Outro or after the song's end marker."""
+    num, den = song_meter(song)
+    bar, u = bar_quarters(num, den), UNITS[unit]
+    secs = sorted(song.sections, key=lambda x: x.time)
+    out: List[Tuple[float, bool]] = []
+    for i, s in enumerate(secs):
+        end = secs[i + 1].time if i + 1 < len(secs) else song.length
+        if not s.name and i:                  # the end marker: the song stops here
+            break
+        if s.name and not si.is_count_in(s.name) and not click_by_default(s.name):
+            continue
+        b = s.time
+        while b < end - 1e-6:
+            k = 0
+            while k * u < bar - 1e-9 and b + k * u < end - 1e-6:
+                out.append((b + k * u, k == 0))
+                k += 1
+            b += bar
+    return out
+
+
+def render_set_click(folder: Path, config: Path) -> List[str]:
+    """Write Bridgework/Click.wav for a download with a click unit chosen (and remember what it was made for);
+    with none chosen, nothing. Returns notes."""
+    folder = Path(folder)
+    if is_made(folder) or not si.main_set(folder):
+        return []
+    song = si._read_multitracks(folder)          # the corrected sections, the download's own Click
+    unit = set_click_unit(folder, song)
+    if not unit:
+        return []
+    if click_stem(song) is None:
+        return ["Click: this download has no Click track to replace."]
+    if tempo_changes(folder):
+        return ["Click: this song changes tempo, so it keeps the download's own Click."]
+    spb = 60.0 / song.bpm
+    down, beat, src = click_sounds(config)
+    buf = array.array("h", bytes(2 * int((song.length * spb + 1.0) * RATE)))
+    for at, first in set_click_ticks(song, unit):
+        _mix(buf, int(at * spb * RATE), down if first else beat, 0.8)
+    _write(folder / si.OUTPUT_FOLDER / SET_CLICK, buf)
+    shared.write_json(folder / si.OUTPUT_FOLDER / SET_CLICK_SPEC, _set_click_sig(song, unit))
+    return [f"Click: {src}."] if "plain" in src else []
+
+
+def use_set_click(song) -> None:
+    """Point the song's Click at Bridgework/Click.wav when one was made for the unit chosen and the song as it is
+    now (its tempo, meter, sections and length). Otherwise the download's own Click plays."""
+    folder = Path(song.folder)
+    unit = set_click_unit(folder, song)
+    c = click_stem(song)
+    if not unit or c is None:
+        return
+    f = folder / si.OUTPUT_FOLDER / SET_CLICK
+    try:
+        import json
+        made_for = json.loads((folder / si.OUTPUT_FOLDER / SET_CLICK_SPEC).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        made_for = None
+    if not f.is_file() or not isinstance(made_for, dict) or \
+            {k: v for k, v in made_for.items() if k != "format"} != _set_click_sig(song, unit):
+        song.notes.append("Bridgework's click is out of date for this song, so the download's Click plays")
+        return
+    c.file = f"../{si.OUTPUT_FOLDER}/{SET_CLICK}"
+    try:
+        c.frames, c.rate = si.audio_info(f)
+        c.size = f.stat().st_size
+    except (ValueError, OSError):
+        pass
+    song.notes.append(f"the Click is made by Bridgework, counting {UNIT_NAMES[unit]}")
+
+
+def set_click_stale(folder: Path) -> bool:
+    """A click unit is chosen but Bridgework/Click.wav wasn't made for the song as it is now."""
+    folder = Path(folder)
+    if is_made(folder) or not si.main_set(folder) or not str(si.load_settings(folder).get("click_unit") or ""):
+        return False
+    song = si.read_multitracks(folder)
+    c = click_stem(song)
+    return bool(set_click_unit(folder, song)) and c is not None and not c.file.endswith(SET_CLICK) \
+        and not tempo_changes(folder)
+
+
+UNIT_NAMES = {"eighth": "eighths", "quarter": "quarters", "dotted": "dotted quarters", "half": "halves"}
 
 
 # ---- cues from the cue folder for an arrangement's parts ----------------------------------------------
