@@ -2314,6 +2314,14 @@ def make_handler(state: dict):
                     f, notes = made.create(lib(), paths.config_dir(root()), body.get("song") or {}, str(body.get("parent") or ""))
                     log.info("Made %s (no tracks): %s", f.name, "; ".join(notes) or "ok")
                     return self._send(200, {"folder": rel_id(lib().resolve(), f.resolve()), "name": f.name, "notes": notes})
+                if path == "/api/library/ableton/check":     # Add song › Ableton song: what the picked set brings
+                    from . import ableton_import
+                    return self._send(200, ableton_import.check(body.get("path"), lib()))
+                if path == "/api/library/ableton/add":
+                    from . import ableton_import
+                    f = ableton_import.add_song(lib(), body.get("path"), body.get("title"), str(body.get("parent") or ""))
+                    log.info("Added Ableton song %s from %s", f.name, body.get("path"))
+                    return self._send(200, {"folder": rel_id(lib().resolve(), f.resolve()), "name": f.name})
                 if path == "/api/library/folder":
                     made = make_folder(lib(), str(body.get("parent") or ""), body.get("name"))
                     return self._send(200, {"path": made})

@@ -59,7 +59,7 @@ def test_a_song_without_tracks_keeps_its_key_with_its_sections(tmp_path: Path, m
     server, port = _serve(f)
     try:
         code, got = _post(port, "/api/key", {"key": "A"})
-        assert code == 400 and "without tracks" in got["error"]
+        assert code == 400 and "Bridgework song" in got["error"]
     finally:
         server.shutdown()
 

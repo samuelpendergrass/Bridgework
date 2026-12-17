@@ -81,7 +81,7 @@ def test_an_edited_download_is_read_from_its_backup(tmp_path):
     song = si.read_multitracks(f)
     assert [s.name for s in song.sections if s.name] == ["Count Off", "Intro", "Verse 1", "Chorus", "Bridge", "Ending"]
     assert {s.file for s in song.stems} == {"Bass.wav", "Guide.wav"}
-    assert scan.origin(f)[0] == "MultiTracks"
+    assert scan.origin(f)[0] == "MultiTracks download"
     sets = {x["file"]: x for x in scan.found(f)["sets"]}
     assert sets["Backup/MultiTrack [2026-01-12 163756].als"]["main"]
     assert not sets["MultiTrack.als"]["main"]

@@ -22,6 +22,7 @@ from . import lyric_translate as tr
 from .propresenter import read_presentation
 
 KINDS = {"set": ((".als",), "Choose the Live set"),
+         "song": ((".als", ".zip"), "Choose the song: its Live set (.als), or the MultiTracks download (.zip)"),
          "source": ((".pro", ".proplaylist"), "Choose a .pro (one song) or a .proplaylist"),
          "table": ((".csv",), "Choose the checked table (.csv)")}
 
