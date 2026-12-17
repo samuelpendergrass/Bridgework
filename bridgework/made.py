@@ -126,6 +126,8 @@ def clean(raw: dict) -> dict:
     if unit not in click_units(meter, den):
         unit = default_click_unit(meter, den)
     groups = str(raw.get("guide_groups") or "")
+    if groups == "eighth":
+        groups = "full"
     if groups not in guide_group_options(meter, den):
         groups = default_guide_groups(meter, den)
     return {"title": title, "key": key, "bpm": bpm, "numerator": meter, "denominator": den,
@@ -165,44 +167,47 @@ def default_click_unit(num: int, den: int) -> str:
     return "dotted" if num % 3 == 0 else "eighth"
 
 
-# ---- how the Guide counts an x/8 bar -------------------------------------------------------------------------
-# Not every eighth ("1 2 3 4 5 6 7"): the eighths grouped in twos and threes, one count a group. 6/8 counts
-# "1, 2" (3+3, on eighths 1 and 4), or "1, 2, 3" (2+2+2, on 1, 3 and 5); 7/8 counts 2+2+3 (on 1, 3, 5), 3+2+2
-# or 2+3+2. "eighth" counts every eighth. x/4 counts its beats, as before (no setting).
+# ---- how the Guide counts a bar --------------------------------------------------------------------------------
+# Any meter: Full (a count on every beat of the meter's note), or the bar split in 1/2, 1/3 or 1/4 (one count each
+# part: 6/8's 1/2 says "1, 2" on eighths 1 and 4, its 1/3 "1, 2, 3" on 1, 3, 5; 4/4's 1/2 "1, 2" on beats 1 and 3).
+# A meter that can't split evenly (5/8, 7/8, 5/4) groups its beats in twos and threes instead (7/8: 2+2+3).
+# Stored as the parts' sizes ("3+3") or "full". The usual one: x/8 by its dotted-quarter pulse (6/8: 1/2,
+# 9/8: 1/3, 12/8: 1/4), an uneven x/8 as 2+2+3, x/4 Full.
+FRACTIONS = (2, 3, 4)
+
 
 def guide_group_options(num: int, den: int) -> List[str]:
-    """The groupings the Guide can count an x/8 bar in, most usual first; [] for x/4."""
-    if den != 8:
-        return []
-    out: List[str] = []
-    if num % 3 == 0:
-        out.append("+".join(["3"] * (num // 3)))
-    if num % 2 == 0:
-        out.append("+".join(["2"] * (num // 2)))
-    if num % 2 and num % 3:                       # 5/8, 7/8, 11/8...: twos and one three, the three moved along
-        twos = (num - 3) // 2
-        for at in range(twos, -1, -1):
-            out.append("+".join(["2"] * at + ["3"] + ["2"] * (twos - at)))
-    out.append("eighth")
+    """How the Guide can count this meter's bar, the usual one first."""
+    out = [default_guide_groups(num, den)]
+    out += ["+".join([str(num // k)] * k) for k in FRACTIONS if num % k == 0 and num // k > 1]
+    if not any(num % k == 0 and num // k > 1 for k in FRACTIONS) and num >= 5:   # can't split evenly: twos and a three
+        twos = (num - 3) // 2 if num % 2 else 0
+        if num % 2:
+            for at in range(twos, -1, -1):
+                out.append("+".join(["2"] * at + ["3"] + ["2"] * (twos - at)))
+    out.append("full")
     return list(dict.fromkeys(out))
 
 
 def default_guide_groups(num: int, den: int) -> str:
-    opts = guide_group_options(num, den)
-    return opts[0] if opts else ""
+    if den == 8 and num % 3 == 0 and num > 3:
+        return "+".join(["3"] * (num // 3))                    # the dotted-quarter pulse
+    if den == 8 and num % 2 and num >= 5:
+        return "+".join(["2"] * ((num - 3) // 2) + ["3"])      # 2+2+3
+    return "full"
 
 
 def guide_ticks(spec: dict, length: float) -> List[float]:
-    """Where the Guide's counts go in a bar of this length (quarter notes from its downbeat): for an x/8 song, the
-    start of each group of eighths (an odd bar's groups stop where it does); otherwise where the click sounds."""
-    g = spec.get("guide_groups") or ""
-    if spec.get("denominator") != 8 or not g or g == "eighth":
-        return click_ticks(dict(spec, click_unit="eighth") if g == "eighth" else spec, length)
+    """Where the Guide's counts go in a bar of this length (quarter notes from its downbeat): the start of each part
+    of the bar (an odd bar's parts stop where it does), or every beat for Full."""
+    unit = 4 / (spec.get("denominator") or 4)
+    g = spec.get("guide_groups") or default_guide_groups(spec.get("numerator") or 4, spec.get("denominator") or 4)
+    sizes = [1] * 64 if g == "full" else [int(x) for x in g.split("+")]
     out, at = [], 0
-    for size in (int(x) for x in g.split("+")):
-        if at * 0.5 >= length - 1e-9:
+    for size in sizes:
+        if at * unit >= length - 1e-9:
             break
-        out.append(at * 0.5)
+        out.append(at * unit)
         at += size
     return out
 
@@ -612,7 +617,11 @@ def update(folder: Path, config: Path, raw: dict) -> List[str]:
     open editor and services point at it); the title, key and tempo shown come from made.json."""
     folder = Path(folder)
     old = load(folder)
-    spec = clean(dict(old or {}, **(raw or {})))
+    base = dict(old or {})
+    if old and (raw or {}).get("guide_groups") is None and \
+            ((raw or {}).get("numerator"), (raw or {}).get("denominator")) not in ((None, None), (old["numerator"], old.get("denominator"))):
+        base.pop("guide_groups", None)                     # a new meter counts the Guide its usual way
+    spec = clean(dict(base, **(raw or {})))
     shared.write_json(path(folder), spec)
     def plain(d):
         return {k: v for k, v in d.items() if k != "sections"}, \
