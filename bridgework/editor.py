@@ -544,7 +544,9 @@ def _set_refs(folder: Path, settings: dict) -> list:
             if (name, r) in seen:
                 continue
             seen.add((name, r))
-            out.append({"arrangement": name, "set": r, "key": k or "", "reference": setaudio.reference_name(folder, r)})
+            out.append({"arrangement": name, "set": r, "key": k or "", "reference": setaudio.reference_name(folder, r),
+                        "picked": setaudio.chosen_reference(folder, folder / r),
+                        "tracks": setaudio.audio_track_names(folder, r)})
     return out
 
 
@@ -697,7 +699,7 @@ SOURCE_LABELS = {"settings": "routing, reference and arrangements", "lyrics": "l
 WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/text": ["lyrics"],
           "/api/import/link": ["lyrics"],
           "/api/pc/import": ["lyrics"], "/api/settings": ["settings"], "/api/arrangements": ["settings"], "/api/names": ["settings"],
-          "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"], "/api/reference/convert": ["settings"], "/api/reference/from-set": ["settings"], "/api/key": ["settings"], "/api/sections": ["settings"], "/api/guide-count": ["settings"],
+          "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"], "/api/reference/convert": ["settings"], "/api/reference/from-set": ["settings"], "/api/key": ["settings"], "/api/set-reference": ["settings"], "/api/sections": ["settings"], "/api/guide-count": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
           "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": [], "/api/rehearsal/save": [], "/api/stems/save": []}
 # requests whose answer is the whole song again (the page replaces what it had)
@@ -1098,6 +1100,26 @@ def make_handler(song_folder: Path):
                     return self._send(200, {"song": song_payload(song()), "guide_notes": gnotes})
                 if path == "/api/reference/from-set":
                     return self._send(200, {"message": use_set_mp3(song_folder), "song": song_payload(song())})
+                if path == "/api/set-reference":        # a Live set's reference, picked from its own tracks
+                    from . import setaudio
+                    rel = _safe_set(str(body.get("set") or ""))
+                    track = str(body.get("track") or "").strip()
+                    if not rel or not (song_folder / rel).is_file():
+                        raise ValueError("That set isn't in the song's folder.")
+                    if track and track not in setaudio.audio_track_names(song_folder, rel):
+                        raise ValueError(f"{Path(rel).stem} has no audio track named {track}.")
+                    cur = si.load_settings(song_folder)
+                    picks = dict(cur.get("set_reference") or {})
+                    if track:
+                        picks[rel] = track
+                    else:
+                        picks.pop(rel, None)                 # back to finding it by name (Song, MP3, Reference)
+                    if picks:
+                        cur["set_reference"] = picks
+                    else:
+                        cur.pop("set_reference", None)
+                    si.save_settings(song_folder, cur)
+                    return self._send(200, {"song": song_payload(song())})
                 if path == "/api/key":                  # the key corrected on the Song tab (not a song without tracks)
                     if made_mod.is_made(song_folder):
                         raise ValueError("A song without tracks keeps its key with its sections.")
@@ -3037,7 +3059,7 @@ function guideCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator|
 function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator||4,first=S.sections[0];
  if(refSel!=null&&!madeBusy&&refSel>=(E?E.sections.length:S.sections.length))refSel=null;        // (while saving, the new section isn't in S yet)
  const card=$("div",{class:"card secscard"},$("div",{class:"cardhead"},$("h3",{text:"Sections"}),
-  $("span",{class:"lbl",text:E?"Build the song's sections in order. ▶ plays one with the Guide and Click"+(refChoice().file?" and your reference":""):"From the MultiTracks download. ▶ plays a section with the Guide and Click"+(refChoice().file?" and your reference":"")}),$("span",{style:"flex:1"}),
+  $("span",{class:"lbl",text:E?"Build the song's sections in order. ▶ plays one with the Guide and Click"+(refChoice().file?" and your reference":""):"From "+(S.origin&&S.origin[0]==="Live projects"?"the Live projects":"the MultiTracks download")+". ▶ plays a section with the Guide and Click"+(refChoice().file?" and your reference":"")}),$("span",{style:"flex:1"}),
   ...(E?(()=>{const nm=$("input",{class:"txt",style:"width:150px",list:"secnames",value:refSecAdd.name,placeholder:"Name, e.g. Chorus","aria-label":"New section name",...dis,oninput:e=>{refSecAdd.name=e.target.value}});
    const bs=$("input",{class:"txt mbars",style:"width:60px",type:"number",min:"1",max:"128",value:String(refSecAdd.bars),"aria-label":"Bars in the new section",...dis,oninput:e=>{refSecAdd.bars=+e.target.value}});
    const go=()=>{const nme=(refSecAdd.name||"").trim(),b=Math.round(refSecAdd.bars);if(!nme){nm.focus();return}if(!(b>=1&&b<=128)){bs.focus();return}
@@ -3073,13 +3095,23 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
    $("span",{class:"arrright"},$("button",{class:"del",...dis,...(E.sections.length>1?{}:{disabled:""}),onclick:()=>{refSel=null;madeDel(i)}},"Delete"))))}
  else if(E)card.append($("div",{class:"lbl",style:"padding:0 14px 12px",text:madeMsg||"Click a section to change its name or length."}));
  return card}
-// custom .als arrangements play their own reference track, never the one above
-function setRefsCard(){const card=$("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Custom arrangements"}),
-  $("span",{class:"lbl",text:"Each plays its own .als's reference track (a muted Song, MP3 or Reference track), never the one above. Without one, no reference plays."})));
- const body=$("div",{class:"cardbody",style:"display:grid;grid-template-columns:auto auto 1fr;gap:6px 16px;align-items:baseline;padding:12px 16px"});
- (S.set_refs||[]).forEach(x=>body.append($("span",{text:x.arrangement}),$("span",{class:"lbl mono",text:x.key||""}),
-  $("span",{title:x.set,style:x.reference?"":"color:#e6c98a",text:x.reference?"✓ "+x.reference+" · "+x.set.split("/").pop():"No reference track · "+x.set.split("/").pop()})));
+// custom .als arrangements and Live projects play their own reference track, never the song's main one.
+// Found by name (a muted Song, MP3 or Reference track); when it isn't, pick one of the set's own tracks.
+let setRefBusy=false;
+function setRefsCard(){const card=$("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Each set's reference"}),
+  $("span",{class:"lbl",text:"Each set plays its own reference track (a muted Song, MP3 or Reference track), never the song's main one. If Bridgework didn't find it, pick the track that is the recording."})));
+ const body=$("div",{class:"cardbody",style:"display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:12px 16px"});
+ (S.set_refs||[]).forEach(x=>{const file=x.set.split("/").pop(),tracks=x.tracks||[],dis=setRefBusy?{disabled:""}:{};
+  const sel=$("select",{class:"occ","aria-label":"Reference track in "+file,...dis,...(tracks.length?{}:{disabled:""}),onchange:e=>pickSetRef(x.set,e.target.value)},
+   $("option",{value:"",...(x.picked?{}:{selected:""}),text:x.picked?"Find it by name again":(x.reference?"Found: "+x.reference:"Pick a track…")}),
+   ...tracks.map(n=>$("option",{value:n,...(x.picked===n?{selected:""}:{}),text:n})));
+  body.append($("span",{text:x.arrangement}),$("span",{class:"lbl mono",text:x.key||""}),
+   $("span",{title:x.set,style:x.reference?"":"color:#e6c98a",text:(x.reference?"✓ "+x.reference+(x.picked?" (picked)":""):"No reference track")+" · "+file}),sel)});
  card.append(body);return card}
+async function pickSetRef(set,track){if(setRefBusy)return;setRefBusy=true;draw();
+ try{const r=await fetch("api/set-reference",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({set,track})});const j=await r.json();
+  if(!r.ok)alert(j.error);else{S=j.song;tellApp()}}catch(e){alert("Couldn't save: "+e.message)}
+ setRefBusy=false;draw()}
 function refCard(){const rc=refChoice(),has=!!rc.file;
  const fileIn=$("input",{type:"file",accept:".wav,.aif,.aiff,.mp3,.m4a",style:"display:none",onchange:e=>uploadRef(e.target.files[0])});
  const card=$("div",{class:"card refcard"},$("div",{class:"cardhead"},$("h3",{text:"Reference track"}),
