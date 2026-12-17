@@ -260,13 +260,13 @@ def _our_files(folder: Path) -> Dict[str, int]:
     return out
 
 
-def duplicates(library: Path, songs: List[Path], parts) -> List[dict]:
+def duplicates(library: Path, songs: List[Path], parts, known: dict = None) -> List[dict]:
     """Songs that are in the Library twice. Each entry: the copy, the song it's a copy of
     (the older one), why ("copy": the same id, i.e. copied in Finder or Drive; "same": the same
     title, artist and version), and whether the copy has its own edits."""
     lib = Path(library).resolve()
     rel = lambda f: Path(f).resolve().relative_to(lib).as_posix()
-    infos = {f: song_info(f) for f in songs}
+    infos = {f: (known or {}).get(f) or song_info(f) for f in songs}      # `known`: ids the Library cache has
     seen, out = set(), []
 
     def add(group: List[Path], why: str):

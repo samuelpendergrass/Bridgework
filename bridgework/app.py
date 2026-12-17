@@ -218,9 +218,10 @@ def song_files(folder: Path) -> list:
     return files
 
 
-def local_files(folder: Path) -> dict:
-    """How much of a song is on this Mac, in files and bytes."""
-    files = song_files(folder)
+def local_files(folder: Path, files: list = None) -> dict:
+    """How much of a song is on this Mac, in files and bytes. `files`: its file list when already known
+    (from the Library's cache), so working it out doesn't read the song's sets again."""
+    files = song_files(folder) if files is None else files
     mt = folder / "MultiTracks"
     total = online = size = online_bytes = 0
     for f in files:
@@ -716,6 +717,8 @@ def maybe_import_existing(fid: str, folder: Path, files: dict) -> bool:
         finally:
             with _imp_lock:
                 IMPORTS[fid] = ("done", sig)
+            from . import libcache
+            libcache.mark_checked(fid)
     threading.Thread(target=run, daemon=True).start()
     return True
 
@@ -775,21 +778,65 @@ def song_entry(folder: Path, library: Path = None, fmap: dict = None) -> dict:
                 custom=_custom_count(folder), downloading=download_state(fid, files))
 
 
+LOCK_FRESH = shared.STALE    # the editing Mac rewrites its lock every minute; one untouched this long is stale
+
+
+def _lock_is_fresh(folder: Path) -> bool:
+    """Whether the song's editing lock is recent enough to be read (its modified time, read without a download)."""
+    try:
+        return time.time() - (Path(folder) / si.OUTPUT_FOLDER / "editing.json").stat().st_mtime < LOCK_FRESH
+    except OSError:
+        return False
+
+
+def cached_entry(d: Path, lib: Path, fmap: dict, ids_out: dict = None) -> dict:
+    """A song's Library entry: from this Mac's cache while its folder hasn't changed (nothing in it read
+    again, so nothing downloaded from Drive), else read in full and kept. What changes from moment to
+    moment (files on this Mac, who has it open, a download or an import) is worked out every time."""
+    from . import libcache
+    fid = rel_id(lib, d)
+    got = libcache.get(fid, libcache.fingerprint(d))
+    if got is None:
+        entry = song_entry(d, lib, fmap)
+        fp = libcache.fingerprint(d)          # after: a first look gives the song its id (a file in its folder)
+        info = libids.song_info(d)
+        libcache.put(fid, fp, entry, {"files": [f.relative_to(d).as_posix() for f in song_files(d)], "info": info,
+                                      "checked": not entry.get("importing")})
+        if ids_out is not None:
+            ids_out[d] = info
+        return entry
+    if ids_out is not None:
+        ids_out[d] = got.get("info")
+    paths = [d / f for f in got.get("files") or []]
+    files = local_files(d, paths)
+    lock = editing(d) if _lock_is_fresh(d) else None
+    group = fid.rpartition("/")[0]
+    # lyrics from the folder's own sets: only for a song with none, and once per version of its folder
+    no_lyrics = (got["entry"].get("setup") or {}).get("state") == "todo" and not got.get("checked")
+    return dict(got["entry"], folder=fid, group=group, files=files,
+                borrowed=libids.borrowed_paths(got.get("info") or {}, fmap or {}, group),
+                importing=maybe_import_existing(fid, d, files) if no_lyrics else False,
+                editing=shared.holder(lock) if lock and lock.get("app") != shared.APP_ID else None,
+                downloading=download_state(fid, files))
+
+
 def library_payload(root: Path) -> dict:
+    from . import libcache
     lib = root / "Library"
     _progress("Finding songs")
     songs, folders = _walk(lib)
     songs.sort(key=lambda d: d.name.lower())
     _progress("Reading folders", "", 0, len(folders))
     fmap = libids.folder_map(lib, folders)
-    entries = []
+    entries, infos = [], {}
     for i, d in enumerate(songs):
         # what each song is on this Mac (online or here), its sets, arrangements and lyrics
         _progress("Reading songs", folder_parts(d.name)["title"] or d.name, i + 1, len(songs))
-        entries.append(song_entry(d, lib, fmap))
+        entries.append(cached_entry(d, lib, fmap, infos))
+    libcache.save([e["folder"] for e in entries])
     ids = {v: k for k, v in fmap.items()}
     _progress("Checking for copies", "", len(songs), len(songs))
-    dups = libids.duplicates(lib, songs, lambda f: folder_parts(f.name))
+    dups = libids.duplicates(lib, songs, lambda f: folder_parts(f.name), infos)
     _progress("Done", f"{len(songs)} songs in {len(folders)} folders", len(songs), len(songs))
     return {"root": str(root), "library": str(lib), "songs": entries,
             "folders": [{"path": rel_id(lib, d), "name": d.name, "id": ids.get(rel_id(lib, d), ""),
