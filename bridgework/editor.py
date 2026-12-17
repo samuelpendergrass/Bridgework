@@ -782,7 +782,7 @@ WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/t
           "/api/reference/upload": ["settings", "custom"], "/api/reference/delete": ["settings", "custom"], "/api/reference/convert": ["settings", "custom"], "/api/reference/from-set": ["settings", "custom"], "/api/key": ["settings"], "/api/tracks/add": ["custom"], "/api/tracks/use": ["custom"],
           "/api/tracks/role": ["custom"], "/api/tracks/delete": ["custom"], "/api/set-reference": ["settings"], "/api/sections": ["settings"], "/api/guide-count": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
-          "/api/sets/add": ["settings"], "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": ["settings", "lyrics", "custom"], "/api/rehearsal/save": [], "/api/stems/save": []}
+          "/api/sets/add": ["settings"], "/api/colors": ["settings"], "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": ["settings", "lyrics", "custom"], "/api/rehearsal/save": [], "/api/stems/save": []}
 # requests whose answer is the whole song again (the page replaces what it had)
 RELOADS = {"/api/sets/add", "/api/made", "/api/tracks/add", "/api/import/pro", "/api/import/text", "/api/import/link", "/api/pc/import", "/api/reference/upload",
            "/api/reference/delete"}
@@ -1319,6 +1319,24 @@ def make_handler(song_folder: Path):
                     from . import setsong
                     setsong.set_names(song_folder, body.get("base"), {str(k): str(v) for k, v in (body.get("names") or {}).items()})
                     return self._send(200, {"song": song_payload(song())})
+                if path == "/api/colors":               # a section name's own colour (all sections of that name)
+                    from . import pro_build
+                    key = pro_build.color_key(str(body.get("name") or ""))
+                    c = body.get("color")
+                    if not key:
+                        raise ValueError("Which section?")
+                    if c is not None and not (isinstance(c, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", c)):
+                        raise ValueError("That isn't a colour.")
+                    cur = si.load_settings(song_folder)
+                    cols = {k: v for k, v in (cur.get("colors") or {}).items() if k != key}
+                    if c:
+                        cols[key] = c.upper()
+                    if cols:
+                        cur["colors"] = cols
+                    else:
+                        cur.pop("colors", None)
+                    si.save_settings(song_folder, cur)
+                    return self._send(200, {"colors": cols})
                 if path == "/api/sets/pick":             # Arrangements › Add Ableton set: the Mac's file window
                     from . import tools
                     return self._send(200, tools.pick_file("set"))
@@ -1559,7 +1577,7 @@ button.solo{width:40px;height:32px;padding:0}button.solo.on,button.solo-ref.on{b
 .mapstate{font-size:12px;color:var(--dim)}.mapstate.warn{color:#e6c98a}.maprow button.mini{padding:2px 7px;font-size:12px}.notice.warn{border-color:#8a6d3b}
 .refbody{display:flex;flex-wrap:wrap;gap:18px;padding:12px 14px}.refleft{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:10px}
 .refright{flex:0 0 330px;display:grid;grid-template-columns:90px 1fr;gap:8px 10px;align-items:center;align-content:start}
-.rsec.viewing{box-shadow:inset 0 0 0 2px #fff}.rsec.movable{cursor:grab}.rsec.moving{opacity:.55;cursor:grabbing}.rsins{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff;border-radius:2px;z-index:6;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.5)}.rsins.same{opacity:.35}.secwrap{padding:12px 14px 4px}.rsedge{position:absolute;top:0;bottom:0;right:0;width:9px;cursor:ew-resize;z-index:3}.rsedge::after{content:"";position:absolute;top:22%;bottom:22%;left:4px;width:2px;border-radius:2px;background:rgba(255,255,255,.55);opacity:0}.rsec:hover .rsedge::after,.rsec.dragging .rsedge::after{opacity:1}.rsec.dragging{box-shadow:inset 0 0 0 2px #fff}.secstrip2{position:relative;display:flex;height:70px;border-radius:8px;overflow:hidden;background:#1f2228}.rsec{position:relative;min-width:0;box-sizing:border-box;padding:8px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:pointer;user-select:none;border:2px solid transparent;border-right:1px solid rgba(0,0,0,.45);overflow:hidden;white-space:nowrap}.rsec.ci{background:#3a3f49;cursor:default}.rsec small{font-weight:400;opacity:.8}.rsec.sel{border-color:#fff}.rsec span{overflow:hidden;text-overflow:ellipsis;padding-right:22px}button.secplay{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:10px;line-height:1;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:0}button.secplay.on{background:var(--accent);color:#1b1b1b}button.secplay.loading{opacity:.65;cursor:progress}.secedit{margin:6px 14px 12px}.playnote{font-size:12px;color:#9aa1ac;padding:3px 9px;border:1px solid #3a3f48;border-radius:999px;white-space:nowrap}.playnote.warn{color:#1b1e23;background:#f2a541;border-color:#f2a541}.fitbox{padding:12px 14px;display:flex;flex-direction:column;gap:10px}.sheet{margin:10px 14px 14px;border:1px solid var(--line,#2c3038);border-radius:10px;overflow:hidden}.sheetrow{display:grid;gap:8px;align-items:center;padding:4px 10px;border-bottom:1px solid #22252b}.sheetrow.sel{background:#20242b}.sheetrow.draft{background:#1f2a22}.sheethead{background:#181a1f;font-size:11px;letter-spacing:.06em;color:#9aa1ac;padding:7px 10px}.sheetsw{width:8px;height:24px;border-radius:3px}.sheetname{display:flex;align-items:center;gap:8px;min-width:0}.sheetin{width:100%;box-sizing:border-box;background:transparent;border:1px solid transparent;font-size:14px;padding:6px 8px;min-height:34px}.sheetin:hover{border-color:#2c3038}.sheetin:focus{border-color:var(--accent);background:#1f2228;outline:none}.sheetin:disabled{opacity:.6}.sheetchip{font-size:12px;padding:2px 8px;border-radius:999px;white-space:nowrap;background:#262a31;border:1px solid #3a3f48;color:#c9ced6}.sheetchip.own{color:#f7c27a;border-color:#6a5330}.sheettog{font-size:12px;padding:4px 8px;white-space:nowrap;color:#9aa1ac;background:transparent;border:1px solid #3a3f48}.sheettog.on{color:#1b1e23;background:#9be3a8;border-color:#9be3a8}.sheetacts{display:flex;gap:2px;justify-content:flex-end}.sheetacts .ib{min-width:32px;min-height:32px;padding:0 6px;background:transparent;border:1px solid transparent;color:#c9ced6}.sheetacts .ib:hover{background:#262a31;border-color:#2c3038}.sheetfoot{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 10px;background:#181a1f}.sheetkeys kbd{font:inherit;font-size:11px;padding:1px 5px;border:1px solid #3a3f48;border-bottom-width:2px;border-radius:4px;background:#262a31;color:#c9ced6}.playbar{margin:0 0 4px}button.barstep{padding:3px 8px}.seclane{position:relative;overflow:hidden;cursor:pointer}.seclbl{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:9px 6px;font-size:11px;font-weight:600;color:#fff;border-right:1px solid rgba(0,0,0,.55);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}.seclbl small{opacity:.7;font-weight:400}.notice.stretch{margin-top:6px}.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
+.rsec.viewing{box-shadow:inset 0 0 0 2px #fff}.rsec.movable{cursor:grab}.rsec.moving{opacity:.55;cursor:grabbing}.rsins{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff;border-radius:2px;z-index:6;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.5)}.rsins.same{opacity:.35}.secwrap{padding:12px 14px 4px}.rsedge{position:absolute;top:0;bottom:0;right:0;width:9px;cursor:ew-resize;z-index:3}.rsedge::after{content:"";position:absolute;top:22%;bottom:22%;left:4px;width:2px;border-radius:2px;background:rgba(255,255,255,.55);opacity:0}.rsec:hover .rsedge::after,.rsec.dragging .rsedge::after{opacity:1}.rsec.dragging{box-shadow:inset 0 0 0 2px #fff}.secstrip2{position:relative;display:flex;height:70px;border-radius:8px;overflow:hidden;background:#1f2228}.rsec{position:relative;min-width:0;box-sizing:border-box;padding:8px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:pointer;user-select:none;border:2px solid transparent;border-right:1px solid rgba(0,0,0,.45);overflow:hidden;white-space:nowrap}.rsec.ci{background:#3a3f49;cursor:default}.rsec small{font-weight:400;opacity:.8}.rsec.sel{border-color:#fff}.rsec span{overflow:hidden;text-overflow:ellipsis;padding-right:22px}button.secplay{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:10px;line-height:1;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:0}button.secplay.on{background:var(--accent);color:#1b1b1b}button.secplay.loading{opacity:.65;cursor:progress}.secedit{margin:6px 14px 12px}.sheetsw{border:0;padding:0;cursor:pointer}.colorpop{position:absolute;z-index:60;background:#1b1e23;border:1px solid #3a3f48;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,.5)}.colorgrid{display:grid;grid-template-columns:repeat(7,26px);gap:6px}.colorsw{width:26px;height:26px;border-radius:6px;border:2px solid transparent;padding:0}.colorsw.on{border-color:#fff}.colorpop input[type=color]{width:36px;height:26px;padding:0;border:1px solid #3a3f48;background:none}.playnote{font-size:12px;color:#9aa1ac;padding:3px 9px;border:1px solid #3a3f48;border-radius:999px;white-space:nowrap}.playnote.warn{color:#1b1e23;background:#f2a541;border-color:#f2a541}.fitbox{padding:12px 14px;display:flex;flex-direction:column;gap:10px}.sheet{margin:10px 14px 14px;border:1px solid var(--line,#2c3038);border-radius:10px;overflow:hidden}.sheetrow{display:grid;gap:8px;align-items:center;padding:4px 10px;border-bottom:1px solid #22252b}.sheetrow.sel{background:#20242b}.sheetrow.draft{background:#1f2a22}.sheethead{background:#181a1f;font-size:11px;letter-spacing:.06em;color:#9aa1ac;padding:7px 10px}.sheetsw{width:8px;height:24px;border-radius:3px}.sheetname{display:flex;align-items:center;gap:8px;min-width:0}.sheetin{width:100%;box-sizing:border-box;background:transparent;border:1px solid transparent;font-size:14px;padding:6px 8px;min-height:34px}.sheetin:hover{border-color:#2c3038}.sheetin:focus{border-color:var(--accent);background:#1f2228;outline:none}.sheetin:disabled{opacity:.6}.sheetchip{font-size:12px;padding:2px 8px;border-radius:999px;white-space:nowrap;background:#262a31;border:1px solid #3a3f48;color:#c9ced6}.sheetchip.own{color:#f7c27a;border-color:#6a5330}.sheettog{font-size:12px;padding:4px 8px;white-space:nowrap;color:#9aa1ac;background:transparent;border:1px solid #3a3f48}.sheettog.on{color:#1b1e23;background:#9be3a8;border-color:#9be3a8}.sheetacts{display:flex;gap:2px;justify-content:flex-end}.sheetacts .ib{min-width:32px;min-height:32px;padding:0 6px;background:transparent;border:1px solid transparent;color:#c9ced6}.sheetacts .ib:hover{background:#262a31;border-color:#2c3038}.sheetfoot{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 10px;background:#181a1f}.sheetkeys kbd{font:inherit;font-size:11px;padding:1px 5px;border:1px solid #3a3f48;border-bottom-width:2px;border-radius:4px;background:#262a31;color:#c9ced6}.playbar{margin:0 0 4px}button.barstep{padding:3px 8px}.seclane{position:relative;overflow:hidden;cursor:pointer}.seclbl{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:9px 6px;font-size:11px;font-weight:600;color:#fff;border-right:1px solid rgba(0,0,0,.55);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}.seclbl small{opacity:.7;font-weight:400}.notice.stretch{margin-top:6px}.lanes{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}.lane{height:36px}
 .refcard.drop{border-color:var(--accent);background:#23211c}button.addref{border-style:dashed}
 input.txt{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 7px;font:inherit;font-size:13px;width:100%}
 .refleft button.del{color:var(--dim)}.refleft button.del:hover{color:#e07a6a;border-color:#e07a6a}button:disabled{opacity:.45;cursor:default}.row.nowrap{flex-wrap:nowrap;white-space:nowrap}.seg.small button{padding:3px 9px;font-size:12px}.refleft select.aux{width:auto;max-width:420px}.rrow.refrow{background:#1f1d19}
@@ -1704,7 +1722,9 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 // ProPresenter group colours (the church's defaults, as in pro_build.GROUP_COLORS);
 // numbered sections not listed use their base colour ("Verse 7" -> Verse)
 const GROUP_COLORS=__GC__;
-function secColor(n){const k=(n||"").trim().toLowerCase().replace(/^[12]l\s+/,"").replace(/\bpre[\s-]*chorus/,"prechorus").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+const colorKey=n=>(n||"").trim().toLowerCase().replace(/\s*\([^)]*\)\s*$/,"").replace(/^[12]l\s+/,"").replace(/\bpre[\s-]*chorus/,"prechorus").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+function secColor(n){const k=colorKey(n),own=(S&&S.settings&&S.settings.colors)||{};
+ if(own[k])return own[k];if(own[k.replace(/ \d+$/,"")])return own[k.replace(/ \d+$/,"")];
  if(GROUP_COLORS[k])return GROUP_COLORS[k];const base=k.replace(/ \d+$/,"");if(GROUP_COLORS[base])return GROUP_COLORS[base];
  const w=Object.keys(GROUP_COLORS).find(w=>base.replace(/ /g,"").startsWith(w));return w?GROUP_COLORS[w]:"#4a505c"}
 let S=null, ver="1 Line", dirty=false, pcList=null, pcMsg="";
@@ -2762,7 +2782,7 @@ let tab="song", peaksCache={}, solo=null, soloBuf={}, soloPlay=null, soloGen=0, 
 function markSettings(){settingsDirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";if(onRefTab())refPush()}
 // ---- undo on the Reference tab: the reference's file settings (offset, marks, output) and a song without tracks' sections/fades ----
 let refHist=[],refPos=-1,refBusy=false;
-const refSnapStr=()=>JSON.stringify({r:(S.settings||{}).reference||null,f:S.file_tracks||[],m:S.made||null});
+const refSnapStr=()=>JSON.stringify({r:(S.settings||{}).reference||null,f:S.file_tracks||[],m:S.made||null,d:S.made?null:((S.settings||{}).sections||null)});
 function refInit(){if(refPos<0&&S){refHist=[refSnapStr()];refPos=0}}
 function refPush(){if(refBusy||!S)return;refInit();const v=refSnapStr();if(refHist[refPos]===v)return;
  const cur=JSON.parse(refHist[refPos]),nx=JSON.parse(v);
@@ -2772,6 +2792,7 @@ function updRefUndo(){const u=document.getElementById("refundo"),r=document.getE
 async function refGo(d){if(refBusy||madeBusy||!S)return;refInit();refPush();const i=refPos+d;if(i<0||i>=refHist.length)return;
  refBusy=true;try{const o=JSON.parse(refHist[i]);
   if(S.made&&o.m&&JSON.stringify(o.m)!==JSON.stringify(S.made))await madeApply(F=>{for(const k of Object.keys(F))delete F[k];Object.assign(F,o.m)});
+  if(!S.made&&JSON.stringify(o.d||null)!==JSON.stringify((S.settings||{}).sections||null))await secSave({op:"restore",sections:o.d||null});
   if(o.r)S.settings.reference=o.r;else delete S.settings.reference;
   S.file_tracks=o.f||[];LINE_T=lineOpen&&lineOpen!=="@ref"?S.file_tracks.find(x=>x.id===lineOpen)||null:null;
   refPos=i;dropRefBufs();markSettings();draw()}
@@ -3177,6 +3198,8 @@ async function secSave(body){if(secBusy)return;secBusy=true;draw();
    for(const k of Object.keys(bufP))if(/(Guide|Click)\.wav$/i.test(k)){delete bufP[k];delete soloBuf[k]}       // the Guide or click may have been remade
    if(j.guide_notes&&j.guide_notes.length)alert(j.guide_notes.join("\n"));
    if(body.op==="merge"&&refSel!=null)refSel=Math.min(body.i,S.sections.length-1);
+   if(refSel!=null&&refSel>=S.sections.length)refSel=S.sections.length-1;
+   refPush();                                    // a download's section edits are undone like the rest
    if(refZoom==="sec"&&refSecView>=S.sections.length)refSecView=Math.max(0,S.sections.length-1);
    if(j.broken&&j.broken.length)alert("These arrangements need a look after that change: "+j.broken.join(", ")+".\n\nOpen them in Arrangements and check the blocks that name a section that was merged or split.")}}
  catch(e){alert(e.message)}
@@ -3353,7 +3376,13 @@ window.addEventListener("keydown",e=>{const sp=e.code==="Space"||e.key===" ";if(
   if(tab==="lyrics"&&rec){e.preventDefault();e.stopPropagation();if(!e.repeat)tapNow();return}
   if(typing(e.target))return;
   e.preventDefault();e.stopPropagation();if(!e.repeat)spaceToggle();return}
- if((e.key==="ArrowLeft"||e.key==="ArrowRight")&&!e.altKey&&!e.shiftKey&&tab==="song"&&refSel!=null&&!typing(e.target)){e.preventDefault();e.stopPropagation();barStep(refSel,e.key==="ArrowRight"?1:-1)}},true);
+ if((e.key==="ArrowLeft"||e.key==="ArrowRight")&&!e.altKey&&!e.shiftKey&&tab==="song"&&refSel!=null&&!typing(e.target)){e.preventDefault();e.stopPropagation();barStep(refSel,e.key==="ArrowRight"?1:-1)}
+ if((e.key==="Backspace"||e.key==="Delete")&&!e.altKey&&tab==="song"&&refSel!=null&&!typing(e.target)){e.preventDefault();e.stopPropagation();removeSec(refSel)}},true);
+// remove a section: a Bridgework song's goes (its bars with it); a download's audio stays, so its bars go to the
+// section before (or, for the first, to the one after)
+function removeSec(i){const E=S.made,n=E?E.sections.length:S.sections.length;if(n<2||!(i>=0&&i<n))return;
+ if(E){if(madeBusy)return;refSel=Math.max(0,i-1);madeDel(i);return}
+ if(secBusy)return;refSel=Math.max(0,i-1);secSave(i>0?{op:"merge",i:i-1}:{op:"merge",i:0,name:S.sections[1].name})}
 window.addEventListener("keyup",e=>{if((e.code==="Space"||e.key===" ")&&!typing(e.target)&&!(e.metaKey||e.ctrlKey))e.preventDefault()},true);
 function spaceToggle(){
  if(tab==="lyrics"){if(!S.text)return;playing||starting?stop():play(posBeats);return}
@@ -3373,6 +3402,21 @@ function barStep(i,d){const E=S.made;
  if(E){const x=E.sections[i];if(!x||madeBusy)return;const b=x.bars+d;if(b<1||b>128)return;madeEdit(i,s=>{s.bars=b});return}
  const x=S.sections[i],nx=S.sections[i+1],n=S.numerator||4;if(!x||!nx||secBusy)return;const b=Math.round(x.bars)+d;
  if(b<1||(nx.end-nx.start)/n-d<1)return;secSave({op:"resize",i,bars:b})}
+// ---- a section name's colour: the song's own (song.json "colors", by name, so every Chorus shares it, and its
+// ProPresenter group too), picked from the church's group colours or any colour; Default goes back to the usual one
+const PICKS=["#3375C6","#245894","#BB274F","#8C1A3C","#6C12C4","#BC3988","#BB3A33","#B1A840","#978F37","#56B158","#2E8A7A","#CC298B","#E07B39","#4A505C"];
+function colorPick(btn,name){document.querySelectorAll(".colorpop").forEach(x=>x.remove());const key=colorKey(name);if(!key)return;
+ const own=((S.settings||{}).colors||{})[key],set=async c=>{pop.remove();
+  const r=await fetch("api/colors",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,color:c})});const j=await r.json();
+  if(!r.ok){alert(j.error);return}S.settings.colors=j.colors;draw()};
+ const custom=$("input",{type:"color",value:own||secColor(name),"aria-label":"Any colour",onchange:e=>set(e.target.value)});
+ const pop=$("div",{class:"colorpop",role:"dialog","aria-label":"Colour of "+name},
+  $("div",{class:"lbl",text:"Every “"+name+"” section"}),
+  $("div",{class:"colorgrid"},...PICKS.map(c=>$("button",{class:"colorsw"+(c===secColor(name)?" on":""),style:`background:${c}`,"aria-label":c,title:c,onclick:()=>set(c)}))),
+  $("div",{class:"row",style:"gap:8px"},$("label",{class:"lbl",style:"display:flex;align-items:center;gap:6px"},"Any colour",custom),
+   own?$("button",{onclick:()=>set(null),title:"Back to the usual colour for this name"},"Default"):""));
+ const b=btn.getBoundingClientRect();pop.style.left=Math.round(b.left+window.scrollX)+"px";pop.style.top=Math.round(b.bottom+window.scrollY+6)+"px";
+ document.body.append(pop);setTimeout(()=>document.addEventListener("mousedown",function off(e){if(!pop.contains(e.target)){pop.remove();document.removeEventListener("mousedown",off)}}),0)}
 // ---- the section sheet (Song tab): a row per section, typed like the lyric editor's lines ----------------------
 // Name, bars and (a Bridgework song's) odd last bar are typed; Tab goes name → bars → last bar, Return to the next
 // section (or a new one after the last), ⌥ Return adds a section under the one you're in, ↑ ↓ previous / next,
@@ -3412,7 +3456,7 @@ function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n
   const mergeUp=(i,nm)=>{const at=i-1;refSel=at;sheetFocus={k:at+":name",s:0,e:0};
    if(E){const p0=E.sections[at];if(p0.beats){alert(p0.name+" ends on an odd bar, so it can't be joined to "+nm+". Make its last bar whole first.");sheetFocus=null;return}
     const linked=E.sections.some((y,j)=>j!==i&&j!==at&&secKey(y)===secKey({...E.sections[i],name:nm}));madeApply(F=>{const p=F.sections[at],c=F.sections[i];c.name=nm;c.bars+=p.bars;if(linked)c.linked=false;F.sections.splice(at,1)},[at]);return}
-   const keep=S.sections[at].name;secSave({op:"merge",i:at}).then(()=>{if(nm!==keep&&S.sections[at]&&S.sections[at].name===keep)return secSave({op:"rename",i:at,name:nm})})};
+   secSave({op:"merge",i:at,name:nm})};
   // a new section's draft at `at` (above this one, or after it): a Bridgework song's starts as long as this one;
   // a download's takes half of this one (the start of it when above, the end when after)
   const addAt=(at,nm,above)=>{const b=E?x.bars:Math.floor(x.bars/2);
@@ -3424,13 +3468,15 @@ function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n
     if(f==="bars"){const b=Math.round(+v),from=S.sections[D.above?D.at:D.at-1];if(b>=1&&b<=(E?128:Math.round(from.bars)-1))sheetDraft.bars=b;return false}
     if(f!=="name"||!v)return false;
     const at=D.at,b=D.bars,above=D.above;sheetDraft=null;refSel=at;
-    if(E)madeApply(F=>{F.sections.splice(at,0,{name:v,bars:b})},[at]);
+    if(E){const g=E.sections.find(y=>y.linked!==false&&secKey(y)===secKey({name:v}));      // "Chorus": as long as the other Choruses
+     madeApply(F=>{F.sections.splice(at,0,g?{name:v,bars:g.bars,...(g.beats?{beats:g.beats}:{}),...("click" in g?{click:g.click}:{})}:{name:v,bars:b})},[at])}
     else if(above){const x0=S.sections[at];      // the section keeps its name on its later bars; the new one takes its first bars
      secSave({op:"add",i:at,name:x0.name,bars:Math.round(x0.bars)-b}).then(()=>{if(S.sections[at]&&S.sections[at+1]&&S.sections[at+1].name===x0.name)return secSave({op:"rename",i:at,name:v})})}
     else secSave({op:"add",i:at-1,name:v,bars:b});
     return true}
    if(E){
-    if(f==="name"){if(!v||v===x.name)return false;madeApply(F=>{F.sections[i].name=v});return true}      // only this one: a new name is how it stops being linked (Chorus → Chorus 2)
+    if(f==="name"){if(!v||v===x.name)return false;const g=x.linked===false?null:E.sections.find((y,j)=>j!==i&&y.linked!==false&&secKey(y)===secKey({name:v}));
+     madeApply(F=>{const s=F.sections[i];s.name=v;if(g){s.bars=g.bars;if(g.beats)s.beats=g.beats;else delete s.beats;if("click" in g)s.click=g.click;else delete s.click}});return true}      // only this one: a new name is how it stops being linked (Chorus → Chorus 2)
     if(f==="bars"){const b=Math.round(+v);if(!(b>=1&&b<=128)||b===x.bars)return false;madeEdit(i,s=>{s.bars=b});return true}
     if(f==="last"){const k=lastBar(v,E);if(k==null){alert("Type the last bar as beats, like 2 or 2/"+(E.denominator||4)+". Leave it empty for an ordinary bar.");return false}
      if(k===(x.beats||E.numerator||4))return false;madeEdit(i,s=>{if(k===(E.numerator||4))delete s.beats;else s.beats=k});return true}
@@ -3464,12 +3510,14 @@ function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n
    if(k==="Backspace"&&f==="name"&&!v){
     if(r.draft){e.preventDefault();sheetDraft=null;refSel=Math.max(0,D.at-1);sheetGo(refSel+":name");draw();return}
     if(E&&count>1){e.preventDefault();const j=Math.max(0,i-1);sheetGo(j+":name");refSel=j;madeDel(i)}}};
-  const inp=(f,val,attrs)=>$("input",{class:"txt sheetin","data-sheet":key(f),value:String(val??""),...dis,...attrs,onkeydown:keys(f),
+  const inp=(f,val,attrs)=>{const el=$("input",{class:"txt sheetin","data-sheet":key(f),value:String(val??""),...dis,...attrs,onkeydown:keys(f),
    onfocus:()=>{if(!r.draft&&refSel!==i){refSel=i;document.querySelectorAll(".rsec[data-i]").forEach(b=>b.classList.toggle("sel",+b.dataset.i===i))}},
    onchange:e=>{const v=e.target.value;if(e.target.dataset.done===v)return;setTimeout(()=>commit(f,v),0)}});
+   el.defaultValue=String(val??"");return el};       // what's saved, so typed-but-unsaved text can be told apart
   const name=inp("name",r.draft?(D.name||""):x.name,{list:"secnames",placeholder:r.draft?"New section's name":"Name","aria-label":"Section name"});
   const bars=inp("bars",r.bars,{inputmode:"numeric","aria-label":"Bars",style:"text-align:right",...(!E&&!r.draft&&i===count-1?{disabled:"",title:"The last section ends where the song does"}:{})});
-  const cells=[$("span",{class:"lbl",text:String(i+1)}),$("span",{class:"sheetsw",style:`background:${r.draft?"#3A3F48":secColor(x.name)}`})];
+  const cells=[$("span",{class:"lbl",text:String(i+1)}),r.draft?$("span",{class:"sheetsw",style:"background:#3A3F48"}):
+   $("button",{class:"sheetsw",tabindex:"-1",style:`background:${secColor(x.name)}`,title:"The colour of every "+x.name+" section (and its ProPresenter group). Click to change it.","aria-label":"Colour of "+x.name,onclick:e=>colorPick(e.currentTarget,x.name)})];
   let chip="";
   if(E&&!r.draft){const others=sameName(E,i),ps=peersOf(E,i).length;
    chip=x.linked===false?(others?$("button",{class:"sheetchip own",tabindex:"-1",title:"Edited on its own. Click to change with the other "+x.name+" sections again (it takes their length and settings).",...dis,onclick:()=>linkSec(i)},"own"):""):
@@ -3495,7 +3543,7 @@ function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n
   $("button",{"aria-expanded":sheetAll?"true":"false",onclick:()=>{sheetAll=!sheetAll;try{localStorage.setItem("tb.sheetall",sheetAll?"1":"0")}catch(e){}draw()}},sheetAll?"▴ Show only the selected section":"▾ Show all "+count+" sections"),
   E?$("button",{...dis,onclick:()=>{sheetDraft={at:count,bars:E.sections[count-1].bars};sheetGo("d:name");draw()}},"+ Add section"):"",
   !E&&S.sections_edited?$("button",{...dis,onclick:secReset,title:"Go back to the sections Bridgework found in the set"},"Reset to detected"):"",
-  $("span",{class:"lbl sheetkeys"},$("kbd",{text:"⌥ Return"}),E?" adds a section where the cursor is (before the name: above) · ":" splits this section where the cursor is · ",$("kbd",{text:"← →"})," bars (section selected) · ",$("kbd",{text:"Return"})," next · ",$("kbd",{text:"Tab"})," name → bars"+(E?" → last bar":"")+" · ",$("kbd",{text:"↑ ↓"})," previous / next"+(E?" · ":""),E?$("kbd",{text:"⌫"}):"",E?" in an empty name deletes it, at the start of a name joins it to the one before":""));
+  $("span",{class:"lbl sheetkeys"},$("kbd",{text:"⌥ Return"}),E?" adds a section where the cursor is (before the name: above) · ":" splits this section where the cursor is · ",$("kbd",{text:"← →"})," bars (section selected) · ",$("kbd",{text:"Return"})," next · ",$("kbd",{text:"Tab"})," name → bars"+(E?" → last bar":"")+" · ",$("kbd",{text:"↑ ↓"})," previous / next"+(E?" · ":""),E?$("kbd",{text:"⌫"}):"",E?" in an empty name deletes it, at the start of a name joins it to the one before; with a section selected, removes it":""));
  return $("div",{class:"sheet"},head,...shown.map(row),foot)}
 function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator||4,first=S.sections[0];
  if(refSel!=null&&!madeBusy&&refSel>=(E?E.sections.length:S.sections.length))refSel=null;        // (while saving, the new section isn't in S yet)
@@ -4092,6 +4140,7 @@ async function madeSave(){const seq=madeSeq;
   if(seq!==madeSeq)return;                         // more edits came in: their save brings the song back
   const keep=S.made,mine=settingsDirty?{settings:S.settings,file_tracks:S.file_tracks}:null;
   S=j.song;if(mine)Object.assign(S,mine);if(JSON.stringify(S.made)!==JSON.stringify(keep))madeDerive();
+  if(!refBusy&&refHist.length&&refPos>=0)refHist[refPos]=refSnapStr();      // the latest step is the song as saved, so undo goes back one real step
   arrLayoutKey="";arrLayout=null;madeMsg=j.notes&&j.notes.length?j.notes.join(" "):"Saved. Click and Guide made.";tellApp()}
  catch(e){madeMsg="Couldn't save: "+e.message}
  if(seq===madeSeq)draw()}
@@ -4787,7 +4836,7 @@ async function save(){if(!S.text)return;const r=await fetch("api/song",{method:"
  const st=document.getElementById("status");if(r.ok){dirty=false;S.text.edited=true;tellApp();const j=await r.json().catch(()=>({}));st.textContent="Saved"+(j.note?" · "+j.note:"")}else st.textContent="Save failed: "+(await r.text())}
 document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){e.preventDefault();if(S)saveAll()}
  // ⌘Z / ⇧⌘Z on the lyrics page (inside a slide's text box, the browser's own text undo)
- if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&onRefTab()&&S&&!/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)){e.preventDefault();refGo(e.shiftKey?1:-1)}
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&onRefTab()&&S&&(!/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)||(e.target.dataset&&e.target.dataset.sheet&&e.target.value===e.target.defaultValue))){e.preventDefault();refGo(e.shiftKey?1:-1)}
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&tab==="lyrics"&&S&&S.text&&!/^(TEXTAREA|INPUT)$/.test(e.target.tagName)){e.preventDefault();e.shiftKey?redo():undo()}});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("button");if(b&&tab==="lyrics")setTimeout(()=>b.blur(),0)});
 window.onbeforeunload=()=>(dirty||settingsDirty||arrDirty)?true:undefined;
