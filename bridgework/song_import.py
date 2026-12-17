@@ -434,10 +434,21 @@ def is_song(folder: Path) -> bool:
 
 def read_multitracks(folder: Path, als_name: str = None, edits: bool = True) -> Song:
     song = _read_multitracks(folder, als_name, edits)
+    song.key_detected = song.key
     if als_name is None and edits:
         from . import made
         made.use_cue_guide(song)        # cues from Config/Guide for parts the song's own Guide can't call out
+        if not made.is_made(folder):
+            key = clean_song_key(load_settings(folder).get("key"))
+            if key:
+                song.key = key           # the key corrected on the Song tab (a download's own is only a label)
     return song
+
+
+def clean_song_key(raw) -> str:
+    """A key chosen on the Song tab ("Bb", "F#m"), or "" when it isn't one."""
+    from .production import clean_key
+    return clean_key(raw)
 
 
 def cue_key(name: str) -> str:

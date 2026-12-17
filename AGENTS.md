@@ -70,7 +70,7 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 ## Module map
 | File | Role |
 |---|---|
-| `editor.py` | Song editor: Lyrics, Stem Mix, Reference, Custom tracks, Arrangements |
+| `editor.py` | Song editor: Song, Tracks (reference + custom tracks), Stem Mix, Lyrics, Arrangements |
 | `app_page.html`, `app.py` | Main app (Library, Services, Settings) and its APIs |
 | `song_import.py` | Reads MultiTracks sets; builds song sets |
 | `service.py`, `layout.py`, `production.py` | Service layout, transitions, pads, LTC, videos, trigger gates, countdown |
