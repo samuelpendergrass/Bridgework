@@ -71,7 +71,7 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 ## Module map
 | File | Role |
 |---|---|
-| `editor.py` | Song editor: Song, Tracks (reference + custom tracks), Stem Mix, Lyrics, Arrangements |
+| `editor.py` | Song editor: Song, Tracks (reference + custom tracks), Stem Mix, Lyrics, Arrangements. The Song tab's section sheet (`secSheet`) types sections like the lyric editor's lines; it keeps the cursor across redraws (`sheetKeep`/`sheetRestore`) and holds a new section as a draft row until it has a name. Its From a recording card (a Bridgework song): `detectTempo` and `findDownbeat` on the reference set the song's tempo and the reference's offset so the first downbeat lands on the recording's |
 | `app_page.html`, `app.py` | Main app (Library, Services, Settings) and its APIs |
 | `song_import.py` | Reads MultiTracks sets; builds song sets |
 | `service.py`, `layout.py`, `production.py` | Service layout, transitions, pads, LTC, videos, trigger gates, countdown |
