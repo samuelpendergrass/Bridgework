@@ -149,7 +149,7 @@ class Layout:
 
 def is_ending(name: str) -> bool:
     """A section that marks where a song ends: Ending or End (any number, e.g. "Ending 2").
-    Not Outro (Sam, Nov 24): an Outro is played through, so the song ends after it."""
+    Not Outro: an Outro is played through, so the song ends after it."""
     return re.match(r"(ending|end)\b", re.sub(r"[^a-z0-9]+", " ", (name or "").lower()).strip()) is not None
 
 
@@ -580,11 +580,11 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
                 clip_id += 1
         aux = next((x[1][4] for x in refs if x[1] and x[1][4]), None)
         body = group_output(si.clips_like_track(si.set_color(audio_track("Reference", aux, None, clips), colors.get("reference"))), output)
-        parts.append(si.set_mixer(body, on=False))      # off until someone turns it on in Live (Sam)
+        parts.append(si.set_mixer(body, on=False))      # off until someone turns it on in Live
 
     # one group per song, each its own colour (Service defaults > Colours); its tracks keep their
     # MultiTracks colours or take the group's
-    made = 0                            # the colours cycle over the groups actually built (Sam: a countdown
+    made = 0                            # the colours cycle over the groups actually built (a countdown
     for ps in layout.songs:             # or a song with no tracks was using one up)
         stems = [s for s in ps.song.stems if not re.search(r"click|guide", s.name, re.I)]
         custom = [] if ps.song.set_path else [(t, c) for t, c in si.custom_tracks_for_set(ps.song, ps.placements)]

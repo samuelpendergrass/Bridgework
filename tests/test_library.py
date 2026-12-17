@@ -389,7 +389,7 @@ def test_a_lock_this_mac_left_before_a_restart_is_free(tmp_path, monkeypatch):
     from bridgework import shared
     monkeypatch.setattr(shared, "_MAC_ID", "mymac")
     monkeypatch.setattr(shared, "_MAC", "Booth Mac")
-    monkeypatch.setattr(shared, "whoami", lambda person="": {"person": "Sam", "mac": "Booth Mac", "mac_id": "mymac"})
+    monkeypatch.setattr(shared, "whoami", lambda person="": {"person": "Alex", "mac": "Booth Mac", "mac_id": "mymac"})
     locks = shared.Locks(tmp_path)
     now = time.time()
     def put(**kw):
@@ -397,9 +397,9 @@ def test_a_lock_this_mac_left_before_a_restart_is_free(tmp_path, monkeypatch):
     put(mac_id="mymac")                                        # this Mac, before Bridgework restarted
     assert locks.current() is None and locks.other_app() is None
     assert locks.acquire("new")["ok"]
-    put(mac_id="othermac", person="Sam", mac="Booth Mac")      # Sam on another Mac (same name): still busy
+    put(mac_id="othermac", person="Alex", mac="Booth Mac")      # Alex on another Mac (same name): still busy
     assert locks.other_app() is not None and not locks.acquire("new")["ok"]
-    put(person="Sam", mac="Booth Mac")                         # written before Macs had an id: name and person
+    put(person="Alex", mac="Booth Mac")                         # written before Macs had an id: name and person
     assert locks.current() is None
     put(person="Jess", mac="Booth Mac")
     assert locks.current() is not None

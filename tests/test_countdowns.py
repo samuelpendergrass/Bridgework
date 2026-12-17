@@ -77,7 +77,7 @@ def test_settings_are_checked():
     assert prod.clean_key("F#m") == "F#m" and prod.clean_key("H") == ""
 
 
-# Sam's setup: two files in sync, the first few songs (not pitched) and the last song (pitched), each on
+# A typical setup: two files in sync, the first few songs (not pitched) and the last song (pitched), each on
 # its own track pair; Video D and Video D 2 are copies of Video C and Video C 2 for the other output
 SAM = {"video_tracks": [{"name": "Video C", "out": "1/2", "file": "first.wav", "pitch": False, "length": 900},
                         {"name": "Video D", "out": "3/4", "file": "first.wav", "pitch": False, "length": 900},

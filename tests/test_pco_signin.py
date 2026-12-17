@@ -51,11 +51,11 @@ def test_an_expired_sign_in_is_refreshed_by_itself(monkeypatch):
     def opener(req):
         got.append(req.headers["Authorization"])
         return _Resp(b'{"data": []}')
-    old = {"access_token": "OLD", "refresh_token": "R1", "expires_at": time.time() - 5, "name": "Sam"}
+    old = {"access_token": "OLD", "refresh_token": "R1", "expires_at": time.time() - 5, "name": "Test User"}
     c = pc.Client(opener=opener, oauth=old)
     c.get("/service_types")
     assert posts[0]["grant_type"] == "refresh_token" and posts[0]["refresh_token"] == "R1"
-    assert got == ["Bearer NEW"] and saved[0]["name"] == "Sam" and saved[0]["refresh_token"] == "R2"
+    assert got == ["Bearer NEW"] and saved[0]["name"] == "Test User" and saved[0]["refresh_token"] == "R2"
 
 
 def test_sign_in_through_the_app(tmp_path, monkeypatch):
@@ -69,7 +69,7 @@ def test_sign_in_through_the_app(tmp_path, monkeypatch):
     monkeypatch.setattr(pc, "exchange_code", lambda cid, sec, code, redirect, opener=None:
                         {"access_token": "A", "refresh_token": "R", "expires_at": time.time() + 7200,
                          "code": code, "redirect": redirect, "cid": cid})
-    monkeypatch.setattr(pc.Client, "me", lambda self: {"name": "Sam Pendergrass", "person_id": "9", "org": "HDC"})
+    monkeypatch.setattr(pc.Client, "me", lambda self: {"name": "Test User", "person_id": "9", "org": "Test Church"})
     server = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler({"root": root}))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
@@ -95,8 +95,8 @@ def test_sign_in_through_the_app(tmp_path, monkeypatch):
         assert code == 200 and "didn't finish" in page and not saved
         code, loc, _ = get(f"/pco/callback?state={q['state']}&code=c0de")
         assert code == 302 and loc == f"http://127.0.0.1:{port}/#settings/profile"
-        assert saved["access_token"] == "A" and saved["name"] == "Sam Pendergrass" and saved["org"] == "HDC"
-        assert app.load_config()["person"] == "Sam Pendergrass"        # no name was typed yet
+        assert saved["access_token"] == "A" and saved["name"] == "Test User" and saved["org"] == "Test Church"
+        assert app.load_config()["person"] == "Test User"        # no name was typed yet
         code, _, page = get(f"/pco/callback?state={q['state']}&code=again")   # a state is used once
         assert "didn't finish" in page
     finally:
