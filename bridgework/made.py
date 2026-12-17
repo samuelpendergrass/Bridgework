@@ -125,9 +125,13 @@ def clean(raw: dict) -> dict:
     unit = raw.get("click_unit")
     if unit not in click_units(meter, den):
         unit = default_click_unit(meter, den)
+    groups = str(raw.get("guide_groups") or "")
+    if groups not in guide_group_options(meter, den):
+        groups = default_guide_groups(meter, den)
     return {"title": title, "key": key, "bpm": bpm, "numerator": meter, "denominator": den,
             "count_in": max(0, min(4, count)), "sections": secs[:60], "voice": str(raw.get("voice") or DEFAULT_VOICE)[:80],
-            "full_count": bool(raw.get("full_count")), "click_unit": unit}
+            "full_count": bool(raw.get("full_count")), "click_unit": unit,
+            **({"guide_groups": groups} if groups else {})}
 
 
 UNITS = {"eighth": 0.5, "quarter": 1.0, "dotted": 1.5, "half": 2.0}       # in quarter notes
@@ -159,6 +163,48 @@ def default_click_unit(num: int, den: int) -> str:
     if den == 4:
         return "quarter"
     return "dotted" if num % 3 == 0 else "eighth"
+
+
+# ---- how the Guide counts an x/8 bar -------------------------------------------------------------------------
+# Not every eighth ("1 2 3 4 5 6 7"): the eighths grouped in twos and threes, one count a group. 6/8 counts
+# "1, 2" (3+3, on eighths 1 and 4), or "1, 2, 3" (2+2+2, on 1, 3 and 5); 7/8 counts 2+2+3 (on 1, 3, 5), 3+2+2
+# or 2+3+2. "eighth" counts every eighth. x/4 counts its beats, as before (no setting).
+
+def guide_group_options(num: int, den: int) -> List[str]:
+    """The groupings the Guide can count an x/8 bar in, most usual first; [] for x/4."""
+    if den != 8:
+        return []
+    out: List[str] = []
+    if num % 3 == 0:
+        out.append("+".join(["3"] * (num // 3)))
+    if num % 2 == 0:
+        out.append("+".join(["2"] * (num // 2)))
+    if num % 2 and num % 3:                       # 5/8, 7/8, 11/8...: twos and one three, the three moved along
+        twos = (num - 3) // 2
+        for at in range(twos, -1, -1):
+            out.append("+".join(["2"] * at + ["3"] + ["2"] * (twos - at)))
+    out.append("eighth")
+    return list(dict.fromkeys(out))
+
+
+def default_guide_groups(num: int, den: int) -> str:
+    opts = guide_group_options(num, den)
+    return opts[0] if opts else ""
+
+
+def guide_ticks(spec: dict, length: float) -> List[float]:
+    """Where the Guide's counts go in a bar of this length (quarter notes from its downbeat): for an x/8 song, the
+    start of each group of eighths (an odd bar's groups stop where it does); otherwise where the click sounds."""
+    g = spec.get("guide_groups") or ""
+    if spec.get("denominator") != 8 or not g or g == "eighth":
+        return click_ticks(dict(spec, click_unit="eighth") if g == "eighth" else spec, length)
+    out, at = [], 0
+    for size in (int(x) for x in g.split("+")):
+        if at * 0.5 >= length - 1e-9:
+            break
+        out.append(at * 0.5)
+        at += size
+    return out
 
 
 def section_moves(old: dict, new: dict) -> Optional[Dict[int, int]]:
@@ -507,7 +553,7 @@ def render(folder: Path, config: Path) -> List[str]:
     _write(folder / "MultiTracks" / "Click Track.wav", click)
     s.bar_starts = {at: length for at, length, _, _ in bars_of(spec)}
     guide, gnotes = guide_audio(s, n, spec["count_in"], cue_library(config, spec["voice"]), spec["voice"], total, spb,
-                               bool(spec.get("full_count")), ticks=lambda length: click_ticks(spec, length))
+                               bool(spec.get("full_count")), ticks=lambda length: guide_ticks(spec, length))
     notes += gnotes
     _write(folder / "MultiTracks" / "Guide.wav", guide)
     return notes

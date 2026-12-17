@@ -2028,7 +2028,8 @@ function tabState(k){const ok=n=>({st:"ok",note:n}),miss=n=>({st:"miss",note:n})
  if(k==="arrange"){const n=((S.settings&&S.settings.arrangements)||[]).length;
   return n?ok(n+" arrangement"+(n>1?"s":"")+" besides the song as downloaded"):opt("Optional: the song as downloaded is always there")}
  return opt("")}
-function goTab(k){if(k===tab||!S)return;stop();stopSolo();solo=null;alStop();LINE_T=null;lineOpen="@ref";if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}
+// each tab opens small: the line-up closed, the section sheet on one row, How recording works closed
+function goTab(k){if(k===tab||!S)return;stop();stopSolo();solo=null;alStop();LINE_T=null;lineOpen=null;sheetAll=false;howtoOpen=false;if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}
 // the app's banner asks for a tab (Song setup → the tab that needs work)
 window.addEventListener("message",e=>{const d=e.data;if(e.source!==window.parent||!d||d.tb!=="goTab")return;
  const k=tabId(d.tab);if(k)goTab(k)});
@@ -2160,6 +2161,7 @@ function draw(){const m=document.getElementById("main");if(onRefTab())refInit();
  if(!S.text){m.append($("p",{class:"empty",text:"No lyrics yet. Use Import lyrics to bring in this song's lyrics."}));return}
  drawLyrics(m);m.scrollTop=y}
 // ---- the lyric editor: tap timing on top, then the song, then the slides ---------
+let howtoOpen=false;             // the Lyrics tab's How recording works: for this visit to the tab
 let PRE=2;try{PRE=+localStorage.getItem("tb.preroll")||2}catch(e){}
 // Quick: record only the lyric sections that still need taps; straight on only into the very next
 // part, otherwise stop and jump there with the pre-roll. Complete: straight through from the playhead.
@@ -2767,8 +2769,7 @@ function drawLyrics(m){if(!taps){loadTaps();histReset()}nowKey="";const stemKey=
  m.append($("div",{class:"band"},...tapBar(),songBar(),vbar));
  const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> records from the playhead (click the song bar to move it) after the pre-roll, with a count-in, then carries on into the next sections that need taps; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a slide, its time or its marker (<kbd>⌘</kbd>-click or <kbd>Shift</kbd>-click for more), then <kbd>←</kbd> <kbd>→</kbd> moves them a beat (on 2 Line just that slide moves, marked <span style=\"color:#7aa7e0\">•</span>, and <kbd>Backspace</kbd> puts it back). Double-click a slide to edit its text. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
  const howto=$("details",{class:"howto"},$("summary",{text:"How recording works"}),hint);
- try{if(localStorage.getItem("tb.howto")==="open")howto.open=true}catch(e){}
- howto.ontoggle=()=>{try{localStorage.setItem("tb.howto",howto.open?"open":"closed")}catch(e){}};
+ howto.open=howtoOpen;howto.ontoggle=()=>{howtoOpen=howto.open};
  m.append($("div",{class:"recplan",id:"recplan",text:planText()}),howto);
  if(!coreList().length)m.append($("div",{class:"notice",text:noCoreReason()}));
  if(refLooksOff()&&chosen.some(f=>f.startsWith("ref:")))m.append($("div",{class:"notice warn"},$("span",{text:refOffText()+" Taps made against it can land in the wrong place."}),
@@ -2859,7 +2860,7 @@ function stemTick(){const ph=document.querySelectorAll(".playhead"),b=stemTime()
  if(soloPlay){if(AC.currentTime>=soloPlay.stopAt)endSolo();else requestAnimationFrame(stemTick)}}
 // The line-up tools (Reference card, Sections in your file) work on refChoice(): the Reference, or the added
 // file whose Line up is open on the Tracks tab (LINE_T). What must always be the Reference reads S.settings.reference.
-let LINE_T=null,lineOpen="@ref";
+let LINE_T=null,lineOpen=null;
 function refChoice(){return LINE_T||S.settings.reference||{}}
 function putRef(nx){if(LINE_T){for(const k of Object.keys(LINE_T))delete LINE_T[k];Object.assign(LINE_T,nx)}else S.settings.reference=nx}
 function openLine(id){stop();stopSolo();solo=null;lineOpen=lineOpen===id?null:id;
@@ -3285,6 +3286,22 @@ async function fitRecording(){const f=refChoice().file,E=S.made;if(!f||!E||fitBu
   fitMsg="Found "+T+" BPM and the first downbeat at "+clockOf(d.t)+(d.sure?".":" (not sure which beat is beat one: listen, and use − beat / + beat if it's off).")+" Listen with the click to check."}
  catch(e){fitMsg="Couldn't listen to it: "+e.message}
  fitBusy=false;drawStems()}
+// an x/8 Bridgework song: how the Guide counts a bar (the count-in, and a full count into a section): one count a
+// group of eighths, 6/8 as "1, 2" on eighths 1 and 4 (usual), or "1, 2, 3" on 1, 3 and 5; 7/8 as 2+2+3 and so on
+function guideGroupOpts(n){const out=[];if(n%3===0)out.push(Array(n/3).fill(3).join("+"));if(n%2===0)out.push(Array(n/2).fill(2).join("+"));
+ if(n%2&&n%3){const tw=(n-3)/2;for(let at=tw;at>=0;at--)out.push([...Array(at).fill(2),3,...Array(tw-at).fill(2)].join("+"))}
+ out.push("eighth");return [...new Set(out)]}
+// the words a full count into a section says: its name, then the bar's other counts
+function fullCountWords(E){const n=E.numerator||4,g=(E.denominator||4)===8?(E.guide_groups||guideGroupOpts(n)[0]):"",k=g&&g!=="eighth"?g.split("+").length:n;
+ return ["Chorus",...Array.from({length:Math.max(0,k-1)},(_,i)=>String(i+2))].join(", ")}
+function guideCounts(E,dis){if((E.denominator||4)!==8)return [];const n=E.numerator||6,opts=guideGroupOpts(n),cur=E.guide_groups||opts[0];
+ const label=g=>{if(g==="eighth")return "Every eighth (1–"+n+")";const sz=g.split("+").map(Number);let at=1;const on=sz.map(s=>{const a=at;at+=s;return a});
+  return sz.map((_,i)=>i+1).join(", ")+" · on "+on.join(", ")};
+ return [$("div",{class:"lbl",style:"margin-top:10px",text:"Counts in "+n+"/8"}),
+  $("div",{class:"row",style:"gap:6px;flex-wrap:wrap"},...opts.map(g=>{const on=g===cur;
+   return $("button",{class:"pickbtn"+(on?" on":""),"aria-pressed":on?"true":"false",...dis,title:g==="eighth"?"Count every eighth":"Groups of "+g.replace(/\+/g," + ")+" eighths: one count each",
+    onclick:()=>{if(!on)madeApply(F=>{F.guide_groups=g})}},(on?"✓ ":"")+label(g))})),
+  $("span",{class:"dnote",text:"How the Guide counts the count-in (and a full count into a section): the numbers on these eighths."})]}
 function detailsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator||4;
  const bars=E?E.sections.reduce((t,x)=>t+x.bars,0):Math.round(S.length/n);       // as the chips on the other tabs count it
  const projects=S.origin&&S.origin[0]==="Ableton song",from=projects?"the Ableton sets' audio":"the download";
@@ -3304,7 +3321,7 @@ function detailsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerato
    onchange:e=>{const m=String(e.target.value).match(/^\s*(\d{1,2})\s*\/\s*(4|8)\s*$/),k=m?+m[1]:0;
     if(!m||k<2||k>15){alert("Type the meter as beats / note, like 4/4, 5/4, 9/4, 6/8 or 12/8 (2 to 15 beats, /4 or /8).");e.target.value=(E.numerator||4)+"/"+(E.denominator||4);return}
     const d=+m[2];madeApply(F=>{if(d!==(F.denominator||4))F.bpm=Math.round(F.bpm*d/(F.denominator||4)*100)/100;   // the same speed, counted in the new note
-     F.numerator=k;F.denominator=d;F.click_unit=d===4?"quarter":k%3===0?"dotted":"eighth";      // a new meter starts from its usual count
+     F.numerator=k;F.denominator=d;F.click_unit=d===4?"quarter":k%3===0?"dotted":"eighth";delete F.guide_groups;      // a new meter starts from its usual count
      for(const s of F.sections)if(s.beats>15)delete s.beats})}}):ro(S.meter||n+"/4");
  return $("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Song details"}),
    $("span",{class:"lbl",text:E?"A Bridgework song: you set these, and its click and guide follow them":"Tempo and meter come from the audio, so they're locked here"})),
@@ -3329,8 +3346,9 @@ function guideCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator|
    col("Click counts",$("div",{class:"row",style:"gap:6px;flex-wrap:wrap"},...clickUnits(E).map(([u,q,l])=>{const on=(E.click_unit||"")===u,per=Math.round(madeBar(E)/q);
      return $("button",{class:"pickbtn"+(on?" on":""),"aria-pressed":on?"true":"false",...dis,onclick:()=>madeApply(F=>{F.click_unit=u})},(on?"✓ ":"")+l+" ("+per+" a bar)")})),
     $("span",{class:"dnote",text:"Half or double the click without changing the song: its sections, lyrics and arrangements stay where they are."})),
-   col("Guide",$("label",{class:"lbl",title:fullTip},$("input",{type:"checkbox",...(E.full_count?{checked:""}:{}),...dis,onchange:e=>madeApply(F=>{F.full_count=e.target.checked})})," Full count into each section (Chorus, 2, 3, 4)"),
-    $("span",{class:"dnote",text:"Calls each section a bar early, from the cues in Config/Guide."}))));
+   col("Guide",$("label",{class:"lbl",title:fullTip},$("input",{type:"checkbox",...(E.full_count?{checked:""}:{}),...dis,onchange:e=>madeApply(F=>{F.full_count=e.target.checked})})," Full count into each section ("+fullCountWords(E)+")"),
+    $("span",{class:"dnote",text:"Calls each section a bar early, from the cues in Config/Guide."}),
+    ...guideCounts(E,dis))));
  const ci=first&&first.start>0?first.start/n:0;
  return $("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Click and Guide"}),
    $("span",{class:"lbl",text:"What the band hears: the download's own Click and Guide tracks, or a click Bridgework makes"})),
@@ -3444,7 +3462,7 @@ function colorPick(btn,name){document.querySelectorAll(".colorpop").forEach(x=>x
 // section starts as long as the one above it; a download's splits the one it's typed in (its audio can't grow), and
 // its bars move where the next section starts. Linked sections (the same name) change together, as on the strip.
 // A new section is a draft row until it has a name (a nameless section isn't kept), then it's added.
-let sheetAll=false;try{sheetAll=localStorage.getItem("tb.sheetall")==="1"}catch(e){}
+let sheetAll=false;              // "Show all": for this visit to the tab
 let sheetFocus=null,sheetDraft=null;       // where the cursor goes after the next draw; {at, bars} of a new row
 function sheetKeep(){if(sheetFocus)return sheetFocus;const a=document.activeElement;    // a move asked for (Tab, Return) wins
  if(a&&a.dataset&&a.dataset.sheet)return {k:a.dataset.sheet,v:a.value,s:a.selectionStart,e:a.selectionEnd,dirty:a.value!==a.defaultValue};
@@ -3560,7 +3578,7 @@ function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n
  const head=$("div",{class:"sheetrow sheethead",style:`grid-template-columns:${cols}`},$("span",{text:"#"}),$("span"),$("span",{text:"SECTION"}),$("span",{text:"BARS"}),
   ...(E?[$("span",{text:"LAST BAR"}),$("span",{text:"CLICK"})]:[]),$("span",{text:"STARTS"}),$("span"));
  const foot=$("div",{class:"sheetfoot"},
-  $("button",{"aria-expanded":sheetAll?"true":"false",onclick:()=>{sheetAll=!sheetAll;try{localStorage.setItem("tb.sheetall",sheetAll?"1":"0")}catch(e){}draw()}},sheetAll?"▴ Show only the selected section":"▾ Show all "+count+" sections"),
+  $("button",{"aria-expanded":sheetAll?"true":"false",onclick:()=>{sheetAll=!sheetAll;draw()}},sheetAll?"▴ Show only the selected section":"▾ Show all "+count+" sections"),
   E?$("button",{...dis,onclick:()=>{sheetDraft={at:count,bars:E.sections[count-1].bars};sheetGo("d:name");draw()}},"+ Add section"):"",
   !E&&S.sections_edited?$("button",{...dis,onclick:secReset,title:"Go back to the sections Bridgework found in the set"},"Reset to detected"):"",
   $("span",{class:"lbl sheetkeys"},$("kbd",{text:"⌥ Return"}),E?" adds a section where the cursor is (before the name: above) · ":" splits this section where the cursor is · ",$("kbd",{text:"← →"})," bars (section selected) · ",$("kbd",{text:"Return"})," next · ",$("kbd",{text:"Tab"})," name → bars"+(E?" → last bar":"")+" · ",$("kbd",{text:"↑ ↓"})," previous / next"+(E?" · ":""),E?$("kbd",{text:"⌫"}):"",E?" in an empty name deletes it, at the start of a name joins it to the one before; with a section selected, removes it":""));
@@ -3960,7 +3978,7 @@ function rhState(mode){let spare=true,kept={};
  if(mode==="stems")Object.assign(st,{click:true,guide:true,ref:true,custom:true});
  return st}
 function rhRemember(){if(!rh||rh.mode!=="rehearsal")return;try{localStorage.setItem("bw.rhprefs",JSON.stringify(Object.fromEntries(RH_REMEMBER.map(k=>[k,rh[k]]))))}catch(e){}}
-async function rhOpen(mode){if(LINE_T){LINE_T=null;lineOpen="@ref";stopSolo();solo=null;draw()}       // exports use the Reference, never the open line-up
+async function rhOpen(mode){if(LINE_T){LINE_T=null;lineOpen=null;stopSolo();solo=null;draw()}       // exports use the Reference, never the open line-up
  stop();stopSolo();solo=null;ctStop(true);apStop();
  if(ctSaveT)await ctFlush();
  rh=rhState(mode||"rehearsal");rhDraw();rhLoadPlan()}
