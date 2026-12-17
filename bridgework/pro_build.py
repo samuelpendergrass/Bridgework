@@ -47,14 +47,23 @@ GROUP_COLORS = {
 }
 
 
-def group_color(name: str) -> Optional[str]:
+def color_key(name: str) -> str:
+    """A section or group name as colours are looked up: "2L Pre-Chorus (slides 1-2)" -> "prechorus"."""
     n = re.sub(r"^[12]l\s+", "", re.sub(r"\s*\([^)]*\)\s*$", "", name.strip().lower()))   # "(slides 1-2)" too
     n = re.sub(r"\bpre[\s-]*chorus", "prechorus", n)
-    n = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", n)).strip()
-    if n in GROUP_COLORS:
-        return GROUP_COLORS[n]
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", n)).strip()
+
+
+def group_color(name: str, colors: Optional[dict] = None) -> Optional[str]:
+    """The group's colour: the song's own for that name (song.json "colors", picked in the Song editor), else the
+    church's default for it, else for its base name ("Verse 7" -> Verse)."""
+    n = color_key(name)
     base = re.sub(r" \d+$", "", n)
-    return GROUP_COLORS.get(base)
+    for table in (colors or {}, GROUP_COLORS):
+        c = table.get(n) or table.get(base)
+        if isinstance(c, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", c):
+            return c.upper()
+    return None
 
 
 def _color_msg(hex_color: str) -> bytes:
@@ -227,9 +236,9 @@ def _copy_slide(template: bytes, text: str) -> Tuple[str, bytes]:
     return _uuid_of(first(parse(cue), 1)), cue
 
 
-def _group(template: bytes, name: str, cue_ids: List[str]) -> Tuple[str, bytes]:
+def _group(template: bytes, name: str, cue_ids: List[str], colors: Optional[dict] = None) -> Tuple[str, bytes]:
     gid = _new_uuid()
-    color = group_color(name)
+    color = group_color(name, colors)
     g = [(f, w, _uuid_msg(gid)) if f == 1 else (f, w, name.encode()) if f == 2 else (f, w, v)
          for f, w, v in parse(template) if not (f == 3 and color)]
     if not any(f == 2 for f, _, _ in g):           # a style group with no name: ProPresenter leaves the field out
@@ -282,7 +291,7 @@ def arrangement_label(name: str, version: str = "") -> str:
 
 
 def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
-          style1: bytes, style2: bytes, select: str = "", exact: bool = False) -> bytes:
+          style1: bytes, style2: bytes, select: str = "", exact: bool = False, colors: Optional[dict] = None) -> bytes:
     """exact: the arrangements' section lists are used as given (from tapped steps).
     Arrangement names that already end in "1 Line"/"2 Line" (or 1L/2L) use that
     version only. Arrangements are named "<name> 1L" / "<name> 2L"."""
@@ -303,7 +312,7 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
                 ids.append(cid)
                 cues.append(cue)
             if ids:
-                g, entry = _group(style.group, f"{prefix} {b.name.title()}", ids)
+                g, entry = _group(style.group, f"{prefix} {b.name.title()}", ids, colors)
                 gid[(b.name, version)] = g
                 groups.append(entry)
 
@@ -340,7 +349,7 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
         if not ids:
             return None
         runs = f"{ks[0] + 1}–{ks[-1] + 1}" if list(ks) == list(range(ks[0], ks[-1] + 1)) else ", ".join(str(k + 1) for k in ks)
-        g, entry = _group(style.group, f"{prefix} {name.title()} (slides {runs})", ids)
+        g, entry = _group(style.group, f"{prefix} {name.title()} (slides {runs})", ids, colors)
         gid[(item, version)] = g
         groups.append(entry)
         return g
@@ -412,7 +421,8 @@ def export_song(song: si.Song, library: Path, sequences: Sequence[Tuple[str, Seq
             notes.append(f"{name}: {e}")
     arrs += arrangements_for_song(song, text, list(extra), notes)    # (name, placements) not saved with the song
     s1, s2 = find_style(library)
-    data = build(song.title, lt.with_rules(text, lt.rules_for(song)), arrs, s1.read_bytes(), s2.read_bytes(), select)
+    data = build(song.title, lt.with_rules(text, lt.rules_for(song)), arrs, s1.read_bytes(), s2.read_bytes(), select,
+                 colors=si.load_settings(song.folder).get("colors"))
     out = Path(song.folder) / si.OUTPUT_FOLDER / f"{song.title}.pro"
     out.parent.mkdir(parents=True, exist_ok=True)
     shared.write_bytes(out, data)

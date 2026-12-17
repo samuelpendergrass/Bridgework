@@ -313,6 +313,21 @@ def edit_sections(folder: Path, edit: dict) -> dict:
         cur.pop("sections", None)
         save_settings(folder, cur)
         return {"map": None, "renamed": {}, "split": None}
+    if op == "restore":                      # undo / redo: the edits as they were ({base, rows}, or none)
+        was = edit.get("sections")
+        if was is None:
+            cur.pop("sections", None)
+        else:
+            try:
+                rows = [{"name": str(r["name"]).strip()[:60], "time": round(float(r["time"]), 6)} for r in was["rows"]]
+                base = [round(float(b), 6) for b in was["base"]]
+            except (KeyError, TypeError, ValueError):
+                raise ValueError("Those sections can't be put back.")
+            if not rows or any(not r["name"] for r in rows) or any(b["time"] <= a["time"] for a, b in zip(rows, rows[1:])):
+                raise ValueError("Those sections can't be put back.")
+            cur["sections"] = {"base": base, "rows": rows}
+        save_settings(folder, cur)
+        return {"map": None, "renamed": {}, "split": None}
     song = read_multitracks(folder)
     detected = read_multitracks(folder, edits=False)
     idx, base = _real_sections(song), [detected.sections[i].time for i in _real_sections(detected)]
