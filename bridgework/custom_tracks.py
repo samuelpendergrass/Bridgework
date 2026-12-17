@@ -1,4 +1,17 @@
-"""Custom tracks: parts recorded in the song editor (harmonies, a house bass
+"""The song's tracks (the Tracks tab): audio laid over the song, each with a role.
+
+ROLES: "reference" (the recording the song is matched to: one per song, always a file), "harmony" and
+"instrument". A track is either RECORDED here (takes, below) or a FILE added from disk (an MP3, WAV or
+AIFF in the song's folder), lined up with the song like the reference always was: one `offset`, `marks`
+(its own tempo) or a section `map` ([song beat from, to, file seconds at from, at to], null where the file
+doesn't have that part). A file track:
+
+    {"id": "ref", "name": "Reference", "role": "reference", "file": "Bridgework/Reference/Album.wav",
+     "offset": 1.2, "marks": [...], "map": [...], "map_auto": {...}, "key": "A", "in_set": true, "aux": null}
+
+The Reference used to live in Bridgework/song.json as "reference"; `load` moves it here once.
+
+Recorded tracks: parts recorded in the song editor (harmonies, a house bass
 part ...), one take per *core* section, reused at every repeat.
 
 A core section is what the lyrics already group: song sections that share a
@@ -34,6 +47,8 @@ from . import song_import as si
 
 FOLDER = "Custom"
 PICKUPS = (0.0, 0.5, 1.0, 2.0, 4.0)        # beats kept before each section
+ROLES = ("reference", "harmony", "instrument")
+REF_ID = "ref"
 
 
 def folder(song_folder: Path) -> Path:
@@ -58,12 +73,92 @@ def cores(song: si.Song, mapping: Optional[Dict[str, Optional[str]]] = None) -> 
 
 def load(song_folder: Path) -> dict:
     p = folder(song_folder) / "custom.json"
-    if not p.exists():
-        return {"tracks": []}
-    try:
-        return clean(shared.upgrade(p, json.loads(p.read_text())), song_folder)
-    except (ValueError, OSError):
-        return {"tracks": []}
+    data = {"tracks": []}
+    if p.exists():
+        try:
+            data = clean(shared.upgrade(p, json.loads(p.read_text())), song_folder)
+        except (ValueError, OSError):
+            data = {"tracks": []}
+    return _take_old_reference(song_folder, data)
+
+
+def _take_old_reference(song_folder: Path, data: dict) -> dict:
+    """Once per song: the Reference kept in song.json ("reference") becomes the track with the Reference role."""
+    cur = si.load_settings(song_folder)
+    if "reference" not in cur:
+        return data
+    old = cur.pop("reference")
+    si.save_settings(song_folder, cur)
+    # Bridgework no longer writes it there, so what's there is newer than the tracks (an older copy of the app):
+    # it replaces the Reference track; an empty one ({}) means the reference was removed.
+    was = next((t for t in data["tracks"] if t["role"] == "reference"), None)
+    rest = [t for t in data["tracks"] if t is not was]
+    if isinstance(old, dict) and old.get("file"):
+        rest = [t for t in rest if t.get("file") != Path(str(old["file"])).as_posix()]
+        new = dict(old, id=(was or {}).get("id") or REF_ID, role="reference",
+                   name=str(old.get("name") or "Reference"))
+        return save(song_folder, {"tracks": [new] + rest})
+    if was is not None and isinstance(old, dict):
+        return save(song_folder, {"tracks": rest})
+    return data
+
+
+def _file_track(t: dict) -> dict:
+    """The fields a file track keeps, checked (the old reference's shape)."""
+    out = {"file": Path(str(t["file"])).as_posix(), "offset": round(float(t.get("offset") or 0.0), 4)}
+    marks = si.clean_marks(t.get("marks"))
+    if marks:
+        out["marks"] = [list(m) for m in marks]
+    m = si.clean_ref_map(t.get("map"))
+    if m:
+        out["map"] = [list(x) for x in m]
+        if isinstance(t.get("map_auto"), dict) and t["map_auto"]:
+            out["map_auto"] = t["map_auto"]
+    return dict(t, **out)
+
+
+def reference(song_folder: Path) -> dict:
+    """The song's reference recording in the shape the builds use: {file, offset, marks?, map?, map_auto?,
+    in_set, name, aux, key}, or {} when no track has the Reference role."""
+    for t in load(song_folder)["tracks"]:
+        if t["role"] == "reference" and t.get("file"):
+            return as_reference(t)
+    return {}
+
+
+def as_reference(t: dict) -> dict:
+    """A file track as the reference shape (its name is the Live track's name)."""
+    keep = ("file", "offset", "marks", "map", "map_auto", "in_set", "aux")
+    return {**{k: t[k] for k in keep if k in t}, "name": t["name"], "key": t.get("key") or None}
+
+
+def set_reference(song_folder: Path, ref: Optional[dict]) -> dict:
+    """Make `ref` (the reference shape, or {} / None for none) the song's Reference track. The track keeps
+    its id; a file track added for another role that now becomes the reference takes the role."""
+    data = load(song_folder)
+    tracks = data["tracks"]
+    at = next((i for i, t in enumerate(tracks) if t["role"] == "reference"), None)
+    if not ref or not ref.get("file"):
+        if at is not None:
+            tracks.pop(at)
+        return save(song_folder, {"tracks": tracks})
+    same = next((i for i, t in enumerate(tracks) if t.get("file") == ref["file"] and i != at), None)
+    if same is not None and at is not None:
+        tracks.pop(at)                     # the file was already a track: it takes over as the reference
+        at = same if same < at else same - 1
+    elif same is not None:
+        at = same
+    base = tracks[at] if at is not None else {"id": REF_ID}
+    new = dict(base, **{k: v for k, v in ref.items() if k != "name"}, role="reference",
+               name=(str(ref.get("name") or base.get("name") or "Reference").strip() or "Reference")[:60])
+    for k in ("marks", "map", "map_auto"):
+        if k not in ref:
+            new.pop(k, None)
+    if at is None:
+        tracks.insert(0, new)
+    else:
+        tracks[at] = new
+    return save(song_folder, {"tracks": tracks})
 
 
 def save(song_folder: Path, data: dict) -> dict:
@@ -109,26 +204,54 @@ def clean(data: dict, song_folder: Path) -> dict:
         full = ({"file": frel, "start": float(full["start"]), "end": float(full["end"])}
                 if frel and all(isinstance(full.get(k), (int, float)) for k in ("start", "end")) else None)
         pickup = float(t.get("pickup") or 0)
-        tracks.append({
-            "id": tid,
-            "name": (re.sub(r"\s+", " ", str(t.get("name") or "")).strip() or "Custom track")[:40],
+        name = (re.sub(r"\s+", " ", str(t.get("name") or "")).strip() or "Custom track")[:60]
+        file = _song_file(song_folder, t.get("file"))
+        role = t.get("role") if t.get("role") in ROLES else ("harmony" if si.is_vocal(name) else "instrument")
+        if role == "reference" and (not file or any(x["role"] == "reference" for x in tracks)):
+            role = "harmony" if si.is_vocal(name) else "instrument"      # one reference, and only a file can be it
+        common = {
+            "id": tid, "name": name, "role": role,
             "key": str(t.get("key") or "") if re.fullmatch(r"[A-G][b#]?m?", str(t.get("key") or "")) else "",
             "in_set": bool(t.get("in_set", True)),
-            "aux": si.canon_aux(t.get("aux")),
+            "aux": si.canon_aux(si.AUX_ALIASES.get(t.get("aux"), t.get("aux"))),
+            # the rehearsal part picked by hand ("" = none); without it the name decides
+            **({"rehearsal": str(t["rehearsal"])[:30]} if isinstance(t.get("rehearsal"), str) else {}),
+        }
+        if file:
+            tracks.append(_file_track(dict(common, file=file, **{k: t[k] for k in ("offset", "marks", "map", "map_auto")
+                                                                if k in t})))
+            continue
+        tracks.append(dict(common, **{
             "pickup": pickup if pickup in PICKUPS else 0.0,
             "skip": sorted({str(x)[:80] for x in (t.get("skip") or [])}),
             "takes": takes,
             **({"full": full} if full else {}),
-            # the rehearsal part picked by hand ("" = none); without it the name decides
-            **({"rehearsal": str(t["rehearsal"])[:30]} if isinstance(t.get("rehearsal"), str) else {}),
-        })
+        }))
+    tracks.sort(key=lambda x: x["role"] != "reference")          # the reference first
     return {"tracks": tracks}
+
+
+def _song_file(song_folder: Path, rel) -> Optional[str]:
+    """An added file's path inside the song's folder (not its MultiTracks stems), or None."""
+    if not isinstance(rel, str) or not rel or rel.startswith(("/", "\\")) or ".." in Path(rel).parts:
+        return None
+    for old in si.OLDER_OUTPUT_FOLDERS:              # a path saved under an earlier folder name
+        if rel.startswith(old + "/"):
+            rel = si.OUTPUT_FOLDER + rel[len(old):]
+    if Path(rel).parts[:1] == ("MultiTracks",):
+        return None
+    return Path(rel).as_posix()
+
+
+def recorded(data: dict) -> list:
+    """The tracks recorded here (not files)."""
+    return [t for t in data["tracks"] if not t.get("file")]
 
 
 def _tidy(song_folder: Path, data: dict) -> None:
     """Delete take files no track uses any more (only inside Custom/)."""
-    used = {tk["file"] for t in data["tracks"] for tk in t["takes"].values()} | \
-        {t["full"]["file"] for t in data["tracks"] if t.get("full")}
+    rec = recorded(data)
+    used = {tk["file"] for t in rec for tk in t["takes"].values()} | {t["full"]["file"] for t in rec if t.get("full")}
     root = folder(song_folder)
     for f in root.rglob("*.wav"):
         if f.relative_to(root).as_posix() not in used:

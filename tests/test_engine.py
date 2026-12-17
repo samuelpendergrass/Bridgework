@@ -656,7 +656,7 @@ def test_delete_reference_only_touches_tracks_builder_copies(tmp_path: Path, mon
             editor.delete_reference(tmp_path, bad)
     assert editor.delete_reference(tmp_path, rel) == "Album.wav moved to the Trash."
     assert mine.exists() and not copy.exists() and (tmp_path / "home" / ".Trash" / "Album.wav").exists()
-    assert si.load_settings(tmp_path)["reference"] == {}
+    assert si.song_reference(tmp_path) == {} and "reference" not in si.load_settings(tmp_path)
 
 
 def test_two_line_slides_moved_by_hand():
@@ -1690,7 +1690,7 @@ def test_convert_mp3_reference_to_wav(tmp_path):
     si.save_settings(folder, {"reference": {"file": "Bridgework/Reference/live.mp3", "offset": 2.5, "name": "Live", "aux": None,
                                             "in_set": False, "marks": [[0, 2.5], [8, 6.0]]}})
     msg = editor.convert_reference(folder, "Bridgework/Reference/live.mp3")
-    cur = si.load_settings(folder)["reference"]
+    cur = si.song_reference(folder)
     assert cur["file"] == "Bridgework/Reference/live.wav" and cur["in_set"] is True and cur["offset"] == 2.5 and cur["marks"] == [[0, 2.5], [8, 6.0]]
     with wave.open(str(folder / cur["file"])) as w:
         assert w.getnframes() > 40000
@@ -1808,7 +1808,7 @@ def test_the_sets_mp3_track_is_the_reference_and_loads_into_it(tmp_path):
         f.write(xml.encode())
     assert si.mp3_track_source(folder) == "MP3's/Always On Time (F).wav"
     assert "Loaded" in ed.use_set_mp3(folder)
-    ref = si.load_settings(folder)["reference"]
+    ref = si.song_reference(folder)
     assert ref["file"] == "Bridgework/Reference/Always On Time (F).wav" and ref["in_set"] and ref["offset"] == 0
     assert (folder / "MP3's" / "Always On Time (F).wav").is_file()     # the original is left alone
 

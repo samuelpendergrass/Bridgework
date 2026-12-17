@@ -565,9 +565,9 @@ def load_settings(folder: Path) -> dict:
     if isinstance(data, dict):            # aux names saved before a rename read as the new name
         if isinstance(data.get("routes"), dict):
             data["routes"] = {k: AUX_ALIASES.get(v, v) for k, v in data["routes"].items()}
-        if isinstance(data.get("reference"), dict) and data["reference"].get("aux"):
-            data["reference"]["aux"] = AUX_ALIASES.get(data["reference"]["aux"], data["reference"]["aux"])
-        ref = data.get("reference")
+        ref = data.get("reference")         # (before the tracks list: moved there by custom_tracks.load)
+        if isinstance(ref, dict) and ref.get("aux"):
+            ref["aux"] = AUX_ALIASES.get(ref["aux"], ref["aux"])
         if isinstance(ref, dict) and isinstance(ref.get("file"), str):     # a path saved under an earlier folder name
             for old in OLDER_OUTPUT_FOLDERS:
                 if ref["file"].startswith(old + "/"):
@@ -1585,9 +1585,15 @@ def audio_seconds(path: Path) -> Optional[float]:
     return secs
 
 
-def reference_end_beats(folder: Path, bpm: float) -> Optional[float]:
-    """The song beat where the chosen reference recording ends, lined up as it is now (offset or marks)."""
-    ref = load_settings(folder).get("reference") or {}
+def song_reference(folder: Path) -> dict:
+    """The song's Reference track, in the reference shape (see custom_tracks.reference); {} for none."""
+    from . import custom_tracks as ct
+    return ct.reference(folder)
+
+
+def reference_end_beats(folder: Path, bpm: float, ref: dict = None) -> Optional[float]:
+    """The song beat where the chosen reference recording (or another file track) ends, lined up as it is now."""
+    ref = song_reference(folder) if ref is None else ref
     if not ref.get("file") or not bpm:
         return None
     secs = audio_seconds(Path(folder) / ref["file"])
@@ -1608,25 +1614,27 @@ def reference_end_beats(folder: Path, bpm: float) -> Optional[float]:
     return round(hi, 6)
 
 
-def reference_stem(song: Song):
+def reference_stem(song: Song, ref: dict = None, label: str = "reference"):
     """The song's reference recording for the Live set, if one is chosen in the
     song editor and its length can be read (WAV or AIFF):
     (stem, project path, offset, track name, aux, warp): `warp` is None unless the recording is lined
     up with two or more marks (it has its own tempo), then [(song beat, file seconds)] including both ends.
-    With a section map, offset and warp are unused: `reference_clips` cuts each region by the map."""
-    ref = load_settings(song.folder).get("reference") or {}
+    With a section map, offset and warp are unused: `reference_clips` cuts each region by the map.
+    `ref`: another file track (a harmony or instrument file) in the same shape; default the Reference."""
+    ref = song_reference(song.folder) if ref is None else ref
     if not ref.get("file") or not ref.get("in_set", True):
         return None
     path = Path(song.folder) / ref["file"]
     if path.suffix.lower() not in IN_SET:
-        song.notes.append(f"reference {ref['file']} isn't WAV or AIFF; not added to the set")
+        song.notes.append(f"{label} {ref['file']} isn't WAV or AIFF; not added to the set")
         return None
     try:
         frames, rate = audio_info(path)
     except (OSError, ValueError):
-        song.notes.append(f"couldn't read the reference {ref['file']}; not added to the set")
+        song.notes.append(f"couldn't read the {label} {ref['file']}; not added to the set")
         return None
-    st = Stem("Reference", path.name, frames, rate, path.stat().st_size, None)
+    st = Stem("Reference" if label == "reference" else (ref.get("name") or "Track"), path.name, frames, rate,
+              path.stat().st_size, None)
     aux = canon_aux(ref.get("aux"))
     at, marks = reference_map(ref, song.bpm)
     warp = None
@@ -1635,11 +1643,11 @@ def reference_stem(song: Song):
     return (st, Path(ref["file"]).as_posix(), at(0.0), (ref.get("name") or "Reference").strip() or "Reference", aux, warp)
 
 
-def reference_clips(song: Song, ref_tuple, regions: List[Placement]):
+def reference_clips(song: Song, ref_tuple, regions: List[Placement], ref: dict = None):
     """The reference's clips for these regions: [(region, audio_offset, warp_points)]. Without a section
     map, each region as it is (one offset, or the marks' warp); with one, each region cut by the map's
     pieces, each piece its own warp (and nothing where the recording doesn't have that part)."""
-    ref = load_settings(song.folder).get("reference") or {}
+    ref = song_reference(song.folder) if ref is None else ref
     _stem, _rel, off, _name, _aux, warp = ref_tuple
     if not clean_ref_map(ref.get("map")):
         return [(r, off, warp) for r in regions]
@@ -1654,7 +1662,7 @@ def custom_tracks_for_set(song: Song, placements: List[Placement]):
     from . import rehearsal
     from .service import transpose_steps
     out = []
-    for t in ct.load(song.folder)["tracks"]:
+    for t in ct.recorded(ct.load(song.folder)):
         if not t["in_set"]:
             continue
         transpose = transpose_steps(t["key"], song.key) if t["key"] and song.key else 0
@@ -1678,11 +1686,11 @@ def custom_tracks_for_set(song: Song, placements: List[Placement]):
     return out
 
 
-def reference_transpose(song: Song) -> int:
-    """Semitones to move the reference so it plays in the song's key (0 if
+def reference_transpose(song: Song, ref: dict = None) -> int:
+    """Semitones to move the reference (or another file track) so it plays in the song's key (0 if
     either key is unknown)."""
     from .service import transpose_steps
-    key = (load_settings(song.folder).get("reference") or {}).get("key") or ""
+    key = (song_reference(song.folder) if ref is None else ref).get("key") or ""
     return transpose_steps(key, song.key) if key and song.key else 0
 
 

@@ -257,12 +257,10 @@ def convert_reference(song_folder: Path, rel: str) -> str:
     if not done:
         raise ValueError(f"Couldn't convert {src.name}: this Mac has no afconvert or ffmpeg that could read it. "
                          "Export it as a WAV from Music or QuickTime and add that instead.")
-    cur = si.load_settings(song_folder)
-    ref = dict(cur.get("reference") or {})
+    ref = ct.reference(song_folder)
     if ref.get("file") == rel:
-        ref.update(file=str(out.relative_to(song_folder)), in_set=True)
-        cur["reference"] = ref
-        si.save_settings(song_folder, cur)
+        ref.update(file=out.relative_to(song_folder).as_posix(), in_set=True)
+        ct.set_reference(song_folder, ref)
     where = ""
     if src.parent == folder.resolve():
         where = f"; {src.name} {_to_trash(src)}"
@@ -311,7 +309,7 @@ def fix_section_references(song_folder: Path, res: dict) -> list:
     if mapping:
         custom = ct.load(song_folder)
         moved = False
-        for tr in custom.get("tracks") or []:
+        for tr in ct.recorded(custom):
             for tk in (tr.get("takes") or {}).values():
                 if isinstance(tk.get("section"), int) and mapping.get(tk["section"], tk["section"]) != tk["section"]:
                     tk["section"], moved = mapping[tk["section"]], True
@@ -343,12 +341,11 @@ def use_set_mp3(song_folder: Path) -> str:
     while out.exists():
         out, n = dest / f"{src.stem} {n}{src.suffix}", n + 1
     shutil.copyfile(src, out)
-    cur = si.load_settings(song_folder)
-    cur["reference"] = {"file": out.relative_to(song_folder).as_posix(), "offset": 0,
-                        "in_set": out.suffix.lower() in si.IN_SET, "key": None, "name": "Reference"}
-    si.save_settings(song_folder, cur)
+    rel_out = out.relative_to(song_folder).as_posix()
+    ct.set_reference(song_folder, {"file": rel_out, "offset": 0, "in_set": out.suffix.lower() in si.IN_SET,
+                                   "key": None, "name": "Reference"})
     if out.suffix.lower() not in si.IN_SET:
-        return f"Loaded {src.name} from the set's MP3 track. " + convert_reference(song_folder, cur["reference"]["file"])
+        return f"Loaded {src.name} from the set's MP3 track. " + convert_reference(song_folder, rel_out)
     return f"Loaded {src.name} from the set's MP3 track."
 
 
@@ -362,10 +359,8 @@ def delete_reference(song_folder: Path, rel: str) -> str:
         raise ValueError("Only references added here (in Bridgework/Reference) can be deleted. "
                          "Move other files out of the song's folder in Finder.")
     where = _to_trash(f)
-    cur = si.load_settings(song_folder)
-    if (cur.get("reference") or {}).get("file") == rel:
-        cur["reference"] = {}
-        si.save_settings(song_folder, cur)
+    if ct.reference(song_folder).get("file") == Path(rel).as_posix():
+        ct.set_reference(song_folder, None)
     return f"{f.name} {where}."
 
 
@@ -596,7 +591,7 @@ def _set_names(song: si.Song, write: bool):
 
 def custom_view(data: dict) -> dict:
     """Custom tracks as the page gets them: with the rehearsal part each name suggests."""
-    return {**data, "tracks": [{**t, "part_auto": rehearsal.auto_part(t["name"])} for t in data["tracks"]]}
+    return {**data, "tracks": [{**t, "part_auto": rehearsal.auto_part(t["name"])} for t in ct.recorded(data)]}
 
 
 def song_payload(song: si.Song, write: bool = True) -> dict:
@@ -619,8 +614,9 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
              "start": a, "end": b}
             for i, (n, a, b) in enumerate(si.source_sections(song)) if not si.is_count_in(n)]
     si.route(song)
-    settings = si.load_settings(song.folder)
-    chosen = (settings.get("reference") or {}).get("file")
+    ref = ct.reference(Path(song.folder))          # (moves an old song.json reference into the tracks first)
+    settings = dict(si.load_settings(song.folder), reference=ref)       # the page reads it here
+    chosen = ref.get("file")
     found = [str(f.relative_to(song.folder)) for f in references(Path(song.folder))]
     stems = [{"name": f"Reference: {Path(chosen).stem}", "file": "ref:" + chosen, "reference": True}] if chosen in found else []
     stems += [{"name": st.name, "file": st.file, "aux": st.aux, "check": st.check,
@@ -698,8 +694,8 @@ SOURCE_LABELS = {"settings": "routing, reference and arrangements", "lyrics": "l
 # what each request changes: source files it writes ([] = builds and exports, which only need the lock)
 WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/text": ["lyrics"],
           "/api/import/link": ["lyrics"],
-          "/api/pc/import": ["lyrics"], "/api/settings": ["settings"], "/api/arrangements": ["settings"], "/api/names": ["settings"],
-          "/api/reference/upload": ["settings"], "/api/reference/delete": ["settings"], "/api/reference/convert": ["settings"], "/api/reference/from-set": ["settings"], "/api/key": ["settings"], "/api/set-reference": ["settings"], "/api/sections": ["settings"], "/api/guide-count": ["settings"],
+          "/api/pc/import": ["lyrics"], "/api/settings": ["settings", "custom"], "/api/arrangements": ["settings"], "/api/names": ["settings"],
+          "/api/reference/upload": ["settings", "custom"], "/api/reference/delete": ["settings", "custom"], "/api/reference/convert": ["settings", "custom"], "/api/reference/from-set": ["settings", "custom"], "/api/key": ["settings"], "/api/set-reference": ["settings"], "/api/sections": ["settings"], "/api/guide-count": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
           "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": [], "/api/rehearsal/save": [], "/api/stems/save": []}
 # requests whose answer is the whole song again (the page replaces what it had)
@@ -981,18 +977,16 @@ def make_handler(song_folder: Path):
                     out = save_reference(song_folder, name, self.rfile.read(size))
                 except (ValueError, OSError) as e:
                     return self._send(400, {"error": str(e)})
-                cur = si.load_settings(song_folder)
-                old = cur.get("reference") or {}
+                old = ct.reference(song_folder)
                 if old.get("file") and old["file"].startswith(si.OUTPUT_FOLDER + "/Reference/") and \
                         (song_folder / old["file"]).is_file():
                     try:
                         delete_reference(song_folder, old["file"])     # one reference per song
                     except (ValueError, OSError):
                         pass
-                cur["reference"] = {"file": str(out.relative_to(song_folder)), "offset": 0.0,
-                                    "in_set": out.suffix.lower() in si.IN_SET,
-                                    "name": old.get("name") or "Reference", "aux": old.get("aux")}
-                si.save_settings(song_folder, cur)
+                ct.set_reference(song_folder, {"file": out.relative_to(song_folder).as_posix(), "offset": 0.0,
+                                               "in_set": out.suffix.lower() in si.IN_SET,
+                                               "name": old.get("name") or "Reference", "aux": old.get("aux")})
                 return self._send(200, song_payload(song()))
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
@@ -1060,7 +1054,7 @@ def make_handler(song_folder: Path):
                     refs = {str(f.relative_to(song_folder)) for f in references(song_folder)}
                     marks = si.clean_marks(ref.get("marks"))
                     offset = si.reference_map({"offset": ref.get("offset"), "marks": marks}, s.bpm)[0](0.0)
-                    cur["reference"] = ({"file": ref["file"], "offset": round(offset, 4),
+                    newref = ({"file": Path(ref["file"]).as_posix(), "offset": round(offset, 4),
                                          **({"marks": [list(m) for m in marks]} if marks else {}),
                                          **({"map": [list(m) for m in si.clean_ref_map(ref.get("map"))]}
                                             if si.clean_ref_map(ref.get("map")) else {}),
@@ -1071,6 +1065,9 @@ def make_handler(song_folder: Path):
                                          "aux": si.canon_aux(ref.get("aux")),
                                          "key": ref["key"] if re.fullmatch(r"[A-G][b#]?m?", str(ref.get("key") or "")) else None}
                                         if ref.get("file") in refs else {})
+                    cur.pop("reference", None)
+                    if newref != ct.reference(song_folder):
+                        ct.set_reference(song_folder, newref)
                     if "mixes" in body:              # an older copy of the app doesn't send them: keep them
                         cur["mixes"], cur["default_mix"] = si.clean_mixes(body.get("mixes"), body.get("default_mix"))
                     if "rehearsal" in body:          # likewise
@@ -1143,7 +1140,9 @@ def make_handler(song_folder: Path):
                     out = rehearsal.custom_clips(song(), seq or None)
                     return self._send(200, {**out, "formats": rehearsal.formats(), "pitch": rehearsal.tool_status()["tools"]["rubberband"]})
                 if path == "/api/custom":
-                    return self._send(200, {"custom": custom_view(ct.save(song_folder, body.get("custom") or {}))})
+                    files = [x for x in ct.load(song_folder)["tracks"] if x.get("file")]
+                    sent = [x for x in ((body.get("custom") or {}).get("tracks") or []) if isinstance(x, dict) and not x.get("file")]
+                    return self._send(200, {"custom": custom_view(ct.save(song_folder, {"tracks": files + sent}))})
                 if path == "/api/names":                # the first-use names of a song made of Live projects
                     from . import setsong
                     setsong.set_names(song_folder, body.get("base"), {str(k): str(v) for k, v in (body.get("names") or {}).items()})

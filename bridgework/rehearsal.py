@@ -257,7 +257,7 @@ def custom_clips(song: si.Song, sequence: Optional[list]) -> dict:
     placements = arrange.place(song, list(sequence))[0] if sequence else si.straight_through(song)
     out: List[dict] = []
     notes: List[str] = []
-    for t in ct.load(Path(song.folder))["tracks"]:
+    for t in ct.recorded(ct.load(Path(song.folder))):
         part = custom_part(t)
         if not part and not t["in_set"]:
             continue
