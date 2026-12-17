@@ -1692,6 +1692,12 @@ def reference_clips(song: Song, ref_tuple, regions: List[Placement], ref: dict =
     return [(sub, 0.0, w) for r in regions for sub, w in split_reference(r, pieces)]
 
 
+def track_region_name(name: str) -> str:
+    """The name an added file's clips are placed by: its own (so a vocal one sits out where the lyrics are off),
+    but never one that would make it the Click or the Guide ("Guide vocal"): those never fade and the Guide moves."""
+    return "Track" if re.search(r"click|guide", name or "", re.I) else name
+
+
 def custom_tracks_for_set(song: Song, placements: List[Placement]):
     """The song's tracks that go in the Live set besides the Reference: recorded tracks and added files (a
     harmony or instrument file), each with its clips as (stem, project path, region, transpose, audio
@@ -1712,7 +1718,8 @@ def custom_tracks_for_set(song: Song, placements: List[Placement]):
             stem = Stem(t["name"], stem.file, stem.frames, stem.rate, stem.size, t["aux"])
             transpose = 0 if rehearsal.keeps_pitch(t["name"], rehearsal.custom_part(t)) else reference_transpose(song, ref)
             clips = [(stem, rel, r, transpose, off, warp)
-                     for r, off, warp in reference_clips(song, got, stem_regions(t["name"], placements, song.numerator), ref)]
+                     for r, off, warp in reference_clips(song, got, stem_regions(track_region_name(t["name"]), placements,
+                                                                                 song.numerator), ref)]
             out.append((t, clips))
             continue
         transpose = transpose_steps(t["key"], song.key) if t["key"] and song.key else 0
