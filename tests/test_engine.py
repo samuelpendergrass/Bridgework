@@ -1042,12 +1042,6 @@ def test_app_library_folders(tmp_path):
     assert app.library_payload(root)["songs"][0]["folder"] == "Weekend/Fast/" + song.name
     with pytest.raises(ValueError):
         app.move_songs(lib, ["Weekend"], "Weekend/Fast")
-    app.DOWNLOADS["Weekend/Fast/" + song.name] = True
-    try:
-        with pytest.raises(ValueError):
-            app.move_songs(lib, ["Weekend/Fast/" + song.name], "")
-    finally:
-        app.DOWNLOADS.clear()
     assert app.move_songs(lib, ["Weekend/Fast/" + song.name], "") == {"Weekend/Fast/" + song.name: song.name}
 
 
@@ -1109,7 +1103,7 @@ def test_app_download_progress_follows_the_files(tmp_path, monkeypatch):
     assert app.download_state("Song", files) is None                    # first look: nothing moving yet
     files = dict(files, online=2, online_bytes=200)                      # Drive brought one more file down
     d = app.download_state("Song", files)
-    assert (d["done_files"], d["done_bytes"], d["total_bytes"], d["by_app"]) == (2, 200, 400, False)
+    assert (d["done_files"], d["done_bytes"], d["total_bytes"]) == (2, 200, 400)
     clock[0] += app.ACTIVE_FOR + 1
     assert app.download_state("Song", files) is None                    # nothing new for a while: stalled
     files = dict(files, online=0, online_bytes=0)

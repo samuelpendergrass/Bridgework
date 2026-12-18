@@ -41,7 +41,7 @@ nav.main button.on{background:#2A2E36;color:var(--text);font-weight:600}
 /* layout */
 #view{flex:1;min-height:0;min-width:0;display:flex}
 .cols{display:flex;flex:1;min-height:0;min-width:0}
-.side{width:240px;flex:none;border-right:1px solid var(--line);background:var(--panel);padding:16px 12px;display:flex;flex-direction:column;gap:4px;overflow:auto}
+.side{width:256px;flex:none;border-right:1px solid var(--line);background:var(--panel);padding:16px 12px;display:flex;flex-direction:column;gap:4px;overflow:auto}
 .side .navb{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px;border-radius:8px;border:0;background:transparent;color:var(--soft)}
 .side .navb:hover{background:#22262d}
 .side .navb.on{background:#2A2E36;color:var(--text);font-weight:600}
@@ -50,7 +50,7 @@ nav.main button.on{background:#2A2E36;color:var(--text);font-weight:600}
 .crumbs{padding:0 8px 8px;color:var(--dim);font-size:12px;line-height:1.4;word-break:break-word}
 .center{flex:1;min-width:0;overflow:auto;padding:24px;display:flex;flex-direction:column;gap:16px}
 .aside{width:360px;flex:none;border-left:1px solid var(--line);background:var(--panel);padding:24px;display:flex;flex-direction:column;gap:18px;overflow:auto}
-@media (max-width:1180px){.aside{width:310px}.side{width:200px}}
+@media (max-width:1180px){.aside{width:310px}.side{width:232px}}
 .titlebar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 h1{margin:0;font-size:22px;font-weight:700}
 h2{margin:0;font-size:20px}
@@ -439,7 +439,7 @@ let toastT=null;function toast(msg,err){document.querySelectorAll(".toast").forE
  clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),err?7000:3500)}
 // A little sea air for loading and status lines only. The plain words always stay; buttons, labels
 // and instructions are never nautical.
-const VOICE={library:"charting the harbor",plans:"checking the manifest",download:"hauling in stems",build:"laying the bridge",
+const VOICE={library:"charting the harbor",plans:"checking the manifest",build:"laying the bridge",
  ready:"Ready to sail.",rough:"Rough water ahead: see the notes.",seas:"Rough seas.",update:"checking the tides",repairs:"making repairs",empty:"clear horizon"};
 const sea=(plain,k)=>plain+" · "+VOICE[k];
 const fmtBytes=b=>b>=1e9?(b/1e9).toFixed(1)+" GB":b>=1e6?Math.round(b/1e6)+" MB":Math.max(1,Math.round(b/1e3))+" KB";
@@ -812,7 +812,7 @@ async function loadLibrary(quiet){let n=null;watchProgress(!quiet||!L);try{n=awa
  schedulePoll();if(same)return;
  if(!quiet||view==="library"||view==="services")keepFocus(render);else{renderNav();if(view==="editor")renderEdbar()}}
 // While any song isn't fully on this Mac, look again every few seconds: Google Drive may be
-// downloading it (started here, by Drive itself, or by the song editor reading the stems).
+// downloading it (a song just pinned in Finder, or the song editor reading the stems).
 function schedulePoll(){clearTimeout(pollT);if(!L)return;const busy=L.songs.some(s=>s.downloading||s.importing),waiting=L.songs.some(s=>s.files.online);
  if(busy||waiting)pollT=setTimeout(()=>{if(document.hidden||view==="settings")schedulePoll();else loadLibrary(true)},busy?1500:4000)}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&picked.size&&view==="library"&&!document.querySelector(".scrim")){picked.clear();render()}});
@@ -850,10 +850,13 @@ function song(f){return L&&L.songs.find(s=>s.folder===f)}
 function driveCell(s){const f=s.files,d=s.downloading;
  if(d){const i=dlInfo(d);return [h("div",{class:"optrow"},h("span",{class:"blue",style:"font-weight:600;font-size:13px",text:i.text}),dlBar(i.pct)),
   h("div",{class:"note",text:i.note})]}
- if(!f.online)return [h("div",{class:"green",style:"font-weight:600;font-size:13px",text:"● On this Mac"}),h("div",{class:"note",text:f.files+" files · "+fmtBytes(f.bytes)})];
+ const note=f.files+" files · "+fmtBytes(f.bytes);
+ if(!f.online)return [h("div",{class:"green",style:"font-weight:600;font-size:13px",text:"● On this Mac"}),
+  h("div",{class:"note",title:s.pinned===false?UNPINNED:null,text:note+(s.pinned===false?" · not pinned":"")})];
+ if(s.pinned)return [h("div",{class:"blue",style:"font-weight:600;font-size:13px",text:"↓ Pinned, downloading"}),h("div",{class:"note",text:(f.files-f.online)+" of "+f.files+" files on this Mac"})];
  const all=f.online>=f.files;
- return [h("div",{class:"optrow"},h("span",{class:"amber",style:"font-weight:600;font-size:13px",text:all?"☁ Online only":"☁ Partly downloaded"}),
-  h("button",{class:"btn small warn",onclick:e=>{e.stopPropagation();startDownload([s.folder])}},"Download")),
+ return [h("div",{class:"optrow"},h("span",{class:"amber",style:"font-weight:600;font-size:13px",text:all?"☁ Online only":"☁ Partly here"}),
+  h("button",{class:"btn small warn",title:KEEPTIP,onclick:e=>{e.stopPropagation();keepLocal([s.folder])},"aria-label":"Keep on this Mac"},"Keep")),
   h("div",{class:"note",text:all?fmtBytes(f.bytes):(f.files-f.online)+" of "+f.files+" files on this Mac"})]}
 function setupCell(s){if(s.importing)return h("span",{class:"blue",style:"font-size:13px",text:"Checking for lyrics that are already done…"});
  const st=s.setup,cls={done:"green",part:"amber",todo:"amber"}[st.state],dot={done:"●",part:"◐",todo:"○"}[st.state];
@@ -890,7 +893,7 @@ function libraryView(){
    h("span",{class:"sico dim",text:showAll?"▾":"▸"}),h("span",{text:showAll?"Hide other folders":"Show "+hidden+" other folder"+(hidden===1?"":"s")})):"",
   h("div",{class:"sbrule"}),
   svcSide());
- const list=filtered(),online=list.filter(s=>s.files.online&&!s.downloading);
+ const list=filtered(),online=list.filter(canPin);
  const search=h("input",{class:"search",id:"search",placeholder:"Search title, artist, key…",value:q,oninput:e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById("search");n.focus();n.setSelectionRange(p,p)}});
  const center=h("main",{class:"center"},
   h("div",{class:"titlebar"},h("h1",{text:foldName(fold)}),h("span",{class:"dim",text:list.length+" song"+(list.length===1?"":"s")}),
@@ -899,7 +902,7 @@ function libraryView(){
    rescanBtn(),
    h("label",{for:"search",class:"sr"},"Search songs"),search,
    h("label",{for:"showf",class:"sr"},"Show"),h("select",{id:"showf",class:"search",style:"width:auto",onchange:e=>{filt=e.target.value;render()}},...FILTERS.map(([k,l])=>h("option",{value:k,selected:filt===k,text:l}))),
-   online.length?h("button",{class:"btn",onclick:()=>startDownload(online.map(s=>s.folder))},"Download all ("+online.length+")"):"",
+   online.length?h("button",{class:"btn",title:KEEPTIP,onclick:()=>keepLocal(online.map(s=>s.folder))},"Keep all ("+online.length+")"):"",
    h("button",{class:"btn",title:"Read the library again",onclick:()=>loadLibrary()},svg(ICON.refresh,15),"Refresh")),
   dupBanner(),
   L.songs.length?h("div",{class:"tablewrap"},h("table",{style:"min-width:900px"},
@@ -1020,8 +1023,8 @@ async function autoAdd(force){if(!force&&Date.now()-autoAt<600000)return;autoAt=
  try{const r=await api("/api/services/auto-add",{});if(r.added&&r.added.length){toast("Added from Planning Center: "+r.added.join(", ")+".");await loadSaved();render()}}catch(e){}}
 // Songs in upcoming services. Google Drive only keeps what is pinned (Finder > Offline access > Available
 // offline): anything else it takes back soon after it's read, so the app can't keep songs by downloading
-// them. Each upcoming plan shows a green "Downloaded" when all its songs are pinned and on this Mac, and
-// otherwise a button that shows the unpinned song folders in Finder, selected, to pin in one go.
+// them. Each upcoming plan shows a green "Local" when all its songs are pinned and on this Mac, and
+// otherwise "Cloud" and a button that shows the unpinned song folders in Finder, selected, to pin in one go.
 let OFF=null,offAt=0,offPoll=null,offUntil=0;
 async function offLoad(){offAt=Date.now();try{OFF=await api("/api/services/offline")}catch(e){OFF={err:e.message,services:{},songs:[]}}
  const open=Date.now()<offUntil||Object.values(OFF.services||{}).some(x=>x.need&&!x.unpinned&&!x.unknown);   // watching: just pinned, or Drive is still filling pinned songs in
@@ -1030,18 +1033,24 @@ async function offLoad(){offAt=Date.now();try{OFF=await api("/api/services/offli
 function offMaybe(){if(Date.now()-offAt<120000||!SV.saved)return;offAt=Date.now();setTimeout(offLoad,0)}
 window.addEventListener("focus",()=>{if(OFF&&view==="library")offLoad()});      // back from Finder
 async function offPin(service){try{const r=await api("/api/services/pin",{service});
-  if(!r.shown){toast("Everything in this service is already pinned.");return await offLoad()}
-  offUntil=Date.now()+300000;
-  toast(r.mac?"Showing "+r.shown+" song folder"+(r.shown>1?"s":"")+" in Finder. Select them, right-click, then Offline access > Available offline.":"Pin these in Finder (Offline access > Available offline): "+r.paths.join(", "));
+  if(r.shown)offUntil=Date.now()+300000;
+  pinToast(r);
   await offLoad()}catch(e){toast(e.message,true)}}
+function pinToast(r){const n=r.shown,some=r.total>n?"the first "+n+" of "+r.total+" song folders":n+" song folder"+(n>1?"s":"");
+ toast(!n?"Already pinned: Google Drive keeps it on this Mac.":r.mac?"Showing "+some+" in Finder. Right-click what's selected, then Offline access > Available offline.":"Pin these in Finder (Offline access > Available offline): "+r.paths.join(", "))}
+// the same for songs picked in the Library, the Song editor or the Service editor
+async function keepLocal(folders){try{pinToast(await api("/api/library/pin",{folders}));libSig="";loadLibrary(true)}catch(e){toast(e.message,true)}}
+const KEEPTIP="Shows it in Finder, selected. Right-click, then Offline access > Available offline: Google Drive downloads it and keeps it.";
+const UNPINNED="Not pinned, so Google Drive can take these files back to the cloud at any time.";
+const canPin=s=>s.files.online>0&&!s.downloading&&!s.pinned;
 // a plan's state in the Services list: [tag text, colour, button or null]
 function offTag(x){const o=OFF&&OFF.services&&OFF.services[x.folder],btn=o&&o.unpinned?offButton(x,o):null;
  if(x.built)return ["Built",SVC_TAG.built[1],btn];
  if(!o||!o.songs)return SVC_TAG.saved.concat([null]);
- if(o.unpinned)return ["Not offline","#F2A541",btn];
- if(o.unknown)return ["Offline unknown","#9AA0A8",null];      // Google Drive's pins couldn't be read
+ if(o.unpinned)return ["Cloud","#F2A541",btn];
+ if(o.unknown)return ["Unknown","#9AA0A8",null];      // Google Drive's pins couldn't be read
  if(o.need)return ["Downloading…","#7FB4F0",null];
- return ["Downloaded","#7FD18B",null]}
+ return ["Local","#7FD18B",null]}
 function offButton(x,o){return h("span",{class:"iconbtn",role:"button",tabindex:"0",style:"width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center",
   title:o.unpinned+" of "+o.songs+" songs aren't kept on this Mac. Google Drive takes back files it hasn't been asked to keep. Click to show them in Finder, then pin them (right-click, Offline access > Available offline).",
   "aria-label":"Show this service's songs in Finder to keep them offline",
@@ -1350,7 +1359,7 @@ async function compareDialog(G){
    requestAnimationFrame(()=>{const c=cv.getContext("2d"),bw=1400*(w.s||span)/span/w.p.length;c.fillStyle="#7c8698";
     w.p.forEach((v,i)=>{const x=i*bw;if(x>1400)return;const bh=Math.max(1,v*54);c.fillRect(x,(60-bh)/2,Math.max(1,bw-0.4),bh)})});
    box.append(h("div",{class:"cmpwavenote",text:w.stem+" waveform"}))}
-  else box.append(h("div",{class:"cmpwavenote",text:w?(w.online?"Waveform: "+(w.stem||"the Guide")+" is online only. Download the song to see it.":"No Guide or Click waveform."):"Loading the waveform…"}));
+  else box.append(h("div",{class:"cmpwavenote",text:w?(w.online?"Waveform: "+(w.stem||"the Guide")+" is online only. Keep the song on this Mac to see it.":"No Guide or Click waveform."):"Loading the waveform…"}));
   return box}
  const mapEl={};
  const waveIn=(X,r)=>{W[X.folder]=r;const el=mapEl[X.folder];if(el&&document.body.contains(el)){const m=mapOf(X);el.replaceWith(m);mapEl[X.folder]=m}};
@@ -1476,7 +1485,7 @@ function dropOn(el,path){const ids=dragIds||[];if(dropEl&&dropEl!==el)dropEl.cla
 function dropOff(){if(dropEl){dropEl.classList.remove("drop","nodrop");dropEl=null}const h0=document.getElementById("drophint");if(h0)h0.remove()}
 function selectSong(f){if(sel!==f){sel=f;selArr=0;store("tb.app.sel",f)}render()}
 function multiAside(){const ids=[...picked],ss=ids.map(song).filter(Boolean),a=h("aside",{class:"aside","aria-label":"Selected songs"});
- const online=ss.filter(x=>x.files.online&&!x.downloading);
+ const online=ss.filter(canPin);
  a.append(h("div",{class:"multibox"},h("div",{class:"label",text:"Selected"}),h("h2",{style:"margin:0;color:#CFE6FF",text:ss.length+" songs"}),
   h("div",{class:"dim",text:ss.slice(0,6).map(x=>x.title).join(", ")+(ss.length>6?" and "+(ss.length-6)+" more":"")})));
  a.append(h("div",{class:"box"},h("label",{for:"mvmulti",style:"font-weight:600",text:"Move to folder"}),
@@ -1489,7 +1498,7 @@ function multiAside(){const ids=[...picked],ss=ids.map(song).filter(Boolean),a=h
    h("option",{value:"\u0000",selected:true,text:"Choose a folder…"}),
    ...foldTree().map(f=>h("option",{value:f.path,text:"— ".repeat(f.path.split("/").length-1)+f.name}))),
   h("div",{class:"note",text:"They keep living where they are and show in that folder too. Nothing is copied."})));
- if(online.length)a.append(h("button",{class:"btn warn",onclick:()=>startDownload(online.map(x=>x.folder))},"Download "+online.length+" to this Mac"));
+ if(online.length)a.append(h("button",{class:"btn warn",title:KEEPTIP,onclick:()=>keepLocal(online.map(x=>x.folder))},"Keep "+online.length+" on this Mac"));
  a.append(h("button",{class:"btn",style:"margin-top:auto",onclick:()=>{picked.clear();render()}},"Clear selection"));
  return a}
 function songAside(){if(picked.size>1)return multiAside();const s=song(sel);const a=h("aside",{class:"aside","aria-label":"Selected song"});
@@ -1514,8 +1523,11 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
   fold&&!lives(s,fold)&&(s.borrowed||[]).includes(fold)?h("button",{class:"btn small",style:"align-self:flex-start",onclick:()=>giveBack(s,fold)},"Return to "+homeName(s)):""));
  const f=s.files;a.append(h("div",{class:"box"},h("div",{style:"font-weight:600",text:"Google Drive"}),
   s.downloading?[h("div",{class:"optrow"},h("span",{class:"blue",text:dlInfo(s.downloading).text}),dlBar(dlInfo(s.downloading).pct,120)),h("div",{class:"dim",text:dlInfo(s.downloading).note})]:
+  f.online&&s.pinned?h("div",{class:"blue",text:"↓ Pinned. Google Drive is downloading it: "+(f.files-f.online)+" of "+f.files+" files here"}):
   f.online?h("div",{class:"amber",text:"☁ "+f.online+" of "+f.files+" files online only · "+fmtBytes(f.bytes)}):h("div",{class:"green",text:"● All "+f.files+" files on this Mac · "+fmtBytes(f.bytes)}),
-  f.online&&!s.downloading?h("button",{class:"btn small warn",style:"align-self:flex-start;margin-top:4px",onclick:()=>startDownload([s.folder])},"Download to this Mac"):""));
+  !f.online&&s.pinned?h("div",{class:"note",text:"Pinned, so it stays on this Mac."}):!f.online&&s.pinned===false?h("div",{class:"note",text:UNPINNED}):"",
+  !s.pinned&&(f.online||s.pinned===false)?[h("button",{class:"btn small"+(f.online?" warn":""),style:"align-self:flex-start;margin-top:4px",title:KEEPTIP,onclick:()=>keepLocal([s.folder])},"Keep on this Mac"),
+   h("div",{class:"note",text:"Shows it in Finder. Right-click it, then Offline access > Available offline."})]:""));
  const arrs=h("div",{style:"display:flex;flex-direction:column;gap:8px"},h("div",{class:"optrow"},h("span",{style:"font-weight:600",text:"Arrangements"}),h("div",{class:"grow"}),
   h("button",{class:"btn small",onclick:()=>openEditor(s.folder,"arrange")},"+ New")));
  s.arrangements.forEach((x,i)=>{const ro=x.locked;
@@ -1565,7 +1577,6 @@ async function duplicate(s,x){try{const n=await api("/api/library/duplicate",{fo
  selArr=n.arrangements.findIndex(a=>a.name===n.created);render();toast("Made "+arrLabel(s.title,n.created)+", ready to edit.")}catch(e){toast(e.message,true)}}
 async function openLive(s,x){try{const r=await api("/api/library/open",{folder:s.folder,name:x.name,default:x.default});toast(r.message)}catch(e){toast(e.message,true)}}
 async function reveal(b){try{const r=await api("/api/library/reveal",b);if(r.message)toast(r.message)}catch(e){toast(e.message,true)}}
-async function startDownload(folders){try{await api("/api/library/download",{folders});libSig="";toast("Downloading "+folders.length+" song"+(folders.length>1?"s":"")+" from Google Drive…"+" · "+VOICE.download);setTimeout(()=>loadLibrary(true),600)}catch(e){toast(e.message,true)}}
 // Add song: one button, three ways a song comes into the Library
 function addSongDialog(){const close=()=>sc.remove();
  const pick=(title,text,go)=>h("button",{class:"addpick",onclick:()=>{close();go()}},h("b",{text:title}),h("span",{class:"dim",text}));
@@ -1631,14 +1642,15 @@ function edSetup(s){if(!s)return "";
   h("button",{class:"edval edgo "+col,title:"Go to "+(TABN[st.tab]||"the tab"),onclick:()=>edGoTab(st.tab)},h("span",{text:dot+" "+st.text}),h("span",{class:"edarrow",text:"→"})),
   s.editing?h("div",{class:"edsub amber",title:"Open in the Song editor on another Mac. Changes wait until they're done.",text:"✎ "+s.editing+" is editing"}):
   s.imported?h("div",{class:"edsub",title:s.imported,text:"Imported from the existing set"}):"")}
-// Google Drive status for the open song: progress while it downloads, a Download button while
+// Google Drive status for the open song: progress while it downloads, a Keep on this Mac button while
 // files are online only, and a reload once everything has arrived (the editor read them half-there).
 function edDrive(s){if(!s)return "";const f=s.files,d=s.downloading;
  if(f.online)ed.incomplete=true;
  if(d){const i=dlInfo(d);return edStat("Google Drive",h("div",{class:"edval blue",style:"display:flex;align-items:center;gap:8px"},h("span",{text:i.text}),dlBar(i.pct,90)),
   h("div",{class:"edsub",title:"Waveforms and playback wait until the stems are on this Mac",text:i.note}))}
+ if(f.online&&s.pinned)return edStat("Google Drive",h("div",{class:"edval blue",text:"↓ Pinned, downloading"}),h("div",{class:"edsub",text:(f.files-f.online)+" of "+f.files+" files on this Mac"}));
  if(f.online)return edStat("Google Drive",h("div",{class:"edval amber",style:"display:flex;align-items:center;gap:8px"},
-   h("span",{text:"☁ "+(f.online>=f.files?"Online only":f.online+" of "+f.files+" online")}),h("button",{class:"btn small warn",onclick:()=>startDownload([s.folder])},"Download")),
+   h("span",{text:"☁ "+(f.online>=f.files?"Online only":f.online+" of "+f.files+" online")}),h("button",{class:"btn small warn",title:KEEPTIP,onclick:()=>keepLocal([s.folder])},"Keep on this Mac")),
   h("div",{class:"edsub",text:fmtBytes(f.online_bytes||f.bytes)+" to download"}));
  if(ed.incomplete)return edStat("Google Drive",h("div",{class:"edval green",style:"display:flex;align-items:center;gap:8px"},h("span",{text:"● On this Mac"}),
   h("button",{class:"btn small",onclick:()=>{ed.incomplete=false;loadEditor(ed.folder,null,null,true)}},"Reload song")),h("div",{class:"edsub",text:"Reload to hear the stems that just arrived"}));
@@ -1873,8 +1885,8 @@ function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.pl
      madeDialog({title:r.song_name||r.title,key:r.key||r.pc.key,bpm:r.bpm||r.pc.bpm,sequence:r.sequence||[]},()=>loadPlanQuiet())}},"Bridgework song"))));
    R.untimed.forEach(r=>pop.append(h("div",{class:"poprow dim"},h("span",{text:"·"}),h("span",{class:"grow",text:r.title+(r.lyrics?": lyric timing not tapped, so no lyric cues":": no lyrics, so no lyric cues")}))));
    if(!issues&&!R.untimed.length)pop.append(h("div",{class:"poprow green",text:"Everything is on this Mac and in the library."}));
-   const dl=[...R.online].map(r=>r.folder);
-   if(dl.length)pop.append(h("button",{class:"btn blue",onclick:()=>{svClose();startDownload(dl)}},"Download everything"));
+   const dl=R.online.filter(r=>!song(r.folder)||!song(r.folder).pinned).map(r=>r.folder);
+   if(dl.length)pop.append(h("button",{class:"btn blue",title:KEEPTIP,onclick:()=>{svClose();keepLocal(dl)}},"Keep them on this Mac"));
    if(P.missing)pop.append(h("div",{class:"popnote",text:"Add the missing songs from the Library tab, or make them as Bridgework songs (a click, guide and pad). Build waits until every song is in the library."}));
    pop.append(h("div",{class:"popnote mono",text:"Services / "+P.file}));
    g.append(pop)}
@@ -2434,7 +2446,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
   field("Lyrics",h("span",{class:"big "+(r.timed?"green":"amber"),text:r.timed?"Timed":r.lyrics?"Not timed":"None"}),h("span",{class:"note",text:r.timed?"Lyric cues go into the set":"No lyric cues for this song"})));
  const acts=h("div",{class:"optrow"});
  if(edited)acts.append(h("button",{class:"btn small",onclick:()=>setSong(o=>{Object.keys(o).forEach(k=>delete o[k])})},"Back to Planning Center's values"));
- if(r.folder&&svFiles(r).online&&!(song(r.folder)&&song(r.folder).downloading))acts.append(h("button",{class:"btn warn",onclick:()=>startDownload([r.folder])},"Download"));
+ if(r.folder&&svFiles(r).online&&!(song(r.folder)&&(song(r.folder).downloading||song(r.folder).pinned)))acts.append(h("button",{class:"btn warn",title:KEEPTIP,onclick:()=>keepLocal([r.folder])},"Keep on this Mac"));
  if(!r.folder&&!r.versions)acts.append(h("button",{class:"btn primary",title:"Build it with a click, guide and pad: Bridgework makes the song from Planning Center's tempo, key and sections",
    onclick:()=>madeDialog({title:r.song_name||r.title,key:r.key||r.pc.key,bpm:r.bpm||r.pc.bpm,sequence:r.sequence||[]},()=>loadPlanQuiet())},"Make it a Bridgework song"));
  if(!r.folder)acts.append(h("button",{class:"btn warn",onclick:()=>{go("library");setTimeout(addSongDialog,0)}},"Add the song…"));

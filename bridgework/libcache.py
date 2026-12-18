@@ -24,7 +24,7 @@ FILE = "library-cache.json"
 # written while a song is open or while the editor draws it; they don't change what the Library shows
 SKIP_FILES = {"editing.json", "edit-request.json", ".DS_Store"}
 SKIP_DIRS = {"peaks", "Logs", ".git"}
-LIVE = ("folder", "group", "borrowed", "files", "editing", "downloading", "importing")    # worked out every time
+LIVE = ("folder", "group", "borrowed", "files", "pinned", "editing", "downloading", "importing")    # worked out every time
 
 _lock = threading.Lock()
 _mem: Optional[dict] = None
