@@ -1786,6 +1786,7 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
                        / service.BAR + 1,
                        "notes": layout.notes, "segments": preview_segments(rows, layout),
                        "stretched": {k: list(v) for k, v in layout.stretched.items()},
+                       "cramped": {k: list(v) for k, v in layout.cramped.items()},
                        "opening": production.opening_info(pplan, layout.segments),
                        "bumper": bumper_info(rows, layout, pplan)}
         except Exception as e:  # the preview is a convenience; the build reports properly

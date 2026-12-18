@@ -285,6 +285,10 @@ def test_a_key_change_pad_moves_the_next_song(monkeypatch):
     # a hand-set gap that already leaves room wins: the wait only ever lengthens the gap
     wide = _lay(monkeypatch, items, plan, gap_before={"B": 3})
     assert [s.start for s in wide.songs] == [0, 44] and not wide.stretched
+    # a shorter one set by hand wins too: the count-in starts where it says, and the pad comes in over it
+    tight = _lay(monkeypatch, items, plan, gap_before={"B": 0.5})
+    assert [s.start for s in tight.songs] == [0, 34] and not tight.stretched
+    assert tight.cramped == {"a|b": (0.5, 2)} and any("comes in after B's count-in" in n for n in tight.notes)
     # a longer wait set on the transition: 8 s = 9.33 beats -> pad at 41.33, count-in at 48
     long_ = prod.Plan(Path("."), Path("."), {"a|b": {"pad": dict(pad, wait=8)}}, opening=dict(prod.OPENING_DEFAULT))
     assert [s.start for s in _lay(monkeypatch, items, long_).songs] == [0, 48]

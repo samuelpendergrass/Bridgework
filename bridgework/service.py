@@ -134,6 +134,7 @@ class Layout:
     segments: List[Segment] = field(default_factory=list)
     pauses: List[float] = field(default_factory=list)    # where playback pauses (a "+PAUSE" clip on the Sections track)
     stretched: dict = field(default_factory=dict)        # "<id>|<id>" -> (bars of space it would have had, bars it got)
+    cramped: dict = field(default_factory=dict)          # "<id>|<id>" -> (bars set by hand, bars a key-change pad wanted)
 
     def seconds(self, a: float, b: float) -> float:
         """Real time from beat a to beat b under the tempo steps."""
@@ -200,6 +201,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
     pauses: List[float] = []
     notes: List[str] = []
     stretched: dict = {}
+    cramped: dict = {}      # "<id>|<id>" -> (bars set by hand, bars the key-change pad wanted)
     t = 0.0
     last_song_end: Optional[float] = None   # set while songs are rolling
     last_audio_end: Optional[float] = None
@@ -260,13 +262,17 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         si.route(song, routes or {})
         notes += [f"{song.title}: {n}" for n in song.notes]
         si.check_meter(song)        # the set stays 4/4 in Live's ruler; every position is in beats, so other meters play right
+        by_hand = False         # a space picked for this transition: it stands, even when a key-change pad wants more
         if last_song_end is not None:
             if header_since_song or it.stop_before:
                 stop_after_song()
             else:
+                by_hand = it.title.lower() in gap_before
                 g = gap_before.get(it.title.lower(), gap)
                 t = _next_bar(last_song_end) + g * BAR
         prev = segments[-1] if segments else None
+        if prev is not None and prev.song is None and prev.item.gap_after is not None:
+            by_hand = True
         rolling = prev is not None and (prev.song is None and prev.stop is None or
                                         prev.song is not None and last_song_end is not None)
         kc = key_change(prev, it, song) if key_change and rolling else None
@@ -276,8 +282,13 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             # whole bars after the End (a song's End is on a bar line; the countdown's zero point may not be)
             lead = key_change_pad_start(prev.end, bpm, wait, pad_in) + PAD_LEAD_BARS * BAR - prev.end
             need = prev.end + -(-lead // BAR) * BAR
-            if need > t:
-                tkey = f"{prev.item.id}|{it.id}"
+            tkey = f"{prev.item.id}|{it.id}"
+            if need > t and by_hand:
+                had = (t - prev.end) / BAR
+                cramped[tkey] = (round(had * 8) / 8, round((need - prev.end) / BAR * 8) / 8)
+                notes.append(f"{prev.item.title} → {it.title}: the key-change pad comes in after {it.title}'s count-in "
+                             f"starts, because the space was set to {had:g} bars (it needs {(need - prev.end) / BAR:g}).")
+            elif need > t:
                 had = (t - prev.end) / BAR
                 stretched[tkey] = (round(had * 8) / 8, round((need - prev.end) / BAR * 8) / 8)
                 notes.append(f"{prev.item.title} → {it.title}: the key-change pad needs room to come in before the "
@@ -301,7 +312,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
     stop_after_song()
 
     tempo = [(s.start if i else 0.0, s.bpm) for i, s in enumerate(songs)]
-    return Layout(songs, sorted(locators), tempo, notes, playlist, segments, sorted(pauses), stretched)
+    return Layout(songs, sorted(locators), tempo, notes, playlist, segments, sorted(pauses), stretched, cramped)
 
 
 PAUSE_NAME = "Pause +PAUSE"
