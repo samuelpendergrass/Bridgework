@@ -1078,19 +1078,35 @@ def download(folders: list, library: Path) -> None:
     threading.Thread(target=run, daemon=True).start()
 
 
-def _song_offline(lib: Path, fid: str) -> Optional[dict]:
-    """How much of one Library song is still only in Google Drive, or None when it isn't here."""
+def _song_offline(lib: Path, fid: str, detail: bool = False) -> Optional[dict]:
+    """How much of one Library song is still only in Google Drive, or None when it isn't here.
+    With `detail`, also the first few files counted as online (for finding out why a song never turns green)."""
     f = lib / fid
     if not fid or not f.is_dir():
         return None
     try:
-        got = local_files(f, [f / r for r in song_facts(f)["files"]])
+        files = [f / r for r in song_facts(f)["files"]]
+        got = local_files(f, files)
     except OSError:
         return None
-    return {"online": got["online"], "online_bytes": got["online_bytes"]}
+    out = {"online": got["online"], "online_bytes": got["online_bytes"]}
+    if detail:
+        out["path"] = str(f)
+        out["counted"] = len(files)
+        out["examples"] = []
+        for p in files:
+            try:
+                st = p.stat()
+            except OSError as e:
+                out["examples"].append({"file": p.name, "stat_error": str(e)})
+                continue
+            if is_online_only(st) and len(out["examples"]) < 5:
+                out["examples"].append({"file": str(p.relative_to(f)), "flags": hex(getattr(st, "st_flags", 0)),
+                                        "size": st.st_size, "blocks": getattr(st, "st_blocks", None)})
+    return out
 
 
-def offline_state(root: Path, today: str = None) -> dict:
+def offline_state(root: Path, today: str = None, detail: bool = False) -> dict:
     """For each saved service dated today or later: how many of its songs are still only in Google Drive.
     {"services": {service folder: {songs, need, online_bytes, downloading, folders}}, "songs": [...]} where
     "songs" lists each song once (biggest need first) for the keep-downloaded switch."""
@@ -1108,7 +1124,7 @@ def offline_state(root: Path, today: str = None) -> dict:
                 continue
             ids.add(fid)
             if fid not in seen:
-                st = _song_offline(lib, fid)
+                st = _song_offline(lib, fid, detail)
                 seen[fid] = dict(st, folder=fid, title=sg.get("song_name") or sg.get("title") or fid) if st else None
             if seen[fid]:
                 mine.append(seen[fid])
@@ -2370,7 +2386,7 @@ def make_handler(state: dict):
                 if path == "/api/services":
                     return self._send(200, {"services": saved_services(root())})
                 if path == "/api/services/offline":
-                    return self._send(200, offline_state(root()))
+                    return self._send(200, offline_state(root(), detail=self._query().get("debug") == "1"))
             except (pc.NotSignedIn, ConnectionError) as e:
                 return self._send(400, {"error": str(e), "signed_out": isinstance(e, pc.NotSignedIn)})
             except (KeyError, LookupError, ValueError) as e:
