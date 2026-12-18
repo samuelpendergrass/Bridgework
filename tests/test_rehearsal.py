@@ -2,6 +2,8 @@
 import io
 import time
 import wave
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -41,7 +43,8 @@ def _wav(seconds=1.0, rate=8000) -> bytes:
     return buf.getvalue()
 
 
-def test_custom_takes_follow_the_arrangement(tmp_path):
+def test_custom_takes_follow_the_arrangement(tmp_path, monkeypatch):
+    monkeypatch.setattr(rh, "_tool", lambda name: None)        # no transposer: a take in another key is left out
     folder = _detected_song(tmp_path)
     song = si.read_multitracks(folder)
     secs = si.source_sections(song)
@@ -209,3 +212,19 @@ def test_a_stem_is_saved_as_an_aiff_in_the_songs_stems_folder(tmp_path):
     assert rh.save_stem(tmp_path, "../../x", "a/b", aiff).parent.parent == tmp_path / "Bridgework" / "Stems"
     with pytest.raises(ValueError):
         rh.save_stem(tmp_path, "a", "b", _wav())
+
+
+def test_listen_uses_the_quicker_transposer(monkeypatch, tmp_path):
+    # the Service editor's Listen is a preview: rubberband's quicker engine, fractional semitones (the tempo's pitch put back)
+    calls = []
+
+    def run(args, **kw):
+        calls.append(args)
+        Path(args[-1]).write_bytes(_wav(0.1))
+        return subprocess.CompletedProcess(args, 0, b"", b"")
+    monkeypatch.setattr(rh, "_tool", lambda name: "rubberband")
+    monkeypatch.setattr(rh.subprocess, "run", run)
+    rh.pitch(_wav(0.1), 1.37, fast=True)
+    assert "-3" not in calls[-1] and "1.37" in calls[-1]
+    rh.pitch(_wav(0.1), 2)
+    assert calls[-1][1] == "-3"
