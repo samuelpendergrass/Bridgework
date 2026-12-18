@@ -681,6 +681,7 @@ class Plan:
     loops: Dict[str, List[str]] = field(default_factory=dict)   # plan item id -> section keys AbleSet loops
     output: str = "sends"                          # song groups: "sends" (Sends Only) or "main"
     no_countdown: bool = False                     # the service plays no countdown: the songs' LTC starts at 02
+    lyrics_off: Dict[str, List[str]] = field(default_factory=dict)   # plan item id -> section keys with no lyrics
 
     def countdown_id(self, pairs):
         return countdown_id(self.countdown, pairs)
@@ -748,7 +749,8 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
                 ltc, vids, trigs, off, "none" if none else str(prod.get("countdown") or ""),
                 dict((state or {}).get("item_pads") or {}),
                 opening_for(settings, prod), str(prod.get("countdown_key") or ""), si.clean_colors(settings.get("colors")),
-                clean_loops(prod.get("loops")), clean_output(prod.get("output") or settings.get("output")), none)
+                clean_loops(prod.get("loops")), clean_output(prod.get("output") or settings.get("output")), none,
+                clean_loops(prod.get("lyrics_off")))
 
 
 def clean_loops(raw) -> Dict[str, List[str]]:

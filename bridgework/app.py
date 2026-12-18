@@ -2101,6 +2101,7 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
     want_lyrics = state.get("lyrics") if state.get("lyrics") in ("1 Line", "2 Line") else shared_setting(root, "lyrics", "1 Line")
     if want_lyrics not in ("1 Line", "2 Line"):
         want_lyrics = "1 Line"
+    lyr_off = production.clean_loops(((state or {}).get("production") or {}).get("lyrics_off"))
     out, notes = {}, []
     for it in items:
         if str(it.id) not in want or it.kind != "song":
@@ -2119,7 +2120,8 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
         first = placements[0] if placements else None
         try:                                    # the slides on screen as it plays: [beat, text], "" for a blank
             cues = [[round(pc.time, 3), pc.cue.text or ""]
-                    for pc in service.song_cues(placed, want_lyrics)[1]]
+                    for pc in service.drop_lyrics(service.song_cues(placed, want_lyrics)[1],
+                                                  service.lyric_gaps(placed, lyr_off.get(str(it.id))))]
         except (OSError, ValueError, KeyError, TypeError):
             cues = []
         out[str(it.id)] = {"id": rel_id(lib.resolve(), f.resolve()), "title": it.title, "sequence": it.sequence or None,
