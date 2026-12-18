@@ -1046,35 +1046,63 @@ def download(folders: list, library: Path) -> None:
     threading.Thread(target=run, daemon=True).start()
 
 
-def upcoming_songs(root: Path, today: str = None) -> list:
-    """The Library songs played by saved services dated today or later, once each, with how much of each
-    is still only in Google Drive: [{folder, title, online, online_bytes}], biggest need first."""
+def _song_offline(lib: Path, fid: str) -> Optional[dict]:
+    """How much of one Library song is still only in Google Drive, or None when it isn't here."""
+    f = lib / fid
+    if not fid or not f.is_dir():
+        return None
+    try:
+        got = local_files(f, [f / r for r in song_facts(f)["files"]])
+    except OSError:
+        return None
+    return {"online": got["online"], "online_bytes": got["online_bytes"]}
+
+
+def offline_state(root: Path, today: str = None) -> dict:
+    """For each saved service dated today or later: how many of its songs are still only in Google Drive.
+    {"services": {service folder: {songs, need, online_bytes, downloading, folders}}, "songs": [...]} where
+    "songs" lists each song once (biggest need first) for the keep-downloaded switch."""
     today = today or time.strftime("%Y-%m-%d")
     lib = root / "Library"
-    seen, out = set(), []
+    seen: dict = {}
+    services = {}
     for svc in saved_services(root):
         if (svc.get("date") or "") < today:
             continue
+        mine, ids = [], set()
         for sg in svc.get("song_list") or []:
             fid = sg.get("folder")
-            if not fid or fid in seen:
+            if not fid or fid in ids:
                 continue
-            seen.add(fid)
-            f = lib / fid
-            if not f.is_dir():
-                continue
-            try:
-                got = local_files(f, [f / r for r in song_facts(f)["files"]])
-            except OSError:
-                continue
-            out.append({"folder": fid, "title": sg.get("song_name") or sg.get("title") or fid,
-                        "online": got["online"], "online_bytes": got["online_bytes"]})
-    return sorted(out, key=lambda x: -x["online_bytes"])
+            ids.add(fid)
+            if fid not in seen:
+                st = _song_offline(lib, fid)
+                seen[fid] = dict(st, folder=fid, title=sg.get("song_name") or sg.get("title") or fid) if st else None
+            if seen[fid]:
+                mine.append(seen[fid])
+        need = [x for x in mine if x["online"]]
+        services[svc["folder"]] = {"songs": len(mine), "need": len(need),
+                                   "online_bytes": sum(x["online_bytes"] for x in need),
+                                   "downloading": any(x["folder"] in DOWNLOADS for x in mine),
+                                   "folders": [x["folder"] for x in need]}
+    songs = sorted((x for x in seen.values() if x), key=lambda x: -x["online_bytes"])
+    return {"services": services, "songs": songs}
 
 
-def keep_upcoming(root: Path, start: bool) -> dict:
-    """What's still only online for the songs in upcoming services; with `start`, download it now."""
-    songs = upcoming_songs(root)
+def upcoming_songs(root: Path, today: str = None) -> list:
+    """The Library songs played by saved services dated today or later, once each, biggest need first:
+    [{folder, title, online, online_bytes}]."""
+    return offline_state(root, today)["songs"]
+
+
+def keep_upcoming(root: Path, start: bool, service: str = None) -> dict:
+    """What's still only online for the songs in upcoming services; with `start`, download it now.
+    `service` limits it to one saved service's songs (a service folder, as offline_state keys it)."""
+    state = offline_state(root)
+    songs = state["songs"]
+    if service is not None:
+        want = set((state["services"].get(service) or {}).get("folders") or [])
+        songs = [x for x in songs if x["folder"] in want]
     need = [x for x in songs if x["online"]]
     started = 0
     if start and need:
@@ -2306,6 +2334,8 @@ def make_handler(state: dict):
                     return self._send(200, compare_wave(song_folder(self._query()["song"])))
                 if path == "/api/services":
                     return self._send(200, {"services": saved_services(root())})
+                if path == "/api/services/offline":
+                    return self._send(200, offline_state(root()))
             except (pc.NotSignedIn, ConnectionError) as e:
                 return self._send(400, {"error": str(e), "signed_out": isinstance(e, pc.NotSignedIn)})
             except (KeyError, LookupError, ValueError) as e:
@@ -2510,7 +2540,7 @@ def make_handler(state: dict):
                         args = [str(target)]
                     return self._send(200, {"message": "" if open_on_mac(*args) else str(target)})
                 if path == "/api/services/keep":
-                    return self._send(200, keep_upcoming(root(), bool(body.get("start"))))
+                    return self._send(200, keep_upcoming(root(), bool(body.get("start")), body.get("service")))
                 if path == "/api/library/download":
                     names = body.get("folders") or []
                     folders = [song_folder(n) for n in names]

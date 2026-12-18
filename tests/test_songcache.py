@@ -82,9 +82,9 @@ def test_upcoming_songs_only_from_today_and_once(tmp_path, monkeypatch):
     (tmp_path / "Library" / "Weekends" / "Old").mkdir(parents=True)
     songs = lambda *names: [{"folder": f"Weekends/{n}", "song_name": n} for n in names]
     monkeypatch.setattr(app, "saved_services", lambda root: [
-        {"date": "2026-12-20", "song_list": songs("Center", "Missing")},
-        {"date": "2026-12-27", "song_list": songs("Center")},          # same song again: once
-        {"date": "2026-11-01", "song_list": songs("Old")}])            # already happened
+        {"folder": "T/a", "date": "2026-12-20", "song_list": songs("Center", "Missing")},
+        {"folder": "T/b", "date": "2026-12-27", "song_list": songs("Center")},   # same song again: once overall
+        {"folder": "T/c", "date": "2026-11-01", "song_list": songs("Old")}])     # already happened
     monkeypatch.setattr(app, "song_facts", lambda f: {"files": ["a.wav"]})
     monkeypatch.setattr(app, "local_files", lambda f, files=None: {"online": 3, "online_bytes": 3000})
     got = app.upcoming_songs(tmp_path, today="2026-12-17")
@@ -95,3 +95,29 @@ def test_upcoming_songs_only_from_today_and_once(tmp_path, monkeypatch):
     assert out["need"] == 1 and out["online_bytes"] == 3000 and not called
     out = app.keep_upcoming(tmp_path, start=True)
     assert out["started"] == 1 and called == [["Center"]]
+
+
+def test_offline_state_per_service_and_one_service_download(tmp_path, monkeypatch):
+    from bridgework import app
+    for n in ("A", "B"):
+        (tmp_path / "Library" / "W" / n).mkdir(parents=True)
+    songs = lambda *names: [{"folder": f"W/{n}", "song_name": n} for n in names]
+    monkeypatch.setattr(app, "saved_services", lambda root: [
+        {"folder": "T/one", "date": "2026-12-20", "song_list": songs("A", "B")},
+        {"folder": "T/two", "date": "2026-12-27", "song_list": songs("B")},
+        {"folder": "T/past", "date": "2026-01-01", "song_list": songs("A")}])
+    monkeypatch.setattr(app, "song_facts", lambda f: {"files": ["a.wav"]})
+    here = {"A": {"online": 0, "online_bytes": 0}, "B": {"online": 2, "online_bytes": 500}}
+    monkeypatch.setattr(app, "local_files", lambda f, files=None: here[f.name])
+    st = app.offline_state(tmp_path, today="2026-12-17")
+    assert set(st["services"]) == {"T/one", "T/two"}                # past services aren't looked at
+    assert st["services"]["T/one"]["need"] == 1 and st["services"]["T/one"]["songs"] == 2
+    assert st["services"]["T/one"]["folders"] == ["W/B"]
+    here["B"] = {"online": 0, "online_bytes": 0}
+    assert app.offline_state(tmp_path, today="2026-12-17")["services"]["T/two"]["need"] == 0
+    here["B"] = {"online": 2, "online_bytes": 500}
+    called = []
+    monkeypatch.setattr(app, "download", lambda folders, lib: called.append([f.name for f in folders]))
+    monkeypatch.setattr(app, "offline_state", lambda root, today=None: st)
+    assert app.keep_upcoming(tmp_path, True, "T/two")["started"] == 1 and called == [["B"]]
+    assert app.keep_upcoming(tmp_path, True, "T/nothing")["started"] == 0
