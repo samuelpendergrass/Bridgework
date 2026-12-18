@@ -1,0 +1,145 @@
+"""Spanish lyrics kept with the song: storage, timing beside the English, published versions, review sheets."""
+import re
+from pathlib import Path
+
+from bridgework import lyric_text as lt, song_import as si, spanish_lyrics as sl
+
+
+def _song():
+    secs = [si.Section("Count Off", 0), si.Section("Intro", 8), si.Section("Verse 1", 24), si.Section("Chorus", 40),
+            si.Section("", 56)]
+    return si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=56)
+
+
+def _text(spanish=None):
+    v = lt.Block("VERSE 1", ["a", "b", "c", "d"], {"1 Line": ["a", "b", "c", "d"], "2 Line": ["a\nb", "c\nd"]})
+    c = lt.Block("CHORUS", ["e", "f"], {"1 Line": ["e", "f"], "2 Line": ["e\nf"]})
+    return lt.LyricText("t", [v, c], {"1": None, "2": "VERSE 1", "3": "CHORUS"}, True,
+                        {"slides": {"2": [-1, 4, 8, 12], "3": [0, 8]}, "blank": {"1": 0}}, spanish=spanish or {})
+
+
+def _sp(**sections):
+    return {"slides": {name: [{"en": en, "es": es, "state": "published"} for en, es in pairs]
+                       for name, pairs in sections.items()}}
+
+
+def test_spanish_follows_the_english_times_one_line():
+    song, text = _song(), _text(_sp(**{"VERSE 1": [("a", "A"), ("b", "B"), ("c", ""), ("d", "D")],
+                                       "CHORUS": [("e", "E"), ("f", "F")]}))
+    st = lt.steps(song, text, si.straight_through(song), "1 Line")
+    es = sl.texts_for_steps(song, text, st, "1 Line")
+    assert es == ["", "A", "B", "", "D", "E", "F", ""]
+    clips = sl.song_clips(song, text, si.straight_through(song), "1 Line", 56)
+    got = [(float(re.search(r'<CurrentStart Value="([^"]*)"', c).group(1)),
+            float(re.search(r'<CurrentEnd Value="([^"]*)"', c).group(1)),
+            re.search(r'<Name Value="([^"]*)"', c).group(1)) for c in clips]
+    # each clip spans its English slide; "c" has no Spanish, so nothing plays there (B stops at c's time)
+    assert got == [(23, 28, "A"), (28, 32, "B"), (36, 40, "D"), (40, 48, "E"), (48, 56, "F")]
+    assert all("MidiNoteEvent" not in c for c in clips)          # nothing goes to ProPresenter
+
+
+def test_two_line_spanish_pairs_like_the_english():
+    song, text = _song(), _text(_sp(**{"VERSE 1": [("a", "A"), ("b", "B"), ("c", "C"), ("d", "")],
+                                       "CHORUS": [("e", "E"), ("f", "F")]}))
+    st = lt.steps(song, text, si.straight_through(song), "2 Line")
+    # a 2-line slide shows Spanish only when every line of it has some
+    assert sl.texts_for_steps(song, text, st, "2 Line") == ["", "A\nB", "", "E\nF", ""]
+
+
+def test_two_line_groups_by_first_line_when_reworded():
+    b = lt.Block("V", [], {"1 Line": ["one", "two", "three"], "2 Line": ["one\nTWO!", "three"]})
+    assert sl.two_line_groups(b) == [[0, 1], [2]]
+    b = lt.Block("V", [], {"1 Line": ["a", "b", "c", "d"], "2 Line": ["a\nb", "c\nd"]})
+    assert sl.two_line_groups(b) == [[0, 1], [2, 3]]
+
+
+def test_spanish_stays_with_its_english_when_slides_move():
+    text = _text(_sp(**{"VERSE 1": [("a", "A"), ("b", "B"), ("c", "C"), ("d", "D")]}))
+    text.blocks[0].slides["1 Line"] = ["new", "a", "c", "d"]        # one added at the top, "b" taken out
+    got = sl.realign(text)["slides"]["VERSE 1"]
+    assert [e["es"] for e in got] == ["", "A", "C", "D"]
+    assert [e["en"] for e in got] == ["new", "a", "c", "d"]
+
+
+def test_saved_and_loaded_with_the_lyrics(tmp_path):
+    song = si.Song(tmp_path, "S", "C", 70, 4, [], [si.Section("Verse 1", 0), si.Section("", 16)], length=16)
+    text = _text(_sp(**{"VERSE 1": [("a", "A"), ("b", "B"), ("c", ""), ("d", "")]}))
+    text.spanish["source"] = "Published: test"
+    lt.save(song, text)
+    back = lt.load(song)
+    assert back.spanish["source"] == "Published: test"
+    assert [e["es"] for e in back.spanish["slides"]["VERSE 1"]] == ["A", "B", "", ""]
+    assert sl.status(back)["filled"] == 2 and sl.status(back)["published"] == 2
+    # new English from Planning Center keeps the Spanish beside the lines that stayed
+    lt.save(song, lt.import_blocks(song, [lt.Block("VERSE 1", ["a", "b"], {"1 Line": ["a", "b"], "2 Line": ["a\nb"]})],
+                                   "pc", force=True))
+    assert [e["es"] for e in lt.load(song).spanish["slides"]["VERSE 1"]] == ["A", "B"]
+
+
+def test_published_song_matched_by_section_name():
+    text = _text()
+    found = sl.blocks_from_text("Verso 1\nUno\nDos\nTres\nCuatro\n\nCoro\nCinco\nSeis y\nsiete\n")
+    assert [b.name for b, _ in found] == ["VERSE 1", "CHORUS"]
+    m = sl.match_published(text, found)
+    assert m["slides"]["VERSE 1"] == ["Uno", "Dos", "Tres", "Cuatro"]
+    assert len(m["slides"]["CHORUS"]) == 2 and m["check"]["CHORUS"]        # 3 lines onto 2 slides: joined, to check
+    assert m["slides"]["CHORUS"] == ["Cinco", "Seis y siete"]
+    sp = sl.apply_match(text, m, "Published: pasted")
+    assert sp["slides"]["CHORUS"][1] == {"en": "f", "es": "Seis y siete", "state": "published", "split": True}
+
+
+def test_fit_lines_splits_at_a_comma():
+    xs, changed = sl.fit_lines(["Eres mi Dios, mi Rey", "Te alabaré"], 3)
+    assert xs == ["Eres mi Dios,", "mi Rey", "Te alabaré"] and changed == [0, 1]
+
+
+def test_review_sheet_round_trip():
+    text = _text(_sp(**{"VERSE 1": [("a", "A"), ("b", "B"), ("c", ""), ("d", "")]}))
+    text.spanish["slides"]["VERSE 1"][1]["state"] = "translated"
+    sheet = sl.review_csv(text)
+    rows = sl.review_rows(text)
+    assert [r["Spanish"] for r in rows][:4] == ["A", "B", "", ""] and rows[1]["OK"] == ""
+    edited = sheet.replace(",b,B,,", ",b,Be,x,").replace(",c,,,", ",c,Ce,x,")
+    sp, changed, checked = sl.read_review(text, edited, by="Ana")
+    got = sp["slides"]["VERSE 1"]
+    assert got[1]["es"] == "Be" and got[1]["state"] == "checked" and got[1]["by"] == "Ana"
+    assert got[2]["es"] == "Ce" and got[2]["state"] == "checked"
+    assert got[0]["state"] == "published"
+    assert changed == 2 and checked == 2
+
+
+def test_service_spanish_clips_sit_on_the_english_cues(tmp_path):
+    from types import SimpleNamespace
+    from bridgework import service
+    secs = [si.Section("Count Off", 0), si.Section("Intro", 8), si.Section("Verse 1", 24), si.Section("Chorus", 40),
+            si.Section("", 56)]
+    song = si.Song(tmp_path, "S", "C", 70, 4, [], secs, length=56)
+    lt.save(song, _text(_sp(**{"VERSE 1": [("a", "A"), ("b", "B"), ("c", "C"), ("d", "D")],
+                               "CHORUS": [("e", "E"), ("f", "")]})))
+    ps = SimpleNamespace(song=song, placements=si.straight_through(song), start=100.0)
+    lay = SimpleNamespace(songs=[ps])
+    st = lt.steps(song, lt.load(song), ps.placements, "1 Line")
+    per_song = [lt.as_cues(st, "1 Line")]
+    clips = service.spanish_for(lay, "1 Line", per_song, {0: 156.0})
+    starts = [float(re.search(r'<CurrentStart Value="([^"]*)"', c).group(1)) for c in clips]
+    names = [re.search(r'<Name Value="([^"]*)"', c).group(1) for c in clips]
+    assert names == ["A", "B", "C", "D", "E"] and starts == [123, 128, 132, 136, 140]
+
+
+def test_song_set_spanish_track_updated_in_place(tmp_path, monkeypatch):
+    from bridgework import als, cli, song_lyrics
+    song = si.Song(tmp_path, "Song", "C", 70, 4, [], [si.Section("Verse 1", 0), si.Section("", 16)], length=16)
+    monkeypatch.setattr(si, "read_multitracks", lambda folder, *a: song)
+    monkeypatch.setattr(cli, "_lyric_clips", lambda s, p, arr, out, quiet=False: {
+        "1 Line": [song_lyrics.note_clip(0, 16, "a", 19, 1, 0)], "Spanish": [si._midi_clip("uno", 0, 16, 0)]})
+
+    def track(tid, name, clip):
+        return (f'<MidiTrack Id="{tid}"><Name><EffectiveName Value="{name}" /></Name>'
+                f'<ArrangerAutomation><Events>{clip}</Events></ArrangerAutomation></MidiTrack>')
+    xml = ("<Ableton><Tracks>" + track(3, "Lyrics 1 Line +LYRICS", '<MidiClip Id="0" Time="0"><Name Value="old" /></MidiClip>')
+           + track(4, sl.NAME, '<MidiClip Id="0" Time="0"><Name Value="viejo" /></MidiClip>') + "</Tracks></Ableton>")
+    (tmp_path / si.OUTPUT_FOLDER).mkdir()
+    als.write_als(tmp_path / si.OUTPUT_FOLDER / "Song.als", xml)
+    target, note = cli.update_song_lyrics(tmp_path)
+    got = als.read_als(target)
+    assert "Spanish" in note and "uno" in got and "viejo" not in got

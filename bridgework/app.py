@@ -678,6 +678,13 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
             add("lyrics", "No lyrics yet", "song:lyrics")
         elif not row.get("timed"):
             add("lyric timing", "Lyrics aren't tapped, so no lyric cues", "song:lyrics")
+        else:
+            from . import spanish_lyrics
+            sp = spanish_lyrics.folder_status(folder)
+            if sp and sp["slides"] and not sp["filled"]:
+                add("spanish", "No Spanish lyrics yet", "song:lyrics")
+            elif sp and sp["translated"]:
+                add("spanish", f"{sp['translated']} Spanish slides not checked by a Spanish speaker yet", "song:lyrics")
         try:
             rel = played_set(folder, eff.sequence, getattr(eff, "key", None))
         except (OSError, ValueError):

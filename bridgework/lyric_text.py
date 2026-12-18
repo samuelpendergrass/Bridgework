@@ -114,6 +114,9 @@ class LyricText:
     # version: timing["alt_at"] = {"<song section index>": "<alternate name>"} (default: the original);
     # an arrangement's part can choose too ({"alt": name, or "" for the original}).
     alternates: Dict[str, List[dict]] = field(default_factory=dict)
+    # Spanish, one slide for each 1-line slide, with the English it was written for (spanish_lyrics):
+    #   {"source": "...", "slides": {"<lyric section>": [{"en", "es", "state", ...}]}}
+    spanish: Dict[str, object] = field(default_factory=dict)
 
 
 ALT_SEP = " · "
@@ -381,8 +384,10 @@ def load(song: si.Song) -> Optional[LyricText]:
     if not t:
         return None
     blocks = [Block(**b) for b in t["blocks"]]
+    from . import spanish_lyrics
     return LyricText(t["source"], blocks, t["mapping"], t.get("edited", False), t.get("timing") or {},
-                     clean_alternates(t.get("alternates"), {b.name: len(b.slides.get("1 Line") or []) for b in blocks}))
+                     clean_alternates(t.get("alternates"), {b.name: len(b.slides.get("1 Line") or []) for b in blocks}),
+                     spanish_lyrics.clean(t.get("spanish")))
 
 
 def save(song: si.Song, text: LyricText) -> Path:
@@ -394,6 +399,10 @@ def save(song: si.Song, text: LyricText) -> Path:
                     "blocks": [asdict(b) for b in text.blocks], "timing": text.timing}
     if text.alternates:              # beside the blocks, so an older copy of the app still reads the file
         data["text"]["alternates"] = text.alternates
+    from . import spanish_lyrics
+    sp = spanish_lyrics.realign(text)
+    if sp:
+        data["text"]["spanish"] = sp
     shared.write_json(p, data, ensure_ascii=False)
     return p
 
@@ -407,7 +416,8 @@ def import_blocks(song: si.Song, blocks: List[Block], source: str, force: bool =
     old = load(song)
     if old and old.edited and not force:
         return old
-    return LyricText(source, blocks, auto_map(song, blocks))
+    # Spanish stays with the English slides it was written for (spanish_lyrics.realign on save)
+    return LyricText(source, blocks, auto_map(song, blocks), spanish=old.spanish if old else {})
 
 
 

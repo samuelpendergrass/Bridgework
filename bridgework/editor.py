@@ -27,6 +27,7 @@ from pathlib import Path
 
 from . import shared
 from . import lyric_text as lt
+from . import spanish_lyrics, spanish_engine
 from . import planning_center as pc
 from . import song_import as si
 from . import made as made_mod
@@ -730,7 +731,22 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
                                                key=lambda p: p.stat().st_mtime)],
             "text": None if text is None else {"source": text.source, "edited": text.edited, "mapping": text.mapping,
                                                "blocks": [b.__dict__ for b in text.blocks],
-                                               "timing": text.timing, "alternates": text.alternates}}
+                                               "timing": text.timing, "alternates": text.alternates,
+                                               "spanish": spanish_lyrics.realign(text) or {"slides": {}}},
+            "spanish_engine": spanish_engine.engine_ready(), "spanish_model": spanish_engine.model_ready()}
+
+
+def _text_from_body(t: dict, saved):
+    """The lyrics as the page has them (unsaved edits included), for the Spanish to line up with."""
+    if not t.get("blocks"):
+        if saved is None:
+            raise ValueError("This song has no lyrics yet.")
+        return saved
+    blocks = [lt.Block(str(b["name"]), list(b.get("lines", [])),
+                       {v: [str(x) for x in (b.get("slides") or {}).get(v, [])] for v in lt.VERSIONS}) for b in t["blocks"]]
+    alts = lt.clean_alternates(t.get("alternates") or {}, {b.name: len(b.slides.get("1 Line") or []) for b in blocks})
+    return lt.LyricText(str(t.get("source") or ""), blocks, dict(t.get("mapping") or {}), True, dict(t.get("timing") or {}),
+                        alts, spanish_lyrics.clean(t.get("spanish")))
 
 
 def _key(title: str) -> str:
@@ -1131,7 +1147,9 @@ def make_handler(song_folder: Path):
                                        if isinstance(v, str) and (mapping.get(str(k)), v) in have}
                     if not clean["alt_at"]:
                         del clean["alt_at"]
-                    lt.save(s, lt.LyricText(old.source if old else "typed", blocks, mapping, True, clean, alts))
+                    # Spanish (an older copy of the app doesn't send it: keep what's saved)
+                    sp = spanish_lyrics.clean(body["spanish"] if "spanish" in body else (old.spanish if old else {}))
+                    lt.save(s, lt.LyricText(old.source if old else "typed", blocks, mapping, True, clean, alts, sp))
                     note = ""
                     try:                    # lyric timing goes straight into the song's set
                         from .cli import update_song_lyrics
@@ -1421,6 +1439,37 @@ def make_handler(song_folder: Path):
                     if notes:
                         msg += " Skipped: " + "; ".join(notes)
                     return self._send(200, {"message": msg})
+                if path == "/api/spanish/match":       # a published Spanish song laid over the English (not saved)
+                    cur = _text_from_body(body.get("text") or {}, lt.load(s))
+                    if body.get("data"):
+                        found = spanish_lyrics.blocks_from_pro(base64.b64decode(body["data"]))
+                    else:
+                        found = spanish_lyrics.blocks_from_text(str(body.get("words") or ""))
+                    if not found:
+                        return self._send(400, {"error": "No words found in that."})
+                    m = spanish_lyrics.match_published(cur, found)
+                    return self._send(200, dict(m, spanish=spanish_lyrics.apply_match(
+                        cur, m, "Published: " + (str(body.get("name") or "pasted")), bool(body.get("keep", True)))))
+                if path == "/api/spanish/translate":   # the slides with no Spanish, on this Mac's model (tools' job)
+                    from . import tools
+                    return self._send(200, tools.translate_start({"lines": body.get("lines") or [], "known": body.get("known") or {},
+                                                                  "path": str(song_folder)}))
+                if path == "/api/spanish/progress":
+                    from . import tools
+                    return self._send(200, tools.translate_progress({}))
+                if path == "/api/spanish/review":      # a sheet beside the song for a Spanish speaker to check
+                    cur = _text_from_body(body.get("text") or {}, lt.load(s))
+                    out = song_folder / si.OUTPUT_FOLDER / f"{s.title} Spanish review.csv"
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    out.write_text(spanish_lyrics.review_csv(cur), encoding="utf-8")
+                    import subprocess, sys
+                    if sys.platform == "darwin":
+                        subprocess.run(["open", "-R", str(out)], check=False)
+                    return self._send(200, {"wrote": str(out), "name": out.name})
+                if path == "/api/spanish/checked":     # the sheet read back (not saved)
+                    cur = _text_from_body(body.get("text") or {}, lt.load(s))
+                    sp, changed, checked = spanish_lyrics.read_review(cur, str(body.get("csv") or ""), str(body.get("by") or "").strip())
+                    return self._send(200, {"spanish": sp, "changed": changed, "checked": checked})
                 if path == "/api/import/pro":
                     from .propresenter import parse_presentation
                     pres = parse_presentation(base64.b64decode(body["data"]))
@@ -1658,6 +1707,7 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .rows .r .cut{flex:none;width:26px;border:0;background:none;color:var(--dim);padding:4px 0 0;font-size:12px;visibility:hidden}.rows .r:hover .cut{visibility:visible}.rows .r .cut:hover{color:var(--accent)}
 #playbtn.going{background:#2f9e55;border-color:#2f9e55;color:#fff;font-weight:600}
 .verbar{display:flex;align-items:center;gap:12px;padding:8px 0 4px}
+.verbar{flex-wrap:wrap}.esrows{display:flex;flex-direction:column}.esrow{display:grid;grid-template-columns:32px minmax(0,1fr) minmax(0,1fr) 112px;gap:12px;align-items:center;padding:4px 6px;border-radius:8px}.esrow.eshead{font-size:11px;color:var(--dim);padding-bottom:2px}.esrow.warn{background:rgba(242,165,65,.07)}.esn{color:var(--dim);font-variant-numeric:tabular-nums;font-size:12px}.esen{color:#b8bcc2}.esin{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px 9px;font-size:14px}.esin:focus{border-color:var(--accent);outline:none}.esrow.warn .esin{border-color:#6b5420}.eschip{font-size:12px;padding:2px 10px;border-radius:999px;border:0;justify-self:start;white-space:nowrap}.eschip.none{background:#262a31;color:var(--dim)}.esstatus{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:9px 14px;margin:0 0 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:13px}.esamber{color:#e6c98a}.esgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:18px}.esleft,.esright{display:flex;flex-direction:column;gap:10px;min-width:0}.esleft>button{align-self:flex-start}.espaste{min-height:300px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:13px/1.55 ui-monospace,Menlo,monospace;resize:vertical}.esmatch{display:grid;grid-template-columns:120px 18px 120px minmax(0,1fr);gap:10px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:9px;font-size:13px}.esmatch.warn{border-color:#6b5420;background:rgba(242,165,65,.06);color:#e6c98a}.esmatch.miss{color:var(--dim)}.esfoot{display:flex;align-items:center;gap:12px;margin-top:14px}.esload{border-color:#4a5058}
 .shead .sbtn{padding:3px 9px;font-size:12px}.shead .del{margin-left:0}.shead .tdone{color:#6cc070;font-size:12px}
 .rows .r .t{width:52px;flex:none;border:0;background:none;padding:6px 0 0;text-align:right;color:var(--dim);font:11px ui-monospace,Menlo,monospace}
 .rows .r .t.set{color:var(--text)}.rows .r .t:focus{outline:0}
@@ -2331,7 +2381,7 @@ async function recordFrom(beats){histPush();const n=S.numerator||4,st=()=>docume
  if(!b){const nx=S.sections.find(x=>x.start>=beats-1e-6&&coreList().includes(block(S.text.mapping[x.index])));
   if(!nx){st().textContent="No lyrics after the playhead. Move it back by clicking the song bar.";return}if(leader(block(S.text.mapping[nx.index])))ownTiming(block(S.text.mapping[nx.index]));
   b=block(S.text.mapping[nx.index]);s=nx;start=nx.start;at=null}
- stop();if(ver!=="1 Line"){ver="1 Line";draw()}
+ stop();if(ver!=="1 Line"||esView){ver="1 Line";esView=false;draw()}
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
  const o=occurrences(b),i=o.indexOf(s);
  if(i>=0&&o[i]!==occOf(b)){const old=occOf(b);occ[b.name]=i;const d=s.start-old.start;      // tap along with this time through
@@ -2341,7 +2391,7 @@ async function recordFrom(beats){histPush();const n=S.numerator||4,st=()=>docume
  rec={b,ending:false};ptr=tapEntries().findIndex(e=>e.b===b&&taps[e.key]==null);if(ptr<0){rec=null;st().textContent=b.name+" has no slides after the playhead.";refreshTaps();return}
  lastTap=-1;sel=null;refreshTaps();await play(Math.max(0,start-PRE*n),start);if(rec&&rec.b===b)st().textContent="Recording "+b.name+" from bar "+fmt(start).split(".")[0]}
 function ownTiming(b){if(leader(b)){separate().push(b.name);storeTaps();mark()}}
-async function recordSection(b){ownTiming(b);histPush();if(ver!=="1 Line"){ver="1 Line";draw()}      // taps go on the 1-line slides
+async function recordSection(b){ownTiming(b);histPush();if(ver!=="1 Line"||esView){ver="1 Line";esView=false;draw()}      // taps go on the 1-line slides
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
  const E=tapEntries();E.filter(e=>e.b===b).forEach(e=>delete taps[e.key]);storeTaps();
  delete two[b.name];rec={b,ending:false};ptr=firstOf(b);lastTap=-1;sel=null;const sec=occOf(b);
@@ -2755,17 +2805,107 @@ function topSection(){const m=document.getElementById("main").getBoundingClientR
 function keepSection(name,fn){const m=document.getElementById("main"),el=secCard(name),y0=el?el.getBoundingClientRect().top:null;fn();
  if(y0==null)return;const fix=()=>{const nu=secCard(name);if(nu)m.scrollTop+=nu.getBoundingClientRect().top-y0};
  fix();requestAnimationFrame(fix)}          // and again once the slide text boxes have grown to fit (next frame)
+// ---- Spanish (Español): one Spanish slide beside each English 1-line slide, on the same timing --------------
+// Kept in S.text.spanish = {source, slides: {"<lyric section>": [{en, es, state, by, at, split}]}} (spanish_lyrics.py).
+// Published versions come first (CCLI covers translating only when there's none); Translate fills empty slides only.
+let esView=false,esLoad=null,esJob=null,esMsg="";
+const esNorm=t=>(t||"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+function esSp(){return S.text.spanish=S.text.spanish&&typeof S.text.spanish==="object"?S.text.spanish:{slides:{}}}
+function esSections(order){const out=[];order.forEach(b=>{out.push({name:b.name,b,en:b.slides["1 Line"]||[]});
+ ((S.text.alternates||{})[b.name]||[]).forEach(a=>out.push({name:b.name+" · "+a.name,b,alt:a.name,en:(a.slides||[]).map(x=>x.text||"")}))});return out}
+// the saved list put back beside the English it was written for (slides added, removed or moved since)
+function esList(name,en){const sp=esSp(),old=sp.slides[name]||[];
+ if(old.length===en.length&&old.every((e,i)=>esNorm(e.en)===esNorm(en[i])))return old;
+ const used=new Set(),out=en.map(t=>{const k=old.findIndex((e,j)=>!used.has(j)&&esNorm(e.en)===esNorm(t));if(k<0)return {en:t,es:""};used.add(k);return Object.assign({},old[k],{en:t})});
+ out.forEach((e,i)=>{if(!e.es&&old[i]&&!used.has(i)&&old[i].es&&!en.some(t=>esNorm(t)===esNorm(old[i].en))){out[i]=Object.assign({},old[i],{en:en[i]});used.add(i)}});
+ if(out.some(e=>e.es))sp.slides[name]=out;else delete sp.slides[name];return out}
+function esCounts(order){const c={slides:0,filled:0,published:0,translated:0,checked:0,split:0};
+ esSections(order).forEach(s=>{const L=esList(s.name,s.en);s.en.forEach((t,i)=>{if(!t.trim())return;c.slides++;const e=L[i]||{};if(e.es){c.filled++;c[e.state||"translated"]++;if(e.split)c.split++}})});return c}
+function esSet(name,en,i,v){const sp=esSp();let L=esList(name,en);if(!sp.slides[name]){L=en.map(t=>({en:t,es:""}));sp.slides[name]=L}
+ const e=L[i],was=e.es;e.es=v.replace(/\s+/g," ").trim();delete e.split;
+ if(!e.es){delete e.state;delete e.by;delete e.at}else if(!was||e.state==="checked"&&was!==e.es){e.state=e.state==="published"&&was?"published":"translated";delete e.by;delete e.at}
+ mark()}
+const ES_CHIP={published:["Published","#2c4a33","#9be3a8","From the published Spanish version"],translated:["Translated","#2A3B5C","#A9C5F5","Not checked by a Spanish speaker yet. Click once someone has checked it."],
+ checked:["Checked","#2c4a33","#9be3a8",""],split:["Check split","#3a2f17","#e6c98a","Lines were joined or split to fit the English slides. Click when it reads right."]};
+function esChip(name,en,i){const L=esList(name,en),e=L[i]||{};if(!e.es)return $("span",{class:"eschip none",text:"Empty"});
+ const k=e.split?"split":e.state||"translated",[label,bg,fg,tip]=ES_CHIP[k];
+ const t=k==="checked"?("Checked"+(e.by?" by "+e.by:"")+(e.at?" on "+e.at:"")+". Click to mark it not checked."):tip;
+ return $("button",{class:"eschip",style:`background:${bg};color:${fg}`,title:t,onclick:()=>{
+  if(k==="split")delete e.split;else if(k==="translated"){e.state="checked";e.at=new Date().toLocaleDateString("en-CA")}else if(k==="checked"){e.state="translated";delete e.by;delete e.at}else return;
+  esSp().slides[name]=L;mark();draw()}},label)}
+function esBox(s){const en=s.en;if(!en.some(t=>t.trim()))return null;const L=esList(s.name,en);
+ const rows=$("div",{class:"esrows"},$("div",{class:"esrow eshead"},$("span",{text:"#"}),$("span",{text:"English (1 Line)"}),$("span",{text:"Español"}),$("span")));
+ en.forEach((t,i)=>{if(!t.trim())return;const e=L[i]||{};
+  rows.append($("div",{class:"esrow"+(e.split?" warn":"")},$("span",{class:"esn",text:String(i+1)}),$("span",{class:"esen",text:t.replace(/\n/g," / ")}),
+   $("input",{class:"esin",lang:"es",value:e.es||"",placeholder:"No Spanish yet","aria-label":"Spanish for "+s.name+" slide "+(i+1),onchange:ev=>{esSet(s.name,en,i,ev.target.value);draw()}}),esChip(s.name,en,i)))});
+ return $("div",{class:"section group"},$("div",{class:"shead"},$("span",{class:"dot",style:`background:${secColor(s.b.name)}`}),$("b",{text:s.name}),
+  $("span",{style:"flex:1"}),$("small",{text:s.alt?"Alternate":""})),rows)}
+function esStatusBar(order){const c=esCounts(order),src=(esSp().source||"");
+ const kids=[];if(src)kids.push($("span",{class:"eschip",style:"background:#2c4a33;color:#9be3a8",text:"From "+src.replace(/^Published: /,"")}));
+ kids.push($("span",{text:c.filled+" of "+c.slides+" slides have Spanish"}));
+ if(c.translated)kids.push($("span",{class:"esamber",text:c.translated+" translated, not checked yet"}));
+ if(c.split)kids.push($("span",{class:"esamber",text:c.split+" to check where lines were joined or split"}));
+ if(esJob)kids.push($("span",{class:"esamber",text:esJob.msg||"Translating…"}));
+ kids.push($("span",{style:"flex:1"}),$("span",{class:"lbl",text:"Every build adds a Spanish +LYRICS track"}));
+ const out=[$("div",{class:"esstatus"},...kids)];if(esMsg)out.push($("div",{class:"notice"},$("span",{text:esMsg}),$("span",{style:"flex:1"}),$("button",{onclick:()=>{esMsg="";draw()}},"OK")));return out}
+function esTools(){const can=!!S.spanish_engine;
+ return [$("button",{onclick:()=>{esLoad=esLoad?null:{mode:"paste",words:"",keep:true};draw()}},"Load published Spanish…"),
+  $("button",Object.assign({title:can?"Fills only the slides with no Spanish, on this Mac. Use a published version instead when there is one.":"Install the translation model in Settings › Lyrics first.",onclick:esTranslate},!can||esJob?{disabled:"true"}:{}),"Translate empty slides"),
+  $("button",{title:"A sheet with English and Spanish side by side, for a Spanish speaker to correct and mark OK",onclick:esReview},"Send for review"),
+  $("button",{title:"Load the sheet back once it's been checked",onclick:esChecked},"Load checked sheet…")]}
+async function esPost(url,body){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j}
+function esLoadCard(){const L=esLoad;const mode=(m,label)=>$("button",{class:L.mode===m?"on":"",onclick:()=>{L.mode=m;L.result=null;draw()}},label);
+ const pick=(accept,fn)=>{const f=$("input",{type:"file",accept,style:"display:none",onchange:async ev=>{const file=ev.target.files[0];if(file)await fn(file)}});document.body.append(f);f.click();setTimeout(()=>f.remove(),60000)};
+ const run=async body=>{L.busy=true;draw();try{L.result=await esPost("api/spanish/match",Object.assign({text:S.text,keep:L.keep},body))}catch(e){L.err=e.message}L.busy=false;draw()};
+ const left=$("div",{class:"esleft"},$("div",{class:"seg"},mode("paste","Paste words"),mode("pro","ProPresenter file…"),mode("txt","Text file…")));
+ if(L.mode==="paste"){const ta=$("textarea",{class:"espaste",placeholder:"Paste the Spanish song with its section names (Verso 1, Coro, Puente…)",oninput:ev=>{L.words=ev.target.value}});ta.value=L.words||"";
+  left.append(ta,$("button",Object.assign({class:"primary",onclick:()=>run({words:L.words,name:"pasted words"})},L.busy?{disabled:"true"}:{}),"Line them up"))}
+ else left.append($("button",{class:"primary",onclick:()=>pick(L.mode==="pro"?".pro":".txt,.text",async file=>{
+  if(L.mode==="pro"){const buf=new Uint8Array(await file.arrayBuffer());let bin="";for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));run({data:btoa(bin),name:file.name})}
+  else run({words:await file.text(),name:file.name})})},L.mode==="pro"?"Choose a ProPresenter file":"Choose a text file"));
+ const right=$("div",{class:"esright"},$("span",{class:"lbl",text:"How it lines up with the English"}));
+ if(L.err)right.append($("div",{class:"notice warn",text:L.err}));
+ if(L.busy)right.append($("p",{class:"hint",text:"Lining up…"}));
+ if(L.result){L.result.rows.forEach(r=>right.append($("div",{class:"esmatch"+(/joined|split|order/.test(r.what)?" warn":r.lines?"":" miss")},$("b",{text:r.es||"—"}),$("span",{text:"→"}),$("b",{text:r.en}),$("span",{text:r.what}))));
+  if(L.result.unused.length)right.append($("p",{class:"hint",text:"Not used: "+L.result.unused.join(", ")}))}
+ else if(!L.busy)right.append($("p",{class:"hint",text:"Sections pair by name (Verso → Verse, Coro → Chorus, Puente → Bridge), then lines go onto the slides in order. Where the counts differ, lines are joined or split and marked Check split. A section the Spanish song doesn't have stays empty."}));
+ const keep=$("input",{type:"checkbox",onchange:ev=>{L.keep=ev.target.checked;L.result=null;draw()}});keep.checked=L.keep;
+ return $("div",{class:"section esload"},$("div",{class:"shead"},$("b",{text:"Load published Spanish"}),$("span",{style:"flex:1"}),$("button",{onclick:()=>{esLoad=null;draw()}},"Cancel")),
+  $("div",{class:"esgrid"},left,right),$("div",{class:"esfoot"},$("label",{},keep," Keep Spanish already typed"),$("span",{style:"flex:1"}),
+   $("button",Object.assign({class:"primary",onclick:()=>{S.text.spanish=L.result.spanish;esLoad=null;esMsg="Published Spanish loaded. Look over any slide marked Check split.";mark();draw()}},L.result?{}:{disabled:"true"}),"Use these")))}
+async function esTranslate(){const order=esOrder(),want=[],known={};
+ esSections(order).forEach(s=>{const L=esList(s.name,s.en);s.en.forEach((t,i)=>{if(!t.trim())return;const e=L[i]||{};if(e.es)known[t]=e.es;else if(!want.includes(t))want.push(t)})});
+ if(!want.length){esMsg="Every slide already has Spanish.";draw();return}
+ esJob={msg:"Translating "+want.length+" lines…"};draw();
+ try{await esPost("api/spanish/translate",{lines:want,known})}catch(e){esJob=null;esMsg=e.message;draw();return}
+ const poll=async()=>{let d;try{d=await esPost("api/spanish/progress",{})}catch(e){setTimeout(poll,2000);return}
+  let n=0;esSections(esOrder()).forEach(s=>{const L=esList(s.name,s.en);s.en.forEach((t,i)=>{const es=d.spanish&&d.spanish[t];if(es&&t.trim()&&!(L[i]||{}).es){esSet(s.name,s.en,i,es);n++}})});
+  esJob={msg:"Translating: "+(d.done||0)+" of "+(d.total||want.length)};
+  if(d.running){if(tab==="lyrics"&&esView&&!(document.activeElement&&document.activeElement.classList.contains("esin")))draw();setTimeout(poll,1000);return}
+  esJob=null;esMsg=d.error?"Translation stopped: "+d.error:"Translated. It's a machine translation of song words: have a Spanish speaker check it (Send for review).";draw()};
+ setTimeout(poll,800)}
+function esOrder(){const order=[];S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!order.includes(b))order.push(b)});S.text.blocks.forEach(b=>{if(!order.includes(b))order.push(b)});return order}
+async function esReview(){try{const r=await esPost("api/spanish/review",{text:S.text});
+ esMsg="Wrote “"+r.name+"” in the song's Bridgework folder. Send it to a Spanish speaker: they fix the Spanish column and put an x under OK for each line that's right. Then Load checked sheet."}catch(e){esMsg=e.message}draw()}
+function esChecked(){const f=$("input",{type:"file",accept:".csv,text/csv",style:"display:none",onchange:async ev=>{const file=ev.target.files[0];if(!file)return;
+  const by=(prompt("Who checked it?",localStorage.getItem("esCheckedBy")||"")||"").trim();if(by)localStorage.setItem("esCheckedBy",by);
+  try{const r=await esPost("api/spanish/checked",{text:S.text,csv:await file.text(),by});S.text.spanish=r.spanish;mark();
+   esMsg=r.checked+" slides marked checked"+(r.changed?", "+r.changed+" changed":"")+"."}catch(e){esMsg=e.message}draw()}});
+ document.body.append(f);f.click();setTimeout(()=>f.remove(),60000)}
+function esDraw(m,order){m.append(...esStatusBar(order));if(esLoad)m.append(esLoadCard());esSections(order).forEach(s=>{const x=esBox(s);if(x)m.append(x)})}
 function drawLyrics(m){if(!taps){loadTaps();histReset()}nowKey="";const stemKey=S.stems.map(s=>s.file).join("|")+"#"+JSON.stringify(refGaps());if(!chosen||chosenKey!==stemKey){chosen=defaultStems();chosenKey=stemKey}   // the reference if there is one, else every stem
  const E=tapEntries();if(ptr>E.length)ptr=0;
  const counts={};Object.values(S.text.mapping).forEach(v=>{if(v)counts[v]=(counts[v]||0)+1});
  const order=[];S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!order.includes(b))order.push(b)});
  S.text.blocks.forEach(b=>{if(!order.includes(b))order.push(b)});
- const vbar=$("div",{class:"verbar"},$("div",{class:"seg"},...["1 Line","2 Line"].map(v=>$("button",{class:v===ver?"on":"",onclick:()=>{if(rec||v===ver)return;keepSection(topSection(),()=>{ver=v;sel=null;draw()})}},v))),
-  $("span",{class:"lbl",text:ver==="2 Line"?"2-line slides change with the 1-line slide that starts them unless you move one. Taps are recorded on 1 Line.":
-   (S.text.source?"From "+S.text.source+(S.text.edited?" · edited":""):"")}),$("span",{style:"flex:1"}),
-  ver==="2 Line"?$("button",{title:"Rebuild every 2-line slide by pairing the 1-line slides",onclick:()=>{if(!confirm("Replace all 2-line slides with pairs of the 1-line slides?"))return;
+ const vbar=$("div",{class:"verbar"},$("div",{class:"seg"},...["1 Line","2 Line"].map(v=>$("button",{class:v===ver&&!esView?"on":"",onclick:()=>{if(rec||v===ver&&!esView)return;keepSection(topSection(),()=>{ver=v;esView=false;sel=null;draw()})}},v)),
+   $("button",{class:esView?"on":"",title:"Spanish lyrics: one Spanish slide for each English 1-line slide",onclick:()=>{if(rec||esView)return;keepSection(topSection(),()=>{ver="1 Line";esView=true;sel=null;draw()})}},"Español")),
+  esView?$("span",{class:"lbl",text:"Spanish uses the 1 Line timing, so there's nothing new to tap."}):"",esView?$("span",{style:"flex:1"}):"",...(esView?esTools():[]),
+  esView?"":$("span",{class:"lbl",text:ver==="2 Line"?"2-line slides change with the 1-line slide that starts them unless you move one. Taps are recorded on 1 Line.":
+   (S.text.source?"From "+S.text.source+(S.text.edited?" · edited":""):"")}),esView?"":$("span",{style:"flex:1"}),
+  ver==="2 Line"&&!esView?$("button",{title:"Rebuild every 2-line slide by pairing the 1-line slides",onclick:()=>{if(!confirm("Replace all 2-line slides with pairs of the 1-line slides?"))return;
    S.text.blocks.forEach(b=>{const one=b.slides["1 Line"]||[];b.slides["2 Line"]=[];for(let i=0;i<one.length;i+=2)b.slides["2 Line"].push(one.slice(i,i+2).join("\n"))});two={};storeTaps();mark();draw()}},"Rebuild 2 Line from 1 Line"):"",
-  $("button",{onclick:()=>{const n=(prompt("Name for the new section (e.g. TAG)")||"").trim();if(!n||block(n))return;
+  esView?"":$("button",{onclick:()=>{const n=(prompt("Name for the new section (e.g. TAG)")||"").trim();if(!n||block(n))return;
    S.text.blocks.push({name:n,lines:[],slides:{"1 Line":[""],"2 Line":[""]}});mark();draw();focusTile(n,0,0)}},"+ New section"));
  m.append($("div",{class:"band"},...tapBar(),songBar(),vbar));
  const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> records from the playhead (click the song bar to move it) after the pre-roll, with a count-in, then carries on into the next sections that need taps; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a slide, its time or its marker (<kbd>⌘</kbd>-click or <kbd>Shift</kbd>-click for more), then <kbd>←</kbd> <kbd>→</kbd> moves them a beat (on 2 Line just that slide moves, marked <span style=\"color:#7aa7e0\">•</span>, and <kbd>Backspace</kbd> puts it back). Double-click a slide to edit its text. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
@@ -2775,7 +2915,7 @@ function drawLyrics(m){if(!taps){loadTaps();histReset()}nowKey="";const stemKey=
  if(!coreList().length)m.append($("div",{class:"notice",text:noCoreReason()}));
  if(refLooksOff()&&chosen.some(f=>f.startsWith("ref:")))m.append($("div",{class:"notice warn"},$("span",{text:refOffText()+" Taps made against it can land in the wrong place."}),
   $("button",{class:"primary",onclick:()=>{stop();tab="tracks";draw();if(canFind())findSections()}},canFind()?"Find its sections →":"Check it on the Tracks tab →")));
- order.forEach(b=>m.append(groupBox(b,counts[b.name]||0)));
+ if(esView)esDraw(m,order);else order.forEach(b=>m.append(groupBox(b,counts[b.name]||0)));
  refreshTaps();tick()}
 document.addEventListener("keydown",e=>{if(tab!=="lyrics"||!S||!S.text||e.metaKey||e.ctrlKey||e.altKey)return;
  const t=e.target.tagName;if(/^(TEXTAREA|INPUT|SELECT)$/.test(t)&&!rec)return;     // typing in the slides

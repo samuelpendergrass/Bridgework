@@ -22,9 +22,9 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
-from . import als, arrange, song_lyrics
+from . import als, arrange, song_lyrics, spanish_lyrics
 from . import rehearsal
 from . import song_import as si
 
@@ -393,6 +393,27 @@ def lyrics_for(layout: Layout, want: str):
     return out
 
 
+def spanish_for(layout: Layout, want: str, per_song, ends: Dict[int, float]) -> List[str]:
+    """The service's Spanish clips: for each song whose lyrics come from tapped timing, its Spanish beside
+    each English cue (`per_song` from lyrics_for, `ends` where each song's last English clip ends)."""
+    from . import lyric_text
+    out: List[str] = []
+    for k, (ps, got) in enumerate(zip(layout.songs, per_song)):
+        if not got or k not in ends:
+            continue
+        v, placed = got
+        text = lyric_text.load(ps.song)
+        if text is None or not spanish_lyrics.realign(text) or getattr(v, "source", "") != "tapped":
+            continue
+        st = lyric_text.steps(ps.song, text, ps.placements, want)
+        if not st or len(st) != len(placed):
+            continue
+        es = spanish_lyrics.texts_for_steps(ps.song, text, st, want)
+        out += spanish_lyrics.clips([pc.time for pc in placed], es, ends[k], ps.start, len(out),
+                                    lyric_text.rules_for(ps.song), want == "2 Line")
+    return out
+
+
 def fit_cues(placed, ps: PlacedSong, next_start: Optional[float]):
     """Keep a song's cues inside its own stretch of the service: ProPresenter
     switches presentations at each song's start (note 18), so a cue before that
@@ -538,7 +559,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
 
         # one lyrics track for the service; each song's cues number from 1 in its own presentation
         track = template_track(lyrics, f"Lyrics {lyrics_version} +LYRICS")
-        clips, per_song = [], lyrics_for(layout, lyrics_version)
+        clips, per_song, ends = [], lyrics_for(layout, lyrics_version), {}
         for k, (ps, got) in enumerate(zip(layout.songs, per_song)):
             if not got:
                 continue
@@ -547,6 +568,12 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
                         for j in range(k + 1, len(layout.songs)) if per_song[j]), None)
             end = ps.audio_end if nxt is None else min(nxt, max(ps.audio_end, ps.start + placed[-1].time + BAR))
             clips += song_lyrics.cue_clips(placed, v.multiline, end, ps.start, len(clips))
+            ends[k] = end
+        parts.append(si._insert_arranger_clips(track, "\n".join(clips)) if clips else track)
+
+        # Spanish on the English clips' times, no notes (spanish_lyrics): SundayBridge shows it on phones
+        track = template_track(lyrics, spanish_lyrics.NAME)
+        clips = spanish_for(layout, lyrics_version, per_song, ends)
         parts.append(si._insert_arranger_clips(track, "\n".join(clips)) if clips else track)
 
     # one Reference track for the service, under the lyrics (like Click and Guide): each song's reference
