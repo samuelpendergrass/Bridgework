@@ -1471,6 +1471,31 @@ def test_saved_service_opens_without_planning_center(tmp_path, monkeypatch):
     assert p["folder"] == "Sunday/2026-11-22 Sunday - Hope" and p["items"][1]["key"] == "F"
 
 
+def test_saved_service_counts_items_typed_as_songs(tmp_path):
+    """An item Planning Center doesn't tag as a song counts as one once the service attaches a Library song
+    to it, or types it as a Song (then it's not ready until it's linked)."""
+    import json
+    from bridgework import app, planning_center as pc, refresh
+    root, song = _app_library(tmp_path)
+    d = root / "Services" / "Sunday" / "2026-11-22 Sunday - Hope"
+    d.mkdir(parents=True)
+    items = [pc.Item("1", 1, "song", "Center", 300, key="G"),
+             pc.Item("2", 2, "item", "Custom Song", 240),
+             pc.Item("3", 3, "item", "Another One", 200),
+             pc.Item("4", 4, "item", "Welcome", 60)]
+    state = {"plan": {"id": "55", "service_type_id": "9", "service_type": "Sunday", "title": "Hope",
+                      "dates": "Nov 21-22", "date": "2026-11-22"},
+             "plan_items": refresh.to_snapshot(items), "item_types": {"3": "song"}}
+    (d / "service.json").write_text(json.dumps(state))
+    (x,) = app.saved_services(root)
+    assert x["songs"] == 2 and [(s["title"], s["in_library"], s.get("unlinked", False)) for s in x["song_list"]] == \
+        [("Center", True, False), ("Another One", False, True)]
+    state["attached"] = {"2": song.name}
+    (d / "service.json").write_text(json.dumps(state))
+    (x,) = app.saved_services(root)
+    assert x["songs"] == 3 and sum(s["in_library"] for s in x["song_list"]) == 2
+
+
 def test_create_service_from_planning_center(tmp_path, monkeypatch):
     import json
     from types import SimpleNamespace as NS
