@@ -2098,6 +2098,9 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
     resolve_items(lib, raw, items, state)
     use_library_arrangements(lib, raw, items, state)
     want = {str(i) for i in ids}
+    want_lyrics = state.get("lyrics") if state.get("lyrics") in ("1 Line", "2 Line") else shared_setting(root, "lyrics", "1 Line")
+    if want_lyrics not in ("1 Line", "2 Line"):
+        want_lyrics = "1 Line"
     out, notes = {}, []
     for it in items:
         if str(it.id) not in want or it.kind != "song":
@@ -2114,11 +2117,16 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
         placements = arrange.place(song, it.sequence)[0] if it.sequence else si.straight_through(song)
         placed = service.PlacedSong(it, song, placements, 0.0, 0)
         first = placements[0] if placements else None
+        try:                                    # the slides on screen as it plays: [beat, text], "" for a blank
+            cues = [[round(pc.time, 3), pc.cue.text or ""]
+                    for pc in service.song_cues(placed, want_lyrics)[1]]
+        except (OSError, ValueError, KeyError, TypeError):
+            cues = []
         out[str(it.id)] = {"id": rel_id(lib.resolve(), f.resolve()), "title": it.title, "sequence": it.sequence or None,
                            "steps": service.transpose_steps(song.key, it.key) if song.key and it.key else 0,
                            "mix": it.mix, "bpm": song.bpm, "play_bpm": placed.bpm,
                            "count_in": first.dst_end if first is not None and si.is_count_in(first.name) else 0.0,
-                           "end": placed.end, "length": placed.audio_end}
+                           "end": placed.end, "length": placed.audio_end, "lyrics": cues}
     return {"songs": out, "notes": notes, "pitch": rehearsal.tool_status()["tools"]["rubberband"]}
 
 
