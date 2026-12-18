@@ -484,7 +484,7 @@ details summary{cursor:pointer}
 .sval{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-width:0}
 .snote{font-size:12px;color:var(--dim)}.snote.amber{color:var(--amber)}
 .keyrow{flex:1 1 100%}.keyrow .keygrid{grid-template-columns:repeat(12,minmax(0,1fr));gap:4px}
-.keyrow .keygrid .chip{min-height:0;height:30px;padding:0 2px;flex-direction:row;gap:4px}.keyrow .keygrid .chip .ctag{font-size:8.5px}
+.keyrow .keygrid .chip{min-height:0;height:30px;padding:0 2px;flex-direction:row;gap:4px;white-space:nowrap;overflow:hidden;min-width:0}.keyrow .keygrid .chip .ctag{font-size:8.5px}
 .srow .padbox{padding-top:0;border-top:0;gap:6px}.srow .padbox>.dim:first-child{display:none}
 .sstripbox{flex:1 1 100%;display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;overflow-x:auto}
 .sstrip{display:grid;gap:3px 3px;width:100%;align-items:center}
@@ -2376,6 +2376,14 @@ function lsLyric(){const r=LS.run,el=document.getElementById("lsly");if(!r||!el)
 const LISTEN_PRE=16,LISTEN_POST=32;           // beats of the first song before its Ending, of the next after its count-in
 const NOTE={C:0,"C#":1,Db:1,D:2,"D#":3,Eb:3,E:4,F:5,"F#":6,Gb:6,G:7,"G#":8,Ab:8,A:9,"A#":10,Bb:10,B:11};
 function lsCtx(){if(!LS.ctx)LS.ctx=new (window.AudioContext||window.webkitAudioContext)();return LS.ctx}
+// start the sound while the click still counts as the person's (a browser can keep audio off when it starts later)
+function lsWake(){try{lsCtx().resume().catch(()=>{})}catch(e){}}
+async function lsResume(ac){if(ac.state!=="running")await Promise.race([ac.resume().catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);
+ if(ac.state!=="running")throw new Error("the browser kept the sound off. Press play again (the mix is ready, so it starts right away)")}
+// Cancel: let go at once, whatever is still running; a mix that finishes later is dropped (its job is old)
+function lsCancel(){LS.cancel=true;LS.busy=false;LS.job=(LS.job||0)+1;if(LS.bar)LS.bar.stop();LS.msg="";render()}
+// keep only the last few mixes: a whole song is a few hundred MB of audio
+function lsKeep(k,v){LS.order=(LS.order||[]).filter(x=>x!==k);LS.order.push(k);LS.cache[k]=v;while(LS.order.length>3)delete LS.cache[LS.order.shift()];return v}
 async function lsMix(s,win,pitch,report,at,span){const comp=pitch?-12*Math.log2(s.play_bpm/s.bpm):0,steps=pitch?s.steps:0;
  const k=JSON.stringify([s.id,s.sequence,steps,s.mix,win,Math.round(comp*1000)]);if(LS.cache[k])return LS.cache[k];
  report(at,"Opening "+s.title);const f=await setSongFrame(s.id);
@@ -2383,9 +2391,11 @@ async function lsMix(s,win,pitch,report,at,span){const comp=pitch?-12*Math.log2(
    (x,t)=>report(at+span*0.1+span*0.9*x,s.title+" · "+t),()=>!LS.cancel);
   if(!got)throw new Error("stopped");
   const ac=lsCtx(),mk=()=>ac.createBuffer(2,got.n,got.sr),out={song:mk(),click:mk(),guide:mk()};
-  for(const g of got.groups){const b=out[g.part==="click"||g.part==="guide"?g.part:"song"],L=b.getChannelData(0),R=b.getChannelData(1);
-   for(let i=0;i<got.n;i++){L[i]+=g.l[i];R[i]+=g.r[i]}}
-  return LS.cache[k]=out}
+  report(at+span,"Putting it together");
+  for(const g of got.groups){if(LS.cancel)throw new Error("stopped");const b=out[g.part==="click"||g.part==="guide"?g.part:"song"],L=b.getChannelData(0),R=b.getChannelData(1);
+   const gl=g.l,gr=g.r,n=Math.min(got.n,gl.length);for(let i=0;i<n;i++){L[i]+=gl[i];R[i]+=gr[i]}
+   g.l=g.r=null;await new Promise(r=>setTimeout(r,0))}           // let each part go once it's in, and keep the page answering
+  return lsKeep(k,out)}
  finally{f.remove()}}
 // the transition's timeline, in seconds from where the first song's stretch starts
 function lsTimeline(T,info){const A=T.a.kind==="song"?info.songs[String(T.ra.id)]:null,B=T.b&&T.b.kind==="song"?info.songs[String(T.rb.id)]:null;
@@ -2402,7 +2412,7 @@ function lsTimeline(T,info){const A=T.a.kind==="song"?info.songs[String(T.ra.id)
 const lsBar=(T,L,t)=>L.bAt==null||t<L.bAt?T.a.end+(t-L.aEnd)*L.bpmA/240:T.b.start+(t-L.bAt)*L.bpmB/240-(T.stop?(T.b.start-((T.a.stop||T.a.audio_end||T.a.end)+2)):0);
 const lsTime=(T,L,bar)=>{if(L.bAt==null)return L.aEnd+(bar-T.a.end)*240/L.bpmA;
  const bs=T.stop?((T.a.stop||T.a.audio_end||T.a.end)+2):T.b.start;return bar<bs?L.aEnd+(bar-T.a.end)*240/L.bpmA:L.bAt+(bar-bs)*240/L.bpmB};
-async function lsPlay(T){const P=SV.P;if(LS.busy)return;lsStop();LS.err="";LS.busy=true;LS.cancel=false;LS.key="t"+T.key;LS.bar=lsProgBar();LS.bar.set(0.01,"Starting");render();
+async function lsPlay(T){const P=SV.P;if(LS.busy)return;lsStop();const job=LS.job=(LS.job||0)+1;LS.err="";LS.busy=true;LS.cancel=false;LS.key="t"+T.key;LS.bar=lsProgBar();LS.bar.set(0.01,"Starting");render();
  const report=(f,t)=>{LS.msg=t;LS.bar.set(f,t)};
  try{const ids=[T.a.kind==="song"?T.ra.id:null,T.b&&T.b.kind==="song"?T.rb.id:null].filter(x=>x!=null);
   report(0.02,"Getting ready");const info=await api("/api/service/listen",{st:SV.st,plan:SV.plan,ids});
@@ -2411,8 +2421,9 @@ async function lsPlay(T){const P=SV.P;if(LS.busy)return;lsStop();LS.err="";LS.bu
   const n=(L.A?1:0)+(L.B?1:0),span=0.95/Math.max(1,n);
   const a=L.A?await lsMix(L.A,L.wA,info.pitch,report,0.05,span):null,b=L.B?await lsMix(L.B,L.wB,info.pitch,report,0.05+(L.A?span:0),span):null;
   report(1,"Ready");LS.bar.stop();
+  if(job!==LS.job)return;
   if(LS.cancel||SV.sel!=="t"+T.key){LS.busy=false;LS.bar.stop();render();return}
-  const ac=lsCtx();await ac.resume();const t0=ac.currentTime+0.1,from=Math.max(0,Math.min(L.end-1,LS.from&&LS.from.key===T.key?lsTime(T,L,LS.from.bar):Math.max(0,L.aEnd-6)));
+  const ac=lsCtx();await lsResume(ac);if(job!==LS.job)return;const t0=ac.currentTime+0.1,from=Math.max(0,Math.min(L.end-1,LS.from&&LS.from.key===T.key?lsTime(T,L,LS.from.bar):Math.max(0,L.aEnd-6)));
   const gains={};const bus=k=>{const g=ac.createGain();g.gain.value=LS.mute[k]?0:1;g.connect(ac.destination);gains[k]=g;return g};
   ["song","click","guide","pad"].forEach(bus);const srcs=[];
   const put=(buf,at,rate,k)=>{if(!buf)return;const s=ac.createBufferSource();s.buffer=buf;s.playbackRate.value=rate;s.connect(gains[k]);
@@ -2422,7 +2433,7 @@ async function lsPlay(T){const P=SV.P;if(LS.busy)return;lsStop();LS.err="";LS.bu
   if(b)for(const k of ["song","click","guide"])put(b[k],L.bAt,rate(L.B),k);
   if(L.pad&&L.pad.to>from)srcs.push(...lsPad(ac,gains.pad,L.pad,t0,from));
   LS.run={key:"t"+T.key,T,L,t0,from,srcs,gains};LS.busy=false;LS.msg="";render();lsTick()}
- catch(e){LS.busy=false;LS.err=LS.cancel?"":e.message;if(LS.bar)LS.bar.stop();render()}}
+ catch(e){if(job!==LS.job)return;LS.busy=false;LS.err=LS.cancel?"":e.message;if(LS.bar)LS.bar.stop();render()}}
 // the Song editor's progress bar: made once, then moved, so it slides rather than jumps
 function lsProgBar(){const fill=h("div",{class:"progfill"}),text=h("span",{}),pct=h("b",{}),time=h("span",{class:"dim"}),
   track=h("div",{class:"progtrack",role:"progressbar","aria-valuemin":"0","aria-valuemax":"100"},fill),t0=Date.now();
@@ -2451,7 +2462,7 @@ function lsFrom(T,bar){LS.from={key:T.key,bar};if(LS.run&&LS.run.T&&LS.run.T.key
 function listenBar(T){const on=!!(LS.run&&LS.run.T&&LS.run.T.key===T.key),busy=LS.busy&&LS.key==="t"+T.key;
  const tog=(k,label)=>h("button",{class:"chip"+(LS.mute[k]?"":" on"),"aria-pressed":LS.mute[k]?"false":"true",onclick:()=>{LS.mute[k]=!LS.mute[k];
   if(LS.run&&LS.run.gains[k])LS.run.gains[k].gain.value=LS.mute[k]?0:1;render()}},label);
- return h("div",{class:"listenbar"},h("button",{class:"btn small"+(on||busy?"":" primary"),title:busy?"Stop mixing":"Space plays and stops",onclick:()=>{if(busy){LS.cancel=true;return}lsToggle(T)}},busy?"Cancel":on?"■ Stop":"▶ Listen"),
+ return h("div",{class:"listenbar"},h("button",{class:"btn small"+(on||busy?"":" primary"),title:busy?"Stop mixing":"Space plays and stops",onclick:()=>{if(busy){lsCancel();return}lsWake();lsToggle(T)}},busy?"Cancel":on?"■ Stop":"▶ Listen"),
   chips("What plays",tog("song","Songs"),T.pad?tog("pad","Pad"):"",tog("click","Click"),tog("guide","Guide")),
   h("button",{class:"chip"+(LS.lyrics?" on":""),"aria-pressed":LS.lyrics?"true":"false",title:"Show the lyrics in a banner under the overview while it plays",
    onclick:()=>{LS.lyrics=!LS.lyrics;store("tb.app.lsly",LS.lyrics?"on":"off");render()}},"Lyrics"),
@@ -2465,20 +2476,21 @@ document.addEventListener("keydown",e=>{if(e.key!==" "||view!=="services"||!SV.P
  const T=sel.startsWith("t")&&!sel.startsWith("trig:")?svTransitions(SV.P).find(x=>"t"+x.key===sel):null;if(!T)return;
  e.preventDefault();lsToggle(T)});
 // play one whole song as this service has it (arrangement, key, tempo, mix), with the lyrics banner and a playhead on its sections
-async function lsPlaySong(r,i){if(LS.busy)return;lsStop();const key="r"+i;LS.err="";LS.busy=true;LS.cancel=false;LS.key=key;LS.bar=lsProgBar();LS.bar.set(0.01,"Starting");render();
+async function lsPlaySong(r,i){if(LS.busy)return;lsStop();const key="r"+i,job=LS.job=(LS.job||0)+1;LS.err="";LS.busy=true;LS.cancel=false;LS.key=key;LS.bar=lsProgBar();LS.bar.set(0.01,"Starting");render();
  const report=(f,t)=>{LS.msg=t;LS.bar.set(f,t)};
  try{report(0.02,"Getting ready");const info=await api("/api/service/listen",{st:SV.st,plan:SV.plan,ids:[r.id]}),S=info.songs[String(r.id)];
   if(!S)throw new Error((info.notes||[]).join(" ")||"this song can't be mixed here");
   LS.note=(S.steps||Math.abs(S.play_bpm-S.bpm)>0.01)&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" ");
   const a=await lsMix(S,[0,S.length],info.pitch,report,0.05,0.95);report(1,"Ready");LS.bar.stop();
+  if(job!==LS.job)return;
   if(LS.cancel||SV.sel!==key){LS.busy=false;render();return}
-  const ac=lsCtx();await ac.resume();const end=S.length*60/S.play_bpm,t0=ac.currentTime+0.1,from=LS.from&&LS.from.key===key?Math.max(0,Math.min(end-1,LS.from.t)):0;
+  const ac=lsCtx();await lsResume(ac);if(job!==LS.job)return;const end=S.length*60/S.play_bpm,t0=ac.currentTime+0.1,from=LS.from&&LS.from.key===key?Math.max(0,Math.min(end-1,LS.from.t)):0;
   const gains={},srcs=[];["song","click","guide"].forEach(k=>{const g=ac.createGain();g.gain.value=LS.mute[k]?0:1;g.connect(ac.destination);gains[k]=g});
   for(const k of ["song","click","guide"]){const buf=a[k];if(!buf)continue;const src=ac.createBufferSource();src.buffer=buf;src.playbackRate.value=S.play_bpm/S.bpm;src.connect(gains[k]);
    if(from*src.playbackRate.value<buf.duration){src.start(t0,from*src.playbackRate.value);srcs.push(src)}}
   LS.run={key,song:true,i,S,L:{end},t0,from,srcs,gains};LS.busy=false;LS.msg="";render();lsTick()}
- catch(e){LS.busy=false;LS.err=LS.cancel?"":e.message;if(LS.bar)LS.bar.stop();render()}}
-function lsSongToggle(r,i){const key="r"+i;if(LS.busy&&LS.key===key){LS.cancel=true;return}
+ catch(e){if(job!==LS.job)return;LS.busy=false;LS.err=LS.cancel?"":e.message;if(LS.bar)LS.bar.stop();render()}}
+function lsSongToggle(r,i){const key="r"+i;if(LS.busy&&LS.key===key){lsCancel();return}lsWake();
  if(LS.run&&LS.run.key===key){LS.from={key,t:lsNow()};lsStop();render()}else lsPlaySong(r,i)}
 // the playhead over the section blocks: the song's beat as a bar of the service, placed inside the block it falls in
 function songPlayhead(r,t){const ph=document.getElementById("songph");if(!ph)return;const box=ph.parentNode,seg=((SV.P.preview&&SV.P.preview.segments)||[]).find(x=>x.row===r.i);
@@ -2775,8 +2787,9 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  // the key: twelve buttons, tagged with Planning Center's key (PCO) and the download's (MT); a key the arrangement has
  // its own Ableton set in plays as it is, with nothing transposed
  const pk=r.pc.key,curKey=s.key||pk||r.library_key,sk=r.set_keys||[];
- const keyList=[...new Set([...[pk,r.library_key].filter(k=>k&&!KEYS.includes(k)),...KEYS])];
- const keyGrid=h("div",{class:"keygrid",role:"group","aria-label":"Key"},...keyList.map(k=>chip(curKey===k,k,()=>setSong(o=>{if(k===pk)delete o.key;else o.key=k}),
+ const TWIN={"C#":"Db","D#":"Eb","Gb":"F#","G#":"Ab","A#":"Bb","Cb":"B","B#":"C","Fb":"E","E#":"F"};
+ const odd=[pk,r.library_key].filter(k=>k&&!KEYS.includes(k)),keyList=KEYS.map(k=>odd.find(o=>TWIN[o]===k)||k).concat(odd.filter(o=>!TWIN[o]));
+ const keyGrid=h("div",{class:"keygrid",style:"grid-template-columns:repeat("+keyList.length+",minmax(0,1fr))",role:"group","aria-label":"Key"},...keyList.map(k=>chip(curKey===k,k,()=>setSong(o=>{if(k===pk)delete o.key;else o.key=k}),
   {tag:[k===pk?"PCO":"",k===r.library_key?"MT":""].filter(Boolean).join(" "),cls:sk.includes(k)?"setkey":"",title:sk.includes(k)?"This arrangement has an Ableton set in "+k+": it plays as it is, nothing transposed":null})));
  // the tempo, in half-BPM steps
  const lib=r.library_bpm,ab=r.arrangement_bpm,base=ab||lib,curB=s.bpm||base||r.bpm||0;
