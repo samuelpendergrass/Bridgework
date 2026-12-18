@@ -276,8 +276,11 @@ def local_files(folder: Path, files: list = None) -> dict:
         if is_online_only(st):
             online += 1
             online_bytes += st.st_size
-    return {"files": total, "online": online, "bytes": size, "online_bytes": online_bytes,
-            "stems": len([f for f in files[1:] if f.parent == mt])}
+    # stems: the audio in its MultiTracks folder, at any depth (a download may keep them in a folder inside it);
+    # a song with no MultiTracks folder (made of Live projects) has the audio its projects play
+    audio = [f for f in files[1:] if f.suffix.lower() in AUDIO]
+    stems = [f for f in audio if mt in f.parents] if mt.is_dir() else audio
+    return {"files": total, "online": online, "bytes": size, "online_bytes": online_bytes, "stems": len(stems)}
 
 
 def _lyrics_state(folder: Path) -> tuple:
