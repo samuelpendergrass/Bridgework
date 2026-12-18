@@ -115,7 +115,8 @@ def test_plan_days_lets_a_weekend_plan_match_a_sunday_only_one():
 def test_a_service_with_no_ableton_time_uses_planning_centers_bumper_time():
     from bridgework import app
     row = lambda kind, title, length=0, **k: dict(kind=kind, title=title, length=length, song=kind == "song", **k)
-    rows = [row("header", "PRE-SERVICE"), row("item", "Intro Music", 1200), row("item", "Delay start", 180),
+    rows = [row("header", "Before"), row("item", "Intro Music", 1200, service_position="pre"),
+            row("item", "Delay start", 180, service_position="pre"),
             row("header", "WORSHIP"), row("song", "A", 300), row("item", "Welcome", 120),
             row("header", "MESSAGE"), row("item", "Message", 2100)]
     b = app.pc_bumper(rows)                     # no countdown item: timed from after the pre-service items
@@ -123,4 +124,5 @@ def test_a_service_with_no_ableton_time_uses_planning_centers_bumper_time():
     rows[1]["countdown"] = True
     rows.insert(6, row("item", "Sermon Bumper", 45))
     b = app.pc_bumper(rows)                     # timed from the countdown, to the bumper
-    assert (b["title"], b["at"], b["from"]) == ("Sermon Bumper", 600, "countdown")
+    # timed from the countdown, to the bumper; "Delay start" is marked pre-service, so it isn't counted
+    assert (b["title"], b["at"], b["from"], b["pre_skipped"]) == ("Sermon Bumper", 420, "countdown", ["Delay start"])

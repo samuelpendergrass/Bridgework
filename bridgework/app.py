@@ -1549,7 +1549,6 @@ def clean_bumper(raw) -> dict:
 
 SERMON = re.compile(r"\b(sermon|message|teaching)\b", re.I)
 BUMPER = re.compile(r"\bbumper\b", re.I)
-PRE_SERVICE = re.compile(r"\bpre[-\s]?service\b", re.I)
 
 
 def ableton_times(rows: list, layout) -> None:
@@ -1637,13 +1636,9 @@ def pc_bumper(rows: list) -> Optional[dict]:
     k = playable.index(hit)
     c = next((n for n, r in enumerate(playable[:k]) if r.get("countdown")), None)
     if c is None:
-        # no countdown item: the service starts after the items under a PRE-SERVICE header (walk-in music, a delay)
-        head, pre = "", []
-        for r in rows:
-            if r["kind"] == "header":
-                head = r["title"] or ""
-            elif r in playable[:k] and (PRE_SERVICE.search(head) or r.get("service_position") == "pre"):
-                pre.append(playable.index(r))
+        # no countdown item: the service starts after the items Planning Center marks as pre-service
+        # (walk-in music, a delay), whatever they're called
+        pre = [n for n, r in enumerate(playable[:k]) if r.get("service_position") == "pre"]
         c = max(pre) if pre else None
         start = "pre" if pre else "start"
     else:
