@@ -251,6 +251,28 @@ def _lyrics_state(folder: Path) -> tuple:
     return True, timed
 
 
+def song_facts(folder: Path) -> dict:
+    """What a service shows about a song that comes from its files: lyrics, arrangements, mixes, and its
+    file list. Kept with the song's folder fingerprint (songcache), so a song that is only online in
+    Google Drive isn't fetched each time a service opens. How much is on this Mac is worked out from the
+    file list every time (local_files), never kept."""
+    from . import made as _made, songcache
+
+    def compute() -> dict:
+        lyrics, timed = _lyrics_state(folder)
+        sset = si.load_settings(folder)
+        try:
+            files = [f.relative_to(folder).as_posix() for f in song_files(folder)]
+        except (OSError, ValueError):
+            files = []
+        return {"lyrics": lyrics, "timed": timed, "arrangements": saved_arrangements(folder),
+                "mixes": [m["name"] for m in si.clean_mixes(sset.get("mixes"))[0]],
+                "default_mix": si.clean_mixes(sset.get("mixes"), sset.get("default_mix"))[1],
+                "made": _made.is_made(folder), "files": files,
+                "reference_file": bool(si.song_reference(folder).get("file"))}
+    return songcache.facts(folder, compute)
+
+
 def _custom_count(folder: Path) -> int:
     try:
         data = json.loads((folder / si.OUTPUT_FOLDER / "Custom" / "custom.json").read_text(encoding="utf-8"))
@@ -567,7 +589,7 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
             if not setaudio.reference_name(folder, rel):
                 add("reference", f"{Path(rel).stem} has no reference track (a muted track named Song, MP3 or Reference), "
                                  "so none plays with this arrangement. Add one to the set in Live", "song:song")
-        elif not si.song_reference(folder).get("file"):
+        elif not (row["reference_file"] if "reference_file" in row else si.song_reference(folder).get("file")):
             add("reference", "No reference recording chosen", "song:tracks")
         mix = ((state.get("songs") or {}).get(str(it.id)) or {}).get("mix")
         # every song should play with a mix: this service's pick, else the song's default
@@ -1022,6 +1044,47 @@ def download(folders: list, library: Path) -> None:
                 with _dl_lock:
                     DOWNLOADS.pop(rel_id(library.resolve(), f), None)
     threading.Thread(target=run, daemon=True).start()
+
+
+def upcoming_songs(root: Path, today: str = None) -> list:
+    """The Library songs played by saved services dated today or later, once each, with how much of each
+    is still only in Google Drive: [{folder, title, online, online_bytes}], biggest need first."""
+    today = today or time.strftime("%Y-%m-%d")
+    lib = root / "Library"
+    seen, out = set(), []
+    for svc in saved_services(root):
+        if (svc.get("date") or "") < today:
+            continue
+        for sg in svc.get("song_list") or []:
+            fid = sg.get("folder")
+            if not fid or fid in seen:
+                continue
+            seen.add(fid)
+            f = lib / fid
+            if not f.is_dir():
+                continue
+            try:
+                got = local_files(f, [f / r for r in song_facts(f)["files"]])
+            except OSError:
+                continue
+            out.append({"folder": fid, "title": sg.get("song_name") or sg.get("title") or fid,
+                        "online": got["online"], "online_bytes": got["online_bytes"]})
+    return sorted(out, key=lambda x: -x["online_bytes"])
+
+
+def keep_upcoming(root: Path, start: bool) -> dict:
+    """What's still only online for the songs in upcoming services; with `start`, download it now."""
+    songs = upcoming_songs(root)
+    need = [x for x in songs if x["online"]]
+    started = 0
+    if start and need:
+        lib_dir = root / "Library"
+        todo = [lib_dir / x["folder"] for x in need if x["folder"] not in DOWNLOADS]
+        if todo:
+            download(todo, lib_dir)
+        started = len(todo)
+    return {"songs": len(songs), "need": len(need), "online_bytes": sum(x["online_bytes"] for x in need),
+            "started": started, "titles": [x["title"] for x in need][:8]}
 
 
 def open_on_mac(*args: str) -> bool:
@@ -1546,17 +1609,14 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
             else:
                 info = folder_parts(f.name)
                 fid = rel_id(lib.resolve(), f.resolve())
-                lyrics, timed = _lyrics_state(f)
-                mine = saved_arrangements(f)
+                fx = song_facts(f)                  # kept on this Mac while the song's folder is unchanged
+                mine = fx["arrangements"]
                 saved = [a["name"] for a in mine]
-                sset = si.load_settings(f)
-                from . import made as _made
-                row.update(made=_made.is_made(f))
+                row.update(made=fx["made"], reference_file=fx["reference_file"])
                 row.update(folder=fid, library_key=info["key"], library_bpm=info["bpm"],
-                           mixes=[m["name"] for m in si.clean_mixes(sset.get("mixes"))[0]],
-                           default_mix=si.clean_mixes(sset.get("mixes"), sset.get("default_mix"))[1],
+                           mixes=fx["mixes"], default_mix=fx["default_mix"],
                            library_arrangements=mine, arrangement_bpm=getattr(eff, "arr_bpm", None), song_name=info.get("title") or it.title,
-                           files=local_files(f), lyrics=lyrics, timed=timed,
+                           files=local_files(f, [f / r for r in fx["files"]]), lyrics=fx["lyrics"], timed=fx["timed"],
                            saved_arrangement=it.arrangement in saved,
                            transpose=service.transpose_steps(info["key"], eff.key)
                            if info["key"] and eff.key and service.key_root(eff.key) is not None else 0)
@@ -2449,6 +2509,8 @@ def make_handler(state: dict):
                             target.mkdir(parents=True, exist_ok=True)
                         args = [str(target)]
                     return self._send(200, {"message": "" if open_on_mac(*args) else str(target)})
+                if path == "/api/services/keep":
+                    return self._send(200, keep_upcoming(root(), bool(body.get("start"))))
                 if path == "/api/library/download":
                     names = body.get("folders") or []
                     folders = [song_folder(n) for n in names]

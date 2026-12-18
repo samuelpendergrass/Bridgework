@@ -882,6 +882,7 @@ function libraryView(){
   h("div",{class:"sbrule"}),
   svcSide(),
   h("div",{class:"sblinks"},
+   keepLink(),
    h("button",{class:"btn small",style:"margin-bottom:6px",title:"Add a plan that's already happened from Planning Center",onclick:loadPrevious},"Load Previous Service"),
    recall("tb.app.dropmode",null)?h("button",{class:"linkb",title:"Dropping a song on a folder "+(recall("tb.app.dropmode")==="borrow"?"borrows":"moves")+" it without asking. Hold Option to do the other.",onclick:()=>{store("tb.app.dropmode",undefined);toast("Dragging a song onto a folder asks Move or Borrow again.");render()}},"Ask Move or Borrow when dragging"):"",
    h("button",{class:"linkb",title:L.library,onclick:()=>reveal({sub:"Library"})},"Show Library in Finder")));
@@ -1013,6 +1014,19 @@ function foldersPanel(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(vie
 let autoAt=0;
 async function autoAdd(force){if(!force&&Date.now()-autoAt<600000)return;autoAt=Date.now();
  try{const r=await api("/api/services/auto-add",{});if(r.added&&r.added.length){toast("Added from Planning Center: "+r.added.join(", ")+".");await loadSaved();render()}}catch(e){}}
+// Keep songs in upcoming services downloaded: reads what's still only in Google Drive for them, and (with the
+// switch on, per Mac) fetches it again when Drive has let it go. Checked when the Library opens, at most every 10 minutes.
+let KEEP=null,keepAt=0;
+async function keepCheck(start){keepAt=Date.now();try{KEEP=await api("/api/services/keep",{start:!!start});if(KEEP.started)toast("Downloading "+KEEP.started+" song"+(KEEP.started>1?"s":"")+" for upcoming services… · "+VOICE.download)}catch(e){KEEP={err:e.message}}if(view==="library")render()}
+function keepAuto(){return !!recall("tb.app.keepdl",false)}
+function keepMaybe(){if(Date.now()-keepAt<600000||!SV.saved)return;keepAt=Date.now();setTimeout(()=>keepCheck(keepAuto()),0)}
+function keepLink(){keepMaybe();const on=keepAuto(),need=KEEP&&!KEEP.err&&KEEP.need?KEEP.need:0;
+ return h("div",{style:"margin-bottom:6px"},
+  h("button",{class:"btn small",title:"Google Drive lets downloaded songs go when this Mac needs space. This downloads the songs in services from today on, so they open fast.",
+   onclick:()=>keepCheck(true)},need?"Download songs for upcoming services":"Songs for upcoming services"),
+  h("div",{class:"dim",style:"font-size:12px;margin:4px 0 2px",text:KEEP==null?"Checking…":KEEP.err?KEEP.err:need?need+" of "+KEEP.songs+" songs still online ("+fmtBytes(KEEP.online_bytes)+")":KEEP.songs?"All "+KEEP.songs+" songs are on this Mac":"No upcoming services"}),
+  h("label",{class:"dim",style:"font-size:12px;display:flex;gap:6px;align-items:center;cursor:pointer",title:"Whenever Drive has let one of these songs go, download it again. Saved on this Mac only."},
+   h("input",{type:"checkbox",checked:on,onchange:e=>{store("tb.app.keepdl",e.target.checked);if(e.target.checked)keepCheck(true);else render()}}),"Keep them downloaded"))}
 const pcoLib=()=>{const m={};(L&&L.folders||[]).forEach(f=>{if(f.pco)m[f.pco]=f});return m};
 const ownerOf=(t,m)=>t?(m["st:"+t.id]||(t.folder_ids||[]).map(i=>m[i]).find(Boolean)):null;
 // The Library's Services list, grouped like Planning Center: folder > service type > plans. The person's
@@ -1039,7 +1053,8 @@ function svcSide(){if(SV.types==null&&!SV.fetching&&!SV.err&&SET&&SET.pc&&SET.pc
   if(multi)out.push(h("button",{class:"navb"+(G.mine?" mine":""),onclick:()=>{SV.svcOpen[G.key]=!open;render()}},h("span",{class:"sico dim",text:open?"▾":"▸"}),G.mine?h("span",{class:"mystar",title:"One of your folders (Settings > Profile)",text:"★"}):svg(ICON.folder,15),h("span",{text:G.label||"Services"})));
   if(!open)return;
   const ts=Object.values(G.types);
-  ts.forEach(T=>{if(ts.length>1||multi)out.push(h("div",{class:"sttype",style:"padding-left:"+(multi?26:10)+"px",text:T.name||"Services"}));
+  // a type's name only shows when the folder has several; with one, the folder's own row already says it
+  ts.forEach(T=>{if(ts.length>1)out.push(h("div",{class:"sttype",style:"padding-left:"+(multi?26:10)+"px",text:T.name||"Services"}));
    T.rows.forEach(x=>{const [tag,col]=SVC_TAG[x.built?"built":"saved"];
     out.push(h("button",{class:"navb"+(libSvc===x.folder?" on":""),style:"padding-left:"+(multi?30:14)+"px",title:(x.title?x.title+" · ":"")+tag,onclick:()=>{libSvc=x.folder;render()}},
      h("span",{class:"sico",style:"color:"+col,text:"●"}),h("span",{class:"sname",text:x.dates}),h("span",{class:"stag",style:"color:"+col,text:tag})))})})});

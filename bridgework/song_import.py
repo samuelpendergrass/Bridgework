@@ -448,6 +448,13 @@ def is_song(folder: Path) -> bool:
 
 
 def read_multitracks(folder: Path, als_name: str = None, edits: bool = True) -> Song:
+    """The song as Bridgework plays it. Kept on this Mac while its folder is unchanged (songcache), so a
+    song that is only online in Google Drive isn't fetched again each time it's read."""
+    from . import songcache
+    return songcache.read_multitracks(folder, als_name, edits, lambda: _read_multitracks_edited(folder, als_name, edits))
+
+
+def _read_multitracks_edited(folder: Path, als_name: str = None, edits: bool = True) -> Song:
     song = _read_multitracks(folder, als_name, edits)
     song.key_detected = song.key
     if als_name is None and edits:
