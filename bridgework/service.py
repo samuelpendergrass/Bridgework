@@ -163,6 +163,9 @@ def key_change_pad_start(end: float, bpm: float, wait: float, pad_in: float = 0.
     return end + float(wait) * bpm / 60 + float(pad_in or 0) * BAR
 
 
+CALL_TO_WORSHIP = "Call to Worship"     # the locator for the pad held before the first song
+
+
 def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BARS,
             gap_before: dict = None, item_seconds: dict = None, item_extra: dict = None,
             key_change=None, item_tail: dict = None) -> Layout:
@@ -243,9 +246,14 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             if it.gap_after is not None:
                 t += max(0.0, it.gap_after) * BAR          # chosen by hand: replaces the usual bar and any hold
                 continue
-            t += BAR
             if item_extra.get(it.id):
+                # Call to worship: a pad held before the first song. It gets its own locator, where the
+                # countdown's clock has run out, so AbleSet shows it; Straight in has none
+                locators.append((t, f"{CALL_TO_WORSHIP} [nosong]"))
+                t += BAR
                 t += int(-(-item_extra[it.id] * (songs[-1].bpm if songs else first_bpm) / 60 // BAR)) * BAR
+                continue
+            t += BAR
             continue
 
         song = song_for(it)

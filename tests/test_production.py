@@ -843,3 +843,18 @@ def test_planning_center_only_bumper_time_skips_pre_service_items():
     rows[1]["service_position"] = "pre"                          # a pre item after the countdown still doesn't count
     b = app.pc_bumper(rows)
     assert b["at"] == 300 and b["pre_skipped"] == ["Intro Music"]
+
+
+def test_call_to_worship_gets_a_locator_and_straight_in_doesnt(monkeypatch):
+    from bridgework import service
+    P = service.PlanItem
+    items = [P("item", "Countdown", id="c"), P("song", "A", key="C", id="a")]
+    plan = prod.Plan(Path("."), Path("."), {}, opening=dict(prod.OPENING_DEFAULT))
+    monkeypatch.setattr(prod, "opening_files", lambda plan, key, op=None: ([], False))
+    names = lambda lay: [(t, n) for t, n in lay.locators]
+    straight = _lay(monkeypatch, items, plan, item_extra={"c": 0})
+    assert names(straight) == [(0, "Countdown [nosong]"), (20, "A")]
+    # a 3-minute hold at 70 bpm: 210 beats, 53 bars; the locator is where the countdown's clock runs out
+    hold = _lay(monkeypatch, items, plan, item_extra={"c": 180})
+    assert names(hold) == [(0, "Countdown [nosong]"), (16, "Call to Worship [nosong]"), (20 + 53 * 4, "A")]
+    assert hold.songs[0].start == straight.songs[0].start + 53 * 4      # the song moves just as before
