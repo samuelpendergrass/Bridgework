@@ -1997,6 +1997,93 @@ def rehearsal_set(root: Path, st: str, plan: str, gap: Optional[float] = None) -
             "name": folder.name, "folder": folder.relative_to(root / "Services").as_posix()}
 
 
+def service_song_folders(root: Path, st: str, plan: str) -> tuple:
+    """The service's songs in order, as [(title, folder)], plus notes on any not in the Library; and the
+    service's folder (None when it isn't saved yet)."""
+    from .cli import find_song_folder
+    _st_name, _p, raw, _now, state, folder, _saved = plan_context(root, st, plan)
+    raw = apply_types(drop_left_out(attach_items(raw, state), state), state)
+    items, _gaps = apply_state(raw, state)
+    lib = root / "Library"
+    resolve_items(lib, raw, items, state)
+    out, notes, seen = [], [], set()
+    for it in items:
+        if it.kind != "song":
+            continue
+        try:
+            f = Path(it.folder or find_song_folder(lib, it.title))
+        except (LookupError, OSError, ValueError) as e:
+            notes.append(f"{it.title}: {e}")
+            continue
+        if f.resolve() not in seen:                    # a song played twice is checked once
+            seen.add(f.resolve())
+            out.append((it.title, f))
+    return out, notes, folder
+
+
+def spanish_service_sheet(root: Path, st: str, plan: str) -> dict:
+    """One Spanish review sheet for every song in a service, in the service's folder."""
+    from . import lyric_text, spanish_lyrics
+    songs, notes, folder = service_song_folders(root, st, plan)
+    got = []
+    for title, f in songs:
+        try:
+            text = lyric_text.load(si.read_multitracks(f))
+        except (OSError, ValueError) as e:
+            notes.append(f"{title}: {e}")
+            continue
+        if text is None:
+            notes.append(f"{title} has no lyrics yet.")
+            continue
+        got.append((title, text))
+    if not got:
+        raise ValueError("None of this service's songs have lyrics yet.")
+    where = Path(folder) if folder else root / "Services"
+    where.mkdir(parents=True, exist_ok=True)
+    out = where / f"{Path(folder).name + ' ' if folder else ''}Spanish review.csv"
+    out.write_text(spanish_lyrics.service_review_csv(got), encoding="utf-8")
+    if sys.platform == "darwin":
+        subprocess.run(["open", "-R", str(out)], check=False)
+    return {"wrote": str(out), "name": out.name, "songs": len(got), "notes": notes}
+
+
+def spanish_service_checked(root: Path, st: str, plan: str, csv_text: str, by: str) -> dict:
+    """A checked service sheet read back into each song's lyrics. A song open in the Song editor (here or on
+    another Mac) is skipped, so nothing anyone is editing gets written over."""
+    from . import lyric_text, spanish_lyrics
+    rows = spanish_lyrics.read_service_review(csv_text)
+    songs, _notes, _folder = service_song_folders(root, st, plan)
+    by_title = {t.strip().lower(): f for t, f in songs}
+    done, notes, changed, checked = [], [], 0, 0
+    for title, rs in rows.items():
+        f = by_title.get(title.lower())
+        if f is None:
+            notes.append(f"{title} isn't in this service, so it was skipped.")
+            continue
+        lock = shared.Locks(f / si.OUTPUT_FOLDER).current()
+        if lock:
+            notes.append(f"{title} is open in the Song editor ({shared.holder(lock)}), so it was skipped. "
+                         "Close it and load the sheet again.")
+            continue
+        song = si.read_multitracks(f)
+        text = lyric_text.load(song)
+        if text is None:
+            notes.append(f"{title} has no lyrics yet, so it was skipped.")
+            continue
+        sp, c, k = spanish_lyrics.apply_review_rows(text, rs, by)
+        if c or k:
+            text.spanish = sp
+            lyric_text.save(song, text)
+            try:                                       # the song set's Spanish track too, like a save in the editor
+                from .cli import update_song_lyrics
+                update_song_lyrics(f)
+            except Exception as e:
+                log.info("Couldn't update %s's song set: %s", title, e)
+            done.append(title)
+        changed, checked = changed + c, checked + k
+    return {"songs": done, "changed": changed, "checked": checked, "notes": notes}
+
+
 def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
     """What the Service editor's Listen mixes for a transition: each named song item's Library song, with its
     arrangement, key (steps), mix and tempo for this service, and where in its arrangement (beats from its
@@ -2677,6 +2764,11 @@ def make_handler(state: dict):
                     if not open_on_mac(str(b)):
                         return self._send(200, {"message": f"Open {b} in Live (opening apps only works on a Mac)."})
                     return self._send(200, {"message": f"Opening {b.name} in Live…"})
+                if path == "/api/service/spanish/sheet":
+                    return self._send(200, spanish_service_sheet(root(), str(body["st"]), str(body["plan"])))
+                if path == "/api/service/spanish/checked":
+                    return self._send(200, spanish_service_checked(root(), str(body["st"]), str(body["plan"]),
+                                                                   str(body.get("csv") or ""), str(body.get("by") or "").strip()))
                 if path == "/api/service/listen":
                     return self._send(200, listen_songs(root(), str(body["st"]), str(body["plan"]), list(body.get("ids") or [])))
                 if path == "/api/service/rehearsal/plan":

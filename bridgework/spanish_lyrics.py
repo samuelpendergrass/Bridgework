@@ -445,12 +445,21 @@ def review_csv(text) -> str:
     return "\ufeff" + buf.getvalue()             # the mark Excel needs to read the accents right
 
 
-def read_review(text, csv_text: str, by: str = "") -> Tuple[dict, int, int]:
+def read_review(text, csv_text: str, by: str = "", song: str = "") -> Tuple[dict, int, int]:
     """A review sheet read back: its Spanish replaces ours, and rows marked OK become checked
     (by `by`, today). Returns (the new spanish, slides changed, slides marked checked)."""
     rows = list(csv.DictReader(io.StringIO(csv_text.lstrip("\ufeff"))))
     if not rows or not {"Section", "Slide", "Spanish"} <= set(rows[0]):
         raise ValueError("The sheet needs its Section, Slide and Spanish columns.")
+    if "Song" in rows[0]:                       # a whole service's sheet: just this song's rows
+        rows = [r for r in rows if (r.get("Song") or "").strip().lower() == song.strip().lower()]
+        if not rows:
+            raise ValueError(f"That sheet doesn't have {song or 'this song'} in it.")
+    return apply_review_rows(text, rows, by)
+
+
+def apply_review_rows(text, rows: List[dict], by: str = "") -> Tuple[dict, int, int]:
+    """`read_review` for rows already read (a whole service's sheet, one song's rows at a time)."""
     sp = realign(text) or {"slides": {}}
     en = english_slides(text)
     slides = sp.setdefault("slides", {})
@@ -509,3 +518,30 @@ def folder_status(folder) -> Optional[dict]:
     except (OSError, ValueError, KeyError, TypeError):
         return None
     return status(text) if text is not None else None
+
+
+# ------------------------------------------------------------------------ a whole service in one sheet
+SERVICE_COLUMNS = ["Song"] + REVIEW_COLUMNS
+
+
+def service_review_csv(songs: Sequence[Tuple[str, object]]) -> str:
+    """One sheet for a week's songs: (title, lyrics) in service order, each song's rows under its title."""
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, SERVICE_COLUMNS)
+    w.writeheader()
+    for title, text in songs:
+        for r in review_rows(text):
+            w.writerow(dict(r, Song=title))
+    return "\ufeff" + buf.getvalue()
+
+
+def read_service_review(csv_text: str) -> Dict[str, List[dict]]:
+    """A service sheet read back: each song's rows, by its title."""
+    rows = list(csv.DictReader(io.StringIO(csv_text.lstrip("\ufeff"))))
+    if not rows or not {"Song", "Section", "Slide", "Spanish"} <= set(rows[0]):
+        raise ValueError("The sheet needs its Song, Section, Slide and Spanish columns (a service sheet).")
+    out: Dict[str, List[dict]] = {}
+    for r in rows:
+        if (r.get("Song") or "").strip():
+            out.setdefault(r["Song"].strip(), []).append(r)
+    return out

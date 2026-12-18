@@ -1468,7 +1468,7 @@ def make_handler(song_folder: Path):
                     return self._send(200, {"wrote": str(out), "name": out.name})
                 if path == "/api/spanish/checked":     # the sheet read back (not saved)
                     cur = _text_from_body(body.get("text") or {}, lt.load(s))
-                    sp, changed, checked = spanish_lyrics.read_review(cur, str(body.get("csv") or ""), str(body.get("by") or "").strip())
+                    sp, changed, checked = spanish_lyrics.read_review(cur, str(body.get("csv") or ""), str(body.get("by") or "").strip(), s.title)
                     return self._send(200, {"spanish": sp, "changed": changed, "checked": checked})
                 if path == "/api/import/pro":
                     from .propresenter import parse_presentation

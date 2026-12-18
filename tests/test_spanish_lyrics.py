@@ -143,3 +143,33 @@ def test_song_set_spanish_track_updated_in_place(tmp_path, monkeypatch):
     target, note = cli.update_song_lyrics(tmp_path)
     got = als.read_als(target)
     assert "Spanish" in note and "uno" in got and "viejo" not in got
+
+
+def test_service_sheet_round_trip(tmp_path, monkeypatch):
+    from bridgework import app, shared
+    folders = []
+    for name in ("One", "Two"):
+        f = tmp_path / "Library" / name
+        f.mkdir(parents=True)
+        song = si.Song(f, name, "C", 70, 4, [], [si.Section("Verse 1", 0), si.Section("", 16)], length=16)
+        lt.save(song, _text(_sp(**{"VERSE 1": [("a", name + " A"), ("b", ""), ("c", ""), ("d", "")]})))
+        folders.append((name, f, song))
+    songs = {str(f): s for _, f, s in folders}
+    monkeypatch.setattr(si, "read_multitracks", lambda f, *a, **k: songs[str(f)])
+    monkeypatch.setattr(app, "service_song_folders", lambda root, st, plan: ([(n, f) for n, f, _ in folders], [], tmp_path / "Svc"))
+    got = app.spanish_service_sheet(tmp_path, "st", "p")
+    sheet = Path(got["wrote"]).read_text(encoding="utf-8")
+    assert got["songs"] == 2 and sheet.splitlines()[0].lstrip("\ufeff").startswith("Song,Section,Slide")
+    edited = sheet.replace("Two,VERSE 1,2,b,,,", "Two,VERSE 1,2,b,Dos be,x,")
+    # Two is open in the Song editor on this Mac: left alone
+    shared.Locks(folders[1][1] / si.OUTPUT_FOLDER).acquire("someone")
+    r = app.spanish_service_checked(tmp_path, "st", "p", edited, "Ana")
+    assert r["songs"] == [] and "open in the Song editor" in r["notes"][0]
+    (folders[1][1] / si.OUTPUT_FOLDER / "editing.json").unlink()
+    r = app.spanish_service_checked(tmp_path, "st", "p", edited, "Ana")
+    assert r["songs"] == ["Two"] and r["checked"] == 1
+    e = lt.load(folders[1][2]).spanish["slides"]["VERSE 1"][1]
+    assert e["es"] == "Dos be" and e["state"] == "checked" and e["by"] == "Ana"
+    # the song's own Load checked sheet takes just its rows from a service sheet
+    sp, changed, checked = sl.read_review(lt.load(folders[0][2]), edited, song="One")
+    assert changed == 0 and sp["slides"]["VERSE 1"][0]["es"] == "One A"

@@ -2017,6 +2017,8 @@ function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.pl
  const ex=h("div",{class:"svrel"},h("button",{class:"btn svpopbtn","aria-expanded":SV.exportOpen?"true":"false",onclick:()=>{const o=!SV.exportOpen;svClose();SV.exportOpen=o;render()}},"Export ▾"));
  if(SV.exportOpen)ex.append(h("div",{class:"svpop right",style:"width:340px"},
   SV.P?h("button",{class:"popitem",onclick:setExportOpen},h("strong",{text:"Rehearsal tracks for the set…"}),h("span",{class:"dim",text:"A focus and a practice file for each part, every song in this service's keys"})):"",
+  SV.P?h("button",{class:"popitem",onclick:spSheet},h("strong",{text:"Spanish lyrics review sheet"}),h("span",{class:"dim",text:"Every song's English and Spanish in one table, for a Spanish speaker to check"})):"",
+  SV.P?h("button",{class:"popitem",onclick:spChecked},h("strong",{text:"Load checked Spanish sheet…"}),h("span",{class:"dim",text:"Their corrections and OKs go back into each song"})):"",
   h("button",{class:"popitem",onclick:()=>{svClose();render();reveal({sub:"Services"})}},h("strong",{text:"Show the Services folder"}),h("span",{class:"dim",text:"Where the Live sets and playlists are written"})),
   h("div",{class:"popnote",text:"The ProPresenter playlist is written with every build."})));
  bar.append(ex);
@@ -2773,6 +2775,14 @@ async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.
 // and mix; the server joins the songs into one focus and one practice file per part. Its window is kept apart
 // from render(), so redrawing the page doesn't disturb an export under way.
 let SX=null;
+// ---- one Spanish review sheet for the whole service (each song's is on its Lyrics tab, Español)
+async function spSheet(){svClose();render();try{const r=await api("/api/service/spanish/sheet",{st:SV.st,plan:SV.plan});
+ toast("Wrote “"+r.name+"” ("+r.songs+(r.songs===1?" song":" songs")+") in the service's folder. Send it to a Spanish speaker: they fix the Spanish column and put an x under OK for each line that's right."+(r.notes.length?" "+r.notes.join(" "):""))}catch(e){toast(e.message,true)}}
+function spChecked(){svClose();render();const f=h("input",{type:"file",accept:".csv,text/csv",style:"display:none",onchange:async ev=>{const file=ev.target.files[0];if(!file)return;
+  let by="";try{by=localStorage.getItem("esCheckedBy")||""}catch(e){}by=(prompt("Who checked it?",by)||"").trim();try{if(by)localStorage.setItem("esCheckedBy",by)}catch(e){}
+  try{const r=await api("/api/service/spanish/checked",{st:SV.st,plan:SV.plan,csv:await file.text(),by});
+   toast((r.songs.length?r.checked+" slides marked checked"+(r.changed?", "+r.changed+" changed":"")+" in "+r.songs.join(", ")+".":"Nothing changed.")+(r.notes.length?" "+r.notes.join(" "):""),!!r.notes.length&&!r.songs.length)}catch(e){toast(e.message,true)}}});
+ document.body.append(f);f.click();setTimeout(()=>f.remove(),60000)}
 function setExportOpen(){svClose();render();
  let p={},spare=true;try{p=JSON.parse(localStorage.getItem("bw.rhprefs"))||{};spare=!["play","keep"].includes(localStorage.getItem("bw.rhspare"))}catch(e){}
  SX={st:SV.st,plan:SV.plan,gap:defGap(),label:[SV.P&&SV.P.plan&&SV.P.plan.dates,SV.P&&SV.P.service_type].filter(Boolean).join(" · "),
