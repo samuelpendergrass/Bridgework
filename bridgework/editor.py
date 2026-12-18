@@ -1541,7 +1541,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .empty{color:var(--dim);padding:40px 0}
 .chips{display:flex;gap:8px;margin-bottom:14px}.tlist{display:flex;flex-direction:column;padding:4px 14px 10px}.trow{display:grid;grid-template-columns:120px minmax(0,1.2fr) minmax(0,1.6fr) auto auto auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.trow:last-child{border-bottom:0}.trow.open{background:rgba(242,165,65,.07)}.titem{border:1px solid #F2A541;border-radius:10px;margin:6px 0;overflow:hidden}.titem>.trow{padding:10px 12px;border-bottom:1px solid rgba(242,165,65,.35)}.lineup{background:rgba(242,165,65,.03)}.lineup>.card{background:transparent;border:0;border-radius:0;margin:0;box-shadow:none}.lineup>.card+.card{border-top:1px solid var(--line)}.lineup>.card>.cardhead{background:transparent}.tname{display:flex;flex-direction:column;gap:2px;min-width:0}.tname b,.tname span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tstat{font-size:12px}.rolechip{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;justify-self:start;background:#2A3B5C;color:#A9C5F5}.rolechip.reference{background:#F2A541;color:#1B1E23}.rolechip.instrument{background:#2C4A33;color:#9BE3A8}.srcbox{display:flex;flex-direction:column;gap:6px;padding:12px 16px 14px}.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;padding:12px 16px 16px}.dfield{display:flex;flex-direction:column;gap:6px;min-width:0}.dnote{color:var(--dim);font-size:12px;line-height:1.4}.dro{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 10px;border:1px dashed var(--line);border-radius:8px}.dro.edit{border-style:solid;padding:0 6px}.dro.edit input.txt{width:80px}.lock{color:var(--dim);display:inline-flex}.chipinfo{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 12px;display:flex;gap:8px;font-size:13px}.chipinfo span{color:var(--dim)}.chipinfo b{font-family:ui-monospace,Menlo,monospace}.chipinfo.chiplink{cursor:pointer}.chipinfo.chiplink:hover,.chipinfo.chiplink:focus-visible{border-color:var(--accent,#e8a33d)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:16px}
-.cardhead{display:flex;align-items:baseline;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}.cardhead h3{margin:0;font-size:15px;letter-spacing:0;text-transform:none;color:var(--text)}
+.cardhead{display:flex;align-items:baseline;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}.card.folded>.cardhead{border-bottom:0}.cardhead .foldbtn{align-self:center;white-space:nowrap}.cardhead.subhead{border-top:1px solid var(--line)}.cardhead.subhead h3{font-size:13px}.cardhead h3{margin:0;font-size:15px;letter-spacing:0;text-transform:none;color:var(--text)}
 .madecard{padding-bottom:12px}.madecard>*:not(.cardhead){margin-left:14px;margin-right:14px}.madecard>.mgrid{margin-top:12px}.madecard .mgrid{display:flex;flex-wrap:wrap;gap:14px;align-items:center}.madecard .mrow{display:flex;align-items:center;gap:8px;margin:3px 0}
 .madecard .mrow .txt{width:220px;flex:none}.madecard .txt.mbars,.madecard .mrow .txt.mbars{width:70px;flex:none}.madecard .lbl.caps{text-transform:uppercase;letter-spacing:.04em;font-size:11px}
 .routing{display:flex;flex-direction:column}.rrow{display:grid;grid-template-columns:190px 190px 44px 150px minmax(0,1fr);gap:12px;align-items:center;padding:6px 14px;border-top:1px solid var(--line)}
@@ -1577,7 +1577,7 @@ button.solo{width:40px;height:32px;padding:0}button.solo.on,button.solo-ref.on{b
 .mapstate{font-size:12px;color:var(--dim)}.mapstate.warn{color:#e6c98a}.maprow button.mini{padding:2px 7px;font-size:12px}.notice.warn{border-color:#8a6d3b}
 .refbody{display:flex;flex-wrap:wrap;gap:18px;padding:12px 14px}.refleft{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:10px}
 .refright{flex:0 0 330px;display:grid;grid-template-columns:90px 1fr;gap:8px 10px;align-items:center;align-content:start}
-.rsec.viewing{box-shadow:inset 0 0 0 2px #fff}.rsec.movable{cursor:grab}.rsec.moving{opacity:.55;cursor:grabbing}.rsins{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff;border-radius:2px;z-index:6;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.5)}.rsins.same{opacity:.35}.secwrap{padding:12px 14px 4px}.rsedge{position:absolute;top:0;bottom:0;right:0;width:9px;cursor:ew-resize;z-index:3}.rsedge::after{content:"";position:absolute;top:22%;bottom:22%;left:4px;width:2px;border-radius:2px;background:rgba(255,255,255,.55);opacity:0}.rsec:hover .rsedge::after,.rsec.dragging .rsedge::after{opacity:1}.rsec.dragging{box-shadow:inset 0 0 0 2px #fff}.secstrip2{position:relative;display:flex;height:70px;border-radius:8px;overflow:hidden;background:#1f2228}.rsec{position:relative;min-width:0;box-sizing:border-box;padding:8px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:pointer;user-select:none;border:2px solid transparent;border-right:1px solid rgba(0,0,0,.45);overflow:hidden;white-space:nowrap}.rsec.ci{background:#3a3f49;cursor:default}.rsec small{font-weight:400;opacity:.8}.rsec.sel{border-color:#fff}.rsec span{overflow:hidden;text-overflow:ellipsis;padding-right:22px}button.secplay{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:10px;line-height:1;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:0}button.secplay.on{background:var(--accent);color:#1b1b1b}button.secplay.loading{opacity:.65;cursor:progress}.secedit{margin:6px 14px 12px}.sheetsw{border:0;padding:0;cursor:pointer}.colorpop{position:absolute;z-index:60;background:#1b1e23;border:1px solid #3a3f48;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,.5)}.colorgrid{display:grid;grid-template-columns:repeat(7,26px);gap:6px}.colorsw{width:26px;height:26px;border-radius:6px;border:2px solid transparent;padding:0}.colorsw.on{border-color:#fff}.colorpop input[type=color]{width:36px;height:26px;padding:0;border:1px solid #3a3f48;background:none}.pickbtn .pickon{opacity:.75;font-weight:400}.pickbtn.on{background:var(--accent);border-color:var(--accent);color:#1b1e23;font-weight:600}
+.rsec.viewing{box-shadow:inset 0 0 0 2px #fff}.rsec.movable{cursor:grab}.rsec.moving{opacity:.55;cursor:grabbing}.rsins{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff;border-radius:2px;z-index:6;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.5)}.rsins.same{opacity:.35}.secwrap{padding:12px 14px 4px}.rsedge{position:absolute;top:0;bottom:0;right:0;width:9px;cursor:ew-resize;z-index:3}.rsedge::after{content:"";position:absolute;top:22%;bottom:22%;left:4px;width:2px;border-radius:2px;background:rgba(255,255,255,.55);opacity:0}.rsec:hover .rsedge::after,.rsec.dragging .rsedge::after{opacity:1}.rsec.dragging{box-shadow:inset 0 0 0 2px #fff}.secstrip2{position:relative;display:flex;height:70px;border-radius:8px;overflow:hidden;background:#1f2228}.rsec{position:relative;min-width:0;box-sizing:border-box;padding:8px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:pointer;user-select:none;border:2px solid transparent;border-right:1px solid rgba(0,0,0,.45);overflow:hidden;white-space:nowrap}.rsec.ci{background:#3a3f49;cursor:default}.rsec small{font-weight:400;opacity:.8}.rsec.sel{border-color:#fff}.rsec span{overflow:hidden;text-overflow:ellipsis;padding-right:22px}button.secplay{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:10px;line-height:1;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:0}button.secplay.on{background:var(--accent);color:#1b1b1b}button.secplay.loading{opacity:.65;cursor:progress}.secedit{margin:6px 14px 12px}.sheetsw{border:0;padding:0;cursor:pointer}.colorpop{position:absolute;z-index:60;background:#1b1e23;border:1px solid #3a3f48;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,.5)}.colorgrid{display:grid;grid-template-columns:repeat(7,26px);gap:6px}.colorsw{width:26px;height:26px;border-radius:6px;border:2px solid transparent;padding:0}.colorsw.on{border-color:#fff}.colorpop input[type=color]{width:36px;height:26px;padding:0;border:1px solid #3a3f48;background:none}.pickbtn.on{background:var(--accent);border-color:var(--accent);color:#1b1e23;font-weight:600}
 #busy{position:fixed;inset:0 0 auto 0;z-index:80;pointer-events:none;opacity:0;transition:opacity .15s}#busy.on{opacity:1}
 .busybar{height:3px;background:linear-gradient(90deg,transparent,var(--accent),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:busyslide 1.1s linear infinite}
 .busypill{position:fixed;top:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 16px;border-radius:999px;background:#1f2228;border:1px solid var(--accent);color:#e8eaed;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.45);max-width:80vw}
@@ -2029,7 +2029,7 @@ function tabState(k){const ok=n=>({st:"ok",note:n}),miss=n=>({st:"miss",note:n})
   return n?ok(n+" arrangement"+(n>1?"s":"")+" besides the song as downloaded"):opt("Optional: the song as downloaded is always there")}
  return opt("")}
 // each tab opens small: the line-up closed, the section sheet on one row, How recording works closed
-function goTab(k){if(k===tab||!S)return;stop();stopSolo();solo=null;alStop();LINE_T=null;lineOpen=null;sheetAll=false;howtoOpen=false;if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}
+function goTab(k){if(k===tab||!S)return;stop();stopSolo();solo=null;alStop();LINE_T=null;lineOpen=null;sheetAll=false;songOpen={};howtoOpen=false;if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}
 // the app's banner asks for a tab (Song setup → the tab that needs work)
 window.addEventListener("message",e=>{const d=e.data;if(e.source!==window.parent||!d||d.tb!=="goTab")return;
  const k=tabId(d.tab);if(k)goTab(k)});
@@ -3237,18 +3237,28 @@ function lockIcon(tip){const s=$("span",{class:"lock",role:"img","aria-label":"L
 function sourceCard(){const o=S.origin||["",""],E=S.made,stems=(S.stems||[]).filter(x=>!x.reference).length,n=S.numerator||4,first=S.sections[0];
  const facts=E?["Click and Guide made by Bridgework"]:[stems+" stem"+(stems===1?"":"s"),
   first&&first.start>0?"count-in "+first.start/n+" bar"+(first.start/n===1?"":"s"):"no count-in"];
- return $("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Where the song comes from"}),
-   $("span",{class:"lbl",text:"Bridgework reads the song's stems, tempo and sections from here"})),
-  $("div",{class:"srcbox"},$("b",{text:o[0]||"Song"}),$("span",{class:"lbl",text:o[1]||""}),
-   $("span",{class:"lbl mono",text:facts.join(" · ")})))}
+ const f=E&&refChoice().file,open=!!songOpen.src;
+ const card=$("div",{class:"card"+(open?"":" folded")},$("div",{class:"cardhead"},$("h3",{text:"Where the song comes from"}),
+   $("span",{class:"lbl",text:(o[0]||"Song")+(E?f?" · built to "+f.split("/").pop():" · no recording yet":" · "+facts.join(" · "))}),$("span",{style:"flex:1"}),
+   foldBtn("src",E?"From a recording":"Details")));
+ if(!open)return card;
+ card.append($("div",{class:"srcbox"},$("b",{text:o[0]||"Song"}),$("span",{class:"lbl",text:o[1]||""}),
+   $("span",{class:"lbl mono",text:facts.join(" · ")})));
+ const rec=recordingCard();if(rec){rec.classList.add("subcard");card.append(...rec.childNodes)}
+ return card}
 // A Bridgework song built to a recording: the reference (an MP3, say) gives the song its tempo and the place its
 // first section starts, so the click lines up with it. Find does both (the song follows the file's tempo; the
 // file is lined up so the song's first downbeat lands on the recording's), Listen plays it with the click, and the
 // buttons move the downbeat, or halve or double the tempo (a guess can be off by that), keeping the downbeat put.
 let fitMsg="",fitBusy=false;
+// The Song tab's cards open folded on each visit, like a track's Line up: the title bar says what's set, and its
+// button opens the rest. songOpen holds the open ones (src, guide) until the tab is left; Sections uses sheetAll.
+let songOpen={};
+const foldBtn=(key,label,shut="Hide")=>{const on=key==="sec"?sheetAll:!!songOpen[key];return $("button",{class:"foldbtn"+(on?" on":""),"aria-expanded":on?"true":"false",
+ onclick:()=>{if(key==="sec")sheetAll=!on;else songOpen[key]=!on;draw()}},on?shut+" ▴":label+" ▾")};
 const clockOf=s=>{const neg=s<0,a=Math.abs(s),m=Math.floor(a/60);return (neg?"−":"")+m+":"+(a-m*60).toFixed(2).padStart(5,"0")};
 function recordingCard(){const E=S.made;if(!E)return "";const rc=refChoice(),f=rc.file;
- const head=$("div",{class:"cardhead"},$("h3",{text:"From a recording"}),
+ const head=$("div",{class:"cardhead subhead"},$("h3",{text:"From a recording"}),
   $("span",{class:"lbl",text:f?"The song's tempo and first downbeat come from your reference, "+f.split("/").pop():"Building the song to an MP3? Add it: Bridgework finds its tempo and first downbeat so the click lines up with it, then you type the sections below"}));
  const card=$("div",{class:"card"},head);
  if(!f){const inp=$("input",{type:"file",accept:".mp3,.m4a,.wav,.aif,.aiff",style:"display:none",onchange:async e=>{const x=e.target.files[0];e.target.value="";if(!x)return;await uploadRef(x);if(refChoice().file)fitRecording()}});
@@ -3303,8 +3313,8 @@ function fullCountWords(E){const n=E.numerator||4,g=guideNow(E),k=g==="full"?n:g
 function guideCounts(E,dis){const n=E.numerator||4,d=E.denominator||4,opts=guideGroupOpts(n,d),cur=guideNow(E);if(opts.length<2)return [];
  return [$("div",{class:"lbl",style:"margin-top:10px",text:"Guide counts"}),
   $("div",{class:"row",style:"gap:6px;flex-wrap:wrap"},...opts.map(g=>{const on=g===cur,[a,b]=guideLabel(g,n,d);
-   return $("button",{class:"pickbtn"+(on?" on":""),"aria-pressed":on?"true":"false",...dis,title:g==="full"?"A count on every beat":"The bar in "+g.split("+").length+" parts, one count each: "+b,
-    onclick:()=>{if(!on)madeApply(F=>{F.guide_groups=g})}},(on?"✓ ":"")+a,$("span",{class:"pickon",text:" · "+b}))})),
+   return $("button",{class:"pickbtn"+(on?" on":""),"aria-pressed":on?"true":"false",...dis,title:g==="full"?"A count on "+b:"The bar in "+g.split("+").length+" parts, one count each: "+b,
+    onclick:()=>{if(!on)madeApply(F=>{F.guide_groups=g})}},(on?"✓ ":"")+a)})),
   $("span",{class:"dnote",text:"How the Guide counts the count-in (and a full count into a section) in "+n+"/"+d+"."})]}
 function detailsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator||4;
  const bars=E?E.sections.reduce((t,x)=>t+x.bars,0):Math.round(S.length/n);       // as the chips on the other tabs count it
@@ -3341,21 +3351,24 @@ async function setKey(k){if(S.made){madeApply(F=>{F.key=k});return}
 function guideCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator||4,first=S.sections[0];
  const fullTip="Off: the Guide just says the next section's name a bar early. On: it counts the whole bar (Chorus, 2, 3, 4).";
  const col=(title,...body)=>$("div",{class:"dfield"},$("b",{text:title}),...body);
- if(E)return $("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Click and Guide"}),
-   $("span",{class:"lbl",text:"What the band hears. Bridgework makes both from the sections above, at the song's tempo and meter."})),
+ const fold=(sum,body)=>{const open=!!songOpen.guide;return $("div",{class:"card"+(open?"":" folded")},$("div",{class:"cardhead"},$("h3",{text:"Click and Guide"}),
+   $("span",{class:"lbl",text:sum}),$("span",{style:"flex:1"}),foldBtn("guide","Settings")),...(open?[body]:[]))};
+ const bars=k=>k?k+" bar"+(k===1?"":"s")+" count-in":"no count-in";
+ if(E){const cu=CLICK_UNITS.find(x=>x[0]===E.click_unit),[gl]=guideLabel(guideNow(E),E.numerator||4,E.denominator||4);
+  return fold([bars(E.count_in),"click "+(cu?cu[2]:"on the beat"),...(guideGroupOpts(E.numerator||4,E.denominator||4).length>1?["guide counts "+gl]:[]),...(E.full_count?["full count into sections"]:[])].join(" · "),
   $("div",{class:"dgrid"},
    col("Count-in",$("div",{class:"dro edit"},$("input",{class:"txt",type:"number",min:"0",max:"4",value:String(E.count_in),...dis,"aria-label":"Count-in bars",
     onchange:e=>{const v=Math.round(+e.target.value);if(!(v>=0&&v<=4)){e.target.value=String(E.count_in);return}madeApply(F=>{F.count_in=v})}}),$("span",{class:"lbl",text:"bars"})),
     $("span",{class:"dnote",text:"Played before the first section of every arrangement."})),
    col("Click counts",$("div",{class:"row",style:"gap:6px;flex-wrap:wrap"},...clickUnits(E).map(([u,q,l])=>{const on=(E.click_unit||"")===u,per=Math.round(madeBar(E)/q);
-     return $("button",{class:"pickbtn"+(on?" on":""),"aria-pressed":on?"true":"false",...dis,onclick:()=>madeApply(F=>{F.click_unit=u})},(on?"✓ ":"")+l+" ("+per+" a bar)")})),
+     return $("button",{class:"pickbtn"+(on?" on":""),"aria-pressed":on?"true":"false",...dis,title:per+" a bar",onclick:()=>madeApply(F=>{F.click_unit=u})},(on?"✓ ":"")+l)})),
     $("span",{class:"dnote",text:"Half or double the click without changing the song: its sections, lyrics and arrangements stay where they are."})),
    col("Guide",$("label",{class:"lbl",title:fullTip},$("input",{type:"checkbox",...(E.full_count?{checked:""}:{}),...dis,onchange:e=>madeApply(F=>{F.full_count=e.target.checked})})," Full count into each section ("+fullCountWords(E)+")"),
     $("span",{class:"dnote",text:"Calls each section a bar early, from the cues in Config/Guide."}),
-    ...guideCounts(E,dis))));
+    ...guideCounts(E,dis))))}
  const ci=first&&first.start>0?first.start/n:0;
- return $("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Click and Guide"}),
-   $("span",{class:"lbl",text:"What the band hears: the download's own Click and Guide tracks, or a click Bridgework makes"})),
+ const C=S.set_click,cl=C&&C.unit?(CLICK_UNITS.find(x=>x[0]===C.unit)||[,,C.unit])[2]:"as downloaded";
+ return fold([bars(ci),"click "+cl,"guide "+(S.sections_edited?"cut by Bridgework":"as downloaded"),...(S.sections_edited&&S.settings.guide_full_count?["full count into sections"]:[])].join(" · "),
   $("div",{class:"dgrid"},
    col("Count-in",$("div",{class:"dro"},$("span",{text:ci?ci+" bar"+(ci===1?"":"s"):"None"}),$("span",{style:"flex:1"}),lockIcon("From the download")),
     $("span",{class:"dnote",text:"From the download, before the first section."})),
@@ -3385,9 +3398,9 @@ function setClickCol(col){const C=S.set_click;if(!C)return "";const dis=secBusy?
  if(!C.steady)return col("Click counts",$("div",{class:"dro"},$("span",{text:"As downloaded"}),$("span",{style:"flex:1"}),lockIcon("This song changes tempo")),
   $("span",{class:"dnote",text:"This song changes tempo, so it keeps the download's own Click."}));
  const btn=(u,label,on)=>$("button",{class:"pickbtn"+(on?" on":""),"aria-pressed":on?"true":"false",...dis,title:u?tip:"The download's own Click track",onclick:()=>{if(!on)secSave({op:"click-unit",unit:u})}},(on?"✓ ":"")+label);
- const names={eighth:"Eighths",quarter:"Quarters",dotted:"Dotted quarters",half:"Halves"},q={eighth:0.5,quarter:1,dotted:1.5,half:2};
+ const names=Object.fromEntries(CLICK_UNITS.map(([u,,l])=>[u,l])),q={eighth:0.5,quarter:1,dotted:1.5,half:2};
  return col("Click counts",$("div",{class:"row",style:"gap:6px;flex-wrap:wrap"},btn("","As downloaded",!C.unit),
-   ...C.units.map(u=>btn(u,names[u]+" ("+Math.round(C.bar/q[u])+" a bar)",C.unit===u))),
+   ...C.units.map(u=>{const b=btn(u,names[u],C.unit===u);b.title=Math.round(C.bar/q[u])+" a bar. "+tip;return b})),
   $("span",{class:"dnote",text:C.unit?(C.playing?"Bridgework's click ("+C.meter+"), accented on each downbeat and silent in the Ending. Sections, lyrics and arrangements stay where they are.":
     "Bridgework's click couldn't be made, so the download's Click plays."):"The click that came with the download. Pick a count to have Bridgework make one instead."}))}
 // Drag a section's right edge in whole bars. A song without tracks: the section (and the ones linked to it) gets
@@ -3582,7 +3595,6 @@ function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n
  const head=$("div",{class:"sheetrow sheethead",style:`grid-template-columns:${cols}`},$("span",{text:"#"}),$("span"),$("span",{text:"SECTION"}),$("span",{text:"BARS"}),
   ...(E?[$("span",{text:"LAST BAR"}),$("span",{text:"CLICK"})]:[]),$("span",{text:"STARTS"}),$("span"));
  const foot=$("div",{class:"sheetfoot"},
-  $("button",{"aria-expanded":sheetAll?"true":"false",onclick:()=>{sheetAll=!sheetAll;draw()}},sheetAll?"▴ Show only the selected section":"▾ Show all "+count+" sections"),
   E?$("button",{...dis,onclick:()=>{sheetDraft={at:count,bars:E.sections[count-1].bars};sheetGo("d:name");draw()}},"+ Add section"):"",
   !E&&S.sections_edited?$("button",{...dis,onclick:secReset,title:"Go back to the sections Bridgework found in the set"},"Reset to detected"):"",
   $("span",{class:"lbl sheetkeys"},$("kbd",{text:"⌥ Return"}),E?" adds a section where the cursor is (before the name: above) · ":" splits this section where the cursor is · ",$("kbd",{text:"← →"})," bars (section selected) · ",$("kbd",{text:"Return"})," next · ",$("kbd",{text:"Tab"})," name → bars"+(E?" → last bar":"")+" · ",$("kbd",{text:"↑ ↓"})," previous / next"+(E?" · ":""),E?$("kbd",{text:"⌫"}):"",E?" in an empty name deletes it, at the start of a name joins it to the one before; with a section selected, removes it":""));
@@ -3593,6 +3605,7 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
   $("span",{class:"lbl",text:E?"Build the song's sections in order. ▶ plays one with the Guide and Click"+(refChoice().file?" and your reference":""):"From "+(S.origin&&S.origin[0]==="Ableton song"?"the Ableton sets":"the MultiTracks download")+". ▶ plays a section with the Guide and Click"+(refChoice().file?" and your reference":"")}),$("span",{style:"flex:1"}),
   E?$("span",{class:"playnote"+(heardOld?" warn":""),title:"Edits save and remake the Click and Guide straight away. What's playing carries on with the old ones until you stop (space) and play again.",
     text:heardOld?"Changed while playing: stop and play again to hear it":"Playing keeps the old Click and Guide until you stop and play again"}):"",
+  foldBtn("sec","Show all "+(E?E.sections.length:S.sections.length)+" sections","Only the selected one"),
   $("datalist",{id:"secnames"},...SEC_NAMES.map(v=>$("option",{value:v})))));
  const strip=$("div",{class:"secstrip2"}),tot=(S.sections.length?S.sections[S.sections.length-1].end:S.length)||1;
  // blocks are placed by percentage, not flex: flex gives short ones a minimum width and shoves the rest out from under the playhead
@@ -3829,7 +3842,7 @@ function drawStems(){if(tab!=="stems"&&tab!=="song"){draw();return}      // the 
  const m=document.getElementById("main");const y=m.scrollTop,keep=tab==="song"?sheetKeep():null;m.innerHTML="";header(m);
  const chip=(k,v,warn)=>$("div",{class:"chipinfo"+(warn?" warn":"")},$("span",{text:k}),$("b",{text:v}));
  m.append($("div",{class:"chips"},S.template?"":chip("Template","missing — can't build",true),$("span",{style:"flex:1"}),buildLine()));
- if(tab==="song"){m.append(sourceCard(),recordingCard(),detailsCard(),refSectionsCard(),guideCard());if((S.set_refs||[]).length)m.append(setRefsCard());m.scrollTop=y;sheetRestore(keep);stemTick();return}      // its own tab
+ if(tab==="song"){m.append(detailsCard(),sourceCard(),refSectionsCard(),guideCard());if((S.set_refs||[]).length)m.append(setRefsCard());m.scrollTop=y;sheetRestore(keep);stemTick();return}      // its own tab
  // sections timeline + routing
  const L=S.length||1;const tl=$("div",{class:"timeline"});
  S.sections.forEach(s=>tl.append($("div",{class:"tsecb",style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;background:${secColor(s.name)}`,title:`${s.name} · bar ${s.bar}`},s.name)));
@@ -4195,7 +4208,7 @@ function madeDerive(){const E=S.made;if(!E)return;const n=madeBar(E);let at=(E.c
  S.sections=E.sections.map((x,i)=>{const b=madeSecLen(E,x),s={index:i,name:x.name,bar:at/n+1,bars:b/n,start:at,end:at+b};at+=b;return s});
  S.length=Math.max(at,S.ref_end||0);S.bpm=E.bpm*madeQ(E);S.numerator=n;S.key=E.key;S.meter=(E.numerator||4)+"/"+(E.denominator||4)}
 // what the click can count in a meter (units that divide its bar), as Bridgework makes it
-const CLICK_UNITS=[["eighth",0.5,"Eighths"],["quarter",1,"Quarters"],["dotted",1.5,"Dotted quarters"],["half",2,"Halves"]];
+const CLICK_UNITS=[["eighth",0.5,"1/8"],["quarter",1,"1/4"],["dotted",1.5,"Dotted 1/4"],["half",2,"1/2"]];
 function clickUnits(E){const bar=madeBar(E);return CLICK_UNITS.filter(([u,q])=>Math.abs(bar/q-Math.round(bar/q))<1e-9&&bar/q>=1&&!((E.denominator||4)===4&&u==="dotted"))}
 function madeApply(fn,sel){const E=JSON.parse(JSON.stringify(S.made));fn(E);
  if(JSON.stringify(E)===JSON.stringify(S.made))return Promise.resolve();
