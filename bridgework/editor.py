@@ -1042,7 +1042,7 @@ def make_handler(song_folder: Path):
                     return self._send(400, {"error": "That audio is empty or too big."})
                 q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
                 try:
-                    out = rehearsal.pitch(self.rfile.read(size), int(q.get("semitones", "")), q.get("vocal") == "1")
+                    out = rehearsal.pitch(self.rfile.read(size), float(q.get("semitones", "")), q.get("vocal") == "1")
                 except (ValueError, OSError, subprocess.SubprocessError) as ex:
                     return self._send(400, {"error": str(ex)})
                 return self._send(200, out, "audio/wav")
@@ -4082,9 +4082,16 @@ async function rhGroups(my,a,report,alive){
  report(0,"Getting ready");
  const L=a.sequence?await rhPost("api/arrangement/layout",{sequence:a.sequence}):null;
  if(L&&L.set)throw new Error("This arrangement plays a Live set's own clips, which can't be mixed here yet.");
- const spb=60/S.bpm,sr=AC.sampleRate,size=Math.ceil(((L?L.beats:S.length)*spb+15)*sr),groups={};
+ // a.window [from, to] (beats of the arrangement, count-in included): only that stretch, from 0 (the Service
+ // editor's Listen). a.split: Click and Guide in groups of their own. my.comp: semitones every group moves
+ // on top (Listen plays the mix faster or slower to the service's tempo, which moves its pitch the other way)
+ const W=a.window,comp=my.comp||0,spb=60/S.bpm,sr=AC.sampleRate,size=Math.ceil(((W?W[1]-W[0]:(L?L.beats:S.length))*spb+15)*sr),groups={};
+ const st=x=>{const v=Math.round((x+comp)*1000)/1000;return v};
+ const addW=(acc,buf,s0,d0,d1,gain,fin,fout)=>{if(!W)return rhAdd(acc,buf,s0*spb,d0*spb,(d1-d0)*spb,gain,fin*spb,fout*spb);
+  const c0=Math.max(d0,W[0]),c1=Math.min(d1,W[1]);if(!(c1>c0))return;
+  rhAdd(acc,buf,(s0+c0-d0)*spb,(c0-W[0])*spb,(c1-c0)*spb,gain,c0>d0?0:fin*spb,c1<d1?0:fout*spb)};
  // tracks are summed by part, and apart by how far they move in pitch (and whether they're voices)
- const group=(part,steps,vocal)=>{const k=part+"|"+steps+"|"+(steps&&vocal?1:0);return groups[k]||(groups[k]={part,steps,vocal:!!(steps&&vocal),l:new Float32Array(size),r:new Float32Array(size),end:0})};
+ const group=(part,steps,vocal)=>{steps=st(steps);const k=part+"|"+steps+"|"+(steps&&vocal?1:0);return groups[k]||(groups[k]={part,steps,vocal:!!(steps&&vocal),l:new Float32Array(size),r:new Float32Array(size),end:0})};
  let k=0,total=1;
  const load=async(get,label)=>{report(0.5*k/total,"Loading "+label+" · "+(++k)+" of "+total);try{return await get()}catch(e){throw new Error(label+": "+e.message)}};
  if(rec){const f="ref:"+refChoice().file,buf=await load(()=>getBuf(f),"your recording"),off=refEff();if(!alive())return null;
@@ -4099,11 +4106,11 @@ async function rhGroups(my,a,report,alive){
   const custom=my.plan.tracks.filter(t=>!drop(t.part,t.auto)),files=new Set(custom.flatMap(t=>t.clips.map(c=>c.file)));total=stems.length+files.size;
   for(const s of stems){const isG=guide&&s.file===guide.file,cue=isG||isClick(s),file=isG?guideFile:s.file;
    const buf=await load(async()=>soloBuf[file]||decode(file),s.name);if(!alive())return null;
-   const part=cue?"cues":stemPart(s)||"rest",acc=group(part,cue||s.unpitched||rhKeeps(part)?0:my.steps,s.vocal||/vocal|soprano|alto|tenor/i.test(part)),lv=levels[s.name]||{},gain=cue||lv.on===false?1:Math.pow(10,(lv.db||0)/20);
-   if(!L)rhAdd(acc,buf,0,0,buf.duration,gain);
-   else for(const r of apRegions(L,isG?"guide":isClick(s)?"click":s.vocal?"vocal":""))rhAdd(acc,buf,r.s0*spb,r.d0*spb,(r.d1-r.d0)*spb,gain,(r.fin||0)*spb,(r.fout||0)*spb)}
+   const part=cue?(a.split?(isG?"guide":"click"):"cues"):stemPart(s)||"rest",acc=group(part,cue||s.unpitched||rhKeeps(part)?0:my.steps,s.vocal||/vocal|soprano|alto|tenor/i.test(part)),lv=levels[s.name]||{},gain=cue||lv.on===false?1:Math.pow(10,(lv.db||0)/20);
+   if(!L)addW(acc,buf,0,0,buf.duration/spb,gain,0,0);
+   else for(const r of apRegions(L,isG?"guide":isClick(s)?"click":s.vocal?"vocal":""))addW(acc,buf,r.s0,r.d0,r.d1,gain,r.fin||0,r.fout||0)}
   for(const f of files){const k=f.startsWith("ref:")?f:"custom:"+f,buf=await load(async()=>soloBuf[k]||decode(k),"a custom take");if(!alive())return null;
-   for(const t of custom)for(const c of t.clips)if(c.file===f)rhAdd(group(t.part||"rest",t.unpitched||rhKeeps(t.part)?t.steps:my.steps+t.steps,t.vocal),buf,c.src*spb,c.at*spb,c.len*spb,1,c.fin*spb,c.fout*spb)}}
+   for(const t of custom)for(const c of t.clips)if(c.file===f)addW(group(t.part||"rest",t.unpitched||rhKeeps(t.part)?t.steps:my.steps+t.steps,t.vocal),buf,c.src,c.at,c.at+c.len,1,c.fin||0,c.fout||0)}}
  const n=Math.max(0,...Object.values(groups).map(g=>g.end));if(!n)throw new Error("There's no audio to mix.");
  const move=Object.values(groups).filter(g=>g.steps&&g.end);
  for(const [j,g] of move.entries()){report(0.5+0.25*j/move.length,"Changing key · "+(j+1)+" of "+move.length);await rhPitch(g,n);if(!alive())return null}
@@ -4187,11 +4194,11 @@ async function rhStems(my,a,report,alive){
 // its way: the service's arrangement, key and mix. Nothing is drawn, saved or locked.
 let rhReady=null;
 window.bwRender=async(o,report,alive)=>{await rhReady;
- rh=rhState("rehearsal");Object.assign(rh,{click:o.click,guide:o.guide,spare:o.spare,steps:o.steps});
+ rh=rhState("rehearsal");Object.assign(rh,{click:o.click,guide:o.guide,spare:o.spare,steps:o.steps,comp:o.comp||0});
  if(o.mix!=null)rh.mix=o.mix;
  rh.plan=await rhPost("api/rehearsal/plan",{sequence:o.sequence});
- if(o.steps&&!rh.plan.pitch)throw new Error("it needs to change key. Install the transposer in Settings > Rehearsal.");
- const got=await rhGroups(rh,{sequence:o.sequence},report,alive);
+ if((o.steps||o.comp)&&!rh.plan.pitch)throw new Error("it needs to change key. Install the transposer in Settings > Rehearsal.");
+ const got=await rhGroups(rh,{sequence:o.sequence,window:o.window,split:o.split},report,alive);
  if(got&&o.cueEnd!=null)for(const g of got.groups)if(g.part==="cues"){const at=Math.max(0,Math.round(o.cueEnd*got.sr));if(at<g.l.length){g.l.fill(0,at);g.r.fill(0,at)}}
  return got&&Object.assign(got,{notes:rh.plan.notes,headroom:rhHeadroom,sum:rhSum,wav:rhWav})};
 // ---- a song without tracks: its tempo, key and sections; Bridgework writes its click and guide ----

@@ -180,7 +180,7 @@ def one_walk(reuse: float = 0.0):
 
 
 REUSE_WALK = ("/api/pc/plan", "/api/services")      # GETs that may use a recent walk
-KEEP_WALK = ("/api/service/state",)                  # POSTs that can't change which songs the Library holds
+KEEP_WALK = ("/api/service/state", "/api/service/listen")                  # POSTs that can't change which songs the Library holds
 
 
 def forget_walks() -> None:
@@ -1988,6 +1988,44 @@ def rehearsal_set(root: Path, st: str, plan: str, gap: Optional[float] = None) -
             "name": folder.name, "folder": folder.relative_to(root / "Services").as_posix()}
 
 
+def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
+    """What the Service editor's Listen mixes for a transition: each named song item's Library song, with its
+    arrangement, key (steps), mix and tempo for this service, and where in its arrangement (beats from its
+    start, count-in included) the count-in ends and the Ending's downbeat falls. The page mixes them in the
+    song's own editor, unseen, and lays them out by the service's timing."""
+    from .cli import find_song_folder
+    from . import arrange
+    _st_name, _p, raw, _now, state, _folder, _saved = plan_context(root, st, plan)
+    raw = apply_types(drop_left_out(attach_items(raw, state), state), state)
+    items, _gaps = apply_state(raw, state)
+    lib = root / "Library"
+    resolve_items(lib, raw, items, state)
+    use_library_arrangements(lib, raw, items, state)
+    want = {str(i) for i in ids}
+    out, notes = {}, []
+    for it in items:
+        if str(it.id) not in want or it.kind != "song":
+            continue
+        try:
+            f = it.folder or find_song_folder(lib, it.title)
+            song = si.read_multitracks(f)
+        except (LookupError, OSError, ValueError) as e:
+            notes.append(f"{it.title}: {e}")
+            continue
+        if song.set_path:
+            notes.append(f"{it.title} plays a Live set's own clips, which can't be mixed here yet.")
+            continue
+        placements = arrange.place(song, it.sequence)[0] if it.sequence else si.straight_through(song)
+        placed = service.PlacedSong(it, song, placements, 0.0, 0)
+        first = placements[0] if placements else None
+        out[str(it.id)] = {"id": rel_id(lib.resolve(), f.resolve()), "title": it.title, "sequence": it.sequence or None,
+                           "steps": service.transpose_steps(song.key, it.key) if song.key and it.key else 0,
+                           "mix": it.mix, "bpm": song.bpm, "play_bpm": placed.bpm,
+                           "count_in": first.dst_end if first is not None and si.is_count_in(first.name) else 0.0,
+                           "end": placed.end, "length": placed.audio_end}
+    return {"songs": out, "notes": notes, "pitch": rehearsal.tool_status()["tools"]["rubberband"]}
+
+
 def rehearsal_set_start(root: Path, st: str, plan: str, fmt: str) -> dict:
     folder = plan_context(root, st, plan)[5]
     return {"job": set_rehearsal.start(folder, folder.name, fmt),
@@ -2630,6 +2668,8 @@ def make_handler(state: dict):
                     if not open_on_mac(str(b)):
                         return self._send(200, {"message": f"Open {b} in Live (opening apps only works on a Mac)."})
                     return self._send(200, {"message": f"Opening {b.name} in Live…"})
+                if path == "/api/service/listen":
+                    return self._send(200, listen_songs(root(), str(body["st"]), str(body["plan"]), list(body.get("ids") or [])))
                 if path == "/api/service/rehearsal/plan":
                     return self._send(200, rehearsal_set(root(), str(body["st"]), str(body["plan"]),
                                                           body.get("gap")))

@@ -492,6 +492,10 @@ details summary{cursor:pointer}
 .tgap{position:absolute;top:92px;height:20px;border-left:1px solid var(--dim);border-right:1px solid var(--dim);box-sizing:border-box;display:flex;justify-content:center;align-items:flex-end;font:11px "JetBrains Mono",ui-monospace,monospace;color:var(--soft);white-space:nowrap}
 .tgap span{background:#16181C;padding:0 4px}
 .tghost{position:absolute;top:66px;height:24px;box-sizing:border-box;border:1.5px dashed var(--amber);border-radius:5px;color:var(--amber);font-size:10.5px;display:flex;align-items:center;padding:0 6px;overflow:hidden;white-space:nowrap;opacity:.8}
+.tpic{cursor:crosshair}.tph{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--text);z-index:5;pointer-events:none}
+.tfrom{position:absolute;top:0;bottom:0;border-left:2px dashed var(--accent);z-index:4;pointer-events:none}
+.tfrom span{position:absolute;top:2px;left:4px;font-size:10.5px;color:var(--accent);white-space:nowrap}
+.listenbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 </style></head>
 <body>
 <header class="top">
@@ -2306,6 +2310,87 @@ function openingSummary0(o){const fs=o.files.filter(f=>f.pitch);
  return f.track+": "+f.file+" is in "+f.key+" ("+f.source+"), the first song is in "+(o.song_key||"?")+". "+
   (o.kc?"That is "+Math.abs(f.steps)+" semitone"+(Math.abs(f.steps)===1?"":"s")+" apart, more than the limit of "+o.limit+", so the pad is a key change: no overlap, it comes in after a short pause.":
    (f.applied?"It's moved "+(f.applied>0?"+":"")+f.applied+" to match, so the pad overlaps the end of the countdown.":"They match, so the pad overlaps the end of the countdown."))}
+// ---- Listen: a transition as the set plays it -------------------------------------------------------
+// The end of the first song, the time between, the pad and the next song's count-in and first bars. Each
+// song is mixed in its own Song editor (unseen), only that stretch, in this service's arrangement, key, mix
+// and tempo (rubberband moves the key; the tempo is played faster or slower with the pitch put back), with
+// Click and Guide apart so they can be switched on and off as it plays. The pad is a soft synth stand-in
+// in the pad's key. Mixes are kept for the session, so a second listen starts at once.
+const LS={key:"",busy:false,msg:"",err:"",run:null,from:null,cache:{},mute:{song:false,pad:false,click:false,guide:true},ctx:null};
+const LISTEN_PRE=16,LISTEN_POST=32;           // beats of the first song before its Ending, of the next after its count-in
+const NOTE={C:0,"C#":1,Db:1,D:2,"D#":3,Eb:3,E:4,F:5,"F#":6,Gb:6,G:7,"G#":8,Ab:8,A:9,"A#":10,Bb:10,B:11};
+function lsCtx(){if(!LS.ctx)LS.ctx=new (window.AudioContext||window.webkitAudioContext)();return LS.ctx}
+async function lsMix(s,win,pitch,report){const comp=pitch?-12*Math.log2(s.play_bpm/s.bpm):0,steps=pitch?s.steps:0;
+ const k=JSON.stringify([s.id,s.sequence,steps,s.mix,win,Math.round(comp*1000)]);if(LS.cache[k])return LS.cache[k];
+ report("Opening "+s.title);const f=await setSongFrame(s.id);
+ try{const got=await f.contentWindow.bwRender({sequence:s.sequence,steps,mix:s.mix==null?undefined:s.mix,click:true,guide:true,spare:false,window:win,split:true,comp},
+   (x,t)=>report(s.title+" · "+t),()=>true);
+  if(!got)throw new Error("stopped");
+  const ac=lsCtx(),mk=()=>ac.createBuffer(2,got.n,got.sr),out={song:mk(),click:mk(),guide:mk()};
+  for(const g of got.groups){const b=out[g.part==="click"||g.part==="guide"?g.part:"song"],L=b.getChannelData(0),R=b.getChannelData(1);
+   for(let i=0;i<got.n;i++){L[i]+=g.l[i];R[i]+=g.r[i]}}
+  return LS.cache[k]=out}
+ finally{f.remove()}}
+// the transition's timeline, in seconds from where the first song's stretch starts
+function lsTimeline(T,info){const A=T.a.kind==="song"?info.songs[String(T.ra.id)]:null,B=T.b&&T.b.kind==="song"?info.songs[String(T.rb.id)]:null;
+ const bpmA=A?A.play_bpm:(B?B.play_bpm:120),bpmB=B?B.play_bpm:bpmA;
+ const wA=A?[Math.max(0,A.end-LISTEN_PRE),A.length]:null,aEnd=A?(A.end-wA[0])*60/bpmA:2,ring=A?(A.length-wA[0])*60/bpmA:aEnd;
+ const bAt=!T.b?null:T.stop?Math.max(aEnd,ring)+2:aEnd+(T.b.start-T.a.end)*240/bpmA;
+ const wB=B?[0,B.count_in+LISTEN_POST]:null;
+ let pad=null;if(T.pad){const p=T.pad,st=T.kc?aEnd+(p.wait!=null?p.wait:wdef()):aEnd+(p.in||0)*240/bpmA;
+  pad={at:st,to:bAt!=null&&B?bAt+(p.out||0)*240/bpmB:Math.max(st+8,ring),key:T.padKey||""}}
+ const end=Math.max(ring,bAt!=null&&B?bAt+(wB[1]-wB[0])*60/bpmB:aEnd+4,pad?pad.to+2:0);
+ return {A,B,wA,wB,aEnd,bAt,bpmA,bpmB,pad,end}}
+// where a time is in the picture's bars, and back (the picture is in the set's bars)
+const lsBar=(T,L,t)=>t<=L.aEnd||L.bAt==null?T.a.end+(t-L.aEnd)*L.bpmA/240:T.b.start+(t-L.bAt)*L.bpmB/240-(T.stop?(T.b.start-((T.a.stop||T.a.audio_end||T.a.end)+2)):0);
+const lsTime=(T,L,bar)=>{if(L.bAt==null)return L.aEnd+(bar-T.a.end)*240/L.bpmA;
+ const bs=T.stop?((T.a.stop||T.a.audio_end||T.a.end)+2):T.b.start;return bar<bs?L.aEnd+(bar-T.a.end)*240/L.bpmA:L.bAt+(bar-bs)*240/L.bpmB};
+async function lsPlay(T){const P=SV.P;if(LS.busy)return;lsStop();LS.err="";LS.busy=true;LS.key="t"+T.key;render();
+ const report=t=>{LS.msg=t;const el=document.getElementById("lsmsg");if(el)el.textContent=t};
+ try{const ids=[T.a.kind==="song"?T.ra.id:null,T.b&&T.b.kind==="song"?T.rb.id:null].filter(x=>x!=null);
+  report("Getting ready");const info=await api("/api/service/listen",{st:SV.st,plan:SV.plan,ids});
+  const L=lsTimeline(T,info);const need=[L.A,L.B].some(s=>s&&(s.steps||Math.abs(s.play_bpm-s.bpm)>0.01));
+  LS.note=need&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" ");
+  const a=L.A?await lsMix(L.A,L.wA,info.pitch,report):null,b=L.B?await lsMix(L.B,L.wB,info.pitch,report):null;
+  if(SV.sel!=="t"+T.key){LS.busy=false;return}
+  const ac=lsCtx();await ac.resume();const t0=ac.currentTime+0.1,from=Math.max(0,Math.min(L.end-1,LS.from&&LS.from.key===T.key?lsTime(T,L,LS.from.bar):Math.max(0,L.aEnd-6)));
+  const gains={};const bus=k=>{const g=ac.createGain();g.gain.value=LS.mute[k]?0:1;g.connect(ac.destination);gains[k]=g;return g};
+  ["song","click","guide","pad"].forEach(bus);const srcs=[];
+  const put=(buf,at,rate,k)=>{if(!buf)return;const s=ac.createBufferSource();s.buffer=buf;s.playbackRate.value=rate;s.connect(gains[k]);
+   const off=Math.max(0,from-at);if(off*rate>=buf.duration)return;s.start(t0+Math.max(0,at-from),off*rate);srcs.push(s)};
+  const rate=s=>s?s.play_bpm/s.bpm:1;
+  if(a)for(const k of ["song","click","guide"])put(a[k],0,rate(L.A),k);
+  if(b)for(const k of ["song","click","guide"])put(b[k],L.bAt,rate(L.B),k);
+  if(L.pad&&L.pad.to>from)srcs.push(...lsPad(ac,gains.pad,L.pad,t0,from));
+  LS.run={T,L,t0,from,srcs,gains};LS.busy=false;LS.msg="";render();lsTick()}
+ catch(e){LS.busy=false;LS.err=e.message;render()}}
+// a soft pad: the root, its fifth and the octave, fading in and out
+function lsPad(ac,dest,p,t0,from){const r=String(p.key).match(/^([A-G][b#]?)/),n=r?NOTE[r[1]]:0,f=110*Math.pow(2,(n-9)/12)*(n>4?1:2);
+ const at=t0+Math.max(0,p.at-from),to=t0+(p.to-from),g=ac.createGain(),lp=ac.createBiquadFilter();lp.type="lowpass";lp.frequency.value=900;
+ g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(0.12,at+Math.min(2,(to-at)/3));g.gain.setValueAtTime(0.12,Math.max(at+0.01,to-2));g.gain.linearRampToValueAtTime(0,to);
+ lp.connect(g);g.connect(dest);
+ return [1,1.5,2].map((m,i)=>{const o=ac.createOscillator();o.type=i?"sine":"triangle";o.frequency.value=f*m;o.detune.value=i===2?4:0;o.connect(lp);o.start(at);o.stop(to+0.1);return o})}
+function lsStop(){const r=LS.run;if(r){r.srcs.forEach(s=>{try{s.stop()}catch(e){}});LS.run=null}cancelAnimationFrame(LS.raf)}
+function lsNow(){const r=LS.run;return r?r.from+(lsCtx().currentTime-r.t0):null}
+function lsTick(){const r=LS.run;if(!r)return;const t=lsNow();
+ if(t>r.L.end||SV.sel!=="t"+r.T.key||view!=="services"){lsStop();render();return}
+ const ph=document.getElementById("lsph"),pic=ph&&ph.parentNode;
+ if(ph&&pic&&pic.dataset.x0){const x0=+pic.dataset.x0,x1=+pic.dataset.x1,b=lsBar(r.T,r.L,t);ph.style.left=Math.max(0,Math.min(100,(b-x0)/(x1-x0)*100))+"%";ph.style.display=b>=x0&&b<=x1?"":"none"}
+ LS.raf=requestAnimationFrame(lsTick)}
+function lsToggle(T){if(LS.run&&LS.run.T.key===T.key){const r=LS.run;lsStop();LS.from={key:T.key,bar:lsBar(r.T,r.L,lsNow())};render()}else lsPlay(T)}
+// click the picture: play from there (now, if it's playing)
+function lsFrom(T,bar){LS.from={key:T.key,bar};if(LS.run&&LS.run.T.key===T.key){lsStop();lsPlay(T)}else render()}
+function listenBar(T){const on=!!(LS.run&&LS.run.T.key===T.key),busy=LS.busy&&LS.key==="t"+T.key;
+ const tog=(k,label)=>h("button",{class:"chip"+(LS.mute[k]?"":" on"),"aria-pressed":LS.mute[k]?"false":"true",onclick:()=>{LS.mute[k]=!LS.mute[k];
+  if(LS.run&&LS.run.gains[k])LS.run.gains[k].gain.value=LS.mute[k]?0:1;render()}},label);
+ return h("div",{class:"listenbar"},h("button",{class:"btn small"+(on?"":" primary"),disabled:busy?true:null,title:"Space plays and stops",onclick:()=>lsToggle(T)},busy?"Mixing…":on?"■ Stop":"▶ Listen"),
+  chips("What plays",tog("song","Songs"),T.pad?tog("pad","Pad"):"",tog("click","Click"),tog("guide","Guide")),
+  h("span",{class:"dim",id:"lsmsg",style:"font-size:12px",text:busy?LS.msg:LS.err?"":LS.note||"Click the picture to start from there"}),
+  LS.err&&LS.key==="t"+T.key?h("span",{class:"amber",style:"font-size:12px",text:"Couldn't play it: "+LS.err}):"")}
+document.addEventListener("keydown",e=>{if(e.key!==" "||view!=="services"||!SV.P||e.metaKey||e.ctrlKey||e.altKey)return;
+ if(e.target&&e.target.closest&&e.target.closest("input,select,textarea,[contenteditable]")||document.querySelector(".scrim,.dialog"))return;
+ const T=String(SV.sel||"").startsWith("t")&&!String(SV.sel).startsWith("trig:")?svTransitions(SV.P).find(x=>"t"+x.key===SV.sel):null;if(!T)return;
+ e.preventDefault();lsToggle(T)});
 // a transition to scale, in bars: the end of the first, the space, any pad, the next one's count-in.
 // A dashed box shows the space a key-change pad grew from.
 const FRAC={0.25:"¼",0.5:"½",0.75:"¾"};
@@ -2317,7 +2402,11 @@ function transitionPicture(T){const a=T.a,b=T.b,ci=b&&b.kind==="song"&&(b.sectio
  const shift=b&&pause!=null?b.start-(pause+2):0,bs=b?b.start-shift:null,ciEnd=ci?ci.end-shift:bs!=null?bs+1:null;
  const x0=Math.max(a.start,aEnd-4),x1=b?Math.max(ciEnd+3,bs+4):ring+3,W=x1-x0,P=x=>Math.max(0,Math.min(100,(x-x0)/W*100));
  const box=(l,r,row,cls,label,title)=>r>l?h("div",{class:"tb "+cls,style:"left:"+P(l)+"%;width:"+(P(r)-P(l))+"%;top:"+(row*30)+"px",title:title||label},h("span",{text:label})):"";
- const pic=h("div",{class:"tpic","aria-label":"The transition to scale"});
+ const pic=h("div",{class:"tpic","aria-label":"The transition to scale. Click to play from there","data-x0":x0,"data-x1":x1,title:"Click to play from here",
+  onclick:e=>{const r=pic.getBoundingClientRect(),bar=x0+(e.clientX-r.left)/r.width*W;lsFrom(T,bar)}});
+ const fb=LS.from&&LS.from.key===T.key?LS.from.bar:null;
+ if(fb!=null&&fb>=x0&&fb<=x1)pic.append(h("div",{class:"tfrom",style:"left:"+P(fb)+"%"},h("span",{text:"▶ from here"})));
+ pic.append(h("div",{class:"tph",id:"lsph",style:"display:none"}));
  pic.append(box(x0,aEnd,0,a.kind==="song"?"a":"a item",T.ra.title),box(aEnd,ring,0,"ring",a.kind==="song"?"Ending":"","The Ending rings out"));
  if(T.pad){const p=T.pad,bpm=(a.kind==="song"&&a.bpm)||(b&&b.bpm)||120;
   const st=T.kc?aEnd+(p.wait!=null?p.wait:wdef())*bpm/240:aEnd+(p.in||0),en=b&&b.kind==="song"?bs+(p.out||0):Math.max(st+2,ring);
@@ -2454,7 +2543,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  if(sel[0]==="t"&&!sel.startsWith("trig:")){const T=svTransitions(P).find(x=>"t"+x.key===sel);if(!T){c.append(head("Transition","—"));return c}
   const bpmA=(T.a.kind==="song"&&T.a.bpm)||(T.b&&T.b.bpm)||120,secs=b=>Math.round(b*240/bpmA*10)/10;
   const badge=T.stop?"Pause":T.both?(T.kc?"Key change "+keyOf(T.ra)+" → "+keyOf(T.rb):"Same key · "+keyOf(T.rb)):T.ig?"Into "+T.rb.title:T.padKey?"Pad in "+T.padKey:"";
-  c.append(head("Transition",tTitle(T),badge,T.stop?"":T.kc?"amberp":"bluep"),transitionPicture(T));
+  c.append(head("Transition",tTitle(T),badge,T.stop?"":T.kc?"amberp":"bluep"),transitionPicture(T),listenBar(T));
   // the space between: Default (a key change with a pad gets room for it), a few common picks, and a beat at a time
   const gapRow=(cur,def,defText,min)=>{const set=v=>tEdit(T.key,t=>{t.gap=Math.max(min,Math.min(200,Math.round(v*4)/4))},true),hand=T.t.gap!=null;
    return field("Time between",h("div",{class:"optrow"},chips("Time between",chip(!hand,"Default"+(defText?" · "+defText:""),()=>tEdit(T.key,t=>{delete t.gap},true)),
