@@ -1024,7 +1024,7 @@ async function autoAdd(force){if(!force&&Date.now()-autoAt<600000)return;autoAt=
 // otherwise a button that shows the unpinned song folders in Finder, selected, to pin in one go.
 let OFF=null,offAt=0,offPoll=null,offUntil=0;
 async function offLoad(){offAt=Date.now();try{OFF=await api("/api/services/offline")}catch(e){OFF={err:e.message,services:{},songs:[]}}
- const open=Date.now()<offUntil||Object.values(OFF.services||{}).some(x=>x.need&&!x.unpinned);   // watching: just pinned, or Drive is still filling pinned songs in
+ const open=Date.now()<offUntil||Object.values(OFF.services||{}).some(x=>x.need&&!x.unpinned&&!x.unknown);   // watching: just pinned, or Drive is still filling pinned songs in
  if(open&&!offPoll)offPoll=setInterval(offLoad,10000);if(!open&&offPoll){clearInterval(offPoll);offPoll=null}
  if(view==="library")render()}
 function offMaybe(){if(Date.now()-offAt<120000||!SV.saved)return;offAt=Date.now();setTimeout(offLoad,0)}
@@ -1039,6 +1039,7 @@ function offTag(x){const o=OFF&&OFF.services&&OFF.services[x.folder],btn=o&&o.un
  if(x.built)return ["Built",SVC_TAG.built[1],btn];
  if(!o||!o.songs)return SVC_TAG.saved.concat([null]);
  if(o.unpinned)return ["Not offline","#F2A541",btn];
+ if(o.unknown)return ["Offline unknown","#9AA0A8",null];      // Google Drive's pins couldn't be read
  if(o.need)return ["Downloading…","#7FB4F0",null];
  return ["Downloaded","#7FD18B",null]}
 function offButton(x,o){return h("span",{class:"iconbtn",role:"button",tabindex:"0",style:"width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center",
