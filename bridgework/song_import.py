@@ -1442,6 +1442,11 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
             if lyric_clips.get(version):
                 body = _insert_arranger_clips(body, "\n".join(lyric_clips[version]))
             parts.append(body)
+        # Spanish on the same clip times, no notes (spanish_lyrics): SundayBridge shows it on phones
+        body = template_track(lyrics_template, "Spanish +LYRICS", clear=True)
+        if lyric_clips.get("Spanish"):
+            body = _insert_arranger_clips(body, "\n".join(lyric_clips["Spanish"]))
+        parts.append(body)
 
     xml = xml[:insert_at] + "\n\t\t\t".join(parts) + "\n\t\t\t" + xml[insert_at:]
     return ids.finish(_match_sends(xml, ids))

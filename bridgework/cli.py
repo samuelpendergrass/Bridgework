@@ -193,6 +193,12 @@ def _lyric_clips(song, placements, arrangement, out: Path, quiet: bool = False) 
             extra = [(arrangement, placements)] if arrangement and arrangement not in [n for n, _ in seqs] else []
             pro_out, _notes = pro_build.export_song(song, Path(song.folder).parent, seqs, f"{arr_name} 1 Line", extra)
             print_(f"lyrics: tapped timing, {len(st['1 Line'])} / {len(st['2 Line'])} cues; wrote {pro_out.name}")
+            # Spanish, 1 or 2 line like the services' English (Settings), on the English clips' times
+            from . import spanish_lyrics
+            ver = _lyrics_pref_for(Path(song.folder))
+            clips["Spanish"] = spanish_lyrics.song_clips(song, text, placements, ver, end)
+            if clips["Spanish"]:
+                print_(f"Spanish lyrics ({ver}): {len(clips['Spanish'])} clips")
         elif text:
             print_("lyrics: imported but not tapped yet (tap them in the song editor)")
         else:
@@ -222,12 +228,15 @@ def update_song_lyrics(folder: Path) -> Tuple[Optional[Path], str]:
     if not clips:
         return None, "no lyric timing yet"
     found = []
+    from . import spanish_lyrics
 
     def swap(m):
         track = m.group(0)
         name = re.search(r'<EffectiveName Value="([^"]*)"', track)
         version = next((v for v in ("1 Line", "2 Line")
                         if name and name.group(1) == f"Lyrics {v} +LYRICS"), None)
+        if version is None and name and name.group(1) == spanish_lyrics.NAME:
+            version = "Spanish"
         if version is None:
             return track
         found.append(version)
@@ -240,6 +249,19 @@ def update_song_lyrics(folder: Path) -> Tuple[Optional[Path], str]:
     if new != xml:
         als.write_als(target, new)          # in one step: never a half-written set
     return target, "updated " + " and ".join(found)
+
+
+def _lyrics_pref_for(folder: Path) -> str:
+    """1 Line or 2 Line: what the services use (Settings), from the Tracks folder the song is in."""
+    from . import layout as paths
+    for p in Path(folder).resolve().parents:
+        if p.name == "Library":
+            try:
+                v = paths.read_settings(p.parent).get("lyrics")
+            except (OSError, ValueError):
+                v = None
+            return v if v in ("1 Line", "2 Line") else "1 Line"
+    return "1 Line"
 
 
 def _colors_for(folder: Path) -> dict:
