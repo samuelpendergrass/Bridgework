@@ -40,6 +40,12 @@ SYSTEM_PROMPT = (
     "with a capital if the English does, and capitalize names such as Dios, Señor and Jesús."
 )
 
+BACK_PROMPT = (
+    "You are translating one line of a Spanish worship song into plain English, as literally as it reads naturally. "
+    "The line may be a fragment of a sentence; translate it as it is without completing it. Reply with ONLY the "
+    "English line: no notes, no quotation marks, no Spanish."
+)
+
 _CLIP = re.compile(r'<MidiClip Id="\d+" Time="[^"]*">')
 _SPANISH = re.compile(r"spanish|espa[nñ]ol|(^|[\s\-+])es($|[\s\-+])", re.I)
 
@@ -180,6 +186,17 @@ class MlxTranslator:
             if not has_foreign_script(out):
                 return out
         return ""                                         # still not Spanish: no clip, and it is reported
+
+    def back(self, text: str) -> str:
+        """One Spanish line in plain English, as literal as reads naturally. Only for checking that Spanish matches
+        our English slides (spanish_lyrics.match_published): never shown or built."""
+        self.load()
+        for attempt in range(2):
+            msgs = [{"role": "system", "content": BACK_PROMPT}, {"role": "user", "content": text}]
+            out = clean_output(self._generate(msgs, max(48, int(len(text.split()) * 4))))
+            if out and not has_foreign_script(out):
+                return out
+        return ""
 
     def _generate(self, msgs: List[dict], max_tokens: int) -> str:
         if self.worker is not None:

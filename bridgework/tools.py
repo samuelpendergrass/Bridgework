@@ -306,12 +306,17 @@ def translate_start(body: dict, make=tr.MlxTranslator) -> dict:
         try:
             model = make(glossary=str(body.get("glossary") or ""))
 
-            def one(text, context=()):
-                es = model(text, context)
-                JOB["spanish"][text] = tr.restore_case(text, es.strip()) if es.strip() else ""
-                return es
+            if body.get("direction") == "en":         # Spanish lines into English, to check a published version matches
+                for i, text in enumerate(lines):
+                    JOB["done"] = i
+                    JOB["spanish"][text] = model.back(text)
+            else:
+                def one(text, context=()):
+                    es = model(text, context)
+                    JOB["spanish"][text] = tr.restore_case(text, es.strip()) if es.strip() else ""
+                    return es
 
-            tr.translate_lines(lines, one, known, lambda i, n: JOB.update(done=i))
+                tr.translate_lines(lines, one, known, lambda i, n: JOB.update(done=i))
             JOB["done"] = len(lines)
         except Exception as e:                      # no model, no memory, no network for the download
             JOB["error"] = str(e)
