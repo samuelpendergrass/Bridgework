@@ -1020,12 +1020,17 @@ def rename_song(library: Path, rel: str, name: str) -> dict:
     return {rel: rel_id(lib, target)}
 
 
+DL_RESULT: dict = {}          # song id -> what was left after the app's last download of it: {left, bytes, error, at}
+
+
 def download(folders: list, library: Path) -> None:
     """Open and read every online-only file, which makes Google Drive download it.
-    Three at a time; the files already on this Mac are skipped."""
+    Three at a time; the files already on this Mac are skipped. What is still online afterwards, and any
+    error Drive gave, is kept (DL_RESULT) and logged, so the page can say it didn't finish."""
     for f in folders:
         with _dl_lock:
             DOWNLOADS[rel_id(library.resolve(), f)] = True
+    errors: dict = {}
 
     def fetch(p: Path):
         try:
@@ -1034,31 +1039,74 @@ def download(folders: list, library: Path) -> None:
             with open(p, "rb") as fh:
                 while fh.read(1 << 20):
                     pass
-        except OSError:
-            pass
+        except OSError as e:
+            errors.setdefault(p.parent, []).append(f"{p.name}: {e}")
+
+    def finish(f: Path, fid: str, files: list):
+        left = []
+        for p in files:
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            if is_online_only(st):
+                left.append((p, st))
+        errs = [e for d, es in errors.items() for e in es if f in d.parents or d == f]
+        if left or errs:
+            DL_RESULT[fid] = {"left": len(left), "bytes": sum(st.st_size for _, st in left),
+                              "error": errs[0] if errs else "", "at": time.time()}
+            log.warning("Download of %s left %d file(s) online only%s. Examples: %s", fid, len(left),
+                        f"; {len(errs)} error(s), first: {errs[0]}" if errs else "",
+                        "; ".join(f"{p.name} (flags {st.st_flags:#x}, size {st.st_size}, blocks {st.st_blocks})"
+                                  for p, st in left[:5]))
+        else:
+            DL_RESULT.pop(fid, None)
 
     def run():
         with ThreadPoolExecutor(3) as pool:
             for f in folders:
-                list(pool.map(fetch, song_files(f)))
-                with _dl_lock:
-                    DOWNLOADS.pop(rel_id(library.resolve(), f), None)
+                fid = rel_id(library.resolve(), f)
+                try:
+                    files = song_files(f)
+                    list(pool.map(fetch, files))
+                    finish(f, fid, files)
+                except Exception:
+                    log.exception("Download of %s failed", fid)
+                finally:
+                    with _dl_lock:
+                        DOWNLOADS.pop(fid, None)
     threading.Thread(target=run, daemon=True).start()
 
 
-def _song_offline(lib: Path, fid: str) -> Optional[dict]:
-    """How much of one Library song is still only in Google Drive, or None when it isn't here."""
+def _song_offline(lib: Path, fid: str, detail: bool = False) -> Optional[dict]:
+    """How much of one Library song is still only in Google Drive, or None when it isn't here.
+    With `detail`, also the first few files counted as online (for finding out why a song never turns green)."""
     f = lib / fid
     if not fid or not f.is_dir():
         return None
     try:
-        got = local_files(f, [f / r for r in song_facts(f)["files"]])
+        files = [f / r for r in song_facts(f)["files"]]
+        got = local_files(f, files)
     except OSError:
         return None
-    return {"online": got["online"], "online_bytes": got["online_bytes"]}
+    out = {"online": got["online"], "online_bytes": got["online_bytes"]}
+    if detail:
+        out["path"] = str(f)
+        out["counted"] = len(files)
+        out["examples"] = []
+        for p in files:
+            try:
+                st = p.stat()
+            except OSError as e:
+                out["examples"].append({"file": p.name, "stat_error": str(e)})
+                continue
+            if is_online_only(st) and len(out["examples"]) < 5:
+                out["examples"].append({"file": str(p.relative_to(f)), "flags": hex(getattr(st, "st_flags", 0)),
+                                        "size": st.st_size, "blocks": getattr(st, "st_blocks", None)})
+    return out
 
 
-def offline_state(root: Path, today: str = None) -> dict:
+def offline_state(root: Path, today: str = None, detail: bool = False) -> dict:
     """For each saved service dated today or later: how many of its songs are still only in Google Drive.
     {"services": {service folder: {songs, need, online_bytes, downloading, folders}}, "songs": [...]} where
     "songs" lists each song once (biggest need first) for the keep-downloaded switch."""
@@ -1076,12 +1124,15 @@ def offline_state(root: Path, today: str = None) -> dict:
                 continue
             ids.add(fid)
             if fid not in seen:
-                st = _song_offline(lib, fid)
+                st = _song_offline(lib, fid, detail)
                 seen[fid] = dict(st, folder=fid, title=sg.get("song_name") or sg.get("title") or fid) if st else None
             if seen[fid]:
                 mine.append(seen[fid])
         need = [x for x in mine if x["online"]]
-        services[svc["folder"]] = {"songs": len(mine), "need": len(need),
+        stuck = [DL_RESULT[x["folder"]] for x in need if x["folder"] in DL_RESULT and x["folder"] not in DOWNLOADS]
+        services[svc["folder"]] = {"stuck": {"files": sum(r["left"] for r in stuck), "error": next((r["error"] for r in stuck if r["error"]), "")}
+                                   if stuck else None,
+                                   "songs": len(mine), "need": len(need),
                                    "online_bytes": sum(x["online_bytes"] for x in need),
                                    "downloading": any(x["folder"] in DOWNLOADS for x in mine),
                                    "folders": [x["folder"] for x in need]}
@@ -2335,7 +2386,7 @@ def make_handler(state: dict):
                 if path == "/api/services":
                     return self._send(200, {"services": saved_services(root())})
                 if path == "/api/services/offline":
-                    return self._send(200, offline_state(root()))
+                    return self._send(200, offline_state(root(), detail=self._query().get("debug") == "1"))
             except (pc.NotSignedIn, ConnectionError) as e:
                 return self._send(400, {"error": str(e), "signed_out": isinstance(e, pc.NotSignedIn)})
             except (KeyError, LookupError, ValueError) as e:

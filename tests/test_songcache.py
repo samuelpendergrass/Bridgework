@@ -121,3 +121,22 @@ def test_offline_state_per_service_and_one_service_download(tmp_path, monkeypatc
     monkeypatch.setattr(app, "offline_state", lambda root, today=None: st)
     assert app.keep_upcoming(tmp_path, True, "T/two")["started"] == 1 and called == [["B"]]
     assert app.keep_upcoming(tmp_path, True, "T/nothing")["started"] == 0
+
+
+def test_download_that_leaves_files_online_is_recorded(tmp_path, monkeypatch):
+    from bridgework import app
+    lib = tmp_path / "Library"
+    song = lib / "W" / "Center"
+    song.mkdir(parents=True)
+    (song / "a.wav").write_bytes(b"x" * 10)
+    monkeypatch.setattr(app, "song_files", lambda f: [song / "a.wav"])
+    monkeypatch.setattr(app, "is_online_only", lambda st: True)            # Drive never fills it in
+    from types import SimpleNamespace         # run the download's thread at once (only app's own threading is swapped)
+    monkeypatch.setattr(app, "threading", SimpleNamespace(
+        Thread=lambda target, daemon=True, **kw: type("T", (), {"start": lambda self: target()})()))
+    app.DL_RESULT.clear()
+    app.download([song], lib)
+    assert app.DL_RESULT["W/Center"]["left"] == 1 and "W/Center" not in app.DOWNLOADS
+    monkeypatch.setattr(app, "is_online_only", lambda st: False)           # next time it all came down
+    app.download([song], lib)
+    assert "W/Center" not in app.DL_RESULT

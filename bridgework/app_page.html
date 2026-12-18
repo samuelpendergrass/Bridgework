@@ -1036,9 +1036,11 @@ function offTag(x){const o=OFF&&OFF.services&&OFF.services[x.folder];
  if(!o||!o.songs)return SVC_TAG.saved.concat([null]);
  if(o.downloading)return ["Downloading…","#7FB4F0",null];
  if(!o.need)return ["Downloaded","#7FD18B",null];
+ if(o.stuck)return ["Didn't finish","#F2A541",offButton(x,o)];
  return ["Saved",SVC_TAG.saved[1],offButton(x,o)]}
 function offButton(x,o){return h("span",{class:"iconbtn",role:"button",tabindex:"0",style:"width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center",
-  title:"Download "+o.need+" song"+(o.need>1?"s":"")+" ("+fmtBytes(o.online_bytes)+") from Google Drive for this service",
+  title:o.stuck?"The last download left "+o.stuck.files+" file"+(o.stuck.files>1?"s":"")+" online only"+(o.stuck.error?" ("+o.stuck.error+")":"")+". Click to try again. Details are in the log (Config/Logs).":
+   "Download "+o.need+" song"+(o.need>1?"s":"")+" ("+fmtBytes(o.online_bytes)+") from Google Drive for this service",
   "aria-label":"Download this service's songs",
   onclick:e=>{e.stopPropagation();offDownload(x.folder)},onkeydown:e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();offDownload(x.folder)}}},svg(ICON.download,14))}
 // Settings > Library
