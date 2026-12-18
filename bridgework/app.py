@@ -1078,6 +1078,35 @@ def download(folders: list, library: Path) -> None:
     threading.Thread(target=run, daemon=True).start()
 
 
+PIN_ATTR = b"com.apple.fileprovider.pinned#PX"      # what Finder's Offline access > Available offline sets (Google Drive)
+
+
+def has_pin(path: Path) -> bool:
+    """Whether a folder itself is pinned for offline use in Finder (macOS file provider, so Google Drive)."""
+    if sys.platform != "darwin":
+        return False
+    try:
+        import ctypes
+        libc = ctypes.CDLL(None, use_errno=True)
+        libc.getxattr.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_int]
+        libc.getxattr.restype = ctypes.c_ssize_t
+        return libc.getxattr(os.fsencode(str(path)), PIN_ATTR, None, 0, 0, 0) >= 0
+    except (OSError, AttributeError):
+        return False
+
+
+def is_pinned(folder: Path, lib: Path) -> bool:
+    """A song is pinned when its folder, or any folder above it up to the Library, is."""
+    lib = Path(lib)
+    p = Path(folder)
+    while True:
+        if has_pin(p):
+            return True
+        if p == lib or lib not in p.parents:
+            return False
+        p = p.parent
+
+
 def _song_offline(lib: Path, fid: str, detail: bool = False) -> Optional[dict]:
     """How much of one Library song is still only in Google Drive, or None when it isn't here.
     With `detail`, also the first few files counted as online (for finding out why a song never turns green)."""
@@ -1089,7 +1118,7 @@ def _song_offline(lib: Path, fid: str, detail: bool = False) -> Optional[dict]:
         got = local_files(f, files)
     except OSError:
         return None
-    out = {"online": got["online"], "online_bytes": got["online_bytes"]}
+    out = {"online": got["online"], "online_bytes": got["online_bytes"], "pinned": is_pinned(f, lib)}
     if detail:
         out["path"] = str(f)
         out["counted"] = len(files)
@@ -1107,9 +1136,10 @@ def _song_offline(lib: Path, fid: str, detail: bool = False) -> Optional[dict]:
 
 
 def offline_state(root: Path, today: str = None, detail: bool = False) -> dict:
-    """For each saved service dated today or later: how many of its songs are still only in Google Drive.
-    {"services": {service folder: {songs, need, online_bytes, downloading, folders}}, "songs": [...]} where
-    "songs" lists each song once (biggest need first) for the keep-downloaded switch."""
+    """For each saved service dated today or later: how many of its songs are still only in Google Drive
+    (`need`), and how many aren't pinned for offline use in Finder (`unpinned`). Drive drops files it hasn't
+    been asked to keep, so only a pinned song stays on this Mac.
+    {"services": {service folder: {songs, need, online_bytes, unpinned, unpinned_folders}}, "songs": [...]}."""
     today = today or time.strftime("%Y-%m-%d")
     lib = root / "Library"
     seen: dict = {}
@@ -1129,41 +1159,20 @@ def offline_state(root: Path, today: str = None, detail: bool = False) -> dict:
             if seen[fid]:
                 mine.append(seen[fid])
         need = [x for x in mine if x["online"]]
-        stuck = [DL_RESULT[x["folder"]] for x in need if x["folder"] in DL_RESULT and x["folder"] not in DOWNLOADS]
-        services[svc["folder"]] = {"stuck": {"files": sum(r["left"] for r in stuck), "error": next((r["error"] for r in stuck if r["error"]), "")}
-                                   if stuck else None,
-                                   "songs": len(mine), "need": len(need),
+        loose = [x for x in mine if not x["pinned"]]
+        services[svc["folder"]] = {"songs": len(mine), "need": len(need),
                                    "online_bytes": sum(x["online_bytes"] for x in need),
-                                   "downloading": any(x["folder"] in DOWNLOADS for x in mine),
-                                   "folders": [x["folder"] for x in need]}
+                                   "unpinned": len(loose), "unpinned_folders": [x["folder"] for x in loose]}
     songs = sorted((x for x in seen.values() if x), key=lambda x: -x["online_bytes"])
     return {"services": services, "songs": songs}
 
 
-def upcoming_songs(root: Path, today: str = None) -> list:
-    """The Library songs played by saved services dated today or later, once each, biggest need first:
-    [{folder, title, online, online_bytes}]."""
-    return offline_state(root, today)["songs"]
-
-
-def keep_upcoming(root: Path, start: bool, service: str = None) -> dict:
-    """What's still only online for the songs in upcoming services; with `start`, download it now.
-    `service` limits it to one saved service's songs (a service folder, as offline_state keys it)."""
-    state = offline_state(root)
-    songs = state["songs"]
-    if service is not None:
-        want = set((state["services"].get(service) or {}).get("folders") or [])
-        songs = [x for x in songs if x["folder"] in want]
-    need = [x for x in songs if x["online"]]
-    started = 0
-    if start and need:
-        lib_dir = root / "Library"
-        todo = [lib_dir / x["folder"] for x in need if x["folder"] not in DOWNLOADS]
-        if todo:
-            download(todo, lib_dir)
-        started = len(todo)
-    return {"songs": len(songs), "need": len(need), "online_bytes": sum(x["online_bytes"] for x in need),
-            "started": started, "titles": [x["title"] for x in need][:8]}
+def pin_paths(root: Path, service: str) -> list:
+    """The Library song folders of one saved service that aren't pinned for offline use yet."""
+    st = offline_state(root)["services"].get(service)
+    if st is None:
+        raise ValueError("That service isn't coming up, or isn't saved")
+    return [root / "Library" / f for f in st["unpinned_folders"]]
 
 
 def open_on_mac(*args: str) -> bool:
@@ -2590,8 +2599,13 @@ def make_handler(state: dict):
                             target.mkdir(parents=True, exist_ok=True)
                         args = [str(target)]
                     return self._send(200, {"message": "" if open_on_mac(*args) else str(target)})
-                if path == "/api/services/keep":
-                    return self._send(200, keep_upcoming(root(), bool(body.get("start")), body.get("service")))
+                if path == "/api/services/pin":
+                    # shows a service's unpinned songs in Finder, selected, to pin with one right-click
+                    todo = pin_paths(root(), str(body.get("service") or ""))
+                    if not todo:
+                        return self._send(200, {"shown": 0})
+                    ok = open_on_mac("-R", *[str(x) for x in todo[:30]])
+                    return self._send(200, {"shown": len(todo), "mac": ok, "paths": [] if ok else [str(x) for x in todo]})
                 if path == "/api/library/download":
                     names = body.get("folders") or []
                     folders = [song_folder(n) for n in names]

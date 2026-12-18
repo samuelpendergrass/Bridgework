@@ -76,51 +76,44 @@ def test_schema_follows_the_song_fields():
     assert {f.name for f in dataclasses.fields(si.Song)}      # the fields it is built from exist
 
 
-def test_upcoming_songs_only_from_today_and_once(tmp_path, monkeypatch):
+def test_offline_state_per_service_and_pins(tmp_path, monkeypatch):
     from bridgework import app
-    (tmp_path / "Library" / "Weekends" / "Center").mkdir(parents=True)
-    (tmp_path / "Library" / "Weekends" / "Old").mkdir(parents=True)
-    songs = lambda *names: [{"folder": f"Weekends/{n}", "song_name": n} for n in names]
-    monkeypatch.setattr(app, "saved_services", lambda root: [
-        {"folder": "T/a", "date": "2026-12-20", "song_list": songs("Center", "Missing")},
-        {"folder": "T/b", "date": "2026-12-27", "song_list": songs("Center")},   # same song again: once overall
-        {"folder": "T/c", "date": "2026-11-01", "song_list": songs("Old")}])     # already happened
-    monkeypatch.setattr(app, "song_facts", lambda f: {"files": ["a.wav"]})
-    monkeypatch.setattr(app, "local_files", lambda f, files=None: {"online": 3, "online_bytes": 3000})
-    got = app.upcoming_songs(tmp_path, today="2026-12-17")
-    assert [x["title"] for x in got] == ["Center"] and got[0]["online"] == 3
-    called = []
-    monkeypatch.setattr(app, "download", lambda folders, lib: called.append([f.name for f in folders]))
-    out = app.keep_upcoming(tmp_path, start=False)
-    assert out["need"] == 1 and out["online_bytes"] == 3000 and not called
-    out = app.keep_upcoming(tmp_path, start=True)
-    assert out["started"] == 1 and called == [["Center"]]
-
-
-def test_offline_state_per_service_and_one_service_download(tmp_path, monkeypatch):
-    from bridgework import app
-    for n in ("A", "B"):
+    for n in ("A", "B", "C"):
         (tmp_path / "Library" / "W" / n).mkdir(parents=True)
     songs = lambda *names: [{"folder": f"W/{n}", "song_name": n} for n in names]
     monkeypatch.setattr(app, "saved_services", lambda root: [
-        {"folder": "T/one", "date": "2026-12-20", "song_list": songs("A", "B")},
-        {"folder": "T/two", "date": "2026-12-27", "song_list": songs("B")},
+        {"folder": "T/one", "date": "2026-12-20", "song_list": songs("A", "B", "Missing")},
+        {"folder": "T/two", "date": "2026-12-27", "song_list": songs("B", "B", "C")},    # a song twice counts once
         {"folder": "T/past", "date": "2026-01-01", "song_list": songs("A")}])
     monkeypatch.setattr(app, "song_facts", lambda f: {"files": ["a.wav"]})
-    here = {"A": {"online": 0, "online_bytes": 0}, "B": {"online": 2, "online_bytes": 500}}
+    here = {"A": {"online": 0, "online_bytes": 0}, "B": {"online": 2, "online_bytes": 500}, "C": {"online": 0, "online_bytes": 0}}
     monkeypatch.setattr(app, "local_files", lambda f, files=None: here[f.name])
+    pinned = {"A"}
+    monkeypatch.setattr(app, "is_pinned", lambda f, lib: f.name in pinned)
     st = app.offline_state(tmp_path, today="2026-12-17")
-    assert set(st["services"]) == {"T/one", "T/two"}                # past services aren't looked at
-    assert st["services"]["T/one"]["need"] == 1 and st["services"]["T/one"]["songs"] == 2
-    assert st["services"]["T/one"]["folders"] == ["W/B"]
-    here["B"] = {"online": 0, "online_bytes": 0}
-    assert app.offline_state(tmp_path, today="2026-12-17")["services"]["T/two"]["need"] == 0
-    here["B"] = {"online": 2, "online_bytes": 500}
-    called = []
-    monkeypatch.setattr(app, "download", lambda folders, lib: called.append([f.name for f in folders]))
-    monkeypatch.setattr(app, "offline_state", lambda root, today=None: st)
-    assert app.keep_upcoming(tmp_path, True, "T/two")["started"] == 1 and called == [["B"]]
-    assert app.keep_upcoming(tmp_path, True, "T/nothing")["started"] == 0
+    assert set(st["services"]) == {"T/one", "T/two"}                 # past services aren't looked at
+    one, two = st["services"]["T/one"], st["services"]["T/two"]
+    assert one["songs"] == 2 and one["need"] == 1 and one["unpinned"] == 1 and one["unpinned_folders"] == ["W/B"]
+    assert two["songs"] == 2 and two["unpinned"] == 2
+    assert [p.name for p in app.pin_paths(tmp_path, "T/two")] == ["B", "C"]
+    pinned.update({"B", "C"})
+    assert app.offline_state(tmp_path, today="2026-12-17")["services"]["T/two"]["unpinned"] == 0
+    with pytest.raises(ValueError):
+        app.pin_paths(tmp_path, "T/nothing")
+
+
+def test_pinned_when_the_folder_or_one_above_is(tmp_path, monkeypatch):
+    from bridgework import app
+    lib = tmp_path / "Library"
+    song = lib / "Victorville" / "Center"
+    song.mkdir(parents=True)
+    seen = set()
+    monkeypatch.setattr(app, "has_pin", lambda p: p in seen)
+    assert app.is_pinned(song, lib) is False
+    seen.add(lib / "Victorville")                                      # the whole folder was pinned
+    assert app.is_pinned(song, lib) is True
+    seen.clear(); seen.add(tmp_path)                                    # above the Library doesn't count
+    assert app.is_pinned(song, lib) is False
 
 
 def test_download_that_leaves_files_online_is_recorded(tmp_path, monkeypatch):
