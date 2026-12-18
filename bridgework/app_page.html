@@ -308,6 +308,15 @@ button.cell:hover{filter:brightness(1.15)}
 .svtl-miss:hover{background:#3A2F18;border-color:#8A6A24;text-decoration:underline}
 .bcard{position:relative;overflow:visible;border-width:1px}
 .bcard.green{border-color:var(--green)}.bcard.amber{border-color:var(--amber)}.bcard.red{border-color:var(--red)}
+.bufhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12px;white-space:nowrap}
+.bufbig{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.bufrows{display:grid;grid-template-columns:auto minmax(40px,1fr) auto;gap:5px 8px;align-items:center;font-size:12px}
+.bufname{color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90px}
+.bufbar{position:relative;height:6px;border-radius:3px;background:var(--raise)}
+.bufbar .fill{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--faint)}
+.bufbar .fill.green{background:var(--green)}.bufbar .fill.red{background:var(--red)}
+.bufbar .tick{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--dim)}
+.bufval{text-align:right}
 .bcard .bpill{position:absolute;top:-9px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;
  font-size:11px;font-weight:600;line-height:16px;padding:0 8px;border-radius:999px;border:1px solid currentColor;background:var(--panel);white-space:nowrap}
 .cell.stems{background:#2A313C;background-image:repeating-linear-gradient(90deg,#3A4352 0 2px,#2A313C 2px 5px);color:var(--soft)}
@@ -1218,12 +1227,12 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
    const buf=h("div",{class:"card bcard"+(worst?" "+worst:""),style:"flex:1 1 0;min-width:150px",
      title:(mode==="broadcast"?"How long after this service's bumper each Decode service on the same day plays its own":"How long after the Broadcast service's bumper on the same day this one plays")+
       " (the Ableton bumper times; a service not saved in Bridgework uses its time in Planning Center). A Saturday and Sunday plan matches a Sunday-only one. Red under the minimum buffer, "+mmss(min)+"."},
-    h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:"Buffer time"}),
+    h("div",{class:"cardbody"},lines.length>1?bufferBars(lines,min):[h("div",{class:"dim",style:"font-size:12px",text:"Buffer time"}),
      !d?h("div",{class:"big mono",style:"font-size:34px;font-weight:600;line-height:1.1",text:"…"}):
      !lines.length?h("div",{class:"dim",style:"font-size:13px;margin-top:8px",text:b?"No "+(mode==="broadcast"?"Decode":"Broadcast")+" service on "+(x.dates||"this date"):"No bumper to compare"}):
      h("div",{},...lines.map(l=>h("div",{class:"mono "+l.cls,style:"font-size:"+(lines.length>1?16:34)+"px;font-weight:600;line-height:1.2",
       title:l.tip||(l.pco?l.name+" has no Ableton time (not saved in Bridgework, or a song isn't in the Library), so this uses its bumper time in Planning Center":null),
-      text:(lines.length>1?l.name+(l.pco?" (PCO)":"")+": ":"")+(l.wait?"…":l.buf==null?"–:––":smmss(l.buf))})),lines.length===1?h("div",{class:"dim",style:"font-size:12px",text:lines[0].name+(lines[0].pco?" · Planning Center time":"")}):"")));
+      text:(lines.length>1?l.name+(l.pco?" (PCO)":"")+": ":"")+(l.wait?"…":l.buf==null?"–:––":smmss(l.buf))})),lines.length===1?h("div",{class:"dim",style:"font-size:12px",text:lines[0].name+(lines[0].pco?" · Planning Center time":"")}):"")]));
    return h("div",{style:"display:contents"},bcard,buf)})(),
    stat("Last saved",x.saved_at?when(x.saved_at):"Not edited yet","",x.saved_at&&x.saved_by?"by "+x.saved_by:"","font-size:15px;font-weight:500;margin-top:3px"),stat("Live set",x.built?"Built "+when(x.built):"Not built yet",x.built?"green":"amber")),
   svcTimeline(x),
@@ -1809,6 +1818,19 @@ function bufferLines(x,b,mode){const min=Object.assign({},BDEF,SET&&SET.bumper).
     "Buffer = the Decode service's time minus the Broadcast one's = "+mmss(at)+" − "+mmss(bt)+" = "+smmss(at-bt)+" (red under "+mmss(min)+")."+
     (y.pco?"\n"+theirs+" isn't saved in Bridgework, so this uses its Planning Center plan for the same day.":"")}
   return {name:y.service_type||"Service",pco:!!usePc,buf,tip,cls:buf==null?"":buf<min?"red":"green",wait:ob===undefined,min}})}
+// several services to compare (a Decode service at each campus): the tightest buffer big, then a bar per
+// service on one scale with a tick at the minimum. Names drop the words every service type shares.
+function shortNames(names){const W=names.map(n=>String(n).split(/\s+/)),shared=W[0].filter(w=>W.every(ws=>ws.includes(w)));
+ return W.map((ws,i)=>{const t=ws.filter(w=>!shared.includes(w)).join(" ");return t||names[i]})}
+function bufferBars(lines,min){const short=shortNames(lines.map(l=>l.name));
+ const rows=lines.map((l,i)=>Object.assign({},l,{short:short[i]})).sort((a,b)=>(a.buf==null)-(b.buf==null)||(a.buf??0)-(b.buf??0));
+ const tight=rows.find(r=>r.buf!=null),top=Math.max(min*2,...rows.map(r=>r.buf||0))*1.05,pct=v=>Math.max(0,Math.min(100,v/top*100))+"%";
+ return [h("div",{class:"bufhead"},h("span",{class:"dim",text:"Buffer time"}),h("span",{class:"dim",style:"font-size:11px",title:"The minimum buffer (Settings > Service defaults): the tick on each bar",text:"min "+mmss(min)})),
+  h("div",{class:"bufbig"},h("span",{class:"mono "+(tight?tight.cls:""),style:"font-size:34px;font-weight:600;line-height:1.1",text:tight?smmss(tight.buf):rows.some(r=>r.wait)?"…":"–:––"}),
+   tight?h("span",{style:"font-size:13px;color:var(--soft)",title:"The tightest buffer",text:tight.short}):""),
+  h("div",{class:"bufrows"},...rows.flatMap(r=>[h("span",{class:"bufname",text:r.short,title:r.name}),
+   h("div",{class:"bufbar",title:r.tip||null},r.buf!=null?h("div",{class:"fill "+r.cls,style:"width:"+pct(r.buf)}):"",h("div",{class:"tick",style:"left:"+pct(min)})),
+   h("span",{class:"mono bufval "+r.cls,title:r.tip||(r.pco?r.name+" has no Ableton time, so this uses its bumper time in Planning Center":null),text:r.wait?"…":r.buf==null?"–:––":smmss(r.buf)})]))]}
 function svClose(){SV.pickerOpen=SV.readyOpen=SV.exportOpen=SV.reviewOpen=false}
 document.addEventListener("click",e=>{if(view!=="services")return;if(e.target.closest(".svpop,.svpopbtn"))return;
  if(SV.pickerOpen||SV.readyOpen||SV.exportOpen){svClose();render()}});
