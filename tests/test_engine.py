@@ -2324,3 +2324,19 @@ def test_one_walk_reuses_the_library_walk(tmp_path, monkeypatch):
     assert len(walks) == 1 and x["songs"] == 4 and x["song_list"][0]["in_library"]
     app.saved_services(root)
     assert len(walks) == 5                      # the block's cache is gone afterwards: one per song again
+
+
+def test_stems_counted_in_folders_and_live_projects(tmp_path):
+    """Stems in a folder inside MultiTracks count, and a song made of Live projects (no MultiTracks
+    folder) counts the audio its projects play, so neither shows "No stems"."""
+    from bridgework import app
+    dl = tmp_path / "Download"
+    (dl / "MultiTracks" / "Stems").mkdir(parents=True)
+    files = [dl / "MultiTrack.als", dl / "MultiTracks" / "Click.wav", dl / "MultiTracks" / "Stems" / "Bass.wav"]
+    for f in files:
+        f.write_bytes(b"x")
+    assert app.local_files(dl, files)["stems"] == 2
+    lp = tmp_path / "Projects"
+    (lp / "Song Project").mkdir(parents=True)
+    files = [lp / "Song Project" / "Song.als", lp / "Song Project" / "Samples" / "Keys.wav"]
+    assert app.local_files(lp, files)["stems"] == 1
