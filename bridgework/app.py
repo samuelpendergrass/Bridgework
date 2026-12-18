@@ -1219,8 +1219,14 @@ def saved_services(root: Path) -> list:
             sets = sorted(d.glob("*.als"), key=lambda f: f.stat().st_mtime)
             items = apply_types(drop_left_out(attach_items(refresh.from_snapshot(state.get("plan_items")) or [], state), state), state)
             songs = []
+            typed = state.get("item_types") or {}
             for i in items:
                 if not i.is_song:
+                    # an item the service calls a song (Item type > Song) but hasn't linked to a Library song yet:
+                    # it counts as a song, not ready until it's linked
+                    if typed.get(str(i.id)) == "song":
+                        songs.append({"title": i.title, "song_name": i.title, "pick": False, "folder": "",
+                                      "arrangement": "", "key": "", "in_library": False, "unlinked": True})
                     continue
                 ov = (state.get("songs") or {}).get(i.id) or {}
                 f, hits = resolve_song(root / "Library", i, state)

@@ -1134,6 +1134,17 @@ function svcTimeline(x){const key=x.folder+"|"+(x.saved_at||"")+"|"+(x.built||""
   if(r.countdown){const modes=countdownModes(items,d.state&&d.state.production,fn=>svtlEdit(x,d,S=>openingEdit(S,fn)));
    body.append(svtlRow(r,modes));return}
   body.append(svtlRow(r))});
+ // an item Planning Center doesn't tag as a song: link a Library song to it (service.json attached, as the Service
+ // editor's Attach song does). Offered in one click only when exactly one Library song has the item's exact title;
+ // otherwise "Link a song…" opens the item in the Service editor to pick one
+ function linkChip(r){if(r.countdown||!(r.type==="song"||r.type==="other"))return "";
+  const t=String(r.title||"").trim().toLowerCase(),seen=new Set(),hits=((L&&L.songs)||[]).filter(s=>s.title.trim().toLowerCase()===t&&!seen.has(s.folder)&&seen.add(s.folder));
+  const link=f=>svtlEdit(x,d,S=>{S.attached=Object.assign({},S.attached,{[r.id]:f});delete (S.item_pads||{})[r.id]}).then(()=>loadSaved());
+  if(hits.length===1)return h("button",{class:"svtl-miss",title:"Planning Center doesn't tag this item as a song. Link “"+hits[0].title+"”"+(hits[0].version?" ("+hits[0].version+")":"")+" from the Library to it for this service; it then plays and counts as a song.",
+   onclick:e=>{e.stopPropagation();link(hits[0].folder)},ondblclick:e=>e.stopPropagation(),text:"Link “"+hits[0].title+"”"});
+  if(r.type!=="song")return "";
+  return h("button",{class:"svtl-miss",title:"This item is a Song in this service but has no Library song yet. Opens it in the Service editor to pick one.",
+   onclick:e=>{e.stopPropagation();goFix(x,r,"service")},ondblclick:e=>e.stopPropagation(),text:"Link a song…"})}
  function svtlRow(r,extra){const checks=r.checks||[],judged=r.song||r.countdown;
   const pcNow="pc_now" in r?r.pc_now:r.length,chg="pc_now" in r&&r.pc_now!==(r.length||0);
   const pcCell=h("span",{class:"svtl-len mono",title:chg?"Changed in Planning Center: "+(r.length?fmtLen(r.length):"no length")+" → "+(pcNow?fmtLen(pcNow):"no length")+". The service still uses the old one until you apply the change.":null},
@@ -1150,7 +1161,7 @@ function svcTimeline(x){const key=x.folder+"|"+(x.saved_at||"")+"|"+(x.built||""
    pcCell,abCell,
    h("div",{class:"svtl-main"},h("div",{class:"svtl-title",text:r.title}),sub?h("div",{class:"svtl-sub",text:sub}):""),
    extra?h("div",{class:"svtl-modes"},extra):"",
-   h("div",{class:"svtl-state"},!judged?"":checks.length?[...new Set(checks.map(c=>c.what))].map(w=>{const cs=checks.filter(c=>c.what===w),fix=cs[0].fix||"service";
+   h("div",{class:"svtl-state"},!judged?linkChip(r):checks.length?[...new Set(checks.map(c=>c.what))].map(w=>{const cs=checks.filter(c=>c.what===w),fix=cs[0].fix||"service";
     return h("button",{class:"svtl-miss",title:cs.map(c=>c.note).join("\n")+"\n\nClick to fix it: "+fixWhere(fix),onclick:e=>{e.stopPropagation();goFix(x,r,fix)},ondblclick:e=>e.stopPropagation(),text:w+(cs.length>1?" ×"+cs.length:"")})}):h("span",{class:"svtl-ok",title:r.song?"In the library, on this Mac, with lyrics, timing, a reference and a mix":"Every video track has its file"},svg('<path d="M5 12l5 5L20 7"/>',14),"Ready"))))}
  if(d.left_out&&d.left_out.length)body.append(h("div",{class:"dim",style:"font-size:12px;padding-top:8px",text:"Left out of this service: "+d.left_out.map(x=>x.title).join(", ")}));
  return card}
@@ -1182,7 +1193,7 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
      h("button",{class:"popitem danger",title:"Moves the service folder to Services/_Deleted; nothing is erased.",
       onclick:async()=>{svcMore=false;render();if(!confirm("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more."))return;
      try{await api("/api/service/delete",{folder:x.folder});libSvc=null;toast("Deleted “"+x.dates+"”. Its folder is in Services/_Deleted.");await loadSaved();render()}catch(e){toast(e.message,true)}}},h("strong",{text:"Delete service…"}),h("span",{class:"dim",text:"Moves its folder to Services/_Deleted"}))):"")),
-  h("div",{style:"display:flex;gap:12px;flex-wrap:wrap"},stat("Songs",String(x.songs)),(()=>{const d=SVT.data&&SVT.data.folder===x.folder?SVT.data:null;
+  h("div",{style:"display:flex;gap:12px;flex-wrap:wrap"},stat("Songs",String(x.songs),"",(n=>n?n+" not linked to a Library song yet":"")(x.song_list.filter(s=>s.unlinked).length)),(()=>{const d=SVT.data&&SVT.data.folder===x.folder?SVT.data:null;
    // Planning Center's length of the service: every item from where the countdown reads zero (the countdown and
    // anything before it don't count), at Planning Center's current lengths when it's been read
    // Planning Center's own rule when it says which items are in the service: only "during" items (not pre- or
