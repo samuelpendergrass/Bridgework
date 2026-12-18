@@ -400,7 +400,37 @@ def lyrics_for(layout: Layout, want: str):
     return out
 
 
-def spanish_for(layout: Layout, want: str, per_song, ends: Dict[int, float]) -> List[str]:
+def lyric_gaps(ps: PlacedSong, off_keys) -> List[Tuple[float, float]]:
+    """Where a song shows no lyrics in this service: the sections switched off (keys like "Chorus#2"),
+    in beats from the song's start."""
+    from . import production as prod
+    off = set(off_keys or [])
+    if not off:
+        return []
+    keys = prod.section_keys([p.name for p in ps.placements])
+    return [(p.dst_start, p.dst_end) for key, p in zip(keys, ps.placements) if key in off]
+
+
+def _in_gap(t: float, gaps) -> bool:
+    # a slide fired up to a beat early belongs to the section it leads into
+    return any(a <= t + 1.0 < b for a, b in gaps)
+
+
+def drop_lyrics(placed, gaps):
+    """The cues less those in sections switched off; each such section starts with the song's blank slide
+    (when it has one), so the last words don't stay up through it."""
+    if not gaps:
+        return placed
+    blank = next((pc.cue for pc in placed if not (pc.cue.text or "").strip()), None)
+    out = [pc for pc in placed if not _in_gap(pc.time, gaps)]
+    if blank is not None:
+        have = {round(pc.time, 3) for pc in out}
+        out += [song_lyrics.PlacedCue(max(a, 0.25), blank) for a, _b in gaps if round(max(a, 0.25), 3) not in have]
+    out.sort(key=lambda pc: pc.time)
+    return out
+
+
+def spanish_for(layout: Layout, want: str, per_song, ends: Dict[int, float], off=None) -> List[str]:
     """The service's Spanish clips: for each song whose lyrics come from tapped timing, its Spanish beside
     each English cue (`per_song` from lyrics_for, `ends` where each song's last English clip ends)."""
     from . import lyric_text
@@ -416,6 +446,8 @@ def spanish_for(layout: Layout, want: str, per_song, ends: Dict[int, float]) -> 
         if not st or len(st) != len(placed):
             continue
         es = spanish_lyrics.texts_for_steps(ps.song, text, st, want)
+        gaps = lyric_gaps(ps, off.get(str(ps.item.id))) if off else []
+        es = ["" if _in_gap(pc.time, gaps) else e for pc, e in zip(placed, es)]
         out += spanish_lyrics.clips([pc.time for pc in placed], es, ends[k], ps.start, len(out),
                                     lyric_text.rules_for(ps.song), want == "2 Line")
     return out
@@ -567,10 +599,14 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         # one lyrics track for the service; each song's cues number from 1 in its own presentation
         track = template_track(lyrics, f"Lyrics {lyrics_version} +LYRICS")
         clips, per_song, ends = [], lyrics_for(layout, lyrics_version), {}
+        off = getattr(production, "lyrics_off", None) or {}
         for k, (ps, got) in enumerate(zip(layout.songs, per_song)):
             if not got:
                 continue
             v, placed = got
+            placed = drop_lyrics(placed, lyric_gaps(ps, off.get(str(ps.item.id))))
+            if not placed:
+                continue
             nxt = next((layout.songs[j].start + per_song[j][1][0].time
                         for j in range(k + 1, len(layout.songs)) if per_song[j]), None)
             end = ps.audio_end if nxt is None else min(nxt, max(ps.audio_end, ps.start + placed[-1].time + BAR))
@@ -580,7 +616,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
 
         # Spanish on the English clips' times, no notes (spanish_lyrics): SundayBridge shows it on phones
         track = template_track(lyrics, spanish_lyrics.NAME)
-        clips = spanish_for(layout, lyrics_version, per_song, ends)
+        clips = spanish_for(layout, lyrics_version, per_song, ends, off)
         parts.append(si._insert_arranger_clips(track, "\n".join(clips)) if clips else track)
 
     # one Reference track for the service, under the lyrics (like Click and Guide): each song's reference

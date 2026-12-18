@@ -186,3 +186,22 @@ def test_listen_gets_each_slide_on_its_beat(monkeypatch):
     got = [(round(pc.time, 2), pc.cue.text) for pc in placed]
     assert [t for _, t in got if t] == ["a", "b", "c", "d", "e", "f"]
     assert got == sorted(got, key=lambda x: x[0])
+
+
+def test_a_section_switched_off_shows_no_lyrics(monkeypatch):
+    from types import SimpleNamespace as NS
+    from bridgework import service, song_lyrics
+    song, text = _song(), _text()
+    monkeypatch.setattr(lt, "load", lambda s: text)
+    monkeypatch.setattr(song_lyrics, "load", lambda s: [])
+    ps = service.PlacedSong(NS(title="S", id="7"), song, si.straight_through(song), 0.0, 0)
+    placed = service.song_cues(ps, "1 Line")[1]
+    gaps = service.lyric_gaps(ps, ["Chorus#1"])
+    assert gaps == [(40, 56)]
+    got = service.drop_lyrics(placed, gaps)
+    words = [pc.cue.text for pc in got]
+    assert "e" not in words and "f" not in words and "a" in words
+    # the chorus starts on a blank, so "d" doesn't stay up through it
+    at40 = [pc for pc in got if pc.time >= 39]
+    assert at40 and not at40[0].cue.text.strip()
+    assert service.drop_lyrics(placed, []) is placed
