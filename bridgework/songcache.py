@@ -18,6 +18,7 @@ not kept: callers work it out from the file list each time.
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import dataclasses
 import hashlib
@@ -56,11 +57,36 @@ def _schema() -> str:
     return hashlib.sha1("|".join(parts).encode()).hexdigest()[:12]
 
 
-def fingerprint(folder: Path) -> Optional[str]:
+_one = threading.local()
+
+
+@contextlib.contextmanager
+def one_look():
+    """Within this block (one request), each song folder's fingerprint is worked out once. Opening a service
+    asks for it several times a song (its facts, its set read for the checks and again for the preview), and
+    each time lists every file in the song's folder on the Drive."""
+    outer = getattr(_one, "fps", None)
+    if outer is None:
+        _one.fps = {}
     try:
-        return libcache.fingerprint(Path(folder))
+        yield
+    finally:
+        if outer is None:
+            _one.fps = None
+
+
+def fingerprint(folder: Path) -> Optional[str]:
+    memo = getattr(_one, "fps", None)
+    key = str(folder)
+    if memo is not None and key in memo:
+        return memo[key]
+    try:
+        fp = libcache.fingerprint(Path(folder))
     except OSError:
-        return None
+        fp = None
+    if memo is not None:
+        memo[key] = fp
+    return fp
 
 
 # --- the parsed song ---------------------------------------------------------------
