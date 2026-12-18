@@ -90,6 +90,7 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 | `scan.py` | **What a Library folder is, in one place:** download / own set / Live projects (shown as "Ableton song") / made ("Bridgework song") / not a song; the sets that belong to a song (one song per recording); Ignore; the Origin label; what the song panel lists |
 | `library.py` | Library folders, ids, borrowing, copies |
 | `libcache.py` | The Library's cache on this Mac (`~/Library/Application Support/Bridgework/library-cache.json`): each song's entry kept with a fingerprint of its folder (paths, sizes, modified times; nothing read, so nothing downloaded from Drive), plus set tempos by size and time. Download state, editing and imports are always fresh (`app.cached_entry`) |
+| `drive_pins.py` | Which folders Finder keeps offline (Offline access > Available offline), read from Google Drive's own database, read only; None when it can't be read. The `com.apple.fileprovider.pinned` attribute isn't the pin |
 | `art.py` | A song's album artwork for the Library list: the image in its folder (found by name and size only), shown through `/api/library/art` as a small copy made with `sips` and kept in `~/Library/Application Support/Bridgework/Artwork/` |
 | `planning_center.py` | Planning Center client (GET only) |
 | `updater.py`, `applog.py`, `shared.py`, `als.py` | Self-update, logs, JSON versioning, `.als` helpers |

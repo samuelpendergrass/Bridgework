@@ -89,7 +89,9 @@ def test_offline_state_per_service_and_pins(tmp_path, monkeypatch):
     here = {"A": {"online": 0, "online_bytes": 0}, "B": {"online": 2, "online_bytes": 500}, "C": {"online": 0, "online_bytes": 0}}
     monkeypatch.setattr(app, "local_files", lambda f, files=None: here[f.name])
     pinned = {"A"}
-    monkeypatch.setattr(app, "is_pinned", lambda f, lib: f.name in pinned)
+    unknown = set()
+    monkeypatch.setattr(app.drive_pins, "pinned_ids", lambda: set())
+    monkeypatch.setattr(app.drive_pins, "is_pinned", lambda f, pins: None if f.name in unknown else f.name in pinned)
     st = app.offline_state(tmp_path, today="2026-12-17")
     assert set(st["services"]) == {"T/one", "T/two"}                 # past services aren't looked at
     one, two = st["services"]["T/one"], st["services"]["T/two"]
@@ -98,22 +100,13 @@ def test_offline_state_per_service_and_pins(tmp_path, monkeypatch):
     assert [p.name for p in app.pin_paths(tmp_path, "T/two")] == ["B", "C"]
     pinned.update({"B", "C"})
     assert app.offline_state(tmp_path, today="2026-12-17")["services"]["T/two"]["unpinned"] == 0
+    unknown.update({"B", "C"})                                       # not known is never "not pinned"
+    two = app.offline_state(tmp_path, today="2026-12-17")["services"]["T/two"]
+    assert two["unknown"] == 2 and two["unpinned"] == 0
+    with pytest.raises(ValueError):
+        app.pin_paths(tmp_path, "T/two")
     with pytest.raises(ValueError):
         app.pin_paths(tmp_path, "T/nothing")
-
-
-def test_pinned_when_the_folder_or_one_above_is(tmp_path, monkeypatch):
-    from bridgework import app
-    lib = tmp_path / "Library"
-    song = lib / "Victorville" / "Center"
-    song.mkdir(parents=True)
-    seen = set()
-    monkeypatch.setattr(app, "has_pin", lambda p: p in seen)
-    assert app.is_pinned(song, lib) is False
-    seen.add(lib / "Victorville")                                      # the whole folder was pinned
-    assert app.is_pinned(song, lib) is True
-    seen.clear(); seen.add(tmp_path)                                    # above the Library doesn't count
-    assert app.is_pinned(song, lib) is False
 
 
 def test_download_that_leaves_files_online_is_recorded(tmp_path, monkeypatch):
