@@ -472,6 +472,7 @@ details summary{cursor:pointer}
 .olegend>span{display:flex;align-items:center;gap:6px}.olegend .omark{position:static;margin:0;width:14px;height:14px;border-width:3px;cursor:default}
 .ofoot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
 .ofoot .label{margin-left:8px}.ofoot .label:first-child{margin-left:0}.ofoot .chip{padding:4px 9px;font-size:12px}
+.esvc{display:grid;gap:2px;margin-top:6px}.esvcrow{display:grid;grid-template-columns:minmax(140px,1.2fr) 2fr auto;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}.esvcrow .t{font-weight:600}
 .lochip{display:inline-flex;align-items:center;gap:2px;padding:2px 2px 2px 9px;border:1px dashed var(--line2);border-radius:7px;font-size:12px;color:var(--dim)}
 .sectbl{border-collapse:collapse;min-width:420px}
 .sectbl th,.sectbl td{padding:6px 12px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}
@@ -1786,7 +1787,7 @@ function loadEditor(folder,tab,arr,force){if(folder===ed.folder&&!tab&&!force)re
    if(!confirm((s?s.title:"This song")+" has unsaved changes. Leave without saving?"))return false}
    if(!tab)tab=w.bwTab();w.onbeforeunload=null}catch(e){}}
  ed.incomplete=false;
- const p=new URLSearchParams({embed:"1"});if(tab)p.set("tab",tab);if(arr)p.set("arr",arr);
+ const p=new URLSearchParams({embed:"1"});if(tab==="espanol"){tab="lyrics";p.set("es","1")}if(tab)p.set("tab",tab);if(arr)p.set("arr",arr);
  ed.folder=folder;ed.src="/song/"+enc(folder)+"/?"+p;fr.src=ed.src;pickOpen=false;return true}
 // the banner's status blocks: Song setup (as in the Library) and Google Drive, each a label over a value.
 // Song setup jumps to the tab that needs work, in the open editor (no reload, nothing lost).
@@ -2141,6 +2142,11 @@ const openingEdit=(s,fn)=>{s.production=s.production||{};const q=Object.assign({
 
 // ---- service edits (saved in the service's folder as service.json) ------------------
 let saveT=null;
+// lyrics: 1 or 2 lines on screen for this service (Settings > Lyrics unless the service picks), and each song's Spanish
+function svLyrics(){const v=SV.P&&SV.P.state&&SV.P.state.lyrics;return v==="1 Line"||v==="2 Line"?v:(SET&&SET.lyrics)||"1 Line"}
+function spanishOf(r){if(!r.folder)return {cls:"faint",text:"Not in the library"};
+ if(!r.lyrics)return {cls:"amber",text:"No lyrics yet"};if(!r.timed)return {cls:"amber",text:"Lyrics not tapped yet"};
+ const c=(r.checks||[]).find(x=>x.what==="spanish");return c?{cls:"amber",text:c.note}:{cls:"green",text:"Spanish ready"}}
 function svState(){const P=SV.P;if(!P.state)P.state={};const s=P.state;s.songs=s.songs||{};s.transitions=s.transitions||{};s.production=s.production||{};return s}
 function svEdit(fn,relayout){fn(svState());SV.saving=true;render();clearTimeout(saveT);saveT=setTimeout(()=>svSave(relayout),relayout?150:600)}
 async function svSave(relayout){const P=SV.P;if(!P)return;
@@ -2233,6 +2239,8 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
  const foot=h("div",{class:"ofoot"});
  if(offClock.length){foot.append(h("span",{class:"label",text:"Not on the clock"}));offClock.forEach(({r,i})=>{foot.append(chip(SV.sel==="r"+i,(r.kind==="header"?"▸ ":"")+r.title,pick("r"+i),{again:true}));order.push("r"+i)})}
  const PR=SET&&SET.production;
+ if(P.items.some(r=>r.song)){const sp=P.items.filter(r=>r.song).map(spanishOf),todo=sp.filter(x=>x.cls!=="green").length;
+  foot.append(h("span",{class:"label",text:"Lyrics"}),chip(SV.sel==="lyr",svLyrics()+(todo?" · Español: "+todo+" to do":" · Español"),pick("lyr"),{again:true,title:"Lines on screen and the Spanish track"}));order.push("lyr")}
  if(PR){foot.append(h("span",{class:"label",text:"Production"}),chip(SV.sel==="ltc","LTC",pick("ltc"),{again:true}),
   ...PR.video_tracks.map(v=>chip(SV.sel==="vid:"+v.name,v.name,pick("vid:"+v.name),{again:true})),
   PR.trigger_tracks.length?chip(String(SV.sel||"").startsWith("trig:"),"Drum triggers ×"+PR.trigger_tracks.length,pick("trig:*"),{again:true}):"")}
@@ -2596,6 +2604,17 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
   else if(T.isOp)pb.append(h("button",{class:"btn small dashed",onclick:()=>tEdit(T.key,t=>{t.pad=newPad(T)},T.kc)},"+ Add pad"));
   if(T.opn)pb.append(h("div",{class:"note",text:openingSummary(T.opn)}));
   if(pb.childNodes.length)c.append(pb);return c}
+ if(sel==="lyr"){const def=(SET&&SET.lyrics)||"1 Line",own=svState().lyrics,songs=P.items.filter(r=>r.song);
+  const set=v=>svEdit(s=>{if(v===def)delete s.lyrics;else s.lyrics=v});
+  c.append(head("Lyrics",svLyrics()));
+  c.append(field("Lines on screen",chips("Lines on screen",...["1 Line","2 Line"].map(v=>chip(svLyrics()===v,v+(v===def?" (default)":""),()=>set(v),
+   {title:v===def?"What Settings > Lyrics uses for every service":"Only this service"})))),
+   h("div",{class:"note",text:"The English lyrics track and the Spanish track both follow this. "+(own&&own!==def?"This service changes it from Settings > Lyrics.":"The default is set in Settings > Lyrics.")}));
+  const list=h("div",{class:"esvc"});
+  songs.forEach(r=>{const x=spanishOf(r);list.append(h("div",{class:"esvcrow"},h("span",{class:"t",text:r.title}),h("span",{class:x.cls,text:(x.cls==="green"?"✓ ":"")+x.text}),
+   r.folder&&song(r.folder)?h("button",{class:"linkb",title:"Open its Spanish lyrics in the Song editor",onclick:()=>openEditor(r.folder,r.timed?"espanol":"lyrics")},r.timed?"Open Español":"Open lyrics"):h("span")))});
+  c.append(h("div",{class:"label",style:"margin-top:14px",text:"Spanish track"}),list,
+   h("div",{class:"note",text:"Spanish sits on its own track (Spanish +LYRICS) at the English cue times, for SundayBridge. A slide with no Spanish shows the English there. Load a published version or translate in the Song editor's Lyrics tab, under Español."}));return c}
  if(sel==="ltc"){const pr=svState().production,L=pr.ltc||{};const set=(k,v)=>svEdit(s=>{s.production.ltc=Object.assign({},s.production.ltc,{[k]:v})});
   c.append(head("Production","LTC timecode"));
   c.append(h("div",{class:"optrow",style:"gap:18px"},
@@ -2726,7 +2745,7 @@ function buildProgressBox(){if(!SV.building)return "";const p=SV.prog||{},frac=p
 let BS=null;      // {label, building, result, alerts}
 async function runBuild(st,plan,label,alerts,after){if(SV.building)return;svClose();SV.building=true;SV.prog=null;BS={label,building:true,alerts:alerts||[]};render();
  clearTimeout(buildT);buildT=setTimeout(buildProgress,300);let res;
- try{res=await api("/api/service/build",{st,plan,gap:SV.gap!=null?SV.gap:(SET?SET.gap:1),lyrics:SET?SET.lyrics:"1 Line"})}catch(e){res={error:e.message}}
+ try{res=await api("/api/service/build",{st,plan,gap:SV.gap!=null?SV.gap:(SET?SET.gap:1),lyrics:svLyrics()})}catch(e){res={error:e.message}}
  SV.building=false;if(BS)BS=Object.assign({},BS,{building:false,result:res});if(after)after(res);render()}
 async function buildService(){const P=SV.P;if(!P)return;
  runBuild(SV.st,SV.plan,[P.plan&&P.plan.dates,P.service_type].filter(Boolean).join(" · "),(P.preview&&P.preview.notes)||[],()=>{P.file=null;loadPlanQuiet()})}

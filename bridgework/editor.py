@@ -5083,6 +5083,7 @@ window.bwDirty=()=>!!(dirty||settingsDirty||arrDirty);window.bwTab=()=>tab;
 const QS=new URLSearchParams(location.search);
 if(QS.get("embed"))document.documentElement.classList.add("embed");
 if(tabId(QS.get("tab")))tab=tabId(QS.get("tab"));
+if(QS.get("es")){ver="1 Line";esView=true}     // the Service editor's Lyrics panel: open on Español
 // ---- several people: this window's editing lock, and saves that would replace someone else's ----
 // Every request carries this window's session. The server says who holds the song (423 when it's
 // someone else) and refuses a save when the file changed since this window loaded it (409).
