@@ -1018,39 +1018,33 @@ function foldersPanel(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(vie
 let autoAt=0;
 async function autoAdd(force){if(!force&&Date.now()-autoAt<600000)return;autoAt=Date.now();
  try{const r=await api("/api/services/auto-add",{});if(r.added&&r.added.length){toast("Added from Planning Center: "+r.added.join(", ")+".");await loadSaved();render()}}catch(e){}}
-// Songs in upcoming services: which are still only in Google Drive, per plan (OFF.services[service folder]).
-// Each upcoming plan in the Services list shows a green "Downloaded", or a button that downloads its songs.
-// Settings > Library has a per-Mac switch that downloads them again whenever Drive lets them go.
-let OFF=null,offAt=0,offPoll=null;
+// Songs in upcoming services. Google Drive only keeps what is pinned (Finder > Offline access > Available
+// offline): anything else it takes back soon after it's read, so the app can't keep songs by downloading
+// them. Each upcoming plan shows a green "Downloaded" when all its songs are pinned and on this Mac, and
+// otherwise a button that shows the unpinned song folders in Finder, selected, to pin in one go.
+let OFF=null,offAt=0,offPoll=null,offUntil=0;
 async function offLoad(){offAt=Date.now();try{OFF=await api("/api/services/offline")}catch(e){OFF={err:e.message,services:{},songs:[]}}
- const busy=Object.values(OFF.services||{}).some(x=>x.downloading);
- if(busy&&!offPoll)offPoll=setInterval(()=>{offLoad()},3000);if(!busy&&offPoll){clearInterval(offPoll);offPoll=null;if(OFF&&!OFF.err)libSig=""}
- if(view==="library"||view==="settings")render()}
-function offMaybe(){if(Date.now()-offAt<120000||!SV.saved)return;offAt=Date.now();setTimeout(async()=>{await offLoad();if(keepAuto()&&OFF&&OFF.songs.some(x=>x.online))offDownload(null,true)},0)}
-async function offDownload(service,quiet){try{const r=await api("/api/services/keep",{start:true,service:service});
-  if(!quiet&&r.started)toast("Downloading "+r.started+" song"+(r.started>1?"s":"")+" from Google Drive… · "+VOICE.download);await offLoad()}catch(e){toast(e.message,true)}}
-function keepAuto(){return !!recall("tb.app.keepdl",false)}
-// a plan's state in the Services list: [tag text, colour, download button or null]
-function offTag(x){const o=OFF&&OFF.services&&OFF.services[x.folder];
- if(x.built)return ["Built",SVC_TAG.built[1],o&&o.need&&!o.downloading?offButton(x,o):null];
+ const open=Date.now()<offUntil||Object.values(OFF.services||{}).some(x=>x.need&&!x.unpinned);   // watching: just pinned, or Drive is still filling pinned songs in
+ if(open&&!offPoll)offPoll=setInterval(offLoad,10000);if(!open&&offPoll){clearInterval(offPoll);offPoll=null}
+ if(view==="library")render()}
+function offMaybe(){if(Date.now()-offAt<120000||!SV.saved)return;offAt=Date.now();setTimeout(offLoad,0)}
+window.addEventListener("focus",()=>{if(OFF&&view==="library")offLoad()});      // back from Finder
+async function offPin(service){try{const r=await api("/api/services/pin",{service});
+  if(!r.shown){toast("Everything in this service is already pinned.");return await offLoad()}
+  offUntil=Date.now()+300000;
+  toast(r.mac?"Showing "+r.shown+" song folder"+(r.shown>1?"s":"")+" in Finder. Select them, right-click, then Offline access > Available offline.":"Pin these in Finder (Offline access > Available offline): "+r.paths.join(", "));
+  await offLoad()}catch(e){toast(e.message,true)}}
+// a plan's state in the Services list: [tag text, colour, button or null]
+function offTag(x){const o=OFF&&OFF.services&&OFF.services[x.folder],btn=o&&o.unpinned?offButton(x,o):null;
+ if(x.built)return ["Built",SVC_TAG.built[1],btn];
  if(!o||!o.songs)return SVC_TAG.saved.concat([null]);
- if(o.downloading)return ["Downloading…","#7FB4F0",null];
- if(!o.need)return ["Downloaded","#7FD18B",null];
- if(o.stuck)return ["Didn't finish","#F2A541",offButton(x,o)];
- return ["Saved",SVC_TAG.saved[1],offButton(x,o)]}
+ if(o.unpinned)return ["Not offline","#F2A541",btn];
+ if(o.need)return ["Downloading…","#7FB4F0",null];
+ return ["Downloaded","#7FD18B",null]}
 function offButton(x,o){return h("span",{class:"iconbtn",role:"button",tabindex:"0",style:"width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center",
-  title:o.stuck?"The last download left "+o.stuck.files+" file"+(o.stuck.files>1?"s":"")+" online only"+(o.stuck.error?" ("+o.stuck.error+")":"")+". Click to try again. Details are in the log (Config/Logs).":
-   "Download "+o.need+" song"+(o.need>1?"s":"")+" ("+fmtBytes(o.online_bytes)+") from Google Drive for this service",
-  "aria-label":"Download this service's songs",
-  onclick:e=>{e.stopPropagation();offDownload(x.folder)},onkeydown:e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();offDownload(x.folder)}}},svg(ICON.download,14))}
-// Settings > Library
-function keepSettings(){offMaybe();const on=keepAuto(),n=OFF&&OFF.songs?OFF.songs.filter(x=>x.online).length:0,
-  bytes=OFF&&OFF.songs?OFF.songs.reduce((t,x)=>t+(x.online?x.online_bytes:0),0):0;
- return h("div",{class:"form"},
-  h("label",{class:"optrow",style:"cursor:pointer",title:"Whenever Google Drive has let one of these songs go, download it again. Saved on this Mac only."},
-   h("input",{type:"checkbox",checked:on,onchange:e=>{store("tb.app.keepdl",e.target.checked);if(e.target.checked&&OFF&&OFF.songs.some(x=>x.online))offDownload(null,true);else render()}}),
-   h("span",{text:"Keep the songs in upcoming services downloaded"})),
-  h("div",{class:"full ro-note",text:"Google Drive lets downloaded songs go when this Mac needs space. With this on, Bridgework downloads them again for every service from today on."+(OFF==null?"":OFF.err?" ("+OFF.err+")":n?" Right now "+n+" song"+(n>1?"s are":" is")+" still online ("+fmtBytes(bytes)+").":" Right now all of them are on this Mac.")}))}
+  title:o.unpinned+" of "+o.songs+" songs aren't kept on this Mac. Google Drive takes back files it hasn't been asked to keep. Click to show them in Finder, then pin them (right-click, Offline access > Available offline).",
+  "aria-label":"Show this service's songs in Finder to keep them offline",
+  onclick:e=>{e.stopPropagation();offPin(x.folder)},onkeydown:e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();offPin(x.folder)}}},svg(ICON.download,14))}
 const pcoLib=()=>{const m={};(L&&L.folders||[]).forEach(f=>{if(f.pco)m[f.pco]=f});return m};
 const ownerOf=(t,m)=>t?(m["st:"+t.id]||(t.folder_ids||[]).map(i=>m[i]).find(Boolean)):null;
 // The Library's Services list, grouped like Planning Center: folder > service type > plans. The person's
@@ -2903,9 +2897,8 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
  if(setTab==="library"){const root=h("input",{class:"in wide mono",id:"root",value:SET.root});
   settingsBar(m,{dirty:()=>root.value!==SET.root,save:()=>save({root:root.value},"Saved. The library now reads from "+root.value+"."),undo:()=>render()});
   m.append(sec("fold-h","Folders","Planning Center folders in the Library",foldersPanel()));
-  m.append(sec("keep-h","Downloads","Songs in upcoming services",h("div",{},keepSettings(),
-   recall("tb.app.dropmode",null)?h("div",{class:"optrow",style:"margin-top:10px"},h("span",{class:"dim",text:"Dragging a song onto a folder "+(recall("tb.app.dropmode")==="borrow"?"borrows":"moves")+" it without asking."}),
-    h("button",{class:"btn small",onclick:()=>{store("tb.app.dropmode",undefined);toast("Dragging a song onto a folder asks Move or Borrow again.");render()}},"Ask again")):"")));
+  if(recall("tb.app.dropmode",null))m.append(sec("keep-h","Dragging songs","Dropping a song on a folder",h("div",{class:"optrow"},h("span",{class:"dim",text:"Dragging a song onto a folder "+(recall("tb.app.dropmode")==="borrow"?"borrows":"moves")+" it without asking."}),
+   h("button",{class:"btn small",onclick:()=>{store("tb.app.dropmode",undefined);toast("Dragging a song onto a folder asks Move or Borrow again.");render()}},"Ask again"))));
   m.append(sec("gen-h","Bridgework Library","Where the songs, services and template live",h("div",{class:"form"},
    h("label",{for:"root",class:"dim"},"Tracks folder"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},root),
    h("span",{class:"dim"},"Library"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.library}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Library"})},"Show")),
