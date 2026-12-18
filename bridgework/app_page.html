@@ -520,8 +520,12 @@ details summary{cursor:pointer}
 .tfrom span{position:absolute;top:2px;left:4px;font-size:10.5px;color:var(--accent);white-space:nowrap}
 .listenbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .lsprog{flex-basis:100%;max-width:560px}
+.lswbox{position:relative;background:#0B0D11;border-top:1px solid #1C2028}
+.lswave{display:block;width:100%;height:64px;cursor:pointer}
+.lswpick{position:absolute;right:8px;top:6px;display:flex;gap:2px;background:rgba(11,13,17,.85);border-radius:6px;padding:2px}
+.lswpick button{background:none;border:0;color:#7D8696;font:inherit;font-size:11px;padding:2px 7px;border-radius:4px;cursor:pointer}.lswpick button.on{background:#262C36;color:#E9EDF3}
 .lyban{max-height:0;overflow:hidden;margin:-16px 0 0;flex:none;border-radius:12px;background:#000;transition:max-height .45s ease,margin .45s ease,opacity .45s ease;opacity:0}
-.lyban.open{max-height:240px;margin:0;opacity:1}
+.lyban.open{max-height:320px;margin:0;opacity:1}
 .lyban .lyt{aspect-ratio:7/1;max-height:220px;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 6%;color:#fff;font-weight:700;font-size:clamp(18px,2.3vw,34px);line-height:1.25;white-space:pre-line;letter-spacing:.01em}
 @media (prefers-reduced-motion:reduce){.lyban{transition:none}}
 .prog{display:flex;flex-direction:column;gap:6px}.progtop{display:flex;gap:10px;font-size:13px;align-items:baseline}.progtop b{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;color:var(--accent)}
@@ -2265,7 +2269,7 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
   h("span",{},h("i",{class:"omark pause"}),"Pauses: waits for you to press play"),h("span",{},h("i",{class:"omark same pad"}),"With a pad")));
  // what isn't on the clock: headers, items before the countdown or before the service; production tracks; left out
  const foot=h("div",{class:"ofoot"});
- if(offClock.length){foot.append(h("span",{class:"label",text:"Not on the clock"}));offClock.forEach(({r,i})=>{foot.append(chip(SV.sel==="r"+i,(r.kind==="header"?"▸ ":"")+r.title,pick("r"+i),{again:true}));order.push("r"+i)})}
+ if(offClock.length){foot.append(h("span",{class:"label",text:"Off the timeline",title:"Headers, and items before the countdown or the service start: in the plan, but not placed on the timeline above"}));offClock.forEach(({r,i})=>{foot.append(chip(SV.sel==="r"+i,(r.kind==="header"?"▸ ":"")+r.title,pick("r"+i),{again:true}));order.push("r"+i)})}
  const PR=SET&&SET.production;
  if(P.items.some(r=>r.song)){const sp=P.items.filter(r=>r.song).map(spanishOf),todo=sp.filter(x=>x.cls!=="green").length;
   foot.append(h("span",{class:"label",text:"Lyrics"}),chip(SV.sel==="lyr",svLyrics()+(todo?" · Español: "+todo+" to do":" · Español"),pick("lyr"),{again:true,title:"Lines on screen and the Spanish track"}));order.push("lyr")}
@@ -2360,12 +2364,40 @@ const LS={key:"",busy:false,msg:"",err:"",run:null,from:null,cache:{},mute:{song
 // lyrics while you listen: a black banner (7:1) under the overview that slides in on play and out on stop, with a hard
 // cut between slides. On unless switched off with the Lyrics chip by Listen (kept on this computer).
 LS.lyrics=recall("tb.app.lsly","on")!=="off";LS.lyShown=false;LS.lyText=null;
-function lyricsBanner(){const want=!!(LS.lyrics&&LS.run),txt=h("div",{class:"lyt",id:"lsly"}),el=h("div",{class:"lyban",role:"region","aria-label":"Lyrics","aria-live":"off"},txt);
+LS.wave=recall("tb.app.lswave","mix");LS.loops=recall("tb.app.lsloops","on")!=="off";
+function lyricsBanner(){const want=!!LS.run,txt=LS.lyrics?h("div",{class:"lyt",id:"lsly"}):"",
+  cv=h("canvas",{id:"lswave",class:"lswave","aria-label":"Waveform: click to play from there",onclick:e=>lsWaveSeek(e)}),
+  pick=h("div",{class:"lswpick",role:"group","aria-label":"The waveform shows"},...[["mix","Playing"],["song","Song"],["click","Click"],["guide","Guide"]].map(([k,l])=>
+   h("button",{class:LS.wave===k?"on":"","aria-pressed":LS.wave===k?"true":"false",title:k==="mix"?"What you hear: the parts that are on":"The "+l.toLowerCase()+" part, on or off",
+    onclick:()=>{LS.wave=k;store("tb.app.lswave",k);if(LS.run)LS.run.peaks=null;lsWaveDraw(true);render()}},l))),
+  el=h("div",{class:"lyban",role:"region","aria-label":"Lyrics and waveform","aria-live":"off"},txt,h("div",{class:"lswbox"},cv,pick));
  LS.lyText=null;
  if(want&&LS.lyShown)el.classList.add("open");
  else if(want){LS.lyShown=true;requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add("open")))}
  else if(LS.lyShown){LS.lyShown=false;el.classList.add("open");requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.remove("open")))}
- if(want)lsLyric();return el}
+ if(want){if(LS.lyrics)lsLyric();requestAnimationFrame(()=>lsWaveDraw(true))}return el}
+// ---- the waveform under the lyrics: peaks over the whole run (one song, or the two sides of a transition), the
+// played part lit, looped sections shaded, the playhead. "Playing" follows the Song / Click / Guide toggles.
+function lsParts(){return LS.wave==="mix"?["song","click","guide"].filter(k=>!LS.mute[k]):[LS.wave]}
+function lsPeaks(r,W){const parts=lsParts(),span=r.L.end,out=new Float32Array(W),sides=r.bufs||[];
+ for(const sd of sides){if(!sd||!sd.mix)continue;const sr=(sd.mix.song||sd.mix.click).sampleRate;
+  const chans=parts.map(k=>sd.mix[k]&&sd.mix[k].getChannelData(0)).filter(Boolean);if(!chans.length)continue;const len=chans[0].length;
+  for(let j=0;j<W;j++){const t0=j/W*span-sd.at,t1=(j+1)/W*span-sd.at;if(t1<=0)continue;
+   let a=Math.max(0,Math.floor(t0*sd.rate*sr)),b=Math.min(len,Math.ceil(t1*sd.rate*sr));if(b<=a)continue;
+   const step=Math.max(1,Math.floor((b-a)/96));let m=out[j];for(let i=a;i<b;i+=step){let v=0;for(const c of chans)v+=c[i];v=Math.abs(v);if(v>m)m=v}out[j]=m}}
+ let top=0;for(const v of out)if(v>top)top=v;if(top>0)for(let j=0;j<W;j++)out[j]=Math.min(1,out[j]/top);return out}
+function lsWaveDraw(force){const r=LS.run,cv=document.getElementById("lswave");if(!r||!cv)return;
+ const dpr=window.devicePixelRatio||1,w=Math.max(10,cv.clientWidth),hgt=Math.max(10,cv.clientHeight),W=Math.round(w*dpr),H=Math.round(hgt*dpr);
+ if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;force=true}
+ const n=Math.max(50,Math.floor(w/3));if(!r.peaks||r.peaks.length!==n)r.peaks=lsPeaks(r,n),force=true;
+ const t=lsNow(),x=Math.round(Math.max(0,Math.min(1,t/r.L.end))*W);if(!force&&x===r.wx)return;r.wx=x;
+ const g=cv.getContext("2d");g.clearRect(0,0,W,H);
+ for(const [a,b] of (r.loopSpans||[])){g.fillStyle="rgba(91,155,213,.18)";g.fillRect(a/r.L.end*W,0,(b-a)/r.L.end*W,H)}
+ const bw=W/n,mid=H/2;for(let j=0;j<n;j++){const v=Math.max(0.02,r.peaks[j])*(H*0.46),px=j*bw;g.fillStyle=px+bw<=x?"#E9EDF3":"#4A5260";g.fillRect(px+bw*0.15,mid-v,Math.max(1,bw*0.7),v*2)}
+ g.fillStyle="#fff";g.fillRect(x-dpr,0,2*dpr,H)}
+function lsWaveSeek(e){const r=LS.run,cv=e.currentTarget;if(!r)return;const f=Math.max(0,Math.min(1,(e.clientX-cv.getBoundingClientRect().left)/cv.clientWidth)),t=f*r.L.end;
+ if(r.song){const row=SV.P.items[r.i];LS.from={key:r.key,t};lsStop();lsPlaySong(row,r.i)}
+ else lsFrom(r.T,lsBar(r.T,r.L,t))}
 // the slide on screen at the playhead: the first song's until the next one starts, then the next one's
 function lsLyricAt(r,t){if(r.song){let cur="";const beat=t*r.S.play_bpm/60;for(const [b,x] of (r.S.lyrics||[])){if(b>beat+0.02)break;cur=x}return cur}
  const L=r.L,useB=L.B&&L.bAt!=null&&t>=L.bAt,S=useB?L.B:L.A;if(!S||!S.lyrics||!S.lyrics.length)return "";
@@ -2432,7 +2464,7 @@ async function lsPlay(T){const P=SV.P;if(LS.busy)return;lsStop();const job=LS.jo
   if(a)for(const k of ["song","click","guide"])put(a[k],0,rate(L.A),k);
   if(b)for(const k of ["song","click","guide"])put(b[k],L.bAt,rate(L.B),k);
   if(L.pad&&L.pad.to>from)srcs.push(...lsPad(ac,gains.pad,L.pad,t0,from));
-  LS.run={key:"t"+T.key,T,L,t0,from,srcs,gains};LS.busy=false;LS.msg="";render();lsTick()}
+  LS.run={key:"t"+T.key,T,L,t0,from,srcs,gains,bufs:[a&&{mix:a,at:0,rate:rate(L.A)},b&&{mix:b,at:L.bAt,rate:rate(L.B)}]};LS.busy=false;LS.msg="";render();lsTick()}
  catch(e){if(job!==LS.job)return;LS.busy=false;LS.err=LS.cancel?"":e.message;if(LS.bar)LS.bar.stop();render()}}
 // the Song editor's progress bar: made once, then moved, so it slides rather than jumps
 function lsProgBar(){const fill=h("div",{class:"progfill"}),text=h("span",{}),pct=h("b",{}),time=h("span",{class:"dim"}),
@@ -2448,13 +2480,21 @@ function lsPad(ac,dest,p,t0,from){const r=String(p.key).match(/^([A-G][b#]?)/),n
  lp.connect(g);g.connect(dest);
  return [1,1.5,2].map((m,i)=>{const o=ac.createOscillator();o.type=i?"sine":"triangle";o.frequency.value=f*m;o.detune.value=i===2?4:0;o.connect(lp);o.start(at);o.stop(to+0.1);return o})}
 function lsStop(){const r=LS.run;if(r){r.srcs.forEach(s=>{try{s.stop()}catch(e){}});LS.run=null}cancelAnimationFrame(LS.raf)}
-function lsNow(){const r=LS.run;return r?r.from+(lsCtx().currentTime-r.t0):null}
-function lsTick(){const r=LS.run;if(!r)return;const t=lsNow();
+function lsNow(){const r=LS.run;if(!r)return null;if(r.song)return r.pos;return r.from+(lsCtx().currentTime-r.t0)}
+// a song's place, moved on each frame: wraps inside the loop it's in (the audio loops itself, sample-exact)
+function lsSongAdvance(r){const now=lsCtx().currentTime;if(now<r.t0){r.last=now;return}r.pos+=now-Math.max(r.last,r.t0);r.last=now;
+ if(r.loop&&r.pos>=r.loop.b)r.pos=r.loop.a+((r.pos-r.loop.a)%(r.loop.b-r.loop.a));
+ // arm the next looped section ahead (Loops on), so the audio wraps there by itself
+ const want=!LS.loops?null:r.loop&&!r.left.has(r.loop.key)?r.loop:r.loops.find(x=>!r.left.has(x.key)&&x.b>r.pos+0.02)||null;
+ if(want!==r.loop){r.loop=want||null;const rate=r.S.play_bpm/r.S.bpm;
+  for(const s of r.srcs){if(want){s.loopStart=want.a*rate;s.loopEnd=want.b*rate;s.loop=true}else s.loop=false}render()}}
+function lsLeaveLoop(){const r=LS.run;if(!r||!r.song||!r.loop)return;r.left.add(r.loop.key);for(const s of r.srcs)s.loop=false;r.loop=null;render()}
+function lsTick(){const r=LS.run;if(!r)return;if(r.song)lsSongAdvance(r);const t=lsNow();
  if(t>r.L.end||SV.sel!==r.key||view!=="services"){lsStop();if(r.song)LS.from=null;render();return}
- if(r.song){songPlayhead(r,t);if(LS.lyrics)lsLyric();LS.raf=requestAnimationFrame(lsTick);return}
+ if(r.song){songPlayhead(r,t);if(LS.lyrics)lsLyric();lsWaveDraw();LS.raf=requestAnimationFrame(lsTick);return}
  const ph=document.getElementById("lsph"),pic=ph&&ph.parentNode;
  if(ph&&pic&&pic.dataset.x0){const x0=+pic.dataset.x0,x1=+pic.dataset.x1,b=lsBar(r.T,r.L,t);ph.style.left=Math.max(0,Math.min(100,(b-x0)/(x1-x0)*100))+"%";ph.style.display=b>=x0&&b<=x1?"":"none"}
- if(LS.lyrics)lsLyric();
+ if(LS.lyrics)lsLyric();lsWaveDraw();
  LS.raf=requestAnimationFrame(lsTick)}
 function lsToggle(T){if(LS.run&&LS.run.T&&LS.run.T.key===T.key){const r=LS.run;lsStop();LS.from={key:T.key,bar:lsBar(r.T,r.L,lsNow())};render()}else lsPlay(T)}
 // click the picture: play from there (now, if it's playing)
@@ -2469,7 +2509,7 @@ function listenBar(T){const on=!!(LS.run&&LS.run.T&&LS.run.T.key===T.key),busy=L
   busy?"":h("span",{class:"dim",style:"font-size:12px",text:LS.err?"":LS.note||"Click the picture to start from there"}),
   LS.err&&LS.key==="t"+T.key?h("span",{class:"amber",style:"font-size:12px",text:"Couldn't play it: "+LS.err}):"",
   busy&&LS.bar?h("div",{class:"lsprog"},LS.bar.el):"",
-  h("div",{class:"note lsdemo",text:"Demo audio, to hear the timing: a quick mix with a stand-in pad. Ableton plays the real thing, with its own warping and pad sounds."}))}
+  h("div",{class:"note lsdemo",text:"Preview only (these buttons don't change the Live set or what's exported). Demo audio, to hear the timing: a quick mix with a stand-in pad. Ableton plays the real thing, with its own warping and pad sounds."}))}
 document.addEventListener("keydown",e=>{if(e.key!==" "||view!=="services"||!SV.P||e.metaKey||e.ctrlKey||e.altKey)return;
  if(e.target&&e.target.closest&&e.target.closest("input,select,textarea,[contenteditable]")||document.querySelector(".scrim,.dialog"))return;
  const sel=String(SV.sel||"");if(/^r\d+$/.test(sel)){const i=+sel.slice(1),r=SV.P.items[i];if(r&&r.song&&r.folder){e.preventDefault();lsSongToggle(r,i)}return}
@@ -2488,7 +2528,10 @@ async function lsPlaySong(r,i){if(LS.busy)return;lsStop();const key="r"+i,job=LS
   const gains={},srcs=[];["song","click","guide"].forEach(k=>{const g=ac.createGain();g.gain.value=LS.mute[k]?0:1;g.connect(ac.destination);gains[k]=g});
   for(const k of ["song","click","guide"]){const buf=a[k];if(!buf)continue;const src=ac.createBufferSource();src.buffer=buf;src.playbackRate.value=S.play_bpm/S.bpm;src.connect(gains[k]);
    if(from*src.playbackRate.value<buf.duration){src.start(t0,from*src.playbackRate.value);srcs.push(src)}}
-  LS.run={key,song:true,i,S,L:{end},t0,from,srcs,gains};LS.busy=false;LS.msg="";render();lsTick()}
+  // looped sections in seconds of this playback; a loop already behind the start point counts as left
+  const seg=((SV.P.preview&&SV.P.preview.segments)||[]).find(x=>x.row===i),lp=loopsOf(SV.P.items[i]),spb=60/S.play_bpm;
+  const loops=((seg&&seg.sections)||[]).filter(x=>lp.includes(x.key)).map(x=>({key:x.key,name:x.name,a:(x.start-seg.start)*4*spb,b:(x.end-seg.start)*4*spb})).filter(x=>x.b>from+0.05);
+  LS.run={key,song:true,i,S,L:{end},t0,from,srcs,gains,bufs:[{mix:a,at:0,rate:S.play_bpm/S.bpm}],pos:from,last:t0,loops,left:new Set(),loop:null,loopSpans:loops.map(x=>[x.a,x.b])};LS.busy=false;LS.msg="";render();lsTick()}
  catch(e){if(job!==LS.job)return;LS.busy=false;LS.err=LS.cancel?"":e.message;if(LS.bar)LS.bar.stop();render()}}
 function lsSongToggle(r,i){const key="r"+i;if(LS.busy&&LS.key===key){lsCancel();return}lsWake();
  if(LS.run&&LS.run.key===key){LS.from={key,t:lsNow()};lsStop();render()}else lsPlaySong(r,i)}
@@ -2507,9 +2550,13 @@ function songPlayBar(r,i){const key="r"+i,on=!!(LS.run&&LS.run.key===key),busy=L
   chips("What plays",tog("song","Song"),tog("click","Click"),tog("guide","Guide"),
    h("button",{class:"chip"+(LS.lyrics?" on":""),"aria-pressed":LS.lyrics?"true":"false",title:"Show the lyrics in a banner under the overview while it plays",
     onclick:()=>{LS.lyrics=!LS.lyrics;store("tb.app.lsly",LS.lyrics?"on":"off");render()}},"Lyrics")),
-  busy?"":h("span",{class:"dim",style:"font-size:12px",text:LS.err&&LS.key===key?"":LS.note&&LS.key===key?LS.note:"Demo audio: a quick mix to check lyrics and the arrangement"}),
+  loopsOf(r).length?h("button",{class:"chip"+(LS.loops?" on":""),"aria-pressed":LS.loops?"true":"false",title:"Looped sections repeat until you press Leave loop, as AbleSet does. Off: plays straight through",
+   onclick:()=>{LS.loops=!LS.loops;store("tb.app.lsloops",LS.loops?"on":"off");render()}},"⟲ Loops"):"",
+  on&&LS.run.loop?h("button",{class:"btn small primary",title:"Play on past this loop ("+LS.run.loop.name+")",onclick:lsLeaveLoop},"Leave loop ⟶"):"",
+  busy?"":h("span",{class:"dim",style:"font-size:12px",text:LS.err&&LS.key===key?"":LS.note&&LS.key===key?LS.note:""}),
   LS.err&&LS.key===key?h("span",{class:"amber",style:"font-size:12px",text:"Couldn't play it: "+LS.err}):"",
-  busy&&LS.bar?h("div",{class:"lsprog"},LS.bar.el):"")}
+  busy&&LS.bar?h("div",{class:"lsprog"},LS.bar.el):"",
+  h("div",{class:"note lsdemo",text:"Preview only: a quick demo mix. These buttons don't change the Live set or what's exported."}))}
 // a transition to scale, in bars: the end of the first, the space, any pad, the next one's count-in.
 // A dashed box shows the space a key-change pad grew from.
 const FRAC={0.25:"¼",0.5:"½",0.75:"¾"};
