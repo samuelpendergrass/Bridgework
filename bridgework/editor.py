@@ -1042,7 +1042,8 @@ def make_handler(song_folder: Path):
                     return self._send(400, {"error": "That audio is empty or too big."})
                 q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
                 try:
-                    out = rehearsal.pitch(self.rfile.read(size), float(q.get("semitones", "")), q.get("vocal") == "1")
+                    out = rehearsal.pitch(self.rfile.read(size), float(q.get("semitones", "")), q.get("vocal") == "1",
+                                          fast=q.get("fast") == "1")
                 except (ValueError, OSError, subprocess.SubprocessError) as ex:
                     return self._send(400, {"error": str(ex)})
                 return self._send(200, out, "audio/wav")
@@ -3971,7 +3972,9 @@ function rhFloatWav(l,r,n,sr,k){const buf=new ArrayBuffer(44+n*8),v=new DataView
 // move one group of tracks by its semitones, in place
 async function rhPitch(g,n){let peak=0;for(let i=0;i<n;i++){const a=Math.abs(g.l[i]),b=Math.abs(g.r[i]);if(a>peak)peak=a;if(b>peak)peak=b}
  if(!peak)return;const k=0.5/peak;      // sent well under full level (rubberband turns a clipping result down), then put back
- const res=await fetch("api/rehearsal/pitch?"+new URLSearchParams({semitones:g.steps,vocal:g.vocal?1:0}),{method:"POST",body:rhFloatWav(g.l,g.r,n,AC.sampleRate,k)});
+ const fast=!!(rh&&rh.fast),ac=new AbortController(),tm=fast?setTimeout(()=>ac.abort(),120000):0;let res;
+ try{res=await fetch("api/rehearsal/pitch?"+new URLSearchParams({semitones:g.steps,vocal:g.vocal?1:0,fast:fast?1:0}),{method:"POST",body:rhFloatWav(g.l,g.r,n,AC.sampleRate,k),signal:ac.signal})}
+ catch(e){throw e.name==="AbortError"?new Error("changing key took more than two minutes"):e}finally{clearTimeout(tm)}
  if(!res.ok){let m="";try{m=(await res.json()).error}catch(e){}throw new Error(m||"error "+res.status)}
  const b=await AC.decodeAudioData(await res.arrayBuffer()),x=b.getChannelData(0),y=b.getChannelData(Math.min(1,b.numberOfChannels-1)),m=Math.min(n,b.length);
  g.l.fill(0);g.r.fill(0);for(let i=0;i<m;i++){g.l[i]=x[i]/k;g.r[i]=y[i]/k}}
@@ -4083,10 +4086,12 @@ async function rhGroups(my,a,report,alive){
  const L=a.sequence?await rhPost("api/arrangement/layout",{sequence:a.sequence}):null;
  if(L&&L.set)throw new Error("This arrangement plays a Live set's own clips, which can't be mixed here yet.");
  // a.window [from, to] (beats of the arrangement, count-in included): only that stretch, from 0 (the Service
- // editor's Listen). a.split: Click and Guide in groups of their own. my.comp: semitones every group moves
- // on top (Listen plays the mix faster or slower to the service's tempo, which moves its pitch the other way)
+ // editor's Listen). a.split: Click and Guide in groups of their own. my.comp: semitones the pitched groups
+ // move on top (Listen plays the mix faster or slower to the service's tempo, which moves its pitch the other
+ // way); Click, Guide and what keeps its pitch aren't moved for it, so a tempo change alone doesn't send them
+ // all through the transposer
  const W=a.window,comp=my.comp||0,spb=60/S.bpm,sr=AC.sampleRate,size=Math.ceil(((W?W[1]-W[0]:(L?L.beats:S.length))*spb+15)*sr),groups={};
- const st=x=>{const v=Math.round((x+comp)*1000)/1000;return v};
+ const st=x=>Math.round(x*1000)/1000;
  const addW=(acc,buf,s0,d0,d1,gain,fin,fout)=>{if(!W)return rhAdd(acc,buf,s0*spb,d0*spb,(d1-d0)*spb,gain,fin*spb,fout*spb);
   const c0=Math.max(d0,W[0]),c1=Math.min(d1,W[1]);if(!(c1>c0))return;
   rhAdd(acc,buf,(s0+c0-d0)*spb,(c0-W[0])*spb,(c1-c0)*spb,gain,c0>d0?0:fin*spb,c1<d1?0:fout*spb)};
@@ -4106,14 +4111,17 @@ async function rhGroups(my,a,report,alive){
   const custom=my.plan.tracks.filter(t=>!drop(t.part,t.auto)),files=new Set(custom.flatMap(t=>t.clips.map(c=>c.file)));total=stems.length+files.size;
   for(const s of stems){const isG=guide&&s.file===guide.file,cue=isG||isClick(s),file=isG?guideFile:s.file;
    const buf=await load(async()=>soloBuf[file]||decode(file),s.name);if(!alive())return null;
-   const part=cue?(a.split?(isG?"guide":"click"):"cues"):stemPart(s)||"rest",acc=group(part,cue||s.unpitched||rhKeeps(part)?0:my.steps,s.vocal||/vocal|soprano|alto|tenor/i.test(part)),lv=levels[s.name]||{},gain=cue||lv.on===false?1:Math.pow(10,(lv.db||0)/20);
+   const part=cue?(a.split?(isG?"guide":"click"):"cues"):stemPart(s)||"rest",acc=group(part,cue||s.unpitched||rhKeeps(part)?0:my.steps+comp,s.vocal||/vocal|soprano|alto|tenor/i.test(part)),lv=levels[s.name]||{},gain=cue||lv.on===false?1:Math.pow(10,(lv.db||0)/20);
    if(!L)addW(acc,buf,0,0,buf.duration/spb,gain,0,0);
    else for(const r of apRegions(L,isG?"guide":isClick(s)?"click":s.vocal?"vocal":""))addW(acc,buf,r.s0,r.d0,r.d1,gain,r.fin||0,r.fout||0)}
   for(const f of files){const k=f.startsWith("ref:")?f:"custom:"+f,buf=await load(async()=>soloBuf[k]||decode(k),"a custom take");if(!alive())return null;
-   for(const t of custom)for(const c of t.clips)if(c.file===f)addW(group(t.part||"rest",t.unpitched||rhKeeps(t.part)?t.steps:my.steps+t.steps,t.vocal),buf,c.src,c.at,c.at+c.len,1,c.fin||0,c.fout||0)}}
+   for(const t of custom)for(const c of t.clips)if(c.file===f)addW(group(t.part||"rest",t.unpitched||rhKeeps(t.part)?t.steps:my.steps+t.steps+comp,t.vocal),buf,c.src,c.at,c.at+c.len,1,c.fin||0,c.fout||0)}}
  const n=Math.max(0,...Object.values(groups).map(g=>g.end));if(!n)throw new Error("There's no audio to mix.");
  const move=Object.values(groups).filter(g=>g.steps&&g.end);
- for(const [j,g] of move.entries()){report(0.5+0.25*j/move.length,"Changing key · "+(j+1)+" of "+move.length);await rhPitch(g,n);if(!alive())return null}
+ if(my.fast){let done=0;report(0.5,"Changing key · "+move.length+" part"+(move.length===1?"":"s"));      // Listen: a few at once
+  const next=async()=>{while(move.length){const g=move.shift();await rhPitch(g,n);done++;report(0.5+0.45*done/(done+move.length),"Changing key · "+done+" done")}};
+  await Promise.all([next(),next(),next()]);if(!alive())return null}
+ else for(const [j,g] of move.entries()){report(0.5+0.25*j/move.length,"Changing key · "+(j+1)+" of "+move.length);await rhPitch(g,n);if(!alive())return null}
  return {groups:Object.values(groups),n,sr,moved:move.length>0}}
 // A part's file: the part itself at full level (focus) or left out (practice), and everything else, Click and
 // Guide included, `down` dB below in both. Full band and the recording (no part) play as they are.
@@ -4194,7 +4202,7 @@ async function rhStems(my,a,report,alive){
 // its way: the service's arrangement, key and mix. Nothing is drawn, saved or locked.
 let rhReady=null;
 window.bwRender=async(o,report,alive)=>{await rhReady;
- rh=rhState("rehearsal");Object.assign(rh,{click:o.click,guide:o.guide,spare:o.spare,steps:o.steps,comp:o.comp||0});
+ rh=rhState("rehearsal");Object.assign(rh,{click:o.click,guide:o.guide,spare:o.spare,steps:o.steps,comp:o.comp||0,fast:!!o.fast});
  if(o.mix!=null)rh.mix=o.mix;
  rh.plan=await rhPost("api/rehearsal/plan",{sequence:o.sequence});
  if((o.steps||o.comp)&&!rh.plan.pitch)throw new Error("it needs to change key. Install the transposer in Settings > Rehearsal.");

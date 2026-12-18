@@ -173,8 +173,9 @@ def stem_part(name: str, tags: Optional[dict]) -> str:
     return saved if saved == "" or saved in PARTS else auto_part(name)
 
 
-def pitch(wav: bytes, semitones: int, vocal: bool = False) -> bytes:
-    """The audio moved by `semitones`, at the same length. `vocal` keeps a voice sounding like itself."""
+def pitch(wav: bytes, semitones: float, vocal: bool = False, fast: bool = False) -> bytes:
+    """The audio moved by `semitones`, at the same length. `vocal` keeps a voice sounding like itself.
+    `fast`: the quicker engine (the Service editor's Listen, a preview), not the finer one exports use."""
     if not -12 <= semitones <= 12:
         raise ValueError("that is more than an octave")
     tool = _tool("rubberband")
@@ -186,8 +187,8 @@ def pitch(wav: bytes, semitones: int, vocal: bool = False) -> bytes:
         src, out = Path(tmp, "in.wav"), Path(tmp, "out.wav")
         src.write_bytes(wav)
         args = ["-q", "-p", str(semitones), *(["-F"] if vocal else []), str(src), str(out)]
-        run = subprocess.run([tool, "-3", *args], capture_output=True, timeout=1800)      # -3: the finer engine
-        if run.returncode or not out.is_file():                                              # an older rubberband has no -3
+        run = subprocess.run([tool, *([] if fast else ["-3"]), *args], capture_output=True, timeout=1800)   # -3: the finer engine
+        if not fast and (run.returncode or not out.is_file()):                                              # an older rubberband has no -3
             run = subprocess.run([tool, *args], capture_output=True, timeout=1800)
         if run.returncode or not out.is_file():
             raise ValueError(f"Couldn't change the key: {run.stderr.decode(errors='replace').strip()[-300:]}")

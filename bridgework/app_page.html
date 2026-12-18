@@ -496,6 +496,10 @@ details summary{cursor:pointer}
 .tfrom{position:absolute;top:0;bottom:0;border-left:2px dashed var(--accent);z-index:4;pointer-events:none}
 .tfrom span{position:absolute;top:2px;left:4px;font-size:10.5px;color:var(--accent);white-space:nowrap}
 .listenbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.lsprog{flex-basis:100%;max-width:560px}
+.prog{display:flex;flex-direction:column;gap:6px}.progtop{display:flex;gap:10px;font-size:13px;align-items:baseline}.progtop b{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;color:var(--accent)}
+.progtrack{height:10px;border-radius:6px;background:var(--bg);border:1px solid var(--line);overflow:hidden}.progfill{height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#b9822f,var(--accent));transition:width .35s ease}
+.prog .dim{font-size:12px}.lsdemo{flex-basis:100%;margin-top:0}
 </style></head>
 <body>
 <header class="top">
@@ -2320,11 +2324,11 @@ const LS={key:"",busy:false,msg:"",err:"",run:null,from:null,cache:{},mute:{song
 const LISTEN_PRE=16,LISTEN_POST=32;           // beats of the first song before its Ending, of the next after its count-in
 const NOTE={C:0,"C#":1,Db:1,D:2,"D#":3,Eb:3,E:4,F:5,"F#":6,Gb:6,G:7,"G#":8,Ab:8,A:9,"A#":10,Bb:10,B:11};
 function lsCtx(){if(!LS.ctx)LS.ctx=new (window.AudioContext||window.webkitAudioContext)();return LS.ctx}
-async function lsMix(s,win,pitch,report){const comp=pitch?-12*Math.log2(s.play_bpm/s.bpm):0,steps=pitch?s.steps:0;
+async function lsMix(s,win,pitch,report,at,span){const comp=pitch?-12*Math.log2(s.play_bpm/s.bpm):0,steps=pitch?s.steps:0;
  const k=JSON.stringify([s.id,s.sequence,steps,s.mix,win,Math.round(comp*1000)]);if(LS.cache[k])return LS.cache[k];
- report("Opening "+s.title);const f=await setSongFrame(s.id);
- try{const got=await f.contentWindow.bwRender({sequence:s.sequence,steps,mix:s.mix==null?undefined:s.mix,click:true,guide:true,spare:false,window:win,split:true,comp},
-   (x,t)=>report(s.title+" · "+t),()=>true);
+ report(at,"Opening "+s.title);const f=await setSongFrame(s.id);
+ try{const got=await f.contentWindow.bwRender({sequence:s.sequence,steps,mix:s.mix==null?undefined:s.mix,click:true,guide:true,spare:false,window:win,split:true,comp,fast:true},
+   (x,t)=>report(at+span*0.1+span*0.9*x,s.title+" · "+t),()=>!LS.cancel);
   if(!got)throw new Error("stopped");
   const ac=lsCtx(),mk=()=>ac.createBuffer(2,got.n,got.sr),out={song:mk(),click:mk(),guide:mk()};
   for(const g of got.groups){const b=out[g.part==="click"||g.part==="guide"?g.part:"song"],L=b.getChannelData(0),R=b.getChannelData(1);
@@ -2345,14 +2349,16 @@ function lsTimeline(T,info){const A=T.a.kind==="song"?info.songs[String(T.ra.id)
 const lsBar=(T,L,t)=>t<=L.aEnd||L.bAt==null?T.a.end+(t-L.aEnd)*L.bpmA/240:T.b.start+(t-L.bAt)*L.bpmB/240-(T.stop?(T.b.start-((T.a.stop||T.a.audio_end||T.a.end)+2)):0);
 const lsTime=(T,L,bar)=>{if(L.bAt==null)return L.aEnd+(bar-T.a.end)*240/L.bpmA;
  const bs=T.stop?((T.a.stop||T.a.audio_end||T.a.end)+2):T.b.start;return bar<bs?L.aEnd+(bar-T.a.end)*240/L.bpmA:L.bAt+(bar-bs)*240/L.bpmB};
-async function lsPlay(T){const P=SV.P;if(LS.busy)return;lsStop();LS.err="";LS.busy=true;LS.key="t"+T.key;render();
- const report=t=>{LS.msg=t;const el=document.getElementById("lsmsg");if(el)el.textContent=t};
+async function lsPlay(T){const P=SV.P;if(LS.busy)return;lsStop();LS.err="";LS.busy=true;LS.cancel=false;LS.key="t"+T.key;LS.bar=lsProgBar();LS.bar.set(0.01,"Starting");render();
+ const report=(f,t)=>{LS.msg=t;LS.bar.set(f,t)};
  try{const ids=[T.a.kind==="song"?T.ra.id:null,T.b&&T.b.kind==="song"?T.rb.id:null].filter(x=>x!=null);
-  report("Getting ready");const info=await api("/api/service/listen",{st:SV.st,plan:SV.plan,ids});
+  report(0.02,"Getting ready");const info=await api("/api/service/listen",{st:SV.st,plan:SV.plan,ids});
   const L=lsTimeline(T,info);const need=[L.A,L.B].some(s=>s&&(s.steps||Math.abs(s.play_bpm-s.bpm)>0.01));
   LS.note=need&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" ");
-  const a=L.A?await lsMix(L.A,L.wA,info.pitch,report):null,b=L.B?await lsMix(L.B,L.wB,info.pitch,report):null;
-  if(SV.sel!=="t"+T.key){LS.busy=false;return}
+  const n=(L.A?1:0)+(L.B?1:0),span=0.95/Math.max(1,n);
+  const a=L.A?await lsMix(L.A,L.wA,info.pitch,report,0.05,span):null,b=L.B?await lsMix(L.B,L.wB,info.pitch,report,0.05+(L.A?span:0),span):null;
+  report(1,"Ready");LS.bar.stop();
+  if(LS.cancel||SV.sel!=="t"+T.key){LS.busy=false;LS.bar.stop();render();return}
   const ac=lsCtx();await ac.resume();const t0=ac.currentTime+0.1,from=Math.max(0,Math.min(L.end-1,LS.from&&LS.from.key===T.key?lsTime(T,L,LS.from.bar):Math.max(0,L.aEnd-6)));
   const gains={};const bus=k=>{const g=ac.createGain();g.gain.value=LS.mute[k]?0:1;g.connect(ac.destination);gains[k]=g;return g};
   ["song","click","guide","pad"].forEach(bus);const srcs=[];
@@ -2363,7 +2369,14 @@ async function lsPlay(T){const P=SV.P;if(LS.busy)return;lsStop();LS.err="";LS.bu
   if(b)for(const k of ["song","click","guide"])put(b[k],L.bAt,rate(L.B),k);
   if(L.pad&&L.pad.to>from)srcs.push(...lsPad(ac,gains.pad,L.pad,t0,from));
   LS.run={T,L,t0,from,srcs,gains};LS.busy=false;LS.msg="";render();lsTick()}
- catch(e){LS.busy=false;LS.err=e.message;render()}}
+ catch(e){LS.busy=false;LS.err=LS.cancel?"":e.message;if(LS.bar)LS.bar.stop();render()}}
+// the Song editor's progress bar: made once, then moved, so it slides rather than jumps
+function lsProgBar(){const fill=h("div",{class:"progfill"}),text=h("span",{}),pct=h("b",{}),time=h("span",{class:"dim"}),
+  track=h("div",{class:"progtrack",role:"progressbar","aria-valuemin":"0","aria-valuemax":"100"},fill),t0=Date.now();
+ const el=h("div",{class:"prog"},h("div",{class:"progtop"},text,h("span",{style:"flex:1"}),pct),track,time);
+ const clock=()=>{const s=Math.round((Date.now()-t0)/1000);time.textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0")+" so far"};
+ const timer=setInterval(clock,1000);clock();
+ return {el,set(f,t){const p=Math.round(Math.max(0,Math.min(1,f))*100);fill.style.width=p+"%";pct.textContent=p+"%";track.setAttribute("aria-valuenow",p);if(t!=null)text.textContent=t},stop(){clearInterval(timer)}}}
 // a soft pad: the root, its fifth and the octave, fading in and out
 function lsPad(ac,dest,p,t0,from){const r=String(p.key).match(/^([A-G][b#]?)/),n=r?NOTE[r[1]]:0,f=110*Math.pow(2,(n-9)/12)*(n>4?1:2);
  const at=t0+Math.max(0,p.at-from),to=t0+(p.to-from),g=ac.createGain(),lp=ac.createBiquadFilter();lp.type="lowpass";lp.frequency.value=900;
@@ -2383,10 +2396,12 @@ function lsFrom(T,bar){LS.from={key:T.key,bar};if(LS.run&&LS.run.T.key===T.key){
 function listenBar(T){const on=!!(LS.run&&LS.run.T.key===T.key),busy=LS.busy&&LS.key==="t"+T.key;
  const tog=(k,label)=>h("button",{class:"chip"+(LS.mute[k]?"":" on"),"aria-pressed":LS.mute[k]?"false":"true",onclick:()=>{LS.mute[k]=!LS.mute[k];
   if(LS.run&&LS.run.gains[k])LS.run.gains[k].gain.value=LS.mute[k]?0:1;render()}},label);
- return h("div",{class:"listenbar"},h("button",{class:"btn small"+(on?"":" primary"),disabled:busy?true:null,title:"Space plays and stops",onclick:()=>lsToggle(T)},busy?"Mixing…":on?"■ Stop":"▶ Listen"),
+ return h("div",{class:"listenbar"},h("button",{class:"btn small"+(on||busy?"":" primary"),title:busy?"Stop mixing":"Space plays and stops",onclick:()=>{if(busy){LS.cancel=true;return}lsToggle(T)}},busy?"Cancel":on?"■ Stop":"▶ Listen"),
   chips("What plays",tog("song","Songs"),T.pad?tog("pad","Pad"):"",tog("click","Click"),tog("guide","Guide")),
-  h("span",{class:"dim",id:"lsmsg",style:"font-size:12px",text:busy?LS.msg:LS.err?"":LS.note||"Click the picture to start from there"}),
-  LS.err&&LS.key==="t"+T.key?h("span",{class:"amber",style:"font-size:12px",text:"Couldn't play it: "+LS.err}):"")}
+  busy?"":h("span",{class:"dim",style:"font-size:12px",text:LS.err?"":LS.note||"Click the picture to start from there"}),
+  LS.err&&LS.key==="t"+T.key?h("span",{class:"amber",style:"font-size:12px",text:"Couldn't play it: "+LS.err}):"",
+  busy&&LS.bar?h("div",{class:"lsprog"},LS.bar.el):"",
+  h("div",{class:"note lsdemo",text:"Demo audio, to hear the timing: a quick mix with a stand-in pad. Ableton plays the real thing, with its own warping and pad sounds."}))}
 document.addEventListener("keydown",e=>{if(e.key!==" "||view!=="services"||!SV.P||e.metaKey||e.ctrlKey||e.altKey)return;
  if(e.target&&e.target.closest&&e.target.closest("input,select,textarea,[contenteditable]")||document.querySelector(".scrim,.dialog"))return;
  const T=String(SV.sel||"").startsWith("t")&&!String(SV.sel).startsWith("trig:")?svTransitions(SV.P).find(x=>"t"+x.key===SV.sel):null;if(!T)return;
