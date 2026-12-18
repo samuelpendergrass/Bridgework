@@ -2298,3 +2298,29 @@ def test_peaks_seconds_covers_what_peaks_draws(tmp_path):
         w.writeframes(b"\0\0" * 10_050)
     assert len(editor.peaks(f)) == 400
     assert editor.peaks_seconds(f) == 10.0                    # 400 buckets of 25 frames; the last 50 frames aren't drawn
+
+
+def test_one_walk_reuses_the_library_walk(tmp_path, monkeypatch):
+    """Inside one request the Library is walked once, however many plan items look up their song."""
+    import json
+    from bridgework import app, planning_center as pc, refresh
+    root, song = _app_library(tmp_path)
+    d = root / "Services" / "Sunday" / "2026-11-22 Sunday - Hope"
+    d.mkdir(parents=True)
+    items = [pc.Item(str(n), n, "song", t, 300) for n, t in enumerate(["Center", "Who Else", "Center", "Gratitude"], 1)]
+    (d / "service.json").write_text(json.dumps({"plan": {"id": "55", "service_type_id": "9", "service_type": "Sunday",
+                                                         "title": "Hope", "dates": "Nov 22", "date": "2026-11-22"},
+                                                "plan_items": refresh.to_snapshot(items)}))
+    walks = []
+    real = app._walk_now
+    monkeypatch.setattr(app, "_walk_now", lambda lib: walks.append(lib) or real(lib))
+    app.saved_services(root)
+    assert len(walks) == 4                      # outside a request: one per song, as before
+    walks.clear()
+    with app.one_walk():
+        (x,) = app.saved_services(root)
+        with app.one_walk():                    # nested blocks share the outer one
+            app.saved_services(root)
+    assert len(walks) == 1 and x["songs"] == 4 and x["song_list"][0]["in_library"]
+    app.saved_services(root)
+    assert len(walks) == 5                      # the block's cache is gone afterwards: one per song again
