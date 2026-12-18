@@ -426,7 +426,7 @@ const h=(t,a={},...k)=>{const e=document.createElement(t);
 const svg=(d,size=16,extra="")=>{const s=document.createElementNS("http://www.w3.org/2000/svg","svg");s.setAttribute("width",size);s.setAttribute("height",size);s.setAttribute("viewBox","0 0 24 24");
  s.setAttribute("fill","none");s.setAttribute("stroke","currentColor");s.setAttribute("stroke-width","2");s.setAttribute("stroke-linecap","round");s.setAttribute("stroke-linejoin","round");s.setAttribute("aria-hidden","true");s.innerHTML=d+extra;return s};
 const ICON={music:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
- plus:'<path d="M12 5v14M5 12h14"/>',cloud:'<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',download:'<path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/>',cloud:'<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/>',
  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',unlock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
  wrench:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L3.6 17.1a2.1 2.1 0 0 0 3 3l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
@@ -530,7 +530,9 @@ function renderAddService(){const old=document.getElementById("addsvc");if(old)o
  const body=SV.adding?busy("Adding "+SV.adding+"…"):SV.types==null?(SV.fetching?busy(sea("Looking for plans in Planning Center…","plans")):h("p",{class:"empty",text:"Planning Center plans didn't load."})):planColumns();
  const foot=!SV.adding&&SV.types&&SV.types.length&&!SV.signedOut?h("div",{class:"addfoot"},
   h("button",{class:"btn blue","aria-pressed":SV.addAll?"true":"false",title:SV.addAll?"Back to the folders added to the Library":"Add a plan from any service type in Planning Center",
-   onclick:()=>{SV.addAll=!SV.addAll;SV.pickType=null;render()}},SV.addAll?"Show only the Library's folders":"Show all folders and services")):"";
+   onclick:()=>{SV.addAll=!SV.addAll;SV.pickType=null;render()}},SV.addAll?"Show only the Library's folders":"Show all folders and services"),
+  h("button",{class:"btn blue","aria-pressed":SV.addPast?"true":"false",title:SV.addPast?"Back to upcoming plans":"Add a plan that's already happened from Planning Center",
+   onclick:()=>{if(!SV.addPast)PAST={};SV.addPast=!SV.addPast;SV.pickType=null;render()}},SV.addPast?"Show upcoming plans":"Load a previous service")):"";
  const sc=h("div",{class:"scrim anch",id:"addsvc",onclick:e=>{if(e.target===sc)close()}},
   h("div",{class:"dialog",id:"addbox",role:"dialog","aria-modal":"true","aria-label":SV.addPast?"Load a previous service":"Add a plan from Planning Center",style:"padding:0;overflow:hidden"},
    h("div",{class:"cardhead"},h("h2",{style:"font-size:16px;margin:0",text:SV.addPast?"Load a previous service":"Add a plan from Planning Center"}),h("div",{class:"grow"}),h("button",{class:"btn small",onclick:close},"Close")),body,foot));
@@ -874,18 +876,20 @@ function libraryView(){
    ondrop:e=>{e.preventDefault();const ids=dragIds,alt=e.altKey;dropOff();dragIds=null;if(ids&&path!==null)dropSongs(ids,path,alt)}},
    extra||svg(ICON.folder,16),h("span",{text:label}),h("span",{class:"n",text:n}));
  const tree=foldTree();
+ // your starred folders show; the others are folded away until asked for (the open folder always shows)
+ const topOf=p=>p.split("/")[0],tops={};(L.folders||[]).forEach(f=>{if(!f.path.includes("/"))tops[f.path]=f});
+ const starred=f=>isMine(tops[topOf(f.path)]),anyStar=tree.some(starred),showAll=!anyStar||recall("tb.app.showother",false);
+ const shown=showAll?tree:tree.filter(f=>starred(f)||topOf(f.path)===topOf(fold||"")),
+  hidden=new Set(tree.filter(f=>!shown.includes(f)).map(f=>topOf(f.path))).size;
  const side=h("nav",{class:"side libside","aria-label":"Library folders"},
-  h("div",{class:"sbtop"},h("span",{class:"label",text:"Songs"}),h("button",{class:"iconbtn","aria-label":"Add a folder from Planning Center",title:"Add a folder from Planning Center",onclick:e=>pcoFolderDialog(e.currentTarget)},"+")),
+  h("div",{class:"sbtop"},h("span",{class:"label",text:"Songs"}),h("button",{class:"iconbtn",style:"margin-right:4px;display:inline-flex;align-items:center;justify-content:center","aria-label":"Show Library in Finder",title:"Show Library in Finder",onclick:()=>reveal({sub:"Library"})},svg(ICON.folder,14)),h("button",{class:"iconbtn","aria-label":"Add a folder from Planning Center",title:"Add a folder from Planning Center",onclick:e=>pcoFolderDialog(e.currentTarget)},"+")),
   folderRow("All songs",null,0,L.songs.length),
-  ...tree.map(f=>folderRow(f.name,f.path,f.path.split("/").length,L.songs.filter(s=>inFold(s,f.path)).length,
+  ...shown.map(f=>folderRow(f.name,f.path,f.path.split("/").length,L.songs.filter(s=>inFold(s,f.path)).length,
     isMine(f)?h("span",{class:"mystar",title:"One of your folders (Settings > Profile)",text:"★"}):null)),
+  anyStar&&(hidden||showAll)?h("button",{class:"navb dim","aria-expanded":showAll?"true":"false",onclick:()=>{store("tb.app.showother",!showAll);render()}},
+   h("span",{class:"sico dim",text:showAll?"▾":"▸"}),h("span",{text:showAll?"Hide other folders":"Show "+hidden+" other folder"+(hidden===1?"":"s")})):"",
   h("div",{class:"sbrule"}),
-  svcSide(),
-  h("div",{class:"sblinks"},
-   keepLink(),
-   h("button",{class:"btn small",style:"margin-bottom:6px",title:"Add a plan that's already happened from Planning Center",onclick:loadPrevious},"Load Previous Service"),
-   recall("tb.app.dropmode",null)?h("button",{class:"linkb",title:"Dropping a song on a folder "+(recall("tb.app.dropmode")==="borrow"?"borrows":"moves")+" it without asking. Hold Option to do the other.",onclick:()=>{store("tb.app.dropmode",undefined);toast("Dragging a song onto a folder asks Move or Borrow again.");render()}},"Ask Move or Borrow when dragging"):"",
-   h("button",{class:"linkb",title:L.library,onclick:()=>reveal({sub:"Library"})},"Show Library in Finder")));
+  svcSide());
  const list=filtered(),online=list.filter(s=>s.files.online&&!s.downloading);
  const search=h("input",{class:"search",id:"search",placeholder:"Search title, artist, key…",value:q,oninput:e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById("search");n.focus();n.setSelectionRange(p,p)}});
  const center=h("main",{class:"center"},
@@ -1014,19 +1018,37 @@ function foldersPanel(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(vie
 let autoAt=0;
 async function autoAdd(force){if(!force&&Date.now()-autoAt<600000)return;autoAt=Date.now();
  try{const r=await api("/api/services/auto-add",{});if(r.added&&r.added.length){toast("Added from Planning Center: "+r.added.join(", ")+".");await loadSaved();render()}}catch(e){}}
-// Keep songs in upcoming services downloaded: reads what's still only in Google Drive for them, and (with the
-// switch on, per Mac) fetches it again when Drive has let it go. Checked when the Library opens, at most every 10 minutes.
-let KEEP=null,keepAt=0;
-async function keepCheck(start){keepAt=Date.now();try{KEEP=await api("/api/services/keep",{start:!!start});if(KEEP.started)toast("Downloading "+KEEP.started+" song"+(KEEP.started>1?"s":"")+" for upcoming services… · "+VOICE.download)}catch(e){KEEP={err:e.message}}if(view==="library")render()}
+// Songs in upcoming services: which are still only in Google Drive, per plan (OFF.services[service folder]).
+// Each upcoming plan in the Services list shows a green "Downloaded", or a button that downloads its songs.
+// Settings > Library has a per-Mac switch that downloads them again whenever Drive lets them go.
+let OFF=null,offAt=0,offPoll=null;
+async function offLoad(){offAt=Date.now();try{OFF=await api("/api/services/offline")}catch(e){OFF={err:e.message,services:{},songs:[]}}
+ const busy=Object.values(OFF.services||{}).some(x=>x.downloading);
+ if(busy&&!offPoll)offPoll=setInterval(()=>{offLoad()},3000);if(!busy&&offPoll){clearInterval(offPoll);offPoll=null;if(OFF&&!OFF.err)libSig=""}
+ if(view==="library"||view==="settings")render()}
+function offMaybe(){if(Date.now()-offAt<120000||!SV.saved)return;offAt=Date.now();setTimeout(async()=>{await offLoad();if(keepAuto()&&OFF&&OFF.songs.some(x=>x.online))offDownload(null,true)},0)}
+async function offDownload(service,quiet){try{const r=await api("/api/services/keep",{start:true,service:service});
+  if(!quiet&&r.started)toast("Downloading "+r.started+" song"+(r.started>1?"s":"")+" from Google Drive… · "+VOICE.download);await offLoad()}catch(e){toast(e.message,true)}}
 function keepAuto(){return !!recall("tb.app.keepdl",false)}
-function keepMaybe(){if(Date.now()-keepAt<600000||!SV.saved)return;keepAt=Date.now();setTimeout(()=>keepCheck(keepAuto()),0)}
-function keepLink(){keepMaybe();const on=keepAuto(),need=KEEP&&!KEEP.err&&KEEP.need?KEEP.need:0;
- return h("div",{style:"margin-bottom:6px"},
-  h("button",{class:"btn small",title:"Google Drive lets downloaded songs go when this Mac needs space. This downloads the songs in services from today on, so they open fast.",
-   onclick:()=>keepCheck(true)},need?"Download songs for upcoming services":"Songs for upcoming services"),
-  h("div",{class:"dim",style:"font-size:12px;margin:4px 0 2px",text:KEEP==null?"Checking…":KEEP.err?KEEP.err:need?need+" of "+KEEP.songs+" songs still online ("+fmtBytes(KEEP.online_bytes)+")":KEEP.songs?"All "+KEEP.songs+" songs are on this Mac":"No upcoming services"}),
-  h("label",{class:"dim",style:"font-size:12px;display:flex;gap:6px;align-items:center;cursor:pointer",title:"Whenever Drive has let one of these songs go, download it again. Saved on this Mac only."},
-   h("input",{type:"checkbox",checked:on,onchange:e=>{store("tb.app.keepdl",e.target.checked);if(e.target.checked)keepCheck(true);else render()}}),"Keep them downloaded"))}
+// a plan's state in the Services list: [tag text, colour, download button or null]
+function offTag(x){const o=OFF&&OFF.services&&OFF.services[x.folder];
+ if(x.built)return ["Built",SVC_TAG.built[1],o&&o.need&&!o.downloading?offButton(x,o):null];
+ if(!o||!o.songs)return SVC_TAG.saved.concat([null]);
+ if(o.downloading)return ["Downloading…","#7FB4F0",null];
+ if(!o.need)return ["Downloaded","#7FD18B",null];
+ return ["Saved",SVC_TAG.saved[1],offButton(x,o)]}
+function offButton(x,o){return h("span",{class:"iconbtn",role:"button",tabindex:"0",style:"width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center",
+  title:"Download "+o.need+" song"+(o.need>1?"s":"")+" ("+fmtBytes(o.online_bytes)+") from Google Drive for this service",
+  "aria-label":"Download this service's songs",
+  onclick:e=>{e.stopPropagation();offDownload(x.folder)},onkeydown:e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();offDownload(x.folder)}}},svg(ICON.download,14))}
+// Settings > Library
+function keepSettings(){offMaybe();const on=keepAuto(),n=OFF&&OFF.songs?OFF.songs.filter(x=>x.online).length:0,
+  bytes=OFF&&OFF.songs?OFF.songs.reduce((t,x)=>t+(x.online?x.online_bytes:0),0):0;
+ return h("div",{class:"form"},
+  h("label",{class:"optrow",style:"cursor:pointer",title:"Whenever Google Drive has let one of these songs go, download it again. Saved on this Mac only."},
+   h("input",{type:"checkbox",checked:on,onchange:e=>{store("tb.app.keepdl",e.target.checked);if(e.target.checked&&OFF&&OFF.songs.some(x=>x.online))offDownload(null,true);else render()}}),
+   h("span",{text:"Keep the songs in upcoming services downloaded"})),
+  h("div",{class:"full ro-note",text:"Google Drive lets downloaded songs go when this Mac needs space. With this on, Bridgework downloads them again for every service from today on."+(OFF==null?"":OFF.err?" ("+OFF.err+")":n?" Right now "+n+" song"+(n>1?"s are":" is")+" still online ("+fmtBytes(bytes)+").":" Right now all of them are on this Mac.")}))}
 const pcoLib=()=>{const m={};(L&&L.folders||[]).forEach(f=>{if(f.pco)m[f.pco]=f});return m};
 const ownerOf=(t,m)=>t?(m["st:"+t.id]||(t.folder_ids||[]).map(i=>m[i]).find(Boolean)):null;
 // The Library's Services list, grouped like Planning Center: folder > service type > plans. The person's
@@ -1046,7 +1068,7 @@ function svcGroups(){const list=SV.saved||[],types=SV.types||[],mine=new Set((SE
 function svcSide(){if(SV.types==null&&!SV.fetching&&!SV.err&&SET&&SET.pc&&SET.pc.signed_in){setTimeout(loadPlans,0);setTimeout(autoAdd,0)}
  if(!SET&&!SV.setAsked){SV.setAsked=true;setTimeout(()=>loadSettings().then(render),0)}
  const out=[h("div",{class:"sbtop"},h("span",{class:"label",text:"Services"}),h("button",{class:"iconbtn",id:"addsvcbtn","aria-label":"Add a plan from Planning Center",title:"Add a plan from one of the Library's folders",onclick:addService},"+"))];
- const groups=svcGroups();SV.svcOpen=SV.svcOpen||{};
+ offMaybe();const groups=svcGroups();SV.svcOpen=SV.svcOpen||{};
  if(!groups.length)out.push(h("div",{class:"dim",style:"padding:4px 8px;font-size:12px",text:SV.saved==null?"Looking in the Services folder…":"None yet. Add a plan with +."}));
  const anyMine=groups.some(G=>G.mine);
  groups.forEach(G=>{const multi=groups.length>1||!!G.label;const open=SV.svcOpen[G.key]!=null?SV.svcOpen[G.key]:(G.mine||!anyMine);
@@ -1055,9 +1077,9 @@ function svcSide(){if(SV.types==null&&!SV.fetching&&!SV.err&&SET&&SET.pc&&SET.pc
   const ts=Object.values(G.types);
   // a type's name only shows when the folder has several; with one, the folder's own row already says it
   ts.forEach(T=>{if(ts.length>1)out.push(h("div",{class:"sttype",style:"padding-left:"+(multi?26:10)+"px",text:T.name||"Services"}));
-   T.rows.forEach(x=>{const [tag,col]=SVC_TAG[x.built?"built":"saved"];
+   T.rows.forEach(x=>{const [tag,col,btn]=offTag(x);
     out.push(h("button",{class:"navb"+(libSvc===x.folder?" on":""),style:"padding-left:"+(multi?30:14)+"px",title:(x.title?x.title+" · ":"")+tag,onclick:()=>{libSvc=x.folder;render()}},
-     h("span",{class:"sico",style:"color:"+col,text:"●"}),h("span",{class:"sname",text:x.dates}),h("span",{class:"stag",style:"color:"+col,text:tag})))})})});
+     h("span",{class:"sico",style:"color:"+col,text:"●"}),h("span",{class:"sname",text:x.dates}),h("span",{class:"stag",style:"color:"+col,text:tag}),btn||""))})})});
  return h("div",{style:"display:flex;flex-direction:column;gap:2px"},...out)}
 // the Library's service timeline: every plan item in order, each song or countdown with what it still needs
 let SVT={key:"",data:null,err:"",busy:false};
@@ -2879,6 +2901,9 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
  if(setTab==="library"){const root=h("input",{class:"in wide mono",id:"root",value:SET.root});
   settingsBar(m,{dirty:()=>root.value!==SET.root,save:()=>save({root:root.value},"Saved. The library now reads from "+root.value+"."),undo:()=>render()});
   m.append(sec("fold-h","Folders","Planning Center folders in the Library",foldersPanel()));
+  m.append(sec("keep-h","Downloads","Songs in upcoming services",h("div",{},keepSettings(),
+   recall("tb.app.dropmode",null)?h("div",{class:"optrow",style:"margin-top:10px"},h("span",{class:"dim",text:"Dragging a song onto a folder "+(recall("tb.app.dropmode")==="borrow"?"borrows":"moves")+" it without asking."}),
+    h("button",{class:"btn small",onclick:()=>{store("tb.app.dropmode",undefined);toast("Dragging a song onto a folder asks Move or Borrow again.");render()}},"Ask again")):"")));
   m.append(sec("gen-h","Bridgework Library","Where the songs, services and template live",h("div",{class:"form"},
    h("label",{for:"root",class:"dim"},"Tracks folder"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},root),
    h("span",{class:"dim"},"Library"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.library}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Library"})},"Show")),
