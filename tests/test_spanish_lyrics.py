@@ -230,3 +230,68 @@ def test_pdf_needs_a_mac(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
     with pytest.raises(ValueError, match="Mac"):
         sl.pdf_text(b"%PDF-1.4")
+
+
+# what the local model would give back for each Spanish line (close, never word for word)
+BACK = {
+    "Eres la luz de la mañana": "You are the light of the morning",
+    "Eres el canto en la noche": "You are the song in the night",
+    "Cada paso que doy, estás conmigo": "Every step I take, You are with me",
+    "Me guardas cerca de Ti": "You hold me close to You",
+    "Alzamos la mirada a Ti": "We lift our gaze to You",
+    "Fiel y verdadero": "Faithful and true",
+    "Tu amor nos guía a casa": "Your love guides us home",
+    "Por siempre somos Tuyos": "Forever we are Yours",
+    "Por siempre, por siempre": "Forever, forever",
+    "Somos Tuyos": "We are Yours",
+}
+
+
+def _english_song():
+    v = lt.Block("VERSE 1", [], {"1 Line": ["You are the light in the morning", "You are the song in the night",
+                                            "Every step I take You are with me", "Holding me close in Your sight"], "2 Line": []})
+    c = lt.Block("CHORUS 1", [], {"1 Line": ["We lift our eyes to You", "Faithful and true", "Your love will lead us home",
+                                             "Forever we are Yours"], "2 Line": []})
+    t = lt.Block("TAG", [], {"1 Line": ["Forever, forever", "We are Yours"], "2 Line": []})
+    return lt.LyricText("t", [v, c, t], {"2": "VERSE 1", "3": "CHORUS 1", "4": "TAG"}, True, {})
+
+
+def test_meaning_pairs_sections_whose_names_differ():
+    text = _english_song()
+    # the published song calls them something else, and puts the tag first
+    found = sl.blocks_from_text("Final\nPor siempre, por siempre\nSomos Tuyos\n\nEstrofa\nEres la luz de la mañana\n"
+                                "Eres el canto en la noche\nCada paso que doy, estás conmigo\nMe guardas cerca de Ti\n\n"
+                                "Coro\nAlzamos la mirada a Ti\nFiel y verdadero\nTu amor nos guía a casa\nPor siempre somos Tuyos\n")
+    names = sl.match_published(text, found)                 # by name alone it can't tell: it goes wrong
+    assert "TAG" not in names["slides"] or names["slides"]["TAG"][0] != "Por siempre, por siempre"
+    m = sl.match_published(text, found, BACK)
+    assert m["meaning"] and m["slides"]["VERSE 1"][0] == "Eres la luz de la mañana"
+    assert m["slides"]["CHORUS 1"] == ["Alzamos la mirada a Ti", "Fiel y verdadero", "Tu amor nos guía a casa", "Por siempre somos Tuyos"]
+    assert m["slides"]["TAG"] == ["Por siempre, por siempre", "Somos Tuyos"]
+    assert not m["check"]["VERSE 1"] and "alike" in m["rows"][0]["what"]
+
+
+def test_meaning_cuts_a_song_with_no_section_names_into_sections():
+    text = _english_song()
+    lines = [k for k in BACK if k not in ("Por siempre, por siempre", "Somos Tuyos")][:8] + ["Por siempre, por siempre", "Somos Tuyos"]
+    m = sl.match_published(text, sl.blocks_from_text("\n".join(lines)), BACK)
+    assert m["slides"]["VERSE 1"][3] == "Me guardas cerca de Ti"
+    assert m["slides"]["CHORUS 1"][0] == "Alzamos la mirada a Ti" and m["slides"]["TAG"][1] == "Somos Tuyos"
+
+
+def test_meaning_places_lines_on_slides_the_english_breaks_differently():
+    eng = ["You are the light in the morning, the song in the night", "Every step I take", "You are with me"]
+    got = sl.fit_by_meaning(["Eres la luz de la mañana", "Eres el canto en la noche", "Cada paso que doy, estás conmigo"],
+                            BACK, eng)
+    got = sl.fit_by_meaning(["Eres la luz de la mañana", "Eres el canto en la noche", "Cada paso que doy,", "estás conmigo"],
+                            dict(BACK, **{"Cada paso que doy,": "Every step I take,", "estás conmigo": "You are with me"}), eng)
+    assert got[0] == ["Eres la luz de la mañana Eres el canto en la noche", "Cada paso que doy,", "estás conmigo"]
+    assert min(got[1]) > sl.SURE
+
+
+def test_meaning_marks_a_slide_it_cannot_match():
+    text = _english_song()
+    found = sl.blocks_from_text("Estrofa\nEres la luz de la mañana\nEres el canto en la noche\nCada paso que doy, estás conmigo\n"
+                                "Algo que no tiene nada que ver\n")
+    m = sl.match_published(text, found, dict(BACK, **{"Algo que no tiene nada que ver": "Something with nothing to do with it"}))
+    assert m["check"]["VERSE 1"] == [3]
