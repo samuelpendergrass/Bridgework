@@ -839,13 +839,23 @@ function schedulePoll(){clearTimeout(pollT);if(!L)return;const busy=L.songs.some
  if(busy||waiting)pollT=setTimeout(()=>{if(document.hidden||view==="settings")schedulePoll();else loadLibrary(true)},busy?1500:4000)}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&picked.size&&view==="library"&&!document.querySelector(".scrim")){picked.clear();render()}});
 // Look at the Drive again when the window comes back (songs may have been added in Finder meanwhile),
-// or when Rescan is clicked: the library, the saved services and the open service's readiness.
+// or when Refresh is clicked: the library, the saved services and the open service's readiness. Refresh on a
+// service in the Library also asks Planning Center again, for its plan and the other campuses' plans that day.
 let lastScan=0;
 function rescan(force){const now=Date.now();if(!force&&now-lastScan<3000)return;lastScan=now;
- if(L||force)loadLibrary(!force);loadSaved();if(view==="services"&&SV.P&&!SV.saving)loadPlanQuiet();if(force)toast("Looked at the Library and Services folders again")}
+ if(L||force)loadLibrary(!force);loadSaved();if(view==="services"&&SV.P&&!SV.saving)loadPlanQuiet();if(!force)return;
+ const x=view==="library"&&libSvc?(SV.saved||[]).find(y=>y.folder===libSvc):null;
+ if(!x){toast("Refreshed from the Drive.");return}
+ refreshPlans(x).then(ok=>toast(ok===null?"Refreshed from the Drive.":ok?"Refreshed from the Drive and Planning Center.":"Refreshed from the Drive. Planning Center couldn't be reached.",ok===false))}
+// a service's plan read again from Planning Center now; the other campuses' plans are read again as the page draws them
+async function refreshPlans(x){for(const k of Object.keys(BUF))delete BUF[k];
+ if(!x.service_type_id||/^local-/.test(x.plan_id||"")){render();return null}
+ try{const d=await api("/api/pc/plan?st="+enc(x.service_type_id)+"&plan="+enc(x.plan_id)+"&live=1");
+  if(SVT.data&&SVT.data.folder===d.folder){SVT.data=d;SVT.checked=Date.now()}render();return true}
+ catch(e){render();return false}}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)rescan()});
 window.addEventListener("focus",()=>rescan());
-const rescanBtn=()=>h("button",{class:"btn",title:"Look at the Library and Services folders again (also happens when you come back to this window)",onclick:()=>rescan(true)},svg(ICON.refresh,16),"Rescan");
+const rescanBtn=pco=>h("button",{class:"btn",title:pco?"Get the latest from the Drive folders and from Planning Center (this plan and the other campuses' plans for the same day)":"Look at the Library and Services folders on the Drive again (also happens when you come back to this window)",onclick:()=>rescan(true)},svg(ICON.refresh,16),"Refresh");
 function keepFocus(fn){const a=document.activeElement,id=a&&a.id,ss=a&&a.selectionStart,se=a&&a.selectionEnd;fn();
  if(id){const n=document.getElementById(id);if(n&&n!==a){n.focus();try{if(ss!=null)n.setSelectionRange(ss,se)}catch(e){}}}}
 function dlInfo(d){const pct=d.total_bytes?Math.floor(d.done_bytes/d.total_bytes*100):0;
@@ -1111,14 +1121,14 @@ function svcSide(){if(SV.types==null&&!SV.fetching&&!SV.err&&SET&&SET.pc&&SET.pc
  return h("div",{style:"display:flex;flex-direction:column;gap:2px"},...out)}
 // the Library's service timeline: every plan item in order, each song or countdown with what it still needs
 let SVT={key:"",data:null,err:"",busy:false};
-async function loadSvcTimeline(x,key){SVT={key,data:SVT.key===key?SVT.data:null,err:"",busy:true};
+async function loadSvcTimeline(x,key){SVT={key,data:SVT.key===key?SVT.data:null,err:"",busy:true,checked:SVT.key===key?SVT.checked:null};
  const url="/api/pc/plan?st="+enc(x.service_type_id||"")+"&plan="+enc(x.plan_id);
  try{const d=await api(url);if(SVT.key===key)SVT.data=d}catch(e){if(SVT.key===key)SVT.err=e.message}
  if(SVT.key===key){SVT.busy=false;if(view==="library")render()}
  // then ask Planning Center what it has now, so the PCO column and the bumper's PCO time aren't stale
  // (the saved copy only changes when changes are applied in the Service editor). Offline: keep the saved one.
  if(SVT.key!==key||!x.service_type_id||/^local-/.test(x.plan_id||""))return;
- try{const d=await api(url+"&live=1");if(SVT.key===key){SVT.data=d;if(view==="library")render()}}catch(e){}}
+ try{const d=await api(url+"&live=1");if(SVT.key===key){SVT.data=d;SVT.checked=Date.now();if(view==="library")render()}}catch(e){}}
 async function svtlEdit(x,d,fn){const st=JSON.parse(JSON.stringify(d.state||{}));fn(st);
  try{const r=await api("/api/service/state",{folder:d.folder,state:st,rev:d.state_rev});d.state=r.state;d.state_rev=r.state_rev;render();SVT.key="";render()}
  catch(e){toast(e.message,true)}}
@@ -1270,7 +1280,7 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
     title:ready<x.songs?"Every song has to be in the library first. Open it in the Service editor to see what's missing.":"Builds the Live set and ProPresenter playlist with this service's saved edits",
     onclick:()=>runBuild(x.service_type_id,x.plan_id,[x.dates,x.service_type].filter(Boolean).join(" · "),[],()=>loadSaved())},SV.building?"Building…":"Build Live set")),
    h("div",{class:"grow"}),
-   rescanBtn(),
+   rescanBtn(true),
    h("button",{class:"btn",onclick:()=>reveal({sub:"Services"})},"Show in Finder"),
    h("button",{class:"btn primary",onclick:()=>openService(x.service_type_id,x.plan_id)},"Open in Service editor"),
    h("div",{class:"svrel"},h("button",{class:"btn svcmorebtn","aria-label":"More actions","aria-expanded":svcMore?"true":"false",title:"More",onclick:e=>{e.stopPropagation();svcMore=!svcMore;render()}},"⋯"),
@@ -1281,7 +1291,8 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
      h("button",{class:"popitem danger",title:"Moves the service folder to Services/_Deleted; nothing is erased.",
       onclick:async()=>{svcMore=false;render();if(!confirm("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more."))return;
      try{await api("/api/service/delete",{folder:x.folder});libSvc=null;toast("Deleted “"+x.dates+"”. Its folder is in Services/_Deleted.");await loadSaved();render()}catch(e){toast(e.message,true)}}},h("strong",{text:"Delete service…"}),h("span",{class:"dim",text:"Moves its folder to Services/_Deleted"}))):"")),
-  h("div",{class:"dim",style:"font-size:12px;margin-top:-10px",text:[x.saved_at?"Saved "+when(x.saved_at)+(x.saved_by?" by "+x.saved_by:""):"Not edited yet",x.built?"Live set built "+when(x.built):"Live set not built"].join(" · ")}),
+  h("div",{class:"dim",style:"font-size:12px;margin-top:-10px",text:[x.saved_at?"Saved "+when(x.saved_at)+(x.saved_by?" by "+x.saved_by:""):"Not edited yet",x.built?"Live set built "+when(x.built):"Live set not built",
+   SVT.checked&&SVT.data&&SVT.data.folder===x.folder?"Planning Center checked "+new Date(SVT.checked).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):""].filter(Boolean).join(" · ")}),
   glancePanel(x),
   svcTimeline(x),
   h("section",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"History"})),
@@ -1835,7 +1846,8 @@ const bumperTip=(b,mode)=>b?(b.pc_only?"Planning Center's time: not every song i
 // Read from the other services' plans (their saved copies), kept while their saved_at stays the same.
 const BUF={};
 function planOf(x){const k=x.folder+"|"+(x.saved_at||"");if(k in BUF)return BUF[k];BUF[k]=undefined;
- api("/api/pc/plan?st="+enc(x.service_type_id||"")+"&plan="+enc(x.plan_id)).then(d=>{BUF[k]=d;if(view==="library")render()},()=>{BUF[k]=null;if(view==="library")render()});
+ const url="/api/pc/plan?st="+enc(x.service_type_id||"")+"&plan="+enc(x.plan_id),live=x.service_type_id&&!/^local-/.test(x.plan_id||"");
+ (live?api(url+"&live=1").catch(()=>api(url)):api(url)).then(d=>{BUF[k]=d;if(view==="library")render()},()=>{BUF[k]=null;if(view==="library")render()});
  return undefined}
 const planBumper=d=>d?(d.preview&&d.preview.bumper)||d.pc_bumper||null:d;
 function bumperOf(x){return planBumper(planOf(x))}
