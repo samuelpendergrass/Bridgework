@@ -353,8 +353,8 @@ def find_song_folders(library: Path, title: str) -> List[Path]:
     written differently (see _loose_key); failing that, a medley whose first song is this one (or
     the other way round), or a near spelling."""
     import difflib
-    from .app import _walk
-    folders = [(d, song_import._folder_info(d)[0]) for d in _walk(Path(library))[0]]
+    from .app import song_titles
+    folders = song_titles(Path(library))
     want = _title_key(title)
     hits = [d for d, t in folders if _title_key(t) == want]
     if hits or not want:

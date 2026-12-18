@@ -144,10 +144,52 @@ def _progress(step: str, item: str = "", n: int = 0, total: int = 0) -> None:
     PROGRESS = {"step": step, "item": item, "n": n, "total": total, "at": time.time()}
 
 
+_WALKS = threading.local()
+
+
+@contextlib.contextmanager
+def one_walk():
+    """Within this block (one GET request), the Library is walked once and the result reused. Finding each
+    plan item's song walks the whole Library, and on the Drive every walk lists every folder again, so a
+    service with five songs (and the Library's list of services) paid for a walk per song."""
+    outer = getattr(_WALKS, "cache", None)
+    if outer is None:
+        _WALKS.cache = {}
+    try:
+        yield
+    finally:
+        if outer is None:
+            _WALKS.cache = None
+
+
 def _walk(library: Path):
     """(songs, folders) under the Library. A song is a folder holding MultiTrack.als; any other
     folder is an organizing folder (its songs may sit in folders inside it too). These are real
     folders, so Finder and Google Drive show the same organization the app does."""
+    cache = getattr(_WALKS, "cache", None)
+    if cache is not None:
+        key = str(library)
+        if key not in cache:
+            cache[key] = _walk_now(library)
+        songs, folders = cache[key]
+        return list(songs), list(folders)
+    return _walk_now(library)
+
+
+def song_titles(library: Path) -> list:
+    """[(song folder, its title)] for every song in the Library, once per one_walk() block."""
+    from . import song_import
+    cache = getattr(_WALKS, "cache", None)
+    key = ("titles", str(library))
+    if cache is not None and key in cache:
+        return cache[key]
+    out = [(d, song_import._folder_info(d)[0]) for d in _walk(library)[0]]
+    if cache is not None:
+        cache[key] = out
+    return out
+
+
+def _walk_now(library: Path):
     songs, folders = [], []
 
     def go(d: Path, depth: int):
@@ -2225,6 +2267,10 @@ def make_handler(state: dict):
             return self._redirect(f"http://{back}/#settings/profile")
 
         def do_GET(self):
+            with one_walk():            # one walk of the Library per request, however many songs it looks up
+                return self._do_GET()
+
+        def _do_GET(self):
             if self._editor("do_GET"):
                 return
             path = urllib.parse.urlsplit(self.path).path
