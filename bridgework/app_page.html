@@ -1201,7 +1201,7 @@ function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"sho
      !d?h("div",{class:"big mono",style:"font-size:34px;font-weight:600;line-height:1.1",text:"…"}):
      !lines.length?h("div",{class:"dim",style:"font-size:13px;margin-top:8px",text:b?"No "+(mode==="broadcast"?"Decode":"Broadcast")+" service on "+(x.dates||"this date"):"No bumper to compare"}):
      h("div",{},...lines.map(l=>h("div",{class:"mono "+l.cls,style:"font-size:"+(lines.length>1?16:34)+"px;font-weight:600;line-height:1.2",
-      title:l.pco?l.name+" has no Ableton time (not saved in Bridgework, or a song isn't in the Library), so this uses its bumper time in Planning Center":null,
+      title:l.tip||(l.pco?l.name+" has no Ableton time (not saved in Bridgework, or a song isn't in the Library), so this uses its bumper time in Planning Center":null),
       text:(lines.length>1?l.name+(l.pco?" (PCO)":"")+": ":"")+(l.wait?"…":l.buf==null?"–:––":smmss(l.buf))})),lines.length===1?h("div",{class:"dim",style:"font-size:12px",text:lines[0].name+(lines[0].pco?" · Planning Center time":"")}):"")));
    return h("div",{style:"display:contents"},bcard,buf)})(),
    stat("Last saved",x.saved_at?when(x.saved_at):"Not edited yet","",x.saved_at&&x.saved_by?"by "+x.saved_by:"","font-size:15px;font-weight:500;margin-top:3px"),stat("Live set",x.built?"Built "+when(x.built):"Not built yet",x.built?"green":"amber")),
@@ -1771,10 +1771,20 @@ function partners(x,mode){
  const pco=bufTypes().filter(t=>t.id!==x.service_type_id&&!have.has(t.id)&&inLibrary(t)&&svcMode(t.id)===mode).flatMap(t=>{
   const p=(t.plans||[]).find(p=>shareDay(x,p));return p?[{folder:"pco:"+p.id,service_type_id:t.id,service_type:t.name,plan_id:p.id,pco:true}]:[]});
  return [...saved,...pco]}
+// where a bumper time is counted from
+const bumperFrom=bb=>bb.from==="countdown"?"the countdown reads zero":bb.from==="pre"?"the pre-service items end":"the Live set starts";
 function bufferLines(x,b,mode){const min=Object.assign({},BDEF,SET&&SET.bumper).buffer;
  const others=partners(x,mode==="broadcast"?"decode":"broadcast");
- return others.map(y=>{const ob=bumperOf(y);const t=ob?(y.pco?ob.pc_at:ob.at):null;const buf=ob&&b?(mode==="broadcast"?t-b.at:b.at-t):null;
-  return {name:y.service_type||"Service",pco:!!(y.pco||ob&&ob.pc_only),buf,cls:buf==null?"":buf<min?"red":"green",wait:ob===undefined,min}})}
+ return others.map(y=>{const ob=bumperOf(y);const usePc=!!(y.pco||ob&&ob.pc_only),t=ob?(y.pco?ob.pc_at:ob.at):null;const buf=ob&&b?(mode==="broadcast"?t-b.at:b.at-t):null;
+  // the working, for the hover: both times, what each is counted from, and which minus which
+  let tip="";
+  if(ob&&b){const mine=x.service_type||"This service",theirs=y.service_type||"Service",myMode=MODE_NAME[mode],theirMode=mode==="broadcast"?"Decode":"Broadcast";
+   const part=(who,role,bb,time,pc)=>who+" ("+role+"): "+(bb.kind==="message"?"message":"bumper")+" at "+mmss(time)+" after "+bumperFrom(bb)+(pc?" (Planning Center's time: no Ableton time)":"")+".";
+   const [at,bt]=mode==="broadcast"?[t,b.at]:[b.at,t];
+   tip=part(mine,myMode,b,b.at,b.pc_only)+"\n"+part(theirs,theirMode,ob,t,usePc)+"\n"+
+    "Buffer = the Decode service's time minus the Broadcast one's = "+mmss(at)+" − "+mmss(bt)+" = "+smmss(at-bt)+" (red under "+mmss(min)+")."+
+    (y.pco?"\n"+theirs+" isn't saved in Bridgework, so this uses its Planning Center plan for the same day.":"")}
+  return {name:y.service_type||"Service",pco:!!usePc,buf,tip,cls:buf==null?"":buf<min?"red":"green",wait:ob===undefined,min}})}
 function svClose(){SV.pickerOpen=SV.readyOpen=SV.exportOpen=SV.reviewOpen=false}
 document.addEventListener("click",e=>{if(view!=="services")return;if(e.target.closest(".svpop,.svpopbtn"))return;
  if(SV.pickerOpen||SV.readyOpen||SV.exportOpen){svClose();render()}});
