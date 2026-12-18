@@ -109,20 +109,23 @@ def test_offline_state_per_service_and_pins(tmp_path, monkeypatch):
         app.pin_paths(tmp_path, "T/nothing")
 
 
-def test_download_that_leaves_files_online_is_recorded(tmp_path, monkeypatch):
+def test_show_to_pin_selects_the_songs_in_finder(tmp_path, monkeypatch):
     from bridgework import app
-    lib = tmp_path / "Library"
-    song = lib / "W" / "Center"
+    calls = []
+    monkeypatch.setattr(app, "open_on_mac", lambda *a: calls.append(a) or True)
+    assert app.show_to_pin([]) == {"shown": 0} and not calls
+    songs = [tmp_path / str(i) for i in range(app.PIN_SHOW + 5)]
+    got = app.show_to_pin(songs)
+    assert got["shown"] == app.PIN_SHOW and got["total"] == len(songs) and got["paths"] == []
+    assert calls == [("-R", *[str(x) for x in songs[:app.PIN_SHOW]])]
+
+
+def test_a_songs_pin_is_never_kept_in_the_cache(tmp_path, monkeypatch):
+    from bridgework import app, libcache
+    assert "pinned" in libcache.LIVE
+    song = tmp_path / "Library" / "Song"
     song.mkdir(parents=True)
-    (song / "a.wav").write_bytes(b"x" * 10)
-    monkeypatch.setattr(app, "song_files", lambda f: [song / "a.wav"])
-    monkeypatch.setattr(app, "is_online_only", lambda st: True)            # Drive never fills it in
-    from types import SimpleNamespace         # run the download's thread at once (only app's own threading is swapped)
-    monkeypatch.setattr(app, "threading", SimpleNamespace(
-        Thread=lambda target, daemon=True, **kw: type("T", (), {"start": lambda self: target()})()))
-    app.DL_RESULT.clear()
-    app.download([song], lib)
-    assert app.DL_RESULT["W/Center"]["left"] == 1 and "W/Center" not in app.DOWNLOADS
-    monkeypatch.setattr(app, "is_online_only", lambda st: False)           # next time it all came down
-    app.download([song], lib)
-    assert "W/Center" not in app.DL_RESULT
+    monkeypatch.setattr(libcache, "get", lambda fid, fp: {"entry": {"title": "Song"}, "files": [], "info": {"borrowed": []}, "checked": True})
+    monkeypatch.setattr(app.drive_pins, "is_pinned", lambda f, pins: f.name in pins)
+    assert app.cached_entry(song, tmp_path / "Library", {}, pins={"Song"})["pinned"] is True
+    assert app.cached_entry(song, tmp_path / "Library", {}, pins=set())["pinned"] is False

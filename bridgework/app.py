@@ -23,7 +23,6 @@ import subprocess
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 import urllib.parse
 import uuid
 import webbrowser
@@ -575,7 +574,7 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
         elif not files.get("stems"):
             add("stems", "No stems in its MultiTracks folder", "song:stems")
         elif files.get("online"):
-            add("stems", f"{files['online']} files are online only; download them to this Mac", "song:stems")
+            add("stems", f"{files['online']} files are online only; keep the song on this Mac (pin it in Finder)", "song:stems")
         if not row.get("lyrics"):
             add("lyrics", "No lyrics yet", "song:lyrics")
         elif not row.get("timed"):
@@ -689,15 +688,13 @@ def setup_state(folder: Path, has_build: bool) -> dict:
     return {"state": "done", "text": "Ready", "tab": "stems"}
 
 
-DOWNLOADS: dict = {}          # song folder name -> files still to fetch, while the app downloads it
 SEEN: dict = {}               # song folder name -> (bytes on this Mac, when that last went up)
 ACTIVE_FOR = 30               # seconds: a song whose local bytes went up this recently is downloading
-_dl_lock = threading.Lock()
 
 
 def download_state(name: str, files: dict):
     """Progress for a song that is coming down from Google Drive, whoever started it:
-    the app's Download button, Drive itself, or the song editor reading the stems.
+    Drive itself (a song just pinned in Finder), or the song editor reading the stems.
     Drive fills each file in one go, so progress moves a file at a time."""
     now = time.time()
     local = files["bytes"] - files["online_bytes"]
@@ -706,12 +703,10 @@ def download_state(name: str, files: dict):
         SEEN[name] = (local, 0.0)
     elif local > prev[0]:
         SEEN[name] = (local, now)
-    ours = name in DOWNLOADS
-    active = ours or (files["online"] and now - SEEN[name][1] < ACTIVE_FOR)
-    if not active or not files["online"]:
+    if not files["online"] or now - SEEN[name][1] >= ACTIVE_FOR:
         return None
     return {"done_files": files["files"] - files["online"], "total_files": files["files"],
-            "done_bytes": local, "total_bytes": files["bytes"], "by_app": ours}
+            "done_bytes": local, "total_bytes": files["bytes"]}
 
 
 IMPORTS: dict = {}            # song id -> ("running" | "done", the folder's .als/.pro signature)
@@ -771,7 +766,8 @@ def _imported_note(folder: Path) -> str:
     return m.get("why", "") if m.get("result") == "imported" else ""
 
 
-def song_entry(folder: Path, library: Path = None, fmap: dict = None) -> dict:
+def song_entry(folder: Path, library: Path = None, fmap: dict = None, pins: Optional[set] = None) -> dict:
+    """A song for the Library list. `pins`: what drive_pins.pinned_ids() gave, when it's already been read."""
     info = folder_parts(folder.name)
     from . import setsong
     projects = setsong.is_set_song(folder)
@@ -798,7 +794,8 @@ def song_entry(folder: Path, library: Path = None, fmap: dict = None) -> dict:
                 setup=setup_state(folder, any(a["build"] for a in arrs)), importing=importing,
                 imported=_imported_note(folder),
                 sets=(_import_marker(folder).get("arrangements") or {}), found=scan.found(folder),
-                custom=_custom_count(folder), downloading=download_state(fid, files), art=_art.find(folder))
+                custom=_custom_count(folder), downloading=download_state(fid, files), art=_art.find(folder),
+                pinned=drive_pins.is_pinned(folder, drive_pins.pinned_ids() if pins is None else pins))
 
 
 LOCK_FRESH = shared.STALE    # the editing Mac rewrites its lock every minute; one untouched this long is stale
@@ -812,15 +809,15 @@ def _lock_is_fresh(folder: Path) -> bool:
         return False
 
 
-def cached_entry(d: Path, lib: Path, fmap: dict, ids_out: dict = None) -> dict:
+def cached_entry(d: Path, lib: Path, fmap: dict, ids_out: dict = None, pins: Optional[set] = None) -> dict:
     """A song's Library entry: from this Mac's cache while its folder hasn't changed (nothing in it read
     again, so nothing downloaded from Drive), else read in full and kept. What changes from moment to
-    moment (files on this Mac, who has it open, a download or an import) is worked out every time."""
+    moment (files on this Mac, its pin, who has it open, a download or an import) is worked out every time."""
     from . import libcache
     fid = rel_id(lib, d)
     got = libcache.get(fid, libcache.fingerprint(d))
     if got is None:
-        entry = song_entry(d, lib, fmap)
+        entry = song_entry(d, lib, fmap, pins)
         fp = libcache.fingerprint(d)          # after: a first look gives the song its id (a file in its folder)
         info = libids.song_info(d)
         libcache.put(fid, fp, entry, {"files": [f.relative_to(d).as_posix() for f in song_files(d)], "info": info,
@@ -840,7 +837,7 @@ def cached_entry(d: Path, lib: Path, fmap: dict, ids_out: dict = None) -> dict:
                 borrowed=libids.borrowed_paths(got.get("info") or {}, fmap or {}, group),
                 importing=maybe_import_existing(fid, d, files) if no_lyrics else False,
                 editing=shared.holder(lock) if lock and lock.get("app") != shared.APP_ID else None,
-                downloading=download_state(fid, files))
+                downloading=download_state(fid, files), pinned=drive_pins.is_pinned(d, pins))
 
 
 def library_payload(root: Path) -> dict:
@@ -851,11 +848,11 @@ def library_payload(root: Path) -> dict:
     songs.sort(key=lambda d: d.name.lower())
     _progress("Reading folders", "", 0, len(folders))
     fmap = libids.folder_map(lib, folders)
-    entries, infos = [], {}
+    entries, infos, pins = [], {}, drive_pins.pinned_ids()
     for i, d in enumerate(songs):
         # what each song is on this Mac (online or here), its sets, arrangements and lyrics
         _progress("Reading songs", folder_parts(d.name)["title"] or d.name, i + 1, len(songs))
-        entries.append(cached_entry(d, lib, fmap, infos))
+        entries.append(cached_entry(d, lib, fmap, infos, pins))
     libcache.save([e["folder"] for e in entries])
     ids = {v: k for k, v in fmap.items()}
     _progress("Checking for copies", "", len(songs), len(songs))
@@ -927,8 +924,6 @@ def move_songs(library: Path, ids: list, to: str) -> dict:
             raise ValueError("A folder can't go inside itself.")
         if src.parent == dest:
             continue
-        if src.name in DOWNLOADS or any(k == i or k.startswith(i + "/") for k in DOWNLOADS):
-            raise ValueError(f"{src.name} is downloading. Wait for it to finish.")
         check_not_editing([src] if si.is_song(src) else _walk(src)[0])
         target = dest / src.name
         if target.exists():
@@ -978,8 +973,6 @@ def resolve_copies(root: Path, keep: str, others: list, bring: dict = None, loan
     os_ = [_under(lib, o) for o in others]
     if not si.is_song(k) or not all(si.is_song(o) for o in os_) or k in os_:
         raise ValueError("Pick the copies of the song.")
-    if any(x in DOWNLOADS for x in [keep, *others]):
-        raise ValueError("Wait for the download to finish.")
     check_not_editing([k, *os_], "changing {name}")
     out = libids.remove_copies(root, lib, k, os_, {str(a): [str(x) for x in b or []] for a, b in (bring or {}).items()},
                                None if loan_to is None else [str(x) for x in loan_to],
@@ -1014,69 +1007,9 @@ def rename_song(library: Path, rel: str, name: str) -> dict:
     src = _under(lib, rel)
     if src == lib or not src.is_dir() or not made.is_made(src):
         raise ValueError("Only a song made without tracks can be renamed here.")
-    if src.name in DOWNLOADS:
-        raise ValueError(f"{src.name} is downloading. Wait for it to finish.")
     check_not_editing([src])
     target = made.rename(src, name)
     return {rel: rel_id(lib, target)}
-
-
-DL_RESULT: dict = {}          # song id -> what was left after the app's last download of it: {left, bytes, error, at}
-
-
-def download(folders: list, library: Path) -> None:
-    """Open and read every online-only file, which makes Google Drive download it.
-    Three at a time; the files already on this Mac are skipped. What is still online afterwards, and any
-    error Drive gave, is kept (DL_RESULT) and logged, so the page can say it didn't finish."""
-    for f in folders:
-        with _dl_lock:
-            DOWNLOADS[rel_id(library.resolve(), f)] = True
-    errors: dict = {}
-
-    def fetch(p: Path):
-        try:
-            if not is_online_only(p.stat()):
-                return
-            with open(p, "rb") as fh:
-                while fh.read(1 << 20):
-                    pass
-        except OSError as e:
-            errors.setdefault(p.parent, []).append(f"{p.name}: {e}")
-
-    def finish(f: Path, fid: str, files: list):
-        left = []
-        for p in files:
-            try:
-                st = p.stat()
-            except OSError:
-                continue
-            if is_online_only(st):
-                left.append((p, st))
-        errs = [e for d, es in errors.items() for e in es if f in d.parents or d == f]
-        if left or errs:
-            DL_RESULT[fid] = {"left": len(left), "bytes": sum(st.st_size for _, st in left),
-                              "error": errs[0] if errs else "", "at": time.time()}
-            log.warning("Download of %s left %d file(s) online only%s. Examples: %s", fid, len(left),
-                        f"; {len(errs)} error(s), first: {errs[0]}" if errs else "",
-                        "; ".join(f"{p.name} (flags {st.st_flags:#x}, size {st.st_size}, blocks {st.st_blocks})"
-                                  for p, st in left[:5]))
-        else:
-            DL_RESULT.pop(fid, None)
-
-    def run():
-        with ThreadPoolExecutor(3) as pool:
-            for f in folders:
-                fid = rel_id(library.resolve(), f)
-                try:
-                    files = song_files(f)
-                    list(pool.map(fetch, files))
-                    finish(f, fid, files)
-                except Exception:
-                    log.exception("Download of %s failed", fid)
-                finally:
-                    with _dl_lock:
-                        DOWNLOADS.pop(fid, None)
-    threading.Thread(target=run, daemon=True).start()
 
 
 def _song_offline(lib: Path, fid: str, pins: Optional[set], detail: bool = False) -> Optional[dict]:
@@ -1149,6 +1082,19 @@ def pin_paths(root: Path, service: str) -> list:
     if st["unknown"] and not st["unpinned"]:
         raise ValueError("Bridgework can't tell whether these songs are kept offline. Check them in Finder.")
     return [root / "Library" / f for f in st["unpinned_folders"]]
+
+
+PIN_SHOW = 30                 # the most song folders shown in Finder at once
+
+
+def show_to_pin(folders: list) -> dict:
+    """Show song folders in Finder, selected, so they can be pinned with one right-click (Offline access >
+    Available offline). Only Finder can pin: reading a file makes Google Drive fetch it, but not keep it."""
+    if not folders:
+        return {"shown": 0}
+    some = [str(x) for x in folders[:PIN_SHOW]]
+    ok = open_on_mac("-R", *some)
+    return {"shown": len(some), "total": len(folders), "mac": ok, "paths": [] if ok else some}
 
 
 def open_on_mac(*args: str) -> bool:
@@ -2578,17 +2524,11 @@ def make_handler(state: dict):
                         args = [str(target)]
                     return self._send(200, {"message": "" if open_on_mac(*args) else str(target)})
                 if path == "/api/services/pin":
-                    # shows a service's unpinned songs in Finder, selected, to pin with one right-click
-                    todo = pin_paths(root(), str(body.get("service") or ""))
-                    if not todo:
-                        return self._send(200, {"shown": 0})
-                    ok = open_on_mac("-R", *[str(x) for x in todo[:30]])
-                    return self._send(200, {"shown": len(todo), "mac": ok, "paths": [] if ok else [str(x) for x in todo]})
-                if path == "/api/library/download":
-                    names = body.get("folders") or []
-                    folders = [song_folder(n) for n in names]
-                    download([f for f in folders if rel_id(lib().resolve(), f) not in DOWNLOADS], lib())
-                    return self._send(200, {"started": len(folders)})
+                    return self._send(200, show_to_pin(pin_paths(root(), str(body.get("service") or ""))))
+                if path == "/api/library/pin":
+                    pins = drive_pins.pinned_ids()
+                    return self._send(200, show_to_pin([f for f in map(song_folder, body.get("folders") or [])
+                                                        if not drive_pins.is_pinned(f, pins)]))
                 if path == "/api/service/state":
                     try:
                         return self._send(200, save_state(root(), str(body["folder"]), dict(body["state"]),

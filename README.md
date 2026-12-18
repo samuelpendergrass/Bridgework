@@ -32,7 +32,7 @@ enough. The page has three tabs and Settings:
 
 - **Library:** every song in `Library` with its key and BPM, arrangements, what
   it still needs (lyrics, timing, a build) and whether its files are on this
-  Mac or online only in Google Drive (with a Download button). Select a song to
+  Mac or online only in Google Drive (**Keep on this Mac** shows it in Finder to pin). Select a song to
   lock, duplicate or edit its arrangements, or open its newest build in Live.
 - **Song editor:** the song editor (Reference, Stem Mix, Lyrics, Custom tracks,
   Arrangements) for the chosen song, with a song switcher on top.
