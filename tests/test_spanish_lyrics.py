@@ -173,3 +173,16 @@ def test_service_sheet_round_trip(tmp_path, monkeypatch):
     # the song's own Load checked sheet takes just its rows from a service sheet
     sp, changed, checked = sl.read_review(lt.load(folders[0][2]), edited, song="One")
     assert changed == 0 and sp["slides"]["VERSE 1"][0]["es"] == "One A"
+
+
+def test_listen_gets_each_slide_on_its_beat(monkeypatch):
+    from types import SimpleNamespace as NS
+    from bridgework import service, song_lyrics
+    song, text = _song(), _text()
+    monkeypatch.setattr(lt, "load", lambda s: text)
+    monkeypatch.setattr(song_lyrics, "load", lambda s: [])
+    ps = service.PlacedSong(NS(title="S"), song, si.straight_through(song), 0.0, 0)
+    v, placed = service.song_cues(ps, "1 Line")
+    got = [(round(pc.time, 2), pc.cue.text) for pc in placed]
+    assert [t for _, t in got if t] == ["a", "b", "c", "d", "e", "f"]
+    assert got == sorted(got, key=lambda x: x[0])

@@ -498,6 +498,10 @@ details summary{cursor:pointer}
 .tfrom span{position:absolute;top:2px;left:4px;font-size:10.5px;color:var(--accent);white-space:nowrap}
 .listenbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .lsprog{flex-basis:100%;max-width:560px}
+.lyban{max-height:0;overflow:hidden;margin:-16px 0 0;flex:none;border-radius:12px;background:#000;transition:max-height .45s ease,margin .45s ease,opacity .45s ease;opacity:0}
+.lyban.open{max-height:240px;margin:0;opacity:1}
+.lyban .lyt{aspect-ratio:7/1;max-height:220px;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 6%;color:#fff;font-weight:700;font-size:clamp(18px,2.3vw,34px);line-height:1.25;white-space:pre-line;letter-spacing:.01em}
+@media (prefers-reduced-motion:reduce){.lyban{transition:none}}
 .prog{display:flex;flex-direction:column;gap:6px}.progtop{display:flex;gap:10px;font-size:13px;align-items:baseline}.progtop b{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;color:var(--accent)}
 .progtrack{height:10px;border-radius:6px;background:var(--bg);border:1px solid var(--line);overflow:hidden}.progfill{height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#b9822f,var(--accent));transition:width .35s ease}
 .prog .dim{font-size:12px}.lsdemo{flex-basis:100%;margin-top:0}
@@ -1970,7 +1974,7 @@ function servicesView(){
  if(SV.loading||!P){wrap.append(h("p",{class:"empty",text:SV.loading?"Opening the service…":SV.plan?"":"Open a saved service, or choose a plan from Planning Center."}));return wrap}
  if(!SV.sel){const i=P.items.findIndex(r=>r.song);SV.sel=i>=0?"r"+i:"r0"}
  if(P.newer)wrap.append(h("div",{class:"warnbox",role:"status",text:"This service was saved by a newer version of Bridgework, so this Mac can show it but won't save changes or build it. Update this Mac (Settings > Updates)."}));
- wrap.append(h("div",{class:"svbody"},h("main",{class:"svmain"},svOverview(P),inspector(P))));
+ wrap.append(h("div",{class:"svbody"},h("main",{class:"svmain"},svOverview(P),lyricsBanner(),inspector(P))));
  return wrap}
 
 const RV_TAG={key:"Key",added:"Added",removed:"Removed",arrangement:"Arrangement",title:"Renamed",bpm:"Tempo",length:"Length",order:"Order"};
@@ -2331,6 +2335,21 @@ function openingSummary0(o){const fs=o.files.filter(f=>f.pitch);
 // Click and Guide apart so they can be switched on and off as it plays. The pad is a soft synth stand-in
 // in the pad's key. Mixes are kept for the session, so a second listen starts at once.
 const LS={key:"",busy:false,msg:"",err:"",run:null,from:null,cache:{},mute:{song:false,pad:false,click:false,guide:true},ctx:null};
+// lyrics while you listen: a black banner (7:1) under the overview that slides in on play and out on stop, with a hard
+// cut between slides. On unless switched off with the Lyrics chip by Listen (kept on this computer).
+LS.lyrics=recall("tb.app.lsly","on")!=="off";LS.lyShown=false;LS.lyText=null;
+function lyricsBanner(){const want=!!(LS.lyrics&&LS.run),txt=h("div",{class:"lyt",id:"lsly"}),el=h("div",{class:"lyban",role:"region","aria-label":"Lyrics","aria-live":"off"},txt);
+ LS.lyText=null;
+ if(want&&LS.lyShown)el.classList.add("open");
+ else if(want){LS.lyShown=true;requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add("open")))}
+ else if(LS.lyShown){LS.lyShown=false;el.classList.add("open");requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.remove("open")))}
+ if(want)lsLyric();return el}
+// the slide on screen at the playhead: the first song's until the next one starts, then the next one's
+function lsLyricAt(r,t){const L=r.L,useB=L.B&&L.bAt!=null&&t>=L.bAt,S=useB?L.B:L.A;if(!S||!S.lyrics||!S.lyrics.length)return "";
+ const beat=useB?(t-L.bAt)*S.play_bpm/60:L.wA[0]+t*S.play_bpm/60;let cur="";
+ for(const [b,x] of S.lyrics){if(b>beat+0.02)break;cur=x}return cur}
+function lsLyric(){const r=LS.run,el=document.getElementById("lsly");if(!r||!el)return;const t=lsLyricAt(r,lsNow());
+ if(t!==LS.lyText){LS.lyText=t;el.textContent=t}}
 const LISTEN_PRE=16,LISTEN_POST=32;           // beats of the first song before its Ending, of the next after its count-in
 const NOTE={C:0,"C#":1,Db:1,D:2,"D#":3,Eb:3,E:4,F:5,"F#":6,Gb:6,G:7,"G#":8,Ab:8,A:9,"A#":10,Bb:10,B:11};
 function lsCtx(){if(!LS.ctx)LS.ctx=new (window.AudioContext||window.webkitAudioContext)();return LS.ctx}
@@ -2400,6 +2419,7 @@ function lsTick(){const r=LS.run;if(!r)return;const t=lsNow();
  if(t>r.L.end||SV.sel!=="t"+r.T.key||view!=="services"){lsStop();render();return}
  const ph=document.getElementById("lsph"),pic=ph&&ph.parentNode;
  if(ph&&pic&&pic.dataset.x0){const x0=+pic.dataset.x0,x1=+pic.dataset.x1,b=lsBar(r.T,r.L,t);ph.style.left=Math.max(0,Math.min(100,(b-x0)/(x1-x0)*100))+"%";ph.style.display=b>=x0&&b<=x1?"":"none"}
+ if(LS.lyrics)lsLyric();
  LS.raf=requestAnimationFrame(lsTick)}
 function lsToggle(T){if(LS.run&&LS.run.T.key===T.key){const r=LS.run;lsStop();LS.from={key:T.key,bar:lsBar(r.T,r.L,lsNow())};render()}else lsPlay(T)}
 // click the picture: play from there (now, if it's playing)
@@ -2409,6 +2429,8 @@ function listenBar(T){const on=!!(LS.run&&LS.run.T.key===T.key),busy=LS.busy&&LS
   if(LS.run&&LS.run.gains[k])LS.run.gains[k].gain.value=LS.mute[k]?0:1;render()}},label);
  return h("div",{class:"listenbar"},h("button",{class:"btn small"+(on||busy?"":" primary"),title:busy?"Stop mixing":"Space plays and stops",onclick:()=>{if(busy){LS.cancel=true;return}lsToggle(T)}},busy?"Cancel":on?"■ Stop":"▶ Listen"),
   chips("What plays",tog("song","Songs"),T.pad?tog("pad","Pad"):"",tog("click","Click"),tog("guide","Guide")),
+  h("button",{class:"chip"+(LS.lyrics?" on":""),"aria-pressed":LS.lyrics?"true":"false",title:"Show the lyrics in a banner under the overview while it plays",
+   onclick:()=>{LS.lyrics=!LS.lyrics;store("tb.app.lsly",LS.lyrics?"on":"off");render()}},"Lyrics"),
   busy?"":h("span",{class:"dim",style:"font-size:12px",text:LS.err?"":LS.note||"Click the picture to start from there"}),
   LS.err&&LS.key==="t"+T.key?h("span",{class:"amber",style:"font-size:12px",text:"Couldn't play it: "+LS.err}):"",
   busy&&LS.bar?h("div",{class:"lsprog"},LS.bar.el):"",

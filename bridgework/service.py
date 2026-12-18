@@ -374,19 +374,26 @@ def _to_master(body: str) -> str:
                   lambda m: m.group(1) + si.main_target() + m.group(2) + "Master" + m.group(3), body, count=1)
 
 
+def song_cues(ps: PlacedSong, want: str):
+    """(version, placed cues) for one song in its arrangement: beats from the song's start, each cue's slide text."""
+    from . import lyric_text
+    text0 = lyric_text.load(ps.song)
+    v = None if lyric_text.has_alternates(text0) else song_lyrics.pick(song_lyrics.load(ps.song), want)
+    placed = song_lyrics.place(ps.song, ps.placements, v) if v else []   # alternates: the tapped lyrics, below
+    if not placed:                                       # lyrics from text, timed by tapping
+        text = text0
+        st = lyric_text.steps(ps.song, text, ps.placements, want) if text else None
+        if st:
+            v, placed = lyric_text.as_cues(st, want)
+    return v, placed
+
+
 def lyrics_for(layout: Layout, want: str):
     """Per song: (version, placed cues) or None, using each song's lyrics.json."""
     from . import lyric_text
     out = []
     for k, ps in enumerate(layout.songs):
-        text0 = lyric_text.load(ps.song)
-        v = None if lyric_text.has_alternates(text0) else song_lyrics.pick(song_lyrics.load(ps.song), want)
-        placed = song_lyrics.place(ps.song, ps.placements, v) if v else []   # alternates: the tapped lyrics, below
-        if not placed:                                       # lyrics from text, timed by tapping
-            text = lyric_text.load(ps.song)
-            st = lyric_text.steps(ps.song, text, ps.placements, want) if text else None
-            if st:
-                v, placed = lyric_text.as_cues(st, want)
+        v, placed = song_cues(ps, want)
         nxt = layout.songs[k + 1].start if k + 1 < len(layout.songs) else None
         placed = fit_cues(placed, ps, nxt)[1]
         out.append((v, placed) if placed else None)
