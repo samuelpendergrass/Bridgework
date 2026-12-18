@@ -2346,7 +2346,8 @@ function lsTimeline(T,info){const A=T.a.kind==="song"?info.songs[String(T.ra.id)
  const end=Math.max(ring,bAt!=null&&B?bAt+(wB[1]-wB[0])*60/bpmB:aEnd+4,pad?pad.to+2:0);
  return {A,B,wA,wB,aEnd,bAt,bpmA,bpmB,pad,end}}
 // where a time is in the picture's bars, and back (the picture is in the set's bars)
-const lsBar=(T,L,t)=>t<=L.aEnd||L.bAt==null?T.a.end+(t-L.aEnd)*L.bpmA/240:T.b.start+(t-L.bAt)*L.bpmB/240-(T.stop?(T.b.start-((T.a.stop||T.a.audio_end||T.a.end)+2)):0);
+// the gap is at the first song's tempo (as in the set), so the next song's tempo takes over where it starts
+const lsBar=(T,L,t)=>L.bAt==null||t<L.bAt?T.a.end+(t-L.aEnd)*L.bpmA/240:T.b.start+(t-L.bAt)*L.bpmB/240-(T.stop?(T.b.start-((T.a.stop||T.a.audio_end||T.a.end)+2)):0);
 const lsTime=(T,L,bar)=>{if(L.bAt==null)return L.aEnd+(bar-T.a.end)*240/L.bpmA;
  const bs=T.stop?((T.a.stop||T.a.audio_end||T.a.end)+2):T.b.start;return bar<bs?L.aEnd+(bar-T.a.end)*240/L.bpmA:L.bAt+(bar-bs)*240/L.bpmB};
 async function lsPlay(T){const P=SV.P;if(LS.busy)return;lsStop();LS.err="";LS.busy=true;LS.cancel=false;LS.key="t"+T.key;LS.bar=lsProgBar();LS.bar.set(0.01,"Starting");render();
@@ -2565,6 +2566,7 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
      ...[-1,0,0.5,1,2].filter(v=>v>=min).map(v=>chip(hand&&Math.abs(cur-v)<0.01,v<0?"Overlap "+fmtGap(-v):fmtGap(v),()=>set(v)))),
     stepper("","",fmtGap(cur),()=>set(cur-0.25),()=>set(cur+0.25),cur-0.25<min)),
     h("span",{class:"note"+(T.cr?" amber":""),text:(cur<0?"The next song's count-in starts "+fmtGap(-cur)+" before ":"The next song's count-in starts "+fmtGap(cur)+" ("+secs(Math.abs(cur))+" s) after ")+(T.isOp?T.ra.title+" reads zero":T.a.kind==="song"?T.ra.title+"'s Ending downbeat":"the end of "+T.ra.title)+". − and + move it a beat."+
+     (T.both&&!T.stop&&T.b&&Math.abs((T.b.start-T.a.end)-cur)>0.01?" "+T.ra.title+"'s Ending lands mid-bar, so the time is counted from the next bar line: "+fmtGap(T.b.start-T.a.end)+" from the downbeat in all.":"")+
      (T.str?" Default for a key change with a pad: "+fmtGap(T.str[1])+", room for the pad to come in first.":"")+(T.cr?" The pad needs "+fmtGap(T.cr[1])+" to come in before the count-in; with "+fmtGap(T.cr[0])+" it comes in over the count-in.":"")}))};
   if(T.both){
    c.append(field("Playback",T.header?h("span",{class:"dim",text:"■ Pauses: a Planning Center header comes between these songs"}):
