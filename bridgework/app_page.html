@@ -484,7 +484,7 @@ details summary{cursor:pointer}
 .sval{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-width:0}
 .snote{font-size:12px;color:var(--dim)}.snote.amber{color:var(--amber)}
 .keyrow{flex:1 1 100%}.keyrow .keygrid{grid-template-columns:repeat(12,minmax(0,1fr));gap:4px}
-.keyrow .keygrid .chip{min-height:0;height:30px;padding:0 2px;flex-direction:row;gap:4px;white-space:nowrap;overflow:hidden;min-width:0}.keyrow .keygrid .chip .ctag{font-size:8.5px}
+.keyrow .keygrid .chip{min-height:0;height:30px;padding:0 2px;flex-direction:row;gap:4px;white-space:nowrap;overflow:hidden;min-width:0}.keyrow .keygrid .chip .ctag{font-size:8.5px}.keyrow .chip.far4 .ctag,.keyrow .chip.far5 .ctag,.keyrow .chip.far6 .ctag{color:#C98A3A}
 .srow .padbox{padding-top:0;border-top:0;gap:6px}.srow .padbox>.dim:first-child{display:none}
 .sstripbox{flex:1 1 100%;display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;overflow-x:auto}
 .sstrip{display:grid;gap:3px 3px;width:100%;align-items:center}
@@ -2788,9 +2788,16 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  // its own Ableton set in plays as it is, with nothing transposed
  const pk=r.pc.key,curKey=s.key||pk||r.library_key,sk=r.set_keys||[];
  const TWIN={"C#":"Db","D#":"Eb","Gb":"F#","G#":"Ab","A#":"Bb","Cb":"B","B#":"C","Fb":"E","E#":"F"};
- const odd=[pk,r.library_key].filter(k=>k&&!KEYS.includes(k)),keyList=KEYS.map(k=>odd.find(o=>TWIN[o]===k)||k).concat(odd.filter(o=>!TWIN[o]));
- const keyGrid=h("div",{class:"keygrid",style:"grid-template-columns:repeat("+keyList.length+",minmax(0,1fr))",role:"group","aria-label":"Key"},...keyList.map(k=>chip(curKey===k,k,()=>setSong(o=>{if(k===pk)delete o.key;else o.key=k}),
-  {tag:[k===pk?"PCO":"",k===r.library_key?"MT":""].filter(Boolean).join(" "),cls:sk.includes(k)?"setkey":"",title:sk.includes(k)?"This arrangement has an Ableton set in "+k+": it plays as it is, nothing transposed":null})));
+ const odd=[pk,r.library_key].filter(k=>k&&!KEYS.includes(k));let keyList=KEYS.map(k=>odd.find(o=>TWIN[o]===k)||k).concat(odd.filter(o=>!TWIN[o]));
+ // the download's key in the middle (−5 … +6, the moves Bridgework makes), so the distance from it reads at a glance
+ const root=k=>{const m=String(k||"").match(/^[A-G][b#]?/);if(!m)return -1;const x=TWIN[m[0]]||m[0];return KEYS.indexOf(x)};
+ const lk=root(r.library_key);
+ if(lk>=0){const twelve=keyList.slice(0,12),rest=keyList.slice(12);keyList=[...Array(12)].map((_,j)=>twelve[(lk+j-5+12)%12]).concat(rest)}
+ const move=k=>{if(lk<0)return null;const d=((root(k)-lk)%12+12)%12;return d>6?d-12:d};
+ const keyGrid=h("div",{class:"keygrid",style:"grid-template-columns:repeat("+keyList.length+",minmax(0,1fr))",role:"group","aria-label":"Key"},...keyList.map(k=>{const d=move(k);
+  return chip(curKey===k,k,()=>setSong(o=>{if(k===pk)delete o.key;else o.key=k}),
+  {tag:[k===pk?"PCO":"",k===r.library_key?"MT":d?(d>0?"+":"−")+Math.abs(d):""].filter(Boolean).join(" "),cls:(sk.includes(k)?"setkey":"")+(d?" far"+Math.min(6,Math.abs(d)):""),
+   title:sk.includes(k)?"This arrangement has an Ableton set in "+k+": it plays as it is, nothing transposed":d?(d>0?"Up ":"Down ")+Math.abs(d)+" semitone"+(Math.abs(d)>1?"s":"")+" from the download's "+r.library_key:null})}));
  // the tempo, in half-BPM steps
  const lib=r.library_bpm,ab=r.arrangement_bpm,base=ab||lib,curB=s.bpm||base||r.bpm||0;
  const setB=v=>setSong(o=>{v=Math.round(v*2)/2;if(!v||Math.abs(v-(base||0))<0.01)delete o.bpm;else o.bpm=Math.max(30,Math.min(240,v))});
