@@ -17,6 +17,7 @@ import contextlib
 import getpass
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -31,6 +32,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import shared
+from . import timing
 from . import applog
 from .applog import log
 from . import existing_lyrics, editor, scan, tools
@@ -145,21 +147,71 @@ def _progress(step: str, item: str = "", n: int = 0, total: int = 0) -> None:
 
 
 _WALKS = threading.local()
+WALK_REUSE = 60.0          # seconds a Library walk is reused by the Service editor's reads (see one_walk)
+_SHARED_WALKS: dict = {}   # library path -> (when the walk started, (songs, folders))
+_SHARED_LOCK = threading.Lock()
+_WALK_LOCKS: dict = {}
+_WALK_GEN = [0]            # goes up each time the walks are forgotten
 
 
 @contextlib.contextmanager
-def one_walk():
+def one_walk(reuse: float = 0.0):
     """Within this block (one GET request), the Library is walked once and the result reused. Finding each
     plan item's song walks the whole Library, and on the Drive every walk lists every folder again, so a
-    service with five songs (and the Library's list of services) paid for a walk per song."""
+    service with five songs (and the Library's list of services) paid for a walk per song.
+
+    `reuse`: seconds an earlier request's walk may be reused for. Opening a service reads the plan and the
+    saved services at once, and every edit that moves the layout reads the plan again; each of those walked
+    the whole Library on the Drive. With `reuse`, they share one walk (a request that comes in while another
+    is walking waits for it). Library changes made in the app forget it (forget_walks); songs added in Finder
+    show within `reuse` seconds, or at once in the Library, which always looks again."""
+    from . import songcache
     outer = getattr(_WALKS, "cache", None)
     if outer is None:
         _WALKS.cache = {}
+        _WALKS.reuse = reuse
+        _WALKS.started = time.time()
     try:
-        yield
+        with songcache.one_look():     # and each song's folder is listed once
+            yield
     finally:
         if outer is None:
             _WALKS.cache = None
+
+
+REUSE_WALK = ("/api/pc/plan", "/api/services")      # GETs that may use a recent walk
+KEEP_WALK = ("/api/service/state",)                  # POSTs that can't change which songs the Library holds
+
+
+def forget_walks() -> None:
+    """Something in the Library changed through the app: the next read walks it again."""
+    with _SHARED_LOCK:
+        _SHARED_WALKS.clear()
+        _WALK_GEN[0] += 1
+
+
+def _shared_walk(library: Path):
+    key = str(library)
+    with _SHARED_LOCK:
+        lock = _WALK_LOCKS.setdefault(key, threading.Lock())
+    reuse, started = getattr(_WALKS, "reuse", 0.0), getattr(_WALKS, "started", time.time())
+    with lock:                           # one walk at a time; a request arriving meanwhile waits and uses it
+        with _SHARED_LOCK:
+            got = _SHARED_WALKS.get(key)
+        # a walk that began after this request did is as fresh as one of its own
+        if got and (got[0] >= started or (reuse and time.time() - got[0] <= reuse)):
+            timing.note("library walk reused")
+            return got[1]
+        t0 = time.time()
+        with _SHARED_LOCK:
+            gen = _WALK_GEN[0]
+        res = _walk_now(library)
+        res = (tuple(res[0]), tuple(res[1]))
+        timing.add("library walk", time.time() - t0)
+        with _SHARED_LOCK:
+            if gen == _WALK_GEN[0]:      # nothing changed the Library while it was walked
+                _SHARED_WALKS[key] = (t0, res)
+        return res
 
 
 def _walk(library: Path):
@@ -170,7 +222,7 @@ def _walk(library: Path):
     if cache is not None:
         key = str(library)
         if key not in cache:
-            cache[key] = _walk_now(library)
+            cache[key] = _shared_walk(library)
         songs, folders = cache[key]
         return list(songs), list(folders)
     return _walk_now(library)
@@ -194,14 +246,16 @@ def _walk_now(library: Path):
 
     def go(d: Path, depth: int):
         try:
-            kids = sorted((k for k in d.iterdir() if k.is_dir() and not k.name.startswith(".")),
-                          key=lambda k: k.name.lower())
+            with os.scandir(d) as it:          # the listing says which are folders, without a look at each
+                kids = sorted((Path(e.path) for e in it if e.is_dir() and not e.name.startswith(".")),
+                              key=lambda k: k.name.lower())
         except OSError:
             return
         for k in kids:
             _progress("Finding songs", k.relative_to(library).as_posix(), len(songs))
-            if si.is_song(k):
-                for f in scan.songs_in(k):     # the song, and any other recording nested in it
+            kind = scan.classify(k)            # what the folder is (si.is_song), asked once
+            if kind.song:
+                for f in [k] + list(kind.separate):     # the song, and any other recording nested in it
                     si.move_old_output(f)      # "StemBridge" / "Tracks Builder" -> "Bridgework", once
                     songs.append(f)
             elif looks_like_song(k):
@@ -1251,6 +1305,11 @@ def plan_context(root: Path, st: str, plan: str, live: bool = False) -> tuple:
 
 def saved_services(root: Path) -> list:
     """The services saved on the Drive (Services/<type>/<service>/service.json), newest first."""
+    with timing.timed("Listed the saved services"):
+        return _saved_services(root)
+
+
+def _saved_services(root: Path) -> list:
     from .cli import find_song_folder
     out, base = [], paths.services_dir(root)
     for type_dir in sorted(base.iterdir()) if base.is_dir() else []:
@@ -1627,19 +1686,29 @@ def pc_bumper(rows: list) -> Optional[dict]:
 
 
 def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool = False) -> dict:
+    with timing.timed(f"Opened service {plan}" + (" (asked Planning Center)" if live else "")) as tm:
+        out = _plan_payload(root, st, plan, gap, live)
+        tm.label = f"Opened {out['service_type']} · {out['plan']['dates']}" + (" (asked Planning Center)" if live else "")
+        return out
+
+
+def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool = False) -> dict:
     from .cli import find_song_folder
-    st_name, p, raw, now, state, folder, had_plan = plan_context(root, st, plan, live)
+    with timing.phase("plan"):
+        st_name, p, raw, now, state, folder, had_plan = plan_context(root, st, plan, live)
     local = bool((state.get("plan") or {}).get("local"))
     state = dict(state, plan=dict(plan_meta(st, st_name, p), **({"local": True} if local else {})))
     state.setdefault("plan_items", refresh.to_snapshot(raw))      # carried along; saved with the first edit
-    changes = review_effects(root, refresh.diff(raw, now), raw, state) if had_plan and now is not None else []
+    with timing.phase("review"):
+        changes = review_effects(root, refresh.diff(raw, now), raw, state) if had_plan and now is not None else []
     raw = attach_items(raw, state)
     every = raw
     raw = apply_types(drop_left_out(raw, state), state)
     items, gaps = apply_state(raw, state)
     lib = root / "Library"
-    resolve_items(lib, raw, items, state)
-    use_library_arrangements(lib, raw, items, state)
+    with timing.phase("find songs"):         # the Library walk is timed on its own too
+        resolve_items(lib, raw, items, state)
+        use_library_arrangements(lib, raw, items, state)
     used = None
     rows, missing = [], 0
     cd_plan = production_plan(root, state)
@@ -1661,15 +1730,19 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
             row["countdown"] = True
         row["type"], row["type_guessed"] = item_type(it, state, bool(row.get("countdown")))
         if it.is_song:
-            f, hits = resolve_song(lib, it, state)
+            with timing.phase("find songs"):
+                f, hits = resolve_song(lib, it, state)
             if len(hits) > 1:               # several versions: the service picks one each time
-                used = version_hints(root) if used is None else used
+                if used is None:
+                    with timing.phase("versions"):
+                        used = version_hints(root)
                 row["versions"] = [version_choice(lib, h, used) for h in hits]
             if f is None:
                 row["error"] = (PICK_VERSION if hits else "The song attached to this item isn't in the library any more"
                                 if row["attached"] else f"{it.title!r} isn't in the library")
                 missing += 1
             else:
+                t_facts = time.time()
                 info = folder_parts(f.name)
                 fid = rel_id(lib.resolve(), f.resolve())
                 fx = song_facts(f)                  # kept on this Mac while the song's folder is unchanged
@@ -1688,11 +1761,14 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
                     row.update(set_keys=[k for k, _ in set_keys])
                     near = min(set_keys, key=lambda x: abs(service.transpose_steps(x[0], eff.key))) if eff.key else set_keys[0]
                     row.update(library_key=near[0], transpose=service.transpose_steps(near[0], eff.key) if eff.key else 0)
-        row["checks"] = item_checks(root, it, eff, row, state, cd_plan, f if it.is_song else None)
+                timing.add("song files", time.time() - t_facts)
+        with timing.phase("checks"):
+            row["checks"] = item_checks(root, it, eff, row, state, cd_plan, f if it.is_song else None)
         rows.append(row)
     name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
     preview = None
     if not missing and any(r["song"] for r in rows):
+        t_prev = time.time()
         try:
             cfg = load_config()
             from .cli import item_seconds, item_extra, item_tail
@@ -1715,6 +1791,7 @@ def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool =
         except Exception as e:  # the preview is a convenience; the build reports properly
             log.exception("Preview of %s failed", name)
             preview = {"error": str(e)}
+        timing.add("preview", time.time() - t_prev)
     return {"service_type": st_name, "plan": {"id": p.id, "title": p.title, "dates": pc.short_dates(p.dates, p.sort_date)},
             "items": rows, "left_out": [{"id": it.id, "title": it.title, "kind": it.kind, "length": it.length or 0}
                                         for it in every if str(it.id) not in {str(x.id) for x in raw}],
@@ -2270,7 +2347,10 @@ def make_handler(state: dict):
             return self._redirect(f"http://{back}/#settings/profile")
 
         def do_GET(self):
-            with one_walk():            # one walk of the Library per request, however many songs it looks up
+            # one walk of the Library per request, however many songs it looks up; the Service editor's reads
+            # (the plan, the saved services) share a recent walk, while the Library always looks again
+            path = urllib.parse.urlsplit(self.path).path
+            with one_walk(WALK_REUSE if path in REUSE_WALK else 0.0):
                 return self._do_GET()
 
         def _do_GET(self):
@@ -2385,12 +2465,19 @@ def make_handler(state: dict):
             if self.headers.get("Origin", "").split("//")[-1] not in ("", self.headers.get("Host")):
                 return self._send(403, {"error": "refused"})
             if self._editor("do_POST"):
+                forget_walks()
                 return
             path = urllib.parse.urlsplit(self.path).path
+            keep = path in KEEP_WALK
+            if not keep:
+                forget_walks()          # it may add, move or rename songs: the next read walks the Library again
             try:
                 return self._post(path)
             except shared.Busy as e:
                 return self._send(423, {"error": str(e)})
+            finally:
+                if not keep:
+                    forget_walks()      # and not a walk some other request made while this one was changing things
 
         def _post(self, path: str):
             try:

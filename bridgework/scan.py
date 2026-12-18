@@ -147,9 +147,10 @@ def _stamp(folder: Path) -> tuple:
     out = []
     try:
         out.append(folder.stat().st_mtime)
-        for k in folder.iterdir():
-            if k.is_dir():
-                out.append((k.name, k.stat().st_mtime))
+        with os.scandir(folder) as it:        # the listing says which are folders: one look at each, not two
+            for k in it:
+                if k.is_dir():
+                    out.append((k.name, k.stat().st_mtime))
     except OSError:
         pass
     return tuple(out)
