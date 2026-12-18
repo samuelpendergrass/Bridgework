@@ -29,7 +29,7 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 5. Sections sit on real downbeats, and the Guide calls one bar early.
 6. **Zero point:** items are timed from their End, never from the end of a file. End is a song's **Ending**/**End** downbeat (not Outro), or the countdown's clock reading zero.
 7. No STOP locators.
-   - Locators mark only Planning Center items.
+   - Locators mark only Planning Center items, plus `Call to Worship [nosong]` when the opening holds a pad before the first song (Straight in has none).
    - Stops are a `Pause +PAUSE` clip on the Sections track.
    - Loops are `<Section> +LOOP`.
 8. Lyrics: tap timing once per lyric section and reuse it. One `.pro` per song: Blank, then "1L" groups, then "2L" groups. Arrangements are paired "<arr> 1L" / "<arr> 2L" and mirror the Arrangements tab. Keep ALL CAPS.
