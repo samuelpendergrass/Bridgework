@@ -474,6 +474,25 @@ details summary{cursor:pointer}
 .ofoot .label{margin-left:8px}.ofoot .label:first-child{margin-left:0}.ofoot .chip{padding:4px 9px;font-size:12px}
 .esvc{display:grid;gap:2px;margin-top:6px}.esvcrow{display:grid;grid-template-columns:minmax(140px,1.2fr) 2fr auto;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}.esvcrow .t{font-weight:600}
 .lochip{display:inline-flex;align-items:center;gap:2px;padding:2px 2px 2px 9px;border:1px dashed var(--line2);border-radius:7px;font-size:12px;color:var(--dim)}
+.srows{display:flex;flex-direction:column}
+.srow{display:grid;grid-template-columns:104px 1fr;gap:12px;align-items:start;padding:9px 0;border-top:1px solid var(--line)}
+.srow:first-child{border-top:0}
+.srow>.label{padding-top:7px}
+.sval{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-width:0}
+.snote{font-size:12px;color:var(--dim)}.snote.amber{color:var(--amber)}
+.keyrow{flex:1 1 100%}.keyrow .keygrid{grid-template-columns:repeat(12,minmax(0,1fr));gap:4px}
+.keyrow .keygrid .chip{min-height:34px;padding:4px 2px}
+.srow .padbox{padding-top:0;border-top:0;gap:6px}.srow .padbox>.dim:first-child{display:none}
+.sstripbox{flex:1 1 100%;display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;overflow-x:auto}
+.sstrip{display:grid;gap:3px 3px;width:100%;align-items:center}
+.slane-l{font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.slane-l.btnl{background:none;border:0;padding:0;font:inherit;font-size:11.5px;color:var(--soft);cursor:pointer}.slane-l.btnl:hover{color:var(--text)}
+.sblk{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;height:38px;padding:2px 7px;border-radius:6px;border:1px solid var(--line2);background:var(--panel2);color:var(--soft);font:inherit;cursor:pointer;overflow:hidden;min-width:0}
+.sblk .n{font-size:12.5px;font-weight:600;white-space:nowrap}.sblk .b{font-size:10.5px;color:var(--faint)}
+.sblk:hover{border-color:#5A7A9C}
+.sblk.loop{border-color:#5B9BD5;color:#CFE4F8;background:repeating-linear-gradient(135deg,#1E3550 0 6px,#23405F 6px 12px)}.sblk.loop .b{color:#9CC6F0}
+.strig{height:10px;border-radius:3px;border:1px dashed var(--line2);background:transparent;padding:0;cursor:pointer}
+.strig.on{border:1px solid #3E8E5A;background:#2F7A4A}.strig:hover{border-color:var(--soft)}
 .sectbl{border-collapse:collapse;min-width:420px}
 .sectbl th,.sectbl td{padding:6px 12px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}
 .sectbl th{color:var(--dim);font-weight:500;font-size:12px;vertical-align:bottom}
@@ -2698,15 +2717,21 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  const setB=v=>setSong(o=>{v=Math.round(v*2)/2;if(!v||Math.abs(v-(base||0))<0.01)delete o.bpm;else o.bpm=Math.max(30,Math.min(240,v))});
  const now=s.bpm||ab,pct=now&&lib?(now-lib)/lib*100:0;
  const mixes=r.mixes||[],curMix=s.mix===undefined||(s.mix&&!mixes.includes(s.mix))?"@default":s.mix;
- c.append(h("div",{class:"igrid two"},
-  field("Arrangement",arrChips,h("span",{class:"note",text:(r.sequence&&r.sequence.length?r.sequence.length+" sections":"The whole song, as downloaded")+(s.arrangement?" · changed here, Planning Center has "+arrLabel(sname,r.pc.arrangement):"")})),
-  field("Key",keyGrid,h("span",{class:"note",text:r.folder?(r.transpose?"Transposed "+(r.transpose>0?"+":"−")+Math.abs(r.transpose)+" from the library key ("+r.library_key+")":"Library key "+r.library_key)+(s.key?" · Planning Center has "+(pk||"no key"):"")+(sk.length?" · underlined: has its own Ableton set":""):""})),
-  field("Tempo",h("div",{class:"optrow"},stepper("","",curB?fmtBpm(curB)+" BPM":"—",()=>setB(curB-0.5),()=>setB(curB+0.5),!curB),
-    r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01&&Math.abs((s.bpm||base)-r.bpm)>0.01?h("button",{class:"btn small",onclick:()=>setSong(o=>{o.bpm=r.bpm})},"Use Planning Center's "+fmtBpm(r.bpm)):""),
-   h("span",{class:"note"+(Math.abs(pct)>8?" amber":""),text:now?(s.bpm?"":"The arrangement's tempo · ")+(pct>0?"+":"")+pct.toFixed(1)+"% from the MultiTracks "+fmtBpm(lib)+(Math.abs(pct)>8?" · may sound stretched":""):"MultiTracks tempo"+(r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01?" · Planning Center says "+fmtBpm(r.bpm):"")})),
-  r.folder?field("Mix",chips("Mix",chip(curMix==="@default",r.default_mix||"Song's default",()=>setSong(o=>{delete o.mix}),{tag:"default"}),
+ // one compact row each, label on the left: tempo, arrangement and its sections, key, mix, pad
+ const row=(label,...v)=>h("div",{class:"srow"},h("span",{class:"label",text:label}),h("div",{class:"sval"},...v));
+ const tip=(t,cls)=>t?h("span",{class:"snote"+(cls?" "+cls:""),text:t}):"";
+ const tempoNote=now?(s.bpm?"":"Arrangement's tempo · ")+(pct>0?"+":"")+pct.toFixed(1)+"% from MultiTracks "+fmtBpm(lib)+(Math.abs(pct)>8?" · may sound stretched":""):"MultiTracks tempo"+(r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01?" · Planning Center says "+fmtBpm(r.bpm):"");
+ c.append(h("div",{class:"srows"},
+  row("Tempo",stepper("","",curB?fmtBpm(curB)+" BPM":"—",()=>setB(curB-0.5),()=>setB(curB+0.5),!curB),
+   r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01&&Math.abs((s.bpm||base)-r.bpm)>0.01?h("button",{class:"btn small",onclick:()=>setSong(o=>{o.bpm=r.bpm})},"Use Planning Center's "+fmtBpm(r.bpm)):"",
+   tip(tempoNote,Math.abs(pct)>8?"amber":"")),
+  row("Arrangement",arrChips,tip(s.arrangement?"Changed here · Planning Center has "+arrLabel(sname,r.pc.arrangement):(r.sequence&&r.sequence.length?"":"The whole song, as downloaded"))),
+  r.folder?row("Sections",sectionStrip(P,i,r)):"",
+  row("Key",h("div",{class:"keyrow"},keyGrid),tip(r.folder?(r.transpose?"Transposed "+(r.transpose>0?"+":"−")+Math.abs(r.transpose)+" from "+r.library_key:"")+(s.key?(r.transpose?" · ":"")+"Planning Center has "+(pk||"no key"):""):"")),
+  r.folder?row("Mix",chips("Mix",chip(curMix==="@default",r.default_mix||"Song's default",()=>setSong(o=>{delete o.mix}),{tag:"default"}),
     ...mixes.filter(n=>n!==r.default_mix).map(n=>chip(curMix===n,n,()=>setSong(o=>{o.mix=n}))),chip(curMix==="","No mix",()=>setSong(o=>{o.mix=""}),{title:"Every track on, at 0 dB"})),
-   h("span",{class:"note",text:mixes.length?"Which tracks play and how loud, for this service. Make mixes in the Song editor > Stems & routing.":"This song has no mixes yet. Make them in the Song editor > Stems & routing."})):""));
+   mixes.length?"":tip("No mixes yet. Make them in the Song editor > Stems & routing.")):"",
+  row("Pad",itemPadBox(P,i,r,seg,stepper,steps))));
  const acts=h("div",{class:"optrow"});
  if(edited)acts.append(h("button",{class:"btn small",onclick:()=>setSong(o=>{Object.keys(o).forEach(k=>delete o[k])})},"Back to Planning Center's values"));
  if(r.folder&&svFiles(r).online&&!(song(r.folder)&&(song(r.folder).downloading||song(r.folder).pinned)))acts.append(h("button",{class:"btn small warn",title:KEEPTIP,onclick:()=>keepLocal([r.folder])},"Keep on this Mac"));
@@ -2714,27 +2739,29 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
    onclick:()=>madeDialog({title:r.song_name||r.title,key:r.key||r.pc.key,bpm:r.bpm||r.pc.bpm,sequence:r.sequence||[]},()=>loadPlanQuiet())},"Make it a Bridgework song"));
  if(!r.folder)acts.append(h("button",{class:"btn small warn",onclick:()=>{go("library");setTimeout(addSongDialog,0)}},"Add the song…"));
  acts.append(h("span",{class:"grow"}),leaveOutBtn(r,i));
- c.append(itemPadBox(P,i,r,seg,stepper,steps),acts,h("div",{class:"note",text:"Changes here are for this service only; Planning Center and the song folder aren't changed."}));
- if(!r.folder)return c;
- return h("div",{class:"stack",style:"gap:16px"},c,sectionsCard(P,i,r))}
-// a song's sections, one row each: loop it in this service, and which drum trigger gates play there
-// (the tone tracks that open each trigger's gate: off where the drummer plays something else, say a cross-stick verse)
-function sectionsCard(P,i,r){const seg=((P.preview&&P.preview.segments)||[]).find(x=>x.row===i),secs=(seg&&seg.sections)||[],lp=loopsOf(r);
+ acts.prepend(h("span",{class:"snote",text:"For this service only. Planning Center and the song folder aren't changed."}));
+ c.append(acts);return c}
+// a song's sections drawn to scale, one block per section: click a block to loop it in this service (AbleSet loops
+// it until you leave the loop). Under it, one thin lane per drum trigger gate: lit where the gate plays, click a
+// piece to switch it there (off where the drummer plays something else, say a cross-stick verse), or its name for all.
+function sectionStrip(P,i,r){const seg=((P.preview&&P.preview.segments)||[]).find(x=>x.row===i),secs=(seg&&seg.sections)||[],lp=loopsOf(r);
  const TT=(SET&&SET.production&&SET.production.trigger_tracks)||[];
- const c=h("section",{class:"card insp","aria-label":"Sections of "+r.title},h("div",{class:"insphead"},h("h3",{text:"Sections"}),
-  h("span",{class:"dim",style:"font-size:12px",text:"For this service only: AbleSet loops a looped section until you leave the loop"+(TT.length?"; a trigger that's off is silent there":"")}),h("div",{class:"grow"}),
-  lp.length?h("button",{class:"btn small",onclick:()=>svEdit(s=>{const all=Object.assign({},s.production.loops);delete all[r.id];s.production.loops=all})},"Clear loops"):""));
- if(!secs.length){c.append(h("div",{class:"dim",text:"The sections show once the song is laid out."}));return c}
+ if(!secs.length)return h("span",{class:"snote",text:"The sections show once the song is laid out."});
+ const bars=x=>Math.max(0.25,x.end-x.start),short=x=>secLabel(x,secs).replace(/^Verse\s*/i,"V").replace(/^Chorus\s*/i,"C").replace(/^Bridge\s*/i,"B").replace(/^Pre-?Chorus\s*/i,"PC");
+ const g=h("div",{class:"sstrip",style:"grid-template-columns:76px "+secs.map(x=>"minmax(30px,"+bars(x)+"fr)").join(" ")});
+ g.append(h("span",{class:"slane-l",text:lp.length?lp.length+(lp.length>1?" loops":" loop"):"Click to loop"}));
+ secs.forEach(x=>{const lo=lp.includes(x.key),nm=secLabel(x,secs),b=fmtBpm(Math.round(bars(x)*100)/100);
+  g.append(h("button",{class:"sblk"+(lo?" loop":""),"aria-pressed":lo?"true":"false",title:(lo?"Looped: click to stop looping ":"Click to loop ")+nm+" ("+b+" bars)",
+   onclick:()=>setLoop(r,x.key,!lo)},h("span",{class:"n",text:(lo?"⟲ ":"")+short(x)}),h("span",{class:"b",text:b})))});
  const on=(tr,x)=>!trigOff(tr.name,r.id).includes(x.key);
- const tbl=h("table",{class:"sectbl"},h("thead",{},h("tr",{},h("th",{text:"Section"}),h("th",{class:"num",text:"Bars"}),h("th",{class:"ck",text:"Loop"}),
-  ...TT.map(tr=>{const n=secs.filter(x=>on(tr,x)).length,all=n===secs.length;
-   return h("th",{class:"ck"},h("button",{class:"thbtn",title:(all?"Turn "+tr.name+" off":"Turn "+tr.name+" on")+" in every section of "+r.title,onclick:()=>setTrigOff([tr.name],r.id,secs.map(x=>x.key),!all)},
-    h("span",{text:tr.name}),h("small",{class:all?"":"amber",text:n+" of "+secs.length})))}))),
-  h("tbody",{},...secs.map(x=>{const lo=lp.includes(x.key);
-   return h("tr",{class:lo?"looped":""},h("td",{text:(lo?"⟲ ":"")+secLabel(x,secs)}),h("td",{class:"num mono",text:fmtBpm(Math.round((x.end-x.start)*100)/100)}),
-    h("td",{class:"ck"},h("input",{type:"checkbox","aria-label":"Loop "+secLabel(x,secs),checked:lo,onchange:e=>setLoop(r,x.key,e.target.checked)})),
-    ...TT.map(tr=>h("td",{class:"ck"},h("input",{type:"checkbox","aria-label":tr.name+" in "+secLabel(x,secs),checked:on(tr,x),onchange:e=>setTrigOff([tr.name],r.id,[x.key],e.target.checked)}))))})));
- c.append(h("div",{style:"overflow-x:auto"},tbl));return c}
+ TT.forEach(tr=>{const n=secs.filter(x=>on(tr,x)).length,all=n===secs.length;
+  g.append(h("button",{class:"slane-l btnl",title:(all?"Turn "+tr.name+" off":"Turn "+tr.name+" on")+" in every section",onclick:()=>setTrigOff([tr.name],r.id,secs.map(x=>x.key),!all)},
+   h("span",{text:tr.name}),all?"":h("small",{class:"amber",text:" "+n+"/"+secs.length})));
+  secs.forEach(x=>{const o=on(tr,x);g.append(h("button",{class:"strig"+(o?" on":""),"aria-pressed":o?"true":"false","aria-label":tr.name+" in "+secLabel(x,secs),
+   title:tr.name+(o?" plays":" is off")+" in "+secLabel(x,secs)+": click to turn it "+(o?"off":"on"),onclick:()=>setTrigOff([tr.name],r.id,[x.key],!o)}))})});
+ const box=h("div",{class:"sstripbox"},g);
+ if(lp.length)box.append(h("button",{class:"linkb",style:"font-size:12px",onclick:()=>svEdit(s=>{const all=Object.assign({},s.production.loops);delete all[r.id];s.production.loops=all})},"Clear loops"));
+ return box}
 
 let buildT=null;
 async function buildProgress(){if(!SV.building)return;try{const p=await api("/api/service/build/progress");if(SV.building&&JSON.stringify(p)!==JSON.stringify(SV.prog)){SV.prog=p;render()}}catch(e){}
