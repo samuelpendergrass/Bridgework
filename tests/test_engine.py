@@ -1403,6 +1403,11 @@ def test_build_service_writes_into_the_service_folder(tmp_path, monkeypatch):
     assert not any(p.suffix == ".als" for p in (root / "Services").iterdir() if p.is_file())
     saved = json.loads((folder / "service.json").read_text())           # the plan the set was built from
     assert saved["plan"]["id"] == "55" and [i["title"] for i in saved["plan_items"]] == ["Center"]
+    assert seen["lyrics_version"] == "1 Line"
+    saved["lyrics"] = "2 Line"                                          # the service's Lyrics panel picks 2 Line
+    (folder / "service.json").write_text(json.dumps(saved))
+    app.build_service(root, "1", "55", 1.0, "1 Line")
+    assert seen["lyrics_version"] == "2 Line"
 
 
 def test_planning_center_refresh_review():

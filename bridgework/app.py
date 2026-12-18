@@ -1872,6 +1872,8 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
     st_name, p, raw, _now, state, folder, saved = plan_context(root, st, plan)
     if shared.newer(folder / "service.json"):
         raise shared.NewerFormat(folder / "service.json", shared.file_format(folder / "service.json"))
+    if (state or {}).get("lyrics") in ("1 Line", "2 Line"):
+        lyrics = state["lyrics"]                       # this service's own pick (its Lyrics panel) over Settings
     name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
     date = p.sort_date[:10]
     raw = apply_types(drop_left_out(attach_items(raw, state), state), state)
