@@ -768,10 +768,10 @@ def pc_sequences(song: si.Song) -> list:
     return out
 
 
-def pc_arrangements(song: si.Song) -> list:
-    """Planning Center songs matching this song's title, with their arrangements (read only)."""
+def pc_arrangements(song: si.Song, title: Optional[str] = None) -> list:
+    """Planning Center songs matching this song's title (or `title`), with their arrangements (read only)."""
     client = pc.Client()
-    want = _key(song.title)
+    want = _key(title or song.title)
     found = client.get("/songs", **{"where[title]": want, "per_page": 25}).get("data", [])
     exact = [s for s in found if _key(s["attributes"].get("title", "")) == want]
     out = []
@@ -1441,8 +1441,13 @@ def make_handler(song_folder: Path):
                     return self._send(200, {"message": msg})
                 if path == "/api/spanish/match":       # a published Spanish song laid over the English (not saved)
                     cur = _text_from_body(body.get("text") or {}, lt.load(s))
-                    if body.get("data"):
+                    if body.get("pdf"):
+                        found = spanish_lyrics.blocks_from_text(spanish_lyrics.pdf_text(base64.b64decode(body["pdf"])))
+                    elif body.get("data"):
                         found = spanish_lyrics.blocks_from_pro(base64.b64decode(body["data"]))
+                    elif body.get("pc"):              # a Planning Center arrangement's lyrics (read only)
+                        a = pc.Client().get(f"/songs/{int(body['pc']['song_id'])}/arrangements/{int(body['pc']['id'])}")
+                        found = spanish_lyrics.blocks_from_text(a["data"]["attributes"].get("lyrics") or "")
                     else:
                         found = spanish_lyrics.blocks_from_text(str(body.get("words") or ""))
                     if not found:
@@ -1450,6 +1455,8 @@ def make_handler(song_folder: Path):
                     m = spanish_lyrics.match_published(cur, found)
                     return self._send(200, dict(m, spanish=spanish_lyrics.apply_match(
                         cur, m, "Published: " + (str(body.get("name") or "pasted")), bool(body.get("keep", True)))))
+                if path == "/api/spanish/pc":          # Planning Center songs to take Spanish from (read only)
+                    return self._send(200, pc_arrangements(s, str(body.get("q") or "").strip() or None))
                 if path == "/api/spanish/translate":   # the slides with no Spanish, on this Mac's model (tools' job)
                     from . import tools
                     return self._send(200, tools.translate_start({"lines": body.get("lines") or [], "known": body.get("known") or {},
@@ -1707,7 +1714,7 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .rows .r .cut{flex:none;width:26px;border:0;background:none;color:var(--dim);padding:4px 0 0;font-size:12px;visibility:hidden}.rows .r:hover .cut{visibility:visible}.rows .r .cut:hover{color:var(--accent)}
 #playbtn.going{background:#2f9e55;border-color:#2f9e55;color:#fff;font-weight:600}
 .verbar{display:flex;align-items:center;gap:12px;padding:8px 0 4px}
-.verbar{flex-wrap:wrap}.esrows{display:flex;flex-direction:column}.esrow{display:grid;grid-template-columns:32px minmax(0,1fr) minmax(0,1fr) 112px;gap:12px;align-items:center;padding:4px 6px;border-radius:8px}.esrow.eshead{font-size:11px;color:var(--dim);padding-bottom:2px}.esrow.warn{background:rgba(242,165,65,.07)}.esn{color:var(--dim);font-variant-numeric:tabular-nums;font-size:12px}.esen{color:#b8bcc2}.esin{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px 9px;font-size:14px}.esin:focus{border-color:var(--accent);outline:none}.esrow.warn .esin{border-color:#6b5420}.eschip{font-size:12px;padding:2px 10px;border-radius:999px;border:0;justify-self:start;white-space:nowrap}.eschip.none{background:#262a31;color:var(--dim)}.esstatus{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:9px 14px;margin:0 0 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:13px}.esamber{color:#e6c98a}.esgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:18px}.esleft,.esright{display:flex;flex-direction:column;gap:10px;min-width:0}.esleft>button{align-self:flex-start}.espaste{min-height:300px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:13px/1.55 ui-monospace,Menlo,monospace;resize:vertical}.esmatch{display:grid;grid-template-columns:120px 18px 120px minmax(0,1fr);gap:10px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:9px;font-size:13px}.esmatch.warn{border-color:#6b5420;background:rgba(242,165,65,.06);color:#e6c98a}.esmatch.miss{color:var(--dim)}.esfoot{display:flex;align-items:center;gap:12px;margin-top:14px}.esload{border-color:#4a5058}
+.verbar{flex-wrap:wrap}.esrows{display:flex;flex-direction:column}.esrow{display:grid;grid-template-columns:32px minmax(0,1fr) minmax(0,1fr) 112px;gap:12px;align-items:center;padding:4px 6px;border-radius:8px}.esrow.eshead{font-size:11px;color:var(--dim);padding-bottom:2px}.esrow.warn{background:rgba(242,165,65,.07)}.esn{color:var(--dim);font-variant-numeric:tabular-nums;font-size:12px}.esen{color:#b8bcc2}.esin{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px 9px;font-size:14px}.esin:focus{border-color:var(--accent);outline:none}.esrow.warn .esin{border-color:#6b5420}.eschip{font-size:12px;padding:2px 10px;border-radius:999px;border:0;justify-self:start;white-space:nowrap}.eschip.none{background:#262a31;color:var(--dim)}.esstatus{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:9px 14px;margin:0 0 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:13px}.esamber{color:#e6c98a}.esgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:18px}.esleft,.esright{display:flex;flex-direction:column;gap:10px;min-width:0}.esleft>button{align-self:flex-start}.espaste{min-height:300px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:13px/1.55 ui-monospace,Menlo,monospace;resize:vertical}.esmatch{display:grid;grid-template-columns:120px 18px 120px minmax(0,1fr);gap:10px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:9px;font-size:13px}.esmatch.warn{border-color:#6b5420;background:rgba(242,165,65,.06);color:#e6c98a}.esmatch.miss{color:var(--dim)}.esfoot{display:flex;align-items:center;gap:12px;margin-top:14px}.esload{border-color:#4a5058}.eswarn{align-items:flex-start}.eswarn p{margin:4px 0 0;line-height:1.45}.eswarnbtns{display:flex;gap:8px;flex:none;margin-left:auto}.esq{display:flex;gap:8px}.espc{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}.espc small{color:var(--dim)}
 .shead .sbtn{padding:3px 9px;font-size:12px}.shead .del{margin-left:0}.shead .tdone{color:#6cc070;font-size:12px}
 .rows .r .t{width:52px;flex:none;border:0;background:none;padding:6px 0 0;text-align:right;color:var(--dim);font:11px ui-monospace,Menlo,monospace}
 .rows .r .t.set{color:var(--text)}.rows .r .t:focus{outline:0}
@@ -2808,7 +2815,7 @@ function keepSection(name,fn){const m=document.getElementById("main"),el=secCard
 // ---- Spanish (Español): one Spanish slide beside each English 1-line slide, on the same timing --------------
 // Kept in S.text.spanish = {source, slides: {"<lyric section>": [{en, es, state, by, at, split}]}} (spanish_lyrics.py).
 // Published versions come first (CCLI covers translating only when there's none); Translate fills empty slides only.
-let esView=false,esLoad=null,esJob=null,esMsg="";
+let esView=false,esLoad=null,esJob=null,esMsg="",esWarn=false;
 const esNorm=t=>(t||"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
 function esSp(){return S.text.spanish=S.text.spanish&&typeof S.text.spanish==="object"?S.text.spanish:{slides:{}}}
 function esSections(order){const out=[];order.forEach(b=>{out.push({name:b.name,b,en:b.slides["1 Line"]||[]});
@@ -2849,30 +2856,39 @@ function esStatusBar(order){const c=esCounts(order),src=(esSp().source||"");
  kids.push($("span",{style:"flex:1"}),$("span",{class:"lbl",text:"Every build adds a Spanish +LYRICS track"}));
  const out=[$("div",{class:"esstatus"},...kids)];if(esMsg)out.push($("div",{class:"notice"},$("span",{text:esMsg}),$("span",{style:"flex:1"}),$("button",{onclick:()=>{esMsg="";draw()}},"OK")));return out}
 function esTools(){const can=!!S.spanish_engine;
- return [$("button",{onclick:()=>{esLoad=esLoad?null:{mode:"paste",words:"",keep:true};draw()}},"Load published Spanish…"),
-  $("button",Object.assign({title:can?"Fills only the slides with no Spanish, on this Mac. Use a published version instead when there is one.":"Install the translation model in Settings › Lyrics first.",onclick:esTranslate},!can||esJob?{disabled:"true"}:{}),"Translate empty slides"),
+ return [$("button",{onclick:()=>{esLoad=esLoad?null:{mode:"paste",words:"",keep:true};if(esLoad)esClip();draw()}},"Load published Spanish…"),
+  $("button",Object.assign({title:can?"Fills only the slides with no Spanish, on this Mac. Only when no published Spanish version exists.":"Install the translation model in Settings › Lyrics first.",onclick:()=>{esWarn=true;esLoad=null;draw()}},!can||esJob?{disabled:"true"}:{}),"Translate empty slides"),
   $("button",{title:"A sheet with English and Spanish side by side, for a Spanish speaker to correct and mark OK",onclick:esReview},"Send for review"),
   $("button",{title:"Load the sheet back once it's been checked",onclick:esChecked},"Load checked sheet…")]}
 async function esPost(url,body){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j}
-function esLoadCard(){const L=esLoad;const mode=(m,label)=>$("button",{class:L.mode===m?"on":"",onclick:()=>{L.mode=m;L.result=null;draw()}},label);
+function esLoadCard(){const L=esLoad;const mode=(m,label)=>$("button",{class:L.mode===m?"on":"",onclick:()=>{L.mode=m;L.result=null;L.err="";if(m==="paste")esClip();if(m==="pc"&&!L.pc)esPcFind("");draw()}},label);
  const pick=(accept,fn)=>{const f=$("input",{type:"file",accept,style:"display:none",onchange:async ev=>{const file=ev.target.files[0];if(file)await fn(file)}});document.body.append(f);f.click();setTimeout(()=>f.remove(),60000)};
- const run=async body=>{L.busy=true;draw();try{L.result=await esPost("api/spanish/match",Object.assign({text:S.text,keep:L.keep},body))}catch(e){L.err=e.message}L.busy=false;draw()};
- const left=$("div",{class:"esleft"},$("div",{class:"seg"},mode("paste","Paste words"),mode("pro","ProPresenter file…"),mode("txt","Text file…")));
- if(L.mode==="paste"){const ta=$("textarea",{class:"espaste",placeholder:"Paste the Spanish song with its section names (Verso 1, Coro, Puente…)",oninput:ev=>{L.words=ev.target.value}});ta.value=L.words||"";
-  left.append(ta,$("button",Object.assign({class:"primary",onclick:()=>run({words:L.words,name:"pasted words"})},L.busy?{disabled:"true"}:{}),"Line them up"))}
- else left.append($("button",{class:"primary",onclick:()=>pick(L.mode==="pro"?".pro":".txt,.text",async file=>{
-  if(L.mode==="pro"){const buf=new Uint8Array(await file.arrayBuffer());let bin="";for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));run({data:btoa(bin),name:file.name})}
-  else run({words:await file.text(),name:file.name})})},L.mode==="pro"?"Choose a ProPresenter file":"Choose a text file"));
+ const b64=async file=>{const buf=new Uint8Array(await file.arrayBuffer());let bin="";for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));return btoa(bin)};
+ const run=async body=>{L.busy=true;L.err="";draw();try{L.result=await esPost("api/spanish/match",Object.assign({text:S.text,keep:L.keep},body))}catch(e){L.err=e.message}L.busy=false;draw()};
+ const busy=L.busy?{disabled:"true"}:{};
+ const left=$("div",{class:"esleft"},$("div",{class:"seg"},mode("paste","Clipboard"),mode("txt","Text file"),mode("pdf","PDF"),mode("pc","Planning Center"),mode("pro","ProPresenter")));
+ if(L.mode==="paste"){const ta=$("textarea",{class:"espaste",placeholder:"Paste the Spanish song with its section names (Verso 1, Coro, Puente…). SongSelect's lyrics copy straight in.",oninput:ev=>{L.words=ev.target.value}});ta.value=L.words||"";
+  left.append(ta,$("button",Object.assign({class:"primary",onclick:()=>run({words:L.words,name:"pasted words"})},busy),"Line them up"))}
+ else if(L.mode==="pc"){const q=$("input",{class:"esin",placeholder:"Spanish title, if it's its own song in Planning Center",value:L.q||"",oninput:ev=>{L.q=ev.target.value},onkeydown:ev=>{if(ev.key==="Enter")esPcFind(L.q)}});
+  left.append($("div",{class:"esq"},q,$("button",{onclick:()=>esPcFind(L.q)},"Search")),$("p",{class:"hint",text:L.pcMsg||"Arrangements of this song (a Spanish arrangement shows here), or search for the Spanish title."}));
+  (L.pc||[]).forEach(a=>left.append($("button",Object.assign({class:"espc",onclick:()=>run({pc:{song_id:a.song_id,id:a.id},name:"Planning Center: "+a.song+" / "+a.name})},busy),
+   $("b",{text:a.song+" · "+a.name}),$("small",{text:a.lines+" lines"+(a.sections&&a.sections.length?" · "+a.sections.slice(0,6).join(", "):"")}))))}
+ else{const what={txt:[".txt,.text","Choose a text file"],pdf:[".pdf","Choose a PDF (SongSelect's lyrics or chord sheet)"],pro:[".pro","Choose a ProPresenter file"]}[L.mode];
+  left.append($("button",Object.assign({class:"primary",onclick:()=>pick(what[0],async file=>{
+   if(L.mode==="pdf")run({pdf:await b64(file),name:file.name});else if(L.mode==="pro")run({data:await b64(file),name:file.name});else run({words:await file.text(),name:file.name})})},busy),what[1]))}
  const right=$("div",{class:"esright"},$("span",{class:"lbl",text:"How it lines up with the English"}));
  if(L.err)right.append($("div",{class:"notice warn",text:L.err}));
  if(L.busy)right.append($("p",{class:"hint",text:"Lining up…"}));
- if(L.result){L.result.rows.forEach(r=>right.append($("div",{class:"esmatch"+(/joined|split|order/.test(r.what)?" warn":r.lines?"":" miss")},$("b",{text:r.es||"—"}),$("span",{text:"→"}),$("b",{text:r.en}),$("span",{text:r.what}))));
+ if(L.result){L.result.rows.forEach(r=>right.append($("div",{class:"esmatch"+(/check|order/.test(r.what)?" warn":r.lines?"":" miss")},$("b",{text:r.es||"—"}),$("span",{text:"→"}),$("b",{text:r.en}),$("span",{text:r.what}))));
   if(L.result.unused.length)right.append($("p",{class:"hint",text:"Not used: "+L.result.unused.join(", ")}))}
- else if(!L.busy)right.append($("p",{class:"hint",text:"Sections pair by name (Verso → Verse, Coro → Chorus, Puente → Bridge), then lines go onto the slides in order. Where the counts differ, lines are joined or split and marked Check split. A section the Spanish song doesn't have stays empty."}));
+ else if(!L.busy)right.append($("p",{class:"hint",text:"Sections pair by name (Verso → Verse, Coro → Chorus, Puente → Bridge). Then the Spanish words are spread over the English slides: each slide gets about its English share of the words, breaking at the end of a Spanish line where it can, else at punctuation. Slides that had to break inside a Spanish line, or join lines, are marked Check split. A section the Spanish song doesn't have stays empty."}));
  const keep=$("input",{type:"checkbox",onchange:ev=>{L.keep=ev.target.checked;L.result=null;draw()}});keep.checked=L.keep;
  return $("div",{class:"section esload"},$("div",{class:"shead"},$("b",{text:"Load published Spanish"}),$("span",{style:"flex:1"}),$("button",{onclick:()=>{esLoad=null;draw()}},"Cancel")),
   $("div",{class:"esgrid"},left,right),$("div",{class:"esfoot"},$("label",{},keep," Keep Spanish already typed"),$("span",{style:"flex:1"}),
    $("button",Object.assign({class:"primary",onclick:()=>{S.text.spanish=L.result.spanish;esLoad=null;esMsg="Published Spanish loaded. Look over any slide marked Check split.";mark();draw()}},L.result?{}:{disabled:"true"}),"Use these")))}
+async function esClip(){if(!esLoad||esLoad.words)return;try{const t=await navigator.clipboard.readText();if(esLoad&&t&&t.trim()&&!esLoad.words){esLoad.words=t;draw()}}catch(e){}}
+async function esPcFind(q){const L=esLoad;if(!L)return;L.pcMsg="Looking in Planning Center…";L.pc=[];draw();
+ try{L.pc=await esPost("api/spanish/pc",{q:q||""});L.pcMsg=L.pc.length?"":"Nothing with that title in Planning Center."}catch(e){L.pcMsg=e.message}draw()}
 async function esTranslate(){const order=esOrder(),want=[],known={};
  esSections(order).forEach(s=>{const L=esList(s.name,s.en);s.en.forEach((t,i)=>{if(!t.trim())return;const e=L[i]||{};if(e.es)known[t]=e.es;else if(!want.includes(t))want.push(t)})});
  if(!want.length){esMsg="Every slide already has Spanish.";draw();return}
@@ -2892,7 +2908,10 @@ function esChecked(){const f=$("input",{type:"file",accept:".csv,text/csv",style
   try{const r=await esPost("api/spanish/checked",{text:S.text,csv:await file.text(),by});S.text.spanish=r.spanish;mark();
    esMsg=r.checked+" slides marked checked"+(r.changed?", "+r.changed+" changed":"")+"."}catch(e){esMsg=e.message}draw()}});
  document.body.append(f);f.click();setTimeout(()=>f.remove(),60000)}
-function esDraw(m,order){m.append(...esStatusBar(order));if(esLoad)m.append(esLoadCard());esSections(order).forEach(s=>{const x=esBox(s);if(x)m.append(x)})}
+function esWarnCard(){return $("div",{class:"notice eswarn"},$("div",{},$("b",{text:"Translate only when there's no published Spanish version."}),
+  $("p",{text:"CCLI's licence covers translating a song only when no published version exists, and the translation stays in your own services. Check SongSelect and MultiTracks first. If there is one, use Load published Spanish instead. Translated slides stay marked Translated until a Spanish speaker checks them."})),
+ $("div",{class:"eswarnbtns"},$("button",{onclick:()=>{esWarn=false;draw()}},"Cancel"),$("button",{class:"primary",onclick:()=>{esWarn=false;esTranslate()}},"No published version: translate")))}
+function esDraw(m,order){m.append(...esStatusBar(order));if(esWarn)m.append(esWarnCard());if(esLoad)m.append(esLoadCard());esSections(order).forEach(s=>{const x=esBox(s);if(x)m.append(x)})}
 function drawLyrics(m){if(!taps){loadTaps();histReset()}nowKey="";const stemKey=S.stems.map(s=>s.file).join("|")+"#"+JSON.stringify(refGaps());if(!chosen||chosenKey!==stemKey){chosen=defaultStems();chosenKey=stemKey}   // the reference if there is one, else every stem
  const E=tapEntries();if(ptr>E.length)ptr=0;
  const counts={};Object.values(S.text.mapping).forEach(v=>{if(v)counts[v]=(counts[v]||0)+1});

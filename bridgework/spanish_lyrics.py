@@ -31,6 +31,7 @@ import io
 import re
 from datetime import date
 from difflib import SequenceMatcher
+from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from .arrange import normalize
@@ -45,6 +46,7 @@ _ES_WORDS = [
     (r"interludio", "INTERLUDE"), (r"final|cierre|coda", "ENDING"), (r"outro", "OUTRO"), (r"tag|etiqueta", "TAG"),
     (r"vamp", "VAMP"), (r"instrumental", "INSTRUMENTAL"),
 ]
+_CREDITS = re.compile(r"(CCLI\b|N[uú]mero de canci[oó]n|Licencia\b|For use solely|Para uso exclusivo|\u00a9|\(c\)\s*\d{4}|Copyright\b|Derechos)", re.I)
 _ES_HEADING = re.compile(r"^\s*[\[(]?\s*(" + "|".join(w for w, _ in _ES_WORDS) + r")\s*(\d+[a-z]?)?\s*[\])]?\s*:?"
                          r"\s*(?:[\[(]?\s*x\s*\d+\s*[\])]?)?\s*$", re.I)
 
@@ -268,7 +270,12 @@ def blocks_from_text(raw: str):
     from . import lyric_text as lt
     names: List[str] = []
     lines = []
-    for line in raw.splitlines():
+    raw_lines = raw.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    for i, line in enumerate(raw_lines):        # SongSelect's credits, in English or Spanish
+        if _CREDITS.match(line.strip()):
+            raw_lines = raw_lines[:i]
+            break
+    for line in raw_lines:
         h = _translate_heading(line)
         if h:
             names.append(line.strip().strip("[]():").strip())
@@ -285,6 +292,26 @@ def blocks_from_text(raw: str):
             k += 1
         out.append((b, orig))
     return out
+
+
+def pdf_text(data: bytes) -> str:
+    """The words of a PDF (a SongSelect lyrics or chord sheet), read by the Mac's own PDFKit."""
+    import subprocess
+    import sys
+    import tempfile
+    if sys.platform != "darwin":
+        raise ValueError("PDFs can only be read on a Mac. Copy the words out of it and paste them instead.")
+    script = ("ObjC.import('PDFKit');function run(a){const d=$.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(a[0]));"
+              "if(!d||d.isNil())return '';const s=d.string;return s.isNil()?'':ObjC.unwrap(s)}")
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "song.pdf"
+        path.write_bytes(data)
+        r = subprocess.run(["osascript", "-l", "JavaScript", "-e", script, str(path)], capture_output=True, text=True,
+                           timeout=60)
+    text = r.stdout.strip() if r.returncode == 0 else ""
+    if not text:
+        raise ValueError("No words could be read from that PDF (it may be a scanned picture). Paste the words instead.")
+    return text
 
 
 def blocks_from_pro(data: bytes):
@@ -335,6 +362,76 @@ def fit_lines(lines: List[str], n: int) -> Tuple[List[str], List[int]]:
     xs += [""] * (n - len(xs))
     touched += [False] * (n - len(touched))
     return xs, [i for i, t in enumerate(touched) if t]
+
+
+_BREAK_COST = {"line": 0.0, "soft": 0.6, "stop": 0.4, "comma": 1.0, "mid": 6.0}
+_SHARE_WEIGHT = 12.0        # a slide 10% off its share of the words costs about as much as a comma break
+
+
+def fit_words(lines: List[str], english: List[str]) -> Tuple[List[str], List[int]]:
+    """The Spanish lines laid over the English slides word by word, for when the two break their lines
+    differently. Each slide gets about the same share of the Spanish as its English has of the English
+    (by letters), and breaks fall at the end of a Spanish line where they can, else after punctuation, and
+    only then inside a line. Returns (one Spanish text per English slide, the slides worth checking: those
+    that start or end inside a Spanish line, or join several lines)."""
+    words, kinds, line_of = [], [], []
+    clean = [l.strip() for l in lines if l.strip()]
+    for k, line in enumerate(clean):
+        ws = line.split()
+        # a line the next one carries on from (it starts in lower case, and this one has no punctuation) is a
+        # weaker place to break
+        soft = k + 1 < len(clean) and clean[k + 1][:1].islower() and not ws[-1].endswith((".", ",", ";", ":", "!", "?"))
+        for j, w in enumerate(ws):
+            words.append(w)
+            line_of.append(k)
+            last = j == len(ws) - 1
+            kinds.append(("soft" if soft else "line") if last else "stop" if w.endswith((".", "!", "?", ";", ":")) else
+                         "comma" if w.endswith((",", "—", "–")) else "mid")
+    n, m = len(english), len(words)
+    if n == 0:
+        return [], []
+    if m == 0:
+        return [""] * n, []
+    if m < n:                                   # fewer words than slides: one each, the rest empty
+        out = words + [""] * (n - m)
+        return out, list(range(m))
+    en_len = [max(len(normalize(t)), 1) for t in english]
+    total_en = float(sum(en_len))
+    share = [x / total_en for x in en_len]
+    cum = [0]
+    for w in words:
+        cum.append(cum[-1] + len(w) + 1)
+    total_es = float(cum[-1])
+    INF = float("inf")
+    # best[i][j]: cost of putting the first j words on the first i slides
+    best = [[INF] * (m + 1) for _ in range(n + 1)]
+    back = [[0] * (m + 1) for _ in range(n + 1)]
+    best[0][0] = 0.0
+    for i in range(1, n + 1):
+        lo, hi = i, m - (n - i)
+        for j in range(lo, hi + 1):
+            brk = 0.0 if j == m else _BREAK_COST[kinds[j - 1]]
+            for k in range(i - 1, j):
+                if best[i - 1][k] == INF:
+                    continue
+                part = (cum[j] - cum[k]) / total_es
+                c = best[i - 1][k] + (_SHARE_WEIGHT * (part - share[i - 1])) ** 2 + brk
+                if c < best[i][j]:
+                    best[i][j], back[i][j] = c, k
+    cuts, j = [], m
+    for i in range(n, 0, -1):
+        k = back[i][j]
+        cuts.append((k, j))
+        j = k
+    cuts.reverse()
+    out, check = [], []
+    for i, (a, b) in enumerate(cuts):
+        out.append(" ".join(words[a:b]))
+        starts_mid = a > 0 and kinds[a - 1] not in ("line", "soft")
+        ends_mid = kinds[b - 1] not in ("line", "soft")
+        if starts_mid or ends_mid or line_of[b - 1] != line_of[a]:
+            check.append(i)
+    return out, check
 
 
 def match_published(text, found) -> dict:
@@ -400,7 +497,7 @@ def match_published(text, found) -> dict:
             rows.append({"en": e.name, "es": "", "lines": 0, "slides": len(shown), "what": "Not in the Spanish song"})
             continue
         b, orig = got
-        fitted, changed = fit_lines(b.lines, len(shown))
+        fitted, changed = fit_words(b.lines, [one[i] for i in shown])
         es = [""] * len(one)
         for i, l in zip(shown, fitted):
             es[i] = l
@@ -408,10 +505,8 @@ def match_published(text, found) -> dict:
         check[e.name] = [shown[i] for i in changed]
         m, n = len(b.lines), len(shown)
         what = f"{m} line{'s' * (m != 1)} → {n} slide{'s' * (n != 1)}"
-        if m > n:
-            what += ": some lines joined"
-        elif m < n:
-            what += ": some lines split"
+        if changed:
+            what += f": {len(changed)} to check (lines break differently)"
         rows.append({"en": e.name, "es": orig.upper(), "lines": m, "slides": n, "what": what})
     unused = [o for k, (b, o) in enumerate(found) if k not in used and not any(v[0] is b for v in pairs.values())]
     return {"slides": out, "check": check, "rows": rows, "unused": unused}

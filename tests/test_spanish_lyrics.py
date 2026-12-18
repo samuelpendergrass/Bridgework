@@ -78,14 +78,17 @@ def test_saved_and_loaded_with_the_lyrics(tmp_path):
 
 def test_published_song_matched_by_section_name():
     text = _text()
-    found = sl.blocks_from_text("Verso 1\nUno\nDos\nTres\nCuatro\n\nCoro\nCinco\nSeis y\nsiete\n")
+    text.blocks[1].slides["1 Line"] = ["We lift our eyes", "Faithful and true, our God forever"]
+    text.blocks[1].lines = list(text.blocks[1].slides["1 Line"])
+    found = sl.blocks_from_text("Verso 1\nUno\nDos\nTres\nCuatro\n\nCoro\nAlzamos la mirada\nFiel y verdadero,\nnuestro Dios por siempre\n")
     assert [b.name for b, _ in found] == ["VERSE 1", "CHORUS"]
     m = sl.match_published(text, found)
     assert m["slides"]["VERSE 1"] == ["Uno", "Dos", "Tres", "Cuatro"]
     assert len(m["slides"]["CHORUS"]) == 2 and m["check"]["CHORUS"]        # 3 lines onto 2 slides: joined, to check
-    assert m["slides"]["CHORUS"] == ["Cinco", "Seis y siete"]
+    assert m["slides"]["CHORUS"] == ["Alzamos la mirada", "Fiel y verdadero, nuestro Dios por siempre"]
     sp = sl.apply_match(text, m, "Published: pasted")
-    assert sp["slides"]["CHORUS"][1] == {"en": "f", "es": "Seis y siete", "state": "published", "split": True}
+    assert sp["slides"]["CHORUS"][1] == {"en": "Faithful and true, our God forever",
+                                         "es": "Fiel y verdadero, nuestro Dios por siempre", "state": "published", "split": True}
 
 
 def test_fit_lines_splits_at_a_comma():
@@ -205,3 +208,25 @@ def test_a_section_switched_off_shows_no_lyrics(monkeypatch):
     at40 = [pc for pc in got if pc.time >= 39]
     assert at40 and not at40[0].cue.text.strip()
     assert service.drop_lyrics(placed, []) is placed
+
+
+def test_fit_words_follows_the_english_when_lines_break_differently():
+    english = ["Your love never fails", "it never gives up", "it never runs out on me"]
+    spanish = ["Tu amor nunca falla, nunca se rinde,", "nunca se acaba en mí"]
+    xs, check = sl.fit_words(spanish, english)
+    assert xs == ["Tu amor nunca falla,", "nunca se rinde,", "nunca se acaba en mí"]
+    assert check == [0, 1]                         # broken inside a Spanish line (at its commas)
+    xs, check = sl.fit_words(["Uno dos", "tres cuatro"], ["one two", "three four"])
+    assert xs == ["Uno dos", "tres cuatro"] and check == []
+
+
+def test_songselect_credits_are_left_out():
+    found = sl.blocks_from_text("Mi Canción\n\nVerso 1\nUno dos\nTres\n\nCCLI Song # 123\n© 2020 Alguien\nLicencia CCLI # 9\n")
+    assert [(b.name, b.lines) for b, _ in found] == [("VERSE 1", ["Uno dos", "Tres"])]
+
+
+def test_pdf_needs_a_mac(monkeypatch):
+    import sys, pytest
+    monkeypatch.setattr(sys, "platform", "linux")
+    with pytest.raises(ValueError, match="Mac"):
+        sl.pdf_text(b"%PDF-1.4")
