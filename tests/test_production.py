@@ -812,3 +812,34 @@ def test_bumper_uses_planning_centers_current_lengths_when_read_live():
     # the set's time doesn't change until the change is applied; Planning Center's does, and the saved one is kept
     assert (b["at"], b["pc_at"], b["pc_saved_at"]) == (123, 429, 90)
     assert rows[1]["ableton"] == 123
+
+
+def test_pre_service_items_never_count_toward_the_bumper_time():
+    from types import SimpleNamespace as N
+    from bridgework import app
+    class L:
+        def __init__(s, segs): s.segments = segs
+        def seconds(s, a, b): return b - a
+    # no countdown: Intro Music is marked pre-service in Planning Center, so it is left out of the time
+    rows = [{"kind": "item", "title": "Intro Music", "length": 1200, "service_position": "pre"},
+            {"kind": "song", "title": "Song", "length": 300, "service_position": "during"},
+            {"kind": "item", "title": "Bumper", "length": 45, "service_position": "during"}]
+    seg = lambda a, b, s=None: N(start=a, end=b, song=s)
+    b = app.bumper_info(rows, L([seg(0, 1200), seg(1200, 1500, s=True), seg(1500, 1545)]), None)
+    assert b["pc_at"] == 300 and b["at"] == 300 and b["pre_skipped"] == ["Intro Music"]
+    rows[0]["service_position"] = "during"                       # counted when it isn't pre-service
+    b = app.bumper_info(rows, L([seg(0, 1200), seg(1200, 1500, s=True), seg(1500, 1545)]), None)
+    assert b["pc_at"] == 1500 and "pre_skipped" not in b
+
+
+def test_planning_center_only_bumper_time_skips_pre_service_items():
+    from bridgework import app
+    row = lambda kind, title, length=0, **k: dict(kind=kind, title=title, length=length, song=kind == "song", **k)
+    rows = [row("item", "Intro Music", 1200, service_position="pre"), row("song", "A", 300, service_position="during"),
+            row("item", "Bumper", 45, service_position="during")]
+    b = app.pc_bumper(rows)
+    assert (b["at"], b["from"], b["pre_skipped"] if "pre_skipped" in b else None) == (300, "pre", None)
+    rows.insert(0, row("item", "Countdown", 900, countdown=True))
+    rows[1]["service_position"] = "pre"                          # a pre item after the countdown still doesn't count
+    b = app.pc_bumper(rows)
+    assert b["at"] == 300 and b["pre_skipped"] == ["Intro Music"]

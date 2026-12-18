@@ -1748,7 +1748,7 @@ function bumperJudge(b,mode){const B=Object.assign({},BDEF,SET&&SET.bumper);if(!
  return {cls:off?"red":late?"amber":"green",label,
   why:pcLine+was+" "+(off?offWhy:late?"Later than "+mmss(B.limit)+".":"Within "+B.margin+" s of Planning Center and by "+mmss(B.limit)+".")}}
 const bumperTip=(b,mode)=>b?(b.pc_only?"Planning Center's time: not every song is in the Library yet, so there's no Ableton time. ":"")+b.title+" "+(b.kind==="message"?"starts ":"plays ")+mmss(b.at)+" after "+(b.from==="countdown"?"the countdown reads zero":b.from==="pre"?"the pre-service items":"the Live set starts")+
- (b.kind==="message"?" (no bumper in the plan, so this is the message)":"")+". "+bumperJudge(b,mode).why
+ (b.kind==="message"?" (no bumper in the plan, so this is the message)":"")+". "+((b.pre_skipped||[]).length?"Pre-service items aren't counted: "+b.pre_skipped.join(", ")+". ":"")+bumperJudge(b,mode).why
  :"No bumper or message found: an item titled “bumper”, else one titled sermon, message or teaching";
 // Buffer time: how long after the Broadcast service's bumper a Decode service's comes, on the same date.
 // Read from the other services' plans (their saved copies), kept while their saved_at stays the same.

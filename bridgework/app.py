@@ -1595,7 +1595,11 @@ def bumper_info(rows: list, layout, plan) -> Optional[dict]:
         cid = production.countdown_id("", [(rows[j]["id"], rows[j]["title"]) for j, s in segs[:k] if not s.song])
         c = next((n for n, (j, s) in enumerate(segs) if str(rows[j]["id"]) == str(cid) and n < k), None)
     # Planning Center's own timing: the lengths of the items between the countdown and the bumper
-    between = [rows[j] for j, _ in segs[(c + 1 if c is not None else 0):k]]
+    # items Planning Center marks as pre-service (walk-in music, "Intro Music") play before the service starts,
+    # so they never count toward the bumper's time
+    window = [rows[j] for j, _ in segs[(c + 1 if c is not None else 0):k]]
+    between = [r for r in window if r.get("service_position") != "pre"]
+    pre_skipped = [r["title"] for r in window if r.get("service_position") == "pre"]
     pc_len = lambda r: r["pc_now"] if "pc_now" in r else (r.get("length") or 0)
     pc_at = sum(pc_len(r) for r in between)
     no_len = [r["title"] for r in between if not pc_len(r)]
@@ -1615,7 +1619,7 @@ def bumper_info(rows: list, layout, plan) -> Optional[dict]:
     at = lead + sum(r.get("ableton") or 0 for r in between)
     saved_pc = sum(r.get("length") or 0 for r in between)
     return {"row": i, "title": rows[i]["title"], "kind": kind, "at": round(at), "from": "countdown" if c is not None else "start",
-            "pc_at": round(pc_at), "pc_missing": no_len, "lead": lead,
+            "pc_at": round(pc_at), "pc_missing": no_len, "lead": lead, **({"pre_skipped": pre_skipped} if pre_skipped else {}),
             **({"pc_saved_at": round(saved_pc)} if round(saved_pc) != round(pc_at) else {})}
 
 
@@ -1638,17 +1642,20 @@ def pc_bumper(rows: list) -> Optional[dict]:
         for r in rows:
             if r["kind"] == "header":
                 head = r["title"] or ""
-            elif r in playable[:k] and PRE_SERVICE.search(head):
+            elif r in playable[:k] and (PRE_SERVICE.search(head) or r.get("service_position") == "pre"):
                 pre.append(playable.index(r))
         c = max(pre) if pre else None
         start = "pre" if pre else "start"
     else:
         start = "countdown"
-    between = playable[(c + 1 if c is not None else 0):k]
+    window = playable[(c + 1 if c is not None else 0):k]
+    between = [r for r in window if r.get("service_position") != "pre"]       # pre-service items never count
+    pre_skipped = [r["title"] for r in window if r.get("service_position") == "pre"]
     pc_len = lambda r: r["pc_now"] if "pc_now" in r else (r.get("length") or 0)
     at = round(sum(pc_len(r) for r in between))
     return {"row": rows.index(hit), "title": hit["title"], "kind": kind, "at": at, "pc_at": at, "lead": 0,
-            "from": start, "pc_missing": [r["title"] for r in between if not pc_len(r)], "pc_only": True}
+            "from": start, "pc_missing": [r["title"] for r in between if not pc_len(r)], "pc_only": True,
+            **({"pre_skipped": pre_skipped} if pre_skipped else {})}
 
 
 def plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool = False) -> dict:
