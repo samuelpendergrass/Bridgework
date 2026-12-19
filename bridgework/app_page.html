@@ -1307,7 +1307,7 @@ function svcTimeline(x){const key=x.folder+"|"+(x.saved_at||"")+"|"+(x.built||""
    h("div",{class:"svtl-main"},h("div",{class:"svtl-title",text:r.title}),sub?h("div",{class:"svtl-sub",text:sub}):""),
    extra?h("div",{class:"svtl-modes"},extra):"",
    h("div",{class:"svtl-state"},!judged?linkChip(r):checks.length?[...new Set(checks.map(c=>c.what))].map(w=>{const cs=checks.filter(c=>c.what===w),fix=cs[0].fix||"service";
-    return h("button",{class:"svtl-miss",title:cs.map(c=>c.note).join("\n")+"\n\nClick to fix it: "+fixWhere(fix),onclick:e=>{e.stopPropagation();goFix(x,r,fix)},ondblclick:e=>e.stopPropagation(),text:w+(cs.length>1?" ×"+cs.length:"")})}):h("span",{class:"svtl-ok",title:r.song?"In the library, on this Mac, with lyrics, timing, a reference and a mix":"Every video track has its file"},svg('<path d="M5 12l5 5L20 7"/>',14),"Ready"))))}
+    return h("button",{class:"svtl-miss",title:cs.map(c=>c.note).join("\n")+"\n\nClick to fix it: "+fixWhere(fix),onclick:e=>{e.stopPropagation();goFix(x,r,fix)},ondblclick:e=>e.stopPropagation(),text:(w==="spanish"?"Español":w==="spanish check"?"Español check":w)+(cs.length>1?" ×"+cs.length:"")})}):h("span",{class:"svtl-ok",title:r.song?"In the library, on this Mac, with lyrics, timing, a reference and a mix":"Every video track has its file"},svg('<path d="M5 12l5 5L20 7"/>',14),"Ready"))))}
  if(d.left_out&&d.left_out.length)body.append(h("div",{class:"dim",style:"font-size:12px;padding-top:8px",text:"Left out of this service: "+d.left_out.map(x=>x.title).join(", ")}));
  return card}
 let svcMore=false;     // the ⋯ menu on a service's summary (Reset, Delete)
@@ -1913,7 +1913,7 @@ function bpmCell(r){if(!r.song)return "—";const lib=r.library_bpm,pl=r.bpm;
  return fmtBpm(lib||pl)||"—"}
 function svFiles(r){return (song(r.folder)||r).files||{}}
 // how a check reads on a pill: most are something missing; Spanish that's there but not marked checked isn't
-const checkLabel=w=>w==="spanish check"?"Español not checked":"Missing "+w;
+const checkLabel=w=>w==="spanish check"?"Español not checked":w==="spanish"?"Missing Español":"Missing "+w;
 function svStateRow(r){// what the service order and the build check show for a row
  if(r.kind==="header")return {icon:"",cls:"faint",text:"Header"};
  if(!r.song)return {icon:"–",cls:"faint",text:""};
