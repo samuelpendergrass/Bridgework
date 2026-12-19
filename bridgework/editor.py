@@ -1839,7 +1839,10 @@ function importMenu(){const wrap=$("div",{class:"menu"});
   $("button",{onclick:()=>{wrap.classList.remove("open");pcFind()}},"From Planning Center…"),
   $("button",{onclick:()=>{wrap.classList.remove("open");pick(".pro",fromPro)}},"From a ProPresenter file (.pro)…"),
   $("button",{onclick:()=>{wrap.classList.remove("open");clipOpen()}},"From the clipboard…"),
-  $("button",{onclick:()=>{wrap.classList.remove("open");linkOpen()}},"From a finished set: link its lyrics track to a .pro…"));
+  $("button",{onclick:()=>{wrap.classList.remove("open");linkOpen()}},"From a finished set: link its lyrics track to a .pro…"),
+  $("button",{...(S.text?{}:{disabled:"",title:"No lyrics yet"}),onclick:()=>{wrap.classList.remove("open");esLoadOpen()}},"Published Español (text, PDF, clipboard…)…"),
+  $("button",{...(S.text?{}:{disabled:"",title:"No lyrics yet"}),onclick:()=>{wrap.classList.remove("open");esCheckedOpen()}},"Checked Español sheet…"),
+  $("button",{...(S.text&&S.spanish_engine?{title:"Fills only the slides with no Español, on this Mac. Only when no published Español version exists."}:{disabled:"",title:S.text?"Install the translation model in Settings › Lyrics first.":"No lyrics yet"}),onclick:()=>{wrap.classList.remove("open");esTranslateOpen()}},"Translate empty Español slides…"));
  wrap.append($("button",{onclick:e=>{e.stopPropagation();wrap.classList.toggle("open")}},"Import lyrics ▾"),items);return wrap}
 document.addEventListener("click",()=>document.querySelectorAll(".menu.open,.stempop.open").forEach(m=>m.classList.remove("open")));
 async function importFile(url,payload){if(S.text&&!confirm("Replace this song's lyrics with the imported ones? Your edits will be lost."))return;
@@ -2161,6 +2164,7 @@ function exportMenu(){const wrap=$("div",{class:"menu exportmenu"});
    item("Rehearsal tracks…",noAudio,()=>rhOpen("rehearsal")),
    item("Stems (AIFF)…",noAudio,()=>rhOpen("stems")),
    item("Lyrics (ProPresenter)",S.text?"":"No lyrics yet",exportPro),
+   item("Español review sheet",S.text?"":"No lyrics yet",esReviewOpen),
    item("Live sets (.als)",canBuild()?"":buildWhy(),buildSets)));
  return wrap}
 function canBuild(){return !!S.template&&(hasTiming()||(S.settings.arrangements||[]).some(a=>(a.sequence||[]).length)||!!S.made)}
@@ -2861,11 +2865,12 @@ function esStatusBar(order){const c=esCounts(order),src=(esSp().source||"");
  if(esJob)kids.push($("span",{class:"esamber",text:esJob.msg||"Translating…"}));
  kids.push($("span",{style:"flex:1"}),$("span",{class:"lbl",text:"Every build adds an Español +LYRICS track"}));
  const out=[$("div",{class:"esstatus"},...kids)];if(esMsg)out.push($("div",{class:"notice"},$("span",{text:esMsg}),$("span",{style:"flex:1"}),$("button",{onclick:()=>{esMsg="";draw()}},"OK")));return out}
-function esTools(){const can=!!S.spanish_engine;
- return [$("button",{onclick:()=>{esLoad=esLoad?null:{mode:"paste",words:"",keep:true,meaning:!!S.spanish_engine};if(esLoad)esClip();draw()}},"Load published Español…"),
-  $("button",Object.assign({title:can?"Fills only the slides with no Español, on this Mac. Only when no published Español version exists.":"Install the translation model in Settings › Lyrics first.",onclick:()=>{esWarn=true;esLoad=null;draw()}},!can||esJob?{disabled:"true"}:{}),"Translate empty slides"),
-  $("button",{title:"A sheet with English and Español side by side, for someone who speaks Español to correct and mark OK",onclick:esReview},"Send for review"),
-  $("button",{title:"Load the sheet back once it's been checked",onclick:esChecked},"Load checked sheet…")]}
+// Español import/export lives in the top Import and Export menus; each one shows the Español view so its result is seen
+function esShow(){if(!S.text||rec)return false;tab="lyrics";ver="1 Line";esView=true;sel=null;return true}
+function esLoadOpen(){if(!esShow())return;esLoad={mode:"paste",words:"",keep:true,meaning:!!S.spanish_engine};esWarn=false;esClip();draw()}
+function esTranslateOpen(){if(!esShow())return;esWarn=true;esLoad=null;draw()}
+function esReviewOpen(){if(!esShow())return;draw();esReview()}
+function esCheckedOpen(){if(!esShow())return;draw();esChecked()}
 async function esPost(url,body){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j}
 function esLoadCard(){const L=esLoad;const mode=(m,label)=>$("button",{class:L.mode===m?"on":"",onclick:()=>{L.mode=m;L.result=null;L.err="";if(m==="paste")esClip();if(m==="pc"&&!L.pc)esPcFind("");draw()}},label);
  const pick=(accept,fn)=>{const f=$("input",{type:"file",accept,style:"display:none",onchange:async ev=>{const file=ev.target.files[0];if(file)await fn(file)}});document.body.append(f);f.click();setTimeout(()=>f.remove(),60000)};
@@ -2921,7 +2926,7 @@ async function esTranslate(){const order=esOrder(),want=[],known={};
  setTimeout(poll,800)}
 function esOrder(){const order=[];S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!order.includes(b))order.push(b)});S.text.blocks.forEach(b=>{if(!order.includes(b))order.push(b)});return order}
 async function esReview(){try{const r=await esPost("api/spanish/review",{text:S.text});
- esMsg="Wrote “"+r.name+"” in the song's Bridgework folder. Send it to someone who speaks Español: they fix the Español column and put an x under OK for each line that's right. Then Load checked sheet."}catch(e){esMsg=e.message}draw()}
+ esMsg="Wrote “"+r.name+"” in the song's Bridgework folder. Send it to someone who speaks Español: they fix the Español column and put an x under OK for each line that's right. Then use Import lyrics › Checked Español sheet."}catch(e){esMsg=e.message}draw()}
 function esChecked(){const f=$("input",{type:"file",accept:".csv,text/csv",style:"display:none",onchange:async ev=>{const file=ev.target.files[0];if(!file)return;
   const by=(prompt("Who checked it?",localStorage.getItem("esCheckedBy")||"")||"").trim();if(by)localStorage.setItem("esCheckedBy",by);
   try{const r=await esPost("api/spanish/checked",{text:S.text,csv:await file.text(),by});S.text.spanish=r.spanish;mark();
@@ -2938,7 +2943,7 @@ function drawLyrics(m){if(!taps){loadTaps();histReset()}nowKey="";const stemKey=
  S.text.blocks.forEach(b=>{if(!order.includes(b))order.push(b)});
  const vbar=$("div",{class:"verbar"},$("div",{class:"seg"},...["1 Line","2 Line"].map(v=>$("button",{class:v===ver&&!esView?"on":"",onclick:()=>{if(rec||v===ver&&!esView)return;keepSection(topSection(),()=>{ver=v;esView=false;sel=null;draw()})}},v)),
    $("button",{class:esView?"on":"",title:"Español lyrics: one Español slide for each English 1-line slide",onclick:()=>{if(rec||esView)return;keepSection(topSection(),()=>{ver="1 Line";esView=true;sel=null;draw()})}},"Español")),
-  esView?$("span",{class:"lbl",text:"Español uses the 1 Line timing, so there's nothing new to tap."}):"",esView?$("span",{style:"flex:1"}):"",...(esView?esTools():[]),
+  esView?$("span",{class:"lbl",text:"Español uses the 1 Line timing, so there's nothing new to tap."}):"",esView?$("span",{style:"flex:1"}):"",
   esView?"":$("span",{class:"lbl",text:ver==="2 Line"?"2-line slides change with the 1-line slide that starts them unless you move one. Taps are recorded on 1 Line.":
    (S.text.source?"From "+S.text.source+(S.text.edited?" · edited":""):"")}),esView?"":$("span",{style:"flex:1"}),
   ver==="2 Line"&&!esView?$("button",{title:"Rebuild every 2-line slide by pairing the 1-line slides",onclick:()=>{if(!confirm("Replace all 2-line slides with pairs of the 1-line slides?"))return;
