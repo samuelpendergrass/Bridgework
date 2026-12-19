@@ -434,7 +434,233 @@ def fit_words(lines: List[str], english: List[str]) -> Tuple[List[str], List[int
     return out, check
 
 
-def match_published(text, found) -> dict:
+# ------------------------------------------------------------------------ matching by meaning
+# The Spanish lines are put back into English by the local model (lyric_translate.MlxTranslator.back), and that
+# English is compared with ours. It never comes back word for word, so the comparison is on the words that carry
+# meaning (stems, no little words), with character trigrams to help where a word is only close.
+_STOP = set("""a an the and or but of to in on at for from with by as is are was were be been being am i you he she it we they
+me my your his her its our their us them this that these those there here not no so if then than when while who whom what
+which will would shall should can could may might do does did done have has had just all every each oh o up out over into
+through about like more most very too also yeah""".split())
+
+
+def _stem(w: str) -> str:
+    for suf in ("ing", "ed", "es", "s", "ly"):
+        if len(w) > len(suf) + 2 and w.endswith(suf):
+            return w[:-len(suf)]
+    return w
+
+
+def _tokens(t: str, stop: bool = True) -> List[str]:
+    ws = re.findall(r"[a-z\u00e0-\u00ff']+", t.lower().replace("\u2019", "'"))
+    return [_stem(w) for w in ws if (not stop or w not in _STOP) and len(w) > 1]
+
+
+def _cos(a: Dict[str, float], b: Dict[str, float]) -> float:
+    dot = sum(v * b.get(k, 0.0) for k, v in a.items())
+    na = sum(v * v for v in a.values()) ** 0.5
+    nb = sum(v * v for v in b.values()) ** 0.5
+    return dot / (na * nb) if na and nb else 0.0
+
+
+def similarity(a: str, b: str) -> float:
+    """How alike two English texts are in meaning (0 to 1): shared meaningful words, and shared letter runs."""
+    ta, tb = _tokens(a), _tokens(b)
+    if not ta or not tb:                       # all little words ("You are with me"): compare those instead
+        ta, tb = _tokens(a, False), _tokens(b, False)
+        if not ta or not tb:
+            return 0.0
+    wa, wb = {}, {}
+    for w in ta:
+        wa[w] = wa.get(w, 0.0) + 1
+    for w in tb:
+        wb[w] = wb.get(w, 0.0) + 1
+
+    def grams(ts):
+        g = {}
+        for w in ts:
+            w = f"^{w}$"
+            for i in range(len(w) - 2):
+                g[w[i:i + 3]] = g.get(w[i:i + 3], 0.0) + 1
+        return g
+    return 0.7 * _cos(wa, wb) + 0.3 * _cos(grams(ta), grams(tb))
+
+
+SURE = 0.3          # a slide matched below this is marked Check split
+
+
+def fit_by_meaning(lines: List[str], back: Dict[str, str], english: List[str]) -> Optional[Tuple[List[str], List[float]]]:
+    """Each English slide gets a run of the Spanish lines (in order, at least one each) whose back-translation
+    reads most like it. Returns (Spanish per slide, how alike each is), or None when there are fewer lines than slides."""
+    xs = [l.strip() for l in lines if l.strip()]
+    n, m = len(english), len(xs)
+    if n == 0 or m < n:
+        return None
+    b = [back.get(l, "") for l in xs]
+    INF = float("inf")
+    best = [[INF] * (m + 1) for _ in range(n + 1)]
+    cut = [[0] * (m + 1) for _ in range(n + 1)]
+    best[0][0] = 0.0
+    sims: Dict[Tuple[int, int, int], float] = {}
+    for i in range(1, n + 1):
+        for j in range(i, m - (n - i) + 1):
+            for k in range(i - 1, j):
+                if best[i - 1][k] == INF:
+                    continue
+                v = sims.get((i, k, j))
+                if v is None:
+                    v = sims[(i, k, j)] = similarity(english[i - 1], " ".join(b[k:j]))
+                c = best[i - 1][k] + (1.0 - v) + 0.02 * (j - k - 1)
+                if c < best[i][j]:
+                    best[i][j], cut[i][j] = c, k
+    out, scores, j = [], [], m
+    for i in range(n, 0, -1):
+        k = cut[i][j]
+        out.append(" ".join(xs[k:j]))
+        scores.append(sims[(i, k, j)])
+        j = k
+    return out[::-1], scores[::-1]
+
+
+def _en_slides(b) -> List[str]:
+    return [t for t in (b.slides.get("1 Line") or []) if t.strip()]
+
+
+def _meaning_pairs(english, found, back: Dict[str, str]) -> Dict[str, Tuple[object, str, float]]:
+    """English section -> (the Spanish section, its name, how alike), by what they say. A same-named
+    section is only a tie-break. One Spanish section per English one first, best first; a repeat of one
+    (a chorus sung again) may take a section that's already used if they're alike enough."""
+    scores = {}
+    for e in english:
+        et = " ".join(_en_slides(e))
+        for k, (b, _o) in enumerate(found):
+            bt = " ".join(back.get(l, "") for l in b.lines)
+            bonus = (0.12 if _base(b.name) == _base(e.name) else 0.0) + (0.05 if _num(b.name) == _num(e.name) else 0.0)
+            scores[(e.name, k)] = (similarity(et, bt), similarity(et, bt) + bonus)
+    pairs, used_e, used_f = {}, set(), set()
+    for (en, k), (raw, sc) in sorted(scores.items(), key=lambda x: -x[1][1]):
+        if en in used_e or k in used_f or sc < 0.2:
+            continue
+        pairs[en] = (found[k][0], found[k][1], raw)
+        used_e.add(en)
+        used_f.add(k)
+    for e in english:
+        if e.name in pairs:
+            continue
+        k, (raw, sc) = max(((k, scores[(e.name, k)]) for k in range(len(found))), key=lambda x: x[1][1], default=(None, (0, 0)))
+        if k is not None and raw >= 0.4:
+            pairs[e.name] = (found[k][0], found[k][1], raw)
+    return pairs
+
+
+def _segment(english, lines: List[str], back: Dict[str, str]) -> Optional[Dict[str, Tuple[List[str], float]]]:
+    """Spanish with no section names, as one run of lines: cut into the English sections in order (each a
+    run of lines that reads most like it)."""
+    n, m = len(english), len(lines)
+    if n == 0 or m < n:
+        return None
+    b = [back.get(l, "") for l in lines]
+    ens = [" ".join(_en_slides(e)) for e in english]
+    INF = float("inf")
+    best = [[INF] * (m + 1) for _ in range(n + 1)]
+    cut = [[0] * (m + 1) for _ in range(n + 1)]
+    best[0][0] = 0.0
+    sims: Dict[Tuple[int, int, int], float] = {}
+    for i in range(1, n + 1):
+        for j in range(i, m - (n - i) + 1):
+            for k in range(i - 1, j):
+                if best[i - 1][k] == INF:
+                    continue
+                v = sims.get((i, k, j))
+                if v is None:
+                    v = sims[(i, k, j)] = similarity(ens[i - 1], " ".join(b[k:j]))
+                c = best[i - 1][k] + (1.0 - v)
+                if c < best[i][j]:
+                    best[i][j], cut[i][j] = c, k
+    out, j = {}, m
+    for i in range(n, 0, -1):
+        k = cut[i][j]
+        out[english[i - 1].name] = (lines[k:j], sims[(i, k, j)])
+        j = k
+    return out
+
+
+def match_published(text, found, back: Optional[Dict[str, str]] = None) -> dict:
+    """Lay a published Spanish song over the song's English lyric sections.
+
+    `found`: [(Block, the name it had)] from `blocks_from_text` / `blocks_from_pdf` / `blocks_from_pro`.
+    Without `back`, sections pair by name (VERSE 2 with VERSO 2), then in order within each kind. With `back`
+    (the Spanish lines put into English by the local model: {Spanish line: English}) they pair by what they say,
+    names only break ties, a song with no section names is cut into the English sections in order, and the lines
+    of a section go onto its slides by meaning.
+    Lines go onto the 1-line slides in order, spread over them where the counts differ (those slides are listed
+    in `check`). Alternates aren't matched: they're short and their own.
+    Returns {"slides": {section: [Spanish per 1-line slide]}, "check": {section: [slide indexes]},
+             "rows": [{"en", "es", "lines", "slides", "what"}], "unused": [Spanish names not used]}."""
+    if back:
+        got = _match_meaning(text, found, back)
+        if got is not None:
+            return got
+    return _match_names(text, found)
+
+
+def _match_meaning(text, found, back: Dict[str, str]) -> Optional[dict]:
+    english = [b for b in text.blocks if _en_slides(b)]
+    found = [(b, o) for b, o in found if b.lines]
+    if not english or not found:
+        return None
+    headerless = len(found) == 1 and _base(found[0][0].name) == "LYRICS"
+    if headerless:
+        order = sorted(english, key=lambda e: min((int(k) for k, v in text.mapping.items() if v == e.name and k.isdigit()),
+                                                  default=10 ** 6))
+        seg = _segment(order, [l.strip() for l in found[0][0].lines if l.strip()], back)
+        if seg is None:
+            return None
+        pairs = {e.name: (lt_block(found[0][0], seg[e.name][0]), "no section names", seg[e.name][1]) for e in english}
+    else:
+        pairs = _meaning_pairs(english, found, back)
+    out, check, rows, used = {}, {}, [], set()
+    for e in english:
+        one = e.slides.get("1 Line") or []
+        shown = [i for i, t in enumerate(one) if t.strip()]
+        got = pairs.get(e.name)
+        if got is None:
+            rows.append({"en": e.name, "es": "", "lines": 0, "slides": len(shown), "what": "Not in the Spanish song"})
+            continue
+        b, orig, like = got
+        used.add(id(b))
+        eng = [one[i] for i in shown]
+        fit = fit_by_meaning(b.lines, back, eng)
+        if fit is not None:
+            fitted, sims = fit
+            changed = [i for i, v in enumerate(sims) if v < SURE]
+        else:
+            fitted, changed = fit_words(b.lines, eng)
+            sims = []
+        es = [""] * len(one)
+        for i, l in zip(shown, fitted):
+            es[i] = l
+        out[e.name] = es
+        check[e.name] = [shown[i] for i in changed]
+        m, n = len(b.lines), len(shown)
+        pct = f"{round(100 * (sum(sims) / len(sims) if sims else like))}% alike"
+        what = f"{m} line{'s' * (m != 1)} → {n} slide{'s' * (n != 1)}, {pct}"
+        if changed:
+            what += f": {len(changed)} to check"
+        rows.append({"en": e.name, "es": (orig if headerless else orig).upper(), "lines": m, "slides": n, "what": what})
+    unused = [o for b, o in found if id(b) not in used and not headerless]
+    return {"slides": out, "check": check, "rows": rows, "unused": unused, "meaning": True}
+
+
+def lt_block(b, lines: List[str]):
+    """A copy of a Spanish section holding just these lines."""
+    import copy
+    c = copy.copy(b)
+    c.lines = list(lines)
+    return c
+
+
+def _match_names(text, found) -> dict:
     """Lay a published Spanish song over the song's English lyric sections.
 
     `found`: [(Block, the name it had)] from `blocks_from_text` / `blocks_from_pro`. Sections pair by name
