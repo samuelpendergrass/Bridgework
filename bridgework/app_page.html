@@ -476,7 +476,13 @@ details summary{cursor:pointer}
 .lochip{display:inline-flex;align-items:center;gap:2px;padding:2px 2px 2px 9px;border:1px dashed var(--line2);border-radius:7px;font-size:12px;color:var(--dim)}
 .sstripbox{position:relative}.sph{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.6);display:none;pointer-events:none}
 .strig.lyr.on{border:1px solid #8A93A3;background:#C9CED8}
-.lyshift{display:inline-flex;align-items:center;gap:6px;margin-left:auto}.lyshift .slabel{font-size:12px;color:var(--dim)}
+.lyshift{display:inline-flex;margin-left:22px}
+.nbox{display:inline-flex;align-items:center;gap:6px}.nbname{font-size:12px;color:var(--dim);margin-right:2px}
+.nbin{width:64px;text-align:center;padding:5px 4px}.nbunit{font-size:12px;color:var(--dim);min-width:26px}.nbreset{font-size:12px}
+.ovph{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.7);display:none;pointer-events:none;z-index:3}
+.insp.swapin{animation:swapin .35s ease}
+@keyframes swapin{from{opacity:.25;transform:translateX(28px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.insp.swapin{animation:none}}
 .songplay{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 0 2px}
 .srows{display:flex;flex-direction:column}
 .srow{display:grid;grid-template-columns:104px 1fr;gap:12px;align-items:start;padding:9px 0;border-top:1px solid var(--line)}
@@ -2253,6 +2259,7 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
    blk(id,-cdLen-ctw,-ctw,"pre",r.title+" "+mmss(cdLen),r.title+": plays before the service's clock starts");
    if(ctw)blk(id,-ctw,0,"pre ctw","Call to worship "+mmss(ctw)+" · not counted","Bridgework's call to worship: a pad held before the first song. It isn't counted in the service's time");
    const x=tOf(r);if(x)mark(x,0)}
+  SV.ov={pct,t0s:Object.fromEntries(onClock.map(o=>[o.i,o.t0]))};bar.append(h("div",{class:"ovph",id:"ovph"}));
   onClock.forEach(({r,i,t0,t1})=>{const st=r.song?svStateRow(r):null,g=st&&st.icon!=="✓"&&st.icon!=="–"?st.icon+" ":"",col=r.song?SONGCOL[n++%SONGCOL.length]:null;
    const pad=(S.item_pads||{})[r.id],post=run&&run.b&&i>run.b.row;
    blk("r"+i,t0,t1,(r.song?"song":"item")+(post?" post":""),g+r.title+(pad?" ♪":""),r.title+(st?" · "+st.text:"")+" · "+mmss(t1-t0)+(r.song?" · double-click to open it in the Song editor":""),r,
@@ -2384,10 +2391,10 @@ function lyricsBanner(){const want=!!LS.run,txt=LS.lyrics?h("div",{class:"lyt",i
 function lsParts(){return LS.wave==="mix"?["song","click","guide"].filter(k=>!LS.mute[k]):[LS.wave]}
 function lsPeaks(r,W){const parts=lsParts(),span=r.L.end,out=new Float32Array(W),sides=r.bufs||[];
  for(const sd of sides){if(!sd||!sd.mix)continue;const sr=(sd.mix.song||sd.mix.click).sampleRate;
-  const chans=parts.map(k=>sd.mix[k]&&sd.mix[k].getChannelData(0)).filter(Boolean);if(!chans.length)continue;const len=chans[0].length;
+  const chans=parts.flatMap(k=>sd.mix[k]?[sd.mix[k].getChannelData(0),sd.mix[k].getChannelData(1)]:[]);if(!chans.length)continue;const len=chans[0].length;
   for(let j=0;j<W;j++){const t0=j/W*span-sd.at,t1=(j+1)/W*span-sd.at;if(t1<=0)continue;
    let a=Math.max(0,Math.floor(t0*sd.rate*sr)),b=Math.min(len,Math.ceil(t1*sd.rate*sr));if(b<=a)continue;
-   const step=Math.max(1,Math.floor((b-a)/96));let m=out[j];for(let i=a;i<b;i+=step){let v=0;for(const c of chans)v+=c[i];v=Math.abs(v);if(v>m)m=v}out[j]=m}}
+   const step=Math.max(1,Math.floor((b-a)/96));let m=out[j];for(let i=a;i<b;i+=step){let v=0;for(const c of chans)v+=c[i];v=Math.abs(v)/2;if(v>m)m=v}out[j]=m}}
  let top=0;for(const v of out)if(v>top)top=v;if(top>0)for(let j=0;j<W;j++)out[j]=Math.min(1,out[j]/top);return out}
 function lsWaveDraw(force){const r=LS.run,cv=document.getElementById("lswave");if(!r||!cv)return;
  const dpr=window.devicePixelRatio||1,w=Math.max(10,cv.clientWidth),hgt=Math.max(10,cv.clientHeight),W=Math.round(w*dpr),H=Math.round(hgt*dpr);
@@ -2499,7 +2506,14 @@ function lsSongAdvance(r){const now=lsCtx().currentTime;if(now<r.t0){r.last=now;
  if(want!==r.loop){r.loop=want||null;const rate=r.S.play_bpm/r.S.bpm;
   for(const s of r.srcs){if(want){s.loopStart=want.a*rate;s.loopEnd=want.b*rate;s.loop=true}else s.loop=false}render()}}
 function lsLeaveLoop(){const r=LS.run;if(!r||!r.song||!r.loop)return;r.left.add(r.loop.key);for(const s of r.srcs)s.loop=false;r.loop=null;render()}
-function lsTick(){const r=LS.run;if(!r)return;if(r.song)lsSongAdvance(r);const t=lsNow();
+// the overview's playhead: where the playback is in the whole service, so a hand-over reads as one line moving on
+function ovPlayhead(r,t){const el=document.getElementById("ovph");if(!el||!SV.ov)return;let sec=null;const t0s=SV.ov.t0s;
+ if(r.song&&t0s[r.i]!=null)sec=t0s[r.i]+t;
+ else if(!r.song){const L=r.L,a=r.T.a.row,b=r.T.b&&r.T.b.row;
+  if(L.A&&t0s[a]!=null&&(L.bAt==null||t<L.bAt||b==null||t0s[b]==null))sec=t0s[a]+(L.wA?L.wA[0]*60/L.bpmA:0)+t;
+  else if(b!=null&&t0s[b]!=null)sec=t0s[b]+(t-L.bAt)}
+ if(sec==null){el.style.display="none";return}el.style.left=SV.ov.pct(sec);el.style.display="block"}
+function lsTick(){const r=LS.run;if(!r)return;if(r.song)lsSongAdvance(r);const t=lsNow();ovPlayhead(r,t);
  if(SV.sel===r.key&&view==="services"&&lsHandover(r,t))return;
  if(t>r.L.end||SV.sel!==r.key||view!=="services"){lsStop();LS.next=null;if(r.song)LS.from=null;render();return}
  if(r.song){songPlayhead(r,t);if(LS.lyrics)lsLyric();lsWaveDraw();LS.raf=requestAnimationFrame(lsTick);return}
@@ -2545,6 +2559,7 @@ function lsPrefetchAfter(i){const T=svTransitions(SV.P).find(x=>x.a&&x.a.row===i
 // hand over to what comes next once the playhead gets there: the transition panel opens and plays on from the same spot
 function lsHandover(r,t){const nx=LS.next;if(!r.chain||!nx||!nx.prep||nx.at==null||t<nx.at)return false;
  const keep=t;lsStop();LS.next=null;
+ SV.swap=true;
  if(nx.kind==="t"){SV.sel="t"+nx.T.key;lsStartT(nx.prep,keep,true)}
  else{SV.sel="r"+nx.row;lsStartSong(nx.prep,Math.max(0,keep-r.L.bAt),true)}
  render();lsTick();return true}
@@ -2685,17 +2700,25 @@ function setLoop(r,key,on){svEdit(s=>{const all=Object.assign({},s.production.lo
   if(cur.size)all[r.id]=[...cur];else delete all[r.id];s.production.loops=all})}
 const secLabel=(x,secs)=>x.name+(secs.filter(y=>y.name===x.name).length>1?" ("+x.key.split("#")[1]+")":"");
 function openSongOf(r){if(r&&r.folder&&song(r.folder))openEditor(r.folder,"arrange",r.arrangement&&!isWhole(r.arrangement)?r.arrangement:undefined);else toast("That song isn't in the library yet.",true)}
+// a value you can step or type: − [box] +, the box a fixed width so the buttons don't move as the number changes
+function numBox(o){const inp=h("input",{class:"in nbin mono",value:o.text,"aria-label":o.label,title:o.title||null,spellcheck:"false",
+  onkeydown:e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur()}else if(e.key==="Escape"){e.target.value=o.text;e.target.blur()}else if(e.key==="ArrowUp"){e.preventDefault();o.inc()}else if(e.key==="ArrowDown"){e.preventDefault();o.dec()}},
+  onchange:e=>{const v=o.parse(e.target.value);if(v==null||!isFinite(v)){e.target.value=o.text;return}o.set(v)}});
+ return h("div",{class:"nbox",role:"group","aria-label":o.label},o.name?h("span",{class:"nbname",text:o.name}):"",
+  h("button",{class:"sbtn","aria-label":o.label+" less",disabled:o.decOff||null,onclick:o.dec},"−"),inp,o.unit?h("span",{class:"nbunit",text:o.unit}):"",
+  h("button",{class:"sbtn","aria-label":o.label+" more",disabled:o.incOff||null,onclick:o.inc},"+"),
+  h("button",{class:"linkb nbreset",style:o.changed?"":"visibility:hidden",tabindex:o.changed?null:"-1",title:o.resetTitle||"Back to the song's own value",onclick:o.reset},"Reset"))}
 // lyrics nudged earlier or later for this service, in eighth notes (half a beat): the Live set's cues, the Spanish
 // track and the lyrics banner all move with it
 const lyrShift=id=>+(((svState().production.lyric_shift||{})[id])||0);
 function setLyrShift(id,v){v=Math.max(-8,Math.min(8,Math.round(v*2)/2));svEdit(s=>{const all=Object.assign({},s.production.lyric_shift);if(v)all[id]=v;else delete all[id];
   if(Object.keys(all).length)s.production.lyric_shift=all;else delete s.production.lyric_shift})}
-function lyricShiftBox(r){const v=lyrShift(r.id),n=Math.round(v*2),lab=n?(n>0?"+":"−")+Math.abs(n)+"/8":"On time";
- return h("div",{class:"stepper lyshift",role:"group","aria-label":"Lyrics timing"},h("span",{class:"slabel",text:"Lyrics"}),
-  h("button",{class:"btn small",title:"Lyrics an eighth note earlier",onclick:()=>setLyrShift(r.id,v-0.5),disabled:v<=-8||null},"◀"),
-  h("span",{class:"mono",style:"min-width:62px;text-align:center",title:n?(n>0?"Later":"Earlier")+" by "+Math.abs(n)+" eighth note"+(Math.abs(n)>1?"s":"")+" in this service":"As tapped",text:lab}),
-  h("button",{class:"btn small",title:"Lyrics an eighth note later",onclick:()=>setLyrShift(r.id,v+0.5),disabled:v>=8||null},"▶"),
-  n?h("button",{class:"linkb",style:"font-size:12px",onclick:()=>setLyrShift(r.id,0)},"Reset"):"")}
+function lyricShiftBox(r){const v=lyrShift(r.id),n=Math.round(v*2);
+ return numBox({name:"Lyrics",label:"Lyrics timing in eighth notes",unit:"/8",text:n?(n>0?"+":"−")+Math.abs(n):"0",
+  title:n?(n>0?"Later":"Earlier")+" by "+Math.abs(n)+" eighth note"+(Math.abs(n)>1?"s":"")+" in this service. Type a number of eighths (−16 to 16)":"As tapped. Type a number of eighth notes to move them (− earlier, + later)",
+  parse:t=>{const m=String(t).replace("−","-").match(/^\s*([+-]?\d+(?:\.\d+)?)/);return m?Math.round(+m[1])/2:null},
+  set:x=>setLyrShift(r.id,x),dec:()=>setLyrShift(r.id,v-0.5),inc:()=>setLyrShift(r.id,v+0.5),decOff:v<=-8,incOff:v>=8,
+  changed:!!n,reset:()=>setLyrShift(r.id,0),resetTitle:"Back to the tapped timing"})}
 const lyrOff=id=>((svState().production.lyrics_off||{})[id])||[];
 function setLyrOff(id,keys,on){svEdit(s=>{const all=Object.assign({},s.production.lyrics_off),cur=new Set(all[id]||[]);keys.forEach(k=>on?cur.delete(k):cur.add(k));
   if(cur.size)all[id]=[...cur];else delete all[id];if(Object.keys(all).length)s.production.lyrics_off=all;else delete s.production.lyrics_off})}
@@ -2740,7 +2763,7 @@ function typeBox(r){const T=r.type||"other";
    else if(r.countdown)S.production.countdown="none"},true);
  return h("div",{class:"ifield"},h("span",{class:"label",text:"What it is"}),chips("What it is",...Object.keys(ITEM_TYPE).map(k=>chip(T===k,ITEM_TYPE[k].label,()=>pick(k)))),
   h("span",{class:"note",text:r.type_guessed?"Worked out from Planning Center and the title. Pick one to confirm it.":"Chosen for this service."}))}
-function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"insp-h"});
+function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":""),"aria-labelledby":"insp-h"});SV.swap=false;
  if(SV.newId){const k=P.items.findIndex(x=>String(x.id)===SV.newId);if(k>=0)SV.sel="r"+k}   // an item just added is the one to fill in
  const sel=SV.sel||"";
  const head=(kind,title,badge,bcls)=>h("div",{class:"insphead"},h("div",{class:"ititle"},h("span",{class:"label",text:kind}),h("h3",{id:"insp-h",text:title})),badge?h("span",{class:"pill "+(bcls||""),text:badge}):"");
@@ -2895,10 +2918,12 @@ function inspector(P){const c=h("section",{class:"card insp","aria-labelledby":"
  const tip=(t,cls)=>t?h("span",{class:"snote"+(cls?" "+cls:""),text:t}):"";
  const tempoNote=now?(s.bpm?"":"Arrangement's tempo · ")+(pct>0?"+":"")+pct.toFixed(1)+"% from MultiTracks "+fmtBpm(lib)+(Math.abs(pct)>8?" · may sound stretched":""):"MultiTracks tempo"+(r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01?" · Planning Center says "+fmtBpm(r.bpm):"");
  c.append(h("div",{class:"srows"},
-  row("Tempo",stepper("","",curB?fmtBpm(curB)+" BPM":"—",()=>setB(curB-0.5),()=>setB(curB+0.5),!curB),
+  row("Tempo",numBox({label:"Tempo in BPM",unit:"BPM",text:curB?fmtBpm(curB):"—",title:"Type a tempo, or step it by half a BPM",
+    parse:t=>{const v=parseFloat(String(t).replace(",","."));return v>0?v:null},set:setB,dec:()=>setB(curB-0.5),inc:()=>setB(curB+0.5),decOff:!curB,incOff:!curB,
+    changed:!!s.bpm,reset:()=>setSong(o=>{delete o.bpm}),resetTitle:"Back to the song's saved tempo"+(base?" ("+fmtBpm(base)+")":"")}),
+   r.lyrics?h("div",{class:"lyshift"},lyricShiftBox(r)):"",
    r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01&&Math.abs((s.bpm||base)-r.bpm)>0.01?h("button",{class:"btn small",onclick:()=>setSong(o=>{o.bpm=r.bpm})},"Use Planning Center's "+fmtBpm(r.bpm)):"",
-   tip(tempoNote,Math.abs(pct)>8?"amber":""),
-   r.lyrics?lyricShiftBox(r):""),
+   tip(tempoNote,Math.abs(pct)>8?"amber":"")),
   row("Key",h("div",{class:"keyrow"},keyGrid),tip(r.folder?(r.transpose?"Transposed "+(r.transpose>0?"+":"−")+Math.abs(r.transpose)+" from "+r.library_key:"")+(s.key?(r.transpose?" · ":"")+"Planning Center has "+(pk||"no key"):""):"")),
   row("Arrangement",arrChips,tip(s.arrangement?"Changed here · Planning Center has "+arrLabel(sname,r.pc.arrangement):(r.sequence&&r.sequence.length?"":"The whole song, as downloaded"))),
   r.folder?row("Mix",chips("Mix",chip(curMix==="@default",r.default_mix||"Song's default",()=>setSong(o=>{delete o.mix}),{tag:"default"}),
