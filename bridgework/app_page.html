@@ -476,7 +476,7 @@ details summary{cursor:pointer}
 .lochip{display:inline-flex;align-items:center;gap:2px;padding:2px 2px 2px 9px;border:1px dashed var(--line2);border-radius:7px;font-size:12px;color:var(--dim)}
 .sstripbox{position:relative}.sph{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.6);display:none;pointer-events:none}
 .strig.lyr.on{border:1px solid #8A93A3;background:#C9CED8}
-.lyshift{display:inline-flex;margin-left:22px}
+.tempogrp{display:inline-flex;align-items:center;gap:10px;min-width:430px;flex-wrap:wrap}.lyshift{display:inline-flex;margin-left:22px}
 .nbox{display:inline-flex;align-items:center;gap:6px}.nbname{font-size:12px;color:var(--dim);margin-right:2px}
 .nbin{width:64px;text-align:center;padding:5px 4px}.nbunit{font-size:12px;color:var(--dim);min-width:26px}.nbreset{font-size:12px}
 .ovph{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.7);display:none;pointer-events:none;z-index:3}
@@ -2394,16 +2394,16 @@ function lsPeaks(r,W){const parts=lsParts(),span=r.L.end,out=new Float32Array(W)
   const chans=parts.flatMap(k=>sd.mix[k]?[sd.mix[k].getChannelData(0),sd.mix[k].getChannelData(1)]:[]);if(!chans.length)continue;const len=chans[0].length;
   for(let j=0;j<W;j++){const t0=j/W*span-sd.at,t1=(j+1)/W*span-sd.at;if(t1<=0)continue;
    let a=Math.max(0,Math.floor(t0*sd.rate*sr)),b=Math.min(len,Math.ceil(t1*sd.rate*sr));if(b<=a)continue;
-   const step=Math.max(1,Math.floor((b-a)/96));let m=out[j];for(let i=a;i<b;i+=step){let v=0;for(const c of chans)v+=c[i];v=Math.abs(v)/2;if(v>m)m=v}out[j]=m}}
+   const step=Math.max(1,Math.floor((b-a)/2000));let m=out[j];for(let i=a;i<b;i+=step){let v=0;for(const c of chans)v+=c[i];v=Math.abs(v)/2;if(v>m)m=v}out[j]=m}}
  let top=0;for(const v of out)if(v>top)top=v;if(top>0)for(let j=0;j<W;j++)out[j]=Math.min(1,out[j]/top);return out}
 function lsWaveDraw(force){const r=LS.run,cv=document.getElementById("lswave");if(!r||!cv)return;
  const dpr=window.devicePixelRatio||1,w=Math.max(10,cv.clientWidth),hgt=Math.max(10,cv.clientHeight),W=Math.round(w*dpr),H=Math.round(hgt*dpr);
  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;force=true}
- const n=Math.max(50,Math.floor(w/3));if(!r.peaks||r.peaks.length!==n)r.peaks=lsPeaks(r,n),force=true;
+ const n=Math.max(50,W);if(!r.peaks||r.peaks.length!==n)r.peaks=lsPeaks(r,n),force=true;
  const t=lsNow(),x=Math.round(Math.max(0,Math.min(1,t/r.L.end))*W);if(!force&&x===r.wx)return;r.wx=x;
  const g=cv.getContext("2d");g.clearRect(0,0,W,H);
  for(const [a,b] of (r.loopSpans||[])){g.fillStyle="rgba(91,155,213,.18)";g.fillRect(a/r.L.end*W,0,(b-a)/r.L.end*W,H)}
- const bw=W/n,mid=H/2;for(let j=0;j<n;j++){const v=Math.max(0.02,r.peaks[j])*(H*0.46),px=j*bw;g.fillStyle=px+bw<=x?"#E9EDF3":"#4A5260";g.fillRect(px+bw*0.15,mid-v,Math.max(1,bw*0.7),v*2)}
+ const bw=W/n,mid=H/2;for(let j=0;j<n;j++){const p=r.peaks[j];if(!(p>0))continue;const v=Math.max(0.5,p*H*0.45),px=j*bw;g.fillStyle=px<x?"#E9EDF3":"#5A6372";g.fillRect(px,mid-v,Math.max(1,bw),v*2)}
  g.fillStyle="#fff";g.fillRect(x-dpr,0,2*dpr,H)}
 function lsWaveSeek(e){const r=LS.run,cv=e.currentTarget;if(!r)return;const f=Math.max(0,Math.min(1,(e.clientX-cv.getBoundingClientRect().left)/cv.clientWidth)),t=f*r.L.end;
  if(r.song){const row=SV.P.items[r.i];LS.from={key:r.key,t};lsStop();lsPlaySong(row,r.i)}
@@ -2918,12 +2918,12 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
  const tip=(t,cls)=>t?h("span",{class:"snote"+(cls?" "+cls:""),text:t}):"";
  const tempoNote=now?(s.bpm?"":"Arrangement's tempo · ")+(pct>0?"+":"")+pct.toFixed(1)+"% from MultiTracks "+fmtBpm(lib)+(Math.abs(pct)>8?" · may sound stretched":""):"MultiTracks tempo"+(r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01?" · Planning Center says "+fmtBpm(r.bpm):"");
  c.append(h("div",{class:"srows"},
-  row("Tempo",numBox({label:"Tempo in BPM",unit:"BPM",text:curB?fmtBpm(curB):"—",title:"Type a tempo, or step it by half a BPM",
+  row("Tempo",h("div",{class:"tempogrp"},numBox({label:"Tempo in BPM",unit:"BPM",text:curB?fmtBpm(curB):"—",title:"Type a tempo, or step it by half a BPM",
     parse:t=>{const v=parseFloat(String(t).replace(",","."));return v>0?v:null},set:setB,dec:()=>setB(curB-0.5),inc:()=>setB(curB+0.5),decOff:!curB,incOff:!curB,
     changed:!!s.bpm,reset:()=>setSong(o=>{delete o.bpm}),resetTitle:"Back to the song's saved tempo"+(base?" ("+fmtBpm(base)+")":"")}),
-   r.lyrics?h("div",{class:"lyshift"},lyricShiftBox(r)):"",
    r.bpm&&lib&&Math.abs(r.bpm-lib)>0.01&&Math.abs((s.bpm||base)-r.bpm)>0.01?h("button",{class:"btn small",onclick:()=>setSong(o=>{o.bpm=r.bpm})},"Use Planning Center's "+fmtBpm(r.bpm)):"",
    tip(tempoNote,Math.abs(pct)>8?"amber":"")),
+   r.lyrics?h("div",{class:"lyshift"},lyricShiftBox(r)):""),
   row("Key",h("div",{class:"keyrow"},keyGrid),tip(r.folder?(r.transpose?"Transposed "+(r.transpose>0?"+":"−")+Math.abs(r.transpose)+" from "+r.library_key:"")+(s.key?(r.transpose?" · ":"")+"Planning Center has "+(pk||"no key"):""):"")),
   row("Arrangement",arrChips,tip(s.arrangement?"Changed here · Planning Center has "+arrLabel(sname,r.pc.arrangement):(r.sequence&&r.sequence.length?"":"The whole song, as downloaded"))),
   r.folder?row("Mix",chips("Mix",chip(curMix==="@default",r.default_mix||"Song's default",()=>setSong(o=>{delete o.mix}),{tag:"default"}),
