@@ -230,3 +230,14 @@ def test_pdf_needs_a_mac(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
     with pytest.raises(ValueError, match="Mac"):
         sl.pdf_text(b"%PDF-1.4")
+
+
+def test_lyrics_nudged_by_eighths():
+    from types import SimpleNamespace as NS
+    from bridgework import production, service, song_lyrics
+    cue = song_lyrics.Cue(-1, 0.0, "V", "", 0, "a")
+    placed = [song_lyrics.PlacedCue(4.0, cue), song_lyrics.PlacedCue(0.5, cue)]
+    assert [pc.time for pc in service.shift_cues(placed, 0.5)] == [4.5, 1.0]
+    assert [pc.time for pc in service.shift_cues(placed, -1.0)] == [3.0, 0.25]     # never before the song starts
+    assert service.shift_cues(placed, 0) is placed
+    assert production.clean_shifts({"7": 0.74, "8": 0, "9": "x", "10": 40}) == {"7": 0.5, "10": 8.0}

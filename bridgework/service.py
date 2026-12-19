@@ -430,7 +430,14 @@ def drop_lyrics(placed, gaps):
     return out
 
 
-def spanish_for(layout: Layout, want: str, per_song, ends: Dict[int, float], off=None) -> List[str]:
+def shift_cues(placed, beats):
+    """Every cue `beats` later (earlier when negative), none before the song's start."""
+    if not beats:
+        return placed
+    return [song_lyrics.PlacedCue(max(0.25, pc.time + beats), pc.cue) for pc in placed]
+
+
+def spanish_for(layout: Layout, want: str, per_song, ends: Dict[int, float], off=None, shifts=None) -> List[str]:
     """The service's Spanish clips: for each song whose lyrics come from tapped timing, its Spanish beside
     each English cue (`per_song` from lyrics_for, `ends` where each song's last English clip ends)."""
     from . import lyric_text
@@ -448,7 +455,8 @@ def spanish_for(layout: Layout, want: str, per_song, ends: Dict[int, float], off
         es = spanish_lyrics.texts_for_steps(ps.song, text, st, want)
         gaps = lyric_gaps(ps, off.get(str(ps.item.id))) if off else []
         es = ["" if _in_gap(pc.time, gaps) else e for pc, e in zip(placed, es)]
-        out += spanish_lyrics.clips([pc.time for pc in placed], es, ends[k], ps.start, len(out),
+        sh = (shifts or {}).get(str(getattr(ps.item, "id", ""))) if shifts else 0
+        out += spanish_lyrics.clips([pc.time for pc in shift_cues(placed, sh)], es, ends[k], ps.start, len(out),
                                     lyric_text.rules_for(ps.song), want == "2 Line")
     return out
 
@@ -600,11 +608,12 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         track = template_track(lyrics, f"Lyrics {lyrics_version} +LYRICS")
         clips, per_song, ends = [], lyrics_for(layout, lyrics_version), {}
         off = getattr(production, "lyrics_off", None) or {}
+        shifts = getattr(production, "lyric_shift", None) or {}
         for k, (ps, got) in enumerate(zip(layout.songs, per_song)):
             if not got:
                 continue
             v, placed = got
-            placed = drop_lyrics(placed, lyric_gaps(ps, off.get(str(ps.item.id))))
+            placed = drop_lyrics(shift_cues(placed, shifts.get(str(ps.item.id))), lyric_gaps(ps, off.get(str(ps.item.id))))
             if not placed:
                 continue
             nxt = next((layout.songs[j].start + per_song[j][1][0].time
@@ -616,7 +625,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
 
         # Spanish on the English clips' times, no notes (spanish_lyrics): SundayBridge shows it on phones
         track = template_track(lyrics, spanish_lyrics.NAME)
-        clips = spanish_for(layout, lyrics_version, per_song, ends, off)
+        clips = spanish_for(layout, lyrics_version, per_song, ends, off, shifts)
         parts.append(si._insert_arranger_clips(track, "\n".join(clips)) if clips else track)
 
     # one Reference track for the service, under the lyrics (like Click and Guide): each song's reference
