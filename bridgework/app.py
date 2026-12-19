@@ -684,7 +684,9 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
             if sp and sp["slides"] and not sp["filled"]:
                 add("spanish", "No Spanish lyrics yet", "song:lyrics")
             elif sp and sp["translated"]:
-                add("spanish", f"{sp['translated']} Spanish slides not checked by a Spanish speaker yet", "song:lyrics")
+                # there is Spanish, but some of it no one has marked checked (typed or translated): not "missing"
+                add("spanish check", f"{sp['translated']} Spanish slides not marked checked yet "
+                                     "(Song editor > Lyrics > Español: click a slide's Translated tag once it's right)", "song:lyrics")
         try:
             rel = played_set(folder, eff.sequence, getattr(eff, "key", None))
         except (OSError, ValueError):
@@ -2102,6 +2104,7 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
     if want_lyrics not in ("1 Line", "2 Line"):
         want_lyrics = "1 Line"
     lyr_off = production.clean_loops(((state or {}).get("production") or {}).get("lyrics_off"))
+    lyr_shift = production.clean_shifts(((state or {}).get("production") or {}).get("lyric_shift"))
     out, notes = {}, []
     for it in items:
         if str(it.id) not in want or it.kind != "song":
@@ -2120,7 +2123,8 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
         first = placements[0] if placements else None
         try:                                    # the slides on screen as it plays: [beat, text], "" for a blank
             cues = [[round(pc.time, 3), pc.cue.text or ""]
-                    for pc in service.drop_lyrics(service.song_cues(placed, want_lyrics)[1],
+                    for pc in service.drop_lyrics(service.shift_cues(service.song_cues(placed, want_lyrics)[1],
+                                                                     lyr_shift.get(str(it.id))),
                                                   service.lyric_gaps(placed, lyr_off.get(str(it.id))))]
         except (OSError, ValueError, KeyError, TypeError):
             cues = []

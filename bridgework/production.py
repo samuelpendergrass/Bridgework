@@ -682,6 +682,7 @@ class Plan:
     output: str = "sends"                          # song groups: "sends" (Sends Only) or "main"
     no_countdown: bool = False                     # the service plays no countdown: the songs' LTC starts at 02
     lyrics_off: Dict[str, List[str]] = field(default_factory=dict)   # plan item id -> section keys with no lyrics
+    lyric_shift: Dict[str, float] = field(default_factory=dict)  # plan item id -> beats its lyric cues move (+ later)
 
     def countdown_id(self, pairs):
         return countdown_id(self.countdown, pairs)
@@ -750,7 +751,18 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
                 dict((state or {}).get("item_pads") or {}),
                 opening_for(settings, prod), str(prod.get("countdown_key") or ""), si.clean_colors(settings.get("colors")),
                 clean_loops(prod.get("loops")), clean_output(prod.get("output") or settings.get("output")), none,
-                clean_loops(prod.get("lyrics_off")))
+                clean_loops(prod.get("lyrics_off")), clean_shifts(prod.get("lyric_shift")))
+
+
+def clean_shifts(raw) -> Dict[str, float]:
+    """A service's lyric nudges: plan item id -> beats (eighth notes, within two bars either way)."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for k, v in raw.items():
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v:
+            out[str(k)] = max(-8.0, min(8.0, round(float(v) * 2) / 2))
+    return out
 
 
 def clean_loops(raw) -> Dict[str, List[str]]:
