@@ -347,7 +347,7 @@ button.cell:hover{filter:brightness(1.15)}
 .stepper .slabel{color:var(--dim);width:92px;line-height:1.2;display:flex;flex-direction:column}
 .stepper .slabel small{font-size:11px}
 .sbtn{width:34px;height:34px;border-radius:6px;border:1px solid var(--line);background:#16181C;color:var(--text);font-weight:700}
-.sval{min-width:78px;text-align:center;color:#EAF4FF}
+.stval{width:96px;flex:none;text-align:center;white-space:nowrap;color:#EAF4FF}.stval.wide{width:176px}
 .seg{display:flex;background:#16181C;border:1px solid var(--line);border-radius:6px;padding:2px}
 .seg button{border:0;border-radius:4px;padding:5px 9px;font-size:12px;background:transparent;color:var(--dim)}
 .btn.on{background:#2E5A8A;border-color:#2E5A8A;color:#EAF4FF;font-weight:600}
@@ -2375,7 +2375,7 @@ const LS={key:"",busy:false,msg:"",err:"",run:null,from:null,cache:{},mute:{song
 // cut between slides. On unless switched off with the Lyrics chip by Listen (kept on this computer).
 LS.lyrics=recall("tb.app.lsly","on")!=="off";LS.lyShown=false;LS.lyText=null;
 LS.wave=recall("tb.app.lswave","mix");LS.through=recall("tb.app.lsthrough","on")!=="off";LS.loops=recall("tb.app.lsloops","on")!=="off";
-function lyricsBanner(){const want=!!LS.run,txt=LS.lyrics?h("div",{class:"lyt",id:"lsly"}):"",
+function lyricsBanner(){const want=!!lsShown(),txt=LS.lyrics?h("div",{class:"lyt",id:"lsly"}):"",
   cv=h("canvas",{id:"lswave",class:"lswave","aria-label":"Waveform: click to play from there",onclick:e=>lsWaveSeek(e)}),
   pick=h("div",{class:"lswpick",role:"group","aria-label":"The waveform shows"},...[["mix","Playing"],["song","Song"],["click","Click"],["guide","Guide"]].map(([k,l])=>
    h("button",{class:LS.wave===k?"on":"","aria-pressed":LS.wave===k?"true":"false",title:k==="mix"?"What you hear: the parts that are on":"The "+l.toLowerCase()+" part, on or off",
@@ -2396,7 +2396,7 @@ function lsPeaks(r,W){const parts=lsParts(),span=r.L.end,out=new Float32Array(W)
    let a=Math.max(0,Math.floor(t0*sd.rate*sr)),b=Math.min(len,Math.ceil(t1*sd.rate*sr));if(b<=a)continue;
    const step=Math.max(1,Math.floor((b-a)/2000));let m=out[j];for(let i=a;i<b;i+=step){let v=0;for(const c of chans)v+=c[i];v=Math.abs(v)/2;if(v>m)m=v}out[j]=m}}
  let top=0;for(const v of out)if(v>top)top=v;if(top>0)for(let j=0;j<W;j++)out[j]=Math.min(1,out[j]/top);return out}
-function lsWaveDraw(force){const r=LS.run,cv=document.getElementById("lswave");if(!r||!cv)return;
+function lsWaveDraw(force){const r=lsShown(),cv=document.getElementById("lswave");if(!r||!cv)return;
  const dpr=window.devicePixelRatio||1,w=Math.max(10,cv.clientWidth),hgt=Math.max(10,cv.clientHeight),W=Math.round(w*dpr),H=Math.round(hgt*dpr);
  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;force=true}
  const n=Math.max(50,W);if(!r.peaks||r.peaks.length!==n)r.peaks=lsPeaks(r,n),force=true;
@@ -2406,14 +2406,14 @@ function lsWaveDraw(force){const r=LS.run,cv=document.getElementById("lswave");i
  const bw=W/n,mid=H/2;for(let j=0;j<n;j++){const p=r.peaks[j];if(!(p>0))continue;const v=Math.max(0.5,p*H*0.45),px=j*bw;g.fillStyle=px<x?"#E9EDF3":"#5A6372";g.fillRect(px,mid-v,Math.max(1,bw),v*2)}
  g.fillStyle="#fff";g.fillRect(x-dpr,0,2*dpr,H)}
 function lsWaveSeek(e){const r=LS.run,cv=e.currentTarget;if(!r)return;const f=Math.max(0,Math.min(1,(e.clientX-cv.getBoundingClientRect().left)/cv.clientWidth)),t=f*r.L.end;
- if(r.song){const row=SV.P.items[r.i];LS.from={key:r.key,t};lsStop();lsPlaySong(row,r.i)}
- else lsFrom(r.T,lsBar(r.T,r.L,t))}
+ if(r.song){const row=SV.P.items[r.i];LS.from={key:r.key,t};lsStop();LS.hold={run:r,t,job:(LS.job||0)+1};lsPlaySong(row,r.i)}
+ else{LS.hold={run:r,t,job:(LS.job||0)+1};lsFrom(r.T,lsBar(r.T,r.L,t))}}
 // the slide on screen at the playhead: the first song's until the next one starts, then the next one's
 function lsLyricAt(r,t){if(r.song){let cur="";const beat=t*r.S.play_bpm/60;for(const [b,x] of (r.S.lyrics||[])){if(b>beat+0.02)break;cur=x}return cur}
  const L=r.L,useB=L.B&&L.bAt!=null&&t>=L.bAt,S=useB?L.B:L.A;if(!S||!S.lyrics||!S.lyrics.length)return "";
  const beat=useB?(t-L.bAt)*S.play_bpm/60:L.wA[0]+t*S.play_bpm/60;let cur="";
  for(const [b,x] of S.lyrics){if(b>beat+0.02)break;cur=x}return cur}
-function lsLyric(){const r=LS.run,el=document.getElementById("lsly");if(!r||!el)return;const t=lsLyricAt(r,lsNow());
+function lsLyric(){const r=lsShown(),el=document.getElementById("lsly");if(!r||!el)return;const t=lsLyricAt(r,lsNow());
  if(t!==LS.lyText){LS.lyText=t;el.textContent=t}}
 const LISTEN_PRE=16,LISTEN_POST=32;           // beats of the first song before its Ending, of the next after its count-in
 const NOTE={C:0,"C#":1,Db:1,D:2,"D#":3,Eb:3,E:4,F:5,"F#":6,Gb:6,G:7,"G#":8,Ab:8,A:9,"A#":10,Bb:10,B:11};
@@ -2496,8 +2496,11 @@ function lsPad(ac,dest,p,t0,from){const r=String(p.key).match(/^([A-G][b#]?)/),n
  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(0.12,at+Math.min(2,(to-at)/3));g.gain.setValueAtTime(0.12,Math.max(at+0.01,to-2));g.gain.linearRampToValueAtTime(0,to);
  lp.connect(g);g.connect(dest);
  return [1,1.5,2].map((m,i)=>{const o=ac.createOscillator();o.type=i?"sine":"triangle";o.frequency.value=f*m;o.detune.value=i===2?4:0;o.connect(lp);o.start(at);o.stop(to+0.1);return o})}
+// while a cue loads (a click on the waveform while it plays), the old run stays drawn, frozen at the new spot
+function lsHeld(){const x=LS.hold;return x&&LS.busy&&x.job===LS.job?x:null}
+function lsShown(){const x=lsHeld();return LS.run||(x&&x.run)}
 function lsStop(){LS.next=null;const r=LS.run;if(r){r.srcs.forEach(s=>{try{s.stop()}catch(e){}});LS.run=null}cancelAnimationFrame(LS.raf)}
-function lsNow(){const r=LS.run;if(!r)return null;if(r.song)return r.pos;return r.from+(lsCtx().currentTime-r.t0)}
+function lsNow(){const r=LS.run;if(!r){const x=lsHeld();return x?x.t:null}if(r.song)return r.pos;return r.from+(lsCtx().currentTime-r.t0)}
 // a song's place, moved on each frame: wraps inside the loop it's in (the audio loops itself, sample-exact)
 function lsSongAdvance(r){const now=lsCtx().currentTime;if(now<r.t0){r.last=now;return}r.pos+=now-Math.max(r.last,r.t0);r.last=now;
  if(r.loop&&r.pos>=r.loop.b)r.pos=r.loop.a+((r.pos-r.loop.a)%(r.loop.b-r.loop.a));
@@ -2768,8 +2771,8 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
  const sel=SV.sel||"";
  const head=(kind,title,badge,bcls)=>h("div",{class:"insphead"},h("div",{class:"ititle"},h("span",{class:"label",text:kind}),h("h3",{id:"insp-h",text:title})),badge?h("span",{class:"pill "+(bcls||""),text:badge}):"");
  const field=(label,...v)=>h("div",{class:"ifield"},h("span",{class:"label",text:label}),...v);
- const stepper=(label,sub,val,dec,inc,decOff)=>h("div",{class:"stepper",role:"group","aria-label":label},label?h("span",{class:"slabel"},label,sub?h("small",{text:sub}):""):"",
-  h("button",{class:"sbtn","aria-label":label+" less",disabled:!!decOff,onclick:dec},"−"),h("span",{class:"mono sval",text:val}),h("button",{class:"sbtn","aria-label":label+" more",onclick:inc},"+"));
+ const stepper=(label,sub,val,dec,inc,decOff,wide)=>h("div",{class:"stepper",role:"group","aria-label":label},label?h("span",{class:"slabel"},label,sub?h("small",{text:sub}):""):"",
+  h("button",{class:"sbtn","aria-label":label+" less",disabled:!!decOff,onclick:dec},"−"),h("span",{class:"mono stval"+(wide?" wide":""),text:val}),h("button",{class:"sbtn","aria-label":label+" more",onclick:inc},"+"));
  const step=SV.step||1;
  const steps=h("div",{class:"seg",role:"group","aria-label":"Nudge step"},...[[0.125,"⅛"],[0.25,"¼"],[0.5,"½"],[1,"1"],[2,"2"]].map(([v,l])=>h("button",{class:step===v?"on":"",onclick:()=>{SV.step=v;render()}},l)));
  if(sel[0]==="t"&&!sel.startsWith("trig:")){const T=svTransitions(P).find(x=>"t"+x.key===sel);if(!T){c.append(head("Transition","—"));return c}
@@ -2780,7 +2783,7 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
   const gapRow=(cur,def,defText,min)=>{const set=v=>tEdit(T.key,t=>{t.gap=Math.max(min,Math.min(200,Math.round(v*4)/4))},true),hand=T.t.gap!=null;
    return field("Time between",h("div",{class:"optrow"},chips("Time between",chip(!hand,"Default"+(defText?" · "+defText:""),()=>tEdit(T.key,t=>{delete t.gap},true)),
      ...[-1,0,0.5,1,2].filter(v=>v>=min).map(v=>chip(hand&&Math.abs(cur-v)<0.01,v<0?"Overlap "+fmtGap(-v):fmtGap(v),()=>set(v)))),
-    stepper("","",fmtGap(cur),()=>set(cur-0.25),()=>set(cur+0.25),cur-0.25<min)),
+    stepper("","",fmtGap(cur),()=>set(cur-0.25),()=>set(cur+0.25),cur-0.25<min,true)),
     h("span",{class:"note"+(T.cr?" amber":""),text:(cur<0?"The next song's count-in starts "+fmtGap(-cur)+" before ":"The next song's count-in starts "+fmtGap(cur)+" ("+secs(Math.abs(cur))+" s) after ")+(T.isOp?T.ra.title+" reads zero":T.a.kind==="song"?T.ra.title+"'s Ending downbeat":"the end of "+T.ra.title)+". − and + move it a beat."+
      (T.both&&!T.stop&&T.b&&Math.abs((T.b.start-T.a.end)-cur)>0.01?" "+T.ra.title+"'s Ending lands mid-bar, so the time is counted from the next bar line: "+fmtGap(T.b.start-T.a.end)+" from the downbeat in all.":"")+
      (T.str?" Default for a key change with a pad: "+fmtGap(T.str[1])+", room for the pad to come in first.":"")+(T.cr?" The pad needs "+fmtGap(T.cr[1])+" to come in before the count-in; with "+fmtGap(T.cr[0])+" it comes in over the count-in.":"")}))};
