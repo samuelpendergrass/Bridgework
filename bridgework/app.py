@@ -682,10 +682,10 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
             from . import spanish_lyrics
             sp = spanish_lyrics.folder_status(folder)
             if sp and sp["slides"] and not sp["filled"]:
-                add("spanish", "No Spanish lyrics yet", "song:lyrics")
+                add("spanish", "No Español lyrics yet", "song:lyrics")
             elif sp and sp["translated"]:
                 # there is Spanish, but some of it no one has marked checked (typed or translated): not "missing"
-                add("spanish check", f"{sp['translated']} Spanish slides not marked checked yet "
+                add("spanish check", f"{sp['translated']} Español slides not marked checked yet "
                                      "(Song editor > Lyrics > Español: click a slide's Translated tag once it's right)", "song:lyrics")
         try:
             rel = played_set(folder, eff.sequence, getattr(eff, "key", None))
@@ -2042,7 +2042,7 @@ def spanish_service_sheet(root: Path, st: str, plan: str) -> dict:
         raise ValueError("None of this service's songs have lyrics yet.")
     where = Path(folder) if folder else root / "Services"
     where.mkdir(parents=True, exist_ok=True)
-    out = where / f"{Path(folder).name + ' ' if folder else ''}Spanish review.csv"
+    out = where / f"{Path(folder).name + ' ' if folder else ''}Español review.csv"
     out.write_text(spanish_lyrics.service_review_csv(got), encoding="utf-8")
     if sys.platform == "darwin":
         subprocess.run(["open", "-R", str(out)], check=False)

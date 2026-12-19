@@ -704,7 +704,7 @@ const TOOLS=[
  {id:"song",scope:"one",name:"Write song lyrics",about:"Write AbleSet lyric regions from an imported ProPresenter song."},
  {id:"set",scope:"set",name:"Write set lyrics",about:"Write AbleSet lyric regions from an imported ProPresenter playlist."},
  {id:"pro",name:"Write ProPresenter file",about:"Build a ProPresenter song or playlist from a set's AbleSet lyric regions."},
- {id:"spanish",name:"Write Spanish lyrics",about:"Translate a set's AbleSet lyric regions, proof them and add a Spanish track."}];
+ {id:"spanish",name:"Write Español lyrics",about:"Translate a set's AbleSet lyric regions, proof them and add an Español track."}];
 const TL={id:"",set:"",source:"",S:null,Src:null,scope:"one",lines:"auto",tracks:{},item:null,song:null,from:"",to:"",P:null,err:"",busy:"",wrote:"",seq:0,shown:0};
 // each tool starts empty; coming back to the one you were on keeps what you had
 function toolOpen(id){const t=TOOLS.find(x=>x.id===id);if(!t||!t.scope||TL.id===id){TL.at=t?id:"";return}
@@ -824,9 +824,9 @@ async function spPoll(){const job=SP.job;if(!job)return;let d;
  if(toolsHere()&&TL.at==="spanish"&&!(document.activeElement&&document.activeElement.classList.contains("tes")))render()}
 async function spAct(what){const D=SP.D;if(!D||SP.busy)return;
  if(what==="write"&&D.exists&&!confirm("A copy with this name is already there. Replace it?\n\n"+D.out))return;
- SP.busy=what==="write"?"Writing the Spanish track…":"Writing the table…";SP.err="";render();
+ SP.busy=what==="write"?"Writing the Español track…":"Writing the table…";SP.err="";render();
  try{const r=await api("/api/tools/spanish/"+what,spBody());SP.dirty=false;SP.wrote=r.wrote;
-  if(what==="write"){D.exists=true;SP.note="Wrote "+r.wrote+" ("+r.clips+" Spanish clips"+(r.missing?"; "+r.missing+" regions have no Spanish and stay English":"")+")"}
+  if(what==="write"){D.exists=true;SP.note="Wrote "+r.wrote+" ("+r.clips+" Español clips"+(r.missing?"; "+r.missing+" regions have no Español and stay English":"")+")"}
   else SP.note="Wrote "+r.wrote}catch(e){SP.err=e.message}
  SP.busy="";if(toolsHere())render()}
 async function spImport(){const load=async table=>{try{const r=await api("/api/tools/spanish/import",{table});let n=0;
@@ -840,7 +840,7 @@ function spRow(l,i){const state=h("button",{class:"btn small"}),show=()=>{const 
  const recount=()=>{const c=document.getElementById("tool-spcount");if(c)c.textContent=spCounts()};
  state.addEventListener("click",()=>{l.state=l.state==="checked"?"machine":"checked";show();recount();spLater()});show();
  return h("tr",{},h("td",{},l.en,l.times>1?h("span",{class:"faint",text:" ×"+l.times}):""),
-  h("td",{},h("input",{class:"tes",lang:"es",value:l.es,"aria-label":"Spanish for line "+(i+1),
+  h("td",{},h("input",{class:"tes",lang:"es",value:l.es,"aria-label":"Español for line "+(i+1),
    oninput:e=>{l.es=e.target.value;l.state=l.es.trim()?"checked":"";show();recount();spLater()}})),h("td",{},state))}
 function spView(tool){const D=SP.D;
  const form=[toolPath("tool-spset","Live set",SP.path,"…or paste the .als file's path",spLoad,()=>pickPath("set",spLoad))];
@@ -849,8 +849,8 @@ function spView(tool){const D=SP.D;
     oninput:e=>{SP.glossary=e.target.value;localStorage.setItem("tb.app.glossary",JSON.stringify(SP.glossary))}})),
   h("div",{class:"titlebar"},h("button",{class:"btn blue",disabled:!D.model||!!SP.job||D.lines.every(l=>l.es),onclick:spTranslate},"Translate missing lines"),
    h("button",{class:"btn",disabled:!!SP.job,onclick:()=>spAct("table")},"Export table"),h("button",{class:"btn",disabled:!!SP.job,onclick:spImport},"Import checked table")),
-  D.model?h("div",{class:"note",text:"Translated on this Mac. It's a machine translation of song words, so check every line. If a song has a published Spanish version, use that instead."+(D.downloaded?"":" The model isn't downloaded yet, so the first run takes a while.")}):
-   h("div",{class:"note amber"},"The translation model isn't installed on this Mac. You can still type or paste Spanish, or import a table. ",
+  D.model?h("div",{class:"note",text:"Translated on this Mac. It's a machine translation of song words, so check every line. If a song has a published Español version, use that instead."+(D.downloaded?"":" The model isn't downloaded yet, so the first run takes a while.")}):
+   h("div",{class:"note amber"},"The translation model isn't installed on this Mac. You can still type or paste Español, or import a table. ",
     h("button",{class:"btn small",onclick:()=>{SPE=null;go("settings","propresenter")}},"Install it in Settings > Lyrics")));
  const out=[];
  if(SP.err)out.push(h("p",{class:"red",role:"alert",text:SP.err}));
@@ -859,9 +859,9 @@ function spView(tool){const D=SP.D;
  if(D){const shown=D.lines.map((l,i)=>[l,i]).filter(([l])=>!SP.only||l.state!=="checked");
   out.push(h("div",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:D.track}),h("span",{class:"dim",id:"tool-spcount",text:spCounts()}),h("div",{class:"grow"}),
      toolChip("Only unchecked",SP.only,()=>{SP.only=!SP.only;render()})),
-   h("div",{class:"cardbody"},h("div",{class:"trows tall",tabindex:"0"},h("table",{},h("thead",{},h("tr",{},h("th",{text:"English"}),h("th",{text:"Spanish"}),h("th",{text:""}))),
+   h("div",{class:"cardbody"},h("div",{class:"trows tall",tabindex:"0"},h("table",{},h("thead",{},h("tr",{},h("th",{text:"English"}),h("th",{text:"Español"}),h("th",{text:""}))),
      h("tbody",{},shown.map(([l,i])=>spRow(l,i))))))));
-  out.push(h("div",{class:"titlebar"},h("button",{class:"btn primary",disabled:!!SP.busy||!!SP.job,onclick:()=>spAct("write")},"Write Spanish track"),
+  out.push(h("div",{class:"titlebar"},h("button",{class:"btn primary",disabled:!!SP.busy||!!SP.job,onclick:()=>spAct("write")},"Write Español track"),
    h("div",{class:SP.note?"green":"dim",role:"status",style:"word-break:break-all",text:SP.note||D.out}),SP.note&&SP.wrote?toolShow(SP.wrote):""),
    h("div",{class:"note",text:"Your lines are saved as you go in "+D.saved}))}
  return h("div",{class:"center"},h("div",{class:"tool"},toolHead(tool,"You get a new copy beside the set; the original isn't changed."),
@@ -1913,7 +1913,7 @@ function bpmCell(r){if(!r.song)return "—";const lib=r.library_bpm,pl=r.bpm;
  return fmtBpm(lib||pl)||"—"}
 function svFiles(r){return (song(r.folder)||r).files||{}}
 // how a check reads on a pill: most are something missing; Spanish that's there but not marked checked isn't
-const checkLabel=w=>w==="spanish check"?"Spanish not checked":"Missing "+w;
+const checkLabel=w=>w==="spanish check"?"Español not checked":"Missing "+w;
 function svStateRow(r){// what the service order and the build check show for a row
  if(r.kind==="header")return {icon:"",cls:"faint",text:"Header"};
  if(!r.song)return {icon:"–",cls:"faint",text:""};
@@ -2056,8 +2056,8 @@ function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.pl
  const ex=h("div",{class:"svrel"},h("button",{class:"btn svpopbtn","aria-expanded":SV.exportOpen?"true":"false",onclick:()=>{const o=!SV.exportOpen;svClose();SV.exportOpen=o;render()}},"Export ▾"));
  if(SV.exportOpen)ex.append(h("div",{class:"svpop right",style:"width:340px"},
   SV.P?h("button",{class:"popitem",onclick:setExportOpen},h("strong",{text:"Rehearsal tracks for the set…"}),h("span",{class:"dim",text:"A focus and a practice file for each part, every song in this service's keys"})):"",
-  SV.P?h("button",{class:"popitem",onclick:spSheet},h("strong",{text:"Spanish lyrics review sheet"}),h("span",{class:"dim",text:"Every song's English and Spanish in one table, for a Spanish speaker to check"})):"",
-  SV.P?h("button",{class:"popitem",onclick:spChecked},h("strong",{text:"Load checked Spanish sheet…"}),h("span",{class:"dim",text:"Their corrections and OKs go back into each song"})):"",
+  SV.P?h("button",{class:"popitem",onclick:spSheet},h("strong",{text:"Español lyrics review sheet"}),h("span",{class:"dim",text:"Every song's English and Español in one table, for someone who speaks Español to check"})):"",
+  SV.P?h("button",{class:"popitem",onclick:spChecked},h("strong",{text:"Load checked Español sheet…"}),h("span",{class:"dim",text:"Their corrections and OKs go back into each song"})):"",
   h("button",{class:"popitem",onclick:()=>{svClose();render();reveal({sub:"Services"})}},h("strong",{text:"Show the Services folder"}),h("span",{class:"dim",text:"Where the Live sets and playlists are written"})),
   h("div",{class:"popnote",text:"The ProPresenter playlist is written with every build."})));
  bar.append(ex);
@@ -2187,7 +2187,7 @@ let saveT=null;
 function svLyrics(){const v=SV.P&&SV.P.state&&SV.P.state.lyrics;return v==="1 Line"||v==="2 Line"?v:(SET&&SET.lyrics)||"1 Line"}
 function spanishOf(r){if(!r.folder)return {cls:"faint",text:"Not in the library"};
  if(!r.lyrics)return {cls:"amber",text:"No lyrics yet"};if(!r.timed)return {cls:"amber",text:"Lyrics not tapped yet"};
- const c=(r.checks||[]).find(x=>x.what==="spanish"||x.what==="spanish check");return c?{cls:"amber",text:c.note}:{cls:"green",text:"Spanish ready"}}
+ const c=(r.checks||[]).find(x=>x.what==="spanish"||x.what==="spanish check");return c?{cls:"amber",text:c.note}:{cls:"green",text:"Español ready"}}
 function svState(){const P=SV.P;if(!P.state)P.state={};const s=P.state;s.songs=s.songs||{};s.transitions=s.transitions||{};s.production=s.production||{};return s}
 function svEdit(fn,relayout){fn(svState());SV.saving=true;render();clearTimeout(saveT);saveT=setTimeout(()=>svSave(relayout),relayout?150:600)}
 async function svSave(relayout){const P=SV.P;if(!P)return;
@@ -2282,7 +2282,7 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
  if(offClock.length){foot.append(h("span",{class:"label",text:"Off the timeline",title:"Headers, and items before the countdown or the service start: in the plan, but not placed on the timeline above"}));offClock.forEach(({r,i})=>{foot.append(chip(SV.sel==="r"+i,(r.kind==="header"?"▸ ":"")+r.title,pick("r"+i),{again:true}));order.push("r"+i)})}
  const PR=SET&&SET.production;
  if(P.items.some(r=>r.song)){const sp=P.items.filter(r=>r.song).map(spanishOf),todo=sp.filter(x=>x.cls!=="green").length;
-  foot.append(h("span",{class:"label",text:"Lyrics"}),chip(SV.sel==="lyr",svLyrics()+(todo?" · Español: "+todo+" to do":" · Español"),pick("lyr"),{again:true,title:"Lines on screen and the Spanish track"}));order.push("lyr")}
+  foot.append(h("span",{class:"label",text:"Lyrics"}),chip(SV.sel==="lyr",svLyrics()+(todo?" · Español: "+todo+" to do":" · Español"),pick("lyr"),{again:true,title:"Lines on screen and the Español track"}));order.push("lyr")}
  if(PR){foot.append(h("span",{class:"label",text:"Production"}),chip(SV.sel==="ltc","LTC",pick("ltc"),{again:true}),
   ...PR.video_tracks.map(v=>chip(SV.sel==="vid:"+v.name,v.name,pick("vid:"+v.name),{again:true})),
   PR.trigger_tracks.length?chip(String(SV.sel||"").startsWith("trig:"),"Drum triggers ×"+PR.trigger_tracks.length,pick("trig:*"),{again:true}):"")}
@@ -2817,12 +2817,12 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
   c.append(head("Lyrics",svLyrics()));
   c.append(field("Lines on screen",chips("Lines on screen",...["1 Line","2 Line"].map(v=>chip(svLyrics()===v,v+(v===def?" (default)":""),()=>set(v),
    {title:v===def?"What Settings > Lyrics uses for every service":"Only this service"})))),
-   h("div",{class:"note",text:"The English lyrics track and the Spanish track both follow this. "+(own&&own!==def?"This service changes it from Settings > Lyrics.":"The default is set in Settings > Lyrics.")}));
+   h("div",{class:"note",text:"The English lyrics track and the Español track both follow this. "+(own&&own!==def?"This service changes it from Settings > Lyrics.":"The default is set in Settings > Lyrics.")}));
   const list=h("div",{class:"esvc"});
   songs.forEach(r=>{const x=spanishOf(r);list.append(h("div",{class:"esvcrow"},h("span",{class:"t",text:r.title}),h("span",{class:x.cls,text:(x.cls==="green"?"✓ ":"")+x.text}),
-   r.folder&&song(r.folder)?h("button",{class:"linkb",title:"Open its Spanish lyrics in the Song editor",onclick:()=>openEditor(r.folder,r.timed?"espanol":"lyrics")},r.timed?"Open Español":"Open lyrics"):h("span")))});
-  c.append(h("div",{class:"label",style:"margin-top:14px",text:"Spanish track"}),list,
-   h("div",{class:"note",text:"Spanish sits on its own track (Spanish +LYRICS) at the English cue times, for SundayBridge. A slide with no Spanish shows the English there. Load a published version or translate in the Song editor's Lyrics tab, under Español."}));return c}
+   r.folder&&song(r.folder)?h("button",{class:"linkb",title:"Open its Español lyrics in the Song editor",onclick:()=>openEditor(r.folder,r.timed?"espanol":"lyrics")},r.timed?"Open Español":"Open lyrics"):h("span")))});
+  c.append(h("div",{class:"label",style:"margin-top:14px",text:"Español track"}),list,
+   h("div",{class:"note",text:"Español sits on its own track (Español +LYRICS) at the English cue times, for SundayBridge. A slide with no Español shows the English there. Load a published version or translate in the Song editor's Lyrics tab, under Español."}));return c}
  if(sel==="ltc"){const pr=svState().production,L=pr.ltc||{};const set=(k,v)=>svEdit(s=>{s.production.ltc=Object.assign({},s.production.ltc,{[k]:v})});
   c.append(head("Production","LTC timecode"));
   c.append(h("div",{class:"optrow",style:"gap:18px"},
@@ -3009,7 +3009,7 @@ async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.
 let SX=null;
 // ---- one Spanish review sheet for the whole service (each song's is on its Lyrics tab, Español)
 async function spSheet(){svClose();render();try{const r=await api("/api/service/spanish/sheet",{st:SV.st,plan:SV.plan});
- toast("Wrote “"+r.name+"” ("+r.songs+(r.songs===1?" song":" songs")+") in the service's folder. Send it to a Spanish speaker: they fix the Spanish column and put an x under OK for each line that's right."+(r.notes.length?" "+r.notes.join(" "):""))}catch(e){toast(e.message,true)}}
+ toast("Wrote “"+r.name+"” ("+r.songs+(r.songs===1?" song":" songs")+") in the service's folder. Send it to someone who speaks Español: they fix the Español column and put an x under OK for each line that's right."+(r.notes.length?" "+r.notes.join(" "):""))}catch(e){toast(e.message,true)}}
 function spChecked(){svClose();render();const f=h("input",{type:"file",accept:".csv,text/csv",style:"display:none",onchange:async ev=>{const file=ev.target.files[0];if(!file)return;
   let by="";try{by=localStorage.getItem("esCheckedBy")||""}catch(e){}by=(prompt("Who checked it?",by)||"").trim();try{if(by)localStorage.setItem("esCheckedBy",by)}catch(e){}
   try{const r=await api("/api/service/spanish/checked",{st:SV.st,plan:SV.plan,csv:await file.text(),by});
@@ -3266,7 +3266,7 @@ async function loadSpanishEngine(){clearTimeout(speTimer);let next;try{next=awai
  if(changed)keepFocus(render)}
 async function installSpanishEngine(){try{SPE=await api("/api/app/spanish/install",{})}catch(e){SPE=Object.assign({},SPE,{failed:e.message})}render();speTimer=setTimeout(loadSpanishEngine,800)}
 function spanishCard(sec){
- const card=(...kids)=>sec("spe-h","Spanish translation","The model Tools > Write Spanish lyrics translates with, on this Mac",...kids);
+ const card=(...kids)=>sec("spe-h","Español translation","The model Tools > Write Español lyrics translates with, on this Mac",...kids);
  if(!SPE){loadSpanishEngine();return card(h("p",{class:"empty",text:"Looking…"}))}
  if(SPE.error)return card(h("p",{class:"empty",text:SPE.error}));
  const job=SPE.job||{},have=SPE.engine&&SPE.model,needBrew=!SPE.engine&&!SPE.brew;

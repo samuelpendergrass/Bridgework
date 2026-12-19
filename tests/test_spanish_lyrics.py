@@ -101,7 +101,7 @@ def test_review_sheet_round_trip():
     text.spanish["slides"]["VERSE 1"][1]["state"] = "translated"
     sheet = sl.review_csv(text)
     rows = sl.review_rows(text)
-    assert [r["Spanish"] for r in rows][:4] == ["A", "B", "", ""] and rows[1]["OK"] == ""
+    assert [r["Español"] for r in rows][:4] == ["A", "B", "", ""] and rows[1]["OK"] == ""
     edited = sheet.replace(",b,B,,", ",b,Be,x,").replace(",c,,,", ",c,Ce,x,")
     sp, changed, checked = sl.read_review(text, edited, by="Ana")
     got = sp["slides"]["VERSE 1"]
@@ -146,6 +146,7 @@ def test_song_set_spanish_track_updated_in_place(tmp_path, monkeypatch):
     target, note = cli.update_song_lyrics(tmp_path)
     got = als.read_als(target)
     assert "Spanish" in note and "uno" in got and "viejo" not in got
+    assert sl.NAME in [t.name for t in als.tracks(got)] and "Spanish +LYRICS" not in got      # an old set's track takes the new name
 
 
 def test_service_sheet_round_trip(tmp_path, monkeypatch):
@@ -305,3 +306,13 @@ def test_meaning_marks_a_slide_it_cannot_match():
                                 "Algo que no tiene nada que ver\n")
     m = sl.match_published(text, found, dict(BACK, **{"Algo que no tiene nada que ver": "Something with nothing to do with it"}))
     assert m["check"]["VERSE 1"] == [3]
+
+
+def test_sheets_sent_before_the_rename_and_typed_headings_still_load():
+    text = _text(_sp(**{"VERSE 1": [("a", "A"), ("b", ""), ("c", ""), ("d", "")]}))
+    sheet = sl.review_csv(text)
+    assert sheet.splitlines()[0].lstrip("\ufeff") == "Section,Slide,English,Español,OK,Notes"
+    for head in ("Spanish", "Espanol", " español "):
+        old = sheet.replace(",Español,", f",{head},", 1).replace(",b,,,", ",b,Be,x,")
+        sp, changed, checked = sl.read_review(text, old, by="Ana")
+        assert sp["slides"]["VERSE 1"][1]["es"] == "Be" and changed == 1 and checked == 1

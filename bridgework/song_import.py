@@ -1443,7 +1443,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
                 body = _insert_arranger_clips(body, "\n".join(lyric_clips[version]))
             parts.append(body)
         # Spanish on the same clip times, no notes (spanish_lyrics): SundayBridge shows it on phones
-        body = template_track(lyrics_template, "Spanish +LYRICS", clear=True)
+        body = template_track(lyrics_template, "Español +LYRICS", clear=True)
         if lyric_clips.get("Spanish"):
             body = _insert_arranger_clips(body, "\n".join(lyric_clips["Spanish"]))
         parts.append(body)
