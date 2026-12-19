@@ -84,7 +84,7 @@ def test_spanish_track_lines_up_with_the_english_one(song):
     assert fake.context[0] == [] and fake.context[2] == [("alpha bravo", "ES alpha bravo"), ("charlie delta", "ES charlie delta")]
     assert (r.clips, r.missing) == (5, [])                                         # four with words and the blank one
     xml = als.read_als(r.out)
-    spanish = als.find_track(xml, "Spanish +LYRICS", "MidiTrack")
+    spanish = als.find_track(xml, "Español +LYRICS", "MidiTrack")
     english = als.find_track(xml, "Lyrics 1 Line +LYRICS", "MidiTrack")
     assert spanish.start == english.end + len("\n\t\t\t")                          # right after the English track
     got = [(x.start, x.end, x.text) for x in lt.regions(spanish.body(xml), keep_blank=True)]
@@ -107,8 +107,8 @@ def test_a_second_run_replaces_the_spanish_track(song):
     first = lt.convert(song / "s.als", song / "one.als", translate=Fake())
     second = lt.convert(first.out, song / "two.als", translate=lambda t, c=(): "NUEVO " + t)
     xml = als.read_als(second.out)
-    assert [t.name for t in als.tracks(xml)].count("Spanish +LYRICS") == 1
-    assert lt.regions(als.find_track(xml, "Spanish +LYRICS").body(xml))[0].text == "NUEVO alpha bravo"
+    assert [t.name for t in als.tracks(xml)].count("Español +LYRICS") == 1 and "Spanish +LYRICS" not in [t.name for t in als.tracks(xml)]
+    assert lt.regions(als.find_track(xml, "Español +LYRICS").body(xml))[0].text == "NUEVO alpha bravo"
 
 
 def test_worksheet_to_fill_in_and_build_from(song):
@@ -125,7 +125,7 @@ def test_worksheet_to_fill_in_and_build_from(song):
     r = lt.convert(song / "s.als", song / "out.als", worksheet_in=ws)
     assert r.clips == 4 and [m.text for m in r.missing] == ["echo \\ foxtrot"]     # a line with no Spanish: no clip, English shows
     xml = als.read_als(r.out)
-    assert [x.text for x in lt.regions(als.find_track(xml, "Spanish +LYRICS").body(xml))] == ["uno dos", "tres", "uno dos"]
+    assert [x.text for x in lt.regions(als.find_track(xml, "Español +LYRICS").body(xml))] == ["uno dos", "tres", "uno dos"]
 
 
 def test_a_worksheet_is_kept_and_the_model_fills_the_rest(song):
@@ -169,7 +169,7 @@ def test_table_to_have_checked(song):
     tb = song / "check.csv"
     lt.convert(song / "s.als", song / "out.als", translate=Fake(), table=tb)
     rows = list(_csv.reader(open(tb, encoding="utf-8-sig", newline="")))
-    assert rows[0] == ["English", "Spanish", "Times used", "First at beat"]
+    assert rows[0] == ["English", "Español", "Times used", "First at beat"]
     assert rows[1] == ["alpha bravo", "ES alpha bravo", "2", "8"] and rows[3][:2] == ["echo", "ES echo"]
     assert len(rows) == 5
 

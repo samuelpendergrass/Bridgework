@@ -223,7 +223,7 @@ def spanish_read(body: dict) -> dict:
             es = old.get("es") or there.get(x["en"], "")
             lines.append({"en": x["en"], "es": es, "times": x["times"],
                           "state": (old.get("state") or "checked") if es else ""})
-        out = p.with_name(p.stem + " + Spanish lyrics.als")
+        out = p.with_name(p.stem + " + Español lyrics.als")
         return {"path": str(p), "track": span.name, "lines": lines, "out": str(out), "exists": out.exists(),
                 "saved": str(lines_file(p)), "model": spanish_engine.engine_ready(), "downloaded": spanish_engine.model_ready()}
 
@@ -251,7 +251,7 @@ def spanish_write(body: dict) -> dict:
         xml, span, every = _english(p, body.get("track"))
         spanish = {k: v["es"] for k, v in _saved(p).items() if v.get("es")}
         new, missing, clips = tr.build_track(xml, span, every, spanish)
-        out = p.with_name(p.stem + " + Spanish lyrics.als")
+        out = p.with_name(p.stem + " + Español lyrics.als")
         als.write_als(out, new)
         return {"wrote": str(out), "clips": clips, "missing": len(missing)}
 
@@ -265,7 +265,7 @@ def spanish_table(body: dict) -> dict:
 
     def run():
         _, _, every = _english(p, body.get("track"))
-        out = p.with_name(p.stem + " Spanish check.csv")
+        out = p.with_name(p.stem + " Español check.csv")
         tr.write_table(out, [r for r in every if r.text.strip()],
                        {k: v["es"] for k, v in _saved(p).items() if v.get("es")})
         return {"wrote": str(out)}
@@ -280,9 +280,10 @@ def spanish_import(body: dict) -> dict:
     def run():
         with open(table, encoding="utf-8-sig", newline="") as f:
             rows = list(csv.DictReader(f))
-        if not rows or not {"English", "Spanish"} <= set(rows[0]):
-            raise ValueError(f"{table.name} needs columns headed English and Spanish.")
-        return {"spanish": {r["English"]: (r["Spanish"] or "").strip() for r in rows if r["English"]}}
+        col = next((k for k in (rows[0] if rows else {}) if (k or "").strip().lower() in ("español", "espanol", "spanish")), None)
+        if not rows or "English" not in rows[0] or col is None:
+            raise ValueError(f"{table.name} needs columns headed English and Español.")
+        return {"spanish": {r["English"]: (r[col] or "").strip() for r in rows if r["English"]}}
 
     return _reading(table, run)
 

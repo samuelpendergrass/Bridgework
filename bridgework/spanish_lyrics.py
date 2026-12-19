@@ -36,7 +36,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from .arrange import normalize
 
-NAME = "Spanish +LYRICS"
+NAME = "Español +LYRICS"
+OLD_NAMES = ("Spanish +LYRICS",)           # what sets built before the rename call the track
 STATES = ("published", "translated", "checked")
 
 # Spanish section names -> the English ones the lyrics use
@@ -625,7 +626,7 @@ def _match_meaning(text, found, back: Dict[str, str]) -> Optional[dict]:
         shown = [i for i, t in enumerate(one) if t.strip()]
         got = pairs.get(e.name)
         if got is None:
-            rows.append({"en": e.name, "es": "", "lines": 0, "slides": len(shown), "what": "Not in the Spanish song"})
+            rows.append({"en": e.name, "es": "", "lines": 0, "slides": len(shown), "what": "Not in the Español song"})
             continue
         b, orig, like = got
         used.add(id(b))
@@ -720,7 +721,7 @@ def _match_names(text, found) -> dict:
         shown = [i for i, t in enumerate(one) if t.strip()]
         got = pairs.get(e.name)
         if got is None:
-            rows.append({"en": e.name, "es": "", "lines": 0, "slides": len(shown), "what": "Not in the Spanish song"})
+            rows.append({"en": e.name, "es": "", "lines": 0, "slides": len(shown), "what": "Not in the Español song"})
             continue
         b, orig = got
         fitted, changed = fit_words(b.lines, [one[i] for i in shown])
@@ -739,7 +740,8 @@ def _match_names(text, found) -> dict:
 
 
 # ------------------------------------------------------------------------ a review sheet for a Spanish speaker
-REVIEW_COLUMNS = ["Section", "Slide", "English", "Spanish", "OK", "Notes"]
+COL = "Español"
+REVIEW_COLUMNS = ["Section", "Slide", "English", COL, "OK", "Notes"]
 
 
 def review_rows(text) -> List[dict]:
@@ -753,7 +755,7 @@ def review_rows(text) -> List[dict]:
                 continue
             e = xs[i] if i < len(xs) else {}
             rows.append({"Section": name, "Slide": str(i + 1), "English": t.replace("\n", " / "),
-                         "Spanish": e.get("es", ""), "OK": "x" if e.get("state") in ("checked", "published") else "",
+                         COL: e.get("es", ""), "OK": "x" if e.get("state") in ("checked", "published") else "",
                          "Notes": ""})
     return rows
 
@@ -766,12 +768,26 @@ def review_csv(text) -> str:
     return "\ufeff" + buf.getvalue()             # the mark Excel needs to read the accents right
 
 
+def _rows(csv_text: str) -> List[dict]:
+    """A sheet's rows, its Español column found even if it's headed Spanish (sheets sent before the rename) or
+    Espanol (typed without the ñ), and its other headings trimmed."""
+    rows = list(csv.DictReader(io.StringIO(csv_text.lstrip("\ufeff"))))
+    out = []
+    for r in rows:
+        d = {}
+        for k, v in r.items():
+            k = (k or "").strip()
+            d[COL if k.lower() in ("español", "espanol", "spanish") else k] = v
+        out.append(d)
+    return out
+
+
 def read_review(text, csv_text: str, by: str = "", song: str = "") -> Tuple[dict, int, int]:
     """A review sheet read back: its Spanish replaces ours, and rows marked OK become checked
     (by `by`, today). Returns (the new spanish, slides changed, slides marked checked)."""
-    rows = list(csv.DictReader(io.StringIO(csv_text.lstrip("\ufeff"))))
-    if not rows or not {"Section", "Slide", "Spanish"} <= set(rows[0]):
-        raise ValueError("The sheet needs its Section, Slide and Spanish columns.")
+    rows = _rows(csv_text)
+    if not rows or not {"Section", "Slide", COL} <= set(rows[0]):
+        raise ValueError("The sheet needs its Section, Slide and Español columns.")
     if "Song" in rows[0]:                       # a whole service's sheet: just this song's rows
         rows = [r for r in rows if (r.get("Song") or "").strip().lower() == song.strip().lower()]
         if not rows:
@@ -795,7 +811,7 @@ def apply_review_rows(text, rows: List[dict], by: str = "") -> Tuple[dict, int, 
         while len(xs) < len(en[name]):
             xs.append({"en": en[name][len(xs)], "es": ""})
         e = xs[i]
-        es = re.sub(r"\s+", " ", r.get("Spanish") or "").strip()
+        es = re.sub(r"\s+", " ", r.get(COL) or "").strip()
         ok = (r.get("OK") or "").strip().lower() not in ("", "no", "n", "0", "false")
         if es != e.get("es", ""):
             e["es"], changed = es, changed + 1
@@ -858,9 +874,9 @@ def service_review_csv(songs: Sequence[Tuple[str, object]]) -> str:
 
 def read_service_review(csv_text: str) -> Dict[str, List[dict]]:
     """A service sheet read back: each song's rows, by its title."""
-    rows = list(csv.DictReader(io.StringIO(csv_text.lstrip("\ufeff"))))
-    if not rows or not {"Song", "Section", "Slide", "Spanish"} <= set(rows[0]):
-        raise ValueError("The sheet needs its Song, Section, Slide and Spanish columns (a service sheet).")
+    rows = _rows(csv_text)
+    if not rows or not {"Song", "Section", "Slide", COL} <= set(rows[0]):
+        raise ValueError("The sheet needs its Song, Section, Slide and Español columns (a service sheet).")
     out: Dict[str, List[dict]] = {}
     for r in rows:
         if (r.get("Song") or "").strip():

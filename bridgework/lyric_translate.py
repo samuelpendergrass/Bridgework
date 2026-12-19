@@ -26,7 +26,7 @@ from xml.sax.saxutils import unescape
 from . import als, shared, spanish_engine
 from . import song_import as si
 
-NAME = "Spanish +LYRICS"
+NAME = "Español +LYRICS"
 DEFAULT_MODEL = spanish_engine.MODEL       # SundayBridge's default (4.5 GB; a 3B one for 8 GB Macs)
 BREAK = " \\ "                                                  # how a two-line slide's lines are joined in a clip name
 
@@ -271,7 +271,7 @@ def write_table(path: Path, rs: Sequence[Region], spanish: Dict[str, str]) -> No
             count[p] = count.get(p, 0) + 1
     with open(path, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["English", "Spanish", "Times used", "First at beat"])
+        w.writerow(["English", "Español", "Times used", "First at beat"])
         for en in unique_lines(rs):
             w.writerow([en, spanish.get(en, ""), count[en], f"{first[en]:g}"])
 
@@ -294,7 +294,8 @@ def build_track(xml: str, english: als.TrackSpan, rs: Sequence[Region], spanish:
                 name: str = NAME) -> Tuple[str, List[Region], int]:
     """The set with a Spanish track after the English one (replacing an earlier one of the same name).
     Returns (xml, regions left without Spanish, clips written)."""
-    old = next((t for t in als.tracks(xml) if t.kind == "MidiTrack" and t.name == name), None)
+    same = {name} | ({"Spanish +LYRICS"} if name == NAME else set())      # a set made before the rename has the old name
+    old = next((t for t in als.tracks(xml) if t.kind == "MidiTrack" and t.name in same), None)
     if old is not None:                                          # a run before: swap its track for the new one
         xml = xml[:old.start] + xml[old.end:]
         english = als.find_track(xml, english.name, "MidiTrack")
