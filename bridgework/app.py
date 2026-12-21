@@ -2778,6 +2778,14 @@ def make_handler(state: dict):
                     if not open_on_mac(str(b)):
                         return self._send(200, {"message": f"Open {b} in Live (opening apps only works on a Mac)."})
                     return self._send(200, {"message": f"Opening {b.name} in Live…"})
+                if path == "/api/service/open":            # the service's newest built Live set
+                    d = _service_dir(root(), str(body.get("service") or ""))
+                    sets = sorted(d.glob("*.als"), key=lambda f: f.stat().st_mtime)
+                    if not sets:
+                        raise ValueError("Not built yet. Build it first.")
+                    if not open_on_mac(str(sets[-1])):
+                        return self._send(200, {"message": f"Open {sets[-1]} in Live (opening apps only works on a Mac)."})
+                    return self._send(200, {"message": f"Opening {sets[-1].name} in Live…"})
                 if path == "/api/service/spanish/sheet":
                     return self._send(200, spanish_service_sheet(root(), str(body["st"]), str(body["plan"])))
                 if path == "/api/service/spanish/checked":
