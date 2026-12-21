@@ -237,3 +237,20 @@ def test_a_sets_reference_can_be_picked_from_its_own_tracks(tmp_path):
     s.pop("set_reference")
     si.save_settings(f, s)
     assert setaudio.reference_name(f, d) == ""                    # back to finding it by name
+
+
+def test_a_set_arrangement_gives_the_browser_its_clips_to_cut_together():
+    from bridgework import setaudio
+    from bridgework import song_import as si
+    a = si.Stem("Keys", "../Proj/Keys.wav")
+    a.clips = [si.Placement("Keys", 0.0, 16.0, 0.0, fade=2.0, src_stem=a),                              # unwarped: beats at the song's tempo
+               si.Placement("Keys", 4.0, 12.0, 16.0, warp=[(4.0, 3.0), (12.0, 9.0)], pitch=2, src_stem=a)]
+    mute = si.Stem("Pad", "../Proj/Pad.wav", on=False)
+    mute.clips = [si.Placement("Pad", 0.0, 8.0, 0.0, src_stem=mute)]
+    song = si.Song(Path("/x"), "S", "G", 120.0, 4, [a, mute, si.Stem("Empty", "e.wav")], [])
+    plan = setaudio.play_plan(song)
+    assert [t["name"] for t in plan["tracks"]] == ["Keys", "Pad"] and plan["tracks"][1]["on"] is False
+    c0, c1 = plan["tracks"][0]["clips"]
+    assert c0["file"] == "set:../Proj/Keys.wav" and c0["at"] == 0 and c0["src"] == 0 and c0["len"] == 16 and c0["fout"] == 2
+    assert c1["at"] == 16 and c1["src"] == 6.0 and c1["len"] == 8       # 3 s into the file is 6 beats at 120 BPM
+    assert any("Keys" in n and "pitch" in n for n in plan["notes"])
