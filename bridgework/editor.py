@@ -1584,16 +1584,16 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px 14px;margin-bottom:12px}
 .section.blank{opacity:.72}
 .shead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.section.group{transition:padding .22s ease}.section.group.collapsed{padding-bottom:12px}
-.section.group .shead{transition:margin .22s ease}.section.group.collapsed .shead{margin-bottom:0;cursor:pointer}
+.section.group{transition:padding .3s cubic-bezier(.4,0,.2,1)}.section.group.collapsed{padding-bottom:12px}
+.section.group .shead{transition:margin .3s cubic-bezier(.4,0,.2,1)}.section.group.collapsed .shead{margin-bottom:0;cursor:pointer}
 .shead .hx{display:contents}.section.collapsed .shead .hx{display:none}
 .shead .chev{flex:none;width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;background:rgba(224,168,79,.14);border:1px solid var(--accent);color:var(--accent);border-radius:8px}
-.shead .chev .cv{font-size:16px;line-height:1;transition:transform .22s ease}.shead .chev:hover{background:var(--accent);border-color:var(--accent);color:#1b1b1b}
+.shead .chev .cv{font-size:16px;line-height:1;transition:transform .3s cubic-bezier(.4,0,.2,1)}.shead .chev:hover{background:var(--accent);border-color:var(--accent);color:#1b1b1b}
 .section.group:not(.collapsed) .shead .chev .cv{transform:rotate(90deg)}
 .shead .mini{display:none;flex:1;min-width:0;align-items:center;gap:8px}.section.collapsed .shead .mini{display:flex}
 .layoutbar{gap:6px}.layoutbar .menu{position:relative}.layoutbar .menu .items{right:0;left:auto}.verhint{color:var(--dim);font-size:12px;margin:0 0 8px}.secbar{display:flex;gap:8px;justify-content:flex-end;margin:4px 0 10px}.menu .items button:disabled{opacity:.45;cursor:default}
 .shead .mini .smap{height:30px;min-width:240px}.shead .mini .smap .sm{top:4px}.shead .mini .smap button.sm.on{font-size:11px;flex-direction:row;align-items:center;gap:6px}.shead .mini .smap button.sm.on .mono{font-size:10px}
-.sbody{display:grid;grid-template-rows:1fr;transition:grid-template-rows .24s ease,opacity .2s ease}.sinner{min-height:0;overflow:hidden}
+.sbody{display:grid;grid-template-rows:1fr;transition:grid-template-rows .3s cubic-bezier(.4,0,.2,1),opacity .3s cubic-bezier(.4,0,.2,1)}.sinner{min-height:0;overflow:hidden}
 .section.collapsed .sbody{grid-template-rows:0fr;opacity:0;pointer-events:none}.section.ready .sinner{overflow:visible}
 @media (prefers-reduced-motion:reduce){.sbody,.section.group,.section.group .shead,.shead .chev{transition:none}}
 .altstrip{display:flex;flex-direction:column;gap:8px;margin:-2px 0 12px}.altstrip>.mixchips{flex:none}button.mixchip.altchip{color:#fff}
@@ -2041,11 +2041,30 @@ function setAllOpen(on){recOpened.clear();document.querySelectorAll(".section.gr
 function updOpenAll(){const b=document.getElementById("openall");if(!b)return;const any=[...document.querySelectorAll(".section.group[data-sec]")].some(c=>!c.classList.contains("collapsed"));
  b.textContent=any?"Close all":"Open all";b.dataset.on=any?"1":""}
 // recording opens the section being recorded; it stays open when recording stops
+// When playback should move to a lyric section's card: LEAD beats before its first tap (lyrics often come in before the section starts).
+const FOLLOW_LEAD=2;
+function followWant(beats){const core=coreList();let want=null,at=-Infinity;
+ for(const x of S.sections){const b=block(S.text.mapping[x.index]);if(!b||!core.includes(b)||runOf(x,b)[0]<x.start-1e-6)continue;      // same lyrics straight on: not a new start
+  const ts=blockTimes(b,"1 Line").filter(t=>t!=null),first=ts.length?anchor(x,b)+(Math.min(...ts)-occOf(b).start):x.start,t=first-FOLLOW_LEAD;
+  if(t<=beats+1e-6&&t>=at){at=t;want=b.name}}
+ return want}
+// keep the card that's taking over at a steady place on screen while the one before it closes and it opens
+let followTok=0,followUntil=0;
+function followCard(name){const tok=++followTok,m=document.getElementById("main"),t0=performance.now();followUntil=t0+700;
+ if(/^(TEXTAREA|INPUT)$/.test((document.activeElement||{}).tagName||""))return;
+ const step=now=>{if(tok!==followTok)return;const c=secCard(name);if(!c)return;
+  const band=document.querySelector(".band"),top=(band?band.getBoundingClientRect().bottom:m.getBoundingClientRect().top)+12,d=c.getBoundingClientRect().top-top;
+  if(Math.abs(d)>1)m.scrollTop+=d*0.22;
+  if(now-t0<650||Math.abs(d)>2)requestAnimationFrame(step)};
+ requestAnimationFrame(step)}
+document.addEventListener("wheel",()=>{followTok++},{passive:true});document.addEventListener("touchmove",()=>{followTok++},{passive:true});
+// recording opens the section being recorded, and playing follows the section it's in; each hands over to the next at one pace
 function syncRecOpen(){let want=rec&&rec.b?rec.b.name:null;
- if(!want&&(playing||starting)&&!rec){if(panelPlay&&block(panelPlay))want=panelPlay;else if(playing){const a=playingAt(beatsNow());if(a&&a.b)want=a.b.name}}      // playing: follow the section it's in
+ if(!want&&(playing||starting)&&!rec){if(panelPlay&&block(panelPlay))want=panelPlay;else if(playing)want=followWant(beatsNow())}      // playing: follow the lyrics
  if(want===recOpenName||(!want&&(playing||starting)&&!rec))return;const prev=recOpenName;recOpenName=want;
  if(!want)return;if(prev&&prev!==want&&recOpened.has(prev))setSecOpen(prev,false,true);
- if(!secOpen(want)){setSecOpen(want,true,true);setTimeout(()=>{const c=secCard(want);if(c&&recOpenName===want&&(rec||playing))c.scrollIntoView({block:"start",behavior:"smooth"})},260)}}
+ if(!secOpen(want))setSecOpen(want,true,true);
+ if(rec||playing||starting)followCard(want)}
 // ---- alternate lyrics: other slides for a section, for a time through that sings it differently ----
 // Each alternate's slides point at the original 1-line slide they come from, so they keep its timing.
 let altTab={};                               // lyric section -> the alternate open on its card (absent: Original)
@@ -2742,8 +2761,7 @@ function moveSlideHeads(beats){syncRecOpen();const at=playingAt(beats);
  if(v){const j=altIndex(nb,v,+i1);if(j>=0)document.querySelectorAll(`.tile.alt[data-b="${CSS.escape(bn)}"][data-ai="${j}"]`).forEach(e=>e.classList.add("now"))}
  const box=document.querySelector(`.slidebar[data-b="${CSS.escape(bn)}"]`),sec=box&&box.closest(".section");
  if(sec){sec.classList.add("playing");const lbl=sec.querySelector(".nowat");if(lbl)lbl.textContent=`▶ bar ${Math.round(now.s.bar*100)/100}`+(v?" · "+v:"");
-  const typing=/^(TEXTAREA|INPUT)$/.test((document.activeElement||{}).tagName||"");
-  if(prevSec!==String(now.s.index)&&!typing&&!sec.classList.contains("collapsed")&&Date.now()-(+sec.dataset.anim||0)>350)sec.scrollIntoView({block:"start",behavior:"smooth"})}}
+  }}
 // keep everything that shows taps or playback in step, without redrawing the editor
 function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;{const rp=document.getElementById("recplan");if(rp&&rp.textContent!==planText())rp.textContent=planText()}const E=tapEntries();const idx={};E.forEach((e,i)=>idx[e.key]=i);
  document.querySelectorAll(".rows .r[data-b]").forEach(r=>{const b=block(r.dataset.b);if(!b)return;const i=+r.dataset.i;
@@ -2756,7 +2774,7 @@ function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;{const rp=do
  document.querySelectorAll(".tdone[data-b]").forEach(d=>{const b=block(d.dataset.b);d.textContent=b&&sectionDone(leader(b)||b)?"✓ tapped":""});
  document.querySelectorAll(".recbtn[data-b]").forEach(d=>{const b=block(d.dataset.b);d.textContent=b&&sectionDone(b)?"● Record again":"● Record"});
  drawSongMarks();drawSlideMarks();syncRecOpen();
- const cur=document.querySelector(".rows .r.next")||document.querySelector(".rows .r.now");if(cur&&(playing||rec)&&!cur.closest(".collapsed"))cur.scrollIntoView({block:"nearest",behavior:"smooth"});
+ const cur=document.querySelector(".rows .r.next")||document.querySelector(".rows .r.now");if(cur&&(playing||rec)&&!cur.closest(".collapsed")&&performance.now()>followUntil)cur.scrollIntoView({block:"nearest",behavior:"smooth"});
  document.querySelectorAll(".secplay2[data-b]").forEach(x=>{const on=panelPlay===x.dataset.b&&!!(playing||starting);x.textContent=on?(starting&&!playing?"…":"■"):"▶";x.classList.toggle("going",on)});
  updSelBar();
  const pb=document.getElementById("playbtn");if(pb){pb.textContent=starting&&!rec?"… Loading":playing&&!rec?"❚❚ Pause":"▶ Play";pb.classList.toggle("going",!!playing&&!rec)}
@@ -2896,7 +2914,7 @@ function tapBar(){const N=S.numerator||4;if(Q==null)Q=(S.lyric_snap||0.5)*N;    
   $("button",{title:"Back to the start",onclick:()=>{stop();posBeats=0;refreshTaps();tick()}},"⏮"),$("span",{class:"pos",id:"pos",text:fmt(posBeats)}),
   $("span",{class:"lbl",text:"Pre-roll"}),$("select",{class:"occ",title:"How long recording plays before the slides to tap, with a count-in in the last bar",
    onchange:e=>{PRE=+e.target.value;try{localStorage.setItem("tb.preroll",PRE)}catch(x){}}},...[0.5,1,1.5,2,2.5,3].map(v=>{const o=$("option",{value:v,text:(v===0.5?"½":String(v).replace(".5","½"))+(v>1?" bars":" bar")});if(v===PRE)o.selected=true;return o})),
-  $("span",{class:"lbl",text:"Snap"}),qsel,$("span",{class:"lbl",text:"Slides show on export"}),ra,
+  $("span",{class:"lbl",text:"Snap"}),qsel,$("span",{class:"lbl",text:"Export shift"}),ra,
   $("button",{title:"Space the slides of every section that isn't tapped yet evenly, on downbeats",onclick:autofillAll},"Autofill"),stems,
   $("span",{class:"status",id:"tapstatus"}))]}
 // Play uses the reference recording when the song has one, otherwise all the full stems.
