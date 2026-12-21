@@ -194,6 +194,9 @@ body.sizing{cursor:col-resize;user-select:none}body.sizing iframe{pointer-events
 .pcsfoot{border-top:1px solid var(--line);padding:9px 14px;font-size:12px;color:var(--faint);flex:none}
 .pcsdate{display:flex;flex-direction:column;align-items:center;line-height:1.15;font-size:11px;color:var(--dim);background:none;border:0;cursor:pointer;padding:4px 0}
 .pcsdate strong{font-size:15px;color:var(--text)}
+.pcsitem{width:28px;height:28px;flex:none;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--dim);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.pcsitem:hover{color:var(--text);border-color:#4A505C}.pcsitem.on{color:var(--text);border-color:var(--blue);background:#1E2A3A}
+.pcsrule{width:22px;height:2px;flex:none;border-radius:1px;background:var(--line);margin:4px 0}
 .pcsdot{width:34px;height:34px;flex:none;border-radius:50%;border:2px solid;background:transparent;font-weight:700;font-size:13px;cursor:pointer}
 .pcsdot.green{border-color:var(--green);color:var(--green)}.pcsdot.amber{border-color:var(--amber);color:var(--amber)}
 .pcsdot.blue{border-color:var(--blue);color:var(--blue)}.pcsdot.red{border-color:var(--red);color:var(--red)}
@@ -1927,9 +1930,20 @@ function sideStrip(){const P=SV.P,x=curSaved(),d=P&&P.plan?P.plan.date||"":x?x.d
  const out=[sideIcon(PANEL_L,"Show the service order",sideToggle),
   h("button",{class:"pcsdate",title:"Switch or organize services",onclick:e=>{e.stopPropagation();sideToggle();SW.open=true;render()}},
    h("span",{text:d?new Date(d+"T12:00").toLocaleDateString([],{month:"short"}):"—"}),h("strong",{text:d?String(+d.slice(8,10)):""}))];
- if(P)P.items.forEach((r,i)=>{if(!r.song)return;const n=P.items.slice(0,i+1).filter(y=>y.song).length,on=view==="editor"?r.folder&&r.folder===ed.folder:SV.sel==="r"+i;
-  out.push(h("button",{class:"pcsdot "+sideState(r)+(on?" on":""),title:r.title+" · "+svStateRow(r).text,onclick:()=>sidePick(r,i)},String(n)))});
+ // songs are numbered circles, 1 to n; every other item sits in its place with an icon and no number; a header is a rule
+ const isSong=r=>r.song||(!r.countdown&&r.type==="song");let n=0;
+ if(P)P.items.forEach((r,i)=>{
+  if(r.kind==="header"){out.push(h("div",{class:"pcsrule",title:r.title||"Header",role:"separator"}));return}
+  const on=view==="editor"?(r.song&&r.folder?r.folder===ed.folder:SV.sel==="r"+i):SV.sel==="r"+i;
+  if(isSong(r)){n++;const st=r.song?sideState(r):"red";
+   out.push(h("button",{class:"pcsdot "+st+(on?" on":""),title:r.title+" · "+(r.song?svStateRow(r).text:"No Library song linked yet"),onclick:()=>sidePick(r,i),
+    ondblclick:r.song&&r.folder&&view==="services"?()=>openEditor(r.folder):null},String(n)));return}
+  const k=r.countdown?"countdown":r.type==="video"?"video":"other";
+  out.push(h("button",{class:"pcsitem"+(on?" on":""),title:r.title+" · "+(ITEM_KIND[k]||"Item")+(view==="editor"?" · double-click to open it in the Service editor":""),"aria-label":r.title,
+   onclick:()=>sidePick(r,i),ondblclick:view==="editor"?()=>{SV.sel="r"+i;go("services")}:null},svg(STRIP_ICON[k],15)))});
  return out}
+const STRIP_ICON={countdown:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',video:'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',
+ other:'<path d="M4 5h16v11H10l-5 4v-4H4z"/>'};
 function sideFull(){const P=SV.P,x=curSaved(),t=(SV.types||[]).find(y=>y.id===SV.st);
  const dates=(P&&P.plan&&P.plan.dates)||(x&&x.dates)||"",type=(P&&P.service_type)||(x&&x.service_type)||(t&&t.name)||"";
  const own=x?ownerOf((SV.types||[]).find(y=>y.id===x.service_type_id)||(x.service_type_id?{id:x.service_type_id}:null),pcoLib()):null;
