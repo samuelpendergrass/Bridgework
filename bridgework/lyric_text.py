@@ -21,6 +21,8 @@ from . import song_import as si
 from .arrange import normalize
 
 DEFAULT = si.DEFAULT_LAYOUT          # the built-in layout: the smallest chunks, the ones that are tapped
+ES = "Español"                       # the Spanish slides: a layout of their own once they are grouped or timed by hand
+ES_CHUNKS = "\x00Español chunks"     # (only in the copy spanish_lyrics.layout_text makes) the Spanish for each Default slide
 HEADING = re.compile(r"[A-Z][A-Z0-9 \-/()']{1,30}")
 SECTION_WORD = re.compile(r"(verse|chorus|pre[- ]?chorus|bridge|tag|refrain|intro|outro|ending|interlude|"
                           r"instrumental|vamp|turnaround|hook|breakdown|post[- ]?chorus|channel|coda)"
@@ -413,6 +415,19 @@ def save(song: si.Song, text: LyricText) -> Path:
     p.parent.mkdir(parents=True, exist_ok=True)
     data = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"song": song.title, "versions": []}
     data["sections"] = [{"name": n, "start": a, "end": b} for n, a, b in si.source_sections(song)]
+    if any(b.slides.get(ES) for b in text.blocks):       # Spanish changed behind the Español slides' back (a review sheet): they follow it
+        try:
+            old = (data.get("text") or {})
+            osp = ((old.get("spanish") or {}).get("slides")) or {}
+            lines = {}
+            for b in old.get("blocks") or []:
+                es = [(e or {}).get("es", "") for e in osp.get(b["name"]) or []]
+                n = len((b.get("slides") or {}).get(DEFAULT) or [])
+                lines[b["name"]] = [(es[i] if i < len(es) else "") for i in range(n)]
+            from . import spanish_lyrics as _sl
+            _sl.resync_layout(lines, text)
+        except (KeyError, TypeError, AttributeError):
+            pass
     data["text"] = {"source": text.source, "edited": text.edited, "mapping": text.mapping,
                     "blocks": [asdict(b) for b in text.blocks], "timing": text.timing}
     if text.alternates:              # beside the blocks, so an older copy of the app still reads the file
@@ -466,10 +481,11 @@ def resolve_layout(text: Optional["LyricText"], version: str) -> str:
     return default_layout(text)
 
 
-def layout_groups(block: Block, version: str) -> List[List[int]]:
+def layout_groups(block: Block, version: str, lines: Optional[List[str]] = None) -> List[List[int]]:
     """For each slide of a made layout, the chunks (Default slides, by index) it is made of: from the chunk
-    its first line starts at to the one before the next slide's."""
-    ones = [normalize(next((l for l in t.splitlines() if l.strip()), "")) for t in block.slides.get(DEFAULT, [])]
+    its first line starts at to the one before the next slide's. `lines`: the chunks' words when they aren't
+    the Default's (the Español layout is made of the Spanish for each chunk)."""
+    ones = [normalize(next((l for l in t.splitlines() if l.strip()), "")) for t in (block.slides.get(DEFAULT, []) if lines is None else lines)]
     texts = block.slides.get(version, [])
     starts, k = [], 0
     for t in texts:
@@ -496,11 +512,11 @@ def own_offsets(text: "LyricText", version: str, block: str, slides: int) -> Opt
     return list(offs) if isinstance(offs, list) and len(offs) == slides and any(x is not None for x in offs) else None
 
 
-def layout_aligned(block: Block, version: str) -> bool:
+def layout_aligned(block: Block, version: str, lines: Optional[List[str]] = None) -> bool:
     """Every slide of the layout starts where a chunk starts, so it can follow the chunks' timing."""
     if version == DEFAULT or not block.slides.get(version):
         return True
-    offs = layout_offsets(block, [0.0] * len(block.slides.get(DEFAULT, [])), version)
+    offs = layout_offsets(block, [0.0] * len(block.slides.get(DEFAULT, [])), version, lines)
     return all(x is not None for t, x in zip(block.slides[version], offs) if t.strip())
 
 
@@ -516,19 +532,19 @@ def layout_names(text: "LyricText") -> List[str]:
     names = [DEFAULT]
     for b in text.blocks:
         for k in b.slides:
-            if k not in names:
+            if k not in names and k != ES and k != ES_CHUNKS:         # Español is the Spanish track's, not one to pick for the English
                 names.append(k)
     return names
 
 
-def layout_offsets(block: Block, one: List[float], version: str) -> List[Optional[float]]:
+def layout_offsets(block: Block, one: List[float], version: str, lines: Optional[List[str]] = None) -> List[Optional[float]]:
     """When each slide of a layout changes. A layout puts
     its lines together however it likes, and a slide shows when the chunk its first line comes from was
     tapped, so a layout is never tapped again. A slide that doesn't start at a chunk (its words were
     changed, or it begins mid-chunk) has no time: None, so it isn't exported until it is timed."""
     def first(t: str) -> str:
         return normalize(next((l for l in t.splitlines() if l.strip()), ""))
-    chunks = [first(t) for t in block.slides.get(DEFAULT, [])]
+    chunks = [first(t) for t in (block.slides.get(DEFAULT, []) if lines is None else lines)]
     out: List[Optional[float]] = []
     k = 0
     for t in block.slides.get(version, []):
@@ -563,7 +579,8 @@ def needs_blank(song: si.Song, p) -> bool:
 def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[List[Step]]:
     """Every slide change of an arrangement, in order, from the tapped timing.
     None if a section with lyrics hasn't been tapped (or its slides changed)."""
-    version = resolve_layout(text, version)
+    es = version == ES                       # the Spanish slides (spanish_lyrics.layout_text has made every section's)
+    version = ES if es else resolve_layout(text, version)
     text = with_rules(text, rules_for(song))
     secs = si.source_sections(song)
     starts = {round(a, 6): i for i, (_, a, _) in enumerate(secs)}
@@ -606,7 +623,8 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
                 return None
             ver = layout_of(b, version)
             own = own_offsets(text, ver, b.name, len(b.slides.get(ver) or [])) if b.name not in parent_of else None
-            offs = one if ver == DEFAULT else own if own is not None else layout_offsets(b, one, ver)
+            offs = one if ver == DEFAULT else own if own is not None else layout_offsets(
+                b, one, ver, (b.slides.get(ES_CHUNKS) if es else None))
             # taps past the end of the section carry on into the next placement; when that is the
             # same lyrics straight on in the song (two Choruses called separately), it doesn't
             # repeat them
