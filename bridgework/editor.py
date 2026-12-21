@@ -852,14 +852,13 @@ def make_handler(song_folder: Path):
                 sid = self._session()
                 if code == 200 and sid:
                     now = revisions(song_folder)
-                    if pre is not None:     # not a listed write (the click, arrangement cues): if this window
-                        if seen.get(sid) == pre:        # was in step before, it has what the request wrote
-                            seen[sid] = now
-                    elif path in RELOADS:     # the page takes the whole song again
+                    if path in RELOADS:     # the page takes the whole song again
                         seen[sid] = now
-                    else:                   # it has what it just wrote
-                        for k in WRITES.get(path, []):
-                            seen.setdefault(sid, {})[k] = now[k]
+                    else:                   # it has what it just wrote: every file it was in step with before the
+                        have = seen.setdefault(sid, {})     # request and that the request then changed (a section
+                        for k in SOURCES:                   # edit also rewrites the lyrics and custom tracks)
+                            if k in WRITES.get(path, []) or have.get(k) == pre.get(k):
+                                have[k] = now[k]
             data = body if isinstance(body, bytes) else json.dumps(body).encode()
             self.send_response(code)
             self.send_header("Content-Type", kind)
@@ -1031,7 +1030,7 @@ def make_handler(song_folder: Path):
                 if sid:
                     locks.acquire(sid)
                     seen.setdefault(sid, dict(now))
-                self._after = (path, None)
+                self._after = (path, now)
                 try:
                     return self._post(path)
                 finally:
