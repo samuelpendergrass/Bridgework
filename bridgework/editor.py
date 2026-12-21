@@ -3180,7 +3180,7 @@ async function playStems(files,offsets){stopSolo();if(ctPlay)ctStop();if(heardOl
 // the playhead is one thing on the Tracks tab: the Tracks transport (ctPos) and the lanes' play (scrubBeats) keep the same
 // position when stopped, and whichever is sounding drives every playhead on the page
 function stemTick(){const ph=document.querySelectorAll(".playhead"),b=ctPlay?ctBeats():stemTime(),L=S.length||1,sec=b*60/S.bpm;
- if(soloPlay&&solo==="ref"&&refZoom==="sec"){          // the 12-bar view follows the section the playhead is in
+ if(((soloPlay&&solo==="ref")||ctPlay)&&refZoom==="sec"){          // the 12-bar view follows the section the playhead is in
   const at=S.sections.findIndex(x=>b>=x.start&&b<x.end);if(at>=0&&at!==refSecView&&!secBusy&&!madeBusy){refSecView=at;draw()}}
  ph.forEach(p=>{if(p.dataset.t0!=null){const a=+p.dataset.t0,z=+p.dataset.t1,f=(sec-a)/(z-a);p.style.left=(100*f)+"%";p.style.display=f<0||f>1?"none":""}else p.style.left=(100*b/L)+"%"});
  const t=document.getElementById("stemtime");if(t)t.textContent=fmt(Math.floor(b));
