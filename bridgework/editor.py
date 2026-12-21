@@ -3141,7 +3141,7 @@ setInterval(()=>{const tx=busyNow();if(tx===busyShown)return;busyShown=tx;let el
  if(!el){el=$("div",{id:"busy",role:"status","aria-live":"polite"},$("div",{class:"busybar"}),$("div",{class:"busypill"},$("span",{class:"busyspin","aria-hidden":"true"}),$("span",{class:"busytxt"})));document.body.append(el)}
  el.classList.toggle("on",!!tx);if(tx)el.querySelector(".busytxt").textContent=tx},120);
 let heardOld=false;           // a Bridgework song was changed while it played: what's playing is the old Click and Guide
-async function playStems(files,offsets){stopSolo();if(heardOld){heardOld=false;if(tab==="song")setTimeout(draw,0)}if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
+async function playStems(files,offsets){stopSolo();if(ctPlay)ctStop();if(heardOld){heardOld=false;if(tab==="song")setTimeout(draw,0)}if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
  const my=soloGen,st=document.getElementById("status");const bufs=[];alStop();alShow();soloLoad=true;updateSoloButtons();
  if(AC.state==="suspended")AC.resume();
  const fails=[],offs=[];let n=0;
@@ -3445,10 +3445,13 @@ async function deleteRef(f){const name=f.split("/").pop();
 let refMix="click";             // Play defaults to the Guide and Click
 let soloSec=null,soloRange=null;   // a section being heard, and its range (seconds); null: the lanes' bars
 let al={open:false,src:null,from:0,t0:0,tick:null,pos:0,buf:null,target:"0"};
+// Line up's own play, the Tracks Play, and the stem Play are one playback: starting any stops the others, and the
+// space bar stops whichever is running (so two never sound at once).
+function stopLineUp(){const was=!!(al.src||soloPlay||soloLoad);if(al.src){al.pos=alNow();alStop();alShow()}if(soloPlay||soloLoad){stopSolo();solo=null;updateSoloButtons();stemTick()}return was}
 function alStop(){if(al.src){try{al.src.stop()}catch(e){}al.src=null}if(al.tick){clearInterval(al.tick);al.tick=null}}
 function alNow(){return al.src?al.from+(AC.currentTime-al.t0):al.pos}
 function alSeek(t){const was=!!al.src;alStop();al.pos=Math.max(0,Math.min(al.buf?al.buf.duration:0,t));if(was)alPlay();alShow()}
-function alPlay(){if(!al.buf)return;if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();
+function alPlay(){if(!al.buf)return;if(ctPlay)ctStop();if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();
  if(soloPlay||soloLoad){stopSolo();solo=null;updateSoloButtons()}
  alStop();const s=AC.createBufferSource();s.buffer=al.buf;s.connect(AC.destination);al.from=al.pos;al.t0=AC.currentTime;s.start(0,al.pos);
  s.onended=()=>{if(al.src===s){al.pos=al.buf.duration;alStop();alShow()}};al.src=s;al.tick=setInterval(alShow,60);alShow()}
@@ -3749,9 +3752,9 @@ window.addEventListener("keyup",e=>{if((e.code==="Space"||e.key===" ")&&!typing(
 function spaceToggle(){
  if(tab==="lyrics"){if(!S.text)return;playing||starting?stop():play(posBeats);return}
  if(tab==="arrange"){apPlay();return}
- if(tab==="tracks"){if(ctRec){ctFinishRun(false,true);return}ctPlay?ctStop():ctStart(ctPos).then(draw);return}
+ if(tab==="tracks"){if(ctRec){ctFinishRun(false,true);return}if(stopLineUp())return;ctPlay?ctStop():ctStart(ctPos).then(draw);return}
  if(tab!=="song"&&tab!=="stems")return;
- if(soloPlay||soloLoad){stopSolo();updateSoloButtons();stemTick();return}
+ if(al.src||soloPlay||soloLoad){stopLineUp();return}
  if(tab==="song"){playFrom(refSel??0);return}
  if(!solo||solo==="refonly"){solo="ref";refMix="all";soloSec=null;soloRange=null}      // nothing picked yet: the whole mix
  playStems(...soloArgs());updateSoloButtons()}
@@ -5033,7 +5036,7 @@ function ctRegions(t){const out=[];let last=-Infinity;
 // ---- audio: backing (as on the Lyrics tab) + the other custom tracks ----
 async function ctBuf(file){if(!ctBufs[file])ctBufs[file]=getBuf("custom:"+file).catch(e=>{delete ctBufs[file];throw e});return ctBufs[file]}
 function ctBeats(){if(!ctPlay)return ctPos;const t=ctPlay.offset+(AC.currentTime-ctPlay.at)-(AC.outputLatency||0);return Math.max(0,t*S.bpm/60)}
-async function ctStart(from,opts={}){ctStop(true);const my=++playGen;if(!chosen)chosen=defaultStems();ctStatus("Loading…");
+async function ctStart(from,opts={}){ctStop(true);if(al.src||soloPlay||soloLoad)stopLineUp();const my=++playGen;if(!chosen)chosen=defaultStems();ctStatus("Loading…");
  ctLoading=true;try{await loadAudio()}finally{ctLoading=false}ctLoading=true;const spb=60/S.bpm;const bufs={};
  for(const t of S.custom.tracks){if(ctMute[t.id]||(opts.except===t.id))continue;for(const r of ctRegions(t))try{bufs[r.tk.file]=await ctBuf(r.tk.file)}catch(e){}}
  ctLoading=false;if(my!==playGen)return false;ctStatus("");
@@ -5227,9 +5230,9 @@ function tracksCard(){const ref=S.settings.reference||{},files=S.file_tracks||[]
  if(mapMsg&&trackBusy)body.append($("div",{class:"lbl",style:"padding:8px 0",text:mapMsg}));
  card.append(body);return card}
 
+// (the space bar is handled once, by spaceToggle above)
 document.addEventListener("keydown",e=>{if(tab!=="tracks"||/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey)return;
- if(e.key===" "){e.preventDefault();if(ctRec){ctFinishRun(false,true);return}ctPlay?ctStop():ctStart(ctPos).then(draw)}
- else if(e.key==="Escape"&&ctRec){ctFinishRun(false,true)}});
+ if(e.key==="Escape"&&ctRec){ctFinishRun(false,true)}});
 // the app's banner (Song setup, tab marks) reads the library again after a save or a build
 function tellApp(){try{if(window.parent!==window)parent.postMessage({tb:"songChanged"},"*")}catch(e){}}
 async function saveSettings(){const r=await fetch("api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...S.settings,file_tracks:S.file_tracks||[]})});
