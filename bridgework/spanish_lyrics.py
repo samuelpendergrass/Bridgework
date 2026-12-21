@@ -200,6 +200,78 @@ def texts_for_steps(song, text, step_list, version: str) -> List[str]:
     return out
 
 
+# ------------------------------------------------------------------------ the Español layout
+# The Spanish slides can be a layout of their own, like the English ones: `blocks[].slides["Español"]` holds
+# a section's Spanish slides (made of whole chunks' Spanish, or typed by hand), and its own cues are
+# `timing.own["Español"]`. A song that has it builds its Spanish track from those slides and cues instead of
+# copying the English layout slide for slide.
+def has_layout(text) -> bool:
+    """The song's Spanish slides have been grouped or timed on their own (not for songs with alternates)."""
+    from . import lyric_text as lt
+    return text is not None and any(b.slides.get(lt.ES) for b in text.blocks) and not lt.has_alternates(text)
+
+
+def es_lines(sp: dict, block) -> List[str]:
+    """The Spanish for each of a section's Default slides ('' where it has none), in the slides' order."""
+    from . import lyric_text as lt
+    es = _es_list(sp, block.name)
+    n = len(block.slides.get(lt.DEFAULT) or [])
+    return [(es[i].strip() if i < len(es) else "") for i in range(n)]
+
+
+def _join(lines: List[str], idx: Sequence[int]) -> str:
+    parts = [lines[j] for j in idx]
+    return "\n".join(parts) if parts and all(parts) else ""
+
+
+def derived_slides(block, lines: List[str], layout: str) -> List[str]:
+    """A section's Spanish slides when nobody has grouped them: one for each slide of `layout` (its chunks'
+    Spanish together), or one for each Default slide."""
+    from . import lyric_text as lt
+    if layout == lt.DEFAULT or not block.slides.get(layout):
+        return list(lines)
+    return [_join(lines, g) for g in lt.layout_groups(block, layout)]
+
+
+def layout_text(text):
+    """A copy of the lyrics for building the Spanish track: every section has its Español slides (the ones
+    made by hand, else the Spanish of the song's default layout's slides) and the Spanish for each chunk, so
+    `lyric_text.steps(..., "Español")` times them. The original is untouched."""
+    import copy
+    from . import lyric_text as lt
+    sp = realign(text)
+    dl = lt.default_layout(text)
+    out = copy.copy(text)
+    out.blocks = []
+    for b in text.blocks:
+        nb = lt.Block(b.name, list(b.lines), {k: list(v) for k, v in b.slides.items()})
+        lines = es_lines(sp, b)
+        nb.slides[lt.ES_CHUNKS] = lines
+        if not nb.slides.get(lt.ES):
+            nb.slides[lt.ES] = derived_slides(b, lines, dl)
+        out.blocks.append(nb)
+    return out
+
+
+def resync_layout(old_lines: Dict[str, List[str]], text) -> None:
+    """The Spanish of some chunks was changed (a review sheet, a published version): the Español slides that
+    were whole chunks' Spanish take the new words. A slide typed by hand keeps what was typed."""
+    from . import lyric_text as lt
+    sp = realign(text)
+    for b in text.blocks:
+        slides = b.slides.get(lt.ES)
+        old = old_lines.get(b.name)
+        if not slides or old is None:
+            continue
+        new = es_lines(sp, b)
+        if len(old) != len(new) or old == new:
+            continue
+        groups = lt.layout_groups(b, lt.ES, old)
+        if [normalize(_join(old, g)) for g in groups] != [normalize(t) for t in slides]:
+            continue                                       # reworded or regrouped by hand: leave it
+        b.slides[lt.ES] = [_join(new, g) for g in groups]
+
+
 def clips(times: Sequence[float], texts: Sequence[str], end: float, offset: float = 0.0, first_id: int = 0,
           rules: Optional[dict] = None, multiline: bool = False) -> List[str]:
     """One clip per step that has Spanish, from its time to the next step's (the English clip's span), no notes."""
@@ -221,6 +293,9 @@ def song_clips(song, text, placements, version: str, end: float) -> List[str]:
     from . import lyric_text as lt
     if text is None or not realign(text):
         return []
+    if has_layout(text):                                   # its own slides and cues
+        st = lt.steps(song, layout_text(text), placements, lt.ES)
+        return clips([s.time for s in st], [s.text for s in st], end, multiline=True) if st else []
     st = lt.steps(song, text, placements, version)
     if not st:
         return []

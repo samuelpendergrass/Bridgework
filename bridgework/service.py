@@ -464,11 +464,21 @@ def spanish_for(layout: Layout, svc_want: str, per_song, ends: Dict[int, float],
         if text is None or not spanish_lyrics.realign(text) or getattr(v, "source", "") != "tapped":
             continue
         want = pick_for(getattr(ps, "item", None), svc_want)
+        gaps = lyric_gaps(ps, off.get(str(ps.item.id))) if off else []
+        if spanish_lyrics.has_layout(text):             # Español with slides and cues of its own
+            st = lyric_text.steps(ps.song, spanish_lyrics.layout_text(text), ps.placements, lyric_text.ES)
+            if not st:
+                continue
+            nxt = layout.songs[k + 1].start if k + 1 < len(layout.songs) else None
+            own = fit_cues(lyric_text.as_cues(st, lyric_text.ES)[1], ps, nxt)[1]
+            sh = (shifts or {}).get(str(getattr(ps.item, "id", ""))) if shifts else 0
+            es = ["" if _in_gap(pc.time, gaps) else pc.cue.text for pc in own]
+            out += spanish_lyrics.clips([pc.time for pc in shift_cues(own, sh)], es, ends[k], ps.start, len(out), None, True)
+            continue
         st = lyric_text.steps(ps.song, text, ps.placements, want)
         if not st or len(st) != len(placed):
             continue
         es = spanish_lyrics.texts_for_steps(ps.song, text, st, want)
-        gaps = lyric_gaps(ps, off.get(str(ps.item.id))) if off else []
         es = ["" if _in_gap(pc.time, gaps) else e for pc, e in zip(placed, es)]
         sh = (shifts or {}).get(str(getattr(ps.item, "id", ""))) if shifts else 0
         out += spanish_lyrics.clips([pc.time for pc in shift_cues(placed, sh)], es, ends[k], ps.start, len(out),

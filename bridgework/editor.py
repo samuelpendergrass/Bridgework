@@ -1839,13 +1839,13 @@ function secColor(n){const k=colorKey(n),own=(S&&S.settings&&S.settings.colors)|
  if(own[k])return own[k];if(own[k.replace(/ \d+$/,"")])return own[k.replace(/ \d+$/,"")];
  if(GROUP_COLORS[k])return GROUP_COLORS[k];const base=k.replace(/ \d+$/,"");if(GROUP_COLORS[base])return GROUP_COLORS[base];
  const w=Object.keys(GROUP_COLORS).find(w=>base.replace(/ /g,"").startsWith(w));return w?GROUP_COLORS[w]:"#4a505c"}
-const DEF="Default";
+const DEF="Default",ES="Español";
 let S=null, ver=DEF, dirty=false, pcList=null, pcMsg="";
 const $=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x.startsWith("on"))e[x]=y;else if(x==="text")e.textContent=y;else if(x==="value")e.value=y;else e.setAttribute(x,y)}k.forEach(c=>c!==""&&c!=null&&e.append(c));return e};
 const sep=()=>ver!==DEF?"\n":" ";
 // slide layouts: Default is the smallest chunks, the ones that are tapped, and layouts made here group them any way. A slide in a layout shows when the chunk its first line comes from was tapped.
 const BASE_LAYOUTS=[DEF],isCustom=v=>v!==DEF;
-const customNames=()=>{const o=[];S.text.blocks.forEach(b=>Object.keys(b.slides).forEach(k=>{if(isCustom(k)&&!o.includes(k))o.push(k)}));return o};
+const customNames=()=>{const o=[];S.text.blocks.forEach(b=>Object.keys(b.slides).forEach(k=>{if(isCustom(k)&&k!==ES&&!o.includes(k))o.push(k)}));return o};      // Español is the Spanish track's own layout, not one to pick
 const defaultLayout=()=>{const d=((S.text&&S.text.timing)||{}).default_layout;return d&&(BASE_LAYOUTS.includes(d)||customNames().includes(d))?d:DEF};
 function setDefaultLayout(v){histPush();S.text.timing=S.text.timing||{};if(v===DEF)delete S.text.timing.default_layout;else S.text.timing.default_layout=v;mark();draw()}
 // timing a made layout keeps for a section of its own (a section whose slides don't start where a chunk starts)
@@ -1855,7 +1855,7 @@ const shiftOwn=(b,d)=>ownKeysOf(b).forEach(k=>{if(taps[k]!=null)taps[k]+=d});
 const ownEntries=(v,b)=>(b.slides[v]||[]).map((t,i)=>t.trim()?{b,i,key:ownKey(v,b,i)}:null).filter(Boolean);
 const ownHas=(b,v)=>ownEntries(v,b).some(e=>taps[e.key]!=null);
 // for each slide of a layout: the chunk its first line starts at (-1: it doesn't start at one; -2: a blank slide)
-function chunkMatches(b,v){const fl=(b.slides[DEF]||[]).map(firstLine);let k=0;
+function chunkMatches(b,v){const fl=chunkLines(b,v).map(firstLine);let k=0;
  return (b.slides[v]||[]).map(t=>{if(!t.trim())return -2;const f=firstLine(t);let j=-1;if(f)for(let i=k;i<fl.length;i++)if(fl[i]===f){j=i;break}if(j>=0)k=j+1;return j})}
 const layoutAligned=(b,v)=>chunkMatches(b,v).every(j=>j!==-1);
 const layoutTimes=(b,v)=>{const t1=(b.slides[DEF]||[]).map((t,i)=>{const k=keyFor(b,i);return k&&taps[k]!=null?taps[k]:null});return chunkMatches(b,v).map(j=>j>=0?t1[j]:null)};
@@ -1903,6 +1903,7 @@ function importMenu(){const wrap=$("div",{class:"menu"});
   $("button",{onclick:()=>{wrap.classList.remove("open");linkOpen()}},"From a finished set: link its lyrics track to a .pro…"),
   $("button",{...(S.text?{}:{disabled:"",title:"No lyrics yet"}),onclick:()=>{wrap.classList.remove("open");esLoadOpen()}},"Published Español (text, PDF, clipboard…)…"),
   $("button",{...(S.text?{}:{disabled:"",title:"No lyrics yet"}),onclick:()=>{wrap.classList.remove("open");esCheckedOpen()}},"Checked Español sheet…"),
+  $("button",{...(S.text?{title:"The Español for each Default slide, line by line: type or check it here"}:{disabled:"",title:"No lyrics yet"}),onclick:()=>{wrap.classList.remove("open");esTransOpen()}},"Español translation, line by line…"),
   $("button",{...(S.text&&S.spanish_engine?{title:"Fills only the slides with no Español, on this Mac. Only when no published Español version exists."}:{disabled:"",title:S.text?"Install the translation model in Settings › Lyrics first.":"No lyrics yet"}),onclick:()=>{wrap.classList.remove("open");esTranslateOpen()}},"Translate empty Español slides…"));
  wrap.append($("button",{onclick:e=>{e.stopPropagation();wrap.classList.toggle("open")}},"Import lyrics ▾"),items);return wrap}
 document.addEventListener("click",()=>document.querySelectorAll(".menu.open,.stempop.open").forEach(m=>m.classList.remove("open")));
@@ -1989,7 +1990,7 @@ function tile(b,i){const sl=b.slides[ver];
 // a slide made of several chunks shows a thin line between them
 function tileText(b,i){const sl=b.slides[ver],txt=$("div",{class:"txt",style:"white-space:pre-line",text:ruleText(sl[i])});
  if(!isCustom(ver))return txt;const runs=chunkRuns(b,ver),n=runs?slideIdx(b,ver).indexOf(i):-1;
- if(!runs||n<0||runs[n].length<2)return txt;const ch=chunkList(b);txt.textContent="";txt.classList.add("multi");
+ if(!runs||n<0||runs[n].length<2)return txt;const ch=chunkList(b,ver);txt.textContent="";txt.classList.add("multi");
  runs[n].forEach((j,k)=>txt.append($("div",{class:"tchunk"+(k?" cdiv":""),text:ruleText(ch[j])})));return txt}
 // the export rules (Text rules menu), shown on the slide tiles; the text boxes keep what was typed
 function ruleText(t){const R=S.lyric_rules||{};t=t||"";if(!R.comma_break&&!R.strip)return t;
@@ -2020,16 +2021,21 @@ function editorRow(b,i){const sl=b.slides[ver];
   $("option",{value:"",text:"Send to…"}),...S.text.blocks.filter(x=>x!==b).map(x=>$("option",{value:x.name,text:x.name})),$("option",{value:"__new",text:"New section…"}));
  return $("div",{class:"r","data-b":b.name,"data-i":i},badge,ta,...(isCustom(ver)?[]:[send,cut]))}      // cutting a lyric section is for the Default chunks
 // ---- chunk slides: in a made layout a slide is a run of Default chunks, kept in the song's order ----
-const chunkList=b=>(b.slides[DEF]||[]).filter(t=>t.trim());
+// the words each chunk (Default slide) has in layout v: its own, or the Spanish for it in Español
+const esLinesAll=b=>{const en=b.slides[DEF]||[],L=esList(b.name,en);return en.map((t,i)=>t.trim()?((L[i]||{}).es||"").trim():"")};
+const chunkLines=(b,v)=>v===ES?esLinesAll(b):(b.slides[DEF]||[]);
+const chunkList=(b,v=ver)=>v===ES?(b.slides[DEF]||[]).map((t,i)=>t.trim()?esLinesAll(b)[i]:null).filter(x=>x!==null):(b.slides[DEF]||[]).filter(t=>t.trim());
 // the slides of layout v as runs of chunk numbers, or null when a slide isn't made of whole chunks in order (reworded, or out of order)
-function chunkRuns(b,v){const ch=chunkList(b),sl=(b.slides[v]||[]).map((t,i)=>({t,i})).filter(x=>x.t.trim()),runs=[];let k=0;
+function runsOf(ch,slides,tail){const sl=(slides||[]).map((t,i)=>({t,i})).filter(x=>x.t.trim()),runs=[];let k=0;
  for(const x of sl){const want=norm(x.t);const acc=[];let found=false;
   for(let j=k;j<ch.length;j++){acc.push(j);if(norm(acc.map(n=>ch[n]).join("\n"))===want){found=true;k=j+1;break}}
   if(!found)return null;runs.push(acc)}
+ if(tail&&runs.length)while(k<ch.length&&!(ch[k]||"").trim())runs[runs.length-1].push(k++);       // chunks with no Español yet at the end ride along
  return k===ch.length?runs:null}
+function chunkRuns(b,v){return runsOf(chunkList(b,v),b.slides[v],v===ES)}
 const slideIdx=(b,v)=>(b.slides[v]||[]).map((t,i)=>t.trim()?i:-1).filter(i=>i>=0);
 // rewrite the layout from runs; a slide's own cues stay with the chunk it starts at
-function setRuns(b,v,runs){const ch=chunkList(b),old=chunkRuns(b,v)||[],oi=slideIdx(b,v),by={};
+function setRuns(b,v,runs){const ch=chunkList(b,v),old=chunkRuns(b,v)||[],oi=slideIdx(b,v),by={};
  old.forEach((r,n)=>{const x=taps[ownKey(v,b,oi[n])];if(x!=null)by[r[0]]=x});
  (b.slides[v]||[]).forEach((_,i)=>delete taps[ownKey(v,b,i)]);
  b.slides[v]=runs.map(r=>r.map(j=>ch[j]).join("\n"));
@@ -2040,14 +2046,14 @@ function setRuns(b,v,runs){const ch=chunkList(b),old=chunkRuns(b,v)||[],oi=slide
 // the empty space sets it apart as a slide of its own.
 const runsFromStarts=(starts,n)=>{const st=[...starts].filter(x=>x>=0&&x<n).sort((a,b)=>a-b);if(st[0]!==0)st.unshift(0);
  return st.map((x,k)=>Array.from({length:(k+1<st.length?st[k+1]:n)-x},(_,i)=>x+i))};
-function groupChunks(b,v,a,c){const runs=chunkRuns(b,v);if(!runs||a===c)return;const n=chunkList(b).length,st=new Set(runs.map(r=>r[0])),ra=runs.find(r=>r.includes(a)),rc=runs.find(r=>r.includes(c));
+function groupChunks(b,v,a,c){const runs=chunkRuns(b,v);if(!runs||a===c)return;const n=chunkList(b,v).length,st=new Set(runs.map(r=>r[0])),ra=runs.find(r=>r.includes(a)),rc=runs.find(r=>r.includes(c));
  if(!ra||!rc||ra===rc)return;
  // the dragged chunk leaves its slide (the others stay together) and joins the slide it was dropped on, with any chunks in between
  const lo=a<c?a:rc[0],hi=a<c?rc[rc.length-1]:a;
  histPush();[...st].forEach(x=>{if(x>lo&&x<=hi)st.delete(x)});st.add(lo);if(hi+1<n)st.add(hi+1);setRuns(b,v,runsFromStarts(st,n))}
 // pulled out: the slide splits where the chunk was (the first chunk of a slide just comes off by itself)
 function setChunkApart(b,v,c){const runs=chunkRuns(b,v);if(!runs)return;const run=runs.find(r=>r.includes(c));if(!run||run.length<2)return;
- const n=chunkList(b).length,st=new Set(runs.map(r=>r[0]));histPush();st.add(c);if(c===run[0]&&c+1<n)st.add(c+1);setRuns(b,v,runsFromStarts(st,n))}
+ const n=chunkList(b,v).length,st=new Set(runs.map(r=>r[0]));histPush();st.add(c);if(c===run[0]&&c+1<n)st.add(c+1);setRuns(b,v,runsFromStarts(st,n))}
 let dragChunk=null;
 function endChunkDrag(){dragChunk=null;document.querySelectorAll(".chunk.dragging").forEach(x=>x.classList.remove("dragging"));
  document.querySelectorAll(".chunk.dropok,.rows.apart").forEach(x=>x.classList.remove("dropok","apart"));
@@ -2057,7 +2063,7 @@ document.addEventListener("dragend",endChunkDrag);document.addEventListener("dro
 // the words of a slide shrink to fit its box
 function fitChunkTile(fr){const st=fr.querySelector(".cstack");if(!st)return;let f=14;fr.style.setProperty("--cf",f+"px");
  while(f>6.5&&(st.scrollHeight>fr.clientHeight-26||st.scrollWidth>fr.clientWidth-14)){f-=0.5;fr.style.setProperty("--cf",f+"px")}}
-function chunkTiles(b,v,runs){const ch=chunkList(b),idx=slideIdx(b,v),box=$("div",{class:"tiles chunktiles","data-tb":b.name,"data-v":""});
+function chunkTiles(b,v,runs){const ch=chunkList(b,v),idx=slideIdx(b,v),box=$("div",{class:"tiles chunktiles","data-tb":b.name,"data-v":""});
  runs.forEach((run,s)=>{const fr=$("div",{class:"tile cslide"+(run.length>1?" multi":""),"data-b":b.name,"data-i":idx[s],style:`width:${Math.min(170+45*(run.length-1),340)}px`,title:"Click to select this slide (← / → moves it)",onclick:ev=>select(b,idx[s],ev)},
    $("span",{class:"n",text:s+1}),$("div",{class:"cstack"},...run.map(j=>{const el=$("div",{class:"chunk",draggable:"true","data-j":j,style:`--c:${secColor(b.name)}`,
     title:"Drag onto another chunk to join its slide; drop on empty space to pull it out of its slide"},$("span",{class:"ctx",text:ruleText(ch[j])}));
@@ -2077,7 +2083,7 @@ function chunkTiles(b,v,runs){const ch=chunkList(b),idx=slideIdx(b,v),box=$("div
 // beside it, one row a slide: when it shows, and its words as one slide
 function chunkRows(b,v,runs){const idx=slideIdx(b,v),rows=$("div",{class:"rows"});
  runs.forEach((run,s)=>rows.append(editorRow(b,idx[s])));       // the words are always text you can edit: ⌥ Return splits a slide wherever the cursor is
- rows.append($("div",{class:"chunkhint",text:"In the slide viewer, every box is a chunk of the Default and a frame is one slide. Drag a chunk onto another to join that slide (it leaves the one it was on). Drop a chunk on empty space to pull it out: the slide splits there. The words on the right are always editable: put the cursor where a slide should split and press ⌥ Return."}));
+ rows.append($("div",{class:"chunkhint",text:(v===ES?"In the slide viewer, every box is the Español for one chunk (Default slide) and a frame is one slide.":"In the slide viewer, every box is a chunk of the Default and a frame is one slide.")+" Drag a chunk onto another to join that slide (it leaves the one it was on). Drop a chunk on empty space to pull it out: the slide splits there. The words on the right are always editable: put the cursor where a slide should split and press ⌥ Return."}));
  return rows}
 function groupBox(b,used){b.slides[ver]=b.slides[ver]||(isCustom(ver)?[...(b.slides[DEF]||[])]:[]);const sl=b.slides[ver];
  const cruns=isCustom(ver)?chunkRuns(b,ver):null;
@@ -2607,7 +2613,7 @@ async function recordFrom(beats){histPush();const n=S.numerator||4,st=()=>docume
  if(!b){const nx=S.sections.find(x=>x.start>=beats-1e-6&&coreList().includes(block(S.text.mapping[x.index])));
   if(!nx){st().textContent="No lyrics after the playhead. Move it back by clicking the song bar.";return}if(leader(block(S.text.mapping[nx.index])))ownTiming(block(S.text.mapping[nx.index]));
   b=block(S.text.mapping[nx.index]);s=nx;start=nx.start;at=null}
- stop();if(ver!==DEF||esView){ver=DEF;esView=false;draw()}
+ stop();if(ver!==DEF||esTrans){ver=DEF;esTrans=false;draw()}
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
  const o=occurrences(b),i=o.indexOf(s);
  if(i>=0&&o[i]!==occOf(b)){const old=occOf(b);occ[b.name]=i;const d=s.start-old.start;      // tap along with this time through
@@ -2617,7 +2623,7 @@ async function recordFrom(beats){histPush();const n=S.numerator||4,st=()=>docume
  rec={b,ending:false};ptr=tapEntries().findIndex(e=>e.b===b&&taps[e.key]==null);if(ptr<0){rec=null;st().textContent=b.name+" has no slides after the playhead.";refreshTaps();return}
  lastTap=-1;sel=null;refreshTaps();await play(Math.max(0,start-PRE*n),start);if(rec&&rec.b===b)st().textContent="Recording "+b.name+" from bar "+fmt(start).split(".")[0]}
 function ownTiming(b){if(leader(b)){separate().push(b.name);storeTaps();mark()}}
-async function recordSection(b){ownTiming(b);histPush();if(ver!==DEF||esView){ver=DEF;esView=false;draw()}      // taps go on the chunks
+async function recordSection(b){ownTiming(b);histPush();if(ver!==DEF||esTrans){ver=DEF;esTrans=false;draw()}      // taps go on the chunks
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
  const E=tapEntries();E.filter(e=>e.b===b).forEach(e=>delete taps[e.key]);storeTaps();
  rec={b,ending:false};ptr=firstOf(b);lastTap=-1;sel=null;const sec=occOf(b);
@@ -2929,6 +2935,7 @@ function sendTo(b,i,t){if(!t)return;if(ver!==DEF){alert("Send slides on Default.
  const one=b.slides[DEF]||[],moving=one.slice(i);if(!moving.length)return;
  const ta=(occurrences(t)[0]||{}).start,ba=(occurrences(b)[0]||{}).start;const ahead=ta==null||ba==null||ta>ba;   // later in the song: they go first
  if(!confirm(`Move ${moving.filter(x=>x.trim()).length} slide(s) to the ${ahead?"start":"end"} of ${t.name}?`))return;
+ esForget(b);esForget(t);
  const keep=one.slice(0,i).filter(x=>x.trim()).length,m=moving.filter(x=>x.trim()).length;
  Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":")&&+k.slice(b.name.length+1)>=keep)delete taps[k]});
  if(ahead){const tk=Object.keys(taps).filter(k=>k.startsWith(t.name+":")).map(k=>[+k.slice(t.name.length+1),taps[k]]);
@@ -2946,6 +2953,7 @@ function splitAt(b,i){const one=b.slides[DEF]||[];if(ver!==DEF){alert("Split on 
  const name=(prompt("Name for the new lyric section, starting at this slide:",after?after.name.toUpperCase():"")||"").trim();if(!name)return;
  if(block(name)){alert("There's already a lyric section called "+name+".");return}
  const keepTaps=one.slice(0,i).filter(t=>t.trim()).length;
+ esForget(b);
  Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":")&&+k.slice(b.name.length+1)>=keepTaps)delete taps[k]});
 const rest1=one.slice(i),cu=customNames().filter(k=>b.slides[k]),firstC={},restC={};
  cu.forEach(k=>{firstC[k]=slidesFor(b,0,i,k);restC[k]=slidesFor(b,i,one.length,k)});
@@ -2960,6 +2968,7 @@ function joinUp(b){if(ver!==DEF){alert("Join on Default: switch to Default and u
  if(!prev){alert("There's no lyric section above this one.");return}
  if(!confirm(`Join ${b.name}'s slides onto the end of ${prev.name}? ${b.name} goes away, and the song sections it played at are left without lyrics.`))return;
  Object.keys(taps).forEach(t=>{if(t.startsWith(b.name+":")||t.startsWith(prev.name+":"))delete taps[t]});
+ esForget(b);esForget(prev);
  customNames().filter(k=>prev.slides[k]||b.slides[k]).forEach(k=>{const ch=x=>(x.slides[DEF]||[]).filter(t=>t.trim());prev.slides[k]=[...(prev.slides[k]||ch(prev)),...(b.slides[k]||ch(b))]});
  prev.slides[DEF]=[...(prev.slides[DEF]||[]),...(b.slides[DEF]||[])];
  prev.lines=prev.slides[DEF].filter(t=>t.trim());
@@ -3011,7 +3020,7 @@ function keepSection(name,fn){const m=document.getElementById("main"),el=secCard
 // ---- Español: one Español slide beside each English chunk, on the same timing --------------
 // Kept in S.text.spanish = {source, slides: {"<lyric section>": [{en, es, state, by, at, split}]}} (spanish_lyrics.py).
 // Published versions come first (CCLI covers translating only when there's none); Translate fills empty slides only.
-let esView=false,esLoad=null,esJob=null,esMsg="",esWarn=false;
+let esTrans=false,esLoad=null,esJob=null,esMsg="",esWarn=false;
 const esNorm=t=>(t||"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
 function esSp(){return S.text.spanish=S.text.spanish&&typeof S.text.spanish==="object"?S.text.spanish:{slides:{}}}
 function esSections(order){const out=[];order.forEach(b=>{out.push({name:b.name,b,en:b.slides[DEF]||[]});
@@ -3022,6 +3031,22 @@ function esList(name,en){const sp=esSp(),old=sp.slides[name]||[];
  const used=new Set(),out=en.map(t=>{const k=old.findIndex((e,j)=>!used.has(j)&&esNorm(e.en)===esNorm(t));if(k<0)return {en:t,es:""};used.add(k);return Object.assign({},old[k],{en:t})});
  out.forEach((e,i)=>{if(!e.es&&old[i]&&!used.has(i)&&old[i].es&&!en.some(t=>esNorm(t)===esNorm(old[i].en))){out[i]=Object.assign({},old[i],{en:en[i]});used.add(i)}});
  if(out.some(e=>e.es))sp.slides[name]=out;else delete sp.slides[name];return out}
+// ---- the Español layout: a section's Spanish slides, made of whole chunks' Spanish or typed by hand ----
+// Until someone groups, rewords or retaps them they are made fresh from the translation (and the song's default layout) every time, and
+// aren't saved: only a section that was changed by hand keeps its Español slides.
+const esSeen={},esCache={};
+const esJoin=p=>p.length&&p.every(x=>x)?p.join("\n"):"";
+function esDerive(b,lines){const dl=defaultLayout(),def=b.slides[DEF]||[];if(dl===DEF||!(b.slides[dl]||[]).length)return lines.slice();
+ const st=chunkMatches(b,dl);return st.map((j,n)=>{if(j<0)return "";const nx=st.slice(n+1).find(x=>x>=0),end=nx==null?def.length:nx,idx=[];
+  for(let i=j;i<end;i++)if((def[i]||"").trim())idx.push(i);return esJoin(idx.map(i=>lines[i]))})}
+function esSync(b){const cur=esLinesAll(b),old=esSeen[b.name]||cur;esSeen[b.name]=cur;const sl=b.slides[ES];
+ if(!sl||(JSON.stringify(sl)===esCache[b.name]&&!ownHas(b,ES))){b.slides[ES]=esDerive(b,cur);esCache[b.name]=JSON.stringify(b.slides[ES]);return}   // not changed by hand: follows the words
+ if(old.length!==cur.length||old.every((x,i)=>x===cur[i]))return;
+ const idx=(b.slides[DEF]||[]).map((t,i)=>t.trim()?i:-1).filter(i=>i>=0),runs=runsOf(idx.map(i=>old[i]),sl,true);
+ if(!runs)return;const oi=slideIdx(b,ES);runs.forEach((r,n)=>{sl[oi[n]]=esJoin(r.map(j=>cur[idx[j]]))})}                  // whole chunks: they take the new words; reworded ones stay
+function esEnsure(){if(S.text)S.text.blocks.forEach(esSync)}
+function esForget(b){delete b.slides[ES];delete esCache[b.name];Object.keys(taps).forEach(k=>{if(k[0]==="@"&&k.includes('"'+ES+'"')&&k.includes(JSON.stringify(b.name)))delete taps[k]})}
+function esStrip(){if(S.text)S.text.blocks.forEach(b=>{if(b.slides[ES]&&JSON.stringify(b.slides[ES])===esCache[b.name]&&!ownHas(b,ES))delete b.slides[ES]})}
 function esCounts(order){const c={slides:0,filled:0,published:0,translated:0,checked:0,split:0};
  esSections(order).forEach(s=>{const L=esList(s.name,s.en);s.en.forEach((t,i)=>{if(!t.trim())return;c.slides++;const e=L[i]||{};if(e.es){c.filled++;c[e.state||"translated"]++;if(e.split)c.split++}})});return c}
 function esSet(name,en,i,v){const sp=esSp();let L=esList(name,en);if(!sp.slides[name]){L=en.map(t=>({en:t,es:""}));sp.slides[name]=L}
@@ -3052,7 +3077,8 @@ function esStatusBar(order){const c=esCounts(order),src=(esSp().source||"");
  kids.push($("span",{style:"flex:1"}),$("span",{class:"lbl",text:"Every build adds an Español +LYRICS track"}));
  const out=[$("div",{class:"esstatus"},...kids)];if(esMsg)out.push($("div",{class:"notice"},$("span",{text:esMsg}),$("span",{style:"flex:1"}),$("button",{onclick:()=>{esMsg="";draw()}},"OK")));return out}
 // Español import/export lives in the top Import and Export menus; each one shows the Español view so its result is seen
-function esShow(){if(!S.text||rec)return false;tab="lyrics";ver=DEF;esView=true;sel=null;return true}
+function esShow(){if(!S.text||rec)return false;tab="lyrics";ver=DEF;esTrans=true;sel=null;return true}
+function esTransOpen(){if(!esShow())return;draw()}
 function esLoadOpen(){if(!esShow())return;esLoad={mode:"paste",words:"",keep:true,meaning:!!S.spanish_engine};esWarn=false;esClip();draw()}
 function esTranslateOpen(){if(!esShow())return;esWarn=true;esLoad=null;draw()}
 function esReviewOpen(){if(!esShow())return;draw();esReview()}
@@ -3107,7 +3133,7 @@ async function esTranslate(){const order=esOrder(),want=[],known={};
  const poll=async()=>{let d;try{d=await esPost("api/spanish/progress",{})}catch(e){setTimeout(poll,2000);return}
   let n=0;esSections(esOrder()).forEach(s=>{const L=esList(s.name,s.en);s.en.forEach((t,i)=>{const es=d.spanish&&d.spanish[t];if(es&&t.trim()&&!(L[i]||{}).es){esSet(s.name,s.en,i,es);n++}})});
   esJob={msg:"Translating: "+(d.done||0)+" of "+(d.total||want.length)};
-  if(d.running){if(tab==="lyrics"&&esView&&!(document.activeElement&&document.activeElement.classList.contains("esin")))draw();setTimeout(poll,1000);return}
+  if(d.running){if(tab==="lyrics"&&esTrans&&!(document.activeElement&&document.activeElement.classList.contains("esin")))draw();setTimeout(poll,1000);return}
   esJob=null;esMsg=d.error?"Translation stopped: "+d.error:"Translated. It's a machine translation of song words: have someone who speaks Español check it (Send for review).";draw()};
  setTimeout(poll,800)}
 function esOrder(){const order=[];S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!order.includes(b))order.push(b)});S.text.blocks.forEach(b=>{if(!order.includes(b))order.push(b)});return order}
@@ -3124,12 +3150,12 @@ function esWarnCard(){return $("div",{class:"notice eswarn"},$("div",{},$("b",{t
 function esDraw(m,order){m.append(...esStatusBar(order));if(esWarn)m.append(esWarnCard());if(esLoad)m.append(esLoadCard());esSections(order).forEach(s=>{const x=esBox(s);if(x)m.append(x)})}
 // ---- made layouts: add, rename, chunks per slide, back to Default, delete (every lyric section carries each one) ----
 function addLayout(){if(rec)return;histPush();let n=1;while(customNames().includes("Layout "+n)||BASE_LAYOUTS.includes("Layout "+n))n++;
- const name="Layout "+n;S.text.blocks.forEach(b=>b.slides[name]=[...(b.slides[DEF]||[])]);ver=name;esView=false;sel=null;mark();draw()}
+ const name="Layout "+n;S.text.blocks.forEach(b=>b.slides[name]=[...(b.slides[DEF]||[])]);ver=name;esTrans=false;sel=null;mark();draw()}
 // a made layout, one section: it follows the chunks' timing, or keeps cues of its own (needed when its slides don't start at chunks)
 function layoutTiming(b){const v=ver,own=ownHas(b,v),al=layoutAligned(b,v),out=[],runs=chunkRuns(b,v);
  const wordBtn=!runs?$("button",{class:"sbtn",title:"Put this section's slides back to whole chunks of the Default (slides you reworded start over from the chunks)",onclick:()=>{
    if(!confirm("Put “"+b.name+"” in “"+v+"” back to the Default chunks, one chunk to a slide? Your rewording in this layout is replaced."))return;
-   histPush();(b.slides[v]||[]).forEach((_,i)=>delete taps[ownKey(v,b,i)]);b.slides[v]=[...chunkList(b)];storeTaps();mark();draw()}},"Back to chunks"):"";
+   histPush();(b.slides[v]||[]).forEach((_,i)=>delete taps[ownKey(v,b,i)]);b.slides[v]=[...chunkList(b,v)];storeTaps();mark();draw()}},"Back to chunks"):"";
  const clear=()=>{histPush();ownKeysOf(b).filter(k=>{try{return JSON.parse(k.slice(1))[0]===v}catch(e){return false}}).forEach(k=>delete taps[k]);storeTaps();mark();draw()};
  if(own){out.push($("span",{class:"lyown",title:"This section keeps its own cues in this layout. They don't follow the chunks."},"Own timing"),
    $("button",{class:"sbtn recbtn",title:"Tap this layout's slides for this section again",onclick:()=>{stopRecording();recordOwn(b)}},"● Record"),
@@ -3139,7 +3165,7 @@ function layoutTiming(b){const v=ver,own=ownHas(b,v),al=layoutAligned(b,v),out=[
  else out.push($("span",{class:"lywarn",title:"Some slides don't start where a chunk starts, so they can't follow the chunks' timing. Tap them here."},"Needs its own timing"),
    $("button",{class:"sbtn recbtn",onclick:()=>{stopRecording();recordOwn(b)}},"● Record"));
  if(wordBtn)out.push(wordBtn);return out}
-function layoutMenu(){const name=ver,es=esView,more=$("div",{class:"menu"}),made=!es&&isCustom(name),shown=es?"Español":layoutLabel(name),dl=defaultLayout();
+function layoutMenu(){const name=ver,es=ver===ES,more=$("div",{class:"menu"}),made=!es&&isCustom(name),shown=es?"Español":layoutLabel(name),dl=defaultLayout();
  more.append($("button",{class:"mixbtn more",title:"More for “"+shown+"”",onclick:e=>{e.stopPropagation();more.classList.toggle("open")}},"⋯"));
  const all=f=>{histPush();S.text.blocks.forEach(b=>{b.slides[name]=f(b)});mark();draw()},close=()=>more.classList.remove("open");
  const built=es?"Español is a language, not a layout":"Default is built in: builds use its name";
@@ -3150,9 +3176,11 @@ function layoutMenu(){const name=ver,es=esView,more=$("div",{class:"menu"}),made
   item("Rename “"+shown+"”…",made,()=>{const n=(prompt("Rename the layout",name)||"").trim().slice(0,30);if(!n||n===name)return;
     if(BASE_LAYOUTS.includes(n)||customNames().includes(n)||/^(default|español|espanol)$/i.test(n)){alert("There's already a layout called “"+n+"”.");return}
     histPush();S.text.blocks.forEach(b=>{if(b.slides[name]){b.slides[n]=b.slides[name];delete b.slides[name]}});if(dl===name)S.text.timing.default_layout=n;ver=n;mark();draw()}),
-  item("Chunks per slide…",made,()=>{const n=parseInt(prompt("How many chunks on each slide? Every section of “"+name+"” is regrouped, and its changes in this layout are replaced.","2"),10);if(!(n>=1&&n<=8))return;
-    all(b=>{const o=(b.slides[DEF]||[]).filter(t=>t.trim()),p=[];for(let i=0;i<o.length;i+=n)p.push(o.slice(i,i+n).join("\n"));return p})},{title:"Make every slide in this layout hold this many chunks of the Default"}),
+  item("Chunks per slide…",made||es,()=>{const n=parseInt(prompt("How many chunks on each slide? Every section of “"+name+"” is regrouped, and its changes in this layout are replaced.","2"),10);if(!(n>=1&&n<=8))return;
+    all(b=>{const o=chunkList(b,name),p=[];for(let i=0;i<o.length;i+=n)p.push(o.slice(i,i+n).join("\n"));return p})},{title:"Make every slide in this layout hold this many chunks of the Default"}),
   item("Match Default…",made,()=>{if(confirm("Start “"+name+"” over as a copy of Default? Your changes to this layout are replaced."))all(b=>[...(b.slides[DEF]||[])])},{title:"Start this layout over as a copy of Default"}),
+  item("Start Español over…",es,()=>{if(!confirm("Start the Español slides over, grouped like the song's default layout? Its changes and its own cues are replaced."))return;
+    histPush();S.text.blocks.forEach(esForget);storeTaps();mark();draw()},{title:"Make the Español slides again from the translation"}),
   item("Delete “"+shown+"”…",made,()=>{if(!confirm("Delete the layout “"+name+"”? The Default slides and their timing stay."))return;
     histPush();S.text.blocks.forEach(b=>delete b.slides[name]);if(dl===name)delete S.text.timing.default_layout;ver=DEF;mark();draw()},{danger:true})));
  return more}
@@ -3161,22 +3189,24 @@ function drawLyrics(m){if(!taps){loadTaps();histReset();openSecs.clear();recOpen
  const counts={};Object.values(S.text.mapping).forEach(v=>{if(v)counts[v]=(counts[v]||0)+1});
  const order=[];S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!order.includes(b))order.push(b)});
  S.text.blocks.forEach(b=>{if(!order.includes(b))order.push(b)});
- if(!esView&&ver!==DEF&&!customNames().includes(ver))ver=DEF;
- const layoutTitle=v=>v===DEF?"The smallest chunks of lyrics. These are the ones you tap; every other layout follows their timing.":v==="es"?"The Español slides, one for each Default slide, on the same timing.":"Your own grouping of the lyrics. Each slide shows when the first words on it were tapped.";
- const goLayout=(v,es)=>()=>{if(rec||(es?esView:v===ver&&!esView))return;keepSection(topSection(),()=>{ver=v;esView=!!es;sel=null;draw()})};
- const lchip=(v,label,cls,title,on,es)=>$("button",{class:"mixchip "+cls+(on?" cur":""),"aria-pressed":on?"true":"false",title,onclick:goLayout(v,es)},label);
+ if(!esTrans&&ver!==DEF&&ver!==ES&&!customNames().includes(ver))ver=DEF;
+ esEnsure();
+ const layoutTitle=v=>v===DEF?"The smallest chunks of lyrics. These are the ones you tap; every other layout follows their timing.":v===ES?"The Spanish slides. They start as the Spanish for each chunk, grouped like the song's default layout, and follow the Default timing until you group, reword or retap them.":"Your own grouping of the lyrics. Each slide shows when the first words on it were tapped.";
+ const goLayout=v=>()=>{if(rec||(v===ver&&!esTrans))return;keepSection(topSection(),()=>{ver=v;esTrans=false;sel=null;draw()})};
+ const lchip=(v,label,cls,title,on)=>$("button",{class:"mixchip "+cls+(on?" cur":""),"aria-pressed":on?"true":"false",title,onclick:goLayout(v)},label);
  const dl=defaultLayout(),dstar=v=>v===dl?"★ ":"";
- const hintTxt=esView?"Español uses the Default timing, so there's nothing new to tap.":isCustom(ver)?"A layout is built from the Default chunks and follows their timing. A section whose slides don't start where a chunk starts needs its own timing: use Record on that section.":(S.text.source?"From "+S.text.source+(S.text.edited?" · edited":""):"");
+ const esMiss=ver===ES&&!esTrans?S.text.blocks.reduce((n,b)=>n+esLinesAll(b).filter((x,i)=>!x&&(b.slides[DEF]||[])[i]&&(b.slides[DEF][i]||"").trim()).length,0):0;
+ const hintTxt=esTrans?"The Español translation, one line for each Default slide. Pick a layout above to go back to the slides.":ver===ES?"Español has slides of its own, built like a layout from the Spanish for each chunk. It follows the Default timing until you retap it."+(esMiss?" "+esMiss+" chunk"+(esMiss>1?"s have":" has")+" no Español yet: Import lyrics ▾ › Español translation… (or type its slide below).":""):isCustom(ver)?"A layout is built from the Default chunks and follows their timing. A section whose slides don't start where a chunk starts needs its own timing: use Record on that section.":(S.text.source?"From "+S.text.source+(S.text.edited?" · edited":""):"");
  const vbar=$("div",{class:"cardhead mixhead layoutbar"},$("h3",{text:"Layouts"}),
   $("button",{class:"mixchip newmix",title:"Make another way of grouping the lyrics into slides. It starts as a copy of Default and follows its timing.",...(rec?{disabled:""}:{}),onclick:addLayout},"+ New layout"),
   $("span",{class:"mixsep"}),
-  lchip(DEF,dstar(DEF)+"Default",dl===DEF?"def":"",layoutTitle(DEF)+(dl===DEF?" This is the song's default layout.":""),ver===DEF&&!esView),
-  lchip(DEF,"Español","",layoutTitle("es"),esView,true),
-  ...customNames().map(v=>lchip(v,dstar(v)+v,dl===v?"def":"",layoutTitle(v)+(dl===v?" This is the song's default layout.":""),v===ver&&!esView)),
+  lchip(DEF,dstar(DEF)+"Default",dl===DEF?"def":"",layoutTitle(DEF)+(dl===DEF?" This is the song's default layout.":""),ver===DEF&&!esTrans),
+  lchip(ES,"Español","",layoutTitle(ES),ver===ES&&!esTrans),
+  ...customNames().map(v=>lchip(v,dstar(v)+v,dl===v?"def":"",layoutTitle(v)+(dl===v?" This is the song's default layout.":""),v===ver&&!esTrans)),
   $("span",{style:"flex:1"}),
   layoutMenu());
  const vhint=hintTxt?$("div",{class:"verhint",text:hintTxt}):"";
- const secbar=esView?"":$("div",{class:"secbar"},$("button",{onclick:()=>{const n=(prompt("Name for the new section (e.g. TAG)")||"").trim();if(!n||block(n))return;
+ const secbar=esTrans?"":$("div",{class:"secbar"},ver===ES?"":$("button",{onclick:()=>{const n=(prompt("Name for the new section (e.g. TAG)")||"").trim();if(!n||block(n))return;
    S.text.blocks.push({name:n,lines:[],slides:{[DEF]:[""]}});openSecs.add(n);mark();draw();focusTile(n,0,0)}},"+ New section"),
   $("button",{id:"openall",title:"Open or close every lyric section",onclick:e=>setAllOpen(!e.currentTarget.dataset.on)},"Open all"));
  const panel=$("div",{class:"card lyrpanel"+(rec?" recsticky":"")});       // like the Stem mix card: layouts on top, then the recording bar, the tips and the section bar
@@ -3189,7 +3219,7 @@ function drawLyrics(m){if(!taps){loadTaps();histReset();openSecs.clear();recOpen
  if(!coreList().length)m.append($("div",{class:"notice",text:noCoreReason()}));
  if(refLooksOff()&&chosen.some(f=>f.startsWith("ref:")))m.append($("div",{class:"notice warn"},$("span",{text:refOffText()+" Taps made against it can land in the wrong place."}),
   $("button",{class:"primary",onclick:()=>{stop();tab="tracks";draw();if(canFind())findSections()}},canFind()?"Find its sections →":"Check it on the Tracks tab →")));
- if(esView)esDraw(m,order);else{m.append(secbar);order.forEach(b=>m.append(groupBox(b,counts[b.name]||0)))}
+ if(esTrans)esDraw(m,order);else{m.append(secbar);order.forEach(b=>m.append(groupBox(b,counts[b.name]||0)))}
  updOpenAll();refreshTaps();tick()}
 document.addEventListener("keydown",e=>{if(tab!=="lyrics"||!S||!S.text||e.metaKey||e.ctrlKey||e.altKey)return;
  const t=e.target.tagName;if(/^(TEXTAREA|INPUT|SELECT)$/.test(t)&&!rec)return;     // typing in the slides
@@ -5363,7 +5393,7 @@ function tellApp(){try{if(window.parent!==window)parent.postMessage({tb:"songCha
 async function saveSettings(){const r=await fetch("api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...S.settings,file_tracks:S.file_tracks||[]})});
  if(r.ok){settingsDirty=false;const st=document.getElementById("status");if(st)st.textContent="Saved";tellApp()}}
 
-async function save(){if(!S.text)return;const r=await fetch("api/song",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});
+async function save(){if(!S.text)return;esStrip();const r=await fetch("api/song",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(S.text)});
  const st=document.getElementById("status");if(r.ok){dirty=false;S.text.edited=true;tellApp();const j=await r.json().catch(()=>({}));st.textContent="Saved"+(j.note?" · "+j.note:"")}else st.textContent="Save failed: "+(await r.text())}
 document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){e.preventDefault();if(S)saveAll()}
  // ⌘Z / ⇧⌘Z on the lyrics page (inside a slide's text box, the browser's own text undo)
@@ -5377,7 +5407,7 @@ window.bwDirty=()=>!!(dirty||settingsDirty||arrDirty);window.bwTab=()=>tab;
 const QS=new URLSearchParams(location.search);
 if(QS.get("embed"))document.documentElement.classList.add("embed");
 if(tabId(QS.get("tab")))tab=tabId(QS.get("tab"));
-if(QS.get("es")){ver=DEF;esView=true}     // the Service editor's Lyrics panel: open on Español
+if(QS.get("es")){ver=DEF;esTrans=true}     // the Service editor's Lyrics panel: open on Español
 // ---- several people: this window's editing lock, and saves that would replace someone else's ----
 // Every request carries this window's session. The server says who holds the song (423 when it's
 // someone else) and refuses a save when the file changed since this window loaded it (409).
