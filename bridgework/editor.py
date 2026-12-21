@@ -1723,6 +1723,7 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .notice{display:flex;align-items:center;gap:12px;background:#2b2416;border:1px solid #5c4518;color:#f5d59e;border-radius:10px;padding:10px 14px;margin:0 0 14px;font-size:13px}
 .section{scroll-margin-top:215px}.section.playing{border-color:#5c4a2a}.shead .nowat{display:none;color:var(--accent);font-size:12px;font-weight:600}
 .section.playing .shead .nowat{display:inline}.tile.now{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.35)}.rows .r.now{background:#3a2f1c}.rows .r.now .t{color:var(--accent)}
+.lyrpanel.recsticky{position:sticky;top:37px;z-index:3}.embed .lyrpanel.recsticky{top:43px}.lyrbody{padding:12px 14px 8px}.lyrbody .verhint{margin:8px 0 0}.lyrbody .recplan{margin:4px 0 6px}.lyrbody .songbar{margin:8px 0 6px}.lyrbody .howto{margin:0}.lyrpanel{margin-bottom:12px}
 .band{position:sticky;top:37px;z-index:3;background:var(--bg);padding:8px 0 2px}.band .songbar{margin:8px 0 0}
 .rows .r .t.moved::after{content:"•";color:#7aa7e0;margin-left:2px}.slidebar .smk.moved span{outline:1px dashed #7aa7e0}
 .slidebar .after{position:absolute;top:0;bottom:0;right:0;background:repeating-linear-gradient(135deg,rgba(0,0,0,.35) 0 6px,rgba(0,0,0,.15) 6px 12px);border-left:2px solid var(--dim);pointer-events:none}
@@ -1766,7 +1767,7 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .rows .r.chunkrow .cjoin{flex:none;border:0;background:none;color:var(--dim);font-size:11px;padding:6px 2px 0;opacity:.35;white-space:nowrap}.rows .r.chunkrow:hover .cjoin,.rows .r.chunkrow .cjoin:focus{opacity:1}
 .chunkhint{font-size:11px;color:var(--dim);padding:2px 10px 6px}
 .rows .r.sel{background:#262c35}.rows .r.sel .t{color:#7aa7e0}.tile.cur{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.35)}
-.arrgrid{display:grid;grid-template-columns:270px minmax(0,1fr);gap:18px;align-items:start}.arrside .cardhead{padding:10px 12px}
+.arrside{margin-bottom:12px}.arrnote{margin:0;padding:8px 14px}.arrside .pcbody{padding:8px 14px 12px;border-top:1px solid var(--line)}
 .arrlist{padding:6px;display:flex;flex-direction:column;gap:2px}.arritem{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;cursor:pointer}
 .arritem:hover{background:var(--panel2)}.arritem.on{background:#30353b;font-weight:600}.arritem small{color:var(--dim);font-weight:400}.arritem.pc{cursor:default}
 .arrside h4{margin:12px 16px 2px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}button.addarr{border-style:dashed;margin-top:6px}button.mini{padding:3px 9px;font-size:12px}
@@ -2845,7 +2846,7 @@ function moveSlideHeads(beats){syncRecOpen();const at=playingAt(beats);
  if(sec){sec.classList.add("playing");const lbl=sec.querySelector(".nowat");if(lbl)lbl.textContent=`▶ bar ${Math.round(now.s.bar*100)/100}`+(v?" · "+v:"");
   }}
 // keep everything that shows taps or playback in step, without redrawing the editor
-function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;{const rp=document.getElementById("recplan");if(rp&&rp.textContent!==planText())rp.textContent=planText()}const E=tapEntries();const idx={};E.forEach((e,i)=>idx[e.key]=i);
+function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;{const lp=document.querySelector(".lyrpanel");if(lp)lp.classList.toggle("recsticky",!!rec)}{const rp=document.getElementById("recplan");if(rp&&rp.textContent!==planText())rp.textContent=planText()}const E=tapEntries();const idx={};E.forEach((e,i)=>idx[e.key]=i);
  document.querySelectorAll(".rows .r[data-b]").forEach(r=>{const b=block(r.dataset.b);if(!b)return;const i=+r.dataset.i;
   const t=blockTimes(b,ver)[i];const k=ver===DEF?keyFor(b,i):null;const n=k!=null&&idx[k]!=null?idx[k]:-1;
   const badge=r.querySelector(".t");badge.textContent=t!=null?fmt(t):"—";badge.classList.toggle("set",t!=null);
@@ -3169,7 +3170,7 @@ function drawLyrics(m){if(!taps){loadTaps();histReset();openSecs.clear();recOpen
  const lchip=(v,label,cls,title,on,es)=>$("button",{class:"mixchip "+cls+(on?" cur":""),"aria-pressed":on?"true":"false",title,onclick:goLayout(v,es)},label);
  const dl=defaultLayout(),dstar=v=>v===dl?"★ ":"";
  const hintTxt=esView?"Español uses the Default timing, so there's nothing new to tap.":isCustom(ver)?"A layout is built from the Default chunks and follows their timing. A section whose slides don't start where a chunk starts needs its own timing: use Record on that section.":(S.text.source?"From "+S.text.source+(S.text.edited?" · edited":""):"");
- const vbar=$("div",{class:"verbar layoutbar"},$("span",{class:"lbl caps",text:"Layouts"}),
+ const vbar=$("div",{class:"cardhead mixhead layoutbar"},$("h3",{text:"Layouts"}),
   $("button",{class:"mixchip newmix",title:"Make another way of grouping the lyrics into slides. It starts as a copy of Default and follows its timing.",...(rec?{disabled:""}:{}),onclick:addLayout},"+ New layout"),
   $("span",{class:"mixsep"}),
   lchip(DEF,dstar(DEF)+"Default",dl===DEF?"def":"",layoutTitle(DEF)+(dl===DEF?" This is the song's default layout.":""),ver===DEF&&!esView),
@@ -3181,11 +3182,13 @@ function drawLyrics(m){if(!taps){loadTaps();histReset();openSecs.clear();recOpen
  const secbar=esView?"":$("div",{class:"secbar"},$("button",{onclick:()=>{const n=(prompt("Name for the new section (e.g. TAG)")||"").trim();if(!n||block(n))return;
    S.text.blocks.push({name:n,lines:[],slides:{[DEF]:[""]}});openSecs.add(n);mark();draw();focusTile(n,0,0)}},"+ New section"),
   $("button",{id:"openall",title:"Open or close every lyric section",onclick:e=>setAllOpen(!e.currentTarget.dataset.on)},"Open all"));
- m.append(vbar,vhint,$("div",{class:"band"},...tapBar(),songBar()));
+ const panel=$("div",{class:"card lyrpanel"+(rec?" recsticky":"")});       // like the Stem mix card: layouts on top, then the recording bar, the tips and the section bar
+ panel.append(vbar);
  const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> records from the playhead (click the song bar to move it) after the pre-roll, with a count-in, then carries on into the next sections that need taps; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a slide, its time or its marker (<kbd>⌘</kbd>-click or <kbd>Shift</kbd>-click for more), then <kbd>←</kbd> <kbd>→</kbd> moves them a beat (in another layout that slide gets a time of its own). Double-click a slide to edit its text. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
  const howto=$("details",{class:"howto"},$("summary",{text:"How recording works"}),hint);
  howto.open=howtoOpen;howto.ontoggle=()=>{howtoOpen=howto.open};
- m.append($("div",{class:"recplan",id:"recplan",text:planText()}),howto);
+ panel.append($("div",{class:"lyrbody"},...tapBar(),vhint,$("div",{class:"recplan",id:"recplan",text:planText()}),songBar(),howto));
+ m.append(panel);
  if(!coreList().length)m.append($("div",{class:"notice",text:noCoreReason()}));
  if(refLooksOff()&&chosen.some(f=>f.startsWith("ref:")))m.append($("div",{class:"notice warn"},$("span",{text:refOffText()+" Taps made against it can land in the wrong place."}),
   $("button",{class:"primary",onclick:()=>{stop();tab="tracks";draw();if(canFind())findSections()}},canFind()?"Find its sections →":"Check it on the Tracks tab →")));
@@ -4944,17 +4947,26 @@ function apPaint(){const L=arrBlocks();const P=apTime();const pb=document.getEle
   const b=L.blocks[k],el=els[k];if(el&&b){const f=Math.max(0,Math.min(1,(P-b.start)/Math.max(1e-6,b.end-b.start)));const sr=strip.getBoundingClientRect(),er=el.getBoundingClientRect();
    p2.style.left=(er.left-sr.left+strip.scrollLeft+f*er.width)+"px";p2.style.top=(er.top-sr.top+strip.scrollTop-3)+"px";p2.style.height=(er.height+6)+"px"}}}
 function drawArrange(m){arrInit();arrRelayout();
- const side=$("div",{class:"card arrside"},$("div",{class:"cardhead"},$("h3",{text:"Arrangements"})));
- const list=$("div",{class:"arrlist"});
- allArrs().forEach((a,i)=>list.append($("div",{class:"arritem"+(i===arrSel?" on":""),onclick:()=>{if(i===arrSel)return;arrSel=i;setSel([]);arrBuild=null;draw()}},
-  $("span",{text:(isRO(a)&&!(a.default&&S.made)?"🔒 ":"")+arrLabel(a),title:a.default?a.name:""}),$("small",{text:a.default?(S.made?"the whole song: set its sections here":"the whole song, as downloaded"):a.set?"plays its Ableton set as cut":a.sequence.length+" sections"}))));
- list.append($("button",{class:"addarr",onclick:()=>addArr({name:uniqueName("New arrangement"),sequence:[],locked:false})},"+ New custom arrangement"));
- if(!S.made)list.append($("button",{class:"addarr",title:"An Ableton set made by hand that plays this song its own way: it's copied into the song and plays as it was cut",onclick:addAbleton},"+ Add Ableton set…"));
- if(S.set_names)list.append($("button",{class:"addarr",title:"The names of the arrangements that come from the Ableton sets",onclick:namesAsk},"Name the Ableton set arrangements…"));
- side.append(list,$("h4",{text:"Planning Center"}));
- const pcl=$("div",{class:"arrlist"});
- if(pcSeqs===null)pcl.append($("button",{onclick:loadPcSeqs,title:"Read this song's arrangements from Planning Center (read only)"},"Import from Planning Center…"));
- else{if(pcSeqMsg)pcl.append($("small",{class:"lbl",text:pcSeqMsg}));
+ // the header, like the Stem mix and Layouts ones: + New arrangement, then a chip for each arrangement, and ⋯ for the rest
+ const arrShort=x=>x.default?arrLabel(x).replace(/^.*\[(.*)\]$/,"$1"):x.name;
+ const side=$("div",{class:"card arrside"});
+ const amore=$("div",{class:"menu"});
+ amore.append($("button",{class:"mixbtn more",title:"Add an Ableton set, Planning Center, names",onclick:e=>{e.stopPropagation();amore.classList.toggle("open")}},"⋯"));
+ const aitem=(label,tip,f)=>$("button",{title:tip,onclick:()=>{amore.classList.remove("open");f()}},label);
+ amore.append($("div",{class:"items"},
+  ...(S.made?[]:[aitem("Add Ableton set…","An Ableton set made by hand that plays this song its own way: it's copied into the song and plays as it was cut",addAbleton)]),
+  ...(S.set_names?[aitem("Name the Ableton set arrangements…","The names of the arrangements that come from the Ableton sets",namesAsk)]:[]),
+  aitem("Import from Planning Center…","Read this song's arrangements from Planning Center (read only)",()=>{if(pcSeqs===null)loadPcSeqs();else{pcSeqs=null;pcSeqMsg="";draw()}})));
+ side.append($("div",{class:"cardhead mixhead"},$("h3",{text:"Arrangements"}),
+  $("div",{class:"mixchips"},
+   $("button",{class:"mixchip newmix",title:"Make a new arrangement: its own order of the song's sections",onclick:()=>addArr({name:uniqueName("New arrangement"),sequence:[],locked:false})},"+ New arrangement"),
+   $("span",{class:"mixsep"}),
+   ...allArrs().map((a,i)=>$("button",{class:"mixchip"+(i===arrSel?" cur":""),"aria-pressed":i===arrSel?"true":"false",
+     title:arrLabel(a)+" · "+(a.default?(S.made?"the whole song: set its sections here":"the whole song, as downloaded"):a.set?"plays its Ableton set as cut":a.sequence.length+" sections"),
+     onclick:()=>{if(i===arrSel)return;arrSel=i;setSel([]);arrBuild=null;draw()}},(isRO(a)&&!(a.default&&S.made)?"🔒 ":"")+arrShort(a)))),amore));
+ side.append($("p",{class:"lbl arrnote",text:S.made?"The ProPresenter file has exactly these arrangements. The first one is the whole song, made from the sections you set; duplicate it to start from it.":"The ProPresenter file has exactly these arrangements. The first one is the song as it came from MultiTracks and can't be changed; duplicate it to start from it."}));
+ if(pcSeqs!==null){const pcl=$("div",{class:"arrlist pcbody"},$("span",{class:"lbl caps",text:"Planning Center"}));
+  if(pcSeqMsg)pcl.append($("small",{class:"lbl",text:pcSeqMsg}));
   pcSeqs.forEach(p=>pcl.append($("div",{class:"arritem pc",title:p.sequence.join(" · ")},$("span",{text:S.title+" ["+p.name+"]"}),
    $("button",{class:"mini",title:"Add this arrangement here (Planning Center isn't changed)",onclick:()=>{
     const have=arrs.findIndex(a=>a.name.toLowerCase()===p.name.toLowerCase());
@@ -4962,11 +4974,10 @@ function drawArrange(m){arrInit();arrRelayout();
      if(!confirm("Replace your “"+arrs[have].name+"” with Planning Center's sequence?"))return;
      arrs[have].sequence=[...p.sequence];arrSel=have+1;setSel([]);arrBuild=null;markArr()}
     else addArr({name:uniqueName(p.name),sequence:[...p.sequence],locked:false})}},"Import"))));
-  pcl.append($("button",{class:"mini",style:"align-self:flex-start;margin-top:4px",onclick:()=>{pcSeqs=null;pcSeqMsg="";draw()}},"Close"))}
- side.append(pcl,$("p",{class:"lbl",style:"margin:8px 12px 12px",text:S.made?"The ProPresenter file has exactly these arrangements. The first one is the whole song, made from the sections you set; duplicate it to start from it.":"The ProPresenter file has exactly these arrangements. The first one is the song as it came from MultiTracks and can't be changed; duplicate it to start from it."}));
+  pcl.append($("button",{class:"mini",style:"align-self:flex-start;margin-top:4px",onclick:()=>{pcSeqs=null;pcSeqMsg="";draw()}},"Close"));side.append(pcl)}
  const main=$("div",{class:"arrmain"});
  const a=curArr();
- if(!a){m.append($("div",{class:"arrgrid"},side,main));return}
+ if(!a){m.append(side,main);return}
  const ro=isRO(a);
  const L=arrBlocks();const N=S.numerator||4;
  const body=L?L.blocks.filter(b=>!b.count_in):[];const ci=L?L.blocks.find(b=>b.count_in):null;
@@ -5084,7 +5095,7 @@ function drawArrange(m){arrInit();arrRelayout();
  if(L&&L.error)arrSlot.append($("div",{class:"warnbox",text:L.error}));
  else if(arrLayout&&arrLayout.error&&!L)arrSlot.append($("div",{class:"warnbox",text:arrLayout.error}));
  else if(body.length&&!made&&!(L&&L.set))arrSlot.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut; ♪ marks audio taken from another section). Where it cuts, the Guide switches a bar early and lyric slides show a beat or two early, so everyone is ready."}));
- m.append($("div",{class:"arrgrid"},side,main));arrFit();apPaint()}
+ m.append(side,main);arrFit();apPaint()}
 // the strip keeps one scale for every part; when they don't all fit across the window they carry on in another row
 function arrFit(){const strip=document.querySelector(".astrip");if(!strip||!strip._pairs)return;const rows=strip.querySelector(".arows");rows.replaceChildren();
  const P=strip._pairs;if(!P.length)return;const W=rows.clientWidth||600,GAP=3,MIN=15,T=P.reduce((x,p)=>x+p.w,0);
