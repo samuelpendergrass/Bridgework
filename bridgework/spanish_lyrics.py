@@ -213,15 +213,16 @@ def texts_for_steps(song, text, step_list, version: str) -> List[str]:
             i = own[i] if own is not None and i < len(own) else i
             return es[i].strip() if i < len(es) else ""
 
-        shown = [i for i, t in enumerate(b.slides.get(version) or []) if t.strip()]
+        ver = lt.layout_of(b, lt.resolve_layout(text, version))
+        shown = [i for i, t in enumerate(b.slides.get(ver) or []) if t.strip()]
         if st.slide >= len(shown):
             out.append("")
             continue
         i = shown[st.slide]
-        if version == "1 Line":
+        if ver == "1 Line":
             out.append(one(i))
         else:
-            groups = two_line_groups(plain.get(b.name, b))
+            groups = two_line_groups(plain.get(b.name, b)) if ver == "2 Line" else lt.layout_groups(plain.get(b.name, b), ver)
             parts = [one(j) for j in (groups[i] if i < len(groups) else [])]
             out.append("\n".join(p for p in parts if p) if parts and all(parts) else "")
     return out
@@ -252,7 +253,7 @@ def song_clips(song, text, placements, version: str, end: float) -> List[str]:
     if not st:
         return []
     return clips([s.time for s in st], texts_for_steps(song, text, st, version), end,
-                 rules=lt.rules_for(song), multiline=version == "2 Line")
+                 rules=lt.rules_for(song), multiline=lt.resolve_layout(text, version) != "1 Line")
 
 
 # ------------------------------------------------------------------------ a published Spanish version

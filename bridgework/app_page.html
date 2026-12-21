@@ -2359,7 +2359,11 @@ const openingEdit=(s,fn)=>{s.production=s.production||{};const q=Object.assign({
 // ---- service edits (saved in the service's folder as service.json) ------------------
 let saveT=null;
 // lyrics: 1 or 2 lines on screen for this service (Settings > Lyrics unless the service picks), and each song's Spanish
-function svLyrics(){const v=SV.P&&SV.P.state&&SV.P.state.lyrics;return v==="1 Line"||v==="2 Line"?v:(SET&&SET.lyrics)||"1 Line"}
+function svLyrics(){const v=SV.P&&SV.P.state&&SV.P.state.lyrics;return typeof v==="string"&&v?v:(SET&&SET.lyrics)||"1 Line"}
+// the layouts a service can ask for: the built-in two, each song's own default, and any layout made in a song's Song editor.
+// A song without the one picked uses its own default layout.
+const svLayouts=()=>{const out=[];((SV.P&&SV.P.items)||[]).forEach(r=>(r.layouts||[]).forEach(n=>{if(!out.includes(n))out.push(n)}));return out}
+const layoutPickLabel=v=>v==="default"?"Each song's default":v
 function spanishOf(r){if(!r.folder)return {cls:"faint",text:"Not in the library"};
  if(!r.lyrics)return {cls:"amber",text:"No lyrics yet"};if(!r.timed)return {cls:"amber",text:"Lyrics not tapped yet"};
  const c=(r.checks||[]).find(x=>x.what==="spanish"||x.what==="spanish check");return c?{cls:"amber",text:c.note}:{cls:"green",text:"Español ready"}}
@@ -2999,9 +3003,9 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
  if(sel==="lyr"){const def=(SET&&SET.lyrics)||"1 Line",own=svState().lyrics,songs=P.items.filter(r=>r.song);
   const set=v=>svEdit(s=>{if(v===def)delete s.lyrics;else s.lyrics=v});
   c.append(head("Lyrics",svLyrics()));
-  c.append(field("Lines on screen",chips("Lines on screen",...["1 Line","2 Line"].map(v=>chip(svLyrics()===v,v+(v===def?" (default)":""),()=>set(v),
-   {title:v===def?"What Settings > Lyrics uses for every service":"Only this service"})))),
-   h("div",{class:"note",text:"The English lyrics track and the Español track both follow this. "+(own&&own!==def?"This service changes it from Settings > Lyrics.":"The default is set in Settings > Lyrics.")}));
+  c.append(field("Lines on screen",chips("Lines on screen",...["1 Line","2 Line","default",...svLayouts()].map(v=>chip(svLyrics()===v,layoutPickLabel(v)+(v===def?" (default)":""),()=>set(v),
+   {title:v===def?"What Settings > Lyrics uses for every service":v==="default"?"Each song uses the layout it has set as its default in the Song editor":"Only this service"})))),
+   h("div",{class:"note",text:"The English lyrics track and the Español track both follow this. A song that doesn't have the layout uses its own default layout. Make layouts in the Song editor's Lyrics tab. "+(own&&own!==def?"This service changes it from Settings > Lyrics.":"The default is set in Settings > Lyrics.")}));
   const list=h("div",{class:"esvc"});
   songs.forEach(r=>{const x=spanishOf(r);list.append(h("div",{class:"esvcrow"},h("span",{class:"t",text:r.title}),h("span",{class:x.cls,text:(x.cls==="green"?"✓ ":"")+x.text}),
    r.folder&&song(r.folder)?h("button",{class:"linkb",title:"Open its Español lyrics in the Song editor",onclick:()=>openEditor(r.folder,r.timed?"espanol":"lyrics")},r.timed?"Open Español":"Open lyrics"):h("span")))});
@@ -3643,7 +3647,7 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
  }
  if(setTab==="about"||setTab==="updates")m.append(...aboutSection(sec,m,setTab));
  if(setTab==="services"){const gap=h("select",{class:"in",id:"dgap"},...[-2,-1,0,1,2,4].map(v=>h("option",{value:v,selected:v===SET.gap,text:v+(Math.abs(v)===1?" bar":" bars")})));
-  const lyr=h("select",{class:"in",id:"dlyr"},...["1 Line","2 Line"].map(v=>h("option",{value:v,selected:v===SET.lyrics,text:v})));
+  const lyr=h("select",{class:"in",id:"dlyr"},...["1 Line","2 Line","default"].map(v=>h("option",{value:v,selected:v===SET.lyrics,text:layoutPickLabel(v)})));
   const BD=Object.assign({},BDEF,SET.bumper);
   const blim=h("input",{class:"in mono",id:"dblim",style:"width:90px",value:mmss(BD.limit),placeholder:"m:ss"}),
    bmar=h("input",{class:"in",id:"dbmar",type:"number",min:0,max:600,step:5,style:"width:90px",value:BD.margin}),

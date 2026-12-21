@@ -2345,3 +2345,33 @@ def test_stems_counted_in_folders_and_live_projects(tmp_path):
     (lp / "Song Project").mkdir(parents=True)
     files = [lp / "Song Project" / "Song.als", lp / "Song Project" / "Samples" / "Keys.wav"]
     assert app.local_files(lp, files)["stems"] == 1
+
+
+def test_build_presentation_with_a_layout_made_in_the_editor(tmp_path: Path):
+    """A made layout gets its own groups ("<layout> Verse 1") and arrangement ("<name> <layout>")."""
+    from bridgework import pro_build, lyric_text as lt
+
+    def U(n):
+        return f"00000000-0000-4000-8000-{n:012d}"
+
+    def rtf_(text):
+        return ("{\\rtf1\\ansi\\ansicpg1252\n{\\fonttbl\\f0\\fnil Font;}\n{\\colortbl;\\red255\\green255\\blue255;}\n"
+                "\\pard\\qc\\partightenfactor0\n\n\\f0\\fs110 \\cf2 \n" + text + "}")
+
+    def style(text):
+        return msg((3, "Style"), (2, uuid(U(99))), (9, b"\x18\x01"),
+                   (12, msg((1, msg((1, uuid(U(10))), (2, "Verse"))), (2, uuid(U(1))))),
+                   (12, msg((1, msg((1, uuid(U(11))), (2, "Blank"))), (2, uuid(U(2))))),
+                   (13, msg((1, uuid(U(1))), (5, msg((1, msg((3, rtf_(text)))))))),
+                   (13, msg((1, uuid(U(2))), (5, msg((1, msg((3, rtf_("")))))))))
+
+    text = lt.LyricText("t", [lt.Block("VERSE 1", ["a", "b", "c"], {"1 Line": ["a", "b", "c"], "2 Line": ["a\nb", "c"],
+                                                                     "Mine": ["a\nb\nc"]})], {})
+    arr = pro_build.Arrangement("Main Mine", [None, "VERSE 1", None])
+    data = pro_build.build("Song", text, [arr], style("one line"), style("line one\\\nline two"), "Main Mine")
+    path = tmp_path / "m.pro"
+    path.write_bytes(data)
+    p = read_presentation(path)
+    assert [a.name for a in p.arrangements] == ["Main Mine"]
+    assert [s.text for s in p.slides("Main Mine")] == ["", "a\nb\nc", ""]
+    assert "Mine Verse 1" in [g.name for g in p.groups] and "1L Verse 1" in [g.name for g in p.groups]

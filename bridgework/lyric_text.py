@@ -457,6 +457,46 @@ def default_layout(text: "LyricText") -> str:
     return d if d and d in layout_names(text) else "1 Line"
 
 
+LAYOUT_CHOICES_DEFAULT = "default"          # a service's pick: each song's own default layout
+
+
+def valid_layout_choice(v) -> bool:
+    """A layout a service (or Settings) may ask for: any name; it's matched per song when it builds."""
+    return isinstance(v, str) and 0 < len(v.strip()) <= 40 and v == v.strip() and v.isprintable()
+
+
+def resolve_layout(text: Optional["LyricText"], version: str) -> str:
+    """The layout a song really uses for what a service picked: that layout if the song has it, else the
+    song's own default layout ("default" asks for it outright), else Default (1 Line)."""
+    if text is None:
+        return version if version in VERSIONS else "1 Line"
+    if version != LAYOUT_CHOICES_DEFAULT and version in layout_names(text):
+        return version
+    return default_layout(text)
+
+
+def layout_groups(block: Block, version: str) -> List[List[int]]:
+    """For each slide of a made layout, the chunks (1 Line slides, by index) it is made of: from the chunk
+    its first line starts at to the one before the next slide's."""
+    ones = [normalize(next((l for l in t.splitlines() if l.strip()), "")) for t in block.slides.get("1 Line", [])]
+    texts = block.slides.get(version, [])
+    starts, k = [], 0
+    for t in texts:
+        f = normalize(next((l for l in t.splitlines() if l.strip()), ""))
+        j = next((i for i in range(k, len(ones)) if ones[i] and ones[i] == f), None) if f else None
+        starts.append(j)
+        if j is not None:
+            k = j + 1
+    out = []
+    for n, j in enumerate(starts):
+        if j is None:
+            out.append([])
+            continue
+        nxt = next((x for x in starts[n + 1:] if x is not None), len(ones))
+        out.append([i for i in range(j, nxt) if ones[i]])
+    return out
+
+
 def layout_of(block: Block, version: str) -> str:
     """The layout a section shows in `version`: its own, or its 1 Line chunks where it has none (an alternate, or a
     section added after the layout was made)."""
@@ -519,6 +559,7 @@ def needs_blank(song: si.Song, p) -> bool:
 def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[List[Step]]:
     """Every slide change of an arrangement, in order, from the tapped timing.
     None if a section with lyrics hasn't been tapped (or its slides changed)."""
+    version = resolve_layout(text, version)
     text = with_rules(text, rules_for(song))
     secs = si.source_sections(song)
     starts = {round(a, 6): i for i, (_, a, _) in enumerate(secs)}
@@ -626,6 +667,7 @@ def arrangement_sections(step_list: List[Step], text: Optional["LyricText"] = No
     lyrics given, a run that isn't the whole section (a half-length refrain, slides past a
     section's end left out) becomes (block, (slide numbers)): a group with just those slides,
     because ProPresenter numbers the cues across every slide of every group in the arrangement."""
+    version = resolve_layout(text, version)
     seq: list = []
     runs: List[List[Step]] = []
     for s in step_list:

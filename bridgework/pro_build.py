@@ -287,7 +287,9 @@ def arrangement_label(name: str, version: str = "") -> str:
         for end in (" " + long, " " + short):
             if name.endswith(end):
                 return name[: -len(end)] + " " + short
-    return f"{name} {SHORT[version]}" if version else name
+    if version and version not in SHORT and name.endswith(" " + version):
+        return name                                       # already ends in a made layout's name
+    return f"{name} {SHORT.get(version, version)}" if version else name
 
 
 def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
@@ -301,7 +303,8 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
     gid: Dict[Tuple[str, str], str] = {}
 
     # all the 1-line sections first ("1L Verse 1" ...), then all the 2-line ones ("2L Verse 1" ...)
-    kinds = {"1 Line": (s1, "1L"), "2 Line": (s2, "2L")}
+    # (a layout made in the editor gets the 2-line style and its own name as the prefix)
+    kinds = {v: ((s1 if v == "1 Line" else s2), SHORT.get(v, v)) for v in lt.layout_names(text)}
     for version, (style, prefix) in kinds.items():
         for b in lt.all_blocks(text):          # alternates are groups of their own
             ids = []
@@ -356,13 +359,14 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
 
     arr_msgs, selected = [], None
     for a in arrangements:
-        fixed = next((v for v in ("1 Line", "2 Line")
-                      if a.name.endswith(" " + v) or a.name.endswith(" " + SHORT[v])), None)
-        for version in ([fixed] if fixed else ["1 Line", "2 Line"]):
+        fixed = next((v for v in kinds if a.name.endswith(" " + v) or a.name.endswith(" " + SHORT.get(v, v))), None)
+        for version in ([fixed] if fixed else list(kinds)):
             aid = _new_uuid()
             order = [bg if n is None else part_group(n, version) if isinstance(n, tuple) else gid.get((n, version))
                      for n in a.sections]
             order = [g for g in order if g]
+            if version not in SHORT and not any(g != bg for g in order):
+                continue                                   # a made layout with nothing in it
             label = arrangement_label(a.name, version)
             arr_msgs.append(encode([(1, 2, _uuid_msg(aid)), (2, 2, label.encode())]
                                    + [(3, 2, _uuid_msg(g)) for g in order]))
@@ -390,9 +394,10 @@ def arrangements_for_song(song: si.Song, text: lt.LyricText, named_placements, n
     is there (the same slides the Live set's cues count), else from the sections."""
     out = []
     for name, placements in named_placements:
-        st = {v: lt.steps(song, text, placements, v) for v in ("1 Line", "2 Line")}
-        if all(st.values()):
-            out += [Arrangement(f"{name} {v}", lt.arrangement_sections(st[v], text, v)) for v in ("1 Line", "2 Line")]
+        st = {v: lt.steps(song, text, placements, v) for v in lt.layout_names(text)}
+        if st["1 Line"] and st["2 Line"]:
+            out += [Arrangement(f"{name} {v}", lt.arrangement_sections(st[v], text, v))
+                    for v in st if st[v] or v in lt.VERSIONS]
         else:
             out.append(arrangement_for(song, text, placements, name))
     return out
