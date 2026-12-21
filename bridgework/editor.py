@@ -5295,7 +5295,8 @@ function ctTrack(t){const recOn=ctRec&&ctRec.t.id===t.id;const L=S.length||1;
   onclick:e=>{if(ctRec||e.target.closest("button,input,select"))return;if(ctArm!==t.id){ctArm=t.id;draw()}}},head,lane,chips)}
 function drawCustom(m){if(!chosen||chosenKey!==S.stems.map(s=>s.file).join("|")){chosen=defaultStems();chosenKey=S.stems.map(s=>s.file).join("|")}
  if(ctDevices===null&&navigator.mediaDevices){ctDevices=[];ctDevicesLoad()}
- m.append(ctBar(),$("div",{class:"tlwrap",style:"margin:12px 0 0"},ctSongBar()),$("div",{class:"recplan",style:"margin:8px 0 14px",text:ctPlanText()}));
+ m.append($("div",{class:"card lyrpanel"},$("div",{class:"cardhead mixhead"},$("h3",{text:"Recording"})),       // the same panel as the Lyrics tab: the recording bar, its tip, then the section bar
+  $("div",{class:"lyrbody"},ctBar(),$("div",{class:"recplan",text:ctPlanText()}),$("div",{class:"tlwrap",style:"margin:8px 0 6px"},ctSongBar()))));
  LINE_T=lineOpen&&lineOpen!=="@ref"?(S.file_tracks||[]).find(x=>x.id===lineOpen)||null:null;     // (S may have been reloaded)
  if(lineOpen&&lineOpen!=="@ref"&&!LINE_T)lineOpen=null;
  m.append(tracksCard());
