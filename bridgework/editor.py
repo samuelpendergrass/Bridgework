@@ -1753,10 +1753,11 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .rows .r.next{box-shadow:inset 3px 0 #5b4a2a}
 .rows .r.chunkrow{display:flex;gap:6px;align-items:flex-start;padding:5px 8px 5px 0;border-radius:8px}.rows .r.chunkrow .t{padding-top:7px}
 .rows .r.chunkrow .chunks{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.rows .r.chunkrow,.chunk{user-select:none;-webkit-user-select:none}
 .chunk{display:flex;align-items:center;gap:8px;padding:5px 9px;border:1px solid var(--line);border-left:3px solid var(--c,var(--accent));border-radius:7px;background:var(--panel2);cursor:grab;font-size:13px;line-height:1.35}
 .chunk:focus{outline:2px solid var(--accent);outline-offset:1px}.chunk.dragging{opacity:.4}.chunk .ctx{flex:1;min-width:0;white-space:pre-line}
-.chunk .csplit{flex:none;border:0;background:none;color:var(--dim);font-size:11px;padding:0 3px;visibility:hidden}.chunk:hover .csplit,.chunk:focus-within .csplit{visibility:visible}.chunk .csplit:hover{color:var(--accent)}
-.rows .r.chunkrow .cjoin{flex:none;border:0;background:none;color:var(--dim);font-size:11px;padding:6px 2px 0;visibility:hidden}.rows .r.chunkrow:hover .cjoin{visibility:visible}.rows .r.chunkrow .cjoin:hover{color:var(--accent)}
+.chunk .csplit{flex:none;border:0;background:none;color:var(--dim);font-size:11px;padding:0 3px;opacity:.4}.chunk:hover .csplit,.chunk:focus-within .csplit{opacity:1}.chunk .csplit:hover{color:var(--accent)}
+.rows .r.chunkrow .cside{flex:none;display:flex;flex-direction:column;align-items:flex-end;min-width:74px}.rows .r.chunkrow .cjoin{border:0;background:none;color:var(--dim);font-size:11px;padding:4px 2px 0;opacity:.35}.rows .r.chunkrow:hover .cjoin,.rows .r.chunkrow .cjoin:focus{opacity:1}.rows .r.chunkrow .cjoin:hover{color:var(--accent)}
 .rows .r.chunkrow.dropok{outline:2px dashed var(--accent);outline-offset:-2px}.rows .r.chunkrow.dropno{outline:2px dashed #7a3a3a;outline-offset:-2px}
 .tile .txt.multi{white-space:normal!important}.tile .tchunk{white-space:pre-line}.tile .tchunk.cdiv{border-top:1px dashed rgba(255,255,255,.22);margin-top:4px;padding-top:4px}
 .chunkhint{font-size:11px;color:var(--dim);padding:2px 10px 6px}
@@ -2038,6 +2039,10 @@ const canMove=(runs,s,p,t)=>(t===s-1&&p===0)||(t===s+1&&p===runs[s].length-1);
 function moveChunk(b,v,s,p,t){const runs=chunkRuns(b,v);if(!runs||!canMove(runs,s,p,t))return false;histPush();
  if(t<s)runs[t].push(runs[s].shift());else runs[t].unshift(runs[s].pop());setRuns(b,v,runs.filter(r=>r.length));return true}
 let dragChunk=null;
+function endChunkDrag(){dragChunk=null;document.querySelectorAll(".chunk.dragging").forEach(x=>x.classList.remove("dragging"));
+ document.querySelectorAll(".chunkrow.dropok,.chunkrow.dropno").forEach(x=>x.classList.remove("dropok","dropno"));
+ try{getSelection().removeAllRanges()}catch(e){}}
+document.addEventListener("dragend",endChunkDrag);document.addEventListener("drop",()=>setTimeout(endChunkDrag,0));
 function chunkRow(b,v,runs,s,idx){const ch=chunkList(b),run=runs[s];
  const badge=$("button",{class:"t",title:"When this slide shows (follows the chunks). Click, then ← / → to give just this slide a time of its own.",onclick:ev=>select(b,idx[s],ev)},"—");
  const chips=$("div",{class:"chunks"},...run.map((j,p)=>{const el=$("div",{class:"chunk",draggable:"true",tabindex:"0","data-p":p,style:`--c:${secColor(b.name)}`,
@@ -2045,20 +2050,25 @@ function chunkRow(b,v,runs,s,idx){const ch=chunkList(b),run=runs[s];
    $("span",{class:"ctx",text:ruleText(ch[j])}),
    p>0?$("button",{class:"csplit",title:"Start a new slide with this chunk (⌥ Return)",onclick:e=>{e.stopPropagation();splitRun(b,v,s,p)}},"↵ new slide"):"");
   el.ondragstart=e=>{dragChunk={b,v,s,p};el.classList.add("dragging");e.dataTransfer.effectAllowed="move";try{e.dataTransfer.setData("text/plain",ch[j])}catch(x){}};
-  el.ondragend=()=>{dragChunk=null;el.classList.remove("dragging");document.querySelectorAll(".chunkrow.dropok,.chunkrow.dropno").forEach(x=>x.classList.remove("dropok","dropno"))};
+  el.ondragend=endChunkDrag;
   el.onkeydown=e=>{if(e.key==="Enter"&&e.altKey&&p>0){e.preventDefault();splitRun(b,v,s,p)}};
   return el}));
  const row=$("div",{class:"r chunkrow","data-b":b.name,"data-i":idx[s],"data-s":s},badge,chips,
-  s>0?$("button",{class:"cjoin",title:"Put these chunks on the slide above",onclick:()=>joinRun(b,v,s)},"⤒ join"):$("span",{style:"width:44px;flex:none"}));
+  $("div",{class:"cside"},
+   $("button",{class:"cjoin",title:"Split this slide in the middle of its words: opens it as text, put the cursor where it should split and press ⌥ Return. The new slide needs timing of its own.",
+    onclick:()=>{wordEdit.add(wordKey(v,b));draw();focusTile(b.name,idx[s],0)}},"✂ split text"),
+   s>0?$("button",{class:"cjoin",title:"Put these chunks on the slide above",onclick:()=>joinRun(b,v,s)},"⤒ join"):""));
  row.ondragover=e=>{if(!dragChunk||dragChunk.b!==b||dragChunk.v!==v)return;const ok=canMove(runs,dragChunk.s,dragChunk.p,s);
   e.preventDefault();e.dataTransfer.dropEffect=ok?"move":"none";row.classList.toggle("dropok",ok&&s!==dragChunk.s);row.classList.toggle("dropno",!ok&&s!==dragChunk.s)};
  row.ondragleave=()=>row.classList.remove("dropok","dropno");
  row.ondrop=e=>{e.preventDefault();row.classList.remove("dropok","dropno");const d=dragChunk;dragChunk=null;if(!d||d.b!==b||d.v!==v||d.s===s)return;
-  if(!moveChunk(b,v,d.s,d.p,s)){const st=document.getElementById("tapstatus");if(st)st.textContent="Chunks keep the song's order: only the first or last chunk of a slide can move to the slide beside it."}};
+  const st=document.getElementById("tapstatus");
+  if(!canMove(runs,d.s,d.p,s)){if(st)st.textContent="Chunks keep the song's order: only the first or last chunk of a slide can move to the slide beside it.";return}
+  setTimeout(()=>moveChunk(b,v,d.s,d.p,s),0)};      // after the drag has ended: redrawing inside the drop leaves the drag picture behind
  return row}
 function chunkRows(b,v,runs){const idx=slideIdx(b,v),rows=$("div",{class:"rows"});
  runs.forEach((_,s)=>rows.append(chunkRow(b,v,runs,s,idx)));
- rows.append($("div",{class:"chunkhint",text:"Each box is a chunk of the Default. Drag one to the slide above or below, or use ↵ new slide / ⤒ join."}));return rows}
+ rows.append($("div",{class:"chunkhint",text:"Each box is a chunk of the Default. Drag one to the slide above or below, ↵ new slide starts a slide at a chunk, ⤒ join puts a slide on the one above, ✂ split text splits inside a chunk's words."}));return rows}
 function groupBox(b,used){b.slides[ver]=b.slides[ver]||(isCustom(ver)?[...(b.slides[DEF]||[])]:[]);const sl=b.slides[ver];
  const tiles=$("div",{class:"tiles","data-tb":b.name,"data-v":""});sl.forEach((_,i)=>tiles.append(tile(b,i)));
  if(!sl.length)tiles.append($("div",{class:"none",text:"No slides"}));
