@@ -12,7 +12,7 @@ English it was written for, so when slides are added, removed or moved on the En
 is put back beside the same English (`realign`).
 
 The Spanish uses the English timing, so nothing is tapped twice. A set with 2 Line lyrics gets 2-line
-Spanish slides grouped the way the English 2-line slides group the 1-line ones (`two_line_groups`).
+Spanish slides grouped the way the English 2-line slides group the 1-line ones (`lyric_text.layout_groups`).
 
 Builds add a `Spanish +LYRICS` track (`NAME`): a clip wherever the English lyrics track has one, with the
 Spanish as its name and no MIDI notes, so ProPresenter never sees it. SundayBridge shows it on phones.
@@ -34,6 +34,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from . import lyric_text as lt
 from .arrange import normalize
 
 NAME = "Español +LYRICS"
@@ -88,7 +89,7 @@ def clean(raw) -> dict:
 def english_slides(text) -> Dict[str, List[str]]:
     """Each lyric section's English 1-line slides (alternates' slides as written, blanks included)."""
     from . import lyric_text as lt
-    out = {b.name: list(b.slides.get("1 Line") or []) for b in text.blocks}
+    out = {b.name: list(b.slides.get(lt.DEFAULT) or []) for b in text.blocks}
     for parent, alts in (text.alternates or {}).items():
         for a in alts:
             out[lt.alt_name(parent, a["name"])] = [s.get("text", "") for s in a.get("slides") or []]
@@ -153,35 +154,6 @@ def needs_check(text) -> bool:
 
 
 # ------------------------------------------------------------------------ timing: Spanish beside the English steps
-def two_line_groups(block) -> List[List[int]]:
-    """For each 2-line slide, the 1-line slides it's made of (their indexes), matched the way
-    `lyric_text.two_line_offsets` matches them: by position when the 2-line slides are the 1-line lines in
-    order, otherwise from each one's first line to the next one's."""
-    ones = [normalize(t) for t in block.slides.get("1 Line", [])]
-    filled = [i for i, t in enumerate(ones) if t]
-    twos_raw = block.slides.get("2 Line", [])
-    twos = [[normalize(l) for l in t.splitlines() if l.strip()] for t in twos_raw]
-    if [l for ls in twos for l in ls] == [ones[i] for i in filled]:
-        out, at = [], 0
-        for ls in twos:
-            out.append(filled[at:at + len(ls)])
-            at += len(ls)
-        return out
-    starts, k = [], 0
-    for t in twos_raw:
-        first = normalize((t.splitlines() or [""])[0])
-        j = next((i for i in range(k, len(ones)) if ones[i] == first or (first and ones[i].startswith(first[:12]))), None)
-        if j is None:
-            j = min(k, max(len(ones) - 1, 0))
-        starts.append(j)
-        k = j + 1
-    out = []
-    for n, (s, t) in enumerate(zip(starts, twos)):
-        end = starts[n + 1] if n + 1 < len(starts) and starts[n + 1] > s else s + max(len(t), 1)
-        out.append([i for i in range(s, min(end, len(ones))) if ones[i]] if t else [])
-    return out
-
-
 def _es_list(sp: dict, name: str) -> List[str]:
     return [e.get("es", "") for e in (sp.get("slides") or {}).get(name) or []]
 
@@ -219,10 +191,10 @@ def texts_for_steps(song, text, step_list, version: str) -> List[str]:
             out.append("")
             continue
         i = shown[st.slide]
-        if ver == "1 Line":
+        if ver == lt.DEFAULT:
             out.append(one(i))
         else:
-            groups = two_line_groups(plain.get(b.name, b)) if ver == "2 Line" else lt.layout_groups(plain.get(b.name, b), ver)
+            groups = lt.layout_groups(plain.get(b.name, b), ver)
             parts = [one(j) for j in (groups[i] if i < len(groups) else [])]
             out.append("\n".join(p for p in parts if p) if parts and all(parts) else "")
     return out
@@ -253,7 +225,7 @@ def song_clips(song, text, placements, version: str, end: float) -> List[str]:
     if not st:
         return []
     return clips([s.time for s in st], texts_for_steps(song, text, st, version), end,
-                 rules=lt.rules_for(song), multiline=lt.resolve_layout(text, version) != "1 Line")
+                 rules=lt.rules_for(song), multiline=lt.resolve_layout(text, version) != lt.DEFAULT)
 
 
 # ------------------------------------------------------------------------ a published Spanish version
@@ -525,7 +497,7 @@ def fit_by_meaning(lines: List[str], back: Dict[str, str], english: List[str]) -
 
 
 def _en_slides(b) -> List[str]:
-    return [t for t in (b.slides.get("1 Line") or []) if t.strip()]
+    return [t for t in (b.slides.get(lt.DEFAULT) or []) if t.strip()]
 
 
 def _meaning_pairs(english, found, back: Dict[str, str]) -> Dict[str, Tuple[object, str, float]]:
@@ -623,7 +595,7 @@ def _match_meaning(text, found, back: Dict[str, str]) -> Optional[dict]:
         pairs = _meaning_pairs(english, found, back)
     out, check, rows, used = {}, {}, [], set()
     for e in english:
-        one = e.slides.get("1 Line") or []
+        one = e.slides.get(lt.DEFAULT) or []
         shown = [i for i, t in enumerate(one) if t.strip()]
         got = pairs.get(e.name)
         if got is None:
@@ -672,7 +644,7 @@ def _match_names(text, found) -> dict:
     Alternates aren't matched: they're short and their own.
     Returns {"slides": {section: [Spanish per 1-line slide]}, "check": {section: [slide indexes]},
              "rows": [{"en", "es", "lines", "slides", "what"}], "unused": [Spanish names not used]}."""
-    english = [b for b in text.blocks if any(t.strip() for t in b.slides.get("1 Line") or [])]
+    english = [b for b in text.blocks if any(t.strip() for t in b.slides.get(lt.DEFAULT) or [])]
     found = [(b, o) for b, o in found if b.lines]
     pairs: Dict[str, Tuple[object, str]] = {}
     used = set()
@@ -697,7 +669,7 @@ def _match_names(text, found) -> dict:
             continue
         same = kinds.get(_base(e.name), [])
         if same:
-            n = len([t for t in e.slides.get("1 Line") or [] if t.strip()])
+            n = len([t for t in e.slides.get(lt.DEFAULT) or [] if t.strip()])
             k = min(same, key=lambda k: (abs(len(found[k][0].lines) - n), abs((_num(found[k][0].name) or 0) - (_num(e.name) or 0))))
             pairs[e.name] = found[k]
     if not found or (not pairs and len(found) == 1 and _base(found[0][0].name) == "LYRICS"):
@@ -705,7 +677,7 @@ def _match_names(text, found) -> dict:
         lines = [l for b, _ in found for l in b.lines]
         out, check, rows, at = {}, {}, [], 0
         for e in english:
-            one = e.slides.get("1 Line") or []
+            one = e.slides.get(lt.DEFAULT) or []
             shown = [i for i, t in enumerate(one) if t.strip()]
             take = lines[at:at + len(shown)]
             at += len(shown)
@@ -718,7 +690,7 @@ def _match_names(text, found) -> dict:
         return {"slides": out, "check": check, "rows": rows, "unused": []}
     out, check, rows = {}, {}, []
     for e in english:
-        one = e.slides.get("1 Line") or []
+        one = e.slides.get(lt.DEFAULT) or []
         shown = [i for i, t in enumerate(one) if t.strip()]
         got = pairs.get(e.name)
         if got is None:

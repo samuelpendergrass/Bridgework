@@ -8,12 +8,12 @@ from bridgework import song_import as si
 
 def test_a_songs_own_colour_wins_for_that_name_and_its_numbers():
     own = {"chorus": "#123456", "prechorus": "#abcdef"}
-    assert pro_build.group_color("1L Chorus", own) == "#123456"
-    assert pro_build.group_color("2L Chorus 2 (slides 1-2)", own) == "#123456"      # Chorus 2 has no colour of its own
-    assert pro_build.group_color("1L Pre-Chorus", own) == "#ABCDEF"
-    assert pro_build.group_color("1L Verse 1", own) == "#3375C6"                     # the church's default
-    assert pro_build.group_color("1L Chorus") == "#BB274F"
-    assert pro_build.group_color("1L Chorus", {"chorus": "red"}) == "#BB274F"        # not a colour: the default
+    assert pro_build.group_color("Chorus", own) == "#123456"
+    assert pro_build.group_color("Chorus 2 (slides 1-2)", own) == "#123456"      # Chorus 2 has no colour of its own
+    assert pro_build.group_color("Pre-Chorus", own) == "#ABCDEF"
+    assert pro_build.group_color("Verse 1", own) == "#3375C6"                     # the church's default
+    assert pro_build.group_color("Chorus") == "#BB274F"
+    assert pro_build.group_color("Chorus", {"chorus": "red"}) == "#BB274F"        # not a colour: the default
 
 
 def _song(tmp_path):

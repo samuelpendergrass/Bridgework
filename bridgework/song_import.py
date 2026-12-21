@@ -13,7 +13,7 @@ finds the stems the same way the sets in Backup/ do.
 
 The new set has one group for the song with, in order:
     Click, Guide, Sections, every other stem, then the template's own MIDI
-    tracks (bass synth), and two empty lyrics tracks (1 Line and 2 Line).
+    tracks (bass synth), and the lyrics tracks (one per layout the song has, Default first).
 Each stem gets a send to its aux return by name rules; anything without a rule
 (live instruments: drums, bass, acoustic) keeps its track but isn't routed.
 """
@@ -1305,10 +1305,13 @@ def _set_signature_steps(xml: str, steps: List[Tuple[float, str]]) -> str:
     return head + master[:first.end()] + events + master[first.end():]
 
 
+DEFAULT_LAYOUT = "Default"          # the lyrics layout every song has: its chunks (lyric_text.DEFAULT)
+
+
 def build(song: Song, template: Path, placements: List[Placement] = None, name: str = None,
           lyric_clips: Dict[str, List[str]] = None, mix: Optional[dict] = None, colors: Optional[dict] = None,
           bpm: Optional[float] = None) -> str:
-    """lyric_clips: clips for the lyrics tracks, keyed "1 Line" / "2 Line". mix: the song's mix (mix_for).
+    """lyric_clips: clips for the lyrics tracks, keyed by layout name (Default first), plus "Spanish". mix: the song's mix (mix_for).
     bpm: the set's tempo when it isn't the song's own (the clips are warped, so Live stretches them)."""
     lyric_clips = lyric_clips or {}
     placements = placements if placements is not None else straight_through(song)
@@ -1437,7 +1440,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         if n != "Sections" and n != lyrics_template and not (built_ref and n.strip().lower() == "reference"):
             parts.append(template_track(n))           # (the template's empty Reference: one was built above)
     if lyrics_template:
-        for version in ("1 Line", "2 Line"):
+        for version in [DEFAULT_LAYOUT] + [k for k in lyric_clips if k not in (DEFAULT_LAYOUT, "Spanish")]:
             body = template_track(lyrics_template, f"Lyrics {version} +LYRICS", clear=True)
             if lyric_clips.get(version):
                 body = _insert_arranger_clips(body, "\n".join(lyric_clips[version]))

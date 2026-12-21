@@ -378,8 +378,9 @@ def song_cues(ps: PlacedSong, want: str):
     """(version, placed cues) for one song in its arrangement: beats from the song's start, each cue's slide text."""
     from . import lyric_text
     text0 = lyric_text.load(ps.song)
+    imported = "2 Line" if want == "2 Line" else "1 Line"   # cue tracks read from a set made elsewhere keep their own names
     want = lyric_text.resolve_layout(text0, want)         # a layout this song doesn't have: its own default
-    v = None if lyric_text.has_alternates(text0) else song_lyrics.pick(song_lyrics.load(ps.song), want if want in ("1 Line", "2 Line") else "1 Line")
+    v = None if lyric_text.has_alternates(text0) else song_lyrics.pick(song_lyrics.load(ps.song), imported)
     placed = song_lyrics.place(ps.song, ps.placements, v) if v else []   # alternates: the tapped lyrics, below
     if not placed:                                       # lyrics from text, timed by tapping
         text = text0
@@ -387,6 +388,11 @@ def song_cues(ps: PlacedSong, want: str):
         if st:
             v, placed = lyric_text.as_cues(st, want)
     return v, placed
+
+
+def track_layout_name(pick: str) -> str:
+    """What a service's lyrics track calls the layout it was asked for."""
+    return "Song Default" if pick == "@default" else pick
 
 
 def lyrics_for(layout: Layout, want: str):
@@ -458,7 +464,7 @@ def spanish_for(layout: Layout, want: str, per_song, ends: Dict[int, float], off
         es = ["" if _in_gap(pc.time, gaps) else e for pc, e in zip(placed, es)]
         sh = (shifts or {}).get(str(getattr(ps.item, "id", ""))) if shifts else 0
         out += spanish_lyrics.clips([pc.time for pc in shift_cues(placed, sh)], es, ends[k], ps.start, len(out),
-                                    lyric_text.rules_for(ps.song), lyric_text.resolve_layout(text, want) != "1 Line")
+                                    lyric_text.rules_for(ps.song), lyric_text.resolve_layout(text, want) != lyric_text.DEFAULT)
     return out
 
 
@@ -480,7 +486,7 @@ def fit_cues(placed, ps: PlacedSong, next_start: Optional[float]):
     return None, out
 
 
-def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Line",
+def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Default",
           production=None, notes: List[str] = None) -> str:
     """`production` (production.Plan) fills the template's production tracks (LTC, videos,
     trigger enables, pads); without it they're left empty. `notes` collects what to tell the user."""
@@ -606,7 +612,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         parts.append(si._insert_arranger_clips(items, "\n".join(item_clips)) if item_clips else items)
 
         # one lyrics track for the service; each song's cues number from 1 in its own presentation
-        track = template_track(lyrics, f"Lyrics {'Default' if lyrics_version == 'default' else lyrics_version} +LYRICS")
+        track = template_track(lyrics, f"Lyrics {track_layout_name(lyrics_version)} +LYRICS")
         clips, per_song, ends = [], lyrics_for(layout, lyrics_version), {}
         off = getattr(production, "lyrics_off", None) or {}
         shifts = getattr(production, "lyric_shift", None) or {}

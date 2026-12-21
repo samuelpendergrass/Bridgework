@@ -1,16 +1,14 @@
 """Write a ProPresenter presentation from a song's lyrics text.
 
-One .pro holds both versions: every lyric section appears twice, as a 1-line
-group ("1L Verse 1") and a 2-line group ("2L Verse 1"): Blank first, then all
-the 1L groups, then all the 2L groups.
-Arrangements pick the groups in order: "<name> 1L" uses the 1-line groups,
-"<name> 2L" the 2-line groups.
+One .pro holds every layout: each lyric section appears once per layout as a group named for it
+("Default Verse 1", "Two Verse 1" ...): Blank first, then all the Default groups, then each layout's.
+Arrangements pick the groups in order: "<name> Default" uses the Default groups, "<name> Two" the
+groups of the layout called Two.
 
 Slides are copies of a style slide from an existing presentation (font, size,
-position, colour), with the words replaced. The style comes from a 1-line and a
-2-line .pro: `Tracks/Config/Template/ProPresenter Style (1 Line).pro` and
-`(2 Line).pro` if they exist, otherwise the first song in the Library that has
-"(1 Line)" and "(2 Line)" presentations.
+position, colour), with the words replaced. The style comes from a one-line (Default's) and a
+multi-line (every other layout's) .pro: `Tracks/Config/Template/ProPresenter Style (1 Line).pro` and
+`(2 Line).pro` (the style files keep those names).
 """
 from __future__ import annotations
 
@@ -48,8 +46,8 @@ GROUP_COLORS = {
 
 
 def color_key(name: str) -> str:
-    """A section or group name as colours are looked up: "2L Pre-Chorus (slides 1-2)" -> "prechorus"."""
-    n = re.sub(r"^[12]l\s+", "", re.sub(r"\s*\([^)]*\)\s*$", "", name.strip().lower()))   # "(slides 1-2)" too
+    """A section or group name as colours are looked up: "Pre-Chorus (slides 1-2)" -> "prechorus"."""
+    n = re.sub(r"\s*\([^)]*\)\s*$", "", name.strip().lower())          # "(slides 1-2)" too
     n = re.sub(r"\bpre[\s-]*chorus", "prechorus", n)
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", n)).strip()
 
@@ -236,9 +234,9 @@ def _copy_slide(template: bytes, text: str) -> Tuple[str, bytes]:
     return _uuid_of(first(parse(cue), 1)), cue
 
 
-def _group(template: bytes, name: str, cue_ids: List[str], colors: Optional[dict] = None) -> Tuple[str, bytes]:
+def _group(template: bytes, name: str, cue_ids: List[str], colors: Optional[dict] = None, colour_of: str = "") -> Tuple[str, bytes]:
     gid = _new_uuid()
-    color = group_color(name, colors)
+    color = group_color(colour_of or name, colors)
     g = [(f, w, _uuid_msg(gid)) if f == 1 else (f, w, name.encode()) if f == 2 else (f, w, v)
          for f, w, v in parse(template) if not (f == 3 and color)]
     if not any(f == 2 for f, _, _ in g):           # a style group with no name: ProPresenter leaves the field out
@@ -277,34 +275,25 @@ def arrangement_for(song: si.Song, text: lt.LyricText, placements: Sequence[si.P
     return Arrangement(name, order)
 
 
-SHORT = {"1 Line": "1L", "2 Line": "2L"}
-
-
 def arrangement_label(name: str, version: str = "") -> str:
-    """ProPresenter arrangement name: "<arrangement> 1L" / "<arrangement> 2L".
-    A name already ending in "1 Line"/"2 Line" (or 1L/2L) gets the short form."""
-    for long, short in SHORT.items():
-        for end in (" " + long, " " + short):
-            if name.endswith(end):
-                return name[: -len(end)] + " " + short
-    if version and version not in SHORT and name.endswith(" " + version):
-        return name                                       # already ends in a made layout's name
-    return f"{name} {SHORT.get(version, version)}" if version else name
+    """ProPresenter arrangement name: "<arrangement> <layout>" (a name already ending in the layout is kept)."""
+    if not version or name.endswith(" " + version):
+        return name
+    return f"{name} {version}"
 
 
 def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
           style1: bytes, style2: bytes, select: str = "", exact: bool = False, colors: Optional[dict] = None) -> bytes:
     """exact: the arrangements' section lists are used as given (from tapped steps).
-    Arrangement names that already end in "1 Line"/"2 Line" (or 1L/2L) use that
-    version only. Arrangements are named "<name> 1L" / "<name> 2L"."""
+    Arrangements are named "<name> <layout>"."""
     s1, s2 = load_style(style1, 1), load_style(style2, 2)
     groups: List[bytes] = []
     cues: List[bytes] = []
     gid: Dict[Tuple[str, str], str] = {}
 
-    # all the 1-line sections first ("1L Verse 1" ...), then all the 2-line ones ("2L Verse 1" ...)
-    # (a layout made in the editor gets the 2-line style and its own name as the prefix)
-    kinds = {v: ((s1 if v == "1 Line" else s2), SHORT.get(v, v)) for v in lt.layout_names(text)}
+    # every layout's sections in turn ("Default Verse 1" ... "Two Verse 1" ...): its own name is the prefix;
+    # Default has the one-line style, the layouts made in the editor the multi-line one
+    kinds = {v: ((s1 if v == lt.DEFAULT else s2), v) for v in lt.layout_names(text)}
     for version, (style, prefix) in kinds.items():
         for b in lt.all_blocks(text):          # alternates are groups of their own
             ids = []
@@ -315,7 +304,7 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
                 ids.append(cid)
                 cues.append(cue)
             if ids:
-                g, entry = _group(style.group, f"{prefix} {b.name.title()}", ids, colors)
+                g, entry = _group(style.group, f"{prefix} {b.name.title()}", ids, colors, b.name)
                 gid[(b.name, version)] = g
                 groups.append(entry)
 
@@ -352,20 +341,20 @@ def build(title: str, text: lt.LyricText, arrangements: Sequence[Arrangement],
         if not ids:
             return None
         runs = f"{ks[0] + 1}–{ks[-1] + 1}" if list(ks) == list(range(ks[0], ks[-1] + 1)) else ", ".join(str(k + 1) for k in ks)
-        g, entry = _group(style.group, f"{prefix} {name.title()} (slides {runs})", ids, colors)
+        g, entry = _group(style.group, f"{prefix} {name.title()} (slides {runs})", ids, colors, name)
         gid[(item, version)] = g
         groups.append(entry)
         return g
 
     arr_msgs, selected = [], None
     for a in arrangements:
-        fixed = next((v for v in kinds if a.name.endswith(" " + v) or a.name.endswith(" " + SHORT.get(v, v))), None)
+        fixed = next((v for v in kinds if a.name.endswith(" " + v)), None)
         for version in ([fixed] if fixed else list(kinds)):
             aid = _new_uuid()
             order = [bg if n is None else part_group(n, version) if isinstance(n, tuple) else gid.get((n, version))
                      for n in a.sections]
             order = [g for g in order if g]
-            if version not in SHORT and not any(g != bg for g in order):
+            if version != lt.DEFAULT and not any(g != bg for g in order):
                 continue                                   # a made layout with nothing in it
             label = arrangement_label(a.name, version)
             arr_msgs.append(encode([(1, 2, _uuid_msg(aid)), (2, 2, label.encode())]
@@ -395,9 +384,8 @@ def arrangements_for_song(song: si.Song, text: lt.LyricText, named_placements, n
     out = []
     for name, placements in named_placements:
         st = {v: lt.steps(song, text, placements, v) for v in lt.layout_names(text)}
-        if st["1 Line"] and st["2 Line"]:
-            out += [Arrangement(f"{name} {v}", lt.arrangement_sections(st[v], text, v))
-                    for v in st if st[v] or v in lt.VERSIONS]
+        if all(st.get(v) for v in lt.layout_names(text)):
+            out += [Arrangement(f"{name} {v}", lt.arrangement_sections(st[v], text, v)) for v in st]
         else:
             out.append(arrangement_for(song, text, placements, name))
     return out

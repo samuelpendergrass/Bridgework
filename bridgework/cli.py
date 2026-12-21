@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 from . import shared
-from . import als, arrange, lyric_regions, lyric_translate, lyrics, planning_center as pc, pro_playlist, pro_write, service, song_import, song_lyrics
+from . import als, arrange, lyric_regions, lyric_text, lyric_translate, lyrics, planning_center as pc, pro_playlist, pro_write, service, song_import, song_lyrics
 from .propresenter import read_presentation
 
 
@@ -158,7 +158,7 @@ def find_song_build(folder: Path, title: str, arrangement: str = None) -> Option
 
 
 def _lyric_clips(song, placements, arrangement, out: Path, quiet: bool = False) -> dict:
-    """The +LYRICS clips for a song set ({"1 Line": [...], "2 Line": [...]}), and the
+    """The +LYRICS clips for a song set ({"Default": [...], "<layout>": [...], "Spanish": [...]}), and the
     ProPresenter file whose arrangement matches them, written next to `out`."""
     print_ = (lambda *a, **k: None) if quiet else print
     clips, versions = {}, song_lyrics.load(song)
@@ -173,7 +173,7 @@ def _lyric_clips(song, placements, arrangement, out: Path, quiet: bool = False) 
         placed = song_lyrics.place(song, placements, v)
         if not placed:
             continue
-        clips[want] = song_lyrics.cue_clips(placed, v.multiline, end)
+        clips[song_import.DEFAULT_LAYOUT if want == "1 Line" else want] = song_lyrics.cue_clips(placed, v.multiline, end)
         pro_out = out.with_name(f"{out.stem} ({v.name}).pro")
         shared.write_bytes(pro_out, song_lyrics.presentation(song, v, placed, arrangement or "Bridgework", pro_out.stem).pro)
         warn = f"  (over {song_lyrics.VELOCITY_LIMIT} slides!)" if len(placed) > song_lyrics.VELOCITY_LIMIT else ""
@@ -182,18 +182,19 @@ def _lyric_clips(song, placements, arrangement, out: Path, quiet: bool = False) 
         from . import lyric_text, pro_build
         text = lyric_text.load(song)
         arr_name = arrangement or pro_build.imported_name(song)
-        st = {ver: lyric_text.steps(song, text, placements, ver) if text else None for ver in ("1 Line", "2 Line")}
-        if text and all(st.values()):
-            for ver in ("1 Line", "2 Line"):
-                v, placed = lyric_text.as_cues(st[ver], ver)
-                clips[ver] = song_lyrics.cue_clips(placed, v.multiline, end)
+        st = {ver: lyric_text.steps(song, text, placements, ver) for ver in lyric_text.layout_names(text)} if text else {}
+        if st.get(lyric_text.DEFAULT):
+            for ver in st:
+                if st[ver]:                       # (a layout with nothing timed yet has no track clips)
+                    v, placed = lyric_text.as_cues(st[ver], ver)
+                    clips[ver] = song_lyrics.cue_clips(placed, v.multiline, end)
             # one .pro per song, named after it, with every arrangement in it
             seqs = [(a["name"], a["sequence"]) for a in (song_import.load_settings(song.folder).get("arrangements") or [])
                     if a.get("name") and a.get("sequence")]
             extra = [(arrangement, placements)] if arrangement and arrangement not in [n for n, _ in seqs] else []
-            pro_out, _notes = pro_build.export_song(song, Path(song.folder).parent, seqs, f"{arr_name} 1 Line", extra)
-            print_(f"lyrics: tapped timing, {len(st['1 Line'])} / {len(st['2 Line'])} cues; wrote {pro_out.name}")
-            # Spanish, 1 or 2 line like the services' English (Settings), on the English clips' times
+            pro_out, _notes = pro_build.export_song(song, Path(song.folder).parent, seqs, f"{arr_name} {lyric_text.DEFAULT}", extra)
+            print_("lyrics: tapped timing, " + " / ".join(f"{len(x or [])} {k}" for k, x in st.items()) + f" cues; wrote {pro_out.name}")
+            # Spanish, in the layout the services use (Settings), on the English clips' times
             from . import spanish_lyrics
             ver = _lyrics_pref_for(Path(song.folder))
             clips["Spanish"] = spanish_lyrics.song_clips(song, text, placements, ver, end)
@@ -216,7 +217,7 @@ _LYRICS_TRACK = re.compile(r'<MidiTrack Id="\d+"[^>]*>.*?</MidiTrack>', re.S)
 
 def update_song_lyrics(folder: Path) -> Tuple[Optional[Path], str]:
     """Write the song's lyric timing into its newest song set in place: only the
-    clips on the "Lyrics 1 Line / 2 Line +LYRICS" tracks are replaced, everything
+    clips on the "Lyrics <layout> +LYRICS" tracks are replaced, everything
     else in the set is left as it is. The .pro next to it is rewritten to match.
     Returns (the set, a note) or (None, why not)."""
     song = song_import.read_multitracks(folder)
@@ -233,8 +234,8 @@ def update_song_lyrics(folder: Path) -> Tuple[Optional[Path], str]:
     def swap(m):
         track = m.group(0)
         name = re.search(r'<EffectiveName Value="([^"]*)"', track)
-        version = next((v for v in ("1 Line", "2 Line")
-                        if name and name.group(1) == f"Lyrics {v} +LYRICS"), None)
+        m2 = re.fullmatch(r"Lyrics (.+) \+LYRICS", name.group(1)) if name else None
+        version = m2.group(1) if m2 else None
         if version is None and name and name.group(1) in (spanish_lyrics.NAME,) + spanish_lyrics.OLD_NAMES:
             version = "Spanish"
             if name.group(1) != spanish_lyrics.NAME:        # a set built before the rename: the track takes the new name
@@ -254,7 +255,7 @@ def update_song_lyrics(folder: Path) -> Tuple[Optional[Path], str]:
 
 
 def _lyrics_pref_for(folder: Path) -> str:
-    """1 Line or 2 Line: what the services use (Settings), from the Tracks folder the song is in."""
+    """The layout the services use (Settings), from the Tracks folder the song is in."""
     from . import layout as paths
     for p in Path(folder).resolve().parents:
         if p.name == "Library":
@@ -262,8 +263,8 @@ def _lyrics_pref_for(folder: Path) -> str:
                 v = paths.read_settings(p.parent).get("lyrics")
             except (OSError, ValueError):
                 v = None
-            return v if v in ("1 Line", "2 Line") else "1 Line"
-    return "1 Line"
+            return v if lyric_text.valid_layout_choice(v) else lyric_text.DEFAULT
+    return lyric_text.DEFAULT
 
 
 def _colors_for(folder: Path) -> dict:
@@ -497,7 +498,7 @@ def item_extra(items, production) -> dict:
 
 
 def build_service(items, library: Path, template: Path, services: Path, name: str, routes=None,
-                  dry_run=False, gap: float = service.GAP_BARS, gap_before=None, lyrics_version="1 Line",
+                  dry_run=False, gap: float = service.GAP_BARS, gap_before=None, lyrics_version="Default",
                   propresenter_library: str = None, out: Path = None, pro_dir: Path = None,
                   production=None) -> Path:
     """`out` and `pro_dir` put the set and its loose presentations at fixed places (the service's
@@ -566,7 +567,7 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
                 arrs = []
                 for ver in lyric_text.layout_names(text):
                     st = lyric_text.steps(ps.song, text, ps.placements, ver) or []
-                    if st or ver in lyric_text.VERSIONS:
+                    if st or ver == lyric_text.DEFAULT:
                         arrs.append(pro_build.Arrangement(f"{arr_name} {ver}", lyric_text.arrangement_sections(st, text, ver)))
                 s1, s2 = pro_build.find_style(library)
                 data = pro_build.build(name, text, arrs, s1.read_bytes(), s2.read_bytes(),
@@ -863,8 +864,8 @@ def main(argv=None) -> None:
                    help="bars between a song's end and the next song's Count In (negative overlaps; default 1)")
     q.add_argument("--propresenter-library", metavar="URL",
                    help="ProPresenter library folder as a file:// URL (default: ~/Documents/ProPresenter/Libraries/Default)")
-    q.add_argument("--lyrics", default="1 Line", choices=["1 Line", "2 Line"],
-                   help="which lyrics go in the set (songs with only one version use it)")
+    q.add_argument("--lyrics", default="Default",
+                   help="which layout goes in the set (a song without it uses its own default; \"@default\" = every song's own)")
     q.add_argument("--gap-before", action="append", metavar='"SONG=BARS"',
                    help='gap before one song, e.g. "Who Else (Live)=-2" (repeatable)')
     q.add_argument("--route", action="append", metavar='"STEM=AUX"')

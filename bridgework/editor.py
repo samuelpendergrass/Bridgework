@@ -6,8 +6,7 @@ Opens http://127.0.0.1:<port>/ (only this Mac can reach it) for that one song.
 Lyrics belong to the song: they're saved in its Bridgework/lyrics.json and
 reused by every arrangement and service. The page can import them from the
 song's Planning Center arrangements (read only), map them to the song's
-sections, and split, merge, edit and add slides for the 1 Line and 2 Line
-versions. The app (app.py) shows this same page in its Song editor tab, served
+sections, and split, merge, edit and add slides for the layouts. The app (app.py) shows this same page in its Song editor tab, served
 at /song/<song folder>/, so the page's own requests use relative URLs.
 """
 from __future__ import annotations
@@ -743,8 +742,8 @@ def _text_from_body(t: dict, saved):
             raise ValueError("This song has no lyrics yet.")
         return saved
     blocks = [lt.Block(str(b["name"]), list(b.get("lines", [])),
-                       {v: [str(x) for x in sl] for v, sl in {**{v: [] for v in lt.VERSIONS}, **(b.get("slides") or {})}.items()}) for b in t["blocks"]]
-    alts = lt.clean_alternates(t.get("alternates") or {}, {b.name: len(b.slides.get("1 Line") or []) for b in blocks})
+                       {v: [str(x) for x in sl] for v, sl in {lt.DEFAULT: [], **(b.get("slides") or {})}.items()}) for b in t["blocks"]]
+    alts = lt.clean_alternates(t.get("alternates") or {}, {b.name: len(b.slides.get(lt.DEFAULT) or []) for b in blocks})
     return lt.LyricText(str(t.get("source") or ""), blocks, dict(t.get("mapping") or {}), True, dict(t.get("timing") or {}),
                         alts, spanish_lyrics.clean(t.get("spanish")))
 
@@ -1123,16 +1122,14 @@ def make_handler(song_folder: Path):
                 s = song()
                 if path == "/api/song":
                     blocks = [lt.Block(b["name"], list(b.get("lines", [])),
-                                       {v: [str(x) for x in sl] for v, sl in {**{v: [] for v in lt.VERSIONS}, **(b.get("slides") or {})}.items()})
+                                       {v: [str(x) for x in sl] for v, sl in {lt.DEFAULT: [], **(b.get("slides") or {})}.items()})
                               for b in body["blocks"]]
                     names = {b.name for b in blocks}
                     mapping = {str(k): (v if v in names else None) for k, v in body["mapping"].items()}
                     old = lt.load(s)
                     timing = body.get("timing") if isinstance(body.get("timing"), dict) else (old.timing if old else {})
                     clean = {"blocks": {str(k): {"offsets": [None if x is None else float(x) for x in (v.get("offsets") or [])],
-                                                 "section": str(v.get("section", "")),
-                                                 **({"two": {str(int(i)): float(x) for i, x in v["two"].items()}}
-                                                    if isinstance(v.get("two"), dict) and v["two"] else {})}
+                                                 "section": str(v.get("section", ""))}
                                         for k, v in (timing.get("blocks") or {}).items() if isinstance(v, dict)},
                              "slides": {str(k): [float(x) for x in v] for k, v in (timing.get("slides") or {}).items()},
                              "blank": {str(k): float(v) for k, v in (timing.get("blank") or {}).items()},
@@ -1142,7 +1139,7 @@ def make_handler(song_folder: Path):
                     # cues a made layout keeps for a section of its own (when its slides don't start at chunks)
                     own = {}
                     for lay, per in (timing.get("own") or {}).items():
-                        if not isinstance(per, dict) or lay in lt.VERSIONS or not any(lay in b.slides for b in blocks):
+                        if not isinstance(per, dict) or lay == lt.DEFAULT or not any(lay in b.slides for b in blocks):
                             continue
                         for bn, o in per.items():
                             if bn in names and isinstance(o, dict) and isinstance(o.get("offsets"), list):
@@ -1153,15 +1150,15 @@ def make_handler(song_folder: Path):
                         clean["own"] = own
                     # alternates (an older copy of the app doesn't send them: keep what's saved)
                     alts = lt.clean_alternates(body["alternates"] if "alternates" in body else (old.alternates if old else {}),
-                                               {b.name: len(b.slides.get("1 Line") or []) for b in blocks})
+                                               {b.name: len(b.slides.get(lt.DEFAULT) or []) for b in blocks})
                     have = {(p, a["name"]) for p, xs in alts.items() for a in xs}
                     clean["alt_at"] = {str(k): str(v) for k, v in (timing.get("alt_at") or {}).items()
                                        if isinstance(v, str) and (mapping.get(str(k)), v) in have}
                     if not clean["alt_at"]:
                         del clean["alt_at"]
-                    # the layout used unless a service picks another (Default / 1 Line when unset or gone)
+                    # the layout used unless a service picks another (Default when unset or gone)
                     dl = str(timing.get("default_layout") or "")
-                    if dl and dl != "1 Line" and (dl in lt.VERSIONS or any(dl in b.slides for b in blocks)):
+                    if dl and dl != lt.DEFAULT and any(dl in b.slides for b in blocks):
                         clean["default_layout"] = dl
                     # Spanish (an older copy of the app doesn't send it: keep what's saved)
                     sp = spanish_lyrics.clean(body["spanish"] if "spanish" in body else (old.spanish if old else {}))
@@ -1827,15 +1824,15 @@ function secColor(n){const k=colorKey(n),own=(S&&S.settings&&S.settings.colors)|
  if(own[k])return own[k];if(own[k.replace(/ \d+$/,"")])return own[k.replace(/ \d+$/,"")];
  if(GROUP_COLORS[k])return GROUP_COLORS[k];const base=k.replace(/ \d+$/,"");if(GROUP_COLORS[base])return GROUP_COLORS[base];
  const w=Object.keys(GROUP_COLORS).find(w=>base.replace(/ /g,"").startsWith(w));return w?GROUP_COLORS[w]:"#4a505c"}
-let S=null, ver="1 Line", dirty=false, pcList=null, pcMsg="";
+const DEF="Default";
+let S=null, ver=DEF, dirty=false, pcList=null, pcMsg="";
 const $=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x.startsWith("on"))e[x]=y;else if(x==="text")e.textContent=y;else if(x==="value")e.value=y;else e.setAttribute(x,y)}k.forEach(c=>c!==""&&c!=null&&e.append(c));return e};
-const sep=()=>ver!=="1 Line"?"\n":" ";
-// slide layouts: 1 Line is the default (the smallest chunks, the ones that are tapped), 2 Line pairs them, and layouts made
-// here group them any way. A slide in a layout shows when the chunk its first line comes from was tapped.
-const BASE_LAYOUTS=["1 Line","2 Line"],isCustom=v=>!BASE_LAYOUTS.includes(v);
+const sep=()=>ver!==DEF?"\n":" ";
+// slide layouts: Default is the smallest chunks, the ones that are tapped, and layouts made here group them any way. A slide in a layout shows when the chunk its first line comes from was tapped.
+const BASE_LAYOUTS=[DEF],isCustom=v=>v!==DEF;
 const customNames=()=>{const o=[];S.text.blocks.forEach(b=>Object.keys(b.slides).forEach(k=>{if(isCustom(k)&&!o.includes(k))o.push(k)}));return o};
-const defaultLayout=()=>{const d=((S.text&&S.text.timing)||{}).default_layout;return d&&(BASE_LAYOUTS.includes(d)||customNames().includes(d))?d:"1 Line"};
-function setDefaultLayout(v){histPush();S.text.timing=S.text.timing||{};if(v==="1 Line")delete S.text.timing.default_layout;else S.text.timing.default_layout=v;mark();draw()}
+const defaultLayout=()=>{const d=((S.text&&S.text.timing)||{}).default_layout;return d&&(BASE_LAYOUTS.includes(d)||customNames().includes(d))?d:DEF};
+function setDefaultLayout(v){histPush();S.text.timing=S.text.timing||{};if(v===DEF)delete S.text.timing.default_layout;else S.text.timing.default_layout=v;mark();draw()}
 // timing a made layout keeps for a section of its own (a section whose slides don't start where a chunk starts)
 const ownKey=(v,b,i)=>"@"+JSON.stringify([v,b.name,i]);
 const ownKeysOf=b=>Object.keys(taps).filter(k=>{if(k[0]!=="@")return false;try{return JSON.parse(k.slice(1))[1]===b.name}catch(e){return false}});
@@ -1843,12 +1840,12 @@ const shiftOwn=(b,d)=>ownKeysOf(b).forEach(k=>{if(taps[k]!=null)taps[k]+=d});
 const ownEntries=(v,b)=>(b.slides[v]||[]).map((t,i)=>t.trim()?{b,i,key:ownKey(v,b,i)}:null).filter(Boolean);
 const ownHas=(b,v)=>ownEntries(v,b).some(e=>taps[e.key]!=null);
 // for each slide of a layout: the chunk its first line starts at (-1: it doesn't start at one; -2: a blank slide)
-function chunkMatches(b,v){const fl=(b.slides["1 Line"]||[]).map(firstLine);let k=0;
+function chunkMatches(b,v){const fl=(b.slides[DEF]||[]).map(firstLine);let k=0;
  return (b.slides[v]||[]).map(t=>{if(!t.trim())return -2;const f=firstLine(t);let j=-1;if(f)for(let i=k;i<fl.length;i++)if(fl[i]===f){j=i;break}if(j>=0)k=j+1;return j})}
 const layoutAligned=(b,v)=>chunkMatches(b,v).every(j=>j!==-1);
-const layoutTimes=(b,v)=>{const t1=(b.slides["1 Line"]||[]).map((t,i)=>{const k=keyFor(b,i);return k&&taps[k]!=null?taps[k]:null});return chunkMatches(b,v).map(j=>j>=0?t1[j]:null)};
-const layoutName=v=>v==="1 Line"?"Default":v;
-const layoutLabel=v=>v==="1 Line"?"Default":v;
+const layoutTimes=(b,v)=>{const t1=(b.slides[DEF]||[]).map((t,i)=>{const k=keyFor(b,i);return k&&taps[k]!=null?taps[k]:null});return chunkMatches(b,v).map(j=>j>=0?t1[j]:null)};
+const layoutName=v=>v===DEF?"Default":v;
+const layoutLabel=v=>v===DEF?"Default":v;
 const firstLine=t=>norm((t||"").split("\n").find(l=>l.trim())||"");
 function block(n){return S.text.blocks.find(b=>b.name===n)}
 async function load(){S=await (await fetch("api/song")).json();taps=null;dirty=false;LOCK.newer=S.newer||"";lockBar();draw();
@@ -1955,14 +1952,14 @@ function pcPanel(){const p=$("div",{class:"pcpanel"},$("div",{class:"shead"},$("
   $("small",{text:a.lines?`${a.lines} lines · ${a.sections.join(" / ")||"no section headings"}`:"no lyrics"})),
   a.lines?$("button",{onclick:()=>pcImport(a)},"Import"):"")));return p}
 function mark(){dirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";histSoon();tellState()}
-// ---- undo: snapshots of the lyrics page (slides, links, taps, 2 Line moves, stretches) ----
+// ---- undo: snapshots of the lyrics page (slides, links, taps, stretches) ----
 let hist=[],hpos=-1,histT=null;
-function snap(){return JSON.stringify({text:S.text,taps,two,occ})}
+function snap(){return JSON.stringify({text:S.text,taps,occ})}
 function histReset(){clearTimeout(histT);histT=null;hist=[snap()];hpos=0;updUndo()}
 function histPush(){clearTimeout(histT);histT=null;if(rec||!S||!S.text||!taps||hpos<0)return;const v=snap();if(hist[hpos]===v)return;
  hist=hist.slice(0,hpos+1);hist.push(v);if(hist.length>100)hist.shift();hpos=hist.length-1;updUndo()}
 function histSoon(){if(rec)return;clearTimeout(histT);histT=setTimeout(histPush,400)}         // quick changes (typing, taps) count as one
-function restore(v){const o=JSON.parse(v);S.text=o.text;taps=o.taps;two=o.two;occ=o.occ;sel=null;dirty=true;draw();
+function restore(v){const o=JSON.parse(v);S.text=o.text;taps=o.taps;occ=o.occ;sel=null;dirty=true;draw();
  const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";updUndo()}
 function undo(){if(rec)stopRecording();histPush();if(hpos<=0)return;hpos--;restore(hist[hpos])}
 function redo(){if(hpos>=hist.length-1)return;hpos++;restore(hist[hpos])}
@@ -1983,8 +1980,7 @@ function editorRow(b,i){const sl=b.slides[ver];
  const fit=()=>{ta.style.height="auto";ta.style.height=ta.scrollHeight+"px"};requestAnimationFrame(fit);
  ta.onfocus=()=>{if(ta.value!==sl[i]){ta.value=sl[i];fit()}editing(b.name,i)};
  ta.onblur=()=>{document.querySelectorAll(".tile.editing").forEach(t=>t.classList.remove("editing"));const r=ruleText(sl[i]);if(ta.value!==r){ta.value=r;fit()}};
- ta.oninput=()=>{fit();const before=ver==="1 Line"?sl.slice():null;sl[i]=ta.value;
-  if(before){const t2=regroup2(b,before,sl,sl.map((_,k)=>k));if(t2){b.slides["2 Line"]=t2.slides;if(Object.keys(t2.moves).length)two[b.name]=t2.moves;else delete two[b.name]}}   // 2 Line follows what's typed
+ ta.oninput=()=>{fit();sl[i]=ta.value;
   mark();
   document.querySelectorAll(`.tile[data-b="${CSS.escape(b.name)}"][data-i="${i}"] .txt`).forEach(o=>o.textContent=ruleText(ta.value))};
  ta.onkeydown=e=>{
@@ -1995,7 +1991,7 @@ function editorRow(b,i){const sl=b.slides[ver];
   if(e.key==="Backspace"&&i===0&&!ta.value&&sl.length>1){e.preventDefault();const o0=sl.map((_,k)=>k);editSlides(b,sl.slice(1),o0.slice(1));storeTaps();mark();draw();focusTile(b.name,0,0);return}
   if(e.key==="ArrowDown"&&ta.selectionStart===ta.value.length){const n=document.querySelectorAll(".rows textarea"),k=[...n].indexOf(ta);if(n[k+1]){e.preventDefault();n[k+1].focus()}}
   if(e.key==="ArrowUp"&&ta.selectionStart===0){const n=document.querySelectorAll(".rows textarea"),k=[...n].indexOf(ta);if(k>0){e.preventDefault();n[k-1].focus()}}};
- const badge=$("button",{class:"t",title:ver==="1 Line"?"When this slide shows. Click, then ← / → to move it.":"When this slide shows (follows 1 Line). Click, then ← / → to move just this 2-line slide.",
+ const badge=$("button",{class:"t",title:ver===DEF?"When this slide shows. Click, then ← / → to move it.":"When this slide shows (follows the chunks). Click, then ← / → to give just this slide a time of its own.",
   onclick:ev=>select(b,i,ev)},"—");
  const cut=i>0?$("button",{class:"cut",title:"Start a new lyric section with this slide (and the ones after it)",onclick:()=>splitAt(b,i)},"✂"):
   $("button",{class:"cut",title:"Join these slides onto the end of the lyric section above",onclick:()=>joinUp(b)},"⤒");
@@ -2003,22 +1999,22 @@ function editorRow(b,i){const sl=b.slides[ver];
    if(v==="__new")splitAt(b,i);else if(v)sendTo(b,i,block(v))}},
   $("option",{value:"",text:"Send to…"}),...S.text.blocks.filter(x=>x!==b).map(x=>$("option",{value:x.name,text:x.name})),$("option",{value:"__new",text:"New section…"}));
  return $("div",{class:"r","data-b":b.name,"data-i":i},badge,ta,send,cut)}
-function groupBox(b,used){b.slides[ver]=b.slides[ver]||(isCustom(ver)?[...(b.slides["1 Line"]||[])]:[]);const sl=b.slides[ver];
+function groupBox(b,used){b.slides[ver]=b.slides[ver]||(isCustom(ver)?[...(b.slides[DEF]||[])]:[]);const sl=b.slides[ver];
  const tiles=$("div",{class:"tiles","data-tb":b.name,"data-v":""});sl.forEach((_,i)=>tiles.append(tile(b,i)));
  if(!sl.length)tiles.append($("div",{class:"none",text:"No slides"}));
  const rows=$("div",{class:"rows"});sl.forEach((_,i)=>rows.append(editorRow(b,i)));
  rows.append($("button",{class:"addrow",onclick:()=>{sl.push("");mark();draw();focusTile(b.name,sl.length-1,0)}},"+ slide"));
  const name=$("input",{class:"gname",value:b.name,style:`width:${Math.max(6,b.name.length*1.25+1)}ch`,oninput:e=>{e.target.style.width=Math.max(6,e.target.value.length*1.25+1)+"ch"},onchange:e=>{const old=b.name,n=e.target.value.trim();if(!n||block(n)){e.target.value=old;return}
   for(const k in taps)if(k.startsWith(old+":")){taps[n+k.slice(old.length)]=taps[k];delete taps[k]}
-  if(two[old]){two[n]=two[old];delete two[old]}const ex=(S.text.timing||{}).extend||{};if(ex[old]!=null){ex[n]=ex[old];delete ex[old]}if(occ[old]!=null){occ[n]=occ[old];delete occ[old]}
+  const ex=(S.text.timing||{}).extend||{};if(ex[old]!=null){ex[n]=ex[old];delete ex[old]}if(occ[old]!=null){occ[n]=occ[old];delete occ[old]}
   const AL=S.text.alternates||{};if(AL[old]){AL[n]=AL[old];delete AL[old]}if(altTab[old]!==undefined){altTab[n]=altTab[old];delete altTab[old]}
   b.name=n;for(const k in S.text.mapping)if(S.text.mapping[k]===old)S.text.mapping[k]=n;storeTaps();mark();draw()}});
  const core=coreList().includes(b),o=occurrences(b),lead=core&&leader(b),cand=core&&!lead&&leader(b,true);
- const where=!core?$("small",{text:used?"no lyrics on 1 Line yet":"not matched to a section yet",title:used?"":"Not matched to a section yet. Select a section below to link these lyrics."}):
+ const where=!core?$("small",{text:used?"no lyrics on Default yet":"not matched to a section yet",title:used?"":"Not matched to a section yet. Select a section below to link these lyrics."}):
   o.length>1&&!lead?$("select",{class:"occ",title:"Which time through the song to tap along with",onchange:ev=>{
     const old=occOf(b);occ[b.name]=+ev.target.value;const nu=occOf(b);
     tapEntries().filter(x=>x.b===b).forEach(x=>{if(taps[x.key]!=null)taps[x.key]+=nu.start-old.start});
-    shiftOwn(b,nu.start-old.start);for(const k in two[b.name]||{})two[b.name][k]+=nu.start-old.start;storeTaps();mark();
+    shiftOwn(b,nu.start-old.start);storeTaps();mark();
     const el=document.querySelector(`.slidebar[data-b="${CSS.escape(b.name)}"]`);if(el)el.replaceWith(slideBar(b));refreshTaps()}},
     ...o.map((s,j)=>{const op=$("option",{value:j,text:`at bar ${Math.round(s.bar*100)/100}`});if(j===(occ[b.name]||0))op.selected=true;return op})):
   $("small",{text:"at bar "+Math.round(o[0].bar*100)/100});
@@ -2029,7 +2025,7 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||(isCustom(ver)?[...(b.sli
    $("span",{class:"dot",style:`background:${secColor(b.name)}`}),
    core?$("button",{class:"sbtn secplay2","data-b":b.name,title:"Play this section from a bar before it, with its slides, to check the timing",onclick:()=>playPanel(b)},"▶"):"",name,
    core?$("span",{class:"tdone","data-b":b.name}):"",core?$("span",{class:"nowat"}):"",...(core&&isCustom(ver)?layoutTiming(b):[]),
-   tapUI?$("button",{class:"sbtn",title:"Clear this section's taps, 2 Line moves and length change",onclick:()=>resetBlock(b)},"Reset"):"",
+   tapUI?$("button",{class:"sbtn",title:"Clear this section's taps and length change",onclick:()=>resetBlock(b)},"Reset"):"",
    $("span",{class:"hx"},where,$("small",{text:o.length>1?`used ${o.length}× in the song`:""})),
    $("span",{class:"mini"},$("span",{class:"lbl",text:"Plays at"}),songMap(b),linked?"":$("span",{class:"lbl",text:"nowhere yet"})),
    $("span",{class:"hx"},$("span",{style:"flex:1"}),
@@ -2049,7 +2045,7 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||(isCustom(ver)?[...(b.sli
   $("div",{class:"sbody"},$("div",{class:"sinner"},
   core?altStrip(b):"",
   ...(altTab[b.name]&&curAlt(b)?[linkRow(b),$("div",{class:"pair wide"},altTiles(b),altRows(b)),core?slideBar(b):""]:
-   [linkRow(b),core?warn2(b):"",$("div",{class:"pair"+(core&&alts(b).length?" wide":"")},tiles,rows),core?slideBar(b):""]))))}
+   [linkRow(b),$("div",{class:"pair"+(core&&alts(b).length?" wide":"")},tiles,rows),core?slideBar(b):""]))))}
 // ---- open / closed lyric sections: closed shows one bar (dot, play, name, tapped, where it plays) ----
 // Every section starts closed. Recording opens the section it's recording and closes the one it opened before.
 let openSecs=new Set(),recOpened=new Set(),recOpenName=null;
@@ -2070,7 +2066,7 @@ function updOpenAll(){const b=document.getElementById("openall");if(!b)return;co
 const FOLLOW_LEAD=2;
 function followWant(beats){const core=coreList();let want=null,at=-Infinity;
  for(const x of S.sections){const b=block(S.text.mapping[x.index]);if(!b||!core.includes(b)||runOf(x,b)[0]<x.start-1e-6)continue;      // same lyrics straight on: not a new start
-  const ts=blockTimes(b,"1 Line").filter(t=>t!=null),first=ts.length?anchor(x,b)+(Math.min(...ts)-occOf(b).start):x.start,t=first-FOLLOW_LEAD;
+  const ts=blockTimes(b,DEF).filter(t=>t!=null),first=ts.length?anchor(x,b)+(Math.min(...ts)-occOf(b).start):x.start,t=first-FOLLOW_LEAD;
   if(t<=beats+1e-6&&t>=at){at=t;want=b.name}}
  return want}
 // keep the card that's taking over at a steady place on screen while the one before it closes and it opens
@@ -2091,11 +2087,11 @@ function syncRecOpen(){let want=rec&&rec.b?rec.b.name:null;
  if(!secOpen(want))setSecOpen(want,true,true);
  if(rec||playing||starting)followCard(want)}
 // ---- alternate lyrics: other slides for a section, for a time through that sings it differently ----
-// Each alternate's slides point at the original 1-line slide they come from, so they keep its timing.
+// Each alternate's slides point at the original chunk they come from, so they keep its timing.
 let altTab={};                               // lyric section -> the alternate open on its card (absent: Original)
 const alts=b=>((S.text.alternates=S.text.alternates||{})[b.name]=S.text.alternates[b.name]||[]);
 const altAt=()=>((S.text.timing=S.text.timing||{}).alt_at=S.text.timing.alt_at||{});
-function altOne(b){return (b.slides["1 Line"]||[])}
+function altOne(b){return (b.slides[DEF]||[])}
 function altName(b,start,title){const n=(prompt(title,start||"")||"").trim().slice(0,40);if(!n)return null;
  if(n.includes("·")){alert("Leave out the “·” in the name.");return null}
  if(alts(b).some(a=>a.name.toLowerCase()===n.toLowerCase()&&a.name!==start)){alert("“"+b.name+"” already has an alternate called “"+n+"”.");return null}return n}
@@ -2124,21 +2120,20 @@ function altStrip(b){const L=alts(b),cur=altTab[b.name]||null;if(!L.length)retur
    cur?$("span",{class:"mixsep"}):"",cur?altButtons(b):"",
    $("span",{class:"lbl althint",title:"An arrangement can still pick another version for a part.",text:"Click a time through in the song strip below to give it "+(cur?"“"+cur+"”":"the Original")+"."})))}
 const curAlt=b=>{const a=alts(b).find(x=>x.name===altTab[b.name]);if(!a)altTab[b.name]=null;return a||null};
-// the alternate's slides as they'll show (2 Line pairs its lines, as the export does). On 1 Line each tile
+// the alternate's slides as they'll show (its own chunks). On Default each tile
 // lights up with the original slide it takes its timing from.
 function altTiles(b){const a=curAlt(b),box=$("div",{class:"tiles alttiles","data-tb":b.name,"data-v":a.name});box.append(...altTileEls(b,a));return box}
-// an alternate's slides as tiles (data-ai: its own slide number, 2 Line paired)
+// an alternate's slides as tiles (data-ai: its own slide number)
 function altTileEls(b,a){const kept=a.slides.filter(x=>(x.text||"").trim()),out=[];
  const tl=(i,txt)=>$("div",{class:"tile alt","data-b":b.name,"data-ai":i,title:"“"+a.name+"”"},$("span",{class:"n",text:i+1}),$("div",{class:"txt",style:"white-space:pre-line",text:ruleText(txt)}));
- if(ver==="2 Line")for(let i=0;i<kept.length;i+=2)out.push(tl(i/2,kept.slice(i,i+2).map(x=>x.text).join("\n")));
- else kept.forEach((x,i)=>out.push(tl(i,x.text)));
+ kept.forEach((x,i)=>out.push(tl(i,x.text)));
  if(!kept.length)out.push($("div",{class:"none",text:"No slides"}));return out}
 // which version a time through plays in the editor: the default set under Plays at ("" = the original)
 function versionAt(b,s){const v=((S.text.timing||{}).alt_at||{})[s.index]||"";return v&&alts(b).some(a=>a.name===v)?v:""}
 // the alternate's slide showing when the original's slide i is up: the last one it keeps at or before i
-// (a slide it leaves out holds the one before it, as the export does); 2 Line pairs them
+// (a slide it leaves out holds the one before it, as the export does)
 function altIndex(b,v,i){const a=alts(b).find(x=>x.name===v);if(!a||i<0)return -1;let j=-1;
- a.slides.filter(x=>(x.text||"").trim()).forEach((x,k)=>{if(x.src<=i)j=k});return j<0?-1:ver==="2 Line"?Math.floor(j/2):j}
+ a.slides.filter(x=>(x.text||"").trim()).forEach((x,k)=>{if(x.src<=i)j=k});return j<0?-1:j}
 // show version v's slides in a card's tile viewer (playback switches it to the version playing)
 function showTiles(b,v){document.querySelectorAll(".tiles[data-tb]").forEach(box=>{if(box.dataset.tb!==b.name||box.dataset.v===v)return;
  const a=v&&alts(b).find(x=>x.name===v);box.innerHTML="";box.dataset.v=v;
@@ -2362,55 +2357,42 @@ function separate(){const t=S.text.timing=S.text.timing||{};return t.separate=t.
 // A lyric section that's a variant of an earlier one (as many slides, at least half of them the same:
 // CHORUS 1 / CHORUS 2 with a changed first line) uses that one's timing, unless it's timed separately.
 function leader(b,evenIfSeparate){if(!b||(!evenIfSeparate&&separate().includes(b.name)))return null;
- const words=x=>(x.slides["1 Line"]||[]).filter(t=>t.trim()).map(norm),mine=words(b);if(!mine.length)return null;
+ const words=x=>(x.slides[DEF]||[]).filter(t=>t.trim()).map(norm),mine=words(b);if(!mine.length)return null;
  const core=coreList(),i=core.indexOf(b);
  for(let j=0;j<i;j++){const a=core[j],theirs=words(a);if(theirs.length!==mine.length)continue;
   if(mine.filter((t,k)=>t===theirs[k]).length*2>=mine.length)return leader(a)||a}
  return null}
-// copy each leader's taps (and 2 Line moves) onto its followers, measured from their own time through
+// copy each leader's taps onto its followers, measured from their own time through
 function syncFollowers(){coreList().forEach(b=>{const a=leader(b);if(!a)return;const d=occOf(b).start-occOf(a).start;
- (b.slides["1 Line"]||[]).forEach((t,i)=>{const kb=keyFor(b,i);if(!kb)return;const ka=a.name+kb.slice(b.name.length);if(taps[ka]!=null)taps[kb]=taps[ka]+d;else delete taps[kb]});
- delete two[b.name];const t2={};for(const k in two[a.name]||{})t2[k]=two[a.name][k]+d;if(Object.keys(t2).length)two[b.name]=t2})}
-let Q=null, taps=null, sel=null, two={}, ptr=0, AC=null, chosen=null, chosenKey="", playing=null, posBeats=0, mix=null, mixKey="", refBuf={}, out=null;
+ (b.slides[DEF]||[]).forEach((t,i)=>{const kb=keyFor(b,i);if(!kb)return;const ka=a.name+kb.slice(b.name.length);if(taps[ka]!=null)taps[kb]=taps[ka]+d;else delete taps[kb]});
+})}
+let Q=null, taps=null, sel=null, ptr=0, AC=null, chosen=null, chosenKey="", playing=null, posBeats=0, mix=null, mixKey="", refBuf={}, out=null;
 let occ={};   // lyric section -> index (into its occurrences) of the one being tapped
 function coreList(){const order=[];S.sections.forEach(s=>{const n=S.text.mapping[s.index];const b=block(n);
-  if(b&&(b.slides["1 Line"]||[]).some(t=>t.trim())&&!order.includes(b))order.push(b)});return order}
+  if(b&&(b.slides[DEF]||[]).some(t=>t.trim())&&!order.includes(b))order.push(b)});return order}
 function occurrences(b){return S.sections.filter(s=>S.text.mapping[s.index]===b.name)}
 function occOf(b){const o=occurrences(b);return o[Math.min(occ[b.name]||0,o.length-1)]}
 function tapEntries(){const out=[];coreList().filter(b=>!leader(b)).forEach(b=>{const sec=occOf(b);
-  (b.slides["1 Line"]||[]).filter(t=>t.trim()).forEach((t,k)=>out.push({b,sec,k,text:t,key:b.name+":"+k}))});return out}
-// the tap key of 1-line slide i of block b (empty slides aren't tapped)
-function keyFor(b,i){const sl=b.slides["1 Line"]||[];if(!(sl[i]||"").trim())return null;let k=0;for(let j=0;j<i;j++)if((sl[j]||"").trim())k++;return b.name+":"+k}
+  (b.slides[DEF]||[]).filter(t=>t.trim()).forEach((t,k)=>out.push({b,sec,k,text:t,key:b.name+":"+k}))});return out}
+// the tap key of chunk i of block b (empty slides aren't tapped)
+function keyFor(b,i){const sl=b.slides[DEF]||[];if(!(sl[i]||"").trim())return null;let k=0;for(let j=0;j<i;j++)if((sl[j]||"").trim())k++;return b.name+":"+k}
 const norm=t=>(t||"").toLowerCase().replace(/[^a-z0-9 ]/g,"").replace(/\s+/g," ").trim();
 // when each slide of version v shows (beats in the tapped occurrence; null = not tapped).
-// 2 Line follows 1 Line: a 2-line slide changes with the 1-line slide that starts it.
-function blockTimes(b,v){const one=b.slides["1 Line"]||[];const t1=one.map((t,i)=>{const k=keyFor(b,i);return k&&taps[k]!=null?taps[k]:null});
- if(v==="1 Line")return t1;
- if(isCustom(v)){if(ownHas(b,v))return (b.slides[v]||[]).map((_,k)=>{const x=taps[ownKey(v,b,k)];return x!=null?x:null});return layoutTimes(b,v)}      // its own cues, else the chunks' times; none: needs timing
- const ones=one.map(norm),out=[];let k=0;
- // the 2-line slides are the 1-line lines in order: match by position (a repeated line can't fool it)
- const filled=ones.map((t,i)=>t?i:-1).filter(i=>i>=0),twos=(b.slides["2 Line"]||[]).map(t=>t.split("\n").filter(l=>l.trim()).map(norm));
- if(JSON.stringify(twos.flat())===JSON.stringify(filled.map(i=>ones[i]))){let at=0;
-  twos.forEach(ls=>{const j=ls.length&&at<filled.length?filled[at]:null;out.push(j!=null?t1[j]:(out.length?out[out.length-1]:null));at+=ls.length});
-  const o=two[b.name]||{};for(const i in o)if(+i<out.length&&out[+i]!=null)out[+i]=o[i];return out}
- (b.slides["2 Line"]||[]).forEach(t=>{const f=norm(t.split("\n")[0]);let j=-1;
-  for(let i=k;i<ones.length;i++)if(ones[i]===f||(f&&ones[i].startsWith(f.slice(0,12)))){j=i;break}
-  if(j<0)j=Math.min(k,one.length-1);out.push(j>=0&&j<t1.length?t1[j]:(out.length?out[out.length-1]:null));k=j+1});
- const o=two[b.name]||{};for(const i in o)if(+i<out.length&&out[+i]!=null)out[+i]=o[i];return out}
+// the times a layout's slides show: the chunks' (Default), a layout's own cues where it has them, else the chunks' times it starts at
+function blockTimes(b,v){const one=b.slides[DEF]||[];const t1=one.map((t,i)=>{const k=keyFor(b,i);return k&&taps[k]!=null?taps[k]:null});
+ if(v===DEF)return t1;
+ if(ownHas(b,v))return (b.slides[v]||[]).map((_,k)=>{const x=taps[ownKey(v,b,k)];return x!=null?x:null});return layoutTimes(b,v)}      // its own cues, else the chunks' times; none: needs timing
 const sl=b=>b.slides[ver]||[];
-function moved(b,i){return !!(ver==="2 Line"&&two[b.name]&&two[b.name][i]!=null)}
-function loadTaps(){taps={};two={};const bt=(S.text.timing||{}).blocks||{};
+function loadTaps(){taps={};const bt=(S.text.timing||{}).blocks||{};
  coreList().forEach(b=>{const t=bt[b.name];if(!t)return;const o=occurrences(b);const i=Math.max(0,o.findIndex(s=>String(s.index)===String(t.section)));
-  occ[b.name]=i;const sec=o[i];(t.offsets||[]).forEach((x,k)=>{if(x!=null)taps[b.name+":"+k]=sec.start+x});
-  for(const k in t.two||{})(two[b.name]=two[b.name]||{})[k]=sec.start+t.two[k]});
+  occ[b.name]=i;const sec=o[i];(t.offsets||[]).forEach((x,k)=>{if(x!=null)taps[b.name+":"+k]=sec.start+x})});
  const ow=(S.text.timing||{}).own||{};for(const v in ow)for(const bn in ow[v]){const b=block(bn);if(!b||!coreList().includes(b)||!b.slides[v])continue;const sec=occOf(b);
   (ow[v][bn].offsets||[]).forEach((x,k)=>{if(x!=null)taps[ownKey(v,b,k)]=sec.start+x})}
  syncFollowers()}
 function storeTaps(){histSoon();syncFollowers();const blocks={};const sep=separate().filter(n=>block(n));
- const E=coreList().flatMap(b=>(b.slides["1 Line"]||[]).map((t,i)=>keyFor(b,i)).filter(Boolean).map(key=>({b,key})));
+ const E=coreList().flatMap(b=>(b.slides[DEF]||[]).map((t,i)=>keyFor(b,i)).filter(Boolean).map(key=>({b,key})));
  coreList().forEach(b=>{const mine=E.filter(e=>e.b===b);if(mine.length&&mine.some(e=>taps[e.key]!=null)){const sec=occOf(b);
-  blocks[b.name]={offsets:mine.map(e=>taps[e.key]!=null?taps[e.key]-sec.start:null),section:String(sec.index)};
-  const o=two[b.name]||{},n2=(b.slides["2 Line"]||[]).length;const t2={};for(const k in o)if(+k<n2)t2[k]=o[k]-sec.start;if(Object.keys(t2).length)blocks[b.name].two=t2}});
+  blocks[b.name]={offsets:mine.map(e=>taps[e.key]!=null?taps[e.key]-sec.start:null),section:String(sec.index)}}});
  const own={};Object.keys(taps).forEach(k=>{if(k[0]!=="@"||taps[k]==null)return;let a;try{a=JSON.parse(k.slice(1))}catch(e){return}
   const [v,bn,i]=a,b=block(bn);if(!b||!b.slides[v]||!coreList().includes(b))return;const sec=occOf(b);
   const o=(own[v]=own[v]||{})[bn]=own[v][bn]||{offsets:b.slides[v].map(()=>null),section:String(sec.index)};if(i<o.offsets.length)o.offsets[i]=taps[k]-sec.start});
@@ -2516,7 +2498,7 @@ function extAt(s,b){const ex=extendOf(b);if(ex<=0)return ex;const z=runOf(s,b)[1
  for(const x of S.sections){if(x.start<z-1e-6)continue;const m=block(S.text.mapping[x.index]);if(m&&core.includes(m))break;room=x.end-z}
  return Math.min(ex,room)}
 function recEnd(b){return runOf(occOf(b),b)[1]+extendOf(b)}
-function spills(b){const end=runOf(occOf(b),b)[0]===occOf(b).start&&runOf(occOf(b),b)[1]>occOf(b).end+1e-6?occOf(b).end:Infinity;return blockTimes(b,"1 Line").some(t=>t!=null&&t>=end-1e-6)}
+function spills(b){const end=runOf(occOf(b),b)[0]===occOf(b).start&&runOf(occOf(b),b)[1]>occOf(b).end+1e-6?occOf(b).end:Infinity;return blockTimes(b,DEF).some(t=>t!=null&&t>=end-1e-6)}
 // where song section s's copy of b's taps is measured from
 function anchor(s,b){return spills(b)?runOf(s,b)[0]+(occOf(b).start-runOf(occOf(b),b)[0]):s.start}
 function afterIdx(b){return spills(b)?S.sections.findIndex(x=>near(x.end,recEnd(b))):S.sections.indexOf(occOf(b))}
@@ -2526,7 +2508,7 @@ function followOn(b){const core=coreList();
   if(LMODE==="quick")return null}        // Quick: a repeat or a part with no lyrics next means stop and jump
  return null}
 function continueInto(f){const o=occurrences(f.b),old0=occOf(f.b);occ[f.b.name]=Math.max(0,o.indexOf(f.s));shiftOwn(f.b,occOf(f.b).start-old0.start);        // tap along with this time through
- tapEntries().filter(e=>e.b===f.b).forEach(e=>delete taps[e.key]);delete two[f.b.name];
+ tapEntries().filter(e=>e.b===f.b).forEach(e=>delete taps[e.key]);
  rec={b:f.b,ending:false};ptr=firstOf(f.b);lastTap=-1;storeTaps();
  const y=document.getElementById("main").scrollTop;draw();document.getElementById("main").scrollTop=y;
  const st=document.getElementById("tapstatus");if(st)st.textContent="Recording "+f.b.name}
@@ -2542,20 +2524,20 @@ async function recordFrom(beats){histPush();const n=S.numerator||4,st=()=>docume
  if(!b){const nx=S.sections.find(x=>x.start>=beats-1e-6&&coreList().includes(block(S.text.mapping[x.index])));
   if(!nx){st().textContent="No lyrics after the playhead. Move it back by clicking the song bar.";return}if(leader(block(S.text.mapping[nx.index])))ownTiming(block(S.text.mapping[nx.index]));
   b=block(S.text.mapping[nx.index]);s=nx;start=nx.start;at=null}
- stop();if(ver!=="1 Line"||esView){ver="1 Line";esView=false;draw()}
+ stop();if(ver!==DEF||esView){ver=DEF;esView=false;draw()}
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
  const o=occurrences(b),i=o.indexOf(s);
  if(i>=0&&o[i]!==occOf(b)){const old=occOf(b);occ[b.name]=i;const d=s.start-old.start;      // tap along with this time through
-  shiftOwn(b,d);tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null)taps[e.key]+=d});for(const k in two[b.name]||{})two[b.name][k]+=d;draw()}
+  shiftOwn(b,d);tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null)taps[e.key]+=d});draw()}
  const from=at?beats-anchor(s,b)+occOf(b).start:occOf(b).start;        // the playhead, in the stretch these taps are on
- tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null&&taps[e.key]>=from-1e-6)delete taps[e.key]});delete two[b.name];storeTaps();
+ tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null&&taps[e.key]>=from-1e-6)delete taps[e.key]});storeTaps();
  rec={b,ending:false};ptr=tapEntries().findIndex(e=>e.b===b&&taps[e.key]==null);if(ptr<0){rec=null;st().textContent=b.name+" has no slides after the playhead.";refreshTaps();return}
  lastTap=-1;sel=null;refreshTaps();await play(Math.max(0,start-PRE*n),start);if(rec&&rec.b===b)st().textContent="Recording "+b.name+" from bar "+fmt(start).split(".")[0]}
 function ownTiming(b){if(leader(b)){separate().push(b.name);storeTaps();mark()}}
-async function recordSection(b){ownTiming(b);histPush();if(ver!=="1 Line"||esView){ver="1 Line";esView=false;draw()}      // taps go on the 1-line slides
+async function recordSection(b){ownTiming(b);histPush();if(ver!==DEF||esView){ver=DEF;esView=false;draw()}      // taps go on the chunks
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
  const E=tapEntries();E.filter(e=>e.b===b).forEach(e=>delete taps[e.key]);storeTaps();
- delete two[b.name];rec={b,ending:false};ptr=firstOf(b);lastTap=-1;sel=null;const sec=occOf(b);
+ rec={b,ending:false};ptr=firstOf(b);lastTap=-1;sel=null;const sec=occOf(b);
  refreshTaps();await play(Math.max(0,sec.start-PRE*(S.numerator||4)),sec.start);
  const st=document.getElementById("tapstatus");if(st&&rec&&rec.b===b)st.textContent="Recording "+b.name}
 function endSection(complete){if(!rec||rec.ending)return;rec.ending=true;const done=rec.b;
@@ -2575,12 +2557,12 @@ function planText(){if(LMODE==="complete")return "Complete: plays straight throu
   if(prev&&S.sections[afterIdx(prev)+1]===occOf(b))r.push(b);else runs.push([b])});
  return "Quick records "+runs.map(r=>r.map(b=>b.name).join(" → ")).join(", then ")+"."+(follow.length?" "+follow.join(" · ")+".":"")}
 function stopRecording(){const was=!!rec;rec=null;if(was)histPush();stop();const st=document.getElementById("tapstatus");if(st)st.textContent="";refreshTaps()}
-function autofill(b){const n=S.numerator||4,sec=occOf(b),mine=tapEntries().filter(e=>e.b===b);if(!mine.length)return;delete two[b.name];
+function autofill(b){const n=S.numerator||4,sec=occOf(b),mine=tapEntries().filter(e=>e.b===b);if(!mine.length)return;
  const bars=Math.max(1,Math.floor(Math.round((sec.end-sec.start)/n)/mine.length));
  mine.forEach((e,k)=>taps[e.key]=sec.start+k*bars*n);mark();storeTaps();refreshTaps()}
 // each slide that isn't tapped follows the one before it by 1 or 2 bars; with nothing tapped yet the first goes on the section's downbeat
 function autoStep(b,bars){if(leader(b))return;if(rec&&rec.b===b){if(!rec.auto&&!rec.ending)autoRec(b,bars);return}
- const n=S.numerator||4,one=b.slides["1 Line"]||[],keys=one.map((_,i)=>keyFor(b,i)).filter(Boolean);if(!keys.length)return;
+ const n=S.numerator||4,one=b.slides[DEF]||[],keys=one.map((_,i)=>keyFor(b,i)).filter(Boolean);if(!keys.length)return;
  let prev=keys.some(k=>taps[k]!=null)?null:occOf(b).start-bars*n,changed=false;histPush();
  keys.forEach(k=>{if(taps[k]!=null){prev=taps[k];return}if(prev==null)return;taps[k]=prev+bars*n;prev=taps[k];changed=true});
  if(changed){mark();storeTaps();refreshTaps()}}
@@ -2626,37 +2608,13 @@ function copySel(){const list=(sel||[]).filter(x=>x.v===ver);if(!list.length)ret
  slideClip=list.map(x=>{const b=block(x.b);return b?(b.slides[ver]||[])[x.i]||"":""}).filter(t=>t.trim());
  try{navigator.clipboard&&navigator.clipboard.writeText(slideClip.join("\n\n"))}catch(e){}
  const st=document.getElementById("tapstatus");if(st)st.textContent="Copied "+slideClip.length+" slide"+(slideClip.length===1?"":"s")+". Select a slide in another section and press ⌘V.";updSelBar()}
-// change a section's slides (this version) and keep each slide's taps / 2 Line moves with it: origin[k] = where the new slide k was before (-1: new)
+// change a section's slides (this layout) and keep each slide's cues with it: origin[k] = where the new slide k was before (-1: new)
 function editSlides(b,ns,origin,grp){const old=b.slides[ver]||[];
- if(ver==="1 Line"){const two2=regroup2(b,old,ns,origin,grp);const oldT=old.map((t,i)=>{const k=keyFor(b,i);return k&&taps[k]!=null?taps[k]:null});
-  Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":"))delete taps[k]});b.slides["1 Line"]=ns;let n=0;
-  ns.forEach((t,i)=>{if(!t.trim())return;const o=origin[i];if(o>=0&&oldT[o]!=null)taps[b.name+":"+n]=oldT[o];n++});b.lines=ns.filter(t=>t.trim());
-  if(two2){b.slides["2 Line"]=two2.slides;if(Object.keys(two2.moves).length)two[b.name]=two2.moves;else delete two[b.name]}}
- else{const o=two[b.name]||{},no={};origin.forEach((from,i)=>{if(from>=0&&o[from]!=null)no[i]=o[from]});b.slides["2 Line"]=ns;
-  if(Object.keys(no).length)two[b.name]=no;else delete two[b.name]}}
-// 2 Line follows 1 Line: when its lines are the 1 Line slides in order (as imported), a change to the 1 Line slides is made to the 2 Line ones too:
-// deleted lines leave their slide, pasted lines come in as new slides of two, and moved 2 Line times stay with their slide. Hand-edited 2 Line is left alone.
-function regroup2(b,old,ns,origin,grp){const g0=grp||origin;const twos=(b.slides["2 Line"]||[]),filled=old.map((t,i)=>t.trim()?i:-1).filter(i=>i>=0);
- const lines=twos.map(t=>t.split("\n").filter(l=>l.trim()));
- if(!twos.length||JSON.stringify(lines.flat().map(norm))!==JSON.stringify(filled.map(i=>norm(old[i]))))return null;
- const groupOf={};let at=0;lines.forEach((ls,g)=>ls.forEach(()=>{groupOf[filled[at++]]=g}));
- const out=[];let run=0;
- ns.forEach((t,i)=>{if(!t.trim())return;const o=g0[i];let g;if(o>=0&&groupOf[o]!=null){g=groupOf[o];run=0}else{g="n"+Math.floor(run/2);run++}
-  const last=out[out.length-1];if(last&&last.g===g&&last.lines.length<(typeof g==="number"?99:2))last.lines.push(t);else out.push({g,lines:[t]})});
- const o2=two[b.name]||{},moves={},seen=new Set();out.forEach((x,k)=>{if(typeof x.g==="number"&&!seen.has(x.g)){seen.add(x.g);if(o2[x.g]!=null)moves[k]=o2[x.g]}});
- return {slides:out.map(x=>x.lines.join("\n")),moves}}
-// 2 Line is built from 1 Line. If it no longer holds the same lines in the same order (edited by hand there), say so and offer to rebuild
-const left2={};
-// compared line by line on both sides: a 1-line slide may hold two lines of text, which a rebuilt 2-line slide splits
-const lines2=sl=>(sl||[]).flatMap(t=>String(t||"").split("\n")).map(norm).filter(Boolean);
-function desync2(b){const one=lines2(b.slides["1 Line"]);if(!one.length)return false;
- return JSON.stringify(lines2(b.slides["2 Line"]))!==JSON.stringify(one)}
-function rebuild2(b){const one=(b.slides["1 Line"]||[]).filter(t=>t.trim()),p=[];for(let i=0;i<one.length;i+=2)p.push(one.slice(i,i+2).join("\n"));
- if(!confirm("Rebuild "+b.name+"'s 2 Line slides from its 1 Line slides, in pairs of lines? Anything you changed by hand on 2 Line, including slides you moved, is replaced."))return;
- histPush();b.slides["2 Line"]=p;delete two[b.name];left2[b.name]=JSON.stringify(b.slides["1 Line"]);storeTaps();mark();draw()}
-function warn2(b){if(!desync2(b)||left2[b.name]===JSON.stringify(b.slides["1 Line"]))return "";
- return $("div",{class:"warn2"},$("span",{text:"2 Line no longer matches 1 Line here: its lines aren't the 1 Line slides in order."}),
-  $("button",{class:"sbtn",onclick:()=>rebuild2(b)},"Rebuild 2 Line"),$("button",{class:"sbtn",title:"Keep 2 Line as it is. This asks again if 1 Line changes",onclick:()=>{left2[b.name]=JSON.stringify(b.slides["1 Line"]);draw()}},"Leave as is"))}
+ if(ver===DEF){const oldT=old.map((t,i)=>{const k=keyFor(b,i);return k&&taps[k]!=null?taps[k]:null});
+  Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":"))delete taps[k]});b.slides[DEF]=ns;let n=0;
+  ns.forEach((t,i)=>{if(!t.trim())return;const o=origin[i];if(o>=0&&oldT[o]!=null)taps[b.name+":"+n]=oldT[o];n++});b.lines=ns.filter(t=>t.trim())}
+ else{const oldO=old.map((_,i)=>taps[ownKey(ver,b,i)]);old.forEach((_,i)=>delete taps[ownKey(ver,b,i)]);b.slides[ver]=ns;
+  origin.forEach((from,i)=>{if(from>=0&&oldO[from]!=null)taps[ownKey(ver,b,i)]=oldO[from]})}}
 function deleteSel(){const list=(sel||[]).filter(x=>x.v===ver);if(!list.length)return;const by={};list.forEach(x=>(by[x.b]=by[x.b]||new Set()).add(x.i));histPush();
  for(const bn in by){const b=block(bn);if(!b)continue;const old=b.slides[ver]||[],keep=old.map((_,i)=>i).filter(i=>!by[bn].has(i));editSlides(b,keep.map(i=>old[i]),keep)}
  sel=null;selFrom=null;storeTaps();mark();draw()}
@@ -2667,7 +2625,7 @@ function pasteInto(b,after){if(!slideClip.length||rec)return;const old=b.slides[
  editSlides(b,[...old.slice(0,at),...slideClip,...old.slice(at)],origin);
  sel=slideClip.map((_,k)=>({b:b.name,v:ver,i:at+k}));selFrom=sel[0];storeTaps();mark();draw()}
 function shiftAll(b,dir){if(rec||leader(b))return;const d=dir*Q,ks=Object.keys(taps).filter(k=>k.startsWith(b.name+":"));if(!ks.length)return;
- if(Math.min(...ks.map(k=>taps[k]))+d<0)return;histPush();ks.forEach(k=>taps[k]+=d);const o=two[b.name]||{};for(const k in o)o[k]=Math.max(0,o[k]+d);
+ if(Math.min(...ks.map(k=>taps[k]))+d<0)return;histPush();ks.forEach(k=>taps[k]+=d);
  storeTaps();mark();refreshTaps()}
 function playPanel(b){if(rec)return;if(panelPlay===b.name&&(playing||starting)){panelPlay=null;panelStop=null;stop();return}
  const o=occOf(b);if(!o)return;play(Math.max(0,o.start-(S.numerator||4)),undefined,secEnd(b),b.name)}
@@ -2700,14 +2658,13 @@ document.addEventListener("keydown",e=>{if(tab!=="lyrics"||!S||!S.text||!(e.meta
  else if(k==="v"&&slideClip.length){const b=panelUnder()||(sel&&sel.length?block(sel[sel.length-1].b):null);if(b){e.preventDefault();pasteInto(b,lastSel(b))}}});
 const NUDGE=1;      // ← / → move slides one beat (a quarter note), whatever the snap
 function nudge(dir){if(!sel)return;let moved=false;
- // work out every new time first, so moving one 2-line slide can't shift another's
+ // work out every new time first, so moving one slide can't shift another's
  const plan=sel.filter(x=>x.v===ver).map(x=>{const b=block(x.b);if(!b||leader(b))return null;const t=blockTimes(b,ver)[x.i];return t==null?null:{x,b,t:Math.max(0,t+dir*NUDGE)}}).filter(Boolean);
- plan.forEach(({x,b,t})=>{if(x.v==="1 Line"){const k=keyFor(b,x.i);if(k&&taps[k]!=null){taps[k]=t;moved=true}}
-  else{(two[b.name]=two[b.name]||{})[x.i]=t;moved=true}});
+ plan.forEach(({x,b,t})=>{if(x.v===DEF){const k=keyFor(b,x.i);if(k&&taps[k]!=null){taps[k]=t;moved=true}}
+  else{if(!ownHas(b,x.v)){const t0=layoutTimes(b,x.v);ownEntries(x.v,b).forEach(e=>{if(t0[e.i]!=null)taps[e.key]=t0[e.i]})}      // moving a slide gives the section cues of its own
+   taps[ownKey(x.v,b,x.i)]=t;moved=true}});
  if(moved){mark();storeTaps();refreshTaps()}}
-function unmove(){if(!sel)return false;let done=false;
- sel.filter(x=>x.v==="2 Line").forEach(x=>{const o=two[x.b];if(o&&o[x.i]!=null){delete o[x.i];if(!Object.keys(o).length)delete two[x.b];done=true}});
- if(done){mark();storeTaps();refreshTaps()}return done}
+function unmove(){return false}
 function countIn(at,from,to){const n=S.numerator||4,spb=60/S.bpm;
  for(let bt=Math.ceil(Math.max(from,to-n)-1e-6);bt<to-1e-6;bt++){const o=AC.createOscillator(),g=AC.createGain(),t=at+(bt-from)*spb;
   o.frequency.value=((bt%n)+n)%n===0?1600:1100;clicks.push(o);
@@ -2719,7 +2676,7 @@ function seekTap(beats){const n=S.numerator||4;posBeats=Math.max(0,Math.round(be
 // a stretched part: the section's colour in diagonal stripes with dark lines
 const stripes=c=>`background:repeating-linear-gradient(135deg,${c} 0 6px,rgba(0,0,0,.55) 6px 10px)`;
 function songBar(){const L=S.length||1;const bar=$("div",{class:"songbar",title:"Click to move the playhead here"});
- S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);const core=b&&(b.slides["1 Line"]||[]).some(t=>t.trim());
+ S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);const core=b&&(b.slides[DEF]||[]).some(t=>t.trim());
   bar.append($("div",{class:"sb"+(core?" core":""),style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;`+(core?`background:${secColor(b.name)}`:""),
    title:`${s.name} · bar ${Math.round(s.bar*100)/100}`+(b?` · ${b.name}`:" · no lyrics")},s.name))});
  coreList().forEach(b=>S.sections.filter(s=>S.text.mapping[s.index]===b.name).forEach(s=>{const z=runOf(s,b)[1];if(!near(z,s.end))return;   // once, after the run
@@ -2761,9 +2718,9 @@ function slideBar(b){const [a,z,sec,end]=barSpan(b),n=S.numerator||4,W=z-a,pc=x=
 function drawSlideMarks(){const E=tapEntries();document.querySelectorAll(".slidebar[data-b]").forEach(box=>{const b=block(box.dataset.b);if(!b)return;
  if(dragging!==b.name&&+box.dataset.z!==barSpan(b)[1]){const nb=slideBar(b);box.replaceWith(nb);box=nb}      // its span changed
  const [a,z]=barSpan(b),W=z-a,marks=box.querySelector(".marks");marks.innerHTML="";
- blockTimes(b,ver).forEach((t,i)=>{if(t==null)return;const k=ver==="1 Line"?keyFor(b,i):null,n=k?E.findIndex(e=>e.key===k):-1;
-  const m=$("div",{class:"smk"+(t>=secEnd(b)-1e-6?" out":"")+(isSel(b,i)?" sel":"")+(n>=0&&n===lastTap&&rec?" cur":"")+(moved(b,i)?" moved":""),style:`left:${100*(Math.min(z,Math.max(a,t))-a)/W}%;border-color:${secColor(b.name)}`,
-   title:`Slide ${i+1} · ${fmt(t)}`+(moved(b,i)?" · moved by hand (Backspace puts it back)":"")+" · click, then ← / → to move it"},$("span",{text:String(i+1)}));
+ blockTimes(b,ver).forEach((t,i)=>{if(t==null)return;const k=ver===DEF?keyFor(b,i):null,n=k?E.findIndex(e=>e.key===k):-1;
+  const m=$("div",{class:"smk"+(t>=secEnd(b)-1e-6?" out":"")+(isSel(b,i)?" sel":"")+(n>=0&&n===lastTap&&rec?" cur":""),style:`left:${100*(Math.min(z,Math.max(a,t))-a)/W}%;border-color:${secColor(b.name)}`,
+   title:`Slide ${i+1} · ${fmt(t)}`+" · click, then ← / → to move it"},$("span",{text:String(i+1)}));
   m.onclick=e=>{e.stopPropagation();select(b,i,e)};
   marks.append(m)})})}
 // where the song is: the section playing, its lyric section, and the same moment in the
@@ -2775,14 +2732,14 @@ function playingAt(beats){let s=S.sections.find(x=>beats>=x.start&&beats<x.end);
  if(!b||!coreList().includes(b))return {s,b:null,local:null};
  return {s,b,local:beats-anchor(s,b)+occOf(b).start}}
 let nowKey="";
-// the slide up now: {b, s (the time through), i (its 1-line/2-line slide by the original's timing)}.
+// the slide up now: {b, s (the time through), i (its chunk by the original's timing)}.
 // A section's first slide may come before its downbeat (a pickup): then it's up already.
 function slideNow(beats,at){const n=S.numerator||4,core=coreList(),last=(b,local,v)=>{let i=-1;blockTimes(b,v||ver).forEach((t,k)=>{if(t!=null&&t<=local+1e-6)i=k});return i};
  for(const x of S.sections){if(x.start<=beats+1e-6)continue;if(x.start-beats>2*n)break;
   const b2=block(S.text.mapping[x.index]);if(!b2||!core.includes(b2))continue;
   if(runOf(x,b2)[0]<x.start-1e-6)break;                       // the same lyrics straight on: not a new start
-  const loc=beats-anchor(x,b2)+occOf(b2).start,i=last(b2,loc);if(i>=0)return {b:b2,s:x,i,i1:last(b2,loc,"1 Line")};break}
- if(!at||!at.b)return null;return {b:at.b,s:at.s,i:last(at.b,at.local),i1:last(at.b,at.local,"1 Line")}}
+  const loc=beats-anchor(x,b2)+occOf(b2).start,i=last(b2,loc);if(i>=0)return {b:b2,s:x,i,i1:last(b2,loc,DEF)};break}
+ if(!at||!at.b)return null;return {b:at.b,s:at.s,i:last(at.b,at.local),i1:last(at.b,at.local,DEF)}}
 function moveSlideHeads(beats){syncRecOpen();const at=playingAt(beats);
  document.querySelectorAll(".slidebar[data-b]").forEach(box=>{const b=block(box.dataset.b);if(!b)return;const [a,z]=barSpan(b);
   let t=null;const n=S.numerator||4,base=occOf(b).start;
@@ -2806,8 +2763,8 @@ function moveSlideHeads(beats){syncRecOpen();const at=playingAt(beats);
 // keep everything that shows taps or playback in step, without redrawing the editor
 function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;{const rp=document.getElementById("recplan");if(rp&&rp.textContent!==planText())rp.textContent=planText()}const E=tapEntries();const idx={};E.forEach((e,i)=>idx[e.key]=i);
  document.querySelectorAll(".rows .r[data-b]").forEach(r=>{const b=block(r.dataset.b);if(!b)return;const i=+r.dataset.i;
-  const t=blockTimes(b,ver)[i];const k=ver==="1 Line"?keyFor(b,i):null;const n=k!=null&&idx[k]!=null?idx[k]:-1;
-  const badge=r.querySelector(".t");badge.textContent=t!=null?fmt(t):"—";badge.classList.toggle("set",t!=null);badge.classList.toggle("moved",moved(b,i));
+  const t=blockTimes(b,ver)[i];const k=ver===DEF?keyFor(b,i):null;const n=k!=null&&idx[k]!=null?idx[k]:-1;
+  const badge=r.querySelector(".t");badge.textContent=t!=null?fmt(t):"—";badge.classList.toggle("set",t!=null);
   const core=coreList().includes(b),any=core&&blockTimes(b,ver).some(x=>x!=null),out=core&&(t!=null?t>=secEnd(b)-1e-6:any&&(sl(b)[i]||"").trim()!=="");
   const nx=rec&&rec.own&&ver===rec.lay&&rec.b===b?ownEntries(rec.lay,b)[ptr]:null;
   r.classList.toggle("next",(n>=0&&n===ptr&&!!rec&&!rec.auto&&!rec.own)||(!!nx&&nx.i===i));r.classList.toggle("sel",isSel(b,i));r.classList.toggle("out",out);
@@ -2830,7 +2787,7 @@ const barOf=s=>Math.round(s.bar*100)/100;
 // time through it was tapped against (or moving them to its first one if that's gone)
 function relink(fn,stay){if(stay){keepSection(stay,()=>relink(fn));return}const keep={};coreList().forEach(b=>keep[b.name]=occOf(b));fn();
  coreList().forEach(b=>{const was=keep[b.name];if(!was)return;const o=occurrences(b);let i=o.indexOf(was);
-  if(i<0){i=0;const d=o[0].start-was.start;shiftOwn(b,d);tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null)taps[e.key]+=d});for(const k in two[b.name]||{})two[b.name][k]+=d}
+  if(i<0){i=0;const d=o[0].start-was.start;shiftOwn(b,d);tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null)taps[e.key]+=d});}
   occ[b.name]=i});storeTaps();mark();draw()}
 function linkRow(b){const linked=S.sections.filter(s=>S.text.mapping[s.index]===b.name);
  const n=S.numerator||4,occ0=linked.length&&coreList().includes(b)?occOf(b):null;
@@ -2870,14 +2827,11 @@ function songMap(b){const L=S.length||1,map=$("div",{class:"smap"});
    document.addEventListener("mousemove",move);document.addEventListener("mouseup",up)};
   map.append(ov,h)}
  return map}
-// the 2-line slides that go with 1-line slides [a, z): the ones whose first line is among them
-function twoFor(b,a,z,key){key=key||"2 Line";const one=(b.slides["1 Line"]||[]).map(norm),first=t=>norm(t.split("\n")[0]);
- if(isCustom(key)){const src=b.slides[key];const ch=(b.slides["1 Line"]||[]).slice(a,z).filter(t=>t.trim());      // a made layout: the slides that start inside; none made yet: the chunks
-  if(!src)return ch;const inside=new Set((b.slides["1 Line"]||[]).slice(a,z).map(firstLine));return src.filter(t=>inside.has(firstLine(t)))}
- const inside=new Set(one.slice(a,z));const out=(b.slides["2 Line"]||[]).filter(t=>inside.has(first(t)));
- if(out.length)return out;const sl=(b.slides["1 Line"]||[]).slice(a,z),p=[];for(let i=0;i<sl.length;i+=2)p.push(sl.slice(i,i+2).join("\n"));return p}
-function resetBlock(b){if(!confirm(`Reset ${b.name}? Its taps, 2 Line moves and length change are cleared; its slides stay.`))return;
- Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":"))delete taps[k]});delete two[b.name];
+// the slides of a made layout that start inside chunks a..z (none made yet: the chunks themselves), for splitting and sending sections
+function slidesFor(b,a,z,key){const src=b.slides[key],ch=(b.slides[DEF]||[]).slice(a,z);
+ if(!src)return ch.filter(t=>t.trim());const inside=new Set(ch.map(firstLine));return src.filter(t=>inside.has(firstLine(t)))}
+function resetBlock(b){if(!confirm(`Reset ${b.name}? Its taps and length change are cleared; its slides stay.`))return;
+ Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":"))delete taps[k]});
  if(S.text.timing&&S.text.timing.extend)delete S.text.timing.extend[b.name];if(rec&&rec.b===b)stopRecording();storeTaps();mark();draw()}
 function moreMenu(b){const wrap=$("div",{class:"menu"});
  wrap.append($("button",{class:"sbtn",title:"More",onclick:e=>{e.stopPropagation();wrap.classList.toggle("open")}},"⋯"),
@@ -2886,47 +2840,46 @@ function moreMenu(b){const wrap=$("div",{class:"menu"});
     relink(()=>{for(const k in S.text.mapping)if(S.text.mapping[k]===b.name)S.text.mapping[k]=null})}},"Unlink these lyrics"):"",
    $("button",{onclick:()=>{wrap.classList.remove("open");if(!confirm("Delete "+b.name+"? Its slides go too."))return;
    S.text.blocks=S.text.blocks.filter(x=>x!==b);for(const k in S.text.mapping)if(S.text.mapping[k]===b.name)S.text.mapping[k]=null;
-   Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":"))delete taps[k]});delete two[b.name];storeTaps();mark();draw()}},"Delete these lyrics")));
+   Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":"))delete taps[k]});storeTaps();mark();draw()}},"Delete these lyrics")));
  return wrap}
-function sendTo(b,i,t){if(!t)return;if(ver!=="1 Line"){alert("Send slides on 1 Line.");return}
- const one=b.slides["1 Line"]||[],moving=one.slice(i);if(!moving.length)return;
+function sendTo(b,i,t){if(!t)return;if(ver!==DEF){alert("Send slides on Default.");return}
+ const one=b.slides[DEF]||[],moving=one.slice(i);if(!moving.length)return;
  const ta=(occurrences(t)[0]||{}).start,ba=(occurrences(b)[0]||{}).start;const ahead=ta==null||ba==null||ta>ba;   // later in the song: they go first
  if(!confirm(`Move ${moving.filter(x=>x.trim()).length} slide(s) to the ${ahead?"start":"end"} of ${t.name}?`))return;
  const keep=one.slice(0,i).filter(x=>x.trim()).length,m=moving.filter(x=>x.trim()).length;
  Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":")&&+k.slice(b.name.length+1)>=keep)delete taps[k]});
  if(ahead){const tk=Object.keys(taps).filter(k=>k.startsWith(t.name+":")).map(k=>[+k.slice(t.name.length+1),taps[k]]);
   tk.forEach(([k])=>delete taps[t.name+":"+k]);tk.forEach(([k,v])=>taps[t.name+":"+(k+m)]=v)}
- const mv2=twoFor(b,i,one.length),rest2=twoFor(b,0,i),t2=t.slides["2 Line"]||[],tOld=(t.slides["1 Line"]||[]).filter(x=>x.trim());
- t.slides["1 Line"]=ahead?[...moving,...(t.slides["1 Line"]||[])]:[...(t.slides["1 Line"]||[]),...moving];
- t.slides["2 Line"]=ahead?[...mv2,...t2]:[...t2,...mv2];
- const cu=customNames().filter(k=>b.slides[k]||t.slides[k]),mvC={},restC={};cu.forEach(k=>{mvC[k]=twoFor(b,i,one.length,k);restC[k]=twoFor(b,0,i,k);
+ const tOld=(t.slides[DEF]||[]).filter(x=>x.trim());
+ t.slides[DEF]=ahead?[...moving,...(t.slides[DEF]||[])]:[...(t.slides[DEF]||[]),...moving];
+ const cu=customNames().filter(k=>b.slides[k]||t.slides[k]),mvC={},restC={};cu.forEach(k=>{mvC[k]=slidesFor(b,i,one.length,k);restC[k]=slidesFor(b,0,i,k);
   const base=t.slides[k]||tOld;t.slides[k]=ahead?[...mvC[k],...base]:[...base,...mvC[k]]});
- b.slides={"1 Line":one.slice(0,i),"2 Line":rest2};cu.forEach(k=>b.slides[k]=restC[k]);delete two[b.name];delete two[t.name];
- b.lines=b.slides["1 Line"].filter(x=>x.trim());t.lines=t.slides["1 Line"].filter(x=>x.trim());storeTaps();mark();draw()}
-function splitAt(b,i){const one=b.slides["1 Line"]||[];if(ver!=="1 Line"){alert("Split on 1 Line: switch to 1 Line and use ✂ on the slide that starts the new section.");return}
+ b.slides={[DEF]:one.slice(0,i)};cu.forEach(k=>b.slides[k]=restC[k]);
+ b.lines=b.slides[DEF].filter(x=>x.trim());t.lines=t.slides[DEF].filter(x=>x.trim());storeTaps();mark();draw()}
+function splitAt(b,i){const one=b.slides[DEF]||[];if(ver!==DEF){alert("Split on Default: switch to Default and use ✂ on the slide that starts the new section.");return}
  if(i<=0||i>=one.length)return;
  // suggest the next song section after this one that has no lyrics yet (e.g. REFRAIN after the BRIDGE)
  const mine=S.sections.filter(s=>S.text.mapping[s.index]===b.name);const after=mine.length?S.sections.find(s=>s.start>=mine[0].end&&!S.text.mapping[s.index]):null;
  const name=(prompt("Name for the new lyric section, starting at this slide:",after?after.name.toUpperCase():"")||"").trim();if(!name)return;
  if(block(name)){alert("There's already a lyric section called "+name+".");return}
  const keepTaps=one.slice(0,i).filter(t=>t.trim()).length;
- Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":")&&+k.slice(b.name.length+1)>=keepTaps)delete taps[k]});delete two[b.name];
- const first2=twoFor(b,0,i),rest2=twoFor(b,i,one.length),rest1=one.slice(i),cu=customNames().filter(k=>b.slides[k]),firstC={},restC={};
- cu.forEach(k=>{firstC[k]=twoFor(b,0,i,k);restC[k]=twoFor(b,i,one.length,k)});
- b.slides={"1 Line":one.slice(0,i),"2 Line":first2};cu.forEach(k=>b.slides[k]=firstC[k]);b.lines=b.slides["1 Line"].filter(t=>t.trim());
- const nb={name,lines:rest1.filter(t=>t.trim()),slides:{"1 Line":rest1,"2 Line":rest2}};cu.forEach(k=>nb.slides[k]=restC[k]);openSecs.add(name);
+ Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":")&&+k.slice(b.name.length+1)>=keepTaps)delete taps[k]});
+const rest1=one.slice(i),cu=customNames().filter(k=>b.slides[k]),firstC={},restC={};
+ cu.forEach(k=>{firstC[k]=slidesFor(b,0,i,k);restC[k]=slidesFor(b,i,one.length,k)});
+ b.slides={[DEF]:one.slice(0,i)};cu.forEach(k=>b.slides[k]=firstC[k]);b.lines=b.slides[DEF].filter(t=>t.trim());
+ const nb={name,lines:rest1.filter(t=>t.trim()),slides:{[DEF]:rest1}};cu.forEach(k=>nb.slides[k]=restC[k]);openSecs.add(name);
  S.text.blocks.splice(S.text.blocks.indexOf(b)+1,0,nb);
  // link it to the song sections with its name that have no lyrics yet
  const want=norm(name).replace(/ \d+$/,"");
  relink(()=>S.sections.forEach(s=>{if(!S.text.mapping[s.index]&&norm(s.name).replace(/ \d+$/,"")===want)S.text.mapping[s.index]=name}))}
-function joinUp(b){if(ver!=="1 Line"){alert("Join on 1 Line: switch to 1 Line and use ⤒ on the first slide.");return}
+function joinUp(b){if(ver!==DEF){alert("Join on Default: switch to Default and use ⤒ on the first slide.");return}
  const order=[...document.querySelectorAll(".section .gname")].map(e=>e.value);const k=order.indexOf(b.name);const prev=k>0?block(order[k-1]):null;
  if(!prev){alert("There's no lyric section above this one.");return}
  if(!confirm(`Join ${b.name}'s slides onto the end of ${prev.name}? ${b.name} goes away, and the song sections it played at are left without lyrics.`))return;
- Object.keys(taps).forEach(t=>{if(t.startsWith(b.name+":")||t.startsWith(prev.name+":"))delete taps[t]});delete two[b.name];delete two[prev.name];
- customNames().filter(k=>prev.slides[k]||b.slides[k]).forEach(k=>{const ch=x=>(x.slides["1 Line"]||[]).filter(t=>t.trim());prev.slides[k]=[...(prev.slides[k]||ch(prev)),...(b.slides[k]||ch(b))]});
- prev.slides["1 Line"]=[...(prev.slides["1 Line"]||[]),...(b.slides["1 Line"]||[])];prev.slides["2 Line"]=[...(prev.slides["2 Line"]||[]),...(b.slides["2 Line"]||[])];
- prev.lines=prev.slides["1 Line"].filter(t=>t.trim());
+ Object.keys(taps).forEach(t=>{if(t.startsWith(b.name+":")||t.startsWith(prev.name+":"))delete taps[t]});
+ customNames().filter(k=>prev.slides[k]||b.slides[k]).forEach(k=>{const ch=x=>(x.slides[DEF]||[]).filter(t=>t.trim());prev.slides[k]=[...(prev.slides[k]||ch(prev)),...(b.slides[k]||ch(b))]});
+ prev.slides[DEF]=[...(prev.slides[DEF]||[]),...(b.slides[DEF]||[])];
+ prev.lines=prev.slides[DEF].filter(t=>t.trim());
  relink(()=>{S.text.blocks=S.text.blocks.filter(x=>x!==b);for(const m in S.text.mapping)if(S.text.mapping[m]===b.name)S.text.mapping[m]=null})}
 function tapBar(){const N=S.numerator||4;if(Q==null)Q=(S.lyric_snap||0.5)*N;      // the default snap is a fraction of a bar (Settings > Lyrics)      // snap: ½ bar by default
  const qsel=$("div",{class:"seg"},...[[N,"Bar"],[N/2,"1/2"],[1,"1/4"],[0.5,"1/8"]].map(([v,l])=>$("button",{class:Q===v?"on":"",onclick:()=>{Q=v;draw()}},l)));
@@ -2963,7 +2916,7 @@ function tapBar(){const N=S.numerator||4;if(Q==null)Q=(S.lyric_snap||0.5)*N;    
 // With a section map that leaves parts out, the stems play there (fillGaps).
 function defaultStems(){const r=S.stems.filter(s=>s.reference);if(r.length&&refGaps().length)return S.stems.map(s=>s.file);return (r.length?r:S.stems).map(s=>s.file)}
 function fillGaps(){if(!refGaps().length||!chosen||!chosen.some(f=>f.startsWith("ref:")))return false;const d=defaultStems();return d.length===chosen.length&&d.every(f=>chosen.includes(f))}
-// keep a lyric section's card where it is on screen through a redraw (1 Line ↔ 2 Line changes the cards' heights;
+// keep a lyric section's card where it is on screen through a redraw (changing layout changes the cards' heights;
 // linking can move a card to another place in the song order)
 const secCard=n=>n==null?null:[...document.querySelectorAll(".section.group[data-sec]")].find(e=>e.dataset.sec===n)||null;
 function topSection(){const m=document.getElementById("main").getBoundingClientRect(),band=document.querySelector(".band"),top=band?band.getBoundingClientRect().bottom:m.top;
@@ -2972,13 +2925,13 @@ function topSection(){const m=document.getElementById("main").getBoundingClientR
 function keepSection(name,fn){const m=document.getElementById("main"),el=secCard(name),y0=el?el.getBoundingClientRect().top:null;fn();
  if(y0==null)return;const fix=()=>{const nu=secCard(name);if(nu)m.scrollTop+=nu.getBoundingClientRect().top-y0};
  fix();requestAnimationFrame(fix)}          // and again once the slide text boxes have grown to fit (next frame)
-// ---- Español: one Español slide beside each English 1-line slide, on the same timing --------------
+// ---- Español: one Español slide beside each English chunk, on the same timing --------------
 // Kept in S.text.spanish = {source, slides: {"<lyric section>": [{en, es, state, by, at, split}]}} (spanish_lyrics.py).
 // Published versions come first (CCLI covers translating only when there's none); Translate fills empty slides only.
 let esView=false,esLoad=null,esJob=null,esMsg="",esWarn=false;
 const esNorm=t=>(t||"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
 function esSp(){return S.text.spanish=S.text.spanish&&typeof S.text.spanish==="object"?S.text.spanish:{slides:{}}}
-function esSections(order){const out=[];order.forEach(b=>{out.push({name:b.name,b,en:b.slides["1 Line"]||[]});
+function esSections(order){const out=[];order.forEach(b=>{out.push({name:b.name,b,en:b.slides[DEF]||[]});
  ((S.text.alternates||{})[b.name]||[]).forEach(a=>out.push({name:b.name+" · "+a.name,b,alt:a.name,en:(a.slides||[]).map(x=>x.text||"")}))});return out}
 // the saved list put back beside the English it was written for (slides added, removed or moved since)
 function esList(name,en){const sp=esSp(),old=sp.slides[name]||[];
@@ -3001,7 +2954,7 @@ function esChip(name,en,i){const L=esList(name,en),e=L[i]||{};if(!e.es)return $(
   if(k==="split")delete e.split;else if(k==="translated"){e.state="checked";e.at=new Date().toLocaleDateString("en-CA")}else if(k==="checked"){e.state="translated";delete e.by;delete e.at}else return;
   esSp().slides[name]=L;mark();draw()}},label)}
 function esBox(s){const en=s.en;if(!en.some(t=>t.trim()))return null;const L=esList(s.name,en);
- const rows=$("div",{class:"esrows"},$("div",{class:"esrow eshead"},$("span",{text:"#"}),$("span",{text:"English (1 Line)"}),$("span",{text:"Español"}),$("span")));
+ const rows=$("div",{class:"esrows"},$("div",{class:"esrow eshead"},$("span",{text:"#"}),$("span",{text:"English (Default)"}),$("span",{text:"Español"}),$("span")));
  en.forEach((t,i)=>{if(!t.trim())return;const e=L[i]||{};
   rows.append($("div",{class:"esrow"+(e.split?" warn":"")},$("span",{class:"esn",text:String(i+1)}),$("span",{class:"esen",text:t.replace(/\n/g," / ")}),
    $("input",{class:"esin",lang:"es",value:e.es||"",placeholder:"No Español yet","aria-label":"Español for "+s.name+" slide "+(i+1),onchange:ev=>{esSet(s.name,en,i,ev.target.value);draw()}}),esChip(s.name,en,i)))});
@@ -3016,7 +2969,7 @@ function esStatusBar(order){const c=esCounts(order),src=(esSp().source||"");
  kids.push($("span",{style:"flex:1"}),$("span",{class:"lbl",text:"Every build adds an Español +LYRICS track"}));
  const out=[$("div",{class:"esstatus"},...kids)];if(esMsg)out.push($("div",{class:"notice"},$("span",{text:esMsg}),$("span",{style:"flex:1"}),$("button",{onclick:()=>{esMsg="";draw()}},"OK")));return out}
 // Español import/export lives in the top Import and Export menus; each one shows the Español view so its result is seen
-function esShow(){if(!S.text||rec)return false;tab="lyrics";ver="1 Line";esView=true;sel=null;return true}
+function esShow(){if(!S.text||rec)return false;tab="lyrics";ver=DEF;esView=true;sel=null;return true}
 function esLoadOpen(){if(!esShow())return;esLoad={mode:"paste",words:"",keep:true,meaning:!!S.spanish_engine};esWarn=false;esClip();draw()}
 function esTranslateOpen(){if(!esShow())return;esWarn=true;esLoad=null;draw()}
 function esReviewOpen(){if(!esShow())return;draw();esReview()}
@@ -3086,9 +3039,9 @@ function esWarnCard(){return $("div",{class:"notice eswarn"},$("div",{},$("b",{t
   $("p",{text:"CCLI's licence covers translating a song only when no published version exists, and the translation stays in your own services. Check SongSelect and MultiTracks first. If there is one, use Load published Español instead. Translated slides stay marked Translated until someone who speaks Español checks them."})),
  $("div",{class:"eswarnbtns"},$("button",{onclick:()=>{esWarn=false;draw()}},"Cancel"),$("button",{class:"primary",onclick:()=>{esWarn=false;esTranslate()}},"No published version: translate")))}
 function esDraw(m,order){m.append(...esStatusBar(order));if(esWarn)m.append(esWarnCard());if(esLoad)m.append(esLoadCard());esSections(order).forEach(s=>{const x=esBox(s);if(x)m.append(x)})}
-// ---- made layouts: add, rename, group in pairs, back to Default, delete (every lyric section carries each one) ----
+// ---- made layouts: add, rename, chunks per slide, back to Default, delete (every lyric section carries each one) ----
 function addLayout(){if(rec)return;histPush();let n=1;while(customNames().includes("Layout "+n)||BASE_LAYOUTS.includes("Layout "+n))n++;
- const name="Layout "+n;S.text.blocks.forEach(b=>b.slides[name]=[...(b.slides["1 Line"]||[])]);ver=name;esView=false;sel=null;mark();draw()}
+ const name="Layout "+n;S.text.blocks.forEach(b=>b.slides[name]=[...(b.slides[DEF]||[])]);ver=name;esView=false;sel=null;mark();draw()}
 // a made layout, one section: it follows the chunks' timing, or keeps cues of its own (needed when its slides don't start at chunks)
 function layoutTiming(b){const v=ver,own=ownHas(b,v),al=layoutAligned(b,v),out=[];
  const clear=()=>{histPush();ownKeysOf(b).filter(k=>{try{return JSON.parse(k.slice(1))[0]===v}catch(e){return false}}).forEach(k=>delete taps[k]);storeTaps();mark();draw()};
@@ -3103,49 +3056,45 @@ function layoutTiming(b){const v=ver,own=ownHas(b,v),al=layoutAligned(b,v),out=[
 function layoutMenu(){const name=ver,es=esView,more=$("div",{class:"menu"}),made=!es&&isCustom(name),shown=es?"Español":layoutLabel(name),dl=defaultLayout();
  more.append($("button",{class:"mixbtn more",title:"More for “"+shown+"”",onclick:e=>{e.stopPropagation();more.classList.toggle("open")}},"⋯"));
  const all=f=>{histPush();S.text.blocks.forEach(b=>{b.slides[name]=f(b)});mark();draw()},close=()=>more.classList.remove("open");
- const built=es?"Español is a language, not a layout":"Default and 2 Line are built in: builds use these names";
+ const built=es?"Español is a language, not a layout":"Default is built in: builds use its name";
  const item=(label,on,fn,o={})=>$("button",{class:o.danger?"danger":"",title:on?(o.title||""):(o.why||built),...(on?{}:{disabled:""}),onclick:()=>{close();fn()}},label);
  const isDef=!es&&dl===name;
  more.append($("div",{class:"items"},
-  item(isDef?"★ Default layout (click to clear)":"Set “"+shown+"” as the default layout",!es&&!rec,()=>setDefaultLayout(isDef?"1 Line":name),{title:"The layout used unless a service picks another",why:"Español follows a layout; pick the layout it goes with"}),
+  item(isDef?"★ Default layout (click to clear)":"Set “"+shown+"” as the default layout",!es&&!rec,()=>setDefaultLayout(isDef?DEF:name),{title:"The layout used unless a service picks another",why:"Español follows a layout; pick the layout it goes with"}),
   item("Rename “"+shown+"”…",made,()=>{const n=(prompt("Rename the layout",name)||"").trim().slice(0,30);if(!n||n===name)return;
     if(BASE_LAYOUTS.includes(n)||customNames().includes(n)||/^(default|español|espanol)$/i.test(n)){alert("There's already a layout called “"+n+"”.");return}
     histPush();S.text.blocks.forEach(b=>{if(b.slides[name]){b.slides[n]=b.slides[name];delete b.slides[name]}});if(dl===name)S.text.timing.default_layout=n;ver=n;mark();draw()}),
-  item("Group in pairs…",made,()=>{if(confirm("Group every section of “"+name+"” in pairs of Default slides? Your changes to this layout are replaced."))
-    all(b=>{const o=(b.slides["1 Line"]||[]).filter(t=>t.trim()),p=[];for(let i=0;i<o.length;i+=2)p.push(o.slice(i,i+2).join("\n"));return p})},{title:"Make every slide in this layout two chunks of the Default"}),
-  item("Match Default…",made,()=>{if(confirm("Start “"+name+"” over as a copy of Default? Your changes to this layout are replaced."))all(b=>[...(b.slides["1 Line"]||[])])},{title:"Start this layout over as a copy of Default"}),
+  item("Chunks per slide…",made,()=>{const n=parseInt(prompt("How many chunks on each slide? Every section of “"+name+"” is regrouped, and its changes in this layout are replaced.","2"),10);if(!(n>=1&&n<=8))return;
+    all(b=>{const o=(b.slides[DEF]||[]).filter(t=>t.trim()),p=[];for(let i=0;i<o.length;i+=n)p.push(o.slice(i,i+n).join("\n"));return p})},{title:"Make every slide in this layout hold this many chunks of the Default"}),
+  item("Match Default…",made,()=>{if(confirm("Start “"+name+"” over as a copy of Default? Your changes to this layout are replaced."))all(b=>[...(b.slides[DEF]||[])])},{title:"Start this layout over as a copy of Default"}),
   item("Delete “"+shown+"”…",made,()=>{if(!confirm("Delete the layout “"+name+"”? The Default slides and their timing stay."))return;
-    histPush();S.text.blocks.forEach(b=>delete b.slides[name]);if(dl===name)delete S.text.timing.default_layout;ver="1 Line";mark();draw()},{danger:true})));
+    histPush();S.text.blocks.forEach(b=>delete b.slides[name]);if(dl===name)delete S.text.timing.default_layout;ver=DEF;mark();draw()},{danger:true})));
  return more}
 function drawLyrics(m){if(!taps){loadTaps();histReset();openSecs.clear();recOpened.clear();recOpenName=null}nowKey="";const stemKey=S.stems.map(s=>s.file).join("|")+"#"+JSON.stringify(refGaps());if(!chosen||chosenKey!==stemKey){chosen=defaultStems();chosenKey=stemKey}   // the reference if there is one, else every stem
  const E=tapEntries();if(ptr>E.length)ptr=0;
  const counts={};Object.values(S.text.mapping).forEach(v=>{if(v)counts[v]=(counts[v]||0)+1});
  const order=[];S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!order.includes(b))order.push(b)});
  S.text.blocks.forEach(b=>{if(!order.includes(b))order.push(b)});
- if(!esView&&ver!=="1 Line"&&ver!=="2 Line"&&!customNames().includes(ver))ver="1 Line";
- const layoutTitle=v=>v==="1 Line"?"The smallest chunks of lyrics. These are the ones you tap; every other layout follows their timing.":v==="es"?"The Español slides, one for each Default slide, on the same timing.":v==="2 Line"?"Two chunks to a slide, made for you. Follows the Default timing.":"Your own grouping of the lyrics. Each slide shows when the first words on it were tapped.";
+ if(!esView&&ver!==DEF&&!customNames().includes(ver))ver=DEF;
+ const layoutTitle=v=>v===DEF?"The smallest chunks of lyrics. These are the ones you tap; every other layout follows their timing.":v==="es"?"The Español slides, one for each Default slide, on the same timing.":"Your own grouping of the lyrics. Each slide shows when the first words on it were tapped.";
  const goLayout=(v,es)=>()=>{if(rec||(es?esView:v===ver&&!esView))return;keepSection(topSection(),()=>{ver=v;esView=!!es;sel=null;draw()})};
  const lchip=(v,label,cls,title,on,es)=>$("button",{class:"mixchip "+cls+(on?" cur":""),"aria-pressed":on?"true":"false",title,onclick:goLayout(v,es)},label);
  const dl=defaultLayout(),dstar=v=>v===dl?"★ ":"";
- const hintTxt=esView?"Español uses the Default timing, so there's nothing new to tap.":ver==="2 Line"?"2-line slides change with the 1-line slide that starts them unless you move one. Taps are recorded on Default.":
-  isCustom(ver)?"A layout is built from the Default chunks and follows their timing. A section whose slides don't start where a chunk starts needs its own timing: use Record on that section.":(S.text.source?"From "+S.text.source+(S.text.edited?" · edited":""):"");
+ const hintTxt=esView?"Español uses the Default timing, so there's nothing new to tap.":isCustom(ver)?"A layout is built from the Default chunks and follows their timing. A section whose slides don't start where a chunk starts needs its own timing: use Record on that section.":(S.text.source?"From "+S.text.source+(S.text.edited?" · edited":""):"");
  const vbar=$("div",{class:"verbar layoutbar"},$("span",{class:"lbl caps",text:"Layouts"}),
   $("button",{class:"mixchip newmix",title:"Make another way of grouping the lyrics into slides. It starts as a copy of Default and follows its timing.",...(rec?{disabled:""}:{}),onclick:addLayout},"+ New layout"),
   $("span",{class:"mixsep"}),
-  lchip("1 Line",dstar("1 Line")+"Default",dl==="1 Line"?"def":"",layoutTitle("1 Line")+(dl==="1 Line"?" This is the song's default layout.":""),ver==="1 Line"&&!esView),
-  lchip("1 Line","Español","",layoutTitle("es"),esView,true),
-  lchip("2 Line",dstar("2 Line")+"2 Line",dl==="2 Line"?"def":"",layoutTitle("2 Line")+(dl==="2 Line"?" This is the song's default layout.":""),ver==="2 Line"&&!esView),
+  lchip(DEF,dstar(DEF)+"Default",dl===DEF?"def":"",layoutTitle(DEF)+(dl===DEF?" This is the song's default layout.":""),ver===DEF&&!esView),
+  lchip(DEF,"Español","",layoutTitle("es"),esView,true),
   ...customNames().map(v=>lchip(v,dstar(v)+v,dl===v?"def":"",layoutTitle(v)+(dl===v?" This is the song's default layout.":""),v===ver&&!esView)),
   $("span",{style:"flex:1"}),
-  ver==="2 Line"&&!esView?$("button",{class:"mixbtn",title:"Rebuild every 2-line slide by pairing the 1-line slides",onclick:()=>{if(!confirm("Replace all 2-line slides with pairs of the 1-line slides?"))return;
-   S.text.blocks.forEach(b=>{const one=b.slides["1 Line"]||[];b.slides["2 Line"]=[];for(let i=0;i<one.length;i+=2)b.slides["2 Line"].push(one.slice(i,i+2).join("\n"))});two={};storeTaps();mark();draw()}},"Rebuild 2 Line"):"",
   layoutMenu());
  const vhint=hintTxt?$("div",{class:"verhint",text:hintTxt}):"";
  const secbar=esView?"":$("div",{class:"secbar"},$("button",{onclick:()=>{const n=(prompt("Name for the new section (e.g. TAG)")||"").trim();if(!n||block(n))return;
-   S.text.blocks.push({name:n,lines:[],slides:{"1 Line":[""],"2 Line":[""]}});openSecs.add(n);mark();draw();focusTile(n,0,0)}},"+ New section"),
+   S.text.blocks.push({name:n,lines:[],slides:{[DEF]:[""]}});openSecs.add(n);mark();draw();focusTile(n,0,0)}},"+ New section"),
   $("button",{id:"openall",title:"Open or close every lyric section",onclick:e=>setAllOpen(!e.currentTarget.dataset.on)},"Open all"));
  m.append(vbar,vhint,$("div",{class:"band"},...tapBar(),songBar()));
- const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> records from the playhead (click the song bar to move it) after the pre-roll, with a count-in, then carries on into the next sections that need taps; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a slide, its time or its marker (<kbd>⌘</kbd>-click or <kbd>Shift</kbd>-click for more), then <kbd>←</kbd> <kbd>→</kbd> moves them a beat (on 2 Line just that slide moves, marked <span style=\"color:#7aa7e0\">•</span>, and <kbd>Backspace</kbd> puts it back). Double-click a slide to edit its text. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
+ const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> records from the playhead (click the song bar to move it) after the pre-roll, with a count-in, then carries on into the next sections that need taps; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a slide, its time or its marker (<kbd>⌘</kbd>-click or <kbd>Shift</kbd>-click for more), then <kbd>←</kbd> <kbd>→</kbd> moves them a beat (in another layout that slide gets a time of its own). Double-click a slide to edit its text. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
  const howto=$("details",{class:"howto"},$("summary",{text:"How recording works"}),hint);
  howto.open=howtoOpen;howto.ontoggle=()=>{howtoOpen=howto.open};
  m.append($("div",{class:"recplan",id:"recplan",text:planText()}),howto);
@@ -5326,7 +5275,7 @@ window.bwDirty=()=>!!(dirty||settingsDirty||arrDirty);window.bwTab=()=>tab;
 const QS=new URLSearchParams(location.search);
 if(QS.get("embed"))document.documentElement.classList.add("embed");
 if(tabId(QS.get("tab")))tab=tabId(QS.get("tab"));
-if(QS.get("es")){ver="1 Line";esView=true}     // the Service editor's Lyrics panel: open on Español
+if(QS.get("es")){ver=DEF;esView=true}     // the Service editor's Lyrics panel: open on Español
 // ---- several people: this window's editing lock, and saves that would replace someone else's ----
 // Every request carries this window's session. The server says who holds the song (423 when it's
 // someone else) and refuses a save when the file changed since this window loaded it (409).

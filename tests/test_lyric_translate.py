@@ -116,7 +116,7 @@ def test_worksheet_to_fill_in_and_build_from(song):
     r = lt.convert(song / "s.als", export=ws, write=False)                           # nothing to translate with: only the sheet
     assert r.xml == "" and r.out is None
     data = json.loads(ws.read_text(encoding="utf-8"))
-    assert data["format"] == 1 and data["track"] == "Lyrics 1 Line +LYRICS"
+    assert data["format"] >= 1 and data["track"] == "Lyrics 1 Line +LYRICS"
     assert data["lines"] == [{"en": "alpha bravo", "es": "", "times": 2}, {"en": "charlie delta", "es": "", "times": 1},
                              {"en": "echo", "es": "", "times": 1}, {"en": "foxtrot", "es": "", "times": 1}]
     for line, es in zip(data["lines"], ["uno dos", "tres", "", "cuatro"]):

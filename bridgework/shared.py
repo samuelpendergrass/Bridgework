@@ -77,7 +77,7 @@ def write_text(path, text: str, encoding: str = "utf-8") -> Path:
 # it never writes over it (it could drop things it doesn't know about). Files without a number
 # are from before this was added and count as format 0. When the layout of a file changes,
 # raise FORMAT and add an upgrade step in UPGRADES for the files that need it.
-FORMAT = 1
+FORMAT = 2          # 2: lyric layouts are plain names; the built-in "1 Line" is "Default", "2 Line" an ordinary layout
 UPGRADES: dict = {}      # {from_format: function(path, data) -> data}, applied in order on read
 
 

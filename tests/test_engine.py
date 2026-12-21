@@ -317,7 +317,7 @@ def test_song_lyrics_pickups_and_placement():
     # a first chorus line 3 beats before the 2nd chorus belongs to the 2nd chorus
     assert pairs == [(1, -2), (1, 0), (1, 16), (2, -2), (2, 10), (3, -3), (3, 8)]
 
-    v = sl.Version("1 Line", "x.pro", False,
+    v = sl.Version("Default", "x.pro", False,
                    cues=[sl.Cue(i, off, g, "u", 0, g) for (i, off), g in zip(pairs, groups)])
     placements, _ = __import__("bridgework.arrange", fromlist=["place"]).place(song, ["Verse 1", "Chorus"])
     placed = sl.place(song, placements, v)
@@ -354,7 +354,7 @@ def test_existing_lyrics_import_from_cue_track(tmp_path: Path):
 
     text = ex.text_from_version(song, version(0), pres, "test")
     assert [b.name for b in text.blocks] == ["VERSE 1", "CHORUS"]
-    assert text.blocks[0].slides["1 Line"] == ["verse one", "verse two\ncontinued"]      # two lines stay one slide
+    assert text.blocks[0].slides["Default"] == ["verse one", "verse two\ncontinued"]      # two lines stay one slide
     assert text.mapping == {"1": "VERSE 1", "2": "CHORUS", "3": "CHORUS"}
     assert text.timing["blocks"]["CHORUS"] == {"offsets": [-2.0, 6.0], "section": "2"}
     assert "slides" not in text.timing and text.edited
@@ -433,7 +433,7 @@ def test_lyric_text_import_and_mapping():
     text = "INTRO\n\nPRE-CHORUS 1\nA [G]one\nA two\nA three\nCHORUS 1:\nB one\nPRE-CHORUS 2\nC one\nREFRAIN\nD one\nBRIDGE\nE one\nE two\n"
     blocks = lt.parse_lyrics(text)
     assert [b.name for b in blocks] == ["PRE-CHORUS 1", "CHORUS 1", "PRE-CHORUS 2", "REFRAIN", "BRIDGE"]
-    assert blocks[0].slides == {"1 Line": ["A one", "A two", "A three"], "2 Line": ["A one\nA two", "A three"]}
+    assert blocks[0].slides == {"Default": ["A one", "A two", "A three"]}
     m = lt.auto_map(song, blocks)
     got = {names[int(k) - 1] + "@" + k: v for k, v in m.items()}
     # first run of Pre Chorus -> 1, the later run -> 2; Refrain 1 -> REFRAIN; no lyrics -> blank
@@ -447,13 +447,13 @@ def test_lyrics_from_text_file_and_presentation():
     from bridgework.propresenter import Group, Presentation
     blocks = lt.parse_lyrics("[Verse 1]\na\nb\n\nc\nd\nChorus:\ne\nf\nVerse 2\nh\n")
     assert [b.name for b in blocks] == ["VERSE 1", "CHORUS", "VERSE 2"]
-    assert blocks[0].slides == {"1 Line": ["a", "b", "c", "d"], "2 Line": ["a\nb", "c\nd"]}
+    assert blocks[0].slides == {"Default": ["a", "b", "c", "d"]}
     pres = Presentation("x", None, [], [Group("g1", "Verse 1", ["c1", "c2"]), Group("g2", "Blank", ["c3"]),
                                          Group("g3", "Chorus", ["c4"])],
                         {"c1": "one\ntwo", "c2": "three", "c3": "", "c4": "four"})
     got = lt.from_presentation(pres)
     assert [b.name for b in got] == ["VERSE 1", "CHORUS"]
-    assert got[0].slides == {"1 Line": ["one", "two", "three"], "2 Line": ["one\ntwo", "three"]}
+    assert got[0].slides == {"Default": ["one\ntwo", "three"]}
 
 
 def test_clean_chart_lines():
@@ -491,19 +491,19 @@ def test_build_presentation_with_both_versions(tmp_path: Path):
                    (13, msg((1, uuid(U(1))), (5, msg((1, msg((3, style_rtf(text)))))))),
                    (13, msg((1, uuid(U(2))), (5, msg((1, msg((3, style_rtf("")))))))))
 
-    text = lt.LyricText("t", [lt.Block("VERSE 1", ["a", "b", "c"], {"1 Line": ["a", "b", "c"], "2 Line": ["a\nb", "c"]}),
-                              lt.Block("CHORUS", ["d"], {"1 Line": ["d ’"], "2 Line": ["d ’"]})], {})
+    text = lt.LyricText("t", [lt.Block("VERSE 1", ["a", "b", "c"], {"Default": ["a", "b", "c"], "2 Line": ["a\nb", "c"]}),
+                              lt.Block("CHORUS", ["d"], {"Default": ["d ’"], "2 Line": ["d ’"]})], {})
     arr = pro_build.Arrangement("Main", [None, "VERSE 1", "CHORUS", "VERSE 1", None])
     data = pro_build.build("Song", text, [arr], style("one line"), style("line one\\\nline two"), "Main 2 Line")
     path = tmp_path / "s.pro"
     path.write_bytes(data)
     p = read_presentation(path)
     assert p.name == "Song"
-    assert [a.name for a in p.arrangements] == ["Main 1L", "Main 2L"]
-    assert p.arrangement().name == "Main 2L"
-    assert [s.text for s in p.slides("Main 1L")] == ["", "a", "b", "c", "d ’", "a", "b", "c", ""]
-    assert [s.text for s in p.slides("Main 2L")] == ["", "a\nb", "c", "d ’", "a\nb", "c", ""]
-    assert [g.name for g in p.groups] == ["Blank", "1L Verse 1", "1L Chorus", "2L Verse 1", "2L Chorus"]
+    assert [a.name for a in p.arrangements] == ["Main Default", "Main 2 Line"]
+    assert p.arrangement().name == "Main 2 Line"
+    assert [s.text for s in p.slides("Main Default")] == ["", "a", "b", "c", "d ’", "a", "b", "c", ""]
+    assert [s.text for s in p.slides("Main 2 Line")] == ["", "a\nb", "c", "d ’", "a\nb", "c", ""]
+    assert [g.name for g in p.groups] == ["Blank", "Default Verse 1", "Default Chorus", "2 Line Verse 1", "2 Line Chorus"]
 
     # a half-length refrain: its own group with just the slides it plays, so ProPresenter's slide
     # numbers line up with the cue numbers in the set (one per step)
@@ -511,8 +511,8 @@ def test_build_presentation_with_both_versions(tmp_path: Path):
     secs = [si.Section("Count Off", 0), si.Section("Chorus", 8), si.Section("Chorus", 40), si.Section("Bridge", 56),
             si.Section("", 72)]
     song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=72)
-    ch = lt.Block("CHORUS", list("efgh"), {"1 Line": list("efgh"), "2 Line": ["e\nf", "g\nh"]})
-    br = lt.Block("BRIDGE", ["x"], {"1 Line": ["x"], "2 Line": ["x"]})
+    ch = lt.Block("CHORUS", list("efgh"), {"Default": list("efgh"), "2 Line": ["e\nf", "g\nh"]})
+    br = lt.Block("BRIDGE", ["x"], {"Default": ["x"], "2 Line": ["x"]})
     t2 = lt.LyricText("t", [ch, br], {"1": "CHORUS", "2": "CHORUS", "3": "BRIDGE"}, True,
                       {"blocks": {"CHORUS": {"offsets": [0, 8, 16, 24], "section": "1"},
                                   "BRIDGE": {"offsets": [0], "section": "3"}}})
@@ -520,20 +520,20 @@ def test_build_presentation_with_both_versions(tmp_path: Path):
     assert arrs[0].sections == [None, "CHORUS", ("CHORUS", (0, 1)), "BRIDGE", None]
     path.write_bytes(pro_build.build("S", t2, arrs, style("one line"), style("line one\\\nline two"), "Main 1 Line"))
     p = read_presentation(path)
-    steps = lt.steps(song, t2, si.straight_through(song), "1 Line")
-    assert [s.text for s in p.slides("Main 1L")] == [s.text for s in steps]
-    assert "1L Chorus (slides 1–2)" in [g.name for g in p.groups]
-    assert pro_build.group_color("1L Chorus (slides 1–2)") == pro_build.group_color("1L Chorus")
+    steps = lt.steps(song, t2, si.straight_through(song), "Default")
+    assert [s.text for s in p.slides("Main Default")] == [s.text for s in steps]
+    assert "Default Chorus (slides 1–2)" in [g.name for g in p.groups]
+    assert pro_build.group_color("Default Chorus (slides 1–2)") == pro_build.group_color("Default Chorus")
 
 
 def test_group_colors():
     from bridgework import pro_build as pb
-    assert pb.group_color("1L Verse 1") == "#3375C6"
-    assert pb.group_color("2L Chorus 2") == "#8C1A3C"
-    assert pb.group_color("1L Pre-Chorus 1") == "#BC3988"
+    assert pb.group_color("Verse 1 (slides 1-2)") == "#3375C6"
+    assert pb.group_color("Chorus 2") == "#8C1A3C"
+    assert pb.group_color("Pre-Chorus 1") == "#BC3988"
     assert pb.group_color("Verse 7") == "#3375C6"
     assert pb.group_color("Blank") == "#000000"
-    assert pb.group_color("1L Something Else") is None
+    assert pb.group_color("Something Else") is None
 
 
 def test_text_attribute_ranges_follow_new_text():
@@ -546,17 +546,17 @@ def test_text_attribute_ranges_follow_new_text():
     assert first(ranges[1], 2) == 4           # a partial range is left alone
 
 
-def test_tapped_steps_and_two_line_follow():
+def test_tapped_steps_and_a_layout_follows():
     from bridgework import song_import as si, lyric_text as lt
     secs = [si.Section("Count Off", 0), si.Section("Intro", 8), si.Section("Verse 1", 24), si.Section("Chorus", 40),
             si.Section("", 56)]
     song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=56)
-    v = lt.Block("VERSE 1", ["a", "b", "c", "d"], {"1 Line": ["a", "b", "c", "d"], "2 Line": ["a\nb", "c\nd"]})
-    c = lt.Block("CHORUS", ["e", "f"], {"1 Line": ["e", "f"], "2 Line": ["e\nf"]})
+    v = lt.Block("VERSE 1", ["a", "b", "c", "d"], {"Default": ["a", "b", "c", "d"], "2 Line": ["a\nb", "c\nd"]})
+    c = lt.Block("CHORUS", ["e", "f"], {"Default": ["e", "f"], "2 Line": ["e\nf"]})
     text = lt.LyricText("t", [v, c], {"1": None, "2": "VERSE 1", "3": "CHORUS"}, True,
                         {"slides": {"2": [-1, 4, 8, 12], "3": [0, 8]}, "blank": {"1": 0}})
     pl = si.straight_through(song)
-    one = lt.steps(song, text, pl, "1 Line")
+    one = lt.steps(song, text, pl, "Default")
     # the Intro needs no second blank: the song already starts on one
     assert [(s.time, s.text) for s in one] == [(0, ""), (23, "a"), (28, "b"), (32, "c"), (36, "d"),
                                               (40, "e"), (48, "f"), (56, "")]
@@ -564,17 +564,17 @@ def test_tapped_steps_and_two_line_follow():
     assert [(s.time, s.text) for s in two] == [(0, ""), (23, "a\nb"), (32, "c\nd"), (40, "e\nf"), (56, "")]
     assert lt.arrangement_sections(one) == [None, "VERSE 1", "CHORUS", None]
     text.timing["slides"]["3"] = [0]          # slides changed since tapping -> not ready
-    assert lt.steps(song, text, pl, "1 Line") is None
+    assert lt.steps(song, text, pl, "Default") is None
 
 
 def test_core_section_taps_are_reused():
     from bridgework import song_import as si, lyric_text as lt
     secs = [si.Section("Count Off", 0), si.Section("Chorus", 8), si.Section("Chorus", 24), si.Section("", 40)]
     song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=40)
-    c = lt.Block("CHORUS", ["e", "f"], {"1 Line": ["e", "f"], "2 Line": ["e\nf"]})
+    c = lt.Block("CHORUS", ["e", "f"], {"Default": ["e", "f"], "2 Line": ["e\nf"]})
     text = lt.LyricText("t", [c], {"1": "CHORUS", "2": "CHORUS"}, True,
                         {"blocks": {"CHORUS": {"offsets": [-1, 8], "section": "1"}}})
-    got = [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "1 Line")]
+    got = [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "Default")]
     assert got == [(0, ""), (7, "e"), (16, "f"), (23, "e"), (32, "f"), (40, "")]
 
 
@@ -582,10 +582,10 @@ def test_read_ahead_moves_slides_early():
     from bridgework import song_import as si, lyric_text as lt
     secs = [si.Section("Count Off", 0), si.Section("Chorus", 8), si.Section("", 24)]
     song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=24)
-    c = lt.Block("CHORUS", ["e", "f"], {"1 Line": ["e", "f"], "2 Line": ["e\nf"]})
+    c = lt.Block("CHORUS", ["e", "f"], {"Default": ["e", "f"], "2 Line": ["e\nf"]})
     text = lt.LyricText("t", [c], {"1": "CHORUS"}, True,
                         {"blocks": {"CHORUS": {"offsets": [0, 8], "section": "1"}}, "read_ahead": 1})
-    got = [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "1 Line")]
+    got = [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "Default")]
     assert got == [(0, ""), (7, "e"), (15, "f"), (23, "")]
 
 
@@ -659,18 +659,6 @@ def test_delete_reference_only_touches_tracks_builder_copies(tmp_path: Path, mon
     assert si.song_reference(tmp_path) == {} and "reference" not in si.load_settings(tmp_path)
 
 
-def test_two_line_slides_moved_by_hand():
-    from bridgework import song_import as si, lyric_text as lt
-    secs = [si.Section("Verse 1", 0), si.Section("", 16)]
-    song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=16)
-    v = lt.Block("VERSE 1", ["a", "b", "c", "d"], {"1 Line": ["a", "b", "c", "d"], "2 Line": ["a\nb", "c\nd"]})
-    text = lt.LyricText("t", [v], {"0": "VERSE 1"}, True,
-                        {"blocks": {"VERSE 1": {"offsets": [0, 4, 8, 12], "section": "0", "two": {"1": 7}}}})
-    pl = si.straight_through(song)
-    assert [s.time for s in lt.steps(song, text, pl, "2 Line")][1:3] == [0.25, 7]  # 2nd 2-line slide moved a beat early (nothing lands on beat 0)
-    assert [s.time for s in lt.steps(song, text, pl, "1 Line")][2:5] == [4, 8, 12]  # 1 Line untouched
-
-
 def test_guide_clip_labels_name_sections():
     from bridgework import arrange
     # an unwarped clip's LoopStart is in seconds: 3.2432 s at 74 BPM is beat 4
@@ -685,16 +673,16 @@ def test_taps_run_on_into_a_back_to_back_repeat():
     from bridgework import song_import as si, lyric_text as lt
     secs = [si.Section("Chorus", 0), si.Section("Chorus", 16), si.Section("Bridge", 32), si.Section("", 48)]
     song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=48)
-    c = lt.Block("CHORUS", list("abcd"), {"1 Line": list("abcd"), "2 Line": ["a\nb", "c\nd"]})
+    c = lt.Block("CHORUS", list("abcd"), {"Default": list("abcd")})
     pl = si.straight_through(song)
     # four slides over 32 beats: they run on into the second Chorus, which doesn't repeat them
     long = lt.LyricText("t", [c], {"0": "CHORUS", "1": "CHORUS"}, True,
                         {"blocks": {"CHORUS": {"offsets": [0, 8, 16, 24], "section": "0"}}})
-    assert [(s.time, s.text) for s in lt.steps(song, long, pl, "1 Line")][1:5] == [(0.25, "a"), (8, "b"), (16, "c"), (24, "d")]
+    assert [(s.time, s.text) for s in lt.steps(song, long, pl, "Default")][1:5] == [(0.25, "a"), (8, "b"), (16, "c"), (24, "d")]
     # four slides in 16 beats: the second Chorus reuses them
     short = lt.LyricText("t", [c], {"0": "CHORUS", "1": "CHORUS"}, True,
                          {"blocks": {"CHORUS": {"offsets": [0, 4, 8, 12], "section": "0"}}})
-    assert [s.time for s in lt.steps(song, short, pl, "1 Line")][1:9] == [0.25, 4, 8, 12, 16, 20, 24, 28]
+    assert [s.time for s in lt.steps(song, short, pl, "Default")][1:9] == [0.25, 4, 8, 12, 16, 20, 24, 28]
 
 
 def test_identical_lyric_sections_become_one():
@@ -716,20 +704,20 @@ def test_section_length_decides_which_slides_are_exported():
     from bridgework import song_import as si, lyric_text as lt
     secs = [si.Section("Bridge", 0), si.Section("Refrain", 16), si.Section("Ending", 24), si.Section("", 40)]
     song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=40)
-    br = lt.Block("BRIDGE", list("abcd"), {"1 Line": list("abcd"), "2 Line": ["a\nb", "c\nd"]})
+    br = lt.Block("BRIDGE", list("abcd"), {"Default": list("abcd")})
     pl = si.straight_through(song)
     timing = {"blocks": {"BRIDGE": {"offsets": [0, 8, 16, None], "section": "0"}}}     # 'd' never tapped
     text = lt.LyricText("t", [br], {"0": "BRIDGE"}, True, timing)
-    assert [s.text for s in lt.steps(song, text, pl, "1 Line") if s.text] == ["a", "b"]       # 'c' is past the end
+    assert [s.text for s in lt.steps(song, text, pl, "Default") if s.text] == ["a", "b"]       # 'c' is past the end
     timing["extend"] = {"BRIDGE": 4}                                                           # dragged a bar longer
-    assert [s.text for s in lt.steps(song, text, pl, "1 Line") if s.text] == ["a", "b", "c"]
+    assert [s.text for s in lt.steps(song, text, pl, "Default") if s.text] == ["a", "b", "c"]
 
 
-def test_two_line_follows_position_when_a_line_repeats():
+def test_a_layout_follows_position_when_a_line_repeats():
     from bridgework import lyric_text as lt
     one = ["Line one", "Line two", "Line one", "Line two", "Last line"]
-    b = lt.Block("BRIDGE", one, {"1 Line": one, "2 Line": ["Line one\nLine two", "Line one\nLine two", "Last line"]})
-    assert lt.two_line_offsets(b, [0, 4, 8, 12, 16]) == [0, 8, 16]
+    b = lt.Block("BRIDGE", one, {"Default": one, "2 Line": ["Line one\nLine two", "Line one\nLine two", "Last line"]})
+    assert lt.layout_offsets(b, [0, 4, 8, 12, 16], "2 Line") == [0, 8, 16]
 
 
 def test_a_stretch_stops_where_other_lyrics_start():
@@ -743,7 +731,7 @@ def test_a_stretch_stops_where_other_lyrics_start():
     text = lt.LyricText("t", [br, ch], {"0": "BRIDGE", "1": None, "2": "CHORUS", "3": "BRIDGE", "4": "CHORUS"}, True,
                         {"blocks": {"BRIDGE": {"offsets": [0, 8, 18], "section": "0"}, "CHORUS": {"offsets": [0], "section": "2"}},
                          "extend": {"BRIDGE": 8}})
-    got = [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "1 Line") if s.text]
+    got = [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "Default") if s.text]
     assert got == [(0.25, "a"), (8, "b"), (18, "c"), (24, "x"), (40, "a"), (48, "b"), (56, "x")]   # no 'c' at the second Bridge
 
 
@@ -761,7 +749,7 @@ def test_lyric_timing_written_into_the_newest_song_set_in_place(tmp_path: Path, 
     song = si.Song(tmp_path, "Song", "C", 70, 4, [], [si.Section("Verse 1", 0), si.Section("", 16)], length=16)
     monkeypatch.setattr(si, "read_multitracks", lambda folder, *a: song)
     monkeypatch.setattr(cli, "_lyric_clips", lambda s, p, arr, out, quiet=False: {
-        "1 Line": [sl.note_clip(0, 4, "new a", 19, 1, 0), sl.note_clip(4, 16, "new b", 19, 2, 1)],
+        "Default": [sl.note_clip(0, 4, "new a", 19, 1, 0), sl.note_clip(4, 16, "new b", 19, 2, 1)],
         "2 Line": [sl.note_clip(0, 16, "new ab", 19, 1, 0)]})
 
     def track(kind, tid, name, clip):
@@ -770,7 +758,7 @@ def test_lyric_timing_written_into_the_newest_song_set_in_place(tmp_path: Path, 
     xml = ("<Ableton><Tracks>"
            + track("AudioTrack", 1, "Drums", '<AudioClip Id="0" Time="0">kept</AudioClip>')
            + track("MidiTrack", 2, "Sections", '<MidiClip Id="0" Time="0"><Name Value="Verse 1" /></MidiClip>')
-           + track("MidiTrack", 3, "Lyrics 1 Line +LYRICS", '<MidiClip Id="0" Time="0"><Name Value="old" /></MidiClip>')
+           + track("MidiTrack", 3, "Lyrics Default +LYRICS", '<MidiClip Id="0" Time="0"><Name Value="old" /></MidiClip>')
            + track("MidiTrack", 4, "Lyrics 2 Line +LYRICS", '<MidiClip Id="0" Time="0"><Name Value="old" /></MidiClip>')
            + "</Tracks></Ableton>")
     out = tmp_path / si.OUTPUT_FOLDER
@@ -779,7 +767,7 @@ def test_lyric_timing_written_into_the_newest_song_set_in_place(tmp_path: Path, 
         als.write_als(out / n, xml)
 
     target, note = cli.update_song_lyrics(tmp_path)
-    assert target.name == "Song v2.als" and "1 Line" in note and "2 Line" in note
+    assert target.name == "Song v2.als" and "Default" in note and "2 Line" in note
     got = als.read_als(target)
     assert "new a" in got and "new b" in got and "new ab" in got and '"old"' not in got
     assert "kept" in got and 'Value="Verse 1"' in got           # the rest of the set is untouched
@@ -794,8 +782,8 @@ def test_lyric_clips_match_the_sets_live_version(tmp_path: Path, monkeypatch):
     song = si.Song(tmp_path, "Song", "Am", 70, 4, [], [si.Section("Verse 1", 0)], length=16)
     monkeypatch.setattr(si, "read_multitracks", lambda folder, *a: song)
     monkeypatch.setattr(cli, "_lyric_clips", lambda s, p, arr, out, quiet=False: {
-        "1 Line": [sl.note_clip(0, 16, "a", 19, 1, 0)]})
-    xml = ('<Ableton><Tracks><MidiTrack Id="3"><Name><EffectiveName Value="Lyrics 1 Line +LYRICS" /></Name>'
+        "Default": [sl.note_clip(0, 16, "a", 19, 1, 0)]})
+    xml = ('<Ableton><Tracks><MidiTrack Id="3"><Name><EffectiveName Value="Lyrics Default +LYRICS" /></Name>'
            '<ArrangerAutomation><Events /></ArrangerAutomation></MidiTrack></Tracks><MainTrack /></Ableton>')
     out = tmp_path / si.OUTPUT_FOLDER
     out.mkdir()
@@ -812,9 +800,9 @@ def test_lyric_clips_match_the_sets_live_version(tmp_path: Path, monkeypatch):
 
 def test_pro_arrangements_are_named_1l_and_2l():
     from bridgework import pro_build as pb
-    assert pb.arrangement_label("Gateway", "1 Line") == "Gateway 1L"
-    assert pb.arrangement_label("Gateway 2 Line") == "Gateway 2L"
-    assert pb.arrangement_label("Song 1L") == "Song 1L"
+    assert pb.arrangement_label("Gateway", "Default") == "Gateway Default"
+    assert pb.arrangement_label("Gateway 2 Line") == "Gateway 2 Line"
+    assert pb.arrangement_label("Song Default") == "Song Default"
 
 
 def test_arrangements_saved_with_the_song_are_cleaned_and_laid_out():
@@ -1391,22 +1379,22 @@ def test_build_service_writes_into_the_service_folder(tmp_path, monkeypatch):
         kw["out"].write_text("set")
         return kw["out"]
     monkeypatch.setattr(cli, "build_service", fake)
-    r1 = app.build_service(root, "1", "55", 1.0, "1 Line")
+    r1 = app.build_service(root, "1", "55", 1.0, "Default")
     folder = root / "Services" / "Sunday" / "2026-11-22 Sunday - Hope"
     assert r1["file"] == "Sunday 2026-11-22.als" and (folder / "Sunday 2026-11-22.als").read_text() == "set"
     assert seen["template"] == root / "Config" / "Template" / "Template.als"
     assert seen["pro_dir"] == folder / "ProPresenter"
     assert not (folder / "History").exists()                       # nothing was there to keep
-    app.build_service(root, "1", "55", 1.0, "1 Line")
+    app.build_service(root, "1", "55", 1.0, "Default")
     assert len(list((folder / "History").iterdir())) == 1          # the first build was kept
     assert len((folder / "history.jsonl").read_text().splitlines()) == 2
     assert not any(p.suffix == ".als" for p in (root / "Services").iterdir() if p.is_file())
     saved = json.loads((folder / "service.json").read_text())           # the plan the set was built from
     assert saved["plan"]["id"] == "55" and [i["title"] for i in saved["plan_items"]] == ["Center"]
-    assert seen["lyrics_version"] == "1 Line"
+    assert seen["lyrics_version"] == "Default"
     saved["lyrics"] = "2 Line"                                          # the service's Lyrics panel picks 2 Line
     (folder / "service.json").write_text(json.dumps(saved))
-    app.build_service(root, "1", "55", 1.0, "1 Line")
+    app.build_service(root, "1", "55", 1.0, "Default")
     assert seen["lyrics_version"] == "2 Line"
 
 
@@ -1547,14 +1535,14 @@ def test_a_slide_that_would_flash_before_a_shortened_section_ends_is_left_out():
     secs = [si.Section("Count Off", 0), si.Section("Chorus", 8), si.Section("Chorus", 40), si.Section("Bridge", 56),
             si.Section("", 72)]
     song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=72)
-    c = lt.Block("CHORUS", list("efgh"), {"1 Line": list("efgh"), "2 Line": ["e\nf", "g\nh"]})
-    b = lt.Block("BRIDGE", ["x"], {"1 Line": ["x"], "2 Line": ["x"]})
+    c = lt.Block("CHORUS", list("efgh"), {"Default": list("efgh"), "2 Line": ["e\nf", "g\nh"]})
+    b = lt.Block("BRIDGE", ["x"], {"Default": ["x"], "2 Line": ["x"]})
 
     def got(g, bridge_pickup):
         text = lt.LyricText("t", [c, b], {"1": "CHORUS", "2": "CHORUS", "3": "BRIDGE"}, True,
                             {"blocks": {"CHORUS": {"offsets": [0, 8, g, 24], "section": "1"},
                                         "BRIDGE": {"offsets": [bridge_pickup], "section": "3"}}})
-        return [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "1 Line")]
+        return [(s.time, s.text) for s in lt.steps(song, text, si.straight_through(song), "Default")]
 
     # g half a beat before the Bridge: left out in the half Chorus, kept in the full one
     assert got(15.5, 0) == [(0, ""), (8, "e"), (16, "f"), (23.5, "g"), (32, "h"), (40, "e"), (48, "f"),
@@ -2100,9 +2088,9 @@ def test_lyric_text_rules_break_at_a_lone_comma_and_drop_chosen_punctuation(tmp_
     assert lt.apply_rule("One, two, three", r) == "One, two, three"            # more than one comma: left alone
     assert lt.apply_rule("Already\nTwo, lines", r) == "Already\nTwo, lines"
     assert lt.apply_rule("Come, ", r) == "Come,"                                # nothing after the comma: no break
-    text = lt.LyricText("x", [lt.Block("VERSE 1", ["Hello, world?"], {"1 Line": ["Hello, world?"], "2 Line": ["Hello, world?"]})], {})
+    text = lt.LyricText("x", [lt.Block("VERSE 1", ["Hello, world?"], {"Default": ["Hello, world?"], "2 Line": ["Hello, world?"]})], {})
     out = lt.with_rules(text, r)
-    assert out.blocks[0].slides["1 Line"] == ["Hello\nworld"] and text.blocks[0].slides["1 Line"] == ["Hello, world?"]
+    assert out.blocks[0].slides["Default"] == ["Hello\nworld"] and text.blocks[0].slides["Default"] == ["Hello, world?"]
     assert lt.with_rules(text, lt.clean_rules({})) is text
     from bridgework import layout
     layout.write_settings(tmp_path, {"lyric_rules": {"comma_break": True, "strip": "? "}})
@@ -2226,12 +2214,12 @@ def test_a_style_whose_group_has_no_name_builds_named_groups(tmp_path):
                    (12, msg((1, msg((1, uuid(U(10))))), (2, uuid(U(1))))),
                    (13, msg((1, uuid(U(1))), (5, msg((1, msg((3, rtf))))))))
 
-    text = lt.LyricText("t", [lt.Block("VERSE 1", ["a", "b"], {"1 Line": ["a", "b"], "2 Line": ["a\nb"]})], {})
+    text = lt.LyricText("t", [lt.Block("VERSE 1", ["a", "b"], {"Default": ["a", "b"], "2 Line": ["a\nb"]})], {})
     data = pro_build.build("Song", text, [pro_build.Arrangement("Main", [None, "VERSE 1", None])],
                            style("one line"), style("line one\\\nline two"), "Main 1 Line")
     p = parse_presentation(data)
-    assert [g.name for g in p.groups] == ["Blank", "1L Verse 1", "2L Verse 1"]
-    assert [a.name for a in p.arrangements] == ["Main 1L", "Main 2L"]
+    assert [g.name for g in p.groups] == ["Blank", "Default Verse 1", "2 Line Verse 1"]
+    assert [a.name for a in p.arrangements] == ["Main Default", "Main 2 Line"]
 
 
 def test_crossfades_are_built_the_way_live_does_them():
@@ -2365,7 +2353,7 @@ def test_build_presentation_with_a_layout_made_in_the_editor(tmp_path: Path):
                    (13, msg((1, uuid(U(1))), (5, msg((1, msg((3, rtf_(text)))))))),
                    (13, msg((1, uuid(U(2))), (5, msg((1, msg((3, rtf_("")))))))))
 
-    text = lt.LyricText("t", [lt.Block("VERSE 1", ["a", "b", "c"], {"1 Line": ["a", "b", "c"], "2 Line": ["a\nb", "c"],
+    text = lt.LyricText("t", [lt.Block("VERSE 1", ["a", "b", "c"], {"Default": ["a", "b", "c"], "2 Line": ["a\nb", "c"],
                                                                      "Mine": ["a\nb\nc"]})], {})
     arr = pro_build.Arrangement("Main Mine", [None, "VERSE 1", None])
     data = pro_build.build("Song", text, [arr], style("one line"), style("line one\\\nline two"), "Main Mine")
@@ -2374,4 +2362,4 @@ def test_build_presentation_with_a_layout_made_in_the_editor(tmp_path: Path):
     p = read_presentation(path)
     assert [a.name for a in p.arrangements] == ["Main Mine"]
     assert [s.text for s in p.slides("Main Mine")] == ["", "a\nb\nc", ""]
-    assert "Mine Verse 1" in [g.name for g in p.groups] and "1L Verse 1" in [g.name for g in p.groups]
+    assert "Mine Verse 1" in [g.name for g in p.groups] and "Default Verse 1" in [g.name for g in p.groups]
