@@ -450,6 +450,13 @@ def two_line_offsets(block: Block, one: List[float]) -> List[float]:
     return out
 
 
+def default_layout(text: "LyricText") -> str:
+    """The layout a song uses unless a service picks another (set in the editor, kept in timing.default_layout):
+    Default (1 Line) when none is set or the one set is gone."""
+    d = (text.timing or {}).get("default_layout")
+    return d if d and d in layout_names(text) else "1 Line"
+
+
 def layout_of(block: Block, version: str) -> str:
     """The layout a section shows in `version`: its own, or its 1 Line chunks where it has none (an alternate, or a
     section added after the layout was made)."""

@@ -1147,6 +1147,10 @@ def make_handler(song_folder: Path):
                                        if isinstance(v, str) and (mapping.get(str(k)), v) in have}
                     if not clean["alt_at"]:
                         del clean["alt_at"]
+                    # the layout used unless a service picks another (Default / 1 Line when unset or gone)
+                    dl = str(timing.get("default_layout") or "")
+                    if dl and dl != "1 Line" and (dl in lt.VERSIONS or any(dl in b.slides for b in blocks)):
+                        clean["default_layout"] = dl
                     # Spanish (an older copy of the app doesn't send it: keep what's saved)
                     sp = spanish_lyrics.clean(body["spanish"] if "spanish" in body else (old.spanish if old else {}))
                     lt.save(s, lt.LyricText(old.source if old else "typed", blocks, mapping, True, clean, alts, sp))
@@ -1587,7 +1591,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .shead .chev .cv{font-size:16px;line-height:1;transition:transform .22s ease}.shead .chev:hover{background:var(--accent);border-color:var(--accent);color:#1b1b1b}
 .section.group:not(.collapsed) .shead .chev .cv{transform:rotate(90deg)}
 .shead .mini{display:none;flex:1;min-width:0;align-items:center;gap:8px}.section.collapsed .shead .mini{display:flex}
-.layoutbar{gap:6px}.layoutbar .menu{position:relative}
+.layoutbar{gap:6px}.layoutbar .menu{position:relative}.layoutbar .menu .items{right:0;left:auto}.verhint{color:var(--dim);font-size:12px;margin:0 0 8px}.secbar{display:flex;gap:8px;justify-content:flex-end;margin:4px 0 10px}.menu .items button:disabled{opacity:.45;cursor:default}
 .shead .mini .smap{height:30px;min-width:240px}.shead .mini .smap .sm{top:4px}.shead .mini .smap button.sm.on{font-size:11px;flex-direction:row;align-items:center;gap:6px}.shead .mini .smap button.sm.on .mono{font-size:10px}
 .sbody{display:grid;grid-template-rows:1fr;transition:grid-template-rows .24s ease,opacity .2s ease}.sinner{min-height:0;overflow:hidden}
 .section.collapsed .sbody{grid-template-rows:0fr;opacity:0;pointer-events:none}.section.ready .sinner{overflow:visible}
@@ -1817,6 +1821,8 @@ const sep=()=>ver!=="1 Line"?"\n":" ";
 // here group them any way. A slide in a layout shows when the chunk its first line comes from was tapped.
 const BASE_LAYOUTS=["1 Line","2 Line"],isCustom=v=>!BASE_LAYOUTS.includes(v);
 const customNames=()=>{const o=[];S.text.blocks.forEach(b=>Object.keys(b.slides).forEach(k=>{if(isCustom(k)&&!o.includes(k))o.push(k)}));return o};
+const defaultLayout=()=>{const d=((S.text&&S.text.timing)||{}).default_layout;return d&&(BASE_LAYOUTS.includes(d)||customNames().includes(d))?d:"1 Line"};
+function setDefaultLayout(v){histPush();S.text.timing=S.text.timing||{};if(v==="1 Line")delete S.text.timing.default_layout;else S.text.timing.default_layout=v;mark();draw()}
 const layoutLabel=v=>v==="1 Line"?"Default":v;
 const firstLine=t=>norm((t||"").split("\n").find(l=>l.trim())||"");
 function block(n){return S.text.blocks.find(b=>b.name===n)}
@@ -2360,9 +2366,9 @@ function storeTaps(){histSoon();syncFollowers();const blocks={};const sep=separa
  coreList().forEach(b=>{const mine=E.filter(e=>e.b===b);if(mine.length&&mine.some(e=>taps[e.key]!=null)){const sec=occOf(b);
   blocks[b.name]={offsets:mine.map(e=>taps[e.key]!=null?taps[e.key]-sec.start:null),section:String(sec.index)};
   const o=two[b.name]||{},n2=(b.slides["2 Line"]||[]).length;const t2={};for(const k in o)if(+k<n2)t2[k]=o[k]-sec.start;if(Object.keys(t2).length)blocks[b.name].two=t2}});
- const at=(S.text.timing&&S.text.timing.alt_at)||null;          // which version each time through plays (Plays at)
+ const dflt=(S.text.timing&&S.text.timing.default_layout)||null,at=(S.text.timing&&S.text.timing.alt_at)||null;          // which version each time through plays (Plays at)
  S.text.timing={blocks,slides:{},blank:{},extend:(S.text.timing&&S.text.timing.extend)||{},reference_offset:refOff(),read_ahead:readAhead(),separate:sep};
- if(at&&Object.keys(at).length)S.text.timing.alt_at=at}
+ if(at&&Object.keys(at).length)S.text.timing.alt_at=at;if(dflt)S.text.timing.default_layout=dflt}
 function readAhead(){return (S.text.timing&&S.text.timing.read_ahead)||0}
 function refOff(){const r=(S.settings&&S.settings.reference)||{};return r.offset!=null&&r.file?r.offset:((S.text&&S.text.timing&&S.text.timing.reference_offset)||0)}
 const fmt=b=>{if(b==null)return"—";const n=S.numerator||4,bar=Math.floor(b/n)+1,beat=b-(bar-1)*n;return bar+"."+(Math.floor(beat)+1)+(beat%1?"½":"")};
@@ -3023,19 +3029,22 @@ function esDraw(m,order){m.append(...esStatusBar(order));if(esWarn)m.append(esWa
 // ---- made layouts: add, rename, group in pairs, back to Default, delete (every lyric section carries each one) ----
 function addLayout(){if(rec)return;histPush();let n=1;while(customNames().includes("Layout "+n)||BASE_LAYOUTS.includes("Layout "+n))n++;
  const name="Layout "+n;S.text.blocks.forEach(b=>b.slides[name]=[...(b.slides["1 Line"]||[])]);ver=name;esView=false;sel=null;mark();draw()}
-function layoutMenu(){const name=ver,more=$("div",{class:"menu"}),mine=!esView&&isCustom(name);
- more.append($("button",{class:"mixbtn more",title:mine?"More for “"+name+"”":"Rename or delete a layout you made: pick it first",...(mine?{}:{disabled:""}),onclick:e=>{e.stopPropagation();more.classList.toggle("open")}},"⋯"));
- if(!mine)return more;
+function layoutMenu(){const name=ver,es=esView,more=$("div",{class:"menu"}),made=!es&&isCustom(name),shown=es?"Español":layoutLabel(name),dl=defaultLayout();
+ more.append($("button",{class:"mixbtn more",title:"More for “"+shown+"”",onclick:e=>{e.stopPropagation();more.classList.toggle("open")}},"⋯"));
  const all=f=>{histPush();S.text.blocks.forEach(b=>{b.slides[name]=f(b)});mark();draw()},close=()=>more.classList.remove("open");
+ const built=es?"Español is a language, not a layout":"Default and 2 Line are built in: builds use these names";
+ const item=(label,on,fn,o={})=>$("button",{class:o.danger?"danger":"",title:on?(o.title||""):(o.why||built),...(on?{}:{disabled:""}),onclick:()=>{close();fn()}},label);
+ const isDef=!es&&dl===name;
  more.append($("div",{class:"items"},
-  $("button",{onclick:()=>{close();const n=(prompt("Rename the layout",name)||"").trim().slice(0,30);if(!n||n===name)return;
+  item(isDef?"★ Default layout (click to clear)":"Set “"+shown+"” as the default layout",!es&&!rec,()=>setDefaultLayout(isDef?"1 Line":name),{title:"The layout used unless a service picks another",why:"Español follows a layout; pick the layout it goes with"}),
+  item("Rename “"+shown+"”…",made,()=>{const n=(prompt("Rename the layout",name)||"").trim().slice(0,30);if(!n||n===name)return;
     if(BASE_LAYOUTS.includes(n)||customNames().includes(n)||/^(default|español|espanol)$/i.test(n)){alert("There's already a layout called “"+n+"”.");return}
-    histPush();S.text.blocks.forEach(b=>{if(b.slides[name]){b.slides[n]=b.slides[name];delete b.slides[name]}});ver=n;mark();draw()}},"Rename “"+name+"”…"),
-  $("button",{title:"Make every slide in this layout two chunks of the Default",onclick:()=>{close();if(confirm("Group every section of “"+name+"” in pairs of Default slides? Your changes to this layout are replaced."))
-    all(b=>{const o=(b.slides["1 Line"]||[]).filter(t=>t.trim()),p=[];for(let i=0;i<o.length;i+=2)p.push(o.slice(i,i+2).join("\n"));return p})}},"Group in pairs…"),
-  $("button",{title:"Start this layout over as a copy of Default",onclick:()=>{close();if(confirm("Start “"+name+"” over as a copy of Default? Your changes to this layout are replaced."))all(b=>[...(b.slides["1 Line"]||[])])}},"Match Default…"),
-  $("button",{class:"danger",title:"Take this layout away. The Default and the timing stay.",onclick:()=>{close();if(!confirm("Delete the layout “"+name+"”? The Default slides and their timing stay."))return;
-    histPush();S.text.blocks.forEach(b=>delete b.slides[name]);ver="1 Line";mark();draw()}},"Delete “"+name+"”…")));
+    histPush();S.text.blocks.forEach(b=>{if(b.slides[name]){b.slides[n]=b.slides[name];delete b.slides[name]}});if(dl===name)S.text.timing.default_layout=n;ver=n;mark();draw()}),
+  item("Group in pairs…",made,()=>{if(confirm("Group every section of “"+name+"” in pairs of Default slides? Your changes to this layout are replaced."))
+    all(b=>{const o=(b.slides["1 Line"]||[]).filter(t=>t.trim()),p=[];for(let i=0;i<o.length;i+=2)p.push(o.slice(i,i+2).join("\n"));return p})},{title:"Make every slide in this layout two chunks of the Default"}),
+  item("Match Default…",made,()=>{if(confirm("Start “"+name+"” over as a copy of Default? Your changes to this layout are replaced."))all(b=>[...(b.slides["1 Line"]||[])])},{title:"Start this layout over as a copy of Default"}),
+  item("Delete “"+shown+"”…",made,()=>{if(!confirm("Delete the layout “"+name+"”? The Default slides and their timing stay."))return;
+    histPush();S.text.blocks.forEach(b=>delete b.slides[name]);if(dl===name)delete S.text.timing.default_layout;ver="1 Line";mark();draw()},{danger:true})));
  return more}
 function drawLyrics(m){if(!taps){loadTaps();histReset();openSecs.clear();recOpened.clear();recOpenName=null}nowKey="";const stemKey=S.stems.map(s=>s.file).join("|")+"#"+JSON.stringify(refGaps());if(!chosen||chosenKey!==stemKey){chosen=defaultStems();chosenKey=stemKey}   // the reference if there is one, else every stem
  const E=tapEntries();if(ptr>E.length)ptr=0;
@@ -3046,23 +3055,25 @@ function drawLyrics(m){if(!taps){loadTaps();histReset();openSecs.clear();recOpen
  const layoutTitle=v=>v==="1 Line"?"The smallest chunks of lyrics. These are the ones you tap; every other layout follows their timing.":v==="es"?"The Español slides, one for each Default slide, on the same timing.":v==="2 Line"?"Two chunks to a slide, made for you. Follows the Default timing.":"Your own grouping of the lyrics. Each slide shows when the first words on it were tapped.";
  const goLayout=(v,es)=>()=>{if(rec||(es?esView:v===ver&&!esView))return;keepSection(topSection(),()=>{ver=v;esView=!!es;sel=null;draw()})};
  const lchip=(v,label,cls,title,on,es)=>$("button",{class:"mixchip "+cls+(on?" cur":""),"aria-pressed":on?"true":"false",title,onclick:goLayout(v,es)},label);
+ const dl=defaultLayout(),dstar=v=>v===dl?"★ ":"";
+ const hintTxt=esView?"Español uses the Default timing, so there's nothing new to tap.":ver==="2 Line"?"2-line slides change with the 1-line slide that starts them unless you move one. Taps are recorded on Default.":
+  isCustom(ver)?"Slides in this layout follow the Default timing. A slide that doesn't start with the first words of a Default slide is marked “—” and left out until it does.":(S.text.source?"From "+S.text.source+(S.text.edited?" · edited":""):"");
  const vbar=$("div",{class:"verbar layoutbar"},$("span",{class:"lbl caps",text:"Layouts"}),
   $("button",{class:"mixchip newmix",title:"Make another way of grouping the lyrics into slides. It starts as a copy of Default and follows its timing.",...(rec?{disabled:""}:{}),onclick:addLayout},"+ New layout"),
   $("span",{class:"mixsep"}),
-  lchip("1 Line","Default","def",layoutTitle("1 Line"),ver==="1 Line"&&!esView),
+  lchip("1 Line",dstar("1 Line")+"Default",dl==="1 Line"?"def":"",layoutTitle("1 Line")+(dl==="1 Line"?" This is the song's default layout.":""),ver==="1 Line"&&!esView),
   lchip("1 Line","Español","",layoutTitle("es"),esView,true),
-  lchip("2 Line","2 Line","",layoutTitle("2 Line"),ver==="2 Line"&&!esView),
-  ...customNames().map(v=>lchip(v,v,"",layoutTitle(v),v===ver&&!esView)),
-  layoutMenu(),
-  esView?$("span",{class:"lbl",text:"Español uses the 1 Line timing, so there's nothing new to tap."}):"",esView?$("span",{style:"flex:1"}):"",
-  esView?"":$("span",{class:"lbl",text:ver==="2 Line"?"2-line slides change with the 1-line slide that starts them unless you move one. Taps are recorded on 1 Line.":
-   (isCustom(ver)?"Slides in this layout follow the Default timing. A slide that doesn't start with the first words of a Default slide is marked “—” and left out until it does.":S.text.source?"From "+S.text.source+(S.text.edited?" · edited":""):"")}),esView?"":$("span",{style:"flex:1"}),
-  ver==="2 Line"&&!esView?$("button",{title:"Rebuild every 2-line slide by pairing the 1-line slides",onclick:()=>{if(!confirm("Replace all 2-line slides with pairs of the 1-line slides?"))return;
-   S.text.blocks.forEach(b=>{const one=b.slides["1 Line"]||[];b.slides["2 Line"]=[];for(let i=0;i<one.length;i+=2)b.slides["2 Line"].push(one.slice(i,i+2).join("\n"))});two={};storeTaps();mark();draw()}},"Rebuild 2 Line from 1 Line"):"",
-  esView?"":$("button",{onclick:()=>{const n=(prompt("Name for the new section (e.g. TAG)")||"").trim();if(!n||block(n))return;
+  lchip("2 Line",dstar("2 Line")+"2 Line",dl==="2 Line"?"def":"",layoutTitle("2 Line")+(dl==="2 Line"?" This is the song's default layout.":""),ver==="2 Line"&&!esView),
+  ...customNames().map(v=>lchip(v,dstar(v)+v,dl===v?"def":"",layoutTitle(v)+(dl===v?" This is the song's default layout.":""),v===ver&&!esView)),
+  $("span",{style:"flex:1"}),
+  ver==="2 Line"&&!esView?$("button",{class:"mixbtn",title:"Rebuild every 2-line slide by pairing the 1-line slides",onclick:()=>{if(!confirm("Replace all 2-line slides with pairs of the 1-line slides?"))return;
+   S.text.blocks.forEach(b=>{const one=b.slides["1 Line"]||[];b.slides["2 Line"]=[];for(let i=0;i<one.length;i+=2)b.slides["2 Line"].push(one.slice(i,i+2).join("\n"))});two={};storeTaps();mark();draw()}},"Rebuild 2 Line"):"",
+  layoutMenu());
+ const vhint=hintTxt?$("div",{class:"verhint",text:hintTxt}):"";
+ const secbar=esView?"":$("div",{class:"secbar"},$("button",{onclick:()=>{const n=(prompt("Name for the new section (e.g. TAG)")||"").trim();if(!n||block(n))return;
    S.text.blocks.push({name:n,lines:[],slides:{"1 Line":[""],"2 Line":[""]}});openSecs.add(n);mark();draw();focusTile(n,0,0)}},"+ New section"),
-  esView?"":$("button",{id:"openall",title:"Open or close every lyric section",onclick:e=>setAllOpen(!e.currentTarget.dataset.on)},"Open all"));
- m.append(vbar,$("div",{class:"band"},...tapBar(),songBar()));
+  $("button",{id:"openall",title:"Open or close every lyric section",onclick:e=>setAllOpen(!e.currentTarget.dataset.on)},"Open all"));
+ m.append(vbar,vhint,$("div",{class:"band"},...tapBar(),songBar()));
  const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> records from the playhead (click the song bar to move it) after the pre-roll, with a count-in, then carries on into the next sections that need taps; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a slide, its time or its marker (<kbd>⌘</kbd>-click or <kbd>Shift</kbd>-click for more), then <kbd>←</kbd> <kbd>→</kbd> moves them a beat (on 2 Line just that slide moves, marked <span style=\"color:#7aa7e0\">•</span>, and <kbd>Backspace</kbd> puts it back). Double-click a slide to edit its text. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
  const howto=$("details",{class:"howto"},$("summary",{text:"How recording works"}),hint);
  howto.open=howtoOpen;howto.ontoggle=()=>{howtoOpen=howto.open};
@@ -3070,7 +3081,7 @@ function drawLyrics(m){if(!taps){loadTaps();histReset();openSecs.clear();recOpen
  if(!coreList().length)m.append($("div",{class:"notice",text:noCoreReason()}));
  if(refLooksOff()&&chosen.some(f=>f.startsWith("ref:")))m.append($("div",{class:"notice warn"},$("span",{text:refOffText()+" Taps made against it can land in the wrong place."}),
   $("button",{class:"primary",onclick:()=>{stop();tab="tracks";draw();if(canFind())findSections()}},canFind()?"Find its sections →":"Check it on the Tracks tab →")));
- if(esView)esDraw(m,order);else order.forEach(b=>m.append(groupBox(b,counts[b.name]||0)));
+ if(esView)esDraw(m,order);else{m.append(secbar);order.forEach(b=>m.append(groupBox(b,counts[b.name]||0)))}
  updOpenAll();refreshTaps();tick()}
 document.addEventListener("keydown",e=>{if(tab!=="lyrics"||!S||!S.text||e.metaKey||e.ctrlKey||e.altKey)return;
  const t=e.target.tagName;if(/^(TEXTAREA|INPUT|SELECT)$/.test(t)&&!rec)return;     // typing in the slides
