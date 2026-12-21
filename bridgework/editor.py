@@ -1757,10 +1757,12 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .chunk{display:flex;align-items:center;gap:8px;padding:5px 9px;border:1px solid var(--line);border-left:3px solid var(--c,var(--accent));border-radius:7px;background:var(--panel2);cursor:grab;font-size:13px;line-height:1.35}
 .chunk.dragging{opacity:.4}.chunk.dropok{outline:2px dashed var(--accent);outline-offset:1px}.chunk .ctx{flex:1;min-width:0;white-space:pre-line}
 .tiles.apart{outline:2px dashed var(--accent);outline-offset:3px;border-radius:10px}
-.tile.cframe{width:auto;aspect-ratio:auto;flex-direction:row;align-items:stretch;justify-content:flex-start;gap:6px;padding:20px 8px 8px;background:none;border:2px solid rgba(255,255,255,.28)}
-.tile.cframe:not(.multi){border-color:var(--line)}
-.tile.cframe .chunk{width:150px;min-height:62px;justify-content:center;text-align:center;background:#0b0c0e;color:#fff;font-weight:600;font-size:12.5px;padding:8px;border-left:1px solid var(--line)}
-.tile.cframe .chunk .ctx{flex:none}.rows .r.chunkrow .cwords{flex:1;min-width:0;white-space:pre-line;font-size:13px;line-height:1.35;padding:6px 0 0;color:var(--text)}
+.tile.cslide{padding:20px 8px 8px;border:1px solid var(--line)}.tile.cslide.multi{border:2px solid rgba(255,255,255,.32)}
+.tile.cslide .cstack{display:flex;flex-direction:column;gap:3px;width:100%;align-items:stretch}
+.tile.cslide .chunk{background:none;border:0;border-radius:5px;color:#fff;font-weight:600;font-size:var(--cf,13px);line-height:1.3;padding:2px 4px;justify-content:center;text-align:center;cursor:grab}
+.tile.cslide.multi .chunk+.chunk{border-top:1px dashed rgba(255,255,255,.25);border-radius:0 0 5px 5px}.tile.cslide .chunk:hover{background:rgba(255,255,255,.08)}
+.tile.cslide .chunk .ctx{flex:none}
+.rows .r.chunkrow .cwords{flex:1;min-width:0;white-space:pre-line;font-size:13px;line-height:1.35;padding:6px 0 0;color:var(--text)}
 .rows .r.chunkrow .cjoin{flex:none;border:0;background:none;color:var(--dim);font-size:11px;padding:6px 2px 0;opacity:.35;white-space:nowrap}.rows .r.chunkrow:hover .cjoin,.rows .r.chunkrow .cjoin:focus{opacity:1}
 .chunkhint{font-size:11px;color:var(--dim);padding:2px 10px 6px}
 .rows .r.sel{background:#262c35}.rows .r.sel .t{color:#7aa7e0}.tile.cur{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.35)}
@@ -2049,9 +2051,12 @@ function endChunkDrag(){dragChunk=null;document.querySelectorAll(".chunk.draggin
  try{getSelection().removeAllRanges()}catch(e){}}
 document.addEventListener("dragend",endChunkDrag);document.addEventListener("drop",()=>setTimeout(endChunkDrag,0));
 // the slide viewer for a made layout: one tile per chunk, with a frame around the chunks that are one slide
+// the words of a slide shrink to fit its box
+function fitChunkTile(fr){const st=fr.querySelector(".cstack");if(!st)return;let f=14;fr.style.setProperty("--cf",f+"px");
+ while(f>6.5&&(st.scrollHeight>fr.clientHeight-26||st.scrollWidth>fr.clientWidth-14)){f-=0.5;fr.style.setProperty("--cf",f+"px")}}
 function chunkTiles(b,v,runs){const ch=chunkList(b),idx=slideIdx(b,v),box=$("div",{class:"tiles chunktiles","data-tb":b.name,"data-v":""});
- runs.forEach((run,s)=>{const fr=$("div",{class:"tile cframe"+(run.length>1?" multi":""),"data-b":b.name,"data-i":idx[s],title:"Click to select this slide (← / → moves it)",onclick:ev=>{if(!ev.target.closest(".chunk")||ev.detail>0)select(b,idx[s],ev)}},
-   $("span",{class:"n",text:s+1}),...run.map(j=>{const el=$("div",{class:"chunk",draggable:"true","data-j":j,style:`--c:${secColor(b.name)}`,
+ runs.forEach((run,s)=>{const fr=$("div",{class:"tile cslide"+(run.length>1?" multi":""),"data-b":b.name,"data-i":idx[s],style:`width:${Math.min(170+45*(run.length-1),340)}px`,title:"Click to select this slide (← / → moves it)",onclick:ev=>select(b,idx[s],ev)},
+   $("span",{class:"n",text:s+1}),$("div",{class:"cstack"},...run.map(j=>{const el=$("div",{class:"chunk",draggable:"true","data-j":j,style:`--c:${secColor(b.name)}`,
     title:"Drag onto another chunk to make one slide of them; drop on empty space to set it apart"},$("span",{class:"ctx",text:ruleText(ch[j])}));
    el.ondragstart=e=>{dragChunk={b,v,j};el.classList.add("dragging");e.dataTransfer.effectAllowed="move";try{e.dataTransfer.setData("text/plain",ch[j])}catch(x){}};
    el.ondragend=endChunkDrag;
@@ -2059,8 +2064,9 @@ function chunkTiles(b,v,runs){const ch=chunkList(b),idx=slideIdx(b,v),box=$("div
    el.ondragleave=()=>el.classList.remove("dropok");
    el.ondrop=e=>{e.preventDefault();e.stopPropagation();const d=dragChunk;endChunkDrag();if(!d||d.b!==b||d.v!==v||d.j===j)return;
     setTimeout(()=>groupChunks(b,v,d.j,j),0)};      // after the drag has ended: redrawing inside the drop leaves the drag picture behind
-   return el}));
+   return el})));
   box.append(fr)});
+ requestAnimationFrame(()=>box.querySelectorAll(".cslide").forEach(fitChunkTile));
  box.ondragover=e=>{if(!dragChunk||dragChunk.b!==b||dragChunk.v!==v)return;e.preventDefault();e.dataTransfer.dropEffect="move";box.classList.add("apart")};
  box.ondragleave=e=>{if(!box.contains(e.relatedTarget))box.classList.remove("apart")};
  box.ondrop=e=>{e.preventDefault();const d=dragChunk;endChunkDrag();if(!d||d.b!==b||d.v!==v)return;setTimeout(()=>setChunkApart(b,v,d.j),0)};
