@@ -1587,7 +1587,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .shead .chev .cv{font-size:16px;line-height:1;transition:transform .22s ease}.shead .chev:hover{background:var(--accent);border-color:var(--accent);color:#1b1b1b}
 .section.group:not(.collapsed) .shead .chev .cv{transform:rotate(90deg)}
 .shead .mini{display:none;flex:1;min-width:0;align-items:center;gap:8px}.section.collapsed .shead .mini{display:flex}
-.seg.layouts,.seg.langs{margin-right:6px}.seg.langs{margin-left:6px}.addlayout{margin-left:6px;border-style:dashed}.ltools{display:flex;gap:8px;align-items:center}.ltools .lname{background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--accent);font:inherit;font-weight:600;padding:5px 9px}.ltools .danger{color:#e46a65}
+.layoutbar{gap:6px}.layoutbar .menu{position:relative}
 .shead .mini .smap{height:30px;min-width:240px}.shead .mini .smap .sm{top:4px}.shead .mini .smap button.sm.on{font-size:11px;flex-direction:row;align-items:center;gap:6px}.shead .mini .smap button.sm.on .mono{font-size:10px}
 .sbody{display:grid;grid-template-rows:1fr;transition:grid-template-rows .24s ease,opacity .2s ease}.sinner{min-height:0;overflow:hidden}
 .section.collapsed .sbody{grid-template-rows:0fr;opacity:0;pointer-events:none}.section.ready .sinner{overflow:visible}
@@ -3023,28 +3023,37 @@ function esDraw(m,order){m.append(...esStatusBar(order));if(esWarn)m.append(esWa
 // ---- made layouts: add, rename, group in pairs, back to Default, delete (every lyric section carries each one) ----
 function addLayout(){if(rec)return;histPush();let n=1;while(customNames().includes("Layout "+n)||BASE_LAYOUTS.includes("Layout "+n))n++;
  const name="Layout "+n;S.text.blocks.forEach(b=>b.slides[name]=[...(b.slides["1 Line"]||[])]);ver=name;esView=false;sel=null;mark();draw()}
-function layoutTools(){const name=ver,nm=$("input",{class:"lname",value:name,title:"Rename this layout",style:`width:${Math.max(8,name.length+2)}ch`,
-  onchange:e=>{const n=e.target.value.trim().slice(0,30);if(!n||n===name)return;if(BASE_LAYOUTS.includes(n)||customNames().includes(n)||n==="Default"){alert("There's already a layout called “"+n+"”.");e.target.value=name;return}
-   histPush();S.text.blocks.forEach(b=>{if(b.slides[name]){b.slides[n]=b.slides[name];delete b.slides[name]}});ver=n;mark();draw()}});
- const all=f=>{histPush();S.text.blocks.forEach(b=>{b.slides[name]=f(b)});mark();draw()};
- return $("div",{class:"ltools"},nm,
-  $("button",{title:"Make every slide in this layout two chunks of the Default",onclick:()=>{if(confirm("Group every section of “"+name+"” in pairs of Default slides? Your changes to this layout are replaced."))
-    all(b=>{const o=(b.slides["1 Line"]||[]).filter(t=>t.trim()),p=[];for(let i=0;i<o.length;i+=2)p.push(o.slice(i,i+2).join("\n"));return p})}},"Group in pairs"),
-  $("button",{title:"Start this layout over as a copy of Default",onclick:()=>{if(confirm("Start “"+name+"” over as a copy of Default? Your changes to this layout are replaced."))all(b=>[...(b.slides["1 Line"]||[])])}},"Match Default"),
-  $("button",{class:"danger",title:"Take this layout away. The Default and the timing stay.",onclick:()=>{if(!confirm("Delete the layout “"+name+"”? The Default slides and their timing stay."))return;
-    histPush();S.text.blocks.forEach(b=>delete b.slides[name]);ver="1 Line";mark();draw()}},"Delete layout"))}
+function layoutMenu(){const name=ver,more=$("div",{class:"menu"}),mine=!esView&&isCustom(name);
+ more.append($("button",{class:"mixbtn more",title:mine?"More for “"+name+"”":"Rename or delete a layout you made: pick it first",...(mine?{}:{disabled:""}),onclick:e=>{e.stopPropagation();more.classList.toggle("open")}},"⋯"));
+ if(!mine)return more;
+ const all=f=>{histPush();S.text.blocks.forEach(b=>{b.slides[name]=f(b)});mark();draw()},close=()=>more.classList.remove("open");
+ more.append($("div",{class:"items"},
+  $("button",{onclick:()=>{close();const n=(prompt("Rename the layout",name)||"").trim().slice(0,30);if(!n||n===name)return;
+    if(BASE_LAYOUTS.includes(n)||customNames().includes(n)||/^(default|español|espanol)$/i.test(n)){alert("There's already a layout called “"+n+"”.");return}
+    histPush();S.text.blocks.forEach(b=>{if(b.slides[name]){b.slides[n]=b.slides[name];delete b.slides[name]}});ver=n;mark();draw()}},"Rename “"+name+"”…"),
+  $("button",{title:"Make every slide in this layout two chunks of the Default",onclick:()=>{close();if(confirm("Group every section of “"+name+"” in pairs of Default slides? Your changes to this layout are replaced."))
+    all(b=>{const o=(b.slides["1 Line"]||[]).filter(t=>t.trim()),p=[];for(let i=0;i<o.length;i+=2)p.push(o.slice(i,i+2).join("\n"));return p})}},"Group in pairs…"),
+  $("button",{title:"Start this layout over as a copy of Default",onclick:()=>{close();if(confirm("Start “"+name+"” over as a copy of Default? Your changes to this layout are replaced."))all(b=>[...(b.slides["1 Line"]||[])])}},"Match Default…"),
+  $("button",{class:"danger",title:"Take this layout away. The Default and the timing stay.",onclick:()=>{close();if(!confirm("Delete the layout “"+name+"”? The Default slides and their timing stay."))return;
+    histPush();S.text.blocks.forEach(b=>delete b.slides[name]);ver="1 Line";mark();draw()}},"Delete “"+name+"”…")));
+ return more}
 function drawLyrics(m){if(!taps){loadTaps();histReset();openSecs.clear();recOpened.clear();recOpenName=null}nowKey="";const stemKey=S.stems.map(s=>s.file).join("|")+"#"+JSON.stringify(refGaps());if(!chosen||chosenKey!==stemKey){chosen=defaultStems();chosenKey=stemKey}   // the reference if there is one, else every stem
  const E=tapEntries();if(ptr>E.length)ptr=0;
  const counts={};Object.values(S.text.mapping).forEach(v=>{if(v)counts[v]=(counts[v]||0)+1});
  const order=[];S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!order.includes(b))order.push(b)});
  S.text.blocks.forEach(b=>{if(!order.includes(b))order.push(b)});
  if(!esView&&ver!=="1 Line"&&ver!=="2 Line"&&!customNames().includes(ver))ver="1 Line";
- const layoutTitle=v=>v==="1 Line"?"The smallest chunks of lyrics. These are the ones you tap; every other layout follows their timing.":v==="2 Line"?"Two chunks to a slide, made for you. Follows the Default timing.":"Your own grouping of the lyrics. Each slide shows when the first words on it were tapped.";
- const vbar=$("div",{class:"verbar"},$("div",{class:"seg layouts"},...["1 Line","2 Line",...customNames()].map(v=>$("button",{class:v===ver&&!esView?"on":"",title:layoutTitle(v),onclick:()=>{if(rec||v===ver&&!esView)return;keepSection(topSection(),()=>{ver=v;esView=false;sel=null;draw()})}},layoutLabel(v)))),
-  $("button",{class:"addlayout",title:"Make another way of grouping the lyrics into slides. It starts as a copy of Default and follows its timing.",...(rec?{disabled:""}:{}),onclick:addLayout},"+ Layout"),
-  $("div",{class:"seg langs",title:"The Español slides, one for each Default slide, on the same timing"},
-   $("button",{class:esView?"on":"",onclick:()=>{if(rec||esView)return;keepSection(topSection(),()=>{ver="1 Line";esView=true;sel=null;draw()})}},"Español")),
-  !esView&&isCustom(ver)?layoutTools():"",
+ const layoutTitle=v=>v==="1 Line"?"The smallest chunks of lyrics. These are the ones you tap; every other layout follows their timing.":v==="es"?"The Español slides, one for each Default slide, on the same timing.":v==="2 Line"?"Two chunks to a slide, made for you. Follows the Default timing.":"Your own grouping of the lyrics. Each slide shows when the first words on it were tapped.";
+ const goLayout=(v,es)=>()=>{if(rec||(es?esView:v===ver&&!esView))return;keepSection(topSection(),()=>{ver=v;esView=!!es;sel=null;draw()})};
+ const lchip=(v,label,cls,title,on,es)=>$("button",{class:"mixchip "+cls+(on?" cur":""),"aria-pressed":on?"true":"false",title,onclick:goLayout(v,es)},label);
+ const vbar=$("div",{class:"verbar layoutbar"},$("span",{class:"lbl caps",text:"Layouts"}),
+  $("button",{class:"mixchip newmix",title:"Make another way of grouping the lyrics into slides. It starts as a copy of Default and follows its timing.",...(rec?{disabled:""}:{}),onclick:addLayout},"+ New layout"),
+  $("span",{class:"mixsep"}),
+  lchip("1 Line","Default","def",layoutTitle("1 Line"),ver==="1 Line"&&!esView),
+  lchip("1 Line","Español","",layoutTitle("es"),esView,true),
+  lchip("2 Line","2 Line","",layoutTitle("2 Line"),ver==="2 Line"&&!esView),
+  ...customNames().map(v=>lchip(v,v,"",layoutTitle(v),v===ver&&!esView)),
+  layoutMenu(),
   esView?$("span",{class:"lbl",text:"Español uses the 1 Line timing, so there's nothing new to tap."}):"",esView?$("span",{style:"flex:1"}):"",
   esView?"":$("span",{class:"lbl",text:ver==="2 Line"?"2-line slides change with the 1-line slide that starts them unless you move one. Taps are recorded on 1 Line.":
    (isCustom(ver)?"Slides in this layout follow the Default timing. A slide that doesn't start with the first words of a Default slide is marked “—” and left out until it does.":S.text.source?"From "+S.text.source+(S.text.edited?" · edited":""):"")}),esView?"":$("span",{style:"flex:1"}),
