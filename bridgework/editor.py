@@ -584,7 +584,8 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
             b["guide_missing"] = False
         return {"blocks": blocks, "cuts": 0, "beats": beats, "regions": None,
                 "set": {"file": set_rel, "key": ss.key, "bpm": ss.bpm,
-                        "notes": [n.split("] ", 1)[-1] for n in ss.notes if n.startswith("[")]}}
+                        "notes": [n.split("] ", 1)[-1] for n in ss.notes if n.startswith("[")]},
+                "plan": setaudio.play_plan(ss)}
     regions = {"stems": play(placements), "vocal": play([p for p in placements if p.lyric_src != -1])}
     return {"blocks": blocks, "cuts": cuts, "beats": beats, "regions": regions}
 
@@ -969,6 +970,11 @@ def make_handler(song_folder: Path):
                     if name.startswith("ref:"):
                         refs = {"ref:" + str(f.relative_to(song_folder)): f for f in references(song_folder)}
                         f = refs.get(name)
+                    elif name.startswith("set:"):       # a clip of a Live set's arrangement: any audio inside this song's folder
+                        f = Path(os.path.normpath(song_folder / "MultiTracks" / name[4:]))
+                        root = os.path.realpath(song_folder)
+                        if f.suffix.lower() not in (".wav", ".aif", ".aiff", ".mp3", ".m4a", ".flac") or os.path.commonpath([root, os.path.realpath(f)]) != root:
+                            f = None
                     elif name.startswith("custom:"):
                         rel = ct._safe_rel(song_folder, name[7:])
                         f = ct.folder(song_folder) / rel if rel else None
@@ -4924,7 +4930,7 @@ function bleedDrag(e,i,el,nbars){e.preventDefault();e.stopPropagation();const a=
  window.addEventListener("mousemove",mv);window.addEventListener("mouseup",up)}
 function fmtTime(beats){const s=Math.round(beats*60/S.bpm);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
 // ---- playing the arrangement ----
-function apTime(){return ap?ap.p0+(AC.currentTime-ap.at)*S.bpm/60:apP}
+function apTime(){return ap?ap.p0+(AC.currentTime-ap.at)*(ap.bpm||S.bpm)/60:apP}
 function apStop(reset){if(ap){const L=arrLayout;apP=Math.min(apTime(),L&&L.beats?L.beats:0);ap.srcs.forEach(x=>{try{x.stop()}catch(e){}});ap=null}if(reset)apP=0;apPaint()}
 // runs of the song played straight on; the Guide switches a bar early at every cut
 function apRegions(L,kind){const n=S.numerator||4,out=[];
@@ -4953,7 +4959,26 @@ async function loadBufs(files,show){if(!AC)AC=new (window.AudioContext||window.w
  for(const [k,f] of files.entries()){if(!soloBuf[f])show(stemName(f)+(files.length>1?" · "+(k+1)+" of "+files.length:""));bufs.push(await getBuf(f))}
  show("");return bufs}
 let apLoad="";
-async function apPlay(){const L=arrBlocks();if(!L||!L.beats||L.set)return;if(ap){apStop();return}if(apBusy)return;pvStop();apBusy=true;apPaint();
+// a Live set's arrangement: its own clips, cut together as the build plays them (each clip: file, beat in the song, beats into the file)
+async function apPlaySet(L){const pl=L.plan,bpm=L.set.bpm||S.bpm;
+ try{const tracks=(pl.tracks||[]).filter(t=>t.on!==false),files=[...new Set(tracks.flatMap(t=>t.clips.map(c=>c.file)))];
+  const bufs=await loadBufs(files,t=>{apLoad=t;apPaint()});const buf=Object.fromEntries(files.map((f,k)=>[f,bufs[k]]));
+  if(AC.state==="suspended")AC.resume();
+  if(apP>=L.beats-0.01)apP=0;
+  const spb=60/bpm,at=AC.currentTime+0.05,P=apP,srcs=[];
+  for(const t of tracks){const lvl=Math.pow(10,(t.db||0)/20);
+   for(const c of t.clips){const d0=c.at,d1=c.at+c.len,from=Math.max(d0,P);if(d1<=from)continue;
+    let when=at+(from-P)*spb,off=(c.src+(from-d0))*spb,dur=(d1-from)*spb;if(off<0){when-=off;dur+=off;off=0}if(dur<=0)continue;
+    const x=AC.createBufferSource();x.buffer=buf[c.file];const gn=AC.createGain(),t0=at+(d0-P)*spb,t1=at+(d1-P)*spb;
+    const g=u=>{let v=lvl;if(c.fin)v=Math.min(v,lvl*Math.max(0,(u-t0)/(c.fin*spb)));if(c.fout)v=Math.min(v,lvl*Math.max(0,(t1-u)/(c.fout*spb)));return v};
+    gn.gain.setValueAtTime(g(when),when);
+    if(c.fin&&t0+c.fin*spb>when)gn.gain.linearRampToValueAtTime(lvl,t0+c.fin*spb);
+    if(c.fout){const fs=Math.max(when,t1-c.fout*spb);gn.gain.setValueAtTime(g(fs),fs);gn.gain.linearRampToValueAtTime(0,t1)}
+    x.connect(gn);gn.connect(AC.destination);x.start(when,off,dur);srcs.push(x)}}
+  ap={srcs,at,p0:P,bpm};apSel=arrSel}catch(e){const st=document.getElementById("status");if(st)st.textContent="Can't play: "+e.message}
+ apBusy=false;apPaint();apTick()}
+async function apPlay(){const L=arrBlocks();if(!L||!L.beats)return;if(L.set&&!(L.plan&&L.plan.tracks&&L.plan.tracks.length))return;if(ap){apStop();return}if(apBusy)return;pvStop();apBusy=true;apPaint();
+ if(L.set)return apPlaySet(L);
  try{const {files,offs,g}=apFiles(L.blocks.some(b=>b.no_lyrics));
   const bufs=await loadBufs(files,t=>{apLoad=t;apPaint()});
   if(AC.state==="suspended")AC.resume();
@@ -5052,7 +5077,8 @@ function drawArrange(m){arrInit();arrRelayout();
  // progress bar for the whole arrangement: play it, click to jump to a bar
  if(L&&L.beats){const bar=$("div",{class:"abar",id:"abar",title:"Click to jump there",onclick:e=>{const r=bar.getBoundingClientRect();apSeek((e.clientX-r.left)/r.width*L.beats)}},
    ...L.blocks.map(b=>$("span",{style:`flex:${b.end-b.start} 1 0;background:${b.count_in?"#3a3f49":secColor(b.name)}`,title:b.name})),$("div",{class:"aph"}));
-  if(L.set)main.append($("div",{class:"notice"},$("span",{text:"Plays “"+L.set.file.split("/").pop()+"” exactly as it was cut in Live"+(L.set.key?", in "+L.set.key:"")+", at "+L.set.bpm+" BPM. Its parts are named from its Guide clips and can't be moved here: change them in the set, in Live. Lyrics follow the part names. Hear it in the built set."+(L.set.notes.length?" "+L.set.notes.join(" "):"")})));
+  if(L.set){main.append($("div",{class:"notice"},$("span",{text:"Plays “"+L.set.file.split("/").pop()+"” as it was cut in Live"+(L.set.key?", in "+L.set.key:"")+", at "+L.set.bpm+" BPM. Its parts are named from its Guide clips and can't be moved here: change them in the set, in Live. Lyrics follow the part names."+(L.set.notes.length?" "+L.set.notes.join(" "):"")+(L.plan&&L.plan.notes.length?" "+L.plan.notes.join(" "):"")})));
+   if(L.plan&&L.plan.tracks.length)main.append($("div",{class:"atrans"},$("button",{id:"applay",class:"primary",onclick:apPlay,title:"Play the set's clips together, as the built set plays them (Space)"},"▶ Play"),$("span",{id:"aptime",class:"lbl"}),bar))}
   else main.append($("div",{class:"atrans"},$("button",{id:"applay",class:"primary",onclick:apPlay,title:"Play the arrangement, cut together as it will be built (Space)"},"▶ Play"),
    $("select",{class:"aux",style:"width:auto",title:"What you hear. Fades, pre-fades and bleeds play as they'll be built",onchange:e=>setApMix(e.target.value)},
     ...AP_MIX.map(([v,l])=>{const o=$("option",{value:v,text:l});if(v==="ref"&&!hasRefMix()){o.disabled=true;o.text=l+" (none yet)"}if(v===apMix)o.selected=true;return o})),

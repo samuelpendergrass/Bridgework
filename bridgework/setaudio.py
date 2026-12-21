@@ -704,3 +704,57 @@ def to_song_times(song, rel: str, times: List[float]) -> Optional[List[Optional[
         else:
             out.append(None)
     return out
+
+
+def _sec_at(warp, beat: float) -> float:
+    """Seconds into the audio file at a clip beat, between the warp markers (beyond them at the nearest slope)."""
+    pts = sorted(warp)
+    if len(pts) == 1:
+        return pts[0][1] + (beat - pts[0][0]) * (60.0 / 120.0)
+    if beat <= pts[0][0]:
+        (b0, s0), (b1, s1) = pts[0], pts[1]
+    elif beat >= pts[-1][0]:
+        (b0, s0), (b1, s1) = pts[-2], pts[-1]
+    else:
+        k = next(i for i in range(1, len(pts)) if pts[i][0] >= beat)
+        (b0, s0), (b1, s1) = pts[k - 1], pts[k]
+    return s0 + (beat - b0) * (s1 - s0) / (b1 - b0) if b1 != b0 else s0
+
+
+def play_plan(song) -> dict:
+    """What a set song (from `song_for`) plays, for the browser to cut together like the build does:
+    {"tracks": [{"name", "on", "db", "clips": [{"file", "at", "src", "len", "fin", "fout"}]}], "notes": []}.
+    `file` is "set:" + the audio's path from the MultiTracks folder, `at` the beat in the song, `src` the beats
+    (at the song's tempo) into the file, `len` beats. A pitched clip plays at its own pitch and a clip warped at
+    another tempo than the song's plays at the song's: both are said in the notes."""
+    spb = 60.0 / song.bpm
+    tracks, pitched, off_tempo = [], set(), set()
+    for st in song.stems:
+        clips = []
+        for r in getattr(st, "clips", None) or []:
+            ref = r.src_stem if getattr(r, "src_stem", None) is not None else st
+            if not ref.file:
+                continue
+            length = r.src_end - r.src_start
+            if length <= 0:
+                continue
+            if r.warp:
+                src = _sec_at(r.warp, r.src_start) / spb
+                far = _sec_at(r.warp, r.src_end) / spb - src
+                if abs(far - length) > 0.02 * length:
+                    off_tempo.add(st.name)
+            else:
+                src = r.src_start
+            if r.pitch:
+                pitched.add(st.name)
+            clips.append({"file": "set:" + ref.file, "at": r.dst_start, "src": max(0.0, src), "len": length,
+                          "fin": r.fade_in or 0.0, "fout": r.fade or 0.0})
+        if clips:
+            tracks.append({"name": st.name, "on": bool(getattr(st, "on", True)), "db": float(getattr(st, "db", 0.0) or 0.0),
+                           "clips": clips})
+    notes = []
+    if pitched:
+        notes.append("Transposed in the set, but played here at the audio's own pitch: " + ", ".join(sorted(pitched)) + ".")
+    if off_tempo:
+        notes.append("Warped to another tempo in the set, played here at the song's: " + ", ".join(sorted(off_tempo)) + ".")
+    return {"tracks": tracks, "notes": notes}

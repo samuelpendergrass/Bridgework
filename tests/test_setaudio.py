@@ -145,3 +145,18 @@ def test_a_sets_reference_recording_comes_with_it(tmp_path):
     ss = setaudio.song_for(_song(tmp_path), [{"name": "Intro", "set": p.name}])
     assert ss.set_reference is not None and ss.set_reference.on is False
     assert [r.dst_start for r in ss.set_reference.clips] == [0]
+
+
+def test_the_editor_hands_a_set_arrangements_clips_to_the_browser(tmp_path):
+    from bridgework import editor
+    p = _hits(tmp_path)
+    song = _song(tmp_path)
+    seq = [{"name": n, "set": p.name} for n in ("Intro", "V1", "CH", "Hits", "Ending")]
+    lay = editor.arrangement_layout(song, seq)
+    assert lay["set"]["file"] == p.name
+    plan = lay["plan"]
+    drums = next(t for t in plan["tracks"] if t["name"] == "Drums")
+    assert [(c["at"], c["len"]) for c in drums["clips"]] == [(0, 100), (102.5, 2), (105.5, 2)]
+    assert drums["clips"][0]["file"].startswith("set:") and drums["clips"][1]["fout"] == 0.5
+    assert next(t for t in plan["tracks"] if t["name"] == "Perc")["on"] is False
+    assert any("Bass" in n and "pitch" in n for n in plan["notes"])
