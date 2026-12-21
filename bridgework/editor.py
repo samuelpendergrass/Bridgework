@@ -4634,8 +4634,8 @@ const qBars=v=>{const a=Math.abs(v)/4,w=Math.floor(a),f=["","¼","½","¾"][Math
 function setBleed(i,v){const a=curArr();const o=asObj(a.sequence[i]);v=Math.max(-64,Math.min(64,v));if(v)o.bleed=v;else delete o.bleed;a.sequence[i]=tidyBlock(o);markArr()}
 function bleedCtl(a,i){const v=asObj(a.sequence[i]).bleed||0;
  return $("span",{class:"lbl fadeset",title:"Run this part's stems into the part next to it, a quarter bar at a time, fading. ◀ starts it early over the end of the part before; ▶ lets it ring on over the start of the next. It replaces that stretch of the other part (one track can't play both). Click and Guide don't change."},
-  $("span",{class:"seg bleed"},$("button",{title:"A quarter bar more to the left",onclick:()=>setBleed(i,v-1)},"◀"),
-   $("span",{class:"bleedv"+(v?" on":"")},$("b",{text:"Crossfade"}),v?$("small",{text:v<0?qBars(v)+" before":qBars(v)+" after"}):null),
+  $("span",{class:"seg bleed"},$("span",{class:"bleedv"+(v?" on":"")},$("b",{text:"Crossfade"}),v?$("small",{text:v<0?qBars(v)+" before":qBars(v)+" after"}):null),
+   $("button",{title:"A quarter bar more to the left",onclick:()=>setBleed(i,v-1)},"◀"),
    $("button",{title:"A quarter bar more to the right",onclick:()=>setBleed(i,v+1)},"▶"),
    v?$("button",{title:"No crossfade",onclick:()=>setBleed(i,0)},"✕"):null))}
 const fadeText=f=>f==="all"?"the whole part":f==="pre"?"a bar before it (pre-fade)":f+(f===1?" bar":" bars");
