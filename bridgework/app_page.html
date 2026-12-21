@@ -1971,7 +1971,7 @@ function sideLink(r,i){if(r.countdown||!(r.type==="song"||r.type==="other"))retu
   onclick:e=>{e.stopPropagation();songPicker(r)},text:"Link a song…"})}
 function sideRows(P,body){const items=P.items,B=Object.assign({limit:1380,margin:30},SET&&SET.bumper),live=P.review&&P.review.live;
  const head=t=>h("div",{class:"pcsh"},h("span",{class:"lbl",text:"PCO",title:live?"Planning Center's length right now":"Planning Center's length when this service was saved"}),
-  h("span",{class:"lbl",text:"Abl",title:"What each item adds to the service's time in the Live set, as the bumper time counts it"}),h("span",{class:"pcsht",text:t}));
+  h("span",{class:"lbl",text:"Live",title:"What each item adds to the service's time in the Live set, as the bumper time counts it"}),h("span",{class:"pcsht",text:t}));
  if(items.length&&items[0].kind!=="header")body.append(head(""));
  items.forEach((r,i)=>{
   if(r.kind==="header"){body.append(head(r.title));return}
