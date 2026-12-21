@@ -2527,6 +2527,11 @@ def make_handler(state: dict):
                     return self._send(204, b"", "image/x-icon")
                 if path == "/api/library":
                     return self._send(200, library_payload(root()))
+                if path == "/api/service/countdown-audio":       # a countdown file's sound, for Listen
+                    f = production.listen_audio(paths.config_dir(root()), self._query().get("file", ""))
+                    if f is None:
+                        return self._send(404, {"error": "That countdown's sound can't be read here (no afconvert or ffmpeg?)."})
+                    return self._send(200, f.read_bytes(), "audio/wav")
                 if path == "/api/library/progress":         # what the Library read is doing (the loading screen)
                     return self._send(200, PROGRESS)
                 if path == "/api/library/art":          # a song's artwork, small, for the Library list

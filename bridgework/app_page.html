@@ -2563,7 +2563,7 @@ function openingSummary0(o){const fs=o.files.filter(f=>f.pitch);
 // and tempo (rubberband moves the key; the tempo is played faster or slower with the pitch put back), with
 // Click and Guide apart so they can be switched on and off as it plays. The pad is a soft synth stand-in
 // in the pad's key. Mixes are kept for the session, so a second listen starts at once.
-const LS={key:"",busy:false,msg:"",err:"",run:null,from:null,cache:{},mute:{song:false,pad:false,click:false,guide:true},ctx:null};
+const LS={key:"",busy:false,msg:"",err:"",run:null,from:null,cache:{},mute:{song:false,pad:false,click:false,guide:true,cd:false},ctx:null};
 // lyrics while you listen: a black banner (7:1) under the overview that slides in on play and out on stop, with a hard
 // cut between slides. On unless switched off with the Lyrics chip by Listen (kept on this computer).
 LS.lyrics=recall("tb.app.lsly","on")!=="off";LS.lyShown=false;LS.lyText=null;
@@ -2602,7 +2602,9 @@ function lsWaveSeek(e){const r=LS.run,cv=e.currentTarget;if(!r)return;const f=Ma
  if(r.song){const row=SV.P.items[r.i];LS.from={key:r.key,t};lsStop();LS.hold={run:r,t,job:(LS.job||0)+1};lsPlaySong(row,r.i)}
  else{LS.hold={run:r,t,job:(LS.job||0)+1};lsFrom(r.T,lsBar(r.T,r.L,t))}}
 // the slide on screen at the playhead: the first song's until the next one starts, then the next one's
-function lsLyricAt(r,t){if(r.song){let cur="";const beat=t*r.S.play_bpm/60;for(const [b,x] of (r.S.lyrics||[])){if(b>beat+0.02)break;cur=x}return cur}
+const lsClock=s=>{s=Math.max(0,Math.ceil(s-1e-6));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+function lsLyricAt(r,t){if(!r.song&&r.L.cd&&t<r.L.aEnd)return lsClock(r.L.aEnd-t);       // the countdown's clock, to its zero
+ if(r.song){let cur="";const beat=t*r.S.play_bpm/60;for(const [b,x] of (r.S.lyrics||[])){if(b>beat+0.02)break;cur=x}return cur}
  const L=r.L,useB=L.B&&L.bAt!=null&&t>=L.bAt,S=useB?L.B:L.A;if(!S||!S.lyrics||!S.lyrics.length)return "";
  const beat=useB?(t-L.bAt)*S.play_bpm/60:L.wA[0]+t*S.play_bpm/60;let cur="";
  for(const [b,x] of S.lyrics){if(b>beat+0.02)break;cur=x}return cur}
@@ -2637,15 +2639,27 @@ async function lsMix(s,win,pitch,report,at,span){const comp=pitch?-12*Math.log2(
   return lsKeep(k,out)}
  finally{f.remove()}}
 // the transition's timeline, in seconds from where the first song's stretch starts
-function lsTimeline(T,info,whole){const A=T.a.kind==="song"?info.songs[String(T.ra.id)]:null,B=T.b&&T.b.kind==="song"?info.songs[String(T.rb.id)]:null;
- const bpmA=A?A.play_bpm:(B?B.play_bpm:120),bpmB=B?B.play_bpm:bpmA;
- const wA=A?[whole?0:Math.max(0,A.end-LISTEN_PRE),A.length]:null,aEnd=A?(A.end-wA[0])*60/bpmA:2,ring=A?(A.length-wA[0])*60/bpmA:aEnd;
+function lsTimeline(T,info,whole,cd){const A=T.a.kind==="song"?info.songs[String(T.ra.id)]:null,B=T.b&&T.b.kind==="song"?info.songs[String(T.rb.id)]:null;
+ const F=T.isOp&&T.opn&&T.opn.via?info.songs[String(T.opn.first)]:null;       // the song after a call to worship: its tempo counts the pad's bars
+ const bpmA=A?A.play_bpm:(B?B.play_bpm:(F?F.play_bpm:120)),bpmB=B?B.play_bpm:bpmA;
+ const wA=A?[whole?0:Math.max(0,A.end-LISTEN_PRE),A.length]:null,aEnd=A?(A.end-wA[0])*60/bpmA:(cd?cd.zero:2),ring=A?(A.length-wA[0])*60/bpmA:aEnd;
  const bAt=!T.b?null:T.stop?Math.max(aEnd,ring)+2:aEnd+(T.b.start-T.a.end)*240/bpmA;
  const wB=B?[0,whole?B.length:B.count_in+LISTEN_POST]:null;
  let pad=null;if(T.pad){const p=T.pad,st=T.kc?aEnd+(p.wait!=null?p.wait:wdef()):aEnd+(p.in||0)*240/bpmA;
-  pad={at:st,to:bAt!=null&&B?bAt+(p.out||0)*240/bpmB:Math.max(st+8,ring),key:T.padKey||""}}
+  const held=!B&&T.isOp&&T.opn&&T.opn.via&&T.b&&T.b.end!=null?aEnd+(T.b.end-T.a.end)*240/bpmA:0;     // a call to worship: the pad holds for its length
+  pad={at:st,to:bAt!=null&&B?bAt+(p.out||0)*240/bpmB:Math.max(st+8,ring,held),key:T.padKey||""}}
  const end=Math.max(ring,bAt!=null&&B?bAt+(wB[1]-wB[0])*60/bpmB:aEnd+4,pad?pad.to+2:0);
- return {A,B,wA,wB,aEnd,bAt,bpmA,bpmB,pad,end}}
+ return {A,B,wA,wB,aEnd,bAt,bpmA,bpmB,pad,end,cd}}
+// the countdown's own sound for the opening (Config/Videos files, unwarped; they play on past the zero point under what follows)
+async function lsCountdown(T,report){const o=T.isOp&&T.opn;if(!o||!(o.zero>0)||!(o.files||[]).length)return null;
+ const ac=lsCtx(),out=[];LS.cdBuf=LS.cdBuf||{};
+ for(const f of [...new Set(o.files.map(x=>x.file))]){report(0.03,"Loading the countdown: "+f);
+  if(!LS.cdBuf[f]){const r=await fetch("/api/service/countdown-audio?file="+encodeURIComponent(f));
+   if(!r.ok){let m="";try{m=(await r.json()).error}catch(e){}throw new Error(f+": "+(m||"couldn't be read"))}
+   LS.cdBuf[f]=await ac.decodeAudioData(await r.arrayBuffer())}
+  out.push(LS.cdBuf[f])}
+ const moved=o.files.filter(x=>x.applied).map(x=>x.file);
+ return {zero:o.zero,bufs:out,note:moved.length?"The countdown plays in its own key here; the build moves "+moved.join(", ")+" to the song's key.":""}}
 // where a time is in the picture's bars, and back (the picture is in the set's bars)
 // the gap is at the first song's tempo (as in the set), so the next song's tempo takes over where it starts
 const lsBar=(T,L,t)=>L.bAt==null||t<L.bAt?T.a.end+(t-L.aEnd)*L.bpmA/240:T.b.start+(t-L.bAt)*L.bpmB/240-(T.stop?(T.b.start-((T.a.stop||T.a.audio_end||T.a.end)+2)):0);
@@ -2653,19 +2667,21 @@ const lsTime=(T,L,bar)=>{if(L.bAt==null)return L.aEnd+(bar-T.a.end)*240/L.bpmA;
  const bs=T.stop?((T.a.stop||T.a.audio_end||T.a.end)+2):T.b.start;return bar<bs?L.aEnd+(bar-T.a.end)*240/L.bpmA:L.bAt+(bar-bs)*240/L.bpmB};
 // a transition's mixes: the end of the first song and the start of the next (whole songs when playing through,
 // so they're the same mixes Play song uses and nothing is mixed twice)
-async function lsPrepT(T,whole,report){const ids=[T.a.kind==="song"?T.ra.id:null,T.b&&T.b.kind==="song"?T.rb.id:null].filter(x=>x!=null);
+async function lsPrepT(T,whole,report){const ids=[T.a.kind==="song"?T.ra.id:null,T.b&&T.b.kind==="song"?T.rb.id:null,T.isOp&&T.opn&&T.opn.via?T.opn.first:null].filter(x=>x!=null);
  report(0.02,"Getting ready");const info=await api("/api/service/listen",{st:SV.st,plan:SV.plan,ids});
- const L=lsTimeline(T,info,whole),need=[L.A,L.B].some(s=>s&&(s.steps||Math.abs(s.play_bpm-s.bpm)>0.01));
- const note=need&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" ");
+ const cd=await lsCountdown(T,report);
+ const L=lsTimeline(T,info,whole,cd),need=[L.A,L.B].some(s=>s&&(s.steps||Math.abs(s.play_bpm-s.bpm)>0.01));
+ const note=[need&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" "),cd&&cd.note].filter(Boolean).join(" ");
  const n=(L.A?1:0)+(L.B?1:0),span=0.95/Math.max(1,n);
  const a=L.A?await lsMix(L.A,L.wA,info.pitch,report,0.05,span):null,b=L.B?await lsMix(L.B,L.wB,info.pitch,report,0.05+(L.A?span:0),span):null;
  return {T,L,a,b,note}}
 function lsStartT(p,from,chain){const {T,L,a,b}=p,ac=lsCtx(),t0=ac.currentTime+0.05;
  const gains={};const bus=k=>{const g=ac.createGain();g.gain.value=LS.mute[k]?0:1;g.connect(ac.destination);gains[k]=g;return g};
- ["song","click","guide","pad"].forEach(bus);const srcs=[];
+ ["song","click","guide","pad","cd"].forEach(bus);const srcs=[];
  const put=(buf,at,rate,k)=>{if(!buf)return;const s=ac.createBufferSource();s.buffer=buf;s.playbackRate.value=rate;s.connect(gains[k]);
   const off=Math.max(0,from-at);if(off*rate>=buf.duration)return;s.start(t0+Math.max(0,at-from),off*rate);srcs.push(s)};
  const rate=s=>s?s.play_bpm/s.bpm:1;
+ if(L.cd)for(const b of L.cd.bufs)put(b,L.aEnd-L.cd.zero,1,"cd");       // its zero point lands on the run's zero; the rest rings on
  if(a)for(const k of ["song","click","guide"])put(a[k],0,rate(L.A),k);
  if(b)for(const k of ["song","click","guide"])put(b[k],L.bAt,rate(L.B),k);
  if(L.pad&&L.pad.to>from)srcs.push(...lsPad(ac,gains.pad,L.pad,t0,from));
@@ -2728,7 +2744,7 @@ function listenBar(T){const on=!!(LS.run&&LS.run.T&&LS.run.T.key===T.key),busy=L
  const tog=(k,label)=>h("button",{class:"chip"+(LS.mute[k]?"":" on"),"aria-pressed":LS.mute[k]?"false":"true",onclick:()=>{LS.mute[k]=!LS.mute[k];
   if(LS.run&&LS.run.gains[k])LS.run.gains[k].gain.value=LS.mute[k]?0:1;render()}},label);
  return h("div",{class:"listenbar"},h("button",{class:"btn small"+(on||busy?"":" primary"),title:busy?"Stop mixing":"Space plays and stops",onclick:()=>{if(busy){lsCancel();return}lsWake();lsToggle(T)}},busy?"Cancel":on?"■ Stop":"▶ Listen"),
-  chips("What plays",tog("song","Songs"),T.pad?tog("pad","Pad"):"",tog("click","Click"),tog("guide","Guide")),
+  chips("What plays",T.isOp&&T.opn&&T.opn.zero>0?tog("cd","Countdown"):"",tog("song","Songs"),T.pad?tog("pad","Pad"):"",tog("click","Click"),tog("guide","Guide")),
   h("button",{class:"chip"+(LS.lyrics?" on":""),"aria-pressed":LS.lyrics?"true":"false",title:"Show the lyrics in a banner under the overview while it plays",
    onclick:()=>{LS.lyrics=!LS.lyrics;store("tb.app.lsly",LS.lyrics?"on":"off");render()}},"Lyrics"),
   busy?"":h("span",{class:"dim",style:"font-size:12px",text:LS.err?"":LS.note||"Click the picture to start from there"}),
