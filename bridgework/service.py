@@ -378,7 +378,8 @@ def song_cues(ps: PlacedSong, want: str):
     """(version, placed cues) for one song in its arrangement: beats from the song's start, each cue's slide text."""
     from . import lyric_text
     text0 = lyric_text.load(ps.song)
-    v = None if lyric_text.has_alternates(text0) else song_lyrics.pick(song_lyrics.load(ps.song), want)
+    want = lyric_text.resolve_layout(text0, want)         # a layout this song doesn't have: its own default
+    v = None if lyric_text.has_alternates(text0) else song_lyrics.pick(song_lyrics.load(ps.song), want if want in ("1 Line", "2 Line") else "1 Line")
     placed = song_lyrics.place(ps.song, ps.placements, v) if v else []   # alternates: the tapped lyrics, below
     if not placed:                                       # lyrics from text, timed by tapping
         text = text0
@@ -457,7 +458,7 @@ def spanish_for(layout: Layout, want: str, per_song, ends: Dict[int, float], off
         es = ["" if _in_gap(pc.time, gaps) else e for pc, e in zip(placed, es)]
         sh = (shifts or {}).get(str(getattr(ps.item, "id", ""))) if shifts else 0
         out += spanish_lyrics.clips([pc.time for pc in shift_cues(placed, sh)], es, ends[k], ps.start, len(out),
-                                    lyric_text.rules_for(ps.song), want == "2 Line")
+                                    lyric_text.rules_for(ps.song), lyric_text.resolve_layout(text, want) != "1 Line")
     return out
 
 
@@ -605,7 +606,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "1 Li
         parts.append(si._insert_arranger_clips(items, "\n".join(item_clips)) if item_clips else items)
 
         # one lyrics track for the service; each song's cues number from 1 in its own presentation
-        track = template_track(lyrics, f"Lyrics {lyrics_version} +LYRICS")
+        track = template_track(lyrics, f"Lyrics {'Default' if lyrics_version == 'default' else lyrics_version} +LYRICS")
         clips, per_song, ends = [], lyrics_for(layout, lyrics_version), {}
         off = getattr(production, "lyrics_off", None) or {}
         shifts = getattr(production, "lyric_shift", None) or {}

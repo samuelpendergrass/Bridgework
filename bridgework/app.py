@@ -36,6 +36,7 @@ from . import timing
 from . import applog
 from .applog import log
 from . import existing_lyrics, editor, scan, tools
+from . import lyric_text
 from . import layout as paths
 from . import refresh
 from . import planning_center as pc
@@ -338,16 +339,22 @@ def local_files(folder: Path, files: list = None) -> dict:
 
 
 def _lyrics_state(folder: Path) -> tuple:
-    """(has lyrics, has tapped timing)."""
+    """(has lyrics, has tapped timing, the layouts made in the editor, the song's default layout)."""
     try:
         t = json.loads((folder / si.OUTPUT_FOLDER / "lyrics.json").read_text(encoding="utf-8")).get("text")
     except (OSError, ValueError):
-        return False, False
+        return False, False, [], "1 Line"
     if not t or not t.get("blocks"):
-        return False, False
+        return False, False, [], "1 Line"
     blocks = ((t.get("timing") or {}).get("blocks") or {})
     timed = any(x is not None for b in blocks.values() if isinstance(b, dict) for x in (b.get("offsets") or []))
-    return True, timed
+    made = []
+    for b in t["blocks"]:
+        for k in ((b or {}).get("slides") or {}):
+            if k not in lyric_text.VERSIONS and k not in made:
+                made.append(k)
+    d = (t.get("timing") or {}).get("default_layout")
+    return True, timed, made, (d if d in lyric_text.VERSIONS or d in made else "1 Line")
 
 
 def song_facts(folder: Path) -> dict:
@@ -358,13 +365,13 @@ def song_facts(folder: Path) -> dict:
     from . import made as _made, songcache
 
     def compute() -> dict:
-        lyrics, timed = _lyrics_state(folder)
+        lyrics, timed, layouts, default_layout = _lyrics_state(folder)
         sset = si.load_settings(folder)
         try:
             files = [f.relative_to(folder).as_posix() for f in song_files(folder)]
         except (OSError, ValueError):
             files = []
-        return {"lyrics": lyrics, "timed": timed, "arrangements": saved_arrangements(folder),
+        return {"lyrics": lyrics, "timed": timed, "layouts": layouts, "default_layout": default_layout, "arrangements": saved_arrangements(folder),
                 "mixes": [m["name"] for m in si.clean_mixes(sset.get("mixes"))[0]],
                 "default_mix": si.clean_mixes(sset.get("mixes"), sset.get("default_mix"))[1],
                 "made": _made.is_made(folder), "files": files,
@@ -786,7 +793,7 @@ def arrangements(folder: Path, title: str) -> list:
 
 def setup_state(folder: Path, has_build: bool) -> dict:
     """The next thing a song needs, for the Song setup column."""
-    lyrics, timed = _lyrics_state(folder)
+    lyrics, timed = _lyrics_state(folder)[:2]
     if not lyrics:
         return {"state": "todo", "text": "Lyrics not started", "tab": "lyrics"}
     if not timed:
@@ -1761,7 +1768,8 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
                 row.update(folder=fid, library_key=info["key"], library_bpm=info["bpm"],
                            mixes=fx["mixes"], default_mix=fx["default_mix"],
                            library_arrangements=mine, arrangement_bpm=getattr(eff, "arr_bpm", None), song_name=info.get("title") or it.title,
-                           files=local_files(f, [f / r for r in fx["files"]]), lyrics=fx["lyrics"], timed=fx["timed"],
+                           files=local_files(f, [f / r for r in fx["files"]]), lyrics=fx["lyrics"], timed=fx["timed"], layouts=fx.get("layouts") or [],
+                           default_layout=fx.get("default_layout") or "1 Line",
                            saved_arrangement=it.arrangement in saved,
                            transpose=service.transpose_steps(info["key"], eff.key)
                            if info["key"] and eff.key and service.key_root(eff.key) is not None else 0)
@@ -1874,7 +1882,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
     st_name, p, raw, _now, state, folder, saved = plan_context(root, st, plan)
     if shared.newer(folder / "service.json"):
         raise shared.NewerFormat(folder / "service.json", shared.file_format(folder / "service.json"))
-    if (state or {}).get("lyrics") in ("1 Line", "2 Line"):
+    if lyric_text.valid_layout_choice((state or {}).get("lyrics")):
         lyrics = state["lyrics"]                       # this service's own pick (its Lyrics panel) over Settings
     name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
     date = p.sort_date[:10]
@@ -2100,8 +2108,8 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
     resolve_items(lib, raw, items, state)
     use_library_arrangements(lib, raw, items, state)
     want = {str(i) for i in ids}
-    want_lyrics = state.get("lyrics") if state.get("lyrics") in ("1 Line", "2 Line") else shared_setting(root, "lyrics", "1 Line")
-    if want_lyrics not in ("1 Line", "2 Line"):
+    want_lyrics = state.get("lyrics") if lyric_text.valid_layout_choice(state.get("lyrics")) else shared_setting(root, "lyrics", "1 Line")
+    if not lyric_text.valid_layout_choice(want_lyrics):
         want_lyrics = "1 Line"
     lyr_off = production.clean_loops(((state or {}).get("production") or {}).get("lyrics_off"))
     lyr_shift = production.clean_shifts(((state or {}).get("production") or {}).get("lyric_shift"))
@@ -2859,7 +2867,7 @@ def make_handler(state: dict):
                         return self._send(409, {"error": "Someone else saved this service since you opened it. "
                                                          "Read the plan again to see their version."})
                 if path == "/api/service/build":
-                    lyrics = body.get("lyrics") if body.get("lyrics") in ("1 Line", "2 Line") else "1 Line"
+                    lyrics = body.get("lyrics") if lyric_text.valid_layout_choice(body.get("lyrics")) else "1 Line"
                     return self._send(200, build_service(root(), str(body["st"]), str(body["plan"]),
                                                          float(body.get("gap", service.GAP_BARS)), lyrics))
                 if path == "/api/app/tools/install":
@@ -2895,13 +2903,11 @@ def make_handler(state: dict):
 
                     if body.get("output") in service.OUTPUTS:
                         shared_cfg["output"] = body["output"]
-                    if body.get("lyrics") in ("1 Line", "2 Line"):
+                    if lyric_text.valid_layout_choice(body.get("lyrics")):
                         shared_cfg["lyrics"] = body["lyrics"]
                     if "lyric_snap" in body:
-                        from . import lyric_text
                         shared_cfg["lyric_snap"] = lyric_text.clean_snap(body["lyric_snap"])
                     if isinstance(body.get("lyric_rules"), dict):
-                        from . import lyric_text
                         shared_cfg["lyric_rules"] = lyric_text.clean_rules(body["lyric_rules"])
                     if body.get("reset"):
                         for k in ("auxes", "aux_aliases", "stem_rules"):

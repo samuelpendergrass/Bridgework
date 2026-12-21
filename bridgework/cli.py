@@ -564,12 +564,13 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
                 arr_name = ps.item.arrangement or "Service"
                 text = lyric_text.load(ps.song)
                 arrs = []
-                for ver in ("1 Line", "2 Line"):
+                for ver in lyric_text.layout_names(text):
                     st = lyric_text.steps(ps.song, text, ps.placements, ver) or []
-                    arrs.append(pro_build.Arrangement(f"{arr_name} {ver}", lyric_text.arrangement_sections(st, text, ver)))
+                    if st or ver in lyric_text.VERSIONS:
+                        arrs.append(pro_build.Arrangement(f"{arr_name} {ver}", lyric_text.arrangement_sections(st, text, ver)))
                 s1, s2 = pro_build.find_style(library)
                 data = pro_build.build(name, text, arrs, s1.read_bytes(), s2.read_bytes(),
-                                       f"{arr_name} {lyrics_version}", exact=True,
+                                       f"{arr_name} {lyric_text.resolve_layout(text, lyrics_version)}", exact=True,
                                        colors=song_import.load_settings(ps.song.folder).get("colors"))
                 playlist.append(pro_playlist.Item(name, f"{name}.pro", data,
                                                   parse_presentation(data).selected_arrangement))
