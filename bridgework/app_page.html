@@ -211,7 +211,7 @@ body.sizing{cursor:col-resize;user-select:none}body.sizing iframe{pointer-events
 .planbtn.plain{cursor:default}
 .swpop{position:fixed;z-index:60;width:760px;max-width:calc(100vw - 24px);max-height:calc(100vh - 140px);display:flex;flex-direction:column;border:1px solid var(--line2);border-radius:12px;background:var(--panel);box-shadow:0 18px 50px rgba(0,0,0,.5)}
 .swtop{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
-.swtop .search{flex:1;min-width:0}
+.swtop .search{flex:1;min-width:0}.swallf{margin:8px 10px 0;font-size:12.5px;text-align:left}
 .swnew{display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid var(--line)}
 .swnew .in{min-width:0}
 .swcols{display:flex;min-height:0;flex:1}
@@ -1267,11 +1267,13 @@ const ownerOf=(t,m)=>t?(m["st:"+t.id]||(t.folder_ids||[]).map(i=>m[i]).find(Bool
 // The Library's Services list, grouped like Planning Center: folder > service type > plans. The person's
 // own folders (Settings > Profile) come first and open; the rest are folded. Plans not saved yet show dim;
 // clicking one adds it. Without Planning Center (not signed in, offline) the saved services are grouped by type.
-function svcGroups(){const list=SV.saved||[],types=SV.types||[],mine=new Set((SET&&SET.primary_folders)||[]),m=pcoLib();
+function svcGroups(all){const list=SV.saved||[],types=SV.types||[],mine=new Set((SET&&SET.primary_folders)||[]),m=pcoLib();
  const byType={};types.forEach(t=>{byType[t.id]=t});const groups={};
  list.forEach(x=>{const t=byType[x.service_type_id],o=ownerOf(t,m);
   const key=o?"f:"+o.path:"other",G=groups[key]=groups[key]||{key,label:o?o.name:(types.length?"Other services":""),mine:!!(o&&mine.has(o.pco)),types:{}};
   const tk=x.service_type_id||x.service_type,T=G.types[tk]=G.types[tk]||{name:x.service_type,rows:[]};T.rows.push(x)});
+ // "Show all folders": every Library folder linked to Planning Center, with services saved in it or not
+ if(all)Object.values(m).forEach(o=>{const key="f:"+o.path;if(!groups[key])groups[key]={key,label:o.name,mine:mine.has(o.pco),types:{},empty:true}});
  const out=Object.values(groups);
  out.forEach(G=>Object.values(G.types).forEach(T=>T.rows.sort((a,b)=>(a.date||"")<(b.date||"")?-1:1)));
  return out.sort((a,b)=>(b.mine-a.mine)||(a.key==="other")-(b.key==="other")||(a.label.toLowerCase()<b.label.toLowerCase()?-1:1))}
@@ -2022,7 +2024,7 @@ function reviewPop(){const ch=SV.P.review.changes,n=ch.length,take=ch.filter(c=>
 function renderSwitcher(){const old=document.getElementById("swpop");if(old)old.remove();
  if(!SW.open||!(view==="editor"||view==="services"))return;
  offMaybe();
- const groups=svcGroups(),today=todayISO(),q=SW.q.trim().toLowerCase();
+ const allF=!!recall("tb.app.swallf",false),groups=svcGroups(allF),today=todayISO(),q=SW.q.trim().toLowerCase();
  const all=groups.flatMap(G=>Object.values(G.types).flatMap(T=>T.rows.map(x=>({x,G}))));
  let G=groups.find(g=>g.key===SW.folder);
  if(!G){const cur=all.find(o=>o.x.plan_id===SV.plan);G=cur?cur.G:groups[0];SW.folder=G?G.key:null}
@@ -2066,7 +2068,9 @@ function renderSwitcher(){const old=document.getElementById("swpop");if(old)old.
  const folders=h("div",{class:"swfolders"},h("div",{class:"label swlab",text:"Folders"}),
   ...groups.map(g=>{const n=Object.values(g.types).reduce((t,T)=>t+T.rows.filter(x=>(x.date||"")>=today).length,0);
    return h("button",{class:"navb"+(g===G&&!q?" on":""),onclick:()=>{SW.folder=g.key;SW.q="";render()}},
-    g.mine?h("span",{class:"mystar",text:"★"}):svg(ICON.folder,15),h("span",{text:g.label||"Services"}),h("span",{class:"n",text:String(n)}))}));
+    g.mine?h("span",{class:"mystar",text:"★"}):svg(ICON.folder,15),h("span",{text:g.label||"Services"}),h("span",{class:"n",text:g.empty?"":String(n)}))}),
+  h("button",{class:"linkbtn swallf",title:allF?"Only the folders that have services saved":"Every Library folder linked to Planning Center, even with no services yet",
+   onclick:()=>{store("tb.app.swallf",!allF);render()}},allF?"Show fewer folders":"Show all folders"));
  const pop=h("section",{class:"swpop",id:"swpop",role:"dialog","aria-label":"Services",onclick:e=>e.stopPropagation()},
   h("div",{class:"swtop"},search,
    h("button",{class:"btn primary",id:"addsvcbtn",title:"Add a plan from the Library's folders in Planning Center",onclick:e=>{SW.open=false;addService(e);SV.addAnchor=null}},svg(ICON.plus,15),"Add from Planning Center"),
@@ -2589,6 +2593,10 @@ function lsLyric(){const r=lsShown(),el=document.getElementById("lsly");if(!r||!
 const LISTEN_PRE=16,LISTEN_POST=32;           // beats of the first song before its Ending, of the next after its count-in
 const NOTE={C:0,"C#":1,Db:1,D:2,"D#":3,Eb:3,E:4,F:5,"F#":6,Gb:6,G:7,"G#":8,Ab:8,A:9,"A#":10,Bb:10,B:11};
 function lsCtx(){if(!LS.ctx)LS.ctx=new (window.AudioContext||window.webkitAudioContext)();return LS.ctx}
+// a context stays on the output it started with: when the Mac's output changes (headphones, an interface, AirPlay),
+// start a new one so the next play goes where the Mac's sound goes. The mixes are kept (they're plain buffers).
+try{navigator.mediaDevices&&navigator.mediaDevices.addEventListener&&navigator.mediaDevices.addEventListener("devicechange",()=>{
+ if(!LS.ctx||LS.run)return;const c=LS.ctx;LS.ctx=null;try{c.close()}catch(e){}})}catch(e){}
 // start the sound while the click still counts as the person's (a browser can keep audio off when it starts later)
 function lsWake(){try{lsCtx().resume().catch(()=>{})}catch(e){}}
 async function lsResume(ac){if(ac.state!=="running")await Promise.race([ac.resume().catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);
