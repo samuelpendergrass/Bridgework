@@ -71,11 +71,18 @@ def test_steps_follow_a_made_layout_and_a_section_without_it_shows_its_chunks():
 def test_a_service_pick_is_matched_per_song():
     text = _text(default="Mine")
     assert lt.resolve_layout(text, "Mine") == "Mine" and lt.resolve_layout(text, "2 Line") == "2 Line"
-    assert lt.resolve_layout(text, "default") == "Mine"             # each song's own default
+    assert lt.resolve_layout(text, "@default") == "Mine"            # each song's own default
     assert lt.resolve_layout(text, "Gone") == "Mine"                # a layout this song doesn't have: its default
     assert lt.resolve_layout(_text(), "Gone") == "Default"
-    assert lt.valid_layout_choice("Mine") and lt.valid_layout_choice("default") and not lt.valid_layout_choice("") \
+    assert lt.valid_layout_choice("Mine") and lt.valid_layout_choice("@default") and not lt.valid_layout_choice("") \
         and not lt.valid_layout_choice(" x") and not lt.valid_layout_choice(None)
+
+
+def test_a_song_can_pick_its_own_layout_in_a_service():
+    from bridgework import service
+    plain, own = service.PlanItem("song", "A", "", "G", []), service.PlanItem("song", "B", "", "G", [], layout="Mine")
+    assert service.pick_for(plain, "Default") == "Default" and service.pick_for(own, "Default") == "Mine"
+    assert service.pick_for(service.PlanItem("song", "C", "", "G", [], layout=" "), "2 Line") == "2 Line"
 
 
 def test_spanish_follows_a_made_layout():

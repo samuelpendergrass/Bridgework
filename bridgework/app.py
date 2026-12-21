@@ -1275,7 +1275,8 @@ def apply_state(raw: list, state: dict) -> tuple:
         items.append(service.PlanItem(it.kind, it.title, arr.get("name", it.arrangement), o.get("key") or it.key,
                                       list(arr["sequence"]) if "sequence" in arr else it.sequence,
                                       float(bpm) if bpm else None, id=str(it.id), seconds=float(getattr(it, "length", 0) or 0),
-                                      mix=o.get("mix") if isinstance(o.get("mix"), str) else None))
+                                      mix=o.get("mix") if isinstance(o.get("mix"), str) else None,
+                                      layout=o.get("layout") if isinstance(o.get("layout"), str) and o.get("layout") else None))
     playable = [(r, i) for r, i in zip(raw, items) if r.kind != "header"]
     for (ra, a), (rb, b) in zip(playable, playable[1:]):
         if ra.kind != "song" and rb.kind == "song":
@@ -2131,7 +2132,7 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
         first = placements[0] if placements else None
         try:                                    # the slides on screen as it plays: [beat, text], "" for a blank
             cues = [[round(pc.time, 3), pc.cue.text or ""]
-                    for pc in service.drop_lyrics(service.shift_cues(service.song_cues(placed, want_lyrics)[1],
+                    for pc in service.drop_lyrics(service.shift_cues(service.song_cues(placed, service.pick_for(it, want_lyrics))[1],
                                                                      lyr_shift.get(str(it.id))),
                                                   service.lyric_gaps(placed, lyr_off.get(str(it.id))))]
         except (OSError, ValueError, KeyError, TypeError):
