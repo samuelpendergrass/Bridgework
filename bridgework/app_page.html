@@ -1725,7 +1725,7 @@ async function renameSong(s,name){const r=await api("/api/library/rename-song",{
  toast("Renamed to “"+name+"”. Services built with the old name need a rebuild.")}
 function renameDialog(s,anchor){nameDialog("Rename song",s.title,"Rename",n=>renameSong(s,n),"Renames the song's folder and its built sets too. Services built earlier need a rebuild.",anchor)}
 window.addEventListener("message",e=>{const d=e.data,fr=document.getElementById("ed");
- if(d&&d.tb==="songChanged"&&fr&&e.source===fr.contentWindow){loadLibrary(true);return}
+ if(d&&d.tb==="songChanged"&&fr&&e.source===fr.contentWindow){loadLibrary(true);if(typeof SV!=="undefined"&&SV.P)loadPlanQuiet();return}
  if(!d||d.tb!=="renameSong"||!fr||e.source!==fr.contentWindow||!ed.folder)return;const s=song(ed.folder);if(!s)return;
  d.name?renameSong(s,d.name).catch(x=>toast(x.message,true)):renameDialog(s)});
 function replaceSong(n){const i=L.songs.findIndex(x=>x.folder===n.folder);if(i>=0)L.songs[i]=n}
@@ -3117,10 +3117,7 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
   r.folder?row("Mix",chips("Mix",chip(curMix==="@default",r.default_mix||"Song's default",()=>setSong(o=>{delete o.mix}),{tag:"default"}),
     ...mixes.filter(n=>n!==r.default_mix).map(n=>chip(curMix===n,n,()=>setSong(o=>{o.mix=n}))),chip(curMix==="","No mix",()=>setSong(o=>{o.mix=""}),{title:"Every track on, at 0 dB"})),
    mixes.length?"":tip("No mixes yet. Make them in the Song editor > Stems & routing.")):"",
-  r.folder&&r.lyrics?row("Layout",chips("Layout",chip(!s.layout,"Service's pick",()=>setSong(o=>{delete o.layout}),{tag:"default",title:"Uses the layout picked for the whole service ("+layoutPickLabel(svLyrics())+")"}),
-    chip(s.layout==="@default","Song's default"+(r.default_layout&&r.default_layout!=="Default"?" ("+r.default_layout+")":""),()=>setSong(o=>{o.layout="@default"}),{title:"The layout this song has set as its default in the Song editor"}),
-    ...["Default",...(r.layouts||[])].map(n=>chip(s.layout===n,n,()=>setSong(o=>{o.layout=n})))),
-   tip(s.layout&&!["@default","Default"].includes(s.layout)&&!(r.layouts||[]).includes(s.layout)?"This song no longer has “"+s.layout+"”, so it uses its own default layout.":"")):"",
+  r.folder&&r.lyrics?row("Layout",chips("Layout",...songLayoutChips(r,s,setSong))):"",
   r.folder?row("Sections",sectionStrip(P,i,r)):"",
   row("Pad",itemPadBox(P,i,r,seg,stepper,steps))));
  const acts=h("div",{class:"optrow"});
@@ -3133,6 +3130,11 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
  acts.append(h("span",{class:"grow"}),leaveOutBtn(r,i));
  acts.prepend(h("span",{class:"snote",text:"For this service only. Planning Center and the song folder aren't changed."}));
  c.append(acts);return c}
+// the layout a song plays in this service: its own pick here, else what the service picked if the song has it, else its default
+function songLayout(r,s){const has=["Default",...(r.layouts||[])],dl=has.includes(r.default_layout)?r.default_layout:"Default",pick=svLyrics();
+ const auto=has.includes(pick)?pick:dl;return {has,auto,now:has.includes(s.layout)?s.layout:auto}}
+function songLayoutChips(r,s,setSong){const L=songLayout(r,s);
+ return L.has.map(n=>chip(L.now===n,n,()=>setSong(o=>{if(n===L.auto)delete o.layout;else o.layout=n}),{tag:n===(r.default_layout||"Default")?"default":""}))}
 // a song's sections drawn to scale, one block per section: click a block to loop it in this service (AbleSet loops
 // it until you leave the loop). Under it, one thin lane per drum trigger gate: lit where the gate plays, click a
 // piece to switch it there (off where the drummer plays something else, say a cross-stick verse), or its name for all.
