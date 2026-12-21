@@ -42,10 +42,10 @@ nav.main button.on{background:#2A2E36;color:var(--text);font-weight:600}
 #view{flex:1;min-height:0;min-width:0;display:flex}
 .cols{display:flex;flex:1;min-height:0;min-width:0}
 .side{width:256px;flex:none;border-right:1px solid var(--line);background:var(--panel);padding:16px 12px;display:flex;flex-direction:column;gap:4px;overflow:auto}
-.side .navb{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px;border-radius:8px;border:0;background:transparent;color:var(--soft)}
-.side .navb:hover{background:#22262d}
-.side .navb.on{background:#2A2E36;color:var(--text);font-weight:600}
-.side .navb .n{margin-left:auto;color:var(--dim);font-size:12px;font-weight:400}
+.side .navb,.swfolders .navb{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px;border-radius:8px;border:0;background:transparent;color:var(--soft)}
+.side .navb:hover,.swfolders .navb:hover{background:#22262d}
+.side .navb.on,.swfolders .navb.on{background:#2A2E36;color:var(--text);font-weight:600}
+.side .navb .n,.swfolders .navb .n{margin-left:auto;color:var(--dim);font-size:12px;font-weight:400}
 .side .foot{margin-top:auto;padding:10px 8px 0;color:var(--dim);font-size:12px;line-height:1.5;word-break:break-word}
 .crumbs{padding:0 8px 8px;color:var(--dim);font-size:12px;line-height:1.4;word-break:break-word}
 .center{flex:1;min-width:0;overflow:auto;padding:24px;display:flex;flex-direction:column;gap:16px}
@@ -145,6 +145,81 @@ tr.warnrow{background:#241F17}
 /* song editor tab */
 #edview{flex:1;min-height:0;display:flex;flex-direction:column}
 #edview[hidden],#view[hidden]{display:none!important}
+/* the Planning Center sidebar (Song editor and Service editor) and the service switcher */
+#shell{flex:1;min-height:0;display:flex}
+#shell>#view,#shell>#edview{min-width:0}
+#pcside{width:340px;flex:none;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--panel)}
+#pcside[hidden]{display:none!important}
+#pcside.strip{width:56px;align-items:center;gap:8px;padding:12px 0;overflow:auto}
+.pcshead{padding:12px 12px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:9px;flex:none}
+.pcsrow1{display:flex;align-items:flex-start;gap:6px}
+.pcsswitch{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;padding:6px 10px;border-radius:10px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);text-align:left;cursor:pointer}
+.pcsswitch:hover{border-color:#4A505C}.pcsswitch.on{border-color:var(--accent)}
+.pcst{display:flex;align-items:baseline;gap:8px;min-width:0;white-space:nowrap;overflow:hidden}
+.pcsd{font-size:17px;font-weight:700}
+.pcss{grid-column:1;font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcscaret{grid-column:2;grid-row:1/span 2;color:var(--dim);display:flex}
+.pcsib{width:32px;height:32px;flex:none;display:inline-flex;align-items:center;justify-content:center;margin-top:4px}
+.pcsready{display:flex;align-items:center;gap:10px;font-size:13px}
+.pcschg{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 10px;border-radius:8px;border:1px solid #5A4520;background:#2A2216;font-size:12.5px;color:#F2C27A}
+.pcschg span{flex:1}
+.pcsreview{left:0;top:calc(100% + 6px);width:520px;max-height:70vh;overflow:auto;z-index:30}
+.pcsbody{flex:1;min-height:0;overflow:auto;padding:4px 8px 12px}
+.pcsempty{padding:24px 10px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.pcsempty p{margin:0}
+.pcsh{display:grid;grid-template-columns:38px 38px minmax(0,1fr);gap:6px;align-items:end;padding:12px 6px 4px}
+.pcsh .lbl{text-align:right;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+.pcsht{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcsi{display:grid;grid-template-columns:38px 38px minmax(0,1fr);gap:6px;align-items:start;padding:7px 6px;border-radius:8px;border:1px solid transparent;cursor:pointer}
+.pcsi:hover{background:#20242B}
+.pcsi.on{border-color:#4C7FB5;background:#1F2A36}
+.pcsi.dimmed .t{color:var(--dim)}
+.pcsl{text-align:right;font-size:12px;color:var(--dim);padding-top:1px;white-space:nowrap}
+.pcsl .chg{color:var(--amber)}.pcsl s{display:block;color:var(--faint);font-size:11px}
+.pcsl.abl{color:var(--soft)}.pcsl.abl.item{color:var(--faint)}.pcsl.abl.off{color:var(--red)}
+.pcsm{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pcstl{display:flex;align-items:center;gap:6px;min-width:0}
+.pcstl .t{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcsi.song .pcstl .t{font-weight:600}
+.pcstl .svtl-ok{flex:none;width:15px;height:15px;border-radius:50%;background:var(--green);color:#10200F;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.pcstl .svtl-ok svg{stroke-width:4}
+.pcssub{font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcstags{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+.pcstags .svtl-miss{font-size:11px;padding:0 7px;line-height:18px}
+.svtl-miss.blue{border-color:#2F5578;color:#9CC6F0}.svtl-miss.red{border-color:#7A3A32;color:#F0A397}
+.pcsmodes{margin-top:4px}.pcsmodes .cdmodes{gap:4px}
+.pcsfoot{border-top:1px solid var(--line);padding:9px 14px;font-size:12px;color:var(--faint);flex:none}
+.pcsdate{display:flex;flex-direction:column;align-items:center;line-height:1.15;font-size:11px;color:var(--dim);background:none;border:0;cursor:pointer;padding:4px 0}
+.pcsdate strong{font-size:15px;color:var(--text)}
+.pcsdot{width:34px;height:34px;flex:none;border-radius:50%;border:2px solid;background:transparent;font-weight:700;font-size:13px;cursor:pointer}
+.pcsdot.green{border-color:var(--green);color:var(--green)}.pcsdot.amber{border-color:var(--amber);color:var(--amber)}
+.pcsdot.blue{border-color:var(--blue);color:var(--blue)}.pcsdot.red{border-color:var(--red);color:var(--red)}
+.pcsdot.on{color:#16181C}.pcsdot.on.green{background:var(--green)}.pcsdot.on.amber{background:var(--amber)}.pcsdot.on.blue{background:var(--blue)}.pcsdot.on.red{background:var(--red)}
+.edwhere{font-size:12px;color:var(--faint);margin-left:6px;white-space:nowrap}
+.planbtn.plain{cursor:default}
+.swpop{position:fixed;z-index:60;width:760px;max-width:calc(100vw - 24px);max-height:calc(100vh - 140px);display:flex;flex-direction:column;border:1px solid var(--line2);border-radius:12px;background:var(--panel);box-shadow:0 18px 50px rgba(0,0,0,.5)}
+.swtop{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.swtop .search{flex:1;min-width:0}
+.swnew{display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.swnew .in{min-width:0}
+.swcols{display:flex;min-height:0;flex:1}
+.swfolders{width:200px;flex:none;border-right:1px solid var(--line);padding:8px;display:flex;flex-direction:column;gap:2px;overflow:auto}
+.swlist{flex:1;min-width:0;padding:8px;display:flex;flex-direction:column;gap:2px;overflow:auto}
+.swlab{padding:6px 8px 4px}
+.swnone{padding:6px 8px;font-size:13px}
+.swrow{display:flex;align-items:center;gap:6px;border-radius:8px;border:1px solid transparent}
+.swrow:hover{background:#20242B}
+.swrow.on{border-color:#4C7FB5;background:#1F2A36}
+.swopen{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:7px 8px;background:none;border:0;color:var(--text);text-align:left;cursor:pointer}
+.swd{width:64px;flex:none;font-weight:600}
+.swt{flex:1;min-width:0;display:flex;flex-direction:column}
+.swt>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.swt .faint{font-size:11.5px}
+.swtag{flex:none;font-size:11.5px;padding:1px 8px;border-radius:9px;border:1px solid}
+.swmore{width:28px;height:28px;margin-right:4px}
+.swprev{align-self:flex-start;margin:8px}
+.swfoot{border-top:1px solid var(--line);padding:9px 14px;font-size:12px;color:var(--faint)}
+
 .edbar{display:flex;align-items:center;gap:6px;padding:10px 24px;border-bottom:1px solid var(--line);background:var(--bg);flex:none;position:relative}
 .picker{display:inline-flex;align-items:center;gap:12px;min-height:44px;padding:4px 10px;border-radius:8px;border:1px solid transparent;background:transparent;text-align:left}
 .picker:hover{border-color:var(--line)}
@@ -546,10 +621,13 @@ details summary{cursor:pointer}
  <div class="grow"></div>
  <div class="hright" id="hright"></div>
 </header>
+<div id="shell">
+<aside id="pcside" aria-label="Service order" hidden></aside>
 <div id="view"></div>
 <div id="edview" hidden>
  <div class="edbar" id="edbar"></div>
  <iframe id="ed" title="Song editor"></iframe>
+</div>
 </div>
 <script>
 // ---- helpers --------------------------------------------------------------------
@@ -586,40 +664,18 @@ function recall(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.p
 // ---- state ------------------------------------------------------------------------
 let view="library", L=null, libErr="", sel=recall("tb.app.sel",null), selArr=0, filt="all", q="", fold=recall("tb.app.fold",null)===""?null:recall("tb.app.fold",null), dragIds=null, picked=new Set(), pickAnchor=null;
 let ed={folder:null,src:""}, pickOpen=false, pickQ="";
-// the song picker's filter chips: This service (default), your folders (★), the other folders, All songs
-let pickF="svc", pickSvcBusy=false, pickAsked=false;      // pickF back to "svc" (the first service chip) when your folders change
-// the service open in the Service editor: its songs in service order (null until it's read)
-function pickSvcSongs(){const P=SV.P;if(!P||!P.items)return null;return P.items.filter(r=>r.song&&r.folder).map(r=>r.folder)}
-async function pickLoadSvc(){if(SV.P||pickSvcBusy||!SV.plan||(!SV.st&&!/^local-/.test(SV.plan)))return;pickSvcBusy=true;
- const plan=SV.plan;try{const P=await api(planUrl());if(!SV.P&&SV.plan===plan)SV.P=P}catch(e){}pickSvcBusy=false;if(pickOpen&&view==="editor")renderEdbar()}
-// what the service chips need: the saved services, and Planning Center's service types (which folder each is in)
-function pickLoadUpcoming(){if(pickAsked)return;pickAsked=true;
- const again=()=>{if(pickOpen&&view==="editor")renderEdbar()};
- if(SV.saved==null)loadSaved().then(again);
- if(SV.types==null&&!SV.fetching&&SET&&SET.pc&&SET.pc.signed_in)loadPlans().then(again)}
+// the song picker's filter chips: your folders (★), the other folders, All songs (the service's songs are in the sidebar)
+let pickF=null;
 const todayISO=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
-// the next service (today or later) in each of your folders, soonest first
-function pickUpcoming(mine){const m=pcoLib(),types=SV.types||[],byType={};types.forEach(t=>byType[t.id]=t);const today=todayISO(),out=[];
- mine.forEach(f=>{const next=(SV.saved||[]).filter(x=>(x.date||"")>=today&&(o=>o&&o.path===f.path)(ownerOf(byType[x.service_type_id]||(m["st:"+x.service_type_id]?{id:x.service_type_id}:null),m)))
-   .sort((a,b)=>(a.date||"")<(b.date||"")?-1:1)[0];if(next)out.push({x:next,f})});
- return out.sort((a,b)=>(a.x.date||"")<(b.x.date||"")?-1:1)}
-function svcChip(id,dates,order,title,sub){const set=new Set(order||[]);
- return {id,label:dates||"Service",sub,svc:true,order,count:order?new Set(order).size:null,title,has:s=>set.has(s.folder)}}
 function pickChips(){const tops=foldTree().filter(f=>!f.path.includes("/"));
  const mine=tops.filter(isMine),other=tops.filter(f=>!isMine(f));
- const chips=[];
- // the service open in the Service editor, then the next one in each of your folders, each named by its short date
- const open=pickSvcSongs(),sv=(SV.saved||[]).find(x=>x.plan_id===SV.plan),when=(SV.P&&SV.P.plan&&SV.P.plan.dates)||(sv&&sv.dates)||"";
- const up=pickUpcoming(mine).filter(u=>u.x.plan_id!==SV.plan);
- if(open||pickSvcBusy)chips.push(svcChip("svc:"+SV.plan,when,open,"The service open in the Service editor"+(SV.P&&SV.P.service_type?" ("+SV.P.service_type+")":"")+", in service order",up.length?"open":""));
- up.forEach(u=>chips.push(svcChip("svc:"+u.x.plan_id,u.x.dates,u.x.song_list.map(s=>s.folder).filter(Boolean),"The next service in "+u.f.name+" ("+u.x.service_type+"), in service order",mine.length>1||open?u.f.name:"")));
- chips.push({id:"all",label:"All songs",has:()=>true});
+ const chips=[{id:"all",label:"All songs",has:()=>true}];
  mine.forEach(f=>chips.push({id:"f:"+f.path,label:"★ "+f.name,mine:true,has:s=>inFold(s,f.path)}));
  other.forEach(f=>chips.push({id:"f:"+f.path,label:f.name,has:s=>inFold(s,f.path)}));
- chips.forEach(c=>{if(c.count==null&&!c.svc)c.count=L.songs.filter(c.has).length});
+ chips.forEach(c=>{c.count=L.songs.filter(c.has).length});
  return chips}
-// the chip in use: the one picked, else the first service chip, else your first folder, else All songs
-function pickChip(chips){return (pickF!=="svc"&&chips.find(c=>c.id===pickF))||chips.find(c=>c.svc)||chips.find(c=>c.mine)||chips.find(c=>c.id==="all")}
+// the chip in use: the one picked, else your first folder, else All songs
+function pickChip(chips){return chips.find(c=>c.id===pickF)||chips.find(c=>c.mine)||chips.find(c=>c.id==="all")}
 const ALLFOLDED=()=>({prod:true,trig:true,core:true,stems:true});
 let SV={arrs:{},closed:ALLFOLDED(),types:null,err:"",signedOut:false,st:recall("tb.app.st",""),plan:recall("tb.app.plan",""),P:null,loading:false,building:false,result:null,gap:null,lyrics:null};
 let SET=null, setTab="library", setMsg="";
@@ -654,12 +710,12 @@ const SCROLLERS="#view .svbody,#view .svwrap,#view .svmain,#view .center,#view .
 document.addEventListener("input",e=>{const t=e.target;if(t&&t.id&&/^(INPUT|TEXTAREA)$/.test(t.tagName))t.dataset.typed="1"},true);
 function render(){const same=lastView===view,keep=[...document.querySelectorAll(SCROLLERS)].map(e=>[e.scrollTop,e.scrollLeft]);
  const typed=same?[...document.querySelectorAll("input[data-typed],textarea[data-typed]")].map(e=>[e.id,e.value]):[];
- renderInner();lastView=view;renderAddService();renderBuildSummary();
+ renderInner();renderSide();lastView=view;renderAddService();renderBuildSummary();
  typed.forEach(([id,v])=>{const e=document.getElementById(id);if(e&&e.value!==v&&e.type!=="file"){e.value=v;e.dataset.typed="1"}});
  if(same)document.querySelectorAll(SCROLLERS).forEach((e,i)=>{const k=keep[i];if(k){e.scrollTop=k[0];e.scrollLeft=k[1]}})}
 // the "add a service" window: Planning Center's plans over the Library
 function renderAddService(){const old=document.getElementById("addsvc");if(old)old.remove();
- if(!SV.addOpen||view!=="library")return;
+ if(!SV.addOpen)return;
  const close=()=>{if(SV.adding)return;SV.addOpen=false;render()};
  const busy=t=>h("div",{class:"busyrow",role:"status"},h("span",{class:"spinr"}),h("span",{text:t}));
  const body=SV.adding?busy("Adding "+SV.adding+"…"):SV.types==null?(SV.fetching?busy(sea("Looking for plans in Planning Center…","plans")):h("p",{class:"empty",text:"Planning Center plans didn't load."})):planColumns();
@@ -671,7 +727,7 @@ function renderAddService(){const old=document.getElementById("addsvc");if(old)o
  const sc=h("div",{class:"scrim anch",id:"addsvc",onclick:e=>{if(e.target===sc)close()}},
   h("div",{class:"dialog",id:"addbox",role:"dialog","aria-modal":"true","aria-label":SV.addPast?"Load a previous service":"Add a plan from Planning Center",style:"padding:0;overflow:hidden"},
    h("div",{class:"cardhead"},h("h2",{style:"font-size:16px;margin:0",text:SV.addPast?"Load a previous service":"Add a plan from Planning Center"}),h("div",{class:"grow"}),h("button",{class:"btn small",onclick:close},"Close")),body,foot));
- document.body.append(sc);const a=SV.addAnchor&&document.body.contains(SV.addAnchor)?SV.addAnchor:document.getElementById("addsvcbtn");
+ document.body.append(sc);const a=SV.addAnchor&&document.body.contains(SV.addAnchor)?SV.addAnchor:document.querySelector("#addsvcbtn,.pcsswitch,.pcsdate");
  if(a)anchorBox(document.getElementById("addbox"),a,820)}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&SV.addOpen&&!SV.adding){SV.addOpen=false;render()}});
 function renderInner(){renderNav();
@@ -952,20 +1008,11 @@ function schedulePoll(){clearTimeout(pollT);if(!L)return;const busy=L.songs.some
  if(busy||waiting)pollT=setTimeout(()=>{if(document.hidden||view==="settings")schedulePoll();else loadLibrary(true)},busy?1500:4000)}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&picked.size&&view==="library"&&!document.querySelector(".scrim")){picked.clear();render()}});
 // Look at the Drive again when the window comes back (songs may have been added in Finder meanwhile),
-// or when Refresh is clicked: the library, the saved services and the open service's readiness. Refresh on a
-// service in the Library also asks Planning Center again, for its plan and the other campuses' plans that day.
+// or when Refresh is clicked: the library, the saved services and the open service's readiness.
 let lastScan=0;
 function rescan(force){const now=Date.now();if(!force&&now-lastScan<3000)return;lastScan=now;
  if(L||force)loadLibrary(!force);loadSaved();if(view==="services"&&SV.P&&!SV.saving)loadPlanQuiet();if(!force)return;
- const x=view==="library"&&libSvc?(SV.saved||[]).find(y=>y.folder===libSvc):null;
- if(!x){toast("Refreshed from the Drive.");return}
- refreshPlans(x).then(ok=>toast(ok===null?"Refreshed from the Drive.":ok?"Refreshed from the Drive and Planning Center.":"Refreshed from the Drive. Planning Center couldn't be reached.",ok===false))}
-// a service's plan read again from Planning Center now; the other campuses' plans are read again as the page draws them
-async function refreshPlans(x){for(const k of Object.keys(BUF))delete BUF[k];
- if(!x.service_type_id||/^local-/.test(x.plan_id||"")){render();return null}
- try{const d=await api("/api/pc/plan?st="+enc(x.service_type_id)+"&plan="+enc(x.plan_id)+"&live=1");
-  if(SVT.data&&SVT.data.folder===d.folder){SVT.data=d;SVT.checked=Date.now()}render();return true}
- catch(e){render();return false}}
+ toast("Refreshed from the Drive.")}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)rescan()});
 window.addEventListener("focus",()=>rescan());
 const rescanBtn=pco=>h("button",{class:"btn",title:pco?"Get the latest from the Drive folders and from Planning Center (this plan and the other campuses' plans for the same day)":"Look at the Library and Services folders on the Drive again (also happens when you come back to this window)",onclick:()=>rescan(true)},svg(ICON.refresh,16),"Refresh");
@@ -1009,7 +1056,6 @@ function setupCell(s){if(s.importing)return h("span",{class:"blue",style:"font-s
   s.imported?h("div",{class:"note",title:s.imported,text:"Lyrics and timing imported from the existing set"}):"",
   s.custom?h("div",{class:"note",text:s.custom+" custom track"+(s.custom>1?"s":"")}):"",
   s.editing?h("div",{class:"note",style:"color:var(--amber)",title:"Open in the Song editor on another Mac. You can look at it here, but changes wait until they're done.",text:"✎ "+s.editing+" is editing"}):"")}
-let libSvc=null;
 function libraryView(){
  if(SV.saved==null&&!SV.savedBusy)setTimeout(loadSaved,0);
  if(libErr)return h("div",{class:"center"},h("div",{class:"errbox",text:"Couldn't read the library: "+libErr}));
@@ -1017,7 +1063,7 @@ function libraryView(){
   h("div",{class:"pt",text:"Loading the library…"}),h("div",{class:"dim",style:"font-size:12px",text:VOICE.library}),
   h("span",{class:"bar",style:"width:260px;visibility:hidden",role:"progressbar","aria-valuemin":"0","aria-valuemax":"100"},h("span",{style:"width:0%"}))));
  const folderRow=(label,path,depth,n,extra)=>h("button",{class:"navb"+(fold===path?" on":""),style:"padding-left:"+(8+depth*14)+"px",
-   onclick:()=>{libSvc=null;fold=path;store("tb.app.fold",path);render()},
+   onclick:()=>{fold=path;store("tb.app.fold",path);render()},
    ondragenter:e=>{if(dragIds&&path!==null){e.preventDefault();dropOn(e.currentTarget,path)}},
    ondragover:e=>{if(dragIds&&path!==null){e.preventDefault();e.dataTransfer.dropEffect="move";dropOn(e.currentTarget,path)}},
    ondragleave:e=>{if(!e.currentTarget.contains(e.relatedTarget))dropOff()},
@@ -1036,8 +1082,7 @@ function libraryView(){
     isMine(f)?h("span",{class:"mystar",title:"One of your folders (Settings > Profile)",text:"★"}):null)),
   anyStar&&(hidden||showAll)?h("button",{class:"navb dim","aria-expanded":showAll?"true":"false",onclick:()=>{store("tb.app.showother",!showAll);render()}},
    h("span",{class:"sico dim",text:showAll?"▾":"▸"}),h("span",{text:showAll?"Hide other folders":"Show "+hidden+" other folder"+(hidden===1?"":"s")})):"",
-  h("div",{class:"sbrule"}),
-  svcSide());
+  );
  const list=filtered(),online=list.filter(canPin);
  const search=h("input",{class:"search",id:"search",placeholder:"Search title, artist, key…",value:q,oninput:e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById("search");n.focus();n.setSelectionRange(p,p)}});
  const center=h("main",{class:"center"},
@@ -1067,8 +1112,7 @@ function libraryView(){
     h("td",{},driveCell(s)))),
     list.length?"":h("tr",{},h("td",{colspan:"6",class:"empty",text:"No songs match."}))))):
    h("div",{class:"card"},h("div",{class:"cardbody"},h("p",{style:"margin:0 0 10px",text:"No songs in the library yet."}),h("button",{class:"btn primary",onclick:addSongDialog},"Add song"))));
- const cur=libSvc&&(SV.saved||[]).find(x=>x.folder===libSvc);
- if(cur)return h("div",{class:"cols"},side,svcSummary(cur));
+ svcBoot();
  return h("div",{class:"cols"},side,center,songAside())}
 const SVC_TAG={built:["Built","#7FD18B"],saved:["Saved","#9CC6F0"],changed:["Changed in PCO","#F2A541"]};
 // "+" next to Services: Planning Center's plans in a window over the Library
@@ -1081,7 +1125,7 @@ async function loadPast(st){if(PAST[st])return;PAST[st]={busy:true};
  if(SV.addOpen)render()}
 // a plan picked in the Library is saved to the Services folder right away; it shows in the list and opens only if you click it
 async function createService(st,plan,label){SV.adding=label||"the service";render();
- try{const r=await api("/api/service/create",{st,plan});await loadSaved();libSvc=r.folder;toast((r.created?"Added ":"Already saved: ")+r.name+".")}catch(e){toast(e.message,true)}
+ try{const r=await api("/api/service/create",{st,plan});await loadSaved();SV.st="";SV.plan="";setService(st,plan);if(view==="library")go("services");toast((r.created?"Added ":"Already saved: ")+r.name+".")}catch(e){toast(e.message,true)}
  SV.adding=null;SV.addOpen=false;render()}
 // Library folders are Planning Center folders: "+" lists them, and picking one makes it in the Library
 // (nested the same way) and links it, so we know what goes where. PCF caches the list for this page.
@@ -1101,16 +1145,16 @@ function pcoFolderDialog(anchor){const close=()=>{sc.remove();document.removeEve
   h("div",{class:"dim",style:"font-size:13px",text:"Add a service type (Victorville, Students Wednesday) or a whole folder. Each one you add is its own Library folder; nothing above it comes with it. Open a folder with ▸ to see what's inside."}),search,list);
  const sc=h("div",{class:"scrim anch",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);anchorBox(dlg,anchor,420);search.focus();
  function k(e){if(e.key==="Escape")close()}document.addEventListener("keydown",k);
- async function add(f,isType){try{const r=await api("/api/library/pco-folder",isType?{type:f.id}:{id:f.id});PCF=null;close();libSvc=null;fold=r.path;store("tb.app.fold",fold);libSig="";await loadLibrary(true);toast("Added "+f.name+" to the Library.")}catch(e){toast(e.message,true)}}
+ async function add(f,isType){try{const r=await api("/api/library/pco-folder",isType?{type:f.id}:{id:f.id});PCF=null;close();fold=r.path;store("tb.app.fold",fold);libSig="";await loadLibrary(true);toast("Added "+f.name+" to the Library.")}catch(e){toast(e.message,true)}}
  function typeRow(t,depth){return h("div",{class:"pcfrow",style:"padding-left:"+(4+depth*16)+"px",title:"Service type"},
    h("span",{class:"pcftog"}),h("span",{class:"sico dim",text:"▤"}),h("span",{class:"pcfname",text:t.name}),h("span",{class:"faint",style:"font-size:12px",text:"service type"}),
-   t.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();libSvc=null;fold=t.library;store("tb.app.fold",fold);render()}},"In Library"):
+   t.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();fold=t.library;store("tb.app.fold",fold);render()}},"In Library"):
     h("button",{class:"btn small primary",title:"Add only this service type",onclick:()=>add(t,true)},"Add service type"))}
  function row(f,depth){const kids=P.list.filter(x=>x.parent_id===f.id),types=P.types.filter(t=>t.folder_id===f.id),open=opened.has(f.id);
   const r=[h("div",{class:"pcfrow",style:"padding-left:"+(4+depth*16)+"px"},
    (kids.length||types.length)&&!q?h("button",{class:"pcftog","aria-label":(open?"Close ":"Open ")+f.name,"aria-expanded":open?"true":"false",onclick:()=>{open?opened.delete(f.id):opened.add(f.id);draw()}},open?"▾":"▸"):h("span",{class:"pcftog"}),
    svg(ICON.folder,15),h("span",{class:"pcfname",title:f.path,text:q?f.path:f.name}),
-   f.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();libSvc=null;fold=f.library;store("tb.app.fold",fold);render()}},"In Library"):
+   f.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();fold=f.library;store("tb.app.fold",fold);render()}},"In Library"):
     (()=>{const ts=folderTypes(P,f.id);return h("button",{class:"btn small",title:"Add everything in this folder: "+(ts.map(t=>t.name).join(", ")||"no service types yet"),
      onclick:()=>{if(confirm("Add the whole “"+f.name+"” folder?\n\nIts Library folder takes in every service type inside it, now and any added later"+(ts.length?":\n"+ts.map(t=>"• "+t.name).join("\n"):".")+
       "\n\nTo add just one, press Cancel, open the folder with ▸ and press Add service type on that one."))add(f)}},"Add whole folder"+(ts.length?" ("+nTypes(ts.length)+")":""))})())];
@@ -1134,7 +1178,7 @@ function myFoldersBox(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(vie
  return h("div",{style:"display:flex;flex-direction:column;gap:8px"},
   h("div",{class:"secchips"},...fs.map(f=>{const on=mine.has(f.pco);
    return h("button",{class:"secchip loopchip"+(on?" on":""),"aria-pressed":on?"true":"false",onclick:async()=>{on?mine.delete(f.pco):mine.add(f.pco);
-     try{const r=await api("/api/app/settings",{primary_folders:[...mine]});SET.primary_folders=r.primary_folders;SV.svcOpen={};pickF="svc";render();toast(on?"Removed "+f.name+" from your folders.":"Added "+f.name+" to your folders.")}catch(x){toast(x.message,true)}}},
+     try{const r=await api("/api/app/settings",{primary_folders:[...mine]});SET.primary_folders=r.primary_folders;SV.svcOpen={};pickF=null;render();toast(on?"Removed "+f.name+" from your folders.":"Added "+f.name+" to your folders.")}catch(x){toast(x.message,true)}}},
     on?"★ "+f.name:f.name)})),note)}
 // Settings > Library > Folders: the Planning Center folders added to the Library, and whether new plans
 // in each become services by themselves (recurring services) or are added by hand (one-off events).
@@ -1174,7 +1218,7 @@ let OFF=null,offAt=0,offPoll=null,offUntil=0;
 async function offLoad(){offAt=Date.now();try{OFF=await api("/api/services/offline")}catch(e){OFF={err:e.message,services:{},songs:[]}}
  const open=Date.now()<offUntil||Object.values(OFF.services||{}).some(x=>x.need&&!x.unpinned&&!x.unknown);   // watching: just pinned, or Drive is still filling pinned songs in
  if(open&&!offPoll)offPoll=setInterval(offLoad,10000);if(!open&&offPoll){clearInterval(offPoll);offPoll=null}
- if(view==="library")render()}
+ if(view==="library"||SW.open)render()}
 function offMaybe(){if(Date.now()-offAt<120000||!SV.saved)return;offAt=Date.now();setTimeout(offLoad,0)}
 window.addEventListener("focus",()=>{if(OFF&&view==="library")offLoad()});      // back from Finder
 async function offPin(service){try{const r=await api("/api/services/pin",{service});
@@ -1213,106 +1257,12 @@ function svcGroups(){const list=SV.saved||[],types=SV.types||[],mine=new Set((SE
  const out=Object.values(groups);
  out.forEach(G=>Object.values(G.types).forEach(T=>T.rows.sort((a,b)=>(a.date||"")<(b.date||"")?-1:1)));
  return out.sort((a,b)=>(b.mine-a.mine)||(a.key==="other")-(b.key==="other")||(a.label.toLowerCase()<b.label.toLowerCase()?-1:1))}
-// The Library's Services list: the services added so far, grouped by the Library folder (Planning Center
-// folder) their service type is in. Your folders (Settings > Profile) come first and open; the rest are folded.
-// Services in folders not added to the Library are under "Other services".
-function svcSide(){if(SV.types==null&&!SV.fetching&&!SV.err&&SET&&SET.pc&&SET.pc.signed_in){setTimeout(loadPlans,0);setTimeout(autoAdd,0)}
- if(!SET&&!SV.setAsked){SV.setAsked=true;setTimeout(()=>loadSettings().then(render),0)}
- const out=[h("div",{class:"sbtop"},h("span",{class:"label",text:"Services"}),h("button",{class:"iconbtn",id:"addsvcbtn","aria-label":"Add a plan from Planning Center",title:"Add a plan from one of the Library's folders",onclick:addService},"+"))];
- offMaybe();const groups=svcGroups();SV.svcOpen=SV.svcOpen||{};
- if(!groups.length)out.push(h("div",{class:"dim",style:"padding:4px 8px;font-size:12px",text:SV.saved==null?"Looking in the Services folder…":"None yet. Add a plan with +."}));
- const anyMine=groups.some(G=>G.mine);
- groups.forEach(G=>{const multi=groups.length>1||!!G.label;const open=SV.svcOpen[G.key]!=null?SV.svcOpen[G.key]:(G.mine||!anyMine);
-  if(multi)out.push(h("button",{class:"navb"+(G.mine?" mine":""),onclick:()=>{SV.svcOpen[G.key]=!open;render()}},h("span",{class:"sico dim",text:open?"▾":"▸"}),G.mine?h("span",{class:"mystar",title:"One of your folders (Settings > Profile)",text:"★"}):svg(ICON.folder,15),h("span",{text:G.label||"Services"})));
-  if(!open)return;
-  const ts=Object.values(G.types);
-  // a type's name only shows when the folder has several; with one, the folder's own row already says it
-  ts.forEach(T=>{if(ts.length>1)out.push(h("div",{class:"sttype",style:"padding-left:"+(multi?26:10)+"px",text:T.name||"Services"}));
-   T.rows.forEach(x=>{const [tag,col,btn]=offTag(x);
-    out.push(h("button",{class:"navb"+(libSvc===x.folder?" on":""),style:"padding-left:"+(multi?30:14)+"px",title:(x.title?x.title+" · ":"")+tag,onclick:()=>{libSvc=x.folder;render()}},
-     h("span",{class:"sico",style:"color:"+col,text:"●"}),h("span",{class:"sname",text:x.dates}),h("span",{class:"stag",style:"color:"+col,text:tag}),btn||""))})})});
- return h("div",{style:"display:flex;flex-direction:column;gap:2px"},...out)}
-// the Library's service timeline: every plan item in order, each song or countdown with what it still needs
+// the plan the Library's service page drew (only glancePanel reads it now)
 let SVT={key:"",data:null,err:"",busy:false};
-async function loadSvcTimeline(x,key){SVT={key,data:SVT.key===key?SVT.data:null,err:"",busy:true,checked:SVT.key===key?SVT.checked:null};
- const url="/api/pc/plan?st="+enc(x.service_type_id||"")+"&plan="+enc(x.plan_id);
- try{const d=await api(url);if(SVT.key===key)SVT.data=d}catch(e){if(SVT.key===key)SVT.err=e.message}
- if(SVT.key===key){SVT.busy=false;if(view==="library")render()}
- // then ask Planning Center what it has now, so the PCO column and the bumper's PCO time aren't stale
- // (the saved copy only changes when changes are applied in the Service editor). Offline: keep the saved one.
- if(SVT.key!==key||!x.service_type_id||/^local-/.test(x.plan_id||""))return;
- try{const d=await api(url+"&live=1");if(SVT.key===key){SVT.data=d;SVT.checked=Date.now();if(view==="library")render()}}catch(e){}}
-async function svtlEdit(x,d,fn){const st=JSON.parse(JSON.stringify(d.state||{}));fn(st);
- try{const r=await api("/api/service/state",{folder:d.folder,state:st,rev:d.state_rev});d.state=r.state;d.state_rev=r.state_rev;render();SVT.key="";render()}
- catch(e){toast(e.message,true)}}
 // a tag's shortcut: where its problem is fixed (item_checks' "fix")
 const SONGTAB={song:"Song editor > Song",tracks:"Song editor > Tracks",stems:"Song editor > Stem Mix",lyrics:"Song editor > Lyrics",reference:"Song editor > Tracks",arrange:"Song editor > Arrangements",custom:"Song editor > Tracks"};
 function fixWhere(fix){const [k,v]=fix.split(":");return k==="song"?SONGTAB[v]||"Song editor":k==="settings"?"Settings > "+((SECTIONS.find(x=>x[0]===v)||[])[1]||v):"this item in the Service editor"}
-function goFix(x,r,fix){const [k,v]=fix.split(":");
- if(k==="song"&&r.folder&&song(r.folder))return openEditor(r.folder,v,v==="arrange"&&r.arrangement&&!isWhole(r.arrangement)?r.arrangement:undefined);
- if(k==="settings")return go("settings",v);
- SV.selAfterLoad=String(r.id);openService(x.service_type_id,x.plan_id)}
 const ITEM_KIND={countdown:"Countdown",video:"Video",song:"Song",other:"Item",header:""};
-function svcTimeline(x){const key=x.folder+"|"+(x.saved_at||"")+"|"+(x.built||"")+"|"+((L&&L.songs.map(s=>s.folder+(s.files.online||0)).join())||"");
- if(SVT.key!==key&&!SVT.busy)setTimeout(()=>loadSvcTimeline(x,key),0);
- const card=h("section",{class:"card"});const d=SVT.key===key||SVT.data&&SVT.data.folder===x.folder?SVT.data:null;
- const items=d?d.items:[],songs=items.filter(r=>r.song),cd=items.filter(r=>r.countdown);
- const todo=[...songs,...cd].filter(r=>(r.checks||[]).length).length;
- card.append(h("div",{class:"cardhead"},h("h3",{text:(d&&d.plan&&d.plan.title)||x.title||x.dates}),
-  d?h("span",{class:todo?"amber":"green",text:todo?todo+" item"+(todo===1?"":"s")+" need"+(todo===1?"s":"")+" something":"Everything's ready"}):h("span",{class:"dim",text:SVT.busy?"Reading the plan…":""}),
-  h("div",{class:"grow"}),h("span",{class:"dim",style:"font-size:12px",text:"Planning Center's order"})));
- const body=h("div",{class:"cardbody svtl"});card.append(body);
- if(SVT.err&&!d){body.append(h("div",{class:"errbox",text:"Couldn't read the plan: "+SVT.err}));return card}
- if(!d){body.append(h("div",{class:"dim",text:"Reading the plan…"}));return card}
- if(!items.length){body.append(h("div",{class:"dim",text:"No items in this plan."}));return card}
- const rv=d.review||{},nchg=rv.live?(rv.changes||[]).length:0;
- if(nchg)body.append(h("div",{class:"svtl-chg"},h("span",{text:"Changed in Planning Center since this service was saved ("+nchg+" change"+(nchg===1?"":"s")+"). The Ableton times and the build use the saved plan until you apply them."}),
-  h("div",{class:"grow"}),h("button",{class:"btn small warn",onclick:()=>{SV.reviewAfterLoad=true;openService(x.service_type_id,x.plan_id)}},"Review")));
- const B=Object.assign({limit:1380,margin:30},SET&&SET.bumper);
- const pcTip=rv.live?"Planning Center's length right now":"Planning Center's length when this service was saved";
- const abTip="What each item adds to the service's time in the Live set, as the bumper time counts it: a song from its start to where the next item starts (its ending, the gap and any pad), other items at their Planning Center length. These add up to the bumper time.";
- const colLabels=()=>[h("span",{class:"lbl",text:"PCO",title:pcTip}),h("span",{class:"lbl",text:"Ableton",title:abTip})];
- // the labels sit in each section's band, right over their numbers; a plan that starts without a header gets its own row
- if(items[0].kind!=="header")body.append(h("div",{class:"svtl-head cols"},...colLabels(),h("span")));
- items.forEach(r=>{
-  if(r.kind==="header"){body.append(h("div",{class:"svtl-head cols"},...colLabels(),h("span",{text:r.title})));return}
-  if(r.countdown){const modes=countdownModes(items,d.state&&d.state.production,fn=>svtlEdit(x,d,S=>openingEdit(S,fn)));
-   body.append(svtlRow(r,modes));return}
-  body.append(svtlRow(r))});
- // an item Planning Center doesn't tag as a song: link a Library song to it (service.json attached, as the Service
- // editor's Attach song does). Offered in one click only when exactly one Library song has the item's exact title;
- // otherwise "Link a song…" opens the item in the Service editor to pick one
- function linkChip(r){if(r.countdown||!(r.type==="song"||r.type==="other"))return "";
-  const t=String(r.title||"").trim().toLowerCase(),seen=new Set(),hits=((L&&L.songs)||[]).filter(s=>s.title.trim().toLowerCase()===t&&!seen.has(s.folder)&&seen.add(s.folder));
-  const link=f=>svtlEdit(x,d,S=>{S.attached=Object.assign({},S.attached,{[r.id]:f});delete (S.item_pads||{})[r.id]}).then(()=>loadSaved());
-  if(hits.length===1)return h("button",{class:"svtl-miss",title:"Planning Center doesn't tag this item as a song. Link “"+hits[0].title+"”"+(hits[0].version?" ("+hits[0].version+")":"")+" from the Library to it for this service; it then plays and counts as a song.",
-   onclick:e=>{e.stopPropagation();link(hits[0].folder)},ondblclick:e=>e.stopPropagation(),text:"Link “"+hits[0].title+"”"});
-  if(r.type!=="song")return "";
-  return h("button",{class:"svtl-miss",title:"This item is a Song in this service but has no Library song yet. Opens it in the Service editor to pick one.",
-   onclick:e=>{e.stopPropagation();goFix(x,r,"service")},ondblclick:e=>e.stopPropagation(),text:"Link a song…"})}
- function svtlRow(r,extra){const checks=r.checks||[],judged=r.song||r.countdown;
-  const pcNow="pc_now" in r?r.pc_now:r.length,chg="pc_now" in r&&r.pc_now!==(r.length||0);
-  const pcCell=h("span",{class:"svtl-len mono",title:chg?"Changed in Planning Center: "+(r.length?fmtLen(r.length):"no length")+" → "+(pcNow?fmtLen(pcNow):"no length")+". The service still uses the old one until you apply the change.":null},
-   h("span",{class:chg?"chg":null,text:pcNow?fmtLen(pcNow):"–"}),chg&&r.length?h("s",{text:fmtLen(r.length)}):"");
-  const ab=r.ableton,diff=r.song&&ab!=null&&pcNow?ab-pcNow:0,off=Math.abs(diff)>B.margin;
-  const abCell=h("span",{class:"svtl-len mono abl"+(r.song?"":" item")+(off?" off":""),
-   title:ab==null?(r.countdown?"The countdown isn't counted: the service starts when it reads zero":null)
-    :r.song?(pcNow?(diff===0?"Same as Planning Center":(diff>0?"+":"−")+fmtLen(Math.abs(diff))+" against Planning Center"):"Planning Center has no length for it")+(r.seconds?". The song itself is "+fmtLen(r.seconds)+" to its Ending; the rest is the ending, the gap and any pad.":"")
-    :"Counted at its Planning Center length"+(r.ableton_set!=null?"; it's "+fmtLen(r.ableton_set)+" in the set":"")},
-   ab!=null?fmtLen(ab):"");
-  const sub=r.song?[r.folder?arrLabel(r.song_name||r.title,r.arrangement):(r.pc.arrangement||""),r.key,r.bpm_override||r.bpm?fmtBpm(r.bpm_override||r.bpm)+" BPM":"",r.made?"Bridgework song":""].filter(Boolean).join(" · ")
-   :[ITEM_KIND[r.countdown?"countdown":r.type]||"",(r.countdown&&d.state&&d.state.production&&d.state.production.countdown_key)||""].filter(Boolean).join(" · ");
-  return (h("div",{class:"svtl-row"+(extra?" modes":"")+(r.song?" song":"")+(r.song&&r.folder?" open":""),title:r.song&&r.folder?"Double-click to open it in the Song editor":null,ondblclick:r.song?()=>openSongOf(r):null},
-   pcCell,abCell,
-   h("div",{class:"svtl-main"},h("div",{class:"svtl-title",text:r.title}),sub?h("div",{class:"svtl-sub",text:sub}):""),
-   extra?h("div",{class:"svtl-modes"},extra):"",
-   h("div",{class:"svtl-state"},!judged?linkChip(r):checks.length?[...new Set(checks.map(c=>c.what))].map(w=>{const cs=checks.filter(c=>c.what===w),fix=cs[0].fix||"service";
-    return h("button",{class:"svtl-miss",title:cs.map(c=>c.note).join("\n")+"\n\nClick to fix it: "+fixWhere(fix),onclick:e=>{e.stopPropagation();goFix(x,r,fix)},ondblclick:e=>e.stopPropagation(),text:(w==="spanish"?"Español":w==="spanish check"?"Español check":w)+(cs.length>1?" ×"+cs.length:"")})}):h("span",{class:"svtl-ok",title:r.song?"In the library, on this Mac, with lyrics, timing, a reference and a mix":"Every video track has its file"},svg('<path d="M5 12l5 5L20 7"/>',14),"Ready"))))}
- if(d.left_out&&d.left_out.length)body.append(h("div",{class:"dim",style:"font-size:12px;padding-top:8px",text:"Left out of this service: "+d.left_out.map(x=>x.title).join(", ")}));
- return card}
-let svcMore=false;     // the ⋯ menu on a service's summary (Reset, Delete)
-document.addEventListener("click",e=>{if(svcMore&&!e.target.closest(".svcmore,.svcmorebtn")){svcMore=false;render()}});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&svcMore){svcMore=false;render()}});
 // The Library's service summary: every campus on one clock, from where its countdown reads zero, item by item.
 // This service's bar is tall and labelled. Broadcast shows its bumper time; each Decode service its buffer after
 // the Broadcast service's bumper (the striped window is the minimum buffer, Settings > Service defaults); a Free
@@ -1383,37 +1333,6 @@ function glancePanel(x,ed){const d=ed?ed.d:SVT.data&&SVT.data.folder===x.folder?
   grid.append(h("div",{class:"gzone",title:mmss(min)+" minimum buffer after the Broadcast bumper (Settings > Service defaults)",
    style:"left:calc(166px + (100% - 392px) * "+((refAt+pre)/span)+");width:calc((100% - 392px) * "+(Math.min(min,Math.max(0,end-refAt))/span)+")"}));
  body.append(grid);return card}
-function svcSummary(x){const when=t=>t?new Date(t).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
- const ready=x.song_list.filter(s=>s.in_library).length;
- const stat=(l,v,c,sub,vst)=>h("div",{class:"card",style:"flex:1 1 0;min-width:150px"},h("div",{class:"cardbody"},h("div",{class:"dim",style:"font-size:12px",text:l}),h("div",{class:"big "+(c||""),style:vst||"font-size:20px;font-weight:600",text:v}),
-  sub?h("div",{class:"dim",style:"font-size:12px;margin-top:2px",text:sub}):""));
- return h("main",{class:"center"},
-  h("div",{class:"titlebar"},h("h1",{text:x.dates}),h("span",{class:"dim",text:x.service_type}),
-   h("div",{class:"buildbar"+(ready===x.songs?" ok":""),style:"margin-left:20px"},
-    h("div",{class:"readybtn",title:ready<x.songs?"Open it in the Service editor to see what's missing":"Every song is in the library"},
-     h("span",{class:"rcol"},h("strong",{text:ready+" of "+x.songs+" songs ready"}),h("span",{class:"bar",style:"width:96px"},h("span",{style:"width:"+(x.songs?Math.round(ready/x.songs*100):0)+"%;background:var(--green)"}))),
-     ready<x.songs?h("span",{class:"amber",text:"▲"+(x.songs-ready)}):""),
-    h("button",{class:"buildgo",disabled:ready<x.songs||SV.building||!x.service_type_id&&!/^local-/.test(x.plan_id),
-    title:ready<x.songs?"Every song has to be in the library first. Open it in the Service editor to see what's missing.":"Builds the Live set and ProPresenter playlist with this service's saved edits",
-    onclick:()=>runBuild(x.service_type_id,x.plan_id,[x.dates,x.service_type].filter(Boolean).join(" · "),[],()=>loadSaved())},SV.building?"Building…":"Build Live set")),
-   h("div",{class:"grow"}),
-   rescanBtn(true),
-   h("button",{class:"btn",onclick:()=>reveal({sub:"Services"})},"Show in Finder"),
-   h("button",{class:"btn primary",onclick:()=>openService(x.service_type_id,x.plan_id)},"Open in Service editor"),
-   h("div",{class:"svrel"},h("button",{class:"btn svcmorebtn","aria-label":"More actions","aria-expanded":svcMore?"true":"false",title:"More",onclick:e=>{e.stopPropagation();svcMore=!svcMore;render()}},"⋯"),
-    svcMore?h("div",{class:"svpop right svcmore",style:"width:300px"},
-     h("button",{class:"popitem",title:"Drop every edit (gaps, pads, keys, arrangements, production choices) and go back to what Planning Center says. The earlier edits are kept in History.",
-      onclick:async()=>{svcMore=false;render();if(!confirm("Reset “"+x.dates+"” to its defaults?\n\nEvery edit you made (arrangements, keys, gaps, pads, stops, countdown and video choices) is dropped and the service goes back to Planning Center's plan. The edits are kept in this service's History folder."))return;
-     try{await api("/api/service/reset",{folder:x.folder});toast("Reset “"+x.dates+"” to its defaults.");await loadSaved();render()}catch(e){toast(e.message,true)}}},h("strong",{text:"Reset to defaults…"}),h("span",{class:"dim",text:"Drop every edit; the old ones stay in History"})),
-     h("button",{class:"popitem danger",title:"Moves the service folder to Services/_Deleted; nothing is erased.",
-      onclick:async()=>{svcMore=false;render();if(!confirm("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more."))return;
-     try{await api("/api/service/delete",{folder:x.folder});libSvc=null;toast("Deleted “"+x.dates+"”. Its folder is in Services/_Deleted.");await loadSaved();render()}catch(e){toast(e.message,true)}}},h("strong",{text:"Delete service…"}),h("span",{class:"dim",text:"Moves its folder to Services/_Deleted"}))):"")),
-  h("div",{class:"dim",style:"font-size:12px;margin-top:-10px",text:[x.saved_at?"Saved "+when(x.saved_at)+(x.saved_by?" by "+x.saved_by:""):"Not edited yet",x.built?"Live set built "+when(x.built):"Live set not built",
-   SVT.checked&&SVT.data&&SVT.data.folder===x.folder?"Planning Center checked "+new Date(SVT.checked).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):""].filter(Boolean).join(" · ")}),
-  glancePanel(x),
-  svcTimeline(x),
-  h("section",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"History"})),
-   h("div",{class:"cardbody"},...(x.history.length?x.history.map(e=>h("div",{class:"poprow"},h("span",{class:"dim mono",style:"min-width:130px",text:when(e.at)}),h("span",{style:"min-width:60px",text:e.who}),h("span",{class:"grow",text:e.what}))):[h("span",{class:"dim",text:"Nothing yet. Builds and Planning Center changes are logged here."})]))))}
 function remap(moved){const fix=v=>{if(v==null)return v;for(const [o,n] of Object.entries(moved)){if(v===o)return n;if(v.startsWith(o+"/"))return n+v.slice(o.length)}return v};
  const wasEd=ed.folder;[...picked].forEach(i=>{picked.delete(i);picked.add(fix(i))});sel=fix(sel);store("tb.app.sel",sel);fold=fix(fold);store("tb.app.fold",fold);
  if(wasEd){const n=fix(wasEd);if(n!==wasEd){ed.folder=null;loadEditor(n,null,null,true);if(view==="editor")go("editor",enc(n))}}libSig=""}
@@ -1851,6 +1770,9 @@ function edDrive(s){if(!s)return "";const f=s.files,d=s.downloading;
  if(ed.incomplete)return edStat("Google Drive",h("div",{class:"edval green",style:"display:flex;align-items:center;gap:8px"},h("span",{text:"● On this Mac"}),
   h("button",{class:"btn small",onclick:()=>{ed.incomplete=false;loadEditor(ed.folder,null,null,true)}},"Reload song")),h("div",{class:"edsub",text:"Reload to hear the stems that just arrived"}));
  return edStat("Google Drive",h("div",{class:"edval green",text:"● On this Mac"}),h("div",{class:"edsub",text:f.files+" files · "+fmtBytes(f.bytes)}))}
+// "2 of 6 in Dec 27": where the open song sits in the sidebar's service
+function edWhere(){const P=SV.P;if(!P||!ed.folder)return "";const ss=P.items.filter(r=>r.song),k=ss.findIndex(r=>r.folder===ed.folder);
+ const d=(P.plan&&P.plan.dates)||"";return h("span",{class:"edwhere",text:k<0?(d?"Not in "+d:""):"Song "+(k+1)+" of "+ss.length+(d?" in "+d:"")})}
 function renderEdbar(){const b=document.getElementById("edbar");b.innerHTML="";
  const s=song(ed.folder);const list=L?L.songs:[];const i=list.findIndex(x=>x.folder===ed.folder);
  if(!ed.folder){b.append(h("div",{style:"padding:8px 0"},h("span",{class:"dim",text:"No song open. "}),h("button",{class:"linkbtn",onclick:()=>{pickOpen=true;renderEdbar()}},"Choose a song"),h("span",{class:"dim",text:" or double-click one in the Library."})));
@@ -1859,14 +1781,13 @@ function renderEdbar(){const b=document.getElementById("edbar");b.innerHTML="";
   h("button",{class:"picker","aria-haspopup":"dialog","aria-expanded":pickOpen?"true":"false",title:"Switch song",onclick:e=>{e.stopPropagation();pickOpen=!pickOpen;renderEdbar()}},
    h("span",{style:"display:flex;flex-direction:column"},h("span",{class:"pt",text:s?s.title:ed.folder}),
     h("span",{class:"ps",text:s?[s.artist,[s.key,s.bpm?fmtBpm(s.bpm)+" BPM":""].filter(Boolean).join(" · ")].filter(Boolean).join(" · "):""})),svg(ICON.down,18)),
+  edWhere(),
   h("div",{class:"grow"}),
-  h("div",{class:"edstats"},edSetup(s),edDrive(s)),
-  h("button",{class:"btn small",style:"margin-left:14px",onclick:()=>go("library")},"Back to Library"))}
+  h("div",{class:"edstats"},edSetup(s),edDrive(s)))}
  if(pickOpen){const w=pickQ.trim().toLowerCase();const inp=h("input",{class:"search",style:"width:100%",placeholder:"Search songs…",value:pickQ,"aria-label":"Search songs",
    oninput:e=>{pickQ=e.target.value;renderEdbar();const n=document.querySelector(".pop input");n.focus();n.setSelectionRange(pickQ.length,pickQ.length)},
    onkeydown:e=>{if(e.key==="Escape"){pickOpen=false;renderEdbar()}if(e.key==="Enter"){const f=shown[0];if(f)openEditor(f.folder)}}});
   if(!SET&&!SV.setAsked){SV.setAsked=true;loadSettings().then(()=>{if(pickOpen)renderEdbar()})}
-  pickLoadSvc();pickLoadUpcoming();
   const chips=pickChips(),cur=pickChip(chips),match=x=>!w||(x.title+" "+x.artist+" "+x.key).toLowerCase().includes(w);
   const shown=cur.svc?[...new Set(cur.order||[])].map(f=>list.find(x=>x.folder===f)).filter(Boolean).filter(match):list.filter(cur.has).filter(match);
   const others=w&&!shown.length&&cur.id!=="all"?list.filter(match).length:0;
@@ -1883,6 +1804,206 @@ function renderEdbar(){const b=document.getElementById("edbar");b.innerHTML="";
   ));setTimeout(()=>{const n=document.querySelector(".pop input");if(n&&document.activeElement!==n)n.focus()},0)}}
 document.addEventListener("click",()=>{if(pickOpen){pickOpen=false;if(view==="editor")renderEdbar()}});
 
+// ---- the Planning Center sidebar ---------------------------------------------------------
+// The open service in Planning Center's order, beside the Song editor and the Service editor (the same
+// service in both). Each row: Planning Center's length, the Live set's, and what the item still needs.
+// Song editor: a song opens in the editor; anything else opens in the Service editor. Service editor:
+// a row selects that item. The switcher at the top opens, adds and organizes services. Hidden: a strip
+// with one dot per song. One setting for both tabs; hidden by itself in a narrow window until shown.
+const SW={open:false,q:"",folder:null,more:null};
+const sideHidden=()=>recall("tb.app.sidehide",window.innerWidth<1200);
+function sideToggle(){store("tb.app.sidehide",!sideHidden());SW.open=false;render()}
+// the open service as the Services folder lists it
+const curSaved=()=>(SV.saved||[]).find(x=>x.plan_id===SV.plan);
+// the service the sidebar shows; the Service editor opens the same one
+function setService(st,plan){SW.open=false;if(SV.plan===plan&&SV.P){render();return}
+ SV.st=st||"";SV.plan=plan;SV.P=null;SV.sel=null;SV.autoTried=true;SV.reviewOpen=false;store("tb.app.st",SV.st);store("tb.app.plan",plan);loadPlan()}
+// the Library's start-up jobs for services: Planning Center's plans, adding new plans automatically, settings
+function svcBoot(){if(SV.saved==null&&!SV.savedBusy)setTimeout(loadSaved,0);
+ if(SV.types==null&&!SV.fetching&&!SV.err&&SET&&SET.pc&&SET.pc.signed_in){setTimeout(loadPlans,0);setTimeout(autoAdd,0)}
+ if(!SET&&!SV.setAsked){SV.setAsked=true;setTimeout(()=>loadSettings().then(render),0)}}
+// Planning Center is read again now and then, so the PCO column and "changed in Planning Center" aren't stale
+SV.liveAt={};
+async function sideLive(){const plan=SV.plan;SV.liveAt[plan]=Date.now();
+ try{const p=await api(planUrl(true));if(SV.plan===plan&&!SV.saving&&SV.P&&p.folder===SV.P.folder){p.state=SV.P.state;p.state_rev=SV.P.state_rev;SV.P=p;render()}}catch(e){}}
+function renderSide(){const a=document.getElementById("pcside");if(!a)return;
+ const on=view==="editor"||view==="services";a.hidden=!on;if(!on){a.innerHTML="";return}
+ svcBoot();
+ if(SV.plan&&!SV.P&&!SV.loading&&!SV.autoTried){SV.autoTried=true;setTimeout(loadPlan,0)}
+ if(SV.P&&!SV.P.local&&SV.st&&!SV.loading&&Date.now()-(SV.liveAt[SV.plan]||0)>600000){SV.liveAt[SV.plan]=Date.now();setTimeout(sideLive,0)}
+ const keep=a.querySelector(".pcsbody"),top=keep?keep.scrollTop:0;
+ a.innerHTML="";a.className=sideHidden()?"strip":"";
+ a.append(...(sideHidden()?sideStrip():sideFull()));
+ const b=a.querySelector(".pcsbody");if(b)b.scrollTop=top;
+ renderSwitcher()}
+function sideIcon(path,t,fn,extra){return h("button",Object.assign({class:"iconbtn pcsib",title:t,"aria-label":t,onclick:fn},extra||{}),svg(path,15))}
+const PANEL_L='<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>';
+// the rows' state, for the strip and the counts
+function sideState(r){const st=svStateRow(r);return st.icon==="✓"?"green":st.icon==="▲"||st.icon==="?"?"red":st.cls==="blue"||st.icon==="☁"?"blue":"amber"}
+function sideStrip(){const P=SV.P,x=curSaved(),d=P&&P.plan?P.plan.date||"":x?x.date||"":"";
+ const out=[sideIcon(PANEL_L,"Show the service order",sideToggle),
+  h("button",{class:"pcsdate",title:"Switch or organize services",onclick:e=>{e.stopPropagation();sideToggle();SW.open=true;render()}},
+   h("span",{text:d?new Date(d+"T12:00").toLocaleDateString([],{month:"short"}):"—"}),h("strong",{text:d?String(+d.slice(8,10)):""}))];
+ if(P)P.items.forEach((r,i)=>{if(!r.song)return;const n=P.items.slice(0,i+1).filter(y=>y.song).length,on=view==="editor"?r.folder&&r.folder===ed.folder:SV.sel==="r"+i;
+  out.push(h("button",{class:"pcsdot "+sideState(r)+(on?" on":""),title:r.title+" · "+svStateRow(r).text,onclick:()=>sidePick(r,i)},String(n)))});
+ return out}
+function sideFull(){const P=SV.P,x=curSaved(),t=(SV.types||[]).find(y=>y.id===SV.st);
+ const dates=(P&&P.plan&&P.plan.dates)||(x&&x.dates)||"",type=(P&&P.service_type)||(x&&x.service_type)||(t&&t.name)||"";
+ const own=x?ownerOf((SV.types||[]).find(y=>y.id===x.service_type_id)||(x.service_type_id?{id:x.service_type_id}:null),pcoLib()):null;
+ const head=h("div",{class:"pcshead"},
+  h("div",{class:"pcsrow1"},
+   h("button",{class:"pcsswitch"+(SW.open?" on":""),"aria-haspopup":"dialog","aria-expanded":SW.open?"true":"false",title:"Switch services, add one from Planning Center, or organize them",
+    onclick:e=>{e.stopPropagation();SW.open=!SW.open;SW.more=null;render()}},
+    h("span",{class:"pcst"},dates?h("span",{class:"pcsd",text:dates}):h("span",{class:"pcsd",text:"Open a service"}),h("span",{class:"dim",text:type})),
+    h("span",{class:"pcss",text:P?[own?(isMine(own)?"★ ":"")+own.name:"",savedLabel(P)].filter(Boolean).join(" · "):SV.loading?"Opening the service…":SV.plan?"":"Pick one, or add one from Planning Center"}),
+    h("span",{class:"pcscaret"},svg(ICON.down,16))),
+   P&&!P.local?sideIcon(ICON.refresh,SV.refreshing?"Reading Planning Center…":"Refresh from Planning Center (read only)",()=>refreshLive(),SV.refreshing?{disabled:true}:null):"",
+   sideIcon(PANEL_L,"Hide the service order",sideToggle)));
+ if(P){const R=svReady(P),n=R.songs.length,pct=n?Math.round(R.ok/n*100):0;
+  head.append(h("div",{class:"pcsready"},h("strong",{text:R.ok+" of "+n+" song"+(n===1?"":"s")+" ready"}),h("span",{class:"bar",style:"flex:1"},h("span",{style:"width:"+pct+"%;background:var(--green)"}))));
+  const rv=P.review,nchg=rv&&rv.live?(rv.changes||[]).length:0;
+  if(nchg)head.append(h("div",{class:"svrel"},h("div",{class:"pcschg"},h("span",{text:nchg+" change"+(nchg===1?"":"s")+" in Planning Center"}),
+   h("button",{class:"btn small warn svpopbtn","aria-expanded":SV.reviewOpen?"true":"false",onclick:e=>{e.stopPropagation();const o=!SV.reviewOpen;svClose();SV.reviewOpen=o;if(o){SV.rv={};rv.changes.forEach(c=>SV.rv[c.id]=true)}render()}},"Review")),
+   SV.reviewOpen?reviewPop():""))}
+ const body=h("div",{class:"pcsbody"});
+ if(!SV.plan)body.append(h("div",{class:"pcsempty"},h("p",{text:"No service open."}),h("button",{class:"btn primary",onclick:e=>{e.stopPropagation();SW.open=true;render()}},"Open a service")));
+ else if(!P)body.append(h("div",{class:"pcsempty dim",text:SV.err&&!SV.loading?"Couldn't open the service: "+SV.err:"Opening the service…"}));
+ else sideRows(P,body);
+ const foot=h("div",{class:"pcsfoot",text:view==="editor"?"Click a song to open it here. Anything else opens in the Service editor.":"Click an item to edit it. Double-click a song to open it in the Song editor."});
+ return [head,body,foot]}
+function sidePick(r,i){
+ if(view==="editor"&&r.song){if(r.folder&&song(r.folder)){if(r.folder!==ed.folder)openEditor(r.folder)}else{SV.sel="r"+i;go("services")}return}
+ SV.sel="r"+i;if(view!=="services")go("services");else{render();const el=document.querySelector(".overview .sel");if(el&&el.scrollIntoView)el.scrollIntoView({block:"nearest"})}}
+// a tag's fix: the Song editor tab or Settings page it names, else this item in the Service editor
+function sideFix(r,i,fix){const [k,v]=fix.split(":");
+ if(k==="song"&&r.folder&&song(r.folder))return openEditor(r.folder,v,v==="arrange"&&r.arrangement&&!isWhole(r.arrangement)?r.arrangement:undefined);
+ if(k==="settings")return go("settings",v);
+ SV.sel="r"+i;go("services")}
+// an item Planning Center doesn't tag as a song: link a Library song to it (as the Library's view did)
+function sideLink(r,i){if(r.countdown||!(r.type==="song"||r.type==="other"))return "";
+ const t=String(r.title||"").trim().toLowerCase(),seen=new Set(),hits=((L&&L.songs)||[]).filter(s=>s.title.trim().toLowerCase()===t&&!seen.has(s.folder)&&seen.add(s.folder));
+ if(hits.length===1)return h("button",{class:"svtl-miss",title:"Planning Center doesn't tag this item as a song. Link “"+hits[0].title+"”"+(hits[0].version?" ("+hits[0].version+")":"")+" from the Library to it for this service; it then plays and counts as a song.",
+  onclick:e=>{e.stopPropagation();svEdit(S=>{S.attached=Object.assign({},S.attached,{[r.id]:hits[0].folder});delete (S.item_pads||{})[r.id]},true)},text:"Link “"+hits[0].title+"”"});
+ if(r.type!=="song")return "";
+ return h("button",{class:"svtl-miss",title:"This item is a Song in this service but has no Library song yet. Opens it in the Service editor to pick one.",
+  onclick:e=>{e.stopPropagation();SV.sel="r"+i;go("services")},text:"Link a song…"})}
+function sideRows(P,body){const items=P.items,B=Object.assign({limit:1380,margin:30},SET&&SET.bumper),live=P.review&&P.review.live;
+ const head=t=>h("div",{class:"pcsh"},h("span",{class:"lbl",text:"PCO",title:live?"Planning Center's length right now":"Planning Center's length when this service was saved"}),
+  h("span",{class:"lbl",text:"Abl",title:"What each item adds to the service's time in the Live set, as the bumper time counts it"}),h("span",{class:"pcsht",text:t}));
+ if(items.length&&items[0].kind!=="header")body.append(head(""));
+ items.forEach((r,i)=>{
+  if(r.kind==="header"){body.append(head(r.title));return}
+  const checks=r.checks||[],judged=r.song||r.countdown;
+  const pcNow="pc_now" in r?r.pc_now:r.length,chg="pc_now" in r&&r.pc_now!==(r.length||0);
+  const ab=r.ableton,diff=r.song&&ab!=null&&pcNow?ab-pcNow:0,off=Math.abs(diff)>B.margin;
+  const on=view==="editor"?!!(r.song&&r.folder&&r.folder===ed.folder):SV.sel==="r"+i;
+  const sub=r.song?[r.key,r.bpm_override||r.bpm?fmtBpm(r.bpm_override||r.bpm)+" BPM":"",r.folder?(isWhole(r.arrangement)?WHOLE:r.arrangement):(r.pc&&r.pc.arrangement)||"",r.made?"Bridgework song":""].filter(Boolean).join(" · ")
+   :[ITEM_KIND[r.countdown?"countdown":r.type]||"",(r.countdown&&P.state&&P.state.production&&P.state.production.countdown_key)||""].filter(Boolean).join(" · ");
+  const st=r.song?svStateRow(r):null;
+  const tags=[];
+  if(r.song&&!r.folder)tags.push(h("button",{class:"svtl-miss red",title:r.versions?"Pick one of "+r.versions.length+" versions":"Not in the Library. Opens it in the Service editor to import it or make a Bridgework song.",onclick:e=>{e.stopPropagation();SV.sel="r"+i;go("services")},text:r.versions?"? pick a version":"▲ not in the Library"}));
+  else if(st&&st.icon==="↓")tags.push(h("span",{class:"svtl-miss blue",text:st.text}));
+  else if(st&&st.icon==="☁")tags.push(h("button",{class:"svtl-miss blue",title:KEEPTIP,onclick:e=>{e.stopPropagation();keepLocal([r.folder])},text:"☁ online only · Keep on this Mac"}));
+  if(judged&&!(r.song&&!r.folder))[...new Set(checks.map(c=>c.what))].forEach(w=>{const cs=checks.filter(c=>c.what===w),fix=cs[0].fix||"service";
+   tags.push(h("button",{class:"svtl-miss",title:cs.map(c=>c.note).join("\n")+"\n\nClick to fix it: "+fixWhere(fix),onclick:e=>{e.stopPropagation();sideFix(r,i,fix)},ondblclick:e=>e.stopPropagation(),
+    text:(w==="spanish"?"Español":w==="spanish check"?"Español check":w)+(cs.length>1?" ×"+cs.length:"")}))});
+  if(!judged){const l=sideLink(r,i);if(l)tags.push(l)}
+  const ok=judged&&!tags.length;
+  const modes=r.countdown?countdownModes(items,P.state&&P.state.production,fn=>svEdit(S=>openingEdit(S,fn),true)):"";
+  const canOpen=view==="services"||r.song;
+  body.append(h("div",{class:"pcsi"+(on?" on":"")+(r.song?" song":"")+(canOpen?"":" dimmed"),role:"button",tabindex:"0",
+    title:view==="editor"?(r.song?(r.folder?"Open it here":"Not in the Library yet: opens it in the Service editor"):"Opens it in the Service editor"):(r.song&&r.folder?"Double-click to open it in the Song editor":""),
+    onclick:()=>sidePick(r,i),ondblclick:r.song&&r.folder&&view==="services"?()=>openEditor(r.folder):null,onkeydown:e=>{if(e.key==="Enter"){e.preventDefault();sidePick(r,i)}}},
+   h("span",{class:"pcsl mono",title:chg?"Changed in Planning Center: "+(r.length?fmtLen(r.length):"no length")+" → "+(pcNow?fmtLen(pcNow):"no length")+". The service still uses the old one until you apply the change.":null},
+    h("span",{class:chg?"chg":null,text:pcNow?fmtLen(pcNow):"–"}),chg&&r.length?h("s",{text:fmtLen(r.length)}):""),
+   h("span",{class:"pcsl mono abl"+(r.song?"":" item")+(off?" off":""),title:r.song&&pcNow&&ab!=null?(diff===0?"Same as Planning Center":(diff>0?"+":"−")+fmtLen(Math.abs(diff))+" against Planning Center"):null,text:ab!=null?fmtLen(ab):""}),
+   h("span",{class:"pcsm"},
+    h("span",{class:"pcstl"},h("span",{class:"t",text:r.title}),ok?h("span",{class:"svtl-ok",title:r.song?"In the library, on this Mac, with lyrics, timing, a reference and a mix":"Every video track has its file"},svg('<path d="M5 12l5 5L20 7"/>',12)):""),
+    sub?h("span",{class:"pcssub",text:sub}):"",
+    tags.length?h("span",{class:"pcstags"},...tags):"",
+    modes?h("span",{class:"pcsmodes",onclick:e=>e.stopPropagation()},modes):"")))});
+ if(P.left_out&&P.left_out.length)body.append(h("div",{class:"dim",style:"font-size:12px;padding:8px 6px",text:"Left out of this service: "+P.left_out.map(x=>x.title).join(", ")}))}
+// "Planning Center changed": tick what to take (was beside Refresh in the Service editor)
+function reviewPop(){const ch=SV.P.review.changes,n=ch.length,take=ch.filter(c=>SV.rv[c.id]).length;
+ const pop=h("div",{class:"svpop pcsreview",onclick:e=>e.stopPropagation()},
+  h("div",{class:"pophead"},h("strong",{text:"Planning Center changed since you last took changes"}),h("span",{class:"dim",text:n+" change"+(n===1?"":"s")})));
+ ch.forEach(c=>pop.append(h("label",{class:"rvrow"},
+  h("input",{type:"checkbox",checked:!!SV.rv[c.id],onchange:e=>{SV.rv[c.id]=e.target.checked;render()}}),
+  h("span",{class:"rvtag "+c.kind,text:RV_TAG[c.kind]}),
+  h("span",{class:"grow"},h("div",{text:rvText(c)}),c.effect?h("div",{class:"dim",style:"font-size:12px",text:c.effect}):""))));
+ pop.append(h("div",{class:"popnote",text:"Unticked changes stay as they are in this service. Your gaps, pads, stops and overrides are kept either way."}),
+  h("div",{class:"optrow",style:"justify-content:flex-end"},
+   h("button",{class:"btn",onclick:()=>{svClose();render()}},"Not now"),
+   h("button",{class:"btn primary",disabled:!take,onclick:applyReview},"Apply "+take+" change"+(take===1?"":"s"))));
+ return pop}
+// ---- the service switcher: open, add and organize services -------------------------------
+function renderSwitcher(){const old=document.getElementById("swpop");if(old)old.remove();
+ if(!SW.open||!(view==="editor"||view==="services"))return;
+ offMaybe();
+ const groups=svcGroups(),today=todayISO(),q=SW.q.trim().toLowerCase();
+ const all=groups.flatMap(G=>Object.values(G.types).flatMap(T=>T.rows.map(x=>({x,G}))));
+ let G=groups.find(g=>g.key===SW.folder);
+ if(!G){const cur=all.find(o=>o.x.plan_id===SV.plan);G=cur?cur.G:groups[0];SW.folder=G?G.key:null}
+ const rows=q?all.filter(o=>[o.x.dates,o.x.title,o.x.service_type,o.G.label].join(" ").toLowerCase().includes(q)).map(o=>o.x)
+  :G?Object.values(G.types).flatMap(T=>T.rows):[];
+ const up=rows.filter(x=>(x.date||"")>=today),past=rows.filter(x=>(x.date||"")<today).reverse();
+ const close=()=>{SW.open=false;SW.more=null;render()};
+ const row=x=>{const [tag,col,btn]=offTag(x),open=x.plan_id===SV.plan,more=SW.more===x.folder;
+  return h("div",{class:"swrow"+(open?" on":"")},
+   h("button",{class:"swopen",title:open?"Open now":"Open this service",onclick:()=>setService(x.service_type_id,x.plan_id)},
+    h("span",{class:"swd",text:x.dates}),
+    h("span",{class:"swt"},h("span",{},h("span",{text:x.service_type||""}),x.title?h("span",{class:"dim",text:" · "+x.title}):""),
+     h("span",{class:"faint",text:[x.songs!=null?x.songs+" song"+(x.songs===1?"":"s"):"",x.saved_by?"saved by "+x.saved_by:""].filter(Boolean).join(" · ")})),
+    h("span",{class:"swtag",style:"color:"+col+";border-color:"+col+"66",text:(open?"Open · ":"")+tag})),
+   btn||"",
+   h("div",{class:"svrel"},h("button",{class:"iconbtn swmore","aria-label":"More for "+x.dates,"aria-expanded":more?"true":"false",title:"Show in Finder, Reset, Delete",
+     onclick:e=>{e.stopPropagation();SW.more=more?null:x.folder;render()}},"⋯"),
+    more?h("div",{class:"svpop right",style:"width:300px"},
+     h("button",{class:"popitem",onclick:()=>{SW.more=null;render();reveal({service:x.folder})}},h("strong",{text:"Show in Finder"}),h("span",{class:"dim",text:"The service's folder: the Live set, playlist and edits"})),
+     h("button",{class:"popitem",title:"Drop every edit (gaps, pads, keys, arrangements, production choices) and go back to what Planning Center says. The earlier edits are kept in History.",
+      onclick:async()=>{SW.more=null;render();if(!confirm("Reset “"+x.dates+"” to its defaults?\n\nEvery edit you made (arrangements, keys, gaps, pads, stops, countdown and video choices) is dropped and the service goes back to Planning Center's plan. The edits are kept in this service's History folder."))return;
+       try{await api("/api/service/reset",{folder:x.folder});toast("Reset “"+x.dates+"” to its defaults.");await loadSaved();if(x.plan_id===SV.plan)loadPlan();render()}catch(e){toast(e.message,true)}}},h("strong",{text:"Reset to defaults…"}),h("span",{class:"dim",text:"Drop every edit; the old ones stay in History"})),
+     h("button",{class:"popitem danger",title:"Moves the service folder to Services/_Deleted; nothing is erased.",
+      onclick:async()=>{SW.more=null;render();if(!confirm("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more."))return;
+       try{await api("/api/service/delete",{folder:x.folder});toast("Deleted “"+x.dates+"”. Its folder is in Services/_Deleted.");if(x.plan_id===SV.plan){SV.plan="";SV.P=null;store("tb.app.plan","")}await loadSaved();render()}catch(e){toast(e.message,true)}}},
+      h("strong",{text:"Delete service…"}),h("span",{class:"dim",text:"Moves its folder to Services/_Deleted"}))):""))};
+ const search=h("input",{class:"search",id:"swq",placeholder:"Find a service…","aria-label":"Find a service",value:SW.q,
+  oninput:e=>{SW.q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById("swq");if(n){n.focus();n.setSelectionRange(p,p)}},
+  onkeydown:e=>{if(e.key==="Escape")close()}});
+ const nf=SV.newForm=SV.newForm||{name:"",date:todayISO(),type:""};
+ const scratch=SV.newOpen?h("form",{class:"swnew",onsubmit:e=>{e.preventDefault();newService()}},
+   h("input",{class:"in",placeholder:"Name (e.g. Easter)","aria-label":"Service name",value:nf.name,oninput:e=>nf.name=e.target.value}),
+   h("input",{class:"in",type:"date","aria-label":"Date",value:nf.date,oninput:e=>nf.date=e.target.value}),
+   h("input",{class:"in",placeholder:"Folder (Custom)","aria-label":"Service folder",value:nf.type,oninput:e=>nf.type=e.target.value}),
+   h("button",{class:"btn primary",type:"submit"},"Create"),h("button",{class:"btn",type:"button",onclick:()=>{SV.newOpen=false;render()}},"Cancel")):"";
+ const list=h("div",{class:"swlist"},
+  q?"":h("div",{class:"label swlab",text:"Upcoming"+(G&&G.label?" in "+G.label:"")}),
+  ...(up.length?up.map(row):[h("div",{class:"dim swnone",text:SV.saved==null?"Looking in the Services folder…":q?"No services match.":"No upcoming services here. Add one from Planning Center."})]),
+  past.length?h("div",{class:"label swlab",text:"Past"}):"",...past.map(row),
+  h("button",{class:"linkbtn swprev",onclick:e=>{SW.open=false;loadPrevious(e)}},"Load a previous service from Planning Center…"));
+ const folders=h("div",{class:"swfolders"},h("div",{class:"label swlab",text:"Folders"}),
+  ...groups.map(g=>{const n=Object.values(g.types).reduce((t,T)=>t+T.rows.filter(x=>(x.date||"")>=today).length,0);
+   return h("button",{class:"navb"+(g===G&&!q?" on":""),onclick:()=>{SW.folder=g.key;SW.q="";render()}},
+    g.mine?h("span",{class:"mystar",text:"★"}):svg(ICON.folder,15),h("span",{text:g.label||"Services"}),h("span",{class:"n",text:String(n)}))}));
+ const pop=h("section",{class:"swpop",id:"swpop",role:"dialog","aria-label":"Services",onclick:e=>e.stopPropagation()},
+  h("div",{class:"swtop"},search,
+   h("button",{class:"btn primary",id:"addsvcbtn",title:"Add a plan from the Library's folders in Planning Center",onclick:e=>{SW.open=false;addService(e);SV.addAnchor=null}},svg(ICON.plus,15),"Add from Planning Center"),
+   h("button",{class:"btn",onclick:()=>{SV.newOpen=!SV.newOpen;render()}},"+ From scratch")),
+  scratch,
+  h("div",{class:"swcols"},folders,list),
+  h("div",{class:"swfoot"},"Folders set to add new plans automatically fill in by themselves. ",h("button",{class:"linkbtn",onclick:()=>{SW.open=false;go("settings","library")}},"Settings › Library")));
+ document.body.append(pop);
+ const a=document.querySelector(".pcsswitch,.pcsdate");if(a){const r=a.getBoundingClientRect();pop.style.top=(r.bottom+6)+"px";pop.style.left=Math.max(8,r.left)+"px"}}
+document.addEventListener("click",e=>{if(!document.body.contains(e.target))return;if(SW.open&&!e.target.closest("#swpop,.pcsswitch,.pcsdate,.scrim")){SW.open=false;SW.more=null;render()}
+ if(SV.reviewOpen&&!e.target.closest(".pcsreview,.pcschg,.svrel")){SV.reviewOpen=false;render()}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&SW.open){SW.open=false;SW.more=null;render()}});
+// ↑ ↓ in the Song editor step through the service's songs (as ‹ › did in the song picker)
+document.addEventListener("keydown",e=>{if(view!=="editor"||!SV.P||e.metaKey||e.ctrlKey||e.altKey||(e.key!=="ArrowUp"&&e.key!=="ArrowDown"))return;
+ if(e.target&&e.target.closest&&e.target.closest("input,select,textarea,[contenteditable]")||document.querySelector(".scrim,.dialog,#swpop")||pickOpen)return;
+ const ss=SV.P.items.filter(r=>r.song&&r.folder&&song(r.folder));if(!ss.length)return;
+ const k=ss.findIndex(r=>r.folder===ed.folder),n=k<0?0:Math.max(0,Math.min(ss.length-1,k+(e.key==="ArrowDown"?1:-1)));
+ e.preventDefault();if(ss[n].folder!==ed.folder)openEditor(ss[n].folder)});
+
 // ---- services ---------------------------------------------------------------------
 async function loadPlans(){if(SV.fetching)return;SV.fetching=true;SV.err="";SV.signedOut=false;SV.types=null;
  try{SV.types=(await api("/api/pc/plans")).types;
@@ -1891,7 +2012,7 @@ async function loadPlans(){if(SV.fetching)return;SV.fetching=true;SV.err="";SV.s
  catch(e){SV.fetching=false;SV.err=e.message;SV.signedOut=!!(e.data&&e.data.signed_out);SV.types=[];render()}}
 async function loadSaved(){if(SV.savedBusy)return;SV.savedBusy=true;
  try{SV.saved=(await api("/api/services")).services}catch(e){SV.saved=SV.saved||[]}SV.savedBusy=false;
- if(view==="library"||view==="services")render()}
+ if(view==="library"||view==="services"||view==="editor")render()}
 // a saved service opens from the Drive; Planning Center is only asked for a plan that hasn't been saved yet
 async function loadPlan(){if(!SV.plan||(!SV.st&&!/^local-/.test(SV.plan)))return;store("tb.app.st",SV.st);store("tb.app.plan",SV.plan);SV.loading=true;SV.P=null;SV.sel=null;SV.closed=ALLFOLDED();render();
  try{SV.P=await api(planUrl());SV.err=""}catch(e){SV.err=e.message}SV.loading=false;
@@ -1998,15 +2119,14 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&view==="services"&&
 function servicesView(){
  if(SV.saved==null&&!SV.savedBusy)setTimeout(loadSaved,0);
  if(SV.plan&&!SV.P&&!SV.loading&&!SV.autoTried){SV.autoTried=true;setTimeout(loadPlan,0)}
- if(!SV.plan&&!SV.P&&!SV.pickerTried&&SV.saved!=null){SV.pickerTried=true;SV.pickerOpen=true}
+ if(!SV.plan&&!SV.P&&!SV.pickerTried&&SV.saved!=null){SV.pickerTried=true;SW.open=true}
  const wrap=h("div",{class:"svwrap"});
  wrap.append(planBar());
- if(SV.pickerOpen)wrap.append(planPicker());
  const msgs=h("div",{class:"svmsgs"});
  if(SV.err)msgs.append(h("div",{class:"errbox",text:SV.err}));
  if(msgs.childNodes.length)wrap.append(msgs);
  const P=SV.P;
- if(SV.loading||!P){wrap.append(h("p",{class:"empty",text:SV.loading?"Opening the service…":SV.plan?"":"Open a saved service, or choose a plan from Planning Center."}));return wrap}
+ if(SV.loading||!P){wrap.append(SV.loading||SV.plan?h("p",{class:"empty",text:SV.loading?"Opening the service…":""}):h("div",{class:"empty"},h("p",{text:"No service open."}),h("button",{class:"btn primary",onclick:e=>{e.stopPropagation();if(sideHidden())store("tb.app.sidehide",false);SW.open=true;render()}},"Open a service")));return wrap}
  if(!SV.sel){const i=P.items.findIndex(r=>r.song);SV.sel=i>=0?"r"+i:"r0"}
  if(P.newer)wrap.append(h("div",{class:"warnbox",role:"status",text:"This service was saved by a newer version of Bridgework, so this Mac can show it but won't save changes or build it. Update this Mac (Settings > Updates)."}));
  wrap.append(h("div",{class:"svbody"},h("main",{class:"svmain"},svOverview(P),lyricsBanner(),inspector(P))));
@@ -2022,36 +2142,15 @@ function rvText(c){const k=v=>v||"no key";
  if(c.kind==="bpm")return c.title+": "+(c.from||"?")+" → "+(c.to||"?")+" bpm";
  if(c.kind==="length")return c.title+": "+fmtLen(c.from)+" → "+fmtLen(c.to);
  return "The order of the items changed"}
-function refreshBtn(){const P=SV.P,rv=P&&P.review,ch=rv?rv.changes:[],n=ch.length;
- const checked=rv&&rv.checked?new Date(rv.checked).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";
- const w=h("div",{class:"svrel"});
- w.append(h("button",{class:"btn svpopbtn","aria-expanded":SV.reviewOpen?"true":"false",disabled:SV.loading||SV.refreshing||!SV.plan,
-  title:(checked?"Last read from Planning Center at "+checked+". ":"")+"Reads the plan again (read only) and lists what changed.",
-  onclick:()=>{if(SV.reviewOpen){svClose();render();return}if(SV.P&&SV.P.review&&SV.P.review.live&&n){svClose();SV.reviewOpen=true;render();return}refreshLive()}},
-  svg(ICON.refresh,15),SV.refreshing?"Reading Planning Center…":"Refresh from Planning Center",n?h("span",{class:"rvbadge",text:String(n)}):""));
- if(SV.reviewOpen&&n){const take=ch.filter(c=>SV.rv[c.id]).length;
-  const pop=h("div",{class:"svpop",style:"width:560px;max-height:70vh;overflow:auto"},
-   h("div",{class:"pophead"},h("strong",{text:"Planning Center changed since you last took changes"}),h("span",{class:"dim",text:n+" change"+(n===1?"":"s")})));
-  ch.forEach(c=>pop.append(h("label",{class:"rvrow"},
-   h("input",{type:"checkbox",checked:!!SV.rv[c.id],onchange:e=>{SV.rv[c.id]=e.target.checked;render()}}),
-   h("span",{class:"rvtag "+c.kind,text:RV_TAG[c.kind]}),
-   h("span",{class:"grow"},h("div",{text:rvText(c)}),c.effect?h("div",{class:"dim",style:"font-size:12px",text:c.effect}):""))));
-  pop.append(h("div",{class:"popnote",text:"Unticked changes stay as they are in this service. Your gaps, pads, stops and overrides are kept either way."}),
-   h("div",{class:"optrow",style:"justify-content:flex-end"},
-    h("button",{class:"btn",onclick:()=>{svClose();render()}},"Not now"),
-    h("button",{class:"btn primary",disabled:!take,onclick:applyReview},"Apply "+take+" change"+(take===1?"":"s"))));
-  w.append(pop)}
- return w}
 async function applyReview(){const P=SV.P;const accept=P.review.changes.filter(c=>SV.rv[c.id]).map(c=>c.id);
  try{const r=await api("/api/service/refresh",{st:SV.st,plan:SV.plan,folder:P.folder,rev:P.state_rev,accept});svClose();SV.reviewOpen=false;const p2=await api(planUrl());SV.P=p2;loadSaved();toast("Applied "+r.applied+" change"+(r.applied===1?"":"s")+" from Planning Center.")}
  catch(e){SV.err=e.message;toast(e.message,true);render()}}
 function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.plans.find(x=>x.id===SV.plan)||(P?P.plan:null),tn=t?t.name:(P?P.service_type:"");
  const bar=h("div",{class:"planbar"});
- bar.append(h("div",{class:"svtitle"},h("button",{class:"planbtn svpopbtn","aria-expanded":SV.pickerOpen?"true":"false",title:"Open another service",onclick:()=>{const o=!SV.pickerOpen;svClose();SV.pickerOpen=o;if(o){SV.folder=t?t.folder:"";loadSaved()}render()}},
-  p?h("h1",{text:p.dates}):"",h("span",{class:"dim",text:tn||"Open a service"}),h("span",{class:"faint",text:"▾"})),
+ if(sideHidden())bar.append(h("div",{class:"svtitle"},h("div",{class:"planbtn plain"},
+  p?h("h1",{text:p.dates}):"",h("span",{class:"dim",text:tn||""})),
   P?h("div",{class:"svsub",title:P.folder?"Services / "+P.folder+" / service.json":""},[t&&t.folder,tn].filter(Boolean).join(" › ")+" · ",h("span",{class:SV.saving?"amber":"",text:savedLabel(P)})):""));
  bar.append(h("div",{class:"grow"}));
- if(!(P&&P.local))bar.append(refreshBtn());
 
  const ex=h("div",{class:"svrel"},h("button",{class:"btn svpopbtn","aria-expanded":SV.exportOpen?"true":"false",onclick:()=>{const o=!SV.exportOpen;svClose();SV.exportOpen=o;render()}},"Export ▾"));
  if(SV.exportOpen)ex.append(h("div",{class:"svpop right",style:"width:340px"},
@@ -2062,10 +2161,10 @@ function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.pl
   h("div",{class:"popnote",text:"The ProPresenter playlist is written with every build."})));
  bar.append(ex);
  if(P){const R=svReady(P),ready=!P.missing,issues=R.missing.length+R.down.length+R.online.length;
-  const out=(svState().production.output)||(SET&&SET.output)||"sends";
-  bar.append(h("div",{class:"seg",role:"group","aria-label":"Output",title:"Where everything that feeds the aux returns goes (song groups, Click, Guide, Reference). Saved with this service; the default is in Settings > Service defaults."},
-   ...[["sends","Sends only","Out through the aux returns only (the normal setup)"],["main","Main","Also to the Main, to hear it on this computer's speakers"]].map(([v,l,t])=>
-    h("button",{class:out===v?"on":"","aria-pressed":out===v?"true":"false",title:t,onclick:()=>{if(out!==v)svEdit(s=>{s.production.output=v})}},l))));
+  // Output (Sends only / Main) is set in Settings > Service defaults; a service saved with its own choice says so here
+  const ovr=svState().production.output,dflt=(SET&&SET.output)||"sends";
+  if(ovr&&ovr!==dflt)bar.append(h("button",{class:"btn small warn",title:"This service was saved with its own output ("+(ovr==="main"?"also to the Main":"sends only")+"). Click to use the default from Settings > Service defaults.",
+   onclick:()=>svEdit(s=>{delete s.production.output})},ovr==="main"?"Output: Main · use default":"Output: Sends only · use default"));
   // the Build bar: how many songs are ready, and what's left, line by line, with its fix where there's one here
   const lines=[];const line=(cls,text,act)=>lines.push(h("div",{class:"bline "+cls},h("span",{text}),act||""));
   R.down.forEach(r=>line("blue","↓ "+r.title+": "+dlInfo(song(r.folder).downloading).text));
@@ -2085,26 +2184,9 @@ function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.pl
   bar.append(g)}
  return bar}
 
-function planPicker(){
- const saved=SV.saved||[];
- const tag=x=>x.built?"Built "+new Date(x.built).toLocaleDateString([],{month:"short",day:"numeric"}):"Saved, not built";
- const cards=saved.length?h("div",{class:"svcards"},...saved.map(x=>h("button",{class:"svcard"+(x.plan_id===SV.plan?" on":""),onclick:()=>{SV.st=x.service_type_id||SV.st;SV.plan=x.plan_id;SV.folder="";svClose();loadPlan()}},
-   h("strong",{text:x.dates}),h("span",{class:"dim",text:x.service_type}),
-   h("span",{class:"dim",style:"font-size:12px",text:tag(x)+(x.saved_by?" · "+x.saved_by:"")})))):h("div",{class:"dim",style:"padding:6px 8px",text:SV.saved==null?"Looking in the Services folder…":"Nothing saved yet. Choose a plan from Planning Center below."});
- const head=h("div",{class:"label",style:"padding:6px 8px 0",text:"Saved services"});
- const pcPart=SV.types==null?h("div",{style:"padding:8px"},SV.fetching?h("span",{class:"dim",text:sea("Looking for plans in Planning Center…","plans")}):h("button",{class:"btn",onclick:()=>loadPlans()},"Choose a plan from Planning Center")):planColumns();
- const nf=SV.newForm=SV.newForm||{name:"",date:new Date().toISOString().slice(0,10),type:""};
- const mk=SV.newOpen?h("form",{class:"stack",style:"padding:8px;gap:6px",onsubmit:e=>{e.preventDefault();newService()}},
-   h("div",{class:"label",text:"New service from scratch"}),
-   h("input",{class:"in",placeholder:"Name (e.g. Easter)","aria-label":"Service name",value:nf.name,oninput:e=>nf.name=e.target.value}),
-   h("div",{class:"optrow"},h("input",{class:"in",type:"date","aria-label":"Date",value:nf.date,oninput:e=>nf.date=e.target.value}),
-    h("input",{class:"in",placeholder:"Folder (Custom)","aria-label":"Service folder",value:nf.type,oninput:e=>nf.type=e.target.value})),
-   h("div",{class:"optrow"},h("button",{class:"btn primary",type:"submit"},"Create"),h("button",{class:"btn",type:"button",onclick:()=>{SV.newOpen=false;render()}},"Cancel"))):
-  h("div",{style:"padding:6px 8px"},h("button",{class:"btn small",onclick:()=>{SV.newOpen=true;render()}},"+ New service from scratch"));
- return h("section",{class:"svpop picker2 stack","aria-label":"Open a service"},head,cards,mk,pcPart)}
 async function newService(){const f=SV.newForm||{};
  try{const r=await api("/api/service/new",{name:f.name,date:f.date,type:f.type});SV.newOpen=false;SV.newForm=null;
-  SV.st="";SV.plan=r.plan_id;SV.folder="";svClose();loadSaved();loadPlan()}catch(e){toast(e.message,true)}}
+  SV.st="";SV.plan=r.plan_id;SV.folder="";svClose();SW.open=false;loadSaved();loadPlan()}catch(e){toast(e.message,true)}}
 function planColumns(){const types=SV.types||[];
  if(SV.signedOut)return h("div",{class:"popnote",style:"padding:8px"},"Planning Center isn't signed in on this Mac. ",h("button",{class:"btn small",onclick:()=>{svClose();go("settings","profile")}},"Sign in"));
  if(SV.err&&!types.length)return h("div",{class:"errbox",style:"margin:8px",text:SV.err});
@@ -2279,7 +2361,6 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
   h("span",{},h("i",{class:"omark pause"}),"Pauses: waits for you to press play"),h("span",{},h("i",{class:"omark same pad"}),"With a pad")));
  // what isn't on the clock: headers, items before the countdown or before the service; production tracks; left out
  const foot=h("div",{class:"ofoot"});
- if(offClock.length){foot.append(h("span",{class:"label",text:"Off the timeline",title:"Headers, and items before the countdown or the service start: in the plan, but not placed on the timeline above"}));offClock.forEach(({r,i})=>{foot.append(chip(SV.sel==="r"+i,(r.kind==="header"?"▸ ":"")+r.title,pick("r"+i),{again:true}));order.push("r"+i)})}
  const PR=SET&&SET.production;
  if(P.items.some(r=>r.song)){const sp=P.items.filter(r=>r.song).map(spanishOf),todo=sp.filter(x=>x.cls!=="green").length;
   foot.append(h("span",{class:"label",text:"Lyrics"}),chip(SV.sel==="lyr",svLyrics()+(todo?" · Español: "+todo+" to do":" · Español"),pick("lyr"),{again:true,title:"Lines on screen and the Español track"}));order.push("lyr")}
