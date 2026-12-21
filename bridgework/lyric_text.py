@@ -450,6 +450,47 @@ def two_line_offsets(block: Block, one: List[float]) -> List[float]:
     return out
 
 
+def layout_of(block: Block, version: str) -> str:
+    """The layout a section shows in `version`: its own, or its 1 Line chunks where it has none (an alternate, or a
+    section added after the layout was made)."""
+    return version if version in VERSIONS or block.slides.get(version) else "1 Line"
+
+
+def layout_names(text: "LyricText") -> List[str]:
+    """Every slide layout the lyrics have: the built-in 1 Line (the default: the smallest chunks, the ones
+    that are tapped) and 2 Line, then the ones made in the editor, in the order they were made."""
+    names = list(VERSIONS)
+    for b in text.blocks:
+        for k in b.slides:
+            if k not in names:
+                names.append(k)
+    return names
+
+
+def layout_offsets(block: Block, one: List[float], version: str) -> List[Optional[float]]:
+    """When each slide of a layout changes. 2 Line keeps its own rules (above). Any other layout puts
+    its lines together however it likes, and a slide shows when the chunk its first line comes from was
+    tapped, so a layout is never tapped again. A slide that doesn't start at a chunk (its words were
+    changed, or it begins mid-chunk) has no time: None, so it isn't exported until it is timed."""
+    if version == "2 Line":
+        return two_line_offsets(block, one)
+
+    def first(t: str) -> str:
+        return normalize(next((l for l in t.splitlines() if l.strip()), ""))
+    chunks = [first(t) for t in block.slides.get("1 Line", [])]
+    out: List[Optional[float]] = []
+    k = 0
+    for t in block.slides.get(version, []):
+        f = first(t)
+        j = next((i for i in range(k, len(chunks)) if chunks[i] and chunks[i] == f), None) if f else None
+        if j is None or j >= len(one):
+            out.append(None)
+            continue
+        out.append(one[j])
+        k = j + 1
+    return out
+
+
 @dataclass
 class Step:
     """One slide change in an arrangement: a lyric slide or a blank."""
@@ -511,8 +552,9 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
                 one = taps.get(str(idx)) or (by_block.get(b.name) or {}).get("offsets")
             if not one or len(one) != len(b.slides["1 Line"]):
                 return None
-            offs = one if version == "1 Line" else two_line_offsets(b, one)
-            if version == "2 Line":            # 2-line slides moved by hand in the editor
+            ver = layout_of(b, version)
+            offs = one if ver == "1 Line" else layout_offsets(b, one, ver)
+            if ver == "2 Line":            # 2-line slides moved by hand in the editor
                 for i, x in ((by_block.get(b.name) or {}).get("two") or {}).items():
                     if 0 <= int(i) < len(offs):
                         offs[int(i)] = float(x)
@@ -539,7 +581,7 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
             limit = length + ((nxt.src_end - nxt.src_start) if spill else 0.0) + (min(more, room) if more > 0 else more)
             # a section played shorter than it was tapped (a half-length refrain) cuts its slides off
             # at the end; its last slide may then only flash up before the next section (checked below)
-            slides = [(off, t) for off, t in zip(offs, b.slides.get(version) or []) if t.strip()]
+            slides = [(off, t) for off, t in zip(offs, b.slides.get(ver) or []) if t.strip()]
             cut = any(off is not None and off >= limit - 1e-6 for off, _ in slides)
             for k, (off, t) in enumerate(slides):   # empty slides aren't exported (k counts the rest)
                 if off is not None and off < limit - 1e-6:
@@ -590,7 +632,7 @@ def arrangement_sections(step_list: List[Step], text: Optional["LyricText"] = No
             runs[-1].append(s)
     if text is None:
         return seq
-    count = {b.name: len([t for t in (b.slides.get(version) or []) if t.strip()]) for b in all_blocks(text)}
+    count = {b.name: len([t for t in (b.slides.get(layout_of(b, version)) or []) if t.strip()]) for b in all_blocks(text)}
     out = []
     for item, run in zip(seq, runs):
         ks = [st.slide for st in run]
@@ -603,7 +645,7 @@ def arrangement_sections(step_list: List[Step], text: Optional["LyricText"] = No
 def as_cues(step_list: List[Step], version: str):
     """The steps as song_lyrics cues (for the +LYRICS clips)."""
     from .song_lyrics import Cue, PlacedCue, Version
-    v = Version(version, "", version == "2 Line", "tapped")
+    v = Version(version, "", version != "1 Line", "tapped")
     return v, [PlacedCue(s.time, Cue(-1, 0.0, s.block or "Blank", "", s.slide, s.text)) for s in step_list]
 
 
