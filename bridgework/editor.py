@@ -1988,7 +1988,7 @@ function tile(b,i){const sl=b.slides[ver];
   $("span",{class:"n",text:i+1}),tileText(b,i));return t}
 // a slide made of several chunks shows a thin line between them
 function tileText(b,i){const sl=b.slides[ver],txt=$("div",{class:"txt",style:"white-space:pre-line",text:ruleText(sl[i])});
- if(!isCustom(ver)||wordEdit.has(wordKey(ver,b)))return txt;const runs=chunkRuns(b,ver),n=runs?slideIdx(b,ver).indexOf(i):-1;
+ if(!isCustom(ver))return txt;const runs=chunkRuns(b,ver),n=runs?slideIdx(b,ver).indexOf(i):-1;
  if(!runs||n<0||runs[n].length<2)return txt;const ch=chunkList(b);txt.textContent="";txt.classList.add("multi");
  runs[n].forEach((j,k)=>txt.append($("div",{class:"tchunk"+(k?" cdiv":""),text:ruleText(ch[j])})));return txt}
 // the export rules (Text rules menu), shown on the slide tiles; the text boxes keep what was typed
@@ -2018,11 +2018,9 @@ function editorRow(b,i){const sl=b.slides[ver];
  const send=$("select",{class:"send",title:"Send this slide, and the ones after it, to another lyric section",onchange:e=>{const v=e.target.value;e.target.value="";
    if(v==="__new")splitAt(b,i);else if(v)sendTo(b,i,block(v))}},
   $("option",{value:"",text:"Send to…"}),...S.text.blocks.filter(x=>x!==b).map(x=>$("option",{value:x.name,text:x.name})),$("option",{value:"__new",text:"New section…"}));
- return $("div",{class:"r","data-b":b.name,"data-i":i},badge,ta,send,cut)}
+ return $("div",{class:"r","data-b":b.name,"data-i":i},badge,ta,...(isCustom(ver)?[]:[send,cut]))}      // cutting a lyric section is for the Default chunks
 // ---- chunk slides: in a made layout a slide is a run of Default chunks, kept in the song's order ----
 const chunkList=b=>(b.slides[DEF]||[]).filter(t=>t.trim());
-const wordEdit=new Set();                       // "layout|section" sections whose slides are being reworded by hand
-const wordKey=(v,b)=>v+"|"+b.name;
 // the slides of layout v as runs of chunk numbers, or null when a slide isn't made of whole chunks in order (reworded, or out of order)
 function chunkRuns(b,v){const ch=chunkList(b),sl=(b.slides[v]||[]).map((t,i)=>({t,i})).filter(x=>x.t.trim()),runs=[];let k=0;
  for(const x of sl){const want=norm(x.t);const acc=[];let found=false;
@@ -2077,16 +2075,12 @@ function chunkTiles(b,v,runs){const ch=chunkList(b),idx=slideIdx(b,v),box=$("div
  box.ondrop=e=>{e.preventDefault();const d=dragChunk;endChunkDrag();if(!d||d.b!==b||d.v!==v)return;setTimeout(()=>setChunkApart(b,v,d.j),0)};
  return box}
 // beside it, one row a slide: when it shows, and its words as one slide
-function chunkRows(b,v,runs){const idx=slideIdx(b,v),ch=chunkList(b),rows=$("div",{class:"rows"});
- runs.forEach((run,s)=>{const badge=$("button",{class:"t",title:"When this slide shows (follows the chunks). Click, then ← / → to give just this slide a time of its own.",onclick:ev=>select(b,idx[s],ev)},"—");
-  rows.append($("div",{class:"r chunkrow","data-b":b.name,"data-i":idx[s],"data-s":s},badge,
-   $("div",{class:"cwords",text:run.map(j=>ruleText(ch[j])).join("\n")}),
-   $("button",{class:"cjoin",title:"Split this slide in the middle of its words: opens it as text, put the cursor where it should split and press ⌥ Return. The new slide needs timing of its own.",
-    onclick:()=>{wordEdit.add(wordKey(v,b));draw();focusTile(b.name,idx[s],0)}},"✂ split text")))});
- rows.append($("div",{class:"chunkhint",text:"In the slide viewer, every box is a chunk of the Default and a frame is one slide. Drag a chunk onto another to join that slide (it leaves the one it was on). Drop a chunk on empty space to pull it out: the slide splits there."}));
+function chunkRows(b,v,runs){const idx=slideIdx(b,v),rows=$("div",{class:"rows"});
+ runs.forEach((run,s)=>rows.append(editorRow(b,idx[s])));       // the words are always text you can edit: ⌥ Return splits a slide wherever the cursor is
+ rows.append($("div",{class:"chunkhint",text:"In the slide viewer, every box is a chunk of the Default and a frame is one slide. Drag a chunk onto another to join that slide (it leaves the one it was on). Drop a chunk on empty space to pull it out: the slide splits there. The words on the right are always editable: put the cursor where a slide should split and press ⌥ Return."}));
  return rows}
 function groupBox(b,used){b.slides[ver]=b.slides[ver]||(isCustom(ver)?[...(b.slides[DEF]||[])]:[]);const sl=b.slides[ver];
- const cruns=isCustom(ver)&&!wordEdit.has(wordKey(ver,b))?chunkRuns(b,ver):null;
+ const cruns=isCustom(ver)?chunkRuns(b,ver):null;
  const tiles=cruns?chunkTiles(b,ver,cruns):$("div",{class:"tiles","data-tb":b.name,"data-v":""});
  if(!cruns){sl.forEach((_,i)=>tiles.append(tile(b,i)));if(!sl.length)tiles.append($("div",{class:"none",text:"No slides"}))}
 
@@ -3132,11 +3126,10 @@ function esDraw(m,order){m.append(...esStatusBar(order));if(esWarn)m.append(esWa
 function addLayout(){if(rec)return;histPush();let n=1;while(customNames().includes("Layout "+n)||BASE_LAYOUTS.includes("Layout "+n))n++;
  const name="Layout "+n;S.text.blocks.forEach(b=>b.slides[name]=[...(b.slides[DEF]||[])]);ver=name;esView=false;sel=null;mark();draw()}
 // a made layout, one section: it follows the chunks' timing, or keeps cues of its own (needed when its slides don't start at chunks)
-function layoutTiming(b){const v=ver,own=ownHas(b,v),al=layoutAligned(b,v),out=[],words=wordEdit.has(wordKey(v,b)),runs=chunkRuns(b,v);
- const wordBtn=words||!runs?$("button",{class:"sbtn",title:"Put this section's slides back to whole chunks of the Default"+(runs?"":" (slides you reworded start over from the chunks)"),onclick:()=>{
-   if(!runs&&!confirm("Put “"+b.name+"” in “"+v+"” back to the Default chunks, one chunk to a slide? Your rewording in this layout is replaced."))return;
-   histPush();wordEdit.delete(wordKey(v,b));if(!runs){(b.slides[v]||[]).forEach((_,i)=>delete taps[ownKey(v,b,i)]);b.slides[v]=[...chunkList(b)];storeTaps()}mark();draw()}},"Back to chunks"):
-  $("button",{class:"sbtn",title:"Type different words on this layout's slides. A slide that doesn't start at a chunk needs timing of its own.",onclick:()=>{wordEdit.add(wordKey(v,b));draw()}},"Edit words");
+function layoutTiming(b){const v=ver,own=ownHas(b,v),al=layoutAligned(b,v),out=[],runs=chunkRuns(b,v);
+ const wordBtn=!runs?$("button",{class:"sbtn",title:"Put this section's slides back to whole chunks of the Default (slides you reworded start over from the chunks)",onclick:()=>{
+   if(!confirm("Put “"+b.name+"” in “"+v+"” back to the Default chunks, one chunk to a slide? Your rewording in this layout is replaced."))return;
+   histPush();(b.slides[v]||[]).forEach((_,i)=>delete taps[ownKey(v,b,i)]);b.slides[v]=[...chunkList(b)];storeTaps();mark();draw()}},"Back to chunks"):"";
  const clear=()=>{histPush();ownKeysOf(b).filter(k=>{try{return JSON.parse(k.slice(1))[0]===v}catch(e){return false}}).forEach(k=>delete taps[k]);storeTaps();mark();draw()};
  if(own){out.push($("span",{class:"lyown",title:"This section keeps its own cues in this layout. They don't follow the chunks."},"Own timing"),
    $("button",{class:"sbtn recbtn",title:"Tap this layout's slides for this section again",onclick:()=>{stopRecording();recordOwn(b)}},"● Record"),
@@ -3145,10 +3138,10 @@ function layoutTiming(b){const v=ver,own=ownHas(b,v),al=layoutAligned(b,v),out=[
    $("button",{class:"sbtn",title:"Start from the chunks' times, then tap or move them for this layout only",onclick:()=>{histPush();const t=layoutTimes(b,v);ownEntries(v,b).forEach(e=>{if(t[e.i]!=null)taps[e.key]=t[e.i]});storeTaps();mark();draw()}},"Time separately"))}
  else out.push($("span",{class:"lywarn",title:"Some slides don't start where a chunk starts, so they can't follow the chunks' timing. Tap them here."},"Needs its own timing"),
    $("button",{class:"sbtn recbtn",onclick:()=>{stopRecording();recordOwn(b)}},"● Record"));
- out.push(wordBtn);return out}
+ if(wordBtn)out.push(wordBtn);return out}
 function layoutMenu(){const name=ver,es=esView,more=$("div",{class:"menu"}),made=!es&&isCustom(name),shown=es?"Español":layoutLabel(name),dl=defaultLayout();
  more.append($("button",{class:"mixbtn more",title:"More for “"+shown+"”",onclick:e=>{e.stopPropagation();more.classList.toggle("open")}},"⋯"));
- const all=f=>{histPush();S.text.blocks.forEach(b=>{b.slides[name]=f(b);wordEdit.delete(wordKey(name,b))});mark();draw()},close=()=>more.classList.remove("open");
+ const all=f=>{histPush();S.text.blocks.forEach(b=>{b.slides[name]=f(b)});mark();draw()},close=()=>more.classList.remove("open");
  const built=es?"Español is a language, not a layout":"Default is built in: builds use its name";
  const item=(label,on,fn,o={})=>$("button",{class:o.danger?"danger":"",title:on?(o.title||""):(o.why||built),...(on?{}:{disabled:""}),onclick:()=>{close();fn()}},label);
  const isDef=!es&&dl===name;
