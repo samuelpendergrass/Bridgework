@@ -195,7 +195,16 @@ tr.warnrow{background:#241F17}
 .pcsdot.green{border-color:var(--green);color:var(--green)}.pcsdot.amber{border-color:var(--amber);color:var(--amber)}
 .pcsdot.blue{border-color:var(--blue);color:var(--blue)}.pcsdot.red{border-color:var(--red);color:var(--red)}
 .pcsdot.on{color:#16181C}.pcsdot.on.green{background:var(--green)}.pcsdot.on.amber{background:var(--amber)}.pcsdot.on.blue{background:var(--blue)}.pcsdot.on.red{background:var(--red)}
-.edwhere{font-size:12px;color:var(--faint);margin-left:6px;white-space:nowrap}
+.tbsep{width:1px;height:30px;background:var(--line);margin:0 4px}
+.edbar .buildbar .edsetup{border:0;background:none;text-align:left;cursor:pointer;color:#F5D59E;font:inherit}
+.edbar .buildbar .edsetup strong.green{color:var(--green)}
+.edbar .btn{white-space:nowrap}
+.edbar .edstat{min-width:120px}
+.edbar .buildbar.wide .bstat{min-width:0;width:220px}
+.edbar .picker{min-width:150px;flex:0 1 auto}.edbar .edstat .edsub{display:none}.edbar .edstat{min-width:0;height:48px}.edbar .buildbar.wide .bstat .bline,.edbar .buildbar.wide .bstat strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.edbar .picker>span{min-width:0}.edbar .picker .pt,.edbar .picker .ps{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.edbar .buildgo{white-space:nowrap}
+.edbar .edstat{padding:0 12px}
+.edbar .edstats,.edbar>.btn,.edbar .buildbar{flex:none}
 .planbtn.plain{cursor:default}
 .swpop{position:fixed;z-index:60;width:760px;max-width:calc(100vw - 24px);max-height:calc(100vh - 140px);display:flex;flex-direction:column;border:1px solid var(--line2);border-radius:12px;background:var(--panel);box-shadow:0 18px 50px rgba(0,0,0,.5)}
 .swtop{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
@@ -229,6 +238,7 @@ tr.warnrow{background:#241F17}
 .edstat{display:flex;flex-direction:column;justify-content:center;gap:3px;height:56px;padding:0 16px;min-width:150px}.edval .btn.small{padding:1px 9px;font-size:11.5px;line-height:18px}.edstat+.edstat{border-left:1px solid var(--line)}
 .edlbl{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);font-weight:600}
 .edval{font-size:13.5px;font-weight:600;white-space:nowrap}.edsub{font-size:11.5px;color:var(--dim);white-space:nowrap}.edsub.amber{color:var(--amber)}
+.edval.edlink{background:none;border:0;padding:0;color:var(--blue);cursor:pointer;font:inherit;font-size:13.5px;font-weight:600}.edval.edlink:hover{text-decoration:underline}
 button.edgo{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:0;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;text-align:left}
 button.edgo .edarrow{opacity:.55;transition:transform .12s,opacity .12s}button.edgo:hover .edarrow{opacity:1;transform:translateX(2px)}button.edgo:hover span:first-child{text-decoration:underline;text-underline-offset:3px}
 .navarrow{width:40px;height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--soft);font-size:16px}
@@ -1115,7 +1125,7 @@ function libraryView(){
  svcBoot();
  return h("div",{class:"cols"},side,center,songAside())}
 const SVC_TAG={built:["Built","#7FD18B"],saved:["Saved","#9CC6F0"],changed:["Changed in PCO","#F2A541"]};
-// "+" next to Services: Planning Center's plans in a window over the Library
+// Add from Planning Center (in the service list): Planning Center's plans in a window
 function addService(e){svClose();SV.addOpen=true;SV.addPast=false;SV.addAnchor=e&&e.currentTarget;SV.pickType=null;SV.addAll=false;if(SV.types==null)loadPlans();render()}
 // "Load Previous Service": the same window, listing a service type's past plans instead (read when the type is picked)
 function loadPrevious(e){PAST={};addService(e);SV.addPast=true;render()}
@@ -1174,7 +1184,7 @@ function pcoFolderDialog(anchor){const close=()=>{sc.remove();document.removeEve
 function myFoldersBox(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(view==="settings")render()}),0);return h("span",{class:"dim",text:"Reading the Library…"})}
  const fs=(L.folders||[]).filter(f=>f.pco).sort((a,b)=>a.name.localeCompare(b.name)),mine=new Set(SET.primary_folders||[]);
  if(!fs.length)return h("span",{class:"dim",text:"No Planning Center folders in the Library yet. Add them with + next to Songs."});
- const note=h("div",{class:"ro-note",text:"The Library's folders you work in: they come first, with ★, in the Library and Services lists and in + for adding a plan. Click to pick; you can pick more than one. Saved as you click, on this Mac."});
+ const note=h("div",{class:"ro-note",text:"The Library's folders you work in: they come first, with ★, in the Library and in the service list at the top of the sidebar. Click to pick; you can pick more than one. Saved as you click, on this Mac."});
  return h("div",{style:"display:flex;flex-direction:column;gap:8px"},
   h("div",{class:"secchips"},...fs.map(f=>{const on=mine.has(f.pco);
    return h("button",{class:"secchip loopchip"+(on?" on":""),"aria-pressed":on?"true":"false",onclick:async()=>{on?mine.delete(f.pco):mine.add(f.pco);
@@ -1204,7 +1214,7 @@ function foldersPanel(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(vie
     h("div",{class:"secchips",role:"group","aria-label":"Mode for "+f.name,style:"margin-left:auto",title:"How its services' bumper time is judged on the Library page"},
      ...["broadcast","decode","free"].map(md=>{const on=(f.mode||"broadcast")===md;return h("button",{class:"secchip loopchip"+(on?" on":""),"aria-pressed":on?"true":"false",
       onclick:async()=>{try{await api("/api/library/folder-auto",{path:f.path,mode:md});f.mode=md;libSig="";render()}catch(x){toast(x.message,true)}}},MODE_NAME[md])})))])),
-  h("div",{class:"ro-note",text:"When it's on, coming plans in that folder (and its subfolders in Planning Center) are added to the Services list by themselves: good for recurring services. Leave it off for one-off events and add those with + next to Services. Shared by every Mac. A service you delete isn't added again (say, a cancelled week)."}),
+  h("div",{class:"ro-note",text:"When it's on, coming plans in that folder (and its subfolders in Planning Center) are added to the service list by themselves: good for recurring services. Leave it off for one-off events and add those with Add from Planning Center in the service list (the service name at the top of the sidebar). Shared by every Mac. A service you delete isn't added again (say, a cancelled week)."}),
   h("div",{class:"ro-note",text:"Broadcast, Decode or Free sets how its services' bumper time is judged. Broadcast: by the threshold (Service defaults), with a Buffer time card for the Decode services on the same day (a Saturday and Sunday plan matches a Sunday-only one). Decode: no sooner than the threshold plus the minimum buffer, with a Buffer time card after the Broadcast service. Free: only against Planning Center."}))}
 // new plans in folders set to add them automatically: looked for when the Library opens (at most every 10 minutes)
 let autoAt=0;
@@ -1744,19 +1754,11 @@ function loadEditor(folder,tab,arr,force){if(folder===ed.folder&&!tab&&!force)re
    if(!tab)tab=w.bwTab();w.onbeforeunload=null}catch(e){}}
  ed.incomplete=false;
  const p=new URLSearchParams({embed:"1"});if(tab==="espanol"){tab="lyrics";p.set("es","1")}if(tab)p.set("tab",tab);if(arr)p.set("arr",arr);
- ed.folder=folder;ed.src="/song/"+enc(folder)+"/?"+p;fr.src=ed.src;pickOpen=false;return true}
+ ED={};ed.folder=folder;ed.src="/song/"+enc(folder)+"/?"+p;fr.src=ed.src;pickOpen=false;return true}
 // the banner's status blocks: Song setup (as in the Library) and Google Drive, each a label over a value.
 // Song setup jumps to the tab that needs work, in the open editor (no reload, nothing lost).
 function edGoTab(t){const fr=document.getElementById("ed");try{fr.contentWindow.postMessage({tb:"goTab",tab:t},"*")}catch(e){}}
 const edStat=(label,...body)=>h("div",{class:"edstat"},h("div",{class:"edlbl",text:label}),...body);
-function edSetup(s){if(!s)return "";
- if(s.importing)return edStat("Song setup",h("div",{class:"edval blue",text:"Checking for finished lyrics…"}));
- const st=s.setup,col={done:"green",part:"amber",todo:"amber"}[st.state],dot={done:"●",part:"◐",todo:"○"}[st.state];
- const TABN={song:"Song",tracks:"Tracks",stems:"Stem Mix",lyrics:"Lyrics",reference:"Tracks",arrange:"Arrangements",custom:"Tracks"};
- return edStat("Song setup",st.state==="done"?h("div",{class:"edval green",text:dot+" "+st.text}):
-  h("button",{class:"edval edgo "+col,title:"Go to "+(TABN[st.tab]||"the tab"),onclick:()=>edGoTab(st.tab)},h("span",{text:dot+" "+st.text}),h("span",{class:"edarrow",text:"→"})),
-  s.editing?h("div",{class:"edsub amber",title:"Open in the Song editor on another Mac. Changes wait until they're done.",text:"✎ "+s.editing+" is editing"}):
-  s.imported?h("div",{class:"edsub",title:s.imported,text:"Imported from the existing set"}):"")}
 // Google Drive status for the open song: progress while it downloads, a Keep on this Mac button while
 // files are online only, and a reload once everything has arrived (the editor read them half-there).
 function edDrive(s){if(!s)return "";const f=s.files,d=s.downloading;
@@ -1770,9 +1772,25 @@ function edDrive(s){if(!s)return "";const f=s.files,d=s.downloading;
  if(ed.incomplete)return edStat("Google Drive",h("div",{class:"edval green",style:"display:flex;align-items:center;gap:8px"},h("span",{text:"● On this Mac"}),
   h("button",{class:"btn small",onclick:()=>{ed.incomplete=false;loadEditor(ed.folder,null,null,true)}},"Reload song")),h("div",{class:"edsub",text:"Reload to hear the stems that just arrived"}));
  return edStat("Google Drive",h("div",{class:"edval green",text:"● On this Mac"}),h("div",{class:"edsub",text:f.files+" files · "+fmtBytes(f.bytes)}))}
-// "2 of 6 in Dec 27": where the open song sits in the sidebar's service
-function edWhere(){const P=SV.P;if(!P||!ed.folder)return "";const ss=P.items.filter(r=>r.song),k=ss.findIndex(r=>r.folder===ed.folder);
- const d=(P.plan&&P.plan.dates)||"";return h("span",{class:"edwhere",text:k<0?(d?"Not in "+d:""):"Song "+(k+1)+" of "+ss.length+(d?" in "+d:"")})}
+// The Song editor's title bar: the song (▾ finds any song), where it sits in the service, Google Drive, the Live
+// set, then Import ▾ · Export ▾ · Save · Save & build with the song's setup in it. The editor page below says
+// what it can do (edState); the buttons ask it to open its menus, save or build.
+let ED={};
+function edSend(m){const fr=document.getElementById("ed");try{fr.contentWindow.postMessage(m,"*")}catch(e){}}
+window.addEventListener("message",e=>{const d=e.data,fr=document.getElementById("ed");
+ if(!d||d.tb!=="edState"||!fr||e.source!==fr.contentWindow)return;ED=d;if(view==="editor")renderEdbar()});
+function edBtn(label,which,title){return h("button",{class:"btn",title,"aria-haspopup":"true",onclick:e=>{e.stopPropagation();
+ const fr=document.getElementById("ed").getBoundingClientRect(),r=e.currentTarget.getBoundingClientRect();edSend({tb:"barMenu",which,right:Math.max(8,Math.round(fr.right-r.right))})}},label)}
+function edLive(){const v=ED.template===false?["red","Template missing","No Template.als in Config, so it can't build"]:ED.built?["","Built "+ED.built,"The song's Live sets and ProPresenter file"]:["dim","Not built yet",""];
+ return edStat("Live set",h("div",{class:"edval "+v[0],title:v[2],text:v[1]}))}
+function edBuild(s){const st=s&&s.setup,done=!st||st.state==="done",can=ED.canBuild!==false;
+ const TABN={song:"Song",tracks:"Tracks",stems:"Stem Mix",lyrics:"Lyrics",reference:"Tracks",arrange:"Arrangements",custom:"Tracks"};
+ const line=!can?ED.why||"":done?"Everything is in place":"Builds without it";
+ return h("div",{class:"buildbar wide"+(can?" ok":"")},
+  h("button",{class:"bstat edsetup",title:done?"Song setup is done":"Go to "+(TABN[st.tab]||"the tab"),onclick:()=>{if(!done)edGoTab(st.tab)}},
+   h("strong",{class:done?"green":"",text:s&&s.importing?"Checking for finished lyrics…":done?"● Song setup done":(st.state==="part"?"◐ ":"○ ")+st.text+" →"}),
+   h("span",{class:"bline soft",text:line})),
+  h("button",{class:"buildgo",disabled:!can,title:can?"Save, then build the Live sets and the ProPresenter file":ED.why||"",onclick:()=>edSend({tb:"build"})},"Save & build"))}
 function renderEdbar(){const b=document.getElementById("edbar");b.innerHTML="";
  const s=song(ed.folder);const list=L?L.songs:[];const i=list.findIndex(x=>x.folder===ed.folder);
  if(!ed.folder){b.append(h("div",{style:"padding:8px 0"},h("span",{class:"dim",text:"No song open. "}),h("button",{class:"linkbtn",onclick:()=>{pickOpen=true;renderEdbar()}},"Choose a song"),h("span",{class:"dim",text:" or double-click one in the Library."})));
@@ -1781,9 +1799,15 @@ function renderEdbar(){const b=document.getElementById("edbar");b.innerHTML="";
   h("button",{class:"picker","aria-haspopup":"dialog","aria-expanded":pickOpen?"true":"false",title:"Switch song",onclick:e=>{e.stopPropagation();pickOpen=!pickOpen;renderEdbar()}},
    h("span",{style:"display:flex;flex-direction:column"},h("span",{class:"pt",text:s?s.title:ed.folder}),
     h("span",{class:"ps",text:s?[s.artist,[s.key,s.bpm?fmtBpm(s.bpm)+" BPM":""].filter(Boolean).join(" · ")].filter(Boolean).join(" · "):""})),svg(ICON.down,18)),
-  edWhere(),
+  s&&s.editing?h("span",{class:"edsub amber",title:"Open in the Song editor on another Mac. Changes wait until they're done.",text:"✎ "+s.editing+" is editing"}):"",
   h("div",{class:"grow"}),
-  h("div",{class:"edstats"},edSetup(s),edDrive(s)))}
+  h("div",{class:"edstats"},edDrive(s),edLive()),
+  h("span",{class:"tbsep"}),
+  edBtn("Import ▾","import","Bring lyrics, Español or a checked sheet into this song"),
+  edBtn("Export ▾","export","Make one of this song's files"),
+  ED.made?edBtn("⋯","more","Rename song"):"",
+  h("button",{class:"btn"+(ED.dirty?" warn":""),title:ED.dirty?"Unsaved changes. Save everything in this song (⌘S)":"Save everything in this song (⌘S)",onclick:()=>edSend({tb:"save"})},ED.dirty?"Save •":"Save"),
+  edBuild(s))}
  if(pickOpen){const w=pickQ.trim().toLowerCase();const inp=h("input",{class:"search",style:"width:100%",placeholder:"Search songs…",value:pickQ,"aria-label":"Search songs",
    oninput:e=>{pickQ=e.target.value;renderEdbar();const n=document.querySelector(".pop input");n.focus();n.setSelectionRange(pickQ.length,pickQ.length)},
    onkeydown:e=>{if(e.key==="Escape"){pickOpen=false;renderEdbar()}if(e.key==="Enter"){const f=shown[0];if(f)openEditor(f.folder)}}});
@@ -2111,10 +2135,10 @@ const bumperFrom=bb=>bb.from==="countdown"?"the countdown reads zero":bb.from===
 // campus names without the words every service type shares ("North Campus Decode" / "South Campus Decode": North / South)
 function shortNames(names){const W=names.map(n=>String(n).split(/\s+/)),shared=W[0].filter(w=>W.every(ws=>ws.includes(w)));
  return W.map((ws,i)=>{const t=ws.filter(w=>!shared.includes(w)).join(" ");return t||names[i]})}
-function svClose(){SV.pickerOpen=SV.exportOpen=SV.reviewOpen=false}
+function svClose(){SV.pickerOpen=SV.exportOpen=SV.reviewOpen=SV.importOpen=false}
 document.addEventListener("click",e=>{if(view!=="services")return;if(e.target.closest(".svpop,.svpopbtn"))return;
- if(SV.pickerOpen||SV.exportOpen){svClose();render()}});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&view==="services"&&(SV.pickerOpen||SV.exportOpen)){svClose();render()}});
+ if(SV.pickerOpen||SV.exportOpen||SV.importOpen){svClose();render()}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&view==="services"&&(SV.pickerOpen||SV.exportOpen||SV.importOpen)){svClose();render()}});
 
 function servicesView(){
  if(SV.saved==null&&!SV.savedBusy)setTimeout(loadSaved,0);
@@ -2156,10 +2180,17 @@ function planBar(){const P=SV.P,t=(SV.types||[]).find(x=>x.id===SV.st),p=t&&t.pl
  if(SV.exportOpen)ex.append(h("div",{class:"svpop right",style:"width:340px"},
   SV.P?h("button",{class:"popitem",onclick:setExportOpen},h("strong",{text:"Rehearsal tracks for the set…"}),h("span",{class:"dim",text:"A focus and a practice file for each part, every song in this service's keys"})):"",
   SV.P?h("button",{class:"popitem",onclick:spSheet},h("strong",{text:"Español lyrics review sheet"}),h("span",{class:"dim",text:"Every song's English and Español in one table, for someone who speaks Español to check"})):"",
-  SV.P?h("button",{class:"popitem",onclick:spChecked},h("strong",{text:"Load checked Español sheet…"}),h("span",{class:"dim",text:"Their corrections and OKs go back into each song"})):"",
   h("button",{class:"popitem",onclick:()=>{svClose();render();reveal({sub:"Services"})}},h("strong",{text:"Show the Services folder"}),h("span",{class:"dim",text:"Where the Live sets and playlists are written"})),
   h("div",{class:"popnote",text:"The ProPresenter playlist is written with every build."})));
- bar.append(ex);
+ // the same boxes as the Song editor's title bar: Google Drive and the Live set, then Import ▾ · Export ▾ · Build
+ if(P){const R0=svReady(P),x=curSaved();
+  const drv=R0.down.length?["blue","↓ "+R0.down.length+" downloading"]:R0.online.length?["amber","☁ "+R0.online.length+" online only"]:["green","● On this Mac"];
+  bar.append(h("div",{class:"edstats"},edStat("Google Drive",h("div",{class:"edval "+drv[0],title:"The service's songs on this Mac",text:drv[1]})),
+   edStat("Live set",x&&x.built?h("button",{class:"edval edlink",title:"Open the newest build in Live",onclick:()=>api("/api/service/open",{service:x.folder}).then(r=>toast(r.message)).catch(e=>toast(e.message,true))},"Built "+new Date(x.built).toLocaleDateString([],{month:"short",day:"numeric"})+" · Open"):h("div",{class:"edval dim",text:"Not built yet"}))),h("span",{class:"tbsep"}))}
+ const im=h("div",{class:"svrel"},h("button",{class:"btn svpopbtn","aria-expanded":SV.importOpen?"true":"false",onclick:()=>{const o=!SV.importOpen;svClose();SV.importOpen=o;render()}},"Import ▾"));
+ if(SV.importOpen)im.append(h("div",{class:"svpop right",style:"width:340px"},
+  SV.P?h("button",{class:"popitem",onclick:()=>{svClose();render();spChecked()}},h("strong",{text:"Checked Español sheet…"}),h("span",{class:"dim",text:"Their corrections and OKs go back into each song"})):""));
+ bar.append(im,ex);
  if(P){const R=svReady(P),ready=!P.missing,issues=R.missing.length+R.down.length+R.online.length;
   // Output (Sends only / Main) is set in Settings > Service defaults; a service saved with its own choice says so here
   const ovr=svState().production.output,dflt=(SET&&SET.output)||"sends";

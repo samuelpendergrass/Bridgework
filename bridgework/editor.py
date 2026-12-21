@@ -1562,7 +1562,7 @@ main{flex:1;overflow:auto;padding:20px 28px 60px;max-width:1500px;margin:0 auto}
 .tmark.ok{background:#2f8a4a;color:#eafff0}.tmark.ok::before{content:"✓"}
 .tmark.miss{background:transparent;border:1.5px solid #e0a84f;color:#e0a84f}.tmark.miss::before{content:"!"}
 .tmark.opt{border:1.5px solid #4a505a;opacity:.8}.tabs span.on .tmark.opt{border-color:#6a717c}
-.menu{position:relative}.menu .items{display:none;position:absolute;right:0;top:calc(100% + 6px);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:5px;z-index:5;min-width:260px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.menu{position:relative}.menu.barmenu{position:fixed;top:0;z-index:50}.menu.barmenu .items{top:4px}.menu .items{display:none;position:absolute;right:0;top:calc(100% + 6px);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:5px;z-index:5;min-width:260px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .menu .items.rules{min-width:380px;padding:10px}.menu .items.rules .rule{display:flex;gap:8px;align-items:center;padding:5px 2px;white-space:normal}.tile{user-select:none}.warn2{display:flex;gap:10px;align-items:center;margin:8px 0;padding:8px 12px;border:1px solid #6b5420;background:#2a2312;border-radius:8px;color:#e6c98a}.selbar{display:inline-flex;gap:6px;align-items:center}.secplay2.going{background:var(--accent,#3b82f6);color:#fff}.menu.open .items{display:block}.menu .items button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px}
 .menu .items button:hover{background:#30353b}
 .pcpanel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:16px}
@@ -1905,7 +1905,7 @@ function pcPanel(){const p=$("div",{class:"pcpanel"},$("div",{class:"shead"},$("
  (pcList||[]).forEach(a=>p.append($("div",{class:"arr"},$("div",{},$("b",{text:S.title+" ["+a.name+"]"}),$("br"),
   $("small",{text:a.lines?`${a.lines} lines · ${a.sections.join(" / ")||"no section headings"}`:"no lyrics"})),
   a.lines?$("button",{onclick:()=>pcImport(a)},"Import"):"")));return p}
-function mark(){dirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";histSoon()}
+function mark(){dirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";histSoon();tellState()}
 // ---- undo: snapshots of the lyrics page (slides, links, taps, 2 Line moves, stretches) ----
 let hist=[],hpos=-1,histT=null;
 function snap(){return JSON.stringify({text:S.text,taps,two,occ})}
@@ -2109,6 +2109,14 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
  const tabs=$("div",{class:"tabs"},...TABS.map(([k,l])=>
   {const t=tabState(k);return $("span",{class:tab===k?"on":"",title:l+": "+t.note,onclick:()=>goTab(k)},
    $("i",{class:"tmark "+t.st,"aria-label":t.st==="ok"?"done":t.st==="miss"?"needs something":"optional"}),l)}));
+ // in the app, the title bar above holds Import, Export, Save and Save & build; this row is the tabs, then
+ // undo and redo, always in the same place (greyed out on a tab with nothing to undo)
+ if(emb){const u=undoFor(),ids=lyr?["undobtn","redobtn"]:onRefTab()?["refundo","refredo"]:["tbundo","tbredo"];
+  m.append($("header",{},tabs,$("span",{style:"flex:1"}),
+   $("span",{class:"status",id:"status",text:(tab==="arrange"?arrDirty:(dirty||settingsDirty))?"Unsaved changes":""}),
+   $("button",{id:ids[0],title:"Undo (⌘Z)",onclick:u.undo||(()=>{}),...(u.canUndo?{}:{disabled:""})},"↶"),
+   $("button",{id:ids[1],title:"Redo (⇧⌘Z)",onclick:u.redo||(()=>{}),...(u.canRedo?{}:{disabled:""})},"↷")));
+  m.append(songStrip());tellState();return}
  m.append($("header",{},emb?tabs:$("h2",{text:S.title}),emb?$("span",{style:"flex:1"}):"",
   lyr?importMenu():"",
   tab==="arrange"?$("button",{title:"Undo (⌘Z)",onclick:arrUndo,...(arrPos<=0?{disabled:""}:{})},"↶"):"",
@@ -2124,6 +2132,27 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
   $("button",{class:"primary",...(canBuild()?{}:{disabled:""}),onclick:buildAll,title:canBuild()?"Save, then build the Live sets and the ProPresenter file":buildWhy()},"Save & build")));
  if(!emb)m.append(tabs);
  if(tab!=="song")m.append(songStrip())}
+// this tab's undo and redo, for the tab row
+function undoFor(){if(tab==="arrange")return {undo:arrUndo,redo:arrRedo,canUndo:arrPos>0,canRedo:arrPos<arrHist.length-1};
+ if(onRefTab())return {undo:()=>refGo(-1),redo:()=>refGo(1),canUndo:refPos>0,canRedo:refPos<refHist.length-1};
+ if(tab==="lyrics"&&S.text)return {undo,redo,canUndo:hpos>0,canRedo:hpos<hist.length-1};
+ return {}}
+// what the app's title bar shows for this song: unsaved changes, whether it can build, the last build
+let toldState="";
+function tellState(){if(window.parent===window)return;
+ const st={tb:"edState",dirty:!!(tab==="arrange"?arrDirty:(dirty||settingsDirty)),canBuild:canBuild(),why:canBuild()?"":buildWhy(),template:!!S.template,
+  built:S.builds&&S.builds.length?S.builds[S.builds.length-1]:"",made:!!S.made,hasText:!!S.text,tab};
+ const k=JSON.stringify(st);if(k===toldState)return;toldState=k;try{parent.postMessage(st,"*")}catch(e){}}
+// the app's title bar asks for Import, Export, Save, Save & build, or ⋯ (Rename song)
+let barMenu=null;
+function openBarMenu(which,right){if(barMenu)barMenu.remove();
+ const wrap=which==="import"?importMenu():which==="more"?songMenu():exportMenu();if(!wrap)return;
+ wrap.classList.add("barmenu");wrap.style.right=(right||16)+"px";barMenu=wrap;document.body.append(wrap);
+ const b=wrap.querySelector(":scope>button");if(b)b.style.display="none";wrap.classList.add("open")}
+window.addEventListener("message",async e=>{const d=e.data;if(e.source!==window.parent||!d)return;
+ if(d.tb==="barMenu"){if(d.which==="import"&&tab!=="lyrics")goTab("lyrics");openBarMenu(d.which,d.right)}
+ else if(d.tb==="save")saveAll().then(()=>tellState());
+ else if(d.tb==="build"){if(canBuild())buildAll()}});
 // the same facts about the song at the top of every tab
 function songStrip(){const n=S.numerator||4,chip=(k,v,t)=>$("div",t?{class:"chipinfo",title:t}:{class:"chipinfo"},$("span",{text:k}),$("b",{text:v}));
  const bars=S.made?S.made.sections.reduce((t,x)=>t+x.bars,0):Math.round(S.length/n);
@@ -2175,7 +2204,7 @@ async function saveAll(){const st=document.getElementById("status");
  if(settingsDirty)await saveSettings();
  if(arrs&&arrDirty&&!(await saveArrs()))return false;
  await ctFlush();
- if(st)st.textContent="Saved";return true}
+ if(st)st.textContent="Saved";tellState();return true}
 // Save & build: the whole song (once its lyric timing is tapped) and each arrangement as Live sets, and the
 // ProPresenter file. Rehearsal tracks take too long for this: they're made from Export.
 // Export > Live sets (.als) makes the sets alone.
@@ -2226,7 +2255,7 @@ function draw(){const m=document.getElementById("main");if(onRefTab())refInit();
  if(pcList!==null)m.append(pcPanel());
  if(LINK)m.append(linkPanel());
  if(CLIP)m.append(clipPanel());
- if(!S.text){m.append($("p",{class:"empty",text:"No lyrics yet. Use Import lyrics to bring in this song's lyrics."}));return}
+ if(!S.text){m.append($("p",{class:"empty",text:"No lyrics yet. Use Import to bring in this song's lyrics."}));return}
  drawLyrics(m);m.scrollTop=y}
 // ---- the lyric editor: tap timing on top, then the song, then the slides ---------
 let howtoOpen=false;             // the Lyrics tab's How recording works: for this visit to the tab
@@ -2971,7 +3000,7 @@ document.addEventListener("keydown",e=>{if(tab!=="lyrics"||!S||!S.text||e.metaKe
 // ---- stems & routing ---------------------------------------------------------
 let tab="song", peaksCache={}, solo=null, soloBuf={}, soloPlay=null, soloGen=0, soloLoad=false, scrubBeats=0, settingsDirty=false;
 
-function markSettings(){settingsDirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";if(onRefTab())refPush()}
+function markSettings(){settingsDirty=true;const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";if(onRefTab())refPush();tellState()}
 // ---- undo on the Reference tab: the reference's file settings (offset, marks, output) and a song without tracks' sections/fades ----
 let refHist=[],refPos=-1,refBusy=false;
 const refSnapStr=()=>JSON.stringify({r:(S.settings||{}).reference||null,f:S.file_tracks||[],m:S.made||null,d:S.made?null:((S.settings||{}).sections||null)});
@@ -4025,7 +4054,7 @@ async function buildSong(){if(!hasTiming())return;if(soloPlay){stopSolo();solo=n
 function drawStems(){if(tab!=="stems"&&tab!=="song"){draw();return}      // the reference's own redraws, called from the Tracks tab
  const m=document.getElementById("main");const y=m.scrollTop,keep=tab==="song"?sheetKeep():null;m.innerHTML="";header(m);
  const chip=(k,v,warn)=>$("div",{class:"chipinfo"+(warn?" warn":"")},$("span",{text:k}),$("b",{text:v}));
- m.append($("div",{class:"chips"},S.template?"":chip("Template","missing — can't build",true),$("span",{style:"flex:1"}),buildLine()));
+ if(!document.documentElement.classList.contains("embed"))m.append($("div",{class:"chips"},S.template?"":chip("Template","missing — can't build",true),$("span",{style:"flex:1"}),buildLine()));
  if(tab==="song"){m.append(detailsCard(),sourceCard(),refSectionsCard(),guideCard());if((S.set_refs||[]).length)m.append(setRefsCard());m.scrollTop=y;sheetRestore(keep);stemTick();return}      // its own tab
  // sections timeline + routing
  const L=S.length||1;const tl=$("div",{class:"timeline"});
