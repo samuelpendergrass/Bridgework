@@ -2041,7 +2041,8 @@ function setRuns(b,v,runs){const ch=chunkList(b),old=chunkRuns(b,v)||[],oi=slide
 // the empty space sets it apart as a slide of its own.
 const runsFromStarts=(starts,n)=>{const st=[...starts].filter(x=>x>=0&&x<n).sort((a,b)=>a-b);if(st[0]!==0)st.unshift(0);
  return st.map((x,k)=>Array.from({length:(k+1<st.length?st[k+1]:n)-x},(_,i)=>x+i))};
-function groupChunks(b,v,a,c){const runs=chunkRuns(b,v);if(!runs||a===c)return;const n=chunkList(b).length,lo=Math.min(a,c),hi=Math.max(a,c),st=new Set(runs.map(r=>r[0]));
+function groupChunks(b,v,a,c){const runs=chunkRuns(b,v);if(!runs||a===c)return;const n=chunkList(b).length,st=new Set(runs.map(r=>r[0])),ra=runs.find(r=>r.includes(a)),rc=runs.find(r=>r.includes(c));
+ if(!ra||!rc||ra===rc)return;const lo=Math.min(ra[0],rc[0]),hi=Math.max(ra[ra.length-1],rc[rc.length-1]);   // whole slides join whole: a chunk of a group takes its group along
  histPush();[...st].forEach(x=>{if(x>lo&&x<=hi)st.delete(x)});st.add(lo);if(hi+1<n)st.add(hi+1);setRuns(b,v,runsFromStarts(st,n))}
 function setChunkApart(b,v,c){const runs=chunkRuns(b,v);if(!runs)return;const run=runs.find(r=>r.includes(c));if(!run||run.length<2)return;
  const n=chunkList(b).length,st=new Set(runs.map(r=>r[0]));histPush();st.add(c);if(c+1<n)st.add(c+1);setRuns(b,v,runsFromStarts(st,n))}
