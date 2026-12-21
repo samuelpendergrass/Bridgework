@@ -26,3 +26,12 @@ def test_layout_names_and_fallback():
     assert lt.layout_names(t) == ["1 Line", "2 Line", "Mine"]
     assert lt.layout_of(b, "Mine") == "Mine" and lt.layout_of(t.blocks[1], "Mine") == "1 Line"
     assert lt.layout_of(b, "2 Line") == "2 Line"
+
+
+def test_default_layout_falls_back_to_the_default_chunks():
+    t = lt.LyricText("x", [_block(Mine=["a one"])], {}, False, {"default_layout": "Mine"})
+    assert lt.default_layout(t) == "Mine"
+    t.timing["default_layout"] = "Gone"
+    assert lt.default_layout(t) == "1 Line"
+    t.timing = {}
+    assert lt.default_layout(t) == "1 Line"
