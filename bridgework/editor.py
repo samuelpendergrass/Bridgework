@@ -1751,6 +1751,15 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .rows .r .t{width:52px;flex:none;border:0;background:none;padding:6px 0 0;text-align:right;color:var(--dim);font:11px ui-monospace,Menlo,monospace}
 .rows .r .t.set{color:var(--text)}.rows .r .t:focus{outline:0}
 .rows .r.next{box-shadow:inset 3px 0 #5b4a2a}
+.rows .r.chunkrow{display:flex;gap:6px;align-items:flex-start;padding:5px 8px 5px 0;border-radius:8px}.rows .r.chunkrow .t{padding-top:7px}
+.rows .r.chunkrow .chunks{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.chunk{display:flex;align-items:center;gap:8px;padding:5px 9px;border:1px solid var(--line);border-left:3px solid var(--c,var(--accent));border-radius:7px;background:var(--panel2);cursor:grab;font-size:13px;line-height:1.35}
+.chunk:focus{outline:2px solid var(--accent);outline-offset:1px}.chunk.dragging{opacity:.4}.chunk .ctx{flex:1;min-width:0;white-space:pre-line}
+.chunk .csplit{flex:none;border:0;background:none;color:var(--dim);font-size:11px;padding:0 3px;visibility:hidden}.chunk:hover .csplit,.chunk:focus-within .csplit{visibility:visible}.chunk .csplit:hover{color:var(--accent)}
+.rows .r.chunkrow .cjoin{flex:none;border:0;background:none;color:var(--dim);font-size:11px;padding:6px 2px 0;visibility:hidden}.rows .r.chunkrow:hover .cjoin{visibility:visible}.rows .r.chunkrow .cjoin:hover{color:var(--accent)}
+.rows .r.chunkrow.dropok{outline:2px dashed var(--accent);outline-offset:-2px}.rows .r.chunkrow.dropno{outline:2px dashed #7a3a3a;outline-offset:-2px}
+.tile .txt.multi{white-space:normal!important}.tile .tchunk{white-space:pre-line}.tile .tchunk.cdiv{border-top:1px dashed rgba(255,255,255,.22);margin-top:4px;padding-top:4px}
+.chunkhint{font-size:11px;color:var(--dim);padding:2px 10px 6px}
 .rows .r.sel{background:#262c35}.rows .r.sel .t{color:#7aa7e0}.tile.cur{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.35)}
 .arrgrid{display:grid;grid-template-columns:270px minmax(0,1fr);gap:18px;align-items:start}.arrside .cardhead{padding:10px 12px}
 .arrlist{padding:6px;display:flex;flex-direction:column;gap:2px}.arritem{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;cursor:pointer}
@@ -1970,7 +1979,12 @@ function editing(bname,i){document.querySelectorAll(".tile.editing").forEach(t=>
 function tile(b,i){const sl=b.slides[ver];
  const t=$("div",{class:"tile","data-b":b.name,"data-i":i,title:"Click to select (← / → moves it) · drag across slides to select several · double-click to edit",onclick:ev=>select(b,i,ev),
   onmousedown:ev=>{if(ev.button===0&&!ev.shiftKey&&!ev.metaKey&&!ev.ctrlKey){dragSel={b:b.name,i,v:ver};dragMoved=false;ev.preventDefault()}},ondblclick:()=>focusTile(b.name,i,(sl[i]||"").length)},
-  $("span",{class:"n",text:i+1}),$("div",{class:"txt",style:"white-space:pre-line",text:ruleText(sl[i])}));return t}
+  $("span",{class:"n",text:i+1}),tileText(b,i));return t}
+// a slide made of several chunks shows a thin line between them
+function tileText(b,i){const sl=b.slides[ver],txt=$("div",{class:"txt",style:"white-space:pre-line",text:ruleText(sl[i])});
+ if(!isCustom(ver)||wordEdit.has(wordKey(ver,b)))return txt;const runs=chunkRuns(b,ver),n=runs?slideIdx(b,ver).indexOf(i):-1;
+ if(!runs||n<0||runs[n].length<2)return txt;const ch=chunkList(b);txt.textContent="";txt.classList.add("multi");
+ runs[n].forEach((j,k)=>txt.append($("div",{class:"tchunk"+(k?" cdiv":""),text:ruleText(ch[j])})));return txt}
 // the export rules (Text rules menu), shown on the slide tiles; the text boxes keep what was typed
 function ruleText(t){const R=S.lyric_rules||{};t=t||"";if(!R.comma_break&&!R.strip)return t;
  if(R.strip)t=t.split("\n").map(l=>[...l].filter(c=>!R.strip.includes(c)).join("").replace(/[ \t]{2,}/g," ").trim()).join("\n");
@@ -1999,11 +2013,59 @@ function editorRow(b,i){const sl=b.slides[ver];
    if(v==="__new")splitAt(b,i);else if(v)sendTo(b,i,block(v))}},
   $("option",{value:"",text:"Send to…"}),...S.text.blocks.filter(x=>x!==b).map(x=>$("option",{value:x.name,text:x.name})),$("option",{value:"__new",text:"New section…"}));
  return $("div",{class:"r","data-b":b.name,"data-i":i},badge,ta,send,cut)}
+// ---- chunk slides: in a made layout a slide is a run of Default chunks, kept in the song's order ----
+const chunkList=b=>(b.slides[DEF]||[]).filter(t=>t.trim());
+const wordEdit=new Set();                       // "layout|section" sections whose slides are being reworded by hand
+const wordKey=(v,b)=>v+"|"+b.name;
+// the slides of layout v as runs of chunk numbers, or null when a slide isn't made of whole chunks in order (reworded, or out of order)
+function chunkRuns(b,v){const ch=chunkList(b),sl=(b.slides[v]||[]).map((t,i)=>({t,i})).filter(x=>x.t.trim()),runs=[];let k=0;
+ for(const x of sl){const want=norm(x.t);const acc=[];let found=false;
+  for(let j=k;j<ch.length;j++){acc.push(j);if(norm(acc.map(n=>ch[n]).join("\n"))===want){found=true;k=j+1;break}}
+  if(!found)return null;runs.push(acc)}
+ return k===ch.length?runs:null}
+const slideIdx=(b,v)=>(b.slides[v]||[]).map((t,i)=>t.trim()?i:-1).filter(i=>i>=0);
+// rewrite the layout from runs; a slide's own cues stay with the chunk it starts at
+function setRuns(b,v,runs){const ch=chunkList(b),old=chunkRuns(b,v)||[],oi=slideIdx(b,v),by={};
+ old.forEach((r,n)=>{const x=taps[ownKey(v,b,oi[n])];if(x!=null)by[r[0]]=x});
+ (b.slides[v]||[]).forEach((_,i)=>delete taps[ownKey(v,b,i)]);
+ b.slides[v]=runs.map(r=>r.map(j=>ch[j]).join("\n"));
+ runs.forEach((r,n)=>{if(by[r[0]]!=null)taps[ownKey(v,b,n)]=by[r[0]]});
+ storeTaps();mark();draw()}
+function splitRun(b,v,s,p){const runs=chunkRuns(b,v);if(!runs||p<=0||p>=runs[s].length)return;histPush();runs.splice(s,1,runs[s].slice(0,p),runs[s].slice(p));setRuns(b,v,runs)}
+function joinRun(b,v,s){const runs=chunkRuns(b,v);if(!runs||s<=0)return;histPush();runs.splice(s-1,2,[...runs[s-1],...runs[s]]);setRuns(b,v,runs)}
+// a chunk moves only to the slide beside it, from the edge it is on, so the song stays in order
+const canMove=(runs,s,p,t)=>(t===s-1&&p===0)||(t===s+1&&p===runs[s].length-1);
+function moveChunk(b,v,s,p,t){const runs=chunkRuns(b,v);if(!runs||!canMove(runs,s,p,t))return false;histPush();
+ if(t<s)runs[t].push(runs[s].shift());else runs[t].unshift(runs[s].pop());setRuns(b,v,runs.filter(r=>r.length));return true}
+let dragChunk=null;
+function chunkRow(b,v,runs,s,idx){const ch=chunkList(b),run=runs[s];
+ const badge=$("button",{class:"t",title:"When this slide shows (follows the chunks). Click, then ← / → to give just this slide a time of its own.",onclick:ev=>select(b,idx[s],ev)},"—");
+ const chips=$("div",{class:"chunks"},...run.map((j,p)=>{const el=$("div",{class:"chunk",draggable:"true",tabindex:"0","data-p":p,style:`--c:${secColor(b.name)}`,
+   title:"Drag onto the slide above or below to move it there. "+(p>0?"⌥ Return starts a new slide here.":"")},
+   $("span",{class:"ctx",text:ruleText(ch[j])}),
+   p>0?$("button",{class:"csplit",title:"Start a new slide with this chunk (⌥ Return)",onclick:e=>{e.stopPropagation();splitRun(b,v,s,p)}},"↵ new slide"):"");
+  el.ondragstart=e=>{dragChunk={b,v,s,p};el.classList.add("dragging");e.dataTransfer.effectAllowed="move";try{e.dataTransfer.setData("text/plain",ch[j])}catch(x){}};
+  el.ondragend=()=>{dragChunk=null;el.classList.remove("dragging");document.querySelectorAll(".chunkrow.dropok,.chunkrow.dropno").forEach(x=>x.classList.remove("dropok","dropno"))};
+  el.onkeydown=e=>{if(e.key==="Enter"&&e.altKey&&p>0){e.preventDefault();splitRun(b,v,s,p)}};
+  return el}));
+ const row=$("div",{class:"r chunkrow","data-b":b.name,"data-i":idx[s],"data-s":s},badge,chips,
+  s>0?$("button",{class:"cjoin",title:"Put these chunks on the slide above",onclick:()=>joinRun(b,v,s)},"⤒ join"):$("span",{style:"width:44px;flex:none"}));
+ row.ondragover=e=>{if(!dragChunk||dragChunk.b!==b||dragChunk.v!==v)return;const ok=canMove(runs,dragChunk.s,dragChunk.p,s);
+  e.preventDefault();e.dataTransfer.dropEffect=ok?"move":"none";row.classList.toggle("dropok",ok&&s!==dragChunk.s);row.classList.toggle("dropno",!ok&&s!==dragChunk.s)};
+ row.ondragleave=()=>row.classList.remove("dropok","dropno");
+ row.ondrop=e=>{e.preventDefault();row.classList.remove("dropok","dropno");const d=dragChunk;dragChunk=null;if(!d||d.b!==b||d.v!==v||d.s===s)return;
+  if(!moveChunk(b,v,d.s,d.p,s)){const st=document.getElementById("tapstatus");if(st)st.textContent="Chunks keep the song's order: only the first or last chunk of a slide can move to the slide beside it."}};
+ return row}
+function chunkRows(b,v,runs){const idx=slideIdx(b,v),rows=$("div",{class:"rows"});
+ runs.forEach((_,s)=>rows.append(chunkRow(b,v,runs,s,idx)));
+ rows.append($("div",{class:"chunkhint",text:"Each box is a chunk of the Default. Drag one to the slide above or below, or use ↵ new slide / ⤒ join."}));return rows}
 function groupBox(b,used){b.slides[ver]=b.slides[ver]||(isCustom(ver)?[...(b.slides[DEF]||[])]:[]);const sl=b.slides[ver];
  const tiles=$("div",{class:"tiles","data-tb":b.name,"data-v":""});sl.forEach((_,i)=>tiles.append(tile(b,i)));
  if(!sl.length)tiles.append($("div",{class:"none",text:"No slides"}));
- const rows=$("div",{class:"rows"});sl.forEach((_,i)=>rows.append(editorRow(b,i)));
- rows.append($("button",{class:"addrow",onclick:()=>{sl.push("");mark();draw();focusTile(b.name,sl.length-1,0)}},"+ slide"));
+ const cruns=isCustom(ver)&&!wordEdit.has(wordKey(ver,b))?chunkRuns(b,ver):null;
+ const rows=cruns?chunkRows(b,ver,cruns):$("div",{class:"rows"});
+ if(!cruns){sl.forEach((_,i)=>rows.append(editorRow(b,i)));
+  rows.append($("button",{class:"addrow",onclick:()=>{sl.push("");mark();draw();focusTile(b.name,sl.length-1,0)}},"+ slide"))}
  const name=$("input",{class:"gname",value:b.name,style:`width:${Math.max(6,b.name.length*1.25+1)}ch`,oninput:e=>{e.target.style.width=Math.max(6,e.target.value.length*1.25+1)+"ch"},onchange:e=>{const old=b.name,n=e.target.value.trim();if(!n||block(n)){e.target.value=old;return}
   for(const k in taps)if(k.startsWith(old+":")){taps[n+k.slice(old.length)]=taps[k];delete taps[k]}
   const ex=(S.text.timing||{}).extend||{};if(ex[old]!=null){ex[n]=ex[old];delete ex[old]}if(occ[old]!=null){occ[n]=occ[old];delete occ[old]}
@@ -3043,7 +3105,11 @@ function esDraw(m,order){m.append(...esStatusBar(order));if(esWarn)m.append(esWa
 function addLayout(){if(rec)return;histPush();let n=1;while(customNames().includes("Layout "+n)||BASE_LAYOUTS.includes("Layout "+n))n++;
  const name="Layout "+n;S.text.blocks.forEach(b=>b.slides[name]=[...(b.slides[DEF]||[])]);ver=name;esView=false;sel=null;mark();draw()}
 // a made layout, one section: it follows the chunks' timing, or keeps cues of its own (needed when its slides don't start at chunks)
-function layoutTiming(b){const v=ver,own=ownHas(b,v),al=layoutAligned(b,v),out=[];
+function layoutTiming(b){const v=ver,own=ownHas(b,v),al=layoutAligned(b,v),out=[],words=wordEdit.has(wordKey(v,b)),runs=chunkRuns(b,v);
+ const wordBtn=words||!runs?$("button",{class:"sbtn",title:"Put this section's slides back to whole chunks of the Default"+(runs?"":" (slides you reworded start over from the chunks)"),onclick:()=>{
+   if(!runs&&!confirm("Put “"+b.name+"” in “"+v+"” back to the Default chunks, one chunk to a slide? Your rewording in this layout is replaced."))return;
+   histPush();wordEdit.delete(wordKey(v,b));if(!runs){(b.slides[v]||[]).forEach((_,i)=>delete taps[ownKey(v,b,i)]);b.slides[v]=[...chunkList(b)];storeTaps()}mark();draw()}},"Back to chunks"):
+  $("button",{class:"sbtn",title:"Type different words on this layout's slides. A slide that doesn't start at a chunk needs timing of its own.",onclick:()=>{wordEdit.add(wordKey(v,b));draw()}},"Edit words");
  const clear=()=>{histPush();ownKeysOf(b).filter(k=>{try{return JSON.parse(k.slice(1))[0]===v}catch(e){return false}}).forEach(k=>delete taps[k]);storeTaps();mark();draw()};
  if(own){out.push($("span",{class:"lyown",title:"This section keeps its own cues in this layout. They don't follow the chunks."},"Own timing"),
    $("button",{class:"sbtn recbtn",title:"Tap this layout's slides for this section again",onclick:()=>{stopRecording();recordOwn(b)}},"● Record"),
@@ -3052,10 +3118,10 @@ function layoutTiming(b){const v=ver,own=ownHas(b,v),al=layoutAligned(b,v),out=[
    $("button",{class:"sbtn",title:"Start from the chunks' times, then tap or move them for this layout only",onclick:()=>{histPush();const t=layoutTimes(b,v);ownEntries(v,b).forEach(e=>{if(t[e.i]!=null)taps[e.key]=t[e.i]});storeTaps();mark();draw()}},"Time separately"))}
  else out.push($("span",{class:"lywarn",title:"Some slides don't start where a chunk starts, so they can't follow the chunks' timing. Tap them here."},"Needs its own timing"),
    $("button",{class:"sbtn recbtn",onclick:()=>{stopRecording();recordOwn(b)}},"● Record"));
- return out}
+ out.push(wordBtn);return out}
 function layoutMenu(){const name=ver,es=esView,more=$("div",{class:"menu"}),made=!es&&isCustom(name),shown=es?"Español":layoutLabel(name),dl=defaultLayout();
  more.append($("button",{class:"mixbtn more",title:"More for “"+shown+"”",onclick:e=>{e.stopPropagation();more.classList.toggle("open")}},"⋯"));
- const all=f=>{histPush();S.text.blocks.forEach(b=>{b.slides[name]=f(b)});mark();draw()},close=()=>more.classList.remove("open");
+ const all=f=>{histPush();S.text.blocks.forEach(b=>{b.slides[name]=f(b);wordEdit.delete(wordKey(name,b))});mark();draw()},close=()=>more.classList.remove("open");
  const built=es?"Español is a language, not a layout":"Default is built in: builds use its name";
  const item=(label,on,fn,o={})=>$("button",{class:o.danger?"danger":"",title:on?(o.title||""):(o.why||built),...(on?{}:{disabled:""}),onclick:()=>{close();fn()}},label);
  const isDef=!es&&dl===name;
