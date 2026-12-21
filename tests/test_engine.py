@@ -1185,6 +1185,16 @@ def test_song_editor_refuses_saves_from_others_and_over_newer_files(tmp_path, mo
         code, _, revs = call("A", "api/settings", settings)
         assert code == 200 and json.loads(revs)["settings"]                # A saves; its page learns the revision
         assert call("A", "api/settings", dict(settings, routes={"Click": None}))[0] == 200   # again: still fine
+        call("A", "api/settings", dict(settings, click_unit="quarter"))
+        cur = si.load_settings(song)
+        if "click_unit" not in cur:       # (the page's save doesn't carry it: put one in as the click picker did)
+            shared.write_json(song / si.OUTPUT_FOLDER / si.SETTINGS, dict(cur, click_unit="quarter"))
+            call("A", "api/song")
+        code, _, revs = call("A", "api/click-unit", {"unit": ""})       # unlisted write: its own window isn't "another Mac"
+        assert code == 200, code
+        code, j, _ = call("A", "api/settings", dict(settings, routes={"Click": None}))
+        assert code == 200, j
+        assert not call("A", "api/lock", {})[1].get("changed")
 
         # someone else's save reaches this Mac (a lock that synced too late): A's save is refused
         cur = si.load_settings(song)
