@@ -848,11 +848,14 @@ def make_handler(song_folder: Path):
             after = getattr(self, "_after", None)
             if after is not None:           # a request that may have written files
                 self._after = None
-                path, = after
+                path, pre = after
                 sid = self._session()
                 if code == 200 and sid:
                     now = revisions(song_folder)
-                    if path in RELOADS:     # the page takes the whole song again
+                    if pre is not None:     # not a listed write (the click, arrangement cues): if this window
+                        if seen.get(sid) == pre:        # was in step before, it has what the request wrote
+                            seen[sid] = now
+                    elif path in RELOADS:     # the page takes the whole song again
                         seen[sid] = now
                     else:                   # it has what it just wrote
                         for k in WRITES.get(path, []):
@@ -1005,7 +1008,14 @@ def make_handler(song_folder: Path):
                     body = {}
                 return self._lock_api(path, body if isinstance(body, dict) else {})
             if path not in WRITES:
-                return self._post(path)
+                sid = self._session()
+                if not sid:
+                    return self._post(path)
+                self._after = (path, revisions(song_folder))
+                try:
+                    return self._post(path)
+                finally:
+                    self._after = None
             sid = self._session()
             other = locks.other(sid)
             if other:
@@ -1021,7 +1031,7 @@ def make_handler(song_folder: Path):
                 if sid:
                     locks.acquire(sid)
                     seen.setdefault(sid, dict(now))
-                self._after = (path,)
+                self._after = (path, None)
                 try:
                     return self._post(path)
                 finally:
