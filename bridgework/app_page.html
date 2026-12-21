@@ -150,6 +150,9 @@ tr.warnrow{background:#241F17}
 #shell>#view,#shell>#edview{min-width:0}
 #pcside{width:340px;flex:none;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--panel)}
 #pcside[hidden]{display:none!important}
+#pcside{position:relative}.pcgrip{position:absolute;top:0;bottom:0;right:-4px;width:8px;cursor:col-resize;z-index:5}
+.pcgrip:hover,.pcgrip:focus-visible,body.sizing .pcgrip{background:linear-gradient(90deg,transparent 3px,var(--blue) 3px,var(--blue) 5px,transparent 5px);outline:none}
+body.sizing{cursor:col-resize;user-select:none}body.sizing iframe{pointer-events:none}
 #pcside.strip{width:56px;align-items:center;gap:8px;padding:12px 0;overflow:auto}
 .pcshead{padding:12px 12px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:9px;flex:none}
 .pcsrow1{display:flex;align-items:flex-start;gap:6px}
@@ -433,7 +436,7 @@ button.cell:hover{filter:brightness(1.15)}
 .stepper .slabel small{font-size:11px}
 .sbtn{width:34px;height:34px;border-radius:6px;border:1px solid var(--line);background:#16181C;color:var(--text);font-weight:700}
 .sbpair{display:inline-flex;flex:none}.sbpair .sbtn:first-child{border-radius:6px 0 0 6px}.sbpair .sbtn:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
-.stval{width:96px;flex:none;text-align:left;padding-left:4px;white-space:nowrap;color:#EAF4FF}.stval.wide{width:176px}
+.stval{width:118px;flex:none;text-align:left;padding-left:4px;white-space:nowrap;color:#EAF4FF}.stval.wide{width:176px}
 .seg{display:flex;background:#16181C;border:1px solid var(--line);border-radius:6px;padding:2px}
 .seg button{border:0;border-radius:4px;padding:5px 9px;font-size:12px;background:transparent;color:var(--dim)}
 .btn.on{background:#2E5A8A;border-color:#2E5A8A;color:#EAF4FF;font-weight:600}
@@ -1902,8 +1905,18 @@ function renderSide(){const a=document.getElementById("pcside");if(!a)return;
  const keep=a.querySelector(".pcsbody"),top=keep?keep.scrollTop:0;
  a.innerHTML="";a.className=sideHidden()?"strip":"";
  a.append(...(sideHidden()?sideStrip():sideFull()));
+ a.style.width=sideHidden()?"":sideW()+"px";if(!sideHidden())a.append(sideGrip(a));
  const b=a.querySelector(".pcsbody");if(b)b.scrollTop=top;
  renderSwitcher()}
+// drag the sidebar's right edge to resize it (shared by both editors, remembered on this Mac); double-click puts it back
+const SIDE_W=[260,600,340],sideW=()=>Math.max(SIDE_W[0],Math.min(SIDE_W[1],+recall("tb.app.sidew",SIDE_W[2])||SIDE_W[2]));
+function sideGrip(a){return h("div",{class:"pcgrip",role:"separator","aria-orientation":"vertical","aria-label":"Resize the service order",title:"Drag to resize · double-click for the usual width",tabindex:"0",
+ ondblclick:()=>{store("tb.app.sidew",undefined);a.style.width=SIDE_W[2]+"px"},
+ onkeydown:e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();const w=Math.max(SIDE_W[0],Math.min(SIDE_W[1],sideW()+(e.key==="ArrowRight"?20:-20)));store("tb.app.sidew",w);a.style.width=w+"px"}},
+ onpointerdown:e=>{e.preventDefault();const x0=e.clientX,w0=a.getBoundingClientRect().width;document.body.classList.add("sizing");
+  const mv=ev=>{a.style.width=Math.max(SIDE_W[0],Math.min(SIDE_W[1],w0+ev.clientX-x0))+"px"};
+  const up=()=>{document.body.classList.remove("sizing");removeEventListener("pointermove",mv);removeEventListener("pointerup",up);store("tb.app.sidew",Math.round(parseFloat(a.style.width)))};
+  addEventListener("pointermove",mv);addEventListener("pointerup",up)}})}
 function sideIcon(path,t,fn,extra){return h("button",Object.assign({class:"iconbtn pcsib",title:t,"aria-label":t,onclick:fn},extra||{}),svg(path,15))}
 const PANEL_L='<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>';
 // the rows' state, for the strip and the counts
@@ -2466,8 +2479,10 @@ function attachBox(r){const box=h("div",{class:"padbox"}),songs=(L&&L.songs)||[]
    h("button",{class:"btn small",title:"Make a Bridgework song for this item and link it",onclick:()=>madeDialog({title:r.title,bpm:r.bpm||"",key:r.key||"",sequence:[]},x=>linkSong(r)(x.folder))},"Build a new one…")),
   h("div",{class:"note",text:"The item then plays as a song: its pad, key, tempo and arrangement are set here like any song's."}));return box}
 function itemPadKeys(P,i){const segs=(P.preview&&P.preview.segments)||[],k=segs.findIndex(s=>s.row===i);
- const nx=segs.slice(k+1).find(s=>s.kind==="song"),pv=segs.slice(0,Math.max(k,0)).reverse().find(s=>s.kind==="song");
- return {nx,pv,nk:nx?keyOf(P.items[nx.row]):"",pk:pv?keyOf(P.items[pv.row]):""}}
+ const nx=k<0?null:segs.slice(k+1).find(s=>s.kind==="song"),pv=k<0?null:segs.slice(0,k).reverse().find(s=>s.kind==="song");
+ // the service hasn't laid out (a song not ready yet): take the keys from the plan's own order, so a pad can still be added
+ const songAt=r=>r&&r.song&&keyOf(r),after=P.items.slice(i+1).find(songAt),before=P.items.slice(0,i).reverse().find(songAt);
+ return {nx,pv,nk:nx?keyOf(P.items[nx.row]):k<0&&after?keyOf(after):"",pk:pv?keyOf(P.items[pv.row]):k<0&&before?keyOf(before):""}}
 function itemPadBox(P,i,r,seg,stepper,steps){const S=svState(),pad=(S.item_pads||{})[r.id],K=itemPadKeys(P,i),box=h("div",{class:"padbox"}),own=r.song?keyOf(r):"";
  box.append(h("div",{class:"dim",style:"font-size:12px;margin-bottom:4px",text:"Pad on this "+(r.song?"song":"item")}));
  const edit=fn=>svEdit(s=>{s.item_pads=s.item_pads||{};fn(s.item_pads);if(!Object.keys(s.item_pads).length)delete s.item_pads});
