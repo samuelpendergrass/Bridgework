@@ -34,7 +34,7 @@ from . import libcache
 
 log = logging.getLogger(__name__)
 
-VERSION = 1                 # bump when what's kept changes shape, so old results are read again
+VERSION = 2                 # bump when what's kept changes shape, so old results are read again
 FACTS_FILE = "song-facts.json"
 KEEP_FILES = 300            # parsed songs kept on disk; the oldest go first
 
