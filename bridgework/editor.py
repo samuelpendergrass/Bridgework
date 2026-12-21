@@ -743,7 +743,7 @@ def _text_from_body(t: dict, saved):
             raise ValueError("This song has no lyrics yet.")
         return saved
     blocks = [lt.Block(str(b["name"]), list(b.get("lines", [])),
-                       {v: [str(x) for x in (b.get("slides") or {}).get(v, [])] for v in lt.VERSIONS}) for b in t["blocks"]]
+                       {v: [str(x) for x in sl] for v, sl in {**{v: [] for v in lt.VERSIONS}, **(b.get("slides") or {})}.items()}) for b in t["blocks"]]
     alts = lt.clean_alternates(t.get("alternates") or {}, {b.name: len(b.slides.get("1 Line") or []) for b in blocks})
     return lt.LyricText(str(t.get("source") or ""), blocks, dict(t.get("mapping") or {}), True, dict(t.get("timing") or {}),
                         alts, spanish_lyrics.clean(t.get("spanish")))
@@ -1123,7 +1123,7 @@ def make_handler(song_folder: Path):
                 s = song()
                 if path == "/api/song":
                     blocks = [lt.Block(b["name"], list(b.get("lines", [])),
-                                       {v: [str(x) for x in b.get("slides", {}).get(v, [])] for v in lt.VERSIONS})
+                                       {v: [str(x) for x in sl] for v, sl in {**{v: [] for v in lt.VERSIONS}, **(b.get("slides") or {})}.items()})
                               for b in body["blocks"]]
                     names = {b.name for b in blocks}
                     mapping = {str(k): (v if v in names else None) for k, v in body["mapping"].items()}
@@ -1587,6 +1587,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .shead .chev .cv{font-size:16px;line-height:1;transition:transform .22s ease}.shead .chev:hover{background:var(--accent);border-color:var(--accent);color:#1b1b1b}
 .section.group:not(.collapsed) .shead .chev .cv{transform:rotate(90deg)}
 .shead .mini{display:none;flex:1;min-width:0;align-items:center;gap:8px}.section.collapsed .shead .mini{display:flex}
+.seg.layouts,.seg.langs{margin-right:6px}.seg.langs{margin-left:6px}.addlayout{margin-left:6px;border-style:dashed}.ltools{display:flex;gap:8px;align-items:center}.ltools .lname{background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--accent);font:inherit;font-weight:600;padding:5px 9px}.ltools .danger{color:#e46a65}
 .shead .mini .smap{height:30px;min-width:240px}.shead .mini .smap .sm{top:4px}.shead .mini .smap button.sm.on{font-size:11px;flex-direction:row;align-items:center;gap:6px}.shead .mini .smap button.sm.on .mono{font-size:10px}
 .sbody{display:grid;grid-template-rows:1fr;transition:grid-template-rows .24s ease,opacity .2s ease}.sinner{min-height:0;overflow:hidden}
 .section.collapsed .sbody{grid-template-rows:0fr;opacity:0;pointer-events:none}.section.ready .sinner{overflow:visible}
@@ -1811,7 +1812,13 @@ function secColor(n){const k=colorKey(n),own=(S&&S.settings&&S.settings.colors)|
  const w=Object.keys(GROUP_COLORS).find(w=>base.replace(/ /g,"").startsWith(w));return w?GROUP_COLORS[w]:"#4a505c"}
 let S=null, ver="1 Line", dirty=false, pcList=null, pcMsg="";
 const $=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x.startsWith("on"))e[x]=y;else if(x==="text")e.textContent=y;else if(x==="value")e.value=y;else e.setAttribute(x,y)}k.forEach(c=>c!==""&&c!=null&&e.append(c));return e};
-const sep=()=>ver==="2 Line"?"\n":" ";
+const sep=()=>ver!=="1 Line"?"\n":" ";
+// slide layouts: 1 Line is the default (the smallest chunks, the ones that are tapped), 2 Line pairs them, and layouts made
+// here group them any way. A slide in a layout shows when the chunk its first line comes from was tapped.
+const BASE_LAYOUTS=["1 Line","2 Line"],isCustom=v=>!BASE_LAYOUTS.includes(v);
+const customNames=()=>{const o=[];S.text.blocks.forEach(b=>Object.keys(b.slides).forEach(k=>{if(isCustom(k)&&!o.includes(k))o.push(k)}));return o};
+const layoutLabel=v=>v==="1 Line"?"Default":v;
+const firstLine=t=>norm((t||"").split("\n").find(l=>l.trim())||"");
 function block(n){return S.text.blocks.find(b=>b.name===n)}
 async function load(){S=await (await fetch("api/song")).json();taps=null;dirty=false;LOCK.newer=S.newer||"";lockBar();draw();
  if(S.set_names&&S.set_names.ask&&!namesSeen){namesSeen=true;namesAsk()}}
@@ -1965,7 +1972,7 @@ function editorRow(b,i){const sl=b.slides[ver];
    if(v==="__new")splitAt(b,i);else if(v)sendTo(b,i,block(v))}},
   $("option",{value:"",text:"Send to…"}),...S.text.blocks.filter(x=>x!==b).map(x=>$("option",{value:x.name,text:x.name})),$("option",{value:"__new",text:"New section…"}));
  return $("div",{class:"r","data-b":b.name,"data-i":i},badge,ta,send,cut)}
-function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver];
+function groupBox(b,used){b.slides[ver]=b.slides[ver]||(isCustom(ver)?[...(b.slides["1 Line"]||[])]:[]);const sl=b.slides[ver];
  const tiles=$("div",{class:"tiles","data-tb":b.name,"data-v":""});sl.forEach((_,i)=>tiles.append(tile(b,i)));
  if(!sl.length)tiles.append($("div",{class:"none",text:"No slides"}));
  const rows=$("div",{class:"rows"});sl.forEach((_,i)=>rows.append(editorRow(b,i)));
@@ -2328,7 +2335,11 @@ const norm=t=>(t||"").toLowerCase().replace(/[^a-z0-9 ]/g,"").replace(/\s+/g," "
 // when each slide of version v shows (beats in the tapped occurrence; null = not tapped).
 // 2 Line follows 1 Line: a 2-line slide changes with the 1-line slide that starts it.
 function blockTimes(b,v){const one=b.slides["1 Line"]||[];const t1=one.map((t,i)=>{const k=keyFor(b,i);return k&&taps[k]!=null?taps[k]:null});
- if(v==="1 Line")return t1;const ones=one.map(norm),out=[];let k=0;
+ if(v==="1 Line")return t1;
+ if(isCustom(v)){const fl=one.map(firstLine),res=[];let k=0;      // a slide shows with the chunk its first line comes from; none: needs timing
+  (b.slides[v]||one).forEach(t=>{const f=firstLine(t);let j=-1;if(f)for(let i=k;i<fl.length;i++)if(fl[i]===f){j=i;break}
+   if(j<0){res.push(null);return}res.push(t1[j]);k=j+1});return res}
+ const ones=one.map(norm),out=[];let k=0;
  // the 2-line slides are the 1-line lines in order: match by position (a repeated line can't fool it)
  const filled=ones.map((t,i)=>t?i:-1).filter(i=>i>=0),twos=(b.slides["2 Line"]||[]).map(t=>t.split("\n").filter(l=>l.trim()).map(norm));
  if(JSON.stringify(twos.flat())===JSON.stringify(filled.map(i=>ones[i]))){let at=0;
@@ -2734,7 +2745,7 @@ function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;{const rp=do
   const badge=r.querySelector(".t");badge.textContent=t!=null?fmt(t):"—";badge.classList.toggle("set",t!=null);badge.classList.toggle("moved",moved(b,i));
   const core=coreList().includes(b),any=core&&blockTimes(b,ver).some(x=>x!=null),out=core&&(t!=null?t>=secEnd(b)-1e-6:any&&(sl(b)[i]||"").trim()!=="");
   r.classList.toggle("next",n>=0&&n===ptr&&!!rec&&!rec.auto);r.classList.toggle("sel",isSel(b,i));r.classList.toggle("out",out);
-  badge.title=out?(t!=null?"Past the end of this section: not included. Drag the section's end out to include it.":"Not tapped: not included."):badge.title;
+  badge.title=out?(t!=null?"Past the end of this section: not included. Drag the section's end out to include it.":isCustom(ver)?"Needs timing: this slide doesn't start where a default slide starts, so it has no tap to follow. Start it with the first words of a default slide.":"Not tapped: not included."):badge.title;
   document.querySelectorAll(`.tile[data-b="${CSS.escape(b.name)}"][data-i="${i}"]`).forEach(tl=>{tl.classList.toggle("sel",isSel(b,i));tl.classList.toggle("out",out)})});
  document.querySelectorAll(".tdone[data-b]").forEach(d=>{const b=block(d.dataset.b);d.textContent=b&&sectionDone(leader(b)||b)?"✓ tapped":""});
  document.querySelectorAll(".recbtn[data-b]").forEach(d=>{const b=block(d.dataset.b);d.textContent=b&&sectionDone(b)?"● Record again":"● Record"});
@@ -2794,7 +2805,9 @@ function songMap(b){const L=S.length||1,map=$("div",{class:"smap"});
   map.append(ov,h)}
  return map}
 // the 2-line slides that go with 1-line slides [a, z): the ones whose first line is among them
-function twoFor(b,a,z){const one=(b.slides["1 Line"]||[]).map(norm),first=t=>norm(t.split("\n")[0]);
+function twoFor(b,a,z,key){key=key||"2 Line";const one=(b.slides["1 Line"]||[]).map(norm),first=t=>norm(t.split("\n")[0]);
+ if(isCustom(key)){const src=b.slides[key];const ch=(b.slides["1 Line"]||[]).slice(a,z).filter(t=>t.trim());      // a made layout: the slides that start inside; none made yet: the chunks
+  if(!src)return ch;const inside=new Set((b.slides["1 Line"]||[]).slice(a,z).map(firstLine));return src.filter(t=>inside.has(firstLine(t)))}
  const inside=new Set(one.slice(a,z));const out=(b.slides["2 Line"]||[]).filter(t=>inside.has(first(t)));
  if(out.length)return out;const sl=(b.slides["1 Line"]||[]).slice(a,z),p=[];for(let i=0;i<sl.length;i+=2)p.push(sl.slice(i,i+2).join("\n"));return p}
 function resetBlock(b){if(!confirm(`Reset ${b.name}? Its taps, 2 Line moves and length change are cleared; its slides stay.`))return;
@@ -2817,10 +2830,12 @@ function sendTo(b,i,t){if(!t)return;if(ver!=="1 Line"){alert("Send slides on 1 L
  Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":")&&+k.slice(b.name.length+1)>=keep)delete taps[k]});
  if(ahead){const tk=Object.keys(taps).filter(k=>k.startsWith(t.name+":")).map(k=>[+k.slice(t.name.length+1),taps[k]]);
   tk.forEach(([k])=>delete taps[t.name+":"+k]);tk.forEach(([k,v])=>taps[t.name+":"+(k+m)]=v)}
- const mv2=twoFor(b,i,one.length),rest2=twoFor(b,0,i),t2=t.slides["2 Line"]||[];
+ const mv2=twoFor(b,i,one.length),rest2=twoFor(b,0,i),t2=t.slides["2 Line"]||[],tOld=(t.slides["1 Line"]||[]).filter(x=>x.trim());
  t.slides["1 Line"]=ahead?[...moving,...(t.slides["1 Line"]||[])]:[...(t.slides["1 Line"]||[]),...moving];
  t.slides["2 Line"]=ahead?[...mv2,...t2]:[...t2,...mv2];
- b.slides={"1 Line":one.slice(0,i),"2 Line":rest2};delete two[b.name];delete two[t.name];
+ const cu=customNames().filter(k=>b.slides[k]||t.slides[k]),mvC={},restC={};cu.forEach(k=>{mvC[k]=twoFor(b,i,one.length,k);restC[k]=twoFor(b,0,i,k);
+  const base=t.slides[k]||tOld;t.slides[k]=ahead?[...mvC[k],...base]:[...base,...mvC[k]]});
+ b.slides={"1 Line":one.slice(0,i),"2 Line":rest2};cu.forEach(k=>b.slides[k]=restC[k]);delete two[b.name];delete two[t.name];
  b.lines=b.slides["1 Line"].filter(x=>x.trim());t.lines=t.slides["1 Line"].filter(x=>x.trim());storeTaps();mark();draw()}
 function splitAt(b,i){const one=b.slides["1 Line"]||[];if(ver!=="1 Line"){alert("Split on 1 Line: switch to 1 Line and use ✂ on the slide that starts the new section.");return}
  if(i<=0||i>=one.length)return;
@@ -2830,9 +2845,10 @@ function splitAt(b,i){const one=b.slides["1 Line"]||[];if(ver!=="1 Line"){alert(
  if(block(name)){alert("There's already a lyric section called "+name+".");return}
  const keepTaps=one.slice(0,i).filter(t=>t.trim()).length;
  Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":")&&+k.slice(b.name.length+1)>=keepTaps)delete taps[k]});delete two[b.name];
- const first2=twoFor(b,0,i),rest2=twoFor(b,i,one.length),rest1=one.slice(i);
- b.slides={"1 Line":one.slice(0,i),"2 Line":first2};b.lines=b.slides["1 Line"].filter(t=>t.trim());
- const nb={name,lines:rest1.filter(t=>t.trim()),slides:{"1 Line":rest1,"2 Line":rest2}};openSecs.add(name);
+ const first2=twoFor(b,0,i),rest2=twoFor(b,i,one.length),rest1=one.slice(i),cu=customNames().filter(k=>b.slides[k]),firstC={},restC={};
+ cu.forEach(k=>{firstC[k]=twoFor(b,0,i,k);restC[k]=twoFor(b,i,one.length,k)});
+ b.slides={"1 Line":one.slice(0,i),"2 Line":first2};cu.forEach(k=>b.slides[k]=firstC[k]);b.lines=b.slides["1 Line"].filter(t=>t.trim());
+ const nb={name,lines:rest1.filter(t=>t.trim()),slides:{"1 Line":rest1,"2 Line":rest2}};cu.forEach(k=>nb.slides[k]=restC[k]);openSecs.add(name);
  S.text.blocks.splice(S.text.blocks.indexOf(b)+1,0,nb);
  // link it to the song sections with its name that have no lyrics yet
  const want=norm(name).replace(/ \d+$/,"");
@@ -2842,6 +2858,7 @@ function joinUp(b){if(ver!=="1 Line"){alert("Join on 1 Line: switch to 1 Line an
  if(!prev){alert("There's no lyric section above this one.");return}
  if(!confirm(`Join ${b.name}'s slides onto the end of ${prev.name}? ${b.name} goes away, and the song sections it played at are left without lyrics.`))return;
  Object.keys(taps).forEach(t=>{if(t.startsWith(b.name+":")||t.startsWith(prev.name+":"))delete taps[t]});delete two[b.name];delete two[prev.name];
+ customNames().filter(k=>prev.slides[k]||b.slides[k]).forEach(k=>{const ch=x=>(x.slides["1 Line"]||[]).filter(t=>t.trim());prev.slides[k]=[...(prev.slides[k]||ch(prev)),...(b.slides[k]||ch(b))]});
  prev.slides["1 Line"]=[...(prev.slides["1 Line"]||[]),...(b.slides["1 Line"]||[])];prev.slides["2 Line"]=[...(prev.slides["2 Line"]||[]),...(b.slides["2 Line"]||[])];
  prev.lines=prev.slides["1 Line"].filter(t=>t.trim());
  relink(()=>{S.text.blocks=S.text.blocks.filter(x=>x!==b);for(const m in S.text.mapping)if(S.text.mapping[m]===b.name)S.text.mapping[m]=null})}
@@ -3003,16 +3020,34 @@ function esWarnCard(){return $("div",{class:"notice eswarn"},$("div",{},$("b",{t
   $("p",{text:"CCLI's licence covers translating a song only when no published version exists, and the translation stays in your own services. Check SongSelect and MultiTracks first. If there is one, use Load published Español instead. Translated slides stay marked Translated until someone who speaks Español checks them."})),
  $("div",{class:"eswarnbtns"},$("button",{onclick:()=>{esWarn=false;draw()}},"Cancel"),$("button",{class:"primary",onclick:()=>{esWarn=false;esTranslate()}},"No published version: translate")))}
 function esDraw(m,order){m.append(...esStatusBar(order));if(esWarn)m.append(esWarnCard());if(esLoad)m.append(esLoadCard());esSections(order).forEach(s=>{const x=esBox(s);if(x)m.append(x)})}
+// ---- made layouts: add, rename, group in pairs, back to Default, delete (every lyric section carries each one) ----
+function addLayout(){if(rec)return;histPush();let n=1;while(customNames().includes("Layout "+n)||BASE_LAYOUTS.includes("Layout "+n))n++;
+ const name="Layout "+n;S.text.blocks.forEach(b=>b.slides[name]=[...(b.slides["1 Line"]||[])]);ver=name;esView=false;sel=null;mark();draw()}
+function layoutTools(){const name=ver,nm=$("input",{class:"lname",value:name,title:"Rename this layout",style:`width:${Math.max(8,name.length+2)}ch`,
+  onchange:e=>{const n=e.target.value.trim().slice(0,30);if(!n||n===name)return;if(BASE_LAYOUTS.includes(n)||customNames().includes(n)||n==="Default"){alert("There's already a layout called “"+n+"”.");e.target.value=name;return}
+   histPush();S.text.blocks.forEach(b=>{if(b.slides[name]){b.slides[n]=b.slides[name];delete b.slides[name]}});ver=n;mark();draw()}});
+ const all=f=>{histPush();S.text.blocks.forEach(b=>{b.slides[name]=f(b)});mark();draw()};
+ return $("div",{class:"ltools"},nm,
+  $("button",{title:"Make every slide in this layout two chunks of the Default",onclick:()=>{if(confirm("Group every section of “"+name+"” in pairs of Default slides? Your changes to this layout are replaced."))
+    all(b=>{const o=(b.slides["1 Line"]||[]).filter(t=>t.trim()),p=[];for(let i=0;i<o.length;i+=2)p.push(o.slice(i,i+2).join("\n"));return p})}},"Group in pairs"),
+  $("button",{title:"Start this layout over as a copy of Default",onclick:()=>{if(confirm("Start “"+name+"” over as a copy of Default? Your changes to this layout are replaced."))all(b=>[...(b.slides["1 Line"]||[])])}},"Match Default"),
+  $("button",{class:"danger",title:"Take this layout away. The Default and the timing stay.",onclick:()=>{if(!confirm("Delete the layout “"+name+"”? The Default slides and their timing stay."))return;
+    histPush();S.text.blocks.forEach(b=>delete b.slides[name]);ver="1 Line";mark();draw()}},"Delete layout"))}
 function drawLyrics(m){if(!taps){loadTaps();histReset();openSecs.clear();recOpened.clear();recOpenName=null}nowKey="";const stemKey=S.stems.map(s=>s.file).join("|")+"#"+JSON.stringify(refGaps());if(!chosen||chosenKey!==stemKey){chosen=defaultStems();chosenKey=stemKey}   // the reference if there is one, else every stem
  const E=tapEntries();if(ptr>E.length)ptr=0;
  const counts={};Object.values(S.text.mapping).forEach(v=>{if(v)counts[v]=(counts[v]||0)+1});
  const order=[];S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!order.includes(b))order.push(b)});
  S.text.blocks.forEach(b=>{if(!order.includes(b))order.push(b)});
- const vbar=$("div",{class:"verbar"},$("div",{class:"seg"},...["1 Line","2 Line"].map(v=>$("button",{class:v===ver&&!esView?"on":"",onclick:()=>{if(rec||v===ver&&!esView)return;keepSection(topSection(),()=>{ver=v;esView=false;sel=null;draw()})}},v)),
-   $("button",{class:esView?"on":"",title:"Español lyrics: one Español slide for each English 1-line slide",onclick:()=>{if(rec||esView)return;keepSection(topSection(),()=>{ver="1 Line";esView=true;sel=null;draw()})}},"Español")),
+ if(!esView&&ver!=="1 Line"&&ver!=="2 Line"&&!customNames().includes(ver))ver="1 Line";
+ const layoutTitle=v=>v==="1 Line"?"The smallest chunks of lyrics. These are the ones you tap; every other layout follows their timing.":v==="2 Line"?"Two chunks to a slide, made for you. Follows the Default timing.":"Your own grouping of the lyrics. Each slide shows when the first words on it were tapped.";
+ const vbar=$("div",{class:"verbar"},$("div",{class:"seg layouts"},...["1 Line","2 Line",...customNames()].map(v=>$("button",{class:v===ver&&!esView?"on":"",title:layoutTitle(v),onclick:()=>{if(rec||v===ver&&!esView)return;keepSection(topSection(),()=>{ver=v;esView=false;sel=null;draw()})}},layoutLabel(v)))),
+  $("button",{class:"addlayout",title:"Make another way of grouping the lyrics into slides. It starts as a copy of Default and follows its timing.",...(rec?{disabled:""}:{}),onclick:addLayout},"+ Layout"),
+  $("div",{class:"seg langs",title:"The Español slides, one for each Default slide, on the same timing"},
+   $("button",{class:esView?"on":"",onclick:()=>{if(rec||esView)return;keepSection(topSection(),()=>{ver="1 Line";esView=true;sel=null;draw()})}},"Español")),
+  !esView&&isCustom(ver)?layoutTools():"",
   esView?$("span",{class:"lbl",text:"Español uses the 1 Line timing, so there's nothing new to tap."}):"",esView?$("span",{style:"flex:1"}):"",
   esView?"":$("span",{class:"lbl",text:ver==="2 Line"?"2-line slides change with the 1-line slide that starts them unless you move one. Taps are recorded on 1 Line.":
-   (S.text.source?"From "+S.text.source+(S.text.edited?" · edited":""):"")}),esView?"":$("span",{style:"flex:1"}),
+   (isCustom(ver)?"Slides in this layout follow the Default timing. A slide that doesn't start with the first words of a Default slide is marked “—” and left out until it does.":S.text.source?"From "+S.text.source+(S.text.edited?" · edited":""):"")}),esView?"":$("span",{style:"flex:1"}),
   ver==="2 Line"&&!esView?$("button",{title:"Rebuild every 2-line slide by pairing the 1-line slides",onclick:()=>{if(!confirm("Replace all 2-line slides with pairs of the 1-line slides?"))return;
    S.text.blocks.forEach(b=>{const one=b.slides["1 Line"]||[];b.slides["2 Line"]=[];for(let i=0;i<one.length;i+=2)b.slides["2 Line"].push(one.slice(i,i+2).join("\n"))});two={};storeTaps();mark();draw()}},"Rebuild 2 Line from 1 Line"):"",
   esView?"":$("button",{onclick:()=>{const n=(prompt("Name for the new section (e.g. TAG)")||"").trim();if(!n||block(n))return;
