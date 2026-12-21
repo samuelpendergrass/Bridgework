@@ -1580,6 +1580,16 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px 14px;margin-bottom:12px}
 .section.blank{opacity:.72}
 .shead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.section.group{transition:padding .22s ease}.section.group.collapsed{padding-bottom:12px}
+.section.group .shead{transition:margin .22s ease}.section.group.collapsed .shead{margin-bottom:0;cursor:pointer}
+.shead .hx{display:contents}.section.collapsed .shead .hx{display:none}
+.shead .chev{border:0;background:none;padding:2px 4px;margin:0 -6px 0 -6px;color:var(--dim);font-size:12px;line-height:1;transition:transform .22s ease}
+.shead .chev:hover{color:var(--text)}.section.group:not(.collapsed) .shead .chev{transform:rotate(90deg)}
+.shead .mini{display:none;flex:1;min-width:0;align-items:center;gap:8px}.section.collapsed .shead .mini{display:flex}
+.shead .mini .smap{height:30px;min-width:240px}.shead .mini .smap .sm{top:4px}.shead .mini .smap button.sm.on{font-size:11px;flex-direction:row;align-items:center;gap:6px}.shead .mini .smap button.sm.on .mono{font-size:10px}
+.sbody{display:grid;grid-template-rows:1fr;transition:grid-template-rows .24s ease,opacity .2s ease}.sinner{min-height:0;overflow:hidden}
+.section.collapsed .sbody{grid-template-rows:0fr;opacity:0;pointer-events:none}.section.ready .sinner{overflow:visible}
+@media (prefers-reduced-motion:reduce){.sbody,.section.group,.section.group .shead,.shead .chev{transition:none}}
 .altstrip{display:flex;flex-direction:column;gap:8px;margin:-2px 0 12px}.altstrip>.mixchips{flex:none}button.mixchip.altchip{color:#fff}
 .pair.wide{grid-template-columns:minmax(0,1fr) minmax(400px,56%)}
 .altbtns{display:flex;gap:6px}.altbtns .sbtn{height:30px;padding:0 12px;font-size:12.5px}.althint{margin-left:12px}
@@ -1973,11 +1983,16 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
     const el=document.querySelector(`.slidebar[data-b="${CSS.escape(b.name)}"]`);if(el)el.replaceWith(slideBar(b));refreshTaps()}},
     ...o.map((s,j)=>{const op=$("option",{value:j,text:`at bar ${Math.round(s.bar*100)/100}`});if(j===(occ[b.name]||0))op.selected=true;return op})):
   $("small",{text:"at bar "+Math.round(o[0].bar*100)/100});
- return $("div",{class:"section group"+(used?"":" unused"),"data-sec":b.name,onmouseenter:()=>{hoverPanel=b.name}},
-  $("div",{class:"shead"},$("span",{class:"dot",style:`background:${secColor(b.name)}`}),
-   core?$("button",{class:"sbtn secplay2","data-b":b.name,title:"Play this section from a bar before it, with its slides, to check the timing",onclick:()=>playPanel(b)},"▶"):"",name,where,
-   $("small",{text:o.length>1?`used ${o.length}× in the song`:""}),core?$("span",{class:"nowat"}):"",
-   core?$("span",{class:"tdone","data-b":b.name}):"",$("span",{style:"flex:1"}),
+ const open=secOpen(b.name),linked=S.sections.some(s=>S.text.mapping[s.index]===b.name);
+ return $("div",{class:"section group"+(used?"":" unused")+(open?" ready":" collapsed"),"data-sec":b.name,onmouseenter:()=>{hoverPanel=b.name}},
+  $("div",{class:"shead",title:open?"":"Click to open this section",onclick:e=>{if(e.target.closest("button,input,select,textarea,a,.smap,.menu"))return;setSecOpen(b.name,!secOpen(b.name))}},
+   $("button",{class:"chev",title:"Open or close this section","aria-expanded":String(open),onclick:()=>setSecOpen(b.name,!secOpen(b.name))},"▸"),
+   $("span",{class:"dot",style:`background:${secColor(b.name)}`}),
+   core?$("button",{class:"sbtn secplay2","data-b":b.name,title:"Play this section from a bar before it, with its slides, to check the timing",onclick:()=>playPanel(b)},"▶"):"",name,
+   $("span",{class:"hx"},where,$("small",{text:o.length>1?`used ${o.length}× in the song`:""})),core?$("span",{class:"nowat"}):"",
+   core?$("span",{class:"tdone","data-b":b.name}):"",
+   $("span",{class:"mini"},$("span",{class:"lbl",text:"Plays at"}),songMap(b),linked?"":$("span",{class:"lbl",text:"nowhere yet"})),
+   $("span",{class:"hx"},$("span",{style:"flex:1"}),
    core&&lead?$("span",{class:"follows",title:"Its lyrics are mostly the same as "+lead.name+"’s, so it uses that timing (moved to its own time through)"},"Timing follows "+lead.name):"",
    core&&lead?$("button",{class:"sbtn",title:"Tap this section on its own",onclick:()=>{histPush();separate().push(b.name);storeTaps();mark();draw()}},"Time separately"):"",
    core&&!lead&&cand?$("button",{class:"sbtn",title:"Use "+cand.name+"’s timing instead of its own taps",onclick:()=>{histPush();S.text.timing.separate=separate().filter(n=>n!==b.name);storeTaps();mark();draw()}},"Use "+cand.name+"’s timing"):"",
@@ -1991,10 +2006,30 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||[];const sl=b.slides[ver]
    core&&!lead?$("button",{class:"sbtn recbtn","data-b":b.name,onclick:()=>{stopRecording();recordSection(b)}},"● Record"):"",
    core&&!lead?$("button",{class:"sbtn",title:"Clear this section's taps, 2 Line moves and length change",onclick:()=>resetBlock(b)},"Reset"):"",
    core&&!alts(b).length?altAdd(b):"",
-   moreMenu(b)),
+   moreMenu(b))),
+  $("div",{class:"sbody"},$("div",{class:"sinner"},
   core?altStrip(b):"",
   ...(altTab[b.name]&&curAlt(b)?[linkRow(b),$("div",{class:"pair wide"},altTiles(b),altRows(b)),core?slideBar(b):""]:
-   [linkRow(b),core?warn2(b):"",$("div",{class:"pair"+(core&&alts(b).length?" wide":"")},tiles,rows),core?slideBar(b):""]))}
+   [linkRow(b),core?warn2(b):"",$("div",{class:"pair"+(core&&alts(b).length?" wide":"")},tiles,rows),core?slideBar(b):""]))))}
+// ---- open / closed lyric sections: closed shows one bar (dot, play, name, tapped, where it plays) ----
+// Every section starts closed. Recording opens the section it's recording and closes the one it opened before.
+let openSecs=new Set(),recOpened=new Set(),recOpenName=null;
+const secOpen=n=>openSecs.has(n)||recOpened.has(n);
+function setSecOpen(n,on,auto){if(!auto){recOpened.delete(n);if(on)openSecs.add(n);else openSecs.delete(n)}
+ else if(on)recOpened.add(n);else recOpened.delete(n);
+ const c=secCard(n);if(!c)return;const open=secOpen(n);if(c.classList.contains("collapsed")!==open)return updOpenAll();
+ c.classList.remove("ready");c.classList.toggle("collapsed",!open);
+ const ch=c.querySelector(".shead .chev");if(ch)ch.setAttribute("aria-expanded",String(open));c.querySelector(".shead").title=open?"":"Click to open this section";
+ if(open){const body=c.querySelector(".sbody"),done=()=>{if(secOpen(n))c.classList.add("ready")};
+  body.addEventListener("transitionend",e=>{if(e.target===body)done()},{once:true});setTimeout(done,400)}
+ updOpenAll()}
+function setAllOpen(on){recOpened.clear();document.querySelectorAll(".section.group[data-sec]").forEach(c=>setSecOpen(c.dataset.sec,on))}
+function updOpenAll(){const b=document.getElementById("openall");if(!b)return;const any=[...document.querySelectorAll(".section.group[data-sec]")].some(c=>!c.classList.contains("collapsed"));
+ b.textContent=any?"Close all":"Open all";b.dataset.on=any?"1":""}
+// recording opens the section being recorded; it stays open when recording stops
+function syncRecOpen(){const want=rec&&rec.b?rec.b.name:null;if(want===recOpenName)return;const prev=recOpenName;recOpenName=want;
+ if(!want)return;if(prev&&prev!==want&&recOpened.has(prev))setSecOpen(prev,false,true);
+ if(!secOpen(want)){setSecOpen(want,true,true);setTimeout(()=>{const c=secCard(want);if(c&&rec&&rec.b&&rec.b.name===want)c.scrollIntoView({block:"start",behavior:"smooth"})},260)}}
 // ---- alternate lyrics: other slides for a section, for a time through that sings it differently ----
 // Each alternate's slides point at the original 1-line slide they come from, so they keep its timing.
 let altTab={};                               // lyric section -> the alternate open on its card (absent: Original)
@@ -2700,8 +2735,8 @@ function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;{const rp=do
   document.querySelectorAll(`.tile[data-b="${CSS.escape(b.name)}"][data-i="${i}"]`).forEach(tl=>{tl.classList.toggle("sel",isSel(b,i));tl.classList.toggle("out",out)})});
  document.querySelectorAll(".tdone[data-b]").forEach(d=>{const b=block(d.dataset.b);d.textContent=b&&sectionDone(leader(b)||b)?"✓ tapped":""});
  document.querySelectorAll(".recbtn[data-b]").forEach(d=>{const b=block(d.dataset.b);d.textContent=b&&sectionDone(b)?"● Record again":"● Record"});
- drawSongMarks();drawSlideMarks();
- const cur=document.querySelector(".rows .r.next")||document.querySelector(".rows .r.now");if(cur&&(playing||rec))cur.scrollIntoView({block:"nearest",behavior:"smooth"});
+ drawSongMarks();drawSlideMarks();syncRecOpen();
+ const cur=document.querySelector(".rows .r.next")||document.querySelector(".rows .r.now");if(cur&&(playing||rec)&&!cur.closest(".collapsed"))cur.scrollIntoView({block:"nearest",behavior:"smooth"});
  document.querySelectorAll(".secplay2[data-b]").forEach(x=>{const on=panelPlay===x.dataset.b&&!!(playing||starting);x.textContent=on?(starting&&!playing?"…":"■"):"▶";x.classList.toggle("going",on)});
  updSelBar();
  const pb=document.getElementById("playbtn");if(pb){pb.textContent=starting&&!rec?"… Loading":playing&&!rec?"❚❚ Pause":"▶ Play";pb.classList.toggle("going",!!playing&&!rec)}
@@ -2794,7 +2829,7 @@ function splitAt(b,i){const one=b.slides["1 Line"]||[];if(ver!=="1 Line"){alert(
  Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":")&&+k.slice(b.name.length+1)>=keepTaps)delete taps[k]});delete two[b.name];
  const first2=twoFor(b,0,i),rest2=twoFor(b,i,one.length),rest1=one.slice(i);
  b.slides={"1 Line":one.slice(0,i),"2 Line":first2};b.lines=b.slides["1 Line"].filter(t=>t.trim());
- const nb={name,lines:rest1.filter(t=>t.trim()),slides:{"1 Line":rest1,"2 Line":rest2}};
+ const nb={name,lines:rest1.filter(t=>t.trim()),slides:{"1 Line":rest1,"2 Line":rest2}};openSecs.add(name);
  S.text.blocks.splice(S.text.blocks.indexOf(b)+1,0,nb);
  // link it to the song sections with its name that have no lyrics yet
  const want=norm(name).replace(/ \d+$/,"");
@@ -2965,7 +3000,7 @@ function esWarnCard(){return $("div",{class:"notice eswarn"},$("div",{},$("b",{t
   $("p",{text:"CCLI's licence covers translating a song only when no published version exists, and the translation stays in your own services. Check SongSelect and MultiTracks first. If there is one, use Load published Español instead. Translated slides stay marked Translated until someone who speaks Español checks them."})),
  $("div",{class:"eswarnbtns"},$("button",{onclick:()=>{esWarn=false;draw()}},"Cancel"),$("button",{class:"primary",onclick:()=>{esWarn=false;esTranslate()}},"No published version: translate")))}
 function esDraw(m,order){m.append(...esStatusBar(order));if(esWarn)m.append(esWarnCard());if(esLoad)m.append(esLoadCard());esSections(order).forEach(s=>{const x=esBox(s);if(x)m.append(x)})}
-function drawLyrics(m){if(!taps){loadTaps();histReset()}nowKey="";const stemKey=S.stems.map(s=>s.file).join("|")+"#"+JSON.stringify(refGaps());if(!chosen||chosenKey!==stemKey){chosen=defaultStems();chosenKey=stemKey}   // the reference if there is one, else every stem
+function drawLyrics(m){if(!taps){loadTaps();histReset();openSecs.clear();recOpened.clear();recOpenName=null}nowKey="";const stemKey=S.stems.map(s=>s.file).join("|")+"#"+JSON.stringify(refGaps());if(!chosen||chosenKey!==stemKey){chosen=defaultStems();chosenKey=stemKey}   // the reference if there is one, else every stem
  const E=tapEntries();if(ptr>E.length)ptr=0;
  const counts={};Object.values(S.text.mapping).forEach(v=>{if(v)counts[v]=(counts[v]||0)+1});
  const order=[];S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(b&&!order.includes(b))order.push(b)});
@@ -2978,7 +3013,8 @@ function drawLyrics(m){if(!taps){loadTaps();histReset()}nowKey="";const stemKey=
   ver==="2 Line"&&!esView?$("button",{title:"Rebuild every 2-line slide by pairing the 1-line slides",onclick:()=>{if(!confirm("Replace all 2-line slides with pairs of the 1-line slides?"))return;
    S.text.blocks.forEach(b=>{const one=b.slides["1 Line"]||[];b.slides["2 Line"]=[];for(let i=0;i<one.length;i+=2)b.slides["2 Line"].push(one.slice(i,i+2).join("\n"))});two={};storeTaps();mark();draw()}},"Rebuild 2 Line from 1 Line"):"",
   esView?"":$("button",{onclick:()=>{const n=(prompt("Name for the new section (e.g. TAG)")||"").trim();if(!n||block(n))return;
-   S.text.blocks.push({name:n,lines:[],slides:{"1 Line":[""],"2 Line":[""]}});mark();draw();focusTile(n,0,0)}},"+ New section"));
+   S.text.blocks.push({name:n,lines:[],slides:{"1 Line":[""],"2 Line":[""]}});openSecs.add(n);mark();draw();focusTile(n,0,0)}},"+ New section"),
+  esView?"":$("button",{id:"openall",title:"Open or close every lyric section",onclick:e=>setAllOpen(!e.currentTarget.dataset.on)},"Open all"));
  m.append($("div",{class:"band"},...tapBar(),songBar(),vbar));
  const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> records from the playhead (click the song bar to move it) after the pre-roll, with a count-in, then carries on into the next sections that need taps; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a slide, its time or its marker (<kbd>⌘</kbd>-click or <kbd>Shift</kbd>-click for more), then <kbd>←</kbd> <kbd>→</kbd> moves them a beat (on 2 Line just that slide moves, marked <span style=\"color:#7aa7e0\">•</span>, and <kbd>Backspace</kbd> puts it back). Double-click a slide to edit its text. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
  const howto=$("details",{class:"howto"},$("summary",{text:"How recording works"}),hint);
@@ -2988,7 +3024,7 @@ function drawLyrics(m){if(!taps){loadTaps();histReset()}nowKey="";const stemKey=
  if(refLooksOff()&&chosen.some(f=>f.startsWith("ref:")))m.append($("div",{class:"notice warn"},$("span",{text:refOffText()+" Taps made against it can land in the wrong place."}),
   $("button",{class:"primary",onclick:()=>{stop();tab="tracks";draw();if(canFind())findSections()}},canFind()?"Find its sections →":"Check it on the Tracks tab →")));
  if(esView)esDraw(m,order);else order.forEach(b=>m.append(groupBox(b,counts[b.name]||0)));
- refreshTaps();tick()}
+ updOpenAll();refreshTaps();tick()}
 document.addEventListener("keydown",e=>{if(tab!=="lyrics"||!S||!S.text||e.metaKey||e.ctrlKey||e.altKey)return;
  const t=e.target.tagName;if(/^(TEXTAREA|INPUT|SELECT)$/.test(t)&&!rec)return;     // typing in the slides
  if(e.code==="Space"){e.preventDefault();if(rec)tapNow();else playing||starting?stop():play(posBeats)}
