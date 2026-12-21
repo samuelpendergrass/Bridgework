@@ -993,6 +993,42 @@ def opening_files(plan, song_key: str, op: dict = None):
     return files, kc
 
 
+def listen_audio(config: Path, name: str) -> Optional[Path]:
+    """A countdown file's sound as a WAV the browser can play, for the Service editor's Listen: a WAV as it is,
+    anything else (a .mov, .mp4 or AIFF) made once into a WAV (macOS afconvert, else ffmpeg) and kept until the
+    file changes. None when it isn't one of Config/Videos' files or this Mac can't read it."""
+    import hashlib
+    import shutil
+    import subprocess
+    import tempfile
+    if name not in video_files(Path(config)):
+        return None
+    src = Path(config) / VIDEOS / name
+    if src.suffix.lower() == ".wav":
+        return src if src.is_file() else None
+    try:
+        tag = hashlib.sha1(f"{src}|{src.stat().st_mtime_ns}|{src.stat().st_size}".encode()).hexdigest()[:16]
+    except OSError:
+        return None
+    out = Path(tempfile.gettempdir()) / "bridgework-countdown" / f"{src.stem}-{tag}.wav"
+    if out.exists():
+        return out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tools = []
+    if shutil.which("afconvert") or Path("/usr/bin/afconvert").exists():
+        tools.append(["afconvert", "-f", "WAVE", "-d", "LEI16@44100", str(src), str(out)])
+    if shutil.which("ffmpeg"):
+        tools.append(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-vn", "-ar", "44100", "-c:a", "pcm_s16le", str(out)])
+    for cmd in tools:
+        try:
+            if subprocess.run(cmd, capture_output=True, timeout=300).returncode == 0 and out.exists():
+                return out
+        except (OSError, subprocess.SubprocessError):
+            continue
+        out.unlink(missing_ok=True)
+    return None
+
+
 def opening_info(plan, segs) -> Optional[dict]:
     """How the countdown leads into the first song for this service: the countdown item and the
     song after it, the countdown's key against the song's, and the pad to bridge them."""
@@ -1020,7 +1056,7 @@ def opening_info(plan, segs) -> Optional[dict]:
     # The countdown's End is its zero point: where the clock reads zero (the video's "Ends at", else Planning
     # Center's length). The song and the pad are timed from there; whatever the file plays after it is the
     # tail, which the pad (same key) plays under. The tail is shown, never used for timing.
-    overlap, vsecs, cd_len = 0.0, 0.0, 0
+    overlap, vsecs, cd_len, zero = 0.0, 0.0, 0, None
     if first.song:
         zero, vsecs = plan.countdown_zero(getattr(cd.item, "seconds", 0) or 0)
         vsecs = vsecs or 0.0
@@ -1037,4 +1073,4 @@ def opening_info(plan, segs) -> Optional[dict]:
     return {"countdown": cid, "first": str(first.item.id), "via": str(via.item.id) if via else None,
             "key": f"{cid}|{(via or first).item.id}", "mode": op.get("mode"),
             "song_key": song_key, "files": files, "kc": kc, "pad": pad, "limit": limit, "overlap": overlap,
-            "video_secs": round(vsecs), "cd_len": round(cd_len or 0), "room": round((cd.end - cd.start) * 60 / first.song.bpm) if first.song and first.song.bpm else 0}
+            "zero": round(zero, 3) if zero else 0, "video_secs": round(vsecs), "cd_len": round(cd_len or 0), "room": round((cd.end - cd.start) * 60 / first.song.bpm) if first.song and first.song.bpm else 0}

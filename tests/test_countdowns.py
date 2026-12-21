@@ -126,3 +126,15 @@ def test_a_service_with_no_ableton_time_uses_planning_centers_bumper_time():
     b = app.pc_bumper(rows)                     # timed from the countdown, to the bumper
     # timed from the countdown, to the bumper; "Delay start" is marked pre-service, so it isn't counted
     assert (b["title"], b["at"], b["from"], b["pre_skipped"]) == ("Sermon Bumper", 420, "countdown", ["Delay start"])
+
+
+def test_listen_gets_a_countdown_files_sound_as_a_wav(tmp_path):
+    import wave
+    cfg = tmp_path / "Config"
+    (cfg / prod.VIDEOS).mkdir(parents=True)
+    with wave.open(str(cfg / prod.VIDEOS / "Countdown - C.wav"), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b"\0\0" * 80)
+    (cfg / prod.VIDEOS / "Clip.mov").write_bytes(b"not a movie")
+    assert prod.listen_audio(cfg, "Countdown - C.wav") == cfg / prod.VIDEOS / "Countdown - C.wav"
+    assert prod.listen_audio(cfg, "../secret.wav") is None and prod.listen_audio(cfg, "Nope.wav") is None   # only Config/Videos' own files
+    assert prod.listen_audio(cfg, "Clip.mov") is None       # this tool can't read it: said, not a crash
