@@ -1750,7 +1750,7 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .verbar{flex-wrap:wrap}.esrows{display:flex;flex-direction:column}.esrow{display:grid;grid-template-columns:32px minmax(0,1fr) minmax(0,1fr) 112px;gap:12px;align-items:center;padding:4px 6px;border-radius:8px}.esrow.eshead{font-size:11px;color:var(--dim);padding-bottom:2px}.esrow.warn{background:rgba(242,165,65,.07)}.esn{color:var(--dim);font-variant-numeric:tabular-nums;font-size:12px}.esen{color:#b8bcc2}.esin{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px 9px;font-size:14px}.esin:focus{border-color:var(--accent);outline:none}.esrow.warn .esin{border-color:#6b5420}.eschip{font-size:12px;padding:2px 10px;border-radius:999px;border:0;justify-self:start;white-space:nowrap}.eschip.none{background:#262a31;color:var(--dim)}.esstatus{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:9px 14px;margin:0 0 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:13px}.esamber{color:#e6c98a}.esgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:18px}.esleft,.esright{display:flex;flex-direction:column;gap:10px;min-width:0}.esleft>button{align-self:flex-start}.espaste{min-height:300px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:13px/1.55 ui-monospace,Menlo,monospace;resize:vertical}.esmatch{display:grid;grid-template-columns:120px 18px 120px minmax(0,1fr);gap:10px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:9px;font-size:13px}.esmatch.warn{border-color:#6b5420;background:rgba(242,165,65,.06);color:#e6c98a}.esmatch.miss{color:var(--dim)}.esfoot{display:flex;align-items:center;gap:12px;margin-top:14px}.esload{border-color:#4a5058}.eswarn{align-items:flex-start}.eswarn p{margin:4px 0 0;line-height:1.45}.eswarnbtns{display:flex;gap:8px;flex:none;margin-left:auto}.esq{display:flex;gap:8px}.espc{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}.espc small{color:var(--dim)}
 .shead .sbtn{padding:3px 9px;font-size:12px}.shead .del{margin-left:0}.shead .tdone{color:#6cc070;font-size:12px}
 .rows .r .t{width:52px;flex:none;border:0;background:none;padding:6px 0 0;text-align:right;color:var(--dim);font:11px ui-monospace,Menlo,monospace}
-.rows .r .t.set{color:var(--text)}.rows .r .t:focus{outline:0}
+.rows .r input.t{background:transparent;border:1px solid transparent;border-radius:5px;outline:0;padding:5px 3px 4px;margin-top:1px;cursor:text}.rows .r input.t:hover{border-color:var(--line)}.rows .r input.t:focus{border-color:#7aa7e0;background:var(--panel2);color:var(--text)}.rows .r .t.set{color:var(--text)}.rows .r .t:focus{outline:0}
 .rows .r.next{box-shadow:inset 3px 0 #5b4a2a}
 .rows .r.chunkrow{display:flex;gap:6px;align-items:flex-start;padding:4px 8px 4px 0}.rows .r.chunkrow .t{padding-top:10px}
 
@@ -2012,8 +2012,9 @@ function editorRow(b,i){const sl=b.slides[ver];
   if(e.key==="Backspace"&&i===0&&!ta.value&&sl.length>1){e.preventDefault();const o0=sl.map((_,k)=>k);editSlides(b,sl.slice(1),o0.slice(1));storeTaps();mark();draw();focusTile(b.name,0,0);return}
   if(e.key==="ArrowDown"&&ta.selectionStart===ta.value.length){const n=document.querySelectorAll(".rows textarea"),k=[...n].indexOf(ta);if(n[k+1]){e.preventDefault();n[k+1].focus()}}
   if(e.key==="ArrowUp"&&ta.selectionStart===0){const n=document.querySelectorAll(".rows textarea"),k=[...n].indexOf(ta);if(k>0){e.preventDefault();n[k-1].focus()}}};
- const badge=$("button",{class:"t",title:ver===DEF?"When this slide shows. Click, then ← / → to move it.":"When this slide shows (follows the chunks). Click, then ← / → to give just this slide a time of its own.",
-  onclick:ev=>select(b,i,ev)},"—");
+ const badge=$("input",{class:"t",type:"text",size:6,placeholder:"—","aria-label":"Bar where this slide shows",title:(ver===DEF?"When this slide shows (bar.beat).":"When this slide shows (follows the chunks).")+" Click to select it (← / → moves it), or type a bar like 5 or 5.3 and press Return.",
+  onclick:ev=>select(b,i,ev),onkeydown:ev=>{if(ev.key==="Enter"){ev.preventDefault();ev.target.blur()}else if(ev.key==="Escape"){ev.target.dataset.skip="1";ev.target.blur()}ev.stopPropagation()},
+  onblur:ev=>{const el=ev.target;if(el.dataset.skip){delete el.dataset.skip;refreshTaps();return}const x=parseBar(el.value);if(x!=null&&!(blockTimes(b,ver)[i]===x))setCueAt(b,i,x);else refreshTaps()}});
  const cut=i>0?$("button",{class:"cut",title:"Start a new lyric section with this slide (and the ones after it)",onclick:()=>splitAt(b,i)},"✂"):
   $("button",{class:"cut",title:"Join these slides onto the end of the lyric section above",onclick:()=>joinUp(b)},"⤒");
  const send=$("select",{class:"send",title:"Send this slide, and the ones after it, to another lyric section",onchange:e=>{const v=e.target.value;e.target.value="";
@@ -2753,6 +2754,15 @@ function nudge(dir){if(!sel)return;let moved=false;
   else{if(!ownHas(b,x.v)){const t0=layoutTimes(b,x.v);ownEntries(x.v,b).forEach(e=>{if(t0[e.i]!=null)taps[e.key]=t0[e.i]})}      // moving a slide gives the section cues of its own
    taps[ownKey(x.v,b,x.i)]=t;moved=true}});
  if(moved){mark();storeTaps();refreshTaps()}}
+// a slide's cue put at a chosen spot (clicking the section's bar, or typing its bar in the row): in the Default it is the chunk's tap; in a layout
+// the section keeps cues of its own
+function setCueAt(b,i,beats,v=ver){if(rec||leader(b))return false;beats=Math.max(0,beats);
+ if(v===DEF){const k=keyFor(b,i);if(!k)return false;taps[k]=beats}
+ else{if(!ownHas(b,v)){const t0=layoutTimes(b,v);ownEntries(v,b).forEach(e=>{if(t0[e.i]!=null)taps[e.key]=t0[e.i]})}taps[ownKey(v,b,i)]=beats}
+ mark();storeTaps();refreshTaps();return true}
+// "5" is bar 5; "5.3" is bar 5, beat 3 (and "5.3½" half a beat on)
+function parseBar(t){const n=S.numerator||4,m=/^\s*(\d+)(?:\.(\d+)(½)?)?\s*$/.exec(t||"");if(!m)return null;const bar=+m[1],bt=m[2]?+m[2]:1;
+ if(bar<1||bt<1||bt>n)return null;return (bar-1)*n+(bt-1)+(m[3]?0.5:0)}
 function unmove(){return false}
 function countIn(at,from,to){const n=S.numerator||4,spb=60/S.bpm;
  for(let bt=Math.ceil(Math.max(from,to-n)-1e-6);bt<to-1e-6;bt++){const o=AC.createOscillator(),g=AC.createGain(),t=at+(bt-from)*spb;
@@ -2785,7 +2795,7 @@ let dragging=null;
 function barSpan(b){const sec=occOf(b),n=S.numerator||4,end=secEnd(b);
  return [Math.max(0,sec.start-2*n),Math.max(end,Math.min(S.length,end+2*n)),sec,end]}
 function slideBar(b){const [a,z,sec,end]=barSpan(b),n=S.numerator||4,W=z-a,pc=x=>100*(x-a)/W;
- const box=$("div",{class:"slidebar","data-b":b.name,"data-z":z,title:"Click to move the playhead here"});
+ const box=$("div",{class:"slidebar","data-b":b.name,"data-z":z,title:"Click to move the playhead here. With a slide selected (blue), click to put its cue here."});
  if(sec.start>a)box.append($("div",{class:"lead",style:`width:${pc(sec.start)}%`}));
  const rc=refChoice();if(rc.file){const cv=$("canvas",{width:1200,height:46,class:"wave"});box.append(cv);
   getBuf("ref:"+rc.file).then(buf=>drawLane(cv,buf,refEff(),a*60/S.bpm,z*60/S.bpm,"rgba(224,168,79,.55)",false)).catch(()=>{})}
@@ -2802,7 +2812,9 @@ function slideBar(b){const [a,z,sec,end]=barSpan(b),n=S.numerator||4,W=z-a,pc=x=
    hd.style.left=Math.min(100,pc(e))+"%";box.querySelector(".after").style.left=Math.min(100,pc(e))+"%";show(e);refreshTaps()};
   const up=()=>{document.removeEventListener("mousemove",move);document.removeEventListener("mouseup",up);dragging=null;box.dataset.dragged="1";storeTaps();mark();draw()};
   document.addEventListener("mousemove",move);document.addEventListener("mouseup",up)};
- box.onclick=e=>{if(e.target.closest(".smk,.endh"))return;const r=box.getBoundingClientRect();seekTap(a+W*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)))};
+ box.onclick=e=>{if(e.target.closest(".smk,.endh"))return;const r=box.getBoundingClientRect(),at=a+W*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));
+  const one=selIn(b);if(one.length===1&&!rec&&(!sel||sel.length===1)){const q=Q||(S.numerator||4)/2;if(setCueAt(b,one[0],Math.round(at/q)*q))return}     // a slide is selected: its cue goes here
+  seekTap(at)};
  return box}
 function drawSlideMarks(){const E=tapEntries();document.querySelectorAll(".slidebar[data-b]").forEach(box=>{const b=block(box.dataset.b);if(!b)return;
  if(dragging!==b.name&&+box.dataset.z!==barSpan(b)[1]){const nb=slideBar(b);box.replaceWith(nb);box=nb}      // its span changed
@@ -2853,7 +2865,7 @@ function moveSlideHeads(beats){syncRecOpen();const at=playingAt(beats);
 function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;{const lp=document.querySelector(".lyrpanel");if(lp)lp.classList.toggle("recsticky",!!rec)}{const rp=document.getElementById("recplan");if(rp&&rp.textContent!==planText())rp.textContent=planText()}const E=tapEntries();const idx={};E.forEach((e,i)=>idx[e.key]=i);
  document.querySelectorAll(".rows .r[data-b]").forEach(r=>{const b=block(r.dataset.b);if(!b)return;const i=+r.dataset.i;
   const t=blockTimes(b,ver)[i];const k=ver===DEF?keyFor(b,i):null;const n=k!=null&&idx[k]!=null?idx[k]:-1;
-  const badge=r.querySelector(".t");badge.textContent=t!=null?fmt(t):"—";badge.classList.toggle("set",t!=null);
+  const badge=r.querySelector(".t");if(badge.tagName==="INPUT"){if(document.activeElement!==badge)badge.value=t!=null?fmt(t):""}else badge.textContent=t!=null?fmt(t):"—";badge.classList.toggle("set",t!=null);
   const core=coreList().includes(b),any=core&&blockTimes(b,ver).some(x=>x!=null),out=core&&(t!=null?t>=secEnd(b)-1e-6:any&&(sl(b)[i]||"").trim()!=="");
   const nx=rec&&rec.own&&ver===rec.lay&&rec.b===b?ownEntries(rec.lay,b)[ptr]:null;
   r.classList.toggle("next",(n>=0&&n===ptr&&!!rec&&!rec.auto&&!rec.own)||(!!nx&&nx.i===i));r.classList.toggle("sel",isSel(b,i));r.classList.toggle("out",out);
