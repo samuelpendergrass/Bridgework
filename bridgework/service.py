@@ -300,7 +300,20 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             # a set arrangement plays the set's own clips, from its project in the service's key if it has one
             song = setaudio.song_for(song, it.sequence, it.key)
             si.route(song, routes or {})
-        placements = arrange.place(song, it.sequence)[0] if it.sequence else si.straight_through(song)
+        seq = it.sequence
+        if seq:                         # a section the song doesn't have (Planning Center's "Ending") is left out, not fatal
+            names = [n for n, _, _ in si.source_sections(song)]
+            keep, lost = [], []
+            for x in seq:
+                try:
+                    arrange.candidates(arrange.item_parts(x)[0], names)
+                    keep.append(x)
+                except arrange.SectionNotFound:
+                    lost.append(arrange.item_parts(x)[0])
+            if lost and keep:
+                notes.append(f"{song.title}: no {', '.join(dict.fromkeys(repr(n) for n in lost))} section in the song, so it's left out of the arrangement.")
+                seq = keep
+        placements = arrange.place(song, seq)[0] if seq else si.straight_through(song)
         steps = transpose_steps(song.key, it.key)
         placed = PlacedSong(it, song, placements, t, steps)
         songs.append(placed)

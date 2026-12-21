@@ -335,3 +335,14 @@ def test_an_arrangement_can_carry_its_own_tempo(tmp_path: Path):
     app.use_library_arrangements(lib, raw, items, state)
     assert items[0].bpm == 70.0           # the arrangement's tempo
     assert items[1].bpm == 68.0           # the service's own tempo comes first
+
+
+def test_a_section_the_song_lacks_is_left_out_not_fatal(tmp_path: Path):
+    secs = [si.Section("Intro", 0), si.Section("Verse 1", 16), si.Section("Chorus", 48), si.Section("", 80)]
+    song = si.Song(tmp_path / "A", "A", "G", 70.0, 4, [si.Stem("Click", "Click.wav")], secs, length=84)
+    from unittest import mock
+    with mock.patch.object(si, "read_multitracks", lambda f: song):
+        items = [service.PlanItem("song", "A", key="G", id="1", sequence=["Intro", "Verse 1", "Chorus", "Ending"])]
+        lay = service.lay_out(items, lambda t: tmp_path / "A")
+    assert [p.name for p in lay.songs[0].placements] == ["Intro", "Verse 1", "Chorus"]
+    assert any("'Ending'" in n for n in lay.notes)
