@@ -4560,13 +4560,13 @@ async function rhGroups(my,a,report,alive){
  if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
  report(0,"Getting ready");
  const L=a.sequence?await rhPost("api/arrangement/layout",{sequence:a.sequence}):null;
- if(L&&L.set)throw new Error("This arrangement plays a Live set's own clips, which can't be mixed here yet.");
+ if(L&&L.set&&!(L.plan&&L.plan.tracks.length))throw new Error("This arrangement's Live set has no audio Bridgework can read.");
  // a.window [from, to] (beats of the arrangement, count-in included): only that stretch, from 0 (the Service
  // editor's Listen). a.split: Click and Guide in groups of their own. my.comp: semitones the pitched groups
  // move on top (Listen plays the mix faster or slower to the service's tempo, which moves its pitch the other
  // way); Click, Guide and what keeps its pitch aren't moved for it, so a tempo change alone doesn't send them
  // all through the transposer
- const W=a.window,comp=my.comp||0,spb=60/S.bpm,sr=AC.sampleRate,size=Math.ceil(((W?W[1]-W[0]:(L?L.beats:S.length))*spb+15)*sr),groups={};
+ const W=a.window,comp=my.comp||0,spb=60/((L&&L.set&&L.set.bpm)||S.bpm),sr=AC.sampleRate,size=Math.ceil(((W?W[1]-W[0]:(L?L.beats:S.length))*spb+15)*sr),groups={};
  const st=x=>Math.round(x*1000)/1000;
  const addW=(acc,buf,s0,d0,d1,gain,fin,fout)=>{if(!W)return rhAdd(acc,buf,s0*spb,d0*spb,(d1-d0)*spb,gain,fin*spb,fout*spb);
   const c0=Math.max(d0,W[0]),c1=Math.min(d1,W[1]);if(!(c1>c0))return;
@@ -4579,6 +4579,12 @@ async function rhGroups(my,a,report,alive){
   let steps=((my.steps+rhRefSteps())%12+12)%12;if(steps>6)steps-=12;if(!my.plan.pitch)steps=0;
   const acc=group("rest",steps,false);
   for(const r of L?apRegions(L,""):[{s0:0,d0:0,d1:S.length}])rhAdd(acc,buf,r.s0*spb+off,r.d0*spb,(r.d1-r.d0)*spb,1,(r.fin||0)*spb,(r.fout||0)*spb)}
+ else if(L&&L.set){      // a Live set's own clips, cut together as the build plays them (at the set's tempo)
+  const tr=L.plan.tracks.filter(t=>t.on!==false&&!(/guide/i.test(t.name)&&!my.guide)&&!(/click/i.test(t.name)&&!my.click));total=tr.length;
+  for(const t of tr){const isG=/guide/i.test(t.name),isC=/click/i.test(t.name),cue=isG||isC,part=cue?(a.split?(isG?"guide":"click"):"cues"):stemPart({name:t.name})||"rest",
+    acc=group(part,cue||rhKeeps(part)?0:my.steps+comp,/vocal|soprano|alto|tenor|bgv/i.test(t.name+" "+part)),gain=cue?1:Math.pow(10,(t.db||0)/20);
+   for(const f of new Set(t.clips.map(c=>c.file))){const buf=await load(async()=>soloBuf[f]||decode(f),t.name);if(!alive())return null;
+    for(const c of t.clips)if(c.file===f)addW(acc,buf,c.src,c.at,c.at+c.len,gain,c.fin||0,c.fout||0)}}}
  else{const guide=guideStem(),guideFile=guide&&((L&&L.guide_file)||guide.file);
   const levels=(((S.settings.mixes)||[]).find(m=>m.name===my.mix)||{}).tracks||{};
   const used=rhUsed(),drop=(part,auto)=>my.spare&&rhSpare(part,auto,used);

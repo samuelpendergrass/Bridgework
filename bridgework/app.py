@@ -2127,6 +2127,9 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
         if song.set_path:
             notes.append(f"{it.title} plays a Live set's own clips, which can't be mixed here yet.")
             continue
+        from . import setaudio
+        if it.sequence and setaudio.set_of(it.sequence):
+            song = setaudio.song_for(song, it.sequence)     # a set arrangement: the set's own tempo and key (as the song editor lays it out)
         placements = arrange.place(song, it.sequence)[0] if it.sequence else si.straight_through(song)
         placed = service.PlacedSong(it, song, placements, 0.0, 0)
         first = placements[0] if placements else None
