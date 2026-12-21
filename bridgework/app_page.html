@@ -3117,6 +3117,10 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
   r.folder?row("Mix",chips("Mix",chip(curMix==="@default",r.default_mix||"Song's default",()=>setSong(o=>{delete o.mix}),{tag:"default"}),
     ...mixes.filter(n=>n!==r.default_mix).map(n=>chip(curMix===n,n,()=>setSong(o=>{o.mix=n}))),chip(curMix==="","No mix",()=>setSong(o=>{o.mix=""}),{title:"Every track on, at 0 dB"})),
    mixes.length?"":tip("No mixes yet. Make them in the Song editor > Stems & routing.")):"",
+  r.folder&&r.lyrics?row("Layout",chips("Layout",chip(!s.layout,"Service's pick",()=>setSong(o=>{delete o.layout}),{tag:"default",title:"Uses the layout picked for the whole service ("+layoutPickLabel(svLyrics())+")"}),
+    chip(s.layout==="@default","Song's default"+(r.default_layout&&r.default_layout!=="Default"?" ("+r.default_layout+")":""),()=>setSong(o=>{o.layout="@default"}),{title:"The layout this song has set as its default in the Song editor"}),
+    ...["Default",...(r.layouts||[])].map(n=>chip(s.layout===n,n,()=>setSong(o=>{o.layout=n})))),
+   tip(s.layout&&!["@default","Default"].includes(s.layout)&&!(r.layouts||[]).includes(s.layout)?"This song no longer has “"+s.layout+"”, so it uses its own default layout.":"")):"",
   r.folder?row("Sections",sectionStrip(P,i,r)):"",
   row("Pad",itemPadBox(P,i,r,seg,stepper,steps))));
  const acts=h("div",{class:"optrow"});

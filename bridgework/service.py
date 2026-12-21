@@ -65,6 +65,7 @@ class PlanItem:
     seconds: float = 0               # its length in Planning Center
     gap_after: Optional[float] = None    # bars of space after a non-song item before the next song (set by hand)
     mix: Optional[str] = None            # the song's mix for this service: a name, "" for none, None for its default
+    layout: Optional[str] = None         # the song's lyrics layout for this service: a name, None for the service's pick
 
 
 @dataclass
@@ -390,6 +391,12 @@ def song_cues(ps: PlacedSong, want: str):
     return v, placed
 
 
+def pick_for(item, want: str) -> str:
+    """The layout asked for one song: its own pick in this service, else the service's."""
+    own = getattr(item, "layout", None)
+    return own if isinstance(own, str) and own.strip() else want
+
+
 def track_layout_name(pick: str) -> str:
     """What a service's lyrics track calls the layout it was asked for."""
     return "Song Default" if pick == "@default" else pick
@@ -400,7 +407,7 @@ def lyrics_for(layout: Layout, want: str):
     from . import lyric_text
     out = []
     for k, ps in enumerate(layout.songs):
-        v, placed = song_cues(ps, want)
+        v, placed = song_cues(ps, pick_for(ps.item, want))
         nxt = layout.songs[k + 1].start if k + 1 < len(layout.songs) else None
         placed = fit_cues(placed, ps, nxt)[1]
         out.append((v, placed) if placed else None)
@@ -444,7 +451,7 @@ def shift_cues(placed, beats):
     return [song_lyrics.PlacedCue(max(0.25, pc.time + beats), pc.cue) for pc in placed]
 
 
-def spanish_for(layout: Layout, want: str, per_song, ends: Dict[int, float], off=None, shifts=None) -> List[str]:
+def spanish_for(layout: Layout, svc_want: str, per_song, ends: Dict[int, float], off=None, shifts=None) -> List[str]:
     """The service's Spanish clips: for each song whose lyrics come from tapped timing, its Spanish beside
     each English cue (`per_song` from lyrics_for, `ends` where each song's last English clip ends)."""
     from . import lyric_text
@@ -456,6 +463,7 @@ def spanish_for(layout: Layout, want: str, per_song, ends: Dict[int, float], off
         text = lyric_text.load(ps.song)
         if text is None or not spanish_lyrics.realign(text) or getattr(v, "source", "") != "tapped":
             continue
+        want = pick_for(getattr(ps, "item", None), svc_want)
         st = lyric_text.steps(ps.song, text, ps.placements, want)
         if not st or len(st) != len(placed):
             continue
