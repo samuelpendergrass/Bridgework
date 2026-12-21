@@ -3125,9 +3125,9 @@ async function loadPeaks(s,canvas){if(!peaksCache[s.file]){peaksCache[s.file]=fe
 function stemTime(){if(!soloPlay)return scrubBeats;const t=soloPlay.offset+(AC.currentTime-soloPlay.at);return t*S.bpm/60}
 // stopSolo also cancels a play that is still loading its audio (soloGen), so a second click never leaves two playing
 function stopSolo(){soloGen++;if(soloLoad){soloLoad=false;const st=document.getElementById("status");if(st&&/^Loading/.test(st.textContent))st.textContent=settingsDirty?"Unsaved changes":""}
- if(soloPlay){scrubBeats=stemTime();soloPlay.srcs.forEach(x=>{try{x.stop()}catch(e){}});soloPlay=null}}
+ if(soloPlay){scrubBeats=stemTime();ctPos=scrubBeats;soloPlay.srcs.forEach(x=>{try{x.stop()}catch(e){}});soloPlay=null}}
 // playback reached the end of its range: stop, and park the playhead at the start of the range
-function endSolo(){const r=soloPlay?soloPlay.start:0;stopSolo();solo=null;soloSec=null;soloRange=null;scrubBeats=r*S.bpm/60;updateSoloButtons();stemTick()}
+function endSolo(){const r=soloPlay?soloPlay.start:0;stopSolo();solo=null;soloSec=null;soloRange=null;scrubBeats=r*S.bpm/60;ctPos=scrubBeats;updateSoloButtons();stemTick()}
 // ---- what the editor is busy with, shown where it can't be missed: loading audio for a play (the first play of a
 // song reads each track, so it says which and how many), remaking the Click and Guide after an edit, saving
 // sections, listening to a recording. Checked a few times a second, and only redrawn when the words change.
@@ -3159,7 +3159,9 @@ async function playStems(files,offsets){stopSolo();if(ctPlay)ctStop();if(heardOl
  const srcs=bufs.map((b,i)=>{const x=AC.createBufferSource();x.buffer=b;x.connect(AC.destination);const o=off+(offsets[i]||0);if(o>=0)x.start(at,o);else x.start(at-o,0);x.stop(stopAt);return x});
  soloPlay={srcs,at,offset:off,start:r0,stopAt};updateSoloButtons();
  if(srcs[0])srcs[0].onended=()=>{if(soloPlay&&soloPlay.srcs===srcs&&AC.currentTime>=stopAt-0.1)endSolo()};stemTick()}
-function stemTick(){const ph=document.querySelectorAll(".playhead"),b=stemTime(),L=S.length||1,sec=b*60/S.bpm;
+// the playhead is one thing on the Tracks tab: the Tracks transport (ctPos) and the lanes' play (scrubBeats) keep the same
+// position when stopped, and whichever is sounding drives every playhead on the page
+function stemTick(){const ph=document.querySelectorAll(".playhead"),b=ctPlay?ctBeats():stemTime(),L=S.length||1,sec=b*60/S.bpm;
  if(soloPlay&&solo==="ref"&&refZoom==="sec"){          // the 12-bar view follows the section the playhead is in
   const at=S.sections.findIndex(x=>b>=x.start&&b<x.end);if(at>=0&&at!==refSecView&&!secBusy&&!madeBusy){refSecView=at;draw()}}
  ph.forEach(p=>{if(p.dataset.t0!=null){const a=+p.dataset.t0,z=+p.dataset.t1,f=(sec-a)/(z-a);p.style.left=(100*f)+"%";p.style.display=f<0||f>1?"none":""}else p.style.left=(100*b/L)+"%"});
@@ -4608,8 +4610,9 @@ function updateSoloButtons(){document.querySelectorAll("button.solo").forEach(b=
  document.querySelectorAll("button.solo-ref").forEach(b=>{const me=solo==="ref"&&soloSec==null,on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);b.textContent=ld?"… Loading":on?"❚❚ Stop":(b.dataset.idle||"▶ Play")});
  document.querySelectorAll("button.secplay").forEach(b=>{const me=solo==="ref"&&soloSec===+b.dataset.i,on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);b.textContent=ld?"…":on?"❚❚":"▶";b.title=ld?"Loading… click to cancel":on?"Stop":"Hear this section"});
  document.querySelectorAll(".rrow[data-f]").forEach(r=>r.classList.toggle("soloed",r.dataset.f===solo))}
-function seek(beats){const n=S.numerator||4;beats=Math.round(beats/n)*n;     // land on a downbeat
- if(soloPlay){const args=soloArgs();stopSolo();scrubBeats=beats;playStems(...args)}else{scrubBeats=beats;stemTick()}}
+function seek(beats){if(ctRec)return;const n=S.numerator||4;beats=Math.round(beats/n)*n;     // land on a downbeat
+ if(ctPlay){ctStart(beats);scrubBeats=beats;return}
+ if(soloPlay){const args=soloArgs();stopSolo();scrubBeats=beats;ctPos=beats;playStems(...args)}else{scrubBeats=beats;ctPos=beats;stemTick()}}
 function soloArgs(){const rc=refChoice(),g=guideStem();if(solo==="ref"){const real=S.stems.filter(x=>!x.reference),
   base=refMix==="all"?real.map(x=>x.file):[...(g?[g.file]:[]),...(refMix==="click"?real.filter(x=>/click/i.test(x.name)).map(x=>x.file):[])];
   return rc.file?[["ref:"+rc.file,...base],[refEff(),...base.map(()=>0)]]:[base,base.map(()=>0)]}
@@ -5050,12 +5053,12 @@ async function ctStart(from,opts={}){ctStop(true);if(al.src||soloPlay||soloLoad)
    if(fileOff<0||dur<=0)continue;const s=AC.createBufferSource();s.buffer=b;s.connect(out);s.start(when,fileOff,dur);srcs.push(s)}}
  ctPlay={srcs,at,offset:off};ctTick();return true}
 function ctStop(quiet){playGen++;clicks.forEach(o=>{try{o.stop()}catch(e){}});clicks=[];
- if(ctPlay){ctPos=ctBeats();ctPlay.srcs.forEach(s=>{try{s.stop()}catch(e){}});ctPlay=null}if(!quiet)draw()}
+ if(ctPlay){ctPos=ctBeats();scrubBeats=ctPos;ctPlay.srcs.forEach(s=>{try{s.stop()}catch(e){}});ctPlay=null}if(!quiet)draw()}
 function ctTick(){const b=ctBeats(),el=document.getElementById("ctpos");if(el)el.textContent=fmt(Math.floor(b*2)/2);
  const h=document.getElementById("cthead");if(h)h.style.left=(100*Math.min(1,b/(S.length||1)))+"%";
  if(ctRec&&ctPlay&&b>=ctRec.until){ctFinishRun(true);return}
- if(ctPlay&&b>=S.length){ctStop();ctPos=0;return}
- if(ctPlay)requestAnimationFrame(ctTick)}
+ if(ctPlay&&b>=S.length){ctStop();ctPos=0;scrubBeats=0;stemTick();return}
+ if(ctPlay){stemTick();requestAnimationFrame(ctTick)}}
 // ---- recording: an AudioWorklet copies the chosen input channel ----
 const CT_WORKLET=`class R extends AudioWorkletProcessor{constructor(){super();this.on=true;this.port.onmessage=e=>{if(e.data==="stop")this.on=false}}
 process(i){const c=i[0]&&i[0][0];if(c&&this.on)this.port.postMessage({t:currentTime,d:c.slice(0)});return this.on}}registerProcessor("ct-rec",R)`;
@@ -5124,12 +5127,12 @@ function ctBar(){const n=S.numerator||4;
   onclick:()=>{if(ctRec){ctFinishRun(false,true);return}if(arm)ctRecord(arm)}},ctRec?"■ Stop recording":"● Record"+(arm?" "+arm.name:""));
  return $("div",{class:"tapbar ctbar"},mode,recAll,
   $("button",{id:"ctplay",class:ctPlay&&!ctRec?"on":"",onclick:()=>{if(ctRec)return;ctPlay?ctStop():ctStart(ctPos).then(draw)}},ctPlay&&!ctRec?"❚❚ Pause":"▶ Play"),
-  $("button",{title:"Back to the start",onclick:()=>{if(ctRec)return;ctStop(true);ctPos=0;draw()}},"⏮"),$("span",{class:"pos",id:"ctpos",text:fmt(Math.floor(ctBeats()*2)/2)}),
+  $("button",{title:"Back to the start",onclick:()=>{if(ctRec)return;ctStop(true);stopLineUp();ctPos=0;scrubBeats=0;draw()}},"⏮"),$("span",{class:"pos",id:"ctpos",text:fmt(Math.floor(ctBeats()*2)/2)}),
   $("span",{class:"lbl",text:"Backing"}),back,$("span",{class:"lbl",text:"Pre-roll"}),pre,
   $("span",{class:"lbl",text:"Input"}),dev,ch,$("span",{class:"lbl",text:"Latency ms"}),lat,
   $("span",{class:"status",id:"ctstatus",text:ctMsg}))}
 function ctSongBar(){const L=S.length||1;const bar=$("div",{class:"timeline ctsong",title:"Click to move the playhead here",onclick:e=>{if(ctRec)return;const r=bar.getBoundingClientRect();
-  const n=S.numerator||4;ctPos=Math.max(0,Math.round(((e.clientX-r.left)/r.width*L)/n)*n);if(ctPlay)ctStart(ctPos);else draw()}});
+  seek(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*L);if(!ctPlay&&!soloPlay)draw()}});
  S.sections.forEach(s=>bar.append($("div",{class:"tsecb",style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;background:${secColor(ctCoreOf(s.index)||s.name)}`,text:s.name})));
  bar.append($("div",{class:"playhead",id:"cthead",style:`left:${100*Math.min(1,ctBeats()/L)}%`}));return bar}
 function ctKeySelect(t){const minor=/m$/.test(S.key||"");const sel=$("select",{class:"aux ctkey",title:"The key this track was recorded in. If it isn't the song's key, the set moves it to match.",onchange:e=>{t.key=e.target.value;ctChanged()}},
