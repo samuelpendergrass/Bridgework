@@ -1723,7 +1723,7 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .notice{display:flex;align-items:center;gap:12px;background:#2b2416;border:1px solid #5c4518;color:#f5d59e;border-radius:10px;padding:10px 14px;margin:0 0 14px;font-size:13px}
 .section{scroll-margin-top:215px}.section.playing{border-color:#5c4a2a}.shead .nowat{display:none;color:var(--accent);font-size:12px;font-weight:600}
 .section.playing .shead .nowat{display:inline}.tile.now{border-color:var(--accent);box-shadow:0 0 0 2px rgba(224,168,79,.35)}.rows .r.now{background:#3a2f1c}.rows .r.now .t{color:var(--accent)}
-.lyrpanel.recsticky{position:sticky;top:37px;z-index:3}.embed .lyrpanel.recsticky{top:43px}.lyrbody{padding:12px 14px 8px}.lyrbody .verhint{margin:8px 0 0}.lyrbody .recplan{margin:4px 0 6px}.lyrbody .songbar{margin:8px 0 6px}.lyrbody .howto{margin:0}.lyrpanel{margin-bottom:12px}
+.lyrpanel.recsticky{position:sticky;top:37px;z-index:3}.embed .lyrpanel.recsticky{top:43px}.lyrbody{padding:12px 14px 8px}.lyrbody .verhint{margin:8px 0 0}.lyrbody .recplan{margin:8px 0 4px}.lyrbody .songbar{margin:8px 0 6px}.lyrbody .howto{margin:0 0 4px}.lyrpanel{margin-bottom:12px}
 .band{position:sticky;top:37px;z-index:3;background:var(--bg);padding:8px 0 2px}.band .songbar{margin:8px 0 0}
 .rows .r .t.moved::after{content:"•";color:#7aa7e0;margin-left:2px}.slidebar .smk.moved span{outline:1px dashed #7aa7e0}
 .slidebar .after{position:absolute;top:0;bottom:0;right:0;background:repeating-linear-gradient(135deg,rgba(0,0,0,.35) 0 6px,rgba(0,0,0,.15) 6px 12px);border-left:2px solid var(--dim);pointer-events:none}
@@ -3187,7 +3187,7 @@ function drawLyrics(m){if(!taps){loadTaps();histReset();openSecs.clear();recOpen
  const hint=$("p",{class:"hint"});hint.innerHTML=`<b>Record sections</b> records from the playhead (click the song bar to move it) after the pre-roll, with a count-in, then carries on into the next sections that need taps; press <kbd>Space</kbd> each time the next slide should appear and <kbd>Backspace</kbd> to undo a tap. Otherwise <kbd>Space</kbd> plays / pauses. Each section is recorded once and reused every time the song comes back to it. Click a slide, its time or its marker (<kbd>⌘</kbd>-click or <kbd>Shift</kbd>-click for more), then <kbd>←</kbd> <kbd>→</kbd> moves them a beat (in another layout that slide gets a time of its own). Double-click a slide to edit its text. In the text: <kbd>⌥ Option</kbd> + <kbd>Return</kbd> splits a slide at the cursor, <kbd>Backspace</kbd> at its start joins it to the one above.`;
  const howto=$("details",{class:"howto"},$("summary",{text:"How recording works"}),hint);
  howto.open=howtoOpen;howto.ontoggle=()=>{howtoOpen=howto.open};
- panel.append($("div",{class:"lyrbody"},...tapBar(),vhint,$("div",{class:"recplan",id:"recplan",text:planText()}),songBar(),howto));
+ panel.append($("div",{class:"lyrbody"},...tapBar(),$("div",{class:"recplan",id:"recplan",text:planText()}),howto,vhint,songBar()));
  m.append(panel);
  if(!coreList().length)m.append($("div",{class:"notice",text:noCoreReason()}));
  if(refLooksOff()&&chosen.some(f=>f.startsWith("ref:")))m.append($("div",{class:"notice warn"},$("span",{text:refOffText()+" Taps made against it can land in the wrong place."}),
