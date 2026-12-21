@@ -1139,6 +1139,18 @@ def make_handler(song_folder: Path):
                              "extend": {str(k): float(v) for k, v in (timing.get("extend") or {}).items() if float(v or 0)},
                              "reference_offset": float(timing.get("reference_offset") or 0.0),
                              "read_ahead": float(timing.get("read_ahead") or 0.0)}
+                    # cues a made layout keeps for a section of its own (when its slides don't start at chunks)
+                    own = {}
+                    for lay, per in (timing.get("own") or {}).items():
+                        if not isinstance(per, dict) or lay in lt.VERSIONS or not any(lay in b.slides for b in blocks):
+                            continue
+                        for bn, o in per.items():
+                            if bn in names and isinstance(o, dict) and isinstance(o.get("offsets"), list):
+                                own.setdefault(str(lay), {})[str(bn)] = {
+                                    "offsets": [None if x is None else float(x) for x in o["offsets"]],
+                                    "section": str(o.get("section", ""))}
+                    if own:
+                        clean["own"] = own
                     # alternates (an older copy of the app doesn't send them: keep what's saved)
                     alts = lt.clean_alternates(body["alternates"] if "alternates" in body else (old.alternates if old else {}),
                                                {b.name: len(b.slides.get("1 Line") or []) for b in blocks})
@@ -1591,6 +1603,7 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px s
 .shead .chev .cv{font-size:16px;line-height:1;transition:transform .3s cubic-bezier(.4,0,.2,1)}.shead .chev:hover{background:var(--accent);border-color:var(--accent);color:#1b1b1b}
 .section.group:not(.collapsed) .shead .chev .cv{transform:rotate(90deg)}
 .shead .mini{display:none;flex:1;min-width:0;align-items:center;gap:8px}.section.collapsed .shead .mini{display:flex}
+.lyown,.lyfollow,.lywarn{font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;white-space:nowrap}.lyown{background:#2c4a33;color:#9be3a8}.lyfollow{color:var(--dim);font-weight:500}.lywarn{background:#3a2c14;color:#ffd59a}
 .layoutbar{gap:6px}.layoutbar .menu{position:relative}.layoutbar .menu .items{right:0;left:auto}.verhint{color:var(--dim);font-size:12px;margin:0 0 8px}.secbar{display:flex;gap:8px;justify-content:flex-end;margin:4px 0 10px}.menu .items button:disabled{opacity:.45;cursor:default}
 .shead .mini .smap{height:30px;min-width:240px}.shead .mini .smap .sm{top:4px}.shead .mini .smap button.sm.on{font-size:11px;flex-direction:row;align-items:center;gap:6px}.shead .mini .smap button.sm.on .mono{font-size:10px}
 .sbody{display:grid;grid-template-rows:1fr;transition:grid-template-rows .3s cubic-bezier(.4,0,.2,1),opacity .3s cubic-bezier(.4,0,.2,1)}.sinner{min-height:0;overflow:hidden}
@@ -1823,6 +1836,18 @@ const BASE_LAYOUTS=["1 Line","2 Line"],isCustom=v=>!BASE_LAYOUTS.includes(v);
 const customNames=()=>{const o=[];S.text.blocks.forEach(b=>Object.keys(b.slides).forEach(k=>{if(isCustom(k)&&!o.includes(k))o.push(k)}));return o};
 const defaultLayout=()=>{const d=((S.text&&S.text.timing)||{}).default_layout;return d&&(BASE_LAYOUTS.includes(d)||customNames().includes(d))?d:"1 Line"};
 function setDefaultLayout(v){histPush();S.text.timing=S.text.timing||{};if(v==="1 Line")delete S.text.timing.default_layout;else S.text.timing.default_layout=v;mark();draw()}
+// timing a made layout keeps for a section of its own (a section whose slides don't start where a chunk starts)
+const ownKey=(v,b,i)=>"@"+JSON.stringify([v,b.name,i]);
+const ownKeysOf=b=>Object.keys(taps).filter(k=>{if(k[0]!=="@")return false;try{return JSON.parse(k.slice(1))[1]===b.name}catch(e){return false}});
+const shiftOwn=(b,d)=>ownKeysOf(b).forEach(k=>{if(taps[k]!=null)taps[k]+=d});
+const ownEntries=(v,b)=>(b.slides[v]||[]).map((t,i)=>t.trim()?{b,i,key:ownKey(v,b,i)}:null).filter(Boolean);
+const ownHas=(b,v)=>ownEntries(v,b).some(e=>taps[e.key]!=null);
+// for each slide of a layout: the chunk its first line starts at (-1: it doesn't start at one; -2: a blank slide)
+function chunkMatches(b,v){const fl=(b.slides["1 Line"]||[]).map(firstLine);let k=0;
+ return (b.slides[v]||[]).map(t=>{if(!t.trim())return -2;const f=firstLine(t);let j=-1;if(f)for(let i=k;i<fl.length;i++)if(fl[i]===f){j=i;break}if(j>=0)k=j+1;return j})}
+const layoutAligned=(b,v)=>chunkMatches(b,v).every(j=>j!==-1);
+const layoutTimes=(b,v)=>{const t1=(b.slides["1 Line"]||[]).map((t,i)=>{const k=keyFor(b,i);return k&&taps[k]!=null?taps[k]:null});return chunkMatches(b,v).map(j=>j>=0?t1[j]:null)};
+const layoutName=v=>v==="1 Line"?"Default":v;
 const layoutLabel=v=>v==="1 Line"?"Default":v;
 const firstLine=t=>norm((t||"").split("\n").find(l=>l.trim())||"");
 function block(n){return S.text.blocks.find(b=>b.name===n)}
@@ -1993,18 +2018,18 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||(isCustom(ver)?[...(b.sli
   o.length>1&&!lead?$("select",{class:"occ",title:"Which time through the song to tap along with",onchange:ev=>{
     const old=occOf(b);occ[b.name]=+ev.target.value;const nu=occOf(b);
     tapEntries().filter(x=>x.b===b).forEach(x=>{if(taps[x.key]!=null)taps[x.key]+=nu.start-old.start});
-    for(const k in two[b.name]||{})two[b.name][k]+=nu.start-old.start;storeTaps();mark();
+    shiftOwn(b,nu.start-old.start);for(const k in two[b.name]||{})two[b.name][k]+=nu.start-old.start;storeTaps();mark();
     const el=document.querySelector(`.slidebar[data-b="${CSS.escape(b.name)}"]`);if(el)el.replaceWith(slideBar(b));refreshTaps()}},
     ...o.map((s,j)=>{const op=$("option",{value:j,text:`at bar ${Math.round(s.bar*100)/100}`});if(j===(occ[b.name]||0))op.selected=true;return op})):
   $("small",{text:"at bar "+Math.round(o[0].bar*100)/100});
- const open=secOpen(b.name),linked=S.sections.some(s=>S.text.mapping[s.index]===b.name);
+ const tapUI=core&&!lead&&!isCustom(ver),open=secOpen(b.name),linked=S.sections.some(s=>S.text.mapping[s.index]===b.name);
  return $("div",{class:"section group"+(used?"":" unused")+(open?" ready":" collapsed"),"data-sec":b.name,onmouseenter:()=>{hoverPanel=b.name}},
   $("div",{class:"shead",title:open?"":"Click to open this section",onclick:e=>{if(e.target.closest("button,input,select,textarea,a,.smap,.menu"))return;setSecOpen(b.name,!secOpen(b.name))}},
    $("button",{class:"chev",title:"Open or close this section","aria-expanded":String(open),onclick:()=>setSecOpen(b.name,!secOpen(b.name))},$("span",{class:"cv",text:"▸"})),
    $("span",{class:"dot",style:`background:${secColor(b.name)}`}),
    core?$("button",{class:"sbtn secplay2","data-b":b.name,title:"Play this section from a bar before it, with its slides, to check the timing",onclick:()=>playPanel(b)},"▶"):"",name,
-   core?$("span",{class:"tdone","data-b":b.name}):"",core?$("span",{class:"nowat"}):"",
-   core&&!lead?$("button",{class:"sbtn",title:"Clear this section's taps, 2 Line moves and length change",onclick:()=>resetBlock(b)},"Reset"):"",
+   core?$("span",{class:"tdone","data-b":b.name}):"",core?$("span",{class:"nowat"}):"",...(core&&isCustom(ver)?layoutTiming(b):[]),
+   tapUI?$("button",{class:"sbtn",title:"Clear this section's taps, 2 Line moves and length change",onclick:()=>resetBlock(b)},"Reset"):"",
    $("span",{class:"hx"},where,$("small",{text:o.length>1?`used ${o.length}× in the song`:""})),
    $("span",{class:"mini"},$("span",{class:"lbl",text:"Plays at"}),songMap(b),linked?"":$("span",{class:"lbl",text:"nowhere yet"})),
    $("span",{class:"hx"},$("span",{style:"flex:1"}),
@@ -2012,13 +2037,13 @@ function groupBox(b,used){b.slides[ver]=b.slides[ver]||(isCustom(ver)?[...(b.sli
    core&&lead?$("button",{class:"sbtn",title:"Tap this section on its own",onclick:()=>{histPush();separate().push(b.name);storeTaps();mark();draw()}},"Time separately"):"",
    core&&!lead&&cand?$("button",{class:"sbtn",title:"Use "+cand.name+"’s timing instead of its own taps",onclick:()=>{histPush();S.text.timing.separate=separate().filter(n=>n!==b.name);storeTaps();mark();draw()}},"Use "+cand.name+"’s timing"):"",
    core?selBar(b):"",
-   core&&!lead?$("button",{class:"sbtn",title:"Move every slide in this section earlier by the snap distance",onclick:()=>shiftAll(b,-1)},"←"):"",
-   core&&!lead?$("button",{class:"sbtn",title:"Move every slide in this section later by the snap distance",onclick:()=>shiftAll(b,1)},"→"):"",
-   core&&!lead?$("button",{class:"sbtn",title:"Space this section's slides evenly on downbeats",onclick:()=>autofill(b)},"Autofill"):"",
-   core&&!lead?$("button",{class:"sbtn",title:"Each slide that isn't tapped yet comes 1 bar after the one before it (start by tapping the first)",onclick:()=>autoStep(b,1)},"Auto 1 bar"):"",
-   core&&!lead?$("button",{class:"sbtn",title:"Each slide that isn't tapped yet comes 2 bars after the one before it (start by tapping the first)",onclick:()=>autoStep(b,2)},"Auto 2 bar"):"",
-   core&&!lead?$("button",{class:"sbtn",title:"Each slide that isn't tapped yet comes 4 bars after the one before it (start by tapping the first)",onclick:()=>autoStep(b,4)},"Auto 4 bar"):"",
-   core&&!lead?$("button",{class:"sbtn recbtn","data-b":b.name,onclick:()=>{stopRecording();recordSection(b)}},"● Record"):"",
+   tapUI?$("button",{class:"sbtn",title:"Move every slide in this section earlier by the snap distance",onclick:()=>shiftAll(b,-1)},"←"):"",
+   tapUI?$("button",{class:"sbtn",title:"Move every slide in this section later by the snap distance",onclick:()=>shiftAll(b,1)},"→"):"",
+   tapUI?$("button",{class:"sbtn",title:"Space this section's slides evenly on downbeats",onclick:()=>autofill(b)},"Autofill"):"",
+   tapUI?$("button",{class:"sbtn",title:"Each slide that isn't tapped yet comes 1 bar after the one before it (start by tapping the first)",onclick:()=>autoStep(b,1)},"Auto 1 bar"):"",
+   tapUI?$("button",{class:"sbtn",title:"Each slide that isn't tapped yet comes 2 bars after the one before it (start by tapping the first)",onclick:()=>autoStep(b,2)},"Auto 2 bar"):"",
+   tapUI?$("button",{class:"sbtn",title:"Each slide that isn't tapped yet comes 4 bars after the one before it (start by tapping the first)",onclick:()=>autoStep(b,4)},"Auto 4 bar"):"",
+   tapUI?$("button",{class:"sbtn recbtn","data-b":b.name,onclick:()=>{stopRecording();recordSection(b)}},"● Record"):"",
    core&&!alts(b).length?altAdd(b):"",
    ),moreMenu(b)),
   $("div",{class:"sbody"},$("div",{class:"sinner"},
@@ -2361,9 +2386,7 @@ const norm=t=>(t||"").toLowerCase().replace(/[^a-z0-9 ]/g,"").replace(/\s+/g," "
 // 2 Line follows 1 Line: a 2-line slide changes with the 1-line slide that starts it.
 function blockTimes(b,v){const one=b.slides["1 Line"]||[];const t1=one.map((t,i)=>{const k=keyFor(b,i);return k&&taps[k]!=null?taps[k]:null});
  if(v==="1 Line")return t1;
- if(isCustom(v)){const fl=one.map(firstLine),res=[];let k=0;      // a slide shows with the chunk its first line comes from; none: needs timing
-  (b.slides[v]||one).forEach(t=>{const f=firstLine(t);let j=-1;if(f)for(let i=k;i<fl.length;i++)if(fl[i]===f){j=i;break}
-   if(j<0){res.push(null);return}res.push(t1[j]);k=j+1});return res}
+ if(isCustom(v)){if(ownHas(b,v))return (b.slides[v]||[]).map((_,k)=>{const x=taps[ownKey(v,b,k)];return x!=null?x:null});return layoutTimes(b,v)}      // its own cues, else the chunks' times; none: needs timing
  const ones=one.map(norm),out=[];let k=0;
  // the 2-line slides are the 1-line lines in order: match by position (a repeated line can't fool it)
  const filled=ones.map((t,i)=>t?i:-1).filter(i=>i>=0),twos=(b.slides["2 Line"]||[]).map(t=>t.split("\n").filter(l=>l.trim()).map(norm));
@@ -2379,15 +2402,21 @@ function moved(b,i){return !!(ver==="2 Line"&&two[b.name]&&two[b.name][i]!=null)
 function loadTaps(){taps={};two={};const bt=(S.text.timing||{}).blocks||{};
  coreList().forEach(b=>{const t=bt[b.name];if(!t)return;const o=occurrences(b);const i=Math.max(0,o.findIndex(s=>String(s.index)===String(t.section)));
   occ[b.name]=i;const sec=o[i];(t.offsets||[]).forEach((x,k)=>{if(x!=null)taps[b.name+":"+k]=sec.start+x});
-  for(const k in t.two||{})(two[b.name]=two[b.name]||{})[k]=sec.start+t.two[k]});syncFollowers()}
+  for(const k in t.two||{})(two[b.name]=two[b.name]||{})[k]=sec.start+t.two[k]});
+ const ow=(S.text.timing||{}).own||{};for(const v in ow)for(const bn in ow[v]){const b=block(bn);if(!b||!coreList().includes(b)||!b.slides[v])continue;const sec=occOf(b);
+  (ow[v][bn].offsets||[]).forEach((x,k)=>{if(x!=null)taps[ownKey(v,b,k)]=sec.start+x})}
+ syncFollowers()}
 function storeTaps(){histSoon();syncFollowers();const blocks={};const sep=separate().filter(n=>block(n));
  const E=coreList().flatMap(b=>(b.slides["1 Line"]||[]).map((t,i)=>keyFor(b,i)).filter(Boolean).map(key=>({b,key})));
  coreList().forEach(b=>{const mine=E.filter(e=>e.b===b);if(mine.length&&mine.some(e=>taps[e.key]!=null)){const sec=occOf(b);
   blocks[b.name]={offsets:mine.map(e=>taps[e.key]!=null?taps[e.key]-sec.start:null),section:String(sec.index)};
   const o=two[b.name]||{},n2=(b.slides["2 Line"]||[]).length;const t2={};for(const k in o)if(+k<n2)t2[k]=o[k]-sec.start;if(Object.keys(t2).length)blocks[b.name].two=t2}});
+ const own={};Object.keys(taps).forEach(k=>{if(k[0]!=="@"||taps[k]==null)return;let a;try{a=JSON.parse(k.slice(1))}catch(e){return}
+  const [v,bn,i]=a,b=block(bn);if(!b||!b.slides[v]||!coreList().includes(b))return;const sec=occOf(b);
+  const o=(own[v]=own[v]||{})[bn]=own[v][bn]||{offsets:b.slides[v].map(()=>null),section:String(sec.index)};if(i<o.offsets.length)o.offsets[i]=taps[k]-sec.start});
  const dflt=(S.text.timing&&S.text.timing.default_layout)||null,at=(S.text.timing&&S.text.timing.alt_at)||null;          // which version each time through plays (Plays at)
  S.text.timing={blocks,slides:{},blank:{},extend:(S.text.timing&&S.text.timing.extend)||{},reference_offset:refOff(),read_ahead:readAhead(),separate:sep};
- if(at&&Object.keys(at).length)S.text.timing.alt_at=at;if(dflt)S.text.timing.default_layout=dflt}
+ if(at&&Object.keys(at).length)S.text.timing.alt_at=at;if(dflt)S.text.timing.default_layout=dflt;if(Object.keys(own).length)S.text.timing.own=own}
 function readAhead(){return (S.text.timing&&S.text.timing.read_ahead)||0}
 function refOff(){const r=(S.settings&&S.settings.reference)||{};return r.offset!=null&&r.file?r.offset:((S.text&&S.text.timing&&S.text.timing.reference_offset)||0)}
 const fmt=b=>{if(b==null)return"—";const n=S.numerator||4,bar=Math.floor(b/n)+1,beat=b-(bar-1)*n;return bar+"."+(Math.floor(beat)+1)+(beat%1?"½":"")};
@@ -2455,7 +2484,18 @@ function tick(){const el=document.getElementById("pos");const b=beatsNow();
   else if(b>=recEnd(rec.b)+0.5)endSection(false)}      // may run on into a back-to-back repeat
  if(playing)requestAnimationFrame(tick)}
 let rec=null, lastTap=-1;     // rec: the section being recorded
-function tapNow(){const E=tapEntries();if(ptr>=E.length||!playing||(rec&&rec.auto))return;if(rec&&E[ptr].b!==rec.b)return;
+function tapOwn(){const E=ownEntries(rec.lay,rec.b);if(ptr>=E.length||!playing)return;
+ const q=Math.round(beatsNow()/Q)*Q;taps[E[ptr].key]=q;lastTap=ptr;ptr++;mark();storeTaps();refreshTaps();nowKey="";
+ if(ptr>=E.length)setTimeout(()=>{if(!rec||!rec.own)return;const nm=rec.b.name,lay=rec.lay;stop();rec=null;histPush();
+  const st=document.getElementById("tapstatus");if(st)st.textContent="Timed "+nm+" in "+layoutName(lay)+". Save to keep it.";refreshTaps()},700)}
+// time one section of a made layout by itself: its slides tapped here, for a section whose slides don't start at chunks
+async function recordOwn(b){const v=ver;if(!isCustom(v))return;if(rec)stopRecording();histPush();
+ if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+ const O=ownEntries(v,b);if(!O.length)return;O.forEach(e=>delete taps[e.key]);storeTaps();
+ rec={b,own:true,lay:v,ending:false};ptr=0;lastTap=-1;sel=null;const sec=occOf(b);refreshTaps();
+ await play(Math.max(0,sec.start-PRE*(S.numerator||4)),sec.start);
+ const st=document.getElementById("tapstatus");if(st&&rec&&rec.b===b)st.textContent="Timing "+b.name+" in "+layoutName(v)}
+function tapNow(){if(rec&&rec.own)return tapOwn();const E=tapEntries();if(ptr>=E.length||!playing||(rec&&rec.auto))return;if(rec&&E[ptr].b!==rec.b)return;
  const q=Math.round(beatsNow()/Q)*Q;taps[E[ptr].key]=q;lastTap=ptr;ptr++;mark();storeTaps();refreshTaps();nowKey="";
  if(rec&&(ptr>=E.length||E[ptr].b!==rec.b)){const f=followOn(rec.b);if(f)continueInto(f);else endSection(true)}}
 // The lyric section the song plays next, if it still needs taps (past at most 8 bars
@@ -2485,12 +2525,13 @@ function followOn(b){const core=coreList();
   if(nb&&core.includes(nb)&&nb!==b&&!sectionDone(nb))return {b:nb,s};
   if(LMODE==="quick")return null}        // Quick: a repeat or a part with no lyrics next means stop and jump
  return null}
-function continueInto(f){const o=occurrences(f.b);occ[f.b.name]=Math.max(0,o.indexOf(f.s));        // tap along with this time through
+function continueInto(f){const o=occurrences(f.b),old0=occOf(f.b);occ[f.b.name]=Math.max(0,o.indexOf(f.s));shiftOwn(f.b,occOf(f.b).start-old0.start);        // tap along with this time through
  tapEntries().filter(e=>e.b===f.b).forEach(e=>delete taps[e.key]);delete two[f.b.name];
  rec={b:f.b,ending:false};ptr=firstOf(f.b);lastTap=-1;storeTaps();
  const y=document.getElementById("main").scrollTop;draw();document.getElementById("main").scrollTop=y;
  const st=document.getElementById("tapstatus");if(st)st.textContent="Recording "+f.b.name}
-function untap(){const E=tapEntries();if(ptr<=0||(rec&&rec.auto))return;if(rec&&E[ptr-1].b!==rec.b)return;ptr--;delete taps[E[ptr].key];lastTap=ptr-1;mark();storeTaps();refreshTaps()}
+function untap(){if(rec&&rec.own){const O=ownEntries(rec.lay,rec.b);if(ptr<=0)return;ptr--;delete taps[O[ptr].key];lastTap=ptr-1;mark();storeTaps();refreshTaps();return}
+ const E=tapEntries();if(ptr<=0||(rec&&rec.auto))return;if(rec&&E[ptr-1].b!==rec.b)return;ptr--;delete taps[E[ptr].key];lastTap=ptr-1;mark();storeTaps();refreshTaps()}
 // Recording: one section at a time, a one-bar count-in, a short pause, then the next section that still needs taps.
 function firstOf(b){return tapEntries().findIndex(e=>e.b===b)}
 function sectionDone(b){if(leader(b))return true;const mine=tapEntries().filter(e=>e.b===b);return mine.length>0&&mine.every(e=>taps[e.key]!=null)}
@@ -2505,7 +2546,7 @@ async function recordFrom(beats){histPush();const n=S.numerator||4,st=()=>docume
  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
  const o=occurrences(b),i=o.indexOf(s);
  if(i>=0&&o[i]!==occOf(b)){const old=occOf(b);occ[b.name]=i;const d=s.start-old.start;      // tap along with this time through
-  tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null)taps[e.key]+=d});for(const k in two[b.name]||{})two[b.name][k]+=d;draw()}
+  shiftOwn(b,d);tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null)taps[e.key]+=d});for(const k in two[b.name]||{})two[b.name][k]+=d;draw()}
  const from=at?beats-anchor(s,b)+occOf(b).start:occOf(b).start;        // the playhead, in the stretch these taps are on
  tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null&&taps[e.key]>=from-1e-6)delete taps[e.key]});delete two[b.name];storeTaps();
  rec={b,ending:false};ptr=tapEntries().findIndex(e=>e.b===b&&taps[e.key]==null);if(ptr<0){rec=null;st().textContent=b.name+" has no slides after the playhead.";refreshTaps();return}
@@ -2768,8 +2809,9 @@ function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;{const rp=do
   const t=blockTimes(b,ver)[i];const k=ver==="1 Line"?keyFor(b,i):null;const n=k!=null&&idx[k]!=null?idx[k]:-1;
   const badge=r.querySelector(".t");badge.textContent=t!=null?fmt(t):"—";badge.classList.toggle("set",t!=null);badge.classList.toggle("moved",moved(b,i));
   const core=coreList().includes(b),any=core&&blockTimes(b,ver).some(x=>x!=null),out=core&&(t!=null?t>=secEnd(b)-1e-6:any&&(sl(b)[i]||"").trim()!=="");
-  r.classList.toggle("next",n>=0&&n===ptr&&!!rec&&!rec.auto);r.classList.toggle("sel",isSel(b,i));r.classList.toggle("out",out);
-  badge.title=out?(t!=null?"Past the end of this section: not included. Drag the section's end out to include it.":isCustom(ver)?"Needs timing: this slide doesn't start where a default slide starts, so it has no tap to follow. Start it with the first words of a default slide.":"Not tapped: not included."):badge.title;
+  const nx=rec&&rec.own&&ver===rec.lay&&rec.b===b?ownEntries(rec.lay,b)[ptr]:null;
+  r.classList.toggle("next",(n>=0&&n===ptr&&!!rec&&!rec.auto&&!rec.own)||(!!nx&&nx.i===i));r.classList.toggle("sel",isSel(b,i));r.classList.toggle("out",out);
+  badge.title=out?(t!=null?"Past the end of this section: not included. Drag the section's end out to include it.":isCustom(ver)?"Needs timing: this slide doesn't start where a chunk starts, so it has no tap to follow. Use Record on this section to give the layout its own timing.":"Not tapped: not included."):badge.title;
   document.querySelectorAll(`.tile[data-b="${CSS.escape(b.name)}"][data-i="${i}"]`).forEach(tl=>{tl.classList.toggle("sel",isSel(b,i));tl.classList.toggle("out",out)})});
  document.querySelectorAll(".tdone[data-b]").forEach(d=>{const b=block(d.dataset.b);d.textContent=b&&sectionDone(leader(b)||b)?"✓ tapped":""});
  document.querySelectorAll(".recbtn[data-b]").forEach(d=>{const b=block(d.dataset.b);d.textContent=b&&sectionDone(b)?"● Record again":"● Record"});
@@ -2788,7 +2830,7 @@ const barOf=s=>Math.round(s.bar*100)/100;
 // time through it was tapped against (or moving them to its first one if that's gone)
 function relink(fn,stay){if(stay){keepSection(stay,()=>relink(fn));return}const keep={};coreList().forEach(b=>keep[b.name]=occOf(b));fn();
  coreList().forEach(b=>{const was=keep[b.name];if(!was)return;const o=occurrences(b);let i=o.indexOf(was);
-  if(i<0){i=0;const d=o[0].start-was.start;tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null)taps[e.key]+=d});for(const k in two[b.name]||{})two[b.name][k]+=d}
+  if(i<0){i=0;const d=o[0].start-was.start;shiftOwn(b,d);tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null)taps[e.key]+=d});for(const k in two[b.name]||{})two[b.name][k]+=d}
   occ[b.name]=i});storeTaps();mark();draw()}
 function linkRow(b){const linked=S.sections.filter(s=>S.text.mapping[s.index]===b.name);
  const n=S.numerator||4,occ0=linked.length&&coreList().includes(b)?occOf(b):null;
@@ -3047,6 +3089,17 @@ function esDraw(m,order){m.append(...esStatusBar(order));if(esWarn)m.append(esWa
 // ---- made layouts: add, rename, group in pairs, back to Default, delete (every lyric section carries each one) ----
 function addLayout(){if(rec)return;histPush();let n=1;while(customNames().includes("Layout "+n)||BASE_LAYOUTS.includes("Layout "+n))n++;
  const name="Layout "+n;S.text.blocks.forEach(b=>b.slides[name]=[...(b.slides["1 Line"]||[])]);ver=name;esView=false;sel=null;mark();draw()}
+// a made layout, one section: it follows the chunks' timing, or keeps cues of its own (needed when its slides don't start at chunks)
+function layoutTiming(b){const v=ver,own=ownHas(b,v),al=layoutAligned(b,v),out=[];
+ const clear=()=>{histPush();ownKeysOf(b).filter(k=>{try{return JSON.parse(k.slice(1))[0]===v}catch(e){return false}}).forEach(k=>delete taps[k]);storeTaps();mark();draw()};
+ if(own){out.push($("span",{class:"lyown",title:"This section keeps its own cues in this layout. They don't follow the chunks."},"Own timing"),
+   $("button",{class:"sbtn recbtn",title:"Tap this layout's slides for this section again",onclick:()=>{stopRecording();recordOwn(b)}},"● Record"),
+   $("button",{class:"sbtn",...(al?{title:"Go back to the chunks' timing"}:{disabled:"",title:"Some slides don't start at a chunk, so they need cues of their own"}),onclick:clear},"Use chunk timing"))}
+ else if(al){out.push($("span",{class:"lyfollow",title:"Every slide starts at a chunk, so it follows the chunks' timing"},"Follows chunks"),
+   $("button",{class:"sbtn",title:"Start from the chunks' times, then tap or move them for this layout only",onclick:()=>{histPush();const t=layoutTimes(b,v);ownEntries(v,b).forEach(e=>{if(t[e.i]!=null)taps[e.key]=t[e.i]});storeTaps();mark();draw()}},"Time separately"))}
+ else out.push($("span",{class:"lywarn",title:"Some slides don't start where a chunk starts, so they can't follow the chunks' timing. Tap them here."},"Needs its own timing"),
+   $("button",{class:"sbtn recbtn",onclick:()=>{stopRecording();recordOwn(b)}},"● Record"));
+ return out}
 function layoutMenu(){const name=ver,es=esView,more=$("div",{class:"menu"}),made=!es&&isCustom(name),shown=es?"Español":layoutLabel(name),dl=defaultLayout();
  more.append($("button",{class:"mixbtn more",title:"More for “"+shown+"”",onclick:e=>{e.stopPropagation();more.classList.toggle("open")}},"⋯"));
  const all=f=>{histPush();S.text.blocks.forEach(b=>{b.slides[name]=f(b)});mark();draw()},close=()=>more.classList.remove("open");
@@ -3075,7 +3128,7 @@ function drawLyrics(m){if(!taps){loadTaps();histReset();openSecs.clear();recOpen
  const lchip=(v,label,cls,title,on,es)=>$("button",{class:"mixchip "+cls+(on?" cur":""),"aria-pressed":on?"true":"false",title,onclick:goLayout(v,es)},label);
  const dl=defaultLayout(),dstar=v=>v===dl?"★ ":"";
  const hintTxt=esView?"Español uses the Default timing, so there's nothing new to tap.":ver==="2 Line"?"2-line slides change with the 1-line slide that starts them unless you move one. Taps are recorded on Default.":
-  isCustom(ver)?"Slides in this layout follow the Default timing. A slide that doesn't start with the first words of a Default slide is marked “—” and left out until it does.":(S.text.source?"From "+S.text.source+(S.text.edited?" · edited":""):"");
+  isCustom(ver)?"A layout is built from the Default chunks and follows their timing. A section whose slides don't start where a chunk starts needs its own timing: use Record on that section.":(S.text.source?"From "+S.text.source+(S.text.edited?" · edited":""):"");
  const vbar=$("div",{class:"verbar layoutbar"},$("span",{class:"lbl caps",text:"Layouts"}),
   $("button",{class:"mixchip newmix",title:"Make another way of grouping the lyrics into slides. It starts as a copy of Default and follows its timing.",...(rec?{disabled:""}:{}),onclick:addLayout},"+ New layout"),
   $("span",{class:"mixsep"}),

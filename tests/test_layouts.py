@@ -92,3 +92,17 @@ def test_propresenter_gets_a_group_and_an_arrangement_per_layout():
     arrs = pro_build.arrangements_for_song(song, text, [("Song", si.straight_through(song))], [])
     assert [a.name for a in arrs] == ["Song 1 Line", "Song 2 Line", "Song Mine"]
     assert pro_build.arrangement_label("Song", "Mine") == "Song Mine" and pro_build.arrangement_label("Song", "2 Line") == "Song 2L"
+
+
+def test_a_section_keeps_cues_of_its_own_in_a_layout_when_its_slides_dont_start_at_chunks():
+    song, text = _song(), _text()
+    text.blocks[0].slides["Mine"] = ["a", "b and more", "c\nd"]               # the second slide starts mid-chunk
+    assert not lt.layout_aligned(text.blocks[0], "Mine") and lt.layout_aligned(text.blocks[1], "Mine")
+    st = lt.steps(song, text, si.straight_through(song), "Mine")
+    assert [s.text for s in st if s.block == "VERSE 1"] == ["a", "c\nd"]       # the chunk-timed slide only; the other has no time
+    text.timing["own"] = {"Mine": {"VERSE 1": {"offsets": [0.0, 5.0, 9.0], "section": "2"}}}
+    st = lt.steps(song, text, si.straight_through(song), "Mine")
+    assert [(s.text, s.time) for s in st if s.block == "VERSE 1"] == [("a", 24), ("b and more", 29), ("c\nd", 33)]
+    assert [s.text for s in st if s.block == "CHORUS"] == ["e", "f"]            # other sections still follow the chunks
+    text.timing["own"]["Mine"]["VERSE 1"]["offsets"] = [0.0, 5.0]               # the layout changed since: not used
+    assert lt.own_offsets(text, "Mine", "VERSE 1", 3) is None

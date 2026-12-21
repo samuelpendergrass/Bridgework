@@ -497,6 +497,22 @@ def layout_groups(block: Block, version: str) -> List[List[int]]:
     return out
 
 
+def own_offsets(text: "LyricText", version: str, block: str, slides: int) -> Optional[List[Optional[float]]]:
+    """Cues a made layout keeps for one section of its own (timing["own"][layout][section]["offsets"], beats
+    from the section's downbeat, one per slide): None when the section just follows the chunks' timing."""
+    o = (((text.timing or {}).get("own") or {}).get(version) or {}).get(block)
+    offs = o.get("offsets") if isinstance(o, dict) else None
+    return list(offs) if isinstance(offs, list) and len(offs) == slides and any(x is not None for x in offs) else None
+
+
+def layout_aligned(block: Block, version: str) -> bool:
+    """Every slide of the layout starts where a chunk starts, so it can follow the chunks' timing."""
+    if version in VERSIONS or not block.slides.get(version):
+        return True
+    offs = layout_offsets(block, [0.0] * len(block.slides.get("1 Line", [])), version)
+    return all(x is not None for t, x in zip(block.slides[version], offs) if t.strip())
+
+
 def layout_of(block: Block, version: str) -> str:
     """The layout a section shows in `version`: its own, or its 1 Line chunks where it has none (an alternate, or a
     section added after the layout was made)."""
@@ -601,7 +617,8 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
             if not one or len(one) != len(b.slides["1 Line"]):
                 return None
             ver = layout_of(b, version)
-            offs = one if ver == "1 Line" else layout_offsets(b, one, ver)
+            own = own_offsets(text, ver, b.name, len(b.slides.get(ver) or [])) if b.name not in parent_of else None
+            offs = one if ver == "1 Line" else own if own is not None else layout_offsets(b, one, ver)
             if ver == "2 Line":            # 2-line slides moved by hand in the editor
                 for i, x in ((by_block.get(b.name) or {}).get("two") or {}).items():
                     if 0 <= int(i) < len(offs):
