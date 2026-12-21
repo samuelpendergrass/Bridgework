@@ -2043,10 +2043,13 @@ function setRuns(b,v,runs){const ch=chunkList(b),old=chunkRuns(b,v)||[],oi=slide
 const runsFromStarts=(starts,n)=>{const st=[...starts].filter(x=>x>=0&&x<n).sort((a,b)=>a-b);if(st[0]!==0)st.unshift(0);
  return st.map((x,k)=>Array.from({length:(k+1<st.length?st[k+1]:n)-x},(_,i)=>x+i))};
 function groupChunks(b,v,a,c){const runs=chunkRuns(b,v);if(!runs||a===c)return;const n=chunkList(b).length,st=new Set(runs.map(r=>r[0])),ra=runs.find(r=>r.includes(a)),rc=runs.find(r=>r.includes(c));
- if(!ra||!rc||ra===rc)return;const lo=Math.min(ra[0],rc[0]),hi=Math.max(ra[ra.length-1],rc[rc.length-1]);   // whole slides join whole: a chunk of a group takes its group along
+ if(!ra||!rc||ra===rc)return;
+ // the dragged chunk leaves its slide (the others stay together) and joins the slide it was dropped on, with any chunks in between
+ const lo=a<c?a:rc[0],hi=a<c?rc[rc.length-1]:a;
  histPush();[...st].forEach(x=>{if(x>lo&&x<=hi)st.delete(x)});st.add(lo);if(hi+1<n)st.add(hi+1);setRuns(b,v,runsFromStarts(st,n))}
+// pulled out: the slide splits where the chunk was (the first chunk of a slide just comes off by itself)
 function setChunkApart(b,v,c){const runs=chunkRuns(b,v);if(!runs)return;const run=runs.find(r=>r.includes(c));if(!run||run.length<2)return;
- const n=chunkList(b).length,st=new Set(runs.map(r=>r[0]));histPush();st.add(c);if(c+1<n)st.add(c+1);setRuns(b,v,runsFromStarts(st,n))}
+ const n=chunkList(b).length,st=new Set(runs.map(r=>r[0]));histPush();st.add(c);if(c===run[0]&&c+1<n)st.add(c+1);setRuns(b,v,runsFromStarts(st,n))}
 let dragChunk=null;
 function endChunkDrag(){dragChunk=null;document.querySelectorAll(".chunk.dragging").forEach(x=>x.classList.remove("dragging"));
  document.querySelectorAll(".chunk.dropok,.rows.apart").forEach(x=>x.classList.remove("dropok","apart"));
@@ -2059,7 +2062,7 @@ function fitChunkTile(fr){const st=fr.querySelector(".cstack");if(!st)return;let
 function chunkTiles(b,v,runs){const ch=chunkList(b),idx=slideIdx(b,v),box=$("div",{class:"tiles chunktiles","data-tb":b.name,"data-v":""});
  runs.forEach((run,s)=>{const fr=$("div",{class:"tile cslide"+(run.length>1?" multi":""),"data-b":b.name,"data-i":idx[s],style:`width:${Math.min(170+45*(run.length-1),340)}px`,title:"Click to select this slide (← / → moves it)",onclick:ev=>select(b,idx[s],ev)},
    $("span",{class:"n",text:s+1}),$("div",{class:"cstack"},...run.map(j=>{const el=$("div",{class:"chunk",draggable:"true","data-j":j,style:`--c:${secColor(b.name)}`,
-    title:"Drag onto another chunk to make one slide of them; drop on empty space to set it apart"},$("span",{class:"ctx",text:ruleText(ch[j])}));
+    title:"Drag onto another chunk to join its slide; drop on empty space to pull it out of its slide"},$("span",{class:"ctx",text:ruleText(ch[j])}));
    el.ondragstart=e=>{dragChunk={b,v,j};el.classList.add("dragging");e.dataTransfer.effectAllowed="move";try{e.dataTransfer.setData("text/plain",ch[j])}catch(x){}};
    el.ondragend=endChunkDrag;
    el.ondragover=e=>{if(!dragChunk||dragChunk.b!==b||dragChunk.v!==v||dragChunk.j===j)return;e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect="move";el.classList.add("dropok")};
@@ -2080,7 +2083,7 @@ function chunkRows(b,v,runs){const idx=slideIdx(b,v),ch=chunkList(b),rows=$("div
    $("div",{class:"cwords",text:run.map(j=>ruleText(ch[j])).join("\n")}),
    $("button",{class:"cjoin",title:"Split this slide in the middle of its words: opens it as text, put the cursor where it should split and press ⌥ Return. The new slide needs timing of its own.",
     onclick:()=>{wordEdit.add(wordKey(v,b));draw();focusTile(b.name,idx[s],0)}},"✂ split text")))});
- rows.append($("div",{class:"chunkhint",text:"In the slide viewer, every box is a chunk of the Default and a frame is one slide. Drag a chunk onto another to make one slide of them (and everything between). Drop a chunk on empty space to set it apart."}));
+ rows.append($("div",{class:"chunkhint",text:"In the slide viewer, every box is a chunk of the Default and a frame is one slide. Drag a chunk onto another to join that slide (it leaves the one it was on). Drop a chunk on empty space to pull it out: the slide splits there."}));
  return rows}
 function groupBox(b,used){b.slides[ver]=b.slides[ver]||(isCustom(ver)?[...(b.slides[DEF]||[])]:[]);const sl=b.slides[ver];
  const cruns=isCustom(ver)&&!wordEdit.has(wordKey(ver,b))?chunkRuns(b,ver):null;
