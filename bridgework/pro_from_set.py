@@ -54,14 +54,14 @@ def slide_text(clip_name: str) -> str:
 
 
 def lyric_tracks(xml: str) -> List[Tuple[str, int]]:
-    """MIDI tracks with named clips, the likeliest first (+LYRICS, 1 Line, most words). Spanish ones are left out."""
+    """MIDI tracks with named clips, the likeliest first (+LYRICS, Default or 1 Line, most words). Spanish ones are left out."""
     found = []
     for t in als.tracks(xml):
         if t.kind != "MidiTrack" or lyric_translate.is_spanish(t.name) or t.name.strip().lower() == "sections":
             continue
         n = len(lyric_translate.regions(t.body(xml)))
         if n:
-            found.append(("+LYRICS" in t.name, "1 line" in t.name.lower(), n, t.name))
+            found.append(("+LYRICS" in t.name, ("1 line" in t.name.lower() or "default" in t.name.lower()), n, t.name))
     return [(name, n) for _, _, n, name in sorted(found, reverse=True)]
 
 

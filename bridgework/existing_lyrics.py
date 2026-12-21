@@ -16,7 +16,7 @@ from typing import Dict, List, Optional, Tuple
 from . import shared
 from . import song_import as si, song_lyrics
 from .arrange import normalize
-from .lyric_text import Block, LyricText, merge_identical, save, load, default_slides
+from .lyric_text import Block, LyricText, merge_identical, save, load, DEFAULT
 from .propresenter import read_presentation
 
 MIN_MATCH = 0.75          # share of cues that must land in a section of the same name (the rest is left to tap)
@@ -47,7 +47,7 @@ def _blocks(pres) -> Tuple[List[Block], Dict[str, Tuple[str, List[int]]]]:
         while any(b.name == name for b in blocks):
             name = f"{g.name.upper()} ({n})"
             n += 1
-        blocks.append(Block(name, lines, {"1 Line": slides, "2 Line": default_slides(lines)["2 Line"]}))
+        blocks.append(Block(name, lines, {DEFAULT: slides}))
         where[g.uuid] = (name, keep)
     return blocks, where
 
@@ -137,7 +137,7 @@ def text_and_left(song: si.Song, v: "song_lyrics.Version", pres, source: str) ->
     seen_in: Dict[Tuple[str, int], int] = {}
     for r in runs:
         b = by_name[r["block"]]
-        n = len(b.slides["1 Line"])
+        n = len(b.slides[DEFAULT])
         start = secs[r["start"]][1]
         offs: List[Optional[float]] = [None] * n
         for p, t in zip(r["pos"], r["t"]):
@@ -202,11 +202,36 @@ def find_with_left(song: si.Song) -> Tuple[LyricText, str, List[str]]:
     versions = [v for v in song_lyrics.import_from_sets(song) if v.score >= MIN_MATCH]
     if not versions:
         raise NotComplete("no cue track matches a .pro file")
-    # 1 Line (or a single "Lyrics" track) first: its slides are the editor's; a 2 Line track still works
+    # a track named 1 Line (or a single "Lyrics" one) first: its slides are the chunks; a 2 Line track still works
     v = max(versions, key=lambda x: (x.name != "2 Line", x.score, len(x.cues)))
     pres = read_presentation(folder / v.pro)
     text, left = text_and_left(song, v, pres, v.source)
+    for two in (x for x in versions if x.name == "2 Line" and x is not v):
+        _add_layout(song, text, two, "2 Line")        # the 2 Line track comes in as a layout of its own
+        break
     return text, v.pro, left
+
+
+def _key(name: str) -> str:
+    return normalize(re.sub(r"^[12]\s*l(ine)?\s+", "", name.strip(), flags=re.I))
+
+
+def _add_layout(song: si.Song, text: LyricText, v: "song_lyrics.Version", name: str) -> None:
+    """Another track's slides as a layout, section by section: only where they hold the same lines, in the
+    same order, as the chunks (a section that doesn't match just has none, and shows its chunks there)."""
+    try:
+        other, _ = text_and_left(song, v, read_presentation(Path(song.folder) / v.pro), v.source)
+    except NotComplete:
+        return
+    theirs = {_key(b.name): b for b in other.blocks}
+    for b in text.blocks:
+        o = theirs.get(_key(b.name))
+        if o is None:
+            continue
+        mine = [normalize(l) for t in b.slides[DEFAULT] for l in t.splitlines() if l.strip()]
+        got = [normalize(l) for t in o.slides[DEFAULT] for l in t.splitlines() if l.strip()]
+        if mine and mine == got:
+            b.slides[name] = list(o.slides[DEFAULT])
 
 
 def try_import(folder: Path) -> str:

@@ -2,7 +2,7 @@
 
 Planning Center's arrangement `lyrics` field is plain text with section
 headings in capitals (VERSE 1, PRE-CHORUS 2 ...). We split it into blocks, make
-slides for each version (1 Line: one line per slide; 2 Line: pairs of lines),
+slides (the Default layout: one line per slide, the "chunks"; other layouts are made in the editor),
 and map every section of the song to a block by name. The editor can then
 split, merge and edit slides, add text, and change the mapping.
 
@@ -20,7 +20,7 @@ from . import shared
 from . import song_import as si
 from .arrange import normalize
 
-VERSIONS = ("1 Line", "2 Line")
+DEFAULT = si.DEFAULT_LAYOUT          # the built-in layout: the smallest chunks, the ones that are tapped
 HEADING = re.compile(r"[A-Z][A-Z0-9 \-/()']{1,30}")
 SECTION_WORD = re.compile(r"(verse|chorus|pre[- ]?chorus|bridge|tag|refrain|intro|outro|ending|interlude|"
                           r"instrumental|vamp|turnaround|hook|breakdown|post[- ]?chorus|channel|coda)"
@@ -104,7 +104,7 @@ class LyricText:
     # Tapped timing, in beats from a section's downbeat. Each lyric section is
     # tapped once and reused wherever the song uses it:
     #   {"blocks": {"<lyric section>": {"offsets": [one per 1-line slide], "section": "<tapped at>",
-    #                                   "two": {"<2-line slide>": offset}  (optional: moved by hand)}},
+    #                                   }},
     #    "slides": {"<song section index>": [...]}   (optional per-section override)
     #    "blank":  {"<song section index>": offset}   (optional; blanks default to the downbeat)}
     timing: Dict[str, Dict[str, object]] = field(default_factory=dict)
@@ -153,13 +153,12 @@ def clean_alternates(raw, parents) -> Dict[str, List[dict]]:
 
 
 def alt_blocks(text: "LyricText") -> List[Block]:
-    """Each alternate as a lyric section of its own (1 Line as written; 2 Line its lines in pairs)."""
+    """Each alternate as a lyric section of its own (its chunks as written)."""
     out = []
     for parent, alts in (text.alternates or {}).items():
         for a in alts:
             one = [s["text"] for s in a.get("slides") or [] if s.get("text", "").strip()]
-            two = ["\n".join(one[i:i + 2]) for i in range(0, len(one), 2)]
-            out.append(Block(alt_name(parent, a["name"]), list(one), {"1 Line": one, "2 Line": two}))
+            out.append(Block(alt_name(parent, a["name"]), list(one), {DEFAULT: one}))
     return out
 
 
@@ -182,7 +181,7 @@ def alt_offsets(text: "LyricText", parent: str, alt: str, one: List[Optional[flo
 def parse_lyrics(text: str) -> List[Block]:
     """Blocks by heading (VERSE 1, [Chorus], Bridge:); lines before any heading
     go in an untitled block. In a text file, blank lines inside a section mark
-    the 2-line slides when every paragraph is one or two lines."""
+    the chunks are the lines."""
     blocks: List[Block] = []
     paragraphs: List[List[List[str]]] = []
     raw_lines = text.splitlines()
@@ -214,17 +213,13 @@ def parse_lyrics(text: str) -> List[Block]:
         if titled and b.name == "LYRICS" and len(b.lines) <= 3:
             continue                          # a title / author line above the first heading
         b.slides = default_slides(b.lines)
-        paras = [p for p in paras if p]
-        if len(paras) > 1 and all(len(p) <= 2 for p in paras):
-            b.slides["2 Line"] = ["\n".join(p) for p in paras]
         out.append(b)
     return out
 
 
 def from_presentation(pres) -> List[Block]:
     """Blocks from a ProPresenter presentation: one per group (blanks skipped).
-    Slides with two lines become the 2 Line version (1 Line splits them);
-    one-line slides become the 1 Line version (2 Line pairs them)."""
+    Each slide is a chunk (as it was shown, so a two-line slide is one chunk with two lines)."""
     blocks: List[Block] = []
     for g in pres.groups:
         texts = [pres.cue_text.get(c, "").strip() for c in g.cue_uuids]
@@ -232,9 +227,8 @@ def from_presentation(pres) -> List[Block]:
         if not texts or normalize(g.name) == "blank":
             continue
         lines = [l.strip() for t in texts for l in t.splitlines() if l.strip()]
-        b = Block(g.name.upper(), lines, default_slides(lines))
-        if any(len(t.splitlines()) > 1 for t in texts):
-            b.slides["2 Line"] = ["\n".join(l.strip() for l in t.splitlines() if l.strip()) for t in texts]
+        slides = ["\n".join(l.strip() for l in t.splitlines() if l.strip()) for t in texts]
+        b = Block(g.name.upper(), lines, {DEFAULT: slides})       # a slide is a chunk, as it was shown
         name, n = b.name, 2
         while any(x.name == b.name for x in blocks):      # repeated group names
             b.name = f"{name} ({n})"
@@ -244,8 +238,8 @@ def from_presentation(pres) -> List[Block]:
 
 
 def default_slides(lines: List[str]) -> Dict[str, List[str]]:
-    two = ["\n".join(lines[i:i + 2]) for i in range(0, len(lines), 2)]
-    return {"1 Line": list(lines), "2 Line": two}
+    """A section's chunks: one line each. Other layouts are made in the editor from these."""
+    return {DEFAULT: list(lines)}
 
 
 def _split_name(n: str):
@@ -335,7 +329,7 @@ def merge_identical(text: LyricText) -> bool:
     they're identical) become one, played everywhere either was and tapped once. The one
     already tapped is kept; same-named ones take their shared name (CHORUS)."""
     def words(b):
-        return tuple(re.sub(r"[^a-z0-9]+", " ", t.lower()).strip() for t in b.slides.get("1 Line", []) if t.strip())
+        return tuple(re.sub(r"[^a-z0-9]+", " ", t.lower()).strip() for t in b.slides.get(DEFAULT, []) if t.strip())
     groups: Dict[tuple, List[Block]] = {}
     for b in text.blocks:
         if words(b):
@@ -372,6 +366,30 @@ def merge_identical(text: LyricText) -> bool:
 
 # --- storage (shared lyrics.json) ----------------------------------------------------
 
+def _upgrade_layouts(path, data):
+    """Format 1 -> 2: the built-in "1 Line" layout is now "Default"; "2 Line" is a layout like any other, and the
+    hand-moved 2-line times ("two") are dropped (a layout keeps its own cues under timing.own)."""
+    if Path(path).name != "lyrics.json" or not isinstance(data, dict):
+        return data
+    t = data.get("text")
+    if not isinstance(t, dict):
+        return data
+    for b in t.get("blocks") or []:
+        sl = b.get("slides") or {}
+        if "1 Line" in sl:
+            b["slides"] = {DEFAULT if k == "1 Line" else k: v for k, v in sl.items()}
+    timing = t.get("timing") or {}
+    for v in (timing.get("blocks") or {}).values():
+        if isinstance(v, dict):
+            v.pop("two", None)
+    if timing.get("default_layout") == "1 Line":
+        timing.pop("default_layout")
+    return data
+
+
+shared.UPGRADES[1] = _upgrade_layouts
+
+
 def _path(song: si.Song) -> Path:
     return Path(song.folder) / si.OUTPUT_FOLDER / "lyrics.json"
 
@@ -386,7 +404,7 @@ def load(song: si.Song) -> Optional[LyricText]:
     blocks = [Block(**b) for b in t["blocks"]]
     from . import spanish_lyrics
     return LyricText(t["source"], blocks, t["mapping"], t.get("edited", False), t.get("timing") or {},
-                     clean_alternates(t.get("alternates"), {b.name: len(b.slides.get("1 Line") or []) for b in blocks}),
+                     clean_alternates(t.get("alternates"), {b.name: len(b.slides.get(DEFAULT) or []) for b in blocks}),
                      spanish_lyrics.clean(t.get("spanish")))
 
 
@@ -423,41 +441,14 @@ def import_blocks(song: si.Song, blocks: List[Block], source: str, force: bool =
 
 # --- timing: from taps to cues ------------------------------------------------------------
 
-def two_line_offsets(block: Block, one: List[float]) -> List[float]:
-    """When each 2-line slide changes: at the 1-line slide that starts it, so 2-line
-    cues are a subset of 1-line cues. When the 2-line slides are the 1-line lines in
-    order, they're matched by position (a repeated line can't be mistaken for an
-    earlier one); otherwise by each one's first line."""
-    ones = [normalize(t) for t in block.slides.get("1 Line", [])]
-    filled = [i for i, t in enumerate(ones) if t]
-    twos = [[normalize(l) for l in t.splitlines() if l.strip()] for t in block.slides.get("2 Line", [])]
-    if [l for ls in twos for l in ls] == [ones[i] for i in filled]:
-        out, at = [], 0
-        for ls in twos:
-            j = filled[at] if ls and at < len(filled) else None
-            out.append(one[j] if j is not None and j < len(one) else (out[-1] if out else None))
-            at += len(ls)
-        return out
-    out, k = [], 0
-    for t in block.slides.get("2 Line", []):
-        first_line = normalize((t.splitlines() or [""])[0])
-        j = next((i for i in range(k, len(ones)) if ones[i] == first_line or
-                  (first_line and ones[i].startswith(first_line[:12]))), None)
-        if j is None:
-            j = min(k, len(one) - 1)
-        out.append(one[j] if 0 <= j < len(one) else (out[-1] if out else None))
-        k = j + 1
-    return out
-
-
 def default_layout(text: "LyricText") -> str:
     """The layout a song uses unless a service picks another (set in the editor, kept in timing.default_layout):
-    Default (1 Line) when none is set or the one set is gone."""
+    Default when none is set or the one set is gone."""
     d = (text.timing or {}).get("default_layout")
-    return d if d and d in layout_names(text) else "1 Line"
+    return d if d and d in layout_names(text) else DEFAULT
 
 
-LAYOUT_CHOICES_DEFAULT = "default"          # a service's pick: each song's own default layout
+LAYOUT_CHOICES_DEFAULT = "@default"         # a service's pick: each song's own default layout
 
 
 def valid_layout_choice(v) -> bool:
@@ -467,18 +458,18 @@ def valid_layout_choice(v) -> bool:
 
 def resolve_layout(text: Optional["LyricText"], version: str) -> str:
     """The layout a song really uses for what a service picked: that layout if the song has it, else the
-    song's own default layout ("default" asks for it outright), else Default (1 Line)."""
+    song's own default layout ("@default" asks for it outright), else Default."""
     if text is None:
-        return version if version in VERSIONS else "1 Line"
+        return DEFAULT
     if version != LAYOUT_CHOICES_DEFAULT and version in layout_names(text):
         return version
     return default_layout(text)
 
 
 def layout_groups(block: Block, version: str) -> List[List[int]]:
-    """For each slide of a made layout, the chunks (1 Line slides, by index) it is made of: from the chunk
+    """For each slide of a made layout, the chunks (Default slides, by index) it is made of: from the chunk
     its first line starts at to the one before the next slide's."""
-    ones = [normalize(next((l for l in t.splitlines() if l.strip()), "")) for t in block.slides.get("1 Line", [])]
+    ones = [normalize(next((l for l in t.splitlines() if l.strip()), "")) for t in block.slides.get(DEFAULT, [])]
     texts = block.slides.get(version, [])
     starts, k = [], 0
     for t in texts:
@@ -507,22 +498,22 @@ def own_offsets(text: "LyricText", version: str, block: str, slides: int) -> Opt
 
 def layout_aligned(block: Block, version: str) -> bool:
     """Every slide of the layout starts where a chunk starts, so it can follow the chunks' timing."""
-    if version in VERSIONS or not block.slides.get(version):
+    if version == DEFAULT or not block.slides.get(version):
         return True
-    offs = layout_offsets(block, [0.0] * len(block.slides.get("1 Line", [])), version)
+    offs = layout_offsets(block, [0.0] * len(block.slides.get(DEFAULT, [])), version)
     return all(x is not None for t, x in zip(block.slides[version], offs) if t.strip())
 
 
 def layout_of(block: Block, version: str) -> str:
-    """The layout a section shows in `version`: its own, or its 1 Line chunks where it has none (an alternate, or a
+    """The layout a section shows in `version`: its own, or its chunks where it has none (an alternate, or a
     section added after the layout was made)."""
-    return version if version in VERSIONS or block.slides.get(version) else "1 Line"
+    return version if version == DEFAULT or block.slides.get(version) else DEFAULT
 
 
 def layout_names(text: "LyricText") -> List[str]:
-    """Every slide layout the lyrics have: the built-in 1 Line (the default: the smallest chunks, the ones
-    that are tapped) and 2 Line, then the ones made in the editor, in the order they were made."""
-    names = list(VERSIONS)
+    """Every slide layout the lyrics have: the built-in Default (the smallest chunks, the ones
+    that are tapped), then the ones made in the editor, in the order they were made."""
+    names = [DEFAULT]
     for b in text.blocks:
         for k in b.slides:
             if k not in names:
@@ -531,16 +522,13 @@ def layout_names(text: "LyricText") -> List[str]:
 
 
 def layout_offsets(block: Block, one: List[float], version: str) -> List[Optional[float]]:
-    """When each slide of a layout changes. 2 Line keeps its own rules (above). Any other layout puts
+    """When each slide of a layout changes. A layout puts
     its lines together however it likes, and a slide shows when the chunk its first line comes from was
     tapped, so a layout is never tapped again. A slide that doesn't start at a chunk (its words were
     changed, or it begins mid-chunk) has no time: None, so it isn't exported until it is timed."""
-    if version == "2 Line":
-        return two_line_offsets(block, one)
-
     def first(t: str) -> str:
         return normalize(next((l for l in t.splitlines() if l.strip()), ""))
-    chunks = [first(t) for t in block.slides.get("1 Line", [])]
+    chunks = [first(t) for t in block.slides.get(DEFAULT, [])]
     out: List[Optional[float]] = []
     k = 0
     for t in block.slides.get(version, []):
@@ -604,7 +592,7 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
     short = set()       # slides of sections that were cut short
     for n, p in enumerate(placements):
         idx, b = block_at(p)
-        if b and b.slides.get("1 Line"):
+        if b and b.slides.get(DEFAULT):
             if carried == b.name:              # the second of a back-to-back pair: done above
                 carried = None
                 continue
@@ -614,15 +602,11 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
                 one = alt_offsets(text, par, an, pone) if pone else None
             else:
                 one = taps.get(str(idx)) or (by_block.get(b.name) or {}).get("offsets")
-            if not one or len(one) != len(b.slides["1 Line"]):
+            if not one or len(one) != len(b.slides[DEFAULT]):
                 return None
             ver = layout_of(b, version)
             own = own_offsets(text, ver, b.name, len(b.slides.get(ver) or [])) if b.name not in parent_of else None
-            offs = one if ver == "1 Line" else own if own is not None else layout_offsets(b, one, ver)
-            if ver == "2 Line":            # 2-line slides moved by hand in the editor
-                for i, x in ((by_block.get(b.name) or {}).get("two") or {}).items():
-                    if 0 <= int(i) < len(offs):
-                        offs[int(i)] = float(x)
+            offs = one if ver == DEFAULT else own if own is not None else layout_offsets(b, one, ver)
             # taps past the end of the section carry on into the next placement; when that is the
             # same lyrics straight on in the song (two Choruses called separately), it doesn't
             # repeat them
@@ -640,7 +624,7 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
                 if more <= 0 or abs(q.src_start - last.src_end) > 1e-6 or abs(q.dst_start - last.dst_end) > 1e-6:
                     break
                 qb = block_at(q)[1]
-                if qb is not None and qb.slides.get("1 Line"):
+                if qb is not None and qb.slides.get(DEFAULT):
                     break
                 room, last = room + (q.src_end - q.src_start), q
             limit = length + ((nxt.src_end - nxt.src_start) if spill else 0.0) + (min(more, room) if more > 0 else more)
@@ -679,7 +663,7 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
 
 
 def arrangement_sections(step_list: List[Step], text: Optional["LyricText"] = None,
-                         version: str = "1 Line") -> list:
+                         version: str = DEFAULT) -> list:
     """The ProPresenter arrangement for these steps: one group per run of slides. With the
     lyrics given, a run that isn't the whole section (a half-length refrain, slides past a
     section's end left out) becomes (block, (slide numbers)): a group with just those slides,
@@ -711,7 +695,7 @@ def arrangement_sections(step_list: List[Step], text: Optional["LyricText"] = No
 def as_cues(step_list: List[Step], version: str):
     """The steps as song_lyrics cues (for the +LYRICS clips)."""
     from .song_lyrics import Cue, PlacedCue, Version
-    v = Version(version, "", version != "1 Line", "tapped")
+    v = Version(version, "", version != DEFAULT, "tapped")
     return v, [PlacedCue(s.time, Cue(-1, 0.0, s.block or "Blank", "", s.slide, s.text)) for s in step_list]
 
 

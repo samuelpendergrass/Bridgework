@@ -343,18 +343,18 @@ def _lyrics_state(folder: Path) -> tuple:
     try:
         t = json.loads((folder / si.OUTPUT_FOLDER / "lyrics.json").read_text(encoding="utf-8")).get("text")
     except (OSError, ValueError):
-        return False, False, [], "1 Line"
+        return False, False, [], lyric_text.DEFAULT
     if not t or not t.get("blocks"):
-        return False, False, [], "1 Line"
+        return False, False, [], lyric_text.DEFAULT
     blocks = ((t.get("timing") or {}).get("blocks") or {})
     timed = any(x is not None for b in blocks.values() if isinstance(b, dict) for x in (b.get("offsets") or []))
     made = []
     for b in t["blocks"]:
         for k in ((b or {}).get("slides") or {}):
-            if k not in lyric_text.VERSIONS and k not in made:
+            if k != lyric_text.DEFAULT and k not in made:
                 made.append(k)
     d = (t.get("timing") or {}).get("default_layout")
-    return True, timed, made, (d if d in lyric_text.VERSIONS or d in made else "1 Line")
+    return True, timed, made, (d if d == lyric_text.DEFAULT or d in made else lyric_text.DEFAULT)
 
 
 def song_facts(folder: Path) -> dict:
@@ -1769,7 +1769,7 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
                            mixes=fx["mixes"], default_mix=fx["default_mix"],
                            library_arrangements=mine, arrangement_bpm=getattr(eff, "arr_bpm", None), song_name=info.get("title") or it.title,
                            files=local_files(f, [f / r for r in fx["files"]]), lyrics=fx["lyrics"], timed=fx["timed"], layouts=fx.get("layouts") or [],
-                           default_layout=fx.get("default_layout") or "1 Line",
+                           default_layout=fx.get("default_layout") or lyric_text.DEFAULT,
                            saved_arrangement=it.arrangement in saved,
                            transpose=service.transpose_steps(info["key"], eff.key)
                            if info["key"] and eff.key and service.key_root(eff.key) is not None else 0)
@@ -2108,9 +2108,9 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
     resolve_items(lib, raw, items, state)
     use_library_arrangements(lib, raw, items, state)
     want = {str(i) for i in ids}
-    want_lyrics = state.get("lyrics") if lyric_text.valid_layout_choice(state.get("lyrics")) else shared_setting(root, "lyrics", "1 Line")
+    want_lyrics = state.get("lyrics") if lyric_text.valid_layout_choice(state.get("lyrics")) else shared_setting(root, "lyrics", lyric_text.DEFAULT)
     if not lyric_text.valid_layout_choice(want_lyrics):
-        want_lyrics = "1 Line"
+        want_lyrics = lyric_text.DEFAULT
     lyr_off = production.clean_loops(((state or {}).get("production") or {}).get("lyrics_off"))
     lyr_shift = production.clean_shifts(((state or {}).get("production") or {}).get("lyric_shift"))
     out, notes = {}, []
@@ -2357,7 +2357,7 @@ def settings_payload(root: Path, port: int = 8760) -> dict:
             "migrate": [{"from": str(a.relative_to(root)), "to": str(b.relative_to(root))} for a, b in todo],
             "propresenter_library": cfg.get("propresenter_library") or "",
             "propresenter_default": default_propresenter(),
-            "gap": float(shared_setting(root, "gap", service.GAP_BARS)), "lyrics": shared_setting(root, "lyrics", "1 Line"),
+            "gap": float(shared_setting(root, "gap", service.GAP_BARS)), "lyrics": shared_setting(root, "lyrics", lyric_text.DEFAULT),
             "output": production.clean_output(paths.read_settings(root).get("output")),
             "bumper": clean_bumper(paths.read_settings(root).get("bumper")), "bumper_default": BUMPER_DEFAULT,
             "opening": production.opening_for(paths.read_settings(root)), "opening_default": production.OPENING_DEFAULT,
@@ -2867,7 +2867,7 @@ def make_handler(state: dict):
                         return self._send(409, {"error": "Someone else saved this service since you opened it. "
                                                          "Read the plan again to see their version."})
                 if path == "/api/service/build":
-                    lyrics = body.get("lyrics") if lyric_text.valid_layout_choice(body.get("lyrics")) else "1 Line"
+                    lyrics = body.get("lyrics") if lyric_text.valid_layout_choice(body.get("lyrics")) else lyric_text.DEFAULT
                     return self._send(200, build_service(root(), str(body["st"]), str(body["plan"]),
                                                          float(body.get("gap", service.GAP_BARS)), lyrics))
                 if path == "/api/app/tools/install":

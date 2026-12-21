@@ -70,22 +70,22 @@ in this arrangement").
 - **Combined lyrics tracks**: one MIDI clip per slide, clip name = lyric text,
   track name has `+LYRICS`. AbleSet shows the lyrics; Live still plays the
   ProPresenter notes. 2-line slides join lines with ` \ `.
-  The 2-line cue times are a subset of the 1-line times.
-- Only the chosen lyrics track (1 Line or 2 Line) goes in the service set.
+  A layout's cue times are a subset of the chunks' (Default) times, unless a section keeps cues of its own.
+- Only the chosen layout's lyrics track goes in the service set.
 - Lyric sources (Import lyrics menu): Planning Center (default), a ProPresenter
   .pro file, or a text file (headings like VERSE 1, [Chorus], Bridge:; blank
-  lines mark 2-line slides),
+  lines are ignored: every line is a chunk),
   or typed.
 - **Song lyrics** live in `<song>/Bridgework/lyrics.json`: every cue is
   stored against the section it's sung in, with its offset from that section's
   downbeat (negative = pickup). Any arrangement or service lays each section's
-  cues wherever that section lands. Versions: "1 Line", "2 Line", or a single
-  "Lyrics" when a song has one .pro.
+  cues wherever that section lands. Layouts: Default (the chunks), plus any made in the editor. A set made
+  elsewhere keeps its own track names ("1 Line" becomes the chunks, "2 Line" a layout).
 - **Lyrics text comes from Planning Center**: each arrangement's `lyrics` field
   (plain text with CAPITAL section headings, e.g. from the SongSelect import).
   Blocks are mapped to the song's sections by name; a section like "Pre Chorus"
   with numbered blocks (PRE-CHORUS 1, 2) takes block n for its n-th run in the
-  song. 1 Line = one line per slide; 2 Line = pairs. The editor fixes the rest
+  song. Default = one line per slide (the chunks); other layouts group them. The editor fixes the rest
   (split / merge / edit / add slides, change the mapping). Replaces importing
   CCLI into ProPresenter first.
 - **Lyrics editor** lives in the song editor (Lyrics tab), one song at a time.
@@ -99,13 +99,13 @@ in this arrangement").
   groups in section order. Import from any of the
   song's Planning Center arrangements (read only).
 - **ProPresenter export** (Export to ProPresenter in the song editor, and in
-  service builds for songs whose lyrics come from text): **one .pro holds both
-  versions** – each lyric section as a 1-line group ("1L Verse 1") and a 2-line
-  group ("2L Verse 1"): Blank first, then all the 1L groups, then all the 2L groups. Arrangements come in pairs, "<name>
-  1 Line" and "<name> 2 Line": "Song" (the song in its own order) and one per
+  service builds for songs whose lyrics come from text): **one .pro holds every
+  layout** – each lyric section as a group per layout ("Default Verse 1",
+  "<layout> Verse 1"): Blank first, then all the Default groups, then each layout's. Arrangements come per layout, "<name>
+  Default" and "<name> <layout>": "Song" (the song in its own order) and one per
   Planning Center arrangement. Slide look is copied from style files
   (`Tracks/Template/ProPresenter Style (1 Line).pro` / `(2 Line).pro`, else the
-  first song with "1 Line"/"2 Line" presentations). Group colours follow the
+  the first song with "1 Line"/"2 Line" presentations). Group colours follow the
   church defaults (Verse blues, Chorus reds, Bridge purples, PreChorus pink, Tag
   red, Intro/Ending/Outro olive, Interlude/Vamp/Turnaround green, Blank black;
   numbered sections beyond the list use their base colour); table in pro_build.py.
@@ -132,8 +132,8 @@ in this arrangement").
 - **Lyric editor** (song editor → Lyrics): one screen for the slides and their
   timing. At the top, the tap controls; under them a bar for the whole song
   with every section (lyric sections in their ProPresenter group colour) and a
-  mark at each slide change of the version shown; then the 1 Line / 2 Line
-  switch; then each lyric section with its slides, its text rows (each row
+  mark at each slide change of the version shown; then the layouts
+  bar; then each lyric section with its slides, its text rows (each row
   starts with when that slide shows, as bar.beat) and Autofill / Record /
   Delete in its header.
 - **Tap timing** (in the lyric editor): plays chosen stems
@@ -161,9 +161,8 @@ in this arrangement").
 - **Where timing comes from**: existing hand-made cue tracks (`lyrics-import`
   finds the cue track, the .pro and the arrangement it was made for); new songs:
   match CCLI blocks to sections (drag in the app), then **tap along once**,
-  quantized to the grid (1/4 or 1/8 note, a setting). 2-line cues are every
-  other 1-line cue.
-- **Services**: one `+LYRICS` track (`--lyrics "1 Line"|"2 Line"`); each song's
+  quantized to the grid (1/4 or 1/8 note, a setting). a layout's cues follow the chunks.
+- **Services**: one `+LYRICS` track (`--lyrics Default|<layout>|@default`); each song's
   cues number from 1 in its own presentation; a "ProPresenter Items" track plays
   note 18 at every plan item (velocity = playlist position) so ProPresenter is
   on the right song. A song's cues never cross into the next song.

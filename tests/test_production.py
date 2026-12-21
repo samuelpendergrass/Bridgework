@@ -436,7 +436,7 @@ def test_imported_lyrics_skip_parts_with_lyrics_turned_off():
     secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("Chorus", 24), si.Section("", 40)]
     song = si.Song(Path("x"), "x", "C", 70.0, 4, [], secs, length=40)
     cue = lambda sec, t: song_lyrics.Cue(sec, 0.0, "G", "u", 0, t)
-    v = song_lyrics.Version("1 Line", "x.pro", False, cues=[cue(1, "verse line"), cue(2, "chorus line")])
+    v = song_lyrics.Version("Default", "x.pro", False, cues=[cue(1, "verse line"), cue(2, "chorus line")])
     pl, _ = arrange.place(song, ["Verse 1", "Chorus", {"name": "Chorus", "lyrics": -1},
                                  {"name": "Verse 1", "lyrics": 2}])
     got = [(pc.time, pc.cue.text) for pc in song_lyrics.place(song, pl, v)]
@@ -499,8 +499,8 @@ def test_alternate_lyrics_for_one_time_through():
             si.Section("", 104)]
     song = si.Song(Path("x"), "x", "C", 70.0, 4, [], secs, length=104)
     one = ["b1", "b2", "b3", "b4"]
-    text = lt.LyricText("t", [lt.Block("BRIDGE", one, {"1 Line": one, "2 Line": ["b1\nb2", "b3\nb4"]}),
-                              lt.Block("CHORUS", ["c1"], {"1 Line": ["c1"], "2 Line": ["c1"]})],
+    text = lt.LyricText("t", [lt.Block("BRIDGE", one, {"Default": one, "2 Line": ["b1\nb2", "b3\nb4"]}),
+                              lt.Block("CHORUS", ["c1"], {"Default": ["c1"], "2 Line": ["c1"]})],
                         {"1": "BRIDGE", "2": "BRIDGE", "3": "CHORUS"},
                         timing={"blocks": {"BRIDGE": {"offsets": [0, 8, 16, 24]}, "CHORUS": {"offsets": [0]}},
                                 "alt_at": {"2": "Last time"}},
@@ -512,7 +512,7 @@ def test_alternate_lyrics_for_one_time_through():
     assert list(text.alternates) == ["BRIDGE"] and [a["name"] for a in text.alternates["BRIDGE"]] == ["Last time", "Bad"]
     assert text.alternates["BRIDGE"][1]["slides"] == []                      # a slide pointing nowhere is dropped
     pl = si.straight_through(song)
-    st = lt.steps(song, text, pl, "1 Line")
+    st = lt.steps(song, text, pl, "Default")
     # the second bridge sings the alternate: three slides on the original's timing, the last held into the chorus
     assert [(s.time, s.text) for s in st if s.block] == [(8, "b1"), (16, "b2"), (24, "b3"), (32, "b4"),
                                                           (40, "b1"), (48, "b2"), (56, "b3 (held)"), (72, "c1")]
@@ -520,17 +520,15 @@ def test_alternate_lyrics_for_one_time_through():
     # an arrangement's part can pick the original back (or another alternate)
     pl2, _ = arrange.place(song, ["Bridge", {"name": "Bridge", "alt": ""}, "Chorus"])
     assert pl2[2].lyric_alt == ""
-    assert [s.text for s in lt.steps(song, text, pl2, "1 Line") if s.block][4:7] == ["b1", "b2", "b3"]
+    assert [s.text for s in lt.steps(song, text, pl2, "Default") if s.block][4:7] == ["b1", "b2", "b3"]
     assert "BRIDGE · Last time" in [b.name for b in lt.all_blocks(text)] and lt.has_alternates(text)
-    two = lt.steps(song, text, pl, "2 Line")
-    assert [s.text for s in two if s.block == "BRIDGE · Last time"] == ["b1\nb2", "b3 (held)"]
 
 
 def test_alternates_are_saved_beside_the_blocks(tmp_path):
     import json
     from bridgework import lyric_text as lt, song_import as si
     song = si.Song(tmp_path, "x", "C", 70.0, 4, [], [si.Section("Bridge", 0), si.Section("", 32)], length=32)
-    text = lt.LyricText("t", [lt.Block("BRIDGE", ["a", "b"], {"1 Line": ["a", "b"], "2 Line": ["a\nb"]})], {"0": "BRIDGE"},
+    text = lt.LyricText("t", [lt.Block("BRIDGE", ["a", "b"], {"Default": ["a", "b"], "2 Line": ["a\nb"]})], {"0": "BRIDGE"},
                         alternates={"BRIDGE": [{"name": "Last", "slides": [{"src": 0, "text": "a"}]}]})
     lt.save(song, text)
     raw = json.loads((tmp_path / si.OUTPUT_FOLDER / "lyrics.json").read_text())

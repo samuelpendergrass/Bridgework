@@ -83,7 +83,7 @@ def is_spanish(name: str) -> bool:
 
 def find_english_track(xml: str, name: Optional[str] = None) -> als.TrackSpan:
     """The lyrics track to translate: the one called `name`, else the +LYRICS track (not a Spanish one) with the most
-    named clips, a "1 Line" one first."""
+    named clips, a Default (or 1 Line) one first."""
     midi = [t for t in als.tracks(xml) if t.kind == "MidiTrack"]
     if name:
         for t in midi:
@@ -94,7 +94,7 @@ def find_english_track(xml: str, name: Optional[str] = None) -> als.TrackSpan:
     if not cands:
         raise KeyError("no +LYRICS track found; name the track to translate with --track "
                        "(`lyrics-regions` makes one from a cue track)")
-    scored = [(len(regions(t.body(xml))), "1 line" in t.name.lower(), t) for t in cands]
+    scored = [(len(regions(t.body(xml))), ("1 line" in t.name.lower() or "default" in t.name.lower()), t) for t in cands]
     scored = [s for s in scored if s[0]]
     if not scored:
         raise KeyError("the +LYRICS tracks have no named clips to translate")
