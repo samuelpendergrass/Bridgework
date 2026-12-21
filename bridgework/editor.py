@@ -4954,20 +4954,27 @@ function drawArrange(m){arrInit();arrRelayout();
  // the header, like the Stem mix and Layouts ones: + New arrangement, then a chip for each arrangement, and ⋯ for the rest
  const arrShort=x=>x.default?arrLabel(x).replace(/^.*\[(.*)\]$/,"$1"):x.name;
  const side=$("div",{class:"card arrside"});
- const amore=$("div",{class:"menu"});
- amore.append($("button",{class:"mixbtn more",title:"Add an Ableton set, Planning Center, names",onclick:e=>{e.stopPropagation();amore.classList.toggle("open")}},"⋯"));
+ const amore=$("div",{class:"menu"}),ca=curArr();
+ amore.append($("button",{class:"mixbtn more",title:"Rename or delete this arrangement, add an Ableton set, import from Planning Center",onclick:e=>{e.stopPropagation();amore.classList.toggle("open")}},"⋯"));
  const aitem=(label,tip,f)=>$("button",{title:tip,onclick:()=>{amore.classList.remove("open");f()}},label);
  amore.append($("div",{class:"items"},
   ...(S.made?[]:[aitem("Add Ableton set…","An Ableton set made by hand that plays this song its own way: it's copied into the song and plays as it was cut",addAbleton)]),
   ...(S.set_names?[aitem("Name the Ableton set arrangements…","The names of the arrangements that come from the Ableton sets",namesAsk)]:[]),
-  aitem("Import from Planning Center…","Read this song's arrangements from Planning Center (read only)",()=>{if(pcSeqs===null)loadPcSeqs();else{pcSeqs=null;pcSeqMsg="";draw()}})));
+  aitem("Import from Planning Center…","Read this song's arrangements from Planning Center (read only)",()=>{if(pcSeqs===null)loadPcSeqs();else{pcSeqs=null;pcSeqMsg="";draw()}}),
+  ...(ca&&!ca.default?[aitem("Rename “"+ca.name+"”…",ca.locked&&!ca.set?"Unlock it to rename":"Give this arrangement another name",()=>{
+    if(ca.locked&&!ca.set){alert("“"+ca.name+"” is read only. Unlock it to rename it.");return}
+    const n=(prompt("Rename the arrangement",ca.name)||"").trim();if(!n||n===ca.name)return;ca.name=n;markArr()}),
+   Object.assign(aitem("Delete “"+ca.name+"”…",ca.locked&&!ca.set?"Unlock it to delete":"Delete this arrangement (sets already built from it stay)",()=>{
+    if(ca.locked&&!ca.set){alert("“"+ca.name+"” is read only. Unlock it to delete it.");return}
+    if(!confirm("Delete the “"+ca.name+"” arrangement? (Sets already built from it stay.)"))return;arrs.splice(arrSel-1,1);arrSel=Math.max(0,arrSel-1);setSel([]);arrBuild=null;markArr()}),{className:"danger"})]:[])));
  side.append($("div",{class:"cardhead mixhead"},$("h3",{text:"Arrangements"}),
   $("div",{class:"mixchips"},
    $("button",{class:"mixchip newmix",title:"Make a new arrangement: its own order of the song's sections",onclick:()=>addArr({name:uniqueName("New arrangement"),sequence:[],locked:false})},"+ New arrangement"),
    $("span",{class:"mixsep"}),
    ...allArrs().map((a,i)=>$("button",{class:"mixchip"+(i===arrSel?" cur":""),"aria-pressed":i===arrSel?"true":"false",
      title:arrLabel(a)+" · "+(a.default?(S.made?"the whole song: set its sections here":"the whole song, as downloaded"):a.set?"plays its Ableton set as cut":a.sequence.length+" sections"),
-     onclick:()=>{if(i===arrSel)return;arrSel=i;setSel([]);arrBuild=null;draw()}},(isRO(a)&&!(a.default&&S.made)?"🔒 ":"")+arrShort(a)))),amore));
+     onclick:()=>{if(i===arrSel)return;arrSel=i;setSel([]);arrBuild=null;draw()}},(isRO(a)&&!(a.default&&S.made)?"🔒 ":"")+arrShort(a)))),
+  $("div",{class:"mixacts"},ca?$("button",{class:"mixbtn",title:"Make an editable copy of “"+(S.made&&ca.default?S.made.title:ca.name)+"”",onclick:()=>addArr({name:uniqueName((S.made&&ca.default?S.made.title:ca.name)+" copy"),sequence:JSON.parse(JSON.stringify(ca.sequence)),locked:false})},"Duplicate"):null,amore)));
  side.append($("p",{class:"lbl arrnote",text:S.made?"The ProPresenter file has exactly these arrangements. The first one is the whole song, made from the sections you set; duplicate it to start from it.":"The ProPresenter file has exactly these arrangements. The first one is the song as it came from MultiTracks and can't be changed; duplicate it to start from it."}));
  if(pcSeqs!==null){const pcl=$("div",{class:"arrlist pcbody"},$("span",{class:"lbl caps",text:"Planning Center"}));
   if(pcSeqMsg)pcl.append($("small",{class:"lbl",text:pcSeqMsg}));
@@ -4993,10 +5000,8 @@ function drawArrange(m){arrInit();arrRelayout();
   $("input",{class:"txt mbars",style:"width:72px",type:"number",step:"0.5",min:"30",max:"240",placeholder:String(S.bpm),value:a.bpm?String(a.bpm):"","aria-label":"Arrangement BPM",...(ro?{disabled:""}:{}),
    onchange:e=>{const v=Math.round(parseFloat(e.target.value)*2)/2;if(v>=30&&v<=240&&Math.abs(v-S.bpm)>0.01)a.bpm=v;else{delete a.bpm;e.target.value=""}markArr()}}));
  main.append($("div",{class:"arrhead"},name,$("span",{class:"lbl",text:stats}),bpmBox,$("span",{style:"flex:1"}),
-  $("button",{title:"Make an editable copy",onclick:()=>addArr({name:uniqueName((made?S.made.title:a.name)+" copy"),sequence:JSON.parse(JSON.stringify(a.sequence)),locked:false})},"Duplicate"),
   made?null:a.default?$("span",{class:"lbl",text:"🔒 Read only"}):a.set?$("span",{class:"lbl",title:a.set,text:"🎛 From a Live set"}):
    $("button",{title:a.locked?"Allow changes again":"Protect this arrangement from changes",onclick:()=>{a.locked=!a.locked;markArr()}},a.locked?"🔒 Unlock":"Lock"),
-  a.default?null:$("button",{class:"del",...(a.locked&&!a.set?{disabled:"",title:"Unlock it to delete"}:{}),onclick:()=>{if(!confirm("Delete the “"+a.name+"” arrangement? (Sets already built from it stay.)"))return;arrs.splice(arrSel-1,1);arrSel=Math.max(0,arrSel-1);setSel([]);arrBuild=null;markArr()}},"Delete"),
   null));
  if(made)main.append(madeTools(selList()));       // the song bar, then the section bar, then the arrangement under them
  if(arrBuild){const d=$("details",{class:"buildline",style:"margin-bottom:10px"},$("summary",{class:arrBuild.ok===false?"warn":"",text:arrBuild.msg}));if(arrBuild.log)d.append($("pre",{class:"buildlog",text:arrBuild.log}));main.append(d)}
