@@ -17,6 +17,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import threading
 import wave
 import urllib.parse
@@ -1195,7 +1196,6 @@ def make_handler(song_folder: Path):
                     base = (lib or song_folder).resolve()
                     if target != base and base not in target.parents or not target.is_dir():
                         raise ValueError(f"{rel or 'That folder'} isn't a folder in the Library.")
-                    import subprocess, sys
                     if sys.platform == "darwin":
                         subprocess.run(["open", str(target)], check=False)
                         return self._send(200, {"message": ""})
@@ -1503,7 +1503,6 @@ def make_handler(song_folder: Path):
                     out = song_folder / si.OUTPUT_FOLDER / f"{s.title} Español review.csv"
                     out.parent.mkdir(parents=True, exist_ok=True)
                     out.write_text(spanish_lyrics.review_csv(cur), encoding="utf-8")
-                    import subprocess, sys
                     if sys.platform == "darwin":
                         subprocess.run(["open", "-R", str(out)], check=False)
                     return self._send(200, {"wrote": str(out), "name": out.name})
