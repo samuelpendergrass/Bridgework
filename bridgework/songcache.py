@@ -7,7 +7,8 @@ before anything showed.
 
 Here the results are kept with a fingerprint of the song's folder (every file's path, size and modified
 time: `libcache.fingerprint`, which Drive answers without downloading anything). While the fingerprint is
-the same the kept result is used; when anything in the folder changes, the song is read again.
+the same the kept result is used; when anything in the folder changes, the song is read again. So is
+every song after an app update (`READER`): the new version may read the same files differently.
 
 Two kinds of thing are kept:
   * `read_multitracks`: the parsed song, in memory and as a file in Application Support/Bridgework/songs/.
@@ -30,12 +31,24 @@ import threading
 from pathlib import Path
 from typing import Callable, Optional
 
-from . import libcache
+from . import __version__, libcache
 
 log = logging.getLogger(__name__)
 
 VERSION = 2                 # bump when what's kept changes shape, so old results are read again
 FACTS_FILE = "song-facts.json"
+
+
+def _reader() -> str:
+    """Names the code that read a song: the app's version, plus the source itself when Bridgework runs from
+    it (its version never changes there; the packaged app has no source files and is stamped per release)."""
+    h = hashlib.sha1(__version__.encode())
+    for p in sorted(Path(__file__).parent.glob("*.py")):
+        h.update(p.name.encode() + b"\0" + p.read_bytes())
+    return h.hexdigest()[:12]
+
+
+READER = _reader()          # worked out once: the code that is running, even if the files change under it
 KEEP_FILES = 300            # parsed songs kept on disk; the oldest go first
 
 _lock = threading.Lock()
@@ -48,10 +61,10 @@ def _support() -> Path:
 
 
 def _schema() -> str:
-    """Changes when the Song, Stem or Section classes gain, lose or rename a field, so an older kept song
-    is never loaded into newer code."""
+    """Changes with the app (READER), and when the Song, Stem or Section classes gain, lose or rename a
+    field, so an older kept song is never loaded into newer code."""
     from . import song_import as si
-    parts = [str(VERSION)]
+    parts = [str(VERSION), READER]
     for cls in (si.Song, si.Stem, si.Section):
         parts.append(cls.__name__ + ":" + ",".join(f.name for f in dataclasses.fields(cls)))
     return hashlib.sha1("|".join(parts).encode()).hexdigest()[:12]
@@ -148,15 +161,19 @@ def _facts_path() -> Path:
     return _support() / FACTS_FILE
 
 
+def _facts_version() -> str:
+    return f"{VERSION}-{READER}"
+
+
 def _load_facts() -> dict:
     global _facts
     if _facts is None:
         try:
             d = json.loads(_facts_path().read_text(encoding="utf-8"))
-            _facts = d if isinstance(d, dict) and d.get("v") == VERSION else {}
+            _facts = d if isinstance(d, dict) and d.get("v") == _facts_version() else {}
         except (OSError, ValueError):
             _facts = {}
-        _facts.setdefault("v", VERSION)
+        _facts.setdefault("v", _facts_version())
         _facts.setdefault("songs", {})
     return _facts
 
@@ -195,7 +212,7 @@ def forget() -> None:
     global _facts
     with _lock:
         _songs.clear()
-        _facts = {"v": VERSION, "songs": {}}
+        _facts = {"v": _facts_version(), "songs": {}}
         try:
             _facts_path().unlink()
         except OSError:

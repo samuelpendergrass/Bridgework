@@ -60,6 +60,31 @@ def test_parsed_song_kept_and_copied(tmp_path):
     assert len(calls) == 2
 
 
+def test_an_app_update_reads_every_song_again(tmp_path, monkeypatch):
+    f = tmp_path / "song"
+    f.mkdir()
+    (f / "x.als").write_text("x")
+    songcache.read_multitracks(f, None, True, lambda: _song(f, "as the old version read it"))
+    songcache.facts(f, lambda: {"lyrics": "old"})
+
+    def restart(reader):
+        monkeypatch.setattr(songcache, "READER", reader)
+        songcache._songs.clear()
+        songcache._facts = None
+    restart(songcache.READER)                            # the same version: kept
+    assert songcache.read_multitracks(f, None, True, lambda: _song(f, "new")).title == "as the old version read it"
+    assert songcache.facts(f, lambda: {"lyrics": "new"}) == {"lyrics": "old"}
+    restart("another version")                           # nothing in the song's folder changed, but the app did
+    assert songcache.read_multitracks(f, None, True, lambda: _song(f, "new")).title == "new"
+    assert songcache.facts(f, lambda: {"lyrics": "new"}) == {"lyrics": "new"}
+
+
+def test_the_reader_follows_the_app_version(monkeypatch):
+    assert songcache._reader() == songcache.READER
+    monkeypatch.setattr(songcache, "__version__", "99.0.0")
+    assert songcache._reader() != songcache.READER
+
+
 def test_other_set_names_are_kept_apart(tmp_path):
     f = tmp_path / "song"
     f.mkdir()
