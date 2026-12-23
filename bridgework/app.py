@@ -47,6 +47,7 @@ from . import song_import as si
 from . import song_lyrics
 from . import rehearsal
 from . import spanish_engine
+from . import themes
 from . import set_rehearsal
 from . import custom_tracks
 from . import drive_pins
@@ -2351,6 +2352,7 @@ OAUTH_STATES: dict = {}     # sign-in in progress: state -> (when, where to send
 
 
 def settings_payload(root: Path, port: int = 8760) -> dict:
+    from . import pro_build
     apply_shared(root)
     cfg = load_config()
     template = paths.template_als(root)
@@ -2366,6 +2368,10 @@ def settings_payload(root: Path, port: int = 8760) -> dict:
             "bumper": clean_bumper(paths.read_settings(root).get("bumper")), "bumper_default": BUMPER_DEFAULT,
             "opening": production.opening_for(paths.read_settings(root)), "opening_default": production.OPENING_DEFAULT,
             "colors": si.clean_colors(paths.read_settings(root).get("colors")), "colors_default": si.COLORS_DEFAULT,
+            "section_colors": pro_build.clean_section_colors(paths.read_settings(root).get("section_colors")),
+            "section_colors_default": pro_build.pickable_colors(),
+            "section_colors_all": pro_build.section_colors(paths.read_settings(root)),
+            "theme": themes.clean(cfg.get("theme")), "themes": themes.listing(),
             "auxes": si.AUXES, "max_auxes": si.MAX_AUXES, "auxes_default": si.DEFAULT_AUXES,
             "rules_default": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.DEFAULT_RULES],
             "rules": [{"pattern": p, "aux": a, "check": c} for p, a, c in si.RULES],
@@ -2522,7 +2528,7 @@ def make_handler(state: dict):
                 if path in ("/pco/login", "/pco/callback"):
                     return self._pco(path)
                 if path == "/":
-                    return self._send(200, app_page(), "text/html; charset=utf-8")
+                    return self._send(200, app_page(root()), "text/html; charset=utf-8")
                 if path == "/favicon.ico":
                     return self._send(204, b"", "image/x-icon")
                 if path == "/api/library":
@@ -2907,6 +2913,11 @@ def make_handler(state: dict):
                         shared_cfg["gap"] = max(-8.0, min(16.0, float(body["gap"])))
                     if isinstance(body.get("colors"), dict):
                         shared_cfg["colors"] = si.clean_colors(body["colors"])
+                    if isinstance(body.get("section_colors"), dict):         # ProPresenter's group colors, church-wide
+                        from . import pro_build
+                        shared_cfg["section_colors"] = pro_build.clean_section_colors(body["section_colors"])
+                        if not shared_cfg["section_colors"]:
+                            del shared_cfg["section_colors"]
                     if isinstance(body.get("bumper"), dict):
                         shared_cfg["bumper"] = clean_bumper(body["bumper"])
 
@@ -2955,6 +2966,8 @@ def make_handler(state: dict):
                         shared_cfg["ltc"] = {"out": lt["out"], "file": lt["file"]}
                     if shared_cfg != paths.read_settings(root()):
                         paths.write_settings(root(), shared_cfg)
+                    if "theme" in body:                                      # this Mac's look
+                        cfg["theme"] = themes.clean(body["theme"])
                     if "person" in body:
                         cfg["person"] = re.sub(r"\s+", " ", str(body["person"] or "")).strip()[:40]
                     save_config(cfg)
@@ -3043,8 +3056,9 @@ def serve(folder=None, port: int = 8760, open_browser: bool = True) -> None:
 PAGE_FILE = Path(__file__).parent / "app_page.html"
 
 
-def app_page() -> bytes:
-    """The app's page, with ProPresenter's section colours (the Song editor's) for song maps."""
-    from .pro_build import GROUP_COLORS
-    colors = dict(GROUP_COLORS, instrumental="#56B158")
-    return PAGE_FILE.read_text(encoding="utf-8").replace("__GC__", json.dumps(colors)).encode("utf-8")
+def app_page(root: Path) -> bytes:
+    """The app's page, with this Mac's theme and the church's section colours (the Song editor's) for song maps."""
+    from .pro_build import section_colors
+    return (PAGE_FILE.read_text(encoding="utf-8")
+            .replace("__GC__", json.dumps(section_colors(paths.read_settings(root))))
+            .replace("__THEME__", themes.css(load_config().get("theme"))).encode("utf-8"))

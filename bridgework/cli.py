@@ -572,7 +572,7 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
                 s1, s2 = pro_build.find_style(library)
                 data = pro_build.build(name, text, arrs, s1.read_bytes(), s2.read_bytes(),
                                        f"{arr_name} {lyric_text.resolve_layout(text, service.pick_for(ps.item, lyrics_version))}", exact=True,
-                                       colors=song_import.load_settings(ps.song.folder).get("colors"))
+                                       colors=pro_build.colors_for(ps.song.folder))
                 playlist.append(pro_playlist.Item(name, f"{name}.pro", data,
                                                   parse_presentation(data).selected_arrangement))
                 print(f"  {pos}. {name}: {len(placed)} tapped cues ({service.pick_for(ps.item, lyrics_version)})")
@@ -592,7 +592,7 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
                 s1, s2 = pro_build.find_style(library)
                 data = pro_build.build(name, text, [pro_build.arrangement_for(ps.song, text, ps.placements, arr_name)],
                                        s1.read_bytes(), s2.read_bytes(), f"{arr_name} {lyric_text.resolve_layout(text, service.pick_for(ps.item, lyrics_version))}",
-                                       colors=song_import.load_settings(ps.song.folder).get("colors"))
+                                       colors=pro_build.colors_for(ps.song.folder))
                 playlist.append(pro_playlist.Item(name, f"{name}.pro", data,
                                                   parse_presentation(data).selected_arrangement))
                 print(f"  {pos}. {name}: slides from its lyrics ({arr_name} {service.pick_for(ps.item, lyrics_version)}); no cue timing yet")

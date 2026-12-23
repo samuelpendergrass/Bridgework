@@ -73,6 +73,7 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 |---|---|
 | `editor.py` | Song editor: Song, Tracks (reference + custom tracks), Stem Mix, Lyrics, Arrangements. The Song tab's section sheet (`secSheet`) types sections like the lyric editor's lines; it keeps the cursor across redraws (`sheetKeep`/`sheetRestore`) and holds a new section as a draft row until it has a name. Its From a recording card (a Bridgework song): `detectTempo` and `findDownbeat` on the reference set the song's tempo and the reference's offset so the first downbeat lands on the recording's |
 | `app_page.html`, `app.py` | Main app (Library, Services, Settings) and its APIs |
+| `themes.py` | The colors of the pages, as themes (Settings > Colors, kept per Mac). The pages' CSS names a color, `var(--attn)`, and never spells one out (a test checks); on a canvas, `tok("attn")`. A new color goes in `CLASSIC` and `GRAPHITE`; a new theme is one more entry in `THEMES`. Section colors aren't in a theme: `pro_build.py` |
 | `song_import.py` | Reads MultiTracks sets; builds song sets |
 | `service.py`, `layout.py`, `production.py` | Service layout, transitions, pads, LTC, videos, trigger gates, countdown |
 | `arrange.py`, `set_arrangements.py` | Arrangements; importing hand-built sets |
