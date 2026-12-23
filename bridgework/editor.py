@@ -1664,7 +1664,7 @@ button.mixbtn:disabled{opacity:.4;cursor:default}button.mixbtn.isdef{background:
 .rpcell{display:inline-flex;align-items:center;gap:3px}.rptag{min-width:104px;white-space:nowrap}.rptag.on{background:var(--violet-bg2);border-color:var(--violet)}button.rpmore{padding:5px 7px;color:var(--dim)}
 .rpmenu .items.rpitems{min-width:150px}.rpmenu.open .items{display:flex;flex-direction:column}.rpitems button{text-align:left;border-color:transparent;background:transparent}.rpitems button.on{background:var(--violet-bg2)}
 .exportmenu .items{min-width:250px}.menu .items button small{display:block;font-size:11px;color:var(--dim);white-space:normal}.menu .items button[disabled]{opacity:.5;cursor:default}
-.prog{display:flex;flex-direction:column;gap:6px}.progtop{display:flex;gap:10px;font-size:13px;align-items:baseline}.progtop b{font-family:ui-monospace,Menlo,monospace;color:var(--accent)}.progtrack{height:10px;border-radius:6px;background:var(--bg);border:1px solid var(--line);overflow:hidden}.progfill{height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,var(--accent-dim),var(--accent));transition:width .35s ease}.runlog{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim);max-height:220px;overflow:auto;word-break:break-word}.runlog:empty{display:none}
+.runlog{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim);max-height:220px;overflow:auto;word-break:break-word}.runlog:empty{display:none}
 .rhover{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}.rhbox{width:640px;max-width:100%;max-height:100%;overflow:auto;background:var(--pop);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}.rhbox h3{margin:0}
 .rhrow{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center}.rhrow.top{align-items:start}.rhchips{display:flex;flex-wrap:wrap;gap:6px}.rhchip.on{background:var(--blue-strong);border-color:var(--blue-line2);color:var(--blue-hi)}.rhparts{display:flex;flex-direction:column;gap:6px}.rhpart{display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px;align-items:center}.rhdone{border:1px solid var(--green-bg3);border-radius:8px;padding:8px 12px}.rhpath{word-break:break-all;user-select:all}
 .mixcell{display:inline-flex;align-items:center;gap:6px}.mixon{min-width:42px}.mixon.on{background:var(--green-bg3);border-color:var(--green-bg3)}.mixdb{width:64px}.mixh{color:var(--text)}.rrow.soloed{background:var(--n17)}.sname{font-weight:500}
@@ -2402,13 +2402,6 @@ async function saveAll(){const st=document.getElementById("status");
 // Export > Live sets (.als) makes the sets alone.
 const buildAll=()=>makeFiles(true),buildSets=()=>makeFiles(false);
 let making=null;
-// a progress bar: made once, then moved, so it slides rather than jumps
-function progBar(){const fill=$("div",{class:"progfill"}),text=$("span",{}),pct=$("b",{}),time=$("span",{class:"lbl"}),
-  track=$("div",{class:"progtrack",role:"progressbar","aria-valuemin":"0","aria-valuemax":"100"},fill),t0=Date.now();
- const el=$("div",{class:"prog"},$("div",{class:"progtop"},text,$("span",{style:"flex:1"}),pct),track,time);
- const clock=()=>{const s=Math.round((Date.now()-t0)/1000);time.textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0")+" so far"};
- const timer=setInterval(clock,1000);clock();
- return {el,set(f,t){const p=Math.round(Math.max(0,Math.min(1,f))*100);fill.style.width=p+"%";pct.textContent=p+"%";track.setAttribute("aria-valuenow",p);if(t!=null)text.textContent=t},stop(){clearInterval(timer);time.textContent=time.textContent.replace("so far","in all")}}}
 async function makeFiles(all){if(making||(rh&&rh.busy))return;if(soloPlay){stopSolo();solo=null}stop();apStop(true);ctStop(true);
  if(!(await saveAll()))return;arrInit();
  const jobs=[];
@@ -3566,8 +3559,8 @@ async function guessKey(force){const rc=refChoice();if(!rc.file)return;
  try{const b=await getBuf("ref:"+f);await new Promise(r=>setTimeout(r,30));const g=detectKey(b);keyGuess[f]=g;
   if(refChoice().file===f&&(force||!refChoice().key)){putRef({...refChoice(),key:g.key});markSettings();drawStems();return}}
  catch(e){keyGuess[f]=null}showKeyGuess()}
-function refInfo(b){const i=document.getElementById("refinfo");if(!i)return;const rc=refChoice(),ext=(rc.file.split(".").pop()||"").toUpperCase(),t=Math.round(b.duration);
- i.textContent=ext+" · "+Math.floor(t/60)+":"+String(t%60).padStart(2,"0")}
+function refInfo(b){const i=document.getElementById("refinfo");if(!i)return;const rc=refChoice(),ext=(rc.file.split(".").pop()||"").toUpperCase();
+ i.textContent=ext+" · "+clock(b.duration)}
 function setRef(patch,redraw){const old=refChoice();let nx={...old,...patch};
  if("offset" in patch&&!("marks" in patch)&&(old.marks||[]).length){const d=(patch.offset||0)-refAt(0);nx.marks=refMarks().map(x=>[x[0],Math.round((x[1]+d)*1000)/1000])}
  if(nx.marks&&!nx.marks.length)delete nx.marks;
@@ -3620,8 +3613,7 @@ function alPlay(){if(!al.buf)return;if(ctPlay)ctStop();if(!AC)AC=new (window.Aud
  alStop();const s=AC.createBufferSource();s.buffer=al.buf;s.connect(AC.destination);al.from=al.pos;al.t0=AC.currentTime;s.start(0,al.pos);
  s.onended=()=>{if(al.src===s){al.pos=al.buf.duration;alStop();alShow()}};al.src=s;al.tick=setInterval(alShow,60);alShow()}
 function alShow(){const t=alNow(),ph=document.getElementById("alph"),tx=document.getElementById("altime"),pb=document.getElementById("alplay");
- if(ph&&al.buf)ph.style.left=(t/al.buf.duration*100)+"%";if(tx)tx.textContent=fmtT(t);if(pb)pb.textContent=al.src?"❚❚ Pause":"▶ Play"}
-function fmtT(t){const m=Math.floor(t/60);return m+":"+(t-m*60).toFixed(2).padStart(5,"0")}
+ if(ph&&al.buf)ph.style.left=(t/al.buf.duration*100)+"%";if(tx)tx.textContent=fineClock(t);if(pb)pb.textContent=al.src?"❚❚ Pause":"▶ Play"}
 function alTargets(){const secs=(S.sections||[]).map((x,i)=>[String(x.start),(x.name||("Section "+(i+1)))+" · bar "+(Math.round(x.start/(S.numerator||4)*100)/100+1)]);
  return [["0","Song start"],...secs.filter(x=>x[0]!=="0"),[String(S.length),"End of the song"]]}
 function alLabel(beat){const t=alTargets().find(x=>Math.abs(+x[0]-beat)<1e-6);return t?t[1]:"Beat "+beat}
@@ -3647,13 +3639,13 @@ function alignPanel(){const rc=refChoice(),m=refMarks(),box=$("div",{class:"card
   m.forEach(x=>{const d=$("div",{style:"position:absolute;top:0;bottom:0;width:2px;background:var(--blue);pointer-events:none;left:"+(x[1]/b.duration*100)+"%",title:alLabel(x[0])});wrap.append(d)});
   const tg=$("select",{class:"aux",style:"width:auto",onchange:e=>{al.target=e.target.value}},...alTargets().map(([v,l])=>{const o=$("option",{value:v,text:l});if(v===al.target)o.selected=true;return o}));
   const row=document.getElementById("alrow");if(!row)return;row.textContent="";
-  row.append($("button",{id:"alplay",onclick:()=>al.src?(al.pos=alNow(),alStop(),alShow()):alPlay()},"▶ Play"),$("span",{class:"lbl",id:"altime",text:fmtT(al.pos)}),
+  row.append($("button",{id:"alplay",onclick:()=>al.src?(al.pos=alNow(),alStop(),alShow()):alPlay()},"▶ Play"),$("span",{class:"lbl",id:"altime",text:fineClock(al.pos)}),
    $("button",{onclick:()=>alSeek(alNow()-5)},"−5 s"),$("button",{onclick:()=>alSeek(alNow()+5)},"+5 s"),$("span",{style:"flex:1"}),
    $("span",{class:"lbl",text:"Snap"}),$("div",{class:"seg small"},...[[0,"Off"],[S.numerator||4,"Bar"],[(S.numerator||4)/2,"1/2"],[1,"1/4"],[0.5,"1/8"]].map(([v,l])=>$("button",{class:alQ===v?"on":"",title:v?"Snap the mark to this part of the bar, measured from the song's tempo (or the marks you already have)":"Mark exactly where the playhead is",onclick:()=>{alQ=v;drawStems()}},l))),
    $("span",{class:"lbl",text:"This is where"}),tg,$("button",{class:"primary",onclick:alMark},"Mark here"));alShow()}).catch(e=>{const r=document.getElementById("alrow");if(r)r.textContent=e.message});
  box.append($("div",{class:"lbl",id:"almsg",style:"color:var(--attn)"}));
  if(m.length){const tb=$("div",{style:"display:grid;grid-template-columns:1fr auto auto auto;gap:4px 12px;align-items:center;margin-top:6px"});
-  m.forEach((x,i)=>tb.append($("span",{text:alLabel(x[0])}),$("span",{class:"lbl",text:fmtT(x[1])+" in your file"}),
+  m.forEach((x,i)=>tb.append($("span",{text:alLabel(x[0])}),$("span",{class:"lbl",text:fineClock(x[1])+" in your file"}),
    $("button",{title:"Play from here",onclick:()=>{al.pos=Math.max(0,x[1]-1);alPlay()}},"▶"),
    $("button",{title:"Remove this mark",onclick:()=>setRef({marks:m.filter((_,k)=>k!==i)},true)},"✕")));
   box.append(tb,$("div",{class:"row",style:"margin-top:6px"},$("span",{class:"lbl",text:alTempo(m)||(m.length===1?"One mark sets the start; add a second to fit the tempo.":"")}),$("span",{style:"flex:1"}),
@@ -3730,7 +3722,6 @@ let fitMsg="",fitBusy=false;
 let songOpen={};
 const foldBtn=(key,label,shut="Hide")=>{const on=key==="sec"?sheetAll:!!songOpen[key];return $("button",{class:"foldbtn"+(on?" on":""),"aria-expanded":on?"true":"false",
  onclick:()=>{if(key==="sec")sheetAll=!on;else songOpen[key]=!on;draw()}},on?shut+" ▴":label+" ▾")};
-const clockOf=s=>{const neg=s<0,a=Math.abs(s),m=Math.floor(a/60);return (neg?"−":"")+m+":"+(a-m*60).toFixed(2).padStart(5,"0")};
 function recordingCard(){const E=S.made;if(!E)return "";const rc=refChoice(),f=rc.file;
  const head=$("div",{class:"cardhead subhead"},$("h3",{text:"From a recording"}),
   $("span",{class:"lbl",text:f?"The song's tempo and first downbeat come from your reference, "+f.split("/").pop():"Building the song to an MP3? Add it: Bridgework finds its tempo and first downbeat so the click lines up with it, then you type the sections below"}));
@@ -3752,7 +3743,7 @@ function recordingCard(){const E=S.made;if(!E)return "";const rc=refChoice(),f=r
    $("span",{class:"lbl",text:"Tempo"}),$("b",{text:(Math.round(S.bpm*100)/100)+" BPM"+(E.denominator===8?" ("+E.bpm+" eighths)":"")}),
    $("button",{...dis,title:"Half the tempo, if the guess counted twice too many beats",onclick:()=>tempoTo(S.bpm/2)},"½"),
    $("button",{...dis,title:"Double the tempo, if the guess counted half the beats",onclick:()=>tempoTo(S.bpm*2)},"×2"),
-   $("span",{class:"lbl",style:"margin-left:12px",text:"First downbeat"}),$("b",{text:clockOf(down)+" in the file"}),
+   $("span",{class:"lbl",style:"margin-left:12px",text:"First downbeat"}),$("b",{text:fineClock(down)+" in the file"}),
    $("span",{style:"flex:1"}),
    $("button",{class:"primary",...dis,title:"Listen to the recording: its tempo, then where the first downbeat is. The song's tempo follows it.",onclick:fitRecording},fitBusy?"Listening…":"Find tempo and downbeat")),
   $("div",{class:"row",style:"gap:6px;flex-wrap:wrap"},listen,
@@ -3767,7 +3758,7 @@ async function fitRecording(){const f=refChoice().file,E=S.made;if(!f||!E||fitBu
   const raw=detectTempo(b),T=roundTempo(raw),d=findDownbeat(b.getChannelData(0),b.sampleRate,raw,madeBar(E));
   tempoOf[f]=T;songToTempo(T);
   setRef({offset:Math.round((d.t-(E.count_in||0)*madeBar(E)*60/T)*1000)/1000},true);await saveSettings();
-  fitMsg="Found "+T+" BPM and the first downbeat at "+clockOf(d.t)+(d.sure?".":" (not sure which beat is beat one: listen, and use − beat / + beat if it's off).")+" Listen with the click to check."}
+  fitMsg="Found "+T+" BPM and the first downbeat at "+fineClock(d.t)+(d.sure?".":" (not sure which beat is beat one: listen, and use − beat / + beat if it's off).")+" Listen with the click to check."}
  catch(e){fitMsg="Couldn't listen to it: "+e.message}
  fitBusy=false;drawStems()}
 // how the Guide counts a bar (the count-in, and a full count into a section), any meter: Full (every beat), or the
@@ -4235,11 +4226,10 @@ function setPiece(i,s0){const x=S.sections[i],old=pieceFor(x),rate=old&&old[2]!=
 // where your file would be if section i followed straight on from the last part before it that plays
 function straightOn(i){const x=S.sections[i],prev=refMap().filter(p=>p[1]<=x.start+1e-6&&p[2]!=null).pop();return prev?prev[3]:null}
 function shiftMap(d){setMap(refMap().map(p=>p[2]==null?p:[p[0],p[1],p[2]+d,p[3]+d]))}
-const fmtS=t=>{const neg=t<0;t=Math.abs(t);const m=Math.floor(t/60);return (neg?"−":"")+m+":"+(t-m*60).toFixed(2).padStart(5,"0")};
 // the reference ends well before or after the song (as lined up now): probably laid out differently
 function refLooksOff(){const rc=refChoice();if(LINE_T||!rc.file||hasMap()||!(S.ref_end>0)||!S.sections.length)return false;      // (S.ref_end is the reference's)
  const end=S.sections[S.sections.length-1].end,bar=S.numerator||4;return S.ref_end<end-2*bar||S.ref_end>end+12*bar}
-function refOffText(){const end=S.sections[S.sections.length-1].end,d=Math.abs(S.ref_end-end)*60/S.bpm,mm=Math.floor(d/60)+":"+String(Math.round(d%60)).padStart(2,"0");
+function refOffText(){const end=S.sections[S.sections.length-1].end,d=Math.abs(S.ref_end-end)*60/S.bpm,mm=clock(d);
  return "Your reference recording "+(S.ref_end<end?"ends "+mm+" before":"runs "+mm+" past")+" the song, so it's probably laid out differently (a section left out or added). Lined up in one piece, it drifts away from the stems after that point."}
 function canFind(){return S.stems.some(s=>!s.reference&&!/click|guide/i.test(s.name))}
 function mapStems(){const all=S.stems.filter(s=>!s.reference&&!/click|guide|count/i.test(s.name)),
@@ -4291,7 +4281,7 @@ function mapCard(){const rc=refChoice();if(!rc.file)return null;const m=refMap()
   tb.append($("div",{class:"maprow"+(refZoom==="sec"&&refSecView===i?" viewing":""),title:"Click to look at it in the lanes above",onclick:()=>{refZoom="sec";refSecView=i;drawStems()}},
    $("span",{class:"swatch",style:`background:${secColor(x.name)}`}),$("b",{text:x.name}),$("span",{class:"lbl mono",text:"bar "+(x.start/n+1)}),
    $("button",{class:"mini"+(on&&soloPlay?" on":""),title:"Hear it with your file, the Guide and Click (from a bar before)",onclick:e=>{e.stopPropagation();playSection(i)}},on&&soloPlay?"❚❚":"▶"),
-   $("span",{class:"mono",style:"min-width:70px",text:isIn?fmtS(p[2]):"—"}),
+   $("span",{class:"mono",style:"min-width:70px",text:isIn?fineClock(p[2]):"—"}),
    $("span",{class:"mapstate"+(state[1]?" "+state[1]:""),text:state[0]+(isIn&&sc!=null?" · "+Math.round(sc*100)+"%":""),title:sc!=null?"How alike the stems and your file sound here":""}),
    $("span",{style:"flex:1"}),
    nudge(-n*rate,"− bar","Earlier in your file by a bar"),nudge(-rate,"− beat","Earlier by a beat"),nudge(-0.02,"−.02 s","Earlier by 0.02 s"),nudge(0.02,"+.02 s","Later by 0.02 s"),nudge(rate,"+ beat","Later by a beat"),nudge(n*rate,"+ bar","Later by a bar"),
@@ -4931,7 +4921,7 @@ function bleedDrag(e,i,el,nbars){e.preventDefault();e.stopPropagation();const a=
   hint.style.left=ev.clientX+12+"px";hint.style.top=ev.clientY+12+"px"};
  const up=()=>{window.removeEventListener("mousemove",mv);window.removeEventListener("mouseup",up);hint.remove();el.draggable=true;if(v!==v0)setBleed(i,v)};
  window.addEventListener("mousemove",mv);window.addEventListener("mouseup",up)}
-function fmtTime(beats){const s=Math.round(beats*60/S.bpm);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+const fmtTime=beats=>clock(beats*60/S.bpm);
 // ---- playing the arrangement ----
 function apTime(){return ap?ap.p0+(AC.currentTime-ap.at)*(ap.bpm||S.bpm)/60:apP}
 function apStop(reset){if(ap){const L=arrLayout;apP=Math.min(apTime(),L&&L.beats?L.beats:0);ap.srcs.forEach(x=>{try{x.stop()}catch(e){}});ap=null}if(reset)apP=0;apPaint()}

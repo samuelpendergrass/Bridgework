@@ -45,3 +45,14 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}button:disa
 .foldcard .pinbtn:hover{color:var(--text);border-color:var(--line2)}.foldcard .pinbtn[aria-pressed="true"]{color:var(--accent)}
 .foldcard.folded>.cardbody{display:none}
 @media (prefers-reduced-motion:reduce){.foldcard .cv{transition:none}}
+
+/* a progress bar (progBar in ui.js) */
+.prog{display:flex;flex-direction:column;gap:6px}
+.progtop{display:flex;gap:10px;justify-content:space-between;align-items:baseline;font-size:13px}
+.progtop b{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;color:var(--accent)}
+.progtrack{height:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);overflow:hidden}
+.progfill{height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,var(--accent-dim),var(--accent));transition:width .35s ease}
+.progtrack.busy .progfill{width:30%;animation:progbusy 1.4s ease-in-out infinite alternate}
+@keyframes progbusy{from{margin-left:0}to{margin-left:70%}}
+.progtime{font-size:12px;color:var(--dim)}
+@media (prefers-reduced-motion:reduce){.progfill{transition:none}.progtrack.busy .progfill{width:100%;opacity:.5;animation:none}}
