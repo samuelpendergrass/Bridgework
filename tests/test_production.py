@@ -488,9 +488,9 @@ def test_a_service_song_keeps_its_mix_pick():
     from types import SimpleNamespace as NS
     from bridgework import app
     raw = [NS(id="1", kind="song", title="Center", arrangement="", key="G", sequence=[], bpm=None, length=0)]
-    items, _ = app.apply_state(raw, {"songs": {"1": {"mix": "No keys"}}})
+    items = app.apply_state(raw, {"songs": {"1": {"mix": "No keys"}}})
     assert items[0].mix == "No keys"
-    assert app.apply_state(raw, {})[0][0].mix is None
+    assert app.apply_state(raw, {})[0].mix is None
 
 
 def test_alternate_lyrics_for_one_time_through():

@@ -228,3 +228,33 @@ def test_listen_uses_the_quicker_transposer(monkeypatch, tmp_path):
     assert "-3" not in calls[-1] and "1.37" in calls[-1]
     rh.pitch(_wav(0.1), 2)
     assert calls[-1][1] == "-3"
+
+
+def test_a_failed_export_says_why(tmp_path, monkeypatch):
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+    from bridgework import editor
+    monkeypatch.setattr(rh, "encoder", lambda *a: None)              # a Mac without the MP3 maker
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(8000)
+        w.writeframes(b"\0\0" * 80)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), editor.make_handler(tmp_path))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def error(path, body):
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}{path}", data=body), timeout=10)
+        return e.value.code, json.loads(e.value.read())["error"]
+    try:
+        code, why = error(f"/api/rehearsal/save?arr=Song&part=Bass&kind={rh.KINDS[0]}&format=mp3", buf.getvalue())
+        assert code == 400 and "Install the MP3 maker" in why
+        code, why = error("/api/rehearsal/pitch?semitones=x", buf.getvalue())
+        assert code == 400 and why
+    finally:
+        server.shutdown()

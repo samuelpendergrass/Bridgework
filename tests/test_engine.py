@@ -1319,11 +1319,11 @@ def test_service_state_overrides():
            pc.Item("4", 4, "song", "Stories", key="C")]
     state = {"songs": {"1": {"key": "A", "bpm": 70, "arrangement": {"name": "Short", "sequence": ["C"]}}},
              "transitions": {"1|2": {"gap": 2.5, "stop": True}, "2|4": {"gap": 4}}}
-    items, gaps = apply_state(raw, state)
+    items = apply_state(raw, state)
     assert (items[0].key, items[0].bpm, items[0].arrangement, items[0].sequence) == ("A", 70.0, "Short", ["C"])
     assert (items[1].key, items[1].bpm, items[1].sequence) == ("E", None, ["V1", "C"])
     assert items[1].stop_before and not items[3].stop_before
-    assert gaps == {"Who Else": 2.5, "Stories": 4.0}     # a header between songs still counts as their transition
+    assert [i.gap_before for i in items] == [None, 2.5, None, 4.0]     # a header between songs still counts as their transition
 
 
 def test_tracks_folder_layout(tmp_path):

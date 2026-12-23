@@ -603,11 +603,18 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
                 print(f"  {pos}. {name}: no lyrics timing yet ({raw[0].name} as is)")
                 continue
         name = unique(ps.song.title if ps else title)
-        if blank_source is None:
-            print(f"  {pos}. {name}: skipped (no presentation with a Blank slide to copy)")
-            continue
-        playlist.append(pro_playlist.Item(name, f"{name}.pro",
-                                          pro_write.blank_presentation(blank_source.read_bytes(), name)))
+        if blank_source is not None:
+            data = pro_write.blank_presentation(blank_source.read_bytes(), name)
+        else:                           # lyrics timed in Bridgework have no .pro of their own: use the saved style
+            from . import lyric_text, pro_build
+            try:
+                s1, s2 = pro_build.find_style(library)
+            except FileNotFoundError as e:
+                print(f"note: {name} isn't in the ProPresenter playlist, so the items after it are one place off: {e}")
+                continue
+            data = pro_build.build(name, lyric_text.LyricText("", [], {}), [pro_build.Arrangement("Placeholder", [None])],
+                                   s1.read_bytes(), s2.read_bytes())
+        playlist.append(pro_playlist.Item(name, f"{name}.pro", data))
         print(f"  {pos}. {name}: blank placeholder")
     for i in playlist:
         shared.write_bytes(pro_dir / i.file_name, i.pro)
