@@ -444,7 +444,7 @@ button.cell:hover{filter:brightness(1.15)}
 .ifield .big.green{color:var(--green)}.ifield .big.amber{color:var(--attn)}.ifield .big.blue{color:var(--blue)}.ifield .big.faint{color:var(--faint)}
 .opt{display:flex;flex-direction:column;gap:8px}
 .optrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-select.in,input.in{padding:7px 10px;border-radius:6px;border:1px solid var(--line2);background:var(--raise);color:var(--text)}
+select.in,input.in,textarea.in{font:inherit;padding:7px 10px;border-radius:6px;border:1px solid var(--line2);background:var(--raise);color:var(--text)}
 input.in.wide{width:100%}
 .log{white-space:pre-wrap;font:12px/1.5 ui-monospace,Menlo,monospace;color:var(--dim);max-height:260px;overflow:auto;margin:8px 0 0}
 details summary{cursor:pointer}
@@ -457,7 +457,6 @@ details summary{cursor:pointer}
 .ro-note{color:var(--dim);font-size:13px}
 
 /* dialog */
-.scrim.anch{background:transparent}
 .spinr{width:16px;height:16px;flex:none;border:2px solid var(--line2);border-top-color:var(--attn);border-radius:50%;animation:spinr .8s linear infinite}
 @keyframes spinr{to{transform:rotate(360deg)}}
 .busyrow{display:flex;align-items:center;gap:10px;padding:22px 20px;color:var(--dim)}
@@ -465,9 +464,7 @@ details summary{cursor:pointer}
 .lpk-h{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);padding:8px 4px 4px}
 .lpk-row{display:flex;flex-direction:column;gap:2px;text-align:left;padding:8px 10px;border-radius:6px;border:1px solid transparent;background:none;color:var(--text);cursor:pointer}
 .lpk-row.on{background:var(--panel2);border-color:var(--n25)}.lpk-m{font-size:12px}
-.scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50}
 .addpicks{display:flex;flex-direction:column;gap:8px}.addpick{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:14px 16px;border-radius:10px;border:1px solid var(--n25);background:var(--n14);color:inherit;font:inherit;cursor:pointer}.addpick:hover{border-color:var(--accent);background:var(--n17)}.addpick b{font-size:15px}.addpick span{font-size:13px}
-.dialog{width:520px;max-width:92vw;background:var(--pop);border:1px solid var(--n25);border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--n19);border:1px solid var(--n25);color:var(--text);padding:10px 16px;border-radius:8px;z-index:60;max-width:80vw;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .toast.err{background:var(--red-bg);border-color:var(--red-line);color:var(--red-lt)}
 .auxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 12px}.auxcell{display:flex;align-items:center;gap:8px;min-width:0}
@@ -718,8 +715,7 @@ function render(){const same=lastView===view,keep=[...document.querySelectorAll(
  typed.forEach(([id,v])=>{const e=document.getElementById(id);if(e&&e.value!==v&&e.type!=="file"){e.value=v;e.dataset.typed="1"}});
  if(same)document.querySelectorAll(SCROLLERS).forEach((e,i)=>{const k=keep[i];if(k){e.scrollTop=k[0];e.scrollLeft=k[1]}})}
 // the "add a service" window: Planning Center's plans over the Library
-function renderAddService(){const old=document.getElementById("addsvc");if(old)old.remove();
- if(!SV.addOpen)return;
+function renderAddService(){if(!SV.addOpen){closePopup("addsvc");return}
  const close=()=>{if(SV.adding)return;SV.addOpen=false;render()};
  const busy=t=>h("div",{class:"busyrow",role:"status"},h("span",{class:"spinr"}),h("span",{text:t}));
  const body=SV.adding?busy("Adding "+SV.adding+"…"):SV.types==null?(SV.fetching?busy(sea("Looking for plans in Planning Center…","plans")):h("p",{class:"empty",text:"Planning Center plans didn't load."})):planColumns();
@@ -728,12 +724,9 @@ function renderAddService(){const old=document.getElementById("addsvc");if(old)o
    onclick:()=>{SV.addAll=!SV.addAll;SV.pickType=null;render()}},SV.addAll?"Show only the Library's folders":"Show all folders and services"),
   h("button",{class:"btn blue","aria-pressed":SV.addPast?"true":"false",title:SV.addPast?"Back to upcoming plans":"Add a plan that's already happened from Planning Center",
    onclick:()=>{if(!SV.addPast)PAST={};SV.addPast=!SV.addPast;SV.pickType=null;render()}},SV.addPast?"Show upcoming plans":"Load a previous service")):"";
- const sc=h("div",{class:"scrim anch",id:"addsvc",onclick:e=>{if(e.target===sc)close()}},
-  h("div",{class:"dialog",id:"addbox",role:"dialog","aria-modal":"true","aria-label":SV.addPast?"Load a previous service":"Add a plan from Planning Center",style:"padding:0;overflow:hidden"},
-   h("div",{class:"cardhead"},h("h2",{style:"font-size:16px;margin:0",text:SV.addPast?"Load a previous service":"Add a plan from Planning Center"}),h("div",{class:"grow"}),h("button",{class:"btn small",onclick:close},"Close")),body,foot));
- document.body.append(sc);const a=SV.addAnchor&&document.body.contains(SV.addAnchor)?SV.addAnchor:document.querySelector("#addsvcbtn,.pcsswitch,.pcsdate");
- if(a)anchorBox(document.getElementById("addbox"),a,820)}
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&SV.addOpen&&!SV.adding){SV.addOpen=false;render()}});
+ const title=SV.addPast?"Load a previous service":"Add a plan from Planning Center",a=SV.addAnchor&&document.body.contains(SV.addAnchor)?SV.addAnchor:document.querySelector("#addsvcbtn,.pcsswitch,.pcsdate");
+ popup("",[h("div",{class:"cardhead"},h("h2",{style:"font-size:16px;margin:0",text:title}),h("div",{class:"grow"}),h("button",{class:"btn small",onclick:close},"Close")),body,foot],
+  {id:"addsvc",label:title,anchor:a,width:820,locked:()=>!!SV.adding,dismiss:close,flush:true})}
 function renderInner(){renderNav();
  const v=document.getElementById("view"),e=document.getElementById("edview");
  e.hidden=view!=="editor";v.hidden=view==="editor";
@@ -1141,14 +1134,11 @@ function folderTypes(P,id){const ids=new Set([String(id)]);let grew=true;
  while(grew){grew=false;(P.list||[]).forEach(x=>{if(ids.has(String(x.parent_id))&&!ids.has(String(x.id))){ids.add(String(x.id));grew=true}})}
  return (P.types||[]).filter(t=>ids.has(String(t.folder_id)))}
 const nTypes=n=>n+" service type"+(n===1?"":"s");
-function pcoFolderDialog(anchor){const close=()=>{sc.remove();document.removeEventListener("keydown",k)};let P=null,q="";const opened=new Set();
+function pcoFolderDialog(anchor){const close=()=>w.close();let P=null,q="";const opened=new Set();
  const list=h("div",{class:"pcflist"},h("div",{class:"busyrow",role:"status"},h("span",{class:"spinr"}),h("span",{text:"Looking at Planning Center's folders…"})));
  const search=h("input",{class:"search",style:"width:100%",placeholder:"Search folders…","aria-label":"Search Planning Center folders",oninput:e=>{q=e.target.value.trim().toLowerCase();draw()}});
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"pcf-h",style:"width:420px"},
-  h("h2",{id:"pcf-h",style:"font-size:15px;margin:0",text:"Add a folder from Planning Center"}),
-  h("div",{class:"dim",style:"font-size:13px",text:"Add a service type (Victorville, Students Wednesday) or a whole folder. Each one you add is its own Library folder; nothing above it comes with it. Open a folder with ▸ to see what's inside."}),search,list);
- const sc=h("div",{class:"scrim anch",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);anchorBox(dlg,anchor,420);search.focus();
- function k(e){if(e.key==="Escape")close()}document.addEventListener("keydown",k);
+ const w=popup("Add a folder from Planning Center",[
+  h("div",{class:"dim",style:"font-size:13px",text:"Add a service type (Victorville, Students Wednesday) or a whole folder. Each one you add is its own Library folder; nothing above it comes with it. Open a folder with ▸ to see what's inside."}),search,list],{anchor,width:420,focus:search});
  async function add(f,isType){try{const r=await api("/api/library/pco-folder",isType?{type:f.id}:{id:f.id});PCF=null;close();fold=r.path;store("tb.app.fold",fold);libSig="";await loadLibrary(true);toast("Added "+f.name+" to the Library.")}catch(e){toast(e.message,true)}}
  function typeRow(t,depth){return h("div",{class:"pcfrow",style:"padding-left:"+(4+depth*16)+"px",title:"Service type"},
    h("span",{class:"pcftog"}),h("span",{class:"sico dim",text:"▤"}),h("span",{class:"pcfname",text:t.name}),h("span",{class:"faint",style:"font-size:12px",text:"service type"}),
@@ -1350,19 +1340,16 @@ function dropSongs(ids,to,alt){if(to===""){moveTo(ids,to);return}
  const m=recall("tb.app.dropmode",null);if(m){(alt?(m==="move"?"borrow":"move"):m)==="borrow"?borrowInto(ids,to):moveTo(ids,to);return}
  if(alt){borrowInto(ids,to);return}
  moveOrBorrow(ids,to)}
-function moveOrBorrow(ids,to){const close=()=>{sc.remove();document.removeEventListener("keydown",k)};const ss=ids.map(song).filter(Boolean);
+function moveOrBorrow(ids,to){const close=()=>w.close();const ss=ids.map(song).filter(Boolean);
  const what=ss.length>1?ss.length+" songs":"“"+(ss[0]||{}).title+"”",homes=[...new Set(ss.map(homeName))];
  const remember=h("input",{type:"checkbox",id:"mbrem"});
  const pick=mode=>{close();if(remember.checked)store("tb.app.dropmode",mode);mode==="borrow"?borrowInto(ids,to):moveTo(ids,to)};
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"mb-h",style:"width:460px"},
-  h("h2",{id:"mb-h",text:"Move or borrow?"}),
+ const borrow=h("button",{class:"btn primary",onclick:()=>pick("borrow")},"Borrow");
+ const w=popup("Move or borrow?",[
   h("p",{style:"margin:0",text:"Move "+what+" to "+foldName(to)+", or have "+foldName(to)+" borrow "+(ss.length>1?"them":"it")+" from "+(homes.length===1?homes[0]:"their folders")+"?"}),
   h("div",{class:"dim",style:"font-size:13px",text:"Borrowing doesn't copy anything: the song stays in "+(homes.length===1?homes[0]:"its folder")+", is loaned to "+foldName(to)+", and shows in both with the same arrangements, lyrics and timing."}),
   h("label",{class:"optrow",style:"font-size:13px"},remember,h("span",{text:"Don't ask again (hold ⌥ Option while dropping to do the other)"})),
-  h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:close},"Cancel"),
-   h("button",{class:"btn",onclick:()=>pick("move")},"Move"),h("button",{class:"btn primary",onclick:()=>pick("borrow")},"Borrow")));
- const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);
- function k(e){if(e.key==="Escape")close()}document.addEventListener("keydown",k);dlg.querySelector(".btn.primary").focus()}
+  h("div",{class:"dlgbtns"},h("button",{class:"btn",onclick:close},"Cancel"),h("button",{class:"btn",onclick:()=>pick("move")},"Move"),borrow)],{width:460,focus:borrow})}
 async function borrowInto(ids,to){picked.clear();const t0=(song(ids[0])||{}).title;try{const r=await api("/api/library/borrow",{ids,to});
   const n=r.added.length;toast(n?foldName(to)+" borrowed "+(n>1?n+" songs":"“"+t0+"”")+". "+(n>1?"They still live":"It still lives")+" where "+(n>1?"they were":"it was")+".":"Already in "+foldName(to)+".");libSig="";await loadLibrary(true)}catch(e){toast(e.message,true);render()}}
 async function giveBack(s,from){try{await api("/api/library/return",{folder:s.folder,from});toast(foldName(from)+" returned “"+s.title+"” to "+homeName(s)+".");libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
@@ -1389,13 +1376,11 @@ async function notCopies(a,b){try{await api("/api/library/distinct",{a,b});libSi
 async function compareDialog(G){
  // one Compare window at a time: a second click while it loads (or while it's open) would stack another
  // copy of it, and each Keep would then only close the top one
- if(document.getElementById("cmp-scrim"))return;
- const wait=h("div",{class:"scrim",id:"cmp-scrim"},h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-busy":"true",style:"width:420px;max-width:calc(100vw - 32px)"},
-  h("h2",{text:"Comparing the copies…"}),h("div",{class:"dim",style:"font-size:13px",text:"Reading each copy's arrangements, lyrics, mixes and sections."})));
- document.body.append(wait);
- let C;try{C=await api("/api/library/compare?songs="+encodeURIComponent(G.all.join("\n")))}catch(e){wait.remove();toast(e.message,true);return}
- wait.remove();
- const close=()=>{sc.remove();document.removeEventListener("keydown",k)};
+ if(document.getElementById("cmp"))return;let gone=false;
+ const wait=popup("Comparing the copies…",[h("div",{class:"dim",style:"font-size:13px",text:"Reading each copy's arrangements, lyrics, mixes and sections."})],{id:"cmp",width:420,closed:()=>{gone=true}});
+ let C;try{C=await api("/api/library/compare?songs="+encodeURIComponent(G.all.join("\n")))}catch(e){wait.close();toast(e.message,true);return}
+ if(gone)return;wait.close();
+ const close=()=>closePopup("cmp");
  const S={};C.songs.forEach(x=>{S[x.folder]=x;x.byKey={};x.items.forEach(r=>x.byKey[r.key]=r)});
  const order=C.songs.map(x=>x.folder);let keep=G.root;const opened=new Set();let picks={};let loan=null;
  const addSet=new Set();const resetSets=()=>{addSet.clear();if(!isProj(S[keep]))order.forEach(f=>{if(f!==keep&&isProj(S[f]))addSet.add(f)})};
@@ -1526,13 +1511,10 @@ async function compareDialog(G){
     "Keep the song in "+fOf(keep)))}
  suggest();resetSets();
  const upd=Object.values(picks).some(p=>p.size);
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"cmp-h",style:"width:960px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto"},
-  h("h2",{id:"cmp-h",text:"“"+((song(G.root)||{}).title||"This song")+"” is in the Library "+(G.all.length===2?"twice":G.all.length+" times")}),
+ draw();popup("“"+((song(G.root)||{}).title||"This song")+"” is in the Library "+(G.all.length===2?"twice":G.all.length+" times"),[
   h("div",{class:"dim",style:"font-size:13px",text:"Bridgework keeps each song once. Pick the one to keep; click a copy to see what's in it and bring things over from it."}),
   upd?h("div",{class:"okbox",style:"background:var(--blue-bg);border-color:var(--blue-line);color:var(--blue-lt)",text:"Looks like someone is updating this song: items that are newer or only in another copy are ticked, ready to bring over."}):"",
-  list,foot);
- const sc=h("div",{class:"scrim",id:"cmp-scrim",onclick:e=>{if(e.target===sc)close()}},dlg);
- function k(e){if(e.key==="Escape")close()}document.addEventListener("keydown",k);draw();document.body.append(sc)}
+  list,foot],{id:"cmp",width:960})}
 function dupBanner(){const gs=dupGroups();if(!gs.length)return "";
  return h("div",{class:"warnbox",style:"margin:0 0 12px"},...gs.map(G=>{const o=song(G.root);if(!o)return "";
   return h("div",{style:"display:flex;flex-direction:column;gap:6px"},
@@ -1549,8 +1531,7 @@ function linkSong(r){const P=SV.P;if(!P)return;
  const vs=new Set((r.versions||[]).map(v=>v.folder));
  return f=>svEdit(S=>{if(vs.has(f)){S.songs=S.songs||{};const o=S.songs[r.id]=S.songs[r.id]||{};o.folder=f;if(S.attached)delete S.attached[r.id]}
   else{S.attached=Object.assign({},S.attached,{[r.id]:f})}delete (S.item_pads||{})[r.id]},true)}
-function songPicker(r,anchor){const close=()=>{sc.remove();document.removeEventListener("keydown",esc,true)};
- const esc=e=>{if(e.key==="Escape"){e.stopPropagation();close()}};document.addEventListener("keydown",esc,true);
+function songPicker(r,anchor){const close=()=>w.close();
  const link=linkSong(r),all=((L&&L.songs)||[]).slice().sort((a,b)=>a.title.localeCompare(b.title)||(a.version||"").localeCompare(b.version||""));
  const name=r.song_name||r.title,vs=new Set((r.versions||[]).map(v=>v.folder));
  const guesses=all.map(s=>({s,n:vs.has(s.folder)?101:songScore(name,s)})).filter(x=>x.n>=40).sort((a,b)=>b.n-a.n).slice(0,5).map(x=>x.s);
@@ -1570,21 +1551,15 @@ function songPicker(r,anchor){const close=()=>{sc.remove();document.removeEventL
   shown.forEach((x,i)=>{if(!q&&guesses.length&&i===guesses.length)list.append(h("div",{class:"lpk-h",text:"Everything else"}));list.append(row(x,i,!q&&i===0&&guesses.length?"Enter":""))});
   if(!shown.length)list.append(h("div",{class:"dim",style:"padding:12px",text:all.length?"No Library song matches “"+inp.value+"”.":"The Library has no songs yet."}));
   const on=list.querySelector(".lpk-row.on");if(on&&on.scrollIntoView)on.scrollIntoView({block:"nearest"})}
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-label":"Link a song",style:"width:560px;gap:10px"},
-  h("div",{},h("h2",{style:"margin:0;font-size:16px",text:"Link a song to “"+r.title+"”"}),h("div",{class:"dim",style:"font-size:12.5px",text:"For this service only. Planning Center isn't changed."})),
+ const w=popup("Link a song to “"+r.title+"”",[h("div",{class:"dim",style:"font-size:12.5px",text:"For this service only. Planning Center isn't changed."}),
   inp,list,
-  h("div",{class:"optrow",style:"justify-content:space-between"},
-   h("div",{class:"optrow",style:"gap:6px"},h("button",{class:"btn small",title:"Copy an Ableton set or a MultiTracks download into the Library and link it",onclick:()=>{close();abletonDialog(x=>link(x.folder))}},"Add from Ableton…"),
+  h("div",{class:"dlgbtns"},
+   h("div",{class:"optrow left",style:"gap:6px"},h("button",{class:"btn small",title:"Copy an Ableton set or a MultiTracks download into the Library and link it",onclick:()=>{close();abletonDialog(x=>link(x.folder))}},"Add from Ableton…"),
    h("button",{class:"btn small",title:"Make a Bridgework song for this item and link it",onclick:()=>{close();madeDialog({title:name,bpm:r.bpm||(r.pc&&r.pc.bpm)||"",key:r.key||(r.pc&&r.pc.key)||"",sequence:r.sequence||[]},x=>link(x.folder))}},"Build a new one…")),
-   h("button",{class:"btn",onclick:close},"Cancel")));
- const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);draw();inp.focus()}
-// a window that opens beside the control that asked for it (the sidebar "+" buttons) instead of the middle of the page
-function anchorBox(box,anchor,width){const r=anchor.getBoundingClientRect();
- const left=Math.min(r.right+10,window.innerWidth-width-12),top=Math.max(12,Math.min(r.top-6,window.innerHeight-(box.offsetHeight||300)-12));
- box.style.cssText+=";position:fixed;left:"+Math.max(12,left)+"px;top:"+top+"px;width:min("+width+"px,calc(100vw - 24px));max-width:none"}
+   h("button",{class:"btn",onclick:close},"Cancel"))],{width:560,focus:inp});draw()}
 // a song without a MultiTracks download: title, key, tempo and sections (8 bars each to start with;
 // bars are changed afterwards in the Song editor), made in the Library folder that's open
-function madeDialog(pre,done){const close=()=>sc.remove();
+function madeDialog(pre,done){const close=()=>w.close();
  const KS=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B","Cm","C#m","Dm","Ebm","Em","Fm","F#m","Gm","G#m","Am","Bbm","Bm"];
  const t=h("input",{class:"in wide",value:pre.title||"","aria-label":"Title"}),
   k=h("select",{class:"in","aria-label":"Key"},...KS.map(x=>h("option",{value:x,selected:x===(pre.key||"C"),text:x}))),
@@ -1597,22 +1572,11 @@ function madeDialog(pre,done){const close=()=>sc.remove();
   try{const r=await api("/api/library/made",{song:{title:t.value,key:k.value,bpm:+b.value,meter:mt.value,sections:secs},parent:view==="library"?(fold||""):""});
    close();libSig="";await loadLibrary(true);toast("Made “"+t.value+"” as a Bridgework song"+(r.notes&&r.notes.length?". "+r.notes.join(" "):". Set each section's bars in the Song editor."));
    if(done)done(r)}catch(e){msg.textContent=e.message;msg.style.display=""}}
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true",style:"width:520px"},
-  h("h2",{text:"Bridgework song"}),
+ const w=popup("Bridgework song",[
   h("div",{class:"dim",text:"For a song you have no tracks for. Bridgework makes a click and a guide from these (cues from Config/Guide); you can tap lyrics to them and set each section's bars in the Song editor."}),
   h("div",{class:"form"},h("label",{class:"dim"},"Title"),t,h("label",{class:"dim"},"Key"),k,h("label",{class:"dim"},"BPM"),h("div",{class:"optrow"},b,h("label",{class:"dim"},"Meter"),mt),
    h("label",{class:"dim"},"Sections"),h("div",{},q,h("div",{class:"dim",style:"font-size:12px",text:"In order, separated by commas; 8 bars each to start with."}))),
-  msg,h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:close},"Cancel"),h("button",{class:"btn primary",onclick:doit},"Make the song")));
- const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);(pre.title?b:t).focus()}
-function nameDialog(title,value,ok,go,note,anchor){const close=()=>sc.remove();let err;
- const inp=h("input",{class:"search",style:"width:100%",value,"aria-label":title,onkeydown:e=>{if(e.key==="Enter")doit()}});
- const msg=h("div",{class:"errbox",style:"display:none"});
- async function doit(){try{await go(inp.value);close()}catch(e){msg.textContent=e.message;msg.style.display=""}}
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true"},
-  h("h2",{style:anchor?"font-size:15px;margin:0":"",text:title}),note?h("div",{class:"dim",text:note}):"",inp,msg,
-  h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:close},"Cancel"),h("button",{class:"btn primary",onclick:doit},ok)));
- const sc=h("div",{class:"scrim"+(anchor?" anch":""),onclick:e=>{if(e.target===sc)close()}},dlg);
- document.body.append(sc);if(anchor)anchorBox(dlg,anchor,340);inp.focus();inp.select();document.addEventListener("keydown",function k(e){if(e.key==="Escape"){close();document.removeEventListener("keydown",k)}})}
+  msg,h("div",{class:"dlgbtns"},h("button",{class:"btn",onclick:close},"Cancel"),h("button",{class:"btn primary",onclick:doit},"Make the song"))],{focus:pre.title?b:t})}
 // a song's album artwork in the Library list (a MultiTracks download comes with one); a plain tile otherwise, so
 // titles stay lined up. Loaded as its row comes into view; the server keeps a small copy on this Mac.
 function artThumb(s){const A=s.art;
@@ -1703,7 +1667,7 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
 // a custom song's name is its folder and built sets too; services built earlier need a rebuild
 async function renameSong(s,name){const r=await api("/api/library/rename-song",{folder:s.folder,name});remap(r.moved);await loadLibrary(true);
  toast("Renamed to “"+name+"”. Services built with the old name need a rebuild.")}
-function renameDialog(s,anchor){nameDialog("Rename song",s.title,"Rename",n=>renameSong(s,n),"Renames the song's folder and its built sets too. Services built earlier need a rebuild.",anchor)}
+function renameDialog(s,anchor){askText("Rename song",s.title,{yes:"Rename",go:n=>renameSong(s,n),note:"Renames the song's folder and its built sets too. Services built earlier need a rebuild.",anchor})}
 window.addEventListener("message",e=>{const d=e.data,fr=document.getElementById("ed");
  if(d&&d.tb==="songChanged"&&fr&&e.source===fr.contentWindow){loadLibrary(true);if(typeof SV!=="undefined"&&SV.P)loadPlanQuiet();return}
  if(!d||d.tb!=="renameSong"||!fr||e.source!==fr.contentWindow||!ed.folder)return;const s=song(ed.folder);if(!s)return;
@@ -1732,17 +1696,14 @@ async function duplicate(s,x){try{const n=await api("/api/library/duplicate",{fo
 async function openLive(s,x){try{const r=await api("/api/library/open",{folder:s.folder,name:x.name,default:x.default});toast(r.message)}catch(e){toast(e.message,true)}}
 async function reveal(b){try{const r=await api("/api/library/reveal",b);if(r.message)toast(r.message)}catch(e){toast(e.message,true)}}
 // Add song: one button, three ways a song comes into the Library
-function addSongDialog(){const close=()=>sc.remove();
+function addSongDialog(){const close=()=>w.close();
  const pick=(title,text,go)=>h("button",{class:"addpick",onclick:()=>{close();go()}},h("b",{text:title}),h("span",{class:"dim",text}));
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"add-h",style:"width:560px"},
-  h("h2",{id:"add-h",text:"Add a song"}),
+ const w=popup("Add a song",[
   h("div",{class:"addpicks"},
    pick("From Ableton","A MultiTracks download (its .zip, or its folder's MultiTrack.als), or an Ableton set made by hand. Pick the file and Bridgework copies it in.",abletonDialog),
    pick("Bridgework song","No tracks? Bridgework makes a click and guide from the sections you set.",()=>madeDialog({}))),
   h("div",{class:"dim",style:"font-size:12px",text:"Copying a song's folder into the Library in Finder works too."}),
-  h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:()=>reveal({sub:"Library"})},"Show Library in Finder"),h("button",{class:"btn",onclick:close},"Cancel")));
- const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);
- document.addEventListener("keydown",function k(e){if(e.key==="Escape"){close();document.removeEventListener("keydown",k)}})}
+  h("div",{class:"dlgbtns"},h("button",{class:"btn",onclick:()=>reveal({sub:"Library"})},"Show Library in Finder"),h("button",{class:"btn",onclick:close},"Cancel"))],{width:560})}
 // Add song › From Ableton: the Mac's file window picks an .als or a MultiTracks .zip. A MultiTracks download comes in
 // whole under its own name (a .zip is unzipped); a set made by hand comes in with the audio it plays, under the title
 // given. Either way into the open Library folder; what was picked stays where it is.
@@ -1751,16 +1712,15 @@ async function abletonDialog(done){let r;
  if(r.unsupported){toast("Picking a file needs the Mac app.");return}
  if(r.cancelled||!r.path)return;
  let c;try{c=await api("/api/library/ableton/check",{path:r.path})}catch(e){toast(e.message);return}
- const close=()=>sc.remove(),mb=c.bytes/1048576,dl=c.kind==="download"||c.kind==="zip",verb=c.kind==="zip"?"Unzip into ":"Copy into ";
+ const close=()=>w.close(),mb=c.bytes/1048576,dl=c.kind==="download"||c.kind==="zip",verb=c.kind==="zip"?"Unzip into ":"Copy into ";
  const t=h("input",{class:"in wide",value:c.title,"aria-label":"Title"}),msg=h("div",{class:"errbox",style:"display:none"});
- const where=view==="library"&&fold?foldName(fold):"the Library";
+ const where=view==="library"&&fold?foldName(fold):"the Library";let busy=false;
  const go=h("button",{class:"btn primary",onclick:doit,...(c.problem||c.in_library?{disabled:true}:{})},verb+where);
- async function doit(){msg.style.display="none";go.disabled=true;go.textContent="Copying…";
+ async function doit(){msg.style.display="none";busy=go.disabled=true;go.textContent="Copying…";
   try{const x=await api("/api/library/ableton/add",{path:c.path,title:t.value,parent:view==="library"?(fold||""):""});
    close();libSig="";await loadLibrary(true);toast(dl?"Added the MultiTracks download “"+c.folder+"”.":"Added “"+t.value+"” as an Ableton song.");if(done&&x.folder)done(x)}
-  catch(e){msg.textContent=e.message;msg.style.display="";go.disabled=false;go.textContent=verb+where}}
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true",style:"width:520px"},
-  h("h2",{text:dl?"MultiTracks download":"Ableton song"}),
+  catch(e){msg.textContent=e.message;msg.style.display="";busy=go.disabled=false;go.textContent=verb+where}}
+ const naming=!dl&&!c.problem&&!c.in_library,w=popup(dl?"MultiTracks download":"Ableton song",[
   h("div",{class:"box"},h("div",{class:"mono",style:"word-break:break-all",text:dl&&c.folder?c.folder:c.name}),
    h("div",{class:"dim",text:c.files+(dl?" file":" audio file")+(c.files===1?"":"s")+" · "+(mb>=1024?(mb/1024).toFixed(1)+" GB":Math.max(1,Math.round(mb))+" MB")})),
   c.in_library?h("div",{class:"errbox",text:"That's already in the Library. Open its song from the list instead."}):
@@ -1769,8 +1729,7 @@ async function abletonDialog(done){let r;
   c.warning&&!c.problem?h("div",{class:"warnbox",text:c.warning}):"",
   h("div",{class:"dim",style:"font-size:12px",text:dl?(c.kind==="zip"?"Bridgework unzips the download into "+where+", in its own folder. The .zip isn't moved or changed.":"Bridgework copies the whole download folder into "+where+", under its own name. The original isn't moved or changed."):
    "Bridgework copies the set and the audio it plays into "+where+", in a folder named for the song. The set you picked isn't moved or changed."}),
-  msg,h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:close},"Cancel"),go));
- const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);if(!dl&&!c.problem&&!c.in_library){t.focus();t.select()}}
+  msg,h("div",{class:"dlgbtns"},h("button",{class:"btn",onclick:close},"Cancel"),go)],{focus:naming?t:go,locked:()=>busy});if(naming)t.select()}
 
 // ---- song editor tab --------------------------------------------------------------
 function openEditor(folder,tab,arr){if(!loadEditor(folder,tab,arr,true)){pickOpen=false;renderEdbar();return}sel=folder;store("tb.app.sel",folder);go("editor",enc(folder))}
@@ -3167,22 +3126,20 @@ async function runBuild(st,plan,label,alerts,after){if(SV.building)return;svClos
  SV.building=false;SV.bar.stop();if(BS)BS=Object.assign({},BS,{building:false,result:res});if(after)after(res);render()}
 async function buildService(){const P=SV.P;if(!P)return;
  runBuild(SV.st,SV.plan,[P.plan&&P.plan.dates,P.service_type].filter(Boolean).join(" · "),(P.preview&&P.preview.notes)||[],()=>{P.file=null;loadPlanQuiet()})}
-function renderBuildSummary(){const old=document.getElementById("buildsum");if(old)old.remove();if(!BS)return;
+function renderBuildSummary(){if(!BS){closePopup("buildsum");return}
  const close=()=>{if(BS&&BS.building)return;BS=null;render()};
- const r=BS.result,dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"bs-h",style:"width:640px;max-height:86vh;overflow:auto"});
- dlg.append(h("div",{class:"optrow",style:"gap:10px"},h("h2",{id:"bs-h",style:"margin:0;font-size:18px",text:"Build summary"}),h("span",{class:"dim",text:BS.label||""})));
- if(BS.building)dlg.append(buildProgressBox());
+ const r=BS.result,kids=[];
+ if(BS.building)kids.push(buildProgressBox());
  else if(r){const alerts=[...new Set([...(r.notes||[]),...(r.error?[]:BS.alerts||[])])];
-  dlg.append(h("div",{class:r.error?"errbox":alerts.length?"warnbox":"okbox"},h("strong",{text:r.error?VOICE.seas:alerts.length?VOICE.rough:VOICE.ready}),h("div",{text:r.error||r.message})));
-  if(!r.error){dlg.append(h("div",{class:"bsgrid"},h("span",{class:"dim",text:"Live set"}),h("span",{class:"mono",text:r.file||"—"}),h("span",{class:"dim",text:"Folder"}),h("span",{class:"mono",text:"Services / "+(r.folder||"")})));
-   dlg.append(h("div",{},h("div",{style:"font-weight:600;margin-bottom:6px",text:alerts.length?"Alerts ("+alerts.length+")":"Alerts"}),
+  kids.push(h("div",{class:r.error?"errbox":alerts.length?"warnbox":"okbox"},h("strong",{text:r.error?VOICE.seas:alerts.length?VOICE.rough:VOICE.ready}),h("div",{text:r.error||r.message})));
+  if(!r.error){kids.push(h("div",{class:"bsgrid"},h("span",{class:"dim",text:"Live set"}),h("span",{class:"mono",text:r.file||"—"}),h("span",{class:"dim",text:"Folder"}),h("span",{class:"mono",text:"Services / "+(r.folder||"")})));
+   kids.push(h("div",{},h("div",{style:"font-weight:600;margin-bottom:6px",text:alerts.length?"Alerts ("+alerts.length+")":"Alerts"}),
     alerts.length?h("ul",{class:"bsalerts"},...alerts.map(n=>h("li",{text:n}))):h("div",{class:"green",text:"None. Everything built as planned."})));
-   if(r.log)dlg.append(h("details",{},h("summary",{text:"Build details (full log)"}),h("pre",{class:"log",text:r.log})))}}
- dlg.append(h("div",{class:"optrow",style:"justify-content:flex-end;gap:8px"},
+   if(r.log)kids.push(h("details",{},h("summary",{text:"Build details (full log)"}),h("pre",{class:"log",text:r.log})))}}
+ kids.push(h("div",{class:"dlgbtns"},
   r&&!r.error&&r.folder?h("button",{class:"btn",onclick:()=>api("/api/library/reveal",{service:r.folder}).then(x=>{if(x&&x.message)toast("Open "+x.message)}).catch(e=>toast(e.message,true))},"Show in Finder"):"",
   h("button",{class:"btn primary",disabled:!!BS.building,onclick:close},BS.building?"Building…":"Close")));
- const sc=h("div",{class:"scrim",id:"buildsum",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc)}
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&BS&&!BS.building){BS=null;render()}});
+ popup("Build summary",kids,{id:"buildsum",sub:BS.label,width:640,locked:()=>!!(BS&&BS.building),dismiss:close})}
 function planUrl(live){const g=SV.gap!=null?SV.gap:(SET?SET.gap:null);return "/api/pc/plan?st="+enc(SV.st)+"&plan="+enc(SV.plan)+(g!=null?"&gap="+g:"")+(live?"&live=1":"")}
 async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.review.live&&SV.P&&SV.P.review)p.review=SV.P.review;SV.P=p;render()}catch(e){}}
 
@@ -3216,14 +3173,13 @@ function setExportClose(){if(SX&&SX.busy){if(!confirm("Stop exporting?"))return;
 const setSongs=()=>((SX.D&&SX.D.songs)||[]).map((s,i)=>({...s,i,follow:i&&!SX.songOff[i-1]?s.follow:null})).filter(s=>!SX.songOff[s.i]);
 const setParts=()=>((SX.D&&SX.D.parts)||[]).filter(p=>!SX.partOff[p]);
 const setKinds=()=>["focus","practice"].filter(k=>SX.kinds[k]);
-function setExportDraw(){const old=document.getElementById("setx"),top=old?old.firstChild.scrollTop:0;if(old)old.remove();if(!SX)return;
+function setExportDraw(){if(!SX){closePopup("setx");return}
  const D=SX.D,dis=SX.busy||null;
  const chip=(on,label,set,title,off)=>h("button",{class:"btn small"+(on?" on":""),"aria-pressed":on?"true":"false",title:title||null,disabled:dis||off||null,onclick:()=>{set();SX.done=null;setExportDraw()}},label);
  const row=(label,...kids)=>[h("span",{class:"dim",text:label}),h("div",{class:"optrow"},...kids)];
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"sx-h",style:"width:720px;max-height:88vh;overflow:auto"},
-  h("div",{class:"optrow",style:"gap:10px"},h("h2",{id:"sx-h",style:"margin:0;font-size:18px",text:"Rehearsal tracks for the set"}),h("span",{class:"dim",text:SX.label})));
+ const kids=[];
  let ready=false;
- if(!D&&!SX.err)dlg.append(h("div",{class:"dim",role:"status",text:"Reading the service…"}));
+ if(!D&&!SX.err)kids.push(h("div",{class:"dim",role:"status",text:"Reading the service…"}));
  if(D){const songs=setSongs(),parts=setParts(),kinds=setKinds(),shift=n=>(n>0?"+":"")+n;
   const noKey=songs.filter(s=>s.steps&&!D.pitch);
   ready=songs.length&&parts.length&&kinds.length&&D.formats[SX.format]&&!noKey.length;
@@ -3234,22 +3190,22 @@ function setExportDraw(){const old=document.getElementById("setx"),top=old?old.f
    ...row("Also in",chip(SX.click,"Click",()=>{SX.click=!SX.click}),chip(SX.guide,"Guide",()=>{SX.guide=!SX.guide})),
    ...row("Untagged instruments",chip(SX.spare,"Mute",()=>{SX.spare=true},"Leave out the other tracks of an instrument that has a tagged one"),chip(!SX.spare,"Play",()=>{SX.spare=false})),
    ...row("Format",chip(SX.format==="mp3","MP3",()=>{SX.format="mp3"},null,!D.formats.mp3),chip(SX.format==="m4a","M4A",()=>{SX.format="m4a"},null,!D.formats.m4a))];
-  dlg.append(h("div",{class:"form"},...rows));
-  if(D.scheduled.length)dlg.append(h("div",{class:"dim",style:"font-size:12px",text:"Parts start on for the positions scheduled in Planning Center: "+D.scheduled.join(", ")+"."}));
+  kids.push(h("div",{class:"form"},...rows));
+  if(D.scheduled.length)kids.push(h("div",{class:"dim",style:"font-size:12px",text:"Parts start on for the positions scheduled in Planning Center: "+D.scheduled.join(", ")+"."}));
   const notes=[...D.notes];
   if(noKey.length)notes.push(noKey.map(s=>s.title).join(", ")+" need"+(noKey.length===1?"s":"")+" to change key. Install the transposer in Settings > Rehearsal, or turn "+(noKey.length===1?"it":"them")+" off.");
   if(!D.formats.mp3)notes.push("This Mac can't make MP3s yet. Install the MP3 maker in Settings > Rehearsal.");
-  if(notes.length)dlg.append(h("ul",{class:"bsalerts"},...notes.map(n=>h("li",{text:n}))));
-  dlg.append(h("div",{class:"dim",style:"font-size:12px",text:"Songs follow the Service editor's timing, overlaps included, each in this service's key and arrangement, with a short silence where playback pauses. Pads, countdowns, the call to worship and other items aren't included."}))}
- if(SX.busy)dlg.append(SX.bar.el);
- if(SX.err)dlg.append(h("div",{class:"errbox",role:"alert",text:SX.err}));
- if(SX.done)dlg.append(h("div",{class:SX.done.notes.length?"warnbox":"okbox"},h("strong",{text:SX.done.files.length+(SX.done.files.length===1?" file":" files")+" saved"}),h("div",{class:"mono",style:"word-break:break-all",text:SX.done.folder}),...SX.done.notes.map(n=>h("div",{text:n}))));
+  if(notes.length)kids.push(h("ul",{class:"bsalerts"},...notes.map(n=>h("li",{text:n}))));
+  kids.push(h("div",{class:"dim",style:"font-size:12px",text:"Songs follow the Service editor's timing, overlaps included, each in this service's key and arrangement, with a short silence where playback pauses. Pads, countdowns, the call to worship and other items aren't included."}))}
+ if(SX.busy)kids.push(SX.bar.el);
+ if(SX.err)kids.push(h("div",{class:"errbox",role:"alert",text:SX.err}));
+ if(SX.done)kids.push(h("div",{class:SX.done.notes.length?"warnbox":"okbox"},h("strong",{text:SX.done.files.length+(SX.done.files.length===1?" file":" files")+" saved"}),h("div",{class:"mono",style:"word-break:break-all",text:SX.done.folder}),...SX.done.notes.map(n=>h("div",{text:n}))));
  const n=D?setParts().length*setKinds().length:0;
- dlg.append(h("div",{class:"optrow",style:"justify-content:flex-end;gap:8px"},
+ kids.push(h("div",{class:"dlgbtns"},
   SX.done?h("button",{class:"btn",onclick:()=>reveal({rehearsal:SX.done.service})},"Show in Finder"):"",
   h("button",{class:"btn",onclick:()=>{if(SX.busy){SX.stop=true}else setExportClose()}},SX.busy?"Stop":"Close"),
   h("button",{class:"btn primary",disabled:SX.busy||!ready||null,onclick:setExportRun},SX.busy?"Exporting…":n?"Export "+n+(n===1?" file":" files"):"Export")));
- const sc=h("div",{class:"scrim",id:"setx",onclick:e=>{if(e.target===sc&&!SX.busy)setExportClose()}},dlg);document.body.append(sc);dlg.scrollTop=top}
+ popup("Rehearsal tracks for the set",kids,{id:"setx",sub:SX.label,width:720,dismiss:setExportClose})}
 // the Song editor of one song, loaded unseen
 function setSongFrame(id){return new Promise((ok,no)=>{const f=h("iframe",{src:"/song/"+enc(id)+"/?render=1",style:"display:none",title:"Mixing"});
  const timer=setTimeout(()=>{f.remove();no(new Error("didn't open"))},60000);
@@ -3282,7 +3238,6 @@ async function setExportRun(){const my=SX,songs=setSongs(),parts=setParts(),kind
  my.bar.stop();if(frame)frame.remove();
  if(job&&!my.done)api("/api/service/rehearsal/cancel",{job}).catch(()=>{});
  my.busy=false;if(SX===my)setExportDraw()}
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&SX&&!SX.busy)setExportClose()});
 
 // ---- settings ---------------------------------------------------------------------
 const TAGLINE="Organize stems, map lyrics, build sets.";

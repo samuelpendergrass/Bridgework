@@ -1665,7 +1665,6 @@ button.mixbtn:disabled{opacity:.4;cursor:default}button.mixbtn.isdef{background:
 .rpmenu .items.rpitems{min-width:150px}.rpmenu.open .items{display:flex;flex-direction:column}.rpitems button{text-align:left;border-color:transparent;background:transparent}.rpitems button.on{background:var(--violet-bg2)}
 .exportmenu .items{min-width:250px}.menu .items button small{display:block;font-size:11px;color:var(--dim);white-space:normal}.menu .items button[disabled]{opacity:.5;cursor:default}
 .runlog{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim);max-height:220px;overflow:auto;word-break:break-word}.runlog:empty{display:none}
-.rhover{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}.rhbox{width:640px;max-width:100%;max-height:100%;overflow:auto;background:var(--pop);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}.rhbox h3{margin:0}
 .rhrow{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center}.rhrow.top{align-items:start}.rhchips{display:flex;flex-wrap:wrap;gap:6px}.rhchip.on{background:var(--blue-strong);border-color:var(--blue-line2);color:var(--blue-hi)}.rhparts{display:flex;flex-direction:column;gap:6px}.rhpart{display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px;align-items:center}.rhdone{border:1px solid var(--green-bg3);border-radius:8px;padding:8px 12px}.rhpath{word-break:break-all;user-select:all}
 .mixcell{display:inline-flex;align-items:center;gap:6px}.mixon{min-width:42px}.mixon.on{background:var(--green-bg3);border-color:var(--green-bg3)}.mixdb{width:64px}.mixh{color:var(--text)}.rrow.soloed{background:var(--n17)}.sname{font-weight:500}
 .lbl.warn{color:var(--attn2)}select.aux{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 6px;font:inherit;font-size:13px;width:100%}select.aux.off{color:var(--dim);border-style:dashed}
@@ -1887,18 +1886,15 @@ function namesAsk(){const N=S.set_names;if(!N)return;
   rows.push($("div",{style:"display:flex;gap:10px;align-items:center"},$("span",{class:"lbl",style:"width:170px",title:"The layout most of the song's Ableton sets share",text:"The song itself"+(N.base.sets>1?" ("+N.base.sets+" sets)":"")}),baseIn,keys(N.base.keys)))}
  N.others.forEach(o=>{const i=$("input",{class:"txt",style:"flex:1",value:o.name,"aria-label":"Arrangement from "+o.set});inputs[o.set]=i;
   rows.push($("div",{style:"display:flex;gap:10px;align-items:center"},$("span",{class:"lbl",style:"width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap",title:"From "+o.set,text:"From “"+o.set.split("/").pop().replace(/\.als$/i,"")+"”"}),i,keys(o.keys)))});
- const close=()=>sc.remove();
- const box=$("div",{class:"card",style:"width:min(640px,calc(100vw - 32px));padding:18px 20px;display:flex;flex-direction:column;gap:12px",role:"dialog","aria-modal":"true"},
-  $("h3",{style:"margin:0",text:"These Live sets are arrangements of "+(S.title||"this song")}),
+ const close=()=>w.close();
+ const w=popup("These Live sets are arrangements of "+(S.title||"this song"),[
   $("p",{class:"lbl",style:"margin:0",text:"Bridgework found Live sets for this song and made each layout an arrangement you can pick in a service. Sets with the same parts in different keys are one arrangement, with their keys to choose from."}),
   $("p",{class:"lbl",style:"margin:0",text:"Give each one a name. These are guesses from the file names. Nothing in the sets is changed, and you can rename them any time in Arrangements."}),
   ...rows,
-  $("div",{style:"display:flex;gap:8px;justify-content:flex-end"},$("button",{onclick:close,title:"Keep these names for now; this window comes back next time"},"Later"),
-   $("button",{class:"primary",onclick:async()=>{const names={};Object.entries(inputs).forEach(([k,i])=>names[k]=i.value.trim());
+  $("div",{class:"dlgbtns"},$("button",{class:"btn",onclick:close,title:"Keep these names for now; this window comes back next time"},"Later"),
+   $("button",{class:"btn primary",onclick:async()=>{const names={};Object.entries(inputs).forEach(([k,i])=>names[k]=i.value.trim());
     const r=await fetch("api/names",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({base:baseIn?baseIn.value.trim():null,names})});
-    const j=await r.json().catch(()=>({}));if(!r.ok){alert(j.error||"Couldn't save the names");return}close();S=j.song;arrs=null;draw();tellApp()}},"Use these names")));
- const sc=$("div",{style:"position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50",onclick:e=>{if(e.target===sc)close()}},box);
- document.body.append(sc);const f=box.querySelector("input");if(f)f.focus()}
+    const j=await r.json().catch(()=>({}));if(!r.ok){alert(j.error||"Couldn't save the names");return}close();S=j.song;arrs=null;draw();tellApp()}},"Use these names"))],{width:640,focus:baseIn||Object.values(inputs)[0]})}
 async function pcFind(){pcList=[];pcMsg="Looking in Planning Center…";draw();
  const r=await fetch("api/pc/arrangements");const j=await r.json();if(!r.ok){pcMsg=j.error;pcList=[];draw();return}
  pcList=j;pcMsg=j.length?"":"No song with this title in Planning Center.";draw()}
@@ -1924,10 +1920,8 @@ async function importFile(url,payload){if(S.text&&!confirm("Replace this song's 
 // Show in Finder: a folder of this song (off a Mac, say where it is)
 function showBtn(rel){return $("button",{onclick:async e=>{e.stopPropagation();try{const j=await rhPost("api/reveal",{path:rel});if(j.message)alert(j.message)}catch(x){alert(x.message)}}},"Show in Finder")}
 // a small summary window for an export that has no window of its own
-function exportDone(title,text){const box=$("div",{class:"rhover",id:"bwdone"});
- box.append($("div",{class:"rhbox",role:"dialog","aria-label":title},$("h3",{text:title}),$("div",{text,style:"word-break:break-word"}),
-  $("div",{class:"row"},$("span",{style:"flex:1"}),showBtn("Bridgework"),$("button",{class:"primary",onclick:()=>box.remove()},"Close"))));
- document.body.append(box)}
+function exportDone(title,text){const ok=$("button",{class:"btn primary",onclick:()=>w.close()},"Close");
+ const w=popup(title,[$("div",{text,style:"word-break:break-word"}),$("div",{class:"dlgbtns"},showBtn("Bridgework"),ok)],{focus:ok})}
 async function exportPro(){if(dirty&&!confirm("Export the last saved lyrics? (You have unsaved changes.)"))return;
  const st=document.getElementById("status");st.textContent="Exporting…";
  const r=await fetch("api/export",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});const j=await r.json();
@@ -2409,11 +2403,10 @@ async function makeFiles(all){if(making||(rh&&rh.busy))return;if(soloPlay){stopS
  else if(S.made&&S.sections.length)jobs.push({label:arrLabel({default:true}),url:"api/arrangement/build",body:{default:true}});
  arrs.forEach(a=>{if(a.sequence.length)jobs.push({label:arrLabel(a),url:"api/arrangement/build",body:a})});
  if(!jobs.length)return;
- const bar=progBar(),title=$("h3",{text:all?"Save & build":"Live sets"}),result=$("div",{class:"runlog"});
+ const bar=progBar(),result=$("div",{class:"runlog"});
  const hint=$("div",{class:"lbl",text:"Stay on this song until it finishes."});
- const btn=$("button",{onclick:()=>{if(!making){box.remove();return}making.stop=true;btn.disabled=true;btn.textContent="Stopping…"}},"Stop");
- const box=$("div",{id:"bwrun",class:"rhover"},$("div",{class:"rhbox",role:"dialog","aria-label":"Building"},title,bar.el,hint,result,$("div",{class:"row"},$("span",{style:"flex:1"}),btn)));
- document.body.append(box);making={stop:false};
+ const btn=$("button",{class:"btn",onclick:()=>{if(!making){w.close();return}making.stop=true;btn.disabled=true;btn.textContent="Stopping…"}},"Stop");
+ const w=popup(all?"Save & build":"Live sets",[bar.el,hint,result,$("div",{class:"dlgbtns"},btn)],{width:640,locked:()=>!!making});making={stop:false};
  const log=[];let bad=0,sets=0,done=0;
  if(!S.made&&!hasTiming())log.push("No Live set for "+arrLabel({default:true})+": tap its lyric timing on the Lyrics tab first.");
  const total=jobs.length+(all&&S.text?1:0);
@@ -2428,7 +2421,7 @@ async function makeFiles(all){if(making||(rh&&rh.busy))return;if(soloPlay){stopS
  if(!stopped)bar.set(1,"Done");
  const made=sets+(sets===1?" set":" sets");
  const msg=stopped?"Stopped after building "+made:bad?"Built "+made+"; "+bad+(bad===1?" step failed":" steps failed"):"Built "+made;
- title.textContent=msg;hint.remove();result.append(...[...new Set(log)].map(t=>$("div",{text:t})));btn.disabled=false;btn.textContent="Close";
+ w.box.querySelector("h2").textContent=msg;w.box.setAttribute("aria-label",msg);hint.remove();result.append(...[...new Set(log)].map(t=>$("div",{text:t})));btn.disabled=false;btn.textContent="Close";
  if(sets)btn.before(showBtn("Bridgework"));
  lastBuild=arrBuild={msg,log:log.join("\n"),ok:!bad&&!stopped};
  draw();tellApp();const s2=document.getElementById("status");if(s2)s2.textContent=msg}
@@ -3891,7 +3884,7 @@ function secDrag(e,i,blk){e.preventDefault();e.stopPropagation();const strip=blk
 // buttons are clicked. On the Song tab it plays from a bar before the selected section (the Guide's count-in).
 // ← → on the Song tab make the selected section a bar shorter or longer when the focus isn't in a field.
 const typing=t=>!!t&&(t.isContentEditable||t.tagName==="TEXTAREA"||t.tagName==="SELECT"||(t.tagName==="INPUT"&&!/^(checkbox|radio|button|submit|reset|range|color|file)$/i.test(t.type||"")));
-window.addEventListener("keydown",e=>{const sp=e.code==="Space"||e.key===" ";if(!S||e.metaKey||e.ctrlKey)return;
+window.addEventListener("keydown",e=>{const sp=e.code==="Space"||e.key===" ";if(!S||popOpen()||e.metaKey||e.ctrlKey)return;
  if(sp&&!e.altKey){
   if(tab==="lyrics"&&rec){e.preventDefault();e.stopPropagation();if(!e.repeat)tapNow();return}
   if(typing(e.target))return;
@@ -3903,7 +3896,7 @@ window.addEventListener("keydown",e=>{const sp=e.code==="Space"||e.key===" ";if(
 function removeSec(i){const E=S.made,n=E?E.sections.length:S.sections.length;if(n<2||!(i>=0&&i<n))return;
  if(E){if(madeBusy)return;refSel=Math.max(0,i-1);madeDel(i);return}
  if(secBusy)return;refSel=Math.max(0,i-1);secSave(i>0?{op:"merge",i:i-1}:{op:"merge",i:0,name:S.sections[1].name})}
-window.addEventListener("keyup",e=>{if((e.code==="Space"||e.key===" ")&&!typing(e.target)&&!(e.metaKey||e.ctrlKey))e.preventDefault()},true);
+window.addEventListener("keyup",e=>{if(!popOpen()&&(e.code==="Space"||e.key===" ")&&!typing(e.target)&&!(e.metaKey||e.ctrlKey))e.preventDefault()},true);
 function spaceToggle(){
  if(tab==="lyrics"){if(!S.text)return;playing||starting?stop():play(posBeats);return}
  if(tab==="arrange"){apPlay();return}
@@ -4465,15 +4458,14 @@ async function rhOpen(mode){if(LINE_T){LINE_T=null;lineOpen=null;stopSolo();solo
  stop();stopSolo();solo=null;ctStop(true);apStop();
  if(ctSaveT)await ctFlush();
  rh=rhState(mode||"rehearsal");rhDraw();rhLoadPlan()}
-function rhClose(){if(rh&&rh.busy&&!confirm("Stop exporting?"))return;if(rh&&rh.bar)rh.bar.stop();rh=null;const o=document.getElementById("rhover");if(o)o.remove()}
+function rhClose(){if(rh&&rh.busy&&!confirm("Stop exporting?"))return;if(rh&&rh.bar)rh.bar.stop();rh=null;closePopup("rhx")}
 // how far the recording's own key is from the song's (0 if either is unknown)
 const rhRefSteps=()=>{const k=refChoice().key;return rhRoot(k)!=null&&rhRoot(S.key)!=null?rhSteps(k,S.key):0};
 // lined up by playing some of it faster or slower, which moves its pitch too
 function rhRefStretched(){const spb=60/S.bpm,pm=refMap(),m=refMarks(),off=x=>Math.abs(x-1)>0.005;
  if(pm.length)return pm.some(p=>p[2]!=null&&off((p[3]-p[2])/((p[1]-p[0])*spb)));
  return m.some((x,i)=>i&&off((x[1]-m[i-1][1])/((x[0]-m[i-1][0])*spb)))}
-function rhDraw(){let o=document.getElementById("rhover");if(!rh||making){if(o)o.remove();return}
- if(!o){o=$("div",{id:"rhover",class:"rhover"});document.body.append(o)}
+function rhDraw(){if(!rh||making){closePopup("rhx");return}
  const dis=rh.busy?{disabled:""}:{},mode=rh.mode,band=mode!=="recording",reh=mode==="rehearsal",stm=mode==="stems";
  const chip=(on,label,set,title)=>$("button",{class:"rhchip"+(on?" on":""),"aria-pressed":on?"true":"false",title:title||"",...dis,onclick:()=>{set();rhRemember();rhDraw()}},label);
  const row=(label,...kids)=>$("div",{class:"rhrow"},$("span",{class:"lbl",text:label}),$("div",{class:"rhchips"},...kids));
@@ -4487,8 +4479,7 @@ function rhDraw(){let o=document.getElementById("rhover");if(!rh||making){if(o)o
  if(!band&&rhRefSteps()&&rh.plan&&!rh.plan.pitch)notes.push("Your recording is in "+refChoice().key+" and the song is in "+S.key+". Without the transposer it stays in "+refChoice().key+".");
  if(f&&!f.mp3&&!stm)notes.push("This Mac can't make MP3s yet. Install the MP3 maker in Settings > Rehearsal"+(f.m4a?", or export M4A.":"."));
  let bar=null;if(rh.busy){if(!rh.bar)rh.bar=progBar();bar=rh.bar.el}
- o.replaceChildren($("div",{class:"rhbox",role:"dialog","aria-label":RH_TITLES[mode]},
-  $("div",{class:"row"},$("h3",{text:RH_TITLES[mode]}),$("span",{style:"flex:1"}),$("button",{"aria-label":"Close",onclick:rhClose},"×")),
+ popup(RH_TITLES[mode],[
   mode==="full"?$("div",{class:"lbl",text:"Every part together in one file, for the team to learn from."}):null,
   mode==="recording"?$("div",{class:"lbl",text:"The recording on the Tracks tab, cut to the arrangement's section order."}):null,
   stm?$("div",{class:"lbl",text:"Every track as its own file, cut to the arrangement and all starting together, at its own level."}):null,
@@ -4517,9 +4508,9 @@ function rhDraw(){let o=document.getElementById("rhover");if(!rh||making){if(o)o
   ...notes.map(t=>$("div",{class:"lbl warn",text:t})),
   rh.done?$("div",{class:"rhdone"},$("div",{text:rh.done.files.length+(rh.done.files.length===1?" file":" files")+" saved in"}),$("div",{class:"lbl rhpath",text:rh.done.folder}),showBtn(rh.done.rel)):null,
   bar,
-  $("div",{class:"row"},$("span",{class:"status",id:"rhstatus",text:rh.busy?"":rh.msg}),$("span",{style:"flex:1"}),
-   rh.busy?$("button",{onclick:()=>{rh.stop=true}},"Stop"):
-   $("button",{class:"primary",...(ready?{}:{disabled:""}),onclick:rhExport},reh||stm?(n?"Export "+n+(n===1?" file":" files"):"Export"):"Export"))))}
+  $("div",{class:"dlgbtns"},$("span",{class:"status left",id:"rhstatus",text:rh.busy?"":rh.msg}),
+   ...(rh.busy?[$("button",{class:"btn",onclick:()=>{rh.stop=true}},"Stop")]:[$("button",{class:"btn",onclick:rhClose},"Close"),
+    $("button",{class:"btn primary",...(ready?{}:{disabled:""}),onclick:rhExport},reh||stm?(n?"Export "+n+(n===1?" file":" files"):"Export"):"Export")]))],{id:"rhx",width:640,dismiss:rhClose})}
 // add a stretch of a track into a stereo mix: from `src` seconds in it, at `dst` seconds, with linear fades
 function rhAdd(acc,buf,src,dst,dur,gain,fin,fout){const sr=buf.sampleRate;if(src<0){dst-=src;dur+=src;src=0}
  let s=Math.round(src*sr),d=Math.round(dst*sr);const len=Math.min(Math.round(dur*sr),buf.length-s,acc.l.length-d);if(!(len>0)||d<0)return;
@@ -4824,22 +4815,19 @@ async function addAbleton(){
  const post=async(u,b)=>{const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})});const j=await r.json();if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j};
  let c;try{const p=await post("api/sets/pick");if(p.unsupported){alert("Picking a file needs the Mac app.");return}if(p.cancelled||!p.path)return;c=await post("api/sets/check",{path:p.path})}
  catch(e){alert(e.message);return}
- const mb=c.bytes/1048576,close=()=>sc.remove();
+ const mb=c.bytes/1048576,close=()=>w.close();let busy=false;
  const nm=$("input",{class:"txt",style:"width:100%",value:c.arrangement,"aria-label":"Arrangement name"}),msg=$("div",{class:"notice",style:"display:none"});
- const go=$("button",{class:"primary",...(c.problem?{disabled:""}:{}),onclick:async()=>{go.disabled=true;go.textContent="Copying…";msg.style.display="none";
+ const go=$("button",{class:"btn primary",...(c.problem?{disabled:""}:{}),onclick:async()=>{busy=go.disabled=true;go.textContent="Copying…";msg.style.display="none";
    try{const j=await post("api/sets/add",{path:c.path,name:nm.value});close();S=j.song;arrs=null;arrInit();
     const k=arrs.findIndex(a=>a.name===j.arrangement);if(k>=0)arrSel=k+1;draw();
     alert(j.joined?(j.arrangement?"Added as another key of “"+j.arrangement+"”: its sections are the same.":"Added as another key of the song itself: its sections are the same."):"Added the arrangement “"+j.arrangement+"”. It plays the set as it was cut.")}
-   catch(e){msg.textContent=e.message;msg.style.display="";go.disabled=false;go.textContent="Add to this song"}}},"Add to this song");
- const box=$("div",{class:"card",style:"width:500px;max-width:92vw;padding:18px;display:flex;flex-direction:column;gap:12px"},
-  $("h3",{style:"margin:0",text:"Add Ableton set"}),
+   catch(e){msg.textContent=e.message;msg.style.display="";busy=go.disabled=false;go.textContent="Add to this song"}}},"Add to this song");
+ const w=popup("Add Ableton set",[
   $("div",{},$("div",{style:"font-family:monospace;word-break:break-all",text:c.name}),$("div",{class:"lbl",text:c.files+" audio file"+(c.files===1?"":"s")+" · "+(mb>=1024?(mb/1024).toFixed(1)+" GB":Math.max(1,Math.round(mb))+" MB")})),
   c.problem?$("div",{class:"notice",text:c.problem}):$("label",{class:"lbl"},"Arrangement name",nm),
   c.warning&&!c.problem?$("div",{class:"notice",text:c.warning}):"",
   $("div",{class:"lbl",text:"It's copied into this song's Sets folder and plays as it was cut. If its sections match an arrangement it already has, it becomes another key of that one. The set you picked isn't moved or changed."}),
-  msg,$("div",{style:"display:flex;gap:8px;justify-content:flex-end"},$("button",{onclick:close},"Cancel"),go));
- const sc=$("div",{style:"position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50",onclick:e=>{if(e.target===sc)close()}},box);
- document.body.append(sc);if(!c.problem){nm.focus();nm.select()}}
+  msg,$("div",{class:"dlgbtns"},$("button",{class:"btn",onclick:close},"Cancel"),go)],{focus:c.problem?go:nm,locked:()=>busy});if(!c.problem)nm.select()}
 async function saveArrs(){const r=await fetch("api/arrangements",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({arrangements:arrs})});
  const j=await r.json();const st=document.getElementById("status");
  if(!r.ok){if(st)st.textContent="Not saved: "+j.error;return false}

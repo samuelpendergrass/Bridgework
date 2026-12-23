@@ -31,6 +31,56 @@ function progBar(){const fill=mk("div","progfill"),text=mk("span"),pct=mk("b"),t
    if(f==null){fill.style.width="";pct.textContent="";track.removeAttribute("aria-valuenow");return}
    const p=Math.round(Math.max(0,Math.min(1,f))*100);fill.style.width=p+"%";pct.textContent=p+"%";track.setAttribute("aria-valuenow",p)}}}
 
+// ---- pop-up windows. popup("Title", [what's in it], {options}) opens one and gives {box, close()}. Escape and a click beside
+// it close the top one, and keys don't reach the page under it. Options:
+//   sub: words beside the title · label: its name for a screen reader when there's no title · width: in px, 520 if left out
+//   anchor: open beside this control, not in the middle · focus: what gets the cursor
+//   id: opening it again redraws it in place, for one drawn from the page's state (closePopup(id) when it's over)
+//   flush: no space around what's in it
+//   locked(): true while it mustn't be closed · dismiss(): instead of closing, on Escape or a click beside it
+//   closed(): after it closed, however that happened
+let POPS=[];
+const popOpen=()=>POPS.length>0,popFocus=b=>[...b.querySelectorAll("button,input,select,textarea,summary,a[href],[tabindex='0']")].filter(x=>!x.disabled&&x.offsetParent);
+function popup(title,kids,o={}){const box=mk("div","dialog"+(o.flush?" flush":"")),was=o.id&&POPS.find(p=>p.o.id===o.id);
+ box.setAttribute("role","dialog");box.setAttribute("aria-modal","true");box.setAttribute("aria-label",title||o.label||"");box.tabIndex=-1;
+ if(o.width)box.style.width=o.width+"px";
+ if(title){const head=mk("div","dlghead");head.append(mk("h2","",title));if(o.sub)head.append(mk("span","dlgsub",o.sub));box.append(head)}
+ box.append(...kids.flat().filter(k=>k!=null&&k!==""&&k!==false));
+ if(was){const at=popFocus(was.box).indexOf(document.activeElement),top=was.box.scrollTop,inside=was.box.contains(document.activeElement);
+  was.box.replaceWith(box);was.box=box;was.o=o;if(o.anchor)anchorBox(box,o.anchor,o.width);box.scrollTop=top;if(inside)(popFocus(box)[at]||box).focus({preventScroll:true});return was}
+ const scrim=mk("div","scrim"+(o.anchor?" anch":"")),back=document.activeElement;let down=null;if(o.id)scrim.id=o.id;
+ const p={box,o,scrim,close(){if(!POPS.includes(p))return;POPS=POPS.filter(x=>x!==p);scrim.remove();if(back&&back.isConnected&&back!==document.body)back.focus({preventScroll:true});if(p.o.closed)p.o.closed()}};
+ scrim.addEventListener("mousedown",ev=>{down=ev.target});
+ scrim.addEventListener("click",ev=>{if(ev.target===scrim&&down===scrim)popDismiss(p)});      // (not a drag that began in the window)
+ scrim.addEventListener("keydown",ev=>ev.stopPropagation());
+ POPS.push(p);scrim.append(box);document.body.append(scrim);if(o.anchor)anchorBox(box,o.anchor,o.width);
+ (o.focus||box).focus();return p}
+function popDismiss(p){if(p.o.locked&&p.o.locked())return;p.o.dismiss?p.o.dismiss():p.close()}
+function closePopup(id){const p=POPS.find(x=>x.o.id===id);if(p)p.close()}
+window.addEventListener("keydown",ev=>{const p=POPS[POPS.length-1];if(!p||ev.isComposing)return;
+ if(ev.key==="Escape"){ev.preventDefault();ev.stopImmediatePropagation();popDismiss(p);return}
+ if((ev.metaKey||ev.ctrlKey)&&ev.key.toLowerCase()==="s")ev.preventDefault();
+ const inside=p.box.contains(ev.target);
+ if(ev.key==="Tab"){const f=popFocus(p.box),end=ev.shiftKey?f[0]:f[f.length-1];      // Tab goes round inside it
+  if(!inside||!f.length||document.activeElement===end||document.activeElement===p.box&&ev.shiftKey){ev.preventDefault();(f[ev.shiftKey?f.length-1:0]||p.box).focus()}}
+ else if(!inside&&!ev.metaKey&&!ev.ctrlKey)ev.preventDefault();
+ if(!inside)ev.stopImmediatePropagation()},true);
+// asks for a line of text, `value` to start with, and gives what was typed, or null if it was left. Options: yes (the
+// button's word), note (words over the field), anchor, blank (nothing typed is an answer too), and go(text), which runs
+// before the window closes: if it throws, the window says why and stays open
+function askText(title,value,o={}){return new Promise(done=>{let out=null;
+ const inp=mk("input","dlgin"),err=mk("div","errbox"),yes=mk("button","btn primary",o.yes||"OK"),no=mk("button","btn","Cancel"),btns=mk("div","dlgbtns");
+ const able=()=>{yes.disabled=!o.blank&&!inp.value.trim()};
+ const send=async()=>{if(yes.disabled)return;const v=inp.value.trim();yes.disabled=true;err.hidden=true;
+  try{if(o.go)await o.go(v);out=v;w.close()}catch(x){err.textContent=x.message;err.hidden=false;able()}};
+ inp.value=value||"";inp.setAttribute("aria-label",title);inp.oninput=able;inp.onkeydown=ev=>{if(ev.key==="Enter"&&!ev.isComposing){ev.preventDefault();send()}};err.hidden=true;err.setAttribute("role","alert");
+ yes.onclick=send;no.onclick=()=>w.close();btns.append(no,yes);able();
+ const w=popup(title,[o.note?mk("div","dlgsub",o.note):"",inp,err,btns],{width:o.anchor?340:460,anchor:o.anchor,focus:inp,closed:()=>done(out)});inp.select()})}
+// beside the control that asked for it (the sidebar "+" buttons), instead of the middle of the page
+function anchorBox(box,anchor,width){const r=anchor.getBoundingClientRect(),w=width||520;
+ const left=Math.min(r.right+10,window.innerWidth-w-12),top=Math.max(12,Math.min(r.top-6,window.innerHeight-(box.offsetHeight||300)-12));
+ box.style.cssText+=";position:fixed;left:"+Math.max(12,left)+"px;top:"+top+"px;width:min("+w+"px,calc(100vw - 24px));max-width:none"}
+
 // ---- section colors, as ProPresenter gets them (pro_build.py): the church's for each name, unless `own` (a song's own
 // colors) has one; numbered sections not listed use their base color ("Verse 7" -> Verse)
 const GROUP_COLORS=__GC__;
