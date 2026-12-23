@@ -576,7 +576,8 @@ def compare_about(root: Path, lib: Path, folder: Path, used: dict) -> dict:
         except (OSError, ValueError):
             projects = []
     return dict(folder_parts(folder.name), main=si.main_set(folder) or "", files=local_files(folder), stems=stems,
-                added=added, used=used.get(fid, ""), map=song_map(folder), projects=projects)
+                added=added, used=used.get(fid, ""), map=song_map(folder), projects=projects,
+                colors=si.load_settings(folder).get("colors") or {})
 
 
 def compare_wave(folder: Path) -> dict:
@@ -3059,6 +3060,5 @@ PAGE_FILE = Path(__file__).parent / "app_page.html"
 def app_page(root: Path) -> bytes:
     """The app's page, with this Mac's theme and the church's section colours (the Song editor's) for song maps."""
     from .pro_build import section_colors
-    return (PAGE_FILE.read_text(encoding="utf-8")
-            .replace("__GC__", json.dumps(section_colors(paths.read_settings(root))))
-            .replace("__THEME__", themes.css(load_config().get("theme"))).encode("utf-8"))
+    return themes.dress(PAGE_FILE.read_text(encoding="utf-8"), "app", load_config().get("theme"),
+                        section_colors(paths.read_settings(root))).encode("utf-8")

@@ -14,7 +14,9 @@ the Live sets' colors (song_import.py, from Live's palette).
 """
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 
 DEFAULT = "graphite"
 
@@ -138,6 +140,16 @@ def css(theme, page: str = "app") -> str:
         if re.fullmatch(r"#[0-9A-Fa-f]{6}", named[k]):
             out.append(f"--{k}-rgb:" + " ".join(str(int(named[k][i:i + 2], 16)) for i in (1, 3, 5)))
     return ":root{" + ";".join(out) + "}" + THEMES[clean(theme)].get(page, "")
+
+
+def dress(html: str, page: str, theme, section_colors: dict) -> str:
+    """A page ("app" or "editor") with what both share (ui.css, ui.js), the theme and the section colors put in."""
+    here = Path(__file__).parent
+    for mark, text in (("__UI_CSS__", (here / "ui.css").read_text(encoding="utf-8")),
+                       ("__UI_JS__", (here / "ui.js").read_text(encoding="utf-8")),
+                       ("__GC__", json.dumps(section_colors)), ("__THEME__", css(theme, page))):
+        html = html.replace(mark, text, 1)
+    return html
 
 
 def listing() -> list:

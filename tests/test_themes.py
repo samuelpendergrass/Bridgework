@@ -10,6 +10,7 @@ from bridgework import app, editor, pro_build, themes
 from bridgework import layout as paths
 from bridgework import song_import as si
 
+SHARED = "".join((app.PAGE_FILE.parent / n).read_text(encoding="utf-8") for n in ("ui.css", "ui.js"))
 PAGES = {"app": app.PAGE_FILE.read_text(encoding="utf-8"), "editor": editor.PAGE}
 SET_INLINE = {"c", "cf", "hl", "name"}          # given on the element itself, or an example in a comment
 
@@ -17,7 +18,7 @@ SET_INLINE = {"c", "cf", "hl", "name"}          # given on the element itself, o
 @pytest.mark.parametrize("page", PAGES)
 @pytest.mark.parametrize("theme", themes.THEMES)
 def test_every_color_a_page_names_is_in_every_theme(page, theme):
-    named = set(re.findall(r"var\(--([\w-]+)", PAGES[page] + themes.THEMES[theme].get(page, "")))
+    named = set(re.findall(r"var\(--([\w-]+)", SHARED + PAGES[page] + themes.THEMES[theme].get(page, "")))
     named = {n for n in named if n != "tint"}                                 # var(--tint${i})
     given = set(re.findall(r"--([\w-]+):", themes.css(theme, page)))
     assert named - given - SET_INLINE == set()
@@ -34,6 +35,7 @@ def test_a_theme_only_uses_known_names():
 def test_the_pages_styles_name_colors_instead_of_spelling_them(page):
     """A color written out in a page's CSS wouldn't change with the theme: only black, white and shadows may be."""
     css = re.sub(r"url\([^)]*\)", "", PAGES[page].split("<style>", 1)[1].split("</style>", 1)[0])
+    css += (app.PAGE_FILE.parent / "ui.css").read_text(encoding="utf-8")
     assert set(x.lower() for x in re.findall(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b", css)) <= {"#fff", "#000", "#111", "#1a1a1a", "#333"}
 
 
@@ -92,3 +94,17 @@ def test_settings_save_the_theme_here_and_section_colors_for_everyone(tmp_path, 
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_both_pages_get_the_shared_look_once(tmp_path):
+    for html in (app.app_page(tmp_path).decode(), editor.page(_song(tmp_path))):
+        assert not re.findall(r"__(?:UI_CSS|UI_JS|GC|THEME)__", html)
+        assert html.count("const GROUP_COLORS=") == 1
+        for name in ("sectionColor", "foldCard", "recall", "store"):
+            assert html.count(f"function {name}(") == 1
+
+
+def test_the_mac_app_and_the_package_carry_the_shared_files():
+    top = app.PAGE_FILE.parent.parent
+    for name in ("app_page.html", "ui.css", "ui.js"):
+        assert name in (top / "packaging" / "build_mac.sh").read_text() and name in (top / "pyproject.toml").read_text()
