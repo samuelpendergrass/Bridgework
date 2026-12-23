@@ -1262,12 +1262,12 @@ def load_state(folder: Path) -> dict:
         return {}
 
 
-def apply_state(raw: list, state: dict) -> tuple:
-    """Planning Center items with the service's edits: (PlanItems, {song title: gap in bars}).
+def apply_state(raw: list, state: dict) -> list:
+    """Planning Center items with the service's edits, as PlanItems.
     Song overrides change the arrangement, key and tempo; a transition between two songs
     sets the gap before the second and whether a STOP comes first."""
     songs, trans = state.get("songs") or {}, state.get("transitions") or {}
-    items, gaps = [], {}
+    items = []
     for it in raw:
         o = songs.get(it.id) or {}
         arr = o.get("arrangement") or {}
@@ -1286,9 +1286,9 @@ def apply_state(raw: list, state: dict) -> tuple:
         if ra.kind == "song" and rb.kind == "song":
             t = trans.get(f"{ra.id}|{rb.id}") or {}
             if t.get("gap") is not None:
-                gaps[b.title] = float(t["gap"])
+                b.gap_before = float(t["gap"])
             b.stop_before = bool(t.get("stop"))
-    return items, gaps
+    return items
 
 
 def working_plan(client, st: str, plan: str, state: dict) -> tuple:
@@ -1721,7 +1721,7 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
     raw = attach_items(raw, state)
     every = raw
     raw = apply_types(drop_left_out(raw, state), state)
-    items, gaps = apply_state(raw, state)
+    items = apply_state(raw, state)
     lib = root / "Library"
     with timing.phase("find songs"):         # the Library walk is timed on its own too
         resolve_items(lib, raw, items, state)
@@ -1792,7 +1792,7 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
             from .cli import item_seconds, item_extra, item_tail
             pplan = production_plan(root, state)
             layout = service.lay_out(items, lambda title: find_song_folder(lib, title), None,
-                                     float(gap if gap is not None else shared_setting(root, "gap", service.GAP_BARS)), gaps,
+                                     float(gap if gap is not None else shared_setting(root, "gap", service.GAP_BARS)), None,
                                      item_seconds(items, pplan), item_extra(items, pplan),
                                      service.key_change_rule(pplan, items), item_tail(items, pplan))
             preview = {"locators": [{"bar": t / service.BAR + 1, "name": n} for t, n in layout.locators],
@@ -1888,7 +1888,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
     name = service.file_name(p.sort_date[:10], st_name, p.title or p.dates)
     date = p.sort_date[:10]
     raw = apply_types(drop_left_out(attach_items(raw, state), state), state)
-    items, gaps = apply_state(raw, state)
+    items = apply_state(raw, state)
     resolve_items(root / "Library", raw, items, state)
     use_library_arrangements(root / "Library", raw, items, state)
     template = paths.template_als(root)
@@ -1910,7 +1910,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
         kept = paths.snapshot(folder, [out_als, out_pl, folder / "service.json"])   # what was there before
         with contextlib.redirect_stdout(log):
             out = build(items, root / "Library", template, root / "Services", name,
-                        gap=gap, gap_before=[f"{t}={g:g}" for t, g in gaps.items()], lyrics_version=lyrics,
+                        gap=gap, lyrics_version=lyrics,
                         propresenter_library=cfg.get("propresenter_library") or None,
                         out=out_als, pro_dir=folder / "ProPresenter", production=plan_prod)
         paths.log(folder, f"built {out.name}" + (f" (the previous one is in History/{kept.name})" if kept else ""))
@@ -1931,11 +1931,11 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
             "file": out.name, "folder": folder.relative_to(root / "Services").as_posix(), "log": log.getvalue()}
 
 
-def rehearsal_follow(lib: Path, before, after, gap: float, gaps: dict, key_change) -> Optional[float]:
+def rehearsal_follow(lib: Path, before, after, gap: float, key_change) -> Optional[float]:
     """Seconds from the start of one song's mix to the start of the next one's, by the Live set's own layout
     (the time between songs, overlaps, room for a key-change pad), or None when playback pauses between them."""
     from .cli import find_song_folder
-    layout = service.lay_out([before, after], lambda title: find_song_folder(lib, title), None, gap, gaps,
+    layout = service.lay_out([before, after], lambda title: find_song_folder(lib, title), None, gap,
                              key_change=key_change)
     first, second = layout.songs
     if layout.segments[0].stop is not None:
@@ -1950,7 +1950,7 @@ def rehearsal_set(root: Path, st: str, plan: str, gap: Optional[float] = None) -
     from .cli import find_song_folder
     st_name, p, raw, _now, state, folder, _saved = plan_context(root, st, plan)
     raw = apply_types(drop_left_out(attach_items(raw, state), state), state)
-    items, gaps = apply_state(raw, state)
+    items = apply_state(raw, state)
     lib = root / "Library"
     resolve_items(lib, raw, items, state)
     use_library_arrangements(lib, raw, items, state)
@@ -1985,7 +1985,7 @@ def rehearsal_set(root: Path, st: str, plan: str, gap: Optional[float] = None) -
         follow = None                                       # None: a short silence first
         if before and before[0] == i - 1 and not it.stop_before:
             try:
-                follow = rehearsal_follow(lib, before[1], it, gap, gaps, key_change)
+                follow = rehearsal_follow(lib, before[1], it, gap, key_change)
             except Exception as e:
                 notes.append(f"Couldn't work out the timing into {it.title}, so there's a short silence before it: {e}")
         before = (i, it)
@@ -2014,7 +2014,7 @@ def service_song_folders(root: Path, st: str, plan: str) -> tuple:
     from .cli import find_song_folder
     _st_name, _p, raw, _now, state, folder, _saved = plan_context(root, st, plan)
     raw = apply_types(drop_left_out(attach_items(raw, state), state), state)
-    items, _gaps = apply_state(raw, state)
+    items = apply_state(raw, state)
     lib = root / "Library"
     resolve_items(lib, raw, items, state)
     out, notes, seen = [], [], set()
@@ -2104,7 +2104,7 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
     from . import arrange
     _st_name, _p, raw, _now, state, _folder, _saved = plan_context(root, st, plan)
     raw = apply_types(drop_left_out(attach_items(raw, state), state), state)
-    items, _gaps = apply_state(raw, state)
+    items = apply_state(raw, state)
     lib = root / "Library"
     resolve_items(lib, raw, items, state)
     use_library_arrangements(lib, raw, items, state)

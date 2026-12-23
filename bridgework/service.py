@@ -66,6 +66,7 @@ class PlanItem:
     gap_after: Optional[float] = None    # bars of space after a non-song item before the next song (set by hand)
     mix: Optional[str] = None            # the song's mix for this service: a name, "" for none, None for its default
     layout: Optional[str] = None         # the song's lyrics layout for this service: a name, None for the service's pick
+    gap_before: Optional[float] = None   # bars of space between the song before and this one (set by hand)
 
 
 @dataclass
@@ -172,7 +173,8 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             gap_before: dict = None, item_seconds: dict = None, item_extra: dict = None,
             key_change=None, item_tail: dict = None) -> Layout:
     """`gap` is the space in bars between a song's real end and the next song's
-    Count In; negative overlaps them. `gap_before` sets it per song title.
+    Count In; negative overlaps them. A PlanItem's own `gap_before` replaces it for that one
+    transition; `gap_before` here does by song title (the command line's --gap-before).
     `key_change(prev, item, song)` says whether the join from the segment `prev` into the song is a
     key change with a pad: None, or (wait seconds, pad in bars). Then the song's count-in waits until the
     pad has played on its own for PAD_LEAD_BARS, so the gap only ever grows.
@@ -268,9 +270,9 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             if header_since_song or it.stop_before:
                 stop_after_song()
             else:
-                by_hand = it.title.lower() in gap_before
-                g = gap_before.get(it.title.lower(), gap)
-                t = _next_bar(last_song_end) + g * BAR
+                g = it.gap_before if it.gap_before is not None else gap_before.get(it.title.lower())
+                by_hand = g is not None
+                t = _next_bar(last_song_end) + (g if by_hand else gap) * BAR
         prev = segments[-1] if segments else None
         if prev is not None and prev.song is None and prev.item.gap_after is not None:
             by_hand = True

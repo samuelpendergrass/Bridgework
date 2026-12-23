@@ -27,7 +27,7 @@ def test_a_saved_arrangement_picked_in_the_service_plays_its_current_order(tmp_p
     raw = [_Raw("1", "Center")]
     # picked when Short was still Intro, Chorus; the song's own copy wins
     state = {"songs": {"1": {"arrangement": {"name": "Short", "sequence": ["Intro", "Chorus"], "library": True}}}}
-    items, _ = app.apply_state(raw, state)
+    items = app.apply_state(raw, state)
     app.use_library_arrangements(lib, raw, items, state)
     assert items[0].arrangement == "Short"
     assert items[0].sequence == ["Intro", "Chorus", "Tag"]
@@ -37,7 +37,7 @@ def test_planning_center_arrangements_are_left_alone(tmp_path: Path):
     lib = tmp_path / "Library"
     _song(lib, "Center (Live)-Church Moments-G-66.00bpm", [{"name": "Default", "sequence": ["Tag"]}])
     raw = [_Raw("1", "Center")]
-    items, _ = app.apply_state(raw, {})
+    items = app.apply_state(raw, {})
     app.use_library_arrangements(lib, raw, items, {})
     assert items[0].sequence == ["Verse 1", "Chorus"]
 
@@ -223,7 +223,7 @@ def test_a_song_with_several_versions_is_picked_per_service(tmp_path: Path):
     fid = "Victorville Campus/Center-Gateway Worship-G-70.00bpm"
     f, _ = app.resolve_song(lib, it, {"songs": {"7": {"folder": fid}}})
     assert f.resolve() == new.resolve()
-    items, _ = app.apply_state([it], {"songs": {"7": {"folder": fid}}})
+    items = app.apply_state([it], {"songs": {"7": {"folder": fid}}})
     app.resolve_items(lib, [it], items, {"songs": {"7": {"folder": fid}}})
     assert items[0].folder.resolve() == new.resolve()
     # where each picked version was last used, from the saved services
@@ -331,7 +331,7 @@ def test_an_arrangement_can_carry_its_own_tempo(tmp_path: Path):
     raw = [_Raw("1", "Center"), _Raw("2", "Center")]
     pick = {"arrangement": {"name": "Fast", "sequence": ["Chorus"], "library": True}}
     state = {"songs": {"1": dict(pick), "2": dict(pick, bpm=68)}}
-    items, _ = app.apply_state(raw, state)
+    items = app.apply_state(raw, state)
     app.use_library_arrangements(lib, raw, items, state)
     assert items[0].bpm == 70.0           # the arrangement's tempo
     assert items[1].bpm == 68.0           # the service's own tempo comes first
