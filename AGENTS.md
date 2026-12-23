@@ -7,7 +7,7 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 ## Running and testing
 - Python 3.10+, **standard library only**. Don't add dependencies; pytest is used for tests only.
 - App: `python3 -m bridgework app "<path to Productions/Tracks>"`. It serves on `127.0.0.1:8760`. Other commands are in `bridgework/cli.py`, and the Song editor runs alone with `song-editor` on port 8765.
-- Tests: `python3 -m pytest -q`. GitHub Actions may not run (account billing), so **run the tests locally before every PR.**
+- Tests: `python3 -m pytest -q`. GitHub Actions runs them on every push and pull request too; still **run the tests locally before every PR.**
 - The UI is vanilla JS in `bridgework/app_page.html` and in the `PAGE` string in `bridgework/editor.py`. Syntax-check extracted scripts with `node --check`. Check UI changes in a browser (Chrome + Playwright with a stand-in song).
 
 ## Workflow
