@@ -20,7 +20,7 @@ build-backend = "setuptools.build_meta"
 packages = ["bridgework"]
 
 [tool.setuptools.package-data]
-bridgework = ["skeletons/*.xml", "skeletons/live12/*.xml", "app_page.html"]
+bridgework = ["skeletons/*.xml", "skeletons/live12/*.xml", "app_page.html", "ui.css", "ui.js"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
