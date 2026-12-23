@@ -29,7 +29,7 @@ from .protobuf import first, parse, try_parse
 BLANK = "Blank"
 
 
-# ProPresenter group colours (the church's defaults). Numbered sections not
+# ProPresenter group colours, until the church picks its own in Settings > Colors. Numbered sections not
 # listed use their base colour ("Verse 7" -> Verse).
 GROUP_COLORS = {
     "verse": "#3375C6", "verse 1": "#3375C6", "verse 2": "#245894", "verse 3": "#163B62",
@@ -39,7 +39,7 @@ GROUP_COLORS = {
     "bridge": "#6C12C4", "bridge 1": "#6C12C4", "bridge 2": "#510B93", "bridge 3": "#350561",
     "prechorus": "#BC3988", "tag": "#BB3A33",
     "intro": "#B1A840", "ending": "#978F37", "outro": "#7D762C",
-    "interlude": "#56B158", "vamp": "#56B158", "turnaround": "#56B158",
+    "interlude": "#56B158", "vamp": "#56B158", "turnaround": "#56B158", "instrumental": "#56B158",
     "refrain": "#CC298B",          # not in the defaults; from the Center presentation
     "blank": "#000000",
 }
@@ -52,9 +52,44 @@ def color_key(name: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", n)).strip()
 
 
+def pickable_colors() -> Dict[str, str]:
+    """The section names Settings > Colors offers, with their built-in colours ("verse" stands for Verse and Verse 1)."""
+    return {k: v for k, v in GROUP_COLORS.items() if not k.endswith(" 1")}
+
+
+def clean_section_colors(raw) -> Dict[str, str]:
+    """The church's own section colours (Config/settings.json "section_colors"): only the ones that differ from the
+    built-in ones, so a name nobody changed keeps following Bridgework's."""
+    raw = raw if isinstance(raw, dict) else {}
+    return {k: raw[k].upper() for k, d in pickable_colors().items()
+            if isinstance(raw.get(k), str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", raw[k]) and raw[k].upper() != d}
+
+
+def section_colors(cfg: Optional[dict] = None) -> Dict[str, str]:
+    """Every section name's colour, with the church's own (from the shared settings) in place."""
+    out = dict(GROUP_COLORS)
+    for k, c in clean_section_colors((cfg or {}).get("section_colors")).items():
+        out[k] = c
+        if f"{k} 1" in out:
+            out[f"{k} 1"] = c
+    return out
+
+
+def colors_for(song_folder: Path) -> Dict[str, str]:
+    """The colours a song's ProPresenter groups get: its own (song.json "colors"), else the church's, else built in."""
+    from . import layout
+    own = si.load_settings(song_folder).get("colors") or {}
+    out = section_colors(layout.read_settings(layout.config_for_song(song_folder).parent))
+    for k in out:                                  # a song's own Chorus is its Chorus 2 as well
+        c = own.get(re.sub(r" \d+$", "", k))
+        if c:
+            out[k] = c
+    return {**out, **own}
+
+
 def group_color(name: str, colors: Optional[dict] = None) -> Optional[str]:
-    """The group's colour: the song's own for that name (song.json "colors", picked in the Song editor), else the
-    church's default for it, else for its base name ("Verse 7" -> Verse)."""
+    """The group's colour in `colors` (see colors_for), else the built-in one, by its name or else its base name
+    ("Verse 7" -> Verse)."""
     n = color_key(name)
     base = re.sub(r" \d+$", "", n)
     for table in (colors or {}, GROUP_COLORS):
@@ -415,7 +450,7 @@ def export_song(song: si.Song, library: Path, sequences: Sequence[Tuple[str, Seq
     arrs += arrangements_for_song(song, text, list(extra), notes)    # (name, placements) not saved with the song
     s1, s2 = find_style(library)
     data = build(song.title, lt.with_rules(text, lt.rules_for(song)), arrs, s1.read_bytes(), s2.read_bytes(), select,
-                 colors=si.load_settings(song.folder).get("colors"))
+                 colors=colors_for(song.folder))
     out = Path(song.folder) / si.OUTPUT_FOLDER / f"{song.title}.pro"
     out.parent.mkdir(parents=True, exist_ok=True)
     shared.write_bytes(out, data)

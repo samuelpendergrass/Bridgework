@@ -109,6 +109,11 @@ in this arrangement").
   church defaults (Verse blues, Chorus reds, Bridge purples, PreChorus pink, Tag
   red, Intro/Ending/Outro olive, Interlude/Vamp/Turnaround green, Blank black;
   numbered sections beyond the list use their base colour); table in pro_build.py.
+  Settings > Colors can change them for the church (`section_colors` in
+  Config/settings.json, changes only), and the Song tab for one song
+  (`colors` in song.json); `pro_build.colors_for` puts the three together. A
+  file gets its colours when it's written, so one already exported keeps its old
+  ones until it's exported again.
 - **Blank slides between sections**: when an arrangement is built, a section
   with no lyrics (Intro, Interlude, Instrumental, Ending, a turnaround) that is
   longer than 1 bar gets a blank slide at its start; a 1-bar gap keeps the
