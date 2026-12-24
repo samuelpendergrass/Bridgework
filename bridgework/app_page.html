@@ -549,7 +549,9 @@ details summary{cursor:pointer}
 .oseg.dropto{outline:2px dashed var(--blue)}
 .omark{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -10px;padding:0;z-index:4;border-radius:50%;background:var(--bg);border:3px solid var(--blue);cursor:pointer;box-sizing:border-box}
 .omark.kc{border-color:var(--attn)}.omark.pause{border-color:var(--dim);border-radius:4px}
-.omark.pad{background:radial-gradient(circle,currentColor 0 3px,var(--bg) 3.5px)}.omark.same{color:var(--blue)}.omark.kc{color:var(--attn)}.omark.pause{color:var(--dim)}
+.omark.same{color:var(--blue)}.omark.kc{color:var(--attn)}.omark.pause{color:var(--dim)}
+.omark.num{width:auto;min-width:22px;height:22px;margin:0;padding:0 4px;transform:translate(-50%,-50%);border-width:2px;border-radius:11px;background:var(--bg);color:var(--text);font-size:11px;font-weight:600;line-height:1;display:flex;align-items:center;justify-content:center;white-space:nowrap}
+.omark.num.pause{border-radius:5px}.omark.num.sel{background:var(--bg);box-shadow:0 0 0 2px var(--text);z-index:5}
 .omark.sel{background:currentColor;box-shadow:0 0 0 2px var(--text)}
 .gaxis .pre{color:var(--faint)}
 .olegend{display:flex;flex-wrap:wrap;gap:16px;color:var(--dim);font-size:12px;padding:12px 0 0 166px}
@@ -605,7 +607,16 @@ details summary{cursor:pointer}
 .tpic .tb.pausebox{background:repeating-linear-gradient(135deg,rgba(154,161,172,.18) 0 5px,transparent 5px 10px);color:var(--dim);border:1px solid var(--line2)}
 .tgap{position:absolute;top:92px;height:20px;border-left:1px solid var(--dim);border-right:1px solid var(--dim);box-sizing:border-box;display:flex;justify-content:center;align-items:flex-end;font:11px "JetBrains Mono",ui-monospace,monospace;color:var(--soft);white-space:nowrap}
 .tgap span{background:var(--n10);padding:0 4px}
-.tghost{position:absolute;top:66px;height:24px;box-sizing:border-box;border:1.5px dashed var(--attn);border-radius:5px;color:var(--attn);font-size:10.5px;display:flex;align-items:center;padding:0 6px;overflow:hidden;white-space:nowrap;opacity:.8}
+.tpic.adj{height:146px}.tpic.adj .tb.ci{padding-left:13px}.tpic .tk{position:absolute;bottom:0;width:1px;height:4px;background:var(--n25)}.tpic .tk.bar{height:9px;background:var(--n39)}
+.gband{position:absolute;top:0;bottom:0;box-sizing:content-box;background:rgb(var(--blue-rgb)/.15);border:solid var(--blue);border-width:0 2px;margin-left:-1px;pointer-events:none}
+.gband.over{background:repeating-linear-gradient(135deg,rgb(var(--blue-rgb)/.32) 0 6px,rgb(var(--blue-rgb)/.1) 6px 12px)}
+.gneed{position:absolute;top:0;bottom:0;border-left:2px dashed var(--attn);pointer-events:none;z-index:3}.gneed span{position:absolute;top:9px;left:6px;padding:0 5px;border-radius:4px;background:var(--n10);color:var(--attn-lt);font-size:11px;white-space:nowrap}
+#gapgrip{position:absolute;top:58px;width:18px;height:40px;margin-left:-9px;padding:0;border:0;border-radius:9px;background:var(--text);box-shadow:0 1px 6px rgba(0,0,0,.6);z-index:6;cursor:ew-resize;touch-action:none;display:flex;align-items:center;justify-content:center;gap:3px}
+#gapgrip::before,#gapgrip::after{content:"";width:2px;height:14px;background:var(--n10)}#gapgrip:hover,#gapgrip.drag{box-shadow:0 0 0 5px rgb(var(--blue-rgb)/.45)}
+.gval{position:absolute;top:102px;height:32px;transform:translateX(-50%);display:flex;align-items:stretch;border:1.5px solid var(--blue);border-radius:16px;background:var(--n14);z-index:5;cursor:default;white-space:nowrap}
+.gval button{border:0;background:none;color:var(--text);font:inherit;font-size:13px;font-weight:650;padding:0 4px;cursor:pointer}.gval button small{margin-left:6px;color:var(--dim);font-size:12px;font-weight:400}
+.gval .garr{width:32px;font-size:18px;line-height:1;color:var(--blue);border-radius:15px;padding:0 0 2px}.gval .garr:hover:not(:disabled){background:rgb(var(--blue-rgb)/.2)}.gval .garr:disabled{opacity:.35;cursor:default}
+.gval .in{width:64px;height:24px;align-self:center;text-align:center;padding:2px 4px}
 .tpic{cursor:crosshair}.tph{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--text);z-index:5;pointer-events:none}
 .tfrom{position:absolute;top:0;bottom:0;border-left:2px dashed var(--accent);z-index:4;pointer-events:none}
 .tfrom span{position:absolute;top:2px;left:4px;font-size:10.5px;color:var(--accent);white-space:nowrap}
@@ -718,10 +729,12 @@ const SCROLLERS="#view .svbody,#view .svwrap,#view .svmain,#view .center,#view .
 // window comes back, when the Library is read again, and so on.
 document.addEventListener("input",e=>{const t=e.target;if(t&&t.id&&/^(INPUT|TEXTAREA)$/.test(t.tagName))t.dataset.typed="1"},true);
 function render(){const same=lastView===view,keep=[...document.querySelectorAll(SCROLLERS)].map(e=>[e.scrollTop,e.scrollLeft]);
+ const gf=SV.gapFocus?"gapgrip":same&&document.activeElement&&/^gap(grip|less|more|num)$/.test(document.activeElement.id)?document.activeElement.id:"";SV.gapFocus=false;
  const typed=same?[...document.querySelectorAll("input[data-typed],textarea[data-typed]")].map(e=>[e.id,e.value]):[];
  renderInner();renderSide();lastView=view;renderAddService();renderBuildSummary();
  typed.forEach(([id,v])=>{const e=document.getElementById(id);if(e&&e.value!==v&&e.type!=="file"){e.value=v;e.dataset.typed="1"}});
- if(same)document.querySelectorAll(SCROLLERS).forEach((e,i)=>{const k=keep[i];if(k){e.scrollTop=k[0];e.scrollLeft=k[1]}})}
+ if(same)document.querySelectorAll(SCROLLERS).forEach((e,i)=>{const k=keep[i];if(k){e.scrollTop=k[0];e.scrollLeft=k[1]}});
+ if(gf){const e=document.getElementById(gf);if(e)e.focus({preventScroll:true})}}
 // the "add a service" window: Planning Center's plans over the Library
 function renderAddService(){if(!SV.addOpen){closePopup("addsvc");return}
  const close=()=>{if(SV.adding)return;SV.addOpen=false;render()};
@@ -2451,7 +2464,7 @@ const pcLen=r=>("pc_now" in r?r.pc_now:r.length)||0;
 function svOpening(P){const st=svState().production,eff=Object.assign({},SET&&SET.opening,st.opening||{});
  return {eff,def:(SET&&SET.opening&&SET.opening.mode)||"straight",mode:eff.mode||"straight",hold:eff.hold||180,planned:plannedCTW(P.items)}}
 function markText(x){if(x.stop)return x.header?"pauses (a header comes between)":"pauses here";
- const g=x.both?x.gap:x.ig?x.igap:null;
+ const g=gapSet(x)?gapNow(x):x.both?x.gap:x.ig?x.igap:null;
  return [g!=null?(g<0?"overlaps "+fmtBars(-g):fmtBars(g)+" between"):"",x.both?(x.kc?"key change "+keyOf(x.ra)+" → "+keyOf(x.rb):"same key"):"",x.pad?"pad in "+(x.padKey||"?"):""].filter(Boolean).join(" · ")}
 function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.segments?svTransitions(P):[],items=P.items;
  const cd=items.findIndex(r=>r.countdown);
@@ -2469,8 +2482,8 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
   const W=(a,b)=>"left:"+pct(a)+";width:calc("+Math.max(0,(b-a)/span*100)+"% - 2px)";
   const blk=(id,a,b,cls,label,title,r,style)=>{const el=h("button",{class:"oseg "+cls+(SV.sel===id?" sel":""),style:W(a,b)+(style||""),title,"aria-label":title,
     onclick:pick(id),ondblclick:r&&r.song?()=>openSongOf(r):null},h("span",{text:label}));bar.append(r?dragRow(el,r):el)};
-  const mark=(x,at)=>{const id="t"+x.key;bar.append(h("button",{class:"omark "+(x.stop?"pause":x.kc?"kc":"same")+(x.pad?" pad":"")+(SV.sel===id?" sel":""),
-   style:"left:"+pct(at),title:tTitle(x)+": "+markText(x),"aria-label":"Transition "+tTitle(x),onclick:pick(id)}));order.push(id)};
+  const mark=(x,at)=>{const id="t"+x.key;bar.append(h("button",{class:"omark "+(gapSet(x)||x.pad?"num ":"")+(x.stop?"pause":x.kc?"kc":"same")+(SV.sel===id?" sel":""),
+   style:"left:"+pct(at),title:tTitle(x)+": "+markText(x),"aria-label":"Transition "+tTitle(x)+": "+markText(x),onclick:pick(id)},(gapSet(x)?gapShort(gapNow(x)):"")+(x.pad?"♪":"")));order.push(id)};
   if(cd>=0){const r=items[cd],id="r"+cd;order.push(id);
    blk(id,-cdLen-ctw,-ctw,"pre",r.title+" "+clock(cdLen),r.title+": plays before the service's clock starts");
    if(ctw)blk(id,-ctw,0,"pre ctw","Call to worship "+clock(ctw)+" · not counted","Bridgework's call to worship: a pad held before the first song. It isn't counted in the service's time");
@@ -2484,7 +2497,7 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
  const xs=(SV.saved||[]).find(y=>y.folder===P.folder)||{folder:P.folder,service_type_id:P.service_type_id||SV.st,service_type:P.service_type,plan_id:SV.plan,dates:P.plan&&P.plan.dates};
  const card=glancePanel(xs,{d:P,pre:cdLen+ctw,total:t,fill});card.classList.add("overview");
  const allPad=T.length&&T.every(x=>x.pad);
- card.prepend(h("div",{class:"cardhead"},h("h3",{text:"Service"}),h("span",{class:"dim",style:"font-size:12px",text:"Click an item to edit it, or a marker between two for their transition · ← → move between them"}),h("div",{class:"grow"}),
+ card.prepend(h("div",{class:"cardhead"},h("h3",{text:"Service"}),h("span",{class:"dim",style:"font-size:12px",text:"Click an item to edit it, or a number between two songs for the time between them (in bars) · ← → move between them"}),h("div",{class:"grow"}),
   P.local?h("button",{class:"btn small",onclick:addItem,title:"Add an item after the selected one"},"+ Add item"):"",
   T.length?h("button",{class:"chip"+(allPad?" on":""),"aria-pressed":allPad?"true":"false",title:allPad?"Click to remove every pad":"Add a pad to each transition that has none",
    onclick:()=>svEdit(s=>T.forEach(x=>{const t=s.transitions[x.key]=s.transitions[x.key]||{};if(allPad){if(x.isOp)t.pad=false;else delete t.pad;if(!Object.keys(t).length)delete s.transitions[x.key]}else if(!x.pad)t.pad=newPad(x)}),true)},"♪ Pad every transition"):""));
@@ -2492,7 +2505,7 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
  if(pv&&pv.error)body.prepend(h("div",{class:"errbox",text:"Couldn't lay out the service: "+pv.error}));
  else if(!pv)body.prepend(h("div",{class:"note",style:"margin:0 0 10px",text:P.missing?"Transitions show once every song is in the library.":P.local?"Add items, then link a Library song to each song item. Drag items to reorder them.":"No songs in this plan."}));
  body.append(h("div",{class:"olegend"},h("span",{},h("i",{class:"omark same"}),"Same key: plays straight through"),h("span",{},h("i",{class:"omark kc"}),"Key change"),
-  h("span",{},h("i",{class:"omark pause"}),"Pauses: waits for you to press play"),h("span",{},h("i",{class:"omark same pad"}),"With a pad")));
+  h("span",{},h("i",{class:"omark pause"}),"Pauses: waits for you to press play"),h("span",{},h("b",{style:"color:var(--text)",text:"♪"}),"With a pad")));
  // what isn't on the clock: headers, items before the countdown or before the service; production tracks; left out
  const foot=h("div",{class:"ofoot"});
  const PR=SET&&SET.production;
@@ -2865,31 +2878,82 @@ function songPlayBar(r,i){const key="r"+i,on=!!(LS.run&&LS.run.key===key),busy=L
   on&&LS.run.loop?h("button",{class:"btn small primary",title:"Play on past this loop ("+LS.run.loop.name+")",onclick:lsLeaveLoop},"Leave loop ⟶"):"",
   ...lsAfter(key,busy,LS.key===key?LS.note:""),
   h("div",{class:"note lsdemo",text:"Preview only: a quick demo mix. These buttons don't change the Live set or what's exported."}))}
-// a transition to scale, in bars: the end of the first, the space, any pad, the next one's count-in.
-// A dashed box shows the space a key-change pad grew from.
+// a time between in words
 const FRAC={0.25:"¼",0.5:"½",0.75:"¾"};
 function fmtGap(g){const n=Math.abs(g),w=Math.floor(n+1e-9),f=Math.round((n-w)*4)/4,s=g<0?"−":"";
  if(!f)return s+w+(w===1?" bar":" bars");return s+(w?w:"")+FRAC[f]+(n>1?" bars":" bar")+" ("+Math.round(n*4)+" beats)"}
-function transitionPicture(T){const a=T.a,b=T.b,ci=b&&b.kind==="song"&&(b.sections||[])[0];
- const aEnd=a.end,ring=Math.max(aEnd,a.audio_end||aEnd),pause=T.stop?(a.stop||ring):null;
+// the time between, in bars: whether it can be set here, the least it can be, the room a key-change pad needs, and what it is
+const gapSet=T=>!T.stop&&!!T.b&&(T.both||(T.ig&&!(T.isOp&&T.opn&&T.opn.via)));
+const gapMin=T=>T.both?-4:0;
+const gapNeed=T=>!(T.kc&&T.pad)?null:Math.ceil(((T.pad.wait!=null?T.pad.wait:wdef())*((T.a.kind==="song"&&T.a.bpm)||(T.b&&T.b.bpm)||120)/60+(T.pad.in||0)*4+(T.a.kind==="song"?0:4))/4-1e-9);
+const gapNow=T=>T.t.gap!=null?T.t.gap:T.both?(T.str?T.str[1]:Math.max(T.gap,gapNeed(T)??-99)):T.igap;
+// where it is counted from: the bar line a song's Ending lands on, or the next one when it lands mid-bar
+const gapOff=T=>T.a.kind==="song"?Math.ceil(T.a.end-1e-6)-T.a.end:(T.a.stop||T.a.end)-T.a.end;
+const gapShort=g=>{const n=Math.abs(g),q=Math.round(n*4)/4,w=Math.floor(q),f=q-w;return (g<0&&q?"−":"")+(w||!f?w:"")+(f?FRAC[f]:"")};
+const gapWords=g=>Math.abs(g)<.01?"No gap":gapShort(Math.abs(g))+(Math.abs(g)>1?" bars":" bar")+(g<0?" overlap":"");
+const gapSecs=(T,g)=>Math.round(Math.abs(g)*2400/((T.a.kind==="song"&&T.a.bpm)||(T.b&&T.b.bpm)||120))/10;
+const gapClamp=(T,v)=>Math.max(gapMin(T),Math.min(200,Math.round(v*4)/4));
+// until the service is laid out again, the picture shows the next song where the new time puts it
+function gapTo(T,v){if(LS.run&&LS.run.key==="t"+T.key)lsStop();SV.gapWas={key:T.key,pv:SV.P.preview};
+ tEdit(T.key,t=>{if(v==null)delete t.gap;else t.gap=gapClamp(T,v)},true)}
+// a transition to scale. `live` while its handle is dragged: the time between so far, and the stretch of bars shown
+function transitionPicture(T,live){const a=T.a,b=T.b,ci=b&&b.kind==="song"&&(b.sections||[])[0],adj=gapSet(T);
+ const aEnd=a.end,ring=Math.max(aEnd,a.audio_end||aEnd),pause=T.stop?(a.stop||ring):null,g=adj?(live?live.gap:gapNow(T)):0;
  // a pause has no length: draw it as 2 bars and move what follows up to it
- const shift=b&&pause!=null?b.start-(pause+2):0,bs=b?b.start-shift:null,ciEnd=ci?ci.end-shift:bs!=null?bs+1:null;
- const x0=Math.max(a.start,aEnd-4),x1=b?Math.max(ciEnd+3,bs+4):ring+3,W=x1-x0,P=x=>Math.max(0,Math.min(100,(x-x0)/W*100));
- const box=(l,r,row,cls,label,title)=>r>l?h("div",{class:"tb "+cls,style:"left:"+P(l)+"%;width:"+(P(r)-P(l))+"%;top:"+(row*30)+"px",title:title||label},h("span",{text:label})):"";
- const pic=h("div",{class:"tpic","aria-label":"The transition to scale. Click to play from there","data-x0":x0,"data-x1":x1,title:"Click to play from here",
-  onclick:e=>{const r=pic.getBoundingClientRect(),bar=x0+(e.clientX-r.left)/r.width*W;lsFrom(T,bar)}});
+ let shift=b&&pause!=null?b.start-(pause+2):0;
+ if(live)shift=live.at-(g-live.was);
+ else if(adj&&SV.gapWas&&SV.gapWas.key===T.key&&SV.gapWas.pv===SV.P.preview)shift=b.start-(aEnd+gapOff(T)+g);
+ const bs=b?b.start-shift:null,ciEnd=ci?ci.end-shift:bs!=null?bs+1:null;
+ const x0=live?live.x0:Math.max(a.start,aEnd-(adj?4.5:4)),x1=live?live.x1:adj?Math.max(ciEnd+2.5,aEnd+8):b?Math.max(ciEnd+3,bs+4):ring+3,W=x1-x0,P=x=>Math.max(0,Math.min(100,(x-x0)/W*100));
+ const box=(l,r,row,cls,label,title)=>r>l&&r>x0&&l<x1?h("div",{class:"tb "+cls,style:"left:"+P(l)+"%;width:"+(P(r)-P(l))+"%;top:"+(row*30)+"px",title:title||label},h("span",{text:label})):"";
+ const pic=h("div",{class:"tpic"+(adj?" adj":""),id:"tpic","aria-label":"The transition to scale. Click to play from there","data-x0":x0,"data-x1":x1,title:"Click to play from here",
+  onclick:e=>{if(e.target.closest("#gapgrip,.gval"))return;const r=pic.getBoundingClientRect(),bar=x0+(e.clientX-r.left)/r.width*W;lsFrom(T,bar)}});
  const fb=LS.from&&LS.from.key===T.key?LS.from.bar:null;
+ if(adj){for(let q=Math.ceil((x0-aEnd)*4-1e-6);q<=(x1-aEnd)*4;q++)pic.append(h("i",{class:"tk"+(q%4?"":" bar"),style:"left:"+P(aEnd+q/4)+"%"}));
+  pic.append(h("div",{class:"gband"+(g<0?" over":""),style:"left:"+P(Math.min(bs-g,bs))+"%;width:"+Math.abs(P(bs)-P(bs-g))+"%"}))}
  if(fb!=null&&fb>=x0&&fb<=x1)pic.append(h("div",{class:"tfrom",style:"left:"+P(fb)+"%"},h("span",{text:"▶ from here"})));
  pic.append(h("div",{class:"tph",id:"lsph",style:"display:none"}));
  pic.append(box(x0,aEnd,0,a.kind==="song"?"a":"a item",T.ra.title),box(aEnd,ring,0,"ring",a.kind==="song"?"Ending":"","The Ending rings out"));
- if(T.pad){const p=T.pad,bpm=(a.kind==="song"&&a.bpm)||(b&&b.bpm)||120;
-  const st=T.kc?aEnd+(p.wait!=null?p.wait:wdef())*bpm/240:aEnd+(p.in||0),en=b&&b.kind==="song"?bs+(p.out||0):Math.max(st+2,ring);
-  pic.append(box(st,en,1,"pad"+(T.kc?" kc":"")+(T.cr?" cramped":""),"♪ Pad "+(T.padKey||""),T.kc?"Comes in "+(p.wait!=null?p.wait:wdef())+" s after the Ending downbeat":""))}
+ const need=gapNeed(T),short=adj&&need!=null&&bs<aEnd+need-.01;
+ if(T.pad){const p=T.pad,bpm=(a.kind==="song"&&a.bpm)||(b&&b.bpm)||120,wait=p.wait!=null?p.wait:wdef();
+  const st=T.kc?aEnd+wait*bpm/240+(p.in||0):aEnd+(p.in||0),en=Math.max(st+(T.kc?1:0),b&&b.kind==="song"?bs+(p.out||0):Math.max(st+2,ring));
+  pic.append(box(st,en,1,"pad"+(T.kc?" kc":"")+(short?" cramped":""),"♪ Pad "+(T.padKey||""),T.kc?"Comes in "+wait+" s after the Ending downbeat":""))}
  if(b){if(ci)pic.append(box(bs,ciEnd,2,"ci","Count-in"));pic.append(box(ciEnd,x1,2,b.kind==="song"?"b":"b item",T.rb.title))}
  if(pause!=null)pic.append(box(pause,pause+2,1,"pausebox","■ waits for play"));
- else if(b){const g=bs-aEnd;pic.append(h("div",{class:"tgap",style:"left:"+P(Math.min(aEnd,bs))+"%;width:"+Math.abs(P(bs)-P(aEnd))+"%"},h("span",{text:g<0?"overlap "+fmtGap(-g):fmtGap(g)})));
-  if(T.str){const gs=aEnd+T.str[0];pic.append(h("div",{class:"tghost",style:"left:"+P(gs)+"%;width:"+(P(gs+(ciEnd-bs))-P(gs))+"%",title:"Where the count-in would have been with "+fmtGap(T.str[0])+"; the pad needs "+fmtGap(T.str[1])},h("span",{text:"moved for the pad"})))}}
+ else if(adj)gapHandle(T,pic,{g,bs,x0,x1,P,shift,mid:(P(bs-g)+P(bs))/2,need:short?aEnd+need:null,live});
+ else if(b){const g=bs-aEnd;pic.append(h("div",{class:"tgap",style:"left:"+P(Math.min(aEnd,bs))+"%;width:"+Math.abs(P(bs)-P(aEnd))+"%"},h("span",{text:g<0?"overlap "+fmtGap(-g):fmtGap(g)})))}
  return pic}
+// what a time between means, in words (kept current while the handle is dragged)
+function gapNote(T,g){const off=gapOff(T),need=gapNeed(T),short=need!=null&&g+off<need-.01;
+ return h("span",{id:"gapnote",class:"note"+(short?" amber":""),text:(Math.abs(g)<.01?"The next song's count-in starts right "+(T.isOp?"when ":"on "):"The next song's count-in starts "+gapSecs(T,g)+" s "+(g<0?"before ":"after "))+
+  (T.isOp?T.ra.title+" reads zero":T.a.kind!=="song"?"the end of "+T.ra.title:off>.01?"the bar line after "+T.ra.title+"'s Ending downbeat, which lands mid-bar":T.ra.title+"'s Ending downbeat")+". Drag the handle in the picture to change it."+
+  (T.str&&T.t.gap==null?" The default is "+gapWords(T.str[1])+" here, so the pad comes in first.":"")+(short?" The pad needs "+gapWords(need)+" to come in first, so here it comes in over the count-in.":"")})}
+// the one place to set the time between: drag the next song by its handle, a beat at a time. The number below it
+// has an arrow either side, and can be typed; ← → move it too while the handle is the focus (Shift: a bar)
+function gapHandle(T,pic,o){const {g,P}=o,min=gapMin(T),by=e=>e.shiftKey?1:.25;
+ if(o.need!=null)pic.append(h("div",{class:"gneed",style:"left:"+P(o.need)+"%"},h("span",{text:"the pad needs "+gapWords(gapNeed(T))})));
+ const grip=h("button",{id:"gapgrip",class:o.live?"drag":null,role:"slider",style:"left:"+P(o.bs)+"%","aria-label":"Time between","aria-valuemin":min,"aria-valuemax":16,"aria-valuenow":g,"aria-valuetext":gapWords(g),
+  title:"Drag to set the time between, a beat at a time",onkeydown:e=>{if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight"||e.metaKey||e.ctrlKey||e.altKey)return;e.preventDefault();e.stopPropagation();
+   const v=gapClamp(T,g+(e.key==="ArrowLeft"?-by(e):by(e)));if(v!==g)gapTo(T,v)},
+  onpointerdown:e=>{if(e.button)return;e.preventDefault();grip.focus({preventScroll:true});const x=e.clientX,id=e.pointerId,beat=pic.clientWidth/(o.x1-o.x0)/4,pv=SV.P.preview;let at=g,moved=false;
+   const live=v=>({gap:v,was:g,at:o.shift,x0:o.x0,x1:o.x1});
+   const move=v=>{if(v.pointerId!==id)return;if(!moved&&Math.abs(v.clientX-x)<3)return;moved=true;const n=gapClamp(T,Math.min(o.x1-T.a.end-1,g+Math.round((v.clientX-x)/beat)/4));
+    const p=document.getElementById("tpic");if(!p||SV.sel!=="t"+T.key||SV.P.preview!==pv){end();return}
+    if(n!==at||!p.querySelector("#gapgrip.drag")){at=n;p.replaceWith(transitionPicture(T,live(n)));const w=document.getElementById("gapnote");if(w)w.replaceWith(gapNote(T,n))}};
+   const end=()=>{removeEventListener("pointermove",move);removeEventListener("pointerup",up);removeEventListener("pointercancel",up)};
+   const up=v=>{if(v.pointerId!==id)return;end();if(!moved)return;SV.gapFocus=true;
+    const eat=c=>{c.stopPropagation();c.preventDefault()};addEventListener("click",eat,true);setTimeout(()=>removeEventListener("click",eat,true));   // letting go isn't a click on the picture
+    if(at!==g&&v.type==="pointerup")gapTo(T,at);else render()};
+   addEventListener("pointermove",move);addEventListener("pointerup",up);addEventListener("pointercancel",up)}});
+ const type=e=>{e.stopPropagation();const b=e.currentTarget;let done=false;
+  const fin=ok=>{if(done)return;done=true;const x=inp.value.replace("−","-").replace(",",".").replace("¼",".25").replace("½",".5").replace("¾",".75"),v=ok&&x.trim()?Number(x):NaN;
+   if(isFinite(v)&&gapClamp(T,v)!==g)gapTo(T,v);else render()};
+  const inp=h("input",{class:"in mono",value:String(g),"aria-label":"Time between, in bars",spellcheck:"false",onblur:()=>fin(true),
+   onkeydown:k=>{if(k.key==="Enter")fin(true);else if(k.key==="Escape"){k.stopPropagation();fin(false)}}});
+  b.replaceWith(inp);inp.focus();inp.select()};
+ const arrow=(id,sign,label,off)=>h("button",{id,class:"garr","aria-label":label,title:label+" (Shift: a bar)",disabled:off?true:null,onclick:e=>gapTo(T,g+sign*by(e))},sign<0?"‹":"›");
+ pic.append(grip,h("div",{class:"gval",style:"left:clamp(100px,"+o.mid+"%,calc(100% - 100px))"},arrow("gapless",-1,"A beat less",g-.25<min),
+  h("button",{id:"gapnum",title:"Click to type the bars between (minus overlaps)",onclick:type},gapWords(g),Math.abs(g)<.01?"":h("small",{text:gapSecs(T,g)+" s"})),arrow("gapmore",1,"A beat more",false)))}
 function tTitle(t){return t.rb?t.ra.title+" → "+t.rb.title:"After "+t.ra.title}
 const fileBase=f=>(f||"").split("/").pop().replace(/\.[^.]+$/,"");
 function padPicker(pad,set){const PR=SET&&SET.production,pads=PR?PR.template.pads:[];if(!pads.length)return h("span",{class:"amber",text:"No pad tracks in the template"});
@@ -3042,24 +3106,18 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
   const bpmA=(T.a.kind==="song"&&T.a.bpm)||(T.b&&T.b.bpm)||120,secs=b=>Math.round(b*240/bpmA*10)/10;
   const badge=T.stop?"Pause":T.both?(T.kc?"Key change "+keyOf(T.ra)+" → "+keyOf(T.rb):"Same key · "+keyOf(T.rb)):T.ig?"Into "+T.rb.title:T.padKey?"Pad in "+T.padKey:"";
   c.append(head("Transition",tTitle(T),badge,T.stop?"":T.kc?"amberp":"bluep"),transitionPicture(T),listenBar(T));
-  // the space between: Default (a key change with a pad gets room for it), a few common picks, and a beat at a time
-  const gapRow=(cur,def,defText,min)=>{const set=v=>tEdit(T.key,t=>{t.gap=Math.max(min,Math.min(200,Math.round(v*4)/4))},true),hand=T.t.gap!=null;
-   return field("Time between",h("div",{class:"optrow"},chips("Time between",chip(!hand,"Default"+(defText?" · "+defText:""),()=>tEdit(T.key,t=>{delete t.gap},true)),
-     ...[-1,0,0.5,1,2].filter(v=>v>=min).map(v=>chip(hand&&Math.abs(cur-v)<0.01,v<0?"Overlap "+fmtGap(-v):fmtGap(v),()=>set(v)))),
-    stepper("","",fmtGap(cur),()=>set(cur-0.25),()=>set(cur+0.25),cur-0.25<min,true)),
-    h("span",{class:"note"+(T.cr?" amber":""),text:(cur<0?"The next song's count-in starts "+fmtGap(-cur)+" before ":!cur?"The next song's count-in starts right on ":"The next song's count-in starts "+fmtGap(cur)+" ("+secs(Math.abs(cur))+" s) after ")+(T.isOp?T.ra.title+" reads zero":T.a.kind==="song"?T.ra.title+"'s Ending downbeat":"the end of "+T.ra.title)+". − and + move it a beat."+
-     (T.both&&!T.stop&&T.b&&Math.abs((T.b.start-T.a.end)-cur)>0.01?" "+T.ra.title+"'s Ending lands mid-bar, so the time is counted from the next bar line: "+fmtGap(T.b.start-T.a.end)+" from the downbeat in all.":"")+
-     (T.str?" Default for a key change with a pad: "+fmtGap(T.str[1])+", room for the pad to come in first.":"")+(T.cr?" The pad needs "+fmtGap(T.cr[1])+" to come in before the count-in; with "+fmtGap(T.cr[0])+" it comes in over the count-in.":"")}))};
+  // the time between is set in the picture (gapHandle); under it, Default and a few common picks, and what it means
+  if(gapSet(T)){const cur=gapNow(T),hand=T.t.gap!=null,auto=T.both?Math.max(defGapFor(T.ra,T.rb),gapNeed(T)??-99):null;
+   c.children[1].after(field("Time between",chips("Time between",chip(!hand,"Default"+(auto!=null?" · "+gapWords(auto):""),()=>gapTo(T,null)),
+     ...[-1,0,0.5,1,2].filter(v=>v>=gapMin(T)).map(v=>chip(hand&&Math.abs(cur-v)<0.01,gapWords(v),()=>gapTo(T,v)))),gapNote(T,cur)))}
   if(T.both){
    c.append(field("Playback",T.header?h("span",{class:"dim",text:"■ Pauses: a Planning Center header comes between these songs"}):
     chips("Playback",chip(!T.stop,"Play through",()=>tEdit(T.key,t=>{delete t.stop},true)),chip(T.stop,"Pause",()=>tEdit(T.key,t=>{t.stop=true},true),{title:"The set stops after "+T.ra.title+" rings out and waits for you to press play"}))));
-   if(!T.stop)c.append(gapRow(T.t.gap!=null?T.t.gap:T.str?T.str[1]:T.gap,defGapFor(T.ra,T.rb),T.str?fmtGap(T.str[1]):T.cr?fmtGap(Math.max(defGap(),T.cr[1])):fmtGap(defGapFor(T.ra,T.rb)),-4));
    const ka=keyOf(T.ra),kb=keyOf(T.rb),root=T.pad?(T.pad.root==="prev"?"prev":"next"):"";
    const padTo=v=>tEdit(T.key,t=>{if(!v){delete t.pad;return}t.pad=Object.assign(t.pad||newPad(T),{root:v})},true);
    c.append(field("Pad",chips("Pad",chip(!T.pad,"No pad",()=>padTo("")),chip(root==="next",T.kc?kb+" · next key":"Pad in "+kb,()=>padTo("next")),
     T.kc?chip(root==="prev",ka+" · this key",()=>padTo("prev")):""),h("span",{class:"note",text:T.kc?"A key change: a pad in the next key brings it in.":"Same key: a pad carries the key through the space."})))}
-  else if(T.ig&&!(T.isOp&&T.opn.via)){c.append(gapRow(T.igap,null,"",0));
-   if(!T.isOp)c.append(h("div",{class:"note"},"A pad here is set on the item. ",h("button",{class:"linkb",onclick:()=>{SV.sel="r"+T.a.row;render()}},"Open "+T.ra.title)))}
+  else if(T.ig&&!(T.isOp&&T.opn.via)){if(!T.isOp)c.append(h("div",{class:"note"},"A pad here is set on the item. ",h("button",{class:"linkb",onclick:()=>{SV.sel="r"+T.a.row;render()}},"Open "+T.ra.title)))}
   else if(T.isOp&&T.opn.via)c.append(h("div",{class:"note",text:"Planning Center lists a call to worship, so the pad runs through it into "+T.opn.song_key+"'s song, whatever the default says. Its length is the item's; set a different gap on the transition after it."}));
   else c.append(h("div",{class:"note"},T.a.kind==="song"?"■ The set pauses after "+T.ra.title+" rings out ("+(T.rb?"the next item isn't a song":"it's the last song")+"). ":"",
    T.b?h("span",{},"A pad here is set on the item. ",h("button",{class:"linkb",onclick:()=>{SV.sel="r"+T.b.row;render()}},"Open "+T.rb.title)):""));
