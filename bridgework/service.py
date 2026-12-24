@@ -90,6 +90,18 @@ class PlacedSong:
         return self.start + last.dst_end
 
     @property
+    def click_end(self) -> float:
+        """Where its click should stop: the downbeat of the End it finishes on (the first, when it finishes on
+        several), or the end of its last section. An End whose click was switched on by hand keeps it."""
+        from . import made
+        k = len(self.placements)
+        while k and is_ending(self.placements[k - 1].name) and not made.click_chosen(self.song, self.placements[k - 1].src_start):
+            k -= 1
+        if k < len(self.placements):
+            return self.start + self.placements[k].dst_start
+        return self.start + (self.placements[-1].dst_end if self.placements else 0.0)
+
+    @property
     def bpm(self) -> float:
         """The tempo the song plays at in this service."""
         return self.item.bpm or self.song.bpm

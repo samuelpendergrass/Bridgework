@@ -2616,8 +2616,8 @@ function lyricsBanner(){const want=!!lsShown(),txt=LS.lyrics?h("div",{class:"lyt
 function lsParts(){return LS.wave==="mix"?["song","click","guide"].filter(k=>!LS.mute[k]):[LS.wave]}
 function lsPeaks(r,W){const parts=lsParts(),span=r.L.end,out=new Float32Array(W),sides=r.bufs||[];
  for(const sd of sides){if(!sd||!sd.mix)continue;const sr=(sd.mix.song||sd.mix.click).sampleRate;
-  const chans=parts.flatMap(k=>sd.mix[k]?[sd.mix[k].getChannelData(0),sd.mix[k].getChannelData(1)]:[]);if(!chans.length)continue;const len=chans[0].length;
-  for(let j=0;j<W;j++){const t0=j/W*span-sd.at,t1=(j+1)/W*span-sd.at;if(t1<=0)continue;
+  const chansOf=ks=>ks.flatMap(k=>sd.mix[k]?[sd.mix[k].getChannelData(0),sd.mix[k].getChannelData(1)]:[]),all=chansOf(parts),late=sd.cues==null?all:chansOf(parts.filter(k=>k==="song"));if(!all.length)continue;const len=all[0].length;
+  for(let j=0;j<W;j++){const t0=j/W*span-sd.at,t1=(j+1)/W*span-sd.at,chans=sd.cues!=null&&t0+sd.at>=sd.cues?late:all;if(t1<=0)continue;
    let a=Math.max(0,Math.floor(t0*sd.rate*sr)),b=Math.min(len,Math.ceil(t1*sd.rate*sr));if(b<=a)continue;
    const step=Math.max(1,Math.floor((b-a)/2000));let m=out[j];for(let i=a;i<b;i+=step){let v=0;for(const c of chans)v+=c[i];v=Math.abs(v)/2;if(v>m)m=v}out[j]=m}}
  let top=0;for(const v of out)if(v>top)top=v;if(top>0)for(let j=0;j<W;j++)out[j]=Math.min(1,out[j]/top);return out}
@@ -2657,8 +2657,10 @@ async function lsResume(ac){if(ac.state!=="running")await Promise.race([ac.resum
 function lsCancel(){LS.cancel=true;LS.busy=false;LS.job=(LS.job||0)+1;if(LS.bar)LS.bar.stop();LS.msg="";render()}
 // keep only the last few mixes: a whole song is a few hundred MB of audio
 function lsKeep(k,v){LS.order=(LS.order||[]).filter(x=>x!==k);LS.order.push(k);LS.cache[k]=v;while(LS.order.length>3)delete LS.cache[LS.order.shift()];return v}
+// the click stops at the song's End (a download's Click can count on through its ring-out, into the next song)
+function lsClickOff(buf,sec){const at=Math.max(0,Math.round(sec*buf.sampleRate));if(at<buf.length)for(const c of [0,1])buf.getChannelData(c).fill(0,at)}
 async function lsMix(s,win,pitch,report,at,span){const comp=pitch?-12*Math.log2(s.play_bpm/s.bpm):0,steps=pitch?s.steps:0;
- const k=JSON.stringify([s.id,s.sequence,steps,s.mix,win,Math.round(comp*1000)]);if(LS.cache[k])return LS.cache[k];
+ const k=JSON.stringify([s.id,s.sequence,steps,s.mix,win,Math.round(comp*1000),s.click_end]);if(LS.cache[k])return LS.cache[k];
  report(at,"Opening "+s.title);const f=await setSongFrame(s.id);
  try{const got=await f.contentWindow.bwRender({sequence:s.sequence,steps,mix:s.mix==null?undefined:s.mix,click:true,guide:true,spare:false,window:win,split:true,comp,fast:true},
    (x,t)=>report(at+span*0.1+span*0.9*x,s.title+" · "+t),()=>!LS.cancel);
@@ -2668,6 +2670,7 @@ async function lsMix(s,win,pitch,report,at,span){const comp=pitch?-12*Math.log2(
   for(const g of got.groups){if(LS.cancel)throw new Error("stopped");const b=out[g.part==="click"||g.part==="guide"?g.part:"song"],L=b.getChannelData(0),R=b.getChannelData(1);
    const gl=g.l,gr=g.r,n=Math.min(got.n,gl.length);for(let i=0;i<n;i++){L[i]+=gl[i];R[i]+=gr[i]}
    g.l=g.r=null;await new Promise(r=>setTimeout(r,0))}           // let each part go once it's in, and keep the page answering
+  lsClickOff(out.click,(s.click_end-win[0])*60/s.bpm);
   return lsKeep(k,out)}
  finally{f.remove()}}
 // the transition's timeline, in seconds from where the first song's stretch starts
@@ -2724,14 +2727,14 @@ async function lsPrepT(T,whole,report){const ids=[T.a.kind==="song"?T.ra.id:null
 function lsStartT(p,from,chain){const {T,L,a,b}=p,ac=lsCtx(),t0=ac.currentTime+0.05;
  const gains={};const bus=k=>{const g=ac.createGain();g.gain.value=LS.mute[k]?0:1;g.connect(ac.destination);gains[k]=g;return g};
  ["song","click","guide","pad","cd"].forEach(bus);const srcs=[];
- const put=(buf,at,rate,k)=>{if(!buf)return;const s=ac.createBufferSource();s.buffer=buf;s.playbackRate.value=rate;s.connect(gains[k]);
-  const off=Math.max(0,from-at);if(off*rate>=buf.duration)return;s.start(t0+Math.max(0,at-from),off*rate);srcs.push(s)};
- const rate=s=>s?s.play_bpm/s.bpm:1;
+ const put=(buf,at,rate,k,to)=>{if(!buf||to!=null&&to<=from)return;const s=ac.createBufferSource();s.buffer=buf;s.playbackRate.value=rate;s.connect(gains[k]);
+  const off=Math.max(0,from-at);if(off*rate>=buf.duration)return;s.start(t0+Math.max(0,at-from),off*rate);if(to!=null)s.stop(t0+to-from);srcs.push(s)};
+ const rate=s=>s?s.play_bpm/s.bpm:1,cues=a&&b?L.bAt:null;       // in an overlap the next song's Click and Guide take over, as in the set
  if(L.cd)for(const b of L.cd.bufs)put(b,L.aEnd-L.cd.zero,1,"cd");       // its zero point lands on the run's zero; the rest rings on
- if(a)for(const k of ["song","click","guide"])put(a[k],0,rate(L.A),k);
+ if(a)for(const k of ["song","click","guide"])put(a[k],0,rate(L.A),k,k==="song"?null:cues);
  if(b)for(const k of ["song","click","guide"])put(b[k],L.bAt,rate(L.B),k);
  if(L.pad&&L.pad.to>from)srcs.push(...lsPad(ac,gains.pad,L.pad,t0,from));
- LS.note=p.note;LS.run={key:"t"+T.key,T,L,t0,from,srcs,gains,chain,bufs:[a&&{mix:a,at:0,rate:rate(L.A)},b&&{mix:b,at:L.bAt,rate:rate(L.B)}]};
+ LS.note=p.note;LS.run={key:"t"+T.key,T,L,t0,from,srcs,gains,chain,bufs:[a&&{mix:a,at:0,rate:rate(L.A),cues},b&&{mix:b,at:L.bAt,rate:rate(L.B)}]};
  if(chain&&L.B&&b)LS.next={kind:"song",row:T.b.row,prep:{i:T.b.row,S:L.B,a:b},at:L.bAt+L.B.count_in*60/L.B.play_bpm}}
 async function lsPlay(T){if(LS.busy)return;lsStop();const job=LS.job=(LS.job||0)+1;LS.err="";LS.busy=true;LS.cancel=false;LS.key="t"+T.key;LS.bar=progBar();LS.bar.set(0.01,"Starting");render();
  const report=(f,t)=>{LS.msg=t;LS.bar.set(f,t)};
