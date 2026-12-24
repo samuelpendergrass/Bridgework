@@ -186,10 +186,12 @@ body.sizing{cursor:col-resize;user-select:none}body.sizing iframe{pointer-events
 .pcsitem{width:28px;height:28px;flex:none;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--dim);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .pcsitem:hover{color:var(--text);border-color:var(--n32)}.pcsitem.on{color:var(--text);border-color:var(--blue);background:var(--sel-bg)}
 .pcsrule{width:22px;height:2px;flex:none;border-radius:1px;background:var(--line);margin:4px 0}
-.pcsdot{width:34px;height:34px;flex:none;border-radius:50%;border:2px solid;background:transparent;font-weight:700;font-size:13px;cursor:pointer}
-.pcsdot.green{border-color:var(--green);color:var(--green)}.pcsdot.amber{border-color:var(--attn);color:var(--attn)}
-.pcsdot.blue{border-color:var(--blue);color:var(--blue)}.pcsdot.red{border-color:var(--red);color:var(--red)}
-.pcsdot.on{color:var(--accent-ink)}.pcsdot.on.green{background:var(--green)}.pcsdot.on.amber{background:var(--attn)}.pcsdot.on.blue{background:var(--blue)}.pcsdot.on.red{background:var(--red)}
+.pcsdot{position:relative;width:34px;height:34px;flex:none;border-radius:50%;border:2px solid transparent;padding:0;font-weight:700;font-size:13px;cursor:pointer}
+.pcsdot.plain{border-color:var(--n46);background:transparent;color:var(--dim)}
+.pcsdot.dark{color:var(--n08)}.pcsdot.light{color:var(--text)}
+.pcsdot.on{outline:2px solid var(--text);outline-offset:2px}
+.pcsdot i{position:absolute;top:-4px;right:-4px;width:12px;height:12px;border-radius:50%;border:2px solid var(--n12)}
+.pcsdot i.amber{background:var(--attn)}.pcsdot i.blue{background:var(--blue)}.pcsdot i.red{background:var(--red)}
 .tbsep{width:1px;height:30px;background:var(--line);margin:0 4px}
 .edbar .buildbar .edsetup{border:0;background:none;text-align:left;cursor:pointer;color:var(--accent-lt);font:inherit}
 .edbar .buildbar .edsetup strong.green{color:var(--green)}
@@ -1946,18 +1948,26 @@ const PANEL_L='<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16
 function sideState(r){const st=svStateRow(r);return st.icon==="✓"?"green":st.icon==="▲"||st.icon==="?"?"red":st.cls==="blue"||st.icon==="☁"?"blue":"amber"}
 function sideStrip(){const P=SV.P;
  const out=[sideIcon(PANEL_L,"Show the service order",sideToggle)];
- // songs are numbered circles, 1 to n; every other item sits in its place with an icon and no number; a header is a rule
+ // songs are numbered circles, 1 to n, in their Live set's color, with a small mark when one needs something; every other item sits in its place with an icon and no number; a header is a rule
  const isSong=r=>r.song||(!r.countdown&&r.type==="song");let n=0;
  if(P)P.items.forEach((r,i)=>{
   if(r.kind==="header"){out.push(h("div",{class:"pcsrule",title:r.title||"Header",role:"separator"}));return}
   const on=view==="editor"?(r.song&&r.folder?r.folder===ed.folder:SV.sel==="r"+i):SV.sel==="r"+i;
   if(isSong(r)){n++;const st=r.song?sideState(r):"red";
-   out.push(h("button",{class:"pcsdot "+st+(on?" on":""),title:r.title+" · "+(r.song?svStateRow(r).text:"No Library song linked yet"),onclick:()=>sidePick(r,i),
-    ondblclick:r.song&&r.folder&&view==="services"?()=>openEditor(r.folder):null},String(n)));return}
+   const c=r.song&&r.folder?songLive(P,r,n-1):null;
+   out.push(h("button",{class:"pcsdot "+(c?inkOn(c):"plain")+(on?" on":""),style:c?"background:"+c:null,title:r.title+" · "+(r.song?svStateRow(r).text:"No Library song linked yet"),onclick:()=>sidePick(r,i),
+    ondblclick:r.song&&r.folder&&view==="services"?()=>openEditor(r.folder):null},String(n),st==="green"?"":h("i",{class:st})));return}
   const k=r.countdown?"countdown":r.type==="video"?"video":"other";
   out.push(h("button",{class:"pcsitem"+(on?" on":""),title:r.title+" · "+(ITEM_KIND[k]||"Item")+(view==="editor"?" · double-click to open it in the service":""),"aria-label":r.title,
    onclick:()=>sidePick(r,i),ondblclick:view==="editor"?()=>{SV.sel="r"+i;go("services")}:null},svg(STRIP_ICON[k],15)))});
  return out}
+// the color a song's group gets in the Live set (Settings > Colors > Song groups): the build's own order, which passes over a
+// song with no tracks (null); by its place among the songs until every song is in the Library and the service can be laid out
+function songLive(P,r,k){const C=SET&&SET.colors&&SET.colors.songs,G=P.preview&&P.preview.groups;if(!C||!C.length)return null;
+ if(G){if(!(r.id in G))return null;k=G[r.id]}return LIVE_COLORS[C[k%C.length]]}
+// dark or light ink, whichever reads on a color
+function inkOn(hex){const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.03928?v/12.92:((v+.055)/1.055)**2.4);
+ return .2126*r+.7152*g+.0722*b>.18?"dark":"light"}
 const STRIP_ICON={countdown:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',video:'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',
  other:'<path d="M4 5h16v11H10l-5 4v-4H4z"/>'};
 function sideFull(){const P=SV.P;
@@ -3423,7 +3433,7 @@ function sectionColors(ST){const D=SET.section_colors_default,rows={};
  return h("div",{class:"sectcolors"},...Object.entries(rows).map(([b,ks])=>h("div",{class:"sectrow",role:"group","aria-label":title(b)},
   h("span",{class:"sectname",text:title(b)}),...ks.map(k=>swatch(k,ks.length>1)),
   ks.some(k=>ST[k])?h("button",{class:"btn small",title:"Back to ProPresenter's colors for "+title(b),onclick:()=>{ks.forEach(k=>delete ST[k]);render()}},"Default"):"")))}
-async function loadSettings(){try{SET=await api("/api/app/settings")}catch(e){setMsg=e.message}if(view==="settings"||view==="services")render()}
+async function loadSettings(){try{SET=await api("/api/app/settings")}catch(e){setMsg=e.message}if(view==="settings"||view==="services")render();else if(view==="editor")renderSide()}
 let STM=null;     // the Aux Returns and stem rules being edited
 function stemsSettings(sec,save,m){
  if(!STM)STM={auxes:SET.auxes.map(n=>({name:n,was:n})),rules:SET.rules.map(r=>({pattern:r.pattern,aux:r.aux||"",check:!!r.check})),test:""};
