@@ -1808,6 +1808,7 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
                        "stretched": {k: list(v) for k, v in layout.stretched.items()},
                        "cramped": {k: list(v) for k, v in layout.cramped.items()},
                        "opening": production.opening_info(pplan, layout.segments),
+                       "groups": service.group_order(layout),
                        "bumper": bumper_info(rows, layout, pplan)}
         except Exception as e:  # the preview is a convenience; the build reports properly
             log.exception("Preview of %s failed", name)

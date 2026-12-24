@@ -6,7 +6,9 @@ import subprocess
 
 import pytest
 
-from bridgework import app
+from bridgework import als, app, libcache, made, songcache
+from bridgework import song_import as si
+from test_full_service import _tracks_folder
 
 PAGE = app.PAGE_FILE.read_text(encoding="utf-8")
 
@@ -49,3 +51,39 @@ def test_the_page_never_says_service_editor():
     code = re.sub(r"/\*.*?\*/", "", PAGE, flags=re.S)
     said = [ln.strip()[:120] for ln in code.splitlines() if "Service editor" in re.sub(r"(^|\s)//.*", "", ln)]
     assert not said, "it's named by its service (svcTab), or called “the service”"
+
+
+def test_a_songs_circle_has_its_groups_color_in_the_live_set(tmp_path, monkeypatch):
+    """The page's order for the colors is the build's: a song with no tracks has no group and uses up no color."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(libcache, "_mem", None)
+    monkeypatch.setattr(songcache, "_facts", None)
+    root = _tracks_folder(tmp_path / "Tracks")
+    raw = {"title": "Bare Song", "key": "G", "bpm": 90, "sections": [{"name": "Verse 1", "bars": 4}, {"name": "Ending", "bars": 1}]}
+    made.create(root / "Library", root / "Config", raw, "")
+    (root / "Config").mkdir(exist_ok=True)
+    titles = {"a": "Quiet Harbor", "b": "Bare Song", "c": "Morning Road", "d": "Quiet Harbor"}
+    state = {"plan": {"id": "made-up", "local": True, "service_type": "Sunday", "title": "Example", "date": "2026-11-22"},
+             "plan_items": [{"id": i, "position": n, "kind": "song", "title": t, "key": ""} for n, (i, t) in enumerate(titles.items(), 1)]}
+    folder = root / "Services" / "Sunday" / "2026-11-22 Sunday - Example"
+    folder.mkdir(parents=True)
+    (folder / "service.json").write_text(json.dumps(state))
+
+    groups = app._plan_payload(root, "1", "made-up")["preview"]["groups"]
+    assert groups == {"a": 0, "c": 1, "d": 2}
+    xml = als.read_als(folder / app.build_service(root, "1", "made-up", 1.0, "Default")["file"])
+    built = [(t.name.split(" ")[0], int(re.search(r'<Color Value="(\d+)"', t.body(xml)).group(1)))
+             for t in als.tracks(xml) if t.body(xml).startswith("<GroupTrack") and t.name.split(" ")[0] in ("Quiet", "Bare", "Morning")]
+    assert built == [(titles[i].split(" ")[0], si.song_color(si.COLORS_DEFAULT, k)) for i, k in groups.items()]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_the_circles_follow_settings_colors():
+    js = between("const LIVE_COLORS=", "let colorsState") + between("function songLive(", "const STRIP_ICON") + """
+const SET={colors:{songs:[23,47,3]}},at=k=>LIVE_COLORS.indexOf(k);
+const laid={preview:{groups:{a:0,c:1,d:3}}},not={preview:null};
+console.log(JSON.stringify([at(songLive(laid,{id:"a"},0)),songLive(laid,{id:"b"},1),at(songLive(laid,{id:"c"},2)),at(songLive(laid,{id:"d"},3)),
+ at(songLive(not,{id:"c"},2)),inkOn("#F7F47C"),inkOn("#1A2F96"),inkOn("#3C3C3C")]))"""
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == [23, None, 47, 23, 3, "dark", "light", "light"]

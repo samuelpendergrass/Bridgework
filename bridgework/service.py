@@ -150,6 +150,34 @@ class Layout:
         return total
 
 
+def group_stems(ps: PlacedSong) -> list:
+    """The song's own tracks in its group (Click and Guide have tracks of their own)."""
+    return [s for s in ps.song.stems if not re.search(r"click|guide", s.name, re.I)]
+
+
+def group_custom(ps: PlacedSong) -> list:
+    """The recorded and added tracks in the song's group; a set of its own has none."""
+    return [] if ps.song.set_path else list(si.custom_tracks_for_set(ps.song, ps.placements))
+
+
+def _has_custom(ps: PlacedSong) -> bool:
+    """Whether group_custom has anything, without reading any audio (a file that's online only would download)."""
+    from . import custom_tracks as ct
+    if ps.song.set_path:
+        return False
+    return any(t["in_set"] and t["role"] != "reference"
+               and (not t.get("file") or (Path(t["file"]).suffix.lower() in si.IN_SET
+                                          and (Path(ps.song.folder) / t["file"]).is_file()))
+               for t in ct.load(ps.song.folder)["tracks"])
+
+
+def group_order(layout) -> dict:
+    """{item id: which song group it is in the Live set, from 0}, for its color (song_color). A song with
+    nothing to group isn't in it, as in the build: it doesn't use up a color."""
+    ids = [str(ps.item.id) for ps in layout.songs if group_stems(ps) or _has_custom(ps)]
+    return {x: k for k, x in enumerate(ids)}
+
+
 def is_ending(name: str) -> bool:
     """A section that marks where a song ends: Ending or End (any number, e.g. "Ending 2").
     Not Outro: an Outro is played through, so the song ends after it."""
@@ -724,8 +752,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
     # MultiTracks colours or take the group's
     made = 0                            # the colours cycle over the groups actually built (a countdown
     for ps in layout.songs:             # or a song with no tracks was using one up)
-        stems = [s for s in ps.song.stems if not re.search(r"click|guide", s.name, re.I)]
-        custom = [] if ps.song.set_path else [(t, c) for t, c in si.custom_tracks_for_set(ps.song, ps.placements)]
+        stems, custom = group_stems(ps), group_custom(ps)
         if not stems and not custom:
             continue                    # Live rejects a group with nothing in it (a "No Tracks" song)
         gid = ids.track()
