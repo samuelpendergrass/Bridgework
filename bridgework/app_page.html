@@ -2592,8 +2592,9 @@ function openingSummary0(o){const fs=o.files.filter(f=>f.pitch);
 // The end of the first song, the time between, the pad and the next song's count-in and first bars. Each
 // song is mixed in its own Song editor (unseen), only that stretch, in this service's arrangement, key, mix
 // and tempo (rubberband moves the key; the tempo is played faster or slower with the pitch put back), with
-// Click and Guide apart so they can be switched on and off as it plays. The pad is a soft synth stand-in
-// in the pad's key. Mixes are kept for the session, so a second listen starts at once.
+// Click and Guide apart so they can be switched on and off as it plays. The pad is the recording
+// the template's pad plays, shifted to the pad's key as Live does (a soft synth when it can't be read).
+// Mixes are kept for the session, so a second listen starts at once.
 const LS={key:"",busy:false,msg:"",err:"",run:null,from:null,cache:{},mute:{song:false,pad:false,click:false,guide:true,cd:false},ctx:null};
 // lyrics while you listen: a black banner (7:1) under the overview that slides in on play and out on stop, with a hard
 // cut between slides. On unless switched off with the Lyrics chip by Listen (kept on this computer).
@@ -2678,8 +2679,8 @@ function lsTimeline(T,info,whole,cd){const A=T.a.kind==="song"?info.songs[String
  const wB=B?[0,whole?B.length:B.count_in+LISTEN_POST]:null;
  let pad=null;if(T.pad){const p=T.pad,st=T.kc?aEnd+(p.wait!=null?p.wait:wdef()):aEnd+(p.in||0)*240/bpmA;
   const held=!B&&T.isOp&&T.opn&&T.opn.via&&T.b&&T.b.end!=null?aEnd+(T.b.end-T.a.end)*240/bpmA:0;     // a call to worship: the pad holds for its length
-  pad={at:st,to:bAt!=null&&B?bAt+(p.out||0)*240/bpmB:Math.max(st+8,ring,held),key:T.padKey||""}}
- const end=Math.max(ring,bAt!=null&&B?bAt+(wB[1]-wB[0])*60/bpmB:aEnd+4,pad?pad.to+2:0);
+  pad={at:st,to:bAt!=null&&B?bAt+(p.out||0)*240/bpmB:Math.max(st+8,ring,held),key:T.padKey||"",track:p.track||""}}
+ const end=Math.max(ring,bAt!=null&&B?bAt+(wB[1]-wB[0])*60/bpmB:aEnd+4,pad?pad.to+LS_PAD_OUT:0);
  return {A,B,wA,wB,aEnd,bAt,bpmA,bpmB,pad,end,cd}}
 // the countdown's own sound for the opening (Config/Videos files, unwarped; they play on past the zero point under what follows)
 async function lsCountdown(T,report){const o=T.isOp&&T.opn;if(!o||!(o.zero>0)||!(o.files||[]).length)return null;
@@ -2691,6 +2692,19 @@ async function lsCountdown(T,report){const o=T.isOp&&T.opn;if(!o||!(o.zero>0)||!
   out.push(LS.cdBuf[f])}
  const moved=o.files.filter(x=>x.applied).map(x=>x.file);
  return {zero:o.zero,bufs:out,note:moved.length?"The countdown plays in its own key here; the build moves "+moved.join(", ")+" to the song's key.":""}}
+// the recording the template's pad plays, ready to loop: its last seconds blend into what comes just before the loop
+// starts, so a pad longer than the copy goes on without a seam. Null when there's none to play (the synth plays).
+async function lsPadRec(track,report){LS.padRec=LS.padRec||{};if(LS.padRec[track])return LS.padRec[track];
+ report(0.04,"Loading the pad");
+ try{const r=await fetch("/api/service/pad-audio?pad="+encodeURIComponent(track)),root=+r.headers.get("X-Pad-Root");
+  if(!r.ok||!root)return null;
+  const b=await lsCtx().decodeAudioData(await r.arrayBuffer()),sr=b.sampleRate,x=Math.round(4*sr),a=Math.round(16*sr),n=b.length,loop=n>a*2;
+  let sum=0,cnt=0;
+  for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let i=Math.min(4*sr,n>>1);i<Math.min(n,34*sr);i+=7){sum+=d[i]*d[i];cnt++}
+   if(loop)for(let i=0;i<x;i++){const f=i/x*Math.PI/2;d[n-x+i]=d[n-x+i]*Math.cos(f)+d[a-x+i]*Math.sin(f)}}
+  const rms=Math.sqrt(sum/Math.max(1,cnt));if(!(rms>1e-5))return null;
+  return LS.padRec[track]={buf:b,root,gain:Math.min(4,0.13/rms),loop:loop?[a/sr,n/sr]:null}}
+ catch(e){return null}}
 // where a time is in the picture's bars, and back (the picture is in the set's bars)
 // the gap is at the first song's tempo (as in the set), so the next song's tempo takes over where it starts
 const lsBar=(T,L,t)=>L.bAt==null||t<L.bAt?T.a.end+(t-L.aEnd)*L.bpmA/240:T.b.start+(t-L.bAt)*L.bpmB/240-(T.stop?(T.b.start-((T.a.stop||T.a.audio_end||T.a.end)+2)):0);
@@ -2701,8 +2715,9 @@ const lsTime=(T,L,bar)=>{if(L.bAt==null)return L.aEnd+(bar-T.a.end)*240/L.bpmA;
 async function lsPrepT(T,whole,report){const ids=[T.a.kind==="song"?T.ra.id:null,T.b&&T.b.kind==="song"?T.rb.id:null,T.isOp&&T.opn&&T.opn.via?T.opn.first:null].filter(x=>x!=null);
  report(0.02,"Getting ready");const info=await api("/api/service/listen",{st:SV.st,plan:SV.plan,ids});
  const cd=await lsCountdown(T,report);
- const L=lsTimeline(T,info,whole,cd),need=[L.A,L.B].some(s=>s&&(s.steps||Math.abs(s.play_bpm-s.bpm)>0.01));
- const note=[need&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" "),cd&&cd.note].filter(Boolean).join(" ");
+ const L=lsTimeline(T,info,whole,cd);if(L.pad)L.pad.rec=await lsPadRec(L.pad.track,report);
+ const need=[L.A,L.B].some(s=>s&&(s.steps||Math.abs(s.play_bpm-s.bpm)>0.01));
+ const note=[need&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" "),cd&&cd.note,L.pad&&!L.pad.rec?"The pad's recording couldn't be read, so a stand-in plays.":""].filter(Boolean).join(" ");
  const n=(L.A?1:0)+(L.B?1:0),span=0.95/Math.max(1,n);
  const a=L.A?await lsMix(L.A,L.wA,info.pitch,report,0.05,span):null,b=L.B?await lsMix(L.B,L.wB,info.pitch,report,0.05+(L.A?span:0),span):null;
  return {T,L,a,b,note}}
@@ -2727,8 +2742,18 @@ async function lsPlay(T){if(LS.busy)return;lsStop();const job=LS.job=(LS.job||0)
   const from=Math.max(0,Math.min(L.end-1,LS.from&&LS.from.key===T.key?lsTime(T,L,LS.from.bar):Math.max(0,L.aEnd-6)));
   LS.next=null;lsStartT(p,from,false);LS.busy=false;LS.msg="";render();lsTick()}
  catch(e){if(job!==LS.job)return;LS.busy=false;LS.err=LS.cancel?"":e.message;if(LS.bar)LS.bar.stop();render()}}
+// the pad: its recording (which fades itself in) from where it would be by now, let go at the end of the pad
+const LS_PAD_OUT=5;
+function lsPad(ac,dest,p,t0,from){if(!p.rec)return lsPadSynth(ac,dest,p,t0,from);
+ const {buf,root,gain,loop}=p.rec,r=String(p.key).match(/^([A-G][b#]?)/),rate=Math.pow(2,(60+(r?NOTE[r[1]]:0)-root)/12);
+ const late=Math.max(0,from-p.at),at=t0+Math.max(0,p.at-from),to=t0+(p.to-from),s=ac.createBufferSource(),g=ac.createGain();
+ let off=late*rate;if(loop&&off>=loop[1])off=loop[0]+(off-loop[0])%(loop[1]-loop[0]);
+ s.buffer=buf;s.playbackRate.value=rate;if(loop){s.loop=true;s.loopStart=loop[0];s.loopEnd=loop[1]}
+ g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(gain,at+(late?0.3:0.02));g.gain.setValueAtTime(gain,Math.max(at+0.3,to));
+ g.gain.setTargetAtTime(0,Math.max(at+0.3,to),LS_PAD_OUT/5);
+ s.connect(g);g.connect(dest);s.start(at,off);s.stop(Math.max(at+0.3,to)+LS_PAD_OUT+0.5);s.pad=true;return [s]}
 // a soft pad: the root, its fifth and the octave, fading in and out
-function lsPad(ac,dest,p,t0,from){const r=String(p.key).match(/^([A-G][b#]?)/),n=r?NOTE[r[1]]:0,f=110*Math.pow(2,(n-9)/12)*(n>4?1:2);
+function lsPadSynth(ac,dest,p,t0,from){const r=String(p.key).match(/^([A-G][b#]?)/),n=r?NOTE[r[1]]:0,f=110*Math.pow(2,(n-9)/12)*(n>4?1:2);
  const at=t0+Math.max(0,p.at-from),to=t0+(p.to-from),g=ac.createGain(),lp=ac.createBiquadFilter();lp.type="lowpass";lp.frequency.value=900;
  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(0.12,at+Math.min(2,(to-at)/3));g.gain.setValueAtTime(0.12,Math.max(at+0.01,to-2));g.gain.linearRampToValueAtTime(0,to);
  lp.connect(g);g.connect(dest);
@@ -2736,7 +2761,9 @@ function lsPad(ac,dest,p,t0,from){const r=String(p.key).match(/^([A-G][b#]?)/),n
 // while a cue loads (a click on the waveform while it plays), the old run stays drawn, frozen at the new spot
 function lsHeld(){const x=LS.hold;return x&&LS.busy&&x.job===LS.job?x:null}
 function lsShown(){const x=lsHeld();return LS.run||(x&&x.run)}
-function lsStop(){LS.next=null;const r=LS.run;if(r){r.srcs.forEach(s=>{try{s.stop()}catch(e){}});LS.run=null}cancelAnimationFrame(LS.raf)}
+// handing over to the next song, the pad's end rings on under it; any other stop stops everything
+function lsStop(handing){LS.next=null;const r=LS.run,all=[...(LS.tail||[]),...(r?r.srcs:[])],keep=handing?all.filter(s=>s.pad):[];LS.tail=keep;
+ all.forEach(s=>{if(!keep.includes(s))try{s.stop()}catch(e){}});if(r){LS.run=null}cancelAnimationFrame(LS.raf)}
 function lsNow(){const r=LS.run;if(!r){const x=lsHeld();return x?x.t:null}if(r.song)return r.pos;return r.from+(lsCtx().currentTime-r.t0)}
 // a song's place, moved on each frame: wraps inside the loop it's in (the audio loops itself, sample-exact)
 function lsSongAdvance(r){const now=lsCtx().currentTime;if(now<r.t0){r.last=now;return}r.pos+=now-Math.max(r.last,r.t0);r.last=now;
@@ -2777,7 +2804,7 @@ function listenBar(T){const on=!!(LS.run&&LS.run.T&&LS.run.T.key===T.key),busy=L
   chips("What plays",T.isOp&&T.opn&&T.opn.zero>0?lsMute("cd","Countdown"):"",lsMute("song","Songs"),T.pad?lsMute("pad","Pad"):"",lsMute("click","Click"),lsMute("guide","Guide"),lsWords()),
   ...lsAfter("t"+T.key,busy,LS.note||"Click the picture to start from there"),
   on&&LS.run.chain&&LS.next?h("span",{class:"dim",style:"font-size:12px",text:"Playing through: "+(T.rb?T.rb.title:"the next song")+" opens when its count-in ends"}):"",
-  h("div",{class:"note lsdemo",text:"Preview only (these buttons don't change the Live set or what's exported). Demo audio, to hear the timing: a quick mix with a stand-in pad. Ableton plays the real thing, with its own warping and pad sounds."}))}
+  h("div",{class:"note lsdemo",text:"Preview only (these buttons don't change the Live set or what's exported). Demo audio, to hear the timing: a quick mix, with the template's own pads. Ableton plays the real thing, with its own warping, pad levels and fades."}))}
 document.addEventListener("keydown",e=>{if(e.key!==" "||view!=="services"||!SV.P||e.metaKey||e.ctrlKey||e.altKey)return;
  if(e.target&&e.target.closest&&e.target.closest("input,select,textarea,[contenteditable]")||document.querySelector(".scrim,.dialog"))return;
  const sel=String(SV.sel||"");if(/^r\d+$/.test(sel)){const i=+sel.slice(1),r=SV.P.items[i];if(r&&r.song&&r.folder){e.preventDefault();lsSongToggle(r,i)}return}
@@ -2800,7 +2827,7 @@ function lsPrefetchAfter(i){const T=svTransitions(SV.P).find(x=>x.a&&x.a.row===i
   .catch(e=>{if(LS.next===nx){nx.msg="";nx.err=e.message;render()}})}
 // hand over to what comes next once the playhead gets there: the transition panel opens and plays on from the same spot
 function lsHandover(r,t){const nx=LS.next;if(!r.chain||!nx||!nx.prep||nx.at==null||t<nx.at)return false;
- const keep=t;lsStop();LS.next=null;
+ const keep=t;lsStop(true);LS.next=null;
  SV.swap=true;
  if(nx.kind==="t"){SV.sel="t"+nx.T.key;lsStartT(nx.prep,keep,true)}
  else{SV.sel="r"+nx.row;lsStartSong(nx.prep,Math.max(0,keep-r.L.bAt),true)}
