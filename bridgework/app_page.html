@@ -465,8 +465,6 @@ details summary{cursor:pointer}
 .lpk-row{display:flex;flex-direction:column;gap:2px;text-align:left;padding:8px 10px;border-radius:6px;border:1px solid transparent;background:none;color:var(--text);cursor:pointer}
 .lpk-row.on{background:var(--panel2);border-color:var(--n25)}.lpk-m{font-size:12px}
 .addpicks{display:flex;flex-direction:column;gap:8px}.addpick{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:14px 16px;border-radius:10px;border:1px solid var(--n25);background:var(--n14);color:inherit;font:inherit;cursor:pointer}.addpick:hover{border-color:var(--accent);background:var(--n17)}.addpick b{font-size:15px}.addpick span{font-size:13px}
-.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--n19);border:1px solid var(--n25);color:var(--text);padding:10px 16px;border-radius:8px;z-index:60;max-width:80vw;box-shadow:0 10px 30px rgba(0,0,0,.4)}
-.toast.err{background:var(--red-bg);border-color:var(--red-line);color:var(--red-lt)}
 .auxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 12px}.auxcell{display:flex;align-items:center;gap:8px;min-width:0}
 .swatch{width:30px;height:30px;border-radius:6px;border:2px solid transparent;padding:0;cursor:pointer;font-size:11px;font-weight:700;color:#111}
 .swatch.on{border-color:#fff;box-shadow:0 0 0 2px rgb(var(--blue-rgb)/.6)}.swrow{gap:10px;flex-wrap:wrap}.swwrap{display:inline-flex;align-items:center;gap:2px}
@@ -651,8 +649,6 @@ async function api(url,body){const r=await fetch(url,body===undefined?{}:{method
  let j={};try{j=await r.json()}catch(e){}if(!r.ok){const e=new Error(j.error||("HTTP "+r.status));e.data=j;throw e}
  if(body!==undefined)document.querySelectorAll("[data-typed]").forEach(e=>{delete e.dataset.typed});   // saved: the form shows what's saved now
  return j}
-let toastT=null;function toast(msg,err){document.querySelectorAll(".toast").forEach(t=>t.remove());if(!msg)return;const t=h("div",{class:"toast"+(err?" err":""),role:"status",text:msg});document.body.append(t);
- clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),err?7000:3500)}
 // A little sea air for loading and status lines only. The plain words always stay; buttons, labels
 // and instructions are never nautical.
 const VOICE={library:"charting the harbor",plans:"checking the manifest",build:"laying the bridge",
@@ -683,8 +679,11 @@ let SET=null, setTab="library", setMsg="";
 let pollT=null;
 
 // ---- routing ----------------------------------------------------------------------
-function leaveOk(hsh){return !(view==="settings"&&SETDIRTY&&SETDIRTY()&&hsh!==location.hash)||confirm("This page has changes you haven't saved. Leave without saving them?")}
-function go(v,extra){const hsh="#"+v+(extra?"/"+extra:"");if(location.hash!==hsh){if(!leaveOk(hsh))return;SKIPGUARD=true;location.hash=hsh}else route()}
+const unsaved=()=>view==="settings"&&!!SETDIRTY&&SETDIRTY();
+let LEAVING=false;     // asking whether to leave a settings page with changes
+async function leaveFor(hsh){if(LEAVING)return;LEAVING=true;const ok=await ask("Leave without saving?\n\nThis page has changes you haven't saved.","Leave",{danger:true,no:"Stay"});LEAVING=false;
+ if(ok){SKIPGUARD=true;location.hash=hsh}}
+function go(v,extra){const hsh="#"+v+(extra?"/"+extra:"");if(location.hash===hsh)route();else if(unsaved())leaveFor(hsh);else{SKIPGUARD=true;location.hash=hsh}}
 let SKIPGUARD=false;
 function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=parts[0]||"library";
  if(view==="editor"&&v!=="editor")quietEditor();
@@ -698,9 +697,9 @@ function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=p
  render()}
 let LASTHASH=location.hash;
 window.addEventListener("hashchange",()=>{
- if(!SKIPGUARD&&view==="settings"&&SETDIRTY&&SETDIRTY()&&LASTHASH!==location.hash&&!confirm("This page has changes you haven't saved. Leave without saving them?")){history.replaceState(null,"",LASTHASH);return}
+ if(!SKIPGUARD&&LASTHASH!==location.hash&&unsaved()){const to=location.hash;history.replaceState(null,"",LASTHASH);leaveFor(to);return}
  SKIPGUARD=false;foldReset();setMsg="";STM=null;PS=null;RHS=null;RHT=null;SPE=null;SETDIRTY=null;LASTHASH=location.hash;route()});
-window.addEventListener("beforeunload",e=>{if(view==="settings"&&SETDIRTY&&SETDIRTY()){e.preventDefault();e.returnValue=""}});
+window.addEventListener("beforeunload",e=>{if(unsaved()){e.preventDefault();e.returnValue=""}});
 function quietEditor(){try{const w=document.getElementById("ed").contentWindow;w.stop&&w.stop();w.stopSolo&&w.stopSolo();w.ctStop&&w.ctStop(true)}catch(e){}}
 
 // ---- shell ------------------------------------------------------------------------
@@ -804,7 +803,7 @@ async function toolPreview(){toolReset();const a=toolAsk(),n=++TL.seq;TL.sent=a.
  try{const d=await api("/api/tools/lyrics/preview",a.body);if(n!==TL.seq)return;TL.P=d}catch(e){if(n!==TL.seq)return;TL.err=e.message}
  TL.busy="";render()}
 async function toolWrite(){if(!TL.sent||TL.busy)return;
- if(TL.P.exists&&!confirm("A copy with this name is already there. Replace it?\n\n"+TL.P.out))return;
+ if(TL.P.exists&&!(await ask("Replace the copy that's already there?\n\n"+TL.P.out,"Replace",{danger:true})))return;
  const n=++TL.seq;TL.busy="Writing the new copy…";TL.err="";render();
  try{const d=await api("/api/tools/lyrics/write",TL.sent);if(n!==TL.seq)return;TL.P=d;TL.P.exists=true;TL.wrote=d.wrote}catch(e){if(n!==TL.seq)return;TL.err=e.message}
  TL.busy="";render()}
@@ -828,7 +827,7 @@ async function proLoad(path,keep){const n=++PF.seq;if(!keep)Object.assign(PF,{tr
   PF.P=d;PF.path=d.path;PF.track=d.track}catch(e){if(n!==PF.seq)return;PF.err=e.message;PF.P=null}
  PF.busy="";if(toolsHere())render()}
 async function proWrite(){const P=PF.P;if(!P||PF.busy)return;
- if(P.exists.length&&!confirm("Already there. Replace?\n\n"+P.exists.join("\n")))return;
+ if(P.exists.length&&!(await ask("Replace what's already there?\n\n"+P.exists.join("\n"),"Replace",{danger:true})))return;
  const n=++PF.seq;PF.busy="Writing…";PF.err="";render();
  try{const d=await api("/api/tools/pro/write",{path:PF.path,track:PF.track,one_song:PF.one,names:PF.names});if(n!==PF.seq)return;
   PF.P=d;PF.wrote=d.wrote}catch(e){if(n!==PF.seq)return;PF.err=e.message}
@@ -876,7 +875,7 @@ async function spPoll(){const job=SP.job;if(!job)return;let d;
  if(d.running)setTimeout(spPoll,1000);else{SP.job=null;SP.err=d.error||"";await spSave()}
  if(toolsHere()&&TL.at==="spanish"&&!(document.activeElement&&document.activeElement.classList.contains("tes")))render()}
 async function spAct(what){const D=SP.D;if(!D||SP.busy)return;
- if(what==="write"&&D.exists&&!confirm("A copy with this name is already there. Replace it?\n\n"+D.out))return;
+ if(what==="write"&&D.exists&&!(await ask("Replace the copy that's already there?\n\n"+D.out,"Replace",{danger:true})))return;
  SP.busy=what==="write"?"Writing the Español track…":"Writing the table…";SP.err="";render();
  try{const r=await api("/api/tools/spanish/"+what,spBody());SP.dirty=false;SP.wrote=r.wrote;
   if(what==="write"){D.exists=true;SP.note="Wrote "+r.wrote+" ("+r.clips+" Español clips"+(r.missing?"; "+r.missing+" regions have no Español and stay English":"")+")"}
@@ -885,7 +884,7 @@ async function spAct(what){const D=SP.D;if(!D||SP.busy)return;
 async function spImport(){const load=async table=>{try{const r=await api("/api/tools/spanish/import",{table});let n=0;
    SP.D.lines.forEach(l=>{const es=r.spanish[l.en];if(es&&es!==l.es){l.es=es;l.state="checked";n++}});if(n){SP.dirty=true;await spSave()}
    SP.note=n+" line"+(n===1?"":"s")+" updated from the table";render()}catch(e){toast(e.message,true)}};
- try{const d=await api("/api/tools/pick",{kind:"table"});if(d.path)load(d.path);else if(d.unsupported){const p=prompt("Path of the checked .csv");if(p)load(p)}}catch(e){toast(e.message,true)}}
+ try{const d=await api("/api/tools/pick",{kind:"table"});if(d.path)load(d.path);else if(d.unsupported){const p=await askText("Path of the checked .csv","",{yes:"Open"});if(p)load(p)}}catch(e){toast(e.message,true)}}
 function spCounts(){const L=SP.D.lines,has=L.filter(l=>l.es),c=has.filter(l=>l.state==="checked").length;
  return L.length+" lines · "+c+" checked · "+(has.length-c)+" to check · "+(L.length-has.length)+" missing"}
 function spRow(l,i){const state=h("button",{class:"btn small"}),show=()=>{const ok=l.state==="checked";
@@ -1150,8 +1149,8 @@ function pcoFolderDialog(anchor){const close=()=>w.close();let P=null,q="";const
    svg(ICON.folder,15),h("span",{class:"pcfname",title:f.path,text:q?f.path:f.name}),
    f.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();fold=f.library;store("tb.app.fold",fold);render()}},"In Library"):
     (()=>{const ts=folderTypes(P,f.id);return h("button",{class:"btn small",title:"Add everything in this folder: "+(ts.map(t=>t.name).join(", ")||"no service types yet"),
-     onclick:()=>{if(confirm("Add the whole “"+f.name+"” folder?\n\nIts Library folder takes in every service type inside it, now and any added later"+(ts.length?":\n"+ts.map(t=>"• "+t.name).join("\n"):".")+
-      "\n\nTo add just one, press Cancel, open the folder with ▸ and press Add service type on that one."))add(f)}},"Add whole folder"+(ts.length?" ("+nTypes(ts.length)+")":""))})())];
+     onclick:async()=>{if((await ask("Add the whole “"+f.name+"” folder?\n\nIts Library folder takes in every service type inside it, now and any added later"+(ts.length?":\n"+ts.map(t=>"• "+t.name).join("\n"):".")+
+      "\n\nTo add just one, press Cancel, open the folder with ▸ and press Add service type on that one.","Add whole folder")))add(f)}},"Add whole folder"+(ts.length?" ("+nTypes(ts.length)+")":""))})())];
   if(open&&!q){kids.forEach(c=>r.push(...row(c,depth+1)));
    types.forEach(t=>r.push(typeRow(t,depth+1)))}
   return r}
@@ -1182,7 +1181,7 @@ function linkLine(f){if(!PCF||PCF.busy)return h("span",{class:"dim",style:"font-
  const fo=(PCF.list||[]).find(x=>String(x.id)===f.pco),ts=folderTypes(PCF,f.pco);
  return h("span",{class:"optrow",style:"gap:8px;font-size:12px"},h("span",{class:"amber",title:ts.map(t=>t.name).join(", "),text:"Whole Planning Center folder: "+(fo?fo.path:f.pco)+" · "+nTypes(ts.length)}),
   ts.length?h("select",{class:"in","aria-label":"Change what "+f.name+" is linked to",style:"width:auto;font-size:12px",onchange:async e=>{const t=ts.find(x=>x.id===e.target.value);if(!t)return;
-    if(!confirm("Link “"+f.name+"” to the "+t.name+" service type only?\n\nThe other service types in "+(fo?fo.name:"that folder")+" stop belonging to it. Its songs and settings stay.")){e.target.value="";return}
+    if(!(await ask("Link “"+f.name+"” to the "+t.name+" service type only?\n\nThe other service types in "+(fo?fo.name:"that folder")+" stop belonging to it. Its songs and settings stay.","Link"))){e.target.value="";return}
     try{await api("/api/library/relink",{path:f.path,pco:"st:"+t.id});toast("“"+f.name+"” is linked to "+t.name+" only.");PCF=null;libSig="";await loadLibrary(true);loadPcf().then(()=>render());render()}catch(x){toast(x.message,true);render()}}},
    h("option",{value:"",text:"Change to one service type…"}),...ts.map(t=>h("option",{value:t.id,text:t.name}))):"")}
 function foldersPanel(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(view==="settings")render()}),0);return h("div",{class:"dim",text:"Reading the Library…"})}
@@ -1732,13 +1731,14 @@ async function abletonDialog(done){let r;
   msg,h("div",{class:"dlgbtns"},h("button",{class:"btn",onclick:close},"Cancel"),go)],{focus:naming?t:go,locked:()=>busy});if(naming)t.select()}
 
 // ---- song editor tab --------------------------------------------------------------
-function openEditor(folder,tab,arr){if(!loadEditor(folder,tab,arr,true)){pickOpen=false;renderEdbar();return}sel=folder;store("tb.app.sel",folder);go("editor",enc(folder))}
+function openEditor(folder,tab,arr,sure){if(!loadEditor(folder,tab,arr,true,sure)){pickOpen=false;renderEdbar();return}sel=folder;store("tb.app.sel",folder);go("editor",enc(folder))}
 // Switching songs keeps the tab that's open. Unsaved changes are asked about here, not by the
 // browser's own leave prompt: "Stay on page" there kept the old song while the picker showed the new one.
-function loadEditor(folder,tab,arr,force){if(folder===ed.folder&&!tab&&!force)return true;
+// false: it's asking, and opens the song itself if the answer is yes
+function loadEditor(folder,tab,arr,force,sure){if(folder===ed.folder&&!tab&&!force)return true;
  const fr=document.getElementById("ed");let w=null;try{w=ed.folder&&fr.contentWindow&&fr.contentWindow.bwTab?fr.contentWindow:null}catch(e){}
- if(w){try{if(w.bwDirty()){const s=song(ed.folder);
-   if(!confirm((s?s.title:"This song")+" has unsaved changes. Leave without saving?"))return false}
+ if(w){try{if(!sure&&w.bwDirty()){const s=song(ed.folder);
+   ask("Leave without saving?\n\n"+(s?s.title:"This song")+" has unsaved changes.","Leave",{danger:true,no:"Stay"}).then(ok=>{if(ok)openEditor(folder,tab,arr,true)});return false}
    if(!tab)tab=w.bwTab();w.onbeforeunload=null}catch(e){}}
  ed.incomplete=false;
  const p=new URLSearchParams({embed:"1"});if(tab==="espanol"){tab="lyrics";p.set("es","1")}if(tab)p.set("tab",tab);if(arr)p.set("arr",arr);
@@ -1995,10 +1995,10 @@ function renderSwitcher(){const old=document.getElementById("swpop");if(old)old.
     more?h("div",{class:"svpop right",style:"width:300px"},
      h("button",{class:"popitem",onclick:()=>{SW.more=null;render();reveal({service:x.folder})}},h("strong",{text:"Show in Finder"}),h("span",{class:"dim",text:"The service's folder: the Live set, playlist and edits"})),
      h("button",{class:"popitem",title:"Drop every edit (gaps, pads, keys, arrangements, production choices) and go back to what Planning Center says. The earlier edits are kept in History.",
-      onclick:async()=>{SW.more=null;render();if(!confirm("Reset “"+x.dates+"” to its defaults?\n\nEvery edit you made (arrangements, keys, gaps, pads, stops, countdown and video choices) is dropped and the service goes back to Planning Center's plan. The edits are kept in this service's History folder."))return;
+      onclick:async()=>{SW.more=null;render();if(!(await ask("Reset “"+x.dates+"” to its defaults?\n\nEvery edit you made (arrangements, keys, gaps, pads, stops, countdown and video choices) is dropped and the service goes back to Planning Center's plan. The edits are kept in this service's History folder.","Reset",{danger:true})))return;
        try{await api("/api/service/reset",{folder:x.folder});toast("Reset “"+x.dates+"” to its defaults.");await loadSaved();if(x.plan_id===SV.plan)loadPlan();render()}catch(e){toast(e.message,true)}}},h("strong",{text:"Reset to defaults…"}),h("span",{class:"dim",text:"Drop every edit; the old ones stay in History"})),
      h("button",{class:"popitem danger",title:"Moves the service folder to Services/_Deleted; nothing is erased.",
-      onclick:async()=>{SW.more=null;render();if(!confirm("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more."))return;
+      onclick:async()=>{SW.more=null;render();if(!(await ask("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more.","Delete",{danger:true})))return;
        try{await api("/api/service/delete",{folder:x.folder});toast("Deleted “"+x.dates+"”. Its folder is in Services/_Deleted.");if(x.plan_id===SV.plan){SV.plan="";SV.P=null;store("tb.app.plan","")}await loadSaved();render()}catch(e){toast(e.message,true)}}},
       h("strong",{text:"Delete service…"}),h("span",{class:"dim",text:"Moves its folder to Services/_Deleted"}))):""))};
  const search=h("input",{class:"search",id:"swq",placeholder:"Find a service…","aria-label":"Find a service",value:SW.q,
@@ -3152,7 +3152,7 @@ let SX=null;
 async function spSheet(){svClose();render();try{const r=await api("/api/service/spanish/sheet",{st:SV.st,plan:SV.plan});
  toast("Wrote “"+r.name+"” ("+r.songs+(r.songs===1?" song":" songs")+") in the service's folder. Send it to someone who speaks Español: they fix the Español column and put an x under OK for each line that's right."+(r.notes.length?" "+r.notes.join(" "):""))}catch(e){toast(e.message,true)}}
 function spChecked(){svClose();render();const f=h("input",{type:"file",accept:".csv,text/csv",style:"display:none",onchange:async ev=>{const file=ev.target.files[0];if(!file)return;
-  let by="";try{by=localStorage.getItem("esCheckedBy")||""}catch(e){}by=(prompt("Who checked it?",by)||"").trim();try{if(by)localStorage.setItem("esCheckedBy",by)}catch(e){}
+  let by="";try{by=localStorage.getItem("esCheckedBy")||""}catch(e){}by=await askText("Who checked it?",by,{blank:true});if(by==null)return;try{if(by)localStorage.setItem("esCheckedBy",by)}catch(e){}
   try{const r=await api("/api/service/spanish/checked",{st:SV.st,plan:SV.plan,csv:await file.text(),by});
    toast((r.songs.length?r.checked+" slides marked checked"+(r.changed?", "+r.changed+" changed":"")+" in "+r.songs.join(", ")+".":"Nothing changed.")+(r.notes.length?" "+r.notes.join(" "):""),!!r.notes.length&&!r.songs.length)}catch(e){toast(e.message,true)}}});
  document.body.append(f);f.click();setTimeout(()=>f.remove(),60000)}
@@ -3168,7 +3168,9 @@ async function setExportLoad(){const my=SX;
   if(!d.formats[my.format])my.format=d.formats.mp3?"mp3":"m4a"}
  catch(e){if(SX!==my)return;my.err=e.message}
  setExportDraw()}
-function setExportClose(){if(SX&&SX.busy){if(!confirm("Stop exporting?"))return;SX.stop=true}SX=null;setExportDraw()}
+async function setExportClose(){const my=SX;
+ if(my&&my.busy){if(!(await ask("Stop exporting?","Stop exporting",{danger:true,no:"Keep going"}))||SX!==my||!my.busy)return;my.stop=true}      // (finished meanwhile: it stays, to show what was saved)
+ SX=null;setExportDraw()}
 // the songs to export; one whose neighbour was turned off no longer runs on from it
 const setSongs=()=>((SX.D&&SX.D.songs)||[]).map((s,i)=>({...s,i,follow:i&&!SX.songOff[i-1]?s.follow:null})).filter(s=>!SX.songOff[s.i]);
 const setParts=()=>((SX.D&&SX.D.parts)||[]).filter(p=>!SX.partOff[p]);
@@ -3265,7 +3267,7 @@ function updateCard(){const ch=UPD.changes||[],many=ch.length>1;
   ch.length?h("div",{},...ch.map(c=>h("div",{style:"margin-bottom:6px"},many?h("div",{class:"mono",style:"font-size:12px",text:c.version}):"",
      h("ul",{style:"margin:2px 0 0 18px;padding:0"},...(c.items.length?c.items:["Small fixes and improvements."]).map(t=>h("li",{text:t})))))):h("div",{style:"margin-bottom:6px",text:"Small fixes and improvements."}),
   UPD.packaged?h("div",{class:"optrow",style:"margin-top:12px"},h("button",{class:"btn primary",onclick:startUpdate},"Update to "+UPD.latest)):"")}
-async function quitApp(){if(!confirm("Quit Bridgework? It keeps running in the background until you do."))return;
+async function quitApp(){if(!(await ask("Quit Bridgework? It keeps running in the background until you do.","Quit")))return;
  try{await api("/api/app/quit",{})}catch(e){}document.body.textContent="Bridgework has quit. You can close this tab."}
 function aboutSection(sec,m,which){
  if(!UPD){loadUpdate();return [sec(which==="about"?"abt-h":"upd-h",which==="about"?"About":"Updates","",h("p",{class:"empty",text:sea("Checking for updates…","update")}))]}
@@ -3359,9 +3361,9 @@ function stemsSettings(sec,save,m){
    h("span",{class:"dim",style:"width:20px;text-align:right;flex:none",text:String(i+1)}),
    h("input",{class:"in",id:"aux"+i,value:a.name,"aria-label":"Aux Return "+(i+1)+" name",title:a.was&&a.was!==a.name?"was "+a.was:null,maxlength:40,style:"min-width:0;flex:1",
     oninput:e=>{const v=e.target.value;STM.rules.forEach(r=>{if(r.aux===a.name)r.aux=v});a.name=v},onchange:()=>render()}),
-   h("button",{class:"btn small","aria-label":"Remove "+(a.name||"Aux Return"),title:"Remove",onclick:()=>{
+   h("button",{class:"btn small","aria-label":"Remove "+(a.name||"Aux Return"),title:"Remove",onclick:async()=>{
      const n=STM.rules.filter(r=>r.aux===a.name&&a.name).length;
-     if(n&&!confirm(n+" stem rule"+(n===1?"":"s")+" send stems to "+a.name+". They'll become Not routed. Remove it?"))return;
+     if(n&&!(await ask("Remove "+a.name+"?\n\n"+n+" stem rule"+(n===1?" sends":"s send")+" stems to it. They'll become Not routed.","Remove",{danger:true})))return;
      STM.rules.forEach(r=>{if(r.aux===a.name)r.aux=""});STM.auxes.splice(i,1);render()}},"✕")));
  const auxGrid=h("div",{class:"auxgrid"},...auxRows);
  const opts=r=>[h("option",{value:"",selected:!r.aux,text:"Not routed"}),...names().map(n=>h("option",{value:n,selected:n===r.aux,text:n}))];
@@ -3388,7 +3390,7 @@ function stemsSettings(sec,save,m){
   sec("rule-h","Stem rules","First match wins · stems with no aux stay in the set but aren't routed",h("div",{},
    h("div",{class:"tablewrap"},h("table",{},h("thead",{},h("tr",{},...["","Stem name matches","Goes to","",""].map(t=>h("th",{text:t})))),h("tbody",{},...rows))),
    h("div",{class:"optrow",style:"margin-top:8px"},h("button",{class:"btn",onclick:()=>{STM.rules.push({pattern:"",aux:"",check:false});render()}},"Add rule"),
-    h("button",{class:"btn",onclick:()=>{if(confirm("Put back the rules and Aux Returns Bridgework came with?")){save({auxes:SET.auxes_default.map(n=>({name:n,was:null})),rules:SET.rules_default,reset:true});STM=null}}},"Reset to built-in")),
+    h("button",{class:"btn",onclick:async()=>{if((await ask("Put back the rules and Aux Returns Bridgework came with?","Put back"))){save({auxes:SET.auxes_default.map(n=>({name:n,was:null})),rules:SET.rules_default,reset:true});STM=null}}},"Reset to built-in")),
    h("div",{class:"optrow",style:"margin-top:12px"},h("label",{for:"rtest",class:"dim"},"Try a stem name"),test,h("span",{role:"status",class:hit>=0?"green":"dim",text:found})),
    h("p",{class:"ro-note",style:"margin:12px 0 0",text:"Each rule is a pattern matched anywhere in the stem's name, ignoring capitals: separate words with |, and \\b means the start of a word (so \\bag\\b doesn't match “bag”). A stem's aux can also be changed per song in the Song editor (Stems & routing)."})))]}
 let RHT=null,rhtTimer=null;    // which rehearsal tools are on this Mac, and an install under way
@@ -3459,7 +3461,7 @@ function rehearsalSettings(sec,save,m){
  return [toolsCard(sec),sec("rhp-h","Rehearsal parts","Who gets a rehearsal track, and which track names tag themselves for each",h("div",{},
   h("div",{class:"tablewrap"},h("table",{},h("thead",{},h("tr",{},...["Part","Tag tracks named with","But not with","Changes key",""].map(t=>h("th",{text:t})))),h("tbody",{},...rows))),
   h("div",{class:"optrow",style:"margin-top:8px"},h("button",{class:"btn",onclick:()=>{P.push({name:"",words:"",skip:"",transpose:true});render();const x=document.getElementById("rhname"+(P.length-1));if(x)x.focus()}},"Add part"),
-   h("button",{class:"btn",onclick:async()=>{if(!confirm("Put back the parts Bridgework came with?"))return;await save({rehearsal_reset:true},"Saved the built-in parts.");RHS=null;render()}},"Reset to built-in")),
+   h("button",{class:"btn",onclick:async()=>{if(!(await ask("Put back the parts Bridgework came with?","Put back")))return;await save({rehearsal_reset:true},"Saved the built-in parts.");RHS=null;render()}},"Reset to built-in")),
   h("p",{class:"ro-note",style:"margin:12px 0 0",text:"Separate words with commas. A word matches whole words in a track's name, ignoring capitals (eg matches “EG 2”); =lead matches only a track named just that. The longest match wins. Renaming a part sets aside the tags picked by hand for it. Any track's part can be changed in the Song editor."}),
   h("div",{class:"form",style:"margin-top:14px"},h("label",{for:"rhkeep",class:"dim"},"Never change key"),
    h("div",{},h("input",{class:"in wide",id:"rhkeep",value:RHS.keep,spellcheck:"false",oninput:e=>{RHS.keep=e.target.value}}),
@@ -3586,7 +3588,7 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
  const save=async(body,msg)=>{try{SET=await api("/api/app/settings",body);setMsg=msg||"Saved.";if(body.root){L=null;ed.folder=null;loadLibrary(true)}}catch(e){setMsg=e.message}render()};
  if(setTab==="profile"){const who=h("input",{class:"in",id:"person",value:SET.person||"",placeholder:SET.user}),P=SET.pc;
   const pcRow=P.signed_in?h("div",{class:"optrow"},h("span",{class:"green",text:"● "+P.name+(P.org?" · "+P.org:"")}),
-     h("button",{class:"btn small",onclick:async()=>{if(!confirm("Sign out of Planning Center on this Mac?"))return;try{SET=await api("/api/pc/logout",{});SV.types=null;setMsg="Signed out."}catch(e){setMsg=e.message}render()}},"Sign out"))
+     h("button",{class:"btn small",onclick:async()=>{if(!(await ask("Sign out of Planning Center on this Mac?","Sign out")))return;try{SET=await api("/api/pc/logout",{});SV.types=null;setMsg="Signed out."}catch(e){setMsg=e.message}render()}},"Sign out"))
    :h("div",{class:"optrow"},h("span",{class:"amber",text:"○ Not signed in"}),
      h("button",{class:"btn primary",onclick:()=>{location.href="/pco/login"}},"Sign in with Planning Center"));
   settingsBar(m,{dirty:()=>who.value!==(SET.person||""),save:()=>save({person:who.value}),undo:()=>render()});

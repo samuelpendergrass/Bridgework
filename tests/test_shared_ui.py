@@ -13,7 +13,7 @@ PAGES = {"app": app.PAGE_FILE.read_text(encoding="utf-8"), "editor": editor.PAGE
 
 
 def run(js: str):
-    out = subprocess.run(["node", "-e", UI + js], capture_output=True, text=True, timeout=60)
+    out = subprocess.run(["node", "-e", "var window={addEventListener(){}};" + UI + js], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
     return json.loads(out.stdout)
 
@@ -30,3 +30,9 @@ def test_the_pages_have_no_time_or_progress_bar_of_their_own():
     for name, page in PAGES.items():
         assert not re.search(r"Math\.floor\(\w+/60\)\s*\+\s*\":\"", page), f"{name}: use clock() from ui.js"
         assert "progfill" not in page and "<progress" not in page and 'h("progress"' not in page, f"{name}: use progBar()"
+
+
+def test_the_pages_ask_and_tell_with_the_shared_windows():
+    for name, page in PAGES.items():
+        assert not re.search(r"(?<![\w.])(alert|confirm|prompt)\(", page), f"{name}: use toast, tell, ask or askText from ui.js"
+        assert 'class:"scrim' not in page and 'class:"dialog"' not in page, f"{name}: open windows with popup() from ui.js"

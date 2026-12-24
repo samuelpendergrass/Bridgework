@@ -65,15 +65,30 @@ window.addEventListener("keydown",ev=>{const p=POPS[POPS.length-1];if(!p||ev.isC
   if(!inside||!f.length||document.activeElement===end||document.activeElement===p.box&&ev.shiftKey){ev.preventDefault();(f[ev.shiftKey?f.length-1:0]||p.box).focus()}}
  else if(!inside&&!ev.metaKey&&!ev.ctrlKey)ev.preventDefault();
  if(!inside)ev.stopImmediatePropagation()},true);
+// a question with two answers, true for `yes` (the button's word: say what it does, "Delete"). What follows the question
+// mark, or a blank line, goes under it. Options: danger (it takes something away), no (the other button's word)
+function ask(question,yes,o={}){return new Promise(done=>{let out=false;const m=question.match(/^([\s\S]*?\?)(?=\s|$)([\s\S]*)$/)||[0,question,""],more=m[2].trim();
+ const go=mk("button","btn "+(o.danger?"danger":"primary"),yes||"OK"),no=mk("button","btn",o.no||"Cancel"),btns=mk("div","dlgbtns");btns.append(no,go);
+ const w=popup(m[1].trim(),[more?mk("div","dlgtext",more):"",btns],{width:460,focus:go,closed:()=>done(out)});go.onclick=()=>{out=true;w.close()};no.onclick=()=>w.close()})}
+// something to read before going on
+function tell(title,text){const go=mk("button","btn primary","OK"),btns=mk("div","dlgbtns");btns.append(go);
+ const w=popup(title,[mk("div","dlgtext",text),btns],{width:460,focus:go});go.onclick=()=>w.close()}
+// a word at the bottom of the page that goes by itself (or at a click): what was done, or with `err` what went wrong.
+// toast("") takes it away
+let toastT=null;
+function toast(msg,err){document.querySelectorAll(".toast").forEach(x=>x.remove());clearTimeout(toastT);if(!msg)return;
+ const x=mk("div","toast"+(err?" err":""),msg);x.setAttribute("role",err?"alert":"status");x.onclick=()=>x.remove();document.body.append(x);
+ toastT=setTimeout(()=>x.remove(),Math.max(err?7000:3500,String(msg).length*70))}
+
 // asks for a line of text, `value` to start with, and gives what was typed, or null if it was left. Options: yes (the
-// button's word), note (words over the field), anchor, blank (nothing typed is an answer too), and go(text), which runs
+// button's word), max (letters), note (words over the field), anchor, blank (nothing typed is an answer too), and go(text), which runs
 // before the window closes: if it throws, the window says why and stays open
 function askText(title,value,o={}){return new Promise(done=>{let out=null;
  const inp=mk("input","dlgin"),err=mk("div","errbox"),yes=mk("button","btn primary",o.yes||"OK"),no=mk("button","btn","Cancel"),btns=mk("div","dlgbtns");
  const able=()=>{yes.disabled=!o.blank&&!inp.value.trim()};
  const send=async()=>{if(yes.disabled)return;const v=inp.value.trim();yes.disabled=true;err.hidden=true;
   try{if(o.go)await o.go(v);out=v;w.close()}catch(x){err.textContent=x.message;err.hidden=false;able()}};
- inp.value=value||"";inp.setAttribute("aria-label",title);inp.oninput=able;inp.onkeydown=ev=>{if(ev.key==="Enter"&&!ev.isComposing){ev.preventDefault();send()}};err.hidden=true;err.setAttribute("role","alert");
+ inp.value=value||"";if(o.max)inp.maxLength=o.max;inp.setAttribute("aria-label",title);inp.oninput=able;inp.onkeydown=ev=>{if(ev.key==="Enter"&&!ev.isComposing){ev.preventDefault();send()}};err.hidden=true;err.setAttribute("role","alert");
  yes.onclick=send;no.onclick=()=>w.close();btns.append(no,yes);able();
  const w=popup(title,[o.note?mk("div","dlgsub",o.note):"",inp,err,btns],{width:o.anchor?340:460,anchor:o.anchor,focus:inp,closed:()=>done(out)});inp.select()})}
 // beside the control that asked for it (the sidebar "+" buttons), instead of the middle of the page
