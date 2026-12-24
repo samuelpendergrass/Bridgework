@@ -301,6 +301,27 @@ def test_a_key_change_pad_moves_the_next_song(monkeypatch):
     assert [s.start for s in _lay(monkeypatch, items, long_).songs] == [0, 44]
 
 
+def test_songs_in_the_same_key_have_a_default_gap_of_their_own(monkeypatch, tmp_path):
+    from bridgework import app, service
+    P = service.PlanItem
+    plan = prod.Plan(Path("."), Path("."), {}, opening=dict(prod.OPENING_DEFAULT))
+    starts = lambda b, a="C", **kw: [s.start for s in _lay(monkeypatch, [P("song", "A", key=a, id="a"), P("song", "B", id="b", **b)],
+                                                           plan, same_key_gap=0, **kw).songs]
+    assert starts({"key": "C"}) == [0, 32]                          # on A's Ending downbeat
+    assert starts({"key": ""}) == [0, 32]                           # no key in the service: the song's own (C)
+    assert starts({"key": "D"}) == [0, 36]                          # another key: the usual bar
+    assert starts({"key": "C", "gap_before": 1.0}) == [0, 36]       # set by hand: it stands
+    assert starts({"key": "C", "stop_before": True}) == [0, 44]     # a pause is as it was
+    # Settings: no wait until it's set, unless songs already overlap by default
+    cfg = {}
+    monkeypatch.setattr(app, "shared_setting", lambda root, k, d: cfg.get(k, d))
+    assert app.same_key_gap(tmp_path) == 0
+    cfg["gap"] = -1.0
+    assert app.same_key_gap(tmp_path) == -1
+    cfg["same_key_gap"] = 1.0
+    assert app.same_key_gap(tmp_path) == 1
+
+
 def test_the_built_key_change_pad_comes_in_after_the_ending_downbeat_and_before_the_count_in(monkeypatch):
     from bridgework import service
     P = service.PlanItem

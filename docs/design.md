@@ -213,7 +213,7 @@ Details:
   referenced relative to the set. Template and Samples live in `Tracks/Config/`
   (`bridgework migrate-layout` or Settings moves an older folder there).
 - **Flow** – songs with no Planning Center header between them roll straight
-  through (1-bar gap). A header between songs, or a non-song item, ends the run
+  through (1-bar gap; none between songs in the same key). A header between songs, or a non-song item, ends the run
   with a STOP. Each non-song item gets a `[nosong]` locator, 4 bars and a STOP.
 - **Warping** – Complex Pro for all audio.
 - **Tempo** – automation per song; BPM editable per service (warn over ±8%).
