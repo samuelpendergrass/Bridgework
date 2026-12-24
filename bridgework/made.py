@@ -238,6 +238,16 @@ def click_on(sec: dict) -> bool:
     return bool(sec.get("click", click_by_default(sec.get("name"))))
 
 
+def click_chosen(song, beat: float) -> bool:
+    """Whether the section starting at this beat of a song without tracks had its click switched on by hand where
+    it's off by default (an Ending)."""
+    spec = load(song.folder) if is_made(song.folder) else None
+    if spec is None:
+        return False
+    secs = song.sections[1 if spec["count_in"] else 0:]
+    return any(x.get("click") is True and abs(s.time - beat) < 1e-6 for x, s in zip(spec["sections"], secs))
+
+
 def section_quarters(spec: dict, sec: dict) -> float:
     """How long a section is in quarter notes: its bars, the last one `beats` long when that's set."""
     num, q = spec["numerator"], 4 / spec.get("denominator", 4)

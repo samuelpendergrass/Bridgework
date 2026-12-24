@@ -785,12 +785,38 @@ def stem_regions(name: str, placements: List[Placement], bar: float) -> List[Pla
     return prefaded(audio_regions(placements))
 
 
-def regions_for(stem: Stem, placements: List[Placement], bar: float) -> List[Placement]:
-    """A stem's clips: as a set cut them (a set arrangement), else from the arrangement's placements."""
+def is_ending(name: str) -> bool:
+    """A section that marks where a song ends: Ending or End (any number, e.g. "Ending 2").
+    Not Outro: an Outro is played through, so the song ends after it."""
+    return re.match(r"(ending|end)\b", re.sub(r"[^a-z0-9]+", " ", (name or "").lower()).strip()) is not None
+
+
+def click_end(song: Song, placements: List[Placement]) -> float:
+    """Where the click stops (a download's own Click can count on through the ring-out): the downbeat of the End
+    the song finishes on (the first, when it finishes on several), or the end of its last section. An End whose
+    click was switched on by hand keeps it."""
+    from . import made
+    k = len(placements)
+    while k and is_ending(placements[k - 1].name) and not made.click_chosen(song, placements[k - 1].src_start):
+        k -= 1
+    if k < len(placements):
+        return placements[k].dst_start
+    return placements[-1].dst_end if placements else 0.0
+
+
+def regions_for(stem: Stem, placements: List[Placement], song: Song) -> List[Placement]:
+    """A stem's clips: as a set cut them (a set arrangement), else from the arrangement's placements, the Click's
+    only up to click_end."""
     if stem.clips is not None:
         return [Placement(r.name, r.src_start, r.src_end, r.dst_start, fade=r.fade, fade_in=r.fade_in,
                           pitch=r.pitch, warp=r.warp, src_stem=r.src_stem) for r in stem.clips]
-    return stem_regions(stem.name, placements, bar)
+    regions = stem_regions(stem.name, placements, song.numerator)
+    if re.search(r"click", stem.name, re.I) and not re.search(r"guide", stem.name, re.I):
+        end = click_end(song, placements)
+        regions = [r for r in regions if r.dst_start < end - 1e-6]
+        for r in regions:
+            r.src_end -= max(0.0, r.dst_end - end)
+    return regions
 
 
 def lyric_section(p: Placement, starts: Dict[float, int]) -> Optional[int]:
@@ -1361,7 +1387,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         body = set_color(body, track_color(colors or COLORS_DEFAULT, stem, gcol))
         clips = []
         is_guide = re.search(r"guide", stem.name, re.I) is not None
-        for r in regions_for(stem, placements, song.numerator):
+        for r in regions_for(stem, placements, song):
             clips.append(_audio_clip(stem, song, clip_id, r))
             clip_id += 1
         body = _insert_arranger_clips(body, "\n".join(clips))
@@ -1399,7 +1425,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         body = _set_sends(body, None)
         body = set_color(body, (colors or COLORS_DEFAULT).get("reference", COLORS_DEFAULT["reference"]))
         clips = []
-        for r in regions_for(rs, placements, song.numerator):
+        for r in regions_for(rs, placements, song):
             clips.append(_audio_clip(rs, song, clip_id, r))
             clip_id += 1
         parts.append(set_mixer(clips_like_track(_insert_arranger_clips(body, "\n".join(clips))), on=False))

@@ -107,7 +107,7 @@ def test_a_set_arrangement_plays_its_own_clips(tmp_path):
     assert {r.pitch for r in bass.clips} == {-4}
     assert next(s for s in ss.stems if s.name == "Perc").on is False
     # a clip written for the build: its own warp markers and transposition, on top of the service's
-    c = si._audio_clip(bass, ss, 1, si.regions_for(bass, pl, 4)[1], transpose=3)
+    c = si._audio_clip(bass, ss, 1, si.regions_for(bass, pl, ss)[1], transpose=3)
     assert '<PitchCoarse Value="-1" />' in c and 'BeatTime="-300"' in c
     assert setaudio.song_for(song, ["Intro", "V1"]) is song          # other arrangements: the song as it is
 
