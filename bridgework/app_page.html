@@ -111,6 +111,8 @@ tr.warnrow{background:var(--attn-bg0)}
 .empty{color:var(--dim);padding:40px 8px;text-align:center}
 
 /* cards */
+.sidecard{flex:none}.sidecard .cardhead{gap:8px;padding:11px 12px}.sidecard h3{font-size:14px}.sidecard .cardhead>span{font-size:12px;min-width:0}.sidecard .foldhead{gap:8px}
+.sidecard .cardbody{display:flex;flex-direction:column;gap:8px;padding:12px;font-size:13px}
 .box{padding:12px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);display:flex;flex-direction:column;gap:6px;font-size:13px}
 .warnbox{display:flex;flex-direction:column;gap:8px}
 
@@ -1618,6 +1620,9 @@ function multiAside(){const ids=[...picked],ss=ids.map(song).filter(Boolean),a=h
  if(online.length)a.append(h("button",{class:"btn warn",title:KEEPTIP,onclick:()=>keepLocal(online.map(x=>x.folder))},"Keep "+online.length+" on this Mac"));
  a.append(h("button",{class:"btn",style:"margin-top:auto",onclick:()=>{picked.clear();render()}},"Clear selection"));
  return a}
+// one panel beside the Library's list. o is foldable's, and head: what its title bar has after the title
+const sidePanel=(title,o,...body)=>foldable(h("section",{class:"card sidecard","aria-label":title},
+ h("div",{class:"cardhead"},h("h3",{text:title}),...(o.head||[])),h("div",{class:"cardbody"},...body)),o);
 function songAside(){if(picked.size>1)return multiAside();const s=song(sel);const a=h("aside",{class:"aside","aria-label":"Selected song"});
  if(!s){a.append(h("p",{class:"dim",text:"Choose a song."}));return a}
  if(selArr>=s.arrangements.length)selArr=0;const cur=s.arrangements[selArr];
@@ -1625,8 +1630,8 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
   h("div",{class:"dim",text:[s.artist,s.version].filter(Boolean).join(" · ")}),
   h("div",{class:"dim mono",style:"font-size:13px;margin-top:2px",title:(s.found&&s.found.origin&&s.found.origin[1])||null,text:[(s.found&&s.found.origin&&s.found.origin[0])||(s.made?"Bridgework song":s.projects?"Ableton song":"MultiTracks download"),s.key,s.bpm?fmtBpm(s.bpm)+" BPM":"",s.projects?"":s.files.stems+" stems"].filter(Boolean).join(" · ")}),
   s.made?h("button",{class:"btn small",style:"margin-top:6px",onclick:e=>renameDialog(s,e.currentTarget)},"Rename"):""));
- a.append(h("div",{class:"box"},h("label",{for:"mvsel",style:"font-weight:600",text:"Folder"}),
-  h("select",{id:"mvsel",class:"search",style:"width:100%",onchange:e=>moveTo([s.folder],e.target.value)},
+ a.append(sidePanel("Folder",{id:"lib-folder",first:true,head:[h("span",{class:"dim",text:s.group?foldName(s.group):"All songs"})]},
+  h("select",{id:"mvsel","aria-label":"Folder",class:"search",style:"width:100%",onchange:e=>moveTo([s.folder],e.target.value)},
    h("option",{value:"",selected:s.group==="",text:"All songs"}),
    ...foldTree().map(f=>h("option",{value:f.path,selected:s.group===f.path,text:"— ".repeat(f.path.split("/").length-1)+f.name}))),
   h("div",{class:"note",text:"Where it lives on the Drive (Finder shows it here)."}),
@@ -1638,24 +1643,24 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
    h("option",{value:"\u0000",selected:true,text:"Loan to…"}),
    ...foldTree().filter(f=>!within(s.group,f.path)&&!(s.borrowed||[]).includes(f.path)).map(f=>h("option",{value:f.path,text:"— ".repeat(f.path.split("/").length-1)+f.name}))),
   fold&&!lives(s,fold)&&(s.borrowed||[]).includes(fold)?h("button",{class:"btn small",style:"align-self:flex-start",onclick:()=>giveBack(s,fold)},"Return to "+homeName(s)):""));
- const f=s.files;a.append(h("div",{class:"box"},h("div",{style:"font-weight:600",text:"Google Drive"}),
+ const f=s.files;a.append(sidePanel("Google Drive",{id:"lib-drive",open:!!(s.downloading||f.online),
+   head:[s.downloading||f.online&&s.pinned?h("span",{class:"blue",text:"↓ Downloading"}):f.online?h("span",{class:"amber",text:f.online<f.files?"☁ Partly here":"☁ Online only"}):h("span",{class:"green",text:"● On this Mac"})]},
   s.downloading?[h("div",{class:"optrow"},h("span",{class:"blue",text:dlInfo(s.downloading).text}),dlBar(dlInfo(s.downloading).pct,120)),h("div",{class:"dim",text:dlInfo(s.downloading).note})]:
   f.online&&s.pinned?h("div",{class:"blue",text:"↓ Pinned. Google Drive is downloading it: "+(f.files-f.online)+" of "+f.files+" files here"}):
   f.online?h("div",{class:"amber",text:"☁ "+f.online+" of "+f.files+" files online only · "+fmtBytes(f.bytes)}):h("div",{class:"green",text:"● All "+f.files+" files on this Mac · "+fmtBytes(f.bytes)}),
   !f.online&&s.pinned?h("div",{class:"note",text:"Pinned, so it stays on this Mac."}):!f.online&&s.pinned===false?h("div",{class:"note",text:UNPINNED}):"",
   !s.pinned&&(f.online||s.pinned===false)?[h("button",{class:"btn small"+(f.online?" warn":""),style:"align-self:flex-start;margin-top:4px",title:KEEPTIP,onclick:()=>keepLocal([s.folder])},"Keep on this Mac"),
    h("div",{class:"note",text:"Shows it in Finder. Right-click it, then Offline access > Available offline."})]:""));
- const arrs=h("div",{style:"display:flex;flex-direction:column;gap:8px"},h("div",{class:"optrow"},h("span",{style:"font-weight:600",text:"Arrangements"}),h("div",{class:"grow"}),
-  h("button",{class:"btn small",onclick:()=>openEditor(s.folder,"arrange")},"+ New")));
+ const arrs=[];
  s.arrangements.forEach((x,i)=>{const ro=x.locked;
-  arrs.append(h("div",{class:"arr"+(ro?" ro":"")+(i===selArr?" on":""),role:"button",tabindex:"0","aria-pressed":i===selArr?"true":"false",onclick:()=>{selArr=i;render()},onkeydown:e=>{if(e.key==="Enter"){selArr=i;render()}}},
+  arrs.push(h("div",{class:"arr"+(ro?" ro":"")+(i===selArr?" on":""),role:"button",tabindex:"0","aria-pressed":i===selArr?"true":"false",onclick:()=>{selArr=i;render()},onkeydown:e=>{if(e.key==="Enter"){selArr=i;render()}}},
    h("div",{style:"flex:1;min-width:0"},h("div",{class:"nm"},h("span",{text:x.label,title:x.default?x.name:x.label}),ro?h("span",{class:"amber",title:"Read only",style:"display:inline-flex"},svg(ICON.lock,13)):""),
     h("div",{class:"meta",text:(x.default?(s.made?"The whole song, as you made it":s.projects?"The song, as its Ableton sets play it":(s.found&&s.found.origin&&s.found.origin[0]==="MultiTracks, edited in Live")?"The whole song, as its set was edited":"The whole song, as downloaded"):x.set?"Plays its Ableton set as cut":x.sections+" section"+(x.sections===1?"":"s"))+" · "+(x.build?"built":"not built yet")+(ro?" · read only":"")})),
    x.default?"":h("button",{class:"lockb"+(ro?" on":""),"aria-pressed":ro?"true":"false",title:ro?"Allow editing "+x.label:"Make "+x.label+" read only","aria-label":ro?"Allow editing "+x.label:"Make "+x.label+" read only",
     onclick:e=>{e.stopPropagation();setLock(s,x,!ro)}},svg(ro?ICON.lock:ICON.unlock,16)),
    ro?h("button",{class:"btn small warn",title:"Make an editable copy",onclick:e=>{e.stopPropagation();duplicate(s,x)}},"Duplicate"):
     h("button",{class:"btn small",onclick:e=>{e.stopPropagation();openEditor(s.folder,"arrange",x.name)}},"Edit")))});
- a.append(arrs);
+ a.append(sidePanel("Arrangements",{id:"lib-arrs",first:true,head:[h("div",{class:"grow"}),h("button",{class:"btn small",onclick:()=>openEditor(s.folder,"arrange")},"+ New")]},...arrs));
  a.append(foundBox(s));
  a.append(h("div",{style:"margin-top:auto;display:flex;gap:8px;flex-wrap:wrap"},
   h("div",{class:"note",style:"flex:1 1 100%",text:cur&&cur.build?"Opens "+cur.build+", the newest build of "+cur.label+".":"Build "+(cur?cur.label:"it")+" in the Song editor before opening it in Live."}),
@@ -1674,20 +1679,18 @@ window.addEventListener("message",e=>{const d=e.data,fr=document.getElementById(
 function replaceSong(n){const i=L.songs.findIndex(x=>x.folder===n.folder);if(i>=0)L.songs[i]=n}
 // What the song's folder holds and what Bridgework made of it (scan.found): each set with what it became and
 // an Ignore button, the lyrics it found, and other recordings that are songs of their own.
-const foundOpen={};                 // song folder -> its "Sets in this folder" list is open (kept across redraws)
 function foundBox(s){const F=s.found||{},sets=F.sets||[],L=F.lyrics||{};if(!sets.length&&!L.result)return "";
  const short=f=>f.replace(/\.als$/i,""),line=(t,cls)=>h("div",{class:cls||"",text:t});
  const ly=L.result==="imported"?"Lyrics and timing came from "+L.why.replace(/; left to tap: /," — left to tap: "):
   L.result==="no"&&L.why&&!/no \.pro file/.test(L.why)?"Finished lyrics weren't imported: "+L.why+".":"";
- const det=h("details",{class:"note",open:!!foundOpen[s.folder],ontoggle:e=>{foundOpen[s.folder]=e.target.open}},
-  h("summary",{text:"Sets in this folder ("+sets.length+")"}),
-  ...sets.map(x=>h("div",{style:"display:flex;gap:8px;align-items:baseline;margin-left:10px"},
+ const det=!sets.length?"":sidePanel("Sets in this folder",{id:"lib-sets",head:[h("span",{class:"dim",text:sets.length})]},
+  ...sets.map(x=>h("div",{style:"display:flex;gap:8px;align-items:baseline"},
    h("span",{style:"flex:1;min-width:0;overflow-wrap:anywhere"+(x.ignored?";opacity:.55":""),title:x.file},
     h("b",{text:short(x.file.split("/").pop())}),x.what?" — "+x.what:""),
    x.main?"":h("button",{class:"btn small",title:x.ignored?"Read this set again for lyrics, sections and arrangements":"Don't read this set (a test, an old copy). Arrangements already made from it stay.",
     onclick:e=>{e.preventDefault();ignoreSet(s,x.file,!x.ignored)}},x.ignored?"Use":"Ignore"))),
   (F.separate||[]).length?line("Another recording in this folder is a song of its own: "+F.separate.map(d=>d.split("/").pop()).join(", ")+".","dim"):"");
- return h("div",{style:"display:flex;flex-direction:column;gap:6px"},ly?line(ly,"note"):"",sets.length?det:"")}
+ return h("div",{style:"display:flex;flex-direction:column;gap:18px"},ly?line(ly,"note"):"",det)}
 async function ignoreSet(s,file,ignore){try{replaceSong(await api("/api/library/ignore-set",{folder:s.folder,file,ignore}));render()}catch(e){toast(e.message,true)}}
 async function setLock(s,x,locked){try{replaceSong(await api("/api/library/lock",{folder:s.folder,name:x.name,locked}));render()}catch(e){toast(e.message,true)}}
 async function duplicate(s,x){try{const n=await api("/api/library/duplicate",{folder:s.folder,name:x.name,default:x.default});replaceSong(n);
@@ -2415,7 +2418,7 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
   h("button",{class:"linkb",title:"Put this item back in the Live set",onclick:()=>svEdit(S=>{S.left_out=(S.left_out||[]).filter(i=>String(i)!==String(x.id));if(!S.left_out.length)delete S.left_out},true)},"Put back"))));
  if(foot.childNodes.length)body.append(foot);
  SV.order=[...new Set(order)];
- return card}
+ return foldable(card,{id:"svc-overview",first:true,held:()=>!!(pv&&pv.error)})}
 document.addEventListener("keydown",e=>{if(view!=="services"||!SV.P||e.metaKey||e.ctrlKey||e.altKey||(e.key!=="ArrowLeft"&&e.key!=="ArrowRight"))return;
  if(e.target&&e.target.closest&&e.target.closest("input,select,textarea,[contenteditable]")||document.querySelector(".scrim,.dialog"))return;
  const o=SV.order||[];if(!o.length)return;const k=o.indexOf(SV.sel);e.preventDefault();
