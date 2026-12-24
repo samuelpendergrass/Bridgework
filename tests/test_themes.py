@@ -100,7 +100,7 @@ def test_both_pages_get_the_shared_look_once(tmp_path):
     for html in (app.app_page(tmp_path).decode(), editor.page(_song(tmp_path))):
         assert not re.findall(r"__(?:UI_CSS|UI_JS|GC|THEME)__", html)
         assert html.count("const GROUP_COLORS=") == 1
-        for name in ("sectionColor", "foldCard", "recall", "store"):
+        for name in ("sectionColor", "foldable", "foldCard", "recall", "store"):
             assert html.count(f"function {name}(") == 1
 
 
