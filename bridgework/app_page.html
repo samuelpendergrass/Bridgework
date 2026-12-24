@@ -531,9 +531,11 @@ details summary{cursor:pointer}
 @media (max-width:1000px){.igrid.two,.vcards.three{grid-template-columns:1fr}}
 .ititle{display:flex;flex-direction:column;gap:2px;min-width:200px}.ititle h3{font-size:20px}
 .overview .cardhead{flex-wrap:wrap}
-.ovmini{display:none}.overview.folded>.cardhead{flex-wrap:nowrap;padding-top:10px;padding-bottom:10px}
-.overview.folded>.cardhead>:not(.foldhead,.ovmini,.pinbtn){display:none}.overview.folded .foldhead h3{position:absolute;left:-9999px}
-.overview.folded .ovmini{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:18px;align-items:center;cursor:default}
+/* its first row is as tall open as closed, so the title and the pin stay where they are */
+.overview>.cardhead>.foldhead{height:34px;margin:0;padding:0}.overview>.cardhead>:is(.chip,.btn){height:34px;padding-top:0;padding-bottom:0}
+.ovmini{display:none}.overview.folded>.cardhead{flex-wrap:nowrap}
+.overview.folded>.cardhead>:not(.foldhead,.ovmini,.pinbtn){display:none}
+.overview.folded .ovmini{flex:1;min-width:0;height:34px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:18px;align-items:center;cursor:default}
 .overview.folded .ovmini .gnum .v{font-size:15px}
 .overview .gbar.ed{overflow:visible;height:34px;background:transparent}
 .oseg{position:absolute;top:0;bottom:0;box-sizing:border-box;border:0;border-radius:5px;padding:0 7px;background:var(--n25);color:var(--soft);font-size:11px;font-weight:600;text-align:left;overflow:hidden;cursor:pointer;display:flex;align-items:center}
@@ -2503,8 +2505,16 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
  SV.order=[...new Set(order)];
  // closed, the title bar has this service's own timeline, length and bumper or buffer: the same ones, moved there and back
  const own=(card.mine||[]).map(e=>[e,h("span")]),mini=h("div",{class:"ovmini foldkeep"});card.firstElementChild.append(mini);
+ const slides=[card,...(card.mine||[])];let from=null;
  return foldable(card,{id:"svc-overview",first:true,held:()=>!!(pv&&pv.error),
-  drawn:open=>own.forEach(([e,gap])=>{if(open){if(gap.parentNode)gap.replaceWith(e)}else if(!gap.parentNode){e.replaceWith(gap);mini.append(e)}})})}
+  before:()=>{from=matchMedia("(prefers-reduced-motion:reduce)").matches?null:slides.map(e=>e.getBoundingClientRect())},
+  drawn:open=>{own.forEach(([e,gap])=>{if(open){if(gap.parentNode)gap.replaceWith(e)}else if(!gap.parentNode){e.replaceWith(gap);mini.append(e)}});
+   if(from){slideFrom(slides,from);from=null}}})}
+// the panel's height and its timeline go from where they were to where they are now
+function slideFrom([card,...parts],[was,...at]){const o={duration:200,easing:"ease"};[card,...parts].forEach(e=>e.getAnimations().forEach(a=>a.cancel()));
+ const now=card.getBoundingClientRect(),to=parts.map(e=>e.getBoundingClientRect());
+ card.animate([was,now].map(r=>({height:r.height+"px",minHeight:r.height+"px",overflow:"hidden"})),o);
+ parts.forEach((e,i)=>{const a=at[i],b=to[i];e.animate([{transform:"translate("+(a.left-b.left)+"px,"+(a.top-b.top)+"px)",width:a.width+"px"},{transform:"none",width:b.width+"px"}],o)})}
 document.addEventListener("keydown",e=>{if(view!=="services"||!SV.P||e.metaKey||e.ctrlKey||e.altKey||(e.key!=="ArrowLeft"&&e.key!=="ArrowRight"))return;
  if(e.target&&e.target.closest&&e.target.closest("input,select,textarea,[contenteditable]")||document.querySelector(".scrim,.dialog"))return;
  const o=SV.order||[];if(!o.length)return;const k=o.indexOf(SV.sel);e.preventDefault();

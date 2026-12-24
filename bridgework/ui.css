@@ -48,7 +48,7 @@ button.play.play.on,button.play.play.on:hover{background:var(--accent);border-co
 .foldcard .pinbtn{position:absolute;right:10px;top:min(12px,calc(50% - 16px));display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:7px;background:none;color:var(--faint)}
 .foldcard .pinbtn:hover{color:var(--text);border-color:var(--line2)}.foldcard .pinbtn[aria-pressed="true"]{color:var(--accent)}
 .foldcard.folded>.cardhead:first-child~*{display:none}
-@media (prefers-reduced-motion:reduce){.foldcard .cv{transition:none}}
+@media (prefers-reduced-motion:reduce){.foldcard .foldhead .cv{transition:none}}
 
 /* a progress bar (progBar in ui.js) */
 .prog{display:flex;flex-direction:column;gap:6px}

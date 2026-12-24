@@ -114,6 +114,7 @@ const PIN_SVG='<svg width="15" height="15" viewBox="0 0 16 16" fill="none" strok
 // foldable(card, o) does it to a .card whose first child is its .cardhead, title first; the rest shows only while it's open.
 // Controls in the title bar keep working, and using one opens the card. o:
 //   id: its pin's name · first · open: starts open whatever the pin says (something in it needs doing)
+//   before(): on the page and about to open or close (to see where things are, for sliding them)
 //   drawn(open): whenever it opens or closes, and at the start (to show something else in the title bar while it's closed;
 //     controls in a .foldkeep there don't open the card)
 //   held(): true while it must stay open · opened(): after it opened (to draw what needs its width)
@@ -122,6 +123,7 @@ function foldable(card,o){const top=card.firstElementChild,h=top.querySelector("
  head.type=pin.type="button";pin.innerHTML=PIN_SVG;pin.setAttribute("aria-label","Pin "+name+" open");
  const isOpen=()=>!card.classList.contains("folded");
  const draw=()=>{const p=isPinned(o.id,o.first),open=!!(o.held&&o.held())||(FOLDS[o.id]!=null?FOLDS[o.id]:p||!!o.open);
+  if(o.before&&card.isConnected&&open!==isOpen())o.before();
   card.classList.toggle("folded",!open);head.setAttribute("aria-expanded",open?"true":"false");
   pin.setAttribute("aria-pressed",p?"true":"false");pin.title=p?"Pinned: opens with the page. Click to unpin":"Pin open: always open when you come to this page";
   pin.querySelector(".pinfill").setAttribute("fill",p?"currentColor":"none");if(o.drawn)o.drawn(open)};
