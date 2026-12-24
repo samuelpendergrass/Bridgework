@@ -15,7 +15,8 @@ Three areas, plus a settings gear on every screen:
   A song title picker at the top switches songs (search, "this service" /
   folder / all songs filters, ‹ › to step through the service). No picker while
   importing a new song.
-- **Service editor** – build the Live set for a Planning Center plan (weekend,
+- **The service** (a tab named by its date and Library folder, with an arrow that
+  switches services) – build the Live set for a Planning Center plan (weekend,
   students, young adults, special services).
 
 Importing is an action (Library → Import song), not a screen. It opens the new
