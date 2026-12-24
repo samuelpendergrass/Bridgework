@@ -1048,7 +1048,7 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
                 f = Path(plan.config) / prod.VIDEOS / v["file"]
                 secs = prod.media_seconds(f)
                 if not countdown:
-                    notes.append(f"{v['name']}: this plan has no countdown item (pick one in the Service editor), so {v['file']} wasn't placed.")
+                    notes.append(f"{v['name']}: this plan has no countdown item (pick one in the service), so {v['file']} wasn't placed.")
                 elif not secs:
                     notes.append(f"{v['name']}: can't read the length of {v['file']}, so it wasn't placed.")
                 else:

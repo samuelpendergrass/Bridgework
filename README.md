@@ -28,7 +28,7 @@ python3 -m bridgework app "Productions/Tracks"
 
 Give it the Tracks folder, the one with `Library` and `Services` in it
 (and `Config`, which holds `Template/Template.als`). It's remembered, so after the first time `python3 -m bridgework app` is
-enough. The page has three tabs and Settings:
+enough. The page has the Library, the Song editor, the open service and Settings:
 
 - **Library:** every song in `Library` with its key and BPM, arrangements, what
   it still needs (lyrics, timing, a build) and whether its files are on this
@@ -36,7 +36,8 @@ enough. The page has three tabs and Settings:
   lock, duplicate or edit its arrangements, or open its newest build in Live.
 - **Song editor:** the song editor (Reference, Stem Mix, Lyrics, Custom tracks,
   Arrangements) for the chosen song, with a song switcher on top.
-- **Service editor:** open a saved service (they open from the Services folder
+- **The service** (the tab named by its date and folder, such as “Dec 27 Weekends”;
+  the arrow beside it switches services, from any page): open a saved service (they open from the Services folder
   without asking Planning Center) or pick a plan from Planning Center, check the
   service order against the library (missing songs, keys, downloads, lyric
   timing), preview and adjust the set, refresh from Planning Center with a
@@ -123,9 +124,9 @@ arrangement and key), rehearsal tracks, the ProPresenter file, or the Live sets.
 **Save & build** makes the Live sets and the ProPresenter file. Rehearsal tracks take
 longer, so they're only made from Export. Every export summary has **Show in Finder**.
 
-In the Service editor, **Export > Rehearsal tracks for the set** makes one focus and one
+In the service, **Export > Rehearsal tracks for the set** makes one focus and one
 practice file per part for the whole service: its songs in order, each in the service's
-key, arrangement and mix, spaced by the Service editor's timing (overlaps included; the
+key, arrangement and mix, spaced by the service's timing (overlaps included; the
 next song's Click and Guide take over), with a short silence where playback pauses or an
 item is left out. Pads, countdowns, the call to worship and other items aren't in them. Parts start on for the team positions scheduled in
 Planning Center (read only). They go in the service's `Rehearsal/` folder.

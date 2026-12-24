@@ -112,4 +112,5 @@ Both pages build with these (`ui.js`, looks in `ui.css`), so a change is made on
 | A window over the page | `popup(title, [contents], options)`. Escape, a click beside it and Tab are handled; one drawn from the page's state has an `id`. Its buttons go in `.dlgbtns` |
 | A yes or no; a line of text; something to read | `await ask("Delete “X”? What happens.", "Delete", {danger: true})`; `await askText(title, value, options)`; `tell(title, text)`. Never `confirm`, `prompt` or `alert`. In the Song editor, about something in the song: `sure` and `named`, which stop if the song was read again meanwhile |
 | Saying it worked, or what went wrong | `toast(text)`, `toast(text, true)` |
+| Which service is open, and switching it | `svcTab` in the top bar (its date and Library folder), `setService`; the page itself is called the Service editor only in code and notes, never in the UI |
 | The Service editor's play buttons | `lsPlayBtn`, `lsChip`, `lsMute`, `lsWords`, `lsAfter` (`app_page.html`) |

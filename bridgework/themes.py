@@ -94,7 +94,7 @@ _ROW = ("background:linear-gradient(180deg,rgba(235,238,250,.15),rgba(235,238,25
 
 GRAPHITE_APP = f"""
 body{{background:{_GLOW}}}iframe#ed{{background:transparent}}
-.card,.edstats,.pcsswitch,.tablewrap,.aside .box{{{_GLASS}}}
+.card,.edstats,.tablewrap,.aside .box{{{_GLASS}}}
 .savebar{{background:rgba(28,29,34,.62)!important;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}}
 .trows th,.gtip,.toast{{background:var(--pop)}}select,select.in,select.search,option{{background-color:var(--pop)}}
 .btn.primary,.buildbar.ok .buildgo{{{_BUTTON}}}
