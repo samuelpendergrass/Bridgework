@@ -2721,7 +2721,7 @@ function lsFrom(T,bar){LS.from={key:T.key,bar};if(LS.run&&LS.run.T&&LS.run.T.key
 const lsChip=(on,label,title,flip)=>h("button",{class:"chip"+(on?" on":""),"aria-pressed":on?"true":"false",title,onclick:()=>{flip();render()}},label);
 const lsMute=(k,label)=>lsChip(!LS.mute[k],label,null,()=>{LS.mute[k]=!LS.mute[k];if(LS.run&&LS.run.gains[k])LS.run.gains[k].gain.value=LS.mute[k]?0:1});
 const lsWords=()=>lsChip(LS.lyrics,"Lyrics","Show the lyrics in a banner under the overview while it plays",()=>{LS.lyrics=!LS.lyrics;store("tb.app.lsly",LS.lyrics?"on":"off")});
-const lsPlayBtn=(on,busy,label,go)=>h("button",{class:"btn small"+(on||busy?"":" primary"),title:busy?"Stop mixing":"Space plays and stops",onclick:go},busy?"Cancel":on?"■ Stop":label);
+const lsPlayBtn=(on,busy,label,go)=>h("button",{class:"btn small"+(busy?"":on?" play on":" play"),title:busy?"Stop mixing":"Space plays and stops",onclick:go},busy?"Cancel":on?"■ Stop":label);
 const lsAfter=(key,busy,note)=>{const err=LS.key===key&&LS.err;return [!busy&&!err&&note?h("span",{class:"dim",style:"font-size:12px",text:note}):"",
  err?h("span",{class:"amber",style:"font-size:12px",text:"Couldn't play it: "+err}):"",busy&&LS.bar?h("div",{class:"lsprog"},LS.bar.el):""]};
 function listenBar(T){const on=!!(LS.run&&LS.run.T&&LS.run.T.key===T.key),busy=LS.busy&&LS.key==="t"+T.key;
