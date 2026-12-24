@@ -8,11 +8,13 @@ import subprocess
 
 import pytest
 
-from bridgework import editor
+from bridgework import app, editor
+
+UI = (app.PAGE_FILE.parent / "ui.js").read_text(encoding="utf-8")
 
 
 def _page_js(start: str, end: str) -> str:
-    page = editor.PAGE
+    page = UI + editor.PAGE                                # what listens to a recording is in ui.js, for both pages
     a = page.index(start)
     return page[a:page.index(end, a)]
 
@@ -20,7 +22,7 @@ def _page_js(start: str, end: str) -> str:
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
 def test_find_sections_on_a_made_up_song(tmp_path):
     js = (_page_js("function fft(re,im)", "// how much of each pitch class")
-          + re.search(r"^function corr\(a,b\).*$", editor.PAGE, re.M).group(0) + "\n"
+          + re.search(r"^function corr\(a,b\).*$", UI, re.M).group(0) + "\n"
           + _page_js("// ---- section matching", "// ---- end of section matching"))
     script = js + r"""
 const SR=4000,bpm=120,spb=0.5;

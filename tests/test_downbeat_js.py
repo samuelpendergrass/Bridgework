@@ -6,11 +6,13 @@ import subprocess
 
 import pytest
 
-from bridgework import editor
+from bridgework import app, editor
+
+UI = (app.PAGE_FILE.parent / "ui.js").read_text(encoding="utf-8")
 
 
 def _page_js(start: str, end: str) -> str:
-    page = editor.PAGE
+    page = UI + editor.PAGE                                # what listens to a recording is in ui.js, for both pages
     a = page.index(start)
     return page[a:page.index(end, a)]
 
@@ -32,7 +34,7 @@ function make(sr,bpm,barQ,first,secs,pickup){const x=new Float32Array(Math.ceil(
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
 def test_the_first_downbeat_of_made_up_recordings(tmp_path):
-    js = (_page_js("function detectTempo(buf)", "// ---- section matching")
+    js = (_page_js("function detectTempo(buf)", "// ---- end of listening")
           + SYNTH + r"""
 const out={};let sr=8000;
 let x=make(sr,120,4,2.0,40,true);out.four={...findDownbeat(x,sr,120,4),tempo:detectTempo({sampleRate:sr,getChannelData:()=>x})};
@@ -50,3 +52,17 @@ console.log(JSON.stringify(out));
     for r in out["rates"]:                                  # the rates a browser decodes at, with a pickup a beat before
         assert abs(r["t"] - 2.5) < 0.03 and r["sure"], out
     assert abs(out["seven"]["t"] - 1.25) < 0.03, out
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_a_tempo_heard_at_half_or_double_follows_the_one_given():
+    js = _page_js("function tempoNear(", "// ---- end of listening") + \
+        "console.log(JSON.stringify([[148,74],[72,144],[74.1,74],[100,74],[148,0]].map(x=>tempoNear(...x))))"
+    out = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=60, check=True).stdout
+    assert json.loads(out) == [74, 144, 74.1, 100, 148]
+
+
+def test_both_pages_listen_to_a_recording_with_the_same_code():
+    for name, page in (("app", app.PAGE_FILE.read_text(encoding="utf-8")), ("editor", editor.PAGE)):
+        for fn in ("detectTempo", "findDownbeat", "detectKey", "roundTempo"):
+            assert f"function {fn}(" not in page and fn in page, f"{name}: {fn} is in ui.js"
