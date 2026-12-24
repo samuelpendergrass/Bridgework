@@ -693,7 +693,7 @@ function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=p
  if(view==="editor"&&parts[1]){const f=decodeURIComponent(parts[1]);if(f!==ed.folder&&!loadEditor(f)){history.replaceState(null,"","#editor/"+enc(ed.folder));LASTHASH=location.hash}}
  if(view==="editor"&&!parts[1]&&!ed.folder&&sel)loadEditor(sel);
  if(view==="tools")toolOpen(parts[1]||"");
- if(view==="settings"&&parts[1])setTab=OLD_TABS[parts[1]]||parts[1];
+ if(view==="settings"&&parts[1]){setTab=OLD_TABS[parts[1]]||parts[1];if(parts[2])FOLDS[parts[2]]=true}      // #settings/profile/fold-h opens that panel too
  render()}
 let LASTHASH=location.hash;
 window.addEventListener("hashchange",()=>{
@@ -903,7 +903,7 @@ function spView(tool){const D=SP.D;
    h("button",{class:"btn",disabled:!!SP.job,onclick:()=>spAct("table")},"Export table"),h("button",{class:"btn",disabled:!!SP.job,onclick:spImport},"Import checked table")),
   D.model?h("div",{class:"note",text:"Translated on this Mac. It's a machine translation of song words, so check every line. If a song has a published Español version, use that instead."+(D.downloaded?"":" The model isn't downloaded yet, so the first run takes a while.")}):
    h("div",{class:"note amber"},"The translation model isn't installed on this Mac. You can still type or paste Español, or import a table. ",
-    h("button",{class:"btn small",onclick:()=>{SPE=null;go("settings","propresenter")}},"Install it in Settings > Lyrics")));
+    h("button",{class:"btn small",onclick:()=>{SPE=null;go("settings","propresenter/spe-h")}},"Install it in Settings > Lyrics")));
  const out=[];
  if(SP.err)out.push(h("p",{class:"red",role:"alert",text:SP.err}));
  if(SP.busy)out.push(toolBusy(SP.busy));
@@ -1173,7 +1173,7 @@ function myFoldersBox(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(vie
    return h("button",{class:"secchip loopchip"+(on?" on":""),"aria-pressed":on?"true":"false",onclick:async()=>{on?mine.delete(f.pco):mine.add(f.pco);
      try{const r=await api("/api/app/settings",{primary_folders:[...mine]});SET.primary_folders=r.primary_folders;SV.svcOpen={};pickF=null;render();toast(on?"Removed "+f.name+" from your folders.":"Added "+f.name+" to your folders.")}catch(x){toast(x.message,true)}}},
     on?"★ "+f.name:f.name)})),note)}
-// Settings > Library > Folders: the Planning Center folders added to the Library, and whether new plans
+// Settings > Profile > Folders: the Planning Center folders added to the Library, and whether new plans
 // in each become services by themselves (recurring services) or are added by hand (one-off events).
 function linkLine(f){if(!PCF||PCF.busy)return h("span",{class:"dim",style:"font-size:12px",text:"…"});
  if(PCF.err)return h("span",{class:"dim",style:"font-size:12px",text:f.pco.startsWith("st:")?"Service type":"Planning Center folder"});
@@ -2027,7 +2027,7 @@ function renderSwitcher(){const old=document.getElementById("swpop");if(old)old.
    h("button",{class:"btn",onclick:()=>{SV.newOpen=!SV.newOpen;render()}},"+ From scratch")),
   scratch,
   h("div",{class:"swcols"},folders,list),
-  h("div",{class:"swfoot"},"Folders set to add new plans automatically fill in by themselves. ",h("button",{class:"linkbtn",onclick:()=>{SW.open=false;go("settings","library")}},"Settings › Library")));
+  h("div",{class:"swfoot"},"Folders set to add new plans automatically fill in by themselves. ",h("button",{class:"linkbtn",onclick:()=>{SW.open=false;go("settings","profile/fold-h")}},"Settings › Profile")));
  document.body.append(pop);
  const a=document.querySelector(".pcsswitch,.pcsdate");if(a){const r=a.getBoundingClientRect();pop.style.top=(r.bottom+6)+"px";pop.style.left=Math.max(8,r.left)+"px"}}
 document.addEventListener("click",e=>{if(!document.body.contains(e.target))return;if(SW.open&&!e.target.closest("#swpop,.pcsswitch,.pcsdate,.scrim")){SW.open=false;SW.more=null;render()}
@@ -2090,7 +2090,7 @@ function svReady(P){const songs=P.items.filter(r=>r.song);const ok=songs.filter(
 //  Always red when it's more than the margin off from Planning Center.
 const BDEF={limit:1380,margin:30,buffer:120};
 const MODE_NAME={broadcast:"Broadcast",decode:"Decode",free:"Free"};
-// a service type's mode is its Library folder's (Settings > Library > Folders): the folder made from the type,
+// a service type's mode is its Library folder's (Settings > Profile > Folders): the folder made from the type,
 // else the nearest one above it in Planning Center
 function svcMode(id){if(!id)return "broadcast";const m=pcoLib();let f=m["st:"+id];
  if(!f){const t=(SV.types||[]).find(t=>t.id===id);if(t)f=ownerOf(t,m)}
@@ -3243,8 +3243,8 @@ async function setExportRun(){const my=SX,songs=setSongs(),parts=setParts(),kind
 
 // ---- settings ---------------------------------------------------------------------
 const TAGLINE="Organize stems, map lyrics, build sets.";
-const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["rehearsal","Rehearsal"],["colors","Colors"],["services","Service defaults"],["production","Production tracks"],["propresenter","Lyrics"],["template","Live template"],["about","About"],["updates","Updates"]];
-const OLD_TABS={general:"library",auxes:"stems",midi:"propresenter",pc:"profile"};
+const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["rehearsal","Rehearsal"],["colors","Colors"],["services","Service defaults"],["production","Production tracks"],["propresenter","Lyrics"],["about","About"],["updates","Updates"]];
+const OLD_TABS={general:"library",auxes:"stems",midi:"propresenter",pc:"profile",template:"library"};
 let UPD=null,updChecking=false,updChecked=null,UPG=null;
 async function loadUpdate(){if(updChecking)return;updChecking=true;if(UPD&&view==="settings")render();try{UPD=await api("/api/app/update")}catch(e){UPD={error:e.message}}updChecking=false;updChecked=new Date();if(view==="settings")render();else renderNav()}
 const mb=n=>(n/1048576).toFixed(1);
@@ -3384,15 +3384,15 @@ function stemsSettings(sec,save,m){
  settingsBar(m,{dirty:()=>JSON.stringify({a:STM.auxes.map(a=>({name:a.name,was:a.was||a.name})),r:STM.rules.map(r=>({pattern:r.pattern,aux:r.aux||null,check:!!r.check}))})!==snap,
   label:"Save Aux Returns and rules",undo:()=>{STM=null;render()},
   save:async()=>{await save(payload(),"Saved. New and rebuilt sets use these.");if(/^Saved/.test(setMsg))STM=null;render()}});
- return [sec("aux-h","Aux Returns","The return tracks in every Live set, in order. Rename them or add and remove them",h("div",{},auxGrid,
-   h("div",{class:"optrow",style:"margin-top:8px"},STM.auxes.length<SET.max_auxes?h("button",{class:"btn",onclick:()=>{STM.auxes.push({name:"",was:""});render();const x=document.getElementById("aux"+(STM.auxes.length-1));if(x)x.focus()}},"Add Aux Return"):h("span",{class:"dim",text:"Live allows "+SET.max_auxes+" return tracks."})),
-   h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Each Aux Return becomes a return track, matched to the template's return tracks in order, so a return keeps the effects at its position. Remove from the end to leave the others as they are. Renamed returns keep working in songs that already use them."}))),
-  sec("rule-h","Stem rules","First match wins · stems with no aux stay in the set but aren't routed",h("div",{},
+ return [sec("rule-h","Stem rules","First match wins · stems with no aux stay in the set but aren't routed",h("div",{},
    h("div",{class:"tablewrap"},h("table",{},h("thead",{},h("tr",{},...["","Stem name matches","Goes to","",""].map(t=>h("th",{text:t})))),h("tbody",{},...rows))),
    h("div",{class:"optrow",style:"margin-top:8px"},h("button",{class:"btn",onclick:()=>{STM.rules.push({pattern:"",aux:"",check:false});render()}},"Add rule"),
     h("button",{class:"btn",onclick:async()=>{if((await ask("Put back the rules and Aux Returns Bridgework came with?","Put back"))){save({auxes:SET.auxes_default.map(n=>({name:n,was:null})),rules:SET.rules_default,reset:true});STM=null}}},"Reset to built-in")),
    h("div",{class:"optrow",style:"margin-top:12px"},h("label",{for:"rtest",class:"dim"},"Try a stem name"),test,h("span",{role:"status",class:hit>=0?"green":"dim",text:found})),
-   h("p",{class:"ro-note",style:"margin:12px 0 0",text:"Each rule is a pattern matched anywhere in the stem's name, ignoring capitals: separate words with |, and \\b means the start of a word (so \\bag\\b doesn't match “bag”). A stem's aux can also be changed per song in the Song editor (Stems & routing)."})))]}
+   h("p",{class:"ro-note",style:"margin:12px 0 0",text:"Each rule is a pattern matched anywhere in the stem's name, ignoring capitals: separate words with |, and \\b means the start of a word (so \\bag\\b doesn't match “bag”). A stem's aux can also be changed per song in the Song editor (Stems & routing)."}))),
+  sec("aux-h","Aux Returns","The return tracks in every Live set, in order. Rename them or add and remove them",h("div",{},auxGrid,
+   h("div",{class:"optrow",style:"margin-top:8px"},STM.auxes.length<SET.max_auxes?h("button",{class:"btn",onclick:()=>{STM.auxes.push({name:"",was:""});render();const x=document.getElementById("aux"+(STM.auxes.length-1));if(x)x.focus()}},"Add Aux Return"):h("span",{class:"dim",text:"Live allows "+SET.max_auxes+" return tracks."})),
+   h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Each Aux Return becomes a return track, matched to the template's return tracks in order, so a return keeps the effects at its position. Remove from the end to leave the others as they are. Renamed returns keep working in songs that already use them."})))]}
 let RHT=null,rhtTimer=null;    // which rehearsal tools are on this Mac, and an install under way
 const RH_TOOLS=[["lame","MP3 maker","LAME. Needed to export MP3 files."],["rubberband","Transposer","Rubber Band. Needed to export in another key."]];
 async function loadTools(){clearTimeout(rhtTimer);let next;try{next=await api("/api/app/tools")}catch(e){next={error:e.message}}
@@ -3400,7 +3400,9 @@ async function loadTools(){clearTimeout(rhtTimer);let next;try{next=await api("/
  if(view!=="settings"||setTab!=="rehearsal")return;
  if(RHT.job&&RHT.job.running)rhtTimer=setTimeout(loadTools,1000);
  if(changed)keepFocus(render)}
-async function installTool(name){try{RHT=await api("/api/app/tools/install",{tool:name})}catch(e){RHT=Object.assign({},RHT,{failed:e.message})}render();rhtTimer=setTimeout(loadTools,800)}
+// something to install (or the check failed): its panel opens by itself
+const toolsMissing=()=>!!RHT&&(!!RHT.error||RH_TOOLS.some(x=>!RHT.tools[x[0]]));
+async function installTool(name){FOLDS["rht-h"]=true;try{RHT=await api("/api/app/tools/install",{tool:name})}catch(e){RHT=Object.assign({},RHT,{failed:e.message})}render();rhtTimer=setTimeout(loadTools,800)}
 function toolsCard(sec){
  if(!RHT){loadTools();return sec("rht-h","Tools on this Mac","",h("p",{class:"empty",text:"Looking…"}))}
  if(RHT.error)return sec("rht-h","Tools on this Mac","",h("p",{class:"empty",text:RHT.error}));
@@ -3458,14 +3460,15 @@ function rehearsalSettings(sec,save,m){
    h("button",{class:"btn small","aria-label":"Remove "+(p.name||"part "+(i+1)),onclick:()=>{P.splice(i,1);render()}},"✕")))));
  settingsBar(m,{dirty:()=>JSON.stringify(RHS)!==JSON.stringify(saved()),label:"Save parts",undo:()=>{RHS=null;render()},
   save:async()=>{await save({rehearsal_parts:RHS.parts,rehearsal_keep_pitch:RHS.keep},"Saved. Songs use these when you next open them.");if(/^Saved/.test(setMsg))RHS=null;render()}});
- return [toolsCard(sec),sec("rhp-h","Rehearsal parts","Who gets a rehearsal track, and which track names tag themselves for each",h("div",{},
+ return [sec("rhp-h","Rehearsal parts","Who gets a rehearsal track, and which track names tag themselves for each",h("div",{},
   h("div",{class:"tablewrap"},h("table",{},h("thead",{},h("tr",{},...["Part","Tag tracks named with","But not with","Changes key",""].map(t=>h("th",{text:t})))),h("tbody",{},...rows))),
   h("div",{class:"optrow",style:"margin-top:8px"},h("button",{class:"btn",onclick:()=>{P.push({name:"",words:"",skip:"",transpose:true});render();const x=document.getElementById("rhname"+(P.length-1));if(x)x.focus()}},"Add part"),
    h("button",{class:"btn",onclick:async()=>{if(!(await ask("Put back the parts Bridgework came with?","Put back")))return;await save({rehearsal_reset:true},"Saved the built-in parts.");RHS=null;render()}},"Reset to built-in")),
   h("p",{class:"ro-note",style:"margin:12px 0 0",text:"Separate words with commas. A word matches whole words in a track's name, ignoring capitals (eg matches “EG 2”); =lead matches only a track named just that. The longest match wins. Renaming a part sets aside the tags picked by hand for it. Any track's part can be changed in the Song editor."}),
   h("div",{class:"form",style:"margin-top:14px"},h("label",{for:"rhkeep",class:"dim"},"Never change key"),
    h("div",{},h("input",{class:"in wide",id:"rhkeep",value:RHS.keep,spellcheck:"false",oninput:e=>{RHS.keep=e.target.value}}),
-    h("div",{class:"dim",style:"font-size:12px;margin-top:4px",text:"Tracks whose names have these words stay at their own pitch in rehearsal exports and service sets, as do the parts set to No. Click and Guide never move. A pad always does."})))))]}
+    h("div",{class:"dim",style:"font-size:12px;margin-top:4px",text:"Tracks whose names have these words stay at their own pitch in rehearsal exports and service sets, as do the parts set to No. Click and Guide never move. A pad always does."}))))),
+  toolsCard(sec)]}
 let PS=null;     // the production settings being edited: {video_tracks, trigger_tracks, ltc, countdowns, countdown_types}
 const OUTS=[...Array(16)].map((_,i)=>(2*i+1)+"/"+(2*i+2)).concat([...Array(32)].map((_,i)=>String(i+1)));
 const MONO=[...Array(32)].map((_,i)=>String(i+1)).concat([...Array(16)].map((_,i)=>(2*i+1)+"/"+(2*i+2)));
@@ -3496,6 +3499,7 @@ function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
   save:async()=>{await save({video_tracks:PS.video_tracks,trigger_tracks:PS.trigger_tracks,ltc:PS.ltc,countdowns:PS.countdowns,countdown_types:PS.countdown_types},"Saved for every Mac.");if(!/^Saved/.test(setMsg))return;PS=null;render()}});
  const freeOut=()=>{const used=new Set(PS.trigger_tracks.map(t=>t.out).concat(PR.ltc.out||(T.ltc?T.ltc.out:"")));for(let n=26;n<=64;n++)if(!used.has(String(n)))return String(n);return ""};
  const out=[
+  countdownSettings(sec,PR),
   sec("prodt-h","Pads","Set up in Template.als (the Pad Group)",h("div",{class:"form"},
    h("span",{class:"dim"},"Pads"),T.pads.length?h("div",{class:"optrow",style:"gap:6px"},...T.pads.map(n=>h("span",{class:"pill"+(n===PR.pad_default?" g":""),text:n+(n===PR.pad_default?" · default":"")}))):h("span",{class:"amber",text:"No pad tracks"}),
    h("div",{class:"full ro-note",text:"Pads are sampled in C: each transition holds one note on its key's root (C4 = C up to B), and the instrument fades itself in and out. Pick another pad per transition in the Service editor."}))),
@@ -3503,7 +3507,6 @@ function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
    h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},h("button",{class:"btn small dashed",onclick:()=>{const n=PS.video_tracks.length+1;PS.video_tracks.push({name:"Video "+n,out:n%2?"1/2":"3/4",file:""});render()}},"+ Add video track"),
     h("button",{class:"btn small",onclick:()=>reveal({sub:"Videos"})},"Show Videos folder"),PR.video_files.length?h("span",{class:"dim",text:PR.video_files.length+" file"+(PR.video_files.length===1?"":"s")+" in Config/Videos"}):h("span",{class:"amber",text:"No files in Config/Videos yet"})),
    h("p",{class:"ro-note",style:"margin:10px 0 0",text:T.videos.length?"Each is a copy of the template's "+T.videos[0].name+" track. Each plays the service's countdown or the file that plays with it (its second file, set under Countdowns). Tracks that play the same one are copies, for each output. A service can pick another file for any track.":"The template has no video track (an audio track named Video …), so these aren't built yet."}))),
-  countdownSettings(sec,PR),
   sec("trg-h","Trigger enables","A tone opens a drum gate on the console while songs play",h("div",{},head(),...rows(PS.trigger_tracks,MONO,PR.production_files,"Tone made by Bridgework (C2)","Trigger enable"),
    h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},h("button",{class:"btn small dashed",onclick:()=>{PS.trigger_tracks.push({name:"Trigger "+(PS.trigger_tracks.length+1)+" Enable",out:freeOut(),file:""});render()}},"+ Add trigger enable"),
     h("button",{class:"btn small",onclick:()=>reveal({sub:"Production"})},"Show Production folder")),
@@ -3567,7 +3570,7 @@ let SETDIRTY=null;     // asks the open settings page whether it has unsaved cha
 // o: {dirty(): are there unsaved changes, save(): saves them, undo(): puts the saved values back,
 //     label: the Save button's name, extra: buttons to show at the left}
 function settingsBar(m,o){
- const note=h("span",{class:"amber",role:"status"}),undo=h("button",{class:"btn small",onclick:o.undo},"Undo changes"),
+ const note=h("span",{class:"amber",role:"status"}),undo=h("button",{class:"btn small",onclick:()=>{for(const x of m.querySelectorAll("[data-typed]"))delete x.dataset.typed;o.undo()}},"Undo changes"),
   sv=h("button",{class:"btn primary",onclick:o.save},o.label||"Save");
  const upd=()=>{const d=!!o.dirty();note.textContent=d?"Unsaved changes":"";undo.style.display=d?"":"none";sv.disabled=!d};
  upd();SETDIRTY=()=>!!o.dirty();
@@ -3584,7 +3587,7 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
  if(SET.newer)m.append(h("div",{class:"warnbox",role:"status",text:"The shared settings (Config/settings.json) were saved by a newer version of Bridgework, so this Mac won't change them. Update this Mac (Settings > Updates)."}));
  if(setMsg)m.append(h("div",{class:/^Saved|^Signed/.test(setMsg)?"okbox":"errbox",text:setMsg}));
  let cards=0;
- const sec=(id,title,sub,...body)=>foldCard({id,title,sub,body,first:!cards++,open:id==="mig-h"});
+ const sec=(id,title,sub,...body)=>foldCard({id,title,sub,body,first:!cards++,open:id==="mig-h"||(id==="tpl-h"&&!SET.template.exists)||(id==="rht-h"&&toolsMissing())});
  const save=async(body,msg)=>{try{SET=await api("/api/app/settings",body);setMsg=msg||"Saved.";if(body.root){L=null;ed.folder=null;loadLibrary(true)}}catch(e){setMsg=e.message}render()};
  if(setTab==="profile"){const who=h("input",{class:"in",id:"person",value:SET.person||"",placeholder:SET.user}),P=SET.pc;
   const pcRow=P.signed_in?h("div",{class:"optrow"},h("span",{class:"green",text:"● "+P.name+(P.org?" · "+P.org:"")}),
@@ -3598,18 +3601,22 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("span",{class:"dim"},"Planning Center"),pcRow,
    h("span",{class:"dim"},"My folders"),myFoldersBox(),
    h("div",{class:"full ro-note",text:"Sign in with your own Planning Center account: Bridgework sees what you can see in Services, read only, and never changes anything there. Your sign-in stays in this Mac's Keychain and renews by itself; after 90 days without opening Bridgework you'll be asked to sign in again. Sign out before someone else uses this Mac."}),
-   h("div",{class:"full ro-note",text:"Your name is shown to others while you have a song open, so they know who to ask. A song open on another Mac is read only here; use Ask to edit."}))))}
+   h("div",{class:"full ro-note",text:"Your name is shown to others while you have a song open, so they know who to ask. A song open on another Mac is read only here; use Ask to edit."}))));
+  m.append(sec("fold-h","Folders","Planning Center folders in the Library, shared by every Mac",foldersPanel()))}
  if(setTab==="library"){const root=h("input",{class:"in wide mono",id:"root",value:SET.root});
   settingsBar(m,{dirty:()=>root.value!==SET.root,save:()=>save({root:root.value},"Saved. The library now reads from "+root.value+"."),undo:()=>render()});
-  m.append(sec("fold-h","Folders","Planning Center folders in the Library",foldersPanel()));
-  if(recall("tb.app.dropmode",null))m.append(sec("keep-h","Dragging songs","Dropping a song on a folder",h("div",{class:"optrow"},h("span",{class:"dim",text:"Dragging a song onto a folder "+(recall("tb.app.dropmode")==="borrow"?"borrows":"moves")+" it without asking."}),
-   h("button",{class:"btn small",onclick:()=>{store("tb.app.dropmode",undefined);toast("Dragging a song onto a folder asks Move or Borrow again.");render()}},"Ask again"))));
   m.append(sec("gen-h","Bridgework Library","Where the songs, services and template live",h("div",{class:"form"},
    h("label",{for:"root",class:"dim"},"Tracks folder"),h("div",{class:"optrow",style:"flex-wrap:nowrap"},root),
    h("span",{class:"dim"},"Library"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.library}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Library"})},"Show")),
    h("span",{class:"dim"},"Services"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.services}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Services"})},"Show")),
    h("span",{class:"dim"},"Config"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.config}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Config"})},"Show")),
    h("div",{class:"full ro-note",text:"The Tracks folder is the one on the shared drive that holds Library, Services and Config (Productions/Tracks). Every computer points at the same folder."}))));
+  m.append(sec("tpl-h","Live template","Every song and service set is built from it",h("div",{class:"form"},
+   h("span",{class:"dim"},"Template"),h("span",{class:"mono",text:SET.template.path}),
+   h("span",{class:"dim"},"Status"),SET.template.exists?h("span",{class:"green",text:"● Found"}):h("span",{class:"red",text:"✕ Missing: builds won't work until Config/Template/Template.als is there"}),
+   h("span",{}),h("div",{},h("button",{class:"btn small",onclick:()=>reveal({sub:"Template"})},"Show in Finder")))));
+  if(recall("tb.app.dropmode",null))m.append(sec("keep-h","Dragging songs","Dropping a song on a folder",h("div",{class:"optrow"},h("span",{class:"dim",text:"Dragging a song onto a folder "+(recall("tb.app.dropmode")==="borrow"?"borrows":"moves")+" it without asking."}),
+   h("button",{class:"btn small",onclick:()=>{store("tb.app.dropmode",undefined);toast("Dragging a song onto a folder asks Move or Borrow again.");render()}},"Ask again"))));
   if(SET.migrate&&SET.migrate.length)m.append(sec("mig-h","Update the folder layout","Template and Samples move into Config; older service files move into Services/Old",h("div",{class:"form"},
    h("div",{class:"full"},...SET.migrate.map(x=>h("div",{class:"mono",style:"font-size:12px",text:x.from+"  →  "+x.to}))),
    h("div",{class:"full ro-note",text:"Nothing is deleted or overwritten. Update Bridgework on every Mac first: an older version looks for Template next to Library. Services in Old keep working in Live only if you rebuild them, because their file paths point one folder up."}),
@@ -3672,6 +3679,9 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    snp=h("select",{class:"in",id:"lsnap",style:"width:120px"},...[[1,"Bar"],[0.5,"1/2 bar"],[0.25,"1/4 bar"],[0.125,"1/8 bar"]].map(([v,l])=>h("option",{value:String(v),text:l,...(v===(SET.lyric_snap||0.5)?{selected:true}:{})})));
   settingsBar(m,{dirty:()=>+ns.value!==SET.midi.slide||+ni.value!==SET.midi.item||pp.value!==(SET.propresenter_library||"")||JSON.stringify(lrnow())!==JSON.stringify({comma_break:!!LR.comma_break,strip:LR.strip||""})||+snp.value!==(SET.lyric_snap||0.5),
    save:()=>save({midi:{slide:ns.value,item:ni.value},propresenter_library:pp.value,lyric_rules:lrnow(),lyric_snap:+snp.value}),undo:()=>render()});
+  m.append(sec("lr-h","Text rules","How slide text is tidied when a song's lyrics are exported to ProPresenter and when a set is built. The slides in the song editor stay as typed",h("div",{class:"form"},
+   h("label",{for:"lrcomma",class:"dim"},"One comma"),h("div",{class:"optrow"},lrc,h("span",{class:"dim",text:"a slide with just one comma breaks into two lines there, and the comma goes"})),
+   h("label",{for:"lrstrip",class:"dim"},"Remove characters"),h("div",{class:"optrow"},lrs,h("span",{class:"dim",text:"every one of these is taken out of the slides, e.g. ? to have no question marks"})))));
   m.append(sec("le-h","Lyric editor","Defaults for the song editor's Lyrics tab",h("div",{class:"form"},
    h("label",{for:"lsnap",class:"dim"},"Snap"),h("div",{class:"optrow"},snp,h("span",{class:"dim",text:"how far taps and the ← → buttons snap, to start with; the Snap buttons in the editor still change it while you work"})))));
   m.append(sec("midi-h","ProPresenter","How the Live set drives ProPresenter",h("div",{class:"form"},
@@ -3679,14 +3689,7 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("label",{for:"nitem",class:"dim"},"Playlist item note"),h("div",{class:"optrow"},ni,h("span",{class:"dim",text:"velocity = item number in the playlist"})),
    h("label",{for:"pplib",class:"dim"},"ProPresenter library"),pp,
    h("div",{class:"full ro-note",text:"MIDI notes are numbers 0 to 127 (Live shows 60 as C3). They apply to sets built from now on; change the same notes in ProPresenter's MIDI settings so the two match. The library is the folder the .proplaylist points at. Leave it empty for ProPresenter's default ("+decodeURIComponent(SET.propresenter_default.replace("file://",""))+")."}))))
-  m.append(sec("lr-h","Text rules","How slide text is tidied when a song's lyrics are exported to ProPresenter and when a set is built. The slides in the song editor stay as typed",h("div",{class:"form"},
-   h("label",{for:"lrcomma",class:"dim"},"One comma"),h("div",{class:"optrow"},lrc,h("span",{class:"dim",text:"a slide with just one comma breaks into two lines there, and the comma goes"})),
-   h("label",{for:"lrstrip",class:"dim"},"Remove characters"),h("div",{class:"optrow"},lrs,h("span",{class:"dim",text:"every one of these is taken out of the slides, e.g. ? to have no question marks"})))));
   m.append(spanishCard(sec));}
- if(setTab==="template"){m.append(sec("tpl-h","Live template","Every song and service set is built from it",h("div",{class:"form"},
-   h("span",{class:"dim"},"Template"),h("span",{class:"mono",text:SET.template.path}),
-   h("span",{class:"dim"},"Status"),SET.template.exists?h("span",{class:"green",text:"● Found"}):h("span",{class:"red",text:"✕ Missing: builds won't work until Config/Template/Template.als is there"}),
-   h("span",{}),h("div",{},h("button",{class:"btn small",onclick:()=>reveal({sub:"Template"})},"Show in Finder")))))}
  return h("div",{class:"cols"},side,m)}
 
 // ---- start ------------------------------------------------------------------------
