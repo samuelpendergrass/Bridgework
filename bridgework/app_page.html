@@ -531,6 +531,10 @@ details summary{cursor:pointer}
 @media (max-width:1000px){.igrid.two,.vcards.three{grid-template-columns:1fr}}
 .ititle{display:flex;flex-direction:column;gap:2px;min-width:200px}.ititle h3{font-size:20px}
 .overview .cardhead{flex-wrap:wrap}
+.ovmini{display:none}.overview.folded>.cardhead{flex-wrap:nowrap;padding-top:10px;padding-bottom:10px}
+.overview.folded>.cardhead>:not(.foldhead,.ovmini,.pinbtn){display:none}.overview.folded .foldhead h3{position:absolute;left:-9999px}
+.overview.folded .ovmini{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:18px;align-items:center;cursor:default}
+.overview.folded .ovmini .gnum .v{font-size:15px}
 .overview .gbar.ed{overflow:visible;height:34px;background:transparent}
 .oseg{position:absolute;top:0;bottom:0;box-sizing:border-box;border:0;border-radius:5px;padding:0 7px;background:var(--n25);color:var(--soft);font-size:11px;font-weight:600;text-align:left;overflow:hidden;cursor:pointer;display:flex;align-items:center}
 .oseg span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -538,7 +542,8 @@ details summary{cursor:pointer}
 .oseg.post{opacity:.55}
 .oseg.pre{background-color:var(--n17);border:1px solid var(--n25);background-image:repeating-linear-gradient(135deg,rgba(200,206,214,.12) 0 5px,transparent 5px 10px)}
 .oseg.pre.ctw{background-color:var(--blue-bg0);color:var(--blue3);border:1px dashed var(--blue-line);background-image:repeating-linear-gradient(135deg,rgb(var(--blue-rgb)/.14) 0 5px,transparent 5px 10px)}
-.oseg.sel{outline:2px solid var(--accent);outline-offset:-2px}
+.oseg.dark{color:var(--n08)}.oseg.light{color:var(--text)}
+.oseg.sel{outline:2px solid var(--text);outline-offset:-1px;z-index:2}
 .oseg.dropto{outline:2px dashed var(--blue)}
 .omark{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -10px;padding:0;z-index:4;border-radius:50%;background:var(--bg);border:3px solid var(--blue);cursor:pointer;box-sizing:border-box}
 .omark.kc{border-color:var(--attn)}.omark.pause{border-color:var(--dim);border-radius:4px}
@@ -1339,6 +1344,7 @@ function glancePanel(x,ed){const d=ed?ed.d:SVT.data&&SVT.data.folder===x.folder?
   else{const t=run===undefined?"…":"–:––";
    num=h("div",{class:"gnum"+(me?" me":"")},h("span",{class:"l",text:"Bumper"}),h("span",{class:"v",text:t}),run===null?h("div",{class:"gtip",text:"No bumper or message found: an item titled “bumper”, else one titled sermon, message or teaching"}):"");
    len=h("div",{class:"gnum"},h("span",{class:"l",text:"Length"}),h("span",{class:"v len",text:run===undefined?"…":"–:––"}))}
+  if(me)card.mine=[track,len,num];
   grid.append(track,len,num)});
  const step=end>2700?600:300,ticks=[];for(let t=0;t<=end;t+=step)ticks.push(h("span",{style:"left:"+pct(t),text:clock(t)}));
  if(pre)ticks.push(h("span",{class:"pre",style:"left:"+pct(-pre),text:"−"+clock(pre)}));
@@ -1954,7 +1960,7 @@ function sideStrip(){const P=SV.P;
   if(r.kind==="header"){out.push(h("div",{class:"pcsrule",title:r.title||"Header",role:"separator"}));return}
   const on=view==="editor"?(r.song&&r.folder?r.folder===ed.folder:SV.sel==="r"+i):SV.sel==="r"+i;
   if(isSong(r)){n++;const st=r.song?sideState(r):"red";
-   const c=r.song&&r.folder?songLive(P,r,n-1):null;
+   const c=r.song?songLive(P,r,n-1):null;
    out.push(h("button",{class:"pcsdot "+(c?inkOn(c):"plain")+(on?" on":""),style:c?"background:"+c:null,title:r.title+" · "+(r.song?svStateRow(r).text:"No Library song linked yet"),onclick:()=>sidePick(r,i),
     ondblclick:r.song&&r.folder&&view==="services"?()=>openEditor(r.folder):null},String(n),st==="green"?"":h("i",{class:st})));return}
   const k=r.countdown?"countdown":r.type==="video"?"video":"other";
@@ -1963,7 +1969,7 @@ function sideStrip(){const P=SV.P;
  return out}
 // the color a song's group gets in the Live set (Settings > Colors > Song groups): the build's own order, which passes over a
 // song with no tracks (null); by its place among the songs until every song is in the Library and the service can be laid out
-function songLive(P,r,k){const C=SET&&SET.colors&&SET.colors.songs,G=P.preview&&P.preview.groups;if(!C||!C.length)return null;
+function songLive(P,r,k){if(!r.folder)return null;const C=SET&&SET.colors&&SET.colors.songs,G=P.preview&&P.preview.groups;if(!C||!C.length)return null;
  if(G){if(!(r.id in G))return null;k=G[r.id]}return LIVE_COLORS[C[k%C.length]]}
 // dark or light ink, whichever reads on a color
 function inkOn(hex){const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.03928?v/12.92:((v+.055)/1.055)**2.4);
@@ -2142,7 +2148,6 @@ async function refreshLive(){if(!SV.plan||SV.refreshing)return;SV.refreshing=tru
  catch(e){toast(e.message,true)}SV.refreshing=false;render()}
 function openService(st,plan){SV.st=st;SV.plan=plan;SV.P=null;SV.sel=null;SV.autoTried=false;store("tb.app.st",st);store("tb.app.plan",plan);go("services")}
 const fmtBars=b=>{const r=Math.round(b*100)/100;return (r===Math.round(r)?r:r.toFixed(2).replace(/0$/,""))+(Math.abs(r)===1?" bar":" bars")};
-const SONGCOL=[1,2,3,4].map(i=>[`var(--tint${i})`,`var(--tint${i}-text)`]);
 function keyCell(r){if(!r.song)return "—";if(!r.folder)return r.key||"?";
  if(!r.key)return r.library_key+" (no key in plan)";
  if(!r.transpose)return r.key;return r.library_key+" → "+r.key+" ("+(r.transpose>0?"+":"−")+Math.abs(r.transpose)+")"}
@@ -2467,10 +2472,10 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
    if(ctw)blk(id,-ctw,0,"pre ctw","Call to worship "+clock(ctw)+" · not counted","Bridgework's call to worship: a pad held before the first song. It isn't counted in the service's time");
    const x=tOf(r);if(x)mark(x,0)}
   SV.ov={pct,t0s:Object.fromEntries(onClock.map(o=>[o.i,o.t0]))};bar.append(h("div",{class:"ovph",id:"ovph"}));
-  onClock.forEach(({r,i,t0,t1})=>{const st=r.song?svStateRow(r):null,g=st&&st.icon!=="✓"&&st.icon!=="–"?st.icon+" ":"",col=r.song?SONGCOL[n++%SONGCOL.length]:null;
+  onClock.forEach(({r,i,t0,t1})=>{const st=r.song?svStateRow(r):null,g=st&&st.icon!=="✓"&&st.icon!=="–"?st.icon+" ":"",col=r.song?songLive(P,r,n++):null;     // as in the Live set
    const pad=(S.item_pads||{})[r.id],post=run&&run.b&&i>run.b.row;
-   blk("r"+i,t0,t1,(r.song?"song":"item")+(post?" post":""),g+r.title+(pad?" ♪":""),r.title+(st?" · "+st.text:"")+" · "+clock(t1-t0)+(r.song?" · double-click to open it in the Song editor":""),r,
-    col?";background:"+col[0]+";color:"+col[1]:"");
+   blk("r"+i,t0,t1,(r.song?"song":"item")+(col?" "+inkOn(col):"")+(post?" post":""),g+r.title+(pad?" ♪":""),r.title+(st?" · "+st.text:"")+" · "+clock(t1-t0)+(r.song?" · double-click to open it in the Song editor":""),r,
+    col?";background:"+col:"");
    order.push("r"+i);const x=tOf(r);if(x)mark(x,t1)})};
  const xs=(SV.saved||[]).find(y=>y.folder===P.folder)||{folder:P.folder,service_type_id:P.service_type_id||SV.st,service_type:P.service_type,plan_id:SV.plan,dates:P.plan&&P.plan.dates};
  const card=glancePanel(xs,{d:P,pre:cdLen+ctw,total:t,fill});card.classList.add("overview");
@@ -2496,7 +2501,10 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
   h("button",{class:"linkb",title:"Put this item back in the Live set",onclick:()=>svEdit(S=>{S.left_out=(S.left_out||[]).filter(i=>String(i)!==String(x.id));if(!S.left_out.length)delete S.left_out},true)},"Put back"))));
  if(foot.childNodes.length)body.append(foot);
  SV.order=[...new Set(order)];
- return foldable(card,{id:"svc-overview",first:true,held:()=>!!(pv&&pv.error)})}
+ // closed, the title bar has this service's own timeline, length and bumper or buffer: the same ones, moved there and back
+ const own=(card.mine||[]).map(e=>[e,h("span")]),mini=h("div",{class:"ovmini foldkeep"});card.firstElementChild.append(mini);
+ return foldable(card,{id:"svc-overview",first:true,held:()=>!!(pv&&pv.error),
+  drawn:open=>own.forEach(([e,gap])=>{if(open){if(gap.parentNode)gap.replaceWith(e)}else if(!gap.parentNode){e.replaceWith(gap);mini.append(e)}})})}
 document.addEventListener("keydown",e=>{if(view!=="services"||!SV.P||e.metaKey||e.ctrlKey||e.altKey||(e.key!=="ArrowLeft"&&e.key!=="ArrowRight"))return;
  if(e.target&&e.target.closest&&e.target.closest("input,select,textarea,[contenteditable]")||document.querySelector(".scrim,.dialog"))return;
  const o=SV.order||[];if(!o.length)return;const k=o.indexOf(SV.sel);e.preventDefault();
