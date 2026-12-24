@@ -860,3 +860,42 @@ def test_call_to_worship_gets_a_locator_and_straight_in_doesnt(monkeypatch):
     hold = _lay(monkeypatch, items, plan, item_extra={"c": 180})
     assert names(hold) == [(0, "Countdown [nosong]"), (16, "Call to Worship [nosong]"), (20 + 53 * 4, "A")]
     assert hold.songs[0].start == straight.songs[0].start + 53 * 4      # the song moves just as before
+
+
+def _pad_template(folder: Path, *pads) -> Path:
+    """A Template.als whose Pad Group holds these (name, sample path, root note) instruments."""
+    from bridgework import als
+    track = lambda kind, i, group, name, body="": (
+        f'\t\t\t<{kind} Id="{i}">\n\t\t\t\t<Name>\n\t\t\t\t\t<EffectiveName Value="{name}" />\n\t\t\t\t</Name>\n'
+        f'\t\t\t\t<TrackGroupId Value="{group}" />\n{body}\t\t\t</{kind}>\n')
+    part = lambda file, root: (f'<OriginalSimpler><MultiSamplePart Id="0"><RootKey Value="{root}" /><SampleRef><FileRef>'
+                               f'<RelativePathType Value="3" /><RelativePath Value="{file}" /><Path Value="/nowhere/{file}" />'
+                               '</FileRef></SampleRef></MultiSamplePart></OriginalSimpler>\n')
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>\n<Ableton>\n\t<LiveSet>\n\t\t<Tracks>\n' + track("GroupTrack", 1, -1, "Pad Group")
+           + "".join(track("MidiTrack", 2 + n, 1, name, part(file, root)) for n, (name, file, root) in enumerate(pads))
+           + "\t\t</Tracks>\n\t</LiveSet>\n</Ableton>\n")
+    folder.mkdir(parents=True, exist_ok=True)
+    als.write_als(folder / "Template.als", xml)
+    return folder / "Template.als"
+
+
+def test_listen_gets_a_short_copy_of_the_recording_the_pad_plays(tmp_path, monkeypatch):
+    import wave
+    monkeypatch.setattr(prod, "_pad_cache", lambda: tmp_path / "cache")
+    t = _pad_template(tmp_path / "Template", ("Pad Warm", "Samples/Warm &amp; Low.wav", 48), ("Pad Clouds", "Samples/Clouds.wav", 60),
+                      ("Pad Gone", "Samples/Gone.wav", 60), ("Pad Bad", "Samples/Bad.wav", 60))
+    (t.parent / "Samples").mkdir()
+    for name, level in (("Warm & Low", 1), ("Clouds", 2)):
+        with wave.open(str(t.parent / "Samples" / f"{name}.wav"), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(100); w.writeframes(bytes([level, 0]) * 100 * 200)
+    (t.parent / "Samples" / "Bad.wav").write_bytes(b"not audio")
+    f, root = prod.pad_audio(t, "Pad Warm")
+    with wave.open(str(f)) as w:
+        assert (root, w.getnframes(), w.readframes(1)) == (48, prod.PAD_SECONDS * 100, b"\1\0")
+    clouds = prod.pad_audio(t)                                   # no pad picked, or one the template lost: the default
+    assert clouds[1] == 60 and clouds == prod.pad_audio(t, "Pad Clouds") == prod.pad_audio(t, "Not there") != (f, root)
+    stamp = f.stat().st_mtime_ns
+    assert prod.pad_audio(t, "Pad Warm")[0].stat().st_mtime_ns == stamp          # made once
+    assert prod.pad_audio(t, "Pad Gone") is None and prod.pad_audio(t, "Pad Bad") is None        # the page plays its synth
+    assert prod.pad_audio(tmp_path / "none.als") is None
+    assert len(list((tmp_path / "cache").iterdir())) == 2                        # nothing half made left behind

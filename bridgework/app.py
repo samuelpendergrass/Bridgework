@@ -2540,6 +2540,18 @@ def make_handler(state: dict):
                     if f is None:
                         return self._send(404, {"error": "That countdown's sound can't be read here (no afconvert or ffmpeg?)."})
                     return self._send(200, f.read_bytes(), "audio/wav")
+                if path == "/api/service/pad-audio":             # the recording a template pad plays, for Listen
+                    got = production.pad_audio(paths.template_als(root()), self._query().get("pad", ""))
+                    if got is None:
+                        return self._send(200, {"synth": True})         # the page plays its own pad
+                    data = got[0].read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "audio/wav")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("X-Pad-Root", str(got[1]))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    return self.wfile.write(data)
                 if path == "/api/library/progress":         # what the Library read is doing (the loading screen)
                     return self._send(200, PROGRESS)
                 if path == "/api/library/art":          # a song's artwork, small, for the Library list

@@ -1029,6 +1029,101 @@ def listen_audio(config: Path, name: str) -> Optional[Path]:
     return None
 
 
+PAD_SECONDS = 150            # of a pad's recording kept for Listen; the page loops it for a longer pad
+
+
+def pad_sample(template: Path, name: str = "") -> Optional[Tuple[Path, int]]:
+    """(recording, the note it's recorded at) of one of the template's pads: `name`, or the default pad when the
+    template has no such pad. None when that pad's instrument plays no audio file that's there."""
+    from html import unescape
+    try:
+        xml = als.read_als(template)
+    except (OSError, ValueError, EOFError):
+        return None
+    ts = template_tracks(xml)
+    by_id = {t.id: t for t in ts}
+    pads = [t for t in ts if is_pad(t, by_id)]
+    want = name if name in [t.name for t in pads] else default_pad([t.name for t in pads])
+    track = next((t for t in pads if t.name == want), None)
+    for part in re.findall(r"<MultiSamplePart\b.*?</MultiSamplePart>", track.body(xml), re.S) if track else []:
+        ref = re.search(r"<FileRef>.*?</FileRef>", part, re.S)
+        root = re.search(r'<RootKey Value="(\d+)" />', part)
+        if not ref or not root:
+            continue
+        places = [re.search(rf'<{k} Value="([^"]*)" />', ref.group(0)) for k in ("RelativePath", "Path")]
+        for m in places:
+            if m and m.group(1):
+                f = Path(template).parent / unescape(m.group(1))          # an absolute path stands as it is
+                if f.is_file():
+                    return f, int(root.group(1))
+    return None
+
+
+def _pad_cache() -> Path:
+    return Path.home() / "Library" / "Application Support" / "Bridgework" / "Pads"
+
+
+def _wav_start(src: Path, out: Path) -> bool:
+    """Copy the first PAD_SECONDS of a WAV; False when it isn't one Python can read."""
+    import wave
+    try:
+        with wave.open(str(src)) as r, wave.open(str(out), "wb") as w:
+            w.setnchannels(r.getnchannels())
+            w.setsampwidth(r.getsampwidth())
+            w.setframerate(r.getframerate())
+            w.writeframes(r.readframes(PAD_SECONDS * r.getframerate()))
+        return True
+    except (wave.Error, EOFError):
+        return False
+
+
+def pad_audio(template: Path, name: str = "") -> Optional[Tuple[Path, int]]:
+    """(WAV, its note) for Listen: the start of the recording the Live set's pad plays. The recordings are long
+    and on Google Drive, so a short copy is made once and kept on this Mac until the file changes. None when
+    there's none or it can't be read (the page then plays its own soft synth)."""
+    import hashlib
+    import shutil
+    import subprocess
+    import tempfile
+    got = pad_sample(template, name)
+    if not got:
+        return None
+    src, root = got
+    try:
+        st = src.stat()
+        tag = hashlib.sha1(f"{src}|{st.st_mtime_ns}|{st.st_size}|{PAD_SECONDS}".encode()).hexdigest()[:16]
+        out = _pad_cache() / f"{tag}.wav"
+        if out.is_file():
+            return out, root
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="bridgework-pad-") as d:
+            whole, short = Path(d) / "whole.wav", Path(d) / "short.wav"
+            done = _wav_start(src, short)
+            tool = shutil.which("afconvert") or ("/usr/bin/afconvert" if Path("/usr/bin/afconvert").exists() else None)
+            cmds = [[tool, "-f", "WAVE", "-d", "LEI16@44100", str(src), str(whole)]] if tool else []
+            if shutil.which("ffmpeg"):
+                cmds.append(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-vn", "-ar", "44100",
+                             "-c:a", "pcm_s16le", str(whole)])
+            for cmd in cmds:
+                if done:
+                    break
+                try:
+                    done = subprocess.run(cmd, capture_output=True, timeout=300).returncode == 0 and _wav_start(whole, short)
+                except subprocess.SubprocessError:
+                    continue
+            if not done:
+                return None
+            part = out.with_name(f".{Path(d).name}.part")          # complete, or not there at all
+            try:
+                shutil.copyfile(short, part)
+                part.replace(out)
+            finally:
+                part.unlink(missing_ok=True)
+        return out, root
+    except OSError:
+        return None
+
+
 def opening_info(plan, segs) -> Optional[dict]:
     """How the countdown leads into the first song for this service: the countdown item and the
     song after it, the countdown's key against the song's, and the pad to bridge them."""
