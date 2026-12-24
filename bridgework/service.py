@@ -90,18 +90,6 @@ class PlacedSong:
         return self.start + last.dst_end
 
     @property
-    def click_end(self) -> float:
-        """Where its click should stop: the downbeat of the End it finishes on (the first, when it finishes on
-        several), or the end of its last section. An End whose click was switched on by hand keeps it."""
-        from . import made
-        k = len(self.placements)
-        while k and is_ending(self.placements[k - 1].name) and not made.click_chosen(self.song, self.placements[k - 1].src_start):
-            k -= 1
-        if k < len(self.placements):
-            return self.start + self.placements[k].dst_start
-        return self.start + (self.placements[-1].dst_end if self.placements else 0.0)
-
-    @property
     def bpm(self) -> float:
         """The tempo the song plays at in this service."""
         return self.item.bpm or self.song.bpm
@@ -190,10 +178,7 @@ def group_order(layout) -> dict:
     return {x: k for k, x in enumerate(ids)}
 
 
-def is_ending(name: str) -> bool:
-    """A section that marks where a song ends: Ending or End (any number, e.g. "Ending 2").
-    Not Outro: an Outro is played through, so the song ends after it."""
-    return re.match(r"(ending|end)\b", re.sub(r"[^a-z0-9]+", " ", (name or "").lower()).strip()) is not None
+is_ending = si.is_ending
 
 
 def _next_bar(t: float) -> float:
@@ -606,7 +591,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
         return si._insert_arranger_clips(body, "\n".join(clips))
 
     def stem_regions(ps: PlacedSong, stem: si.Stem) -> List[si.Placement]:
-        return si.regions_for(stem, ps.placements, ps.song.numerator)
+        return si.regions_for(stem, ps.placements, ps.song)
 
     def stem_clips(ps: PlacedSong, stem: si.Stem, pitch: bool, until: Optional[float] = None) -> List[str]:
         """Clips for one song's stem; `until` trims them so a shared track never overlaps itself."""
@@ -650,7 +635,8 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
                 until = None
                 if nxt:
                     nstem = find(nxt, word)
-                    until = nxt.start + (stem_regions(nxt, nstem)[0].dst_start if nstem else 0)
+                    first = stem_regions(nxt, nstem)[:1] if nstem else []
+                    until = nxt.start + (first[0].dst_start if first else 0)
                 clips += stem_clips(ps, stem, pitch=False, until=until)
         parts.append(group_output(si.clips_like_track(si.set_color(audio_track(name, aux, None, clips), colors.get(word))), output))
     sections = template_track("Sections")
@@ -725,7 +711,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
         clips = []
         def ref_regions(p):
             rs = p.song.set_reference
-            return si.regions_for(rs, p.placements, p.song.numerator) if rs is not None else \
+            return si.regions_for(rs, p.placements, p.song) if rs is not None else \
                 si.stem_regions("Reference", p.placements, p.song.numerator)
         for k, (ps, got) in enumerate(refs):
             nxt = refs[k + 1][0] if k + 1 < len(refs) else None

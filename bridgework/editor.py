@@ -590,7 +590,7 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
                         "notes": [n.split("] ", 1)[-1] for n in ss.notes if n.startswith("[")]},
                 "plan": setaudio.play_plan(ss)}
     regions = {"stems": play(placements), "vocal": play([p for p in placements if p.lyric_src != -1])}
-    return {"blocks": blocks, "cuts": cuts, "beats": beats, "regions": regions}
+    return {"blocks": blocks, "cuts": cuts, "beats": beats, "regions": regions, "click_end": si.click_end(song, placements)}
 
 
 def _set_refs(folder: Path, settings: dict) -> list:
@@ -711,6 +711,8 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
     return {"title": song.title, "key": song.key, "key_detected": getattr(song, "key_detected", song.key), "bpm": song.bpm, "numerator": song.numerator, "meter": si.meter_label(song),
             "length": max(si.song_end(song) if made_spec else song.length,
                           si.reference_end_beats(Path(song.folder), song.bpm) or 0), "sections": secs, "stems": stems, "auxes": si.AUXES,
+            # where a download's click stops in a mix (a song without tracks has its click made to stop there)
+            "click_end": None if made_spec or song.set_path else si.click_end(song, si.straight_through(song)),
             "settings": settings, "folder": Path(song.folder).name, "set_names": _set_names(song, write),
             "made": made_spec, "sections_edited": bool(settings.get("sections")),
             "set_click": _set_click_info(song) if not made_spec else None,
@@ -4511,7 +4513,7 @@ async function rhGroups(my,a,report,alive){
     acc=group(part,cue||rhKeeps(part)?0:my.steps+comp,/vocal|soprano|alto|tenor|bgv/i.test(t.name+" "+part)),gain=cue?1:Math.pow(10,(t.db||0)/20);
    for(const f of new Set(t.clips.map(c=>c.file))){const buf=await load(async()=>soloBuf[f]||decode(f),t.name);if(!alive())return null;
     for(const c of t.clips)if(c.file===f)addW(acc,buf,c.src,c.at,c.at+c.len,gain,c.fin||0,c.fout||0)}}}
- else{const guide=guideStem(),guideFile=guide&&((L&&L.guide_file)||guide.file);
+ else{const clickEnd=(L?L.click_end:S.click_end)??Infinity,guide=guideStem(),guideFile=guide&&((L&&L.guide_file)||guide.file);
   const levels=(((S.settings.mixes)||[]).find(m=>m.name===my.mix)||{}).tracks||{};
   const used=rhUsed(),drop=(part,auto)=>my.spare&&rhSpare(part,auto,used);
   const stems=S.stems.filter(s=>!s.reference).filter(s=>{const isG=guide&&s.file===guide.file;
@@ -4520,8 +4522,9 @@ async function rhGroups(my,a,report,alive){
   for(const s of stems){const isG=guide&&s.file===guide.file,cue=isG||isClick(s),file=isG?guideFile:s.file;
    const buf=await load(async()=>soloBuf[file]||decode(file),s.name);if(!alive())return null;
    const part=cue?(a.split?(isG?"guide":"click"):"cues"):stemPart(s)||"rest",acc=group(part,cue||s.unpitched||rhKeeps(part)?0:my.steps+comp,s.vocal||/vocal|soprano|alto|tenor/i.test(part)),lv=levels[s.name]||{},gain=cue||lv.on===false?1:Math.pow(10,(lv.db||0)/20);
-   if(!L)addW(acc,buf,0,0,buf.duration/spb,gain,0,0);
-   else for(const r of apRegions(L,isG?"guide":isClick(s)?"click":s.vocal?"vocal":""))addW(acc,buf,r.s0,r.d0,r.d1,gain,r.fin||0,r.fout||0)}
+   const to=!isG&&isClick(s)?clickEnd:Infinity;                   // the click stops at the End, as in the Live set
+   if(!L)addW(acc,buf,0,0,Math.min(to,buf.duration/spb),gain,0,0);
+   else for(const r of apRegions(L,isG?"guide":isClick(s)?"click":s.vocal?"vocal":""))if(r.d0<to)addW(acc,buf,r.s0,r.d0,Math.min(to,r.d1),gain,r.fin||0,r.fout||0)}
   for(const f of files){const k=f.startsWith("ref:")?f:"custom:"+f,buf=await load(async()=>soloBuf[k]||decode(k),"a custom take");if(!alive())return null;
    for(const t of custom)for(const c of t.clips)if(c.file===f)addW(group(t.part||"rest",t.unpitched||rhKeeps(t.part)?t.steps:my.steps+t.steps+comp,t.vocal),buf,c.src,c.at,c.at+c.len,1,c.fin||0,c.fout||0)}}
  const n=Math.max(0,...Object.values(groups).map(g=>g.end));if(!n)throw new Error("There's no audio to mix.");

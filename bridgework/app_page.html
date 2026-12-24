@@ -2657,10 +2657,8 @@ async function lsResume(ac){if(ac.state!=="running")await Promise.race([ac.resum
 function lsCancel(){LS.cancel=true;LS.busy=false;LS.job=(LS.job||0)+1;if(LS.bar)LS.bar.stop();LS.msg="";render()}
 // keep only the last few mixes: a whole song is a few hundred MB of audio
 function lsKeep(k,v){LS.order=(LS.order||[]).filter(x=>x!==k);LS.order.push(k);LS.cache[k]=v;while(LS.order.length>3)delete LS.cache[LS.order.shift()];return v}
-// the click stops at the song's End (a download's Click can count on through its ring-out, into the next song)
-function lsClickOff(buf,sec){const at=Math.max(0,Math.round(sec*buf.sampleRate));if(at<buf.length)for(const c of [0,1])buf.getChannelData(c).fill(0,at)}
 async function lsMix(s,win,pitch,report,at,span){const comp=pitch?-12*Math.log2(s.play_bpm/s.bpm):0,steps=pitch?s.steps:0;
- const k=JSON.stringify([s.id,s.sequence,steps,s.mix,win,Math.round(comp*1000),s.click_end]);if(LS.cache[k])return LS.cache[k];
+ const k=JSON.stringify([s.id,s.sequence,steps,s.mix,win,Math.round(comp*1000)]);if(LS.cache[k])return LS.cache[k];
  report(at,"Opening "+s.title);const f=await setSongFrame(s.id);
  try{const got=await f.contentWindow.bwRender({sequence:s.sequence,steps,mix:s.mix==null?undefined:s.mix,click:true,guide:true,spare:false,window:win,split:true,comp,fast:true},
    (x,t)=>report(at+span*0.1+span*0.9*x,s.title+" · "+t),()=>!LS.cancel);
@@ -2670,7 +2668,6 @@ async function lsMix(s,win,pitch,report,at,span){const comp=pitch?-12*Math.log2(
   for(const g of got.groups){if(LS.cancel)throw new Error("stopped");const b=out[g.part==="click"||g.part==="guide"?g.part:"song"],L=b.getChannelData(0),R=b.getChannelData(1);
    const gl=g.l,gr=g.r,n=Math.min(got.n,gl.length);for(let i=0;i<n;i++){L[i]+=gl[i];R[i]+=gr[i]}
    g.l=g.r=null;await new Promise(r=>setTimeout(r,0))}           // let each part go once it's in, and keep the page answering
-  lsClickOff(out.click,(s.click_end-win[0])*60/s.bpm);
   return lsKeep(k,out)}
  finally{f.remove()}}
 // the transition's timeline, in seconds from where the first song's stretch starts

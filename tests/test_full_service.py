@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from bridgework import als, app, libcache, lyric_text as lt, pro_playlist, songcache
+from bridgework import als, app, arrange, libcache, lyric_text as lt, made, pro_playlist, songcache
 from bridgework import song_import as si
 from bridgework.propresenter import parse_presentation
 from test_engine import msg, uuid
@@ -164,6 +164,34 @@ def test_songs_play_in_the_services_keys(built):
         assert all(a[1] <= b[0] for a, b in zip(clips, clips[1:]))
     for *_, file in bass:
         assert (built.parent / file).is_file()              # where the set looks for its audio
+
+
+def test_the_click_stops_at_each_songs_end(built):
+    """The download's Click counts on through the ring-out; the band's tracks ring on."""
+    clicks = _clips(built, "Click +CLICK")
+    assert [max(e for s, e, *_ in clicks if a <= s < b) for a, b in ((20, 56), (56, 100), (100, 148), (148, 999))] == \
+        [48, 96, 128, 188]                                  # each Ending's downbeat (the Sections above)
+    assert [e for _s, e, *_ in _clips(built, "Bass")][:2] == [56, 104]
+
+
+def test_where_a_songs_click_stops(tmp_path):
+    root = _tracks_folder(tmp_path / "Tracks")
+    road = si.read_multitracks(next((root / "Library").glob("Morning Road*")))
+    click = next(s for s in road.stems if s.name == "Click")
+
+    def stops(song, stem, sequence=None):
+        placed = arrange.place(song, sequence)[0] if sequence else si.straight_through(song)
+        return si.regions_for(stem, placed, song)[-1].dst_end
+    assert stops(road, click) == 40                                           # the song in full
+    assert stops(road, click, ["Chorus", "Verse 1", "Ending"]) == 40          # an arrangement made in Bridgework
+    assert stops(road, click, ["Verse 1", "Ending", "Ending"]) == 24          # it finishes on two: the first
+    assert stops(road, click, ["Ending", "Chorus"]) == 28                     # an Ending in the middle is played through
+    ending = {"name": "Ending", "bars": 2}
+    for title, end, want in (("Plain", ending, 12), ("Kept", {**ending, "click": True}, 20)):    # songs without tracks
+        f, _ = made.create(root / "Library", root / "Config", {"title": title, "key": "C", "bpm": 120, "numerator": 4,
+                                                               "count_in": 1, "sections": [{"name": "Verse", "bars": 2}, end]})
+        song = si.read_multitracks(f)
+        assert stops(song, made.click_stem(song)) == want
 
 
 def test_lyrics_land_where_they_were_tapped(built):

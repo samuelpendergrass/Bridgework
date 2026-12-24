@@ -2147,8 +2147,7 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
                            "steps": service.transpose_steps(song.key, it.key) if song.key and it.key else 0,
                            "mix": it.mix, "bpm": song.bpm, "play_bpm": placed.bpm,
                            "count_in": first.dst_end if first is not None and si.is_count_in(first.name) else 0.0,
-                           "end": placed.end, "length": placed.audio_end, "lyrics": cues,
-                           "click_end": placed.click_end}
+                           "end": placed.end, "length": placed.audio_end, "lyrics": cues}
     return {"songs": out, "notes": notes, "pitch": rehearsal.tool_status()["tools"]["rubberband"]}
 
 
