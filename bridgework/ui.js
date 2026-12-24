@@ -104,21 +104,33 @@ function sectionColor(name,own){const k=colorKey(name),base=k.replace(/ \d+$/,""
  for(const t of [own||{},GROUP_COLORS]){if(t[k])return t[k];if(t[base])return t[base]}
  const w=Object.keys(GROUP_COLORS).find(w=>base.replace(/ /g,"").startsWith(w));return w?GROUP_COLORS[w]:"var(--n32)"}
 
-// ---- a card that opens and closes. Cards start closed; a pinned one starts open every time, and `first` (the top card
-// of a page) starts pinned. Opening one lasts until foldReset (leaving the page); pins are kept on this Mac.
+// ---- cards that open and close. Cards start closed; a pinned one starts open every time, and `first` (the top card of
+// a page, or the one the page is for) starts pinned. Opening one lasts until foldReset (leaving the page); pins are kept on
+// this Mac.
 let FOLDS={};
 const foldReset=()=>{FOLDS={}};
 const PINKEY="tb.pins",isPinned=(id,first)=>{const p=recall(PINKEY,{})[id];return p==null?!!first:p};
 const PIN_SVG='<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="pinfill" d="M5.5 1.8h5M6.3 1.8v4.4L4 9.2h8L9.7 6.2V1.8"/><path d="M8 9.2v5"/></svg>';
-// o: {id, title, sub, first, open: starts open whatever the pin says (something in it needs doing), body: [elements]}
-function foldCard(o){const el=mk,card=el("section","card foldcard"),top=el("div","cardhead"),head=el("button","foldhead"),pin=el("button","pinbtn"),body=el("div","cardbody");
- const h2=el("h2","",o.title);h2.id=o.id;h2.style.fontSize="16px";card.setAttribute("aria-labelledby",o.id);body.id=o.id+"-body";
- const cv=el("span","cv","▶");cv.setAttribute("aria-hidden","true");head.append(cv,h2);if(o.sub)head.append(el("span","dim",o.sub));
- head.type=pin.type="button";head.setAttribute("aria-controls",body.id);pin.innerHTML=PIN_SVG;
- const draw=()=>{const p=isPinned(o.id,o.first),open=FOLDS[o.id]!=null?FOLDS[o.id]:p||!!o.open;
+// foldable(card, o) does it to a .card whose first child is its .cardhead, title first; the rest shows only while it's open.
+// Controls in the title bar keep working, and using one opens the card. o:
+//   id: its pin's name · first · open: starts open whatever the pin says (something in it needs doing)
+//   held(): true while it must stay open · opened(): after it opened (to draw what needs its width)
+function foldable(card,o){const top=card.firstElementChild,h=top.querySelector("h2,h3"),name=h.textContent,head=mk("button","foldhead"),pin=mk("button","pinbtn"),cv=mk("span","cv","▶");
+ card.classList.add("foldcard");card.dataset.fold=o.id;cv.setAttribute("aria-hidden","true");h.replaceWith(head);head.append(cv,h);top.append(pin);
+ head.type=pin.type="button";pin.innerHTML=PIN_SVG;pin.setAttribute("aria-label","Pin "+name+" open");
+ const isOpen=()=>!card.classList.contains("folded");
+ const draw=()=>{const p=isPinned(o.id,o.first),open=!!(o.held&&o.held())||(FOLDS[o.id]!=null?FOLDS[o.id]:p||!!o.open);
   card.classList.toggle("folded",!open);head.setAttribute("aria-expanded",open?"true":"false");
   pin.setAttribute("aria-pressed",p?"true":"false");pin.title=p?"Pinned: opens with the page. Click to unpin":"Pin open: always open when you come to this page";
-  pin.setAttribute("aria-label","Pin "+o.title+" open");pin.querySelector(".pinfill").setAttribute("fill",p?"currentColor":"none")};
- head.onclick=()=>{FOLDS[o.id]=card.classList.contains("folded");draw()};
- pin.onclick=()=>{const p=!isPinned(o.id,o.first);store(PINKEY,{...recall(PINKEY,{}),[o.id]:p});FOLDS[o.id]=p||!card.classList.contains("folded");draw()};
- body.append(...o.body.filter(x=>x!==""&&x!=null));top.append(head,pin);card.append(top,body);draw();return card}
+  pin.querySelector(".pinfill").setAttribute("fill",p?"currentColor":"none")};
+ const set=open=>{const was=isOpen();FOLDS[o.id]=open;draw();if(!was&&isOpen()&&o.opened)o.opened()};
+ pin.onclick=()=>{const p=!isPinned(o.id,o.first);store(PINKEY,{...recall(PINKEY,{}),[o.id]:p});set(p||isOpen())};
+ // the whole title bar opens and closes it, except its other controls
+ top.addEventListener("click",ev=>{const c=ev.target.closest("button,input,select,a,label,.menu");if(!c||c===head)set(!isOpen())});
+ top.addEventListener("click",ev=>{const c=ev.target.closest("button,input,select,a,label");if(c&&c!==head&&c!==pin&&!isOpen())FOLDS[o.id]=true,draw()},true);
+ card.refold=draw;          // for when what o.held() says changes without the page being drawn again
+ draw();return card}
+// a whole one: {title, sub, body: [elements]} and foldable's
+function foldCard(o){const card=mk("section","card"),top=mk("div","cardhead"),body=mk("div","cardbody"),h2=mk("h2","",o.title);
+ h2.id=o.id;h2.style.fontSize="16px";card.setAttribute("aria-labelledby",o.id);top.append(h2);if(o.sub)top.append(mk("span","dim",o.sub));
+ body.append(...o.body.filter(x=>x!==""&&x!=null));card.append(top,body);return foldable(card,o)}

@@ -2284,7 +2284,7 @@ function tabState(k){const ok=n=>({st:"ok",note:n}),miss=n=>({st:"miss",note:n})
   return n?ok(n+" arrangement"+(n>1?"s":"")+" besides the song as downloaded"):opt("Optional: the song as downloaded is always there")}
  return opt("")}
 // each tab opens small: the line-up closed, the section sheet on one row, How recording works closed
-function goTab(k){if(k===tab||!S)return;stop();stopSolo();solo=null;alStop();LINE_T=null;lineOpen=null;sheetAll=false;songOpen={};howtoOpen=false;if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}
+function goTab(k){if(k===tab||!S)return;stop();stopSolo();solo=null;alStop();LINE_T=null;lineOpen=null;sheetAll=false;foldReset();howtoOpen=false;if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}
 // the app's banner asks for a tab (Song setup → the tab that needs work)
 window.addEventListener("message",e=>{const d=e.data;if(e.source!==window.parent||!d||d.tb!=="goTab")return;
  const k=tabId(d.tab);if(k)goTab(k)});
@@ -2863,7 +2863,7 @@ function moveSlideHeads(beats){syncRecOpen();const at=playingAt(beats);
  if(sec){sec.classList.add("playing");const lbl=sec.querySelector(".nowat");if(lbl)lbl.textContent=`▶ bar ${Math.round(now.s.bar*100)/100}`+(v?" · "+v:"");
   }}
 // keep everything that shows taps or playback in step, without redrawing the editor
-function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;{const lp=document.querySelector(".lyrpanel");if(lp)lp.classList.toggle("recsticky",!!rec)}{const rp=document.getElementById("recplan");if(rp&&rp.textContent!==planText())rp.textContent=planText()}const E=tapEntries();const idx={};E.forEach((e,i)=>idx[e.key]=i);
+function refreshTaps(){if(tab!=="lyrics"||!S||!S.text||!taps)return;{const lp=document.querySelector(".lyrpanel");if(lp&&lp.classList.contains("recsticky")!==!!rec){lp.classList.toggle("recsticky",!!rec);lp.refold()}}{const rp=document.getElementById("recplan");if(rp&&rp.textContent!==planText())rp.textContent=planText()}const E=tapEntries();const idx={};E.forEach((e,i)=>idx[e.key]=i);
  document.querySelectorAll(".rows .r[data-b]").forEach(r=>{const b=block(r.dataset.b);if(!b)return;const i=+r.dataset.i;
   const t=blockTimes(b,ver)[i];const k=ver===DEF?keyFor(b,i):null;const n=k!=null&&idx[k]!=null?idx[k]:-1;
   const badge=r.querySelector(".t");if(badge.tagName==="INPUT"){if(document.activeElement!==badge)badge.value=t!=null?fmt(t):""}else badge.textContent=t!=null?fmt(t):"—";badge.classList.toggle("set",t!=null);
@@ -3229,7 +3229,7 @@ function drawLyrics(m){if(!taps){loadTaps();histReset();openSecs.clear();recOpen
  const howto=$("details",{class:"howto"},$("summary",{text:"How recording works"}),hint);
  howto.open=howtoOpen;howto.ontoggle=()=>{howtoOpen=howto.open};
  panel.append($("div",{class:"lyrbody"},...tapBar(),$("div",{class:"recplan",id:"recplan",text:planText()}),howto,vhint,songBar()));
- m.append(panel);
+ m.append(pane(panel,"layouts",{main:true,held:()=>!!rec}));
  if(!coreList().length)m.append($("div",{class:"notice",text:noCoreReason()}));
  if(refLooksOff()&&chosen.some(f=>f.startsWith("ref:")))m.append($("div",{class:"notice warn"},$("span",{text:refOffText()+" Taps made against it can land in the wrong place."}),
   $("button",{class:"primary",onclick:()=>{stop();tab="tracks";draw();if(canFind())findSections()}},canFind()?"Find its sections →":"Check it on the Tracks tab →")));
@@ -3700,25 +3700,23 @@ function lockIcon(tip){const s=$("span",{class:"lock",role:"img","aria-label":"L
 function sourceCard(){const o=S.origin||["",""],E=S.made,stems=(S.stems||[]).filter(x=>!x.reference).length,n=S.numerator||4,first=S.sections[0];
  const facts=E?["Click and Guide made by Bridgework"]:[stems+" stem"+(stems===1?"":"s"),
   first&&first.start>0?"count-in "+first.start/n+" bar"+(first.start/n===1?"":"s"):"no count-in"];
- const f=E&&refChoice().file,open=!!songOpen.src;
- const card=$("div",{class:"card"+(open?"":" folded")},$("div",{class:"cardhead"},$("h3",{text:"Where the song comes from"}),
-   $("span",{class:"lbl",text:(o[0]||"Song")+(E?f?" · built to "+f.split("/").pop():" · no recording yet":" · "+facts.join(" · "))}),$("span",{style:"flex:1"}),
-   foldBtn("src",E?"From a recording":"Details")));
- if(!open)return card;
+ const f=E&&refChoice().file;
+ const card=$("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Where the song comes from"}),
+   $("span",{class:"lbl",text:(o[0]||"Song")+(E?f?" · built to "+f.split("/").pop():" · no recording yet. Open this to build it to one":" · "+facts.join(" · "))})));
  card.append($("div",{class:"srcbox"},$("b",{text:o[0]||"Song"}),$("span",{class:"lbl",text:o[1]||""}),
    $("span",{class:"lbl mono",text:facts.join(" · ")})));
  const rec=recordingCard();if(rec){rec.classList.add("subcard");card.append(...rec.childNodes)}
- return card}
+ return pane(card,"source")}
 // A Bridgework song built to a recording: the reference (an MP3, say) gives the song its tempo and the place its
 // first section starts, so the click lines up with it. Find does both (the song follows the file's tempo; the
 // file is lined up so the song's first downbeat lands on the recording's), Listen plays it with the click, and the
 // buttons move the downbeat, or halve or double the tempo (a guess can be off by that), keeping the downbeat put.
 let fitMsg="",fitBusy=false;
-// The Song tab's cards open folded on each visit, like a track's Line up: the title bar says what's set, and its
-// button opens the rest. songOpen holds the open ones (src, guide) until the tab is left; Sections uses sheetAll.
-let songOpen={};
-const foldBtn=(key,label,shut="Hide")=>{const on=key==="sec"?sheetAll:!!songOpen[key];return $("button",{class:"foldbtn"+(on?" on":""),"aria-expanded":on?"true":"false",
- onclick:()=>{if(key==="sec")sheetAll=!on;else songOpen[key]=!on;draw()}},on?shut+" ▴":label+" ▾")};
+// A tab's panels open, close and pin like the ones in Settings (foldable, ui.js); a closed one's title bar still says what's
+// set. The top one, and the one the tab is for, start pinned (main). Opening one draws the tab again: a waveform needs
+// its width. (Not while recording, which a redraw would disturb.)
+const pane=(card,id,o={})=>foldable(card,{id:"ed-"+id,first:o.main,open:o.open,held:o.held,opened:()=>{if(rec||ctRec)return;
+ const had=card.contains(document.activeElement);draw();if(had){const b=document.querySelector(`[data-fold="ed-${id}"] .foldhead`);if(b)b.focus({preventScroll:true})}}});
 function recordingCard(){const E=S.made;if(!E)return "";const rc=refChoice(),f=rc.file;
  const head=$("div",{class:"cardhead subhead"},$("h3",{text:"From a recording"}),
   $("span",{class:"lbl",text:f?"The song's tempo and first downbeat come from your reference, "+f.split("/").pop():"Building the song to an MP3? Add it: Bridgework finds its tempo and first downbeat so the click lines up with it, then you type the sections below"}));
@@ -3799,22 +3797,21 @@ function detailsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerato
     const d=+m[2];madeApply(F=>{if(d!==(F.denominator||4))F.bpm=Math.round(F.bpm*d/(F.denominator||4)*100)/100;   // the same speed, counted in the new note
      F.numerator=k;F.denominator=d;F.click_unit=d===4?"quarter":k%3===0?"dotted":"eighth";delete F.guide_groups;      // a new meter starts from its usual count
      for(const s of F.sections)if(s.beats>15)delete s.beats})}}):ro(S.meter||n+"/4");
- return $("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Song details"}),
+ return pane($("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Song details"}),
    $("span",{class:"lbl",text:E?"A Bridgework song: you set these, and its click and guide follow them":"Tempo and meter come from the audio, so they're locked here"})),
   $("div",{class:"dgrid"},
    field("Key",keyBox,keyNote),
    field("Tempo",E?$("div",{class:"dro edit"},tempo,$("span",{class:"lbl",text:(E.denominator||4)===8?"BPM (eighths)":"BPM"})):tempo,E?((E.denominator||4)===8?"In eighth notes, as charts give it (Live counts quarters: "+Math.round(E.bpm/2*100)/100+"). ":"")+"The click and guide are made at this tempo. An arrangement can still have its own.":
     "Measured from "+from+". The stems were recorded at it, so it can't change here; an arrangement can have its own tempo."),
    field("Meter",E?$("div",{class:"dro edit"},meter):meter,E?"Type it as it's counted: 4/4, 5/4, 9/4, 6/8, 12/8. What the click counts is under Click and Guide.":"Read from "+from+"."),
-   field("Bars",$("div",{class:"dro"},$("span",{text:String(bars)})),"The sections below add up to this. Change a section's length to change it.")))}
+   field("Bars",$("div",{class:"dro"},$("span",{text:String(bars)})),"The sections below add up to this. Change a section's length to change it."))),"details",{main:true})}
 async function setKey(k){if(S.made){madeApply(F=>{F.key=k});return}
  try{const r=await fetch("api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:k})});const j=await r.json();
   if(!r.ok){toast(j.error,true);draw();return}S=j.song;tellApp()}catch(e){toast("Couldn't save the key: "+e.message,true)}draw()}
 function guideCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator||4,first=S.sections[0];
  const fullTip="Off: the Guide just says the next section's name a bar early. On: it counts the whole bar (Chorus, 2, 3, 4).";
  const col=(title,...body)=>$("div",{class:"dfield"},$("b",{text:title}),...body);
- const fold=(sum,body)=>{const open=!!songOpen.guide;return $("div",{class:"card"+(open?"":" folded")},$("div",{class:"cardhead"},$("h3",{text:"Click and Guide"}),
-   $("span",{class:"lbl",text:sum}),$("span",{style:"flex:1"}),foldBtn("guide","Settings")),...(open?[body]:[]))};
+ const fold=(sum,body)=>pane($("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Click and Guide"}),$("span",{class:"lbl",text:sum})),body),"guide");
  const bars=k=>k?k+" bar"+(k===1?"":"s")+" count-in":"no count-in";
  if(E){const cu=CLICK_UNITS.find(x=>x[0]===E.click_unit),[gl]=guideLabel(guideNow(E),E.numerator||4,E.denominator||4);
   return fold([bars(E.count_in),"click "+(cu?cu[2]:"on the beat"),...(guideGroupOpts(E.numerator||4,E.denominator||4).length>1?["guide counts "+gl]:[]),...(E.full_count?["full count into sections"]:[])].join(" · "),
@@ -4067,7 +4064,8 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
   $("span",{class:"lbl",text:E?"Build the song's sections in order. ▶ plays one with the Guide and Click"+(refChoice().file?" and your reference":""):"From "+(S.origin&&S.origin[0]==="Ableton song"?"the Ableton sets":"the MultiTracks download")+". ▶ plays a section with the Guide and Click"+(refChoice().file?" and your reference":"")}),$("span",{style:"flex:1"}),
   E?$("span",{class:"playnote"+(heardOld?" warn":""),title:"Edits save and remake the Click and Guide straight away. What's playing carries on with the old ones until you stop (space) and play again.",
     text:heardOld?"Changed while playing: stop and play again to hear it":"Playing keeps the old Click and Guide until you stop and play again"}):"",
-  foldBtn("sec","Show all "+(E?E.sections.length:S.sections.length)+" sections","Only the selected one"),
+  $("button",{class:"foldbtn"+(sheetAll?" on":""),"aria-expanded":sheetAll?"true":"false",onclick:()=>{sheetAll=!sheetAll;draw()}},
+   sheetAll?"Only the selected one ▴":"Show all "+(E?E.sections.length:S.sections.length)+" sections ▾"),
   $("datalist",{id:"secnames"},...SEC_NAMES.map(v=>$("option",{value:v})))));
  const strip=$("div",{class:"secstrip2"}),tot=(S.sections.length?S.sections[S.sections.length-1].end:S.length)||1;
  // blocks are placed by percentage, not flex: flex gives short ones a minimum width and shoves the rest out from under the playhead
@@ -4088,7 +4086,7 @@ function refSectionsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.nume
  card.append($("div",{class:"secwrap"},strip,songWave(tot)));
  card.append(secSheet());
  if(E&&madeMsg)card.append($("div",{class:"lbl",style:"padding:0 14px 12px",text:madeMsg}));
- return card}
+ return pane(card,"sections",{main:true})}
 // ---- the Song tab's waveform: one track of the song under the section blocks, on the same timeline, so each
 // section's edge lines up with the audio. Faint lines mark the sections, the selected one is lit, and the playhead
 // runs through it. A click moves the playhead there (to the beat) and plays from it. The label in its corner picks
@@ -4131,7 +4129,7 @@ function setRefsCard(){const card=$("div",{class:"card"},$("div",{class:"cardhea
    ...tracks.map(n=>$("option",{value:n,...(x.picked===n?{selected:""}:{}),text:n})));
   body.append($("span",{text:x.arrangement}),$("span",{class:"lbl mono",text:x.key||""}),
    $("span",{title:x.set,style:x.reference?"":"color:var(--attn-soft)",text:(x.reference?"✓ "+x.reference+(x.picked?" (picked)":""):"No reference track")+" · "+file}),sel)});
- card.append(body);return card}
+ card.append(body);return pane(card,"setrefs",{open:(S.set_refs||[]).some(x=>!x.reference)})}
 async function pickSetRef(set,track){if(setRefBusy)return;setRefBusy=true;draw();
  try{const r=await fetch("api/set-reference",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({set,track})});const j=await r.json();
   if(!r.ok)toast(j.error,true);else{S=j.song;tellApp()}}catch(e){toast("Couldn't save: "+e.message,true)}
@@ -4335,7 +4333,7 @@ function drawStems(){if(tab!=="stems"&&tab!=="song"){draw();return}      // the 
   grid.append($("div",{class:"rrow refrow"+(solo==="refonly"?" soloed":""),"data-f":"refonly"},
    $("div",{},$("div",{class:"sname",text:refLabel()}),$("div",{class:"lbl",id:"reflbl",text:refRowText()})),
    refAuxSelect(),soloBtn("refonly"),M?$("span",{class:"lbl",text:"—",title:"The reference isn't part of mixes"}):null,$("span",{class:"lbl",text:"—"}),seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})),"refonly")))}
- card.append(grid);m.append(card);m.scrollTop=y;drawRefCanvases();stemTick()}
+ card.append(grid);m.append(pane(card,"stemmix",{main:true}));m.scrollTop=y;drawRefCanvases();stemTick()}
 // ---- mixes: each song keeps its own (which tracks play and how loud); a service picks one per song ----
 let mixSel;                                   // the mix being edited (null: none, as downloaded)
 const mixes=()=>(S.settings.mixes=S.settings.mixes||[]);
@@ -5044,6 +5042,7 @@ function drawArrange(m){arrInit();arrRelayout();
   pcl.append($("button",{class:"mini",style:"align-self:flex-start;margin-top:4px",onclick:()=>{pcSeqs=null;pcSeqMsg="";draw()}},"Close"));side.append(pcl)}
  const main=$("div",{class:"arrmain"});
  const a=curArr();
+ pane(side,"arrangements",{main:true,held:()=>pcSeqs!==null});
  if(!a){m.append(side,main);return}
  const ro=isRO(a);
  const L=arrBlocks();const N=S.numerator||4;
@@ -5212,7 +5211,7 @@ function ctChanged(redraw){clearTimeout(ctSaveT);ctSaveT=setTimeout(ctFlush,300)
 async function ctFlush(){clearTimeout(ctSaveT);ctSaveT=null;
  const r=await fetch("api/custom",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({custom:S.custom})});
  const j=await r.json();if(!r.ok){ctStatus("Not saved: "+j.error);return}if(!ctRec)S.custom=j.custom}
-function ctNewTrack(){const ids=new Set(S.custom.tracks.map(t=>t.id));let n=1;while(ids.has("t"+n))n++;
+function ctNewTrack(){FOLDS["ed-recorded"]=true;const ids=new Set(S.custom.tracks.map(t=>t.id));let n=1;while(ids.has("t"+n))n++;
  S.custom.tracks.push({id:"t"+n,name:"Custom track "+n,key:S.key||"",in_set:true,aux:null,pickup:1,skip:[],takes:{}});ctFlush().then(draw);draw()}
 // where a track's takes play in the song (straight through), like custom_tracks.clip_regions
 function ctRegions(t){const out=[];let last=-Infinity;
@@ -5357,18 +5356,18 @@ function ctTrack(t){const recOn=ctRec&&ctRec.t.id===t.id;const L=S.length||1;
   onclick:e=>{if(ctRec||e.target.closest("button,input,select"))return;if(ctArm!==t.id){ctArm=t.id;draw()}}},head,lane,chips)}
 function drawCustom(m){if(!chosen||chosenKey!==S.stems.map(s=>s.file).join("|")){chosen=defaultStems();chosenKey=S.stems.map(s=>s.file).join("|")}
  if(ctDevices===null&&navigator.mediaDevices){ctDevices=[];ctDevicesLoad()}
- m.append($("div",{class:"card lyrpanel"},$("div",{class:"cardhead mixhead"},$("h3",{text:"Recording"})),       // the same panel as the Lyrics tab: the recording bar, its tip, then the section bar
-  $("div",{class:"lyrbody"},ctBar(),$("div",{class:"recplan",text:ctPlanText()}),$("div",{class:"tlwrap",style:"margin:8px 0 6px"},ctSongBar()))));
+ m.append(pane($("div",{class:"card lyrpanel"},$("div",{class:"cardhead mixhead"},$("h3",{text:"Recording"})),       // the same panel as the Lyrics tab: the recording bar, its tip, then the section bar
+  $("div",{class:"lyrbody"},ctBar(),$("div",{class:"recplan",text:ctPlanText()}),$("div",{class:"tlwrap",style:"margin:8px 0 6px"},ctSongBar()))),"recording",{main:true,held:()=>!!ctRec}));
  LINE_T=lineOpen&&lineOpen!=="@ref"?(S.file_tracks||[]).find(x=>x.id===lineOpen)||null:null;     // (S may have been reloaded)
  if(lineOpen&&lineOpen!=="@ref"&&!LINE_T)lineOpen=null;
  m.append(tracksCard());
  if(!S.cores.length){m.append($("p",{class:"empty",text:"This song has no sections yet."}));refAfter();return}
  const card=$("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Recorded tracks"}),
-  $("span",{class:"lbl",text:(ctMode==="complete"?"Complete: record the whole song in one pass; every repeat plays as you played it. ● on a section patches just that section.":
+  $("span",{class:"lbl",text:(S.custom.tracks.length?S.custom.tracks.length+" track"+(S.custom.tracks.length===1?"":"s")+" · ":"")+(ctMode==="complete"?"Complete: record the whole song in one pass; every repeat plays as you played it. ● on a section patches just that section.":
    "Quick: record each section once; it plays at every repeat and in every arrangement.")+" Mark the sections a track sits out as “Nothing here”."}),
   $("span",{style:"flex:1"}),$("button",{class:"addref",onclick:ctNewTrack},"● Record a track")));
  if(!S.custom.tracks.length)card.append($("p",{class:"empty",style:"padding:24px 14px",text:"Nothing recorded yet. Record a harmony, a house bass part, anything the stems don't have."}));
- S.custom.tracks.forEach(t=>card.append(ctTrack(t)));m.append(card);refAfter()}
+ S.custom.tracks.forEach(t=>card.append(ctTrack(t)));m.append(pane(card,"recorded",{held:()=>!!ctRec}));refAfter()}
 function refAfter(){drawRefCanvases();stemTick();if(refChoice().file)guessKey(false)}
 // ---- the Tracks tab's list: the reference and added files (each lined up with the song), then recorded tracks ----
 const ROLES=[["reference","Reference"],["harmony","Harmony"],["instrument","Instrument"]];
@@ -5384,7 +5383,7 @@ async function trackPost(path,body){if(trackBusy)return;trackBusy=true;draw();
 function setRole(id,role){if(settingsDirty)saveSettings().then(()=>trackPost("api/tracks/role",{id,role}));else trackPost("api/tracks/role",{id,role})}
 async function deleteTrack(t){if(!(await sure("Take “"+(t.name||"this track")+"” out of the song?","Take out",{danger:true})))return;
  if(lineOpen===t.id){lineOpen=null;LINE_T=null}stopSolo();solo=null;trackPost("api/tracks/delete",{id:t.id})}
-async function addTrackFile(f){if(!f)return;if(addRole==="reference"){lineOpen="@ref";LINE_T=null;return uploadRef(f)}
+async function addTrackFile(f){if(!f)return;FOLDS["ed-tracks"]=true;if(addRole==="reference"){lineOpen="@ref";LINE_T=null;return uploadRef(f)}
  if(trackBusy)return;trackBusy=true;mapMsg="Copying "+f.name+"…";draw();
  try{const r=await fetch("api/tracks/add?"+new URLSearchParams({name:f.name,role:addRole}),{method:"POST",body:f});const j=await r.json();
   if(!r.ok)toast(j.error,true);else{S=j;const n=(S.file_tracks||[])[S.file_tracks.length-1];if(n){lineOpen=n.id;LINE_T=n}mapMsg="";tellApp()}}
@@ -5417,7 +5416,7 @@ function tracksCard(){const ref=S.settings.reference||{},files=S.file_tracks||[]
   $("button",{class:lineOpen==="@ref"?"on":"",onclick:()=>openLine("@ref")},lineOpen==="@ref"?"Hide ▴":"Add one ▾")),"@ref"));
  files.forEach(t=>body.append(item(fileRow(t,t.id,false),t.id)));
  if(mapMsg&&trackBusy)body.append($("div",{class:"lbl",style:"padding:8px 0",text:mapMsg}));
- card.append(body);return card}
+ card.append(body);return pane(card,"tracks",{main:true})}
 
 // (the space bar is handled once, by spaceToggle above)
 document.addEventListener("keydown",e=>{if(tab!=="tracks"||/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey)return;

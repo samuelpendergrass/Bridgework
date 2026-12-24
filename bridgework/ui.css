@@ -35,15 +35,15 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}button:disa
 .cardbody{padding:14px 16px}
 .card.folded>.cardhead{border-bottom:0}
 
-/* a card that opens and closes, with a pin that keeps it open (foldCard in ui.js) */
-.foldcard>.cardhead{padding:0 10px 0 0;gap:4px;flex-wrap:nowrap}
-.foldcard .foldhead{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:14px 16px;border:0;border-radius:12px;background:none;text-align:left}
-.foldcard .foldhead h2{margin:0;flex:none}
-.foldcard .cv{flex:none;font-size:12px;color:var(--dim);transition:transform .2s}.foldcard:not(.folded) .cv{transform:rotate(90deg)}
-.foldcard .foldhead:hover .cv{color:var(--text)}
-.foldcard .pinbtn{flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:7px;background:none;color:var(--faint)}
+/* a card that opens and closes, with a pin that keeps it open (foldable and foldCard in ui.js) */
+.foldcard>.cardhead:first-child{cursor:pointer;position:relative;padding-right:52px}
+.foldcard .foldhead{flex:none;display:flex;align-items:center;gap:12px;margin:-8px 0;padding:8px 0;border:0;border-radius:6px;background:none;color:inherit;text-align:left}
+.foldcard .foldhead h2,.foldcard .foldhead h3{margin:0}
+.foldcard .foldhead .cv{flex:none;font-size:12px;color:var(--dim);transition:transform .2s}.foldcard:not(.folded) .foldhead .cv{transform:rotate(90deg)}
+.foldcard>.cardhead:hover .foldhead .cv{color:var(--text)}
+.foldcard .pinbtn{position:absolute;right:10px;top:min(12px,calc(50% - 16px));display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:7px;background:none;color:var(--faint)}
 .foldcard .pinbtn:hover{color:var(--text);border-color:var(--line2)}.foldcard .pinbtn[aria-pressed="true"]{color:var(--accent)}
-.foldcard.folded>.cardbody{display:none}
+.foldcard.folded>.cardhead:first-child~*{display:none}
 @media (prefers-reduced-motion:reduce){.foldcard .cv{transition:none}}
 
 /* a progress bar (progBar in ui.js) */
