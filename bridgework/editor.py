@@ -1786,7 +1786,7 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .arrside h4{margin:12px 16px 2px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}button.addarr{border-style:dashed;margin-top:6px}button.mini{padding:3px 9px;font-size:12px}
 .arrhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}input.arrname{font-size:18px;font-weight:700;width:300px;padding:6px 10px}
 .arrhead button.del{color:var(--dim)}.arrhead button.del:hover{color:var(--red);border-color:var(--red)}
-.palette{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 16px}.pchip{border-left-width:5px;background:var(--panel2);padding:7px 10px;cursor:grab;font-weight:600;font-size:13px}
+.palette{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.pchip{border-left-width:5px;background:var(--panel2);padding:7px 10px;cursor:grab;font-weight:600;font-size:13px}
 .pchip small{font-weight:400;color:var(--dim);margin-left:6px;font-family:ui-monospace,Menlo,monospace;font-size:11px}
 .astrip{position:relative;padding:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow-x:auto;margin-top:6px}
 .arow{position:relative;display:flex;gap:3px;min-height:58px}.arow.dropend{box-shadow:inset -4px 0 0 var(--accent);border-radius:6px}
@@ -5040,10 +5040,10 @@ function drawArrange(m){arrInit();arrRelayout();
      arrs[have].sequence=[...p.sequence];arrSel=have+1;setSel([]);arrBuild=null;markArr()}
     else addArr({name:uniqueName(p.name),sequence:[...p.sequence],locked:false})}},"Import"))));
   pcl.append($("button",{class:"mini",style:"align-self:flex-start;margin-top:4px",onclick:()=>{pcSeqs=null;pcSeqMsg="";draw()}},"Close"));side.append(pcl)}
- const main=$("div",{class:"arrmain"});
+ const main=$("div",{class:"cardbody"});      // everything about the arrangement picked in the title bar
  const a=curArr();
- pane(side,"arrangements",{main:true,held:()=>pcSeqs!==null});
- if(!a){m.append(side,main);return}
+ let bad=false;const whole=()=>pane(side,"arrangements",{main:true,held:()=>pcSeqs!==null||bad});
+ if(!a){m.append(whole());return}
  const ro=isRO(a);
  const L=arrBlocks();const N=S.numerator||4;
  const body=L?L.blocks.filter(b=>!b.count_in):[];const ci=L?L.blocks.find(b=>b.count_in):null;
@@ -5160,10 +5160,11 @@ function drawArrange(m){arrInit();arrRelayout();
  if(L&&L.error)arrSlot.append($("div",{class:"warnbox",text:L.error}));
  else if(arrLayout&&arrLayout.error&&!L)arrSlot.append($("div",{class:"warnbox",text:arrLayout.error}));
  else if(body.length&&!made&&!(L&&L.set))arrSlot.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut; ♪ marks audio taken from another section). Where it cuts, the Guide switches a bar early and lyric slides show a beat or two early, so everyone is ready."}));
- m.append(side,main);arrFit();apPaint()}
+ bad=!!(L&&L.error||arrLayout&&arrLayout.error||arrBuild&&arrBuild.ok===false);
+ side.append(main);m.append(whole());arrFit();apPaint()}
 // the strip keeps one scale for every part; when they don't all fit across the window they carry on in another row
-function arrFit(){const strip=document.querySelector(".astrip");if(!strip||!strip._pairs)return;const rows=strip.querySelector(".arows");rows.replaceChildren();
- const P=strip._pairs;if(!P.length)return;const W=rows.clientWidth||600,GAP=3,MIN=15,T=P.reduce((x,p)=>x+p.w,0);
+function arrFit(){const strip=document.querySelector(".astrip");if(!strip||!strip._pairs)return;const rows=strip.querySelector(".arows"),P=strip._pairs;if(!P.length)return;      // nothing in it yet: its hint stays
+ rows.replaceChildren();const W=rows.clientWidth||600,GAP=3,MIN=15,T=P.reduce((x,p)=>x+p.w,0);
  let ppb=(W-GAP*(P.length-1))/T;const fits=ppb>=MIN;let chunks=[P];
  if(!fits){ppb=MIN;chunks=[[]];let used=0;P.forEach(p=>{const w=p.w*ppb,cur=chunks[chunks.length-1];if(cur.length&&used+GAP+w>W){chunks.push([]);used=0}chunks[chunks.length-1].push(p);used+=(used?GAP:0)+w})}
  chunks.forEach(ch=>{const r=$("div",{class:"arow"}),g=$("div",{class:"alyr"});
