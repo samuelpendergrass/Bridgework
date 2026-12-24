@@ -73,7 +73,7 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 |---|---|
 | `editor.py` | Song editor: Song, Tracks (reference + custom tracks), Stem Mix, Lyrics, Arrangements. The Song tab's section sheet (`secSheet`) types sections like the lyric editor's lines; it keeps the cursor across redraws (`sheetKeep`/`sheetRestore`) and holds a new section as a draft row until it has a name. Its From a recording card (a Bridgework song): `detectTempo` and `findDownbeat` on the reference set the song's tempo and the reference's offset so the first downbeat lands on the recording's |
 | `app_page.html`, `app.py` | Main app (Library, Services, Settings) and its APIs |
-| `ui.css`, `ui.js` | What both pages share, put in by `themes.dress`: buttons, one-of-a-few rows (`.seg`), cards, message boxes, section colors, and `foldCard` (a card that opens and closes, with a pin; Settings uses it through `sec`). Anything both pages have goes here, once |
+| `ui.css`, `ui.js` | What both pages share, put in by `themes.dress`: see Shared pieces. Anything both pages have goes here, once |
 | `themes.py` | The colors of the pages, as themes (Settings > Colors, kept per Mac). The pages' CSS names a color, `var(--attn)`, and never spells one out (a test checks); on a canvas, `tok("attn")`. A new color goes in `CLASSIC` and `GRAPHITE`; a new theme is one more entry in `THEMES`. Section colors aren't in a theme: `pro_build.py` |
 | `song_import.py` | Reads MultiTracks sets; builds song sets |
 | `service.py`, `layout.py`, `production.py` | Service layout, transitions, pads, LTC, videos, trigger gates, countdown |
@@ -97,3 +97,18 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 | `art.py` | A song's album artwork for the Library list: the image in its folder (found by name and size only), shown through `/api/library/art` as a small copy made with `sips` and kept in `~/Library/Application Support/Bridgework/Artwork/` |
 | `planning_center.py` | Planning Center client (GET only) |
 | `updater.py`, `applog.py`, `shared.py`, `als.py` | Self-update, logs, JSON versioning, `.als` helpers |
+
+## Shared pieces
+Both pages build with these (`ui.js`, looks in `ui.css`), so a change is made once. `tests/test_shared_ui.py` checks that a page doesn't make its own.
+
+| For | Use |
+|---|---|
+| Buttons, one of a few, cards, message boxes | `.btn` (`primary`, `danger`, `small`), `.seg`, `.card` with `.cardhead` and `.cardbody`, `.okbox` / `.warnbox` / `.errbox` |
+| A card that opens and closes, with a pin | `foldCard` (Settings: `sec`) |
+| Section colors; a theme color on a canvas | `sectionColor(name, own)`; `tok("attn")` |
+| A time | `clock(seconds)`: 4:05, 1:04:05. To the hundredth: `fineClock` |
+| Progress | `progBar()`: keep the one it gives and move it with `set(0 to 1, "words")` |
+| A window over the page | `popup(title, [contents], options)`. Escape, a click beside it and Tab are handled; one drawn from the page's state has an `id`. Its buttons go in `.dlgbtns` |
+| A yes or no; a line of text; something to read | `await ask("Delete “X”? What happens.", "Delete", {danger: true})`; `await askText(title, value, options)`; `tell(title, text)`. Never `confirm`, `prompt` or `alert`. In the Song editor, about something in the song: `sure` and `named`, which stop if the song was read again meanwhile |
+| Saying it worked, or what went wrong | `toast(text)`, `toast(text, true)` |
+| The Service editor's play buttons | `lsPlayBtn`, `lsChip`, `lsMute`, `lsWords`, `lsAfter` (`app_page.html`) |

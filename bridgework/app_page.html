@@ -356,7 +356,6 @@ button.cell:hover{filter:brightness(1.15)}
 .cell.stems.secs>span.loop{background:var(--blue-strong);color:var(--blue-hi);font-weight:700}
 .secchip.loopchip{border-color:var(--n25);background:var(--n20);color:var(--soft)}
 .secchip.loopchip.on{border-color:var(--blue-line2);background:var(--blue-strong);color:var(--blue-hi);font-weight:700}
-.sxtrack{height:10px;border-radius:6px;background:var(--n10);border:1px solid var(--line);overflow:hidden;margin:6px 0}.sxfill{height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,var(--blue-strong),var(--blue-line2));transition:width .35s ease}
 .seg .seglabel{align-self:center;padding:0 8px 0 6px;font-size:12px;color:var(--dim)}
 .bsgrid{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
 .bsalerts{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;color:var(--attn-lt);font-size:13px}
@@ -445,7 +444,7 @@ button.cell:hover{filter:brightness(1.15)}
 .ifield .big.green{color:var(--green)}.ifield .big.amber{color:var(--attn)}.ifield .big.blue{color:var(--blue)}.ifield .big.faint{color:var(--faint)}
 .opt{display:flex;flex-direction:column;gap:8px}
 .optrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-select.in,input.in{padding:7px 10px;border-radius:6px;border:1px solid var(--line2);background:var(--raise);color:var(--text)}
+select.in,input.in,textarea.in{font:inherit;padding:7px 10px;border-radius:6px;border:1px solid var(--line2);background:var(--raise);color:var(--text)}
 input.in.wide{width:100%}
 .log{white-space:pre-wrap;font:12px/1.5 ui-monospace,Menlo,monospace;color:var(--dim);max-height:260px;overflow:auto;margin:8px 0 0}
 details summary{cursor:pointer}
@@ -458,7 +457,6 @@ details summary{cursor:pointer}
 .ro-note{color:var(--dim);font-size:13px}
 
 /* dialog */
-.scrim.anch{background:transparent}
 .spinr{width:16px;height:16px;flex:none;border:2px solid var(--line2);border-top-color:var(--attn);border-radius:50%;animation:spinr .8s linear infinite}
 @keyframes spinr{to{transform:rotate(360deg)}}
 .busyrow{display:flex;align-items:center;gap:10px;padding:22px 20px;color:var(--dim)}
@@ -466,11 +464,7 @@ details summary{cursor:pointer}
 .lpk-h{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);padding:8px 4px 4px}
 .lpk-row{display:flex;flex-direction:column;gap:2px;text-align:left;padding:8px 10px;border-radius:6px;border:1px solid transparent;background:none;color:var(--text);cursor:pointer}
 .lpk-row.on{background:var(--panel2);border-color:var(--n25)}.lpk-m{font-size:12px}
-.scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50}
 .addpicks{display:flex;flex-direction:column;gap:8px}.addpick{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:14px 16px;border-radius:10px;border:1px solid var(--n25);background:var(--n14);color:inherit;font:inherit;cursor:pointer}.addpick:hover{border-color:var(--accent);background:var(--n17)}.addpick b{font-size:15px}.addpick span{font-size:13px}
-.dialog{width:520px;max-width:92vw;background:var(--pop);border:1px solid var(--n25);border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
-.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--n19);border:1px solid var(--n25);color:var(--text);padding:10px 16px;border-radius:8px;z-index:60;max-width:80vw;box-shadow:0 10px 30px rgba(0,0,0,.4)}
-.toast.err{background:var(--red-bg);border-color:var(--red-line);color:var(--red-lt)}
 .auxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 12px}.auxcell{display:flex;align-items:center;gap:8px;min-width:0}
 .swatch{width:30px;height:30px;border-radius:6px;border:2px solid transparent;padding:0;cursor:pointer;font-size:11px;font-weight:700;color:#111}
 .swatch.on{border-color:#fff;box-shadow:0 0 0 2px rgb(var(--blue-rgb)/.6)}.swrow{gap:10px;flex-wrap:wrap}.swwrap{display:inline-flex;align-items:center;gap:2px}
@@ -616,9 +610,7 @@ details summary{cursor:pointer}
 .lyban.open{max-height:320px;margin:0;opacity:1}
 .lyban .lyt{aspect-ratio:7/1;max-height:220px;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 6%;color:#fff;font-weight:700;font-size:clamp(18px,2.3vw,34px);line-height:1.25;white-space:pre-line;letter-spacing:.01em}
 @media (prefers-reduced-motion:reduce){.lyban{transition:none}}
-.prog{display:flex;flex-direction:column;gap:6px}.progtop{display:flex;gap:10px;font-size:13px;align-items:baseline}.progtop b{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;color:var(--accent)}
-.progtrack{height:10px;border-radius:6px;background:var(--bg);border:1px solid var(--line);overflow:hidden}.progfill{height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,var(--accent-dim),var(--accent));transition:width .35s ease}
-.prog .dim{font-size:12px}.lsdemo{flex-basis:100%;margin-top:0}
+.lsdemo{flex-basis:100%;margin-top:0}
 </style>
 <style id="theme">__THEME__</style></head>
 <body>
@@ -657,8 +649,6 @@ async function api(url,body){const r=await fetch(url,body===undefined?{}:{method
  let j={};try{j=await r.json()}catch(e){}if(!r.ok){const e=new Error(j.error||("HTTP "+r.status));e.data=j;throw e}
  if(body!==undefined)document.querySelectorAll("[data-typed]").forEach(e=>{delete e.dataset.typed});   // saved: the form shows what's saved now
  return j}
-let toastT=null;function toast(msg,err){document.querySelectorAll(".toast").forEach(t=>t.remove());if(!msg)return;const t=h("div",{class:"toast"+(err?" err":""),role:"status",text:msg});document.body.append(t);
- clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),err?7000:3500)}
 // A little sea air for loading and status lines only. The plain words always stay; buttons, labels
 // and instructions are never nautical.
 const VOICE={library:"charting the harbor",plans:"checking the manifest",build:"laying the bridge",
@@ -689,8 +679,11 @@ let SET=null, setTab="library", setMsg="";
 let pollT=null;
 
 // ---- routing ----------------------------------------------------------------------
-function leaveOk(hsh){return !(view==="settings"&&SETDIRTY&&SETDIRTY()&&hsh!==location.hash)||confirm("This page has changes you haven't saved. Leave without saving them?")}
-function go(v,extra){const hsh="#"+v+(extra?"/"+extra:"");if(location.hash!==hsh){if(!leaveOk(hsh))return;SKIPGUARD=true;location.hash=hsh}else route()}
+const unsaved=()=>view==="settings"&&!!SETDIRTY&&SETDIRTY();
+let LEAVING=false;     // asking whether to leave a settings page with changes
+async function leaveFor(hsh){if(LEAVING)return;LEAVING=true;const ok=await ask("Leave without saving?\n\nThis page has changes you haven't saved.","Leave",{danger:true,no:"Stay"});LEAVING=false;
+ if(ok){SKIPGUARD=true;location.hash=hsh}}
+function go(v,extra){const hsh="#"+v+(extra?"/"+extra:"");if(location.hash===hsh)route();else if(unsaved())leaveFor(hsh);else{SKIPGUARD=true;location.hash=hsh}}
 let SKIPGUARD=false;
 function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=parts[0]||"library";
  if(view==="editor"&&v!=="editor")quietEditor();
@@ -704,9 +697,9 @@ function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=p
  render()}
 let LASTHASH=location.hash;
 window.addEventListener("hashchange",()=>{
- if(!SKIPGUARD&&view==="settings"&&SETDIRTY&&SETDIRTY()&&LASTHASH!==location.hash&&!confirm("This page has changes you haven't saved. Leave without saving them?")){history.replaceState(null,"",LASTHASH);return}
+ if(!SKIPGUARD&&LASTHASH!==location.hash&&unsaved()){const to=location.hash;history.replaceState(null,"",LASTHASH);leaveFor(to);return}
  SKIPGUARD=false;foldReset();setMsg="";STM=null;PS=null;RHS=null;RHT=null;SPE=null;SETDIRTY=null;LASTHASH=location.hash;route()});
-window.addEventListener("beforeunload",e=>{if(view==="settings"&&SETDIRTY&&SETDIRTY()){e.preventDefault();e.returnValue=""}});
+window.addEventListener("beforeunload",e=>{if(unsaved()){e.preventDefault();e.returnValue=""}});
 function quietEditor(){try{const w=document.getElementById("ed").contentWindow;w.stop&&w.stop();w.stopSolo&&w.stopSolo();w.ctStop&&w.ctStop(true)}catch(e){}}
 
 // ---- shell ------------------------------------------------------------------------
@@ -721,8 +714,7 @@ function render(){const same=lastView===view,keep=[...document.querySelectorAll(
  typed.forEach(([id,v])=>{const e=document.getElementById(id);if(e&&e.value!==v&&e.type!=="file"){e.value=v;e.dataset.typed="1"}});
  if(same)document.querySelectorAll(SCROLLERS).forEach((e,i)=>{const k=keep[i];if(k){e.scrollTop=k[0];e.scrollLeft=k[1]}})}
 // the "add a service" window: Planning Center's plans over the Library
-function renderAddService(){const old=document.getElementById("addsvc");if(old)old.remove();
- if(!SV.addOpen)return;
+function renderAddService(){if(!SV.addOpen){closePopup("addsvc");return}
  const close=()=>{if(SV.adding)return;SV.addOpen=false;render()};
  const busy=t=>h("div",{class:"busyrow",role:"status"},h("span",{class:"spinr"}),h("span",{text:t}));
  const body=SV.adding?busy("Adding "+SV.adding+"…"):SV.types==null?(SV.fetching?busy(sea("Looking for plans in Planning Center…","plans")):h("p",{class:"empty",text:"Planning Center plans didn't load."})):planColumns();
@@ -731,12 +723,9 @@ function renderAddService(){const old=document.getElementById("addsvc");if(old)o
    onclick:()=>{SV.addAll=!SV.addAll;SV.pickType=null;render()}},SV.addAll?"Show only the Library's folders":"Show all folders and services"),
   h("button",{class:"btn blue","aria-pressed":SV.addPast?"true":"false",title:SV.addPast?"Back to upcoming plans":"Add a plan that's already happened from Planning Center",
    onclick:()=>{if(!SV.addPast)PAST={};SV.addPast=!SV.addPast;SV.pickType=null;render()}},SV.addPast?"Show upcoming plans":"Load a previous service")):"";
- const sc=h("div",{class:"scrim anch",id:"addsvc",onclick:e=>{if(e.target===sc)close()}},
-  h("div",{class:"dialog",id:"addbox",role:"dialog","aria-modal":"true","aria-label":SV.addPast?"Load a previous service":"Add a plan from Planning Center",style:"padding:0;overflow:hidden"},
-   h("div",{class:"cardhead"},h("h2",{style:"font-size:16px;margin:0",text:SV.addPast?"Load a previous service":"Add a plan from Planning Center"}),h("div",{class:"grow"}),h("button",{class:"btn small",onclick:close},"Close")),body,foot));
- document.body.append(sc);const a=SV.addAnchor&&document.body.contains(SV.addAnchor)?SV.addAnchor:document.querySelector("#addsvcbtn,.pcsswitch,.pcsdate");
- if(a)anchorBox(document.getElementById("addbox"),a,820)}
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&SV.addOpen&&!SV.adding){SV.addOpen=false;render()}});
+ const title=SV.addPast?"Load a previous service":"Add a plan from Planning Center",a=SV.addAnchor&&document.body.contains(SV.addAnchor)?SV.addAnchor:document.querySelector("#addsvcbtn,.pcsswitch,.pcsdate");
+ popup("",[h("div",{class:"cardhead"},h("h2",{style:"font-size:16px;margin:0",text:title}),h("div",{class:"grow"}),h("button",{class:"btn small",onclick:close},"Close")),body,foot],
+  {id:"addsvc",label:title,anchor:a,width:820,locked:()=>!!SV.adding,dismiss:close,flush:true})}
 function renderInner(){renderNav();
  const v=document.getElementById("view"),e=document.getElementById("edview");
  e.hidden=view!=="editor";v.hidden=view==="editor";
@@ -814,7 +803,7 @@ async function toolPreview(){toolReset();const a=toolAsk(),n=++TL.seq;TL.sent=a.
  try{const d=await api("/api/tools/lyrics/preview",a.body);if(n!==TL.seq)return;TL.P=d}catch(e){if(n!==TL.seq)return;TL.err=e.message}
  TL.busy="";render()}
 async function toolWrite(){if(!TL.sent||TL.busy)return;
- if(TL.P.exists&&!confirm("A copy with this name is already there. Replace it?\n\n"+TL.P.out))return;
+ if(TL.P.exists&&!(await ask("Replace the copy that's already there?\n\n"+TL.P.out,"Replace",{danger:true})))return;
  const n=++TL.seq;TL.busy="Writing the new copy…";TL.err="";render();
  try{const d=await api("/api/tools/lyrics/write",TL.sent);if(n!==TL.seq)return;TL.P=d;TL.P.exists=true;TL.wrote=d.wrote}catch(e){if(n!==TL.seq)return;TL.err=e.message}
  TL.busy="";render()}
@@ -838,7 +827,7 @@ async function proLoad(path,keep){const n=++PF.seq;if(!keep)Object.assign(PF,{tr
   PF.P=d;PF.path=d.path;PF.track=d.track}catch(e){if(n!==PF.seq)return;PF.err=e.message;PF.P=null}
  PF.busy="";if(toolsHere())render()}
 async function proWrite(){const P=PF.P;if(!P||PF.busy)return;
- if(P.exists.length&&!confirm("Already there. Replace?\n\n"+P.exists.join("\n")))return;
+ if(P.exists.length&&!(await ask("Replace what's already there?\n\n"+P.exists.join("\n"),"Replace",{danger:true})))return;
  const n=++PF.seq;PF.busy="Writing…";PF.err="";render();
  try{const d=await api("/api/tools/pro/write",{path:PF.path,track:PF.track,one_song:PF.one,names:PF.names});if(n!==PF.seq)return;
   PF.P=d;PF.wrote=d.wrote}catch(e){if(n!==PF.seq)return;PF.err=e.message}
@@ -886,7 +875,7 @@ async function spPoll(){const job=SP.job;if(!job)return;let d;
  if(d.running)setTimeout(spPoll,1000);else{SP.job=null;SP.err=d.error||"";await spSave()}
  if(toolsHere()&&TL.at==="spanish"&&!(document.activeElement&&document.activeElement.classList.contains("tes")))render()}
 async function spAct(what){const D=SP.D;if(!D||SP.busy)return;
- if(what==="write"&&D.exists&&!confirm("A copy with this name is already there. Replace it?\n\n"+D.out))return;
+ if(what==="write"&&D.exists&&!(await ask("Replace the copy that's already there?\n\n"+D.out,"Replace",{danger:true})))return;
  SP.busy=what==="write"?"Writing the Español track…":"Writing the table…";SP.err="";render();
  try{const r=await api("/api/tools/spanish/"+what,spBody());SP.dirty=false;SP.wrote=r.wrote;
   if(what==="write"){D.exists=true;SP.note="Wrote "+r.wrote+" ("+r.clips+" Español clips"+(r.missing?"; "+r.missing+" regions have no Español and stay English":"")+")"}
@@ -895,7 +884,7 @@ async function spAct(what){const D=SP.D;if(!D||SP.busy)return;
 async function spImport(){const load=async table=>{try{const r=await api("/api/tools/spanish/import",{table});let n=0;
    SP.D.lines.forEach(l=>{const es=r.spanish[l.en];if(es&&es!==l.es){l.es=es;l.state="checked";n++}});if(n){SP.dirty=true;await spSave()}
    SP.note=n+" line"+(n===1?"":"s")+" updated from the table";render()}catch(e){toast(e.message,true)}};
- try{const d=await api("/api/tools/pick",{kind:"table"});if(d.path)load(d.path);else if(d.unsupported){const p=prompt("Path of the checked .csv");if(p)load(p)}}catch(e){toast(e.message,true)}}
+ try{const d=await api("/api/tools/pick",{kind:"table"});if(d.path)load(d.path);else if(d.unsupported){const p=await askText("Path of the checked .csv","",{yes:"Open"});if(p)load(p)}}catch(e){toast(e.message,true)}}
 function spCounts(){const L=SP.D.lines,has=L.filter(l=>l.es),c=has.filter(l=>l.state==="checked").length;
  return L.length+" lines · "+c+" checked · "+(has.length-c)+" to check · "+(L.length-has.length)+" missing"}
 function spRow(l,i){const state=h("button",{class:"btn small"}),show=()=>{const ok=l.state==="checked";
@@ -1144,14 +1133,11 @@ function folderTypes(P,id){const ids=new Set([String(id)]);let grew=true;
  while(grew){grew=false;(P.list||[]).forEach(x=>{if(ids.has(String(x.parent_id))&&!ids.has(String(x.id))){ids.add(String(x.id));grew=true}})}
  return (P.types||[]).filter(t=>ids.has(String(t.folder_id)))}
 const nTypes=n=>n+" service type"+(n===1?"":"s");
-function pcoFolderDialog(anchor){const close=()=>{sc.remove();document.removeEventListener("keydown",k)};let P=null,q="";const opened=new Set();
+function pcoFolderDialog(anchor){const close=()=>w.close();let P=null,q="";const opened=new Set();
  const list=h("div",{class:"pcflist"},h("div",{class:"busyrow",role:"status"},h("span",{class:"spinr"}),h("span",{text:"Looking at Planning Center's folders…"})));
  const search=h("input",{class:"search",style:"width:100%",placeholder:"Search folders…","aria-label":"Search Planning Center folders",oninput:e=>{q=e.target.value.trim().toLowerCase();draw()}});
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"pcf-h",style:"width:420px"},
-  h("h2",{id:"pcf-h",style:"font-size:15px;margin:0",text:"Add a folder from Planning Center"}),
-  h("div",{class:"dim",style:"font-size:13px",text:"Add a service type (Victorville, Students Wednesday) or a whole folder. Each one you add is its own Library folder; nothing above it comes with it. Open a folder with ▸ to see what's inside."}),search,list);
- const sc=h("div",{class:"scrim anch",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);anchorBox(dlg,anchor,420);search.focus();
- function k(e){if(e.key==="Escape")close()}document.addEventListener("keydown",k);
+ const w=popup("Add a folder from Planning Center",[
+  h("div",{class:"dim",style:"font-size:13px",text:"Add a service type (Victorville, Students Wednesday) or a whole folder. Each one you add is its own Library folder; nothing above it comes with it. Open a folder with ▸ to see what's inside."}),search,list],{anchor,width:420,focus:search});
  async function add(f,isType){try{const r=await api("/api/library/pco-folder",isType?{type:f.id}:{id:f.id});PCF=null;close();fold=r.path;store("tb.app.fold",fold);libSig="";await loadLibrary(true);toast("Added "+f.name+" to the Library.")}catch(e){toast(e.message,true)}}
  function typeRow(t,depth){return h("div",{class:"pcfrow",style:"padding-left:"+(4+depth*16)+"px",title:"Service type"},
    h("span",{class:"pcftog"}),h("span",{class:"sico dim",text:"▤"}),h("span",{class:"pcfname",text:t.name}),h("span",{class:"faint",style:"font-size:12px",text:"service type"}),
@@ -1163,8 +1149,8 @@ function pcoFolderDialog(anchor){const close=()=>{sc.remove();document.removeEve
    svg(ICON.folder,15),h("span",{class:"pcfname",title:f.path,text:q?f.path:f.name}),
    f.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();fold=f.library;store("tb.app.fold",fold);render()}},"In Library"):
     (()=>{const ts=folderTypes(P,f.id);return h("button",{class:"btn small",title:"Add everything in this folder: "+(ts.map(t=>t.name).join(", ")||"no service types yet"),
-     onclick:()=>{if(confirm("Add the whole “"+f.name+"” folder?\n\nIts Library folder takes in every service type inside it, now and any added later"+(ts.length?":\n"+ts.map(t=>"• "+t.name).join("\n"):".")+
-      "\n\nTo add just one, press Cancel, open the folder with ▸ and press Add service type on that one."))add(f)}},"Add whole folder"+(ts.length?" ("+nTypes(ts.length)+")":""))})())];
+     onclick:async()=>{if((await ask("Add the whole “"+f.name+"” folder?\n\nIts Library folder takes in every service type inside it, now and any added later"+(ts.length?":\n"+ts.map(t=>"• "+t.name).join("\n"):".")+
+      "\n\nTo add just one, press Cancel, open the folder with ▸ and press Add service type on that one.","Add whole folder")))add(f)}},"Add whole folder"+(ts.length?" ("+nTypes(ts.length)+")":""))})())];
   if(open&&!q){kids.forEach(c=>r.push(...row(c,depth+1)));
    types.forEach(t=>r.push(typeRow(t,depth+1)))}
   return r}
@@ -1195,7 +1181,7 @@ function linkLine(f){if(!PCF||PCF.busy)return h("span",{class:"dim",style:"font-
  const fo=(PCF.list||[]).find(x=>String(x.id)===f.pco),ts=folderTypes(PCF,f.pco);
  return h("span",{class:"optrow",style:"gap:8px;font-size:12px"},h("span",{class:"amber",title:ts.map(t=>t.name).join(", "),text:"Whole Planning Center folder: "+(fo?fo.path:f.pco)+" · "+nTypes(ts.length)}),
   ts.length?h("select",{class:"in","aria-label":"Change what "+f.name+" is linked to",style:"width:auto;font-size:12px",onchange:async e=>{const t=ts.find(x=>x.id===e.target.value);if(!t)return;
-    if(!confirm("Link “"+f.name+"” to the "+t.name+" service type only?\n\nThe other service types in "+(fo?fo.name:"that folder")+" stop belonging to it. Its songs and settings stay.")){e.target.value="";return}
+    if(!(await ask("Link “"+f.name+"” to the "+t.name+" service type only?\n\nThe other service types in "+(fo?fo.name:"that folder")+" stop belonging to it. Its songs and settings stay.","Link"))){e.target.value="";return}
     try{await api("/api/library/relink",{path:f.path,pco:"st:"+t.id});toast("“"+f.name+"” is linked to "+t.name+" only.");PCF=null;libSig="";await loadLibrary(true);loadPcf().then(()=>render());render()}catch(x){toast(x.message,true);render()}}},
    h("option",{value:"",text:"Change to one service type…"}),...ts.map(t=>h("option",{value:t.id,text:t.name}))):"")}
 function foldersPanel(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(view==="settings")render()}),0);return h("div",{class:"dim",text:"Reading the Library…"})}
@@ -1290,7 +1276,7 @@ function campusRun(d,pcForce){const b=planBumper(d);if(!d||!b)return b===undefin
  const rest=byPos?its.filter(r=>r.service_position==="during"):its.slice(cc+1);
  return {b,lead:pcOnly?0:(b.lead||0),between,after,at:pcOnly?b.pc_at:b.at,pc_at:b.pc_at,pc_only:pcOnly,
   length:rest.reduce((a,r)=>a+len(r),0),pc_length:rest.reduce((a,r)=>a+pcl(r),0),pc_missing:rest.filter(r=>!pcl(r)).map(r=>r.title)}}
-const sumLine=run=>[...(run.lead?[["Count-in",run.lead]]:[]),...run.between.map(s=>[s.title,s.ab])].map(([t,v])=>t+" "+mmss(v)).join(" + ");
+const sumLine=run=>[...(run.lead?[["Count-in",run.lead]]:[]),...run.between.map(s=>[s.title,s.ab])].map(([t,v])=>t+" "+clock(v)).join(" + ");
 // ed (the Service editor): {d, pre, total, fill(bar,pct)}: this service's bar is drawn by ed.fill, item by item and
 // clickable, and the clock starts ed.pre seconds before 0:00 (the countdown and a call to worship that isn't counted)
 function glancePanel(x,ed){const d=ed?ed.d:SVT.data&&SVT.data.folder===x.folder?SVT.data:null;
@@ -1316,30 +1302,30 @@ function glancePanel(x,ed){const d=ed?ed.d:SVT.data&&SVT.data.folder===x.folder?
   let num,len;
   if(me&&ed)ed.fill(bar,pct,span);
   if(run){let t=0;const seg=(s,post)=>{const w=Math.min(s.ab,Math.max(0,end-t));if(w>0)bar.append(h("div",{class:"gseg"+(s.song?" song":"")+(s.off?" off":"")+(post?" post":""),style:"left:"+pct(t)+";width:"+pct(w),
-     title:s.title+": "+(run.pc_only?"Planning Center "+mmss(s.pc):"Ableton "+mmss(s.ab)+", Planning Center "+(s.pc?mmss(s.pc):"no length")+(s.off?" ("+smmss(s.ab-s.pc)+", more than the "+B.margin+" s margin)":""))},me?h("span",{text:s.title}):""));t+=s.ab};
+     title:s.title+": "+(run.pc_only?"Planning Center "+clock(s.pc):"Ableton "+clock(s.ab)+", Planning Center "+(s.pc?clock(s.pc):"no length")+(s.off?" ("+clock(s.ab-s.pc)+", more than the "+B.margin+" s margin)":""))},me?h("span",{text:s.title}):""));t+=s.ab};
    if(!(me&&ed)){if(run.lead)seg({title:"Count-in",ab:run.lead,pc:0});run.between.forEach(s=>seg(s));run.after.forEach(s=>seg(s,true))}
-   const why=sumLine(run)+"\n= "+mmss(run.at)+" after "+bumperFrom(run.b)+(run.pc_only?" (Planning Center's lengths: no Ableton time yet)":"")+
-    (run.pc_only?"":"\nPlanning Center: "+mmss(run.pc_at)+((run.b.pc_missing||[]).length?" (no length for "+run.b.pc_missing.join(", ")+")":""));
-   let cls="",lab=run.b.kind==="message"?"Message":"Bumper",val=mmss(run.at),tip=why;
-   if(c.mode==="decode"&&refAt!=null){const buf=run.at-refAt;cls=buf<min?"red":"green";lab="Buffer";val=smmss(buf);
-    tip=name+" "+(run.b.kind==="message"?"message":"bumper")+" "+mmss(run.at)+"\n− "+names[list.indexOf(ref)]+" "+(ref.run.b.kind==="message"?"message":"bumper")+" "+mmss(refAt)+"\n= "+smmss(buf)+" buffer"+(buf<min?", under the "+mmss(min)+" minimum":" (minimum "+mmss(min)+")")+"\n\n"+name+": "+why}
+   const why=sumLine(run)+"\n= "+clock(run.at)+" after "+bumperFrom(run.b)+(run.pc_only?" (Planning Center's lengths: no Ableton time yet)":"")+
+    (run.pc_only?"":"\nPlanning Center: "+clock(run.pc_at)+((run.b.pc_missing||[]).length?" (no length for "+run.b.pc_missing.join(", ")+")":""));
+   let cls="",lab=run.b.kind==="message"?"Message":"Bumper",val=clock(run.at),tip=why;
+   if(c.mode==="decode"&&refAt!=null){const buf=run.at-refAt;cls=buf<min?"red":"green";lab="Buffer";val=clock(buf);
+    tip=name+" "+(run.b.kind==="message"?"message":"bumper")+" "+clock(run.at)+"\n− "+names[list.indexOf(ref)]+" "+(ref.run.b.kind==="message"?"message":"bumper")+" "+clock(refAt)+"\n= "+clock(buf)+" buffer"+(buf<min?", under the "+clock(min)+" minimum":" (minimum "+clock(min)+")")+"\n\n"+name+": "+why}
    else if(c.mode==="decode"){lab="Bumper";tip=why+"\n\nNo Broadcast service on this day to measure the buffer from."}
    else if(me||c.mode==="free"){const J=bumperJudge(run.pc_only?Object.assign({},run.b,{at:run.pc_at}):run.b,c.mode);cls=J.cls;tip=why+"\n\n"+J.why}
    bar.append(h("div",{class:"gmark "+cls,style:"left:"+pct(run.at)}));
    num=h("div",{class:"gnum"+(me?" me":"")},h("span",{class:"l",text:lab}),h("span",{class:"v "+cls,text:val}),h("div",{class:"gtip",text:tip}));
-   len=h("div",{class:"gnum"},h("span",{class:"l",text:"Length"}),h("span",{class:"v len",text:fmtLen(run.length)}),
-    h("div",{class:"gtip",text:"Every item in the service, from where the countdown reads zero"+(run.pc_only?"":", at Ableton lengths")+": "+mmss(run.length)+
-     (run.pc_only?"":"\nPlanning Center: "+mmss(run.pc_length))+(run.pc_missing.length?"\nNo Planning Center length for "+run.pc_missing.join(", "):"")}))}
+   len=h("div",{class:"gnum"},h("span",{class:"l",text:"Length"}),h("span",{class:"v len",text:clock(run.length)}),
+    h("div",{class:"gtip",text:"Every item in the service, from where the countdown reads zero"+(run.pc_only?"":", at Ableton lengths")+": "+clock(run.length)+
+     (run.pc_only?"":"\nPlanning Center: "+clock(run.pc_length))+(run.pc_missing.length?"\nNo Planning Center length for "+run.pc_missing.join(", "):"")}))}
   else{const t=run===undefined?"…":"–:––";
    num=h("div",{class:"gnum"+(me?" me":"")},h("span",{class:"l",text:"Bumper"}),h("span",{class:"v",text:t}),run===null?h("div",{class:"gtip",text:"No bumper or message found: an item titled “bumper”, else one titled sermon, message or teaching"}):"");
    len=h("div",{class:"gnum"},h("span",{class:"l",text:"Length"}),h("span",{class:"v len",text:run===undefined?"…":"–:––"}))}
   grid.append(track,len,num)});
- const step=end>2700?600:300,ticks=[];for(let t=0;t<=end;t+=step)ticks.push(h("span",{style:"left:"+pct(t),text:mmss(t)}));
- if(pre)ticks.push(h("span",{class:"pre",style:"left:"+pct(-pre),text:"−"+mmss(pre)}));
+ const step=end>2700?600:300,ticks=[];for(let t=0;t<=end;t+=step)ticks.push(h("span",{style:"left:"+pct(t),text:clock(t)}));
+ if(pre)ticks.push(h("span",{class:"pre",style:"left:"+pct(-pre),text:"−"+clock(pre)}));
  grid.append(h("span"),h("div",{class:"gaxis"},...ticks),h("span"),h("span"));
  // the minimum buffer after the Broadcast bumper, across every bar
  if(refAt!=null&&mode!=="free"&&list.some(c=>c.mode==="decode"))
-  grid.append(h("div",{class:"gzone",title:mmss(min)+" minimum buffer after the Broadcast bumper (Settings > Service defaults)",
+  grid.append(h("div",{class:"gzone",title:clock(min)+" minimum buffer after the Broadcast bumper (Settings > Service defaults)",
    style:"left:calc(166px + (100% - 392px) * "+((refAt+pre)/span)+");width:calc((100% - 392px) * "+(Math.min(min,Math.max(0,end-refAt))/span)+")"}));
  body.append(grid);return card}
 function remap(moved){const fix=v=>{if(v==null)return v;for(const [o,n] of Object.entries(moved)){if(v===o)return n;if(v.startsWith(o+"/"))return n+v.slice(o.length)}return v};
@@ -1353,19 +1339,16 @@ function dropSongs(ids,to,alt){if(to===""){moveTo(ids,to);return}
  const m=recall("tb.app.dropmode",null);if(m){(alt?(m==="move"?"borrow":"move"):m)==="borrow"?borrowInto(ids,to):moveTo(ids,to);return}
  if(alt){borrowInto(ids,to);return}
  moveOrBorrow(ids,to)}
-function moveOrBorrow(ids,to){const close=()=>{sc.remove();document.removeEventListener("keydown",k)};const ss=ids.map(song).filter(Boolean);
+function moveOrBorrow(ids,to){const close=()=>w.close();const ss=ids.map(song).filter(Boolean);
  const what=ss.length>1?ss.length+" songs":"“"+(ss[0]||{}).title+"”",homes=[...new Set(ss.map(homeName))];
  const remember=h("input",{type:"checkbox",id:"mbrem"});
  const pick=mode=>{close();if(remember.checked)store("tb.app.dropmode",mode);mode==="borrow"?borrowInto(ids,to):moveTo(ids,to)};
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"mb-h",style:"width:460px"},
-  h("h2",{id:"mb-h",text:"Move or borrow?"}),
+ const borrow=h("button",{class:"btn primary",onclick:()=>pick("borrow")},"Borrow");
+ const w=popup("Move or borrow?",[
   h("p",{style:"margin:0",text:"Move "+what+" to "+foldName(to)+", or have "+foldName(to)+" borrow "+(ss.length>1?"them":"it")+" from "+(homes.length===1?homes[0]:"their folders")+"?"}),
   h("div",{class:"dim",style:"font-size:13px",text:"Borrowing doesn't copy anything: the song stays in "+(homes.length===1?homes[0]:"its folder")+", is loaned to "+foldName(to)+", and shows in both with the same arrangements, lyrics and timing."}),
   h("label",{class:"optrow",style:"font-size:13px"},remember,h("span",{text:"Don't ask again (hold ⌥ Option while dropping to do the other)"})),
-  h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:close},"Cancel"),
-   h("button",{class:"btn",onclick:()=>pick("move")},"Move"),h("button",{class:"btn primary",onclick:()=>pick("borrow")},"Borrow")));
- const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);
- function k(e){if(e.key==="Escape")close()}document.addEventListener("keydown",k);dlg.querySelector(".btn.primary").focus()}
+  h("div",{class:"dlgbtns"},h("button",{class:"btn",onclick:close},"Cancel"),h("button",{class:"btn",onclick:()=>pick("move")},"Move"),borrow)],{width:460,focus:borrow})}
 async function borrowInto(ids,to){picked.clear();const t0=(song(ids[0])||{}).title;try{const r=await api("/api/library/borrow",{ids,to});
   const n=r.added.length;toast(n?foldName(to)+" borrowed "+(n>1?n+" songs":"“"+t0+"”")+". "+(n>1?"They still live":"It still lives")+" where "+(n>1?"they were":"it was")+".":"Already in "+foldName(to)+".");libSig="";await loadLibrary(true)}catch(e){toast(e.message,true);render()}}
 async function giveBack(s,from){try{await api("/api/library/return",{folder:s.folder,from});toast(foldName(from)+" returned “"+s.title+"” to "+homeName(s)+".");libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
@@ -1392,13 +1375,11 @@ async function notCopies(a,b){try{await api("/api/library/distinct",{a,b});libSi
 async function compareDialog(G){
  // one Compare window at a time: a second click while it loads (or while it's open) would stack another
  // copy of it, and each Keep would then only close the top one
- if(document.getElementById("cmp-scrim"))return;
- const wait=h("div",{class:"scrim",id:"cmp-scrim"},h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-busy":"true",style:"width:420px;max-width:calc(100vw - 32px)"},
-  h("h2",{text:"Comparing the copies…"}),h("div",{class:"dim",style:"font-size:13px",text:"Reading each copy's arrangements, lyrics, mixes and sections."})));
- document.body.append(wait);
- let C;try{C=await api("/api/library/compare?songs="+encodeURIComponent(G.all.join("\n")))}catch(e){wait.remove();toast(e.message,true);return}
- wait.remove();
- const close=()=>{sc.remove();document.removeEventListener("keydown",k)};
+ if(document.getElementById("cmp"))return;let gone=false;
+ const wait=popup("Comparing the copies…",[h("div",{class:"dim",style:"font-size:13px",text:"Reading each copy's arrangements, lyrics, mixes and sections."})],{id:"cmp",width:420,closed:()=>{gone=true}});
+ let C;try{C=await api("/api/library/compare?songs="+encodeURIComponent(G.all.join("\n")))}catch(e){wait.close();toast(e.message,true);return}
+ if(gone)return;wait.close();
+ const close=()=>closePopup("cmp");
  const S={};C.songs.forEach(x=>{S[x.folder]=x;x.byKey={};x.items.forEach(r=>x.byKey[r.key]=r)});
  const order=C.songs.map(x=>x.folder);let keep=G.root;const opened=new Set();let picks={};let loan=null;
  const addSet=new Set();const resetSets=()=>{addSet.clear();if(!isProj(S[keep]))order.forEach(f=>{if(f!==keep&&isProj(S[f]))addSet.add(f)})};
@@ -1465,14 +1446,13 @@ async function compareDialog(G){
   if(!ma||!mb||!ma.length||!mb.length)out.push(["dim","Sections unknown"]);
   else{const same=ma.length===mb.length&&ma.every((x,i)=>x[0]===mb[i][0]&&Math.abs(x[1]-mb[i][1])<0.1);
    out.push(same?["ok","Same "+plural(ma.length,"section")+" at the same times"]:["warn",ma.length===mb.length&&ma.every((x,i)=>x[0]===mb[i][0])?"Same sections, at different times":"Different sections"])}
-  if(a.map&&b.map&&a.map.length&&b.map.length&&Math.abs(a.map.length-b.map.length)>1)out.push(["warn","Length "+fmtDur(a.map.length)+" vs "+fmtDur(b.map.length)]);
+  if(a.map&&b.map&&a.map.length&&b.map.length&&Math.abs(a.map.length-b.map.length)>1)out.push(["warn","Length "+clock(a.map.length)+" vs "+clock(b.map.length)]);
   return h("div",{class:"cmpdiffs"},...out.map(([c,t])=>h("span",{class:"cmpdiff "+c,text:t})))}
- const fmtDur=s=>Math.floor(s/60)+":"+String(Math.round(s%60)).padStart(2,"0");
- // the song map (sections over time, one scale for every copy) with the Guide's waveform under it
+  // the song map (sections over time, one scale for every copy) with the Guide's waveform under it
  function mapOf(X){const m=(X.about||{}).map||{},secs=m.sections||[];
   const box=h("div",{class:"cmpmap",title:secs.length?"Sections over time, on the same scale for every copy":""});
   if(!secs.length)box.append(h("div",{class:"cmpwavenote",text:"No section markers to show."}));
-  else box.append(h("div",{class:"cmpsecs"},...secs.map(([n,a,b])=>h("span",{style:"left:"+(100*a/span)+"%;width:"+(100*(b-a)/span)+"%;background:"+sectionColor(n,(X.about||{}).colors),title:n+" · "+fmtDur(a)+"–"+fmtDur(b),text:n}))));
+  else box.append(h("div",{class:"cmpsecs"},...secs.map(([n,a,b])=>h("span",{style:"left:"+(100*a/span)+"%;width:"+(100*(b-a)/span)+"%;background:"+sectionColor(n,(X.about||{}).colors),title:n+" · "+clock(a)+"–"+clock(b),text:n}))));
   const w=W[X.folder];
   if(w&&w.p&&w.p.length){const cv=h("canvas",{class:"cmpwave",width:1400,height:60});box.append(cv);
    requestAnimationFrame(()=>{const c=cv.getContext("2d"),bw=1400*(w.s||span)/span/w.p.length;c.fillStyle=tok("n59");
@@ -1530,13 +1510,10 @@ async function compareDialog(G){
     "Keep the song in "+fOf(keep)))}
  suggest();resetSets();
  const upd=Object.values(picks).some(p=>p.size);
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"cmp-h",style:"width:960px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto"},
-  h("h2",{id:"cmp-h",text:"“"+((song(G.root)||{}).title||"This song")+"” is in the Library "+(G.all.length===2?"twice":G.all.length+" times")}),
+ draw();popup("“"+((song(G.root)||{}).title||"This song")+"” is in the Library "+(G.all.length===2?"twice":G.all.length+" times"),[
   h("div",{class:"dim",style:"font-size:13px",text:"Bridgework keeps each song once. Pick the one to keep; click a copy to see what's in it and bring things over from it."}),
   upd?h("div",{class:"okbox",style:"background:var(--blue-bg);border-color:var(--blue-line);color:var(--blue-lt)",text:"Looks like someone is updating this song: items that are newer or only in another copy are ticked, ready to bring over."}):"",
-  list,foot);
- const sc=h("div",{class:"scrim",id:"cmp-scrim",onclick:e=>{if(e.target===sc)close()}},dlg);
- function k(e){if(e.key==="Escape")close()}document.addEventListener("keydown",k);draw();document.body.append(sc)}
+  list,foot],{id:"cmp",width:960})}
 function dupBanner(){const gs=dupGroups();if(!gs.length)return "";
  return h("div",{class:"warnbox",style:"margin:0 0 12px"},...gs.map(G=>{const o=song(G.root);if(!o)return "";
   return h("div",{style:"display:flex;flex-direction:column;gap:6px"},
@@ -1553,8 +1530,7 @@ function linkSong(r){const P=SV.P;if(!P)return;
  const vs=new Set((r.versions||[]).map(v=>v.folder));
  return f=>svEdit(S=>{if(vs.has(f)){S.songs=S.songs||{};const o=S.songs[r.id]=S.songs[r.id]||{};o.folder=f;if(S.attached)delete S.attached[r.id]}
   else{S.attached=Object.assign({},S.attached,{[r.id]:f})}delete (S.item_pads||{})[r.id]},true)}
-function songPicker(r,anchor){const close=()=>{sc.remove();document.removeEventListener("keydown",esc,true)};
- const esc=e=>{if(e.key==="Escape"){e.stopPropagation();close()}};document.addEventListener("keydown",esc,true);
+function songPicker(r,anchor){const close=()=>w.close();
  const link=linkSong(r),all=((L&&L.songs)||[]).slice().sort((a,b)=>a.title.localeCompare(b.title)||(a.version||"").localeCompare(b.version||""));
  const name=r.song_name||r.title,vs=new Set((r.versions||[]).map(v=>v.folder));
  const guesses=all.map(s=>({s,n:vs.has(s.folder)?101:songScore(name,s)})).filter(x=>x.n>=40).sort((a,b)=>b.n-a.n).slice(0,5).map(x=>x.s);
@@ -1574,21 +1550,15 @@ function songPicker(r,anchor){const close=()=>{sc.remove();document.removeEventL
   shown.forEach((x,i)=>{if(!q&&guesses.length&&i===guesses.length)list.append(h("div",{class:"lpk-h",text:"Everything else"}));list.append(row(x,i,!q&&i===0&&guesses.length?"Enter":""))});
   if(!shown.length)list.append(h("div",{class:"dim",style:"padding:12px",text:all.length?"No Library song matches “"+inp.value+"”.":"The Library has no songs yet."}));
   const on=list.querySelector(".lpk-row.on");if(on&&on.scrollIntoView)on.scrollIntoView({block:"nearest"})}
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-label":"Link a song",style:"width:560px;gap:10px"},
-  h("div",{},h("h2",{style:"margin:0;font-size:16px",text:"Link a song to “"+r.title+"”"}),h("div",{class:"dim",style:"font-size:12.5px",text:"For this service only. Planning Center isn't changed."})),
+ const w=popup("Link a song to “"+r.title+"”",[h("div",{class:"dim",style:"font-size:12.5px",text:"For this service only. Planning Center isn't changed."}),
   inp,list,
-  h("div",{class:"optrow",style:"justify-content:space-between"},
-   h("div",{class:"optrow",style:"gap:6px"},h("button",{class:"btn small",title:"Copy an Ableton set or a MultiTracks download into the Library and link it",onclick:()=>{close();abletonDialog(x=>link(x.folder))}},"Add from Ableton…"),
+  h("div",{class:"dlgbtns"},
+   h("div",{class:"optrow left",style:"gap:6px"},h("button",{class:"btn small",title:"Copy an Ableton set or a MultiTracks download into the Library and link it",onclick:()=>{close();abletonDialog(x=>link(x.folder))}},"Add from Ableton…"),
    h("button",{class:"btn small",title:"Make a Bridgework song for this item and link it",onclick:()=>{close();madeDialog({title:name,bpm:r.bpm||(r.pc&&r.pc.bpm)||"",key:r.key||(r.pc&&r.pc.key)||"",sequence:r.sequence||[]},x=>link(x.folder))}},"Build a new one…")),
-   h("button",{class:"btn",onclick:close},"Cancel")));
- const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);draw();inp.focus()}
-// a window that opens beside the control that asked for it (the sidebar "+" buttons) instead of the middle of the page
-function anchorBox(box,anchor,width){const r=anchor.getBoundingClientRect();
- const left=Math.min(r.right+10,window.innerWidth-width-12),top=Math.max(12,Math.min(r.top-6,window.innerHeight-(box.offsetHeight||300)-12));
- box.style.cssText+=";position:fixed;left:"+Math.max(12,left)+"px;top:"+top+"px;width:min("+width+"px,calc(100vw - 24px));max-width:none"}
+   h("button",{class:"btn",onclick:close},"Cancel"))],{width:560,focus:inp});draw()}
 // a song without a MultiTracks download: title, key, tempo and sections (8 bars each to start with;
 // bars are changed afterwards in the Song editor), made in the Library folder that's open
-function madeDialog(pre,done){const close=()=>sc.remove();
+function madeDialog(pre,done){const close=()=>w.close();
  const KS=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B","Cm","C#m","Dm","Ebm","Em","Fm","F#m","Gm","G#m","Am","Bbm","Bm"];
  const t=h("input",{class:"in wide",value:pre.title||"","aria-label":"Title"}),
   k=h("select",{class:"in","aria-label":"Key"},...KS.map(x=>h("option",{value:x,selected:x===(pre.key||"C"),text:x}))),
@@ -1601,22 +1571,11 @@ function madeDialog(pre,done){const close=()=>sc.remove();
   try{const r=await api("/api/library/made",{song:{title:t.value,key:k.value,bpm:+b.value,meter:mt.value,sections:secs},parent:view==="library"?(fold||""):""});
    close();libSig="";await loadLibrary(true);toast("Made “"+t.value+"” as a Bridgework song"+(r.notes&&r.notes.length?". "+r.notes.join(" "):". Set each section's bars in the Song editor."));
    if(done)done(r)}catch(e){msg.textContent=e.message;msg.style.display=""}}
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true",style:"width:520px"},
-  h("h2",{text:"Bridgework song"}),
+ const w=popup("Bridgework song",[
   h("div",{class:"dim",text:"For a song you have no tracks for. Bridgework makes a click and a guide from these (cues from Config/Guide); you can tap lyrics to them and set each section's bars in the Song editor."}),
   h("div",{class:"form"},h("label",{class:"dim"},"Title"),t,h("label",{class:"dim"},"Key"),k,h("label",{class:"dim"},"BPM"),h("div",{class:"optrow"},b,h("label",{class:"dim"},"Meter"),mt),
    h("label",{class:"dim"},"Sections"),h("div",{},q,h("div",{class:"dim",style:"font-size:12px",text:"In order, separated by commas; 8 bars each to start with."}))),
-  msg,h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:close},"Cancel"),h("button",{class:"btn primary",onclick:doit},"Make the song")));
- const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);(pre.title?b:t).focus()}
-function nameDialog(title,value,ok,go,note,anchor){const close=()=>sc.remove();let err;
- const inp=h("input",{class:"search",style:"width:100%",value,"aria-label":title,onkeydown:e=>{if(e.key==="Enter")doit()}});
- const msg=h("div",{class:"errbox",style:"display:none"});
- async function doit(){try{await go(inp.value);close()}catch(e){msg.textContent=e.message;msg.style.display=""}}
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true"},
-  h("h2",{style:anchor?"font-size:15px;margin:0":"",text:title}),note?h("div",{class:"dim",text:note}):"",inp,msg,
-  h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:close},"Cancel"),h("button",{class:"btn primary",onclick:doit},ok)));
- const sc=h("div",{class:"scrim"+(anchor?" anch":""),onclick:e=>{if(e.target===sc)close()}},dlg);
- document.body.append(sc);if(anchor)anchorBox(dlg,anchor,340);inp.focus();inp.select();document.addEventListener("keydown",function k(e){if(e.key==="Escape"){close();document.removeEventListener("keydown",k)}})}
+  msg,h("div",{class:"dlgbtns"},h("button",{class:"btn",onclick:close},"Cancel"),h("button",{class:"btn primary",onclick:doit},"Make the song"))],{focus:pre.title?b:t})}
 // a song's album artwork in the Library list (a MultiTracks download comes with one); a plain tile otherwise, so
 // titles stay lined up. Loaded as its row comes into view; the server keeps a small copy on this Mac.
 function artThumb(s){const A=s.art;
@@ -1707,7 +1666,7 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
 // a custom song's name is its folder and built sets too; services built earlier need a rebuild
 async function renameSong(s,name){const r=await api("/api/library/rename-song",{folder:s.folder,name});remap(r.moved);await loadLibrary(true);
  toast("Renamed to “"+name+"”. Services built with the old name need a rebuild.")}
-function renameDialog(s,anchor){nameDialog("Rename song",s.title,"Rename",n=>renameSong(s,n),"Renames the song's folder and its built sets too. Services built earlier need a rebuild.",anchor)}
+function renameDialog(s,anchor){askText("Rename song",s.title,{yes:"Rename",go:n=>renameSong(s,n),note:"Renames the song's folder and its built sets too. Services built earlier need a rebuild.",anchor})}
 window.addEventListener("message",e=>{const d=e.data,fr=document.getElementById("ed");
  if(d&&d.tb==="songChanged"&&fr&&e.source===fr.contentWindow){loadLibrary(true);if(typeof SV!=="undefined"&&SV.P)loadPlanQuiet();return}
  if(!d||d.tb!=="renameSong"||!fr||e.source!==fr.contentWindow||!ed.folder)return;const s=song(ed.folder);if(!s)return;
@@ -1736,17 +1695,14 @@ async function duplicate(s,x){try{const n=await api("/api/library/duplicate",{fo
 async function openLive(s,x){try{const r=await api("/api/library/open",{folder:s.folder,name:x.name,default:x.default});toast(r.message)}catch(e){toast(e.message,true)}}
 async function reveal(b){try{const r=await api("/api/library/reveal",b);if(r.message)toast(r.message)}catch(e){toast(e.message,true)}}
 // Add song: one button, three ways a song comes into the Library
-function addSongDialog(){const close=()=>sc.remove();
+function addSongDialog(){const close=()=>w.close();
  const pick=(title,text,go)=>h("button",{class:"addpick",onclick:()=>{close();go()}},h("b",{text:title}),h("span",{class:"dim",text}));
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"add-h",style:"width:560px"},
-  h("h2",{id:"add-h",text:"Add a song"}),
+ const w=popup("Add a song",[
   h("div",{class:"addpicks"},
    pick("From Ableton","A MultiTracks download (its .zip, or its folder's MultiTrack.als), or an Ableton set made by hand. Pick the file and Bridgework copies it in.",abletonDialog),
    pick("Bridgework song","No tracks? Bridgework makes a click and guide from the sections you set.",()=>madeDialog({}))),
   h("div",{class:"dim",style:"font-size:12px",text:"Copying a song's folder into the Library in Finder works too."}),
-  h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:()=>reveal({sub:"Library"})},"Show Library in Finder"),h("button",{class:"btn",onclick:close},"Cancel")));
- const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);
- document.addEventListener("keydown",function k(e){if(e.key==="Escape"){close();document.removeEventListener("keydown",k)}})}
+  h("div",{class:"dlgbtns"},h("button",{class:"btn",onclick:()=>reveal({sub:"Library"})},"Show Library in Finder"),h("button",{class:"btn",onclick:close},"Cancel"))],{width:560})}
 // Add song › From Ableton: the Mac's file window picks an .als or a MultiTracks .zip. A MultiTracks download comes in
 // whole under its own name (a .zip is unzipped); a set made by hand comes in with the audio it plays, under the title
 // given. Either way into the open Library folder; what was picked stays where it is.
@@ -1755,16 +1711,15 @@ async function abletonDialog(done){let r;
  if(r.unsupported){toast("Picking a file needs the Mac app.");return}
  if(r.cancelled||!r.path)return;
  let c;try{c=await api("/api/library/ableton/check",{path:r.path})}catch(e){toast(e.message);return}
- const close=()=>sc.remove(),mb=c.bytes/1048576,dl=c.kind==="download"||c.kind==="zip",verb=c.kind==="zip"?"Unzip into ":"Copy into ";
+ const close=()=>w.close(),mb=c.bytes/1048576,dl=c.kind==="download"||c.kind==="zip",verb=c.kind==="zip"?"Unzip into ":"Copy into ";
  const t=h("input",{class:"in wide",value:c.title,"aria-label":"Title"}),msg=h("div",{class:"errbox",style:"display:none"});
- const where=view==="library"&&fold?foldName(fold):"the Library";
+ const where=view==="library"&&fold?foldName(fold):"the Library";let busy=false;
  const go=h("button",{class:"btn primary",onclick:doit,...(c.problem||c.in_library?{disabled:true}:{})},verb+where);
- async function doit(){msg.style.display="none";go.disabled=true;go.textContent="Copying…";
+ async function doit(){msg.style.display="none";busy=go.disabled=true;go.textContent="Copying…";
   try{const x=await api("/api/library/ableton/add",{path:c.path,title:t.value,parent:view==="library"?(fold||""):""});
    close();libSig="";await loadLibrary(true);toast(dl?"Added the MultiTracks download “"+c.folder+"”.":"Added “"+t.value+"” as an Ableton song.");if(done&&x.folder)done(x)}
-  catch(e){msg.textContent=e.message;msg.style.display="";go.disabled=false;go.textContent=verb+where}}
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true",style:"width:520px"},
-  h("h2",{text:dl?"MultiTracks download":"Ableton song"}),
+  catch(e){msg.textContent=e.message;msg.style.display="";busy=go.disabled=false;go.textContent=verb+where}}
+ const naming=!dl&&!c.problem&&!c.in_library,w=popup(dl?"MultiTracks download":"Ableton song",[
   h("div",{class:"box"},h("div",{class:"mono",style:"word-break:break-all",text:dl&&c.folder?c.folder:c.name}),
    h("div",{class:"dim",text:c.files+(dl?" file":" audio file")+(c.files===1?"":"s")+" · "+(mb>=1024?(mb/1024).toFixed(1)+" GB":Math.max(1,Math.round(mb))+" MB")})),
   c.in_library?h("div",{class:"errbox",text:"That's already in the Library. Open its song from the list instead."}):
@@ -1773,17 +1728,17 @@ async function abletonDialog(done){let r;
   c.warning&&!c.problem?h("div",{class:"warnbox",text:c.warning}):"",
   h("div",{class:"dim",style:"font-size:12px",text:dl?(c.kind==="zip"?"Bridgework unzips the download into "+where+", in its own folder. The .zip isn't moved or changed.":"Bridgework copies the whole download folder into "+where+", under its own name. The original isn't moved or changed."):
    "Bridgework copies the set and the audio it plays into "+where+", in a folder named for the song. The set you picked isn't moved or changed."}),
-  msg,h("div",{class:"optrow",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:close},"Cancel"),go));
- const sc=h("div",{class:"scrim",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc);if(!dl&&!c.problem&&!c.in_library){t.focus();t.select()}}
+  msg,h("div",{class:"dlgbtns"},h("button",{class:"btn",onclick:close},"Cancel"),go)],{focus:naming?t:go,locked:()=>busy});if(naming)t.select()}
 
 // ---- song editor tab --------------------------------------------------------------
-function openEditor(folder,tab,arr){if(!loadEditor(folder,tab,arr,true)){pickOpen=false;renderEdbar();return}sel=folder;store("tb.app.sel",folder);go("editor",enc(folder))}
+function openEditor(folder,tab,arr,sure){if(!loadEditor(folder,tab,arr,true,sure)){pickOpen=false;renderEdbar();return}sel=folder;store("tb.app.sel",folder);go("editor",enc(folder))}
 // Switching songs keeps the tab that's open. Unsaved changes are asked about here, not by the
 // browser's own leave prompt: "Stay on page" there kept the old song while the picker showed the new one.
-function loadEditor(folder,tab,arr,force){if(folder===ed.folder&&!tab&&!force)return true;
+// false: it's asking, and opens the song itself if the answer is yes
+function loadEditor(folder,tab,arr,force,sure){if(folder===ed.folder&&!tab&&!force)return true;
  const fr=document.getElementById("ed");let w=null;try{w=ed.folder&&fr.contentWindow&&fr.contentWindow.bwTab?fr.contentWindow:null}catch(e){}
- if(w){try{if(w.bwDirty()){const s=song(ed.folder);
-   if(!confirm((s?s.title:"This song")+" has unsaved changes. Leave without saving?"))return false}
+ if(w){try{if(!sure&&w.bwDirty()){const s=song(ed.folder);
+   ask("Leave without saving?\n\n"+(s?s.title:"This song")+" has unsaved changes.","Leave",{danger:true,no:"Stay"}).then(ok=>{if(ok)openEditor(folder,tab,arr,true)});return false}
    if(!tab)tab=w.bwTab();w.onbeforeunload=null}catch(e){}}
  ed.incomplete=false;
  const p=new URLSearchParams({embed:"1"});if(tab==="espanol"){tab="lyrics";p.set("es","1")}if(tab)p.set("tab",tab);if(arr)p.set("arr",arr);
@@ -1993,9 +1948,9 @@ function sideRows(P,body){const items=P.items,B=Object.assign({limit:1380,margin
   body.append(h("div",{class:"pcsi"+(on?" on":"")+(r.song?" song":"")+(canOpen?"":" dimmed"),role:"button",tabindex:"0",
     title:view==="editor"?(r.song?(r.folder?"Open it here":"Not linked yet: click to pick its Library song"):"Double-click to open it in the Service editor"):(r.song&&r.folder?"Double-click to open it in the Song editor":""),
     onclick:()=>sidePick(r,i),ondblclick:r.song&&r.folder&&view==="services"?()=>openEditor(r.folder):view==="editor"&&!r.song?()=>{SV.sel="r"+i;go("services")}:null,onkeydown:e=>{if(e.key==="Enter"){e.preventDefault();sidePick(r,i)}}},
-   h("span",{class:"pcsl mono",title:chg?"Changed in Planning Center: "+(r.length?fmtLen(r.length):"no length")+" → "+(pcNow?fmtLen(pcNow):"no length")+". The service still uses the old one until you apply the change.":null},
-    h("span",{class:chg?"chg":null,text:pcNow?fmtLen(pcNow):"–"}),chg&&r.length?h("s",{text:fmtLen(r.length)}):""),
-   h("span",{class:"pcsl mono abl"+(r.song?"":" item")+(off?" off":""),title:r.song&&pcNow&&ab!=null?(diff===0?"Same as Planning Center":(diff>0?"+":"−")+fmtLen(Math.abs(diff))+" against Planning Center"):null,text:ab!=null?fmtLen(ab):""}),
+   h("span",{class:"pcsl mono",title:chg?"Changed in Planning Center: "+(r.length?clock(r.length):"no length")+" → "+(pcNow?clock(pcNow):"no length")+". The service still uses the old one until you apply the change.":null},
+    h("span",{class:chg?"chg":null,text:pcNow?clock(pcNow):"–"}),chg&&r.length?h("s",{text:clock(r.length)}):""),
+   h("span",{class:"pcsl mono abl"+(r.song?"":" item")+(off?" off":""),title:r.song&&pcNow&&ab!=null?(diff===0?"Same as Planning Center":(diff>0?"+":"−")+clock(Math.abs(diff))+" against Planning Center"):null,text:ab!=null?clock(ab):""}),
    h("span",{class:"pcsm"},
     h("span",{class:"pcstl"},h("span",{class:"t",text:r.title}),ok?h("span",{class:"svtl-ok",title:r.song?"In the library, on this Mac, with lyrics, timing, a reference and a mix":"Every video track has its file"},svg('<path d="M5 12l5 5L20 7"/>',12)):""),
     sub?h("span",{class:"pcssub",text:sub}):"",
@@ -2040,10 +1995,10 @@ function renderSwitcher(){const old=document.getElementById("swpop");if(old)old.
     more?h("div",{class:"svpop right",style:"width:300px"},
      h("button",{class:"popitem",onclick:()=>{SW.more=null;render();reveal({service:x.folder})}},h("strong",{text:"Show in Finder"}),h("span",{class:"dim",text:"The service's folder: the Live set, playlist and edits"})),
      h("button",{class:"popitem",title:"Drop every edit (gaps, pads, keys, arrangements, production choices) and go back to what Planning Center says. The earlier edits are kept in History.",
-      onclick:async()=>{SW.more=null;render();if(!confirm("Reset “"+x.dates+"” to its defaults?\n\nEvery edit you made (arrangements, keys, gaps, pads, stops, countdown and video choices) is dropped and the service goes back to Planning Center's plan. The edits are kept in this service's History folder."))return;
+      onclick:async()=>{SW.more=null;render();if(!(await ask("Reset “"+x.dates+"” to its defaults?\n\nEvery edit you made (arrangements, keys, gaps, pads, stops, countdown and video choices) is dropped and the service goes back to Planning Center's plan. The edits are kept in this service's History folder.","Reset",{danger:true})))return;
        try{await api("/api/service/reset",{folder:x.folder});toast("Reset “"+x.dates+"” to its defaults.");await loadSaved();if(x.plan_id===SV.plan)loadPlan();render()}catch(e){toast(e.message,true)}}},h("strong",{text:"Reset to defaults…"}),h("span",{class:"dim",text:"Drop every edit; the old ones stay in History"})),
      h("button",{class:"popitem danger",title:"Moves the service folder to Services/_Deleted; nothing is erased.",
-      onclick:async()=>{SW.more=null;render();if(!confirm("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more."))return;
+      onclick:async()=>{SW.more=null;render();if(!(await ask("Delete “"+x.dates+"”?\n\nIts folder (the Live set, ProPresenter files and edits) moves to Services/_Deleted on the Drive. Nothing is erased, but it won't appear here any more.","Delete",{danger:true})))return;
        try{await api("/api/service/delete",{folder:x.folder});toast("Deleted “"+x.dates+"”. Its folder is in Services/_Deleted.");if(x.plan_id===SV.plan){SV.plan="";SV.P=null;store("tb.app.plan","")}await loadSaved();render()}catch(e){toast(e.message,true)}}},
       h("strong",{text:"Delete service…"}),h("span",{class:"dim",text:"Moves its folder to Services/_Deleted"}))):""))};
  const search=h("input",{class:"search",id:"swq",placeholder:"Find a service…","aria-label":"Find a service",value:SW.q,
@@ -2104,7 +2059,6 @@ async function refreshLive(){if(!SV.plan||SV.refreshing)return;SV.refreshing=tru
  try{const p=await api(planUrl(true));SV.P=p;SV.err="";if(!p.review.changes.length)toast("Up to date with Planning Center.");else{svClose();SV.reviewOpen=true;SV.rv={};p.review.changes.forEach(c=>SV.rv[c.id]=true)}}
  catch(e){toast(e.message,true)}SV.refreshing=false;render()}
 function openService(st,plan){SV.st=st;SV.plan=plan;SV.P=null;SV.sel=null;SV.autoTried=false;store("tb.app.st",st);store("tb.app.plan",plan);go("services")}
-const fmtLen=s=>{if(!s&&s!==0)return "";s=Math.round(s);const hh=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (hh?hh+":"+String(m).padStart(2,"0"):m)+":"+String(x).padStart(2,"0")};
 const fmtBars=b=>{const r=Math.round(b*100)/100;return (r===Math.round(r)?r:r.toFixed(2).replace(/0$/,""))+(Math.abs(r)===1?" bar":" bars")};
 const SONGCOL=[1,2,3,4].map(i=>[`var(--tint${i})`,`var(--tint${i}-text)`]);
 function keyCell(r){if(!r.song)return "—";if(!r.folder)return r.key||"?";
@@ -2124,11 +2078,10 @@ function svStateRow(r){// what the service order and the build check show for a 
  if(svFiles(r).online)return {icon:"☁",cls:"amber",text:svFiles(r).online+" files online only"};
  const ck=r.checks||[];if(ck.length)return {icon:"!",cls:"amber",text:[...new Set(ck.map(c=>checkLabel(c.what)))].join(", ")};
  return {icon:"✓",cls:"green",text:"Ready: in the library, on this Mac, with lyrics, timing, a reference and a mix"}}
-function svLength(r){return r.song&&r.seconds?fmtLen(r.seconds):r.length?fmtLen(r.length)+(r.song?"*":""):""}
+function svLength(r){return r.song&&r.seconds?clock(r.seconds):r.length?clock(r.length)+(r.song?"*":""):""}
 function svReady(P){const songs=P.items.filter(r=>r.song);const ok=songs.filter(r=>r.folder&&!(song(r.folder)&&song(r.folder).downloading)&&!svFiles(r).online).length;
  return {songs,ok,missing:songs.filter(r=>!r.folder),down:songs.filter(r=>r.folder&&song(r.folder)&&song(r.folder).downloading),
   online:songs.filter(r=>r.folder&&svFiles(r).online&&!(song(r.folder)&&song(r.folder).downloading)),untimed:songs.filter(r=>r.folder&&!r.timed)}}
-const mmss=t=>Math.floor(t/60)+":"+String(Math.round(t)%60).padStart(2,"0");
 // green: within the margin of Planning Center's timing and not past the threshold; amber: close to Planning Center but late;
 // red: off from Planning Center by more than the margin (Settings > Service defaults)
 // The bumper time, judged by the service type's mode (Settings > Service defaults):
@@ -2143,24 +2096,23 @@ function svcMode(id){if(!id)return "broadcast";const m=pcoLib();let f=m["st:"+id
  if(!f){const t=(SV.types||[]).find(t=>t.id===id);if(t)f=ownerOf(t,m)}
  if(!f){const t=((PCF&&PCF.types)||[]).find(t=>t.id===id);if(t&&t.in_library)f=((L&&L.folders)||[]).find(x=>x.path===t.in_library)}
  return (f&&f.mode)||"broadcast"}
-const smmss=t=>(t<0?"−":"")+mmss(Math.abs(t));
 function bumperJudge(b,mode){const B=Object.assign({},BDEF,SET&&SET.bumper);if(!b)return {cls:"",why:""};mode=mode||"broadcast";
  const pcOk=!(b.pc_missing||[]).length,diff=b.at-b.pc_at,off=pcOk&&Math.abs(diff)>B.margin;
- const pcLine=pcOk?"Planning Center has it at "+mmss(b.pc_at)+" ("+(diff===0?"the same":(diff>0?"+":"−")+mmss(Math.abs(diff))+" here")+")."
+ const pcLine=pcOk?"Planning Center has it at "+clock(b.pc_at)+" ("+(diff===0?"the same":(diff>0?"+":"−")+clock(Math.abs(diff))+" here")+")."
   :"Planning Center can't be compared: no length for "+b.pc_missing.join(", ")+".";
- const was=b.pc_saved_at!=null?" It was "+mmss(b.pc_saved_at)+" when this service was saved.":"";
+ const was=b.pc_saved_at!=null?" It was "+clock(b.pc_saved_at)+" when this service was saved.":"";
  const offWhy="More than "+B.margin+" s off from Planning Center.";
- if(mode==="free")return {cls:off?"red":"green",label:off?"Off PCO by "+mmss(Math.abs(diff)):pcOk?"On time":"Not compared",
+ if(mode==="free")return {cls:off?"red":"green",label:off?"Off PCO by "+clock(Math.abs(diff)):pcOk?"On time":"Not compared",
   why:pcLine+was+" "+(off?offWhy:pcOk?"Within "+B.margin+" s of Planning Center (Free: no threshold).":"Free: only Planning Center's timing is checked.")};
  if(mode==="decode"){const tgt=B.limit+B.buffer,soon=b.at<tgt;
-  return {cls:off?"red":soon?"amber":"green",label:off?"Off PCO by "+mmss(Math.abs(diff)):soon?"Before "+mmss(tgt):pcOk?"On time":"By "+mmss(tgt),
-   why:pcLine+was+" "+(off?offWhy:soon?"It plays sooner than "+mmss(tgt)+" (threshold "+mmss(B.limit)+" + minimum buffer "+mmss(B.buffer)+").":
-    "Within "+B.margin+" s of Planning Center and no sooner than "+mmss(tgt)+" (threshold + minimum buffer).")}}
+  return {cls:off?"red":soon?"amber":"green",label:off?"Off PCO by "+clock(Math.abs(diff)):soon?"Before "+clock(tgt):pcOk?"On time":"By "+clock(tgt),
+   why:pcLine+was+" "+(off?offWhy:soon?"It plays sooner than "+clock(tgt)+" (threshold "+clock(B.limit)+" + minimum buffer "+clock(B.buffer)+").":
+    "Within "+B.margin+" s of Planning Center and no sooner than "+clock(tgt)+" (threshold + minimum buffer).")}}
  const late=b.at>B.limit;
- const label=off?"Off PCO by "+mmss(Math.abs(diff)):late?"Past "+mmss(B.limit):pcOk?"On time":"By "+mmss(B.limit);
+ const label=off?"Off PCO by "+clock(Math.abs(diff)):late?"Past "+clock(B.limit):pcOk?"On time":"By "+clock(B.limit);
  return {cls:off?"red":late?"amber":"green",label,
-  why:pcLine+was+" "+(off?offWhy:late?"Later than "+mmss(B.limit)+".":"Within "+B.margin+" s of Planning Center and by "+mmss(B.limit)+".")}}
-const bumperTip=(b,mode)=>b?(b.pc_only?"Planning Center's time: not every song is in the Library yet, so there's no Ableton time. ":"")+b.title+" "+(b.kind==="message"?"starts ":"plays ")+mmss(b.at)+" after "+(b.from==="countdown"?"the countdown reads zero":b.from==="pre"?"the pre-service items":"the Live set starts")+
+  why:pcLine+was+" "+(off?offWhy:late?"Later than "+clock(B.limit)+".":"Within "+B.margin+" s of Planning Center and by "+clock(B.limit)+".")}}
+const bumperTip=(b,mode)=>b?(b.pc_only?"Planning Center's time: not every song is in the Library yet, so there's no Ableton time. ":"")+b.title+" "+(b.kind==="message"?"starts ":"plays ")+clock(b.at)+" after "+(b.from==="countdown"?"the countdown reads zero":b.from==="pre"?"the pre-service items":"the Live set starts")+
  (b.kind==="message"?" (no bumper in the plan, so this is the message)":"")+". "+((b.pre_skipped||[]).length?"Pre-service items aren't counted: "+b.pre_skipped.join(", ")+". ":"")+bumperJudge(b,mode).why
  :"No bumper or message found: an item titled “bumper”, else one titled sermon, message or teaching";
 // Buffer time: how long after the Broadcast service's bumper a Decode service's comes, on the same date.
@@ -2221,7 +2173,7 @@ function rvText(c){const k=v=>v||"no key";
  if(c.kind==="arrangement")return c.title+": "+(c.from!==c.to?arrLabel(c.title,c.from)+" → "+arrLabel(c.title,c.to):"sections "+(c.from_sequence||[]).join(" ")+" → "+(c.to_sequence||[]).join(" "));
  if(c.kind==="title")return c.from+" is now "+c.to;
  if(c.kind==="bpm")return c.title+": "+(c.from||"?")+" → "+(c.to||"?")+" bpm";
- if(c.kind==="length")return c.title+": "+fmtLen(c.from)+" → "+fmtLen(c.to);
+ if(c.kind==="length")return c.title+": "+clock(c.from)+" → "+clock(c.to);
  return "The order of the items changed"}
 async function applyReview(){const P=SV.P;const accept=P.review.changes.filter(c=>SV.rv[c.id]).map(c=>c.id);
  try{const r=await api("/api/service/refresh",{st:SV.st,plan:SV.plan,folder:P.folder,rev:P.state_rev,accept});svClose();SV.reviewOpen=false;const p2=await api(planUrl());SV.P=p2;loadSaved();toast("Applied "+r.applied+" change"+(r.applied===1?"":"s")+" from Planning Center.")}
@@ -2348,7 +2300,7 @@ function countdownModes(items,prod,pick){if(plannedCTW(items))return "";
    title:v===def?"The default (Settings > Service defaults)":"",onclick:()=>{if(!on)set(v)}},
   h("span",{class:"cdm-t",text:t}),h("span",{class:"cdm-s",text:sub}))};
  return h("div",{class:"cdmodes",role:"group","aria-label":"How the countdown leads into the first song"},
-  box("straight","Straight in","1 bar"),box("hold","Call to worship",Math.floor(hold/60)+":"+String(hold%60).padStart(2,"0")+" pad"))}
+  box("straight","Straight in","1 bar"),box("hold","Call to worship",clock(hold)+" pad"))}
 const openingEdit=(s,fn)=>{s.production=s.production||{};const q=Object.assign({},s.production.opening);fn(q);if(Object.keys(q).length)s.production.opening=q;else delete s.production.opening};
 
 // ---- service edits (saved in the service's folder as service.json) ------------------
@@ -2374,7 +2326,7 @@ function savedLabel(P){if(SV.saving)return "Saving…";const s=P&&P.state;if(!s|
 const KEYS=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
 const keyOf=r=>r&&r.song?(r.key||r.library_key||""):"";
 // the same buttons wherever the countdown's way into the first song is chosen
-function modeButtons(cur,def,hold,pick){const lab={straight:"Straight in · 1 bar",hold:"Call to worship · "+Math.floor(hold/60)+":"+String(hold%60).padStart(2,"0"),none:"No pad"},
+function modeButtons(cur,def,hold,pick){const lab={straight:"Straight in · 1 bar",hold:"Call to worship · "+clock(hold),none:"No pad"},
  tip={straight:"Pad under the end of the countdown, straight into the song",hold:"Hold a pad before the song",none:"No automatic pad"};
  return h("div",{class:"optrow",style:"gap:6px",role:"group","aria-label":"How the countdown leads into the first song"},...["straight","hold","none"].map(v=>
   h("button",{class:"btn small"+(cur===v?" on":""),"aria-pressed":cur===v?"true":"false",title:tip[v]+(v===def?" (default)":""),onclick:()=>pick(v)},lab[v])))}
@@ -2430,13 +2382,13 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
   const mark=(x,at)=>{const id="t"+x.key;bar.append(h("button",{class:"omark "+(x.stop?"pause":x.kc?"kc":"same")+(x.pad?" pad":"")+(SV.sel===id?" sel":""),
    style:"left:"+pct(at),title:tTitle(x)+": "+markText(x),"aria-label":"Transition "+tTitle(x),onclick:pick(id)}));order.push(id)};
   if(cd>=0){const r=items[cd],id="r"+cd;order.push(id);
-   blk(id,-cdLen-ctw,-ctw,"pre",r.title+" "+mmss(cdLen),r.title+": plays before the service's clock starts");
-   if(ctw)blk(id,-ctw,0,"pre ctw","Call to worship "+mmss(ctw)+" · not counted","Bridgework's call to worship: a pad held before the first song. It isn't counted in the service's time");
+   blk(id,-cdLen-ctw,-ctw,"pre",r.title+" "+clock(cdLen),r.title+": plays before the service's clock starts");
+   if(ctw)blk(id,-ctw,0,"pre ctw","Call to worship "+clock(ctw)+" · not counted","Bridgework's call to worship: a pad held before the first song. It isn't counted in the service's time");
    const x=tOf(r);if(x)mark(x,0)}
   SV.ov={pct,t0s:Object.fromEntries(onClock.map(o=>[o.i,o.t0]))};bar.append(h("div",{class:"ovph",id:"ovph"}));
   onClock.forEach(({r,i,t0,t1})=>{const st=r.song?svStateRow(r):null,g=st&&st.icon!=="✓"&&st.icon!=="–"?st.icon+" ":"",col=r.song?SONGCOL[n++%SONGCOL.length]:null;
    const pad=(S.item_pads||{})[r.id],post=run&&run.b&&i>run.b.row;
-   blk("r"+i,t0,t1,(r.song?"song":"item")+(post?" post":""),g+r.title+(pad?" ♪":""),r.title+(st?" · "+st.text:"")+" · "+mmss(t1-t0)+(r.song?" · double-click to open it in the Song editor":""),r,
+   blk("r"+i,t0,t1,(r.song?"song":"item")+(post?" post":""),g+r.title+(pad?" ♪":""),r.title+(st?" · "+st.text:"")+" · "+clock(t1-t0)+(r.song?" · double-click to open it in the Song editor":""),r,
     col?";background:"+col[0]+";color:"+col[1]:"");
    order.push("r"+i);const x=tOf(r);if(x)mark(x,t1)})};
  const xs=(SV.saved||[]).find(y=>y.folder===P.folder)||{folder:P.folder,service_type_id:P.service_type_id||SV.st,service_type:P.service_type,plan_id:SV.plan,dates:P.plan&&P.plan.dates};
@@ -2515,10 +2467,10 @@ function openingBox(P,r){const S=svState(),o=P.preview&&P.preview.opening,st=S.p
  else{const card=(v,t,sub)=>chip(O.mode===v,t,()=>set("mode",v===O.def?"":v),{cls:"vcard",sub,tag:v===O.def?"default":""});
   box.append(fld("Into the first song",h("div",{class:"vcards three"},
    card("straight","Straight in","A pad under the end of the countdown, straight into the song. No locator."),
-   card("hold","Call to worship","A pad held "+mmss(O.hold)+" before the song, with a Call to Worship locator. Not counted in the service's time."),
+   card("hold","Call to worship","A pad held "+clock(O.hold)+" before the song, with a Call to Worship locator. Not counted in the service's time."),
    card("none","No pad","The song comes in on its own after the countdown."))));
   if(O.mode==="hold"){const L=[120,180,240,300];box.append(fld("Call to worship length",chips("Call to worship length",...L.map(v=>chip(O.hold===v,v/60+" min",()=>set("hold",v===(D.hold||180)?"":v))),
-   L.includes(O.hold)?"":chip(true,mmss(O.hold),()=>{}))))}}
+   L.includes(O.hold)?"":chip(true,clock(O.hold),()=>{}))))}}
  const ck=st.countdown_key||"";
  box.append(fld("Countdown's key",chips("Find the key",chip(!ck,"Find it",()=>svEdit(s=>{delete s.production.countdown_key},true),{title:"From the file's name"})),
   h("div",{class:"keygrid k12",role:"group","aria-label":"The countdown's key"},...[...KEYS,...KEYS.map(k=>k+"m")].map(k=>chip(ck===k,k,()=>svEdit(s=>{s.production.countdown_key=k},true))))));
@@ -2527,11 +2479,10 @@ function openingBox(P,r){const S=svState(),o=P.preview&&P.preview.opening,st=S.p
   o.files.filter(f=>f.key&&f.pitch).length||o.files.length?box.append(h("div",{class:"note",text:"Pitched videos: "+(o.files.filter(f=>f.applied).map(f=>f.track+" "+(f.applied>0?"+":"")+f.applied).join(", ")||"none")+". A video is only pitched if its “Match key” is on (the countdown in Settings > Production tracks, or the video track here)."})):0}
  if(SET&&SET.production)box.append(h("div",{class:"stemsbox stack",style:"gap:10px"},...countdownPickers()));
  return box}
-const clk=s=>Math.floor(s/60)+":"+String(Math.round(s%60)).padStart(2,"0");
 function openingSummary(o){const r=openingSummary0(o);if(!o.video_secs)return r;
  return r+" "+(!o.cd_len?"No zero point is known (Planning Center gave no length and none is set on the video as “Ends at”), so the end of the file is used.":
-  "The countdown reads zero at "+clk(Math.min(o.cd_len,o.video_secs))+": the pad and the first song are timed from there"+(o.kc?" (the pad waits its few seconds after it).":".")+
-  (o.overlap>0?" The file plays on to "+clk(o.video_secs)+", "+fmtBars(o.overlap)+" more, under the pad.":""))}
+  "The countdown reads zero at "+clock(Math.min(o.cd_len,o.video_secs))+": the pad and the first song are timed from there"+(o.kc?" (the pad waits its few seconds after it).":".")+
+  (o.overlap>0?" The file plays on to "+clock(o.video_secs)+", "+fmtBars(o.overlap)+" more, under the pad.":""))}
 function openingSummary0(o){const fs=o.files.filter(f=>f.pitch);
  if(!fs.length)return "No video is set to match the first song's key, so none is pitched and the pad overlaps the end of the countdown. Turn on “Match key” for the countdown (Settings > Production tracks) or the video track here to pitch it.";
  const f=fs.find(x=>x.key);if(!f)return "The key of "+fs[0].file+" isn't known, so it isn't pitched and the pad overlaps the end of the countdown. Name the file with its key (“… - D.wav”) or choose it on the countdown item.";
@@ -2583,7 +2534,7 @@ function lsWaveSeek(e){const r=LS.run,cv=e.currentTarget;if(!r)return;const f=Ma
  if(r.song){const row=SV.P.items[r.i];LS.from={key:r.key,t};lsStop();LS.hold={run:r,t,job:(LS.job||0)+1};lsPlaySong(row,r.i)}
  else{LS.hold={run:r,t,job:(LS.job||0)+1};lsFrom(r.T,lsBar(r.T,r.L,t))}}
 // the slide on screen at the playhead: the first song's until the next one starts, then the next one's
-const lsClock=s=>{s=Math.max(0,Math.ceil(s-1e-6));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+const lsClock=s=>clock(Math.ceil(Math.max(0,s-1e-6)));      // counting down: the second it's in
 function lsLyricAt(r,t){if(!r.song&&r.L.cd&&t<r.L.aEnd)return lsClock(r.L.aEnd-t);       // the countdown's clock, to its zero
  if(r.song){let cur="";const beat=t*r.S.play_bpm/60;for(const [b,x] of (r.S.lyrics||[])){if(b>beat+0.02)break;cur=x}return cur}
  const L=r.L,useB=L.B&&L.bAt!=null&&t>=L.bAt,S=useB?L.B:L.A;if(!S||!S.lyrics||!S.lyrics.length)return "";
@@ -2668,7 +2619,7 @@ function lsStartT(p,from,chain){const {T,L,a,b}=p,ac=lsCtx(),t0=ac.currentTime+0
  if(L.pad&&L.pad.to>from)srcs.push(...lsPad(ac,gains.pad,L.pad,t0,from));
  LS.note=p.note;LS.run={key:"t"+T.key,T,L,t0,from,srcs,gains,chain,bufs:[a&&{mix:a,at:0,rate:rate(L.A)},b&&{mix:b,at:L.bAt,rate:rate(L.B)}]};
  if(chain&&L.B&&b)LS.next={kind:"song",row:T.b.row,prep:{i:T.b.row,S:L.B,a:b},at:L.bAt+L.B.count_in*60/L.B.play_bpm}}
-async function lsPlay(T){if(LS.busy)return;lsStop();const job=LS.job=(LS.job||0)+1;LS.err="";LS.busy=true;LS.cancel=false;LS.key="t"+T.key;LS.bar=lsProgBar();LS.bar.set(0.01,"Starting");render();
+async function lsPlay(T){if(LS.busy)return;lsStop();const job=LS.job=(LS.job||0)+1;LS.err="";LS.busy=true;LS.cancel=false;LS.key="t"+T.key;LS.bar=progBar();LS.bar.set(0.01,"Starting");render();
  const report=(f,t)=>{LS.msg=t;LS.bar.set(f,t)};
  try{const p=await lsPrepT(T,false,report);report(1,"Ready");LS.bar.stop();
   if(job!==LS.job)return;
@@ -2677,13 +2628,6 @@ async function lsPlay(T){if(LS.busy)return;lsStop();const job=LS.job=(LS.job||0)
   const from=Math.max(0,Math.min(L.end-1,LS.from&&LS.from.key===T.key?lsTime(T,L,LS.from.bar):Math.max(0,L.aEnd-6)));
   LS.next=null;lsStartT(p,from,false);LS.busy=false;LS.msg="";render();lsTick()}
  catch(e){if(job!==LS.job)return;LS.busy=false;LS.err=LS.cancel?"":e.message;if(LS.bar)LS.bar.stop();render()}}
-// the Song editor's progress bar: made once, then moved, so it slides rather than jumps
-function lsProgBar(){const fill=h("div",{class:"progfill"}),text=h("span",{}),pct=h("b",{}),time=h("span",{class:"dim"}),
-  track=h("div",{class:"progtrack",role:"progressbar","aria-valuemin":"0","aria-valuemax":"100"},fill),t0=Date.now();
- const el=h("div",{class:"prog"},h("div",{class:"progtop"},text,h("span",{style:"flex:1"}),pct),track,time);
- const clock=()=>{const s=Math.round((Date.now()-t0)/1000);time.textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0")+" so far"};
- const timer=setInterval(clock,1000);clock();
- return {el,set(f,t){const p=Math.round(Math.max(0,Math.min(1,f))*100);fill.style.width=p+"%";pct.textContent=p+"%";track.setAttribute("aria-valuenow",p);if(t!=null)text.textContent=t},stop(){clearInterval(timer)}}}
 // a soft pad: the root, its fifth and the octave, fading in and out
 function lsPad(ac,dest,p,t0,from){const r=String(p.key).match(/^([A-G][b#]?)/),n=r?NOTE[r[1]]:0,f=110*Math.pow(2,(n-9)/12)*(n>4?1:2);
  const at=t0+Math.max(0,p.at-from),to=t0+(p.to-from),g=ac.createGain(),lp=ac.createBiquadFilter();lp.type="lowpass";lp.frequency.value=900;
@@ -2721,16 +2665,18 @@ function lsTick(){const r=LS.run;if(!r)return;if(r.song)lsSongAdvance(r);const t
 function lsToggle(T){if(LS.run&&LS.run.T&&LS.run.T.key===T.key){const r=LS.run;lsStop();LS.from={key:T.key,bar:lsBar(r.T,r.L,lsNow())};render()}else lsPlay(T)}
 // click the picture: play from there (now, if it's playing)
 function lsFrom(T,bar){LS.from={key:T.key,bar};if(LS.run&&LS.run.T&&LS.run.T.key===T.key){lsStop();lsPlay(T)}else render()}
+// the play buttons a transition and a song share: an on/off chip, what plays (each at once, while it plays), the lyrics
+// banner, and what follows the buttons: the error if it couldn't play, and the progress while it's mixed
+const lsChip=(on,label,title,flip)=>h("button",{class:"chip"+(on?" on":""),"aria-pressed":on?"true":"false",title,onclick:()=>{flip();render()}},label);
+const lsMute=(k,label)=>lsChip(!LS.mute[k],label,null,()=>{LS.mute[k]=!LS.mute[k];if(LS.run&&LS.run.gains[k])LS.run.gains[k].gain.value=LS.mute[k]?0:1});
+const lsWords=()=>lsChip(LS.lyrics,"Lyrics","Show the lyrics in a banner under the overview while it plays",()=>{LS.lyrics=!LS.lyrics;store("tb.app.lsly",LS.lyrics?"on":"off")});
+const lsPlayBtn=(on,busy,label,go)=>h("button",{class:"btn small"+(on||busy?"":" primary"),title:busy?"Stop mixing":"Space plays and stops",onclick:go},busy?"Cancel":on?"■ Stop":label);
+const lsAfter=(key,busy,note)=>{const err=LS.key===key&&LS.err;return [!busy&&!err&&note?h("span",{class:"dim",style:"font-size:12px",text:note}):"",
+ err?h("span",{class:"amber",style:"font-size:12px",text:"Couldn't play it: "+err}):"",busy&&LS.bar?h("div",{class:"lsprog"},LS.bar.el):""]};
 function listenBar(T){const on=!!(LS.run&&LS.run.T&&LS.run.T.key===T.key),busy=LS.busy&&LS.key==="t"+T.key;
- const tog=(k,label)=>h("button",{class:"chip"+(LS.mute[k]?"":" on"),"aria-pressed":LS.mute[k]?"false":"true",onclick:()=>{LS.mute[k]=!LS.mute[k];
-  if(LS.run&&LS.run.gains[k])LS.run.gains[k].gain.value=LS.mute[k]?0:1;render()}},label);
- return h("div",{class:"listenbar"},h("button",{class:"btn small"+(on||busy?"":" primary"),title:busy?"Stop mixing":"Space plays and stops",onclick:()=>{if(busy){lsCancel();return}lsWake();lsToggle(T)}},busy?"Cancel":on?"■ Stop":"▶ Listen"),
-  chips("What plays",T.isOp&&T.opn&&T.opn.zero>0?tog("cd","Countdown"):"",tog("song","Songs"),T.pad?tog("pad","Pad"):"",tog("click","Click"),tog("guide","Guide")),
-  h("button",{class:"chip"+(LS.lyrics?" on":""),"aria-pressed":LS.lyrics?"true":"false",title:"Show the lyrics in a banner under the overview while it plays",
-   onclick:()=>{LS.lyrics=!LS.lyrics;store("tb.app.lsly",LS.lyrics?"on":"off");render()}},"Lyrics"),
-  busy?"":h("span",{class:"dim",style:"font-size:12px",text:LS.err?"":LS.note||"Click the picture to start from there"}),
-  LS.err&&LS.key==="t"+T.key?h("span",{class:"amber",style:"font-size:12px",text:"Couldn't play it: "+LS.err}):"",
-  busy&&LS.bar?h("div",{class:"lsprog"},LS.bar.el):"",
+ return h("div",{class:"listenbar"},lsPlayBtn(on,busy,"▶ Listen",()=>{if(busy){lsCancel();return}lsWake();lsToggle(T)}),
+  chips("What plays",T.isOp&&T.opn&&T.opn.zero>0?lsMute("cd","Countdown"):"",lsMute("song","Songs"),T.pad?lsMute("pad","Pad"):"",lsMute("click","Click"),lsMute("guide","Guide"),lsWords()),
+  ...lsAfter("t"+T.key,busy,LS.note||"Click the picture to start from there"),
   on&&LS.run.chain&&LS.next?h("span",{class:"dim",style:"font-size:12px",text:"Playing through: "+(T.rb?T.rb.title:"the next song")+" opens when its count-in ends"}):"",
   h("div",{class:"note lsdemo",text:"Preview only (these buttons don't change the Live set or what's exported). Demo audio, to hear the timing: a quick mix with a stand-in pad. Ableton plays the real thing, with its own warping and pad sounds."}))}
 document.addEventListener("keydown",e=>{if(e.key!==" "||view!=="services"||!SV.P||e.metaKey||e.ctrlKey||e.altKey)return;
@@ -2760,7 +2706,7 @@ function lsHandover(r,t){const nx=LS.next;if(!r.chain||!nx||!nx.prep||nx.at==nul
  if(nx.kind==="t"){SV.sel="t"+nx.T.key;lsStartT(nx.prep,keep,true)}
  else{SV.sel="r"+nx.row;lsStartSong(nx.prep,Math.max(0,keep-r.L.bAt),true)}
  render();lsTick();return true}
-async function lsPlaySong(r,i){if(LS.busy)return;lsStop();const key="r"+i,job=LS.job=(LS.job||0)+1;LS.err="";LS.busy=true;LS.cancel=false;LS.key=key;LS.bar=lsProgBar();LS.bar.set(0.01,"Starting");render();
+async function lsPlaySong(r,i){if(LS.busy)return;lsStop();const key="r"+i,job=LS.job=(LS.job||0)+1;LS.err="";LS.busy=true;LS.cancel=false;LS.key=key;LS.bar=progBar();LS.bar.set(0.01,"Starting");render();
  const report=(f,t)=>{LS.msg=t;LS.bar.set(f,t)};
  try{report(0.02,"Getting ready");const info=await api("/api/service/listen",{st:SV.st,plan:SV.plan,ids:[r.id]}),S=info.songs[String(r.id)];
   if(!S)throw new Error((info.notes||[]).join(" ")||"this song can't be mixed here");
@@ -2780,23 +2726,16 @@ function songPlayhead(r,t){const ph=document.getElementById("songph");if(!ph)ret
  if(!hit){ph.style.display="none";return}const R=hit.getBoundingClientRect(),B=box.getBoundingClientRect(),f=(bar-hit.dataset.a)/(hit.dataset.b-hit.dataset.a);
  ph.style.left=(R.left-B.left+box.scrollLeft+f*R.width)+"px";ph.style.top=(R.top-B.top)+"px";ph.style.bottom="auto";ph.style.height=(box.querySelector(".sstrip").getBoundingClientRect().height)+"px";ph.style.display="block"}
 function songPlayBar(r,i){const key="r"+i,on=!!(LS.run&&LS.run.key===key),busy=LS.busy&&LS.key===key;
- const tog=(k,label)=>h("button",{class:"chip"+(LS.mute[k]?"":" on"),"aria-pressed":LS.mute[k]?"false":"true",onclick:()=>{LS.mute[k]=!LS.mute[k];
-  if(LS.run&&LS.run.gains[k])LS.run.gains[k].gain.value=LS.mute[k]?0:1;render()}},label);
  const paused=!on&&LS.from&&LS.from.key===key;
- return h("div",{class:"songplay"},h("button",{class:"btn small"+(on||busy?"":" primary"),title:busy?"Stop mixing":"Space plays and stops",onclick:()=>lsSongToggle(r,i)},busy?"Cancel":on?"■ Stop":paused?"▶ Resume":"▶ Play song"),
+ return h("div",{class:"songplay"},lsPlayBtn(on,busy,paused?"▶ Resume":"▶ Play song",()=>lsSongToggle(r,i)),
   paused?h("button",{class:"linkb",style:"font-size:12px",onclick:()=>{LS.from=null;render()}},"From the top"):"",
-  chips("What plays",tog("song","Song"),tog("click","Click"),tog("guide","Guide"),
-   h("button",{class:"chip"+(LS.lyrics?" on":""),"aria-pressed":LS.lyrics?"true":"false",title:"Show the lyrics in a banner under the overview while it plays",
-    onclick:()=>{LS.lyrics=!LS.lyrics;store("tb.app.lsly",LS.lyrics?"on":"off");render()}},"Lyrics")),
-  h("button",{class:"chip"+(LS.through?" on":""),"aria-pressed":LS.through?"true":"false",title:"Keep playing into the next item: the transition panel opens at the Ending, then the next song's",
-   onclick:()=>{LS.through=!LS.through;store("tb.app.lsthrough",LS.through?"on":"off");if(LS.run&&LS.run.song){LS.run.chain=LS.through;if(LS.through&&!LS.next)lsPrefetchAfter(LS.run.i);if(!LS.through)LS.next=null}render()}},"Play through ⟶"),
+  chips("What plays",lsMute("song","Song"),lsMute("click","Click"),lsMute("guide","Guide"),lsWords()),
+  lsChip(LS.through,"Play through ⟶","Keep playing into the next item: the transition panel opens at the Ending, then the next song's",
+   ()=>{LS.through=!LS.through;store("tb.app.lsthrough",LS.through?"on":"off");if(LS.run&&LS.run.song){LS.run.chain=LS.through;if(LS.through&&!LS.next)lsPrefetchAfter(LS.run.i);if(!LS.through)LS.next=null}}),
   on&&LS.next&&LS.next.msg?h("span",{class:"dim",style:"font-size:12px",text:LS.next.msg}):"",
-    loopsOf(r).length?h("button",{class:"chip"+(LS.loops?" on":""),"aria-pressed":LS.loops?"true":"false",title:"Looped sections repeat until you press Leave loop, as AbleSet does. Off: plays straight through",
-   onclick:()=>{LS.loops=!LS.loops;store("tb.app.lsloops",LS.loops?"on":"off");render()}},"⟲ Loops"):"",
+  loopsOf(r).length?lsChip(LS.loops,"⟲ Loops","Looped sections repeat until you press Leave loop, as AbleSet does. Off: plays straight through",()=>{LS.loops=!LS.loops;store("tb.app.lsloops",LS.loops?"on":"off")}):"",
   on&&LS.run.loop?h("button",{class:"btn small primary",title:"Play on past this loop ("+LS.run.loop.name+")",onclick:lsLeaveLoop},"Leave loop ⟶"):"",
-  busy?"":h("span",{class:"dim",style:"font-size:12px",text:LS.err&&LS.key===key?"":LS.note&&LS.key===key?LS.note:""}),
-  LS.err&&LS.key===key?h("span",{class:"amber",style:"font-size:12px",text:"Couldn't play it: "+LS.err}):"",
-  busy&&LS.bar?h("div",{class:"lsprog"},LS.bar.el):"",
+  ...lsAfter(key,busy,LS.key===key?LS.note:""),
   h("div",{class:"note lsdemo",text:"Preview only: a quick demo mix. These buttons don't change the Live set or what's exported."}))}
 // a transition to scale, in bars: the end of the first, the space, any pad, the next one's count-in.
 // A dashed box shows the space a key-change pad grew from.
@@ -2948,11 +2887,11 @@ const ITEM_TYPE={song:{label:"Song",live:r=>"A song from the Library once one is
  video:{label:"Video",live:r=>"Locator, 4 bars, then a pause"},
  header:{label:"Header",live:r=>"No locator"},
  other:{label:"Item",live:r=>"Locator, 4 bars, then a pause"}};
-const parseLen=t=>{const m=String(t).trim().match(/^(\d+):(\d{1,2})$/);return m?+m[1]*60+ +m[2]:/^\d+$/.test(String(t).trim())?+t*60:null};
+const parseLen=t=>{const m=String(t).trim().match(/^(?:(\d+):)?(\d+):(\d{1,2})$/);return m?(+m[1]||0)*3600+ +m[2]*60+ +m[3]:/^\d+$/.test(String(t).trim())?+t*60:null};
 function localBox(r){const T=h("input",{class:"in",value:r.title,"aria-label":"Item title",style:"min-width:260px",
   onchange:e=>{const v=e.target.value.trim()||"Untitled";planEdit(L=>{const x=L.find(y=>String(y.id)===String(r.id));if(x)x.title=v})}});
- const Ln=h("input",{class:"in mono",value:r.length?fmtLen(r.length):"",placeholder:"m:ss","aria-label":"Item length",style:"width:90px",
-  onchange:e=>{const v=parseLen(e.target.value);if(v==null){e.target.value=r.length?fmtLen(r.length):"";return}planEdit(L=>{const x=L.find(y=>String(y.id)===String(r.id));if(x)x.length=v})}});
+ const Ln=h("input",{class:"in mono",value:r.length?clock(r.length):"",placeholder:"m:ss","aria-label":"Item length",style:"width:90px",
+  onchange:e=>{const v=parseLen(e.target.value);if(v==null){e.target.value=r.length?clock(r.length):"";return}planEdit(L=>{const x=L.find(y=>String(y.id)===String(r.id));if(x)x.length=v})}});
  if(SV.newId===String(r.id)){SV.newId=null;setTimeout(()=>{T.focus();T.select()},0)}
  const f=(l,...v)=>h("div",{class:"ifield"},h("span",{class:"label",text:l}),...v);
  return h("div",{class:"igrid"},f("Title",T),f("Length",Ln,h("span",{class:"note",text:"minutes:seconds"})))}
@@ -3053,7 +2992,7 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
   trigPanel(P,all?TT.map(x=>x.name):[tr.name],c);return c}
  const i=+sel.slice(sel.startsWith("stems:")?6:1),r=P.items[i];if(!r){c.append(head("","Nothing selected"));return c}
  const segs=(P.preview&&P.preview.segments)||[],seg=segs.find(s=>s.row===i);
- if(!r.song){const T=r.type||"other",TI=ITEM_TYPE[T]||ITEM_TYPE.other,pl=h("span",{class:"mono big",text:r.length?fmtLen(r.length):"—"});
+ if(!r.song){const T=r.type||"other",TI=ITEM_TYPE[T]||ITEM_TYPE.other,pl=h("span",{class:"mono big",text:r.length?clock(r.length):"—"});
   c.append(head(TI.label,r.title,r.type_guessed?"Guessed":"","amberp"));
   c.append(typeBox(r));
   if(P.local)c.append(localBox(r));
@@ -3073,7 +3012,7 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
  const flags=!r.folder?[h("span",{class:"pill amberp",text:r.versions?"Pick a version":"Not in the library"})]
   :stt.icon==="✓"?[h("span",{class:"pill greenp",text:"✓ Ready"})]
   :[stt.icon==="☁"||stt.icon==="↓"?h("span",{class:"pill amberp",text:stt.icon+" "+stt.text}):"",...ck.map(w=>h("span",{class:"pill amberp",title:(r.checks||[]).filter(x=>x.what===w).map(x=>x.note).join("\n"),text:checkLabel(w)}))];
- const about=[L0&&L0.artist,r.key?r.key:"",r.bpm_override||r.bpm?fmtBpm(r.bpm_override||r.bpm)+" BPM":"",r.seconds?fmtLen(r.seconds):r.length?fmtLen(r.length)+" (Planning Center)":""].filter(Boolean).join(" · ");
+ const about=[L0&&L0.artist,r.key?r.key:"",r.bpm_override||r.bpm?fmtBpm(r.bpm_override||r.bpm)+" BPM":"",r.seconds?clock(r.seconds):r.length?clock(r.length)+" (Planning Center)":""].filter(Boolean).join(" · ");
  c.append(h("div",{class:"insphead"},h("div",{class:"ititle"},h("span",{class:"label",text:"Song"+(edited?" · changed here":"")}),h("h3",{id:"insp-h",text:r.title}),about?h("div",{class:"dim",style:"font-size:13px",text:about}):""),
   h("div",{class:"grow"}),...flags,
   r.folder?h("button",{class:"btn small",title:"Opens on this service's arrangement. Double-clicking the song in the overview does this too",onclick:()=>openSongOf(r)},"Open in Song editor"):""));
@@ -3177,34 +3116,30 @@ function sectionStrip(P,i,r){const seg=((P.preview&&P.preview.segments)||[]).fin
 let buildT=null;
 async function buildProgress(){if(!SV.building)return;try{const p=await api("/api/service/build/progress");if(SV.building&&JSON.stringify(p)!==JSON.stringify(SV.prog)){SV.prog=p;render()}}catch(e){}
  if(SV.building)buildT=setTimeout(buildProgress,400)}
-function buildProgressBox(){if(!SV.building)return "";const p=SV.prog||{},frac=p.total?Math.round(p.done/p.total*100):null;
- return h("div",{role:"status","aria-live":"polite",style:"display:flex;flex-direction:column;gap:6px"},h("div",{text:p.step||sea("Building the Live set…","build")}),
-  h("progress",{style:"width:100%",max:frac==null?null:100,value:frac==null?null:frac,"aria-label":"Build progress"}),
-  p.step&&/^Making/.test(p.step)?h("div",{class:"dim",style:"font-size:12px",text:"Made once and kept in Config/Production, so later builds skip this."}):"")}
+function buildProgressBox(){const p=SV.prog||{},b=SV.bar;b.set(p.total?p.done/p.total:null,p.step||sea("Building the Live set…","build"));
+ return h("div",{role:"status"},b.el,p.step&&/^Making/.test(p.step)?h("div",{class:"dim",style:"font-size:12px;margin-top:6px",text:"Made once and kept in Config/Production, so later builds skip this."}):"")}
 // Build Live set (Service editor or Library): a summary window shows progress, then the result with every alert
 let BS=null;      // {label, building, result, alerts}
-async function runBuild(st,plan,label,alerts,after){if(SV.building)return;svClose();SV.building=true;SV.prog=null;BS={label,building:true,alerts:alerts||[]};render();
+async function runBuild(st,plan,label,alerts,after){if(SV.building)return;svClose();SV.building=true;SV.prog=null;SV.bar=progBar();BS={label,building:true,alerts:alerts||[]};render();
  clearTimeout(buildT);buildT=setTimeout(buildProgress,300);let res;
  try{res=await api("/api/service/build",{st,plan,gap:SV.gap!=null?SV.gap:(SET?SET.gap:1),lyrics:svLyrics()})}catch(e){res={error:e.message}}
- SV.building=false;if(BS)BS=Object.assign({},BS,{building:false,result:res});if(after)after(res);render()}
+ SV.building=false;SV.bar.stop();if(BS)BS=Object.assign({},BS,{building:false,result:res});if(after)after(res);render()}
 async function buildService(){const P=SV.P;if(!P)return;
  runBuild(SV.st,SV.plan,[P.plan&&P.plan.dates,P.service_type].filter(Boolean).join(" · "),(P.preview&&P.preview.notes)||[],()=>{P.file=null;loadPlanQuiet()})}
-function renderBuildSummary(){const old=document.getElementById("buildsum");if(old)old.remove();if(!BS)return;
+function renderBuildSummary(){if(!BS){closePopup("buildsum");return}
  const close=()=>{if(BS&&BS.building)return;BS=null;render()};
- const r=BS.result,dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"bs-h",style:"width:640px;max-height:86vh;overflow:auto"});
- dlg.append(h("div",{class:"optrow",style:"gap:10px"},h("h2",{id:"bs-h",style:"margin:0;font-size:18px",text:"Build summary"}),h("span",{class:"dim",text:BS.label||""})));
- if(BS.building)dlg.append(buildProgressBox());
+ const r=BS.result,kids=[];
+ if(BS.building)kids.push(buildProgressBox());
  else if(r){const alerts=[...new Set([...(r.notes||[]),...(r.error?[]:BS.alerts||[])])];
-  dlg.append(h("div",{class:r.error?"errbox":alerts.length?"warnbox":"okbox"},h("strong",{text:r.error?VOICE.seas:alerts.length?VOICE.rough:VOICE.ready}),h("div",{text:r.error||r.message})));
-  if(!r.error){dlg.append(h("div",{class:"bsgrid"},h("span",{class:"dim",text:"Live set"}),h("span",{class:"mono",text:r.file||"—"}),h("span",{class:"dim",text:"Folder"}),h("span",{class:"mono",text:"Services / "+(r.folder||"")})));
-   dlg.append(h("div",{},h("div",{style:"font-weight:600;margin-bottom:6px",text:alerts.length?"Alerts ("+alerts.length+")":"Alerts"}),
+  kids.push(h("div",{class:r.error?"errbox":alerts.length?"warnbox":"okbox"},h("strong",{text:r.error?VOICE.seas:alerts.length?VOICE.rough:VOICE.ready}),h("div",{text:r.error||r.message})));
+  if(!r.error){kids.push(h("div",{class:"bsgrid"},h("span",{class:"dim",text:"Live set"}),h("span",{class:"mono",text:r.file||"—"}),h("span",{class:"dim",text:"Folder"}),h("span",{class:"mono",text:"Services / "+(r.folder||"")})));
+   kids.push(h("div",{},h("div",{style:"font-weight:600;margin-bottom:6px",text:alerts.length?"Alerts ("+alerts.length+")":"Alerts"}),
     alerts.length?h("ul",{class:"bsalerts"},...alerts.map(n=>h("li",{text:n}))):h("div",{class:"green",text:"None. Everything built as planned."})));
-   if(r.log)dlg.append(h("details",{},h("summary",{text:"Build details (full log)"}),h("pre",{class:"log",text:r.log})))}}
- dlg.append(h("div",{class:"optrow",style:"justify-content:flex-end;gap:8px"},
+   if(r.log)kids.push(h("details",{},h("summary",{text:"Build details (full log)"}),h("pre",{class:"log",text:r.log})))}}
+ kids.push(h("div",{class:"dlgbtns"},
   r&&!r.error&&r.folder?h("button",{class:"btn",onclick:()=>api("/api/library/reveal",{service:r.folder}).then(x=>{if(x&&x.message)toast("Open "+x.message)}).catch(e=>toast(e.message,true))},"Show in Finder"):"",
   h("button",{class:"btn primary",disabled:!!BS.building,onclick:close},BS.building?"Building…":"Close")));
- const sc=h("div",{class:"scrim",id:"buildsum",onclick:e=>{if(e.target===sc)close()}},dlg);document.body.append(sc)}
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&BS&&!BS.building){BS=null;render()}});
+ popup("Build summary",kids,{id:"buildsum",sub:BS.label,width:640,locked:()=>!!(BS&&BS.building),dismiss:close})}
 function planUrl(live){const g=SV.gap!=null?SV.gap:(SET?SET.gap:null);return "/api/pc/plan?st="+enc(SV.st)+"&plan="+enc(SV.plan)+(g!=null?"&gap="+g:"")+(live?"&live=1":"")}
 async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.review.live&&SV.P&&SV.P.review)p.review=SV.P.review;SV.P=p;render()}catch(e){}}
 
@@ -3217,7 +3152,7 @@ let SX=null;
 async function spSheet(){svClose();render();try{const r=await api("/api/service/spanish/sheet",{st:SV.st,plan:SV.plan});
  toast("Wrote “"+r.name+"” ("+r.songs+(r.songs===1?" song":" songs")+") in the service's folder. Send it to someone who speaks Español: they fix the Español column and put an x under OK for each line that's right."+(r.notes.length?" "+r.notes.join(" "):""))}catch(e){toast(e.message,true)}}
 function spChecked(){svClose();render();const f=h("input",{type:"file",accept:".csv,text/csv",style:"display:none",onchange:async ev=>{const file=ev.target.files[0];if(!file)return;
-  let by="";try{by=localStorage.getItem("esCheckedBy")||""}catch(e){}by=(prompt("Who checked it?",by)||"").trim();try{if(by)localStorage.setItem("esCheckedBy",by)}catch(e){}
+  let by="";try{by=localStorage.getItem("esCheckedBy")||""}catch(e){}by=await askText("Who checked it?",by,{blank:true});if(by==null)return;try{if(by)localStorage.setItem("esCheckedBy",by)}catch(e){}
   try{const r=await api("/api/service/spanish/checked",{st:SV.st,plan:SV.plan,csv:await file.text(),by});
    toast((r.songs.length?r.checked+" slides marked checked"+(r.changed?", "+r.changed+" changed":"")+" in "+r.songs.join(", ")+".":"Nothing changed.")+(r.notes.length?" "+r.notes.join(" "):""),!!r.notes.length&&!r.songs.length)}catch(e){toast(e.message,true)}}});
  document.body.append(f);f.click();setTimeout(()=>f.remove(),60000)}
@@ -3233,23 +3168,20 @@ async function setExportLoad(){const my=SX;
   if(!d.formats[my.format])my.format=d.formats.mp3?"mp3":"m4a"}
  catch(e){if(SX!==my)return;my.err=e.message}
  setExportDraw()}
-function setExportClose(){if(SX&&SX.busy){if(!confirm("Stop exporting?"))return;SX.stop=true}SX=null;setExportDraw()}
+async function setExportClose(){const my=SX;
+ if(my&&my.busy){if(!(await ask("Stop exporting?","Stop exporting",{danger:true,no:"Keep going"}))||SX!==my||!my.busy)return;my.stop=true}      // (finished meanwhile: it stays, to show what was saved)
+ SX=null;setExportDraw()}
 // the songs to export; one whose neighbour was turned off no longer runs on from it
 const setSongs=()=>((SX.D&&SX.D.songs)||[]).map((s,i)=>({...s,i,follow:i&&!SX.songOff[i-1]?s.follow:null})).filter(s=>!SX.songOff[s.i]);
 const setParts=()=>((SX.D&&SX.D.parts)||[]).filter(p=>!SX.partOff[p]);
 const setKinds=()=>["focus","practice"].filter(k=>SX.kinds[k]);
-function setProgress(frac,step){if(!SX)return;SX.frac=frac;if(step!=null)SX.step=step;
- const fill=document.getElementById("sx-fill");if(!fill)return;const pct=Math.round(frac*100),s=Math.round((Date.now()-SX.t0)/1000);
- fill.style.width=pct+"%";fill.parentNode.setAttribute("aria-valuenow",pct);document.getElementById("sx-pct").textContent=pct+"%";document.getElementById("sx-step").textContent=SX.step;
- document.getElementById("sx-time").textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0")+" so far"}
-function setExportDraw(){const old=document.getElementById("setx"),top=old?old.firstChild.scrollTop:0;if(old)old.remove();if(!SX)return;
+function setExportDraw(){if(!SX){closePopup("setx");return}
  const D=SX.D,dis=SX.busy||null;
  const chip=(on,label,set,title,off)=>h("button",{class:"btn small"+(on?" on":""),"aria-pressed":on?"true":"false",title:title||null,disabled:dis||off||null,onclick:()=>{set();SX.done=null;setExportDraw()}},label);
  const row=(label,...kids)=>[h("span",{class:"dim",text:label}),h("div",{class:"optrow"},...kids)];
- const dlg=h("div",{class:"dialog",role:"dialog","aria-modal":"true","aria-labelledby":"sx-h",style:"width:720px;max-height:88vh;overflow:auto"},
-  h("div",{class:"optrow",style:"gap:10px"},h("h2",{id:"sx-h",style:"margin:0;font-size:18px",text:"Rehearsal tracks for the set"}),h("span",{class:"dim",text:SX.label})));
+ const kids=[];
  let ready=false;
- if(!D&&!SX.err)dlg.append(h("div",{class:"dim",role:"status",text:"Reading the service…"}));
+ if(!D&&!SX.err)kids.push(h("div",{class:"dim",role:"status",text:"Reading the service…"}));
  if(D){const songs=setSongs(),parts=setParts(),kinds=setKinds(),shift=n=>(n>0?"+":"")+n;
   const noKey=songs.filter(s=>s.steps&&!D.pitch);
   ready=songs.length&&parts.length&&kinds.length&&D.formats[SX.format]&&!noKey.length;
@@ -3260,36 +3192,34 @@ function setExportDraw(){const old=document.getElementById("setx"),top=old?old.f
    ...row("Also in",chip(SX.click,"Click",()=>{SX.click=!SX.click}),chip(SX.guide,"Guide",()=>{SX.guide=!SX.guide})),
    ...row("Untagged instruments",chip(SX.spare,"Mute",()=>{SX.spare=true},"Leave out the other tracks of an instrument that has a tagged one"),chip(!SX.spare,"Play",()=>{SX.spare=false})),
    ...row("Format",chip(SX.format==="mp3","MP3",()=>{SX.format="mp3"},null,!D.formats.mp3),chip(SX.format==="m4a","M4A",()=>{SX.format="m4a"},null,!D.formats.m4a))];
-  dlg.append(h("div",{class:"form"},...rows));
-  if(D.scheduled.length)dlg.append(h("div",{class:"dim",style:"font-size:12px",text:"Parts start on for the positions scheduled in Planning Center: "+D.scheduled.join(", ")+"."}));
+  kids.push(h("div",{class:"form"},...rows));
+  if(D.scheduled.length)kids.push(h("div",{class:"dim",style:"font-size:12px",text:"Parts start on for the positions scheduled in Planning Center: "+D.scheduled.join(", ")+"."}));
   const notes=[...D.notes];
   if(noKey.length)notes.push(noKey.map(s=>s.title).join(", ")+" need"+(noKey.length===1?"s":"")+" to change key. Install the transposer in Settings > Rehearsal, or turn "+(noKey.length===1?"it":"them")+" off.");
   if(!D.formats.mp3)notes.push("This Mac can't make MP3s yet. Install the MP3 maker in Settings > Rehearsal.");
-  if(notes.length)dlg.append(h("ul",{class:"bsalerts"},...notes.map(n=>h("li",{text:n}))));
-  dlg.append(h("div",{class:"dim",style:"font-size:12px",text:"Songs follow the Service editor's timing, overlaps included, each in this service's key and arrangement, with a short silence where playback pauses. Pads, countdowns, the call to worship and other items aren't included."}))}
- if(SX.busy)dlg.append(h("div",{role:"status"},h("div",{class:"optrow",style:"justify-content:space-between"},h("span",{id:"sx-step"}),h("strong",{id:"sx-pct"})),
-  h("div",{class:"sxtrack",role:"progressbar","aria-valuemin":"0","aria-valuemax":"100"},h("div",{class:"sxfill",id:"sx-fill"})),h("div",{class:"dim",id:"sx-time",style:"font-size:12px"})));
- if(SX.err)dlg.append(h("div",{class:"errbox",role:"alert",text:SX.err}));
- if(SX.done)dlg.append(h("div",{class:SX.done.notes.length?"warnbox":"okbox"},h("strong",{text:SX.done.files.length+(SX.done.files.length===1?" file":" files")+" saved"}),h("div",{class:"mono",style:"word-break:break-all",text:SX.done.folder}),...SX.done.notes.map(n=>h("div",{text:n}))));
+  if(notes.length)kids.push(h("ul",{class:"bsalerts"},...notes.map(n=>h("li",{text:n}))));
+  kids.push(h("div",{class:"dim",style:"font-size:12px",text:"Songs follow the Service editor's timing, overlaps included, each in this service's key and arrangement, with a short silence where playback pauses. Pads, countdowns, the call to worship and other items aren't included."}))}
+ if(SX.busy)kids.push(SX.bar.el);
+ if(SX.err)kids.push(h("div",{class:"errbox",role:"alert",text:SX.err}));
+ if(SX.done)kids.push(h("div",{class:SX.done.notes.length?"warnbox":"okbox"},h("strong",{text:SX.done.files.length+(SX.done.files.length===1?" file":" files")+" saved"}),h("div",{class:"mono",style:"word-break:break-all",text:SX.done.folder}),...SX.done.notes.map(n=>h("div",{text:n}))));
  const n=D?setParts().length*setKinds().length:0;
- dlg.append(h("div",{class:"optrow",style:"justify-content:flex-end;gap:8px"},
+ kids.push(h("div",{class:"dlgbtns"},
   SX.done?h("button",{class:"btn",onclick:()=>reveal({rehearsal:SX.done.service})},"Show in Finder"):"",
   h("button",{class:"btn",onclick:()=>{if(SX.busy){SX.stop=true}else setExportClose()}},SX.busy?"Stop":"Close"),
   h("button",{class:"btn primary",disabled:SX.busy||!ready||null,onclick:setExportRun},SX.busy?"Exporting…":n?"Export "+n+(n===1?" file":" files"):"Export")));
- const sc=h("div",{class:"scrim",id:"setx",onclick:e=>{if(e.target===sc&&!SX.busy)setExportClose()}},dlg);document.body.append(sc);dlg.scrollTop=top;
- if(SX.busy)setProgress(SX.frac)}
+ popup("Rehearsal tracks for the set",kids,{id:"setx",sub:SX.label,width:720,dismiss:setExportClose})}
 // the Song editor of one song, loaded unseen
 function setSongFrame(id){return new Promise((ok,no)=>{const f=h("iframe",{src:"/song/"+enc(id)+"/?render=1",style:"display:none",title:"Mixing"});
  const timer=setTimeout(()=>{f.remove();no(new Error("didn't open"))},60000);
  f.onload=()=>{clearTimeout(timer);if(f.contentWindow.bwRender)ok(f);else{f.remove();no(new Error("couldn't open it"))}};document.body.append(f)})}
 async function setExportRun(){const my=SX,songs=setSongs(),parts=setParts(),kinds=setKinds(),alive=()=>SX===my&&!my.stop;
- Object.assign(my,{busy:true,stop:false,err:"",done:null,frac:0,step:"Getting ready",t0:Date.now()});
+ Object.assign(my,{busy:true,stop:false,err:"",done:null,bar:progBar()});my.bar.set(0,"Getting ready");
  try{localStorage.setItem("bw.rhprefs",JSON.stringify({kinds:my.kinds,click:my.click,guide:my.guide,down:my.down,format:my.format}));localStorage.setItem("bw.rhspare",my.spare?"mute":"play")}catch(e){}
- setExportDraw();const clock=setInterval(()=>setProgress(my.frac),1000);
+ setExportDraw();
  let job="",frame=null,title="",service="";const notes=[],mixes=[];for(const p of parts)for(const k of kinds)mixes.push([p,k]);
  const total=songs.length+0.6;
  try{const s=await api("/api/service/rehearsal/start",{st:my.st,plan:my.plan,format:my.format});job=s.job;service=s.folder;
-  for(const [i,song] of songs.entries()){if(!alive())break;title=song.title;const label="Song "+(i+1)+" of "+songs.length+": "+title,at=(f,t)=>{if(alive())setProgress((i+f)/total,label+" · "+t)};
+  for(const [i,song] of songs.entries()){if(!alive())break;title=song.title;const label="Song "+(i+1)+" of "+songs.length+": "+title,at=(f,t)=>{if(alive())my.bar.set((i+f)/total,label+" · "+t)};
    at(0,"Opening");frame=await setSongFrame(song.id);
    const next=songs[i+1],cueEnd=next?next.follow:null;   // the next song's click takes over there, as in the set
    const got=await frame.contentWindow.bwRender({cueEnd,sequence:song.sequence,steps:song.steps,mix:song.mix,click:my.click,guide:my.guide,spare:my.spare},(f,t)=>at(f*0.7,t),alive);
@@ -3303,14 +3233,13 @@ async function setExportRun(){const my=SX,songs=setSongs(),parts=setParts(),kind
     if(!res.ok){let msg="";try{msg=(await res.json()).error}catch(e){}throw new Error(msg||"error "+res.status)}}
    frame.remove();frame=null}
   title="";
-  if(alive()){setProgress(songs.length/total,"Making the "+mixes.length+" "+my.format.toUpperCase()+" files");
+  if(alive()){my.bar.set(songs.length/total,"Making the "+mixes.length+" "+my.format.toUpperCase()+" files");
    const done=await api("/api/service/rehearsal/finish",{job});job="";my.done={...done,service,notes:[...new Set(notes)]}}
   else my.err="Stopped. No files were written."}
  catch(e){my.err=(title?title+": ":"")+e.message}
- clearInterval(clock);if(frame)frame.remove();
+ my.bar.stop();if(frame)frame.remove();
  if(job&&!my.done)api("/api/service/rehearsal/cancel",{job}).catch(()=>{});
  my.busy=false;if(SX===my)setExportDraw()}
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&SX&&!SX.busy)setExportClose()});
 
 // ---- settings ---------------------------------------------------------------------
 const TAGLINE="Organize stems, map lyrics, build sets.";
@@ -3325,12 +3254,11 @@ async function followUpdate(from){let down=false;
   if(p.error){UPG=null;setMsg=p.error;UPD=null;render();return}
   if(!down){UPG=p;render()}setTimeout(tick,p.stage==="Downloading"?400:1000)};
  tick()}
-function updateProgress(){if(!UPG)return null;const st=["Downloading","Unpacking","Restarting"],i=Math.max(0,st.indexOf(UPG.stage));
- const det=UPG.stage==="Downloading"&&UPG.total?" "+mb(UPG.done)+" of "+mb(UPG.total)+" MB":"";
- return h("div",{class:"full",role:"status","aria-live":"polite"},
-  h("div",{style:"display:flex;gap:16px;margin:4px 0 8px"},...st.map((n,k)=>h("span",{class:k<i?"green":k===i?"amber":"dim",text:(k<i?"✓ ":k===i?"● ":"○ ")+n}))),
-  h("progress",{style:"width:100%",max:UPG.stage==="Downloading"&&UPG.total?UPG.total:null,value:UPG.stage==="Downloading"&&UPG.total?UPG.done:null}),
-  h("div",{class:"dim",style:"margin-top:6px",text:(UPG.note||(UPG.stage+(UPG.stage==="Downloading"?det:"…")))+(UPG.version?"  ·  Updating to "+UPG.version:"")}))}
+let UPBAR=null;
+function updateProgress(){if(!UPG){if(UPBAR)UPBAR.stop();UPBAR=null;return null}const st=["Downloading","Unpacking","Restarting"],i=Math.max(0,st.indexOf(UPG.stage)),dl=UPG.stage==="Downloading"&&UPG.total;
+ UPBAR=UPBAR||progBar();UPBAR.set(dl?UPG.done/UPG.total:null,(UPG.note||UPG.stage+(dl?" "+mb(UPG.done)+" of "+mb(UPG.total)+" MB":"…"))+(UPG.version?"  ·  Updating to "+UPG.version:""));
+ return h("div",{class:"full",role:"status"},
+  h("div",{style:"display:flex;gap:16px;margin:4px 0 8px"},...st.map((n,k)=>h("span",{class:k<i?"green":k===i?"amber":"dim",text:(k<i?"✓ ":k===i?"● ":"○ ")+n}))),UPBAR.el)}
 async function startUpdate(){setMsg="";UPG={stage:"Starting",done:0,total:0,version:UPD.latest};render();
  try{await api("/api/app/update/install",{});followUpdate(UPD.version)}catch(e){UPG=null;setMsg=e.message;render()}}
 function updateCard(){const ch=UPD.changes||[],many=ch.length>1;
@@ -3339,7 +3267,7 @@ function updateCard(){const ch=UPD.changes||[],many=ch.length>1;
   ch.length?h("div",{},...ch.map(c=>h("div",{style:"margin-bottom:6px"},many?h("div",{class:"mono",style:"font-size:12px",text:c.version}):"",
      h("ul",{style:"margin:2px 0 0 18px;padding:0"},...(c.items.length?c.items:["Small fixes and improvements."]).map(t=>h("li",{text:t})))))):h("div",{style:"margin-bottom:6px",text:"Small fixes and improvements."}),
   UPD.packaged?h("div",{class:"optrow",style:"margin-top:12px"},h("button",{class:"btn primary",onclick:startUpdate},"Update to "+UPD.latest)):"")}
-async function quitApp(){if(!confirm("Quit Bridgework? It keeps running in the background until you do."))return;
+async function quitApp(){if(!(await ask("Quit Bridgework? It keeps running in the background until you do.","Quit")))return;
  try{await api("/api/app/quit",{})}catch(e){}document.body.textContent="Bridgework has quit. You can close this tab."}
 function aboutSection(sec,m,which){
  if(!UPD){loadUpdate();return [sec(which==="about"?"abt-h":"upd-h",which==="about"?"About":"Updates","",h("p",{class:"empty",text:sea("Checking for updates…","update")}))]}
@@ -3433,9 +3361,9 @@ function stemsSettings(sec,save,m){
    h("span",{class:"dim",style:"width:20px;text-align:right;flex:none",text:String(i+1)}),
    h("input",{class:"in",id:"aux"+i,value:a.name,"aria-label":"Aux Return "+(i+1)+" name",title:a.was&&a.was!==a.name?"was "+a.was:null,maxlength:40,style:"min-width:0;flex:1",
     oninput:e=>{const v=e.target.value;STM.rules.forEach(r=>{if(r.aux===a.name)r.aux=v});a.name=v},onchange:()=>render()}),
-   h("button",{class:"btn small","aria-label":"Remove "+(a.name||"Aux Return"),title:"Remove",onclick:()=>{
+   h("button",{class:"btn small","aria-label":"Remove "+(a.name||"Aux Return"),title:"Remove",onclick:async()=>{
      const n=STM.rules.filter(r=>r.aux===a.name&&a.name).length;
-     if(n&&!confirm(n+" stem rule"+(n===1?"":"s")+" send stems to "+a.name+". They'll become Not routed. Remove it?"))return;
+     if(n&&!(await ask("Remove "+a.name+"?\n\n"+n+" stem rule"+(n===1?" sends":"s send")+" stems to it. They'll become Not routed.","Remove",{danger:true})))return;
      STM.rules.forEach(r=>{if(r.aux===a.name)r.aux=""});STM.auxes.splice(i,1);render()}},"✕")));
  const auxGrid=h("div",{class:"auxgrid"},...auxRows);
  const opts=r=>[h("option",{value:"",selected:!r.aux,text:"Not routed"}),...names().map(n=>h("option",{value:n,selected:n===r.aux,text:n}))];
@@ -3462,7 +3390,7 @@ function stemsSettings(sec,save,m){
   sec("rule-h","Stem rules","First match wins · stems with no aux stay in the set but aren't routed",h("div",{},
    h("div",{class:"tablewrap"},h("table",{},h("thead",{},h("tr",{},...["","Stem name matches","Goes to","",""].map(t=>h("th",{text:t})))),h("tbody",{},...rows))),
    h("div",{class:"optrow",style:"margin-top:8px"},h("button",{class:"btn",onclick:()=>{STM.rules.push({pattern:"",aux:"",check:false});render()}},"Add rule"),
-    h("button",{class:"btn",onclick:()=>{if(confirm("Put back the rules and Aux Returns Bridgework came with?")){save({auxes:SET.auxes_default.map(n=>({name:n,was:null})),rules:SET.rules_default,reset:true});STM=null}}},"Reset to built-in")),
+    h("button",{class:"btn",onclick:async()=>{if((await ask("Put back the rules and Aux Returns Bridgework came with?","Put back"))){save({auxes:SET.auxes_default.map(n=>({name:n,was:null})),rules:SET.rules_default,reset:true});STM=null}}},"Reset to built-in")),
    h("div",{class:"optrow",style:"margin-top:12px"},h("label",{for:"rtest",class:"dim"},"Try a stem name"),test,h("span",{role:"status",class:hit>=0?"green":"dim",text:found})),
    h("p",{class:"ro-note",style:"margin:12px 0 0",text:"Each rule is a pattern matched anywhere in the stem's name, ignoring capitals: separate words with |, and \\b means the start of a word (so \\bag\\b doesn't match “bag”). A stem's aux can also be changed per song in the Song editor (Stems & routing)."})))]}
 let RHT=null,rhtTimer=null;    // which rehearsal tools are on this Mac, and an install under way
@@ -3533,7 +3461,7 @@ function rehearsalSettings(sec,save,m){
  return [toolsCard(sec),sec("rhp-h","Rehearsal parts","Who gets a rehearsal track, and which track names tag themselves for each",h("div",{},
   h("div",{class:"tablewrap"},h("table",{},h("thead",{},h("tr",{},...["Part","Tag tracks named with","But not with","Changes key",""].map(t=>h("th",{text:t})))),h("tbody",{},...rows))),
   h("div",{class:"optrow",style:"margin-top:8px"},h("button",{class:"btn",onclick:()=>{P.push({name:"",words:"",skip:"",transpose:true});render();const x=document.getElementById("rhname"+(P.length-1));if(x)x.focus()}},"Add part"),
-   h("button",{class:"btn",onclick:async()=>{if(!confirm("Put back the parts Bridgework came with?"))return;await save({rehearsal_reset:true},"Saved the built-in parts.");RHS=null;render()}},"Reset to built-in")),
+   h("button",{class:"btn",onclick:async()=>{if(!(await ask("Put back the parts Bridgework came with?","Put back")))return;await save({rehearsal_reset:true},"Saved the built-in parts.");RHS=null;render()}},"Reset to built-in")),
   h("p",{class:"ro-note",style:"margin:12px 0 0",text:"Separate words with commas. A word matches whole words in a track's name, ignoring capitals (eg matches “EG 2”); =lead matches only a track named just that. The longest match wins. Renaming a part sets aside the tags picked by hand for it. Any track's part can be changed in the Song editor."}),
   h("div",{class:"form",style:"margin-top:14px"},h("label",{for:"rhkeep",class:"dim"},"Never change key"),
    h("div",{},h("input",{class:"in wide",id:"rhkeep",value:RHS.keep,spellcheck:"false",oninput:e=>{RHS.keep=e.target.value}}),
@@ -3558,7 +3486,7 @@ function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
   false?h("label",{class:"optrow",title:"Pitch this file to the first song's key (within the limit in Service defaults). Off: it plays as recorded."},
    h("input",{type:"checkbox","aria-label":"Match the first song's key for "+v.name,checked:!!v.pitch,onchange:e=>{v.pitch=e.target.checked;render()}}),h("span",{class:"dim",text:"Match key"})):"",
   false?h("label",{class:"optrow",title:"When the countdown clock reads zero, if it isn't Planning Center's length for the item. The file plays on past this; the pad comes in under that tail."},
-   h("span",{class:"dim",text:"Ends at"}),h("input",{class:"in","aria-label":"Countdown length for "+v.name,style:"width:64px",placeholder:"PCO",value:v.length?Math.floor(v.length/60)+":"+String(v.length%60).padStart(2,"0"):"",
+   h("span",{class:"dim",text:"Ends at"}),h("input",{class:"in","aria-label":"Countdown length for "+v.name,style:"width:64px",placeholder:"PCO",value:v.length?clock(v.length):"",
     onchange:e=>{const t=e.target.value.trim();if(!t)v.length=null;else{const p=t.split(":").map(Number);v.length=p.some(isNaN)?v.length:p.reduce((a,b)=>a*60+b,0)};render()}})):"",
   h("button",{class:"btn small","aria-label":"Move "+v.name+" up",disabled:i===0,onclick:()=>{list.splice(i-1,0,list.splice(i,1)[0]);render()}},"↑"),
   h("button",{class:"btn small danger","aria-label":"Remove "+v.name,onclick:()=>{list.splice(i,1);render()}},"Remove")));
@@ -3592,7 +3520,7 @@ function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
 function countdownSettings(sec,PR){const files=PR.video_files,C=PS.countdowns,TY=PS.countdown_types;
  if(!PCF&&!CDT_ASKED){CDT_ASKED=true;loadPcf().then(()=>render())}
  const fact=f=>C[f]=C[f]||{length:null,pitch:false,key:""};
- const clockIn=(f,v)=>h("input",{class:"in","aria-label":"Ends at for "+fileBase(f),style:"width:64px",placeholder:"PCO",value:v.length?Math.floor(v.length/60)+":"+String(v.length%60).padStart(2,"0"):"",
+ const clockIn=(f,v)=>h("input",{class:"in","aria-label":"Ends at for "+fileBase(f),style:"width:64px",placeholder:"PCO",value:v.length?clock(v.length):"",
   title:"When the countdown clock reads zero, if it isn't Planning Center's length for the item. The file plays on past this; the pad comes in under that tail.",
   onchange:e=>{const t=e.target.value.trim(),x=fact(f);if(!t)x.length=null;else{const p=t.split(":").map(Number);x.length=p.some(isNaN)?x.length:p.reduce((a,b)=>a*60+b,0)};render()}});
  const comp=new Set(files.map(f=>(C[f]||{}).with).filter(Boolean));
@@ -3660,7 +3588,7 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
  const save=async(body,msg)=>{try{SET=await api("/api/app/settings",body);setMsg=msg||"Saved.";if(body.root){L=null;ed.folder=null;loadLibrary(true)}}catch(e){setMsg=e.message}render()};
  if(setTab==="profile"){const who=h("input",{class:"in",id:"person",value:SET.person||"",placeholder:SET.user}),P=SET.pc;
   const pcRow=P.signed_in?h("div",{class:"optrow"},h("span",{class:"green",text:"● "+P.name+(P.org?" · "+P.org:"")}),
-     h("button",{class:"btn small",onclick:async()=>{if(!confirm("Sign out of Planning Center on this Mac?"))return;try{SET=await api("/api/pc/logout",{});SV.types=null;setMsg="Signed out."}catch(e){setMsg=e.message}render()}},"Sign out"))
+     h("button",{class:"btn small",onclick:async()=>{if(!(await ask("Sign out of Planning Center on this Mac?","Sign out")))return;try{SET=await api("/api/pc/logout",{});SV.types=null;setMsg="Signed out."}catch(e){setMsg=e.message}render()}},"Sign out"))
    :h("div",{class:"optrow"},h("span",{class:"amber",text:"○ Not signed in"}),
      h("button",{class:"btn primary",onclick:()=>{location.href="/pco/login"}},"Sign in with Planning Center"));
   settingsBar(m,{dirty:()=>who.value!==(SET.person||""),save:()=>save({person:who.value}),undo:()=>render()});
@@ -3691,9 +3619,9 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
  if(setTab==="services"){const gap=h("select",{class:"in",id:"dgap"},...[-2,-1,0,1,2,4].map(v=>h("option",{value:v,selected:v===SET.gap,text:v+(Math.abs(v)===1?" bar":" bars")})));
   const lyr=h("select",{class:"in",id:"dlyr"},...["Default","@default"].map(v=>h("option",{value:v,selected:v===SET.lyrics,text:layoutPickLabel(v)})));
   const BD=Object.assign({},BDEF,SET.bumper);
-  const blim=h("input",{class:"in mono",id:"dblim",style:"width:90px",value:mmss(BD.limit),placeholder:"m:ss"}),
+  const blim=h("input",{class:"in mono",id:"dblim",style:"width:90px",value:clock(BD.limit),placeholder:"m:ss"}),
    bmar=h("input",{class:"in",id:"dbmar",type:"number",min:0,max:600,step:5,style:"width:90px",value:BD.margin}),
-   bbuf=h("input",{class:"in mono",id:"dbbuf",style:"width:90px",value:mmss(BD.buffer),placeholder:"m:ss"});
+   bbuf=h("input",{class:"in mono",id:"dbbuf",style:"width:90px",value:clock(BD.buffer),placeholder:"m:ss"});
   const bread=()=>({limit:parseLen(blim.value)??BD.limit,margin:Math.max(0,Math.round(+bmar.value||0)),buffer:parseLen(bbuf.value)??BD.buffer});
 
 

@@ -45,3 +45,27 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}button:disa
 .foldcard .pinbtn:hover{color:var(--text);border-color:var(--line2)}.foldcard .pinbtn[aria-pressed="true"]{color:var(--accent)}
 .foldcard.folded>.cardbody{display:none}
 @media (prefers-reduced-motion:reduce){.foldcard .cv{transition:none}}
+
+/* a progress bar (progBar in ui.js) */
+.prog{display:flex;flex-direction:column;gap:6px}
+.progtop{display:flex;gap:10px;justify-content:space-between;align-items:baseline;font-size:13px}
+.progtop b{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;color:var(--accent)}
+.progtrack{height:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);overflow:hidden}
+.progfill{height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,var(--accent-dim),var(--accent));transition:width .35s ease}
+.progtrack.busy .progfill{width:30%;animation:progbusy 1.4s ease-in-out infinite alternate}
+@keyframes progbusy{from{margin-left:0}to{margin-left:70%}}
+.progtime{font-size:12px;color:var(--dim)}
+@media (prefers-reduced-motion:reduce){.progfill{transition:none}.progtrack.busy .progfill{width:100%;opacity:.5;animation:none}}
+
+/* pop-up windows (popup in ui.js) */
+.scrim{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.55)}
+.scrim.anch{background:transparent}
+.dialog{width:520px;max-width:100%;max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:22px;border:1px solid var(--n25);border-radius:12px;background:var(--pop);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.dialog.flush{gap:0;padding:0;overflow:hidden}.dialog:focus{outline:none}
+.dlghead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.dlghead h2{margin:0;font-size:18px}.dlgsub{color:var(--dim);font-size:13px}
+.scrim.anch .dlghead h2{font-size:16px}
+.dlgbtns{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}.dlgbtns .left{margin-right:auto}
+.dlgin{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text)}
+.dlgtext{white-space:pre-line;overflow-wrap:anywhere}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:90;max-width:min(80vw,640px);padding:10px 16px;border:1px solid var(--n25);border-radius:8px;background:var(--n19);color:var(--text);box-shadow:0 10px 30px rgba(0,0,0,.4);white-space:pre-line;cursor:pointer}
+.toast.err{background:var(--red-bg);border-color:var(--red-line);color:var(--red-lt)}

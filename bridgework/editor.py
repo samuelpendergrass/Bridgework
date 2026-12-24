@@ -1664,8 +1664,7 @@ button.mixbtn:disabled{opacity:.4;cursor:default}button.mixbtn.isdef{background:
 .rpcell{display:inline-flex;align-items:center;gap:3px}.rptag{min-width:104px;white-space:nowrap}.rptag.on{background:var(--violet-bg2);border-color:var(--violet)}button.rpmore{padding:5px 7px;color:var(--dim)}
 .rpmenu .items.rpitems{min-width:150px}.rpmenu.open .items{display:flex;flex-direction:column}.rpitems button{text-align:left;border-color:transparent;background:transparent}.rpitems button.on{background:var(--violet-bg2)}
 .exportmenu .items{min-width:250px}.menu .items button small{display:block;font-size:11px;color:var(--dim);white-space:normal}.menu .items button[disabled]{opacity:.5;cursor:default}
-.prog{display:flex;flex-direction:column;gap:6px}.progtop{display:flex;gap:10px;font-size:13px;align-items:baseline}.progtop b{font-family:ui-monospace,Menlo,monospace;color:var(--accent)}.progtrack{height:10px;border-radius:6px;background:var(--bg);border:1px solid var(--line);overflow:hidden}.progfill{height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,var(--accent-dim),var(--accent));transition:width .35s ease}.runlog{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim);max-height:220px;overflow:auto;word-break:break-word}.runlog:empty{display:none}
-.rhover{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}.rhbox{width:640px;max-width:100%;max-height:100%;overflow:auto;background:var(--pop);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}.rhbox h3{margin:0}
+.runlog{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim);max-height:220px;overflow:auto;word-break:break-word}.runlog:empty{display:none}
 .rhrow{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center}.rhrow.top{align-items:start}.rhchips{display:flex;flex-wrap:wrap;gap:6px}.rhchip.on{background:var(--blue-strong);border-color:var(--blue-line2);color:var(--blue-hi)}.rhparts{display:flex;flex-direction:column;gap:6px}.rhpart{display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px;align-items:center}.rhdone{border:1px solid var(--green-bg3);border-radius:8px;padding:8px 12px}.rhpath{word-break:break-all;user-select:all}
 .mixcell{display:inline-flex;align-items:center;gap:6px}.mixon{min-width:42px}.mixon.on{background:var(--green-bg3);border-color:var(--green-bg3)}.mixdb{width:64px}.mixh{color:var(--text)}.rrow.soloed{background:var(--n17)}.sname{font-weight:500}
 .lbl.warn{color:var(--attn2)}select.aux{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 6px;font:inherit;font-size:13px;width:100%}select.aux.off{color:var(--dim);border-style:dashed}
@@ -1853,6 +1852,10 @@ const secColor=n=>sectionColor(n,S&&S.settings&&S.settings.colors);
 const DEF="Default",ES="Español";
 let S=null, ver=DEF, dirty=false, pcList=null, pcMsg="";
 const $=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x.startsWith("on"))e[x]=y;else if(x==="text")e.textContent=y;else if(x==="value")e.value=y;else e.setAttribute(x,y)}k.forEach(c=>c!==""&&c!=null&&e.append(c));return e};
+// a question, or a name to type, about something in the song. If the song was read again while it was up (a hand-over),
+// what it was about isn't the song's any more: nothing is done, and it says so
+async function still(p,no){const s=S,x=await p;if(x===no||S===s)return x;toast("This song was read again while that was open. Try again.",true);return no}
+const sure=(q,yes,o)=>still(ask(q,yes,o),false),named=(title,value,o)=>still(askText(title,value,o),null);
 const sep=()=>ver!==DEF?"\n":" ";
 // slide layouts: Default is the smallest chunks, the ones that are tapped, and layouts made here group them any way. A slide in a layout shows when the chunk its first line comes from was tapped.
 const BASE_LAYOUTS=[DEF],isCustom=v=>v!==DEF;
@@ -1887,22 +1890,19 @@ function namesAsk(){const N=S.set_names;if(!N)return;
   rows.push($("div",{style:"display:flex;gap:10px;align-items:center"},$("span",{class:"lbl",style:"width:170px",title:"The layout most of the song's Ableton sets share",text:"The song itself"+(N.base.sets>1?" ("+N.base.sets+" sets)":"")}),baseIn,keys(N.base.keys)))}
  N.others.forEach(o=>{const i=$("input",{class:"txt",style:"flex:1",value:o.name,"aria-label":"Arrangement from "+o.set});inputs[o.set]=i;
   rows.push($("div",{style:"display:flex;gap:10px;align-items:center"},$("span",{class:"lbl",style:"width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap",title:"From "+o.set,text:"From “"+o.set.split("/").pop().replace(/\.als$/i,"")+"”"}),i,keys(o.keys)))});
- const close=()=>sc.remove();
- const box=$("div",{class:"card",style:"width:min(640px,calc(100vw - 32px));padding:18px 20px;display:flex;flex-direction:column;gap:12px",role:"dialog","aria-modal":"true"},
-  $("h3",{style:"margin:0",text:"These Live sets are arrangements of "+(S.title||"this song")}),
+ const close=()=>w.close();
+ const w=popup("These Live sets are arrangements of "+(S.title||"this song"),[
   $("p",{class:"lbl",style:"margin:0",text:"Bridgework found Live sets for this song and made each layout an arrangement you can pick in a service. Sets with the same parts in different keys are one arrangement, with their keys to choose from."}),
   $("p",{class:"lbl",style:"margin:0",text:"Give each one a name. These are guesses from the file names. Nothing in the sets is changed, and you can rename them any time in Arrangements."}),
   ...rows,
-  $("div",{style:"display:flex;gap:8px;justify-content:flex-end"},$("button",{onclick:close,title:"Keep these names for now; this window comes back next time"},"Later"),
-   $("button",{class:"primary",onclick:async()=>{const names={};Object.entries(inputs).forEach(([k,i])=>names[k]=i.value.trim());
+  $("div",{class:"dlgbtns"},$("button",{class:"btn",onclick:close,title:"Keep these names for now; this window comes back next time"},"Later"),
+   $("button",{class:"btn primary",onclick:async()=>{const names={};Object.entries(inputs).forEach(([k,i])=>names[k]=i.value.trim());
     const r=await fetch("api/names",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({base:baseIn?baseIn.value.trim():null,names})});
-    const j=await r.json().catch(()=>({}));if(!r.ok){alert(j.error||"Couldn't save the names");return}close();S=j.song;arrs=null;draw();tellApp()}},"Use these names")));
- const sc=$("div",{style:"position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50",onclick:e=>{if(e.target===sc)close()}},box);
- document.body.append(sc);const f=box.querySelector("input");if(f)f.focus()}
+    const j=await r.json().catch(()=>({}));if(!r.ok){toast(j.error||"Couldn't save the names",true);return}close();S=j.song;arrs=null;draw();tellApp()}},"Use these names"))],{width:640,focus:baseIn||Object.values(inputs)[0]})}
 async function pcFind(){pcList=[];pcMsg="Looking in Planning Center…";draw();
  const r=await fetch("api/pc/arrangements");const j=await r.json();if(!r.ok){pcMsg=j.error;pcList=[];draw();return}
  pcList=j;pcMsg=j.length?"":"No song with this title in Planning Center.";draw()}
-async function pcImport(a){if(S.text&&!confirm("Replace this song's lyrics with the "+a.name+" arrangement from Planning Center? Your edits will be lost."))return;
+async function pcImport(a){if(S.text&&!(await sure("Replace this song's lyrics with the "+a.name+" arrangement from Planning Center? Your edits will be lost.","Replace",{danger:true})))return;
  const r=await fetch("api/pc/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a)});const j=await r.json();
  if(!r.ok){pcMsg=j.error;draw();return}S=j;taps=null;pcList=null;pcMsg="";dirty=false;draw();document.getElementById("status").textContent="Imported from Planning Center"}
 function importMenu(){const wrap=$("div",{class:"menu"});
@@ -1918,20 +1918,18 @@ function importMenu(){const wrap=$("div",{class:"menu"});
   $("button",{...(S.text&&S.spanish_engine?{title:"Fills only the slides with no Español, on this Mac. Only when no published Español version exists."}:{disabled:"",title:S.text?"Install the translation model in Settings › Lyrics first.":"No lyrics yet"}),onclick:()=>{wrap.classList.remove("open");esTranslateOpen()}},"Translate empty Español slides…"));
  wrap.append($("button",{onclick:e=>{e.stopPropagation();wrap.classList.toggle("open")}},"Import lyrics ▾"),items);return wrap}
 document.addEventListener("click",()=>document.querySelectorAll(".menu.open,.stempop.open").forEach(m=>m.classList.remove("open")));
-async function importFile(url,payload){if(S.text&&!confirm("Replace this song's lyrics with the imported ones? Your edits will be lost."))return;
+async function importFile(url,payload){if(S.text&&!(await sure("Replace this song's lyrics with the imported ones? Your edits will be lost.","Replace",{danger:true})))return;
  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const j=await r.json();
- if(!r.ok){alert(j.error);return}S=j;taps=null;pcList=null;dirty=false;draw();document.getElementById("status").textContent="Imported"}
+ if(!r.ok){toast(j.error,true);return}S=j;taps=null;pcList=null;dirty=false;draw();document.getElementById("status").textContent="Imported"}
 // Show in Finder: a folder of this song (off a Mac, say where it is)
-function showBtn(rel){return $("button",{onclick:async e=>{e.stopPropagation();try{const j=await rhPost("api/reveal",{path:rel});if(j.message)alert(j.message)}catch(x){alert(x.message)}}},"Show in Finder")}
+function showBtn(rel){return $("button",{onclick:async e=>{e.stopPropagation();try{const j=await rhPost("api/reveal",{path:rel});if(j.message)toast(j.message)}catch(x){toast(x.message,true)}}},"Show in Finder")}
 // a small summary window for an export that has no window of its own
-function exportDone(title,text){const box=$("div",{class:"rhover",id:"bwdone"});
- box.append($("div",{class:"rhbox",role:"dialog","aria-label":title},$("h3",{text:title}),$("div",{text,style:"word-break:break-word"}),
-  $("div",{class:"row"},$("span",{style:"flex:1"}),showBtn("Bridgework"),$("button",{class:"primary",onclick:()=>box.remove()},"Close"))));
- document.body.append(box)}
-async function exportPro(){if(dirty&&!confirm("Export the last saved lyrics? (You have unsaved changes.)"))return;
+function exportDone(title,text){const ok=$("button",{class:"btn primary",onclick:()=>w.close()},"Close");
+ const w=popup(title,[$("div",{text,style:"word-break:break-word"}),$("div",{class:"dlgbtns"},showBtn("Bridgework"),ok)],{focus:ok})}
+async function exportPro(){if(dirty&&!(await ask("Export the last saved lyrics? You have unsaved changes.","Export")))return;
  const st=document.getElementById("status");st.textContent="Exporting…";
  const r=await fetch("api/export",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});const j=await r.json();
- st.textContent=r.ok?"Exported":"Export failed";if(r.ok)exportDone("ProPresenter file",j.message);else alert(j.error)}
+ st.textContent=r.ok?"Exported":"Export failed";if(r.ok)exportDone("ProPresenter file",j.message);else toast(j.error,true)}
 async function fromPro(file){const buf=new Uint8Array(await file.arrayBuffer());let bin="";for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));
  importFile("api/import/pro",{name:file.name,data:btoa(bin)})}
 // link a finished set's lyrics MIDI track to a .pro by hand (when the automatic import didn't)
@@ -1947,7 +1945,7 @@ function clipPanel(){const ta=$("textarea",{id:"cliptext",class:"cliptext",rows:
   ta,$("div",{class:"arr"},$("div",{},$("small",{id:"clipn",text:CLIP.msg})),
    $("button",{onclick:async()=>{try{const t=await navigator.clipboard.readText();ta.value=CLIP.text=t;CLIP.msg=t.trim()?"Filled from your clipboard.":"The clipboard is empty.";document.getElementById("clipn").textContent=CLIP.msg}catch(e){document.getElementById("clipn").textContent="The browser won't let Bridgework read the clipboard. Paste into the box with ⌘V.";ta.focus()}}},"Paste from clipboard"),
    $("button",{class:"primary",onclick:async()=>{if(!CLIP.text.trim()){document.getElementById("clipn").textContent="Nothing to import yet.";return}
-     if(S.text&&!confirm("Replace this song's lyrics with the pasted ones? Your edits will be lost."))return;
+     if(S.text&&!(await sure("Replace this song's lyrics with the pasted ones? Your edits will be lost.","Replace",{danger:true})))return;
      const r=await fetch("api/import/text",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"clipboard",text:CLIP.text})});const j=await r.json();
      if(!r.ok){document.getElementById("clipn").textContent=j.error;return}
      const note=j.note;S=j;taps=null;pcList=null;CLIP=null;dirty=false;draw();document.getElementById("status").textContent=note?"Imported from the clipboard. "+note:"Imported from the clipboard"}},"Import")))}
@@ -1967,9 +1965,9 @@ function linkPanel(){const p=$("div",{class:"pcpanel"},$("div",{class:"shead"},$
  p.append($("div",{class:"arr"},$("div",{},$("small",{text:"Lyrics MIDI track"}),$("br"),tSel)),
   $("div",{class:"arr"},$("div",{},$("small",{text:"ProPresenter file and arrangement it was made for"}),$("br"),pSel," ",aSel)),
   $("div",{class:"arr"},$("div",{}),$("button",{class:"primary",onclick:async()=>{const t=tracks[sel.t];
-    if(S.text&&!confirm("Replace this song's lyrics with the ones from "+t.track+"? Your edits will be lost."))return;
+    if(S.text&&!(await sure("Replace this song's lyrics with the ones from "+t.track+"? Your edits will be lost.","Replace",{danger:true})))return;
     const r=await fetch("api/import/link",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({set:t.set,track:t.track,pro:pro.file,arrangement:sel.a||""})});
-    const j=await r.json();if(!r.ok){alert(j.error);return}
+    const j=await r.json();if(!r.ok){toast(j.error,true);return}
     const note=j.note;S=j;taps=null;LINK=null;dirty=false;draw();document.getElementById("status").textContent=note||"Imported"}},"Import")));
  return p}
 function pcPanel(){const p=$("div",{class:"pcpanel"},$("div",{class:"shead"},$("b",{text:"Import from Planning Center"}),$("small",{text:"read only"}),
@@ -2193,12 +2191,11 @@ let altTab={};                               // lyric section -> the alternate o
 const alts=b=>((S.text.alternates=S.text.alternates||{})[b.name]=S.text.alternates[b.name]||[]);
 const altAt=()=>((S.text.timing=S.text.timing||{}).alt_at=S.text.timing.alt_at||{});
 function altOne(b){return (b.slides[DEF]||[])}
-function altName(b,start,title){const n=(prompt(title,start||"")||"").trim().slice(0,40);if(!n)return null;
- if(n.includes("·")){alert("Leave out the “·” in the name.");return null}
- if(alts(b).some(a=>a.name.toLowerCase()===n.toLowerCase()&&a.name!==start)){alert("“"+b.name+"” already has an alternate called “"+n+"”.");return null}return n}
+const altName=(b,start,title)=>named(title,start,{max:40,yes:start?"Rename":"Add",go:n=>{if(n.includes("·"))throw new Error("Leave out the “·” in the name.");
+ if(alts(b).some(a=>a.name.toLowerCase()===n.toLowerCase()&&a.name!==start))throw new Error("“"+b.name+"” already has an alternate called “"+n+"”.")}});
 function altAdd(b,chip){const L=alts(b),cur=altTab[b.name]||null;
- return $("button",{class:chip?"mixchip newmix":"sbtn",title:"Other slides for this section, for a time through that sings it differently. It starts as a copy of "+(cur?"“"+cur+"”":"the original")+".",onclick:()=>{
-   const n=altName(b,"",cur?"Name the new alternate (copied from “"+cur+"”)":"Name the alternate (e.g. Last time)");if(!n)return;histPush();
+ return $("button",{class:chip?"mixchip newmix":"sbtn",title:"Other slides for this section, for a time through that sings it differently. It starts as a copy of "+(cur?"“"+cur+"”":"the original")+".",onclick:async()=>{
+   const n=await altName(b,"",cur?"Name the new alternate (copied from “"+cur+"”)":"Name the alternate, like Last time");if(!n)return;histPush();
    const from=cur&&L.find(a=>a.name===cur);
    L.push({name:n,slides:from?JSON.parse(JSON.stringify(from.slides)):altOne(b).map((t,i)=>({src:i,text:t})).filter(x=>x.text.trim())});
    altTab[b.name]=n;mark();keepSection(b.name,draw)}},"+ Alternate")}
@@ -2242,9 +2239,9 @@ function showTiles(b,v){document.querySelectorAll(".tiles[data-tb]").forEach(box
 // Rename / Delete for the open alternate, at the right end of the song strip's row
 function altButtons(b){const a=curAlt(b);if(!a)return null;const AT=altAt(),L=alts(b);
  return $("span",{class:"altbtns"},
-  $("button",{class:"sbtn",onclick:()=>{const nn=altName(b,a.name,"Rename the alternate");if(!nn||nn===a.name)return;histPush();
+  $("button",{class:"sbtn",onclick:async()=>{const nn=await altName(b,a.name,"Rename the alternate");if(!nn||nn===a.name)return;histPush();
     for(const k in AT)if(AT[k]===a.name&&S.text.mapping[k]===b.name)AT[k]=nn;a.name=nn;altTab[b.name]=nn;mark();keepSection(b.name,draw)}},"Rename"),
-  $("button",{class:"sbtn del",onclick:()=>{if(!confirm("Delete the “"+a.name+"” alternate of "+b.name+"? Times through that use it go back to the original."))return;histPush();
+  $("button",{class:"sbtn del",onclick:async()=>{if(!(await sure("Delete the “"+a.name+"” alternate of "+b.name+"? Times through that use it go back to the original.","Delete",{danger:true})))return;histPush();
     S.text.alternates[b.name]=L.filter(z=>z!==a);for(const k in AT)if(AT[k]===a.name&&S.text.mapping[k]===b.name)delete AT[k];altTab[b.name]=null;mark();keepSection(b.name,draw)}},"Delete alternate"))}
 // an alternate's slides where the reflow editor sits: edit the words, Leave out / Put back
 function altRows(b){const a=curAlt(b),one=altOne(b),byi={};a.slides.forEach(x=>byi[x.src]=x);
@@ -2363,7 +2360,7 @@ function filesChip(chip){const F=S.files||{},a=tab==="arrange"&&typeof arrSel===
  const open=last;
  if(last){c.classList.add("chiplink");c.setAttribute("role","button");c.tabIndex=0;
   const go=async()=>{try{const r=await fetch("api/reveal",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({path:open})});
-   const j=await r.json();if(!r.ok)throw new Error(j.error||"Couldn't open it");if(j.message)alert(j.message)}catch(e){alert(e.message)}};
+   const j=await r.json();if(!r.ok)throw new Error(j.error||"Couldn't open it");if(j.message)toast(j.message)}catch(e){toast(e.message,true)}};
   c.onclick=go;c.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}}
  return c}
 // the ⋯ menu at the end of the banner: things that apply to the whole song but aren't needed often
@@ -2373,7 +2370,7 @@ function songMenu(){if(!S.made)return "";const wrap=$("div",{class:"menu"});
 // a custom song's title is the song's name everywhere, so the app renames its folder and sets too
 async function renameSong(name){if(!S.made||!(await saveAll()))return;
  if(window.parent!==window)parent.postMessage({tb:"renameSong",name:name||null},"*");
- else{const v=name||(prompt("New name for this song:",S.title)||"").trim();if(v&&v!==S.title)madeApply(E=>{E.title=v})}}
+ else{const v=name||await named("Rename song",S.title,{yes:"Rename"});if(v&&v!==S.title)madeApply(E=>{E.title=v})}}
 // Export: one thing at a time. (Save & build makes the lot.)
 function exportMenu(){const wrap=$("div",{class:"menu exportmenu"});
  const item=(label,why,go)=>$("button",{...(why?{disabled:"",title:why}:{}),onclick:e=>{e.stopPropagation();wrap.classList.remove("open");go()}},label,why?$("small",{text:why}):"");
@@ -2402,13 +2399,6 @@ async function saveAll(){const st=document.getElementById("status");
 // Export > Live sets (.als) makes the sets alone.
 const buildAll=()=>makeFiles(true),buildSets=()=>makeFiles(false);
 let making=null;
-// a progress bar: made once, then moved, so it slides rather than jumps
-function progBar(){const fill=$("div",{class:"progfill"}),text=$("span",{}),pct=$("b",{}),time=$("span",{class:"lbl"}),
-  track=$("div",{class:"progtrack",role:"progressbar","aria-valuemin":"0","aria-valuemax":"100"},fill),t0=Date.now();
- const el=$("div",{class:"prog"},$("div",{class:"progtop"},text,$("span",{style:"flex:1"}),pct),track,time);
- const clock=()=>{const s=Math.round((Date.now()-t0)/1000);time.textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0")+" so far"};
- const timer=setInterval(clock,1000);clock();
- return {el,set(f,t){const p=Math.round(Math.max(0,Math.min(1,f))*100);fill.style.width=p+"%";pct.textContent=p+"%";track.setAttribute("aria-valuenow",p);if(t!=null)text.textContent=t},stop(){clearInterval(timer);time.textContent=time.textContent.replace("so far","in all")}}}
 async function makeFiles(all){if(making||(rh&&rh.busy))return;if(soloPlay){stopSolo();solo=null}stop();apStop(true);ctStop(true);
  if(!(await saveAll()))return;arrInit();
  const jobs=[];
@@ -2416,11 +2406,10 @@ async function makeFiles(all){if(making||(rh&&rh.busy))return;if(soloPlay){stopS
  else if(S.made&&S.sections.length)jobs.push({label:arrLabel({default:true}),url:"api/arrangement/build",body:{default:true}});
  arrs.forEach(a=>{if(a.sequence.length)jobs.push({label:arrLabel(a),url:"api/arrangement/build",body:a})});
  if(!jobs.length)return;
- const bar=progBar(),title=$("h3",{text:all?"Save & build":"Live sets"}),result=$("div",{class:"runlog"});
+ const bar=progBar(),result=$("div",{class:"runlog"});
  const hint=$("div",{class:"lbl",text:"Stay on this song until it finishes."});
- const btn=$("button",{onclick:()=>{if(!making){box.remove();return}making.stop=true;btn.disabled=true;btn.textContent="Stopping…"}},"Stop");
- const box=$("div",{id:"bwrun",class:"rhover"},$("div",{class:"rhbox",role:"dialog","aria-label":"Building"},title,bar.el,hint,result,$("div",{class:"row"},$("span",{style:"flex:1"}),btn)));
- document.body.append(box);making={stop:false};
+ const btn=$("button",{class:"btn",onclick:()=>{if(!making){w.close();return}making.stop=true;btn.disabled=true;btn.textContent="Stopping…"}},"Stop");
+ const w=popup(all?"Save & build":"Live sets",[bar.el,hint,result,$("div",{class:"dlgbtns"},btn)],{width:640,locked:()=>!!making});making={stop:false};
  const log=[];let bad=0,sets=0,done=0;
  if(!S.made&&!hasTiming())log.push("No Live set for "+arrLabel({default:true})+": tap its lyric timing on the Lyrics tab first.");
  const total=jobs.length+(all&&S.text?1:0);
@@ -2435,7 +2424,7 @@ async function makeFiles(all){if(making||(rh&&rh.busy))return;if(soloPlay){stopS
  if(!stopped)bar.set(1,"Done");
  const made=sets+(sets===1?" set":" sets");
  const msg=stopped?"Stopped after building "+made:bad?"Built "+made+"; "+bad+(bad===1?" step failed":" steps failed"):"Built "+made;
- title.textContent=msg;hint.remove();result.append(...[...new Set(log)].map(t=>$("div",{text:t})));btn.disabled=false;btn.textContent="Close";
+ w.box.querySelector("h2").textContent=msg;w.box.setAttribute("aria-label",msg);hint.remove();result.append(...[...new Set(log)].map(t=>$("div",{text:t})));btn.disabled=false;btn.textContent="Close";
  if(sets)btn.before(showBtn("Bridgework"));
  lastBuild=arrBuild={msg,log:log.join("\n"),ok:!bad&&!stopped};
  draw();tellApp();const s2=document.getElementById("status");if(s2)s2.textContent=msg}
@@ -2943,22 +2932,22 @@ function songMap(b){const L=S.length||1,map=$("div",{class:"smap"});
 // the slides of a made layout that start inside chunks a..z (none made yet: the chunks themselves), for splitting and sending sections
 function slidesFor(b,a,z,key){const src=b.slides[key],ch=(b.slides[DEF]||[]).slice(a,z);
  if(!src)return ch.filter(t=>t.trim());const inside=new Set(ch.map(firstLine));return src.filter(t=>inside.has(firstLine(t)))}
-function resetBlock(b){if(!confirm(`Reset ${b.name}? Its taps and length change are cleared; its slides stay.`))return;
+async function resetBlock(b){if(!(await sure(`Reset ${b.name}? Its taps and length change are cleared; its slides stay.`,"Reset",{danger:true})))return;
  Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":"))delete taps[k]});
  if(S.text.timing&&S.text.timing.extend)delete S.text.timing.extend[b.name];if(rec&&rec.b===b)stopRecording();storeTaps();mark();draw()}
 function moreMenu(b){const wrap=$("div",{class:"menu"});
  wrap.append($("button",{class:"sbtn",title:"More",onclick:e=>{e.stopPropagation();wrap.classList.toggle("open")}},"⋯"),
-  $("div",{class:"items"},coreList().includes(b)?$("button",{title:"The slides stay; link them to a song section again from the song map or the section list",onclick:()=>{wrap.classList.remove("open");
-    if(!confirm("Unlink "+b.name+" from the song? Its slides stay here, with no song section to play at."))return;histPush();
+  $("div",{class:"items"},coreList().includes(b)?$("button",{title:"The slides stay; link them to a song section again from the song map or the section list",onclick:async()=>{wrap.classList.remove("open");
+    if(!(await sure("Unlink "+b.name+" from the song? Its slides stay here, with no song section to play at.","Unlink")))return;histPush();
     relink(()=>{for(const k in S.text.mapping)if(S.text.mapping[k]===b.name)S.text.mapping[k]=null})}},"Unlink these lyrics"):"",
-   $("button",{onclick:()=>{wrap.classList.remove("open");if(!confirm("Delete "+b.name+"? Its slides go too."))return;
+   $("button",{onclick:async()=>{wrap.classList.remove("open");if(!(await sure("Delete "+b.name+"? Its slides go too.","Delete",{danger:true})))return;
    S.text.blocks=S.text.blocks.filter(x=>x!==b);for(const k in S.text.mapping)if(S.text.mapping[k]===b.name)S.text.mapping[k]=null;
    Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":"))delete taps[k]});storeTaps();mark();draw()}},"Delete these lyrics")));
  return wrap}
-function sendTo(b,i,t){if(!t)return;if(ver!==DEF){alert("Send slides on Default.");return}
+async function sendTo(b,i,t){if(!t)return;if(ver!==DEF){toast("Send slides on Default.",true);return}
  const one=b.slides[DEF]||[],moving=one.slice(i);if(!moving.length)return;
  const ta=(occurrences(t)[0]||{}).start,ba=(occurrences(b)[0]||{}).start;const ahead=ta==null||ba==null||ta>ba;   // later in the song: they go first
- if(!confirm(`Move ${moving.filter(x=>x.trim()).length} slide(s) to the ${ahead?"start":"end"} of ${t.name}?`))return;
+ if(!(await sure(`Move ${moving.filter(x=>x.trim()).length} slide(s) to the ${ahead?"start":"end"} of ${t.name}?`,"Move")))return;
  esForget(b);esForget(t);
  const keep=one.slice(0,i).filter(x=>x.trim()).length,m=moving.filter(x=>x.trim()).length;
  Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":")&&+k.slice(b.name.length+1)>=keep)delete taps[k]});
@@ -2970,12 +2959,12 @@ function sendTo(b,i,t){if(!t)return;if(ver!==DEF){alert("Send slides on Default.
   const base=t.slides[k]||tOld;t.slides[k]=ahead?[...mvC[k],...base]:[...base,...mvC[k]]});
  b.slides={[DEF]:one.slice(0,i)};cu.forEach(k=>b.slides[k]=restC[k]);
  b.lines=b.slides[DEF].filter(x=>x.trim());t.lines=t.slides[DEF].filter(x=>x.trim());storeTaps();mark();draw()}
-function splitAt(b,i){const one=b.slides[DEF]||[];if(ver!==DEF){alert("Split on Default: switch to Default and use ✂ on the slide that starts the new section.");return}
+const newSection=n=>{if(block(n))throw new Error("There's already a lyric section called "+n+".")};
+async function splitAt(b,i){const one=b.slides[DEF]||[];if(ver!==DEF){toast("Split on Default: switch to Default and use ✂ on the slide that starts the new section.",true);return}
  if(i<=0||i>=one.length)return;
  // suggest the next song section after this one that has no lyrics yet (e.g. REFRAIN after the BRIDGE)
  const mine=S.sections.filter(s=>S.text.mapping[s.index]===b.name);const after=mine.length?S.sections.find(s=>s.start>=mine[0].end&&!S.text.mapping[s.index]):null;
- const name=(prompt("Name for the new lyric section, starting at this slide:",after?after.name.toUpperCase():"")||"").trim();if(!name)return;
- if(block(name)){alert("There's already a lyric section called "+name+".");return}
+ const name=await named("Name the new lyric section",after?after.name.toUpperCase():"",{yes:"Split",note:"It starts at this slide.",go:newSection});if(!name)return;
  const keepTaps=one.slice(0,i).filter(t=>t.trim()).length;
  esForget(b);
  Object.keys(taps).forEach(k=>{if(k.startsWith(b.name+":")&&+k.slice(b.name.length+1)>=keepTaps)delete taps[k]});
@@ -2987,10 +2976,10 @@ const rest1=one.slice(i),cu=customNames().filter(k=>b.slides[k]),firstC={},restC
  // link it to the song sections with its name that have no lyrics yet
  const want=norm(name).replace(/ \d+$/,"");
  relink(()=>S.sections.forEach(s=>{if(!S.text.mapping[s.index]&&norm(s.name).replace(/ \d+$/,"")===want)S.text.mapping[s.index]=name}))}
-function joinUp(b){if(ver!==DEF){alert("Join on Default: switch to Default and use ⤒ on the first slide.");return}
+async function joinUp(b){if(ver!==DEF){toast("Join on Default: switch to Default and use ⤒ on the first slide.",true);return}
  const order=[...document.querySelectorAll(".section .gname")].map(e=>e.value);const k=order.indexOf(b.name);const prev=k>0?block(order[k-1]):null;
- if(!prev){alert("There's no lyric section above this one.");return}
- if(!confirm(`Join ${b.name}'s slides onto the end of ${prev.name}? ${b.name} goes away, and the song sections it played at are left without lyrics.`))return;
+ if(!prev){toast("There's no lyric section above this one.",true);return}
+ if(!(await sure(`Join ${b.name}'s slides onto the end of ${prev.name}? ${b.name} goes away, and the song sections it played at are left without lyrics.`,"Join")))return;
  Object.keys(taps).forEach(t=>{if(t.startsWith(b.name+":")||t.startsWith(prev.name+":"))delete taps[t]});
  esForget(b);esForget(prev);
  customNames().filter(k=>prev.slides[k]||b.slides[k]).forEach(k=>{const ch=x=>(x.slides[DEF]||[]).filter(t=>t.trim());prev.slides[k]=[...(prev.slides[k]||ch(prev)),...(b.slides[k]||ch(b))]});
@@ -3164,7 +3153,7 @@ function esOrder(){const order=[];S.sections.forEach(s=>{const b=block(S.text.ma
 async function esReview(){try{const r=await esPost("api/spanish/review",{text:S.text});
  esMsg="Wrote “"+r.name+"” in the song's Bridgework folder. Send it to someone who speaks Español: they fix the Español column and put an x under OK for each line that's right. Then use Import lyrics › Checked Español sheet."}catch(e){esMsg=e.message}draw()}
 function esChecked(){const f=$("input",{type:"file",accept:".csv,text/csv",style:"display:none",onchange:async ev=>{const file=ev.target.files[0];if(!file)return;
-  const by=(prompt("Who checked it?",localStorage.getItem("esCheckedBy")||"")||"").trim();if(by)localStorage.setItem("esCheckedBy",by);
+  const by=await named("Who checked it?",localStorage.getItem("esCheckedBy")||"",{blank:true});if(by==null)return;if(by)localStorage.setItem("esCheckedBy",by);
   try{const r=await esPost("api/spanish/checked",{text:S.text,csv:await file.text(),by});S.text.spanish=r.spanish;mark();
    esMsg=r.checked+" slides marked checked"+(r.changed?", "+r.changed+" changed":"")+"."}catch(e){esMsg=e.message}draw()}});
  document.body.append(f);f.click();setTimeout(()=>f.remove(),60000)}
@@ -3177,8 +3166,8 @@ function addLayout(){if(rec)return;histPush();let n=1;while(customNames().includ
  const name="Layout "+n;S.text.blocks.forEach(b=>b.slides[name]=[...(b.slides[DEF]||[])]);ver=name;esTrans=false;sel=null;mark();draw()}
 // a made layout, one section: it follows the chunks' timing, or keeps cues of its own (needed when its slides don't start at chunks)
 function layoutTiming(b){const v=ver,own=ownHas(b,v),al=layoutAligned(b,v),out=[],runs=chunkRuns(b,v);
- const wordBtn=!runs?$("button",{class:"sbtn",title:"Put this section's slides back to whole chunks of the Default (slides you reworded start over from the chunks)",onclick:()=>{
-   if(!confirm("Put “"+b.name+"” in “"+v+"” back to the Default chunks, one chunk to a slide? Your rewording in this layout is replaced."))return;
+ const wordBtn=!runs?$("button",{class:"sbtn",title:"Put this section's slides back to whole chunks of the Default (slides you reworded start over from the chunks)",onclick:async()=>{
+   if(!(await sure("Put “"+b.name+"” in “"+v+"” back to the Default chunks, one chunk to a slide? Your rewording in this layout is replaced.","Put back",{danger:true})))return;
    histPush();(b.slides[v]||[]).forEach((_,i)=>delete taps[ownKey(v,b,i)]);b.slides[v]=[...chunkList(b,v)];storeTaps();mark();draw()}},"Back to chunks"):"";
  const clear=()=>{histPush();ownKeysOf(b).filter(k=>{try{return JSON.parse(k.slice(1))[0]===v}catch(e){return false}}).forEach(k=>delete taps[k]);storeTaps();mark();draw()};
  if(own){out.push($("span",{class:"lyown",title:"This section keeps its own cues in this layout. They don't follow the chunks."},"Own timing"),
@@ -3197,15 +3186,16 @@ function layoutMenu(){const name=ver,es=ver===ES,more=$("div",{class:"menu"}),ma
  const isDef=!es&&dl===name;
  more.append($("div",{class:"items"},
   item(isDef?"★ Default layout (click to clear)":"Set “"+shown+"” as the default layout",!es&&!rec,()=>setDefaultLayout(isDef?DEF:name),{title:"The layout used unless a service picks another",why:"Español follows a layout; pick the layout it goes with"}),
-  item("Rename “"+shown+"”…",made,()=>{const n=(prompt("Rename the layout",name)||"").trim().slice(0,30);if(!n||n===name)return;
-    if(BASE_LAYOUTS.includes(n)||customNames().includes(n)||/^(default|español|espanol)$/i.test(n)){alert("There's already a layout called “"+n+"”.");return}
+  item("Rename “"+shown+"”…",made,async()=>{const n=await named("Rename the layout",name,{max:30,yes:"Rename",go:v=>{
+     if(v!==name&&(BASE_LAYOUTS.includes(v)||customNames().includes(v)||/^(default|español|espanol)$/i.test(v)))throw new Error("There's already a layout called “"+v+"”.")}});if(!n||n===name)return;
     histPush();S.text.blocks.forEach(b=>{if(b.slides[name]){b.slides[n]=b.slides[name];delete b.slides[name]}});if(dl===name)S.text.timing.default_layout=n;ver=n;mark();draw()}),
-  item("Chunks per slide…",made||es,()=>{const n=parseInt(prompt("How many chunks on each slide? Every section of “"+name+"” is regrouped, and its changes in this layout are replaced.","2"),10);if(!(n>=1&&n<=8))return;
+  item("Chunks per slide…",made||es,async()=>{const n=+await named("How many chunks on each slide?","2",{yes:"Regroup",note:"Every section of “"+name+"” is regrouped, and its changes in this layout are replaced.",
+     go:v=>{if(!/^[1-8]$/.test(v))throw new Error("Type a number from 1 to 8.")}});if(!n)return;
     all(b=>{const o=chunkList(b,name),p=[];for(let i=0;i<o.length;i+=n)p.push(o.slice(i,i+n).join("\n"));return p})},{title:"Make every slide in this layout hold this many chunks of the Default"}),
-  item("Match Default…",made,()=>{if(confirm("Start “"+name+"” over as a copy of Default? Your changes to this layout are replaced."))all(b=>[...(b.slides[DEF]||[])])},{title:"Start this layout over as a copy of Default"}),
-  item("Start Español over…",es,()=>{if(!confirm("Start the Español slides over, grouped like the song's default layout? Its changes and its own cues are replaced."))return;
+  item("Match Default…",made,async()=>{if((await sure("Start “"+name+"” over as a copy of Default? Your changes to this layout are replaced.","Start over",{danger:true})))all(b=>[...(b.slides[DEF]||[])])},{title:"Start this layout over as a copy of Default"}),
+  item("Start Español over…",es,async()=>{if(!(await sure("Start the Español slides over, grouped like the song's default layout? Its changes and its own cues are replaced.","Start over",{danger:true})))return;
     histPush();S.text.blocks.forEach(esForget);storeTaps();mark();draw()},{title:"Make the Español slides again from the translation"}),
-  item("Delete “"+shown+"”…",made,()=>{if(!confirm("Delete the layout “"+name+"”? The Default slides and their timing stay."))return;
+  item("Delete “"+shown+"”…",made,async()=>{if(!(await sure("Delete the layout “"+name+"”? The Default slides and their timing stay.","Delete",{danger:true})))return;
     histPush();S.text.blocks.forEach(b=>delete b.slides[name]);if(dl===name)delete S.text.timing.default_layout;ver=DEF;mark();draw()},{danger:true})));
  return more}
 function drawLyrics(m){if(!taps){loadTaps();histReset();openSecs.clear();recOpened.clear();recOpenName=null}nowKey="";const stemKey=S.stems.map(s=>s.file).join("|")+"#"+JSON.stringify(refGaps());if(!chosen||chosenKey!==stemKey){chosen=defaultStems();chosenKey=stemKey}   // the reference if there is one, else every stem
@@ -3230,7 +3220,7 @@ function drawLyrics(m){if(!taps){loadTaps();histReset();openSecs.clear();recOpen
   $("span",{style:"flex:1"}),
   layoutMenu());
  const vhint=hintTxt?$("div",{class:"verhint",text:hintTxt}):"";
- const secbar=esTrans?"":$("div",{class:"secbar"},ver===ES?"":$("button",{onclick:()=>{const n=(prompt("Name for the new section (e.g. TAG)")||"").trim();if(!n||block(n))return;
+ const secbar=esTrans?"":$("div",{class:"secbar"},ver===ES?"":$("button",{onclick:async()=>{const n=await named("Name the new section","",{yes:"Add",note:"Like TAG",go:newSection});if(!n)return;
    S.text.blocks.push({name:n,lines:[],slides:{[DEF]:[""]}});openSecs.add(n);mark();draw();focusTile(n,0,0)}},"+ New section"),
   $("button",{id:"openall",title:"Open or close every lyric section",onclick:e=>setAllOpen(!e.currentTarget.dataset.on)},"Open all"));
  const panel=$("div",{class:"card lyrpanel"+(rec?" recsticky":"")});       // like the Stem mix card: layouts on top, then the recording bar, the tips and the section bar
@@ -3566,8 +3556,8 @@ async function guessKey(force){const rc=refChoice();if(!rc.file)return;
  try{const b=await getBuf("ref:"+f);await new Promise(r=>setTimeout(r,30));const g=detectKey(b);keyGuess[f]=g;
   if(refChoice().file===f&&(force||!refChoice().key)){putRef({...refChoice(),key:g.key});markSettings();drawStems();return}}
  catch(e){keyGuess[f]=null}showKeyGuess()}
-function refInfo(b){const i=document.getElementById("refinfo");if(!i)return;const rc=refChoice(),ext=(rc.file.split(".").pop()||"").toUpperCase(),t=Math.round(b.duration);
- i.textContent=ext+" · "+Math.floor(t/60)+":"+String(t%60).padStart(2,"0")}
+function refInfo(b){const i=document.getElementById("refinfo");if(!i)return;const rc=refChoice(),ext=(rc.file.split(".").pop()||"").toUpperCase();
+ i.textContent=ext+" · "+clock(b.duration)}
 function setRef(patch,redraw){const old=refChoice();let nx={...old,...patch};
  if("offset" in patch&&!("marks" in patch)&&(old.marks||[]).length){const d=(patch.offset||0)-refAt(0);nx.marks=refMarks().map(x=>[x[0],Math.round((x[1]+d)*1000)/1000])}
  if(nx.marks&&!nx.marks.length)delete nx.marks;
@@ -3580,12 +3570,12 @@ function setRef(patch,redraw){const old=refChoice();let nx={...old,...patch};
 function offBars(){const o=refAt(0);return Math.round(o*S.bpm/60/(S.numerator||4)*100)/100}
 function offText(){const b=offBars(),n=Math.abs(b),w=n+(n===1?" bar":" bars");return b>0?"Song starts "+w+" into your file":b<0?"Your file starts "+w+" into the song":"Song starts at the start of your file"}
 async function uploadRef(file){if(!file)return;const st=document.getElementById("status");
- if(!/\.(wav|aiff?|mp3|m4a)$/i.test(file.name)){alert(file.name+" isn't a .wav, .aif or .mp3 file");return}
- const old=refChoice().file;if(old&&!confirm(`Replace the reference with ${file.name}?\n\nA song has one reference track. `+(old.startsWith("Bridgework/Reference/")?`${old.split("/").pop()} goes to the Trash.`:`${old.split("/").pop()} stays in the song's folder but isn't used any more.`)))return;
+ if(!/\.(wav|aiff?|mp3|m4a)$/i.test(file.name)){toast(file.name+" isn't a .wav, .aif or .mp3 file",true);return}
+ const old=refChoice().file;if(old&&!(await sure(`Replace the reference with ${file.name}?\n\nA song has one reference track. `+(old.startsWith("Bridgework/Reference/")?`${old.split("/").pop()} goes to the Trash.`:`${old.split("/").pop()} stays in the song's folder but isn't used any more.`),"Replace",{danger:true})))return;
  if(old&&soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
  if(settingsDirty)await saveSettings();st.textContent="Copying "+file.name+" into the song's folder…";
  const r=await fetch("api/reference/upload?name="+encodeURIComponent(file.name),{method:"POST",body:file});const j=await r.json();
- if(!r.ok){st.textContent="";alert(j.error);return}if(old){delete bufP["ref:"+old];delete soloBuf["ref:"+old];delete keyGuess[old]}S=j;st.textContent=(old?"Replaced the reference with ":"Added ")+file.name;mapMsg="";drawStems();maybeFind();
+ if(!r.ok){st.textContent="";toast(j.error,true);return}if(old){delete bufP["ref:"+old];delete soloBuf["ref:"+old];delete keyGuess[old]}S=j;st.textContent=(old?"Replaced the reference with ":"Added ")+file.name;mapMsg="";drawStems();maybeFind();
  const nf=refChoice().file;if(nf&&/\.(mp3|m4a)$/i.test(nf))await convertRef(nf)}
 // pick (or stop using) a file already in the song's folder, then reload so every tab sees it
 async function useRef(f){if(soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
@@ -3595,15 +3585,15 @@ async function useRef(f){if(soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo
 async function useSetMp3(){const b=document.getElementById("setmp3"),st=document.getElementById("status");if(b){b.disabled=true;b.textContent="Loading and converting…"}
  try{if(settingsDirty)await saveSettings();
   const r=await fetch("api/reference/from-set",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});const j=await r.json();
-  if(!r.ok){alert(j.error);if(b){b.disabled=false;b.textContent="Use it as the reference"}return}
+  if(!r.ok){toast(j.error,true);if(b){b.disabled=false;b.textContent="Use it as the reference"}return}
   S=j.song;mapMsg="";drawStems();if(st)st.textContent=j.message;maybeFind()}
- catch(e){alert(e.message);if(b){b.disabled=false;b.textContent="Use it as the reference"}}}
+ catch(e){toast(e.message,true);if(b){b.disabled=false;b.textContent="Use it as the reference"}}}
 async function deleteRef(f){const name=f.split("/").pop();
- if(!confirm(`Delete ${name}?\n\nIt goes to the Trash, and this song stops using a reference until you add or pick another.`))return;
+ if(!(await sure(`Delete ${name}?\n\nIt goes to the Trash, and this song stops using a reference until you add or pick another.`,"Delete",{danger:true})))return;
  if(soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
  if(settingsDirty)await saveSettings();
  const r=await fetch("api/reference/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({file:f})});const j=await r.json();
- if(!r.ok){alert(j.error);return}delete bufP["ref:"+f];delete soloBuf["ref:"+f];delete keyGuess[f];S=j.song;drawStems();
+ if(!r.ok){toast(j.error,true);return}delete bufP["ref:"+f];delete soloBuf["ref:"+f];delete keyGuess[f];S=j.song;drawStems();
  const st=document.getElementById("status");if(st)st.textContent=j.message}
 // ---- Line up by listening: the whole file, a playhead, and marks that pin song positions to it
 let refMix="click";             // Play defaults to the Guide and Click
@@ -3620,8 +3610,7 @@ function alPlay(){if(!al.buf)return;if(ctPlay)ctStop();if(!AC)AC=new (window.Aud
  alStop();const s=AC.createBufferSource();s.buffer=al.buf;s.connect(AC.destination);al.from=al.pos;al.t0=AC.currentTime;s.start(0,al.pos);
  s.onended=()=>{if(al.src===s){al.pos=al.buf.duration;alStop();alShow()}};al.src=s;al.tick=setInterval(alShow,60);alShow()}
 function alShow(){const t=alNow(),ph=document.getElementById("alph"),tx=document.getElementById("altime"),pb=document.getElementById("alplay");
- if(ph&&al.buf)ph.style.left=(t/al.buf.duration*100)+"%";if(tx)tx.textContent=fmtT(t);if(pb)pb.textContent=al.src?"❚❚ Pause":"▶ Play"}
-function fmtT(t){const m=Math.floor(t/60);return m+":"+(t-m*60).toFixed(2).padStart(5,"0")}
+ if(ph&&al.buf)ph.style.left=(t/al.buf.duration*100)+"%";if(tx)tx.textContent=fineClock(t);if(pb)pb.textContent=al.src?"❚❚ Pause":"▶ Play"}
 function alTargets(){const secs=(S.sections||[]).map((x,i)=>[String(x.start),(x.name||("Section "+(i+1)))+" · bar "+(Math.round(x.start/(S.numerator||4)*100)/100+1)]);
  return [["0","Song start"],...secs.filter(x=>x[0]!=="0"),[String(S.length),"End of the song"]]}
 function alLabel(beat){const t=alTargets().find(x=>Math.abs(+x[0]-beat)<1e-6);return t?t[1]:"Beat "+beat}
@@ -3647,13 +3636,13 @@ function alignPanel(){const rc=refChoice(),m=refMarks(),box=$("div",{class:"card
   m.forEach(x=>{const d=$("div",{style:"position:absolute;top:0;bottom:0;width:2px;background:var(--blue);pointer-events:none;left:"+(x[1]/b.duration*100)+"%",title:alLabel(x[0])});wrap.append(d)});
   const tg=$("select",{class:"aux",style:"width:auto",onchange:e=>{al.target=e.target.value}},...alTargets().map(([v,l])=>{const o=$("option",{value:v,text:l});if(v===al.target)o.selected=true;return o}));
   const row=document.getElementById("alrow");if(!row)return;row.textContent="";
-  row.append($("button",{id:"alplay",onclick:()=>al.src?(al.pos=alNow(),alStop(),alShow()):alPlay()},"▶ Play"),$("span",{class:"lbl",id:"altime",text:fmtT(al.pos)}),
+  row.append($("button",{id:"alplay",onclick:()=>al.src?(al.pos=alNow(),alStop(),alShow()):alPlay()},"▶ Play"),$("span",{class:"lbl",id:"altime",text:fineClock(al.pos)}),
    $("button",{onclick:()=>alSeek(alNow()-5)},"−5 s"),$("button",{onclick:()=>alSeek(alNow()+5)},"+5 s"),$("span",{style:"flex:1"}),
    $("span",{class:"lbl",text:"Snap"}),$("div",{class:"seg small"},...[[0,"Off"],[S.numerator||4,"Bar"],[(S.numerator||4)/2,"1/2"],[1,"1/4"],[0.5,"1/8"]].map(([v,l])=>$("button",{class:alQ===v?"on":"",title:v?"Snap the mark to this part of the bar, measured from the song's tempo (or the marks you already have)":"Mark exactly where the playhead is",onclick:()=>{alQ=v;drawStems()}},l))),
    $("span",{class:"lbl",text:"This is where"}),tg,$("button",{class:"primary",onclick:alMark},"Mark here"));alShow()}).catch(e=>{const r=document.getElementById("alrow");if(r)r.textContent=e.message});
  box.append($("div",{class:"lbl",id:"almsg",style:"color:var(--attn)"}));
  if(m.length){const tb=$("div",{style:"display:grid;grid-template-columns:1fr auto auto auto;gap:4px 12px;align-items:center;margin-top:6px"});
-  m.forEach((x,i)=>tb.append($("span",{text:alLabel(x[0])}),$("span",{class:"lbl",text:fmtT(x[1])+" in your file"}),
+  m.forEach((x,i)=>tb.append($("span",{text:alLabel(x[0])}),$("span",{class:"lbl",text:fineClock(x[1])+" in your file"}),
    $("button",{title:"Play from here",onclick:()=>{al.pos=Math.max(0,x[1]-1);alPlay()}},"▶"),
    $("button",{title:"Remove this mark",onclick:()=>setRef({marks:m.filter((_,k)=>k!==i)},true)},"✕")));
   box.append(tb,$("div",{class:"row",style:"margin-top:6px"},$("span",{class:"lbl",text:alTempo(m)||(m.length===1?"One mark sets the start; add a second to fit the tempo.":"")}),$("span",{style:"flex:1"}),
@@ -3665,10 +3654,10 @@ async function convertRef(f){const b=document.getElementById("convertref"),m=doc
  if(soloPlay&&(solo==="ref"||solo==="refonly")){stopSolo();solo=null}
  try{if(settingsDirty)await saveSettings();
   const r=await fetch("api/reference/convert",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({file:f})});const j=await r.json();
-  if(!r.ok){alert(j.error);if(b)b.disabled=false;if(m)m.textContent="Couldn't convert it";return}
+  if(!r.ok){toast(j.error,true);if(b)b.disabled=false;if(m)m.textContent="Couldn't convert it";return}
   delete bufP["ref:"+f];delete soloBuf["ref:"+f];delete refBuf["ref:"+f];delete keyGuess[f];S=j.song;drawStems();
   const st=document.getElementById("status");if(st)st.textContent=j.message;maybeFind()}
- catch(e){alert(e.message);if(b)b.disabled=false;if(m)m.textContent="Couldn't convert it"}}
+ catch(e){toast(e.message,true);if(b)b.disabled=false;if(m)m.textContent="Couldn't convert it"}}
 function refAuxSelect(){const rc=refChoice();const sel=$("select",{class:"aux"+(rc.aux?"":" off"),onchange:e=>setRef({aux:e.target.value||null},true)},
  $("option",{value:"",text:"Not routed"}),...S.auxes.map((a,i)=>{const o=$("option",{value:a,text:(i+1)+" · "+a});if(a===rc.aux)o.selected=true;return o}));return sel}
 function laneBox(kind){const [t0,t1]=laneSpan(),L=S.length||1,spb=60/S.bpm;const box=$("div",{class:"wavebox lane"},$("canvas",{width:1000,height:36,class:"wave","data-lane":kind}),
@@ -3689,17 +3678,17 @@ let refSel=null,secBusy=false;
 // built set and every arrangement see it. Adding and removing sections isn't offered: arrangements refer to them in order.
 async function secSave(body){if(secBusy)return;secBusy=true;draw();
  try{const r=await fetch(body.op==="guide-count"?"api/guide-count":body.op==="click-unit"?"api/click-unit":"api/sections",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();
-  if(!r.ok)alert(j.error);else{S=j.song;
+  if(!r.ok)toast(j.error,true);else{S=j.song;
    for(const k of Object.keys(bufP))if(/(Guide|Click)\.wav$/i.test(k)){delete bufP[k];delete soloBuf[k]}       // the Guide or click may have been remade
-   if(j.guide_notes&&j.guide_notes.length)alert(j.guide_notes.join("\n"));
+   if(j.guide_notes&&j.guide_notes.length)tell("About the Guide",j.guide_notes.join("\n"));
    if(body.op==="merge"&&refSel!=null)refSel=Math.min(body.i,S.sections.length-1);
    if(refSel!=null&&refSel>=S.sections.length)refSel=S.sections.length-1;
    refPush();                                    // a download's section edits are undone like the rest
    if(refZoom==="sec"&&refSecView>=S.sections.length)refSecView=Math.max(0,S.sections.length-1);
-   if(j.broken&&j.broken.length)alert("These arrangements need a look after that change: "+j.broken.join(", ")+".\n\nOpen them in Arrangements and check the blocks that name a section that was merged or split.")}}
- catch(e){alert(e.message)}
+   if(j.broken&&j.broken.length)tell("These arrangements need a look",j.broken.join(", ")+"\n\nOpen them in Arrangements and check the blocks that name a section that was merged or split.")}}
+ catch(e){toast(e.message,true)}
  secBusy=false;draw()}
-function secReset(){if(confirm("Go back to the sections Bridgework found in the set? Your corrections to names, lengths and merges are dropped."))secSave({op:"reset",i:0})}
+async function secReset(){if((await sure("Go back to the sections Bridgework found in the set? Your corrections to names, lengths and merges are dropped.","Go back",{danger:true})))secSave({op:"reset",i:0})}
 const SEC_NAMES=["Intro","Verse","Verse 1","Verse 2","Pre-Chorus","Chorus","Bridge","Tag","Interlude","Instrumental","Ending"];
 function playSection(i){const x=S.sections[i];if(!x)return;
  if(solo==="ref"&&soloSec===i&&(soloPlay||soloLoad)){stopSolo();solo=null;soloSec=null;updateSoloButtons();return}
@@ -3730,7 +3719,6 @@ let fitMsg="",fitBusy=false;
 let songOpen={};
 const foldBtn=(key,label,shut="Hide")=>{const on=key==="sec"?sheetAll:!!songOpen[key];return $("button",{class:"foldbtn"+(on?" on":""),"aria-expanded":on?"true":"false",
  onclick:()=>{if(key==="sec")sheetAll=!on;else songOpen[key]=!on;draw()}},on?shut+" ▴":label+" ▾")};
-const clockOf=s=>{const neg=s<0,a=Math.abs(s),m=Math.floor(a/60);return (neg?"−":"")+m+":"+(a-m*60).toFixed(2).padStart(5,"0")};
 function recordingCard(){const E=S.made;if(!E)return "";const rc=refChoice(),f=rc.file;
  const head=$("div",{class:"cardhead subhead"},$("h3",{text:"From a recording"}),
   $("span",{class:"lbl",text:f?"The song's tempo and first downbeat come from your reference, "+f.split("/").pop():"Building the song to an MP3? Add it: Bridgework finds its tempo and first downbeat so the click lines up with it, then you type the sections below"}));
@@ -3752,7 +3740,7 @@ function recordingCard(){const E=S.made;if(!E)return "";const rc=refChoice(),f=r
    $("span",{class:"lbl",text:"Tempo"}),$("b",{text:(Math.round(S.bpm*100)/100)+" BPM"+(E.denominator===8?" ("+E.bpm+" eighths)":"")}),
    $("button",{...dis,title:"Half the tempo, if the guess counted twice too many beats",onclick:()=>tempoTo(S.bpm/2)},"½"),
    $("button",{...dis,title:"Double the tempo, if the guess counted half the beats",onclick:()=>tempoTo(S.bpm*2)},"×2"),
-   $("span",{class:"lbl",style:"margin-left:12px",text:"First downbeat"}),$("b",{text:clockOf(down)+" in the file"}),
+   $("span",{class:"lbl",style:"margin-left:12px",text:"First downbeat"}),$("b",{text:fineClock(down)+" in the file"}),
    $("span",{style:"flex:1"}),
    $("button",{class:"primary",...dis,title:"Listen to the recording: its tempo, then where the first downbeat is. The song's tempo follows it.",onclick:fitRecording},fitBusy?"Listening…":"Find tempo and downbeat")),
   $("div",{class:"row",style:"gap:6px;flex-wrap:wrap"},listen,
@@ -3767,7 +3755,7 @@ async function fitRecording(){const f=refChoice().file,E=S.made;if(!f||!E||fitBu
   const raw=detectTempo(b),T=roundTempo(raw),d=findDownbeat(b.getChannelData(0),b.sampleRate,raw,madeBar(E));
   tempoOf[f]=T;songToTempo(T);
   setRef({offset:Math.round((d.t-(E.count_in||0)*madeBar(E)*60/T)*1000)/1000},true);await saveSettings();
-  fitMsg="Found "+T+" BPM and the first downbeat at "+clockOf(d.t)+(d.sure?".":" (not sure which beat is beat one: listen, and use − beat / + beat if it's off).")+" Listen with the click to check."}
+  fitMsg="Found "+T+" BPM and the first downbeat at "+fineClock(d.t)+(d.sure?".":" (not sure which beat is beat one: listen, and use − beat / + beat if it's off).")+" Listen with the click to check."}
  catch(e){fitMsg="Couldn't listen to it: "+e.message}
  fitBusy=false;drawStems()}
 // how the Guide counts a bar (the count-in, and a full count into a section), any meter: Full (every beat), or the
@@ -3807,7 +3795,7 @@ function detailsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerato
    onchange:e=>{const v=+e.target.value;if(!(v>=30&&v<=240)){e.target.value=String(E.bpm);return}madeApply(F=>{F.bpm=Math.round(v*2)/2})}}):ro(S.bpm+" BPM");
  const meter=E?$("input",{class:"txt",style:"width:80px",value:(E.numerator||4)+"/"+(E.denominator||4),placeholder:"4/4",...dis,"aria-label":"Meter",
    onchange:e=>{const m=String(e.target.value).match(/^\s*(\d{1,2})\s*\/\s*(4|8)\s*$/),k=m?+m[1]:0;
-    if(!m||k<2||k>15){alert("Type the meter as beats / note, like 4/4, 5/4, 9/4, 6/8 or 12/8 (2 to 15 beats, /4 or /8).");e.target.value=(E.numerator||4)+"/"+(E.denominator||4);return}
+    if(!m||k<2||k>15){toast("Type the meter as beats / note, like 4/4, 5/4, 9/4, 6/8 or 12/8 (2 to 15 beats, /4 or /8).",true);e.target.value=(E.numerator||4)+"/"+(E.denominator||4);return}
     const d=+m[2];madeApply(F=>{if(d!==(F.denominator||4))F.bpm=Math.round(F.bpm*d/(F.denominator||4)*100)/100;   // the same speed, counted in the new note
      F.numerator=k;F.denominator=d;F.click_unit=d===4?"quarter":k%3===0?"dotted":"eighth";delete F.guide_groups;      // a new meter starts from its usual count
      for(const s of F.sections)if(s.beats>15)delete s.beats})}}):ro(S.meter||n+"/4");
@@ -3821,7 +3809,7 @@ function detailsCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerato
    field("Bars",$("div",{class:"dro"},$("span",{text:String(bars)})),"The sections below add up to this. Change a section's length to change it.")))}
 async function setKey(k){if(S.made){madeApply(F=>{F.key=k});return}
  try{const r=await fetch("api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:k})});const j=await r.json();
-  if(!r.ok){alert(j.error);draw();return}S=j.song;tellApp()}catch(e){alert("Couldn't save the key: "+e.message)}draw()}
+  if(!r.ok){toast(j.error,true);draw();return}S=j.song;tellApp()}catch(e){toast("Couldn't save the key: "+e.message,true)}draw()}
 function guideCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator||4,first=S.sections[0];
  const fullTip="Off: the Guide just says the next section's name a bar early. On: it counts the whole bar (Chorus, 2, 3, 4).";
  const col=(title,...body)=>$("div",{class:"dfield"},$("b",{text:title}),...body);
@@ -3900,7 +3888,7 @@ function secDrag(e,i,blk){e.preventDefault();e.stopPropagation();const strip=blk
 // buttons are clicked. On the Song tab it plays from a bar before the selected section (the Guide's count-in).
 // ← → on the Song tab make the selected section a bar shorter or longer when the focus isn't in a field.
 const typing=t=>!!t&&(t.isContentEditable||t.tagName==="TEXTAREA"||t.tagName==="SELECT"||(t.tagName==="INPUT"&&!/^(checkbox|radio|button|submit|reset|range|color|file)$/i.test(t.type||"")));
-window.addEventListener("keydown",e=>{const sp=e.code==="Space"||e.key===" ";if(!S||e.metaKey||e.ctrlKey)return;
+window.addEventListener("keydown",e=>{const sp=e.code==="Space"||e.key===" ";if(!S||popOpen()||e.metaKey||e.ctrlKey)return;
  if(sp&&!e.altKey){
   if(tab==="lyrics"&&rec){e.preventDefault();e.stopPropagation();if(!e.repeat)tapNow();return}
   if(typing(e.target))return;
@@ -3912,7 +3900,7 @@ window.addEventListener("keydown",e=>{const sp=e.code==="Space"||e.key===" ";if(
 function removeSec(i){const E=S.made,n=E?E.sections.length:S.sections.length;if(n<2||!(i>=0&&i<n))return;
  if(E){if(madeBusy)return;refSel=Math.max(0,i-1);madeDel(i);return}
  if(secBusy)return;refSel=Math.max(0,i-1);secSave(i>0?{op:"merge",i:i-1}:{op:"merge",i:0,name:S.sections[1].name})}
-window.addEventListener("keyup",e=>{if((e.code==="Space"||e.key===" ")&&!typing(e.target)&&!(e.metaKey||e.ctrlKey))e.preventDefault()},true);
+window.addEventListener("keyup",e=>{if(!popOpen()&&(e.code==="Space"||e.key===" ")&&!typing(e.target)&&!(e.metaKey||e.ctrlKey))e.preventDefault()},true);
 function spaceToggle(){
  if(tab==="lyrics"){if(!S.text)return;playing||starting?stop():play(posBeats);return}
  if(tab==="arrange"){apPlay();return}
@@ -3937,7 +3925,7 @@ const PICKS=["#3375C6","#245894","#BB274F","#8C1A3C","#6C12C4","#BC3988","#BB3A3
 function colorPick(btn,name){document.querySelectorAll(".colorpop").forEach(x=>x.remove());const key=colorKey(name);if(!key)return;
  const own=((S.settings||{}).colors||{})[key],set=async c=>{pop.remove();
   const r=await fetch("api/colors",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,color:c})});const j=await r.json();
-  if(!r.ok){alert(j.error);return}S.settings.colors=j.colors;draw()};
+  if(!r.ok){toast(j.error,true);return}S.settings.colors=j.colors;draw()};
  const custom=$("input",{type:"color",value:own||(/^#/.test(secColor(name))?secColor(name):"#4a505c"),"aria-label":"Any colour",onchange:e=>set(e.target.value)});
  const pop=$("div",{class:"colorpop",role:"dialog","aria-label":"Colour of "+name},
   $("div",{class:"lbl",text:"Every “"+name+"” section"}),
@@ -3983,13 +3971,13 @@ function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n
   const addAfter=()=>addAt(i+1,"",false);
   // this section and the one before become one, with this one's name and both lengths, in the one before's place
   const mergeUp=(i,nm)=>{const at=i-1;refSel=at;sheetFocus={k:at+":name",s:0,e:0};
-   if(E){const p0=E.sections[at];if(p0.beats){alert(p0.name+" ends on an odd bar, so it can't be joined to "+nm+". Make its last bar whole first.");sheetFocus=null;return}
+   if(E){const p0=E.sections[at];if(p0.beats){toast(p0.name+" ends on an odd bar, so it can't be joined to "+nm+". Make its last bar whole first.",true);sheetFocus=null;return}
     const linked=E.sections.some((y,j)=>j!==i&&j!==at&&secKey(y)===secKey({...E.sections[i],name:nm}));madeApply(F=>{const p=F.sections[at],c=F.sections[i];c.name=nm;c.bars+=p.bars;if(linked)c.linked=false;F.sections.splice(at,1)},[at]);return}
    secSave({op:"merge",i:at,name:nm})};
   // a new section's draft at `at` (above this one, or after it): a Bridgework song's starts as long as this one;
   // a download's takes half of this one (the start of it when above, the end when after)
   const addAt=(at,nm,above)=>{const b=E?x.bars:Math.floor(x.bars/2);
-   if(!E&&b<1){alert(x.name+" is too short to split.");return}
+   if(!E&&b<1){toast(x.name+" is too short to split.",true);return}
    sheetDraft={at,bars:b,name:nm||"",above:!!above&&!E};sheetGo("d:name");draw()};
   const commit=(f,v)=>{                                     // true when something is being saved (it redraws then)
    v=String(v).trim();
@@ -4007,13 +3995,13 @@ function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n
     if(f==="name"){if(!v||v===x.name)return false;const g=x.linked===false?null:E.sections.find((y,j)=>j!==i&&y.linked!==false&&secKey(y)===secKey({name:v}));
      madeApply(F=>{const s=F.sections[i];s.name=v;if(g){s.bars=g.bars;if(g.beats)s.beats=g.beats;else delete s.beats;if("click" in g)s.click=g.click;else delete s.click}});return true}      // only this one: a new name is how it stops being linked (Chorus → Chorus 2)
     if(f==="bars"){const b=Math.round(+v);if(!(b>=1&&b<=128)||b===x.bars)return false;madeEdit(i,s=>{s.bars=b});return true}
-    if(f==="last"){const k=lastBar(v,E);if(k==null){alert("Type the last bar as beats, like 2 or 2/"+(E.denominator||4)+". Leave it empty for an ordinary bar.");return false}
+    if(f==="last"){const k=lastBar(v,E);if(k==null){toast("Type the last bar as beats, like 2 or 2/"+(E.denominator||4)+". Leave it empty for an ordinary bar.",true);return false}
      if(k===(x.beats||E.numerator||4))return false;madeEdit(i,s=>{if(k===(E.numerator||4))delete s.beats;else s.beats=k});return true}
     return false}
    if(f==="name"){if(!v||v===x.name)return false;secSave({op:"rename",i,name:v});return true}
    if(f==="bars"){const b=Math.round(+v),last=i===count-1,nx=S.sections[i+1];
     if(b===r.bars)return false;
-    if(last||!(b>=1)||!(nx&&(nx.end-nx.start)/n-(b-r.bars)>=1)){alert(last?"The last section ends where the song does.":"There isn't room: the next section would have no bars left.");return false}
+    if(last||!(b>=1)||!(nx&&(nx.end-nx.start)/n-(b-r.bars)>=1)){toast(last?"The last section ends where the song does.":"There isn't room: the next section would have no bars left.",true);return false}
     secSave({op:"resize",i,bars:b});return true}
    return false};
   const keys=f=>e=>{const k=e.key,v=e.target.value,fi=fields.indexOf(f);
@@ -4062,7 +4050,7 @@ function secSheet(){const E=S.made,count=E?E.sections.length:S.sections.length,n
     $("button",{class:"ib",tabindex:"-1",title:"Delete this section","aria-label":"Delete "+x.name,...dis,...(count>1?{}:{disabled:""}),onclick:()=>{refSel=Math.max(0,i-1);madeDel(i)}},"✕"));
    else if(count>1){const into=i>0?i-1:0;
     acts.append($("button",{class:"ib",tabindex:"-1",...dis,title:i>0?"Merge into "+S.sections[i-1].name+", the section before":"Merge "+S.sections[1].name+" into this one","aria-label":"Merge "+x.name,
-     onclick:()=>{const keep=S.sections[into].name,gone=S.sections[into+1].name;if(confirm("Merge "+keep+" and "+gone+" into one section called "+keep+"?\n\nArrangements that name "+gone+" will use "+keep+" instead.")){refSel=into;secSave({op:"merge",i:into})}}},i>0?"⤒":"⤓"))}}
+     onclick:async()=>{const keep=S.sections[into].name,gone=S.sections[into+1].name;if((await sure("Merge "+keep+" and "+gone+" into one section called "+keep+"?\n\nArrangements that name "+gone+" will use "+keep+" instead.","Merge"))){refSel=into;secSave({op:"merge",i:into})}}},i>0?"⤒":"⤓"))}}
   else acts.append($("span",{class:"lbl",text:E?"new":"split"}));
   cells.push(acts);
   return $("div",{class:"sheetrow"+(!r.draft&&i===refSel?" sel":"")+(r.draft?" draft":""),style:`grid-template-columns:${cols}`},...cells)};
@@ -4146,7 +4134,7 @@ function setRefsCard(){const card=$("div",{class:"card"},$("div",{class:"cardhea
  card.append(body);return card}
 async function pickSetRef(set,track){if(setRefBusy)return;setRefBusy=true;draw();
  try{const r=await fetch("api/set-reference",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({set,track})});const j=await r.json();
-  if(!r.ok)alert(j.error);else{S=j.song;tellApp()}}catch(e){alert("Couldn't save: "+e.message)}
+  if(!r.ok)toast(j.error,true);else{S=j.song;tellApp()}}catch(e){toast("Couldn't save: "+e.message,true)}
  setRefBusy=false;draw()}
 function refCard(){const rc=refChoice(),has=!!rc.file;
  const fileIn=$("input",{type:"file",accept:".wav,.aif,.aiff,.mp3,.m4a",style:"display:none",onchange:e=>uploadRef(e.target.files[0])});
@@ -4235,11 +4223,10 @@ function setPiece(i,s0){const x=S.sections[i],old=pieceFor(x),rate=old&&old[2]!=
 // where your file would be if section i followed straight on from the last part before it that plays
 function straightOn(i){const x=S.sections[i],prev=refMap().filter(p=>p[1]<=x.start+1e-6&&p[2]!=null).pop();return prev?prev[3]:null}
 function shiftMap(d){setMap(refMap().map(p=>p[2]==null?p:[p[0],p[1],p[2]+d,p[3]+d]))}
-const fmtS=t=>{const neg=t<0;t=Math.abs(t);const m=Math.floor(t/60);return (neg?"−":"")+m+":"+(t-m*60).toFixed(2).padStart(5,"0")};
 // the reference ends well before or after the song (as lined up now): probably laid out differently
 function refLooksOff(){const rc=refChoice();if(LINE_T||!rc.file||hasMap()||!(S.ref_end>0)||!S.sections.length)return false;      // (S.ref_end is the reference's)
  const end=S.sections[S.sections.length-1].end,bar=S.numerator||4;return S.ref_end<end-2*bar||S.ref_end>end+12*bar}
-function refOffText(){const end=S.sections[S.sections.length-1].end,d=Math.abs(S.ref_end-end)*60/S.bpm,mm=Math.floor(d/60)+":"+String(Math.round(d%60)).padStart(2,"0");
+function refOffText(){const end=S.sections[S.sections.length-1].end,d=Math.abs(S.ref_end-end)*60/S.bpm,mm=clock(d);
  return "Your reference recording "+(S.ref_end<end?"ends "+mm+" before":"runs "+mm+" past")+" the song, so it's probably laid out differently (a section left out or added). Lined up in one piece, it drifts away from the stems after that point."}
 function canFind(){return S.stems.some(s=>!s.reference&&!/click|guide/i.test(s.name))}
 function mapStems(){const all=S.stems.filter(s=>!s.reference&&!/click|guide|count/i.test(s.name)),
@@ -4276,7 +4263,7 @@ function mapCard(){const rc=refChoice();if(!rc.file)return null;const m=refMap()
  const card=$("div",{class:"card mapcard"},$("div",{class:"cardhead"},$("h3",{text:"Sections in your file"}),
   $("span",{class:"lbl",text:has?"Each section plays from its own place in your file, here, on the Lyrics tab and in Live":"Matches each section of the song to your file, for a recording laid out differently (an album or radio version, an edit)"}),$("span",{style:"flex:1"}),
   $("button",{class:has?"":"primary",...dis,...(canFind()?{}:{disabled:"",title:"Needs the song's stems to compare with"}),onclick:findSections},mapBusy?"Finding…":has?"Find again":"Find sections"),
-  has?$("button",{...dis,title:"Go back to lining up the whole file with one offset",onclick:()=>{if(confirm("Stop lining up your file section by section?\n\nIt goes back to one offset for the whole file."))setMap(null)}},"Clear"):null));
+  has?$("button",{...dis,title:"Go back to lining up the whole file with one offset",onclick:async()=>{if((await sure("Stop lining up your file section by section?\n\nIt goes back to one offset for the whole file.","Stop",{danger:true})))setMap(null)}},"Clear"):null));
  if(refLooksOff())card.append($("div",{class:"notice warn",style:"margin:10px 14px 0"},$("span",{text:refOffText()})));
  card.append($("div",{class:"lbl",id:"mapmsg",style:"padding:8px 14px 0",text:mapMsg||(has?"":"Your file plays in one piece, lined up by the offset above.")}));
  if(!has)return card;
@@ -4291,7 +4278,7 @@ function mapCard(){const rc=refChoice();if(!rc.file)return null;const m=refMap()
   tb.append($("div",{class:"maprow"+(refZoom==="sec"&&refSecView===i?" viewing":""),title:"Click to look at it in the lanes above",onclick:()=>{refZoom="sec";refSecView=i;drawStems()}},
    $("span",{class:"swatch",style:`background:${secColor(x.name)}`}),$("b",{text:x.name}),$("span",{class:"lbl mono",text:"bar "+(x.start/n+1)}),
    $("button",{class:"mini"+(on&&soloPlay?" on":""),title:"Hear it with your file, the Guide and Click (from a bar before)",onclick:e=>{e.stopPropagation();playSection(i)}},on&&soloPlay?"❚❚":"▶"),
-   $("span",{class:"mono",style:"min-width:70px",text:isIn?fmtS(p[2]):"—"}),
+   $("span",{class:"mono",style:"min-width:70px",text:isIn?fineClock(p[2]):"—"}),
    $("span",{class:"mapstate"+(state[1]?" "+state[1]:""),text:state[0]+(isIn&&sc!=null?" · "+Math.round(sc*100)+"%":""),title:sc!=null?"How alike the stems and your file sound here":""}),
    $("span",{style:"flex:1"}),
    nudge(-n*rate,"− bar","Earlier in your file by a bar"),nudge(-rate,"− beat","Earlier by a beat"),nudge(-0.02,"−.02 s","Earlier by 0.02 s"),nudge(0.02,"+.02 s","Later by 0.02 s"),nudge(rate,"+ beat","Later by a beat"),nudge(n*rate,"+ bar","Later by a bar"),
@@ -4357,16 +4344,16 @@ const inMixes=n=>!/click|guide/i.test(n);
 function mixTrack(n){const m=curMix();return (m&&m.tracks&&m.tracks[n])||{}}
 function setMixTrack(n,patch){const m=curMix();if(!m)return;m.tracks=m.tracks||{};const t=Object.assign({},m.tracks[n]||{},patch);
  if(t.on!==false)delete t.on;if(!t.db)delete t.db;if(Object.keys(t).length)m.tracks[n]=t;else delete m.tracks[n];markSettings();drawStems()}
-function mixName(title,start){const n=(prompt(title,start||"")||"").trim();if(!n)return null;
- if(mixes().some(m=>m.name.toLowerCase()===n.toLowerCase()&&m.name!==start)){alert("There's already a mix called “"+n+"”.");return null}return n.slice(0,40)}
+const mixName=(title,start,old)=>named(title,start,{max:40,yes:old?"Rename":"Add",go:n=>{
+ if(mixes().some(m=>m.name.toLowerCase()===n.toLowerCase()&&m.name!==old))throw new Error("There's already a mix called “"+n+"”.")}});
 // your folder (Settings > Profile > My folders) names a new mix: the one this song sits in, else the first.
 // Only the app knows it; the editor on its own just asks for a name.
 // asked each time: it changes when you change your folders in Settings
 async function loadMyFolder(){try{const r=await fetch("api/my-folder");return r.ok?((await r.json()).name||""):""}catch(e){return ""}}
 async function newMix(){const have=n=>mixes().some(m=>m.name.toLowerCase()===n.toLowerCase());
  const f=(await loadMyFolder()).slice(0,40);
- const n=f&&!have(f)?f:mixName("Name the new mix",f?f+" 2":"");if(!n)return;addMix(n,{})}
-function dupMix(){const M=curMix();if(!M)return;const n=mixName("Name the copy of “"+M.name+"”",uniqueMix(M.name+" copy"));if(!n)return;
+ const n=f&&!have(f)?f:await mixName("Name the new mix",f?f+" 2":"");if(!n)return;addMix(n,{})}
+async function dupMix(){const M=curMix();if(!M)return;const n=await mixName("Name the copy of “"+M.name+"”",uniqueMix(M.name+" copy"));if(!n)return;
  addMix(n,JSON.parse(JSON.stringify(M.tracks||{})))}
 function uniqueMix(base){const have=n=>mixes().some(m=>m.name.toLowerCase()===n.toLowerCase());base=base.slice(0,36);if(!have(base))return base;let k=2;while(have(base+" "+k))k++;return base+" "+k}
 function addMix(n,tracks){mixes().push({name:n,tracks});
@@ -4379,8 +4366,8 @@ function mixBar(){const M=curMix(),def=S.settings.default_mix||null;
  const more=$("div",{class:"menu"});
  more.append($("button",{class:"mixbtn more",title:M?"More for “"+M.name+"”":"Pick a mix first",...(M?{}:{disabled:""}),onclick:e=>{e.stopPropagation();more.classList.toggle("open")}},"⋯"));
  if(M)more.append($("div",{class:"items"},
-   $("button",{onclick:()=>{more.classList.remove("open");const n=mixName("Rename the mix",M.name);if(!n||n===M.name)return;if(def===M.name)S.settings.default_mix=n;M.name=n;mixSel=n;markSettings();drawStems()}},"Rename “"+M.name+"”…"),
-   $("button",{class:"danger",onclick:()=>{more.classList.remove("open");if(!confirm("Delete the “"+M.name+"” mix? Services that picked it go back to the song's default."))return;
+   $("button",{onclick:async()=>{more.classList.remove("open");const n=await mixName("Rename the mix",M.name,M.name);if(!n||n===M.name)return;if(def===M.name)S.settings.default_mix=n;M.name=n;mixSel=n;markSettings();drawStems()}},"Rename “"+M.name+"”…"),
+   $("button",{class:"danger",onclick:async()=>{more.classList.remove("open");if(!(await sure("Delete the “"+M.name+"” mix? Services that picked it go back to the song's default.","Delete",{danger:true})))return;
     S.settings.mixes=mixes().filter(m=>m!==M);if(def===M.name)S.settings.default_mix=null;mixSel=null;markSettings();drawStems()}},"Delete “"+M.name+"”…")));
  const isDef=M&&M.name===def,dis=M?{}:{disabled:""};
  return [
@@ -4475,15 +4462,16 @@ async function rhOpen(mode){if(LINE_T){LINE_T=null;lineOpen=null;stopSolo();solo
  stop();stopSolo();solo=null;ctStop(true);apStop();
  if(ctSaveT)await ctFlush();
  rh=rhState(mode||"rehearsal");rhDraw();rhLoadPlan()}
-function rhClose(){if(rh&&rh.busy&&!confirm("Stop exporting?"))return;if(rh&&rh.bar)rh.bar.stop();rh=null;const o=document.getElementById("rhover");if(o)o.remove()}
+async function rhClose(){const my=rh;
+ if(my&&my.busy&&(!(await ask("Stop exporting?","Stop exporting",{danger:true,no:"Keep going"}))||rh!==my||!my.busy))return;      // (finished meanwhile: it stays, to show what was saved)
+ if(rh&&rh.bar)rh.bar.stop();rh=null;closePopup("rhx")}
 // how far the recording's own key is from the song's (0 if either is unknown)
 const rhRefSteps=()=>{const k=refChoice().key;return rhRoot(k)!=null&&rhRoot(S.key)!=null?rhSteps(k,S.key):0};
 // lined up by playing some of it faster or slower, which moves its pitch too
 function rhRefStretched(){const spb=60/S.bpm,pm=refMap(),m=refMarks(),off=x=>Math.abs(x-1)>0.005;
  if(pm.length)return pm.some(p=>p[2]!=null&&off((p[3]-p[2])/((p[1]-p[0])*spb)));
  return m.some((x,i)=>i&&off((x[1]-m[i-1][1])/((x[0]-m[i-1][0])*spb)))}
-function rhDraw(){let o=document.getElementById("rhover");if(!rh||making){if(o)o.remove();return}
- if(!o){o=$("div",{id:"rhover",class:"rhover"});document.body.append(o)}
+function rhDraw(){if(!rh||making){closePopup("rhx");return}
  const dis=rh.busy?{disabled:""}:{},mode=rh.mode,band=mode!=="recording",reh=mode==="rehearsal",stm=mode==="stems";
  const chip=(on,label,set,title)=>$("button",{class:"rhchip"+(on?" on":""),"aria-pressed":on?"true":"false",title:title||"",...dis,onclick:()=>{set();rhRemember();rhDraw()}},label);
  const row=(label,...kids)=>$("div",{class:"rhrow"},$("span",{class:"lbl",text:label}),$("div",{class:"rhchips"},...kids));
@@ -4497,8 +4485,7 @@ function rhDraw(){let o=document.getElementById("rhover");if(!rh||making){if(o)o
  if(!band&&rhRefSteps()&&rh.plan&&!rh.plan.pitch)notes.push("Your recording is in "+refChoice().key+" and the song is in "+S.key+". Without the transposer it stays in "+refChoice().key+".");
  if(f&&!f.mp3&&!stm)notes.push("This Mac can't make MP3s yet. Install the MP3 maker in Settings > Rehearsal"+(f.m4a?", or export M4A.":"."));
  let bar=null;if(rh.busy){if(!rh.bar)rh.bar=progBar();bar=rh.bar.el}
- o.replaceChildren($("div",{class:"rhbox",role:"dialog","aria-label":RH_TITLES[mode]},
-  $("div",{class:"row"},$("h3",{text:RH_TITLES[mode]}),$("span",{style:"flex:1"}),$("button",{"aria-label":"Close",onclick:rhClose},"×")),
+ popup(RH_TITLES[mode],[
   mode==="full"?$("div",{class:"lbl",text:"Every part together in one file, for the team to learn from."}):null,
   mode==="recording"?$("div",{class:"lbl",text:"The recording on the Tracks tab, cut to the arrangement's section order."}):null,
   stm?$("div",{class:"lbl",text:"Every track as its own file, cut to the arrangement and all starting together, at its own level."}):null,
@@ -4527,9 +4514,9 @@ function rhDraw(){let o=document.getElementById("rhover");if(!rh||making){if(o)o
   ...notes.map(t=>$("div",{class:"lbl warn",text:t})),
   rh.done?$("div",{class:"rhdone"},$("div",{text:rh.done.files.length+(rh.done.files.length===1?" file":" files")+" saved in"}),$("div",{class:"lbl rhpath",text:rh.done.folder}),showBtn(rh.done.rel)):null,
   bar,
-  $("div",{class:"row"},$("span",{class:"status",id:"rhstatus",text:rh.busy?"":rh.msg}),$("span",{style:"flex:1"}),
-   rh.busy?$("button",{onclick:()=>{rh.stop=true}},"Stop"):
-   $("button",{class:"primary",...(ready?{}:{disabled:""}),onclick:rhExport},reh||stm?(n?"Export "+n+(n===1?" file":" files"):"Export"):"Export"))))}
+  $("div",{class:"dlgbtns"},$("span",{class:"status left",id:"rhstatus",text:rh.busy?"":rh.msg}),
+   ...(rh.busy?[$("button",{class:"btn",onclick:()=>{rh.stop=true}},"Stop")]:[$("button",{class:"btn",onclick:rhClose},"Close"),
+    $("button",{class:"btn primary",...(ready?{}:{disabled:""}),onclick:rhExport},reh||stm?(n?"Export "+n+(n===1?" file":" files"):"Export"):"Export")]))],{id:"rhx",width:640,dismiss:rhClose})}
 // add a stretch of a track into a stereo mix: from `src` seconds in it, at `dst` seconds, with linear fades
 function rhAdd(acc,buf,src,dst,dur,gain,fin,fout){const sr=buf.sampleRate;if(src<0){dst-=src;dur+=src;src=0}
  let s=Math.round(src*sr),d=Math.round(dst*sr);const len=Math.min(Math.round(dur*sr),buf.length-s,acc.l.length-d);if(!(len>0)||d<0)return;
@@ -4832,24 +4819,21 @@ async function arrRelayout(){const a=curArr();const key=a?JSON.stringify(a.seque
 async function addAbleton(){
  if(arrDirty&&!(await saveArrs()))return;
  const post=async(u,b)=>{const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})});const j=await r.json();if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j};
- let c;try{const p=await post("api/sets/pick");if(p.unsupported){alert("Picking a file needs the Mac app.");return}if(p.cancelled||!p.path)return;c=await post("api/sets/check",{path:p.path})}
- catch(e){alert(e.message);return}
- const mb=c.bytes/1048576,close=()=>sc.remove();
+ let c;try{const p=await post("api/sets/pick");if(p.unsupported){toast("Picking a file needs the Mac app.",true);return}if(p.cancelled||!p.path)return;c=await post("api/sets/check",{path:p.path})}
+ catch(e){toast(e.message,true);return}
+ const mb=c.bytes/1048576,close=()=>w.close();let busy=false;
  const nm=$("input",{class:"txt",style:"width:100%",value:c.arrangement,"aria-label":"Arrangement name"}),msg=$("div",{class:"notice",style:"display:none"});
- const go=$("button",{class:"primary",...(c.problem?{disabled:""}:{}),onclick:async()=>{go.disabled=true;go.textContent="Copying…";msg.style.display="none";
+ const go=$("button",{class:"btn primary",...(c.problem?{disabled:""}:{}),onclick:async()=>{busy=go.disabled=true;go.textContent="Copying…";msg.style.display="none";
    try{const j=await post("api/sets/add",{path:c.path,name:nm.value});close();S=j.song;arrs=null;arrInit();
     const k=arrs.findIndex(a=>a.name===j.arrangement);if(k>=0)arrSel=k+1;draw();
-    alert(j.joined?(j.arrangement?"Added as another key of “"+j.arrangement+"”: its sections are the same.":"Added as another key of the song itself: its sections are the same."):"Added the arrangement “"+j.arrangement+"”. It plays the set as it was cut.")}
-   catch(e){msg.textContent=e.message;msg.style.display="";go.disabled=false;go.textContent="Add to this song"}}},"Add to this song");
- const box=$("div",{class:"card",style:"width:500px;max-width:92vw;padding:18px;display:flex;flex-direction:column;gap:12px"},
-  $("h3",{style:"margin:0",text:"Add Ableton set"}),
+    toast(j.joined?(j.arrangement?"Added as another key of “"+j.arrangement+"”: its sections are the same.":"Added as another key of the song itself: its sections are the same."):"Added the arrangement “"+j.arrangement+"”. It plays the set as it was cut.")}
+   catch(e){msg.textContent=e.message;msg.style.display="";busy=go.disabled=false;go.textContent="Add to this song"}}},"Add to this song");
+ const w=popup("Add Ableton set",[
   $("div",{},$("div",{style:"font-family:monospace;word-break:break-all",text:c.name}),$("div",{class:"lbl",text:c.files+" audio file"+(c.files===1?"":"s")+" · "+(mb>=1024?(mb/1024).toFixed(1)+" GB":Math.max(1,Math.round(mb))+" MB")})),
   c.problem?$("div",{class:"notice",text:c.problem}):$("label",{class:"lbl"},"Arrangement name",nm),
   c.warning&&!c.problem?$("div",{class:"notice",text:c.warning}):"",
   $("div",{class:"lbl",text:"It's copied into this song's Sets folder and plays as it was cut. If its sections match an arrangement it already has, it becomes another key of that one. The set you picked isn't moved or changed."}),
-  msg,$("div",{style:"display:flex;gap:8px;justify-content:flex-end"},$("button",{onclick:close},"Cancel"),go));
- const sc=$("div",{style:"position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50",onclick:e=>{if(e.target===sc)close()}},box);
- document.body.append(sc);if(!c.problem){nm.focus();nm.select()}}
+  msg,$("div",{class:"dlgbtns"},$("button",{class:"btn",onclick:close},"Cancel"),go)],{focus:c.problem?go:nm,locked:()=>busy});if(!c.problem)nm.select()}
 async function saveArrs(){const r=await fetch("api/arrangements",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({arrangements:arrs})});
  const j=await r.json();const st=document.getElementById("status");
  if(!r.ok){if(st)st.textContent="Not saved: "+j.error;return false}
@@ -4931,7 +4915,7 @@ function bleedDrag(e,i,el,nbars){e.preventDefault();e.stopPropagation();const a=
   hint.style.left=ev.clientX+12+"px";hint.style.top=ev.clientY+12+"px"};
  const up=()=>{window.removeEventListener("mousemove",mv);window.removeEventListener("mouseup",up);hint.remove();el.draggable=true;if(v!==v0)setBleed(i,v)};
  window.addEventListener("mousemove",mv);window.addEventListener("mouseup",up)}
-function fmtTime(beats){const s=Math.round(beats*60/S.bpm);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+const fmtTime=beats=>clock(beats*60/S.bpm);
 // ---- playing the arrangement ----
 function apTime(){return ap?ap.p0+(AC.currentTime-ap.at)*(ap.bpm||S.bpm)/60:apP}
 function apStop(reset){if(ap){const L=arrLayout;apP=Math.min(apTime(),L&&L.beats?L.beats:0);ap.srcs.forEach(x=>{try{x.stop()}catch(e){}});ap=null}if(reset)apP=0;apPaint()}
@@ -5033,12 +5017,12 @@ function drawArrange(m){arrInit();arrRelayout();
   ...(S.made?[]:[aitem("Add Ableton set…","An Ableton set made by hand that plays this song its own way: it's copied into the song and plays as it was cut",addAbleton)]),
   ...(S.set_names?[aitem("Name the Ableton set arrangements…","The names of the arrangements that come from the Ableton sets",namesAsk)]:[]),
   aitem("Import from Planning Center…","Read this song's arrangements from Planning Center (read only)",()=>{if(pcSeqs===null)loadPcSeqs();else{pcSeqs=null;pcSeqMsg="";draw()}}),
-  ...(ca&&!ca.default?[aitem("Rename “"+ca.name+"”…",ca.locked&&!ca.set?"Unlock it to rename":"Give this arrangement another name",()=>{
-    if(ca.locked&&!ca.set){alert("“"+ca.name+"” is read only. Unlock it to rename it.");return}
-    const n=(prompt("Rename the arrangement",ca.name)||"").trim();if(!n||n===ca.name)return;ca.name=n;markArr()}),
-   Object.assign(aitem("Delete “"+ca.name+"”…",ca.locked&&!ca.set?"Unlock it to delete":"Delete this arrangement (sets already built from it stay)",()=>{
-    if(ca.locked&&!ca.set){alert("“"+ca.name+"” is read only. Unlock it to delete it.");return}
-    if(!confirm("Delete the “"+ca.name+"” arrangement? (Sets already built from it stay.)"))return;arrs.splice(arrSel-1,1);arrSel=Math.max(0,arrSel-1);setSel([]);arrBuild=null;markArr()}),{className:"danger"})]:[])));
+  ...(ca&&!ca.default?[aitem("Rename “"+ca.name+"”…",ca.locked&&!ca.set?"Unlock it to rename":"Give this arrangement another name",async()=>{
+    if(ca.locked&&!ca.set){toast("“"+ca.name+"” is read only. Unlock it to rename it.",true);return}
+    const n=await named("Rename the arrangement",ca.name,{yes:"Rename"});if(!n||n===ca.name)return;ca.name=n;markArr()}),
+   Object.assign(aitem("Delete “"+ca.name+"”…",ca.locked&&!ca.set?"Unlock it to delete":"Delete this arrangement (sets already built from it stay)",async()=>{
+    if(ca.locked&&!ca.set){toast("“"+ca.name+"” is read only. Unlock it to delete it.",true);return}
+    if(!(await sure("Delete the “"+ca.name+"” arrangement? (Sets already built from it stay.)","Delete",{danger:true})))return;arrs.splice(arrSel-1,1);arrSel=Math.max(0,arrSel-1);setSel([]);arrBuild=null;markArr()}),{className:"danger"})]:[])));
  side.append($("div",{class:"cardhead mixhead"},$("h3",{text:"Arrangements"}),
   $("div",{class:"mixchips"},
    $("button",{class:"mixchip newmix",title:"Make a new arrangement: its own order of the song's sections",onclick:()=>addArr({name:uniqueName("New arrangement"),sequence:[],locked:false})},"+ New arrangement"),
@@ -5051,10 +5035,10 @@ function drawArrange(m){arrInit();arrRelayout();
  if(pcSeqs!==null){const pcl=$("div",{class:"arrlist pcbody"},$("span",{class:"lbl caps",text:"Planning Center"}));
   if(pcSeqMsg)pcl.append($("small",{class:"lbl",text:pcSeqMsg}));
   pcSeqs.forEach(p=>pcl.append($("div",{class:"arritem pc",title:p.sequence.join(" · ")},$("span",{text:S.title+" ["+p.name+"]"}),
-   $("button",{class:"mini",title:"Add this arrangement here (Planning Center isn't changed)",onclick:()=>{
+   $("button",{class:"mini",title:"Add this arrangement here (Planning Center isn't changed)",onclick:async()=>{
     const have=arrs.findIndex(a=>a.name.toLowerCase()===p.name.toLowerCase());
-    if(have>=0){if(arrs[have].locked){alert("“"+arrs[have].name+"” is read only. Unlock it to replace it, or duplicate it first.");return}
-     if(!confirm("Replace your “"+arrs[have].name+"” with Planning Center's sequence?"))return;
+    if(have>=0){if(arrs[have].locked){toast("“"+arrs[have].name+"” is read only. Unlock it to replace it, or duplicate it first.",true);return}
+     if(!(await sure("Replace your “"+arrs[have].name+"” with Planning Center's sequence?","Replace",{danger:true})))return;
      arrs[have].sequence=[...p.sequence];arrSel=have+1;setSel([]);arrBuild=null;markArr()}
     else addArr({name:uniqueName(p.name),sequence:[...p.sequence],locked:false})}},"Import"))));
   pcl.append($("button",{class:"mini",style:"align-self:flex-start;margin-top:4px",onclick:()=>{pcSeqs=null;pcSeqMsg="";draw()}},"Close"));side.append(pcl)}
@@ -5286,7 +5270,7 @@ function ctRuns(t,only){const want=[];S.cores.forEach(c=>{if(only?c.name!==only:
  want.sort((a,b)=>a.start-b.start);const runs=[];
  want.forEach(s=>{const r=runs[runs.length-1];if(r&&Math.abs(r[r.length-1].end-s.start)<1e-6)r.push(s);else runs.push([s])});return runs}
 async function ctRecord(t,only){if(ctRec){ctFinishRun(false,true);return}if(t)ctArm=t.id;ctStop(true);await ctFlush();
- if(ctMode==="complete"&&!only){if((t.full||Object.keys(t.takes).length)&&!confirm(`Record ${t.name} again, the whole song? Its takes are replaced.`))return;
+ if(ctMode==="complete"&&!only){if((t.full||Object.keys(t.takes).length)&&!(await sure(`Record ${t.name} again, the whole song? Its takes are replaced.`,"Record again")))return;
   ctRec={t,runs:[S.sections.slice()],i:0,full:true};draw();ctNextRun();return}
  const runs=ctRuns(t,only);if(!runs.length){ctStatus("Nothing left to record on "+t.name+". Use ● on a section to record it again.");return}
  ctRec={t,runs,i:0};draw();ctNextRun()}
@@ -5356,7 +5340,7 @@ function ctTrack(t){const recOn=ctRec&&ctRec.t.id===t.id;const L=S.length||1;
   $("span",{class:"row nowrap"},$("span",{class:"lbl",text:"Rehearsal"}),partCell(t.name,ctPart(t),t.part_auto||"",p=>setCtPart(t,p))),$("span",{style:"flex:1"}),
   $("button",{class:"recall"+(recOn?" on":""),...(ctRec&&!recOn?{disabled:""}:{}),title:ctMode==="complete"?"Record the whole song in one pass":"Record every section this track still needs, with pre-roll",onclick:()=>ctRecord(t)},recOn?"■ Stop":ctMode==="complete"?"● Record complete":"● Record"+(left?` (${left})`:"")),
   $("button",{class:"solo"+(ctMute[t.id]?" on":""),title:"Mute this track while playing",onclick:()=>{ctMute[t.id]=!ctMute[t.id];if(ctPlay)ctStart(ctBeats());else draw()}},"M"),
-  $("button",{class:"del",title:"Delete this track and its takes",onclick:()=>{if(!confirm(`Delete ${t.name} and its takes?`))return;S.custom.tracks=S.custom.tracks.filter(x=>x!==t);ctChanged()}},"×"));
+  $("button",{class:"del",title:"Delete this track and its takes",onclick:async()=>{if(!(await sure(`Delete ${t.name} and its takes?`,"Delete",{danger:true})))return;S.custom.tracks=S.custom.tracks.filter(x=>x.id!==t.id);ctChanged()}},"×"));
  const chips=$("div",{class:"ctchips"},...S.cores.map(c=>{const sk=t.skip.includes(c.name),tk=t.takes[c.name],cur=recOn&&ctRec.cur&&ctRec.cur.some(s=>ctCoreOf(s.index)===c.name);
   const reps=c.sections.length>1?` ×${c.sections.length}`:"";
   return $("div",{class:"cchip"+(sk?" skip":tk?" done":t.full?" full":" need")+(cur?" now":""),style:`border-left-color:${secColor(c.name)}`},
@@ -5395,16 +5379,16 @@ function lineStatus(r){const m=(r.map||[]).filter(x=>Array.isArray(x)),mk=(r.mar
  const o=+r.offset||0;return o?"One offset: the song starts "+Math.abs(o).toFixed(2)+" s "+(o>0?"into":"before")+" the file":"Lined up from the file's start"}
 async function trackPost(path,body){if(trackBusy)return;trackBusy=true;draw();
  try{const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();
-  if(!r.ok)alert(j.error);else{S=j.song;if(j.message)mapMsg=j.message;tellApp()}}catch(e){alert("Couldn't save: "+e.message)}
+  if(!r.ok)toast(j.error,true);else{S=j.song;if(j.message)mapMsg=j.message;tellApp()}}catch(e){toast("Couldn't save: "+e.message,true)}
  trackBusy=false;draw()}
 function setRole(id,role){if(settingsDirty)saveSettings().then(()=>trackPost("api/tracks/role",{id,role}));else trackPost("api/tracks/role",{id,role})}
-function deleteTrack(t){if(!confirm("Take “"+(t.name||"this track")+"” out of the song?"))return;
+async function deleteTrack(t){if(!(await sure("Take “"+(t.name||"this track")+"” out of the song?","Take out",{danger:true})))return;
  if(lineOpen===t.id){lineOpen=null;LINE_T=null}stopSolo();solo=null;trackPost("api/tracks/delete",{id:t.id})}
 async function addTrackFile(f){if(!f)return;if(addRole==="reference"){lineOpen="@ref";LINE_T=null;return uploadRef(f)}
  if(trackBusy)return;trackBusy=true;mapMsg="Copying "+f.name+"…";draw();
  try{const r=await fetch("api/tracks/add?"+new URLSearchParams({name:f.name,role:addRole}),{method:"POST",body:f});const j=await r.json();
-  if(!r.ok)alert(j.error);else{S=j;const n=(S.file_tracks||[])[S.file_tracks.length-1];if(n){lineOpen=n.id;LINE_T=n}mapMsg="";tellApp()}}
- catch(e){alert("Couldn't add it: "+e.message)}trackBusy=false;draw()}
+  if(!r.ok)toast(j.error,true);else{S=j;const n=(S.file_tracks||[])[S.file_tracks.length-1];if(n){lineOpen=n.id;LINE_T=n}mapMsg="";tellApp()}}
+ catch(e){toast("Couldn't add it: "+e.message,true)}trackBusy=false;draw()}
 function fileRow(r,id,isRef){const open=lineOpen===(isRef?"@ref":id),dis=trackBusy?{disabled:""}:{};
  const role=$("select",{class:"aux",style:"width:auto","aria-label":"Role of "+(r.name||"the track"),...dis,onchange:e=>setRole(id,e.target.value)},
   ...ROLES.map(([v,l])=>$("option",{value:v,...((isRef?"reference":r.role)===v?{selected:""}:{}),text:l})));
@@ -5520,12 +5504,12 @@ async function declineAsk(){const r=LOCK.request;if(!r)return;LOCK.request=null;
 async function handOver(){const r=LOCK.request;if(!r)return;
  const st=document.getElementById("status");if(st)st.textContent="Saving before handing over…";
  try{if(dirty)await save();if(settingsDirty)await saveSettings();if(arrDirty)await saveArrs()}catch(e){}
- if(dirty||settingsDirty||arrDirty){if(!confirm("Some changes didn't save. Hand over anyway? They'll be lost."))return}
+ if(dirty||settingsDirty||arrDirty){if(!(await ask("Hand over anyway? Some changes didn't save, and they'll be lost.","Hand over",{danger:true})))return}
  const j=await lockAsk({handover:r.session});
- if(!j||j.error){alert((j&&j.error)||"Couldn't hand over.");return}
+ if(!j||j.error){toast((j&&j.error)||"Couldn't hand over.",true);return}
  LOCK.mine=false;LOCK.handed=true;LOCK.request=null;LOCK.holder=r.who;if(st)st.textContent="";lockBar()}
-async function takeOver(){if(!confirm(LOCK.holder+" has this song open"+(LOCK.quiet?" but their Mac hasn't checked in for a few minutes":" and hasn't answered")+". Take over anyway? Anything they haven't saved will be lost."))return;
- const j=await lockAsk({force:true});if(j&&j.ok){LOCK.mine=true;LOCK.holder="";LOCK.lost=false;LOCK.asked=false;lockBar();load()}else if(j&&j.error)alert(j.error)}
+async function takeOver(){if(!(await ask("Take over anyway? "+LOCK.holder+" has this song open"+(LOCK.quiet?" but their Mac hasn't checked in for a few minutes":" and hasn't answered")+". Anything they haven't saved will be lost.","Take over",{danger:true})))return;
+ const j=await lockAsk({force:true});if(j&&j.ok){LOCK.mine=true;LOCK.holder="";LOCK.lost=false;LOCK.asked=false;lockBar();load()}else if(j&&j.error)toast(j.error,true)}
 window.addEventListener("pagehide",()=>{if(LOCK.mine)_fetch("api/lock/release",{method:"POST",keepalive:true,headers:{"X-Editor-Session":SID},body:"{}"}).catch(()=>{})});
 if(QS.get("render"))rhReady=fetch("api/song").then(r=>r.json()).then(j=>{if(j.error)throw new Error(j.error);S=j});
 else{lockStart();
