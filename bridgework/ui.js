@@ -114,6 +114,8 @@ const PIN_SVG='<svg width="15" height="15" viewBox="0 0 16 16" fill="none" strok
 // foldable(card, o) does it to a .card whose first child is its .cardhead, title first; the rest shows only while it's open.
 // Controls in the title bar keep working, and using one opens the card. o:
 //   id: its pin's name · first · open: starts open whatever the pin says (something in it needs doing)
+//   drawn(open): whenever it opens or closes, and at the start (to show something else in the title bar while it's closed;
+//     controls in a .foldkeep there don't open the card)
 //   held(): true while it must stay open · opened(): after it opened (to draw what needs its width)
 function foldable(card,o){const top=card.firstElementChild,h=top.querySelector("h2,h3"),name=h.textContent,head=mk("button","foldhead"),pin=mk("button","pinbtn"),cv=mk("span","cv","▶");
  card.classList.add("foldcard");card.dataset.fold=o.id;cv.setAttribute("aria-hidden","true");h.replaceWith(head);head.append(cv,h);top.append(pin);
@@ -122,12 +124,12 @@ function foldable(card,o){const top=card.firstElementChild,h=top.querySelector("
  const draw=()=>{const p=isPinned(o.id,o.first),open=!!(o.held&&o.held())||(FOLDS[o.id]!=null?FOLDS[o.id]:p||!!o.open);
   card.classList.toggle("folded",!open);head.setAttribute("aria-expanded",open?"true":"false");
   pin.setAttribute("aria-pressed",p?"true":"false");pin.title=p?"Pinned: opens with the page. Click to unpin":"Pin open: always open when you come to this page";
-  pin.querySelector(".pinfill").setAttribute("fill",p?"currentColor":"none")};
+  pin.querySelector(".pinfill").setAttribute("fill",p?"currentColor":"none");if(o.drawn)o.drawn(open)};
  const set=open=>{const was=isOpen();FOLDS[o.id]=open;draw();if(!was&&isOpen()&&o.opened)o.opened()};
  pin.onclick=()=>{const p=!isPinned(o.id,o.first);store(PINKEY,{...recall(PINKEY,{}),[o.id]:p});set(p||isOpen())};
  // the whole title bar opens and closes it, except its other controls
  top.addEventListener("click",ev=>{const c=ev.target.closest("button,input,select,a,label,.menu");if(!c||c===head)set(!isOpen())});
- top.addEventListener("click",ev=>{const c=ev.target.closest("button,input,select,a,label");if(c&&c!==head&&c!==pin&&!isOpen())FOLDS[o.id]=true,draw()},true);
+ top.addEventListener("click",ev=>{const c=ev.target.closest("button,input,select,a,label");if(c&&c!==head&&c!==pin&&!c.closest(".foldkeep")&&!isOpen())FOLDS[o.id]=true,draw()},true);
  card.refold=draw;          // for when what o.held() says changes without the page being drawn again
  draw();return card}
 // a whole one: {title, sub, body: [elements]} and foldable's

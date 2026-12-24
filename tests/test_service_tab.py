@@ -82,8 +82,15 @@ def test_the_circles_follow_settings_colors():
     js = between("const LIVE_COLORS=", "let colorsState") + between("function songLive(", "const STRIP_ICON") + """
 const SET={colors:{songs:[23,47,3]}},at=k=>LIVE_COLORS.indexOf(k);
 const laid={preview:{groups:{a:0,c:1,d:3}}},not={preview:null};
-console.log(JSON.stringify([at(songLive(laid,{id:"a"},0)),songLive(laid,{id:"b"},1),at(songLive(laid,{id:"c"},2)),at(songLive(laid,{id:"d"},3)),
- at(songLive(not,{id:"c"},2)),inkOn("#F7F47C"),inkOn("#1A2F96"),inkOn("#3C3C3C")]))"""
+console.log(JSON.stringify([at(songLive(laid,{id:"a",folder:"f"},0)),songLive(laid,{id:"b",folder:"f"},1),at(songLive(laid,{id:"c",folder:"f"},2)),at(songLive(laid,{id:"d",folder:"f"},3)),
+ at(songLive(not,{id:"c",folder:"f"},2)),inkOn("#F7F47C"),inkOn("#1A2F96"),inkOn("#3C3C3C")]))"""
     r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout) == [23, None, 47, 23, 3, "dark", "light", "light"]
+
+
+def test_the_closed_service_panel_keeps_its_timeline():
+    """Closed, its title bar holds the service's own timeline, length and buffer, and using them doesn't open it."""
+    ui = (app.PAGE_FILE.parent / "ui.js").read_text(encoding="utf-8")
+    assert '!c.closest(".foldkeep")' in ui and "if(o.drawn)o.drawn(open)" in ui
+    assert 'class:"ovmini foldkeep"' in PAGE and "card.mine=[track,len,num]" in PAGE
