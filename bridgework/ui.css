@@ -11,6 +11,10 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}button:disa
 .btn:hover:not(:disabled),:where(html.ed) button:hover{border-color:var(--n39)}
 .btn.primary,button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 .btn.primary:hover:not(:disabled),button.primary:hover:not(:disabled){background:var(--accent2);border-color:var(--accent2)}
+/* every play button: gray with the accent's arrow and words, filled while it plays (.on). Twice .play: over the rules for the row it sits in */
+button.play.play{background:var(--panel2);border:1px solid var(--line);color:var(--accent);font-weight:600}
+button.play.play:hover:not(:disabled){background:var(--accent-bg2);border-color:var(--accent-line2)}
+button.play.play.on,button.play.play.on:hover{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .btn.small{padding:6px 10px;font-size:13px;border-radius:6px}
 .btn.dashed{border-style:dashed;background:transparent}
 .btn.warn{border-color:var(--attn-line);background:var(--attn-bg);color:var(--attn-lt)}

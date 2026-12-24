@@ -103,7 +103,7 @@ Both pages build with these (`ui.js`, looks in `ui.css`), so a change is made on
 
 | For | Use |
 |---|---|
-| Buttons, one of a few, cards, message boxes | `.btn` (`primary`, `danger`, `small`), `.seg`, `.card` with `.cardhead` and `.cardbody`, `.okbox` / `.warnbox` / `.errbox` |
+| Buttons, one of a few, cards, message boxes | `.btn` (`primary`, `danger`, `small`), `play` for one that plays sound (`on` while it does), `.seg`, `.card` with `.cardhead` and `.cardbody`, `.okbox` / `.warnbox` / `.errbox` |
 | A card that opens and closes, with a pin | `foldCard` for a whole one (Settings: `sec`), `foldable` for a card already made (Song editor: `pane`, beside the Library: `sidePanel`) |
 | Section colors; a theme color on a canvas | `sectionColor(name, own)`; `tok("attn")` |
 | A time | `clock(seconds)`: 4:05, 1:04:05. To the hundredth: `fineClock` |
