@@ -1559,25 +1559,72 @@ function songPicker(r,anchor){const close=()=>w.close();
    h("button",{class:"btn small",title:"Make a Bridgework song for this item and link it",onclick:()=>{close();madeDialog({title:name,bpm:r.bpm||(r.pc&&r.pc.bpm)||"",key:r.key||(r.pc&&r.pc.key)||"",sequence:r.sequence||[]},x=>link(x.folder))}},"Build a new one…")),
    h("button",{class:"btn",onclick:close},"Cancel"))],{width:560,focus:inp});draw()}
 // a song without a MultiTracks download: title, key, tempo and sections (8 bars each to start with;
-// bars are changed afterwards in the Song editor), made in the Library folder that's open
+// bars are changed afterwards in the Song editor), made in the Library folder that's open. With a recording (an MP3,
+// say; pre.recording opens the file window straight away) Bridgework hears the tempo, and the key and title too when
+// they aren't known; the recording becomes the song's Reference, lined up on its first downbeat.
 function madeDialog(pre,done){const close=()=>w.close();
  const KS=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B","Cm","C#m","Dm","Ebm","Em","Fm","F#m","Gm","G#m","Am","Bbm","Bm"];
  const t=h("input",{class:"in wide",value:pre.title||"","aria-label":"Title"}),
-  k=h("select",{class:"in","aria-label":"Key"},...KS.map(x=>h("option",{value:x,selected:x===(pre.key||"C"),text:x}))),
+  k=h("select",{class:"in","aria-label":"Key",onchange:()=>{keySet=true}},...KS.map(x=>h("option",{value:x,selected:x===(pre.key||"C"),text:x}))),
   b=h("input",{class:"in",type:"number",step:"0.5",min:"30",max:"240",value:pre.bpm||"","placeholder":"e.g. 72",style:"width:90px","aria-label":"BPM"}),
-  mt=h("input",{class:"in",value:"4/4",style:"width:70px","aria-label":"Meter",title:"Like 4/4, 5/4, 6/8 or 12/8. An x/8 tempo is in eighths."}),
+  mt=h("input",{class:"in",value:"4/4",style:"width:70px","aria-label":"Meter",title:"Like 4/4, 5/4, 6/8 or 12/8. An x/8 tempo is in eighths.",onchange:()=>{const d=den();if(rec&&d!==was&&+b.value>0)b.value=fits(+b.value*d/was);was=d}}),
   q=h("textarea",{class:"in wide",rows:"3","aria-label":"Sections",text:(pre.sequence&&pre.sequence.length?pre.sequence:["Verse 1","Chorus","Verse 2","Chorus","Bridge","Chorus"]).join(", ")});
+ // the tempo box is in the meter's own note (eighths for x/8); what's heard is in quarters
+ let rec=null,busy=false,keySet=!!pre.key,was=4;const r2=x=>Math.round(x*100)/100,den=()=>/\/\s*8\s*$/.test(mt.value)?8:4,fits=v=>r2(v>240?v/2:v);     // (240 is the most a song can have: 6/8 heard at its eighths comes out double)
+ const inp=h("input",{type:"file",accept:".mp3,.m4a,.wav,.aif,.aiff",style:"display:none","aria-label":"Recording",onchange:e=>{const f=e.target.files[0];e.target.value="";if(f)listen(f)}}),
+  pickB=h("button",{class:"btn small",onclick:()=>inp.click()},"Choose a recording…"),
+  rname=h("span",{style:"min-width:0;overflow-wrap:anywhere"}),rmsg=h("div",{class:"dim",role:"status",style:"font-size:12px",text:"Optional: an MP3, M4A, WAV or AIFF to build the song to. Bridgework finds its tempo. Steady tempos only."}),
+  times=(x,l,tip)=>h("button",{class:"btn small",style:"display:none",title:tip,onclick:()=>{if(+b.value>0)b.value=r2(+b.value*x)}},l),
+  half=times(0.5,"½","Half the tempo, if it counted twice too many beats"),dbl=times(2,"×2","Double the tempo, if it counted half the beats"),
+  go=h("button",{class:"btn primary",onclick:()=>doit()},"Make the song"),cancel=h("button",{class:"btn",onclick:()=>close()},"Cancel");
+ const setBusy=on=>{busy=on;go.disabled=pickB.disabled=cancel.disabled=on};
+ async function listen(f){
+  if(!/\.(wav|aiff?|mp3|m4a)$/i.test(f.name)){rmsg.textContent=f.name+" isn't a .wav, .aif, .mp3 or .m4a file.";return}
+  setBusy(true);rec={file:f};rname.textContent=f.name;pickB.textContent="Change…";rmsg.textContent="Listening for the tempo and key…";
+  if(!t.value.trim())t.value=f.name.replace(/\.[^.]+$/,"").replace(/_/g," ").replace(/^\s*\d{1,3}\s*[-.]\s+|^\s*0\d\s+/,"").replace(/[\/\\:*?"<>|]/g," ").replace(/\s+/g," ").trim();
+  try{const buf=await hear(await f.arrayBuffer());await new Promise(r=>setTimeout(r,30));
+   const had=+b.value*4/den(),raw=detectTempo(buf);if(!(raw>0))throw new Error("no steady beat in it");
+   const T=tempoNear(raw,had);rec.raw=T;rec.bpm=roundTempo(T);b.value=fits(rec.bpm*den()/4);
+   let say="Found "+b.value+" BPM"+(had>0&&Math.abs(had-rec.bpm)>=0.5?" (it was "+r2(had*den()/4)+")":"");
+   if(!keySet){const g=detectKey(buf),n={Dbm:"C#m",Abm:"G#m"}[g.key]||g.key;k.value=n;say+=", and it sounds like "+n+(g.sure==="sure"?"":" ("+g.sure+")")}
+   rmsg.textContent=say+". If the tempo is half or double what you'd count, use ½ or ×2."}
+  catch(e){rmsg.textContent="Couldn't find the tempo ("+e.message+"). Type it above, and the recording still goes in the song."}
+  half.style.display=dbl.style.display="";setBusy(false)}
  const msg=h("div",{class:"errbox",style:"display:none"});
- async function doit(){msg.style.display="none";
-  const secs=q.value.split(/[,\n]/).map(x=>x.trim()).filter(Boolean).map(name=>({name,bars:8}));
-  try{const r=await api("/api/library/made",{song:{title:t.value,key:k.value,bpm:+b.value,meter:mt.value,sections:secs},parent:view==="library"?(fold||""):""});
-   close();libSig="";await loadLibrary(true);toast("Made “"+t.value+"” as a Bridgework song"+(r.notes&&r.notes.length?". "+r.notes.join(" "):". Set each section's bars in the Song editor."));
-   if(done)done(r)}catch(e){msg.textContent=e.message;msg.style.display=""}}
+ async function doit(){if(busy)return;msg.style.display="none";setBusy(true);
+  const secs=q.value.split(/[,\n]/).map(x=>x.trim()).filter(Boolean).map(name=>({name,bars:8}));let r;
+  try{r=await api("/api/library/made",{song:{title:t.value,key:k.value,bpm:+b.value,meter:mt.value,sections:secs},parent:view==="library"?(fold||""):""})}
+  catch(e){msg.textContent=e.message;msg.style.display="";setBusy(false);return}
+  let say="Set each section's bars in the Song editor.",bad=false;
+  if(rec)try{const d=await addRecording(r.folder,rec,x=>{rmsg.textContent=x});
+   say="Its first downbeat is at "+fineClock(d.t)+" in the recording"+(d.sure?".":", but that's a guess.")+" Listen with the click to check it, then set each section's bars."}
+  catch(e){bad=true;say="But the recording isn't lined up: "+e.message+" You can do that in the Song tab, under From a recording."}
+  busy=false;close();libSig="";await loadLibrary(true);
+  toast("Made “"+t.value+"” as a Bridgework song. "+(r.notes&&r.notes.length?r.notes.join(" ")+" ":"")+say,bad);
+  if(done)done(r);else if(rec)openEditor(r.folder,"recording")}
  const w=popup("Bridgework song",[
   h("div",{class:"dim",text:"For a song you have no tracks for. Bridgework makes a click and a guide from these (cues from Config/Guide); you can tap lyrics to them and set each section's bars in the Song editor."}),
-  h("div",{class:"form"},h("label",{class:"dim"},"Title"),t,h("label",{class:"dim"},"Key"),k,h("label",{class:"dim"},"BPM"),h("div",{class:"optrow"},b,h("label",{class:"dim"},"Meter"),mt),
+  h("div",{class:"form"},h("label",{class:"dim"},"Recording"),h("div",{},h("div",{class:"optrow"},pickB,rname,inp),rmsg),
+   h("label",{class:"dim"},"Title"),t,h("label",{class:"dim"},"Key"),k,h("label",{class:"dim"},"BPM"),h("div",{class:"optrow"},b,half,dbl,h("label",{class:"dim"},"Meter"),mt),
    h("label",{class:"dim"},"Sections"),h("div",{},q,h("div",{class:"dim",style:"font-size:12px",text:"In order, separated by commas; 8 bars each to start with."}))),
-  msg,h("div",{class:"dlgbtns"},h("button",{class:"btn",onclick:close},"Cancel"),h("button",{class:"btn primary",onclick:doit},"Make the song"))],{focus:pre.title?b:t})}
+  msg,h("div",{class:"dlgbtns"},cancel,go)],{width:600,focus:pre.title?b:t,locked:()=>busy});
+ if(pre.recording)inp.click()}
+// a recording's sound, decoded, to listen to it here
+async function hear(bytes){const C=new (window.AudioContext||window.webkitAudioContext)();
+ try{return await C.decodeAudioData(bytes)}catch(e){throw new Error("not an audio file the browser can read")}finally{C.close()}}
+// a new Bridgework song's recording ({file, raw and bpm: the tempo heard}): copied in as its Reference (an MP3 becomes a
+// WAV, for the Live set), then lined up so the song's first downbeat is the recording's. The downbeat is found in the
+// copy, not in what was picked: a converted file can start a few hundredths later. {t, sure} as findDownbeat has it
+async function addRecording(folder,rec,say){const at="/song/"+enc(folder)+"/";
+ say("Copying the recording into the song's folder…");
+ const up=await fetch(at+"api/reference/upload?name="+enc(rec.file.name),{method:"POST",body:rec.file});let s=await up.json();if(!up.ok)throw new Error(s.error);
+ if(/\.(mp3|m4a)$/i.test(s.settings.reference.file)){say("Making it a WAV, so it can go in the Live set…");
+  try{s=(await api(at+"api/reference/convert",{file:s.settings.reference.file})).song}catch(e){}}      // (it stays as it is: the Song editor offers this again)
+ say("Finding the first downbeat…");const ref=s.settings.reference,r=await fetch(at+"audio?file="+enc("ref:"+ref.file));if(!r.ok)throw new Error("it couldn't be read back.");
+ const buf=await hear(await r.arrayBuffer()),bar=s.numerator,of=rec.bpm&&[1,0.5,2].find(x=>Math.abs(s.bpm-rec.bpm*x)<0.02),T=of?rec.raw*of:s.bpm;await new Promise(x=>setTimeout(x,30));
+ const d=findDownbeat(buf.getChannelData(0),buf.sampleRate,T,bar);
+ await api(at+"api/settings",{...s.settings,file_tracks:s.file_tracks||[],reference:{...ref,offset:Math.round((d.t-(s.made.count_in||0)*bar*60/s.bpm)*1000)/1000}});
+ return d}
 // a song's album artwork in the Library list (a MultiTracks download comes with one); a plain tile otherwise, so
 // titles stay lined up. Loaded as its row comes into view; the server keeps a small copy on this Mac.
 function artThumb(s){const A=s.art;
@@ -1697,12 +1744,13 @@ async function duplicate(s,x){try{const n=await api("/api/library/duplicate",{fo
  selArr=n.arrangements.findIndex(a=>a.name===n.created);render();toast("Made "+arrLabel(s.title,n.created)+", ready to edit.")}catch(e){toast(e.message,true)}}
 async function openLive(s,x){try{const r=await api("/api/library/open",{folder:s.folder,name:x.name,default:x.default});toast(r.message)}catch(e){toast(e.message,true)}}
 async function reveal(b){try{const r=await api("/api/library/reveal",b);if(r.message)toast(r.message)}catch(e){toast(e.message,true)}}
-// Add song: one button, three ways a song comes into the Library
+// Add song: one button, the ways a song comes into the Library
 function addSongDialog(){const close=()=>w.close();
  const pick=(title,text,go)=>h("button",{class:"addpick",onclick:()=>{close();go()}},h("b",{text:title}),h("span",{class:"dim",text}));
  const w=popup("Add a song",[
   h("div",{class:"addpicks"},
    pick("From Ableton","A MultiTracks download (its .zip, or its folder's MultiTrack.als), or an Ableton set made by hand. Pick the file and Bridgework copies it in.",abletonDialog),
+   pick("From a recording","Just an MP3? Pick it, and Bridgework finds its tempo and makes a click and guide that line up with it.",()=>madeDialog({recording:true})),
    pick("Bridgework song","No tracks? Bridgework makes a click and guide from the sections you set.",()=>madeDialog({}))),
   h("div",{class:"dim",style:"font-size:12px",text:"Copying a song's folder into the Library in Finder works too."}),
   h("div",{class:"dlgbtns"},h("button",{class:"btn",onclick:()=>reveal({sub:"Library"})},"Show Library in Finder"),h("button",{class:"btn",onclick:close},"Cancel"))],{width:560})}
@@ -1744,7 +1792,7 @@ function loadEditor(folder,tab,arr,force,sure){if(folder===ed.folder&&!tab&&!for
    ask("Leave without saving?\n\n"+(s?s.title:"This song")+" has unsaved changes.","Leave",{danger:true,no:"Stay"}).then(ok=>{if(ok)openEditor(folder,tab,arr,true)});return false}
    if(!tab)tab=w.bwTab();w.onbeforeunload=null}catch(e){}}
  ed.incomplete=false;
- const p=new URLSearchParams({embed:"1"});if(tab==="espanol"){tab="lyrics";p.set("es","1")}if(tab)p.set("tab",tab);if(arr)p.set("arr",arr);
+ const p=new URLSearchParams({embed:"1"});if(tab==="espanol"){tab="lyrics";p.set("es","1")}if(tab==="recording"){tab="song";p.set("open","source")}if(tab)p.set("tab",tab);if(arr)p.set("arr",arr);
  ED={};ed.folder=folder;ed.src="/song/"+enc(folder)+"/?"+p;fr.src=ed.src;pickOpen=false;return true}
 // the banner's status blocks: Song setup (as in the Library) and Google Drive, each a label over a value.
 // Song setup jumps to the tab that needs work, in the open editor (no reload, nothing lost).
