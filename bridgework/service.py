@@ -31,7 +31,8 @@ from . import song_import as si
 BAR = 4.0
 GAP_BARS = 1
 NONSONG_BARS = 4
-PAD_LEAD_BARS = 1      # a key-change pad plays alone this long before the next song's count-in starts
+PAD_LEAD_BARS = 1      # after the countdown, a key-change pad plays alone this long before the first song's count-in;
+                       # between songs the count-in starts with the pad, on the first bar line once it's in
 
 NOTES = {"C": 0, "C#": 1, "Db": 1, "D": 2, "D#": 3, "Eb": 3, "E": 4, "F": 5, "F#": 6, "Gb": 6,
          "G": 7, "G#": 8, "Ab": 8, "A": 9, "A#": 10, "Bb": 10, "B": 11, "Cb": 11}
@@ -201,8 +202,8 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
     Count In; negative overlaps them. A PlanItem's own `gap_before` replaces it for that one
     transition; `gap_before` here does by song title (the command line's --gap-before).
     `key_change(prev, item, song)` says whether the join from the segment `prev` into the song is a
-    key change with a pad: None, or (wait seconds, pad in bars). Then the song's count-in waits until the
-    pad has played on its own for PAD_LEAD_BARS, so the gap only ever grows.
+    key change with a pad: None, or (wait seconds, pad in bars). Then the song's count-in waits for
+    the first bar line once the pad is in (after the countdown, for PAD_LEAD_BARS more), so the gap only ever grows.
     `item_tail` gives an item (by id) a file that plays on past its End: then `item_seconds` is its
     End (the countdown's zero point), exactly, and the tail is only drawn, or waited for by a pause.
     `item_seconds` gives a non-song item (by id) more room than the usual few bars, e.g. the
@@ -308,7 +309,8 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             wait, pad_in = kc
             bpm = prev.song.bpm if prev.song else (songs[-1].bpm if songs else (first_bpm or it.bpm or song.bpm))
             # whole bars after the End (a song's End is on a bar line; the countdown's zero point may not be)
-            lead = key_change_pad_start(prev.end, bpm, wait, pad_in) + PAD_LEAD_BARS * BAR - prev.end
+            alone = 0 if prev.song else PAD_LEAD_BARS * BAR
+            lead = key_change_pad_start(prev.end, bpm, wait, pad_in) + alone - prev.end
             need = prev.end + -(-lead // BAR) * BAR
             tkey = f"{prev.item.id}|{it.id}"
             if need > t and by_hand:
