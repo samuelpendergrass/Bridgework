@@ -2420,6 +2420,8 @@ function modeButtons(cur,def,hold,pick){const lab={straight:"Straight in · 1 ba
   h("button",{class:"btn small"+(cur===v?" on":""),"aria-pressed":cur===v?"true":"false",title:tip[v]+(v===def?" (default)":""),onclick:()=>pick(v)},lab[v])))}
 const wdef=()=>{const w=SET&&SET.opening?SET.opening.wait:3;return w!=null?w:3};
 const defGap=()=>SV.gap!=null?SV.gap:(SET?SET.gap:1);
+// two songs known to be in the same key have a default of their own
+const defGapFor=(ra,rb)=>keyOf(ra)&&keyOf(ra)===keyOf(rb)?(SET?SET.same_key_gap:0):defGap();
 // transitions: on either side of every song
 function svTransitions(P){const segs=(P.preview&&P.preview.segments)||[],out=[];
  const op0=P.preview&&P.preview.opening;
@@ -2432,7 +2434,7 @@ function svTransitions(P){const segs=(P.preview&&P.preview.segments)||[],out=[];
   const kc=(both&&keyOf(ra)&&keyOf(rb)&&keyOf(ra)!==keyOf(rb))||(isOp&&opn.kc);
   const str=(P.preview&&P.preview.stretched&&P.preview.stretched[key])||null,cr=(P.preview&&P.preview.cramped&&P.preview.cramped[key])||null;
   out.push({i,key,a,b,ra,rb,both,header,kc,str,cr,t,isOp,dpad,opn:isOp?opn:null,pad:("pad" in t)?(t.pad||null):dpad,padKey:b&&b.kind==="song"?keyOf(rb):(isOp&&opn.via?opn.song_key:keyOf(ra)),
-   stop:both?(header||!!t.stop):a.kind==="song",gap:both?(t.gap!=null?t.gap:defGap()):null,
+   stop:both?(header||!!t.stop):a.kind==="song",gap:both?(t.gap!=null?t.gap:defGapFor(ra,rb)):null,
    ig:a.kind!=="song"&&b&&b.kind==="song",igap:a.kind!=="song"&&b&&b.kind==="song"?(t.gap!=null?t.gap:Math.round((b.start-a.end)*8)/8):null})}
  return out}
 function tEdit(key,fn,relayout){svEdit(s=>{const t=s.transitions[key]=s.transitions[key]||{};fn(t);if(!Object.keys(t).length)delete s.transitions[key]},relayout)}
@@ -3045,13 +3047,13 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
    return field("Time between",h("div",{class:"optrow"},chips("Time between",chip(!hand,"Default"+(defText?" · "+defText:""),()=>tEdit(T.key,t=>{delete t.gap},true)),
      ...[-1,0,0.5,1,2].filter(v=>v>=min).map(v=>chip(hand&&Math.abs(cur-v)<0.01,v<0?"Overlap "+fmtGap(-v):fmtGap(v),()=>set(v)))),
     stepper("","",fmtGap(cur),()=>set(cur-0.25),()=>set(cur+0.25),cur-0.25<min,true)),
-    h("span",{class:"note"+(T.cr?" amber":""),text:(cur<0?"The next song's count-in starts "+fmtGap(-cur)+" before ":"The next song's count-in starts "+fmtGap(cur)+" ("+secs(Math.abs(cur))+" s) after ")+(T.isOp?T.ra.title+" reads zero":T.a.kind==="song"?T.ra.title+"'s Ending downbeat":"the end of "+T.ra.title)+". − and + move it a beat."+
+    h("span",{class:"note"+(T.cr?" amber":""),text:(cur<0?"The next song's count-in starts "+fmtGap(-cur)+" before ":!cur?"The next song's count-in starts right on ":"The next song's count-in starts "+fmtGap(cur)+" ("+secs(Math.abs(cur))+" s) after ")+(T.isOp?T.ra.title+" reads zero":T.a.kind==="song"?T.ra.title+"'s Ending downbeat":"the end of "+T.ra.title)+". − and + move it a beat."+
      (T.both&&!T.stop&&T.b&&Math.abs((T.b.start-T.a.end)-cur)>0.01?" "+T.ra.title+"'s Ending lands mid-bar, so the time is counted from the next bar line: "+fmtGap(T.b.start-T.a.end)+" from the downbeat in all.":"")+
      (T.str?" Default for a key change with a pad: "+fmtGap(T.str[1])+", room for the pad to come in first.":"")+(T.cr?" The pad needs "+fmtGap(T.cr[1])+" to come in before the count-in; with "+fmtGap(T.cr[0])+" it comes in over the count-in.":"")}))};
   if(T.both){
    c.append(field("Playback",T.header?h("span",{class:"dim",text:"■ Pauses: a Planning Center header comes between these songs"}):
     chips("Playback",chip(!T.stop,"Play through",()=>tEdit(T.key,t=>{delete t.stop},true)),chip(T.stop,"Pause",()=>tEdit(T.key,t=>{t.stop=true},true),{title:"The set stops after "+T.ra.title+" rings out and waits for you to press play"}))));
-   if(!T.stop)c.append(gapRow(T.t.gap!=null?T.t.gap:T.str?T.str[1]:T.gap,defGap(),T.str?fmtGap(T.str[1]):T.cr?fmtGap(Math.max(defGap(),T.cr[1])):fmtGap(defGap()),-4));
+   if(!T.stop)c.append(gapRow(T.t.gap!=null?T.t.gap:T.str?T.str[1]:T.gap,defGapFor(T.ra,T.rb),T.str?fmtGap(T.str[1]):T.cr?fmtGap(Math.max(defGap(),T.cr[1])):fmtGap(defGapFor(T.ra,T.rb)),-4));
    const ka=keyOf(T.ra),kb=keyOf(T.rb),root=T.pad?(T.pad.root==="prev"?"prev":"next"):"";
    const padTo=v=>tEdit(T.key,t=>{if(!v){delete t.pad;return}t.pad=Object.assign(t.pad||newPad(T),{root:v})},true);
    c.append(field("Pad",chips("Pad",chip(!T.pad,"No pad",()=>padTo("")),chip(root==="next",T.kc?kb+" · next key":"Pad in "+kb,()=>padTo("next")),
@@ -3750,6 +3752,7 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
  }
  if(setTab==="about"||setTab==="updates")m.append(...aboutSection(sec,m,setTab));
  if(setTab==="services"){const gap=h("select",{class:"in",id:"dgap"},...[-2,-1,0,1,2,4].map(v=>h("option",{value:v,selected:v===SET.gap,text:v+(Math.abs(v)===1?" bar":" bars")})));
+  const same=h("select",{class:"in",id:"dsame"},...[...new Set([-2,-1,0,1,2,4,SET.same_key_gap])].sort((a,b)=>a-b).map(v=>h("option",{value:v,selected:v===SET.same_key_gap,text:v+(Math.abs(v)===1?" bar":" bars")})));
   const lyr=h("select",{class:"in",id:"dlyr"},...["Default","@default"].map(v=>h("option",{value:v,selected:v===SET.lyrics,text:layoutPickLabel(v)})));
   const BD=Object.assign({},BDEF,SET.bumper);
   const blim=h("input",{class:"in mono",id:"dblim",style:"width:90px",value:clock(BD.limit),placeholder:"m:ss"}),
@@ -3767,7 +3770,8 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("label",{for:"dblim",class:"dim"},"Bumper time threshold"),h("div",{class:"optrow"},blim,h("span",{class:"dim",text:"minutes:seconds after the countdown reads zero. A later bumper is marked on a service's Library page"})),
    h("label",{for:"dbmar",class:"dim"},"Bumper time margin"),h("div",{class:"optrow"},bmar,h("span",{class:"dim",text:"seconds. Further than this from Planning Center's own timing shows red; within it, and by the threshold, green"})),
    h("label",{for:"dbbuf",class:"dim"},"Minimum buffer time"),h("div",{class:"optrow"},bbuf,h("span",{class:"dim",text:"minutes:seconds a Decode service's bumper comes after the Broadcast service's on the same date. Less shows red"})),
-   h("label",{for:"dgap",class:"dim"},"Default time between songs"),h("div",{},gap),h("label",{for:"dlyr",class:"dim"},"Active lyrics track"),h("div",{},lyr),
+   h("label",{for:"dgap",class:"dim"},"Default time between songs"),h("div",{class:"optrow"},gap,h("span",{class:"dim",text:"from the Ending downbeat to the next count-in. A key-change pad can make it longer"})),
+   h("label",{for:"dsame",class:"dim"},"Songs in the same key"),h("div",{class:"optrow"},same,h("span",{class:"dim",text:"0 bars: the next count-in starts on the Ending downbeat. A time set on a transition wins over both"})),h("label",{for:"dlyr",class:"dim"},"Active lyrics track"),h("div",{},lyr),
    h("span",{class:"dim"},"Output"),outBox,
    )))
   const O=SET.opening,omState={v:O.mode},om=h("div",{});
@@ -3783,8 +3787,8 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("label",{for:"owait",class:"dim"},"Pause before a key-change pad"),h("div",{class:"optrow"},ow,h("span",{class:"dim",text:"seconds of quiet after the last sound before the pad comes in (any key change, not only the countdown); each transition can set its own"})),
    h("label",{for:"opitch",class:"dim"},"Pitch up to (semitones)"),h("div",{class:"optrow"},op,h("span",{class:"dim",text:"a countdown further from the first song's key than this is left alone and the pad becomes a key change"})),
    h("div",{class:"full ro-note",text:"Only video tracks with “Match key” on (Settings > Production tracks) are pitched. The countdown's key comes from its file name (“… - D.wav”), else Bridgework listens to a WAV file; you can correct it on the countdown item. If a Planning Center item sits between the countdown and the first song (a call to worship), that item takes over and no pad is added here."}))));
-  settingsBar(m,{dirty:()=>+gap.value!==SET.gap||lyr.value!==SET.lyrics||outSt.v!==(SET.output||"sends")||JSON.stringify(bread())!==JSON.stringify({limit:BD.limit,margin:BD.margin,buffer:BD.buffer})||JSON.stringify(oread())!==JSON.stringify({mode:O.mode,hold:O.hold,pitch:O.pitch,wait:O.wait!=null?O.wait:3}),
-   save:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,lyrics:lyr.value,output:outSt.v,bumper:bread(),opening:oread()})},undo:()=>render()})}
+  settingsBar(m,{dirty:()=>+gap.value!==SET.gap||+same.value!==SET.same_key_gap||lyr.value!==SET.lyrics||outSt.v!==(SET.output||"sends")||JSON.stringify(bread())!==JSON.stringify({limit:BD.limit,margin:BD.margin,buffer:BD.buffer})||JSON.stringify(oread())!==JSON.stringify({mode:O.mode,hold:O.hold,pitch:O.pitch,wait:O.wait!=null?O.wait:3}),
+   save:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,same_key_gap:+same.value,lyrics:lyr.value,output:outSt.v,bumper:bread(),opening:oread()})},undo:()=>render()})}
  if(setTab==="colors"){const CS=colorsState||(colorsState=JSON.parse(JSON.stringify(SET.colors))),ST=sectState||(sectState={...SET.section_colors});
   const same=(a,b)=>JSON.stringify(Object.entries(a).sort())===JSON.stringify(Object.entries(b).sort());
   m.append(sec("theme-h","Theme","How Bridgework looks on this Mac",themePicker()),

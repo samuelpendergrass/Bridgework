@@ -1796,7 +1796,8 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
             layout = service.lay_out(items, lambda title: find_song_folder(lib, title), None,
                                      float(gap if gap is not None else shared_setting(root, "gap", service.GAP_BARS)), None,
                                      item_seconds(items, pplan), item_extra(items, pplan),
-                                     service.key_change_rule(pplan, items), item_tail(items, pplan))
+                                     service.key_change_rule(pplan, items), item_tail(items, pplan),
+                                     same_key_gap=same_key_gap(root))
             preview = {"locators": [{"bar": t / service.BAR + 1, "name": n} for t, n in layout.locators],
                        "songs": [{"label": ps.label, "start": ps.start / service.BAR + 1,
                                   "end": ps.end / service.BAR + 1, "transpose": ps.transpose,
@@ -1913,7 +1914,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
         kept = paths.snapshot(folder, [out_als, out_pl, folder / "service.json"])   # what was there before
         with contextlib.redirect_stdout(log):
             out = build(items, root / "Library", template, root / "Services", name,
-                        gap=gap, lyrics_version=lyrics,
+                        gap=gap, same_key_gap=same_key_gap(root), lyrics_version=lyrics,
                         propresenter_library=cfg.get("propresenter_library") or None,
                         out=out_als, pro_dir=folder / "ProPresenter", production=plan_prod)
         paths.log(folder, f"built {out.name}" + (f" (the previous one is in History/{kept.name})" if kept else ""))
@@ -1934,12 +1935,12 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
             "file": out.name, "folder": folder.relative_to(root / "Services").as_posix(), "log": log.getvalue()}
 
 
-def rehearsal_follow(lib: Path, before, after, gap: float, key_change) -> Optional[float]:
+def rehearsal_follow(lib: Path, before, after, gap: float, key_change, same_key: float = None) -> Optional[float]:
     """Seconds from the start of one song's mix to the start of the next one's, by the Live set's own layout
     (the time between songs, overlaps, room for a key-change pad), or None when playback pauses between them."""
     from .cli import find_song_folder
     layout = service.lay_out([before, after], lambda title: find_song_folder(lib, title), None, gap,
-                             key_change=key_change)
+                             key_change=key_change, same_key_gap=same_key)
     first, second = layout.songs
     if layout.segments[0].stop is not None:
         return None
@@ -1988,7 +1989,7 @@ def rehearsal_set(root: Path, st: str, plan: str, gap: Optional[float] = None) -
         follow = None                                       # None: a short silence first
         if before and before[0] == i - 1 and not it.stop_before:
             try:
-                follow = rehearsal_follow(lib, before[1], it, gap, key_change)
+                follow = rehearsal_follow(lib, before[1], it, gap, key_change, same_key_gap(root))
             except Exception as e:
                 notes.append(f"Couldn't work out the timing into {it.title}, so there's a short silence before it: {e}")
         before = (i, it)
@@ -2311,6 +2312,12 @@ def shared_setting(root: Path, key: str, default):
     return cfg[key] if key in cfg else load_config().get(key, default)
 
 
+def same_key_gap(root: Path) -> float:
+    """The default time between two songs in the same key. Until it's set, no wait: the count-in starts on the
+    Ending downbeat (or overlaps it, if that's what the default time between songs already does)."""
+    return float(shared_setting(root, "same_key_gap", min(service.SAME_KEY_GAP_BARS, float(shared_setting(root, "gap", service.GAP_BARS)))))
+
+
 def forget_old_github_token(root: Path) -> None:
     """The repo is public now: take the old read-only GitHub token out of the shared
     Config/settings.json and out of this Mac's Keychain."""
@@ -2365,7 +2372,7 @@ def settings_payload(root: Path, port: int = 8760) -> dict:
             "migrate": [{"from": str(a.relative_to(root)), "to": str(b.relative_to(root))} for a, b in todo],
             "propresenter_library": cfg.get("propresenter_library") or "",
             "propresenter_default": default_propresenter(),
-            "gap": float(shared_setting(root, "gap", service.GAP_BARS)), "lyrics": shared_setting(root, "lyrics", lyric_text.DEFAULT),
+            "gap": float(shared_setting(root, "gap", service.GAP_BARS)), "same_key_gap": same_key_gap(root), "lyrics": shared_setting(root, "lyrics", lyric_text.DEFAULT),
             "output": production.clean_output(paths.read_settings(root).get("output")),
             "bumper": clean_bumper(paths.read_settings(root).get("bumper")), "bumper_default": BUMPER_DEFAULT,
             "opening": production.opening_for(paths.read_settings(root)), "opening_default": production.OPENING_DEFAULT,
@@ -2925,6 +2932,8 @@ def make_handler(state: dict):
                         shared_cfg["opening"] = production.clean_opening(body["opening"])
                     if "gap" in body:
                         shared_cfg["gap"] = max(-8.0, min(16.0, float(body["gap"])))
+                    if "same_key_gap" in body:
+                        shared_cfg["same_key_gap"] = max(-8.0, min(16.0, float(body["same_key_gap"])))
                     if isinstance(body.get("colors"), dict):
                         shared_cfg["colors"] = si.clean_colors(body["colors"])
                     if isinstance(body.get("section_colors"), dict):         # ProPresenter's group colors, church-wide

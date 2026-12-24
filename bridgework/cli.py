@@ -500,14 +500,15 @@ def item_extra(items, production) -> dict:
 def build_service(items, library: Path, template: Path, services: Path, name: str, routes=None,
                   dry_run=False, gap: float = service.GAP_BARS, gap_before=None, lyrics_version="Default",
                   propresenter_library: str = None, out: Path = None, pro_dir: Path = None,
-                  production=None) -> Path:
+                  production=None, same_key_gap: float = None) -> Path:
     """`out` and `pro_dir` put the set and its loose presentations at fixed places (the service's
     own folder); without them the set is written to `services` as "<name>.als" (replaced on each build)."""
     propresenter_library = propresenter_library or (
         Path.home() / "Documents" / "ProPresenter" / "Libraries" / "Default").as_uri()
     layout = service.lay_out(items, lambda title: find_song_folder(library, title), _overrides(routes),
                              gap, _gaps(gap_before), item_seconds(items, production), item_extra(items, production),
-                             service.key_change_rule(production, items), item_tail(items, production))
+                             service.key_change_rule(production, items), item_tail(items, production),
+                             same_key_gap=same_key_gap)
     print(name)
     locs = {t: n for t, n in layout.locators}
     for t, n in layout.locators:

@@ -30,6 +30,7 @@ from . import song_import as si
 
 BAR = 4.0
 GAP_BARS = 1
+SAME_KEY_GAP_BARS = 0  # songs in the same key: the next count-in starts on the Ending downbeat
 NONSONG_BARS = 4
 PAD_LEAD_BARS = 1      # after the countdown, a key-change pad plays alone this long before the first song's count-in;
                        # between songs the count-in starts with the pad, on the first bar line once it's in
@@ -197,9 +198,10 @@ CALL_TO_WORSHIP = "Call to Worship"     # the locator for the pad held before th
 
 def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BARS,
             gap_before: dict = None, item_seconds: dict = None, item_extra: dict = None,
-            key_change=None, item_tail: dict = None) -> Layout:
+            key_change=None, item_tail: dict = None, same_key_gap: float = None) -> Layout:
     """`gap` is the space in bars between a song's real end and the next song's
-    Count In; negative overlaps them. A PlanItem's own `gap_before` replaces it for that one
+    Count In; negative overlaps them. `same_key_gap` is used instead when both songs are known to be
+    in the same key (None: `gap` for them too). A PlanItem's own `gap_before` replaces it for that one
     transition; `gap_before` here does by song title (the command line's --gap-before).
     `key_change(prev, item, song)` says whether the join from the segment `prev` into the song is a
     key change with a pad: None, or (wait seconds, pad in bars). Then the song's count-in waits for
@@ -298,7 +300,10 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             else:
                 g = it.gap_before if it.gap_before is not None else gap_before.get(it.title.lower())
                 by_hand = g is not None
-                t = _next_bar(last_song_end) + (g if by_hand else gap) * BAR
+                if not by_hand:
+                    was, now = segments[-1].item.key or segments[-1].song.song.key, it.key or song.key
+                    g = same_key_gap if same_key_gap is not None and was and was == now else gap
+                t = _next_bar(last_song_end) + g * BAR
         prev = segments[-1] if segments else None
         if prev is not None and prev.song is None and prev.item.gap_after is not None:
             by_hand = True
