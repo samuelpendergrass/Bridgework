@@ -5,6 +5,9 @@ When the cue track matches the .pro (every cue lands on a slide of its arrangeme
 the slide's group fits the section it falls in), the lyric text and the timing go into
 the editor's own format (lyrics.json "text"), so the song shows up with lyrics and timing
 done. If anything doesn't line up the song is left alone and set up the usual way.
+
+A song that already has lyrics keeps them: `set_lyrics` fills in the timing they're missing and keeps
+the parts where they and the set disagree as questions.
 """
 from __future__ import annotations
 
@@ -14,7 +17,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from . import shared
-from . import song_import as si, song_lyrics
+from . import set_lyrics, song_import as si, song_lyrics
 from .arrange import normalize
 from .lyric_text import Block, LyricText, merge_identical, save, load, DEFAULT
 from .propresenter import read_presentation
@@ -22,8 +25,9 @@ from .propresenter import read_presentation
 MIN_MATCH = 0.75          # share of cues that must land in a section of the same name (the rest is left to tap)
 SAME = 0.05               # beats: offsets closer than this are the same tap
 MARKER = "existing-set.json"
-VERSION = 6                # bump to look again at songs checked by an older version (5: edited MultiTrack.als with its original in Backup/;
-                           # 6: every readable set plays, as cut when its stems don't follow its Guide)
+VERSION = 7                # bump to look again at songs checked by an older version (5: edited MultiTrack.als with its original in Backup/;
+                           # 6: every readable set plays, as cut when its stems don't follow its Guide;
+                           # 7: a song with lyrics is compared with its finished set: set_lyrics)
 
 
 class NotComplete(Exception):
@@ -185,7 +189,12 @@ def _signature(folder: Path) -> list:
                 pass
     from . import scan
     ign = scan.ignored(folder)
-    return out + ([["ignored", len(ign), " ".join(sorted(ign))]] if ign else [])     # look again when that changes
+    if ign:                                  # look again when that changes, or the song's sections do
+        out.append(["ignored", len(ign), " ".join(sorted(ign))])
+    rows = (si.load_settings(folder).get("sections") or {}).get("rows") or []
+    if rows:
+        out.append(["sections", len(rows), " ".join(f"{r.get('name')}@{r.get('time')}" for r in rows)])
+    return out
 
 
 def find(song: si.Song) -> Tuple[LyricText, str]:
@@ -236,17 +245,20 @@ def _add_layout(song: si.Song, text: LyricText, v: "song_lyrics.Version", name: 
 
 def try_import(folder: Path) -> str:
     """Look once (again whenever the folder's .als / .pro files change) for lyrics that are already
-    done and import them if the song has none. Returns "imported", "no" or "skipped"."""
+    done: import them if the song has none, else fill in what its own are missing and note what has to be
+    asked (set_lyrics.look). Returns "imported", "no" or "skipped"."""
     folder = Path(folder)
     out = folder / si.OUTPUT_FOLDER
     marker = out / MARKER
     sig = _signature(folder)
     before: list = []
+    came = ""                                 # where this song's lyrics came from, if an earlier look brought them in
     try:
         m = json.loads(marker.read_text(encoding="utf-8"))
         if m.get("files") == sig and m.get("version") == VERSION:
             return "skipped"
         before = list((m.get("arrangements") or {}).get("imported") or [])      # not again, if deleted since
+        came = m.get("why", "") if m.get("result") == "imported" else ""
     except (OSError, ValueError):
         pass
     result, why, arrs = "no", "", {}
@@ -255,14 +267,18 @@ def try_import(folder: Path) -> str:
         old = load(song)
         if old and old.blocks:
             result, why = "skipped", "already has lyrics"
+            theirs, pro, _ = find_with_left(song)
+            if shared.Locks(out).current():          # opened in the Song editor meanwhile: another time
+                return "skipped"
+            set_lyrics.look(song, old, theirs, pro)
         else:
             text, pro, left = find_with_left(song)
             save(song, text)
             result, why = "imported", pro + (f"; left to tap: {'; '.join(left)}" if left else "")
     except NotComplete as e:
-        why = str(e)
+        why = why or str(e)
     except (OSError, ValueError, KeyError, IndexError, EOFError) as e:
-        why = f"{type(e).__name__}: {e}"
+        why = why or f"{type(e).__name__}: {e}"
     try:
         from . import arrange, set_arrangements
         song = si.read_multitracks(folder)
@@ -274,6 +290,8 @@ def try_import(folder: Path) -> str:
     except (OSError, ValueError, KeyError, IndexError, EOFError, AttributeError) as e:
         arrs = {"imported": [], "skipped": [], "error": f"{type(e).__name__}: {e}"}
     out.mkdir(parents=True, exist_ok=True)
-    shared.write_json(marker, {"version": VERSION, "files": sig, "result": result, "why": why,
+    kept = came and result == "skipped"
+    shared.write_json(marker, {"version": VERSION, "files": sig, "result": "imported" if kept else result,
+                               "why": came if kept else why,
                                "arrangements": arrs})
     return result
