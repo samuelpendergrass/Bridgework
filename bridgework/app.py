@@ -1935,16 +1935,55 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
             "file": out.name, "folder": folder.relative_to(root / "Services").as_posix(), "log": log.getvalue()}
 
 
-def rehearsal_follow(lib: Path, before, after, gap: float, key_change, same_key: float = None) -> Optional[float]:
-    """Seconds from the start of one song's mix to the start of the next one's, by the Live set's own layout
-    (the time between songs, overlaps, room for a key-change pad), or None when playback pauses between them."""
-    from .cli import find_song_folder
-    layout = service.lay_out([before, after], lambda title: find_song_folder(lib, title), None, gap,
-                             key_change=key_change, same_key_gap=same_key)
-    first, second = layout.songs
-    if layout.segments[0].stop is not None:
-        return None
-    return (second.start - first.start) * 60.0 / first.song.bpm          # the mixes play at the song's tempo
+def rehearsal_timing(root: Path, items: list, state: dict, gap: float, mixed: set) -> dict:
+    """Where a whole-set rehearsal export puts its songs and pads, by the Live set's own layout of the whole
+    service: {place in the plan: {"follow", "pads"}} for the songs in `mixed` (their places). `follow` is the
+    seconds from the start of the song before to this one's (overlaps and room for a key-change pad included),
+    None when playback pauses between them or something that isn't mixed is there. `pads` are the ones on the song
+    or after it, in seconds from its start; one that needs the next song to make sense says "into"."""
+    import dataclasses
+    from .cli import find_song_folder, item_extra, item_seconds, item_tail
+    lib = root / "Library"
+    # the mixes play at each song's own tempo; a song that can't be mixed keeps its place as an item
+    rows = [dataclasses.replace(it, bpm=None) if i in mixed or it.kind != "song" else
+            dataclasses.replace(it, kind="item", bpm=None) for i, it in enumerate(items)]
+    plan = pads = None
+    try:
+        plan = production_plan(root, state)
+        pads = production.template_info(paths.template_als(root))["pads"]
+    except Exception as e:                                  # no template yet: no pads, and no room made for them
+        log.info("No pads for the rehearsal timing: %s", e)
+    layout = service.lay_out(rows, lambda title: find_song_folder(lib, title), None, gap, None,
+                             item_seconds(rows, plan), item_extra(rows, plan), service.key_change_rule(plan, rows),
+                             item_tail(rows, plan), same_key_gap=same_key_gap(root))
+    segs = layout.segments
+    place = dict(enumerate(i for i, it in enumerate(rows) if it.kind != "header"))      # segment -> place in the plan
+    secs = lambda a, b: layout.seconds(a, b) if b >= a else -layout.seconds(b, a)
+    out = {}
+    for n, sg in enumerate(segs):
+        if sg.song:
+            runs_on = n and segs[n - 1].song and segs[n - 1].stop is None
+            out[place[n]] = {"follow": secs(segs[n - 1].start, sg.start) if runs_on else None, "pads": []}
+    for p in service.pad_spans(layout, plan, pads, None, []) if plan and pads else []:
+        n, nxt = p.segment, segs[p.segment + 1] if p.segment + 1 < len(segs) else None
+        if not segs[n].song:
+            continue                                        # on the countdown, a sermon …: those aren't in the files
+        into = bool(p.between and nxt and nxt.song)
+        if p.between and nxt and not nxt.song and items[place[n + 1]].kind == "song":
+            continue                                        # it leads into a song that isn't mixed
+        # a pause stops the pad, and one that would only come in after the pause belongs to the song it leads into
+        if segs[n].stop is not None and p.start >= segs[n].stop:
+            if not into:
+                continue
+            n, into = n + 1, False
+        at = segs[n].start
+        start = max([p.start] + [x for x in layout.pauses if x <= at])      # reaching back only as far as the last pause
+        end = min([p.end] + [x for x in layout.pauses if x > start])
+        if end <= start:
+            continue
+        out[place[n]]["pads"].append({"at": round(secs(at, start), 4), "to": round(secs(at, end), 4),
+                                      "key": p.key, "track": p.track, "into": into})
+    return out
 
 
 def rehearsal_set(root: Path, st: str, plan: str, gap: Optional[float] = None) -> dict:
@@ -1958,14 +1997,8 @@ def rehearsal_set(root: Path, st: str, plan: str, gap: Optional[float] = None) -
     lib = root / "Library"
     resolve_items(lib, raw, items, state)
     use_library_arrangements(lib, raw, items, state)
-    songs, notes, found = [], [], set()
+    songs, notes, found, places = [], [], set(), []
     gap = float(gap if gap is not None else shared_setting(root, "gap", service.GAP_BARS))
-    try:
-        key_change = service.key_change_rule(production_plan(root, state), items)
-    except Exception as e:                                  # no template yet: the pads' extra room is skipped
-        log.info("No key-change rule for the rehearsal timing: %s", e)
-        key_change = None
-    before = None                                           # (place in the plan, item) of the last song taken
     for i, it in enumerate(items):
         if it.kind != "song" or set_rehearsal.LEFT_OUT.search(it.title or ""):
             continue
@@ -1986,16 +2019,17 @@ def rehearsal_set(root: Path, st: str, plan: str, gap: Optional[float] = None) -
         steps = service.transpose_steps(song.key, it.key) if song.key and it.key else 0
         if it.bpm and abs(it.bpm - song.bpm) > 0.05:
             notes.append(f"{it.title} plays at {it.bpm:g} BPM in this service. The mix is at the song's {song.bpm:g}.")
-        follow = None                                       # None: a short silence first
-        if before and before[0] == i - 1 and not it.stop_before:
-            try:
-                follow = rehearsal_follow(lib, before[1], it, gap, key_change, same_key_gap(root))
-            except Exception as e:
-                notes.append(f"Couldn't work out the timing into {it.title}, so there's a short silence before it: {e}")
-        before = (i, it)
-        songs.append({"follow": follow, "id": rel_id(lib.resolve(), f.resolve()), "title": it.title, "sequence": it.sequence or None,
+        places.append(i)
+        songs.append({"follow": None, "pads": [], "id": rel_id(lib.resolve(), f.resolve()), "title": it.title, "sequence": it.sequence or None,
                       "arrangement": it.arrangement if it.sequence else "", "key": it.key or song.key,
                       "steps": steps, "mix": it.mix})
+    try:
+        timing_of = rehearsal_timing(root, items, state, gap, set(places))
+        for i, row in zip(places, songs):
+            row.update(timing_of[i])
+    except Exception as e:                                  # every song still mixes, a short silence before each
+        log.exception("No timing for the rehearsal tracks")
+        notes.append(f"Couldn't work out the service's timing, so there's a short silence before each song and no pads: {e}")
     ordered = [x for x in rehearsal.PARTS if x in found]
     positions: list = []
     if not (state.get("plan") or {}).get("local"):
