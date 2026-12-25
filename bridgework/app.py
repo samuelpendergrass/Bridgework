@@ -2016,13 +2016,18 @@ def rehearsal_set(root: Path, st: str, plan: str, gap: Optional[float] = None) -
                  if not re.search(r"click|guide", s.name, re.I)}
         parts |= {rehearsal.custom_part(t) for t in custom_tracks.load(f)["tracks"] if t["role"] != "reference"}
         found |= parts - {""}
+        try:
+            spare = rehearsal.spare_tracks(song, cur, it.sequence, it.mix)
+        except Exception as e:                              # the export itself says what's wrong with the song
+            log.info("Couldn't list %s's untagged tracks: %s", it.title, e)
+            spare = []
         steps = service.transpose_steps(song.key, it.key) if song.key and it.key else 0
         if it.bpm and abs(it.bpm - song.bpm) > 0.05:
             notes.append(f"{it.title} plays at {it.bpm:g} BPM in this service. The mix is at the song's {song.bpm:g}.")
         places.append(i)
         songs.append({"follow": None, "pads": [], "id": rel_id(lib.resolve(), f.resolve()), "title": it.title, "sequence": it.sequence or None,
                       "arrangement": it.arrangement if it.sequence else "", "key": it.key or song.key,
-                      "steps": steps, "mix": it.mix})
+                      "steps": steps, "mix": it.mix, "spare": spare})
     try:
         timing_of = rehearsal_timing(root, items, state, gap, set(places))
         for i, row in zip(places, songs):

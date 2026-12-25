@@ -112,7 +112,7 @@ pick another part. **Export > Rehearsal tracks…** then makes two MP3s for each
 included, sits 12 dB down in both (or 6 or 18), in
 `<song>/Bridgework/Rehearsal/`. Tagged tracks play even if the stem mix turns them off for the live player.
 Where an instrument has a tagged track and untagged ones (the other guitar parts), the
-export asks whether to **Mute** or **Play** the untagged ones; Mute is the default. **Key** exports in another key: Click, Guide,
+export names the untagged ones and asks whether to **Mute** or **Play** them; Mute is the default. **Key** exports in another key: Click, Guide,
 drums and percussion stay as they are (**Settings > Rehearsal** says which parts and
 track names never change key; service sets follow the same list). Tempo is the song's own. MP3 needs `lame` (or
 `ffmpeg`) and changing key needs `rubberband`; **Settings > Rehearsal** installs both
