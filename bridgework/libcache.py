@@ -19,7 +19,7 @@ import threading
 from pathlib import Path
 from typing import Optional
 
-VERSION = 1                 # bump when a Library entry changes shape, so old entries are read again
+VERSION = 2                 # bump when a Library entry changes shape, so old entries are read again
 FILE = "library-cache.json"
 # written while a song is open or while the editor draws it; they don't change what the Library shows
 SKIP_FILES = {"editing.json", "edit-request.json", ".DS_Store"}
