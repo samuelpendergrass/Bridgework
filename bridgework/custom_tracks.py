@@ -119,7 +119,7 @@ def _file_track(t: dict) -> dict:
 
 def reference(song_folder: Path) -> dict:
     """The song's reference recording in the shape the builds use: {file, offset, marks?, map?, map_auto?,
-    in_set, name, aux, key}, or {} when no track has the Reference role."""
+    length_ok?, in_set, name, aux, key}, or {} when no track has the Reference role."""
     for t in load(song_folder)["tracks"]:
         if t["role"] == "reference" and t.get("file"):
             return as_reference(t)
@@ -128,7 +128,7 @@ def reference(song_folder: Path) -> dict:
 
 def as_reference(t: dict) -> dict:
     """A file track as the reference shape (its name is the Live track's name)."""
-    keep = ("file", "offset", "marks", "map", "map_auto", "in_set", "aux")
+    keep = ("file", "offset", "marks", "map", "map_auto", "length_ok", "in_set", "aux")
     return {**{k: t[k] for k in keep if k in t}, "name": t["name"], "key": t.get("key") or None}
 
 
@@ -151,7 +151,7 @@ def set_reference(song_folder: Path, ref: Optional[dict]) -> dict:
     base = tracks[at] if at is not None else {"id": REF_ID}
     new = dict(base, **{k: v for k, v in ref.items() if k != "name"}, role="reference",
                name=(str(ref.get("name") or base.get("name") or "Reference").strip() or "Reference")[:60])
-    for k in ("marks", "map", "map_auto"):
+    for k in ("marks", "map", "map_auto", "length_ok"):
         if k not in ref:
             new.pop(k, None)
     if at is None:
@@ -218,8 +218,10 @@ def clean(data: dict, song_folder: Path) -> dict:
             **({"rehearsal": str(t["rehearsal"])[:30]} if isinstance(t.get("rehearsal"), str) else {}),
         }
         if file:
-            tracks.append(_file_track(dict(common, file=file, **{k: t[k] for k in ("offset", "marks", "map", "map_auto")
-                                                                if k in t})))
+            tracks.append(_file_track(dict(common, file=file,
+                                           # someone said the reference's length is right as it is: don't ask again
+                                           **({"length_ok": True} if role == "reference" and t.get("length_ok") else {}),
+                                           **{k: t[k] for k in ("offset", "marks", "map", "map_auto") if k in t})))
             continue
         tracks.append(dict(common, **{
             "pickup": pickup if pickup in PICKUPS else 0.0,

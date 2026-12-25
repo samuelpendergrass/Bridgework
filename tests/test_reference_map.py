@@ -105,4 +105,14 @@ def test_the_editor_saves_the_map(tmp_path):
     from bridgework import editor
     assert editor.clean_map_auto({"scores": [0.9, None, 2, "x"], "tempo": 64.0, "steps": -2}) == \
         {"scores": [0.9, None, None, None], "tempo": 64.0, "steps": -2.0}
+    assert editor.clean_map_auto({"scores": [0.9], "ok": [3, 1, 1, -2, "x", True]})["ok"] == [1, 3]
     assert editor.clean_map_auto([]) == {} and editor.clean_map_auto({"scores": "x"}) == {}
+
+
+def test_a_reference_said_to_be_the_right_length_stays_so_until_the_file_changes(tmp_path):
+    from bridgework import custom_tracks as ct
+    f = _song_with_reference(tmp_path, {})
+    ct.set_reference(f, {**ct.reference(f), "length_ok": True})
+    assert ct.reference(f)["length_ok"] is True
+    ct.set_reference(f, {"file": "other.wav", "offset": 0, "name": "Reference"})
+    assert "length_ok" not in ct.reference(f)

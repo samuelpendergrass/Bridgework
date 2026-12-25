@@ -3614,7 +3614,7 @@ function setExportDraw(){if(!SX){closePopup("setx");return}
      h("div",{class:"dim",style:"flex-basis:100%;font-size:12px"},...spareIn.map(t=>h("div",{text:t})))):[]),
    ...row("Format",mp3?h("button",{class:"btn small bsm "+mp3.level+(SX.sel==="mp3"?" on":""),style:"position:relative;padding:4px 10px","aria-label":"MP3: "+mp3.title,disabled:dis,onclick:()=>{SX.sel="mp3";setExportDraw()}},bsMark(mp3.level),"MP3"):chip(SX.format==="mp3","MP3",()=>{SX.format="mp3"}),chip(SX.format==="m4a","M4A",()=>{SX.format="m4a"},null,!D.formats.m4a))];
   kids.push(setPicture(marks),h("div",{class:"dim",style:"font-size:12px;margin-top:-6px",title:"Songs follow the service's timing, each in its key and arrangement here, with a short silence where playback pauses. Pads between songs and on songs play as in the service.",
-   text:D.songs.length?"Click a song to leave it out."+(D.strip.some(x=>x.n==null&&!x.out)?" Dotted items aren't in the files.":""):"No songs here can be mixed."}),open?setCard(open):"");
+   text:D.songs.length?"Click a song to leave it out."+(D.strip.some(x=>x.n==null&&!x.out)?" The narrow items aren't in the files.":""):"No songs here can be mixed."}),open?setCard(open):"");
   kids.push(h("div",{class:"form"},...rows));
   if(D.scheduled.length)kids.push(h("div",{class:"dim",style:"font-size:12px",text:"Parts start on for the positions scheduled in Planning Center: "+D.scheduled.join(", ")+"."}));
   D.notes.forEach(n=>kids.push(h("div",{class:"warnbox",text:n})))}
