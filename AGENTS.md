@@ -77,6 +77,7 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 | `themes.py` | The colors of the pages, as themes (Settings > Colors, kept per Mac). The pages' CSS names a color, `var(--attn)`, and never spells one out (a test checks); on a canvas, `tok("attn")`. A new color goes in `CLASSIC` and `GRAPHITE`; a new theme is one more entry in `THEMES`. Section colors aren't in a theme: `pro_build.py` |
 | `song_import.py` | Reads MultiTracks sets; builds song sets |
 | `service.py`, `layout.py`, `production.py` | Service layout, transitions, pads, LTC, videos, trigger gates, countdown |
+| `build_notes.py` | What the build has to say, for the build summary: each note is a `Note` (still a string, for the log) with a kind from `KINDS`: to fix (solid "!", will go wrong on the day), to check (dashed "?", may be on purpose) or info (folded away), the lane it's drawn on and where its button goes. A new build note needs a kind here |
 | `arrange.py`, `set_arrangements.py` | Arrangements; importing hand-built sets |
 | `lyric_text.py`, `lyrics.py`, `song_lyrics.py`, `existing_lyrics.py` | Lyrics text, timing, alternates, cues |
 | `lyric_regions.py` | `lyrics-regions` and the Tools tab: names a set's cue track(s) for AbleSet, from a `.proplaylist` (whole set; note 18 item, note 19 slide) or a `.pro` / playlist item (one song) |

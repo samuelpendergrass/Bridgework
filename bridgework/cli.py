@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from typing import Optional, Tuple
 
-from . import shared
+from . import build_notes, shared
 from . import als, arrange, lyric_regions, lyric_text, lyric_translate, lyrics, planning_center as pc, pro_playlist, pro_write, service, song_import, song_lyrics
 from .propresenter import read_presentation
 
@@ -500,8 +500,9 @@ def item_extra(items, production) -> dict:
 def build_service(items, library: Path, template: Path, services: Path, name: str, routes=None,
                   dry_run=False, gap: float = service.GAP_BARS, gap_before=None, lyrics_version="Default",
                   propresenter_library: str = None, out: Path = None, pro_dir: Path = None,
-                  production=None, same_key_gap: float = None) -> Path:
-    """`out` and `pro_dir` put the set and its loose presentations at fixed places (the service's
+                  production=None, same_key_gap: float = None, report: dict = None) -> Path:
+    """`report` is filled with what the app shows after a build: the sorted notes and the picture they're marked
+    on (build_notes). `out` and `pro_dir` put the set and its loose presentations at fixed places (the service's
     own folder); without them the set is written to `services` as "<name>.als" (replaced on each build)."""
     propresenter_library = propresenter_library or (
         Path.home() / "Documents" / "ProPresenter" / "Libraries" / "Default").as_uri()
@@ -529,10 +530,14 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
     else:
         out = Path(out)
         out.parent.mkdir(parents=True, exist_ok=True)
-    notes = []
-    als.write_als(out, service.build(layout, template, out, lyrics_version, production, notes))
+    notes, spans = [], {}
+    als.write_als(out, service.build(layout, template, out, lyrics_version, production, notes, spans))
     for n in notes:
         print("note:", n)
+
+    def note(*a, **k):
+        notes.append(build_notes.Note(*a, **k))
+        print("note:", notes[-1])
     print(f"wrote {out}")
 
     # ProPresenter: a playlist in plan order (no headers), one presentation per item.
@@ -554,10 +559,16 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
         used.add(k.lower())
         return k
 
-    for t, pos, title in layout.items:
+    all_off = getattr(production, "lyrics_off", None) or {}
+    for (t, pos, title), seg in zip(layout.items, layout.segments):
         ps = song_at.get(t) if any(abs(t - s) < 1e-6 for s in song_at) else None
+        wanted = ps is not None and len(set(all_off.get(str(ps.item.id)) or [])) < len(ps.placements)   # lyrics on somewhere
         if ps is not None:
             got = lyr.get(id(ps))
+            if got and len(got[1]) > song_lyrics.VELOCITY_LIMIT:
+                note(f"{ps.label}: {len(got[1])} slides, and a slide cue can only count to {song_lyrics.VELOCITY_LIMIT}.",
+                     "too-many-slides", ps.item.id,
+                     line=f"{ps.song.title} has {len(got[1])}. Cues can only count to {song_lyrics.VELOCITY_LIMIT}.")
             name = unique(ps.song.title)    # ProPresenter files are named after the song only
             if got and got[0].source == "tapped":
                 from . import lyric_text, pro_build
@@ -597,12 +608,21 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
                 playlist.append(pro_playlist.Item(name, f"{name}.pro", data,
                                                   parse_presentation(data).selected_arrangement))
                 print(f"  {pos}. {name}: slides from its lyrics ({arr_name} {service.pick_for(ps.item, lyrics_version)}); no cue timing yet")
+                if wanted:
+                    note(f"{ps.label}: its lyrics aren't timed, so nothing changes its slides.", "untimed", ps.item.id,
+                         line=f"{ps.song.title} has words, but they aren't timed.")
                 continue
             raw = sorted(Path(ps.song.folder).glob("*.pro"))
             if raw:
                 playlist.append(pro_playlist.Item(name, f"{name}.pro", pro_write.retitle(raw[0].read_bytes(), name)))
                 print(f"  {pos}. {name}: no lyrics timing yet ({raw[0].name} as is)")
+                if wanted:
+                    note(f"{ps.label}: {raw[0].name} isn't timed, so nothing changes its slides.", "untimed", ps.item.id,
+                         line=f"{ps.song.title} has a ProPresenter file, but it isn't timed.")
                 continue
+            if wanted:
+                note(f"{ps.label}: no lyrics, so ProPresenter shows a blank slide.", "no-lyrics", ps.item.id,
+                     line=f"ProPresenter shows a blank slide during {ps.song.title}.")
         name = unique(ps.song.title if ps else title)
         if blank_source is not None:
             data = pro_write.blank_presentation(blank_source.read_bytes(), name)
@@ -611,7 +631,8 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
             try:
                 s1, s2 = pro_build.find_style(library)
             except FileNotFoundError as e:
-                print(f"note: {name} isn't in the ProPresenter playlist, so the items after it are one place off: {e}")
+                note(f"{name} isn't in the ProPresenter playlist, so the items after it are one place off: {e}",
+                     "not-in-playlist", seg.item.id, line=f"{name} isn't in it, so everything after it is one place off.")
                 continue
             data = pro_build.build(name, lyric_text.LyricText("", [], {}), [pro_build.Arrangement("Placeholder", [None])],
                                    s1.read_bytes(), s2.read_bytes())
@@ -622,6 +643,8 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
     pl = out.with_suffix(".proplaylist")
     pro_playlist.write(pl, out.stem, playlist, propresenter_library)
     print(f"wrote {pl.name} ({len(playlist)} items; ProPresenter files also in {pro_dir.name}/)")
+    if report is not None:
+        report.update(notes=build_notes.describe(layout.notes + notes, layout), picture=build_notes.picture(layout, spans))
     return out
 
 

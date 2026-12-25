@@ -1903,7 +1903,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
         raise ValueError(f"No template at {template}")
     cfg = load_config()
     plan_prod = production_plan(root, state)
-    log = io.StringIO()
+    log, report = io.StringIO(), {}
     out_als, out_pl = paths.set_file(folder, st_name, date, ".als"), paths.set_file(folder, st_name, date, ".proplaylist")
     # one build of a service at a time, across every Mac
     lock, sid = shared.Locks(root / "Services", f".building {name}.json"), uuid.uuid4().hex
@@ -1919,7 +1919,7 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
             out = build(items, root / "Library", template, root / "Services", name,
                         gap=gap, same_key_gap=same_key_gap(root), lyrics_version=lyrics,
                         propresenter_library=cfg.get("propresenter_library") or None,
-                        out=out_als, pro_dir=folder / "ProPresenter", production=plan_prod)
+                        out=out_als, pro_dir=folder / "ProPresenter", production=plan_prod, report=report)
         paths.log(folder, f"built {out.name}" + (f" (the previous one is in History/{kept.name})" if kept else ""))
         st_now = load_state(folder)
         if refresh.from_snapshot(st_now.get("plan_items")) is None:       # the plan this set was built from
@@ -1931,10 +1931,9 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
     finally:
         lock.release(sid)
         production.progress("")
-    notes = [ln[6:] for ln in log.getvalue().splitlines() if ln.startswith("note: ")]
     applog.log.info("Built %s in %s:\n%s", out.name, folder.relative_to(root / "Services").as_posix(), log.getvalue().rstrip())
     return {"message": f"Built {out.name} and its ProPresenter playlist in {folder.relative_to(root / 'Services').as_posix()}.",
-            "notes": notes,
+            **report,                                  # the sorted notes and the picture (build_notes)
             "file": out.name, "folder": folder.relative_to(root / "Services").as_posix(), "log": log.getvalue()}
 
 
