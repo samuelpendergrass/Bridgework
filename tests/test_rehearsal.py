@@ -258,3 +258,32 @@ def test_a_failed_export_says_why(tmp_path, monkeypatch):
         assert code == 400 and why
     finally:
         server.shutdown()
+
+
+def test_the_untagged_tracks_a_set_export_asks_about(tmp_path):
+    song = si.Song(tmp_path, "Center", "C", 120.0, 4,
+                   [si.Stem(n, n + ".wav") for n in ("Click", "Guide", "EG 1", "EG 2", "EG 3", "Bass", "Synth Pad", "Acoustic")],
+                   [si.Section("Intro", 0), si.Section("", 16)], length=16)
+    names = lambda settings, **kw: [(t["part"], t["name"]) for t in rh.spare_tracks(song, settings, **kw)]
+    assert names({}) == []                                          # every guitar is tagged by its name
+    off = {"rehearsal": {"EG 2": "", "EG 3": "", "Acoustic": ""}}   # no other Acoustic is tagged, so it isn't one
+    assert names(off) == [("Electric", "EG 2"), ("Electric", "EG 3")]
+    assert names({"rehearsal": {"EG 1": "", "EG 2": "", "EG 3": ""}}) == []
+    mixed = {**off, "mixes": [{"name": "Live", "tracks": {"EG 3": {"on": False}}}], "default_mix": "Live"}
+    assert names(mixed) == [("Electric", "EG 2")]                   # the mix turns EG 3 off: it doesn't play either way
+    assert names(mixed, mix="") == names(off)                       # the service plays the song without a mix
+    assert names(off, sequence=[{"set": "Sets/Center.als"}]) == []  # a Live set's own clips play as they are
+
+
+def test_an_untagged_custom_track_is_named_too(tmp_path):
+    folder = _detected_song(tmp_path)
+    song = si.read_multitracks(folder)
+    core, idx = next((n, i) for n, i in ct.cores(song))
+    (ct.folder(folder) / "t1").mkdir(parents=True)
+    (ct.folder(folder) / "t1" / "c.wav").write_bytes(_wav(10))
+    take = {core: {"file": "t1/c.wav", "start": si.source_sections(song)[idx[0]][1], "section": idx[0]}}
+    track = {"id": "t1", "name": "Bass 2", "rehearsal": "", "takes": take}
+    ct.save(folder, {"tracks": [{**track, "in_set": True}]})
+    assert rh.spare_tracks(song, {}) == [{"part": "Bass", "name": "Bass 2 (custom)"}]
+    ct.save(folder, {"tracks": [{**track, "in_set": False}]})       # in no part and not in the set: never heard
+    assert rh.spare_tracks(song, {}) == []

@@ -3370,13 +3370,18 @@ function setExportDraw(){if(!SX){closePopup("setx");return}
  if(!D&&!SX.err)kids.push(h("div",{class:"dim",role:"status",text:"Reading the service…"}));
  if(D){const songs=setSongs(),parts=setParts(),kinds=setKinds(),shift=n=>(n>0?"+":"")+n;
   const noKey=songs.filter(s=>s.steps&&!D.pitch);
+  // untagged tracks of an instrument that has a tagged one, in the songs being exported
+  const spare=D.parts.filter(p=>songs.some(s=>s.spare.some(t=>t.part===p)));
+  const spareIn=[...new Set(songs.filter(s=>s.spare.length).map(s=>s.title+": "+s.spare.map(t=>t.name).join(", ")))];
   ready=songs.length&&parts.length&&kinds.length&&D.formats[SX.format]&&!noKey.length;
   const rows=[...row("Songs",...(D.songs.length?D.songs.map((s,i)=>chip(!SX.songOff[i],s.title+(s.key?" · "+s.key:"")+(s.steps?" ("+shift(s.steps)+")":"")+(s.arrangement?" · "+s.arrangement:""),()=>{SX.songOff[i]=!SX.songOff[i]})):[h("span",{class:"amber",text:"No songs here can be mixed."})])),
    ...row("Parts",...(D.parts.length?D.parts.map(p=>chip(!SX.partOff[p],p,()=>{SX.partOff[p]=!SX.partOff[p]})):[h("span",{class:"amber",text:"No tracks are tagged in these songs. Tag them in the Song editor."})])),
    ...row("Files",chip(SX.kinds.focus,"Focus",()=>{SX.kinds.focus=!SX.kinds.focus},"The part at full level, everything else turned down"),chip(SX.kinds.practice,"Practice",()=>{SX.kinds.practice=!SX.kinds.practice},"Everything except the part, to play along")),
    ...row("Everything else",...[6,12,18].map(d=>chip(SX.down===d,"−"+d+" dB",()=>{SX.down=d}))),
    ...row("Also in",chip(SX.click,"Click",()=>{SX.click=!SX.click}),chip(SX.guide,"Guide",()=>{SX.guide=!SX.guide})),
-   ...row("Untagged instruments",chip(SX.spare,"Mute",()=>{SX.spare=true},"Leave out the other tracks of an instrument that has a tagged one"),chip(!SX.spare,"Play",()=>{SX.spare=false})),
+   ...(spare.length?row("Untagged "+(spare.length>1?spare.slice(0,-1).join(", ")+" and "+spare[spare.length-1]:spare[0]),
+     chip(SX.spare,"Mute",()=>{SX.spare=true},"Leave these tracks out of every file"),chip(!SX.spare,"Play",()=>{SX.spare=false},"Let these tracks play with the band"),
+     h("div",{class:"dim",style:"flex-basis:100%;font-size:12px"},...spareIn.map(t=>h("div",{text:t})))):[]),
    ...row("Format",chip(SX.format==="mp3","MP3",()=>{SX.format="mp3"},null,!D.formats.mp3),chip(SX.format==="m4a","M4A",()=>{SX.format="m4a"},null,!D.formats.m4a))];
   kids.push(h("div",{class:"form"},...rows));
   if(D.scheduled.length)kids.push(h("div",{class:"dim",style:"font-size:12px",text:"Parts start on for the positions scheduled in Planning Center: "+D.scheduled.join(", ")+"."}));

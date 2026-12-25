@@ -421,3 +421,21 @@ def save_mix(song_folder: Path, arrangement: str, part: str, kind: str, fmt: str
         dest.mkdir(parents=True, exist_ok=True)
         shutil.move(str(made), str(out))
     return out
+
+
+def spare_tracks(song: si.Song, settings: dict, sequence: Optional[list] = None, mix: Optional[str] = None) -> List[dict]:
+    """The tracks an export's Mute / Play is about, as [{"part", "name"}] in the order of the parts: untagged ones
+    whose name says they're an instrument that has a tagged track (the Song editor page's rhSpares finds the same
+    ones). Left out are stems the mix turns off, which don't play either way, and an arrangement that plays a Live
+    set's own clips, where the choice does nothing."""
+    from . import setaudio
+    if sequence and setaudio.set_of(sequence):
+        return []
+    levels = si.mix_for(settings, mix)
+    tracks = [(s.name, stem_part(s.name, settings.get("rehearsal")), auto_part(s.name),
+               (levels.get(s.name) or {}).get("on") is not False) for s in song.stems]
+    if any(t["role"] != "reference" for t in ct.load(Path(song.folder))["tracks"]):
+        tracks += [(t["name"] + " (custom)", t["part"], t["auto"], True) for t in custom_clips(song, sequence)["tracks"]]
+    tagged = {part for _name, part, _auto, _on in tracks if part}
+    return [{"part": p, "name": name} for p in PARTS if p in tagged
+            for name, part, auto, on in tracks if not part and auto == p and on]
