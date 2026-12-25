@@ -3,7 +3,7 @@
 Layout (all positions in beats, 4/4):
   * Songs play in plan order, each in its Planning Center arrangement, in its own
     group. Songs with no header between them roll straight through with a
-    1-bar gap. A header between them (a new part of the service) means a pause.
+    short gap that puts the next song's first downbeat on a beat of the song before. A header between them (a new part of the service) means a pause.
   * Locators only mark Planning Center items (headers are ignored): a song's title, or
     "<item> [nosong]" for anything else. Nothing stops playback by locator; a pause is a
     clip named "Pause +PAUSE" on the Sections track, so whoever runs playback starts the
@@ -11,13 +11,15 @@ Layout (all positions in beats, 4/4):
   * One Click, Guide and Sections track (and the lyrics tracks) for the whole
     service; song stems are pitched to the plan's key. Click and Guide are
     never pitched.
-  * Tempo automation changes at each song.
+  * Tempo automation changes at each song's count-in, and in the silent gap before it (join_steps). What still
+    rings then keeps its own speed (Bend).
 
 The set is written to the Services folder; audio stays in the Library and is
 referenced relative to the set file (Services and Library sit side by side).
 """
 from __future__ import annotations
 
+import math
 import os
 import re
 from dataclasses import dataclass, field
@@ -33,7 +35,7 @@ GAP_BARS = 1
 SAME_KEY_GAP_BARS = 0  # songs in the same key: the next count-in starts on the Ending downbeat
 NONSONG_BARS = 4
 PAD_LEAD_BARS = 1      # after the countdown, a key-change pad plays alone this long before the first song's count-in;
-                       # between songs the count-in starts with the pad, on the first bar line once it's in
+                       # between songs the count-in starts once the pad is in
 
 NOTES = {"C": 0, "C#": 1, "Db": 1, "D": 2, "D#": 3, "Eb": 3, "E": 4, "F": 5, "F#": 6, "Gb": 6,
          "G": 7, "G#": 8, "Ab": 8, "A": 9, "A#": 10, "Bb": 10, "B": 11, "Cb": 11}
@@ -68,7 +70,9 @@ class PlanItem:
     gap_after: Optional[float] = None    # bars of space after a non-song item before the next song (set by hand)
     mix: Optional[str] = None            # the song's mix for this service: a name, "" for none, None for its default
     layout: Optional[str] = None         # the song's lyrics layout for this service: a name, None for the service's pick
-    gap_before: Optional[float] = None   # bars of space between the song before and this one (set by hand)
+    gap_before: Optional[float] = None   # bars of space between the song before and this one's count-in (set by hand)
+    land_before: Optional[float] = None  # beats of the song before, from its End to this song's first downbeat (set by hand)
+    land_on: str = "beat"                # where it lands when nothing is set: the song before's next "beat" or "bar"
 
 
 @dataclass
@@ -95,6 +99,12 @@ class PlacedSong:
     def bpm(self) -> float:
         """The tempo the song plays at in this service."""
         return self.item.bpm or self.song.bpm
+
+    @property
+    def count_in(self) -> float:
+        """The beats of count-in before its first downbeat (only the band hears them)."""
+        first = self.placements[0] if self.placements else None
+        return first.dst_end if first is not None and si.is_count_in(first.name) else 0.0
 
     @property
     def audio_end(self) -> float:
@@ -129,6 +139,45 @@ class Segment:
 
 
 @dataclass
+class Join:
+    """How a song follows the one before without a pause. Beats are the first song's, from its End."""
+    land: float                 # where the next song's first downbeat lands
+    gap: float                  # seconds from the End to the next count-in (negative: it starts before the End)
+    count: float                # the next song's count-in, in its own beats
+    bpm: float                  # the first song's tempo
+    next_bpm: float
+    beat: float                 # where it lands by itself, on the next beat
+    bar: float                  # and on the next bar
+    pulse: float                # one beat of the first song as it's counted: 1, or 1.5 in 6/8 and 9/8
+    measure: float              # and one bar of it
+    hand: str = ""              # what was set by hand: "land", "gap" (the count-in's place, in bars) or nothing
+
+
+class Bend:
+    """Where a song's beats are in the set once the tempo isn't its own any more: its last notes ring on in real
+    time while the set moves to the next song's tempo. `points`: (beat had the tempo stayed, beat in the set)."""
+
+    def __init__(self, points: List[Tuple[float, float]], slope: float):
+        self.points, self.slope = points, slope         # `slope`: set beats per own beat after the last point
+
+    def _map(self, x: float, a: int) -> float:
+        b, pts = 1 - a, self.points
+        if x <= pts[0][a]:
+            return x - pts[0][a] + pts[0][b]
+        for p, q in zip(pts, pts[1:]):
+            if x <= q[a]:
+                return p[b] + (x - p[a]) * (q[b] - p[b]) / (q[a] - p[a])
+        k = self.slope if a == 0 else 1 / self.slope
+        return pts[-1][b] + (x - pts[-1][a]) * k
+
+    def to_set(self, x: float) -> float:
+        return self._map(x, 0)
+
+    def from_set(self, x: float) -> float:
+        return self._map(x, 1)
+
+
+@dataclass
 class Layout:
     songs: List[PlacedSong]
     locators: List[Tuple[float, str]]
@@ -139,6 +188,8 @@ class Layout:
     pauses: List[float] = field(default_factory=list)    # where playback pauses (a "+PAUSE" clip on the Sections track)
     stretched: dict = field(default_factory=dict)        # "<id>|<id>" -> (bars of space it would have had, bars it got)
     cramped: dict = field(default_factory=dict)          # "<id>|<id>" -> (bars set by hand, bars a key-change pad wanted)
+    joins: Dict[str, Join] = field(default_factory=dict)  # "<id>|<id>" -> how a song follows the song before
+    meters: List[Tuple[float, str]] = field(default_factory=list)    # (beat, meter): a short bar, so a song starts on a bar line
 
     def seconds(self, a: float, b: float) -> float:
         """Real time from beat a to beat b under the tempo steps."""
@@ -150,6 +201,22 @@ class Layout:
             if hi > lo:
                 total += (hi - lo) * 60.0 / bpm
         return total
+
+    def bend(self, ps: PlacedSong) -> Optional[Bend]:
+        """How `ps` keeps its own speed past where the set's tempo changes for the next song (None: it needn't)."""
+        seg = next((g for g in self.segments if g.song is ps), None)
+        if seg is None or seg.stop is not None:         # it has rung out before the next one starts
+            return None
+        own, at, now = ps.start, ps.start, ps.bpm
+        points: List[Tuple[float, float]] = []
+        for t, bpm in self.tempo:
+            if t <= ps.start + ps.count_in + 1e-6:      # its own steps
+                continue
+            own, at = own + (t - at) * ps.bpm / now, t
+            if points or abs(bpm - ps.bpm) > 1e-6:
+                points.append((own, at))
+            now = bpm
+        return Bend(points, now / ps.bpm) if points else None
 
 
 def group_stems(ps: PlacedSong) -> list:
@@ -193,6 +260,32 @@ def key_change_pad_start(end: float, bpm: float, wait: float, pad_in: float = 0.
     return end + float(wait) * bpm / 60 + float(pad_in or 0) * BAR
 
 
+SNAP = 0.06         # seconds: a gap this short can't be a beat of its own (Live's tempo stops at 999)
+
+
+def join_steps(end: float, bpm: float, gap: float, count: float, next_bpm: float) -> Tuple[float, List[Tuple[float, float]]]:
+    """(the beat the next song starts on, tempo steps up to its first downbeat) for a count-in that starts
+    `gap` seconds after `end`, the last song's End. Songs start on whole beats from there: the silent stretch
+    gets the tempo that makes it come out even. Nobody hears that: the last song's audio is laid out against it
+    (Bend), and its click has stopped."""
+    beats = gap * bpm / 60
+    whole = round(beats * 2) / 2                        # (half beats: a 6/8 song's beat is one and a half)
+    if abs(beats - whole) < 1e-6:
+        return end + whole, [(end + whole, next_bpm)]
+    if gap >= SNAP:
+        k = round(end + beats) - end
+        k = k if k >= 1 else k + 1
+        return end + k, [(end, k * 60 / gap), (end + k, next_bpm)]
+    if gap > -SNAP and count:                # as good as on the End: the count-in takes up the difference
+        return end, [(end, count * 60 / (count * 60 / next_bpm + gap)), (end + count, next_bpm)]
+    # it starts over the last song: the beat it comes in on is stretched or squeezed to end right there
+    low = end + math.floor(beats)
+    part = beats - math.floor(beats)                    # of a beat, from `low` to the count-in
+    if part >= 0.25:
+        return low + 1, [(low, bpm / part), (low + 1, next_bpm)]
+    return low, [(low - 1, bpm / (1 + part)), (low, next_bpm)]
+
+
 CALL_TO_WORSHIP = "Call to Worship"     # the locator for the pad held before the first song
 
 
@@ -200,12 +293,14 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             gap_before: dict = None, item_seconds: dict = None, item_extra: dict = None,
             key_change=None, item_tail: dict = None, same_key_gap: float = None) -> Layout:
     """`gap` is the space in bars between a song's real end and the next song's
-    Count In; negative overlaps them. `same_key_gap` is used instead when both songs are known to be
+    Count In; negative overlaps them. From song to song that is only the least of it: what people hear is the
+    next song's first downbeat, so that lands on the next beat of the song before (or the next bar: a PlanItem's
+    `land_on`; or `land_before` beats after its End, set by hand). `same_key_gap` is used instead when both songs are known to be
     in the same key (None: `gap` for them too). A PlanItem's own `gap_before` replaces it for that one
     transition; `gap_before` here does by song title (the command line's --gap-before).
     `key_change(prev, item, song)` says whether the join from the segment `prev` into the song is a
-    key change with a pad: None, or (wait seconds, pad in bars). Then the song's count-in waits for
-    the first bar line once the pad is in (after the countdown, for PAD_LEAD_BARS more), so the gap only ever grows.
+    key change with a pad: None, or (wait seconds, pad in bars). Then the song's count-in waits until the pad
+    is in (after the countdown, for the first bar line PAD_LEAD_BARS later, so that gap only ever grows).
     `item_tail` gives an item (by id) a file that plays on past its End: then `item_seconds` is its
     End (the countdown's zero point), exactly, and the tail is only drawn, or waited for by a pause.
     `item_seconds` gives a non-song item (by id) more room than the usual few bars, e.g. the
@@ -216,6 +311,51 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
     item_extra = item_extra or {}      # more room after an item (the pad's time before the first song)
     item_tail = item_tail or {}
     read: dict = {}
+    tempo: List[Tuple[float, float]] = []
+    joins: Dict[str, Join] = {}
+    meters: List[Tuple[float, str]] = []
+    line = 0.0                         # a bar line: the bars count from the last song that needed a short bar before it
+
+    def next_bar(b: float) -> float:
+        return line + _next_bar(b - line)
+
+    def follow(last: PlacedSong, ps: PlacedSong, gap_given: Optional[float], kc) -> float:
+        """The beat a song starts on after `last`, with no pause between: its count-in is placed so that its first
+        downbeat lands on a beat of `last`. Adds the tempo steps, and the short bar if it takes one."""
+        nonlocal line
+        it, bpm = ps.item, last.bpm
+        count = ps.count_in * bpm / ps.bpm                # its count-in, in the last song's beats
+        same = (last.item.key or last.song.key) and (last.item.key or last.song.key) == (it.key or ps.song.key)
+        wait = key_change_pad_start(0, bpm, *kc) if kc else None
+        least = wait if kc else (same_key_gap if same_key_gap is not None and same else gap) * BAR
+        early = 0.05 * bpm / 60                           # beats: a count-in this much over the Ending isn't heard
+        measure = float(last.song.numerator or BAR)
+        pulse = 1.5 if re.fullmatch(r"(6|9|12)/8", last.song.meter or "") else 1.0
+        beat, bar = (max(0.0, math.ceil((least + count - early) / x) * x) for x in (pulse, measure))
+        given = it.gap_before if it.gap_before is not None else gap_given
+        if it.land_before is not None:
+            land, hand = it.land_before, "land"
+        elif given is not None:                           # from the bar line its End is on, or the next one, by its own bars
+            size = last.end - last.start
+            land, hand = _next_bar(size) - size + given * BAR + count, "gap"
+        else:
+            land, hand = (bar if it.land_on == "bar" else beat), ""
+        secs = (land - count) * 60 / bpm
+        tkey = f"{last.item.id}|{it.id}"
+        joins[tkey] = Join(land, secs, ps.count_in, bpm, ps.bpm, beat, bar, pulse, measure, hand)
+        if kc and hand and land - count < wait - early:
+            cramped[tkey] = (round((land - count) / BAR * 8) / 8, round(wait / BAR * 8) / 8)
+            notes.append(f"{last.item.title} → {it.title}: the key-change pad comes in after {it.title}'s count-in "
+                         f"starts, because the time between was set by hand.")
+        start, steps = join_steps(last.end, bpm, secs, ps.count_in, ps.bpm)
+        tempo.extend(steps)
+        over = (start - line) % BAR
+        if min(over, BAR - over) > 1e-6:
+            den = next((d for d in (4, 8, 16) if abs(over * d / 4 - round(over * d / 4)) < 1e-6), None)
+            if den:
+                meters.extend([(start - over, f"{round(over * den / 4)}/{den}"), (start, "4/4")])
+                line = start
+        return start
 
     def song_for(it: PlanItem) -> si.Song:
         folder = it.folder or find_folder(it.title)
@@ -241,7 +381,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
     def stop_after_song():
         nonlocal t, last_song_end, last_audio_end
         if last_song_end is not None:
-            stop = _next_bar(max(last_song_end, last_audio_end))   # let the ending ring out
+            stop = next_bar(max(last_song_end, last_audio_end))   # let the ending ring out
             pauses.append(stop)
             if segments:
                 segments[-1].stop = stop
@@ -270,12 +410,12 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             playlist.append((t, position, it.title))
             locators.append((t, f"{it.title} [nosong]"))
             runs_on = it.id in item_extra      # the countdown leading straight into the first song: no pause
-            stop = None if runs_on else _next_bar(tail)        # a pause waits for the file to finish
+            stop = None if runs_on else next_bar(tail)        # a pause waits for the file to finish
             if stop is not None:
                 pauses.append(stop)
             segments.append(Segment(it, t, end, stop=stop, tail_end=tail if tail > end else None))
             # timed from the End itself: "1 bar" after the countdown is one bar after its clock reads zero
-            t = stop if stop is not None else (end if tail > end else _next_bar(end))
+            t = stop if stop is not None else (end if tail > end else next_bar(end))
             if it.gap_after is not None:
                 t += max(0.0, it.gap_after) * BAR          # chosen by hand: replaces the usual bar and any hold
                 continue
@@ -294,40 +434,31 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         notes += [f"{song.title}: {n}" for n in song.notes]
         si.check_meter(song)        # the set stays 4/4 in Live's ruler; every position is in beats, so other meters play right
         by_hand = False         # a space picked for this transition: it stands, even when a key-change pad wants more
-        if last_song_end is not None:
-            if header_since_song or it.stop_before:
-                stop_after_song()
-            else:
-                g = it.gap_before if it.gap_before is not None else gap_before.get(it.title.lower())
-                by_hand = g is not None
-                if not by_hand:
-                    was, now = segments[-1].item.key or segments[-1].song.song.key, it.key or song.key
-                    g = same_key_gap if same_key_gap is not None and was and was == now else gap
-                t = _next_bar(last_song_end) + g * BAR
+        last = segments[-1].song if segments and last_song_end is not None else None
+        if last is not None and (header_since_song or it.stop_before):
+            stop_after_song()
+            last = None
         prev = segments[-1] if segments else None
         if prev is not None and prev.song is None and prev.item.gap_after is not None:
             by_hand = True
-        rolling = prev is not None and (prev.song is None and prev.stop is None or
-                                        prev.song is not None and last_song_end is not None)
+        rolling = prev is not None and (prev.song is None and prev.stop is None or last is not None)
         kc = key_change(prev, it, song) if key_change and rolling else None
-        if kc:
+        if kc and last is None:              # the countdown, into the first song
             wait, pad_in = kc
-            bpm = prev.song.bpm if prev.song else (songs[-1].bpm if songs else (first_bpm or it.bpm or song.bpm))
-            # whole bars after the End (a song's End is on a bar line; the countdown's zero point may not be)
-            alone = 0 if prev.song else PAD_LEAD_BARS * BAR
-            lead = key_change_pad_start(prev.end, bpm, wait, pad_in) + alone - prev.end
+            bpm = songs[-1].bpm if songs else (first_bpm or it.bpm or song.bpm)
+            # whole bars after the zero point (which may not be on a bar line)
+            lead = key_change_pad_start(prev.end, bpm, wait, pad_in) + PAD_LEAD_BARS * BAR - prev.end
             need = prev.end + -(-lead // BAR) * BAR
             tkey = f"{prev.item.id}|{it.id}"
+            had, wants = (t - prev.end) / BAR, (need - prev.end) / BAR
             if need > t and by_hand:
-                had = (t - prev.end) / BAR
-                cramped[tkey] = (round(had * 8) / 8, round((need - prev.end) / BAR * 8) / 8)
+                cramped[tkey] = (round(had * 8) / 8, round(wants * 8) / 8)
                 notes.append(f"{prev.item.title} → {it.title}: the key-change pad comes in after {it.title}'s count-in "
-                             f"starts, because the space was set to {had:g} bars (it needs {(need - prev.end) / BAR:g}).")
+                             f"starts, because the space was set to {had:g} bars (it needs {wants:g}).")
             elif need > t:
-                had = (t - prev.end) / BAR
-                stretched[tkey] = (round(had * 8) / 8, round((need - prev.end) / BAR * 8) / 8)
+                stretched[tkey] = (round(had * 8) / 8, round(wants * 8) / 8)
                 notes.append(f"{prev.item.title} → {it.title}: the key-change pad needs room to come in before the "
-                             f"count-in, so the space grew from {had:g} to {(need - prev.end) / BAR:g} bars.")
+                             f"count-in, so the space grew from {had:g} to {wants:g} bars.")
                 t = need
         if it.sequence or song.set_path:
             from . import setaudio
@@ -350,6 +481,11 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         placements = arrange.place(song, seq)[0] if seq else si.straight_through(song)
         steps = transpose_steps(song.key, it.key)
         placed = PlacedSong(it, song, placements, t, steps)
+        if last is not None:
+            t = follow(last, placed, gap_before.get(it.title.lower()), kc)
+            placed.start = t
+        else:
+            tempo.append((t if songs else 0.0, placed.bpm))
         songs.append(placed)
         segments.append(Segment(it, t, placed.end, placed))
         locators.append((t, placed.title))
@@ -359,8 +495,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         t = placed.end
     stop_after_song()
 
-    tempo = [(s.start if i else 0.0, s.bpm) for i, s in enumerate(songs)]
-    return Layout(songs, sorted(locators), tempo, notes, playlist, segments, sorted(pauses), stretched, cramped)
+    return Layout(songs, sorted(locators), tempo, notes, playlist, segments, sorted(pauses), stretched, cramped, joins, meters)
 
 
 PAUSE_NAME = "Pause +PAUSE"
@@ -562,6 +697,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
     xml = si._rename_returns(xml, ids)
     xml = si._set_tempo(xml, layout.tempo[0][1] if layout.tempo else 120, 4)
     xml = _set_tempo_steps(xml, layout.tempo) if layout.tempo else xml
+    xml = si._set_signature_steps(xml, layout.meters)
     xml = _set_locators(xml, layout.locators)
     out_dir = Path(os.path.abspath(out)).parent
 
@@ -583,6 +719,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
         edits.append((t.start, t.end + len(rest) - len(rest.lstrip()), "\x00" if t is own[0] else ""))
 
     clip_id = 0
+    bends = {id(ps): layout.bend(ps) for ps in layout.songs}      # the songs that ring on over a change of tempo
 
     def location(ps: PlacedSong, stem: si.Stem) -> si.FileLocation:
         path = Path(os.path.abspath(Path(ps.song.folder) / "MultiTracks" / stem.file))
@@ -603,7 +740,9 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
     def stem_clips(ps: PlacedSong, stem: si.Stem, pitch: bool, until: Optional[float] = None) -> List[str]:
         """Clips for one song's stem; `until` trims them so a shared track never overlaps itself."""
         nonlocal clip_id
-        clips = []
+        clips, bend = [], bends[id(ps)]
+        if until is not None and bend:
+            until = bend.from_set(until)
         for r in stem_regions(ps, stem):
             if until is not None:
                 over = ps.start + r.dst_start + (r.src_end - r.src_start) - until
@@ -614,7 +753,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
                 if r.src_end <= r.src_start:
                     continue
             clips.append(si._audio_clip(stem, ps.song, clip_id, r, ps.start,
-                                        ps.transpose if pitch else 0, location(ps, r.src_stem or stem)))
+                                        ps.transpose if pitch else 0, location(ps, r.src_stem or stem), bend=bend))
             clip_id += 1
         return clips
 
@@ -723,6 +862,9 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
         for k, (ps, got) in enumerate(refs):
             nxt = refs[k + 1][0] if k + 1 < len(refs) else None
             until = nxt.start + ref_regions(nxt)[0].dst_start if nxt and ref_regions(nxt) else None
+            bend = bends[id(ps)]
+            if until is not None and bend:
+                until = bend.from_set(until)
             if got is None:                            # the set's own reference: its clips where it has them
                 rs = ps.song.set_reference
                 for r in ref_regions(ps):
@@ -731,7 +873,8 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
                                          r.dst_start, fade=r.fade, fade_in=r.fade_in, pitch=r.pitch, warp=r.warp, src_stem=r.src_stem)
                         if r.src_end <= r.src_start:
                             continue
-                    clips.append(si._audio_clip(rs, ps.song, clip_id, r, ps.start, ps.transpose, location(ps, r.src_stem or rs)))
+                    clips.append(si._audio_clip(rs, ps.song, clip_id, r, ps.start, ps.transpose, location(ps, r.src_stem or rs),
+                                                bend=bend))
                     clip_id += 1
                 continue
             stem, rel, off, _name, _aux, warp = got
@@ -747,7 +890,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
                         continue
                 clips.append(si._audio_clip(stem, ps.song, clip_id, r, ps.start,
                                             si.reference_transpose(ps.song) + ps.transpose, loc,
-                                            audio_offset=r_off, warp_points=r_warp))
+                                            audio_offset=r_off, warp_points=r_warp, bend=bend))
                 clip_id += 1
         aux = next((x[1][4] for x in refs if x[1] and x[1][4]), None)
         body = group_output(si.clips_like_track(si.set_color(audio_track("Reference", aux, None, clips), colors.get("reference"))), output)
@@ -783,7 +926,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
                 path = Path(os.path.abspath(Path(ps.song.folder) / rel))
                 loc = si.FileLocation(os.path.relpath(path, out_dir).replace(os.sep, "/"), 1, str(path))
                 clips.append(si._audio_clip(stem, ps.song, clip_id, region, ps.start, 0 if keep else transpose + ps.transpose, loc,
-                                            audio_offset=audio_offset, warp_points=warp))
+                                            audio_offset=audio_offset, warp_points=warp, bend=bends[id(ps)]))
                 clip_id += 1
             body = audio_track(track["name"], track["aux"], gid, clips)
             parts.append(si.clips_like_track(si.set_color(body, gcol if colors.get("tracks") == "group" else None),
@@ -1007,8 +1150,11 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
             bkey = (b.item.key or b.song.song.key) if b is not None and b.song else ""
             is_open = bool(opening and opening["key"] == tkey)
             if (is_open and opening["kc"]) or (a.song and b is not None and b.song and akey and bkey and akey != bkey):
-                bpm_at = next((bp for tt, bp in reversed(layout.tempo) if tt <= a.end), layout.tempo[0][1] if layout.tempo else 120)
+                bpm_at = a.song.bpm if a.song else next((bp for tt, bp in reversed(layout.tempo) if tt <= a.end), layout.tempo[0][1] if layout.tempo else 120)
                 start = key_change_pad_start(a.end, bpm_at, pad_wait(plan, pad), pad.get("in"))
+            bend = layout.bend(a.song) if a.song else None
+            if bend:
+                start = bend.to_set(start)
             if opening and opening["key"] == tkey and opening.get("via"):
                 end = next(g for g in segs if str(g.item.id) == opening["first"]).start + float(pad.get("out") or 0) * BAR
             elif b is not None:

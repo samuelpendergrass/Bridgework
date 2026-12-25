@@ -213,16 +213,19 @@ Details:
   referenced relative to the set. Template and Samples live in `Tracks/Config/`
   (`bridgework migrate-layout` or Settings moves an older folder there).
 - **Flow** – songs with no Planning Center header between them roll straight
-  through (1-bar gap; none between songs in the same key). A header between songs, or a non-song item, ends the run
+  through (no pause; see Gaps). A header between songs, or a non-song item, ends the run
   with a STOP. Each non-song item gets a `[nosong]` locator, 4 bars and a STOP.
 - **Warping** – Complex Pro for all audio.
 - **Tempo** – automation per song; BPM editable per service (warn over ±8%).
 - **Keys** – transposition from the plan key vs. the library key, by the
   smallest move (−5 to +6). Click and Guide are never pitched.
 - **Gaps** – measured from where the song really ends (the downbeat of its
-  Ending section, where the click stops), not the end of the files. Default
-  1 bar; negative overlaps the next song's Count In. Nudged in ⅛ ¼ ½ 1 2 bar
-  steps. The ending's ring-out keeps playing under the next Count In.
+  Ending) to the next song's first downbeat, in the first song's beats: that is
+  what people hear, so it lands on the first beat (or bar, picked per
+  transition) that leaves room for the count-in. A key change's count-in waits
+  for its pad. Songs start on whole beats in the set: the silent gap gets its own
+  tempo to come out even, a short bar puts the song on a bar line, and warp
+  markers keep the ring-out at its own speed (`service.join_steps`, `Bend`).
 - **Pads** – same-key transitions: start 2 bars before the previous song ends,
   slow fade in/out. Key-change transitions: start when the previous song ends
   (never earlier). Both continue into the next song (default +2 bars, or to the

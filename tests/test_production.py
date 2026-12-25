@@ -270,15 +270,14 @@ def test_a_key_change_pad_moves_the_next_song(monkeypatch):
     plan = prod.Plan(Path("."), Path("."), {"a|b": {"pad": pad}}, opening=dict(prod.OPENING_DEFAULT))
     lay = _lay(monkeypatch, items, plan)
     # End = beat 32; the pad comes in 3 s (3.5 beats at 70 bpm) later, at 35.5; B's count-in starts
-    # with it, on the first bar line once it's in: 36, the usual 1 bar, so nothing has to move
+    # on the first beat once it's in: 36
     assert service.key_change_pad_start(32, 70, 3) == 35.5
     assert [s.start for s in lay.songs] == [0, 36] and not lay.stretched and not lay.notes
-    # faster, 3 s reaches past the first bar: at 128 bpm the pad is in at 6.4 beats, so the count-in is at 2 bars
+    # faster: at 128 bpm the pad is in at 6.4 beats, so the count-in is at 7 (and at 8, a bar line, when that's picked)
     fast = [P("song", "A", key="D", id="a", bpm=128), P("song", "B", key="C", id="b", bpm=128)]
-    lay = _lay(monkeypatch, fast, plan)
-    assert [s.start for s in lay.songs] == [0, 40]
-    assert lay.stretched == {"a|b": (1, 2)}
-    assert any("grew from 1 to 2 bars" in n for n in lay.notes)
+    assert [s.start for s in _lay(monkeypatch, fast, plan).songs] == [0, 39]
+    fast[1].land_on = "bar"
+    assert [s.start for s in _lay(monkeypatch, fast, plan).songs] == [0, 40]
     # a pad that comes in right on a bar line (3 s = 4 beats at 80 bpm) has the count-in there with it
     even = [P("song", "A", key="D", id="a", bpm=80), P("song", "B", key="C", id="b", bpm=80)]
     assert [s.start for s in _lay(monkeypatch, even, plan).songs] == [0, 36]
@@ -295,10 +294,10 @@ def test_a_key_change_pad_moves_the_next_song(monkeypatch):
     # a shorter one set by hand wins too: the count-in starts where it says, and the pad comes in over it
     tight = _lay(monkeypatch, items, plan, gap_before={"B": 0.5})
     assert [s.start for s in tight.songs] == [0, 34] and not tight.stretched
-    assert tight.cramped == {"a|b": (0.5, 1)} and any("comes in after B's count-in" in n for n in tight.notes)
-    # a longer wait set on the transition: 8 s = 9.33 beats -> pad at 41.33, count-in at 44
+    assert tight.cramped == {"a|b": (0.5, 0.875)} and any("comes in after B's count-in" in n for n in tight.notes)
+    # a longer wait set on the transition: 8 s = 9.33 beats -> pad at 41.33, count-in at 42
     long_ = prod.Plan(Path("."), Path("."), {"a|b": {"pad": dict(pad, wait=8)}}, opening=dict(prod.OPENING_DEFAULT))
-    assert [s.start for s in _lay(monkeypatch, items, long_).songs] == [0, 44]
+    assert [s.start for s in _lay(monkeypatch, items, long_).songs] == [0, 42]
 
 
 def test_songs_in_the_same_key_have_a_default_gap_of_their_own(monkeypatch, tmp_path):
