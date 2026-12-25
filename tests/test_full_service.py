@@ -171,7 +171,8 @@ def test_the_click_stops_at_each_songs_end(built):
     clicks = _clips(built, "Click +CLICK")
     assert [max(e for s, e, *_ in clicks if a <= s < b) for a, b in ((20, 56), (56, 100), (100, 148), (148, 999))] == \
         [48, 96, 128, 188]                                  # each Ending's downbeat (the Sections above)
-    assert [e for _s, e, *_ in _clips(built, "Bass")][:2] == [56, 104]
+    # Morning Road rings 2 s past its section, over the next count-in: 4 beats of its own, 2 at the slower tempo there
+    assert [e for _s, e, *_ in _clips(built, "Bass")][:2] == [56, 102]
 
 
 def test_where_a_songs_click_stops(tmp_path):

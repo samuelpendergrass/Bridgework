@@ -14,6 +14,7 @@ or changes a MultiTracks download.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import getpass
 import io
 import json
@@ -463,7 +464,6 @@ def item_type(it, state: dict, countdown: bool = False) -> tuple:
 
 def apply_types(raw: list, state: dict) -> list:
     """Items the service typed as a header are headers to the Live set (no locator, no pause)."""
-    import dataclasses
     mine = state.get("item_types") or {}
     if not any(v == "header" for v in mine.values()):
         return raw
@@ -481,7 +481,6 @@ def drop_left_out(raw: list, state: dict) -> list:
 def attach_items(raw: list, state: dict) -> list:
     """Plan items that Planning Center doesn't tag as songs but the service attached a library song to
     (service.json attached[item id] = song folder) count as songs from here on."""
-    import dataclasses
     att = state.get("attached") or {}
     if not att:
         return raw
@@ -1289,6 +1288,9 @@ def apply_state(raw: list, state: dict) -> list:
             t = trans.get(f"{ra.id}|{rb.id}") or {}
             if t.get("gap") is not None:
                 b.gap_before = float(t["gap"])
+            if t.get("land") is not None:                  # beats to its first downbeat (`gap`: bars to its count-in, set before)
+                b.land_before = float(t["land"])
+            b.land_on = "bar" if t.get("on") == "bar" else "beat"
             b.stop_before = bool(t.get("stop"))
     return items
 
@@ -1808,6 +1810,7 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
                        "notes": layout.notes, "segments": preview_segments(rows, layout),
                        "stretched": {k: list(v) for k, v in layout.stretched.items()},
                        "cramped": {k: list(v) for k, v in layout.cramped.items()},
+                       "joins": {k: dataclasses.asdict(j) for k, j in layout.joins.items()},
                        "opening": production.opening_info(pplan, layout.segments),
                        "groups": service.group_order(layout),
                        "bumper": bumper_info(rows, layout, pplan)}
@@ -1941,7 +1944,6 @@ def rehearsal_timing(root: Path, items: list, state: dict, gap: float, mixed: se
     seconds from the start of the song before to this one's (overlaps and room for a key-change pad included),
     None when playback pauses between them or something that isn't mixed is there. `pads` are the ones on the song
     or after it, in seconds from its start; one that needs the next song to make sense says "into"."""
-    import dataclasses
     from .cli import find_song_folder, item_extra, item_seconds, item_tail
     lib = root / "Library"
     # the mixes play at each song's own tempo; a song that can't be mixed keeps its place as an item

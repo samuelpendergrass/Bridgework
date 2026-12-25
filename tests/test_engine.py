@@ -1652,7 +1652,12 @@ def test_a_9_8_song_lays_out_in_a_service():
         svc.si.read_multitracks = real
     a, b = layout.songs
     assert a.start == 0 and a.end == 27
-    assert b.start % service.BAR == 0 and b.start >= 28      # the next song still starts on a bar line of the set
+    # a bar after the Ending at least, and its first downbeat lands on one of A's beats (a 9/8 beat is 1.5)
+    assert b.start >= 31 and (b.start + b.count_in - a.end) % 1.5 == 0
+    # the set's 4/4 ruler gets a short bar, so B still starts on a bar line
+    (t, short), (back, full) = layout.meters
+    n, d = (int(x) for x in short.split("/"))
+    assert t % 4 == 0 and t + n * 4 / d == b.start == back and full == "4/4"
 
 
 def test_service_item_attached_to_a_library_song(tmp_path):

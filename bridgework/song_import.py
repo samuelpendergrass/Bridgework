@@ -215,7 +215,7 @@ def meter_label(song: "Song") -> str:
 
 def check_meter(song: "Song") -> None:
     """Every meter can be laid out: positions are in quarter-note beats, so a 9/8 bar is 4.5 of them. A song's set
-    keeps its own meter in Live's ruler; a service set stays 4/4 and each song starts on one of its bar lines."""
+    keeps its own meter in Live's ruler; a service set stays 4/4, with a short bar where it takes one for the next song to start on a bar line."""
     return None
 
 
@@ -1135,9 +1135,20 @@ class FileLocation:
     absolute: str = ""
 
 
+def _between(markers: List[Tuple[float, float]]):
+    """The file second at a clip beat, by its warp markers (second, beat), going on at the same speed past either end."""
+    pts = sorted((b, s) for s, b in markers)
+
+    def seconds(beat: float) -> float:
+        i = next((k for k in range(1, len(pts)) if beat <= pts[k][0]), len(pts) - 1)
+        (b0, s0), (b1, s1) = pts[i - 1], pts[i]
+        return s0 + (beat - b0) * (s1 - s0) / (b1 - b0)
+    return seconds
+
+
 def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
                 offset: float = 0.0, transpose: int = 0, location: FileLocation = None,
-                audio_offset: float = 0.0, warp_points: List[Tuple[float, float]] = None) -> str:
+                audio_offset: float = 0.0, warp_points: List[Tuple[float, float]] = None, bend=None) -> str:
     """An arrangement clip playing `region` of the stem, warped straight at the song tempo.
     Laid out the way Live writes a split clip: the clip's beat 0 is the region start."""
     c = _skeleton("audio_clip.xml")
@@ -1184,14 +1195,28 @@ def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
     else:
         markers = [(audio_offset, -s0)] if s0 else []
         markers += [(s0 * spb + audio_offset, 0.0), ((s0 + tick) * spb + audio_offset, tick)]
+    fout = min(max(region.fade, region.xout), length)
+    fin = 0.0 if region.xin else min(region.fade_in, length - fout)        # Live: fade in + fade out fit in the clip
+    if bend and dst + length > bend.points[0][0] + 1e-6:
+        # the set's tempo changes while this still sounds (service.Bend): markers from there on keep it at its own speed
+        old, seconds = markers, _between(markers)
+        at = lambda beat: lead + bend.to_set(dst + beat - lead) - bend.to_set(dst)
+        cuts = [p - dst + lead for p, _ in bend.points]
+        first, last = min(b for _, b in old), max(max(b for _, b in old), cuts[-1])
+        beats = sorted({round(b, 9) for b in [b for _, b in old] + [c for c in cuts if c > first] + [last + tick]})
+        markers = [(seconds(b), at(b)) for b in beats]
+        new = {"CurrentStart": bend.to_set(dst), "CurrentEnd": bend.to_set(dst + length), "LoopEnd": at(lead + length),
+               "OutMarker": at(total - s0), "HiddenLoopEnd": at(total - s0)}
+        c = re.sub(r'(<AudioClip Id="\d+" Time=)"[^"]*"', rf'\g<1>"{new["CurrentStart"]:.10g}"', c, count=1)
+        for tag, v in new.items():
+            c = re.sub(rf'<{tag} Value="[^"]*" />', f'<{tag} Value="{v:.10g}" />', c, count=1)
+        fout, fin = at(lead + length) - at(lead + length - fout), at(lead + fin) - at(lead)
     xml_markers = "".join(f'<WarpMarker Id="{i}" SecTime="{sec:.17g}" BeatTime="{beat:.17g}" />'
                           for i, (sec, beat) in enumerate(markers))
     c = re.sub(r"<WarpMarkers>.*?</WarpMarkers>", f"<WarpMarkers>{xml_markers}</WarpMarkers>", c, flags=re.S)
-    fout = min(max(region.fade, region.xout), length)
     if fout > 0:                 # warped, so fades are in beats
         c = re.sub(r'<FadeOutLength Value="[^"]*" />', f'<FadeOutLength Value="{fout:.10g}" />', c, count=1)
         c = re.sub(r'<IsDefaultFadeOut Value="[^"]*" />', '<IsDefaultFadeOut Value="false" />', c, count=1)
-    fin = 0.0 if region.xin else min(region.fade_in, length - fout)        # Live: fade in + fade out fit in the clip
     if region.xin:               # this clip's fade-in is the clip before's crossfade (Live: CrossfadeInState 1)
         c = re.sub(r'<CrossfadeInState Value="[^"]*" />', '<CrossfadeInState Value="1" />', c, count=1)
         c = re.sub(r'<IsDefaultFadeIn Value="[^"]*" />', '<IsDefaultFadeIn Value="false" />', c, count=1)
