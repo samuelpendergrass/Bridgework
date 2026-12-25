@@ -29,6 +29,7 @@ from typing import Dict, List, Optional, Tuple
 from . import als, arrange, song_lyrics, spanish_lyrics
 from . import rehearsal
 from . import song_import as si
+from .build_notes import Note, song_kind, song_note
 
 BAR = 4.0
 GAP_BARS = 1
@@ -289,6 +290,11 @@ def join_steps(end: float, bpm: float, gap: float, count: float, next_bpm: float
 CALL_TO_WORSHIP = "Call to Worship"     # the locator for the pad held before the first song
 
 
+def _too_tight(a, b, had: float, wants: float) -> str:
+    more = max(1, math.ceil((wants - had) * 4 - 0.01))
+    return f"{a.title} into {b.title} needs {more} more beat{'' if more == 1 else 's'} for the pad."
+
+
 def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BARS,
             gap_before: dict = None, item_seconds: dict = None, item_extra: dict = None,
             key_change=None, item_tail: dict = None, same_key_gap: float = None) -> Layout:
@@ -345,8 +351,9 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         joins[tkey] = Join(land, secs, ps.count_in, bpm, ps.bpm, beat, bar, pulse, measure, hand)
         if kc and hand and land - count < wait - early:
             cramped[tkey] = (round((land - count) / BAR * 8) / 8, round(wait / BAR * 8) / 8)
-            notes.append(f"{last.item.title} → {it.title}: the key-change pad comes in after {it.title}'s count-in "
-                         f"starts, because the time between was set by hand.")
+            notes.append(Note(f"{last.item.title} → {it.title}: the key-change pad comes in after {it.title}'s count-in "
+                              f"starts, because the time between was set by hand.", "pad-late", between=tkey,
+                              line=_too_tight(last.item, it, *cramped[tkey])))
         start, steps = join_steps(last.end, bpm, secs, ps.count_in, ps.bpm)
         tempo.extend(steps)
         over = (start - line) % BAR
@@ -431,7 +438,6 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
 
         song = song_for(it)
         si.route(song, routes or {})
-        notes += [f"{song.title}: {n}" for n in song.notes]
         si.check_meter(song)        # the set stays 4/4 in Live's ruler; every position is in beats, so other meters play right
         by_hand = False         # a space picked for this transition: it stands, even when a key-change pad wants more
         last = segments[-1].song if segments and last_song_end is not None else None
@@ -453,18 +459,26 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             had, wants = (t - prev.end) / BAR, (need - prev.end) / BAR
             if need > t and by_hand:
                 cramped[tkey] = (round(had * 8) / 8, round(wants * 8) / 8)
-                notes.append(f"{prev.item.title} → {it.title}: the key-change pad comes in after {it.title}'s count-in "
-                             f"starts, because the space was set to {had:g} bars (it needs {wants:g}).")
+                notes.append(Note(f"{prev.item.title} → {it.title}: the key-change pad comes in after {it.title}'s count-in "
+                                  f"starts, because the space was set to {had:g} bars (it needs {wants:g}).", "pad-late",
+                                  between=tkey, line=_too_tight(prev.item, it, *cramped[tkey])))
             elif need > t:
                 stretched[tkey] = (round(had * 8) / 8, round(wants * 8) / 8)
-                notes.append(f"{prev.item.title} → {it.title}: the key-change pad needs room to come in before the "
-                             f"count-in, so the space grew from {had:g} to {wants:g} bars.")
+                notes.append(Note(f"{prev.item.title} → {it.title}: the key-change pad needs room to come in before the "
+                                  f"count-in, so the space grew from {had:g} to {wants:g} bars.", "info", between=tkey))
                 t = need
+        said = list(song.notes)
         if it.sequence or song.set_path:
             from . import setaudio
             # a set arrangement plays the set's own clips, from its project in the service's key if it has one
+            download = not song.set_path
             song = setaudio.song_for(song, it.sequence, it.key)
+            if download and song.set_path:      # the set's own clips play: what the download is missing doesn't matter
+                said = [n for n in song.notes if n not in said or song_kind(n) == "info"]
+            else:
+                said = list(song.notes)
             si.route(song, routes or {})
+        notes += [song_note(song.title, n, it.id) for n in said]
         seq = it.sequence
         if seq:                         # a section the song doesn't have (Planning Center's "Ending") is left out, not fatal
             names = [n for n, _, _ in si.source_sections(song)]
@@ -476,7 +490,9 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
                 except arrange.SectionNotFound:
                     lost.append(arrange.item_parts(x)[0])
             if lost and keep:
-                notes.append(f"{song.title}: no {', '.join(dict.fromkeys(repr(n) for n in lost))} section in the song, so it's left out of the arrangement.")
+                names = list(dict.fromkeys(lost))
+                notes.append(Note(f"{song.title}: no {', '.join(map(repr, names))} section in the song, so it's left out of the arrangement.",
+                                  "section-missing", it.id, line=f"The plan has {', '.join(names)}, but {song.title} doesn't."))
                 seq = keep
         placements = arrange.place(song, seq)[0] if seq else si.straight_through(song)
         steps = transpose_steps(song.key, it.key)
@@ -687,11 +703,13 @@ def fit_cues(placed, ps: PlacedSong, next_start: Optional[float]):
 
 
 def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Default",
-          production=None, notes: List[str] = None) -> str:
+          production=None, notes: List[str] = None, spans: dict = None) -> str:
     """`production` (production.Plan) fills the template's production tracks (LTC, videos,
-    trigger enables, pads); without it they're left empty. `notes` collects what to tell the user."""
+    trigger enables, pads); without it they're left empty. `notes` collects what to tell the user,
+    and `spans` where each lane has something playing (build_notes.picture)."""
     from . import production as prod
     notes = notes if notes is not None else []
+    spans = spans if spans is not None else {}
     xml = si.use_template(als.read_als(template))
     ids = si._Ids(xml)
     xml = si._rename_returns(xml, ids)
@@ -708,7 +726,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
     kept = [t for t in tts if prod.is_kept(t, by_id)]
     own = [t for t in tts if t.kind in ("MidiTrack", "AudioTrack") and not prod.is_kept(t, by_id)]
     bodies = {t.name: t.body(xml) for t in own}
-    filled = _production_tracks(layout, kept, by_id, xml, ids, out_dir, production, notes)
+    filled = _production_tracks(layout, kept, by_id, xml, ids, out_dir, production, notes, spans)
     edits = []                                 # (start, end, new text), applied back to front
     for t in kept:
         if t.id in filled:
@@ -833,6 +851,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
             end = ps.audio_end if nxt is None else min(nxt, max(ps.audio_end, ps.start + placed[-1].time + BAR))
             clips += song_lyrics.cue_clips(placed, v.multiline, end, ps.start, len(clips))
             ends[k] = end
+            spans.setdefault("lyrics", []).append((ps.start, ps.end))
         parts.append(si._insert_arranger_clips(track, "\n".join(clips)) if clips else track)
 
         # Spanish on the English clips' times, no notes (spanish_lyrics): SundayBridge shows it on phones
@@ -850,7 +869,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
         ref = None if ps.song.set_path else si.reference_stem(ps.song)
         for n in ps.song.notes:
             if n.startswith("reference ") or n.startswith("couldn't read the reference"):
-                notes.append(f"{ps.label}: {n}")
+                notes.append(song_note(ps.label, n, ps.item.id))
         if ref is not None:
             refs.append((ps, ref))
     if refs:
@@ -900,7 +919,9 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
     # MultiTracks colours or take the group's
     made = 0                            # the colours cycle over the groups actually built (a countdown
     for ps in layout.songs:             # or a song with no tracks was using one up)
+        said = len(ps.song.notes)
         stems, custom = group_stems(ps), group_custom(ps)
+        notes += [song_note(ps.label, n, ps.item.id) for n in ps.song.notes[said:]]
         if not stems and not custom:
             continue                    # Live rejects a group with nothing in it (a "No Tracks" song)
         gid = ids.track()
@@ -1085,11 +1106,13 @@ def pad_spans(layout: Layout, plan, pads: List[str], opening: Optional[dict], no
                 key = (a.item.key or a.song.song.key) if a.song else ""
             note = prod.pad_note(key)
             if note is None:
-                notes.append(f"Pad after {a.item.title}: no key to play, so it was left out.")
+                notes.append(Note(f"Pad after {a.item.title}: no key to play, so it was left out.", "pad-no-key", between=tkey,
+                                  line=f"After {a.item.title}: there's no key to play.", fix=("Open the transition", "join")))
                 continue
             track = pad.get("track") or pad_default
             if track not in pads:
-                notes.append(f"Pad after {a.item.title}: the template has no {track!r} pad, so it plays on {pad_default}.")
+                notes.append(Note(f"Pad after {a.item.title}: the template has no {track!r} pad, so it plays on {pad_default}.",
+                                  "pad-sound", between=tkey, fix=("Open the transition", "join")))
                 track = pad_default
             out.append(PadSpan(start, end, note, key, track, i, True))
 
@@ -1109,24 +1132,28 @@ def pad_spans(layout: Layout, plan, pads: List[str], opening: Optional[dict], no
             key = (src.item.key or src.song.song.key) if src else ""
             note = prod.pad_note(key)
             if note is None:
-                notes.append(f"Pad on {a.item.title}: no song to take a key from, so it was left out.")
+                notes.append(Note(f"Pad on {a.item.title}: no song to take a key from, so it was left out.", "pad-no-key", a.item.id,
+                                  line=f"On {a.item.title}: there's no song to take a key from.", fix=("Open the item", "item")))
                 continue
             start = max(0.0, a.start + float(pad.get("in") or 0) * BAR)
             end = start + max(1.0, float(pad.get("len") or 8)) * BAR
             track = pad.get("track") or pad_default
             if track not in pads:
-                notes.append(f"Pad on {a.item.title}: the template has no {track!r} pad, so it plays on {pad_default}.")
+                notes.append(Note(f"Pad on {a.item.title}: the template has no {track!r} pad, so it plays on {pad_default}.",
+                                  "pad-sound", a.item.id, fix=("Open the item", "item")))
                 track = pad_default
             out.append(PadSpan(start, end, note, key, track, i))
     return out
 
 
-def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path, plan, notes: List[str]) -> dict:
+def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path, plan, notes: List[str],
+                       spans: dict = None) -> dict:
     """New bodies for the template's kept tracks (by track id): every clip the template had is
     cleared, its samples are pointed at the template folder, and with a plan the LTC, video,
     trigger and pad tracks get this service's clips. The video tracks become Settings' list."""
     from . import production as prod
     out = {}
+    spans = spans if spans is not None else {}
     clip_id = [10000]
 
     def next_id():
@@ -1160,14 +1187,19 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
         b = songs[-1].song.audio_end
         have = prod.media_seconds(f)
         if not have:
-            notes.append(f"LTC: can't read {L['file']} in Config/{prod.FOLDER}, so there's no LTC.")
+            notes.append(Note(f"LTC: can't read {L['file']} in Config/{prod.FOLDER}, so there's no LTC.", "ltc-file", span=(a, b),
+                              line=f"Bridgework can't read {L['file']}."))
         else:
             secs = layout.seconds(a, b)
             if have < secs:
-                notes.append(f"LTC: {L['file']} is {have / 60:.0f} min, shorter than the service ({secs / 60:.0f} min).")
-                b = a + _beats_for(layout, a, have)
+                stop = a + _beats_for(layout, a, have)
+                notes.append(Note(f"LTC: {L['file']} is {have / 60:.0f} min, shorter than the service ({secs / 60:.0f} min).",
+                                  "ltc-short", span=(stop, b),
+                                  line=f"{L['file']} is {have / 60:.0f} min. The service is {secs / 60:.0f}."))
+                b = stop
                 secs = have
             ltc_clips.append(prod.plain_clip(f, prod.file_location(f, out_dir), next_id(), a, b, secs, Path(L["file"]).stem))
+            spans["ltc"] = [(a, b)]
     elif plan and songs:
         fps = L.get("fps") if L.get("fps") in prod.FPS else prod.DEFAULT_FPS
         try:
@@ -1190,6 +1222,7 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
             f = prod.ltc_file(plan.config, (hour + i) % 24, fps, secs)
             ltc_clips.append(prod.plain_clip(f, prod.file_location(f, out_dir), next_id(), a, b, secs,
                                              f"LTC {(hour + i) % 24:02d}:00:00:00"))
+            spans.setdefault("ltc", []).append((a, b))
 
     # trigger enables: the tone plays while each song plays, except in sections switched off
     song_spans = []                     # (segment, start, end, [(section key, start, end)])
@@ -1211,7 +1244,8 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
             f = Path(plan.config) / prod.FOLDER / trig["file"]
             have = prod.media_seconds(f)
             if not have:
-                notes.append(f"{trig['name']}: can't read {trig['file']} in Config/{prod.FOLDER}, so it has no tone.")
+                notes.append(Note(f"{trig['name']}: can't read {trig['file']} in Config/{prod.FOLDER}, so it has no tone.", "gate-file",
+                                  span=(regions[0][0], regions[-1][1])))
                 return []
         else:
             f = prod.tone_file(plan.config, max(layout.seconds(a, b) for a, b in regions))
@@ -1220,9 +1254,12 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
         for a, b in regions:
             secs = layout.seconds(a, b)
             if have is not None and have < secs:
-                notes.append(f"{trig['name']}: {trig['file']} is shorter than a stretch it has to cover; it stops early there.")
-                b, secs = a + _beats_for(layout, a, have), have
+                stop = a + _beats_for(layout, a, have)
+                notes.append(Note(f"{trig['name']}: {trig['file']} is shorter than a stretch it has to cover; it stops early there.",
+                                  "gate-short", span=(stop, b)))
+                b, secs = stop, have
             clips.append(prod.plain_clip(f, loc, next_id(), a, b, secs, "Gate open"))
+            spans.setdefault("gates", []).append((a, b))
         return clips
 
     # pads: one held note each
@@ -1230,6 +1267,7 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
     pad_clips: dict = {}
     for p in pad_spans(layout, plan, pads, opening, notes) if plan and pads else []:
         pad_clips.setdefault(p.track, []).append(prod.pad_clip(p.start, p.end, p.note, p.key, next_id()))
+        spans.setdefault("pads", []).append((p.start, p.end))
 
     # video tracks: Settings' list, each a copy of the template's first video track
     vids = [t for t in kept if prod.is_video(t)]
@@ -1244,23 +1282,27 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
                 try:
                     body = prod.set_output(body, v["out"])
                 except ValueError as e:
-                    notes.append(f"{v['name']}: {e}")
+                    notes.append(Note(f"{v['name']}: {e}", "video-output", countdown.item.id if countdown else ""))
             clips = []
             if v.get("file"):
                 f = Path(plan.config) / prod.VIDEOS / v["file"]
                 secs = prod.media_seconds(f)
                 if not countdown:
-                    notes.append(f"{v['name']}: this plan has no countdown item (pick one in the service), so {v['file']} wasn't placed.")
+                    notes.append(Note(f"{v['name']}: this plan has no countdown item (pick one in the service), so {v['file']} wasn't placed.",
+                                      "video-no-countdown", segs[0].item.id if segs else "",
+                                      line=f"This plan has no countdown for {v['file']}. Click the item that is one and pick it."))
                 elif not secs:
-                    notes.append(f"{v['name']}: can't read the length of {v['file']}, so it wasn't placed.")
+                    notes.append(Note(f"{v['name']}: can't read the length of {v['file']}, so it wasn't placed.", "video-file",
+                                      countdown.item.id, line=f"Bridgework can't read {v['file']}."))
                 else:
                     a = countdown.start
                     bpm = next((bp for tt, bp in reversed(layout.tempo) if tt <= a), layout.tempo[0][1] if layout.tempo else 120)
                     fl = next((x for x in (opening or {}).get("files", []) if x["track"] == v["name"]), None)
                     if fl and fl["pitch"] and not fl["key"]:
-                        notes.append(f"{v['name']}: couldn't tell the key of {v['file']} (put it in the name, like "
-                                     f"\"Countdown - D.wav\", or set it in the countdown's inspector), so it isn't matched "
-                                     f"and the pad overlaps as if the keys agreed.")
+                        notes.append(Note(f"{v['name']}: couldn't tell the key of {v['file']} (put it in the name, like "
+                                          f"\"Countdown - D.wav\", or set it in the countdown's inspector), so it isn't matched "
+                                          f"and the pad overlaps as if the keys agreed.", "video-key", countdown.item.id,
+                                          line=f"{v['file']} might clash with the first song. Set its key in the countdown."))
                     steps = fl["applied"] if fl else 0
                     # off unless asked for on that video (the video usually fades itself): where the pad
                     # comes in under its tail it fades out over it
@@ -1274,12 +1316,13 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
                         c = prod.pitched_clip(f, prod.file_location(f, out_dir), next_id(), a, bpm, secs,
                                               Path(v["file"]).stem, steps)
                         clips.append(prod.fade_out(c, fade * bpm / 60) if fade > 0 else c)
-                        notes.append(f"{v['name']}: {v['file']} is in {fl['key']} ({fl['source']}); moved {steps:+d} to "
-                                     f"{opening['song_key']} to match the first song.")
+                        notes.append(Note(f"{v['name']}: {v['file']} is in {fl['key']} ({fl['source']}); moved {steps:+d} to "
+                                          f"{opening['song_key']} to match the first song.", "info", countdown.item.id))
                     else:
                         c = prod.plain_clip(f, prod.file_location(f, out_dir), next_id(), a, a + secs * bpm / 60, secs,
                                             Path(v["file"]).stem)
                         clips.append(prod.fade_out(c, fade) if fade > 0 else c)
+                    spans.setdefault("video", []).append((a, a + secs * bpm / 60))
             made.append(with_clips(body, clips))
         out[vids[0].id] = "\n\t\t\t".join(made) if made else ""
         for t in vids[1:]:
@@ -1298,7 +1341,7 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
                 try:
                     body = prod.set_output(body, trig["out"])
                 except ValueError as e:
-                    notes.append(f"{trig['name']}: {e}")
+                    notes.append(Note(f"{trig['name']}: {e}", "gate-output"))
             made.append(with_clips(body, tone_clips(trig) if songs else []))
         out[trigs[0].id] = "\n\t\t\t".join(made)
         for t in trigs[1:]:
@@ -1313,16 +1356,17 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
                 try:
                     body = prod.set_output(body, L["out"])
                 except ValueError as e:
-                    notes.append(f"LTC: {e}")
+                    notes.append(Note(f"LTC: {e}", "ltc-output"))
             body = with_clips(body, ltc_clips)
         elif t.name in pad_clips:
             body = with_clips(body, pad_clips[t.name])
         out[t.id] = body
     if missing:
-        notes.append(f"{len(missing)} sample{'s' if len(missing) != 1 else ''} the template's instruments use "
-                     f"{'aren' if len(missing) != 1 else 'isn'}'t in {tdir} (e.g. {missing[0]}), so "
-                     f"{'they' if len(missing) != 1 else 'it'} won't load in the service set. Open Template.als in Live "
-                     "and use File > Collect All and Save.")
+        notes.append(Note(f"{len(missing)} sample{'s' if len(missing) != 1 else ''} the template's instruments use "
+                          f"{'aren' if len(missing) != 1 else 'isn'}'t in {tdir} (e.g. {missing[0]}), so "
+                          f"{'they' if len(missing) != 1 else 'it'} won't load in the service set. Open Template.als in Live "
+                          "and use File > Collect All and Save.", "samples",
+                          line="Open Template.als in Live and use File > Collect All and Save, then build again."))
     return out
 
 
