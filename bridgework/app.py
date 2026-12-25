@@ -799,6 +799,8 @@ def setup_state(folder: Path, has_build: bool) -> dict:
         return {"state": "todo", "text": "Lyrics not started", "tab": "lyrics"}
     if not timed:
         return {"state": "part", "text": "Lyric timing not tapped", "tab": "lyrics"}
+    if set_lyrics.untimed(folder):               # some of its words have no timing, so it can't build with lyrics
+        return {"state": "part", "text": "Some lyric timing not tapped", "tab": "lyrics"}
     if not has_build:
         return {"state": "part", "text": "Not built yet", "tab": "stems"}
     return {"state": "done", "text": "Ready", "tab": "stems"}
@@ -2620,6 +2622,14 @@ def make_handler(state: dict):
                     return
                 if path == "/api/library/song":
                     return self._send(200, song_entry(song_folder(self._query()["folder"]), lib()))
+                if path == "/api/library/questions":        # where a song's lyrics and its finished set disagree
+                    f = song_folder(self._query()["folder"])
+                    return self._send(200, set_lyrics.payload(f, si.read_multitracks(f)))
+                if path == "/api/library/clip":             # a stretch of one stem, to hear which words are sung
+                    q = self._query()
+                    data = set_lyrics.clip(si.read_multitracks(song_folder(q["folder"])), q.get("file", ""),
+                                           float(q.get("from", 0)), float(q.get("to", 0)))
+                    return self._send(200, data, "audio/wav")
                 if path == "/api/app/settings":
                     return self._send(200, settings_payload(root(), self.server.server_address[1]))
                 if path == "/api/app/update":
@@ -2753,10 +2763,7 @@ def make_handler(state: dict):
                         raise ValueError(f"No set called {rel} in this song.")
                     scan.set_ignored(f, rel, bool(body.get("ignore")))
                     return self._send(200, song_entry(f, lib()))
-                if path == "/api/library/questions":        # where a song's lyrics and its finished set disagree
-                    f = song_folder(body["folder"])
-                    return self._send(200, set_lyrics.payload(f))
-                if path in ("/api/library/answer", "/api/library/answer-undo"):
+                if path in ("/api/library/answer", "/api/library/answer-undo"):    # where a song's lyrics and its finished set disagree
                     f = song_folder(body["folder"])
                     check_not_editing([f])
                     s = si.read_multitracks(f)
@@ -2764,7 +2771,12 @@ def make_handler(state: dict):
                         set_lyrics.undo(s)
                     else:
                         set_lyrics.answer(s, {str(k): str(v) for k, v in (body.get("answers") or {}).items()})
-                    return self._send(200, dict(set_lyrics.payload(f), song=song_entry(f, lib())))
+                    try:                              # into the song's own set, as when the Song editor saves lyrics
+                        from .cli import update_song_lyrics
+                        update_song_lyrics(f)
+                    except Exception as e:            # the answers still count
+                        log.info("Couldn't update the song set of %s: %s", f.name, e)
+                    return self._send(200, dict(set_lyrics.payload(f, s), song=song_entry(f, lib())))
                 if path == "/api/library/duplicate":
                     f = song_folder(body["folder"])
                     check_not_editing([f])

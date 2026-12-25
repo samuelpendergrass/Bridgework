@@ -16,8 +16,10 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import io
 import json
 import re
+import wave
 from dataclasses import asdict
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -376,6 +378,24 @@ def undo(song: si.Song) -> dict:
     return state
 
 
+def _to_tap(text: LyricText) -> int:
+    """How many slides the song uses have no time yet."""
+    here = _named(text)
+    return sum(1 for n in set(text.mapping.values()) if n in here
+               for t, x in zip(here[n].slides[DEFAULT], _taps(text, here[n])) if t.strip() and x is None)
+
+
+def untimed(folder: Path) -> bool:
+    """Whether words the song uses have no timing at all."""
+    try:
+        text = load(si.Song(Path(folder), "", "", 0, 4, [], [], length=0))
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    here = _named(text) if text else {}
+    return any(n in here and _said(here[n]) and all(x is None for x in _taps(text, here[n], i))
+               for i, n in (text.mapping.items() if text else ()) if n)
+
+
 def summary(folder: Path) -> dict:
     """For the song's Library panel: how many questions are open, and what was filled in from where."""
     state, mine = _open(folder)
@@ -384,14 +404,120 @@ def summary(folder: Path) -> dict:
     return {"questions": len(questions(state, mine)), "filled": state.get("filled") or [], "pro": state.get("pro", "")}
 
 
-def payload(folder: Path) -> dict:
+def _times(text: LyricText, other: LyricText, b: Block, i: Optional[str], length: float) -> Tuple[List[float], List[bool]]:
+    """When a lyric section's slides change, to show it playing, and which of those times are really here. One
+    without any borrows the same words' times from the other side; what's still missing is spread between its
+    neighbours."""
+    own = _taps(text, b, i)
+    offs = list(own)
+    if all(x is None for x in offs):
+        t = next((x for x in other.blocks if _said(x) == _said(b)), None)
+        offs = _onto(b, t, _taps(other, t)) if t else offs
+    known = [(k, x) for k, x in enumerate(offs) if x is not None] or [(0, 0.0)]
+    (k0, x0), (k1, x1) = known[0], known[-1]
+    each = (x1 - x0) / (k1 - k0) if k1 > k0 else length / len(offs) if offs else 1.0
+    known.append((len(offs), max(length if k1 == 0 else 0.0, x1 + each * (len(offs) - k1))))
+    out = []
+    for k, x in enumerate(offs):
+        if x is None:
+            before = [p for p in known if p[0] < k]
+            (k0, x0), (k1, x1) = before[-1] if before else (0, 0.0), next(p for p in known if p[0] > k)
+            x = x0 + (x1 - x0) * (k - k0) / (k1 - k0) if k1 > k0 else x0
+        out.append(round(x, 4))
+    return out, [x is not None for x in own]
+
+
+def _show(text: LyricText, other: LyricText, secs, first: int, last: int) -> List[dict]:
+    """The slides one side shows from song section `first` to `last`: {"at": beat, "text", "timed"}. The first is
+    the one already up when `first` starts, if the words before it run on."""
+    here, out = _named(text), []
+    a, z = secs[first][1], secs[last][2]
+    spill = -1.0                                       # how far the last words reached
+    prev = None
+    for i in range(last + 1):
+        _, start, end = secs[i]
+        b = here.get(text.mapping.get(str(i)) or "")
+        if b is None or (b is prev and spill >= start - 1e-6):
+            prev = b
+            continue
+        offs, real = _times(text, other, b, str(i), end - start)
+        if not offs:
+            continue
+        prev, spill = b, start + max(offs)
+        out = [c for c in out if c["at"] < start + min(offs)]
+        out += [{"at": start + x, "text": t, "timed": r, "of": i} for x, t, r in zip(offs, b.slides[DEFAULT], real) if t.strip()]
+    pickup = 4.0                                       # beats: a slide up this soon before belongs to what follows
+    before = [c for c in out if c["at"] < a - pickup - 1e-6]
+    now = [c for c in out if a - pickup - 1e-6 <= c["at"] < z - 1e-6]
+    if text.mapping.get(str(first)) and before and before[-1]["of"] < first and (not now or now[0]["at"] > a + 1e-6) and \
+            text.mapping.get(str(before[-1]["of"])) == text.mapping.get(str(first)):
+        now.insert(0, before[-1])
+    sung = {i for i in range(first, last + 1) if text.mapping.get(str(i))}
+    return [{k: c[k] for k in ("at", "text", "timed")} for c in now] if sung else []
+
+
+REFERENCE = re.compile(r"^(reference|ref|song|mp3|full mix|original|master)\b", re.I)
+
+
+def audio_files(song: si.Song) -> List[str]:
+    """What to play to hear which words are sung: a full recording if the song has one, else the voices with the
+    guide and something with the tune. (MultiTracks/ names.)"""
+    stems = [s for s in song.stems if s.file and not s.clips and Path(s.file).suffix.lower() in si.IN_SET]
+    ref = next((s for s in stems if REFERENCE.search(s.name.strip())), None)
+    if ref:
+        return [ref.file]
+    picks = [s for s in stems if si.is_vocal(s.name)][:4]
+    picks += [s for s in stems if re.search(r"guide|cues", s.name, re.I)][:1]
+    picks += next(([s] for pat in (r"piano", r"keys", r"ag\b|acoustic", r"eg\b|gtr|guitar") for s in stems
+                   if re.search(pat, s.name, re.I)), [])
+    return list(dict.fromkeys(s.file for s in picks))
+
+
+def clip(song: si.Song, file: str, start: float, end: float) -> bytes:
+    """A stretch of one of `audio_files` (seconds) as a WAV of its own."""
+    if file not in audio_files(song):
+        raise ValueError("No such audio in this song.")
+    p = Path(song.folder) / "MultiTracks" / file
+    if p.suffix.lower() == ".wav":
+        src = str(p)
+    else:
+        from .editor import aiff_as_wav
+        src = io.BytesIO(aiff_as_wav(p))
+    out = io.BytesIO()
+    try:
+        with wave.open(src) as r, wave.open(out, "wb") as w:
+            rate, n = r.getframerate(), r.getnframes()
+            a = min(n, max(0, round(start * rate)))
+            z = min(n, max(a, round(min(end, start + 240) * rate)))
+            w.setparams(r.getparams())
+            r.setpos(a)
+            w.writeframes(r.readframes(z - a))
+    except (wave.Error, EOFError) as e:
+        raise ValueError(f"{p.name}: {e}")
+    return out.getvalue()
+
+
+def payload(folder: Path, song: Optional[si.Song] = None) -> dict:
     """Everything the question screen draws: the song's sections, which words each has here and in the set, the open
-    questions, and whether the last answers can be undone."""
+    questions with the slides both sides show there, and whether the last answers can be undone."""
     state, mine = _open(folder)
     if mine is None:
         return {"sections": [], "questions": [], "undo": False}
-    theirs = _theirs(state)
-    secs = [{"name": n, "start": a, "end": b, "mine": mine.mapping.get(str(i)) or "", "set": theirs.mapping.get(str(i)) or "",
-             "runs_on": _runs_on(theirs, state["sections"], i)} for i, (n, a, b) in enumerate(state.get("sections") or [])]
-    return {"source": state.get("source", ""), "sections": secs, "questions": questions(state, mine),
-            "filled": state.get("filled") or [], "undo": can_undo(folder, state)}
+    theirs, secs = _theirs(state), state.get("sections") or []
+    qs = questions(state, mine)
+    for q in qs:
+        first = q["sections"][0]
+        last = first
+        while last + 1 < len(secs) and (last + 1 in q["sections"]) and (
+                q["kind"] == "words" or mine.mapping.get(str(last + 1)) == mine.mapping.get(str(first))):
+            last += 1
+        q["from"], q["to"] = secs[first][1], secs[last][2]
+        q["mine"]["show"] = _show(mine, theirs, secs, first, last)
+        q["set"]["show"] = _show(theirs, mine, secs, first, last)
+        q["set"]["continued"] = _runs_on(theirs, secs, first)
+    return {"source": state.get("source", ""), "questions": qs, "filled": state.get("filled") or [],
+            "sections": [{"name": n, "start": a, "end": b, "count_in": si.is_count_in(n),
+                          "mine": mine.mapping.get(str(i)) or "", "set": theirs.mapping.get(str(i)) or ""}
+                         for i, (n, a, b) in enumerate(secs)],
+            "bpm": song.bpm if song else 0, "bar": song.numerator if song else 4, "audio": audio_files(song) if song else [],
+            "to_tap": _to_tap(mine), "undo": can_undo(folder, state)}

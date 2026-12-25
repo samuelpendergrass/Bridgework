@@ -209,3 +209,61 @@ def test_the_import_compares_a_song_that_has_lyrics(tmp_path, monkeypatch):
     assert ex.try_import(tmp_path) == "skipped"
     assert sl.summary(tmp_path)["questions"] == 1
     assert json.loads(marker.read_text())["why"] == "x.pro"                           # still says where they came from
+
+
+def test_the_library_shows_answers_and_plays_a_songs_questions(tmp_path, monkeypatch):
+    import io
+    import threading
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+    import wave
+    from http.server import ThreadingHTTPServer
+    from bridgework import app
+    from tests.test_edited_download import BPM, SECS, _clip, _set as als, _track, _wav
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    f = tmp_path / "Library" / "Song-Artist-C-132.00bpm"
+    stems = ["Click Track", "Guide", "Piano", "BGVS"]
+    for n in stems:
+        _wav(f / "MultiTracks" / f"{n}.wav")
+    als(f / "MultiTrack.als", [_track(n, [_clip(0, SECS, n, f"MultiTracks/{n}.wav", warped=False, loop=(0, SECS))])
+                               for n in stems],
+        [(0, "Count Off"), (4, "Verse 1"), (36, "Verse 2"), (68, "Chorus"), (100, "Tag"), (116, " ")])
+    song = si.read_multitracks(f)
+    save(song, _mine())
+    sl.look(song, load(song), _set(two="VERSE 1", pairs=True), "x.pro")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler({"root": tmp_path}))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def call(path, body=None):
+        req = urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}{path}",
+                                     data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req) as r:
+            return r.read()
+    q = "?folder=" + urllib.parse.quote(f.name)
+    try:
+        got = json.loads(call("/api/library/questions" + q))
+        words, slides = got["questions"]
+        assert (words["from"], words["to"]) == (36, 68) and got["bpm"] == BPM
+        assert [c["text"] for c in words["mine"]["show"]] == TWO and [c["timed"] for c in slides["mine"]["show"]] == [False] * 4
+        assert [c["at"] for c in slides["set"]["show"]] == [4.0, 12.0]
+        assert got["audio"] == ["BGVS.wav", "Guide.wav", "Piano.wav"]               # voices, the guide, a tune; no click
+        with wave.open(io.BytesIO(call("/api/library/clip" + q + "&file=Piano.wav&from=2&to=5"))) as w:
+            assert w.getnframes() == 3 * w.getframerate()
+        with pytest.raises(urllib.error.HTTPError):
+            call("/api/library/clip" + q + "&file=../MultiTrack.als&from=0&to=1")
+        assert json.loads(call("/api/library/song" + q))["set_lyrics"]["questions"] == 2
+        done = json.loads(call("/api/library/answer", {"folder": f.name, "answers": {"words-2": "set", "slides": "mine"}}))
+        assert done["questions"] == [] and done["to_tap"] and done["undo"] and done["song"]["set_lyrics"]["questions"] == 0
+        back = json.loads(call("/api/library/answer-undo", {"folder": f.name}))
+        assert len(back["questions"]) == 2
+    finally:
+        server.shutdown()
+
+
+def test_a_song_with_some_words_untimed_isnt_ready(tmp_path):
+    from bridgework import app
+    song = _song(tmp_path)
+    save(song, _mine({"blocks": {"TAG": {"offsets": [0.0, 8.0], "section": "4"}}}))
+    assert app.setup_state(tmp_path, True)["text"] == "Some lyric timing not tapped"

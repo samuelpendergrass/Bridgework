@@ -149,6 +149,28 @@ tr.warnrow{background:var(--attn-bg0)}
 #pcside[hidden]{display:none!important}
 #pcside{position:relative}.pcgrip{position:absolute;top:0;bottom:0;right:-4px;width:8px;cursor:col-resize;z-index:5}
 .pcgrip:hover,.pcgrip:focus-visible,body.sizing .pcgrip{background:linear-gradient(90deg,transparent 3px,var(--blue) 3px,var(--blue) 5px,transparent 5px);outline:none}
+/* a song's lyric questions (askLyrics): lilac dashes with a ? are open, green with a check is settled */
+.askmark{display:inline-flex;align-items:center;gap:7px;padding:4px 11px 4px 5px;border:1.5px dashed var(--attn);border-radius:14px;background:transparent;color:var(--attn-lt);font-size:13px}
+.askmark b{display:grid;place-items:center;width:18px;height:18px}.askmark:hover{background:var(--attn-bg)}
+.lqsteps{display:flex;gap:8px;justify-content:flex-end;margin-top:-6px}
+.lqstep{width:36px;height:36px;padding:0;border:2px dashed var(--attn);border-radius:50%;background:transparent;color:var(--attn-lt);font-weight:700}
+.lqstep.ok{border:2px solid var(--green);background:var(--green);color:var(--green-ink)}.lqstep.on{outline:2px solid var(--text);outline-offset:2px}
+.lqscroll{flex:none;overflow-x:auto;padding:0 2px 4px}.lqline{position:relative;min-width:860px;height:126px}
+.lqname{position:absolute;top:0;font-size:12px;line-height:18px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--dim)}.lqname.hot{color:var(--text);font-weight:700}
+.lqb{position:absolute;box-sizing:border-box;display:grid;place-items:center;padding:0;border:0;border-radius:6px;color:#fff;font-weight:700;font-size:14px;overflow:hidden}
+.lqb.full{top:22px;height:98px}.lqb.half{height:47px}.lqb.mine{top:22px}.lqb.set{top:73px}.lqb.none{border:1px solid var(--line);background:transparent}
+.lqb.open{border:2px dashed var(--attn)}.lqb.picked{border:2px solid var(--green)}.lqb.dim{opacity:.4}
+.lqhead{position:absolute;top:16px;width:3px;height:108px;border-radius:2px;background:var(--text)}
+.lqask,.lqdone{display:flex;flex-direction:column;gap:16px}.lqq{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 16px}.lqq h2,.lqdone h2{margin:0;font-size:20px}.lqq .play{min-width:104px}
+.lqpair{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}
+.lqscreen{display:flex;flex-direction:column;gap:10px;padding:12px;border:3px solid var(--line);border-radius:12px;background:var(--panel2);text-align:left}
+.lqscreen:hover:not(:disabled):not(.picked){border-color:var(--dim)}.lqscreen.picked{border-color:var(--green)}
+.lqtop{display:flex;align-items:center;gap:10px;width:100%}.lqtop b{padding:2px 10px;border-radius:6px;background:var(--n32);color:#fff}.lqtop span{margin-left:auto;color:var(--soft)}
+.lqtv{box-sizing:border-box;display:grid;place-items:center;width:100%;aspect-ratio:16/6.5;padding:10px 16px;border-radius:7px;background:#000;overflow:hidden}
+.lqwords{color:#fff;font-size:clamp(15px,1.7vw,21px);line-height:1.35;font-weight:600;text-align:center;white-space:pre-line}
+.lqdots{display:flex;gap:5px;width:100%;min-height:8px}.lqdots i{flex:1;box-sizing:border-box;height:8px;border-radius:4px;background:var(--n32)}.lqdots i.gap{border:1.5px dashed var(--attn);background:transparent}.lqdots i.on{background:var(--accent)}
+.lqscreen .attn{color:var(--attn-lt)}
+.lqdone{align-items:center;padding:34px 0;text-align:center}.lqcheck{display:grid;place-items:center;width:72px;height:72px;border-radius:50%;background:var(--green);color:var(--green-ink);font-size:38px;font-weight:700}
 body.sizing{cursor:col-resize;user-select:none}body.sizing iframe{pointer-events:none}
 #pcside.strip{width:56px;align-items:center;gap:8px;padding:12px 0;overflow:auto}
 .pcshead{padding:12px 12px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:9px;flex:none}
@@ -1056,7 +1078,7 @@ function keepFocus(fn){const a=document.activeElement,id=a&&a.id,ss=a&&a.selecti
 function dlInfo(d){const pct=d.total_bytes?Math.floor(d.done_bytes/d.total_bytes*100):0;
  return {pct,text:"↓ Downloading "+pct+"%",note:d.done_files+" of "+d.total_files+" files · "+fmtBytes(d.done_bytes)+" of "+fmtBytes(d.total_bytes)}}
 const dlBar=(pct,w)=>h("span",{class:"bar",style:w?"width:"+w+"px":null,role:"progressbar","aria-valuenow":pct,"aria-valuemin":"0","aria-valuemax":"100"},h("span",{style:"width:"+pct+"%"}));
-const FILTERS=[["all","All songs",()=>true],["setup","Needs setup",s=>s.setup.state!=="done"],["ready","Ready",s=>s.setup.state==="done"],["online","Not on this Mac",s=>s.files.online>0]];
+const FILTERS=[["all","All songs",()=>true],["setup","Needs setup",s=>s.setup.state!=="done"],["ready","Ready",s=>s.setup.state==="done"],["ask","Has lyric questions",s=>((s.set_lyrics||{}).questions||0)>0],["online","Not on this Mac",s=>s.files.online>0]];
 const within=(g,p)=>g===p||g.startsWith(p+"/");
 // a song shows in the folder it lives in and in every folder it's borrowed into
 const inFold=(s,p)=>p===null||(p===""?s.group==="":within(s.group,p)||(s.borrowed||[]).some(b=>within(b,p)));
@@ -1088,6 +1110,7 @@ function driveCell(s){const f=s.files,d=s.downloading;
 function setupCell(s){if(s.importing)return h("span",{class:"blue",style:"font-size:13px",text:"Checking for lyrics that are already done…"});
  const st=s.setup,cls={done:"green",part:"amber",todo:"amber"}[st.state],dot={done:"●",part:"◐",todo:"○"}[st.state];
  return h("span",{style:"font-size:13px"},h("span",{class:cls,text:dot+" "+st.text}),st.state!=="done"?[" · ",h("button",{class:"linkbtn",onclick:e=>{e.stopPropagation();openEditor(s.folder,st.tab)}},"Resume")]:"",
+  askCount(s)?h("div",{style:"margin-top:4px"},askBtn(s)):"",
   s.imported?h("div",{class:"note",title:s.imported,text:"Lyrics and timing imported from the existing set"}):"",
   s.custom?h("div",{class:"note",text:s.custom+" custom track"+(s.custom>1?"s":"")}):"",
   s.editing?h("div",{class:"note",style:"color:var(--attn)",title:"Open in the Song editor on another Mac. You can look at it here, but changes wait until they're done.",text:"✎ "+s.editing+" is editing"}):"")}
@@ -1715,7 +1738,8 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
  a.append(h("div",{},h("div",{class:"label",text:"Selected"}),h("h2",{style:"margin-top:4px",text:s.title}),
   h("div",{class:"dim",text:[s.artist,s.version].filter(Boolean).join(" · ")}),
   h("div",{class:"dim mono",style:"font-size:13px;margin-top:2px",title:(s.found&&s.found.origin&&s.found.origin[1])||null,text:[(s.found&&s.found.origin&&s.found.origin[0])||(s.made?"Bridgework song":s.projects?"Ableton song":"MultiTracks download"),s.key,s.bpm?fmtBpm(s.bpm)+" BPM":"",s.projects?"":s.files.stems+" stems"].filter(Boolean).join(" · ")}),
-  s.made?h("button",{class:"btn small",style:"margin-top:6px",onclick:e=>renameDialog(s,e.currentTarget)},"Rename"):""));
+  s.made?h("button",{class:"btn small",style:"margin-top:6px",onclick:e=>renameDialog(s,e.currentTarget)},"Rename"):"",
+  askCount(s)?h("div",{style:"margin-top:10px"},askBtn(s)):""));
  a.append(sidePanel("Folder",{id:"lib-folder",first:true,head:[h("span",{class:"dim",text:s.group?foldName(s.group):"All songs"})]},
   h("select",{id:"mvsel","aria-label":"Folder",class:"search",style:"width:100%",onchange:e=>moveTo([s.folder],e.target.value)},
    h("option",{value:"",selected:s.group==="",text:"All songs"}),
@@ -1769,6 +1793,7 @@ function foundBox(s){const F=s.found||{},sets=F.sets||[],L=F.lyrics||{};if(!sets
  const short=f=>f.replace(/\.als$/i,""),line=(t,cls)=>h("div",{class:cls||"",text:t});
  const ly=L.result==="imported"?"Lyrics and timing came from "+L.why.replace(/; left to tap: /," — left to tap: "):
   L.result==="no"&&L.why&&!/no \.pro file/.test(L.why)?"Finished lyrics weren't imported: "+L.why+".":"";
+ const SL=s.set_lyrics||{},fl=(SL.filled||[]).map(x=>sayName(x.block)),fill=fl.length?"Timing for "+andList(fl)+" came from "+SL.pro+".":"";
  const det=!sets.length?"":sidePanel("Sets in this folder",{id:"lib-sets",head:[h("span",{class:"dim",text:sets.length})]},
   ...sets.map(x=>h("div",{style:"display:flex;gap:8px;align-items:baseline"},
    h("span",{style:"flex:1;min-width:0;overflow-wrap:anywhere"+(x.ignored?";opacity:.55":""),title:x.file},
@@ -1776,7 +1801,93 @@ function foundBox(s){const F=s.found||{},sets=F.sets||[],L=F.lyrics||{};if(!sets
    x.main?"":h("button",{class:"btn small",title:x.ignored?"Read this set again for lyrics, sections and arrangements":"Don't read this set (a test, an old copy). Arrangements already made from it stay.",
     onclick:e=>{e.preventDefault();ignoreSet(s,x.file,!x.ignored)}},x.ignored?"Use":"Ignore"))),
   (F.separate||[]).length?line("Another recording in this folder is a song of its own: "+F.separate.map(d=>d.split("/").pop()).join(", ")+".","dim"):"");
- return h("div",{style:"display:flex;flex-direction:column;gap:18px"},ly?line(ly,"note"):"",det)}
+ return h("div",{style:"display:flex;flex-direction:column;gap:18px"},ly?line(ly,"note"):"",fill?line(fill,"note"):"",det)}
+// ---- where a song's lyrics and its finished set disagree (set_lyrics.py): one screen for all of a song's questions.
+// The song runs across the top; where the two differ, both versions are stacked. Below, the slides each side shows
+// there, side by side: Play to hear which is sung, click the one that's right. Lilac dashes with a ? are open, green
+// with a check is settled; dashes on a slide's bar mean it has no timing yet.
+const askCount=s=>((s.set_lyrics||{}).questions)||0;
+const askBtn=s=>h("button",{class:"askmark",title:"Your lyrics and the finished set differ here",onclick:e=>{e.stopPropagation();askLyrics(s)}},h("b",{"aria-hidden":"true",text:"?"}),askCount(s)+" lyric question"+(askCount(s)===1?"":"s"));
+const sayName=n=>n.toLowerCase().replace(/(^|[\s(-])[a-z]/g,m=>m.toUpperCase());
+const andList=a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a[a.length-1];
+const shortName=n=>{const m=sayName(n).replace(/\s*\(.*/,"").match(/^(.*?)\s*(\d*)$/);return m[1].split(/[\s-]+/).map(w=>w[0]||"").join("").slice(0,2)+m[2]};
+async function askLyrics(s){
+ const inEditor=()=>{try{const w=ed.folder===s.folder&&document.getElementById("ed").contentWindow;return w&&w.bwDirty?w:null}catch(e){return null}};
+ if((inEditor()||{bwDirty:()=>false}).bwDirty()){tell("Save the song first","It has unsaved changes in the Song editor. Save them there, then answer the questions.");return}
+ let D;try{D=await api("/api/library/questions?folder="+enc(s.folder))}catch(e){toast(e.message,true);return}
+ if(!D.questions.length){toast("Nothing to ask about this song any more.");loadLibrary(true);return}
+ const Q=D.questions,picks={},secs=D.sections.map((x,i)=>({...x,i})).filter(x=>!x.count_in),t0=secs[0].start,span=secs[secs.length-1].end-t0;
+ let at=0,busy=false,done=null,w=null,play=null,gen=0;const bufs={};
+ const left=x=>(100*(x.start-t0)/span)+"%",wide=x=>"calc("+(100*(x.end-x.start)/span)+"% - 3px)";
+ const wordsQ=i=>Q.findIndex(q=>q.kind==="words"&&q.sections.includes(i));
+ const title=q=>{const n=[...new Set(q.sections.map(i=>D.sections[i].name))],where=n.length>3?"the "+q.sections.length+" marked parts":andList(n);
+  return q.kind==="slides"?"Which slides?":q.kind==="times"?"When do the slides change?":q.mine.name?"Which words are sung in "+where+"?":"Is anything sung in "+where+"?"};
+ const chip=(q,who)=>{const x=q[who];if(q.kind==="slides")return x.slides.length+" slide"+(x.slides.length===1?"":"s");
+  return x.name?sayName(x.name)+(x.continued&&q.kind==="words"?", continued":""):"No words"};
+ const missing=x=>x.offsets.some((o,k)=>o==null&&(x.slides[k]||"").trim());
+
+ // playing: a few of the song's stems from a bar before the spot, both screens following along
+ const beat=()=>play&&play.at!=null?play.from+Math.max(0,lsCtx().currentTime-play.at)*D.bpm/60:null;
+ function stop(){gen++;if(play)(play.srcs||[]).forEach(x=>{try{x.stop()}catch(e){}});play=null}
+ async function start(){const q=Q[at],my=++gen,from=Math.max(0,q.from-D.bar),ctx=lsCtx();play={from,to:q.to};draw();
+  try{if(ctx.state==="suspended")await ctx.resume();
+   if(!D.audio.length)throw new Error("This song has no vocals, guide or piano to play here.");
+   if(!bufs[q.id]){let err=null;const got=await Promise.all(D.audio.map(async f=>{try{const r=await fetch("/api/library/clip?folder="+enc(s.folder)+"&file="+enc(f)+"&from="+from*60/D.bpm+"&to="+q.to*60/D.bpm);
+      if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"error "+r.status);return await ctx.decodeAudioData(await r.arrayBuffer())}catch(e){err=e;return null}}));
+    const ok=got.filter(Boolean);if(!ok.length)throw err;bufs[q.id]=ok}
+   if(my!==gen)return;
+   const out=ctx.createGain();out.gain.value=Math.min(1,1.4/Math.sqrt(bufs[q.id].length));out.connect(ctx.destination);
+   play.at=ctx.currentTime+0.08;play.srcs=bufs[q.id].map(b=>{const x=ctx.createBufferSource();x.buffer=b;x.connect(out);x.start(play.at);return x});
+   draw();requestAnimationFrame(function tick(){if(my!==gen||!w.box.isConnected)return;if(beat()>=q.to){stop();draw();return}follow();requestAnimationFrame(tick)})}
+  catch(e){if(my!==gen)return;stop();draw();toast("Couldn't play it: "+(e&&e.message||"the audio didn't load"),true)}}
+
+ // the parts that move while it plays: the playhead, and each screen's slide
+ const live={head:null,screens:[]};
+ function follow(){const q=Q[at],b=beat();if(live.head){live.head.hidden=b==null;if(b!=null)live.head.style.left=(100*(Math.max(b,t0)-t0)/span)+"%"}
+  live.screens.forEach(c=>{const on=b==null?(c.show.length?Math.max(0,c.show.findIndex((x,k)=>x.at<=q.from+1e-6&&!(c.show[k+1]&&c.show[k+1].at<=q.from+1e-6))):-1):c.show.reduce((m,x,k)=>x.at<=b+1e-6?k:m,-1);
+   if(on===c.on)return;c.on=on;c.text.textContent=on<0?"":c.show[on].text;c.dots.forEach((d,k)=>d.classList.toggle("on",k===on))})}
+
+ function pick(id,who){stop();picks[id]=who;const i=Q.findIndex(q=>q.id===id),order=[...Q.slice(i+1),...Q.slice(0,i+1)],n=order.find(q=>!picks[q.id]);
+  if(n){at=Q.indexOf(n);draw()}else save(false)}
+ async function save(close){if(busy)return;busy=true;stop();draw();
+  try{const r=await api("/api/library/answer",{folder:s.folder,answers:picks});took(r);
+   if(close){busy=false;w.close();toast("Saved. The other question"+(r.questions.length===1?"":"s")+" will wait here.");return}
+   if(r.questions.length){Q.splice(0,Q.length,...r.questions);Object.keys(picks).forEach(k=>delete picks[k]);Object.keys(bufs).forEach(k=>delete bufs[k]);D.sections=r.sections;secs.forEach(x=>Object.assign(x,r.sections[x.i]));at=0}
+   else done=r}
+  catch(e){toast(e.message,true)}
+  busy=false;draw()}
+ function took(r){replaceSong(r.song);if(inEditor())loadEditor(s.folder,null,null,true,true);render()}
+ async function undo(){busy=true;draw();try{const r=await api("/api/library/answer-undo",{folder:s.folder});took(r);busy=false;w.close();askLyrics(r.song)}catch(e){busy=false;draw();toast(e.message,true)}}
+ function leave(){if(busy)return;if(!done&&Object.keys(picks).length)save(true);else w.close()}
+
+ const block=(x,name,cls,o={})=>h(o.pick?"button":"div",{class:"lqb "+cls,style:"left:"+left(x)+";width:"+wide(x)+(name?";background:"+sectionColor(name):""),title:x.name+(name?": "+sayName(name):": no words"),
+   ...(o.pick?{onclick:o.pick,"aria-label":x.name+": "+(o.who==="set"?"finished set, ":"what you have, ")+(name?sayName(name):"no words")}:{})},name&&(x.end-x.start)/span>.02?shortName(name):"");
+ function timeline(){const q=done?null:Q[at],rows=[];
+  secs.forEach(x=>{const k=done?-1:wordsQ(x.i),hot=!q||q.sections.includes(x.i),dim=hot?"":" dim",name=(x.end-x.start)/span>.035?x.name:"";
+   if(name)rows.push(h("span",{class:"lqname"+(hot&&q?" hot":""),style:"left:"+left(x)+";width:"+wide(x),text:name}));
+   if(done){const n=(done.sections[x.i]||{}).mine;rows.push(block(x,n,n?"full":"full none"));return}
+   if(k<0||(picks[Q[k].id]&&k!==at)){const n=k<0?x.mine:x[picks[Q[k].id]];rows.push(block(x,n,"full"+(n?"":" none")+dim));return}
+   for(const who of ["mine","set"])rows.push(block(x,x[who],"half "+who+(picks[Q[k].id]===who?" picked":" open")+(x[who]?"":" none")+dim,{who,pick:()=>k===at?pick(Q[k].id,who):go(k)}))});
+  live.head=h("i",{class:"lqhead",hidden:true});
+  return h("div",{class:"lqscroll"},h("div",{class:"lqline"},...rows,live.head))}
+ function screen(q,who){const x=q[who],text=h("span",{class:"lqwords"}),dots=x.show.map(c=>h("i",{class:q.kind!=="words"&&!c.timed?"gap":""})),gap=q.kind!=="words"&&missing(x);
+  live.screens.push({show:x.show,text,dots,on:null});
+  return h("button",{class:"lqscreen"+(picks[q.id]===who?" picked":""),disabled:busy,"aria-label":"Use "+(who==="mine"?"what you have":"the finished set")+": "+chip(q,who),onclick:()=>pick(q.id,who)},
+   h("span",{class:"lqtop"},h("b",{style:q.kind==="slides"||!x.name?"":"background:"+sectionColor(x.name),text:chip(q,who)}),h("span",{text:who==="mine"?"What you have":"Finished set"})),
+   h("span",{class:"lqtv"},text),h("span",{class:"lqdots","aria-hidden":"true"},...dots),
+   q.kind==="words"?"":h("span",{class:gap?"attn":"dim",text:gap?"Some still need tapping":"Already timed"}))}
+ function go(k){stop();at=k;draw()}
+ function draw(){live.screens=[];const q=Q[at],n=Object.keys(picks).length;
+  const marks=done?"":h("div",{class:"lqsteps"},...Q.map((x,k)=>h("button",{class:"lqstep"+(picks[x.id]?" ok":"")+(k===at?" on":""),"aria-current":k===at?"step":null,disabled:busy,title:title(x),"aria-label":"Question "+(k+1)+" of "+Q.length+(picks[x.id]?", answered":""),onclick:()=>go(k)},picks[x.id]?"✓":"?")));
+  const loading=play&&play.at==null;
+  const body=done?h("div",{class:"lqdone",role:"status"},h("span",{class:"lqcheck","aria-hidden":"true",text:"✓"}),h("h2",{text:done.to_tap?"Words settled. "+done.to_tap+" slide"+(done.to_tap===1?" is":"s are")+" left to tap.":"Words and timing are done."})):
+   h("div",{class:"lqask"},h("div",{class:"lqq"},h("button",{class:"btn play"+(play?" on":""),disabled:busy,onclick:()=>{if(play){stop();draw()}else start()}},play?(loading?"Loading…":"■ Stop"):"▶ Play"),h("h2",{text:title(q)})),
+    h("div",{class:"lqpair"},screen(q,"mine"),screen(q,"set")));
+  const btns=h("div",{class:"dlgbtns"},done?[h("button",{class:"btn",disabled:busy,onclick:undo},"Undo"),done.to_tap?h("button",{class:"btn",disabled:busy,onclick:()=>{w.close();openEditor(s.folder,"lyrics")}},"Tap the rest"):"",h("button",{class:"btn primary",disabled:busy,onclick:()=>w.close()},"Done")]:
+   h("button",{class:"btn",disabled:busy,onclick:leave},busy?"Saving…":n?"Save and finish later":"Not now"));
+  const o={id:"lyricq",width:1080,sub:"Your lyrics and the finished set",locked:()=>busy,dismiss:leave,closed:()=>stop()};
+  w=popup(s.title,[marks,timeline(),body,btns],o);follow()}
+ draw()}
 async function ignoreSet(s,file,ignore){try{replaceSong(await api("/api/library/ignore-set",{folder:s.folder,file,ignore}));render()}catch(e){toast(e.message,true)}}
 async function setLock(s,x,locked){try{replaceSong(await api("/api/library/lock",{folder:s.folder,name:x.name,locked}));render()}catch(e){toast(e.message,true)}}
 async function duplicate(s,x){try{const n=await api("/api/library/duplicate",{folder:s.folder,name:x.name,default:x.default});replaceSong(n);
