@@ -36,7 +36,7 @@ from . import shared
 from . import timing
 from . import applog
 from .applog import log
-from . import existing_lyrics, editor, scan, tools
+from . import existing_lyrics, editor, scan, set_lyrics, tools
 from . import lyric_text
 from . import layout as paths
 from . import refresh
@@ -838,6 +838,8 @@ def maybe_import_existing(fid: str, folder: Path, files: dict) -> bool:
     sig = existing_lyrics._signature(folder)
     if not any(n.lower().endswith(".pro") for n, _, _ in sig) and not any(
             n.lower().endswith(".als") and n != (si.main_set(folder) or si.MAIN_SET) for n, _, _ in sig):
+        from . import libcache
+        libcache.mark_checked(fid)
         return False                      # nothing but the download: no finished set or lyrics to read
     with _imp_lock:
         cur = IMPORTS.get(fid)
@@ -908,7 +910,7 @@ def song_entry(folder: Path, library: Path = None, fmap: dict = None, pins: Opti
                 arrangements=arrs, files=files, made=_made.is_made(folder), projects=projects,
                 editing=shared.holder(lock) if lock and lock.get("app") != shared.APP_ID else None,
                 setup=setup_state(folder, any(a["build"] for a in arrs)), importing=importing,
-                imported=_imported_note(folder),
+                imported=_imported_note(folder), set_lyrics=set_lyrics.summary(folder),
                 sets=(_import_marker(folder).get("arrangements") or {}), found=scan.found(folder),
                 custom=_custom_count(folder), downloading=download_state(fid, files), art=_art.find(folder),
                 pinned=drive_pins.is_pinned(folder, drive_pins.pinned_ids() if pins is None else pins))
@@ -937,7 +939,7 @@ def cached_entry(d: Path, lib: Path, fmap: dict, ids_out: dict = None, pins: Opt
         fp = libcache.fingerprint(d)          # after: a first look gives the song its id (a file in its folder)
         info = libids.song_info(d)
         libcache.put(fid, fp, entry, {"files": [f.relative_to(d).as_posix() for f in song_files(d)], "info": info,
-                                      "checked": not entry.get("importing")})
+                                      "checked": not (entry.get("importing") or entry["files"]["online"] or editing(d))})
         if ids_out is not None:
             ids_out[d] = info
         return entry
@@ -947,11 +949,11 @@ def cached_entry(d: Path, lib: Path, fmap: dict, ids_out: dict = None, pins: Opt
     files = local_files(d, paths)
     lock = editing(d) if _lock_is_fresh(d) else None
     group = fid.rpartition("/")[0]
-    # lyrics from the folder's own sets: only for a song with none, and once per version of its folder
-    no_lyrics = (got["entry"].get("setup") or {}).get("state") == "todo" and not got.get("checked")
+    # what the folder's own sets add to its lyrics: once per version of its folder, when its files are on this Mac
+    look = not got.get("checked")
     return dict(got["entry"], folder=fid, group=group, files=files,
                 borrowed=libids.borrowed_paths(got.get("info") or {}, fmap or {}, group),
-                importing=maybe_import_existing(fid, d, files) if no_lyrics else False,
+                importing=maybe_import_existing(fid, d, files) if look else False,
                 editing=shared.holder(lock) if lock and lock.get("app") != shared.APP_ID else None,
                 downloading=download_state(fid, files), pinned=drive_pins.is_pinned(d, pins))
 
@@ -2751,6 +2753,18 @@ def make_handler(state: dict):
                         raise ValueError(f"No set called {rel} in this song.")
                     scan.set_ignored(f, rel, bool(body.get("ignore")))
                     return self._send(200, song_entry(f, lib()))
+                if path == "/api/library/questions":        # where a song's lyrics and its finished set disagree
+                    f = song_folder(body["folder"])
+                    return self._send(200, set_lyrics.payload(f))
+                if path in ("/api/library/answer", "/api/library/answer-undo"):
+                    f = song_folder(body["folder"])
+                    check_not_editing([f])
+                    s = si.read_multitracks(f)
+                    if path.endswith("undo"):
+                        set_lyrics.undo(s)
+                    else:
+                        set_lyrics.answer(s, {str(k): str(v) for k, v in (body.get("answers") or {}).items()})
+                    return self._send(200, dict(set_lyrics.payload(f), song=song_entry(f, lib())))
                 if path == "/api/library/duplicate":
                     f = song_folder(body["folder"])
                     check_not_editing([f])

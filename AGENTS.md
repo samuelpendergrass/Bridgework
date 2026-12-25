@@ -79,6 +79,7 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 | `service.py`, `layout.py`, `production.py` | Service layout, transitions, pads, LTC, videos, trigger gates, countdown |
 | `arrange.py`, `set_arrangements.py` | Arrangements; importing hand-built sets |
 | `lyric_text.py`, `lyrics.py`, `song_lyrics.py`, `existing_lyrics.py` | Lyrics text, timing, alternates, cues |
+| `set_lyrics.py` | A song with lyrics compared with its finished set: fills in missing timing (never over someone's work), and keeps what they disagree on as questions, with the answers and an undo (`Bridgework/set-lyrics.json`) |
 | `lyric_regions.py` | `lyrics-regions` and the Tools tab: names a set's cue track(s) for AbleSet, from a `.proplaylist` (whole set; note 18 item, note 19 slide) or a `.pro` / playlist item (one song) |
 | `tools.py` | The app's Tools APIs (the button beside the gear): files picked by hand, preview, write a new copy |
 | `pro_from_set.py` | Tools > Write ProPresenter file: a `.pro` or `.proplaylist` from a set's lyric regions (words and order only), cues renumbered |

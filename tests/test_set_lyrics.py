@@ -1,0 +1,211 @@
+"""A song with lyrics and a finished set: blanks are filled in, finished work is never touched, and where the two
+disagree there's a question."""
+import json
+
+import pytest
+
+from bridgework import existing_lyrics as ex, set_lyrics as sl, shared, song_import as si
+from bridgework.lyric_text import Block, LyricText, load, save
+
+NAMES = ["Count Off", "Verse 1", "Verse 2", "Chorus", "Tag"]
+ONE = ["red boats go", "over the hill", "blue kites come", "back to me"]
+TWO = ["green cars wait", "by the door", "gold leaves fall", "one by one"]
+CHO = ["sing a song", "sing it twice"]
+TAG = ["the end", "at last"]
+
+
+def _song(tmp_path):
+    (tmp_path / "Bridgework").mkdir(exist_ok=True)
+    secs = [si.Section(n, 32.0 * i) for i, n in enumerate(NAMES)]
+    return si.Song(tmp_path, "Song", "C", 70, 4, [], secs, length=160)
+
+
+def _text(blocks, mapping, timing=None):
+    return LyricText("test", [Block(n, [x for s in t for x in s.splitlines()], {"Default": list(t)}) for n, t in blocks],
+                     {"1": None, "2": None, "3": None, "4": None, **mapping}, True, timing or {})
+
+
+def _pairs(lines):
+    return ["\n".join(lines[i:i + 2]) for i in range(0, len(lines), 2)]
+
+
+def _mine(timing=None, two="VERSE 2"):
+    return _text([("VERSE 1", ONE), ("VERSE 2", TWO), ("CHORUS", CHO), ("TAG", TAG)],
+                 {"1": "VERSE 1", "2": two, "3": "CHORUS", "4": "TAG"}, timing)
+
+
+def _set(two="VERSE 2", pairs=False):
+    cut = _pairs if pairs else list
+    offs = lambda t: {"offsets": [float(8 * k) for k in range(len(t))]}
+    blocks = [("VERSE 1", cut(ONE)), ("VERSE 2", cut(TWO)), ("CHORUS", CHO), ("TAG", TAG)]
+    return _text(blocks, {"1": "VERSE 1", "2": two, "3": "CHORUS", "4": "TAG"},
+                 {"blocks": {n: dict(offs(t), section="1") for n, t in blocks}})
+
+
+def _look(song, mine, theirs):
+    save(song, mine)
+    sl.look(song, load(song), theirs, "x.pro")
+    return load(song), sl.payload(song.folder)["questions"]
+
+
+def _offsets(text, name):
+    return ((text.timing.get("blocks") or {}).get(name) or {}).get("offsets")
+
+
+def test_missing_timing_comes_from_the_set_and_says_so(tmp_path):
+    song = _song(tmp_path)
+    text, qs = _look(song, _mine(), _set())
+    assert _offsets(text, "VERSE 1") == [0.0, 8.0, 16.0, 24.0] and _offsets(text, "TAG") == [0.0, 8.0]
+    assert qs == []
+    s = sl.summary(tmp_path)
+    assert s["questions"] == 0 and {f["block"] for f in s["filled"]} == {"VERSE 1", "VERSE 2", "CHORUS", "TAG"}
+    assert all(f["source"] == "test" for f in s["filled"])
+
+
+def test_finished_work_is_left_alone(tmp_path):
+    song = _song(tmp_path)
+    taps = {"blocks": {n: {"offsets": [1.0 + k for k in range(4 if "V" in n else 2)], "section": "1"}
+                       for n in ("VERSE 1", "VERSE 2", "CHORUS", "TAG")}}
+    save(song, _mine(taps))
+    before = (tmp_path / "Bridgework/lyrics.json").read_bytes()
+    sl.look(song, load(song), _set(two="VERSE 1"), "x.pro")
+    assert (tmp_path / "Bridgework/lyrics.json").read_bytes() == before
+    assert sl.payload(tmp_path)["questions"] == []
+
+
+def test_lines_never_tapped_are_filled_around_the_taps(tmp_path):
+    song = _song(tmp_path)
+    text, qs = _look(song, _mine({"blocks": {"VERSE 1": {"offsets": [0.2, None, 16.1, None], "section": "1"}}}), _set())
+    assert _offsets(text, "VERSE 1") == [0.2, 8.0, 16.1, 24.0] and qs == []
+
+
+def test_taps_the_set_disagrees_with_are_asked_about(tmp_path):
+    song = _song(tmp_path)
+    mine = _mine({"blocks": {"VERSE 1": {"offsets": [3.0, None, 19.0, None], "section": "1"}}})
+    text, qs = _look(song, mine, _set())
+    assert _offsets(text, "VERSE 1") == [3.0, None, 19.0, None]
+    assert [(q["id"], q["blocks"]) for q in qs] == [("times", ["VERSE 1"])]
+    sl.answer(song, {"times": "mine"})
+    assert _offsets(load(song), "VERSE 1") == [3.0, None, 19.0, None] and sl.summary(tmp_path)["questions"] == 0
+    sl.look(song, load(song), _set(), "x.pro")                 # looked at again: not asked again
+    assert sl.summary(tmp_path)["questions"] == 0
+    sl._write(tmp_path, {**sl.read(tmp_path), "answers": {}})
+    sl.look(song, load(song), _set(), "x.pro")
+    sl.answer(song, {"times": "set"})
+    assert _offsets(load(song), "VERSE 1") == [0.0, 8.0, 16.0, 24.0]
+
+
+def test_other_words_in_the_set_are_a_question(tmp_path):
+    song = _song(tmp_path)
+    text, qs = _look(song, _mine(), _set(two="VERSE 1"))
+    assert text.mapping["2"] == "VERSE 2" and _offsets(text, "VERSE 2") is None        # nothing guessed
+    assert _offsets(text, "VERSE 1") and _offsets(text, "CHORUS")                      # the rest isn't held up
+    (q,) = qs
+    assert (q["kind"], q["sections"], q["mine"]["name"], q["set"]["name"]) == ("words", [2], "VERSE 2", "VERSE 1")
+    assert q["mine"]["slides"] == TWO and q["set"]["slides"] == ONE
+
+
+@pytest.mark.parametrize("who, words", [("mine", "VERSE 2"), ("set", "VERSE 1")])
+def test_an_answer_settles_the_words_and_their_timing(tmp_path, who, words):
+    song = _song(tmp_path)
+    _look(song, _mine(), _set(two="VERSE 1"))
+    sl.answer(song, {"words-2": who})
+    text = load(song)
+    assert text.mapping["2"] == words and _offsets(text, words) == [0.0, 8.0, 16.0, 24.0]
+    assert sl.summary(tmp_path)["questions"] == 0
+    sl.look(song, text, _set(two="VERSE 1"), "x.pro")
+    assert sl.summary(tmp_path)["questions"] == 0 and load(song).mapping["2"] == words
+
+
+def test_words_only_the_set_has_are_added_under_a_name_of_their_own(tmp_path):
+    song = _song(tmp_path)
+    mine = _text([("VERSE 1", ONE), ("VERSE 2", CHO)], {"1": "VERSE 1"})
+    _, qs = _look(song, mine, _set())
+    assert [(q["sections"], q["mine"]["name"]) for q in qs] == [([2], ""), ([3], ""), ([4], "")]
+    sl.answer(song, {"words-2": "set", "words-4": "mine"})                             # the Chorus left for later
+    text = load(song)
+    assert text.mapping["2"] == "VERSE 2 (2)" and text.mapping["4"] is None
+    assert next(b for b in text.blocks if b.name == "VERSE 2").slides["Default"] == CHO
+    assert [q["sections"] for q in sl.payload(tmp_path)["questions"]] == [[3]]
+
+
+def test_slides_cut_differently_are_one_question_for_the_song(tmp_path):
+    song = _song(tmp_path)
+    text, qs = _look(song, _mine(), _set(two="VERSE 1", pairs=True))
+    assert _offsets(text, "VERSE 1") is None and _offsets(text, "CHORUS") == [0.0, 8.0]
+    assert [q["id"] for q in qs] == ["words-2", "slides"]
+    # kept, with both answered in one go: the lines that do start with one of the set's slides get its time
+    sl.answer(song, {"words-2": "mine", "slides": "mine"})
+    text = load(song)
+    assert _offsets(text, "VERSE 1") == _offsets(text, "VERSE 2") == [0.0, None, 8.0, None]
+    assert sl.summary(tmp_path)["questions"] == 0
+    sl.undo(song)
+    assert _offsets(load(song), "VERSE 1") is None and sl.summary(tmp_path)["questions"] == 2
+    # one at a time, the slides first: the words picked later go the same way
+    sl.answer(song, {"slides": "set"})
+    sl.answer(song, {"words-2": "mine"})
+    text = load(song)
+    assert [b.slides["Default"] for b in text.blocks[:2]] == [_pairs(ONE), _pairs(TWO)]
+    assert _offsets(text, "VERSE 2") == [0.0, 8.0] and sl.summary(tmp_path)["questions"] == 0
+
+
+def test_slides_with_work_on_them_are_never_cut_again(tmp_path):
+    song = _song(tmp_path)
+    mine = _mine()
+    mine.alternates = {"VERSE 1": [{"name": "Last time", "slides": [{"src": 3, "text": "home to me"}]}]}
+    mine.spanish = {"slides": {"VERSE 2": [{"en": t, "es": "x"} for t in TWO]}}
+    text, qs = _look(song, mine, _set(pairs=True))
+    assert text.blocks[0].slides["Default"] == ONE and qs == []
+
+
+def test_undo_is_refused_once_the_lyrics_have_changed(tmp_path):
+    song = _song(tmp_path)
+    _look(song, _mine(), _set(two="VERSE 1"))
+    sl.answer(song, {"words-2": "set"})
+    assert sl.payload(tmp_path)["undo"]
+    text = load(song)
+    text.blocks[0].slides["Default"][0] = "red ships go"
+    save(song, text)
+    assert not sl.payload(tmp_path)["undo"]
+    with pytest.raises(ValueError):
+        sl.undo(song)
+
+
+def test_questions_go_when_their_part_or_the_sections_change(tmp_path):
+    song = _song(tmp_path)
+    _look(song, _mine(), _set(two="VERSE 1"))
+    with pytest.raises(ValueError):
+        sl.answer(song, {"words-9": "set"})
+    text = load(song)
+    text.mapping["2"] = "CHORUS"                           # linked by hand in the editor since
+    save(song, text)
+    assert sl.payload(tmp_path)["questions"] == []
+    text.mapping["2"] = "VERSE 2"
+    save(song, text)
+    assert len(sl.payload(tmp_path)["questions"]) == 1
+    song.sections.insert(1, si.Section("Intro", 16.0))     # places in the song mean something else now
+    save(song, text)
+    assert sl.payload(tmp_path)["questions"] == []
+
+
+def test_words_that_run_on_into_the_next_section_arent_asked_about(tmp_path):
+    song = _song(tmp_path)
+    theirs = _set(two="VERSE 1")
+    theirs.timing["blocks"]["VERSE 1"]["offsets"] = [0.0, 16.0, 32.0, 48.0]          # one verse over both sections
+    _, qs = _look(song, _mine(two=None), theirs)
+    assert qs == []
+
+
+def test_the_import_compares_a_song_that_has_lyrics(tmp_path, monkeypatch):
+    song = _song(tmp_path)
+    save(song, _mine())
+    monkeypatch.setattr(ex.si, "read_multitracks", lambda f, **k: song)
+    monkeypatch.setattr(ex, "find_with_left", lambda s: (_set(two="VERSE 1"), "x.pro", []))
+    marker = tmp_path / "Bridgework" / ex.MARKER
+    marker.write_text(json.dumps({"version": 1, "result": "imported", "why": "x.pro"}))
+    monkeypatch.setattr(shared.Locks, "current", lambda self: {"app": "me"})          # open in the Song editor
+    assert ex.try_import(tmp_path) == "skipped" and not sl.path(tmp_path).exists()
+    monkeypatch.setattr(shared.Locks, "current", lambda self: None)
+    assert ex.try_import(tmp_path) == "skipped"
+    assert sl.summary(tmp_path)["questions"] == 1
+    assert json.loads(marker.read_text())["why"] == "x.pro"                           # still says where they came from
