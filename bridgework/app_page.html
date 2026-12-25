@@ -3352,7 +3352,7 @@ function spChecked(){svClose();render();const f=h("input",{type:"file",accept:".
 function setExportOpen(){svClose();render();
  let p={},spare=true;try{p=JSON.parse(localStorage.getItem("bw.rhprefs"))||{};spare=!["play","keep"].includes(localStorage.getItem("bw.rhspare"))}catch(e){}
  SX={st:SV.st,plan:SV.plan,gap:defGap(),label:[SV.P&&SV.P.plan&&SV.P.plan.dates,SV.P&&SV.P.service_type].filter(Boolean).join(" · "),
-  D:null,err:"",busy:false,stop:false,done:null,songOff:{},partOff:{},kinds:{focus:true,practice:true,...p.kinds},click:p.click!==false,guide:p.guide!==false,
+  D:null,err:"",busy:false,stop:false,done:null,songOff:{},partOff:{},kinds:{focus:true,practice:true,...p.kinds},click:p.click!==false,guide:p.guide!==false,pads:recall("bw.rhpads","play")!=="off",
   down:[6,12,18].includes(p.down)?p.down:12,format:p.format==="m4a"?"m4a":"mp3",spare,frac:0,step:"",t0:0};
  setExportDraw();setExportLoad()}
 async function setExportLoad(){const my=SX;
@@ -3365,7 +3365,8 @@ async function setExportClose(){const my=SX;
  if(my&&my.busy){if(!(await ask("Stop exporting?","Stop exporting",{danger:true,no:"Keep going"}))||SX!==my||!my.busy)return;my.stop=true}      // (finished meanwhile: it stays, to show what was saved)
  SX=null;setExportDraw()}
 // the songs to export; one whose neighbour was turned off no longer runs on from it
-const setSongs=()=>((SX.D&&SX.D.songs)||[]).map((s,i)=>({...s,i,follow:i&&!SX.songOff[i-1]?s.follow:null})).filter(s=>!SX.songOff[s.i]);
+const setSongs=()=>((SX.D&&SX.D.songs)||[]).map((s,i)=>({...s,i,follow:i&&!SX.songOff[i-1]?s.follow:null,
+  pads:SX.pads?s.pads.filter(p=>!p.into||(i+1<SX.D.songs.length&&!SX.songOff[i+1])):[]})).filter(s=>!SX.songOff[s.i]);
 const setParts=()=>((SX.D&&SX.D.parts)||[]).filter(p=>!SX.partOff[p]);
 const setKinds=()=>["focus","practice"].filter(k=>SX.kinds[k]);
 function setExportDraw(){if(!SX){closePopup("setx");return}
@@ -3385,7 +3386,8 @@ function setExportDraw(){if(!SX){closePopup("setx");return}
    ...row("Parts",...(D.parts.length?D.parts.map(p=>chip(!SX.partOff[p],p,()=>{SX.partOff[p]=!SX.partOff[p]})):[h("span",{class:"amber",text:"No tracks are tagged in these songs. Tag them in the Song editor."})])),
    ...row("Files",chip(SX.kinds.focus,"Focus",()=>{SX.kinds.focus=!SX.kinds.focus},"The part at full level, everything else turned down"),chip(SX.kinds.practice,"Practice",()=>{SX.kinds.practice=!SX.kinds.practice},"Everything except the part, to play along")),
    ...row("Everything else",...[6,12,18].map(d=>chip(SX.down===d,"−"+d+" dB",()=>{SX.down=d}))),
-   ...row("Also in",chip(SX.click,"Click",()=>{SX.click=!SX.click}),chip(SX.guide,"Guide",()=>{SX.guide=!SX.guide})),
+   ...row("Also in",chip(SX.click,"Click",()=>{SX.click=!SX.click}),chip(SX.guide,"Guide",()=>{SX.guide=!SX.guide}),
+    D.songs.some(s=>s.pads.length)?chip(SX.pads,"Pads",()=>{SX.pads=!SX.pads},"The service's pads: between songs and under them"):""),
    ...(spare.length?row("Untagged "+(spare.length>1?spare.slice(0,-1).join(", ")+" and "+spare[spare.length-1]:spare[0]),
      chip(SX.spare,"Mute",()=>{SX.spare=true},"Leave these tracks out of every file"),chip(!SX.spare,"Play",()=>{SX.spare=false},"Let these tracks play with the band"),
      h("div",{class:"dim",style:"flex-basis:100%;font-size:12px"},...spareIn.map(t=>h("div",{text:t})))):[]),
@@ -3396,7 +3398,7 @@ function setExportDraw(){if(!SX){closePopup("setx");return}
   if(noKey.length)notes.push(noKey.map(s=>s.title).join(", ")+" need"+(noKey.length===1?"s":"")+" to change key. Install the transposer in Settings > Rehearsal, or turn "+(noKey.length===1?"it":"them")+" off.");
   if(!D.formats.mp3)notes.push("This Mac can't make MP3s yet. Install the MP3 maker in Settings > Rehearsal.");
   if(notes.length)kids.push(h("ul",{class:"bsalerts"},...notes.map(n=>h("li",{text:n}))));
-  kids.push(h("div",{class:"dim",style:"font-size:12px",text:"Songs follow the service's timing, overlaps included, each in this service's key and arrangement, with a short silence where playback pauses. Pads, countdowns, the call to worship and other items aren't included."}))}
+  kids.push(h("div",{class:"dim",style:"font-size:12px",text:"Songs follow the service's timing, overlaps included, each in this service's key and arrangement, with a short silence where playback pauses. Pads between songs and on songs play as in the service. Countdowns, the call to worship, other items and their pads aren't included."}))}
  if(SX.busy)kids.push(SX.bar.el);
  if(SX.err)kids.push(h("div",{class:"errbox",role:"alert",text:SX.err}));
  if(SX.done)kids.push(h("div",{class:SX.done.notes.length?"warnbox":"okbox"},h("strong",{text:SX.done.files.length+(SX.done.files.length===1?" file":" files")+" saved"}),h("div",{class:"mono",style:"word-break:break-all",text:SX.done.folder}),...SX.done.notes.map(n=>h("div",{text:n}))));
@@ -3410,10 +3412,17 @@ function setExportDraw(){if(!SX){closePopup("setx");return}
 function setSongFrame(id){return new Promise((ok,no)=>{const f=h("iframe",{src:"/song/"+enc(id)+"/?render=1",style:"display:none",title:"Mixing"});
  const timer=setTimeout(()=>{f.remove();no(new Error("didn't open"))},60000);
  f.onload=()=>{clearTimeout(timer);if(f.contentWindow.bwRender)ok(f);else{f.remove();no(new Error("couldn't open it"))}};document.body.append(f)})}
+// the pads put into a song's mix as one more part, played as Listen plays them. They can run on past the song,
+// under the next one. False when a recording couldn't be read (its pad is left out: no stand-in in files for the band)
+async function setPads(got,pads){const recs=[];for(const p of pads){const rec=await lsPadRec(p.track,()=>{});if(rec)recs.push({...p,rec})}
+ if(recs.length){const n=Math.ceil((Math.max(...recs.map(p=>p.to))+LS_PAD_OUT+0.5)*got.sr);
+  if(n>0){const ac=new OfflineAudioContext(2,n,got.sr);for(const p of recs)lsPad(ac,ac.destination,p,0,0);
+   const b=await ac.startRendering();got.groups.push({part:"pads",l:b.getChannelData(0),r:b.getChannelData(1)});got.n=Math.max(got.n,n)}}
+ return recs.length===pads.length}
 async function setExportRun(){const my=SX,songs=setSongs(),parts=setParts(),kinds=setKinds(),alive=()=>SX===my&&!my.stop;
  Object.assign(my,{busy:true,stop:false,err:"",done:null,bar:progBar()});my.bar.set(0,"Getting ready");
  try{localStorage.setItem("bw.rhprefs",JSON.stringify({kinds:my.kinds,click:my.click,guide:my.guide,down:my.down,format:my.format}));localStorage.setItem("bw.rhspare",my.spare?"mute":"play")}catch(e){}
- setExportDraw();
+ store("bw.rhpads",my.pads?"play":"off");setExportDraw();
  let job="",frame=null,title="",service="";const notes=[],mixes=[];for(const p of parts)for(const k of kinds)mixes.push([p,k]);
  const total=songs.length+0.6;
  try{const s=await api("/api/service/rehearsal/start",{st:my.st,plan:my.plan,format:my.format});job=s.job;service=s.folder;
@@ -3423,6 +3432,11 @@ async function setExportRun(){const my=SX,songs=setSongs(),parts=setParts(),kind
    const got=await frame.contentWindow.bwRender({cueEnd,sequence:song.sequence,steps:song.steps,mix:song.mix,click:my.click,guide:my.guide,spare:my.spare},(f,t)=>at(f*0.7,t),alive);
    if(!got)break;
    got.notes.forEach(n=>notes.push(title+": "+n));
+   // the pads on this song and after it, and one on the next song that reaches back under this one
+   const back=next&&next.follow!=null?next.pads.filter(p=>p.at<0).map(p=>({...p,at:p.at+next.follow,to:p.to+next.follow})):[];
+   const pads=[...song.pads.filter(p=>song.follow==null||p.at>=0),...back];
+   if(pads.length){at(0.7,"Adding the pads");if(!(await setPads(got,pads)))notes.push(title+": a pad's recording couldn't be read, so that pad was left out.")}
+   if(!alive())break;
    const l=new Float32Array(got.n),r=new Float32Array(got.n);at(0.7,"Setting the level");
    const level=await got.headroom(got,l,r,mixes,my.down,alive);
    for(const [m,[p,kind]] of mixes.entries()){if(!alive())break;at(0.7+0.3*m/mixes.length,"Making "+p+" "+kind);

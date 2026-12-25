@@ -4538,7 +4538,7 @@ async function rhGroups(my,a,report,alive){
 // Guide included, `down` dB below in both. Full band and the recording (no part) play as they are.
 function rhSum(got,l,r,part,kind,down){l.fill(0);r.fill(0);const rest=Math.pow(10,-down/20);
  for(const g of got.groups){const gain=!part?1:g.part===part?(kind==="focus"?1:0):rest;
-  if(gain)for(let x=0;x<got.n;x++){l[x]+=g.l[x]*gain;r[x]+=g.r[x]*gain}}}
+  if(gain)for(let x=0,m=Math.min(got.n,g.l.length);x<m;x++){l[x]+=g.l[x]*gain;r[x]+=g.r[x]*gain}}}
 // one turn-down for every file of an export if any of them would clip, so they stay level with each other
 async function rhHeadroom(got,l,r,mixes,down,alive){let peak=0;
  for(const [p,kind] of mixes){rhSum(got,l,r,p,kind,down);for(let i=0;i<got.n;i++){const a=Math.abs(l[i]),b=Math.abs(r[i]);if(a>peak)peak=a;if(b>peak)peak=b}

@@ -128,7 +128,9 @@ In the service, **Export > Rehearsal tracks for the set** makes one focus and on
 practice file per part for the whole service: its songs in order, each in the service's
 key, arrangement and mix, spaced by the service's timing (overlaps included; the
 next song's Click and Guide take over), with a short silence where playback pauses or an
-item is left out. Pads, countdowns, the call to worship and other items aren't in them. Parts start on for the team positions scheduled in
+item is left out. The service's pads between songs and on songs play too, from the
+template's own recordings (**Pads** turns them off). Countdowns, the call to worship,
+other items and their pads aren't in them. Parts start on for the team positions scheduled in
 Planning Center (read only). They go in the service's `Rehearsal/` folder.
 
 **Tools > Write ProPresenter file** goes the other way, for lyrics edited or moved

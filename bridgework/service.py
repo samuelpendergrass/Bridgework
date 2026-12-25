@@ -1024,6 +1024,103 @@ def _beats_for(layout: Layout, a: float, seconds: float) -> float:
     return hi
 
 
+@dataclass
+class PadSpan:
+    """One pad: a held note, from beat to beat of the set."""
+    start: float
+    end: float
+    note: int
+    key: str
+    track: str                 # the template's pad track it plays on
+    segment: int               # its place in layout.segments: the item it's on, or the one it comes after
+    between: bool = False      # it belongs to the join after `segment`, not to the item itself
+
+
+def pad_spans(layout: Layout, plan, pads: List[str], opening: Optional[dict], notes: List[str]) -> List[PadSpan]:
+    """Every pad of the service, where the Live set plays it. The build writes these as notes and the rehearsal
+    export mixes them, so they can't differ. `pads` are the template's pad tracks; `opening` is
+    production.opening_info (None leaves out the pad the countdown gets by default)."""
+    from . import production as prod
+    segs, out = layout.segments, []
+
+    # pads: one held note per transition that has one
+    pad_default = prod.default_pad(pads)
+    if plan and pads:
+        for i, a in enumerate(segs):
+            b = segs[i + 1] if i + 1 < len(segs) else None
+            tkey = f"{a.item.id}|{b.item.id if b else ''}"
+            if not (a.song or (b and b.song)) and not (opening and opening["key"] == tkey):
+                continue
+            t = (plan.transitions or {}).get(tkey) or {}
+            pad = t.get("pad") if "pad" in t else (opening["pad"] if opening and opening["key"] == tkey else None)
+            if not pad:
+                continue
+            start = a.end + float(pad.get("in") or 0) * BAR
+            # a key change: the pad comes in a few seconds after the End (Ending downbeat) of what came
+            # before; lay_out has already moved the next song so its count-in starts after the pad is in
+            akey = a.item.key or (a.song.song.key if a.song else "")
+            bkey = (b.item.key or b.song.song.key) if b is not None and b.song else ""
+            is_open = bool(opening and opening["key"] == tkey)
+            if (is_open and opening["kc"]) or (a.song and b is not None and b.song and akey and bkey and akey != bkey):
+                bpm_at = a.song.bpm if a.song else next((bp for tt, bp in reversed(layout.tempo) if tt <= a.end), layout.tempo[0][1] if layout.tempo else 120)
+                start = key_change_pad_start(a.end, bpm_at, pad_wait(plan, pad), pad.get("in"))
+            bend = layout.bend(a.song) if a.song else None
+            if bend:
+                start = bend.to_set(start)
+            if opening and opening["key"] == tkey and opening.get("via"):
+                end = next(g for g in segs if str(g.item.id) == opening["first"]).start + float(pad.get("out") or 0) * BAR
+            elif b is not None:
+                end = b.start + float(pad.get("out") or 0) * BAR
+            else:
+                end = (a.stop or _next_bar(a.song.audio_end if a.song else a.end) + BAR)
+            if end <= start:
+                end = start + BAR
+            if pad.get("root") == "prev" and a.song:
+                key = a.item.key or a.song.song.key
+            elif b is not None and b.song:
+                key = b.item.key or b.song.song.key
+            elif opening and opening["key"] == tkey:
+                key = opening["song_key"]
+            else:
+                key = (a.item.key or a.song.song.key) if a.song else ""
+            note = prod.pad_note(key)
+            if note is None:
+                notes.append(f"Pad after {a.item.title}: no key to play, so it was left out.")
+                continue
+            track = pad.get("track") or pad_default
+            if track not in pads:
+                notes.append(f"Pad after {a.item.title}: the template has no {track!r} pad, so it plays on {pad_default}.")
+                track = pad_default
+            out.append(PadSpan(start, end, note, key, track, i, True))
+
+    # pads on plan items (not songs): they start (and may reach back under the item before) where
+    # the service says, last as long as it says, and play the next song's key (else the last song's)
+    if plan and pads and getattr(plan, "item_pads", None):
+        for i, a in enumerate(segs):
+            pad = plan.item_pads.get(str(a.item.id))
+            if not pad:
+                continue
+            nxt = next((sg for sg in segs[i + 1:] if sg.song), None)
+            prv = next((sg for sg in reversed(segs[:i]) if sg.song), None)
+            order = (prv, nxt) if pad.get("root") == "prev" else (nxt, prv)
+            if a.song:                       # on a song: its own key, unless you chose the next one
+                order = (nxt, a) if pad.get("root") == "next" else (a, nxt)
+            src = next((sg for sg in order if sg is not None), None)
+            key = (src.item.key or src.song.song.key) if src else ""
+            note = prod.pad_note(key)
+            if note is None:
+                notes.append(f"Pad on {a.item.title}: no song to take a key from, so it was left out.")
+                continue
+            start = max(0.0, a.start + float(pad.get("in") or 0) * BAR)
+            end = start + max(1.0, float(pad.get("len") or 8)) * BAR
+            track = pad.get("track") or pad_default
+            if track not in pads:
+                notes.append(f"Pad on {a.item.title}: the template has no {track!r} pad, so it plays on {pad_default}.")
+                track = pad_default
+            out.append(PadSpan(start, end, note, key, track, i))
+    return out
+
+
 def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path, plan, notes: List[str]) -> dict:
     """New bodies for the template's kept tracks (by track id): every clip the template had is
     cleared, its samples are pointed at the template folder, and with a plan the LTC, video,
@@ -1128,84 +1225,11 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
             clips.append(prod.plain_clip(f, loc, next_id(), a, b, secs, "Gate open"))
         return clips
 
-    # pads: one held note per transition that has one
+    # pads: one held note each
     pads = [t.name for t in kept if prod.is_pad(t, by_id)]
-    pad_default = prod.default_pad(pads)
     pad_clips: dict = {}
-    if plan and pads:
-        playable = segs
-        pairs = [(a, playable[i + 1] if i + 1 < len(playable) else None) for i, a in enumerate(playable)]
-        for a, b in pairs:
-            tkey = f"{a.item.id}|{b.item.id if b else ''}"
-            if not (a.song or (b and b.song)) and not (opening and opening["key"] == tkey):
-                continue
-            t = (plan.transitions or {}).get(tkey) or {}
-            pad = t.get("pad") if "pad" in t else (opening["pad"] if opening and opening["key"] == tkey else None)
-            if not pad:
-                continue
-            start = a.end + float(pad.get("in") or 0) * BAR
-            # a key change: the pad comes in a few seconds after the End (Ending downbeat) of what came
-            # before; lay_out has already moved the next song so its count-in starts after the pad is in
-            akey = a.item.key or (a.song.song.key if a.song else "")
-            bkey = (b.item.key or b.song.song.key) if b is not None and b.song else ""
-            is_open = bool(opening and opening["key"] == tkey)
-            if (is_open and opening["kc"]) or (a.song and b is not None and b.song and akey and bkey and akey != bkey):
-                bpm_at = a.song.bpm if a.song else next((bp for tt, bp in reversed(layout.tempo) if tt <= a.end), layout.tempo[0][1] if layout.tempo else 120)
-                start = key_change_pad_start(a.end, bpm_at, pad_wait(plan, pad), pad.get("in"))
-            bend = layout.bend(a.song) if a.song else None
-            if bend:
-                start = bend.to_set(start)
-            if opening and opening["key"] == tkey and opening.get("via"):
-                end = next(g for g in segs if str(g.item.id) == opening["first"]).start + float(pad.get("out") or 0) * BAR
-            elif b is not None:
-                end = b.start + float(pad.get("out") or 0) * BAR
-            else:
-                end = (a.stop or _next_bar(a.song.audio_end if a.song else a.end) + BAR)
-            if end <= start:
-                end = start + BAR
-            if pad.get("root") == "prev" and a.song:
-                key = a.item.key or a.song.song.key
-            elif b is not None and b.song:
-                key = b.item.key or b.song.song.key
-            elif opening and opening["key"] == tkey:
-                key = opening["song_key"]
-            else:
-                key = (a.item.key or a.song.song.key) if a.song else ""
-            note = prod.pad_note(key)
-            if note is None:
-                notes.append(f"Pad after {a.item.title}: no key to play, so it was left out.")
-                continue
-            track = pad.get("track") or pad_default
-            if track not in pads:
-                notes.append(f"Pad after {a.item.title}: the template has no {track!r} pad, so it plays on {pad_default}.")
-                track = pad_default
-            pad_clips.setdefault(track, []).append(prod.pad_clip(start, end, note, key, next_id()))
-
-    # pads on plan items (not songs): they start (and may reach back under the item before) where
-    # the service says, last as long as it says, and play the next song's key (else the last song's)
-    if plan and pads and getattr(plan, "item_pads", None):
-        for i, a in enumerate(segs):
-            pad = plan.item_pads.get(str(a.item.id))
-            if not pad:
-                continue
-            nxt = next((sg for sg in segs[i + 1:] if sg.song), None)
-            prv = next((sg for sg in reversed(segs[:i]) if sg.song), None)
-            order = (prv, nxt) if pad.get("root") == "prev" else (nxt, prv)
-            if a.song:                       # on a song: its own key, unless you chose the next one
-                order = (nxt, a) if pad.get("root") == "next" else (a, nxt)
-            src = next((sg for sg in order if sg is not None), None)
-            key = (src.item.key or src.song.song.key) if src else ""
-            note = prod.pad_note(key)
-            if note is None:
-                notes.append(f"Pad on {a.item.title}: no song to take a key from, so it was left out.")
-                continue
-            start = max(0.0, a.start + float(pad.get("in") or 0) * BAR)
-            end = start + max(1.0, float(pad.get("len") or 8)) * BAR
-            track = pad.get("track") or pad_default
-            if track not in pads:
-                notes.append(f"Pad on {a.item.title}: the template has no {track!r} pad, so it plays on {pad_default}.")
-                track = pad_default
-            pad_clips.setdefault(track, []).append(prod.pad_clip(start, end, note, key, next_id()))
+    for p in pad_spans(layout, plan, pads, opening, notes) if plan and pads else []:
+        pad_clips.setdefault(p.track, []).append(prod.pad_clip(p.start, p.end, p.note, p.key, next_id()))
 
     # video tracks: Settings' list, each a copy of the template's first video track
     vids = [t for t in kept if prod.is_video(t)]
