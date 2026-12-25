@@ -2438,7 +2438,9 @@ const defGapFor=(ra,rb)=>keyOf(ra)&&keyOf(ra)===keyOf(rb)?(SET?SET.same_key_gap:
 // transitions: on either side of every song
 function svTransitions(P){const segs=(P.preview&&P.preview.segments)||[],out=[];
  const op0=P.preview&&P.preview.opening;
- for(let i=0;i<segs.length;i++){const a=segs[i],b=segs[i+1]||null;if(a.kind!=="song"&&!(b&&b.kind==="song")&&!(op0&&b&&op0.key===P.items[a.row].id+"|"+P.items[b.row].id))continue;
+ // the tempo the time between is counted at, as in the set: the last song's so far, or the first song's before any has played
+ let bpm=(segs.find(x=>x.kind==="song"&&x.bpm)||{}).bpm||120;
+ for(let i=0;i<segs.length;i++){const a=segs[i],b=segs[i+1]||null;if(a.kind==="song"&&a.bpm)bpm=a.bpm;if(a.kind!=="song"&&!(b&&b.kind==="song")&&!(op0&&b&&op0.key===P.items[a.row].id+"|"+P.items[b.row].id))continue;
   const ra=P.items[a.row],rb=b?P.items[b.row]:null;
   const header=rb?P.items.slice(a.row+1,b.row).some(r=>r.kind==="header"):false;
   const key=ra.id+"|"+(rb?rb.id:"");const t=(svState().transitions[key])||{};
@@ -2446,7 +2448,7 @@ function svTransitions(P){const segs=(P.preview&&P.preview.segments)||[],out=[];
   const both=a.kind==="song"&&b&&b.kind==="song";
   const kc=(both&&keyOf(ra)&&keyOf(rb)&&keyOf(ra)!==keyOf(rb))||(isOp&&opn.kc);
   const str=(P.preview&&P.preview.stretched&&P.preview.stretched[key])||null,cr=(P.preview&&P.preview.cramped&&P.preview.cramped[key])||null;
-  out.push({i,key,a,b,ra,rb,both,header,kc,str,cr,t,isOp,dpad,opn:isOp?opn:null,pad:("pad" in t)?(t.pad||null):dpad,padKey:b&&b.kind==="song"?keyOf(rb):(isOp&&opn.via?opn.song_key:keyOf(ra)),
+  out.push({i,key,a,b,ra,rb,bpm,both,header,kc,str,cr,t,isOp,dpad,opn:isOp?opn:null,pad:("pad" in t)?(t.pad||null):dpad,padKey:b&&b.kind==="song"?keyOf(rb):(isOp&&opn.via?opn.song_key:keyOf(ra)),
    stop:both?(header||!!t.stop):a.kind==="song",gap:both?(t.gap!=null?t.gap:defGapFor(ra,rb)):null,
    ig:a.kind!=="song"&&b&&b.kind==="song",igap:a.kind!=="song"&&b&&b.kind==="song"?(t.gap!=null?t.gap:Math.round((b.start-a.end)*8)/8):null})}
  return out}
@@ -2560,7 +2562,7 @@ function itemPadBox(P,i,r,seg,stepper,steps){const S=svState(),pad=(S.item_pads|
   box.append(h("div",{class:"optrow",style:"gap:10px"},h("button",{class:"btn small dashed",disabled:!(r.song||K.nk||K.pk),title:r.song||K.nk||K.pk?"":"There's no song to take a key from",
    onclick:()=>edit(o=>{o[r.id]={in:0,len:r.song?sl:dl,root:r.song?"self":"next"}})},"+ Add pad"),
    h("span",{class:"dim",text:r.song?"Plays "+(own||"?")+", this song's key":K.nk?"Plays "+K.nk+", the next song's key":K.pk?"Plays "+K.pk+", the last song's key":"No songs in this plan"})));return box}
- const step=SV.step||1,bpm=((K.nx||K.pv)&&(K.nx||K.pv).bpm)||0,secs=b=>bpm?" (≈ "+Math.round(b*4*60/bpm)+" s at "+Math.round(bpm)+" BPM)":"";
+ const step=SV.step||1,bpm=(r.song?seg&&seg.bpm:(K.pv||K.nx)&&(K.pv||K.nx).bpm)||0,secs=b=>bpm?" (≈ "+Math.round(b*4*60/bpm)+" s at "+Math.round(bpm)+" BPM)":"";
  const set=(k,v)=>edit(o=>{o[r.id][k]=v});const rd=x=>Math.round(x*8)/8;
  const key=r.song?(pad.root==="next"&&K.nk?K.nk:own):pad.root==="prev"&&K.pk?K.pk:K.nk||K.pk;
  box.append(h("div",{class:"optrow",style:"gap:14px"},
@@ -2687,8 +2689,7 @@ async function lsMix(s,win,pitch,report,at,span){const comp=pitch?-12*Math.log2(
  finally{f.remove()}}
 // the transition's timeline, in seconds from where the first song's stretch starts
 function lsTimeline(T,info,whole,cd){const A=T.a.kind==="song"?info.songs[String(T.ra.id)]:null,B=T.b&&T.b.kind==="song"?info.songs[String(T.rb.id)]:null;
- const F=T.isOp&&T.opn&&T.opn.via?info.songs[String(T.opn.first)]:null;       // the song after a call to worship: its tempo counts the pad's bars
- const bpmA=A?A.play_bpm:(B?B.play_bpm:(F?F.play_bpm:120)),bpmB=B?B.play_bpm:bpmA;
+ const bpmA=A?A.play_bpm:T.bpm,bpmB=B?B.play_bpm:bpmA;
  const wA=A?[whole?0:Math.max(0,A.end-LISTEN_PRE),A.length]:null,aEnd=A?(A.end-wA[0])*60/bpmA:(cd?cd.zero:2),ring=A?(A.length-wA[0])*60/bpmA:aEnd;
  const bAt=!T.b?null:T.stop?Math.max(aEnd,ring)+2:aEnd+(T.b.start-T.a.end)*240/bpmA;
  const wB=B?[0,whole?B.length:B.count_in+LISTEN_POST]:null;
@@ -2885,13 +2886,13 @@ function fmtGap(g){const n=Math.abs(g),w=Math.floor(n+1e-9),f=Math.round((n-w)*4
 // the time between, in bars: whether it can be set here, the least it can be, the room a key-change pad needs, and what it is
 const gapSet=T=>!T.stop&&!!T.b&&(T.both||(T.ig&&!(T.isOp&&T.opn&&T.opn.via)));
 const gapMin=T=>T.both?-4:0;
-const gapNeed=T=>!(T.kc&&T.pad)?null:Math.ceil(((T.pad.wait!=null?T.pad.wait:wdef())*((T.a.kind==="song"&&T.a.bpm)||(T.b&&T.b.bpm)||120)/60+(T.pad.in||0)*4+(T.a.kind==="song"?0:4))/4-1e-9);
+const gapNeed=T=>!(T.kc&&T.pad)?null:Math.ceil(((T.pad.wait!=null?T.pad.wait:wdef())*T.bpm/60+(T.pad.in||0)*4+(T.a.kind==="song"?0:4))/4-1e-9);
 const gapNow=T=>T.t.gap!=null?T.t.gap:T.both?(T.str?T.str[1]:Math.max(T.gap,gapNeed(T)??-99)):T.igap;
 // where it is counted from: the bar line a song's Ending lands on, or the next one when it lands mid-bar
 const gapOff=T=>T.a.kind==="song"?Math.ceil(T.a.end-1e-6)-T.a.end:(T.a.stop||T.a.end)-T.a.end;
 const gapShort=g=>{const n=Math.abs(g),q=Math.round(n*4)/4,w=Math.floor(q),f=q-w;return (g<0&&q?"−":"")+(w||!f?w:"")+(f?FRAC[f]:"")};
 const gapWords=g=>Math.abs(g)<.01?"No gap":gapShort(Math.abs(g))+(Math.abs(g)>1?" bars":" bar")+(g<0?" overlap":"");
-const gapSecs=(T,g)=>Math.round(Math.abs(g)*2400/((T.a.kind==="song"&&T.a.bpm)||(T.b&&T.b.bpm)||120))/10;
+const gapSecs=(T,g)=>Math.round(Math.abs(g)*2400/T.bpm)/10;
 const gapClamp=(T,v)=>Math.max(gapMin(T),Math.min(200,Math.round(v*4)/4));
 // until the service is laid out again, the picture shows the next song where the new time puts it
 function gapTo(T,v){if(LS.run&&LS.run.key==="t"+T.key)lsStop();SV.gapWas={key:T.key,pv:SV.P.preview};
@@ -2915,7 +2916,7 @@ function transitionPicture(T,live){const a=T.a,b=T.b,ci=b&&b.kind==="song"&&(b.s
  pic.append(h("div",{class:"tph",id:"lsph",style:"display:none"}));
  pic.append(box(x0,aEnd,0,a.kind==="song"?"a":"a item",T.ra.title),box(aEnd,ring,0,"ring",a.kind==="song"?"Ending":"","The Ending rings out"));
  const need=gapNeed(T),short=adj&&need!=null&&bs<aEnd+need-.01;
- if(T.pad){const p=T.pad,bpm=(a.kind==="song"&&a.bpm)||(b&&b.bpm)||120,wait=p.wait!=null?p.wait:wdef();
+ if(T.pad){const p=T.pad,bpm=T.bpm,wait=p.wait!=null?p.wait:wdef();
   const st=T.kc?aEnd+wait*bpm/240+(p.in||0):aEnd+(p.in||0),en=Math.max(st+(T.kc?1:0),b&&b.kind==="song"?bs+(p.out||0):Math.max(st+2,ring));
   pic.append(box(st,en,1,"pad"+(T.kc?" kc":"")+(short?" cramped":""),"♪ Pad "+(T.padKey||""),T.kc?"Comes in "+wait+" s after the Ending downbeat":""))}
  if(b){if(ci)pic.append(box(bs,ciEnd,2,"ci","Count-in"));pic.append(box(ciEnd,x1,2,b.kind==="song"?"b":"b item",T.rb.title))}
@@ -3103,7 +3104,6 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
  const step=SV.step||1;
  const steps=h("div",{class:"seg",role:"group","aria-label":"Nudge step"},...[[0.125,"⅛"],[0.25,"¼"],[0.5,"½"],[1,"1"],[2,"2"]].map(([v,l])=>h("button",{class:step===v?"on":"",onclick:()=>{SV.step=v;render()}},l)));
  if(sel[0]==="t"&&!sel.startsWith("trig:")){const T=svTransitions(P).find(x=>"t"+x.key===sel);if(!T){c.append(head("Transition","—"));return c}
-  const bpmA=(T.a.kind==="song"&&T.a.bpm)||(T.b&&T.b.bpm)||120,secs=b=>Math.round(b*240/bpmA*10)/10;
   const badge=T.stop?"Pause":T.both?(T.kc?"Key change "+keyOf(T.ra)+" → "+keyOf(T.rb):"Same key · "+keyOf(T.rb)):T.ig?"Into "+T.rb.title:T.padKey?"Pad in "+T.padKey:"";
   c.append(head("Transition",tTitle(T),badge,T.stop?"":T.kc?"amberp":"bluep"),transitionPicture(T),listenBar(T));
   // the time between is set in the picture (gapHandle); under it, Default and a few common picks, and what it means
