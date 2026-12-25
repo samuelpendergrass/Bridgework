@@ -642,6 +642,17 @@ def version_choice(lib: Path, f: Path, used: dict) -> dict:
             "downloaded": got, "used": used.get(fid, "")}
 
 
+def song_copies(lib: Path, folders: list) -> list:
+    """Several Library songs one title fits, to pick from: [{"folder", "label"}], named by what tells them apart
+    (the folder they're in, when they are otherwise the same)."""
+    rows = [version_choice(lib, f, {}) for f in folders]
+    where = [str(Path(r["folder"]).parent) for r in rows]
+    alike = len({r["label"] for r in rows}) < len(rows)
+    return [{"folder": r["folder"], "label": ((("Library" if w == "." else w) if len(set(where)) == len(rows)
+                                                else Path(r["folder"]).name) if alike else r["label"])}
+            for r, w in zip(rows, where)]
+
+
 def played_set(folder: Path, sequence, key: str = None) -> str:
     """The custom .als a song plays as this arrangement (from the song folder), or "" when it plays the
     MultiTracks download: a set arrangement's set, or a song made of Live projects; with several key copies,
@@ -1994,27 +2005,38 @@ def rehearsal_timing(root: Path, items: list, state: dict, gap: float, mixed: se
 def rehearsal_set(root: Path, st: str, plan: str, gap: Optional[float] = None) -> dict:
     """What a whole-set rehearsal export mixes: the service's songs in order (the countdown, the call to
     worship and every other item aside), each with its arrangement, key and mix for this service, and the
-    parts Planning Center has people scheduled for."""
-    from .cli import find_song_folder
+    parts Planning Center has people scheduled for. `strip` is the service in order, for the picture in the
+    window: {"item", "title"} each, with "n" for a song that's mixed (its place in `songs`) or "out" for one
+    that can't be: {"why": "copies" / "missing" / "own_set" / "error", "text", "copies": [{"folder", "label"}]}."""
+    from .cli import find_song_folder, find_song_folders
     st_name, p, raw, _now, state, folder, _saved = plan_context(root, st, plan)
     raw = apply_types(drop_left_out(attach_items(raw, state), state), state)
     items = apply_state(raw, state)
     lib = root / "Library"
     resolve_items(lib, raw, items, state)
     use_library_arrangements(lib, raw, items, state)
-    songs, notes, found, places = [], [], set(), []
+    songs, notes, found, places, strip = [], [], set(), [], []
     gap = float(gap if gap is not None else shared_setting(root, "gap", service.GAP_BARS))
     for i, it in enumerate(items):
+        if it.kind == "header":
+            continue
+        spot = {"item": str(it.id), "title": it.title or ""}
+        strip.append(spot)
         if it.kind != "song" or set_rehearsal.LEFT_OUT.search(it.title or ""):
             continue
         try:
             f = it.folder or find_song_folder(lib, it.title)
+        except LookupError:
+            hits = find_song_folders(lib, it.title)
+            spot["out"] = {"why": "copies" if hits else "missing", "copies": song_copies(lib, hits)}
+            continue
+        try:
             song = si.read_multitracks(f)
         except (LookupError, OSError, ValueError) as e:
-            notes.append(f"{it.title} is left out: {e}")
+            spot["out"] = {"why": "error", "text": str(e)}
             continue
         if song.set_path:
-            notes.append(f"{it.title} is left out: it plays a Live set's own clips, which can't be mixed yet.")
+            spot["out"] = {"why": "own_set"}
             continue
         cur = si.load_settings(f)
         parts = {rehearsal.stem_part(s.name, cur.get("rehearsal")) for s in song.stems
@@ -2027,10 +2049,10 @@ def rehearsal_set(root: Path, st: str, plan: str, gap: Optional[float] = None) -
             log.info("Couldn't list %s's untagged tracks: %s", it.title, e)
             spare = []
         steps = service.transpose_steps(song.key, it.key) if song.key and it.key else 0
-        if it.bpm and abs(it.bpm - song.bpm) > 0.05:
-            notes.append(f"{it.title} plays at {it.bpm:g} BPM in this service. The mix is at the song's {song.bpm:g}.")
+        spot["n"] = len(songs)
         places.append(i)
-        songs.append({"follow": None, "pads": [], "id": rel_id(lib.resolve(), f.resolve()), "title": it.title, "sequence": it.sequence or None,
+        songs.append({"item": spot["item"], "from": song.key, "bpm": song.bpm,
+                      "plays_at": it.bpm if it.bpm and abs(it.bpm - song.bpm) > 0.05 else None, "follow": None, "pads": [], "id": rel_id(lib.resolve(), f.resolve()), "title": it.title, "sequence": it.sequence or None,
                       "arrangement": it.arrangement if it.sequence else "", "key": it.key or song.key,
                       "steps": steps, "mix": it.mix, "spare": spare})
     try:
@@ -2050,9 +2072,9 @@ def rehearsal_set(root: Path, st: str, plan: str, gap: Optional[float] = None) -
                     positions.append(str(a["team_position_name"]))
         except Exception as e:                             # not signed in, offline: every part stays on
             log.info("No team positions from Planning Center: %s", e)
-    can = rehearsal.formats()
-    return {"songs": songs, "parts": ordered, "scheduled": set_rehearsal.scheduled_parts(positions, ordered),
-            "notes": notes, "formats": can, "pitch": rehearsal.tool_status()["tools"]["rubberband"],
+    can, tools = rehearsal.formats(), rehearsal.tool_status()
+    return {"songs": songs, "strip": strip, "parts": ordered, "scheduled": set_rehearsal.scheduled_parts(positions, ordered),
+            "notes": notes, "formats": can, "pitch": tools["tools"]["rubberband"], "brew": tools["brew"],
             "name": folder.name, "folder": folder.relative_to(root / "Services").as_posix()}
 
 

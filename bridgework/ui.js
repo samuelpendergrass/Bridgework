@@ -11,6 +11,9 @@ const tok=n=>getComputedStyle(document.documentElement).getPropertyValue("--"+n)
 // a plain element, for what's made here (each page has its own fuller helper)
 const mk=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 
+// the round sign of a mark: "fix" (!), "check" (?) or "done" (✓). The looks, and what each means, are in ui.css
+const bsMark=k=>{const e=mk("span","bsdot "+k,k==="fix"?"!":k==="check"?"?":"✓");e.setAttribute("aria-hidden","true");return e};
+
 // ---- times. Rounded before they're split into minutes and seconds, so 239.7 is 4:00 (not 3:00 or 3:60)
 const pad2=n=>String(n).padStart(2,"0");
 // 4:05, 1:04:05 from an hour on, −0:30 before zero; nothing for no time

@@ -386,23 +386,20 @@ button.cell:hover{filter:brightness(1.15)}
 .seg .seglabel{align-self:center;padding:0 8px 0 6px;font-size:12px;color:var(--dim)}
 .bsgrid{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
 .bsheads{display:flex;flex-wrap:wrap;align-items:center;gap:10px 26px}.bshead{display:flex;align-items:center;gap:12px;font-size:23px;font-weight:700}
-.bsdot{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--attn);display:inline-flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;line-height:1;color:var(--attn)}
-.bsdot.fix{background:var(--attn);color:var(--n04)}.bsdot.done{background:var(--green);border-color:var(--green);color:var(--green-ink)}
 .bshead .bsdot{width:40px;height:40px;font-size:22px;border-width:3px}
 .bsscroll{overflow-x:auto;padding:4px}.bspic{min-width:780px;display:grid;grid-template-columns:70px minmax(0,1fr);gap:8px 0;align-items:center}
 .bsl{font-size:13px;color:var(--dim)}.bslane{position:relative;height:42px}
 .bsb{position:absolute;top:9px;bottom:9px;border-radius:6px;background:var(--n32);display:flex;align-items:center;overflow:hidden;white-space:nowrap}
 .bsb.song,.bsb.item{top:0;bottom:0;padding:0 8px;font-size:13px;font-weight:600}.bsb.item{background:var(--n22);color:var(--dim);font-size:12px;padding:0 6px}
 .bsb span{overflow:hidden;text-overflow:ellipsis}
-.bsm{position:absolute;top:0;bottom:0;padding:0;border:2px dashed var(--attn);border-radius:6px;background:transparent;color:var(--attn-lt);display:flex;align-items:center;justify-content:center;gap:5px}
-.bsm.fix{border-style:solid;background:var(--attn);color:var(--n04)}.bsm.fix .bsdot{background:var(--n04);border-color:var(--n04);color:var(--attn)}
-.bsm.done{border-style:solid;border-color:var(--green);background:var(--green-bg)}
-.bsm:hover{filter:brightness(1.15)}.bsm.on{box-shadow:0 0 0 3px var(--text)}
-.bscard{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:14px 16px;border:2px solid var(--attn);border-radius:10px;background:var(--n12)}
-.bscard.check{border-style:dashed}.bscard.done{border-color:var(--green)}.bscard .grow{flex:1 1 260px}.bscard strong{font-size:16px}
-.bscard .bsfix{border-color:var(--accent);color:var(--accent);font-weight:600}
+/* the service in order, in the rehearsal tracks window: songs to click on and off, everything else a dotted sliver */
+.sxstrip{display:flex;gap:5px;min-width:max-content}.sxsong,.sxsong.bsm{position:relative;flex:1 1 0;min-width:104px;height:76px;padding:4px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13px}
+.sxsong{border:2px solid var(--accent-line);border-radius:8px;background:var(--accent-bg2);color:var(--text)}.sxsong.off{border-color:var(--n32);background:transparent;color:var(--dim)}.sxsong.off strong{text-decoration:line-through}
+.sxsong.bsm.check{background:transparent;color:var(--attn-lt);border:2px dashed var(--attn)}.sxsong.bsm.fix{background:var(--attn);color:var(--n04);border:2px solid var(--attn)}
+.sxsong strong{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sxsong>span:last-child{display:flex;align-items:center;gap:6px}.sxsong .bsdot{width:22px;height:22px;font-size:13px}
+.sxother{flex:none;width:24px;height:76px;box-sizing:border-box;display:grid;place-items:center;border:1px dotted var(--n46);border-radius:6px;color:var(--dim);font-size:11px;overflow:hidden}
+.sxother span{writing-mode:vertical-rl;max-height:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bsmore{color:var(--dim);font-size:13px}.bsmore summary{cursor:pointer;padding:4px 0}.bsmore ul{margin:4px 0 10px;padding-left:20px}
-.bsalerts{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;color:var(--attn-lt);font-size:13px}
 .popitem.danger strong{color:var(--red)}
 .svtl{display:flex;flex-direction:column;padding-top:4px;padding-bottom:6px}
 .svtl-head{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);background:var(--n11);padding:6px 10px;margin:8px -4px 2px;border-radius:4px}
@@ -3487,7 +3484,6 @@ function bsPicture(pic,notes){const its=pic.items,W=its.map(x=>x.song?1.7:1),at=
     onclick:()=>{const i=m.ns.findIndex(n=>n.key===BS.sel);BS.sel=(i<0?top||m.ns[0]:m.ns[(i+1)%m.ns.length]).key;render()}},bsMark(k),open.length>1?h("small",{text:"×"+open.length}):""))});
   g.append(h("div",{class:"bsl",text:name}),lane)}
  return h("div",{class:"bsscroll"},g)}
-const bsMark=k=>h("span",{class:"bsdot "+k,"aria-hidden":"true",text:k==="fix"?"!":k==="check"?"?":"✓"});
 function bsCard(n){const done=BS.fine.has(n.key),k=done?"done":n.level;
  return h("div",{class:"bscard "+k},bsMark(k),h("div",{class:"grow"},h("strong",{text:n.title}),h("div",{style:"color:var(--soft)",text:n.line})),
   done?h("button",{class:"btn",onclick:()=>bsAgain(n)},"Not fine after all"):n.level==="check"?h("button",{class:"btn",title:"Don't mark this again in this service",onclick:()=>bsFine(n)},"It's fine"):"",
@@ -3533,21 +3529,64 @@ function spChecked(){svClose();render();const f=h("input",{type:"file",accept:".
 function setExportOpen(){svClose();render();
  let p={},spare=true;try{p=JSON.parse(localStorage.getItem("bw.rhprefs"))||{};spare=!["play","keep"].includes(localStorage.getItem("bw.rhspare"))}catch(e){}
  SX={st:SV.st,plan:SV.plan,gap:defGap(),label:[SV.P&&SV.P.plan&&SV.P.plan.dates,SV.P&&SV.P.service_type].filter(Boolean).join(" · "),
-  D:null,err:"",busy:false,stop:false,done:null,songOff:{},partOff:{},kinds:{focus:true,practice:true,...p.kinds},click:p.click!==false,guide:p.guide!==false,pads:recall("bw.rhpads","play")!=="off",
+  D:null,err:"",busy:false,stop:false,done:null,sel:null,job:null,fine:{},songOff:{},partOff:{},kinds:{focus:true,practice:true,...p.kinds},click:p.click!==false,guide:p.guide!==false,pads:recall("bw.rhpads","play")!=="off",
   down:[6,12,18].includes(p.down)?p.down:12,format:p.format==="m4a"?"m4a":"mp3",spare,frac:0,step:"",t0:0};
  setExportDraw();setExportLoad()}
-async function setExportLoad(){const my=SX;
- try{const d=await api("/api/service/rehearsal/plan",{st:my.st,plan:my.plan,gap:my.gap});if(SX!==my)return;my.D=d;
-  if(d.scheduled.length)d.parts.forEach(p=>{if(!d.scheduled.includes(p))my.partOff[p]=true});
+async function setExportLoad(){const my=SX,first=!my.D;
+ try{const d=await api("/api/service/rehearsal/plan",{st:my.st,plan:my.plan,gap:my.gap});if(SX!==my)return;my.D=d;my.err="";
+  if(first&&d.scheduled.length)d.parts.forEach(p=>{if(!d.scheduled.includes(p))my.partOff[p]=true});
   if(!d.formats[my.format])my.format=d.formats.mp3?"mp3":"m4a"}
  catch(e){if(SX!==my)return;my.err=e.message}
  setExportDraw()}
+// what needs a look before exporting, each on the song (or format) it's about: "fix" stops the export, "check" is only
+// worth knowing. Drawn as marks (.bsm) on the service's picture; the one that's picked opens below it as a card.
+const SXOUT={copies:["Which copy?","It's left out until you pick one."],missing:["Not in the Library","It's left out of the files."],
+ own_set:["Can't be mixed yet","It plays a Live set of its own, so it's left out."],error:["Couldn't be read"]};
+function setMarks(){const D=SX.D,out=[];
+ for(const x of D.strip){const s=x.n==null?null:D.songs[x.n];
+  if(x.out){const [title,line]=SXOUT[x.out.why];out.push({key:x.item,level:"check",why:x.out.why,item:x.item,song:x.title,short:x.out.why==="copies"?x.out.copies.length+" copies":"left out",title,line:line||x.out.text,copies:x.out.copies})}
+  else if(s&&!SX.songOff[x.item]){
+   if(s.steps&&!D.pitch)out.push({key:x.item,level:"fix",why:"key",item:x.item,song:x.title,tool:"rubberband",short:s.from+" → "+s.key,title:"Can't change key yet",line:"This Mac needs the transposer to go from "+s.from+" to "+s.key+"."});
+   else if(s.plays_at&&!SX.fine[x.item])out.push({key:x.item,level:"check",why:"tempo",item:x.item,song:x.title,short:"tempo",title:"A different tempo",line:"The service plays it at "+s.plays_at+" BPM. These files are at "+s.bpm+"."})}}
+ if(!D.formats.mp3)out.push({key:"mp3",level:D.formats.m4a?"check":"fix",why:"mp3",tool:"lame",title:"No MP3s yet",line:"This Mac needs the MP3 maker."});
+ return out}
+function setPicture(marks){const D=SX.D,dis=SX.busy||null,strip=h("div",{class:"sxstrip"});let others=[];
+ const flush=()=>{if(others.length)strip.append(h("div",{class:"sxother",title:others.join("\n")+"\nNot in the files"},h("span",{text:others.length>1?others.length+" items":others[0]})));others=[]};
+ for(const x of D.strip){const s=x.n==null?null:D.songs[x.n],m=marks.find(k=>k.item===x.item);
+  if(!s&&!x.out){others.push(x.title);continue}
+  flush();const off=!!SX.songOff[x.item];
+  strip.append(h("button",{class:"sxsong "+(m?"bsm "+m.level+(SX.sel===m.key?" on":""):off?"off":"in"),disabled:dis,"aria-pressed":m?(SX.sel===m.key?"true":"false"):off?"false":"true",
+    title:m?m.title:x.title+(s.arrangement?" · "+s.arrangement:"")+(off?"\nLeft out. Click to put it in":"\nClick to leave it out"),
+    "aria-label":x.title+": "+(m?(m.level==="fix"?"to fix, ":"to check, ")+m.title:off?"left out":"in the files"),
+    onclick:()=>{if(m)SX.sel=m.key;else SX.songOff[x.item]=!off;SX.done=null;setExportDraw()}},
+   h("strong",{text:x.title}),h("span",{},m?bsMark(m.level):"",m?m.short:s.steps?s.from+" → "+s.key:s.key||"")))}
+ flush();return h("div",{class:"bsscroll"},strip)}
+function setCard(m){const D=SX.D,job=SX.job||{},busy=m.tool&&job.running&&job.tool===m.tool,fail=m.tool&&!job.running&&job.tool===m.tool&&job.error,dis=SX.busy||SX.saving||null;
+ const btn=(text,go,main)=>h("button",{class:"btn"+(main?" bsfix":""),disabled:dis,onclick:go},text),acts=[];
+ if(m.why==="copies")m.copies.forEach(c=>acts.push(btn(c.label,()=>setCopy(m,c.folder),true)));
+ if(m.why==="missing"||m.why==="error")acts.push(btn("Show it in the service",()=>{const i=((SV.P&&SV.P.items)||[]).findIndex(r=>String(r.id)===m.item);SX=null;setExportDraw();if(i>=0){SV.sel="r"+i;go("services");render()}},true));
+ if(m.why==="key"&&!busy)acts.push(btn("Leave it out",()=>{SX.songOff[m.item]=true;setExportDraw()}));
+ if(m.why==="tempo")acts.push(btn("It's fine",()=>{SX.fine[m.item]=true;setExportDraw()}));
+ if(m.tool&&!busy){if(D.brew)acts.push(btn(fail?"Try again":"Install it",()=>setInstall(m.tool),true));
+  else acts.push(h("a",{class:"btn bsfix",href:"https://brew.sh",target:"_blank",rel:"noopener"},"Get Homebrew"),btn("Check again",setExportLoad))}
+ return h("div",{class:"bscard "+m.level,role:"status"},bsMark(m.level),h("div",{class:"grow"},h("strong",{text:(m.song?m.song+": ":"")+m.title}),
+   h("div",{style:"color:var(--soft);overflow-wrap:anywhere",text:busy?"Installing… "+(job.line||""):fail?job.error:m.line+(m.tool&&!D.brew?" It installs with Homebrew.":"")})),...acts)}
+// one of a song's copies, for this service (as its Version buttons do)
+async function setCopy(m,folder){const my=SX;if(SV.plan!==my.plan||!SV.P){toast("Open this service again to pick a copy.",true);return}
+ my.saving=true;setExportDraw();svEdit(S=>{S.songs[m.item]=Object.assign({},S.songs[m.item],{folder})});clearTimeout(saveT);await svSave(true);
+ if(SX!==my)return;my.saving=false;if(SV.err)toast(SV.err,true);await setExportLoad()}
+async function setInstall(tool){const my=SX;let r;my.job={tool,running:true,line:""};setExportDraw();
+ try{r=await api("/api/app/tools/install",{tool});
+  while(SX===my&&r.job&&r.job.running){if(JSON.stringify(r.job)!==JSON.stringify(my.job)){my.job=r.job;setExportDraw()}await new Promise(ok=>setTimeout(ok,1000));r=await api("/api/app/tools")}
+  my.job=r.job||null}
+ catch(e){my.job={tool,running:false,error:e.message}}
+ if(SX===my&&!my.busy){if(tool==="lame"&&!my.job.error)my.format="mp3";await setExportLoad()}}
 async function setExportClose(){const my=SX;
  if(my&&my.busy){if(!(await ask("Stop exporting?","Stop exporting",{danger:true,no:"Keep going"}))||SX!==my||!my.busy)return;my.stop=true}      // (finished meanwhile: it stays, to show what was saved)
  SX=null;setExportDraw()}
 // the songs to export; one whose neighbour was turned off no longer runs on from it
-const setSongs=()=>((SX.D&&SX.D.songs)||[]).map((s,i)=>({...s,i,follow:i&&!SX.songOff[i-1]?s.follow:null,
-  pads:SX.pads?s.pads.filter(p=>!p.into||(i+1<SX.D.songs.length&&!SX.songOff[i+1])):[]})).filter(s=>!SX.songOff[s.i]);
+const setSongs=()=>((SX.D&&SX.D.songs)||[]).map((s,i)=>({...s,i,follow:i&&!SX.songOff[SX.D.songs[i-1].item]?s.follow:null,
+  pads:SX.pads?s.pads.filter(p=>!p.into||(i+1<SX.D.songs.length&&!SX.songOff[SX.D.songs[i+1].item])):[]})).filter(s=>!SX.songOff[s.item]);
 const setParts=()=>((SX.D&&SX.D.parts)||[]).filter(p=>!SX.partOff[p]);
 const setKinds=()=>["focus","practice"].filter(k=>SX.kinds[k]);
 function setExportDraw(){if(!SX){closePopup("setx");return}
@@ -3557,14 +3596,15 @@ function setExportDraw(){if(!SX){closePopup("setx");return}
  const kids=[];
  let ready=false;
  if(!D&&!SX.err)kids.push(h("div",{class:"dim",role:"status",text:"Reading the service…"}));
- if(D){const songs=setSongs(),parts=setParts(),kinds=setKinds(),shift=n=>(n>0?"+":"")+n;
-  const noKey=songs.filter(s=>s.steps&&!D.pitch);
+ if(D){const songs=setSongs(),parts=setParts(),kinds=setKinds();
+  const marks=setMarks(),noKey=songs.filter(s=>s.steps&&!D.pitch),mp3=marks.find(m=>m.key==="mp3");
+  if(!marks.some(m=>m.key===SX.sel))SX.sel=((marks.find(m=>m.level==="fix")||marks[0])||{}).key||null;
+  const open=marks.find(m=>m.key===SX.sel);
   // untagged tracks of an instrument that has a tagged one, in the songs being exported
   const spare=D.parts.filter(p=>songs.some(s=>s.spare.some(t=>t.part===p)));
   const spareIn=[...new Set(songs.filter(s=>s.spare.length).map(s=>s.title+": "+s.spare.map(t=>t.name).join(", ")))];
-  ready=songs.length&&parts.length&&kinds.length&&D.formats[SX.format]&&!noKey.length;
-  const rows=[...row("Songs",...(D.songs.length?D.songs.map((s,i)=>chip(!SX.songOff[i],s.title+(s.key?" · "+s.key:"")+(s.steps?" ("+shift(s.steps)+")":"")+(s.arrangement?" · "+s.arrangement:""),()=>{SX.songOff[i]=!SX.songOff[i]})):[h("span",{class:"amber",text:"No songs here can be mixed."})])),
-   ...row("Parts",...(D.parts.length?D.parts.map(p=>chip(!SX.partOff[p],p,()=>{SX.partOff[p]=!SX.partOff[p]})):[h("span",{class:"amber",text:"No tracks are tagged in these songs. Tag them in the Song editor."})])),
+  ready=songs.length&&parts.length&&kinds.length&&D.formats[SX.format]&&!noKey.length&&!SX.saving&&!(SX.job&&SX.job.running);
+  const rows=[...row("Parts",...(D.parts.length?D.parts.map(p=>chip(!SX.partOff[p],p,()=>{SX.partOff[p]=!SX.partOff[p]})):[h("span",{class:"amber",text:"No tracks are tagged in these songs. Tag them in the Song editor."})])),
    ...row("Files",chip(SX.kinds.focus,"Focus",()=>{SX.kinds.focus=!SX.kinds.focus},"The part at full level, everything else turned down"),chip(SX.kinds.practice,"Practice",()=>{SX.kinds.practice=!SX.kinds.practice},"Everything except the part, to play along")),
    ...row("Everything else",...[6,12,18].map(d=>chip(SX.down===d,"−"+d+" dB",()=>{SX.down=d}))),
    ...row("Also in",chip(SX.click,"Click",()=>{SX.click=!SX.click}),chip(SX.guide,"Guide",()=>{SX.guide=!SX.guide}),
@@ -3572,14 +3612,12 @@ function setExportDraw(){if(!SX){closePopup("setx");return}
    ...(spare.length?row("Untagged "+(spare.length>1?spare.slice(0,-1).join(", ")+" and "+spare[spare.length-1]:spare[0]),
      chip(SX.spare,"Mute",()=>{SX.spare=true},"Leave these tracks out of every file"),chip(!SX.spare,"Play",()=>{SX.spare=false},"Let these tracks play with the band"),
      h("div",{class:"dim",style:"flex-basis:100%;font-size:12px"},...spareIn.map(t=>h("div",{text:t})))):[]),
-   ...row("Format",chip(SX.format==="mp3","MP3",()=>{SX.format="mp3"},null,!D.formats.mp3),chip(SX.format==="m4a","M4A",()=>{SX.format="m4a"},null,!D.formats.m4a))];
+   ...row("Format",mp3?h("button",{class:"btn small bsm "+mp3.level+(SX.sel==="mp3"?" on":""),style:"position:relative;padding:4px 10px","aria-label":"MP3: "+mp3.title,disabled:dis,onclick:()=>{SX.sel="mp3";setExportDraw()}},bsMark(mp3.level),"MP3"):chip(SX.format==="mp3","MP3",()=>{SX.format="mp3"}),chip(SX.format==="m4a","M4A",()=>{SX.format="m4a"},null,!D.formats.m4a))];
+  kids.push(setPicture(marks),h("div",{class:"dim",style:"font-size:12px;margin-top:-6px",title:"Songs follow the service's timing, each in its key and arrangement here, with a short silence where playback pauses. Pads between songs and on songs play as in the service.",
+   text:D.songs.length?"Click a song to leave it out."+(D.strip.some(x=>x.n==null&&!x.out)?" Dotted items aren't in the files.":""):"No songs here can be mixed."}),open?setCard(open):"");
   kids.push(h("div",{class:"form"},...rows));
   if(D.scheduled.length)kids.push(h("div",{class:"dim",style:"font-size:12px",text:"Parts start on for the positions scheduled in Planning Center: "+D.scheduled.join(", ")+"."}));
-  const notes=[...D.notes];
-  if(noKey.length)notes.push(noKey.map(s=>s.title).join(", ")+" need"+(noKey.length===1?"s":"")+" to change key. Install the transposer in Settings > Rehearsal, or turn "+(noKey.length===1?"it":"them")+" off.");
-  if(!D.formats.mp3)notes.push("This Mac can't make MP3s yet. Install the MP3 maker in Settings > Rehearsal.");
-  if(notes.length)kids.push(h("ul",{class:"bsalerts"},...notes.map(n=>h("li",{text:n}))));
-  kids.push(h("div",{class:"dim",style:"font-size:12px",text:"Songs follow the service's timing, overlaps included, each in this service's key and arrangement, with a short silence where playback pauses. Pads between songs and on songs play as in the service. Countdowns, the call to worship, other items and their pads aren't included."}))}
+  D.notes.forEach(n=>kids.push(h("div",{class:"warnbox",text:n})))}
  if(SX.busy)kids.push(SX.bar.el);
  if(SX.err)kids.push(h("div",{class:"errbox",role:"alert",text:SX.err}));
  if(SX.done)kids.push(h("div",{class:SX.done.notes.length?"warnbox":"okbox"},h("strong",{text:SX.done.files.length+(SX.done.files.length===1?" file":" files")+" saved"}),h("div",{class:"mono",style:"word-break:break-all",text:SX.done.folder}),...SX.done.notes.map(n=>h("div",{text:n}))));
@@ -3588,7 +3626,7 @@ function setExportDraw(){if(!SX){closePopup("setx");return}
   SX.done?h("button",{class:"btn",onclick:()=>reveal({rehearsal:SX.done.service})},"Show in Finder"):"",
   h("button",{class:"btn",onclick:()=>{if(SX.busy){SX.stop=true}else setExportClose()}},SX.busy?"Stop":"Close"),
   h("button",{class:"btn primary",disabled:SX.busy||!ready||null,onclick:setExportRun},SX.busy?"Exporting…":n?"Export "+n+(n===1?" file":" files"):"Export")));
- popup("Rehearsal tracks for the set",kids,{id:"setx",sub:SX.label,width:720,dismiss:setExportClose})}
+ popup("Rehearsal tracks for the set",kids,{id:"setx",sub:SX.label,width:860,dismiss:setExportClose})}
 // the Song editor of one song, loaded unseen
 function setSongFrame(id){return new Promise((ok,no)=>{const f=h("iframe",{src:"/song/"+enc(id)+"/?render=1",style:"display:none",title:"Mixing"});
  const timer=setTimeout(()=>{f.remove();no(new Error("didn't open"))},60000);
