@@ -73,7 +73,11 @@ def test_a_pause_stops_a_pad_and_a_left_out_song_has_none(root):
              item_pads={"b": {"in": -2, "len": 64, "root": "self"}})
     got = app.rehearsal_set(root, "1", "made-up", 1.0)
     a, b, c = got["songs"]
-    assert [s["follow"] for s in (a, b, c)] == [None] * 3 and len(got["notes"]) == 1
+    assert [s["follow"] for s in (a, b, c)] == [None] * 3 and not got["notes"]
+    # the service in order: the songs, the spoken item, and the one that's left out, with why
+    assert [(x["title"], x.get("n"), (x.get("out") or {}).get("why")) for x in got["strip"]] == \
+        [("Quiet Harbor", 0, None), ("Welcome", None, None), ("Morning Road", 1, None), ("Not Here", None, "missing"),
+         ("Quiet Harbor", 2, None)]
     assert [(p["at"], p["to"]) for p in a["pads"]] == [(28, 36)]       # to the pause, once a has rung out
     # it reaches back before b, and a pause ends it: 48 beats of b at 120
     assert [(p["at"], p["to"], p["key"]) for p in b["pads"]] == [(-4, 24, "C")]
@@ -86,6 +90,23 @@ def test_the_mixes_own_tempo_times_the_set(root):
              songs={"a": {"bpm": 90}}, transitions={"a|b": {"gap": 1, "pad": PAD}})
     a, b = app.rehearsal_set(root, "1", "made-up", 1.0)["songs"]
     assert b["follow"] == 32 and (a["pads"][0]["at"], a["pads"][0]["to"]) == (28, 36)
+    assert (a["bpm"], a["plays_at"], b["plays_at"]) == (60, 90, None)      # the window asks about a's
+
+
+def test_a_song_with_two_copies_is_left_out_with_the_copies_to_pick_from(root):
+    import shutil
+    lib = root / "Library"
+    src = next(p for p in lib.rglob("*") if p.is_dir() and p.name.startswith("Quiet Harbor"))
+    (lib / "Students").mkdir(exist_ok=True)
+    shutil.copytree(src, lib / "Students" / src.name)
+    _service(root, [("a", "Quiet Harbor", "E"), ("b", "Morning Road", "E")])
+    got = app.rehearsal_set(root, "1", "made-up", 1.0)
+    out = got["strip"][0]["out"]
+    assert out["why"] == "copies" and [s["title"] for s in got["songs"]] == ["Morning Road"]
+    assert len(out["copies"]) == 2 and len({c["label"] for c in out["copies"]}) == 2
+    _service(root, [("a", "Quiet Harbor", "E")], songs={"a": {"folder": out["copies"][0]["folder"]}})
+    got = app.rehearsal_set(root, "1", "made-up", 1.0)
+    assert [s["title"] for s in got["songs"]] == ["Quiet Harbor"] and "out" not in got["strip"][0]
 
 
 def test_a_template_without_pads_still_times_the_songs(root):

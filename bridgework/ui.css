@@ -33,6 +33,19 @@ button.play.play.on,button.play.play.on:hover{background:var(--accent);border-co
 .warnbox{background:var(--attn-bg);border-color:var(--attn-line);color:var(--attn-lt)}
 .errbox{background:var(--red-bg);border-color:var(--red-line);color:var(--red-lt)}
 
+/* marks on a picture of the thing itself, instead of a list of warnings: fix (solid, !) will go wrong, check (dashed, ?) is
+   worth a look, done (green, ✓) is settled. .bsdot is the round sign (bsMark in ui.js), .bsm a marked stretch or block,
+   .bscard the open mark: a title, one short line and the buttons that settle it */
+.bsdot{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--attn);display:inline-flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;line-height:1;color:var(--attn)}
+.bsdot.fix{background:var(--attn);color:var(--n04)}.bsdot.done{background:var(--green);border-color:var(--green);color:var(--green-ink)}
+.bsm{position:absolute;top:0;bottom:0;padding:0;border:2px dashed var(--attn);border-radius:6px;background:transparent;color:var(--attn-lt);display:flex;align-items:center;justify-content:center;gap:5px}
+.bsm.fix{border-style:solid;background:var(--attn);color:var(--n04)}.bsm.fix .bsdot{background:var(--n04);border-color:var(--n04);color:var(--attn)}
+.bsm.done{border-style:solid;border-color:var(--green);background:var(--green-bg)}
+.bsm:hover{filter:brightness(1.15)}.bsm.on{box-shadow:0 0 0 3px var(--text)}
+.bscard{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:14px 16px;border:2px solid var(--attn);border-radius:10px;background:var(--n12)}
+.bscard.check{border-style:dashed}.bscard.done{border-color:var(--green)}.bscard .grow{flex:1 1 260px}.bscard strong{font-size:16px}
+.bscard .bsfix{border-color:var(--accent);color:var(--accent);font-weight:600}
+
 /* cards */
 .card{border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 .cardhead{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}

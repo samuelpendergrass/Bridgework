@@ -36,3 +36,13 @@ def test_the_pages_ask_and_tell_with_the_shared_windows():
     for name, page in PAGES.items():
         assert not re.search(r"(?<![\w.])(alert|confirm|prompt)\(", page), f"{name}: use toast, tell, ask or askText from ui.js"
         assert 'class:"scrim' not in page and 'class:"dialog"' not in page, f"{name}: open windows with popup() from ui.js"
+
+
+def test_the_marks_are_shared_and_only_shared():
+    css = (app.PAGE_FILE.parent / "ui.css").read_text(encoding="utf-8")
+    for rule in (".bsdot{", ".bsm{", ".bscard{"):
+        assert rule in css
+        for name, page in PAGES.items():
+            assert "\n" + rule not in page, f"{name}: the marks' looks are in ui.css"
+    for name, page in PAGES.items():
+        assert "bsMark(" in page and "const bsMark" not in page and "function bsMark" not in page, f"{name}: use bsMark from ui.js"

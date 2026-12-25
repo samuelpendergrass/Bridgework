@@ -42,11 +42,15 @@ AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
 
 def clean_map_auto(raw) -> dict:
     """What the Reference tab's Find sections worked out, kept with the map so the tab can show how sure
-    it was: {"scores": [0..1 or None per song section], "tempo": the file's BPM, "steps": semitones}."""
+    it was: {"scores": [0..1 or None per song section], "tempo": the file's BPM, "steps": semitones,
+    "ok": the sections (by place in the song) someone has checked, so the tab doesn't ask about them again}."""
     if not isinstance(raw, dict) or not isinstance(raw.get("scores"), list):
         return {}
     out = {"scores": [round(float(v), 3) if isinstance(v, (int, float)) and 0 <= v <= 1 else None
                       for v in raw["scores"][:400]]}
+    ok = sorted({i for i in raw["ok"] if type(i) is int and 0 <= i < 400}) if isinstance(raw.get("ok"), list) else []
+    if ok:
+        out["ok"] = ok
     for k, lo, hi in (("tempo", 20, 400), ("steps", -11, 11)):
         if isinstance(raw.get(k), (int, float)) and lo <= raw[k] <= hi:
             out[k] = round(float(raw[k]), 3)
@@ -1229,6 +1233,7 @@ def make_handler(song_folder: Path):
                                             if si.clean_ref_map(ref.get("map")) else {}),
                                          **({"map_auto": clean_map_auto(ref.get("map_auto"))}
                                             if clean_map_auto(ref.get("map_auto")) and si.clean_ref_map(ref.get("map")) else {}),
+                                         **({"length_ok": True} if ref.get("length_ok") else {}),
                                          "in_set": bool(ref.get("in_set", True)),
                                          "name": str(ref.get("name") or "Reference")[:60],
                                          "aux": si.canon_aux(ref.get("aux")),
@@ -1676,9 +1681,11 @@ button.solo{width:40px;height:32px;padding:0}button.solo-ref{min-width:116px}but
 .timeline{position:relative;height:18px}.tsecb{position:absolute;top:0;height:18px;border-radius:3px;font-size:10px;font-weight:600;color:#fff;padding:2px 4px;overflow:hidden;white-space:nowrap;box-sizing:border-box;border-right:1px solid var(--panel2)}
 .tlwrap{position:relative}.tlwrap .timeline{cursor:pointer}.tltime{position:absolute;right:0;top:20px}
 .rrow.rhead{position:sticky;top:44px;z-index:3;height:44px}.wavebox{cursor:pointer}
-.mapcard .maprows{padding:8px 14px 12px;display:flex;flex-direction:column;gap:3px}.maprow{display:flex;align-items:center;gap:8px;padding:3px 6px;border-radius:6px;cursor:pointer;flex-wrap:wrap}
-.maprow:hover{background:var(--n15)}.maprow.viewing{background:var(--accent-bg)}.maprow b{min-width:110px}.maprow .swatch{width:10px;height:18px;border-radius:3px}
-.mapstate{font-size:12px;color:var(--dim)}.mapstate.warn{color:var(--attn-soft)}.maprow button.mini{padding:2px 7px;font-size:12px}.notice.warn{border-color:var(--attn-line2)}
+.mapbody{padding:12px 14px;display:flex;flex-direction:column;gap:12px}.mapbody #mapmsg:empty{display:none}.maprow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mappic{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center}.mapsong,.mapfile{position:relative;height:32px}.mapfile{height:52px;background:var(--bg);border-radius:6px}.mapfile canvas{width:100%;height:100%;display:block}
+button.mapsec{position:absolute;top:0;bottom:0;padding:0 6px;border:0;border-right:2px solid var(--panel);border-radius:5px;color:#fff;font-size:12px;font-weight:600;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}button.mapsec.on{box-shadow:inset 0 0 0 2px #fff}
+.mapfile .bsm{background:color-mix(in srgb,var(--bg) 78%,transparent);min-width:30px;overflow:hidden;white-space:nowrap;font-size:12px}.bsline{color:var(--soft)}.maprow .swatch{width:10px;height:18px;border-radius:3px}
+.mapstate{font-size:12px;color:var(--dim)}.maprow button.mini{padding:2px 7px;font-size:12px}.notice.warn{border-color:var(--attn-line2)}
 .refbody{display:flex;flex-wrap:wrap;gap:18px;padding:12px 14px}.refleft{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:10px}
 .refright{flex:0 0 330px;display:grid;grid-template-columns:90px 1fr;gap:8px 10px;align-items:center;align-content:start}
 .rsec.viewing{box-shadow:inset 0 0 0 2px #fff}.rsec.movable{cursor:grab}.rsec.moving{opacity:.55;cursor:grabbing}.rsins{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff;border-radius:2px;z-index:6;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.5)}.rsins.same{opacity:.35}.secwrap{padding:12px 14px 4px}.rsedge{position:absolute;top:0;bottom:0;right:0;width:9px;cursor:ew-resize;z-index:3}.rsedge::after{content:"";position:absolute;top:22%;bottom:22%;left:4px;width:2px;border-radius:2px;background:rgba(255,255,255,.55);opacity:0}.rsec:hover .rsedge::after,.rsec.dragging .rsedge::after{opacity:1}.rsec.dragging{box-shadow:inset 0 0 0 2px #fff}.secstrip2{position:relative;display:flex;height:70px;border-radius:8px;overflow:hidden;background:var(--n14)}.rsec{position:relative;min-width:0;box-sizing:border-box;padding:8px 8px;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:600;color:#fff;cursor:pointer;user-select:none;border:2px solid transparent;border-right:1px solid rgba(0,0,0,.45);overflow:hidden;white-space:nowrap}.rsec.ci{background:var(--n25);cursor:default}.rsec small{font-weight:400;opacity:.8}.rsec.sel{border-color:#fff}.rsec span{overflow:hidden;text-overflow:ellipsis;padding-right:22px}button.secplay{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:10px;line-height:1;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;border:0}button.secplay.on{background:var(--accent);color:var(--accent-ink)}button.secplay.loading{opacity:.65;cursor:progress}.secedit{margin:6px 14px 12px}.sheetsw{border:0;padding:0;cursor:pointer}.colorpop{position:absolute;z-index:60;background:var(--n12);border:1px solid var(--n25);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,.5)}.colorgrid{display:grid;grid-template-columns:repeat(7,26px);gap:6px}.colorsw{width:26px;height:26px;border-radius:6px;border:2px solid transparent;padding:0}.colorsw.on{border-color:#fff}.colorpop input[type=color]{width:36px;height:26px;padding:0;border:1px solid var(--n25);background:none}.pickbtn.on{background:var(--accent);border-color:var(--accent);color:var(--n12);font-weight:600}
@@ -3232,8 +3239,10 @@ function drawLyrics(m){if(!taps){loadTaps();histReset();openSecs.clear();recOpen
  panel.append($("div",{class:"lyrbody"},...tapBar(),$("div",{class:"recplan",id:"recplan",text:planText()}),howto,vhint,songBar()));
  m.append(pane(panel,"layouts",{main:true,held:()=>!!rec}));
  if(!coreList().length)m.append($("div",{class:"notice",text:noCoreReason()}));
- if(refLooksOff()&&chosen.some(f=>f.startsWith("ref:")))m.append($("div",{class:"notice warn"},$("span",{text:refOffText()+" Taps made against it can land in the wrong place."}),
-  $("button",{class:"primary",onclick:()=>{stop();tab="tracks";draw();if(canFind())findSections()}},canFind()?"Find its sections →":"Check it on the Tracks tab →")));
+ if(refLooksOff()&&chosen.some(f=>f.startsWith("ref:")))m.append($("div",{class:"bscard check",role:"status"},bsMark("check"),
+  $("div",{class:"grow"},$("strong",{text:refOffTitle()}),$("div",{class:"bsline",text:"Taps made against it can land in the wrong place."})),
+  $("button",{onclick:refLengthOk},"It's fine"),
+  $("button",{class:"bsfix",onclick:()=>{stop();tab="tracks";lineOpen="@ref";LINE_T=null;draw();if(canFind())findSections()}},canFind()?"Find its sections":"Check it")));
  if(esTrans)esDraw(m,order);else{m.append(secbar);order.forEach(b=>m.append(groupBox(b,counts[b.name]||0)))}
  updOpenAll();refreshTaps();tick()}
 document.addEventListener("keydown",e=>{if(tab!=="lyrics"||!S||!S.text||e.metaKey||e.ctrlKey||e.altKey)return;
@@ -3383,6 +3392,7 @@ function drawRefCanvases(){const rc=refChoice();if(!rc.file)return;const g=guide
  document.querySelectorAll("canvas[data-lane]").forEach(cv=>{const k=cv.dataset.lane;
   if(k==="guide"&&g)getBuf(g.file).then(b=>drawLane(cv,b,0,t0,t1,tok("n46"),true)).catch(()=>{});
   if(k==="ref")getBuf("ref:"+rc.file).then(b=>{drawLane(cv,b,refEff(),t0,t1,tok("accent"),true);return rawBuf("ref:"+rc.file).then(refInfo)}).catch(e=>{const i=document.getElementById("refinfo");if(i)i.textContent=e.message});
+  if(k==="map")getBuf("ref:"+rc.file).then(b=>drawLane(cv,b,refEff(),0,mapSpan()*60/S.bpm,tok("accent"),false)).catch(()=>{});
   if(k==="row")getBuf("ref:"+rc.file).then(b=>drawLane(cv,b,refEff(),0,S.length*60/S.bpm,tok(solo==="refonly"?"accent":rc.aux?"n46":"n32"),false)).catch(()=>{})})}
 // ---- key of the reference -------------------------------------------------
 const KEYIDX={C:0,"C#":1,Db:1,D:2,"D#":3,Eb:3,E:4,F:5,"F#":6,Gb:6,G:7,"G#":8,Ab:8,A:9,"A#":10,Bb:10,B:11,Cb:11};
@@ -4163,15 +4173,17 @@ function setMap(m,auto){const r={...refChoice()};
 // put section i at s0 seconds of your file (null: not in your file); its pace stays what it was
 function setPiece(i,s0){const x=S.sections[i],old=pieceFor(x),rate=old&&old[2]!=null?(old[3]-old[2])/(old[1]-old[0]):mapRate();
  const m=refMap().filter(p=>!(p[0]<x.end-1e-6&&p[1]>x.start+1e-6));m.push(s0==null?[x.start,x.end,null,null]:[x.start,x.end,s0,s0+(x.end-x.start)*rate]);
- m.sort((a,b)=>a[0]-b[0]);setMap(m)}
+ m.sort((a,b)=>a[0]-b[0]);const auto=refChoice().map_auto;setMap(m,auto?{...auto,ok:[...new Set([...(auto.ok||[]),i])]}:undefined)}      // (set by hand: nothing left to ask)
 // where your file would be if section i followed straight on from the last part before it that plays
 function straightOn(i){const x=S.sections[i],prev=refMap().filter(p=>p[1]<=x.start+1e-6&&p[2]!=null).pop();return prev?prev[3]:null}
 function shiftMap(d){setMap(refMap().map(p=>p[2]==null?p:[p[0],p[1],p[2]+d,p[3]+d]))}
 // the reference ends well before or after the song (as lined up now): probably laid out differently
-function refLooksOff(){const rc=refChoice();if(LINE_T||!rc.file||hasMap()||!(S.ref_end>0)||!S.sections.length)return false;      // (S.ref_end is the reference's)
+function refLooksOff(){const rc=refChoice();if(LINE_T||!rc.file||rc.length_ok||hasMap()||!(S.ref_end>0)||!S.sections.length)return false;      // (S.ref_end is the reference's)
  const end=S.sections[S.sections.length-1].end,bar=S.numerator||4;return S.ref_end<end-2*bar||S.ref_end>end+12*bar}
-function refOffText(){const end=S.sections[S.sections.length-1].end,d=Math.abs(S.ref_end-end)*60/S.bpm,mm=clock(d);
- return "Your reference recording "+(S.ref_end<end?"ends "+mm+" before":"runs "+mm+" past")+" the song, so it's probably laid out differently (a section left out or added). Lined up in one piece, it drifts away from the stems after that point."}
+const songEnd=()=>S.sections.length?S.sections[S.sections.length-1].end:S.length;
+const refOffBy=()=>clock(Math.abs(S.ref_end-songEnd())*60/S.bpm);
+function refOffTitle(){return S.ref_end<songEnd()?"Your reference ends "+refOffBy()+" early":"Your reference runs "+refOffBy()+" longer"}
+function refLengthOk(){putRef({...refChoice(),length_ok:true});markSettings();drawStems()}
 function canFind(){return S.stems.some(s=>!s.reference&&!/click|guide/i.test(s.name))}
 function mapStems(){const all=S.stems.filter(s=>!s.reference&&!/click|guide|count/i.test(s.name)),
   tonal=all.filter(s=>!/drum|perc|kick|snare|cymbal|hat|tom|loop|fx|sfx|clap|shaker|tamb/i.test(s.name));return (tonal.length?tonal:all).slice(0,12)}
@@ -4196,40 +4208,73 @@ async function findSections(){const rc=refChoice();if(mapBusy||!rc.file)return;
   const r=await smFind(mix,rx,SR,secs,S.bpm,T,rc.key&&S.key?steps(rc.key,S.key):null,say);
   if(refChoice().file!==f){mapBusy=false;return}
   const scores=S.sections.map((_,i)=>r.scores[i+lead.length]==null?null:Math.round(r.scores[i+lead.length]*1000)/1000);
-  const gone=S.sections.filter((x,i)=>r.map[i+lead.length][2]==null).map(x=>x.name);
+  const gone=S.sections.filter((x,i)=>r.map[i+lead.length][2]==null);
   mapBusy=false;
-  mapMsg=(gone.length?`Found ${S.sections.length-gone.length} of ${S.sections.length} sections in your file. Not in it: ${[...new Set(gone)].map(n=>{const c=gone.filter(g=>g===n).length;return c>1?n+" ×"+c:n}).join(", ")}.`:
-   "Found every section in your file.")+(fails.length?" (Couldn't load "+fails.join(", ")+".)":"")+" Play a few to check, and fix any by hand.";
+  if(gone.length===S.sections.length){mapMsg="None of the song's sections were found in your file.";drawStems();return}      // (an empty map would only silence it)
+  mapMsg=(gone.length?`Found ${S.sections.length-gone.length} of ${S.sections.length} sections.`:"Found every section.")+(fails.length?" (Couldn't load "+fails.join(", ")+".)":"")+" Play a few to check.";
   if(!refChoice().key&&S.key&&r.steps!=null){const ki=keyRoot(S.key);if(ki!=null)putRef({...refChoice(),key:KEYNAMES[((ki-r.steps)%12+12)%12]+(isMinor(S.key)?"m":"")})}
   setMap(r.map,{scores,tempo:r.tempo,steps:r.steps})}
  catch(e){mapBusy=false;mapMsg="Couldn't finish: "+e.message;drawStems()}}
-function mapCard(){const rc=refChoice();if(!rc.file)return null;const m=refMap(),has=m.length>0,dis=mapBusy?{disabled:""}:{},n=S.numerator||4,auto=rc.map_auto||{};
- const card=$("div",{class:"card mapcard"},$("div",{class:"cardhead"},$("h3",{text:"Sections in your file"}),
-  $("span",{class:"lbl",text:has?"Each section plays from its own place in your file, here, on the Lyrics tab and in Live":"Matches each section of the song to your file, for a recording laid out differently (an album or radio version, an edit)"}),$("span",{style:"flex:1"}),
-  $("button",{class:has?"":"primary",...dis,...(canFind()?{}:{disabled:"",title:"Needs the song's stems to compare with"}),onclick:findSections},mapBusy?"Finding…":has?"Find again":"Find sections"),
+// what needs a look, each at its place on the picture: the file's length against the song's, sections your file is silent
+// in (neighbours together), and weak matches. Saying it's right keeps it from being asked again.
+let mapSel="";
+const mapSpan=()=>Math.max(songEnd(),!hasMap()&&!LINE_T&&S.ref_end>0?S.ref_end:0);          // beats the picture shows
+function mapMarks(){const end=songEnd();
+ if(!hasMap())return refLooksOff()?[S.ref_end<end?
+   {key:"length",from:S.ref_end,to:end,short:refOffBy()+" short",title:"Your file ends "+refOffBy()+" early",line:"It may skip a section."}:
+   {key:"length",from:end,to:S.ref_end,short:refOffBy()+" extra",title:"Your file runs "+refOffBy()+" longer",line:"It may repeat a section."}]:[];
+ const auto=refChoice().map_auto||{},ok=auto.ok||[],out=[];let run=null;
+ S.sections.forEach((x,i)=>{const p=pieceFor(x),sc=(auto.scores||[])[i];
+  if(p&&p[2]!=null||ok.includes(i)){run=null;
+   if(p&&p[2]!=null&&sc!=null&&sc<0.3&&!ok.includes(i))out.push({key:"s"+i,secs:[i],from:x.start,to:x.end,weak:true,short:"Is this it?",title:"Is this "+(/\d/.test(x.name)?"":"the ")+x.name+"?",line:"Only a weak match. Have a listen."});return}
+  if(run){run.secs.push(i);run.to=x.end}else{run={key:"s"+i,secs:[i],from:x.start,to:x.end,short:"Missing",line:"Your file is silent here."};out.push(run)}});
+ for(const m of out)if(!m.weak){const names=[...new Set(m.secs.map(i=>S.sections[i].name))];
+  m.title=m.secs.length>1&&(names.length>3||names.length<m.secs.length)?m.secs.length+" sections are missing":(names.length>1?names.slice(0,-1).join(", ")+" and ":"")+names[names.length-1]+(names.length>1?" are":" is")+" missing"}
+ return out}
+// these sections are right as they are
+function mapOk(secs){const auto=refChoice().map_auto||{};setMap(refMap(),{scores:[],...auto,ok:[...new Set([...(auto.ok||[]),...secs])]})}
+function mapPicture(marks,open){const span=mapSpan()||1,at=(a,b)=>`left:${100*a/span}%;width:${100*(b-a)/span}%`,
+  look=i=>{refZoom="sec";refSecView=i;const m=marks.find(k=>k.secs&&k.secs.includes(i));if(m)mapSel=m.key;drawStems()};
+ const song=$("div",{class:"mapsong"},...S.sections.map((x,i)=>$("button",{class:"mapsec"+(refZoom==="sec"&&refSecView===i?" on":""),style:at(x.start,x.end)+`;background:${secColor(x.name)}`,
+   title:x.name+"\nClick to hear it or move it","aria-label":x.name+", bar "+(x.start/(S.numerator||4)+1),"aria-pressed":refZoom==="sec"&&refSecView===i?"true":"false",onclick:()=>look(i)},x.name)));
+ const file=$("div",{class:"mapfile"},$("canvas",{width:1600,height:52,"data-lane":"map"}),
+  ...marks.map(m=>$("button",{class:"bsm check"+(m===open?" on":""),style:at(m.from,m.to),title:m.title,"aria-label":"To check: "+m.title,"aria-pressed":m===open?"true":"false",
+   onclick:()=>{mapSel=m.key;if(m.secs){refZoom="sec";refSecView=m.secs[0]}drawStems()}},bsMark("check"),$("span",{text:m.short}))));
+ return $("div",{class:"mappic"},$("span",{class:"lbl",text:"Song"}),song,$("span",{class:"lbl",text:"Your file"}),file)}
+function mapAsk(m){const dis=mapBusy?{disabled:""}:{},i=m.secs?m.secs[0]:-1,on=m.weak&&solo==="ref"&&soloSec===i&&soloPlay,so=i>=0?straightOn(i):null,b=(t,go,main,more)=>$("button",{class:main?"bsfix":"",...dis,onclick:go,...(more||{})},t);
+ return $("div",{class:"bscard check",role:"status"},bsMark("check"),$("div",{class:"grow"},$("strong",{text:m.title}),$("div",{class:"bsline",text:m.line})),
+  ...(m.key==="length"?[b("It's fine",refLengthOk),canFind()?b(mapBusy?"Finding…":"Find sections",findSections,true):null]:
+   m.weak?[b(on?"❚❚ Stop":"▶ Play it",()=>playSection(i),true,{class:"bsfix mapplay","data-i":String(i),"data-idle":"▶ Play it"}),b("Not in my file",()=>setPiece(i,null)),b("It's right",()=>mapOk([i]))]:
+   [so!=null?b("It's in there",()=>{refZoom="sec";refSecView=i;setPiece(i,so)},false,{title:"Play on from where the part before it ends in your file, then move it into place"}):null,b("That's right",()=>mapOk(m.secs),true)]))}
+function mapCard(){const rc=refChoice();if(!rc.file)return null;const has=hasMap(),dis=mapBusy?{disabled:""}:{},n=S.numerator||4,auto=rc.map_auto||{};
+ const marks=mapMarks(),open=marks.find(m=>m.key===mapSel)||marks[0];
+ const card=$("div",{class:"card mapcard"},$("div",{class:"cardhead",title:has?"Each section plays from its own place in your file, here, on the Lyrics tab and in Live":"Matches each section of the song to your file, for a recording laid out differently (an album or radio version, an edit)"},$("h3",{text:"Sections in your file"}),
+  $("span",{style:"flex:1"}),
+  open&&open.key==="length"&&canFind()?null:$("button",{...dis,...(canFind()?{}:{disabled:"",title:"Needs the song's stems to compare with"}),onclick:findSections},mapBusy?"Finding…":has?"Find again":"Find sections"),
   has?$("button",{...dis,title:"Go back to lining up the whole file with one offset",onclick:async()=>{if((await sure("Stop lining up your file section by section?\n\nIt goes back to one offset for the whole file.","Stop",{danger:true})))setMap(null)}},"Clear"):null));
- if(refLooksOff())card.append($("div",{class:"notice warn",style:"margin:10px 14px 0"},$("span",{text:refOffText()})));
- card.append($("div",{class:"lbl",id:"mapmsg",style:"padding:8px 14px 0",text:mapMsg||(has?"":"Your file plays in one piece, lined up by the offset above.")}));
+ const body=$("div",{class:"mapbody"});card.append(body);
+ if(S.sections.length)body.append(mapPicture(marks,open));
+ body.append($("div",{class:"lbl",id:"mapmsg",role:"status",text:mapMsg}));
+ if(open)body.append(mapAsk(open));
+ else if(has)body.append($("div",{class:"bscard done",role:"status"},bsMark("done"),$("div",{class:"grow"},$("strong",{text:"Lined up"}))));
  if(!has)return card;
- const rate=mapRate(),tb=$("div",{class:"maprows"});
- tb.append($("div",{class:"row",style:"padding:4px 0 8px"},$("span",{class:"lbl",text:"Move everything"}),
-  ...[[-n*rate,"− bar"],[-rate,"− beat"],[-0.02,"−0.02 s"],[0.02,"+0.02 s"],[rate,"+ beat"],[n*rate,"+ bar"]].map(([d,l])=>$("button",{class:"mini",...dis,onclick:()=>shiftMap(d)},l)),
-  auto.tempo&&Math.abs(auto.tempo-S.bpm)>0.01?$("span",{class:"lbl",text:"Your file runs at about "+auto.tempo+" BPM (the song is "+S.bpm+"); each section is stretched to fit."}):null));
- S.sections.forEach((x,i)=>{const p=pieceFor(x),sc=(auto.scores||[])[i],on=solo==="ref"&&soloSec===i,isIn=!!(p&&p[2]!=null),so=straightOn(i);
-  const jump=isIn&&so!=null&&Math.abs(p[2]-so)>0.05,weak=isIn&&sc!=null&&sc<0.3;
-  const state=!p?["Not set","warn"]:!isIn?["Not in your file","warn"]:weak?["Check by ear","warn"]:jump?["From another place in your file",""]:["✓",""];
-  const nudge=(d,l,t)=>$("button",{class:"mini",title:t,...dis,...(isIn?{}:{disabled:""}),onclick:e=>{e.stopPropagation();setPiece(i,p[2]+d)}},l);
-  tb.append($("div",{class:"maprow"+(refZoom==="sec"&&refSecView===i?" viewing":""),title:"Click to look at it in the lanes above",onclick:()=>{refZoom="sec";refSecView=i;drawStems()}},
-   $("span",{class:"swatch",style:`background:${secColor(x.name)}`}),$("b",{text:x.name}),$("span",{class:"lbl mono",text:"bar "+(x.start/n+1)}),
-   $("button",{class:"mini play"+(on&&soloPlay?" on":""),title:"Hear it with your file, the Guide and Click (from a bar before)",onclick:e=>{e.stopPropagation();playSection(i)}},on&&soloPlay?"❚❚":"▶"),
-   $("span",{class:"mono",style:"min-width:70px",text:isIn?fineClock(p[2]):"—"}),
-   $("span",{class:"mapstate"+(state[1]?" "+state[1]:""),text:state[0]+(isIn&&sc!=null?" · "+Math.round(sc*100)+"%":""),title:sc!=null?"How alike the stems and your file sound here":""}),
-   $("span",{style:"flex:1"}),
+ const rate=mapRate(),i=refZoom==="sec"?refSecView:-1,x=S.sections[i];
+ const mini=(l,go,t,off)=>$("button",{class:"mini",...(t?{title:t}:{}),...dis,...(off?{disabled:""}:{}),onclick:go},l);
+ if(x){const p=pieceFor(x),sc=(auto.scores||[])[i],on=solo==="ref"&&soloSec===i,isIn=!!(p&&p[2]!=null),so=straightOn(i),jump=isIn&&so!=null&&Math.abs(p[2]-so)>0.05;
+  const nudge=(d,l,t)=>mini(l,()=>setPiece(i,p[2]+d),t,!isIn);
+  body.append($("div",{class:"maprow"},$("span",{class:"swatch",style:`background:${secColor(x.name)}`}),$("b",{text:x.name}),
+   $("button",{class:"mini play mapplay"+(on&&soloPlay?" on":""),"data-i":String(i),title:"Hear it with your file, the Guide and Click (from a bar before)",onclick:()=>playSection(i)},on&&soloPlay?"❚❚":"▶"),
+   $("span",{class:"mono",text:isIn?fineClock(p[2]):"—"}),
+   $("span",{class:"mapstate",text:(isIn?(sc!=null?Math.round(sc*100)+"% alike":"")+(jump?(sc!=null?" · ":"")+"from another place in your file":""):"Not in your file"),title:sc!=null?"How alike the stems and your file sound here":""}),$("span",{style:"flex:1"}),
    nudge(-n*rate,"− bar","Earlier in your file by a bar"),nudge(-rate,"− beat","Earlier by a beat"),nudge(-0.02,"−.02 s","Earlier by 0.02 s"),nudge(0.02,"+.02 s","Later by 0.02 s"),nudge(rate,"+ beat","Later by a beat"),nudge(n*rate,"+ bar","Later by a bar"),
-   so!=null&&(!isIn||jump)?$("button",{class:"mini",...dis,title:"Play on from where the part before it ends in your file",onclick:e=>{e.stopPropagation();setPiece(i,so)}},"Straight on"):null,
-   isIn?$("button",{class:"mini del",...dis,title:"Your file doesn't have this part: nothing of it plays here (the Lyrics tab plays the stems)",onclick:e=>{e.stopPropagation();setPiece(i,null)}},"Not in file"):
-    $("button",{class:"mini",...dis,title:"Your file has this part: put it back",onclick:e=>{e.stopPropagation();setPiece(i,so!=null?so:(p&&p[2]!=null?p[2]:x.start*rate))}},"In file")))});
- card.append(tb);return card}
+   so!=null&&jump?mini("Straight on",()=>setPiece(i,so),"Play on from where the part before it ends in your file"):null,
+   open&&open.weak&&open.secs[0]===i?null:isIn?mini("Not in file",()=>setPiece(i,null),"Your file doesn't have this part: nothing of it plays here (the Lyrics tab plays the stems)"):
+    mini("In file",()=>setPiece(i,so!=null?so:x.start*rate),"Your file has this part: put it back")))}
+ else body.append($("div",{class:"lbl",text:"Click a section to hear it or move it."}));
+ body.append($("div",{class:"row"},$("span",{class:"lbl",text:"Move everything"}),
+  ...[[-n*rate,"− bar"],[-rate,"− beat"],[-0.02,"−0.02 s"],[0.02,"+0.02 s"],[rate,"+ beat"],[n*rate,"+ bar"]].map(([d,l])=>mini(l,()=>shiftMap(d))),
+  auto.tempo&&Math.abs(auto.tempo-S.bpm)>0.01?$("span",{class:"lbl",text:"Your file is about "+auto.tempo+" BPM, stretched to the song's "+S.bpm+"."}):null));
+ return card}
 async function maybeFind(){if(refLooksOff()&&canFind()&&!mapBusy)findSections()}
 function refRowText(){const rc=refChoice(),o=rc.offset||0,n=rc.key&&S.key?steps(rc.key,S.key):0;
  return "your reference · "+(o?(o>0?"+":"")+o.toFixed(3)+" s":"no offset")+(rc.key?" · in "+rc.key+(n?` (${n>0?"+":""}${n})`:""):"")+(IN_SET.test(rc.file)&&rc.in_set!==false?"":" · not in the set")}
@@ -4708,7 +4753,7 @@ function madeTools(l){const E=S.made,one=l.length===1?l[0]:null,x=one!=null?E.se
  return $("div",{},song,...(Array.isArray(tools)?tools:[tools]))}
 function updateSoloButtons(){document.querySelectorAll("button.solo").forEach(b=>{const me=b.dataset.f===solo,on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);b.textContent=ld?"…":on?"❚❚":"▶";b.title=ld?"Loading… click to cancel":on?"Stop":"Play"});
  document.querySelectorAll("button.solo-ref").forEach(b=>{const me=solo==="ref"&&soloSec==null,on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);b.textContent=ld?"… Loading":on?"❚❚ Stop":(b.dataset.idle||"▶ Play")});
- document.querySelectorAll("button.secplay").forEach(b=>{const me=solo==="ref"&&soloSec===+b.dataset.i,on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);b.textContent=ld?"…":on?"❚❚":"▶";b.title=ld?"Loading… click to cancel":on?"Stop":"Hear this section"});
+ document.querySelectorAll("button.secplay,button.mapplay").forEach(b=>{const me=solo==="ref"&&soloSec===+b.dataset.i,on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);const idle=b.dataset.idle;b.textContent=ld?"…"+(idle?" Loading":""):on?"❚❚"+(idle?" Stop":""):idle||"▶";b.title=ld?"Loading… click to cancel":on?"Stop":"Hear this section"});
  document.querySelectorAll(".rrow[data-f]").forEach(r=>r.classList.toggle("soloed",r.dataset.f===solo))}
 function seek(beats){if(ctRec)return;const n=S.numerator||4;beats=Math.round(beats/n)*n;     // land on a downbeat
  if(ctPlay){ctStart(beats);scrubBeats=beats;return}
