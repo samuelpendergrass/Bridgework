@@ -1,7 +1,7 @@
 """The colors of Bridgework's own pages, as themes picked in Settings > Colors.
 
 A theme is a set of named colors (the tokens in CLASSIC) and, if it needs more than color, a little CSS of its own. The
-pages (app_page.html and the Song editor in editor.py) only ever name a color, var(--attn), and css() says what the
+pages (app_page.html and the Song editor in editor_page/) only ever name a color, var(--attn), and css() says what the
 names are. So a new theme is one more entry in THEMES, and nothing in the pages changes; one loaded from a file would go
 through the same door. A token a theme leaves out is Classic's.
 

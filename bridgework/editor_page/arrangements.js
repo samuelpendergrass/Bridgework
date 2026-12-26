@@ -1,0 +1,144 @@
+// ---- Arrangements: section orders kept with the song, built like Planning Center's ----
+// A block is a section name, or {name, audio, lyrics}: audio = a song section chosen by hand, lyrics = a section index,
+// -1 for none, missing = the lyrics that go with the audio.
+let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs=null, pcSeqMsg="", bsel=new Set(), banchor=null, arrBuild=null, dragData=null;
+let ap=null, apP=0, apBusy=false, apSel=0;
+const bn=x=>typeof x==="string"?x:x.name;
+const asObj=x=>typeof x==="string"?{name:x}:{...x};
+function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.cue!=null)r.cue=o.cue;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
+const selList=()=>[...bsel].sort((x,y)=>x-y);
+function setSel(list){bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
+// the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
+function defaultArr(){// a song without tracks carries its sections' fades, so the ramps show on the strip
+ const ms=S.made?S.made.sections:null;
+ return {name:S.folder,sequence:S.sections.map((s,i)=>{const m=ms&&ms[i];return m&&(m.fade||m.fadein)?tidyBlock({name:s.name,fade:m.fade,fadein:m.fadein}):s.name}),locked:true,default:true}}
+function arrInit(){if(!arrs){arrs=JSON.parse(JSON.stringify((S.settings&&S.settings.arrangements)||[]));arrHist=[arrSnap()];arrPos=0}if(arrSel>arrs.length)arrSel=arrs.length}
+function allArrs(){return [defaultArr(),...(arrs||[])]}      // arrs is loaded when the Arrangements tab opens; a custom song's sections can be edited before that
+function curArr(){return allArrs()[arrSel]||null}
+function isRO(a){return !!(a&&(a.locked||a.default))}
+// shown as "Song Name [Arrangement]"; the song as downloaded is [Complete Multitracks]
+function arrLabel(a){return S.title+" ["+(a.default?(S.made?"Custom Song":S.set_names&&S.set_names.base?(S.set_names.base.name||"Live projects"):"Complete Multitracks"):a.name)+"]"}
+let arrHist=[],arrPos=-1;
+const arrSnap=()=>JSON.stringify({arrs,arrSel});
+function arrPush(){if(arrHist[arrPos]===arrSnap())return;arrHist=arrHist.slice(0,arrPos+1);arrHist.push(arrSnap());if(arrHist.length>200)arrHist.shift();arrPos=arrHist.length-1}
+function markArr(){arrDirty=true;arrPush();const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";draw()}
+function arrGo(d){if(arrPos+d<0||arrPos+d>=arrHist.length)return;arrPos+=d;const x=JSON.parse(arrHist[arrPos]);arrs=x.arrs;arrSel=Math.min(x.arrSel,arrs.length);setSel([]);arrBuild=null;arrDirty=true;draw()}
+const arrUndo=()=>arrGo(-1),arrRedo=()=>arrGo(1);
+function uniqueName(base){const have=new Set(allArrs().map(a=>a.name.toLowerCase()));base=base.slice(0,52);if(!have.has(base.toLowerCase()))return base;let n=2;while(have.has((base+" "+n).toLowerCase()))n++;return base+" "+n}
+function addArr(a){arrs.push(a);arrSel=arrs.length;setSel([]);arrBuild=null;markArr()}
+// the song's sections, each name once (an arrangement picks the copies with the fewest cuts)
+function arrPalette(){const seen=new Set();return S.sections.filter(s=>s.name).map(s=>{const first=!seen.has(s.name);seen.add(s.name);return {name:s.name,bars:s.bars,index:s.index,bar:s.bar,first}})}
+function arrBlocks(){const a=curArr();return a&&arrLayout&&arrLayout.blocks&&arrLayoutKey===JSON.stringify(a.sequence)?arrLayout:null}
+function arrBody(){const L=arrBlocks();return L?L.blocks.filter(b=>!b.count_in):[]}
+async function arrRelayout(){const a=curArr();const key=a?JSON.stringify(a.sequence):"";if(key===arrLayoutKey)return;arrLayoutKey=key;
+ // playing: keep going through an edit (same arrangement), picking up again at the same time in the new layout
+ const keep=ap&&apSel===arrSel&&a&&a.sequence.length?apTime():null;if(keep===null)apStop(true);
+ if(!a||!a.sequence.length){arrLayout=null;return}
+ const r=await fetch("api/arrangement/layout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sequence:a.sequence})});
+ const j=await r.json();if(key!==arrLayoutKey)return;arrLayout=r.ok?j:{error:j.error,blocks:[]};
+ const g=guideStem();if(g&&j.guide_file&&j.guide_file!==g.file){delete bufP[g.file];delete soloBuf[g.file];g.file=j.guide_file}   // cues added from the cue folder
+ if(keep!==null){apStop();if(arrLayout.beats){apP=Math.min(keep,Math.max(0,arrLayout.beats-(S.numerator||4)));apPlay()}else apP=0}
+ if(tab==="arrange")draw()}
+// Arrangements › Add Ableton set: the Mac's file window picks a set; Bridgework says what it plays, then copies it
+// (and the audio from its own project) into the song's Sets folder. It plays as cut, as a new arrangement, or as
+// another key of the arrangement whose sections it shares. The picked set isn't moved or changed.
+async function addAbleton(){
+ if(arrDirty&&!(await saveArrs()))return;
+ const post=async(u,b)=>{const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})});const j=await r.json();if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j};
+ let c;try{const p=await post("api/sets/pick");if(p.unsupported){toast("Picking a file needs the Mac app.",true);return}if(p.cancelled||!p.path)return;c=await post("api/sets/check",{path:p.path})}
+ catch(e){toast(e.message,true);return}
+ const mb=c.bytes/1048576,close=()=>w.close();let busy=false;
+ const nm=$("input",{class:"txt",style:"width:100%",value:c.arrangement,"aria-label":"Arrangement name"}),msg=$("div",{class:"notice",style:"display:none"});
+ const go=$("button",{class:"btn primary",...(c.problem?{disabled:""}:{}),onclick:async()=>{busy=go.disabled=true;go.textContent="Copying…";msg.style.display="none";
+   try{const j=await post("api/sets/add",{path:c.path,name:nm.value});close();S=j.song;arrs=null;arrInit();
+    const k=arrs.findIndex(a=>a.name===j.arrangement);if(k>=0)arrSel=k+1;draw();
+    toast(j.joined?(j.arrangement?"Added as another key of “"+j.arrangement+"”: its sections are the same.":"Added as another key of the song itself: its sections are the same."):"Added the arrangement “"+j.arrangement+"”. It plays the set as it was cut.")}
+   catch(e){msg.textContent=e.message;msg.style.display="";busy=go.disabled=false;go.textContent="Add to this song"}}},"Add to this song");
+ const w=popup("Add Ableton set",[
+  $("div",{},$("div",{style:"font-family:monospace;word-break:break-all",text:c.name}),$("div",{class:"lbl",text:c.files+" audio file"+(c.files===1?"":"s")+" · "+(mb>=1024?(mb/1024).toFixed(1)+" GB":Math.max(1,Math.round(mb))+" MB")})),
+  c.problem?$("div",{class:"notice",text:c.problem}):$("label",{class:"lbl"},"Arrangement name",nm),
+  c.warning&&!c.problem?$("div",{class:"notice",text:c.warning}):"",
+  $("div",{class:"lbl",text:"It's copied into this song's Sets folder and plays as it was cut. If its sections match an arrangement it already has, it becomes another key of that one. The set you picked isn't moved or changed."}),
+  msg,$("div",{class:"dlgbtns"},$("button",{class:"btn",onclick:close},"Cancel"),go)],{focus:c.problem?go:nm,locked:()=>busy});if(!c.problem)nm.select()}
+async function saveArrs(){const r=await fetch("api/arrangements",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({arrangements:arrs})});
+ const j=await r.json();const st=document.getElementById("status");
+ if(!r.ok){if(st)st.textContent="Not saved: "+j.error;return false}
+ S.settings.arrangements=j.arrangements;arrs=JSON.parse(JSON.stringify(j.arrangements));arrDirty=false;if(st)st.textContent="Saved";return true}
+async function loadPcSeqs(){pcSeqs=[];pcSeqMsg="Looking in Planning Center…";draw();
+ const r=await fetch("api/pc/sequences");const j=await r.json();if(!r.ok){pcSeqMsg=j.error;draw();return}
+ pcSeqs=j;pcSeqMsg=j.length?"":"No arrangements with a sequence for this song in Planning Center.";draw()}
+async function buildArr(){const a=curArr();if(!a||!a.sequence.length)return;if(arrDirty&&!(await saveArrs()))return;
+ arrBuild={msg:"Building "+arrLabel(a)+"…"};draw();
+ try{const r=await fetch("api/arrangement/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a.default?{default:true}:a)});const j=await r.json();
+  arrBuild=r.ok?{msg:j.message,log:j.log,ok:true}:{msg:j.error,ok:false}}catch(e){arrBuild={msg:"Build failed: "+e.message,ok:false}}
+ S=await (await fetch("api/song")).json();draw();tellApp()}
+// ---- editing the selected blocks ----
+// a section picked from the palette: the first of its name is placed automatically (fewest cuts); a later copy of the same name is that very copy
+function seqInsert(at,p){const a=curArr();if(isRO(a))return;a.sequence.splice(at,0,p.first?p.name:{name:p.name,audio:p.index});setSel([at]);markArr()}
+function seqRemoveSel(){const a=curArr();if(isRO(a)||!bsel.size)return;const l=selList();a.sequence=a.sequence.filter((_,i)=>!bsel.has(i));
+ setSel(a.sequence.length?[Math.min(l[0],a.sequence.length-1)]:[]);markArr()}
+function seqMoveSel(at,copy,mod){const a=curArr();if(isRO(a)||!bsel.size)return;const l=selList();
+ const items=l.map(i=>{const x=JSON.parse(JSON.stringify(a.sequence[i]));return mod?mod(x,i):x});let to=at;
+ if(copy)a.sequence.splice(to,0,...items);
+ else{to=at-l.filter(i=>i<at).length;for(let k=l.length-1;k>=0;k--)a.sequence.splice(l[k],1);a.sequence.splice(to,0,...items)}
+ setSel(items.map((_,k)=>to+k));markArr()}
+function seqNudge(dir){const l=selList();if(!l.length)return;const at=dir<0?l[0]-1:l[l.length-1]+2;if(at>=0&&at<=curArr().sequence.length)seqMoveSel(at,false)}
+function srcOf(i){const b=arrBody()[i];return b?b.index:null}
+function copyNoLyrics(){const l=selList();if(!l.length)return;seqMoveSel(l[l.length-1]+1,true,(x,i)=>{const o=asObj(x);if(o.audio==null&&srcOf(i)!=null)o.audio=srcOf(i);o.lyrics=-1;return tidyBlock(o)})}
+// lyrics on or off for the selected blocks; turning them back on gives a block the lyrics of its own name
+function lyricsOff(){const a=curArr();const l=selList();return l.length&&l.every(i=>asObj(a.sequence[i]).lyrics===-1)}
+function toggleLyrics(){const a=curArr();const off=lyricsOff();selList().forEach(i=>{const o=asObj(a.sequence[i]);
+ if(!off)o.lyrics=-1;else{delete o.lyrics;if(o.audio!=null){const s=S.sections.find(x=>x.name===o.name&&S.text&&S.text.mapping[String(x.index)]);if(s)o.lyrics=s.index}}
+ a.sequence[i]=tidyBlock(o)});markArr()}
+// drop a section onto another: the target plays that audio and keeps its own lyrics
+function dropOnto(t,d){const a=curArr();if(isRO(a))return;let src=null;
+ if(d.add)src=d.pal.index;else{const l=selList();src=l.length===1?srcOf(l[0]):null}
+ if(src==null||(!d.add&&selList()[0]===t))return;
+ const o=asObj(a.sequence[t]);if(o.lyrics==null){const bt=arrBody()[t];o.lyrics=bt?bt.lyrics:-1}o.audio=src;a.sequence[t]=tidyBlock(o);setSel([t]);markArr()}
+// the Guide of a block whose audio was taken from elsewhere stays its own; this switches to the audio's Guide
+function guideOwn(){const a=curArr();const l=selList().filter(i=>asObj(a.sequence[i]).audio!=null);return l.length?l.every(i=>asObj(a.sequence[i]).guide):null}
+function toggleGuide(){const a=curArr();const on=!guideOwn();selList().forEach(i=>{const o=asObj(a.sequence[i]);if(o.audio==null)return;if(on)o.guide=true;else delete o.guide;a.sequence[i]=tidyBlock(o)});markArr()}
+// fade a part's stems out at its end: 1 or 2 bars, or the whole part (Click and Guide never fade)
+function setAlt(v){const a=curArr();const i=selList()[0];if(i==null)return;const o=asObj(a.sequence[i]);
+ if(v==null)delete o.alt;else o.alt=v;a.sequence[i]=tidyBlock(o);markArr()}
+function setCue(v){const a=curArr();const i=selList()[0];if(i==null)return;const o=asObj(a.sequence[i]);
+ if(v==null)delete o.cue;else o.cue=v;a.sequence[i]=tidyBlock(o);markArr()}
+function setFadeKey(k,v){const a=curArr();const i=selList()[0];if(i==null)return;const o=asObj(a.sequence[i]);
+ if(v)o[k]=v;else delete o[k];a.sequence[i]=tidyBlock(o);markArr()}
+// a fade chosen before the choices were trimmed stays shown (lit) until it's turned off
+const keepOld=(opts,v)=>v==null||opts.some(o=>o[0]===v)?opts:[...opts,[v,fadeText(v)]];
+// crossfade ("bleed"): quarter bars into the part before (−, the stems start early, fading in) or after (+, they ring on, fading out)
+const qBars=v=>{const a=Math.abs(v)/4,w=Math.floor(a),f=["","¼","½","¾"][Math.round((a-w)*4)];return (w||"")+f+(a>1?" bars":" bar")};
+function setBleed(i,v){const a=curArr();const o=asObj(a.sequence[i]);v=Math.max(-64,Math.min(64,v));if(v)o.bleed=v;else delete o.bleed;a.sequence[i]=tidyBlock(o);markArr()}
+function bleedCtl(a,i){const v=asObj(a.sequence[i]).bleed||0;
+ return $("span",{class:"lbl fadeset",title:"Run this part's stems into the part next to it, a quarter bar at a time, fading. ◀ starts it early over the end of the part before; ▶ lets it ring on over the start of the next. It replaces that stretch of the other part (one track can't play both). Click and Guide don't change."},
+  $("span",{class:"seg bleed"},$("span",{class:"bleedv"+(v?" on":"")},$("b",{text:"Crossfade"}),v?$("small",{text:v<0?qBars(v)+" before":qBars(v)+" after"}):null),
+   $("button",{title:"A quarter bar more to the left",onclick:()=>setBleed(i,v-1)},"◀"),
+   $("button",{title:"A quarter bar more to the right",onclick:()=>setBleed(i,v+1)},"▶"),
+   v?$("button",{title:"No crossfade",onclick:()=>setBleed(i,0)},"✕"):null))}
+const fadeText=f=>f==="all"?"the whole part":f==="pre"?"a bar before it (pre-fade)":f+(f===1?" bar":" bars");
+function setLabel(t){const a=curArr();const i=selList()[0];t=t.trim();if(i==null||!t)return;const o=asObj(a.sequence[i]);
+ if(o.audio==null&&srcOf(i)!=null)o.audio=srcOf(i);o.name=t;a.sequence[i]=tidyBlock(o);markArr()}
+// drag a part's right edge: left cuts it in half (again for a quarter), right repeats it (a trimmed part goes back to full length first)
+function rzStart(e,i,el){e.preventDefault();e.stopPropagation();const a=curArr();if(isRO(a))return;const b=arrBody()[i];if(!b)return;
+ const N=S.numerator||4,cur=Math.round((b.end-b.start)/N),sec=S.sections.find(s=>s.index===b.index),full=sec?sec.bars:cur;
+ const x0=e.clientX,w=el.getBoundingClientRect().width;el.draggable=false;let act=null;
+ const hint=$("div",{class:"rzhint"});document.body.append(hint);
+ const calc=f=>{if(f<=-0.3){const n=Math.max(1,Math.floor(cur/(f<=-0.65?4:2)));return n<cur?{trim:n,text:"cut to "+n+(n===1?" bar":" bars")}:null}
+  if(f>=0.3){if(cur<full)return {trim:null,text:"back to the full "+full+" bars"};const c=1+Math.floor((f-0.3)/0.8);return {copies:c,text:c===1?"repeat it once":"repeat it "+c+" times"}}return null};
+ const mv=ev=>{act=calc((ev.clientX-x0)/w);hint.textContent=act?act.text:"";hint.style.display=act?"":"none";hint.style.left=ev.clientX+12+"px";hint.style.top=ev.clientY+12+"px"};
+ const up=()=>{window.removeEventListener("mousemove",mv);window.removeEventListener("mouseup",up);hint.remove();el.draggable=true;if(!act)return;
+  const o=asObj(a.sequence[i]);
+  if(act.copies){const c=JSON.parse(JSON.stringify(a.sequence[i]));for(let k=0;k<act.copies;k++)a.sequence.splice(i+1,0,JSON.parse(JSON.stringify(c)));setSel([i])}
+  else{if(act.trim==null||act.trim>=full)delete o.bars;else o.bars=act.trim;a.sequence[i]=tidyBlock(o);setSel([i])}
+  markArr()};
+ window.addEventListener("mousemove",mv);window.addEventListener("mouseup",up)}
+// drag a crossfade arrow: a quarter bar at a time, measured on this part's own width
+function bleedDrag(e,i,el,nbars){e.preventDefault();e.stopPropagation();const a=curArr();if(isRO(a))return;el.draggable=false;
+ const x0=e.clientX,per=el.getBoundingClientRect().width/Math.max(0.25,nbars)/4,v0=asObj(a.sequence[i]).bleed||0;let v=v0;
+ const hint=$("div",{class:"rzhint"});document.body.append(hint);
+ const mv=ev=>{v=Math.max(-64,Math.min(64,v0+Math.round((ev.clientX-x0)/per)));hint.textContent=v?"crossfade "+qBars(v)+(v<0?" into the part before":" into the next part"):"no crossfade";
+  hint.style.left=ev.clientX+12+"px";hint.style.top=ev.clientY+12+"px"};
+ const up=()=>{window.removeEventListener("mousemove",mv);window.removeEventListener("mouseup",up);hint.remove();el.draggable=true;if(v!==v0)setBleed(i,v)};
+ window.addEventListener("mousemove",mv);window.addEventListener("mouseup",up)}
+const fmtTime=beats=>clock(beats*60/S.bpm);

@@ -23,6 +23,7 @@ python3 -m PyInstaller packaging/launcher.py \
   --add-data "bridgework/app_page.html:bridgework" \
   --add-data "bridgework/ui.css:bridgework" \
   --add-data "bridgework/ui.js:bridgework" \
+  --add-data "bridgework/editor_page:bridgework/editor_page" \
   --hidden-import bridgework.cli --hidden-import bridgework.app
 APP="dist/Bridgework.app"
 PLIST="$APP/Contents/Info.plist"
