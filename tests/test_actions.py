@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from bridgework import actions, app, libcache, shared, songcache
+from bridgework import __version__, actions, app, libcache, shared, songcache
 from bridgework import song_import as si
 from test_full_service import _tracks_folder, _write_set
 
@@ -165,6 +165,7 @@ def test_the_add_on_talks_to_bridgework(root, tmp_path):
     with zipfile.ZipFile(pack.pack(tmp_path / "out")) as z:
         assert sorted(z.namelist()) == ["manifest.json", "server.js", "tools.json"]
         z.extractall(tmp_path / "addon")
+        assert json.loads(z.read("manifest.json"))["version"] == __version__       # the release's, not one of its own
     server = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler({"root": root}))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]

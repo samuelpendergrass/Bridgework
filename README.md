@@ -114,7 +114,9 @@ Song titles, sections, keys and the service order go to Claude as part of the ch
 python3 connect/claude/pack.py
 ```
 
-makes `dist/Bridgework.mcpb`. Open Bridgework, then double-click that file and choose Install.
+makes `dist/Bridgework.mcpb`. Each release has it too, with the same version number as the app:
+[the newest one](https://github.com/samuelpendergrass/Bridgework/releases/latest/download/Bridgework.mcpb). Open Bridgework, then
+double-click that file and choose Install. Claude doesn't update it by itself: to update, install the newer file the same way.
 
 ### Rehearsal tracks
 
