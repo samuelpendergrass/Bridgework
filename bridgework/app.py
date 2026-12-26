@@ -36,7 +36,7 @@ from . import shared
 from . import timing
 from . import applog
 from .applog import log
-from . import existing_lyrics, editor, scan, set_lyrics, tools
+from . import actions, existing_lyrics, editor, scan, set_lyrics, tools
 from . import lyric_text
 from . import layout as paths
 from . import refresh
@@ -2720,6 +2720,8 @@ def make_handler(state: dict):
                     return self._send(200, compare_wave(song_folder(self._query()["song"])))
                 if path == "/api/services":
                     return self._send(200, {"services": saved_services(root())})
+                if path == "/api/actions":                  # what an AI can ask for (the add-on in connect/claude)
+                    return self._send(200, actions.listing())
                 if path == "/api/services/offline":
                     return self._send(200, offline_state(root(), detail=self._query().get("debug") == "1"))
             except (pc.NotSignedIn, ConnectionError) as e:
@@ -2757,6 +2759,8 @@ def make_handler(state: dict):
                                       float(q["follow"]) if q.get("follow") else None)
                     return self._send(200, {"added": True})
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                if path.startswith("/api/actions/"):
+                    return self._send(200, actions.run(root(), path[len("/api/actions/"):], body))
                 if path == "/api/tools/pro/write":          # needs the ProPresenter styles in Config/Template
                     return self._send(200, tools.remember(tools.pro_write(body, root(),
                                                                           load_config().get("propresenter_library") or "")))

@@ -102,6 +102,20 @@ by their note-18 cues). `--item N` takes one song from a playlist instead of a `
 The same is in the app under **Tools** (beside the gear), with a preview before anything is
 written, bar ranges for sets without note 18, and 1 Line and 2 Line tracks together.
 
+### Asking Claude (a test)
+
+With the add-on, you can ask the Claude desktop app things like "play All Hail King Jesus as a tag after I Speak
+Jesus this week, from chorus 2 on". Claude reads the service and the song's sections from the Bridgework that's open
+on the same computer, says what it would save, and after your yes saves a new arrangement and uses it in that service.
+It can undo what it did. It can't delete anything, change an arrangement you have, or write to Planning Center.
+Song titles, sections, keys and the service order go to Claude as part of the chat; lyrics don't.
+
+```
+python3 connect/claude/pack.py
+```
+
+makes `dist/Bridgework.mcpb`. Open Bridgework, then double-click that file and choose Install.
+
 ### Rehearsal tracks
 
 On the Song editor's **Stem Mix** and **Custom tracks** tabs, the **Rehearsal** column

@@ -1,0 +1,29 @@
+{
+  "manifest_version": "0.3",
+  "name": "bridgework",
+  "display_name": "Bridgework",
+  "version": "0.1.0",
+  "description": "Ask Claude about your services and songs in Bridgework, and have it make arrangements.",
+  "long_description": "Connects Claude to the Bridgework that's open on this computer. Claude can read a service and a song's sections, try and save a new arrangement, use it in a service, and undo what it did. It can't delete anything or change Planning Center. What it reads (song titles, sections, keys and the service order, not lyrics) goes to Claude as part of your chat.",
+  "author": { "name": "Bridgework" },
+  "server": {
+    "type": "node",
+    "entry_point": "server.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server.js"],
+      "env": { "BRIDGEWORK_PORT": "${user_config.port}" }
+    }
+  },
+  "user_config": {
+    "port": {
+      "type": "number",
+      "title": "Bridgework's port",
+      "description": "Leave this as it is, unless Bridgework's address in your browser ends in another number.",
+      "default": 8760,
+      "required": false
+    }
+  },
+  "tools_generated": true,
+  "compatibility": { "platforms": ["darwin", "win32"] }
+}
