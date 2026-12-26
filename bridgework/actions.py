@@ -8,6 +8,7 @@ None of them deletes anything, sends out lyrics or writes to Planning Center.
 """
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import re
@@ -33,7 +34,9 @@ INSTRUCTIONS = (
     "goes: what they describe is often just the song from some point on, and then nothing needs to be moved or repeated. "
     "Use try_arrangement, then say in a sentence what you'd save and where it would be used, and wait for a yes before "
     "add_arrangement or use_arrangement. If something could mean two different sections, ask. "
-    "Say song sections by name, not by number.")
+    "Say song sections by name, not by number. "
+    "Unless they name another service, they mean the next one coming up. Always say which service you're using, by its name "
+    "and day, before anything is saved in it, and when they name a different one (\"next week\", \"youth\", a date), read that one.")
 
 
 # ---- finding things ---------------------------------------------------------------------------
@@ -73,24 +76,65 @@ def _sections(song: si.Song) -> List[Tuple[int, str, float, float]]:
     return [(i, n, a, b) for i, (n, a, b) in enumerate(si.source_sections(song)) if not si.is_count_in(n)]
 
 
-def _service(root: Path, which: str = "") -> dict:
-    """A saved service by its folder, or the next one coming up."""
-    from . import app
-    found = app.saved_services(root)
-    if which:
-        hit = next((s for s in found if s["folder"] == which), None)
-        if hit is None:
-            raise ValueError(f"No saved service {which!r}. The saved ones: " + "; ".join(s["folder"] for s in found[:8]))
-        return hit
+def _days(svc: dict) -> List[str]:
+    return svc.get("days") or [svc["date"] or "0000-00-00"]
+
+
+def _when(svc: dict) -> str:
+    """The day or days in words: "Sunday, December 27", "Saturday, December 26 and Sunday, December 27"."""
+    out = []
+    for iso in _days(svc):
+        try:
+            d = datetime.date.fromisoformat(iso)
+            out.append(f"{d:%A}, {d:%B} {d.day}" + (f", {d.year}" if d.year != datetime.date.today().year else ""))
+        except ValueError:
+            pass
+    return " and ".join(out) or "no date"
+
+
+def _say(svc: dict) -> str:
+    """A service as a person would name it."""
+    title = svc["title"] if svc["title"] and svc["title"] != svc["service_type"] else ""
+    return " · ".join(x for x in (svc["service_type"], title) if x) + f" ({_when(svc)})"
+
+
+def _soon(found: List[dict]) -> List[dict]:
+    """The services still to come, the next one first. One that runs Saturday and Sunday is still to come on Sunday."""
     today = time.strftime("%Y-%m-%d")
-    soon = [s for s in found if s["date"] >= today]
-    if not soon:
-        raise ValueError("No service is coming up in Bridgework. Open this week's plan there first (Services), then ask again.")
-    same = [s for s in soon if s["date"] == soon[0]["date"]]
+    return sorted((s for s in found if max(_days(s)) >= today), key=lambda s: max(min(_days(s)), today))
+
+
+def _service(root: Path, which: str = "", exact: bool = False) -> dict:
+    """The next service coming up, or the one asked for: by its folder, a date, or words of its name ("youth"), which
+    mean the next one of those, else the latest past one. `exact`: only by its folder."""
+    from . import app
+    found, which = app.saved_services(root), str(which or "").strip()
+    hit = next((s for s in found if s["folder"] == which), None)
+    if hit:
+        return hit
+    if exact:
+        raise ValueError(f"No saved service {which!r}. Use the folder read_service gives.")
+    if re.fullmatch(r"\d{4}-\d\d-\d\d", which):
+        same = [s for s in found if which in _days(s)]
+    else:
+        if which:
+            words = which.casefold().split()
+            found = [s for s in found if all(w in f"{s['folder']} {s['service_type']} {s['title']} {_when(s)}".casefold() for w in words)]
+        soon = _soon(found)
+        past = sorted((s for s in found if s not in soon), key=lambda s: max(_days(s)), reverse=True) if which else []
+        first = (soon or past)[:1]
+        today = time.strftime("%Y-%m-%d")
+        start = lambda s: max(min(_days(s)), today) if soon else max(_days(s))
+        same = [s for s in soon or past if start(s) == start(first[0])] if first else []
     if len(same) > 1:
-        raise ValueError(f"There are {len(same)} services on {same[0]['date']}. Ask which one, then use its folder: "
-                         + "; ".join(s["folder"] for s in same))
-    return soon[0]
+        raise ValueError(f"{len(same)} services fit. Ask which one, then use its folder: "
+                         + "; ".join(f"{_say(s)} = {s['folder']}" for s in same))
+    if same:
+        return same[0]
+    others = "; ".join(f"{_say(s)} = {s['folder']}" for s in _soon(app.saved_services(root))[:8])
+    raise ValueError((f"Bridgework has no saved service for {which!r}." if which else "No service is coming up in Bridgework.")
+                     + " A plan has to be in its service list first: Add from Planning Center, at the top of the sidebar."
+                     + (f" Coming up: {others}." if others else ""))
 
 
 # ---- how loud each section is -----------------------------------------------------------------
@@ -166,9 +210,11 @@ def read_service(root: Path, service: str = "") -> dict:
                                        bool((trans.get(f"{before['id']}|{r['id']}") or {}).get("stop")))
         items.append(row)
         before, header = r, False
-    others = [s["folder"] for s in app.saved_services(root) if s["date"] >= time.strftime("%Y-%m-%d") and s["folder"] != svc["folder"]]
-    return {"service": svc["folder"], "date": svc["date"], "name": P["service_type"], "items": items,
-            "also_coming_up": others[:6],
+    now = datetime.date.today()
+    others = [{"service": s["folder"], "called": _say(s)} for s in _soon(app.saved_services(root)) if s["folder"] != svc["folder"]]
+    return {"service": svc["folder"], "called": _say(svc), "today": f"{now:%A}, {now.isoformat()}",
+            "picked": "the one asked for" if service else "the next one coming up, since none was named", "items": items,
+            "also_coming_up": others[:8],
             "note": "To put a song in the plan or move it, it has to be done in Planning Center (or in Bridgework, for a "
                     "service made there). No action here does it."}
 
@@ -287,7 +333,7 @@ def add_arrangement(root: Path, song: str, name: str, sections: list) -> dict:
 
 def use_arrangement(root: Path, service: str, item: str, arrangement: str, stop_before: Optional[bool] = None) -> dict:
     from . import app
-    svc = _service(root, service)
+    svc = _service(root, service, exact=True)
     P = app.plan_payload(root, svc["service_type_id"], svc["plan_id"])
     rows = [r for r in P["items"] if r["kind"] != "header"]
     at = next((i for i, r in enumerate(rows) if str(r["id"]) == str(item)), None)
@@ -318,7 +364,7 @@ def use_arrangement(root: Path, service: str, item: str, arrangement: str, stop_
         _save_service(root, P["folder"], state, P["state_rev"])
         _remember(root, undo)
     now = next(r for r in read_service(root, svc["folder"])["items"] if r["item"] == str(row["id"]))
-    return {"done": f"{row['title']} plays {arr['name']!r} in this service. The song itself and other services are as they were.",
+    return {"done": f"{row['title']} plays {arr['name']!r} in {_say(svc)}. The song itself and other services are as they were.",
             "now": now, "next": "Refresh Bridgework's page to see it. The Live set isn't rebuilt until someone builds it there."}
 
 
@@ -435,8 +481,9 @@ _NUMBERS = {"type": "array", "items": {"type": "integer"}, "minItems": 1,
 
 ACTIONS: Dict[str, dict] = {x["tool"]["name"]: x for x in (
     _tool(read_service, "Read a service", "The order of a service: each item, and for songs the arrangement, key and how it follows the "
-          "one before. Leave service out for the next one coming up.", True,
-          service={"type": "string", "description": "A service's folder, as an earlier answer gave it"}),
+          "one before. Leave service out for the next one coming up, which is what people mean unless they say another.", True,
+          service={"type": "string", "description": "Another service: its folder from an earlier answer (best), a date as "
+                                                    "YYYY-MM-DD, or part of its name, such as youth"}),
     _tool(read_song, "Read a song", "A song's sections in the order they're recorded, how full the band is in each, and the arrangements "
           "it has. Always read it before arranging it.", True, ("song",), song=_SONG),
     _tool(try_arrangement, "Try an arrangement", "Works out what an arrangement would play, how long it is and where the recording is cut. "

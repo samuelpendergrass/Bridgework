@@ -2,6 +2,7 @@
 example is Sam's: "tag Hail this week after Speak, starting from ch2, through the bridge and ending with a down ch",
 where the song already ends that way, so the answer is the song from the second chorus on."""
 import array
+import datetime
 import importlib.util
 import json
 import shutil
@@ -56,12 +57,16 @@ def root(tmp_path, monkeypatch):
     return root
 
 
-def _plan(root, kind, songs, date=None):
-    date = date or time.strftime("%Y-%m-%d", time.localtime(time.time() + 2 * 86400))
+def _day(n):
+    return (datetime.date.today() + datetime.timedelta(days=n)).isoformat()
+
+
+def _plan(root, kind, songs, date=None, dates=""):
+    date = date or _day(2)
     folder = root / "Services" / kind / f"{date} {kind} - Example"
     folder.mkdir(parents=True)
     (folder / "service.json").write_text(json.dumps(
-        {"plan": {"id": f"made-up {kind}", "local": True, "service_type": kind, "title": "Example", "date": date},
+        {"plan": {"id": f"made-up {kind} {date}", "local": True, "service_type": kind, "title": "Example", "date": date, "dates": dates},
          "plan_items": [{"id": i, "position": n, "kind": "song", "title": t, "key": k} for n, (i, t, k) in enumerate(songs, 1)]}))
     return folder
 
@@ -128,7 +133,7 @@ def test_what_cant_be_done_is_said_and_nothing_changes(root):
             ("add_arrangement", {"song": "Nowhere At All", "name": "x", "sections": [1]}, "isn't in the Library"),
             ("add_arrangement", {"song": "../../Services", "name": "x", "sections": [1]}, "isn't in the Library"),
             ("add_arrangement", {"song": "Hail", "sections": [1]}, "needs name"),
-            ("read_service", {"service": "../Library"}, "No saved service"),
+            ("read_service", {"service": "../Library"}, "no saved service"),
             ("read_song", {"song": "Hail", "extra": 1}, "doesn't take"),
             ("delete_everything", {}, "no action")):
         with pytest.raises(ValueError, match=why):
@@ -153,8 +158,36 @@ def test_undo_leaves_what_someone_changed_since(root):
 
 def test_two_services_on_one_day_have_to_be_told_apart(root):
     _plan(root, "Youth", [("z", "Hail", "C")])
-    with pytest.raises(ValueError, match="There are 2 services"):
+    with pytest.raises(ValueError, match="2 services fit"):
         actions.run(root, "read_service", {})
+    assert actions.run(root, "read_service", {"service": "youth"})["service"].startswith("Youth/")
+
+
+def test_the_next_service_unless_another_is_named(root):
+    _plan(root, "Youth", [("z", "Hail", "C")], _day(5))
+    _plan(root, "Sunday", [("y", "Hail", "C")], _day(9))
+    _plan(root, "Sunday", [("x", "Hail", "C")], _day(-5))
+    read = lambda **v: actions.run(root, "read_service", v)
+    got = read()
+    assert got["service"] == f"Sunday/{_day(2)} Sunday - Example" and "none was named" in got["picked"]
+    d = datetime.date.today() + datetime.timedelta(days=2)
+    assert got["called"].startswith("Sunday · Example (") and f"{d:%A}, {d:%B} {d.day}" in got["called"]
+    assert [x["service"][:6] for x in got["also_coming_up"]] == ["Youth/", "Sunday"]       # soonest first, none that's past
+    assert read(service="Youth")["items"][0]["item"] == "z"
+    assert read(service=_day(9))["items"][0]["item"] == "y" and read(service=_day(-5))["items"][0]["item"] == "x"
+    assert read(service="sunday")["service"] == got["service"]                             # the next of several
+    with pytest.raises(ValueError, match="Add from Planning Center"):
+        read(service=_day(30))
+    with pytest.raises(ValueError, match="Use the folder"):                                 # saving takes no guesses
+        actions.run(root, "use_arrangement", {"service": "youth", "item": "z", "arrangement": "Short"})
+    done = actions.run(root, "use_arrangement", {"service": read(service="youth")["service"], "item": "z", "arrangement": "Short"})
+    assert "in Youth · Example (" in done["done"]
+
+
+def test_a_weekend_service_is_still_the_next_one_on_its_second_day(root):
+    a, b = (datetime.date.today() + datetime.timedelta(days=n) for n in (-1, 0))
+    _plan(root, "Weekend", [("w", "Hail", "C")], a.isoformat(), f"{a:%B} {a.day} & {b:%B} {b.day}, {b.year}")
+    assert actions.run(root, "read_service", {})["service"].startswith("Weekend/")
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
