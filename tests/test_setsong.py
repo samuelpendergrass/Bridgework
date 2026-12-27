@@ -184,7 +184,7 @@ def test_custom_sets_play_only_their_own_reference(tmp_path):
     """A custom .als plays its own reference track (never the song's main one): a key copy without one plays none,
     and that's what the service's check and the Reference tab say."""
     from types import SimpleNamespace as NS
-    from bridgework import app, editor
+    from bridgework import app, editor_song
     f = tmp_path / "Library" / "Young Adults" / "Center"
     for k in ("A", "C"):
         _project(f, f"({k}) Center 66bpm")
@@ -197,7 +197,7 @@ def test_custom_sets_play_only_their_own_reference(tmp_path):
     checks = lambda key: [c["what"] for c in app.item_checks(tmp_path, it, NS(sequence=[], key=key), row, {}, None, f)]
     assert checks("C") == []                    # no main reference chosen: the (C) set's own counts
     assert checks("D") == ["reference"]         # (D) has none, so none plays
-    refs = editor._set_refs(f, {})
+    refs = editor_song._set_refs(f, {})
     assert [(r["key"], r["reference"]) for r in refs] == [("A", "Song"), ("C", "Song"), ("D", "")]
     assert app.played_set(tmp_path / "nothing", [], "C") == ""
 
@@ -206,7 +206,7 @@ def test_a_sets_reference_can_be_picked_from_its_own_tracks(tmp_path):
     """No muted Song/MP3/Reference track: pick one of the set's tracks on the Song tab. It becomes the set's
     reference (not a stem), the service check stops asking, and clearing the pick finds it by name again."""
     from types import SimpleNamespace as NS
-    from bridgework import app, editor
+    from bridgework import app, editor_song
     f = tmp_path / "Library" / "Young Adults" / "Center"
     _project(f, "(C) Center 66bpm")
     proj = _project(f, "(D) Center 66bpm", ref=False)
@@ -231,7 +231,7 @@ def test_a_sets_reference_can_be_picked_from_its_own_tracks(tmp_path):
     assert setaudio.reference_name(f, d) == "Album take"
     assert "Album take" not in [x.name for x in setaudio.load(f, d, loose=True).tracks]     # not a stem any more
     assert checks("D") == []
-    refs = {r["key"]: r for r in editor._set_refs(f, si.load_settings(f))}
+    refs = {r["key"]: r for r in editor_song._set_refs(f, si.load_settings(f))}
     assert refs["D"]["reference"] == "Album take" and refs["D"]["picked"] == "Album take"
     assert refs["C"]["reference"] == "Song" and refs["C"]["picked"] == ""
     s.pop("set_reference")

@@ -1,6 +1,6 @@
 """A whole service's rehearsal tracks: one focus and one practice file per part, the songs one after another.
 
-The mixing is the Song editor's (`rhGroups` in editor.py, loaded unseen once per song); it sends each song's
+The mixing is the Song editor's (`rhGroups` in editor_page/rehearsal-tracks.js, loaded unseen once per song); it sends each song's
 stretch of every file here, where they are joined by the Service editor's timing (a short silence where playback
 would pause) and encoded at the end.
 The files go in the service's own folder, under Rehearsal/. Planning Center is only read.
