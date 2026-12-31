@@ -431,6 +431,9 @@ def resolve_song(lib: Path, it, state: dict):
         f = lib / att
         if not f.is_dir():               # saved before the song moved into a Library folder: find it by name
             f = next((d for d in song_folders(lib) if d.name == Path(att).name), f)
+        if not f.is_dir():               # that copy went when one was kept (resolve_copies): the one that stayed
+            left = linked_copies(lib, f)[1:]
+            f = left[0] if len(left) == 1 else f
         return (f, [f]) if f.is_dir() and si.is_song(f) else (None, [])
     hits = find_song_folders(lib, it.title)
     picked = ((state.get("songs") or {}).get(it.id) or {}).get("folder")
@@ -612,7 +615,7 @@ def _set_keys(folder: Path, sequence) -> list:
 
 
 def version_hints(root: Path) -> dict:
-    """{song folder id: "Victorville · Nov 21"}: where each picked version was last used."""
+    """{song folder id: "Victorville · Nov 21"}: where each picked or linked version was last used."""
     out, base = {}, paths.services_dir(root)
     for type_dir in sorted(base.iterdir()) if base.is_dir() else []:
         if not type_dir.is_dir() or type_dir.name in (paths.OLD, paths.DELETED) or type_dir.name.startswith("."):
@@ -621,8 +624,7 @@ def version_hints(root: Path) -> dict:
             st = load_state(d) if d.is_dir() else {}
             m = st.get("plan") or {}
             when = m.get("date") or ""
-            for o in (st.get("songs") or {}).values():
-                fid = (o or {}).get("folder")
+            for fid in [(o or {}).get("folder") for o in (st.get("songs") or {}).values()] + list((st.get("attached") or {}).values()):
                 if fid and when >= (out.get(fid) or ("", ""))[0]:
                     out[fid] = (when, f"{m.get('service_type') or type_dir.name} · "
                                       f"{pc.short_dates('', when) if when else ''}".strip(" ·"))
@@ -640,7 +642,17 @@ def version_choice(lib: Path, f: Path, used: dict) -> dict:
     name = info["title"] + (f" ({info['version']})" if info["version"] else "")
     return {"folder": fid, "label": " · ".join(x for x in (name, info["artist"], info["key"],
                                                              f"{info['bpm']:g} bpm" if info["bpm"] else "") if x),
-            "downloaded": got, "used": used.get(fid, "")}
+            "downloaded": got, "used": used.get(fid, ""), "in": Path(fid).parent.as_posix() if Path(fid).parent.name else "",
+            "arrangements": len(song_facts(f)["arrangements"])}
+
+
+def linked_copies(lib: Path, f: Path) -> list:
+    """The Library's songs with the title of the one a service linked to an item, that one among them. A link names one
+    copy, so without these a service on one copy looked like it was missing the arrangements saved with another."""
+    from .cli import _title_key
+    want = _title_key(folder_parts(f.name)["title"])
+    same = [d for d, t in song_titles(lib) if _title_key(t) == want]
+    return same if any(d.resolve() == f.resolve() for d in same) else [f] + same
 
 
 def song_copies(lib: Path, folders: list) -> list:
@@ -1773,6 +1785,8 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
         if it.is_song:
             with timing.phase("find songs"):
                 f, hits = resolve_song(lib, it, state)
+            if row["attached"] and f is not None:
+                hits = linked_copies(lib, f)
             if len(hits) > 1:               # several versions: the service picks one each time
                 if used is None:
                     with timing.phase("versions"):

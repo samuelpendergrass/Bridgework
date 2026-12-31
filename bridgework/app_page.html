@@ -1449,7 +1449,7 @@ async function keepOne(keep,others,bring,loanTo,addSets){if(keeping)return;keepi
  toast("Keeping the song in "+fOf(keep)+"… moving the other "+(others.length===1?"copy":"copies")+" to _Deleted Songs.");
  try{const r=await api("/api/library/resolve-copies",{keep,others,bring:bring||{},loan_to:loanTo,add_sets:addSets||[]});const s=song(keep);
   toast("Kept “"+(s?s.title:keep.split("/").pop())+"” in "+fOf(keep)+(loanTo.length?", loaned to "+loanTo.map(foldName).join(", "):"")+(r.brought&&r.brought.length?", with "+r.brought.join(", ")+" brought over":"")+"."+((addSets||[]).length?" Its Ableton sets are now its arrangements (in its Sets folder).":"")+(others.length>(addSets||[]).length?" The other copies are in _Deleted Songs.":""));
-  const m={};others.forEach(o=>m[o]=keep);remap(m);libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}finally{keeping=false}}
+  const m={};others.forEach(o=>m[o]=keep);remap(m);libSig="";await loadLibrary(true);if(SV.P)await loadPlanQuiet()}catch(e){toast(e.message,true)}finally{keeping=false}}
 async function notCopies(a,b){try{await api("/api/library/distinct",{a,b});libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
 // Every copy in a list. One is kept (lit, like its Keep button); click a copy to open it and tick
 // items to bring into the one kept (same name = replaced; each item from one copy only). Items that are
@@ -1608,9 +1608,12 @@ const songNorm=t=>String(t||"").toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g," 
 function songScore(q,s){const a=songNorm(q),b=songNorm(s.title);if(!a||!b)return 0;if(a===b)return 100;
  if(b.startsWith(a)||a.startsWith(b))return 85;if(b.includes(a)||a.includes(b))return 70;
  const A=new Set(a.split(" ")),B=new Set(b.split(" ")),n=[...A].filter(w=>B.has(w)).length;return n?Math.round(60*n/Math.max(A.size,B.size)):0}
+// An item that's linked stays linked: its link is what makes it a song when Planning Center doesn't tag it as one.
+// An arrangement picked from the copy it played before goes: it's saved with that copy.
 function linkSong(r){const P=SV.P;if(!P)return;
  const vs=new Set((r.versions||[]).map(v=>v.folder));
- return f=>svEdit(S=>{if(vs.has(f)){S.songs=S.songs||{};const o=S.songs[r.id]=S.songs[r.id]||{};o.folder=f;if(S.attached)delete S.attached[r.id]}
+ return f=>svEdit(S=>{const was=(S.songs||{})[r.id];if(f!==r.folder&&was&&was.arrangement&&was.arrangement.library){delete was.arrangement;if(!Object.keys(was).length)delete S.songs[r.id]}
+  if(vs.has(f)&&!r.attached){S.songs=S.songs||{};const o=S.songs[r.id]=S.songs[r.id]||{};o.folder=f;if(S.attached)delete S.attached[r.id]}
   else{S.attached=Object.assign({},S.attached,{[r.id]:f})}delete (S.item_pads||{})[r.id]},true)}
 function songPicker(r,anchor){const close=()=>w.close();
  const link=linkSong(r),all=((L&&L.songs)||[]).slice().sort((a,b)=>a.title.localeCompare(b.title)||(a.version||"").localeCompare(b.version||""));
@@ -3384,9 +3387,14 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
  if(r.attached)c.append(h("div",{class:"note"},(P.local?"This item is linked to ":"Planning Center doesn't tag this item as a song, so this service attached ")+(r.song_name||"a song")+(P.local?" from the Library. ":" from the Library to it. "),
   h("button",{class:"linkb",onclick:()=>svEdit(S=>{delete (S.attached||{})[r.id];if(S.attached&&!Object.keys(S.attached).length)delete S.attached;delete (S.item_pads||{})[r.id]},true)},(P.local?"Unlink it":"Detach it"))));
  // several versions of this song in the library: this service picks one (kept for this service only)
- if(r.versions){const cur=s.folder&&r.versions.some(v=>v.folder===s.folder)?s.folder:r.folder||"";
-  c.append(field("Version",h("div",{class:"vcards"},...r.versions.map(v=>chip(v.folder===cur,v.label,()=>setSong(o=>{o.folder=v.folder}),{cls:"vcard",
-   sub:[v.downloaded?"Downloaded "+v.downloaded:"",v.used?"last used "+v.used:"not used yet"].filter(Boolean).join(" · ")})))))}
+ if(r.versions){const cur=!r.attached&&s.folder&&r.versions.some(v=>v.folder===s.folder)?s.folder:r.folder||"";
+  c.append(field("Version",h("div",{class:"vcards"},...r.versions.map(v=>chip(v.folder===cur,v.label,()=>linkSong(r)(v.folder),{cls:"vcard",
+   sub:[v.in,v.arrangements?v.arrangements+" arrangement"+(v.arrangements===1?"":"s"):"no arrangements of its own",v.downloaded?"Downloaded "+v.downloaded:"",v.used?"last used "+v.used:"not used yet"].filter(Boolean).join(" · ")})))));
+  // the same song twice is something to settle in the Library, not a choice to keep making here
+  const G=L?dupGroups().find(g=>r.versions.some(v=>g.all.includes(v.folder))):null;
+  if(G)c.append(h("div",{class:"warnbox",style:"display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0 0 10px;text-align:left"},
+   h("span",{style:"flex:1 1 300px",text:"This song is in the Library "+(G.all.length===2?"twice":G.all.length+" times")+". Arrangements, lyrics and mixes are saved with each copy, so it's best to keep one."}),
+   h("button",{class:"btn small",onclick:()=>compareDialog(G)},"Compare and keep one…")))}
  // arrangement choices: Planning Center's arrangements for this song, the ones saved with the song in the library, then the whole song
  const A=SV.arrs[r.song_id];if(r.song_id&&A===undefined){SV.arrs[r.song_id]=null;api("/api/pc/arrangements?song="+enc(r.song_id)).then(x=>{SV.arrs[r.song_id]=x.arrangements;render()}).catch(()=>{SV.arrs[r.song_id]=[]})}
  const whole=WHOLE,sname=r.song_name||r.title;
