@@ -653,6 +653,11 @@ details summary{cursor:pointer}
 .gneed{position:absolute;top:0;bottom:0;border-left:2px dashed var(--attn);pointer-events:none;z-index:3}.gneed span{position:absolute;top:9px;left:6px;padding:0 5px;border-radius:4px;background:var(--n10);color:var(--attn-lt);font-size:11px;white-space:nowrap}
 #gapgrip{position:absolute;top:58px;width:18px;height:40px;margin-left:-9px;padding:0;border:0;border-radius:9px;background:var(--text);box-shadow:0 1px 6px rgba(0,0,0,.6);z-index:6;cursor:ew-resize;touch-action:none;display:flex;align-items:center;justify-content:center;gap:3px}
 #gapgrip::before,#gapgrip::after{content:"";width:2px;height:14px;background:var(--n10)}#gapgrip:hover,#gapgrip.drag{box-shadow:0 0 0 5px rgb(var(--blue-rgb)/.45)}
+.tpic .tb.pad.mv{cursor:grab;touch-action:none;padding:0 14px}.tpic .tb.pad.mv:hover{filter:brightness(1.15)}
+.padgrip{position:absolute;top:35px;width:10px;height:26px;padding:0;border:0;border-radius:5px;background:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.6);z-index:7;cursor:ew-resize;touch-action:none}
+.padgrip.end{margin-left:-10px}.padgrip::after{content:"";position:absolute;left:4px;top:8px;width:2px;height:10px;background:var(--n10)}
+.padgrip:hover,.padgrip.drag{box-shadow:0 0 0 4px rgb(var(--blue-rgb)/.45)}
+.padsay{position:absolute;top:7px;height:22px;transform:translateX(-50%);padding:0 9px;border-radius:11px;background:var(--n14);border:1.5px solid var(--blue);color:var(--text);font-size:12px;font-weight:650;line-height:19px;white-space:nowrap;z-index:8;pointer-events:none}
 .gval{position:absolute;top:102px;height:32px;transform:translateX(-50%);display:flex;align-items:stretch;border:1.5px solid var(--blue);border-radius:16px;background:var(--n14);z-index:5;cursor:default;white-space:nowrap}
 .gval button{border:0;background:none;color:var(--text);font:inherit;font-size:13px;font-weight:650;padding:0 4px;cursor:pointer}.gval button small{margin-left:6px;color:var(--dim);font-size:12px;font-weight:400}
 .gval .garr{width:32px;font-size:18px;line-height:1;color:var(--blue);border-radius:15px;padding:0 0 2px}.gval .garr:hover:not(:disabled){background:rgb(var(--blue-rgb)/.2)}.gval .garr:disabled{opacity:.35;cursor:default}
@@ -769,7 +774,7 @@ const SCROLLERS="#view .svbody,#view .svwrap,#view .svmain,#view .center,#view .
 // window comes back, when the Library is read again, and so on.
 document.addEventListener("input",e=>{const t=e.target;if(t&&t.id&&/^(INPUT|TEXTAREA)$/.test(t.tagName))t.dataset.typed="1"},true);
 function render(){const same=lastView===view,keep=[...document.querySelectorAll(SCROLLERS)].map(e=>[e.scrollTop,e.scrollLeft]);
- const gf=SV.gapFocus?"gapgrip":same&&document.activeElement&&/^gap(grip|less|more|num)$/.test(document.activeElement.id)?document.activeElement.id:"";SV.gapFocus=false;
+ const gf=SV.gapFocus||(same&&document.activeElement&&/^(gap(grip|less|more|num)|pad(start|end))$/.test(document.activeElement.id)?document.activeElement.id:"");SV.gapFocus="";
  const typed=same?[...document.querySelectorAll("input[data-typed],textarea[data-typed]")].map(e=>[e.id,e.value]):[];
  renderInner();renderSide();lastView=view;renderAddService();renderBuildSummary();
  typed.forEach(([id,v])=>{const e=document.getElementById(id);if(e&&e.value!==v&&e.type!=="file"){e.value=v;e.dataset.typed="1"}});
@@ -2585,6 +2590,8 @@ function svTransitions(P){const segs=(P.preview&&P.preview.segments)||[],out=[];
  return out}
 function tEdit(key,fn,relayout){svEdit(s=>{const t=s.transitions[key]=s.transitions[key]||{};fn(t);if(!Object.keys(t).length)delete s.transitions[key]},relayout)}
 const newPad=T=>T.dpad?Object.assign({},T.dpad):({in:T.kc||!T.a||T.a.kind!=="song"?0:-2,out:T.b&&T.b.kind==="song"?2:0,fade:T.kc?"short":"slow",root:"next"});
+// change a transition's pad. The one the countdown gets by itself isn't in the service yet: the first change puts it there
+const padEdit=(T,fn,relayout)=>tEdit(T.key,t=>{if(!t.pad)t.pad=newPad(T);fn(t)},relayout);
 
 // ---- the overview: every campus on one clock, and the only way to pick what to edit ----------------
 // Each item is a block, clickable; between two neighbours a marker for their transition (blue: same key,
@@ -3096,6 +3103,41 @@ const gapClamp=(T,v)=>Math.min(800,gapNear(T,v));
 function gapTo(T,v,on){if(LS.run&&LS.run.key==="t"+T.key)lsStop();
  tEdit(T.key,t=>{if(!T.J){if(v==null)delete t.gap;else t.gap=gapClamp(T,v)/4;return}
   delete t.gap;if(v==null){delete t.land;if(on==="bar")t.on="bar";else delete t.on}else t.land=gapClamp(T,v)},true)}
+// the pad in the picture, moved by `d` bars: the whole bar ("move"), or its start or end alone. Each side keeps to what
+// the buttons below allow. The start is in bars from the Ending, or on a key change the wait in seconds (half seconds);
+// the end is in the next song's bars after its count-in starts
+function padMoved(T,how,d,scale){const p=T.pad,q=Object.assign({},p),near=(v,n,lo,hi)=>Math.max(lo,Math.min(hi,Math.round(v*n)/n));
+ if(how!=="end"){if(T.kc){q.wait=near((p.wait!=null?p.wait:wdef())+((p.in||0)+d)*240/T.bpm,2,0,30);q.in=0}else q.in=near((p.in||0)+d,4,-64,8)}
+ if(how==="move")d=T.kc?(q.wait-(p.wait!=null?p.wait:wdef()))*T.bpm/240-(p.in||0):q.in-(p.in||0);   // the end goes as far as the start did
+ if(how!=="start"&&T.b&&T.b.kind==="song")q.out=near((p.out||0)+d/scale,4,0,32);
+ return q}
+// a key change with no time set by hand: the next song waits for the pad, so it follows when the pad moves
+const padLeads=T=>!!T.kc&&T.t.gap==null&&T.t.land==null;
+const padSays=(T,q,how)=>{const n=q.in||0;return how==="end"?(q.out?fmtBars(q.out)+" into "+T.rb.title:"ends as "+T.rb.title+" starts"):
+ T.kc?q.wait+" s wait":n?fmtBars(Math.abs(n))+(n<0?" before":" after"):T.isOp?"right on zero":T.a.kind==="song"?"on the Ending":"right at the end"};
+function padSet(T,q,how){padEdit(T,t=>{if(how!=="end"){t.pad.in=q.in;if(T.kc)t.pad.wait=q.wait}
+  if(how==="end"||how==="move"&&!padLeads(T))t.pad.out=q.out},T.kc)}
+// drag the pad's bar to move it, or the white grip at either end for that side alone; ← → on a grip (Shift: a bar)
+function padHandles(T,pic,bar,o){const same=(a,b)=>a.in===b.in&&a.wait===b.wait&&a.out===b.out;
+ const drag=(how,id)=>e=>{if(e.button)return;e.stopPropagation();e.preventDefault();if(id)e.currentTarget.focus({preventScroll:true});
+  const x=e.clientX,pid=e.pointerId,per=pic.clientWidth/(o.x1-o.x0),pv=SV.P.preview;let q=T.pad,moved=false;
+  const move=v=>{if(v.pointerId!==pid||!moved&&Math.abs(v.clientX-x)<3)return;moved=true;
+   const p=document.getElementById("tpic");if(!p||SV.sel!=="t"+T.key||SV.P.preview!==pv){moved=false;end();return}
+   const from=how==="end"?o.en:o.st,d=Math.max(o.x0-from,Math.min(o.x1-from,(v.clientX-x)/per));q=padMoved(T,how,d,o.scale);
+   p.replaceWith(transitionPicture(T,{gap:o.g,x0:o.x0,x1:o.x1,pad:q,how}))};
+  const end=()=>{removeEventListener("pointermove",move);removeEventListener("pointerup",up);removeEventListener("pointercancel",up)};
+  const up=v=>{if(v.pointerId!==pid)return;end();if(!moved)return;SV.gapFocus=id||"";
+   const eat=c=>{c.stopPropagation();c.preventDefault()};addEventListener("click",eat,true);setTimeout(()=>removeEventListener("click",eat,true));
+   if(v.type==="pointerup"&&!same(q,padMoved(T,how,0,o.scale)))padSet(T,q,how);else render()};
+  addEventListener("pointermove",move);addEventListener("pointerup",up);addEventListener("pointercancel",up)};
+ bar.classList.add("mv");bar.title="Drag to move the pad, or a white end to change just that side";bar.addEventListener("pointerdown",drag("move"));
+ const grip=(how,at,label)=>{if(at<o.x0-1e-6||at>o.x1+1e-6)return;const id="pad"+how,v=how==="end"?T.pad.out||0:T.kc?(T.pad.wait!=null?T.pad.wait:wdef()):T.pad.in||0;
+  pic.append(h("button",{id,class:"padgrip "+how+(o.live&&(o.live.how===how||o.live.how==="move")?" drag":""),role:"slider",style:"left:"+o.P(at)+"%","aria-label":label,title:label+": drag it, or ← → (Shift: a bar)",
+   "aria-valuemin":how==="end"||T.kc?0:-64,"aria-valuemax":how==="end"?32:T.kc?30:8,"aria-valuenow":v,"aria-valuetext":padSays(T,padMoved(T,how,0,o.scale),how),onpointerdown:drag(how,id),
+   onkeydown:e=>{if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight"||e.metaKey||e.ctrlKey||e.altKey)return;e.preventDefault();e.stopPropagation();
+    const n=(e.key==="ArrowLeft"?-1:1)*(e.shiftKey?1:how==="start"&&T.kc?T.bpm/480:.25),q=padMoved(T,how,how==="end"?n*o.scale:n,o.scale);if(!same(q,padMoved(T,how,0,o.scale)))padSet(T,q,how)}}))};
+ grip("start",o.st,"Where the pad starts");if(T.b&&T.b.kind==="song")grip("end",o.en,"Where the pad ends");
+ if(o.live&&o.live.how){const how=o.live.how,at=how==="end"?o.en:o.st;pic.append(h("div",{class:"padsay",style:"left:clamp(70px,"+o.P(at)+"%,calc(100% - 70px))",text:padSays(T,o.live.pad,how)}))}}
 // a transition to scale, in bars of 4 of its first beats. `live` while its handle is dragged: the time between so far, and the
 // stretch of bars shown. Between two songs everything follows from the time between, so it's right before the service is laid out again
 function transitionPicture(T,live){const a=T.a,b=T.b,ci=b&&b.kind==="song"&&(b.sections||[])[0],adj=gapSet(T),two=adj&&!!T.J;
@@ -3103,10 +3145,14 @@ function transitionPicture(T,live){const a=T.a,b=T.b,ci=b&&b.kind==="song"&&(b.s
  // a pause has no length: draw it as 2 bars and move what follows up to it
  const from=a.stop||aEnd,bs=!b?null:two?aEnd+(g-gapCount(T))/4:adj?from+g/4:pause!=null?pause+2:b.start,ciEnd=two?aEnd+g/4:ci?bs+ci.end-ci.start:bs!=null?bs+1:null;
  const at=two?ciEnd:bs,zero=two?aEnd:from,beat=gapBeat(T)/4,barLen=gapBar(T)/4,scale=two?T.J.bpm/T.J.next_bpm:1;       // the handle, and where it's counted from
- const x0=live?live.x0:Math.max(a.start,aEnd-(adj?4.5:4)),x1=live?live.x1:adj?Math.max(ciEnd+2.5,aEnd+8):b?Math.max(ciEnd+3,bs+4):ring+3,W=x1-x0,P=x=>Math.max(0,Math.min(100,(x-x0)/W*100));
+ // where the pad starts and ends. The picture reaches out to both, up to 16 bars either way
+ const pad=T.pad&&(live&&live.pad||T.pad),pw=pad&&(pad.wait!=null?pad.wait:wdef()),pst=!pad?0:(T.kc?aEnd+pw*T.bpm/240:aEnd)+(pad.in||0);
+ const via=!!(pad&&T.isOp&&T.opn&&T.opn.via&&b),pen=!pad?0:via?b.end+1:Math.max(pst+(T.kc?1:0),b&&b.kind==="song"?bs+(pad.out||0)*scale:Math.max(pst+2,ring)),reach=(e,x)=>pad?e+Math.max(-16,Math.min(16,x-e)):e;
+ // (a planned call to worship: the pad runs on through it)
+ const x0=live?live.x0:Math.max(a.start,Math.min(aEnd-(adj?4.5:4),reach(aEnd,pst-.5))),x1=live?live.x1:Math.max(adj?Math.max(ciEnd+2.5,aEnd+8):b?Math.max(ciEnd+3,bs+4):ring+3,reach(ciEnd!=null?ciEnd:ring,via?bs:pen+.5)),W=x1-x0,P=x=>Math.max(0,Math.min(100,(x-x0)/W*100));
  const box=(l,r,row,cls,label,title)=>r>l&&r>x0&&l<x1?h("div",{class:"tb "+cls,style:"left:"+P(l)+"%;width:"+(P(r)-P(l))+"%;top:"+(row*30)+"px",title:title||label},h("span",{text:label})):"";
  const pic=h("div",{class:"tpic"+(adj?" adj":""),id:"tpic","aria-label":"The transition to scale. Click to play from there","data-x0":x0,"data-x1":x1,title:"Click to play from here",
-  onclick:e=>{if(e.target.closest("#gapgrip,.gval"))return;const r=pic.getBoundingClientRect(),bar=x0+(e.clientX-r.left)/r.width*W;lsFrom(T,bar)}});
+  onclick:e=>{if(e.target.closest("#gapgrip,.gval,.padgrip"))return;const r=pic.getBoundingClientRect(),bar=x0+(e.clientX-r.left)/r.width*W;lsFrom(T,bar)}});
  const fb=LS.from&&LS.from.key===T.key?LS.from.bar:null;
  if(adj){const per=Math.round(barLen/beat);for(let q=Math.ceil((x0-zero)/beat-1e-6);q<=(x1-zero)/beat;q++)pic.append(h("i",{class:"tk"+(q%per?"":" bar"),style:"left:"+P(zero+q*beat)+"%"}));
   pic.append(h("div",{class:"gband"+(two&&bs<aEnd-.02?" over":""),style:"left:"+P(Math.min(zero,at))+"%;width:"+Math.abs(P(at)-P(zero))+"%"}))}
@@ -3114,12 +3160,11 @@ function transitionPicture(T,live){const a=T.a,b=T.b,ci=b&&b.kind==="song"&&(b.s
  pic.append(h("div",{class:"tph",id:"lsph",style:"display:none"}));
  pic.append(box(x0,aEnd,0,a.kind==="song"?"a":"a item",T.ra.title),box(aEnd,ring,0,"ring",a.kind==="song"?"Ending":"","The Ending rings out"));
  const need=gapNeed(T),short=adj&&need!=null&&g<need-.05;
- if(T.pad){const p=T.pad,bpm=T.bpm,wait=p.wait!=null?p.wait:wdef();
-  const st=T.kc?aEnd+wait*bpm/240+(p.in||0):aEnd+(p.in||0),en=Math.max(st+(T.kc?1:0),b&&b.kind==="song"?bs+(p.out||0)*scale:Math.max(st+2,ring));
-  pic.append(box(st,en,1,"pad"+(T.kc?" kc":"")+(short?" cramped":""),"♪ Pad "+(T.padKey||""),T.kc?"Comes in "+wait+" s after the Ending downbeat":""))}
+ if(pad){const bar=box(pst,pen,1,"pad"+(T.kc?" kc":"")+(short?" cramped":""),"♪ Pad "+(T.padKey||""));
+  if(bar){pic.append(bar);padHandles(T,pic,bar,{st:pst,en:pen,x0,x1,P,g,scale,live})}}
  if(b){if(two?T.J.count:ci)pic.append(box(bs,ciEnd,2,"ci","Count-in"));pic.append(box(ciEnd,x1,2,b.kind==="song"?"b":"b item",T.rb.title))}
  if(pause!=null)pic.append(box(pause,pause+2,1,"pausebox","■ waits for play"));
- else if(adj)gapHandle(T,pic,{g,at,x0,x1,P,mid:(P(zero)+P(at))/2,need:short?zero+need/4:null,live});
+ else if(adj)gapHandle(T,pic,{g,at,x0,x1,P,mid:(P(zero)+P(at))/2,need:short?zero+need/4:null,live:live&&!live.pad?live:null});
  else if(b){const g=bs-aEnd;pic.append(h("div",{class:"tgap",style:"left:"+P(Math.min(aEnd,bs))+"%;width:"+Math.abs(P(bs)-P(aEnd))+"%"},h("span",{text:g<0?"overlap "+fmtGap(-g):fmtGap(g)})))}
  return pic}
 // what a time between means, in words (kept current while the handle is dragged)
@@ -3143,7 +3188,7 @@ function gapHandle(T,pic,o){const {g,P}=o,one=gapBeat(T),bar=gapBar(T);
     const p=document.getElementById("tpic");if(!p||SV.sel!=="t"+T.key||SV.P.preview!==pv){end();return}
     if(n!==at||!p.querySelector("#gapgrip.drag")){at=n;p.replaceWith(transitionPicture(T,live(n)));const w=document.getElementById("gapnote");if(w)w.replaceWith(gapNote(T,n))}};
    const end=()=>{removeEventListener("pointermove",move);removeEventListener("pointerup",up);removeEventListener("pointercancel",up)};
-   const up=v=>{if(v.pointerId!==id)return;end();if(!moved)return;SV.gapFocus=true;
+   const up=v=>{if(v.pointerId!==id)return;end();if(!moved)return;SV.gapFocus="gapgrip";
     const eat=c=>{c.stopPropagation();c.preventDefault()};addEventListener("click",eat,true);setTimeout(()=>removeEventListener("click",eat,true));   // letting go isn't a click on the picture
     if(at!==g&&v.type==="pointerup")gapTo(T,at);else render()};
    addEventListener("pointermove",move);addEventListener("pointerup",up);addEventListener("pointercancel",up)}});
@@ -3369,14 +3414,14 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
   const pad=T.pad,pb=h("div",{class:"padbox"});
   if(pad){const nextSong=T.b&&T.b.kind==="song",prevSong=T.a.kind==="song",noOverlap=T.kc;
    pb.append(h("div",{class:"optrow",style:"gap:14px"},
-    noOverlap?stepper("Wait",T.pad.wait!=null?"set here":"default",(T.pad.wait!=null?T.pad.wait:(SET.opening.wait!=null?SET.opening.wait:3))+" s",()=>tEdit(T.key,t=>{t.pad.wait=Math.max(0,Math.round(((t.pad.wait!=null?t.pad.wait:wdef())-0.5)*2)/2);t.pad.in=0},true),()=>tEdit(T.key,t=>{t.pad.wait=Math.min(30,Math.round(((t.pad.wait!=null?t.pad.wait:wdef())+0.5)*2)/2);t.pad.in=0},true)):
-    stepper("Pad in",prevSong?"vs. Ending downbeat":T.isOp?"vs. zero point":"vs. item end",pad.in===0?"0 bars":(pad.in<0?"−":"+")+fmtBars(Math.abs(pad.in)),()=>tEdit(T.key,t=>{t.pad.in=Math.max(noOverlap?0:-64,Math.round((t.pad.in-step)*8)/8)},noOverlap),()=>tEdit(T.key,t=>{t.pad.in=Math.min(8,Math.round((t.pad.in+step)*8)/8)},noOverlap),noOverlap&&pad.in<=0),
-    nextSong?stepper("Pad out","into "+T.rb.title,pad.out===0?"0 bars":"+"+fmtBars(pad.out),()=>tEdit(T.key,t=>{t.pad.out=Math.max(0,Math.round((t.pad.out-step)*8)/8)}),()=>tEdit(T.key,t=>{t.pad.out=Math.min(32,Math.round((t.pad.out+step)*8)/8)}),pad.out<=0):"",
-    padPicker(pad,v=>tEdit(T.key,t=>{t.pad.track=v})),
+    noOverlap?stepper("Wait",T.pad.wait!=null?"set here":"default",(T.pad.wait!=null?T.pad.wait:(SET.opening.wait!=null?SET.opening.wait:3))+" s",()=>padEdit(T,t=>{t.pad.wait=Math.max(0,Math.round(((t.pad.wait!=null?t.pad.wait:wdef())-0.5)*2)/2);t.pad.in=0},true),()=>padEdit(T,t=>{t.pad.wait=Math.min(30,Math.round(((t.pad.wait!=null?t.pad.wait:wdef())+0.5)*2)/2);t.pad.in=0},true)):
+    stepper("Pad in",prevSong?"vs. Ending downbeat":T.isOp?"vs. zero point":"vs. item end",pad.in===0?"0 bars":(pad.in<0?"−":"+")+fmtBars(Math.abs(pad.in)),()=>padEdit(T,t=>{t.pad.in=Math.max(noOverlap?0:-64,Math.round((t.pad.in-step)*8)/8)},noOverlap),()=>padEdit(T,t=>{t.pad.in=Math.min(8,Math.round((t.pad.in+step)*8)/8)},noOverlap),noOverlap&&pad.in<=0),
+    nextSong?stepper("Pad out","into "+T.rb.title,pad.out===0?"0 bars":"+"+fmtBars(pad.out),()=>padEdit(T,t=>{t.pad.out=Math.max(0,Math.round((t.pad.out-step)*8)/8)}),()=>padEdit(T,t=>{t.pad.out=Math.min(32,Math.round((t.pad.out+step)*8)/8)}),pad.out<=0):"",
+    padPicker(pad,v=>padEdit(T,t=>{t.pad.track=v})),
     T.both?"":h("span",{class:"dim",text:"Root "+(T.padKey||"?")+(nextSong?" (next song)":" (this song)")}),
-    noOverlap&&pad.wait!=null?h("button",{class:"btn small",onclick:()=>tEdit(T.key,t=>{delete t.pad.wait},true)},"Use default ("+wdef()+" s)"):"",
+    noOverlap&&pad.wait!=null?h("button",{class:"btn small",onclick:()=>padEdit(T,t=>{delete t.pad.wait},true)},"Use default ("+wdef()+" s)"):"",
     h("div",{class:"grow"}),T.both?"":h("button",{class:"btn small danger",onclick:()=>tEdit(T.key,t=>{if(T.isOp)t.pad=false;else delete t.pad},T.kc)},"Remove pad")),
-    h("div",{class:"note",text:"One held note on the root; the pad instrument fades in and out by itself. "+(T.kc?"Key change: it comes in "+(T.pad.wait!=null?T.pad.wait:wdef())+" s after "+(prevSong?T.ra.title+"'s Ending downbeat":"the end of "+T.ra.title)+(nextSong?(T.cr?"; the time between is set shorter than it needs, so it comes in over "+T.rb.title+"'s count-in.":"; "+T.rb.title+"'s count-in starts "+(prevSong?"once":"a bar after")+" the pad is in, over the pad.")+(T.str?" That needs more room, so the space grew from "+fmtBars(T.str[0])+" to "+fmtBars(T.str[1])+".":""):"."):prevSong?(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+".":"Starts after "+T.ra.title+" ends."):(T.isOp&&pad.in===0?"Comes in where "+T.ra.title+" reads zero"+(T.opn.overlap>0?", under the last "+fmtBars(T.opn.overlap)+" the file plays after that,":"")+(nextSong?" and runs into "+T.rb.title+".":"."):
+    h("div",{class:"note",text:"Drag the pad in the picture to move it, or a white end to change one side. It's one held note on the root, and the pad instrument fades in and out by itself. "+(T.kc?"Key change: it comes in "+(T.pad.wait!=null?T.pad.wait:wdef())+" s after "+(prevSong?T.ra.title+"'s Ending downbeat":"the end of "+T.ra.title)+(nextSong?(T.cr?"; the time between is set shorter than it needs, so it comes in over "+T.rb.title+"'s count-in.":"; "+T.rb.title+"'s count-in starts "+(prevSong?"once":"a bar after")+" the pad is in, over the pad.")+(T.str?" That needs more room, so the space grew from "+fmtBars(T.str[0])+" to "+fmtBars(T.str[1])+".":""):"."):prevSong?(pad.in<0?"Starts under the last "+fmtBars(-pad.in)+" of "+T.ra.title+".":"Starts after "+T.ra.title+" ends."):(T.isOp&&pad.in===0?"Comes in where "+T.ra.title+" reads zero"+(T.opn.overlap>0?", under the last "+fmtBars(T.opn.overlap)+" the file plays after that,":"")+(nextSong?" and runs into "+T.rb.title+".":"."):
      pad.in<0?"Starts "+fmtBars(-pad.in)+" before "+(T.isOp?"the zero point of ":"the end of ")+T.ra.title+(nextSong?" and runs into "+T.rb.title+".":"."):"Starts "+(pad.in>0?fmtBars(pad.in)+" after ":"after ")+(T.isOp?T.ra.title+" reads zero":T.ra.title+" ends")+(nextSong?" and runs into "+T.rb.title+".":".")))}))}
   else if(T.isOp)pb.append(h("button",{class:"btn small dashed",onclick:()=>tEdit(T.key,t=>{t.pad=newPad(T)},T.kc)},"+ Add pad"));
   if(T.opn)pb.append(h("div",{class:"note",text:openingSummary(T.opn)}));
