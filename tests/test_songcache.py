@@ -117,6 +117,8 @@ def test_offline_state_per_service_and_pins(tmp_path, monkeypatch):
     unknown = set()
     monkeypatch.setattr(app.drive_pins, "pinned_ids", lambda: set())
     monkeypatch.setattr(app.drive_pins, "is_pinned", lambda f, pins: None if f.name in unknown else f.name in pinned)
+    state = app.offline_state                                        # pin_paths asks for today's: the same day here, whenever this runs
+    monkeypatch.setattr(app, "offline_state", lambda root, today="2026-12-17", **k: state(root, today, **k))
     st = app.offline_state(tmp_path, today="2026-12-17")
     assert set(st["services"]) == {"T/one", "T/two"}                 # past services aren't looked at
     one, two = st["services"]["T/one"], st["services"]["T/two"]

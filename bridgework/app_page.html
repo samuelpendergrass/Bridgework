@@ -740,9 +740,9 @@ let pollT=null;
 
 // ---- routing ----------------------------------------------------------------------
 const unsaved=()=>view==="settings"&&!!SETDIRTY&&SETDIRTY();
-let LEAVING=false;     // asking whether to leave a settings page with changes
-async function leaveFor(hsh){if(LEAVING)return;LEAVING=true;const ok=await ask("Leave without saving?\n\nThis page has changes you haven't saved.","Leave",{danger:true,no:"Stay"});LEAVING=false;
- if(ok){SKIPGUARD=true;location.hash=hsh}}
+// a settings page says how its save went in setMsg
+async function saveSettingsPage(){setMsg="";await SETSAVE();if(!/^Saved/.test(setMsg))throw new Error(setMsg||"Try again.")}
+async function leaveFor(hsh){if(await askLeave("This page has changes you haven't saved.",saveSettingsPage)){SKIPGUARD=true;location.hash=hsh}}
 function go(v,extra){const hsh="#"+v+(extra?"/"+extra:"");if(location.hash===hsh)route();else if(unsaved())leaveFor(hsh);else{SKIPGUARD=true;location.hash=hsh}}
 let SKIPGUARD=false;
 function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=parts[0]||"library";
@@ -758,7 +758,7 @@ function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=p
 let LASTHASH=location.hash;
 window.addEventListener("hashchange",()=>{
  if(!SKIPGUARD&&LASTHASH!==location.hash&&unsaved()){const to=location.hash;history.replaceState(null,"",LASTHASH);leaveFor(to);return}
- SKIPGUARD=false;foldReset();setMsg="";STM=null;PS=null;RHS=null;RHT=null;SPE=null;SETDIRTY=null;LASTHASH=location.hash;route()});
+ SKIPGUARD=false;foldReset();setMsg="";STM=null;PS=null;RHS=null;RHT=null;SPE=null;SETDIRTY=SETSAVE=null;LASTHASH=location.hash;route()});
 window.addEventListener("beforeunload",e=>{if(unsaved()){e.preventDefault();e.returnValue=""}});
 function quietEditor(){try{const w=document.getElementById("ed").contentWindow;w.stop&&w.stop();w.stopSolo&&w.stopSolo();w.ctStop&&w.ctStop(true)}catch(e){}}
 
@@ -1960,7 +1960,7 @@ function openEditor(folder,tab,arr,sure){if(!loadEditor(folder,tab,arr,true,sure
 function loadEditor(folder,tab,arr,force,sure){if(folder===ed.folder&&!tab&&!force)return true;
  const fr=document.getElementById("ed");let w=null;try{w=ed.folder&&fr.contentWindow&&fr.contentWindow.bwTab?fr.contentWindow:null}catch(e){}
  if(w){try{if(!sure&&w.bwDirty()){const s=song(ed.folder);
-   ask("Leave without saving?\n\n"+(s?s.title:"This song")+" has unsaved changes.","Leave",{danger:true,no:"Stay"}).then(ok=>{if(ok)openEditor(folder,tab,arr,true)});return false}
+   askLeave((s?"“"+s.title+"”":"This song")+" has unsaved changes.",()=>w.bwSave()).then(ok=>{if(ok)openEditor(folder,tab,arr,true)});return false}
    if(!tab)tab=w.bwTab();w.onbeforeunload=null}catch(e){}}
  ed.incomplete=false;
  const p=new URLSearchParams({embed:"1"});if(tab==="espanol"){tab="lyrics";p.set("es","1")}if(tab==="recording"){tab="song";p.set("open","source")}if(tab)p.set("tab",tab);if(arr)p.set("arr",arr);
@@ -4050,7 +4050,7 @@ function countdownSettings(sec,PR){const files=PR.video_files,C=PS.countdowns,TY
   h("p",{class:"ro-note",style:"margin:10px 0 0",text:"A new service gets its type's default when it's added (by itself or by hand), and keeps it if the default changes later. The alternates are one click away in the service's countdown, with No countdown; Other… picks any file."})))}
 let CDT_ASKED=false;
 let SETBUSY=false;
-let SETDIRTY=null;     // asks the open settings page whether it has unsaved changes
+let SETDIRTY=null,SETSAVE=null;     // asks the open settings page whether it has unsaved changes; saves them
 // One save bar for every settings page that has a Save: always the first thing, in the same place.
 // o: {dirty(): are there unsaved changes, save(): saves them, undo(): puts the saved values back,
 //     label: the Save button's name, extra: buttons to show at the left}
@@ -4058,12 +4058,12 @@ function settingsBar(m,o){
  const note=h("span",{class:"amber",role:"status"}),undo=h("button",{class:"btn small",onclick:()=>{for(const x of m.querySelectorAll("[data-typed]"))delete x.dataset.typed;o.undo()}},"Undo changes"),
   sv=h("button",{class:"btn primary",onclick:o.save},o.label||"Save");
  const upd=()=>{const d=!!o.dirty();note.textContent=d?"Unsaved changes":"";undo.style.display=d?"":"none";sv.disabled=!d};
- upd();SETDIRTY=()=>!!o.dirty();
+ upd();SETDIRTY=()=>!!o.dirty();SETSAVE=o.save;
  m.addEventListener("input",upd);m.addEventListener("change",upd);
  m.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT"&&e.target.type!=="checkbox"&&!sv.disabled){e.preventDefault();sv.click()}});
  m.prepend(h("div",{class:"savebar",style:"display:flex;flex-wrap:wrap;align-items:center;gap:8px;position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0;margin-bottom:6px;border-bottom:1px solid var(--line)"},
   ...(o.extra||[]),h("span",{style:"flex:1"}),note,undo,sv));}
-function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{class:"center"},h("p",{class:"empty",text:"Loading settings…"}))}
+function settingsView(){SETDIRTY=SETSAVE=null;if(!SET){loadSettings();return h("div",{class:"center"},h("p",{class:"empty",text:"Loading settings…"}))}
  const side=h("nav",{class:"side","aria-label":"Settings sections"},h("h1",{style:"margin:0 8px 10px;font-size:18px",text:"Settings"}),
   ...SECTIONS.map(([k,l])=>h("button",{class:"navb"+(setTab===k?" on":""),onclick:()=>{setMsg="";go("settings",k)}},l)),
   SET.packaged?h("button",{class:"btn primary",style:"margin-top:auto;width:100%;padding:12px 14px",onclick:quitApp},"Quit Bridgework"):"",
@@ -4145,7 +4145,7 @@ function settingsView(){SETDIRTY=null;if(!SET){loadSettings();return h("div",{cl
    h("label",{for:"opitch",class:"dim"},"Pitch up to (semitones)"),h("div",{class:"optrow"},op,h("span",{class:"dim",text:"a countdown further from the first song's key than this is left alone and the pad becomes a key change"})),
    h("div",{class:"full ro-note",text:"Only video tracks with “Match key” on (Settings > Production tracks) are pitched. The countdown's key comes from its file name (“… - D.wav”), else Bridgework listens to a WAV file; you can correct it on the countdown item. If a Planning Center item sits between the countdown and the first song (a call to worship), that item takes over and no pad is added here."}))));
   settingsBar(m,{dirty:()=>+gap.value!==SET.gap||+same.value!==SET.same_key_gap||lyr.value!==SET.lyrics||outSt.v!==(SET.output||"sends")||JSON.stringify(bread())!==JSON.stringify({limit:BD.limit,margin:BD.margin,buffer:BD.buffer})||JSON.stringify(oread())!==JSON.stringify({mode:O.mode,hold:O.hold,pitch:O.pitch,wait:O.wait!=null?O.wait:3}),
-   save:()=>{SV.gap=null;SV.lyrics=null;save({gap:+gap.value,same_key_gap:+same.value,lyrics:lyr.value,output:outSt.v,bumper:bread(),opening:oread()})},undo:()=>render()})}
+   save:()=>{SV.gap=null;SV.lyrics=null;return save({gap:+gap.value,same_key_gap:+same.value,lyrics:lyr.value,output:outSt.v,bumper:bread(),opening:oread()})},undo:()=>render()})}
  if(setTab==="colors"){const CS=colorsState||(colorsState=JSON.parse(JSON.stringify(SET.colors))),ST=sectState||(sectState={...SET.section_colors});
   const same=(a,b)=>JSON.stringify(Object.entries(a).sort())===JSON.stringify(Object.entries(b).sort());
   m.append(sec("theme-h","Theme","How Bridgework looks on this Mac",themePicker()),
