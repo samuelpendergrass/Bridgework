@@ -378,3 +378,7 @@ def test_a_linked_song_still_offers_the_librarys_other_copies(tmp_path: Path, mo
     r = row(ids[1])                                  # the link moved to the other copy
     assert r["folder"] == ids[1] and [a["name"] for a in r["library_arrangements"]] == ["Short"]
     assert "versions" not in row("Main/Center of It All-Someone-C-70.00bpm")      # the only copy: nothing to pick
+    # one copy was kept and the linked one went: the service follows the song to the copy that stayed
+    (lib / ids[1]).rename(tmp_path / "gone")
+    r = row(ids[1])
+    assert r["folder"] == ids[0] and "error" not in r and "versions" not in r

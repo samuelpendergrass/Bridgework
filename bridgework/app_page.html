@@ -1445,7 +1445,7 @@ async function keepOne(keep,others,bring,loanTo,addSets){if(keeping)return;keepi
  toast("Keeping the song in "+fOf(keep)+"… moving the other "+(others.length===1?"copy":"copies")+" to _Deleted Songs.");
  try{const r=await api("/api/library/resolve-copies",{keep,others,bring:bring||{},loan_to:loanTo,add_sets:addSets||[]});const s=song(keep);
   toast("Kept “"+(s?s.title:keep.split("/").pop())+"” in "+fOf(keep)+(loanTo.length?", loaned to "+loanTo.map(foldName).join(", "):"")+(r.brought&&r.brought.length?", with "+r.brought.join(", ")+" brought over":"")+"."+((addSets||[]).length?" Its Ableton sets are now its arrangements (in its Sets folder).":"")+(others.length>(addSets||[]).length?" The other copies are in _Deleted Songs.":""));
-  const m={};others.forEach(o=>m[o]=keep);remap(m);libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}finally{keeping=false}}
+  const m={};others.forEach(o=>m[o]=keep);remap(m);libSig="";await loadLibrary(true);if(SV.P)await loadPlanQuiet()}catch(e){toast(e.message,true)}finally{keeping=false}}
 async function notCopies(a,b){try{await api("/api/library/distinct",{a,b});libSig="";await loadLibrary(true)}catch(e){toast(e.message,true)}}
 // Every copy in a list. One is kept (lit, like its Keep button); click a copy to open it and tick
 // items to bring into the one kept (same name = replaced; each item from one copy only). Items that are
@@ -3344,7 +3344,12 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
  // several versions of this song in the library: this service picks one (kept for this service only)
  if(r.versions){const cur=!r.attached&&s.folder&&r.versions.some(v=>v.folder===s.folder)?s.folder:r.folder||"";
   c.append(field("Version",h("div",{class:"vcards"},...r.versions.map(v=>chip(v.folder===cur,v.label,()=>linkSong(r)(v.folder),{cls:"vcard",
-   sub:[v.in,v.arrangements?v.arrangements+" arrangement"+(v.arrangements===1?"":"s"):"no arrangements of its own",v.downloaded?"Downloaded "+v.downloaded:"",v.used?"last used "+v.used:"not used yet"].filter(Boolean).join(" · ")})))))}
+   sub:[v.in,v.arrangements?v.arrangements+" arrangement"+(v.arrangements===1?"":"s"):"no arrangements of its own",v.downloaded?"Downloaded "+v.downloaded:"",v.used?"last used "+v.used:"not used yet"].filter(Boolean).join(" · ")})))));
+  // the same song twice is something to settle in the Library, not a choice to keep making here
+  const G=L?dupGroups().find(g=>r.versions.some(v=>g.all.includes(v.folder))):null;
+  if(G)c.append(h("div",{class:"warnbox",style:"display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0 0 10px;text-align:left"},
+   h("span",{style:"flex:1 1 300px",text:"This song is in the Library "+(G.all.length===2?"twice":G.all.length+" times")+". Arrangements, lyrics and mixes are saved with each copy, so it's best to keep one."}),
+   h("button",{class:"btn small",onclick:()=>compareDialog(G)},"Compare and keep one…")))}
  // arrangement choices: Planning Center's arrangements for this song, the ones saved with the song in the library, then the whole song
  const A=SV.arrs[r.song_id];if(r.song_id&&A===undefined){SV.arrs[r.song_id]=null;api("/api/pc/arrangements?song="+enc(r.song_id)).then(x=>{SV.arrs[r.song_id]=x.arrangements;render()}).catch(()=>{SV.arrs[r.song_id]=[]})}
  const whole=WHOLE,sname=r.song_name||r.title;

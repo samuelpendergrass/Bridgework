@@ -430,6 +430,9 @@ def resolve_song(lib: Path, it, state: dict):
         f = lib / att
         if not f.is_dir():               # saved before the song moved into a Library folder: find it by name
             f = next((d for d in song_folders(lib) if d.name == Path(att).name), f)
+        if not f.is_dir():               # that copy went when one was kept (resolve_copies): the one that stayed
+            left = linked_copies(lib, f)[1:]
+            f = left[0] if len(left) == 1 else f
         return (f, [f]) if f.is_dir() and si.is_song(f) else (None, [])
     hits = find_song_folders(lib, it.title)
     picked = ((state.get("songs") or {}).get(it.id) or {}).get("folder")
