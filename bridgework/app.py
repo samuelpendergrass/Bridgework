@@ -1833,6 +1833,12 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
             log.exception("Preview of %s failed", name)
             preview = {"error": str(e)}
         timing.add("preview", time.time() - t_prev)
+    sound = None                # what the countdown plays, so it can be heard even before the songs are in the Library
+    if cd_id is not None:
+        sound = production.countdown_sound(cd_plan, next((it.length or 0 for it in raw if str(it.id) == cd_id), 0),
+                                           (preview or {}).get("opening"))
+        if sound:
+            sound["pitch"] = rehearsal.tool_status()["tools"]["rubberband"]
     return {"service_type": st_name, "plan": {"id": p.id, "title": p.title, "dates": pc.short_dates(p.dates, p.sort_date)},
             "items": rows, "left_out": [{"id": it.id, "title": it.title, "kind": it.kind, "length": it.length or 0}
                                         for it in every if str(it.id) not in {str(x.id) for x in raw}],
@@ -1840,7 +1846,7 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
             "service_type_id": st, "local": local,
             "review": {"changes": changes, "saved_plan": had_plan, "live": now is not None,
                        "checked": time.strftime("%Y-%m-%dT%H:%M:%S") if now is not None else None},
-            "preview": preview, "state": state,
+            "preview": preview, "state": state, "countdown_audio": sound,
             **({"pc_bumper": pc_bumper(rows)} if not (preview or {}).get("bumper") else {}), "state_rev": shared.revision(folder / "service.json"),
             "newer": shared.newer(folder / "service.json"),
             "folder": folder.relative_to(root / "Services").as_posix()}
@@ -2609,7 +2615,8 @@ def make_handler(state: dict):
                 if path == "/api/library":
                     return self._send(200, library_payload(root()))
                 if path == "/api/service/countdown-audio":       # a countdown file's sound, for Listen
-                    f = production.listen_audio(paths.config_dir(root()), self._query().get("file", ""))
+                    q = self._query()
+                    f = production.listen_audio(paths.config_dir(root()), q.get("file", ""), int(q.get("steps") or 0))
                     if f is None:
                         return self._send(404, {"error": "That countdown's sound can't be read here (no afconvert or ffmpeg?)."})
                     return self._send(200, f.read_bytes(), "audio/wav")

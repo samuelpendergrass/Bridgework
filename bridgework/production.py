@@ -993,7 +993,38 @@ def opening_files(plan, song_key: str, op: dict = None):
     return files, kc
 
 
-def listen_audio(config: Path, name: str) -> Optional[Path]:
+def countdown_sound(plan, planned: float = 0, opening: Optional[dict] = None) -> Optional[dict]:
+    """What the countdown plays, for the Service editor: its files, the semitones the set moves each (`opening`,
+    from opening_info, knows the first song's key) and the zero point in them. None when it plays nothing."""
+    zero, secs = plan.countdown_zero(planned)
+    if not zero:
+        return None
+    plays = [(f["file"], f["applied"]) for f in (opening or {}).get("files", [])] or [(v["file"], 0) for v in plan.videos if v.get("file")]
+    return {"zero": round(zero, 3), "secs": round(secs, 3), "files": [{"file": f, "applied": n} for f, n in dict.fromkeys(plays)]}
+
+
+def listen_audio(config: Path, name: str, steps: int = 0) -> Optional[Path]:
+    """listen_sound, moved by `steps` semitones as the set moves it to the first song's key (made once and kept
+    like the rest)."""
+    src = listen_sound(config, name)
+    if src is None or not steps:
+        return src
+    import hashlib
+    import tempfile
+    from . import rehearsal
+    st = src.stat()
+    tag = hashlib.sha1(f"{src}|{st.st_mtime_ns}|{st.st_size}|{steps}".encode()).hexdigest()[:16]
+    out = Path(tempfile.gettempdir()) / "bridgework-countdown" / f"{src.stem}-{tag}.wav"
+    if not out.exists():
+        data = rehearsal.pitch(src.read_bytes(), steps, fast=True)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=out.parent, delete=False) as f:      # complete, or not there at all
+            f.write(data)
+        Path(f.name).replace(out)
+    return out
+
+
+def listen_sound(config: Path, name: str) -> Optional[Path]:
     """A countdown file's sound as a WAV the browser can play, for the Service editor's Listen: a WAV as it is,
     anything else (a .mov, .mp4 or AIFF) made once into a WAV (macOS afconvert, else ffmpeg) and kept until the
     file changes. None when it isn't one of Config/Videos' files or this Mac can't read it."""
