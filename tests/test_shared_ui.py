@@ -46,3 +46,27 @@ def test_the_marks_are_shared_and_only_shared():
             assert "\n" + rule not in page, f"{name}: the marks' looks are in ui.css"
     for name, page in PAGES.items():
         assert "bsMark(" in page and "const bsMark" not in page and "function bsMark" not in page, f"{name}: use bsMark from ui.js"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_leaving_with_unsaved_changes_offers_save_and_stays_if_it_fails():
+    # a stand-in page: each element is what was set on it, and the window is what popup() was given
+    got = run("""
+const el=()=>({setAttribute(){},append(...k){this.kids=k},focus(){},classList:{toggle(){}}});
+var document={createElement:el};let W=null;
+popup=(title,kids,o)=>W={title,kids,o,close(){o.closed()}};
+const parts=()=>{const [leave,stay,save]=W.kids[2].kids;return {leave,stay,save,err:W.kids[1]}},out=[];
+(async()=>{
+ let p=askLeave("x",async()=>out.push("saved"));await parts().save.onclick();out.push(await p);
+ p=askLeave("x",async()=>out.push("never"));out.push(await askLeave("again",()=>{}));parts().stay.onclick();out.push(await p);
+ p=askLeave("x",async()=>out.push("never"));parts().leave.onclick();out.push(await p);
+ let left=false;p=askLeave("x",async()=>{out.push(W.o.locked());throw new Error("Drive is full")});p.then(()=>{left=true});
+ await parts().save.onclick();out.push(left,parts().err.hidden,parts().err.textContent,W.o.locked());
+ parts().stay.onclick();out.push(await p);
+ console.log(JSON.stringify(out))})()""")
+    assert got == ["saved", True, False, False, True, True, False, False, "Not saved: Drive is full", False, False]
+
+
+def test_every_leave_question_offers_save():
+    for name, page in PAGES.items():
+        assert "Leave without saving?" not in page, f"{name}: use askLeave() from ui.js"
