@@ -1537,8 +1537,9 @@ function rbPlayer(folders,tick){const LEN=8,LAP=.02;let run=null,gen=0;const X={
   catch(e){if(my!==gen)return;X.stop();toast("Couldn't play it: "+(e&&e.message||"the audio didn't load"),true)}};
  return X}
 // a song with its own multitracks and an arrangement that plays an Ableton set instead: the same, for that one arrangement
-const rebuildOwn=(s,x)=>rebuildDialog({title:"Rebuild “"+x.label+"” from the multitracks",keep:s.folder,from:s.folder,name:x.name,
- use:async vs=>{replaceSong(await api("/api/library/rebuild/save",{folder:s.folder,version:vs[0]}));if(inEditor())loadEditor(s.folder,null,null,true,true);render();toast("“"+x.label+"” now plays the multitracks, and you can edit it. Its Ableton set is still in the folder.")}});
+const unsavedIn=s=>(openInEditor(s)||{bwDirty:()=>false}).bwDirty();
+const rebuildOwn=(s,x)=>unsavedIn(s)?tell("Save the song first","It has unsaved changes in the Song editor. Save them there, then rebuild it."):rebuildDialog({title:"Rebuild “"+x.label+"” from the multitracks",keep:s.folder,from:s.folder,name:x.name,
+ use:async vs=>{if(unsavedIn(s))throw new Error("Save the song in the Song editor first.");replaceSong(await api("/api/library/rebuild/save",{folder:s.folder,version:vs[0]}));if(ed.folder===s.folder)loadEditor(s.folder,null,null,true,true);render();toast("“"+x.label+"” now plays the multitracks, and you can edit it. Its Ableton set is still in the folder.")}});
 // Every copy in a list. One is kept (lit, like its Keep button); click a copy to open it and tick
 // items to bring into the one kept (same name = replaced; each item from one copy only). Items that are
 // only in a copy, or newer there, come ticked: someone may be updating the song.
@@ -1878,10 +1879,10 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
  s.arrangements.forEach((x,i)=>{const ro=x.locked;
   arrs.push(h("div",{class:"arr"+(ro?" ro":"")+(i===selArr?" on":""),role:"button",tabindex:"0","aria-pressed":i===selArr?"true":"false",onclick:()=>{selArr=i;render()},onkeydown:e=>{if(e.key==="Enter"){selArr=i;render()}}},
    h("div",{style:"flex:1;min-width:0"},h("div",{class:"nm"},h("span",{text:x.label,title:x.default?x.name:x.label}),ro?h("span",{class:"amber",title:"Read only",style:"display:inline-flex"},svg(ICON.lock,13)):""),
-    h("div",{class:"meta",text:(x.default?(s.made?"The whole song, as you made it":s.projects?"The song, as its Ableton sets play it":(s.found&&s.found.origin&&s.found.origin[0]==="MultiTracks, edited in Live")?"The whole song, as its set was edited":"The whole song, as downloaded"):x.set?"Plays its Ableton set as cut":x.sections+" section"+(x.sections===1?"":"s"))+" · "+(x.build?"built":"not built yet")+(ro?" · read only":"")})),
+    h("div",{class:"meta",text:(x.default?(s.made?"The whole song, as you made it":s.projects?"The song, as its Ableton sets play it":(s.found&&s.found.origin&&s.found.origin[0]==="MultiTracks, edited in Live")?"The whole song, as its set was edited":"The whole song, as downloaded"):x.set?"Plays its Ableton set as cut":x.sections+" section"+(x.sections===1?"":"s"))+" · "+(x.build?"built":"not built yet")+(ro?" · read only":"")}),
+    x.set&&!s.projects&&!s.made?h("button",{class:"btn small",style:"margin-top:6px",title:"Find it in the raw multitracks and hear both. Then it's an ordinary arrangement you can edit, and no longer needs its Ableton set",onclick:e=>{e.stopPropagation();rebuildOwn(s,x)}},"Rebuild…"):""),
    x.default?"":h("button",{class:"lockb"+(ro?" on":""),"aria-pressed":ro?"true":"false",title:ro?"Allow editing "+x.label:"Make "+x.label+" read only","aria-label":ro?"Allow editing "+x.label:"Make "+x.label+" read only",
     onclick:e=>{e.stopPropagation();setLock(s,x,!ro)}},svg(ro?ICON.lock:ICON.unlock,16)),
-   x.set&&!s.projects&&!s.made?h("button",{class:"btn small",title:"Find it in the raw multitracks and hear both. Then it's an ordinary arrangement you can edit, and no longer needs its Ableton set",onclick:e=>{e.stopPropagation();rebuildOwn(s,x)}},"Rebuild…"):"",
    ro?h("button",{class:"btn small warn",title:"Make an editable copy",onclick:e=>{e.stopPropagation();duplicate(s,x)}},"Duplicate"):
     h("button",{class:"btn small",onclick:e=>{e.stopPropagation();openEditor(s.folder,"arrange",x.name)}},"Edit")))});
  a.append(sidePanel("Arrangements",{id:"lib-arrs",first:true,head:[h("div",{class:"grow"}),h("button",{class:"btn small",onclick:()=>openEditor(s.folder,"arrange")},"+ New")]},...arrs));
@@ -1925,9 +1926,11 @@ const askBtn=s=>h("button",{class:"askmark",title:"Your lyrics and the finished 
 const sayName=n=>n.toLowerCase().replace(/(^|[\s(-])[a-z]/g,m=>m.toUpperCase());
 const andList=a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a[a.length-1];
 const shortName=n=>{const m=sayName(n).replace(/\s*\(.*/,"").match(/^(.*?)\s*(\d*)$/);return m[1].split(/[\s-]+/).map(w=>w[0]||"").join("").slice(0,2)+m[2]};
+// the Song editor's window when it has this song open (it can hold unsaved changes: bwDirty())
+const openInEditor=s=>{try{const w=ed.folder===s.folder&&document.getElementById("ed").contentWindow;return w&&w.bwDirty?w:null}catch(e){return null}};
 async function askLyrics(s){
- const inEditor=()=>{try{const w=ed.folder===s.folder&&document.getElementById("ed").contentWindow;return w&&w.bwDirty?w:null}catch(e){return null}};
- if((inEditor()||{bwDirty:()=>false}).bwDirty()){tell("Save the song first","It has unsaved changes in the Song editor. Save them there, then answer the questions.");return}
+ const inEditor=()=>openInEditor(s);
+ if(unsavedIn(s)){tell("Save the song first","It has unsaved changes in the Song editor. Save them there, then answer the questions.");return}
  let D;try{D=await api("/api/library/questions?folder="+enc(s.folder))}catch(e){toast(e.message,true);return}
  if(!D.questions.length){toast("Nothing to ask about this song any more.");loadLibrary(true);return}
  const Q=D.questions,picks={},secs=D.sections.map((x,i)=>({...x,i})).filter(x=>!x.count_in),t0=secs[0].start,span=secs[secs.length-1].end-t0;
