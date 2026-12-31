@@ -114,3 +114,26 @@ def test_a_template_without_pads_still_times_the_songs(root):
     _service(root, [("a", "Quiet Harbor", "E"), ("b", "Morning Road", "E")], transitions={"a|b": {"pad": PAD, "gap": 1}})
     a, b = app.rehearsal_set(root, "1", "made-up", 1.0)["songs"]
     assert b["follow"] == 32 and a["pads"] == []
+
+
+def test_the_page_plays_a_pad_set_on_an_item_when_the_set_does(root):
+    """The Service editor works these out itself (they're edited there): the same times and key as the export's."""
+    import shutil
+    import subprocess
+    if not shutil.which("node"):
+        pytest.skip("needs node")
+    _service(root, [("w", "Welcome", ""), ("a", "Quiet Harbor", "E"), ("c", "Quiet Harbor", "D")],
+             item_pads={"w": {"in": 0, "len": 4, "root": "next"}, "c": {"in": 1, "len": 2, "root": "self"}})
+    got = app.rehearsal_set(root, "1", "made-up", 1.0)["songs"][-1]["pads"]
+    plan = app.plan_payload(root, "1", "made-up", 1.0)
+    page = (app.Path(app.__file__).parent / "app_page.html").read_text()
+    cut = lambda a, b: page[page.index(a):page.index(b, page.index(a))]
+    js = ("const SV={P:%s};const svState=()=>SV.P.state;" % json.dumps(plan, default=str)
+          + cut("const keyOf=", "\n") + cut("function itemPadKeys(", "function itemPadBox(")
+          + cut("function itemPad(P,i)", "// the countdown's own sound")
+          + ";console.log(JSON.stringify([2,0].map(i=>lsOwnPad(i))))")
+    out = subprocess.run(["node", "-e", js], capture_output=True, text=True)
+    assert not out.stderr
+    song, welcome = json.loads(out.stdout)
+    assert [(p["at"], p["to"], p["key"]) for p in song] == [(p["at"], p["to"], p["key"]) for p in got]
+    assert [(p["at"], p["to"], p["key"]) for p in welcome] == [(0, 16, "E")]      # 4 bars at 60 bpm, the next song's key

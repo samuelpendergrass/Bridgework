@@ -342,13 +342,13 @@ def local_files(folder: Path, files: list = None) -> dict:
 
 
 def _lyrics_state(folder: Path) -> tuple:
-    """(has lyrics, has tapped timing, the layouts made in the editor, the song's default layout)."""
+    """(has lyrics, has tapped timing, the layouts made in the editor, the song's default layout, where they show)."""
     try:
         t = json.loads((folder / si.OUTPUT_FOLDER / "lyrics.json").read_text(encoding="utf-8")).get("text")
     except (OSError, ValueError):
-        return False, False, [], lyric_text.DEFAULT
+        return False, False, [], lyric_text.DEFAULT, {}
     if not t or not t.get("blocks"):
-        return False, False, [], lyric_text.DEFAULT
+        return False, False, [], lyric_text.DEFAULT, {}
     blocks = ((t.get("timing") or {}).get("blocks") or {})
     timed = any(x is not None for b in blocks.values() if isinstance(b, dict) for x in (b.get("offsets") or []))
     made = []
@@ -357,7 +357,7 @@ def _lyrics_state(folder: Path) -> tuple:
             if k != lyric_text.DEFAULT and k not in made:
                 made.append(k)
     d = (t.get("timing") or {}).get("default_layout")
-    return True, timed, made, (d if d == lyric_text.DEFAULT or d in made else lyric_text.DEFAULT)
+    return True, timed, made, (d if d == lyric_text.DEFAULT or d in made else lyric_text.DEFAULT), lyric_text.screen_map(t)
 
 
 def song_facts(folder: Path) -> dict:
@@ -368,13 +368,14 @@ def song_facts(folder: Path) -> dict:
     from . import made as _made, songcache
 
     def compute() -> dict:
-        lyrics, timed, layouts, default_layout = _lyrics_state(folder)
+        lyrics, timed, layouts, default_layout, screen = _lyrics_state(folder)
         sset = si.load_settings(folder)
         try:
             files = [f.relative_to(folder).as_posix() for f in song_files(folder)]
         except (OSError, ValueError):
             files = []
-        return {"lyrics": lyrics, "timed": timed, "layouts": layouts, "default_layout": default_layout, "arrangements": saved_arrangements(folder),
+        return {"lyrics": lyrics, "timed": timed, "layouts": layouts, "default_layout": default_layout, "screen": screen,
+                "arrangements": saved_arrangements(folder),
                 "mixes": [m["name"] for m in si.clean_mixes(sset.get("mixes"))[0]],
                 "default_mix": si.clean_mixes(sset.get("mixes"), sset.get("default_mix"))[1],
                 "made": _made.is_made(folder), "files": files,
@@ -431,6 +432,9 @@ def resolve_song(lib: Path, it, state: dict):
         f = lib / att
         if not f.is_dir():               # saved before the song moved into a Library folder: find it by name
             f = next((d for d in song_folders(lib) if d.name == Path(att).name), f)
+        if not f.is_dir():               # that copy went when one was kept (resolve_copies): the one that stayed
+            left = linked_copies(lib, f)[1:]
+            f = left[0] if len(left) == 1 else f
         return (f, [f]) if f.is_dir() and si.is_song(f) else (None, [])
     hits = find_song_folders(lib, it.title)
     picked = ((state.get("songs") or {}).get(it.id) or {}).get("folder")
@@ -612,7 +616,7 @@ def _set_keys(folder: Path, sequence) -> list:
 
 
 def version_hints(root: Path) -> dict:
-    """{song folder id: "Victorville · Nov 21"}: where each picked version was last used."""
+    """{song folder id: "Victorville · Nov 21"}: where each picked or linked version was last used."""
     out, base = {}, paths.services_dir(root)
     for type_dir in sorted(base.iterdir()) if base.is_dir() else []:
         if not type_dir.is_dir() or type_dir.name in (paths.OLD, paths.DELETED) or type_dir.name.startswith("."):
@@ -621,8 +625,7 @@ def version_hints(root: Path) -> dict:
             st = load_state(d) if d.is_dir() else {}
             m = st.get("plan") or {}
             when = m.get("date") or ""
-            for o in (st.get("songs") or {}).values():
-                fid = (o or {}).get("folder")
+            for fid in [(o or {}).get("folder") for o in (st.get("songs") or {}).values()] + list((st.get("attached") or {}).values()):
                 if fid and when >= (out.get(fid) or ("", ""))[0]:
                     out[fid] = (when, f"{m.get('service_type') or type_dir.name} · "
                                       f"{pc.short_dates('', when) if when else ''}".strip(" ·"))
@@ -640,7 +643,17 @@ def version_choice(lib: Path, f: Path, used: dict) -> dict:
     name = info["title"] + (f" ({info['version']})" if info["version"] else "")
     return {"folder": fid, "label": " · ".join(x for x in (name, info["artist"], info["key"],
                                                              f"{info['bpm']:g} bpm" if info["bpm"] else "") if x),
-            "downloaded": got, "used": used.get(fid, "")}
+            "downloaded": got, "used": used.get(fid, ""), "in": Path(fid).parent.as_posix() if Path(fid).parent.name else "",
+            "arrangements": len(song_facts(f)["arrangements"])}
+
+
+def linked_copies(lib: Path, f: Path) -> list:
+    """The Library's songs with the title of the one a service linked to an item, that one among them. A link names one
+    copy, so without these a service on one copy looked like it was missing the arrangements saved with another."""
+    from .cli import _title_key
+    want = _title_key(folder_parts(f.name)["title"])
+    same = [d for d, t in song_titles(lib) if _title_key(t) == want]
+    return same if any(d.resolve() == f.resolve() for d in same) else [f] + same
 
 
 def song_copies(lib: Path, folders: list) -> list:
@@ -1579,6 +1592,10 @@ def preview_segments(rows: list, layout) -> list:
                    "sections": [{"key": k, "name": p.name, "start": (ps.start + p.dst_start) / service.BAR + 1,
                                  "end": (ps.start + p.dst_end) / service.BAR + 1}
                                 for k, p in zip(production.section_keys([p.name for p in ps.placements]), ps.placements)]}
+            if r.get("screen"):                 # where its lyrics show, and how long the last words stay up after them
+                seg["bar"] = ps.song.numerator / service.BAR
+                for s, x in zip(seg["sections"], lyric_text.service_parts(ps.song, r["screen"], ps.placements)):
+                    s.update(words=x["words"], hold=x["hold"] / service.BAR)
             if getattr(ps.song, "set_path", None):      # a custom .als: only its own reference track plays
                 seg["reference"] = getattr(ps.song, "set_reference", None) is not None
             else:
@@ -1770,6 +1787,8 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
         if it.is_song:
             with timing.phase("find songs"):
                 f, hits = resolve_song(lib, it, state)
+            if row["attached"] and f is not None:
+                hits = linked_copies(lib, f)
             if len(hits) > 1:               # several versions: the service picks one each time
                 if used is None:
                     with timing.phase("versions"):
@@ -1791,7 +1810,7 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
                            mixes=fx["mixes"], default_mix=fx["default_mix"],
                            library_arrangements=mine, arrangement_bpm=getattr(eff, "arr_bpm", None), song_name=info.get("title") or it.title,
                            files=local_files(f, [f / r for r in fx["files"]]), lyrics=fx["lyrics"], timed=fx["timed"], layouts=fx.get("layouts") or [],
-                           default_layout=fx.get("default_layout") or lyric_text.DEFAULT,
+                           screen=fx.get("screen") if fx["timed"] else None, default_layout=fx.get("default_layout") or lyric_text.DEFAULT,
                            saved_arrangement=it.arrangement in saved,
                            transpose=service.transpose_steps(info["key"], eff.key)
                            if info["key"] and eff.key and service.key_root(eff.key) is not None else 0)
@@ -1835,6 +1854,12 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
             log.exception("Preview of %s failed", name)
             preview = {"error": str(e)}
         timing.add("preview", time.time() - t_prev)
+    sound = None                # what the countdown plays, so it can be heard even before the songs are in the Library
+    if cd_id is not None:
+        sound = production.countdown_sound(cd_plan, next((it.length or 0 for it in raw if str(it.id) == cd_id), 0),
+                                           (preview or {}).get("opening"))
+        if sound:
+            sound["pitch"] = rehearsal.tool_status()["tools"]["rubberband"]
     return {"service_type": st_name, "plan": {"id": p.id, "title": p.title, "dates": pc.short_dates(p.dates, p.sort_date)},
             "items": rows, "left_out": [{"id": it.id, "title": it.title, "kind": it.kind, "length": it.length or 0}
                                         for it in every if str(it.id) not in {str(x.id) for x in raw}],
@@ -1842,7 +1867,7 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
             "service_type_id": st, "local": local,
             "review": {"changes": changes, "saved_plan": had_plan, "live": now is not None,
                        "checked": time.strftime("%Y-%m-%dT%H:%M:%S") if now is not None else None},
-            "preview": preview, "state": state,
+            "preview": preview, "state": state, "countdown_audio": sound,
             **({"pc_bumper": pc_bumper(rows)} if not (preview or {}).get("bumper") else {}), "state_rev": shared.revision(folder / "service.json"),
             "newer": shared.newer(folder / "service.json"),
             "folder": folder.relative_to(root / "Services").as_posix()}
@@ -2185,6 +2210,7 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
     if not lyric_text.valid_layout_choice(want_lyrics):
         want_lyrics = lyric_text.DEFAULT
     lyr_off = production.clean_loops(((state or {}).get("production") or {}).get("lyrics_off"))
+    lyr_hold = production.clean_holds(((state or {}).get("production") or {}).get("lyrics_hold"))
     lyr_shift = production.clean_shifts(((state or {}).get("production") or {}).get("lyric_shift"))
     out, notes = {}, []
     for it in items:
@@ -2207,9 +2233,8 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
         first = placements[0] if placements else None
         try:                                    # the slides on screen as it plays: [beat, text], "" for a blank
             cues = [[round(pc.time, 3), pc.cue.text or ""]
-                    for pc in service.drop_lyrics(service.shift_cues(service.song_cues(placed, service.pick_for(it, want_lyrics))[1],
-                                                                     lyr_shift.get(str(it.id))),
-                                                  service.lyric_gaps(placed, lyr_off.get(str(it.id))))]
+                    for pc in service.shift_cues(service.song_cues(placed, service.pick_for(it, want_lyrics), lyr_off, lyr_hold)[1],
+                                                 lyr_shift.get(str(it.id)))]
         except (OSError, ValueError, KeyError, TypeError):
             cues = []
         out[str(it.id)] = {"id": rel_id(lib.resolve(), f.resolve()), "title": it.title, "sequence": it.sequence or None,
@@ -2611,7 +2636,8 @@ def make_handler(state: dict):
                 if path == "/api/library":
                     return self._send(200, library_payload(root()))
                 if path == "/api/service/countdown-audio":       # a countdown file's sound, for Listen
-                    f = production.listen_audio(paths.config_dir(root()), self._query().get("file", ""))
+                    q = self._query()
+                    f = production.listen_audio(paths.config_dir(root()), q.get("file", ""), int(q.get("steps") or 0))
                     if f is None:
                         return self._send(404, {"error": "That countdown's sound can't be read here (no afconvert or ffmpeg?)."})
                     return self._send(200, f.read_bytes(), "audio/wav")

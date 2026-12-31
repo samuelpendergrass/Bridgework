@@ -102,6 +102,19 @@ def test_lyrics_turned_off_for_the_whole_song_arent_a_problem(root):
     assert not song, song
 
 
+def test_the_set_and_propresenter_count_the_same_slides_when_lyrics_are_off_or_held(root):
+    from bridgework import pro_playlist
+    from bridgework.propresenter import parse_presentation
+    _build(root, PLAN, production={"lyrics_off": {"a": ["Verse 1#1"]}, "lyrics_hold": {"b": {"Chorus#1": 0}}})
+    built = next((root / "Services").rglob("*.proplaylist"))
+    shown = [t for i in pro_playlist.items(built)[1:] for t in
+             [s.text.strip() for s in parse_presentation(i.pro).slides_by_uuid(i.arrangement_uuid)]]
+    xml = als.read_als(built.with_suffix(".als"))
+    track = als.find_track(xml, "Lyrics Default +LYRICS").body(xml)
+    said = [c.strip() for c in re.findall(r'<MidiClip .*?<Name Value="([^"]*)" />', track, re.S)]
+    assert said == shown == ["", "quiet harbor", "", "", "down the road", "past the mill", "morning comes", ""]
+
+
 def test_a_pad_with_no_key_will_go_wrong(root):
     out = _build(root, [("w", "item", "Welcome", "", {})], item_pads={"w": {"in": 0, "len": 8}})
     pad = next(n for n in out["notes"] if n["lane"] == "pads")

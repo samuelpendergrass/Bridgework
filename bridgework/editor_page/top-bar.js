@@ -127,8 +127,8 @@ function canBuild(){return !!S.template&&(hasTiming()||(S.settings.arrangements|
 function buildWhy(){return S.template?"Tap the lyric timing on the Lyrics tab, or add an arrangement with sections, first":"No Template.als found, so it can't build"}
 // Save is the same on every tab: everything in this song
 async function saveAll(){const st=document.getElementById("status");
- if(S.text&&dirty)await save();
- if(settingsDirty)await saveSettings();
+ if(S.text&&dirty){await save();if(dirty)return false}       // (the status line says why)
+ if(settingsDirty){await saveSettings();if(settingsDirty)return false}
  if(arrs&&arrDirty&&!(await saveArrs()))return false;
  await ctFlush();
  if(st)st.textContent="Saved";tellState();return true}

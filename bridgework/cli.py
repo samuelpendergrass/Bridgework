@@ -544,7 +544,8 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
     # Songs open on the arrangement built for this service; other items are blank placeholders.
     pro_dir = Path(pro_dir) if pro_dir else out.with_name(f"{out.stem} ProPresenter")
     pro_dir.mkdir(parents=True, exist_ok=True)
-    lyr = dict(zip((id(ps) for ps in layout.songs), service.lyrics_for(layout, lyrics_version)))
+    all_off, all_hold = getattr(production, "lyrics_off", None) or {}, getattr(production, "lyrics_hold", None) or {}
+    lyr = dict(zip((id(ps) for ps in layout.songs), service.lyrics_for(layout, lyrics_version, all_off, all_hold)))
     song_at = {ps.start: ps for ps in layout.songs}
     from .propresenter import read_presentation
     candidates = [Path(ps.song.folder) / v.pro for ps in layout.songs for v in song_lyrics.load(ps.song)]
@@ -559,7 +560,6 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
         used.add(k.lower())
         return k
 
-    all_off = getattr(production, "lyrics_off", None) or {}
     for (t, pos, title), seg in zip(layout.items, layout.segments):
         ps = song_at.get(t) if any(abs(t - s) < 1e-6 for s in song_at) else None
         wanted = ps is not None and len(set(all_off.get(str(ps.item.id)) or [])) < len(ps.placements)   # lyrics on somewhere
@@ -578,7 +578,8 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
                 text = lyric_text.load(ps.song)
                 arrs = []
                 for ver in lyric_text.layout_names(text):
-                    st = lyric_text.steps(ps.song, text, ps.placements, ver) or []
+                    st = lyric_text.steps(ps.song, text, ps.placements, ver,
+                                          **service.screen_choices(ps, all_off, all_hold)) or []
                     if st or ver == lyric_text.DEFAULT:
                         arrs.append(pro_build.Arrangement(f"{arr_name} {ver}", lyric_text.arrangement_sections(st, text, ver)))
                 s1, s2 = pro_build.find_style(library)

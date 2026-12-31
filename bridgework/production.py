@@ -682,6 +682,8 @@ class Plan:
     output: str = "sends"                          # song groups: "sends" (Sends Only) or "main"
     no_countdown: bool = False                     # the service plays no countdown: the songs' LTC starts at 02
     lyrics_off: Dict[str, List[str]] = field(default_factory=dict)   # plan item id -> section keys with no lyrics
+    lyrics_hold: Dict[str, Dict[str, float]] = field(default_factory=dict)   # plan item id -> section key -> beats
+    #   its last words stay up past its end, over parts with no lyrics (otherwise lyric_text.hold_after)
     lyric_shift: Dict[str, float] = field(default_factory=dict)  # plan item id -> beats its lyric cues move (+ later)
 
     def countdown_id(self, pairs):
@@ -751,7 +753,18 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
                 dict((state or {}).get("item_pads") or {}),
                 opening_for(settings, prod), str(prod.get("countdown_key") or ""), si.clean_colors(settings.get("colors")),
                 clean_loops(prod.get("loops")), clean_output(prod.get("output") or settings.get("output")), none,
-                clean_loops(prod.get("lyrics_off")), clean_shifts(prod.get("lyric_shift")))
+                clean_loops(prod.get("lyrics_off")), clean_holds(prod.get("lyrics_hold")), clean_shifts(prod.get("lyric_shift")))
+
+
+def clean_holds(raw) -> Dict[str, Dict[str, float]]:
+    """How long last words stay up in a service: plan item id -> section key ("Chorus#2") -> beats past its end."""
+    out = {}
+    for k, v in raw.items() if isinstance(raw, dict) else []:
+        mine = {str(s): float(b) for s, b in v.items() if isinstance(b, (int, float)) and not isinstance(b, bool) and b >= 0} \
+            if isinstance(v, dict) else {}
+        if mine:
+            out[str(k)] = mine
+    return out
 
 
 def clean_shifts(raw) -> Dict[str, float]:
@@ -993,7 +1006,38 @@ def opening_files(plan, song_key: str, op: dict = None):
     return files, kc
 
 
-def listen_audio(config: Path, name: str) -> Optional[Path]:
+def countdown_sound(plan, planned: float = 0, opening: Optional[dict] = None) -> Optional[dict]:
+    """What the countdown plays, for the Service editor: its files, the semitones the set moves each (`opening`,
+    from opening_info, knows the first song's key) and the zero point in them. None when it plays nothing."""
+    zero, secs = plan.countdown_zero(planned)
+    if not zero:
+        return None
+    plays = [(f["file"], f["applied"]) for f in (opening or {}).get("files", [])] or [(v["file"], 0) for v in plan.videos if v.get("file")]
+    return {"zero": round(zero, 3), "secs": round(secs, 3), "files": [{"file": f, "applied": n} for f, n in dict.fromkeys(plays)]}
+
+
+def listen_audio(config: Path, name: str, steps: int = 0) -> Optional[Path]:
+    """listen_sound, moved by `steps` semitones as the set moves it to the first song's key (made once and kept
+    like the rest)."""
+    src = listen_sound(config, name)
+    if src is None or not steps:
+        return src
+    import hashlib
+    import tempfile
+    from . import rehearsal
+    st = src.stat()
+    tag = hashlib.sha1(f"{src}|{st.st_mtime_ns}|{st.st_size}|{steps}".encode()).hexdigest()[:16]
+    out = Path(tempfile.gettempdir()) / "bridgework-countdown" / f"{src.stem}-{tag}.wav"
+    if not out.exists():
+        data = rehearsal.pitch(src.read_bytes(), steps, fast=True)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=out.parent, delete=False) as f:      # complete, or not there at all
+            f.write(data)
+        Path(f.name).replace(out)
+    return out
+
+
+def listen_sound(config: Path, name: str) -> Optional[Path]:
     """A countdown file's sound as a WAV the browser can play, for the Service editor's Listen: a WAV as it is,
     anything else (a .mov, .mp4 or AIFF) made once into a WAV (macOS afconvert, else ffmpeg) and kept until the
     file changes. None when it isn't one of Config/Videos' files or this Mac can't read it."""
