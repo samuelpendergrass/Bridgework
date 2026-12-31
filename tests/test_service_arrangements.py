@@ -346,3 +346,35 @@ def test_a_section_the_song_lacks_is_left_out_not_fatal(tmp_path: Path):
         lay = service.lay_out(items, lambda t: tmp_path / "A")
     assert [p.name for p in lay.songs[0].placements] == ["Intro", "Verse 1", "Chorus"]
     assert any("'Ending'" in n for n in lay.notes)
+
+
+def test_a_linked_song_still_offers_the_librarys_other_copies(tmp_path: Path, monkeypatch):
+    """A plan item linked by hand to one copy of a song: the other copy, with the arrangements, can be seen and picked."""
+    from bridgework import libcache, songcache
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(libcache, "_mem", None)
+    monkeypatch.setattr(songcache, "_facts", None)
+    lib = tmp_path / "Library"
+    _song(lib / "Main", "Center (Live)-Church Moments-Ab-66.00bpm", [])
+    _song(lib / "Students", "Center", [{"name": "Short", "sequence": ["Intro", "Chorus"]}])
+    _song(lib / "Main", "Center of It All-Someone-C-70.00bpm", [])
+    ids = ["Main/Center (Live)-Church Moments-Ab-66.00bpm", "Students/Center"]
+    svc = tmp_path / "Services" / "Sunday" / "2026-11-22 Sunday - Example"
+    svc.mkdir(parents=True)
+
+    def row(linked):
+        (svc / "service.json").write_text(json.dumps({
+            "plan": {"id": "made-up", "local": True, "service_type": "Sunday", "title": "Example", "date": "2026-11-22"},
+            "plan_items": [{"id": "7", "position": 1, "kind": "item", "title": "Song: Center", "key": ""}],
+            "attached": {"7": linked}}))
+        return app._plan_payload(tmp_path, "1", "made-up")["items"][0]
+
+    r = row(ids[0])
+    assert r["folder"] == ids[0] and r["library_arrangements"] == []
+    assert sorted(v["folder"] for v in r["versions"]) == ids
+    got = {v["folder"]: (v["in"], v["arrangements"]) for v in r["versions"]}
+    assert got == {ids[0]: ("Main", 0), ids[1]: ("Students", 1)}
+    assert {v["folder"]: v["used"] for v in r["versions"]} == {ids[0]: "Sunday · Nov 22", ids[1]: ""}
+    r = row(ids[1])                                  # the link moved to the other copy
+    assert r["folder"] == ids[1] and [a["name"] for a in r["library_arrangements"]] == ["Short"]
+    assert "versions" not in row("Main/Center of It All-Someone-C-70.00bpm")      # the only copy: nothing to pick
