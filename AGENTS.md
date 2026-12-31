@@ -51,6 +51,8 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
   - An unwarped clip's LoopStart is in seconds; a warped one's is in beats.
   - XML templates are in `bridgework/skeletons/`; Live 12 versions are used when the template is Live 12.
 - **Crossfades** are Live's own: `FadeOutLength` on the first clip, and `CrossfadeInState 1` on its partner with `LoopStart` moved in.
+  An arrangement block with `bleed` and `"hard": true` moves the cut itself by that much instead (no crossfade).
+- **A set's levels** are the track's fader and each clip's own gain (`SampleVolume`): Live turns a consolidated clip down after normalizing its file, so a set's audio without its clip gain is far too loud.
 - **MIDI cues:** note 19 is a ProPresenter slide (velocity = slide number in the selected arrangement); note 18 is a playlist item.
 - **`.pro` files are protobuf.** Field 10 is the selected arrangement, 11 the arrangements, 12 the groups (field 3 is the colour as RGBA floats), and 13 the cues. When replacing text, stretch the text-attribute ranges to the new length, or ALL CAPS is lost. A `.proplaylist` is a slightly malformed zip64 holding a `data` protobuf.
 - **Hand-built sets:** Guide clips are split one bar before each section. Only clips whose file is the song's `Guide.wav` have a readable source position.
@@ -82,6 +84,7 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 | `service.py`, `layout.py`, `production.py` | Service layout, transitions, pads, LTC, videos, trigger gates, countdown |
 | `build_notes.py` | What the build has to say, for the build summary: each note is a `Note` (still a string, for the log) with a kind from `KINDS`: to fix (solid "!", will go wrong on the day), to check (dashed "?", may be on purpose) or info (folded away), the lane it's drawn on and where its button goes. A new build note needs a kind here |
 | `arrange.py`, `set_arrangements.py` | Arrangements; importing hand-built sets |
+| `rebuild.py` | An existing Ableton version rebuilt from the raw multitracks: finds by sound where in the download the set plays, writes that as an ordinary arrangement (and his levels as a mix), checks every stem beat by beat and lets the person hear both before anything is saved (`rebuildDialog` in `app_page.html`: Compare and keep one, or Rebuild… on one arrangement). It says what doesn't match; the person decides |
 | `lyric_text.py`, `lyrics.py`, `song_lyrics.py`, `existing_lyrics.py` | Lyrics text, timing, alternates, cues |
 | `set_lyrics.py` | A song with lyrics compared with its finished set: fills in missing timing (never over someone's work), and keeps what they disagree on as questions, with the answers and an undo (`Bridgework/set-lyrics.json`) |
 | `lyric_regions.py` | `lyrics-regions` and the Tools tab: names a set's cue track(s) for AbleSet, from a `.proplaylist` (whole set; note 18 item, note 19 slide) or a `.pro` / playlist item (one song) |

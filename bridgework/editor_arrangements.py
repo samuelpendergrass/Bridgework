@@ -201,6 +201,8 @@ def clean_arrangements(items, imported: str = "") -> list:
                 f = x.get("bleed")
                 if isinstance(f, int) and not isinstance(f, bool) and f and -64 <= f <= 64:
                     item["bleed"] = f                                # crossfade: quarter bars into the part before (−) or after (+)
+                    if x.get("hard") is True:
+                        item["hard"] = True                          # ... as a plain cut that much early or late, no crossfade
                 if isinstance(x.get("set"), str) and _safe_set(x["set"]):
                     item["set"] = _safe_set(x["set"])                # a set arrangement's part
                 if nm:

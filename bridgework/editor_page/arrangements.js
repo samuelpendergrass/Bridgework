@@ -5,7 +5,7 @@ let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs
 let ap=null, apP=0, apBusy=false, apSel=0;
 const bn=x=>typeof x==="string"?x:x.name;
 const asObj=x=>typeof x==="string"?{name:x}:{...x};
-function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.cue!=null)r.cue=o.cue;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
+function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.bleed&&o.hard)r.hard=true;if(o.cue!=null)r.cue=o.cue;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
 const selList=()=>[...bsel].sort((x,y)=>x-y);
 function setSel(list){bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
@@ -110,12 +110,14 @@ const keepOld=(opts,v)=>v==null||opts.some(o=>o[0]===v)?opts:[...opts,[v,fadeTex
 // crossfade ("bleed"): quarter bars into the part before (−, the stems start early, fading in) or after (+, they ring on, fading out)
 const qBars=v=>{const a=Math.abs(v)/4,w=Math.floor(a),f=["","¼","½","¾"][Math.round((a-w)*4)];return (w||"")+f+(a>1?" bars":" bar")};
 function setBleed(i,v){const a=curArr();const o=asObj(a.sequence[i]);v=Math.max(-64,Math.min(64,v));if(v)o.bleed=v;else delete o.bleed;a.sequence[i]=tidyBlock(o);markArr()}
-function bleedCtl(a,i){const v=asObj(a.sequence[i]).bleed||0;
+function setHard(i,on){const a=curArr();const o=asObj(a.sequence[i]);if(on)o.hard=true;else delete o.hard;a.sequence[i]=tidyBlock(o);markArr()}
+function bleedCtl(a,i){const v=asObj(a.sequence[i]).bleed||0,hard=!!asObj(a.sequence[i]).hard;
  return $("span",{class:"lbl fadeset",title:"Run this part's stems into the part next to it, a quarter bar at a time, fading. ◀ starts it early over the end of the part before; ▶ lets it ring on over the start of the next. It replaces that stretch of the other part (one track can't play both). Click and Guide don't change."},
-  $("span",{class:"seg bleed"},$("span",{class:"bleedv"+(v?" on":"")},$("b",{text:"Crossfade"}),v?$("small",{text:v<0?qBars(v)+" before":qBars(v)+" after"}):null),
+  $("span",{class:"seg bleed"},$("span",{class:"bleedv"+(v?" on":"")},$("b",{text:v&&hard?"Cut":"Crossfade"}),v?$("small",{text:v<0?qBars(v)+" before":qBars(v)+" after"}):null),
    $("button",{title:"A quarter bar more to the left",onclick:()=>setBleed(i,v-1)},"◀"),
    $("button",{title:"A quarter bar more to the right",onclick:()=>setBleed(i,v+1)},"▶"),
-   v?$("button",{title:"No crossfade",onclick:()=>setBleed(i,0)},"✕"):null))}
+   v?$("button",{title:hard?"Crossfade over that stretch instead of cutting":"Cut there instead of crossfading",onclick:()=>setHard(i,!hard)},hard?"Crossfade":"Cut"):null,
+   v?$("button",{title:hard?"Cut on the downbeat":"No crossfade",onclick:()=>setBleed(i,0)},"✕"):null))}
 const fadeText=f=>f==="all"?"the whole part":f==="pre"?"a bar before it (pre-fade)":f+(f===1?" bar":" bars");
 function setLabel(t){const a=curArr();const i=selList()[0];t=t.trim();if(i==null||!t)return;const o=asObj(a.sequence[i]);
  if(o.audio==null&&srcOf(i)!=null)o.audio=srcOf(i);o.name=t;a.sequence[i]=tidyBlock(o);markArr()}
