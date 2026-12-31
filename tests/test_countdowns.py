@@ -138,3 +138,38 @@ def test_listen_gets_a_countdown_files_sound_as_a_wav(tmp_path):
     assert prod.listen_audio(cfg, "Countdown - C.wav") == cfg / prod.VIDEOS / "Countdown - C.wav"
     assert prod.listen_audio(cfg, "../secret.wav") is None and prod.listen_audio(cfg, "Nope.wav") is None   # only Config/Videos' own files
     assert prod.listen_audio(cfg, "Clip.mov") is None       # this tool can't read it: said, not a crash
+
+
+def _tone(path, seconds):
+    import wave
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b"\0\0" * (8000 * seconds))
+
+
+def test_the_countdowns_sound_is_its_files_and_where_the_clock_reads_zero(tmp_path):
+    _tone(tmp_path / "Config" / prod.VIDEOS / "Weekend - D.wav", 6)
+    p = plan(tmp_path, {"production": {"countdown_video": "Weekend - D.wav"}}, OLD)
+    for v in p.videos:
+        v["length"] = None
+    # Video D plays a copy: heard once. With no first song after it, nothing is known about its key
+    assert prod.countdown_sound(p, 5) == {"zero": 5, "secs": 6, "files": [{"file": "Weekend - D.wav", "applied": 0}]}
+    opening = {"files": [{"file": "Weekend - D.wav", "applied": 1}, {"file": "Weekend - D.wav", "applied": 1}]}
+    assert prod.countdown_sound(p, 5, opening)["files"] == [{"file": "Weekend - D.wav", "applied": 1}]
+    assert prod.countdown_sound(plan(tmp_path, {"production": {"countdown_video": ""}}, OLD), 5) is None
+
+
+def test_listen_moves_a_countdown_to_the_songs_key_once(tmp_path, monkeypatch):
+    from bridgework import rehearsal
+    calls = []
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    monkeypatch.setattr(rehearsal, "pitch", lambda wav, steps, fast=False: calls.append(steps) or b"moved")
+    f = tmp_path / "Config" / prod.VIDEOS / "Weekend - D.wav"
+    _tone(f, 1)
+    before = f.read_bytes()
+    assert prod.listen_audio(tmp_path / "Config", f.name) == f and not calls
+    for _ in range(2):
+        assert prod.listen_audio(tmp_path / "Config", f.name, 2).read_bytes() == b"moved"
+    assert prod.listen_audio(tmp_path / "Config", f.name, -1) != prod.listen_audio(tmp_path / "Config", f.name, 2)
+    assert calls == [2, -1] and f.read_bytes() == before
+    assert prod.listen_audio(tmp_path / "Config", "Nope.wav", 2) is None
