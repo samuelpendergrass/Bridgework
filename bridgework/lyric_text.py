@@ -572,8 +572,14 @@ class Step:
 MIN_SHOW_SECONDS = 1.2
 
 
+# a vamp goes round until the leader moves on, so its written length says nothing about how long it lasts:
+# the last words stay up through it, however many bars it is
+VAMP = re.compile(r"\bvamp\b", re.I)
+
+
 def needs_blank(song: si.Song, p) -> bool:
-    return (p.src_end - p.src_start) > song.numerator
+    """Whether a part with no lyrics clears the screen: longer than a bar, and not a vamp."""
+    return (p.src_end - p.src_start) > song.numerator and not VAMP.search(p.name or "")
 
 
 def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[List[Step]]:
@@ -607,6 +613,7 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
 
     carried = None      # a lyric section whose taps already ran on into this placement
     short = set()       # slides of sections that were cut short
+    held = 0.0          # where the last lyric section's stretch ends: its last slide stays up until then
     for n, p in enumerate(placements):
         idx, b = block_at(p)
         if b and b.slides.get(DEFAULT):
@@ -656,11 +663,12 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
                     if cut:
                         short.add(id(out[-1]))
             carried = b.name if spill else None
+            held = p.dst_start + limit if min(more, room) > 0 else 0.0
         else:
             carried = None
-            if needs_blank(song, p) and out[-1].block is not None:
-                out.append(Step(p.dst_start + float(blanks.get(str(idx), 0.0) if idx is not None else 0.0),
-                                None, 0, ""))
+            if needs_blank(song, p) and out[-1].block is not None and held < p.dst_end - 1e-6:
+                at = p.dst_start + float(blanks.get(str(idx), 0.0) if idx is not None else 0.0)
+                out.append(Step(max(at, held), None, 0, ""))
     if out[-1].block is not None and placements:
         out.append(Step(placements[-1].dst_end, None, 0, ""))
     # in a section cut short, a slide the next section's first slide (often a pickup) would follow

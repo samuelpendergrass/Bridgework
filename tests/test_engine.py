@@ -735,6 +735,33 @@ def test_a_stretch_stops_where_other_lyrics_start():
     assert got == [(0.25, "a"), (8, "b"), (18, "c"), (24, "x"), (40, "a"), (48, "b"), (56, "x")]   # no 'c' at the second Bridge
 
 
+def _chorus_then(part, bars, extend=0, offsets=(0, 8)):
+    """Slide changes of a Chorus (beats 8-24), a part with no lyrics, then a 4-bar Ending."""
+    from bridgework import song_import as si, lyric_text as lt, pro_build
+    z = 24 + bars * 4
+    secs = [si.Section("Count In", 0), si.Section("Chorus", 8), si.Section(part, 24), si.Section("Ending", z), si.Section("", z + 16)]
+    song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=z + 16)
+    text = lt.LyricText("t", [lt.Block("CHORUS", ["e", "f"], lt.default_slides(["e", "f"]))], {"1": "CHORUS"}, True,
+                        {"blocks": {"CHORUS": {"offsets": list(offsets), "section": "1"}}, "extend": {"CHORUS": extend}})
+    pl = si.straight_through(song)
+    return [(s.time, s.text) for s in lt.steps(song, text, pl, "Default")][1:], pro_build.arrangement_for(song, text, pl, "A").sections
+
+
+def test_a_vamp_keeps_the_last_words_up():
+    for part, bars in (("Vamp", 2), ("VAMP 2", 8)):
+        got, order = _chorus_then(part, bars)
+        assert got == [(8, "e"), (16, "f"), (24 + bars * 4, "")]          # cleared at the Ending, not the vamp
+        assert order == [None, "CHORUS", None]
+    assert _chorus_then("Interlude", 2)[0][-1] == (24, "")                 # any other part still clears
+    assert _chorus_then("Interlude", 1)[0][-1] == (28, "")                 # unless it's a bar
+
+
+def test_a_stretched_section_stays_up_to_the_end_of_its_stretch():
+    assert _chorus_then("Interlude", 2, extend=8)[0] == [(8, "e"), (16, "f"), (32, "")]
+    assert _chorus_then("Interlude", 4, extend=8)[0] == [(8, "e"), (16, "f"), (32, "")]        # partway through the part
+    assert _chorus_then("Interlude", 2, extend=8, offsets=(0, 20))[0] == [(8, "e"), (28, "f"), (32, "")]   # a slide in the stretch
+
+
 def test_has_lyric_timing():
     from types import SimpleNamespace
     from bridgework import editor
