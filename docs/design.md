@@ -117,11 +117,14 @@ in this arrangement").
   ones until it's exported again.
 - **Blank slides between sections**: when an arrangement is built, a section
   with no lyrics (Intro, Interlude, Instrumental, Ending, a turnaround) that is
-  longer than 1 bar gets a blank slide at its start; a 1-bar gap keeps the
-  previous slide up. A **Vamp** with no lyrics keeps it up however long it is
-  (it loops, so its written length says nothing), and so do the bars a lyric
+  longer than 2 bars gets a blank slide at its start; a shorter one keeps the
+  previous slide up (`lyric_text.HOLD_BARS`), and so do the bars a lyric
   section is stretched over (`timing.extend`): the blank waits for the end of
-  the stretch. To clear at a vamp, turn its lyrics off in the service.
+  the stretch. A service can say otherwise (`production.lyrics_hold`): in a
+  song's sections, the white Lyrics bar runs on for as long as the last words
+  stay up, and dragging its edge changes it. The service's choices go into
+  the steps themselves (`service.screen_choices`), so the set, the Spanish and
+  the ProPresenter arrangement count the same slides.
 - **Songs without section markers**: the sections come from the Guide track's
   clip labels in MultiTrack.als (or a hand-built set in the folder): the Guide
   is cut at each cue, a bar before its section, so each section starts a bar

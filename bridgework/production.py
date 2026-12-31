@@ -682,6 +682,8 @@ class Plan:
     output: str = "sends"                          # song groups: "sends" (Sends Only) or "main"
     no_countdown: bool = False                     # the service plays no countdown: the songs' LTC starts at 02
     lyrics_off: Dict[str, List[str]] = field(default_factory=dict)   # plan item id -> section keys with no lyrics
+    lyrics_hold: Dict[str, Dict[str, float]] = field(default_factory=dict)   # plan item id -> section key -> beats
+    #   its last words stay up past its end, over parts with no lyrics (otherwise lyric_text.hold_after)
     lyric_shift: Dict[str, float] = field(default_factory=dict)  # plan item id -> beats its lyric cues move (+ later)
 
     def countdown_id(self, pairs):
@@ -751,7 +753,18 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
                 dict((state or {}).get("item_pads") or {}),
                 opening_for(settings, prod), str(prod.get("countdown_key") or ""), si.clean_colors(settings.get("colors")),
                 clean_loops(prod.get("loops")), clean_output(prod.get("output") or settings.get("output")), none,
-                clean_loops(prod.get("lyrics_off")), clean_shifts(prod.get("lyric_shift")))
+                clean_loops(prod.get("lyrics_off")), clean_holds(prod.get("lyrics_hold")), clean_shifts(prod.get("lyric_shift")))
+
+
+def clean_holds(raw) -> Dict[str, Dict[str, float]]:
+    """How long last words stay up in a service: plan item id -> section key ("Chorus#2") -> beats past its end."""
+    out = {}
+    for k, v in raw.items() if isinstance(raw, dict) else []:
+        mine = {str(s): float(b) for s, b in v.items() if isinstance(b, (int, float)) and not isinstance(b, bool) and b >= 0} \
+            if isinstance(v, dict) else {}
+        if mine:
+            out[str(k)] = mine
+    return out
 
 
 def clean_shifts(raw) -> Dict[str, float]:

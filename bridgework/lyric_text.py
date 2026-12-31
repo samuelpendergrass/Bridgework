@@ -14,7 +14,7 @@ import json
 import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from . import shared
 from . import song_import as si
@@ -572,19 +572,59 @@ class Step:
 MIN_SHOW_SECONDS = 1.2
 
 
-# a vamp goes round until the leader moves on, so its written length says nothing about how long it lasts:
-# the last words stay up through it, however many bars it is
-VAMP = re.compile(r"\bvamp\b", re.I)
+# a part with no lyrics keeps the last words up when it's this many bars or fewer (a short vamp, a turnaround);
+# a longer one clears the screen where it starts
+HOLD_BARS = 2
 
 
 def needs_blank(song: si.Song, p) -> bool:
-    """Whether a part with no lyrics clears the screen: longer than a bar, and not a vamp."""
-    return (p.src_end - p.src_start) > song.numerator and not VAMP.search(p.name or "")
+    """Whether a part with no lyrics clears the screen."""
+    return (p.src_end - p.src_start) > HOLD_BARS * song.numerator
 
 
-def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[List[Step]]:
+def hold_after(song: si.Song, placements, n: int, worded, stretch: float = 0.0, blanks=None, off=()) -> Tuple[float, float]:
+    """(how long part n's last words stay up past its end, how long they could: to the next words, a part whose
+    lyrics are off, or the song's end), in beats. `worded`: whether each part has lyrics; `stretch`: beats the lyrics
+    are stretched over the parts after them (timing.extend); `blanks`: beats into a part its blank was tapped."""
+    end, room, clear, stretch, src = placements[n].dst_end, 0.0, None, max(stretch, 0.0), placements[n].src_end
+    for k in range(n + 1, len(placements)):
+        q = placements[k]
+        if worded[k] or k in off:
+            break
+        if abs(q.src_start - src) > 1e-6:               # not straight on in the song: a stretch stops here
+            stretch = min(stretch, room)
+        room, src = q.dst_end - end, q.src_end
+        if clear is None and needs_blank(song, q) and stretch < room - 1e-6:
+            clear = max(q.dst_start - end + float((blanks or {}).get(k, 0.0)), stretch)
+    return (room if clear is None else clear), room
+
+
+def service_parts(song: si.Song, screen: dict, placements) -> List[dict]:
+    """What the service page draws for each part: {"words": has lyrics, "hold": beats its last words stay up past
+    its end, unless the service says otherwise}. `screen` is `screen_map`'s."""
+    starts = {round(a, 6): i for i, (_, a, _) in enumerate(si.source_sections(song))}
+    words = screen.get("words") or {}
+    names = [words.get(str(si.lyric_section(p, starts))) for p in placements]
+    worded = [bool(n) for n in names]
+    return [{"words": w, "hold": hold_after(song, placements, n, worded, float((screen.get("extend") or {}).get(names[n], 0.0)))[0]
+             if w else 0.0} for n, w in enumerate(worded)]
+
+
+def screen_map(raw: dict) -> dict:
+    """What `service_parts` needs from a song's saved lyrics (lyrics.json "text"): which lyric section each song
+    section shows, and the stretches. Names only, no words."""
+    full = {b.get("name") for b in raw.get("blocks") or [] if isinstance(b, dict)
+            and any(str(t).strip() for t in (b.get("slides") or {}).get(DEFAULT) or [])}
+    ext = (raw.get("timing") or {}).get("extend") or {}
+    return {"words": {str(k): v for k, v in (raw.get("mapping") or {}).items() if v in full},
+            "extend": {k: v for k, v in ext.items() if k in full and isinstance(v, (int, float))}}
+
+
+def steps(song: si.Song, text: LyricText, placements, version: str, off=(), hold=None) -> Optional[List[Step]]:
     """Every slide change of an arrangement, in order, from the tapped timing.
-    None if a section with lyrics hasn't been tapped (or its slides changed)."""
+    None if a section with lyrics hasn't been tapped (or its slides changed).
+    A service's own choices, by part number: `off`, the parts that show no lyrics, and `hold`, how many beats a
+    part's last words stay up past its end (otherwise `hold_after`)."""
     es = version == ES                       # the Spanish slides (spanish_lyrics.layout_text has made every section's)
     version = ES if es else resolve_layout(text, version)
     text = with_rules(text, rules_for(song))
@@ -613,9 +653,17 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
 
     carried = None      # a lyric section whose taps already ran on into this placement
     short = set()       # slides of sections that were cut short
-    held = 0.0          # where the last lyric section's stretch ends: its last slide stays up until then
+    muted, hold = set(off), hold or {}
+    parts = [block_at(p) for p in placements]
+    worded = [bool(b and b.slides.get(DEFAULT)) for _, b in parts]
+    tapped_blanks = {k: blanks[str(idx)] for k, (idx, _) in enumerate(parts) if idx is not None and str(idx) in blanks}
     for n, p in enumerate(placements):
-        idx, b = block_at(p)
+        idx, b = parts[n]
+        if n in muted:                             # nothing shows here: what was up clears where it starts
+            carried = None
+            if out[-1].block is not None:
+                out.append(Step(p.dst_start, None, 0, ""))
+            continue
         if b and b.slides.get(DEFAULT):
             if carried == b.name:              # the second of a back-to-back pair: done above
                 carried = None
@@ -638,21 +686,26 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
             length = p.src_end - p.src_start
             nxt = placements[n + 1] if n + 1 < len(placements) else None
             runs_on = nxt is not None and abs(nxt.src_start - p.src_end) < 1e-6 and \
-                abs(nxt.dst_start - p.dst_end) < 1e-6 and block_at(nxt)[1] is b
+                abs(nxt.dst_start - p.dst_end) < 1e-6 and n + 1 not in muted and parts[n + 1][1] is b
             tapped = [x for x in one if x is not None]
             spill = runs_on and bool(tapped) and max(tapped) >= length - 1e-6
             # slides past the section's end (its length as set in the editor) or never tapped are left out
             # a stretch (set in the editor) only runs on over the parts straight after it that have
             # no lyrics of their own, so where this section goes straight into other lyrics it stops
             more, room, last = float(extend.get(b.name, 0.0)), 0.0, (nxt if spill else p)
-            for q in placements[n + (2 if spill else 1):]:
+            for j in range(n + (2 if spill else 1), len(placements)):
+                q = placements[j]
                 if more <= 0 or abs(q.src_start - last.src_end) > 1e-6 or abs(q.dst_start - last.dst_end) > 1e-6:
                     break
-                qb = block_at(q)[1]
-                if qb is not None and qb.slides.get(DEFAULT):
+                if worded[j] or j in muted:
                     break
                 room, last = room + (q.src_end - q.src_start), q
             limit = length + ((nxt.src_end - nxt.src_start) if spill else 0.0) + (min(more, room) if more > 0 else more)
+            z = n + 1 if spill else n                  # the part its last words belong to
+            stay, room = hold_after(song, placements, z, worded, float(extend.get(b.name, 0.0)), tapped_blanks, muted)
+            if z in hold:                              # the service's own: slides after it don't show either
+                stay = max(0.0, min(room, float(hold[z])))
+                limit = min(limit, placements[z].dst_end - p.dst_start + stay)
             # a section played shorter than it was tapped (a half-length refrain) cuts its slides off
             # at the end; its last slide may then only flash up before the next section (checked below)
             slides = [(off, t) for off, t in zip(offs, b.slides.get(ver) or []) if t.strip()]
@@ -663,14 +716,15 @@ def steps(song: si.Song, text: LyricText, placements, version: str) -> Optional[
                     if cut:
                         short.add(id(out[-1]))
             carried = b.name if spill else None
-            held = p.dst_start + limit if min(more, room) > 0 else 0.0
+            if stay < room - 1e-6 and out[-1].block is not None:
+                out.append(Step(placements[z].dst_end + stay, None, 0, ""))
         else:
             carried = None
-            if needs_blank(song, p) and out[-1].block is not None and held < p.dst_end - 1e-6:
-                at = p.dst_start + float(blanks.get(str(idx), 0.0) if idx is not None else 0.0)
-                out.append(Step(max(at, held), None, 0, ""))
     if out[-1].block is not None and placements:
         out.append(Step(placements[-1].dst_end, None, 0, ""))
+    # a pickup that's already up when the screen would clear: it needs no blank before it
+    out = [st for i, st in enumerate(out)
+           if i == 0 or st.block is not None or i + 1 >= len(out) or out[i + 1].block is None or out[i + 1].time > st.time]
     # in a section cut short, a slide the next section's first slide (often a pickup) would follow
     # within MIN_SHOW_SECONDS is left out: the next section's lyrics bring us in, nothing flashes
     min_beats = MIN_SHOW_SECONDS * (song.bpm or 120) / 60

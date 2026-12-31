@@ -747,19 +747,51 @@ def _chorus_then(part, bars, extend=0, offsets=(0, 8)):
     return [(s.time, s.text) for s in lt.steps(song, text, pl, "Default")][1:], pro_build.arrangement_for(song, text, pl, "A").sections
 
 
-def test_a_vamp_keeps_the_last_words_up():
-    for part, bars in (("Vamp", 2), ("VAMP 2", 8)):
-        got, order = _chorus_then(part, bars)
-        assert got == [(8, "e"), (16, "f"), (24 + bars * 4, "")]          # cleared at the Ending, not the vamp
+def test_a_part_of_up_to_two_bars_keeps_the_last_words_up():
+    for part in ("Vamp", "Interlude"):
+        got, order = _chorus_then(part, 2)
+        assert got == [(8, "e"), (16, "f"), (32, "")]                      # cleared at the 4-bar Ending, not before
         assert order == [None, "CHORUS", None]
-    assert _chorus_then("Interlude", 2)[0][-1] == (24, "")                 # any other part still clears
-    assert _chorus_then("Interlude", 1)[0][-1] == (28, "")                 # unless it's a bar
+        assert _chorus_then(part, 3)[0][-1] == (24, "")                    # a longer one clears where it starts
+
+
+def test_a_service_says_how_long_the_last_words_stay_up():
+    from bridgework import song_import as si, lyric_text as lt, song_lyrics as sl
+    secs = [si.Section("Count In", 0), si.Section("Chorus", 8), si.Section("Vamp", 24), si.Section("Interlude", 32),
+            si.Section("Chorus", 48), si.Section("Ending", 64), si.Section("", 72)]
+    song = si.Song(Path("x"), "S", "C", 70, 4, [], secs, length=72)
+    text = lt.LyricText("t", [lt.Block("CHORUS", ["e", "f"], lt.default_slides(["e", "f"]))], {"1": "CHORUS", "4": "CHORUS"}, True,
+                        {"blocks": {"CHORUS": {"offsets": [-4, 8], "section": "1"}}})
+    pl = si.straight_through(song)
+
+    def got(**k):
+        return [(s.time, s.text) for s in lt.steps(song, text, pl, "Default", **k)][1:]
+    assert got() == [(4, "e"), (16, "f"), (32, ""), (44, "e"), (56, "f"), (72, "")]
+    assert got(hold={1: 0})[2] == (24, "") and got(hold={1: 12})[2] == (36, "")
+    assert got(hold={1: 24}) == [(4, "e"), (16, "f"), (44, "e"), (56, "f"), (72, "")]      # right up to the next words
+    assert got(hold={4: 0})[-1] == (64, "")
+    assert got(off={4}) == [(4, "e"), (16, "f"), (32, "")]                                 # nothing's up: no second blank
+    assert got(off={1}) == [(44, "e"), (56, "f"), (72, "")]
+    assert got(off={2})[2] == (24, "")                                                     # an older service's way to clear at a part
+    assert [round(x["hold"]) for x in lt.service_parts(song, lt.screen_map(
+        {"blocks": [{"name": "CHORUS", "slides": {"Default": ["e", "f"]}}], "mapping": text.mapping, "timing": text.timing}), pl)] \
+        == [0, 8, 0, 0, 8, 0]
+    # a song on cues read from a finished set
+    v = sl.Version("1 Line", "", False, "", [sl.Cue(0, 0, "B", "", 0, ""), sl.Cue(1, -4, "C", "", 0, "e"), sl.Cue(1, 8, "C", "", 1, "f"),
+                                             sl.Cue(2, 0, "B", "", 0, ""), sl.Cue(4, 0, "C", "", 0, "e")])
+
+    def cues(**k):
+        return [(c.time, c.cue.text) for c in sl.place(song, pl, v, **k)]
+    assert cues() == [(0, ""), (4, "e"), (16, "f"), (24, ""), (48, "e")]
+    assert cues(hold={1: 12}) == [(0, ""), (4, "e"), (16, "f"), (36, ""), (48, "e")]
+    assert cues(hold={1: 24}) == [(0, ""), (4, "e"), (16, "f"), (48, "e")]
+    assert cues(off={1}) == [(0, ""), (24, ""), (48, "e")] or cues(off={1}) == [(0, ""), (48, "e")]
 
 
 def test_a_stretched_section_stays_up_to_the_end_of_its_stretch():
-    assert _chorus_then("Interlude", 2, extend=8)[0] == [(8, "e"), (16, "f"), (32, "")]
+    assert _chorus_then("Interlude", 3, extend=8)[0] == [(8, "e"), (16, "f"), (32, "")]
     assert _chorus_then("Interlude", 4, extend=8)[0] == [(8, "e"), (16, "f"), (32, "")]        # partway through the part
-    assert _chorus_then("Interlude", 2, extend=8, offsets=(0, 20))[0] == [(8, "e"), (28, "f"), (32, "")]   # a slide in the stretch
+    assert _chorus_then("Interlude", 3, extend=8, offsets=(0, 20))[0] == [(8, "e"), (28, "f"), (32, "")]   # a slide in the stretch
 
 
 def test_has_lyric_timing():

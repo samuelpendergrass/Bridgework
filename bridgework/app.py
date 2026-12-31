@@ -341,13 +341,13 @@ def local_files(folder: Path, files: list = None) -> dict:
 
 
 def _lyrics_state(folder: Path) -> tuple:
-    """(has lyrics, has tapped timing, the layouts made in the editor, the song's default layout)."""
+    """(has lyrics, has tapped timing, the layouts made in the editor, the song's default layout, where they show)."""
     try:
         t = json.loads((folder / si.OUTPUT_FOLDER / "lyrics.json").read_text(encoding="utf-8")).get("text")
     except (OSError, ValueError):
-        return False, False, [], lyric_text.DEFAULT
+        return False, False, [], lyric_text.DEFAULT, {}
     if not t or not t.get("blocks"):
-        return False, False, [], lyric_text.DEFAULT
+        return False, False, [], lyric_text.DEFAULT, {}
     blocks = ((t.get("timing") or {}).get("blocks") or {})
     timed = any(x is not None for b in blocks.values() if isinstance(b, dict) for x in (b.get("offsets") or []))
     made = []
@@ -356,7 +356,7 @@ def _lyrics_state(folder: Path) -> tuple:
             if k != lyric_text.DEFAULT and k not in made:
                 made.append(k)
     d = (t.get("timing") or {}).get("default_layout")
-    return True, timed, made, (d if d == lyric_text.DEFAULT or d in made else lyric_text.DEFAULT)
+    return True, timed, made, (d if d == lyric_text.DEFAULT or d in made else lyric_text.DEFAULT), lyric_text.screen_map(t)
 
 
 def song_facts(folder: Path) -> dict:
@@ -367,13 +367,14 @@ def song_facts(folder: Path) -> dict:
     from . import made as _made, songcache
 
     def compute() -> dict:
-        lyrics, timed, layouts, default_layout = _lyrics_state(folder)
+        lyrics, timed, layouts, default_layout, screen = _lyrics_state(folder)
         sset = si.load_settings(folder)
         try:
             files = [f.relative_to(folder).as_posix() for f in song_files(folder)]
         except (OSError, ValueError):
             files = []
-        return {"lyrics": lyrics, "timed": timed, "layouts": layouts, "default_layout": default_layout, "arrangements": saved_arrangements(folder),
+        return {"lyrics": lyrics, "timed": timed, "layouts": layouts, "default_layout": default_layout, "screen": screen,
+                "arrangements": saved_arrangements(folder),
                 "mixes": [m["name"] for m in si.clean_mixes(sset.get("mixes"))[0]],
                 "default_mix": si.clean_mixes(sset.get("mixes"), sset.get("default_mix"))[1],
                 "made": _made.is_made(folder), "files": files,
@@ -1577,6 +1578,10 @@ def preview_segments(rows: list, layout) -> list:
                    "sections": [{"key": k, "name": p.name, "start": (ps.start + p.dst_start) / service.BAR + 1,
                                  "end": (ps.start + p.dst_end) / service.BAR + 1}
                                 for k, p in zip(production.section_keys([p.name for p in ps.placements]), ps.placements)]}
+            if r.get("screen"):                 # where its lyrics show, and how long the last words stay up after them
+                seg["bar"] = ps.song.numerator / service.BAR
+                for s, x in zip(seg["sections"], lyric_text.service_parts(ps.song, r["screen"], ps.placements)):
+                    s.update(words=x["words"], hold=x["hold"] / service.BAR)
             if getattr(ps.song, "set_path", None):      # a custom .als: only its own reference track plays
                 seg["reference"] = getattr(ps.song, "set_reference", None) is not None
             else:
@@ -1789,7 +1794,7 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
                            mixes=fx["mixes"], default_mix=fx["default_mix"],
                            library_arrangements=mine, arrangement_bpm=getattr(eff, "arr_bpm", None), song_name=info.get("title") or it.title,
                            files=local_files(f, [f / r for r in fx["files"]]), lyrics=fx["lyrics"], timed=fx["timed"], layouts=fx.get("layouts") or [],
-                           default_layout=fx.get("default_layout") or lyric_text.DEFAULT,
+                           screen=fx.get("screen") if fx["timed"] else None, default_layout=fx.get("default_layout") or lyric_text.DEFAULT,
                            saved_arrangement=it.arrangement in saved,
                            transpose=service.transpose_steps(info["key"], eff.key)
                            if info["key"] and eff.key and service.key_root(eff.key) is not None else 0)
@@ -2183,6 +2188,7 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
     if not lyric_text.valid_layout_choice(want_lyrics):
         want_lyrics = lyric_text.DEFAULT
     lyr_off = production.clean_loops(((state or {}).get("production") or {}).get("lyrics_off"))
+    lyr_hold = production.clean_holds(((state or {}).get("production") or {}).get("lyrics_hold"))
     lyr_shift = production.clean_shifts(((state or {}).get("production") or {}).get("lyric_shift"))
     out, notes = {}, []
     for it in items:
@@ -2205,9 +2211,8 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
         first = placements[0] if placements else None
         try:                                    # the slides on screen as it plays: [beat, text], "" for a blank
             cues = [[round(pc.time, 3), pc.cue.text or ""]
-                    for pc in service.drop_lyrics(service.shift_cues(service.song_cues(placed, service.pick_for(it, want_lyrics))[1],
-                                                                     lyr_shift.get(str(it.id))),
-                                                  service.lyric_gaps(placed, lyr_off.get(str(it.id))))]
+                    for pc in service.shift_cues(service.song_cues(placed, service.pick_for(it, want_lyrics), lyr_off, lyr_hold)[1],
+                                                 lyr_shift.get(str(it.id)))]
         except (OSError, ValueError, KeyError, TypeError):
             cues = []
         out[str(it.id)] = {"id": rel_id(lib.resolve(), f.resolve()), "title": it.title, "sequence": it.sequence or None,
