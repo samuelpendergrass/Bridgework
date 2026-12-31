@@ -46,6 +46,7 @@ from . import production
 from . import updater
 from . import song_import as si
 from . import song_lyrics
+from . import rebuild
 from . import rehearsal
 from . import spanish_engine
 from . import themes
@@ -1095,10 +1096,11 @@ def return_song(library: Path, folder: str, frm: str) -> bool:
 
 
 def resolve_copies(root: Path, keep: str, others: list, bring: dict = None, loan_to: list = None,
-                   add_sets: list = None) -> dict:
+                   add_sets: list = None, rebuilt: list = None) -> dict:
     """Keep one copy of a song: the others go to _Deleted Songs and the kept one is loaned to
     the folders they were in, after bringing the chosen items over from them. `add_sets`: other copies
-    that are folders of Live projects; they move into the kept song (Sets/) as its arrangements."""
+    that are folders of Live projects; they move into the kept song (Sets/) as its arrangements. `rebuilt`: their
+    versions rebuilt from the kept song's multitracks instead (rebuild.py)."""
     lib = (root / "Library").resolve()
     k = _under(lib, keep)
     os_ = [_under(lib, o) for o in others]
@@ -1107,7 +1109,7 @@ def resolve_copies(root: Path, keep: str, others: list, bring: dict = None, loan
     check_not_editing([k, *os_], "changing {name}")
     out = libids.remove_copies(root, lib, k, os_, {str(a): [str(x) for x in b or []] for a, b in (bring or {}).items()},
                                None if loan_to is None else [str(x) for x in loan_to],
-                               [_under(lib, a) for a in add_sets or []])
+                               [_under(lib, a) for a in add_sets or []], list(rebuilt or []))
     return dict(out, folder=rel_id(lib, k))
 
 
@@ -2716,6 +2718,14 @@ def make_handler(state: dict):
                     for row, f in zip(out["songs"], folders):
                         row["about"] = compare_about(root(), lib(), f, used)
                     return self._send(200, out)
+                if path == "/api/library/rebuild":          # existing versions, rebuilt from the raw multitracks (rebuild.py)
+                    q = self._query()
+                    if q.get("id"):
+                        return self._send(200, rebuild.state(q["id"]))
+                    return self._send(200, rebuild.before(song_folder(q["keep"]), song_folder(q["from"]), q.get("name", "")))
+                if path == "/api/library/rebuild/clip":
+                    q = self._query()
+                    return self._send(200, rebuild.clip(song_folder(q["folder"]), q["file"], float(q["from"]), float(q["to"])), "audio/wav")
                 if path == "/api/library/compare-wave":
                     return self._send(200, compare_wave(song_folder(self._query()["song"])))
                 if path == "/api/services":
@@ -2802,6 +2812,18 @@ def make_handler(state: dict):
                     except Exception as e:            # the answers still count
                         log.info("Couldn't update the song set of %s: %s", f.name, e)
                     return self._send(200, dict(set_lyrics.payload(f, s), song=song_entry(f, lib())))
+                if path == "/api/library/rebuild/start":
+                    return self._send(200, rebuild.start(song_folder(body["keep"]), song_folder(body["from"]), str(body.get("name") or "")))
+                if path == "/api/library/rebuild/stop":
+                    rebuild.stop(str(body.get("id") or ""))
+                    return self._send(200, {"stopped": True})
+                if path == "/api/library/rebuild/save":     # one song: an arrangement that played its Ableton set, rebuilt
+                    f = song_folder(body["folder"])
+                    check_not_editing([f])
+                    libids._snapshot(root(), f)
+                    rebuild.save(f, [dict(body["version"])], replace=True)
+                    editors.clear()
+                    return self._send(200, song_entry(f, lib()))
                 if path == "/api/library/duplicate":
                     f = song_folder(body["folder"])
                     check_not_editing([f])
@@ -2898,7 +2920,8 @@ def make_handler(state: dict):
                     return self._send(200, {"ok": True})
                 if path == "/api/library/resolve-copies":
                     r = resolve_copies(root(), str(body["keep"]), [str(x) for x in body.get("others") or []], body.get("bring") or {},
-                                       body.get("loan_to"), [str(x) for x in body.get("add_sets") or []])
+                                       body.get("loan_to"), [str(x) for x in body.get("add_sets") or []],
+                                       [dict(v) for v in body.get("rebuilt") or []])
                     editors.clear()
                     log.info("Kept %s; copies moved to %s; brought: %s", r["folder"], ", ".join(r["moved_to"]), ", ".join(r["brought"]) or "nothing")
                     return self._send(200, r)

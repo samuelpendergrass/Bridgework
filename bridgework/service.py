@@ -22,7 +22,7 @@ from __future__ import annotations
 import math
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -765,9 +765,8 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
             if until is not None:
                 over = ps.start + r.dst_start + (r.src_end - r.src_start) - until
                 if over > 0:
-                    r = si.Placement(r.name, r.src_start, r.src_end - over, r.dst_start,
-                                     fade=max(0.0, r.fade - over) if r.fade else 0.0, fade_in=r.fade_in,
-                                     xout=max(0.0, r.xout - over), xin=r.xin)
+                    r = replace(r, src_end=r.src_end - over, fade=max(0.0, r.fade - over) if r.fade else 0.0,
+                                xout=max(0.0, r.xout - over))      # (a set's clip keeps its own file, pitch and gain)
                 if r.src_end <= r.src_start:
                     continue
             clips.append(si._audio_clip(stem, ps.song, clip_id, r, ps.start,
@@ -889,7 +888,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
                 for r in ref_regions(ps):
                     if until is not None and ps.start + r.dst_start + (r.src_end - r.src_start) > until:
                         r = si.Placement(r.name, r.src_start, r.src_end - (ps.start + r.dst_start + r.src_end - r.src_start - until),
-                                         r.dst_start, fade=r.fade, fade_in=r.fade_in, pitch=r.pitch, warp=r.warp, src_stem=r.src_stem)
+                                         r.dst_start, fade=r.fade, fade_in=r.fade_in, pitch=r.pitch, warp=r.warp, src_stem=r.src_stem, gain=r.gain)
                         if r.src_end <= r.src_start:
                             continue
                     clips.append(si._audio_clip(rs, ps.song, clip_id, r, ps.start, ps.transpose, location(ps, r.src_stem or rs),

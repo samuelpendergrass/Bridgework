@@ -179,7 +179,7 @@ async function rhGroups(my,a,report,alive){
   for(const t of tr){const isG=/guide/i.test(t.name),isC=/click/i.test(t.name),cue=isG||isC,part=cue?(a.split?(isG?"guide":"click"):"cues"):stemPart({name:t.name})||"rest",
     acc=group(part,cue||rhKeeps(part)?0:my.steps+comp,/vocal|soprano|alto|tenor|bgv/i.test(t.name+" "+part)),gain=cue?1:Math.pow(10,(t.db||0)/20);
    for(const f of new Set(t.clips.map(c=>c.file))){const buf=await load(async()=>soloBuf[f]||decode(f),t.name);if(!alive())return null;
-    for(const c of t.clips)if(c.file===f)addW(acc,buf,c.src,c.at,c.at+c.len,gain,c.fin||0,c.fout||0)}}}
+    for(const c of t.clips)if(c.file===f)addW(acc,buf,c.src,c.at,c.at+c.len,gain*Math.pow(10,(c.gain||0)/20),c.fin||0,c.fout||0)}}}
  else{const clickEnd=(L?L.click_end:S.click_end)??Infinity,guide=guideStem(),guideFile=guide&&((L&&L.guide_file)||guide.file);
   const levels=(((S.settings.mixes)||[]).find(m=>m.name===my.mix)||{}).tracks||{};
   const used=rhUsed(),drop=(part,auto)=>my.spare&&rhSpare(part,auto,used);

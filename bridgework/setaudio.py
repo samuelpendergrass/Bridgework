@@ -43,6 +43,7 @@ class SetClip:
     fade_out: float = 0.0
     name: str = ""
     file: str = ""         # the audio, relative to the song folder ("" when it couldn't be found)
+    gain: float = 0.0      # the clip's own gain (dB): Live turns a consolidated file up as far as it goes and the clip down to match
 
 
 @dataclass
@@ -183,13 +184,18 @@ def _is_count_in(label: str) -> bool:
     return bool(re.match(r"count", label, re.I))
 
 
-def _db(t) -> float:
-    """A track's fader in dB (Live keeps it as a linear gain)."""
+def _gain_db(value, digits: int = 2) -> float:
+    """A linear gain, as Live keeps faders and clip gains, in dB."""
     try:
-        g = float(_v(t, "DeviceChain/Mixer/Volume/Manual", "1"))
+        g = float(value)
     except (TypeError, ValueError):
         return 0.0
-    return round(20 * math.log10(g), 1) if g > 0 else -60.0
+    return round(20 * math.log10(g), digits) if g > 0 else -60.0
+
+
+def _db(t) -> float:
+    """A track's fader in dB."""
+    return _gain_db(_v(t, "DeviceChain/Mixer/Volume/Manual", "1"), 1)
 
 
 def chosen_reference(song_dir: Path, path: Path) -> str:
@@ -242,7 +248,8 @@ def read(path: Path, song_dir: Path = None, bar: float = None, loose: bool = Fal
             clips.append(SetClip(float(c.get("Time")), _f(c, "CurrentEnd"), _f(c, "Loop/LoopStart"), warped, warp,
                                  pitch, _f(c, "Fades/FadeInLength"), _f(c, "Fades/FadeOutLength"),
                                  clean_label(_v(c, "Name", "")),
-                                 os.path.relpath(found, song_dir).replace(os.sep, "/") if found else ""))
+                                 os.path.relpath(found, song_dir).replace(os.sep, "/") if found else "",
+                                 _gain_db(_v(c, "SampleVolume", "1"))))
         if not clips:
             continue
         col = _v(t, "Color") or _v(t, "ColorIndex")
@@ -619,7 +626,7 @@ def stems_of(sa: SetAudio, folder: Path, bpm: float) -> list:
                 src, warp = c.start * spb, None
                 fin, fout = c.fade_in * spb, c.fade_out * spb
             regions.append(si.Placement(tr.name, src, src + length, dst, fade=min(fout, length),
-                                        fade_in=min(fin, length), pitch=c.pitch, warp=warp,
+                                        fade_in=min(fin, length), pitch=c.pitch, warp=warp, gain=c.gain,
                                         src_stem=stem_of(tr.name, c.file, tr.color, tr.on)))
         stem.clips = regions
         stems.append(stem)
@@ -723,9 +730,9 @@ def _sec_at(warp, beat: float) -> float:
 
 def play_plan(song) -> dict:
     """What a set song (from `song_for`) plays, for the browser to cut together like the build does:
-    {"tracks": [{"name", "on", "db", "clips": [{"file", "at", "src", "len", "fin", "fout"}]}], "notes": []}.
+    {"tracks": [{"name", "on", "db", "clips": [{"file", "at", "src", "len", "fin", "fout", "gain"}]}], "notes": []}.
     `file` is "set:" + the audio's path from the MultiTracks folder, `at` the beat in the song, `src` the beats
-    (at the song's tempo) into the file, `len` beats. A pitched clip plays at its own pitch and a clip warped at
+    (at the song's tempo) into the file, `len` beats, `gain` the clip's own dB (under the track's `db`). A pitched clip plays at its own pitch and a clip warped at
     another tempo than the song's plays at the song's: both are said in the notes."""
     spb = 60.0 / song.bpm
     tracks, pitched, off_tempo = [], set(), set()
@@ -748,7 +755,7 @@ def play_plan(song) -> dict:
             if r.pitch:
                 pitched.add(st.name)
             clips.append({"file": "set:" + ref.file, "at": r.dst_start, "src": max(0.0, src), "len": length,
-                          "fin": r.fade_in or 0.0, "fout": r.fade or 0.0})
+                          "fin": r.fade_in or 0.0, "fout": r.fade or 0.0, "gain": r.gain})
         if clips:
             tracks.append({"name": st.name, "on": bool(getattr(st, "on", True)), "db": float(getattr(st, "db", 0.0) or 0.0),
                            "clips": clips})

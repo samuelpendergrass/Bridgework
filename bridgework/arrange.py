@@ -27,6 +27,7 @@ ALIASES = {
 
 def normalize(name: str) -> str:
     n = re.sub(r"[^a-z0-9]+", " ", name.lower()).strip()
+    n = re.sub(r"^turn around\b", "turnaround", n)
     n = re.sub(r"^pre ?ch(?:or|orus)?\b", "pre chorus", n)          # PreCH, Pre-Chorus, Pre Ch
     m = re.match(r"([a-z]+) ?(\d*)$", n)
     if m and m.group(1) in ALIASES:
@@ -126,7 +127,7 @@ def item_bleed(x, beats_per_bar: float) -> float:
     """A crossfade in beats, from {"bleed": quarter bars}: negative starts it that far before the part (the part's
     audio from before it fades in under the end of the part before); positive runs it that far past the part's end
     (the part rings on, fading out, under the start of the next). Built as Live's own crossfade between the clips."""
-    v = x.get("bleed") if isinstance(x, dict) else None
+    v = x.get("bleed") if isinstance(x, dict) else None      # ("hard": true with it: a plain cut there, no crossfade)
     if isinstance(v, int) and not isinstance(v, bool) and v:
         return max(-64, min(64, v)) * beats_per_bar / 4
     return 0.0
@@ -192,6 +193,7 @@ def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
             guide, lib = slots[si.cue_key(wanted)], wanted      # the song's Guide has no such cue: the cue folder's
         out.append(Placement(wanted, a, b, t, guide=guide, lyric_src=lyr if isinstance(lyr, int) else None,
                              fade=item_fade(x, b - a, song.numerator), fade_in=fin, pre=pre, xl=max(0.0, -bleed), xr=max(0.0, bleed),
+                             hard=bool(bleed and x.get("hard")),
                              guide_off=cue == -1, guide_lib=lib,
                              lyric_alt=x.get("alt") if isinstance(x, dict) and isinstance(x.get("alt"), str) else None))
         t += b - a

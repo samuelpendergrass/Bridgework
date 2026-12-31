@@ -133,7 +133,7 @@ function drawArrange(m){arrInit();arrRelayout();
     b&&o.cue!=null?$("small",{class:"aplays",text:b.guide_off?"Guide: none":"Guide: "+b.guide_says}):null,
    o.fadein?$("div",{class:"afadein"+(o.fadein==="pre"?" pre":""),style:"width:"+(o.fadein==="pre"?12:Math.min(100,o.fadein==="all"?100:o.fadein/Math.max(1,bars(i))*100))+"%"}):null,
    o.fade?$("div",{class:"afade",style:"width:"+Math.min(100,o.fade==="all"?100:o.fade/Math.max(1,bars(i))*100)+"%"}):null,
-   o.bleed?$("div",{class:"ableed "+(o.bleed<0?"l":"r"),style:"width:"+(Math.abs(o.bleed)/4/Math.max(0.25,bars(i))*100)+"%;--c:"+secColor(n),title:"Crossfades "+qBars(o.bleed)+(o.bleed<0?" into the part before":" into the next part")+(ro?"":" · drag the arrow to change it")},
+   o.bleed?$("div",{class:"ableed "+(o.bleed<0?"l":"r"),style:"width:"+(Math.abs(o.bleed)/4/Math.max(0.25,bars(i))*100)+"%;--c:"+secColor(n),title:(o.hard?"Cuts ":"Crossfades ")+qBars(o.bleed)+(o.bleed<0?" into the part before":" into the next part")+(ro?"":" · drag the arrow to change it")},
     $("span",{class:"bleedarrow",text:o.bleed<0?"◀":"▶",onmousedown:ro?null:e=>bleedDrag(e,i,el,bars(i))})):null,
    ...(!ro&&bsel.size===1&&bsel.has(i)&&!o.bleed?[$("span",{class:"bleedgrip l",title:"Drag left to crossfade into the part before",onmousedown:e=>bleedDrag(e,i,el,bars(i))},"◀"),
     $("span",{class:"bleedgrip r",title:"Drag right to crossfade into the next part",onmousedown:e=>bleedDrag(e,i,el,bars(i))},"▶")]:[]),

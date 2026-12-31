@@ -35,8 +35,8 @@ async function apPlaySet(L){const pl=L.plan,bpm=L.set.bpm||S.bpm;
   if(AC.state==="suspended")AC.resume();
   if(apP>=L.beats-0.01)apP=0;
   const spb=60/bpm,at=AC.currentTime+0.05,P=apP,srcs=[];
-  for(const t of tracks){const lvl=Math.pow(10,(t.db||0)/20);
-   for(const c of t.clips){const d0=c.at,d1=c.at+c.len,from=Math.max(d0,P);if(d1<=from)continue;
+  for(const t of tracks){
+   for(const c of t.clips){const lvl=Math.pow(10,((t.db||0)+(c.gain||0))/20);const d0=c.at,d1=c.at+c.len,from=Math.max(d0,P);if(d1<=from)continue;
     let when=at+(from-P)*spb,off=(c.src+(from-d0))*spb,dur=(d1-from)*spb;if(off<0){when-=off;dur+=off;off=0}if(dur<=0)continue;
     const x=AC.createBufferSource();x.buffer=buf[c.file];const gn=AC.createGain(),t0=at+(d0-P)*spb,t1=at+(d1-P)*spb;
     const g=u=>{let v=lvl;if(c.fin)v=Math.min(v,lvl*Math.max(0,(u-t0)/(c.fin*spb)));if(c.fout)v=Math.min(v,lvl*Math.max(0,(t1-u)/(c.fout*spb)));return v};

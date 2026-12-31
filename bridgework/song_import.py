@@ -646,7 +646,9 @@ class Placement:
     xout: float = 0.0   # (a clip) Live crossfade at its end: the clip fades out over its last `xout` beats while
                         # the next clip, its partner, fades in over the same stretch with its own audio before its start
     xin: float = 0.0    # (a clip) the partner of the clip before's crossfade, this many beats long
+    hard: bool = False  # `xl`/`xr` move the cut instead of crossfading over it
     pitch: int = 0      # (a clip from a set) its own transposition, on top of the service's
+    gain: float = 0.0   # (a clip from a set) its own gain in dB, under the track's fader
     warp: Optional[List[Tuple[float, float]]] = None   # (a clip from a set) its warp markers: (clip beat, file seconds)
     src_stem: Optional["Stem"] = None   # (a clip from a set) the audio file it plays, when not the track's first
 
@@ -699,12 +701,31 @@ def unfaded(p: Placement) -> Placement:
         if p.fade or p.fade_in or p.pre or p.post or p.xl or p.xr else p
 
 
+def _move_cuts(rs: List[Placement]) -> None:
+    """A part cut in early (or ringing on late) with no crossfade: where two clips meet, the cut itself moves."""
+    for r, nxt in zip(rs, rs[1:]):
+        if abs(nxt.dst_start - r.dst_end) > 1e-6:
+            continue
+        if r.hard and r.xr > 0:
+            by = min(r.xr, nxt.src_end - nxt.src_start - 1e-6)
+            r.xr = 0.0
+        elif nxt.hard and nxt.xl > 0:
+            by = -min(nxt.xl, r.src_end - r.src_start - 1e-6, nxt.src_start)
+            nxt.xl = 0.0
+        else:
+            continue
+        r.src_end += by
+        nxt.src_start += by
+        nxt.dst_start += by
+
+
 def prefaded(regions: List[Placement]) -> List[Placement]:
     """Crossfades, then pre-fades: where two clips meet and a crossfade is asked for, they cross the way Live does
     it (both play across the stretch, one fading out and the other in). A pre-fade starts `pre` beats early with the
     song's audio from before its section, fading in; the region before it is cut short there (it can't overlap)."""
     rs = [Placement(r.name, r.src_start, r.src_end, r.dst_start, fade=r.fade, fade_in=r.fade_in, pre=r.pre, post=r.post,
-                    xl=r.xl, xr=r.xr) for r in regions]
+                    xl=r.xl, xr=r.xr, hard=r.hard) for r in regions]
+    _move_cuts(rs)
     for k, r in enumerate(rs):
         nxt = rs[k + 1] if k + 1 < len(rs) else None
         if nxt is not None and (r.xr > 0 or nxt.xl > 0) and abs(nxt.dst_start - r.dst_end) < 1e-6:
@@ -809,7 +830,7 @@ def regions_for(stem: Stem, placements: List[Placement], song: Song) -> List[Pla
     only up to click_end."""
     if stem.clips is not None:
         return [Placement(r.name, r.src_start, r.src_end, r.dst_start, fade=r.fade, fade_in=r.fade_in,
-                          pitch=r.pitch, warp=r.warp, src_stem=r.src_stem) for r in stem.clips]
+                          pitch=r.pitch, warp=r.warp, src_stem=r.src_stem, gain=r.gain) for r in stem.clips]
     regions = stem_regions(stem.name, placements, song.numerator)
     if re.search(r"click", stem.name, re.I) and not re.search(r"guide", stem.name, re.I):
         end = click_end(song, placements)
@@ -850,13 +871,14 @@ def audio_regions(placements: List[Placement]) -> List[Placement]:
     for p in placements:
         last = out[-1] if out else None
         # a faded part gets its own clip, so its fades land at its start and end
-        if last and not last.fade and not last.post and not last.xr and not p.fade_in and not p.pre and not p.xl and abs(last.src_end - p.src_start) < 1e-6 \
+        if last and not last.fade and not last.post and not last.xr and not p.fade_in and not p.pre and not p.xl \
+                and not (last.xl and p.xr and last.hard != p.hard) and abs(last.src_end - p.src_start) < 1e-6 \
                 and abs(last.dst_end - p.dst_start) < 1e-6:
             out[-1] = Placement(last.name, last.src_start, p.src_end, last.dst_start, fade=p.fade, fade_in=last.fade_in,
-                                pre=last.pre, post=p.post, xl=last.xl, xr=p.xr)
+                                pre=last.pre, post=p.post, xl=last.xl, xr=p.xr, hard=last.hard if last.xl else p.hard)
         else:
             out.append(Placement(p.name, p.src_start, p.src_end, p.dst_start, fade=p.fade, fade_in=p.fade_in, pre=p.pre,
-                                 post=p.post, xl=p.xl, xr=p.xr))
+                                 post=p.post, xl=p.xl, xr=p.xr, hard=p.hard))
     if out and placements[-1].tail:
         out[-1].src_end += placements[-1].tail   # the audio rings on past the end
     return out
@@ -1184,6 +1206,8 @@ def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
     c = re.sub(r'<Path Value="[^"]*" />', f"<Path Value={quoteattr(location.absolute)} />", c)
     c = re.sub(r'<WarpMode Value="\d+" />', f'<WarpMode Value="{WARP_MODE}" />', c)
     c = re.sub(r'<PitchCoarse Value="[^"]*" />', f'<PitchCoarse Value="{transpose}" />', c)
+    if region.gain:
+        c = re.sub(r'<SampleVolume Value="[^"]*" />', f'<SampleVolume Value="{10 ** (region.gain / 20):.10g}" />', c, count=1)
     c = re.sub(r'<OriginalFileSize Value="\d+" />', f'<OriginalFileSize Value="{stem.size}" />', c)
     c = re.sub(r'<OriginalCrc Value="\d+" />', '<OriginalCrc Value="0" />', c)
     c = re.sub(r'<DefaultDuration Value="\d+" />', f'<DefaultDuration Value="{stem.frames}" />', c)
