@@ -40,7 +40,7 @@ desktop add-on (`connect/claude/`), which has the same commands and questions (`
   has less to get wrong. Nothing the model can call saves anything.
 - **Commands** (`commands.py`). A request goes first to the steps that know its wording (below), which are instant. Whatever they don't
   hear goes to the model, which picks one command and fills in its blanks: `new_intro`, `add_section`, `make_instrumental`, `use_dynamics`,
-  `borrow_bars`, `leave_out`, `repeat_section`, `play_from`, `make_shorter`, `set_order`, `use_arrangement`, or `not_sure` when it could be
+  `borrow_bars`, `fade`, `crossfade`, `leave_out`, `repeat_section`, `play_from`, `make_shorter`, `set_order`, `use_arrangement`, or `not_sure` when it could be
   two things. It also has `read_service`, `read_song`, `propose_mix`, `last_played` and `cant_do`. Commands run the same code as the
   steps, so they ask the same questions and make the same changes. To teach the chat something new, add a command, not a wording.
   - A blank nothing in the message is about is emptied (`grounded`), so Bridgework asks instead of taking the model's guess.
@@ -99,6 +99,9 @@ desktop add-on (`connect/claude/`), which has the same commands and questions (`
   A change to an arrangement the service doesn't play is saved with the song, and the service keeps its own.
 - **No question comes round twice.** A name that fits a section exactly ("Chorus 2A", "Chorus 2 (2nd time)") is that section (`exactly`), buttons
   say "(1st time)" when there's a 2nd, one picked from the list is that section whatever the arrangement calls it (`chip`), and if an answer would bring the same question back the chat stops and says so (`AGAIN`).
+- **Fades and crossfades** (`fades.py`): "fade out the bridge over 2 beats", "fade the drums in on chorus 2, 1 bar", "crossfade chorus 1 into
+  the bridge, 2 seconds". Any length in beats, bars or seconds; it asks when none was said, and which section when several fit. Saved on the
+  block as the Arrangements tab does (`fade`, `fadein`, `fades` for one track, `bleed`). Click and Guide never fade.
 - **Some bars from another section** (`borrow.py`), without the model: "use the first 4 bars of pre ch 2 for pre ch 1", "put the last 2
   bars of chorus 3 on the last 2 bars of chorus 1". Only those bars change: the section keeps its length, its lyrics and the rest of
   its own audio, and vocals are off in the borrowed bars unless they say "with the vocals". "Repeat them" fills the section. It asks

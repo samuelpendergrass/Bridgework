@@ -59,7 +59,8 @@ def _put_swaps(song: si.Song, arrangements: list, places: dict, halves: dict) ->
                 src += lo - t0
                 i = next((i for i, (_, x, y) in enumerate(secs) if x - 1e-6 <= src < y - 1e-6), None)
                 if hi - lo > 1e-6 and i is not None:
-                    new.append({**s, "at": round((lo - p.src_start) / bar), "bars": max(1, round((hi - lo) / bar)), "audio": i,
+                    gone = {k for k, cut in (("in", lo > t0 + 1e-6), ("out", hi < t1 - 1e-6)) if cut}       # that end is in another part
+                    new.append({**{k: v for k, v in s.items() if k not in gone}, "at": round((lo - p.src_start) / bar), "bars": max(1, round((hi - lo) / bar)), "audio": i,
                                 "from": round((src - secs[i][1]) / bar)})
             todo[k] = new
         for k, new in todo.items():
@@ -274,18 +275,20 @@ def clean_arrangements(items, imported: str = "") -> list:
                 if arrange.item_swaps(x):
                     item["swap"] = arrange.item_swaps(x)             # some of its bars play other bars of the song
                 f = x.get("fade")
-                if f == "all" or isinstance(f, int) and not isinstance(f, bool) and 0 < f <= 200:
-                    item["fade"] = f                                 # the stems fade out at its end
+                if f == "all" or (arrange.amount(f, 200) or 0) > 0:
+                    item["fade"] = f if f == "all" else arrange.amount(f, 200)        # the stems fade out at its end
+                if arrange.track_fades(x):
+                    item["fades"] = arrange.track_fades(x)           # one track's own, in place of those
                 if isinstance(x.get("alt"), str):                   # alternate lyrics chosen ("" = the original)
                     item["alt"] = re.sub(r"\s+", " ", x["alt"]).strip()[:40]
                 if isinstance(x.get("cue"), int) and not isinstance(x.get("cue"), bool) and x["cue"] >= -1:
                     item["cue"] = x["cue"]                           # the Guide cue chosen by hand (-1: none)
                 f = x.get("fadein")
-                if f in ("all", "pre") or isinstance(f, int) and not isinstance(f, bool) and 0 < f <= 200:
-                    item["fadein"] = f                               # ... and in at its start (or a bar early)
+                if f in ("all", "pre") or (arrange.amount(f, 200) or 0) > 0:
+                    item["fadein"] = f if f in ("all", "pre") else arrange.amount(f, 200)        # ... and in at its start (or a bar early)
                 f = x.get("bleed")
-                if isinstance(f, int) and not isinstance(f, bool) and f and -64 <= f <= 64:
-                    item["bleed"] = f                                # crossfade: quarter bars into the part before (−) or after (+)
+                if arrange.amount(f, 64):
+                    item["bleed"] = arrange.amount(f, 64)            # crossfade: quarter bars into the part before (−) or after (+)
                     if x.get("hard") is True:
                         item["hard"] = True                          # ... as a plain cut that much early or late, no crossfade
                 if tempo.clean(x.get("slow")):
@@ -343,7 +346,7 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
                "src_end": p.src_end, "start": p.dst_start, "end": p.dst_end,
                "lyrics": (lambda v: -1 if v is None else v)(si.lyric_section(p, index)),
                "no_lyrics": p.lyric_src == -1, "no_vocals": p.no_vocals,
-               "swap_quiet": any(not w[3] for w in p.swap),      # borrowed bars with the vocal tracks off
+               "swap_quiet": bool(p.tracks or p.fades) or any(not w[3] for w in p.swap),      # borrowed bars with the vocal tracks off
                "guide": [p.guide[0], p.guide[1]] if p.guide else None,
                "guide_off": p.guide_off, "guide_says": says(p), "alt": p.lyric_alt, "guide_lib": bool(p.guide_lib),
                "guide_missing": not p.guide_off and not p.guide_lib and w is not None and not has_cue(p.name)
@@ -367,6 +370,6 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
                 "set": {"file": set_rel, "key": ss.key, "bpm": ss.bpm,
                         "notes": [n.split("] ", 1)[-1] for n in ss.notes if n.startswith("[")]},
                 "plan": setaudio.play_plan(ss)}
-    pieces = si.swapped(placements)
-    regions = {"stems": play(pieces), "vocal": play([p for p in pieces if p.lyric_src != -1 and not p.no_vocals])}
+    regions = {"stems": play(si.swapped(placements)), "vocal": play(si.swapped(placements, vocal=True)),
+               "tracks": {t: play(si.swapped(placements, vocal=si.is_vocal(t), track=t)) for t in sorted({t for p in placements for t in (*p.tracks, *p.fades)})}}
     return {"blocks": blocks, "cuts": cuts, "beats": beats, "regions": regions, "click_end": si.click_end(song, placements)}
