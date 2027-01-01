@@ -4293,7 +4293,7 @@ function tempoLane(g,P,i,r,seg,secs){const bar=seg.measure||4,pulse=seg.pulse||1
   s.innerHTML='<polygon points="0,44 '+line.join(" ")+' 100,44"/><polyline points="'+line.join(" ")+'"/>';c.append(s);
   const inside=t=>t>=a-1e-6&&(t<b-1e-6||k===secs.length-1);
   if(!k)c.append(h("span",{class:"tlval",style:"left:5px;top:"+(y(seg.bpm)+4)+"px",text:fmtBpm(seg.bpm)}));
-  for(const m of marks){const on=!!(pick&&pick.k===m.k),word=m.d?fmtBpm(Math.abs(m.o.by))+" BPM "+(m.o.by>0?"slower":"faster")+" into ":"Tempo into ";
+  for(const m of marks){const on=!!(pick&&pick.k===m.k),word=m.d?slowBy(m.o.by)+" BPM into ":"Tempo into ";
    if(m.d&&m.d.land-m.d.from>1e-6&&inside(m.d.from))c.append(h("button",{id:"slowfrom-"+m.k,class:"tlfrom",style:"left:"+pc(m.d.from)+"%;top:"+y(beatAt(m.d.from))+"px","aria-label":"Where it starts to change into "+ids(m.k)+": over "+slowBars(m.o.bars),title:"Starts here. Drag it, or press ← and →, for a longer or shorter change",onclick:()=>{SV.slow={id:r.id,k:m.k};SV.gapFocus="slowfrom-"+m.k;render()},onkeydown:keys(m,true),onpointerdown:drag(m,true)}));
    if(inside(m.beat)){c.append(h("button",{id:"slow-"+m.k,class:"tldot"+(m.d?" set":"")+(on?" on":""),"aria-pressed":on?"true":"false",style:"left:"+pc(m.beat)+"%;top:"+y(beatAt(m.beat))+"px","aria-label":word+ids(m.k),
      title:word+ids(m.k)+(on?". ↓ and ↑ change it, ← and → move it a beat (Shift: a bar)":""),onclick:()=>{SV.slow={id:r.id,k:m.k,bars:m.o.bars,at:m.o.at};SV.gapFocus="slow-"+m.k;render()},onkeydown:keys(m,false),onpointerdown:m.d||on?drag(m,false):null}));
@@ -4303,11 +4303,13 @@ function tempoLane(g,P,i,r,seg,secs){const bar=seg.measure||4,pulse=seg.pulse||1
  const off=m.o.at/pulse,where=off?slowBeats(Math.abs(off))+(off<0?" before ":" into "):"into ",num=t=>{const v=parseFloat(String(t).replace("−","-").replace(",","."));return isFinite(v)?v:null};
  g.append(h("div",{class:"tledit",role:"group","aria-label":"Tempo into "+ids(m.k),onkeydown:e=>{if(e.key==="Escape"&&e.target.tagName!=="INPUT"){e.stopPropagation();letGo()}}},
   h("b",{text:(off?"":"Into ")+(off?where.charAt(0).toUpperCase()+where.slice(1):"")+ids(m.k)}),
-  numBox({label:"BPM slower",name:"Slower by",unit:"BPM",text:fmtBpm(m.o.by),parse:num,set:v=>set(m,{by:v}),dec:()=>set(m,{by:m.o.by-1}),inc:()=>set(m,{by:m.o.by+1}),changed:false,reset:()=>{}}),
+  numBox({label:"Tempo change",name:"Change",unit:"BPM",text:slowBy(m.o.by),parse:num,set:v=>set(m,{by:v?-v:0}),dec:()=>set(m,{by:m.o.by+1}),inc:()=>set(m,{by:m.o.by-1}),changed:false,reset:()=>{}}),
   numBox({label:"Bars it takes",name:"over",unit:"bars",text:String(Math.round(m.o.bars*100)/100),parse:num,set:v=>reach(m,Math.max(0,v)*bar-(m.d?m.d.land-m.d.from:m.o.bars*bar)),dec:()=>reach(m,-bar),inc:()=>reach(m,bar),decOff:!m.o.bars,changed:false,reset:()=>{}}),
   m.d?h("button",{class:"btn small play",disabled:SV.saving||LS.busy?true:null,title:"Plays from a bar before it starts to change",onclick:()=>{lsWake();lsStop();const S={play_bpm:seg.bpm,tempo:T};LS.from={key:"r"+i,t:lsSec(S,Math.max(0,m.d.from-bar))};lsPlaySong(r,i)}},"▶ Hear it"):"",
   m.d?h("button",{class:"btn small",onclick:()=>set(m,{by:0})},"Remove"):"",
   h("span",{class:"snote",text:m.d?fmtBpm(m.d.to+m.o.by)+" → "+fmtBpm(m.d.to)+(T.dots.some(d=>d.land>m.d.land)?"":", and it stays there"):"Press ↓ to slow down"})))}
+// a slowdown is saved as BPM slower; on the page down is slower and up is faster, so 2 slower reads −2
+const slowBy=by=>(by>0?"−":by<0?"+":"")+fmtBpm(Math.abs(by));
 const slowBeats=n=>{const v=Math.round(n*100)/100;return v+(v===1?" beat":" beats")};
 
 let buildT=null;

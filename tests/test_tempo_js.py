@@ -67,3 +67,13 @@ const F=440,cents=X=>{const w=3000,o=[];let was=null;for(let a=0;a+w<=X.length;a
     assert got["click"] == pytest.approx(got["want"], abs=0.001)
     assert got["drum"] == pytest.approx(got["want"], abs=0.016)
     assert got["off"] < 3 and got["gap"] < 0.12 and got["silent"]          # cents; easing 80 to 70 is 231 of them
+
+
+def test_down_is_slower_on_the_page():
+    """Saved as BPM slower, shown as the change: 2 slower is −2, and + on the box makes it faster."""
+    got = node("const fmtBpm=String;" + between("const slowBy=", "const slowBeats=") + "console.log(JSON.stringify([2,-3,0].map(slowBy)))")
+    assert got == ["−2", "+3", "0"]
+    box = between('numBox({label:"Tempo change"', "changed:")
+    got = node("const numBox=o=>o,m={o:{by:2}},slowBy=String,num=Number,out=[],set=(m,v)=>out.push(v.by);const b=" + box
+               + "});b.inc();b.dec();b.set(-6);b.set(4);b.set(0);console.log(JSON.stringify(out))")
+    assert got == [1, 3, 6, -4, 0]
