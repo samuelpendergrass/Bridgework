@@ -158,6 +158,15 @@ In the Service editor, each song has a **Cues** row under Layout: a lane for eve
 have, with a mark where each cue plays in that service and what it sends. Click one to see it
 or edit it in the song. A device the song has no cues for says so, and takes you to add some.
 
+**Tap tempo.** A MIDI device with tap tempo, like a pedalboard, can follow each song's BPM. Turn it
+on under **Tempo** beside the device in **Settings > Production tracks** and type the controller
+number its MIDI manual gives for tap tempo (64 on a Helix; 30 on a Kemper, with a tap value of 1).
+It uses the output and channel of the device's cues. Every set then taps the song's BPM on each beat
+of the count-in, or on the first four beats of a song that has none. A tempo change inside a song is
+tapped once it lands. The Cues row shows the taps; click them to leave a song out of it in that
+service. If presets store their own tempo, set the device to keep one tempo for all of them (on a
+Helix, **Global Settings > MIDI/Tempo > Tempo Select > Global**), or a preset change can undo the taps.
+
 **Song cues or service cues.** Under each device's name in that row is what it gets in this
 service. *Song cues* are sent as they're saved with each song, the same in every service.
 *Service cues* stay where they are in the songs but are numbered in order through this service,

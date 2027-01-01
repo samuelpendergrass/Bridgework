@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 from . import build_notes, shared
-from . import als, arrange, cues, lyric_regions, lyric_text, lyric_translate, lyrics, planning_center as pc, pro_playlist, pro_write, service, song_import, song_lyrics
+from . import als, arrange, cues, lyric_regions, lyric_text, lyric_translate, lyrics, planning_center as pc, pro_playlist, pro_write, service, song_import, song_lyrics, tempo
 from .propresenter import read_presentation
 
 
@@ -332,7 +332,8 @@ def build_song(folder: Path, template: Path, routes=None, sequence=None, arrange
     mix = song_import.mix_for(song_import.load_settings(folder))          # the song's default mix
     cue_notes, left_out = [], []
     end = placements[-1].dst_end + placements[-1].tail if placements else song.length
-    cue_tracks = cues.tracks([{"song": song, "placements": placements, "cues": cues.load(folder), "start": 0.0, "end": end}],
+    cue_tracks = cues.tracks([{"song": song, "placements": placements, "cues": cues.load(folder), "start": 0.0, "end": end,
+                               "bpm": bpm or song.bpm, "tempo": tempo.of_song(placements, bpm or song.bpm, song.numerator)}],
                              cues.devices(folder), left_out)
     als.write_als(out, song_import.build(song, template, placements, group, clips, mix=mix, colors=_colors_for(folder),
                                               bpm=bpm, cue_tracks=cue_tracks, notes=cue_notes, rig=_rig_for(folder)))
