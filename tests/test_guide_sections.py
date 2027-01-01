@@ -171,7 +171,7 @@ def test_bars_follow_time_signature_changes(tmp_path):
 
 
 def test_a_sections_track_already_there_keeps_its_pauses_and_loops(tmp_path):
-    p = live_set(tmp_path / "s.als", [midi(1, "Sections", [(8, 24, "Old +LOOP"), (40, 44, "Pause +PAUSE")]), audio(2, "Guide", [clip(0, 60)])])
+    p = live_set(tmp_path / "s.als", [audio(2, "Guide", [clip(0, 60)]), midi(1, "Sections", [(8, 24, "Old +LOOP"), (40, 44, "Pause +PAUSE")])])
     out, _ = gs.write(p, [{"time": 24, "name": "Chorus"}, {"time": 8, "name": " Verse  1 "}, {"time": 0, "name": ""}], ["2"])
     assert written(out) == [(8, 24, "Verse 1 +LOOP"), (24, 40, "Chorus"), (40, 44, "Pause +PAUSE")]
     with pytest.raises(ValueError):
@@ -187,3 +187,29 @@ def test_the_sections_track_comes_from_the_template_when_the_set_has_no_midi_tra
         gs.write(p, rows, ["2"])
     t = live_set(tmp_path / "Template.als", [midi(1, "Sections")])
     assert written(gs.write(p, rows, ["2"], t)[0]) == [(4, 32, "Intro")]
+
+
+def test_sections_go_under_their_guide_not_on_another_sections_track(tmp_path):
+    a = cut((0, "Intro"), (16, "V1"), (40, ""))
+    b = cut((40, "Intro"), (56, "CH"), (80, ""))
+    p = live_set(tmp_path / "s.als", [midi(1, "Sections", [(0, 8, "Mine")]), group(10, "One"), audio(11, "Guide", a, 10), audio(12, "Click", [clip(0, 40)], 10),
+                                      audio(13, "Keys", [clip(0, 40)], 10), group(20, "Two"), audio(21, "Guide", b, 20), audio(22, "Keys", [clip(40, 80)], 20)])
+    d = tools.sections_read({"path": str(p)}, tmp_path)
+    assert (d["there"], d["elsewhere"]) == (0, 1)
+    out = Path(tools.sections_write({"path": str(p), "tracks": d["picked"], "rows": d["rows"]}, tmp_path)["wrote"])
+
+    def sections(path):
+        xml = als.read_als(path)
+        ts = list(als.tracks(xml))
+        return [(ts[k - 1].name if k else "", gs._group(xml, t), [c[2] for c in gs._clips_there(t.body(xml))]) for k, t in enumerate(ts) if t.name == "Sections"]
+    want = [("", "-1", ["Mine"]), ("Guide", "10", ["Count In", "Intro", "Verse 1"]), ("Guide", "20", ["Intro", "Chorus"])]
+    got = sections(out)
+    assert [(x, g, [n for n in c if n != "Count In" or g == "10"]) for x, g, c in got] == want
+    # the copy has one under each Guide now: written on again, not added to
+    d = tools.sections_read({"path": str(out)}, tmp_path)
+    assert d["there"] == sum(len(c) for _, g, c in got if g != "-1")
+    again = tools.sections_write({"path": str(out), "tracks": d["picked"], "rows": d["rows"]}, tmp_path)["wrote"]
+    assert sections(Path(again)) == got
+    for kind in (r"\w+Track", "AutomationTarget"):
+        ids = gs.re.findall(rf'<{kind} Id="(\d+)"', als.read_als(out))
+        assert len(ids) == len(set(ids))

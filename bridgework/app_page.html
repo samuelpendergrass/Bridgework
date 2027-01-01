@@ -1191,7 +1191,7 @@ async function gsPlay(r){const was=GS.playing;gsStop();if(was===r.sound){render(
 async function gsWrite(){const D=GS.D,rows=D.rows.filter(r=>r.on&&r.name.trim());if(GS.busy||!rows.length)return;
  if(D.exists&&!(await ask("Replace the copy that's already there?\n\n"+D.out,"Replace",{danger:true})))return;
  const n=++GS.seq;GS.busy="Writing the new copy…";GS.err="";render();
- try{const r=await api("/api/tools/sections/write",{path:D.path,tracks:D.picked,rows:rows.map(r=>({time:r.time,name:r.name}))});if(n!==GS.seq)return;GS.wrote=r.wrote;D.exists=true}
+ try{const r=await api("/api/tools/sections/write",{path:D.path,tracks:D.picked,rows:rows.map(r=>({time:r.time,name:r.name,track:r.track}))});if(n!==GS.seq)return;GS.wrote=r.wrote;D.exists=true}
  catch(e){if(n!==GS.seq)return;GS.err=e.message}
  GS.busy="";if(toolsHere())render()}
 function gsRow(r,i){const D=GS.D,len=gsBar(r.time);
@@ -1211,14 +1211,15 @@ function gsView(tool){const D=GS.D,step=(l,...k)=>h("div",{class:"tstep"},h("div
   const about=t=>(t.group?t.group+" › ":"")+t.name+" · bars "+gsWhere(t.from).split(".")[0]+" to "+gsWhere(Math.max(t.from,t.to-0.01)).split(".")[0]+(t.named>1?" · cut into sections":"")+(t.on?"":" · off");
   form.push(step("Guide track",h("div",{class:"tchips"},shown.map(t=>toolChip(about(t),D.picked.includes(t.id),()=>gsAgain({tracks:D.picked.includes(t.id)?D.picked.filter(x=>x!==t.id):D.picked.concat(t.id)}))),
      more?h("button",{class:"btn small",onclick:()=>{GS.all=!GS.all;render()}},GS.all?"Only Guide tracks":"Show every audio track"):""),
-    h("div",{class:"note",text:"Sections come from every track that's picked, so a set can have a Guide for each song."})));
+    h("div",{class:"note",text:"Sections come from every track that's picked, so a set can have a Guide for each song. They go on a Sections track under the Guide, made if there isn't one there."})));
   form.push(step("A section starts",h("div",{class:"tchips"},[[1,"1 bar after its cue"],[2,"2 bars after"],[0,"On its cue"]].map(([v,l])=>toolChip(l,D.lead===v,()=>{if(D.lead!==v)gsAgain({lead:v})})))));
   if(D.can.names)form.push(step("Take the names from",h("div",{class:"tchips"},[["auto","Clip names, else listen"],["names","Clip names only"],["listen","Listen to all of it"]].map(([v,l])=>toolChip(l,D.how===v,()=>{if(D.how!==v)gsAgain({how:v})})))))}
  const out=[];
  if(GS.err)out.push(h("p",{class:"red",role:"alert",text:GS.err}));
  if(GS.busy)out.push(toolBusy(GS.busy));
  if(D&&!(GS.busy&&!D.rows.length)){const on=D.rows.filter(r=>r.on&&r.name.trim()).length,asks=D.rows.filter(r=>r.how==="ask"&&!r.name).length,warn=D.problems.slice();
-  if(D.there)warn.push("This set already has a Sections track with "+D.there+(D.there===1?" clip":" clips")+". In the new copy these replace them; pauses stay.");
+  if(D.there)warn.push("There's already a Sections track under the Guide with "+D.there+(D.there===1?" clip":" clips")+". In the new copy these replace them; pauses stay.");
+  if(D.elsewhere)warn.push((D.elsewhere===1?"Another Sections track":D.elsewhere+" other Sections tracks")+" in this set "+(D.elsewhere===1?"has":"have")+" clips too. "+(D.elsewhere===1?"It stays as it is.":"They stay as they are."));
   if(warn.length)out.push(h("ul",{class:"twarn"},warn.map(p=>h("li",{text:p}))));
   if(!D.rows.length)out.push(h("p",{class:"dim",text:D.picked.length?"No sections were found on that track. Try another one.":"Pick the Guide track."}));
   else out.push(h("div",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"Sections"}),h("span",{class:"dim",text:on+" to write"}),h("div",{class:"grow"}),
