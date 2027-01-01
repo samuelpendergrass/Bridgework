@@ -3254,32 +3254,39 @@ function lsSec(S,b){if(!S.tempo)return b*60/S.play_bpm;const {steps,ramps}=S.tem
 function lsBeat(S,t){if(!S.tempo)return t*S.play_bpm/60;const {steps,ramps}=S.tempo;
  for(let i=0;;i++){const [a,v]=steps[i],n=steps[i+1],k=n&&ramps.includes(a)?(n[1]-v)/(n[0]-a):0,d=n?k?60/k*Math.log(n[1]/v):(n[0]-a)*60/v:Infinity;
   if(t<d||!n)return a+(k?v*(Math.exp(t*k/60)-1)/k:t*v/60);t-=d}}
-// the stretches of it that are mixed apart, each with its pitch put back for the tempo it's near: they meet halfway down a slope
-function lsStretches(S,win){const {steps,ramps}=S.tempo,out=[{from:win[0],to:win[1],bpm:steps[0][1]}];
- for(let i=1;i<steps.length;i++){const [b,v]=steps[i],[a,u]=steps[i-1];if(v===u)continue;const at=ramps.includes(a)?(a+b)/2:b,last=out[out.length-1];
-  if(at<=win[0])last.bpm=v;else if(at<win[1]){last.to=at;out.push({from:at,to:win[1],bpm:v})}}
+// where a mix is slowed, its pitch stays put: the sound plays at the mix's own speed, and each time it has run about 10 ms ahead
+// of the song (or behind) it steps back (or on) to where the wave looks the same, crossfading. Steps wait for a steady spot
+// rather than land on a drum hit. `to`: the sample of X (a channel each) that output sample i should play. Where nothing's slowed it's a copy
+async function lsHold(X,D,n,to,q){const ms=x=>Math.round(x*q/1000),len=X[0].length,w=ms(12),hop=ms(5),most=ms(14),least=ms(5),st=4;let off=0,i=0,turn=0;
+ const mono=new Float32Array(len),M=x=>x>=0&&x<len?mono[x]:0;for(const c of X)for(let j=0;j<len;j++)mono[j]+=c[j];
+ const like=(p,l,d)=>{let ab=0,aa=0,bb=0;for(let j=0;j<w;j+=d){const a=M(p+j),b=M(p+l+j);ab+=a*b;aa+=a*a;bb+=b*b}return aa+bb<1e-7*w/d?1:aa&&bb?ab/Math.sqrt(aa*bb):0};
+ const hit=(a,b)=>{let lo=Infinity,was=null;for(let x=a;x<b;x+=w/3|0){let e=1e-7;for(let j=0;j<w/3;j+=st)e+=M(x+j)**2;if(was!=null&&e>4*Math.max(was,1e-5)&&e>4*lo)return true;was=e;lo=Math.min(lo,e)}return false};
+ while(i<n){if(LS.cancel)throw new Error("stopped");if(++turn%2000===0)await new Promise(r=>setTimeout(r,0));
+  const p=i+off,err=to(i)-p,far=Math.abs(err);let l=0;
+  if(far>least){const dir=Math.sign(err),lo=Math.max(ms(2),Math.round(far)-ms(6)),hi=Math.round(far)+ms(10);let best=-2;
+   for(let k=lo;k<=hi;k+=st){const r=like(p,dir*k,st);if(r>best){best=r;l=dir*k}}
+   const c=l;for(let k=c-st+1;k<c+st;k++){const r=like(p,k,1);if(r>best||k===c-st+1){best=r;l=k}}
+   if(far<most&&(best<1-0.5*(far-least)/(most-least)||hit(p+Math.min(0,l)-w,p+Math.max(0,l)+2*w)))l=0}
+  const m=Math.min(l?w:hop,n-i);
+  X.forEach((c,k)=>{const o=D[k];for(let j=0;j<m;j++){const a=p+j,y=a>=0&&a<len?c[a]:0;if(!l){o[i+j]=y;continue}
+   const z=a+l,g=0.5-0.5*Math.cos(Math.PI*(j+0.5)/w);o[i+j]=y*(1-g)+(z>=0&&z<len?c[z]:0)*g}});
+  i+=m;off+=l}}
+// the click, whose hits have to land on the beat and never twice: each quarter of a beat starts on time and plays at the mix's own speed
+function lsTicks(X,D,n,S,win,u,out){const q4=b=>Math.round(out(b)),pre=Math.round(u/200),fade=Math.round(u/200),len=X[0].length;
+ for(let c=Math.floor(win[0]*4);c/4<win[1];c++){const b=c/4,i0=q4(b),i1=q4(b+0.25),s0=Math.round((b-win[0])*u),s1=Math.round((b+0.25-win[0])*u),same=Math.abs((i1-i0)-(s1-s0))<2,
+   a=i0-pre,z=same?i1-pre:Math.min(i1,i0+s1-s0)-pre;
+  for(let i=Math.max(0,a);i<Math.min(n,z);i++){const s=s0+i-i0;if(s<0||s>=len)continue;const g=same?1:Math.min(1,(z-i)/fade);X.forEach((x,k)=>{D[k][i]=x[s]*g})}}}
+// a whole mix laid out in real time, slowed where the song slows, so it plays at one speed like any other
+async function lsEased(S,win,mix,ac){const q=mix.song.sampleRate,rate=S.play_bpm/S.bpm,t0=lsSec(S,win[0]),n=Math.ceil((lsSec(S,win[1])-t0)*rate*q),B=256,u=60/S.bpm*q,
+  at=new Float64Array(Math.ceil(n/B)+2),out={};for(let j=0;j<at.length;j++)at[j]=(lsBeat(S,t0+j*B/q/rate)-win[0])*u;       // the mix's sample every few; straight between
+ const to=i=>{const j=Math.floor(i/B);return at[j]+(at[j+1]-at[j])*(i/B-j)};
+ for(const k of ["song","click","guide"]){const o=out[k]=ac.createBuffer(2,n,q),X=[0,1].map(c=>mix[k].getChannelData(c)),D=[0,1].map(c=>o.getChannelData(c));
+  if(k==="click")lsTicks(X,D,n,S,win,u,b=>(lsSec(S,b)-t0)*rate*q);else await lsHold(X,D,n,to,q)}
  return out}
-const LS_MEET=0.125;          // beats each side of where two stretches meet that they cross over
-// the stretches laid out in real time as one mix, slowed where the song slows, so it plays at one speed like any other
-async function lsEased(S,win,parts,ac){const q=parts[0].mix.song.sampleRate,rate=S.play_bpm/S.bpm,t0=lsSec(S,win[0]),n=Math.ceil((lsSec(S,win[1])-t0)*rate*q),B=256,
-  at=new Float64Array(Math.ceil(n/B)+2),out={};for(let j=0;j<at.length;j++)at[j]=lsBeat(S,t0+j*B/q/rate);       // the beat every few samples; straight between
- const u=60/S.bpm*q;
- for(const k of ["song","click","guide"]){const o=out[k]=ac.createBuffer(2,n,q);
-  for(let c=0;c<2;c++){const D=o.getChannelData(c);
-   for(const p of parts){const X=p.mix[k].getChannelData(c),len=X.length,x0=p.from-win[0]>1e-6,x1=win[1]-p.to>1e-6;
-    for(let j=0;j*B<n;j++){const b0=at[j],d=(at[j+1]-b0)/B;if(at[j+1]<p.win[0]||b0>p.win[1])continue;const near=x0&&b0<p.from+LS_MEET||x1&&at[j+1]>p.to-LS_MEET;
-     for(let m=0,i=j*B;m<B&&i<n;m++,i++){const b=b0+d*m,s=(b-p.win[0])*u,f=Math.floor(s);if(f<0||f>=len)continue;
-      let g=1;if(near){if(x0)g=Math.max(0,Math.min(1,(b-p.from+LS_MEET)/(2*LS_MEET)));if(x1)g*=Math.max(0,Math.min(1,(p.to+LS_MEET-b)/(2*LS_MEET)))}
-      const y=X[f];D[i]+=g*(y+((f+1<len?X[f+1]:y)-y)*(s-f))}}}
-   if(LS.cancel)throw new Error("stopped");await new Promise(r=>setTimeout(r,0))}}
- return out}
-async function lsMix(s,win,pitch,report,at,span){if(!s.tempo)return lsMixAt(s,win,pitch,report,at,span,s.play_bpm);
+async function lsMix(s,win,pitch,report,at,span){if(!s.tempo)return lsMixAt(s,win,pitch,report,at,span);
  const k=JSON.stringify([s.id,s.sequence,pitch&&s.steps,s.mix,win,s.play_bpm,s.tempo]);if(LS.cache[k])return LS.cache[k];
- const parts=pitch?lsStretches(s,win):[{from:win[0],to:win[1],bpm:s.play_bpm}],all=win[1]-win[0];let done=0;
- for(const p of parts){p.win=[Math.max(win[0],p.from-LS_MEET),Math.min(win[1],p.to+LS_MEET)];const share=span*(p.to-p.from)/all;
-  p.mix=await lsMixAt(s,p.win,pitch,report,at+done,share,p.bpm,true);done+=share}
- return lsKeep(k,await lsEased(s,win,parts,lsCtx()))}
-async function lsMixAt(s,win,pitch,report,at,span,bpm,once){const comp=pitch?-12*Math.log2(bpm/s.bpm):0,steps=pitch?s.steps:0;
+ return lsKeep(k,await lsEased(s,win,await lsMixAt(s,win,pitch,report,at,span,true),lsCtx()))}
+async function lsMixAt(s,win,pitch,report,at,span,once){const comp=pitch?-12*Math.log2(s.play_bpm/s.bpm):0,steps=pitch?s.steps:0;
  const k=JSON.stringify([s.id,s.sequence,steps,s.mix,win,Math.round(comp*1000)]);if(LS.cache[k])return LS.cache[k];
  report(at,"Opening "+s.title);const f=await setSongFrame(s.id);
  try{const got=await f.contentWindow.bwRender({sequence:s.sequence,steps,mix:typeof s.mix==="string"?s.mix:undefined,levels:s.mix&&typeof s.mix==="object"?s.mix:undefined,click:true,guide:true,spare:false,window:win,split:true,comp,fast:true},
@@ -3349,7 +3356,7 @@ async function lsPrepT(T,whole,report){const ids=[T.a.kind==="song"?T.ra.id:null
  report(0.02,"Getting ready");const info=await lsListen(ids);
  const cd=await lsCountdown(T.isOp&&T.opn,info.pitch,report);
  const L=lsTimeline(T,info,whole,cd);for(const p of [L.pad,...L.pads])if(p)p.rec=await lsPadRec(p.track,report);
- const need=[L.A,L.B].some(s=>s&&(s.steps||s.tempo||Math.abs(s.play_bpm-s.bpm)>0.01));
+ const need=[L.A,L.B].some(s=>s&&(s.steps||Math.abs(s.play_bpm-s.bpm)>0.01));
  const note=[need&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" "),cd&&cd.note,[L.pad,...L.pads].some(p=>p&&!p.rec)?"The pad's recording couldn't be read, so a stand-in plays.":""].filter(Boolean).join(" ");
  const n=(L.A?1:0)+(L.B?1:0),span=0.95/Math.max(1,n);
  const a=L.A?await lsMix(L.A,L.wA,info.pitch,report,0.05,span):null,b=L.B?await lsMix(L.B,L.wB,info.pitch,report,0.05+(L.A?span:0),span):null;
@@ -3517,7 +3524,7 @@ async function lsPlaySong(r,i){if(LS.busy)return;lsStop();const key="r"+i,job=LS
  const report=(f,t)=>{LS.msg=t;LS.bar.set(f,t)};
  try{report(0.02,"Getting ready");const info=await lsListen([r.id]),S=info.songs[String(r.id)];
   if(!S)throw new Error((info.notes||[]).join(" ")||"this song can't be mixed here");
-  const note=(S.steps||S.tempo||Math.abs(S.play_bpm-S.bpm)>0.01)&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" ");
+  const note=(S.steps||Math.abs(S.play_bpm-S.bpm)>0.01)&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" ");
   const a=await lsMix(S,[0,S.length],info.pitch,report,0.05,0.9),pads=lsOwnPad(i,S);for(const p of pads)p.rec=await lsPadRec(p.track,report);report(1,"Ready");LS.bar.stop();
   if(job!==LS.job)return;
   if(LS.cancel||SV.sel!==key){LS.busy=false;render();return}
