@@ -109,11 +109,14 @@ const chState=c=>({new:h("span",{class:"chtag attn",text:"Not saved yet"}),appli
 // both orders on one scale, so a shorter one looks shorter
 function chBars(c){const own=(SECS[c.song]&&SECS[c.song].got||{}).colors,sum=x=>x.reduce((n,y)=>n+y[1],0),most=Math.max(sum(c.now),sum(c.then));
  const bar=(name,x)=>[h("span",{text:name}),h("div",{class:"chbar",role:"img","aria-label":name+": "+x.map(y=>y[0]).join(", ")},h("div",{style:"width:"+100*sum(x)/most+"%"},
-  ...x.map(([n,b])=>h("span",{style:"flex-grow:"+b+";background:"+sectionColor(n,own),title:n+" · "+fmtBpm(b)+(b===1?" bar":" bars")},h("i",{text:secTiny(n)})))))];
+  ...x.map(([n,b])=>h("span",{style:"flex-grow:"+b+";background:"+sectionColor(n,own),title:n+" · "+fmtBpm(b)+(b===1?" bar":" bars")},h("i",{text:secTiny(n.replace(/ \(.* music\)$/,""))})))))];
  return h("div",{class:"chbars"},...bar("Now",c.now),...bar(c.name,c.then))}
 // a mix: every track, the ones that are off or changed told apart, and outlined where that's new
 const chMix=c=>h("div",{class:"chmix",role:"list","aria-label":"Tracks in "+c.name},...c.rows.map(r=>{const moved=r.on!==r.was_on||r.on&&r.db!==r.was_db;
  return h("span",{role:"listitem",class:(r.on?"":"off")+(moved?" moved":""),title:r.name+(r.on?" plays"+(r.db?", "+r.db+" dB":""):" is off")+(moved?" (different from now)":"")},r.name+(r.on&&r.db?" "+(r.db>0?"+":"−")+Math.abs(r.db)+" dB":""))}));
+// a question with its answers as buttons; typing an answer works too
+const chAsks=t=>h("div",{class:"chasks",role:"group","aria-label":"Answers"},...t.ask.map(a=>h("button",{class:"chsug",disabled:CH.busy||null,title:a.why||null,onclick:()=>{chHid=0;chDo("send",{parts:a.send,context:chContext()})}},
+ a.send[0].section?h("i",{style:"background:"+sectionColor(a.label)}):"",a.label,a.why?h("em",{text:a.why}):"")));
 const chLook=c=>chMixed(c)?chMix(c):chBars(c);
 function chCard(t){const c=t.change,d=c.seconds-c.was_seconds,open=c.status==="new",facts=chMixed(c)?[c.used?"Used in "+c.called:"Saved with the song, not used in a service",c.first?"It’s the song’s first mix, so other services use it too unless they pick another":""].filter(Boolean):[c.follows,d?clock(Math.abs(d))+(d<0?" shorter":" longer")+" than "+(c.used?"now":"the whole song"):"",c.used?"":"Saved with the song, not used in a service"].filter(Boolean);
  return h("section",{class:"chcard"+(open||c.status==="applied"?"":" past"),"aria-label":c.title+": "+c.name},
@@ -128,7 +131,7 @@ const chTime=()=>h("span",{class:"chtime dim",text:clock(CH.seconds)}),chNeeds=(
 const chOpen=()=>h("button",{class:"chopen",title:"The same conversation, over the whole page",onclick:()=>go("chat")},svg(CHICON.out,14),"Open in Chat");
 function chLog(){const out=[];
  for(const t of CH.turns){if(t.who==="you"){out.push(h("div",{class:"chyou"},...t.parts.map(p=>p.section?h("span",{class:"chsec",style:"background:"+sectionColor(p.name),text:p.name}):p.text)));continue}
-  out.push(h("div",{class:"chthem"},h("div",{class:t.error&&t.error!=="stopped"?"amber":"",text:t.text}),t.error==="model"?h("div",{},chNeeds()):"",t.change?chCard(t):"",t.change&&t.change.status==="applied"?h("div",{text:"Done. "+chDone(t.change)+"."+(t.change.used?" Build the Live set when you’re ready.":"")}):""))}
+  out.push(h("div",{class:"chthem"},h("div",{class:t.error&&t.error!=="stopped"?"amber":"",text:t.text}),t.error==="model"?h("div",{},chNeeds()):"",t.ask&&t===CH.turns[CH.turns.length-1]?chAsks(t):"",t.change?chCard(t):"",t.change&&t.change.status==="applied"?h("div",{text:"Done. "+chDone(t.change)+"."+(t.change.used?" Build the Live set when you’re ready.":"")}):""))}
  if(CH.busy)out.push(h("div",{class:"chthem",role:"status"},...CH.steps.map(s=>h("div",{class:"chstep"+(s.done?" done":"")},s.done?svg(CHICON.check,17):h("span",{class:"spinr"}),h("span",{text:s.text}),s.done?"":chTime())),h("div",{},h("button",{class:"btn",onclick:()=>chDo("stop")},"Stop"))));
  return out}
 // the rows over the strip's box: what it's doing, the change, or the answer
@@ -141,6 +144,7 @@ function chRow(t){const c=t.change;
   h("div",{class:"chrow chlook"},CHP.id===t.id&&CHP.bar?CHP.bar.el:chLook(c))]}
  if(c&&c.status==="applied")return [h("div",{class:"chrow"},svg(CHICON.check,18),h("span",{class:"chname",text:chDone(c)}),chUndo(t,true),h("span",{class:"grow"}),shut)];
  if(c&&c.status!=="undone")return [];
+ if(t.ask)return [h("div",{class:"chrow chtext",role:"status"},h("span",{class:"chsaid",text:t.text}),shut),h("div",{class:"chrow"},chAsks(t))];
  return [h("div",{class:"chrow chtext"+(t.error&&t.error!=="stopped"?" amber":""),role:"status"},h("span",{class:"chsaid",text:c?"Undone. "+c.title+" is as it was.":t.text}),t.error==="model"?chNeeds():"",shut)]}
 function chDraw(){const full=chEl("chatview"),strip=chEl("chstrip"),on=view==="chat",brand=chEl("brand");
  full.hidden=!on;strip.hidden=!chStripped();document.body.classList.toggle("haschat",!strip.hidden);brand.classList.toggle("on",on);on?brand.setAttribute("aria-current","page"):brand.removeAttribute("aria-current");

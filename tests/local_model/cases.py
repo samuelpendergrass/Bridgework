@@ -67,7 +67,7 @@ W=[
  dict(id="w2",intro=True,say0="use the turnaround as the intro to all hail king jesus",song=H,secs=[[4,2,3,5,6,8,9,10]],use=(S1,"102")),
  dict(id="w3",intro=True,say0="skip the bridge on all hail king jesus this weekend",song=H,secs=[[1,2,3,5,6,9,10]],use=(S1,"102")),
 ]
-# more ways of asking for another intro: the rest of what the weekend plays has to follow it
+# These, w1 and w2 are answered by alt_intro.py, so they don't measure the model. More ways of asking for another intro: the rest of what the weekend plays has to follow it
 AH=dict(intro=True,song=H,use=(S1,"102")); LA=dict(intro=True,song="Lord Almighty",use=(S1,"101"))
 I=[
  dict(AH,id="i1",say0="start all hail king jesus with the turnaround",secs=[[4,2,3,5,6,8,9,10]]),
