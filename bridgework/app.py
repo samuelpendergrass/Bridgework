@@ -1609,11 +1609,19 @@ def apply_refresh(root: Path, st: str, plan: str, rel: str, rev: str, accept: li
     return {"applied": len(take)}
 
 
+def cue_row(f: dict) -> dict:
+    """A cue for the Service editor: where it plays (bars from 1), and what this service sends."""
+    return {"bar": f["t"] / service.BAR + 1, "device": f["device"]["name"] if f["device"] else "No device", "label": f["cue"]["label"],
+            "what": cues_mod.describe(f["cue"]), "why": f["why"]}
+
+
 def preview_segments(rows: list, layout) -> list:
     """The preview in plan order: one segment per non-header item (bars from 1), each with
     the plan row it belongs to and whether a pause follows it before the next one starts."""
     playable = [i for i, r in enumerate(rows) if r["kind"] != "header"]
     stops = list(layout.pauses)
+    parts = service.cue_parts(layout)
+    fired = cues_mod.fires(parts, cues_mod.devices(Path(parts[0]["song"].folder))) if parts else []
     segs = []
     for sg, i in zip(layout.segments, playable):
         r = rows[i]
@@ -1634,6 +1642,7 @@ def preview_segments(rows: list, layout) -> list:
                 ref = (si.song_reference(ps.song.folder) if getattr(ps.song, "folder", None) else None) or {}
                 seg["reference"] = bool(ref.get("file") and ref.get("in_set", True)
                                         and Path(ref["file"]).suffix.lower() in si.IN_SET)
+            seg["cues"] = [cue_row(f) for f in fired if f["part"]["ps"] is ps]
             r["seconds"] = round((ps.end - ps.start) * 60 / ps.bpm) if ps.bpm else None
         else:
             seg = {"row": i, "kind": "item", "start": sg.start, "end": sg.end, "audio_end": getattr(sg, "tail_end", None) or sg.end}
@@ -1807,7 +1816,7 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
                "attached": str(it.id) in (state.get("attached") or {}),
                "length": it.length or 0, "song_id": it.song_id,
                "arrangement": eff.arrangement, "key": eff.key, "bpm": it.bpm, "sequence": eff.sequence,
-               "bpm_override": eff.bpm, "pc": {"arrangement": it.arrangement, "key": it.key, "bpm": it.bpm}}
+               "bpm_override": eff.bpm, "pc": {"arrangement": it.arrangement, "key": it.key, "bpm": it.bpm, "sequence": list(it.sequence or [])}}
         if live_len is not None and str(it.id) in live_len:
             row["pc_now"] = live_len[str(it.id)]      # Planning Center's length right now (may differ from the saved plan)
         pos = live_pos.get(str(it.id)) or getattr(it, "service_position", "")

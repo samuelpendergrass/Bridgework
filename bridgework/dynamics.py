@@ -14,10 +14,14 @@ from . import actions, chat
 from . import song_import as si
 
 SEC = r"(?:(?:" + chat.WHICH + r")\s+)?(?:pre-chorus|[a-z]+)\s?(?:\d{1,2})?"
-FEEL = r"(?:dynamics?|feel|energy|intensity|levels?)"
+# what someone might call it. The LOUD ones are also how a mix is asked for, so those only count between two sections
+LOUD = r"(?:volumes?|levels?|loudness|sound)"
+FEEL = r"(?:dynamics?|feel(?:ing)?|energy|intensity|vibes?|moods?|grooves?|power|drive|punch|weight|size|momentum|fullness|tone|style|" + LOUD[3:]
 BAND = r"(?:tracks|band|music|instruments)"
-ABOUT = re.compile(rf"\b{FEEL}\b|\b{BAND}\s+(?:for|under|on|in)\b|\b(?:sounds?|plays?|feels?|as \w+) (?:just )?(?:like|as)\b", re.I)
-NOT = re.compile(r"\bmix\b|\b(?:click|guide|lyrics? (?:timing|slides?))\b|^\W*(?:what|which|how|does|is|are|who|when|why|did)\b", re.I)
+ABOUT = re.compile(rf"\b{FEEL}\b|\b{BAND}\s+(?:for|under|on|in)\b|\b(?:sounds?|plays?|feels?|as \w+) (?:just )?(?:like|as)\b|\bmatch(?:es|ing)?\b(?!.*\blyrics?\b)", re.I)
+NOT = re.compile(r"\bmix\b|\b(?:click|guide|lyrics? (?:timing|slides?))\b|^\W*(?:what|which|how|does|is|are|who|when|why|did)\b(?! about\b)|\b(?:i|we) (?:feel|think|sense)\b", re.I)
+TURN = re.compile(r"\b(?:turn|bring|pull|drop|push|crank|lower|raise|mute|boost|cut|reduce|increase)\b|\b(?:up|down|off|louder|quieter|softer)\b|\bd\.?b\b", re.I)
+OF_A_TRACK = re.compile(rf"\b(?!(?:the|a|an|same|its?|their|own|that|this|overall|match|and|for|use|of|s)\b)([a-z]+)\s+{LOUD}\b", re.I)
 LIST = re.compile(r"\b(verse|chorus|bridge|pre-chorus|v|ch|br)(?:s|es)?\s?(\d+)((?:\s*(?:,\s*and|,|and|&|\+)\s*\d+(?!\w))+)", re.I)
 GROUP = re.compile(r"\b(?:both|all|every|each|other|rest of|the)\b(?:\s+(?:of|the|other|two|three|four))*\s+(verse|chorus|bridge|pre-chorus)(?:s|es)?\b(?!\s?\d)", re.I)
 PUTS = re.compile(r"\b(?:apply|copy|use|put|take|bring|move|give|add|want)\b", re.I)
@@ -61,7 +65,18 @@ def _parts(text: str, title: str = "") -> Tuple[Optional[re.Match], List[re.Matc
 
 def wanted(text: str) -> bool:
     """Whether a message asks for one section's dynamics in others."""
-    return bool(ABOUT.search(text) and not NOT.search(text) and _parts(text)[0])
+    if not ABOUT.search(text) or NOT.search(text):
+        return False
+    source, mine, groups, read = _parts(text)
+    if not source:
+        return False
+    rest = re.sub(rf"\b{LOUD}\b", " ", read, flags=re.I)
+    if not (mine or groups) and TURN.search(read):       # "turn verse 1 down"
+        return False
+    if re.search(rf"\b{LOUD}\b", read, re.I) and not ABOUT.search(rest):
+        track = any(not chat._kind(m.group(1)) for m in OF_A_TRACK.finditer(read))         # "the keys volume in verse 1"
+        return bool(mine or groups) and not track and not TURN.search(read)
+    return True
 
 
 def _of(kind: str, rows: List[dict]) -> List[int]:
@@ -201,4 +216,4 @@ def swap(root: Path, use: dict, song: str, at: int, places: List[int]) -> dict:
     said.append("The rest plays as it does now" + (f", from the arrangement “{called}”." if called and base else "."))
     return chat.propose(root, use, song, f"{like} dynamics", part={
         "sections": [r["at"] + 1 for r in after], "sequence": chat._sequence_of(s, after), "what": " ".join(said),
-        "short": f"{chat._and(names)} with {like}’s dynamics", "part": True})
+        "short": f"{chat._and(names)} with {like}’s dynamics", "part": True, "start": called if base else ""})

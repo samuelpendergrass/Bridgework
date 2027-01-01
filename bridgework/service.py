@@ -687,20 +687,27 @@ def fit_cues(placed, ps: PlacedSong, next_start: Optional[float]):
     return None, out
 
 
-def cue_tracks(layout: Layout, notes: List[str], spans: dict) -> List[dict]:
-    """The service's MIDI and OSC cue tracks (cues.tracks), each song's own cues where it plays."""
+def cue_parts(layout: Layout) -> List[dict]:
+    """The songs with cues, as cues.fires takes them: each song's own cues, where it plays in the service."""
     from . import cues
     parts = []
     for k, ps in enumerate(layout.songs):
-        got = cues.load(Path(ps.song.folder))
-        if not got:
-            continue
-        end = layout.songs[k + 1].start if k + 1 < len(layout.songs) else ps.audio_end
-        parts.append({"song": ps.song, "placements": ps.placements, "cues": got, "start": ps.start,
-                      "end": min(end, max(ps.audio_end, ps.end)), "ps": ps})
-        spans.setdefault("cues", []).append((ps.start, ps.end))
+        got = cues.load(Path(ps.song.folder)) if getattr(ps.song, "folder", None) else []
+        if got:
+            end = layout.songs[k + 1].start if k + 1 < len(layout.songs) else ps.audio_end
+            parts.append({"song": ps.song, "placements": ps.placements, "cues": got, "start": ps.start,
+                          "end": min(end, max(ps.audio_end, ps.end)), "ps": ps})
+    return parts
+
+
+def cue_tracks(layout: Layout, notes: List[str], spans: dict) -> List[dict]:
+    """The service's MIDI and OSC cue tracks (cues.tracks)."""
+    from . import cues
+    parts = cue_parts(layout)
     if not parts:
         return []
+    for p in parts:
+        spans.setdefault("cues", []).append((p["ps"].start, p["ps"].end))
     bad: list = []
     out = cues.tracks(parts, cues.devices(Path(parts[0]["song"].folder)), bad)
     for part, text in bad:
