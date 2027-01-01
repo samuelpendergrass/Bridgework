@@ -477,7 +477,7 @@ PART = {
         "service": PROPOSE["parameters"]["properties"]["service"]}}}
 DYNAMICS = {
     "name": "use_dynamics",
-    "description": "Show the person sections played with another section's dynamics (its band, energy or feel) and their own lyrics. The order and everything else stay as they are. Saves nothing.",
+    "description": "Show the person sections played with another section's dynamics (its band, energy, feel, vibe or volume) and their own lyrics. The order and everything else stay as they are. Saves nothing.",
     "parameters": {"type": "object", "required": ["song", "like", "sections"], "properties": {
         "song": actions._SONG,
         "like": {"type": "string", "description": "The section whose dynamics are wanted, such as Verse 3"},
