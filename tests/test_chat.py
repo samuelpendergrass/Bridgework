@@ -1028,3 +1028,22 @@ def test_leaving_out_the_intro_isnt_another_intro(root, model):  # noqa: F811
     c = chat.Chat(root)
     model.says = [("change_part", {"song": HAIL, "part": ["Intro"], "play": ["1"]})]        # what Gemma 4 E4B asked for
     assert _plays(_say(c, "lose the intro on hail but keep everything else")["change"]) == ["Verse 1", "Chorus 1", "Ending"]
+
+
+def test_leaving_out_the_right_parts(root, model):  # noqa: F811
+    _weekend(root, ["Verse 1", "Chorus", "Bridge", "Chorus", "Ending"])
+    c = chat.Chat(root)
+    use = {"service": _service_folder(root), "item": "b", "song": HAIL}
+    assert _plays(chat.change_parts(root, use, "", part=["Verse 2", "Bridge"])) == ["Verse 1", "Chorus 1", "Chorus 3", "Ending"]    # Verse 2 is out already
+    for part in (["Verse 2"], ["Verse 2", "Instrumental"]):
+        with pytest.raises(ValueError, match="has no .*It plays: Verse 1"):
+            chat.change_parts(root, use, "", part=part)
+    assert "named Chorus 3." in chat.missed(root, use, "end it on the bridge, no last chorus or ending", part=["ending"])
+    assert 'with part: ["Chorus 3", "Ending"], and nothing more' in chat.missed(root, use, "end it on the bridge, no last chorus or ending", part=["ending"])
+    assert "also leaves out Chorus 3, which" in chat.over(root, use, "hail without the bridge and only verse 1", sections=[1, 2, 8])
+    assert not chat.over(root, use, "hail from the bridge, no ending", sections=[6, 7])
+    assert "keep Chorus 1" in chat.missed(root, use, "only needs one chorus", part=["Chorus 1", "Chorus 3"])
+    assert not chat.missed(root, use, "only needs one chorus", part=["Chorus 3"])
+    model.says = [("propose_change", {"song": HAIL, "name": "Short", "sections": [1, 2]})]
+    ch = _say(c, "use short for hail this sunday")["change"]
+    assert ch["existing"] and ch["name"] == "Short"

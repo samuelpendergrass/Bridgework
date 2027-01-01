@@ -741,6 +741,18 @@ def _find(word, rows: List[dict]) -> Tuple[List[int], bool]:
     return (exact, True) if exact else meant(m.group(1) or "", m.group(2), m.group(3) or "", rows) if m else ([], False)
 
 
+def saved_ones(root: Path, song: str) -> List[dict]:
+    from . import app
+    return app.saved_arrangements(actions._song_folder(root, song)) if song else []
+
+
+def _out_already(word, sections: List[dict], rows: List[dict]) -> bool:
+    """Whether a part is a section of the song that what it plays now leaves out: "Verse 2" mustn't become its only verse."""
+    w = re.sub(r"^(the|its)\s+", "", str(word or "").strip().lower())
+    at = next((i for i, x in enumerate(sections) if x["name"].lower() == w), None)
+    return at is not None and not any(r["at"] == at or r["name"].lower() == w for r in rows)
+
+
 def change_parts(root: Path, use: dict, text: str = "", part=None, play: Optional[list] = None, name: str = "", service: str = "", **more) -> dict:
     """change_part for each part given: several can be left out at once, and nothing else can be done to several."""
     parts = [str(p) for p in (part if isinstance(part, list) else [part]) if p not in (None, "")]
@@ -753,11 +765,15 @@ def change_parts(root: Path, use: dict, text: str = "", part=None, play: Optiona
         song = actions._song_folder(root, more.get("song") or use.get("song") or "")
         s, got = actions._read(song), song_sections(root, more.get("song") or use.get("song") or "")
         rows = _order(s, _playing(root, use, got["song"], service)[0], got["sections"])
+        if _out_already(p, got["sections"], rows):
+            continue
         hits, sure = _find(p, rows)
         if not hits:
             raise ValueError(f"What it plays now has no {p!r}. It plays: {', '.join(r['name'] for r in rows)}.")
         out += [i for i in (hits[:1] if sure else hits) if i not in out]
     keep = [r for i, r in enumerate(rows) if i not in out]
+    if not out:
+        raise ValueError(f"What it plays now has no {_and(parts)}. It plays: {', '.join(r['name'] for r in rows)}. Tell them so.")
     if not keep:
         raise ValueError("That would leave nothing to play.")
     have, was = actions._sections(s), _and([rows[i]["name"] for i in sorted(out)])
@@ -776,6 +792,10 @@ def _named(text: str, rows: List[dict]) -> List[int]:
     return out
 
 
+# "end on the bridge", "straight to the chorus": a place, not something to leave out
+WHERE = re.compile(r"\b(on|to|into|at|after|before|from|through)\s+(the\s+)?((" + WHICH + r")\s+)?(pre-chorus|[a-z]+)\s?(\d{1,2})?(?![\w'’-])", re.I)
+
+
 def missed(root: Path, use: dict, text: str, part=None, play: Optional[list] = None, song: str = "", service: str = "", **more) -> str:
     """What to tell the model when it leaves out something other than what was said, or only some of it. "" when it fits."""
     if play:
@@ -784,9 +804,14 @@ def missed(root: Path, use: dict, text: str, part=None, play: Optional[list] = N
     rows = _order(actions._read(actions._song_folder(root, got["song"])), _playing(root, use, got["song"], service)[0], got["sections"])
     mine: List[int] = []
     for p in part if isinstance(part, list) else [part]:
-        hits, sure = _find(p or "", rows)
+        hits, sure = ([], False) if _out_already(p, got["sections"], rows) else _find(p or "", rows)
         mine += hits[:1] if sure else hits
-    said = _named(text, rows)
+    one = re.search(r"\b(?:one|a single|1) (bridge|chorus|verse|pre-?chorus|refrain|vamp|tag)\b", text, re.I)
+    same = [i for i in mine if one and _kind(re.split(r"[\s\d]", rows[i]["name"])[0]) == _kind(one.group(1))]
+    if len(same) > 1 and not re.search(rf"\b{one.group(1)}s?\b[^,.]{{0,12}}\d", text, re.I) and len(same) == sum(
+            _kind(re.split(r"[\s\d]", r["name"])[0]) == _kind(one.group(1)) for r in rows):
+        return f"They want one {one.group(1)}, and that leaves out all of them. Call change_part again and keep {rows[same[0]]['name']}."
+    said = _named(WHERE.sub(" ", text), rows)
     left = [rows[i]["name"] for i in said if i not in mine]
     if not left:
         return ""
@@ -794,7 +819,31 @@ def missed(root: Path, use: dict, text: str, part=None, play: Optional[list] = N
         return (f"You left out {_and([rows[i]['name'] for i in mine])}, which they didn't say. They said {_and(left)}. Call change_part again, with part: "
                 + json.dumps(left) + ".")
     return (f"You left out {_and([rows[i]['name'] for i in mine]) if mine else 'nothing'}, but they also named {_and(left)}. Read their message again. "
-            "If those should be left out, call change_part with every part to leave out. If you had it right, make the same call again.")
+            f"If those should be left out, call change_part again, with part: {json.dumps([r['name'] for i, r in enumerate(rows) if i in mine or i in said])}, and nothing "
+            "more. If you had it right, make the same call again.")
+
+
+OFF = re.compile(r"\b(without|only|skip|leave out|drop|lose|cut|take out|no)\b", re.I)
+RANGE = re.compile(r"\b(from|start\w*|through|end|stop\w*|just|tag|straight|to|into|then|out of)\b", re.I)
+
+
+def over(root: Path, use: dict, text: str, song: str = "", sections: Optional[list] = None, service: str = "", **more) -> str:
+    """What to tell the model when its list of sections leaves out a kind nobody mentioned: "without the inst" lost a chorus too."""
+    if not sections or not OFF.search(text) or RANGE.search(text):
+        return ""
+    got = song_sections(root, song or use.get("song") or "")
+    rows = _order(actions._read(actions._song_folder(root, got["song"])), _playing(root, use, got["song"], service)[0], got["sections"])
+    try:
+        mine = [int(n) - 1 for n in sections]
+    except (TypeError, ValueError):
+        return ""
+    kind = lambda n: _kind(re.split(r"[\s\d]", n)[0])
+    told = {_kind(m.group(2)) for m in SAID.finditer(text)}
+    lost = [r for r in rows if r["at"] not in mine and kind(r["name"]) not in told]
+    if not lost or len(lost) == sum(r["at"] not in mine for r in rows):
+        return ""
+    return (f"That also leaves out {_and([r['name'] for r in lost])}, which they didn't say. Call propose_change again with those kept: sections "
+            + json.dumps([r["at"] + 1 for r in rows if r["at"] in mine or r in lost]) + ".")
 
 
 def change_part(root: Path, use: dict, text: str = "", song: str = "", part: str = "", play: Optional[list] = None, how: str = "",
@@ -836,6 +885,8 @@ def change_part(root: Path, use: dict, text: str = "", song: str = "", part: str
         if word.isdigit():
             hits, sure = [i for i, r in enumerate(rows) if r["at"] == int(word) - 1], True
         else:
+            if not play and _out_already(word, sections, rows):
+                raise ValueError(f"What it plays now has no {part!r}. It plays: {names}. Tell them so.")
             hits, sure = _find(word, rows)
         if not hits and _kind(word) == "Intro" and play:
             lo = hi = 0                                 # it has none: this becomes it
@@ -1180,6 +1231,14 @@ class Chat:
                             about = song_sections(self.root, str(args.get("song") or use["song"]))
                             if alt_intro.unsaid(text, about, picked):           # no section was named, so these are guesses
                                 return intro({"use": dict(use, song=about["song"]), "text": text}) or {"text": STUCK}
+                        have = str(args.get("name") or "").strip()
+                        if have and not args.get("arrangement") and re.search(rf"\b(use|play|do|put|on) (the )?{re.escape(have)}(?!\w)", text, re.I) and any(
+                                a["name"].lower() == have.lower() for a in saved_ones(self.root, str(args.get("song") or use["song"]))):
+                            args = {k: v for k, v in args.items() if k not in ("name", "sections")} | {"arrangement": have}      # one they have, asked for by name
+                        off = "" if checked or args.get("arrangement") else over(self.root, use, text, **args)
+                        if off:
+                            checked = True
+                            raise ValueError(off)
                         few = not args.get("arrangement") and isinstance(args.get("sections"), list) and len(args["sections"]) < 4
                         if few and not sent and re.search(r"\bintro\b", text, re.I) and not re.search(r"\b(only|just|by itself)\b", text, re.I):
                             sent = True                     # the new intro and nothing after it
