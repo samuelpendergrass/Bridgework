@@ -559,7 +559,16 @@ details summary{cursor:pointer}
 .trows th,.trows td{text-align:left;padding:5px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .trows th{position:sticky;top:0;background:var(--panel2);color:var(--dim);font-weight:600}
 .trows tr.other{color:var(--faint)}
-.trows.tall{max-height:56vh}
+.trows.tall{max-height:56vh}.gsrows td{vertical-align:middle}
+.lrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.lrow:first-child{border-top:0}.lrow.off{color:var(--faint)}
+.lrow input{width:18px;height:18px}.lrow .lname{color:inherit;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.lrow .ldb{min-width:74px;text-align:right;font-variant-numeric:tabular-nums}
+.lbar,.lrow .note{grid-column:2/-1}.lbar{display:flex;align-items:center;gap:10px}
+.lbar>div{flex:1;position:relative;height:10px;border-radius:5px;background:var(--n19)}
+.lbar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--blue-strong)}
+.lbar b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--accent)}
+.lbar span{min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
 .tes{width:100%;min-width:200px;padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg)}
 .tgloss{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);resize:vertical}
 .tstate{white-space:nowrap}.tstate.ok{border-color:var(--green-line);background:var(--green-bg);color:var(--green2)}.tstate.todo{border-color:var(--attn-line);color:var(--attn-lt)}
@@ -734,7 +743,7 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 .chrow{min-height:54px;padding:6px 14px 6px 20px;display:flex;align-items:center;gap:12px}.chrow+.chrow{border-top:1px solid var(--line)}
 .chrow .chinput{font-size:15px;max-height:4.8em}.chname{white-space:nowrap}.chwhat{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;color:var(--soft)}
 .chchange{flex-wrap:wrap}.chrow.chlook{min-height:0;padding-top:9px;padding-bottom:9px}.chlook .prog{flex:1}
-.chsaid{flex:1;min-width:0;max-height:7.5em;overflow:auto;white-space:pre-line;overflow-wrap:anywhere}.chkey{font-size:13px}
+.chsaid{flex:1;min-width:0;max-height:7.5em;overflow:auto;white-space:pre-line;overflow-wrap:anywhere}
 .chopen{flex:none;display:inline-flex;align-items:center;gap:7px;padding:7px 9px;border:0;border-radius:7px;background:none;color:var(--soft);font-size:13px;white-space:nowrap}.chopen:hover{background:var(--panel2);color:var(--text)}
 #chmenu{position:fixed;z-index:60;width:390px;max-width:calc(100vw - 16px);padding:11px 8px 8px;border:1px solid var(--line2);border-radius:12px;background:var(--pop);box-shadow:0 20px 60px rgba(0,0,0,.55)}
 .chmini{display:flex;gap:3px;padding:2px 6px 9px}.chmini span{flex:1 1 0;min-width:0;height:22px;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:4px;color:#fff;font-size:10.5px;font-weight:600}.chmini .on{box-shadow:0 0 0 2px var(--text)}.chmini .off{opacity:.4}
@@ -744,7 +753,7 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 .chmark{outline:2px dashed var(--attn);outline-offset:-1px}
 body.haschat .toast{bottom:76px}
 .lmlist{display:flex;flex-direction:column;gap:10px}.lmrow{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:9px}.lmrow.on{border-color:var(--accent-line2)}
-@media (max-width:1180px){.chrow .chctx,.chkey{display:none}}
+@media (max-width:1180px){.chrow .chctx{display:none}}
 </style>
 <style id="theme">__THEME__</style></head>
 <body>
@@ -915,7 +924,9 @@ const TOOLS=[
  {id:"song",scope:"one",name:"Write song lyrics",about:"Write AbleSet lyric regions from an imported ProPresenter song."},
  {id:"set",scope:"set",name:"Write set lyrics",about:"Write AbleSet lyric regions from an imported ProPresenter playlist."},
  {id:"pro",name:"Write ProPresenter file",about:"Build a ProPresenter song or playlist from a set's AbleSet lyric regions."},
- {id:"spanish",name:"Write Español lyrics",about:"Translate a set's AbleSet lyric regions, proof them and add an Español track."}];
+ {id:"spanish",name:"Write Español lyrics",about:"Translate a set's AbleSet lyric regions, proof them and add an Español track."},
+ {id:"loud",name:"Match song loudness",about:"Turn each song's group in a set up or down, so every song is as loud as the next."},
+ {id:"sections",name:"Write sections",about:"Write AbleSet sections from a set's Guide track."}];
 const TL={id:"",set:"",source:"",S:null,Src:null,scope:"one",lines:"auto",tracks:{},item:null,song:null,from:"",to:"",P:null,err:"",busy:"",wrote:"",seq:0,shown:0};
 // each tool starts empty; coming back to the one you were on keeps what you had
 function toolOpen(id){const t=TOOLS.find(x=>x.id===id);if(!t||!t.scope||TL.id===id){TL.at=t?id:"";return}
@@ -1078,11 +1089,153 @@ function spView(tool){const D=SP.D;
  return h("div",{class:"center"},h("div",{class:"tool"},toolHead(tool,"You get a new copy beside the set; the original isn't changed."),
   h("div",{class:"card"},h("div",{class:"cardbody"},form)),out))}
 
+// ---- match song loudness: the page measures the audio (Python is too slow for it), match_loudness.py does the rest
+// K-weighting (ITU-R BS.1770) at any sample rate: a shelf, then a high pass. Each is [b0,b1,b2,a1,a2]
+function loudFilters(rate){const K=Math.tan(Math.PI*1681.974450955533/rate),Q=0.7071752369554196,V=Math.pow(10,3.999843853973347/20),W=Math.pow(V,0.4996667741545416),a=1+K/Q+K*K,
+  k=Math.tan(Math.PI*38.13547087602444/rate),q=0.5003270373238773,b=1+k/q+k*k;
+ return [[(V+W*K/Q+K*K)/a,2*(K*K-V)/a,(V-W*K/Q+K*K)/a,2*(K*K-1)/a,(1-K/Q+K*K)/a],[1,-2,1,2*(k*k-1)/b,(1-k/q+k*k)/b]]}
+// feed it a file's samples a stretch at a time, as one array per channel (Live plays the first two; one plays on both sides)
+function loudPower(rate,channels){const [f,g]=loudFilters(rate),n=Math.min(2,channels),st=Array.from({length:n},()=>new Float64Array(4)),power=[],peak=[];
+ let sum=0,top=0,at=0,hop=0,next=Math.round(rate/10);
+ const close=()=>{power.push(sum/Math.max(1,next-at)*(n===1?2:1));peak.push(top);sum=top=0;at=next;hop++;next=Math.round((hop+1)*rate/10)};
+ let done=0;
+ return {power,peak,add(ch){const len=ch[0].length;let i=0;
+   while(i<len){const end=Math.min(len,i+next-done);
+    for(let c=0;c<n;c++){const x=ch[c],s=st[c];let [a1,a2,b1,b2]=s;
+     for(let j=i;j<end;j++){const v=x[j],p=v<0?-v:v;if(p>top)top=p;
+      const y=f[0]*v+a1;a1=f[1]*v-f[3]*y+a2;a2=f[2]*v-f[4]*y;
+      const z=g[0]*y+b1;b1=g[1]*y-g[3]*z+b2;b2=g[2]*y-g[4]*z;sum+=z*z}
+     s[0]=a1;s[1]=a2;s[2]=b1;s[3]=b2}
+    done+=end-i;i=end;if(done===next)close()}},
+  end(){if(done>at)close();return {power,peak}}}}
+// raw samples (16, 24 or 32 bit, or float; either byte order) as one array per channel, -1 to 1
+function loudSamples(buf,f){const v=new DataView(buf),w=f.width,n=Math.floor(buf.byteLength/(w*f.channels)),use=Math.min(2,f.channels),little=!f.big,out=[];
+ const get=f.float?p=>v.getFloat32(p,little):w===2?p=>v.getInt16(p,little)/32768:w===4?p=>v.getInt32(p,little)/2147483648:
+  little?p=>(v.getInt16(p+1,true)*256+v.getUint8(p))/8388608:p=>(v.getInt16(p,false)*256+v.getUint8(p+2))/8388608;
+ for(let c=0;c<use;c++){const x=new Float32Array(n);for(let i=0,p=c*w;i<n;i++,p+=w*f.channels)x[i]=get(p);out.push(x)}return out}
+// ---- end of measuring
+const LD={path:"",D:null,on:{},to:null,P:null,busy:"",bar:null,err:"",wrote:"",seq:0};
+const ldOn=()=>LD.D.songs.filter(s=>LD.on[s.id]),ldBody=()=>({path:LD.path,songs:ldOn().map(s=>s.id),to:LD.to});
+const ldFiles=()=>[...new Set(ldOn().flatMap(s=>s.files))].filter(i=>!LD.D.files[i].measured);
+const ldShow=()=>{if(toolsHere())render()};
+function ldStop(){LD.seq++;if(LD.bar)LD.bar.stop();LD.bar=null;LD.busy=""}
+async function ldLoad(path){ldStop();const n=LD.seq;Object.assign(LD,{path,D:null,on:{},to:null,P:null,err:"",wrote:"",busy:path.trim()?"Reading the set…":""});render();if(!path.trim())return;
+ try{const d=await api("/api/tools/loudness/read",{path});if(n!==LD.seq)return;LD.D=d;LD.path=d.path;d.songs.forEach(s=>{LD.on[s.id]=s.on})}
+ catch(e){if(n!==LD.seq)return;LD.err=e.message}
+ LD.busy="";ldShow()}
+async function ldMeasure(){const n=++LD.seq,D=LD.D,todo=ldFiles(),all=todo.reduce((a,i)=>a+D.files[i].size,0)||1;let past=0;
+ LD.P=null;LD.err="";LD.wrote="";const bar=LD.bar=progBar();bar.set(0,"Listening to the songs");render();
+ try{for(const i of todo){const f=D.files[i],url="/api/tools/loudness/audio?"+new URLSearchParams({path:LD.path,file:i});
+   const get=async u=>{const r=await fetch(u);if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"error "+r.status);return r.arrayBuffer()};
+   bar.set(past/all,"Listening to "+f.name);let m;
+   if(f.whole){let a;try{a=await new OfflineAudioContext(2,1,48000).decodeAudioData(await get(url))}catch(e){throw new Error("Couldn't read "+f.name+": "+e.message)}
+    m=loudPower(a.sampleRate,a.numberOfChannels);m.add(Array.from({length:Math.min(2,a.numberOfChannels)},(_,c)=>a.getChannelData(c)))}
+   else{m=loudPower(f.rate,f.channels);const step=f.width*f.channels*(1<<20);
+    for(let p=0;p<f.bytes;p+=step){const buf=await get(url+"&from="+p+"&to="+Math.min(f.bytes,p+step));if(n!==LD.seq)return;
+     m.add(loudSamples(buf,f));bar.set((past+p)/all)}}
+   if(n!==LD.seq)return;await api("/api/tools/loudness/heard",Object.assign({path:LD.path,file:i},m.end()));f.measured=true;past+=f.size}
+  if(n!==LD.seq)return;ldStop();await ldPlan()}
+ catch(e){if(n!==LD.seq)return;ldStop();LD.err=e.message;ldShow()}}
+async function ldPlan(){LD.wrote="";LD.err="";if(ldOn().length<2||ldFiles().length){LD.P=null;ldShow();return}
+ const n=++LD.seq;try{const P=await api("/api/tools/loudness/plan",ldBody());if(n!==LD.seq)return;LD.P=P}catch(e){if(n!==LD.seq)return;LD.P=null;LD.err=e.message}
+ ldShow()}
+async function ldWrite(){if(LD.busy||!LD.P)return;
+ if(LD.D.exists&&!(await ask("Replace the copy that's already there?\n\n"+LD.D.out,"Replace",{danger:true})))return;
+ const n=++LD.seq;LD.busy="Writing the new copy…";LD.err="";render();
+ try{const r=await api("/api/tools/loudness/write",ldBody());if(n!==LD.seq)return;LD.wrote=r.wrote;LD.D.exists=true}catch(e){if(n!==LD.seq)return;LD.err=e.message}
+ LD.busy="";ldShow()}
+const ldNum=x=>(x<0?"−":"")+Math.abs(x).toFixed(1),ldWide=x=>Math.max(2,Math.min(100,(x+40)/40*100))+"%";
+function loudRow(s){const P=LD.P,r=P&&P.songs.find(x=>x.id===s.id),on=!!LD.on[s.id],goal=P&&P.to&&(P.songs.find(x=>x.id===P.to)||{}).lufs,it=P&&P.to===s.id,
+  flat=r&&Math.abs(r.db)<0.05,busy=!!LD.bar||!!LD.busy;
+ return h("div",{class:"lrow"+(on?"":" off")},
+  h("input",{type:"checkbox",id:"tool-loud"+s.id,checked:on,disabled:busy||!s.files.length,"aria-label":"Match "+s.name,onchange:e=>{LD.on[s.id]=e.target.checked;if(!e.target.checked&&LD.to===s.id)LD.to=null;ldPlan()}}),
+  h("label",{class:"lname",for:"tool-loud"+s.id,title:s.tracks.join(", ")},s.name),
+  r&&r.lufs!=null?h("button",{class:"btn small","aria-pressed":it?"true":"false",disabled:busy,onclick:()=>{LD.to=s.id;ldPlan()}},it?"✓ The others match this":"Match to this"):h("span"),
+  h("span",{class:"ldb"},!r?"":r.lufs==null?"silent":it||flat?"no change":(r.db>0?"+":"")+ldNum(r.db)+" dB"),
+  r&&r.lufs!=null?h("div",{class:"lbar"},h("div",{},h("i",{style:"width:"+ldWide(r.lufs)}),h("b",{style:"left:"+ldWide(goal)})),h("span",{class:"dim"},ldNum(r.lufs)+" LUFS")):"",
+  r&&r.warn?h("div",{class:"note amber"},r.warn):"",on||!s.files.length?s.notes.map(t=>h("div",{class:"note"},t)):"")}
+function loudView(tool){const D=LD.D,out=[];
+ if(LD.err)out.push(h("p",{class:"red",role:"alert",text:LD.err}));
+ if(D){const n=ldOn().length,todo=ldFiles().length,some=LD.P&&LD.P.songs.some(s=>Math.abs(s.db)>=0.05);
+  out.push(h("div",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"Songs"}),h("span",{class:"dim",text:"Click and Guide aren't counted and stay where they are."})),
+   h("div",{class:"cardbody",style:"gap:0"},D.songs.map(loudRow))));
+  if(LD.bar)out.push(LD.bar.el,h("div",{},h("button",{class:"btn",onclick:()=>{ldStop();render()}},"Stop")));
+  else if(!LD.busy)out.push(n<2?h("p",{class:"dim",text:"Tick at least two songs."}):
+   todo||!LD.P?h("div",{class:"titlebar"},h("button",{class:"btn primary",onclick:ldMeasure},"Measure songs"),h("div",{class:"dim",text:"Listens to every track you'd hear. Nothing is changed yet."})):
+   h("div",{class:"titlebar"},h("button",{class:"btn primary",disabled:!some,onclick:ldWrite},"Write matched set"),
+    h("div",{class:LD.wrote?"green":"dim",role:"status",style:"word-break:break-all",text:LD.wrote?"Wrote "+LD.wrote:some?D.out:"These songs already match."}),LD.wrote?toolShow(LD.wrote):""));
+  if(LD.P&&some&&ldOn().some(s=>!s.by_group))out.push(h("div",{class:"note",text:"In the copy, look at the track faders: they all move by the same amount. The group's own fader doesn't change what its tracks send to the Aux Returns."}))}
+ if(LD.busy)out.push(toolBusy(LD.busy));
+ return h("div",{class:"center"},h("div",{class:"tool"},toolHead(tool,"Each song moves as a whole, so its own mix stays as it is. You get a new copy beside the set; the original isn't changed."),
+  h("div",{class:"card"},h("div",{class:"cardbody"},toolPath("tool-loudset","Live set",LD.path,"…or paste the .als file's path",ldLoad,()=>pickPath("set",ldLoad)))),out))}
+
+// ---- write sections: what the Guide calls out (clip names, or listened to), checked here, then written
+const GS={path:"",D:null,busy:"",err:"",wrote:"",all:false,seq:0,au:null,playing:""};
+function gsStop(){if(GS.au)GS.au.pause();GS.au=null;GS.playing=""}
+async function gsLoad(path,more){const n=++GS.seq;gsStop();if(!more)GS.D=null;
+ Object.assign(GS,{path,err:"",wrote:"",busy:path.trim()?"Reading the Guide… a song that isn't cut up is listened to, which takes a few seconds.":""});render();if(!path.trim())return;
+ try{const d=await api("/api/tools/sections/read",Object.assign({path},more||{}));if(n!==GS.seq)return;GS.D=d;GS.path=d.path;if(!more)GS.all=!d.tracks.some(t=>t.guide)}
+ catch(e){if(n!==GS.seq)return;GS.err=e.message;if(more&&GS.D)GS.D.rows=[]}
+ GS.busy="";if(toolsHere())render()}
+// reading again drops names typed here, so that's asked first
+async function gsAgain(change){const D=GS.D;if(D.edited&&!(await ask("Read the Guide again? The names and checks you changed here are lost.","Read again")))return;
+ gsLoad(D.path,Object.assign({tracks:D.picked,lead:D.lead,how:D.how},change))}
+function gsWhere(beat){const r=GS.D.bars.filter(b=>b[0]<=beat+1e-3).pop()||GS.D.bars[0],k=Math.floor((beat-r[0])/r[1]+1e-3),x=beat-r[0]-k*r[1];
+ return (r[2]+k)+(x>0.01?"."+(+(x+1).toFixed(2)):"")}
+const gsBar=beat=>(GS.D.bars.filter(b=>b[0]<=beat+1e-3).pop()||GS.D.bars[0])[1];
+function gsTouch(){GS.D.edited=true;GS.wrote=""}
+async function gsPlay(r){const was=GS.playing;gsStop();if(was===r.sound){render();return}
+ const a=new Audio("api/tools/sections/sound?id="+encodeURIComponent(r.sound));GS.au=a;GS.playing=r.sound;
+ a.onended=()=>{if(GS.au===a){gsStop();if(toolsHere())render()}};render();
+ try{await a.play()}catch(e){if(GS.au===a){gsStop();toast("Couldn't play that.",true);render()}}}
+async function gsWrite(){const D=GS.D,rows=D.rows.filter(r=>r.on&&r.name.trim());if(GS.busy||!rows.length)return;
+ if(D.exists&&!(await ask("Replace the copy that's already there?\n\n"+D.out,"Replace",{danger:true})))return;
+ const n=++GS.seq;GS.busy="Writing the new copy…";GS.err="";render();
+ try{const r=await api("/api/tools/sections/write",{path:D.path,tracks:D.picked,rows:rows.map(r=>({time:r.time,name:r.name}))});if(n!==GS.seq)return;GS.wrote=r.wrote;D.exists=true}
+ catch(e){if(n!==GS.seq)return;GS.err=e.message}
+ GS.busy="";if(toolsHere())render()}
+function gsRow(r,i){const D=GS.D,len=gsBar(r.time);
+ const name=h("input",{id:"tool-gs"+i,class:"search",style:"width:200px",value:r.name,placeholder:"What does it say?","aria-label":"Section at bar "+gsWhere(r.time),
+  onchange:e=>{delete e.target.dataset.typed;const v=e.target.value.trim();
+   D.rows.forEach(x=>{if(x===r||(r.how==="ask"&&x.how==="ask"&&x.like===r.like&&!x.name)){x.name=v;x.on=!!v}});gsTouch();render()}});
+ return h("tr",{class:r.on?"":"other"},
+  h("td",{},h("input",{type:"checkbox",checked:!!r.on,disabled:!r.name.trim(),"aria-label":"Write "+(r.name||"this one"),onchange:e=>{r.on=e.target.checked;gsTouch();render()}})),
+  h("td",{class:"mono",style:"white-space:nowrap"},h("button",{class:"btn small",title:"A bar earlier",disabled:r.time-len<-1e-3,onclick:()=>{r.time-=len;gsTouch();render()}},"‹"),
+   h("span",{style:"display:inline-block;min-width:52px;text-align:center",text:gsWhere(r.time)}),h("button",{class:"btn small",title:"A bar later",onclick:()=>{r.time+=len;gsTouch();render()}},"›")),
+  h("td",{},name),
+  h("td",{},r.sound?h("button",{class:"btn small play"+(GS.playing===r.sound?" on":""),title:"Hear the Guide here","aria-label":"Hear the Guide at bar "+gsWhere(r.time),onclick:()=>gsPlay(r)},GS.playing===r.sound?"■":"▶"):""),
+  h("td",{class:r.how==="ask"&&!r.name?"amber":"dim",text:{name:r.name==="Count In"?"":"Clip name",heard:"Heard",hint:"Heard, not a section",ask:r.name?"Named by you":"Not recognized"}[r.how]}))}
+function gsView(tool){const D=GS.D,step=(l,...k)=>h("div",{class:"tstep"},h("div",{class:"label",text:l}),...k);
+ const form=[toolPath("tool-gsset","Live set",GS.path,"…or paste the .als file's path",v=>gsLoad(v),()=>pickPath("set",v=>gsLoad(v)))];
+ if(D){const shown=D.tracks.filter(t=>GS.all||t.guide||D.picked.includes(t.id)),more=D.tracks.length-D.tracks.filter(t=>t.guide||D.picked.includes(t.id)).length;
+  const about=t=>(t.group?t.group+" › ":"")+t.name+" · bars "+gsWhere(t.from).split(".")[0]+" to "+gsWhere(Math.max(t.from,t.to-0.01)).split(".")[0]+(t.named>1?" · cut into sections":"")+(t.on?"":" · off");
+  form.push(step("Guide track",h("div",{class:"tchips"},shown.map(t=>toolChip(about(t),D.picked.includes(t.id),()=>gsAgain({tracks:D.picked.includes(t.id)?D.picked.filter(x=>x!==t.id):D.picked.concat(t.id)}))),
+     more?h("button",{class:"btn small",onclick:()=>{GS.all=!GS.all;render()}},GS.all?"Only Guide tracks":"Show every audio track"):""),
+    h("div",{class:"note",text:"Sections come from every track that's picked, so a set can have a Guide for each song."})));
+  form.push(step("A section starts",h("div",{class:"tchips"},[[1,"1 bar after its cue"],[2,"2 bars after"],[0,"On its cue"]].map(([v,l])=>toolChip(l,D.lead===v,()=>{if(D.lead!==v)gsAgain({lead:v})})))));
+  if(D.can.names)form.push(step("Take the names from",h("div",{class:"tchips"},[["auto","Clip names, else listen"],["names","Clip names only"],["listen","Listen to all of it"]].map(([v,l])=>toolChip(l,D.how===v,()=>{if(D.how!==v)gsAgain({how:v})})))))}
+ const out=[];
+ if(GS.err)out.push(h("p",{class:"red",role:"alert",text:GS.err}));
+ if(GS.busy)out.push(toolBusy(GS.busy));
+ if(D&&!(GS.busy&&!D.rows.length)){const on=D.rows.filter(r=>r.on&&r.name.trim()).length,asks=D.rows.filter(r=>r.how==="ask"&&!r.name).length,warn=D.problems.slice();
+  if(D.there)warn.push("This set already has a Sections track with "+D.there+(D.there===1?" clip":" clips")+". In the new copy these replace them; pauses stay.");
+  if(warn.length)out.push(h("ul",{class:"twarn"},warn.map(p=>h("li",{text:p}))));
+  if(!D.rows.length)out.push(h("p",{class:"dim",text:D.picked.length?"No sections were found on that track. Try another one.":"Pick the Guide track."}));
+  else out.push(h("div",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"Sections"}),h("span",{class:"dim",text:on+" to write"}),h("div",{class:"grow"}),
+     asks?h("span",{class:"amber",text:asks+" not recognized"}):""),
+    h("div",{class:"cardbody"},h("div",{class:"trows tall gsrows",tabindex:"0"},h("table",{},h("thead",{},h("tr",{},["","Bar","Section","",""].map(t=>h("th",{text:t})))),h("tbody",{},D.rows.map(gsRow)))))),
+   h("div",{class:"titlebar"},h("button",{class:"btn primary",disabled:!!GS.busy||!on,onclick:gsWrite},"Write sections"),
+    h("div",{class:GS.wrote?"green":"dim",role:"status",style:"word-break:break-all",text:(GS.wrote?"Wrote ":"")+(GS.wrote||D.out)}),GS.wrote?toolShow(GS.wrote):""))}
+ return h("div",{class:"center"},h("div",{class:"tool"},toolHead(tool,"You get a new copy beside the set; the original isn't changed."),
+  h("div",{class:"card"},h("div",{class:"cardbody"},form)),out))}
+
 function toolsView(){const S=TL.S,Src=TL.Src,tool=TOOLS.find(t=>t.id===TL.at);
  if(!tool)return h("div",{class:"center"},h("div",{class:"tool"},h("h1",{text:"Tools"}),
   h("div",{class:"tpicks"},TOOLS.map(t=>h("button",{class:"tpick",onclick:()=>go("tools",t.id)},h("h3",{text:t.name}),h("span",{class:"dim",text:t.about}))))));
  if(tool.id==="pro")return proView(tool);
  if(tool.id==="spanish")return spView(tool);
+ if(tool.id==="loud")return loudView(tool);
+ if(tool.id==="sections")return gsView(tool);
  const chip=(label,on,pick,title)=>h("button",{class:"btn small","aria-pressed":on?"true":"false",title:title||null,onclick:pick},label);
  const step=(label,...k)=>h("div",{class:"tstep"},h("div",{class:"label",text:label}),...k);
  const seg=(opts,cur,pick)=>h("div",{class:"seg"},opts.map(([v,l])=>h("button",{class:cur===v?"on":"","aria-pressed":cur===v?"true":"false",onclick:()=>pick(v)},l)));

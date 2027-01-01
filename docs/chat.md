@@ -1,15 +1,8 @@
-# Chat (being tried on the `chat` branch)
+# Chat
 
-Whether Bridgework gets a chat isn't decided. All of it stays on the `chat` branch until the owner says to merge it:
-branch from `chat`, open pull requests into `chat`, and bring `main` into `chat` with merge commits. Fixes that are useful
-without chat go to `main` as usual.
-
-Already on `main`, and staying there: `bridgework/actions.py` and the Claude desktop add-on (`connect/claude/`).
-
-## To decide before merging to main
-- Is a local model good enough at picking the right action, and fast enough beside Ableton on a 16 GB M4 or M5 Mac? No API
-  account. If it isn't good enough, the Claude add-on may be all that's needed.
-- Is asking for a change better than clicking for it, often enough to be worth having?
+The chat is part of Bridgework. It was tried on a `chat` branch first; its work goes to `main` like everything else now.
+It runs on a model on the same Mac, with no account (Settings > Local model). An AI from elsewhere works through the Claude
+desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/actions.py`).
 
 ## The design the owner has seen
 **One conversation, two places:**
@@ -17,7 +10,7 @@ Already on `main`, and staying there: `bridgework/actions.py` and the Claude des
   left. Pointing at the logo highlights it with a "Chat" label, and it stays highlighted while the chat is open. There is no
   Chat tab and no Ask button.
 - **The strip.** Always along the bottom of the Song and Service editors, beside the sidebar and not under it. One line to
-  type in; ⌘K puts the cursor there. "Open in Chat" goes to the full chat. The Library has no strip.
+  type in. "Open in Chat" goes to the full chat. The Library has no strip.
 
 **A change is shown before it's saved:**
 - The strip grows by a row: what it is, "Not saved yet", Listen, Service / Song (where to look at it), Cancel, Apply. The page
@@ -71,4 +64,4 @@ Already on `main`, and staying there: `bridgework/actions.py` and the Claude des
 - Past services are only looked up by song, so not "what did we open with at Easter?".
 - It can arrange songs and make mixes. Exports, lyrics, keys and changing a saved mix have no action, and it's told to say so.
 - In the Song view the new order is shown in the strip, above the box, not drawn into the Arrangements tab.
-- Not tried with a real model on a Mac: how good and how fast it is there is still the open question above.
+- A small model still gets some requests wrong (`tests/local_model/` scores them), which is why nothing is saved before Apply.
