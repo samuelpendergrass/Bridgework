@@ -2684,6 +2684,8 @@ def make_handler(state: dict):
                     self.send_header("Cache-Control", "no-store")
                     self.end_headers()
                     return self.wfile.write(data)
+                if path == "/api/tools/loudness/audio":     # samples of a file a picked set plays, to measure
+                    return self._send(200, tools.loud_audio(self._query()), "application/octet-stream")
                 if path == "/api/library/progress":         # what the Library read is doing (the loading screen)
                     return self._send(200, PROGRESS)
                 if path == "/api/library/art":          # a song's artwork, small, for the Library list
@@ -3222,7 +3224,7 @@ def stop_server(state: dict) -> None:
 
 
 QUIET_POSTS = ("/api/service/state", "/api/tools/spanish/save", "/api/tools/spanish/progress",
-               "/api/chat/sections")     # saved as you go, or asked while typing: too many to log one by one
+               "/api/tools/loudness/heard", "/api/chat/sections")     # saved as you go, or asked while typing: too many to log one by one
 
 
 def start_log(root: Path) -> None:

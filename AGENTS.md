@@ -90,6 +90,7 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 | `lyric_regions.py` | `lyrics-regions` and the Tools tab: names a set's cue track(s) for AbleSet, from a `.proplaylist` (whole set; note 18 item, note 19 slide) or a `.pro` / playlist item (one song) |
 | `tools.py` | The app's Tools APIs (the button beside the gear): files picked by hand, preview, write a new copy |
 | `pro_from_set.py` | Tools > Write ProPresenter file: a `.pro` or `.proplaylist` from a set's lyric regions (words and order only), cues renumbered |
+| `match_loudness.py` | Tools > Match song loudness: a set's top-level groups are its songs; each is measured as it's heard (integrated LUFS, tracks' power added up) and turned as a whole. Groups on Sends Only: a track's sends leave before the group's fader, so the tracks' faders move, not the group's. The page measures the files (`loudPower`) |
 | `lyric_translate.py` | `lyrics-translate`: a `Spanish +LYRICS` track lined up with the English one (SundayBridge's convention), translated with its MLX model or from a worksheet |
 | `pro_*.py`, `propresenter.py`, `protobuf.py`, `rtf.py` | ProPresenter files |
 | `guide_choice.py` | The finished set's own Guide on a song with its download (Song tab, Click and Guide: As downloaded / Yours): for any set that plays straight along the download with a Guide of its own, what it plays is written to `Bridgework/Your guide.wav` and used wherever the download's Guide was (song.json `guide_from`); it stays when the set goes |
