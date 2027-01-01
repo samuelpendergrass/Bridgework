@@ -84,6 +84,20 @@ K=[
  dict(R,id="k5",bad=None,before=["use the turnaround as the intro to all hail king jesus with verse 2 dynamics"],apply=True,
       say0="use verse 3 dynamics for verse 1 and verse 2",secs=[[6,7,7,4,5,6,7,8,9,10,12,13]],words={1:2,2:3}),
 ]
+# every way of asking for another intro asks which section, unless one is named, and then about the verses after it.
+# {intro} is where the chat box turned "intro" into a label of the song's own Intro; the same words are tried typed too
+ASK=dict(intro="sams",song=H,use=(S1,"102"),pick="Chorus 2",secs=[[9,2,3,4,5,6,7,8,9,10,12,13]],asks=["intro use","dynamics"])
+Q=[dict(ASK,id=f"q{n}{x}",say0=t if x=="b" else t.replace("{intro}","intro")) for n,t in enumerate([
+ "build a version of all hail king jesus with a big {intro}",
+ "all hail king jesus with a big {intro}",
+ "i want a bigger {intro} on all hail king jesus",
+ "make all hail king jesus start with a big {intro}",
+ "give all hail king jesus a huge {intro}",
+ "let's do a new {intro} for all hail king jesus",
+ "alternate {intro} on all hail king jesus",
+ "can we try a full band {intro} for all hail king jesus",
+ "all hail king jesus needs a better {intro}"],1) for x in "ab"]
+Q+=[dict(ASK,id="q10",say0="build a version of all hail king jesus with a big {intro} from the turnaround",pick=None,secs=[[6,2,3,4,5,6,7,8,9,10,12,13]],asks=["dynamics"])]
 # mixes: off is every track that should be off, down the ones that should be quieter. before is what was said earlier
 M=[
  dict(id="m1",say0="create a new mix for all hail king jesus",song=H,off=[],down=[]),
@@ -116,4 +130,4 @@ I=[
  "can you make the turnaround the intro on all hail king jesus",
  "i want to start all hail king jesus on the turnaround instead of the intro"],1)]
 for c in C+N+F: c.setdefault("song",{"n-existing":G,"f7":G}.get(c["id"],H))
-ALL=C+N+F+L+M+W+I+U+E+K
+ALL=C+N+F+L+M+W+I+U+E+K+Q

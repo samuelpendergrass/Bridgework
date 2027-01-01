@@ -57,14 +57,20 @@ def one(a):
         C.send([{"text":f"play {c['song']} in another order"}],{})
         while C.state()["busy"]: time.sleep(.2)
         C.apply(C.state()["turns"][-1]["id"]); C.clear(); local_model.answer=spy
-    say=[[{"text":x}] for x in c.get("before",[])+[c["say0"]]]
+    def typed(x):                                       # as the chat box sends it, with the label where {intro} is
+        a,_,b=x.partition("{intro}")
+        return [{"text":x}] if a==x else [y for y in ({"text":a},{"section":1,"name":"Intro","song":chat.song_sections(root,c["song"])["song"]},{"text":b}) if y.get("text")!=""]
+    asked=[]
+    say=[typed(x) for x in c.get("before",[])+[c["say0"]]]
     while say:
         PAST.clear(); C.send(say.pop(0),{})
         while C.state()["busy"]: time.sleep(.2)
         t=C.state()["turns"][-1]
+        asked+=[t["text"]] if t.get("ask") else []
         if c.get("intro") and t.get("ask"): say.insert(0,next((a for a in t["ask"] if a["label"]==c.get("pick")),t["ask"][0])["send"])      # Bridgework asks about the intro
         elif c.get("apply") and say and t.get("change"): C.apply(t["id"])
     why=grade(c,t)
+    if "asks" in c and not(len(asked)==len(c["asks"]) and all(w in a for w,a in zip(c["asks"],asked))): why.append(f"asked {asked}")
     r=dict(id=c["id"],ok=not why,why=why,secs=round(time.time()-t0),calls=[x[0] for y in calls for x in y["calls"]])
     Path(out).mkdir(parents=True,exist_ok=True); (Path(out)/f"{c['id']}.json").write_text(json.dumps({"r":r,"asked":c["say0"],"answer":t,"model":calls},indent=1)); print(json.dumps(r),flush=True); return r
 if __name__=="__main__":
