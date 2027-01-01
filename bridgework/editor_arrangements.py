@@ -59,7 +59,8 @@ def _put_swaps(song: si.Song, arrangements: list, places: dict, halves: dict) ->
                 src += lo - t0
                 i = next((i for i, (_, x, y) in enumerate(secs) if x - 1e-6 <= src < y - 1e-6), None)
                 if hi - lo > 1e-6 and i is not None:
-                    new.append({**s, "at": round((lo - p.src_start) / bar), "bars": max(1, round((hi - lo) / bar)), "audio": i,
+                    gone = {k for k, cut in (("in", lo > t0 + 1e-6), ("out", hi < t1 - 1e-6)) if cut}       # that end is in another part
+                    new.append({**{k: v for k, v in s.items() if k not in gone}, "at": round((lo - p.src_start) / bar), "bars": max(1, round((hi - lo) / bar)), "audio": i,
                                 "from": round((src - secs[i][1]) / bar)})
             todo[k] = new
         for k, new in todo.items():
@@ -367,6 +368,5 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
                 "set": {"file": set_rel, "key": ss.key, "bpm": ss.bpm,
                         "notes": [n.split("] ", 1)[-1] for n in ss.notes if n.startswith("[")]},
                 "plan": setaudio.play_plan(ss)}
-    pieces = si.swapped(placements)
-    regions = {"stems": play(pieces), "vocal": play([p for p in pieces if p.lyric_src != -1 and not p.no_vocals])}
+    regions = {"stems": play(si.swapped(placements)), "vocal": play(si.swapped(placements, vocal=True))}
     return {"blocks": blocks, "cuts": cuts, "beats": beats, "regions": regions, "click_end": si.click_end(song, placements)}

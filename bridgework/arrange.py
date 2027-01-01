@@ -103,12 +103,15 @@ def item_bars(x) -> Optional[int]:
 def item_swaps(x) -> List[dict]:
     """The bars of a block that play other bars of the song: {"swap": [{"at", "bars", "audio", "from"}]}, for `bars` bars from
     the block's bar `at`, the song section `audio` from its bar `from` (both counted from 0). The rest of the block plays its
-    own audio, and its lyrics, Click and Guide stay. The vocal tracks are off there unless it has "vocals": true."""
+    own audio, and its lyrics, Click and Guide stay. The vocal tracks are off there unless it has "vocals": true.
+    "in" and "out": crossfades where the bars start and end, in quarter bars, as a block's own "bleed" is: negative is over
+    before that downbeat, positive starts on it."""
     out: List[dict] = []
     whole = lambda v, least: isinstance(v, int) and not isinstance(v, bool) and least <= v <= 1000
     for w in (x.get("swap") if isinstance(x, dict) and isinstance(x.get("swap"), list) else []):
         if isinstance(w, dict) and whole(w.get("at"), 0) and whole(w.get("bars"), 1) and whole(w.get("audio"), 0) and whole(w.get("from"), 0):
-            out.append({k: w[k] for k in ("at", "bars", "audio", "from")} | ({"vocals": True} if w.get("vocals") is True else {}))
+            out.append({k: w[k] for k in ("at", "bars", "audio", "from")} | ({"vocals": True} if w.get("vocals") is True else {})
+                       | {k: w[k] for k in ("in", "out") if whole(w.get(k), -16) and w[k] and w[k] <= 16})
     out.sort(key=lambda w: w["at"])
     keep: List[dict] = []
     for w in out:                                      # one bar can't play two things: the first stays
@@ -129,15 +132,15 @@ def swap_bars(x, at: int, bars: int, audio: int, start: int = 0, fill: int = 0, 
     for w in item_swaps(x):
         e = w["at"] + w["bars"]
         if w["at"] < a:
-            kept.append(dict(w, bars=min(e, a) - w["at"]))
+            kept.append({k: v for k, v in w.items() if k != "out" or e <= a} | {"bars": min(e, a) - w["at"]})
         if e > b:
             by = max(0, b - w["at"])
-            kept.append(dict(w, at=w["at"] + by, bars=w["bars"] - by, **{"from": w["from"] + by}))
+            kept.append({k: v for k, v in w.items() if k != "in" or not by} | {"at": w["at"] + by, "bars": w["bars"] - by, "from": w["from"] + by})
     return dict(x if isinstance(x, dict) else {"name": str(x)}, swap=sorted(kept + new, key=lambda w: w["at"]))
 
 
-def _swaps(x, length: float, secs: List[tuple], bar: float, end: float) -> List[Tuple[float, float, float, bool]]:
-    """item_swaps in beats, (into the block, how long, where in the song, with vocals), kept inside the block and the song
+def _swaps(x, length: float, secs: List[tuple], bar: float, end: float) -> List[Tuple[float, float, float, bool, float, float]]:
+    """item_swaps in beats, (into the block, how long, where in the song, with vocals, crossfade in, crossfade out), kept inside the block and the song
     and split where the song's next section starts (recorded takes are kept by section)."""
     out = []
     for w in item_swaps(x):
@@ -145,9 +148,11 @@ def _swaps(x, length: float, secs: List[tuple], bar: float, end: float) -> List[
             continue
         at, src = w["at"] * bar, secs[w["audio"]][1] + w["from"] * bar
         left = min(w["bars"] * bar, length - at, end - src)
+        fin = w.get("in", 0) * bar / 4
         while left > 1e-6:
             n = min([left] + [a - src for _, a, _ in secs if a > src + 1e-6])
-            out.append((at, n, src, bool(w.get("vocals"))))
+            out.append((at, n, src, bool(w.get("vocals")), fin, w.get("out", 0) * bar / 4 if left - n <= 1e-6 else 0.0))
+            fin = 0.0
             at, src, left = at + n, src + n, left - n
     return out
 

@@ -116,3 +116,36 @@ console.log(JSON.stringify(out))"""], capture_output=True, text=True, timeout=60
     one = {"name": "Pre 1", "swap": [a]}
     assert json.loads(out.stdout) == [one, {"name": "Pre 1", "swap": [a, dict(a, at=4)]}, [[0, 8, 4]], one,
                                       {"name": "Pre 2", "swap": [{"at": 4, "bars": 2, "audio": 1, "from": 4}]}, "Pre 1"]
+
+
+def test_crossfades_where_borrowed_bars_start_and_end():
+    play = lambda stem, **w: [(r.dst_start, r.dst_end, r.src_start, r.xin, r.xout) for r in si.stem_regions(
+        stem, arrange.place(_song(), _seq(swap=[dict(SWAP, at=2, **w)]))[0], 4)][:3]
+    # before the downbeat: the next clip comes in under the end of the one before, and is full on it
+    assert play("Bass", **{"in": -2, "out": -4}) == [(0, 48, 0, 0, 2), (48, 64, PRE2, 2, 4), (64, 104, 64, 4, 0)]
+    # after it: the one before rings on over the start of the next
+    assert play("Bass", **{"in": 2, "out": 4}) == [(0, 50, 0, 0, 2), (50, 68, PRE2 + 2, 2, 4), (68, 104, 68, 4, 0)]
+    L = editor.arrangement_layout(_song(), _seq(swap=[dict(SWAP, at=2, **{"in": -2})]))["regions"]
+    assert {"s0": PRE2 - 2, "s1": PRE2 + 16, "d0": 46, "d1": 64, "fin": 2, "fout": 0} in L["stems"]
+    for stem in ("Click", "Guide"):
+        assert _plays(stem, _seq(swap=[dict(SWAP, **{"in": -2, "out": 4})])) == _plays(stem, _seq())
+    # the vocal tracks are off on the borrowed bars: they fade out into them, and back in after
+    v = si.stem_regions("BGVs", arrange.place(_song(), _seq(swap=[dict(SWAP, at=2, **{"in": -2, "out": -4})]))[0], 4)
+    assert [(r.dst_start, r.dst_end, r.src_start, r.fade_in, r.fade) for r in v][:2] == [(0, 48, 0, 0, 2), (60, 104, 60, 4, 0)]
+
+
+def test_crossfades_at_the_parts_own_edges():
+    at = lambda **b: [(r.dst_start, r.src_start, r.xin, r.xout) for r in si.stem_regions("Bass", arrange.place(_song(), _seq(**b))[0], 4)]
+    assert at(swap=[dict(SWAP, **{"in": -4})])[:2] == [(0, 0, 0, 4), (PRE1, PRE2, 4, 0)]          # from the Intro into the borrowed bars
+    assert at(swap=[dict(SWAP, **{"in": 4})])[:2] == [(0, 0, 0, 4), (PRE1 + 4, PRE2 + 4, 4, 0)]
+    assert at(bleed=-2, swap=[dict(SWAP, **{"in": -4})])[:2] == [(0, 0, 0, 2), (PRE1, PRE2, 2, 0)]   # the part's own crossfade is the one
+    got = at(bleed=-2, hard=True, swap=[dict(SWAP, **{"out": -4})])                            # a plain cut a half bar early, then a crossfade
+    assert got[:3] == [(0, 0, 0, 0), (PRE1 - 2, PRE2 - 2, 0, 4), (56, 56, 4, 0)]
+
+
+def test_crossfades_are_kept_with_their_end():
+    w = dict(SWAP, **{"in": -2, "out": 4})
+    clean = lambda s: editor.clean_arrangements([{"name": "A", "sequence": [{"name": "P", "swap": [s]}]}])[0]["sequence"][0]["swap"][0]
+    assert clean(w) == w and clean(dict(SWAP, **{"in": 0, "out": "x"})) == SWAP and clean(dict(SWAP, **{"in": 99, "out": True})) == SWAP
+    got = arrange.swap_bars({"name": "P", "swap": [w]}, 1, 2, 3)["swap"]
+    assert got[0] == dict(SWAP, bars=1, **{"in": -2}) and got[2] == {"at": 3, "bars": 1, "audio": 4, "from": 3, "out": 4}

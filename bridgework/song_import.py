@@ -24,7 +24,7 @@ import os
 import posixpath
 import re
 import wave
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape, quoteattr
@@ -638,8 +638,8 @@ class Placement:
     fade_in: float = 0.0   # beats the stems fade in over at its start
     no_vocals: bool = False   # the vocal tracks are silent here (it plays another section's audio, so they'd sing its words)
     slow: Optional[dict] = None   # the song slows down into this part: {"by": BPM, "bars"} (tempo.py)
-    swap: List[Tuple[float, float, float, bool]] = field(default_factory=list)   # bars played from elsewhere in the song:
-                        # (beats into this part, how long, where in the song, with the vocal tracks); see `swapped`
+    swap: List[Tuple[float, float, float, bool, float, float]] = field(default_factory=list)   # bars played from elsewhere in the song:
+                        # (beats into this part, how long, where in the song, with the vocal tracks, crossfades at its start and end); see `swapped`
     guide_off: bool = False   # no Guide cue under this part (chosen by hand)
     lyric_alt: Optional[str] = None   # alternate lyrics chosen for this part ("" = the original; None = the default)
     pre: float = 0.0    # a pre-fade: the stems start this many beats early (the song's audio before the section),
@@ -707,19 +707,25 @@ def unfaded(p: Placement) -> Placement:
         if p.fade or p.fade_in or p.pre or p.post or p.xl or p.xr else p
 
 
-def swapped(placements: List[Placement]) -> List[Placement]:
-    """The parts as their audio plays: one with bars borrowed from elsewhere (`swap`) becomes a piece for each stretch. Its
-    fades and crossfades stay at its own start and end. Lyrics, cues, the Click and the Guide go by the part itself."""
+def swapped(placements: List[Placement], vocal: bool = False) -> List[Placement]:
+    """The parts as their audio plays: one with bars borrowed from elsewhere (`swap`) becomes a piece for each stretch, with
+    its own crossfades where they meet. The part's fades and crossfades stay at its own start and end. Lyrics, cues, the Click
+    and the Guide go by the part itself. `vocal`: only what the vocal tracks play; they fade out into bars where they're off."""
     out: List[Placement] = []
+    seams: Dict[int, float] = {}            # crossfade before piece k, in beats: below 0 it's over by the cut, above 0 it starts there
     for p in placements:
         if not p.swap:
             out.append(p)
             continue
         length, at, runs = p.src_end - p.src_start, 0.0, []            # (into the part, how long, source, silent vocals, its own)
-        for a, n, src, sing in p.swap:
+        for a, n, src, sing, fin, fout in p.swap:
             if a > at + 1e-6:
                 runs.append((at, a - at, p.src_start + at, p.no_vocals, True))
+            if fin:                         # two borrowed stretches in a row: the second one's start says
+                seams[len(out) + len(runs)] = fin
             runs.append((a, n, src, not sing, False))
+            if fout:
+                seams[len(out) + len(runs)] = fout
             at = a + n
         if at < length - 1e-6:
             runs.append((at, length - at, p.src_start + at, p.no_vocals, True))
@@ -728,8 +734,27 @@ def swapped(placements: List[Placement]) -> List[Placement]:
             out.append(Placement(p.name, src, src + n, p.dst_start + a, tail=p.tail if last and own else 0.0, lyric_src=p.lyric_src,
                                  fade=min(p.fade, n) if last else 0.0, fade_in=min(p.fade_in, n) if first else 0.0, no_vocals=silent,
                                  pre=p.pre if first else 0.0, post=p.post if last else 0.0, xl=p.xl if first else 0.0,
-                                 xr=p.xr if last else 0.0, hard=p.hard))
-    return out
+                                 xr=p.xr if last else 0.0, hard=p.hard and bool(first and p.xl or last and p.xr)))
+    for k, v in seams.items():
+        if not 0 < k < len(out):
+            continue
+        r, nxt = out[k - 1], out[k]
+        if abs(nxt.dst_start - r.dst_end) > 1e-6 or abs(nxt.src_start - r.src_end) < 1e-6 \
+                or r.xr or nxt.xl or nxt.pre or nxt.fade_in or r.fade:      # the part's own crossfade or fade is there
+            continue
+        if v > 0 and r.hard or v < 0 and nxt.hard:                          # its other end is a plain cut: on the side that isn't
+            v = -v
+        if v > 0:
+            out[k - 1] = replace(r, xr=v)
+        else:
+            out[k] = replace(nxt, xl=-v)
+    if not vocal:
+        return out
+    sings = [p.lyric_src != -1 and not p.no_vocals for p in out]
+    for k, (r, nxt) in enumerate(zip(out, out[1:])):
+        if k + 1 in seams and sings[k] and not sings[k + 1] and nxt.xl and not nxt.hard:
+            out[k] = replace(r, fade=min(nxt.xl, r.src_end - r.src_start))
+    return [p for p, on in zip(out, sings) if on]
 
 
 def _move_cuts(rs: List[Placement]) -> None:
@@ -832,10 +857,7 @@ def stem_regions(name: str, placements: List[Placement], bar: float) -> List[Pla
         return guide_regions(audio_regions(own), bar)
     if re.search(r"click", name, re.I):
         return audio_regions([unfaded(p) for p in placements])          # the click never fades
-    placements = swapped(placements)
-    if is_vocal(name):
-        placements = [p for p in placements if p.lyric_src != -1 and not p.no_vocals]
-    return prefaded(audio_regions(placements))
+    return prefaded(audio_regions(swapped(placements, vocal=is_vocal(name))))
 
 
 def is_ending(name: str) -> bool:
