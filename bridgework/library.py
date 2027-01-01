@@ -143,15 +143,18 @@ def folder_settings(folder: Path) -> dict:
     except (TypeError, ValueError):
         weeks = AUTO_WEEKS
     mode = d.get("mode") if d.get("mode") in MODES else "broadcast"
-    return {"auto": bool(d.get("auto")), "weeks": weeks, "mode": mode}
+    return {"auto": bool(d.get("auto")), "weeks": weeks, "mode": mode, "short": str(d.get("short") or "")[:SHORT_MAX]}
 
 
+SHORT_MAX = 4                               # letters in a folder's acronym, for the collapsed sidebar
 MODES = ("broadcast", "decode", "free")     # how the folder's services' bumper time is judged
 
 
-def set_folder_auto(folder: Path, on: bool = None, weeks: int = None, mode: str = None) -> None:
+def set_folder_auto(folder: Path, on: bool = None, weeks: int = None, mode: str = None,
+                    short: str = None) -> None:
     """Whether new Planning Center plans in this folder become services by themselves, and how
-    many weeks ahead; and its mode: Broadcast, Decode or Free (shared by every Mac)."""
+    many weeks ahead; its mode: Broadcast, Decode or Free; and its acronym for the collapsed
+    sidebar ("" = made from its name). Shared by every Mac."""
     p = Path(folder) / FOLDER_FILE
     d = {k: v for k, v in _read(p).items() if k != "format"}
     d.setdefault("id", _new_id())
@@ -163,6 +166,11 @@ def set_folder_auto(folder: Path, on: bool = None, weeks: int = None, mode: str 
         if mode not in MODES:
             raise ValueError("Pick Broadcast, Decode or Free.")
         d["mode"] = mode
+    if short is not None:
+        short = " ".join(short.split())
+        if len(short) > SHORT_MAX:
+            raise ValueError(f"An acronym can be up to {SHORT_MAX} characters.")
+        d["short"] = short
     shared.write_json(p, d)
 
 

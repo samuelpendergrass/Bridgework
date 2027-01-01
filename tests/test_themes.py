@@ -12,7 +12,7 @@ from bridgework import song_import as si
 
 SHARED = "".join((app.PAGE_FILE.parent / n).read_text(encoding="utf-8") for n in ("ui.css", "ui.js"))
 PAGES = {"app": app.PAGE_FILE.read_text(encoding="utf-8"), "editor": editor.PAGE}
-SET_INLINE = {"c", "cf", "hl", "name"}          # given on the element itself, or an example in a comment
+SET_INLINE = {"c", "cf", "hl", "name", "sidew"}  # given on the element itself (sidew is a width), or an example in a comment
 
 
 @pytest.mark.parametrize("page", PAGES)

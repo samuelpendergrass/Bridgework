@@ -763,9 +763,22 @@ def test_a_library_folder_has_a_mode(tmp_path):
     from bridgework import library
     assert library.folder_settings(tmp_path)["mode"] == "broadcast"
     library.set_folder_auto(tmp_path, mode="decode")
-    assert library.folder_settings(tmp_path) == {"auto": False, "weeks": library.AUTO_WEEKS, "mode": "decode"}
+    assert library.folder_settings(tmp_path) == {"auto": False, "weeks": library.AUTO_WEEKS, "mode": "decode", "short": ""}
     with pytest.raises(ValueError):
         library.set_folder_auto(tmp_path, mode="loud")
+
+
+def test_a_library_folder_has_an_acronym(tmp_path):
+    import pytest
+    from bridgework import library
+    library.set_folder_auto(tmp_path, mode="free", short=" WKD ")
+    assert library.folder_settings(tmp_path)["short"] == "WKD"
+    library.set_folder_auto(tmp_path, weeks=6)                       # other changes leave it alone
+    assert library.folder_settings(tmp_path)["short"] == "WKD"
+    with pytest.raises(ValueError):
+        library.set_folder_auto(tmp_path, short="TOOLONG")
+    library.set_folder_auto(tmp_path, short="")                      # back to the one made from its name
+    assert library.folder_settings(tmp_path) == {"auto": False, "weeks": 6, "mode": "free", "short": ""}
 
 
 def test_bumper_time_leaves_out_an_unplanned_call_to_worship_pad():
