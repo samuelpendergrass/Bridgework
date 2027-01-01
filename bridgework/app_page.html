@@ -559,7 +559,7 @@ details summary{cursor:pointer}
 .trows th,.trows td{text-align:left;padding:5px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .trows th{position:sticky;top:0;background:var(--panel2);color:var(--dim);font-weight:600}
 .trows tr.other{color:var(--faint)}
-.trows.tall{max-height:56vh}
+.trows.tall{max-height:56vh}.gsrows td{vertical-align:middle}
 .lrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
 .lrow:first-child{border-top:0}.lrow.off{color:var(--faint)}
 .lrow input{width:18px;height:18px}.lrow .lname{color:inherit;font-size:15px;font-weight:600;overflow-wrap:anywhere}
@@ -925,7 +925,8 @@ const TOOLS=[
  {id:"set",scope:"set",name:"Write set lyrics",about:"Write AbleSet lyric regions from an imported ProPresenter playlist."},
  {id:"pro",name:"Write ProPresenter file",about:"Build a ProPresenter song or playlist from a set's AbleSet lyric regions."},
  {id:"spanish",name:"Write Español lyrics",about:"Translate a set's AbleSet lyric regions, proof them and add an Español track."},
- {id:"loud",name:"Match song loudness",about:"Turn each song's group in a set up or down, so every song is as loud as the next."}];
+ {id:"loud",name:"Match song loudness",about:"Turn each song's group in a set up or down, so every song is as loud as the next."},
+ {id:"sections",name:"Write sections",about:"Write AbleSet sections from a set's Guide track."}];
 const TL={id:"",set:"",source:"",S:null,Src:null,scope:"one",lines:"auto",tracks:{},item:null,song:null,from:"",to:"",P:null,err:"",busy:"",wrote:"",seq:0,shown:0};
 // each tool starts empty; coming back to the one you were on keeps what you had
 function toolOpen(id){const t=TOOLS.find(x=>x.id===id);if(!t||!t.scope||TL.id===id){TL.at=t?id:"";return}
@@ -1168,12 +1169,73 @@ function loudView(tool){const D=LD.D,out=[];
  return h("div",{class:"center"},h("div",{class:"tool"},toolHead(tool,"Each song moves as a whole, so its own mix stays as it is. You get a new copy beside the set; the original isn't changed."),
   h("div",{class:"card"},h("div",{class:"cardbody"},toolPath("tool-loudset","Live set",LD.path,"…or paste the .als file's path",ldLoad,()=>pickPath("set",ldLoad)))),out))}
 
+// ---- write sections: what the Guide calls out (clip names, or listened to), checked here, then written
+const GS={path:"",D:null,busy:"",err:"",wrote:"",all:false,seq:0,au:null,playing:""};
+function gsStop(){if(GS.au)GS.au.pause();GS.au=null;GS.playing=""}
+async function gsLoad(path,more){const n=++GS.seq;gsStop();if(!more)GS.D=null;
+ Object.assign(GS,{path,err:"",wrote:"",busy:path.trim()?"Reading the Guide… a song that isn't cut up is listened to, which takes a few seconds.":""});render();if(!path.trim())return;
+ try{const d=await api("/api/tools/sections/read",Object.assign({path},more||{}));if(n!==GS.seq)return;GS.D=d;GS.path=d.path;if(!more)GS.all=!d.tracks.some(t=>t.guide)}
+ catch(e){if(n!==GS.seq)return;GS.err=e.message;if(more&&GS.D)GS.D.rows=[]}
+ GS.busy="";if(toolsHere())render()}
+// reading again drops names typed here, so that's asked first
+async function gsAgain(change){const D=GS.D;if(D.edited&&!(await ask("Read the Guide again? The names and checks you changed here are lost.","Read again")))return;
+ gsLoad(D.path,Object.assign({tracks:D.picked,lead:D.lead,how:D.how},change))}
+function gsWhere(beat){const r=GS.D.bars.filter(b=>b[0]<=beat+1e-3).pop()||GS.D.bars[0],k=Math.floor((beat-r[0])/r[1]+1e-3),x=beat-r[0]-k*r[1];
+ return (r[2]+k)+(x>0.01?"."+(+(x+1).toFixed(2)):"")}
+const gsBar=beat=>(GS.D.bars.filter(b=>b[0]<=beat+1e-3).pop()||GS.D.bars[0])[1];
+function gsTouch(){GS.D.edited=true;GS.wrote=""}
+async function gsPlay(r){const was=GS.playing;gsStop();if(was===r.sound){render();return}
+ const a=new Audio("api/tools/sections/sound?id="+encodeURIComponent(r.sound));GS.au=a;GS.playing=r.sound;
+ a.onended=()=>{if(GS.au===a){gsStop();if(toolsHere())render()}};render();
+ try{await a.play()}catch(e){if(GS.au===a){gsStop();toast("Couldn't play that.",true);render()}}}
+async function gsWrite(){const D=GS.D,rows=D.rows.filter(r=>r.on&&r.name.trim());if(GS.busy||!rows.length)return;
+ if(D.exists&&!(await ask("Replace the copy that's already there?\n\n"+D.out,"Replace",{danger:true})))return;
+ const n=++GS.seq;GS.busy="Writing the new copy…";GS.err="";render();
+ try{const r=await api("/api/tools/sections/write",{path:D.path,tracks:D.picked,rows:rows.map(r=>({time:r.time,name:r.name}))});if(n!==GS.seq)return;GS.wrote=r.wrote;D.exists=true}
+ catch(e){if(n!==GS.seq)return;GS.err=e.message}
+ GS.busy="";if(toolsHere())render()}
+function gsRow(r,i){const D=GS.D,len=gsBar(r.time);
+ const name=h("input",{id:"tool-gs"+i,class:"search",style:"width:200px",value:r.name,placeholder:"What does it say?","aria-label":"Section at bar "+gsWhere(r.time),
+  onchange:e=>{delete e.target.dataset.typed;const v=e.target.value.trim();
+   D.rows.forEach(x=>{if(x===r||(r.how==="ask"&&x.how==="ask"&&x.like===r.like&&!x.name)){x.name=v;x.on=!!v}});gsTouch();render()}});
+ return h("tr",{class:r.on?"":"other"},
+  h("td",{},h("input",{type:"checkbox",checked:!!r.on,disabled:!r.name.trim(),"aria-label":"Write "+(r.name||"this one"),onchange:e=>{r.on=e.target.checked;gsTouch();render()}})),
+  h("td",{class:"mono",style:"white-space:nowrap"},h("button",{class:"btn small",title:"A bar earlier",disabled:r.time-len<-1e-3,onclick:()=>{r.time-=len;gsTouch();render()}},"‹"),
+   h("span",{style:"display:inline-block;min-width:52px;text-align:center",text:gsWhere(r.time)}),h("button",{class:"btn small",title:"A bar later",onclick:()=>{r.time+=len;gsTouch();render()}},"›")),
+  h("td",{},name),
+  h("td",{},r.sound?h("button",{class:"btn small play"+(GS.playing===r.sound?" on":""),title:"Hear the Guide here","aria-label":"Hear the Guide at bar "+gsWhere(r.time),onclick:()=>gsPlay(r)},GS.playing===r.sound?"■":"▶"):""),
+  h("td",{class:r.how==="ask"&&!r.name?"amber":"dim",text:{name:r.name==="Count In"?"":"Clip name",heard:"Heard",hint:"Heard, not a section",ask:r.name?"Named by you":"Not recognized"}[r.how]}))}
+function gsView(tool){const D=GS.D,step=(l,...k)=>h("div",{class:"tstep"},h("div",{class:"label",text:l}),...k);
+ const form=[toolPath("tool-gsset","Live set",GS.path,"…or paste the .als file's path",v=>gsLoad(v),()=>pickPath("set",v=>gsLoad(v)))];
+ if(D){const shown=D.tracks.filter(t=>GS.all||t.guide||D.picked.includes(t.id)),more=D.tracks.length-D.tracks.filter(t=>t.guide||D.picked.includes(t.id)).length;
+  const about=t=>(t.group?t.group+" › ":"")+t.name+" · bars "+gsWhere(t.from).split(".")[0]+" to "+gsWhere(Math.max(t.from,t.to-0.01)).split(".")[0]+(t.named>1?" · cut into sections":"")+(t.on?"":" · off");
+  form.push(step("Guide track",h("div",{class:"tchips"},shown.map(t=>toolChip(about(t),D.picked.includes(t.id),()=>gsAgain({tracks:D.picked.includes(t.id)?D.picked.filter(x=>x!==t.id):D.picked.concat(t.id)}))),
+     more?h("button",{class:"btn small",onclick:()=>{GS.all=!GS.all;render()}},GS.all?"Only Guide tracks":"Show every audio track"):""),
+    h("div",{class:"note",text:"Sections come from every track that's picked, so a set can have a Guide for each song."})));
+  form.push(step("A section starts",h("div",{class:"tchips"},[[1,"1 bar after its cue"],[2,"2 bars after"],[0,"On its cue"]].map(([v,l])=>toolChip(l,D.lead===v,()=>{if(D.lead!==v)gsAgain({lead:v})})))));
+  if(D.can.names)form.push(step("Take the names from",h("div",{class:"tchips"},[["auto","Clip names, else listen"],["names","Clip names only"],["listen","Listen to all of it"]].map(([v,l])=>toolChip(l,D.how===v,()=>{if(D.how!==v)gsAgain({how:v})})))))}
+ const out=[];
+ if(GS.err)out.push(h("p",{class:"red",role:"alert",text:GS.err}));
+ if(GS.busy)out.push(toolBusy(GS.busy));
+ if(D&&!(GS.busy&&!D.rows.length)){const on=D.rows.filter(r=>r.on&&r.name.trim()).length,asks=D.rows.filter(r=>r.how==="ask"&&!r.name).length,warn=D.problems.slice();
+  if(D.there)warn.push("This set already has a Sections track with "+D.there+(D.there===1?" clip":" clips")+". In the new copy these replace them; pauses stay.");
+  if(warn.length)out.push(h("ul",{class:"twarn"},warn.map(p=>h("li",{text:p}))));
+  if(!D.rows.length)out.push(h("p",{class:"dim",text:D.picked.length?"No sections were found on that track. Try another one.":"Pick the Guide track."}));
+  else out.push(h("div",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"Sections"}),h("span",{class:"dim",text:on+" to write"}),h("div",{class:"grow"}),
+     asks?h("span",{class:"amber",text:asks+" not recognized"}):""),
+    h("div",{class:"cardbody"},h("div",{class:"trows tall gsrows",tabindex:"0"},h("table",{},h("thead",{},h("tr",{},["","Bar","Section","",""].map(t=>h("th",{text:t})))),h("tbody",{},D.rows.map(gsRow)))))),
+   h("div",{class:"titlebar"},h("button",{class:"btn primary",disabled:!!GS.busy||!on,onclick:gsWrite},"Write sections"),
+    h("div",{class:GS.wrote?"green":"dim",role:"status",style:"word-break:break-all",text:(GS.wrote?"Wrote ":"")+(GS.wrote||D.out)}),GS.wrote?toolShow(GS.wrote):""))}
+ return h("div",{class:"center"},h("div",{class:"tool"},toolHead(tool,"You get a new copy beside the set; the original isn't changed."),
+  h("div",{class:"card"},h("div",{class:"cardbody"},form)),out))}
+
 function toolsView(){const S=TL.S,Src=TL.Src,tool=TOOLS.find(t=>t.id===TL.at);
  if(!tool)return h("div",{class:"center"},h("div",{class:"tool"},h("h1",{text:"Tools"}),
   h("div",{class:"tpicks"},TOOLS.map(t=>h("button",{class:"tpick",onclick:()=>go("tools",t.id)},h("h3",{text:t.name}),h("span",{class:"dim",text:t.about}))))));
  if(tool.id==="pro")return proView(tool);
  if(tool.id==="spanish")return spView(tool);
  if(tool.id==="loud")return loudView(tool);
+ if(tool.id==="sections")return gsView(tool);
  const chip=(label,on,pick,title)=>h("button",{class:"btn small","aria-pressed":on?"true":"false",title:title||null,onclick:pick},label);
  const step=(label,...k)=>h("div",{class:"tstep"},h("div",{class:"label",text:label}),...k);
  const seg=(opts,cur,pick)=>h("div",{class:"seg"},opts.map(([v,l])=>h("button",{class:cur===v?"on":"","aria-pressed":cur===v?"true":"false",onclick:()=>pick(v)},l)));

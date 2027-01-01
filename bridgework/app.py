@@ -2787,6 +2787,8 @@ def make_handler(state: dict):
                 if path == "/api/library/rebuild/clip":
                     q = self._query()
                     return self._send(200, rebuild.clip(song_folder(q["folder"]), q["file"], float(q["from"]), float(q["to"])), "audio/wav")
+                if path == "/api/tools/sections/sound":     # Tools > Write sections: what the Guide says there
+                    return self._send(200, tools.sections_sound(self._query().get("id", "")), "audio/wav")
                 if path == "/api/library/compare-wave":
                     return self._send(200, compare_wave(song_folder(self._query()["song"])))
                 if path == "/api/services":
@@ -2839,6 +2841,10 @@ def make_handler(state: dict):
                 if path == "/api/tools/pro/write":          # needs the ProPresenter styles in Config/Template
                     return self._send(200, tools.remember(tools.pro_write(body, root(),
                                                                           load_config().get("propresenter_library") or "")))
+                if path == "/api/tools/sections/read":      # needs the cues in Config/Guide
+                    return self._send(200, tools.sections_read(body, root()))
+                if path == "/api/tools/sections/write":     # and the template, for a set without a Sections track
+                    return self._send(200, tools.remember(tools.sections_write(body, root())))
                 if path == "/api/tools/reveal":             # Show in Finder, for a file a tool wrote
                     target = tools.written(str(body.get("path") or ""))
                     return self._send(200, {"message": "" if open_on_mac("-R", str(target)) else str(target)})

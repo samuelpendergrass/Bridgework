@@ -6,6 +6,7 @@ ProPresenter file (`pro_from_set`): a .pro or playlist from a set's lyric region
 Spanish lyrics (`lyric_translate`): translate a set's lyric regions, proof them, write a Spanish track. The work
 is kept beside the set in "<set> Spanish lines.json".
 Song loudness (`match_loudness`): each song's group in a set turned so the songs are equally loud.
+Sections (`guide_sections`): find a set's sections on its Guide track, check them, write its Sections track.
 """
 from __future__ import annotations
 
@@ -17,7 +18,8 @@ import threading
 from pathlib import Path
 from typing import Dict, List
 
-from . import als, layout, match_loudness, pro_build, pro_from_set, pro_playlist, shared, spanish_engine
+from . import (als, guide_sections, layout, match_loudness, pro_build, pro_from_set, pro_playlist, rebuild, shared,
+               spanish_engine)
 from . import lyric_regions as lr
 from . import lyric_translate as tr
 from .propresenter import read_presentation
@@ -287,6 +289,68 @@ def spanish_import(body: dict) -> dict:
         return {"spanish": {r["English"]: (r[col] or "").strip() for r in rows if r["English"]}}
 
     return _reading(table, run)
+
+
+# ------------------------------------------------------------------ sections from the Guide
+_SAID: Dict[str, tuple] = {}          # what the sections on screen can play: id -> (recording, seconds in)
+
+
+def sections_read(body: dict, root: Path) -> dict:
+    """The set's Guide tracks, and the sections found on the ones picked (`tracks`: ids; none: the best ones)."""
+    p = _file(body.get("path"), "set")
+    lead = body.get("lead") if body.get("lead") in (0, 1, 2) else 1
+    how = body.get("how") if body.get("how") in ("names", "listen") else "auto"
+
+    def run():
+        s = guide_sections.read(p)
+        if not s.tracks:
+            raise ValueError(f"{p.name} has no audio tracks with clips.")
+        named = s.guides()
+        best = guide_sections.best(named)
+        ids = {t.id for t in s.tracks}
+        picked = [str(x) for x in body["tracks"] if str(x) in ids] if isinstance(body.get("tracks"), list) else best
+        using = [t for t in s.tracks if t.id in picked]
+        listens = bool(using) and how != "names" and (how == "listen" or any(t.named < 2 for t in using))
+        lib = guide_sections.cues(layout.config_dir(root)) if using and how != "names" else []
+        marks, problems = guide_sections.find(s, picked, lib, lead, how)
+        if listens and not lib:
+            problems.append("There are no Guide cues in Config/Guide to recognize the names with, so name what was heard yourself.")
+        _SAID.clear()
+        rows = []
+        for k, m in enumerate(marks):
+            key = f"{p.stat().st_mtime_ns}-{k}"
+            if m.path and m.path.suffix.lower() in (".wav", ".aif", ".aiff"):
+                _SAID[key] = (m.path, m.second)
+            rows.append({"time": m.time, "name": m.name, "on": m.on, "how": m.how, "like": m.like,
+                         "sound": key if key in _SAID else ""})
+        out = guide_sections.default_out(p)
+        there = guide_sections.sections_track(als.read_als(p))
+        return {"path": str(p), "picked": picked, "rows": rows, "problems": problems, "bars": s.bars.rows, "lead": lead, "how": how,
+                "can": {"names": any(t.named for t in using)},
+                "tracks": [{"id": t.id, "name": t.name, "group": t.group, "on": t.on, "clips": len(t.clips), "named": t.named,
+                            "guide": t in named, "from": t.clips[0].time, "to": t.clips[-1].end} for t in s.tracks],
+                "there": len(guide_sections._clips_there(there.body(als.read_als(p)))) if there else 0,
+                "out": str(out), "exists": out.exists()}
+
+    return _reading(p, run)
+
+
+def sections_sound(key: str) -> bytes:
+    """What the Guide says for one of the sections on screen, as a WAV."""
+    if key not in _SAID:
+        raise ValueError("Choose the set again to hear that.")
+    path, second = _SAID[key]
+    return rebuild.Recording(path).stretch(max(0.0, second - 0.05), second + 2.5)
+
+
+def sections_write(body: dict, root: Path) -> dict:
+    p = _file(body.get("path"), "set")
+
+    def run():
+        out, n = guide_sections.write(p, body.get("rows") or [], [str(x) for x in body.get("tracks") or []], layout.template_als(root))
+        return {"wrote": str(out), "sections": n}
+
+    return _reading(p, run)
 
 
 JOB: dict = {"running": False}
