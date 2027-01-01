@@ -68,7 +68,7 @@ def _source(text: str, song: dict, picked: List[dict]) -> Tuple[List[int], bool,
         kind = chat._kind(m.group(2))
         if not kind or kind == "Intro" or m.group(2).lower() in chat.LOOSE and not m.group(1) and not m.group(3):
             continue
-        hits, sure = chat.meant(m.group(1) or "", m.group(2), m.group(3) or "", have)
+        hits, sure = chat.meant_by(m, have)
         quiet = (m.group(1) or "").lower() in chat.QUIET
         return hits, sure or bool(hits) and quiet and bool(have[hits[0]].get("down")), m.group(0).strip()
     return [], False, ""
@@ -89,7 +89,7 @@ def _feel(text: str, own: str, others: List[str], asked: bool) -> Optional[int]:
 
 def _choices(song: dict, places: List[int], which: str = "") -> List[dict]:
     have = song["sections"]
-    return [{"label": have[i]["name"], "why": chat._why(have[i], which, n == 0 and bool(which)),
+    return [{"label": chat.play(have[i]["name"], [x["name"] for x in have]), "why": chat._why(have[i], which, n == 0 and bool(which)),
              "send": [{"section": have[i]["section"], "name": have[i]["name"], "song": song["song"]}]} for n, i in enumerate(places)]
 
 
@@ -189,7 +189,7 @@ def _change(root: Path, use: dict, s: si.Song, song: dict, source: int, gone: Li
     fuller, sung, off = [], "", []
     for i, own in group if down or other is not None else ():
         was = rest[i]["item"]
-        item = {k: v for k, v in (was if isinstance(was, dict) else {"name": secs[own][1]}).items() if k not in ("audio", "lyrics", "bars", "vocals")}
+        item = {k: v for k, v in (was if isinstance(was, dict) else {"name": secs[own][1]}).items() if k not in ("audio", "lyrics", "bars", "vocals", "swap")}
         if other is not None and other != own:
             item.update(audio=secs[other][0], lyrics=secs[own][0])
             sung = actions.other_words(s, item, have[other]["name"], use.get("text", ""))

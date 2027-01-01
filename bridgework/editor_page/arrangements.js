@@ -5,9 +5,9 @@ let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs
 let ap=null, apP=0, apBusy=false, apSel=0;
 const bn=x=>typeof x==="string"?x:x.name;
 const asObj=x=>typeof x==="string"?{name:x}:{...x};
-function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.audio!=null&&o.vocals===false)r.vocals=false;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.bleed&&o.hard)r.hard=true;if(o.cue!=null)r.cue=o.cue;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
+function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.audio!=null&&o.vocals===false)r.vocals=false;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.bleed&&o.hard)r.hard=true;if(o.swap&&o.swap.length)r.swap=o.swap;if(o.cue!=null)r.cue=o.cue;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
 const selList=()=>[...bsel].sort((x,y)=>x-y);
-function setSel(list){bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
+function setSel(list){barPick=null;barPal=null;bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
 function defaultArr(){// a song without tracks carries its sections' fades, so the ramps show on the strip
  const ms=S.made?S.made.sections:null;
@@ -99,7 +99,7 @@ function toggleVocals(){const a=curArr(),off=vocalsOff();selList().forEach(i=>{c
 function dropOnto(t,d){const a=curArr();if(isRO(a))return;let src=null;
  if(d.add)src=d.pal.index;else{const l=selList();src=l.length===1?srcOf(l[0]):null}
  if(src==null||(!d.add&&selList()[0]===t))return;
- const o=asObj(a.sequence[t]);if(o.lyrics==null){const bt=arrBody()[t];o.lyrics=bt?bt.lyrics:-1}o.audio=src;if(o.lyrics>=0&&o.lyrics!==src)o.vocals=false;else delete o.vocals;a.sequence[t]=tidyBlock(o);setSel([t]);markArr()}
+ const o=asObj(a.sequence[t]);if(o.lyrics==null){const bt=arrBody()[t];o.lyrics=bt?bt.lyrics:-1}o.audio=src;delete o.swap;if(o.lyrics>=0&&o.lyrics!==src)o.vocals=false;else delete o.vocals;a.sequence[t]=tidyBlock(o);setSel([t]);markArr()}
 // the Guide of a block whose audio was taken from elsewhere stays its own; this switches to the audio's Guide
 function guideOwn(){const a=curArr();const l=selList().filter(i=>asObj(a.sequence[i]).audio!=null);return l.length?l.every(i=>asObj(a.sequence[i]).guide):null}
 function toggleGuide(){const a=curArr();const on=!guideOwn();selList().forEach(i=>{const o=asObj(a.sequence[i]);if(o.audio==null)return;if(on)o.guide=true;else delete o.guide;a.sequence[i]=tidyBlock(o)});markArr()}

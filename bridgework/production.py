@@ -703,6 +703,7 @@ class Plan:
     lyric_shift: Dict[str, float] = field(default_factory=dict)  # plan item id -> beats its lyric cues move (+ later)
     rig: dict = field(default_factory=dict)        # where the sound and MIDI go (rig.load)
     cue_devices: List[dict] = field(default_factory=list)
+    cue_sets: Dict[str, dict] = field(default_factory=dict)   # device id -> this service's {mode, group, lock} (cue_numbers)
 
     def countdown_id(self, pairs):
         return countdown_id(self.countdown, pairs)
@@ -734,7 +735,7 @@ def chosen(override: dict, name: str, default: str) -> str:
 
 
 def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
-    from . import cues, layout as paths, rig
+    from . import cue_numbers, cues, layout as paths, rig
     tinfo = template_info(template)
     try:
         devices = cues.clean_devices(settings.get("cue_devices"))
@@ -776,7 +777,8 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
                 opening_for(settings, prod), str(prod.get("countdown_key") or ""), si.clean_colors(settings.get("colors")),
                 clean_loops(prod.get("loops")), clean_output(prod.get("output") or settings.get("output")), none,
                 clean_loops(prod.get("lyrics_off")), clean_holds(prod.get("lyrics_hold")), clean_shifts(prod.get("lyric_shift")),
-                rig.load(settings), devices)
+                rig.load(settings), devices,
+                cue_sets=cue_numbers.clean_sets(prod.get("cue_sets")))
 
 
 def clean_holds(raw) -> Dict[str, Dict[str, float]]:
