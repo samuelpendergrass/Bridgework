@@ -147,3 +147,8 @@ def test_repeating_one_of_several_asks_which(root, model, unheard):  # noqa: F81
     t = _say(c, [{"text": "hail, do the chorus one more time"}])
     assert not t.get("change") and len(t["ask"]) == 2
     assert _plays(_say(c, t["ask"][1]["send"])["change"]) == ["Verse 1", "Chorus 1", "Bridge", "Chorus 3", "Chorus 3", "Ending"]
+
+
+def test_play_them_like_that_is_for_the_model():
+    assert not dynamics.wanted("verses 1 and 2 feel thin, have the band play them how they play verse 3")
+    assert dynamics.wanted("play verse 1 with verse 3's feel")
