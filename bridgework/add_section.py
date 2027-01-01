@@ -14,8 +14,12 @@ from . import song_import as si
 
 NEW = r"(turn\s?-?arounds?|ta|instrumentals?|inst|interlude|break\s?downs?|break|vamp|tag|section|part)"
 QUIET = {"turnaround": "Turnaround", "ta": "Turnaround", "instrumental": "Instrumental", "inst": "Instrumental", "interlude": "Interlude", "breakdown": "Breakdown", "break": "Break"}
-VERB = r"(?:add(?:ing)?|insert(?:ing)?|put(?:ting)?|throw(?:ing)?|stick(?:ing)?|drop(?:ping)?|need|want|do|have|play|go (?:in)?to|create|make)"
+VERB = r"(?:add(?:ing)?|insert(?:ing)?|put(?:ting)?|throw(?:ing)?|stick(?:ing)?|drop(?:ping)?|need|want|do|have|play|go (?:in)?to|create|make|get|like|love|should be|there['’]?s|there is)"
 ADD = re.compile(rf"\b({VERB})\b(?:\s+(?:in|me|us|to|have))*\s+(?:a|an|another|some|one more)\s+((?:[\w-]+\s+){{0,4}}?){NEW}\b(?!\s+(?:version|arrangement|mix|intro|of)\b)", re.I)
+PLAIN = r"(?:(?:short|quick|little|long|new|\d+|bars?|of|" + "|".join(borrow.NUMBER) + r")[\s-]+)"
+BARE = [re.compile(x, re.I) for x in (                   # "turnaround after chorus 2", "let's have 4 bars of instrumental after chorus 2"
+    rf"^\W*(?:(?:and|then|ok(?:ay)?|maybe|how about|what about|also)\W+)*()(?:(?:a|an|another)\s+)?({PLAIN}{{0,4}}?){NEW}\s+(?=(?:right |straight )?(?:after|before|between|at the end)\b)",
+    rf"\b({VERB})\s+({PLAIN}{{2,4}}){NEW}\s+(?=(?:right |straight )?(?:after|before|between|at the end)\b)")]
 NOT = re.compile(r"\b(?:mix|pad|countdown|lyrics? (?:timing|slides?))\b|^\W*(?:what|which|how|does|is|are|who|when|why|did)\b(?! about\b)", re.I)
 S = r"§(\d+)§"
 AT = re.compile(rf"\b(right after|straight after|after|following|before|ahead of)\s+(?:the\s+)?{S}|\bbetween\s+(?:the\s+)?{S}\s+and\s+(?:the\s+)?{S}", re.I)
@@ -44,7 +48,7 @@ def _parts(text: str, title: str = "") -> Optional[dict]:
     if NOT.search(text):
         return None
     plain = dynamics._plain(text, title)
-    m = ADD.search(plain)
+    m = ADD.search(plain) or BARE[0].search(plain) or BARE[1].search(plain)
     if not m:
         return None
     t, secs = _read(plain[:m.start()] + " ¶ " + plain[m.end():], "")

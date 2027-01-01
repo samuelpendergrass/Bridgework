@@ -19,6 +19,12 @@ WAYS = [re.compile(x, re.I) for x in (
     rf"\b(?:make|turn|change|do|have|want|need|keep|play|let|convert|switch|replace|run)\b[^§.]{{0,25}}?{SOME}\s*(?:(?:to|be|being|into|in|as|with|should|go)\s+)*(?!the\b|\w+\s+the\b){WORD}",
     rf"{SOME}\s+(?:(?:should|could|can|needs? to|has to|to|will)\s+)?(?:be|is|as|go|goes)\s+{WORD}",
     rf"(?<!the )\binstrumental\s+(?:version\s+(?:of|for)\s+)?(?:the\s+)?{SOME}")]
+# "no vocals on the first bridge": its own music, but the lyrics may be wanted for people to sing from
+VOICES = r"(?:the\s+)?(?:vocals?|singing|singers?)(?:\s*(?:,|and|&|or)\s*(?:the\s+)?lyrics)?"
+SILENT = [re.compile(x, re.I) for x in (
+    rf"\b(?:no|without|mute|drop|cut|kill|lose|remove|turn off|take out)\s+{VOICES}\s+(?:off\s+|out\s+)?(?:on|in|for|from|during|under|of)\s+(?:the\s+)?{SOME}",
+    rf"\b(?:turn|take|pull|drop|leave|cut)\s+{VOICES}\s+(?:off|out)\s+(?:on|in|for|from|during|of)\s+(?:the\s+)?{SOME}",
+    rf"{SOME}\s+(?:with no|without(?:\s+the)?|(?:should have|has|have) no)\s+{VOICES}", rf"{SOME}\s+with\s+{VOICES}\s+(?:off|out|muted)\b")]
 NOT = re.compile(r"^\W*(?:what|which|how|does|is|are|who|when|why|did)\b(?! about\b)|\b(?:mix|intro|pad|countdown)\b|\b(?:add|skip|cut|remove|drop|leave out|after|before)\b[^,.]{0,12}\binstrumental", re.I)
 OWN = re.compile(r"\b(?:own|itself|same (?:music|audio|tracks?|band)|keep (?:the|its) (?:music|audio|tracks?|band)|(?:turn|switch|take|mute|drop|cut|lose|no|without|kill)\b[^,.§]{0,20}\b(?:lyrics?|vocals?|words|singing)|(?:lyrics?|vocals?|words) (?:off|out))\b", re.I)
 OTHER = re.compile(r"\b(?:another|different|other|else)\b", re.I)
@@ -28,9 +34,14 @@ STOP = re.compile(r"\b(?:never ?mind|cancel|forget it)\b", re.I)
 
 def _parts(text: str, title: str = "") -> Optional[dict]:
     """{"to": the sections it's for, "all": whether that's every one of a kind, "src": whose audio, "own": its own music}."""
-    if NOT.search(text) or not re.search(r"\binstrumentals?\b", text, re.I):
+    if NOT.search(text):
         return None
     t, secs = _read(text, title)
+    for rx in SILENT if not re.search(r"\binstrumentals?\b|\b(?:borrow|dynamics|bars?|from\s+§)", t, re.I) else ():
+        m = rx.search(t)
+        if m and not FROM.search(t[m.end():]):
+            return {"to": [secs[int(x)] for x in re.findall(S, m.group(0))], "src": None, "own": True, "voices": not re.search(r"\blyrics?\b", t, re.I),
+                    "all": bool(re.search(r"\b(?:both|all|every|each)\b[\w\s]{0,12}§", m.group(0), re.I))}
     for rx in WAYS:
         m = rx.search(t)
         if m:
@@ -125,6 +136,15 @@ def go(root: Path, flow: dict, text: str, picked: List[dict], answer: bool) -> T
             return ({"text": f"Which {chat._kind(src.group(2)).lower()}’s audio?", "ask": [button(have[i]["name"], chat._why(have[i], "", False)) for i in hits[:10]]}, dict(flow, asked="src"))
         at = hits[0]
 
+    words_on = False
+    if said.get("voices") and at is None:               # singers out, but people may still be singing
+        keep = re.search(r"\b(?:keep|stay|leave|on|yes)\b", text, re.I) if asked == "lyrics" else None
+        if asked == "lyrics" and not keep and not re.search(r"\b(?:off|no|too|both|out)\b", text, re.I):
+            return None, None
+        if asked != "lyrics":
+            return ({"text": f"With the vocals off in {chat._and(names)}, should the lyrics stay up so people can sing, or go off too?",
+                     "ask": [button("Keep the lyrics"), button("Lyrics off too")]}, dict(flow, asked="lyrics"))
+        words_on = bool(keep)
     secs, after = actions._sections(s), list(rows)
     for i in places:
         was = rows[i]["item"]
@@ -133,10 +153,10 @@ def go(root: Path, flow: dict, text: str, picked: List[dict], answer: bool) -> T
             item = {k: v for k, v in item.items() if k not in ("bars", "swap")} | {"audio": secs[at][0]}
         if item.get("swap"):                            # bars borrowed with their vocals
             item["swap"] = [{k: v for k, v in w.items() if k != "vocals"} for w in item["swap"]]
-        after[i] = dict(rows[i], item=dict(item, lyrics=-1, vocals=False), at=rows[i]["at"] if at is None else at)
+        after[i] = dict(rows[i], item=dict(item, vocals=False, **({} if words_on else {"lyrics": -1})), at=rows[i]["at"] if at is None else at)
     who = chat._and(names)
     if at is None:
-        words = [f"{who} {'keeps its' if one else 'keep their'} own music, with the vocals and lyrics off."]
+        words = [f"{who} {'keeps its' if one else 'keep their'} own music, with the vocals {'off and the lyrics on' if words_on else 'and lyrics off'}."]
     else:
         words = [f"{who} {'plays' if one else 'play'} {have[at]['name']}’s music, with the vocals and lyrics off."]
         off = [f"{rows[i]['name']} was {have[rows[i]['at']]['bars']:g}" for i in places if have[rows[i]["at"]]["bars"] != have[at]["bars"]]
@@ -145,7 +165,7 @@ def go(root: Path, flow: dict, text: str, picked: List[dict], answer: bool) -> T
     if not any(si.is_vocal(t) for t in actions.mix_tracks(s)):
         words.append("The song has no vocal track of its own, so any singing that’s in its audio still plays.")
     words.append("The rest plays as it does now" + (f", from the arrangement “{called}”." if called and base else "."))
-    change = chat.propose(root, use, song["song"], f"{names[0]} instrumental" if one else "Instrumental sections", part={
+    change = chat.propose(root, use, song["song"], (f"{names[0]} no vocals" if words_on else f"{names[0]} instrumental") if one else "Instrumental sections", part={
         "sections": [r["at"] + 1 for r in after], "sequence": chat._sequence_of(s, after), "what": " ".join(words),
-        "short": f"{who} instrumental" + (f", on {have[at]['name']}’s music" if at is not None else ""), "part": True, "start": called if base else ""})
+        "short": (f"{who} without vocals" if words_on else f"{who} instrumental") + (f", on {have[at]['name']}’s music" if at is not None else ""), "part": True, "start": called if base else ""})
     return {"text": change["what"] + (" " + change["note"] if change.get("note") else ""), "change": dict(change, status="new")}, None

@@ -81,6 +81,7 @@ desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/act
   sections still goes to the model.
 - **A section made instrumental** (`instrumental.py`), without the model: "make the first bridge an instrumental" asks whether it should
   use another section's audio (then which) or keep its own music with the vocals and lyrics off, unless they said.
+  "No vocals on the first bridge" keeps its own music, and asks whether the lyrics stay up for people to sing.
 - **A new section** (`add_section.py`), without the model: "add a turnaround after chorus 2" asks which section it should use, then all of it or
   only some bars. The section after "after" is only the place. Turnarounds, instrumentals, interludes and breakdowns have no vocals or lyrics.
 - **Some bars from another section** (`borrow.py`), without the model: "use the first 4 bars of pre ch 2 for pre ch 1", "put the last 2

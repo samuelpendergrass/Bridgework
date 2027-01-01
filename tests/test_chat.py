@@ -920,6 +920,30 @@ def test_a_new_section_is_added(root, model, monkeypatch):  # noqa: F811
     assert not model.asked
 
 
+def test_vocals_off_in_a_section_asks_about_its_lyrics_and_other_wordings_are_heard(root, model, monkeypatch):  # noqa: F811
+    from bridgework import add_section, instrumental
+    monkeypatch.setattr(actions, "mix_tracks", lambda s: ["Drums", "BGVs"])
+    for t in ("turnaround after chorus 2", "maybe a quick turnaround after ch 2", "can we get a turnaround after chorus 2", "there should be a turnaround after ch2", "let's have 4 bars of instrumental after ch 2"):
+        assert add_section.wanted(t, "Hail"), t
+    for t in ("can the first bridge of hail be instrumental this week", "no vocals on the bridge", "take the vocals out of the bridge", "bridge with the vocals off"):
+        assert instrumental.wanted(t, "Hail"), t
+    for t in ("play the instrumental after chorus 2", "the instrumental after chorus 2 is too long", "no turnaround after chorus 2", "bridge with the vocals", "without the vocals",
+              "make a mix with no vocals in the bridge", "turn off the background vocals in the bridge", "use verse 2 dynamics for verse 1 without vocals", "use the first 2 bars of ch 2 for ch 1 with no vocals"):
+        assert not add_section.wanted(t, "Hail") and not instrumental.wanted(t, "Hail"), t
+    _hail(root, ["Verse 1", "Chorus", "Bridge", "Ending"])
+    c = chat.Chat(root)
+    t = _say(c, "no vocals on the bridge in hail")
+    assert t["text"] == "With the vocals off in Bridge, should the lyrics stay up so people can sing, or go off too?"
+    t2 = _say(c, t["ask"][0]["send"])
+    assert t2["change"]["sequence"][2] == {"name": "Bridge", "vocals": False} and "with the vocals off and the lyrics on." in t2["text"]
+    c.cancel(t2["id"])
+    _say(c, "no vocals on the bridge in hail")
+    assert _say(c, t["ask"][1]["send"])["change"]["sequence"][2] == {"name": "Bridge", "vocals": False, "lyrics": -1}
+    c.cancel(c.state()["turns"][-1]["id"])
+    assert _say(c, "turn off the vocals and lyrics in the bridge in hail")["change"]["sequence"][2]["lyrics"] == -1
+    assert not model.asked
+
+
 def _service_folder(root):  # noqa: F811
     return actions.read_service(root)["service"]
 

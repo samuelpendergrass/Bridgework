@@ -28,7 +28,9 @@ PUTS = re.compile(r"\b(?:apply|copy|use|put|take|bring|move|give|add|want)\b", r
 
 
 def _plain(text: str, title: str) -> str:
-    t = re.sub(re.escape(title), " ", text, flags=re.I) if title else text
+    words, t = title.split(), text
+    for name in [title, *([" ".join(words[:2])] if len(words) > 2 and len(words[0] + words[1]) > 5 else [])] if title else []:      # "the first bridge of all hail"
+        t = re.sub(rf"(?:\b(?:of|in|on|for)\s+)?(?<![\w'’]){re.escape(name)}(?![\w'’])", " ", t, flags=re.I)
     t = re.sub(r"['’]s?\b", "", t)
     t = re.sub(r"\bpre[\s-]*(?:ch(?:orus)?|c)(?:es)?(?=\s?\d|\b)", "pre-chorus", t, flags=re.I)        # "pre ch 2"
     return LIST.sub(lambda m: " and ".join(f"{m.group(1)} {n}" for n in [m.group(2), *re.findall(r"\d+", m.group(3))]), t)
