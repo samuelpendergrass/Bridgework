@@ -376,10 +376,14 @@ def clip_regions(song: si.Song, track: dict, placements: List[si.Placement],
     index = {round(a, 6): i for i, (_, a, _) in enumerate(secs)}
     out: List[Tuple[dict, si.Placement]] = []
     last_end = float("-inf")
-    for p in placements:
+    for p in si.swapped(placements):
+        # where in its section this starts: 0, but for a part with bars borrowed from elsewhere (its pieces)
         i = index.get(round(p.src_start, 6))
+        if i is None:
+            i = next((k for k, (_, x, y) in enumerate(secs) if x - 1e-6 <= p.src_start < y - 1e-6), None)
+        into = p.src_start - secs[i][1] if i is not None else 0.0
         core = core_of.get(i) if i is not None else None
-        if not core or core in track["skip"]:
+        if not core or core in track["skip"] or p.no_vocals and track.get("role") == "harmony":
             continue
         take = track["takes"].get(core)
         full = track.get("full")
@@ -387,7 +391,9 @@ def clip_regions(song: si.Song, track: dict, placements: List[si.Placement],
             take = {"file": full["file"], "start": full["start"], "section": i}     # this time through, as played
         if take is None or not 0 <= take["section"] < len(secs):
             continue
-        a, b = secs[take["section"]][1], secs[take["section"]][2]
+        a, b = secs[take["section"]][1] + into, secs[take["section"]][2]
+        if a >= b - 1e-6:
+            continue
         length = min(b - a, p.src_end - p.src_start)
         pre = max(p.pre, p.xl)      # a crossfade into the part before plays here as a pre-fade
         # a pre-fade starts the take early (a bar, as far as it was recorded), fading in so it's full on the downbeat
@@ -399,7 +405,7 @@ def clip_regions(song: si.Song, track: dict, placements: List[si.Placement],
                 prev.src_end -= over
                 prev.fade = min(prev.fade, prev.src_end - prev.src_start)
                 last_end -= over
-        head = min(max(track["pickup"], pre), a - take["start"], p.dst_start - max(last_end, 0.0))
+        head = min(max(track["pickup"] if into < 1e-6 else 0.0, pre), a - take["start"], p.dst_start - max(last_end, 0.0))
         head = max(0.0, head) if not p.fade_in or pre else 0.0        # a plain fade-in starts on the downbeat
         if a + length <= take["start"]:
             continue

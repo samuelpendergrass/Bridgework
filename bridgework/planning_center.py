@@ -555,6 +555,56 @@ def song_arrangements(client: Client, song_id: str) -> List[dict]:
     return out
 
 
+def songs(client: Client) -> List[dict]:
+    """Every song in the church's Planning Center: id, title, and when it was last in a plan, past or to come ("" when not said)."""
+    return [{"id": r["id"], "title": r["attributes"].get("title") or "", "last": r["attributes"].get("last_scheduled_at") or ""} for r, _ in client.all("/songs")]
+
+
+def _rel_id(record: dict, name: str) -> str:
+    return str((((record.get("relationships") or {}).get(name) or {}).get("data") or {}).get("id") or "")
+
+
+def plans_before(client: Client, service_type_id: str, before: str) -> List[Plan]:
+    """A service type's plans up to a time, latest first (one page). A song's own song_schedules are only the ones to come."""
+    page = lambda **how: [Plan(r["id"], str(service_type_id), r["attributes"].get("title") or "", r["attributes"].get("dates") or "", r["attributes"].get("sort_date") or "")
+                          for r in client.get(f"/service_types/{service_type_id}/plans", order="-sort_date", per_page=100, **how).get("data", [])]
+    try:
+        out = page(filter="before", before=before)
+    except urllib.error.HTTPError as e:
+        if e.code not in (400, 422):
+            raise
+        out = []
+    out = out or page(filter="past")
+    return [p for p in out if p.sort_date and p.sort_date <= before]
+
+
+def plan_songs(client: Client, service_type_id: str, plan_id: str) -> List[dict]:
+    """The songs in a plan as they were done: song_id, title, the item's own name, arrangement, key, and notes as [(category, text)], the
+    description among them."""
+    out = []
+    for r, inc in client.all(f"/service_types/{service_type_id}/plans/{plan_id}/items", include="song,arrangement,item_notes"):
+        a = r["attributes"]
+        if a.get("item_type") != "song" and not _rel_id(r, "song"):
+            continue
+        mine = {str(d["id"]) for d in ((r.get("relationships") or {}).get("item_notes") or {}).get("data") or []}
+        notes = [(n["attributes"].get("category_name") or "", n["attributes"]["content"].strip()) for (kind, id_), n in inc.items()
+                 if kind == "ItemNote" and (id_ in mine or _rel_id(n, "item") == r["id"]) and (n["attributes"].get("content") or "").strip()]
+        if (a.get("description") or "").strip():
+            notes.append(("", a["description"].strip()))
+        song = _related(r, "song", inc)
+        out.append({"song_id": _rel_id(r, "song"), "title": (song or {}).get("attributes", {}).get("title") or a.get("title") or "",
+                    "item": a.get("title") or "", "arrangement": (_related(r, "arrangement", inc) or {}).get("attributes", {}).get("name") or "",
+                    "key": a.get("key_name") or "", "notes": notes})
+    return out
+
+
+def plan_team(client: Client, service_type_id: str, plan_id: str) -> List[dict]:
+    """Who's scheduled for a plan, without the ones who declined: name and position."""
+    return [{"name": a.get("name") or "", "position": a.get("team_position_name") or ""}
+            for a in (r.get("attributes") or {} for r, _ in client.all(f"/service_types/{service_type_id}/plans/{plan_id}/team_members"))
+            if a.get("status") != "D"]
+
+
 def section_headings(text: str) -> List[str]:
     """Section labels in a Lyrics & Chords chart: lines like VERSE 1, CHORUS, BRIDGE 2."""
     out = []

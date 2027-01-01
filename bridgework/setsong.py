@@ -245,6 +245,7 @@ def sync(folder: Path, names: Dict[str, str] = None, named: bool = False) -> boo
     arrs = list(cur.get("arrangements") or [])
     have = {x.get("set") for a in arrs if isinstance(a, dict) for x in [a] + list(a.get("sequence") or [])
             if isinstance(x, dict) and x.get("set")}
+    have |= {str(r) for r in cur.get("rebuilt") or []}       # rebuilt from the multitracks (rebuild.save)
     taken = {str(a.get("name", "")).lower() for a in arrs if isinstance(a, dict)}
     changed = False
     first = 1 if is_set_song(folder) else 0          # a song made of projects: its first layout is the song

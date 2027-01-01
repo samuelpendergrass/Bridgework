@@ -22,6 +22,11 @@ Three areas, plus a settings gear on every screen:
 Importing is an action (Library → Import song), not a screen. It opens the new
 song on Stem Mix.
 
+**Finding things** is for people who don't know yet where things are. It's in the chat's box, so there's one place to
+type. It lists the app's places by the words they'd use ("metronome", "gap", "dark mode"), and songs; "all hail lyrics"
+goes straight to that song's lyrics. It goes there, opens the panel and outlines it, so next time they know the way. It
+never changes anything, and doesn't wait for the model or need one.
+
 ## Song data
 
 Lyrics, slide timing and custom tracks belong to the **song**, attached to its
@@ -117,8 +122,14 @@ in this arrangement").
   ones until it's exported again.
 - **Blank slides between sections**: when an arrangement is built, a section
   with no lyrics (Intro, Interlude, Instrumental, Ending, a turnaround) that is
-  longer than 1 bar gets a blank slide at its start; a 1-bar gap keeps the
-  previous slide up.
+  longer than 2 bars gets a blank slide at its start; a shorter one keeps the
+  previous slide up (`lyric_text.HOLD_BARS`), and so do the bars a lyric
+  section is stretched over (`timing.extend`): the blank waits for the end of
+  the stretch. A service can say otherwise (`production.lyrics_hold`): in a
+  song's sections, the white Lyrics bar runs on for as long as the last words
+  stay up, and dragging its edge changes it. The service's choices go into
+  the steps themselves (`service.screen_choices`), so the set, the Spanish and
+  the ProPresenter arrangement count the same slides.
 - **Songs without section markers**: the sections come from the Guide track's
   clip labels in MultiTrack.als (or a hand-built set in the folder): the Guide
   is cut at each cue, a bar before its section, so each section starts a bar

@@ -25,7 +25,7 @@ import uuid
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from . import shared
+from . import arrange, shared
 from . import song_import as si
 
 SONG_FILE = "library.json"
@@ -143,15 +143,18 @@ def folder_settings(folder: Path) -> dict:
     except (TypeError, ValueError):
         weeks = AUTO_WEEKS
     mode = d.get("mode") if d.get("mode") in MODES else "broadcast"
-    return {"auto": bool(d.get("auto")), "weeks": weeks, "mode": mode}
+    return {"auto": bool(d.get("auto")), "weeks": weeks, "mode": mode, "short": str(d.get("short") or "")[:SHORT_MAX]}
 
 
+SHORT_MAX = 4                               # letters in a folder's acronym, for the collapsed sidebar
 MODES = ("broadcast", "decode", "free")     # how the folder's services' bumper time is judged
 
 
-def set_folder_auto(folder: Path, on: bool = None, weeks: int = None, mode: str = None) -> None:
+def set_folder_auto(folder: Path, on: bool = None, weeks: int = None, mode: str = None,
+                    short: str = None) -> None:
     """Whether new Planning Center plans in this folder become services by themselves, and how
-    many weeks ahead; and its mode: Broadcast, Decode or Free (shared by every Mac)."""
+    many weeks ahead; its mode: Broadcast, Decode or Free; and its acronym for the collapsed
+    sidebar ("" = made from its name). Shared by every Mac."""
     p = Path(folder) / FOLDER_FILE
     d = {k: v for k, v in _read(p).items() if k != "format"}
     d.setdefault("id", _new_id())
@@ -163,6 +166,11 @@ def set_folder_auto(folder: Path, on: bool = None, weeks: int = None, mode: str 
         if mode not in MODES:
             raise ValueError("Pick Broadcast, Decode or Free.")
         d["mode"] = mode
+    if short is not None:
+        short = " ".join(short.split())
+        if len(short) > SHORT_MAX:
+            raise ValueError(f"An acronym can be up to {SHORT_MAX} characters.")
+        d["short"] = short
     shared.write_json(p, d)
 
 
@@ -347,11 +355,12 @@ def deleted_dir(root: Path) -> Path:
 
 
 def remove_copies(root: Path, library: Path, keep: Path, others: List[Path], bring_keys: Dict[str, List[str]] = None,
-                  loan_to: List[str] = None, add_sets: List[Path] = None) -> dict:
+                  loan_to: List[str] = None, add_sets: List[Path] = None, rebuilt: List[dict] = None) -> dict:
     """Keep `keep`, after bringing the chosen items over from the others ({other's Library path:
     [item keys]}), then move the others to <Tracks>/_Deleted Songs/. `loan_to`: the Library folders
     (paths) the kept song is loaned to afterwards, exactly; without it, the folders the others were
-    in and wherever any of them was loaned. What `keep` had before is saved once."""
+    in and wherever any of them was loaned. `rebuilt`: the others' Ableton versions as arrangements of the kept
+    song's own multitracks (rebuild.look), added to it. What `keep` had before is saved once."""
     lib = Path(library).resolve()
     keep = Path(keep).resolve()
     others = [Path(o).resolve() for o in others]
@@ -365,10 +374,17 @@ def remove_copies(root: Path, library: Path, keep: Path, others: List[Path], bri
     if any(a not in others for a in add_sets):
         raise ValueError("Only another copy can be added as arrangements.")
     brought = []
-    if taken:
+    from . import set_lyrics, setsong
+    projects = [o for o in others if setsong.is_set_song(o) and not setsong.is_set_song(keep)]
+    if taken or rebuilt or projects:
         _snapshot(root, keep)
     for o in others:
         brought += bring(root, keep, o, picks[o], snapshot=False)
+        if o in projects and "lyrics" not in taken:       # a version's lyrics go with the song, whatever becomes of its sets
+            brought += [x for x in [set_lyrics.bring_over(keep, o)] if x]
+    if rebuilt:
+        from . import rebuild
+        brought += [n + " arrangement" for n in rebuild.save(keep, rebuilt)]
     moved = []
     for o in others:
         ci, ki = song_info(o), song_info(keep)
@@ -472,6 +488,11 @@ def _contents(folder: Path) -> dict:
         items["lyrics"] = {"kind": "lyrics", "name": "Lyrics",
                            "value": {k: v for k, v in lyr.items() if k != "format"},
                            "blocks": len(text["blocks"]), "timed": timed, "at": _mtime(lj)}
+    from . import cues
+    got = cues.load(folder)
+    if got:
+        items["cues"] = {"kind": "cues", "name": f"{len(got)} cue" + ("s" if len(got) > 1 else ""), "value": got,
+                         "at": _mtime(out / cues.FILE)}
     tracks = [t for t in (_json(cj).get("tracks") or []) if isinstance(t, dict) and t.get("id")]
     rt = next((t for t in tracks if t.get("role") == "reference" and t.get("file")), None)
     ref = rt or (s.get("reference") if isinstance(s.get("reference"), dict) else {})     # (not moved to the tracks yet)
@@ -527,15 +548,23 @@ def compare_many(library: Path, folders: List[Path]) -> dict:
             row = {k2: v for k2, v in it.items() if k2 != "value"}
             row.update(key=k, sig=_sig(it["value"]))
             if it["kind"] == "arrangement":
+                row["pinned"] = any(isinstance(x, dict) and any(isinstance(x.get(f), int) and x[f] >= 0 for f in ("audio", "lyrics", "cue")) or arrange.item_swaps(x)
+                                    for x in it["value"])          # points at its own copy's sections by number
                 row["uses"] = list(dict.fromkeys(_section_name(x) for x in it["value"] if _section_name(x)))
                 row["seq"] = [_section_name(x) for x in it["value"] if _section_name(x)][:200]
+                row["needs"] = [arrange._base(arrange.normalize(n)) for n in row["uses"]]
                 row["set"] = next((x["set"] for x in it["value"] if isinstance(x, dict) and x.get("set")), "")
             items.append(row)
-        order = {"arrangement": 0, "lyrics": 1, "reference": 2, "mix": 3, "custom": 4}
+        secs = _section_names(f) if mixed else None
+        for row in items:                 # an arrangement that's the whole of its own song brings nothing new
+            row["whole"] = bool(secs and row["kind"] == "arrangement" and not row["set"] and not row["pinned"]
+                                and row["seq"] == [n for n in secs if not si.is_count_in(n)][:200])
+        order = {"arrangement": 0, "lyrics": 1, "cues": 1, "reference": 2, "mix": 3, "custom": 4}
         items.sort(key=lambda r: (order[r["kind"]], r["name"].lower()))
         out.append({"folder": f.relative_to(lib).as_posix(), "id": ids[f], "items": items,
                     "changed": max([r["at"] for r in items] + [0.0]),
-                    "sections": _section_names(f) if mixed else None})
+                    "sections": secs, "has": None if secs is None else
+                    sorted({arrange._base(arrange.normalize(n)) for n in secs})})
     return {"songs": out}
 
 
@@ -550,7 +579,7 @@ def _snapshot(root: Path, keep: Path) -> Path:
         dest = dest.parent.with_name(f"{dest.parent.name} {n}") / si.OUTPUT_FOLDER
         n += 1
     dest.mkdir(parents=True)
-    for name in (si.SETTINGS, "lyrics.json"):
+    for name in (si.SETTINGS, "lyrics.json", "cues.json"):
         if (out / name).is_file():
             shutil.copy2(out / name, dest / name)
     for p in out.glob("*.pro"):
@@ -559,6 +588,13 @@ def _snapshot(root: Path, keep: Path) -> Path:
         (dest / "Custom").mkdir()
         shutil.copy2(out / "Custom" / "custom.json", dest / "Custom" / "custom.json")
     return dest.parent
+
+
+def _spelled(sequence: list, keep: Path) -> list:
+    """An arrangement's plain section names as the kept song writes them ("TURN AROUND" -> "Turnaround")."""
+    secs = _section_names(keep) if any(isinstance(x, str) for x in sequence) else None
+    by = {arrange.normalize(n): n for n in reversed(secs or [])}
+    return [x if not isinstance(x, str) or x in (secs or []) else by.get(arrange.normalize(x), x) for x in sequence]
 
 
 def bring(root: Path, keep: Path, src: Path, keys: List[str], snapshot: bool = True) -> List[str]:
@@ -582,7 +618,9 @@ def bring(root: Path, keep: Path, src: Path, keys: List[str], snapshot: bool = T
     arrs = [a for a in ks.get("arrangements") or [] if isinstance(a, dict)]
     for a in ss.get("arrangements") or []:
         if isinstance(a, dict) and "arr:" + str(a.get("name")) in keys:
-            arrs = [x for x in arrs if x.get("name") != a["name"]] + [json.loads(json.dumps(a))]
+            a = json.loads(json.dumps(a))
+            a["sequence"] = _spelled(a.get("sequence") or [], keep)
+            arrs = [x for x in arrs if x.get("name") != a["name"]] + [a]
             done.append(a["name"] + " arrangement")
     ks["arrangements"] = arrs
 
@@ -617,6 +655,11 @@ def bring(root: Path, keep: Path, src: Path, keys: List[str], snapshot: bool = T
         for p in sout.glob("*.pro"):
             shutil.copy2(p, kout / p.name)
         done.append("lyrics")
+
+    if "cues" in keys:
+        from . import cues
+        cues.save(keep, cues.load(src))
+        done.append("cues")
 
     picked = [k[len("custom:"):] for k in keys if k.startswith("custom:")]
     if picked:

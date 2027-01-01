@@ -14,7 +14,7 @@ window.fetch=async(u,o={})=>{const url=String(u);if(!url.startsWith("api/"))retu
 let PEND=null;        // handed to this window: the files' revisions to wait for (Google Drive is slow)
 function lockBar(){const b=document.getElementById("lockbar");b.innerHTML="";b.className="";
  const btn=(t,f,cls)=>$("button",{class:cls||"",onclick:f},t);
- if(LOCK.conflict){b.className="conflict";b.append($("span",{text:LOCK.conflict}),btn("Reload",()=>{dirty=false;settingsDirty=false;arrDirty=false;location.reload()}));b.hidden=false;return}
+ if(LOCK.conflict){b.className="conflict";b.append($("span",{text:LOCK.conflict}),btn("Reload",()=>{dirty=false;settingsDirty=false;arrDirty=false;cuesDirty=false;location.reload()}));b.hidden=false;return}
  if(LOCK.newer){b.className="ask";b.append($("span",{text:LOCK.newer}));b.hidden=false;return}
  if(PEND){b.className="ask";b.append($("span",{text:(PEND.by||"They")+" handed you this song. Getting their latest changes from Google Drive…"}));b.hidden=false;return}
  if(LOCK.mine&&LOCK.request){b.className="ask";
@@ -59,8 +59,8 @@ async function cancelAsk(){await lockAsk({cancel:true});LOCK.asked=false;lockBar
 async function declineAsk(){const r=LOCK.request;if(!r)return;LOCK.request=null;lockBar();await lockAsk({decline:r.session})}
 async function handOver(){const r=LOCK.request;if(!r)return;
  const st=document.getElementById("status");if(st)st.textContent="Saving before handing over…";
- try{if(dirty)await save();if(settingsDirty)await saveSettings();if(arrDirty)await saveArrs()}catch(e){}
- if(dirty||settingsDirty||arrDirty){if(!(await ask("Hand over anyway? Some changes didn't save, and they'll be lost.","Hand over",{danger:true})))return}
+ try{if(dirty)await save();if(settingsDirty)await saveSettings();if(arrDirty)await saveArrs();await cuesFlush()}catch(e){}
+ if(dirty||settingsDirty||arrDirty||cuesDirty){if(!(await ask("Hand over anyway? Some changes didn't save, and they'll be lost.","Hand over",{danger:true})))return}
  const j=await lockAsk({handover:r.session});
  if(!j||j.error){toast((j&&j.error)||"Couldn't hand over.",true);return}
  LOCK.mine=false;LOCK.handed=true;LOCK.request=null;LOCK.holder=r.who;if(st)st.textContent="";lockBar()}

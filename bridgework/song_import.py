@@ -458,7 +458,9 @@ def _read_multitracks_edited(folder: Path, als_name: str = None, edits: bool = T
     song = _read_multitracks(folder, als_name, edits)
     song.key_detected = song.key
     if als_name is None and edits:
-        from . import made
+        from . import guide_choice, made
+        if not made.is_made(folder):
+            guide_choice.use(song)       # the finished set's own Guide, where it was picked over the download's (Song tab)
         made.use_cue_guide(song)        # cues from Config/Guide for parts the song's own Guide can't call out
         if not made.is_made(folder):
             made.use_set_click(song)     # Bridgework's click, counting what the band wants (Song tab)
@@ -634,6 +636,9 @@ class Placement:
     lyric_src: Optional[int] = None   # whose lyrics play here: None = the audio's own section, -1 = none, else a section index
     fade: float = 0.0   # beats the stems fade out over at the end of this part (0 = none); Click and Guide never fade
     fade_in: float = 0.0   # beats the stems fade in over at its start
+    no_vocals: bool = False   # the vocal tracks are silent here (it plays another section's audio, so they'd sing its words)
+    swap: List[Tuple[float, float, float, bool]] = field(default_factory=list)   # bars played from elsewhere in the song:
+                        # (beats into this part, how long, where in the song, with the vocal tracks); see `swapped`
     guide_off: bool = False   # no Guide cue under this part (chosen by hand)
     lyric_alt: Optional[str] = None   # alternate lyrics chosen for this part ("" = the original; None = the default)
     pre: float = 0.0    # a pre-fade: the stems start this many beats early (the song's audio before the section),
@@ -646,7 +651,9 @@ class Placement:
     xout: float = 0.0   # (a clip) Live crossfade at its end: the clip fades out over its last `xout` beats while
                         # the next clip, its partner, fades in over the same stretch with its own audio before its start
     xin: float = 0.0    # (a clip) the partner of the clip before's crossfade, this many beats long
+    hard: bool = False  # `xl`/`xr` move the cut instead of crossfading over it
     pitch: int = 0      # (a clip from a set) its own transposition, on top of the service's
+    gain: float = 0.0   # (a clip from a set) its own gain in dB, under the track's fader
     warp: Optional[List[Tuple[float, float]]] = None   # (a clip from a set) its warp markers: (clip beat, file seconds)
     src_stem: Optional["Stem"] = None   # (a clip from a set) the audio file it plays, when not the track's first
 
@@ -699,12 +706,56 @@ def unfaded(p: Placement) -> Placement:
         if p.fade or p.fade_in or p.pre or p.post or p.xl or p.xr else p
 
 
+def swapped(placements: List[Placement]) -> List[Placement]:
+    """The parts as their audio plays: one with bars borrowed from elsewhere (`swap`) becomes a piece for each stretch. Its
+    fades and crossfades stay at its own start and end. Lyrics, cues, the Click and the Guide go by the part itself."""
+    out: List[Placement] = []
+    for p in placements:
+        if not p.swap:
+            out.append(p)
+            continue
+        length, at, runs = p.src_end - p.src_start, 0.0, []            # (into the part, how long, source, silent vocals, its own)
+        for a, n, src, sing in p.swap:
+            if a > at + 1e-6:
+                runs.append((at, a - at, p.src_start + at, p.no_vocals, True))
+            runs.append((a, n, src, not sing, False))
+            at = a + n
+        if at < length - 1e-6:
+            runs.append((at, length - at, p.src_start + at, p.no_vocals, True))
+        for k, (a, n, src, silent, own) in enumerate(runs):
+            first, last = k == 0, k == len(runs) - 1
+            out.append(Placement(p.name, src, src + n, p.dst_start + a, tail=p.tail if last and own else 0.0, lyric_src=p.lyric_src,
+                                 fade=min(p.fade, n) if last else 0.0, fade_in=min(p.fade_in, n) if first else 0.0, no_vocals=silent,
+                                 pre=p.pre if first else 0.0, post=p.post if last else 0.0, xl=p.xl if first else 0.0,
+                                 xr=p.xr if last else 0.0, hard=p.hard))
+    return out
+
+
+def _move_cuts(rs: List[Placement]) -> None:
+    """A part cut in early (or ringing on late) with no crossfade: where two clips meet, the cut itself moves."""
+    for r, nxt in zip(rs, rs[1:]):
+        if abs(nxt.dst_start - r.dst_end) > 1e-6:
+            continue
+        if r.hard and r.xr > 0:
+            by = min(r.xr, nxt.src_end - nxt.src_start - 1e-6)
+            r.xr = 0.0
+        elif nxt.hard and nxt.xl > 0:
+            by = -min(nxt.xl, r.src_end - r.src_start - 1e-6, nxt.src_start)
+            nxt.xl = 0.0
+        else:
+            continue
+        r.src_end += by
+        nxt.src_start += by
+        nxt.dst_start += by
+
+
 def prefaded(regions: List[Placement]) -> List[Placement]:
     """Crossfades, then pre-fades: where two clips meet and a crossfade is asked for, they cross the way Live does
     it (both play across the stretch, one fading out and the other in). A pre-fade starts `pre` beats early with the
     song's audio from before its section, fading in; the region before it is cut short there (it can't overlap)."""
     rs = [Placement(r.name, r.src_start, r.src_end, r.dst_start, fade=r.fade, fade_in=r.fade_in, pre=r.pre, post=r.post,
-                    xl=r.xl, xr=r.xr) for r in regions]
+                    xl=r.xl, xr=r.xr, hard=r.hard) for r in regions]
+    _move_cuts(rs)
     for k, r in enumerate(rs):
         nxt = rs[k + 1] if k + 1 < len(rs) else None
         if nxt is not None and (r.xr > 0 or nxt.xl > 0) and abs(nxt.dst_start - r.dst_end) < 1e-6:
@@ -773,15 +824,16 @@ def prefaded(regions: List[Placement]) -> List[Placement]:
 
 def stem_regions(name: str, placements: List[Placement], bar: float) -> List[Placement]:
     """Where a stem's clips go: the Guide may come from a different part than the audio and
-    switches a bar early at every cut; vocal tracks stay silent under parts with lyrics turned off."""
+    switches a bar early at every cut; vocal tracks stay silent under parts with lyrics or vocals turned off."""
     if re.search(r"guide", name, re.I):
         own = [Placement(p.name, p.guide[0], p.guide[0] + min(p.src_end - p.src_start, p.guide[1] - p.guide[0]),
                          p.dst_start, p.tail) if p.guide else unfaded(p) for p in placements if not p.guide_off]
         return guide_regions(audio_regions(own), bar)
     if re.search(r"click", name, re.I):
         return audio_regions([unfaded(p) for p in placements])          # the click never fades
+    placements = swapped(placements)
     if is_vocal(name):
-        placements = [p for p in placements if p.lyric_src != -1]
+        placements = [p for p in placements if p.lyric_src != -1 and not p.no_vocals]
     return prefaded(audio_regions(placements))
 
 
@@ -809,7 +861,7 @@ def regions_for(stem: Stem, placements: List[Placement], song: Song) -> List[Pla
     only up to click_end."""
     if stem.clips is not None:
         return [Placement(r.name, r.src_start, r.src_end, r.dst_start, fade=r.fade, fade_in=r.fade_in,
-                          pitch=r.pitch, warp=r.warp, src_stem=r.src_stem) for r in stem.clips]
+                          pitch=r.pitch, warp=r.warp, src_stem=r.src_stem, gain=r.gain) for r in stem.clips]
     regions = stem_regions(stem.name, placements, song.numerator)
     if re.search(r"click", stem.name, re.I) and not re.search(r"guide", stem.name, re.I):
         end = click_end(song, placements)
@@ -850,13 +902,14 @@ def audio_regions(placements: List[Placement]) -> List[Placement]:
     for p in placements:
         last = out[-1] if out else None
         # a faded part gets its own clip, so its fades land at its start and end
-        if last and not last.fade and not last.post and not last.xr and not p.fade_in and not p.pre and not p.xl and abs(last.src_end - p.src_start) < 1e-6 \
+        if last and not last.fade and not last.post and not last.xr and not p.fade_in and not p.pre and not p.xl \
+                and not (last.xl and p.xr and last.hard != p.hard) and abs(last.src_end - p.src_start) < 1e-6 \
                 and abs(last.dst_end - p.dst_start) < 1e-6:
             out[-1] = Placement(last.name, last.src_start, p.src_end, last.dst_start, fade=p.fade, fade_in=last.fade_in,
-                                pre=last.pre, post=p.post, xl=last.xl, xr=p.xr)
+                                pre=last.pre, post=p.post, xl=last.xl, xr=p.xr, hard=last.hard if last.xl else p.hard)
         else:
             out.append(Placement(p.name, p.src_start, p.src_end, p.dst_start, fade=p.fade, fade_in=p.fade_in, pre=p.pre,
-                                 post=p.post, xl=p.xl, xr=p.xr))
+                                 post=p.post, xl=p.xl, xr=p.xr, hard=p.hard))
     if out and placements[-1].tail:
         out[-1].src_end += placements[-1].tail   # the audio rings on past the end
     return out
@@ -1184,6 +1237,8 @@ def _audio_clip(stem: Stem, song: Song, clip_id: int, region: Placement = None,
     c = re.sub(r'<Path Value="[^"]*" />', f"<Path Value={quoteattr(location.absolute)} />", c)
     c = re.sub(r'<WarpMode Value="\d+" />', f'<WarpMode Value="{WARP_MODE}" />', c)
     c = re.sub(r'<PitchCoarse Value="[^"]*" />', f'<PitchCoarse Value="{transpose}" />', c)
+    if region.gain:
+        c = re.sub(r'<SampleVolume Value="[^"]*" />', f'<SampleVolume Value="{10 ** (region.gain / 20):.10g}" />', c, count=1)
     c = re.sub(r'<OriginalFileSize Value="\d+" />', f'<OriginalFileSize Value="{stem.size}" />', c)
     c = re.sub(r'<OriginalCrc Value="\d+" />', '<OriginalCrc Value="0" />', c)
     c = re.sub(r'<DefaultDuration Value="\d+" />', f'<DefaultDuration Value="{stem.frames}" />', c)
@@ -1361,9 +1416,10 @@ DEFAULT_LAYOUT = "Default"          # the lyrics layout every song has: its chun
 
 def build(song: Song, template: Path, placements: List[Placement] = None, name: str = None,
           lyric_clips: Dict[str, List[str]] = None, mix: Optional[dict] = None, colors: Optional[dict] = None,
-          bpm: Optional[float] = None) -> str:
+          bpm: Optional[float] = None, cue_tracks: Optional[list] = None, notes: Optional[list] = None) -> str:
     """lyric_clips: clips for the lyrics tracks, keyed by layout name (Default first), plus "Spanish". mix: the song's mix (mix_for).
-    bpm: the set's tempo when it isn't the song's own (the clips are warped, so Live stretches them)."""
+    bpm: the set's tempo when it isn't the song's own (the clips are warped, so Live stretches them).
+    cue_tracks: cues.tracks; notes: what to tell the user about them."""
     lyric_clips = lyric_clips or {}
     placements = placements if placements is not None else straight_through(song)
     regions = audio_regions(placements)
@@ -1487,8 +1543,10 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
 
     lyrics_template = next((n for n in bodies if "lyric" in n.lower()), None)
     built_ref = song.set_reference is not None or ref is not None
+    from . import cues
+    filled = {cues.model(t, bodies) for t in cue_tracks or []}        # a cue track takes the place of the template's own
     for n in bodies:
-        if n != "Sections" and n != lyrics_template and not (built_ref and n.strip().lower() == "reference"):
+        if n != "Sections" and n != lyrics_template and n not in filled and not (built_ref and n.strip().lower() == "reference"):
             parts.append(template_track(n))           # (the template's empty Reference: one was built above)
     if lyrics_template:
         for version in [DEFAULT_LAYOUT] + [k for k in lyric_clips if k not in (DEFAULT_LAYOUT, "Spanish")]:
@@ -1501,6 +1559,8 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         if lyric_clips.get("Spanish"):
             body = _insert_arranger_clips(body, "\n".join(lyric_clips["Spanish"]))
         parts.append(body)
+    parts += cues.in_order(cue_tracks or [], bodies, lyrics_template, lambda n, new: template_track(n, new, clear=True),
+                           _insert_arranger_clips, notes if notes is not None else [])
 
     xml = xml[:insert_at] + "\n\t\t\t".join(parts) + "\n\t\t\t" + xml[insert_at:]
     return ids.finish(_match_sends(xml, ids))

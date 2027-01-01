@@ -111,7 +111,10 @@ def pro_files(folder: Path) -> List[Path]:
     """The song's ProPresenter files: in its folder, and beside any of its sets (a download nested in it
     keeps its own), not Bridgework's own."""
     folder = Path(folder)
-    dirs = {folder} | {(folder / r).parent for r in song_sets(folder)}
+    from . import setsong
+    sets = song_sets(folder)
+    dirs = {folder} | {(folder / r).parent for r in sets}
+    dirs |= {folder / Path(*Path(r).parts[:2]) for r in sets if r.startswith(setsong.SETS + "/") and r.count("/") > 1}   # (a copy that joined it)
     out = []
     for d in sorted(dirs, key=lambda d: (d != folder, str(d))):
         out += [p for p in sorted(d.glob("*.pro")) if not p.name.startswith(".") and p not in out]
@@ -263,19 +266,51 @@ class PlacedCue:
     cue: Cue
 
 
-def place(song: si.Song, placements: List[si.Placement], version: Version) -> List[PlacedCue]:
+def place(song: si.Song, placements: List[si.Placement], version: Version, off=(), hold=None) -> List[PlacedCue]:
+    """`off` and `hold`: a service's own choices, as in lyric_text.steps."""
     secs = si.source_sections(song)
     by_section: Dict[int, List[Cue]] = {}
     for c in version.cues:
         by_section.setdefault(c.section, []).append(c)
     starts = {round(a, 6): k for k, (_, a, _) in enumerate(secs)}
-    out = []
-    for p in placements:
+    blank = next((c for c in version.cues if not c.text.strip()), None)
+    out: List[PlacedCue] = []
+    showing, until = False, None        # until: where the service clears the last words
+
+    def clear(t):
+        if blank is not None:
+            out.append(PlacedCue(t, blank))
+
+    for n, p in enumerate(placements):
         # whose lyrics play here: the audio's own section, another section's chosen by hand, or none
         # (Lyrics turned off on the part: no cues, so neither AbleSet nor ProPresenter shows them)
         idx = si.lyric_section(p, starts)
-        for c in by_section.get(idx, []) if idx is not None else []:
-            out.append(PlacedCue(p.dst_start + c.offset, c))
+        mine = [PlacedCue(p.dst_start + c.offset, c) for c in (by_section.get(idx, []) if idx is not None else [])]
+        if not off and not hold:                    # as the cue track has it
+            out += mine
+            continue
+        words = any(pc.cue.text.strip() for pc in mine)
+        if until is not None:
+            if not words and n not in off:
+                continue                            # the service says how long the words stay, not the cues here
+            if until < p.dst_start - 1e-6:
+                clear(until)
+                showing = False
+            until = None
+        if n in off:
+            if showing:
+                clear(p.dst_start)
+            showing = False
+            continue
+        out += mine
+        if mine:
+            showing = bool(mine[-1].cue.text.strip())
+        if words and n in (hold or {}):
+            while not out[-1].cue.text.strip():
+                out.pop()
+            showing, until = True, p.dst_end + max(0.0, float(hold[n]))
+    if until is not None and until < placements[-1].dst_end - 1e-6:
+        clear(until)
     out.sort(key=lambda pc: pc.time)
     return out
 

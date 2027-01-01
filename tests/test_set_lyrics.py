@@ -267,3 +267,53 @@ def test_a_song_with_some_words_untimed_isnt_ready(tmp_path):
     song = _song(tmp_path)
     save(song, _mine({"blocks": {"TAG": {"offsets": [0.0, 8.0], "section": "4"}}}))
     assert app.setup_state(tmp_path, True)["text"] == "Some lyric timing not tapped"
+
+
+# --- words sung again inside one section
+
+def _steps(song, text, i=3, version="Default"):
+    from bridgework import lyric_text as lt
+    n, a, b = si.source_sections(song)[i]
+    st = lt.steps(song, text, [si.Placement(n, a, b, 0.0)], version)
+    return [(s.time, s.slide) for s in st if s.block], lt.arrangement_sections(st, text, version)
+
+
+def test_a_repeat_shows_its_slides_again_with_cues_of_its_own(tmp_path):
+    song, text = _song(tmp_path), _set()
+    text.timing["again"] = {"3": [{"beats": 16.0}]}
+    assert _steps(song, text) == ([(0.25, 0), (8.0, 1), (16.0, 0), (24.0, 1)], [None, "CHORUS", "CHORUS", None])
+    text.timing["again"] = {"3": [{"beats": 16.0, "slides": [1]}]}                # only its last line comes again
+    assert _steps(song, text) == ([(0.25, 0), (8.0, 1), (24.0, 1)], [None, "CHORUS", ("CHORUS", (1,)), None])
+    text.timing["again"] = {"3": [{"beats": 28.0}]}                              # past the section's end: left out
+    assert _steps(song, text) == ([(0.25, 0), (8.0, 1), (28.0, 0)], [None, "CHORUS", ("CHORUS", (0,)), None])
+    text.timing["again"] = {"3": [{"beats": 16.0}]}
+    chorus = next(b for b in text.blocks if b.name == "CHORUS")
+    chorus.slides["Wide"] = ["\n".join(CHO)]
+    assert _steps(song, text, version="Wide") == ([(0.25, 0), (16.0, 0)], [None, "CHORUS", "CHORUS", None])
+    chorus.slides["Wide"] = ["sing a", "song sing", "it twice"]                  # cues of its own
+    text.timing["own"] = {"Wide": {"CHORUS": {"offsets": [0.0, 4.0, 12.0], "section": "3"}}}
+    assert [t for t, _ in _steps(song, text, version="Wide")[0]] == [0.25, 4.0, 12.0, 16.0, 20.0, 28.0]
+
+
+@pytest.mark.parametrize("first, offs, out", [
+    ([4.5], [12.5], {"beats": 8.0}), ([0, 8, 12], [16, 24.5, 28], {"beats": 16}), ([0, 8, 12], [None, 24, 28], {"beats": 16, "slides": [1, 2]}),
+    ([0, 8, 12], [16, 20, 22], None), ([0, None], [None, 9], None)])
+def test_a_second_time_through_is_the_first_one_later(first, offs, out):
+    assert ex._again(first, offs) == out
+
+
+def test_a_repeat_comes_into_lyrics_that_are_already_timed(tmp_path):
+    song, theirs = _song(tmp_path), _set()
+    theirs.timing["again"] = {"3": [{"beats": 16.0}]}
+    timed = lambda: _mine({"blocks": json.loads(json.dumps(_set().timing["blocks"]))})
+    text, qs = _look(song, timed(), theirs)
+    assert text.timing["again"] == {"3": [{"beats": 16.0}]} and qs == []
+    assert text.timing["blocks"] == timed().timing["blocks"]                      # nothing else changed
+    text.timing["again"]["3"] = []                                               # taken off: not brought back
+    assert _look(song, text, theirs)[0].timing["again"] == {"3": []}
+    mine = timed()
+    mine.timing["blocks"]["CHORUS"]["offsets"] = [0.0, 12.0]                       # timed another way here: left alone
+    assert "again" not in _look(song, mine, theirs)[0].timing
+    mine = timed()
+    mine.blocks[2].slides["Default"] = ["other words", "altogether"]
+    assert "again" not in _look(song, mine, theirs)[0].timing

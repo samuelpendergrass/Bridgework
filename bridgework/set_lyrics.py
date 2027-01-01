@@ -159,6 +159,19 @@ def _fill(mine: LyricText, theirs: LyricText, was: LyricText, anywhere=(), recut
                 if None not in o:
                     timing.setdefault("slides", {})[i] = o
         filled.append({"block": b.name, "slides": sum(x is None and y is not None for x, y in zip(taps, now))})
+    for i, more in (theirs.timing.get("again") or {}).items():
+        # sung again inside one section: added where the words and their timing here are the set's, unless there's
+        # an answer here already (one of its own, or [] where someone took it off)
+        b, t = _named(mine).get(mine.mapping.get(i) or ""), theirs_named.get(theirs.mapping.get(i) or "")
+        if not b or not t or i in (timing.get("again") or {}) or not _said(b) or _said(b) != _said(t):
+            continue
+        taps, cues = _taps(mine, b, i), _onto(b, t, _taps(theirs, t, i))
+        if not _full(b, taps) or any(x is not None and y is not None and abs(x - y) > NEAR for x, y in zip(taps, cues)):
+            continue
+        if any("slides" in x for x in more) and [_words(s) for s in b.slides[DEFAULT]] != [_words(s) for s in t.slides[DEFAULT]]:
+            continue                                         # some of its slides, and they're cut another way here
+        timing.setdefault("again", {})[i] = copy.deepcopy(more)
+        filled.append({"block": b.name, "slides": len(more) * len(b.slides[DEFAULT]), "again": i})
     return filled, uncut, off
 
 
@@ -195,6 +208,59 @@ def look(song: si.Song, mine: LyricText, theirs: LyricText, pro: str) -> dict:
              "filled": before + [dict(f, source=theirs.source) for f in filled]}
     _write(folder, state)
     return state
+
+
+def onto(src: si.Song, song: si.Song, text: LyricText) -> LyricText:
+    """A copy's lyrics on another copy's sections: part by part in order, by name (its second Chorus is the song's
+    second), with their timing, which is counted from each part's own downbeat. Parts the copy doesn't have stay empty."""
+    from .setaudio import _match
+    body = lambda s: [(i, n) for i, (n, _, _) in enumerate(si.source_sections(s)) if not si.is_count_in(n)]
+    a, b = body(src), body(song)
+    to: Dict[str, str] = {}
+    for (i, _), k in zip(a, _match([n for _, n in a], [n for _, n in b])):
+        if k is not None and str(b[k][0]) not in to.values():
+            to[str(i)] = str(b[k][0])
+    t = copy.deepcopy(text)
+    t.mapping = {str(i): None for i, _ in b}
+    t.mapping.update({to[i]: n for i, n in text.mapping.items() if i in to})
+    for part in ("slides", "blank", "extend", "alt_at", "again"):
+        if isinstance(t.timing.get(part), dict):
+            t.timing[part] = {to[i]: v for i, v in t.timing[part].items() if i in to}
+    for name, v in (t.timing.get("blocks") or {}).items():
+        at = to.get(str(v.get("section"))) or next((i for i, n in t.mapping.items() if n == name), None)
+        v.pop("section", None)
+        if at is not None:
+            v["section"] = at
+    t.timing.pop("reference_offset", None)           # that's against the copy's own recording
+    return t
+
+
+def bring_over(keep: Path, src: Path) -> str:
+    """The lyrics of a copy that is about to go, into the song that's kept, where their sections differ: all of them
+    when it has none, else what its own are missing, with questions where the two disagree (`look`). Returns what came
+    over, in a few words ("" = nothing)."""
+    from .lyric_text import auto_map
+    try:
+        a, b = si.read_multitracks(src), si.read_multitracks(keep)
+        theirs, mine = load(a), load(b)
+    except (OSError, ValueError, KeyError, IndexError, TypeError, EOFError):
+        return ""
+    if not theirs or not theirs.blocks:
+        return ""
+    got = onto(a, b, theirs)
+    if not any(got.mapping.values()):
+        return ""
+    if not mine or not mine.blocks:
+        reached = max(int(i) for i, n in got.mapping.items() if n)
+        for i, n in auto_map(b, got.blocks).items():      # the parts after where the copy ends, by their names
+            if int(i) > reached and not got.mapping.get(i):
+                got.mapping[i] = n
+        save(b, got)
+        return "lyrics"
+    state = look(b, mine, got, "")
+    asks = len(questions(state, load(b)))
+    return " and ".join(x for x in ("missing lyric timing" if state["filled"] else "",
+                                    f"{asks} lyric question{'s' if asks != 1 else ''}" if asks else "") if x)
 
 
 def _write(folder: Path, state: dict) -> None:
@@ -293,7 +359,7 @@ def answer(song: si.Song, picks: Dict[str, str]) -> dict:
             touched.append(b.name)
             for i in map(str, q["sections"]):
                 mine.mapping[i] = b.name
-                for part in ("slides", "alt_at"):
+                for part in ("slides", "alt_at", "again"):
                     (mine.timing.get(part) or {}).pop(i, None)
         else:
             for name in q["blocks"]:

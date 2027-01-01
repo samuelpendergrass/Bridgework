@@ -22,7 +22,7 @@ from __future__ import annotations
 import math
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -618,17 +618,19 @@ def _to_master(body: str) -> str:
                   lambda m: m.group(1) + si.main_target() + m.group(2) + "Master" + m.group(3), body, count=1)
 
 
-def song_cues(ps: PlacedSong, want: str):
-    """(version, placed cues) for one song in its arrangement: beats from the song's start, each cue's slide text."""
+def song_cues(ps: PlacedSong, want: str, off=None, hold=None):
+    """(version, placed cues) for one song in its arrangement: beats from the song's start, each cue's slide text.
+    off, hold: the service's lyrics_off and lyrics_hold."""
     from . import lyric_text
+    choices = screen_choices(ps, off, hold)
     text0 = lyric_text.load(ps.song)
     imported = "2 Line" if want == "2 Line" else "1 Line"   # cue tracks read from a set made elsewhere keep their own names
     want = lyric_text.resolve_layout(text0, want)         # a layout this song doesn't have: its own default
     v = None if lyric_text.has_alternates(text0) else song_lyrics.pick(song_lyrics.load(ps.song), imported)
-    placed = song_lyrics.place(ps.song, ps.placements, v) if v else []   # alternates: the tapped lyrics, below
+    placed = song_lyrics.place(ps.song, ps.placements, v, **choices) if v else []   # alternates: the tapped lyrics, below
     if not placed:                                       # lyrics from text, timed by tapping
         text = text0
-        st = lyric_text.steps(ps.song, text, ps.placements, want) if text else None
+        st = lyric_text.steps(ps.song, text, ps.placements, want, **choices) if text else None
         if st:
             v, placed = lyric_text.as_cues(st, want)
     return v, placed
@@ -645,46 +647,29 @@ def track_layout_name(pick: str) -> str:
     return "Song Default" if pick == "@default" else pick
 
 
-def lyrics_for(layout: Layout, want: str):
+def lyrics_for(layout: Layout, want: str, off=None, hold=None):
     """Per song: (version, placed cues) or None, using each song's lyrics.json."""
     from . import lyric_text
     out = []
     for k, ps in enumerate(layout.songs):
-        v, placed = song_cues(ps, pick_for(ps.item, want))
+        v, placed = song_cues(ps, pick_for(ps.item, want), off, hold)
         nxt = layout.songs[k + 1].start if k + 1 < len(layout.songs) else None
         placed = fit_cues(placed, ps, nxt)[1]
         out.append((v, placed) if placed else None)
     return out
 
 
-def lyric_gaps(ps: PlacedSong, off_keys) -> List[Tuple[float, float]]:
-    """Where a song shows no lyrics in this service: the sections switched off (keys like "Chorus#2"),
-    in beats from the song's start."""
+def screen_choices(ps: PlacedSong, off=None, hold=None) -> dict:
+    """What this service says about a song's lyrics (production.lyrics_off and lyrics_hold), by part number, for
+    lyric_text.steps and song_lyrics.place. Everything made from the song's cues has to pass it on: ProPresenter's
+    slides are numbered through its arrangement, so the set and the presentation must leave out the same ones."""
     from . import production as prod
-    off = set(off_keys or [])
-    if not off:
-        return []
+    me = str(getattr(getattr(ps, "item", None), "id", ""))
+    mine, stay = set((off or {}).get(me) or []), (hold or {}).get(me) or {}
+    if not mine and not stay:
+        return {}
     keys = prod.section_keys([p.name for p in ps.placements])
-    return [(p.dst_start, p.dst_end) for key, p in zip(keys, ps.placements) if key in off]
-
-
-def _in_gap(t: float, gaps) -> bool:
-    # a slide fired up to a beat early belongs to the section it leads into
-    return any(a <= t + 1.0 < b for a, b in gaps)
-
-
-def drop_lyrics(placed, gaps):
-    """The cues less those in sections switched off; each such section starts with the song's blank slide
-    (when it has one), so the last words don't stay up through it."""
-    if not gaps:
-        return placed
-    blank = next((pc.cue for pc in placed if not (pc.cue.text or "").strip()), None)
-    out = [pc for pc in placed if not _in_gap(pc.time, gaps)]
-    if blank is not None:
-        have = {round(pc.time, 3) for pc in out}
-        out += [song_lyrics.PlacedCue(max(a, 0.25), blank) for a, _b in gaps if round(max(a, 0.25), 3) not in have]
-    out.sort(key=lambda pc: pc.time)
-    return out
+    return {"off": {i for i, k in enumerate(keys) if k in mine}, "hold": {i: stay[k] for i, k in enumerate(keys) if k in stay}}
 
 
 def shift_cues(placed, beats):
@@ -694,7 +679,8 @@ def shift_cues(placed, beats):
     return [song_lyrics.PlacedCue(max(0.25, pc.time + beats), pc.cue) for pc in placed]
 
 
-def spanish_for(layout: Layout, svc_want: str, per_song, ends: Dict[int, float], off=None, shifts=None) -> List[str]:
+def spanish_for(layout: Layout, svc_want: str, per_song, ends: Dict[int, float], off=None, shifts=None,
+                hold=None) -> List[str]:
     """The service's Spanish clips: for each song whose lyrics come from tapped timing, its Spanish beside
     each English cue (`per_song` from lyrics_for, `ends` where each song's last English clip ends)."""
     from . import lyric_text
@@ -707,22 +693,21 @@ def spanish_for(layout: Layout, svc_want: str, per_song, ends: Dict[int, float],
         if text is None or not spanish_lyrics.realign(text) or getattr(v, "source", "") != "tapped":
             continue
         want = pick_for(getattr(ps, "item", None), svc_want)
-        gaps = lyric_gaps(ps, off.get(str(ps.item.id))) if off else []
+        choices = screen_choices(ps, off, hold)
         if spanish_lyrics.has_layout(text):             # Español with slides and cues of its own
-            st = lyric_text.steps(ps.song, spanish_lyrics.layout_text(text), ps.placements, lyric_text.ES)
+            st = lyric_text.steps(ps.song, spanish_lyrics.layout_text(text), ps.placements, lyric_text.ES, **choices)
             if not st:
                 continue
             nxt = layout.songs[k + 1].start if k + 1 < len(layout.songs) else None
             own = fit_cues(lyric_text.as_cues(st, lyric_text.ES)[1], ps, nxt)[1]
             sh = (shifts or {}).get(str(getattr(ps.item, "id", ""))) if shifts else 0
-            es = ["" if _in_gap(pc.time, gaps) else pc.cue.text for pc in own]
+            es = [pc.cue.text for pc in own]
             out += spanish_lyrics.clips([pc.time for pc in shift_cues(own, sh)], es, ends[k], ps.start, len(out), None, True)
             continue
-        st = lyric_text.steps(ps.song, text, ps.placements, want)
+        st = lyric_text.steps(ps.song, text, ps.placements, want, **choices)
         if not st or len(st) != len(placed):
             continue
         es = spanish_lyrics.texts_for_steps(ps.song, text, st, want)
-        es = ["" if _in_gap(pc.time, gaps) else e for pc, e in zip(placed, es)]
         sh = (shifts or {}).get(str(getattr(ps.item, "id", ""))) if shifts else 0
         out += spanish_lyrics.clips([pc.time for pc in shift_cues(placed, sh)], es, ends[k], ps.start, len(out),
                                     lyric_text.rules_for(ps.song), lyric_text.resolve_layout(text, want) != lyric_text.DEFAULT)
@@ -745,6 +730,34 @@ def fit_cues(placed, ps: PlacedSong, next_start: Optional[float]):
             t = out[-1].time + 0.01                          # squeezed at the edge: keep every cue, in order
         out.append(song_lyrics.PlacedCue(t, pc.cue))
     return None, out
+
+
+def cue_parts(layout: Layout) -> List[dict]:
+    """The songs with cues, as cues.fires takes them: each song's own cues, where it plays in the service."""
+    from . import cues
+    parts = []
+    for k, ps in enumerate(layout.songs):
+        got = cues.load(Path(ps.song.folder)) if getattr(ps.song, "folder", None) else []
+        if got:
+            end = layout.songs[k + 1].start if k + 1 < len(layout.songs) else ps.audio_end
+            parts.append({"song": ps.song, "placements": ps.placements, "cues": got, "start": ps.start,
+                          "end": min(end, max(ps.audio_end, ps.end)), "ps": ps})
+    return parts
+
+
+def cue_tracks(layout: Layout, notes: List[str], spans: dict) -> List[dict]:
+    """The service's MIDI and OSC cue tracks (cues.tracks)."""
+    from . import cues
+    parts = cue_parts(layout)
+    if not parts:
+        return []
+    for p in parts:
+        spans.setdefault("cues", []).append((p["ps"].start, p["ps"].end))
+    bad: list = []
+    out = cues.tracks(parts, cues.devices(Path(parts[0]["song"].folder)), bad)
+    for part, text in bad:
+        notes.append(Note(f"{part['ps'].label}: {text}", "cue-unsent", part["ps"].item.id))
+    return out
 
 
 def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Default",
@@ -811,9 +824,8 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
             if until is not None:
                 over = ps.start + r.dst_start + (r.src_end - r.src_start) - until
                 if over > 0:
-                    r = si.Placement(r.name, r.src_start, r.src_end - over, r.dst_start,
-                                     fade=max(0.0, r.fade - over) if r.fade else 0.0, fade_in=r.fade_in,
-                                     xout=max(0.0, r.xout - over), xin=r.xin)
+                    r = replace(r, src_end=r.src_end - over, fade=max(0.0, r.fade - over) if r.fade else 0.0,
+                                xout=max(0.0, r.xout - over))      # (a set's clip keeps its own file, pitch and gain)
                 if r.src_end <= r.src_start:
                     continue
             clips.append(si._audio_clip(stem, ps.song, clip_id, r, ps.start,
@@ -882,14 +894,14 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
 
         # one lyrics track for the service; each song's cues number from 1 in its own presentation
         track = template_track(lyrics, f"Lyrics {track_layout_name(lyrics_version)} +LYRICS")
-        clips, per_song, ends = [], lyrics_for(layout, lyrics_version), {}
-        off = getattr(production, "lyrics_off", None) or {}
+        off, hold = getattr(production, "lyrics_off", None) or {}, getattr(production, "lyrics_hold", None) or {}
+        clips, per_song, ends = [], lyrics_for(layout, lyrics_version, off, hold), {}
         shifts = getattr(production, "lyric_shift", None) or {}
         for k, (ps, got) in enumerate(zip(layout.songs, per_song)):
             if not got:
                 continue
             v, placed = got
-            placed = drop_lyrics(shift_cues(placed, shifts.get(str(ps.item.id))), lyric_gaps(ps, off.get(str(ps.item.id))))
+            placed = shift_cues(placed, shifts.get(str(ps.item.id)))
             if not placed:
                 continue
             nxt = next((layout.songs[j].start + per_song[j][1][0].time
@@ -902,8 +914,14 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
 
         # Spanish on the English clips' times, no notes (spanish_lyrics): SundayBridge shows it on phones
         track = template_track(lyrics, spanish_lyrics.NAME)
-        clips = spanish_for(layout, lyrics_version, per_song, ends, off, shifts)
+        clips = spanish_for(layout, lyrics_version, per_song, ends, off, shifts, hold)
         parts.append(si._insert_arranger_clips(track, "\n".join(clips)) if clips else track)
+
+    # cues for other gear (cues.py), one track per device for the whole service
+    from . import cues
+    cue_notes: List[str] = []
+    parts += cues.in_order(cue_tracks(layout, notes, spans), bodies, lyrics, template_track, si._insert_arranger_clips, cue_notes)
+    notes += [Note(n, "cue-output") for n in cue_notes]
 
     # one Reference track for the service, under the lyrics (like Click and Guide): each song's reference
     # recording (Song editor: "add it to the song's set"), trimmed where the next song's starts
@@ -935,7 +953,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
                 for r in ref_regions(ps):
                     if until is not None and ps.start + r.dst_start + (r.src_end - r.src_start) > until:
                         r = si.Placement(r.name, r.src_start, r.src_end - (ps.start + r.dst_start + r.src_end - r.src_start - until),
-                                         r.dst_start, fade=r.fade, fade_in=r.fade_in, pitch=r.pitch, warp=r.warp, src_stem=r.src_stem)
+                                         r.dst_start, fade=r.fade, fade_in=r.fade_in, pitch=r.pitch, warp=r.warp, src_stem=r.src_stem, gain=r.gain)
                         if r.src_end <= r.src_start:
                             continue
                     clips.append(si._audio_clip(rs, ps.song, clip_id, r, ps.start, ps.transpose, location(ps, r.src_stem or rs),

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 from . import build_notes, shared
-from . import als, arrange, lyric_regions, lyric_text, lyric_translate, lyrics, planning_center as pc, pro_playlist, pro_write, service, song_import, song_lyrics
+from . import als, arrange, cues, lyric_regions, lyric_text, lyric_translate, lyrics, planning_center as pc, pro_playlist, pro_write, service, song_import, song_lyrics
 from .propresenter import read_presentation
 
 
@@ -276,6 +276,9 @@ def _colors_for(folder: Path) -> dict:
     return dict(song_import.COLORS_DEFAULT)
 
 
+CUE_NOTE = "cues: note: "         # the Song editor shows these lines with what was built
+
+
 def build_song(folder: Path, template: Path, routes=None, sequence=None, arrangement=None,
                out: Path = None, dry_run=False, overwrite=False, show_stems=True, bpm=None) -> Path:
     """bpm: the arrangement's own tempo (None: the song's); Live stretches the stems to it."""
@@ -320,8 +323,16 @@ def build_song(folder: Path, template: Path, routes=None, sequence=None, arrange
     song_import.use_template(als.read_als(template))
     clips = _lyric_clips(song, placements, arrangement, out)
     mix = song_import.mix_for(song_import.load_settings(folder))          # the song's default mix
+    cue_notes, left_out = [], []
+    end = placements[-1].dst_end + placements[-1].tail if placements else song.length
+    cue_tracks = cues.tracks([{"song": song, "placements": placements, "cues": cues.load(folder), "start": 0.0, "end": end}],
+                             cues.devices(folder), left_out)
     als.write_als(out, song_import.build(song, template, placements, group, clips, mix=mix, colors=_colors_for(folder),
-                                              bpm=bpm))
+                                              bpm=bpm, cue_tracks=cue_tracks, notes=cue_notes))
+    for t in cue_tracks:
+        print(f"cues: {len(t['clips'])} on {t['name']}")
+    for n in [text for _, text in left_out] + cue_notes:
+        print(f"{CUE_NOTE}{n}")
     print(f"wrote {out}")
     return out
 
@@ -544,7 +555,8 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
     # Songs open on the arrangement built for this service; other items are blank placeholders.
     pro_dir = Path(pro_dir) if pro_dir else out.with_name(f"{out.stem} ProPresenter")
     pro_dir.mkdir(parents=True, exist_ok=True)
-    lyr = dict(zip((id(ps) for ps in layout.songs), service.lyrics_for(layout, lyrics_version)))
+    all_off, all_hold = getattr(production, "lyrics_off", None) or {}, getattr(production, "lyrics_hold", None) or {}
+    lyr = dict(zip((id(ps) for ps in layout.songs), service.lyrics_for(layout, lyrics_version, all_off, all_hold)))
     song_at = {ps.start: ps for ps in layout.songs}
     from .propresenter import read_presentation
     candidates = [Path(ps.song.folder) / v.pro for ps in layout.songs for v in song_lyrics.load(ps.song)]
@@ -559,7 +571,6 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
         used.add(k.lower())
         return k
 
-    all_off = getattr(production, "lyrics_off", None) or {}
     for (t, pos, title), seg in zip(layout.items, layout.segments):
         ps = song_at.get(t) if any(abs(t - s) < 1e-6 for s in song_at) else None
         wanted = ps is not None and len(set(all_off.get(str(ps.item.id)) or [])) < len(ps.placements)   # lyrics on somewhere
@@ -578,7 +589,8 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
                 text = lyric_text.load(ps.song)
                 arrs = []
                 for ver in lyric_text.layout_names(text):
-                    st = lyric_text.steps(ps.song, text, ps.placements, ver) or []
+                    st = lyric_text.steps(ps.song, text, ps.placements, ver,
+                                          **service.screen_choices(ps, all_off, all_hold)) or []
                     if st or ver == lyric_text.DEFAULT:
                         arrs.append(pro_build.Arrangement(f"{arr_name} {ver}", lyric_text.arrangement_sections(st, text, ver)))
                 s1, s2 = pro_build.find_style(library)

@@ -34,7 +34,7 @@ enough. The page has the Library, the Song editor, the open service and Settings
   it still needs (lyrics, timing, a build) and whether its files are on this
   Mac or online only in Google Drive (**Keep on this Mac** shows it in Finder to pin). Select a song to
   lock, duplicate or edit its arrangements, or open its newest build in Live.
-- **Song editor:** the song editor (Reference, Stem Mix, Lyrics, Custom tracks,
+- **Song editor:** the song editor (Reference, Stem Mix, Lyrics, Cues, Custom tracks,
   Arrangements) for the chosen song, with a song switcher on top.
 - **The service** (the tab named by its date and folder, such as “Dec 27 Weekends”;
   the arrow beside it switches services, from any page): open a saved service (they open from the Services folder
@@ -120,6 +120,21 @@ makes `dist/Bridgework.mcpb`. Each release has it too, with the same version num
 [the newest one](https://github.com/samuelpendergrass/Bridgework/releases/latest/download/Bridgework.mcpb). Open Bridgework, then
 double-click that file and choose Install. Claude doesn't update it by itself: to update, install the newer file the same way.
 
+### Cues
+
+The Song editor's **Cues** tab stores MIDI and OSC cues with the song, for a pedalboard,
+the lighting desk or anything else. Add a MIDI or OSC device and name it, then play the
+song and press C to drop a cue, or add it to a section, and label it. Each new note is one
+higher than the last. Every section has its own cues, so a song can build: **Use again**
+adds a cue that is already in the song, and **Copy to** gives a section's cues to the
+ones you pick. Pick each MIDI device's output and channel
+in **Settings > Production tracks**; Bridgework makes its track, so the template doesn't
+need one. (A track of that name in Template.als is used when no output is picked.) OSC is
+sent by AbleSet Pro.
+
+In the Service editor, a song's sections show its cues under the lyrics, where each one
+plays in that service and what it sends. Click one to see it or edit it in the song.
+
 ### Rehearsal tracks
 
 On the Song editor's **Stem Mix** and **Custom tracks** tabs, the **Rehearsal** column
@@ -156,6 +171,19 @@ around in Live. It takes only the lyric regions' words and order (every velocity
 assumed wrong): one slide per region, a `.pro` for one song or a `.proplaylist` for
 several (split at song start cues, else locators), and a new copy of the set with the
 cues numbered to match. It uses the styles in `Config/Template`.
+
+**Tools > Match song loudness** takes a set where each song is a group and turns the songs up or down
+so they're equally loud, in a new copy of the set. It measures what you'd hear (tracks that are off, or
+that reach no Aux Return or output, don't count; neither do Click and Guide) and matches every song to the
+quietest, or to one you pick. A song moves as a whole, so its own mix stays. In a set on **Sends only** the
+group's fader doesn't change what reaches the Aux Returns, so it moves every track's fader in the song by the same amount.
+It doesn't hear plug-ins or MIDI instruments.
+
+**Tools > Write sections** puts AbleSet sections on a `Sections` track under a set's
+Guide (made if there isn't one there), from what the Guide calls out. A Guide cut into clips named by section is read from the names; one that isn't is
+listened to and compared with the cues in `Config/Guide`. It picks the Guide track itself
+(several, when each song has its own) and you can pick others. Check the list first: hear
+each cue, rename it, move it a bar or leave it out. You get a new copy of the set.
 
 Its translation model is installed from **Settings > Lyrics** (Homebrew's `mlx-lm`,
 then the model, about 4.5 GB; Apple silicon only).
@@ -244,7 +272,7 @@ python3 -m bridgework song-editor "Library/<song folder>"
 ```
 
 `song-editor` (or `lyrics-editor`) opens one song in the song editor in the browser
-(Reference, Stem Mix, Lyrics, Custom tracks, Arrangements)
+(Reference, Stem Mix, Lyrics, Cues, Custom tracks, Arrangements)
 (this Mac only). Import from any of the song's Planning Center arrangements,
 change which lyrics each section uses, and edit the slides for the 1 Line and
 2 Line versions: Option-Return splits a slide at the cursor, Delete at the
@@ -276,7 +304,10 @@ The **Arrangements** tab keeps arrangements with the song (in
 `Bridgework/settings.json`): click or drag the song's sections into a strip,
 drag to reorder, ⌥-drag to copy, Delete to remove. Each part shows where it comes
 from in the song and which lyrics it plays; cuts are marked, with the bar count
-and length. Planning Center arrangements can be copied in to change them (read
+and length. Drop a section onto another to give it that audio: its lyrics stay, and the
+vocal tracks are off there until **Vocals** turns them on. For only some bars, select the
+section, drag across its bars under the strip, and drop them on another section (or press its
+name): only those bars change, and **Repeat to fill** plays them to its end. Planning Center arrangements can be copied in to change them (read
 only, as always). **Save & build** writes `<Song> - <Arrangement> vN.als` and its
 .pro. The ProPresenter file mirrors this tab: a Planning Center arrangement is
 only in it once it's copied in here.

@@ -18,6 +18,8 @@ KINDS = {
     "untimed": (FIX, "lyrics", "Slides won't change by themselves", "Time the lyrics", "song:lyrics"),
     "too-many-slides": (FIX, "lyrics", "Too many slides to cue", "Open the lyrics", "song:lyrics"),
     "not-in-playlist": (FIX, "lyrics", "Missing from the ProPresenter playlist", "", ""),
+    "cue-unsent": (FIX, "cues", "Some cues won't be sent", "Open the cues", "song:cues"),
+    "cue-output": (FIX, "cues", "Some cues have nowhere to go", "Open Settings", "settings:production"),
     "ltc-file": (FIX, "ltc", "No timecode", "Open Settings", "settings:production"),
     "ltc-short": (FIX, "ltc", "Timecode runs out here", "Open Settings", "settings:production"),
     "ltc-output": (FIX, "ltc", "Timecode has no valid output", "Open Settings", "settings:production"),

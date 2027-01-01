@@ -12,7 +12,7 @@ from bridgework import song_import as si
 
 SHARED = "".join((app.PAGE_FILE.parent / n).read_text(encoding="utf-8") for n in ("ui.css", "ui.js"))
 PAGES = {"app": app.PAGE_FILE.read_text(encoding="utf-8"), "editor": editor.PAGE}
-SET_INLINE = {"c", "cf", "hl", "name"}          # given on the element itself, or an example in a comment
+SET_INLINE = {"c", "cf", "hl", "name", "sidew"}  # given on the element itself (sidew is a width), or an example in a comment
 
 
 @pytest.mark.parametrize("page", PAGES)
@@ -106,5 +106,5 @@ def test_both_pages_get_the_shared_look_once(tmp_path):
 
 def test_the_mac_app_and_the_package_carry_the_shared_files():
     top = app.PAGE_FILE.parent.parent
-    for name in ("app_page.html", "ui.css", "ui.js", "editor_page"):
+    for name in ("app_page.html", "chat_page.js", "find.js", "ui.css", "ui.js", "editor_page"):
         assert name in (top / "packaging" / "build_mac.sh").read_text() and name in (top / "pyproject.toml").read_text()

@@ -308,15 +308,16 @@ def try_arrangement(root: Path, song: str, sections: list) -> dict:
     return out
 
 
-def add_arrangement(root: Path, song: str, name: str, sections: list) -> dict:
+def add_arrangement(root: Path, song: str, name: str, sections: list, session: str = "", sequence: Optional[list] = None) -> dict:
+    """`sequence`: exactly what to save, when it was made from an arrangement whose own fades and cues are kept (chat.py)."""
     from . import editor
     folder = _song_folder(root, song)
     s = _read(folder)
     d = _describe(s, _numbers(s, sections))
-    with _MUTEX, _editing(folder):
+    with _MUTEX, _editing(folder, session):
         cur = si.load_settings(folder)
         have = [a for a in cur.get("arrangements") or [] if isinstance(a, dict)]
-        new = editor.clean_arrangements([{"name": name, "sequence": d["sequence"]}], folder.name)[0]
+        new = editor.clean_arrangements([{"name": name, "sequence": sequence or d["sequence"]}], folder.name)[0]
         if new["name"].lower() in {str(a.get("name") or "").lower() for a in have}:
             raise ValueError(f"The song already has an arrangement called {new['name']!r}. Pick another name.")
         cur["arrangements"] = have + [new]
@@ -329,6 +330,45 @@ def add_arrangement(root: Path, song: str, name: str, sections: list) -> dict:
     return {"done": f"Saved {new['name']!r} with {s.title}. Its other arrangements are as they were.",
             "arrangement": new["name"], **{k: d[k] for k in ("what", "plays", "seconds")},
             "see_it": "Song editor > Arrangements, where it can be played."}
+
+
+KEEP_VOCALS = re.compile(r"\b(keep|with|leave|include|play) (all )?(the |their |its )?(vocals?|vocal tracks?|singers|bgvs?)\b(?! (off|out|muted))|\bvocals? (stays?|kept|left)? ?on\b"
+                         r"|\b(don['’]?t|do not|without) (mute|muting|drop|dropping|lose|losing|remove|removing) (the )?(vocals?|bgvs?)\b", re.I)
+
+
+def other_words(s: si.Song, item: dict, like: str, text: str) -> str:
+    """The vocal tracks of a block that plays another section's audio: they'd sing that section's words, so they're off there
+    unless the message says to keep them. Changes `item` and gives what to say about it ("" when the song has none)."""
+    item.pop("vocals", None)
+    keep = bool(KEEP_VOCALS.search(text or ""))
+    if not keep:
+        item["vocals"] = False
+    if not any(si.is_vocal(t) for t in mix_tracks(s)):
+        return ""
+    return f"The vocal tracks stay on there, and sing {like}’s words." if keep else f"The vocal tracks are off there, as they’d sing {like}’s words."
+
+
+def update_arrangement(root: Path, song: str, name: str, was: list, sequence: list, session: str = "") -> None:
+    """Change one of a song's arrangements where it is: for the chat (chat.py), not in the add-on's list. `was`: what it
+    played when the change was worked out."""
+    from . import editor
+    folder = _song_folder(root, song)
+    with _MUTEX, _editing(folder, session):
+        cur = si.load_settings(folder)
+        have = [a for a in cur.get("arrangements") or [] if isinstance(a, dict)]
+        at = next((i for i, a in enumerate(have) if a.get("name") == name), None)
+        if at is None or list(have[at].get("sequence") or []) != was or have[at].get("locked"):
+            raise ValueError(f"{name!r} was changed in Bridgework since. Ask for it again.")
+        old = have[at]
+        new = dict(old, sequence=editor.clean_arrangements([{"name": name, "sequence": sequence}])[0]["sequence"])
+        cur["arrangements"] = have[:at] + [new] + have[at + 1:]
+        si.save_settings(folder, cur)
+        s = _read(folder)
+        _remember(root, {"did": "update_arrangement", "song": str(folder), "title": s.title, "was": old, "arrangement": new})
+    try:
+        made.ensure_cue_guide(s, paths.config_dir(root), [a.get("sequence") for a in cur["arrangements"]])
+    except (OSError, ValueError):
+        pass
 
 
 def use_arrangement(root: Path, service: str, item: str, arrangement: str, stop_before: Optional[bool] = None) -> dict:
@@ -368,23 +408,95 @@ def use_arrangement(root: Path, service: str, item: str, arrangement: str, stop_
             "now": now, "next": "Refresh Bridgework's page to see it. The Live set isn't rebuilt until someone builds it there."}
 
 
-def undo(root: Path) -> dict:
+# ---- mixes: for the chat (chat.py); not in the add-on's list
+
+def mix_tracks(song: si.Song) -> List[str]:
+    """The tracks a mix can turn off or change: all but Click, Guide and the reference."""
+    return [s.name for s in song.stems if si.in_mixes(s.name) and not getattr(s, "reference", False)]
+
+
+def add_mix(root: Path, song: str, name: str, tracks: dict, session: str = "") -> None:
+    """Save a new mix with the song. Its first one is its default, as in the Song editor."""
+    folder = _song_folder(root, song)
+    with _MUTEX, _editing(folder, session):
+        cur = si.load_settings(folder)
+        have, default = si.clean_mixes(cur.get("mixes"), cur.get("default_mix"))
+        new = si.clean_mixes([{"name": name, "tracks": tracks}])[0][0]
+        if new["name"].lower() in {m["name"].lower() for m in have}:
+            raise ValueError(f"The song already has a mix called {new['name']!r}. Pick another name.")
+        cur["mixes"], first = have + [new], not have
+        cur["default_mix"] = new["name"] if first else default
+        si.save_settings(folder, cur)
+        _remember(root, {"did": "add_mix", "song": str(folder), "title": _read(folder).title, "mix": new, "first": first})
+
+
+def use_mix(root: Path, service: str, item: str, mix: str) -> None:
+    """Set which of its saved mixes a song plays with in one service."""
+    from . import app
+    svc = _service(root, service, exact=True)
+    P = app.plan_payload(root, svc["service_type_id"], svc["plan_id"])
+    row = next((r for r in P["items"] if str(r["id"]) == str(item) and r.get("song")), None)
+    if row is None or not row.get("folder"):
+        raise ValueError("That song isn't in the service any more.")
+    have = si.clean_mixes(si.load_settings(_library(root) / row["folder"]).get("mixes"))[0]
+    if mix not in [m["name"] for m in have]:
+        raise ValueError(f"{row['title']} has no mix called {mix!r}.")
+    with _MUTEX:
+        song = P["state"].setdefault("songs", {}).setdefault(str(row["id"]), {})
+        was = song.get("mix")
+        song["mix"] = mix
+        _save_service(root, P["folder"], P["state"], P["state_rev"])
+        _remember(root, {"did": "use_mix", "service": P["folder"], "item": str(row["id"]), "title": row["title"], "was": was, "now": mix})
+
+
+def _undo_mix(root: Path, x: dict, session: str) -> str:
+    if x["did"] == "add_mix":
+        folder = Path(x["song"])
+        with _editing(folder, session):
+            cur = si.load_settings(folder)
+            have, default = si.clean_mixes(cur.get("mixes"), cur.get("default_mix"))
+            if x["mix"] not in have:
+                raise ValueError(f"{x['mix']['name']!r} was changed or removed in Bridgework since, so it's left as it is.")
+            cur["mixes"] = [m for m in have if m != x["mix"]]
+            cur["default_mix"] = None if default == x["mix"]["name"] else default
+            si.save_settings(folder, cur)
+        return f"Took {x['mix']['name']!r} off {x['title']}."
+    from . import app
+    path = paths.services_dir(root) / x["service"] / "service.json"
+    rev = shared.revision(path)
+    state = app.load_state(path.parent)
+    song = (state.get("songs") or {}).get(x["item"]) or {}
+    if song.get("mix") != x["now"]:
+        raise ValueError(f"{x['title']}'s mix was changed in Bridgework since, so it's left as it is.")
+    if x["was"] is None:
+        del song["mix"]
+        if not song:
+            del state["songs"][x["item"]]
+    else:
+        song["mix"] = x["was"]
+    _save_service(root, x["service"], state, rev)
+    return f"{x['title']} plays with the mix it had before in that service."
+
+
+def undo(root: Path, session: str = "") -> dict:
     with _MUTEX:
         log = _log()
         mine = [i for i, x in enumerate(log) if x.get("root") == str(Path(root).resolve())]
         if not mine:
             raise ValueError("There's nothing to undo: no change was made this way.")
         x = log[mine[-1]]
-        if x["did"] == "add_arrangement":
+        if x["did"] in ("add_mix", "use_mix"):
+            said = _undo_mix(root, x, session)
+        elif x["did"] in ("add_arrangement", "update_arrangement"):
             folder = Path(x["song"])
-            with _editing(folder):
+            with _editing(folder, session):
                 cur = si.load_settings(folder)
                 have = cur.get("arrangements") or []
                 if x["arrangement"] not in have:
                     raise ValueError(f"{x['arrangement']['name']!r} was changed or removed in Bridgework since, so it's left as it is.")
-                cur["arrangements"] = [a for a in have if a != x["arrangement"]]
+                cur["arrangements"] = [x.get("was") if a == x["arrangement"] else a for a in have if a != x["arrangement"] or x.get("was")]
                 si.save_settings(folder, cur)
-            said = f"Took {x['arrangement']['name']!r} off {x['title']}."
+            said = f"{x['arrangement']['name']!r} is as it was before." if x.get("was") else f"Took {x['arrangement']['name']!r} off {x['title']}."
         else:
             path = paths.services_dir(root) / x["service"] / "service.json"
             rev = shared.revision(path)
@@ -411,20 +523,25 @@ def undo(root: Path) -> dict:
 # ---- saving -----------------------------------------------------------------------------------
 
 class _editing:
-    """Holds the song while it's changed; refuses when someone has it open in the Song editor."""
+    """Holds the song while it's changed; refuses when someone has it open in the Song editor. `session`: the page's own
+    Song editor window, when Apply was pressed beside it (chat.py). It saved first and reloads after, so its lock is kept."""
 
-    def __init__(self, folder: Path):
-        self.locks, self.sid = shared.Locks(Path(folder) / si.OUTPUT_FOLDER), "action-" + uuid.uuid4().hex
+    def __init__(self, folder: Path, session: str = ""):
+        self.locks, self.sid, self.session = shared.Locks(Path(folder) / si.OUTPUT_FOLDER), "action-" + uuid.uuid4().hex, session
 
     def __enter__(self):
         lock = self.locks.current()
+        if lock and self.session and lock.get("session") == self.session and shared.same_mac(lock):
+            self.sid = ""
+            return
         if lock:
             raise ValueError("The song is open in the Song editor on this computer. Go to another tab in Bridgework, then ask again."
                              if shared.same_mac(lock) else f"{shared.holder(lock)} is editing this song. Try again when they're done.")
         self.locks.acquire(self.sid)
 
     def __exit__(self, *a):
-        self.locks.release(self.sid)
+        if self.sid:
+            self.locks.release(self.sid)
 
 
 def _set_stop(state: dict, key: str, stop: bool) -> None:

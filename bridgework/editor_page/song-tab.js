@@ -130,14 +130,15 @@ function guideCard(){const E=S.made,dis=madeBusy?{disabled:""}:{},n=S.numerator|
     $("span",{class:"dnote",text:"Calls each section a bar early, from the cues in Config/Guide."}),
     ...guideCounts(E,dis))))}
  const ci=first&&first.start>0?first.start/n:0;
+ const ownG=S.own_guide&&S.own_guide.from;
  const C=S.set_click,cl=C&&C.unit?(CLICK_UNITS.find(x=>x[0]===C.unit)||[,,C.unit])[2]:"as downloaded";
- return fold([bars(ci),"click "+cl,"guide "+(S.sections_edited?"cut by Bridgework":"as downloaded"),...(S.sections_edited&&S.settings.guide_full_count?["full count into sections"]:[])].join(" · "),
+ return fold([bars(ci),"click "+cl,"guide "+(ownG?"yours":S.sections_edited?"cut by Bridgework":"as downloaded"),...(!ownG&&S.sections_edited&&S.settings.guide_full_count?["full count into sections"]:[])].join(" · "),
   $("div",{class:"dgrid"},
    col("Count-in",$("div",{class:"dro"},$("span",{text:ci?ci+" bar"+(ci===1?"":"s"):"None"}),$("span",{style:"flex:1"}),lockIcon("From the download")),
     $("span",{class:"dnote",text:"From the download, before the first section."})),
    setClickCol(col),
-   col("Guide",S.sections_edited?$("label",{class:"lbl",title:fullTip},$("input",{type:"checkbox",...(S.settings.guide_full_count?{checked:""}:{}),...(secBusy?{disabled:""}:{}),onchange:e=>secSave({op:"guide-count",on:e.target.checked})})," Full count into each section (Chorus, 2, 3, 4)"):"",
-    $("span",{class:"dnote",text:S.sections_edited?"Your corrected sections have their own Guide, cut at the new downbeats.":
+   col("Guide",guidePick(),S.sections_edited&&!ownG?$("label",{class:"lbl",title:fullTip},$("input",{type:"checkbox",...(S.settings.guide_full_count?{checked:""}:{}),...(secBusy?{disabled:""}:{}),onchange:e=>secSave({op:"guide-count",on:e.target.checked})})," Full count into each section (Chorus, 2, 3, 4)"):"",
+    $("span",{class:"dnote",text:ownG?"Your own Guide, from your Ableton set, plays in the song and its arrangements. Where it can't call a part, cues from Config/Guide fill in.":S.sections_edited?"Your corrected sections have their own Guide, cut at the new downbeats.":
      "The download's Guide calls each section. Where it can't call a part, cues from Config/Guide fill in; changing the sections makes Bridgework cut its own."}))))}
 // A song without tracks: drag a section along the strip to move it. A line shows where it will go; dropping it
 // there moves it (only it: sections linked to it stay where they are). Lyrics, timing and parts chosen by hand
@@ -166,6 +167,11 @@ function setClickCol(col){const C=S.set_click;if(!C)return "";const dis=secBusy?
    ...C.units.map(u=>{const b=btn(u,names[u],C.unit===u);b.title=Math.round(C.bar/q[u])+" a bar. "+tip;return b})),
   $("span",{class:"dnote",text:C.unit?(C.playing?"Bridgework's click ("+C.meter+"), accented on each downbeat and silent in the Ending. Sections, lyrics and arrangements stay where they are.":
     "Bridgework's click couldn't be made, so the download's Click plays."):"The click that came with the download. Pick a count to have Bridgework make one instead."}))}
+// A finished set with a Guide of its own (a cue added or moved in Live): that one, or the one that came with the song.
+function guidePick(){const G=S.own_guide;if(!G)return "";const dis=secBusy?{disabled:""}:{};
+ const btn=(set,label,title)=>{const on=G.from===set;return $("button",{class:"pickbtn"+(on?" on":""),"aria-pressed":on?"true":"false",...dis,title,onclick:()=>{if(!on)secSave({op:"guide-from",set})}},(on?"✓ ":"")+label)};
+ return $("div",{class:"row",style:"gap:6px;flex-wrap:wrap"},btn("",S.sections_edited?"Cut by Bridgework":"As downloaded","The Guide the song has without your Ableton set"),
+  ...G.sets.map(x=>btn(x.set,G.sets.length>1?"Yours ("+x.name+")":"Yours","The Guide in "+x.set.split("/").pop()+", with the cues you added or moved. The download isn't changed.")))}
 // Drag a section's right edge in whole bars. A song without tracks: the section (and the ones linked to it) gets
 // longer or shorter. A download: the next section starts earlier or later (its audio can't change length).
 function secDrag(e,i,blk){e.preventDefault();e.stopPropagation();const strip=blk.parentNode,E=S.made,n=S.numerator||4;
@@ -206,6 +212,7 @@ function spaceToggle(){
  if(tab==="lyrics"){if(!S.text)return;playing||starting?stop():play(posBeats);return}
  if(tab==="arrange"){apPlay();return}
  if(tab==="tracks"){if(ctRec){ctFinishRun(false,true);return}if(stopLineUp())return;ctPlay?ctStop():ctStart(ctPos).then(draw);return}
+ if(tab==="cues"){soloPlay||soloLoad?(stopSolo(),updateSoloButtons()):playAt(scrubBeats);return}
  if(tab!=="song"&&tab!=="stems")return;
  if(al.src||soloPlay||soloLoad){stopLineUp();return}
  if(tab==="song"){playFrom(refSel??0);return}

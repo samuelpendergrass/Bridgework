@@ -73,6 +73,18 @@ window.addEventListener("keydown",ev=>{const p=POPS[POPS.length-1];if(!p||ev.isC
 function ask(question,yes,o={}){return new Promise(done=>{let out=false;const m=question.match(/^([\s\S]*?\?)(?=\s|$)([\s\S]*)$/)||[0,question,""],more=m[2].trim();
  const go=mk("button","btn "+(o.danger?"danger":"primary"),yes||"OK"),no=mk("button","btn",o.no||"Cancel"),btns=mk("div","dlgbtns");btns.append(no,go);
  const w=popup(m[1].trim(),[more?mk("div","dlgtext",more):"",btns],{width:460,focus:go,closed:()=>done(out)});go.onclick=()=>{out=true;w.close()};no.onclick=()=>w.close()})}
+// before leaving something with unsaved changes: Save (and go), Stay, or Leave without saving. True when it's all right to go.
+// `what` says what has the changes, `without` what the last button does. save() saves them; if it throws, the window says why and stays open, so nothing is lost
+let LEAVING=false;
+function askLeave(what,save,without="Leave without saving"){if(LEAVING)return Promise.resolve(false);LEAVING=true;
+ return new Promise(done=>{let out=false,busy=false;
+ const go=mk("button","btn primary","Save"),stay=mk("button","btn","Stay"),drop=mk("button","btn danger left",without),err=mk("div","errbox"),btns=mk("div","dlgbtns");
+ err.hidden=true;err.setAttribute("role","alert");btns.append(drop,stay,go);
+ const set=b=>{busy=b;go.disabled=stay.disabled=drop.disabled=b;go.textContent=b?"Saving…":"Save"};
+ const w=popup("Save your changes?",[mk("div","dlgtext",what),err,btns],{width:460,focus:go,locked:()=>busy,closed:()=>{LEAVING=false;done(out)}});
+ go.onclick=async()=>{set(true);err.hidden=true;
+  try{await save();out=true;w.close()}catch(x){set(false);err.textContent="Not saved: "+x.message;err.hidden=false;go.focus()}};
+ stay.onclick=()=>w.close();drop.onclick=()=>{out=true;w.close()}})}
 // something to read before going on
 function tell(title,text){const go=mk("button","btn primary","OK"),btns=mk("div","dlgbtns");btns.append(go);
  const w=popup(title,[mk("div","dlgtext",text),btns],{width:460,focus:go});go.onclick=()=>w.close()}
@@ -82,6 +94,20 @@ let toastT=null;
 function toast(msg,err){document.querySelectorAll(".toast").forEach(x=>x.remove());clearTimeout(toastT);if(!msg)return;
  const x=mk("div","toast"+(err?" err":""),msg);x.setAttribute("role",err?"alert":"status");x.onclick=()=>x.remove();document.body.append(x);
  toastT=setTimeout(()=>x.remove(),Math.max(err?7000:3500,String(msg).length*70))}
+
+// ---- showing someone where something is: scrolled to and outlined for a moment. find() gives the element once it's there; it's
+// asked again and again, as a page may still be loading, or be drawn again while it's outlined. A click elsewhere first
+// calls it off. quiet (true, or a function): only wait for it, nothing to outline · wait: for this long (ms), whatever is clicked meanwhile
+let SPOT=0;
+function spotlight(find,o={}){const id=++SPOT,end=Date.now()+(o.wait||20000);let lit=0,el=null;const quiet=()=>typeof o.quiet==="function"?o.quiet():!!o.quiet;
+ const off=()=>{if(el)el.classList.remove("spotlit");clearInterval(timer);window.removeEventListener("pointerdown",gone,true)};
+ const gone=ev=>{if(!lit&&!o.wait&&!(ev.target.closest&&ev.target.closest(".scrim")))off()};
+ const look=()=>{if(id!==SPOT||Date.now()>(lit?lit+2400:end)){off();return}
+  const e=find();if(!e)return;if(quiet()){off();return}
+  const drawn=e!==el;if(drawn){if(el)el.classList.remove("spotlit");el=e}      // drawn again: a scroll on its way there was lost with the old one
+  e.classList.add("spotlit");
+  if(drawn){const tall=e.offsetHeight>window.innerHeight*.7;e.scrollIntoView({block:tall?"start":"center",behavior:lit||matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"});lit=lit||Date.now()}};
+ const timer=setInterval(look,80);window.addEventListener("pointerdown",gone,true)}
 
 // asks for a line of text, `value` to start with, and gives what was typed, or null if it was left. Options: yes (the
 // button's word), max (letters), note (words over the field), anchor, blank (nothing typed is an answer too), and go(text), which runs

@@ -291,7 +291,7 @@ class Arrangement:
 def arrangement_for(song: si.Song, text: lt.LyricText, placements: Sequence[si.Placement],
                     name: str) -> Arrangement:
     """The lyric sections in the order an arrangement plays them; a section with
-    no lyrics that's longer than a bar gets a blank."""
+    no lyrics that's too long to keep the last words up gets a blank (lyric_text.needs_blank)."""
     secs = si.source_sections(song)
     starts = {round(a, 6): i for i, (_, a, _) in enumerate(secs)}
     names = {b.name for b in text.blocks}
@@ -301,7 +301,7 @@ def arrangement_for(song: si.Song, text: lt.LyricText, placements: Sequence[si.P
         block = text.mapping.get(str(idx)) if idx is not None else None
         if block in names:
             order.append(block)
-        elif (p.src_end - p.src_start) > song.numerator and (not order or order[-1] is not None):
+        elif lt.needs_blank(song, p) and (not order or order[-1] is not None):
             order.append(None)
     if not order or order[0] is not None:
         order.insert(0, None)               # start on a blank

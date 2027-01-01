@@ -36,7 +36,7 @@ from . import shared
 from . import timing
 from . import applog
 from .applog import log
-from . import actions, existing_lyrics, editor, scan, set_lyrics, tools
+from . import actions, chat, existing_lyrics, editor, scan, set_lyrics, tools
 from . import lyric_text
 from . import layout as paths
 from . import refresh
@@ -46,6 +46,7 @@ from . import production
 from . import updater
 from . import song_import as si
 from . import song_lyrics
+from . import rebuild
 from . import rehearsal
 from . import spanish_engine
 from . import themes
@@ -53,6 +54,7 @@ from . import set_rehearsal
 from . import custom_tracks
 from . import drive_pins
 from . import library as libids
+from . import cues as cues_mod, midi_ports
 
 AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
 
@@ -183,7 +185,7 @@ def one_walk(reuse: float = 0.0):
 
 
 REUSE_WALK = ("/api/pc/plan", "/api/services")      # GETs that may use a recent walk
-KEEP_WALK = ("/api/service/state", "/api/service/listen")                  # POSTs that can't change which songs the Library holds
+KEEP_WALK = ("/api/service/state", "/api/service/listen", "/api/chat/sections", "/api/chat/send", "/api/chat/stop")                  # POSTs that can't change which songs the Library holds
 
 
 def forget_walks() -> None:
@@ -341,13 +343,13 @@ def local_files(folder: Path, files: list = None) -> dict:
 
 
 def _lyrics_state(folder: Path) -> tuple:
-    """(has lyrics, has tapped timing, the layouts made in the editor, the song's default layout)."""
+    """(has lyrics, has tapped timing, the layouts made in the editor, the song's default layout, where they show)."""
     try:
         t = json.loads((folder / si.OUTPUT_FOLDER / "lyrics.json").read_text(encoding="utf-8")).get("text")
     except (OSError, ValueError):
-        return False, False, [], lyric_text.DEFAULT
+        return False, False, [], lyric_text.DEFAULT, {}
     if not t or not t.get("blocks"):
-        return False, False, [], lyric_text.DEFAULT
+        return False, False, [], lyric_text.DEFAULT, {}
     blocks = ((t.get("timing") or {}).get("blocks") or {})
     timed = any(x is not None for b in blocks.values() if isinstance(b, dict) for x in (b.get("offsets") or []))
     made = []
@@ -356,7 +358,7 @@ def _lyrics_state(folder: Path) -> tuple:
             if k != lyric_text.DEFAULT and k not in made:
                 made.append(k)
     d = (t.get("timing") or {}).get("default_layout")
-    return True, timed, made, (d if d == lyric_text.DEFAULT or d in made else lyric_text.DEFAULT)
+    return True, timed, made, (d if d == lyric_text.DEFAULT or d in made else lyric_text.DEFAULT), lyric_text.screen_map(t)
 
 
 def song_facts(folder: Path) -> dict:
@@ -367,13 +369,14 @@ def song_facts(folder: Path) -> dict:
     from . import made as _made, songcache
 
     def compute() -> dict:
-        lyrics, timed, layouts, default_layout = _lyrics_state(folder)
+        lyrics, timed, layouts, default_layout, screen = _lyrics_state(folder)
         sset = si.load_settings(folder)
         try:
             files = [f.relative_to(folder).as_posix() for f in song_files(folder)]
         except (OSError, ValueError):
             files = []
-        return {"lyrics": lyrics, "timed": timed, "layouts": layouts, "default_layout": default_layout, "arrangements": saved_arrangements(folder),
+        return {"lyrics": lyrics, "timed": timed, "layouts": layouts, "default_layout": default_layout, "screen": screen,
+                "arrangements": saved_arrangements(folder),
                 "mixes": [m["name"] for m in si.clean_mixes(sset.get("mixes"))[0]],
                 "default_mix": si.clean_mixes(sset.get("mixes"), sset.get("default_mix"))[1],
                 "made": _made.is_made(folder), "files": files,
@@ -430,6 +433,9 @@ def resolve_song(lib: Path, it, state: dict):
         f = lib / att
         if not f.is_dir():               # saved before the song moved into a Library folder: find it by name
             f = next((d for d in song_folders(lib) if d.name == Path(att).name), f)
+        if not f.is_dir():               # that copy went when one was kept (resolve_copies): the one that stayed
+            left = linked_copies(lib, f)[1:]
+            f = left[0] if len(left) == 1 else f
         return (f, [f]) if f.is_dir() and si.is_song(f) else (None, [])
     hits = find_song_folders(lib, it.title)
     picked = ((state.get("songs") or {}).get(it.id) or {}).get("folder")
@@ -549,6 +555,35 @@ def song_map(folder: Path) -> dict:
     return {"bpm": bpm, "length": max(end, last) * spb, "sections": [[n, a * spb, b * spb] for n, a, b in secs]}
 
 
+def arrangement_sections(folder: Path) -> dict:
+    """What plays in each of a song's arrangements, for the Library's Arrangements panel: {"colors": the song's own
+    section colors, "arrangements": [{"name", "default", "sections": [[name, bars]]}]}, the whole song first, count-ins left out. One that
+    can't be laid out says why in "error" instead. Laid out as it builds (arrange.place), so a shortened part is its
+    own length, and an arrangement that plays an Ableton set has the set's own parts."""
+    from . import arrange
+    settings = si.load_settings(folder)
+    out = {"colors": settings.get("colors") or {}, "arrangements": []}
+    try:
+        song = si.read_multitracks(folder)
+    except (OSError, EOFError, ValueError) as e:
+        return dict(out, error=str(e))
+
+    def bars(rows) -> list:
+        return [[n, round((b - a) / song.numerator, 2)] for n, a, b in rows if b > a and not si.is_count_in(n)]
+    whole = si.source_sections(song) if any(x.name for x in song.sections) else []      # else it's one nameless stretch
+    out["arrangements"].append({"name": folder.name, "default": True, "sections": bars(whole)})
+    for a in settings.get("arrangements") or []:
+        if not isinstance(a, dict):
+            continue
+        row = {"name": a.get("name", ""), "default": False, "sections": []}
+        try:
+            row["sections"] = bars((p.name, p.dst_start, p.dst_end) for p in arrange.place(song, a.get("sequence") or [])[0])
+        except (OSError, EOFError, ValueError) as e:
+            row["error"] = str(e)
+        out["arrangements"].append(row)
+    return out
+
+
 def compare_about(root: Path, lib: Path, folder: Path, used: dict) -> dict:
     """What a copy is, for the Compare window: its download (artist, version, key, tempo, stems and their
     sizes, when it was added), whether it's on this Mac, where it was last used, and its song map."""
@@ -611,7 +646,7 @@ def _set_keys(folder: Path, sequence) -> list:
 
 
 def version_hints(root: Path) -> dict:
-    """{song folder id: "Victorville · Nov 21"}: where each picked version was last used."""
+    """{song folder id: "Victorville · Nov 21"}: where each picked or linked version was last used."""
     out, base = {}, paths.services_dir(root)
     for type_dir in sorted(base.iterdir()) if base.is_dir() else []:
         if not type_dir.is_dir() or type_dir.name in (paths.OLD, paths.DELETED) or type_dir.name.startswith("."):
@@ -620,8 +655,7 @@ def version_hints(root: Path) -> dict:
             st = load_state(d) if d.is_dir() else {}
             m = st.get("plan") or {}
             when = m.get("date") or ""
-            for o in (st.get("songs") or {}).values():
-                fid = (o or {}).get("folder")
+            for fid in [(o or {}).get("folder") for o in (st.get("songs") or {}).values()] + list((st.get("attached") or {}).values()):
                 if fid and when >= (out.get(fid) or ("", ""))[0]:
                     out[fid] = (when, f"{m.get('service_type') or type_dir.name} · "
                                       f"{pc.short_dates('', when) if when else ''}".strip(" ·"))
@@ -639,7 +673,17 @@ def version_choice(lib: Path, f: Path, used: dict) -> dict:
     name = info["title"] + (f" ({info['version']})" if info["version"] else "")
     return {"folder": fid, "label": " · ".join(x for x in (name, info["artist"], info["key"],
                                                              f"{info['bpm']:g} bpm" if info["bpm"] else "") if x),
-            "downloaded": got, "used": used.get(fid, "")}
+            "downloaded": got, "used": used.get(fid, ""), "in": Path(fid).parent.as_posix() if Path(fid).parent.name else "",
+            "arrangements": len(song_facts(f)["arrangements"])}
+
+
+def linked_copies(lib: Path, f: Path) -> list:
+    """The Library's songs with the title of the one a service linked to an item, that one among them. A link names one
+    copy, so without these a service on one copy looked like it was missing the arrangements saved with another."""
+    from .cli import _title_key
+    want = _title_key(folder_parts(f.name)["title"])
+    same = [d for d, t in song_titles(lib) if _title_key(t) == want]
+    return same if any(d.resolve() == f.resolve() for d in same) else [f] + same
 
 
 def song_copies(lib: Path, folders: list) -> list:
@@ -786,7 +830,8 @@ def arrangements(folder: Path, title: str) -> list:
     """The song as imported (always read only), then the arrangements saved with it. A song
     made without tracks has "Custom Song" first instead, which can be edited."""
     from . import made as _made
-    saved = si.load_settings(folder).get("arrangements") or []
+    cur = si.load_settings(folder)
+    saved = cur.get("arrangements") or []
     custom = _made.is_made(folder)
     from . import setsong
     projects = not custom and setsong.is_set_song(folder)
@@ -795,7 +840,8 @@ def arrangements(folder: Path, title: str) -> list:
             arrangement_label(title, base) if projects else complete_name(title),
             "default": True, "locked": not custom, "sections": None}]
     out += [{"name": a.get("name", ""), "label": arrangement_label(title, a.get("name", "")), "default": False,
-             "locked": bool(a.get("locked")), "sections": len(a.get("sequence") or []), "set": a.get("set") or ""}
+             "locked": bool(a.get("locked")), "sections": len(a.get("sequence") or []), "set": a.get("set") or "",
+             **({"same": True} if rebuild.is_same(folder, a.get("set") or "", cur) else {})}
             for a in saved if isinstance(a, dict)]
     for a in out:
         b = newest_build(folder, title, None if a["default"] else a["name"])
@@ -1095,10 +1141,11 @@ def return_song(library: Path, folder: str, frm: str) -> bool:
 
 
 def resolve_copies(root: Path, keep: str, others: list, bring: dict = None, loan_to: list = None,
-                   add_sets: list = None) -> dict:
+                   add_sets: list = None, rebuilt: list = None) -> dict:
     """Keep one copy of a song: the others go to _Deleted Songs and the kept one is loaned to
     the folders they were in, after bringing the chosen items over from them. `add_sets`: other copies
-    that are folders of Live projects; they move into the kept song (Sets/) as its arrangements."""
+    that are folders of Live projects; they move into the kept song (Sets/) as its arrangements. `rebuilt`: their
+    versions rebuilt from the kept song's multitracks instead (rebuild.py)."""
     lib = (root / "Library").resolve()
     k = _under(lib, keep)
     os_ = [_under(lib, o) for o in others]
@@ -1107,7 +1154,7 @@ def resolve_copies(root: Path, keep: str, others: list, bring: dict = None, loan
     check_not_editing([k, *os_], "changing {name}")
     out = libids.remove_copies(root, lib, k, os_, {str(a): [str(x) for x in b or []] for a, b in (bring or {}).items()},
                                None if loan_to is None else [str(x) for x in loan_to],
-                               [_under(lib, a) for a in add_sets or []])
+                               [_under(lib, a) for a in add_sets or []], list(rebuilt or []))
     return dict(out, folder=rel_id(lib, k))
 
 
@@ -1562,11 +1609,19 @@ def apply_refresh(root: Path, st: str, plan: str, rel: str, rev: str, accept: li
     return {"applied": len(take)}
 
 
+def cue_row(f: dict) -> dict:
+    """A cue for the Service editor: where it plays (bars from 1), and what this service sends."""
+    return {"bar": f["t"] / service.BAR + 1, "device": f["device"]["name"] if f["device"] else "No device", "label": f["cue"]["label"],
+            "what": cues_mod.describe(f["cue"]), "why": f["why"]}
+
+
 def preview_segments(rows: list, layout) -> list:
     """The preview in plan order: one segment per non-header item (bars from 1), each with
     the plan row it belongs to and whether a pause follows it before the next one starts."""
     playable = [i for i, r in enumerate(rows) if r["kind"] != "header"]
     stops = list(layout.pauses)
+    parts = service.cue_parts(layout)
+    fired = cues_mod.fires(parts, cues_mod.devices(Path(parts[0]["song"].folder))) if parts else []
     segs = []
     for sg, i in zip(layout.segments, playable):
         r = rows[i]
@@ -1577,12 +1632,17 @@ def preview_segments(rows: list, layout) -> list:
                    "sections": [{"key": k, "name": p.name, "start": (ps.start + p.dst_start) / service.BAR + 1,
                                  "end": (ps.start + p.dst_end) / service.BAR + 1}
                                 for k, p in zip(production.section_keys([p.name for p in ps.placements]), ps.placements)]}
+            if r.get("screen"):                 # where its lyrics show, and how long the last words stay up after them
+                seg["bar"] = ps.song.numerator / service.BAR
+                for s, x in zip(seg["sections"], lyric_text.service_parts(ps.song, r["screen"], ps.placements)):
+                    s.update(words=x["words"], hold=x["hold"] / service.BAR)
             if getattr(ps.song, "set_path", None):      # a custom .als: only its own reference track plays
                 seg["reference"] = getattr(ps.song, "set_reference", None) is not None
             else:
                 ref = (si.song_reference(ps.song.folder) if getattr(ps.song, "folder", None) else None) or {}
                 seg["reference"] = bool(ref.get("file") and ref.get("in_set", True)
                                         and Path(ref["file"]).suffix.lower() in si.IN_SET)
+            seg["cues"] = [cue_row(f) for f in fired if f["part"]["ps"] is ps]
             r["seconds"] = round((ps.end - ps.start) * 60 / ps.bpm) if ps.bpm else None
         else:
             seg = {"row": i, "kind": "item", "start": sg.start, "end": sg.end, "audio_end": getattr(sg, "tail_end", None) or sg.end}
@@ -1756,7 +1816,7 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
                "attached": str(it.id) in (state.get("attached") or {}),
                "length": it.length or 0, "song_id": it.song_id,
                "arrangement": eff.arrangement, "key": eff.key, "bpm": it.bpm, "sequence": eff.sequence,
-               "bpm_override": eff.bpm, "pc": {"arrangement": it.arrangement, "key": it.key, "bpm": it.bpm}}
+               "bpm_override": eff.bpm, "pc": {"arrangement": it.arrangement, "key": it.key, "bpm": it.bpm, "sequence": list(it.sequence or [])}}
         if live_len is not None and str(it.id) in live_len:
             row["pc_now"] = live_len[str(it.id)]      # Planning Center's length right now (may differ from the saved plan)
         pos = live_pos.get(str(it.id)) or getattr(it, "service_position", "")
@@ -1768,6 +1828,8 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
         if it.is_song:
             with timing.phase("find songs"):
                 f, hits = resolve_song(lib, it, state)
+            if row["attached"] and f is not None:
+                hits = linked_copies(lib, f)
             if len(hits) > 1:               # several versions: the service picks one each time
                 if used is None:
                     with timing.phase("versions"):
@@ -1789,7 +1851,7 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
                            mixes=fx["mixes"], default_mix=fx["default_mix"],
                            library_arrangements=mine, arrangement_bpm=getattr(eff, "arr_bpm", None), song_name=info.get("title") or it.title,
                            files=local_files(f, [f / r for r in fx["files"]]), lyrics=fx["lyrics"], timed=fx["timed"], layouts=fx.get("layouts") or [],
-                           default_layout=fx.get("default_layout") or lyric_text.DEFAULT,
+                           screen=fx.get("screen") if fx["timed"] else None, default_layout=fx.get("default_layout") or lyric_text.DEFAULT,
                            saved_arrangement=it.arrangement in saved,
                            transpose=service.transpose_steps(info["key"], eff.key)
                            if info["key"] and eff.key and service.key_root(eff.key) is not None else 0)
@@ -1833,6 +1895,12 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
             log.exception("Preview of %s failed", name)
             preview = {"error": str(e)}
         timing.add("preview", time.time() - t_prev)
+    sound = None                # what the countdown plays, so it can be heard even before the songs are in the Library
+    if cd_id is not None:
+        sound = production.countdown_sound(cd_plan, next((it.length or 0 for it in raw if str(it.id) == cd_id), 0),
+                                           (preview or {}).get("opening"))
+        if sound:
+            sound["pitch"] = rehearsal.tool_status()["tools"]["rubberband"]
     return {"service_type": st_name, "plan": {"id": p.id, "title": p.title, "dates": pc.short_dates(p.dates, p.sort_date)},
             "items": rows, "left_out": [{"id": it.id, "title": it.title, "kind": it.kind, "length": it.length or 0}
                                         for it in every if str(it.id) not in {str(x.id) for x in raw}],
@@ -1840,7 +1908,7 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
             "service_type_id": st, "local": local,
             "review": {"changes": changes, "saved_plan": had_plan, "live": now is not None,
                        "checked": time.strftime("%Y-%m-%dT%H:%M:%S") if now is not None else None},
-            "preview": preview, "state": state,
+            "preview": preview, "state": state, "countdown_audio": sound,
             **({"pc_bumper": pc_bumper(rows)} if not (preview or {}).get("bumper") else {}), "state_rev": shared.revision(folder / "service.json"),
             "newer": shared.newer(folder / "service.json"),
             "folder": folder.relative_to(root / "Services").as_posix()}
@@ -2183,6 +2251,7 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
     if not lyric_text.valid_layout_choice(want_lyrics):
         want_lyrics = lyric_text.DEFAULT
     lyr_off = production.clean_loops(((state or {}).get("production") or {}).get("lyrics_off"))
+    lyr_hold = production.clean_holds(((state or {}).get("production") or {}).get("lyrics_hold"))
     lyr_shift = production.clean_shifts(((state or {}).get("production") or {}).get("lyric_shift"))
     out, notes = {}, []
     for it in items:
@@ -2205,9 +2274,8 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
         first = placements[0] if placements else None
         try:                                    # the slides on screen as it plays: [beat, text], "" for a blank
             cues = [[round(pc.time, 3), pc.cue.text or ""]
-                    for pc in service.drop_lyrics(service.shift_cues(service.song_cues(placed, service.pick_for(it, want_lyrics))[1],
-                                                                     lyr_shift.get(str(it.id))),
-                                                  service.lyric_gaps(placed, lyr_off.get(str(it.id))))]
+                    for pc in service.shift_cues(service.song_cues(placed, service.pick_for(it, want_lyrics), lyr_off, lyr_hold)[1],
+                                                 lyr_shift.get(str(it.id)))]
         except (OSError, ValueError, KeyError, TypeError):
             cues = []
         out[str(it.id)] = {"id": rel_id(lib.resolve(), f.resolve()), "title": it.title, "sequence": it.sequence or None,
@@ -2263,6 +2331,8 @@ def production_payload(root: Path) -> dict:
     st = paths.read_settings(root)
     return {"template": tinfo, "video_tracks": production.video_tracks(st, tinfo),
             "trigger_tracks": production.trigger_tracks(st, tinfo), "ltc": production.ltc_track(st, tinfo),
+            "cue_devices": cues_mod.clean_devices(st.get("cue_devices")),
+            "midi_outputs": sorted(set(midi_ports.outputs()) | set(tinfo["midi"].values())),
             "videos_dir": str(cfg / production.VIDEOS), "video_files": production.video_files(cfg),
             "production_dir": str(cfg / production.FOLDER), "production_files": production.production_files(cfg),
             "pad_default": production.default_pad(tinfo["pads"]), "fps_default": production.DEFAULT_FPS,
@@ -2609,7 +2679,8 @@ def make_handler(state: dict):
                 if path == "/api/library":
                     return self._send(200, library_payload(root()))
                 if path == "/api/service/countdown-audio":       # a countdown file's sound, for Listen
-                    f = production.listen_audio(paths.config_dir(root()), self._query().get("file", ""))
+                    q = self._query()
+                    f = production.listen_audio(paths.config_dir(root()), q.get("file", ""), int(q.get("steps") or 0))
                     if f is None:
                         return self._send(404, {"error": "That countdown's sound can't be read here (no afconvert or ffmpeg?)."})
                     return self._send(200, f.read_bytes(), "audio/wav")
@@ -2625,6 +2696,8 @@ def make_handler(state: dict):
                     self.send_header("Cache-Control", "no-store")
                     self.end_headers()
                     return self.wfile.write(data)
+                if path == "/api/tools/loudness/audio":     # samples of a file a picked set plays, to measure
+                    return self._send(200, tools.loud_audio(self._query()), "application/octet-stream")
                 if path == "/api/library/progress":         # what the Library read is doing (the loading screen)
                     return self._send(200, PROGRESS)
                 if path == "/api/library/art":          # a song's artwork, small, for the Library list
@@ -2643,6 +2716,8 @@ def make_handler(state: dict):
                     return
                 if path == "/api/library/song":
                     return self._send(200, song_entry(song_folder(self._query()["folder"]), lib()))
+                if path == "/api/library/sections":         # what plays in each of a song's arrangements
+                    return self._send(200, arrangement_sections(song_folder(self._query()["folder"])))
                 if path == "/api/library/questions":        # where a song's lyrics and its finished set disagree
                     f = song_folder(self._query()["folder"])
                     return self._send(200, set_lyrics.payload(f, si.read_multitracks(f)))
@@ -2716,12 +2791,24 @@ def make_handler(state: dict):
                     for row, f in zip(out["songs"], folders):
                         row["about"] = compare_about(root(), lib(), f, used)
                     return self._send(200, out)
+                if path == "/api/library/rebuild":          # existing versions, rebuilt from the raw multitracks (rebuild.py)
+                    q = self._query()
+                    if q.get("id"):
+                        return self._send(200, rebuild.state(q["id"]))
+                    return self._send(200, rebuild.before(song_folder(q["keep"]), song_folder(q["from"]), q.get("name", "")))
+                if path == "/api/library/rebuild/clip":
+                    q = self._query()
+                    return self._send(200, rebuild.clip(song_folder(q["folder"]), q["file"], float(q["from"]), float(q["to"])), "audio/wav")
+                if path == "/api/tools/sections/sound":     # Tools > Write sections: what the Guide says there
+                    return self._send(200, tools.sections_sound(self._query().get("id", "")), "audio/wav")
                 if path == "/api/library/compare-wave":
                     return self._send(200, compare_wave(song_folder(self._query()["song"])))
                 if path == "/api/services":
                     return self._send(200, {"services": saved_services(root())})
                 if path == "/api/actions":                  # what an AI can ask for (the add-on in connect/claude)
                     return self._send(200, actions.listing())
+                if path == "/api/chat" or path.startswith("/api/chat/"):
+                    return self._send(200, chat.get(root(), path, self._query()))
                 if path == "/api/services/offline":
                     return self._send(200, offline_state(root(), detail=self._query().get("debug") == "1"))
             except (pc.NotSignedIn, ConnectionError) as e:
@@ -2761,9 +2848,15 @@ def make_handler(state: dict):
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 if path.startswith("/api/actions/"):
                     return self._send(200, actions.run(root(), path[len("/api/actions/"):], body))
+                if path.startswith("/api/chat/"):
+                    return self._send(200, chat.post(root(), path, body))
                 if path == "/api/tools/pro/write":          # needs the ProPresenter styles in Config/Template
                     return self._send(200, tools.remember(tools.pro_write(body, root(),
                                                                           load_config().get("propresenter_library") or "")))
+                if path == "/api/tools/sections/read":      # needs the cues in Config/Guide
+                    return self._send(200, tools.sections_read(body, root()))
+                if path == "/api/tools/sections/write":     # and the template, for a set without a Sections track
+                    return self._send(200, tools.remember(tools.sections_write(body, root())))
                 if path == "/api/tools/reveal":             # Show in Finder, for a file a tool wrote
                     target = tools.written(str(body.get("path") or ""))
                     return self._send(200, {"message": "" if open_on_mac("-R", str(target)) else str(target)})
@@ -2802,6 +2895,28 @@ def make_handler(state: dict):
                     except Exception as e:            # the answers still count
                         log.info("Couldn't update the song set of %s: %s", f.name, e)
                     return self._send(200, dict(set_lyrics.payload(f, s), song=song_entry(f, lib())))
+                if path == "/api/library/rebuild/start":
+                    return self._send(200, rebuild.start(song_folder(body["keep"]), song_folder(body["from"]), str(body.get("name") or "")))
+                if path == "/api/library/rebuild/stop":
+                    rebuild.stop(str(body.get("id") or ""))
+                    return self._send(200, {"stopped": True})
+                if path == "/api/library/rebuild/same":     # one song: the look found these to be the song as downloaded
+                    f = song_folder(body["folder"])
+                    check_not_editing([f])
+                    job = rebuild.state(str(body.get("id") or ""))
+                    mine = {a.get("name"): a.get("set") for a in si.load_settings(f).get("arrangements") or [] if isinstance(a, dict)}
+                    for v in job["versions"] or []:
+                        if job["from"] == str(f) and v["state"] == "same" and mine.get(v["name"]):
+                            rebuild.settle(f, mine[v["name"]])
+                    editors.clear()
+                    return self._send(200, song_entry(f, lib()))
+                if path == "/api/library/rebuild/save":     # one song: an arrangement that played its Ableton set, rebuilt
+                    f = song_folder(body["folder"])
+                    check_not_editing([f])
+                    libids._snapshot(root(), f)
+                    rebuild.save(f, [dict(body["version"])], replace=True)
+                    editors.clear()
+                    return self._send(200, song_entry(f, lib()))
                 if path == "/api/library/duplicate":
                     f = song_folder(body["folder"])
                     check_not_editing([f])
@@ -2874,7 +2989,8 @@ def make_handler(state: dict):
                         raise ValueError("That isn't a Library folder.")
                     libids.set_folder_auto(f, bool(body["auto"]) if "auto" in body else None,
                                            int(body["weeks"]) if body.get("weeks") else None,
-                                           str(body["mode"]) if body.get("mode") else None)
+                                           str(body["mode"]) if body.get("mode") else None,
+                                           str(body["short"] or "") if "short" in body else None)
                     return self._send(200, {"ok": True})
                 if path == "/api/library/relink":          # change what a Library folder is linked to in Planning Center
                     f = _under(lib(), str(body["path"]))
@@ -2898,7 +3014,8 @@ def make_handler(state: dict):
                     return self._send(200, {"ok": True})
                 if path == "/api/library/resolve-copies":
                     r = resolve_copies(root(), str(body["keep"]), [str(x) for x in body.get("others") or []], body.get("bring") or {},
-                                       body.get("loan_to"), [str(x) for x in body.get("add_sets") or []])
+                                       body.get("loan_to"), [str(x) for x in body.get("add_sets") or []],
+                                       [dict(v) for v in body.get("rebuilt") or []])
                     editors.clear()
                     log.info("Kept %s; copies moved to %s; brought: %s", r["folder"], ", ".join(r["moved_to"]), ", ".join(r["brought"]) or "nothing")
                     return self._send(200, r)
@@ -3076,6 +3193,8 @@ def make_handler(state: dict):
                         shared_cfg["countdown_types"] = clean_countdown_types(body["countdown_types"])
                     if "trigger_tracks" in body:
                         shared_cfg["trigger_tracks"] = clean_video_tracks(body["trigger_tracks"], "trigger enables")
+                    if isinstance(body.get("cue_devices"), list):
+                        shared_cfg["cue_devices"] = cues_mod.clean_devices(body["cue_devices"])
                     if isinstance(body.get("ltc"), dict):
                         lt = clean_video_tracks([dict(body["ltc"], name="LTC")], "LTC")[0]
                         shared_cfg["ltc"] = {"out": lt["out"], "file": lt["file"]}
@@ -3124,7 +3243,8 @@ def stop_server(state: dict) -> None:
         threading.Timer(0.4, server.shutdown).start()
 
 
-QUIET_POSTS = ("/api/service/state", "/api/tools/spanish/save", "/api/tools/spanish/progress")     # saved as you go: too many to log one by one
+QUIET_POSTS = ("/api/service/state", "/api/tools/spanish/save", "/api/tools/spanish/progress",
+               "/api/tools/loudness/heard", "/api/chat/sections")     # saved as you go, or asked while typing: too many to log one by one
 
 
 def start_log(root: Path) -> None:
@@ -3174,5 +3294,8 @@ PAGE_FILE = Path(__file__).parent / "app_page.html"
 def app_page(root: Path) -> bytes:
     """The app's page, with this Mac's theme and the church's section colours (the Song editor's) for song maps."""
     from .pro_build import section_colors
-    return themes.dress(PAGE_FILE.read_text(encoding="utf-8"), "app", load_config().get("theme"),
+    html = PAGE_FILE.read_text(encoding="utf-8")
+    for mark, name in (("__FIND_JS__", "find.js"), ("__CHAT_JS__", "chat_page.js")):
+        html = html.replace(mark, PAGE_FILE.with_name(name).read_text(encoding="utf-8"), 1)
+    return themes.dress(html, "app", load_config().get("theme"),
                         section_colors(paths.read_settings(root))).encode("utf-8")
