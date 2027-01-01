@@ -35,7 +35,7 @@ Already on `main`, and staying there: `bridgework/actions.py` and the Claude des
 
 ## How it's built
 - `chat.py` looks up the service, the song and the sections the words mean before the model sees a message, so a small model
-  has less to get wrong. The model has `read_service`, `read_song`, `propose_change`, `propose_mix` and `last_played`; nothing it can call saves anything.
+  has less to get wrong. The model has `read_service`, `read_song`, `change_part`, `propose_change`, `propose_mix` and `last_played`; nothing it can call saves anything.
 - Bridgework writes what a change does ("That's the song from Chorus 2 to its own ending") from the section numbers, not the model.
 - Apply saves the arrangement and uses it in the service, or neither. Undo takes back both, unless something was changed since.
 - A song open in the Song editor on this page: Apply asks to save what's unsaved, changes the song, and opens it again. A song
@@ -45,6 +45,9 @@ Already on `main`, and staying there: `bridgework/actions.py` and the Claude des
 - "What key did Robin sing All Hail in last time?": `last_played` (`past.py`) reads Planning Center. It has no field for who
   led a song, so the note on the song comes first, then who was scheduled, and the answer says which it is. Bridgework
   words it and the turn ends there, so the model can't get the key wrong. A note naming someone else rules that day out.
+- One part changed ("use the turnaround as the intro"): `change_part` starts from what the song plays in the service, or the
+  change that's waiting, and keeps the rest with its fades and cues, so the model never has to list the whole song. Another intro takes
+  the place of the one there, unless they say "before" or "keep". It's saved as a new arrangement; the one it came from stays.
 - A mix ("without the electrics, pad quieter") is which tracks are off or changed. `propose_mix` takes the words and Bridgework
   finds the tracks. With nothing said it's shown with every track on, rather than asked about. Listen plays it exactly as it
   would be saved. Apply saves it with the song and uses it in the service; a song's first mix is also its default, as in Stem Mix.
