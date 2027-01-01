@@ -104,6 +104,7 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 | `alt_intro.py` | An alternate intro asked for in the chat: hears it in the message, asks which section and how the verse after it plays, and works out the arrangement without the model |
 | `dynamics.py` | One section's dynamics in others, asked for in the chat: hears it, asks what's missing, and swaps only those blocks' audio |
 | `versions.py` | A tag or a shorter version asked for in the chat: hears it, asks where to start or what to leave out, and works it out |
+| `borrow.py` | Some bars of one section in another, asked for in the chat: hears it, asks what wasn't said, and works it out |
 | `past.py` | When a song was last played, in what key and who led it, from Planning Center (read only), for the chat: the song's note first, then who was scheduled |
 | `local_model.py` | The model on this Mac that answers in the chat: installing Ollama, downloading and picking a model, and asking it (or another program on this Mac with `/v1/chat/completions`). Never an address off this Mac |
 | `spanish_engine.py` | The Spanish translation model: installing Homebrew's `mlx-lm` and the model, and running it as its own process |

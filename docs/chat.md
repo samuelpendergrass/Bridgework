@@ -78,6 +78,11 @@ desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/act
   lists what the song plays with the time each section saves and the new length as they're picked (`cut` on the turn). It never picks
   or suggests any: what can go depends on the song. Sections they name skip the question, and so does "from the first chorus straight to the bridge", which leaves out what's between. A tag put together from several
   sections still goes to the model.
+- **Some bars from another section** (`borrow.py`), without the model: "use the first 4 bars of pre ch 2 for pre ch 1", "put the last 2
+  bars of chorus 3 on the last 2 bars of chorus 1". Only those bars change: the section keeps its length, its lyrics and the rest of
+  its own audio, and vocals are off in the borrowed bars unless they say "with the vocals". "Repeat them" fills the section. It asks
+  which section, how many bars, or where they go when that wasn't said, except that the first bars of one go to the first bars
+  of the other. The card marks the borrowed bars. Saved as `swap` on the block (`arrange.swap_bars`).
 - A mix ("without the electrics, pad quieter") is which tracks are off or changed. `propose_mix` takes the words and Bridgework
   finds the tracks. With nothing said it's shown with every track on, rather than asked about. Listen plays it exactly as it
   would be saved. Apply saves it with the song and uses it in the service; a song's first mix is also its default, as in Stem Mix.
