@@ -17,19 +17,23 @@ from . import song_import as si
 
 GONE = re.compile(r"\b(no|without|skip|remove|cut|delete|leave out|take out|lose|drop)\b[^,.]{0,15}\bintro\b|\bintro\b[^,.]{0,8}\b(off|out)\b", re.I)
 NOT = re.compile(GONE.pattern + r"|\bmix\b|\bcom(e|ing) back\b|\bafter the (message|sermon|talk)\b"
-                 r"|\b(before|ahead of|keep|after)\b[^,.]{0,12}\bintro\b|^\W*(what|which|how|does|is|are|who|when|why|did)\b", re.I)
+                 r"|\b(before|ahead of|keep|after)\b[^,.]{0,12}\bintro\b|^\W*(what|which|how|does|is|are|who|when|why|did)\b(?! about\b)", re.I)
 YES = [re.compile(x, re.I) for x in (
     r"\b(alt(ernate|ernative|\.)?|new|different|another|custom|special|other)\s+([\w'’-]+\s+){0,3}intro\b",
     r"\bintro\s+(with|from|using|out of|off)\b",
     r"\b(as|for|be|into)\s+((the|an|a|our|its|my|this)\s+)?([\w'’-]+\s+)?intro\b",
     r"\b(change|swap|replace|switch|redo|rework)\b[^,.]*\bintro\b",
-    r"\b(make|create|build|add|do|give|want|need|try)\b(?!\s+(the|its)\s+intro)[^,.]*\bintro\b",
+    r"\b(make|create|build|add|do|give|want|needs?|try)\b(?!\s+(the|its)\s+intro)[^,.]*\bintro\b",
     r"\b(start|open|begin|come in|kick off)\b[^,.]*\b(chords|turnaround|turn around)\b",
+    r"\bwith\s+(a|an|some)\s+([\w'’-]+\s+){0,3}intro\b",
+    r"\b(big(ger)?|huge|massive|full(er)?|loud(er)?|long(er)?|short(er)?|soft(er)?|quiet(er)?|small(er)?|better|cool(er)?|epic)\s+intro\b",
     r"\b(instead|in place) of\s+((the|an|a|our|its|my|this)\s+)?([\w'’-]+\s+)?intro\b",
+    r"\b(how|what) about\b[^,.]*\bintro\b",
     r"\bintro\b[^,.]{0,20}(=|\bbe\b|\bis\b)",
     r"\b(starts?|opens?|begins?|comes? in|kicks? off)\b[^.]*\b(then|into|to)\b[^,.]{0,15}\b(verse|v)\s?(1|one)\b",
     r"\b(chords|music)\s+(first|up front|at the (top|start|beginning))\b")]
 MORE = re.compile(r"\b(and|then|also)\b[^.]*\b(skip|without|leave out|end (with|on)|repeat|tag|double)\b", re.I)
+OPENERS = ("Turnaround", "Instrumental", "Interlude", "Vamp")
 DROP = re.compile(r"\b(never ?mind|cancel|forget it|stop)\b", re.I)
 FEEL = r"(?:\s*(?:['’]s)?\s*(?:dynamics?|feel|energy|levels?|tracks|music|band))"
 
@@ -43,6 +47,12 @@ def wanted(text: str) -> bool:
     at = re.search(r"([\w-]+(?:\s?\d+)?)\s+(?:chords\s+|music\s+)?intro\b", text, re.I)          # "a down chorus intro"
     m = at and chat.SAID.fullmatch(at.group(1))
     return bool(m and chat._kind(m.group(2)) not in (None, "Intro"))
+
+
+def unsaid(text: str, song: dict, picked: List[dict]) -> bool:
+    """Whether the section a new intro should use wasn't named, so it's asked for however the model filled it in."""
+    hits, _, word = _source(text, song, picked)
+    return not hits and not word
 
 
 def _source(text: str, song: dict, picked: List[dict]) -> Tuple[List[int], bool, str]:
@@ -122,56 +132,84 @@ def go(root: Path, flow: dict, text: str, picked: List[dict], answer: bool) -> T
     n = 0
     while n < len(rows) and re.match(r"intro\b", rows[n]["name"], re.I):
         n += 1
+    while not any(re.match(r"intro\b", x["name"], re.I) for x in rows[:n]) and n < len(rows) - 1 and chat._kind(re.split(r"[\s\d]", rows[n]["name"])[0]) in OPENERS:
+        n += 1                                          # it has no Intro, and opens on a turnaround: that's its intro
     gone, rest = rows[:n], rows[n:]
     secs = actions._sections(s)
-    own, others = None, []
-    if rest and re.match(r"verse\b", rest[0]["name"], re.I):
-        item = rest[0]["item"] if isinstance(rest[0]["item"], dict) else {}
-        own = next((i for i, x in enumerate(secs) if x[0] == item.get("lyrics")), rest[0]["at"])
-        bare = lambda i: re.sub(r" \(.*", "", have[i]["name"])
-        for i in range(own + 1, len(have)):
-            if re.match(r"verse\b", have[i]["name"], re.I) and bare(i) not in [bare(own), *map(bare, others)]:
-                others.append(i)
-    fuller = other = None
+    group = _following(rest, secs)
+    bare = lambda i: re.sub(r" \(.*", "", have[i]["name"])
+    others: List[int] = []                              # the sections of their kind whose dynamics they could have
+    for i in range(len(have)) if group else ():
+        if chat._kind(_word(have[i]["name"])) == chat._kind(_word(have[group[0][1]]["name"])) and bare(i) not in [bare(group[0][1]), *map(bare, others)]:
+            others.append(i)
+    down, other = False, None
     if others:
-        a, b = have[own]["name"], [have[i]["name"] for i in others]
-        fuller = _feel(text, a, b, asked == "verse")
-        if fuller is None and flow.get("text") and asked != "verse":
-            fuller = _feel(flow["text"], a, b, False)
-        if fuller is None and asked == "verse":
+        names, b = list(dict.fromkeys(bare(x) for _, x in group)), [have[i]["name"] for i in others]
+        one = len(names) == 1
+        feel = _feel(text, names[0], b, asked == "verse")
+        if feel is None and asked != "verse":
+            feel = _feel(flow["text"], names[0], b, False)
+        if feel is None and asked == "verse":
             return None, None
-        if fuller is None:
-            return ({"text": f"After the intro, should {a} drop all the way down, or play with {chat._or([n + '’s' for n in b])} dynamics and {a}’s lyrics?",
-                     "ask": [{"label": f"Drop to {a} dynamics", "why": "", "send": [{"text": f"Drop to {a} dynamics"}]},
-                             *({"label": f"{n} dynamics, {a} lyrics", "why": "", "send": [{"text": f"{n} dynamics, {a} lyrics"}]} for n in b)]}, dict(flow, asked="verse"))
-        other, fuller = (others[fuller], True) if fuller >= 0 else (None, False)
-    return _change(root, use, s, song, flow["source"], gone, rest, own, other, fuller, called if base else "", bool(MORE.search(flow["text"]))), None
+        if feel is None:
+            a, whose = chat._and(names), chat._or([n + "’s" for n in b])
+            return ({"text": f"After the intro, should {a} drop all the way down, or play with {whose} dynamics and {a + '’s' if one else 'their own'} lyrics?",
+                     "ask": [{"label": f"Drop to {a} dynamics" if one else "Drop all the way down", "why": "", "send": [{"text": f"Drop to {a} dynamics" if one else "Drop all the way down"}]},
+                             *({"label": x, "why": "", "send": [{"text": x}]} for x in (f"{n} dynamics, {a} lyrics" if one else f"{n} dynamics" for n in b))]}, dict(flow, asked="verse"))
+        down, other = feel < 0, others[feel] if feel >= 0 else None
+    return _change(root, use, s, song, flow["source"], gone, rest, group, down, other, called if base else "", bool(MORE.search(flow["text"]))), None
 
 
-def _change(root: Path, use: dict, s: si.Song, song: dict, source: int, gone: List[dict], rest: List[dict], own, other, fuller, called: str, more: bool) -> dict:
+_word = lambda name: re.split(r"[\s\d]", name)[0]
+
+
+def _following(rest: List[dict], secs: list) -> List[Tuple[int, int]]:
+    """What the intro leads into, as (its place in `rest`, the section whose words it has): the verses before the first chorus.
+    A song that goes straight to something else: that, as long as it's the same kind of section."""
+    out: List[Tuple[int, int]] = []
+    kinds = [chat._kind(_word(r["name"])) for r in rest]
+    upto = next((i for i, k in enumerate(kinds) if k == "Chorus"), len(kinds))
+    want = "Verse" if "Verse" in kinds[:upto] else kinds[0] if kinds else None
+    for i, r in enumerate(rest):
+        if want == "Verse" and i >= upto or want != "Verse" and kinds[i] != want:
+            break
+        words = r["item"].get("lyrics") if isinstance(r["item"], dict) else None
+        if kinds[i] == want and want in ("Verse", "Chorus", "Bridge") and words != -1:
+            out.append((i, next((n for n, x in enumerate(secs) if x[0] == words), r["at"])))
+    return out
+
+
+def _change(root: Path, use: dict, s: si.Song, song: dict, source: int, gone: List[dict], rest: List[dict], group: List[Tuple[int, int]],
+            down: bool, other: Optional[int], called: str, more: bool) -> dict:
+    """`group`: what follows the intro (_following), to drop `down` to its own dynamics or play with section `other`'s."""
     have, secs = song["sections"], actions._sections(s)
     after: List[Dict] = [{"item": {"name": "Intro", "audio": secs[source][0], "lyrics": -1}, "at": source}, *rest]
     name = have[source]["name"]
     said = [f"That’s the music of {name} as the intro, without lyrics or vocals" + (f", instead of {chat._and([g['name'] for g in gone])}." if gone else ".")]
-    if fuller is not None:
-        was = rest[0]["item"]
+    fuller, sung, off = [], "", []
+    for i, own in group if down or other is not None else ():
+        was = rest[i]["item"]
         item = {k: v for k, v in (was if isinstance(was, dict) else {"name": secs[own][1]}).items() if k not in ("audio", "lyrics", "bars", "vocals")}
-        if fuller:
+        if other is not None and other != own:
             item.update(audio=secs[other][0], lyrics=secs[own][0])
-            after[1] = {"item": item, "at": other}
-            a, b = have[own]["name"], have[other]["name"]
-            said.append(f"{a} plays with {b}’s dynamics and {a}’s lyrics.")
-            sung = actions.other_words(s, item, b, use.get("text", ""))
-            if sung:
-                said.append(sung)
+            sung = actions.other_words(s, item, have[other]["name"], use.get("text", ""))
+            after[i + 1] = {"item": item, "at": other}
+            fuller.append(have[own]["name"])
             if have[own]["bars"] != have[other]["bars"]:
-                said.append(f"{b} is {have[other]['bars']:g} bars and {a} is {have[own]['bars']:g}, so check the lyrics’ timing.")
-        elif isinstance(was, dict) and was.get("lyrics") == secs[own][0]:       # it had another verse's tracks: back to its own
-            after[1] = {"item": dict(item, audio=secs[own][0]), "at": own}
+                off.append(f"{have[own]['name']} is {have[own]['bars']:g}")
+        elif isinstance(was, dict) and was.get("lyrics") == secs[own][0] and rest[i]["at"] != own:       # it had another's tracks: back to its own
+            after[i + 1] = {"item": dict(item, audio=secs[own][0]), "at": own}
+    if fuller:
+        b, a = have[other]["name"], chat._and(fuller)
+        said.append(f"{a} plays with {b}’s dynamics and {a}’s lyrics." if len(fuller) == 1 else f"{a} play with {b}’s dynamics and their own lyrics.")
+        if sung:
+            said.append(sung)
+        if off:
+            said.append(f"{b} is {have[other]['bars']:g} bars and {chat._and(off)}, so check the lyrics’ timing.")
     said.append("The rest plays as it does now" + (f", from the arrangement “{called}”." if called else "."))
     if more:
         said.append("That’s only the intro. Ask for the rest next, and it’s added to this.")
     change = chat.propose(root, use, song["song"], f"{name} intro", part={
         "sections": [r["at"] + 1 for r in after], "sequence": chat._sequence_of(s, after), "what": " ".join(said),
-        "short": f"{name} as the intro" + (f", {have[own]['name']} fuller" if fuller else ""), "part": True})
+        "short": f"{name} as the intro" + (f", {chat._and(fuller)} fuller" if fuller else ""), "part": True, "start": called})
     return {"text": change["what"] + (" " + change["note"] if change.get("note") else ""), "change": dict(change, status="new")}

@@ -1807,7 +1807,7 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
                "attached": str(it.id) in (state.get("attached") or {}),
                "length": it.length or 0, "song_id": it.song_id,
                "arrangement": eff.arrangement, "key": eff.key, "bpm": it.bpm, "sequence": eff.sequence,
-               "bpm_override": eff.bpm, "pc": {"arrangement": it.arrangement, "key": it.key, "bpm": it.bpm}}
+               "bpm_override": eff.bpm, "pc": {"arrangement": it.arrangement, "key": it.key, "bpm": it.bpm, "sequence": list(it.sequence or [])}}
         if live_len is not None and str(it.id) in live_len:
             row["pc_now"] = live_len[str(it.id)]      # Planning Center's length right now (may differ from the saved plan)
         pos = live_pos.get(str(it.id)) or getattr(it, "service_position", "")
