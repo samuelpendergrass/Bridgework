@@ -1,7 +1,17 @@
 // ---- playing the arrangement ----
+let apShown=null,      // the part the section panel went to last, as it plays
+ apHand=0,apHeld=false;      // when something was last pressed, and whether it still is
+addEventListener("pointerdown",()=>{apHand=Date.now();apHeld=true},true);for(const e of ["pointerup","pointercancel","blur"])addEventListener(e,()=>apHeld=false,true);addEventListener("keydown",()=>apHand=Date.now(),true);
+// the part playing at a beat: its place in the arrangement
+function apPart(beat){const k=arrBody().findIndex(b=>beat>=b.start-1e-6&&beat<b.end-1e-6);return k<0?null:k}
+// The section panel shows the part that plays, from where each one starts. Another picked by hand stays until the next one starts, and it
+// waits while something is being changed: a drag, typing, a list that's open, bars picked and not used yet, or a change a moment ago
+function apFollow(){const a=curArr();if(!a||isRO(a))return;const i=apPart(apTime());if(i==null||i===apShown)return;const f=document.activeElement;
+ if(apHeld||dragData||bsel.size>1||barPick||barHold&&barRange||(barSel!=null||barDot)&&Date.now()-apHand<8000||f&&/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName))return;
+ apShown=i;if(bsel.size===1&&bsel.has(i))return;const r=barRows;setSel([i]);barRows=r;draw()}
 let apUntil=null;      // where it stops by itself: the end of the section being played (barPlay)
 function apTime(){return ap?ap.p0+(AC.currentTime-ap.at)*(ap.bpm||S.bpm)/60:apP}
-function apStop(reset){if(ap){const L=arrLayout;apP=Math.min(apTime(),L&&L.beats?L.beats:0);ap.srcs.forEach(x=>{try{x.stop()}catch(e){}});ap=null;apUntil=null}if(reset)apP=0;apPaint()}
+function apStop(reset){if(ap){const L=arrLayout;apP=Math.min(apTime(),L&&L.beats?L.beats:0);ap.srcs.forEach(x=>{try{x.stop()}catch(e){}});ap=null;apUntil=null;apShown=null}if(reset)apP=0;apPaint()}
 // runs of the song played straight on; the Guide switches a bar early at every cut
 function apRegions(L,kind,name){const n=S.numerator||4,out=[];
  if((kind===""||kind==="vocal")&&L.regions)return ((L.regions.tracks||{})[name]||L.regions[kind===""?"stems":"vocal"]).map(r=>({s0:r.s0,s1:r.s1,d0:r.d0,d1:r.d1,fin:r.fin||0,fout:r.fout||0}));
@@ -80,8 +90,9 @@ async function pvPlay(p,i){if(pv&&pv.i===i){pvStop();return}pvStop();if(ap)apSto
  catch(e){const st=document.getElementById("status");if(st)st.textContent="Can't play: "+e.message}
  pvBusy=null;pvPaint()}
 function apTick(){if(!ap)return;if(tab!=="arrange"){apStop();return}const L=arrLayout;if(L&&apTime()>=L.beats){apStop(true);return}
- if(apUntil!=null&&apTime()>=apUntil){const b=L&&L.blocks.find(b=>Math.abs(b.end-apUntil)<1e-6);apStop();if(b)apP=b.start;apPaint();return}apPaint();requestAnimationFrame(apTick)}
-function apSeek(beats){const N=S.numerator||4;beats=Math.round(beats/N)*N;const was=!!ap;apStop();apP=beats;apPaint();if(was)apPlay()}
+ if(apUntil!=null&&apTime()>=apUntil){const b=L&&L.blocks.find(b=>Math.abs(b.end-apUntil)<1e-6);apStop();if(b)apP=b.start;apPaint();return}apFollow();apPaint();requestAnimationFrame(apTick)}
+// to the nearest bar, or the nearest beat. While just one section plays, it goes on doing so if it's still inside it
+function apSeek(beats,step=S.numerator||4){beats=Math.max(0,Math.round(beats/step)*step);const was=!!ap,u=apUntil,b=u!=null&&arrLayout&&(arrLayout.blocks||[]).find(b=>Math.abs(b.end-u)<1e-6);apStop();apP=beats;apPaint();if(was){if(b&&beats>=b.start&&beats<b.end)apUntil=u;apPlay()}}
 function apPaint(){barPaint();const L=arrBlocks();const P=apTime();const pb=document.getElementById("applay");
  if(pb){const t=apBusy?"… Loading":ap?"⏸ Pause":"▶ Play";if(pb.textContent!==t)pb.textContent=t;pb.classList.toggle("on",!!ap)}
  const t=document.getElementById("aptime");if(t)t.textContent=apBusy?(apLoad?"Loading "+apLoad+"…":"Loading…"):L?fmtTime(Math.min(P,L.beats))+" / "+fmtTime(L.beats):"";

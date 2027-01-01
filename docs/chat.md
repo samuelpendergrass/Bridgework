@@ -108,7 +108,7 @@ desktop add-on (`connect/claude/`), which has the same commands and questions (`
   say "(1st time)" when there's a 2nd, one picked from the list is that section whatever the arrangement calls it (`chip`), and if an answer would bring the same question back the chat stops and says so (`AGAIN`).
 - **Fades and crossfades** (`fades.py`): "fade out the bridge over 2 beats", "fade the drums in on chorus 2, 1 bar", "crossfade chorus 1 into
   the bridge, 2 seconds". Any length in beats, bars or seconds; it asks when none was said, and which section when several fit. Saved on the
-  block as the Arrangements tab does (`fade`, `fadein`, `fades` for one track, `bleed`). Click and Guide never fade.
+  block as the Arrangements tab does (`fade`, `fadein`, `fades` for one track, `cross`). Click and Guide never fade.
 - **Some bars from another section** (`borrow.py`), without the model: "use the first 4 bars of pre ch 2 for pre ch 1", "put the last 2
   bars of chorus 3 on the last 2 bars of chorus 1". Only those bars change: the section keeps its length, its lyrics and the rest of
   its own audio, and vocals are off in the borrowed bars unless they say "with the vocals". "Repeat them" fills the section. It asks

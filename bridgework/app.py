@@ -56,7 +56,7 @@ from . import custom_tracks
 from . import drive_pins
 from . import weekend
 from . import library as libids
-from . import cue_numbers, cues as cues_mod, midi_ports, rig
+from . import cue_numbers, cues as cues_mod, midi_ports, rig, taps
 
 AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
 
@@ -1631,7 +1631,7 @@ def apply_refresh(root: Path, st: str, plan: str, rel: str, rev: str, accept: li
 def cue_row(f: dict) -> dict:
     """A cue for the Service editor: where it plays (bars from 1), and what this service sends."""
     return {"bar": f["t"] / service.BAR + 1, "device": f["device"]["name"] if f["device"] else "No device", "label": f["cue"]["label"],
-            "what": f["what"], "why": f["why"], "id": f["cue"]["device"],
+            "what": f["what"], "why": f["why"], "id": f["cue"]["device"], **({"taps": f["taps"], "off": f["off"]} if "taps" in f else {}),
             **({k: f[k] for k in ("sound", "n", "new")} if "sound" in f else {}),
             **({"sends": f["msg"][1]} if "sound" in f and f["msg"] and f["msg"][0] == "osc" else {})}
 
@@ -1641,7 +1641,7 @@ def preview_segments(rows: list, layout, pplan=None) -> list:
     the plan row it belongs to and whether a pause follows it before the next one starts."""
     playable = [i for i, r in enumerate(rows) if r["kind"] != "header"]
     stops = list(layout.pauses)
-    parts = service.cue_parts(layout)
+    parts = service.cue_parts(layout, pplan)
     fired = cues_mod.fires(parts, service.cue_devices(layout, pplan)) if parts else []
     segs = []
     for sg, i in zip(layout.segments, playable):
@@ -2366,7 +2366,7 @@ def production_payload(root: Path) -> dict:
     return {"template": tinfo, "video_tracks": production.video_tracks(st, tinfo),
             "trigger_tracks": production.trigger_tracks(st, tinfo), "ltc": production.ltc_track(st, tinfo),
             "cue_devices": cues_mod.clean_devices(st.get("cue_devices")),
-            "cue_counting": {"midi": cue_numbers.MIDI, "osc": cue_numbers.OSC},
+            "cue_counting": {"midi": cue_numbers.MIDI, "osc": cue_numbers.OSC}, "cue_tap": {"cc": taps.CC, "value": taps.VALUE},
             "midi_outputs": sorted(set(midi_ports.outputs()) | set(tinfo["midi"].values()) | {d["port"] for d in [(tinfo.get("rig") or {}).get("lyrics")] if d}),
             "videos_dir": str(cfg / production.VIDEOS), "video_files": production.video_files(cfg),
             "production_dir": str(cfg / production.FOLDER), "production_files": production.production_files(cfg),

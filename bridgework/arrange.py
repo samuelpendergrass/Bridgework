@@ -105,7 +105,7 @@ def item_swaps(x) -> List[dict]:
     the block's bar `at`, the song section `audio` from its bar `from` (both counted from 0). The rest of the block plays its
     own audio, and its lyrics, Click and Guide stay. The vocal tracks are off there unless it has "vocals": true.
     "in" and "out": crossfades where the bars start and end, in quarter bars, as a block's own "bleed" is: negative is over
-    before that downbeat, positive starts on it.
+    before that downbeat, positive starts on it, and [before, after] is both.
     "track": a stem's name, for that track alone; it goes over what the whole block plays there (track_swaps). Its own audio
     is the block's section itself, and with "off": true the track is silent there."""
     out: List[dict] = []
@@ -113,7 +113,7 @@ def item_swaps(x) -> List[dict]:
     for w in (x.get("swap") if isinstance(x, dict) and isinstance(x.get("swap"), list) else []):
         if isinstance(w, dict) and whole(w.get("at"), 0) and whole(w.get("bars"), 1) and whole(w.get("audio"), 0) and whole(w.get("from"), 0):
             out.append({k: w[k] for k in ("at", "bars", "audio", "from")} | ({"vocals": True} if w.get("vocals") is True else {})
-                       | {k: amount(w[k], 64) for k in ("in", "out") if amount(w.get(k), 64)}
+                       | {k: _ends(w[k]) for k in ("in", "out") if _ends(w.get(k))}
                        | ({"track": w["track"][:200]} | ({"off": True} if w.get("off") is True else {})
                           if isinstance(w.get("track"), str) and w["track"].strip() else {}))
     out.sort(key=lambda w: w["at"])
@@ -162,7 +162,7 @@ def swap_bars(x, at: int, bars: int, audio: int, start: int = 0, fill: int = 0, 
     return dict(x if isinstance(x, dict) else {"name": str(x)}, swap=sorted(kept + new, key=lambda w: w["at"]))
 
 
-def _swaps(swaps: List[dict], length: float, secs: List[tuple], bar: float, end: float) -> List[Tuple[float, float, float, bool, float, float]]:
+def _swaps(swaps: List[dict], length: float, secs: List[tuple], bar: float, end: float) -> List[Tuple[float, float, float, bool, Optional[tuple], Optional[tuple]]]:
     """Swaps in beats, (into the block, how long, where in the song, with vocals, crossfade in, crossfade out), kept inside the block and the song
     and split where the song's next section starts (recorded takes are kept by section)."""
     out = []
@@ -171,11 +171,12 @@ def _swaps(swaps: List[dict], length: float, secs: List[tuple], bar: float, end:
             continue
         at, src = w["at"] * bar, secs[w["audio"]][1] + w["from"] * bar
         left = min(w["bars"] * bar, length - at, end - src)
-        fin = w.get("in", 0) * bar / 4
+        beats = lambda k: tuple(v * bar / 4 for v in sides(w[k])) if k in w else None
+        fin = beats("in")
         while left > 1e-6:
             n = min([left] + [a - src for _, a, _ in secs if a > src + 1e-6])
-            out.append((at, n, src, not w.get("off") if "track" in w else bool(w.get("vocals")), fin, w.get("out", 0) * bar / 4 if left - n <= 1e-6 else 0.0))
-            fin = 0.0
+            out.append((at, n, src, not w.get("off") if "track" in w else bool(w.get("vocals")), fin, beats("out") if left - n <= 1e-6 else None))
+            fin = None
             at, src, left = at + n, src + n, left - n
     return out
 
@@ -186,6 +187,30 @@ def amount(v, most: float):
         return None
     v = round(v, 3)
     return (int(v) if v == int(v) else v) or None
+
+
+def sides(v) -> Optional[Tuple[float, float]]:
+    """A crossfade by its two ends, in quarter bars: (how long before the cut, how long after it). Given as [before, after], or as
+    one number: negative is before, positive after."""
+    if isinstance(v, (list, tuple)):
+        if len(v) != 2 or any(not (x == 0 and x is not False) and (amount(x, 64) or 0) <= 0 for x in v):
+            return None
+        return amount(v[0], 64) or 0, amount(v[1], 64) or 0
+    v = amount(v, 64)
+    return None if v is None else (-v, 0) if v < 0 else (0, v)
+
+
+def _ends(v):
+    """`sides` as it's kept: one number where it's only on one side. None: no crossfade."""
+    before, after = sides(v) or (0, 0)
+    return [before, after] if before and after else after or -before or None
+
+
+def item_cross(x) -> Optional[list]:
+    """A block's crossfade with the one before it, by both ends: {"cross": [quarter bars before, after]}. It goes before the two
+    blocks' own "bleed" there; [0, 0] is none. With "cut": true the cut moves there instead of a crossfade."""
+    got = sides(x["cross"]) if isinstance(x, dict) and isinstance(x.get("cross"), (list, tuple)) else None
+    return None if got is None else list(got)
 
 
 def item_fade(x, length: float, beats_per_bar: int) -> float:
@@ -212,12 +237,14 @@ def item_fade_in(x, length: float, beats_per_bar: int) -> Tuple[float, float]:
 
 
 def track_fades(x) -> Dict[str, dict]:
-    """One track's own fades in a block, in place of the block's: {"fades": {stem: {"in": bars, "out": bars}}} (0: none)."""
+    """One track's own fades in a block, in place of the block's: {"fades": {stem: {"in": bars, "out": bars, "cross": as item_cross}}} (0: none)."""
     out = {}
     got = x.get("fades") if isinstance(x, dict) else None
     for t, f in (got.items() if isinstance(got, dict) else ()):
         if isinstance(t, str) and t.strip() and isinstance(f, dict):
             own = {k: amount(f[k], 200) or 0 for k in ("in", "out") if k in f and (f[k] == 0 and f[k] is not False or (amount(f[k], 200) or 0) > 0)}
+            if isinstance(f.get("cross"), (list, tuple)) and sides(f["cross"]):
+                own["cross"] = list(sides(f["cross"]))
             if own:
                 out[t[:200]] = own
     return dict(list(out.items())[:100])
@@ -299,13 +326,15 @@ def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
             guide, lib = slots[si.cue_key(wanted)], wanted      # the song's Guide has no such cue: the cue folder's
         out.append(Placement(wanted, a, b, t, guide=guide, lyric_src=lyr if isinstance(lyr, int) else None,
                              fade=item_fade(x, b - a, song.numerator), fade_in=fin, pre=pre, xl=max(0.0, -bleed), xr=max(0.0, bleed),
-                             hard=bool(bleed and x.get("hard")),
+                             hard=("l" if bleed < 0 else "r") if bleed and x.get("hard") else "", cut=isinstance(x, dict) and x.get("cut") is True,
+                             cross=tuple(v * song.numerator / 4 for v in item_cross(x)) if item_cross(x) is not None else None,
                              guide_off=cue == -1, guide_lib=lib, no_vocals=vocals_off(x),
                              slow=x.get("slow") if isinstance(x, dict) else None,
                              swap=_swaps([w for w in item_swaps(x) if "track" not in w], b - a, secs, song.numerator, secs[-1][2]),
                              tracks={t: _swaps([w if "track" in w or si.is_vocal(t) else dict(w, vocals=True) for w in s], b - a, secs, song.numerator, secs[-1][2])
                                      for t, s in track_swaps(x).items()},
-                             fades={t: tuple(min(b - a, f[k] * song.numerator) if k in f else None for k in ("in", "out")) for t, f in track_fades(x).items()},
+                             fades={t: tuple(min(b - a, f[k] * song.numerator) if k in f else None for k in ("in", "out"))
+                                    + (tuple(v * song.numerator / 4 for v in f["cross"]) if "cross" in f else None,) for t, f in track_fades(x).items()},
                              lyric_alt=x.get("alt") if isinstance(x, dict) and isinstance(x.get("alt"), str) else None))
         t += b - a
     pieces = si.swapped(out)

@@ -134,43 +134,40 @@ def test_one_tracks_bars_are_kept():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
-def test_picking_and_dropping_bars_on_the_page():
+def test_changing_a_section_on_the_page():
     js = (editor.PAGE_FOLDER / "borrow-bars.js").read_text(encoding="utf-8")
     out = subprocess.run(["node", "-e", """
-const S={numerator:4,sections:[{index:1,name:"Pre 1",bars:8},{index:2,name:"Pre 2",bars:8}]};
-let A={sequence:["Pre 1","Pre 2"]};const curArr=()=>A,isRO=()=>false,setSel=()=>{},markArr=()=>{},asObj=x=>typeof x==="string"?{name:x}:{...x},bn=x=>x.name||x,arrSel=1;
-S.stems=[{name:"Drums"},{name:"BGVs",vocal:true}];S.bpm=120;const localStorage={getItem:()=>null},toast=()=>{},draw=()=>{};
+const S={numerator:4,bpm:120,sections:[{index:1,name:"Pre 1",bars:8},{index:2,name:"Pre 2",bars:8}],stems:[{name:"Drums"},{name:"Bass"},{name:"BGVs",vocal:true}]};
+let A={sequence:["Pre 1","Pre 2"]};const curArr=()=>A,markArr=()=>{},draw=()=>{},asObj=x=>typeof x==="string"?{name:x}:{...x},bn=x=>x.name||x,arrSel=1,localStorage={getItem:()=>null},isClick=()=>false,guideStem=()=>null,arrPalette=()=>[];
 const tidyBlock=o=>{const r={...o};if(!(r.swap||[]).length)delete r.swap;if(!Object.keys(r.fades||{}).length)delete r.fades;return Object.keys(r).length>1?r:r.name},arrBody=()=>[{index:1,start:0,end:32},{index:2,start:32,end:64}];
 """ + js + """
-const out=[],see=()=>out.push(JSON.parse(JSON.stringify(A.sequence[0]))),run=(t,k=0)=>piecesOf(listOf(0,t),8)[k];
-const put=(t,q)=>barsSave(0,t,withRun(listOf(0,t),null,q),q.at),change=(t,r,q)=>barsSave(0,t,withRun(listOf(0,t),r,q),q?q.at:null);
-put(null,barsPiece(2,0,3,8,1));see();                                      // the first 4 bars of Pre 2, at the same spot
-change(null,run(),{...run(),bars:8});see();out.push(piecesOf(listOf(0,null),8).map(r=>[r.at,r.bars,r.one]));     // repeated
-change(null,run(),{...run(),bars:4});change(null,run(),runMoved(run(),"move",9,8,8));see();                    // dragged as far as it goes
-change(null,run(),runMoved(run(),"start",2,8,8));change(null,run(),runMoved(run(),"from",1,8,8));see();        // its start, then other bars
-barsSave(0,null,withFade(listOf(0,null),6,-2),6);see();
-const before=JSON.stringify(A.sequence[0]);out.push([listOf(0,"Drums"),listOf(0,"BGVs")]);
-change("Drums",run("Drums"),null);see();                                   // one track back to its own audio, where the section borrows
-put("Drums",{at:6,bars:2,one:2,audio:2,from:3,in:-2});out.push(JSON.stringify(A.sequence[0])===before);      // the same as the section again: nothing kept for it
-put("Drums",{at:0,bars:8,one:8,audio:1,from:0,off:true});change("Drums",run("Drums"),runMoved(run("Drums"),"start",5,8,8));out.push(A.sequence[0].swap.filter(w=>w.track));
-trackReset(0,"Drums");fadeSet(0,null,"in",1);fadeSet(0,"Drums","in",0);fadeSet(0,"Drums","out",.75);out.push([A.sequence[0].fadein,A.sequence[0].fades]);fadeSet(0,"Drums","in",1);out.push(A.sequence[0].fades);
-joinSet(1,.5);out.push([A.sequence[1],joinAt(1)]);out.push([barsPiece(1,0,3,8,1),barsPiece(1,0,7,8,1)]);
-barUnit="sec";out.push([lenText(1),round3(1.5*unitBars())]);barUnit="beats";out.push([lenText(.25),lenText(1)]);
+const out={},keep=(k,i=0)=>out[k]=JSON.parse(JSON.stringify(A.sequence[i])),run=t=>piecesOf(rowList(A.sequence,0,t),8)[0],step=(rows,h,d)=>barsEdit(q=>editRuns(q,0,rows,run(rows[0]),x=>runMoved(x,h,d,8,8)));
+const dot=(rows,k,side,x)=>barsEdit(q=>{for(const t of rows)dotPut(q,0,t,k,side,x)}),at=t=>dotsOf(A.sequence,0,t).map(d=>[d.k,d.side,d.x]),pre2=secAt(2);
+out.plain=at(null);takeBars(pre2,0,4,8,[null],0);keep("take");takeBars(pre2,2,6,8,[null],0);keep("more");
+A.sequence[0]="Pre 1";takeBars(pre2,2,6,8,[null],0);step([null],"move",1);step([null],"from",-1);step([null],"end",-1);keep("moved");      // bars 4-6 play 2-4
+dot([null],3,"",2.5);dot([null],3,"a",3.25);keep("cross");out.dots=at(null);dot([null],3,"b",5);keep("oneend");            // an end stays on its side of the cut
+dot([null],0,"",1);dot([null],8,"",1);keep("fades");dot([null],8,"",8.5);keep("over");keep("next",1);out.ends=at(null);           // no further than the nearest change; then over the edge
+dot(["Drums","Bass"],0,"",.5);keep("two");dot(["Bass"],0,"",1);keep("same");
+dot(["Drums"],8,"b",7);keep("track",1);out.trackdots=at("Drums");barsEdit(q=>rowPut(q,0,"Drums",[]));out.back=A.sequence[0].swap.filter(w=>w.track);
+A.sequence=["Pre 1",{name:"Pre 2",bleed:-2,hard:true}];out.old=joinAt(A.sequence,1,null);barsEdit(q=>dotLenPut(q,0,null,8,0));keep("off",1);
+barUnit="sec";out.sec=[lenText(1),round3(1.5*unitBars())];barUnit="beats";out.beats=[lenText(.25),lenText(1)];
 console.log(JSON.stringify(out))"""], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
-    a = {"at": 0, "bars": 4, "audio": 2, "from": 0}
-    block = lambda *w: {"name": "Pre 1", "swap": list(w)}
-    last = {"at": 6, "bars": 2, "audio": 2, "from": 3}
-    faded = dict(last, **{"in": -2})
     got = json.loads(out.stdout)
-    assert got[:6] == [block(a), block(a, dict(a, at=4)), [[0, 8, 4]], block(dict(a, at=4)), block(last), block(faded)]
-    assert got[6] == [[faded], [{"at": 6, "bars": 2, "audio": 1, "from": 6, "off": True, "in": -2}]]
-    assert got[7] == block(faded, {"at": 6, "bars": 2, "audio": 1, "from": 6, "track": "Drums"}) and got[8] is True
-    assert got[9] == [{"at": 5, "bars": 3, "audio": 1, "from": 5, "off": True, "track": "Drums"}]
-    assert got[10:12] == [[1, {"Drums": {"in": 0, "out": .75}}], {"Drums": {"out": .75}}]
-    assert got[12] == [{"name": "Pre 2", "bleed": -2}, .5]
-    assert got[13] == [{"at": 4, "bars": 4, "one": 4, "audio": 1, "from": 0}, None]
-    assert got[14:] == [["2 s", .75], ["1 beat", "4 beats"]]
+    block = lambda *w, **x: {"name": "Pre 1", "swap": list(w), **x}
+    piece = {"at": 3, "bars": 3, "audio": 2, "from": 1}
+    assert got["plain"] == [[0, "", 0], [8, "", 8]]
+    assert got["take"] == block({"at": 0, "bars": 4, "audio": 2, "from": 0})
+    assert [w["at"] for w in got["more"]["swap"]] == [0, 2] and got["moved"] == block(piece)
+    assert got["cross"] == block(dict(piece, **{"in": [2, 1]})) and got["dots"] == [[0, "", 0], [3, "b", 2.5], [3, "a", 3.25], [6, "", 6], [8, "", 8]]
+    faded = dict(piece, **{"in": 1})
+    assert got["oneend"] == block(faded) and got["fades"] == block(faded, fadein=1, fade=2)
+    assert got["over"] == block(faded, fadein=1) and got["next"] == {"name": "Pre 2", "cross": [0, 2]}
+    assert got["ends"] == [[0, "", 1], [3, "b", 3], [3, "a", 3.25], [6, "", 6], [8, "b", 8], [8, "a", 8.5]] and got["two"]["fades"] == {"Drums": {"in": .5}, "Bass": {"in": .5}} and got["same"]["fades"] == {"Drums": {"in": .5}}
+    assert got["track"] == {"name": "Pre 2", "cross": [0, 2], "fades": {"Drums": {"cross": [4, 2]}}}
+    assert got["trackdots"][-2:] == [[8, "b", 7], [8, "a", 8.5]] and got["back"] == [{"at": 3, "bars": 3, "audio": 1, "from": 3, "track": "Drums"}]
+    assert got["old"] == {"b": .5, "a": 0, "cut": True} and got["off"] == "Pre 2"
+    assert [got["sec"], got["beats"]] == [["2 s", .75], ["1 beat", "4 beats"]]
 
 
 def test_fades_of_any_length_for_a_part_or_one_track():
@@ -211,6 +208,24 @@ def test_crossfades_at_the_parts_own_edges():
     assert at(bleed=-2, swap=[dict(SWAP, **{"in": -4})])[:2] == [(0, 0, 0, 2), (PRE1, PRE2, 2, 0)]   # the part's own crossfade is the one
     got = at(bleed=-2, hard=True, swap=[dict(SWAP, **{"out": -4})])                            # a plain cut a half bar early, then a crossfade
     assert got[:3] == [(0, 0, 0, 0), (PRE1 - 2, PRE2 - 2, 0, 4), (56, 56, 4, 0)]
+
+
+def test_a_crossfade_by_both_its_ends():
+    play = lambda stem, seq: [(r.dst_start, r.dst_end, r.src_start, r.xin, r.xout) for r in si.stem_regions(stem, arrange.place(_song(), seq)[0], 4)]
+    got = play("Bass", _seq(swap=[dict(SWAP, at=2, **{"in": [2, 1]})]))
+    assert got[:2] == [(0, 49, 0, 0, 3), (49, 64, PRE2 + 1, 3, 0)]                # from 2 beats before the cut to 1 after it
+    jump = lambda **b: ["Intro", {"name": "Chorus", **b}, "Ending"]
+    assert play("Bass", jump(cross=[2, 1]))[:2] == [(0, 41, 0, 0, 3), (41, 72, 73, 3, 0)]
+    assert play("Bass", jump(cross=[0, 0], bleed=-2)) == play("Bass", jump())      # it's what counts, over a bleed
+    assert play("Bass", jump(cross=[2, 0], cut=True))[:2] == [(0, 38, 0, 0, 0), (38, 72, 70, 0, 0)]
+    assert play("Click", jump(cross=[2, 1])) == play("Click", jump())
+    one = jump(fades={"Drums": {"cross": [4, 0]}})
+    assert play("Drums", one) == play("Bass", jump(bleed=-4)) and play("Bass", one) == play("Bass", jump())
+    assert play("Drums", jump(cross=[2, 1], fades={"Drums": {"cross": [0, 0]}})) == play("Drums", jump())
+    clean = lambda **x: editor.clean_arrangements([{"name": "A", "sequence": [{"name": "P", **x}]}])[0]["sequence"][0]
+    assert clean(cross=[2, 1.5], cut=True) == {"name": "P", "cross": [2, 1.5], "cut": True}
+    assert clean(cross=[2], cut=True) == clean(cross=[-1, 2]) == clean(cross=3) == "P"
+    assert clean(swap=[dict(SWAP, **{"in": [2, 0], "out": [1, 1]})])["swap"] == [dict(SWAP, **{"in": -2, "out": [1, 1]})]
 
 
 def test_crossfades_are_kept_with_their_end():

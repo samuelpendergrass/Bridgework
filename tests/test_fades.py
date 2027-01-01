@@ -1,7 +1,7 @@
 """Fades and crossfades asked for in the chat (fades.py), with a stand-in for the model."""
 import pytest
 
-from bridgework import arrange, chat, fades
+from bridgework import chat, fades
 from test_actions import root  # noqa: F401
 from test_chat import HAIL, _say, _weekend, model  # noqa: F401
 
@@ -54,20 +54,22 @@ def test_crossfading_two_sections(root, model):  # noqa: F811
     c = chat.Chat(root)
     model.says = [("crossfade", {**SONG, "out_of": "Chorus 1", "into": "Bridge", "length": "2 seconds"})]
     t = _say(c, "hail crossfade chorus 1 into the bridge, 2 seconds")
-    assert _blocks(t)["Bridge"]["bleed"] == -4 and "Chorus 1 and Bridge crossfade over 2 seconds" in t["text"]
+    assert _blocks(t)["Bridge"]["cross"] == [4, 0] and "Chorus 1 and Bridge crossfade over 2 seconds" in t["text"]
     c.clear()
     model.says = [("crossfade", {**SONG, "into": "Bridge"})]
     assert _say(c, "hail crossfade into the bridge")["text"] == "How long should Chorus 1 and Bridge crossfade?"
 
 
-def test_a_crossfade_uses_the_side_that_is_free(root, model):  # noqa: F811
+def test_a_crossfade_takes_the_place_of_what_was_there(root, model):  # noqa: F811
     c = chat.Chat(root)
-    for seq, want in (([{"name": "Verse 1", "bleed": 2}, "Chorus 1", "Ending"], (4, None)),                 # it's there already
-                      (["Verse 1", {"name": "Chorus 1", "bleed": 2}, "Ending"], (4, 2))):                    # the second's is at its other end
+    for seq, first, second in (([{"name": "Verse 1", "bleed": 2}, "Chorus 1", "Ending"], {}, {"cross": [0, 4]}),      # it started on the beat: it still does
+                               (["Verse 1", {"name": "Chorus 1", "bleed": 2}, "Ending"], {}, {"bleed": 2, "cross": [4, 0]}),       # that one is at its other end
+                               ([{"name": "Verse 1", "fade": 1}, {"name": "Chorus 1", "bleed": -1, "hard": True}, "Ending"], {}, {"cross": [4, 0]})):
         _weekend(root, seq)
         model.says = [("crossfade", {**SONG, "out_of": "Verse 1", "into": "Chorus 1", "length": "1 bar"})]
         b = _blocks(_say(c, "hail crossfade verse 1 into chorus 1 for 1 bar"))
-        assert (arrange.item_bleed(b["Verse 1"], 4), b["Chorus 1"].get("bleed")) == want
+        drop = lambda x: {k: v for k, v in x.items() if k not in ("name", "audio")}
+        assert (drop(b["Verse 1"]), drop(b["Chorus 1"])) == (first, second)
         c.clear()
 
 
