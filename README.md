@@ -125,7 +125,9 @@ double-click that file and choose Install. Claude doesn't update it by itself: t
 The Song editor's **Cues** tab stores MIDI and OSC cues with the song, for a pedalboard,
 the lighting desk or anything else. Add a MIDI or OSC device and name it, then play the
 song and press C to drop a cue, or add it to a section, and label it. Each new note is one
-higher than the last. For MIDI, add a MIDI track with the device's name to
+higher than the last. Every section has its own cues, so a song can build: **Use again**
+adds a cue that is already in the song, and **Copy to** gives a section's cues to the
+ones you pick. For MIDI, add a MIDI track with the device's name to
 Template.als, outside any group, and set its MIDI To. OSC and control changes are
 sent by AbleSet Pro.
 

@@ -266,8 +266,9 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .cuelist{border-top:1px solid var(--line)}.cuesec{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
 .cuehead{display:flex;align-items:center;gap:8px;min-height:32px;align-self:start;min-width:0}.cuehead .swatch{flex:none;width:8px;height:20px;border-radius:3px}.cuerows{display:flex;flex-direction:column;gap:6px;min-width:0}
 .cuerow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:4px 6px;margin-left:-6px;border-radius:8px}.cuerow.sel{background:var(--sel-row)}
-.cuerow input[type=number]{width:64px}.cuerow select.aux{width:auto}.cuevals{display:inline-flex;align-items:center;gap:8px;flex:1 1 auto}.cuerow .cuepre{width:64px}.cuerow .cuetext{min-width:220px}.cuerow .cuelabel{width:150px}
+.cuerow input[type=number]{width:64px}.cuerow select.aux{width:auto}.cuevals{display:inline-flex;align-items:center;gap:8px;flex:1 1 auto}.cuerow .cuetext{min-width:220px}.cuerow .cuelabel{width:150px}
 .cueplus{padding:3px 10px;font-size:12px;border-style:dashed}.cuewhy{display:flex;align-items:center;gap:8px;padding:2px 0 4px;font-size:13px;color:var(--attn-lt)}
 .cuedevs{display:flex;flex-direction:column;gap:10px}.cuedev{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:10px}.cuedev .row{align-items:flex-end}
 .cuefield{display:flex;flex-direction:column;gap:4px;flex:1 1 120px}.cuefield input[type=number]{width:90px}.cuefield:has(input[type=number]){flex:0 0 auto}
+.cuechoices{display:flex;flex-direction:column;gap:4px;max-height:50vh;overflow:auto}.cuechoices label{display:flex;align-items:center;gap:8px;padding:5px 4px;cursor:pointer}.cuechoices .swatch{width:8px;height:16px;border-radius:3px}.cuechoices button{text-align:left}.cuechoices button small{display:block;font-size:11px;color:var(--dim)}.cuechoices .lbl:not(:first-child){margin-top:8px}
 @media (max-width:900px){.cuesec{grid-template-columns:minmax(0,1fr)}}

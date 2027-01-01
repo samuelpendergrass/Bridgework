@@ -9,6 +9,7 @@ const CUE_ROW=29;            // px between marks under each other
 const cueDevs=()=>S.cue_devices||[],cueDevice=c=>cueDevs().find(d=>d.id===c.device)||null;
 // the song's sections as cues count them: with the count-in, which the other tabs leave out
 function cueSecs(){const f=S.sections[0];return f&&f.start>0?[{index:0,name:"Count In",start:0,end:f.start},...S.sections]:S.sections}
+const cueColor=x=>x.name==="Count In"?"var(--n25)":secColor(x.name);
 const cueSec=c=>cueSecs().find(x=>x.index===c.section);
 function cueWords(c){const v=c.v;return {note:()=>"Note "+v.n,program:()=>"Program "+v.n+(v.bank>=0?", bank "+v.bank:""),
  cc:()=>"CC "+v.n+" = "+v.value}[c.do]?.()||v.text||"Nothing typed yet"}
@@ -41,18 +42,31 @@ function cueNote(device){const used=S.cues.filter(c=>c.device===device&&c.do==="
  const top=Math.max(...used)+1;if(top<=127)return top;for(let n=0;n<128;n++)if(!used.includes(n))return n;return 127}
 function cueAdd(x,at,device){const d=cueDevs().find(y=>y.id===device)||cueDevs().find(y=>y.id===cueDev)||cueDevs()[0];if(!d){cueDevicesOpen();return}
  cueDev=d.id;const last=S.cues.filter(c=>c.device===d.id&&CUE_TYPES[d.type][1].some(k=>k[0]===c.do)).pop(),what=last?last.do:CUE_TYPES[d.type][1][0][0];
- let n=1;while(S.cues.some(c=>c.id==="c"+n))n++;
- S.cues.push({id:"c"+n,section:x.index,at,device:d.id,do:what,v:{...(last?last.v:CUE_NEW[what]),...(what==="note"?{n:cueNote(d.id)}:{})},label:""});cueSel="c"+n;cueChanged()}
+ cuePut({section:x.index,at,device:d.id,do:what,v:{...(last?last.v:CUE_NEW[what]),...(what==="note"?{n:cueNote(d.id)}:{})},label:""})}
+function cuePut(c){let n=1;while(S.cues.some(o=>o.id==="c"+n))n++;S.cues.push({...c,id:"c"+n});cueSel="c"+n;cueDev=c.device;cueChanged()}
 function cueAt(beat){const s=cueSecs(),x=[...s].reverse().find(y=>y.start<=beat+1e-6)||s[0];return [x,Math.round((beat-x.start)*1000)/1000]}
-function cueAddHere(device){const s=cueSecs();if(!s.length)return;cueAdd(...cueAt(Math.max(0,Math.min(s[s.length-1].end-1,Math.round(stemTime())))),device)}
+function cueHere(){const s=cueSecs();return cueAt(Math.max(0,Math.min(s[s.length-1].end-1,Math.round(stemTime()))))}
+function cueAddHere(device){if(cueSecs().length)cueAdd(...cueHere(),device)}
 function cueDelete(c){S.cues=S.cues.filter(x=>x.id!==c.id);if(cueSel===c.id)cueSel=null;cueChanged()}
 const cueBase=n=>n.trim().toLowerCase().replace(/\s*\d+[a-z]?$/,"");
 function cueAlike(x){return S.sections.filter(y=>y.index!==x.index&&cueBase(y.name)===cueBase(x.name))}
-// a section's cues given to the others of its kind (every Chorus), in place of theirs for the same devices at the same beats
-function cueCopy(x){const mine=S.cues.filter(c=>c.section===x.index),to=cueAlike(x);let n=1;
+// a section's cues given to the sections picked, in place of theirs for the same devices at the same beats. Each is its own
+// from then on: a song builds, so nothing is ever repeated or kept alike on its own.
+function cueCopy(x,to){const mine=S.cues.filter(c=>c.section===x.index);let n=1;
  for(const y of to){const fit=mine.filter(c=>c.at<y.end-y.start);S.cues=S.cues.filter(o=>!(o.section===y.index&&fit.some(c=>o.device===c.device&&Math.abs(o.at-c.at)<0.01)));
   for(const c of fit){while(S.cues.some(o=>o.id==="c"+n))n++;S.cues.push({...c,id:"c"+n,v:{...c.v},section:y.index})}}
  cueChanged();toast("Copied to "+to.map(y=>y.name).join(", "))}
+// which sections to copy to
+function cueCopyOpen(x,btn){const go=$("button",{class:"btn primary",disabled:"",onclick:()=>{const to=boxes.filter(b=>b.el.checked).map(b=>b.y);w.close();cueCopy(x,to)}},"Copy");
+ const tell=()=>{go.disabled=!boxes.some(b=>b.el.checked)},boxes=cueSecs().filter(y=>y.index!==x.index).map(y=>({y,el:$("input",{type:"checkbox",onchange:tell})})),alike=x.name==="Count In"?[]:cueAlike(x).map(y=>y.index);
+ const w=popup("Copy "+x.name+"'s cues to",[$("div",{class:"cuechoices"},...boxes.map(({y,el})=>$("label",{},el,$("span",{class:"swatch",style:"background:"+cueColor(y)}),y.name))),
+  $("div",{class:"lbl",text:"Each copy can be changed on its own."}),
+  $("div",{class:"dlgbtns"},alike.length>1?$("button",{class:"btn",onclick:()=>{boxes.forEach(b=>{if(alike.includes(b.y.index))b.el.checked=true});tell()}},"Pick every "+x.name.replace(/\s*\d+[a-z]?$/i,"")):"",go)],{anchor:btn,width:300})}
+// the cues already in the song, each once, to use one again: in a section, or at the playhead
+function cueAgainOpen(where,btn){const seen=new Set(),list=$("div",{class:"cuechoices"});let w;
+ cueDevs().forEach(d=>{const mine=S.cues.filter(c=>{const k=JSON.stringify([c.device,c.do,c.v,c.label]);return c.device===d.id&&c.v.text!==""&&!seen.has(k)&&seen.add(k)});if(!mine.length)return;
+  list.append($("div",{class:"lbl",text:d.name}),...mine.map(c=>$("button",{onclick:()=>{w.close();const [x,at]=where;cuePut({...c,v:{...c.v},section:x.index,at})}},c.label||cueWords(c),c.label?$("small",{text:cueWords(c)}):"")))});
+ w=popup("Use a cue again",[list],{anchor:btn,width:300})}
 // drag a cue in the picture: to the beat, or with ⌥ to a quarter of one
 function cueDrag(e,c,el,tot){if(e.button)return;e.preventDefault();const box=el.parentNode,x0=e.clientX,from=cueSec(c).start+c.at;let to=from;cueSel=c.id;cueDev=c.device;el.setPointerCapture(e.pointerId);
  el.onpointermove=ev=>{const step=ev.altKey?4:1,b=from+(ev.clientX-x0)/box.getBoundingClientRect().width*tot;if(Math.abs(ev.clientX-x0)<4&&to===from)return;
@@ -98,11 +112,12 @@ function cueRow(c,x){const n=S.numerator||4,bar=Math.floor(c.at/n),bad=cueBad(c)
   $("button",{title:"Delete this cue","aria-label":"Delete this cue",onclick:()=>cueDelete(c)},"✕"));
  return bad?$("div",{},row,$("div",{class:"cuewhy"},bsMark("fix"),$("span",{text:bad}))):row}
 function cueList(){const box=$("div",{class:"cuelist"});
- cueSecs().forEach(x=>{const mine=S.cues.filter(c=>c.section===x.index),like=x.name==="Count In"?[]:cueAlike(x),kind=x.name.replace(/\s*\d+[a-z]?$/i,"");
-  box.append($("div",{class:"cuesec"},$("div",{class:"cuehead"},$("span",{class:"swatch",style:"background:"+(x.name==="Count In"?"var(--n25)":secColor(x.name))}),$("b",{text:x.name})),
+ cueSecs().forEach(x=>{const mine=S.cues.filter(c=>c.section===x.index);
+  box.append($("div",{class:"cuesec"},$("div",{class:"cuehead"},$("span",{class:"swatch",style:"background:"+cueColor(x)}),$("b",{text:x.name})),
    $("div",{class:"cuerows"},...mine.map(c=>cueRow(c,x)),$("div",{class:"row"},
     $("button",{class:"cueplus",title:"Add a cue on "+x.name+"'s downbeat",onclick:()=>cueAdd(x,0)},"+ Cue"),
-    mine.length&&like.length?$("button",{class:"cueplus",title:like.map(y=>y.name).join(", "),onclick:()=>cueCopy(x)},"Copy to "+(like.length>1?"the other "+like.length+" "+kind+" sections":like[0].name)):""))))});
+    S.cues.length?$("button",{class:"cueplus",title:"Add one that's already in the song, on "+x.name+"'s downbeat","aria-haspopup":"dialog",onclick:e=>cueAgainOpen([x,0],e.currentTarget)},"Use again…"):"",
+    mine.length?$("button",{class:"cueplus","aria-haspopup":"dialog",onclick:e=>cueCopyOpen(x,e.currentTarget)},"Copy to…"):""))))});
  const lost=S.cues.filter(c=>!cueSec(c));
  if(lost.length)box.append($("div",{class:"cuesec"},$("div",{class:"cuehead"},bsMark("fix"),$("b",{text:"No section"})),$("div",{class:"cuerows"},...lost.map(c=>$("div",{class:"row"},$("span",{text:cueWords(c)}),$("button",{onclick:()=>cueDelete(c)},"Delete"))))));
  return box}
@@ -114,7 +129,8 @@ function drawCues(m){cueInit();const ds=cueDevs();
   m.append(pane(card,"cues",{main:true,held:()=>true}));return}
  const on=solo==="ref"&&(soloPlay||soloLoad),play=$("button",{class:"play solo-ref"+(soloPlay?" on":""),onclick:spaceToggle},on?"❚❚ Stop":"▶ Play");
  card.append($("div",{class:"cuebody"},$("div",{class:"row"},play,$("span",{id:"stemtime",class:"lbl",text:fmt(Math.floor(stemTime()))}),
-   ...ds.map(d=>$("button",{title:"Add a cue for "+d.name+" at the playhead"+(d.id===(cueDev||ds[0].id)?" (C)":""),onclick:()=>cueAddHere(d.id)},"+ "+d.name))),
+   ...ds.map(d=>$("button",{title:"Add a cue for "+d.name+" at the playhead"+(d.id===(cueDev||ds[0].id)?" (C)":""),onclick:()=>cueAddHere(d.id)},"+ "+d.name)),
+   S.cues.length?$("button",{title:"Add one that's already in the song, at the playhead","aria-haspopup":"dialog",onclick:e=>cueAgainOpen(cueHere(),e.currentTarget)},"Use again…"):""),
   cuePicture(),cueList()));
  m.append(pane(card,"cues",{main:true}));stemTick()}
 // ---- devices: shared by every song
