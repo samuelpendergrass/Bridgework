@@ -120,13 +120,15 @@ makes `dist/Bridgework.mcpb`. Each release has it too, with the same version num
 [the newest one](https://github.com/samuelpendergrass/Bridgework/releases/latest/download/Bridgework.mcpb). Open Bridgework, then
 double-click that file and choose Install. Claude doesn't update it by itself: to update, install the newer file the same way.
 
-### Rehearsal tracks
+### Cues
 
 The Song editor's **Cues** tab stores MIDI and OSC cues with the song, for a Helix,
 Kemper, grandMA2, grandMA3 or anything else. Play the song and press C to drop one,
 or add it to a section. For MIDI, add a MIDI track with the device's name to
 Template.als, outside any group, and set its MIDI To. OSC and Helix snapshots are
 sent by AbleSet Pro.
+
+### Rehearsal tracks
 
 On the Song editor's **Stem Mix** and **Custom tracks** tabs, the **Rehearsal** column
 says whose part each track is. Drums, bass, piano, acoustic, electric and named vocal
