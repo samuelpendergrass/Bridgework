@@ -887,13 +887,25 @@ async function saveSettingsPage(){setMsg="";await SETSAVE();if(!/^Saved/.test(se
 async function leaveFor(hsh){if(await askLeave("This page has changes you haven't saved.",saveSettingsPage)){SKIPGUARD=true;location.hash=hsh}}
 function go(v,extra){const hsh="#"+v+(extra?"/"+extra:"");if(location.hash===hsh)route();else if(unsaved())leaveFor(hsh);else{SKIPGUARD=true;location.hash=hsh}}
 let SKIPGUARD=false;
+// One song is selected in the whole app (sel): the last one picked, in the Library, the Song editor, the service or its order
+// in the sidebar. Each page opens on it. SV.seen is what was selected in the service when that was last looked at, so a song
+// it starts on by itself isn't taken for a pick; null makes the next look count, as clicking what's already selected does.
+function setSong(f){if(sel!==f){sel=f;selArr=0;selPick=""}store("tb.app.sel",f);svcFollow()}
+const svcRow=()=>{const m=String(SV.sel||"").match(/^r(\d+)$/);return m&&SV.P?SV.P.items[+m[1]]:null};
+const svcFind=()=>SV.P?SV.P.items.findIndex(r=>r.song&&r.folder&&r.folder===sel):-1;
+// the service selects it too, if it's in there (the one that's selected, when a song is in there twice)
+function svcFollow(){const r=svcRow();if(r&&r.song&&r.folder===sel){SV.seen=SV.sel;return}const i=svcFind();if(i>=0)SV.sel=SV.seen="r"+i}
+function svcPicked(){if(view!=="services"&&view!=="chat"||!SV.P||SV.sel===SV.seen)return;SV.seen=SV.sel;
+ const r=svcRow();if(r&&r.song&&r.folder&&song(r.folder))setSong(r.folder)}
+// the Song editor, on the selected song
+function goEditor(){const f=sel&&song(sel)?sel:ed.folder;if(f&&f!==ed.folder)openEditor(f);else go("editor",f?enc(f):"")}
 function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=parts[0]||"library";
  if(view==="editor"&&v!=="editor")quietEditor();
  if(VERS&&v!=="services")verClose();
  // back from another page: a song may have changed (a new default mix, lyrics, a reference), so read the service again
  if(v!==view&&(v==="library"||v==="services")){SVT.key="";secsNow++;if(v==="services"&&SV.P)loadPlanQuiet()}
  view=["library","editor","services","chat","tools","settings"].includes(v)?v:"library";
- if(view==="editor"&&parts[1]){const f=decodeURIComponent(parts[1]);if(f!==ed.folder&&!loadEditor(f)){history.replaceState(null,"","#editor/"+enc(ed.folder));LASTHASH=location.hash}}
+ if(view==="editor"&&parts[1]){const f=decodeURIComponent(parts[1]);if(f!==ed.folder){if(loadEditor(f))setSong(f);else{history.replaceState(null,"","#editor/"+enc(ed.folder));LASTHASH=location.hash}}}
  if(view==="editor"&&!parts[1]&&!ed.folder&&sel)loadEditor(sel);
  if(view==="tools")toolOpen(parts[1]||"");
  if(view==="settings"&&parts[1]){setTab=OLD_TABS[parts[1]]||parts[1];if(parts[2])FOLDS[parts[2]]=true}      // #settings/profile/fold-h opens that panel too
@@ -911,7 +923,7 @@ const SCROLLERS="#view .svbody,#view .svwrap,#view .svmain,#view .center,#view .
 // Text typed into a field (and not saved yet) survives a redraw: the page redraws when the
 // window comes back, when the Library is read again, and so on.
 document.addEventListener("input",e=>{const t=e.target;if(t&&t.id&&/^(INPUT|TEXTAREA)$/.test(t.tagName))t.dataset.typed="1"},true);
-function render(){const same=lastView===view,keep=[...document.querySelectorAll(SCROLLERS)].map(e=>[e.scrollTop,e.scrollLeft]);
+function render(){svcPicked();const same=lastView===view,keep=[...document.querySelectorAll(SCROLLERS)].map(e=>[e.scrollTop,e.scrollLeft]);
  const gf=SV.gapFocus||(same&&document.activeElement&&/^(gap(grip|less|more|num)|pad(start|end)|slow(from)?-\d+)$/.test(document.activeElement.id)?document.activeElement.id:"");SV.gapFocus="";
  const typed=same?[...document.querySelectorAll("input[data-typed],textarea[data-typed]")].map(e=>[e.id,e.value]):[];
  renderInner();renderSide();lastView=view;renderAddService();renderBuildSummary();chDraw();
@@ -958,8 +970,7 @@ function svcFolder(){const P=SV.P,x=curSaved(),st=(x&&x.service_type_id)||SV.st,
  return name}
 function renderNav(){const n=document.getElementById("nav");n.innerHTML="";
  [["library","Library"],["editor","Song editor"]].forEach(([k,l])=>n.append(h("button",{class:view===k?"on":"","aria-current":view===k?"page":null,
-  onclick:()=>{const s=k==="editor"&&view==="library"&&openSong();         // the song that's open in the Library is the one to edit
-   if(s&&s.folder!==ed.folder)openEditor(s.folder);else go(k,k==="editor"&&ed.folder?enc(ed.folder):"")}},l)));
+  onclick:()=>k==="editor"?goEditor():go(k)},l)));
  n.append(svcTab());
  const r=document.getElementById("hright");r.innerHTML="";
  if(L&&L.songs.length){const s=L.songs,local=s.filter(x=>!x.files.online).length,online=s.filter(x=>x.files.online).length,dl=s.filter(x=>x.downloading).length;
@@ -2184,7 +2195,7 @@ document.addEventListener("click",e=>{if(view!=="library"||!e.target.closest||!e
 function rowClick(e,s,list){
  if(e.shiftKey&&pickAnchor){const ids=list.map(x=>x.folder),a=ids.indexOf(pickAnchor),b=ids.indexOf(s.folder);
   if(a>=0&&b>=0){if(!e.metaKey&&!e.ctrlKey)picked.clear();ids.slice(Math.min(a,b),Math.max(a,b)+1).forEach(i=>picked.add(i));render();return}}
- if(e.metaKey||e.ctrlKey){if(!picked.size&&selOpen&&sel&&sel!==s.folder)picked.add(sel);togglePick(s.folder);pickAnchor=s.folder;if(picked.size===1)sel=[...picked][0];render();return}
+ if(e.metaKey||e.ctrlKey){if(!picked.size&&selOpen&&sel&&sel!==s.folder)picked.add(sel);togglePick(s.folder);pickAnchor=s.folder;if(picked.size===1)setSong([...picked][0]);render();return}
  CLICKED=s.folder;const had=picked.size;picked.clear();pickAnchor=s.folder;if(isOpen(s)&&!had)closeSong();else selectSong(s.folder)}
 // ↑ and ↓ go from song to song, taking what's open along; Space opens and closes; Return is the Song editor
 function rowKey(e,s,list){if(e.target!==e.currentTarget)return;
@@ -2216,7 +2227,7 @@ function holdRow(f,draw){const a=songRow(f),y=a&&a.getBoundingClientRect().top;d
  const d=r.nextElementSibling;if(!d||!d.classList.contains("songopen"))return;
  const box=w.getBoundingClientRect(),top=r.getBoundingClientRect().top-box.top-w.querySelector("thead").offsetHeight,over=d.getBoundingClientRect().bottom-box.bottom;
  if(top<0)w.scrollTop+=top;else if(over>0)w.scrollTop+=Math.min(over+1,top)}
-function selectSong(f){if(sel!==f){sel=f;selArr=0;selPick="";store("tb.app.sel",f)}selOpen=true;holdRow(f,render)}
+function selectSong(f){setSong(f);selOpen=true;holdRow(f,render)}
 const openSong=()=>selOpen&&L&&filtered().find(s=>s.folder===sel)||null;
 // what's for the open song, in the row over the list: its set in Live (the arrangement that's picked), and the rest under ⋯
 function songBtns(){const s=openSong(),x=s&&(s.arrangements[selArr]||s.arrangements[0]),pick="Click a song in the list first";
@@ -2230,7 +2241,8 @@ function openFold(path){fold=path;store("tb.app.fold",path);render();const w=doc
  const s=openSong(),r=s&&songRow(s.folder);if(!r)return;const box=w.getBoundingClientRect(),y=r.getBoundingClientRect().top;
  if(y+r.offsetHeight+Math.min(r.nextElementSibling.offsetHeight,150)<=box.bottom)return;
  const before=r.previousElementSibling;w.scrollTop=y-box.top-w.querySelector("thead").offsetHeight-(before?before.offsetHeight+34:0)}
-function closeSong(){selOpen=false;holdRow(sel,render)}
+// closed again, it isn't picked any more: the Song editor's song is
+function closeSong(){selOpen=false;holdRow(sel,render);if(ed.folder)setSong(ed.folder)}
 // opens a song wherever it is: out of the folder, search or filter that leaves it out
 function showSong(f){const s=song(f);if(s&&!filtered().includes(s)){q="";filt="all";if(!inFold(s,fold)){fold=null;store("tb.app.fold",fold)}}picked.clear();selectSong(f)}
 // songs ticked: move or loan them all, in place of the list's headings
@@ -2446,18 +2458,19 @@ async function abletonDialog(done){let r;
   msg,h("div",{class:"dlgbtns"},h("button",{class:"btn",onclick:close},"Cancel"),go)],{focus:naming?t:go,locked:()=>busy});if(naming)t.select()}
 
 // ---- song editor tab --------------------------------------------------------------
-function openEditor(folder,tab,arr,sure){if(!loadEditor(folder,tab,arr,true,sure)){pickOpen=false;renderEdbar();return}sel=folder;store("tb.app.sel",folder);go("editor",enc(folder))}
+function openEditor(folder,tab,arr,sure){if(!loadEditor(folder,tab,arr,true,sure)){pickOpen=false;renderEdbar();return}setSong(folder);go("editor",enc(folder))}
 // Switching songs keeps the tab that's open. Unsaved changes are asked about here, not by the
 // browser's own leave prompt: "Stay on page" there kept the old song while the picker showed the new one.
 // false: it's asking, and opens the song itself if the answer is yes
 function loadEditor(folder,tab,arr,force,sure){if(folder===ed.folder&&!tab&&!force)return true;
  const fr=document.getElementById("ed");let w=null;try{w=ed.folder&&fr.contentWindow&&fr.contentWindow.bwTab?fr.contentWindow:null}catch(e){}
  if(w){try{if(!sure&&w.bwDirty()){const s=song(ed.folder);
-   askLeave((s?"“"+s.title+"”":"This song")+" has unsaved changes.",()=>w.bwSave()).then(ok=>{if(ok)openEditor(folder,tab,arr,true)});return false}
+   askLeave((s?"“"+s.title+"”":"This song")+" has unsaved changes.",()=>w.bwSave()).then(ok=>{if(ok)openEditor(folder,tab,arr,true);else if(ed.folder){setSong(ed.folder);render()}});return false}
    if(!tab)tab=w.bwTab();w.onbeforeunload=null}catch(e){}}
  ed.incomplete=false;
  const p=new URLSearchParams({embed:"1"});if(tab==="espanol"){tab="lyrics";p.set("es","1")}if(tab==="recording"){tab="song";p.set("open","source")}if(tab)p.set("tab",tab);if(arr)p.set("arr",arr);
- ED={};ed.folder=folder;ed.src="/song/"+enc(folder)+"/?"+p;fr.src=ed.src;pickOpen=false;return true}
+ ED={};ed.folder=folder;ed.src="/song/"+enc(folder)+"/?"+p;fr.contentWindow.location.replace(ed.src);      // not fr.src: the browser's Back would change the song in here and leave its title
+ pickOpen=false;return true}
 // the banner's status blocks: Song setup (as in the Library) and Google Drive, each a label over a value.
 // Song setup jumps to the tab that needs work, in the open editor (no reload, nothing lost).
 function edGoTab(t){const fr=document.getElementById("ed");try{fr.contentWindow.postMessage({tb:"goTab",tab:t},"*")}catch(e){}}
@@ -2633,8 +2646,9 @@ function sideFull(){const P=SV.P;
  return [head,body]}
 function sidePick(r,i){
  // the Song editor stays put: a song opens here, one not linked yet asks for its Library song, anything else is just marked
- if(view==="editor"){SV.sel="r"+i;if(r.song&&r.folder&&song(r.folder)){if(r.folder!==ed.folder)openEditor(r.folder);else render()}else if(r.song||r.type==="song")songPicker(r);else render();return}
- SV.sel="r"+i;if(view!=="services"&&view!=="chat")go("services");else{render();const el=document.querySelector(".overview .sel");if(el&&el.scrollIntoView)el.scrollIntoView({block:"nearest"})}}
+ if(view==="editor"){if(r.song&&r.folder&&song(r.folder)){if(r.folder!==ed.folder)openEditor(r.folder);if(r.folder===ed.folder)SV.sel=SV.seen="r"+i;render();return}      // (not yet, while it asks about unsaved changes)
+  SV.sel="r"+i;if(r.song||r.type==="song")songPicker(r);else render();return}
+ SV.sel="r"+i;SV.seen=null;if(view!=="services"&&view!=="chat")go("services");else{render();const el=document.querySelector(".overview .sel");if(el&&el.scrollIntoView)el.scrollIntoView({block:"nearest"})}}
 // a tag's fix: the Song editor tab or Settings page it names, else this item in the Service editor
 function sideFix(r,i,fix){const [k,v]=fix.split(":");
  if(k==="song"&&r.folder&&song(r.folder))return openEditor(r.folder,v,v==="arrange"&&r.arrangement&&!isWhole(r.arrangement)?r.arrangement:undefined);
@@ -2779,7 +2793,7 @@ async function loadSaved(){if(SV.savedBusy)return;SV.savedBusy=true;
 // a saved service opens from the Drive; Planning Center is only asked for a plan that hasn't been saved yet
 async function loadPlan(){if(!SV.plan||(!SV.st&&!/^local-/.test(SV.plan)))return;store("tb.app.st",SV.st);store("tb.app.plan",SV.plan);SV.loading=true;SV.P=null;SV.sel=null;SV.closed=ALLFOLDED();render();
  try{SV.P=await api(planUrl());SV.err=""}catch(e){SV.err=e.message}SV.loading=false;
- if(SV.selAfterLoad&&SV.P){const k=SV.P.items.findIndex(y=>String(y.id)===SV.selAfterLoad);if(k>=0)SV.sel="r"+k}SV.selAfterLoad=null;render();
+ if(SV.selAfterLoad&&SV.P){const k=SV.P.items.findIndex(y=>String(y.id)===SV.selAfterLoad);if(k>=0)SV.sel="r"+k}SV.selAfterLoad=null;if(!SV.sel&&ed.folder)svcFollow();render();
  if(SV.reviewAfterLoad){SV.reviewAfterLoad=false;if(SV.P)refreshLive()}}
 // read Planning Center again, keeping the page as it is
 async function refreshLive(){if(!SV.plan||SV.refreshing)return;SV.refreshing=true;render();
@@ -2886,7 +2900,7 @@ function servicesView(){
  if(msgs.childNodes.length)wrap.append(msgs);
  const P=SV.P;
  if(SV.loading||!P){wrap.append(SV.loading||SV.plan?h("p",{class:"empty",text:SV.loading?"Opening the service…":""}):h("div",{class:"empty"},h("p",{text:"Which service are you working on?"}),h("button",{class:"btn primary",onclick:e=>{e.stopPropagation();SW.open=true;render()}},"Pick a service")));return wrap}
- if(!SV.sel){const i=P.items.findIndex(r=>r.song);SV.sel=i>=0?"r"+i:"r0"}
+ if(!SV.sel){const k=recall("tb.app.sel",null)===sel?svcFind():-1,i=k>=0?k:P.items.findIndex(r=>r.song);SV.sel=SV.seen=i>=0?"r"+i:"r0"}
  if(P.newer)wrap.append(h("div",{class:"warnbox",role:"status",text:"This service was saved by a newer version of Bridgework, so this Mac can show it but won't save changes or build it. Update this Mac (Settings > Updates)."}));
  wrap.append(h("div",{class:"svbody"},h("main",{class:"svmain"},svOverview(P),lyricsBanner(),inspector(P))));
  return wrap}
@@ -3104,7 +3118,7 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
  const run=campusRun(P),lead=run&&run.lead||0;
  let t=lead;onClock.forEach(o=>{o.t0=t;t+=Math.max(0,len(o.r));o.t1=t});
  const order=[],tOf=r=>T.find(x=>String(x.ra.id)===String(r.id));
- const pick=id=>()=>{SV.sel=id;render()};
+ const pick=id=>()=>{SV.sel=id;SV.seen=null;render()};
  const fill=(bar,pct,span)=>{bar.classList.add("ed");let n=0;
   const W=(a,b)=>"left:"+pct(a)+";width:calc("+Math.max(0,(b-a)/span*100)+"% - 2px)";
   const blk=(id,a,b,cls,label,title,r,style)=>{const el=h("button",{class:"oseg "+cls+(SV.sel===id?" sel":""),style:W(a,b)+(style||""),title,"aria-label":title,
