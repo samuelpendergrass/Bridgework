@@ -940,6 +940,10 @@ def _named(text: str, rows: List[dict]) -> List[int]:
 WHERE = re.compile(r"\b(on|to|into|at|after|before|from|through)\s+(the\s+)?((" + WHICH + r")\s+)?(pre-chorus|[a-z]+)\s?(\d{1,2})?(?![\w'’-])", re.I)
 
 
+ONLY = re.compile(r"(?<!out )(?<!drop )(?<!cut )(?<!skip )(?<!lose )\b(?:only|just)\s+(?:do |play |have |use |keep )?(?:the )?"
+                  r"((?:first|second|third|last|1st|2nd|3rd)\s+[a-z-]+|(?:verse|chorus|bridge|pre-?chorus|refrain|vamp|v|ch|br)\s?\d+)\b", re.I)
+
+
 def missed(root: Path, use: dict, text: str, part=None, play: Optional[list] = None, song: str = "", service: str = "", **more) -> str:
     """What to tell the model when it leaves out something other than what was said, or only some of it. "" when it fits."""
     if play:
@@ -956,6 +960,13 @@ def missed(root: Path, use: dict, text: str, part=None, play: Optional[list] = N
             _kind(re.split(r"[\s\d]", r["name"])[0]) == _kind(one.group(1)) for r in rows):
         return f"They want one {one.group(1)}, and that leaves out all of them. Call leave_out again and keep {rows[same[0]]['name']}."
     said = _named(WHERE.sub(" ", text), rows)
+    only = ONLY.search(text)
+    kept = _named(only.group(1), rows) if only else []
+    if len(kept) == 1:                                      # "only the first bridge": that one stays and the other bridges go
+        kind = lambda i: _kind(re.split(r"[\s\d]", rows[i]["name"])[0])
+        want = {i for i in range(len(rows)) if (i in mine or i in said or kind(i) == kind(kept[0])) and i != kept[0]}
+        return "" if set(mine) == want or not want else (
+            f"They want to keep {rows[kept[0]]['name']} and none of the others like it. Call leave_out again, with sections: {json.dumps([rows[i]['name'] for i in sorted(want)])}.")
     left = [rows[i]["name"] for i in said if i not in mine]
     if not left:
         return ""

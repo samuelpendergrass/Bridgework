@@ -135,6 +135,9 @@ def settled(root: Path, use: dict, name: str, args: dict, text: str, picked: Lis
 
 def doubt(root: Path, use: dict, name: str, args: dict, text: str) -> str:
     """What to tell the model, once, when what it left out doesn't fit what was said. "" when it does."""
+    if name == "play_from" and re.search(r"\b(again|twice|two times|2 times|2x|x ?2|repeat|double)\b", text, re.I):
+        return ("play_from plays each section once, and they want one more than once. Call set_order with every section to play, in order, and the one that repeats listed twice. "
+                "Call play_from again only if nothing repeats.")
     if name not in ("leave_out", "set_order") or not args.get("sections") or args.get("jump_from"):
         return ""
     song = str(args.get("song") or use.get("song") or "")
@@ -266,5 +269,8 @@ def run(root: Path, use: dict, name: str, args: dict, text: str, picked: List[di
     if name == "make_shorter":
         return go(versions.go, {"about": "shorter"}, "make it shorter" + (f": {args['length']}" if args.get("length") else ""), [], False)
     if name == "set_order":
+        songs = {str(i[k]).lower() for i in (chat._items(root, use)[0] or {}).get("items", []) for k in ("title", "song") if i.get(k)}
+        if songs and all(str(x).lower() in songs for x in args["sections"]):
+            return {"text": chat.CANT["order"]}, None       # the service's songs, not a song's sections
         return show(chat.propose(root, use, song["song"], sections=[places(x, have) + 1 for x in args["sections"]], **{"name": "New order", **extra}))
     return show(chat.propose(root, use, song["song"], arrangement=args["arrangement"], **extra))

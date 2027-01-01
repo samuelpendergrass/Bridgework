@@ -105,3 +105,22 @@ def test_a_blank_that_says_the_opposite_of_the_message_is_put_right(root):  # no
             ("a turnaround leading into the bridge", "add_section", {"kind": "Turnaround", "after": "Bridge"}, ("add_section", {"kind": "Turnaround", "before": "Bridge"})),
             ("a turnaround after the bridge, into chorus 4", "add_section", {"kind": "Turnaround", "after": "Bridge"}, None)]:
         assert commands.settled(root, {}, name, args, text, []) == (want or (name, args)), text
+
+
+def test_the_order_of_the_songs_isnt_a_songs_order(root, model, unheard):  # noqa: F811
+    c = chat.Chat(root)
+    model.says = [("set_order", {**SONG, "sections": [HAIL]})]
+    t = _say(c, [{"text": "move all hail to the top"}])
+    assert t["text"] == chat.CANT["order"] and not t.get("change")
+
+
+def test_a_section_that_repeats_isnt_one_stretch(root, model, unheard):  # noqa: F811
+    c = chat.Chat(root)
+    model.says = [("play_from", {**SONG, "start": "Bridge"}), ("set_order", {**SONG, "sections": ["Bridge", "Bridge", "Ending"]})]
+    assert _plays(_say(c, [{"text": "all hail king jesus from the bridge, bridge again, and out"}])["change"]) == ["Bridge", "Bridge", "Ending"]
+
+
+def test_only_the_first_bridge_keeps_it(root):  # noqa: F811
+    _weekend(root, ["Verse 1", "Chorus", "Bridge", "Chorus", "Ending"])
+    got = chat.missed(root, {"song": HAIL}, "no ending and only the first chorus", part=["Ending"], song=HAIL)
+    assert "keep Chorus 1" in got and '["Chorus 3", "Ending"]' in got, got
