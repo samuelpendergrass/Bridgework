@@ -379,7 +379,7 @@ def clip_regions(song: si.Song, track: dict, placements: List[si.Placement],
     for p in placements:
         i = index.get(round(p.src_start, 6))
         core = core_of.get(i) if i is not None else None
-        if not core or core in track["skip"]:
+        if not core or core in track["skip"] or p.no_vocals and track.get("role") == "harmony":
             continue
         take = track["takes"].get(core)
         full = track.get("full")

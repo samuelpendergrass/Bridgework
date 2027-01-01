@@ -140,6 +140,12 @@ def item_cue(x):
     return v if isinstance(v, int) and not isinstance(v, bool) and v >= -1 else None
 
 
+def vocals_off(x) -> bool:
+    """A block that plays another section's audio with the vocal tracks silent: {"vocals": false}. Without it they play, as
+    they did in arrangements saved before there was a choice."""
+    return isinstance(x, dict) and x.get("vocals") is False
+
+
 def wants_audio_guide(x) -> bool:
     """A block with its audio chosen by hand keeps the Guide of its own section, unless it says otherwise."""
     return bool(isinstance(x, dict) and x.get("guide"))
@@ -194,7 +200,7 @@ def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
         out.append(Placement(wanted, a, b, t, guide=guide, lyric_src=lyr if isinstance(lyr, int) else None,
                              fade=item_fade(x, b - a, song.numerator), fade_in=fin, pre=pre, xl=max(0.0, -bleed), xr=max(0.0, bleed),
                              hard=bool(bleed and x.get("hard")),
-                             guide_off=cue == -1, guide_lib=lib,
+                             guide_off=cue == -1, guide_lib=lib, no_vocals=vocals_off(x),
                              lyric_alt=x.get("alt") if isinstance(x, dict) and isinstance(x.get("alt"), str) else None))
         t += b - a
     cuts = sum(1 for x, y in zip(out, out[1:]) if abs(x.src_end - y.src_start) > 1e-6)

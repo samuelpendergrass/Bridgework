@@ -931,6 +931,24 @@ def test_replaced_audio_keeps_its_own_guide_and_no_lyrics_silences_vocals():
         [{"name": "V", "audio": 4, "guide": True}, "W"]
 
 
+def test_vocal_tracks_are_silent_where_a_block_says_so():
+    """Verse 1 on Verse 2's audio: they'd sing Verse 2's words. Saved without a word about it, they play as they always did."""
+    from bridgework import arrange, custom_tracks, editor
+    names = ["Intro", "Verse 1", "Chorus", "Verse 2"]
+    secs = [si.Section("Count In", 0)] + [si.Section(n, 8 + 32 * i) for i, n in enumerate(names)] + [si.Section("", 136)]
+    song = si.Song(Path("x"), "S", "C", 120, 4, [], secs, length=144)
+    block = {"name": "Verse 1", "audio": 4, "lyrics": 2}
+    plays = lambda seq, stem: [r.dst_start for r in si.stem_regions(stem, arrange.place(song, seq)[0], 4)]
+    off, on = ["Intro", dict(block, vocals=False), "Chorus"], ["Intro", block, "Chorus"]
+    assert 40 in plays(on, "BGVs") and 40 not in plays(off, "BGVs") and plays(off, "Bass") == plays(on, "Bass")
+    take = {"name": "Harmony", "role": "harmony", "skip": [], "takes": {}, "pickup": 0, "full": {"file": "a.wav", "start": 0, "end": 136}}
+    at = lambda seq, role: [r.dst_start for _, r in custom_tracks.clip_regions(song, dict(take, role=role), arrange.place(song, seq)[0], {n: n for n in names})]
+    assert at(on, "harmony") == at(off, "instrument") and set(at(on, "harmony")) - set(at(off, "harmony")) == {40}
+    L = editor.arrangement_layout(song, off)
+    assert L["blocks"][2]["no_vocals"] and not any(r["d0"] <= 40 < r["d1"] for r in L["regions"]["vocal"])
+    assert editor.clean_arrangements([{"name": "A", "sequence": [off[1], {"name": "W", "vocals": False}]}])[0]["sequence"] == [off[1], "W"]
+
+
 def test_a_block_can_play_only_its_first_bars():
     from bridgework import arrange, editor
     names = ["Intro", "Verse 1", "Chorus"]

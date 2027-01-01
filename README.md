@@ -289,7 +289,8 @@ The **Arrangements** tab keeps arrangements with the song (in
 `Bridgework/settings.json`): click or drag the song's sections into a strip,
 drag to reorder, ⌥-drag to copy, Delete to remove. Each part shows where it comes
 from in the song and which lyrics it plays; cuts are marked, with the bar count
-and length. Planning Center arrangements can be copied in to change them (read
+and length. Drop a section onto another to give it that audio: its lyrics stay, and the
+vocal tracks are off there until **Vocals** turns them on. Planning Center arrangements can be copied in to change them (read
 only, as always). **Save & build** writes `<Song> - <Arrangement> vN.als` and its
 .pro. The ProPresenter file mirrors this tab: a Planning Center arrangement is
 only in it once it's copied in here.

@@ -186,6 +186,8 @@ def clean_arrangements(items, imported: str = "") -> list:
                         item[k] = v
                 if x.get("guide") is True and "audio" in item:      # use the audio's own Guide too
                     item["guide"] = True
+                if x.get("vocals") is False and "audio" in item:   # the vocal tracks silent: they'd sing the other section's words
+                    item["vocals"] = False
                 if isinstance(x.get("bars"), int) and not isinstance(x.get("bars"), bool) and 0 < x["bars"] <= 200:
                     item["bars"] = x["bars"]                         # a shortened section
                 f = x.get("fade")
@@ -255,7 +257,7 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
     blocks = [{"name": p.name, "index": index.get(round(p.src_start, 6)), "src_start": p.src_start,
                "src_end": p.src_end, "start": p.dst_start, "end": p.dst_end,
                "lyrics": (lambda v: -1 if v is None else v)(si.lyric_section(p, index)),
-               "no_lyrics": p.lyric_src == -1,
+               "no_lyrics": p.lyric_src == -1, "no_vocals": p.no_vocals,
                "guide": [p.guide[0], p.guide[1]] if p.guide else None,
                "guide_off": p.guide_off, "guide_says": says(p), "alt": p.lyric_alt, "guide_lib": bool(p.guide_lib),
                "guide_missing": not p.guide_off and not p.guide_lib and w is not None and not has_cue(p.name)
@@ -279,5 +281,5 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
                 "set": {"file": set_rel, "key": ss.key, "bpm": ss.bpm,
                         "notes": [n.split("] ", 1)[-1] for n in ss.notes if n.startswith("[")]},
                 "plan": setaudio.play_plan(ss)}
-    regions = {"stems": play(placements), "vocal": play([p for p in placements if p.lyric_src != -1])}
+    regions = {"stems": play(placements), "vocal": play([p for p in placements if p.lyric_src != -1 and not p.no_vocals])}
     return {"blocks": blocks, "cuts": cuts, "beats": beats, "regions": regions, "click_end": si.click_end(song, placements)}

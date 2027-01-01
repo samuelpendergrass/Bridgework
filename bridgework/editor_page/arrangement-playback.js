@@ -4,7 +4,7 @@ function apStop(reset){if(ap){const L=arrLayout;apP=Math.min(apTime(),L&&L.beats
 // runs of the song played straight on; the Guide switches a bar early at every cut
 function apRegions(L,kind){const n=S.numerator||4,out=[];
  if((kind===""||kind==="vocal")&&L.regions)return L.regions[kind===""?"stems":"vocal"].map(r=>({s0:r.s0,s1:r.s1,d0:r.d0,d1:r.d1,fin:r.fin||0,fout:r.fout||0}));
- L.blocks.forEach(b=>{if(kind==="vocal"&&b.no_lyrics)return;if(kind==="guide"&&b.guide_off)return;let s0=b.src_start,s1=b.src_end;
+ L.blocks.forEach(b=>{if(kind==="vocal"&&(b.no_lyrics||b.no_vocals))return;if(kind==="guide"&&b.guide_off)return;let s0=b.src_start,s1=b.src_end;
   if(kind==="guide"&&b.guide){s0=b.guide[0];s1=s0+Math.min(b.src_end-b.src_start,b.guide[1]-b.guide[0])}
   const l=out[out.length-1];
   if(l&&Math.abs(l.s1-s0)<1e-6&&Math.abs(l.d1-b.start)<1e-6){l.s1=s1;l.d1=b.start+(s1-s0)}else out.push({s0,s1,d0:b.start,d1:b.start+(s1-s0)})});
@@ -48,7 +48,7 @@ async function apPlaySet(L){const pl=L.plan,bpm=L.set.bpm||S.bpm;
  apBusy=false;apPaint();apTick()}
 async function apPlay(){const L=arrBlocks();if(!L||!L.beats)return;if(L.set&&!(L.plan&&L.plan.tracks&&L.plan.tracks.length))return;if(ap){apStop();return}if(apBusy)return;pvStop();apBusy=true;apPaint();
  if(L.set)return apPlaySet(L);
- try{const {files,offs,g}=apFiles(L.blocks.some(b=>b.no_lyrics));
+ try{const {files,offs,g}=apFiles(L.blocks.some(b=>b.no_lyrics||b.no_vocals));
   const bufs=await loadBufs(files,t=>{apLoad=t;apPaint()});
   if(AC.state==="suspended")AC.resume();
   if(apP>=L.beats-0.01)apP=0;
