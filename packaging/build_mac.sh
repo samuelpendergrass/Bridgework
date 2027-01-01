@@ -21,6 +21,7 @@ python3 -m PyInstaller packaging/launcher.py \
   --paths . \
   --add-data "bridgework/skeletons:bridgework/skeletons" \
   --add-data "bridgework/app_page.html:bridgework" \
+  --add-data "bridgework/find.js:bridgework" \
   --add-data "bridgework/chat_page.js:bridgework" \
   --add-data "bridgework/ui.css:bridgework" \
   --add-data "bridgework/ui.js:bridgework" \

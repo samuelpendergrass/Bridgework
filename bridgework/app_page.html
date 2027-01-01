@@ -35,6 +35,7 @@ nav.main .svctab .ar:hover,nav.main .svctab .ar[aria-expanded=true]{background:v
 .chip{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);font-size:13px}
 .btn.blue{background:var(--blue-bg);border-color:var(--blue-line);color:var(--blue-lt);font-weight:600}
 .gear{width:44px;height:44px;padding:0}
+
 .toolsb{height:44px}.toolsb.on{border-color:var(--accent);color:var(--accent);background:var(--n19)}
 .gear.on{border-color:var(--accent);color:var(--accent);background:var(--n19)}
 
@@ -749,6 +750,8 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 .chmini{display:flex;gap:3px;padding:2px 6px 9px}.chmini span{flex:1 1 0;min-width:0;height:22px;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:4px;color:#fff;font-size:10.5px;font-weight:600}.chmini .on{box-shadow:0 0 0 2px var(--text)}.chmini .off{opacity:.4}
 #chmenu button{display:flex;align-items:center;gap:11px;width:100%;min-height:40px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--text);text-align:left}#chmenu button.on{background:var(--accent-bg2);font-weight:600}#chmenu button:hover{background:var(--n19)}#chmenu button.on:hover{background:var(--accent-bg2)}
 #chmenu button i{flex:none;width:12px;height:12px;border-radius:3px}#chmenu button em{flex:1;text-align:right;font-style:normal;font-weight:400;font-size:13px;color:var(--dim)}
+#chmenu.chfar{width:580px;display:flex;flex-direction:column}.chlist{min-height:0;overflow:auto}.chlist .lpk-h{padding:10px 12px 4px}
+#chmenu button.chplace{gap:8px;white-space:nowrap}.chplace svg{flex:none;color:var(--dim)}.chplace strong{font-weight:inherit;overflow:hidden;text-overflow:ellipsis}#chmenu .chplace em{flex:none;margin-left:auto;padding-left:12px}.chplace span{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--dim)}
 .chfoot{margin-top:5px;padding:8px 12px 2px;border-top:1px solid var(--line);font-size:12.5px;color:var(--dim)}
 .chmark{outline:2px dashed var(--attn);outline-offset:-1px}
 body.haschat .toast{bottom:76px}
@@ -4723,6 +4726,7 @@ function settingsView(){SETDIRTY=SETSAVE=null;if(!SET){loadSettings();return h("
  if(setTab==="model")m.append(...modelSettings(sec));
  return h("div",{class:"cols"},side,m)}
 
+__FIND_JS__
 __CHAT_JS__
 // ---- start ------------------------------------------------------------------------
 // the editor saves things the Library shows (arrangements, lyrics, builds): read it again when going back

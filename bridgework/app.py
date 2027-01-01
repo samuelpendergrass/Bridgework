@@ -3285,6 +3285,8 @@ PAGE_FILE = Path(__file__).parent / "app_page.html"
 def app_page(root: Path) -> bytes:
     """The app's page, with this Mac's theme and the church's section colours (the Song editor's) for song maps."""
     from .pro_build import section_colors
-    html = PAGE_FILE.read_text(encoding="utf-8").replace("__CHAT_JS__", PAGE_FILE.with_name("chat_page.js").read_text(encoding="utf-8"), 1)
+    html = PAGE_FILE.read_text(encoding="utf-8")
+    for mark, name in (("__FIND_JS__", "find.js"), ("__CHAT_JS__", "chat_page.js")):
+        html = html.replace(mark, PAGE_FILE.with_name(name).read_text(encoding="utf-8"), 1)
     return themes.dress(html, "app", load_config().get("theme"),
                         section_colors(paths.read_settings(root))).encode("utf-8")

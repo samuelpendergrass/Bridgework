@@ -26,6 +26,14 @@ desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/act
 - A picked section becomes a label in its section color, and the model is given that exact section, not the shorthand.
 - The song is the one named, or else the one selected.
 
+**Finding a place.** The same box lists places in the app and songs as you type ("pad", "harbor light lyrics"), from
+`find.js`, without the model.
+- When it reads as looking for something, the first one is highlighted and Return goes there. When it reads as a request or a
+  question ("mute the electric guitar"), nothing is highlighted: Return asks the chat, ↓ picks a place.
+- Sections come first when the last word is one ("bridge"), with up to three places under them.
+- "Where do I" with nothing after it lists every place. A place in a song asks which song when none is open.
+- No places while the chat's own question is waiting, or once a section label is in the message.
+
 ## How it's built
 - `chat.py` looks up the service, the song and the sections the words mean before the model sees a message, so a small model
   has less to get wrong. The model has `read_service`, `read_song`, `change_part`, `use_dynamics`, `propose_change`, `propose_mix` and `last_played`; nothing it can call saves anything.
