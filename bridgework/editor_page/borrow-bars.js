@@ -12,6 +12,7 @@ let barSel=null,           // the piece picked: its first bar
  barRange=null,            // the bars picked: [first, after the last]
  barRows=[],               // the tracks picked; none: all of them together
  barDot=null,              // the fade picked: {k: the bar line, side: "b", "a" (a crossfade's start, end) or ""}
+ barPick=false,            // whether the list of sections to play is open
  barFoc="",barBody=null,barTrial=null;      // what had the focus; the part as last laid out; the sequence as it would be while something's dragged
 const secAt=x=>S.sections.find(s=>s.index===x);
 const secBars=s=>Math.max(1,Math.round(s.bars||1));
@@ -196,12 +197,11 @@ function stretches(q,j,t){const b=partAt(j),n=blockBars(j),N=S.numerator||4,quie
 function partLane(V,t,say){const {i,n,L,R,W,P,own}=V,N=S.numerator||4,q=seqNow(),id=laneId(t),on=picked().includes(t),base=t==null?[]:trackBase(swapsOf(q[i]),own,isSung(t)),w=x=>100*x/W;
  const el=$("div",{class:"barlane"+(t==null?"":" half")+(on?" cur":""),id,tabindex:"-1",...rangeHandle(V,t)});
  // the parts next to it, as far as they show
- for(const [j,from,to,x] of [[i-1,blockBars(i-1)-L,blockBars(i-1),-L],[i+1,0,R,n]])if(to>from)for(const s of stretches(q,j,t)){const a=Math.max(from,s.a),b=Math.min(to,s.b);if(b>a)el.append($("div",{class:"barpiece next"+(s.off?" off":""),title:bn(q[j])+". Click to open it",style:`left:${P(x+a-from)}%;width:${w(b-a)}%;--c:${s.run&&!s.off?lentColor(bn(q[j]),secAt(s.run.audio).name):secColor(bn(q[j]))}`,
-  onpointerdown:e=>e.stopPropagation(),onclick:e=>{e.stopPropagation();const r=barRows;setSel([j]);barRows=r;draw()}},s.off?null:barCanvas(s.beat,b-a,s.one,s.sing,t,a-s.a),x+a-from===-L||x+a===n?$("span",{class:"barname",text:bn(q[j])}):null))}
+ for(const [j,from,to,x] of [[i-1,blockBars(i-1)-L,blockBars(i-1),-L],[i+1,0,R,n]])if(to>from)for(const s of stretches(q,j,t)){const a=Math.max(from,s.a),b=Math.min(to,s.b);if(b>a)el.append($("div",{class:"barpiece next"+(s.off?" off":""),style:`left:${P(x+a-from)}%;width:${w(b-a)}%;--c:${s.run&&!s.off?lentColor(bn(q[j]),secAt(s.run.audio).name):secColor(bn(q[j]))}`},s.off?null:barCanvas(s.beat,b-a,s.one,s.sing,t,a-s.a),x+a-from===-L||x+a===n?$("span",{class:"barname",text:bn(q[j])}):null))}
  for(const s of stretches(q,i,t)){const r=s.run,sel=r&&on&&r.at===barSel,name=r&&!r.off?secAt(r.audio).name:"",says=r?r.off?"Silent":name+" · "+barsText(r.from,r.one)+(r.bars>r.one?", repeated":""):s.off?"Vocals off":"";
   el.append($("div",{class:"barpiece"+(r?"":" own")+(s.off?" off":"")+(sel?" on":"")+(r&&t!=null&&base.some(b=>alike(b,r))?" same":""),style:`left:${P(s.a)}%;width:${w(s.b-s.a)}%;--c:${name?lentColor(V.name,name):secColor(V.name)}`,
-    ...(r?{id:id+"at"+r.at,tabindex:"0",role:"button","aria-pressed":sel?"true":"false","aria-label":barsText(r.at,r.bars).replace("bar","Bar")+": "+says,title:says+"\nDrag to move it"+(r.off?"":" · ⌥-drag to play other bars of "+name)+" · Delete puts its own audio back",...runHandle(V,t,r,"move")}:{title:says})},
-   s.off?null:barCanvas(s.beat,s.b-s.a,s.one,s.sing,t),says?$("span",{class:"barname",text:says}):null,
+    ...(r?{id:id+"at"+r.at,tabindex:"0",role:"button","aria-pressed":sel?"true":"false","aria-label":barsText(r.at,r.bars).replace("bar","Bar")+": "+says,onkeydown:runHandle(V,t,r,"move").onkeydown}:{})},
+   s.off?null:barCanvas(s.beat,s.b-s.a,s.one,s.sing,t),r?$("div",{class:"barband",title:says+"\nDrag this bar to move it"+(r.off?"":" · ⌥-drag to play other bars of "+name)+" · Delete puts its own audio back",...runHandle(V,t,r,"move"),onkeydown:null},$("span",{class:"barname",text:says})):says?$("span",{class:"barname",text:says}):null,
    ...(sel?[["start","l","Where it starts"],["end","r","Where it ends"]].map(([how,side,label])=>$("span",{class:"bargrip "+side,title:label+": drag it",...runHandle(V,t,r,how)})):[])))}
  if(on&&barRange&&barSel==null)el.append($("div",{class:"barrange",style:`left:${P(barRange[0])}%;width:${w(barRange[1]-barRange[0])}%`}));
  for(const k of [0,n])if(k?R:L)el.append($("i",{class:"baredge",style:`left:${P(k)}%`}));
@@ -215,13 +215,13 @@ function partLane(V,t,say){const {i,n,L,R,W,P,own}=V,N=S.numerator||4,q=seqNow()
    title:label+(len?": "+lenText(len):"")+"\nDrag it"+(d.side?"":d.k===0&&L||d.k===n&&R?", or over the edge to crossfade with "+bn(q[d.k?i+1:i-1]):"")+" · double-click to remove it · ⌘-drag for any spot between beats",...dotHandle(V,t,d,d.x,lo,hi)}))});
  const s=say&&say(q);if(s)el.append($("div",{class:"barsay",style:`left:clamp(60px,${P(s.x)}%,calc(100% - 60px))`,text:s.text}));
  el.append($("div",{class:"barph",style:"display:none","data-from":V.b.start-L*N,"data-room":W*N}));return el}
-// drag across a row's own bars to pick them, down over more tracks for those too; a click picks the row (⌘ or ⇧: one more) and puts the playhead there
+// drag across a row's own bars to pick them, down over more tracks for those too; a click always puts the playhead there, and picks the row (⌘ or ⇧: one more) and what was borrowed there
 function rangeHandle(V,t){const {n,L,W}=V,N=S.numerator||4,names=barStems().map(s=>s.name),at=(e,box)=>Math.max(0,Math.min(n-1,Math.floor((e.clientX-box.left)/box.width*W-L)));
  return {onpointerdown:e=>{if(e.button)return;const lane=e.currentTarget,box=lane.getBoundingClientRect(),k0=at(e,box),add=e.metaKey||e.ctrlKey||e.shiftKey;lane.focus({preventScroll:true});barFoc=laneId(t);
    barDrag(e,lane,W,(d,v)=>{const k=at(v,box);barRange=[Math.min(k0,k),Math.max(k0,k)+1];barSel=null;barDot=null;
      if(t==null)barRows=[];else{const over=names.findIndex(x=>{const r=document.getElementById(laneId(x)).getBoundingClientRect();return v.clientY>=r.top-4&&v.clientY<=r.bottom+4}),a=names.indexOf(t),z=over<0?a:over;if(over>=0||!barRows.includes(t))barRows=names.slice(Math.min(a,z),Math.max(a,z)+1)}
      for(const x of [null,...(barOpen?names:[])])document.getElementById(laneId(x)).replaceWith(partLane(V,x,x===t?()=>({x:(barRange[0]+barRange[1])/2,text:barsText(barRange[0],barRange[1]-barRange[0]).replace("bar","Bar")}):null))},
-    (ok,moved)=>{if(!moved){barRange=null;barSel=null;barDot=null;pickRow(t,add);apSeek(V.b.start+k0*N)}draw()})}}}
+    (ok,moved)=>{if(!moved){const x=(e.clientX-box.left)/box.width*W-L,r=x>=0&&x<n&&piecesOf(rowList(seqNow(),V.i,t),n).find(r=>x>=r.at&&x<r.at+r.bars);pickRow(t,add);barRange=r?[r.at,r.at+r.bars]:null;barSel=r?r.at:null;apSeek(V.b.start+x*N,1)}draw()})}}}
 function pickRow(t,add){barSel=null;barDot=null;if(t==null)barRows=[];else if(!add)barRows=[t];else barRows=barRows.includes(t)?barRows.filter(x=>x!==t):[...barRows,t]}
 // on the arrangement itself: a part's fades and crossfades, with a dot in each of its top corners. At a crossfade they're its two ends
 function stripFades(i,on){const q=seqNow(),n=blockBars(i),box=$("div",{class:"afades",id:"afades"+i}),pc=x=>100*Math.max(0,Math.min(1,x/n))+"%";if(!n)return box;
@@ -247,7 +247,7 @@ function stripDot(i,n,d){const N=S.numerator||4,parts=bsel.has(i)?selList():[i],
    barFoc=id;if(del)clear();else{const x=to(d.x+(e.key==="ArrowLeft"?-1:1)/N);if(x===d.x)return;barsEdit(q=>put(q,x))}}}}
 // the page is drawn again after a change: what had the focus gets it back, so the keys go on working there
 function barFocus(){const f=barFoc&&document.activeElement===document.body&&document.getElementById(barFoc);if(f)f.focus({preventScroll:true})}
-function barPaint(){const b=document.getElementById("barplay");if(b){const t=ap&&apUntil!=null?"■ Stop":"▶ Play this section";if(b.textContent!==t)b.textContent=t}
+function barPaint(){const b=document.getElementById("barplay");if(b){const t=ap&&apUntil!=null?"■":"▶";if(b.textContent!==t)b.textContent=t}
  document.querySelectorAll(".barph").forEach(p=>{const x=(apTime()-p.dataset.from)/p.dataset.room;p.style.display=x>=0&&x<1&&(ap||apTime()>0)?"":"none";p.style.left=100*x+"%"})}
 function barPlay(V){if(ap&&apUntil!=null){apStop();return}if(ap)apStop();apP=V.b.start;apUntil=V.b.end;apPlay()}
 // the buttons, at the top: they work on the rows, the bars and the fade that are picked, and stay where they are whatever that is
@@ -255,36 +255,44 @@ function barTools(V){const {i,n,name}=V,q=curArr().sequence,rows=picked(),r=barS
  const [a,b]=r?[r.at,r.at+r.bars]:barRange||[0,n],where=a===0&&b===n?"the whole section":barsText(a,b-a),btn=(text,title,on,f,lit)=>$("button",{class:"btn small"+(lit?" on":""),...(lit!=null?{"aria-pressed":lit?"true":"false"}:{}),...(on?{}:{disabled:""}),title,onclick:f},text);
  const secs=S.sections.filter(s=>s.name&&!/count/i.test(s.name)&&s.bars>0),names=secs.map(s=>s.name),lent=rows.some(t=>piecesOf(rowList(q,i,t),n).some(w=>w.at<b&&w.at+w.bars>a)),runs=f=>barsEdit(q=>editRuns(q,i,rows,r,f)),rep=r&&r.bars>r.one,m=r&&!r.off?secBars(secAt(r.audio)):0;
  const own=barRows.filter(t=>ownTracks(q[i]).includes(t)),d=barDot,got=d?dotLen(q,i,rows[0],d.k):{v:0,e:{}},cross=!!(got.e.b||got.e.a),edge=d&&(d.k===0||d.k===n),what=!d?"Fade":cross?"Crossfade":d.k===0?"Fade in":d.k===n?"Fade out":"Crossfade";
- const first=$("div",{class:"bartools"},$("span",{class:"barwhat",text:who[0].toUpperCase()+who.slice(1)+" · "+where}),$("span",{class:"lbl",text:"Play from"}),
-  ...secs.map(s=>btn(s.name,(s.index===V.own?"Its own section: other bars of it, once they’re in":"Play "+s.name+" here instead")+" ("+who+", "+where+")",true,()=>{const z=takeBars(s,a,b,n,rows,i);barRange=z;barSel=z[0];barDot=null;draw()},!!(r&&!r.off&&r.audio===s.index))));
- first.querySelectorAll("button").forEach((x,k)=>{if(names.filter(y=>y===names[k]).length>1)x.append($("small",{text:" bar "+secs[k].bar}))});
+ // the section it plays, and all the others once it's opened. For the whole part it's as if one was dragged onto it
+ const now=r?r.off?null:secAt(r.audio):secAt(V.own),whole=all&&!r&&!barRange,also=r||barRange?[]:swapRuns(i),sw=x=>$("i",{class:"barsw",style:"background:"+secColor(x)}),many=s=>names.filter(y=>y===s.name).length>1?$("small",{text:" bar "+s.bar}):null;
+ const first=$("div",{class:"bartools"},$("span",{class:"barwhat",text:"Section audio"}),
+  $("button",{class:"btn small barnow","aria-expanded":barPick?"true":"false",title:barPick?"Close the list":"Play another section here",onclick:()=>{barPick=!barPick;draw()}},now?sw(now.name):null,now?now.name:"Silent",now?many(now):null,$("span",{class:"bararr",text:barPick?"▴":"▾"})),
+  $("span",{class:"lbl",text:also.length?"and "+also.map(r=>secAt(r.audio).name+" on "+barsText(r.at,r.bars)).join(", "):whole?"":who[0].toUpperCase()+who.slice(1)+", "+where}));
+ const list=!barPick?null:$("div",{class:"bartools barpicks"},...secs.map(s=>{const x=btn("",whole?"Play "+s.name+" here, as if you dragged it onto "+name:s.index===V.own?"Its own section again ("+who+", "+where+")":"Play "+s.name+" here ("+who+", "+where+")",true,()=>{barPick=false;
+   if(whole){if(s.index===V.own&&!also.length)draw();else dropOnto(i,{add:s.name,pal:s});return}
+   const z=takeBars(s,a,b,n,rows,i);barRange=z;barSel=z[0];barDot=null;draw()},now===s);x.append(sw(s.name),s.name,many(s)||"");return x}));
  const second=$("div",{class:"bartools"},
   $("span",{class:"seg barslip",title:"Which bars of that section it plays"},btn("◀","A bar earlier in its section",!!m&&r.from>0,()=>runs(x=>runMoved(x,"from",-1,n,m))),$("span",{text:m?barsText(r.from,r.one).replace("bar","Bar"):"Bars"}),btn("▶","A bar later in its section",!!m&&r.from+r.one<m,()=>runs(x=>runMoved(x,"from",1,n,m)))),
-  singers()?btn(r&&r.vocals?"Vocals on":"Vocals off",all?"Whether the vocal tracks play on these borrowed bars, with that section’s words":"Set this for all tracks together",all&&!!m&&!lyricsOff(),()=>runs(({vocals,...x})=>vocals?x:{...x,vocals:true}),!!(r&&r.vocals)):null,
   btn("Repeat to fill","Repeat these bars to the end of "+name,!!m&&(rep||r.at+r.one<n),()=>runs(x=>({...x,bars:rep?x.one:n-x.at})),!!rep),
   btn("Silence",all?"Pick one or more tracks first":"Silence "+who+" in "+where,!all,()=>{barSel=a;barRange=[a,b];barDot=null;barsEdit(q=>{for(const t of barRows)rowPut(q,i,t,withRun(rowList(q,i,t),null,{at:a,bars:b-a,one:b-a,audio:V.own,from:a,off:true}))})}),
   btn("Put back","Play its own audio again in "+where,lent,()=>barsPutBack(V)),
-  btn("Same as the section",all?"For tracks changed on their own":"Undo what was changed for "+who+" alone",own.length>0,()=>{barSel=null;barDot=null;barsEdit(q=>{const o=asObj(q[i]);o.swap=swapsAll(o).filter(w=>!own.includes(w.track));o.fades={...(o.fades||{})};own.forEach(t=>delete o.fades[t]);q[i]=tidyBlock(o)})}),
+  own.length?btn("Undo track changes",own.join(", ")+": play like all the tracks again, without "+(own.length>1?"their":"its")+" own bars and fades",true,()=>{barSel=null;barDot=null;barsEdit(q=>{const o=asObj(q[i]);o.swap=swapsAll(o).filter(w=>!own.includes(w.track));o.fades={...(o.fades||{})};own.forEach(t=>delete o.fades[t]);q[i]=tidyBlock(o)})}):null,
   $("span",{class:"barsep"}),
   $("label",{class:"lbl barlenf",title:d?"How long it is. Type a length, or drag its dot":"Click a dot on a row to set its length here"},$("span",{class:"barfname",text:what}),$("input",{class:"txt barlen",id:"barlen",type:"number",min:"0",step:barUnit==="beats"?"1":"0.5",placeholder:"0",value:got.v?String(Math.round(got.v/unitBars()*100)/100):"",...(d?{}:{disabled:""}),
    onchange:e=>{const v=parseFloat(e.target.value),x=v>0?round3(v*unitBars()):0;barsEdit(q=>{for(const t of rows)if(edge||dotsOf(q,i,t).some(y=>y.k===d.k))dotLenPut(q,i,t,d.k,x)})}})),
   $("span",{class:"seg",role:"group","aria-label":"Lengths in"},...UNITS.map(([u,l])=>$("button",{class:barUnit===u?"on":"","aria-pressed":barUnit===u?"true":"false",title:"Show and type lengths in "+l.toLowerCase(),onclick:()=>{barUnit=u;try{localStorage.setItem("bw.lenunit",u)}catch(e){}draw()}},l))),
   all&&edge&&cross?btn("Move the cut","Cut there instead of crossfading",true,()=>barsEdit(q=>joinPut(q,d.k?i+1:i,null,got.e.b,got.e.a&&!got.e.b?got.e.a:0,!got.e.cut)),!!got.e.cut):null);
- return [first,second]}
+ return [first,list,second]}
 // the picked bars (the picked piece, or the whole part) play their own audio again, in the picked rows
 function barsPutBack(V){const q=curArr().sequence,r=barSel==null?null:picked().map(t=>piecesOf(rowList(q,V.i,t),V.n).find(r=>r.at===barSel)).find(Boolean),[a,b]=r?[r.at,r.at+r.bars]:barRange||[0,V.n],rows=picked();barSel=null;barsEdit(q=>{for(const t of rows)rowPut(q,V.i,t,swapsWithout(rowList(q,V.i,t),a,b))})}
-function barsPanel(){const V=barView();if(!V)return null;const {i,n,name,L,W}=V,N=S.numerator||4,stems=barStems(),changed=ownTracks(curArr().sequence[i]).filter(t=>stems.some(s=>s.name===t));
+// the panel under the arrangement: the picked part, or what several have in common
+function barsPanel(l,V){if(!l.length)return $("div",{class:"arrtools arrhint"},$("span",{class:"lbl",text:"Select a section above to change its name, lyrics, Guide cue, audio or tracks."}));
+ if(!V)return $("div",{class:"barbox"},partHead(l,null));
+ const {i,n,name,L,W}=V,N=S.numerator||4,stems=barStems(),changed=ownTracks(curArr().sequence[i]).filter(t=>stems.some(s=>s.name===t));
  const row=(label,x)=>$("div",{class:"barrow"},label,$("div",{class:"barcol"},x));
- const box=$("div",{class:"barbox"},$("div",{class:"barhead"},$("b",{text:name}),$("span",{class:"lbl",text:n+(n===1?" bar":" bars")}),$("button",{class:"play",id:"barplay",onclick:()=>barPlay(V)},"▶ Play this section"),$("span",{style:"flex:1"}),
-   stems.length?$("button",{class:"btn small barfold"+(barOpen?" on":""),"aria-expanded":barOpen?"true":"false",title:(barOpen?"Fold the tracks away":"Show each track, to change one or several")+(changed.length?"\nChanged on their own: "+changed.join(", "):""),onclick:()=>{barOpen=!barOpen;try{localStorage.setItem("bw.trackrows",barOpen?"1":"0")}catch(e){}draw()}},(barOpen?"▾ ":"▸ ")+"Tracks",changed.length?$("small",{text:" • "+changed.length+" changed"}):null):null),
+ const fold=stems.length?$("button",{class:"btn small barfold","aria-expanded":barOpen?"true":"false",title:(barOpen?"Fold the tracks away":"Change one or several of them on their own")+(changed.length?"\nChanged on their own: "+changed.join(", "):""),onclick:()=>{barOpen=!barOpen;try{localStorage.setItem("bw.trackrows",barOpen?"1":"0")}catch(e){}draw()}},barOpen?"Show only section track":"Show all "+stems.length+(stems.length===1?" track >":" tracks >"),changed.length?$("small",{text:" • "+changed.length+" changed"}):null):null;
+ const box=$("div",{class:"barbox"},partHead(l,V),
   ...barTools(V),
   row($("div",{class:"barlabel"}),$("div",{class:"barruler",style:"padding-left:"+100*L/W+"%"},...Array.from({length:n},(_,k)=>$("span",{style:"width:"+100/(W-L)+"%",text:String(k+1),title:"Click to play from here",onclick:()=>apSeek(V.b.start+k*N)})))));
  for(const t of [null,...(barOpen?stems.map(s=>s.name):[])]){const on=picked().includes(t);
   box.append(row($("button",{class:"barlabel"+(on?" cur":"")+(t!=null&&changed.includes(t)?" own":""),"aria-pressed":on?"true":"false",title:t==null?"Change all the tracks together":"Change "+t+" alone. ⌘-click or ⇧-click to pick several"+(changed.includes(t)?"\nIt’s changed on its own here":""),
    onclick:e=>{if(e.shiftKey&&t!=null&&barRows.length){const z=stems.map(s=>s.name),x=z.indexOf(barRows[0]),y=z.indexOf(t);barRows=[barRows[0],...z.slice(Math.min(x,y),Math.max(x,y)+1).filter(k=>k!==barRows[0])]}else{const d=barDot,g=barRange,s=barSel;pickRow(t,e.metaKey||e.ctrlKey);if(e.metaKey||e.ctrlKey){barDot=d;barRange=g;barSel=s}else barRange=g}draw()}},t==null?"All tracks":t),partLane(V,t)))}
- box.append($("div",{class:"lbl barhint",text:"Drag across bars to pick them, then press the section to play there. Drag the dots to fade, or over an edge to crossfade."+(barOpen?" ⌘-click track names to change several at once.":"")}));
+ if(fold)box.querySelector(".bartools").append(fold);      // above the waveforms, so it's there without scrolling past them
+ box.append($("div",{class:"lbl barhint",text:"Click to move the playhead. Drag across bars to pick them, then choose their section audio. Drag the dots to fade, or over an edge to crossfade."+(barOpen?" ⌘-click track names to change several at once.":"")}));
  box.addEventListener("focusin",e=>{barFoc=e.target.id||""});
- box.addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"||e.metaKey||e.ctrlKey)return;
+ box.addEventListener("keydown",e=>{if(/^(INPUT|SELECT)$/.test(e.target.tagName)||e.metaKey||e.ctrlKey)return;
   if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();e.stopPropagation();const d=barDot;if(d&&/dot/.test(e.target.id)){barDot=null;barFoc=laneId(picked()[0]);barsEdit(q=>{for(const t of picked())if(d.k===0||d.k===n||dotsOf(q,i,t).some(y=>y.k===d.k))dotLenPut(q,i,t,d.k,0)})}else if(barSel!=null||barRange){barFoc=laneId(picked()[0]);barsPutBack(V)}}
   else if(e.key==="Escape"&&(barRange||barSel!=null||barDot||barRows.length)){e.stopPropagation();barRange=null;barSel=null;barDot=null;barRows=[];draw()}});
  queueMicrotask(barPaint);

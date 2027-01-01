@@ -1,3 +1,33 @@
+// the top row of the section panel: play it, its name, and what goes for the whole part. For several parts, what they can share
+function partHead(l,V){const a=curArr(),body=arrBody(),one=l.length===1;
+ return $("div",{class:"barhead"},
+   V?$("button",{class:"play",id:"barplay",title:"Play this section","aria-label":"Play this section",onclick:()=>barPlay(V)},"▶"):null,
+   one?$("input",{class:"txt barnm","aria-label":"Name",value:bn(a.sequence[l[0]]),title:"What this part is called in Live and AbleSet (e.g. Intro). Its Guide cue follows the name.",onchange:e=>setLabel(e.target.value)}):$("b",{text:l.length+" sections"}),
+   V?$("span",{class:"lbl",text:V.n+(V.n===1?" bar":" bars")}):null,
+   $("button",{class:lyricsOff()?"":"on",title:lyricsOff()?"Lyrics are off here. Click to turn them back on.":"Lyrics are on. Click to turn them off here (and silence the vocal tracks), e.g. to make a chorus an instrumental.",onclick:toggleLyrics},"Lyrics"),
+   voxButton(l,V),
+   one?(()=>{const o=asObj(a.sequence[l[0]]),b=body[l[0]]||{},cur=o.cue!=null?String(o.cue):"";
+    return $("label",{class:"lbl"+(b.guide_missing?" gwarn":""),title:"What the Guide calls out a bar before this part. Automatic uses the song's own cue for its name; if the song has none, the cue from Config/Guide; else the one its audio comes from."},"Guide cue ",
+     $("select",{class:"occ",onchange:e=>setCue(e.target.value===""?null:+e.target.value)},
+      $("option",{value:"",...(cur===""?{selected:""}:{}),text:"Auto ("+(b.guide_says||"?")+(b.guide_lib?" · cue folder":"")+(b.guide_missing?", no “"+bn(a.sequence[l[0]])+"” cue":"")+")"}),
+      ...S.sections.filter(x=>x.name&&!/count/i.test(x.name)).map(x=>$("option",{value:String(x.index),...(cur===String(x.index)?{selected:""}:{}),text:x.name+" · bar "+x.bar})),
+      $("option",{value:"-1",...(cur==="-1"?{selected:""}:{}),text:"None (no Guide here)"})))})():null,
+   one?(()=>{const o=asObj(a.sequence[l[0]]),b=body[l[0]]||{},par=b.lyrics!=null&&b.lyrics>=0&&S.text?S.text.mapping[b.lyrics]:null,
+     L=par&&S.text.alternates&&S.text.alternates[par]||[];if(!L.length)return null;
+     const def=((S.text.timing||{}).alt_at||{})[b.lyrics]||"",cur=o.alt==null?"@":o.alt;
+     return $("label",{class:"lbl",title:"Which version of "+par+"'s lyrics this part shows. Default follows the Lyrics tab's pick for this time through."},"Section lyrics ",
+      $("select",{class:"occ",onchange:e=>setAlt(e.target.value==="@"?null:e.target.value)},
+       $("option",{value:"@",...(cur==="@"?{selected:""}:{}),text:"Default · "+(def||"Original")}),
+       $("option",{value:"",...(cur===""?{selected:""}:{}),text:"Original"}),
+       ...L.map(z=>$("option",{value:z.name,...(cur===z.name?{selected:""}:{}),text:z.name}))))})():null,
+   $("span",{class:"arrright"},
+    $("button",{title:"Copy after the selection (⌥-drag copies anywhere)",onclick:()=>seqMoveSel(l[l.length-1]+1,true)},"Copy"),
+    $("button",{class:"del",onclick:seqRemoveSel},"Delete")))}
+// the vocal tracks where the audio is from another section, as they'd sing its words: the picked bars, or all of it in the part
+function voxButton(l,V){if(!singers())return null;const q=curArr().sequence,off=lyricsOff(),whole=i=>borrows(i)||asObj(q[i]).vocals===false;
+ const runs=V?swapRuns(V.i).filter(r=>!r.off&&(barSel!=null?r.at===barSel:!barRange||r.at<barRange[1]&&r.at+r.bars>barRange[0])):[],parts=V&&(barSel!=null&&runs.length||barRange)?[]:l.filter(whole),any=!off&&(runs.length>0||parts.length>0),on=!off&&runs.every(r=>r.vocals)&&parts.every(i=>asObj(q[i]).vocals!==false);
+ return $("button",{class:"vox"+(on?" on":""),"aria-pressed":on?"true":"false",...(any?{}:{disabled:""}),title:off?"Off with the lyrics":!any?"The vocal tracks play. You can turn them off where the audio is from another section.":(on?"The vocal tracks play, with the words of the section the audio is from. Click to turn them off":"The vocal tracks are off, as they’d sing the words of the section the audio is from. Click to turn them on")+(runs.length&&!parts.length?" on those bars.":"."),
+  onclick:()=>barsEdit(q=>{for(const r of runs)editRuns(q,V.i,[null],r,({vocals,...x})=>on?x:{...x,vocals:true});for(const i of parts){const o=asObj(q[i]);if(!on)delete o.vocals;else if(o.audio!=null)o.vocals=false;q[i]=tidyBlock(o)}})},"Vocals")}
 function drawArrange(m){arrInit();arrRelayout();
  // the header, like the Stem mix and Layouts ones: + New arrangement, then a chip for each arrangement, and ⋯ for the rest
  const arrShort=x=>x.default?arrLabel(x).replace(/^.*\[(.*)\]$/,"$1"):x.name;
@@ -63,44 +93,17 @@ function drawArrange(m){arrInit();arrRelayout();
    $("select",{class:"aux",style:"width:auto",title:"What you hear. Fades and crossfades play as they'll be built",onchange:e=>setApMix(e.target.value)},
     ...AP_MIX.map(([v,l])=>{const o=$("option",{value:v,text:l});if(v==="ref"&&!hasRefMix()){o.disabled=true;o.text=l+" (none yet)"}if(v===apMix)o.selected=true;return o})),
    $("span",{id:"aptime",class:"lbl"}),bar))}
- // what the selected blocks can do: right under the whole-song bar, above the arrangement (always there, so the
- // arrangement doesn't move when a part is selected)
- const l=selList(),one=l.length===1;
- if(made){}
- else if(ro)main.append($("p",{class:"lbl",text:a.default?"The song exactly as it came from MultiTracks. Duplicate it to make changes.":a.set?"":"Read only. Unlock it to make changes."}));
- else if(!l.length)main.append($("div",{class:"arrtools arrhint"},$("span",{class:"lbl",text:"Select a part below to set its lyrics, name and Guide cue, to use bars from another section in it, or to change its tracks."})));
- else if(l.length){
-  main.append($("div",{class:"arrtools one"},
-   one?$("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:120px",value:bn(a.sequence[l[0]]),title:"What this part is called in Live and AbleSet (e.g. Intro). Its Guide cue follows the name.",onchange:e=>setLabel(e.target.value)})):null,
-   $("button",{class:lyricsOff()?"":"on",title:lyricsOff()?"Lyrics are off here. Click to turn them back on.":"Lyrics are on. Click to turn them off here (and silence the vocal tracks), e.g. to make a chorus an instrumental.",onclick:toggleLyrics},"Lyrics"),
-   singers()&&!lyricsOff()&&l.every(i=>borrows(i)||asObj(a.sequence[i]).vocals===false)?$("button",{class:"vox"+(vocalsOff()?"":" on"),title:vocalsOff()?"The vocal tracks are off here, as they'd sing the words of the section this audio is from. Click to turn them on.":"The vocal tracks play here, with the words of the section this audio is from. Click to turn them off.",onclick:toggleVocals},"Vocals"):null,
-   one?(()=>{const o=asObj(a.sequence[l[0]]),b=body[l[0]]||{},cur=o.cue!=null?String(o.cue):"";
-    return $("label",{class:"lbl"+(b.guide_missing?" gwarn":""),title:"What the Guide calls out a bar before this part. Automatic uses the song's own cue for its name; if the song has none, the cue from Config/Guide; else the one its audio comes from."},"Guide cue ",
-     $("select",{class:"occ",onchange:e=>setCue(e.target.value===""?null:+e.target.value)},
-      $("option",{value:"",...(cur===""?{selected:""}:{}),text:"Auto ("+(b.guide_says||"?")+(b.guide_lib?" · cue folder":"")+(b.guide_missing?", no “"+bn(a.sequence[l[0]])+"” cue":"")+")"}),
-      ...S.sections.filter(x=>x.name&&!/count/i.test(x.name)).map(x=>$("option",{value:String(x.index),...(cur===String(x.index)?{selected:""}:{}),text:x.name+" · bar "+x.bar})),
-      $("option",{value:"-1",...(cur==="-1"?{selected:""}:{}),text:"None (no Guide here)"})))})():null,
-   one?(()=>{const o=asObj(a.sequence[l[0]]),b=body[l[0]]||{},par=b.lyrics!=null&&b.lyrics>=0&&S.text?S.text.mapping[b.lyrics]:null,
-     L=par&&S.text.alternates&&S.text.alternates[par]||[];if(!L.length)return null;
-     const def=((S.text.timing||{}).alt_at||{})[b.lyrics]||"",cur=o.alt==null?"@":o.alt;
-     return $("label",{class:"lbl",title:"Which version of "+par+"'s lyrics this part shows. Default follows the Lyrics tab's pick for this time through."},"Section lyrics ",
-      $("select",{class:"occ",onchange:e=>setAlt(e.target.value==="@"?null:e.target.value)},
-       $("option",{value:"@",...(cur==="@"?{selected:""}:{}),text:"Default · "+(def||"Original")}),
-       $("option",{value:"",...(cur===""?{selected:""}:{}),text:"Original"}),
-       ...L.map(z=>$("option",{value:z.name,...(cur===z.name?{selected:""}:{}),text:z.name}))))})():null,
-   $("span",{class:"arrright"},
-    $("button",{title:"Copy after the selection (⌥-drag copies anywhere)",onclick:()=>seqMoveSel(l[l.length-1]+1,true)},"Copy"),
-    $("button",{class:"del",onclick:seqRemoveSel},"Delete"))));
- }
- const arrSlot=$("div",{class:"arrslot"});main.append(arrSlot);       // the arrangement, under Play and the part's settings
- const barSlot=$("div",{});main.append(barSlot);      // the selected part's bars, drawn large (barsPanel)
+ const l=selList();
+ if(!made&&ro)main.append($("p",{class:"lbl",text:a.default?"The song exactly as it came from MultiTracks. Duplicate it to make changes.":a.set?"":"Read only. Unlock it to make changes."}));
+ const arrSlot=$("div",{class:"arrslot"});main.append(arrSlot);       // the arrangement, under Play
+ const barSlot=$("div",{});main.append(barSlot);      // the selected part: its name and settings, its audio and its bars, drawn large (barsPanel)
  // palette: click adds at the end (or after the selection), drag to drop anywhere
  if(!ro){main.append($("div",{class:"lbl",text:"Song sections · click to add"+(bsel.size?" after the selection":" at the end")+", drag between parts to insert, or onto a part to give it that audio (its lyrics stay)"}));
   main.append($("div",{class:"palette"},...arrPalette().map((p,pi)=>{const c=secColor(p.name);
    return $("span",{class:"pwrap"},$("button",{class:"play pplay","data-pv":pi,title:"Hear this section",onclick:e=>{e.stopPropagation();pvPlay(p,pi)}},"▶"),$("button",{class:"pchip",draggable:"true",style:`border-left-color:${c}`,onclick:()=>seqInsert(bsel.size?selList().pop()+1:a.sequence.length,p),
     ondragstart:e=>{dragData={add:p.name,pal:p};e.dataTransfer.effectAllowed="copy";e.dataTransfer.setData("text/plain",p.name)},ondragend:()=>{dragData=null;clearDrop()}},
     p.name,$("small",{text:p.bars+" bars"+(p.first?"":" · bar "+p.bar)})))})));
-  const box=L&&(L.error||L.set)?null:barsPanel();if(box)barSlot.append(box);pvPaint()}
+  barSlot.append(barsPanel(l,L&&(L.error||L.set)?null:barView()));pvPaint()}
  // the arrangement strip, sized by bars (it always fits the window), with the Guide and the lyric section each part plays
  const bars=i=>body[i]?(body[i].end-body[i].start)/N:((arrPalette().find(p=>p.name===bn(a.sequence[i]))||{}).bars||4);
  const pairs=[];const ra=S.text&&S.text.timing&&S.text.timing.read_ahead||0;

@@ -81,7 +81,8 @@ async function pvPlay(p,i){if(pv&&pv.i===i){pvStop();return}pvStop();if(ap)apSto
  pvBusy=null;pvPaint()}
 function apTick(){if(!ap)return;if(tab!=="arrange"){apStop();return}const L=arrLayout;if(L&&apTime()>=L.beats){apStop(true);return}
  if(apUntil!=null&&apTime()>=apUntil){const b=L&&L.blocks.find(b=>Math.abs(b.end-apUntil)<1e-6);apStop();if(b)apP=b.start;apPaint();return}apPaint();requestAnimationFrame(apTick)}
-function apSeek(beats){const N=S.numerator||4;beats=Math.round(beats/N)*N;const was=!!ap;apStop();apP=beats;apPaint();if(was)apPlay()}
+// to the nearest bar, or the nearest beat. While just one section plays, it goes on doing so if it's still inside it
+function apSeek(beats,step=S.numerator||4){beats=Math.max(0,Math.round(beats/step)*step);const was=!!ap,u=apUntil,b=u!=null&&arrLayout&&(arrLayout.blocks||[]).find(b=>Math.abs(b.end-u)<1e-6);apStop();apP=beats;apPaint();if(was){if(b&&beats>=b.start&&beats<b.end)apUntil=u;apPlay()}}
 function apPaint(){barPaint();const L=arrBlocks();const P=apTime();const pb=document.getElementById("applay");
  if(pb){const t=apBusy?"… Loading":ap?"⏸ Pause":"▶ Play";if(pb.textContent!==t)pb.textContent=t;pb.classList.toggle("on",!!ap)}
  const t=document.getElementById("aptime");if(t)t.textContent=apBusy?(apLoad?"Loading "+apLoad+"…":"Loading…"):L?fmtTime(Math.min(P,L.beats))+" / "+fmtTime(L.beats):"";
