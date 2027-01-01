@@ -56,10 +56,11 @@ desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/act
   the place of the one there, unless they say "before" or "keep".
 - **What a change starts from** (`_playing`): the change that's waiting, else what the service plays. "Build a version with..." starts
   over (`AFRESH`): from what the service played before the chat changed it, as a new arrangement. The card says what it started from.
-- **Where a change goes** (`_saving`). An arrangement the chat made or changed in this conversation is changed where it is, before or
-  after Apply, and Undo puts it back. Any other stays, and the change is saved as a new one, unless they say "change this
-  arrangement". One that's locked, or that another coming service also plays, is copied too. The card says which before Apply, and
-  Apply refuses if it was changed by hand in between.
+- **Where a change goes** (`_saving`). A change to a section they named is made in the arrangement they're on, and so is anything more
+  done to what the chat made or changed in this conversation. Undo puts it back. "Build a version" or "as a new arrangement" makes a new
+  one, and so do tags and shorter versions. Anything else is asked (`either`): another intro, a whole new order, "just for this week", or
+  an arrangement another coming service plays too, as it would change there as well. One that's locked, or isn't saved with the song, can't
+  be changed, so that's a new one and the card says why. Apply refuses if it was changed by hand in between.
 - The chat reads what's saved. If the song open in the Song editor has changes that aren't, it asks to save them before it answers.
 - **Dynamics** (`dynamics.py`), "use Verse 3 dynamics for Verse 1 and Verse 2": Bridgework hears it and swaps only the audio of those
   blocks, as dropping a section onto another does in the Arrangements tab. Lyrics stay with their own sections and nothing moves. If
@@ -78,6 +79,10 @@ desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/act
   lists what the song plays with the time each section saves and the new length as they're picked (`cut` on the turn). It never picks
   or suggests any: what can go depends on the song. Sections they name skip the question, and so does "from the first chorus straight to the bridge", which leaves out what's between. A tag put together from several
   sections still goes to the model.
+- **A section made instrumental** (`instrumental.py`), without the model: "make the first bridge an instrumental" asks whether it should
+  use another section's audio (then which) or keep its own music with the vocals and lyrics off, unless they said.
+- **A new section** (`add_section.py`), without the model: "add a turnaround after chorus 2" asks which section it should use, then all of it or
+  only some bars. The section after "after" is only the place. Turnarounds, instrumentals, interludes and breakdowns have no vocals or lyrics.
 - **Some bars from another section** (`borrow.py`), without the model: "use the first 4 bars of pre ch 2 for pre ch 1", "put the last 2
   bars of chorus 3 on the last 2 bars of chorus 1". Only those bars change: the section keeps its length, its lyrics and the rest of
   its own audio, and vocals are off in the borrowed bars unless they say "with the vocals". "Repeat them" fills the section. It asks
