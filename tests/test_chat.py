@@ -120,7 +120,7 @@ def test_a_change_is_shown_then_saved_by_apply_and_taken_back_by_undo(root, mode
 def test_apply_works_beside_the_open_song_but_not_over_someone_else(root, model):  # noqa: F811
     c = chat.Chat(root)
     model.says = [TAG]
-    t = _say(c, "tag hail")
+    t = _say(c, "do hail from ch2 on")
     locks = shared.Locks(root / "Library" / HAIL / si.OUTPUT_FOLDER)
     locks.acquire("this-page")
     with pytest.raises(ValueError, match="open in the Song editor"):
@@ -135,7 +135,7 @@ def test_apply_works_beside_the_open_song_but_not_over_someone_else(root, model)
 def test_it_is_all_saved_or_none_of_it(root, model, monkeypatch):  # noqa: F811
     c = chat.Chat(root)
     model.says = [TAG]
-    t = _say(c, "tag hail")
+    t = _say(c, "do hail from ch2 on")
     def no(*a):
         raise ValueError("Someone saved this service just now")
     monkeypatch.setattr(actions, "use_arrangement", no)
@@ -148,7 +148,7 @@ def test_it_is_all_saved_or_none_of_it(root, model, monkeypatch):  # noqa: F811
 def test_undo_leaves_what_was_changed_after_it(root, model):  # noqa: F811
     c = chat.Chat(root)
     model.says = [TAG]
-    t = _say(c, "tag hail")
+    t = _say(c, "do hail from ch2 on")
     c.apply(t["id"])
     actions.run(root, "add_arrangement", {"song": HAIL, "name": "Other", "sections": [1]})
     with pytest.raises(ValueError, match="Something else was changed"):
@@ -195,15 +195,15 @@ def test_what_a_small_model_gets_wrong_is_settled_for_it(root, model):  # noqa: 
     assert got["existing"] and got["name"] == "Short"                                    # a saved one that's named wins
     c = chat.Chat(root)
     model.says = [("propose_change", dict(TAG[1], stop_before=True))] * 2 + [("cant_do", {"about": "delete"}), ("cant_do", {"about": "?"})]
-    assert _say(c, "tag hail from ch2")["change"]["stop_before"] is None                 # a stop nobody asked for
-    assert _say(c, "tag hail from ch2 and stop before it")["change"]["stop_before"] is True
+    assert _say(c, "do hail from ch2")["change"]["stop_before"] is None                 # a stop nobody asked for
+    assert _say(c, "do hail from ch2 and stop before it")["change"]["stop_before"] is True
     assert "under Arrangements" in _say(c, "delete the short one")["text"] and _say(c, "do my taxes")["text"] == chat.CANT["other"]
 
 
 def test_a_change_that_is_only_talked_about_is_asked_for_once(root, model):  # noqa: F811
     c = chat.Chat(root)
     model.says = ["Got it. I’ll propose Hail from Chorus 2 to the end.", TAG]
-    assert _say(c, "tag hail from ch2")["change"]["sections"] == [4, 5, 6, 7, 8]
+    assert _say(c, "do hail from ch2")["change"]["sections"] == [4, 5, 6, 7, 8]
     model.says = ["I propose the same again.", "I propose it."]
     assert _say(c, "again")["text"] == "I propose it." and not model.says                 # once, not for ever
 
@@ -213,7 +213,7 @@ def test_leaving_out_several_parts_or_the_wrong_one(root, model):  # noqa: F811
     part = lambda *p, **k: ("change_part", {"song": HAIL, "part": list(p), **k})
     plays = lambda t: t["change"]["sections"]
     model.says = [part("Chorus 2"), part("Chorus 2", "Chorus 3")]
-    t = _say(c, "hail is too long, take out ch2 and ch3")                # only half of it: it's told what else was named
+    t = _say(c, "on hail take out ch2 and ch3")                # only half of it: it's told what else was named
     assert plays(t) == [1, 2, 3, 5, 6, 8] and t["text"].startswith("That’s without Chorus 2 and Chorus 3.")
     assert "they also named Chorus 3" in model.asked[1]["messages"][-1]["content"]
     c.clear()
@@ -272,13 +272,13 @@ def test_it_answers_looks_things_up_and_is_told_what_went_wrong(root, model):  #
     assert json.loads(said[3]["content"])["key"] == "E" and said[3]["tool_name"] == "read_song"
     assert "no action 'add_arrangement'" in said[5]["content"]
     model.says = [("propose_change", {"song": HAIL, "sections": [99], "name": "x"})] * 3
-    assert _say(c, "tag it")["text"].startswith("I couldn’t work that out.")          # it isn't asked for ever
+    assert _say(c, "fix it")["text"].startswith("I couldn’t work that out.")          # it isn't asked for ever
 
 
 def test_stop_ends_it_while_the_model_is_thinking(root, model):  # noqa: F811
     c = chat.Chat(root)
     model.wait, model.says = threading.Event(), [TAG]
-    c.send([{"text": "tag hail"}], {})
+    c.send([{"text": "do hail from ch2 on"}], {})
     end = time.time() + 10
     while not model.asked:
         assert time.time() < end
@@ -696,6 +696,56 @@ def test_a_described_intro_isnt_turned_into_the_one_it_has(root):  # noqa: F811
     for t in ("big intro", "build a version with a big intro", "do an alternate intro", "a new intro", "give it a big ending"):
         assert not at(t), t
     assert at("big chorus") and at("ch2")[0] == "Chorus 2"
+
+
+def test_a_tag_asks_where_to_start_then_plays_to_the_end(root, model):  # noqa: F811
+    from bridgework import versions
+    for t in ("use hail as a tag", "tag hail", "tag hail after morning road", "do a tag of hail", "tag it from chorus 2", "make hail into a quick tag"):
+        assert versions.wanted(t, "Hail") == "tag", t
+    for t in ("tag the last chorus", "use the last chorus as a tag at the end", "add a tag", "skip the tag", "when did we last tag hail?", "tag the ending twice",
+              "tag hail starting from ch2 and ending with a down ch", "make a mix for the tag"):
+        assert not versions.wanted(t, "Hail"), t
+    c = chat.Chat(root)
+    t = _say(c, "use hail as a tag")
+    assert t["text"] == "Where should the Hail tag start? It plays from there to the song’s own ending."
+    assert [a["label"] for a in t["ask"]][:2] == ["Verse 1", "Chorus 1"] and "Ending" not in [a["label"] for a in t["ask"]] and t["ask"][0]["why"] == "1:04 to the end"
+    ch = _say(c, "the bridge")["change"]
+    assert ch["sections"] == [6, 7, 8] and ch["name"] == "Tag from Bridge" and ch["used"] and not ch.get("update")
+    assert [a["label"] for a in _say(c, "tag hail from a chorus")["ask"]] == ["Chorus 1", "Chorus 2", "Chorus 3"]
+    assert _say(c, "tag hail from ch2")["change"]["sections"] == [4, 5, 6, 7, 8]                       # said: no question
+    assert _say(c, [{"text": "tag hail from "}, {"section": 7, "name": "Chorus 3", "song": HAIL}])["change"]["sections"] == [7, 8]
+    assert not model.asked
+
+
+def test_a_shorter_one_asks_what_to_leave_out_and_never_picks(root, model):  # noqa: F811
+    from bridgework import versions
+    for t in ("make hail shorter", "shorten it", "cut it to about 4 minutes", "hail is too long", "get hail under 4 minutes", "a shorter version of hail", "cut hail down",
+              "we only have time for 3 minutes of hail, cut it down", "hail needs to be 3 and a half minutes", "take a minute off of hail"):
+        assert versions.wanted(t, "Hail") == "shorter", t
+    for t in ("use the short version", "make the intro shorter", "cut the bridge", "how long is it?", "trim the mix", "add 2 minutes of pad", "play hail for the offering"):
+        assert not versions.wanted(t, "Hail"), t
+    assert [versions._length(t, 300) for t in ("about 4 minutes", "under 4:30", "three and a half minutes", "a minute shorter", "take 30 seconds off", "shorter")] == [240, 270, 210, 240, 270, None]
+    _weekend(root, ["Verse 1", "Chorus", {"name": "Verse 2", "audio": 3, "fade": 1}, "Chorus", "Bridge", "Chorus", "Ending"])
+    before = _seqs(root)
+    c = chat.Chat(root)
+    t = _say(c, "make hail shorter, like 40 seconds")
+    cut = t["cut"]
+    assert t["text"] == "Hail is 0:56 now. Which sections should it leave out?" and (cut["now"], cut["to"]) == (56, 40)
+    assert [(r["n"], r["name"], r["seconds"]) for r in cut["rows"]][:2] == [(1, "Verse 1", 8), (2, "Chorus 1", 8)] and "on" not in cut["rows"][0]       # nothing picked ahead
+    t = _say(c, "Leave out Chorus 2 (#4) and Bridge (#5)")                         # what the buttons send
+    assert t["text"].startswith("That’s without Chorus 2 and Bridge, which makes it 0:40 instead of 0:56.")
+    ch = t["change"]
+    assert _plays(ch) == ["Verse 1", "Chorus 1", "Verse 2", "Chorus 3", "Ending"] and not ch.get("update") and ch["sequence"][2]["fade"] == 1
+    c.apply(t["id"])
+    assert {k: v for k, v in _seqs(root).items() if k in before} == before and "Shorter" in _seqs(root)
+    t = _say(c, "make it shorter, drop verse 2")                                    # said: no question, and the one just made stays too
+    assert _plays(t["change"]) == ["Verse 1", "Chorus 1", "Chorus 3", "Ending"] and not t["change"].get("update")
+    c.cancel(t["id"])
+    t = _say(c, "shorten it but keep the bridge")
+    assert t["cut"]
+    assert "more than one chorus" in _say(c, "take out a chorus")["text"]
+    assert _say(c, "the first chorus")["change"]
+    assert not model.asked
 
 
 def _service_folder(root):  # noqa: F811
