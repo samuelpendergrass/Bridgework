@@ -1,0 +1,57 @@
+"""Scores a local model on how Sam asks for things, through the real chat (bridgework/chat.py):
+    python3 tests/local_model/run.py <address of the model's server> <folder for the chats> [think] [only=id,id]
+It needs a server on this computer with /v1/chat/completions. The songs are made up, and nothing real is read or changed."""
+import json,sys,tempfile,time,multiprocessing as mp
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).parent))
+import world,cases
+PAST=[]
+def grade(c,t):
+    ch,said,why=t.get("change"),t.get("text") or "",[]
+    if c.get("past"):
+        want,who=c["past"]
+        if said!="LOOKED UP": return ["not looked up: "+str(ch and ch["sections"] or said[:160])]
+        return [] if PAST[0].lower()==want.lower() and ((who or "")==PAST[1].lower()) else [f"asked {PAST}"]
+    if t.get("error"): return ["error: "+said]
+    if c.get("quiet"):
+        if ch: why.append(f"showed a change: {ch['sections'] or ch['name']}")
+        why+=["answer: "+said[:160] for w in c["say"] if not any(y in said.lower().replace("’","'") for y in ((w,) if isinstance(w,str) else w))]
+        return why
+    if not ch: return ["no change: "+said[:160]]
+    if ch["title"]!=c["song"]: why.append("song "+ch["title"])
+    if "off" in c:
+        if ch.get("kind")!="mix": return why+["not a mix"]
+        off=sorted(n for n,x in ch["tracks"].items() if x.get("on") is False); down=sorted(n for n,x in ch["tracks"].items() if x.get("on") is not False and x.get("db",0)<0)
+        return why+([] if off==sorted(c["off"]) and down==sorted(c["down"]) else [f"off {off} quieter {down}"])
+    if ch.get("kind")=="mix": return why+["a mix"]
+    if "secs" in c and ch["sections"] not in c["secs"]: why.append(f"sections {ch['sections']}")
+    if "arr" in c and not(ch["existing"] and ch["name"].lower()==c["arr"]): why.append(f"arrangement {ch['name']} {ch['sections']}")
+    if c.get("name") and ch["name"].lower()!=c["name"]: why.append("name "+ch["name"])
+    if c.get("use"):
+        if not(ch["used"] and ch["service"].startswith(c["use"][0]) and ch["item"]==c["use"][1]): why.append(f"place {ch.get('service')}")
+    elif ch["used"]: why.append("put in a service")
+    if bool(c.get("stop"))!=bool(ch.get("stop_before")): why.append(f"stop {ch.get('stop_before')}")
+    return why
+def one(a):
+    c,address,model,think,out=a
+    root=world.build(Path(tempfile.mkdtemp()),c.get("intro",False))
+    from bridgework import chat,local_model,past
+    PAST.clear(); past.last_played=lambda song,person="",*x,**k: PAST.extend([song,person]) or "LOOKED UP"
+    local_model.configure({"address":address}); local_model.configure({"model":model,"think":think})
+    C=chat.Chat(root); t0=time.time(); calls=[]
+    ask=local_model.answer
+    def spy(m,*a,**k):
+        r=ask(m,*a,**k); calls.append({"said":r["content"],"calls":[(x["name"],x["args"]) for x in r["calls"]],"told":m[-1]["content"]}); return r
+    local_model.answer=spy
+    for text in c.get("before",[])+[c["say0"]]:
+        t0=time.time(); C.send([{"text":text}],{})
+        while C.state()["busy"]: time.sleep(.2)
+    t=C.state()["turns"][-1]; why=grade(c,t)
+    r=dict(id=c["id"],ok=not why,why=why,secs=round(time.time()-t0),calls=[x[0] for y in calls for x in y["calls"]])
+    Path(out).mkdir(parents=True,exist_ok=True); (Path(out)/f"{c['id']}.json").write_text(json.dumps({"r":r,"asked":c["say0"],"answer":t,"model":calls},indent=1)); print(json.dumps(r),flush=True); return r
+if __name__=="__main__":
+    address,out,think=sys.argv[1],sys.argv[2],"think" in sys.argv[3:]
+    only=next((x[5:].split(",") for x in sys.argv if x.startswith("only=")),None)
+    L=[(c,address,"model",think,out) for c in cases.ALL if not only or c["id"] in only]
+    with mp.get_context("spawn").Pool(1) as p: rs=p.map(one,L,1)
+    print("PASS",sum(r["ok"] for r in rs),"of",len(rs),"| seconds each, middle one:",sorted(r["secs"] for r in rs)[len(rs)//2])

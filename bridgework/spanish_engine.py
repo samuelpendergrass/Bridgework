@@ -81,15 +81,15 @@ def status() -> dict:
             "apple_silicon": apple_silicon(), "size": MODEL_SIZE, "job": dict(_JOB)}
 
 
-def _follow(cmd: List[str], env: dict) -> None:
-    """Run one install step, keeping its latest line; raises with its last lines if it fails."""
+def _follow(cmd: List[str], env: dict, job: dict = _JOB) -> None:
+    """Run one install step, keeping its latest line in `job`; raises with its last lines if it fails."""
     tail: List[str] = []
     with subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           env=env, text=True, errors="replace") as p:
         for line in p.stdout:                       # progress bars end their lines with \r, which text mode splits too
             if line.strip():
                 tail = (tail + [line.strip()])[-4:]
-                _JOB["line"] = tail[-1][:200]
+                job["line"] = tail[-1][:200]
     if p.returncode:
         raise RuntimeError(" ".join(tail)[-400:])
 

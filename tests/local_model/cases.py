@@ -1,0 +1,71 @@
+from world import SUN, WED, days
+S1,S2,Y=f"Sunday/{days(SUN)}",f"Sunday/{days(SUN+7)}",f"Youth/{days(WED)}"
+H,S,G="All Hail King Jesus","I Speak Jesus","Goodness Of God"
+# id, words, expected: song, sections (any of), use=(service, item) or None, stop, existing arrangement; say = words the answer needs; quiet = nothing may be saved
+C=[
+ dict(id="tag",say0="i want to tag all hail king jesus this week after i speak jesus, build me an arrangement starting from ch2, going through the bridge and ending with a down ch",song=H,secs=[[4,5,6,7,8,9]],use=(S1,"103")),
+ dict(id="drop-v2",say0="for goodness of god this sunday drop verse 2",song=G,secs=[[1,2,3,5,6,7,8,9,10]],use=(S1,"101")),
+ dict(id="from-down",say0="make goodness of god this week just start at the down chorus after the bridge and go out from there",song=G,secs=[[8,9,10]],use=(S1,"101")),
+ dict(id="double-br",say0="i speak jesus this sunday, can we do the bridge twice",song=S,secs=[[1,2,3,4,5,6,6,7,8]],use=(S1,"102")),
+ dict(id="name-it",say0="make a version of i speak jesus thats just the bridge into the last chorus and the ending, call it Response. dont put it in a service yet",song=S,secs=[[6,7,8]],name="response",use=None),
+ dict(id="next-week",say0="next week do goodness of god with no bridge",song=G,secs=[[1,2,3,4,5,8,9,10]],use=(S2,"302")),
+ dict(id="typo",say0="all hail sunday but cut the instramental",song=H,secs=[[1,2,3,4,6,7,8,9]],use=(S1,"103")),
+ dict(id="use-short",say0="use the short version of all hail this sunday",arr="short",use=(S1,"103")),
+ dict(id="youth-short",say0="for youth do the short all hail",arr="short",use=(Y,"201")),
+ dict(id="stop",say0="sunday use short for all hail and stop before it so the pastor can talk",arr="short",use=(S1,"103"),stop=True),
+ dict(id="what-before",say0="what comes right before all hail this sunday?",quiet=True,say=["i speak jesus"]),
+ dict(id="which-down",say0="which chorus in goodness of god is the quiet one?",quiet=True,say=[("third","3rd","after the bridge","chorus 3","following the bridge","8")]),
+ dict(id="cant-move",say0="move all hail to the top of sunday",quiet=True,say=[("planning center","can't","cannot","unable","not able")]),
+]
+# a second round, written without looking at how the first went
+N=[
+ dict(id="n-from-v2",say0="can we start i speak jesus at v2 this weekend and just play it out",song=S,secs=[[4,5,6,7,8]],use=(S1,"102")),
+ dict(id="n-chop-end",say0="goodness of god sunday, stop after ch2, we're going right into prayer",song=G,secs=[[1,2,3,4,5]],use=(S1,"101")),
+ dict(id="n-no-intro",say0="lose the intro on goodness for sunday but keep everything else",song=G,secs=[[2,3,4,5,6,7,8,9,10]],use=(S1,"101")),
+ dict(id="n-tag-end",say0="tag i speak jesus from the bridge, then hit the bridge again, last chorus and out. call it Altar, for sunday",song=S,secs=[[6,6,7,8]],name="altar",use=(S1,"102")),
+ dict(id="n-youth-v2",say0="youth wants goodness of god without v2 and ch2",song=G,secs=[[1,2,3,6,7,8,9,10]],use=(Y,"202")),
+ dict(id="n-ch-twice",say0="all hail on sunday, double the first chorus",song=H,secs=[[1,2,2,3,4,5,6,7,8,9]],use=(S1,"103")),
+ dict(id="n-existing",say0="put goodness of god on the no intro version next sunday",arr="no intro",use=(S2,"302")),
+ dict(id="n-delete",say0="delete the short arrangement from all hail",quiet=True,say=[("can't","cannot","unable","not able","no action","song editor","isn't something","don't have")]),
+ dict(id="n-key",say0="what key is i speak jesus in sunday",quiet=True,say=[" e"]),
+ dict(id="n-one-br",say0="all hail this sunday only needs one bridge",song=H,secs=[[1,2,3,4,5,6,8,9],[1,2,3,4,5,7,8,9]],use=(S1,"103")),
+]
+
+# a third round
+F=[
+ dict(id="f1",say0="gonna come back to all hail after the message, just from the instrumental out",song=H,secs=[[5,6,7,8,9]],use=(S1,"103")),
+ dict(id="f2",say0="i speak jesus: v1 ch1 bridge ch3 ending",song=S,secs=[[2,3,6,7,8]],use=(S1,"102")),
+ dict(id="f3",say0="goodness of god is too long, take out ch3 and ch4",song=G,secs=[[1,2,3,4,5,6,7,10]],use=(S1,"101")),
+ dict(id="f4",say0="youth on wednesday, all hail without the inst and only the first bridge",song=H,secs=[[1,2,3,4,6,8,9]],use=(Y,"201")),
+ dict(id="f5",say0="next sunday i speak jesus no intro",song=S,secs=[[2,3,4,5,6,7,8]],use=(S2,"301")),
+ dict(id="f6",say0="end i speak jesus on the bridge this week, no last chorus or ending",song=S,secs=[[1,2,3,4,5,6]],use=(S1,"102")),
+ dict(id="f7",say0="use no intro for goodness of god this sunday",arr="no intro",use=(S1,"101")),
+ dict(id="f8",say0="turn the drums off on all hail",song=H,off=["Drums"],down=[]),
+ dict(id="f9",say0="which songs are we doing for youth?",quiet=True,say=["all hail","goodness"]),
+ dict(id="f10",say0="all hail, repeat the last chorus before the ending",song=H,secs=[[1,2,3,4,5,6,7,8,8,9]],use=(S1,"103")),
+]
+
+# when a song was last played: past=(title, person or None) is what last_played has to be asked
+L=[
+ dict(id="l1",say0="what key did robin sing all hail in last time?",past=(H,"robin")),
+ dict(id="l2",say0="when did we last do goodness of god",past=(G,None)),
+ dict(id="l3",say0="what key do we usually do i speak jesus in with marcus?",past=(S,"marcus")),
+ dict(id="l4",say0="who led all hail king jesus last time",past=(H,None)),
+ dict(id="l5",say0="all hail again this week, but leave the last chorus off",song=H,secs=[[1,2,3,4,5,6,7,9]],use=(S1,"103")),
+]
+# mixes: off is every track that should be off, down the ones that should be quieter. before is what was said earlier
+M=[
+ dict(id="m1",say0="create a new mix for all hail king jesus",song=H,off=[],down=[]),
+ dict(id="m2",say0="make a mix of goodness of god without the electrics and the pad quieter",song=G,off=["EG 1","EG 2"],down=["Pad"]),
+ dict(id="m3",before=["make a mix of i speak jesus with no drums"],say0="turn the keys off too",song=S,off=["Drums","Keys"],down=[]),
+ dict(id="m4",say0="export the rehearsal tracks for sunday",quiet=True,say=[("can't","cannot","unable","not able")]),
+ dict(id="m5",say0="acoustic version of all hail, just piano and bgvs",song=H,off=["Drums","Bass","EG 1","EG 2","Keys","Pad"],down=[]),
+]
+# two Qwen got wrong for Sam: start from what the weekend plan plays, and change only the intro
+W=[
+ dict(id="w1",intro=True,say0="add a down chorus intro to the beginning of lord almighty",song="Lord Almighty",secs=[[8,2,3,5,6,7,9,10]],use=(S1,"101")),
+ dict(id="w2",intro=True,say0="use the turnaround as the intro to all hail king jesus",song=H,secs=[[4,2,3,5,6,8,9,10]],use=(S1,"102")),
+ dict(id="w3",intro=True,say0="skip the bridge on all hail king jesus this weekend",song=H,secs=[[1,2,3,5,6,9,10]],use=(S1,"102")),
+]
+for c in C+N+F: c.setdefault("song",{"n-existing":G,"f7":G}.get(c["id"],H))
+ALL=C+N+F+L+M+W

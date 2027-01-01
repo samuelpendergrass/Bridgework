@@ -555,6 +555,50 @@ def song_arrangements(client: Client, song_id: str) -> List[dict]:
     return out
 
 
+def songs(client: Client) -> List[dict]:
+    """Every song in the church's Planning Center: id and title."""
+    return [{"id": r["id"], "title": r["attributes"].get("title") or ""} for r, _ in client.all("/songs")]
+
+
+def _rel_id(record: dict, name: str) -> str:
+    return str((((record.get("relationships") or {}).get(name) or {}).get("data") or {}).get("id") or "")
+
+
+def song_schedules(client: Client, song_id: str) -> List[dict]:
+    """The services a song is in, latest first (one page), with the key it was in."""
+    out = []
+    for r in client.get(f"/songs/{song_id}/song_schedules", order="-plan_sort_date", per_page=100).get("data", []):
+        a = r["attributes"]
+        out.append({"song_id": str(song_id), "service_type_id": _rel_id(r, "service_type"), "plan_id": _rel_id(r, "plan"), "item_id": _rel_id(r, "item"),
+                    "dates": a.get("plan_dates") or "", "sort_date": a.get("plan_sort_date") or "", "service": a.get("service_type_name") or "",
+                    "key": a.get("key_name") or ""})
+    return [x for x in out if x["service_type_id"] and x["plan_id"]]
+
+
+def song_notes(client: Client, service_type_id: str, plan_id: str, song_id: str, item_id: str = "") -> Tuple[str, List[Tuple[str, str]]]:
+    """(key, [(category, text)]) of a song in a plan: the notes on it, and its description."""
+    key, notes = "", []
+    for r, inc in client.all(f"/service_types/{service_type_id}/plans/{plan_id}/items", include="item_notes"):
+        if not (r["id"] == item_id if item_id else _rel_id(r, "song") == song_id):
+            continue
+        a = r["attributes"]
+        key = key or a.get("key_name") or ""
+        mine = {str(d["id"]) for d in ((r.get("relationships") or {}).get("item_notes") or {}).get("data") or []}
+        for (kind, id_), n in inc.items():
+            if kind == "ItemNote" and (id_ in mine or _rel_id(n, "item") == r["id"]) and (n["attributes"].get("content") or "").strip():
+                notes.append((n["attributes"].get("category_name") or "", n["attributes"]["content"].strip()))
+        if (a.get("description") or "").strip():
+            notes.append(("", a["description"].strip()))
+    return key, notes
+
+
+def plan_team(client: Client, service_type_id: str, plan_id: str) -> List[dict]:
+    """Who's scheduled for a plan, without the ones who declined: name and position."""
+    return [{"name": a.get("name") or "", "position": a.get("team_position_name") or ""}
+            for a in (r.get("attributes") or {} for r, _ in client.all(f"/service_types/{service_type_id}/plans/{plan_id}/team_members"))
+            if a.get("status") != "D"]
+
+
 def section_headings(text: str) -> List[str]:
     """Section labels in a Lyrics & Chords chart: lines like VERSE 1, CHORUS, BRIDGE 2."""
     out = []
