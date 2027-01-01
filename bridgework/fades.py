@@ -1,7 +1,7 @@
 """Fades and crossfades asked for in the chat and the Claude add-on (commands.py): "fade the drums in over 4 beats at the start of
 the bridge", "crossfade chorus 2 into the bridge, 2 seconds".
 
-A fade is saved on the block (`fade`, `fadein`, or `fades` for one track), a crossfade as `bleed`, as the Arrangements tab does
+A fade is saved on the block (`fade`, `fadein`, or `fades` for one track), a crossfade as `cross`, as the Arrangements tab does
 (arrange.py). Lengths are in bars there, so they're worked out from the song's tempo. Click and Guide never fade.
 """
 from __future__ import annotations
@@ -164,18 +164,17 @@ def crossfade(root: Path, use: dict, text: str, into: str = "", out_of: str = ""
     if n is None or n == "all":
         return _ask(f"How long should {a} and {b} crossfade?", got["song"], [(x, f"Crossfade {a} into {b}, {x}") for x in ("2 beats", "1 bar", "2 bars")])
     one, two, v = _block(s, rows[i - 1]), _block(s, rows[i]), min(64, round(n * 4, 3))
-    here, before = arrange.item_bleed(two, 4), arrange.item_bleed(one, 4)
-    if before > 0 and here >= 0 or here > 0 and not before:
-        block, k = one, i - 1         # where it is already, or the second has one at its other end
-    elif here > 0:
-        raise ValueError(f"{a} and {b} already have crossfades at their other ends, so there's no room for one here. Tell them so.")
-    else:
-        block, k, v = two, i, -v
-    for x in ("bleed", "hard"):
-        block.pop(x, None)
-    if v:
-        block["bleed"] = int(v) if v == int(v) else v
-    after = [dict(r, item=block) if j == k else r for j, r in enumerate(rows)]
-    what = f"{a} and {b} crossfade over {_long(n, s.numerator, length)}{', over by the first beat of ' + b if v < 0 else ', from the first beat of ' + b}. Click and Guide don’t change." if n \
+    late = not arrange.item_cross(two) and arrange.item_bleed(one, 4) > 0 and not arrange.item_bleed(two, 4) < 0      # it starts on the beat already: it still does
+    for block, end in ((one, 1), (two, -1)):            # what they had where they meet
+        if arrange.item_bleed(block, 4) * end > 0:
+            block.pop("bleed"), block.pop("hard", None)
+    two.pop("cut", None)
+    two["cross"] = [0, v] if late else [v, 0]
+    if not v:
+        del two["cross"]
+    if v:                                               # a fade there would be on top of it
+        two.pop("fadein", None), one.pop("fade", None)
+    after = [dict(r, item=one if j == i - 1 else two) if j in (i - 1, i) else r for j, r in enumerate(rows)]
+    what = f"{a} and {b} crossfade over {_long(n, s.numerator, length)}{', from the first beat of ' + b if late else ', over by the first beat of ' + b}. Click and Guide don’t change." if n \
         else f"{a} goes into {b} with no crossfade."
     return _show(root, use, got, s, after, what, f"{a} crossfading into {b}", f"Crossfade into {b}", base, called)

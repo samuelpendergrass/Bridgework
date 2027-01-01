@@ -291,6 +291,10 @@ def clean_arrangements(items, imported: str = "") -> list:
                     item["bleed"] = arrange.amount(f, 64)            # crossfade: quarter bars into the part before (−) or after (+)
                     if x.get("hard") is True:
                         item["hard"] = True                          # ... as a plain cut that much early or late, no crossfade
+                if arrange.item_cross(x) is not None:
+                    item["cross"] = arrange.item_cross(x)            # the crossfade with the part before, by both ends
+                    if x.get("cut") is True and any(item["cross"]):
+                        item["cut"] = True
                 if tempo.clean(x.get("slow")):
                     item["slow"] = tempo.clean(x["slow"])            # the song slows down into it
                 if isinstance(x.get("set"), str) and _safe_set(x["set"]):
