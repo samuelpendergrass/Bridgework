@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from bridgework import als, cues, editor, library, libcache, made, midi_ports, song_import as si, songcache
+from bridgework import als, app, cues, editor, library, libcache, made, midi_ports, song_import as si, songcache
 from bridgework.cli import build_song
 from tests.test_full_service import _build, _midi_track, _tracks_folder
 from tests.test_song_tab import _post
@@ -227,3 +227,18 @@ def test_midi_outputs_are_written_as_live_does():
         assert cues.output_of(cues.set_output(body, name, 3)) == name
     assert midi_ports.live_name("Network", "Session 1") == "Network (Session 1)" and midi_ports.live_name("Uno", "Uno") == "Uno"
     assert midi_ports.live_name("", "From Max") == "From Max"
+
+
+def test_the_service_editor_shows_what_the_build_sends(root):
+    f = road(root)
+    cues.save_devices(f, [PEDALS, MA3])
+    cues.save(f, [cue(1, 0, "d1", "program", "Lead", n=4), cue(2, 0, "d3", "message")])
+    got = tracks(_build(root))
+    p = app.plan_payload(root, "1", "made-up")
+    shown = [c for s in p["preview"]["segments"] for c in s.get("cues") or []]
+    lead = [c for c in shown if c["label"] == "Lead"]
+    assert [(c["bar"] - 1) * 4 for c in lead] == [t for t, *_ in got["Helix"][1]] and {c["what"] for c in lead} == {"Program 4"}
+    assert {(c["device"], c["why"]) for c in shown if c not in lead} == {("Lights", "it's empty")}
+    first, turned = [s for s in p["preview"]["segments"] if s.get("cues")]
+    within = lambda s, c: next(x["name"] for x in s["sections"] if x["start"] <= c["bar"] < x["end"])
+    assert [within(first, c) for c in first["cues"]] == ["Verse 1", "Chorus"] and [within(turned, c) for c in turned["cues"]] == ["Chorus", "Verse 1"]

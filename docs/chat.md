@@ -73,6 +73,11 @@ desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/act
   first chorus, down or with another verse's dynamics and their own lyrics. The intro is that section's music under the name Intro
   with its lyrics off, which also leaves the vocal tracks out. It takes the place of the Intro, or of the turnaround or instrumental
   the song opens on. A question has its answers as buttons (`ask` on the turn); typing one works, and anything else drops the question.
+- **Tags and shorter versions** (`versions.py`), also without the model, and always as new arrangements. "Use All Hail as a tag" asks
+  where to start unless it was said, then plays from there to the song's own ending. "Make it shorter" or "cut it to about 4 minutes"
+  lists what the song plays with the time each section saves and the new length as they're picked (`cut` on the turn). It never picks
+  or suggests any: what can go depends on the song. Sections they name skip the question, and so does "from the first chorus straight to the bridge", which leaves out what's between. A tag put together from several
+  sections still goes to the model.
 - A mix ("without the electrics, pad quieter") is which tracks are off or changed. `propose_mix` takes the words and Bridgework
   finds the tracks. With nothing said it's shown with every track on, rather than asked about. Listen plays it exactly as it
   would be saved. Apply saves it with the song and uses it in the service; a song's first mix is also its default, as in Stem Mix.

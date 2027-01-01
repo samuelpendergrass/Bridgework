@@ -187,7 +187,7 @@ def songs_in(text: str, titles: List[str]) -> List[Tuple[int, str]]:
 
 def _about(text: str, titles: List[str]) -> Optional[str]:
     """The song a change would be to: the first one named that isn't just where it goes ("after I Speak Jesus")."""
-    return next((t for at, t in songs_in(text, titles) if not re.search(r"\b(after|before|following|into|out of)\s+$", text[:at].lower())), None)
+    return next((t for at, t in songs_in(text, titles) if not re.search(r"\b(after|before|following|into|out of|(?:go|going|come|comes|coming|straight|right) from)\s+$", text[:at].lower())), None)
 
 
 def _items(root: Path, context: dict) -> Tuple[Optional[dict], str]:
@@ -671,7 +671,7 @@ def _saving(root: Path, use: dict, song: str, service: str = "") -> dict:
         return {"why": fresh}
     kept = f"Saved as a new arrangement. “{called}” stays as it is."
     told = bool(THAT_ONE.search(text)) or named == called or bool(w.get("told"))
-    if afresh or NEW_ONE.search(text) and not THAT_ONE.search(text):
+    if afresh or use.get("copy") or NEW_ONE.search(text) and not THAT_ONE.search(text):
         return {"why": kept}
     mine = [song, called] in (use.get("talked") or [])
     if not told and not mine:
@@ -1136,7 +1136,7 @@ class Chat:
     def _answer(self, job: dict, past: List[dict], text: str, context: dict, picked: List[dict]) -> dict:
         def step(what: str, instead: bool = False) -> None:
             self._step(job, what, instead)
-        from . import alt_intro, dynamics
+        from . import alt_intro, dynamics, versions
 
         def intro(flow: dict, answer: bool = False) -> Optional[dict]:
             flow = dict(flow, use=dict(flow["use"], text=flow["use"].get("text") or text, talked=self._talked()))
@@ -1144,6 +1144,9 @@ class Chat:
                 if flow.get("about") == "dynamics":
                     step("Working out the dynamics")
                     said, left = dynamics.go(self.root, flow, text, answer)
+                elif flow.get("about"):
+                    step("Working out the " + ("tag" if flow["about"] == "tag" else "shorter version"))
+                    said, left = versions.go(self.root, flow, text, picked, answer)
                 else:
                     step("Working out the intro")
                     said, left = alt_intro.go(self.root, flow, text, picked, answer)
@@ -1168,6 +1171,11 @@ class Chat:
             return intro({"use": use, "text": text}) or {"text": STUCK}
         if dynamics.wanted(text):
             said = intro({"about": "dynamics", "use": use, "text": text})
+            if said:
+                return said
+        about = versions.wanted(text, song_sections(self.root, use["song"])["title"] if use.get("song") else "")
+        if about:
+            said = intro({"about": about, "use": use, "text": text})
             if said:
                 return said
         looked = self.looked

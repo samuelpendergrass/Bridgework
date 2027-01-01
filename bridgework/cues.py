@@ -310,30 +310,36 @@ def _osc_clips(rows) -> List[str]:
             for i, (t, cmds, end) in enumerate(spots)]
 
 
-def tracks(parts, devs: List[dict], notes: Optional[list] = None) -> List[dict]:
-    """The cue tracks of a set: [{name, device, midi, out, clips}], in the devices' order. `parts`: one per song, {song,
-    placements, cues, start, end}, in beats of the set; nothing plays at or past `end`. `notes` collects (part, text) for
-    cues that can't be sent. `midi`: MIDI, not OSC; `out`: its (port, channel), or None for the template's."""
-    by_id = {d["id"]: d for d in devs}
-    rows: Dict[tuple, list] = {}
+def fires(parts, devs: List[dict]) -> List[dict]:
+    """Every cue as it plays in a set, in order: [{part, t, cue, device, why, msg}]. `parts`: one per song, {song,
+    placements, cues, start, end}, in beats of the set; nothing plays at or past `end`. `why`: it won't be sent, and why
+    (`device` is None if it was removed). The build and the Service editor both go by this, so what's shown is what's sent."""
+    by_id, out = {d["id"]: d for d in devs}, []
     for part in parts:
-        bad: Dict[str, int] = {}
         for t, c in place(part["song"], part["placements"], part["cues"]):
             t += part["start"]
-            if t >= part["end"] - 1e-6:
-                continue
-            d = by_id.get(c["device"])
-            why = why_not(d, c)
-            if why:
-                bad[why] = bad.get(why, 0) + 1
-                continue
-            msg = message(d, c)
-            what = describe(c)
-            rows.setdefault((d["id"], "osc" if msg[0] == "osc" else "midi"), []).append(
-                (t, f"{c['label']} · {what}" if c["label"] else what, msg, part["end"]))
-        for why, n in bad.items():
-            if notes is not None:
-                notes.append((part, f"{n} cue{'s' if n > 1 else ''} left out: {why}"))
+            if t < part["end"] - 1e-6:
+                d = by_id.get(c["device"])
+                out.append({"part": part, "t": t, "cue": c, "device": d, "why": why_not(d, c), "msg": message(d, c) if d else None})
+    return out
+
+
+def tracks(parts, devs: List[dict], notes: Optional[list] = None) -> List[dict]:
+    """The cue tracks of a set: [{name, device, midi, out, clips}], in the devices' order. `parts` as for `fires`. `notes`
+    collects (part, text) for cues that can't be sent. `midi`: MIDI, not OSC; `out`: its (port, channel), or None for the
+    template's."""
+    rows: Dict[tuple, list] = {}
+    bad: Dict[tuple, int] = {}
+    for f in fires(parts, devs):
+        k = next(i for i, p in enumerate(parts) if p is f["part"])
+        if f["why"]:
+            bad[k, f["why"]] = bad.get((k, f["why"]), 0) + 1
+            continue
+        c, what = f["cue"], describe(f["cue"])
+        rows.setdefault((f["device"]["id"], "osc" if f["msg"][0] == "osc" else "midi"), []).append(
+            (f["t"], f"{c['label']} · {what}" if c["label"] else what, f["msg"], f["part"]["end"]))
+    if notes is not None:
+        notes += [(parts[k], f"{n} cue{'s' if n > 1 else ''} left out: {why}") for (k, why), n in bad.items()]
     out = []
     for d in devs:
         for kind in ("midi", "osc"):

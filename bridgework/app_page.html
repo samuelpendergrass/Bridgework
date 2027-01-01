@@ -660,6 +660,7 @@ details summary{cursor:pointer}
 .sblk .n{font-size:12.5px;font-weight:600;white-space:nowrap}.sblk .b{font-size:10.5px;color:var(--faint)}
 .sblk:hover{border-color:var(--blue-line2)}
 .sblk.loop{border-color:var(--blue-line2);color:var(--blue-lt);background:repeating-linear-gradient(135deg,var(--blue-bg2) 0 6px,var(--tint1) 6px 12px)}.sblk.loop .b{color:var(--blue3)}
+.scue{position:relative;height:20px;min-width:0}.scuem{position:absolute;top:0;bottom:0;min-width:5px;padding:0 5px;border:0;border-left:3px solid var(--violet);border-radius:0 4px 4px 0;background:var(--violet-bg2);color:var(--violet-lt);font:inherit;font-size:10.5px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.scuem:hover{color:var(--text)}.scuem.bad{border:1px dashed var(--attn);background:transparent;color:var(--attn-lt)}
 .strig{height:10px;border-radius:3px;border:1px dashed var(--line2);background:transparent;padding:0;cursor:pointer}
 .strig.on{border:1px solid var(--green-strong);background:var(--green-bg3)}.strig:hover{border-color:var(--soft)}
 .sectbl{border-collapse:collapse;min-width:420px}
@@ -737,7 +738,7 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 .chbars{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:7px 12px;align-items:center;font-size:12.5px;color:var(--dim)}.chbars>span{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chbar>div{display:flex;gap:2px}.chbar span{flex:1 1 0;min-width:0;height:22px;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:4px;color:#fff;font-size:11.5px;font-weight:600}.chbar i{flex:none;font-style:normal;white-space:nowrap}.chbar small{min-width:0;overflow:hidden;margin-left:4px;font-size:10.5px;font-weight:500;white-space:nowrap}
 .lkpart{margin-bottom:18px;font-size:13.5px}.lkpart h4{margin:0 0 2px;font-size:14px}.lktext{margin-top:8px;max-height:280px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 14px;border-radius:9px;background:var(--n10);color:var(--soft);line-height:1.5}.lknotes{display:block;width:100%;box-sizing:border-box;margin-top:8px;resize:vertical;font:inherit;line-height:1.5}.lkacts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px 16px;margin:10px 0 0}.lkacts dt{font-weight:600}.lkacts dd{margin:0;color:var(--soft)}
-.chasks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.chrow .chasks{margin:0;max-height:120px;overflow:auto}.chasks .chsug{display:inline-flex;align-items:center;gap:8px;color:var(--text)}.chasks i{width:10px;height:10px;border-radius:3px}.chasks em{font-style:normal;color:var(--dim);font-size:12.5px}
+.chasks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.chrow .chasks{margin:0;max-height:120px;overflow:auto}.chasks .chsug{display:inline-flex;align-items:center;gap:8px;color:var(--text)}.chasks i{width:10px;height:10px;border-radius:3px}.chasks em{font-style:normal;color:var(--dim);font-size:12.5px}.chcutbox{min-width:0;flex:1}.chcut .on{background:var(--panel2);border-color:var(--accent-line2)}.chcut .on span{text-decoration:line-through}.chcutgo{display:flex;align-items:center;gap:12px;margin-top:10px}.chcutsay{color:var(--soft)}
 .chmix{flex:1;display:flex;flex-wrap:wrap;gap:6px;min-width:0}.chmix span{padding:4px 10px;border-radius:7px;background:var(--n10);color:var(--soft);font-size:12.5px;white-space:nowrap}.chmix .off{color:var(--dim);text-decoration:line-through;background:none;border:1px dashed var(--line2)}.chmix .moved{outline:1.5px solid var(--accent);outline-offset:-1px}
 .chfacts{display:flex;flex-wrap:wrap;gap:8px;color:var(--soft);font-size:13.5px}.chfacts div{flex:1 1 220px;padding:9px 12px;border-radius:9px;background:var(--n10)}
 #chstrip{flex:none;border-top:1px solid var(--line2);background:var(--n14);box-shadow:0 -10px 30px rgba(0,0,0,.25);z-index:6}
@@ -3981,6 +3982,19 @@ function songLayout(r,s){const has=["Default",...(r.layouts||[])],dl=has.include
  const auto=has.includes(pick)?pick:dl;return {has,auto,now:has.includes(s.layout)?s.layout:auto}}
 function songLayoutChips(r,s,setSong){const L=songLayout(r,s);
  return L.has.map(n=>chip(L.now===n,n,()=>setSong(o=>{if(n===L.auto)delete o.layout;else o.layout=n}),{tag:n===(r.default_layout||"Default")?"default":""}))}
+// the song's MIDI and OSC cues, a lane for each device: a mark where each one plays in this service, with what it sends.
+// Ones at the same spot share a mark. They're changed in the song's Cues tab.
+function cueLanes(g,r,secs,cues){[...new Set(cues.map(c=>c.device))].forEach(dev=>{const mine=cues.filter(c=>c.device===dev);
+  g.append(h("button",{class:"slane-l btnl",title:"Open "+dev+"'s cues in the Song editor",onclick:()=>openEditor(r.folder,"cues")},dev));
+  secs.forEach((x,i)=>{const spots=[];mine.filter(c=>(c.bar>=x.start-1e-6||!i)&&(c.bar<x.end-1e-6||i===secs.length-1)).forEach(c=>{const last=spots[spots.length-1];
+    if(last&&Math.abs(last[0].bar-c.bar)<1e-6)last.push(c);else spots.push([c])});
+   const at=c=>Math.max(0,Math.min(96,100*(c.bar-x.start)/(x.end-x.start)));
+   g.append(h("div",{class:"scue"},...spots.map((s,k)=>{const a=at(s[0]),bad=s.some(c=>c.why),say=s.map(c=>[c.label,c.what].filter(Boolean).join(" · ")||"Empty").join(" + ");
+    return h("button",{class:"scuem"+(bad?" bad":""),style:"left:"+a+"%;width:calc("+((k+1<spots.length?at(spots[k+1][0]):100)-a)+"% - 2px)","aria-haspopup":"dialog","aria-label":dev+" in "+secLabel(x,secs)+": "+say,
+     title:s.map(c=>(c.label?c.label+" · ":"")+c.what+(c.why?" (not sent: "+c.why+")":"")).join("\n"),onclick:e=>cueOpen(r,x,secs,dev,s,e.currentTarget)},(bad?"! ":"")+say)})))})})}
+function cueOpen(r,x,secs,dev,s,btn){const into=(s[0].bar-x.start)*4,when=Math.abs(into)<1e-6?"at the start":into<0?"just before the start":fmtBpm(Math.round(into*100)/100)+(Math.abs(into-1)<1e-6?" beat":" beats")+" in";
+ const w=popup(dev,[h("div",{class:"dim",text:secLabel(x,secs)+", "+when}),...s.map(c=>h("div",{},h("b",{text:c.label||c.what||"Empty"}),c.label?h("div",{class:"mono",style:"font-size:13px;overflow-wrap:anywhere",text:c.what||"Nothing typed yet"}):"",
+   c.why?h("div",{class:"amber",text:"Not sent: "+c.why}):"")),h("div",{class:"dlgbtns"},h("button",{class:"btn",onclick:()=>{w.close();openEditor(r.folder,"cues")}},"Edit in the Cues tab"))],{anchor:btn,width:300})}
 // a song's sections drawn to scale, one block per section: click a block to loop it in this service (AbleSet loops
 // it until you leave the loop). Under it, one thin lane per drum trigger gate: lit where the gate plays, click a
 // piece to switch it there (off where the drummer plays something else, say a cross-stick verse), or its name for all.
@@ -4000,6 +4014,7 @@ function sectionStrip(P,i,r){const seg=((P.preview&&P.preview.segments)||[]).fin
    h("span",{text:"Lyrics"}),all?"":h("small",{class:"amber",text:" "+n+"/"+secs.length})));
   secs.forEach(x=>{const o=!off.includes(x.key);g.append(h("button",{class:"strig lyr"+(o?" on":""),"aria-pressed":o?"true":"false","aria-label":"Lyrics in "+secLabel(x,secs),
    title:"Lyrics "+(o?"show":"are off")+" in "+secLabel(x,secs)+": click to turn them "+(o?"off":"on"),onclick:()=>setLyrOff(r.id,[x.key],!o)}))})}
+ cueLanes(g,r,secs,seg.cues||[]);
  const on=(tr,x)=>!trigOff(tr.name,r.id).includes(x.key);
  TT.forEach(tr=>{const n=secs.filter(x=>on(tr,x)).length,all=n===secs.length;
   g.append(h("button",{class:"slane-l btnl",title:(all?"Turn "+tr.name+" off":"Turn "+tr.name+" on")+" in every section",onclick:()=>setTrigOff([tr.name],r.id,secs.map(x=>x.key),!all)},
