@@ -22,6 +22,12 @@ Three areas, plus a settings gear on every screen:
 Importing is an action (Library → Import song), not a screen. It opens the new
 song on Stem Mix.
 
+**Find** (⌘K, or the button at the top) is for people who don't know yet where things are. It lists the app's
+places by the words they'd use ("metronome", "gap", "dark mode"), and songs; "all hail lyrics" goes straight to that
+song's lyrics. It goes there, opens the panel and outlines it, so next time they know the way. It never changes
+anything, and there's no AI in it. If the chat comes (the `chat` branch, where ⌘K is its own), a model only has to
+choose from the same list (`FIND` in `find.js`) when someone asks in a way the words don't catch.
+
 ## Song data
 
 Lyrics, slide timing and custom tracks belong to the **song**, attached to its

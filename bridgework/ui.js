@@ -95,6 +95,20 @@ function toast(msg,err){document.querySelectorAll(".toast").forEach(x=>x.remove(
  const x=mk("div","toast"+(err?" err":""),msg);x.setAttribute("role",err?"alert":"status");x.onclick=()=>x.remove();document.body.append(x);
  toastT=setTimeout(()=>x.remove(),Math.max(err?7000:3500,String(msg).length*70))}
 
+// ---- showing someone where something is: scrolled to and outlined for a moment. find() gives the element once it's there; it's
+// asked again and again, as a page may still be loading, or be drawn again while it's outlined. A click elsewhere first
+// calls it off. quiet (true, or a function): only wait for it, nothing to outline · wait: for this long (ms), whatever is clicked meanwhile
+let SPOT=0;
+function spotlight(find,o={}){const id=++SPOT,end=Date.now()+(o.wait||20000);let lit=0,el=null;const quiet=()=>typeof o.quiet==="function"?o.quiet():!!o.quiet;
+ const off=()=>{if(el)el.classList.remove("spotlit");clearInterval(timer);window.removeEventListener("pointerdown",gone,true)};
+ const gone=ev=>{if(!lit&&!o.wait&&!(ev.target.closest&&ev.target.closest(".scrim")))off()};
+ const look=()=>{if(id!==SPOT||Date.now()>(lit?lit+2400:end)){off();return}
+  const e=find();if(!e)return;if(quiet()){off();return}
+  const drawn=e!==el;if(drawn){if(el)el.classList.remove("spotlit");el=e}      // drawn again: a scroll on its way there was lost with the old one
+  e.classList.add("spotlit");
+  if(drawn){const tall=e.offsetHeight>window.innerHeight*.7;e.scrollIntoView({block:tall?"start":"center",behavior:lit||matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"});lit=lit||Date.now()}};
+ const timer=setInterval(look,80);window.addEventListener("pointerdown",gone,true)}
+
 // asks for a line of text, `value` to start with, and gives what was typed, or null if it was left. Options: yes (the
 // button's word), max (letters), note (words over the field), anchor, blank (nothing typed is an answer too), and go(text), which runs
 // before the window closes: if it throws, the window says why and stays open
