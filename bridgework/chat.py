@@ -292,7 +292,7 @@ def look_up(root: Path, text: str, context: dict, picked: List[dict], open_song:
                 called = re.search(rf"(?<!\w){re.escape(a['name'])}(?!\w)", text, re.I)
                 if called and not mixing and not re.search(r"\b(delete|remove|rename|get rid)\b", text, re.I) and not any(meant(m.group(1) or "", m.group(2), m.group(3) or "", got["sections"])[0]
                                                      for m in SAID.finditer(text[:called.start()] + "." * len(called.group()) + text[called.end():])):
-                    lines.append(f"They name the saved arrangement {a['name']!r}: give arrangement {a['name']!r} and no sections.")
+                    lines.append(f"They name the saved arrangement {a['name']!r}: give arrangement {a['name']!r}, and [] for sections.")
             at = _start(text, got["sections"], picked)
             if at:
                 lines.append(f"Playing straight on from section {at} to the end is sections " + ", ".join(
@@ -429,7 +429,7 @@ To change one part of a song, such as another intro, an added section, or one le
 To set the whole order, such as a tag, or to change several parts at once, call propose_change with every section number to play:
 - "From X", or "from X through Y", plays everything in between too and runs to the song's last section, unless they say to stop earlier.
 - To leave parts out, list every other section in order. To repeat one, list its number twice.
-- If they name an arrangement the song already has, give arrangement and no sections.
+- If they name an arrangement the song already has, give arrangement, and [] for sections.
 A "down" section is a quiet one. A "tag" is part of a song played after another.
 A mix is which of a song's tracks are off, quieter or louder. It has nothing to do with sections or arrangements, so never ask about those for a mix. Call propose_mix once, with everything that should differ. If they don't say what should, call it anyway with every track on: they'll say what to change.
 For when a song was last played, what key it was in, or who led or sang it in a past service, call last_played. It reads Planning Center and answers the person itself.
@@ -438,9 +438,9 @@ If they ask another question, answer it in a sentence or two, and say sections b
 PROPOSE = {
     "name": "propose_change",
     "description": "Show the person a change: what a song would play, and in which service. Saves nothing. Use it as soon as you know the sections.",
-    "parameters": {"type": "object", "required": ["song"], "properties": {
+    "parameters": {"type": "object", "required": ["song", "sections"], "properties": {
         "song": actions._SONG,
-        "sections": dict(actions._NUMBERS, description="Every section number to play, in order, with the ones in between. Leave out only to use an arrangement the song already has"),
+        "sections": dict(actions._NUMBERS, minItems=0, description="Every section number to play, in order, with the ones in between. [] only to use an arrangement the song already has"),
         "name": {"type": "string", "description": "A short name for the new arrangement, such as Tag"},
         "arrangement": {"type": "string", "description": "The name of an arrangement the song already has, instead of sections"},
         "service": {"type": "string", "description": "Only when they mean another service than the one Bridgework looked up: its folder from read_service"},
@@ -784,7 +784,7 @@ def propose(root: Path, use: dict, song: str = "", name: str = "", sections: Opt
         a = next((a for a in saved if a["name"].lower() == name.lower()), None)
         if a is None:
             raise ValueError(f"The song has no arrangement called {name!r}. It has: {', '.join(a['name'] for a in saved) or 'none of its own'}. "
-                             "To make a new one, give its section numbers.")
+                             "To make a new one, call again with sections: every section number to play, in order.")
         c.update(name=a["name"], existing=True, sequence=a["sequence"], what=f"That’s the arrangement {got['title']} already has.", short="Already saved with the song")
     c["then"], seconds = _bars(s, c["sequence"], labels)
     c["now"], was = _bars(s, [], labels)
