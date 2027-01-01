@@ -7,7 +7,7 @@ const bn=x=>typeof x==="string"?x:x.name;
 const asObj=x=>typeof x==="string"?{name:x}:{...x};
 function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.audio!=null&&o.vocals===false)r.vocals=false;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.bleed&&o.hard)r.hard=true;if(o.cross){r.cross=o.cross;if(o.cut)r.cut=true}if(o.swap&&o.swap.length)r.swap=o.swap;if(o.fades&&Object.keys(o.fades).length)r.fades=o.fades;if(o.slow)r.slow=o.slow;if(o.cue!=null)r.cue=o.cue;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
 const selList=()=>[...bsel].sort((x,y)=>x-y);
-function setSel(list){barSel=null;barRange=null;barRows=[];barDot=null;barPick=false;barFoc="";bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
+function setSel(list){barSel=null;barRange=null;barRows=[];barDot=null;barPick=false;barHold=false;barFoc="";bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
 function defaultArr(){// a song without tracks carries its sections' fades, so the ramps show on the strip
  const ms=S.made?S.made.sections:null;
@@ -44,7 +44,7 @@ async function arrRelayout(){const a=curArr();const key=a?JSON.stringify(a.seque
  const r=await fetch("api/arrangement/layout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sequence:a.sequence})});
  const j=await r.json();if(key!==arrLayoutKey)return;arrLayout=r.ok?j:{error:j.error,blocks:[]};
  const g=guideStem();if(g&&j.guide_file&&j.guide_file!==g.file){delete bufP[g.file];delete soloBuf[g.file];g.file=j.guide_file}   // cues added from the cue folder
- if(keep!==null){const u=apUntil;apStop();apUntil=u;if(arrLayout.beats){apP=Math.min(keep,Math.max(0,arrLayout.beats-(S.numerator||4)));apPlay()}else apP=0}
+ if(keep!==null){const u=apUntil;apStop();apUntil=u;if(arrLayout.beats){apP=Math.min(keep,Math.max(0,arrLayout.beats-(S.numerator||4)));apPlay();apShown=apPart(apP)}else apP=0}
  else if(!ap)apP=Math.min(apP,Math.max(0,(arrLayout.beats||0)-(S.numerator||4)));
  if(tab==="arrange")draw()}
 // Arrangements › Add Ableton set: the Mac's file window picks a set; Bridgework says what it plays, then copies it

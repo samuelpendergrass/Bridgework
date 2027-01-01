@@ -13,6 +13,7 @@ let barSel=null,           // the piece picked: its first bar
  barRows=[],               // the tracks picked; none: all of them together
  barDot=null,              // the fade picked: {k: the bar line, side: "b", "a" (a crossfade's start, end) or ""}
  barPick=false,            // whether the list of sections to play is open
+ barHold=false,            // whether the bars were picked by dragging, and nothing has been done with them yet
  barFoc="",barBody=null,barTrial=null;      // what had the focus; the part as last laid out; the sequence as it would be while something's dragged
 const secAt=x=>S.sections.find(s=>s.index===x);
 const secBars=s=>Math.max(1,Math.round(s.bars||1));
@@ -121,7 +122,7 @@ const ownTracks=x=>[...new Set([...swapsAll(x).filter(w=>w.track).map(w=>w.track
 const picked=()=>barRows.length?barRows:[null];
 // rows a drag on row t changes: all that are picked, when it's one of them
 const rowsWith=t=>picked().includes(t)?picked():[t];
-function barsEdit(f){const a=curArr(),q=JSON.parse(JSON.stringify(a.sequence));f(q);barTrial=null;if(JSON.stringify(q)===JSON.stringify(a.sequence)){draw();return}a.sequence=q;markArr()}
+function barsEdit(f){const a=curArr(),q=JSON.parse(JSON.stringify(a.sequence));f(q);barTrial=null;barHold=false;if(JSON.stringify(q)===JSON.stringify(a.sequence)){draw();return}a.sequence=q;markArr()}
 // the piece r changed by f, in each of those rows that has it at the same bars
 function editRuns(q,i,rows,r,f){const n=blockBars(i);for(const t of rows){const list=rowList(q,i,t),x=piecesOf(list,n).find(x=>x.at===r.at&&x.bars===r.bars);if(x)rowPut(q,i,t,withRun(list,x,f(x)))}}
 // bars a to b (b not included) of the picked rows play the same bars of section s: as near to the same spot as it has them
@@ -218,7 +219,7 @@ function partLane(V,t,say){const {i,n,L,R,W,P,own}=V,N=S.numerator||4,q=seqNow()
 // drag across a row's own bars to pick them, down over more tracks for those too; a click always puts the playhead there, and picks the row (⌘ or ⇧: one more) and what was borrowed there
 function rangeHandle(V,t){const {n,L,W}=V,N=S.numerator||4,names=barStems().map(s=>s.name),at=(e,box)=>Math.max(0,Math.min(n-1,Math.floor((e.clientX-box.left)/box.width*W-L)));
  return {onpointerdown:e=>{if(e.button)return;const lane=e.currentTarget,box=lane.getBoundingClientRect(),k0=at(e,box),add=e.metaKey||e.ctrlKey||e.shiftKey;lane.focus({preventScroll:true});barFoc=laneId(t);
-   barDrag(e,lane,W,(d,v)=>{const k=at(v,box);barRange=[Math.min(k0,k),Math.max(k0,k)+1];barSel=null;barDot=null;
+   barDrag(e,lane,W,(d,v)=>{const k=at(v,box);barRange=[Math.min(k0,k),Math.max(k0,k)+1];barHold=true;barSel=null;barDot=null;
      if(t==null)barRows=[];else{const over=names.findIndex(x=>{const r=document.getElementById(laneId(x)).getBoundingClientRect();return v.clientY>=r.top-4&&v.clientY<=r.bottom+4}),a=names.indexOf(t),z=over<0?a:over;if(over>=0||!barRows.includes(t))barRows=names.slice(Math.min(a,z),Math.max(a,z)+1)}
      for(const x of [null,...(barOpen?names:[])])document.getElementById(laneId(x)).replaceWith(partLane(V,x,x===t?()=>({x:(barRange[0]+barRange[1])/2,text:barsText(barRange[0],barRange[1]-barRange[0]).replace("bar","Bar")}):null))},
     (ok,moved)=>{if(!moved){const x=(e.clientX-box.left)/box.width*W-L,r=x>=0&&x<n&&piecesOf(rowList(seqNow(),V.i,t),n).find(r=>x>=r.at&&x<r.at+r.bars);pickRow(t,add);barRange=r?[r.at,r.at+r.bars]:null;barSel=r?r.at:null;apSeek(V.b.start+x*N,1)}draw()})}}}
