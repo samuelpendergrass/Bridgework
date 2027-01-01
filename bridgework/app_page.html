@@ -724,13 +724,13 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 .chthem{display:flex;flex-direction:column;gap:14px;white-space:pre-line;overflow-wrap:anywhere}
 .chstep{display:flex;align-items:center;gap:10px}.chstep.done{color:var(--soft)}.chstep.done svg,.chrow>svg{color:var(--accent);flex:none}.chtime{font-size:13px}
 .chdock{flex:none;padding-bottom:22px}
-.chbox{padding:15px 13px 13px 20px;border:1px solid var(--line2);border-radius:20px;background:var(--pop);box-shadow:0 16px 50px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:12px}.chbox:focus-within{border-color:var(--accent-line2)}
+.chbox{padding:15px 13px 13px 20px;border-radius:24px;display:flex;flex-direction:column;gap:12px}
 .chunder{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}
 .chinput{flex:1;min-width:0;outline:none;font-size:16px;line-height:1.6;overflow-wrap:anywhere;max-height:9em;overflow-y:auto;cursor:text}
 .chinput:empty::before{content:attr(data-ph);color:var(--dim)}
-.chsend{flex:none;width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--raise);color:var(--dim)}.chsend.on{background:var(--accent);color:var(--accent-ink)}.chsend:disabled{opacity:1}
+.chsend{flex:none;width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--accent);color:var(--accent-ink)}.chsend:disabled{opacity:1}
 .chctx,.chtag{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border:1px solid var(--line2);border-radius:99px;font-size:12.5px;line-height:1.5;color:var(--soft);white-space:nowrap}
-.chctx{max-width:230px;overflow:hidden;text-overflow:ellipsis;display:inline-block}.chtag.attn{border-color:var(--attn-line2);color:var(--attn-lt)}.chtag.ok{border-color:var(--accent-line2);color:var(--accent)}
+.chctx{position:relative;max-width:230px;min-width:0;border:0;padding:0;color:var(--dim)}.chctx+.chctx::before{content:"·";margin-right:4px}.chctx span{overflow:hidden;text-overflow:ellipsis}.chctx button{flex:none;display:grid;place-items:center;width:17px;height:17px;position:absolute;right:-15px;padding:0;border:0;border-radius:50%;background:var(--n25);color:var(--text);opacity:0;z-index:1}.chctx:hover button,.chctx button:focus-visible{opacity:1}.chctx button:hover{background:var(--raise);color:var(--text)}.chctxs{display:flex;gap:9px;min-width:0;flex:0 1 auto}.chtag.attn{border-color:var(--attn-line2);color:var(--attn-lt)}.chtag.ok{border-color:var(--accent-line2);color:var(--accent)}
 .chsugs{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:20px}.chsug{padding:9px 16px;border:1px solid var(--line2);border-radius:99px;background:none;color:var(--soft)}.chsug:hover{background:var(--panel2);color:var(--text)}
 .chsec{display:inline-block;padding:0 9px;border-radius:6px;color:#fff;font-weight:600;line-height:1.55;white-space:nowrap}
 .chcard{display:flex;flex-direction:column;gap:14px;padding:16px 18px;border:1px solid var(--line2);border-radius:14px;background:var(--panel);font-size:14px;white-space:normal}.chcard.past{opacity:.6}
@@ -741,10 +741,13 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 .chasks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.chrow .chasks{margin:0;max-height:120px;overflow:auto}.chasks .chsug{display:inline-flex;align-items:center;gap:8px;color:var(--text)}.chasks i{width:10px;height:10px;border-radius:3px}.chasks em{font-style:normal;color:var(--dim);font-size:12.5px}.chcutbox{min-width:0;flex:1}.chcut .on{background:var(--panel2);border-color:var(--accent-line2)}.chcut .on span{text-decoration:line-through}.chcutgo{display:flex;align-items:center;gap:12px;margin-top:10px}.chcutsay{color:var(--soft)}
 .chmix{flex:1;display:flex;flex-wrap:wrap;gap:6px;min-width:0}.chmix span{padding:4px 10px;border-radius:7px;background:var(--n10);color:var(--soft);font-size:12.5px;white-space:nowrap}.chmix .off{color:var(--dim);text-decoration:line-through;background:none;border:1px dashed var(--line2)}.chmix .moved{outline:1.5px solid var(--accent);outline-offset:-1px}
 .chfacts{display:flex;flex-wrap:wrap;gap:8px;color:var(--soft);font-size:13.5px}.chfacts div{flex:1 1 220px;padding:9px 12px;border-radius:9px;background:var(--n10)}
-#chstrip{flex:none;border-top:1px solid var(--line2);background:var(--n14);box-shadow:0 -10px 30px rgba(0,0,0,.25);z-index:6}
+#chstrip{flex:none;margin:6px 16px 14px;border-radius:24px;overflow:hidden;z-index:6}
+/* plain on purpose: the send button is the field's only color, so a section picked in it is gray too */
+#chstrip,.chbox{border:1px solid var(--line);background:var(--n17)}#chstrip:focus-within,.chbox:focus-within{border-color:var(--line2)}
+.chinput .chsec{background:var(--n32)!important;color:var(--text)}
 .chrow{min-height:54px;padding:6px 14px 6px 20px;display:flex;align-items:center;gap:12px}.chrow+.chrow{border-top:1px solid var(--line)}
 .chrow .chinput{font-size:15px;max-height:4.8em}.chname{white-space:nowrap}.chwhat{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;color:var(--soft)}
-.chchange{flex-wrap:wrap}.chrow.chlook{min-height:0;padding-top:9px;padding-bottom:9px}.chlook .prog{flex:1}
+.chchange{flex-wrap:wrap}.chchange .chwhat{flex:9 1 120px}.chrow.chlook{min-height:0;padding-top:9px;padding-bottom:9px}.chlook .prog{flex:1}
 .chsaid{flex:1;min-width:0;max-height:7.5em;overflow:auto;white-space:pre-line;overflow-wrap:anywhere}
 .chopen{flex:none;display:inline-flex;align-items:center;gap:7px;padding:7px 9px;border:0;border-radius:7px;background:none;color:var(--soft);font-size:13px;white-space:nowrap}.chopen:hover{background:var(--panel2);color:var(--text)}
 #chmenu{position:fixed;z-index:60;width:390px;max-width:calc(100vw - 16px);padding:11px 8px 8px;border:1px solid var(--line2);border-radius:12px;background:var(--pop);box-shadow:0 20px 60px rgba(0,0,0,.55)}
@@ -755,9 +758,9 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 #chmenu button.chplace{gap:8px;white-space:nowrap}.chplace svg{flex:none;color:var(--dim)}.chplace strong{font-weight:inherit;overflow:hidden;text-overflow:ellipsis}#chmenu .chplace em{flex:none;margin-left:auto;padding-left:12px}.chplace span{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--dim)}
 .chfoot{margin-top:5px;padding:8px 12px 2px;border-top:1px solid var(--line);font-size:12.5px;color:var(--dim)}
 .chmark{outline:2px dashed var(--attn);outline-offset:-1px}
-body.haschat .toast{bottom:76px}
+body.haschat .toast{bottom:92px}
 .lmlist{display:flex;flex-direction:column;gap:10px}.lmrow{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:9px}.lmrow.on{border-color:var(--accent-line2)}
-@media (max-width:1180px){.chrow .chctx{display:none}}
+@media (max-width:1180px){.chrow .chctxs{display:none}}
 </style>
 <style id="theme">__THEME__</style></head>
 <body>
