@@ -2378,3 +2378,31 @@ def test_build_presentation_with_a_layout_made_in_the_editor(tmp_path: Path):
     assert [a.name for a in p.arrangements] == ["Main Mine"]
     assert [s.text for s in p.slides("Main Mine")] == ["", "a\nb\nc", ""]
     assert "Mine Verse 1" in [g.name for g in p.groups] and "Default Verse 1" in [g.name for g in p.groups]
+
+
+def test_song_shortcuts_go_by_the_song_number_and_stop_at_nine(monkeypatch):
+    from bridgework import service
+    from bridgework.build_notes import describe
+    secs = [si.Section("Count Off", 0), si.Section("Verse 1", 8), si.Section("", 40)]
+    monkeypatch.setattr(service.si, "read_multitracks", lambda f: si.Song(Path(f), str(f), "C", 70.0, 4, [], secs, length=40))
+    P = service.PlanItem
+    song = lambda n: P("song", f"Song {n}", id=str(n))
+    plan = [P("item", "Video", id="v"), song(1), P("header", "HOST"), P("item", "Host", id="h"), song(2), song(2)]
+    lay = service.lay_out(plan, lambda t: t)
+    by = list(zip([n for _, n in lay.locators], service.locator_mappings(lay)))
+    assert by == [("Video [nosong]", None), ("Song 1", ("1", 40)), ("Host [nosong]", None), ("Song 2", ("2", 41)), ("Song 2", ("3", 42))]
+    nine = service.lay_out([song(n) for n in range(1, 10)], lambda t: t)
+    assert service.locator_mappings(nine) == [(str(n), note) for n, note in zip(range(1, 10), (40, 41, 42, 43, 36, 37, 38, 39, 44))]
+    assert not any(getattr(n, "kind", "") == "no-shortcut" for n in nine.notes)
+    more = service.lay_out([song(n) for n in range(1, 12)], lambda t: t)
+    assert service.locator_mappings(more)[9:] == [None, None]
+    said = [d for d in describe(more.notes, more) if d["title"] == "More than 9 songs"]
+    assert [(d["level"], d["item"]) for d in said] == [("check", "10")] and "10. Song 10, 11. Song 11" in said[0]["line"]
+
+
+def test_locators_keep_the_templates_keys_for_next_and_previous():
+    from bridgework import service
+    after = '<NextLocatorMapping><PersistentKeyString Value="." /></NextLocatorMapping></Locators><After />'
+    for inner in ("<Locators />", '<Locators><Locator Id="0"><Name Value="old" /></Locator></Locators>'):
+        xml = service._set_locators(f"<Set><Locators>{inner}{after}</Set>", [(0, "New")], [("1", 40)])
+        assert xml.endswith(after + "</Set>") and "old" not in xml and xml.count('Name Value="New"') == 1

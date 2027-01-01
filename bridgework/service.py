@@ -510,6 +510,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         header_since_song = False
         t = placed.end
     stop_after_song()
+    notes += past_shortcuts(songs)
 
     return Layout(songs, sorted(locators), tempo, notes, playlist, segments, sorted(pauses), stretched, cramped, joins, meters)
 
@@ -533,14 +534,58 @@ def group_output(body: str, output: str) -> str:
 
 # --- writing ---------------------------------------------------------------------
 
-def _set_locators(xml: str, locators: List[Tuple[float, str]]) -> str:
+LOCATOR_CHANNEL = 9         # channel 10, as Live stores it
+# Notes that start songs 1 to 9: a pad controller's rows of four, as in the Christmas Eve 2026 set (1-4 on one row,
+# 5-8 on the row below; 9 begins the row above, and 48 and 49 are Live's Play and Stop there). Like the keys, they stop at 9
+LOCATOR_NOTES = (40, 41, 42, 43, 36, 37, 38, 39, 44)
+
+
+def locator_mappings(layout: Layout) -> List[Optional[Tuple[str, int]]]:
+    """(computer key, MIDI note) for each of the layout's locators, None where it has neither. Songs go by their
+    number in the service order (the numbered circles in the app), which other items don't add to: keys 1 to 9 and
+    LOCATOR_NOTES, nothing after that (past_shortcuts says so). The Call to Worship gets key 0 and no note (-1)."""
+    numbers = {(ps.start, ps.title): n for n, ps in enumerate(layout.songs, 1)}
+    out: List[Optional[Tuple[str, int]]] = []
+    for t, name in layout.locators:
+        n = numbers.get((t, name))
+        if n is not None and n <= len(LOCATOR_NOTES):
+            out.append((str(n), LOCATOR_NOTES[n - 1]))
+        elif name == f"{CALL_TO_WORSHIP} [nosong]":
+            out.append(("0", -1))
+        else:
+            out.append(None)
+    return out
+
+
+def past_shortcuts(songs: List[PlacedSong]) -> List[Note]:
+    """What to say when a service has more songs than there are keys and notes for."""
+    most = len(LOCATOR_NOTES)
+    left = [f"{n}. {ps.title}" for n, ps in enumerate(songs, 1) if n > most]
+    if not left:
+        return []
+    line = f"Keys and MIDI notes only go to song {most}. Without one: {', '.join(left)}."
+    return [Note(f"This service has {len(songs)} songs. {line}", "no-shortcut", songs[most].item.id, line=line)]
+
+
+def _mapping(key: str, note: int) -> str:
+    """A locator's key and MIDI mapping, laid out as a set saved by Live 12.4."""
+    pad = "\n\t\t\t\t\t"
+    values = (("PersistentKeyString", key), ("IsNote", "true"), ("Channel", LOCATOR_CHANNEL if note >= 0 else -1),
+              ("NoteOrController", note), ("LowerRangeNote", -1), ("UpperRangeNote", -1), ("ControllerMapMode", 0))
+    return f"{pad}<Mapping>" + "".join(f'{pad}\t<{k} Value="{v}" />' for k, v in values) + f"{pad}</Mapping>"
+
+
+def _set_locators(xml: str, locators: List[Tuple[float, str]], mappings=None) -> str:
+    """Replace the set's locators. Its keys for the next and previous locator, kept beside them, stay."""
     from xml.sax.saxutils import quoteattr
+    mappings = mappings or [None] * len(locators)
     body = "".join(
         f'\n\t\t\t\t<Locator Id="{i}">\n\t\t\t\t\t<LomId Value="0" />\n\t\t\t\t\t<Time Value="{t:g}" />\n'
-        f'\t\t\t\t\t<Name Value={quoteattr(n)} />\n\t\t\t\t\t<Annotation Value="" />\n'
-        f'\t\t\t\t\t<IsSongStart Value="false" />\n\t\t\t\t</Locator>' for i, (t, n) in enumerate(locators))
-    block = f"<Locators>\n\t\t\t<Locators>{body}\n\t\t\t</Locators>\n\t\t</Locators>"
-    return re.sub(r"<Locators>\s*(?:<Locators />|<Locators>.*?</Locators>)\s*</Locators>", lambda m: block,
+        f'\t\t\t\t\t<Name Value={quoteattr(n)} />\n\t\t\t\t\t<Annotation Value="" />'
+        f'{_mapping(*m) if m else ""}\n'
+        f'\t\t\t\t\t<IsSongStart Value="false" />\n\t\t\t\t</Locator>' for i, ((t, n), m) in enumerate(zip(locators, mappings)))
+    block = f"<Locators>\n\t\t\t<Locators>{body}\n\t\t\t</Locators>"
+    return re.sub(r"<Locators>\s*(?:<Locators />|<Locators>.*?</Locators>)", lambda m: block,
                   xml, count=1, flags=re.S)
 
 
@@ -716,7 +761,8 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
     xml = si._set_tempo(xml, layout.tempo[0][1] if layout.tempo else 120, 4)
     xml = _set_tempo_steps(xml, layout.tempo) if layout.tempo else xml
     xml = si._set_signature_steps(xml, layout.meters)
-    xml = _set_locators(xml, layout.locators)
+    # (the mappings' layout is known from Live 12 only)
+    xml = _set_locators(xml, layout.locators, locator_mappings(layout) if si.LIVE12 else None)
     out_dir = Path(os.path.abspath(out)).parent
 
     # The template's groups (PRODUCTIONS, Pad Group …) and the Drum Pad stay where they are and are
