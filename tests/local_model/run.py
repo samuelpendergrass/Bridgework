@@ -1,5 +1,5 @@
 """Scores a local model on how Sam asks for things, through the real chat (bridgework/chat.py):
-    python3 tests/local_model/run.py <address of the model's server> <folder for the chats> [think] [commands] [only=id,id]
+    python3 tests/local_model/run.py <address of the model's server> <folder for the chats> [think] [only=id,id]
 It needs a server on this computer with /v1/chat/completions. The songs are made up, and nothing real is read or changed."""
 import json,re,sys,tempfile,time,multiprocessing as mp
 from pathlib import Path
@@ -50,7 +50,7 @@ def grade(c,t):
     if bool(c.get("stop"))!=bool(ch.get("stop_before")): why.append(f"stop {ch.get('stop_before')}")
     return why
 def one(a):
-    c,address,model,think,out,form=a
+    c,address,model,think,out=a
     root=world.build(Path(tempfile.mkdtemp()),c.get("intro",False))
     from bridgework import chat,local_model,past
     PAST.clear()
@@ -60,18 +60,13 @@ def one(a):
         return c.get("told") or "LOOKED UP"
     past.last_played=looked
     local_model.configure({"address":address}); local_model.configure({"model":model,"think":think})
-    if form:                                            # the command list (bridgework/commands.py) instead of phrase matching
-        from bridgework import add_section,alt_intro,borrow,commands,dynamics,instrumental,versions
-        for m in (add_section,alt_intro,borrow,dynamics,instrumental): m.wanted=lambda *a: False
-        versions.wanted=lambda *a: ""
-        chat.SYSTEM,chat.tools=commands.SYSTEM,commands.tools
-    C=(commands.Trial if form else chat.Chat)(root); t0=time.time(); calls=[]
+    C=chat.Chat(root); t0=time.time(); calls=[]
     ask=local_model.answer
     def spy(m,*a,**k):
         r=ask(m,*a,**k); calls.append({"said":r["content"],"calls":[(x["name"],x["args"]) for x in r["calls"]],"told":m[-1]["content"]}); return r
     local_model.answer=spy
     if c.get("bad"):                                    # what the chat got wrong earlier, saved and in the service
-        local_model.answer=lambda *a,**k: {"content":"","calls":[{"id":"1","name":"propose_change","args":{"song":c["song"],"name":"Turnaround as the intro","sections":c["bad"]}}]}
+        local_model.answer=lambda *a,**k: {"content":"","calls":[{"id":"1","name":"set_order","args":{"song":c["song"],"name":"Turnaround as the intro","sections":c["bad"]}}]}
         C.send([{"text":f"play {c['song']} in another order"}],{})
         while C.state()["busy"]: time.sleep(.2)
         if C.state()["turns"][-1].get("ask"):           # whether to change the weekend's own arrangement: no
@@ -113,6 +108,6 @@ def one(a):
 if __name__=="__main__":
     address,out,think=sys.argv[1],sys.argv[2],"think" in sys.argv[3:]
     only=next((x[5:].split(",") for x in sys.argv if x.startswith("only=")),None)
-    L=[(c,address,"model",think,out,"commands" in sys.argv[3:]) for c in cases.ALL+fresh.FRESH+fresh.SECOND if not only or c["id"] in only]
+    L=[(c,address,"model",think,out) for c in cases.ALL+fresh.FRESH+fresh.SECOND if not only or c["id"] in only]
     with mp.get_context("spawn").Pool(1) as p: rs=p.map(one,L,1)
     print("PASS",sum(r["ok"] for r in rs),"of",len(rs),"| seconds each, middle one:",sorted(r["secs"] for r in rs)[len(rs)//2])
