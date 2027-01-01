@@ -828,7 +828,13 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
     spans = spans if spans is not None else {}
     xml = si.use_template(als.read_als(template))
     ids = si._Ids(xml)
-    xml = si._rename_returns(xml, ids)
+    from . import rig
+    said: list = []
+    xml = rig.prepare(si._rename_returns(xml, ids), ids, getattr(production, "rig", None), said)
+    xml, made_tracks = rig.add_production(xml, ids, production)
+    notes += [Note(text, kind) for text, kind in said]
+    if production and production.rig:
+        notes += [Note(text, "midi-port") for text in rig.missing_ports(production.rig, _devices_used(layout, production))]
     xml = si._set_tempo(xml, layout.tempo[0][1] if layout.tempo else 120, 4)
     xml = tempo_lane.write(xml, layout.tempo, layout.ramps) if layout.tempo else xml
     xml = si._set_signature_steps(xml, layout.meters)
@@ -843,7 +849,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
     kept = [t for t in tts if prod.is_kept(t, by_id)]
     own = [t for t in tts if t.kind in ("MidiTrack", "AudioTrack") and not prod.is_kept(t, by_id)]
     bodies = {t.name: t.body(xml) for t in own}
-    filled = _production_tracks(layout, kept, by_id, xml, ids, out_dir, production, notes, spans)
+    filled = _production_tracks(layout, kept, by_id, xml, ids, out_dir, production, notes, spans, made_tracks)
     edits = []                                 # (start, end, new text), applied back to front
     for t in kept:
         if t.id in filled:
@@ -1187,7 +1193,8 @@ def pad_spans(layout: Layout, plan, pads: List[str], opening: Optional[dict], no
     segs, out = layout.segments, []
 
     # pads: one held note per transition that has one
-    pad_default = prod.default_pad(pads)
+    want = (getattr(plan, "rig", None) or {}).get("pad_default")
+    pad_default = prod.default_pad(pads, want) if want else prod.default_pad(pads)
     if plan and pads:
         for i, a in enumerate(segs):
             b = segs[i + 1] if i + 1 < len(segs) else None
@@ -1269,10 +1276,11 @@ def pad_spans(layout: Layout, plan, pads: List[str], opening: Optional[dict], no
 
 
 def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path, plan, notes: List[str],
-                       spans: dict = None) -> dict:
+                       spans: dict = None, made_tracks=frozenset()) -> dict:
     """New bodies for the template's kept tracks (by track id): every clip the template had is
     cleared, its samples are pointed at the template folder, and with a plan the LTC, video,
-    trigger and pad tracks get this service's clips. The video tracks become Settings' list."""
+    trigger and pad tracks get this service's clips. The video and trigger tracks become Settings' lists.
+    `made_tracks`: the ids of tracks the template didn't have (rig.add_production)."""
     from . import production as prod
     out = {}
     spans = spans if spans is not None else {}
@@ -1391,20 +1399,35 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
         pad_clips.setdefault(p.track, []).append(prod.pad_clip(p.start, p.end, p.note, p.key, next_id()))
         spans.setdefault("pads", []).append((p.start, p.end))
 
-    # video tracks: Settings' list, each a copy of the template's first video track
+    def copier(have, what: str, kind: str):
+        """Makes each track of a Settings list: a copy of the template's track of that name (its volume, color and effects
+        come along), else of its first one, with the list's own output and volume."""
+        models = dict(reversed(list(zip(prod.dedupe([t.name for t in have]), have))))
+
+        def copy(v: dict) -> str:
+            t = models.get(v["name"]) or have[0]
+            body = si._set_name(si._set_track_id(ids.renumber(clean(t)), ids.track()), v["name"])
+            return settle(body, v, kind, t.id, what)
+        return copy
+
+    def settle(body: str, v: dict, kind: str, tid: int, item="") -> str:
+        """A track's output and volume, as Settings has them."""
+        if v.get("out"):
+            try:
+                body = prod.set_output(body, v["out"])
+            except ValueError as e:
+                notes.append(Note(f"{v['name']}: {e}", kind, item))
+        elif tid in made_tracks:
+            notes.append(Note(f"{v['name']} has no output: pick one in Settings > Production tracks", kind, item))
+        return si.set_mixer(body, on=_is_on(body), db=v["db"]) if v.get("db") is not None else body
+
+    # video tracks: Settings' list
     vids = [t for t in kept if prod.is_video(t)]
     if plan and vids:
-        model = clean(vids[0])
+        copy = copier(vids, countdown.item.id if countdown else "", "video-output")
         made = []
         for v in plan.videos:
-            body = ids.renumber(model)
-            body = si._set_track_id(body, ids.track())
-            body = si._set_name(body, v["name"])
-            if v.get("out"):
-                try:
-                    body = prod.set_output(body, v["out"])
-                except ValueError as e:
-                    notes.append(Note(f"{v['name']}: {e}", "video-output", countdown.item.id if countdown else ""))
+            body = copy(v)
             clips = []
             if v.get("file"):
                 f = Path(plan.config) / prod.VIDEOS / v["file"]
@@ -1450,21 +1473,13 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
         for t in vids[1:]:
             out[t.id] = ""
 
-    # trigger enables: Settings' list, each a copy of the template's first trigger track
+    # trigger enables: Settings' list
     trigs = [t for t in kept if prod.is_trigger(t, by_id)]
     if plan and trigs:
-        model = clean(trigs[0])
+        copy = copier(trigs, "", "gate-output")
         made = []
         for trig in plan.triggers:
-            body = ids.renumber(model)
-            body = si._set_track_id(body, ids.track())
-            body = si._set_name(body, trig["name"])
-            if trig.get("out"):
-                try:
-                    body = prod.set_output(body, trig["out"])
-                except ValueError as e:
-                    notes.append(Note(f"{trig['name']}: {e}", "gate-output"))
-            made.append(with_clips(body, tone_clips(trig) if songs else []))
+            made.append(with_clips(copy(trig), tone_clips(trig) if songs else []))
         out[trigs[0].id] = "\n\t\t\t".join(made)
         for t in trigs[1:]:
             out[t.id] = ""
@@ -1474,15 +1489,18 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
             continue
         body = clean(t)
         if prod.is_ltc(t):
-            if L.get("out"):
-                try:
-                    body = prod.set_output(body, L["out"])
-                except ValueError as e:
-                    notes.append(Note(f"LTC: {e}", "ltc-output"))
+            body = settle(body, dict(L, name="LTC"), "ltc-output", t.id)
+            if L.get("name"):
+                body = si._set_name(body, L["name"])
             body = with_clips(body, ltc_clips)
         elif t.name in pad_clips:
             body = with_clips(body, pad_clips[t.name])
         out[t.id] = body
+    while True:                         # Live won't open a set with an empty group, like the gates' when Settings has none
+        empty = [t.id for t in kept if t.kind == "GroupTrack" and out[t.id] and not any(c.group == t.id and out[c.id] for c in kept)]
+        if not empty:
+            break
+        out.update(dict.fromkeys(empty, ""))
     if missing:
         notes.append(Note(f"{len(missing)} sample{'s' if len(missing) != 1 else ''} the template's instruments use "
                           f"{'aren' if len(missing) != 1 else 'isn'}'t in {tdir} (e.g. {missing[0]}), so "
@@ -1490,6 +1508,18 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
                           "and use File > Collect All and Save.", "samples",
                           line="Open Template.als in Live and use File > Collect All and Save, then build again."))
     return out
+
+
+def _is_on(body: str) -> bool:
+    m = re.search(r'<Speaker>\s*<LomId Value="0" />\s*<Manual Value="([^"]*)"', body)
+    return not m or m.group(1) != "false"
+
+
+def _devices_used(layout: Layout, plan) -> List[dict]:
+    """The MIDI cue devices that have something to send in this service."""
+    from . import cues
+    used = {f["cue"]["device"] for f in cues.fires(cue_parts(layout, plan), cue_devices(layout, plan)) if not f["why"]}
+    return [d for d in plan.cue_devices if d["id"] in used]
 
 
 def file_name(date: str, service_type: str, title: str) -> str:

@@ -56,7 +56,7 @@ from . import custom_tracks
 from . import drive_pins
 from . import weekend
 from . import library as libids
-from . import boards, cue_numbers, cues as cues_mod, midi_ports
+from . import boards, cue_numbers, cues as cues_mod, midi_ports, rig
 
 AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
 
@@ -2359,6 +2359,9 @@ def clean_video_tracks(raw, what: str = "video tracks") -> list:
         if f.startswith("/") or ".." in f.split("/"):
             raise ValueError(f"{name}: pick a file inside the Config folder.")
         item = {"name": name, "out": o, "file": f}
+        db = production.clean_db((v or {}).get("db"))
+        if db is not None:
+            item["db"] = db
         if what == "video tracks":
             item["part"] = 2 if (v or {}).get("part") == 2 else 1
             item["pitch"] = bool((v or {}).get("pitch"))
@@ -2380,10 +2383,11 @@ def production_payload(root: Path) -> dict:
             "trigger_tracks": production.trigger_tracks(st, tinfo), "ltc": production.ltc_track(st, tinfo),
             "cue_devices": cues_mod.clean_devices(st.get("cue_devices")),
             "cue_counting": {"midi": cue_numbers.MIDI, "osc": cue_numbers.OSC},
-            "midi_outputs": sorted(set(midi_ports.outputs()) | set(tinfo["midi"].values())),
+            "midi_outputs": sorted(set(midi_ports.outputs()) | set(tinfo["midi"].values()) | {d["port"] for d in [(tinfo.get("rig") or {}).get("lyrics")] if d}),
             "videos_dir": str(cfg / production.VIDEOS), "video_files": production.video_files(cfg),
             "production_dir": str(cfg / production.FOLDER), "production_files": production.production_files(cfg),
-            "pad_default": production.default_pad(tinfo["pads"]), "fps_default": production.DEFAULT_FPS,
+            "rig": rig.load(st), "midi_inputs": sorted(set(midi_ports.inputs()) | {d["port"] for d in [(tinfo.get("rig") or {}).get("drum_in")] if d}),
+            "pad_default": production.default_pad(tinfo["pads"], rig.load(st)["pad_default"]), "fps_default": production.DEFAULT_FPS,
             # countdowns: what's known about each file, and each service type's default and alternates
             "countdowns": {f: production.countdown_facts(st, f) for f in production.video_files(cfg)},
             "companions": sorted(production.companions(st, production.video_files(cfg))),
@@ -2735,7 +2739,8 @@ def make_handler(state: dict):
                         return self._send(404, {"error": "That countdown's sound can't be read here (no afconvert or ffmpeg?)."})
                     return self._send(200, f.read_bytes(), "audio/wav")
                 if path == "/api/service/pad-audio":             # the recording a template pad plays, for Listen
-                    got = production.pad_audio(paths.template_als(root()), self._query().get("pad", ""))
+                    got = production.pad_audio(paths.template_als(root()), self._query().get("pad", ""),
+                                               rig.load(paths.read_settings(root()))["pad_default"])
                     if got is None:
                         return self._send(200, {"synth": True})         # the page plays its own pad
                     data = got[0].read_bytes()
@@ -3232,6 +3237,12 @@ def make_handler(state: dict):
                         shared_cfg["lyric_snap"] = lyric_text.clean_snap(body["lyric_snap"])
                     if isinstance(body.get("lyric_rules"), dict):
                         shared_cfg["lyric_rules"] = lyric_text.clean_rules(body["lyric_rules"])
+                    if isinstance(body.get("rig"), dict):          # each tab sends its own part
+                        shared_cfg["rig"] = rig.clean({**rig.load(shared_cfg), **body["rig"]})
+                    if "auxes" in body:
+                        shared_cfg["rig"] = rig.follow_auxes(
+                            rig.load(shared_cfg), list(si.AUXES), [a for a in body["auxes"] if isinstance(a, dict)],
+                            production.template_info(paths.template_als(root())).get("rig") or {})
                     if body.get("reset"):
                         for k in ("auxes", "aux_aliases", "stem_rules"):
                             shared_cfg.pop(k, None)
@@ -3271,8 +3282,9 @@ def make_handler(state: dict):
                     if isinstance(body.get("cue_devices"), list):
                         shared_cfg["cue_devices"] = cues_mod.clean_devices(body["cue_devices"])
                     if isinstance(body.get("ltc"), dict):
-                        lt = clean_video_tracks([dict(body["ltc"], name="LTC")], "LTC")[0]
-                        shared_cfg["ltc"] = {"out": lt["out"], "file": lt["file"]}
+                        lt = clean_video_tracks([dict(body["ltc"], name=body["ltc"].get("name") or "LTC")], "LTC")[0]
+                        shared_cfg["ltc"] = {k: v for k, v in lt.items() if k in ("out", "file", "db") or
+                                             k == "name" and str(body["ltc"].get("name") or "").strip()}
                     if shared_cfg != paths.read_settings(root()):
                         paths.write_settings(root(), shared_cfg)
                     if "theme" in body:                                      # this Mac's look

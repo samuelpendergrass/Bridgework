@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from bridgework import als, app, boards, cues, editor, library, libcache, made, midi_ports, song_import as si, songcache
+from bridgework import als, app, boards, cues, editor, library, libcache, made, midi_ports, service, song_import as si, songcache
 from bridgework.cli import build_song
 from tests.test_full_service import _build, _midi_track, _tracks_folder
 from tests.test_song_tab import _post
@@ -307,7 +307,7 @@ def test_a_snapshot_cue_follows_a_newer_setlist(root, capsys):
     assert "01A Road has no snapshot called Clean" in capsys.readouterr().out
 
 
-def test_a_service_has_its_own_board_and_cues(root):
+def test_a_service_has_its_own_board_and_cues(root, monkeypatch):
     f = road(root)
     routed(root, "Helix")
     cues.save_devices(f, [PEDALS, MA3])
@@ -332,6 +332,13 @@ def test_a_service_has_its_own_board_and_cues(root):
     assert [(d["name"], d["own"]) for d in p["preview"]["boards"]] == [("Helix", True)]
     plan = app.production_plan(root, p["state"])
     assert (plan.cues[first]["d1"][0]["v"]["snap"], list(plan.cue_boards), list(plan.cue_presets)) == ("Big", ["d1"], [second])
+    # a device with cues in this service only is one it uses (its output is checked like the others)
+    cues.save(f, [])
+    seen = []
+    real = service._devices_used
+    monkeypatch.setattr(service, "_devices_used", lambda *a: seen.append(real(*a)) or seen[-1])
+    app.build_service(root, "1", "made-up", 1.0, "Default")
+    assert [d["id"] for d in seen[0]] == ["d1"]
 
 
 def test_the_editor_keeps_a_board_with_its_device(root):

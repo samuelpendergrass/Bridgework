@@ -76,7 +76,7 @@ def _read(client: pc.Client, p: pc.Plan) -> list:
     """What a past service played, as [title, the item's own name]."""
     if p.id not in past._READ:
         try:
-            past._READ[p.id] = past._patient(lambda: pc.plan_songs(client, p.service_type_id, p.id))
+            past.songs_in_plan(client, p.service_type_id, p.id, p.sort_date)
         except urllib.error.HTTPError as e:
             if e.code != 404:               # one deleted meanwhile played nothing
                 raise
@@ -138,6 +138,7 @@ def services(root: Path, rel: str, since: str = "", client: Optional[pc.Client] 
     """{services: [{date, songs: [folder]}], latest first, more: there are more to read, of: the folder they belong to}. Reads for
     a few seconds and gives what it has. `since`: back to this time (UTC), else the last MOST. A service with no songs in it isn't counted."""
     client = client or pc.Client()
+    past.remember()
     want = float("inf") if since else MOST
     types, of = kinds(root / "Library", rel, client)
     now = datetime.datetime.now(datetime.timezone.utc)
@@ -160,6 +161,7 @@ def services(root: Path, rel: str, since: str = "", client: Optional[pc.Client] 
                     if played and len(out) < want:
                         out.append({"date": p.sort_date, "songs": songs_of(root, p.id, played)})
         finally:
+            past.keep()                     # the same reading answers "who led it last" in the chat
             if new:
                 with _lock:
                     _load().update(new)

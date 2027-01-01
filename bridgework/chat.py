@@ -1253,7 +1253,7 @@ class Chat:
     def _turn(self, **t) -> dict:
         self.ids += 1
         self.rev += 1
-        t["id"] = self.ids
+        t.update(id=self.ids, at=time.time())
         self.turns.append(t)
         return t
 
@@ -1349,6 +1349,9 @@ class Chat:
         except Exception:
             log.exception("The chat couldn't answer")
             said = {"text": "Something went wrong in Bridgework, and nothing was changed. Try saying it another way.", "error": "failed"}
+        if job.get("model"):                                # where the time went, and nothing of what was said
+            log.info("The chat answered in %.0f s: %.0f s in the model%s", time.time() - job["since"], job["model"],
+                     f", {job['looking']:.0f} s looking through Planning Center" if "looking" in job else "")
         with self.lock:
             if self.job is job:
                 self.job, self.steps = None, []
@@ -1428,7 +1431,11 @@ class Chat:
                 call.stop()
         for _ in range(ROUNDS):
             step("Working it out")
-            m = local_model.answer(messages, list_, hold)
+            began = time.time()
+            try:
+                m = local_model.answer(messages, list_, hold)
+            finally:
+                job["model"] = job.get("model", 0) + time.time() - began
             if not m["calls"] and "?" in m["content"] and difflib.SequenceMatcher(None, before.lower(), m["content"].lower()).ratio() > .7:
                 if again:
                     return {"text": STUCK}
@@ -1477,7 +1484,11 @@ class Chat:
                         change = propose_mix(self.root, use, **args)
                         return {"text": change["what"] + (" " + change["note"] if change.get("note") else ""), "change": dict(change, status="new")}
                     if c["name"] == "last_played":
-                        return self._last(c["args"], text, use, step, looked if on else {})
+                        began = time.time()
+                        try:
+                            return self._last(c["args"], text, use, step, looked if on else {})
+                        finally:
+                            job["looking"] = time.time() - began
                     out = self._look(c["name"], c["args"], step)
                 except (ValueError, TypeError) as e:
                     out = {"error": str(e)}

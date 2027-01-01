@@ -1,11 +1,15 @@
 """The chat (chat.py) with a stand-in for the model: what it's told, what it may do, and that only Apply saves."""
+import datetime
 import gzip
 import json
 import re
+import shutil
+import subprocess
 import threading
 import time
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -1234,6 +1238,25 @@ def test_past_services_are_read_once_and_an_old_song_from_its_last_date(root, mo
     assert past.last_played("Hail") == "I didn’t find Hail (Live) in any past service I can see in Planning Center."
 
 
+def test_past_services_are_kept_on_this_mac_once_settled(root, model, church, monkeypatch):  # noqa: F811
+    def again():                                                          # as if Bridgework was closed and opened
+        for x in ("_READ", "_TEAM", "_PLANS", "_SONGS"):
+            monkeypatch.setattr(past, x, {})
+        monkeypatch.setattr(past, "_OLD", {"songs": set(), "team": set()})
+        monkeypatch.setattr(past, "_from", None)
+        church.asked.clear()
+        return past.last_played("hail", "Robin")
+    lately = (datetime.date.today() - datetime.timedelta(days=2)).isoformat()
+    church.plans["96"] = (lately, "D", [("Leader", "Mark")], [("Mark Hill", "Vocals", "C")])
+    first = again()
+    assert first.startswith("Probably G, on 2026-11-08") and len([u for u in church.asked if u.endswith("/items")]) == 5
+    assert json.loads(past.path().read_text())["songs"].keys() == {"91", "92", "93", "94"} and past.path().stat().st_mode & 0o77 == 0
+    assert again() == first                                               # only the one that may still be changed is read again
+    assert [u for u in church.asked if u.endswith(("/items", "/team_members"))] == ["/service_types/7/plans/96/items", "/service_types/7/plans/96/team_members"]
+    past.path().write_text("not json")
+    assert again() == first
+
+
 def test_a_question_after_one_about_the_past_goes_on_from_it(root, model, church):  # noqa: F811
     c = chat.Chat(root)
     model.says = [("last_played", {"song": HAIL})]
@@ -1401,3 +1424,18 @@ def test_another_isnt_the_song_another_one_like_you(root, model, monkeypatch):  
     # the model's own guess at that song is put right, unless they pointed away from this one
     model.says = [("set_order", {"song": other, "sections": [4, 5, 6, 7, 8], "name": "Tag"})]
     assert _say(c, "play another chorus 2 through the end", here)["change"]["song"] == HAIL
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_each_message_says_how_long_ago_it_was(root, model):  # noqa: F811
+    c, began = chat.Chat(root), time.time()
+    model.says = ["It’s in E."]
+    _say(c, "what key is it in?")
+    asked, said = [t["at"] for t in c.state()["turns"]]
+    assert began <= asked <= said <= time.time()
+    js = (Path(chat.__file__).parent / "chat_page.js").read_text()
+    js = js[js.index("function chAgo("):js.index("const chWhen=")] + """
+const at=new Date(2027,0,10,20,0),real=Date;globalThis.Date=class extends real{constructor(...a){a.length?super(...a):super(at)}static now(){return +at}};
+console.log(JSON.stringify([-5,20,60,59*60,3600,23*3600,26*3600,45*3600,24*3600*5].map(s=>chAgo({at:at/1000-s}))))"""
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=60)
+    assert json.loads(r.stdout) == ["just now", "just now", "1 minute ago", "59 minutes ago", "1 hour ago", "23 hours ago", "yesterday", "2 days ago", "5 days ago"], r.stderr
