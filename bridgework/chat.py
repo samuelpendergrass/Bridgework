@@ -819,7 +819,31 @@ def missed(root: Path, use: dict, text: str, part=None, play: Optional[list] = N
         return (f"You left out {_and([rows[i]['name'] for i in mine])}, which they didn't say. They said {_and(left)}. Call change_part again, with part: "
                 + json.dumps(left) + ".")
     return (f"You left out {_and([rows[i]['name'] for i in mine]) if mine else 'nothing'}, but they also named {_and(left)}. Read their message again. "
-            "If those should be left out, call change_part with every part to leave out. If you had it right, make the same call again.")
+            f"If those should be left out, call change_part again, with part: {json.dumps([r['name'] for i, r in enumerate(rows) if i in mine or i in said])}, and nothing "
+            "more. If you had it right, make the same call again.")
+
+
+OFF = re.compile(r"\b(without|only|skip|leave out|drop|lose|cut|take out|no)\b", re.I)
+RANGE = re.compile(r"\b(from|start\w*|through|end|stop\w*|just|tag|straight|to|into|then|out of)\b", re.I)
+
+
+def over(root: Path, use: dict, text: str, song: str = "", sections: Optional[list] = None, service: str = "", **more) -> str:
+    """What to tell the model when its list of sections leaves out a kind nobody mentioned: "without the inst" lost a chorus too."""
+    if not sections or not OFF.search(text) or RANGE.search(text):
+        return ""
+    got = song_sections(root, song or use.get("song") or "")
+    rows = _order(actions._read(actions._song_folder(root, got["song"])), _playing(root, use, got["song"], service)[0], got["sections"])
+    try:
+        mine = [int(n) - 1 for n in sections]
+    except (TypeError, ValueError):
+        return ""
+    kind = lambda n: _kind(re.split(r"[\s\d]", n)[0])
+    told = {_kind(m.group(2)) for m in SAID.finditer(text)}
+    lost = [r for r in rows if r["at"] not in mine and kind(r["name"]) not in told]
+    if not lost or len(lost) == sum(r["at"] not in mine for r in rows):
+        return ""
+    return (f"That also leaves out {_and([r['name'] for r in lost])}, which they didn't say. Call propose_change again with those kept: sections "
+            + json.dumps([r["at"] + 1 for r in rows if r["at"] in mine or r in lost]) + ".")
 
 
 def change_part(root: Path, use: dict, text: str = "", song: str = "", part: str = "", play: Optional[list] = None, how: str = "",
@@ -1203,6 +1227,10 @@ class Chat:
                         if have and not args.get("arrangement") and re.search(rf"\b(use|play|do|put|on) (the )?{re.escape(have)}(?!\w)", text, re.I) and any(
                                 a["name"].lower() == have.lower() for a in saved_ones(self.root, str(args.get("song") or use["song"]))):
                             args = {k: v for k, v in args.items() if k not in ("name", "sections")} | {"arrangement": have}      # one they have, asked for by name
+                        off = "" if checked or args.get("arrangement") else over(self.root, use, text, **args)
+                        if off:
+                            checked = True
+                            raise ValueError(off)
                         few = not args.get("arrangement") and isinstance(args.get("sections"), list) and len(args["sections"]) < 4
                         if few and not sent and re.search(r"\bintro\b", text, re.I) and not re.search(r"\b(only|just|by itself)\b", text, re.I):
                             sent = True                     # the new intro and nothing after it

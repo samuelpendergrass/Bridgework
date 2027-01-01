@@ -962,6 +962,9 @@ def test_leaving_out_the_right_parts(root, model):  # noqa: F811
         with pytest.raises(ValueError, match="has no .*It plays: Verse 1"):
             chat.change_parts(root, use, "", part=part)
     assert "named Chorus 3." in chat.missed(root, use, "end it on the bridge, no last chorus or ending", part=["ending"])
+    assert 'with part: ["Chorus 3", "Ending"], and nothing more' in chat.missed(root, use, "end it on the bridge, no last chorus or ending", part=["ending"])
+    assert "also leaves out Chorus 3, which" in chat.over(root, use, "hail without the bridge and only verse 1", sections=[1, 2, 8])
+    assert not chat.over(root, use, "hail from the bridge, no ending", sections=[6, 7])
     assert "keep Chorus 1" in chat.missed(root, use, "only needs one chorus", part=["Chorus 1", "Chorus 3"])
     assert not chat.missed(root, use, "only needs one chorus", part=["Chorus 3"])
     model.says = [("propose_change", {"song": HAIL, "name": "Short", "sections": [1, 2]})]
