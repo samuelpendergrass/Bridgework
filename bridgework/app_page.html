@@ -52,6 +52,9 @@ nav.main .svctab .ar:hover,nav.main .svctab .ar[aria-expanded=true]{background:v
 .center{flex:1;min-width:0;overflow:auto;padding:24px;display:flex;flex-direction:column;gap:16px}
 @media (max-width:1180px){.side{width:232px}}
 .titlebar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.center.lib{padding:0;gap:0;overflow:hidden;container-type:inline-size}.libbody{flex:1;min-height:0;overflow:auto;padding:12px 24px 0;display:flex;flex-direction:column;gap:12px}
+.libbar{flex-wrap:nowrap;padding:0 24px;white-space:nowrap}.libbar h1{flex:0 1 auto;min-width:70px;overflow:hidden;text-overflow:ellipsis}.libbar>.btn,.libbar>.dim{flex:none}.libbar #showf{flex:0 1 auto;min-width:80px}
+@container (max-width:860px){.libbar>.dim,.libbar .rft{display:none}.libbar .btn.primary{margin-left:0!important}}
 h1{margin:0;font-size:22px;font-weight:700}
 h2{margin:0;font-size:20px}
 h3{margin:0;font-size:16px}
@@ -186,6 +189,7 @@ tr.songopen{border-top:0;background:var(--sel-row2)}tr.songopen>td{padding:0 16p
 #work{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 #pcside{width:var(--sidew,340px);flex:none;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--panel)}
 #pcside[hidden]{display:none!important}
+#foldside{display:contents}
 #pcside{position:relative}.pcgrip{position:absolute;top:0;bottom:0;right:-4px;width:8px;cursor:col-resize;z-index:5}
 .griphold{position:relative;flex:none;width:0}
 .pcgrip:hover,.pcgrip:focus-visible,body.sizing .pcgrip{background:linear-gradient(90deg,transparent 3px,var(--blue) 3px,var(--blue) 5px,transparent 5px);outline:none}
@@ -262,7 +266,7 @@ body.sizing{cursor:col-resize;user-select:none}body.sizing iframe{pointer-events
 .edbar .picker{min-width:150px;flex:0 1 auto}.edbar .edstat .edsub{display:none}.edbar .edstat{min-width:0;height:48px}.edbar .buildbar.wide .bstat .bline,.edbar .buildbar.wide .bstat strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.edbar .picker>span{min-width:0}.edbar .picker .pt,.edbar .picker .ps{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .edbar .buildgo{white-space:nowrap}
 .edbar .edstat{padding:0 12px}
-.edbar .edstats,.edbar>.btn,.edbar .buildbar{flex:none}
+.edbar .edstats,.edbar>.btn{flex:none}.edbar .buildbar{flex:0 1 auto;min-width:0}.edbar .buildbar.wide .bstat{flex:0 1 220px}.edbar .buildgo{flex:none}
 .swpop{position:fixed;z-index:60;width:760px;max-width:calc(100vw - 24px);max-height:calc(100vh - 140px);display:flex;flex-direction:column;border:1px solid var(--line2);border-radius:12px;background:var(--pop);box-shadow:0 18px 50px rgba(0,0,0,.5)}
 .swtop{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
 .swtop .search{flex:1;min-width:0}.swallf{margin:8px 10px 0;font-size:12.5px;text-align:left}
@@ -286,13 +290,13 @@ body.sizing{cursor:col-resize;user-select:none}body.sizing iframe{pointer-events
 .swprev{align-self:flex-start;margin:8px}
 .swfoot{border-top:1px solid var(--line);padding:9px 14px;font-size:12px;color:var(--faint)}
 
-.edbar{display:flex;align-items:center;gap:6px;padding:10px 24px;border-bottom:1px solid var(--line);background:var(--bg);flex:none;position:relative}
+.edbar{display:flex;align-items:center;gap:6px;padding:0 24px}
 .picker{display:inline-flex;align-items:center;gap:12px;min-height:44px;padding:4px 10px;border-radius:8px;border:1px solid transparent;background:transparent;text-align:left}
 .picker:hover{border-color:var(--line)}
 .picker .pt{font-weight:700;font-size:20px;line-height:1.2}
 .picker .ps{color:var(--dim);font-size:13px}
 .edstats{display:flex;align-items:stretch;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
-.edstat{display:flex;flex-direction:column;justify-content:center;gap:3px;height:56px;padding:0 16px;min-width:150px}.edval .btn.small{padding:1px 9px;font-size:11.5px;line-height:18px}.edstat+.edstat{border-left:1px solid var(--line)}
+.edstat{display:flex;flex-direction:column;justify-content:center;gap:3px;height:48px;padding:0 16px;min-width:150px}.edval .btn.small{padding:1px 9px;font-size:11.5px;line-height:18px}.edstat+.edstat{border-left:1px solid var(--line)}
 .edlbl{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);font-weight:600}
 .edval{font-size:13.5px;font-weight:600;white-space:nowrap}.edsub{font-size:11.5px;color:var(--dim);white-space:nowrap}.edsub.amber{color:var(--attn)}
 .edval.edlink{background:none;border:0;padding:0;color:var(--blue);cursor:pointer;font:inherit;font-size:13.5px;font-weight:600}.edval.edlink:hover{text-decoration:underline}
@@ -316,7 +320,9 @@ iframe#ed{flex:1;width:100%;border:0;background:var(--n08)}
 
 /* services */
 .svwrap{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
-.planbar{display:flex;flex-wrap:nowrap;align-items:center;gap:12px;padding:12px 24px;border-bottom:1px solid var(--line);background:var(--bar);white-space:nowrap;flex:none;position:relative;z-index:5}
+.planbar{display:flex;flex-wrap:nowrap;align-items:center;gap:12px;padding:0 24px;white-space:nowrap;z-index:5}
+/* the bar over the page is the same on the Library, the Song editor and the service, whatever is in it */
+.libbar,.edbar,.planbar{box-sizing:border-box;height:76px;flex:none;position:relative;border-bottom:1px solid var(--line);background:var(--bar)}
 .svrel{position:relative}
 .svpop{position:absolute;top:calc(100% + 8px);z-index:30;border:1px solid var(--n25);border-radius:10px;background:var(--pop);box-shadow:0 16px 40px rgba(0,0,0,.45);padding:8px;display:flex;flex-direction:column;gap:6px;white-space:normal}
 .svpop.right{right:0}
@@ -458,7 +464,7 @@ button.cell:hover{filter:brightness(1.15)}
 .svtl-state{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:460px}
 .svtl-ok{display:inline-flex;align-items:center;gap:4px;color:var(--green);font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--green-bg);border:1px solid var(--green-line)}
 .arrchips{display:flex;flex-wrap:wrap;gap:4px}
-.arrchip{font-size:12px;line-height:18px;padding:1px 8px;border-radius:5px;background:var(--raise);border:1px solid var(--line2);color:var(--soft);white-space:nowrap}
+.arrchip{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:12px;line-height:18px;padding:1px 8px;border-radius:5px;background:var(--raise);border:1px solid var(--line2);color:var(--soft);white-space:nowrap}
 .arrchip.base{background:transparent;color:var(--dim);border-style:dashed}
 .svtl-miss{color:var(--attn-lt);font:inherit;font-size:12px;padding:3px 9px;border-radius:999px;background:var(--attn-bg);border:1px solid var(--attn-line);cursor:pointer}
 .svtl-miss:hover{background:var(--attn-bg2);border-color:var(--attn-line2);text-decoration:underline}
@@ -597,6 +603,8 @@ details summary{cursor:pointer}
 .buildbar.wide{border-color:var(--accent-line);border-radius:10px;overflow:hidden;background:var(--accent-bg);white-space:normal}
 .buildbar.wide .bstat{display:flex;flex-direction:column;gap:3px;padding:7px 14px;min-width:260px;max-width:420px;color:var(--accent-lt);font-size:13px}
 .buildbar.wide .bar{height:5px;background:var(--accent-bg2)}
+.planbar .bstat .bline{flex-wrap:nowrap;max-width:300px}.planbar .bstat .bline>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.planbar .bstat .linkb{align-self:flex-start;flex:none;line-height:17px}.planbar .buildbar.wide .bstat>.linkb{padding:0}.planbar .buildgo{white-space:nowrap}.buildleft{padding:12px 14px}
+.buildleft .linkb{color:var(--blue3);text-decoration:underline;padding:0 0 0 6px}.buildleft>.linkb{padding:0}
 .buildbar.wide .linkb{color:var(--blue3);text-decoration:underline;padding:0 0 0 6px}
 .bline{font-size:12px;display:flex;flex-wrap:wrap;align-items:baseline}.bline.soft{color:var(--attn-soft)}.bline.blue{color:var(--blue)}
 .buildbar.wide .buildgo{border-radius:0;padding:0 20px}
@@ -795,6 +803,7 @@ body.haschat .toast{bottom:92px}
 </header>
 <div id="shell">
 <aside id="pcside" aria-label="Service order" hidden></aside>
+<div id="foldside"></div>
 <div id="work">
 <div id="view"></div>
 <div id="chatview" hidden></div>
@@ -836,7 +845,7 @@ const fmtBpm=b=>b==null?"":(Math.round(b*100)/100).toString();
 const enc=encodeURIComponent;
 
 // ---- state ------------------------------------------------------------------------
-let view="library", L=null, libErr="", sel=recall("tb.app.sel",null), selArr=0, selOpen=false, filt="all", q="", fold=recall("tb.app.fold",null)===""?null:recall("tb.app.fold",null), dragIds=null, picked=new Set(), pickAnchor=null;
+let view="library", L=null, libErr="", sel=recall("tb.app.sel",null), selArr=0, selPick="", selOpen=false, filt="all", q="", fold=recall("tb.app.fold",null)===""?null:recall("tb.app.fold",null), dragIds=null, picked=new Set(), pickAnchor=null;
 let ed={folder:null,src:""}, pickOpen=false, pickQ="";
 // the song picker's filter chips: your folders (★), the other folders, All songs (the service's songs are in the sidebar)
 let pickF=null;
@@ -881,7 +890,7 @@ function quietEditor(){try{const w=document.getElementById("ed").contentWindow;w
 
 // ---- shell ------------------------------------------------------------------------
 let lastView=null;
-const SCROLLERS="#view .svbody,#view .svwrap,#view .svmain,#view .center,#view .side,#view .cardbody,#view .tablewrap,#view .svpop,#view .trows";
+const SCROLLERS="#view .svbody,#view .svwrap,#view .svmain,#view .center,#view .libbody,#view .side,#foldside .side,#view .cardbody,#view .tablewrap,#view .svpop,#view .trows";
 // Text typed into a field (and not saved yet) survives a redraw: the page redraws when the
 // window comes back, when the Library is read again, and so on.
 document.addEventListener("input",e=>{const t=e.target;if(t&&t.id&&/^(INPUT|TEXTAREA)$/.test(t.tagName))t.dataset.typed="1"},true);
@@ -907,10 +916,10 @@ function renderAddService(){if(!SV.addOpen){closePopup("addsvc");return}
   {id:"addsvc",label:title,anchor:a,width:820,locked:()=>!!SV.adding,dismiss:close,flush:true})}
 function renderInner(){renderNav();
  const v=document.getElementById("view"),e=document.getElementById("edview");
- e.hidden=view!=="editor";v.hidden=view==="editor"||view==="chat";
+ e.hidden=view!=="editor";v.hidden=view==="editor"||view==="chat";const fs=document.getElementById("foldside");fs.replaceChildren();
  if(view==="editor"){renderEdbar();return}
  v.innerHTML="";
- if(view==="library")v.append(libraryView());
+ if(view==="library"){v.append(libraryView());fs.append(...v.querySelectorAll(".libside,.griphold"))}   // the chat is beside the folders, not under them
  else if(view==="services")v.append(servicesView());
  else if(view==="tools")v.append(toolsView());
  else if(view==="settings")v.append(settingsView())}
@@ -1432,15 +1441,15 @@ function libraryView(){
   );
  const list=filtered(),online=list.filter(canPin);
  const search=h("input",{class:"search",id:"search",placeholder:"Search title, artist, key…",value:q,oninput:e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById("search");n.focus();n.setSelectionRange(p,p)}});
- const center=h("main",{class:"center"},
-  h("div",{class:"titlebar"},h("h1",{text:foldName(fold)}),h("span",{class:"dim",text:list.length+" song"+(list.length===1?"":"s")}),
+ const center=h("main",{class:"center lib"},
+  h("div",{class:"titlebar libbar"},h("h1",{text:foldName(fold),title:foldName(fold)}),h("span",{class:"dim",text:list.length+" song"+(list.length===1?"":"s")}),
    h("button",{class:"btn primary",style:"margin-left:20px",onclick:addSongDialog},svg(ICON.plus,16),"Add song"),
    h("div",{class:"grow"}),
    h("label",{for:"search",class:"sr"},"Search songs"),search,
    h("label",{for:"showf",class:"sr"},"Show"),h("select",{id:"showf",class:"search",style:"width:auto",onchange:e=>{filt=e.target.value;render()}},...FILTERS.map(([k,l])=>h("option",{value:k,selected:filt===k,text:l}))),
-   h("button",{class:"btn",title:"Look at the Library and Services folders on the Drive again (also happens when you come back to this window)",onclick:()=>rescan(true)},svg(ICON.refresh,16),"Refresh"),
+   h("button",{class:"btn","aria-label":"Refresh",title:"Refresh: look at the Library and Services folders on the Drive again (also happens when you come back to this window)",onclick:()=>rescan(true)},svg(ICON.refresh,16),h("span",{class:"rft",text:"Refresh"})),
    ...songBtns()),
-  dupBanner(),
+  h("div",{class:"libbody"},dupBanner(),
   L.songs.length?h("div",{class:"tablewrap libtable"},h("table",{},h("colgroup",{},...[0,1,2,3,4,5].map(i=>h("col",{class:"c"+i}))),
    h("thead",{},h("tr",{class:picked.size?"picking":null},h("th",{class:"ck"},h("input",{type:"checkbox","aria-label":"Select all shown",checked:list.length>0&&list.every(x=>picked.has(x.folder)),onchange:e=>{list.forEach(x=>togglePick(x.folder,e.target.checked));render()}})),...(picked.size?[pickBar()]:["Song","Key · BPM","Arrangements","Song setup"].map(t=>h("th",{text:t})).concat(h("th",{},"Google Drive",online.length?h("button",{class:"linkbtn keepall",title:(online.length===1?"1 song":online.length+" songs")+" in this list not fully on this Mac. Shows them in Finder, selected. Right-click, then Offline access > Available offline: Google Drive downloads them and keeps them.",onclick:()=>keepLocal(online.map(s=>s.folder))},"Keep all"):""))))),
    h("tbody",{},...list.flatMap(s=>{const open=isOpen(s);return [h("tr",{class:"click"+(open?" sel":"")+(picked.has(s.folder)?" pick":""),tabindex:"0",draggable:"true","aria-selected":picked.has(s.folder)?"true":null,
@@ -1457,7 +1466,7 @@ function libraryView(){
     h("td",{"data-part":"drive"},driveCell(s))),
     open?h("tr",{class:"songopen"},h("td",{colspan:"6"},songOpen(s))):""]}),
     list.length?"":h("tr",{},h("td",{colspan:"6",class:"empty",text:"No songs match."}))))):
-   h("div",{class:"card"},h("div",{class:"cardbody"},h("p",{style:"margin:0 0 10px",text:"No songs in the library yet."}),h("button",{class:"btn primary",onclick:addSongDialog},"Add song"))));
+   h("div",{class:"card"},h("div",{class:"cardbody"},h("p",{style:"margin:0 0 10px",text:"No songs in the library yet."}),h("button",{class:"btn primary",onclick:addSongDialog},"Add song")))));
  svcBoot();
  return h("div",{class:"cols"},side,strip?"":h("div",{class:"griphold"},sideGrip("the folders")),center)}
 const SVC_TAG={built:["Built","var(--green)"],saved:["Saved","var(--blue3)"],changed:["Changed in PCO","var(--attn)"]};
@@ -2142,7 +2151,7 @@ function holdRow(f,draw){const a=songRow(f),y=a&&a.getBoundingClientRect().top;d
  const d=r.nextElementSibling;if(!d||!d.classList.contains("songopen"))return;
  const box=w.getBoundingClientRect(),top=r.getBoundingClientRect().top-box.top-w.querySelector("thead").offsetHeight,over=d.getBoundingClientRect().bottom-box.bottom;
  if(top<0)w.scrollTop+=top;else if(over>0)w.scrollTop+=Math.min(over+1,top)}
-function selectSong(f){if(sel!==f){sel=f;selArr=0;store("tb.app.sel",f)}selOpen=true;holdRow(f,render)}
+function selectSong(f){if(sel!==f){sel=f;selArr=0;selPick="";store("tb.app.sel",f)}selOpen=true;holdRow(f,render)}
 const openSong=()=>selOpen&&L&&filtered().find(s=>s.folder===sel)||null;
 // what's for the open song, in the row over the list: its set in Live (the arrangement that's picked), and the rest under ⋯
 function songBtns(){const s=openSong(),x=s&&(s.arrangements[selArr]||s.arrangements[0]),pick="Click a song in the list first";
@@ -2184,7 +2193,7 @@ function arrSecs(s,x){const got=(SECS[s.folder]||{}).got,box=h("div",{class:"arr
 function songOpen(s){if(selArr>=s.arrangements.length)selArr=0;const cur=s.arrangements[selArr],F=s.found&&s.found.origin;
  const arrs=[];askSecs(s);
  s.arrangements.forEach((x,i)=>{const ro=x.locked;
-  arrs.push(h("div",{class:"arr"+(ro?" ro":"")+(i===selArr?" on":""),role:"button",tabindex:"0","aria-pressed":i===selArr?"true":"false",onclick:()=>{selArr=i;render()},onkeydown:e=>{if(e.key==="Enter"){selArr=i;render()}}},
+  arrs.push(h("div",{class:"arr"+(ro?" ro":"")+(i===selArr?" on":""),role:"button",tabindex:"0","aria-pressed":i===selArr?"true":"false",onclick:()=>{selArr=i;selPick=s.folder;render()},onkeydown:e=>{if(e.key==="Enter"){selArr=i;selPick=s.folder;render()}}},
    h("div",{style:"flex:1;min-width:0"},h("div",{class:"nm"},h("span",{text:arrName(s,x),title:x.default?x.name:x.label}),ro?h("span",{class:"amber",title:"Read only",style:"display:inline-flex"},svg(ICON.lock,13)):""),
     h("div",{class:"meta",text:(x.default?(s.made?"The whole song, as you made it":s.projects?"The song, as its Ableton sets play it":(s.found&&s.found.origin&&s.found.origin[0]==="MultiTracks, edited in Live")?"The whole song, as its set was edited":"The whole song, as downloaded"):x.same?"The same as the download, from its Ableton set":x.set?"Plays its Ableton set as cut":x.sections+" section"+(x.sections===1?"":"s"))+" · "+(x.build?"built":"not built yet")+(ro?" · read only":"")}),
     x.set&&!x.same&&!s.projects&&!s.made?h("button",{class:"btn small",style:"margin-top:6px",title:"Find it in the raw multitracks and hear both. Then it's an ordinary arrangement you can edit, and no longer needs its Ableton set",onclick:e=>{e.stopPropagation();rebuildOwn(s,x)}},"Rebuild…"):""),
@@ -2485,9 +2494,10 @@ async function sideLive(){const plan=SV.plan;SV.liveAt[plan]=Date.now();
  try{const p=await api(planUrl(true));if(SV.plan===plan&&!SV.saving&&SV.P&&p.folder===SV.P.folder){p.state=SV.P.state;p.state_rev=SV.P.state_rev;SV.P=p;render()}}catch(e){}}
 function renderSide(){const a=document.getElementById("pcside");if(!a)return;
  const on=svcShows();a.hidden=!on||!SV.plan;if(on||view==="library")svcBoot();else if(SV.saved==null&&!SV.savedBusy)setTimeout(loadSaved,0);
- if(!on&&L&&SV.plan&&!SV.P&&SV.st&&SET&&SET.pc&&SET.pc.signed_in&&Date.now()-(SV.liveAt["nav:"+SV.plan]||0)>600000){SV.liveAt["nav:"+SV.plan]=Date.now();setTimeout(navLive,0)}
+ // on the Library too: the chat there says which service its changes are to
+ if((on||view==="library"&&L)&&SV.plan&&!SV.P&&!SV.loading&&!SV.autoTried){SV.autoTried=true;setTimeout(loadPlan,0)}
+ if(!on&&L&&SV.plan&&SV.st&&SET&&SET.pc&&SET.pc.signed_in&&Date.now()-(SV.liveAt["nav:"+SV.plan]||0)>600000){SV.liveAt["nav:"+SV.plan]=Date.now();setTimeout(navLive,0)}
  if(a.hidden){a.innerHTML="";renderSwitcher();return}
- if(SV.plan&&!SV.P&&!SV.loading&&!SV.autoTried){SV.autoTried=true;setTimeout(loadPlan,0)}
  if(SV.P&&!SV.P.local&&SV.st&&!SV.loading&&Date.now()-(SV.liveAt[SV.plan]||0)>600000){SV.liveAt[SV.plan]=Date.now();setTimeout(sideLive,0)}
  const keep=a.querySelector(".pcsbody"),top=keep?keep.scrollTop:0;
  a.innerHTML="";a.className=sideHidden()?"strip":"";
@@ -2789,10 +2799,10 @@ const bumperFrom=bb=>bb.from==="countdown"?"the countdown reads zero":bb.from===
 // campus names without the words every service type shares ("North Campus Decode" / "South Campus Decode": North / South)
 function shortNames(names){const W=names.map(n=>String(n).split(/\s+/)),shared=W[0].filter(w=>W.every(ws=>ws.includes(w)));
  return W.map((ws,i)=>{const t=ws.filter(w=>!shared.includes(w)).join(" ");return t||names[i]})}
-function svClose(){SV.pickerOpen=SV.exportOpen=SV.reviewOpen=SV.importOpen=false}
+function svClose(){SV.pickerOpen=SV.exportOpen=SV.reviewOpen=SV.importOpen=SV.readyOpen=false}
 document.addEventListener("click",e=>{if(view!=="services")return;if(e.target.closest(".svpop,.svpopbtn"))return;
- if(SV.pickerOpen||SV.exportOpen||SV.importOpen){svClose();render()}});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&view==="services"&&(SV.pickerOpen||SV.exportOpen||SV.importOpen)){svClose();render()}});
+ if(SV.pickerOpen||SV.exportOpen||SV.importOpen||SV.readyOpen){svClose();render()}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&view==="services"&&(SV.pickerOpen||SV.exportOpen||SV.importOpen||SV.readyOpen)){svClose();render()}});
 
 function servicesView(){
  if(SV.saved==null&&!SV.savedBusy)setTimeout(loadSaved,0);
@@ -2858,15 +2868,16 @@ function planBar(){const P=SV.P;
    r.versions?h("button",{class:"linkb",onclick:()=>{SV.sel="r"+P.items.indexOf(r);render()}},"Pick"):h("button",{class:"linkb",title:"Make it with a click, guide and pad from Planning Center's tempo, key and sections",
     onclick:()=>madeDialog({title:r.song_name||r.title,key:r.key||r.pc.key,bpm:r.bpm||r.pc.bpm,sequence:r.sequence||[]},()=>loadPlanQuiet())},"Make a Bridgework song")));
   R.untimed.forEach(r=>line("soft","◐ "+r.title+(r.lyrics?": lyrics not tapped (no lyric cues)":": no lyrics (no lyric cues)")));
-  const many=lines.length>3&&!SV.readyMore;
+  const last=BS&&BS.hidden&&BS.plan===SV.plan&&BS.result?h("button",{class:"linkb",title:"Open the last build's summary again",onclick:()=>{BS.hidden=false;render()}},"Last build: "+(bsCounts().join(", ")||"ready to play")):null;
+  // one line fits; more open under it, so the bar stays one height
+  const more=lines.length+(last?1:0)>1,left=lines.length+" thing"+(lines.length===1?"":"s")+" to look at";
   const g=h("div",{class:"buildbar wide"+(ready&&!issues?" ok":"")},
    h("div",{class:"bstat"},h("div",{class:"optrow",style:"gap:10px;flex-wrap:nowrap"},h("strong",{text:R.ok+" of "+R.songs.length+" songs ready"}),
      h("span",{class:"bar",style:"flex:1;min-width:60px"},h("span",{style:"width:"+(R.songs.length?Math.round(R.ok/R.songs.length*100):0)+"%;background:var(--green)"}))),
-    ...(lines.length?lines.slice(0,many?2:lines.length):[h("div",{class:"bline soft",text:"Everything is on this Mac and in the library"})]),
-    BS&&BS.hidden&&BS.plan===SV.plan&&BS.result?h("button",{class:"linkb",style:"align-self:flex-start",title:"Open the last build's summary again",onclick:()=>{BS.hidden=false;render()}},"Last build: "+(bsCounts().join(", ")||"ready to play")):"",
-    lines.length>3?h("button",{class:"linkb",style:"align-self:flex-start",onclick:()=>{SV.readyMore=!SV.readyMore;render()}},many?"+ "+(lines.length-2)+" more":"Show less"):""),
+    more?h("button",{class:"linkb svpopbtn","aria-expanded":SV.readyOpen?"true":"false",onclick:()=>{const o=!SV.readyOpen;svClose();SV.readyOpen=o;render()}},left+" ▾"):
+     lines[0]||last||h("div",{class:"bline soft",text:"Everything is on this Mac and in the library"})),
    h("button",{class:"buildgo",disabled:!ready||SV.building,title:ready?"Services / "+(P.file||P.folder||""):"Every song has to be in the library first",onclick:buildService},SV.building?"Building…":"Build Live set"));
-  bar.append(g)}
+  bar.append(h("div",{class:"svrel"},g,more&&SV.readyOpen?h("div",{class:"svpop right buildleft",style:"width:380px"},...lines,last||""):""))}
  return bar}
 
 async function newService(){const f=SV.newForm||{};

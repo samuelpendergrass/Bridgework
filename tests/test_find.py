@@ -3,6 +3,7 @@ import json
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -128,3 +129,10 @@ def test_the_words_for_places_arent_taken_for_sections():
     words = set(" ".join(re.findall(r'\{in:"[^}]*?w:"([^"]+)"', FIND)).split())
     taken = {w for w in words if chat._kind(w) and w not in chat.LOOSE}
     assert taken <= {"verse", "chorus", "bridge", "intro", "outro", "vamp", "instrument", "instruments"}
+
+
+def test_the_chat_is_along_the_bottom_of_the_library_too():
+    """Beside the folders, as it's beside the service order, and about the song that's open in the list."""
+    page, chat = ((Path(app.__file__).parent / f).read_text(encoding="utf-8") for f in ("app_page.html", "chat_page.js"))
+    assert 'chStripped=()=>view==="library"||' in chat and "openSong()" in chat.split("function chContext()")[1].split("\n\n")[0]
+    assert page.index('<div id="foldside">') < page.index('<div id="work">') < page.index('<section id="chstrip"')
