@@ -622,6 +622,8 @@ def church(monkeypatch):
     monkeypatch.setattr(pc, "load_oauth", lambda: {"access_token": "T", "expires_at": 4e9})
     monkeypatch.setattr(past, "_SONGS", {})
     monkeypatch.setattr(past, "_READ", {})
+    monkeypatch.setattr(past, "_TEAM", {})
+    monkeypatch.setattr(past, "_PLANS", {})
     return c
 
 
@@ -634,7 +636,7 @@ def test_who_sang_it_last_goes_by_the_schedule_and_says_so_then_by_a_note(root, 
                          "The last time a note names Robin: F, on 2026-09-06 (Sunday). The song’s note says “robin leading, big ending”.")
     assert len(model.asked) == 1 and not t.get("change")                   # the model doesn't get to reword it
     church.plans["92"] = ("2026-11-08", "G", [("", "Robin")], [])
-    past._READ.clear()
+    past._READ.clear(), past._TEAM.clear(), past._PLANS.clear()
     assert past.last_played("hail", "Robin") == "G, on 2026-11-08 (Sunday). The song’s note says “Robin”."
 
 
@@ -652,6 +654,31 @@ def test_past_services_are_read_once_and_an_old_song_from_its_last_date(root, mo
     assert not any(u.endswith("/items") for u in church.asked)          # read already
     monkeypatch.setattr(past, "LOOK", 0)
     assert past.last_played("Hail") == "I didn’t find Hail (Live) in any past service I can see in Planning Center."
+
+
+def test_a_question_after_one_about_the_past_goes_on_from_it(root, model, church):  # noqa: F811
+    c = chat.Chat(root)
+    model.says = [("last_played", {"song": HAIL})]
+    first = _say(c, "when did we last play hail")["text"]
+    assert "on 2026-11-29 (Sunday), in A" in first
+    church.asked.clear()
+    # the model gives the song that's open and leaves the name out: still Hail, and Robin
+    model.says = ["Robin sang it in D.", ("last_played", {"song": "Morning Road"})]
+    t = _say(c, "what key robin sung it in")["text"]
+    assert t.startswith("Probably G, on 2026-11-08 (Sunday). Robin was scheduled")
+    assert not any(u.endswith(("/items", "/7/plans", "/94/team_members")) for u in church.asked)        # what was read isn't read again
+    model.says = [("last_played", {"song": "hail"})]
+    assert "on 2026-11-29 (Sunday)" in _say(c, "what key did we last do it in")["text"]                   # "we": not Robin any more
+    for day in ("2026-11-22", "2026-11-08", "2026-09-06"):
+        model.says = [("last_played", {"song": "hail"})]
+        assert f"on {day} (Sunday)" in _say(c, "and when did we do it before that?")["text"]
+    model.says = [("last_played", {"song": "hail"})]
+    assert _say(c, "and before that?")["text"] == "I didn’t find Hail (Live) before that in the services I looked through."
+    # another song that they name is another song, and this weekend isn't the past
+    model.says = [("last_played", {"song": "Morning Road"})]
+    assert "I didn’t find Morning Road" in _say(c, "when did we last play morning road")["text"]
+    model.says = ["It’s in C."]
+    assert _say(c, "what key is it in this weekend?")["text"] == "It’s in C."
 
 
 def test_a_busy_planning_center_is_waited_for(root, model, church, monkeypatch):  # noqa: F811
@@ -688,16 +715,16 @@ def test_a_tag_is_named_and_the_last_full_one_given_too(root, model, church, mon
     model.says = [("last_played", {"song": HAIL})]
     assert _say(c, "what key did we do hail in last time")["text"] == sunday
     kept = {k: plans.pop(k) for k in (("7", "2"), ("7", "0"))}
-    past._READ.clear()
+    past._READ.clear(), past._TEAM.clear(), past._PLANS.clear()
     assert past.last_played("Hail", here="sunday").startswith("I didn’t find Hail (Live) in Sunday. In your other services: you last played Hail (Live) on 2026-12-20 (Youth)")
     plans.update(kept)
     for x in (play("B", item="Hail (Tag)"), play("B", notes=[("", "tag only")]), play("B", item="Morning Road / Hail (Live) tag", song="3", title="Morning Road")):
         plans["8", "3"] = ("2026-12-20", [x])
-        past._READ.clear()
+        past._READ.clear(), past._TEAM.clear(), past._PLANS.clear()
         assert ", as a tag, in B." in past.last_played("Hail") and full in past.last_played("Hail")
     plans["8", "3"] = ("2026-12-20", [play("B", "Tag", notes=[("Leader", "Robin")])])
     plans["7", "0"] = ("2026-09-06", [play("C", notes=[("Leader", "Robin")])])
-    past._READ.clear()
+    past._READ.clear(), past._TEAM.clear(), past._PLANS.clear()
     assert past.last_played("Hail", "Robin", here="sunday") == ("B, on 2026-12-20 (Youth), as a tag. The song’s note says “Robin”. "
                                                 "For the full song: C, on 2026-09-06 (Sunday). The song’s note says “Robin”.")
 

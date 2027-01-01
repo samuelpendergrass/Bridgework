@@ -484,7 +484,15 @@ MIX = {
         "only_save": {"type": "boolean", "description": "true only when they say not to use it in a service"}}}}
 # a small model may say it's doing something without doing it, or make up what happened in a past service: it's told once
 PROMISED = re.compile(r"\b(I['’]?ll|I will|I['’]?m going to|I can look|I (have |['’]ve )?(now )?propos(e|ed|ing))\b", re.I)
-PAST = re.compile(r"\b(last time|when did|who (led|sang|did)|(last|usually|normally|ever) (led|lead|play(ed)?|sang|sing|did|do|done|use[ds]?)|did \w+ (sing|lead|do)|do we (usually|normally))\b", re.I)
+PAST = re.compile(r"\b(last time|when did|who (led|sang|sung|did)|(last|usually|normally|ever) (led|lead|play(ed)?|sang|sung|sing|did|do|done|use[ds]?)|did \w+ (sing|lead|do)"
+                  r"|key (did |has |have |had )?\w+ (sing|sang|sung|led|lead)|do we (usually|normally))\b", re.I)
+# a question right after one about the past: about the same song, unless it names another
+AFTER_PAST = re.compile(r"\b(key|who|when|sings?|sang|sung|leads?|led|before that|time before|what about|how about)\b|^\W*and [^\W\d_]+\W*$", re.I)
+TO_COME = re.compile(r"\b(this (week|weekend|sunday|saturday|service)|next|today|tonight|tomorrow|now|change|make|use|start|intro|mix)\b", re.I)
+EARLIER = re.compile(r"\b(before (that|then)|(the )?time before|previous(ly)?)\b", re.I)
+SINGER = re.compile(r"\b([^\W\d_]+)(?:['’]s)?\s+(?:sing|sings|sang|sung|led|leads)\b", re.I)
+NOT_SINGER = set("i we you they he she it who one someone anyone everyone people last ever usually normally often always never also just only really actually "
+                 "not been be being is are was were has have had did do does to and or the a that this then song songs service team worship best time".split())
 NOT_LOOKED_UP = "The model didn’t look that up, and I won’t show you a guess. Ask about one song by name, like “when did we last play Goodness, and in what key?”"
 STUCK = ("I’m asking you the same thing over, so I’ll stop. I can change which sections a song plays, make a mix with tracks off, quieter or louder, "
          "and look up when a song was last played. Try saying it in one message, with the song’s name.")
@@ -855,6 +863,7 @@ class Chat:
         self.steps: List[dict] = []
         self.rev, self.ids = 0, 0
         self.flow: Optional[dict] = None            # an alternate intro being asked about (alt_intro.py)
+        self.looked: dict = {}                      # the last question about the past: the song, who, where and when (past.py)
         self.told = ""                              # what Bridgework added under the last message, for Settings > Local model
         self.job: Optional[dict] = None             # {"since", "stop", "call"}
 
@@ -945,6 +954,7 @@ class Chat:
         with self.lock:
             if self.job is job:
                 self.job, self.steps = None, []
+                self.looked = {} if said.get("change") or said.get("ask") else said.pop("looked", None) or self.looked
                 if said.get("change"):                     # only the newest one waits for an answer
                     for t in self.turns:
                         if (t.get("change") or {}).get("status") == "new":
@@ -975,6 +985,12 @@ class Chat:
                 self.told = more.strip()
         if alt_intro.wanted(text):                          # not left to the model: small ones start the song there
             return intro({"use": use, "text": text}) or {"text": STUCK}
+        looked = self.looked
+        on = bool(looked and AFTER_PAST.search(text) and not TO_COME.search(text))
+        if on:                                              # the song that's open would mislead it
+            more += (f"\n\n[They just asked about {looked['title']} in past services. Unless they name another song, this is about {looked['title']} too: "
+                     "call last_played with that song, and the person if they name one.]")
+        back = on or bool(PAST.search(text))
         before = next((m["content"] for m in reversed(past) if m["role"] == "assistant"), "")
         again = told = sent = checked = False
         messages = [{"role": "system", "content": instructions()}, *past,
@@ -995,12 +1011,12 @@ class Chat:
                 messages += [{"role": "assistant", "content": m["content"]},
                              {"role": "user", "content": "[From Bridgework: you asked that already, and they answered. Use their answers and call an action now, or say in one sentence that the chat can't do it. Ask nothing.]"}]
                 continue
-            if not m["calls"] and not told and (PAST.search(text) or PROMISED.search(m["content"]) or "[Shown" in m["content"]):
+            if not m["calls"] and not told and (back or PROMISED.search(m["content"]) or "[Shown" in m["content"]):
                 told = True
                 messages += [{"role": "assistant", "content": m["content"]}, {"role": "user", "content": "[From Bridgework: " + (
-                    "you can't know that without looking. Call last_played now.]" if PAST.search(text) else "that was only said, not done. Call the action now.]")}]
+                    "you can't know that without looking. Call last_played now.]" if back else "that was only said, not done. Call the action now.]")}]
                 continue
-            if not m["calls"] and PAST.search(text):        # told to look, and still answering from nowhere: better none than a made-up key
+            if not m["calls"] and back:        # told to look, and still answering from nowhere: better none than a made-up key
                 return {"text": NOT_LOOKED_UP}
             if not m["calls"]:
                 return {"text": m["content"] or "I don’t have an answer to that. Try saying it another way."}
@@ -1048,7 +1064,7 @@ class Chat:
                         change = propose_mix(self.root, use, **args)
                         return {"text": change["what"] + (" " + change["note"] if change.get("note") else ""), "change": dict(change, status="new")}
                     if c["name"] == "last_played":
-                        return self._last(c["args"], text, use, step)
+                        return self._last(c["args"], text, use, step, looked if on else {})
                     out = self._look(c["name"], c["args"], step)
                 except (ValueError, TypeError) as e:
                     out = {"error": str(e)}
@@ -1059,21 +1075,29 @@ class Chat:
                 messages.append({"role": "tool", "id": c["id"], "name": c["name"], "content": json.dumps(out, ensure_ascii=False)})
         return {"text": "I couldn’t work that out. Try saying which song and which sections."}
 
-    def _last(self, args: dict, text: str, use: dict, step) -> dict:
-        """What Planning Center has on a song's past, worded by Bridgework."""
-        song = str(args.get("song") or "") or use["song"]
+    def _last(self, args: dict, text: str, use: dict, step, looked: dict) -> dict:
+        """What Planning Center has on a song's past, worded by Bridgework. `looked`: the question this one follows."""
+        song, person = str(args.get("song") or "") or use["song"], str(args.get("person") or "")
         try:                                                # the model may give its folder
             song = song_sections(self.root, song)["title"]
         except ValueError:
             pass
+        if looked and not songs_in(text, [song]):           # "what key did Robin sing it in": not the song that's open
+            song = looked["title"]
+        if not person:                                      # small models leave the name out, and the same answer comes again
+            person = next((m.group(1) for m in SINGER.finditer(text) if m.group(1).lower() not in NOT_SINGER and m.group(1).lower() not in song.lower()), "").capitalize()
+        if not person and looked and not re.search(r"\b(we|who|anyone)\b", text, re.I):
+            person = looked["person"]
         svc, _ = _items(self.root, {"service": use["service"]})
         near = [i["title"] for i in (svc or {}).get("items", []) if i.get("song")]
         from . import app
         at = (svc or {}).get("service") or use["service"]
         here = next((s for s in app.saved_services(self.root) if s["folder"] == at), {})
+        told: dict = {}
         try:
-            return {"text": past.last_played(song, str(args.get("person") or ""), text, near, step,
-                                             here=next((str(here[k]) for k in ("service_type_id", "service_type") if here.get(k)), ""))}
+            out = {"text": past.last_played(song, person, text, near, step, told=told, before=looked.get("at", "") if EARLIER.search(text) else "",
+                                            here=looked.get("here") or next((str(here[k]) for k in ("service_type_id", "service_type") if here.get(k)), ""))}
+            return {**out, "looked": {**looked, **told}}
         except (ValueError, pc.NotSignedIn) as e:
             return {"text": str(e)}
         except (OSError, urllib.error.HTTPError):
@@ -1104,7 +1128,7 @@ class Chat:
     def clear(self) -> None:
         self.stop()
         with self.lock:
-            self.job, self.turns, self.steps, self.told, self.flow = None, [], [], "", None
+            self.job, self.turns, self.steps, self.told, self.flow, self.looked = None, [], [], "", None, {}
             self.rev += 1
 
     # ---- a change: nothing is saved until Apply

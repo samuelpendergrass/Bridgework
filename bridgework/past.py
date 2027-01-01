@@ -25,6 +25,8 @@ ONLY_TAG = re.compile(r"^\W*(just |only |as )?(a |the )?tag( only)?\W*$", re.I) 
 ANYWHERE = re.compile(r"\b(any ?where|any (other )?services?|(all|every|other)( of)?( our| the)? services?)\b", re.I)
 LEADS = re.compile(r"\blead|\bled\b", re.I)
 _SONGS: dict = {}
+_PLANS: dict = {}                  # the lists of past services, for KEEP seconds
+_TEAM: Dict[str, List[dict]] = {}  # who was scheduled, by plan
 _READ: Dict[str, List[dict]] = {}  # the songs of past services already read, by plan: they don't change, so the next question is quick
 
 
@@ -108,6 +110,20 @@ def _patient(ask):
             time.sleep(min(20, max(0, wait)))
 
 
+def _before(client: pc.Client, kind: str, until: str) -> List[pc.Plan]:
+    """A kind of service's plans up to a time, kept a while: a question after the first needn't ask again."""
+    k = (kind, until[:10])
+    if k not in _PLANS or time.time() - _PLANS[k][0] > KEEP:
+        _PLANS[k] = (time.time(), _patient(lambda: pc.plans_before(client, kind, until)))
+    return _PLANS[k][1]
+
+
+def _team(client: pc.Client, play: dict) -> List[dict]:
+    if play["plan_id"] not in _TEAM:
+        _TEAM[play["plan_id"]] = _patient(lambda: pc.plan_team(client, play["service_type_id"], play["plan_id"]))
+    return _TEAM[play["plan_id"]]
+
+
 def _tag(x: dict, title: str) -> Optional[bool]:
     """Whether an item is this song's tag, by its name, its arrangement's or a note: False for the song itself, None for another song.
     A tag can also be in another song's item, such as "Morning Road (Hail tag)"."""
@@ -121,7 +137,7 @@ def _plays(client: pc.Client, title: str, ids: List[str], names: Dict[str, str],
     to come, so this reads the past ones themselves. `seen` is told how many were read and how far back."""
     from .cli import _loose_key
     step("Looking through past services", instead=True)
-    plans = sorted((p for t in names for p in _patient(lambda: pc.plans_before(client, t, until))), key=lambda p: p.sort_date, reverse=True)[:LOOK]
+    plans = sorted((p for t in names for p in _before(client, t, until)), key=lambda p: p.sort_date, reverse=True)[:LOOK]
 
     def read(p: pc.Plan) -> List[dict]:
         if p.id not in _READ:
@@ -130,13 +146,14 @@ def _plays(client: pc.Client, title: str, ids: List[str], names: Dict[str, str],
     with ThreadPoolExecutor(AT_ONCE) as pool:
         for i in range(0, len(plans), AT_ONCE):
             some = plans[i:i + AT_ONCE]
-            step(f"Looking through past services, back to {some[-1].dates}", instead=True)
+            if any(p.id not in _READ for p in some):
+                step(f"Looking through past services, back to {some[-1].dates}", instead=True)
             for p, found in zip(some, list(pool.map(read, some))):
                 seen.update(n=seen.get("n", 0) + 1, back=p.dates)
                 for x in found:
                     tag = _tag(dict(x, mine=x["song_id"] in ids or _loose_key(x["title"]) == _loose_key(title)), title)
                     if tag is not None:
-                        yield {**x, "tag": tag, "service_type_id": p.service_type_id, "plan_id": p.id, "dates": p.dates, "service": names.get(p.service_type_id, "")}
+                        yield {**x, "tag": tag, "service_type_id": p.service_type_id, "plan_id": p.id, "dates": p.dates, "sort": p.sort_date, "service": names.get(p.service_type_id, "")}
 
 
 class _Kept:
@@ -158,9 +175,11 @@ class _Kept:
 
 
 def last_played(asked: str, person: str = "", text: str = "", near: Optional[List[str]] = None, step=lambda *a, **k: None,
-                client: Optional[pc.Client] = None, here: str = "") -> str:
+                client: Optional[pc.Client] = None, here: str = "", before: str = "", told: Optional[dict] = None) -> str:
     """The answer, in words. `here`: the kind of service they're in, by id or name. "Last time" means there, unless they name
-    another; a person may have sung it at any. When the last time was only a tag, the last full one too."""
+    another; a person may have sung it at any. When the last time was only a tag, the last full one too.
+    `before`: only services before this time. `told` is given what a question after this one goes on from."""
+    told = {} if told is None else told
     step("Looking in Planning Center")
     client = client or pc.Client()
     person = " ".join(str(person or "").split())[:60]
@@ -170,7 +189,8 @@ def last_played(asked: str, person: str = "", text: str = "", near: Optional[Lis
     some = {} if ANYWHERE.search(text) else {i: n for i, n in names.items() if n and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text, re.I)}
     if not some and not person and not ANYWHERE.search(text):
         some = {i: n for i, n in names.items() if here and here.lower() in (i, n.lower())}
-    look = lambda kinds, until, seen: _Kept(_plays(client, title, ids, kinds, until, step, seen))
+    look = lambda kinds, until, seen: _Kept(p for p in _plays(client, title, ids, kinds, until, step, seen) if not before or p["sort"] < before)
+    told.update(title=title, person=person, here="*" if ANYWHERE.search(text) else next(iter(some)) if len(some) == 1 else here)
     until = f"{now:%Y-%m-%dT%H:%M:%SZ}"
     plays = look(some or names, until, seen)
     if some and next(iter(plays), None) is None:        # never there: say so, and look at the others
@@ -181,18 +201,21 @@ def last_played(asked: str, person: str = "", text: str = "", near: Optional[Lis
         last = max((x["last"][:10] for x in _songs(client) if x["id"] in ids), default="")
         if last and last < f"{now:%Y-%m-%d}":
             plays = look(names, last + "T23:59:59Z", {})
+    if next(iter(plays), None) is None and before:
+        return f"I didn’t find {title} before that in the services I looked through."
     if next(iter(plays), None) is None:
         return (f"I didn’t find {title} in " + (f"your last {seen['n']} services, back to {seen['back']}." if seen.get("n", 0) > 1 else "any past service I can see in Planning Center."))
-    said, tag = _answer(client, title, person, plays)
+    said, tag = _answer(client, title, person, plays, told)
     said = first + (said[0].lower() + said[1:] if first and said.startswith("You ") else said)
     if tag:
         full = [p for p in plays if not p["tag"]] if person else next(([p] for p in plays if not p["tag"]), [])
         if not full:
             return said + " I didn’t find the full song in the services I looked through."
         if person:
-            more = _answer(client, title, person, full)[0]
+            more = _answer(client, title, person, full, told)[0]
             return said + " For the full song: " + more
         p = full[0]
+        told["at"] = p["sort"]
         said += f" The last full one was {_at(p)}, {_in_key(p)}." + _same_day(p, plays) + _led(client, p)
     return said
 
@@ -218,13 +241,13 @@ def _leads(play: dict, team: List[dict]) -> List[str]:
 
 
 def _led(client: pc.Client, play: dict) -> str:
-    team = _patient(lambda: pc.plan_team(client, play["service_type_id"], play["plan_id"]))
+    team = _team(client, play)
     leads, singing = _leads(play, team), list(dict.fromkeys(m["name"] for m in team if SINGS.search(m["position"])))
     return (f" The song’s note says {_quote(leads)}." if leads else
             f" No note says who led it. Scheduled to sing: {_names(singing)}." if singing else " Planning Center doesn’t say who led it.")
 
 
-def _answer(client: pc.Client, title: str, person: str, plays) -> Tuple[str, bool]:
+def _answer(client: pc.Client, title: str, person: str, plays, told: dict) -> Tuple[str, bool]:
     """(what the latest of these plays says, whether that one was only a tag). With a person, the latest they led."""
     maybe, tag, until, looked = "", False, PLANS, []
     for n, p in enumerate(plays):
@@ -232,15 +255,18 @@ def _answer(client: pc.Client, title: str, person: str, plays) -> Tuple[str, boo
             break
         looked.append(p)
         as_tag = ", as a tag" if p["tag"] else ""
+        if not maybe:
+            told["at"] = p["sort"]
         if not person:
             return f"You last played {title} on {_at(p)}{as_tag}, {_in_key(p)}." + _same_day(p, plays) + _led(client, p), p["tag"]
         mine = [t for _, t in p["notes"] if _in(person, t)]
         if mine:
             sure = f"{_key(p)}, on {_at(p)}{as_tag}. The song’s note says {_quote(mine)}."
+            told["at"] = p["sort"]
             return (maybe + f" The last time a note names {person}: {sure}", tag and p["tag"]) if maybe else (sure[0].upper() + sure[1:], p["tag"])
         if maybe:
             continue
-        team = _patient(lambda: pc.plan_team(client, p["service_type_id"], p["plan_id"]))
+        team = _team(client, p)
         if _leads(p, team):                             # someone else led it
             continue
         as_ = list(dict.fromkeys(m["position"] for m in team if _is(person, m["name"])))
@@ -251,6 +277,7 @@ def _answer(client: pc.Client, title: str, person: str, plays) -> Tuple[str, boo
     if maybe:
         return maybe, tag
     last = looked[0]
+    told["at"] = last["sort"]
     return (f"I didn’t find {person} with {title}, in its notes or on the schedule. I looked at the last "
             + ("time" if len(looked) == 1 else f"{len(looked)} times") + f" it was played, back to {looked[-1]['dates']}. "
             f"The latest was {_at(last)}{', as a tag' if last['tag'] else ''}, {_in_key(last)}."), False
