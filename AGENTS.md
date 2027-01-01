@@ -89,6 +89,7 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 | `set_lyrics.py` | A song with lyrics compared with its finished set: fills in missing timing (never over someone's work), and keeps what they disagree on as questions, with the answers and an undo (`Bridgework/set-lyrics.json`). `bring_over`: when copies become one, an Ableton copy's lyrics go into the kept song part by part, by section name, under the same rules |
 | `lyric_regions.py` | `lyrics-regions` and the Tools tab: names a set's cue track(s) for AbleSet, from a `.proplaylist` (whole set; note 18 item, note 19 slide) or a `.pro` / playlist item (one song) |
 | `tools.py` | The app's Tools APIs (the button beside the gear): files picked by hand, preview, write a new copy |
+| `guide_sections.py` | Tools > Write sections: a set's sections from its Guide track(s), onto its `Sections` track in a new copy. Picks the Guide(s) (`best`: one per stretch of the set), reads clip names where the Guide is cut, else compares what's said with the cues in `Config/Guide` (`listen`, `recognize`); what isn't a cue is shown for the person to hear and name, never guessed |
 | `pro_from_set.py` | Tools > Write ProPresenter file: a `.pro` or `.proplaylist` from a set's lyric regions (words and order only), cues renumbered |
 | `lyric_translate.py` | `lyrics-translate`: a `Spanish +LYRICS` track lined up with the English one (SundayBridge's convention), translated with its MLX model or from a worksheet |
 | `pro_*.py`, `propresenter.py`, `protobuf.py`, `rtf.py` | ProPresenter files |

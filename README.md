@@ -157,6 +157,12 @@ assumed wrong): one slide per region, a `.pro` for one song or a `.proplaylist` 
 several (split at song start cues, else locators), and a new copy of the set with the
 cues numbered to match. It uses the styles in `Config/Template`.
 
+**Tools > Write sections** puts AbleSet sections on a set's `Sections` track, from its
+Guide. A Guide cut into clips named by section is read from the names; one that isn't is
+listened to and compared with the cues in `Config/Guide`. It picks the Guide track itself
+(several, when each song has its own) and you can pick others. Check the list first: hear
+each cue, rename it, move it a bar or leave it out. You get a new copy of the set.
+
 Its translation model is installed from **Settings > Lyrics** (Homebrew's `mlx-lm`,
 then the model, about 4.5 GB; Apple silicon only).
 
