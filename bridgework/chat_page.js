@@ -33,8 +33,6 @@ async function chGo(){const parts=chParts();if(CH.busy||!parts.map(p=>p.text||p.
 function chSay(text){chInput.textContent=text;chReady();chFocus();chAsk()}
 function chFocus(){if(view!=="chat"&&!chStripped()){go("chat");setTimeout(chFocus,0);return}
  chInput.focus();const s=getSelection();s.selectAllChildren(chInput);s.collapseToEnd()}
-document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==="k"){e.preventDefault();chFocus()}});
-window.addEventListener("message",e=>{const fr=chEl("ed");if(e.data&&e.data.tb==="chat"&&fr&&e.source===fr.contentWindow){window.focus();chFocus()}});
 
 // the song's sections, over the box, when what was just typed is shorthand for one ("ch2", "down chorus")
 let chHit=null,chAskT=null,chAskN=0;
@@ -164,7 +162,7 @@ function chDraw(){const full=chEl("chatview"),strip=chEl("chstrip"),on=view==="c
   const last=CH.turns.length?CH.turns[CH.turns.length-1].id:0;if(log)log.scrollTop=!was||moved||end||last!==chLastTurn?log.scrollHeight:top;chLastTurn=last}
  else{chInput.dataset.ph=view==="editor"?"Ask for a change to this song or service":"Ask for a change to this service or a song";
   strip.replaceChildren(...(CH.busy?[h("div",{class:"chrow",role:"status"},h("span",{class:"spinr"}),h("span",{class:"chname",text:(CH.steps[CH.steps.length-1]||{text:"Starting"}).text}),chTime(),h("span",{class:"chwhat dim",text:([...CH.turns].reverse().find(t=>t.who==="you")||{}).text||""}),h("span",{class:"grow"}),chOpen(),h("button",{class:"btn small",onclick:()=>chDo("stop")},"Stop"))]:
-   [...chRows(),err,h("div",{class:"chrow chtype"},chInput,set||h("span",{class:"dim chkey",text:"⌘K"}),chips[1],chOpen(),chSend)].filter(Boolean)))}
+   [...chRows(),err,h("div",{class:"chrow chtype"},chInput,set,chips[1],chOpen(),chSend)].filter(Boolean)))}
  if(typing&&chInput.isConnected&&document.activeElement!==chInput)chFocus()}
 
 // ---- Settings > Local model

@@ -1,4 +1,4 @@
-"""The chat inside Bridgework (being tried on the `chat` branch; docs/chat.md): the conversation, what the model is told
+"""The chat inside Bridgework (docs/chat.md): the conversation, what the model is told
 and may do, and the changes it puts forward.
 
 The model (local_model.py) only ever looks things up and proposes: nothing it does is saved. A proposal is worked out by
