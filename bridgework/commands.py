@@ -144,7 +144,12 @@ def fill(root: Path, use: dict, name: str, args: dict, text: str, picked: List[d
     song = chat.song_sections(root, args.get("song") or use.get("song") or "")
     use = dict(use, song=song["song"])
     have, title = song["sections"], song["title"]
-    by_number = lambda v: have[int(v) - 1]["name"] if str(v).strip().isdigit() and 0 < int(v) <= len(have) else str(v).strip()
+    def by_number(v) -> str:                            # "3", or "1 Intro" as the sections are listed to it
+        v = str(v).strip()
+        if v.isdigit() and 0 < int(v) <= len(have):
+            return have[int(v) - 1]["name"]
+        m = re.fullmatch(r"(\d+) (.+)", v)
+        return m.group(2) if m and 0 < int(m.group(1)) <= len(have) and have[int(m.group(1)) - 1]["name"] == m.group(2) else v
     for k in ("made_from", "music", "dynamics", "after", "before", "like", "into", "jump_from", "jump_to", "section", "start", "end"):
         if args.get(k):
             args[k] = by_number(args[k])

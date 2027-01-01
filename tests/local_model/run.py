@@ -84,7 +84,7 @@ def one(a):
     asked,where,picks=[],False,list(c["picks"]) if "picks" in c else None
     say=[typed(x) for x in c.get("before",[])+[c["say0"]]]
     while say:
-        PAST.clear(); C.send(say.pop(0),{})
+        PAST.clear(); C.send(say.pop(0),{"song":chat.song_sections(root,c["open"])["song"]} if c.get("open") else {})
         while C.state()["busy"]: time.sleep(.2)
         t=C.state()["turns"][-1]
         if "or be a new arrangement?" in t["text"] and t.get("ask") and len(asked)<6:      # not one of asks: where says whether it's expected

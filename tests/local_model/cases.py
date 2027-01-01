@@ -168,4 +168,7 @@ I=[
  "can you make the turnaround the intro on all hail king jesus",
  "i want to start all hail king jesus on the turnaround instead of the intro"],1)]
 for c in C+N+F: c.setdefault("song",{"n-existing":G,"f7":G}.get(c["id"],H))
-ALL=C+N+F+L+M+W+I+U+E+K+Q+TAG+SHORT+INST+ADD
+# the open song settles which one it is, not a word that starts another's title (fixed in PR 367)
+OPEN=[dict(id="z1",intro="another",open="Amazing!",song="Amazing!",say0="add another turnaround after refrain 1",edit=True,where=False,use=(S1,"101"),
+      picks=["Turnaround","All 4 bars"],secs=[[1,2,3,4,5,4,6,7]],block=(5,TA),asks=["Which section","some of its bars"])]
+ALL=C+N+F+L+M+W+I+U+E+K+Q+TAG+SHORT+INST+ADD+OPEN

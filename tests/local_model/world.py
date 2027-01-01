@@ -23,6 +23,11 @@ VERSE3 = dict(INTRO, **{"All Hail King Jesus": ("C", ["Intro","Verse 1","Chorus"
 # shaped like Sam's All Hail: two verses before the first chorus, and the turnaround before Verse 3
 LIKE_SAMS = dict(INTRO, **{"All Hail King Jesus": ("C", ["Intro","Verse 1","Verse 2","Pre Chorus","Chorus","Turnaround","Verse 3","Pre Chorus","Chorus","Refrain","Vamp","Chorus*","Ending"],
     [("Weekend", ["Intro","Verse 1","Verse 2","Pre Chorus","Chorus","Turnaround","Verse 3","Pre Chorus 2nd","Chorus 2nd","Refrain","Chorus 3rd","Ending"])])})
+# Sam's Amazing!: "another turnaround" was taken for the other song in the service
+ANOTHER = {
+ "Amazing!": ("C", ["Intro","Verse 1","Chorus","Turnaround","Refrain 1","Bridge","Ending"], [("Weekend", ["Intro","Verse 1","Chorus","Turnaround","Refrain 1","Bridge","Ending"])]),
+ "Another One Like You": ("D", ["Intro","Verse 1","Chorus","Refrain","Ending"], []),
+}
 STEMS = {"Click": None, "Guide": None, "Drums": 0.0, "Bass": 0.1, "Piano": 0.35, "EG 1": 0.3, "EG 2": 0.3, "Keys": 0.5, "Pad": 1, "BGVs": 0.5}
 def place(secs, said):
     """"Chorus 2nd" as the Arrangements tab saves it: the name, and which place in the recording's own list."""
@@ -36,7 +41,7 @@ def build(root: Path, intro=False):
     from bridgework import song_import as si, libcache, songcache
     libcache._mem = None; songcache._facts = None
     tr = _tracks_folder(root/"Tracks")
-    songs = LIKE_SAMS if intro == "sams" else VERSE3 if intro == "v3" else INTRO if intro else SONGS
+    songs = ANOTHER if intro == "another" else LIKE_SAMS if intro == "sams" else VERSE3 if intro == "v3" else INTRO if intro else SONGS
     for title,(key,secs,arrs) in songs.items():
         f = tr/"Library"/f"{title}-The Examples-{key}-120.00bpm"; (f/"MultiTracks").mkdir(parents=True)
         marks=[("Count Off",0)]; down=[]
@@ -57,6 +62,10 @@ def build(root: Path, intro=False):
         (p/"service.json").write_text(json.dumps({"plan":{"id":f"made-up {kind} {d}","local":True,"service_type":kind,"title":"","date":d,"dates":""},
           "plan_items":[{"id":i,"position":k,"kind":"song","title":t,"key":y} for k,(i,t,y) in enumerate(songs,1)],
           **({"songs":{i:{"arrangement":{"name":n,"sequence":[place(songs_[t][1],x) for x in q],"library":True}} for i,(t,n,q) in plays.items()}} if plays else {})}))
+    if intro == "another":
+        A="Amazing!"
+        plan("Sunday",SUN,[("101",A,"C"),("102","Another One Like You","D")],{"101":(A,*songs[A][2][0])})
+        return tr
     if intro:
         A,L="All Hail King Jesus","Lord Almighty"
         plan("Sunday",SUN,[("101",L,"D"),("102",A,"C")],{"101":(L,*songs[L][2][0]),"102":(A,*songs[A][2][0])})
