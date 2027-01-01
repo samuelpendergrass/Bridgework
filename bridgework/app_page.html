@@ -4546,7 +4546,7 @@ async function setExportRun(){const my=SX,songs=setSongs(),parts=setParts(),kind
 
 // ---- settings ---------------------------------------------------------------------
 const TAGLINE="Organize stems, map lyrics, build sets.";
-const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["rehearsal","Rehearsal"],["colors","Colors"],["services","Service defaults"],["production","Production tracks"],["propresenter","Lyrics"],["model","Local model"],["about","About"],["updates","Updates"]];
+const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["rehearsal","Rehearsal"],["colors","Colors"],["services","Service defaults"],["production","Production tracks"],["controllers","Controllers"],["propresenter","Lyrics"],["model","Local model"],["about","About"],["updates","Updates"]];
 const OLD_TABS={general:"library",auxes:"stems",midi:"propresenter",pc:"profile",template:"library"};
 let UPD=null,updChecking=false,updChecked=null,UPG=null;
 async function loadUpdate(){if(updChecking)return;updChecking=true;if(UPD&&view==="settings")render();try{UPD=await api("/api/app/update")}catch(e){UPD={error:e.message}}updChecking=false;updChecked=new Date();if(view==="settings")render();else renderNav()}
@@ -4910,6 +4910,22 @@ let SETDIRTY=null,SETSAVE=null;     // asks the open settings page whether it ha
 // One save bar for every settings page that has a Save: always the first thing, in the same place.
 // o: {dirty(): are there unsaved changes, save(): saves them, undo(): puts the saved values back,
 //     label: the Save button's name, extra: buttons to show at the left}
+// Settings > Controllers: the MIDI note that starts each song in a service's Live set, beside the key that always does
+const noteName=n=>["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][n%12]+(Math.floor(n/12)-2);     // as Live writes it: 60 is C3
+function controllerSettings(sec,save,m){const N=SET.song_notes,D=SET.song_notes_default;
+ const ch=h("select",{class:"in",id:"snch"},...[...Array(16)].map((_,i)=>h("option",{value:String(i+1),selected:N.channel===i+1,text:String(i+1)})));
+ const rows=N.notes.map((v,i)=>{const name=h("span",{class:"dim mono",style:"width:44px"}),box=h("input",{class:"in",id:"sn"+(i+1),type:"number",min:0,max:127,value:v==null?"":String(v),placeholder:"None",style:"width:90px","aria-label":"MIDI note for song "+(i+1)});
+  const say=()=>{const t=box.value.trim(),n=+t;name.textContent=t!==""&&Number.isInteger(n)&&n>=0&&n<=127?noteName(n):""};box.addEventListener("input",say);say();return {box,name,say}});
+ const now=()=>({channel:+ch.value,notes:rows.map(r=>r.box.value.trim()===""?null:+r.box.value)});
+ const usual=h("button",{class:"btn small",title:"Put back the channel and notes Bridgework came with",onclick:()=>{ch.value=String(D.channel);rows.forEach((r,i)=>{r.box.value=String(D.notes[i]);r.say()});ch.dispatchEvent(new Event("change",{bubbles:true}))}},"Reset to built-in");
+ settingsBar(m,{dirty:()=>JSON.stringify(now())!==JSON.stringify({channel:N.channel,notes:N.notes}),save:()=>save({song_notes:now()},"Saved for every Mac. Sets built from now on use these."),undo:()=>render()});
+ const cell=(t,w)=>h("span",{class:"dim",style:"font-size:12px;width:"+w+"px",text:t});
+ return [sec("songn-h","Song shortcuts","Jump to a song in the Live set from a MIDI controller or the keyboard",h("div",{},
+  h("div",{class:"optrow",style:"margin-bottom:14px"},h("label",{for:"snch",class:"dim",style:"width:132px"},"MIDI channel"),ch),
+  h("div",{class:"optrow",style:"margin-bottom:6px"},cell("Song",60),cell("Key",64),cell("MIDI note",90)),
+  ...rows.map((r,i)=>h("div",{class:"optrow",style:"margin-bottom:6px"},h("label",{for:"sn"+(i+1),style:"width:60px",text:String(i+1)}),h("span",{class:"mono",style:"width:64px",text:String(i+1)}),r.box,r.name)),
+  h("div",{class:"optrow",style:"margin-top:10px"},usual),
+  h("p",{class:"ro-note",style:"margin:12px 0 0",text:"Songs are numbered as in the service order; other items don't count. Leave a note blank for a song with only its key. Key 0 goes to the Call to Worship. Sets that are already built keep the notes they have."})))]}
 function settingsBar(m,o){
  const note=h("span",{class:"amber",role:"status"}),undo=h("button",{class:"btn small",onclick:()=>{for(const x of m.querySelectorAll("[data-typed]"))delete x.dataset.typed;o.undo()}},"Undo changes"),
   sv=h("button",{class:"btn primary",onclick:o.save},o.label||"Save");
@@ -5014,6 +5030,7 @@ function settingsView(){SETDIRTY=SETSAVE=null;if(!SET){loadSettings();return h("
    undo:()=>{colorsState=sectState=null;colorPick=null;render()}})}
  if(setTab==="production")m.append(...productionSettings(sec,save,m));
  if(setTab==="stems")m.append(...stemsSettings(sec,save,m));
+ if(setTab==="controllers")m.append(...controllerSettings(sec,save,m));
  if(setTab==="rehearsal")m.append(...rehearsalSettings(sec,save,m));
  if(setTab==="propresenter"){const pp=h("input",{class:"in wide mono",id:"pplib",value:SET.propresenter_library,placeholder:SET.propresenter_default}),
    ns=h("input",{class:"in",id:"nslide",type:"number",min:0,max:127,value:SET.midi.slide,style:"width:90px"}),ni=h("input",{class:"in",id:"nitem",type:"number",min:0,max:127,value:SET.midi.item,style:"width:90px"}),
