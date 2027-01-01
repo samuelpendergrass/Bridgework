@@ -113,7 +113,7 @@ def _tag(root, flow, use, text, picked, asked, song, s, each) -> Tuple[Optional[
                  "send": [{"section": have[i]["section"], "name": have[i]["name"], "song": song["song"]}]} for i in among[:16]]}, dict(flow, asked="start"))
     at = hits[0]
     called = CALLED.search(flow["text"])
-    return _shown(chat.propose(root, use, song["song"], called.group(1).strip() if called else f"Tag from {have[at]['name']}", sections=list(range(at + 1, len(have) + 1)),
+    return _shown(chat.propose(root, dict(use, copy=True), song["song"], called.group(1).strip() if called else f"Tag from {have[at]['name']}", sections=list(range(at + 1, len(have) + 1)),
                                stop_before=True if STOP.search(flow["text"]) else None)), None
 
 

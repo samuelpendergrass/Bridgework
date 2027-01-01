@@ -21,7 +21,7 @@ BAND = r"(?:tracks|band|music|instruments)"
 ABOUT = re.compile(rf"\b{FEEL}\b|\b{BAND}\s+(?:for|under|on|in)\b|\b(?:sounds?|plays?|feels?|as \w+) (?:just )?(?:like|as)\b|\bmatch(?:es|ing)?\b(?!.*\blyrics?\b)", re.I)
 NOT = re.compile(r"\bmix\b|\b(?:click|guide|lyrics? (?:timing|slides?))\b|^\W*(?:what|which|how|does|is|are|who|when|why|did)\b(?! about\b)|\b(?:i|we) (?:feel|think|sense)\b", re.I)
 TURN = re.compile(r"\b(?:turn|bring|pull|drop|push|crank|lower|raise|mute|boost|cut|reduce|increase)\b|\b(?:up|down|off|louder|quieter|softer)\b|\bd\.?b\b", re.I)
-OF_A_TRACK = re.compile(rf"\b(?!(?:the|a|an|same|its?|their|own|that|this|overall|match|and|for|use|of|s)\b)([a-z]+)\s+{LOUD}\b", re.I)
+OF_A_TRACK = re.compile(rf"\b(?!(?:the|a|an|same|its?|their|own|that|this|overall|match|and|for|use|of|in|on|at|to|with|s)\b)([a-z]+)\s+{LOUD}\b", re.I)
 LIST = re.compile(r"\b(verse|chorus|bridge|pre-chorus|v|ch|br)(?:s|es)?\s?(\d+)((?:\s*(?:,\s*and|,|and|&|\+)\s*\d+(?!\w))+)", re.I)
 GROUP = re.compile(r"\b(?:both|all|every|each|other|rest of|the)\b(?:\s+(?:of|the|other|two|three|four))*\s+(verse|chorus|bridge|pre-chorus)(?:s|es)?\b(?!\s?\d)", re.I)
 PUTS = re.compile(r"\b(?:apply|copy|use|put|take|bring|move|give|add|want)\b", re.I)
@@ -64,11 +64,11 @@ def _parts(text: str, title: str = "") -> Tuple[Optional[re.Match], List[re.Matc
     return source, mine, groups, t
 
 
-def wanted(text: str) -> bool:
+def wanted(text: str, title: str = "") -> bool:
     """Whether a message asks for one section's dynamics in others."""
     if not ABOUT.search(text) or NOT.search(text):
         return False
-    source, mine, groups, read = _parts(text)
+    source, mine, groups, read = _parts(text, title)
     if not source:
         return False
     rest = re.sub(rf"\b{LOUD}\b", " ", read, flags=re.I)
