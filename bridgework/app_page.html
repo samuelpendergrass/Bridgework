@@ -761,6 +761,8 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 .chlog{flex:1;min-height:0;overflow:auto;padding:8px 0 24px}.chlog .chcol{display:flex;flex-direction:column;gap:24px;font-size:15.5px;line-height:1.55}
 .chyou{align-self:flex-end;max-width:80%;padding:11px 17px;border-radius:18px;background:var(--panel2);overflow-wrap:anywhere}
 .chthem{display:flex;flex-direction:column;gap:14px;white-space:pre-line;overflow-wrap:anywhere}
+.chyou,.chthem{position:relative}.chago{position:absolute;top:100%;left:0;padding-top:2px;font-size:12px;line-height:18px;color:var(--dim);white-space:nowrap;opacity:0;transition:opacity .12s}.chyou .chago{left:auto;right:6px}
+:is(.chyou,.chthem):is(:hover,:focus-within)>.chago{opacity:1}
 .chstep{display:flex;align-items:center;gap:10px}.chstep.done{color:var(--soft)}.chstep.done svg,.chrow>svg{color:var(--accent);flex:none}.chtime{font-size:13px}
 .chdock{flex:none;padding-bottom:22px}
 .chbox{padding:15px 13px 13px 20px;border-radius:24px;display:flex;flex-direction:column;gap:12px}

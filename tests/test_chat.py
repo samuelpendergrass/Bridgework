@@ -2,10 +2,13 @@
 import gzip
 import json
 import re
+import shutil
+import subprocess
 import threading
 import time
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -1401,3 +1404,18 @@ def test_another_isnt_the_song_another_one_like_you(root, model, monkeypatch):  
     # the model's own guess at that song is put right, unless they pointed away from this one
     model.says = [("set_order", {"song": other, "sections": [4, 5, 6, 7, 8], "name": "Tag"})]
     assert _say(c, "play another chorus 2 through the end", here)["change"]["song"] == HAIL
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_each_message_says_how_long_ago_it_was(root, model):  # noqa: F811
+    c, began = chat.Chat(root), time.time()
+    model.says = ["It’s in E."]
+    _say(c, "what key is it in?")
+    asked, said = [t["at"] for t in c.state()["turns"]]
+    assert began <= asked <= said <= time.time()
+    js = (Path(chat.__file__).parent / "chat_page.js").read_text()
+    js = js[js.index("function chAgo("):js.index("const chWhen=")] + """
+const at=new Date(2027,0,10,20,0),real=Date;globalThis.Date=class extends real{constructor(...a){a.length?super(...a):super(at)}static now(){return +at}};
+console.log(JSON.stringify([-5,20,60,59*60,3600,23*3600,26*3600,45*3600,24*3600*5].map(s=>chAgo({at:at/1000-s}))))"""
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=60)
+    assert json.loads(r.stdout) == ["just now", "just now", "1 minute ago", "59 minutes ago", "1 hour ago", "23 hours ago", "yesterday", "2 days ago", "5 days ago"], r.stderr

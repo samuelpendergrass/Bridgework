@@ -1253,7 +1253,7 @@ class Chat:
     def _turn(self, **t) -> dict:
         self.ids += 1
         self.rev += 1
-        t["id"] = self.ids
+        t.update(id=self.ids, at=time.time())
         self.turns.append(t)
         return t
 
