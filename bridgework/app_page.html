@@ -2180,6 +2180,7 @@ async function renameSong(s,name){const r=await api("/api/library/rename-song",{
  toast("Renamed to “"+name+"”. Services built with the old name need a rebuild.")}
 function renameDialog(s,anchor){askText("Rename song",s.title,{yes:"Rename",go:n=>renameSong(s,n),note:"Renames the song's folder and its built sets too. Services built earlier need a rebuild.",anchor})}
 window.addEventListener("message",e=>{const d=e.data,fr=document.getElementById("ed");
+ if(d&&d.tb==="cueDevices"&&fr&&e.source===fr.contentWindow){loadSettings();if(d.settings)location.hash="#settings/production/cued-h";return}
  if(d&&d.tb==="songChanged"&&fr&&e.source===fr.contentWindow){loadLibrary(true);if(typeof SV!=="undefined"&&SV.P)loadPlanQuiet();return}
  if(!d||d.tb!=="renameSong"||!fr||e.source!==fr.contentWindow||!ed.folder)return;const s=song(ed.folder);if(!s)return;
  d.name?renameSong(s,d.name).catch(x=>toast(x.message,true)):renameDialog(s)});
@@ -4473,11 +4474,32 @@ function rehearsalSettings(sec,save,m){
    h("div",{},h("input",{class:"in wide",id:"rhkeep",value:RHS.keep,spellcheck:"false",oninput:e=>{RHS.keep=e.target.value}}),
     h("div",{class:"dim",style:"font-size:12px;margin-top:4px",text:"Tracks whose names have these words stay at their own pitch in rehearsal exports and service sets, as do the parts set to No. Click and Guide never move. A pad always does."}))))),
   toolsCard(sec)]}
-let PS=null;     // the production settings being edited: {video_tracks, trigger_tracks, ltc, countdowns, countdown_types}
+// pick a MIDI output: the ones found here, or a typed name, as the Mac that plays the set may have others. `blank`: what "" means
+let midiTyping=null;
+function midiOutPick(now,set,ports,blank,label){if(midiTyping===label)return h("input",{class:"in",id:"miditype",style:"width:230px",value:now||"",placeholder:"As Live's MIDI To shows it","aria-label":label,
+   onchange:e=>{set(e.target.value.trim())},onblur:()=>{midiTyping=null;setTimeout(render,0)},onkeydown:e=>{if(e.key==="Enter")e.target.blur()}});
+ return h("span",{class:"optrow",style:"gap:6px;flex-wrap:nowrap"},h("select",{class:"in",style:"width:230px","aria-label":label,onchange:e=>{if(e.target.value==="\n"){midiTyping=label;render();const x=document.getElementById("miditype");if(x)x.focus();return}set(e.target.value);render()}},
+   h("option",{value:"",selected:!now,text:blank}),...[...new Set([...ports,now].filter(Boolean))].map(o=>h("option",{value:o,selected:now===o,text:o})),h("option",{value:"\n",text:"Type a name…"})),
+  now&&!ports.includes(now)?h("span",{class:"dim",style:"font-size:12px",title:"Fine if it's on the Mac that plays the set",text:"Not found here"}):"")}
+// Settings > Production tracks > MIDI and OSC devices: where each one's cues go
+function cueDeviceRows(PR,T){const list=PS.cue_devices,field=(label,el)=>h("label",{class:"optrow",style:"gap:6px;flex-wrap:nowrap"},h("span",{class:"dim",style:"font-size:12px",text:label}),el);
+ const box=(d,k,what,o)=>h("input",Object.assign({class:"in",value:String(d[k]==null?"":d[k]),"aria-label":what+" for "+(d.name||"this device"),oninput:e=>{d[k]=e.target.value},onchange:()=>render()},o));
+ const add=type=>h("button",{class:"btn small dashed",onclick:()=>{const id="d"+Date.now().toString(36);list.push(Object.assign({id,type,name:""},type==="osc"?{host:"127.0.0.1",port:8000}:{midi_out:"",channel:1}));render();
+  const x=document.getElementById("cued-"+id);if(x)x.focus()}},"+ Add "+(type==="osc"?"OSC":"MIDI")+" device");
+ const own=d=>{const k=Object.keys(T.midi||{}).find(n=>n.trim().toLowerCase()===d.name.trim().toLowerCase());return k?T.midi[k]:""};
+ const out=d=>{const t=own(d);return midiOutPick(d.midi_out,v=>{d.midi_out=v},PR.midi_outputs,t?"Template's ("+t+")":"Pick an output","MIDI output for "+(d.name||"this device"))};
+ return h("div",{},...list.map((d,i)=>h("div",{class:"optrow",style:"gap:8px;margin-bottom:6px"},
+   box(d,"name","Name",{id:"cued-"+d.id,style:"width:210px",maxlength:"40",placeholder:"Like Pedalboard or Lights","aria-label":"Device "+(i+1)+" name"}),h("span",{class:"pill",text:d.type==="osc"?"OSC":"MIDI"}),
+   ...(d.type==="osc"?[field("Address",box(d,"host","Address",{style:"width:150px",placeholder:"192.168.1.25"})),field("Port",box(d,"port","Port",{style:"width:84px",type:"number",min:"1",max:"65535"}))]
+    :[field("Output",out(d)),d.midi_out?field("Channel",h("select",{class:"in","aria-label":"MIDI channel for "+(d.name||"this device"),onchange:e=>{d.channel=+e.target.value;render()}},...[...Array(16)].map((_,n)=>h("option",{value:String(n+1),selected:d.channel===n+1,text:String(n+1)})))):""]),
+   h("button",{class:"btn small danger","aria-label":"Remove "+(d.name||"this device"),onclick:()=>{list.splice(i,1);render()}},"Remove"))),
+  h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},add("midi"),add("osc")),
+  h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Bridgework makes a track for each device that has cues, so the template doesn't need one. OSC is sent by AbleSet Pro."+(PR.midi_outputs.length?"":" No MIDI outputs found on this Mac.")}))}
+let PS=null;     // the production settings being edited: {video_tracks, trigger_tracks, ltc, cue_devices, countdowns, countdown_types}
 const OUTS=[...Array(16)].map((_,i)=>(2*i+1)+"/"+(2*i+2)).concat([...Array(32)].map((_,i)=>String(i+1)));
 const MONO=[...Array(32)].map((_,i)=>String(i+1)).concat([...Array(16)].map((_,i)=>(2*i+1)+"/"+(2*i+2)));
 function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
- const saved=()=>({video_tracks:PR.video_tracks.map(v=>Object.assign({},v)),trigger_tracks:PR.trigger_tracks.map(v=>Object.assign({},v)),ltc:Object.assign({},PR.ltc),
+ const saved=()=>({video_tracks:PR.video_tracks.map(v=>Object.assign({},v)),trigger_tracks:PR.trigger_tracks.map(v=>Object.assign({},v)),ltc:Object.assign({},PR.ltc),cue_devices:PR.cue_devices.map(v=>Object.assign({},v)),
   countdowns:JSON.parse(JSON.stringify(PR.countdowns||{})),countdown_types:JSON.parse(JSON.stringify(PR.countdown_types||{}))});
  if(!PS)PS=saved();
  const dirty=JSON.stringify(PS)!==JSON.stringify(saved());
@@ -4500,7 +4522,7 @@ function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
  const head=(third)=>h("div",{class:"optrow",style:"gap:8px;padding:2px 0 8px;font-size:12px"},h("span",{class:"dim",style:"width:210px",text:"Name"}),h("span",{class:"dim",style:"width:130px",text:"Output"}),h("span",{class:"dim",text:third||"Default file (a service can pick another)"}));
  const rescan=h("button",{class:"btn small",title:"Look in Config/Videos and Config/Production again",onclick:async()=>{await loadSettings();setMsg="Looked again: "+(SET.production.video_files.length)+" video file"+(SET.production.video_files.length===1?"":"s")+", "+(SET.production.production_files.length)+" other file"+(SET.production.production_files.length===1?"":"s")+".";render()}},"Refresh files");
  settingsBar(m,{dirty:()=>JSON.stringify(PS)!==JSON.stringify(saved()),extra:[rescan],label:"Save production tracks",undo:()=>{PS=null;render()},
-  save:async()=>{await save({video_tracks:PS.video_tracks,trigger_tracks:PS.trigger_tracks,ltc:PS.ltc,countdowns:PS.countdowns,countdown_types:PS.countdown_types},"Saved for every Mac.");if(!/^Saved/.test(setMsg))return;PS=null;render()}});
+  save:async()=>{await save({video_tracks:PS.video_tracks,trigger_tracks:PS.trigger_tracks,ltc:PS.ltc,cue_devices:PS.cue_devices,countdowns:PS.countdowns,countdown_types:PS.countdown_types},"Saved for every Mac.");if(!/^Saved/.test(setMsg))return;PS=null;edSend({tb:"cueDevices",devices:SET.production.cue_devices});render()}});
  const freeOut=()=>{const used=new Set(PS.trigger_tracks.map(t=>t.out).concat(PR.ltc.out||(T.ltc?T.ltc.out:"")));for(let n=26;n<=64;n++)if(!used.has(String(n)))return String(n);return ""};
  const out=[
   countdownSettings(sec,PR),
@@ -4515,6 +4537,7 @@ function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
    h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},h("button",{class:"btn small dashed",onclick:()=>{PS.trigger_tracks.push({name:"Trigger "+(PS.trigger_tracks.length+1)+" Enable",out:freeOut(),file:""});render()}},"+ Add trigger enable"),
     h("button",{class:"btn small",onclick:()=>reveal({sub:"Production"})},"Show Production folder")),
    h("p",{class:"ro-note",style:"margin:10px 0 0",text:T.triggers.length?"Each is a copy of the template's "+T.triggers[0].name+" track, in its group. Your own tone files go in Config/Production. In a service, click a gate to switch its tone off for sections of a song.":"The template has no trigger enable track (in a Trigger group), so these aren't built yet."}))),
+  sec("cued-h","MIDI and OSC devices","What the Song editor's Cues tab can control, like a pedalboard or the lights",cueDeviceRows(PR,T)),
   sec("ltc-h","LTC","Timecode for lights and video",h("div",{class:"form"},
    h("span",{class:"dim"},"Track"),T.ltc?h("span",{text:T.ltc.name+" (template output "+(T.ltc.out||"—")+")"}):h("span",{class:"amber",text:"The template has no LTC track"}),
    h("span",{class:"dim"},"Output"),h("div",{},outSel(PS.ltc,MONO,"LTC output")),

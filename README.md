@@ -127,8 +127,9 @@ the lighting desk or anything else. Add a MIDI or OSC device and name it, then p
 song and press C to drop a cue, or add it to a section, and label it. Each new note is one
 higher than the last. Every section has its own cues, so a song can build: **Use again**
 adds a cue that is already in the song, and **Copy to** gives a section's cues to the
-ones you pick. For MIDI, add a MIDI track with the device's name to
-Template.als, outside any group, and set its MIDI To. OSC and control changes are
+ones you pick. Pick each MIDI device's output and channel
+in **Settings > Production tracks**; Bridgework makes its track, so the template doesn't
+need one. (A track of that name in Template.als is used when no output is picked.) OSC is
 sent by AbleSet Pro.
 
 ### Rehearsal tracks

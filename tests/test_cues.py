@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from bridgework import als, cues, editor, library, libcache, made, song_import as si, songcache
+from bridgework import als, cues, editor, library, libcache, made, midi_ports, song_import as si, songcache
 from bridgework.cli import build_song
 from tests.test_full_service import _build, _midi_track, _tracks_folder
 from tests.test_song_tab import _post
 
-PEDALS = {"id": "d1", "type": "midi", "name": "Helix", "output": "Helix USB", "channel": 2}
+PEDALS = {"id": "d1", "type": "midi", "name": "Helix", "midi_out": "Network (Session 1)", "channel": 12}
 KEMPER = {"id": "d2", "type": "midi", "name": "Kemper"}
 MA3 = {"id": "d3", "type": "osc", "name": "Lights", "host": "10.0.0.5", "port": 8000}
 OUT = ('<MidiOutputRouting>\n<Target Value="MidiOut/External.Dev:{0}/0" />\n<UpperDisplayString Value="{0}" />\n'
@@ -38,7 +38,9 @@ def road(root) -> Path:
 def routed(root, *names):
     """Template.als with the lyrics track going to ProPresenter, and a track for each name going to its own port."""
     t = root / "Config" / "Template" / "Template.als"
-    with_out = lambda track, port: track.replace("<DeviceChain>", "<DeviceChain>" + OUT.format(port), 1)
+    with_out = lambda track, port: track.replace("<DeviceChain>", "<DeviceChain>" + OUT.format(port), 1).replace(
+        "</MainSequencer>", "<MidiControllers>" + "".join(f'<ControllerTargets.{n} Id="{1000 + n}"><LockEnvelope Value="0" /></ControllerTargets.{n}>'
+                                                          for n in range(131)) + "</MidiControllers></MainSequencer>", 1)
     xml = als.read_als(t)
     lyrics = _midi_track(2, "Lyrics")
     assert lyrics in xml
@@ -68,12 +70,10 @@ def test_what_each_device_is_sent():
     devs = {d["type"]: d for d in cues.clean_devices([PEDALS, MA3])}
     say = lambda t, do, **v: cues.message(devs[t], cues.clean([cue(0, 0, "x", do, **v)])[0])
     assert say("midi", "program", n=9) == ("program", None, 9) and say("midi", "program", n=9, bank=2) == ("program", 2, 9)
-    assert say("midi", "cc", n=69, value=2) == ("cc", '/midi/send/cc "Helix USB" 2 69 2')
+    assert say("midi", "cc", n=69, value=2) == ("cc", 69, 2)
     assert say("midi", "note", n=12) == ("note", 12, 127)
     assert say("osc", "message", text='/cmd "Go+ Sequence 1"') == ("osc", '/cmd "Go+ Sequence 1"')
     assert say("osc", "message", text="light") is None and say("osc", "message") is None
-    bare = cues.clean_devices([{"type": "midi"}])[0]
-    assert "port name" in cues.why_not(bare, cues.clean([cue(0, 0, "x", "cc")])[0])
     assert say("osc", "note", n=1) is None and cues.why_not(None, {}) == "its device was removed"
 
 
@@ -124,11 +124,14 @@ def test_a_song_set_has_a_track_per_device(root, capsys):
     got = tracks(out)
     secs = si.source_sections(si.read_multitracks(f))
     v, c = secs[1][1], secs[2][1]
-    assert got["Helix"][0] == "MidiOut/External.Dev:Helix port/0"                    # the template's own track, once
+    assert got["Helix"][0] == "MidiOut/External.Dev:Network (Session 1)/11"           # the output picked in Settings, channel 12
     [(t, end, name, program, bank, notes)] = got["Helix"][1]
-    assert (t, name, program, bank, notes) == (v, "Clean & bright · Program 9", 9, -1, []) and end >= secs[-1][2]
+    assert (t, name, program, bank, notes) == (v, "Clean & bright · Program 9 + CC 69 = 2", 9, -1, []) and end >= secs[-1][2]
     assert got["Kemper"][0] == "MidiOut/None" and got["Kemper"][1][0][3:5] == (11, -1)  # not ProPresenter's port
-    assert got["Helix CC +OSC"][1][0][2] == '/midi/send/cc "Helix USB" 2 69 2'
+    [track] = [t for t in ET.fromstring(als.read_als(out)).find("LiveSet/Tracks") if t.find("Name/EffectiveName").get("Value") == "Helix"]
+    [env] = track.iter("ClipEnvelope")                                               # on the track's own CC 69
+    assert env.find("EnvelopeTarget/PointeeId").get("Value") == track.find(".//ControllerTargets.71").get("Id") != "1071"
+    assert {e.get("Value") for e in env.iter("FloatEvent")} == {"2"}
     assert [x[:1] + x[2:3] for x in got["Lights +OSC [10.0.0.5:8000]"][1]] == [(c, '/cmd "Go+ Sequence 1"; /cmd "On Exec 201"')]
     assert got["Lyrics Default +LYRICS"][0] == "MidiOut/External.Dev:ProPresenter/0"
     said = capsys.readouterr().out
@@ -152,7 +155,7 @@ def test_two_presets_and_notes_at_one_spot(root):
 def test_a_service_plays_each_songs_cues_where_it_plays(root):
     f = road(root)
     routed(root, "Helix")
-    cues.save_devices(f, [PEDALS, MA3])
+    cues.save_devices(f, [dict(PEDALS, midi_out=""), MA3])
     cues.save(f, [cue(1, 0, "d1", "program", n=4), cue(2, 0, "d3", "message", text='/cmd "Go+ Sequence 1"')])
     got = tracks(_build(root))
     sections = [(t, n) for t, _, n, *_ in got["Sections"][1]]
@@ -213,3 +216,14 @@ def test_the_editor_says_when_a_cue_has_nowhere_to_go(root):
         assert code == 200 and "The cues for Kemper have no MIDI output" in got["message"], got
     finally:
         server.shutdown()
+
+
+def test_midi_outputs_are_written_as_live_does():
+    body = "<MidiTrack><MidiOutputRouting>\n\t<Target Value=\"MidiOut/None\" />\n\t<UpperDisplayString Value=\"None\" />\n\t<LowerDisplayString Value=\"\" />"
+    # a track of the owner's set, saved by Live 12.4
+    real = body.replace("MidiOut/None", "MidiOut/External.Dev:Network (Session 1)/11").replace('"None"', '"Network (Session 1)"').replace('Value=""', 'Value="Ch. 12"')
+    assert cues.set_output(body, "Network (Session 1)", 12) == real and cues.set_output(real, "", 1) == body
+    for name in ("Network (Session 1)", 'A & "B" \\1'):
+        assert cues.output_of(cues.set_output(body, name, 3)) == name
+    assert midi_ports.live_name("Network", "Session 1") == "Network (Session 1)" and midi_ports.live_name("Uno", "Uno") == "Uno"
+    assert midi_ports.live_name("", "From Max") == "From Max"
