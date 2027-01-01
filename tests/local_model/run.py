@@ -43,10 +43,12 @@ def one(a):
     def spy(m,*a,**k):
         r=ask(m,*a,**k); calls.append({"said":r["content"],"calls":[(x["name"],x["args"]) for x in r["calls"]],"told":m[-1]["content"]}); return r
     local_model.answer=spy
-    for text in c.get("before",[])+[c["say0"]]:
-        t0=time.time(); C.send([{"text":text}],{})
+    say=[[{"text":x}] for x in c.get("before",[])+[c["say0"]]]
+    while say:
+        C.send(say.pop(0),{})
         while C.state()["busy"]: time.sleep(.2)
-    t=C.state()["turns"][-1]; why=grade(c,t)
+        t=C.state()["turns"][-1]
+        if c.get("intro") and t.get("ask"): say=[t["ask"][0]["send"]]      # Bridgework asks about the intro: the first choice; why=grade(c,t)
     r=dict(id=c["id"],ok=not why,why=why,secs=round(time.time()-t0),calls=[x[0] for y in calls for x in y["calls"]])
     Path(out).mkdir(parents=True,exist_ok=True); (Path(out)/f"{c['id']}.json").write_text(json.dumps({"r":r,"asked":c["say0"],"answer":t,"model":calls},indent=1)); print(json.dumps(r),flush=True); return r
 if __name__=="__main__":

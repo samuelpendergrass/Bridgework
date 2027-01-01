@@ -15,7 +15,7 @@ from typing import Dict, List, Optional, Tuple
 from . import actions, chat
 from . import song_import as si
 
-NOT = re.compile(r"\b(no|without|skip|remove|cut|delete|leave out|take out|lose|drop)\b[^,.]{0,15}\bintro\b|\bintro\b[^,.]{0,8}\b(off|out)\b|\bmix\b"
+NOT = re.compile(r"\b(no|without|skip|remove|cut|delete|leave out|take out|lose|drop)\b[^,.]{0,15}\bintro\b|\bintro\b[^,.]{0,8}\b(off|out)\b|\bmix\b|\bcom(e|ing) back\b|\bafter the (message|sermon|talk)\b"
                  r"|\b(before|ahead of|keep|after)\b[^,.]{0,12}\bintro\b|^\W*(what|which|how|does|is|are|who|when|why|did)\b", re.I)
 YES = [re.compile(x, re.I) for x in (
     r"\b(alt(ernate|ernative|\.)?|new|different|another|custom|special|other)\s+([\w'’-]+\s+){0,3}intro\b",
@@ -23,7 +23,11 @@ YES = [re.compile(x, re.I) for x in (
     r"\b(as|for|be|into)\s+((the|an|a|our|its|my|this)\s+)?([\w'’-]+\s+)?intro\b",
     r"\b(change|swap|replace|switch|redo|rework)\b[^,.]*\bintro\b",
     r"\b(make|create|build|add|do|give|want|need|try)\b(?!\s+(the|its)\s+intro)[^,.]*\bintro\b",
-    r"\b(start|open|begin|come in|kick off)\b[^,.]*\b(chords|turnaround|turn around)\b")]
+    r"\b(start|open|begin|come in|kick off)\b[^,.]*\b(chords|turnaround|turn around)\b",
+    r"\b(instead|in place) of\s+((the|an|a|our|its|my|this)\s+)?([\w'’-]+\s+)?intro\b",
+    r"\bintro\b[^,.]{0,20}(=|\bbe\b|\bis\b)",
+    r"\b(starts?|opens?|begins?|comes? in|kicks? off)\b[^.]*\b(then|into|to)\b[^,.]{0,15}\b(verse|v)\s?(1|one)\b",
+    r"\b(chords|music)\s+(first|up front|at the (top|start|beginning))\b")]
 MORE = re.compile(r"\b(and|then|also)\b[^.]*\b(skip|without|leave out|end (with|on)|repeat|tag|double)\b", re.I)
 DROP = re.compile(r"\b(never ?mind|cancel|forget it|stop)\b", re.I)
 FEEL = r"(?:\s*(?:['’]s)?\s*(?:dynamics?|feel|energy|levels?|tracks|music|band))"

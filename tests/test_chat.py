@@ -207,6 +207,38 @@ def test_a_change_that_is_only_talked_about_is_asked_for_once(root, model):  # n
     assert _say(c, "again")["text"] == "I propose it." and not model.says                 # once, not for ever
 
 
+def test_leaving_out_several_parts_or_the_wrong_one(root, model):  # noqa: F811
+    c = chat.Chat(root)
+    part = lambda *p, **k: ("change_part", {"song": HAIL, "part": list(p), **k})
+    plays = lambda t: t["change"]["sections"]
+    model.says = [part("Chorus 2"), part("Chorus 2", "Chorus 3")]
+    t = _say(c, "hail is too long, take out ch2 and ch3")                # only half of it: it's told what else was named
+    assert plays(t) == [1, 2, 3, 5, 6, 8] and t["text"].startswith("That’s without Chorus 2 and Chorus 3.")
+    assert "they also named Chorus 3" in model.asked[1]["messages"][-1]["content"]
+    c.clear()
+    model.says = [part("ending"), part("Chorus 3")]
+    assert plays(_say(c, "hail again, but leave the last chorus off")) == [1, 2, 3, 4, 5, 6, 8]
+    assert 'didn\'t say. They said Chorus 3. Call change_part again, with part: ["Chorus 3"]' in json.loads(model.asked[3]["messages"][-1]["content"])["error"]
+    c.clear()
+    model.says = [("propose_change", {"song": HAIL, "sections": [], "arrangement": "Short"})]
+    assert _say(c, "use short for hail, the one with no intro")["change"]["name"] == "Short"
+    c.clear()
+    model.says = [part("Verse 2"), part("Verse 2")]                      # it was right the first time
+    assert plays(_say(c, "hail without v2, but keep ch2")) == [1, 2, 4, 5, 6, 7, 8]
+    c.clear()
+    model.says = [part("ending", play=["7"])]
+    assert plays(_say(c, "hail, repeat the last chorus before the ending")) == [1, 2, 3, 4, 5, 6, 7, 7, 8]
+    c.apply(c.state()["turns"][-1]["id"])
+    s = si.read_multitracks(root / "Library" / HAIL)
+    from bridgework import arrange
+    use = {"service": "", "item": "", "song": HAIL}
+    got = chat.change_parts(root, use, part=["Chorus 1", "Chorus 3"])     # from that arrangement, by the names it has now
+    assert got["sections"] == [1, 3, 4, 5, 6, 7, 8]
+    assert [p.src_start for p in arrange.place(s, got["sequence"])[0]][-2:] == [100, 116]
+    with pytest.raises(ValueError, match="Give one part"):
+        chat.change_parts(root, use, part=["Chorus 1", "Chorus 3"], play=["2"])
+
+
 def test_a_past_service_is_looked_up_and_never_made_up(root, model, monkeypatch):  # noqa: F811
     monkeypatch.setattr(past, "last_played", lambda song, person="", *a, **k: f"{song}, {person}")
     c = chat.Chat(root)
@@ -664,3 +696,16 @@ def test_planning_center_out_of_reach_is_said_plainly(root, model, church, monke
         raise ConnectionError("no")
     monkeypatch.setattr(pc.Client, "get", down)
     assert _say(c, "when did we last play hail")["text"] == "Planning Center didn’t answer. Try again in a minute."
+
+
+def test_hearing_a_request_for_another_intro():
+    """Started at a section and carried on from there is another thing: coming back after the message, or a tag."""
+    from bridgework import alt_intro
+    for t in ("start from the turnaround then go to verse 1", "open hail with the down chorus instead of the regular intro", "intro should be the instrumental",
+              "start with the down chorus then goes into verse 1", "play the turnaround in place of the intro", "chorus chords up front then verse 1",
+              "for the intro do the turnaround", "have the intro be the last chorus", "use turnaround instead of intro"):
+        assert alt_intro.wanted(t), t
+    for t in ("start at the turnaround when we come back after the message", "start from the bridge", "tag from the bridge", "no intro this week",
+              "skip the intro and start with verse 1", "how long is the intro", "turn the electrics off in the intro", "repeat the intro",
+              "come back in at the bridge and go out"):
+        assert not alt_intro.wanted(t), t
