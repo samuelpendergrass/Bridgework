@@ -93,6 +93,7 @@ const FIND=[
  {in:"Settings",t:"Drum trigger tracks",at:"Production tracks",to:"production/trg-h",w:"drum trigger triggers gate enable tone output"},
  {in:"Settings",t:"LTC output",at:"Production tracks",to:"production/ltc-h",w:"ltc timecode smpte lights lighting output"},
  {in:"Settings",t:"MIDI and OSC devices",at:"Production tracks",to:"production/cued-h",w:"midi osc device devices output channel port helix pedalboard lights lighting cues"},
+ {in:"Settings",t:"Song shortcuts: MIDI notes and keys",at:"Controllers",to:"controllers/songn-h",w:"controller controllers midi note notes channel pad pads launchpad keyboard shortcut shortcuts locator locators jump"},
  {in:"Settings",t:"Lyric text rules",at:"Lyrics",to:"propresenter/lr-h",w:"lyrics text rules comma punctuation characters remove question marks propresenter"},
  {in:"Settings",t:"Lyric editor snap",at:"Lyrics",to:"propresenter/le-h",w:"lyrics lyric snap grid tap timing"},
  {in:"Settings",t:"ProPresenter notes and library",at:"Lyrics",to:"propresenter/midi-h",w:"propresenter midi note notes slide library playlist connect cue"},
