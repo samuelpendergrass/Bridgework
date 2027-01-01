@@ -141,7 +141,7 @@ tr.warnrow{background:var(--attn-bg0)}
 .libtable{container-type:inline-size;flex:0 1 auto;min-height:260px;overflow:auto;background:var(--panel)}
 .libtable thead{position:sticky;top:0;z-index:2}.libtable thead th{background:var(--pop);box-shadow:inset 0 -1px 0 var(--line)}
 /* set widths, so nothing shifts sideways when a song opens or the headings change */
-.libtable table{table-layout:fixed;min-width:900px}.libtable col.c0{width:50px}.libtable col.c1{width:24%}.libtable col.c2{width:112px}.libtable col.c4,.libtable col.c5{width:190px}
+.libtable table{table-layout:fixed;min-width:900px}.libtable col.c0{width:50px}.libtable col.c1{width:24%}.libtable col.c2{width:112px}.libtable col.c4{width:190px}.libtable col.c5{width:204px}.keepall{margin-left:10px;font-size:12px;font-weight:600;text-transform:none;letter-spacing:0}
 .libtable tr.sel,.libtable tr.sel:hover{background:var(--sel-row2)}
 .opencv{width:20px;height:40px;flex:none;border:0;padding:0;background:none;color:var(--dim);font-size:11px;cursor:pointer}.opencv:hover{color:var(--text)}.opencv span{display:inline-block;transition:transform .12s}.opencv[aria-expanded=true] span{transform:rotate(90deg)}
 .titlebar #search{flex:1 1 120px;min-width:120px;max-width:190px}      /* narrower before the row wraps */
@@ -1430,7 +1430,7 @@ function libraryView(){
   !strip&&anyStar&&(hidden||showAll)?h("button",{class:"navb dim","aria-expanded":showAll?"true":"false",onclick:()=>{store("tb.app.showother",!showAll);render()}},
    h("span",{class:"sico dim",text:showAll?"▾":"▸"}),h("span",{text:showAll?"Hide other folders":"Show "+hidden+" other folder"+(hidden===1?"":"s")})):"",
   );
- const list=filtered();
+ const list=filtered(),online=list.filter(canPin);
  const search=h("input",{class:"search",id:"search",placeholder:"Search title, artist, key…",value:q,oninput:e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById("search");n.focus();n.setSelectionRange(p,p)}});
  const center=h("main",{class:"center"},
   h("div",{class:"titlebar"},h("h1",{text:foldName(fold)}),h("span",{class:"dim",text:list.length+" song"+(list.length===1?"":"s")}),
@@ -1442,7 +1442,7 @@ function libraryView(){
    ...songBtns()),
   dupBanner(),
   L.songs.length?h("div",{class:"tablewrap libtable"},h("table",{},h("colgroup",{},...[0,1,2,3,4,5].map(i=>h("col",{class:"c"+i}))),
-   h("thead",{},h("tr",{class:picked.size?"picking":null},h("th",{class:"ck"},h("input",{type:"checkbox","aria-label":"Select all shown",checked:list.length>0&&list.every(x=>picked.has(x.folder)),onchange:e=>{list.forEach(x=>togglePick(x.folder,e.target.checked));render()}})),...(picked.size?[pickBar()]:["Song","Key · BPM","Arrangements","Song setup","Google Drive"].map(t=>h("th",{text:t}))))),
+   h("thead",{},h("tr",{class:picked.size?"picking":null},h("th",{class:"ck"},h("input",{type:"checkbox","aria-label":"Select all shown",checked:list.length>0&&list.every(x=>picked.has(x.folder)),onchange:e=>{list.forEach(x=>togglePick(x.folder,e.target.checked));render()}})),...(picked.size?[pickBar()]:["Song","Key · BPM","Arrangements","Song setup"].map(t=>h("th",{text:t})).concat(h("th",{},"Google Drive",online.length?h("button",{class:"linkbtn keepall",title:(online.length===1?"1 song":online.length+" songs")+" in this list not fully on this Mac. Shows them in Finder, selected. Right-click, then Offline access > Available offline: Google Drive downloads them and keeps them.",onclick:()=>keepLocal(online.map(s=>s.folder))},"Keep all"):""))))),
    h("tbody",{},...list.flatMap(s=>{const open=isOpen(s);return [h("tr",{class:"click"+(open?" sel":"")+(picked.has(s.folder)?" pick":""),tabindex:"0",draggable:"true","aria-selected":picked.has(s.folder)?"true":null,
      ondragstart:e=>dragStart(e,s),ondragend:()=>{dragIds=null;dropOff()},title:open?"Click to close it. Double-click to open it in the Song editor":"Click to see what's in it. Double-click to open it in the Song editor","data-song":s.folder,
      onclick:e=>rowClick(e,s,list),onkeydown:e=>rowKey(e,s,list)},
@@ -2144,16 +2144,12 @@ function holdRow(f,draw){const a=songRow(f),y=a&&a.getBoundingClientRect().top;d
  if(top<0)w.scrollTop+=top;else if(over>0)w.scrollTop+=Math.min(over+1,top)}
 function selectSong(f){if(sel!==f){sel=f;selArr=0;store("tb.app.sel",f)}selOpen=true;holdRow(f,render)}
 const openSong=()=>selOpen&&L&&filtered().find(s=>s.folder===sel)||null;
-// what's for the open song, in the row over the list: its set in Live (the arrangement that's picked), and the rest under ⋯,
-// with keeping every song in the list on this Mac
-function songBtns(){const s=openSong(),online=filtered().filter(canPin),x=s&&(s.arrangements[selArr]||s.arrangements[0]),pick="Click a song in the list first";
+// what's for the open song, in the row over the list: its set in Live (the arrangement that's picked), and the rest under ⋯
+function songBtns(){const s=openSong(),x=s&&(s.arrangements[selArr]||s.arrangements[0]),pick="Click a song in the list first";
  return [h("button",{class:"btn","data-part":"open",disabled:!(x&&x.build),title:!s?pick:x&&x.build?"Opens "+x.build+", the newest build of "+arrLabel(s.title,arrName(s,x))+".":"“"+s.title+"” isn't built yet"+(s.arrangements.length>1?" in the arrangement that's picked":"")+". Build it in the Song editor first.",onclick:()=>openLive(s,x)},"Open in Live"),
-  h("button",{class:"btn",disabled:!s&&!online.length,"aria-haspopup":"dialog","aria-label":"More",title:s?"More for “"+s.title+"”":online.length?"More":pick,onclick:e=>songMenu(s,online,e.currentTarget)},"⋯")]}
-// online: the songs in the list whose files aren't all on this Mac, nor on their way
-function songMenu(s,online,anchor){const item=(t,go,title)=>h("button",{class:"navb",title,onclick:()=>{w.close();go()}},t);
- const w=popup("",[h("div",{class:"pcflist"},...(s?[h("div",{class:"note",style:"padding:0 10px 2px;margin:0",text:s.title}),item("Show in Finder",()=>reveal({folder:s.folder})),s.made?item("Rename…",()=>renameDialog(s,anchor)):""]:[]),
-  s&&online.length?h("div",{style:"border-top:1px solid var(--line);margin:4px 0"}):"",
-  online.length?item("Keep "+(online.length===1?"1 online song":"all "+online.length+" online songs")+" on this Mac",()=>keepLocal(online.map(x=>x.folder)),KEEPTIP):"")],{anchor,width:online.length?290:210,label:"More"})}
+  h("button",{class:"btn",disabled:!s,"aria-haspopup":"dialog","aria-label":"More",title:s?"More for “"+s.title+"”":pick,onclick:e=>songMenu(s,e.currentTarget)},"⋯")]}
+function songMenu(s,anchor){const item=(t,go)=>h("button",{class:"navb",onclick:()=>{w.close();go()}},t);
+ const w=popup("",[h("div",{class:"pcflist"},h("div",{class:"note",style:"padding:0 10px 2px;margin:0",text:s.title}),item("Show in Finder",()=>reveal({folder:s.folder})),s.made?item("Rename…",()=>renameDialog(s,anchor)):"")],{anchor,width:210,label:"More"})}
 function closeSong(){selOpen=false;holdRow(sel,render)}
 // opens a song wherever it is: out of the folder, search or filter that leaves it out
 function showSong(f){const s=song(f);if(s&&!filtered().includes(s)){q="";filt="all";if(!inFold(s,fold)){fold=null;store("tb.app.fold",fold)}}picked.clear();selectSong(f)}
