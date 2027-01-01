@@ -15,7 +15,8 @@ from typing import Dict, List, Optional, Tuple
 from . import actions, chat
 from . import song_import as si
 
-NOT = re.compile(r"\b(no|without|skip|remove|cut|delete|leave out|take out|lose|drop)\b[^,.]{0,15}\bintro\b|\bintro\b[^,.]{0,8}\b(off|out)\b|\bmix\b|\bcom(e|ing) back\b|\bafter the (message|sermon|talk)\b"
+GONE = re.compile(r"\b(no|without|skip|remove|cut|delete|leave out|take out|lose|drop)\b[^,.]{0,15}\bintro\b|\bintro\b[^,.]{0,8}\b(off|out)\b", re.I)
+NOT = re.compile(GONE.pattern + r"|\bmix\b|\bcom(e|ing) back\b|\bafter the (message|sermon|talk)\b"
                  r"|\b(before|ahead of|keep|after)\b[^,.]{0,12}\bintro\b|^\W*(what|which|how|does|is|are|who|when|why|did)\b", re.I)
 YES = [re.compile(x, re.I) for x in (
     r"\b(alt(ernate|ernative|\.)?|new|different|another|custom|special|other)\s+([\w'’-]+\s+){0,3}intro\b",

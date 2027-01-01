@@ -744,3 +744,10 @@ def test_hearing_a_request_for_another_intro():
               "skip the intro and start with verse 1", "how long is the intro", "turn the electrics off in the intro", "repeat the intro",
               "come back in at the bridge and go out"):
         assert not alt_intro.wanted(t), t
+
+
+def test_leaving_out_the_intro_isnt_another_intro(root, model):  # noqa: F811
+    _weekend(root, [{"name": "Intro", "audio": 5}, "Verse 1", "Chorus", "Ending"])
+    c = chat.Chat(root)
+    model.says = [("change_part", {"song": HAIL, "part": ["Intro"], "play": ["1"]})]        # what Gemma 4 E4B asked for
+    assert _plays(_say(c, "lose the intro on hail but keep everything else")["change"]) == ["Verse 1", "Chorus 1", "Ending"]

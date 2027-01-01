@@ -1028,7 +1028,10 @@ class Chat:
                             args["part"] = [p for x in m["calls"] if x["name"] == "change_part"
                                             for p in (x["args"].get("part") if isinstance(x["args"].get("part"), list) else [x["args"].get("part")])]
                         play, part = args.get("play"), args.get("part")
-                        if _kind(str(part[0] if isinstance(part, list) and len(part) == 1 else part or "")) == "Intro" and isinstance(play, list) and len(play) == 1 and args.get("how", "instead") == "instead":
+                        at_intro = _kind(str(part[0] if isinstance(part, list) and len(part) == 1 else part or "")) == "Intro"
+                        if at_intro and play and alt_intro.GONE.search(text) and not alt_intro.wanted(re.sub(alt_intro.GONE, " ", text)):
+                            play = args.pop("play")[:0]             # "lose the intro": nothing goes in its place
+                        if at_intro and isinstance(play, list) and len(play) == 1 and args.get("how", "instead") == "instead":
                             sections = song_sections(self.root, str(args.get("song") or use["song"]))
                             hit = [int(play[0]) - 1] if str(play[0]).strip().isdigit() else _find(play[0], sections["sections"])[0]
                             if hit and 0 <= hit[0] < len(sections["sections"]):
