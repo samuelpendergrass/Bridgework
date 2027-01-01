@@ -144,6 +144,7 @@ tr.warnrow{background:var(--attn-bg0)}
 .libtable table{table-layout:fixed;min-width:900px}.libtable col.c0{width:50px}.libtable col.c1{width:24%}.libtable col.c2{width:112px}.libtable col.c4,.libtable col.c5{width:190px}
 .libtable tr.sel,.libtable tr.sel:hover{background:var(--sel-row2)}
 .opencv{width:20px;height:40px;flex:none;border:0;padding:0;background:none;color:var(--dim);font-size:11px;cursor:pointer}.opencv:hover{color:var(--text)}.opencv span{display:inline-block;transition:transform .12s}.opencv[aria-expanded=true] span{transform:rotate(90deg)}
+.titlebar #search{flex:1 1 120px;min-width:120px;max-width:190px}      /* narrower before the row wraps */
 /* the song that's open: what it has, under its row */
 tr.songopen{border-top:0;background:var(--sel-row2)}tr.songopen>td{padding:0 16px 16px}
 .songopenin{container-type:inline-size;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
@@ -153,7 +154,6 @@ tr.songopen{border-top:0;background:var(--sel-row2)}tr.songopen>td{padding:0 16p
 .sohead{display:flex;align-items:center;gap:10px;min-height:30px}.sohead h3{font-size:14px}
 .soarrs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:10px}.soarrs .arr{align-content:flex-start}
 .sofacts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 14px;align-items:center}.sofacts>.label{align-self:start;line-height:36px}.sofacts>div{display:flex;flex-direction:column;gap:8px;min-width:0}.sofacts select{width:100%}
-.soacts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}.soacts .note{flex:1 1 200px;margin:0 0 0 6px;overflow-wrap:anywhere}
 .sosets summary{color:var(--soft);width:max-content}.sosets>div{margin-top:8px;max-width:760px}
 /* several songs ticked: what to do with them, in place of the headings, so the list doesn't move */
 .libtable .picking th{background:linear-gradient(var(--blue-bg),var(--blue-bg)),var(--pop)}.libtable th.pickbar{padding:0 16px 0 12px;text-transform:none;letter-spacing:0;color:var(--blue-lt);font-size:13px}
@@ -931,7 +931,8 @@ function svcFolder(){const P=SV.P,x=curSaved(),st=(x&&x.service_type_id)||SV.st,
  return name}
 function renderNav(){const n=document.getElementById("nav");n.innerHTML="";
  [["library","Library"],["editor","Song editor"]].forEach(([k,l])=>n.append(h("button",{class:view===k?"on":"","aria-current":view===k?"page":null,
-  onclick:()=>go(k,k==="editor"&&ed.folder?enc(ed.folder):"")},l)));
+  onclick:()=>{const s=k==="editor"&&view==="library"&&openSong();         // the song that's open in the Library is the one to edit
+   if(s&&s.folder!==ed.folder)openEditor(s.folder);else go(k,k==="editor"&&ed.folder?enc(ed.folder):"")}},l)));
  n.append(svcTab());
  const r=document.getElementById("hright");r.innerHTML="";
  if(L&&L.songs.length){const s=L.songs,local=s.filter(x=>!x.files.online).length,online=s.filter(x=>x.files.online).length,dl=s.filter(x=>x.downloading).length;
@@ -1353,7 +1354,6 @@ function rescan(force){const now=Date.now();if(!force&&now-lastScan<3000)return;
  toast("Refreshed from the Drive.")}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)rescan()});
 window.addEventListener("focus",()=>rescan());
-const rescanBtn=pco=>h("button",{class:"btn",title:pco?"Get the latest from the Drive folders and from Planning Center (this plan and the other campuses' plans for the same day)":"Look at the Library and Services folders on the Drive again (also happens when you come back to this window)",onclick:()=>rescan(true)},svg(ICON.refresh,16),"Refresh");
 function keepFocus(fn){const a=document.activeElement,id=a&&a.id,ss=a&&a.selectionStart,se=a&&a.selectionEnd;fn();
  if(id){const n=document.getElementById(id);if(n&&n!==a){n.focus();try{if(ss!=null)n.setSelectionRange(ss,se)}catch(e){}}}}
 function dlInfo(d){const pct=d.total_bytes?Math.floor(d.done_bytes/d.total_bytes*100):0;
@@ -1435,11 +1435,10 @@ function libraryView(){
   h("div",{class:"titlebar"},h("h1",{text:foldName(fold)}),h("span",{class:"dim",text:list.length+" song"+(list.length===1?"":"s")}),
    h("button",{class:"btn primary",style:"margin-left:20px",onclick:addSongDialog},svg(ICON.plus,16),"Add song"),
    h("div",{class:"grow"}),
-   rescanBtn(),
    h("label",{for:"search",class:"sr"},"Search songs"),search,
    h("label",{for:"showf",class:"sr"},"Show"),h("select",{id:"showf",class:"search",style:"width:auto",onchange:e=>{filt=e.target.value;render()}},...FILTERS.map(([k,l])=>h("option",{value:k,selected:filt===k,text:l}))),
    online.length?h("button",{class:"btn",title:KEEPTIP,onclick:()=>keepLocal(online.map(s=>s.folder))},"Keep all ("+online.length+")"):"",
-   h("button",{class:"btn",title:"Read the library again",onclick:()=>loadLibrary()},svg(ICON.refresh,15),"Refresh")),
+   ...songBtns()),
   dupBanner(),
   L.songs.length?h("div",{class:"tablewrap libtable"},h("table",{},h("colgroup",{},...[0,1,2,3,4,5].map(i=>h("col",{class:"c"+i}))),
    h("thead",{},h("tr",{class:picked.size?"picking":null},h("th",{class:"ck"},h("input",{type:"checkbox","aria-label":"Select all shown",checked:list.length>0&&list.every(x=>picked.has(x.folder)),onchange:e=>{list.forEach(x=>togglePick(x.folder,e.target.checked));render()}})),...(picked.size?[pickBar()]:["Song","Key · BPM","Arrangements","Song setup","Google Drive"].map(t=>h("th",{text:t}))))),
@@ -2143,6 +2142,14 @@ function holdRow(f,draw){const a=songRow(f),y=a&&a.getBoundingClientRect().top;d
  const box=w.getBoundingClientRect(),top=r.getBoundingClientRect().top-box.top-w.querySelector("thead").offsetHeight,over=d.getBoundingClientRect().bottom-box.bottom;
  if(top<0)w.scrollTop+=top;else if(over>0)w.scrollTop+=Math.min(over+1,top)}
 function selectSong(f){if(sel!==f){sel=f;selArr=0;store("tb.app.sel",f)}selOpen=true;holdRow(f,render)}
+const openSong=()=>selOpen&&L&&filtered().find(s=>s.folder===sel)||null;
+// what's for the open song, in the row over the list: its set in Live (the arrangement that's picked), and the rest under ⋯
+function songBtns(){const s=openSong(),x=s&&(s.arrangements[selArr]||s.arrangements[0]),pick="Click a song in the list first";
+ return [h("button",{class:"btn","data-part":"open",disabled:!(x&&x.build),title:!s?pick:x&&x.build?"Opens "+x.build+", the newest build of "+arrLabel(s.title,arrName(s,x))+".":"“"+s.title+"” isn't built yet"+(s.arrangements.length>1?" in the arrangement that's picked":"")+". Build it in the Song editor first.",onclick:()=>openLive(s,x)},"Open in Live"),
+  h("button",{class:"btn","aria-haspopup":"dialog","aria-label":"More",title:s?"More for “"+s.title+"”, and Refresh":"More",onclick:e=>songMenu(s,e.currentTarget)},"⋯")]}
+function songMenu(s,anchor){const item=(t,go,title)=>h("button",{class:"navb",title,onclick:()=>{w.close();go()}},t);
+ const w=popup("",[h("div",{class:"pcflist"},...(s?[h("div",{class:"note",style:"padding:0 10px 2px;margin:0",text:s.title}),item("Show in Finder",()=>reveal({folder:s.folder})),s.made?item("Rename…",()=>renameDialog(s,anchor)):"",h("div",{style:"border-top:1px solid var(--line);margin:4px 0"})]:""),
+  item("Refresh",()=>rescan(true),"Look at the Library and Services folders on the Drive again (also happens when you come back to this window)"))],{anchor,width:210,label:"More"})}
 function closeSong(){selOpen=false;holdRow(sel,render)}
 // opens a song wherever it is: out of the folder, search or filter that leaves it out
 function showSong(f){const s=song(f);if(s&&!filtered().includes(s)){q="";filt="all";if(!inFold(s,fold)){fold=null;store("tb.app.fold",fold)}}picked.clear();selectSong(f)}
@@ -2188,10 +2195,6 @@ function songOpen(s){if(selArr>=s.arrangements.length)selArr=0;const cur=s.arran
    arrSecs(s,x)))});
  const folders=foldTree(),name=f=>"— ".repeat(f.path.split("/").length-1)+f.name;
  return h("div",{class:"songopenin",role:"region","aria-label":s.title},
-  h("div",{class:"soacts","data-part":"open"},h("button",{class:"btn primary",disabled:!(cur&&cur.build),onclick:()=>openLive(s,cur)},"Open in Live"),
-   h("button",{class:"btn",onclick:()=>openEditor(s.folder)},"Song editor"),h("button",{class:"btn",onclick:()=>reveal({folder:s.folder})},"Show in Finder"),
-   s.made?h("button",{class:"btn",onclick:e=>renameDialog(s,e.currentTarget)},"Rename"):"",
-   h("div",{class:"note",text:cur&&cur.build?"Opens "+cur.build+", the newest build of "+cur.label+".":"Build "+(cur?cur.label:"it")+" in the Song editor before opening it in Live."})),
   h("div",{class:"sogrid"},
   h("div",{"data-part":"arrangements"},h("div",{class:"sohead"},h("h3",{text:"Arrangements"}),h("div",{class:"grow"}),h("button",{class:"btn small",onclick:()=>openEditor(s.folder,"arrange")},"+ New")),
    h("div",{class:"soarrs"},...arrs),foundBox(s)),
