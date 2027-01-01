@@ -134,7 +134,37 @@ def chip(m: re.Match, rows: List[dict], picked: List[dict]) -> Optional[List[int
     p = max((p for p in picked if exactly(m, [p])), key=lambda p: len(p["name"]), default=None)
     if p is None or len(exactly(m, rows)) > len(p["name"]):
         return None
-    return [i for i, r in enumerate(rows) if r.get("own") == p["section"] - 1] or [i for i, r in enumerate(rows) if r["at"] == p["section"] - 1]
+    hits = [i for i, r in enumerate(rows) if r.get("own") == p["section"] - 1] or [i for i, r in enumerate(rows) if r["at"] == p["section"] - 1]
+    if isinstance(p.get("nth"), int):                   # "this section": that time it plays, in the arrangement that's open
+        plays = [i for i, r in enumerate(rows) if r["at"] == p["section"] - 1]
+        hits = plays[p["nth"]:p["nth"] + 1] or hits
+    return hits
+
+
+THIS = re.compile(r"\b(?:this|the (?:current|selected|highlighted)) (section|part|pre-?\s?chorus|[a-z]+)\b(?!\s?\d)", re.I)
+HERE = re.compile(r"\b(?:(right |just )?(after|before|from|until|up to|over|on|in) )?(right )?here\b", re.I)
+PUT = re.compile(r"\b(?:add|put|insert|stick|throw|drop|need|want|have|get)\b", re.I)
+
+
+def pointed(parts: List[dict], context: dict) -> List[dict]:
+    """A message with "this section" and "here" put as the section the chat's label says is picked, or playing."""
+    at = context.get("section")
+    if not isinstance(at, dict) or not isinstance(at.get("section"), int) or not str(at.get("name") or "").strip():
+        return parts
+    chip_ = {"section": at["section"], "name": str(at["name"])[:80], "song": str(context.get("song") or "")} | ({"nth": at["nth"]} if isinstance(at.get("nth"), int) and at["nth"] >= 0 else {})
+    kind, out = _kind(re.split(r"[\s\d]", chip_["name"])[0]), []
+    for p in parts:
+        text, past = p.get("text"), 0
+        if not text:
+            out.append(p)
+            continue
+        found = [(m, "") for m in THIS.finditer(text) if m.group(1).lower() in ("section", "part") or _kind(re.sub(r"[\s-]", "-", m.group(1))) == kind != ""]
+        found += [(m, (m.group(2) or "after") + " ") for m in HERE.finditer(text) if m.group(2) or PUT.search(text[:m.start()])]
+        for m, lead in sorted(found, key=lambda x: x[0].start()):
+            out += [{"text": text[past:m.start()] + lead}, chip_]
+            past = m.end()
+        out.append({"text": text[past:]})
+    return [p for p in out if p.get("text") != ""]
 
 
 def lettered(m: re.Match, rows: List[dict]) -> Optional[List[int]]:
@@ -208,7 +238,7 @@ def sections_for(root: Path, text: str, context: dict) -> dict:
         return {}                                       # "a big intro", "a big ending": how they want it, not which of several
     from . import alt_intro, instrumental
     if not at.group(1) and not at.group(3) and _kind(at.group(2)) in ("Instrumental", "Turnaround", "Interlude", "Breakdown", "Vamp", "Tag") and (
-            re.search(r"\b(a|an|another|new)\s+([\w-]+\s+){0,2}$", text[:at.start()], re.I) or instrumental.wanted(text)):
+            re.search(r"\b(a|an|another|new)\s+([\w-]+\s+){0,2}$", text[:at.start()], re.I) or instrumental.wanted("".join(x.get("text") or x["name"] for x in pointed([{"text": text}], context)))):
         return {}                                       # "add a turnaround", "make it an instrumental": a new one, not the song's
     if _kind(at.group(2)) == "Intro" and alt_intro.wanted(text):
         return {}                                       # "a new intro" isn't the one the song has
@@ -313,6 +343,8 @@ def look_up(root: Path, text: str, context: dict, picked: List[dict], open_song:
     named_svc = _named_service(root, text, context)
     svc, why = _items(root, dict(context, service=named_svc) if named_svc else context)
     use = {"service": "", "item": str(context.get("item") or ""), "song": "", "waiting": waiting, "text": text}
+    if isinstance(context.get("arrangement"), str):         # the one that's open in the Song editor. "": the label was taken off, so the whole song
+        use["open"] = [str(context.get("song") or ""), context["arrangement"]]
     if svc is None:
         lines = [f"Service: none. {why}"]
     else:
@@ -659,13 +691,16 @@ def _playing(root: Path, use: dict, song: str, service: str = "") -> Tuple[list,
     waiting, afresh = use.get("waiting") or {}, _afresh(use)
     if waiting.get("song") == song and waiting.get("kind") != "mix" and not service and not afresh:
         return waiting["sequence"], waiting["name"]
+    from . import app
+    one = None if service else _opened(root, use, song)
+    if one is not None and not (afresh and one[1] in {x["arrangement"].get("name") for x in actions._log() if x.get("did") == "add_arrangement" and x.get("song") == str(actions._song_folder(root, song))}):
+        return one
     try:
         svc = actions._service(root, service or use.get("service") or "", exact=bool(use.get("service")) and not service)
     except ValueError:
         if service:
             raise
         return [], ""
-    from . import app
     P = app.plan_payload(root, svc["service_type_id"], svc["plan_id"])
     r = _row(P, {"song": song, "title": song}, use)
     if not r:
@@ -693,6 +728,15 @@ def _playing(root: Path, use: dict, song: str, service: str = "") -> Tuple[list,
         if pick.get("name") in saved and pick["name"] not in made_:
             return list(saved[pick["name"]]), pick["name"]
     return [], ""
+
+
+def _opened(root: Path, use: dict, song: str) -> Optional[Tuple[list, str]]:
+    """The arrangement the chat's label names, when it isn't simply what the service plays. ([], "") is the whole song."""
+    from . import app
+    where, name = use.get("open") or ("", None)
+    if name is None or where != song:
+        return None
+    return next(((list(a["sequence"]), a["name"]) for a in app.saved_arrangements(actions._song_folder(root, song)) if a["name"] == name), None) if name else ([], "")
 
 
 def _afresh(use: dict) -> bool:
@@ -1079,6 +1123,10 @@ def propose(root: Path, use: dict, song: str = "", name: str = "", sections: Opt
         r = _row(P, c, use)
         if r is None:
             c["note"] = f"{got['title']} isn’t in {actions._say(svc)}, so this only saves it with the song."
+        elif (_opened(root, use, got["song"]) or ("", ""))[1] not in ("", r["arrangement"]) and not c["existing"]:
+            base = _opened(root, use, got["song"])          # they're working on one this service doesn't play: it goes on playing its own
+            c["now"], was = _bars(s, base[0], labels)
+            c.update(was_seconds=round(was), now_name=base[1], note=f"{_day(svc)} keeps playing {'“' + r['arrangement'] + '”' if r['arrangement'] else 'the whole song'}, so this only saves it with the song.")
         else:
             at = rows.index(r)
             before = rows[at - 1] if at else None
@@ -1150,9 +1198,10 @@ class Chat:
     # ---- asking
     def send(self, parts: list, context: dict) -> None:
         clean, picked = [], []
-        for p in parts if isinstance(parts, list) else []:
+        parts = [p for p in parts if isinstance(p, dict)] if isinstance(parts, list) else []
+        for p in pointed(parts, context) if isinstance(context, dict) else parts:
             if isinstance(p, dict) and p.get("section") and isinstance(p["section"], int):
-                x = {"section": p["section"], "name": str(p.get("name") or "")[:80], "song": str(p.get("song") or "")}
+                x = {"section": p["section"], "name": str(p.get("name") or "")[:80], "song": str(p.get("song") or "")} | ({"nth": p["nth"]} if isinstance(p.get("nth"), int) else {})
                 picked.append(x)
                 clean.append(x)
             elif isinstance(p, dict) and isinstance(p.get("text"), str) and p["text"]:
