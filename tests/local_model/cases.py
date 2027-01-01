@@ -73,6 +73,17 @@ E=[
  dict(T,id="e4",apply=True,say0="now take the bridge out",secs=[[6,4,3,4,5,10,11]],words={1:2}),
  dict(T,id="e5",apply=True,say0="use the down chorus for the intro instead",secs=[[10,4,3,4,5,9,10,11],[10,2,3,4,5,9,10,11]]),
 ]
+# a song with leftovers: the service plays an arrangement the chat got wrong earlier (bad: its sections), and the chat is new.
+# "A version" is a new arrangement (new=True), made from the one before the chat's, and a turnaround that opens it is its intro
+R=dict(intro="sams",song=H,use=(S1,"102"),bad=[6,2,3,7,8,9,10,12,13])
+K=[
+ dict(R,id="k1",say0="build a version of all hail king jesus with a big intro",pick="Chorus 1",secs=[[5,2,3,4,5,6,7,8,9,10,12,13]],new=True),
+ dict(R,id="k2",say0="make a new version of all hail king jesus with the turnaround as the intro",secs=[[6,2,3,4,5,6,7,8,9,10,12,13]],new=True),
+ dict(R,id="k3",bad=None,say0="build a version of all hail king jesus with a big intro",pick="Chorus 1",secs=[[5,2,3,4,5,6,7,8,9,10,12,13]],new=True),
+ dict(R,id="k4",bad=None,say0="use the turnaround as the intro to all hail king jesus",secs=[[6,2,3,4,5,6,7,8,9,10,12,13]],new=True),
+ dict(R,id="k5",bad=None,before=["use the turnaround as the intro to all hail king jesus with verse 2 dynamics"],apply=True,
+      say0="use verse 3 dynamics for verse 1 and verse 2",secs=[[6,7,7,4,5,6,7,8,9,10,12,13]],words={1:2,2:3}),
+]
 # mixes: off is every track that should be off, down the ones that should be quieter. before is what was said earlier
 M=[
  dict(id="m1",say0="create a new mix for all hail king jesus",song=H,off=[],down=[]),
@@ -105,4 +116,4 @@ I=[
  "can you make the turnaround the intro on all hail king jesus",
  "i want to start all hail king jesus on the turnaround instead of the intro"],1)]
 for c in C+N+F: c.setdefault("song",{"n-existing":G,"f7":G}.get(c["id"],H))
-ALL=C+N+F+L+M+W+I+U+E
+ALL=C+N+F+L+M+W+I+U+E+K

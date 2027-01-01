@@ -29,6 +29,7 @@ def grade(c,t):
         q=ch.get("sequence") or []; b=q[n] if n<len(q) else None
         if not(isinstance(b,dict) and b.get("lyrics")==x): why.append(f"lyrics {b}")
     if "arr" in c and not(ch["existing"] and ch["name"].lower()==c["arr"]): why.append(f"arrangement {ch['name']} {ch['sections']}")
+    if c.get("new") and ch.get("update"): why.append("changed "+ch["name"]+" in place")
     if c.get("name") and ch["name"].lower()!=c["name"]: why.append("name "+ch["name"])
     if c.get("use"):
         if not(ch["used"] and ch["service"].startswith(c["use"][0]) and ch["item"]==c["use"][1]): why.append(f"place {ch.get('service')}")
@@ -51,12 +52,17 @@ def one(a):
     def spy(m,*a,**k):
         r=ask(m,*a,**k); calls.append({"said":r["content"],"calls":[(x["name"],x["args"]) for x in r["calls"]],"told":m[-1]["content"]}); return r
     local_model.answer=spy
+    if c.get("bad"):                                    # what the chat got wrong earlier, saved and in the service
+        local_model.answer=lambda *a,**k: {"content":"","calls":[{"id":"1","name":"propose_change","args":{"song":c["song"],"name":"Turnaround as the intro","sections":c["bad"]}}]}
+        C.send([{"text":f"play {c['song']} in another order"}],{})
+        while C.state()["busy"]: time.sleep(.2)
+        C.apply(C.state()["turns"][-1]["id"]); C.clear(); local_model.answer=spy
     say=[[{"text":x}] for x in c.get("before",[])+[c["say0"]]]
     while say:
         PAST.clear(); C.send(say.pop(0),{})
         while C.state()["busy"]: time.sleep(.2)
         t=C.state()["turns"][-1]
-        if c.get("intro") and t.get("ask"): say.insert(0,t["ask"][0]["send"])      # Bridgework asks about the intro: the first choice
+        if c.get("intro") and t.get("ask"): say.insert(0,next((a for a in t["ask"] if a["label"]==c.get("pick")),t["ask"][0])["send"])      # Bridgework asks about the intro
         elif c.get("apply") and say and t.get("change"): C.apply(t["id"])
     why=grade(c,t)
     r=dict(id=c["id"],ok=not why,why=why,secs=round(time.time()-t0),calls=[x[0] for y in calls for x in y["calls"]])
