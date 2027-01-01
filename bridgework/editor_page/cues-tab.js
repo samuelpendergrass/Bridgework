@@ -122,9 +122,9 @@ function cueList(){const box=$("div",{class:"cuelist"});
  return box}
 function drawCues(m){cueInit();const ds=cueDevs();
  const card=$("div",{class:"card"},$("div",{class:"cardhead"},$("h3",{text:"Cues"}),
-  $("span",{class:"lbl",text:ds.length?"Play the song and press C to drop a cue at the playhead, or add one to a section":"Change pedalboard presets and fire lights from the song"}),$("span",{style:"flex:1"}),
+  $("span",{class:"lbl",text:ds.length?"Play the song and press C to drop a cue at the playhead, or add one to a section":"Send MIDI and OSC to other gear while the song plays"}),$("span",{style:"flex:1"}),
   ds.length?$("button",{onclick:cueDevicesOpen},"Devices…"):""));
- if(!ds.length){card.append($("div",{class:"cueempty"},$("b",{text:"What do you want to control?"}),cueTypeBtns(t=>cueDevicesOpen(t)),$("span",{class:"lbl",text:"Devices are shared by every song, so you set each one up once."})));
+ if(!ds.length){card.append($("div",{class:"cueempty"},$("b",{text:"Add a device to control"}),cueTypeBtns(t=>cueDevicesOpen(t)),$("span",{class:"lbl",text:"Devices are shared by every song, so you set each one up once."})));
   m.append(pane(card,"cues",{main:true,held:()=>true}));return}
  const on=solo==="ref"&&(soloPlay||soloLoad),play=$("button",{class:"play solo-ref"+(soloPlay?" on":""),onclick:spaceToggle},on?"❚❚ Stop":"▶ Play");
  card.append($("div",{class:"cuebody"},$("div",{class:"row"},play,$("span",{id:"stemtime",class:"lbl",text:fmt(Math.floor(stemTime()))}),
@@ -139,7 +139,7 @@ function cueDevicesOpen(first){const list=JSON.parse(JSON.stringify(cueDevs())),
   setTimeout(()=>{const el=[...body.querySelectorAll(".cuedev")].pop();if(el)el.querySelector("input").focus()},0)};
  const field=(d,k,label,o={})=>$("label",{class:"cuefield"},$("span",{class:"lbl",text:label}),$("input",{class:"txt",value:String(d[k]??""),...o,oninput:e=>{d[k]=e.target.value}}));
  function show(){body.innerHTML="";list.forEach((d,i)=>{const osc=d.type==="osc";
-   body.append($("div",{class:"cuedev"},$("div",{class:"row"},field(d,"name","Name",{maxlength:"40",placeholder:"Like Pedalboard or Lights"}),
+   body.append($("div",{class:"cuedev"},$("div",{class:"row"},field(d,"name","Name",{maxlength:"40",placeholder:"Device name"}),
      osc?field(d,"host","Address",{placeholder:"192.168.1.25"}):"",osc?field(d,"port","Port",{type:"number",min:"1",max:"65535"}):"",
      $("button",{title:"Remove this device","aria-label":"Remove this device",onclick:()=>{list.splice(i,1);show()}},"✕")),
     $("div",{class:"lbl",text:osc?"OSC, sent by AbleSet Pro to this address.":d.midi_out?"MIDI, to "+d.midi_out+" on channel "+d.channel+".":"MIDI. Pick its output in Settings > Production tracks."})))})}

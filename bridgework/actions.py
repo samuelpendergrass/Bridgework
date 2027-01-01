@@ -1,10 +1,9 @@
-"""What an AI can ask Bridgework to do: a short list of actions that each do one thing, called by name with plain
-values (POST /api/actions/<name>). The add-on for the Claude desktop app (connect/claude) passes Claude's calls on to
-them; a prompt inside Bridgework would use the same ones.
+"""What an AI can do in Bridgework: a short list of actions that each do one thing. The Claude add-on (addon.py) and the
+chat (chat.py) work through them.
 
-Two only look (read_service, read_song), one works something out without saving it (try_arrangement), two change one
-thing and leave everything beside it alone (add_arrangement, use_arrangement), and undo takes the last change back.
-None of them deletes anything, sends out lyrics or writes to Planning Center.
+Two only look (read_service, read_song), others change one thing and leave everything beside it alone (add_arrangement,
+update_arrangement, use_arrangement, the mixes), and undo takes the last change back. None of them deletes anything,
+sends out lyrics or writes to Planning Center.
 """
 from __future__ import annotations
 
@@ -16,7 +15,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from . import arrange, made, rehearsal, scan, shared, weekend
 from . import layout as paths
@@ -27,18 +26,6 @@ KEEP_UNDO = 20
 LIGHT, OUT = 0.5, 0.15             # a part this far under its own loudest section is "light", or "out"
 
 # what the AI is told about Bridgework before anything else (the add-on passes it on)
-INSTRUCTIONS = (
-    "Bridgework builds Ableton Live sets for church services. Work from what read_service and read_song say, never from "
-    "what you know of a song: recordings differ. People talk in shorthand (\"ch2\" is the second chorus, a \"down\" chorus "
-    "is a quiet one, a \"tag\" is a short piece of a song played after another). Before arranging, see how the song already "
-    "goes: what they describe is often just the song from some point on, and then nothing needs to be moved or repeated. "
-    "Use try_arrangement, then say in a sentence what you'd save and where it would be used, and wait for a yes before "
-    "add_arrangement or use_arrangement. If something could mean two different sections, ask. "
-    "Say song sections by name, not by number. "
-    "Unless they name another service, they mean the next one coming up. Always say which service you're using, by its name "
-    "and day, before anything is saved in it, and when they name a different one (\"next week\", \"youth\", a date), read that one.")
-
-
 # ---- finding things ---------------------------------------------------------------------------
 
 def _library(root: Path) -> Path:
@@ -293,19 +280,6 @@ def _describe(s: si.Song, sections: List[int]) -> dict:
             "" if sections[-1] == len(have) else " It doesn't end with the song's own ending.")
     beats = sum(have[n - 1][3] - have[n - 1][2] for n in sections)
     return {"what": what, "plays": names, "seconds": round(beats * 60 / s.bpm), "sequence": seq}
-
-
-def try_arrangement(root: Path, song: str, sections: list) -> dict:
-    from . import app
-    folder = _song_folder(root, song)
-    s = _read(folder)
-    d = _describe(s, _numbers(s, sections))
-    same = next((a["name"] for a in app.saved_arrangements(folder) if a["sequence"] == d["sequence"]), None)
-    out = {k: d[k] for k in ("what", "plays", "seconds")}
-    if same:
-        out["already_saved_as"] = same
-    out["saved"] = False
-    return out
 
 
 def add_arrangement(root: Path, song: str, name: str, sections: list, session: str = "", sequence: Optional[list] = None) -> dict:
@@ -650,17 +624,16 @@ def _remember(root: Path, what: dict) -> None:
 
 # ---- the list the AI sees ---------------------------------------------------------------------
 
-def _tool(run: Callable, title: str, about: str, looks: bool, needed: Tuple[str, ...] = (), **props) -> dict:
+def _tool(run, title: str, about: str, looks: bool, needed: Tuple[str, ...] = (), /, **props) -> dict:
+    """`run`: what does it, which also names it, or only a name. `looks`: it changes nothing."""
     return {"run": run, "tool": {
-        "name": run.__name__, "title": title, "description": about,
+        "name": run if isinstance(run, str) else run.__name__, "title": title, "description": about,
         "inputSchema": {"type": "object", "properties": props, "required": list(needed), "additionalProperties": False},
         "annotations": {"title": title, "readOnlyHint": looks, "destructiveHint": False, "openWorldHint": False}}}
 
 
 _SONG = {"type": "string", "description": "The song's folder as read_service gives it (best), or its title"}
-_NUMBERS = {"type": "array", "items": {"type": "integer"}, "minItems": 1,
-            "description": "Section numbers from read_song, in the order to play them. A number can come more than once"}
-
+# the looking up, which the chat's own model has too. What the Claude add-on gets besides is in addon.py
 ACTIONS: Dict[str, dict] = {x["tool"]["name"]: x for x in (
     _tool(read_service, "Read a service", "The order of a service: each item, and for songs the arrangement, key and how it follows the "
           "one before. Leave service out for the next one coming up, which is what people mean unless they say another.", True,
@@ -668,43 +641,4 @@ ACTIONS: Dict[str, dict] = {x["tool"]["name"]: x for x in (
                                                     "YYYY-MM-DD, or part of its name, such as youth"}),
     _tool(read_song, "Read a song", "A song's sections in the order they're recorded, how full the band is in each, and the arrangements "
           "it has. Always read it before arranging it.", True, ("song",), song=_SONG),
-    _tool(try_arrangement, "Try an arrangement", "Works out what an arrangement would play, how long it is and where the recording is cut. "
-          "Saves nothing.", True, ("song", "sections"), song=_SONG, sections=_NUMBERS),
-    _tool(add_arrangement, "Save a new arrangement", "Saves a new arrangement with the song, beside the ones it has. Only after the person said "
-          "yes to what try_arrangement found.", False, ("song", "name", "sections"), song=_SONG,
-          name={"type": "string", "maxLength": 60, "description": "A short name, such as Tag"}, sections=_NUMBERS),
-    _tool(use_arrangement, "Use an arrangement in a service", "Sets which of its saved arrangements a song plays in one service, and if asked, "
-          "whether playback pauses before it. Only after the person said yes.", False, ("service", "item", "arrangement"),
-          service={"type": "string", "description": "The service's folder, from read_service"},
-          item={"type": "string", "description": "The song's item in the service, from read_service"},
-          arrangement={"type": "string", "description": "The arrangement's name"},
-          stop_before={"type": "boolean", "description": "true: playback pauses between the song before and this one. false: it runs on. "
-                                                         "Leave out to keep it as it is"}),
-    _tool(undo, "Undo the last change", "Takes back the last change made with these actions. Call it again for the one before.", False),
 )}
-
-
-def listing() -> dict:
-    """What the add-on tells the AI: the instructions and the actions."""
-    return {"instructions": INSTRUCTIONS, "tools": [x["tool"] for x in ACTIONS.values()]}
-
-
-_TYPES = {"string": str, "boolean": bool, "array": list}
-
-
-def run(root: Path, name: str, values: dict) -> dict:
-    """Do one action. ValueError says in plain words why it can't be done."""
-    if name not in ACTIONS:
-        raise ValueError(f"This Bridgework has no action {name!r}. It may need an update.")
-    schema = ACTIONS[name]["tool"]["inputSchema"]
-    if not isinstance(values, dict):
-        raise ValueError("Give the action's values by name.")
-    for k in schema["required"]:
-        if values.get(k) in (None, ""):
-            raise ValueError(f"{name} needs {k}.")
-    for k, v in values.items():
-        if k not in schema["properties"]:
-            raise ValueError(f"{name} doesn't take {k!r}.")
-        if v is not None and not isinstance(v, _TYPES[schema["properties"][k]["type"]]):
-            raise ValueError(f"{k} should be a {schema['properties'][k]['type']}.")
-    return ACTIONS[name]["run"](Path(root), **{k: v for k, v in values.items() if v is not None})

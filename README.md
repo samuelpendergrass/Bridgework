@@ -34,6 +34,8 @@ enough. The page has the Library, the Song editor, the open service and Settings
   it still needs (lyrics, timing, a build) and whether its files are on this
   Mac or online only in Google Drive (**Keep on this Mac** shows it in Finder to pin). Click a song to
   open it under its row: move or loan it, lock, duplicate or edit its arrangements, or open its newest build in Live.
+  The order, beside the list's **Song** heading: name, artist, key, BPM, date added, last played, or most played this year
+  or last. What was played comes from the past services in Planning Center that belong to the folder (All songs: every service).
 - **Song editor:** the song editor (Reference, Stem Mix, Lyrics, Cues, Custom tracks,
   Arrangements) for the chosen song, with a song switcher on top.
 - **The service** (the tab named by its date and folder, such as “Dec 27 Weekends”;
@@ -106,10 +108,14 @@ written, bar ranges for sets without note 18, and 1 Line and 2 Line tracks toget
 
 With the add-on, you can ask the Claude desktop app things like "play All Hail King Jesus as a tag after I Speak
 Jesus this week, from chorus 2 on". Claude reads the service and the song's sections from the Bridgework that's open
-on the same computer, says what it would save, and after your yes saves a new arrangement and uses it in that service.
+on the same computer, says what it would change, and after your yes saves it and uses it in that service.
+It has the same commands as the chat in Bridgework: another intro, a new section, a section made instrumental, another
+section's dynamics, some bars borrowed, sections left out or repeated, a tag, a shorter version, a whole new order, or an
+arrangement the song already has. What you didn't say, such as which section an intro should use, it asks.
 A request is about the next service coming up unless you name another: a date,
 "next week" or part of its name ("youth"), as long as it's in Bridgework's service list. When several fit, Claude asks.
-It can undo what it did. It can't delete anything, change an arrangement you have, or write to Planning Center.
+It changes an arrangement you have only when you ask for a change in it, and it can undo what it did. It can't delete
+anything or write to Planning Center.
 Song titles, sections, keys and the service order go to Claude as part of the chat; lyrics don't.
 
 ```
@@ -152,16 +158,19 @@ In the Service editor, each song has a **Cues** row under Layout: a lane for eve
 have, with a mark where each cue plays in that service and what it sends. Click one to see it
 or edit it in the song. A device the song has no cues for says so, and takes you to add some.
 
-**Song patches, or built for this set.** Under each device's name in that row is how this
-service uses it. With *Song patches*, each song calls its own saved numbers, the same every
-week. With *Built for this set*, the cues stay where they are but their numbers count through
-the service in order: a pedalboard as one preset per song with its snapshots inside, or as one
-long run; lights as one cue list. The same window lists every sound in order to build from
-(**Copy list**), and **It's built: keep these** holds the numbers when songs move, with new
-cues added after them. Pick what each device usually does, and how it counts, in **Settings >
-Production tracks**. An OSC device needs its command there, with {n} where the number goes:
-for a grandMA3, `/cmd "Goto Sequence 1 Cue {n}"`. grandMA2 doesn't list OSC among its remote
-inputs: use a MIDI device that counts notes, and give each note a command in its MIDI Remotes.
+**Song cues or service cues.** Under each device's name in that row is what it gets in this
+service. *Song cues* are sent as they're saved with each song, the same in every service.
+*Service cues* stay where they are in the songs but are numbered in order through this service,
+for a device that's set up for one service at a time. The same window lists every cue in order
+to set the device up from (**Copy list**), and **Keep these numbers** holds them when songs move,
+with new cues added after them. Pick what each device usually gets, and its **Numbering**, in
+**Settings > Production tracks**: a MIDI device can count programs, notes, or a control change
+inside each program, and an OSC device needs its command, with {n} where the number goes.
+
+Two examples. A pedalboard with one preset per song and its snapshots inside: a program and a
+control change, with a new program for each song. A grandMA3 cue list: the command
+`/cmd "Goto Sequence 1 Cue {n}"`. (grandMA2 doesn't list OSC among its remote inputs: use a MIDI
+device that counts notes, and give each note a command in its MIDI Remotes.)
 
 ### Outputs and the template
 Where everything goes is picked in Settings, for every Mac: each Aux Return's output, the Main and

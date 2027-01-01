@@ -2,14 +2,17 @@
 import gzip
 import json
 import re
+import shutil
+import subprocess
 import threading
 import time
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
-from bridgework import actions, app, chat, local_model, past, shared
+from bridgework import actions, app, chat, commands, local_model, past, shared
 from bridgework import planning_center as pc
 from bridgework import song_import as si
 from test_actions import _day, _plan, _state, root  # noqa: F401  (the library with Hail, whose last chorus is a down one)
@@ -88,7 +91,7 @@ def _wait(c):
     return c.state()["turns"][-1]
 
 
-TAG = ("propose_change", {"song": HAIL, "sections": [4, 5, 6, 7, 8], "name": "Tag"})
+TAG = ("set_order", {"song": HAIL, "sections": [4, 5, 6, 7, 8], "name": "Tag"})
 
 
 def test_a_change_is_shown_then_saved_by_apply_and_taken_back_by_undo(root, model):  # noqa: F811
@@ -99,7 +102,7 @@ def test_a_change_is_shown_then_saved_by_apply_and_taken_back_by_undo(root, mode
     told = model.asked[0]["messages"]
     assert '"ch2" is section 4 (Chorus 2).' in told[-1]["content"] and '"down ch" is section 7 (Chorus 3).' in told[-1]["content"]
     assert "7 Chorus 3 (down, no Drums)" in told[-1]["content"] and "8 Ending" in told[-1]["content"]
-    assert {x["function"]["name"] for x in model.asked[0]["tools"]} == {"read_service", "read_song", "change_part", "use_dynamics", "propose_change", "propose_mix", "last_played", "cant_do"}      # nothing that saves
+    assert {x["function"]["name"] for x in model.asked[0]["tools"]} == {"read_service", "read_song", *commands.BY, "propose_mix", "last_played", "cant_do"}      # nothing that saves
     assert model.asked[0]["options"]["num_ctx"] >= 8192 and model.asked[0]["think"] is False
     assert t["text"] == "That’s the song from Chorus 2 to its own ending, so nothing is moved or repeated."
     ch = t["change"]
@@ -151,10 +154,10 @@ def test_undo_leaves_what_was_changed_after_it(root, model):  # noqa: F811
     model.says = [TAG]
     t = _say(c, "do hail from ch2 on")
     c.apply(t["id"])
-    actions.run(root, "add_arrangement", {"song": HAIL, "name": "Other", "sections": [1]})
+    actions.add_arrangement(root, HAIL, "Other", [1])
     with pytest.raises(ValueError, match="Something else was changed"):
         c.undo(t["id"])
-    actions.run(root, "undo", {})
+    actions.undo(root)
     c.undo(t["id"])
 
 
@@ -188,7 +191,7 @@ def test_what_a_small_model_gets_wrong_is_settled_for_it(root, model):  # noqa: 
     assert "Playing straight on from section 4 to the end is sections 4, 5, 6, 7, 8." in told("tag hail starting from ch2 and ending with a down ch")[0]
     assert "straight on" not in told("hail without ch2")[0]
     assert '"chorus" is section 2 (Chorus 1) and section 4 (Chorus 2) and section 7 (Chorus 3).' in told("hail with no chorus")[0]
-    assert "give arrangement 'Short'" in told("for youth do the short hail")[0] and "give arrangement" not in told("short hail, no bridge")[0]
+    assert "use_arrangement with 'Short'" in told("for youth do the short hail")[0] and "use_arrangement" not in told("short hail, no bridge")[0]
     assert chat.songs_in("lose the intro on goodness", ["Goodness Of God", "Great Are You Lord"]) == [(18, "Goodness Of God")]
     assert chat.songs_in("great, do it", ["Great Are You Lord"]) == []
     service = ["Amazing!", "Another One Like You", "At The Cross", "This Is Our God", "Goodness Of God", "More"]
@@ -205,7 +208,7 @@ def test_what_a_small_model_gets_wrong_is_settled_for_it(root, model):  # noqa: 
     got = chat.propose(root, use, arrangement="short", sections=[1, 2, 3], name="Short version")
     assert got["existing"] and got["name"] == "Short"                                    # a saved one that's named wins
     c = chat.Chat(root)
-    model.says = [("propose_change", dict(TAG[1], stop_before=True))] * 2 + [("cant_do", {"about": "delete"}), ("cant_do", {"about": "?"})]
+    model.says = [("set_order", dict(TAG[1], stop_before=True))] * 2 + [("cant_do", {"about": "delete"}), ("cant_do", {"about": "?"})]
     assert _say(c, "do hail from ch2")["change"]["stop_before"] is None                 # a stop nobody asked for
     assert _say(c, "do hail from ch2 and stop before it")["change"]["stop_before"] is True
     assert "under Arrangements" in _say(c, "delete the short one")["text"] and _say(c, "do my taxes")["text"] == chat.CANT["other"]
@@ -221,7 +224,7 @@ def test_a_change_that_is_only_talked_about_is_asked_for_once(root, model):  # n
 
 def test_leaving_out_several_parts_or_the_wrong_one(root, model):  # noqa: F811
     c = chat.Chat(root)
-    part = lambda *p, **k: ("change_part", {"song": HAIL, "part": list(p), **k})
+    part = lambda *p, **k: ("leave_out", {"song": HAIL, "sections": list(p), **k})
     plays = lambda t: t["change"]["sections"]
     model.says = [part("Chorus 2"), part("Chorus 2", "Chorus 3")]
     t = _say(c, "on hail take out ch2 and ch3")                # only half of it: it's told what else was named
@@ -230,15 +233,15 @@ def test_leaving_out_several_parts_or_the_wrong_one(root, model):  # noqa: F811
     c.clear()
     model.says = [part("ending"), part("Chorus 3")]
     assert plays(_say(c, "hail again, but leave the last chorus off")) == [1, 2, 3, 4, 5, 6, 8]
-    assert 'didn\'t say. They said Chorus 3. Call change_part again, with part: ["Chorus 3"]' in json.loads(model.asked[3]["messages"][-1]["content"])["error"]
+    assert 'didn\'t say. They said Chorus 3. Call leave_out again, with sections: ["Chorus 3"]' in json.loads(model.asked[3]["messages"][-1]["content"])["error"]
     c.clear()
-    model.says = [("propose_change", {"song": HAIL, "sections": [], "arrangement": "Short"})]
+    model.says = [("use_arrangement", {"song": HAIL, "arrangement": "Short"})]
     assert _say(c, "use short for hail, the one with no intro")["change"]["name"] == "Short"
     c.clear()
     model.says = [part("Verse 2"), part("Verse 2")]                      # it was right the first time
     assert plays(_say(c, "hail without v2, but keep ch2")) == [1, 2, 4, 5, 6, 7, 8]
     c.clear()
-    model.says = [part("ending", play=["7"])]
+    model.says = [("repeat_section", {"song": HAIL, "section": "Chorus 3"})]
     assert plays(_say(c, "hail, repeat the last chorus before the ending")) == [1, 2, 3, 4, 5, 6, 7, 7, 8]
     c.apply(c.state()["turns"][-1]["id"])
     s = si.read_multitracks(root / "Library" / HAIL)
@@ -264,7 +267,7 @@ def test_a_past_service_is_looked_up_and_never_made_up(root, model, monkeypatch)
 
 def test_a_picked_section_and_the_change_before_reach_the_model(root, model):  # noqa: F811
     c = chat.Chat(root)
-    model.says = [TAG, ("propose_change", {"song": HAIL, "sections": [4, 6, 7, 8], "name": "Tag"})]
+    model.says = [TAG, ("set_order", {"song": HAIL, "sections": [4, 6, 7, 8], "name": "Tag"})]
     first = _say(c, [{"text": "Start from "}, {"section": 4, "name": "Chorus 2", "song": HAIL}])
     assert c.state()["turns"][0]["text"] == "Start from Chorus 2"
     assert '"Chorus 2" is section 4.' in model.asked[0]["messages"][-1]["content"]
@@ -282,7 +285,7 @@ def test_it_answers_looks_things_up_and_is_told_what_went_wrong(root, model):  #
     said = model.asked[2]["messages"]
     assert json.loads(said[3]["content"])["key"] == "E" and said[3]["tool_name"] == "read_song"
     assert "no action 'add_arrangement'" in said[5]["content"]
-    model.says = [("propose_change", {"song": HAIL, "sections": [99], "name": "x"})] * 3
+    model.says = [("set_order", {"song": HAIL, "sections": [99], "name": "x"})] * 3
     assert _say(c, "fix it")["text"].startswith("I couldn’t work that out.")          # it isn't asked for ever
 
 
@@ -471,7 +474,7 @@ def test_verse_1_can_play_on_verse_2s_tracks_with_its_own_lyrics(root, model):  
     # asked again with the answer in it: no questions, and verse 1 goes back to its own tracks
     t = _say(c, "actually use the bridge as the intro, and drop all the way down to verse 1")
     assert _plays(t["change"])[:3] == ["Intro (Bridge music)", "Verse 1", "Chorus 1"]
-    model.says = [("change_part", {"song": HAIL, "part": "bridge"})]
+    model.says = [("leave_out", {"song": HAIL, "sections": ["Bridge"]})]
     t = _say(c, "and leave out the bridge")                            # from the change that's waiting, not the service
     assert _plays(t["change"]) == ["Intro (Bridge music)", "Verse 1", "Chorus 1", "Verse 2", "Chorus 2", "Instrumental", "Chorus 3", "Ending"]
 
@@ -505,7 +508,7 @@ def test_what_sounds_like_an_alternate_intro():
 def test_an_intro_the_model_heard_is_worked_out_the_same_way(root, model):  # noqa: F811
     _weekend(root, [{"name": "Intro", "audio": 5}, "Verse 1", "Chorus", "Ending"])
     c = chat.Chat(root)
-    model.says = [("change_part", {"song": HAIL, "part": "intro", "play": ["6"]})]
+    model.says = [("new_intro", {"song": HAIL, "made_from": "6"})]
     assert "dynamics" in _say(c, "could the bridge open hail this week?")["text"]
     assert _plays(_say(c, "verse 1")["change"]) == ["Intro (Bridge music)", "Verse 1", "Chorus 1", "Ending"]
     use = {"service": _service_folder(root), "item": "b", "song": HAIL}
@@ -552,13 +555,13 @@ def test_a_follow_up_changes_the_arrangement_the_chat_just_made(root, model):  #
     c.undo(t["id"])
     assert _seqs(root) == first and _state(root)["songs"]["b"]["arrangement"]["sequence"] == first["Instrumental intro"]
     # a part left out after Apply changes the same one; asked for a copy, it makes one
-    model.says = [("change_part", {"song": HAIL, "part": "bridge"})]
+    model.says = [("leave_out", {"song": HAIL, "sections": ["Bridge"]})]
     assert _say(c, "take the bridge out")["change"]["update"]
-    model.says = [("change_part", {"song": HAIL, "part": "ending"})]
+    model.says = [("leave_out", {"song": HAIL, "sections": ["Ending"]})]
     t = _say(c, "and without the ending")                                  # what's waiting, still that arrangement
     assert t["change"]["update"] and t["change"]["was_sequence"] == first["Instrumental intro"] and len(_plays(t["change"])) == len(order) - 2
     c.cancel(t["id"])
-    model.says = [("change_part", {"song": HAIL, "part": "bridge"})]
+    model.says = [("leave_out", {"song": HAIL, "sections": ["Bridge"]})]
     t = _say(c, "save it as a new arrangement without the bridge")
     assert not t["change"].get("update") and t["change"]["saving"] == "Saved as a new arrangement, starting from “Instrumental intro”, which stays as it is."
 
@@ -639,7 +642,7 @@ def test_dynamics_are_heard_asked_about_and_worked_out_for_the_model(root, model
     assert "has no verse 4" in _say(c, "use verse 4 dynamics for verse 1")["text"]
     assert not model.asked
     # a new order would lose them: the model is sent to the right action
-    model.says = [("propose_change", {"song": HAIL, "sections": [2, 4]}), ("use_dynamics", {"song": HAIL, "like": "Verse 2", "sections": ["Verse 1"]})]
+    model.says = [("set_order", {"song": HAIL, "sections": [2, 4]}), ("use_dynamics", {"song": HAIL, "like": "Verse 2", "sections": ["Verse 1"]})]
     t = _say(c, "could the first verse be fuller, as in the second")
     assert "Verse 1 (Verse 2 music)" in _plays(t["change"]) and "Chorus 1 (Bridge music)" in _plays(t["change"])
 
@@ -661,7 +664,7 @@ def test_vocal_tracks_are_off_on_another_sections_audio_unless_kept(root, model,
 
 def test_a_version_starts_over_and_leaves_what_the_chat_made_before(root, model):  # noqa: F811
     c = chat.Chat(root)
-    model.says = [("propose_change", {"song": HAIL, "name": "Wrong", "sections": [5, 1, 3, 6]})]       # opens on the instrumental, no choruses between
+    model.says = [("set_order", {"song": HAIL, "name": "Wrong", "sections": [5, 1, 3, 6]})]       # opens on the instrumental, no choruses between
     c.apply(_say(c, "play hail in another order")["id"])
     wrong = _seqs(root)["Wrong"]
     c.clear()
@@ -710,7 +713,7 @@ def test_the_intros_question_covers_every_verse_before_the_first_chorus(root, mo
     assert _plays(t["change"])[:3] == ["Intro (Bridge music)", "Verse 1", "Verse 2"]
     # the model filled in a section nobody named: asked all the same
     c.clear()
-    model.says = [("propose_change", {"song": HAIL, "sections": [5, 1, 2]})]
+    model.says = [("set_order", {"song": HAIL, "sections": [5, 1, 2]})]
     assert _say(c, "hail, intro: go big")["text"].startswith("Which part of Hail should the intro use?")
 
 
@@ -860,7 +863,7 @@ def test_edit_or_new_is_asked_only_when_it_could_be_either(root, model):  # noqa
         if t.get("change"):
             c.cancel(t["id"])
     assert _say(c, "never mind")["text"] == "All right. Nothing was changed."
-    model.says = [("propose_change", {"song": HAIL, "sections": [1, 2, 6, 8]})]     # a whole order
+    model.says = [("set_order", {"song": HAIL, "sections": [1, 2, 6, 8]})]     # a whole order
     t = _say(c, "hail should be v1 ch1 bridge ending")
     assert t["ask"][0]["label"] == "Change Weekend" and not t.get("change")
     t = _say(c, t["ask"][0]["send"])
@@ -1354,7 +1357,7 @@ def test_hearing_a_request_for_another_intro():
 def test_leaving_out_the_intro_isnt_another_intro(root, model):  # noqa: F811
     _weekend(root, [{"name": "Intro", "audio": 5}, "Verse 1", "Chorus", "Ending"])
     c = chat.Chat(root)
-    model.says = [("change_part", {"song": HAIL, "part": ["Intro"], "play": ["1"]})]        # what Gemma 4 E4B asked for
+    model.says = [("new_intro", {"song": HAIL, "made_from": "1"})]        # what Gemma 4 E4B asked for
     assert _plays(_say(c, "lose the intro on hail but keep everything else")["change"]) == ["Verse 1", "Chorus 1", "Ending"]
 
 
@@ -1367,12 +1370,12 @@ def test_leaving_out_the_right_parts(root, model):  # noqa: F811
         with pytest.raises(ValueError, match="has no .*It plays: Verse 1"):
             chat.change_parts(root, use, "", part=part)
     assert "named Chorus 3." in chat.missed(root, use, "end it on the bridge, no last chorus or ending", part=["ending"])
-    assert 'with part: ["Chorus 3", "Ending"], and nothing more' in chat.missed(root, use, "end it on the bridge, no last chorus or ending", part=["ending"])
+    assert 'with sections: ["Chorus 3", "Ending"], and nothing more' in chat.missed(root, use, "end it on the bridge, no last chorus or ending", part=["ending"])
     assert "also leaves out Chorus 3, which" in chat.over(root, use, "hail without the bridge and only verse 1", sections=[1, 2, 8])
     assert not chat.over(root, use, "hail from the bridge, no ending", sections=[6, 7])
     assert "keep Chorus 1" in chat.missed(root, use, "only needs one chorus", part=["Chorus 1", "Chorus 3"])
     assert not chat.missed(root, use, "only needs one chorus", part=["Chorus 3"])
-    model.says = [("propose_change", {"song": HAIL, "name": "Short", "sections": [1, 2]})]
+    model.says = [("set_order", {"song": HAIL, "name": "Short", "sections": [1, 2]})]
     ch = _say(c, "use short for hail this sunday")["change"]
     assert ch["existing"] and ch["name"] == "Short"
 
@@ -1399,5 +1402,20 @@ def test_another_isnt_the_song_another_one_like_you(root, model, monkeypatch):  
         assert c.used["song"] == HAIL
         c.clear()
     # the model's own guess at that song is put right, unless they pointed away from this one
-    model.says = [("propose_change", {"song": other, "sections": [4, 5, 6, 7, 8], "name": "Tag"})]
+    model.says = [("set_order", {"song": other, "sections": [4, 5, 6, 7, 8], "name": "Tag"})]
     assert _say(c, "play another chorus 2 through the end", here)["change"]["song"] == HAIL
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_each_message_says_how_long_ago_it_was(root, model):  # noqa: F811
+    c, began = chat.Chat(root), time.time()
+    model.says = ["It’s in E."]
+    _say(c, "what key is it in?")
+    asked, said = [t["at"] for t in c.state()["turns"]]
+    assert began <= asked <= said <= time.time()
+    js = (Path(chat.__file__).parent / "chat_page.js").read_text()
+    js = js[js.index("function chAgo("):js.index("const chWhen=")] + """
+const at=new Date(2027,0,10,20,0),real=Date;globalThis.Date=class extends real{constructor(...a){a.length?super(...a):super(at)}static now(){return +at}};
+console.log(JSON.stringify([-5,20,60,59*60,3600,23*3600,26*3600,45*3600,24*3600*5].map(s=>chAgo({at:at/1000-s}))))"""
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=60)
+    assert json.loads(r.stdout) == ["just now", "just now", "1 minute ago", "59 minutes ago", "1 hour ago", "23 hours ago", "yesterday", "2 days ago", "5 days ago"], r.stderr

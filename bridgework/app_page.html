@@ -141,7 +141,7 @@ tr.warnrow{background:var(--attn-bg0)}
 
 /* cards */
 /* the Library's list is a window of its own: the songs scroll inside it, under their headings, and its corners stay round */
-.libtable{container-type:inline-size;flex:0 1 auto;min-height:260px;overflow:auto;background:var(--panel)}
+.libtable{container-type:inline-size;flex:0 1 auto;min-height:260px;overflow:auto;background:var(--panel)}.libtable.few{flex:none;min-height:0}
 .libtable thead{position:sticky;top:0;z-index:2}.libtable thead th{background:var(--pop);box-shadow:inset 0 -1px 0 var(--line)}
 /* set widths, so nothing shifts sideways when a song opens or the headings change */
 .libtable table{table-layout:fixed;min-width:900px}.libtable col.c0{width:50px}.libtable col.c1{width:24%}.libtable col.c2{width:112px}.libtable col.c4{width:190px}.libtable col.c5{width:204px}.keepall{margin-left:10px;font-size:12px;font-weight:600;text-transform:none;letter-spacing:0}
@@ -160,6 +160,7 @@ tr.songopen{border-top:0;background:var(--sel-row2)}tr.songopen>td{padding:0 16p
 .sofacts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 14px;align-items:center}.sofacts>.label{align-self:start;line-height:36px}.sofacts>div{display:flex;flex-direction:column;gap:8px;min-width:0}.sofacts select{width:100%}
 .sosets summary{color:var(--soft);width:max-content}.sosets>div{margin-top:8px;max-width:760px}
 /* several songs ticked: what to do with them, in place of the headings, so the list doesn't move */
+.sortmore{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:10px;border-top:1px solid var(--line);margin-top:6px}
 .libtable .picking th{background:linear-gradient(var(--blue-bg),var(--blue-bg)),var(--pop)}.libtable th.pickbar{padding:0 16px 0 12px;text-transform:none;letter-spacing:0;color:var(--blue-lt);font-size:13px}
 .pickbar>div{display:flex;align-items:center;gap:10px;height:40px}.pickbar select{width:auto;max-width:210px;padding:4px 8px}.pickbar .names{flex:1;min-width:0;max-width:max-content;overflow:hidden;text-overflow:ellipsis;font-weight:400;opacity:.85}
 .box{padding:12px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);display:flex;flex-direction:column;gap:6px;font-size:13px}
@@ -760,6 +761,8 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 .chlog{flex:1;min-height:0;overflow:auto;padding:8px 0 24px}.chlog .chcol{display:flex;flex-direction:column;gap:24px;font-size:15.5px;line-height:1.55}
 .chyou{align-self:flex-end;max-width:80%;padding:11px 17px;border-radius:18px;background:var(--panel2);overflow-wrap:anywhere}
 .chthem{display:flex;flex-direction:column;gap:14px;white-space:pre-line;overflow-wrap:anywhere}
+.chyou,.chthem{position:relative}.chago{position:absolute;top:100%;left:0;padding-top:2px;font-size:12px;line-height:18px;color:var(--dim);white-space:nowrap;opacity:0;transition:opacity .12s}.chyou .chago{left:auto;right:6px}
+:is(.chyou,.chthem):is(:hover,:focus-within)>.chago{opacity:1}
 .chstep{display:flex;align-items:center;gap:10px}.chstep.done{color:var(--soft)}.chstep.done svg,.chrow>svg{color:var(--accent);flex:none}.chtime{font-size:13px}
 .chdock{flex:none;padding-bottom:22px}
 .chbox{padding:15px 13px 13px 20px;border-radius:24px;display:flex;flex-direction:column;gap:12px}
@@ -1402,7 +1405,52 @@ function foldTree(){const fs=L.folders||[],top=p=>p.split("/")[0],byTop={};fs.fo
  const rank=p=>foldRank(byTop[top(p)]);
  return fs.slice().sort((a,b)=>(rank(a.path)-rank(b.path))||(a.path.toLowerCase()<b.path.toLowerCase()?-1:1))}
 function filtered(){const f=FILTERS.find(x=>x[0]===filt)[2];const w=q.trim().toLowerCase();
- return L.songs.filter(s=>inFold(s,fold)).filter(f).filter(s=>!w||[s.title,s.artist,s.key,s.folder,...s.arrangements.map(a=>a.label)].join(" ").toLowerCase().includes(w))}
+ return sortSongs(L.songs.filter(s=>inFold(s,fold)).filter(f).filter(s=>!w||[s.title,s.artist,s.key,s.folder,...s.arrangements.map(a=>a.label)].join(" ").toLowerCase().includes(w)))}
+// ---- the list's order, the same in every folder and kept on this Mac: {by, flip: the other way round, ago: the year Most played counts, 0 this one, 1 the last}.
+// Each: its name, the two ways it goes (the usual one first), and what a song has (null: nothing to go by, so it's last either way)
+const keyNum=k=>{const m=/^\s*([A-G])([b♭#♯]?)(m(?!aj))?/.exec(k||"");return m?"ABCDEFG".indexOf(m[1])*10+(/[b♭]/.test(m[2])?-2:m[2]?2:0)+(m[3]?1:0):null};
+const SORTS={name:["Name",["A to Z","Z to A"],s=>s.title],artist:["Artist",["A to Z","Z to A"],s=>s.artist||null],
+ key:["Key",["A to G","G to A"],s=>keyNum(s.key)],bpm:["BPM",["Slowest first","Fastest first"],s=>parseFloat(s.bpm)||null],
+ added:["Date added",["Newest first","Oldest first"],s=>s.added?-s.added:null],
+ last:["Last played",["Most recent first","Longest ago first"],s=>{const p=playOf(s);return p?-Date.parse(p.last):null}],
+ count:["Most played",["Most first","Least first"],s=>{const p=playOf(s);return p?-p.n:0}]};
+let SORT={by:"name",flip:false,ago:0,...recall("tb.app.sort",{})};if(!SORTS[SORT.by])SORT.by="name";
+const byTitle=(a,b)=>a.title.localeCompare(b.title,undefined,{numeric:true})||(a.artist||"").localeCompare(b.artist||"")||(a.version||"").localeCompare(b.version||"");
+function sortSongs(list){const of=SORTS[SORT.by][2],by=new Map(list.map(s=>[s,of(s)])),way=SORT.flip?-1:1;
+ return list.sort((a,b)=>{const x=by.get(a),y=by.get(b);if(x===null||y===null)return (x===null)-(y===null)||byTitle(a,b);
+  return way*(typeof x==="string"?x.localeCompare(y,undefined,{numeric:true}):x-y)||byTitle(a,b)})}
+// what the past services of the open folder played (plays.py), for the two that go by it. Read a few seconds at a time, latest
+// service first, so the list fills in from the top; kept until the folder or the Library's songs change, or half an hour
+const sortNeeds=()=>SORT.by==="last"||SORT.by==="count",sortYear=()=>new Date().getFullYear()-SORT.ago,yearOf=r=>new Date(r.date).getFullYear();
+let PLAYS={key:null,rows:[],more:true,busy:false,err:"",at:0,of:"",seen:null};
+// the services it counts: all it has read, or that year's
+const playRows=()=>SORT.by==="count"?PLAYS.rows.filter(r=>yearOf(r)===sortYear()):PLAYS.rows;
+function playOf(s){if(!PLAYS.seen){const m=PLAYS.seen=new Map();playRows().forEach(r=>r.songs.forEach(f=>{const p=m.get(f);p?p.n++:m.set(f,{n:1,last:r.date})}))}
+ return PLAYS.seen.get(s.folder)||null}
+async function needPlays(){if(!sortNeeds()||!L)return;
+ const since=SORT.by==="count"?new Date(sortYear(),0,1).toISOString().slice(0,19)+"Z":"",key=(fold||"")+"\n"+since+"\n"+L.songs.map(s=>s.folder).join("\n");
+ if(PLAYS.key!==key||Date.now()-PLAYS.at>18e5)PLAYS={key,rows:[],more:true,busy:false,err:"",at:Date.now(),of:"",seen:null};
+ const P=PLAYS;if(P.busy||P.err&&Date.now()-P.errAt<15e3||!P.more)return;P.busy=true;
+ try{const r=await api("api/library/plays?folder="+enc(fold||"")+"&since="+enc(since));P.rows=r.services;P.more=r.more;P.of=r.of;P.seen=null;P.err=""}
+ catch(e){P.err=e.data&&e.data.signed_out?"Sign in to Planning Center to sort by what you’ve played.":"Couldn’t read past services: "+e.message;P.signedOut=!!(e.data&&e.data.signed_out);P.errAt=Date.now()}
+ P.busy=false;if(PLAYS===P&&view==="library"){keepFocus(render);const n=document.getElementById("sortnote");if(n)n.textContent=playNote()}}
+// whose services it goes by, or how far back it has read
+const playNote=()=>{const R=PLAYS.rows;if(!sortNeeds()||PLAYS.err)return "";
+ return PLAYS.more?"Reading past services"+(R.length?", back to "+dayOf(R[R.length-1].date):"")+"…":
+  SORT.by==="count"&&!playRows().length?"No services with songs in "+sortYear()+(SORT.ago?".":" yet."):(PLAYS.of?"Goes by the services in "+PLAYS.of:"Goes by every service")+", from Planning Center."};
+const dayOf=t=>{const d=new Date(t);return d.toLocaleDateString([],{month:"short",day:"numeric",...(d.getFullYear()===new Date().getFullYear()?{}:{year:"numeric"})})};
+// what the order goes by, on each song (nothing for what its row says already)
+function sortFact(s){if(SORT.by==="added")return s.added?"Added "+dayOf(s.added*1000):"";
+ if(!sortNeeds()||PLAYS.err)return "";const p=playOf(s),rows=playRows();
+ if(SORT.by==="count")return p?(p.n===1?"Once":p.n+" times")+" in "+sortYear():PLAYS.more||!rows.length?"":"Not played in "+sortYear();
+ return p?"Played "+dayOf(p.last):PLAYS.more||!rows.length?"":"Not since "+dayOf(rows[rows.length-1].date)}
+function setSort(o){Object.assign(SORT,o);store("tb.app.sort",SORT);PLAYS.seen=null;if(PLAYS.err)PLAYS.key=null;render();const w=document.querySelector(".libtable");if(w)w.scrollTop=0;sortMenu()}
+function sortMenu(){const S=SORTS[SORT.by];
+ const years=SORT.by==="count"?h("div",{class:"seg",role:"group","aria-label":"Year"},...["This year","Last year"].map((t,i)=>h("button",{class:SORT.ago===i?"on":"","aria-pressed":SORT.ago===i?"true":"false",onclick:()=>setSort({ago:i})},t))):"";
+ popup("",[h("div",{class:"pcflist"},...Object.entries(SORTS).map(([k,[name]])=>h("button",{class:"navb","aria-pressed":k===SORT.by?"true":"false",onclick:()=>{if(k!==SORT.by)setSort({by:k,flip:false})}},h("span",{text:name}),h("span",{class:"n","aria-hidden":"true",text:k===SORT.by?"✓":""})))),
+  h("div",{class:"sortmore"},h("div",{class:"seg",role:"group","aria-label":"Order"},...S[1].map((t,i)=>h("button",{class:SORT.flip===!!i?"on":"","aria-pressed":SORT.flip===!!i?"true":"false",onclick:()=>setSort({flip:!!i})},t))),years,
+   sortNeeds()?h("div",{class:"note",id:"sortnote",role:"status",text:playNote()}):"")],
+  {id:"sortpop",anchor:document.getElementById("sortbtn"),width:270,label:"Sort songs"})}
 function song(f){return L&&L.songs.find(s=>s.folder===f)}
 function driveCell(s){const f=s.files,d=s.downloading;
  if(d){const i=dlInfo(d);return [h("div",{class:"optrow"},h("span",{class:"blue",style:"font-weight:600;font-size:13px",text:i.text}),dlBar(i.pct)),
@@ -1432,7 +1480,7 @@ function libraryView(){
  const strip=sideHidden();          // collapsed, along with the service order: each folder is its acronym
  const folderRow=(label,path,depth,n,extra,short)=>h("button",{class:"navb"+(fold===path?" on":"")+(depth>1?" sub":""),style:strip?null:"padding-left:"+(8+depth*14)+"px",
    title:strip?label+" · "+n+" song"+(n===1?"":"s"):null,"aria-label":strip?label:null,
-   onclick:()=>{fold=path;store("tb.app.fold",path);render()},
+   onclick:()=>openFold(path),
    ondragenter:e=>{if(dragIds&&path!==null){e.preventDefault();dropOn(e.currentTarget,path)}},
    ondragover:e=>{if(dragIds&&path!==null){e.preventDefault();e.dataTransfer.dropEffect="move";dropOn(e.currentTarget,path)}},
    ondragleave:e=>{if(!e.currentTarget.contains(e.relatedTarget))dropOff()},
@@ -1453,6 +1501,7 @@ function libraryView(){
   !strip&&anyStar&&(hidden||showAll)?h("button",{class:"navb dim","aria-expanded":showAll?"true":"false",onclick:()=>{store("tb.app.showother",!showAll);render()}},
    h("span",{class:"sico dim",text:showAll?"▾":"▸"}),h("span",{text:showAll?"Hide other folders":"Show "+hidden+" other folder"+(hidden===1?"":"s")})):"",
   );
+ if(sortNeeds())setTimeout(needPlays,0);
  const list=filtered(),online=list.filter(canPin);
  const search=h("input",{class:"search",id:"search",placeholder:"Search title, artist, key…",value:q,oninput:e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById("search");n.focus();n.setSelectionRange(p,p)}});
  const center=h("main",{class:"center lib"},
@@ -1464,8 +1513,9 @@ function libraryView(){
    h("button",{class:"btn","aria-label":"Refresh",title:"Refresh: look at the Library and Services folders on the Drive again (also happens when you come back to this window)",onclick:()=>rescan(true)},svg(ICON.refresh,16),h("span",{class:"rft",text:"Refresh"})),
    ...songBtns()),
   h("div",{class:"libbody"},dupBanner(),
-  L.songs.length?h("div",{class:"tablewrap libtable"},h("table",{},h("colgroup",{},...[0,1,2,3,4,5].map(i=>h("col",{class:"c"+i}))),
-   h("thead",{},h("tr",{class:picked.size?"picking":null},h("th",{class:"ck"},h("input",{type:"checkbox","aria-label":"Select all shown",checked:list.length>0&&list.every(x=>picked.has(x.folder)),onchange:e=>{list.forEach(x=>togglePick(x.folder,e.target.checked));render()}})),...(picked.size?[pickBar()]:["Song","Key · BPM","Arrangements","Song setup"].map(t=>h("th",{text:t})).concat(h("th",{},"Google Drive",online.length?h("button",{class:"linkbtn keepall",title:(online.length===1?"1 song":online.length+" songs")+" in this list not fully on this Mac. Shows them in Finder, selected. Right-click, then Offline access > Available offline: Google Drive downloads them and keeps them.",onclick:()=>keepLocal(online.map(s=>s.folder))},"Keep all"):""))))),
+  sortNeeds()&&PLAYS.err?h("div",{class:"warnbox",role:"alert",style:"flex:none;flex-direction:row;align-items:center"},h("span",{class:"grow",text:PLAYS.err}),h("button",{class:"btn small",onclick:()=>{if(PLAYS.signedOut)go("settings","profile");else{PLAYS.key=null;render()}}},PLAYS.signedOut?"Sign in":"Try again")):"",
+  L.songs.length?h("div",{class:"tablewrap libtable"+(list.length<4&&!openSong()?" few":"")},h("table",{},h("colgroup",{},...[0,1,2,3,4,5].map(i=>h("col",{class:"c"+i}))),
+   h("thead",{},h("tr",{class:picked.size?"picking":null},h("th",{class:"ck"},h("input",{type:"checkbox","aria-label":"Select all shown",checked:list.length>0&&list.every(x=>picked.has(x.folder)),onchange:e=>{list.forEach(x=>togglePick(x.folder,e.target.checked));render()}})),...(picked.size?[pickBar()]:[h("th",{},"Song",h("button",{class:"linkbtn keepall",id:"sortbtn","aria-haspopup":"dialog","aria-label":"Sort: "+SORTS[SORT.by][0],title:"Sorted by "+SORTS[SORT.by][0].toLowerCase()+", "+SORTS[SORT.by][1][+SORT.flip].toLowerCase()+". Click for another order",onclick:sortMenu},SORTS[SORT.by][0]+(SORT.flip?" ↑":" ↓")))].concat(["Key · BPM","Arrangements","Song setup"].map(t=>h("th",{text:t}))).concat(h("th",{},"Google Drive",online.length?h("button",{class:"linkbtn keepall",title:(online.length===1?"1 song":online.length+" songs")+" in this list not fully on this Mac. Shows them in Finder, selected. Right-click, then Offline access > Available offline: Google Drive downloads them and keeps them.",onclick:()=>keepLocal(online.map(s=>s.folder))},"Keep all"):""))))),
    h("tbody",{},...list.flatMap(s=>{const open=isOpen(s);return [h("tr",{class:"click"+(open?" sel":"")+(picked.has(s.folder)?" pick":""),tabindex:"0",draggable:"true","aria-selected":picked.has(s.folder)?"true":null,
      ondragstart:e=>dragStart(e,s),ondragend:()=>{dragIds=null;dropOff()},title:open?"Click to close it. Double-click to open it in the Song editor":"Click to see what's in it. Double-click to open it in the Song editor","data-song":s.folder,
      onclick:e=>rowClick(e,s,list),onkeydown:e=>rowKey(e,s,list)},
@@ -1473,7 +1523,7 @@ function libraryView(){
     h("td",{},h("div",{class:"songcell"},h("button",{class:"opencv","aria-expanded":open?"true":"false","aria-label":(open?"Close ":"Open ")+s.title,tabindex:"-1"},h("span",{"aria-hidden":"true",text:"▶"})),artThumb(s),h("div",{class:"songtext"},h("div",{class:"t1"},h("span",{text:s.title}),
       !lives(s,fold)?h("span",{class:"borrowtag",title:"Lives in "+homeName(s)+" and is loaned here: nothing is copied.",text:"Borrowed from "+homeName(s)}):"",
       isCopy(s)?h("span",{class:"borrowtag copy",title:"This song is in the Library twice. See the note above the list.",text:"Copy"}):""),
-     h("div",{class:"t2",text:[s.artist,s.version].filter(Boolean).join(" · ")})))),
+     h("div",{class:"t2",text:[s.artist,s.version].filter(Boolean).join(" · ")}),sortFact(s)?h("div",{class:"t2",text:sortFact(s)}):""))),
     h("td",{class:"mono",text:[s.key,fmtBpm(s.bpm)].filter(Boolean).join(" · ")||"—"}),
     h("td",{},open?h("span",{class:"dim",style:"font-size:13px",text:s.arrangements.length+" arrangement"+(s.arrangements.length===1?"":"s")}):h("div",{class:"arrchips"},s.arrangements.map(a=>h("span",{class:"arrchip"+(a.default?" base":""),title:a.label+(a.sections?" · "+a.sections+" sections":""),text:arrName(s,a)})))),
     h("td",{},setupCell(s)),
@@ -1515,13 +1565,13 @@ function pcoFolderDialog(anchor){const close=()=>w.close();let P=null,q="";const
  async function add(f,isType){try{const r=await api("/api/library/pco-folder",isType?{type:f.id}:{id:f.id});PCF=null;close();fold=r.path;store("tb.app.fold",fold);libSig="";await loadLibrary(true);toast("Added "+f.name+" to the Library.")}catch(e){toast(e.message,true)}}
  function typeRow(t,depth){return h("div",{class:"pcfrow",style:"padding-left:"+(4+depth*16)+"px",title:"Service type"},
    h("span",{class:"pcftog"}),h("span",{class:"sico dim",text:"▤"}),h("span",{class:"pcfname",text:t.name}),h("span",{class:"faint",style:"font-size:12px",text:"service type"}),
-   t.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();fold=t.library;store("tb.app.fold",fold);render()}},"In Library"):
+   t.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();openFold(t.library)}},"In Library"):
     h("button",{class:"btn small primary",title:"Add only this service type",onclick:()=>add(t,true)},"Add service type"))}
  function row(f,depth){const kids=P.list.filter(x=>x.parent_id===f.id),types=P.types.filter(t=>t.folder_id===f.id),open=opened.has(f.id);
   const r=[h("div",{class:"pcfrow",style:"padding-left:"+(4+depth*16)+"px"},
    (kids.length||types.length)&&!q?h("button",{class:"pcftog","aria-label":(open?"Close ":"Open ")+f.name,"aria-expanded":open?"true":"false",onclick:()=>{open?opened.delete(f.id):opened.add(f.id);draw()}},open?"▾":"▸"):h("span",{class:"pcftog"}),
    svg(ICON.folder,15),h("span",{class:"pcfname",title:f.path,text:q?f.path:f.name}),
-   f.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();fold=f.library;store("tb.app.fold",fold);render()}},"In Library"):
+   f.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();openFold(f.library)}},"In Library"):
     (()=>{const ts=folderTypes(P,f.id);return h("button",{class:"btn small",title:"Add everything in this folder: "+(ts.map(t=>t.name).join(", ")||"no service types yet"),
      onclick:async()=>{if((await ask("Add the whole “"+f.name+"” folder?\n\nIts Library folder takes in every service type inside it, now and any added later"+(ts.length?":\n"+ts.map(t=>"• "+t.name).join("\n"):".")+
       "\n\nTo add just one, press Cancel, open the folder with ▸ and press Add service type on that one.","Add whole folder")))add(f)}},"Add whole folder"+(ts.length?" ("+nTypes(ts.length)+")":""))})())];
@@ -2174,6 +2224,12 @@ function songBtns(){const s=openSong(),x=s&&(s.arrangements[selArr]||s.arrangeme
   h("button",{class:"btn",disabled:!s,"aria-haspopup":"dialog","aria-label":"More",title:s?"More for “"+s.title+"”":pick,onclick:e=>songMenu(s,e.currentTarget)},"⋯")]}
 function songMenu(s,anchor){const item=(t,go)=>h("button",{class:"navb",onclick:()=>{w.close();go()}},t);
  const w=popup("",[h("div",{class:"pcflist"},h("div",{class:"note",style:"padding:0 10px 2px;margin:0",text:s.title}),item("Show in Finder",()=>reveal({folder:s.folder})),s.made?item("Rename…",()=>renameDialog(s,anchor)):"")],{anchor,width:210,label:"More"})}
+// another folder starts at its top, where every song is in its place. The open song, when it's in this one too, stays open: only if
+// it would be out of sight does the list scroll to it, with the song before it and some of the one before that still showing
+function openFold(path){fold=path;store("tb.app.fold",path);render();const w=document.querySelector(".libtable");if(!w)return;w.scrollTop=0;
+ const s=openSong(),r=s&&songRow(s.folder);if(!r)return;const box=w.getBoundingClientRect(),y=r.getBoundingClientRect().top;
+ if(y+r.offsetHeight+Math.min(r.nextElementSibling.offsetHeight,150)<=box.bottom)return;
+ const before=r.previousElementSibling;w.scrollTop=y-box.top-w.querySelector("thead").offsetHeight-(before?before.offsetHeight+34:0)}
 function closeSong(){selOpen=false;holdRow(sel,render)}
 // opens a song wherever it is: out of the folder, search or filter that leaves it out
 function showSong(f){const s=song(f);if(s&&!filtered().includes(s)){q="";filt="all";if(!inFold(s,fold)){fold=null;store("tb.app.fold",fold)}}picked.clear();selectSong(f)}
@@ -3252,32 +3308,39 @@ function lsSec(S,b){if(!S.tempo)return b*60/S.play_bpm;const {steps,ramps}=S.tem
 function lsBeat(S,t){if(!S.tempo)return t*S.play_bpm/60;const {steps,ramps}=S.tempo;
  for(let i=0;;i++){const [a,v]=steps[i],n=steps[i+1],k=n&&ramps.includes(a)?(n[1]-v)/(n[0]-a):0,d=n?k?60/k*Math.log(n[1]/v):(n[0]-a)*60/v:Infinity;
   if(t<d||!n)return a+(k?v*(Math.exp(t*k/60)-1)/k:t*v/60);t-=d}}
-// the stretches of it that are mixed apart, each with its pitch put back for the tempo it's near: they meet halfway down a slope
-function lsStretches(S,win){const {steps,ramps}=S.tempo,out=[{from:win[0],to:win[1],bpm:steps[0][1]}];
- for(let i=1;i<steps.length;i++){const [b,v]=steps[i],[a,u]=steps[i-1];if(v===u)continue;const at=ramps.includes(a)?(a+b)/2:b,last=out[out.length-1];
-  if(at<=win[0])last.bpm=v;else if(at<win[1]){last.to=at;out.push({from:at,to:win[1],bpm:v})}}
+// where a mix is slowed, its pitch stays put: the sound plays at the mix's own speed, and each time it has run about 10 ms ahead
+// of the song (or behind) it steps back (or on) to where the wave looks the same, crossfading. Steps wait for a steady spot
+// rather than land on a drum hit. `to`: the sample of X (a channel each) that output sample i should play. Where nothing's slowed it's a copy
+async function lsHold(X,D,n,to,q){const ms=x=>Math.round(x*q/1000),len=X[0].length,w=ms(12),hop=ms(5),most=ms(14),least=ms(5),st=4;let off=0,i=0,turn=0;
+ const mono=new Float32Array(len),M=x=>x>=0&&x<len?mono[x]:0;for(const c of X)for(let j=0;j<len;j++)mono[j]+=c[j];
+ const like=(p,l,d)=>{let ab=0,aa=0,bb=0;for(let j=0;j<w;j+=d){const a=M(p+j),b=M(p+l+j);ab+=a*b;aa+=a*a;bb+=b*b}return aa+bb<1e-7*w/d?1:aa&&bb?ab/Math.sqrt(aa*bb):0};
+ const hit=(a,b)=>{let lo=Infinity,was=null;for(let x=a;x<b;x+=w/3|0){let e=1e-7;for(let j=0;j<w/3;j+=st)e+=M(x+j)**2;if(was!=null&&e>4*Math.max(was,1e-5)&&e>4*lo)return true;was=e;lo=Math.min(lo,e)}return false};
+ while(i<n){if(LS.cancel)throw new Error("stopped");if(++turn%2000===0)await new Promise(r=>setTimeout(r,0));
+  const p=i+off,err=to(i)-p,far=Math.abs(err);let l=0;
+  if(far>least){const dir=Math.sign(err),lo=Math.max(ms(2),Math.round(far)-ms(6)),hi=Math.round(far)+ms(10);let best=-2;
+   for(let k=lo;k<=hi;k+=st){const r=like(p,dir*k,st);if(r>best){best=r;l=dir*k}}
+   const c=l;for(let k=c-st+1;k<c+st;k++){const r=like(p,k,1);if(r>best||k===c-st+1){best=r;l=k}}
+   if(far<most&&(best<1-0.5*(far-least)/(most-least)||hit(p+Math.min(0,l)-w,p+Math.max(0,l)+2*w)))l=0}
+  const m=Math.min(l?w:hop,n-i);
+  X.forEach((c,k)=>{const o=D[k];for(let j=0;j<m;j++){const a=p+j,y=a>=0&&a<len?c[a]:0;if(!l){o[i+j]=y;continue}
+   const z=a+l,g=0.5-0.5*Math.cos(Math.PI*(j+0.5)/w);o[i+j]=y*(1-g)+(z>=0&&z<len?c[z]:0)*g}});
+  i+=m;off+=l}}
+// the click, whose hits have to land on the beat and never twice: each quarter of a beat starts on time and plays at the mix's own speed
+function lsTicks(X,D,n,S,win,u,out){const q4=b=>Math.round(out(b)),pre=Math.round(u/200),fade=Math.round(u/200),len=X[0].length;
+ for(let c=Math.floor(win[0]*4);c/4<win[1];c++){const b=c/4,i0=q4(b),i1=q4(b+0.25),s0=Math.round((b-win[0])*u),s1=Math.round((b+0.25-win[0])*u),same=Math.abs((i1-i0)-(s1-s0))<2,
+   a=i0-pre,z=same?i1-pre:Math.min(i1,i0+s1-s0)-pre;
+  for(let i=Math.max(0,a);i<Math.min(n,z);i++){const s=s0+i-i0;if(s<0||s>=len)continue;const g=same?1:Math.min(1,(z-i)/fade);X.forEach((x,k)=>{D[k][i]=x[s]*g})}}}
+// a whole mix laid out in real time, slowed where the song slows, so it plays at one speed like any other
+async function lsEased(S,win,mix,ac){const q=mix.song.sampleRate,rate=S.play_bpm/S.bpm,t0=lsSec(S,win[0]),n=Math.ceil((lsSec(S,win[1])-t0)*rate*q),B=256,u=60/S.bpm*q,
+  at=new Float64Array(Math.ceil(n/B)+2),out={};for(let j=0;j<at.length;j++)at[j]=(lsBeat(S,t0+j*B/q/rate)-win[0])*u;       // the mix's sample every few; straight between
+ const to=i=>{const j=Math.floor(i/B);return at[j]+(at[j+1]-at[j])*(i/B-j)};
+ for(const k of ["song","click","guide"]){const o=out[k]=ac.createBuffer(2,n,q),X=[0,1].map(c=>mix[k].getChannelData(c)),D=[0,1].map(c=>o.getChannelData(c));
+  if(k==="click")lsTicks(X,D,n,S,win,u,b=>(lsSec(S,b)-t0)*rate*q);else await lsHold(X,D,n,to,q)}
  return out}
-const LS_MEET=0.125;          // beats each side of where two stretches meet that they cross over
-// the stretches laid out in real time as one mix, slowed where the song slows, so it plays at one speed like any other
-async function lsEased(S,win,parts,ac){const q=parts[0].mix.song.sampleRate,rate=S.play_bpm/S.bpm,t0=lsSec(S,win[0]),n=Math.ceil((lsSec(S,win[1])-t0)*rate*q),B=256,
-  at=new Float64Array(Math.ceil(n/B)+2),out={};for(let j=0;j<at.length;j++)at[j]=lsBeat(S,t0+j*B/q/rate);       // the beat every few samples; straight between
- const u=60/S.bpm*q;
- for(const k of ["song","click","guide"]){const o=out[k]=ac.createBuffer(2,n,q);
-  for(let c=0;c<2;c++){const D=o.getChannelData(c);
-   for(const p of parts){const X=p.mix[k].getChannelData(c),len=X.length,x0=p.from-win[0]>1e-6,x1=win[1]-p.to>1e-6;
-    for(let j=0;j*B<n;j++){const b0=at[j],d=(at[j+1]-b0)/B;if(at[j+1]<p.win[0]||b0>p.win[1])continue;const near=x0&&b0<p.from+LS_MEET||x1&&at[j+1]>p.to-LS_MEET;
-     for(let m=0,i=j*B;m<B&&i<n;m++,i++){const b=b0+d*m,s=(b-p.win[0])*u,f=Math.floor(s);if(f<0||f>=len)continue;
-      let g=1;if(near){if(x0)g=Math.max(0,Math.min(1,(b-p.from+LS_MEET)/(2*LS_MEET)));if(x1)g*=Math.max(0,Math.min(1,(p.to+LS_MEET-b)/(2*LS_MEET)))}
-      const y=X[f];D[i]+=g*(y+((f+1<len?X[f+1]:y)-y)*(s-f))}}}
-   if(LS.cancel)throw new Error("stopped");await new Promise(r=>setTimeout(r,0))}}
- return out}
-async function lsMix(s,win,pitch,report,at,span){if(!s.tempo)return lsMixAt(s,win,pitch,report,at,span,s.play_bpm);
+async function lsMix(s,win,pitch,report,at,span){if(!s.tempo)return lsMixAt(s,win,pitch,report,at,span);
  const k=JSON.stringify([s.id,s.sequence,pitch&&s.steps,s.mix,win,s.play_bpm,s.tempo]);if(LS.cache[k])return LS.cache[k];
- const parts=pitch?lsStretches(s,win):[{from:win[0],to:win[1],bpm:s.play_bpm}],all=win[1]-win[0];let done=0;
- for(const p of parts){p.win=[Math.max(win[0],p.from-LS_MEET),Math.min(win[1],p.to+LS_MEET)];const share=span*(p.to-p.from)/all;
-  p.mix=await lsMixAt(s,p.win,pitch,report,at+done,share,p.bpm,true);done+=share}
- return lsKeep(k,await lsEased(s,win,parts,lsCtx()))}
-async function lsMixAt(s,win,pitch,report,at,span,bpm,once){const comp=pitch?-12*Math.log2(bpm/s.bpm):0,steps=pitch?s.steps:0;
+ return lsKeep(k,await lsEased(s,win,await lsMixAt(s,win,pitch,report,at,span,true),lsCtx()))}
+async function lsMixAt(s,win,pitch,report,at,span,once){const comp=pitch?-12*Math.log2(s.play_bpm/s.bpm):0,steps=pitch?s.steps:0;
  const k=JSON.stringify([s.id,s.sequence,steps,s.mix,win,Math.round(comp*1000)]);if(LS.cache[k])return LS.cache[k];
  report(at,"Opening "+s.title);const f=await setSongFrame(s.id);
  try{const got=await f.contentWindow.bwRender({sequence:s.sequence,steps,mix:typeof s.mix==="string"?s.mix:undefined,levels:s.mix&&typeof s.mix==="object"?s.mix:undefined,click:true,guide:true,spare:false,window:win,split:true,comp,fast:true},
@@ -3347,7 +3410,7 @@ async function lsPrepT(T,whole,report){const ids=[T.a.kind==="song"?T.ra.id:null
  report(0.02,"Getting ready");const info=await lsListen(ids);
  const cd=await lsCountdown(T.isOp&&T.opn,info.pitch,report);
  const L=lsTimeline(T,info,whole,cd);for(const p of [L.pad,...L.pads])if(p)p.rec=await lsPadRec(p.track,report);
- const need=[L.A,L.B].some(s=>s&&(s.steps||s.tempo||Math.abs(s.play_bpm-s.bpm)>0.01));
+ const need=[L.A,L.B].some(s=>s&&(s.steps||Math.abs(s.play_bpm-s.bpm)>0.01));
  const note=[need&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" "),cd&&cd.note,[L.pad,...L.pads].some(p=>p&&!p.rec)?"The pad's recording couldn't be read, so a stand-in plays.":""].filter(Boolean).join(" ");
  const n=(L.A?1:0)+(L.B?1:0),span=0.95/Math.max(1,n);
  const a=L.A?await lsMix(L.A,L.wA,info.pitch,report,0.05,span):null,b=L.B?await lsMix(L.B,L.wB,info.pitch,report,0.05+(L.A?span:0),span):null;
@@ -3515,7 +3578,7 @@ async function lsPlaySong(r,i){if(LS.busy)return;lsStop();const key="r"+i,job=LS
  const report=(f,t)=>{LS.msg=t;LS.bar.set(f,t)};
  try{report(0.02,"Getting ready");const info=await lsListen([r.id]),S=info.songs[String(r.id)];
   if(!S)throw new Error((info.notes||[]).join(" ")||"this song can't be mixed here");
-  const note=(S.steps||S.tempo||Math.abs(S.play_bpm-S.bpm)>0.01)&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" ");
+  const note=(S.steps||Math.abs(S.play_bpm-S.bpm)>0.01)&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" ");
   const a=await lsMix(S,[0,S.length],info.pitch,report,0.05,0.9),pads=lsOwnPad(i,S);for(const p of pads)p.rec=await lsPadRec(p.track,report);report(1,"Ready");LS.bar.stop();
   if(job!==LS.job)return;
   if(LS.cancel||SV.sel!==key){LS.busy=false;render();return}
@@ -4157,7 +4220,7 @@ const secCols=secs=>"grid-template-columns:76px "+secs.map(x=>"minmax(30px,"+Mat
 // Cues: every device there is, even one this song has nothing for yet
 function cueStrip(P,i,r){const seg=((P.preview&&P.preview.segments)||[]).find(x=>x.row===i),secs=(seg&&seg.sections)||[],devs=((SET&&SET.production&&SET.production.cue_devices)||[]).map(d=>d.name),cues=(seg&&seg.cues)||[];
  const names=[...new Set([...devs,...cues.map(c=>c.device)])];
- if(!names.length)return h("span",{class:"snote"},"No pedalboard, lights or other gear set up yet. ",h("a",{href:"#settings/production/cued-h",text:"Add a device"}));
+ if(!names.length)return h("span",{class:"snote"},"No MIDI or OSC devices set up yet. ",h("a",{href:"#settings/production/cued-h",text:"Add a device"}));
  if(!secs.length)return h("span",{class:"snote",text:"The cues show once the song is laid out."});
  const g=h("div",{class:"sstrip",style:secCols(secs)});g.append(h("span"));
  secs.forEach(x=>g.append(h("span",{class:"scueh","data-a":x.start,"data-b":x.end,title:secLabel(x,secs),text:secShort(secLabel(x,secs))})));
@@ -4166,19 +4229,19 @@ function cueStrip(P,i,r){const seg=((P.preview&&P.preview.segments)||[]).find(x=
 // Ones at the same spot share a mark. They're changed in the song's Cues tab.
 function cueLanes(g,r,secs,cues,names,P){names.forEach(dev=>{const mine=cues.filter(c=>c.device===dev),d=((P.preview&&P.preview.cue_devices)||[]).find(x=>x.name===dev);
   g.append(h("div",{class:"scuel"},h("button",{class:"slane-l btnl",title:"Open "+dev+"'s cues in the Song editor",onclick:()=>openEditor(r.folder,"cues")},dev),
-   d?h("button",{class:"scuemode"+(d.count?" set":""),"aria-haspopup":"dialog","aria-label":dev+": "+(d.count?"built for this set":"song patches")+". Change or see the list",title:d.count?"Built for this set: its numbers count through this service":"Song patches: each song's own saved numbers",onclick:e=>cueSetOpen(d.id,e.currentTarget)},(d.count?"This set":"Patches")+" ▾"):""));
+   d?h("button",{class:"scuemode"+(d.count?" set":""),"aria-haspopup":"dialog","aria-label":dev+": "+(d.count?"service cues":"song cues")+". Change or see the list",title:d.count?"Service cues: numbered in order through this service":"Song cues: sent as they're saved with each song",onclick:e=>cueSetOpen(d.id,e.currentTarget)},(d.count?"Service cues":"Song cues")+" ▾"):""));
   if(!mine.length){g.append(h("button",{class:"scuenone",title:"Add "+dev+"'s cues in the Song editor",onclick:()=>openEditor(r.folder,"cues")},"No cues in this song. Add some"));return}
   secs.forEach((x,i)=>{const spots=[];mine.filter(c=>(c.bar>=x.start-1e-6||!i)&&(c.bar<x.end-1e-6||i===secs.length-1)).forEach(c=>{const last=spots[spots.length-1];
     if(last&&Math.abs(last[0].bar-c.bar)<1e-6)last.push(c);else spots.push([c])});
    const at=c=>Math.max(0,Math.min(96,100*(c.bar-x.start)/(x.end-x.start)));
    g.append(h("div",{class:"scue"},...spots.map((s,k)=>{const a=at(s[0]),bad=s.some(c=>c.why),say=s.map(c=>[c.label,c.what].filter(Boolean).join(" · ")||"Empty").join(" + ");
     return h("button",{class:"scuem"+(bad?" bad":""),style:"left:"+a+"%;width:calc("+((k+1<spots.length?at(spots[k+1][0]):100)-a)+"% - 2px)","aria-haspopup":"dialog","aria-label":dev+" in "+secLabel(x,secs)+": "+say,
-     title:s.map(c=>(c.label?c.label+" · ":"")+c.what+(c.new?" (added after it was built)":"")+(c.why?" (not sent: "+c.why+")":"")).join("\n"),onclick:e=>cueOpen(r,x,secs,dev,s,e.currentTarget)},(bad?"! ":"")+say)})))})})}
+     title:s.map(c=>(c.label?c.label+" · ":"")+c.what+(c.new?" (added after the numbers were kept)":"")+(c.why?" (not sent: "+c.why+")":"")).join("\n"),onclick:e=>cueOpen(r,x,secs,dev,s,e.currentTarget)},(bad?"! ":"")+say)})))})})}
 function cueOpen(r,x,secs,dev,s,btn){const into=(s[0].bar-x.start)*4,when=Math.abs(into)<1e-6?"at the start":into<0?"just before the start":fmtBpm(Math.round(into*100)/100)+(Math.abs(into-1)<1e-6?" beat":" beats")+" in";
  const w=popup(dev,[h("div",{class:"dim",text:secLabel(x,secs)+", "+when}),...s.map(c=>h("div",{},h("b",{text:c.label||c.what||"Empty"}),c.label?h("div",{class:"mono",style:"font-size:13px;overflow-wrap:anywhere",text:c.what||"Nothing typed yet"}):"",
    c.sends?h("div",{class:"mono dim",style:"font-size:12px;overflow-wrap:anywhere",text:c.sends}):"",c.why?h("div",{class:"amber",text:"Not sent: "+c.why}):"")),h("div",{class:"dlgbtns"},h("button",{class:"btn",onclick:()=>{w.close();openEditor(r.folder,"cues")}},"Edit in the Cues tab"))],{anchor:btn,width:300})}
-// how a device is used in this service: each song's saved numbers, or a board or cue list built for the set, counted in
-// order (cue_numbers.py). With the list to build it from, and a lock for once it's built.
+// what a device gets in this service: song cues (as saved with each song) or service cues (numbered in order through the
+// service, cue_numbers.py). With the list to set the device up from, and a lock for once that's done.
 function cueSetOpen(id,btn){const dev=()=>((SV.P.preview&&SV.P.preview.cue_devices)||[]).find(x=>x.id===id);
  const change=async fn=>{const s=svState(),all=Object.assign({},s.production.cue_sets),one=Object.assign({},all[id]);fn(one);if(Object.keys(one).length)all[id]=one;else delete all[id];
   if(Object.keys(all).length)s.production.cue_sets=all;else delete s.production.cue_sets;SV.saving=true;render();clearTimeout(saveT);await svSave(true);if(SV.err)toast(SV.err,true);if(w.box.isConnected)w=draw()};
@@ -4187,15 +4250,15 @@ function cueSetOpen(id,btn){const dev=()=>((SV.P.preview&&SV.P.preview.cue_devic
  const draw=()=>{const d=dev();if(!d)return w;const c=d.count,list=c?sounds():[],locked=c&&c.lock,grouped=c&&!locked&&d.type==="midi"&&c.how!=="note"&&c.per>1;let song="";
   const pick=(on,label,what,fn)=>h("button",{class:"btn"+(on?" on":""),"aria-pressed":on?"true":"false",style:"flex:1 1 0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;white-space:normal"+(on?";border-color:var(--violet)":""),onclick:()=>{if(!on)change(fn)}},h("b",{text:label}),h("span",{class:"dim",style:"font-size:12px;font-weight:400",text:what}));
   const mode=m=>o=>{if(d.usual===m)delete o.mode;else o.mode=m};
-  return popup(d.name+" in this service",[h("div",{style:"display:flex;gap:8px"},pick(!c,"Song patches","Each song calls its own saved numbers, the same every week.",mode("song")),
-    pick(!!c,"Built for this set","The numbers count through this service in order.",mode("set"))),
-   grouped?h("div",{style:"display:flex;gap:8px"},pick(c.group==="song","One preset per song","Its snapshots in order inside it.",o=>{o.group="song"}),pick(c.group==="run","One long run","Straight through the set.",o=>{o.group="run"})):"",
+  return popup(d.name+" in this service",[h("div",{style:"display:flex;gap:8px"},pick(!c,"Song cues","Sent as they're saved with each song, the same in every service.",mode("song")),
+    pick(!!c,"Service cues","Numbered in order through this service.",mode("set"))),
+   grouped?h("div",{style:"display:flex;gap:8px"},pick(c.group==="song","New program for each song","Its cues are numbered inside it.",o=>{o.group="song"}),pick(c.group==="run","Straight through","Songs share programs.",o=>{o.group="run"})):"",
    c&&list.length?h("div",{class:"cuelist"},...list.flatMap(x=>[x.song!==song?h("div",{class:"song",text:song=x.song}):"",h("span",{class:x.why?"amber":"",text:x.what}),h("span",{text:x.label||"No label"},x.new?h("small",{class:"amber",text:" new"}):""),h("span",{class:"dim",style:"font-size:12px",text:x.why||x.at.join(", ")})])):
     c?h("div",{class:"dim",text:"No cues for "+d.name+" in this service yet."}):"",
-   c&&list.length?h("div",{class:"dim",style:"font-size:12.5px",text:(locked?"These numbers stay put when songs move. New cues go after them.":"These numbers change if the order does. Once it's built, keep them.")+(d.type==="midi"&&c.how!=="note"?" Preset 1 is the board's first, program 0.":"")}):"",
-   h("div",{class:"dlgbtns"},c?h("button",{class:"btn",onclick:()=>{w.close();location.hash="#settings/production/cued-h"}},"How it counts…"):"",
+   c&&list.length?h("div",{class:"dim",style:"font-size:12.5px",text:(locked?"These numbers stay put when songs move. New cues go after them.":"These numbers change if the order does. Keep them once the device is set up to match.")+(d.type==="midi"&&c.how!=="note"?" Programs count from 0. A device that counts from 1 shows one more.":"")}):"",
+   h("div",{class:"dlgbtns"},c?h("button",{class:"btn",onclick:()=>{w.close();location.hash="#settings/production/cued-h"}},"Numbering…"):"",
     list.length?h("button",{class:"btn",onclick:async()=>{let s="";const t=list.map(x=>(x.song!==s?(s?"\n":"")+(s=x.song)+"\n":"")+[x.what,x.label,x.at.join(", ")].filter(Boolean).join(" · ")).join("\n");try{await navigator.clipboard.writeText(t);toast("Copied")}catch(e){toast("Couldn't copy it.",true)}}},"Copy list"):"",
-    c&&list.length?(locked?h("button",{class:"btn",onclick:()=>change(o=>{delete o.lock})},"Number it again"):h("button",{class:"btn primary",onclick:()=>change(o=>{const set=Object.assign({},c);delete set.lock;o.lock={set,at:Object.fromEntries(list0().map(x=>[x.sound,x.n]))}})},"It's built: keep these")):"")],{id:"cueset",anchor:btn,width:560})};
+    c&&list.length?(locked?h("button",{class:"btn",onclick:()=>change(o=>{delete o.lock})},"Number again"):h("button",{class:"btn primary",onclick:()=>change(o=>{const set=Object.assign({},c);delete set.lock;o.lock={set,at:Object.fromEntries(list0().map(x=>[x.sound,x.n]))}})},"Keep these numbers")):"")],{id:"cueset",anchor:btn,width:560})};
  const list0=()=>((SV.P.preview&&SV.P.preview.segments)||[]).flatMap(g=>(g.cues||[]).filter(c=>c.id===id&&c.n!=null));
  let w=null;w=draw()}
 // a song's sections drawn to scale, one block per section: click a block to loop it in this service (AbleSet loops
@@ -4284,7 +4347,7 @@ function tempoLane(g,P,i,r,seg,secs){const bar=seg.measure||4,pulse=seg.pulse||1
   s.innerHTML='<polygon points="0,44 '+line.join(" ")+' 100,44"/><polyline points="'+line.join(" ")+'"/>';c.append(s);
   const inside=t=>t>=a-1e-6&&(t<b-1e-6||k===secs.length-1);
   if(!k)c.append(h("span",{class:"tlval",style:"left:5px;top:"+(y(seg.bpm)+4)+"px",text:fmtBpm(seg.bpm)}));
-  for(const m of marks){const on=!!(pick&&pick.k===m.k),word=m.d?fmtBpm(Math.abs(m.o.by))+" BPM "+(m.o.by>0?"slower":"faster")+" into ":"Tempo into ";
+  for(const m of marks){const on=!!(pick&&pick.k===m.k),word=m.d?slowBy(m.o.by)+" BPM into ":"Tempo into ";
    if(m.d&&m.d.land-m.d.from>1e-6&&inside(m.d.from))c.append(h("button",{id:"slowfrom-"+m.k,class:"tlfrom",style:"left:"+pc(m.d.from)+"%;top:"+y(beatAt(m.d.from))+"px","aria-label":"Where it starts to change into "+ids(m.k)+": over "+slowBars(m.o.bars),title:"Starts here. Drag it, or press ← and →, for a longer or shorter change",onclick:()=>{SV.slow={id:r.id,k:m.k};SV.gapFocus="slowfrom-"+m.k;render()},onkeydown:keys(m,true),onpointerdown:drag(m,true)}));
    if(inside(m.beat)){c.append(h("button",{id:"slow-"+m.k,class:"tldot"+(m.d?" set":"")+(on?" on":""),"aria-pressed":on?"true":"false",style:"left:"+pc(m.beat)+"%;top:"+y(beatAt(m.beat))+"px","aria-label":word+ids(m.k),
      title:word+ids(m.k)+(on?". ↓ and ↑ change it, ← and → move it a beat (Shift: a bar)":""),onclick:()=>{SV.slow={id:r.id,k:m.k,bars:m.o.bars,at:m.o.at};SV.gapFocus="slow-"+m.k;render()},onkeydown:keys(m,false),onpointerdown:m.d||on?drag(m,false):null}));
@@ -4294,11 +4357,13 @@ function tempoLane(g,P,i,r,seg,secs){const bar=seg.measure||4,pulse=seg.pulse||1
  const off=m.o.at/pulse,where=off?slowBeats(Math.abs(off))+(off<0?" before ":" into "):"into ",num=t=>{const v=parseFloat(String(t).replace("−","-").replace(",","."));return isFinite(v)?v:null};
  g.append(h("div",{class:"tledit",role:"group","aria-label":"Tempo into "+ids(m.k),onkeydown:e=>{if(e.key==="Escape"&&e.target.tagName!=="INPUT"){e.stopPropagation();letGo()}}},
   h("b",{text:(off?"":"Into ")+(off?where.charAt(0).toUpperCase()+where.slice(1):"")+ids(m.k)}),
-  numBox({label:"BPM slower",name:"Slower by",unit:"BPM",text:fmtBpm(m.o.by),parse:num,set:v=>set(m,{by:v}),dec:()=>set(m,{by:m.o.by-1}),inc:()=>set(m,{by:m.o.by+1}),changed:false,reset:()=>{}}),
+  numBox({label:"Tempo change",name:"Change",unit:"BPM",text:slowBy(m.o.by),parse:num,set:v=>set(m,{by:v?-v:0}),dec:()=>set(m,{by:m.o.by+1}),inc:()=>set(m,{by:m.o.by-1}),changed:false,reset:()=>{}}),
   numBox({label:"Bars it takes",name:"over",unit:"bars",text:String(Math.round(m.o.bars*100)/100),parse:num,set:v=>reach(m,Math.max(0,v)*bar-(m.d?m.d.land-m.d.from:m.o.bars*bar)),dec:()=>reach(m,-bar),inc:()=>reach(m,bar),decOff:!m.o.bars,changed:false,reset:()=>{}}),
   m.d?h("button",{class:"btn small play",disabled:SV.saving||LS.busy?true:null,title:"Plays from a bar before it starts to change",onclick:()=>{lsWake();lsStop();const S={play_bpm:seg.bpm,tempo:T};LS.from={key:"r"+i,t:lsSec(S,Math.max(0,m.d.from-bar))};lsPlaySong(r,i)}},"▶ Hear it"):"",
   m.d?h("button",{class:"btn small",onclick:()=>set(m,{by:0})},"Remove"):"",
   h("span",{class:"snote",text:m.d?fmtBpm(m.d.to+m.o.by)+" → "+fmtBpm(m.d.to)+(T.dots.some(d=>d.land>m.d.land)?"":", and it stays there"):"Press ↓ to slow down"})))}
+// a slowdown is saved as BPM slower; on the page down is slower and up is faster, so 2 slower reads −2
+const slowBy=by=>(by>0?"−":by<0?"+":"")+fmtBpm(Math.abs(by));
 const slowBeats=n=>{const v=Math.round(n*100)/100;return v+(v===1?" beat":" beats")};
 
 let buildT=null;
@@ -4544,7 +4609,7 @@ async function setExportRun(){const my=SX,songs=setSongs(),parts=setParts(),kind
 
 // ---- settings ---------------------------------------------------------------------
 const TAGLINE="Organize stems, map lyrics, build sets.";
-const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["rehearsal","Rehearsal"],["colors","Colors"],["services","Service defaults"],["production","Production tracks"],["propresenter","Lyrics"],["model","Local model"],["about","About"],["updates","Updates"]];
+const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["rehearsal","Rehearsal"],["colors","Colors"],["services","Service defaults"],["production","Production tracks"],["controllers","Controllers"],["propresenter","Lyrics"],["model","Local model"],["about","About"],["updates","Updates"]];
 const OLD_TABS={general:"library",auxes:"stems",midi:"propresenter",pc:"profile",template:"library"};
 let UPD=null,updChecking=false,updChecked=null,UPG=null;
 async function loadUpdate(){if(updChecking)return;updChecking=true;if(UPD&&view==="settings")render();try{UPD=await api("/api/app/update")}catch(e){UPD={error:e.message}}updChecking=false;updChecked=new Date();if(view==="settings")render();else renderNav()}
@@ -4791,19 +4856,19 @@ function midiOutPick(now,set,ports,blank,label,again=render){if(midiTyping===lab
   now&&!ports.includes(now)?h("span",{class:"dim",style:"font-size:12px",title:"Fine if it's on the Mac that plays the set",text:"Not found here"}):"")}
 const channelPick=(d,label,all,again=render)=>h("label",{class:"optrow",style:"gap:6px;flex-wrap:nowrap"},h("span",{class:"dim",style:"font-size:12px",text:"Channel"}),h("select",{class:"in","aria-label":label,onchange:e=>{d.channel=+e.target.value;again()}},
   ...(all?[h("option",{value:"0",selected:!d.channel,text:"All"})]:[]),...[...Array(16)].map((_,n)=>h("option",{value:String(n+1),selected:d.channel===n+1,text:String(n+1)}))));
-// how a device's numbers count when its board or cue list is built for the set (cue_numbers.py)
+// how a device's service cues are numbered (cue_numbers.py)
 function cueCounting(PR,d,btn){const c=Object.assign({},PR.cue_counting[d.type],d.set),set=o=>{Object.assign(c,o);d.set=Object.assign({},c);render();draw()};
  const f=(label,el,tip)=>h("label",{class:"optrow",style:"justify-content:space-between;gap:12px",title:tip||null},h("span",{text:label}),el);
  const num=(k,label,lo,hi,tip,blank)=>f(label,h("input",{class:"in",type:"number",min:String(lo),max:String(hi),style:"width:90px",value:blank&&c[k]<0?"":String(c[k]),placeholder:blank||"",onchange:e=>{const t=e.target.value.trim(),v=Math.round(+t);if(!t&&blank)set({[k]:-1});else if(t&&v>=lo&&v<=hi)set({[k]:v});else{toast(label+": "+lo+" to "+hi,true);draw()}}}),tip);
  const sel=(k,label,list)=>f(label,h("select",{class:"in",onchange:e=>{const v=e.target.value;set(k==="how"?{how:v,per:v==="snap"?8:1,group:v==="snap"?"song":"run"}:{[k]:v})}},...list.map(([v,t])=>h("option",{value:v,selected:c[k]===v,text:t}))));
- const draw=()=>popup("How "+(d.name||"this device")+" counts",[h("div",{class:"dim",text:"Used in services where it's built for the set."}),
-  ...(d.type==="osc"?[f("Command",h("input",{class:"in",style:"width:290px",value:c.text,placeholder:'/cmd "Goto Sequence 1 Cue {n}"',spellcheck:"false",onchange:e=>set({text:e.target.value.trim()})})),
-    h("div",{class:"dim",style:"font-size:12.5px",text:"{n} is where the cue's number goes."}),num("first","First number",0,99999)]
-   :[sel("how","Each sound is",[["snap","A preset and one of its snapshots"],["program","A preset of its own"],["note","A note"]]),
-    c.how==="snap"?num("per","Snapshots in a preset",1,128):c.how==="program"?num("per","Presets kept together",1,128,"Like the 5 slots of a performance. 1: they aren't grouped"):"",
-    c.how==="snap"?num("cc","Snapshots are picked by CC",0,127,"The controller's values count from 0"):"",
-    c.how!=="note"&&c.per>1?sel("group","Usually laid out as",[["song",c.how==="snap"?"One preset per song":"A new group for each song"],["run","One long run through the set"]]):"",
-    num("first",c.how==="note"?"First note":"First program",0,127,c.how==="note"?"":"Program 0 is the first preset"),c.how!=="note"?num("bank","Bank",0,127,"Bank (CC 32), or empty for none","none"):""]),
+ const draw=()=>popup((d.name||"Device")+" numbering",[h("div",{class:"dim",text:"How its service cues are numbered."}),
+  ...(d.type==="osc"?[f("Command",h("input",{class:"in",style:"width:290px",value:c.text,placeholder:'/cue/{n}',spellcheck:"false",onchange:e=>set({text:e.target.value.trim()})})),
+    h("div",{class:"dim",style:"font-size:12.5px",text:"What to send for each cue. {n} is where its number goes."}),num("first","First number",0,99999)]
+   :[sel("how","Each cue sends",[["snap","A program and a control change"],["program","A program change"],["note","A note"]]),
+    c.how==="snap"?num("per","Cues in each program",1,128):c.how==="program"?num("per","Programs in a group",1,128,"For a device that keeps its programs in banks or groups. 1: no groups"):"",
+    c.how==="snap"?num("cc","Controller (CC)",0,127,"Its value picks the cue inside the program, from 0"):"",
+    c.how!=="note"&&c.per>1?sel("group","Usually numbered",[["song",c.how==="snap"?"New program for each song":"New group for each song"],["run","Straight through"]]):"",
+    num("first",c.how==="note"?"First note":"First program",0,127,c.how==="note"?"":"Programs count from 0. A device that counts from 1 shows one more."),c.how!=="note"?num("bank","Bank",0,127,"Bank (CC 32), or empty for none","none"):""]),
   h("label",{class:"optrow"},h("input",{type:"checkbox",checked:c.reuse,onchange:e=>set({reuse:e.target.checked})}),h("span",{text:"A cue that comes back in a song keeps its number"}))],{id:"cuecount",anchor:btn,width:440});draw()}
 // Settings > Production tracks > MIDI and OSC devices: where each one's cues go
 function cueDeviceRows(PR,T){const list=PS.cue_devices,field=(label,el)=>h("label",{class:"optrow",style:"gap:6px;flex-wrap:nowrap"},h("span",{class:"dim",style:"font-size:12px",text:label}),el);
@@ -4813,11 +4878,11 @@ function cueDeviceRows(PR,T){const list=PS.cue_devices,field=(label,el)=>h("labe
  const own=d=>{const k=Object.keys(T.midi||{}).find(n=>n.trim().toLowerCase()===d.name.trim().toLowerCase());return k?T.midi[k]:""};
  const out=d=>{const t=own(d);return midiOutPick(d.midi_out,v=>{d.midi_out=v},PR.midi_outputs,t?"Template's ("+t+")":"Pick an output","MIDI output for "+(d.name||"this device"))};
  return h("div",{},...list.map((d,i)=>h("div",{class:"optrow",style:"gap:8px;margin-bottom:12px;flex-wrap:wrap"},
-   box(d,"name","Name",{id:"cued-"+d.id,style:"width:210px",maxlength:"40",placeholder:"Like Pedalboard or Lights","aria-label":"Device "+(i+1)+" name"}),h("span",{class:"pill",text:d.type==="osc"?"OSC":"MIDI"}),
+   box(d,"name","Name",{id:"cued-"+d.id,style:"width:210px",maxlength:"40",placeholder:"Device name","aria-label":"Device "+(i+1)+" name"}),h("span",{class:"pill",text:d.type==="osc"?"OSC":"MIDI"}),
    ...(d.type==="osc"?[field("Address",box(d,"host","Address",{style:"width:150px",placeholder:"192.168.1.25"})),field("Port",box(d,"port","Port",{style:"width:84px",type:"number",min:"1",max:"65535"}))]
     :[field("Output",out(d)),d.midi_out?channelPick(d,"MIDI channel for "+(d.name||"this device")):""]),
-   field("Usually",h("select",{class:"in","aria-label":"How "+(d.name||"this device")+" is usually used",title:"A service can change it, on the device's cue lane",onchange:e=>{if(e.target.value==="set")d.mode="set";else delete d.mode;render()}},h("option",{value:"song",selected:d.mode!=="set",text:"Song patches"}),h("option",{value:"set",selected:d.mode==="set",text:"Built for each set"}))),
-   h("button",{class:"btn small","aria-haspopup":"dialog","aria-label":"How "+(d.name||"this device")+" counts",onclick:e=>cueCounting(PR,d,e.currentTarget)},"How it counts…"),
+   field("Usually",h("select",{class:"in","aria-label":"How "+(d.name||"this device")+" is usually used",title:"A service can change it, on the device's cue lane",onchange:e=>{if(e.target.value==="set")d.mode="set";else delete d.mode;render()}},h("option",{value:"song",selected:d.mode!=="set",text:"Song cues"}),h("option",{value:"set",selected:d.mode==="set",text:"Service cues"}))),
+   h("button",{class:"btn small","aria-haspopup":"dialog","aria-label":"Numbering for "+(d.name||"this device")+"'s service cues",onclick:e=>cueCounting(PR,d,e.currentTarget)},"Numbering…"),
    h("button",{class:"btn small danger","aria-label":"Remove "+(d.name||"this device"),onclick:()=>{list.splice(i,1);render()}},"Remove"))),
   h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},add("midi"),add("osc")),
   h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Bridgework makes a track for each device that has cues, so the template doesn't need one. OSC is sent by AbleSet Pro."+(PR.midi_outputs.length?"":" No MIDI outputs found on this Mac.")}))}
@@ -4876,7 +4941,7 @@ function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
    h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},h("button",{class:"btn small dashed",onclick:()=>{PS.trigger_tracks.push({name:"Trigger "+(PS.trigger_tracks.length+1)+" Enable",out:freeOut(),file:""});render()}},"+ Add trigger enable"),
     h("button",{class:"btn small",onclick:()=>reveal({sub:"Production"})},"Show Production folder")),
    h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Your own tone files go in Config/Production. In a service, click a gate to switch its tone off for sections of a song."}))),
-  sec("cued-h","MIDI and OSC devices","What the Song editor's Cues tab can control, like a pedalboard or the lights",cueDeviceRows(PR,T)),
+  sec("cued-h","MIDI and OSC devices","Anything that takes MIDI or OSC. Add cues for it in the Song editor's Cues tab",cueDeviceRows(PR,T)),
   sec("ltc-h","LTC","Timecode for lights and video",h("div",{class:"form"},
    h("span",{class:"dim"},"Name"),h("div",{},h("input",{class:"in",style:"width:210px",maxlength:"40","aria-label":"LTC track name",value:PS.ltc.name||"",placeholder:T.ltc?T.ltc.name:"LTC",oninput:e=>{const v=e.target.value;if(v.trim())PS.ltc.name=v;else delete PS.ltc.name},onchange:()=>render()})),
    h("span",{class:"dim"},"Output"),h("div",{class:"optrow",style:"gap:8px"},outSel(PS.ltc,MONO,"LTC output",T.ltc),T.ltc||PS.ltc.out?"":h("span",{class:"dim",text:"No LTC track until you pick one"})),
@@ -4936,6 +5001,22 @@ let SETDIRTY=null,SETSAVE=null;     // asks the open settings page whether it ha
 // One save bar for every settings page that has a Save: always the first thing, in the same place.
 // o: {dirty(): are there unsaved changes, save(): saves them, undo(): puts the saved values back,
 //     label: the Save button's name, extra: buttons to show at the left}
+// Settings > Controllers: the MIDI note that starts each song in a service's Live set, beside the key that always does
+const noteName=n=>["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][n%12]+(Math.floor(n/12)-2);     // as Live writes it: 60 is C3
+function controllerSettings(sec,save,m){const N=SET.song_notes,D=SET.song_notes_default;
+ const ch=h("select",{class:"in",id:"snch"},...[...Array(16)].map((_,i)=>h("option",{value:String(i+1),selected:N.channel===i+1,text:String(i+1)})));
+ const rows=N.notes.map((v,i)=>{const name=h("span",{class:"dim mono",style:"width:44px"}),box=h("input",{class:"in",id:"sn"+(i+1),type:"number",min:0,max:127,value:v==null?"":String(v),placeholder:"None",style:"width:90px","aria-label":"MIDI note for song "+(i+1)});
+  const say=()=>{const t=box.value.trim(),n=+t;name.textContent=t!==""&&Number.isInteger(n)&&n>=0&&n<=127?noteName(n):""};box.addEventListener("input",say);say();return {box,name,say}});
+ const now=()=>({channel:+ch.value,notes:rows.map(r=>r.box.value.trim()===""?null:+r.box.value)});
+ const usual=h("button",{class:"btn small",title:"Put back the channel and notes Bridgework came with",onclick:()=>{ch.value=String(D.channel);rows.forEach((r,i)=>{r.box.value=String(D.notes[i]);r.say()});ch.dispatchEvent(new Event("change",{bubbles:true}))}},"Reset to built-in");
+ settingsBar(m,{dirty:()=>JSON.stringify(now())!==JSON.stringify({channel:N.channel,notes:N.notes}),save:()=>save({song_notes:now()},"Saved for every Mac. Sets built from now on use these."),undo:()=>render()});
+ const cell=(t,w)=>h("span",{class:"dim",style:"font-size:12px;width:"+w+"px",text:t});
+ return [sec("songn-h","Song shortcuts","Jump to a song in the Live set from a MIDI controller or the keyboard",h("div",{},
+  h("div",{class:"optrow",style:"margin-bottom:14px"},h("label",{for:"snch",class:"dim",style:"width:132px"},"MIDI channel"),ch),
+  h("div",{class:"optrow",style:"margin-bottom:6px"},cell("Song",60),cell("Key",64),cell("MIDI note",90)),
+  ...rows.map((r,i)=>h("div",{class:"optrow",style:"margin-bottom:6px"},h("label",{for:"sn"+(i+1),style:"width:60px",text:String(i+1)}),h("span",{class:"mono",style:"width:64px",text:String(i+1)}),r.box,r.name)),
+  h("div",{class:"optrow",style:"margin-top:10px"},usual),
+  h("p",{class:"ro-note",style:"margin:12px 0 0",text:"Songs are numbered as in the service order; other items don't count. Leave a note blank for a song with only its key. Key 0 goes to the Call to Worship. Sets that are already built keep the notes they have."})))]}
 function settingsBar(m,o){
  const note=h("span",{class:"amber",role:"status"}),undo=h("button",{class:"btn small",onclick:()=>{for(const x of m.querySelectorAll("[data-typed]"))delete x.dataset.typed;o.undo()}},"Undo changes"),
   sv=h("button",{class:"btn primary",onclick:o.save},o.label||"Save");
@@ -5040,6 +5121,7 @@ function settingsView(){SETDIRTY=SETSAVE=null;if(!SET){loadSettings();return h("
    undo:()=>{colorsState=sectState=null;colorPick=null;render()}})}
  if(setTab==="production")m.append(...productionSettings(sec,save,m));
  if(setTab==="stems")m.append(...stemsSettings(sec,save,m));
+ if(setTab==="controllers")m.append(...controllerSettings(sec,save,m));
  if(setTab==="rehearsal")m.append(...rehearsalSettings(sec,save,m));
  if(setTab==="propresenter"){const PRX=SET.production,LT=tplRig().lyrics;if(!LYM)LYM={...PRX.rig.lyrics};
   const lym=h("div",{class:"optrow",style:"gap:8px"}),lymAgain=()=>{lymDraw();lym.dispatchEvent(new Event("change",{bubbles:true}))},lymDraw=()=>lym.replaceChildren(midiOutPick(LYM.port,v=>{LYM.port=v},PRX.midi_outputs,LT?"Template's ("+LT.port+", channel "+LT.channel+")":"Template's","MIDI output to ProPresenter",lymAgain),

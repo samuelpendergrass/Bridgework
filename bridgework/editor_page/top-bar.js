@@ -19,7 +19,7 @@ function tabState(k){const ok=n=>({st:"ok",note:n}),miss=n=>({st:"miss",note:n})
   if(!hasTiming())return miss("Lyric timing not tapped, so no lyric cues");
   return ok("Lyrics and timing done")}
  if(k==="cues"){const cs=S.cues||[],bad=cs.filter(cueBad).length;if(bad)return miss(bad+" cue"+(bad>1?"s":"")+" won't be sent");
-  return cs.length?ok(cs.length+" cue"+(cs.length>1?"s":"")):opt("Optional: MIDI and OSC for pedalboards and lights")}
+  return cs.length?ok(cs.length+" cue"+(cs.length>1?"s":"")):opt("Optional: MIDI and OSC for other gear")}
  if(k==="arrange"){const n=((S.settings&&S.settings.arrangements)||[]).length;
   return n?ok(n+" arrangement"+(n>1?"s":"")+" besides the song as downloaded"):opt("Optional: the song as downloaded is always there")}
  return opt("")}

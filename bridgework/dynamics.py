@@ -67,9 +67,12 @@ def _parts(text: str, title: str = "") -> Tuple[Optional[re.Match], List[re.Matc
     return source, mine, groups, t
 
 
+THEM = re.compile(r"\b(them|those|these|both|it) (how|the way)\b", re.I)    # "play them how they play verse 3": which ones was said before, so the model reads it
+
+
 def wanted(text: str, title: str = "") -> bool:
     """Whether a message asks for one section's dynamics in others."""
-    if not ABOUT.search(text) or NOT.search(text):
+    if not ABOUT.search(text) or NOT.search(text) or THEM.search(text):
         return False
     source, mine, groups, read = _parts(text, title)
     if not source:

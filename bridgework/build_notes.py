@@ -19,7 +19,7 @@ KINDS = {
     "too-many-slides": (FIX, "lyrics", "Too many slides to cue", "Open the lyrics", "song:lyrics"),
     "not-in-playlist": (FIX, "lyrics", "Missing from the ProPresenter playlist", "", ""),
     "cue-unsent": (FIX, "cues", "Some cues won't be sent", "Open the cues", "song:cues"),
-    "cue-new": (CHECK, "cues", "Cues added after the board was built", "Open the song", "item"),
+    "cue-new": (CHECK, "cues", "Cues added after the numbers were kept", "Open the song", "item"),
     "cue-output": (FIX, "cues", "Some cues have nowhere to go", "Open Settings", "settings:production"),
     "lyrics-output": (FIX, "lyrics", "ProPresenter won't follow the lyrics", "Open Settings", "settings:propresenter"),
     "pads-aux": (FIX, "pads", "Pads or the Drum Pad go nowhere", "Open Settings", "settings:production"),

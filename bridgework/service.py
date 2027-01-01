@@ -558,22 +558,59 @@ def group_output(body: str, output: str) -> str:
 
 # --- writing ---------------------------------------------------------------------
 
-LOCATOR_CHANNEL = 9         # channel 10, as Live stores it
 # Notes that start songs 1 to 9: a pad controller's rows of four, as in the Christmas Eve 2026 set (1-4 on one row,
-# 5-8 on the row below; 9 begins the row above, and 48 and 49 are Live's Play and Stop there). Like the keys, they stop at 9
-LOCATOR_NOTES = (40, 41, 42, 43, 36, 37, 38, 39, 44)
+# 5-8 on the row below; 9 begins the row above, and 48 and 49 are Live's Play and Stop there). Like the keys, they stop at 9.
+# Settings > Controllers changes them (Config/settings.json "song_notes"); a None there is a song with no note
+SONG_NOTES_DEFAULT = {"channel": 10, "notes": [40, 41, 42, 43, 36, 37, 38, 39, 44]}
+
+
+def clean_song_notes(raw) -> dict:
+    """{"channel": 1 to 16, "notes": [nine notes, None for none]}; ValueError says what's wrong. None: the usual ones."""
+    if raw is None:
+        return {"channel": SONG_NOTES_DEFAULT["channel"], "notes": list(SONG_NOTES_DEFAULT["notes"])}
+
+    def whole(v, low, high, what):
+        try:
+            n = int(str(v).strip())
+        except ValueError:
+            n = low - 1
+        if not low <= n <= high:
+            raise ValueError(f"{what} must be a number from {low} to {high}.")
+        return n
+    most = len(SONG_NOTES_DEFAULT["notes"])
+    notes = raw.get("notes") if isinstance(raw, dict) else None
+    if not isinstance(notes, list) or len(notes) != most:
+        raise ValueError(f"There should be {most} song notes.")
+    out = [None if n is None or not str(n).strip() else whole(n, 0, 127, f"Song {i}'s note") for i, n in enumerate(notes, 1)]
+    for i, n in enumerate(out):
+        if n is not None and n in out[:i]:
+            raise ValueError(f"Songs {out.index(n) + 1} and {i + 1} have the same note, {n}.")
+    return {"channel": whole(raw.get("channel"), 1, 16, "The MIDI channel"), "notes": out}
+
+
+SONG_NOTES = clean_song_notes(None)
+
+
+def configure(cfg: dict) -> None:
+    """Put the shared settings' song notes in place (app.apply_shared)."""
+    try:
+        got = clean_song_notes(cfg.get("song_notes"))
+    except ValueError:                      # a file changed by hand: the usual notes
+        got = clean_song_notes(None)
+    SONG_NOTES.update(got)
 
 
 def locator_mappings(layout: Layout) -> List[Optional[Tuple[str, int]]]:
     """(computer key, MIDI note) for each of the layout's locators, None where it has neither. Songs go by their
     number in the service order (the numbered circles in the app), which other items don't add to: keys 1 to 9 and
-    LOCATOR_NOTES, nothing after that (past_shortcuts says so). The Call to Worship gets key 0 and no note (-1)."""
+    SONG_NOTES, nothing after that (past_shortcuts says so). The Call to Worship gets key 0 and no note (-1)."""
     numbers = {(ps.start, ps.title): n for n, ps in enumerate(layout.songs, 1)}
     out: List[Optional[Tuple[str, int]]] = []
     for t, name in layout.locators:
         n = numbers.get((t, name))
-        if n is not None and n <= len(LOCATOR_NOTES):
-            out.append((str(n), LOCATOR_NOTES[n - 1]))
+        if n is not None and n <= len(SONG_NOTES["notes"]):
+            note = SONG_NOTES["notes"][n - 1]
+            out.append((str(n), -1 if note is None else note))
         elif name == f"{CALL_TO_WORSHIP} [nosong]":
             out.append(("0", -1))
         else:
@@ -583,7 +620,7 @@ def locator_mappings(layout: Layout) -> List[Optional[Tuple[str, int]]]:
 
 def past_shortcuts(songs: List[PlacedSong]) -> List[Note]:
     """What to say when a service has more songs than there are keys and notes for."""
-    most = len(LOCATOR_NOTES)
+    most = len(SONG_NOTES["notes"])
     left = [f"{n}. {ps.title}" for n, ps in enumerate(songs, 1) if n > most]
     if not left:
         return []
@@ -594,7 +631,7 @@ def past_shortcuts(songs: List[PlacedSong]) -> List[Note]:
 def _mapping(key: str, note: int) -> str:
     """A locator's key and MIDI mapping, laid out as a set saved by Live 12.4."""
     pad = "\n\t\t\t\t\t"
-    values = (("PersistentKeyString", key), ("IsNote", "true"), ("Channel", LOCATOR_CHANNEL if note >= 0 else -1),
+    values = (("PersistentKeyString", key), ("IsNote", "true"), ("Channel", SONG_NOTES["channel"] - 1 if note >= 0 else -1),
               ("NoteOrController", note), ("LowerRangeNote", -1), ("UpperRangeNote", -1), ("ControllerMapMode", 0))
     return f"{pad}<Mapping>" + "".join(f'{pad}\t<{k} Value="{v}" />' for k, v in values) + f"{pad}</Mapping>"
 
@@ -770,7 +807,7 @@ def cue_tracks(layout: Layout, notes: List[str], spans: dict, production=None) -
         if (d.get("count") or {}).get("lock") is not None:
             new = {f["sound"]: f for f in cues.fires(parts, [d]) if f.get("new")}
             for f in new.values():
-                notes.append(Note(f"{f['part']['ps'].label}: {f['cue']['label'] or 'a cue'} ({f['what']}) was added after {d['name']} was built",
+                notes.append(Note(f"{f['part']['ps'].label}: {f['cue']['label'] or 'a cue'} ({f['what']}) was added after {d['name']}'s numbers were kept",
                                   "cue-new", f["part"]["ps"].item.id))
     return out
 

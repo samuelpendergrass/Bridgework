@@ -69,6 +69,7 @@ const FIND=[
  {in:"Song",t:"Save & build the song",at:"top right",w:"save build make ableton live als set finish",spot:fdQ(".edbar .buildbar")},
  // the Library
  {in:"Library",t:"Add a song",at:"Add song",w:"add new song import multitracks download ableton zip upload create mp3 recording bridgework",run:()=>addSongDialog()},
+ {in:"Library",t:"Sort the songs",at:"the list's headings",w:"sort order songs alphabetical most played recently played last played least year date added newest artist key bpm",spot:fdQ("#sortbtn")},
  {in:"Library",t:"Library folders",at:"the folders",w:"folder folders campus organize add planning center list browse",spot:fdQ(".libside")},
  {in:"Library",t:"Move or loan a song",at:"Folder",w:"move song folder loan borrow share campus organize put",song:1,spot:fdQ('.songopen [data-part="folder"]')},
  {in:"Library",t:"Keep a song on this Mac",at:"Google Drive",w:"offline download google drive online cloud mac available pin missing local files wifi",song:1,spot:fdQ('tr.sel [data-part="drive"]')},
@@ -94,6 +95,7 @@ const FIND=[
  {in:"Settings",t:"Drum trigger tracks",at:"Production tracks",to:"production/trg-h",w:"drum trigger triggers gate enable tone output volume"},
  {in:"Settings",t:"LTC output",at:"Production tracks",to:"production/ltc-h",w:"ltc timecode smpte lights lighting output volume"},
  {in:"Settings",t:"MIDI and OSC devices",at:"Production tracks",to:"production/cued-h",w:"midi osc device devices output channel port helix pedalboard lights lighting cues"},
+ {in:"Settings",t:"Song shortcuts: MIDI notes and keys",at:"Controllers",to:"controllers/songn-h",w:"controller controllers midi note notes channel pad pads launchpad keyboard shortcut shortcuts locator locators jump"},
  {in:"Settings",t:"Lyric text rules",at:"Lyrics",to:"propresenter/lr-h",w:"lyrics text rules comma punctuation characters remove question marks propresenter"},
  {in:"Settings",t:"Lyric editor snap",at:"Lyrics",to:"propresenter/le-h",w:"lyrics lyric snap grid tap timing"},
  {in:"Settings",t:"ProPresenter port, notes and library",at:"Lyrics",to:"propresenter/midi-h",w:"propresenter midi note notes slide library playlist connect cue channel output"},
