@@ -49,6 +49,7 @@ from . import song_lyrics
 from . import rebuild
 from . import rehearsal
 from . import spanish_engine
+from . import tempo
 from . import themes
 from . import set_rehearsal
 from . import custom_tracks
@@ -1630,7 +1631,8 @@ def preview_segments(rows: list, layout, pplan=None) -> list:
         if sg.song:
             ps = sg.song
             seg = {"row": i, "kind": "song", "start": ps.start, "end": ps.end, "audio_end": ps.audio_end,
-                   "bpm": ps.bpm, "transpose": ps.transpose,
+                   "bpm": ps.bpm, "end_bpm": ps.end_bpm, "transpose": ps.transpose,
+                   "measure": float(ps.song.numerator or service.BAR), "pulse": ps.pulse, "own_set": bool(ps.song.set_path),
                    "sections": [{"key": k, "name": p.name, "start": (ps.start + p.dst_start) / service.BAR + 1,
                                  "end": (ps.start + p.dst_end) / service.BAR + 1}
                                 for k, p in zip(production.section_keys([p.name for p in ps.placements]), ps.placements)]}
@@ -2285,7 +2287,8 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
             cues = []
         out[str(it.id)] = {"id": rel_id(lib.resolve(), f.resolve()), "title": it.title, "sequence": it.sequence or None,
                            "steps": service.transpose_steps(song.key, it.key) if song.key and it.key else 0,
-                           "mix": it.mix, "bpm": song.bpm, "play_bpm": placed.bpm,
+                           "mix": it.mix, "bpm": song.bpm, "play_bpm": placed.bpm, "end_bpm": placed.end_bpm,
+                           "tempo": tempo.summary(placements, placed.bpm, song.numerator) if placed.slows[0] else None,
                            "count_in": first.dst_end if first is not None and si.is_count_in(first.name) else 0.0,
                            "end": placed.end, "length": placed.audio_end, "lyrics": cues}
     return {"songs": out, "notes": notes, "pitch": rehearsal.tool_status()["tools"]["rubberband"]}

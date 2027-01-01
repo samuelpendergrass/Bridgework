@@ -30,6 +30,7 @@ const FIND=[
  {in:"Service",t:"Stop or play through after a song",at:"between songs",w:"pause stop continue playback transition flow straight automatically next wait",after:1,pick:fdBetween,none:NO_BETWEEN,spot:fdPart("Playback")},
  {in:"Service",t:"Key for this service",at:"a song",w:"key transpose pitch higher lower capo sing range semitones",song:1,pick:fdRow,none:NO_SONG,spot:fdPart("Key")},
  {in:"Service",t:"Tempo for this service",at:"a song",w:"tempo bpm speed faster slower",song:1,pick:fdRow,none:NO_SONG,spot:fdPart("Tempo")},
+ {in:"Service",t:"Slow a song down partway through",at:"a song, under Sections",w:"slow down slower ritard rit end down chorus ease speed up",song:1,pick:fdRow,none:NO_SONG,spot:fdPart("Sections")},
  {in:"Service",t:"Arrangement for this service",at:"a song",w:"arrangement version order shorter structure pick choose",song:1,pick:fdRow,none:NO_SONG,spot:fdPart("Arrangement")},
  {in:"Service",t:"Mix for this service",at:"a song",w:"mix volume levels mute stems tracks pick choose",song:1,pick:fdRow,none:NO_SONG,spot:fdPart("Mix")},
  {in:"Service",t:"Lyrics earlier or later",at:"a song",w:"lyric timing early late delay offset slides words sync shift",song:1,pick:fdRow,none:NO_SONG,spot:()=>document.querySelector(".insp .lyshift")||fdPanel()},

@@ -1,6 +1,7 @@
 """A song that slows down (or picks up) partway through. An arrangement's block says how the song comes into it:
 `"slow": {"by": 2, "bars": 2}` is 2 BPM slower than just before, eased down over the 2 bars that lead to the block's
-downbeat, and kept from there on. It's a difference, not a tempo, so it works whatever the service plays the song at.
+downbeat, and kept from there on. `"at": -4` with it lands it that many beats before the downbeat instead (or after, when
+it's above 0), for one nudged off the section's start. It's a difference, not a tempo, so it works whatever the service plays the song at.
 
 A tempo lane is `steps`, [(beat, bpm)] in order, each held until the next, and `ramps`, the beats of the steps
 that ease into the next one in a straight line instead, as Live's automation does between two points."""
@@ -11,6 +12,7 @@ from typing import Dict, List, Optional, Tuple
 
 MOST = 60           # BPM a block can slow or pick up by
 LONGEST = 32        # bars it can take
+FARTHEST = 256      # beats it can land from its section's downbeat
 LOWEST, HIGHEST = 20.0, 999.0       # what Live's tempo can be
 HAIR = 0.01         # beats: a step is two points this far apart
 
@@ -22,12 +24,13 @@ def clean(raw) -> Optional[dict]:
     if not isinstance(raw, dict):
         return None
     number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
-    by, bars = raw.get("by"), raw.get("bars", 2)
-    if not number(by) or not number(bars):
+    by, bars, off = raw.get("by"), raw.get("bars", 2), raw.get("at", 0)
+    if not number(by) or not number(bars) or not number(off):
         return None
-    by, bars = round(max(-MOST, min(MOST, by)) * 100) / 100, round(max(0, min(LONGEST, bars)) * 4) / 4
+    by, bars = round(max(-MOST, min(MOST, by)) * 100) / 100, round(max(0, min(LONGEST, bars)), 3)
+    off = round(max(-FARTHEST, min(FARTHEST, off)), 3)
     whole = lambda v: int(v) if v == int(v) else v
-    return {"by": whole(by), "bars": whole(bars)} if by else None
+    return {"by": whole(by), "bars": whole(bars), **({"at": whole(off)} if off else {})} if by else None
 
 
 def of_song(placements, bpm: float, bar: float) -> Tuple[List[Step], List[float]]:
@@ -36,17 +39,19 @@ def of_song(placements, bpm: float, bar: float) -> Tuple[List[Step], List[float]
     from .song_import import is_count_in
     steps, ramps, now = [], [], bpm
     floor = placements[0].dst_end if placements and is_count_in(placements[0].name) else 0.0
-    for p in placements:
-        slow = clean(getattr(p, "slow", None))
-        to = max(LOWEST, min(HIGHEST, now - slow["by"])) if slow else now
-        if to == now or p.dst_start <= floor + 1e-6:        # nothing plays before it to slow down from
+    last = placements[-1].dst_end if placements else 0.0
+    found = [(min(last, p.dst_start + slow.get("at", 0)), slow) for p in placements for slow in [clean(getattr(p, "slow", None))] if slow]
+    for land, slow in sorted(found, key=lambda x: x[0]):
+        to = max(LOWEST, min(HIGHEST, now - slow["by"]))
+        if to == now or land <= floor + 1e-6:               # nothing plays before it to slow down from
             continue
-        a = max(floor, p.dst_start - slow["bars"] * bar)
-        if p.dst_start - a > 1e-6:
-            steps.append((a, now))
+        a = max(floor, land - slow["bars"] * bar)
+        if land - a > 1e-6:
+            if not steps or steps[-1][0] != a:             # (it can start right where the last one ended)
+                steps.append((a, now))
             ramps.append(a)
-        steps.append((p.dst_start, to))
-        now, floor = to, p.dst_start
+        steps.append((land, to))
+        now, floor = to, land
     return steps, ramps
 
 

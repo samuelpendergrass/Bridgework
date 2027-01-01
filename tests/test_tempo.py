@@ -46,10 +46,16 @@ def test_each_change_counts_from_the_one_before():
 
 def test_it_never_eases_through_the_count_in_or_another_change():
     p = parts(("Count In", 8, None), ("Verse", 4, {"by": 9, "bars": 1}), ("Chorus", 4, {"by": 2, "bars": 8}), ("Tag", 4, {"by": 2, "bars": 8}))
-    assert tempo.of_song(p, 72, 4) == ([(8.0, 72), (12.0, 70), (12.0, 70), (16.0, 68)], [8.0, 12.0])
+    assert tempo.of_song(p, 72, 4) == ([(8.0, 72), (12.0, 70), (16.0, 68)], [8.0, 12.0])
 
 
-@pytest.mark.parametrize("raw, want", [({"by": 2, "bars": 2}, {"by": 2, "bars": 2}), ({"by": 2}, {"by": 2, "bars": 2}), ({"by": 1.5, "bars": 99}, {"by": 1.5, "bars": 32}),
+def test_it_can_land_off_the_sections_start():
+    p = parts(("Verse", 32, None), ("Chorus", 16, {"by": 2, "bars": 1, "at": -3}), ("Tag", 16, {"by": 1, "bars": 1, "at": 4}))
+    assert tempo.of_song(p, 72, 4) == ([(25.0, 72), (29.0, 70), (48.0, 70), (52.0, 69)], [25.0, 48.0])
+
+
+@pytest.mark.parametrize("raw, want", [({"by": 2, "bars": 1, "at": -3}, {"by": 2, "bars": 1, "at": -3}), ({"by": 2, "at": 0}, {"by": 2, "bars": 2}),
+                                       ({"by": 2, "bars": 2}, {"by": 2, "bars": 2}), ({"by": 2}, {"by": 2, "bars": 2}), ({"by": 1.5, "bars": 99}, {"by": 1.5, "bars": 32}),
                                        ({"by": 0, "bars": 2}, None), ({"by": "2"}, None), ({"by": True}, None), ({"by": math.nan}, None), (2, None), (None, None)])
 def test_what_is_kept(raw, want):
     assert tempo.clean(raw) == want

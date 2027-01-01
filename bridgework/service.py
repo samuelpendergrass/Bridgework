@@ -105,6 +105,11 @@ class PlacedSong:
         return self.item.bpm or self.song.bpm
 
     @property
+    def pulse(self) -> float:
+        """One beat as it's counted, in quarter notes: one and a half in 6/8, 9/8 and 12/8."""
+        return 1.5 if re.fullmatch(r"(6|9|12)/8", self.song.meter or "") else 1.0
+
+    @property
     def slows(self) -> Tuple[List[Tuple[float, float]], List[float]]:
         """Where its arrangement slows it down: (steps, ramps) in beats from its start (tempo.of_song)."""
         return ([], []) if self.item.steady else tempo_lane.of_song(self.placements, self.bpm, self.song.numerator or BAR)
@@ -348,8 +353,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         wait = key_change_pad_start(0, bpm, *kc) if kc else None
         least = wait if kc else (same_key_gap if same_key_gap is not None and same else gap) * BAR
         early = 0.05 * bpm / 60                           # beats: a count-in this much over the Ending isn't heard
-        measure = float(last.song.numerator or BAR)
-        pulse = 1.5 if re.fullmatch(r"(6|9|12)/8", last.song.meter or "") else 1.0
+        measure, pulse = float(last.song.numerator or BAR), last.pulse
         beat, bar = (max(0.0, math.ceil((least + count - early) / x) * x) for x in (pulse, measure))
         given = it.gap_before if it.gap_before is not None else gap_given
         if it.land_before is not None:
