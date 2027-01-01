@@ -202,12 +202,12 @@ def answer(messages: List[dict], tools: List[dict], hold: Optional[callable] = N
         if ollama:
             got = call.json("POST", "/api/chat", {
                 "model": c["model"], "messages": _messages(messages, True), "tools": fns, "stream": False, "think": c["think"],
-                "keep_alive": c["keep"] * 60, "options": {"num_ctx": CONTEXT, "temperature": 0}})
+                "keep_alive": c["keep"] * 60, "options": {"num_ctx": CONTEXT, "temperature": 0, **({} if c["think"] else {"num_predict": 700})}})
             m = got.get("message")
         else:
             got = call.json("POST", "/v1/chat/completions", {
                 "model": c["model"], "messages": _messages(messages, False), "tools": fns, "temperature": 0, "stream": False,
-                "max_tokens": 3000, "chat_template_kwargs": {"enable_thinking": c["think"]}})
+                "max_tokens": 3000 if c["think"] else 700, "chat_template_kwargs": {"enable_thinking": c["think"]}})
             m = ((got.get("choices") or [{}])[0] or {}).get("message")
     except (OSError, http.client.HTTPException) as e:
         raise NotReady("The model didn't answer in time." if isinstance(e, TimeoutError) else

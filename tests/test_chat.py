@@ -9,7 +9,7 @@ import pytest
 from bridgework import actions, app, chat, local_model, past, shared
 from bridgework import planning_center as pc
 from bridgework import song_import as si
-from test_actions import _state, root  # noqa: F401  (the library with Hail, whose last chorus is a down one)
+from test_actions import _day, _plan, _state, root  # noqa: F401  (the library with Hail, whose last chorus is a down one)
 
 HAIL = "Hail-The Examples-C-120.00bpm"
 
@@ -96,7 +96,7 @@ def test_a_change_is_shown_then_saved_by_apply_and_taken_back_by_undo(root, mode
     told = model.asked[0]["messages"]
     assert '"ch2" is section 4 (Chorus 2).' in told[-1]["content"] and '"down ch" is section 7 (Chorus 3).' in told[-1]["content"]
     assert "7 Chorus 3 (down, no Drums)" in told[-1]["content"] and "8 Ending" in told[-1]["content"]
-    assert {x["function"]["name"] for x in model.asked[0]["tools"]} == {"read_service", "read_song", "propose_change", "propose_mix", "last_played"}      # nothing that saves
+    assert {x["function"]["name"] for x in model.asked[0]["tools"]} == {"read_service", "read_song", "propose_change", "propose_mix", "last_played", "cant_do"}      # nothing that saves
     assert model.asked[0]["options"]["num_ctx"] >= 8192 and model.asked[0]["think"] is False
     assert t["text"] == "That’s the song from Chorus 2 to its own ending, so nothing is moved or repeated."
     ch = t["change"]
@@ -172,6 +172,38 @@ def test_names_and_places_are_bridgeworks_to_work_out(root, model):  # noqa: F81
         chat.propose(root, use, name="Nope")
     with pytest.raises(ValueError, match="no section 9"):
         chat.propose(root, use, name="Tag", sections=[9])
+
+
+def test_what_a_small_model_gets_wrong_is_settled_for_it(root, model):  # noqa: F811
+    _plan(root, "Youth", [("z", "Hail", "C")], _day(5))
+    _plan(root, "Sunday", [("y", "Hail", "C")], _day(9))
+    told = lambda text: chat.look_up(root, text, {}, [], "", lambda *a, **k: None)
+    sunday = lambda n: f"Sunday/{_day(n)} Sunday - Example"
+    for text, service in (("short hail", sunday(2)), ("for youth do the short hail", f"Youth/{_day(5)} Youth - Example"),
+                          ("next week hail with no bridge", sunday(9)), ("hail on sunday", sunday(2))):
+        assert told(text)[1]["service"] == service                                       # the service they name
+    assert "Playing straight on from section 4 to the end is sections 4, 5, 6, 7, 8." in told("tag hail starting from ch2 and ending with a down ch")[0]
+    assert "straight on" not in told("hail without ch2")[0]
+    assert '"chorus" is section 2 (Chorus 1) and section 4 (Chorus 2) and section 7 (Chorus 3).' in told("hail with no chorus")[0]
+    assert "give arrangement 'Short'" in told("for youth do the short hail")[0] and "give arrangement" not in told("short hail, no bridge")[0]
+    assert chat.songs_in("lose the intro on goodness", ["Goodness Of God", "Great Are You Lord"]) == [(18, "Goodness Of God")]
+    assert chat.songs_in("great, do it", ["Great Are You Lord"]) == []
+    use = {"service": "", "item": "", "song": HAIL}
+    got = chat.propose(root, use, arrangement="short", sections=[1, 2, 3], name="Short version")
+    assert got["existing"] and got["name"] == "Short"                                    # a saved one that's named wins
+    c = chat.Chat(root)
+    model.says = [("propose_change", dict(TAG[1], stop_before=True))] * 2 + [("cant_do", {"about": "delete"}), ("cant_do", {"about": "?"})]
+    assert _say(c, "tag hail from ch2")["change"]["stop_before"] is None                 # a stop nobody asked for
+    assert _say(c, "tag hail from ch2 and stop before it")["change"]["stop_before"] is True
+    assert "under Arrangements" in _say(c, "delete the short one")["text"] and _say(c, "do my taxes")["text"] == chat.CANT["other"]
+
+
+def test_a_change_that_is_only_talked_about_is_asked_for_once(root, model):  # noqa: F811
+    c = chat.Chat(root)
+    model.says = ["Got it. I’ll propose Hail from Chorus 2 to the end.", TAG]
+    assert _say(c, "tag hail from ch2")["change"]["sections"] == [4, 5, 6, 7, 8]
+    model.says = ["I propose the same again.", "I propose it."]
+    assert _say(c, "again")["text"] == "I propose it." and not model.says                 # once, not for ever
 
 
 def test_a_picked_section_and_the_change_before_reach_the_model(root, model):  # noqa: F811
