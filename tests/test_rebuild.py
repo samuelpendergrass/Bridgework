@@ -382,3 +382,50 @@ def test_a_copys_lyrics_fill_in_and_ask_but_never_overwrite(tmp_path):
     assert t.timing["blocks"]["VERSE 1"]["offsets"] == [0.0, 8.0]
     assert t.timing["blocks"]["BRIDGE"]["offsets"] == [2.0]
     assert next(b for b in t.blocks if b.name == "BRIDGE").slides["Default"] == ["seven eight"]
+
+
+def test_the_sets_own_guide_can_play_in_place_of_the_downloads(tmp_path):
+    from bridgework import guide_choice
+    keep = _download(tmp_path / NAME)
+    asis = (keep / "MultiTracks" / "Guide.wav").read_bytes()
+    _plain_set(keep)
+    info = lambda: guide_choice.info(si.read_multitracks(keep))
+    assert info() is None                                             # its Guide is the download's: nothing to pick
+    _plain_set(keep, guide="Samples/Guide.aif")
+    cue = [int(9000 * (-1) ** k) for k in range(RATE)]
+    _aiff24(keep / "Samples" / "Guide.aif", [0] * (4 * RATE) + cue + [0] * (35 * RATE))
+    _wav(keep / "Samples" / "Added.wav", [0] * RATE + [6000] * RATE)
+    _set(keep / "Finished.als", [_track(n, [_clip(0, 80, 0, f"MultiTracks/{n}.wav", volume=0.8)]) for n in RAW]      # (its levels don't matter)
+         + [_track("+GUIDE", [_clip(0, 40, 0, "Samples/Guide.aif", volume=0.5), _clip(40, 42, 2, "Samples/Added.wav"),
+                              _clip(42, 80, 42, "Samples/Guide.aif", volume=0.5)])])
+    assert info() == {"sets": [{"set": "Finished.als", "name": "Finished set"}], "from": ""}
+    guide_choice.choose(keep, "Finished.als")
+    guide = next(s for s in si.read_multitracks(keep).stems if s.name == "Guide")
+    assert guide.file == "../Bridgework/Your guide.wav" and info()["from"] == "Finished.als"
+    with wave.open(str(keep / "Bridgework" / "Your guide.wav")) as w:
+        x = array("h", w.readframes(w.getnframes()))
+    assert abs(len(x) - 41 * RATE) <= 1
+    assert abs(x[4 * RATE] - 4500) < 5 and x[4 * RATE - 1] == 0         # at its clip's level, where it plays
+    assert list(x[20 * RATE:21 * RATE]) == [6000] * RATE and x[21 * RATE] == 0      # the cue that was added
+    assert rebuild.own_guide(si.read_multitracks(keep), keep, setaudio.load(keep, "Finished.als", 4, loose=True))
+    (keep / "Finished.als").unlink()                                  # the Ableton version goes: its Guide stays
+    cur = si.load_settings(keep)
+    cur["arrangements"] = []
+    si.save_settings(keep, cur)
+    assert info()["from"] == "Finished.als"
+    guide_choice.choose(keep, "")
+    assert next(s for s in si.read_multitracks(keep).stems if s.name == "Guide").file == "Guide.wav"
+    assert info()["from"] == "" and info()["sets"]                     # and can be picked again
+    guide_choice.choose(keep, "Finished.als")
+    assert info()["from"] == "Finished.als"
+    assert (keep / "MultiTracks" / "Guide.wav").read_bytes() == asis
+
+
+def test_a_set_cut_another_way_offers_no_guide(tmp_path):
+    from bridgework import guide_choice
+    keep = _download(tmp_path / NAME)
+    _plain_set(keep, guide="Samples/Guide.wav", bass_at=8)
+    assert guide_choice.info(si.read_multitracks(keep)) is None
+    with pytest.raises(ValueError):
+        guide_choice.choose(keep, "Finished.als")
+    assert "guide_from" not in si.load_settings(keep)

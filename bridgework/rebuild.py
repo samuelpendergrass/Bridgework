@@ -639,9 +639,9 @@ def _real(song: si.Song, folder: Path, file: str) -> Path:
     return p
 
 
-def plain(song: si.Song, folder: Path, sa: setaudio.SetAudio) -> bool:
+def plain(song: si.Song, folder: Path, sa: setaudio.SetAudio, levels: bool = True) -> bool:
     """The set plays the download's own files straight through, at their own levels: it's the song as downloaded, and
-    nobody has to listen to know it (its Guide and Click aside: `own_guide`)."""
+    nobody has to listen to know it (its Guide and Click aside: `own_guide`). `levels=False`: at any levels."""
     his, raw = set_side(song, folder, sa), raw_side(song)
     if abs(sa.bpm - song.bpm) > 0.05 or sa.pitch or {k for k, s in his.stems.items() if s["on"] and not is_cue(k)} \
             != {k for k in raw.stems if not is_cue(k)}:
@@ -654,7 +654,7 @@ def plain(song: si.Song, folder: Path, sa: setaudio.SetAudio) -> bool:
         upto = 0.0
         for c in sorted(s["clips"], key=lambda c: c["at"]):
             at = c["at"] + sa.start                   # from the set's beginning, where the download starts
-            if _real(song, folder, c["file"]) != mine or abs(c["sec"] - at * his.spb) > 0.01 or abs(c["gain"]) >= LEVEL \
+            if _real(song, folder, c["file"]) != mine or abs(c["sec"] - at * his.spb) > 0.01 or (levels and abs(c["gain"]) >= LEVEL) \
                     or max(c["fin"], c["fout"]) > 1 or at - upto > 0.01 + (bar if not upto else 0):
                 return False
             upto = at + c["len"]
@@ -665,8 +665,8 @@ def plain(song: si.Song, folder: Path, sa: setaudio.SetAudio) -> bool:
 
 def own_guide(song: si.Song, folder: Path, sa: setaudio.SetAudio) -> bool:
     """The set's Guide is a recording of its own, not the download's (someone added or moved a spoken cue)."""
-    theirs = {Path(os.path.normpath(Path(song.folder) / "MultiTracks" / s.file)) for s in song.stems if s.file and re.search("guide", s.name, re.I)}
-    return bool(theirs) and any(c.file and _real(song, folder, c.file) not in theirs
+    theirs = Path(os.path.normpath(Path(song.folder) / "MultiTracks"))       # (the song may play another Guide itself)
+    return any(re.search("guide", s.name, re.I) for s in song.stems) and any(c.file and _real(song, folder, c.file).parent != theirs
                                 for t in sa.tracks if t.on and re.search("guide", t.name, re.I) for c in t.clips)
 
 

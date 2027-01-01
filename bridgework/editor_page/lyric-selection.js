@@ -102,8 +102,8 @@ function songBar(){const L=S.length||1;const bar=$("div",{class:"songbar",title:
  bar.onclick=e=>{const r=bar.getBoundingClientRect();seekTap(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*L)};return bar}
 function drawSongMarks(){const box=document.getElementById("songmarks");if(!box)return;box.innerHTML="";const L=S.length||1;
  S.sections.forEach(s=>{const b=block(S.text.mapping[s.index]);if(!b||!coreList().includes(b))return;const base=occOf(b).start;
-  blockTimes(b,ver).forEach(t=>{if(t==null)return;const at=anchor(s,b)+(t-base);if(at<s.start-0.01||at>s.end+(near(runOf(s,b)[1],s.end)?extAt(s,b):0)+0.01)return;
-   box.append($("div",{class:"mk",style:`left:${100*at/L}%`}))})})}
+  [0,...againAt(s)].forEach(a=>blockTimes(b,ver).forEach((t,k)=>{if(t==null||a.slides&&ver===DEF&&!a.slides.includes(k))return;const at=anchor(s,b)+(t-base)+(a.beats||0);if(at<s.start-0.01||at>s.end+(near(runOf(s,b)[1],s.end)?extAt(s,b):0)+0.01)return;
+   box.append($("div",{class:"mk",style:`left:${100*at/L}%`}))}))})}
 // under each lyric section: the time through the song it's tapped against (from a bar
 // before, for pickups), with bar lines, a mark per slide change and the reference
 function baseEnd(b){const sec=occOf(b);return spills(b)?runOf(sec,b)[1]:sec.end}
@@ -158,7 +158,7 @@ function slideNow(beats,at){const n=S.numerator||4,core=coreList(),last=(b,local
   const b2=block(S.text.mapping[x.index]);if(!b2||!core.includes(b2))continue;
   if(runOf(x,b2)[0]<x.start-1e-6)break;                       // the same lyrics straight on: not a new start
   const loc=beats-anchor(x,b2)+occOf(b2).start,i=last(b2,loc);if(i>=0)return {b:b2,s:x,i,i1:last(b2,loc,DEF)};break}
- if(!at||!at.b)return null;return {b:at.b,s:at.s,i:last(at.b,at.local),i1:last(at.b,at.local,DEF)}}
+ if(!at||!at.b)return null;const go=v=>last(at.b,inPass(at.b,at.s,at.local,v),v);return {b:at.b,s:at.s,i:go(ver),i1:go(DEF)}}
 function moveSlideHeads(beats){syncRecOpen();const at=playingAt(beats);
  document.querySelectorAll(".slidebar[data-b]").forEach(box=>{const b=block(box.dataset.b);if(!b)return;const [a,z]=barSpan(b);
   let t=null;const n=S.numerator||4,base=occOf(b).start;

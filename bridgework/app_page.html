@@ -1491,7 +1491,7 @@ async function rebuildDialog({title,keep,from,name,use,yes,no,found}){let told="
  const bad=v=>v.blocks.filter(b=>b.state!=="done");
  const line=v=>v.state==="cant"?"Can't be rebuilt: "+v.why+".":v.state==="same"?"The same as the download, so there's nothing to rebuild.":
   bad(v).length?"Matches, except where it's marked. Have a listen there.":"Every part matches what your set plays.";
- const guide=v=>v.guide?"Its Guide is a recording of its own, so its spoken cues can differ from the download's.":"";
+ const guide=v=>v.guide?"Its Guide is a recording of its own, so its spoken cues can differ from the download's."+(v.state==="same"&&keep===from?" To use it on this song: Song tab, Click and Guide.":""):"";
  const extra=v=>[guide(v),v.only&&v.only.length?"Not in the multitracks, so left out: "+v.only.join(", ")+".":"",
   Object.keys(v.mix||{}).length?"Your levels are kept as a mix called “"+v.name+"”.":"",
   v.state!=="cant"&&v.keys.length>1?"One arrangement covers "+andList(v.keys)+": Bridgework changes the key. Only "+(v.heard||"one")+" was compared.":""].filter(Boolean);

@@ -929,7 +929,9 @@ def ensure_cue_guide(song, config: Path, sequences) -> List[str]:
     spec = _cue_spec(song.folder)
     # the Guide the cues are added to: the one in use apart from our own copy
     if g.file == f"../{si.OUTPUT_FOLDER}/{CUE_WAV}":
+        from . import guide_choice
         song = si._read_multitracks(song.folder)
+        guide_choice.use(song)
         g = guide_stem(song)
     base = _stem_path(song, g)
     try:

@@ -110,7 +110,7 @@ def follow_made_moves(song_folder: Path, moves: dict, before: si.Song) -> list:
             if int(k) not in moves.values():
                 mapping[k] = v
         text.mapping = mapping
-        for key in ("slides", "blank", "alt_at"):
+        for key in ("slides", "blank", "alt_at", "again"):
             if isinstance(text.timing.get(key), dict):
                 text.timing[key] = remap(text.timing[key])
         lt.save(after, text)

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Optional
 
 from . import custom_tracks as ct
+from . import guide_choice
 from . import lyric_text as lt
 from . import made as made_mod
 from . import planning_center as pc
@@ -150,6 +151,7 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
         if set(text.mapping) != want or not any(text.mapping.values()):
             fresh = lt.auto_map(song, text.blocks)
             if fresh != text.mapping and any(fresh.values()):
+                text.timing.pop("again", None)               # it was for the sections as they were
                 text.mapping = fresh
                 if write:
                     lt.save(song, text)
@@ -175,6 +177,7 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
             "click_end": None if made_spec or song.set_path else si.click_end(song, si.straight_through(song)),
             "settings": settings, "folder": Path(song.folder).name, "set_names": _set_names(song, write),
             "made": made_spec, "sections_edited": bool(settings.get("sections")),
+            "own_guide": guide_choice.info(song) if not made_spec else None,
             "set_click": _set_click_info(song) if not made_spec else None,
             "origin": list(__import__("bridgework.scan", fromlist=["origin"]).origin(song.folder, song)),
             "files": _played(Path(song.folder), settings),

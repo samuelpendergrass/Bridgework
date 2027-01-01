@@ -108,7 +108,10 @@ class LyricText:
     #   {"blocks": {"<lyric section>": {"offsets": [one per 1-line slide], "section": "<tapped at>",
     #                                   }},
     #    "slides": {"<song section index>": [...]}   (optional per-section override)
-    #    "blank":  {"<song section index>": offset}   (optional; blanks default to the downbeat)}
+    #    "blank":  {"<song section index>": offset}   (optional; blanks default to the downbeat)
+    #    "again":  {"<song section index>": [{"beats": <how much later>, "slides": [only these chunks]}]}}
+    # "again": the words sung once more inside that one section (a Tag twice in a Refrain), at the same timing
+    # that many beats later; "slides" only when it isn't all of them. [] = someone took it off (not brought back).
     timing: Dict[str, Dict[str, object]] = field(default_factory=dict)
     # Alternate slides for a lyric section, for a time through that sings it differently:
     #   {"<lyric section>": [{"name": "Last time", "slides": [{"src": <1-line slide it comes from>, "text": "..."}]}]}
@@ -151,6 +154,23 @@ def clean_alternates(raw, parents) -> Dict[str, List[dict]]:
             keep.append({"name": name, "slides": slides})
         if keep:
             out[parent] = keep
+    return out
+
+
+def clean_again(raw, mapping) -> Dict[str, List[dict]]:
+    """timing["again"] for sections that have lyrics, in order."""
+    out: Dict[str, List[dict]] = {}
+    for i, xs in (raw or {}).items() if isinstance(raw, dict) else []:
+        if not mapping.get(str(i)) or not isinstance(xs, list):
+            continue
+        keep = []
+        for x in xs:
+            beats = x.get("beats") if isinstance(x, dict) else None
+            if isinstance(beats, bool) or not isinstance(beats, (int, float)) or not 0 < beats < 10000:
+                continue
+            only = [k for k in x.get("slides") or [] if isinstance(k, int) and not isinstance(k, bool) and k >= 0]
+            keep.append({"beats": float(beats), **({"slides": sorted(set(only))} if only else {})})
+        out[str(i)] = sorted(keep, key=lambda x: x["beats"])
     return out
 
 
@@ -634,6 +654,7 @@ def steps(song: si.Song, text: LyricText, placements, version: str, off=(), hold
     taps = text.timing.get("slides", {})
     by_block = text.timing.get("blocks", {})
     blanks = text.timing.get("blank", {})
+    again = clean_again(text.timing.get("again"), text.mapping)
     extend = text.timing.get("extend", {}) or {}          # bars a lyric section runs on (or stops short), in beats
     alt_at = text.timing.get("alt_at") or {}
     parent_of = {alt_name(p, a["name"]): (p, a["name"]) for p, alts in text.alternates.items() for a in alts}
@@ -668,18 +689,32 @@ def steps(song: si.Song, text: LyricText, placements, version: str, off=(), hold
             if carried == b.name:              # the second of a back-to-back pair: done above
                 carried = None
                 continue
-            if b.name in parent_of:              # an alternate: its original's timing, slide by slide
-                par, an = parent_of[b.name]
-                pone = taps.get(str(idx)) or (by_block.get(par) or {}).get("offsets") or []
-                one = alt_offsets(text, par, an, pone) if pone else None
-            else:
-                one = taps.get(str(idx)) or (by_block.get(b.name) or {}).get("offsets")
+            par, an = parent_of.get(b.name, (b.name, None))      # an alternate: its original's timing, slide by slide
+            orig = taps.get(str(idx)) or (by_block.get(par) or {}).get("offsets") or []
+            ver = layout_of(b, version)
+            own = own_offsets(text, ver, b.name, len(b.slides.get(ver) or [])) if an is None else None
+
+            def times(orig):
+                """(when each chunk shows, when each slide of the layout does) for these taps."""
+                one = alt_offsets(text, par, an, orig) if an is not None else orig
+                if ver == DEFAULT or len(one) != len(b.slides[DEFAULT]):
+                    return one, one
+                if own is not None:
+                    first = min((x for x in one if x is not None), default=0.0)
+                    return one, own if orig is whole else [x if x is not None and x >= first - 1e-6 else None for x in own]
+                return one, layout_offsets(b, one, ver, (b.slides.get(ES_CHUNKS) if es else None))
+
+            whole = orig
+            one, offs = times(orig)
             if not one or len(one) != len(b.slides[DEFAULT]):
                 return None
-            ver = layout_of(b, version)
-            own = own_offsets(text, ver, b.name, len(b.slides.get(ver) or [])) if b.name not in parent_of else None
-            offs = one if ver == DEFAULT else own if own is not None else layout_offsets(
-                b, one, ver, (b.slides.get(ES_CHUNKS) if es else None))
+            # sung again inside this section: the same timing, later
+            passes = [(one, offs)]
+            for x in again.get(str(idx)) or []:
+                only = x.get("slides")
+                o1, o2 = times(orig if only is None else [t if k in only else None for k, t in enumerate(orig)])
+                passes.append(([None if t is None else t + x["beats"] for t in o1], [None if t is None else t + x["beats"] for t in o2]))
+            one = [t for p1, _ in passes for t in p1]
             # taps past the end of the section carry on into the next placement; when that is the
             # same lyrics straight on in the song (two Choruses called separately), it doesn't
             # repeat them
@@ -708,9 +743,13 @@ def steps(song: si.Song, text: LyricText, placements, version: str, off=(), hold
                 limit = min(limit, placements[z].dst_end - p.dst_start + stay)
             # a section played shorter than it was tapped (a half-length refrain) cuts its slides off
             # at the end; its last slide may then only flash up before the next section (checked below)
-            slides = [(off, t) for off, t in zip(offs, b.slides.get(ver) or []) if t.strip()]
-            cut = any(off is not None and off >= limit - 1e-6 for off, _ in slides)
-            for k, (off, t) in enumerate(slides):   # empty slides aren't exported (k counts the rest)
+            begins = [min((t for t in p2 if t is not None), default=limit) for _, p2 in passes] + [float("inf")]
+            slides = []                             # empty slides aren't exported (k counts the rest)
+            for (_, p2), until in zip(passes, begins[1:]):      # a time through stops where the next one starts
+                slides += [(k, off if off is None or off < until - 1e-6 else None, t) for k, (off, t) in
+                           enumerate((off, t) for off, t in zip(p2, b.slides.get(ver) or []) if t.strip())]
+            cut = any(off is not None and off >= limit - 1e-6 for _, off, _ in slides)
+            for k, off, t in slides:
                 if off is not None and off < limit - 1e-6:
                     out.append(Step(p.dst_start + off, b.name, k, t))
                     if cut:
