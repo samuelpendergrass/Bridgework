@@ -692,6 +692,13 @@ details summary{cursor:pointer}
 .sblk:hover{border-color:var(--blue-line2)}
 .sblk.loop{border-color:var(--blue-line2);color:var(--blue-lt);background:repeating-linear-gradient(135deg,var(--blue-bg2) 0 6px,var(--tint1) 6px 12px)}.sblk.loop .b{color:var(--blue3)}
 .scueh{font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:3px}.scuenone{grid-column:2/-1;height:20px;padding:0 8px;border:1px dashed var(--line2);border-radius:4px;background:transparent;color:var(--dim);font:inherit;font-size:11px;text-align:left;cursor:pointer}.scuenone:hover{color:var(--text);border-color:var(--violet)}.scuel{display:flex;flex-direction:column;align-items:flex-start;min-width:0;overflow:hidden}.scuemode{border:0;padding:0;background:none;color:var(--dim);font:inherit;font-size:10.5px;white-space:nowrap;cursor:pointer}.scuemode:hover{color:var(--text)}.scuemode.set{color:var(--violet-lt)}.cuelist{max-height:40vh;overflow:auto;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;font-size:13px;align-items:baseline}.cuelist .song{grid-column:1/-1;font-weight:600;margin-top:8px}.scue{position:relative;height:20px;min-width:0}.scuem{position:absolute;top:0;bottom:0;min-width:5px;padding:0 5px;border:0;border-left:3px solid var(--violet);border-radius:0 4px 4px 0;background:var(--violet-bg2);color:var(--violet-lt);font:inherit;font-size:10.5px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.scuem:hover{color:var(--text)}.scuem.bad{border:1px dashed var(--attn);background:transparent;color:var(--attn-lt)}
+.tlcell{position:relative;height:44px;min-width:0}.tlcell svg{position:absolute;inset:0 -3px 0 0;width:calc(100% + 3px);height:44px;overflow:visible;pointer-events:none}.tlcell:nth-last-child(1 of .tlcell) svg{right:0;width:100%}
+.tlcell polygon{fill:rgb(var(--blue-rgb)/.13)}.tlcell polyline{fill:none;stroke:var(--blue);stroke-width:2.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.tldot,.tlfrom{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;padding:0;border:0;background:none;cursor:pointer;z-index:2;touch-action:none}.tldot::before,.tlfrom::before{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--panel);border:1.5px solid var(--blue)}
+.tldot:hover::before{inset:6px}.tldot.set::before{inset:5.5px;background:var(--text);border-width:2.5px}.tldot.on::before{inset:5px;background:var(--text);box-shadow:0 0 0 4px rgb(var(--blue-rgb)/.35)}.tldot.set{cursor:grab;z-index:3}.tlfrom{cursor:ew-resize}.tlfrom::before{background:var(--blue)}
+.tldot[data-by]::after,.tlfrom[data-by]::after{content:attr(data-by);position:absolute;left:50%;top:-12px;transform:translateX(-50%);padding:0 5px;border-radius:4px;background:var(--n10);color:var(--text);font-size:11px;line-height:16px}
+.tlval{position:absolute;font-size:11.5px;line-height:14px;color:var(--soft);pointer-events:none;white-space:nowrap}.tlval.new{font-weight:600;color:var(--text)}
+.tledit{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--panel2);font-size:13px}.tledit .nbreset{display:none}
 .strig{height:10px;border-radius:3px;border:1px dashed var(--line2);background:transparent;padding:0;cursor:pointer}
 .strig.on{border:1px solid var(--green-strong);background:var(--green-bg3)}.strig:hover{border-color:var(--soft)}
 .sectbl{border-collapse:collapse;min-width:420px}
@@ -902,7 +909,7 @@ const SCROLLERS="#view .svbody,#view .svwrap,#view .svmain,#view .center,#view .
 // window comes back, when the Library is read again, and so on.
 document.addEventListener("input",e=>{const t=e.target;if(t&&t.id&&/^(INPUT|TEXTAREA)$/.test(t.tagName))t.dataset.typed="1"},true);
 function render(){const same=lastView===view,keep=[...document.querySelectorAll(SCROLLERS)].map(e=>[e.scrollTop,e.scrollLeft]);
- const gf=SV.gapFocus||(same&&document.activeElement&&/^(gap(grip|less|more|num)|pad(start|end))$/.test(document.activeElement.id)?document.activeElement.id:"");SV.gapFocus="";
+ const gf=SV.gapFocus||(same&&document.activeElement&&/^(gap(grip|less|more|num)|pad(start|end)|slow(from)?-\d+)$/.test(document.activeElement.id)?document.activeElement.id:"");SV.gapFocus="";
  const typed=same?[...document.querySelectorAll("input[data-typed],textarea[data-typed]")].map(e=>[e.id,e.value]):[];
  renderInner();renderSide();lastView=view;renderAddService();renderBuildSummary();chDraw();
  typed.forEach(([id,v])=>{const e=document.getElementById(id);if(e&&e.value!==v&&e.type!=="file"){e.value=v;e.dataset.typed="1"}});
@@ -3001,7 +3008,7 @@ function svTransitions(P){const segs=(P.preview&&P.preview.segments)||[],out=[];
  const op0=P.preview&&P.preview.opening;
  // the tempo the time between is counted at, as in the set: the last song's so far, or the first song's before any has played
  let bpm=(segs.find(x=>x.kind==="song"&&x.bpm)||{}).bpm||120;
- for(let i=0;i<segs.length;i++){const a=segs[i],b=segs[i+1]||null;if(a.kind==="song"&&a.bpm)bpm=a.bpm;if(a.kind!=="song"&&!(b&&b.kind==="song")&&!(op0&&b&&op0.key===P.items[a.row].id+"|"+P.items[b.row].id))continue;
+ for(let i=0;i<segs.length;i++){const a=segs[i],b=segs[i+1]||null;if(a.kind==="song"&&a.bpm)bpm=a.end_bpm||a.bpm;if(a.kind!=="song"&&!(b&&b.kind==="song")&&!(op0&&b&&op0.key===P.items[a.row].id+"|"+P.items[b.row].id))continue;
   const ra=P.items[a.row],rb=b?P.items[b.row]:null;
   const header=rb?P.items.slice(a.row+1,b.row).some(r=>r.kind==="header"):false;
   const key=ra.id+"|"+(rb?rb.id:"");const t=(svState().transitions[key])||{};
@@ -3216,9 +3223,9 @@ function lsWaveSeek(e){const r=LS.run,cv=e.currentTarget;if(!r)return;const f=Ma
 // the slide on screen at the playhead: the first song's until the next one starts, then the next one's
 const lsClock=s=>clock(Math.ceil(Math.max(0,s-1e-6)));      // counting down: the second it's in
 function lsLyricAt(r,t){if(!r.song&&r.L.cd&&t<r.L.aEnd)return lsClock(r.L.aEnd-t);       // the countdown's clock, to its zero
- if(r.song){let cur="";const beat=t*r.S.play_bpm/60;for(const [b,x] of (r.S.lyrics||[])){if(b>beat+0.02)break;cur=x}return cur}
+ if(r.song){let cur="";const beat=lsBeat(r.S,t);for(const [b,x] of (r.S.lyrics||[])){if(b>beat+0.02)break;cur=x}return cur}
  const L=r.L,useB=L.B&&L.bAt!=null&&t>=L.bAt,S=useB?L.B:L.A;if(!S||!S.lyrics||!S.lyrics.length)return "";
- const beat=useB?(t-L.bAt)*S.play_bpm/60:L.wA[0]+t*S.play_bpm/60;let cur="";
+ const beat=useB?lsBeat(S,t-L.bAt):lsBeat(S,lsSec(S,L.wA[0])+t);let cur="";
  for(const [b,x] of S.lyrics){if(b>beat+0.02)break;cur=x}return cur}
 function lsLyric(){const r=lsShown(),el=document.getElementById("lsly");if(!r||!el)return;const t=lsLyricAt(r,lsNow());
  if(t!==LS.lyText){LS.lyText=t;el.textContent=t}}
@@ -3237,7 +3244,40 @@ async function lsResume(ac){if(ac.state!=="running")await Promise.race([ac.resum
 function lsCancel(){LS.cancel=true;LS.busy=false;LS.job=(LS.job||0)+1;if(LS.bar)LS.bar.stop();LS.msg="";render()}
 // keep only the last few mixes: a whole song is a few hundred MB of audio
 function lsKeep(k,v){LS.order=(LS.order||[]).filter(x=>x!==k);LS.order.push(k);LS.cache[k]=v;while(LS.order.length>3)delete LS.cache[LS.order.shift()];return v}
-async function lsMix(s,win,pitch,report,at,span){const comp=pitch?-12*Math.log2(s.play_bpm/s.bpm):0,steps=pitch?s.steps:0;
+// A song that slows down partway through (tempo.py): `S.tempo` has its steps, [[beat, bpm], …] from its start, and `ramps`, the
+// beats of the steps that ease into the next. Seconds from its start to a beat, and back
+function lsSec(S,b){if(!S.tempo)return b*60/S.play_bpm;const {steps,ramps}=S.tempo;let t=0;
+ for(let i=0;i<steps.length;i++){const [a,v]=steps[i],n=steps[i+1],z=n?Math.min(b,n[0]):b,k=n&&ramps.includes(a)?(n[1]-v)/(n[0]-a):0;
+  if(i&&z<=a)break;t+=k?60/k*Math.log((v+k*(z-a))/v):(z-a)*60/v;if(n&&b<=n[0])break}return t}
+function lsBeat(S,t){if(!S.tempo)return t*S.play_bpm/60;const {steps,ramps}=S.tempo;
+ for(let i=0;;i++){const [a,v]=steps[i],n=steps[i+1],k=n&&ramps.includes(a)?(n[1]-v)/(n[0]-a):0,d=n?k?60/k*Math.log(n[1]/v):(n[0]-a)*60/v:Infinity;
+  if(t<d||!n)return a+(k?v*(Math.exp(t*k/60)-1)/k:t*v/60);t-=d}}
+// the stretches of it that are mixed apart, each with its pitch put back for the tempo it's near: they meet halfway down a slope
+function lsStretches(S,win){const {steps,ramps}=S.tempo,out=[{from:win[0],to:win[1],bpm:steps[0][1]}];
+ for(let i=1;i<steps.length;i++){const [b,v]=steps[i],[a,u]=steps[i-1];if(v===u)continue;const at=ramps.includes(a)?(a+b)/2:b,last=out[out.length-1];
+  if(at<=win[0])last.bpm=v;else if(at<win[1]){last.to=at;out.push({from:at,to:win[1],bpm:v})}}
+ return out}
+const LS_MEET=0.125;          // beats each side of where two stretches meet that they cross over
+// the stretches laid out in real time as one mix, slowed where the song slows, so it plays at one speed like any other
+async function lsEased(S,win,parts,ac){const q=parts[0].mix.song.sampleRate,rate=S.play_bpm/S.bpm,t0=lsSec(S,win[0]),n=Math.ceil((lsSec(S,win[1])-t0)*rate*q),B=256,
+  at=new Float64Array(Math.ceil(n/B)+2),out={};for(let j=0;j<at.length;j++)at[j]=lsBeat(S,t0+j*B/q/rate);       // the beat every few samples; straight between
+ const u=60/S.bpm*q;
+ for(const k of ["song","click","guide"]){const o=out[k]=ac.createBuffer(2,n,q);
+  for(let c=0;c<2;c++){const D=o.getChannelData(c);
+   for(const p of parts){const X=p.mix[k].getChannelData(c),len=X.length,x0=p.from-win[0]>1e-6,x1=win[1]-p.to>1e-6;
+    for(let j=0;j*B<n;j++){const b0=at[j],d=(at[j+1]-b0)/B;if(at[j+1]<p.win[0]||b0>p.win[1])continue;const near=x0&&b0<p.from+LS_MEET||x1&&at[j+1]>p.to-LS_MEET;
+     for(let m=0,i=j*B;m<B&&i<n;m++,i++){const b=b0+d*m,s=(b-p.win[0])*u,f=Math.floor(s);if(f<0||f>=len)continue;
+      let g=1;if(near){if(x0)g=Math.max(0,Math.min(1,(b-p.from+LS_MEET)/(2*LS_MEET)));if(x1)g*=Math.max(0,Math.min(1,(p.to+LS_MEET-b)/(2*LS_MEET)))}
+      const y=X[f];D[i]+=g*(y+((f+1<len?X[f+1]:y)-y)*(s-f))}}}
+   if(LS.cancel)throw new Error("stopped");await new Promise(r=>setTimeout(r,0))}}
+ return out}
+async function lsMix(s,win,pitch,report,at,span){if(!s.tempo)return lsMixAt(s,win,pitch,report,at,span,s.play_bpm);
+ const k=JSON.stringify([s.id,s.sequence,pitch&&s.steps,s.mix,win,s.play_bpm,s.tempo]);if(LS.cache[k])return LS.cache[k];
+ const parts=pitch?lsStretches(s,win):[{from:win[0],to:win[1],bpm:s.play_bpm}],all=win[1]-win[0];let done=0;
+ for(const p of parts){p.win=[Math.max(win[0],p.from-LS_MEET),Math.min(win[1],p.to+LS_MEET)];const share=span*(p.to-p.from)/all;
+  p.mix=await lsMixAt(s,p.win,pitch,report,at+done,share,p.bpm,true);done+=share}
+ return lsKeep(k,await lsEased(s,win,parts,lsCtx()))}
+async function lsMixAt(s,win,pitch,report,at,span,bpm,once){const comp=pitch?-12*Math.log2(bpm/s.bpm):0,steps=pitch?s.steps:0;
  const k=JSON.stringify([s.id,s.sequence,steps,s.mix,win,Math.round(comp*1000)]);if(LS.cache[k])return LS.cache[k];
  report(at,"Opening "+s.title);const f=await setSongFrame(s.id);
  try{const got=await f.contentWindow.bwRender({sequence:s.sequence,steps,mix:typeof s.mix==="string"?s.mix:undefined,levels:s.mix&&typeof s.mix==="object"?s.mix:undefined,click:true,guide:true,spare:false,window:win,split:true,comp,fast:true},
@@ -3248,31 +3288,31 @@ async function lsMix(s,win,pitch,report,at,span){const comp=pitch?-12*Math.log2(
   for(const g of got.groups){if(LS.cancel)throw new Error("stopped");const b=out[g.part==="click"||g.part==="guide"?g.part:"song"],L=b.getChannelData(0),R=b.getChannelData(1);
    const gl=g.l,gr=g.r,n=Math.min(got.n,gl.length);for(let i=0;i<n;i++){L[i]+=gl[i];R[i]+=gr[i]}
    g.l=g.r=null;await new Promise(r=>setTimeout(r,0))}           // let each part go once it's in, and keep the page answering
-  return lsKeep(k,out)}
+  return once?out:lsKeep(k,out)}
  finally{f.remove()}}
 // the transition's timeline, in seconds from where the first song's stretch starts
 function lsTimeline(T,info,whole,cd){const A=T.a.kind==="song"?info.songs[String(T.ra.id)]:null,B=T.b&&T.b.kind==="song"?info.songs[String(T.rb.id)]:null;
- const bpmA=A?A.play_bpm:T.bpm,bpmB=B?B.play_bpm:bpmA;
- const wA=A?[whole?0:Math.max(0,A.end-LISTEN_PRE),A.length]:null,aEnd=A?(A.end-wA[0])*60/bpmA:(cd?cd.zero:2),ring=A?(A.length-wA[0])*60/bpmA:aEnd;
+ const bpmA=A?A.end_bpm||A.play_bpm:T.bpm,bpmB=B?B.play_bpm:bpmA;
+ const wA=A?[whole?0:Math.max(0,A.end-LISTEN_PRE),A.length]:null,tA=A?lsSec(A,wA[0]):0,aEnd=A?lsSec(A,A.end)-tA:(cd?cd.zero:2),ring=A?lsSec(A,A.length)-tA:aEnd;
  const bAt=!T.b?null:T.stop?Math.max(aEnd,ring)+2:aEnd+(T.J?(gapNow(T)-gapCount(T))*60:(T.b.start-T.a.end)*240)/bpmA;
  const wB=B?[0,whole?B.length:B.count_in+LISTEN_POST]:null;
  let pad=null;if(T.pad){const p=T.pad,st=T.kc?aEnd+(p.wait!=null?p.wait:wdef()):aEnd+(p.in||0)*240/bpmA;
   const sg=!B&&T.isOp&&T.opn&&T.opn.via?SV.P.preview.segments.find(x=>x.kind==="song"&&String(SV.P.items[x.row].id)===String(T.opn.first)):null;
   const held=sg?aEnd+(sg.start-T.a.end+(p.out||0))*240/bpmA:0;     // a call to worship: the pad holds through it, into the song
   pad={at:st,to:bAt!=null&&B?bAt+(p.out||0)*240/bpmB:Math.max(st+8,ring,held),key:T.padKey||"",track:p.track||""}}
- let end=Math.max(ring,bAt!=null&&B?bAt+(wB[1]-wB[0])*60/bpmB:aEnd+4,pad?pad.to+LS_PAD_OUT:0);
+ let end=Math.max(ring,bAt!=null&&B?bAt+lsSec(B,wB[1]):aEnd+4,pad?pad.to+LS_PAD_OUT:0);
  // the pads set on the item before and the one after, where they fall in this stretch
  const pads=[],pa=itemPad(SV.P,T.a.row),pb=T.b&&itemPad(SV.P,T.b.row);
- if(pa){const at=aEnd+(T.a.start-T.a.end+pa.in)*240/bpmA,to=at+pa.len*240/bpmA;pads.push({...pa,at,to:B&&to>bAt?bAt+(to-bAt)*bpmA/bpmB:to})}
- if(pb){const at=bAt+pb.in*240/(pb.in<0?bpmA:bpmB),to=at+pb.len*240/bpmB;pads.push({...pb,at,to:B?to:Math.min(to,bAt+12)});if(!B)end=Math.max(end,pads[pads.length-1].to+LS_PAD_OUT)}
- return {A,B,wA,wB,aEnd,bAt,bpmA,bpmB,pad,pads:pads.filter(p=>p.to>0),end,cd}}
+ if(pa){const bar=b=>A&&A.tempo?lsSec(A,b*4)-tA:aEnd+(T.a.start-T.a.end+b)*240/bpmA,at=bar(pa.in),to=bar(pa.in+pa.len);pads.push({...pa,at,to:B&&to>bAt?bAt+(to-bAt)*bpmA/bpmB:to})}
+ if(pb){const at=bAt+pb.in*240/(pb.in<0?bpmA:bpmB),to=B&&B.tempo?bAt+lsSec(B,(pb.in+pb.len)*4):at+pb.len*240/bpmB;pads.push({...pb,at,to:B?to:Math.min(to,bAt+12)});if(!B)end=Math.max(end,pads[pads.length-1].to+LS_PAD_OUT)}
+ return {A,B,wA,wB,tA,aEnd,bAt,bpmA,bpmB,pad,pads:pads.filter(p=>p.to>0),end,cd}}
 // the pad set on an item or a song: where it starts and how long it's held (bars), its key and sound
 function itemPad(P,i){const r=P.items[i],pad=r&&(svState().item_pads||{})[r.id];if(!pad)return null;
  const K=itemPadKeys(P,i),seg=((P.preview&&P.preview.segments)||[]).find(x=>x.row===i),bpm=r.song?seg&&seg.bpm:(K.pv||K.nx||{}).bpm;
  const key=r.song?(pad.root==="next"&&K.nk?K.nk:keyOf(r)):pad.root==="prev"&&K.pk?K.pk:K.nk||K.pk;
  return seg&&bpm&&key?{row:i,in:Math.max(+pad.in||0,1-seg.start),len:Math.max(1,+pad.len||8),bpm,key,track:pad.track||""}:null}
 // the same pad in seconds from where its item starts
-const lsOwnPad=(i,bpm)=>{const p=itemPad(SV.P,i);if(!p)return [];const at=p.in*240/(bpm||p.bpm);return [{...p,at,to:at+p.len*240/(bpm||p.bpm)}].filter(x=>x.to>0)};
+const lsOwnPad=(i,S)=>{const p=itemPad(SV.P,i);if(!p)return [];const sec=b=>S?lsSec(S,b*4):b*240/p.bpm;return [{...p,at:sec(p.in),to:sec(p.in+p.len)}].filter(x=>x.to>0)};
 // the countdown's own sound for the opening (Config/Videos files, unwarped; they play on past the zero point under what follows)
 async function lsCountdown(o,pitch,report){if(!o||!(o.zero>0)||!(o.files||[]).length)return null;
  const ac=lsCtx(),out=[];LS.cdBuf=LS.cdBuf||{};
@@ -3298,16 +3338,16 @@ async function lsPadRec(track,report){LS.padRec=LS.padRec||{};if(LS.padRec[track
  catch(e){return null}}
 // where a time is in the picture's bars, and back. Between two songs those are the first song's all the way (its Ending rings
 // on at its own speed); elsewhere the set's, and the next song's tempo takes over where it starts
-const lsBar=(T,L,t)=>L.bAt==null||t<L.bAt||(T.J&&!T.stop)?T.a.end+(t-L.aEnd)*L.bpmA/240:T.b.start+(t-L.bAt)*L.bpmB/240-(T.stop?(T.b.start-((T.a.stop||T.a.audio_end||T.a.end)+2)):0);
-const lsTime=(T,L,bar)=>{if(L.bAt==null||(T.J&&!T.stop))return L.aEnd+(bar-T.a.end)*240/L.bpmA;
- const bs=T.stop?((T.a.stop||T.a.audio_end||T.a.end)+2):T.b.start;return bar<bs?L.aEnd+(bar-T.a.end)*240/L.bpmA:L.bAt+(bar-bs)*240/L.bpmB};
+const lsBar=(T,L,t)=>L.bAt==null||t<L.bAt||(T.J&&!T.stop)?(L.A&&L.A.tempo?T.a.end+(lsBeat(L.A,L.tA+t)-L.A.end)/4:T.a.end+(t-L.aEnd)*L.bpmA/240):T.b.start+(L.B&&L.B.tempo?lsBeat(L.B,t-L.bAt)/4:(t-L.bAt)*L.bpmB/240)-(T.stop?(T.b.start-((T.a.stop||T.a.audio_end||T.a.end)+2)):0);
+const lsTime=(T,L,bar)=>{const inA=()=>L.A&&L.A.tempo?lsSec(L.A,L.A.end+(bar-T.a.end)*4)-L.tA:L.aEnd+(bar-T.a.end)*240/L.bpmA;if(L.bAt==null||(T.J&&!T.stop))return inA();
+ const bs=T.stop?((T.a.stop||T.a.audio_end||T.a.end)+2):T.b.start;return bar<bs?inA():L.bAt+(L.B&&L.B.tempo?lsSec(L.B,(bar-bs)*4):(bar-bs)*240/L.bpmB)};
 // a transition's mixes: the end of the first song and the start of the next (whole songs when playing through,
 // so they're the same mixes Play song uses and nothing is mixed twice)
 async function lsPrepT(T,whole,report){const ids=[T.a.kind==="song"?T.ra.id:null,T.b&&T.b.kind==="song"?T.rb.id:null,T.isOp&&T.opn&&T.opn.via?T.opn.first:null].filter(x=>x!=null);
  report(0.02,"Getting ready");const info=await lsListen(ids);
  const cd=await lsCountdown(T.isOp&&T.opn,info.pitch,report);
  const L=lsTimeline(T,info,whole,cd);for(const p of [L.pad,...L.pads])if(p)p.rec=await lsPadRec(p.track,report);
- const need=[L.A,L.B].some(s=>s&&(s.steps||Math.abs(s.play_bpm-s.bpm)>0.01));
+ const need=[L.A,L.B].some(s=>s&&(s.steps||s.tempo||Math.abs(s.play_bpm-s.bpm)>0.01));
  const note=[need&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" "),cd&&cd.note,[L.pad,...L.pads].some(p=>p&&!p.rec)?"The pad's recording couldn't be read, so a stand-in plays.":""].filter(Boolean).join(" ");
  const n=(L.A?1:0)+(L.B?1:0),span=0.95/Math.max(1,n);
  const a=L.A?await lsMix(L.A,L.wA,info.pitch,report,0.05,span):null,b=L.B?await lsMix(L.B,L.wB,info.pitch,report,0.05+(L.A?span:0),span):null;
@@ -3328,7 +3368,7 @@ function lsStartT(p,from,chain){const {T,L,a,b}=p,ac=lsCtx(),t0=ac.currentTime+0
 // the playhead has crossed the whole picture, so all of it can be heard and changed there. Listen mixes only the song's start, so the rest of it is mixed meanwhile
 function lsOnward(r){const {T,L,b,info,whole}=r.prep;
  if(L.B&&b){const S=L.B,i=T.b.row,pads=L.pads.filter(p=>p.row===i).map(p=>({...p,at:p.at-L.bAt,to:p.to-L.bAt})),
-   nx=LS.next={kind:"song",row:i,prep:whole?{i,S,a:b,pads}:null,at:Math.max(L.bAt+S.count_in*60/S.play_bpm,Math.min(L.end-0.5,lsTime(T,L,+transitionPicture(T).dataset.x1)))};
+   nx=LS.next={kind:"song",row:i,prep:whole?{i,S,a:b,pads}:null,at:Math.max(L.bAt+lsSec(S,S.count_in),Math.min(L.end-0.5,lsTime(T,L,+transitionPicture(T).dataset.x1)))};
   if(whole)return;
   nx.msg="Getting "+T.rb.title+" ready";
   r.prep.rest=r.prep.rest||lsMix(S,[0,S.length],info.pitch,()=>{},0,1);          // kept, so a change while it plays doesn't mix it again
@@ -3411,7 +3451,7 @@ function ovPlayhead(r,t){const el=document.getElementById("ovph");if(!el||!SV.ov
  else if(r.item)sec=r.L.cd?pre(t,r.L.aEnd):t0s[r.i]!=null?t0s[r.i]+t:null;
  else if(!r.song&&r.L.cd&&t<r.L.aEnd)sec=pre(t,r.L.aEnd);
  else if(!r.song){const L=r.L,a=r.T.a.row,b=r.T.b&&r.T.b.row;
-  if(L.A&&t0s[a]!=null&&(L.bAt==null||t<L.bAt||b==null||t0s[b]==null))sec=t0s[a]+(L.wA?L.wA[0]*60/L.bpmA:0)+t;
+  if(L.A&&t0s[a]!=null&&(L.bAt==null||t<L.bAt||b==null||t0s[b]==null))sec=t0s[a]+L.tA+t;
   else if(b!=null&&t0s[b]!=null){sec=t0s[b]+(t-L.bAt);if(L.cd)sec=Math.max(sec,-SV.ov.ctw)}}
  if(sec==null){el.style.display="none";return}el.style.left=SV.ov.pct(sec);el.style.display="block"}
 function lsTick(){const r=LS.run;if(!r)return;if(r.song)lsSongAdvance(r);const t=lsNow();ovPlayhead(r,t);
@@ -3446,13 +3486,13 @@ document.addEventListener("keydown",e=>{if(e.key!==" "||view!=="services"||!SV.P
  const T=sel.startsWith("t")&&!sel.startsWith("trig:")?svTransitions(SV.P).find(x=>"t"+x.key===sel):null;if(!T)return;
  e.preventDefault();lsToggle(T)});
 // play one whole song as this service has it (arrangement, key, tempo, mix), with the lyrics banner and a playhead on its sections
-function lsStartSong(p,from,chain){const {i,S,a}=p,ac=lsCtx(),key="r"+i,end=S.length*60/S.play_bpm,t0=ac.currentTime+0.05;
+function lsStartSong(p,from,chain){const {i,S,a}=p,ac=lsCtx(),key="r"+i,end=lsSec(S,S.length),t0=ac.currentTime+0.05;
  const gains=lsGains(ac),srcs=[];
  for(const k of ["song","click","guide"]){const buf=a[k];if(!buf)continue;const src=ac.createBufferSource();src.buffer=buf;src.playbackRate.value=S.play_bpm/S.bpm;src.connect(gains[k]);
   if(from*src.playbackRate.value<buf.duration){src.start(t0,from*src.playbackRate.value);srcs.push(src)}}
  // looped sections in seconds of this playback; a loop already behind the start point counts as left
- const seg=((SV.P.preview&&SV.P.preview.segments)||[]).find(x=>x.row===i),lp=loopsOf(SV.P.items[i]),spb=60/S.play_bpm;
- const loops=((seg&&seg.sections)||[]).filter(x=>lp.includes(x.key)).map(x=>({key:x.key,name:x.name,a:(x.start-seg.start)*4*spb,b:(x.end-seg.start)*4*spb})).filter(x=>x.b>from+0.05);
+ const seg=((SV.P.preview&&SV.P.preview.segments)||[]).find(x=>x.row===i),lp=loopsOf(SV.P.items[i]);
+ const loops=((seg&&seg.sections)||[]).filter(x=>lp.includes(x.key)).map(x=>({key:x.key,name:x.name,a:lsSec(S,(x.start-seg.start)*4),b:lsSec(S,(x.end-seg.start)*4)})).filter(x=>x.b>from+0.05);
  // the pad set on the song; one that came in during the transition rings on
  const pads=(p.pads||[]).map(x=>{const on=(LS.tail||[]).filter(s=>s.padRow===i);LS.tail=(LS.tail||[]).filter(s=>s.padRow!==i);return {p:x,srcs:on.length?on:x.to>from?lsPad(ac,gains.pad,x,t0,from):[]}});
  LS.run={key,song:true,i,S,L:{end,pads:p.pads},pads,t0,from,srcs,gains,chain,bufs:[{mix:a,at:0,rate:S.play_bpm/S.bpm}],pos:from,last:t0,loops,left:new Set(),loop:null,loopSpans:loops.map(x=>[x.a,x.b])};
@@ -3475,11 +3515,11 @@ async function lsPlaySong(r,i){if(LS.busy)return;lsStop();const key="r"+i,job=LS
  const report=(f,t)=>{LS.msg=t;LS.bar.set(f,t)};
  try{report(0.02,"Getting ready");const info=await lsListen([r.id]),S=info.songs[String(r.id)];
   if(!S)throw new Error((info.notes||[]).join(" ")||"this song can't be mixed here");
-  const note=(S.steps||Math.abs(S.play_bpm-S.bpm)>0.01)&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" ");
-  const a=await lsMix(S,[0,S.length],info.pitch,report,0.05,0.9),pads=lsOwnPad(i,S.play_bpm);for(const p of pads)p.rec=await lsPadRec(p.track,report);report(1,"Ready");LS.bar.stop();
+  const note=(S.steps||S.tempo||Math.abs(S.play_bpm-S.bpm)>0.01)&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" ");
+  const a=await lsMix(S,[0,S.length],info.pitch,report,0.05,0.9),pads=lsOwnPad(i,S);for(const p of pads)p.rec=await lsPadRec(p.track,report);report(1,"Ready");LS.bar.stop();
   if(job!==LS.job)return;
   if(LS.cancel||SV.sel!==key){LS.busy=false;render();return}
-  const ac=lsCtx();await lsResume(ac);if(job!==LS.job)return;const end=S.length*60/S.play_bpm,from=LS.from&&LS.from.key===key?Math.max(0,Math.min(end-1,LS.from.t)):0;
+  const ac=lsCtx();await lsResume(ac);if(job!==LS.job)return;const end=lsSec(S,S.length),from=LS.from&&LS.from.key===key?Math.max(0,Math.min(end-1,LS.from.t)):0;
   LS.note=[note,pads.some(p=>!p.rec)?"The pad's recording couldn't be read, so a stand-in plays.":""].filter(Boolean).join(" ");lsStartSong({i,S,a,pads},from,LS.through);LS.busy=false;LS.msg="";render();lsTick();lsReword()}
  catch(e){if(job!==LS.job)return;LS.busy=false;LS.err=LS.cancel?"":e.message;if(LS.bar)LS.bar.stop();render()}}
 function lsSongToggle(r,i){const key="r"+i;if(LS.busy&&LS.key===key){lsCancel();return}lsWake();
@@ -3488,7 +3528,7 @@ function lsSongToggle(r,i){const key="r"+i;if(LS.busy&&LS.key===key){lsCancel();
 // on each strip of the song's sections: Cues and Sections
 function songPlayhead(r,t){for(const ph of document.querySelectorAll(".sstripbox>.sph"))stripPlayhead(ph,r,t)}
 function stripPlayhead(ph,r,t){const box=ph.parentNode,seg=((SV.P.preview&&SV.P.preview.segments)||[]).find(x=>x.row===r.i);
- if(!seg){ph.style.display="none";return}const bar=seg.start+t*r.S.play_bpm/240;let hit=null;
+ if(!seg){ph.style.display="none";return}const bar=seg.start+lsBeat(r.S,t)/4;let hit=null;
  for(const b of box.querySelectorAll(".sblk,.scueh")){if(bar>=+b.dataset.a&&bar<+b.dataset.b){hit=b;break}}
  if(!hit){ph.style.display="none";return}const R=hit.getBoundingClientRect(),B=box.getBoundingClientRect(),f=(bar-hit.dataset.a)/(hit.dataset.b-hit.dataset.a);
  ph.style.left=(R.left-B.left+box.scrollLeft+f*R.width)+"px";ph.style.top=(R.top-B.top)+"px";ph.style.bottom="auto";ph.style.height=(box.querySelector(".sstrip").getBoundingClientRect().height)+"px";ph.style.display="block"}
@@ -4170,6 +4210,7 @@ function sectionStrip(P,i,r){const seg=((P.preview&&P.preview.segments)||[]).fin
  secs.forEach(x=>{const lo=lp.includes(x.key),nm=secLabel(x,secs),b=fmtBpm(Math.round(bars(x)*100)/100);
   g.append(h("button",{class:"sblk"+(lo?" loop":""),"data-a":x.start,"data-b":x.end,"aria-pressed":lo?"true":"false",title:(lo?"Looped: click to stop looping ":"Click to loop ")+nm+" ("+b+" bars)",
    onclick:()=>setLoop(r,x.key,!lo)},h("span",{class:"n",text:(lo?"⟲ ":"")+short(x)}),h("span",{class:"b",text:b})))});
+ tempoLane(g,P,i,r,seg,secs);
  // lyrics: on where the song's slides show in this service; a section switched off gets a blank slide instead
  if(r.lyrics&&seg.bar)lyricLane(g,r,secs,seg.bar);
  else if(r.lyrics){const off=lyrOff(r.id),n=secs.filter(x=>!off.includes(x.key)).length,all=n===secs.length;
@@ -4186,6 +4227,79 @@ function sectionStrip(P,i,r){const seg=((P.preview&&P.preview.segments)||[]).fin
  const box=h("div",{class:"sstripbox"},g,h("div",{class:"sph"}));
  if(lp.length)box.append(h("button",{class:"linkb",style:"font-size:12px",onclick:()=>svEdit(s=>{const all=Object.assign({},s.production.loops);delete all[r.id];s.production.loops=all})},"Clear loops"));
  return box}
+
+// ---- the Tempo line under a song's sections: flat until a dot is picked and slowed. Each change is kept on the arrangement's
+// block it leads into, {"slow": {by, bars, at}} (tempo.py), in this service's own version of the song (changeHere)
+const isCountIn=n=>/^count/i.test(n||"");
+// the arrangement as it plays now. The first change waits for the service's own version to be made, and shows meanwhile (`slowWait`)
+function slowSeq(r,secs){const a=(svState().songs[r.id]||{}).arrangement,f=r.version;
+ if(verIs(a))return f&&JSON.stringify(f.changed.sections)!==JSON.stringify(a.changed.sections)?f.sequence:a.sequence;
+ const seq=a&&Array.isArray(a.sequence)&&!a.library&&a.sequence.length?a.sequence:r.sequence&&r.sequence.length?r.sequence:secs.filter(x=>!isCountIn(x.name)).map(x=>x.name);
+ return SV.slowWait&&SV.slowWait.id===r.id?slowPut(seq.slice(),secs,SV.slowWait.k,SV.slowWait.o):seq}
+function slowPut(seq,secs,k,o){const j=slowBlocks(secs,seq)[k];if(j<0)return seq;const b=Object.assign({},typeof seq[j]==="string"?{name:seq[j]}:seq[j]);delete b.slow;
+ if(o.by)b.slow=Object.assign({by:o.by,bars:o.bars},o.at?{at:o.at}:{});seq[j]=Object.keys(b).length>1?b:b.name;return seq}
+// which block of the arrangement each section is: one the song doesn't have was left out of the layout
+function slowBlocks(secs,seq){let j=0;return secs.map(x=>{if(isCountIn(x.name))return -1;while(j<seq.length&&((seq[j].name||seq[j])!==x.name))j++;return j<seq.length?j++:-1})}
+// the line, in beats from the song's start, as tempo.of_song works it out: {steps, ramps, dots}
+function slowLine(secs,seq,bpm,bar){const z=secs[0].start,at=slowBlocks(secs,seq),last=(secs[secs.length-1].end-z)*4,steps=[[0,bpm]],ramps=[],dots=[];
+ let floor=isCountIn(secs[0].name)?(secs[0].end-z)*4:0,now=bpm;const first=floor;
+ secs.forEach((x,k)=>{const b=seq[at[k]],o=b&&b.slow;if(o&&o.by)dots.push({k,by:o.by,bars:o.bars==null?2:o.bars,at:o.at||0,land:Math.min(last,(x.start-z)*4+(o.at||0))})});
+ dots.sort((a,b)=>a.land-b.land);
+ for(const d of dots){const to=Math.max(20,Math.min(999,now-d.by));d.min=floor;d.to=to;if(to===now||d.land<=floor+1e-6){d.off=true;continue}
+  d.from=Math.max(floor,d.land-d.bars*bar);if(d.land-d.from>1e-6){if(steps[steps.length-1][0]!==d.from)steps.push([d.from,now]);ramps.push(d.from)}steps.push([d.land,to]);now=to;floor=d.land}
+ return {steps,ramps,dots:dots.filter(d=>!d.off),first,last}}
+function slowSet(r,secs,k,o){const by=Math.round(Math.max(-60,Math.min(60,o.by))*100)/100;SV.slow={id:r.id,k,bars:o.bars,at:o.at};
+ const now=slowSeq(r,secs),was=now[slowBlocks(secs,now)[k]],old=was&&was.slow||null;if(!by&&!old){render();return}
+ if(old&&old.by===by&&old.bars===o.bars&&(old.at||0)===o.at)return;
+ const made=()=>verIs((svState().songs[r.id]||{}).arrangement),P=SV.P.folder,put={by,bars:o.bars,at:o.at};if(!made()){SV.slowWait={id:r.id,k,o:put};render()}
+ changeHere(r,seq=>slowPut(seq,secs,k,put)).then(()=>{if(SV.slowWait&&!verWait[P+"|"+r.id]){SV.slowWait=null;render()}})}
+const slowBars=n=>{const v=Math.round(n*100)/100;return v+(v===1?" bar":" bars")};
+function tempoLane(g,P,i,r,seg,secs){const bar=seg.measure||4,pulse=seg.pulse||1,z=secs[0].start,T=slowLine(secs,slowSeq(r,secs),seg.bpm,bar),own=!r.folder||seg.own_set,
+  ids=k=>secLabel(secs[k],secs),pick=SV.slow&&SV.slow.id===r.id?SV.slow:null,vs=T.steps.map(x=>x[1]),top=Math.max(...vs),span=Math.max(4,top-Math.min(...vs)),y=v=>12+(top-v)/span*20;
+ const beatAt=b=>{let v=T.steps[0][1];for(let n=0;n<T.steps.length;n++){const [a,w]=T.steps[n],nx=T.steps[n+1];if(b<a-1e-9)break;v=nx&&T.ramps.includes(a)?w+(nx[1]-w)*Math.min(1,(b-a)/(nx[0]-a)):w}return v};
+ g.append(h("span",{class:"slane-l",title:"Pick a dot to slow the song down into that section",text:"Tempo"}));
+ // a dot for each section something plays before; one that's slowed sits where it lands, which can be off the section's start
+ const marks=[];
+ if(!own)secs.forEach((x,k)=>{const d=T.dots.find(q=>q.k===k),start=(x.start-z)*4,mine=pick&&pick.k===k?pick:null;if(isCountIn(x.name)||!d&&start<=T.first+1e-6)return;
+  marks.push({k,d,beat:d?d.land:start+(mine&&mine.at||0),o:d?{by:d.by,bars:d.bars,at:d.at}:{by:0,bars:mine&&mine.bars!=null?mine.bars:2,at:mine&&mine.at||0}})});
+ const edge=m=>{const near=T.dots.filter(d=>d.k!==m.k).map(d=>d.land);return [Math.max(T.first,...near.filter(b=>b<m.beat))+pulse,Math.min(T.last+pulse,...near.filter(b=>b>m.beat))-pulse]};
+ const set=(m,o)=>slowSet(r,secs,m.k,Object.assign({},m.o,o));
+ const move=(m,n)=>{const [lo,hi]=edge(m),to=Math.max(lo,Math.min(hi,m.beat+n));if(Math.abs(to-m.beat)>1e-6)set(m,{at:Math.round((to-(secs[m.k].start-z)*4)*1000)/1000})};
+ const reach=(m,n)=>{const beats=Math.max(0,Math.min(m.beat-Math.max(T.first,...T.dots.filter(d=>d.land<m.beat).map(d=>d.land)),32*bar,(m.d?m.d.land-m.d.from:m.o.bars*bar)+n));set(m,{bars:Math.round(beats/bar*1000)/1000})};
+ const letGo=()=>{SV.slow=null;if(document.activeElement)document.activeElement.blur();render()};
+ const keys=(m,from)=>e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const n={ArrowLeft:-1,ArrowRight:1}[e.key],v={ArrowUp:-1,ArrowDown:1}[e.key];
+  if(e.key==="Escape"){e.preventDefault();e.stopPropagation();letGo();return}if(!n&&!v&&!(m.d&&/^(Delete|Backspace)$/.test(e.key)))return;e.preventDefault();e.stopPropagation();
+  if(n){const step=n*(e.shiftKey?bar:pulse);if(from)reach(m,-step);else move(m,step)}else set(m,{by:v?m.o.by+v:0})};
+ // dragged along the line, a beat at a time
+ const drag=(m,from)=>e=>{if(e.button)return;const id=e.pointerId,x=e.clientX,cells=[...e.currentTarget.closest(".sstrip").querySelectorAll(".tlcell")].map(c=>[c.getBoundingClientRect(),+c.dataset.a,+c.dataset.b]),el=e.currentTarget;let n=0,moved=false;
+  const beat=px=>{const c=cells.find(c=>px<c[0].right)||cells[cells.length-1];return (c[1]+Math.max(0,Math.min(1,(px-c[0].left)/c[0].width))*(c[2]-c[1])-z)*4},was=beat(x);
+  const go=v=>{if(v.pointerId!==id)return;if(!moved&&Math.abs(v.clientX-x)<4)return;moved=true;n=Math.round((beat(v.clientX)-was)/pulse)*pulse;el.style.transform="translateX("+(v.clientX-x)+"px)";el.dataset.by=(n>0?"+":n<0?"−":"")+Math.abs(n/pulse)},
+   end=v=>{if(v.pointerId!==id)return;removeEventListener("pointermove",go);removeEventListener("pointerup",end);removeEventListener("pointercancel",end);el.style.transform="";delete el.dataset.by;if(!moved)return;
+    const eat=c=>{c.stopPropagation();c.preventDefault()};addEventListener("click",eat,true);setTimeout(()=>removeEventListener("click",eat,true));
+    if(n&&v.type==="pointerup"){SV.gapFocus=(from?"slowfrom-":"slow-")+m.k;from?reach(m,-n):move(m,n)}};
+  addEventListener("pointermove",go);addEventListener("pointerup",end);addEventListener("pointercancel",end)};
+ secs.forEach((x,k)=>{const a=(x.start-z)*4,b=(x.end-z)*4,pts=[a,...T.steps.map(s=>s[0]).filter(t=>t>a+1e-6&&t<b-1e-6),b],c=h("div",{class:"tlcell","data-a":x.start,"data-b":x.end}),pc=t=>(t-a)/(b-a)*100;
+  const line=[];pts.forEach((t,n)=>{const before=beatAt(t-1e-7),v=n===pts.length-1?before:beatAt(t);if(n&&n<pts.length-1&&Math.abs(before-v)>1e-3)line.push(pc(t)+","+y(before));line.push(pc(t)+","+y(v))});
+  const s=document.createElementNS("http://www.w3.org/2000/svg","svg");s.setAttribute("viewBox","0 0 100 44");s.setAttribute("preserveAspectRatio","none");s.setAttribute("aria-hidden","true");
+  s.innerHTML='<polygon points="0,44 '+line.join(" ")+' 100,44"/><polyline points="'+line.join(" ")+'"/>';c.append(s);
+  const inside=t=>t>=a-1e-6&&(t<b-1e-6||k===secs.length-1);
+  if(!k)c.append(h("span",{class:"tlval",style:"left:5px;top:"+(y(seg.bpm)+4)+"px",text:fmtBpm(seg.bpm)}));
+  for(const m of marks){const on=!!(pick&&pick.k===m.k),word=m.d?fmtBpm(Math.abs(m.o.by))+" BPM "+(m.o.by>0?"slower":"faster")+" into ":"Tempo into ";
+   if(m.d&&m.d.land-m.d.from>1e-6&&inside(m.d.from))c.append(h("button",{id:"slowfrom-"+m.k,class:"tlfrom",style:"left:"+pc(m.d.from)+"%;top:"+y(beatAt(m.d.from))+"px","aria-label":"Where it starts to change into "+ids(m.k)+": over "+slowBars(m.o.bars),title:"Starts here. Drag it, or press ← and →, for a longer or shorter change",onclick:()=>{SV.slow={id:r.id,k:m.k};SV.gapFocus="slowfrom-"+m.k;render()},onkeydown:keys(m,true),onpointerdown:drag(m,true)}));
+   if(inside(m.beat)){c.append(h("button",{id:"slow-"+m.k,class:"tldot"+(m.d?" set":"")+(on?" on":""),"aria-pressed":on?"true":"false",style:"left:"+pc(m.beat)+"%;top:"+y(beatAt(m.beat))+"px","aria-label":word+ids(m.k),
+     title:word+ids(m.k)+(on?". ↓ and ↑ change it, ← and → move it a beat (Shift: a bar)":""),onclick:()=>{SV.slow={id:r.id,k:m.k,bars:m.o.bars,at:m.o.at};SV.gapFocus="slow-"+m.k;render()},onkeydown:keys(m,false),onpointerdown:m.d||on?drag(m,false):null}));
+    if(m.d)c.append(h("span",{class:"tlval new",style:"left:calc("+pc(m.beat)+"% + 15px);top:"+(y(m.d.to)-17)+"px",text:fmtBpm(m.d.to)}))}}
+  g.append(c)});
+ const m=pick&&marks.find(q=>q.k===pick.k);if(!m)return;
+ const off=m.o.at/pulse,where=off?slowBeats(Math.abs(off))+(off<0?" before ":" into "):"into ",num=t=>{const v=parseFloat(String(t).replace("−","-").replace(",","."));return isFinite(v)?v:null};
+ g.append(h("div",{class:"tledit",role:"group","aria-label":"Tempo into "+ids(m.k),onkeydown:e=>{if(e.key==="Escape"&&e.target.tagName!=="INPUT"){e.stopPropagation();letGo()}}},
+  h("b",{text:(off?"":"Into ")+(off?where.charAt(0).toUpperCase()+where.slice(1):"")+ids(m.k)}),
+  numBox({label:"BPM slower",name:"Slower by",unit:"BPM",text:fmtBpm(m.o.by),parse:num,set:v=>set(m,{by:v}),dec:()=>set(m,{by:m.o.by-1}),inc:()=>set(m,{by:m.o.by+1}),changed:false,reset:()=>{}}),
+  numBox({label:"Bars it takes",name:"over",unit:"bars",text:String(Math.round(m.o.bars*100)/100),parse:num,set:v=>reach(m,Math.max(0,v)*bar-(m.d?m.d.land-m.d.from:m.o.bars*bar)),dec:()=>reach(m,-bar),inc:()=>reach(m,bar),decOff:!m.o.bars,changed:false,reset:()=>{}}),
+  m.d?h("button",{class:"btn small play",disabled:SV.saving||LS.busy?true:null,title:"Plays from a bar before it starts to change",onclick:()=>{lsWake();lsStop();const S={play_bpm:seg.bpm,tempo:T};LS.from={key:"r"+i,t:lsSec(S,Math.max(0,m.d.from-bar))};lsPlaySong(r,i)}},"▶ Hear it"):"",
+  m.d?h("button",{class:"btn small",onclick:()=>set(m,{by:0})},"Remove"):"",
+  h("span",{class:"snote",text:m.d?fmtBpm(m.d.to+m.o.by)+" → "+fmtBpm(m.d.to)+(T.dots.some(d=>d.land>m.d.land)?"":", and it stays there"):"Press ↓ to slow down"})))}
+const slowBeats=n=>{const v=Math.round(n*100)/100;return v+(v===1?" beat":" beats")};
 
 let buildT=null;
 async function buildProgress(){if(!SV.building)return;try{const p=await api("/api/service/build/progress");if(SV.building&&JSON.stringify(p)!==JSON.stringify(SV.prog)){SV.prog=p;render()}}catch(e){}
@@ -4302,7 +4416,8 @@ function setMarks(){const D=SX.D,out=[];
   if(x.out){const [title,line]=SXOUT[x.out.why];out.push({key:x.item,level:"check",why:x.out.why,item:x.item,song:x.title,short:x.out.why==="copies"?x.out.copies.length+" copies":"left out",title,line:line||x.out.text,copies:x.out.copies})}
   else if(s&&!SX.songOff[x.item]){
    if(s.steps&&!D.pitch)out.push({key:x.item,level:"fix",why:"key",item:x.item,song:x.title,tool:"rubberband",short:s.from+" → "+s.key,title:"Can't change key yet",line:"This Mac needs the transposer to go from "+s.from+" to "+s.key+"."});
-   else if(s.plays_at&&!SX.fine[x.item])out.push({key:x.item,level:"check",why:"tempo",item:x.item,song:x.title,short:"tempo",title:"A different tempo",line:"The service plays it at "+s.plays_at+" BPM. These files are at "+s.bpm+"."})}}
+   else if(s.plays_at&&!SX.fine[x.item])out.push({key:x.item,level:"check",why:"tempo",item:x.item,song:x.title,short:"tempo",title:"A different tempo",line:"The service plays it at "+s.plays_at+" BPM. These files are at "+s.bpm+"."});
+   else if((s.sequence||[]).some(b=>b&&b.slow&&b.slow.by)&&!SX.fine[x.item])out.push({key:x.item,level:"check",why:"tempo",item:x.item,song:x.title,short:"tempo",title:"It changes tempo",line:"The service changes its tempo partway through. These files stay at "+s.bpm+" BPM."})}}
  if(!D.formats.mp3)out.push({key:"mp3",level:D.formats.m4a?"check":"fix",why:"mp3",tool:"lame",title:"No MP3s yet",line:"This Mac needs the MP3 maker."});
  return out}
 function setPicture(marks){const D=SX.D,dis=SX.busy||null,strip=h("div",{class:"sxstrip"});let others=[];

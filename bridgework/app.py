@@ -49,6 +49,7 @@ from . import song_lyrics
 from . import rebuild
 from . import rehearsal
 from . import spanish_engine
+from . import tempo
 from . import themes
 from . import set_rehearsal
 from . import custom_tracks
@@ -1648,7 +1649,8 @@ def preview_segments(rows: list, layout, pplan=None) -> list:
         if sg.song:
             ps = sg.song
             seg = {"row": i, "kind": "song", "start": ps.start, "end": ps.end, "audio_end": ps.audio_end,
-                   "bpm": ps.bpm, "transpose": ps.transpose,
+                   "bpm": ps.bpm, "end_bpm": ps.end_bpm, "transpose": ps.transpose,
+                   "measure": float(ps.song.numerator or service.BAR), "pulse": ps.pulse, "own_set": bool(ps.song.set_path),
                    "sections": [{"key": k, "name": p.name, "start": (ps.start + p.dst_start) / service.BAR + 1,
                                  "end": (ps.start + p.dst_end) / service.BAR + 1}
                                 for k, p in zip(production.section_keys([p.name for p in ps.placements]), ps.placements)]}
@@ -1663,7 +1665,7 @@ def preview_segments(rows: list, layout, pplan=None) -> list:
                 seg["reference"] = bool(ref.get("file") and ref.get("in_set", True)
                                         and Path(ref["file"]).suffix.lower() in si.IN_SET)
             seg["cues"] = [cue_row(f) for f in fired if f["part"]["ps"] is ps]
-            r["seconds"] = round((ps.end - ps.start) * 60 / ps.bpm) if ps.bpm else None
+            r["seconds"] = round(ps.seconds(0, ps.end - ps.start)) if ps.bpm else None
         else:
             seg = {"row": i, "kind": "item", "start": sg.start, "end": sg.end, "audio_end": getattr(sg, "tail_end", None) or sg.end}
             if sg.end - sg.start > service.NONSONG_BARS * service.BAR:
@@ -2057,7 +2059,7 @@ def rehearsal_timing(root: Path, items: list, state: dict, gap: float, mixed: se
     from .cli import find_song_folder, item_extra, item_seconds, item_tail
     lib = root / "Library"
     # the mixes play at each song's own tempo; a song that can't be mixed keeps its place as an item
-    rows = [dataclasses.replace(it, bpm=None) if i in mixed or it.kind != "song" else
+    rows = [dataclasses.replace(it, bpm=None, steady=True) if i in mixed or it.kind != "song" else
             dataclasses.replace(it, kind="item", bpm=None) for i, it in enumerate(items)]
     plan = pads = None
     try:
@@ -2308,7 +2310,8 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
             cues = []
         out[str(it.id)] = {"id": rel_id(lib.resolve(), f.resolve()), "title": it.title, "sequence": it.sequence or None,
                            "steps": service.transpose_steps(song.key, it.key) if song.key and it.key else 0,
-                           "mix": it.mix, "bpm": song.bpm, "play_bpm": placed.bpm,
+                           "mix": it.mix, "bpm": song.bpm, "play_bpm": placed.bpm, "end_bpm": placed.end_bpm,
+                           "tempo": tempo.summary(placements, placed.bpm, song.numerator) if placed.slows[0] else None,
                            "count_in": first.dst_end if first is not None and si.is_count_in(first.name) else 0.0,
                            "end": placed.end, "length": placed.audio_end, "lyrics": cues}
     return {"songs": out, "notes": notes, "pitch": rehearsal.tool_status()["tools"]["rubberband"]}
