@@ -36,7 +36,12 @@ def one(a):
     c,address,model,think,out=a
     root=world.build(Path(tempfile.mkdtemp()),c.get("intro",False))
     from bridgework import chat,local_model,past
-    PAST.clear(); past.last_played=lambda song,person="",*x,**k: PAST.extend([song,person]) or c.get("told") or "LOOKED UP"
+    PAST.clear()
+    def looked(song,person="",*x,told=None,**k):
+        PAST.extend([song,person])
+        if told is not None: told.update(title=song,person=person,here="",at=world.days(-54)+"T17:00:00Z")
+        return c.get("told") or "LOOKED UP"
+    past.last_played=looked
     local_model.configure({"address":address}); local_model.configure({"model":model,"think":think})
     C=chat.Chat(root); t0=time.time(); calls=[]
     ask=local_model.answer
