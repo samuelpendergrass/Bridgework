@@ -13,12 +13,12 @@ document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&onRefTab()&&S&&(!/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)||(e.target.dataset&&e.target.dataset.sheet&&e.target.value===e.target.defaultValue))){e.preventDefault();refGo(e.shiftKey?1:-1)}
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&tab==="lyrics"&&S&&S.text&&!/^(TEXTAREA|INPUT)$/.test(e.target.tagName)){e.preventDefault();e.shiftKey?redo():undo()}});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("button");if(b&&tab==="lyrics")setTimeout(()=>b.blur(),0)});
-window.onbeforeunload=()=>(dirty||settingsDirty||arrDirty)?true:undefined;
+window.onbeforeunload=()=>(dirty||settingsDirty||arrDirty||cuesDirty)?true:undefined;
 // the app asks before switching songs (and keeps the open tab)
-window.bwDirty=()=>!!(dirty||settingsDirty||arrDirty);window.bwTab=()=>tab;
+window.bwDirty=()=>!!(dirty||settingsDirty||arrDirty||cuesDirty);window.bwTab=()=>tab;
 // Save in that question: saves the song, or throws with the reason, so the app doesn't leave it
 window.bwSave=async()=>{if(await saveAll())return;const st=document.getElementById("status");throw new Error((st?st.textContent:"").replace(/^Not saved: /,"")||"Try again.")};
-// opened from the app: ?embed=1 (inside its Song editor tab), ?tab=song|tracks|stems|lyrics|arrange (reference, custom: tracks), &arr=<arrangement>
+// opened from the app: ?embed=1 (inside its Song editor tab), ?tab=song|tracks|stems|lyrics|cues|arrange (reference, custom: tracks), &arr=<arrangement>
 const QS=new URLSearchParams(location.search);
 if(QS.get("embed"))document.documentElement.classList.add("embed");
 if(tabId(QS.get("tab")))tab=tabId(QS.get("tab"));

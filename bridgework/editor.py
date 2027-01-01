@@ -29,6 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import shared
+from . import cues
 from . import lyric_text as lt
 from . import layout as paths
 from . import guide_choice
@@ -50,17 +51,18 @@ from .editor_song import (_text_from_body, clean_map_auto, custom_view, has_lyri
 # ---- several people: the editing lock and the files each save changes ------------------
 
 # the song's source files, by kind (each checked against the revision the editor loaded)
-SOURCES = {"settings": si.SETTINGS, "lyrics": "lyrics.json", "custom": "Custom/custom.json"}
+SOURCES = {"settings": si.SETTINGS, "lyrics": "lyrics.json", "custom": "Custom/custom.json",
+           "cues": cues.FILE}
 SOURCE_LABELS = {"settings": "routing, reference and arrangements", "lyrics": "lyrics and timing",
-                 "custom": "custom tracks"}
+                 "custom": "custom tracks", "cues": "cues"}
 # what each request changes: source files it writes ([] = builds and exports, which only need the lock)
 WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/text": ["lyrics"],
           "/api/import/link": ["lyrics"],
           "/api/pc/import": ["lyrics"], "/api/settings": ["settings", "custom"], "/api/arrangements": ["settings"], "/api/names": ["settings"],
           "/api/reference/upload": ["settings", "custom"], "/api/reference/delete": ["settings", "custom"], "/api/reference/convert": ["settings", "custom"], "/api/reference/from-set": ["settings", "custom"], "/api/key": ["settings"], "/api/tracks/add": ["custom"], "/api/tracks/use": ["custom"],
-          "/api/tracks/role": ["custom"], "/api/tracks/delete": ["custom"], "/api/set-reference": ["settings"], "/api/sections": ["settings"], "/api/guide-count": ["settings"],
+          "/api/tracks/role": ["custom"], "/api/tracks/delete": ["custom"], "/api/set-reference": ["settings"], "/api/sections": ["settings", "cues"], "/api/cues": ["cues"], "/api/cue-devices": [], "/api/guide-count": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
-          "/api/sets/add": ["settings"], "/api/colors": ["settings"], "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": ["settings", "lyrics", "custom"], "/api/rehearsal/save": [], "/api/stems/save": []}
+          "/api/sets/add": ["settings"], "/api/colors": ["settings"], "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": ["settings", "lyrics", "custom", "cues"], "/api/rehearsal/save": [], "/api/stems/save": []}
 # requests whose answer is the whole song again (the page replaces what it had)
 RELOADS = {"/api/sets/add", "/api/made", "/api/tracks/add", "/api/import/pro", "/api/import/text", "/api/import/link", "/api/pc/import", "/api/reference/upload",
            "/api/reference/delete"}
@@ -69,6 +71,12 @@ RELOADS = {"/api/sets/add", "/api/made", "/api/tracks/add", "/api/import/pro", "
 def revisions(song_folder: Path) -> dict:
     out = Path(song_folder) / si.OUTPUT_FOLDER
     return {k: shared.revision(out / f) for k, f in SOURCES.items()}
+
+
+def cue_notes_in(log: str) -> str:
+    """What a build said about cues that won't be sent, to follow its message."""
+    from .cli import CUE_NOTE
+    return "".join(f" {ln[len(CUE_NOTE):]}." for ln in log.splitlines() if ln.startswith(CUE_NOTE))
 
 
 def make_handler(song_folder: Path):
@@ -447,6 +455,10 @@ def make_handler(song_folder: Path):
                     except Exception as e:  # saving the lyrics still counts
                         note = f"couldn't update the song set: {e}"
                     return self._send(200, {"saved": True, "note": note})
+                if path == "/api/cues":
+                    return self._send(200, {"cues": cues.save(song_folder, body.get("cues"))})
+                if path == "/api/cue-devices":   # shared by every song (Config)
+                    return self._send(200, {"devices": cues.save_devices(song_folder, body.get("devices"))})
                 if path == "/api/reveal":        # the Files chip: open a folder the set plays from in Finder
                     rel = str(body.get("path") or "")
                     lib = next((d for d in song_folder.parents if d.name == "Library"), None)
@@ -519,7 +531,10 @@ def make_handler(song_folder: Path):
                     msg = convert_reference(song_folder, str(body["file"]))
                     return self._send(200, {"message": msg, "song": song_payload(song())})
                 if path == "/api/sections":
+                    old_secs, old_cues = si.source_sections(s), cues.load(song_folder)
                     res = si.edit_sections(song_folder, body)
+                    if old_cues:                  # the audio stays; its cues keep to their sections
+                        cues.save(song_folder, cues.follow(old_cues, old_secs, si.source_sections(song()), res.get("map")))
                     broken = fix_section_references(song_folder, res)
                     from . import made
                     try:
@@ -702,7 +717,7 @@ def make_handler(song_folder: Path):
                                              show_stems=False, bpm=a.get("bpm"))
                     except arrange.SectionNotFound as e:
                         return self._send(400, {"error": str(e)})
-                    return self._send(200, {"message": f"Built {out.name} in Bridgework.",
+                    return self._send(200, {"message": f"Built {out.name} in Bridgework." + cue_notes_in(log.getvalue()),
                                             "log": "".join(n + "\n" for n in cue_notes) + log.getvalue()})
                 if path == "/api/build":
                     from .cli import build_song
@@ -716,7 +731,7 @@ def make_handler(song_folder: Path):
                     log = io.StringIO()
                     with contextlib.redirect_stdout(log):
                         out = build_song(song_folder, template, show_stems=False)
-                    return self._send(200, {"message": f"Built {out.name} in Bridgework.", "log": log.getvalue()})
+                    return self._send(200, {"message": f"Built {out.name} in Bridgework." + cue_notes_in(log.getvalue()), "log": log.getvalue()})
                 if path == "/api/export":
                     from . import pro_build
                     # the .pro mirrors the Arrangements tab: the song as imported, then each saved arrangement
@@ -854,6 +869,7 @@ PAGE_JS = (
     "lyric-sections",        # which slides belong to which section, the tap bar
     "espanol",               # the Español translation and layout
     "lyrics-tab",            # made layouts, and the Lyrics tab itself
+    "cues-tab",              # MIDI and OSC cues: the picture, the list, the devices
     "playback",              # playing on the Song, Tracks and Stem Mix tabs; undo there; what the editor is busy with
     "reference",             # where the reference sits against the song, its waveforms and key
     "section-match",         # Find sections: matching the song's sections to a recording

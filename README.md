@@ -34,7 +34,7 @@ enough. The page has the Library, the Song editor, the open service and Settings
   it still needs (lyrics, timing, a build) and whether its files are on this
   Mac or online only in Google Drive (**Keep on this Mac** shows it in Finder to pin). Select a song to
   lock, duplicate or edit its arrangements, or open its newest build in Live.
-- **Song editor:** the song editor (Reference, Stem Mix, Lyrics, Custom tracks,
+- **Song editor:** the song editor (Reference, Stem Mix, Lyrics, Cues, Custom tracks,
   Arrangements) for the chosen song, with a song switcher on top.
 - **The service** (the tab named by its date and folder, such as “Dec 27 Weekends”;
   the arrow beside it switches services, from any page): open a saved service (they open from the Services folder
@@ -121,6 +121,12 @@ makes `dist/Bridgework.mcpb`. Each release has it too, with the same version num
 double-click that file and choose Install. Claude doesn't update it by itself: to update, install the newer file the same way.
 
 ### Rehearsal tracks
+
+The Song editor's **Cues** tab stores MIDI and OSC cues with the song, for a Helix,
+Kemper, grandMA2, grandMA3 or anything else. Play the song and press C to drop one,
+or add it to a section. For MIDI, add a MIDI track with the device's name to
+Template.als, outside any group, and set its MIDI To. OSC and Helix snapshots are
+sent by AbleSet Pro.
 
 On the Song editor's **Stem Mix** and **Custom tracks** tabs, the **Rehearsal** column
 says whose part each track is. Drums, bass, piano, acoustic, electric and named vocal
@@ -244,7 +250,7 @@ python3 -m bridgework song-editor "Library/<song folder>"
 ```
 
 `song-editor` (or `lyrics-editor`) opens one song in the song editor in the browser
-(Reference, Stem Mix, Lyrics, Custom tracks, Arrangements)
+(Reference, Stem Mix, Lyrics, Cues, Custom tracks, Arrangements)
 (this Mac only). Import from any of the song's Planning Center arrangements,
 change which lyrics each section uses, and edit the slides for the 1 Line and
 2 Line versions: Option-Return splits a slide at the cursor, Delete at the
