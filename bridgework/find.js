@@ -31,6 +31,7 @@ const FIND=[
  {in:"Service",t:"Key for this service",at:"a song",w:"key transpose pitch higher lower capo sing range semitones",song:1,pick:fdRow,none:NO_SONG,spot:fdPart("Key")},
  {in:"Service",t:"Tempo for this service",at:"a song",w:"tempo bpm speed faster slower",song:1,pick:fdRow,none:NO_SONG,spot:fdPart("Tempo")},
  {in:"Service",t:"Arrangement for this service",at:"a song",w:"arrangement version order shorter structure pick choose",song:1,pick:fdRow,none:NO_SONG,spot:fdPart("Arrangement")},
+ {in:"Service",t:"Change a song for this service only",at:"a song › Arrangement",w:"change edit add cut move repeat parts section down chorus tag weekend one off version arrangement once save to song",song:1,pick:fdRow,none:NO_SONG,spot:()=>document.getElementById("verchange")||fdPanel()},
  {in:"Service",t:"Mix for this service",at:"a song",w:"mix volume levels mute stems tracks pick choose",song:1,pick:fdRow,none:NO_SONG,spot:fdPart("Mix")},
  {in:"Service",t:"Lyrics earlier or later",at:"a song",w:"lyric timing early late delay offset slides words sync shift",song:1,pick:fdRow,none:NO_SONG,spot:()=>document.querySelector(".insp .lyshift")||fdPanel()},
  {in:"Service",t:"Loop a section, or hide its lyrics",at:"a song › Sections",w:"loop repeat vamp blank hide lyrics off turn trigger sections",song:1,pick:fdRow,none:NO_SONG,spot:fdPart("Sections")},

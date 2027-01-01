@@ -120,6 +120,22 @@ makes `dist/Bridgework.mcpb`. Each release has it too, with the same version num
 [the newest one](https://github.com/samuelpendergrass/Bridgework/releases/latest/download/Bridgework.mcpb). Open Bridgework, then
 double-click that file and choose Install. Claude doesn't update it by itself: to update, install the newer file the same way.
 
+### Changing a song for one service
+
+For a down chorus or a cut that's only for this weekend, open the song in the service and click
+**Change for this service…** under Arrangement. It starts from what the song plays there now, with the
+Song editor's arrangement tools, and saves as you go. The first change gives the service its own version,
+shown as "Full, changed for this service". The Live set, ProPresenter file, lyrics, cues, rehearsal tracks and lengths
+all use it. The song and every other service stay as they are.
+
+- **Save to song…** names it and adds it to the song's arrangements, to use any week.
+- **Drop changes…** goes back to what it was started from. Picking another arrangement only sets your changes aside.
+- The same song in another service offers it too ("changed for Dec 20"), to start from.
+- If the arrangement it was started from changes later, the service says so and keeps playing its own version until you change it.
+
+It's kept in the service's `service.json`. A Bridgework from before this plays the same parts, as an
+arrangement called "Full (changed)", and can't edit it.
+
 ### Cues
 
 The Song editor's **Cues** tab stores MIDI and OSC cues with the song, for a pedalboard,

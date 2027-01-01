@@ -1,7 +1,7 @@
 // ---- several people: this window's editing lock, and saves that would replace someone else's ----
 // Every request carries this window's session. The server says who holds the song (423 when it's
 // someone else) and refuses a save when the file changed since this window loaded it (409).
-const SID=(()=>{const mk=()=>(self.crypto&&crypto.randomUUID)?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36);try{let v=sessionStorage.getItem("bw-editor-sid");if(!v){v=mk();sessionStorage.setItem("bw-editor-sid",v)}return v}catch(_){return mk()}})();
+const SID=(()=>{if(VER)return "version-"+Math.random().toString(36).slice(2)+Date.now().toString(36);const mk=()=>(self.crypto&&crypto.randomUUID)?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36);try{let v=sessionStorage.getItem("bw-editor-sid");if(!v){v=mk();sessionStorage.setItem("bw-editor-sid",v)}return v}catch(_){return mk()}})();
 let REVS=null, LOCK={mine:false,holder:"",conflict:false}, lockT=null, lockC=null;
 const _fetch=window.fetch.bind(window);
 window.fetch=async(u,o={})=>{const url=String(u);if(!url.startsWith("api/"))return _fetch(u,o);
@@ -68,5 +68,6 @@ async function takeOver(){if(!(await ask("Take over anyway? "+LOCK.holder+" has 
  const j=await lockAsk({force:true});if(j&&j.ok){LOCK.mine=true;LOCK.holder="";LOCK.lost=false;LOCK.asked=false;lockBar();load()}else if(j&&j.error)toast(j.error,true)}
 window.addEventListener("pagehide",()=>{if(LOCK.mine)_fetch("api/lock/release",{method:"POST",keepalive:true,headers:{"X-Editor-Session":SID},body:"{}"}).catch(()=>{})});
 if(QS.get("render"))rhReady=fetch("api/song").then(r=>r.json()).then(j=>{if(j.error)throw new Error(j.error);S=j});
+else if(VER)load().then(()=>parent.postMessage({tb:"versionReady"},"*"),e=>{document.getElementById("main").textContent="Couldn't open the song: "+e.message});
 else{lockStart();
 load().then(()=>{const n=QS.get("arr");if(n&&tab==="arrange"){arrInit();const i=allArrs().findIndex(a=>a.name===n);if(i>=0){arrSel=i;draw()}}})}
