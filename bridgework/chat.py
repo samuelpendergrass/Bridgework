@@ -598,7 +598,7 @@ MIX = {
         "service": {"type": "string", "description": "Only when they mean another service than the one Bridgework looked up: its folder from read_service"},
         "only_save": {"type": "boolean", "description": "true only when they say not to use it in a service"}}}}
 # a small model may say it's doing something without doing it, or make up what happened in a past service: it's told once
-PROMISED = re.compile(r"\b(I['’]?ll|I will|I['’]?m going to|I can look|I (have |['’]ve )?(now )?propos(e|ed|ing))\b", re.I)
+PROMISED = re.compile(r"\b(I['’]?ll|I will|I['’]?m going to|I can (look|do that|help with that)|(would you like|do you want) me to|I (have |['’]ve )?(now )?propos(e|ed|ing))\b", re.I)
 PAST = re.compile(r"\b(last time|when did|who (led|sang|sung|did)|(last|usually|normally|ever) (led|lead|play(ed)?|sang|sung|sing|did|do|done|use[ds]?)|did \w+ (sing|lead|do)"
                   r"|key (did |has |have |had )?\w+ (sing|sang|sung|led|lead)|do we (usually|normally))\b", re.I)
 # a question right after one about the past: about the same song, unless it names another

@@ -124,3 +124,26 @@ def test_only_the_first_bridge_keeps_it(root):  # noqa: F811
     _weekend(root, ["Verse 1", "Chorus", "Bridge", "Chorus", "Ending"])
     got = chat.missed(root, {"song": HAIL}, "no ending and only the first chorus", part=["Ending"], song=HAIL)
     assert "keep Chorus 1" in got and '["Chorus 3", "Ending"]' in got, got
+
+
+def test_where_an_intro_goes_isnt_what_its_made_of(root, model, unheard):  # noqa: F811
+    c = chat.Chat(root)
+    model.says = [("new_intro", {**SONG, "made_from": "Verse 1"})]
+    t = _say(c, [{"text": "I'd love hail to kick off huge before verse 1"}])
+    assert not t.get("change") and "should the intro use" in t["text"]
+
+
+def test_borrowed_bars_can_go_on_the_end(root, model, unheard):  # noqa: F811
+    c = chat.Chat(root)
+    model.says = [("borrow_bars", {**SONG, "made_from": "Bridge", "bars": "last 2", "into": "Verse 1", "place": "end"})]
+    t = _say(c, [{"text": "drop the last two bars of the bridge on the end of verse 1 in hail"}])
+    assert "in the last 2 bars" in t["change"]["what"], t["change"]["what"]
+
+
+def test_repeating_one_of_several_asks_which(root, model, unheard):  # noqa: F811
+    _weekend(root, ["Verse 1", "Chorus", "Bridge", "Chorus", "Ending"])
+    c = chat.Chat(root)
+    model.says = [("repeat_section", {**SONG, "section": "Chorus 1"}), ("repeat_section", {**SONG, "section": "Chorus 3"})]
+    t = _say(c, [{"text": "hail, do the chorus one more time"}])
+    assert not t.get("change") and len(t["ask"]) == 2
+    assert _plays(_say(c, t["ask"][1]["send"])["change"]) == ["Verse 1", "Chorus 1", "Bridge", "Chorus 3", "Chorus 3", "Ending"]

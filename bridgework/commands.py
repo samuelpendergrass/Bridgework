@@ -73,7 +73,8 @@ def grounded(args: dict, text: str, picked: List[str], title: str, command: str)
     """The blanks without the ones nothing in the message is about: a small model fills them in to be helpful, and then
     Bridgework wouldn't ask. Only the blanks it can ask for."""
     plain = dynamics._plain(text, title)
-    said = [_kind(m.group(2)) for m in dynamics._said(plain)] + [_kind(p) for p in picked]
+    place = re.compile(r"\b(before|ahead of) (the )?$", re.I)      # "a huge intro before verse 1": verse 1 is where it goes
+    said = [_kind(m.group(2)) for m in dynamics._said(plain) if command != "new_intro" or not place.search(plain[:m.start()])] + [_kind(p) for p in picked]
     out = dict(args)
     for k in ("made_from", "music", "start", "end", "dynamics"):
         v = out.get(k)
@@ -241,6 +242,10 @@ def run(root: Path, use: dict, name: str, args: dict, text: str, picked: List[di
     if name == "borrow_bars":
         what = f"the {bars(args['bars'])} of {args['made_from']}" if args.get("bars") else f"some bars of {args['made_from']}"
         to = args.get("into")
+        edge = re.search(r"\b(end|last|start|beginning|top|first)\b", str(args.get("place") or ""), re.I)
+        if edge and not re.search(r"\d|half", str(args["place"])):       # "the end": as many bars as are borrowed
+            many = re.search(r"\d+|half", str(args.get("bars") or ""))
+            args["place"] = ("last " if edge.group(1).lower() in ("end", "last") else "first ") + many.group() if many else ""
         return go(borrow.go, {"about": "borrow"}, f"borrow {what}" if not to else f"use {what} for " + (f"the {bars(args['place'])} of {to}" if args.get("place") else to), False)
     if name == "leave_out":
         out = [now(x) for x in args.get("sections") or []]
@@ -255,6 +260,12 @@ def run(root: Path, use: dict, name: str, args: dict, text: str, picked: List[di
             raise ValueError("leave_out needs sections, or jump_from and jump_to.")
         return show(chat.change_parts(root, use, text, part=out, song=song["song"], name=args.get("name", "")))
     if name == "repeat_section":
+        alike = [r for r in rows() if _kind(r["name"]) == _kind(args["section"])]
+        named = [m for m in dynamics._said(dynamics._plain(text, title)) if _kind(m.group(2)) == _kind(args["section"])]
+        if len(alike) > 1 and named and not any(m.group(1) or m.group(3) for m in named) and not any(_kind(p["name"]) == _kind(args["section"]) for p in picked):
+            what = named[0].group(2).lower()                # "the chorus one more time", and there are three
+            return {"text": f"Which {what} should play again?", "ask": [
+                {"label": r["name"], "why": "", "send": [{"text": "Play "}, {"section": r["at"] + 1, "name": r["name"], "song": song["song"]}, {"text": " one more time, right after itself"}]} for r in alike]}, None
         return show(chat.change_part(root, use, text, song=song["song"], part=now(args["section"]), play=[_source_of(args["section"], rows(), have, now)] * (max(2, min(8, int(args.get("times") or 2))) - 1), how="after"))
     if name == "play_from":
         if args.get("tag") and not args.get("end") or not args.get("start") and not args.get("end"):
