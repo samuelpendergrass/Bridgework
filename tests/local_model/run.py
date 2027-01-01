@@ -1,13 +1,15 @@
 """Scores a local model on how Sam asks for things, through the real chat (bridgework/chat.py):
-    python3 tests/local_model/run.py <address of the model's server> <folder for the chats> [think] [only=id,id]
+    python3 tests/local_model/run.py <address of the model's server> <folder for the chats> [think] [commands] [only=id,id]
 It needs a server on this computer with /v1/chat/completions. The songs are made up, and nothing real is read or changed."""
 import json,sys,tempfile,time,multiprocessing as mp
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent))
-import world,cases
+import world,cases,fresh
 PAST=[]
 def grade(c,t):
     ch,said,why=t.get("change"),t.get("text") or "",[]
+    if c.get("question"):                               # no single reading: it has to ask
+        return ["error: "+said] if t.get("error") else [f"showed a change: {ch['short']}"] if ch else [] if t.get("ask") or t.get("cut") or "?" in said else ["didn't ask: "+said[:160]]
     if c.get("past"):
         want,who=c["past"]
         if said!=(c.get("told") or "LOOKED UP") or not PAST: return ["not looked up: "+str(ch and ch["sections"] or said[:160])]
@@ -35,6 +37,10 @@ def grade(c,t):
     if "block" in c:
         n,x=c["block"]; q=ch.get("sequence") or []; b=q[n] if n<len(q) and isinstance(q[n],dict) else {}
         if any(b.get(k)!=v for k,v in x.items()): why.append(f"block {q[n] if n<len(q) else None}")
+    if "swap" in c:
+        n,x=c["swap"]; q=ch.get("sequence") or []; b=q[n] if n<len(q) and isinstance(q[n],dict) else {}
+        w=(b.get("swap") or [{}])
+        if len(w)!=1 or any(w[0].get(k)!=v for k,v in x.items()): why.append(f"bars {b}")
     if c.get("edit") and not (ch.get("update") and ch["name"]=="Weekend"): why.append("not in Weekend: "+str(ch.get("saving")))
     if c.get("new") and ch.get("update"): why.append("changed "+ch["name"]+" in place")
     if c.get("name") and ch["name"].lower()!=c["name"]: why.append("name "+ch["name"])
@@ -44,7 +50,7 @@ def grade(c,t):
     if bool(c.get("stop"))!=bool(ch.get("stop_before")): why.append(f"stop {ch.get('stop_before')}")
     return why
 def one(a):
-    c,address,model,think,out=a
+    c,address,model,think,out,form=a
     root=world.build(Path(tempfile.mkdtemp()),c.get("intro",False))
     from bridgework import chat,local_model,past
     PAST.clear()
@@ -54,7 +60,12 @@ def one(a):
         return c.get("told") or "LOOKED UP"
     past.last_played=looked
     local_model.configure({"address":address}); local_model.configure({"model":model,"think":think})
-    C=chat.Chat(root); t0=time.time(); calls=[]
+    if form:                                            # the command list (bridgework/commands.py) instead of phrase matching
+        from bridgework import add_section,alt_intro,borrow,commands,dynamics,instrumental,versions
+        for m in (add_section,alt_intro,borrow,dynamics,instrumental): m.wanted=lambda *a: False
+        versions.wanted=lambda *a: ""
+        chat.SYSTEM,chat.tools=commands.SYSTEM,commands.tools
+    C=(commands.Trial if form else chat.Chat)(root); t0=time.time(); calls=[]
     ask=local_model.answer
     def spy(m,*a,**k):
         r=ask(m,*a,**k); calls.append({"said":r["content"],"calls":[(x["name"],x["args"]) for x in r["calls"]],"told":m[-1]["content"]}); return r
@@ -81,7 +92,11 @@ def one(a):
         asked+=[t["text"]] if t.get("ask") or t.get("cut") else []
         if t.get("cut") and len(asked)<6:                    # the picker: leave out Verse 3
             r=next(r for r in t["cut"]["rows"] if r["name"].startswith("Verse 3")); say.insert(0,[{"text":f"Leave out {r['name']} (#{r['n']})"}])
-        if t.get("ask") and picks is not None:
+        if c.get("question"): break
+        if t.get("ask") and "any" in c:                      # whichever of these buttons is offered
+            a=next((a for a in t["ask"] if a["label"] in c["any"] or "dynamics" in t["text"] and a["label"].startswith("Drop")),None)
+            if a and len(asked)<6: say.insert(0,a["send"])
+        elif t.get("ask") and picks is not None:
             a=next((a for a in t["ask"] if picks and a["label"]==picks[0]),None)
             if a: picks.pop(0); say.insert(0,a["send"])
         elif len(asked)<6 and c.get("intro") and t.get("ask"): say.insert(0,next((a for a in t["ask"] if a["label"]==c.get("pick")),t["ask"][0])["send"])      # Bridgework asks about the intro
@@ -94,6 +109,6 @@ def one(a):
 if __name__=="__main__":
     address,out,think=sys.argv[1],sys.argv[2],"think" in sys.argv[3:]
     only=next((x[5:].split(",") for x in sys.argv if x.startswith("only=")),None)
-    L=[(c,address,"model",think,out) for c in cases.ALL if not only or c["id"] in only]
+    L=[(c,address,"model",think,out,"commands" in sys.argv[3:]) for c in cases.ALL+fresh.FRESH if not only or c["id"] in only]
     with mp.get_context("spawn").Pool(1) as p: rs=p.map(one,L,1)
     print("PASS",sum(r["ok"] for r in rs),"of",len(rs),"| seconds each, middle one:",sorted(r["secs"] for r in rs)[len(rs)//2])
