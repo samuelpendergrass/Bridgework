@@ -143,7 +143,19 @@ setlist is shared by every song. In the Service editor it is for that service on
 are the sounds you place there. Each song starts on the preset with its name, and you can
 pick another. Sounds are found by name when a set is built, so a newer export only changes
 the numbers that are sent, and any sound that isn't on the board any more is marked and left
-out.
+out. A setlist imported for one service means the board was built for it, so that device turns to
+*Built for this set*, and cues saved as plain preset numbers look for the sound with their label.
+
+**Song patches, or built for this set.** Under each device's name in that row is how this
+service uses it. With *Song patches*, each song calls its own saved numbers, the same every
+week. With *Built for this set*, the cues stay where they are but their numbers count through
+the service in order: a pedalboard as one preset per song with its snapshots inside, or as one
+long run; lights as one cue list. The same window lists every sound in order to build from
+(**Copy list**), and **It's built: keep these** holds the numbers when songs move, with new
+cues added after them. Pick what each device usually does, and how it counts, in **Settings >
+Production tracks**. An OSC device needs its command there, with {n} where the number goes:
+for a grandMA3, `/cmd "Goto Sequence 1 Cue {n}"`. grandMA2 doesn't list OSC among its remote
+inputs: use a MIDI device that counts notes, and give each note a command in its MIDI Remotes.
 
 ### Rehearsal tracks
 

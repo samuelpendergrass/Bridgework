@@ -226,7 +226,6 @@ body.sizing{cursor:col-resize;user-select:none}body.sizing iframe{pointer-events
 .pcstags .svtl-miss{font-size:11px;padding:0 7px;line-height:18px}
 .svtl-miss.blue{border-color:var(--blue-strong);color:var(--blue3)}.svtl-miss.red{border-color:var(--red-line2);color:var(--red2)}
 .pcsmodes{margin-top:4px}.pcsmodes .cdmodes{gap:4px}
-.pcsfoot{border-top:1px solid var(--line);padding:9px 14px;font-size:12px;color:var(--faint);flex:none}
 .pcsitem{width:28px;height:28px;flex:none;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--dim);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .pcsitem:hover{color:var(--text);border-color:var(--n32)}.pcsitem.on{color:var(--text);border-color:var(--blue);background:var(--sel-bg)}
 .pcsrule{width:22px;height:2px;flex:none;border-radius:1px;background:var(--line);margin:4px 0}
@@ -348,7 +347,8 @@ iframe#ed{flex:1;width:100%;border:0;background:var(--n08)}
 .pitem:hover{background:var(--n15)}
 .pitem.on{background:var(--n19);color:var(--text);font-weight:600}
 .svmsgs{padding:12px 24px 0;display:flex;flex-direction:column;gap:8px}
-.svbody{flex:1;min-height:0;display:flex;overflow:auto}
+/* as wide as its cards, so its corners stay round wherever it's scrolled to */
+.svbody{flex:1;min-height:0;display:flex;overflow:auto;margin:12px 24px 0;border-radius:12px}.svbody .spotlit{outline-offset:-3px}
 .svrail{width:280px;flex:none;padding:20px 8px 20px 24px}
 .svmain{flex:1;min-width:0;padding:20px 24px 24px 12px;display:flex;flex-direction:column;gap:16px}
 .insphead .btn{margin-left:auto}.leftout{border-top:1px solid var(--n20);padding:10px 14px 12px;display:flex;flex-direction:column;gap:6px}.lorow{display:flex;align-items:center;gap:8px}.lorow .lot{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--n59);text-decoration:line-through}.dropto{outline:2px dashed var(--accent);outline-offset:-2px}.railhead.on{color:var(--text)}.rail li[draggable=true]{cursor:grab}.rail{list-style:none;margin:0;padding:6px;display:flex;flex-direction:column;gap:2px}
@@ -582,7 +582,7 @@ details summary{cursor:pointer}
 .buildbar.wide .linkb{color:var(--blue3);text-decoration:underline;padding:0 0 0 6px}
 .bline{font-size:12px;display:flex;flex-wrap:wrap;align-items:baseline}.bline.soft{color:var(--attn-soft)}.bline.blue{color:var(--blue)}
 .buildbar.wide .buildgo{border-radius:0;padding:0 20px}
-.svmain{padding:16px 24px 24px}
+.svmain{padding:0 0 24px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--soft);font:inherit;font-size:13px;cursor:pointer}
 .chip:hover:not(:disabled){border-color:var(--n32)}
@@ -660,7 +660,7 @@ details summary{cursor:pointer}
 .sblk .n{font-size:12.5px;font-weight:600;white-space:nowrap}.sblk .b{font-size:10.5px;color:var(--faint)}
 .sblk:hover{border-color:var(--blue-line2)}
 .sblk.loop{border-color:var(--blue-line2);color:var(--blue-lt);background:repeating-linear-gradient(135deg,var(--blue-bg2) 0 6px,var(--tint1) 6px 12px)}.sblk.loop .b{color:var(--blue3)}
-.scueh{font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:3px}.scuenone{grid-column:2/-1;height:20px;padding:0 8px;border:1px dashed var(--line2);border-radius:4px;background:transparent;color:var(--dim);font:inherit;font-size:11px;text-align:left;cursor:pointer}.scuenone:hover{color:var(--text);border-color:var(--violet)}.scue{position:relative;height:20px;min-width:0}.scuem{position:absolute;top:0;bottom:0;min-width:5px;padding:0 5px;border:0;border-left:3px solid var(--violet);border-radius:0 4px 4px 0;background:var(--violet-bg2);color:var(--violet-lt);font:inherit;font-size:10.5px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.scuem:hover{color:var(--text)}.scueadd{width:100%;height:100%;padding:0;border:1px dashed var(--line2);border-radius:4px;background:transparent;color:var(--faint);font:inherit;font-size:11px;cursor:pointer}.scueadd:hover{color:var(--text);border-color:var(--violet)}.scue.drop{box-shadow:0 0 0 2px var(--violet);border-radius:4px}.scueb{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.scueb .dim{font-size:12px}.scues{cursor:grab;border-left:3px solid var(--violet)}.scues small{margin-right:5px;color:var(--dim)}.scuem.bad{border:1px dashed var(--attn);background:transparent;color:var(--attn-lt)}
+.scueh{font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:3px}.scuenone{grid-column:2/-1;height:20px;padding:0 8px;border:1px dashed var(--line2);border-radius:4px;background:transparent;color:var(--dim);font:inherit;font-size:11px;text-align:left;cursor:pointer}.scuenone:hover{color:var(--text);border-color:var(--violet)}.scuel{display:flex;flex-direction:column;align-items:flex-start;min-width:0;overflow:hidden}.scuemode{border:0;padding:0;background:none;color:var(--dim);font:inherit;font-size:10.5px;white-space:nowrap;cursor:pointer}.scuemode:hover{color:var(--text)}.scuemode.set{color:var(--violet-lt)}.cuelist{max-height:40vh;overflow:auto;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;font-size:13px;align-items:baseline}.cuelist .song{grid-column:1/-1;font-weight:600;margin-top:8px}.scue{position:relative;height:20px;min-width:0}.scuem{position:absolute;top:0;bottom:0;min-width:5px;padding:0 5px;border:0;border-left:3px solid var(--violet);border-radius:0 4px 4px 0;background:var(--violet-bg2);color:var(--violet-lt);font:inherit;font-size:10.5px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.scuem:hover{color:var(--text)}.scueadd{width:100%;height:100%;padding:0;border:1px dashed var(--line2);border-radius:4px;background:transparent;color:var(--faint);font:inherit;font-size:11px;cursor:pointer}.scueadd:hover{color:var(--text);border-color:var(--violet)}.scue.drop{box-shadow:0 0 0 2px var(--violet);border-radius:4px}.scueb{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.scueb .dim{font-size:12px}.scues{cursor:grab;border-left:3px solid var(--violet)}.scues small{margin-right:5px;color:var(--dim)}.scuem.bad{border:1px dashed var(--attn);background:transparent;color:var(--attn-lt)}
 .strig{height:10px;border-radius:3px;border:1px dashed var(--line2);background:transparent;padding:0;cursor:pointer}
 .strig.on{border:1px solid var(--green-strong);background:var(--green-bg3)}.strig:hover{border-color:var(--soft)}
 .sectbl{border-collapse:collapse;min-width:420px}
@@ -724,13 +724,13 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 .chthem{display:flex;flex-direction:column;gap:14px;white-space:pre-line;overflow-wrap:anywhere}
 .chstep{display:flex;align-items:center;gap:10px}.chstep.done{color:var(--soft)}.chstep.done svg,.chrow>svg{color:var(--accent);flex:none}.chtime{font-size:13px}
 .chdock{flex:none;padding-bottom:22px}
-.chbox{padding:15px 13px 13px 20px;border:1px solid var(--line2);border-radius:20px;background:var(--pop);box-shadow:0 16px 50px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:12px}.chbox:focus-within{border-color:var(--accent-line2)}
+.chbox{padding:15px 13px 13px 20px;border-radius:24px;display:flex;flex-direction:column;gap:12px}
 .chunder{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}
 .chinput{flex:1;min-width:0;outline:none;font-size:16px;line-height:1.6;overflow-wrap:anywhere;max-height:9em;overflow-y:auto;cursor:text}
 .chinput:empty::before{content:attr(data-ph);color:var(--dim)}
-.chsend{flex:none;width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--raise);color:var(--dim)}.chsend.on{background:var(--accent);color:var(--accent-ink)}.chsend:disabled{opacity:1}
+.chsend{flex:none;width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--accent);color:var(--accent-ink)}.chsend:disabled{opacity:1}
 .chctx,.chtag{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border:1px solid var(--line2);border-radius:99px;font-size:12.5px;line-height:1.5;color:var(--soft);white-space:nowrap}
-.chctx{max-width:230px;overflow:hidden;text-overflow:ellipsis;display:inline-block}.chtag.attn{border-color:var(--attn-line2);color:var(--attn-lt)}.chtag.ok{border-color:var(--accent-line2);color:var(--accent)}
+.chctx{position:relative;max-width:230px;min-width:0;border:0;padding:0;color:var(--dim)}.chctx+.chctx::before{content:"·";margin-right:4px}.chctx i{flex:none;width:9px;height:9px;border-radius:3px}.chctx span{overflow:hidden;text-overflow:ellipsis}.chctx button{flex:none;display:grid;place-items:center;width:17px;height:17px;position:absolute;right:-15px;padding:0;border:0;border-radius:50%;background:var(--n25);color:var(--text);opacity:0;z-index:1}.chctx:hover button,.chctx button:focus-visible{opacity:1}.chctx button:hover{background:var(--raise);color:var(--text)}.chctxs{display:flex;gap:9px;min-width:0;flex:0 1 auto}.chtag.attn{border-color:var(--attn-line2);color:var(--attn-lt)}.chtag.ok{border-color:var(--accent-line2);color:var(--accent)}
 .chsugs{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:20px}.chsug{padding:9px 16px;border:1px solid var(--line2);border-radius:99px;background:none;color:var(--soft)}.chsug:hover{background:var(--panel2);color:var(--text)}
 .chsec{display:inline-block;padding:0 9px;border-radius:6px;color:#fff;font-weight:600;line-height:1.55;white-space:nowrap}
 .chcard{display:flex;flex-direction:column;gap:14px;padding:16px 18px;border:1px solid var(--line2);border-radius:14px;background:var(--panel);font-size:14px;white-space:normal}.chcard.past{opacity:.6}
@@ -741,10 +741,18 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 .chasks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.chrow .chasks{margin:0;max-height:120px;overflow:auto}.chasks .chsug{display:inline-flex;align-items:center;gap:8px;color:var(--text)}.chasks i{width:10px;height:10px;border-radius:3px}.chasks em{font-style:normal;color:var(--dim);font-size:12.5px}.chcutbox{min-width:0;flex:1}.chcut .on{background:var(--panel2);border-color:var(--accent-line2)}.chcut .on span{text-decoration:line-through}.chcutgo{display:flex;align-items:center;gap:12px;margin-top:10px}.chcutsay{color:var(--soft)}
 .chmix{flex:1;display:flex;flex-wrap:wrap;gap:6px;min-width:0}.chmix span{padding:4px 10px;border-radius:7px;background:var(--n10);color:var(--soft);font-size:12.5px;white-space:nowrap}.chmix .off{color:var(--dim);text-decoration:line-through;background:none;border:1px dashed var(--line2)}.chmix .moved{outline:1.5px solid var(--accent);outline-offset:-1px}
 .chfacts{display:flex;flex-wrap:wrap;gap:8px;color:var(--soft);font-size:13.5px}.chfacts div{flex:1 1 220px;padding:9px 12px;border-radius:9px;background:var(--n10)}
-#chstrip{flex:none;border-top:1px solid var(--line2);background:var(--n14);box-shadow:0 -10px 30px rgba(0,0,0,.25);z-index:6}
-.chrow{min-height:54px;padding:6px 14px 6px 20px;display:flex;align-items:center;gap:12px}.chrow+.chrow{border-top:1px solid var(--line)}
+#chstrip{flex:none;margin:10px 16px 14px;border-radius:24px;overflow:hidden;z-index:6}
+/* plain on purpose: only the send button and the sections have a color */
+#chstrip,.chbox{border:1px solid var(--line);background:var(--n17)}#chstrip:focus-within,.chbox:focus-within{border-color:var(--line2)}
+.chrow{min-height:54px;padding:6px 14px 6px 20px;display:flex;align-items:center;gap:12px}.chtype{box-sizing:border-box;transition:min-height .16s ease}.chmore{display:none}.chmore+.chctx:not(.chmore)::before{display:none}
+/* clicked in, or with something typed: it's the field of the whole page (.chbox) at the bar's own width. What scrolls above it gets that much shorter, so nothing ends up behind it */
+
+#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chtype{min-height:100px;flex-wrap:wrap;align-content:space-between;padding:15px 13px 13px 20px;gap:8px}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chinput{flex:1 0 100%;font-size:16px}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chinput:empty::before{content:attr(data-long)}
+#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chctxs{gap:8px;margin-right:auto;flex:0 1 auto}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chmore{display:inline-flex}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chmore+.chctx::before{display:inline}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chwork{font-size:13px;white-space:nowrap}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chwork+.chctx::before{display:none}
+@media (prefers-reduced-motion:reduce){.chtype{transition:none}}
+.chrow+.chrow{border-top:1px solid var(--line)}
 .chrow .chinput{font-size:15px;max-height:4.8em}.chname{white-space:nowrap}.chwhat{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;color:var(--soft)}
-.chchange{flex-wrap:wrap}.chrow.chlook{min-height:0;padding-top:9px;padding-bottom:9px}.chlook .prog{flex:1}
+.chchange{flex-wrap:wrap}.chchange .chwhat{flex:9 1 120px}.chrow.chlook{min-height:0;padding-top:9px;padding-bottom:9px}.chlook .prog{flex:1}
 .chsaid{flex:1;min-width:0;max-height:7.5em;overflow:auto;white-space:pre-line;overflow-wrap:anywhere}
 .chopen{flex:none;display:inline-flex;align-items:center;gap:7px;padding:7px 9px;border:0;border-radius:7px;background:none;color:var(--soft);font-size:13px;white-space:nowrap}.chopen:hover{background:var(--panel2);color:var(--text)}
 #chmenu{position:fixed;z-index:60;width:390px;max-width:calc(100vw - 16px);padding:11px 8px 8px;border:1px solid var(--line2);border-radius:12px;background:var(--pop);box-shadow:0 20px 60px rgba(0,0,0,.55)}
@@ -755,9 +763,9 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 #chmenu button.chplace{gap:8px;white-space:nowrap}.chplace svg{flex:none;color:var(--dim)}.chplace strong{font-weight:inherit;overflow:hidden;text-overflow:ellipsis}#chmenu .chplace em{flex:none;margin-left:auto;padding-left:12px}.chplace span{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--dim)}
 .chfoot{margin-top:5px;padding:8px 12px 2px;border-top:1px solid var(--line);font-size:12.5px;color:var(--dim)}
 .chmark{outline:2px dashed var(--attn);outline-offset:-1px}
-body.haschat .toast{bottom:76px}
+body.haschat .toast{bottom:92px}
 .lmlist{display:flex;flex-direction:column;gap:10px}.lmrow{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:9px}.lmrow.on{border-color:var(--accent-line2)}
-@media (max-width:1180px){.chrow .chctx{display:none}}
+@media (max-width:1180px){.chrow .chinput:empty:not(:focus)~.chctxs{display:none}}
 </style>
 <style id="theme">__THEME__</style></head>
 <body>
@@ -776,7 +784,7 @@ body.haschat .toast{bottom:76px}
  <div class="edbar" id="edbar"></div>
  <iframe id="ed" title="Song editor"></iframe>
 </div>
-<section id="chstrip" aria-label="Chat" hidden></section>
+<section id="chstrip" aria-label="Chat" hidden onmousedown="chDown(event)"></section>
 </div>
 </div>
 <script>
@@ -2426,16 +2434,12 @@ document.addEventListener("click",()=>{if(pickOpen){pickOpen=false;if(view==="ed
 // The open service in Planning Center's order, beside the Song editor and beside the service itself (the same
 // service in both). Each row: Planning Center's length, the Live set's, and what the item still needs.
 // Song editor: a song opens in the editor; anything else opens in the service. In the service: a row
-// selects that item. Hidden: a strip with one dot per song. One setting for both; hidden by itself in a
-// narrow window until shown, and beside a song that isn't in the service. The service is switched in the top bar (svcTab).
+// selects that item. Hidden: a strip with one dot per song. Hidden by itself in a
+// narrow window until shown. The service is switched in the top bar (svcTab).
 const SW={open:false,q:"",folder:null,more:null};
-let PEEK=null,OUT=false;     // the song outside the service whose sidebar was opened by hand; whether the open song is outside it
-// kept as it was while a service opens, so the sidebar doesn't open and shut
-function sideOutside(){if(PEEK!==ed.folder)PEEK=null;
- if(SV.P)OUT=!!ed.folder&&!SV.P.items.some(r=>r.song&&r.folder===ed.folder);
- return view==="editor"&&OUT}
-const sideHidden=()=>sideOutside()?!PEEK:recall("tb.app.sidehide",window.innerWidth<1200);
-function sideToggle(){if(sideOutside())PEEK=PEEK?null:ed.folder;else store("tb.app.sidehide",!sideHidden());SW.open=false;render()}
+// one setting for the Library's folders, the Song editor and the service, whatever song is open
+const sideHidden=()=>recall("tb.app.sidehide",window.innerWidth<1200);
+function sideToggle(){store("tb.app.sidehide",!sideHidden());SW.open=false;render()}
 // the open service as the Services folder lists it
 const curSaved=()=>(SV.saved||[]).find(x=>x.plan_id===SV.plan);
 // the service in the top bar. It's read where it shows (beside a song, or in the service); elsewhere only the tab changes
@@ -2524,8 +2528,7 @@ function sideFull(){const P=SV.P;
  const body=h("div",{class:"pcsbody"});
  if(!P)body.append(h("div",{class:"pcsempty dim",text:SV.err&&!SV.loading?"Couldn't open the service: "+SV.err:"Opening the service…"}));
  else sideRows(P,body);
- const foot=h("div",{class:"pcsfoot",text:view==="editor"?"Click a song to open it here. Double-click anything else to open it in the service.":view==="chat"?"Click a song to ask about it. Double-click it to open it in the Song editor.":"Click an item to edit it. Double-click a song to open it in the Song editor."});
- return [head,body,foot]}
+ return [head,body]}
 function sidePick(r,i){
  // the Song editor stays put: a song opens here, one not linked yet asks for its Library song, anything else is just marked
  if(view==="editor"){SV.sel="r"+i;if(r.song&&r.folder&&song(r.folder)){if(r.folder!==ed.folder)openEditor(r.folder);else render()}else if(r.song||r.type==="song")songPicker(r);else render();return}
@@ -2568,7 +2571,7 @@ function sideRows(P,body){const items=P.items,B=Object.assign({limit:1380,margin
   const modes=r.countdown?countdownModes(items,P.state&&P.state.production,fn=>svEdit(S=>openingEdit(S,fn),true)):"";
   const canOpen=view!=="editor"||r.song;
   body.append(h("div",{class:"pcsi"+(on?" on":"")+(chIsFor(r)?" chmark":"")+(r.song?" song":"")+(canOpen?"":" dimmed"),role:"button",tabindex:"0",
-    title:view==="editor"?(r.song?(r.folder?"Open it here":"Not linked yet: click to pick its Library song"):"Double-click to open it in the service"):(r.song&&r.folder?"Double-click to open it in the Song editor":""),
+    title:view==="editor"?(r.song?(r.folder?"Open it here":"Not linked yet: click to pick its Library song"):"Double-click to open it in the service"):(r.song&&r.folder?(view==="chat"?"Click to ask about it. ":"")+"Double-click to open it in the Song editor":""),
     onclick:()=>sidePick(r,i),ondblclick:r.song&&r.folder&&view!=="editor"?()=>openEditor(r.folder):view==="editor"&&!r.song?()=>{SV.sel="r"+i;go("services")}:null,onkeydown:e=>{if(e.key==="Enter"){e.preventDefault();sidePick(r,i)}}},
    h("span",{class:"pcsl mono",title:chg?"Changed in Planning Center: "+(r.length?clock(r.length):"no length")+" → "+(pcNow?clock(pcNow):"no length")+". The service still uses the old one until you apply the change.":null},
     h("span",{class:chg?"chg":null,text:pcNow?clock(pcNow):"–"}),chg&&r.length?h("s",{text:clock(r.length)}):""),
@@ -3999,15 +4002,16 @@ function cueStrip(P,i,r){const seg=((P.preview&&P.preview.segments)||[]).find(x=
 // Ones at the same spot share a mark. They're changed in the song's Cues tab, except on a device with a pedalboard's
 // setlist (boards.py): its sounds are placed here too, by name, for this service only.
 function cueLanes(g,r,secs,seg,names){names.forEach(dev=>cueLane(g,r,secs,seg,dev,(seg.cues||[]).filter(c=>c.device===dev),svBoards().find(b=>b.board&&b.name===dev)))}
-function cueLane(g,r,secs,seg,dev,mine,b){const own=b&&svCueOwn(r,b.id);
-  g.append(h("button",{class:"slane-l btnl",title:"Open "+dev+"'s cues in the Song editor",onclick:()=>openEditor(r.folder,"cues")},dev,own?h("small",{class:"amber",text:" changed"}):""));
+function cueLane(g,r,secs,seg,dev,mine,b){const own=b&&svCueOwn(r,b.id),d=((SV.P.preview&&SV.P.preview.cue_devices)||[]).find(x=>x.name===dev);
+  g.append(h("div",{class:"scuel"},h("button",{class:"slane-l btnl",title:"Open "+dev+"'s cues in the Song editor",onclick:()=>openEditor(r.folder,"cues")},dev,own?h("small",{class:"amber",text:" changed"}):""),
+   d?h("button",{class:"scuemode"+(d.count||d.built?" set":""),"aria-haspopup":"dialog","aria-label":dev+": "+(d.count||d.built?"built for this set":"song patches")+". Change or see the list",title:d.built?"Built for this set: its sounds come from "+d.built:d.count?"Built for this set: its numbers count through this service":"Song patches: each song's own saved numbers",onclick:e=>cueSetOpen(d.id,e.currentTarget)},(d.count||d.built?"This set":"Patches")+" ▾"):""));
   if(!b&&!mine.length){g.append(h("button",{class:"scuenone",title:"Add "+dev+"'s cues in the Song editor",onclick:()=>openEditor(r.folder,"cues")},"No cues in this song. Add some"));return}
   secs.forEach((x,i)=>{const spots=[];mine.filter(c=>(c.bar>=x.start-1e-6||!i)&&(c.bar<x.end-1e-6||i===secs.length-1)).forEach(c=>{const last=spots[spots.length-1];
     if(last&&Math.abs(last[0].bar-c.bar)<1e-6)last.push(c);else spots.push([c])});
    const at=c=>Math.max(0,Math.min(96,100*(c.bar-x.start)/(x.end-x.start)));
-   const cell=h("div",{class:"scue"},...spots.map((s,k)=>{const a=at(s[0]),bad=s.some(c=>c.why),say=s.map(c=>c.do==="snapshot"?c.label||c.v.snap:[c.label,c.what].filter(Boolean).join(" · ")||"Empty").join(" + ");
+   const cell=h("div",{class:"scue"},...spots.map((s,k)=>{const a=at(s[0]),bad=s.some(c=>c.why),say=s.map(c=>c.do==="snapshot"&&c.n==null?c.label||c.v.snap:[c.label,c.what].filter(Boolean).join(" · ")||"Empty").join(" + ");
     return h("button",{class:"scuem"+(bad?" bad":""),style:"left:"+a+"%;width:calc("+((k+1<spots.length?at(spots[k+1][0]):100)-a)+"% - 2px)","aria-haspopup":"dialog","aria-label":dev+" in "+secLabel(x,secs)+": "+say,
-     title:s.map(c=>(c.label?c.label+" · ":"")+c.what+(c.why?" (not sent: "+c.why+")":"")).join("\n"),onclick:e=>cueOpen(r,x,secs,dev,s,e.currentTarget,seg,b)},(bad?"! ":"")+say)}),
+     title:s.map(c=>(c.label?c.label+" · ":"")+c.what+(c.new?" (added after it was built)":"")+(c.why?" (not sent: "+c.why+")":"")).join("\n"),onclick:e=>cueOpen(r,x,secs,dev,s,e.currentTarget,seg,b)},(bad?"! ":"")+say)}),
     b&&!spots.length?h("button",{class:"scueadd","aria-haspopup":"dialog","aria-label":"Pick "+dev+"'s sound for "+secLabel(x,secs),title:"Pick "+dev+"'s sound for "+secLabel(x,secs),onclick:e=>svSoundPick(r,seg,b,x,0,e.currentTarget)},"+"):"");
    if(b){cell.addEventListener("dragover",e=>{if(svHeld&&svHeld.b.id===b.id){e.preventDefault();e.dataTransfer.dropEffect="copy";cell.classList.add("drop")}});
     cell.addEventListener("dragleave",()=>cell.classList.remove("drop"));
@@ -4017,7 +4021,7 @@ function cueLane(g,r,secs,seg,dev,mine,b){const own=b&&svCueOwn(r,b.id);
 function cueOpen(r,x,secs,dev,s,btn,seg,b){const into=(s[0].bar-x.start)*4,when=Math.abs(into)<1e-6?"at the start":into<0?"just before the start":fmtBpm(Math.round(into*100)/100)+(Math.abs(into-1)<1e-6?" beat":" beats")+" in";
  const act=fn=>()=>{w.close();fn()},one=b&&s.length===1&&s[0],moved=d=>svCueEdit(r,seg,b.id,l=>l.map(c=>svSameCue(c,one)?Object.assign({},c,{at:c.at+d}):c));
  const w=popup(dev,[h("div",{class:"dim",text:secLabel(x,secs)+", "+when}),...s.map(c=>h("div",{},h("b",{text:c.label||c.what||"Empty"}),c.label?h("div",{class:"mono",style:"font-size:13px;overflow-wrap:anywhere",text:c.what||"Nothing typed yet"}):"",
-   c.why?h("div",{class:"amber",text:"Not sent: "+c.why}):"")),
+   c.sends?h("div",{class:"mono dim",style:"font-size:12px;overflow-wrap:anywhere",text:c.sends}):"",c.why?h("div",{class:"amber",text:"Not sent: "+c.why}):"")),
   one?h("div",{class:"optrow"},h("button",{class:"btn small",onclick:act(()=>svSoundPick(r,seg,b,x,one.at,btn))},"Change…"),
    h("button",{class:"btn small",disabled:one.at<1,onclick:act(()=>moved(-1))},"Beat earlier"),h("button",{class:"btn small",disabled:one.at+1>=(x.end-x.start)*4-1e-6,onclick:act(()=>moved(1))},"Beat later")):"",
   h("div",{class:"dlgbtns"},b?h("button",{class:"btn",onclick:act(()=>svCueEdit(r,seg,b.id,l=>l.filter(c=>!s.some(y=>svSameCue(c,y)))))},"Remove"):"",h("button",{class:"btn",onclick:act(()=>openEditor(r.folder,"cues"))},"Edit in the Cues tab"))],{anchor:btn,width:320})}
@@ -4043,7 +4047,11 @@ function svSoundHere(r,i,seg,b,k){const run=LS.run,p=svPreset(r,seg,b);if(!p.sna
 function svBoardPick(b){const f=h("input",{type:"file",accept:".hls",style:"display:none",onchange:async()=>{const x=f.files[0];f.remove();if(!x)return;
   try{const got=(await api("/api/service/board",{file:x.name,text:await x.text()})).board;if(b.board)got.bank=b.board.bank;svBoardSet(b,got);toast(b.name+": "+got.presets.length+" preset"+(got.presets.length>1?"s":"")+", for this service")}catch(e){toast(e.message,true)}}});
  document.body.append(f);f.click()}
-function svBoardSet(b,board){svEdit(s=>{const all=Object.assign({},s.production.boards);if(board)all[b.id]=board;else delete all[b.id];if(Object.keys(all).length)s.production.boards=all;else delete s.production.boards},true)}
+// (a setlist brought for one service means the board was built for it)
+function svBoardSet(b,board){svEdit(s=>{const all=Object.assign({},s.production.boards);if(board){all[b.id]=board;const sets=s.production.cue_sets=Object.assign({},s.production.cue_sets);sets[b.id]=Object.assign({},sets[b.id],{mode:"set"})}
+  else{delete all[b.id];const sets=Object.assign({},s.production.cue_sets),one=Object.assign({},sets[b.id]);delete one.mode;if(Object.keys(one).length)sets[b.id]=one;else delete sets[b.id];
+   if(Object.keys(sets).length)s.production.cue_sets=sets;else delete s.production.cue_sets}
+  if(Object.keys(all).length)s.production.boards=all;else delete s.production.boards},true)}
 function svBoardOpen(b,btn){const act=fn=>()=>{w.close();fn()},w=popup(b.name+"'s setlist",[h("div",{class:"dim",text:b.board.file+" · "+b.board.presets.length+" presets · imported "+b.board.at}),
   h("div",{class:"dim",text:b.own?"For this service only. Sounds are found by name, so a newer export only changes the numbers sent.":"The one every song uses. Import another and it's for this service only."}),
   b.own?h("label",{class:"optrow"},h("span",{text:"Setlist on the Helix"}),h("select",{class:"in",style:"width:auto",onchange:e=>{const v=e.target.value;svBoardSet(b,Object.assign({},b.board,{bank:v===""?null:+v}));w.close()}},
@@ -4057,9 +4065,33 @@ function svBoardRows(r,i,seg){const bs=svBoards(),none=bs.filter(b=>!b.board),ke
      ondragstart:e=>{svHeld={b,p,k};e.dataTransfer.setData("text/plain",s);e.dataTransfer.effectAllowed="copy"},ondragend:()=>{svHeld=null}},b.id===keys?h("small",{text:String(k+1)}):"",s)]:[]),
    h("button",{class:"linkb",style:"font-size:12px","aria-haspopup":"dialog",onclick:e=>svBoardOpen(b,e.currentTarget)},"Setlist…"),
    svCueOwn(r,b.id)?h("button",{class:"linkb",style:"font-size:12px",title:"Drop this service's changes",onclick:()=>svPut("cues",r.id,b.id,null)},"Back to the song's cues"):"")}),
-  none.length?h("div",{class:"scueb"},...none.map(b=>h("button",{class:"linkb",style:"font-size:12px",title:"A .hls file exported from HX Edit: place "+b.name+"'s sounds by name",onclick:()=>svBoardPick(b)},"Import a Helix setlist"+(bs.length>1?" for "+b.name:"")+"…"))):""]}
+  none.length?h("div",{class:"scueb"},...none.map(b=>h("button",{class:"linkb",style:"font-size:12px",title:"A .hls file exported from HX Edit: place "+b.name+"'s sounds by name",onclick:()=>svBoardPick(b)},"Import a Helix setlist"+(bs.length>1?" for "+b.name:"")+"…")),
+   ...none.filter(b=>svCueOwn(r,b.id)).map(b=>h("button",{class:"linkb",style:"font-size:12px",title:"Drop this service's changes",onclick:()=>svPut("cues",r.id,b.id,null)},"Back to the song's "+b.name+" cues"))):""]}
 document.addEventListener("keydown",e=>{if(view!=="services"||!SV.P||!LS.run||!LS.run.song||popOpen()||e.repeat||e.metaKey||e.ctrlKey||e.altKey||!/^[1-8]$/.test(e.key)||/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName))return;
  const i=LS.run.i,seg=((SV.P.preview&&SV.P.preview.segments)||[]).find(x=>x.row===i),b=svBoards().find(x=>x.board);if(!seg||!b||SV.sel!=="r"+i)return;e.preventDefault();svSoundHere(SV.P.items[i],i,seg,b,+e.key-1)});
+// how a device is used in this service: each song's saved numbers, or a board or cue list built for the set, counted in
+// order (cue_numbers.py). With the list to build it from, and a lock for once it's built.
+function cueSetOpen(id,btn){const dev=()=>((SV.P.preview&&SV.P.preview.cue_devices)||[]).find(x=>x.id===id);
+ const change=async fn=>{const s=svState(),all=Object.assign({},s.production.cue_sets),one=Object.assign({},all[id]);fn(one);if(Object.keys(one).length)all[id]=one;else delete all[id];
+  if(Object.keys(all).length)s.production.cue_sets=all;else delete s.production.cue_sets;SV.saving=true;render();clearTimeout(saveT);await svSave(true);if(SV.err)toast(SV.err,true);if(w.box.isConnected)w=draw()};
+ const sounds=()=>{const by={};((SV.P.preview&&SV.P.preview.segments)||[]).forEach(g=>(g.cues||[]).forEach(c=>{if(c.id!==id||c.n==null)return;const x=(g.sections||[]).filter(y=>y.start<=c.bar+1e-6).pop();
+   const e=by[c.n]=by[c.n]||Object.assign({},c,{song:SV.P.items[g.row].title,at:[]}),l=x?secLabel(x,g.sections):"";if(l&&!e.at.includes(l))e.at.push(l)}));return Object.values(by).sort((a,b)=>a.n-b.n)};
+ const draw=()=>{const d=dev();if(!d)return w;const b=svBoards().find(x=>x.id===id);const c=d.count,set=c||d.built,list=c?sounds():[],locked=c&&c.lock,grouped=c&&!locked&&d.type==="midi"&&c.how!=="note"&&c.per>1;let song="";
+  const pick=(on,label,what,fn)=>h("button",{class:"btn"+(on?" on":""),"aria-pressed":on?"true":"false",style:"flex:1 1 0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;white-space:normal"+(on?";border-color:var(--violet)":""),onclick:()=>{if(!on)change(fn)}},h("b",{text:label}),h("span",{class:"dim",style:"font-size:12px;font-weight:400",text:what}));
+  const mode=m=>o=>{if(d.usual===m&&!(svState().production.boards||{})[id])delete o.mode;else o.mode=m};
+  return popup(d.name+" in this service",[h("div",{style:"display:flex;gap:8px"},pick(!set,"Song patches","Each song calls its own saved numbers, the same every week.",mode("song")),
+    pick(!!set,"Built for this set",d.built||(svState().production.boards||{})[id]?"Its sounds come from the setlist you imported.":"The numbers count through this service in order.",mode("set"))),
+   grouped?h("div",{style:"display:flex;gap:8px"},pick(c.group==="song","One preset per song","Its snapshots in order inside it.",o=>{o.group="song"}),pick(c.group==="run","One long run","Straight through the set.",o=>{o.group="run"})):"",
+   d.built?h("div",{class:"dim",text:d.built+". Each cue finds its sound there by name, in the song's preset."}):"",
+   c&&list.length?h("div",{class:"cuelist"},...list.flatMap(x=>[x.song!==song?h("div",{class:"song",text:song=x.song}):"",h("span",{class:x.why?"amber":"",text:x.what}),h("span",{text:x.label||"No label"},x.new?h("small",{class:"amber",text:" new"}):""),h("span",{class:"dim",style:"font-size:12px",text:x.why||x.at.join(", ")})])):
+    c?h("div",{class:"dim",text:"No cues for "+d.name+" in this service yet."}):"",
+   c&&list.length?h("div",{class:"dim",style:"font-size:12.5px",text:(locked?"These numbers stay put when songs move. New cues go after them.":"These numbers change if the order does. Once it's built, keep them.")+(d.type==="midi"&&c.how!=="note"?" Preset 1 is the board's first, program 0.":"")}):"",
+   h("div",{class:"dlgbtns"},c?h("button",{class:"btn",onclick:()=>{w.close();location.hash="#settings/production/cued-h"}},"How it counts…"):"",
+    set&&b?h("button",{class:"btn",title:"A .hls file exported from HX Edit",onclick:()=>{w.close();d.built?svBoardOpen(b,btn):svBoardPick(b)}},d.built?"Setlist…":"Import a Helix setlist…"):"",
+    list.length?h("button",{class:"btn",onclick:async()=>{let s="";const t=list.map(x=>(x.song!==s?(s?"\n":"")+(s=x.song)+"\n":"")+[x.what,x.label,x.at.join(", ")].filter(Boolean).join(" · ")).join("\n");try{await navigator.clipboard.writeText(t);toast("Copied")}catch(e){toast("Couldn't copy it.",true)}}},"Copy list"):"",
+    c&&list.length?(locked?h("button",{class:"btn",onclick:()=>change(o=>{delete o.lock})},"Number it again"):h("button",{class:"btn primary",onclick:()=>change(o=>{const set=Object.assign({},c);delete set.lock;o.lock={set,at:Object.fromEntries(list0().map(x=>[x.sound,x.n]))}})},"It's built: keep these")):"")],{id:"cueset",anchor:btn,width:560})};
+ const list0=()=>((SV.P.preview&&SV.P.preview.segments)||[]).flatMap(g=>(g.cues||[]).filter(c=>c.id===id&&c.n!=null));
+ let w=null;w=draw()}
 // a song's sections drawn to scale, one block per section: click a block to loop it in this service (AbleSet loops
 // it until you leave the loop). Under it, one thin lane per drum trigger gate: lit where the gate plays, click a
 // piece to switch it there (off where the drummer plays something else, say a cross-stick verse), or its name for all.
@@ -4564,6 +4596,20 @@ function midiOutPick(now,set,ports,blank,label){if(midiTyping===label)return h("
  return h("span",{class:"optrow",style:"gap:6px;flex-wrap:nowrap"},h("select",{class:"in",style:"width:230px","aria-label":label,onchange:e=>{if(e.target.value==="\n"){midiTyping=label;render();const x=document.getElementById("miditype");if(x)x.focus();return}set(e.target.value);render()}},
    h("option",{value:"",selected:!now,text:blank}),...[...new Set([...ports,now].filter(Boolean))].map(o=>h("option",{value:o,selected:now===o,text:o})),h("option",{value:"\n",text:"Type a name…"})),
   now&&!ports.includes(now)?h("span",{class:"dim",style:"font-size:12px",title:"Fine if it's on the Mac that plays the set",text:"Not found here"}):"")}
+// how a device's numbers count when its board or cue list is built for the set (cue_numbers.py)
+function cueCounting(PR,d,btn){const c=Object.assign({},PR.cue_counting[d.type],d.set),set=o=>{Object.assign(c,o);d.set=Object.assign({},c);render();draw()};
+ const f=(label,el,tip)=>h("label",{class:"optrow",style:"justify-content:space-between;gap:12px",title:tip||null},h("span",{text:label}),el);
+ const num=(k,label,lo,hi,tip,blank)=>f(label,h("input",{class:"in",type:"number",min:String(lo),max:String(hi),style:"width:90px",value:blank&&c[k]<0?"":String(c[k]),placeholder:blank||"",onchange:e=>{const t=e.target.value.trim(),v=Math.round(+t);if(!t&&blank)set({[k]:-1});else if(t&&v>=lo&&v<=hi)set({[k]:v});else{toast(label+": "+lo+" to "+hi,true);draw()}}}),tip);
+ const sel=(k,label,list)=>f(label,h("select",{class:"in",onchange:e=>{const v=e.target.value;set(k==="how"?{how:v,per:v==="snap"?8:1,group:v==="snap"?"song":"run"}:{[k]:v})}},...list.map(([v,t])=>h("option",{value:v,selected:c[k]===v,text:t}))));
+ const draw=()=>popup("How "+(d.name||"this device")+" counts",[h("div",{class:"dim",text:"Used in services where it's built for the set."}),
+  ...(d.type==="osc"?[f("Command",h("input",{class:"in",style:"width:290px",value:c.text,placeholder:'/cmd "Goto Sequence 1 Cue {n}"',spellcheck:"false",onchange:e=>set({text:e.target.value.trim()})})),
+    h("div",{class:"dim",style:"font-size:12.5px",text:"{n} is where the cue's number goes."}),num("first","First number",0,99999)]
+   :[sel("how","Each sound is",[["snap","A preset and one of its snapshots"],["program","A preset of its own"],["note","A note"]]),
+    c.how==="snap"?num("per","Snapshots in a preset",1,128):c.how==="program"?num("per","Presets kept together",1,128,"Like the 5 slots of a performance. 1: they aren't grouped"):"",
+    c.how==="snap"?num("cc","Snapshots are picked by CC",0,127,"The controller's values count from 0"):"",
+    c.how!=="note"&&c.per>1?sel("group","Usually laid out as",[["song",c.how==="snap"?"One preset per song":"A new group for each song"],["run","One long run through the set"]]):"",
+    num("first",c.how==="note"?"First note":"First program",0,127,c.how==="note"?"":"Program 0 is the first preset"),c.how!=="note"?num("bank","Bank",0,127,"Bank (CC 32), or empty for none","none"):""]),
+  h("label",{class:"optrow"},h("input",{type:"checkbox",checked:c.reuse,onchange:e=>set({reuse:e.target.checked})}),h("span",{text:"A cue that comes back in a song keeps its number"}))],{id:"cuecount",anchor:btn,width:440});draw()}
 // Settings > Production tracks > MIDI and OSC devices: where each one's cues go
 function cueDeviceRows(PR,T){const list=PS.cue_devices,field=(label,el)=>h("label",{class:"optrow",style:"gap:6px;flex-wrap:nowrap"},h("span",{class:"dim",style:"font-size:12px",text:label}),el);
  const box=(d,k,what,o)=>h("input",Object.assign({class:"in",value:String(d[k]==null?"":d[k]),"aria-label":what+" for "+(d.name||"this device"),oninput:e=>{d[k]=e.target.value},onchange:()=>render()},o));
@@ -4571,10 +4617,12 @@ function cueDeviceRows(PR,T){const list=PS.cue_devices,field=(label,el)=>h("labe
   const x=document.getElementById("cued-"+id);if(x)x.focus()}},"+ Add "+(type==="osc"?"OSC":"MIDI")+" device");
  const own=d=>{const k=Object.keys(T.midi||{}).find(n=>n.trim().toLowerCase()===d.name.trim().toLowerCase());return k?T.midi[k]:""};
  const out=d=>{const t=own(d);return midiOutPick(d.midi_out,v=>{d.midi_out=v},PR.midi_outputs,t?"Template's ("+t+")":"Pick an output","MIDI output for "+(d.name||"this device"))};
- return h("div",{},...list.map((d,i)=>h("div",{class:"optrow",style:"gap:8px;margin-bottom:6px"},
+ return h("div",{},...list.map((d,i)=>h("div",{class:"optrow",style:"gap:8px;margin-bottom:12px;flex-wrap:wrap"},
    box(d,"name","Name",{id:"cued-"+d.id,style:"width:210px",maxlength:"40",placeholder:"Like Pedalboard or Lights","aria-label":"Device "+(i+1)+" name"}),h("span",{class:"pill",text:d.type==="osc"?"OSC":"MIDI"}),
    ...(d.type==="osc"?[field("Address",box(d,"host","Address",{style:"width:150px",placeholder:"192.168.1.25"})),field("Port",box(d,"port","Port",{style:"width:84px",type:"number",min:"1",max:"65535"}))]
     :[field("Output",out(d)),d.midi_out?field("Channel",h("select",{class:"in","aria-label":"MIDI channel for "+(d.name||"this device"),onchange:e=>{d.channel=+e.target.value;render()}},...[...Array(16)].map((_,n)=>h("option",{value:String(n+1),selected:d.channel===n+1,text:String(n+1)})))):""]),
+   field("Usually",h("select",{class:"in","aria-label":"How "+(d.name||"this device")+" is usually used",title:"A service can change it, on the device's cue lane",onchange:e=>{if(e.target.value==="set")d.mode="set";else delete d.mode;render()}},h("option",{value:"song",selected:d.mode!=="set",text:"Song patches"}),h("option",{value:"set",selected:d.mode==="set",text:"Built for each set"}))),
+   h("button",{class:"btn small","aria-haspopup":"dialog","aria-label":"How "+(d.name||"this device")+" counts",onclick:e=>cueCounting(PR,d,e.currentTarget)},"How it counts…"),
    h("button",{class:"btn small danger","aria-label":"Remove "+(d.name||"this device"),onclick:()=>{list.splice(i,1);render()}},"Remove"))),
   h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},add("midi"),add("osc")),
   h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Bridgework makes a track for each device that has cues, so the template doesn't need one. OSC is sent by AbleSet Pro."+(PR.midi_outputs.length?"":" No MIDI outputs found on this Mac.")}))}

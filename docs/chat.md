@@ -84,6 +84,10 @@ desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/act
   "No vocals on the first bridge" keeps its own music, and asks whether the lyrics stay up for people to sing.
 - **A new section** (`add_section.py`), without the model: "add a turnaround after chorus 2" asks which section it should use, then all of it or
   only some bars. The section after "after" is only the place. Turnarounds, instrumentals, interludes and breakdowns have no vocals or lyrics.
+- **The labels are what it's told.** The box shows the song, the arrangement and the section that's picked or playing (`chLooking`, from the Song editor's `bwAt`), and
+  `chSends` sends just those: `arrangement` only when the open one isn't what the service plays ("" when its label was taken off: the whole song), and
+  `section` {section, name, nth: which time it plays}. "This section" and "here" are turned into that section before anything reads the message (`pointed`).
+  A change to an arrangement the service doesn't play is saved with the song, and the service keeps its own.
 - **No question comes round twice.** A name that fits a section exactly ("Chorus 2A", "Chorus 2 (2nd time)") is that section (`exactly`), buttons
   say "(1st time)" when there's a 2nd, one picked from the list is that section whatever the arrangement calls it (`chip`), and if an answer would bring the same question back the chat stops and says so (`AGAIN`).
 - **Some bars from another section** (`borrow.py`), without the model: "use the first 4 bars of pre ch 2 for pre ch 1", "put the last 2

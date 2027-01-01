@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape, unescape
 
-from . import boards, shared
+from . import boards, cue_numbers, shared
 from . import song_import as si
 
 FILE = "cues.json"
@@ -80,6 +80,10 @@ def clean_devices(raw) -> List[dict]:
             one.update(host=host, port=_int(d.get("port"), 1, 65535, kind["port"]))
         if d["type"] == "midi":
             one.update(midi_out=_text(d.get("midi_out"), 100), channel=_int(d.get("channel"), 1, 16, 1))
+        if d.get("mode") == "set":                    # its board or cue list is usually built for each service (cue_numbers)
+            one["mode"] = "set"
+        if isinstance(d.get("set"), dict):
+            one["set"] = cue_numbers.clean_set(d["type"], d["set"])
         out.append(one)
     return out
 
@@ -98,11 +102,11 @@ def devices(song_folder: Path) -> List[dict]:
         return []
 
 
-def with_boards(song_folder: Path, devs: List[dict], own: Optional[dict] = None) -> List[dict]:
-    """The devices, each with its "board" (boards.py) if it has one: a service's `own`, by device id, over the shared one."""
+def with_boards(song_folder: Path, devs: List[dict]) -> List[dict]:
+    """The devices, each with its "board" (boards.py) if it has one: the service's own if it's there already, else the shared one."""
     from . import layout
     config = layout.config_for_song(song_folder)
-    return [dict(d, board=boards.clean((own or {}).get(d["id"])) or boards.load(config, d["id"])) if d["type"] == "midi" else d for d in devs]
+    return [dict(d, board=d.get("board") or boards.load(config, d["id"])) if d["type"] == "midi" else d for d in devs]
 
 
 def boards_for(song: si.Song) -> Dict[str, dict]:
@@ -268,7 +272,7 @@ def describe(cue: dict) -> str:
 
 def message(device: dict, cue: dict) -> Optional[tuple]:
     """What a cue sends: ("program", bank or None, number), ("note", number, velocity), ("cc", number, value),
-    ("snapshot", bank or None, program, snapshot) or ("osc", command). None when it isn't something this device can be told, or it isn't filled in."""
+    ("sound", bank or None, program, controller, snapshot) or ("osc", command). None when it isn't something this device can be told, or it isn't filled in."""
     do, v = cue["do"], cue["v"]
     if do not in TYPES[device["type"]]["do"]:
         return None
@@ -279,7 +283,7 @@ def message(device: dict, cue: dict) -> Optional[tuple]:
     if do == "cc":
         return "cc", v["n"], v["value"]
     if do == "snapshot":
-        return "snapshot", (device.get("board") or {}).get("bank"), v["p"], v["s"]
+        return "sound", (device.get("board") or {}).get("bank"), v["p"], boards.SNAPSHOT_CC, v["s"]
     return ("osc", v["text"]) if v["text"].startswith("/") and len(v["text"]) > 1 else None
 
 
@@ -332,8 +336,8 @@ def _midi_clips(rows) -> List[str]:
     for t, name, msg, end in rows:
         t = max(t, spots[-1]["t"]) if spots else t
         last = spots[-1] if spots and t - spots[-1]["t"] < MIN_CLIP - 1e-6 else None
-        if last is not None and (last["program"] or boards.SNAPSHOT_CC in last["cc"] if msg[0] == "snapshot" else
-                                 last["program"] if msg[0] == "program" else msg[1] in last[msg[0]]):
+        if last is not None and (last["program"] if msg[0] == "program" else last["program"] or msg[3] in last["cc"] if msg[0] == "sound"
+                                 else msg[1] in last[msg[0]]):
             t, last = last["t"] + MIN_CLIP, None
         if last is None:
             last = {"t": t, "end": end, "names": [], "program": None, "note": {}, "cc": {}}
@@ -341,8 +345,8 @@ def _midi_clips(rows) -> List[str]:
         last["names"].append(name)
         if msg[0] == "program":
             last["program"] = msg[1:]
-        elif msg[0] == "snapshot":                    # the preset and which of its snapshots, together
-            last["program"], last["cc"][boards.SNAPSHOT_CC] = msg[1:3], msg[3]
+        elif msg[0] == "sound":                       # a preset and the controller that picks a sound in it, together
+            last["program"], last["cc"][msg[3]] = msg[1:3], msg[4]
         else:
             last[msg[0]][msg[1]] = msg[2]
     return [_midi_clip(" + ".join(s["names"]), s["t"], _clip_end(s["t"], s["end"], spots[i + 1]["t"] if i + 1 < len(spots) else None), i,
@@ -377,11 +381,12 @@ def _sound(part: dict, d: Optional[dict], picks: dict, cue: dict) -> Tuple[dict,
 
 
 def fires(parts, devs: List[dict]) -> List[dict]:
-    """Every cue as it plays in a set, in order: [{part, t, cue, device, why, msg}]. `parts`: one per song, {song,
+    """Every cue as it plays in a set, in order: [{part, t, cue, device, why, msg, what}]. `parts`: one per song, {song,
     placements, cues, start, end}, in beats of the set; nothing plays at or past `end`. A service adds "own" (clean_own, for
     this song), "picks" ({device id: {n, name}}, the board's preset for it) and "title". `devs` come with their boards
     (with_boards). `why`: it won't be sent, and why (`device` is None if it was removed). A snapshot cue has the numbers it's
-    sent with. The build and the Service editor both go by this, so what's shown is what's sent."""
+    sent with. The build and the Service editor both go by this, so what's shown is what's sent. A device built for this set
+    (cue_numbers.for_service) gets its numbers there: from its own setlist ("built") or counted ("count")."""
     by_id, out = {d["id"]: d for d in devs}, []
     for part in parts:
         own = part.get("own") or {}
@@ -392,10 +397,16 @@ def fires(parts, devs: List[dict]) -> List[dict]:
             t += part["start"]
             if t < part["end"] - 1e-6:
                 d = by_id.get(c["device"])
-                c, lost = _sound(part, d, part.get("picks") or {}, c)
+                c, lost = (c, "") if d and d.get("count") else _sound(part, d, part.get("picks") or {}, c)
                 why = why_not(d, c) or lost
-                out.append({"part": part, "t": t, "cue": c, "device": d, "why": why, "msg": message(d, c) if d and not why else None})
-    return out
+                out.append({"part": part, "t": t, "cue": c, "device": d, "why": why, "msg": message(d, c) if d and not why else None,
+                            "what": describe(c)})
+    for d in devs:
+        if d.get("count") or d.get("built"):
+            mine = [f for f in out if f["device"] is d]
+            out = [f for f in out if f["device"] is not d] + (cue_numbers.number(mine, d, describe) if d.get("count") else
+                                                             cue_numbers.by_board(mine, d, describe, message))
+    return sorted(out, key=lambda f: f["t"])
 
 
 def tracks(parts, devs: List[dict], notes: Optional[list] = None) -> List[dict]:
@@ -409,7 +420,7 @@ def tracks(parts, devs: List[dict], notes: Optional[list] = None) -> List[dict]:
         if f["why"]:
             bad[k, f["why"]] = bad.get((k, f["why"]), 0) + 1
             continue
-        c, what = f["cue"], describe(f["cue"])
+        c, what = f["cue"], f["what"]
         rows.setdefault((f["device"]["id"], "osc" if f["msg"][0] == "osc" else "midi"), []).append(
             (f["t"], f"{c['label']} · {what}" if c["label"] else what, f["msg"], f["part"]["end"]))
     if notes is not None:

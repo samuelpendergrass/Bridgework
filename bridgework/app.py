@@ -54,7 +54,7 @@ from . import set_rehearsal
 from . import custom_tracks
 from . import drive_pins
 from . import library as libids
-from . import boards, cues as cues_mod, midi_ports
+from . import boards, cue_numbers, cues as cues_mod, midi_ports
 
 AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
 
@@ -1614,14 +1614,16 @@ def cue_row(f: dict, keys: list) -> dict:
     service sends. `keys`: [(section key, its start in the set)], in order."""
     key, a = next((x for x in reversed(keys) if x[1] <= f["t"] + 1e-6), keys[0] if keys else ("", f["t"]))
     return {"bar": f["t"] / service.BAR + 1, "device": f["device"]["name"] if f["device"] else "No device", "label": f["cue"]["label"],
-            "what": cues_mod.describe(f["cue"]), "why": f["why"], "id": f["cue"]["device"], "do": f["cue"]["do"], "v": f["cue"]["v"],
-            "key": key, "at": round(f["t"] - a, 4)}
+            "what": f["what"], "why": f["why"], "id": f["cue"]["device"], "do": f["cue"]["do"], "v": f["cue"]["v"],
+            "key": key, "at": round(f["t"] - a, 4),
+            **({k: f[k] for k in ("sound", "n", "new")} if "sound" in f else {}),
+            **({"sends": f["msg"][1]} if "sound" in f and f["msg"] and f["msg"][0] == "osc" else {})}
 
 
 def cue_boards(layout, pplan) -> list:
-    """The MIDI devices, each with its pedalboard and whether that's this service's own: what the Service editor assigns from."""
-    own = getattr(pplan, "cue_boards", None) or {}
-    return [{"id": d["id"], "name": d["name"], "board": d["board"], "own": bool(boards.clean(own.get(d["id"])))}
+    """The MIDI devices, each with its pedalboard and whether that's this service's own: what the Service editor assigns from.
+    One that's counted through the set has none: the shared setlist isn't what's on it."""
+    return [{"id": d["id"], "name": d["name"], "board": None if d.get("count") else d["board"], "own": bool(d.get("built"))}
             for d in service.cue_devices(layout, pplan) if d["type"] == "midi"]
 
 
@@ -1630,8 +1632,9 @@ def preview_segments(rows: list, layout, pplan=None) -> list:
     the plan row it belongs to and whether a pause follows it before the next one starts."""
     playable = [i for i, r in enumerate(rows) if r["kind"] != "header"]
     stops = list(layout.pauses)
+    parts = service.cue_parts(layout, pplan)
     devs = service.cue_devices(layout, pplan)
-    fired = cues_mod.fires(service.cue_parts(layout, pplan), devs)
+    fired = cues_mod.fires(parts, devs) if parts else []
     segs = []
     for sg, i in zip(layout.segments, playable):
         r = rows[i]
@@ -1899,6 +1902,10 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
                                      + [sg.tail_end for sg in layout.segments if getattr(sg, "tail_end", None)])
                        / service.BAR + 1,
                        "notes": layout.notes, "segments": preview_segments(rows, layout, pplan), "boards": cue_boards(layout, pplan),
+                       # each cue device: whether it's built for this set, and how it counts (or whose setlist it has) if it is
+                       "cue_devices": [{"id": d["id"], "name": d["name"], "type": d["type"], "count": d.get("count"), "usual": d.get("mode", "song"),
+                                        "built": d["board"]["file"] or "its setlist" if d.get("built") else ""}
+                                       for d in service.cue_devices(layout, pplan)],
                        "stretched": {k: list(v) for k, v in layout.stretched.items()},
                        "cramped": {k: list(v) for k, v in layout.cramped.items()},
                        "joins": {k: dataclasses.asdict(j) for k, j in layout.joins.items()},
@@ -2346,6 +2353,7 @@ def production_payload(root: Path) -> dict:
     return {"template": tinfo, "video_tracks": production.video_tracks(st, tinfo),
             "trigger_tracks": production.trigger_tracks(st, tinfo), "ltc": production.ltc_track(st, tinfo),
             "cue_devices": cues_mod.clean_devices(st.get("cue_devices")),
+            "cue_counting": {"midi": cue_numbers.MIDI, "osc": cue_numbers.OSC},
             "midi_outputs": sorted(set(midi_ports.outputs()) | set(tinfo["midi"].values())),
             "videos_dir": str(cfg / production.VIDEOS), "video_files": production.video_files(cfg),
             "production_dir": str(cfg / production.FOLDER), "production_files": production.production_files(cfg),

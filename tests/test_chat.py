@@ -979,6 +979,45 @@ def test_a_section_picked_from_the_list_is_that_section(root, model, order, call
     assert not model.asked
 
 
+def test_the_labels_say_what_this_section_here_and_the_arrangement_are(root, model):  # noqa: F811
+    have = chat.song_sections(root, HAIL)["sections"]
+    chorus = next(x["section"] for x in have if x["name"].startswith("Chorus"))
+    again = {"name": "Chorus", "audio": chorus}
+    _hail(root, ["Verse 1", again, "Verse 2", again, "Bridge", "Ending"])
+    cur = si.load_settings(root / "Library" / HAIL)
+    si.save_settings(root / "Library" / HAIL, dict(cur, arrangements=cur["arrangements"] + [{"name": "Compact", "sequence": ["Verse 1", again, "Bridge", again]}]))
+    at = lambda nth, **more: {"song": HAIL, "section": {"section": chorus, "name": "Chorus", "nth": nth}, **more}
+    c = chat.Chat(root)
+    off = lambda t: [i for i, x in enumerate(t["change"]["sequence"]) if isinstance(x, dict) and x.get("vocals") is False]
+    for nth, row in ((0, 1), (1, 3)):                   # that time it plays
+        for say in ("make this section instrumental with its own music", "make this chorus instrumental with its own music"):
+            t = _say(c, say, at(nth))
+            assert off(t) == [row], (say, t["text"])
+            c.cancel(t["id"])
+        for say in ("add a turnaround here", "add a turnaround after this section", "can we add a turnaround right after this part"):
+            t = _say(c, say, at(nth))
+            _say(c, "the bridge")
+            t = _say(c, "the first 2 bars")
+            assert [isinstance(x, dict) and x.get("bars") == 2 for x in t["change"]["sequence"]].index(True) == row + 1, (say, t["text"])
+            c.cancel(t["id"])
+    assert [p.get("name") for p in c.state()["turns"][-6]["parts"]].count("Chorus") == 1       # shown as the section it was taken as
+    # the arrangement that's open is what a change starts from, and a service that plays another keeps it
+    t = _say(c, "make this section instrumental with its own music", at(1, arrangement="Compact"))
+    assert len(t["change"]["sequence"]) == 4 and off(t) == [3] and not t["change"]["used"] and "keeps playing “Weekend”" in t["change"]["note"]
+    c.cancel(t["id"])
+    t = _say(c, "make the bridge instrumental with its own music", {"song": HAIL, "arrangement": "Weekend"})
+    assert t["change"]["used"] and len(t["change"]["sequence"]) == 6
+    c.cancel(t["id"])
+    t = _say(c, "make the bridge instrumental with its own music", {"song": HAIL, "arrangement": ""})        # its label taken off: the whole song
+    assert len(t["change"]["sequence"]) == len(have)
+    c.cancel(t["id"])
+    assert not model.asked
+    told = lambda say, **more: [p.get("name") or p["text"] for p in chat.pointed([{"text": say}], at(0, **more))]
+    assert told("is this week here in the list") == ["is this week here in the list"] and told("use this verse for the intro") == ["use this verse for the intro"]
+    assert not chat.sections_for(root, "make this section instrumental", at(0)) and chat.sections_for(root, "make this section ch 2", at(0))
+    assert told("play it from here to the end") == ["play it from ", "Chorus", " to the end"]
+
+
 def _rename(root, names):  # noqa: F811
     """Hail's sections, called something else in its set."""
     f = root / "Library" / HAIL / "MultiTrack.als"

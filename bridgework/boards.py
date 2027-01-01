@@ -164,7 +164,8 @@ def find(board: Optional[dict], v: dict, instead: Optional[dict] = None, song: O
     at = lambda q: [k for k, s in enumerate(q["snaps"]) if s and s.lower() == name]
     if p is None:                                     # a sound with a name of its own, in a board laid out as one long run
         got = [(q, k) for q in board["presets"] for k in at(q)] if not PLAIN.fullmatch(name) else []
-        return (*got[0], "") if len(got) == 1 else (None, None, f"the board has no preset called {v['preset'] or 'that'}")
+        return (*got[0], "") if len(got) == 1 else (None, None, f"the board has no preset called {v['preset']}" if v["preset"] else
+                                                          f"the board has no preset for this song, and {'more than one' if got else 'no'} {v['snap']}")
     got = at(p)
     if not got:
         return None, None, f"{slot(p['n'])} {p['name']} has no snapshot called {v['snap'] or 'that'}"
