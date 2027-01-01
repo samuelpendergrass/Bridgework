@@ -654,10 +654,11 @@ def needs(song: si.Song, folder: Path, vs: List[dict]) -> List[Path]:
 
 def look(song: si.Song, folder: Path, v: dict, lows: Dict[Path, array], step: Callable[[], None] = None) -> dict:
     """One version, rebuilt: {"name", "keys", "set", "state": "same" (the song as downloaded), "rebuilt" or "cant",
-    "why", "sequence", "blocks", "mix", "only", "missing", "shift", "play"}. `lows`: the small copies, by file."""
+    "why", "sequence", "blocks", "labels", "waves", "mix", "only", "missing", "shift", "play"}. `labels`: the set's own
+    sections [(name, from, to)] on the rebuilt one's beats, as `blocks` are. `lows`: the small copies, by file."""
     folder = Path(folder)
     row = {"name": v["name"], "keys": v["keys"], "set": v["set"], "state": "cant", "why": "", "sequence": [], "blocks": [],
-           "mix": {}, "only": [], "missing": [], "shift": 0.0, "play": None, "heard": ""}
+           "labels": [], "waves": None, "mix": {}, "only": [], "missing": [], "shift": 0.0, "play": None, "heard": ""}
     rel, sa = _pick_set(song, folder, v["sets"])
     if sa is None:
         return dict(row, why="its Ableton set couldn't be read")
@@ -693,8 +694,42 @@ def look(song: si.Song, folder: Path, v: dict, lows: Dict[Path, array], step: Ca
     found = check(song, his, raw, seq, shift, step)
     made = rebuilt_side(song, seq, raw, found["mix"])
     same = straight(song, seq) and not found["mix"] and not found["only"] and all(b["state"] == "done" for b in found["blocks"])
+    end = placed[-1].dst_end
     return dict(row, state="same" if same else "rebuilt", sequence=seq, shift=shift, **found,
+                labels=_labels(sa, shift, found["blocks"], song.numerator),
+                waves=None if same else {"yours": wave_of(his, -shift, end, step), "rebuilt": wave_of(made, 0.0, end, step)},
                 play={"yours": _play(his), "rebuilt": _play(made), "length": placed[-1].dst_end * made.spb, "shift": shift * made.spb})
+
+
+def _labels(sa: setaudio.SetAudio, shift: float, blocks: List[dict], bar: float) -> List[Tuple[str, float, float]]:
+    """The set's own sections, to show over the rebuilt one's. A label up to a bar off the block it names (some Guide
+    clips are cut a bar early) goes on that block: it would look like a difference, and it isn't one you can hear."""
+    end, out = blocks[-1]["end"], []
+    for n, a, _ in sa.sections:
+        if not n.strip() or si.is_count_in(n) or a + shift >= end - 1e-6:
+            continue
+        nm, at = arrange.pretty(n), max(0.0, a + shift)
+        base = arrange._base(arrange.normalize(nm))
+        near = min((b["start"] for b in blocks if arrange._base(arrange.normalize(b["name"])) == base), key=lambda x: abs(x - at), default=at)
+        out.append((nm, near if abs(near - at) <= bar + 1e-6 else at))
+    return [(n, a, z) for (n, a), z in zip(out, [a for _, a in out[1:]] + [end]) if z > a]
+
+
+WAVE = 900               # points across a version's waveform
+
+
+def wave_of(side: Side, start: float, beats: float, step: Callable[[], None] = None) -> List[float]:
+    """How loud a side is all along (its stems together, without the Click and Guide), to draw: WAVE levels, 0 to 1."""
+    stems = [k for k, s in side.stems.items() if s["on"] and not is_cue(k) and any(c["file"] in side.low for c in s["clips"])]
+    wide, out = beats / WAVE, []
+    for i in range(WAVE):
+        if step and not i % 50:
+            step()
+        x = array("f", bytes(4 * round(wide * side.spb * LOW)))
+        for k in stems:
+            x = array("f", map(add, x, side.heard(k, start + i * wide, wide)))
+        out.append(round((sum(map(mul, x, x)) / max(1, len(x))) ** 0.5, 5))
+    return out
 
 
 def _play(side: Side) -> List[dict]:

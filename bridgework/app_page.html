@@ -89,10 +89,19 @@ td.ck,th.ck{width:34px;padding-right:0}td.ck input,th.ck input{accent-color:var(
 .cmpmap{margin-left:30px;position:relative}
 .rbcard{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:10px}
 .rbhead{display:flex;gap:10px;align-items:center}
-.rbline{position:relative;height:44px;border-radius:6px;overflow:hidden;background:var(--raise)}
-.rbb{position:absolute;top:0;bottom:0;border:0;border-right:1px solid rgba(0,0,0,.35);border-radius:0;padding:0 4px;color:#111;font-size:11px;overflow:hidden;white-space:nowrap;display:flex;align-items:center;gap:4px}
-.rbb.ask{outline:2px dashed var(--attn);outline-offset:-3px}.rbb.on{box-shadow:inset 0 0 0 3px var(--text)}
-.rbhead2{position:absolute;top:0;bottom:0;width:3px;background:var(--text);pointer-events:none}
+/* both versions, one above the other on one clock: sections over the waveform. Click or drag anywhere to hear it from there */
+.rbmap{display:grid;grid-template-columns:92px minmax(0,1fr);column-gap:10px;row-gap:8px}
+.rbwho{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;font-size:13px;color:var(--dim)}.rbwho.on{color:var(--text);font-weight:600}
+.rbwho i{font-style:normal;font-size:11px;font-weight:400;color:var(--green)}
+.rbspan{grid-column:2;grid-row:1/3;position:relative;pointer-events:none;z-index:2}
+.rbv{min-width:0;border-radius:6px;overflow:hidden;background:var(--raise);opacity:.85}.rbv.on{opacity:1;box-shadow:0 0 0 2px var(--green)}
+.rbsecs{position:relative;height:24px}
+.rbb{position:absolute;top:0;bottom:0;border:0;border-right:1px solid rgba(0,0,0,.35);border-radius:0;padding:0 4px;color:#111;font-size:11px;overflow:hidden;white-space:nowrap;display:flex;align-items:center;cursor:pointer}
+.rbwave{display:block;width:100%;height:58px;cursor:text;touch-action:none}
+.rbask{position:absolute;top:0;bottom:0;border:2px dashed var(--attn);border-radius:4px}.rbask.on{border-style:solid}
+.rbask button{pointer-events:auto;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:0;background:none;padding:0;cursor:pointer}
+.rbhead2{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--text)}
+.rbhover{position:absolute;top:0;bottom:0;border-left:1px dashed var(--soft)}.rbhover b{position:absolute;bottom:2px;left:4px;font-size:11px;font-weight:400;padding:0 4px;border-radius:4px;background:var(--bg);color:var(--text)}
 .cmpsecs{position:relative;height:20px;border-radius:4px;overflow:hidden;background:var(--raise)}
 .cmpsecs span{position:absolute;top:0;bottom:0;font-size:10px;line-height:20px;padding-left:3px;color:#111;white-space:nowrap;overflow:hidden;border-right:1px solid rgba(0,0,0,.35)}
 .cmpwave{display:block;width:100%;height:30px;margin-top:2px}
@@ -1466,12 +1475,12 @@ async function notCopies(a,b){try{await api("/api/library/distinct",{a,b});libSi
 // in the download and writes it as an ordinary arrangement; here it's heard beside the version it stands for, at the same
 // spot, and kept or not. `from`: the copy with the Ableton sets (the song itself when it has both); `use(versions)` keeps them.
 async function rebuildDialog({title,keep,from,name,use,yes,no}){let D=null,job=null,R=null,err="",bar=null,gone=false,busy=false,cur=0,open=null;
- const w=popup(title||"Rebuild from the multitracks",[h("div",{class:"dim",text:"Looking at the Ableton sets…"})],{id:"rebuild",width:900,locked:()=>busy,closed:()=>{gone=true;P.stop();if(job&&!R)api("/api/library/rebuild/stop",{id:job}).catch(()=>{})}});
+ const w=popup(title||"Rebuild from the multitracks",[h("div",{class:"dim",text:"Looking at the Ableton sets…"})],{id:"rebuild",width:1120,locked:()=>busy,closed:()=>{gone=true;P.stop();if(job&&!R)api("/api/library/rebuild/stop",{id:job}).catch(()=>{})}});
  const q="keep="+enc(keep)+"&from="+enc(from)+(name?"&name="+enc(name):"");
  const P=rbPlayer({yours:from,rebuilt:keep},()=>gone||paint());
  let live={};
  function paint(){const v=R&&R[cur];if(!v)return;const t=P.now();
-  if(live.head){live.head.hidden=t==null;if(t!=null)live.head.style.left=Math.min(100,100*t/v.play.length)+"%"}
+  if(live.head&&!live.drag){live.head.hidden=t==null;if(t!=null)live.head.style.left=Math.min(100,100*t/v.play.length)+"%"}
   if(live.time)live.time.textContent=P.busy?"Loading…":clock(t||0)+" / "+clock(v.play.length)}
  const bad=v=>v.blocks.filter(b=>b.state!=="done");
  const line=v=>v.state==="cant"?"Can't be rebuilt: "+v.why+".":v.state==="same"?"The song as downloaded. There's nothing to keep.":
@@ -1482,16 +1491,29 @@ async function rebuildDialog({title,keep,from,name,use,yes,no}){let D=null,job=n
  function card(v,i){const on=i===cur,mark=v.state==="cant"?"fix":bad(v).length?"check":"done";
   const head=h("div",{class:"rbhead"},bsMark(mark),h("div",{class:"grow"},h("b",{text:v.name}),h("div",{class:"dim",style:"font-size:13px",text:line(v)})));
   if(v.state!=="rebuilt")return h("div",{class:"rbcard"},head);
-  const spb=v.play.length/v.blocks[v.blocks.length-1].end,start=b=>b.start*spb;
-  const strip=h("div",{class:"rbline"},...v.blocks.map((b,k)=>h("button",{class:"rbb"+(b.state==="done"?"":" ask")+(on&&open===k?" on":""),style:"left:"+100*start(b)/v.play.length+"%;width:"+100*(b.end-b.start)*spb/v.play.length+"%;background:"+sectionColor(b.name),
-    title:b.name+" · "+clock(start(b))+(b.why?" · "+b.why:""),onclick:()=>{if(cur!==i){P.stop();cur=i}open=b.why?k:null;P.play(v.play,start(b));draw()}},b.state==="done"?"":bsMark("check"),h("span",{text:b.name}))),
-   on?live.head=h("i",{class:"rbhead2",hidden:true}):"");
+  const spb=v.play.length/v.blocks[v.blocks.length-1].end,len=v.play.length,pc=t=>100*t/len+"%";
+  const hear=(t,side)=>{if(cur!==i){P.stop();cur=i}if(side)P.pick(side);const k=v.blocks.findIndex(b=>t>=b.start*spb-1e-6&&t<b.end*spb);open=k>=0&&v.blocks[k].why?k:null;P.play(v.play,Math.max(0,Math.min(len-.1,t)));draw()};
+  const head2=h("i",{class:"rbhead2",hidden:true}),hover=h("i",{class:"rbhover",hidden:true},h("b",{}));if(on)live.head=head2;
+  const lane=(side,secs)=>{const row="grid-row:"+(side==="yours"?1:2)+";grid-column:",cv=h("canvas",{class:"rbwave",role:"slider",tabindex:"0","aria-label":(side==="yours"?"Your version":"Rebuilt")+": where it plays from","aria-valuemin":"0","aria-valuemax":String(Math.round(len)),"aria-valuenow":String(Math.round(on&&P.now()||0)),"aria-valuetext":clock(on&&P.now()||0)});
+   const at=e=>{const b=cv.getBoundingClientRect();return len*Math.max(0,Math.min(1,(e.clientX-b.left)/b.width))};
+   const point=e=>{const t=at(e);hover.hidden=false;hover.style.left=pc(t);hover.firstChild.textContent=clock(t);if(live.drag){head2.hidden=false;head2.style.left=pc(t)}};
+   cv.addEventListener("pointerdown",e=>{if(e.button)return;cv.setPointerCapture(e.pointerId);live.drag=true;point(e)});
+   cv.addEventListener("pointermove",point);cv.addEventListener("pointerleave",()=>{if(!live.drag)hover.hidden=true});
+   cv.addEventListener("pointerup",e=>{if(!live.drag)return;live.drag=false;hear(at(e),side)});cv.addEventListener("pointercancel",()=>{live.drag=false;hover.hidden=true;paint()});
+   cv.addEventListener("keydown",e=>{const d={ArrowLeft:-5,ArrowRight:5}[e.key];if(!d)return;e.preventDefault();hear((on&&P.now()||0)+d,side);const n=document.querySelector("#rebuild .rbv.on .rbwave");if(n)n.focus()});
+   requestAnimationFrame(()=>rbWave(cv,v.waves,side));
+   const lit=on&&P.side===side;
+   return [h("div",{class:"rbwho"+(lit?" on":""),style:row+1},side==="yours"?"Your version":"Rebuilt",lit&&P.on?h("i",{text:"playing"}):""),
+    h("div",{class:"rbv"+(lit?" on":""),style:row+2},h("div",{class:"rbsecs"},...secs.map(([n,a,b])=>h("button",{class:"rbb",style:"left:"+pc(a*spb)+";width:"+pc((b-a)*spb)+";background:"+sectionColor(n),title:n+" · "+clock(a*spb)+" · play from its start",onclick:()=>hear(a*spb,side)},h("span",{text:n})))),cv)]};
+  const strip=h("div",{class:"rbmap"},...lane("yours",v.labels),...lane("rebuilt",v.blocks.map(b=>[b.name,b.start,b.end])),
+   h("div",{class:"rbspan"},...v.blocks.map((b,k)=>b.why?h("div",{class:"rbask"+(on&&open===k?" on":""),style:"left:"+pc(b.start*spb)+";width:"+pc((b.end-b.start)*spb)},h("button",{"aria-label":b.name+": "+b.why,title:b.why,onclick:()=>hear(b.start*spb)},bsMark("check"))):""),hover,head2));
   const why=on&&open!=null&&v.blocks[open];
   return h("div",{class:"rbcard"},head,strip,
    h("div",{class:"optrow",style:"align-items:center"},h("button",{class:"btn play"+(on&&P.on?" on":""),onclick:()=>{if(on&&P.on)P.stop();else{if(cur!==i){P.stop();cur=i}P.play(v.play,P.at||0)}draw()}},on&&P.on?"■ Stop":"▶ Play"),
     h("div",{class:"seg",role:"group","aria-label":"Which one you hear"},...[["yours","Your version"],["rebuilt","Rebuilt"]].map(([k,l])=>h("button",{class:P.side===k?"on":"","aria-pressed":P.side===k?"true":"false",onclick:()=>{P.pick(k);draw()}},l))),
     on?live.time=h("span",{class:"mono dim",style:"font-size:12px"}):""),
    why?h("div",{class:"bscard check",role:"status"},bsMark("check"),h("div",{class:"grow"},h("strong",{text:why.name}),h("div",{style:"color:var(--soft)",text:why.why+"."}))):"",
+   h("div",{class:"note",text:"Click or drag anywhere on a waveform to hear that version from there."+(rbFar(v.waves).some(Boolean)?" Highlighted bits are where the two aren't equally loud.":"")}),
    ...extra(v).map(t=>h("div",{class:"note",text:t})))}
  function draw(){if(gone)return;live={};let kids;
   if(R){const ok=R.filter(v=>v.state==="rebuilt"),cant=R.filter(v=>v.state==="cant");
@@ -1514,6 +1536,11 @@ async function rebuildDialog({title,keep,from,name,use,yes,no}){let D=null,job=n
  if(gone)return;if(D&&!D.online_bytes)go();else draw()}
 // Plays both sides of a rebuilt version together, one of them silent, so changing between them is instant. The stems come a
 // few seconds at a time: a song's whole set of them is gigabytes. Each stretch overlaps the next a little, crossfading.
+// where the two waveforms part: not equally loud (by 3 dB or more) for a few points in a row
+function rbFar(w){const top=Math.max(1e-6,...w.yours,...w.rebuilt),f=w.yours.map((a,i)=>{const b=w.rebuilt[i],hi=Math.max(a,b);return hi>top*.03&&Math.min(a,b)<hi*.7});
+ return f.map((x,i)=>x&&((f[i-1]&&(f[i-2]||f[i+1]))||(f[i+1]&&f[i+2])))}
+function rbWave(cv,w,side){const d=window.devicePixelRatio||1,W=cv.width=Math.round(cv.clientWidth*d),H=cv.height=Math.round(cv.clientHeight*d),c=cv.getContext("2d"),p=w[side],top=Math.max(1e-6,...w.yours,...w.rebuilt),far=rbFar(w),bw=W/p.length;
+ const a=tok("n59"),z=tok("attn");p.forEach((v,i)=>{const bh=Math.max(d,v/top*(H-6*d));c.fillStyle=far[i]?z:a;c.fillRect(i*bw,(H-bh)/2,Math.max(d,bw-.3*d),bh)})}
 function rbPlayer(folders,tick){const LEN=8,LAP=.02;let run=null,gen=0;const X={side:"yours",on:false,busy:false,at:0};
  const lvl=(c,t)=>{const g=Math.pow(10,(c.gain||0)/20),a=t-c.at,z=c.at+c.len-t;return g*Math.max(0,Math.min(1,c.fin?a/c.fin:1,c.fout?z/c.fout:1))};
  async function load(plan,k){const ac=lsCtx(),t0=k*LEN,t1=t0+LEN+LAP,jobs=[];

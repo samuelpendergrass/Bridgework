@@ -153,6 +153,11 @@ def test_a_version_cut_early_is_found_and_its_levels_kept(tmp_path):
     assert [b["state"] for b in v["blocks"]] == ["done"] * 4
     assert v["mix"] == {"Keys": {"db": -6.0}}                         # his balance; the Bass is as loud as the download's
     assert v["only"] == [] and v["missing"] == []
+    # both sides to see: his own labels over the rebuilt sections, and waveforms that are alike all along
+    assert [(n, a) for n, a, _ in v["labels"]] == [("Intro", 8), ("Verse 1", 24), ("Bridge", 40), ("Ending", 56)]
+    a, b = v["waves"]["yours"], v["waves"]["rebuilt"]
+    assert len(a) == len(b) == rebuild.WAVE and min(a) > 0.03
+    assert all(abs(x - y) < 0.1 * x for x, y in zip(a, b))
     # both sides to hear: the rebuilt one plays the download, cut two beats early
     drums = next(s for s in v["play"]["rebuilt"] if s["name"] == "Drums")["clips"]
     assert [(c["file"], c["at"], c["src"], c["len"]) for c in drums] == [
@@ -177,6 +182,8 @@ def test_what_doesnt_match_is_said(tmp_path):
     _, (v,) = _look(keep, src)
     assert v["state"] == "rebuilt"
     assert [(x["name"], x["why"]) for x in v["blocks"] if x["state"] == "check"] == [("Verse 1", "Keys drops out in your version")]
+    a, b = (v["waves"][k][round(32 / 64 * rebuild.WAVE)] for k in ("yours", "rebuilt"))
+    assert abs(a - b) > 0.01                                          # and it shows in the waveforms
     assert v["only"] == ["Loop"] and v["missing"] == ["Bass"] and v["mix"] == {"Bass": {"on": False}}
 
 
