@@ -11,8 +11,8 @@ from test_chat import HAIL, _say, model  # noqa: F401
 ROAD = "Morning Road"
 
 
-def _ask(root, name, text, song=HAIL, waiting=None, before=(), **args):  # noqa: F811
-    use = {"song": song and chat.song_sections(root, song)["song"], "item": "", "text": text, "service": "", "waiting": None, "in_service": waiting, "before": list(before)}
+def _ask(root, name, text, song=HAIL, waiting=None, **args):  # noqa: F811
+    use = {"song": song and chat.song_sections(root, song)["song"], "item": "", "text": text, "service": "", "waiting": None, "in_service": waiting, "before": []}
     return commands.run(root, use, name, args, text, [])
 
 
@@ -131,8 +131,21 @@ def test_stopping_after_a_song_isnt_a_shorter_song(root):  # noqa: F811
     assert commands.settled(root, use, "play_from", {"end": "Chorus 2"}, "hail, stop after chorus 2", [])[0] == "play_from"
 
 
+def test_leaving_a_section_out_isnt_leaving_the_song_out(root):  # noqa: F811
+    use = {"song": HAIL}
+    assert commands.settled(root, use, "skip_item", {"what": "Hail"}, "next week do hail with no bridge", []) == ("leave_out", {"song": HAIL, "sections": ["bridge"]})
+    assert commands.settled(root, use, "skip_item", {"what": "Hail"}, "skip hail this week", [])[0] == "skip_item"
+
+
+def test_an_arrangement_and_a_stop_are_one_change(root):  # noqa: F811
+    assert commands.settled(root, {"song": HAIL}, "between_songs", {"before": "Hail", "play": "stop"}, "use short for hail and stop before it so the pastor can talk", []) == (
+        "use_arrangement", {"song": HAIL, "arrangement": "Short", "stop_before": True})
+
+
 def test_every_song_is_every_song(root):  # noqa: F811
     assert len(_ask(root, "between_songs", "can we get pads between all the songs", song="", pad="on")[0]["change"]["rows"]) == 2
+    said, _ = _ask(root, "between_songs", "stop before all hail", song="", before="All Hail King Jesus", play="stop")
+    assert [r[0] for r in _rows(said)] == ["Morning Road → Hail"]           # a song called All something isn't all of them
 
 
 def test_no_song_named_asks_which(root):  # noqa: F811
@@ -166,7 +179,7 @@ def test_answers_about_the_service(root):  # noqa: F811
 
 def test_what_cant_be_says_why(root):  # noqa: F811
     assert "no countdown" in _ask(root, "service_start", "start with a call to worship", song="", how="hold")[0]["text"]
-    assert "Delete item" in _ask(root, "leave_out_item", "skip hail", song="", what="Hail")[0]["text"]
+    assert "Delete item" in _ask(root, "skip_item", "skip hail", song="", what="Hail")[0]["text"]
     assert "already like that" in _ask(root, "change_song", "put it in C", key="C")[0]["text"]
 
 

@@ -20,7 +20,7 @@ SAVE = {"type": "boolean", "description": "true only when they say not to put it
 STOP = {"type": "boolean", "description": "true only if they ask for a stop or pause before the song"}
 
 
-WHOLE = ("between_songs", "service_start", "leave_out_item", "check_service")        # about the service, not one song
+WHOLE = ("between_songs", "service_start", "skip_item", "check_service")        # about the service, not one song
 ON = lambda about: {"type": "string", "enum": ["on", "off"], "description": about}
 
 
@@ -80,7 +80,7 @@ COMMANDS: List[dict] = [
              time=_s("2 bars, 4 beats, 3 seconds, 1 bar longer, shorter, or as close as possible"), play={"type": "string", "enum": ["stop", "straight"], "description": "stop: pause there. straight: go right on, no stop"}, pad=ON("A pad or drone under the change")),
     _command("service_start", "Change how the service starts", "How the countdown leads into the first song.",
              how={"type": "string", "enum": ["hold", "straight", "none"], "description": "hold: a call to worship, a pad held before the song. straight: right into the song. none: no pad"}, length=_s("How long the pad holds, such as 3 minutes")),
-    _command("leave_out_item", "Leave a song or item out", "Leave a whole song or item out of the service's Live set, or put it back.", what=_s("The song or item"), put_back={"type": "boolean", "description": "true to put it back in"}),
+    _command("skip_item", "Leave a song or item out", "Skip a whole song or item in this service, so none of it plays, or put it back.", what=_s("The song or item"), put_back={"type": "boolean", "description": "true to put it back in"}),
     _command("check_service", "Check a service", "Answer what the service still needs before it's ready, how long its songs are, or what keys and tempos they're in.",
              about={"type": "string", "enum": ["ready", "length", "keys"], "description": "ready: what's missing or left to do"}),
     _command("not_sure", "Ask which one", "When what they want could be two or more different commands, or nothing says what should change (bigger, different, better): ask them. Bridgework already asks for blanks, so never use this for a missing blank.",
@@ -151,6 +151,22 @@ def settled(root: Path, use: dict, name: str, args: dict, text: str, picked: Lis
         title = chat.song_sections(root, args.get("song") or use["song"])["title"]
         if not dynamics._said(dynamics._plain(text, title)) and not re.search(r"\btag", text, re.I):
             return "between_songs", {stop.group(1).lower(): title, "play": "stop"}      # "stop after Hail so we can pray": no section was said
+    if name == "between_songs" and args.get("before") and not args.get("after") and args.get("play") == "stop":
+        try:
+            it = chat.song_sections(root, str(args["before"]))
+        except ValueError:
+            return name, args
+        called = next((a["name"] for a in it["arrangements"] if re.search(rf"\b(use|play|do|put|on) (the )?{re.escape(a['name'])}(?!\w)", text, re.I)), "")
+        if called:                                      # "use Short for Hail and stop before it": both, as one change
+            return "use_arrangement", {"song": it["song"], "arrangement": called, "stop_before": True}
+    if name == "skip_item" and not args.get("put_back"):
+        try:
+            whole = chat.song_sections(root, str(args.get("what") or use.get("song") or ""))
+        except ValueError:                              # an item that isn't a song
+            return name, args
+        parts = [m.group(0).strip() for m in dynamics._said(dynamics._plain(text, whole["title"]))] + [p["name"] for p in picked]
+        if parts:                                       # "do Hail with no bridge": part of it, not the song
+            return "leave_out", {"song": whole["song"], "sections": parts}
     if name == "slow_down" and (song or use.get("song")) and not picked and not dynamics._said(dynamics._plain(text, chat.song_sections(root, args.get("song") or use["song"])["title"])):
         by = str(args.get("by") or "")                  # "slow it down by 4": the whole song, and no section was said
         return "change_song", dict(song, tempo=by if re.search(r"\b(to|at)\b|slower|faster", by) else f"{by} {'faster' if args.get('faster') is True else 'slower'}".strip())

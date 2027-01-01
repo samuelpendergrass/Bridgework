@@ -370,8 +370,9 @@ def between_songs(S: Service, text: str, after: str = "", before: str = "", time
     if not pairs:
         raise Say("This service has no two songs in a row, so there’s nothing between them to set.")
     label = lambda p: f"{p[0]['title']} → {p[1]['title']}"
-    every = re.compile(r"^\s*(all|every|each|any)\b", re.I)
-    if every.search(after) or every.search(before) or not after and not before and re.search(r"\b(all|every|each)\b", text, re.I):
+    songs = r"\b(all|every|each)( of)?( the| my| our)? (songs?|one|transitions?|of them|them)\b"       # never the "All" of All Hail
+    every = re.compile(rf"^\s*(all|every|each|everything)\s*$|{songs}", re.I)
+    if every.search(after) or every.search(before) or not after and not before and re.search(songs, text, re.I):
         want = pairs
     else:
         a, b = (S.item(x) if x else None for x in (after, before))
@@ -499,7 +500,9 @@ def service_start(S: Service, text: str, how: str = "", length: str = "") -> Tup
                      "none": "The countdown goes into the first song with no pad."}[how], MODES[how])
 
 
-def leave_out_item(S: Service, text: str, what: str = "", put_back: bool = False) -> Tuple[dict, None]:
+def skip_item(S: Service, text: str, what: str = "", put_back: bool = False) -> Tuple[dict, None]:
+    if not re.search(r"\b(skip\w*|leav\w+|left|out|drop\w*|cut\w*|remov\w*|without|not (doing|playing)|no|lose|back|scratch|pull\w*)\b", text, re.I) and not S.use.get("answering"):
+        raise ValueError("They didn't ask to skip a whole song. Call the command for what they asked.")
     if S.P.get("local"):
         raise Say("This service was made in Bridgework, so an item is taken out of it with Delete item, in the service.")
     cur = [str(x) for x in S.state.get("left_out") or []]
@@ -580,7 +583,7 @@ def slow_down(root: Path, use: dict, text: str, song: str = "", section: str = "
 # ---- running one -----------------------------------------------------------------------------------
 
 DOES = {"change_song": change_song, "section_switch": section_switch, "between_songs": between_songs, "service_start": service_start,
-        "leave_out_item": leave_out_item, "check_service": check_service, "slow_down": None}
+        "skip_item": skip_item, "check_service": check_service, "slow_down": None}
 
 
 def run(root: Path, use: dict, name: str, args: dict, text: str) -> Tuple[dict, Optional[dict]]:

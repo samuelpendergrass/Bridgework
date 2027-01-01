@@ -47,7 +47,7 @@ desktop add-on (`connect/claude/`), which has the same commands and questions (`
   - `settled` puts right a few mix-ups where what was said is plain: "finish on chorus 2" filled in as where to start, or "into the bridge" as after it.
   - `doubt` sends a command back once when it leaves out something other than what was said, or would lose sections on borrowed tracks.
 - **The service itself** (`in_service.py`): `change_song` (key, tempo, a saved mix, when the lyrics show, their layout), `section_switch` (loop a
-  section, or no words up in it), `between_songs` (time, stop or play through, pad), `service_start`, `leave_out_item`, and `check_service`, which only answers.
+  section, or no words up in it), `between_songs` (time, stop or play through, pad), `service_start`, `skip_item`, and `check_service`, which only answers.
   - Few commands with several blanks each, as every command is more for a small model to read. Add a blank before adding a command.
   - Each change is a list of `ops`, one value of `service.json` each, with what it was. Apply refuses if one isn't what it was any more, and so does Undo.
   - The card says what each thing was and would be (`rows`). Another change to the service adds to the one that's waiting. One to a song's sections waits beside it, with its own Apply.
