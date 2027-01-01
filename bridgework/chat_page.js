@@ -74,7 +74,10 @@ function chFind(){const text=chInput.textContent.replace(/\u00a0/g," "),songs=(L
  chAt=chRest();chMenu()}
 function chWhich(p){chNeed=p;chInput.textContent="";chReady();chPh();chInput.focus();chFind()}
 function chUnneed(){if(!chNeed)return;chNeed=null;chPh()}
-const chPh=()=>{chInput.dataset.ph=chNeed?"Which song?":chInput.dataset.ask||""};
+const CHASK="Ask for a change, or type a place to go, like “pad”";
+const chPh=()=>{chInput.dataset.ph=chNeed?"Which song?":chInput.dataset.ask||"";chInput.dataset.long=chNeed?"Which song?":CHASK};
+// a click in the strip: its buttons leave the typing where it is, and anywhere else in the field is the field
+function chDown(e){if(e.target.closest("#chinput"))return;const field=e.target.closest(".chtype")&&!e.target.closest("button");if(field)chFocus();if(field||document.activeElement===chInput)e.preventDefault()}
 // off to a place: the words were only to find it
 function chThere(r){const p=r.p;let s=fdAbout(r);
  if(p&&p.in==="Song"&&!s||p&&p.in==="Library"&&p.song&&!s){chWhich(p);return}
@@ -214,10 +217,10 @@ function chDraw(){const full=chEl("chatview"),strip=chEl("chstrip"),on=view==="c
  document.querySelectorAll(".chtime").forEach(e=>{e.textContent=clock(CH.seconds)});
  const ctx=chContext(),P=SV.P,looks=chLooks=chLooking(),sig=JSON.stringify([view,looks,CH.rev,CH.busy,CH.model,ctx,P&&P.plan.dates,chHid,chDoing,chErr,CHP.id,!!CHP.bar,CHP.srcs.length]);if(sig===chDrawn)return;
  const moved=chDrawn&&JSON.parse(chDrawn)[0]!==view;chDrawn=sig;
- const typing=document.activeElement===chInput,chips=[P?h("span",{class:"chctx",title:"Changes are to this service unless you name another",text:[P.plan.dates,svcFolder()].filter(Boolean).join(" · ")}):"",...["song","arrangement","section"].filter(k=>looks[k]).map(k=>chLabel(k,looks[k]))];
+ const typing=document.activeElement===chInput,chips=[P?h("span",{class:"chctx"+(on?"":" chmore"),title:"Changes are to this service unless you name another",text:[P.plan.dates,svcFolder()].filter(Boolean).join(" · ")}):"",...["song","arrangement","section"].filter(k=>looks[k]).map(k=>chLabel(k,looks[k]))];
  const err=chErr?h("div",{class:"chrow chtext amber",role:"alert"},h("span",{class:"chsaid",text:chErr})):"",set=CH.model===""?chNeeds():"";
  if(on){const empty=!CH.turns.length&&!CH.busy,was=full.querySelector(".chlog"),top=was?was.scrollTop:0,end=was&&was.scrollHeight-was.scrollTop-was.clientHeight<40;
-  chInput.dataset.ask=empty?"Ask for a change, or type a place to go, like “pad”":"Ask for a change, like “skip the instrumental”, or type a place to go";chPh();
+  chInput.dataset.ask=empty?CHASK:"Ask for a change, like “skip the instrumental”, or type a place to go";chPh();
   const box=h("div",{class:"chbox"},chInput,h("div",{class:"chunder"},h("span",{class:"dim",text:"Working on"}),...chips,P||ctx.title?"":h("span",{class:"chctx",text:"No service open"}),h("span",{class:"grow"}),set,chSend));
   full.className=empty?"fresh":"";const log=empty?"":h("div",{class:"chlog"},h("div",{class:"chcol"},...chLog()));
   full.replaceChildren(...[empty?h("h1",{text:"What are we changing?"}):h("div",{class:"chtop"},h("button",{class:"btn small",onclick:()=>{chHush();chDo("clear")}},"New chat")),log,
@@ -225,7 +228,7 @@ function chDraw(){const full=chEl("chatview"),strip=chEl("chstrip"),on=view==="c
   const last=CH.turns.length?CH.turns[CH.turns.length-1].id:0;if(log)log.scrollTop=!was||moved||end||last!==chLastTurn?log.scrollHeight:top;chLastTurn=last}
  else{chInput.dataset.ask="Ask for a change";chPh();
   strip.replaceChildren(...(CH.busy?[h("div",{class:"chrow",role:"status"},h("span",{class:"spinr"}),h("span",{class:"chname",text:(CH.steps[CH.steps.length-1]||{text:"Starting"}).text}),chTime(),h("span",{class:"chwhat dim",text:([...CH.turns].reverse().find(t=>t.who==="you")||{}).text||""}),h("span",{class:"grow"}),chOpen(),h("button",{class:"btn small",onclick:()=>chDo("stop")},"Stop"))]:
-   [...chRows(),err,h("div",{class:"chrow chtype"},chInput,set,h("span",{class:"chctxs"},...chips.slice(1)),chOpen(),chSend)].filter(Boolean)))}
+   [...chRows(),err,h("div",{class:"chrow chtype"},chInput,set,h("span",{class:"chctxs"},h("span",{class:"chmore chwork dim",text:"Working on"}),...chips),chOpen(),chSend)].filter(Boolean)))}
  if(typing&&chInput.isConnected&&document.activeElement!==chInput)chFocus()}
 
 setInterval(()=>{if(view==="editor"&&!document.hidden&&JSON.stringify(chLooking())!==JSON.stringify(chLooks))chDraw()},300);         // the editor doesn't say when its playhead or its pick moves
