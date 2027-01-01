@@ -226,7 +226,6 @@ body.sizing{cursor:col-resize;user-select:none}body.sizing iframe{pointer-events
 .pcstags .svtl-miss{font-size:11px;padding:0 7px;line-height:18px}
 .svtl-miss.blue{border-color:var(--blue-strong);color:var(--blue3)}.svtl-miss.red{border-color:var(--red-line2);color:var(--red2)}
 .pcsmodes{margin-top:4px}.pcsmodes .cdmodes{gap:4px}
-.pcsfoot{border-top:1px solid var(--line);padding:9px 14px;font-size:12px;color:var(--faint);flex:none}
 .pcsitem{width:28px;height:28px;flex:none;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--dim);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .pcsitem:hover{color:var(--text);border-color:var(--n32)}.pcsitem.on{color:var(--text);border-color:var(--blue);background:var(--sel-bg)}
 .pcsrule{width:22px;height:2px;flex:none;border-radius:1px;background:var(--line);margin:4px 0}
@@ -348,7 +347,8 @@ iframe#ed{flex:1;width:100%;border:0;background:var(--n08)}
 .pitem:hover{background:var(--n15)}
 .pitem.on{background:var(--n19);color:var(--text);font-weight:600}
 .svmsgs{padding:12px 24px 0;display:flex;flex-direction:column;gap:8px}
-.svbody{flex:1;min-height:0;display:flex;overflow:auto}
+/* as wide as its cards, so its corners stay round wherever it's scrolled to */
+.svbody{flex:1;min-height:0;display:flex;overflow:auto;margin:12px 24px 0;border-radius:12px}.svbody .spotlit{outline-offset:-3px}
 .svrail{width:280px;flex:none;padding:20px 8px 20px 24px}
 .svmain{flex:1;min-width:0;padding:20px 24px 24px 12px;display:flex;flex-direction:column;gap:16px}
 .insphead .btn{margin-left:auto}.leftout{border-top:1px solid var(--n20);padding:10px 14px 12px;display:flex;flex-direction:column;gap:6px}.lorow{display:flex;align-items:center;gap:8px}.lorow .lot{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--n59);text-decoration:line-through}.dropto{outline:2px dashed var(--accent);outline-offset:-2px}.railhead.on{color:var(--text)}.rail li[draggable=true]{cursor:grab}.rail{list-style:none;margin:0;padding:6px;display:flex;flex-direction:column;gap:2px}
@@ -582,7 +582,7 @@ details summary{cursor:pointer}
 .buildbar.wide .linkb{color:var(--blue3);text-decoration:underline;padding:0 0 0 6px}
 .bline{font-size:12px;display:flex;flex-wrap:wrap;align-items:baseline}.bline.soft{color:var(--attn-soft)}.bline.blue{color:var(--blue)}
 .buildbar.wide .buildgo{border-radius:0;padding:0 20px}
-.svmain{padding:16px 24px 24px}
+.svmain{padding:0 0 24px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--soft);font:inherit;font-size:13px;cursor:pointer}
 .chip:hover:not(:disabled){border-color:var(--n32)}
@@ -741,15 +741,15 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 .chasks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.chrow .chasks{margin:0;max-height:120px;overflow:auto}.chasks .chsug{display:inline-flex;align-items:center;gap:8px;color:var(--text)}.chasks i{width:10px;height:10px;border-radius:3px}.chasks em{font-style:normal;color:var(--dim);font-size:12.5px}.chcutbox{min-width:0;flex:1}.chcut .on{background:var(--panel2);border-color:var(--accent-line2)}.chcut .on span{text-decoration:line-through}.chcutgo{display:flex;align-items:center;gap:12px;margin-top:10px}.chcutsay{color:var(--soft)}
 .chmix{flex:1;display:flex;flex-wrap:wrap;gap:6px;min-width:0}.chmix span{padding:4px 10px;border-radius:7px;background:var(--n10);color:var(--soft);font-size:12.5px;white-space:nowrap}.chmix .off{color:var(--dim);text-decoration:line-through;background:none;border:1px dashed var(--line2)}.chmix .moved{outline:1.5px solid var(--accent);outline-offset:-1px}
 .chfacts{display:flex;flex-wrap:wrap;gap:8px;color:var(--soft);font-size:13.5px}.chfacts div{flex:1 1 220px;padding:9px 12px;border-radius:9px;background:var(--n10)}
-#chstrip{flex:none;margin:6px 16px 14px;border-radius:24px;overflow:hidden;z-index:6}
+#chstrip{flex:none;margin:10px 16px 14px;border-radius:24px;overflow:hidden;z-index:6}
 /* plain on purpose: only the send button and the sections have a color */
 #chstrip,.chbox{border:1px solid var(--line);background:var(--n17)}#chstrip:focus-within,.chbox:focus-within{border-color:var(--line2)}
-.chrow{min-height:54px;padding:6px 14px 6px 20px;display:flex;align-items:center;gap:12px}.chtype{box-sizing:border-box;transition:min-height .16s ease}#chstrip{transition:margin .16s ease}.chmore{display:none}.chmore+.chctx:not(.chmore)::before{display:none}
-/* clicked in, or with something typed: it's the field of the whole page (.chbox), grown up over what's above, which stays where it is */
-#chstrip:has(.chinput:focus,.chinput:not(:empty)){margin-top:-40px}#chstrip:has(.chinput:focus,.chinput:not(:empty)):not(:has(.chchange)){margin-left:max(16px,calc(50% - 360px));margin-right:max(16px,calc(50% - 360px))}
+.chrow{min-height:54px;padding:6px 14px 6px 20px;display:flex;align-items:center;gap:12px}.chtype{box-sizing:border-box;transition:min-height .16s ease}.chmore{display:none}.chmore+.chctx:not(.chmore)::before{display:none}
+/* clicked in, or with something typed: it's the field of the whole page (.chbox) at the bar's own width. What scrolls above it gets that much shorter, so nothing ends up behind it */
+
 #chstrip:has(.chinput:focus,.chinput:not(:empty)) .chtype{min-height:100px;flex-wrap:wrap;align-content:space-between;padding:15px 13px 13px 20px;gap:8px}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chinput{flex:1 0 100%;font-size:16px}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chinput:empty::before{content:attr(data-long)}
 #chstrip:has(.chinput:focus,.chinput:not(:empty)) .chctxs{gap:8px;margin-right:auto;flex:0 1 auto}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chmore{display:inline-flex}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chmore+.chctx::before{display:inline}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chwork{font-size:13px;white-space:nowrap}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chwork+.chctx::before{display:none}
-@media (prefers-reduced-motion:reduce){.chtype,#chstrip{transition:none}}
+@media (prefers-reduced-motion:reduce){.chtype{transition:none}}
 .chrow+.chrow{border-top:1px solid var(--line)}
 .chrow .chinput{font-size:15px;max-height:4.8em}.chname{white-space:nowrap}.chwhat{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;color:var(--soft)}
 .chchange{flex-wrap:wrap}.chchange .chwhat{flex:9 1 120px}.chrow.chlook{min-height:0;padding-top:9px;padding-bottom:9px}.chlook .prog{flex:1}
@@ -2434,16 +2434,12 @@ document.addEventListener("click",()=>{if(pickOpen){pickOpen=false;if(view==="ed
 // The open service in Planning Center's order, beside the Song editor and beside the service itself (the same
 // service in both). Each row: Planning Center's length, the Live set's, and what the item still needs.
 // Song editor: a song opens in the editor; anything else opens in the service. In the service: a row
-// selects that item. Hidden: a strip with one dot per song. One setting for both; hidden by itself in a
-// narrow window until shown, and beside a song that isn't in the service. The service is switched in the top bar (svcTab).
+// selects that item. Hidden: a strip with one dot per song. Hidden by itself in a
+// narrow window until shown. The service is switched in the top bar (svcTab).
 const SW={open:false,q:"",folder:null,more:null};
-let PEEK=null,OUT=false;     // the song outside the service whose sidebar was opened by hand; whether the open song is outside it
-// kept as it was while a service opens, so the sidebar doesn't open and shut
-function sideOutside(){if(PEEK!==ed.folder)PEEK=null;
- if(SV.P)OUT=!!ed.folder&&!SV.P.items.some(r=>r.song&&r.folder===ed.folder);
- return view==="editor"&&OUT}
-const sideHidden=()=>sideOutside()?!PEEK:recall("tb.app.sidehide",window.innerWidth<1200);
-function sideToggle(){if(sideOutside())PEEK=PEEK?null:ed.folder;else store("tb.app.sidehide",!sideHidden());SW.open=false;render()}
+// one setting for the Library's folders, the Song editor and the service, whatever song is open
+const sideHidden=()=>recall("tb.app.sidehide",window.innerWidth<1200);
+function sideToggle(){store("tb.app.sidehide",!sideHidden());SW.open=false;render()}
 // the open service as the Services folder lists it
 const curSaved=()=>(SV.saved||[]).find(x=>x.plan_id===SV.plan);
 // the service in the top bar. It's read where it shows (beside a song, or in the service); elsewhere only the tab changes
@@ -2532,8 +2528,7 @@ function sideFull(){const P=SV.P;
  const body=h("div",{class:"pcsbody"});
  if(!P)body.append(h("div",{class:"pcsempty dim",text:SV.err&&!SV.loading?"Couldn't open the service: "+SV.err:"Opening the service…"}));
  else sideRows(P,body);
- const foot=h("div",{class:"pcsfoot",text:view==="editor"?"Click a song to open it here. Double-click anything else to open it in the service.":view==="chat"?"Click a song to ask about it. Double-click it to open it in the Song editor.":"Click an item to edit it. Double-click a song to open it in the Song editor."});
- return [head,body,foot]}
+ return [head,body]}
 function sidePick(r,i){
  // the Song editor stays put: a song opens here, one not linked yet asks for its Library song, anything else is just marked
  if(view==="editor"){SV.sel="r"+i;if(r.song&&r.folder&&song(r.folder)){if(r.folder!==ed.folder)openEditor(r.folder);else render()}else if(r.song||r.type==="song")songPicker(r);else render();return}
@@ -2576,7 +2571,7 @@ function sideRows(P,body){const items=P.items,B=Object.assign({limit:1380,margin
   const modes=r.countdown?countdownModes(items,P.state&&P.state.production,fn=>svEdit(S=>openingEdit(S,fn),true)):"";
   const canOpen=view!=="editor"||r.song;
   body.append(h("div",{class:"pcsi"+(on?" on":"")+(chIsFor(r)?" chmark":"")+(r.song?" song":"")+(canOpen?"":" dimmed"),role:"button",tabindex:"0",
-    title:view==="editor"?(r.song?(r.folder?"Open it here":"Not linked yet: click to pick its Library song"):"Double-click to open it in the service"):(r.song&&r.folder?"Double-click to open it in the Song editor":""),
+    title:view==="editor"?(r.song?(r.folder?"Open it here":"Not linked yet: click to pick its Library song"):"Double-click to open it in the service"):(r.song&&r.folder?(view==="chat"?"Click to ask about it. ":"")+"Double-click to open it in the Song editor":""),
     onclick:()=>sidePick(r,i),ondblclick:r.song&&r.folder&&view!=="editor"?()=>openEditor(r.folder):view==="editor"&&!r.song?()=>{SV.sel="r"+i;go("services")}:null,onkeydown:e=>{if(e.key==="Enter"){e.preventDefault();sidePick(r,i)}}},
    h("span",{class:"pcsl mono",title:chg?"Changed in Planning Center: "+(r.length?clock(r.length):"no length")+" → "+(pcNow?clock(pcNow):"no length")+". The service still uses the old one until you apply the change.":null},
     h("span",{class:chg?"chg":null,text:pcNow?clock(pcNow):"–"}),chg&&r.length?h("s",{text:clock(r.length)}):""),
