@@ -673,7 +673,7 @@ details summary{cursor:pointer}
 .gneed{position:absolute;top:0;bottom:0;border-left:2px dashed var(--attn);pointer-events:none;z-index:3}.gneed span{position:absolute;top:9px;left:6px;padding:0 5px;border-radius:4px;background:var(--n10);color:var(--attn-lt);font-size:11px;white-space:nowrap}
 #gapgrip{position:absolute;top:58px;width:18px;height:40px;margin-left:-9px;padding:0;border:0;border-radius:9px;background:var(--text);box-shadow:0 1px 6px rgba(0,0,0,.6);z-index:6;cursor:ew-resize;touch-action:none;display:flex;align-items:center;justify-content:center;gap:3px}
 #gapgrip::before,#gapgrip::after{content:"";width:2px;height:14px;background:var(--n10)}#gapgrip:hover,#gapgrip.drag{box-shadow:0 0 0 5px rgb(var(--blue-rgb)/.45)}
-.tpic .tb.pad.mv{cursor:grab;touch-action:none;padding:0 14px}.tpic .tb.pad.mv:hover{filter:brightness(1.15)}
+.tpic .tb.mv{cursor:grab;touch-action:none}.tpic .tb.pad.mv{padding:0 14px}.tpic .tb.mv:hover{filter:brightness(1.15)}
 .padgrip{position:absolute;top:35px;width:10px;height:26px;padding:0;border:0;border-radius:5px;background:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.6);z-index:7;cursor:ew-resize;touch-action:none}
 .padgrip.end{margin-left:-10px}.padgrip::after{content:"";position:absolute;left:4px;top:8px;width:2px;height:10px;background:var(--n10)}
 .padgrip:hover,.padgrip.drag{box-shadow:0 0 0 4px rgb(var(--blue-rgb)/.45)}
@@ -2701,7 +2701,7 @@ function spanishOf(r){if(!r.folder)return {cls:"faint",text:"Not in the library"
  if(!r.lyrics)return {cls:"amber",text:"No lyrics yet"};if(!r.timed)return {cls:"amber",text:"Lyrics not tapped yet"};
  const c=(r.checks||[]).find(x=>x.what==="spanish"||x.what==="spanish check");return c?{cls:"amber",text:c.note}:{cls:"green",text:"Español ready"}}
 function svState(){const P=SV.P;if(!P.state)P.state={};const s=P.state;s.songs=s.songs||{};s.transitions=s.transitions||{};s.production=s.production||{};return s}
-function svEdit(fn,relayout){fn(svState());SV.saving=true;render();clearTimeout(saveT);saveT=setTimeout(()=>svSave(relayout),relayout?150:600)}
+function svEdit(fn,relayout){fn(svState());SV.saving=true;render();if(!relayout)lsRetime();clearTimeout(saveT);saveT=setTimeout(()=>svSave(relayout),relayout?150:600)}
 async function svSave(relayout){const P=SV.P;if(!P)return;
  try{const r=await api("/api/service/state",{folder:P.folder,state:P.state,rev:P.state_rev});P.state=r.state;P.state_rev=r.state_rev;SV.saving=false;SV.err="";
   if(relayout)await loadPlanQuiet();else render()}
@@ -3033,7 +3033,7 @@ async function lsPrepT(T,whole,report){const ids=[T.a.kind==="song"?T.ra.id:null
  const note=[need&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" "),cd&&cd.note,[L.pad,...L.pads].some(p=>p&&!p.rec)?"The pad's recording couldn't be read, so a stand-in plays.":""].filter(Boolean).join(" ");
  const n=(L.A?1:0)+(L.B?1:0),span=0.95/Math.max(1,n);
  const a=L.A?await lsMix(L.A,L.wA,info.pitch,report,0.05,span):null,b=L.B?await lsMix(L.B,L.wB,info.pitch,report,0.05+(L.A?span:0),span):null;
- return {T,L,a,b,note}}
+ return {T,L,a,b,note,info,whole}}
 function lsStartT(p,from,chain){const {T,L,a,b}=p,ac=lsCtx(),t0=ac.currentTime+0.05;
  const gains=lsGains(ac),srcs=[],tail=LS.tail||[];
  const put=(buf,at,rate,k,to)=>{if(!buf||to!=null&&to<=from)return;const s=ac.createBufferSource();s.buffer=buf;s.playbackRate.value=rate;s.connect(gains[k]);
@@ -3044,10 +3044,30 @@ function lsStartT(p,from,chain){const {T,L,a,b}=p,ac=lsCtx(),t0=ac.currentTime+0
  if(b)for(const k of ["song","click","guide"])put(b[k],L.bAt,rate(L.B),k);
  if(L.pad&&L.pad.to>from)srcs.push(...lsPad(ac,gains.pad,L.pad,t0,from));
  for(const p of L.pads)if(p.to>from&&!tail.some(s=>s.padRow===p.row))srcs.push(...lsPad(ac,gains.pad,p,t0,from));       // not one that rings on from the song just handed over
- LS.note=p.note;LS.run={key:"t"+T.key,T,L,t0,from,srcs,gains,chain,bufs:[a&&{mix:a,at:0,rate:rate(L.A),cues},b&&{mix:b,at:L.bAt,rate:rate(L.B)},...lsCdSides(L.cd,L.aEnd)]};
- if(chain&&L.B&&b)LS.next={kind:"song",row:T.b.row,prep:{i:T.b.row,S:L.B,a:b,pads:L.pads.filter(p=>p.row===T.b.row).map(p=>({...p,at:p.at-L.bAt,to:p.to-L.bAt}))},at:L.bAt+L.B.count_in*60/L.B.play_bpm};
+ LS.note=p.note;LS.run={key:"t"+T.key,T,L,prep:p,t0,from,srcs,gains,chain,bufs:[a&&{mix:a,at:0,rate:rate(L.A),cues},b&&{mix:b,at:L.bAt,rate:rate(L.B)},...lsCdSides(L.cd,L.aEnd)]};
+ if(chain)lsOnward(LS.run)}
+// Play through: what comes after the transition that's playing, got ready while it plays. The next song opens once
+// the playhead has crossed the whole picture, so all of it can be heard and changed there. Listen mixes only the song's start, so the rest of it is mixed meanwhile
+function lsOnward(r){const {T,L,b,info,whole}=r.prep;
+ if(L.B&&b){const S=L.B,i=T.b.row,pads=L.pads.filter(p=>p.row===i).map(p=>({...p,at:p.at-L.bAt,to:p.to-L.bAt})),
+   nx=LS.next={kind:"song",row:i,prep:whole?{i,S,a:b,pads}:null,at:Math.max(L.bAt+S.count_in*60/S.play_bpm,Math.min(L.end-0.5,lsTime(T,L,+transitionPicture(T).dataset.x1)))};
+  if(whole)return;
+  nx.msg="Getting "+T.rb.title+" ready";
+  r.prep.rest=r.prep.rest||lsMix(S,[0,S.length],info.pitch,()=>{},0,1);          // kept, so a change while it plays doesn't mix it again
+  r.prep.rest.then(a=>{if(LS.next===nx){nx.prep={i,S,a,pads};nx.msg="";render()}},e=>{if(LS.next===nx){nx.msg="";nx.err=e.message;render()}})}
  // a call to worship from Planning Center: once it has been held, on through what follows it
- else if(chain&&T.isOp&&T.opn.via){const n=svTransitions(SV.P).find(x=>x.a.row===T.b.row);if(n)lsPrefetch(n,()=>L.aEnd+(T.b.end-T.a.end)*240/L.bpmA,p=>p.L.aEnd)}}
+ else if(T.isOp&&T.opn.via){const n=svTransitions(SV.P).find(x=>x.a.row===T.b.row);if(n)lsPrefetch(n,()=>L.aEnd+(T.b.end-T.a.end)*240/L.bpmA,p=>p.L.aEnd)}}
+// the transition that's playing was changed (a pad or the next song moved): it plays on from the same place in the music, laid
+// out the new way. The mixes don't change, so nothing is mixed again. A change of key or tempo needs a new mix, so that waits
+// for the next play
+const lsSig=L=>JSON.stringify([L.aEnd,L.bAt,L.end,L.pad,L.pads],(k,v)=>k==="rec"?undefined:v);
+const lsSame=(a,b)=>!!a.b===!!b.b&&a.bpm===b.bpm&&keyOf(a.ra)===keyOf(b.ra)&&(!a.b||keyOf(a.rb)===keyOf(b.rb));
+const lsMoved=(o,n,t)=>o.B&&n.B&&t>=o.bAt?n.bAt+t-o.bAt:t;          // in the next song already: stay at the same place in it
+async function lsRetime(){const r=LS.run;if(!r||!r.T||!SV.P)return;const T=svTransitions(SV.P).find(x=>x.key===r.T.key);if(!T||!lsSame(r.T,T))return;
+ const p=r.prep,L=lsTimeline(T,p.info,p.whole,p.L.cd);if(lsSig(L)===lsSig(r.L)){r.T=T;return}
+ const job=r.retime=(r.retime||0)+1;for(const x of [L.pad,...L.pads])if(x)x.rec=await lsPadRec(x.track,()=>{});
+ if(LS.run!==r||r.retime!==job)return;
+ const from=Math.max(0,lsMoved(r.L,L,lsNow()+0.05));lsStop();lsStartT({...p,T,L},from,r.chain);lsTick()}
 // one output for each part. The pad's and the countdown's are kept from one run to the next, since those ring on over a hand-over
 function lsGains(ac){const g={};LS.bus=LS.bus||{};
  for(const k of ["song","click","guide","pad","cd"]){const own=k==="pad"||k==="cd",n=own&&LS.bus[k]&&LS.bus[k].context===ac?LS.bus[k]:ac.createGain();
@@ -3060,7 +3080,7 @@ async function lsPlay(T){if(LS.busy)return;lsStop();const job=LS.job=(LS.job||0)
   if(LS.cancel||SV.sel!=="t"+T.key){LS.busy=false;render();return}
   const ac=lsCtx();await lsResume(ac);if(job!==LS.job)return;const L=p.L;
   const from=Math.max(0,Math.min(L.end-1,LS.from&&LS.from.key===T.key?lsTime(T,L,LS.from.bar):Math.max(0,L.aEnd-6)));
-  LS.next=null;lsStartT(p,from,false);LS.busy=false;LS.msg="";render();lsTick()}
+  LS.next=null;lsStartT(p,from,LS.through);LS.busy=false;LS.msg="";render();lsTick();lsRetime()}
  catch(e){if(job!==LS.job)return;LS.busy=false;LS.err=LS.cancel?"":e.message;if(LS.bar)LS.bar.stop();render()}}
 // the pad: its recording (which fades itself in) from where it would be by now, let go at the end of the pad
 const LS_PAD_OUT=5;
@@ -3129,8 +3149,9 @@ const lsAfter=(key,busy,note)=>{const err=LS.key===key&&LS.err;return [!busy&&!e
 function listenBar(T){const on=!!(LS.run&&LS.run.T&&LS.run.T.key===T.key),busy=LS.busy&&LS.key==="t"+T.key;
  return h("div",{class:"listenbar"},lsPlayBtn(on,busy,"▶ Listen",()=>{if(busy){lsCancel();return}lsWake();lsToggle(T)}),
   chips("What plays",T.isOp&&T.opn&&T.opn.zero>0?lsMute("cd","Countdown"):"",lsMute("song","Songs"),T.pad||itemPad(SV.P,T.a.row)||(T.b&&itemPad(SV.P,T.b.row))?lsMute("pad","Pad"):"",lsMute("click","Click"),lsMute("guide","Guide"),lsWords()),
+  T.b&&T.b.kind==="song"||T.isOp&&T.opn&&T.opn.via?lsThrough("Keep playing past this transition: "+(T.b.kind==="song"?"the next song's":"the next transition's")+" panel opens when it gets there"):"",
   ...lsAfter("t"+T.key,busy,LS.note||"Click the picture to start from there"),
-  on&&LS.run.chain&&LS.next?h("span",{class:"dim",style:"font-size:12px",text:"Playing through: "+(T.rb?T.rb.title:"the next song")+" opens when its count-in ends"}):"",
+  on&&LS.run.chain&&LS.next?h("span",{class:"dim",style:"font-size:12px",text:LS.next.err?"Can't play on: "+LS.next.err:LS.next.msg||"Playing through: "+(T.rb?T.rb.title:"the next song")+" opens when "+(T.b&&T.b.kind==="song"?"the playhead leaves the picture":"it has been held")}):"",
   h("div",{class:"note lsdemo",text:"Preview only (these buttons don't change the Live set or what's exported). Demo audio, to hear the timing: a quick mix, with the template's own pads. Ableton plays the real thing, with its own warping, pad levels and fades."}))}
 document.addEventListener("keydown",e=>{if(e.key!==" "||view!=="services"||!SV.P||e.metaKey||e.ctrlKey||e.altKey)return;
  if(e.target&&e.target.closest&&e.target.closest("input,select,textarea,[contenteditable]")||document.querySelector(".scrim,.dialog"))return;
@@ -3157,12 +3178,12 @@ function lsPrefetch(T,at,from){
  lsPrepT(T,true,(f,t)=>{nx.msg="Getting "+(T.rb?T.rb.title:"the next item")+" ready · "+Math.round(f*100)+"%"}).then(p=>{if(LS.job!==job||LS.next!==nx)return;nx.prep=p;nx.at=at(p);nx.from=from?from(p):null;nx.msg="";render()})
   .catch(e=>{if(LS.next===nx){nx.msg="";nx.err=e.message;render()}})}
 // hand over to what comes next once the playhead gets there: the transition panel opens and plays on from the same spot
-function lsHandover(r,t){const nx=LS.next;if(!r.chain||!nx||!nx.prep||nx.at==null||t<nx.at)return false;
+function lsHandover(r,t){const nx=LS.next;if(!r.chain||!nx||!nx.prep||nx.at==null||t<nx.at||document.querySelector("#tpic .drag"))return false;      // (not under a drag)
  const keep=t;lsStop(true);LS.next=null;
  SV.swap=true;
  if(nx.kind==="t"){SV.sel="t"+nx.T.key;lsStartT(nx.prep,nx.from!=null?nx.from:r.item?keep+0.05:keep,true)}     // the countdown never stops, so what joins it starts a moment on, in time with it
  else{SV.sel="r"+nx.row;lsStartSong(nx.prep,Math.max(0,keep-r.L.bAt),true)}
- render();lsTick();return true}
+ render();lsTick();lsRetime();return true}
 async function lsPlaySong(r,i){if(LS.busy)return;lsStop();const key="r"+i,job=LS.job=(LS.job||0)+1;LS.err="";LS.busy=true;LS.cancel=false;LS.key=key;LS.bar=progBar();LS.bar.set(0.01,"Starting");render();
  const report=(f,t)=>{LS.msg=t;LS.bar.set(f,t)};
  try{report(0.02,"Getting ready");const info=await api("/api/service/listen",{st:SV.st,plan:SV.plan,ids:[r.id]}),S=info.songs[String(r.id)];
@@ -3183,7 +3204,7 @@ function songPlayhead(r,t){const ph=document.getElementById("songph");if(!ph)ret
  if(!hit){ph.style.display="none";return}const R=hit.getBoundingClientRect(),B=box.getBoundingClientRect(),f=(bar-hit.dataset.a)/(hit.dataset.b-hit.dataset.a);
  ph.style.left=(R.left-B.left+box.scrollLeft+f*R.width)+"px";ph.style.top=(R.top-B.top)+"px";ph.style.bottom="auto";ph.style.height=(box.querySelector(".sstrip").getBoundingClientRect().height)+"px";ph.style.display="block"}
 const lsThrough=title=>lsChip(LS.through,"Play through ⟶",title,
- ()=>{LS.through=!LS.through;store("tb.app.lsthrough",LS.through?"on":"off");if(LS.run&&(LS.run.song||LS.run.item)){LS.run.chain=LS.through;if(LS.through&&!LS.next)lsPrefetchAfter(LS.run.i);if(!LS.through)LS.next=null}});
+ ()=>{LS.through=!LS.through;store("tb.app.lsthrough",LS.through?"on":"off");if(LS.run){LS.run.chain=LS.through;if(LS.through&&!LS.next){if(LS.run.T)lsOnward(LS.run);else lsPrefetchAfter(LS.run.i)}if(!LS.through)LS.next=null}});
 // play an item that isn't a song: the countdown from its start (its clock on the banner), and the pad set on the item.
 // Played through, the countdown goes on into its transition at zero, then the first song
 const lsCdOf=r=>r.countdown&&SV.P.countdown_audio||null;
@@ -3247,7 +3268,7 @@ const gapWords=(T,g)=>{const n=Math.abs(g),bar=gapBar(T),b=gapBeat(T),w=Math.flo
  return n<.01?(T.J?"On the Ending":"No gap"):[w?s(w,"bar"):"",k?s(k,"beat"):""].filter(Boolean).join(" + ")+(g<0?" before":"")};
 const gapSecs=(T,g)=>Math.round(Math.abs(g)*600/T.bpm)/10;
 const gapClamp=(T,v)=>Math.min(800,gapNear(T,v));
-function gapTo(T,v,on){if(LS.run&&LS.run.key==="t"+T.key)lsStop();
+function gapTo(T,v,on){
  tEdit(T.key,t=>{if(!T.J){if(v==null)delete t.gap;else t.gap=gapClamp(T,v)/4;return}
   delete t.gap;if(v==null){delete t.land;if(on==="bar")t.on="bar";else delete t.on}else t.land=gapClamp(T,v)},true)}
 // the pad in the picture, moved by `d` bars: the whole bar ("move"), or its start or end alone. Each side keeps to what
@@ -3318,7 +3339,7 @@ function transitionPicture(T,live){const a=T.a,b=T.b,ci=b&&b.kind==="song"&&(b.s
 function gapNote(T,g){const need=gapNeed(T),short=need!=null&&g<need-.05,over=T.J&&g-gapCount(T)<-.1,t=gapSecs(T,g)+" s ",d=Math.abs(g)<.01;
  const zero=T.both?T.ra.title+"'s Ending downbeat":T.isOp?T.ra.title+" reads zero":"the end of "+T.ra.title;
  return h("span",{id:"gapnote",class:"note"+(short?" amber":""),text:(T.J?T.rb.title+" starts ":"The next song's count-in starts ")+(d?"right "+(T.isOp?"when ":"on "):t+(g<0?"before ":"after "))+zero+
-  (T.J?", counted in "+T.ra.title+"'s beats. ":". ")+"Drag the handle in the picture to change it."+(over?" The count-in starts before the Ending.":"")+
+  (T.J?", counted in "+T.ra.title+"'s beats. ":". ")+"Drag "+T.rb.title+" in the picture to change it."+(over?" The count-in starts before the Ending.":"")+
   (short?" The pad needs "+gapWords(T,need)+" to come in first, so here it comes in over the count-in.":"")})}
 // the one place to set the time between: drag the next song by its handle, a beat at a time. The number below it
 // has an arrow either side, and can be typed; ← → move it too while the handle is the focus (Shift: a bar)
@@ -3329,7 +3350,9 @@ function gapHandle(T,pic,o){const {g,P}=o,one=gapBeat(T),bar=gapBar(T);
  const grip=h("button",{id:"gapgrip",class:o.live?"drag":null,role:"slider",style:"left:"+P(o.at)+"%","aria-label":"Time between","aria-valuemin":0,"aria-valuemax":64,"aria-valuenow":g,"aria-valuetext":gapWords(T,g),
   title:"Drag to set the time between, a beat at a time",onkeydown:e=>{if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight"||e.metaKey||e.ctrlKey||e.altKey)return;e.preventDefault();e.stopPropagation();
    const v=step(e.key==="ArrowLeft"?-1:1,e);if(v!==g)gapTo(T,v)},
-  onpointerdown:e=>{if(e.button)return;e.preventDefault();grip.focus({preventScroll:true});const x=e.clientX,id=e.pointerId,beat=pic.clientWidth/(o.x1-o.x0)/4,pv=SV.P.preview;let at=g,moved=false;
+  onpointerdown:e=>drag(e)});
+ // the handle, or the next song itself: its bar, or its count-in
+ const drag=e=>{if(e.button)return;e.preventDefault();grip.focus({preventScroll:true});const x=e.clientX,id=e.pointerId,beat=pic.clientWidth/(o.x1-o.x0)/4,pv=SV.P.preview;let at=g,moved=false;
    const live=v=>({gap:v,x0:o.x0,x1:o.x1});
    const move=v=>{if(v.pointerId!==id)return;if(!moved&&Math.abs(v.clientX-x)<3)return;moved=true;const n=gapClamp(T,Math.min((o.x1-T.a.end-1)*4,g+(v.clientX-x)/beat));
     const p=document.getElementById("tpic");if(!p||SV.sel!=="t"+T.key||SV.P.preview!==pv){end();return}
@@ -3338,7 +3361,8 @@ function gapHandle(T,pic,o){const {g,P}=o,one=gapBeat(T),bar=gapBar(T);
    const up=v=>{if(v.pointerId!==id)return;end();if(!moved)return;SV.gapFocus="gapgrip";
     const eat=c=>{c.stopPropagation();c.preventDefault()};addEventListener("click",eat,true);setTimeout(()=>removeEventListener("click",eat,true));   // letting go isn't a click on the picture
     if(at!==g&&v.type==="pointerup")gapTo(T,at);else render()};
-   addEventListener("pointermove",move);addEventListener("pointerup",up);addEventListener("pointercancel",up)}});
+   addEventListener("pointermove",move);addEventListener("pointerup",up);addEventListener("pointercancel",up)};
+ pic.querySelectorAll(".tb.b,.tb.ci").forEach(x=>{x.classList.add("mv");x.title="Drag to move "+T.rb.title+", a beat at a time";x.addEventListener("pointerdown",drag)});
  const type=e=>{e.stopPropagation();const b=e.currentTarget;let done=false;
   const fin=ok=>{if(done)return;done=true;const x=inp.value.replace("−","-").replace(",",".").replace("¼",".25").replace("½",".5").replace("¾",".75"),v=ok&&x.trim()?Number(x)*bar:NaN;
    if(isFinite(v)&&gapClamp(T,v)!==g)gapTo(T,v);else render()};
@@ -3821,7 +3845,7 @@ function renderBuildSummary(){if(!BS||BS.hidden||(BS.plan!==SV.plan&&!BS.buildin
   again?h("button",{class:"btn primary",onclick:buildService},"Build again"):""));
  popup("Build summary",kids,{id:"buildsum",sub:BS.label,width:BS.building||(r&&r.error)?640:1040,locked:()=>!!(BS&&BS.building),dismiss:close})}
 function planUrl(live){const g=SV.gap!=null?SV.gap:(SET?SET.gap:null);return "/api/pc/plan?st="+enc(SV.st)+"&plan="+enc(SV.plan)+(g!=null?"&gap="+g:"")+(live?"&live=1":"")}
-async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.review.live&&SV.P&&SV.P.review)p.review=SV.P.review;SV.P=p;render()}catch(e){}}
+async function loadPlanQuiet(){try{const p=await api(planUrl());if(p.review&&!p.review.live&&SV.P&&SV.P.review)p.review=SV.P.review;SV.P=p;render();lsRetime()}catch(e){}}
 
 // ---- rehearsal tracks for the whole set ----------------------------------------------------
 // Each song is mixed by the Song editor itself (loaded unseen, ?render=1) in this service's arrangement, key
