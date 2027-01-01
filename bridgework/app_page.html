@@ -660,7 +660,7 @@ details summary{cursor:pointer}
 .sblk .n{font-size:12.5px;font-weight:600;white-space:nowrap}.sblk .b{font-size:10.5px;color:var(--faint)}
 .sblk:hover{border-color:var(--blue-line2)}
 .sblk.loop{border-color:var(--blue-line2);color:var(--blue-lt);background:repeating-linear-gradient(135deg,var(--blue-bg2) 0 6px,var(--tint1) 6px 12px)}.sblk.loop .b{color:var(--blue3)}
-.scueh{font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:3px}.scuenone{grid-column:2/-1;height:20px;padding:0 8px;border:1px dashed var(--line2);border-radius:4px;background:transparent;color:var(--dim);font:inherit;font-size:11px;text-align:left;cursor:pointer}.scuenone:hover{color:var(--text);border-color:var(--violet)}.scue{position:relative;height:20px;min-width:0}.scuem{position:absolute;top:0;bottom:0;min-width:5px;padding:0 5px;border:0;border-left:3px solid var(--violet);border-radius:0 4px 4px 0;background:var(--violet-bg2);color:var(--violet-lt);font:inherit;font-size:10.5px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.scuem:hover{color:var(--text)}.scuem.bad{border:1px dashed var(--attn);background:transparent;color:var(--attn-lt)}
+.scueh{font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:3px}.scuenone{grid-column:2/-1;height:20px;padding:0 8px;border:1px dashed var(--line2);border-radius:4px;background:transparent;color:var(--dim);font:inherit;font-size:11px;text-align:left;cursor:pointer}.scuenone:hover{color:var(--text);border-color:var(--violet)}.scuel{display:flex;flex-direction:column;align-items:flex-start;min-width:0;overflow:hidden}.scuemode{border:0;padding:0;background:none;color:var(--dim);font:inherit;font-size:10.5px;white-space:nowrap;cursor:pointer}.scuemode:hover{color:var(--text)}.scuemode.set{color:var(--violet-lt)}.cuelist{max-height:40vh;overflow:auto;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;font-size:13px;align-items:baseline}.cuelist .song{grid-column:1/-1;font-weight:600;margin-top:8px}.scue{position:relative;height:20px;min-width:0}.scuem{position:absolute;top:0;bottom:0;min-width:5px;padding:0 5px;border:0;border-left:3px solid var(--violet);border-radius:0 4px 4px 0;background:var(--violet-bg2);color:var(--violet-lt);font:inherit;font-size:10.5px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.scuem:hover{color:var(--text)}.scuem.bad{border:1px dashed var(--attn);background:transparent;color:var(--attn-lt)}
 .strig{height:10px;border-radius:3px;border:1px dashed var(--line2);background:transparent;padding:0;cursor:pointer}
 .strig.on{border:1px solid var(--green-strong);background:var(--green-bg3)}.strig:hover{border-color:var(--soft)}
 .sectbl{border-collapse:collapse;min-width:420px}
@@ -3997,21 +3997,43 @@ function cueStrip(P,i,r){const seg=((P.preview&&P.preview.segments)||[]).find(x=
  if(!secs.length)return h("span",{class:"snote",text:"The cues show once the song is laid out."});
  const g=h("div",{class:"sstrip",style:secCols(secs)});g.append(h("span"));
  secs.forEach(x=>g.append(h("span",{class:"scueh","data-a":x.start,"data-b":x.end,title:secLabel(x,secs),text:secShort(secLabel(x,secs))})));
- cueLanes(g,r,secs,cues,names);return h("div",{class:"sstripbox"},g,h("div",{class:"sph"}))}
+ cueLanes(g,r,secs,cues,names,P);return h("div",{class:"sstripbox"},g,h("div",{class:"sph"}))}
 // a lane for each device: a mark where each one plays in this service, with what it sends.
 // Ones at the same spot share a mark. They're changed in the song's Cues tab.
-function cueLanes(g,r,secs,cues,names){names.forEach(dev=>{const mine=cues.filter(c=>c.device===dev);
-  g.append(h("button",{class:"slane-l btnl",title:"Open "+dev+"'s cues in the Song editor",onclick:()=>openEditor(r.folder,"cues")},dev));
+function cueLanes(g,r,secs,cues,names,P){names.forEach(dev=>{const mine=cues.filter(c=>c.device===dev),d=((P.preview&&P.preview.cue_devices)||[]).find(x=>x.name===dev);
+  g.append(h("div",{class:"scuel"},h("button",{class:"slane-l btnl",title:"Open "+dev+"'s cues in the Song editor",onclick:()=>openEditor(r.folder,"cues")},dev),
+   d?h("button",{class:"scuemode"+(d.count?" set":""),"aria-haspopup":"dialog","aria-label":dev+": "+(d.count?"built for this set":"song patches")+". Change or see the list",title:d.count?"Built for this set: its numbers count through this service":"Song patches: each song's own saved numbers",onclick:e=>cueSetOpen(d.id,e.currentTarget)},(d.count?"This set":"Patches")+" ▾"):""));
   if(!mine.length){g.append(h("button",{class:"scuenone",title:"Add "+dev+"'s cues in the Song editor",onclick:()=>openEditor(r.folder,"cues")},"No cues in this song. Add some"));return}
   secs.forEach((x,i)=>{const spots=[];mine.filter(c=>(c.bar>=x.start-1e-6||!i)&&(c.bar<x.end-1e-6||i===secs.length-1)).forEach(c=>{const last=spots[spots.length-1];
     if(last&&Math.abs(last[0].bar-c.bar)<1e-6)last.push(c);else spots.push([c])});
    const at=c=>Math.max(0,Math.min(96,100*(c.bar-x.start)/(x.end-x.start)));
    g.append(h("div",{class:"scue"},...spots.map((s,k)=>{const a=at(s[0]),bad=s.some(c=>c.why),say=s.map(c=>[c.label,c.what].filter(Boolean).join(" · ")||"Empty").join(" + ");
     return h("button",{class:"scuem"+(bad?" bad":""),style:"left:"+a+"%;width:calc("+((k+1<spots.length?at(spots[k+1][0]):100)-a)+"% - 2px)","aria-haspopup":"dialog","aria-label":dev+" in "+secLabel(x,secs)+": "+say,
-     title:s.map(c=>(c.label?c.label+" · ":"")+c.what+(c.why?" (not sent: "+c.why+")":"")).join("\n"),onclick:e=>cueOpen(r,x,secs,dev,s,e.currentTarget)},(bad?"! ":"")+say)})))})})}
+     title:s.map(c=>(c.label?c.label+" · ":"")+c.what+(c.new?" (added after it was built)":"")+(c.why?" (not sent: "+c.why+")":"")).join("\n"),onclick:e=>cueOpen(r,x,secs,dev,s,e.currentTarget)},(bad?"! ":"")+say)})))})})}
 function cueOpen(r,x,secs,dev,s,btn){const into=(s[0].bar-x.start)*4,when=Math.abs(into)<1e-6?"at the start":into<0?"just before the start":fmtBpm(Math.round(into*100)/100)+(Math.abs(into-1)<1e-6?" beat":" beats")+" in";
  const w=popup(dev,[h("div",{class:"dim",text:secLabel(x,secs)+", "+when}),...s.map(c=>h("div",{},h("b",{text:c.label||c.what||"Empty"}),c.label?h("div",{class:"mono",style:"font-size:13px;overflow-wrap:anywhere",text:c.what||"Nothing typed yet"}):"",
-   c.why?h("div",{class:"amber",text:"Not sent: "+c.why}):"")),h("div",{class:"dlgbtns"},h("button",{class:"btn",onclick:()=>{w.close();openEditor(r.folder,"cues")}},"Edit in the Cues tab"))],{anchor:btn,width:300})}
+   c.sends?h("div",{class:"mono dim",style:"font-size:12px;overflow-wrap:anywhere",text:c.sends}):"",c.why?h("div",{class:"amber",text:"Not sent: "+c.why}):"")),h("div",{class:"dlgbtns"},h("button",{class:"btn",onclick:()=>{w.close();openEditor(r.folder,"cues")}},"Edit in the Cues tab"))],{anchor:btn,width:300})}
+// how a device is used in this service: each song's saved numbers, or a board or cue list built for the set, counted in
+// order (cue_numbers.py). With the list to build it from, and a lock for once it's built.
+function cueSetOpen(id,btn){const dev=()=>((SV.P.preview&&SV.P.preview.cue_devices)||[]).find(x=>x.id===id);
+ const change=async fn=>{const s=svState(),all=Object.assign({},s.production.cue_sets),one=Object.assign({},all[id]);fn(one);if(Object.keys(one).length)all[id]=one;else delete all[id];
+  if(Object.keys(all).length)s.production.cue_sets=all;else delete s.production.cue_sets;SV.saving=true;render();clearTimeout(saveT);await svSave(true);if(SV.err)toast(SV.err,true);if(w.box.isConnected)w=draw()};
+ const sounds=()=>{const by={};((SV.P.preview&&SV.P.preview.segments)||[]).forEach(g=>(g.cues||[]).forEach(c=>{if(c.id!==id||c.n==null)return;const x=(g.sections||[]).filter(y=>y.start<=c.bar+1e-6).pop();
+   const e=by[c.n]=by[c.n]||Object.assign({song:SV.P.items[g.row].title,at:[]},c),l=x?secLabel(x,g.sections):"";if(l&&!e.at.includes(l))e.at.push(l)}));return Object.values(by).sort((a,b)=>a.n-b.n)};
+ const draw=()=>{const d=dev();if(!d)return w;const c=d.count,list=c?sounds():[],locked=c&&c.lock,grouped=c&&!locked&&d.type==="midi"&&c.how!=="note"&&c.per>1;let song="";
+  const pick=(on,label,what,fn)=>h("button",{class:"btn"+(on?" on":""),"aria-pressed":on?"true":"false",style:"flex:1 1 0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;white-space:normal"+(on?";border-color:var(--violet)":""),onclick:()=>{if(!on)change(fn)}},h("b",{text:label}),h("span",{class:"dim",style:"font-size:12px;font-weight:400",text:what}));
+  const mode=m=>o=>{if(d.usual===m)delete o.mode;else o.mode=m};
+  return popup(d.name+" in this service",[h("div",{style:"display:flex;gap:8px"},pick(!c,"Song patches","Each song calls its own saved numbers, the same every week.",mode("song")),
+    pick(!!c,"Built for this set","The numbers count through this service in order.",mode("set"))),
+   grouped?h("div",{style:"display:flex;gap:8px"},pick(c.group==="song","One preset per song","Its snapshots in order inside it.",o=>{o.group="song"}),pick(c.group==="run","One long run","Straight through the set.",o=>{o.group="run"})):"",
+   c&&list.length?h("div",{class:"cuelist"},...list.flatMap(x=>[x.song!==song?h("div",{class:"song",text:song=x.song}):"",h("span",{class:x.why?"amber":"",text:x.what}),h("span",{text:x.label||"No label"},x.new?h("small",{class:"amber",text:" new"}):""),h("span",{class:"dim",style:"font-size:12px",text:x.why||x.at.join(", ")})])):
+    c?h("div",{class:"dim",text:"No cues for "+d.name+" in this service yet."}):"",
+   c&&list.length?h("div",{class:"dim",style:"font-size:12.5px",text:(locked?"These numbers stay put when songs move. New cues go after them.":"These numbers change if the order does. Once it's built, keep them.")+(d.type==="midi"&&c.how!=="note"?" Preset 1 is the board's first, program 0.":"")}):"",
+   h("div",{class:"dlgbtns"},c?h("button",{class:"btn",onclick:()=>{w.close();location.hash="#settings/production/cued-h"}},"How it counts…"):"",
+    list.length?h("button",{class:"btn",onclick:async()=>{let s="";const t=list.map(x=>(x.song!==s?(s?"\n":"")+(s=x.song)+"\n":"")+[x.what,x.label,x.at.join(", ")].filter(Boolean).join(" · ")).join("\n");try{await navigator.clipboard.writeText(t);toast("Copied")}catch(e){toast("Couldn't copy it.",true)}}},"Copy list"):"",
+    c&&list.length?(locked?h("button",{class:"btn",onclick:()=>change(o=>{delete o.lock})},"Number it again"):h("button",{class:"btn primary",onclick:()=>change(o=>{const set=Object.assign({},c);delete set.lock;o.lock={set,at:Object.fromEntries(list0().map(x=>[x.sound,x.n]))}})},"It's built: keep these")):"")],{id:"cueset",anchor:btn,width:560})};
+ const list0=()=>((SV.P.preview&&SV.P.preview.segments)||[]).flatMap(g=>(g.cues||[]).filter(c=>c.id===id&&c.n!=null));
+ let w=null;w=draw()}
 // a song's sections drawn to scale, one block per section: click a block to loop it in this service (AbleSet loops
 // it until you leave the loop). Under it, one thin lane per drum trigger gate: lit where the gate plays, click a
 // piece to switch it there (off where the drummer plays something else, say a cross-stick verse), or its name for all.
@@ -4516,6 +4538,20 @@ function midiOutPick(now,set,ports,blank,label){if(midiTyping===label)return h("
  return h("span",{class:"optrow",style:"gap:6px;flex-wrap:nowrap"},h("select",{class:"in",style:"width:230px","aria-label":label,onchange:e=>{if(e.target.value==="\n"){midiTyping=label;render();const x=document.getElementById("miditype");if(x)x.focus();return}set(e.target.value);render()}},
    h("option",{value:"",selected:!now,text:blank}),...[...new Set([...ports,now].filter(Boolean))].map(o=>h("option",{value:o,selected:now===o,text:o})),h("option",{value:"\n",text:"Type a name…"})),
   now&&!ports.includes(now)?h("span",{class:"dim",style:"font-size:12px",title:"Fine if it's on the Mac that plays the set",text:"Not found here"}):"")}
+// how a device's numbers count when its board or cue list is built for the set (cue_numbers.py)
+function cueCounting(PR,d,btn){const c=Object.assign({},PR.cue_counting[d.type],d.set),set=o=>{Object.assign(c,o);d.set=Object.assign({},c);render();draw()};
+ const f=(label,el,tip)=>h("label",{class:"optrow",style:"justify-content:space-between;gap:12px",title:tip||null},h("span",{text:label}),el);
+ const num=(k,label,lo,hi,tip,blank)=>f(label,h("input",{class:"in",type:"number",min:String(lo),max:String(hi),style:"width:90px",value:blank&&c[k]<0?"":String(c[k]),placeholder:blank||"",onchange:e=>{const t=e.target.value.trim(),v=Math.round(+t);if(!t&&blank)set({[k]:-1});else if(t&&v>=lo&&v<=hi)set({[k]:v});else{toast(label+": "+lo+" to "+hi,true);draw()}}}),tip);
+ const sel=(k,label,list)=>f(label,h("select",{class:"in",onchange:e=>{const v=e.target.value;set(k==="how"?{how:v,per:v==="snap"?8:1,group:v==="snap"?"song":"run"}:{[k]:v})}},...list.map(([v,t])=>h("option",{value:v,selected:c[k]===v,text:t}))));
+ const draw=()=>popup("How "+(d.name||"this device")+" counts",[h("div",{class:"dim",text:"Used in services where it's built for the set."}),
+  ...(d.type==="osc"?[f("Command",h("input",{class:"in",style:"width:290px",value:c.text,placeholder:'/cmd "Goto Sequence 1 Cue {n}"',spellcheck:"false",onchange:e=>set({text:e.target.value.trim()})})),
+    h("div",{class:"dim",style:"font-size:12.5px",text:"{n} is where the cue's number goes."}),num("first","First number",0,99999)]
+   :[sel("how","Each sound is",[["snap","A preset and one of its snapshots"],["program","A preset of its own"],["note","A note"]]),
+    c.how==="snap"?num("per","Snapshots in a preset",1,128):c.how==="program"?num("per","Presets kept together",1,128,"Like the 5 slots of a performance. 1: they aren't grouped"):"",
+    c.how==="snap"?num("cc","Snapshots are picked by CC",0,127,"The controller's values count from 0"):"",
+    c.how!=="note"&&c.per>1?sel("group","Usually laid out as",[["song",c.how==="snap"?"One preset per song":"A new group for each song"],["run","One long run through the set"]]):"",
+    num("first",c.how==="note"?"First note":"First program",0,127,c.how==="note"?"":"Program 0 is the first preset"),c.how!=="note"?num("bank","Bank",0,127,"Bank (CC 32), or empty for none","none"):""]),
+  h("label",{class:"optrow"},h("input",{type:"checkbox",checked:c.reuse,onchange:e=>set({reuse:e.target.checked})}),h("span",{text:"A cue that comes back in a song keeps its number"}))],{id:"cuecount",anchor:btn,width:440});draw()}
 // Settings > Production tracks > MIDI and OSC devices: where each one's cues go
 function cueDeviceRows(PR,T){const list=PS.cue_devices,field=(label,el)=>h("label",{class:"optrow",style:"gap:6px;flex-wrap:nowrap"},h("span",{class:"dim",style:"font-size:12px",text:label}),el);
  const box=(d,k,what,o)=>h("input",Object.assign({class:"in",value:String(d[k]==null?"":d[k]),"aria-label":what+" for "+(d.name||"this device"),oninput:e=>{d[k]=e.target.value},onchange:()=>render()},o));
@@ -4523,10 +4559,12 @@ function cueDeviceRows(PR,T){const list=PS.cue_devices,field=(label,el)=>h("labe
   const x=document.getElementById("cued-"+id);if(x)x.focus()}},"+ Add "+(type==="osc"?"OSC":"MIDI")+" device");
  const own=d=>{const k=Object.keys(T.midi||{}).find(n=>n.trim().toLowerCase()===d.name.trim().toLowerCase());return k?T.midi[k]:""};
  const out=d=>{const t=own(d);return midiOutPick(d.midi_out,v=>{d.midi_out=v},PR.midi_outputs,t?"Template's ("+t+")":"Pick an output","MIDI output for "+(d.name||"this device"))};
- return h("div",{},...list.map((d,i)=>h("div",{class:"optrow",style:"gap:8px;margin-bottom:6px"},
+ return h("div",{},...list.map((d,i)=>h("div",{class:"optrow",style:"gap:8px;margin-bottom:12px;flex-wrap:wrap"},
    box(d,"name","Name",{id:"cued-"+d.id,style:"width:210px",maxlength:"40",placeholder:"Like Pedalboard or Lights","aria-label":"Device "+(i+1)+" name"}),h("span",{class:"pill",text:d.type==="osc"?"OSC":"MIDI"}),
    ...(d.type==="osc"?[field("Address",box(d,"host","Address",{style:"width:150px",placeholder:"192.168.1.25"})),field("Port",box(d,"port","Port",{style:"width:84px",type:"number",min:"1",max:"65535"}))]
     :[field("Output",out(d)),d.midi_out?field("Channel",h("select",{class:"in","aria-label":"MIDI channel for "+(d.name||"this device"),onchange:e=>{d.channel=+e.target.value;render()}},...[...Array(16)].map((_,n)=>h("option",{value:String(n+1),selected:d.channel===n+1,text:String(n+1)})))):""]),
+   field("Usually",h("select",{class:"in","aria-label":"How "+(d.name||"this device")+" is usually used",title:"A service can change it, on the device's cue lane",onchange:e=>{if(e.target.value==="set")d.mode="set";else delete d.mode;render()}},h("option",{value:"song",selected:d.mode!=="set",text:"Song patches"}),h("option",{value:"set",selected:d.mode==="set",text:"Built for each set"}))),
+   h("button",{class:"btn small","aria-haspopup":"dialog","aria-label":"How "+(d.name||"this device")+" counts",onclick:e=>cueCounting(PR,d,e.currentTarget)},"How it counts…"),
    h("button",{class:"btn small danger","aria-label":"Remove "+(d.name||"this device"),onclick:()=>{list.splice(i,1);render()}},"Remove"))),
   h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},add("midi"),add("osc")),
   h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Bridgework makes a track for each device that has cues, so the template doesn't need one. OSC is sent by AbleSet Pro."+(PR.midi_outputs.length?"":" No MIDI outputs found on this Mac.")}))}

@@ -745,7 +745,14 @@ def cue_parts(layout: Layout) -> List[dict]:
     return parts
 
 
-def cue_tracks(layout: Layout, notes: List[str], spans: dict) -> List[dict]:
+def cue_devices(layout: Layout, production=None) -> List[dict]:
+    """The devices cues go to, as this service uses them (cue_numbers.for_service)."""
+    from . import cue_numbers, cues
+    folder = next((Path(ps.song.folder) for ps in layout.songs if getattr(ps.song, "folder", None)), None)
+    return cue_numbers.for_service(cues.devices(folder), getattr(production, "cue_sets", None)) if folder else []
+
+
+def cue_tracks(layout: Layout, notes: List[str], spans: dict, production=None) -> List[dict]:
     """The service's MIDI and OSC cue tracks (cues.tracks)."""
     from . import cues
     parts = cue_parts(layout)
@@ -754,9 +761,16 @@ def cue_tracks(layout: Layout, notes: List[str], spans: dict) -> List[dict]:
     for p in parts:
         spans.setdefault("cues", []).append((p["ps"].start, p["ps"].end))
     bad: list = []
-    out = cues.tracks(parts, cues.devices(Path(parts[0]["song"].folder)), bad)
+    devs = cue_devices(layout, production)
+    out = cues.tracks(parts, devs, bad)
     for part, text in bad:
         notes.append(Note(f"{part['ps'].label}: {text}", "cue-unsent", part["ps"].item.id))
+    for d in devs:
+        if (d.get("count") or {}).get("lock") is not None:
+            new = {f["sound"]: f for f in cues.fires(parts, [d]) if f.get("new")}
+            for f in new.values():
+                notes.append(Note(f"{f['part']['ps'].label}: {f['cue']['label'] or 'a cue'} ({f['what']}) was added after {d['name']} was built",
+                                  "cue-new", f["part"]["ps"].item.id))
     return out
 
 
@@ -920,7 +934,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
     # cues for other gear (cues.py), one track per device for the whole service
     from . import cues
     cue_notes: List[str] = []
-    parts += cues.in_order(cue_tracks(layout, notes, spans), bodies, lyrics, template_track, si._insert_arranger_clips, cue_notes)
+    parts += cues.in_order(cue_tracks(layout, notes, spans, production), bodies, lyrics, template_track, si._insert_arranger_clips, cue_notes)
     notes += [Note(n, "cue-output") for n in cue_notes]
 
     # one Reference track for the service, under the lyrics (like Click and Guide): each song's reference

@@ -1,0 +1,162 @@
+"""What a cue sends when its device's board or cue list is built for the service ("Built for this set").
+
+A device either calls what's saved with each song ("song", the same numbers every week), or has sounds or looks made for one
+service, in order ("set"). Then the numbers belong to the service: the cues stay on the same sections, and each different
+one gets the next number. A device says which it usually does, and how it counts (Config/settings.json cue_devices: `mode`,
+`set`); a service can say otherwise (service.json production.cue_sets: {device id: {mode, group, lock}}).
+
+`set` for MIDI:
+    how    "snap": a program change picks the preset and a controller (`cc`, from 0) one of the `per` sounds in it
+           "program": every sound has a program of its own (`per` in a row belong together)
+           "note": every one has a note
+    group  "song": each song starts a new preset, its sounds in order inside it, or "run": one long run through the set
+    first, bank    the first program or note, and a bank (CC 32; -1: none)
+for OSC: `text`, a command with {n} where the number goes, and the `first` number.
+`reuse`: a cue that comes back in its song with the same label (or, without one, saved as the same thing) keeps its number.
+
+`lock` keeps the numbers once the board is built: {"set": the counting then, "at": {sound: place}}. What's in it stays put
+when songs move; anything new goes after, in its song's own preset if there's room.
+"""
+from __future__ import annotations
+
+from typing import Dict, List, Optional
+
+MIDI = {"how": "snap", "group": "song", "per": 8, "cc": 69, "first": 0, "bank": -1, "reuse": True}
+OSC = {"text": "", "first": 1, "reuse": True}
+LIMITS = {"per": (1, 128), "cc": (0, 127), "first": (0, 127), "bank": (-1, 127)}
+MODES = ("song", "set")
+HOWS = {"snap": "program", "program": "program", "note": "note"}     # how -> the kind of cue that's counted
+
+
+def _dict(v) -> dict:
+    return v if isinstance(v, dict) else {}
+
+
+def clean_set(kind: str, raw) -> dict:
+    """How a "midi" or "osc" device counts, whole."""
+    raw = _dict(raw)
+    out = dict(OSC if kind == "osc" else MIDI)
+    for k in out:
+        v = raw.get(k)
+        if k == "how" and v in HOWS or k == "group" and v in ("song", "run"):
+            out[k] = v
+        elif k == "text" and isinstance(v, str):
+            out[k] = " ".join(v.split())[:400]
+        elif k == "reuse" and isinstance(v, bool):
+            out[k] = v
+        elif k in LIMITS:
+            lo, hi = (0, 99999) if kind == "osc" else LIMITS[k]
+            try:
+                out[k] = max(lo, min(hi, int(float(v))))
+            except (TypeError, ValueError, OverflowError):
+                pass
+    return out
+
+
+def clean_sets(raw) -> Dict[str, dict]:
+    """A service's choices, {device id: {mode, group, lock}}."""
+    out = {}
+    for did, v in _dict(raw).items():
+        v, one = _dict(v), {}
+        if v.get("mode") in MODES:
+            one["mode"] = v["mode"]
+        if v.get("group") in ("song", "run"):
+            one["group"] = v["group"]
+        lock = _dict(v.get("lock"))
+        at = {str(k): n for k, n in _dict(lock.get("at")).items() if type(n) is int and 0 <= n < 10 ** 5}
+        if at:
+            one["lock"] = {"set": _dict(lock.get("set")), "at": at}
+        if one:
+            out[str(did)] = one
+    return out
+
+
+def for_service(devs: List[dict], choices: Optional[dict]) -> List[dict]:
+    """The devices as a service uses them: one built for the set gets "count", how it counts here (and its lock, or None)."""
+    out = []
+    for d in devs:
+        mine = _dict((choices or {}).get(d["id"]))
+        if (mine.get("mode") or d.get("mode") or "song") == "set":
+            lock = mine.get("lock")
+            how = clean_set(d["type"], lock["set"] if lock else dict(_dict(d.get("set")), **({"group": mine["group"]} if "group" in mine else {})))
+            if d["type"] == "osc":                    # (the command can still be changed: it isn't one of the numbers)
+                how["text"] = clean_set("osc", d.get("set"))["text"]
+            d = dict(d, count=dict(how, lock=lock["at"] if lock else None))
+        out.append(d)
+    return out
+
+
+def _counts(d: dict, cue: dict) -> bool:
+    """Whether this cue is one of the numbers that are counted (anything else is sent as it's saved)."""
+    c = d["count"]
+    return cue["do"] == "message" if d["type"] == "osc" else \
+        cue["do"] == HOWS[c["how"]] or c["how"] == "snap" and (cue["do"] == "cc" and cue["v"]["n"] == c["cc"])
+
+
+def places(sounds: List[str], per: int, group: str, lock: Optional[dict]) -> Dict[str, int]:
+    """{sound: its place from 0}, for sounds ("<song>|<what>") in the order they're first needed."""
+    at = dict(lock or {})
+    used = set(at.values())
+    for s in sounds:
+        if s in at:
+            continue
+        end = max(used, default=-1) + 1
+        if group == "song":
+            song = s.partition("|")[0]
+            mine = {n // per for k, n in at.items() if k.partition("|")[0] == song}
+            end = next((n for p in sorted(mine) for n in range(p * per, (p + 1) * per) if n not in used), -(-end // per) * per)
+        at[s] = end
+        used.add(end)
+    return at
+
+
+def _sent(d: dict, n: int) -> tuple:
+    """(message, what it says, why it can't be sent) for the sound at place n."""
+    c = d["count"]
+    if d["type"] == "osc":
+        text = c["text"].replace("{n}", str(c["first"] + n))
+        why = "" if "{n}" in c["text"] and text.startswith("/") else "its command for a set isn't typed in Settings"
+        return ("osc", text), f"Cue {c['first'] + n}", why
+    bank = c["bank"] if c["bank"] >= 0 else None
+    if c["how"] == "note":
+        k = c["first"] + n
+        return ("note", k, 127), f"Note {k}", "" if k <= 127 else "there are only notes up to 127"
+    if c["how"] == "snap":
+        k = c["first"] + n // c["per"]
+        msg, what = ("sound", bank, k, c["cc"], n % c["per"]), f"Preset {k + 1}, snapshot {n % c['per'] + 1}"
+    else:
+        k = c["first"] + n
+        msg, what = ("program", bank, k), f"Preset {k + 1}"
+    return msg, what, "" if k <= 127 else "there are only programs up to 127"
+
+
+def number(fired: List[dict], d: dict, describe) -> List[dict]:
+    """cues.fires for one device that's built for the set: what's counted at one spot becomes one cue, with its "sound", its
+    place "n", and "new" if the numbers were locked without it. A cue that isn't filled in yet counts too."""
+    spots: List[dict] = []
+    out = []
+    for f in fired:
+        if not _counts(d, f["cue"]):
+            out.append(f)
+            continue
+        last = spots[-1] if spots else None
+        if last and last["part"] is f["part"] and abs(last["t"] - f["t"]) < 1e-6:
+            last["cues"].append(f["cue"])
+        else:
+            spots.append(dict(f, cues=[f["cue"]]))
+    times: Dict[str, int] = {}
+    for s in spots:
+        labels = list(dict.fromkeys(c["label"] for c in s["cues"] if c["label"]))
+        s["label"] = " + ".join(labels)
+        song = getattr(s["part"]["song"], "folder", None)
+        s["sound"] = f"{getattr(song, 'name', '') or s['part']['song'].title}|{s['label'].lower() or ' + '.join(describe(c) or c['id'] for c in s['cues'])}"
+        if not d["count"]["reuse"]:
+            times[s["sound"]] = times.get(s["sound"], 0) + 1
+            s["sound"] += f"|{times[s['sound']]}"
+    lock = d["count"]["lock"]
+    at = places([s["sound"] for s in spots], d["count"].get("per", 1), d["count"].get("group", "run"), lock)
+    for s in spots:
+        msg, what, why = _sent(d, at[s["sound"]])
+        out.append({"part": s["part"], "t": s["t"], "cue": dict(s["cue"], label=s["label"]), "device": d, "why": why, "what": what,
+                    "msg": None if why else msg, "sound": s["sound"], "n": at[s["sound"]], "new": lock is not None and s["sound"] not in lock})
+    return sorted(out, key=lambda f: f["t"])

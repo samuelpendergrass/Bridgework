@@ -136,6 +136,17 @@ In the Service editor, each song has a **Cues** row under Layout: a lane for eve
 have, with a mark where each cue plays in that service and what it sends. Click one to see it
 or edit it in the song. A device the song has no cues for says so, and takes you to add some.
 
+**Song patches, or built for this set.** Under each device's name in that row is how this
+service uses it. With *Song patches*, each song calls its own saved numbers, the same every
+week. With *Built for this set*, the cues stay where they are but their numbers count through
+the service in order: a pedalboard as one preset per song with its snapshots inside, or as one
+long run; lights as one cue list. The same window lists every sound in order to build from
+(**Copy list**), and **It's built: keep these** holds the numbers when songs move, with new
+cues added after them. Pick what each device usually does, and how it counts, in **Settings >
+Production tracks**. An OSC device needs its command there, with {n} where the number goes:
+for a grandMA3, `/cmd "Goto Sequence 1 Cue {n}"`. grandMA2 doesn't list OSC among its remote
+inputs: use a MIDI device that counts notes, and give each note a command in its MIDI Remotes.
+
 ### Rehearsal tracks
 
 On the Song editor's **Stem Mix** and **Custom tracks** tabs, the **Rehearsal** column

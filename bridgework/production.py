@@ -687,6 +687,7 @@ class Plan:
     lyrics_hold: Dict[str, Dict[str, float]] = field(default_factory=dict)   # plan item id -> section key -> beats
     #   its last words stay up past its end, over parts with no lyrics (otherwise lyric_text.hold_after)
     lyric_shift: Dict[str, float] = field(default_factory=dict)  # plan item id -> beats its lyric cues move (+ later)
+    cue_sets: Dict[str, dict] = field(default_factory=dict)   # device id -> this service's {mode, group, lock} (cue_numbers)
 
     def countdown_id(self, pairs):
         return countdown_id(self.countdown, pairs)
@@ -718,7 +719,7 @@ def chosen(override: dict, name: str, default: str) -> str:
 
 
 def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
-    from . import layout as paths
+    from . import cue_numbers, layout as paths
     tinfo = template_info(template)
     prod = (state or {}).get("production") or {}
     vp = prod.get("video_pitch") if isinstance(prod.get("video_pitch"), dict) else {}
@@ -755,7 +756,8 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
                 dict((state or {}).get("item_pads") or {}),
                 opening_for(settings, prod), str(prod.get("countdown_key") or ""), si.clean_colors(settings.get("colors")),
                 clean_loops(prod.get("loops")), clean_output(prod.get("output") or settings.get("output")), none,
-                clean_loops(prod.get("lyrics_off")), clean_holds(prod.get("lyrics_hold")), clean_shifts(prod.get("lyric_shift")))
+                clean_loops(prod.get("lyrics_off")), clean_holds(prod.get("lyrics_hold")), clean_shifts(prod.get("lyric_shift")),
+                cue_sets=cue_numbers.clean_sets(prod.get("cue_sets")))
 
 
 def clean_holds(raw) -> Dict[str, Dict[str, float]]:
