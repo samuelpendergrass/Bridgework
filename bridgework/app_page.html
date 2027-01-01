@@ -1581,7 +1581,7 @@ function svcGroups(all){const list=SV.saved||[],types=SV.types||[],mine=new Set(
 // the plan the Library's service page drew (only glancePanel reads it now)
 let SVT={key:"",data:null,err:"",busy:false};
 // a tag's shortcut: where its problem is fixed (item_checks' "fix")
-const SONGTAB={song:"Song editor > Song",tracks:"Song editor > Tracks",stems:"Song editor > Stem Mix",lyrics:"Song editor > Lyrics",reference:"Song editor > Tracks",arrange:"Song editor > Arrangements",custom:"Song editor > Tracks"};
+const SONGTAB={song:"Song editor > Song",tracks:"Song editor > Tracks",stems:"Song editor > Stem Mix",lyrics:"Song editor > Lyrics",cues:"Song editor > Cues",reference:"Song editor > Tracks",arrange:"Song editor > Arrangements",custom:"Song editor > Tracks"};
 function fixWhere(fix){const [k,v]=fix.split(":");return k==="song"?SONGTAB[v]||"Song editor":k==="settings"?"Settings > "+((SECTIONS.find(x=>x[0]===v)||[])[1]||v):"this item in the service"}
 const ITEM_KIND={countdown:"Countdown",video:"Video",song:"Song",other:"Item",header:""};
 // The Library's service summary: every campus on one clock, from where its countdown reads zero, item by item.
@@ -1821,7 +1821,7 @@ async function compareDialog(G){
  const newer=(r,K)=>{const o=K.byKey[r.key];return !!o&&o.sig!==r.sig&&r.at>o.at};
  const cant=(r,X,K)=>{if(r.set)return "It plays a Live set in this copy's folder (“"+r.set.split("/").pop()+"”): keep this copy to keep it.";
   if(X.id&&X.id===K.id)return "";
-  if((r.kind==="lyrics"||r.kind==="custom")&&!(X.sections&&K.sections&&JSON.stringify(X.sections)===JSON.stringify(K.sections)))return "The two downloads have different sections, so its timing wouldn't line up.";
+  if((r.kind==="lyrics"||r.kind==="cues"||r.kind==="custom")&&!(X.sections&&K.sections&&JSON.stringify(X.sections)===JSON.stringify(K.sections)))return "The two downloads have different sections, so its timing wouldn't line up.";
   if(r.kind==="arrangement"&&K.sections){const miss=(r.uses||[]).filter((n,i)=>!(K.has||[]).includes(r.needs[i]));if(miss.length)return "Uses sections the kept one doesn't have: "+miss.join(", ");
    if(r.pinned&&JSON.stringify(X.sections)!==JSON.stringify(K.sections))return "It has parts picked by hand from this copy's own sections."}
   return ""};
@@ -1841,7 +1841,7 @@ async function compareDialog(G){
    box(n("mix")?plural(n("mix"),"mix").replace("mixs","mixes"):"No mixes"),n("custom")?box(plural(n("custom"),"custom track")):"")}
  // who has it now: the folders this copy is already loaned to (a copy lives where it is)
  const loanLine=f=>{const b=((song(f)||{}).borrowed||[]).map(foldName);return b.length?"Loaned to "+b.join(", ")+" · ":""};
- const KIND={arrangement:"Arrangements",lyrics:"Lyrics",reference:"Reference",mix:"Mixes",custom:"Custom tracks"};
+ const KIND={arrangement:"Arrangements",lyrics:"Lyrics",cues:"Cues",reference:"Reference",mix:"Mixes",custom:"Custom tracks"};
  // what each copy is: its download, and how it differs from the one kept
  const W={};const span=Math.max(1,...C.songs.map(x=>(x.about&&x.about.map&&x.about.map.length)||0));
  const day=t=>t?new Date(t*1000).toLocaleDateString([], {month:"short",day:"numeric",year:"numeric"}):"";
@@ -2372,7 +2372,7 @@ function edBtn(label,which,title){return h("button",{class:"btn",title,"aria-has
 function edLive(){const v=ED.template===false?["red","Template missing","No Template.als in Config, so it can't build"]:ED.built?["","Built "+ED.built,"The song's Live sets and ProPresenter file"]:["dim","Not built yet",""];
  return edStat("Live set",h("div",{class:"edval "+v[0],title:v[2],text:v[1]}))}
 function edBuild(s){const st=s&&s.setup,done=!st||st.state==="done",can=ED.canBuild!==false;
- const TABN={song:"Song",tracks:"Tracks",stems:"Stem Mix",lyrics:"Lyrics",reference:"Tracks",arrange:"Arrangements",custom:"Tracks"};
+ const TABN={song:"Song",tracks:"Tracks",stems:"Stem Mix",lyrics:"Lyrics",cues:"Cues",reference:"Tracks",arrange:"Arrangements",custom:"Tracks"};
  const line=!can?ED.why||"":done?"Everything is in place":"Builds without it";
  return h("div",{class:"buildbar wide"+(can?" ok":"")},
   h("button",{class:"bstat edsetup",title:done?"Song setup is done":"Go to "+(TABN[st.tab]||"the tab"),onclick:()=>{if(!done)edGoTab(st.tab)}},
@@ -4031,7 +4031,7 @@ function bsFix(n){const P=SV.P,i=P?P.items.findIndex(r=>String(r.id)===n.item):-
  if(n.fix==="join"){SV.sel="t"+n.join;go("services");render()}
  else if(n.fix.startsWith("settings:")){render();go("settings",n.fix.slice(9))}
  else if(i>=0){render();sideFix(P.items[i],i,n.fix)}else render()}
-const BSLANES=[["songs","Songs"],["lyrics","Lyrics"],["pads","Pads"],["video","Video"],["ltc","Timecode"],["gates","Triggers"],["other","Set"]];
+const BSLANES=[["songs","Songs"],["lyrics","Lyrics"],["cues","Cues"],["pads","Pads"],["video","Video"],["ltc","Timecode"],["gates","Triggers"],["other","Set"]];
 function bsPicture(pic,notes){const its=pic.items,W=its.map(x=>x.song?1.7:1),at=[0];W.forEach(w=>at.push(at[at.length-1]+w));const all=at[its.length];
  // items are as wide as their names need, not as long as they last (a sermon would fill the picture): a beat goes
  // where it falls inside its item, which runs to the next one's start

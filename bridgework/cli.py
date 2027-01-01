@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 from . import build_notes, shared
-from . import als, arrange, lyric_regions, lyric_text, lyric_translate, lyrics, planning_center as pc, pro_playlist, pro_write, service, song_import, song_lyrics
+from . import als, arrange, cues, lyric_regions, lyric_text, lyric_translate, lyrics, planning_center as pc, pro_playlist, pro_write, service, song_import, song_lyrics
 from .propresenter import read_presentation
 
 
@@ -276,6 +276,9 @@ def _colors_for(folder: Path) -> dict:
     return dict(song_import.COLORS_DEFAULT)
 
 
+CUE_NOTE = "cues: note: "         # the Song editor shows these lines with what was built
+
+
 def build_song(folder: Path, template: Path, routes=None, sequence=None, arrangement=None,
                out: Path = None, dry_run=False, overwrite=False, show_stems=True, bpm=None) -> Path:
     """bpm: the arrangement's own tempo (None: the song's); Live stretches the stems to it."""
@@ -320,8 +323,16 @@ def build_song(folder: Path, template: Path, routes=None, sequence=None, arrange
     song_import.use_template(als.read_als(template))
     clips = _lyric_clips(song, placements, arrangement, out)
     mix = song_import.mix_for(song_import.load_settings(folder))          # the song's default mix
+    cue_notes, left_out = [], []
+    end = placements[-1].dst_end + placements[-1].tail if placements else song.length
+    cue_tracks = cues.tracks([{"song": song, "placements": placements, "cues": cues.load(folder), "start": 0.0, "end": end}],
+                             cues.devices(folder), left_out)
     als.write_als(out, song_import.build(song, template, placements, group, clips, mix=mix, colors=_colors_for(folder),
-                                              bpm=bpm))
+                                              bpm=bpm, cue_tracks=cue_tracks, notes=cue_notes))
+    for t in cue_tracks:
+        print(f"cues: {len(t['clips'])} on {t['name']}")
+    for n in [text for _, text in left_out] + cue_notes:
+        print(f"{CUE_NOTE}{n}")
     print(f"wrote {out}")
     return out
 

@@ -488,6 +488,11 @@ def _contents(folder: Path) -> dict:
         items["lyrics"] = {"kind": "lyrics", "name": "Lyrics",
                            "value": {k: v for k, v in lyr.items() if k != "format"},
                            "blocks": len(text["blocks"]), "timed": timed, "at": _mtime(lj)}
+    from . import cues
+    got = cues.load(folder)
+    if got:
+        items["cues"] = {"kind": "cues", "name": f"{len(got)} cue" + ("s" if len(got) > 1 else ""), "value": got,
+                         "at": _mtime(out / cues.FILE)}
     tracks = [t for t in (_json(cj).get("tracks") or []) if isinstance(t, dict) and t.get("id")]
     rt = next((t for t in tracks if t.get("role") == "reference" and t.get("file")), None)
     ref = rt or (s.get("reference") if isinstance(s.get("reference"), dict) else {})     # (not moved to the tracks yet)
@@ -554,7 +559,7 @@ def compare_many(library: Path, folders: List[Path]) -> dict:
         for row in items:                 # an arrangement that's the whole of its own song brings nothing new
             row["whole"] = bool(secs and row["kind"] == "arrangement" and not row["set"] and not row["pinned"]
                                 and row["seq"] == [n for n in secs if not si.is_count_in(n)][:200])
-        order = {"arrangement": 0, "lyrics": 1, "reference": 2, "mix": 3, "custom": 4}
+        order = {"arrangement": 0, "lyrics": 1, "cues": 1, "reference": 2, "mix": 3, "custom": 4}
         items.sort(key=lambda r: (order[r["kind"]], r["name"].lower()))
         out.append({"folder": f.relative_to(lib).as_posix(), "id": ids[f], "items": items,
                     "changed": max([r["at"] for r in items] + [0.0]),
@@ -574,7 +579,7 @@ def _snapshot(root: Path, keep: Path) -> Path:
         dest = dest.parent.with_name(f"{dest.parent.name} {n}") / si.OUTPUT_FOLDER
         n += 1
     dest.mkdir(parents=True)
-    for name in (si.SETTINGS, "lyrics.json"):
+    for name in (si.SETTINGS, "lyrics.json", "cues.json"):
         if (out / name).is_file():
             shutil.copy2(out / name, dest / name)
     for p in out.glob("*.pro"):
@@ -650,6 +655,11 @@ def bring(root: Path, keep: Path, src: Path, keys: List[str], snapshot: bool = T
         for p in sout.glob("*.pro"):
             shutil.copy2(p, kout / p.name)
         done.append("lyrics")
+
+    if "cues" in keys:
+        from . import cues
+        cues.save(keep, cues.load(src))
+        done.append("cues")
 
     picked = [k[len("custom:"):] for k in keys if k.startswith("custom:")]
     if picked:

@@ -257,3 +257,18 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 #lockbar{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;align-items:center;gap:12px;padding:10px 18px;background:var(--attn-bg2);border-top:1px solid var(--attn-line);color:var(--attn-lt);font-size:13px}
 #lockbar[hidden]{display:none}#lockbar.conflict{background:var(--red-bg2);border-top-color:var(--red-line2);color:var(--red-lt)}#lockbar.ask{background:var(--blue-bg);border-top-color:var(--blue-strong);color:var(--blue-lt)}#lockbar span{flex:1}
 #lockbar button{flex:none}
+/* the Cues tab */
+.cuebody{padding:12px 14px;display:flex;flex-direction:column;gap:14px}.cueempty{padding:22px 16px;display:flex;flex-direction:column;gap:12px}
+.cuepic{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;align-items:center}.cuename{font-size:13px;font-weight:600;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cuelane{position:relative;height:32px;border-radius:6px;background:var(--n10);overflow:hidden;cursor:pointer}
+.cuemark{position:absolute;top:3px;height:26px;max-width:130px;padding:0 7px;border:0;border-left:3px solid var(--violet);border-radius:0 5px 5px 0;background:var(--violet-bg2);color:var(--violet-lt);font-size:11px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:grab;touch-action:none}
+.cuemark:hover,.cuemark.on{z-index:2}.cuemark.on{box-shadow:inset 0 0 0 2px var(--text)}.cuemark.bad{border:2px dashed var(--attn);background:transparent;color:var(--attn-lt)}
+.cuelist{border-top:1px solid var(--line)}.cuesec{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.cuehead{display:flex;align-items:center;gap:8px;min-height:32px;align-self:start;min-width:0}.cuehead .swatch{flex:none;width:8px;height:20px;border-radius:3px}.cuerows{display:flex;flex-direction:column;gap:6px;min-width:0}
+.cuerow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:4px 6px;margin-left:-6px;border-radius:8px}.cuerow.sel{background:var(--sel-row)}
+.cuerow input[type=number]{width:64px}.cuerow select.aux{width:auto}.cuevals{display:inline-flex;align-items:center;gap:8px;flex:1 1 auto}.cuerow .cuetext{min-width:220px}.cuerow .cuelabel{width:150px}
+.cueplus{padding:3px 10px;font-size:12px;border-style:dashed}.cuewhy{display:flex;align-items:center;gap:8px;padding:2px 0 4px;font-size:13px;color:var(--attn-lt)}
+.cuedevs{display:flex;flex-direction:column;gap:10px}.cuedev{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:10px}.cuedev .row{align-items:flex-end}
+.cuefield{display:flex;flex-direction:column;gap:4px;flex:1 1 120px}.cuefield input[type=number]{width:90px}.cuefield:has(input[type=number]){flex:0 0 auto}
+.cuechoices{display:flex;flex-direction:column;gap:4px;max-height:50vh;overflow:auto}.cuechoices label{display:flex;align-items:center;gap:8px;padding:5px 4px;cursor:pointer}.cuechoices .swatch{width:8px;height:16px;border-radius:3px}.cuechoices button{text-align:left}.cuechoices button small{display:block;font-size:11px;color:var(--dim)}.cuechoices .lbl:not(:first-child){margin-top:8px}
+@media (max-width:900px){.cuesec{grid-template-columns:minmax(0,1fr)}}

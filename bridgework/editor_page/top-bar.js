@@ -18,16 +18,18 @@ function tabState(k){const ok=n=>({st:"ok",note:n}),miss=n=>({st:"miss",note:n})
   if(!bl.length)return miss("No lyrics yet");
   if(!hasTiming())return miss("Lyric timing not tapped, so no lyric cues");
   return ok("Lyrics and timing done")}
+ if(k==="cues"){const cs=S.cues||[],bad=cs.filter(cueBad).length;if(bad)return miss(bad+" cue"+(bad>1?"s":"")+" won't be sent");
+  return cs.length?ok(cs.length+" cue"+(cs.length>1?"s":"")):opt("Optional: MIDI and OSC for pedalboards and lights")}
  if(k==="arrange"){const n=((S.settings&&S.settings.arrangements)||[]).length;
   return n?ok(n+" arrangement"+(n>1?"s":"")+" besides the song as downloaded"):opt("Optional: the song as downloaded is always there")}
  return opt("")}
 // each tab opens small: the line-up closed, the section sheet on one row, How recording works closed
-function goTab(k){if(k===tab||!S)return;stop();stopSolo();solo=null;alStop();LINE_T=null;lineOpen=null;sheetAll=false;foldReset();howtoOpen=false;if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}
+function goTab(k){if(k===tab||!S)return;stop();stopSolo();solo=null;alStop();LINE_T=null;lineOpen=null;sheetAll=false;foldReset();howtoOpen=false;if(tab==="cues")cuesFlush();if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}
 // the app's banner asks for a tab (Song setup → the tab that needs work)
 window.addEventListener("message",e=>{const d=e.data;if(e.source!==window.parent||!d||d.tb!=="goTab")return;
  const k=tabId(d.tab);if(k)goTab(k)});
 // tab names: "reference" and "custom" (before the Song and Tracks tabs) open Tracks, where the reference and custom tracks are now
-const TABS=[["song","Song"],["tracks","Tracks"],["stems","Stem Mix"],["lyrics","Lyrics"],["arrange","Arrangements"]];
+const TABS=[["song","Song"],["tracks","Tracks"],["stems","Stem Mix"],["lyrics","Lyrics"],["cues","Cues"],["arrange","Arrangements"]];
 function tabId(k){k={reference:"tracks",custom:"tracks"}[k]||k;return TABS.some(x=>x[0]===k)?k:null}
 const onRefTab=()=>tab==="song"||tab==="tracks";
 function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
@@ -47,6 +49,8 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
   lyr?importMenu():"",
   tab==="arrange"?$("button",{title:"Undo (⌘Z)",onclick:arrUndo,...(arrPos<=0?{disabled:""}:{})},"↶"):"",
   tab==="arrange"?$("button",{title:"Redo (⇧⌘Z)",onclick:arrRedo,...(arrPos>=arrHist.length-1?{disabled:""}:{})},"↷"):"",
+  tab==="cues"?$("button",{title:"Undo (⌘Z)",onclick:()=>cueGo(-1),...(cuePos<=0?{disabled:""}:{})},"↶"):"",
+  tab==="cues"?$("button",{title:"Redo (⇧⌘Z)",onclick:()=>cueGo(1),...(cuePos>=cueHist.length-1?{disabled:""}:{})},"↷"):"",
   onRefTab()?$("button",{id:"refundo",title:"Undo (⌘Z)",onclick:()=>refGo(-1),...(refPos<=0?{disabled:""}:{})},"↶"):"",
   onRefTab()?$("button",{id:"refredo",title:"Redo (⇧⌘Z)",onclick:()=>refGo(1),...(refPos>=refHist.length-1?{disabled:""}:{})},"↷"):"",
   lyr&&S.text?$("button",{id:"undobtn",title:"Undo (⌘Z)",onclick:undo,...(hpos<=0?{disabled:""}:{})},"↶"):"",
@@ -61,12 +65,13 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
 // this tab's undo and redo, for the tab row
 function undoFor(){if(tab==="arrange")return {undo:arrUndo,redo:arrRedo,canUndo:arrPos>0,canRedo:arrPos<arrHist.length-1};
  if(onRefTab())return {undo:()=>refGo(-1),redo:()=>refGo(1),canUndo:refPos>0,canRedo:refPos<refHist.length-1};
+ if(tab==="cues")return {undo:()=>cueGo(-1),redo:()=>cueGo(1),canUndo:cuePos>0,canRedo:cuePos<cueHist.length-1};
  if(tab==="lyrics"&&S.text)return {undo,redo,canUndo:hpos>0,canRedo:hpos<hist.length-1};
  return {}}
 // what the app's title bar shows for this song: unsaved changes, whether it can build, the last build
 let toldState="";
 function tellState(){if(window.parent===window)return;
- const st={tb:"edState",dirty:!!(tab==="arrange"?arrDirty:(dirty||settingsDirty)),canBuild:canBuild(),why:canBuild()?"":buildWhy(),template:!!S.template,
+ const st={tb:"edState",dirty:!!(cuesDirty||(tab==="arrange"?arrDirty:(dirty||settingsDirty))),canBuild:canBuild(),why:canBuild()?"":buildWhy(),template:!!S.template,
   built:S.builds&&S.builds.length?S.builds[S.builds.length-1]:"",made:!!S.made,hasText:!!S.text,tab};
  const k=JSON.stringify(st);if(k===toldState)return;toldState=k;try{parent.postMessage(st,"*")}catch(e){}}
 // the app's title bar asks for Import, Export, Save, Save & build, or ⋯ (Rename song)
@@ -123,14 +128,15 @@ function exportMenu(){const wrap=$("div",{class:"menu exportmenu"});
    item("Español review sheet",S.text?"":"No lyrics yet",esReviewOpen),
    item("Live sets (.als)",canBuild()?"":buildWhy(),buildSets)));
  return wrap}
-function canBuild(){return !!S.template&&(hasTiming()||(S.settings.arrangements||[]).some(a=>(a.sequence||[]).length)||!!S.made)}
-function buildWhy(){return S.template?"Tap the lyric timing on the Lyrics tab, or add an arrangement with sections, first":"No Template.als found, so it can't build"}
+function canBuild(){return !!S.template&&(hasTiming()||(S.settings.arrangements||[]).some(a=>(a.sequence||[]).length)||!!S.made||hasCues())}
+function buildWhy(){return S.template?"Tap the lyric timing on the Lyrics tab, or add cues or an arrangement with sections, first":"No Template.als found, so it can't build"}
 // Save is the same on every tab: everything in this song
 async function saveAll(){const st=document.getElementById("status");
  if(S.text&&dirty){await save();if(dirty)return false}       // (the status line says why)
  if(settingsDirty){await saveSettings();if(settingsDirty)return false}
  if(arrs&&arrDirty&&!(await saveArrs()))return false;
  await ctFlush();
+ if(!(await cuesFlush()))return false;
  if(st)st.textContent="Saved";tellState();return true}
 // Save & build: the whole song (once its lyric timing is tapped) and each arrangement as Live sets, and the
 // ProPresenter file. Rehearsal tracks take too long for this: they're made from Export.
@@ -141,7 +147,7 @@ async function makeFiles(all){if(making||(rh&&rh.busy))return;if(soloPlay){stopS
  if(!(await saveAll()))return;arrInit();
  const jobs=[];
  if(hasTiming())jobs.push({label:arrLabel({default:true}),url:"api/build",body:{}});
- else if(S.made&&S.sections.length)jobs.push({label:arrLabel({default:true}),url:"api/arrangement/build",body:{default:true}});
+ else if((S.made||hasCues())&&S.sections.length)jobs.push({label:arrLabel({default:true}),url:"api/arrangement/build",body:{default:true}});
  arrs.forEach(a=>{if(a.sequence.length)jobs.push({label:arrLabel(a),url:"api/arrangement/build",body:a})});
  if(!jobs.length)return;
  const bar=progBar(),result=$("div",{class:"runlog"});
@@ -149,7 +155,7 @@ async function makeFiles(all){if(making||(rh&&rh.busy))return;if(soloPlay){stopS
  const btn=$("button",{class:"btn",onclick:()=>{if(!making){w.close();return}making.stop=true;btn.disabled=true;btn.textContent="Stopping…"}},"Stop");
  const w=popup(all?"Save & build":"Live sets",[bar.el,hint,result,$("div",{class:"dlgbtns"},btn)],{width:640,locked:()=>!!making});making={stop:false};
  const log=[];let bad=0,sets=0,done=0;
- if(!S.made&&!hasTiming())log.push("No Live set for "+arrLabel({default:true})+": tap its lyric timing on the Lyrics tab first.");
+ if(!S.made&&!hasTiming()&&!hasCues())log.push("No Live set for "+arrLabel({default:true})+": tap its lyric timing on the Lyrics tab first.");
  const total=jobs.length+(all&&S.text?1:0);
  const at=(f,t)=>bar.set((done+f)/total,t);
  try{for(const [i,j] of jobs.entries()){if(making.stop)break;at(0,"Building set "+(i+1)+" of "+jobs.length+": "+j.label);
@@ -166,10 +172,11 @@ async function makeFiles(all){if(making||(rh&&rh.busy))return;if(soloPlay){stopS
  if(sets)btn.before(showBtn("Bridgework"));
  lastBuild=arrBuild={msg,log:log.join("\n"),ok:!bad&&!stopped};
  draw();tellApp();const s2=document.getElementById("status");if(s2)s2.textContent=msg}
-function draw(){const m=document.getElementById("main");if(onRefTab())refInit();const y=m.scrollTop;
+function draw(){const m=document.getElementById("main");if(onRefTab())refInit();if(tab==="cues")cueInit();const y=m.scrollTop;
  if(tab==="stems"||tab==="song"){drawStems();return}
  m.innerHTML="";header(m);
  if(tab==="arrange"){drawArrange(m);m.scrollTop=y;return}
+ if(tab==="cues"){drawCues(m);m.scrollTop=y;return}
  if(tab==="tracks"){drawCustom(m);m.scrollTop=y;return}
  if(pcList!==null)m.append(pcPanel());
  if(LINK)m.append(linkPanel());
