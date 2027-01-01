@@ -110,10 +110,10 @@ class Recording:
             raw = bytes(two)
         return array("h", raw)
 
-    def low(self, step: Callable[[], None] = None) -> array:
-        """The whole file, mono, at LOW samples a second, each the average of the stretch it stands for."""
+    def low(self, step: Callable[[], None] = None, rate: int = LOW) -> array:
+        """The whole file, mono, at `rate` samples a second, each the average of the stretch it stands for."""
         out = array("f")
-        cuts = [round(i * self.rate / LOW) for i in range(LOW + 1)]
+        cuts = [round(i * self.rate / rate) for i in range(rate + 1)]
         a_, b_ = cuts[:-1], cuts[1:]
         n = [(b - a) * self.ch * 32768 for a, b in zip(a_, b_)]
         with open(self.path, "rb") as f:

@@ -1,4 +1,5 @@
-// ---- Find (⌘K): jump to a place in the app, or a song, by the words someone new would use ----------
+// ---- finding a place in the app, or a song, by the words someone new would use ---------------------
+// The chat's box lists them as you type (chat_page.js).
 // Put into app_page.html by app.app_page(). Nothing here changes anything: picking a result goes to the place, opens
 // the panel it's in and outlines it for a moment (spotlight, ui.js). No AI: FIND is the list of places, findMatch picks
 // from it. Anything else that wants to send someone to a place can use those two and findGo.
@@ -99,6 +100,8 @@ const FIND=[
  {in:"Tools",t:"Write set lyrics",to:"set",w:"ableset lyrics regions set propresenter playlist"},
  {in:"Tools",t:"Write ProPresenter file",to:"pro",w:"propresenter file pro playlist from ableset lyrics"},
  {in:"Tools",t:"Write Español lyrics",to:"spanish",w:"spanish español translate translation lyrics set ableset"},
+ {in:"Tools",t:"Match song loudness",to:"loud",w:"loudness loud louder quiet quieter volume level even match gain set songs"},
+ {in:"Tools",t:"Write sections",to:"sections",w:"sections section ableset guide track write markers set names"},
 ];
 const FDGROUPS=["Service","Song","Library","Settings","Tools"],FDWHERE={Song:"Song editor"};
 const fdWhere=p=>(FDWHERE[p.in]||p.in)+(p.at&&p.at!==p.in?" › "+p.at:"");
@@ -114,13 +117,14 @@ function fdSlip(a,b){if(Math.abs(a.length-b.length)>1)return false;let i=0;while
  const A=a.slice(i),B=b.slice(i);return A.slice(1)===B.slice(1)||A.slice(1)===B||A===B.slice(1)||A[0]===B[1]&&A[1]===B[0]&&A.slice(2)===B.slice(2)}
 // how well a typed word fits some words: 1 the word, .8 its start, .6 more than it ("looping"), .3 a slip, 0 not
 function fdFit(w,words,small){let best=0;const s=fdStem(w);
- for(const x of words){const v=w===x||s===fdStem(x)?1:small?0:x.startsWith(w)?.8:x.length>3&&w.startsWith(fdStem(x))?.6:w.length>4&&fdSlip(w,x.length>w.length+1?x.slice(0,w.length):x)?.3:0;if(v>best)best=v}
+ for(const x of words){const v=w===x||s===fdStem(x)?1:small?0:x.startsWith(w)&&!FDSMALL.has(x)?.8:x.length>3&&w.startsWith(fdStem(x))?.6:w.length>4&&fdSlip(w,x.length>w.length+1?x.slice(0,w.length):x)?.3:0;if(v>best)best=v}
  return best}
 const fdCache=new Map();
 const fdOf=p=>{let c=fdCache.get(p);if(!c)fdCache.set(p,c={t:fdWords(p.t),w:fdWords(p.w),at:fdWords(fdWhere(p))});return c};
 // how well a place fits typed words: {n: how many of the ones that matter, v: how well}
 function fdScore(p,words){const c=fdOf(p);let n=0,v=0,named=0;      // named: how much of its name was typed
  for(const w of words){const small=FDSMALL.has(w),t=fdFit(w,c.t,small),x=Math.max(10*t,9*fdFit(w,c.w.slice(0,1),small),7*fdFit(w,c.w,small),4*fdFit(w,c.at,small));if(small)v+=x/10;else if(x){n++;v+=x;if(t)named++}}
+ if(words.join(" ")===fdWords(p.at).join(" "))v+=2*words.length;          // the name on the tab ("stem mix")
  return {n,v:v+named/Math.max(1,c.t.filter(w=>!FDSMALL.has(w)).length)}}
 // what was typed → [{p, s, v}]: a place, a song, or a place in a song that was named ("all hail lyrics"), best first.
 // songs: the Library's; here: the group of the page that's open, which wins a tie (Settings and Tools lose one); inService(folder): is it in the open service
@@ -169,47 +173,15 @@ function findGo(p,s){const f=s?s.folder:null;
    if(p.fold)FOLDS[p.fold]=true;SV.sel=to;render()}
   return p.press?document.body:p.spot()},{quiet:()=>none||!!p.press,wait:ask?120000:0})}
 
-// ---- the window
-let FD=null;            // {w: the window, ask: a place waiting to hear which song, at, rows}
-const FDKEY="bw.find";
-const fdKept=()=>recall(FDKEY,[]).map(k=>FIND.find(p=>p.in+"/"+p.t===k)).filter(Boolean);
-function findOpen(from){if(FD){FD.w.close();return}if(popOpen())return;
- SW.open=false;SW.more=null;swRender();
- const list=h("div",{class:"fdlist",id:"fdlist",role:"listbox","aria-label":"Places and songs"});
- const inp=h("input",{class:"fdin",id:"fdin",placeholder:"Where do you want to go?",autocomplete:"off",spellcheck:"false",role:"combobox","aria-expanded":"true","aria-controls":"fdlist","aria-label":"Find a place or a song",
-  oninput:()=>{FD.at=0;fdDraw()},onkeydown:e=>{if(e.isComposing)return;const n=FD.rows.length;
-   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();FD.w.close()}
-   else if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if(n)fdAt((FD.at+(e.key==="ArrowDown"?1:-1)+n)%n,true)}
-   else if(e.key==="Enter"){e.preventDefault();if(FD.rows[FD.at])fdPick(FD.rows[FD.at])}
-   else if(e.key==="Backspace"&&!inp.value&&FD.ask){e.preventDefault();FD.ask=null;FD.at=0;fdDraw()}}});
- FD={ask:null,at:0,rows:[],inp,list};
- FD.w=popup("",[h("div",{class:"fdtop"},svg(ICON.search,18),inp),list],{label:"Find",width:640,focus:inp,flush:true,closed:()=>{FD=null;if(from)from.focus()}});
- FD.w.scrim.classList.add("fdscrim");fdDraw()}
-function fdAt(i,scroll){FD.at=i;[...FD.list.querySelectorAll(".fdrow")].forEach((r,k)=>{const on=k===i;r.classList.toggle("on",on);r.setAttribute("aria-selected",on?"true":"false");if(on&&scroll)r.scrollIntoView({block:"nearest"})});
- if(FD.rows[i])FD.inp.setAttribute("aria-activedescendant","fd"+i);else FD.inp.removeAttribute("aria-activedescendant")}
-function fdDraw(){const q=FD.inp.value,songs=(L&&L.songs)||[],rows=[],out=[];
- const head=t=>out.push(h("div",{class:"lpk-h",role:"presentation",text:t}));
- const row=r=>{const i=rows.push(r)-1,p=r.p,s=r.s||(p&&fdOneSong(p)&&(p.in!=="Service"||fdInService((fdSong(p)||{}).folder))?fdSong(p):null);
-  const name=p?p.t:r.s.title,more=p&&s&&!FD.ask?(p.after?"after ":p.in==="Library"?"":"in ")+s.title:"";
-  const where=!p||FD.ask?[r.s.artist,r.s.key,foldName(r.s.group)].filter(Boolean).join(" · "):fdWhere(p);
-  out.push(h("button",{class:"fdrow",id:"fd"+i,role:"option",tabindex:"-1",onmousemove:()=>{if(FD.at!==i)fdAt(i)},onclick:()=>fdPick(r)},
-   p&&!FD.ask?"":svg(ICON.music,15),h("strong",{text:FD.ask?r.s.title:name}),more?h("span",{class:"fdsong",text:more}):"",h("span",{class:"fdat",text:where})))};
- FD.inp.placeholder=FD.ask?"Which song?":"Where do you want to go?";
- if(FD.ask){head(FD.ask.t+": which song?");
-  const got=q.trim()?findMatch(q,{songs}).filter(r=>r.s&&!r.p).map(r=>r.s):songs.slice().sort((a,b)=>a.title.localeCompare(b.title));
-  got.forEach(s=>row({p:FD.ask,s}))}
- else if(!q.trim()){const kept=fdKept(),here=fdHere();
-  if(kept.length){head("Lately");kept.forEach(p=>row({p}))}
-  [here,...FDGROUPS.filter(g=>g!==here)].filter(Boolean).forEach(g=>{head(FDWHERE[g]||g);FIND.filter(p=>p.in===g).forEach(p=>row({p}))})}
- else{const got=findMatch(q,{songs,here:fdHere(),inService:fdInService});if(got.length&&got[0].near)head("Closest to that");got.forEach(row)}
- if(!rows.length)out.push(h("div",{class:"fdnone",text:FD.ask&&!songs.length?"The Library has no songs yet.":"Nothing by that name. Try another word for it."}));
- FD.rows=rows;FD.list.replaceChildren(...out);FD.list.scrollTop=0;fdAt(Math.min(FD.at,Math.max(0,rows.length-1)))}
+// ---- what the chat's list shows (chat_page.js)
 const fdHere=()=>({library:"Library",editor:"Song",services:"Service",settings:"Settings",tools:"Tools"})[view]||"";
 const fdInService=f=>!!(f&&SV.P&&SV.P.items.some(r=>r.song&&r.folder===f));
-function fdPick(r){let {p,s}=r;
- if(p&&!s&&fdOneSong(p)){s=fdSong(p);if(p.in==="Service"){if(s&&!fdInService(s.folder))s=null}else if(!s){FD.ask=p;FD.at=0;FD.inp.value="";fdDraw();return}}
- if(p)store(FDKEY,[p.in+"/"+p.t,...recall(FDKEY,[]).filter(k=>k!==p.in+"/"+p.t)].slice(0,4));
- FD.w.close();findGo(p,s)}
-document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==="k"){e.preventDefault();findOpen()}});
-// the same keys in the Song editor's own page, which gets the keyboard back after
-window.addEventListener("message",e=>{const fr=document.getElementById("ed");if(e.data&&e.data.tb==="find"&&fr&&e.source===fr.contentWindow){window.focus();findOpen(fr)}});
+// what was typed reads as looking for a place, so Return goes to the first one. A request or a question is the chat's to
+// answer, and its places are only offered: "mute the guitar" is a mix it can make, "mute" alone is where that's done
+const FDASKS=new Set("when who whom what whats why did was were has have last play plays played use skip leave without except mute cut remove drop take tag put turn make start end swap replace move give keep less more louder quieter softer instead then".split(" "));
+const fdWhereAsk=text=>/^\s*(where|how (do|can|would|should) (i|we|you)|how to|go to|take me|open|jump to)\b/i.test(text);
+function fdLooking(text){const w=fdWords(text);return fdWhereAsk(text)||w.filter(x=>!FDSMALL.has(x)).length<2&&w.length<3||!w.some(x=>FDASKS.has(x))}
+// "where do I…" with nothing after it yet: everything there is
+const fdAll=text=>/^\s*(where|how)( (do|can) (i|we))?[\s.…?]*$/i.test(text);
+// the song a row is about, when it's one the person didn't name
+const fdAbout=r=>{const p=r.p;if(r.s||!p||!fdOneSong(p))return r.s||null;const s=fdSong(p);return p.in!=="Service"||fdInService((s||{}).folder)?s:null};

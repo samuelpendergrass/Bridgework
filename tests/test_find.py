@@ -1,4 +1,4 @@
-"""Find (⌘K, find.js): the words someone new would type find the right place, and every place it lists is there."""
+"""Finding a place from the chat's box (find.js): the words someone new would type find the right place, and every place it lists is there."""
 import json
 import re
 import shutil
@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from bridgework import app, editor
+from bridgework import app, chat, editor
 
 HERE = app.PAGE_FILE.parent
 FIND = (HERE / "find.js").read_text(encoding="utf-8")
@@ -38,6 +38,7 @@ def test_a_newcomers_words_find_the_place():
         "drone": "Service/Pad between two songs",
         "gap": "Service/Time between songs",
         "metronome": "Song/Click, Guide and count-in",
+        "stem mix": "Song/Mixes: volume and mute",
         "volume": "Song/Mixes: volume and mute",
         "transpose": "Service/Key for this service",
         "bpm": "Service/Tempo for this service",
@@ -105,3 +106,21 @@ def test_every_place_is_in_the_app():
         assert f'{text} ▾' in PAGE and f'class:"{bar[1:]}' in PAGE or f'id="{bar[1:]}"' in PAGE
     for name in re.findall(r'"([^"]+)"', " ".join(re.findall(r"fdPart\(([^)]*)\)", FIND.split("const FIND=", 1)[1]))):
         assert re.search(rf'(?:field|fld|row|stepper)\("{name}"', PAGE), name
+
+
+@needs_node
+def test_return_goes_to_a_place_and_still_asks_a_question():
+    """The first place is picked ahead of Return only when what's typed is looking for one."""
+    places = ["pad", "stem mix", "where do I change the pad?", "how do I tag a song", "mute", "harbor light lyrics", "dark mode", "add a song", "open harbor light"]
+    asks = ["when was harbor light last played", "mute the electric guitar", "play harbor light", "skip the bridge in all hail",
+            "what key did they sing all hail in", "make a mix of all hail", "use the turnaround as the intro"]
+    got = run(f"console.log(JSON.stringify({json.dumps(places + asks)}.map(fdLooking)))")
+    assert got == [True] * len(places) + [False] * len(asks)
+    assert run('console.log(JSON.stringify(["Where do I ","where","how do we…","where is the pad"].map(fdAll)))') == [True, True, True, False]
+
+
+def test_the_words_for_places_arent_taken_for_sections():
+    """"countdown" or "click" mustn't open the song's sections over the place."""
+    words = set(" ".join(re.findall(r'\{in:"[^}]*?w:"([^"]+)"', FIND)).split())
+    taken = {w for w in words if chat._kind(w) and w not in chat.LOOSE}
+    assert taken <= {"verse", "chorus", "bridge", "intro", "outro", "vamp", "instrument", "instruments"}

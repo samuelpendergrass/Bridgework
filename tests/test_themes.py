@@ -106,5 +106,5 @@ def test_both_pages_get_the_shared_look_once(tmp_path):
 
 def test_the_mac_app_and_the_package_carry_the_shared_files():
     top = app.PAGE_FILE.parent.parent
-    for name in ("app_page.html", "find.js", "ui.css", "ui.js", "editor_page"):
+    for name in ("app_page.html", "chat_page.js", "find.js", "ui.css", "ui.js", "editor_page"):
         assert name in (top / "packaging" / "build_mac.sh").read_text() and name in (top / "pyproject.toml").read_text()

@@ -36,7 +36,7 @@ from . import shared
 from . import timing
 from . import applog
 from .applog import log
-from . import actions, existing_lyrics, editor, scan, set_lyrics, tools
+from . import actions, chat, existing_lyrics, editor, scan, set_lyrics, tools
 from . import lyric_text
 from . import layout as paths
 from . import refresh
@@ -184,7 +184,7 @@ def one_walk(reuse: float = 0.0):
 
 
 REUSE_WALK = ("/api/pc/plan", "/api/services")      # GETs that may use a recent walk
-KEEP_WALK = ("/api/service/state", "/api/service/listen")                  # POSTs that can't change which songs the Library holds
+KEEP_WALK = ("/api/service/state", "/api/service/listen", "/api/chat/sections", "/api/chat/send", "/api/chat/stop")                  # POSTs that can't change which songs the Library holds
 
 
 def forget_walks() -> None:
@@ -2684,6 +2684,8 @@ def make_handler(state: dict):
                     self.send_header("Cache-Control", "no-store")
                     self.end_headers()
                     return self.wfile.write(data)
+                if path == "/api/tools/loudness/audio":     # samples of a file a picked set plays, to measure
+                    return self._send(200, tools.loud_audio(self._query()), "application/octet-stream")
                 if path == "/api/library/progress":         # what the Library read is doing (the loading screen)
                     return self._send(200, PROGRESS)
                 if path == "/api/library/art":          # a song's artwork, small, for the Library list
@@ -2785,12 +2787,16 @@ def make_handler(state: dict):
                 if path == "/api/library/rebuild/clip":
                     q = self._query()
                     return self._send(200, rebuild.clip(song_folder(q["folder"]), q["file"], float(q["from"]), float(q["to"])), "audio/wav")
+                if path == "/api/tools/sections/sound":     # Tools > Write sections: what the Guide says there
+                    return self._send(200, tools.sections_sound(self._query().get("id", "")), "audio/wav")
                 if path == "/api/library/compare-wave":
                     return self._send(200, compare_wave(song_folder(self._query()["song"])))
                 if path == "/api/services":
                     return self._send(200, {"services": saved_services(root())})
                 if path == "/api/actions":                  # what an AI can ask for (the add-on in connect/claude)
                     return self._send(200, actions.listing())
+                if path == "/api/chat" or path.startswith("/api/chat/"):
+                    return self._send(200, chat.get(root(), path, self._query()))
                 if path == "/api/services/offline":
                     return self._send(200, offline_state(root(), detail=self._query().get("debug") == "1"))
             except (pc.NotSignedIn, ConnectionError) as e:
@@ -2830,9 +2836,15 @@ def make_handler(state: dict):
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 if path.startswith("/api/actions/"):
                     return self._send(200, actions.run(root(), path[len("/api/actions/"):], body))
+                if path.startswith("/api/chat/"):
+                    return self._send(200, chat.post(root(), path, body))
                 if path == "/api/tools/pro/write":          # needs the ProPresenter styles in Config/Template
                     return self._send(200, tools.remember(tools.pro_write(body, root(),
                                                                           load_config().get("propresenter_library") or "")))
+                if path == "/api/tools/sections/read":      # needs the cues in Config/Guide
+                    return self._send(200, tools.sections_read(body, root()))
+                if path == "/api/tools/sections/write":     # and the template, for a set without a Sections track
+                    return self._send(200, tools.remember(tools.sections_write(body, root())))
                 if path == "/api/tools/reveal":             # Show in Finder, for a file a tool wrote
                     target = tools.written(str(body.get("path") or ""))
                     return self._send(200, {"message": "" if open_on_mac("-R", str(target)) else str(target)})
@@ -3217,7 +3229,8 @@ def stop_server(state: dict) -> None:
         threading.Timer(0.4, server.shutdown).start()
 
 
-QUIET_POSTS = ("/api/service/state", "/api/tools/spanish/save", "/api/tools/spanish/progress")     # saved as you go: too many to log one by one
+QUIET_POSTS = ("/api/service/state", "/api/tools/spanish/save", "/api/tools/spanish/progress",
+               "/api/tools/loudness/heard", "/api/chat/sections")     # saved as you go, or asked while typing: too many to log one by one
 
 
 def start_log(root: Path) -> None:
@@ -3267,6 +3280,8 @@ PAGE_FILE = Path(__file__).parent / "app_page.html"
 def app_page(root: Path) -> bytes:
     """The app's page, with this Mac's theme and the church's section colours (the Song editor's) for song maps."""
     from .pro_build import section_colors
-    html = PAGE_FILE.read_text(encoding="utf-8").replace("__FIND_JS__", PAGE_FILE.with_name("find.js").read_text(encoding="utf-8"), 1)
+    html = PAGE_FILE.read_text(encoding="utf-8")
+    for mark, name in (("__FIND_JS__", "find.js"), ("__CHAT_JS__", "chat_page.js")):
+        html = html.replace(mark, PAGE_FILE.with_name(name).read_text(encoding="utf-8"), 1)
     return themes.dress(html, "app", load_config().get("theme"),
                         section_colors(paths.read_settings(root))).encode("utf-8")

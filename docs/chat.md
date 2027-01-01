@@ -1,0 +1,75 @@
+# Chat
+
+The chat is part of Bridgework. It was tried on a `chat` branch first; its work goes to `main` like everything else now.
+It runs on a model on the same Mac, with no account (Settings > Local model). An AI from elsewhere works through the Claude
+desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/actions.py`).
+
+## The design the owner has seen
+**One conversation, two places:**
+- **Full chat.** Clicking the Bridgework logo opens it where the Song and Service editors go; the service order stays on the
+  left. Pointing at the logo highlights it with a "Chat" label, and it stays highlighted while the chat is open. There is no
+  Chat tab and no Ask button.
+- **The strip.** Always along the bottom of the Song and Service editors, beside the sidebar and not under it. One line to
+  type in. "Open in Chat" goes to the full chat. The Library has no strip.
+
+**A change is shown before it's saved:**
+- The strip grows by a row: what it is, "Not saved yet", Listen, Service / Song (where to look at it), Cancel, Apply. The page
+  itself shows the change, outlined. After Apply, the row has Undo.
+- In the full chat it's a card: the song's sections now and after, what else moves (when the message starts), and the same
+  buttons. "Show in service" goes to the page with the strip showing the change.
+- While it works, it says what it's doing and for how long, with Stop, and the page can still be used.
+
+**Section shorthand.** Typing "ch2" opens a list of the song's real sections.
+- One clear match is highlighted, and typing on uses it. An unclear one ("down chorus") is picked from the list; the best
+  guess is first and says why ("Quietest, drums drop out"). That needs the song's tracks; without them it only lists the choruses.
+  Esc leaves it as typed.
+- A picked section becomes a label in its section color, and the model is given that exact section, not the shorthand.
+- The song is the one named, or else the one selected.
+
+**Finding a place.** The same box lists places in the app and songs as you type ("pad", "harbor light lyrics"), from
+`find.js`, without the model.
+- When it reads as looking for something, the first one is highlighted and Return goes there. When it reads as a request or a
+  question ("mute the electric guitar"), nothing is highlighted: Return asks the chat, ↓ picks a place.
+- Sections come first when the last word is one ("bridge"), with up to three places under them.
+- "Where do I" with nothing after it lists every place. A place in a song asks which song when none is open.
+- No places while the chat's own question is waiting, or once a section label is in the message.
+
+## How it's built
+- `chat.py` looks up the service, the song and the sections the words mean before the model sees a message, so a small model
+  has less to get wrong. The model has `read_service`, `read_song`, `change_part`, `propose_change`, `propose_mix` and `last_played`; nothing it can call saves anything.
+- Bridgework writes what a change does ("That's the song from Chorus 2 to its own ending") from the section numbers, not the model.
+- Apply saves the arrangement and uses it in the service, or neither. Undo takes back both, unless something was changed since.
+- A song open in the Song editor on this page: Apply asks to save what's unsaved, changes the song, and opens it again. A song
+  open anywhere else is still refused.
+- `local_model.py` and Settings > Local model: Ollama by default, or any program on this Mac with `/v1/chat/completions`. The
+  models offered are `local_model.MODELS`; which one is best is still being tested.
+- "What key did Robin sing All Hail in last time?": `last_played` (`past.py`) reads Planning Center's past services, never ones
+  to come. "Last time" means at the kind of service they're in; one they name, a person, or "any service" looks wider, as does a song
+  that kind never had. Each date says which service it's from. A question right after ("what key did Robin
+  sing it in?", "and before that?") is about the same song, and what was read isn't read again. If the last time was only a tag (by the name of the item, its
+  arrangement or a note), it gives the last full one too. (A song's own `song_schedules` lists only what's to come.) What's
+  read is kept until Bridgework quits. There's no field for who led a song, so the note on the song comes first, then who was
+  scheduled, and the answer says which it is. Bridgework words it, so the model can't get the key wrong. A note naming someone else
+  rules that day out.
+- One part changed ("use the turnaround as the intro"): `change_part` starts from what the song plays in the service, or the
+  change that's waiting, and keeps the rest with its fades and cues, so the model never has to list the whole song. Another intro takes
+  the place of the one there, unless they say "before" or "keep". It's saved as a new arrangement; the one it came from stays.
+- **Alternate intros** (`alt_intro.py`) don't go to the model, which kept starting the song at the section asked for. Bridgework hears
+  the wording, asks which section if it wasn't said, then whether Verse 1 drops down or plays on Verse 2's tracks with Verse 1's
+  lyrics. The intro is that section's music under the name Intro with its lyrics off, which also leaves the vocal tracks out. A
+  question has its answers as buttons (`ask` on the turn); typing one works, and anything else drops the question.
+- A mix ("without the electrics, pad quieter") is which tracks are off or changed. `propose_mix` takes the words and Bridgework
+  finds the tracks. With nothing said it's shown with every track on, rather than asked about. Listen plays it exactly as it
+  would be saved. Apply saves it with the song and uses it in the service; a song's first mix is also its default, as in Stem Mix.
+- A small model can ask the same question again and again. The second time, it's told they answered; if it asks once more, Bridgework
+  says what the chat can do instead.
+- Settings > Local model > What it knows shows the very text the model is sent (`chat.knows`): instructions, actions, and what was
+  looked up for the last message. Those are for reading only. The person's own notes there are added after the instructions, on this
+  Mac only (`local_model` in the app's settings file).
+- The conversation is kept until Bridgework quits.
+
+## Not there yet
+- Past services are only looked up by song, so not "what did we open with at Easter?".
+- It can arrange songs and make mixes. Exports, lyrics, keys and changing a saved mix have no action, and it's told to say so.
+- In the Song view the new order is shown in the strip, above the box, not drawn into the Arrangements tab.
+- A small model still gets some requests wrong (`tests/local_model/` scores them), which is why nothing is saved before Apply.
