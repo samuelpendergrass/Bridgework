@@ -1,4 +1,4 @@
-"""What a cue sends when its device's board or cue list is built for the service ("Built for this set").
+"""What a cue sends when its device has "Service cues" in a service (the app's words; "Song cues" are sent as saved).
 
 A device either calls what's saved with each song ("song", the same numbers every week), or has sounds or looks made for one
 service, in order ("set"). Then the numbers belong to the service: the cues stay on the same sections, and each different
@@ -126,7 +126,7 @@ def _sent(d: dict, n: int) -> tuple:
     c = d["count"]
     if d["type"] == "osc":
         text = c["text"].replace("{n}", str(c["first"] + n))
-        why = "" if "{n}" in c["text"] and text.startswith("/") else "its command for a set isn't typed in Settings"
+        why = "" if "{n}" in c["text"] and text.startswith("/") else "its service cue command isn't typed in Settings"
         return ("osc", text), f"Cue {c['first'] + n}", why
     bank = c["bank"] if c["bank"] >= 0 else None
     if c["how"] == "note":
@@ -134,10 +134,10 @@ def _sent(d: dict, n: int) -> tuple:
         return ("note", k, 127), f"Note {k}", "" if k <= 127 else "there are only notes up to 127"
     if c["how"] == "snap":
         k = c["first"] + n // c["per"]
-        msg, what = ("sound", bank, k, c["cc"], n % c["per"]), f"Preset {k + 1}, snapshot {n % c['per'] + 1}"
+        msg, what = ("sound", bank, k, c["cc"], n % c["per"]), f"Program {k}, CC {c['cc']} = {n % c['per']}"
     else:
         k = c["first"] + n
-        msg, what = ("program", bank, k), f"Preset {k + 1}"
+        msg, what = ("program", bank, k), f"Program {k}"
     return msg, what, "" if k <= 127 else "there are only programs up to 127"
 
 

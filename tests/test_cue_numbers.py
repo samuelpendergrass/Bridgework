@@ -44,8 +44,8 @@ def test_a_service_counts_through_the_set(root):
     saved = cues.load(f)
     p = service(root, d3={"mode": "set"})
     first, again = shown(p, "d1")
-    assert first == [("Clean", "Preset 1, snapshot 1", ""), ("", "CC 11 = 90", ""), ("Lead", "Preset 1, snapshot 2", "")]
-    assert again[0] == ("Lead", "Preset 1, snapshot 2", "")                                # the song comes back turned around
+    assert first == [("Clean", "Program 0, CC 69 = 0", ""), ("", "CC 11 = 90", ""), ("Lead", "Program 0, CC 69 = 1", "")]
+    assert again[0] == ("Lead", "Program 0, CC 69 = 1", "")                                # the song comes back turned around
     assert shown(p, "d3") == [[("Blue", "Cue 1", ""), ("", "Cue 2", "")], [("", "Cue 2", ""), ("Blue", "Cue 1", "")]]
     out = app.build_service(root, "1", "made-up", 1.0, "Default")
     got = tracks(root / "Services" / out["folder"] / out["file"])
@@ -55,8 +55,8 @@ def test_a_service_counts_through_the_set(root):
     assert shown(service(root, d1={"mode": "song"}), "d1")[0][0] == ("Clean", "Program 40", "")
     cues.save_devices(f, [dict(PEDALS, set={"how": "program", "first": 127, "reuse": False}), MA3])
     p = service(root, d1={"mode": "set"}, d3={"mode": "set"})
-    assert [x[1:] for s in shown(p, "d1") for x in s if "CC" not in x[1]] == [("Preset 128", "")] + [(f"Preset {n}", "there are only programs up to 127") for n in (129, 130, 131)]
-    assert shown(p, "d3")[0][0] == ("Blue", "Cue 1", "its command for a set isn't typed in Settings")
+    assert [x[1:] for s in shown(p, "d1") for x in s if "CC" not in x[1]] == [("Program 127", "")] + [(f"Program {n}", "there are only programs up to 127") for n in (128, 129, 130)]
+    assert shown(p, "d3")[0][0] == ("Blue", "Cue 1", "its service cue command isn't typed in Settings")
 
 
 def test_numbers_stay_once_the_board_is_built(root):
@@ -69,11 +69,11 @@ def test_numbers_stay_once_the_board_is_built(root):
     lock = {"set": {"group": "run"}, "at": {c["sound"]: c["n"] for c in cs}}
     cues.save(f, [cue(1, 0, "d1", "program", "Intro"), cue(1, 4, "d1", "program", "Clean"), cue(2, 0, "d1", "program", "Lead")])
     p = service(root, d1={"lock": lock})
-    assert [x[:2] for x in shown(p, "d1")[0]] == [("Intro", "Preset 1, snapshot 3"), ("Clean", "Preset 1, snapshot 1"), ("Lead", "Preset 1, snapshot 2")]
+    assert [x[:2] for x in shown(p, "d1")[0]] == [("Intro", "Program 0, CC 69 = 2"), ("Clean", "Program 0, CC 69 = 0"), ("Lead", "Program 0, CC 69 = 1")]
     assert [c["label"] for s in p["preview"]["segments"] for c in s.get("cues") or [] if c["new"]] == ["Intro", "Intro"]
     out = app.build_service(root, "1", "made-up", 1.0, "Default")
     said = out["log"]
-    assert said.count("Intro (Preset 1, snapshot 3) was added after Helix was built") == 1 and build_notes.KINDS["cue-new"][0] == "check"
+    assert said.count("Intro (Program 0, CC 69 = 2) was added after Helix's numbers were kept") == 1 and build_notes.KINDS["cue-new"][0] == "check"
 
 
 def test_a_board_imported_for_the_service_gives_the_numbers(root):
@@ -97,7 +97,7 @@ def test_a_board_imported_for_the_service_gives_the_numbers(root):
     out = app.build_service(root, "1", "made-up", 1.0, "Default")
     clips = tracks(root / "Services" / out["folder"] / out["file"])["Helix"][1]
     assert [x[3] for x in clips[:3]] == [1, -1, 1] and "has no snapshot called Solo" in out["log"]
-    # the same service back on song patches, with the setlist kept for later
+    # the same service back on song cues, with the setlist kept for later
     got = with_(boards={"d1": own}, cue_sets={"d1": {"mode": "song"}})
     assert shown(got, "d1")[0][0] == ("lead", "Program 40", "") and got["preview"]["boards"][0]["own"] is False
 
@@ -111,5 +111,5 @@ def test_sounds_picked_by_name_are_counted_too(root):
     _build(root)
     assert shown(service(root), "d1")[0] == [("", "Lead · 01A Road", ""), ("", "Clean · 01A Road", "")]
     p = service(root, d1={"mode": "set"})
-    assert shown(p, "d1")[0] == [("Lead", "Preset 1, snapshot 1", ""), ("Clean", "Preset 1, snapshot 2", "")]
+    assert shown(p, "d1")[0] == [("Lead", "Program 0, CC 69 = 0", ""), ("Clean", "Program 0, CC 69 = 1", "")]
     assert p["preview"]["boards"][0]["board"] is None

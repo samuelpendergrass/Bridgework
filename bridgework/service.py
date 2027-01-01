@@ -813,7 +813,7 @@ def cue_tracks(layout: Layout, notes: List[str], spans: dict, production=None) -
         if (d.get("count") or {}).get("lock") is not None:
             new = {f["sound"]: f for f in cues.fires(parts, [d]) if f.get("new")}
             for f in new.values():
-                notes.append(Note(f"{f['part']['ps'].label}: {f['cue']['label'] or 'a cue'} ({f['what']}) was added after {d['name']} was built",
+                notes.append(Note(f"{f['part']['ps'].label}: {f['cue']['label'] or 'a cue'} ({f['what']}) was added after {d['name']}'s numbers were kept",
                                   "cue-new", f["part"]["ps"].item.id))
     return out
 

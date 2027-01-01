@@ -2,7 +2,7 @@
 
 The chat is part of Bridgework. It was tried on a `chat` branch first; its work goes to `main` like everything else now.
 It runs on a model on the same Mac, with no account (Settings > Local model). An AI from elsewhere works through the Claude
-desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/actions.py`).
+desktop add-on (`connect/claude/`), which has the same commands and questions (`bridgework/addon.py`).
 
 ## The design the owner has seen
 **One conversation, two places:**
@@ -37,7 +37,15 @@ desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/act
 
 ## How it's built
 - `chat.py` looks up the service, the song and the sections the words mean before the model sees a message, so a small model
-  has less to get wrong. The model has `read_service`, `read_song`, `change_part`, `use_dynamics`, `propose_change`, `propose_mix` and `last_played`; nothing it can call saves anything.
+  has less to get wrong. Nothing the model can call saves anything.
+- **Commands** (`commands.py`). A request goes first to the steps that know its wording (below), which are instant. Whatever they don't
+  hear goes to the model, which picks one command and fills in its blanks: `new_intro`, `add_section`, `make_instrumental`, `use_dynamics`,
+  `borrow_bars`, `leave_out`, `repeat_section`, `play_from`, `make_shorter`, `set_order`, `use_arrangement`, or `not_sure` when it could be
+  two things. It also has `read_service`, `read_song`, `propose_mix`, `last_played` and `cant_do`. Commands run the same code as the
+  steps, so they ask the same questions and make the same changes. To teach the chat something new, add a command, not a wording.
+  - A blank nothing in the message is about is emptied (`grounded`), so Bridgework asks instead of taking the model's guess.
+  - `settled` puts right a few mix-ups where what was said is plain: "finish on chorus 2" filled in as where to start, or "into the bridge" as after it.
+  - `doubt` sends a command back once when it leaves out something other than what was said, or would lose sections on borrowed tracks.
 - Bridgework writes what a change does ("That's the song from Chorus 2 to its own ending") from the section numbers, not the model.
 - Apply saves the arrangement and uses it in the service, or neither. Undo takes back both, unless something was changed since.
 - A song open in the Song editor on this page: Apply asks to save what's unsaved, changes the song, and opens it again. A song
@@ -52,7 +60,7 @@ desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/act
   read is kept until Bridgework quits. There's no field for who led a song, so the note on the song comes first, then who was
   scheduled, and the answer says which it is. Bridgework words it, so the model can't get the key wrong. A note naming someone else
   rules that day out.
-- One part changed ("use the turnaround as the intro"): `change_part` starts from what the song plays in the service, or the
+- One part changed ("take out the turnaround"): `leave_out`, `repeat_section` and another intro start from what the song plays in the service, or the
   change that's waiting, and keeps the rest with its fades and cues, so the model never has to list the whole song. Another intro takes
   the place of the one there, unless they say "before" or "keep".
 - **What a change starts from** (`_playing`): the change that's waiting, else what the service plays. "Build a version with..." starts
@@ -66,11 +74,11 @@ desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/act
 - **Dynamics** (`dynamics.py`), "use Verse 3 dynamics for Verse 1 and Verse 2": Bridgework hears it and swaps only the audio of those
   blocks, as dropping a section onto another does in the Arrangements tab. Lyrics stay with their own sections and nothing moves. If
   it isn't clear whose dynamics, or where, it asks. Feel, vibe, energy, intensity and the like are the same thing (`FEEL`). Volume
-  and levels are too, but only from one section to another: "keys volume down in Verse 1" is a mix. The model has `use_dynamics` for wording that isn't heard.
+  and levels are too, but only from one section to another: "keys volume down in Verse 1" is a mix. Wording it doesn't hear gets to the model's `use_dynamics`.
 - **Vocal tracks are off** on a block that plays another section's audio, as they'd sing its words (`"vocals": false` on the block).
   "Keep the vocals" in the message leaves them on, and so does Vocals in the Arrangements tab. An arrangement saved without it plays
   as it always did.
-- **Alternate intros** (`alt_intro.py`) don't go to the model, which kept starting the song at the section asked for. Bridgework hears
+- **Alternate intros** (`alt_intro.py`). Bridgework hears
   the wording, always asks which section unless one was named, then asks once how what follows should play: every verse before the
   first chorus, down or with another verse's dynamics and their own lyrics. The intro is that section's music under the name Intro
   with its lyrics off, which also leaves the vocal tracks out. It takes the place of the Intro, or of the turnaround or instrumental
