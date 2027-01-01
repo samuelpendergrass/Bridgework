@@ -28,8 +28,14 @@ const chInput=h("div",{class:"chinput",id:"chinput",contenteditable:"true",role:
 const chSend=h("button",{class:"chsend",title:"Send","aria-label":"Send",onclick:()=>chGo()},svg(CHICON.up,17));
 const chParts=()=>[...chInput.childNodes].map(n=>n.dataset&&n.dataset.section?{section:+n.dataset.section,name:n.textContent,song:n.dataset.song}:{text:n.textContent.replace(/\u00a0/g," ")});
 const chReady=()=>{const on=!!chInput.textContent.trim();chSend.classList.toggle("on",on);chSend.disabled=!on};
+// the chat reads what's saved: what's changed in the open Song editor and isn't yet is asked about first, once
+let chAsIs=false;
+async function chSaved(){const w=ed.folder&&openInEditor({folder:ed.folder}),s=w&&song(ed.folder);if(!w||!w.bwDirty()){chAsIs=false;return true}
+ if(chAsIs||view!=="editor"&&chContext().song!==ed.folder)return true;let kept=false;
+ const ok=await askLeave((s?"“"+s.title+"”":"This song")+" has changes in the Song editor that aren't saved. The chat works from what's saved.",async()=>{await w.bwSave();kept=true},"Ask without saving");
+ chAsIs=ok&&!kept;return ok}
 async function chGo(){const parts=chParts();if(CH.busy||!parts.map(p=>p.text||p.name).join("").trim())return;
- chMenuShut();chHid=0;if(await chDo("send",{parts,context:chContext()})){chInput.textContent="";chReady()}}
+ chMenuShut();if(!(await chSaved()))return;chHid=0;if(await chDo("send",{parts,context:chContext()})){chInput.textContent="";chReady()}}
 function chSay(text){chInput.textContent=text;chReady();chFocus();chFind();chAsk()}
 function chFocus(){if(view!=="chat"&&!chStripped()){go("chat");setTimeout(chFocus,0);return}
  chInput.focus();const s=getSelection();s.selectAllChildren(chInput);s.collapseToEnd()}
@@ -105,7 +111,7 @@ function chKey(e){if(e.isComposing)return;if(!(e.metaKey||e.ctrlKey))e.stopPropa
  if(e.key==="Enter"){e.preventDefault();chGo()}}
 
 // ---- a change: listen, look, apply, undo
-const chMixed=c=>c.kind==="mix",chWord=c=>chMixed(c)?"Mix: "+c.short:c.short+", "+clock(c.seconds)+(c.update?" · changes this arrangement":c.saving?" · new arrangement":"");
+const chMixed=c=>c.kind==="mix",chWord=c=>chMixed(c)?"Mix: "+c.short:c.short+", "+clock(c.seconds)+(c.update?" · changes this arrangement":c.saving?" · new arrangement"+(c.start?" from "+c.start:""):"");
 const chDone=c=>chMixed(c)?(c.used?c.day+" now plays "+c.title+" with the mix “"+c.name+"”":"The mix “"+c.name+"” is saved with "+c.title):c.used?c.day+" now plays "+c.name:c.name+" is saved with "+c.title;
 // the song's window when the Song editor has it: saved first, since it reads the song again afterwards
 async function chSave(what,t){const c=t.change,w=openInEditor({folder:c.song});let session="";
@@ -144,7 +150,7 @@ function chBars(c){const own=(SECS[c.song]&&SECS[c.song].got||{}).colors,sum=x=>
 const chMix=c=>h("div",{class:"chmix",role:"list","aria-label":"Tracks in "+c.name},...c.rows.map(r=>{const moved=r.on!==r.was_on||r.on&&r.db!==r.was_db;
  return h("span",{role:"listitem",class:(r.on?"":"off")+(moved?" moved":""),title:r.name+(r.on?" plays"+(r.db?", "+r.db+" dB":""):" is off")+(moved?" (different from now)":"")},r.name+(r.on&&r.db?" "+(r.db>0?"+":"−")+Math.abs(r.db)+" dB":""))}));
 // a question with its answers as buttons; typing an answer works too
-const chAsks=t=>h("div",{class:"chasks",role:"group","aria-label":"Answers"},...t.ask.map(a=>h("button",{class:"chsug",disabled:CH.busy||null,title:a.why||null,onclick:()=>{chHid=0;chDo("send",{parts:a.send,context:chContext()})}},
+const chAsks=t=>h("div",{class:"chasks",role:"group","aria-label":"Answers"},...t.ask.map(a=>h("button",{class:"chsug",disabled:CH.busy||null,title:a.why||null,onclick:async()=>{if(!(await chSaved()))return;chHid=0;chDo("send",{parts:a.send,context:chContext()})}},
  a.send[0].section?h("i",{style:"background:"+sectionColor(a.label)}):"",a.label,a.why?h("em",{text:a.why}):"")));
 const chLook=c=>chMixed(c)?chMix(c):chBars(c);
 function chCard(t){const c=t.change,d=c.seconds-c.was_seconds,open=c.status==="new",facts=chMixed(c)?[c.used?"Used in "+c.called:"Saved with the song, not used in a service",c.first?"It’s the song’s first mix, so other services use it too unless they pick another":""].filter(Boolean):[c.saving,c.follows,d?clock(Math.abs(d))+(d<0?" shorter":" longer")+" than "+(c.used?"now":"the whole song"):"",c.used?"":c.update?"Not used in a service":"Saved with the song, not used in a service"].filter(Boolean);

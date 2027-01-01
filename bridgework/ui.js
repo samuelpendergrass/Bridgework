@@ -74,11 +74,11 @@ function ask(question,yes,o={}){return new Promise(done=>{let out=false;const m=
  const go=mk("button","btn "+(o.danger?"danger":"primary"),yes||"OK"),no=mk("button","btn",o.no||"Cancel"),btns=mk("div","dlgbtns");btns.append(no,go);
  const w=popup(m[1].trim(),[more?mk("div","dlgtext",more):"",btns],{width:460,focus:go,closed:()=>done(out)});go.onclick=()=>{out=true;w.close()};no.onclick=()=>w.close()})}
 // before leaving something with unsaved changes: Save (and go), Stay, or Leave without saving. True when it's all right to go.
-// `what` says what has the changes. save() saves them; if it throws, the window says why and stays open, so nothing is lost
+// `what` says what has the changes, `without` what the last button does. save() saves them; if it throws, the window says why and stays open, so nothing is lost
 let LEAVING=false;
-function askLeave(what,save){if(LEAVING)return Promise.resolve(false);LEAVING=true;
+function askLeave(what,save,without="Leave without saving"){if(LEAVING)return Promise.resolve(false);LEAVING=true;
  return new Promise(done=>{let out=false,busy=false;
- const go=mk("button","btn primary","Save"),stay=mk("button","btn","Stay"),drop=mk("button","btn danger left","Leave without saving"),err=mk("div","errbox"),btns=mk("div","dlgbtns");
+ const go=mk("button","btn primary","Save"),stay=mk("button","btn","Stay"),drop=mk("button","btn danger left",without),err=mk("div","errbox"),btns=mk("div","dlgbtns");
  err.hidden=true;err.setAttribute("role","alert");btns.append(drop,stay,go);
  const set=b=>{busy=b;go.disabled=stay.disabled=drop.disabled=b;go.textContent=b?"Saving…":"Save"};
  const w=popup("Save your changes?",[mk("div","dlgtext",what),err,btns],{width:460,focus:go,locked:()=>busy,closed:()=>{LEAVING=false;done(out)}});
