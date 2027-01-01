@@ -30,6 +30,7 @@ const FIND=[
  {in:"Service",t:"Stop or play through after a song",at:"between songs",w:"pause stop continue playback transition flow straight automatically next wait",after:1,pick:fdBetween,none:NO_BETWEEN,spot:fdPart("Playback")},
  {in:"Service",t:"Key for this service",at:"a song",w:"key transpose pitch higher lower capo sing range semitones",song:1,pick:fdRow,none:NO_SONG,spot:fdPart("Key")},
  {in:"Service",t:"Tempo for this service",at:"a song",w:"tempo bpm speed faster slower",song:1,pick:fdRow,none:NO_SONG,spot:fdPart("Tempo")},
+ {in:"Service",t:"Slow a song down partway through",at:"a song, under Sections",w:"slow down slower ritard rit end down chorus ease speed up",song:1,pick:fdRow,none:NO_SONG,spot:fdPart("Sections")},
  {in:"Service",t:"Arrangement for this service",at:"a song",w:"arrangement version order shorter structure pick choose",song:1,pick:fdRow,none:NO_SONG,spot:fdPart("Arrangement")},
  {in:"Service",t:"Change a song for this service only",at:"a song › Arrangement",w:"change edit add cut move repeat parts section down chorus tag weekend one off version arrangement once save to song",song:1,pick:fdRow,none:NO_SONG,spot:()=>document.getElementById("verchange")||fdPanel()},
  {in:"Service",t:"Mix for this service",at:"a song",w:"mix volume levels mute stems tracks pick choose",song:1,pick:fdRow,none:NO_SONG,spot:fdPart("Mix")},
@@ -68,6 +69,7 @@ const FIND=[
  {in:"Song",t:"Save & build the song",at:"top right",w:"save build make ableton live als set finish",spot:fdQ(".edbar .buildbar")},
  // the Library
  {in:"Library",t:"Add a song",at:"Add song",w:"add new song import multitracks download ableton zip upload create mp3 recording bridgework",run:()=>addSongDialog()},
+ {in:"Library",t:"Sort the songs",at:"the list's headings",w:"sort order songs alphabetical most played recently played last played least year date added newest artist key bpm",spot:fdQ("#sortbtn")},
  {in:"Library",t:"Library folders",at:"the folders",w:"folder folders campus organize add planning center list browse",spot:fdQ(".libside")},
  {in:"Library",t:"Move or loan a song",at:"Folder",w:"move song folder loan borrow share campus organize put",song:1,spot:fdQ('.songopen [data-part="folder"]')},
  {in:"Library",t:"Keep a song on this Mac",at:"Google Drive",w:"offline download google drive online cloud mac available pin missing local files wifi",song:1,spot:fdQ('tr.sel [data-part="drive"]')},
@@ -92,6 +94,7 @@ const FIND=[
  {in:"Settings",t:"Drum trigger tracks",at:"Production tracks",to:"production/trg-h",w:"drum trigger triggers gate enable tone output"},
  {in:"Settings",t:"LTC output",at:"Production tracks",to:"production/ltc-h",w:"ltc timecode smpte lights lighting output"},
  {in:"Settings",t:"MIDI and OSC devices",at:"Production tracks",to:"production/cued-h",w:"midi osc device devices output channel port helix pedalboard lights lighting cues"},
+ {in:"Settings",t:"Song shortcuts: MIDI notes and keys",at:"Controllers",to:"controllers/songn-h",w:"controller controllers midi note notes channel pad pads launchpad keyboard shortcut shortcuts locator locators jump"},
  {in:"Settings",t:"Lyric text rules",at:"Lyrics",to:"propresenter/lr-h",w:"lyrics text rules comma punctuation characters remove question marks propresenter"},
  {in:"Settings",t:"Lyric editor snap",at:"Lyrics",to:"propresenter/le-h",w:"lyrics lyric snap grid tap timing"},
  {in:"Settings",t:"ProPresenter notes and library",at:"Lyrics",to:"propresenter/midi-h",w:"propresenter midi note notes slide library playlist connect cue"},

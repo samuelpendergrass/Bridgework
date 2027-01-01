@@ -1369,8 +1369,8 @@ def test_preview_segments():
             {"kind": "item", "song": False, "title": "Sermon"},
             {"kind": "song", "song": True, "title": "Response"}]
     def placed(start, end, bpm):
-        return NS(start=start, end=end, audio_end=end + 2, transpose=-1, bpm=bpm, song=NS(bpm=bpm),
-                  placements=[NS(name="Chorus", dst_start=0, dst_end=8), NS(name="Chorus", dst_start=8, dst_end=16)])
+        return NS(start=start, end=end, audio_end=end + 2, transpose=-1, bpm=bpm, end_bpm=bpm, pulse=1.0, song=NS(bpm=bpm, numerator=4, set_path=""),
+                  seconds=lambda a, b: (b - a) * 60 / bpm, placements=[NS(name="Chorus", dst_start=0, dst_end=8), NS(name="Chorus", dst_start=8, dst_end=16)])
     center, response = placed(20, 120, 60), placed(148, 248, 75)
     item = lambda a, b: NS(song=None, start=a, end=b)
     layout = NS(songs=[center, response],
@@ -2475,6 +2475,33 @@ def test_song_shortcuts_go_by_the_song_number_and_stop_at_nine(monkeypatch):
     assert service.locator_mappings(more)[9:] == [None, None]
     said = [d for d in describe(more.notes, more) if d["title"] == "More than 9 songs"]
     assert [(d["level"], d["item"]) for d in said] == [("check", "10")] and "10. Song 10, 11. Song 11" in said[0]["line"]
+
+
+def test_song_notes_from_settings(tmp_path):
+    from bridgework import app, service
+    from bridgework import layout as paths
+    usual = service.SONG_NOTES_DEFAULT
+    ours = {"channel": 3, "notes": [60, "61", None, "", 64, 65, 66, 67, 68]}
+    want = {"channel": 3, "notes": [60, 61, None, None, 64, 65, 66, 67, 68]}
+    assert service.clean_song_notes(ours) == want and service.clean_song_notes(None) == usual
+    for bad in ({"channel": 0}, {"channel": 17}, {"notes": [60]}, {"notes": [128] + [None] * 8}, {"notes": ["x"] + [None] * 8},
+                {"notes": [60, 60] + [None] * 7}):
+        with pytest.raises(ValueError):
+            service.clean_song_notes({**want, **bad})
+    (tmp_path / "Config").mkdir()
+    try:
+        paths.write_settings(tmp_path, {"song_notes": want})
+        app.apply_shared(tmp_path, force=True)
+        ps = lambda n: service.PlacedSong(service.PlanItem("song", f"S{n}"), si.Song(tmp_path, "x", "C", 70.0, 4, [], []), [], n * 8.0, 0)
+        lay = service.Layout([ps(1), ps(2), ps(3)], [(8.0, "S1"), (16.0, "S2"), (24.0, "S3")], [], [])
+        maps = service.locator_mappings(lay)
+        assert maps == [("1", 60), ("2", 61), ("3", -1)]
+        assert '<Channel Value="2" />' in service._mapping(*maps[0]) and '<Channel Value="-1" />' in service._mapping(*maps[2])
+        paths.write_settings(tmp_path, {"song_notes": {"channel": "loud"}})         # a file broken by hand: the usual notes
+        app.apply_shared(tmp_path, force=True)
+        assert service.SONG_NOTES == usual
+    finally:
+        service.configure({})
 
 
 def test_locators_keep_the_templates_keys_for_next_and_previous():

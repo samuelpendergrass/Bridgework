@@ -11,7 +11,8 @@ Layout (all positions in beats, 4/4):
   * One Click, Guide and Sections track (and the lyrics tracks) for the whole
     service; song stems are pitched to the plan's key. Click and Guide are
     never pitched.
-  * Tempo automation changes at each song's count-in, and in the silent gap before it (join_steps). What still
+  * Tempo automation changes at each song's count-in, in the silent gap before it (join_steps), and inside a song
+    whose arrangement slows down (tempo.py). What still
     rings then keeps its own speed (Bend).
 
 The set is written to the Services folder; audio stays in the Library and is
@@ -26,7 +27,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from . import als, arrange, song_lyrics, spanish_lyrics
+from . import als, arrange, song_lyrics, spanish_lyrics, tempo as tempo_lane
 from . import rehearsal
 from . import song_import as si
 from .build_notes import Note, song_kind, song_note
@@ -74,6 +75,7 @@ class PlanItem:
     gap_before: Optional[float] = None   # bars of space between the song before and this one's count-in (set by hand)
     land_before: Optional[float] = None  # beats of the song before, from its End to this song's first downbeat (set by hand)
     land_on: str = "beat"                # where it lands when nothing is set: the song before's next "beat" or "bar"
+    steady: bool = False                 # one tempo all through, whatever its arrangement says (the rehearsal mixes)
 
 
 @dataclass
@@ -83,6 +85,7 @@ class PlacedSong:
     placements: List[si.Placement]
     start: float
     transpose: int
+    laid: int = 0          # how many of the layout's tempo steps there are once its own are in: the rest come after it
 
     @property
     def end(self) -> float:
@@ -100,6 +103,27 @@ class PlacedSong:
     def bpm(self) -> float:
         """The tempo the song plays at in this service."""
         return self.item.bpm or self.song.bpm
+
+    @property
+    def pulse(self) -> float:
+        """One beat as it's counted, in quarter notes: one and a half in 6/8, 9/8 and 12/8."""
+        return 1.5 if re.fullmatch(r"(6|9|12)/8", self.song.meter or "") else 1.0
+
+    @property
+    def slows(self) -> Tuple[List[Tuple[float, float]], List[float]]:
+        """Where its arrangement slows it down: (steps, ramps) in beats from its start (tempo.of_song)."""
+        return ([], []) if self.item.steady else tempo_lane.of_song(self.placements, self.bpm, self.song.numerator or BAR)
+
+    @property
+    def end_bpm(self) -> float:
+        """The tempo it ends at: its own, unless it slows down on the way."""
+        steps = self.slows[0]
+        return steps[-1][1] if steps else self.bpm
+
+    def seconds(self, a: float, b: float) -> float:
+        """Real time between two beats of the song, from its start."""
+        steps, ramps = self.slows
+        return tempo_lane.seconds([(0.0, self.bpm)] + steps, ramps, a, b)
 
     @property
     def count_in(self) -> float:
@@ -145,7 +169,7 @@ class Join:
     land: float                 # where the next song's first downbeat lands
     gap: float                  # seconds from the End to the next count-in (negative: it starts before the End)
     count: float                # the next song's count-in, in its own beats
-    bpm: float                  # the first song's tempo
+    bpm: float                  # the first song's tempo, where it ends
     next_bpm: float
     beat: float                 # where it lands by itself, on the next beat
     bar: float                  # and on the next bar
@@ -191,33 +215,26 @@ class Layout:
     cramped: dict = field(default_factory=dict)          # "<id>|<id>" -> (bars set by hand, bars a key-change pad wanted)
     joins: Dict[str, Join] = field(default_factory=dict)  # "<id>|<id>" -> how a song follows the song before
     meters: List[Tuple[float, str]] = field(default_factory=list)    # (beat, meter): a short bar, so a song starts on a bar line
+    ramps: List[float] = field(default_factory=list)     # the beats of the tempo steps that ease into the next one (tempo.py)
 
     def seconds(self, a: float, b: float) -> float:
         """Real time from beat a to beat b under the tempo steps."""
-        steps = self.tempo or [(0.0, 120.0)]
-        total = 0.0
-        for i, (t, bpm) in enumerate(steps):
-            nxt = steps[i + 1][0] if i + 1 < len(steps) else float("inf")
-            lo, hi = max(a, t if i else float("-inf")), min(b, nxt)
-            if hi > lo:
-                total += (hi - lo) * 60.0 / bpm
-        return total
+        return tempo_lane.seconds(self.tempo or [(0.0, 120.0)], self.ramps, a, b)
 
     def bend(self, ps: PlacedSong) -> Optional[Bend]:
         """How `ps` keeps its own speed past where the set's tempo changes for the next song (None: it needn't)."""
         seg = next((g for g in self.segments if g.song is ps), None)
         if seg is None or seg.stop is not None:         # it has rung out before the next one starts
             return None
-        own, at, now = ps.start, ps.start, ps.bpm
+        own = at = self.tempo[ps.laid - 1][0]           # from the last of its own steps it plays at the tempo it ends at
+        last = now = self.tempo[ps.laid - 1][1]
         points: List[Tuple[float, float]] = []
-        for t, bpm in self.tempo:
-            if t <= ps.start + ps.count_in + 1e-6:      # its own steps
-                continue
-            own, at = own + (t - at) * ps.bpm / now, t
-            if points or abs(bpm - ps.bpm) > 1e-6:
+        for t, bpm in self.tempo[ps.laid:]:
+            own, at = own + (t - at) * last / now, t
+            if points or abs(bpm - last) > 1e-6:
                 points.append((own, at))
             now = bpm
-        return Bend(points, now / ps.bpm) if points else None
+        return Bend(points, now / last) if points else None
 
 
 def group_stems(ps: PlacedSong) -> list:
@@ -318,6 +335,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
     item_tail = item_tail or {}
     read: dict = {}
     tempo: List[Tuple[float, float]] = []
+    ramps: List[float] = []
     joins: Dict[str, Join] = {}
     meters: List[Tuple[float, str]] = []
     line = 0.0                         # a bar line: the bars count from the last song that needed a short bar before it
@@ -329,14 +347,13 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         """The beat a song starts on after `last`, with no pause between: its count-in is placed so that its first
         downbeat lands on a beat of `last`. Adds the tempo steps, and the short bar if it takes one."""
         nonlocal line
-        it, bpm = ps.item, last.bpm
+        it, bpm = ps.item, last.end_bpm
         count = ps.count_in * bpm / ps.bpm                # its count-in, in the last song's beats
         same = (last.item.key or last.song.key) and (last.item.key or last.song.key) == (it.key or ps.song.key)
         wait = key_change_pad_start(0, bpm, *kc) if kc else None
         least = wait if kc else (same_key_gap if same_key_gap is not None and same else gap) * BAR
         early = 0.05 * bpm / 60                           # beats: a count-in this much over the Ending isn't heard
-        measure = float(last.song.numerator or BAR)
-        pulse = 1.5 if re.fullmatch(r"(6|9|12)/8", last.song.meter or "") else 1.0
+        measure, pulse = float(last.song.numerator or BAR), last.pulse
         beat, bar = (max(0.0, math.ceil((least + count - early) / x) * x) for x in (pulse, measure))
         given = it.gap_before if it.gap_before is not None else gap_given
         if it.land_before is not None:
@@ -355,6 +372,9 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
                               f"starts, because the time between was set by hand.", "pad-late", between=tkey,
                               line=_too_tight(last.item, it, *cramped[tkey])))
         start, steps = join_steps(last.end, bpm, secs, ps.count_in, ps.bpm)
+        if ramps and steps[0][0] < tempo[-1][0]:           # it comes in while the song before is still slowing down
+            tempo[:], ramps[:] = tempo_lane.cut(tempo, ramps, steps[0][0])
+            last.laid = len(tempo)
         tempo.extend(steps)
         over = (start - line) % BAR
         if min(over, BAR - over) > 1e-6:
@@ -404,7 +424,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         if it.kind != "song":
             stop_after_song()
             bars = NONSONG_BARS
-            bpm = (songs[-1].bpm if songs else first_bpm) or 120.0
+            bpm = (songs[-1].end_bpm if songs else first_bpm) or 120.0
             end = tail = None
             if item_tail.get(it.id) and item_seconds.get(it.id):
                 # the countdown: its End is where the clock reads zero; the file plays on under what follows
@@ -431,7 +451,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
                 # countdown's clock has run out, so AbleSet shows it; Straight in has none
                 locators.append((t, f"{CALL_TO_WORSHIP} [nosong]"))
                 t += BAR
-                t += int(-(-item_extra[it.id] * (songs[-1].bpm if songs else first_bpm) / 60 // BAR)) * BAR
+                t += int(-(-item_extra[it.id] * (songs[-1].end_bpm if songs else first_bpm) / 60 // BAR)) * BAR
                 continue
             t += BAR
             continue
@@ -451,7 +471,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
         kc = key_change(prev, it, song) if key_change and rolling else None
         if kc and last is None:              # the countdown, into the first song
             wait, pad_in = kc
-            bpm = songs[-1].bpm if songs else (first_bpm or it.bpm or song.bpm)
+            bpm = songs[-1].end_bpm if songs else (first_bpm or it.bpm or song.bpm)
             # whole bars after the zero point (which may not be on a bar line)
             lead = key_change_pad_start(prev.end, bpm, wait, pad_in) + PAD_LEAD_BARS * BAR - prev.end
             need = prev.end + -(-lead // BAR) * BAR
@@ -502,6 +522,10 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
             placed.start = t
         else:
             tempo.append((t if songs else 0.0, placed.bpm))
+        steps, eased = placed.slows
+        tempo.extend((t + b, v) for b, v in steps)
+        ramps.extend(t + b for b in eased)
+        placed.laid = len(tempo)
         songs.append(placed)
         segments.append(Segment(it, t, placed.end, placed))
         locators.append((t, placed.title))
@@ -512,7 +536,7 @@ def lay_out(items: List[PlanItem], find_folder, routes=None, gap: float = GAP_BA
     stop_after_song()
     notes += past_shortcuts(songs)
 
-    return Layout(songs, sorted(locators), tempo, notes, playlist, segments, sorted(pauses), stretched, cramped, joins, meters)
+    return Layout(songs, sorted(locators), tempo, notes, playlist, segments, sorted(pauses), stretched, cramped, joins, meters, ramps)
 
 
 PAUSE_NAME = "Pause +PAUSE"
@@ -534,22 +558,59 @@ def group_output(body: str, output: str) -> str:
 
 # --- writing ---------------------------------------------------------------------
 
-LOCATOR_CHANNEL = 9         # channel 10, as Live stores it
 # Notes that start songs 1 to 9: a pad controller's rows of four, as in the Christmas Eve 2026 set (1-4 on one row,
-# 5-8 on the row below; 9 begins the row above, and 48 and 49 are Live's Play and Stop there). Like the keys, they stop at 9
-LOCATOR_NOTES = (40, 41, 42, 43, 36, 37, 38, 39, 44)
+# 5-8 on the row below; 9 begins the row above, and 48 and 49 are Live's Play and Stop there). Like the keys, they stop at 9.
+# Settings > Controllers changes them (Config/settings.json "song_notes"); a None there is a song with no note
+SONG_NOTES_DEFAULT = {"channel": 10, "notes": [40, 41, 42, 43, 36, 37, 38, 39, 44]}
+
+
+def clean_song_notes(raw) -> dict:
+    """{"channel": 1 to 16, "notes": [nine notes, None for none]}; ValueError says what's wrong. None: the usual ones."""
+    if raw is None:
+        return {"channel": SONG_NOTES_DEFAULT["channel"], "notes": list(SONG_NOTES_DEFAULT["notes"])}
+
+    def whole(v, low, high, what):
+        try:
+            n = int(str(v).strip())
+        except ValueError:
+            n = low - 1
+        if not low <= n <= high:
+            raise ValueError(f"{what} must be a number from {low} to {high}.")
+        return n
+    most = len(SONG_NOTES_DEFAULT["notes"])
+    notes = raw.get("notes") if isinstance(raw, dict) else None
+    if not isinstance(notes, list) or len(notes) != most:
+        raise ValueError(f"There should be {most} song notes.")
+    out = [None if n is None or not str(n).strip() else whole(n, 0, 127, f"Song {i}'s note") for i, n in enumerate(notes, 1)]
+    for i, n in enumerate(out):
+        if n is not None and n in out[:i]:
+            raise ValueError(f"Songs {out.index(n) + 1} and {i + 1} have the same note, {n}.")
+    return {"channel": whole(raw.get("channel"), 1, 16, "The MIDI channel"), "notes": out}
+
+
+SONG_NOTES = clean_song_notes(None)
+
+
+def configure(cfg: dict) -> None:
+    """Put the shared settings' song notes in place (app.apply_shared)."""
+    try:
+        got = clean_song_notes(cfg.get("song_notes"))
+    except ValueError:                      # a file changed by hand: the usual notes
+        got = clean_song_notes(None)
+    SONG_NOTES.update(got)
 
 
 def locator_mappings(layout: Layout) -> List[Optional[Tuple[str, int]]]:
     """(computer key, MIDI note) for each of the layout's locators, None where it has neither. Songs go by their
     number in the service order (the numbered circles in the app), which other items don't add to: keys 1 to 9 and
-    LOCATOR_NOTES, nothing after that (past_shortcuts says so). The Call to Worship gets key 0 and no note (-1)."""
+    SONG_NOTES, nothing after that (past_shortcuts says so). The Call to Worship gets key 0 and no note (-1)."""
     numbers = {(ps.start, ps.title): n for n, ps in enumerate(layout.songs, 1)}
     out: List[Optional[Tuple[str, int]]] = []
     for t, name in layout.locators:
         n = numbers.get((t, name))
-        if n is not None and n <= len(LOCATOR_NOTES):
-            out.append((str(n), LOCATOR_NOTES[n - 1]))
+        if n is not None and n <= len(SONG_NOTES["notes"]):
+            note = SONG_NOTES["notes"][n - 1]
+            out.append((str(n), -1 if note is None else note))
         elif name == f"{CALL_TO_WORSHIP} [nosong]":
             out.append(("0", -1))
         else:
@@ -559,7 +620,7 @@ def locator_mappings(layout: Layout) -> List[Optional[Tuple[str, int]]]:
 
 def past_shortcuts(songs: List[PlacedSong]) -> List[Note]:
     """What to say when a service has more songs than there are keys and notes for."""
-    most = len(LOCATOR_NOTES)
+    most = len(SONG_NOTES["notes"])
     left = [f"{n}. {ps.title}" for n, ps in enumerate(songs, 1) if n > most]
     if not left:
         return []
@@ -570,7 +631,7 @@ def past_shortcuts(songs: List[PlacedSong]) -> List[Note]:
 def _mapping(key: str, note: int) -> str:
     """A locator's key and MIDI mapping, laid out as a set saved by Live 12.4."""
     pad = "\n\t\t\t\t\t"
-    values = (("PersistentKeyString", key), ("IsNote", "true"), ("Channel", LOCATOR_CHANNEL if note >= 0 else -1),
+    values = (("PersistentKeyString", key), ("IsNote", "true"), ("Channel", SONG_NOTES["channel"] - 1 if note >= 0 else -1),
               ("NoteOrController", note), ("LowerRangeNote", -1), ("UpperRangeNote", -1), ("ControllerMapMode", 0))
     return f"{pad}<Mapping>" + "".join(f'{pad}\t<{k} Value="{v}" />' for k, v in values) + f"{pad}</Mapping>"
 
@@ -587,29 +648,6 @@ def _set_locators(xml: str, locators: List[Tuple[float, str]], mappings=None) ->
     block = f"<Locators>\n\t\t\t<Locators>{body}\n\t\t\t</Locators>"
     return re.sub(r"<Locators>\s*(?:<Locators />|<Locators>.*?</Locators>)", lambda m: block,
                   xml, count=1, flags=re.S)
-
-
-def _set_tempo_steps(xml: str, steps: List[Tuple[float, float]]) -> str:
-    """Tempo automation: one step per song (a hair before the song starts)."""
-    m = si.main_track_at(xml)
-    head, master = xml[:m], xml[m:]
-    tempo = master[master.find("<Tempo>"):master.find("</Tempo>")]
-    target = re.search(r'<AutomationTarget Id="(\d+)"', tempo).group(1)
-    env = re.search(rf'<PointeeId Value="{target}" />.*?<Events>(.*?)</Events>', master, re.S)
-    if not env:
-        raise ValueError("template has no tempo automation lane")
-    events, eid, prev = [], 0, steps[0][1]
-    events.append(f'<FloatEvent Id="{eid}" Time="-63072000" Value="{prev:g}" />')
-    for t, bpm in steps[1:]:
-        if bpm == prev:
-            continue
-        eid += 1
-        events.append(f'<FloatEvent Id="{eid}" Time="{t - 0.01:g}" Value="{prev:g}" />')
-        eid += 1
-        events.append(f'<FloatEvent Id="{eid}" Time="{t:g}" Value="{bpm:g}" />')
-        prev = bpm
-    master = master[:env.start(1)] + "\n" + "\n".join(events) + "\n" + master[env.end(1):]
-    return head + master
 
 
 def _to_master(body: str) -> str:
@@ -792,7 +830,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
     ids = si._Ids(xml)
     xml = si._rename_returns(xml, ids)
     xml = si._set_tempo(xml, layout.tempo[0][1] if layout.tempo else 120, 4)
-    xml = _set_tempo_steps(xml, layout.tempo) if layout.tempo else xml
+    xml = tempo_lane.write(xml, layout.tempo, layout.ramps) if layout.tempo else xml
     xml = si._set_signature_steps(xml, layout.meters)
     # (the mappings' layout is known from Live 12 only)
     xml = _set_locators(xml, layout.locators, locator_mappings(layout) if si.LIVE12 else None)
@@ -1167,7 +1205,7 @@ def pad_spans(layout: Layout, plan, pads: List[str], opening: Optional[dict], no
             bkey = (b.item.key or b.song.song.key) if b is not None and b.song else ""
             is_open = bool(opening and opening["key"] == tkey)
             if (is_open and opening["kc"]) or (a.song and b is not None and b.song and akey and bkey and akey != bkey):
-                bpm_at = a.song.bpm if a.song else next((bp for tt, bp in reversed(layout.tempo) if tt <= a.end), layout.tempo[0][1] if layout.tempo else 120)
+                bpm_at = a.song.end_bpm if a.song else next((bp for tt, bp in reversed(layout.tempo) if tt <= a.end), layout.tempo[0][1] if layout.tempo else 120)
                 start = key_change_pad_start(a.end, bpm_at, pad_wait(plan, pad), pad.get("in"))
             bend = layout.bend(a.song) if a.song else None
             if bend:

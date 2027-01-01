@@ -248,6 +248,14 @@ def _born(folder: Path) -> float:
     return getattr(st, "st_birthtime", None) or st.st_ctime
 
 
+def added(folder: Path) -> int:
+    """When a song came into the Library (seconds): when its folder was made, which moving or renaming it keeps. 0 when the drive doesn't say."""
+    try:
+        return max(0, int(_born(folder)))
+    except OSError:
+        return 0
+
+
 def _name_key(parts: dict) -> tuple:
     return (parts["title"].strip().lower(), parts["artist"].strip().lower(), parts["version"].strip().lower())
 
