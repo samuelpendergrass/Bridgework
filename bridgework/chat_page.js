@@ -1,11 +1,11 @@
 // ---- the chat (chat.py) -------------------------------------------------------------
-// One conversation in two places: the whole page (#chat, from the logo) and the strip along the bottom of the Song
-// editor and the service. The box it's typed in is one element that moves between them, so what's typed comes along.
+// One conversation in two places: the whole page (#chat, from the logo) and the strip along the bottom of the
+// Library, the Song editor and the service. The box it's typed in is one element that moves between them, so what's typed comes along.
 // A change is only shown: Apply saves it. Put into app_page.html by app.app_page().
 let CH={rev:-1,busy:false,seconds:0,steps:[],turns:[],model:null},chT=null,chHid=0,chDoing="",chErr="",chDrawn="",chLastTurn=0;
 const CHP={id:0,srcs:[],timer:null,bar:null};          // a change being listened to
 const CHICON={up:'<path d="M12 19V5M5 12l7-7 7 7"/>',out:'<path d="M15 4h5v5M20 4l-6 6M9 20H4v-5M4 20l6-6"/>',check:'<path d="M5 12l5 5L20 7"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>'};
-const chEl=id=>document.getElementById(id),chStripped=()=>view==="editor"||view==="services";
+const chEl=id=>document.getElementById(id),chStripped=()=>view==="library"||view==="editor"||view==="services";
 const chSet=s=>{CH=s;clearTimeout(chT);if(s.busy)chT=setTimeout(chLoad,400)};
 // the change waiting for Apply, and whether a row of the service is the one it's to
 const chPending=()=>{const t=[...CH.turns].reverse().find(t=>t.change);return t&&t.change.status==="new"?t.change:null};
@@ -14,18 +14,21 @@ async function chLoad(){let s;try{s=await api("/api/chat")}catch(e){clearTimeout
 function chTake(s){const was=JSON.stringify(chPending());chSet(s);if(was!==JSON.stringify(chPending()))render();else chDraw()}
 async function chDo(what,body){chErr="";try{chTake(await api("/api/chat/"+what,body||{}));return true}catch(e){chErr=e.message;chDraw();return false}}
 
-// what a message is about when it doesn't say: the open service, and the song that's open or selected
+// what a message is about when it doesn't say: the open service, and the song that's open (in the Library: in its list) or selected
 function chContext(){const P=SV.P,rows=P?P.items:[],m=String(SV.sel||"").match(/^r(\d+)$/);let r=m?rows[+m[1]]:null;
- if(view==="editor"&&ed.folder){if(!r||r.folder!==ed.folder)r=rows.find(x=>x.folder===ed.folder)||null;const s=song(ed.folder);
-  return {service:P?P.folder:"",song:ed.folder,item:r?String(r.id):"",title:s?s.title:""}}
+ const f=view==="editor"?ed.folder:view==="library"?(openSong()||{}).folder||"":null;
+ if(f){if(!r||r.folder!==f)r=rows.find(x=>x.folder===f)||null;const s=song(f);return {service:P?P.folder:"",song:f,item:r?String(r.id):"",title:s?s.title:""}}
+ if(view==="library")return {service:P?P.folder:"",song:"",item:"",title:""};
  const on=r&&r.song&&r.folder;return {service:P?P.folder:"",song:on?r.folder:"",item:on?String(r.id):"",title:on?r.title:""}}
 
 // what's on screen besides: the arrangement, and the section that's picked or playing. A label taken off stays off until it would say something else
 const chOff={};let chLooks={};
-function chLooking(){const ctx=chContext(),w=view==="editor"&&ed.folder?openInEditor({folder:ed.folder}):null,at=w&&w.bwAt?w.bwAt():{},c=chPending(),r=((SV.P||{}).items||[]).find(x=>String(x.id)===ctx.item);
+// the arrangement clicked in the Library's open song; until one is, it's what the service plays
+function chLibAt(){const s=openSong(),x=s&&s.arrangements[selArr];return !x?{}:selPick!==s.folder?{shown:arrName(s,s.arrangements[0])}:x.default?{whole:true,shown:arrName(s,x)}:{arrangement:x.name}}
+function chLooking(){const ctx=chContext(),w=view==="editor"&&ed.folder?openInEditor({folder:ed.folder}):null,at=w&&w.bwAt?w.bwAt():view==="library"?chLibAt():{},c=chPending(),r=((SV.P||{}).items||[]).find(x=>String(x.id)===ctx.item);
  const out={song:ctx.title?{key:ctx.song,text:ctx.title,title:"The song it means unless you name another"}:null,
   arrangement:c&&c.song===ctx.song&&!chMixed(c)?{key:c.name,text:c.name,fixed:true,title:"The change that’s waiting: another one adds to it"}:at.arrangement?{key:at.arrangement,text:at.arrangement,open:true,title:"The arrangement that’s open: changes start from it"}:
-   r&&r.arrangement?{key:r.arrangement,text:r.arrangement,title:"What the service plays: changes start from it. Leave it out to start from the whole song"}:at.shown?{key:at.shown,text:at.shown,fixed:true,title:"The whole song"}:null,
+   at.whole?{key:"",text:at.shown,fixed:true,open:true,title:"The whole song: changes start from it"}:r&&r.arrangement?{key:r.arrangement,text:r.arrangement,title:"What the service plays: changes start from it. Leave it out to start from the whole song"}:at.shown?{key:at.shown,text:at.shown,fixed:true,title:"The whole song"}:null,
   section:at.section?{key:at.name+"/"+at.section+"/"+at.nth,at:{section:at.section,name:at.name,nth:at.nth},text:at.name,color:sectionColor(at.name),title:(at.picked?"The section that’s picked":"Where playback is")+": “this section” and “here” mean it"}:null};
  for(const k in out)if(out[k]&&chOff[k]===out[k].key||k!=="song"&&!out.song)out[k]=null;else if(out[k])delete chOff[k];
  return out}
@@ -138,7 +141,7 @@ async function chSave(what,t){const c=t.change,w=openInEditor({folder:c.song});l
  if(ok){chHush();if(w)loadEditor(c.song,null,what==="apply"&&!chMixed(c)?c.name:null,true,true);secsNow++;loadLibrary(true);if(SV.P&&SV.plan===c.plan)await loadPlanQuiet()}
  chDraw();if(!ok&&chErr)toast(chErr,true)}
 function chShow(c,where){if(where==="song"){if(chMixed(c)||view!=="editor"||ed.folder!==c.song)openEditor(c.song,chMixed(c)?"stems":"arrange");return}
- if(SV.plan!==c.plan)setService(c.st,c.plan);const i=SV.P?SV.P.items.findIndex(r=>String(r.id)===c.item):-1;if(i>=0)SV.sel="r"+i;if(view==="services")render();else go("services")}
+ if(SV.plan!==c.plan)setService(c.st,c.plan);const i=SV.P?SV.P.items.findIndex(r=>String(r.id)===c.item):-1;if(i>=0)SV.sel="r"+i;else if(!SV.P)SV.selAfterLoad=c.item;if(view==="services")render();else go("services")}
 function chHush(){clearTimeout(CHP.timer);for(const s of CHP.srcs)try{s.stop()}catch(e){}const was=CHP.id;if(CHP.bar){LS.cancel=true;LS.busy=false;CHP.bar.stop();CHP.bar=null}
  CHP.srcs=[];CHP.id=0;if(was)chDraw()}
 // what the change would sound like: the song mixed in its new order, in the service's key and tempo, as Listen does it
@@ -202,7 +205,7 @@ function chRows(){const t=CH.turns[CH.turns.length-1],wait=CH.turns.find(t=>t.ch
  return [...(wait?chRow(wait):[]),...(t===wait||t.who==="you"||t.id<=chHid?[]:chRow(t))]}
 function chRow(t){const c=t.change;
  const shut=h("button",{class:"chopen",title:"Close","aria-label":"Close",onclick:()=>{chHid=t.id;chDraw()}},svg(CHICON.x,15));
- if(c&&c.status==="new"){const at=view==="editor"?"song":"service";return [h("div",{class:"chrow chchange"},h("strong",{class:"chname",text:c.title+": "+c.name}),h("span",{class:"chwhat",text:chWord(c),title:t.text}),chState(c),h("span",{class:"grow"}),chListenBtn(t,true),
+ if(c&&c.status==="new"){const at=view==="editor"?"song":view==="services"?"service":"";return [h("div",{class:"chrow chchange"},h("strong",{class:"chname",text:c.title+": "+c.name}),h("span",{class:"chwhat",text:chWord(c),title:t.text}),chState(c),h("span",{class:"grow"}),chListenBtn(t,true),
    c.used?h("div",{class:"seg",role:"group","aria-label":"Where to look at it"},...[["service","Service"],["song","Song"]].map(([k,l])=>h("button",{class:at===k?"on":"","aria-pressed":at===k?"true":"false",onclick:()=>chShow(c,k)},l))):"",...chBtns(t,true)),
   h("div",{class:"chrow chlook"},CHP.id===t.id&&CHP.bar?CHP.bar.el:chLook(c))]}
  if(c&&c.status==="applied")return [h("div",{class:"chrow"},svg(CHICON.check,18),h("span",{class:"chname",text:chDone(c)}),chUndo(t,true),h("span",{class:"grow"}),shut)];

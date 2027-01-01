@@ -32,8 +32,8 @@ enough. The page has the Library, the Song editor, the open service and Settings
 
 - **Library:** every song in `Library` with its key and BPM, arrangements, what
   it still needs (lyrics, timing, a build) and whether its files are on this
-  Mac or online only in Google Drive (**Keep on this Mac** shows it in Finder to pin). Select a song to
-  lock, duplicate or edit its arrangements, or open its newest build in Live.
+  Mac or online only in Google Drive (**Keep on this Mac** shows it in Finder to pin). Click a song to
+  open it under its row: move or loan it, lock, duplicate or edit its arrangements, or open its newest build in Live.
 - **Song editor:** the song editor (Reference, Stem Mix, Lyrics, Cues, Custom tracks,
   Arrangements) for the chosen song, with a song switcher on top.
 - **The service** (the tab named by its date and folder, such as “Dec 27 Weekends”;
@@ -119,6 +119,22 @@ python3 connect/claude/pack.py
 makes `dist/Bridgework.mcpb`. Each release has it too, with the same version number as the app:
 [the newest one](https://github.com/samuelpendergrass/Bridgework/releases/latest/download/Bridgework.mcpb). Open Bridgework, then
 double-click that file and choose Install. Claude doesn't update it by itself: to update, install the newer file the same way.
+
+### Changing a song for one service
+
+For a down chorus or a cut that's only for this weekend, open the song in the service and click
+**Change for this service…** under Arrangement. It starts from what the song plays there now, with the
+Song editor's arrangement tools, and saves as you go. The first change gives the service its own version,
+shown as "Full, changed for this service". The Live set, ProPresenter file, lyrics, cues, rehearsal tracks and lengths
+all use it. The song and every other service stay as they are.
+
+- **Save to song…** names it and adds it to the song's arrangements, to use any week.
+- **Drop changes…** goes back to what it was started from. Picking another arrangement only sets your changes aside.
+- The same song in another service offers it too ("changed for Dec 20"), to start from.
+- If the arrangement it was started from changes later, the service says so and keeps playing its own version until you change it.
+
+It's kept in the service's `service.json`. A Bridgework from before this plays the same parts, as an
+arrangement called "Full (changed)", and can't edit it.
 
 ### Cues
 
