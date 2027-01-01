@@ -554,6 +554,35 @@ def song_map(folder: Path) -> dict:
     return {"bpm": bpm, "length": max(end, last) * spb, "sections": [[n, a * spb, b * spb] for n, a, b in secs]}
 
 
+def arrangement_sections(folder: Path) -> dict:
+    """What plays in each of a song's arrangements, for the Library's Arrangements panel: {"colors": the song's own
+    section colors, "arrangements": [{"name", "default", "sections": [[name, bars]]}]}, the whole song first, count-ins left out. One that
+    can't be laid out says why in "error" instead. Laid out as it builds (arrange.place), so a shortened part is its
+    own length, and an arrangement that plays an Ableton set has the set's own parts."""
+    from . import arrange
+    settings = si.load_settings(folder)
+    out = {"colors": settings.get("colors") or {}, "arrangements": []}
+    try:
+        song = si.read_multitracks(folder)
+    except (OSError, EOFError, ValueError) as e:
+        return dict(out, error=str(e))
+
+    def bars(rows) -> list:
+        return [[n, round((b - a) / song.numerator, 2)] for n, a, b in rows if b > a and not si.is_count_in(n)]
+    whole = si.source_sections(song) if any(x.name for x in song.sections) else []      # else it's one nameless stretch
+    out["arrangements"].append({"name": folder.name, "default": True, "sections": bars(whole)})
+    for a in settings.get("arrangements") or []:
+        if not isinstance(a, dict):
+            continue
+        row = {"name": a.get("name", ""), "default": False, "sections": []}
+        try:
+            row["sections"] = bars((p.name, p.dst_start, p.dst_end) for p in arrange.place(song, a.get("sequence") or [])[0])
+        except (OSError, EOFError, ValueError) as e:
+            row["error"] = str(e)
+        out["arrangements"].append(row)
+    return out
+
+
 def compare_about(root: Path, lib: Path, folder: Path, used: dict) -> dict:
     """What a copy is, for the Compare window: its download (artist, version, key, tempo, stems and their
     sizes, when it was added), whether it's on this Mac, where it was last used, and its song map."""
@@ -2671,6 +2700,8 @@ def make_handler(state: dict):
                     return
                 if path == "/api/library/song":
                     return self._send(200, song_entry(song_folder(self._query()["folder"]), lib()))
+                if path == "/api/library/sections":         # what plays in each of a song's arrangements
+                    return self._send(200, arrangement_sections(song_folder(self._query()["folder"])))
                 if path == "/api/library/questions":        # where a song's lyrics and its finished set disagree
                     f = song_folder(self._query()["folder"])
                     return self._send(200, set_lyrics.payload(f, si.read_multitracks(f)))

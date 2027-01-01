@@ -114,6 +114,7 @@ Both pages build with these (`ui.js`, looks in `ui.css`), so a change is made on
 | Buttons, one of a few, cards, message boxes | `.btn` (`primary`, `danger`, `small`), `play` for one that plays sound (`on` while it does), `.seg`, `.card` with `.cardhead` and `.cardbody`, `.okbox` / `.warnbox` / `.errbox` |
 | A card that opens and closes, with a pin | `foldCard` for a whole one (Settings: `sec`), `foldable` for a card already made (Song editor: `pane`, beside the Library: `sidePanel`) |
 | Something that needs a look | A mark on a picture of the thing it's about, not a paragraph: `bsMark("fix")` (solid "!", will go wrong), `"check"` (dashed "?", may be on purpose), `"done"` (green "✓"). `.bsm` marks a stretch or block, `.bscard` below is the open one: a title, one short line and the buttons that settle it. Used by the build summary, the rehearsal tracks window (`setMarks`) and lining up a reference (`mapMarks`) |
+| What's in an arrangement, as a small bar to look at (`app_page.html`, the Library's Arrangements panel) | `arrSecs(song, arrangement)`, read by `askSecs` from `app.arrangement_sections`; `secShort` for V1, C2 |
 | Section colors; a theme color on a canvas | `sectionColor(name, own)`; `tok("attn")` |
 | Listening to a recording (Add song › From a recording, the Song tab's From a recording, the Reference) | `detectTempo`, `roundTempo`, `tempoNear` (half or double), `detectKey`, `findDownbeat` |
 | A time | `clock(seconds)`: 4:05, 1:04:05. To the hundredth: `fineClock` |
