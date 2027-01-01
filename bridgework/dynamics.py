@@ -201,4 +201,4 @@ def swap(root: Path, use: dict, song: str, at: int, places: List[int]) -> dict:
     said.append("The rest plays as it does now" + (f", from the arrangement “{called}”." if called and base else "."))
     return chat.propose(root, use, song, f"{like} dynamics", part={
         "sections": [r["at"] + 1 for r in after], "sequence": chat._sequence_of(s, after), "what": " ".join(said),
-        "short": f"{chat._and(names)} with {like}’s dynamics", "part": True})
+        "short": f"{chat._and(names)} with {like}’s dynamics", "part": True, "start": called if base else ""})

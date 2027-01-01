@@ -435,8 +435,8 @@ def test_an_alternate_intro_keeps_the_song_going_from_verse_1(root, model):  # n
     c = chat.Chat(root)
     t = _say(c, "add a down chorus intro to the beginning of hail")
     assert not model.asked                                          # Bridgework hears it itself
-    assert t["text"] == "After the intro, should Verse 1 drop all the way down, or play with Verse 2’s dynamics and Verse 1’s lyrics?"
-    assert [a["label"] for a in t["ask"]] == ["Drop to Verse 1 dynamics", "Verse 2 dynamics, Verse 1 lyrics"] and not t.get("change")
+    assert t["text"] == "After the intro, should Verse 1 and Verse 2 drop all the way down, or play with Verse 2’s dynamics and their own lyrics?"
+    assert [a["label"] for a in t["ask"]] == ["Drop all the way down", "Verse 2 dynamics"] and not t.get("change")
     t = _say(c, t["ask"][0]["send"])
     ch = t["change"]
     assert _plays(ch) == ["Intro (Chorus 3 music)", "Verse 1", "Verse 2", "Bridge", "Chorus 3", "Ending"]
@@ -525,7 +525,7 @@ def test_a_follow_up_changes_the_arrangement_the_chat_just_made(root, model):  #
     c = chat.Chat(root)
     _say(c, "use the instrumental as the intro to hail")
     t = _say(c, "drop all the way down")
-    assert t["change"]["saving"] == "Saved as a new arrangement."
+    assert t["change"]["saving"] == "Saved as a new arrangement, starting from the whole song."
     c.apply(t["id"])
     first, order = _seqs(root), _plays(t["change"])
     t = _say(c, "actually use chorus 3 dynamics for chorus 1 and chorus 2")       # no song named, and no model
@@ -549,7 +549,7 @@ def test_a_follow_up_changes_the_arrangement_the_chat_just_made(root, model):  #
     c.cancel(t["id"])
     model.says = [("change_part", {"song": HAIL, "part": "bridge"})]
     t = _say(c, "save it as a new arrangement without the bridge")
-    assert not t["change"].get("update") and t["change"]["saving"] == "Saved as a new arrangement. “Instrumental intro” stays as it is."
+    assert not t["change"].get("update") and t["change"]["saving"] == "Saved as a new arrangement, starting from “Instrumental intro”, which stays as it is."
 
 
 def test_an_arrangement_someone_else_made_is_copied_unless_they_say_so(root, model):  # noqa: F811
@@ -560,7 +560,7 @@ def test_an_arrangement_someone_else_made_is_copied_unless_they_say_so(root, mod
     _weekend(root, own)
     c = chat.Chat(root)
     ch = _say(c, "use chorus 3 dynamics for chorus 1 in hail")["change"]
-    assert not ch.get("update") and ch["name"] == "Chorus 3 dynamics" and ch["saving"] == "Saved as a new arrangement. “Weekend” stays as it is."
+    assert not ch.get("update") and ch["name"] == "Chorus 3 dynamics" and ch["saving"] == "Saved as a new arrangement, starting from “Weekend”, which stays as it is."
     ch = _say(c, "chorus 3 dynamics for chorus 2 too")["change"]            # added to what's waiting
     assert ch["name"] == "Chorus 3 dynamics" and [x for x in _plays(ch) if "music" in x] == ["Chorus 1 (Chorus 3 music)", "Chorus 2 (Chorus 3 music)"]
     c.cancel(c.state()["turns"][-1]["id"])
@@ -631,6 +631,62 @@ def test_vocal_tracks_are_off_on_another_sections_audio_unless_kept(root, model,
         assert not actions.KEEP_VOCALS.search(say), say
     for say in ("don't mute the vocals", "leave the vocals on", "with vocals"):
         assert actions.KEEP_VOCALS.search(say), say
+
+
+def test_a_version_starts_over_and_leaves_what_the_chat_made_before(root, model):  # noqa: F811
+    c = chat.Chat(root)
+    model.says = [("propose_change", {"song": HAIL, "name": "Wrong", "sections": [5, 1, 3, 6]})]       # opens on the instrumental, no choruses between
+    c.apply(_say(c, "play hail in another order")["id"])
+    wrong = _seqs(root)["Wrong"]
+    c.clear()
+    # a change in a new conversation is a copy: nobody's talking about that one
+    t = _say(c, "use the bridge as the intro to hail and drop all the way down")
+    assert not t["change"].get("update") and t["change"]["saving"].startswith("Saved as a new arrangement, starting from “Wrong”, which stays")
+    assert _plays(t["change"])[:2] == ["Intro (Bridge music)", "Verse 1"]          # in place of what it opened on, not ahead of it
+    c.cancel(t["id"])
+    t = _say(c, "build a version of hail with a big intro")
+    t = _say(c, next(a for a in t["ask"] if a["label"] == "Chorus 3")["send"])
+    while t.get("ask"):
+        t = _say(c, t["ask"][0]["send"])
+    ch = t["change"]
+    assert not ch.get("update") and "Wrong" not in ch["name"] and ch["start"] != "Wrong"
+    assert [x for x in _plays(ch) if x.startswith("Chorus")] == ["Chorus 1", "Chorus 2", "Chorus 3"] and ch["now_name"] == "Wrong"
+    c.apply(t["id"])
+    assert _seqs(root)["Wrong"] == wrong
+    # asked for again, it starts over again; said about this one, it goes on from it
+    t = _say(c, "make another version of hail with the bridge as the intro")
+    while t.get("ask"):
+        t = _say(c, t["ask"][0]["send"])
+    assert _plays(t["change"])[0] == "Intro (Bridge music)" and not t["change"].get("update")
+    for say, new in (("build a version with a big intro", True), ("give me a shorter version without the bridge", True), ("make a new arrangement", True),
+                     ("make a version of this without the bridge", False), ("save it as a new arrangement", False), ("make this a new arrangement", False),
+                     ("don't make a new arrangement, take the bridge out", False)):
+        assert chat._afresh({"text": say}) is new, say
+
+
+def test_the_intros_question_covers_every_verse_before_the_first_chorus(root, model):  # noqa: F811
+    _weekend(root, ["Verse 1", "Verse 2", "Chorus", "Bridge", "Ending"])
+    c = chat.Chat(root)
+    for say in ("hail with a big intro", "hail needs a better intro", "how about a bigger intro for hail", [{"text": "give hail a big "}, {"section": 1, "name": "Intro", "song": HAIL}]):
+        t = _say(c, say)
+        assert t["text"].startswith("Which part of Hail should the intro use?"), say
+    assert not model.asked
+    _say(c, "bridge")
+    t = _say(c, "verse 2 dynamics")
+    assert _plays(t["change"]) == ["Intro (Bridge music)", "Verse 1 (Verse 2 music)", "Verse 2", "Chorus 2", "Bridge", "Ending"]
+    t = _say(c, "use the bridge as the intro and drop all the way down")      # both go back to their own
+    assert _plays(t["change"])[:3] == ["Intro (Bridge music)", "Verse 1", "Verse 2"]
+    # the model filled in a section nobody named: asked all the same
+    c.clear()
+    model.says = [("propose_change", {"song": HAIL, "sections": [5, 1, 2]})]
+    assert _say(c, "hail, intro: go big")["text"].startswith("Which part of Hail should the intro use?")
+
+
+def test_a_described_intro_isnt_turned_into_the_one_it_has(root):  # noqa: F811
+    at = lambda t: [o["name"] for o in chat.sections_for(root, t, {"song": HAIL}).get("options", [])]
+    for t in ("big intro", "build a version with a big intro", "do an alternate intro", "a new intro", "give it a big ending"):
+        assert not at(t), t
+    assert at("big chorus") and at("ch2")[0] == "Chorus 2"
 
 
 def _service_folder(root):  # noqa: F811

@@ -54,10 +54,13 @@ desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/act
 - One part changed ("use the turnaround as the intro"): `change_part` starts from what the song plays in the service, or the
   change that's waiting, and keeps the rest with its fades and cues, so the model never has to list the whole song. Another intro takes
   the place of the one there, unless they say "before" or "keep".
-- **Where a change goes** (`_saving`). An arrangement the chat made in the last day is changed where it is, before or after Apply, and
-  Undo puts it back. Anyone else's stays, and the change is saved as a new one, unless they say "change this arrangement". One that's
-  locked, or that another coming service also plays, is copied too. The card says which before Apply ("changes this arrangement"
-  or "new arrangement"), and Apply refuses if it was changed by hand in between.
+- **What a change starts from** (`_playing`): the change that's waiting, else what the service plays. "Build a version with..." starts
+  over (`AFRESH`): from what the service played before the chat changed it, as a new arrangement. The card says what it started from.
+- **Where a change goes** (`_saving`). An arrangement the chat made or changed in this conversation is changed where it is, before or
+  after Apply, and Undo puts it back. Any other stays, and the change is saved as a new one, unless they say "change this
+  arrangement". One that's locked, or that another coming service also plays, is copied too. The card says which before Apply, and
+  Apply refuses if it was changed by hand in between.
+- The chat reads what's saved. If the song open in the Song editor has changes that aren't, it asks to save them before it answers.
 - **Dynamics** (`dynamics.py`), "use Verse 3 dynamics for Verse 1 and Verse 2": Bridgework hears it and swaps only the audio of those
   blocks, as dropping a section onto another does in the Arrangements tab. Lyrics stay with their own sections and nothing moves. If
   it isn't clear whose dynamics, or where, it asks. The model has `use_dynamics` for wording that isn't heard.
@@ -65,9 +68,10 @@ desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/act
   "Keep the vocals" in the message leaves them on, and so does Vocals in the Arrangements tab. An arrangement saved without it plays
   as it always did.
 - **Alternate intros** (`alt_intro.py`) don't go to the model, which kept starting the song at the section asked for. Bridgework hears
-  the wording, asks which section if it wasn't said, then whether Verse 1 drops down or plays on Verse 2's tracks with Verse 1's
-  lyrics. The intro is that section's music under the name Intro with its lyrics off, which also leaves the vocal tracks out. A
-  question has its answers as buttons (`ask` on the turn); typing one works, and anything else drops the question.
+  the wording, always asks which section unless one was named, then asks once how what follows should play: every verse before the
+  first chorus, down or with another verse's dynamics and their own lyrics. The intro is that section's music under the name Intro
+  with its lyrics off, which also leaves the vocal tracks out. It takes the place of the Intro, or of the turnaround or instrumental
+  the song opens on. A question has its answers as buttons (`ask` on the turn); typing one works, and anything else drops the question.
 - A mix ("without the electrics, pad quieter") is which tracks are off or changed. `propose_mix` takes the words and Bridgework
   finds the tracks. With nothing said it's shown with every track on, rather than asked about. Listen plays it exactly as it
   would be saved. Apply saves it with the song and uses it in the service; a song's first mix is also its default, as in Stem Mix.
