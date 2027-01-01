@@ -546,7 +546,7 @@ def make_handler(song_folder: Path):
                     res = si.edit_sections(song_folder, body)
                     if old_cues:                  # the audio stays; its cues keep to their sections
                         cues.save(song_folder, cues.follow(old_cues, old_secs, si.source_sections(song()), res.get("map")))
-                    broken = fix_section_references(song_folder, res)
+                    broken = fix_section_references(song_folder, res, s)
                     from . import made
                     try:
                         gnotes = made.render_set_guide(song_folder, config_for(song_folder))   # the Guide follows the new names
@@ -895,6 +895,7 @@ PAGE_JS = (
     "rehearsal-tracks",      # Export: rehearsal tracks and stems
     "bridgework-song",       # a song without tracks: tempo, key, sections; the play buttons
     "arrangements",          # arrangements: the list, undo, saving, editing blocks
+    "borrow-bars",           # arrangements: some bars of a part playing other bars of the song
     "arrangement-playback",  # playing an arrangement
     "arrangements-tab",      # the Arrangements tab itself, dragging blocks
     "recorded-tracks",       # tracks recorded here

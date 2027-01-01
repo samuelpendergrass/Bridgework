@@ -637,6 +637,8 @@ class Placement:
     fade: float = 0.0   # beats the stems fade out over at the end of this part (0 = none); Click and Guide never fade
     fade_in: float = 0.0   # beats the stems fade in over at its start
     no_vocals: bool = False   # the vocal tracks are silent here (it plays another section's audio, so they'd sing its words)
+    swap: List[Tuple[float, float, float, bool]] = field(default_factory=list)   # bars played from elsewhere in the song:
+                        # (beats into this part, how long, where in the song, with the vocal tracks); see `swapped`
     guide_off: bool = False   # no Guide cue under this part (chosen by hand)
     lyric_alt: Optional[str] = None   # alternate lyrics chosen for this part ("" = the original; None = the default)
     pre: float = 0.0    # a pre-fade: the stems start this many beats early (the song's audio before the section),
@@ -702,6 +704,31 @@ def is_vocal(name: str) -> bool:
 def unfaded(p: Placement) -> Placement:
     return Placement(p.name, p.src_start, p.src_end, p.dst_start, p.tail, p.guide, p.lyric_src) \
         if p.fade or p.fade_in or p.pre or p.post or p.xl or p.xr else p
+
+
+def swapped(placements: List[Placement]) -> List[Placement]:
+    """The parts as their audio plays: one with bars borrowed from elsewhere (`swap`) becomes a piece for each stretch. Its
+    fades and crossfades stay at its own start and end. Lyrics, cues, the Click and the Guide go by the part itself."""
+    out: List[Placement] = []
+    for p in placements:
+        if not p.swap:
+            out.append(p)
+            continue
+        length, at, runs = p.src_end - p.src_start, 0.0, []            # (into the part, how long, source, silent vocals, its own)
+        for a, n, src, sing in p.swap:
+            if a > at + 1e-6:
+                runs.append((at, a - at, p.src_start + at, p.no_vocals, True))
+            runs.append((a, n, src, not sing, False))
+            at = a + n
+        if at < length - 1e-6:
+            runs.append((at, length - at, p.src_start + at, p.no_vocals, True))
+        for k, (a, n, src, silent, own) in enumerate(runs):
+            first, last = k == 0, k == len(runs) - 1
+            out.append(Placement(p.name, src, src + n, p.dst_start + a, tail=p.tail if last and own else 0.0, lyric_src=p.lyric_src,
+                                 fade=min(p.fade, n) if last else 0.0, fade_in=min(p.fade_in, n) if first else 0.0, no_vocals=silent,
+                                 pre=p.pre if first else 0.0, post=p.post if last else 0.0, xl=p.xl if first else 0.0,
+                                 xr=p.xr if last else 0.0, hard=p.hard))
+    return out
 
 
 def _move_cuts(rs: List[Placement]) -> None:
@@ -804,6 +831,7 @@ def stem_regions(name: str, placements: List[Placement], bar: float) -> List[Pla
         return guide_regions(audio_regions(own), bar)
     if re.search(r"click", name, re.I):
         return audio_regions([unfaded(p) for p in placements])          # the click never fades
+    placements = swapped(placements)
     if is_vocal(name):
         placements = [p for p in placements if p.lyric_src != -1 and not p.no_vocals]
     return prefaded(audio_regions(placements))

@@ -48,7 +48,7 @@ async function apPlaySet(L){const pl=L.plan,bpm=L.set.bpm||S.bpm;
  apBusy=false;apPaint();apTick()}
 async function apPlay(){const L=arrBlocks();if(!L||!L.beats)return;if(L.set&&!(L.plan&&L.plan.tracks&&L.plan.tracks.length))return;if(ap){apStop();return}if(apBusy)return;pvStop();apBusy=true;apPaint();
  if(L.set)return apPlaySet(L);
- try{const {files,offs,g}=apFiles(L.blocks.some(b=>b.no_lyrics||b.no_vocals));
+ try{const {files,offs,g}=apFiles(L.blocks.some(b=>b.no_lyrics||b.no_vocals||b.swap_quiet));
   const bufs=await loadBufs(files,t=>{apLoad=t;apPaint()});
   if(AC.state==="suspended")AC.resume();
   if(apP>=L.beats-0.01)apP=0;

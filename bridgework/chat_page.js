@@ -143,8 +143,8 @@ const chUndo=(t,small)=>h("button",{class:"btn"+(small?" small":""),disabled:!!c
 const chState=c=>({new:h("span",{class:"chtag attn",text:"Not saved yet"}),applied:h("span",{class:"chtag ok"},svg(CHICON.check,13),"Applied"),undone:h("span",{class:"chtag",text:"Undone"}),cancelled:h("span",{class:"chtag",text:"Cancelled"}),replaced:h("span",{class:"chtag",text:"Replaced below"})}[c.status]);
 // both orders on one scale, so a shorter one looks shorter; a part on another one's tracks says whose ("V1 ♪V3")
 function chBars(c){const own=(SECS[c.song]&&SECS[c.song].got||{}).colors,sum=x=>x.reduce((n,y)=>n+y[1],0),most=Math.max(sum(c.now),sum(c.then));
- const bar=(name,x)=>[h("span",{text:name}),h("div",{class:"chbar",role:"img","aria-label":name+": "+x.map(y=>y[0]).join(", ")},h("div",{style:"width:"+100*sum(x)/most+"%"},
-  ...x.map(([n,b])=>h("span",{style:"flex-grow:"+b+";background:"+sectionColor(n,own),title:n+" · "+fmtBpm(b)+(b===1?" bar":" bars")},h("i",{text:secTiny(n.replace(/ \(.* music\)$/,""))}),(m=>m?h("small",{text:"♪"+secTiny(m[1])}):"")(/ \((.*) music\)$/.exec(n))))))];
+ const bar=(name,x)=>[h("span",{text:name}),h("div",{class:"chbar",role:"img","aria-label":name+": "+x.map(y=>y[0]+(y[2]?" with bars from "+[...new Set(y[2].map(z=>z[2]))].join(" and "):"")).join(", ")},h("div",{style:"width:"+100*sum(x)/most+"%"},
+  ...x.map(([n,b,lent])=>h("span",{style:"flex-grow:"+b+";background:"+sectionColor(n,own),class:lent?"lent":null,title:n+" · "+fmtBpm(b)+(b===1?" bar":" bars")+(lent?lent.map(([a,k,w])=>"\n"+(k===1?"Bar "+(a+1):"Bars "+(a+1)+" to "+(a+k))+" from "+w).join(""):"")},h("i",{text:secTiny(n.replace(/ \((.* music|instrumental|no vocals)\)$/,""))}),/ \((instrumental|no vocals)\)$/.test(n)?h("small",{text:"no vocals"}):"",(m=>m?h("small",{text:"♪"+secTiny(m[1])}):"")(/ \((.*) music\)$/.exec(n)),...(lent||[]).map(([a,k,w])=>h("b",{style:"left:"+100*a/b+"%;width:"+100*k/b+"%;background:"+sectionColor(w,own)})),lent?h("small",{text:"♪"+[...new Set(lent.map(z=>secTiny(z[2])))].join(" ")}):""))))];
  return h("div",{class:"chbars"},...bar("Now",c.now),...bar(c.name,c.then))}
 // a mix: every track, the ones that are off or changed told apart, and outlined where that's new
 const chMix=c=>h("div",{class:"chmix",role:"list","aria-label":"Tracks in "+c.name},...c.rows.map(r=>{const moved=r.on!==r.was_on||r.on&&r.db!==r.was_db;
@@ -152,6 +152,16 @@ const chMix=c=>h("div",{class:"chmix",role:"list","aria-label":"Tracks in "+c.na
 // a question with its answers as buttons; typing an answer works too
 const chAsks=t=>h("div",{class:"chasks",role:"group","aria-label":"Answers"},...t.ask.map(a=>h("button",{class:"chsug",disabled:CH.busy||null,title:a.why||null,onclick:async()=>{if(!(await chSaved()))return;chHid=0;chDo("send",{parts:a.send,context:chContext()})}},
  a.send[0].section?h("i",{style:"background:"+sectionColor(a.label)}):"",a.label,a.why?h("em",{text:a.why}):"")));
+// what a shorter version leaves out: nothing is picked ahead. Each section says the time it saves, and the new length follows the picks
+const CHCUT={id:0,on:new Set()};
+function chCut(t){const c=t.cut;if(CHCUT.id!==t.id){CHCUT.id=t.id;CHCUT.on=new Set()}
+ const says=h("span",{class:"chcutsay",role:"status"}),go=h("button",{class:"btn small primary",onclick:async()=>{const out=c.rows.filter(r=>CHCUT.on.has(r.n));if(!out.length||!(await chSaved()))return;
+  chHid=0;chDo("send",{parts:[{text:"Leave out "+out.map(r=>r.name+" (#"+r.n+")").join(", ")}],context:chContext()})}},"Leave these out");
+ const tally=()=>{const left=c.rows.reduce((n,r)=>n+(CHCUT.on.has(r.n)?0:r.seconds),0),over=c.to?left-c.to:0;go.disabled=CH.busy||!CHCUT.on.size||CHCUT.on.size===c.rows.length;
+  says.textContent=CHCUT.on.size===c.rows.length?"That leaves nothing to play":(CHCUT.on.size?clock(left)+" without "+(CHCUT.on.size===1?"it":"these"):clock(c.now)+" now")+(c.to?over>.5?", "+clock(over)+" over "+clock(c.to):", within "+clock(c.to):"")};
+ const list=h("div",{class:"chasks chcut",role:"group","aria-label":"Sections to leave out"},...c.rows.map(r=>h("button",{class:"chsug"+(CHCUT.on.has(r.n)?" on":""),"aria-pressed":CHCUT.on.has(r.n)?"true":"false",disabled:CH.busy||null,
+  onclick:e=>{const b=e.currentTarget,on=!CHCUT.on.has(r.n);CHCUT.on[on?"add":"delete"](r.n);b.classList.toggle("on",on);b.setAttribute("aria-pressed",on?"true":"false");tally()}},h("i",{style:"background:"+sectionColor(r.name)}),h("span",{text:r.name}),h("em",{text:clock(r.seconds)}))));
+ tally();return h("div",{class:"chcutbox"},list,h("div",{class:"chcutgo"},says,go))}
 const chLook=c=>chMixed(c)?chMix(c):chBars(c);
 function chCard(t){const c=t.change,d=c.seconds-c.was_seconds,open=c.status==="new",facts=chMixed(c)?[c.used?"Used in "+c.called:"Saved with the song, not used in a service",c.first?"It’s the song’s first mix, so other services use it too unless they pick another":""].filter(Boolean):[c.saving,c.follows,d?clock(Math.abs(d))+(d<0?" shorter":" longer")+" than "+(c.used?"now":"the whole song"):"",c.used?"":c.update?"Not used in a service":"Saved with the song, not used in a service"].filter(Boolean);
  return h("section",{class:"chcard"+(open||c.status==="applied"?"":" past"),"aria-label":c.title+": "+c.name},
@@ -165,8 +175,8 @@ function chCard(t){const c=t.change,d=c.seconds-c.was_seconds,open=c.status==="n
 const chTime=()=>h("span",{class:"chtime dim",text:clock(CH.seconds)}),chNeeds=()=>h("button",{class:"btn small warn",onclick:()=>go("settings","model")},"Set up the model");
 const chOpen=()=>h("button",{class:"chopen",title:"The same conversation, over the whole page",onclick:()=>go("chat")},svg(CHICON.out,14),"Open in Chat");
 function chLog(){const out=[];
- for(const t of CH.turns){if(t.who==="you"){out.push(h("div",{class:"chyou"},...t.parts.map(p=>p.section?h("span",{class:"chsec",style:"background:"+sectionColor(p.name),text:p.name}):p.text)));continue}
-  out.push(h("div",{class:"chthem"},h("div",{class:t.error&&t.error!=="stopped"?"amber":"",text:t.text}),t.error==="model"?h("div",{},chNeeds()):"",t.ask&&t===CH.turns[CH.turns.length-1]?chAsks(t):"",t.change?chCard(t):"",t.change&&t.change.status==="applied"?h("div",{text:"Done. "+chDone(t.change)+"."+(t.change.used?" Build the Live set when you’re ready.":"")}):""))}
+ for(const t of CH.turns){if(t.who==="you"){out.push(h("div",{class:"chyou"},...t.parts.map(p=>p.section?h("span",{class:"chsec",style:"background:"+sectionColor(p.name),text:p.name}):p.text.replace(/ \(#\d+\)/g,""))));continue}
+  out.push(h("div",{class:"chthem"},h("div",{class:t.error&&t.error!=="stopped"?"amber":"",text:t.text}),t.error==="model"?h("div",{},chNeeds()):"",t.ask&&t===CH.turns[CH.turns.length-1]?chAsks(t):"",t.cut&&t===CH.turns[CH.turns.length-1]?chCut(t):"",t.change?chCard(t):"",t.change&&t.change.status==="applied"?h("div",{text:"Done. "+chDone(t.change)+"."+(t.change.used?" Build the Live set when you’re ready.":"")}):""))}
  if(CH.busy)out.push(h("div",{class:"chthem",role:"status"},...CH.steps.map(s=>h("div",{class:"chstep"+(s.done?" done":"")},s.done?svg(CHICON.check,17):h("span",{class:"spinr"}),h("span",{text:s.text}),s.done?"":chTime())),h("div",{},h("button",{class:"btn",onclick:()=>chDo("stop")},"Stop"))));
  return out}
 // the rows over the strip's box: what it's doing, the change, or the answer
@@ -179,6 +189,7 @@ function chRow(t){const c=t.change;
   h("div",{class:"chrow chlook"},CHP.id===t.id&&CHP.bar?CHP.bar.el:chLook(c))]}
  if(c&&c.status==="applied")return [h("div",{class:"chrow"},svg(CHICON.check,18),h("span",{class:"chname",text:chDone(c)}),chUndo(t,true),h("span",{class:"grow"}),shut)];
  if(c&&c.status!=="undone")return [];
+ if(t.cut)return [h("div",{class:"chrow chtext",role:"status"},h("span",{class:"chsaid",text:t.text}),shut),h("div",{class:"chrow"},chCut(t))];
  if(t.ask)return [h("div",{class:"chrow chtext",role:"status"},h("span",{class:"chsaid",text:t.text}),shut),h("div",{class:"chrow"},chAsks(t))];
  return [h("div",{class:"chrow chtext"+(t.error&&t.error!=="stopped"?" amber":""),role:"status"},h("span",{class:"chsaid",text:c?"Undone. "+c.title+" is as it was.":t.text}),t.error==="model"?chNeeds():"",shut)]}
 function chDraw(){const full=chEl("chatview"),strip=chEl("chstrip"),on=view==="chat",brand=chEl("brand");

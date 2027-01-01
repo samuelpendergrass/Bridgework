@@ -132,8 +132,9 @@ in **Settings > Production tracks**; Bridgework makes its track, so the template
 need one. (A track of that name in Template.als is used when no output is picked.) OSC is
 sent by AbleSet Pro.
 
-In the Service editor, a song's sections show its cues under the lyrics, where each one
-plays in that service and what it sends. Click one to see it or edit it in the song.
+In the Service editor, each song has a **Cues** row under Layout: a lane for every device you
+have, with a mark where each cue plays in that service and what it sends. Click one to see it
+or edit it in the song. A device the song has no cues for says so, and takes you to add some.
 
 **A Helix setlist.** Instead of typing numbers, import the setlist a guitarist exports from
 HX Edit (a `.hls` file). Its presets and snapshots show by name: drag one onto a section, or
@@ -314,7 +315,9 @@ The **Arrangements** tab keeps arrangements with the song (in
 drag to reorder, ⌥-drag to copy, Delete to remove. Each part shows where it comes
 from in the song and which lyrics it plays; cuts are marked, with the bar count
 and length. Drop a section onto another to give it that audio: its lyrics stay, and the
-vocal tracks are off there until **Vocals** turns them on. Planning Center arrangements can be copied in to change them (read
+vocal tracks are off there until **Vocals** turns them on. For only some bars, select the
+section, drag across its bars under the strip, and drop them on another section (or press its
+name): only those bars change, and **Repeat to fill** plays them to its end. Planning Center arrangements can be copied in to change them (read
 only, as always). **Save & build** writes `<Song> - <Arrangement> vN.als` and its
 .pro. The ProPresenter file mirrors this tab: a Planning Center arrangement is
 only in it once it's copied in here.

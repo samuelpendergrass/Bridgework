@@ -73,6 +73,69 @@ E=[
  dict(T,id="e4",apply=True,say0="now take the bridge out",secs=[[6,4,3,4,5,10,11]],words={1:2}),
  dict(T,id="e5",apply=True,say0="use the down chorus for the intro instead",secs=[[10,4,3,4,5,9,10,11],[10,2,3,4,5,9,10,11]]),
 ]
+# a song with leftovers: the service plays an arrangement the chat got wrong earlier (bad: its sections), and the chat is new.
+# "A version" is a new arrangement (new=True), made from the one before the chat's, and a turnaround that opens it is its intro
+R=dict(intro="sams",song=H,use=(S1,"102"),bad=[6,2,3,7,8,9,10,12,13])
+K=[
+ dict(R,id="k1",say0="build a version of all hail king jesus with a big intro",pick="Chorus 1",secs=[[5,2,3,4,5,6,7,8,9,10,12,13]],new=True),
+ dict(R,id="k2",say0="make a new version of all hail king jesus with the turnaround as the intro",secs=[[6,2,3,4,5,6,7,8,9,10,12,13]],new=True),
+ dict(R,id="k3",bad=None,say0="build a version of all hail king jesus with a big intro",pick="Chorus 1",secs=[[5,2,3,4,5,6,7,8,9,10,12,13]],new=True),
+ dict(R,id="k4",bad=None,say0="use the turnaround as the intro to all hail king jesus",secs=[[6,2,3,4,5,6,7,8,9,10,12,13]],new=True),
+ dict(R,id="k5",bad=None,before=["use the turnaround as the intro to all hail king jesus with verse 2 dynamics"],apply=True,
+      say0="use verse 3 dynamics for verse 1 and verse 2",secs=[[6,7,7,4,5,6,7,8,9,10,12,13]],words={1:2,2:3}),
+]
+# every way of asking for another intro asks which section, unless one is named, and then about the verses after it.
+# {intro} is where the chat box turned "intro" into a label of the song's own Intro; the same words are tried typed too
+ASK=dict(intro="sams",song=H,use=(S1,"102"),pick="Chorus 2",secs=[[9,2,3,4,5,6,7,8,9,10,12,13]],asks=["intro use","dynamics"])
+Q=[dict(ASK,id=f"q{n}{x}",say0=t if x=="b" else t.replace("{intro}","intro")) for n,t in enumerate([
+ "build a version of all hail king jesus with a big {intro}",
+ "all hail king jesus with a big {intro}",
+ "i want a bigger {intro} on all hail king jesus",
+ "make all hail king jesus start with a big {intro}",
+ "give all hail king jesus a huge {intro}",
+ "let's do a new {intro} for all hail king jesus",
+ "alternate {intro} on all hail king jesus",
+ "can we try a full band {intro} for all hail king jesus",
+ "all hail king jesus needs a better {intro}"],1) for x in "ab"]
+Q+=[dict(ASK,id="q10",say0="build a version of all hail king jesus with a big {intro} from the turnaround",pick=None,secs=[[6,2,3,4,5,6,7,8,9,10,12,13]],asks=["dynamics"])]
+# a song as a tag: from one section through the rest of it, asking which section unless it's said
+AS=dict(intro="sams",song=H,use=(S1,"102"))
+TAG=[
+ dict(AS,id="t1",say0="use all hail king jesus as a tag",pick="Refrain",secs=[[10,12,13],[10,11,12,13]],asks=[""]),
+ dict(AS,id="t2",say0="tag all hail king jesus after lord almighty",pick="Refrain",secs=[[10,12,13],[10,11,12,13]],asks=[""]),
+ dict(AS,id="t3",say0="tag all hail king jesus starting at the last chorus",secs=[[12,13]],asks=[]),
+ dict(AS,id="t4",say0="all hail king jesus is just a tag this week, from chorus 2",secs=[[9,10,12,13],[9,10,11,12,13]],asks=[]),
+ dict(AS,id="t5",say0="go from lord almighty into a tag of all hail king jesus, start at the vamp",secs=[[11,12,13]],asks=[]),
+]
+# a shorter song: what to leave out is asked, unless it's said. shorter: some of what it plays, in order, with its ending
+SHORT=[
+ dict(AS,id="s1",say0="make all hail king jesus shorter",shorter=True,asks=[""]),
+ dict(AS,id="s2",say0="we only have time for 3 minutes of all hail king jesus, cut it down",shorter=True,asks=[""]),
+ dict(AS,id="s3",say0="shorten all hail king jesus, drop verse 3 and the second chorus",secs=[[1,2,3,4,5,6,8,10,12,13]],asks=[]),
+ dict(AS,id="s4",say0="i need a shorter version of all hail king jesus, no turnaround and no verse 3",secs=[[1,2,3,4,5,8,9,10,12,13]],asks=[]),
+ dict(AS,id="s5",say0="make all hail king jesus shorter by going from the first chorus straight to the refrain",secs=[[1,2,3,4,5,10,12,13]],asks=[]),
+]
+# which of these could be a change to the weekend's own arrangement or a new one is asked; "a version" is always new
+for c in K+Q: c["where"]=c["id"] in ("k4","k5") or c["id"][0]=="q" and c["id"] not in ("q1a","q1b","q10")
+Q+=[dict(ASK,id="q11",say0="all hail king jesus with a big intro",edit=True,where=True)]
+# a section made instrumental, on its own music or another's, and a section added: changes to the weekend's own arrangement.
+# picks: the buttons pressed, in order. block: (its place, what it has to have)
+LA2=dict(intro=True,use=(S1,"101"),song="Lord Almighty",edit=True,where=False); AH3=dict(intro="v3",song=H,use=(S1,"102"),edit=True,where=False)
+OFF=dict(lyrics=-1,vocals=False); TA=dict(OFF,name="Turnaround")
+INST=[
+ dict(LA2,id="x1",say0="make the first bridge in lord almighty an instrumental",picks=["Its own music"],secs=[[1,2,3,5,6,7,9,10]],block=(4,OFF),asks=["own music"]),
+ dict(LA2,id="x2",say0="make the first bridge in lord almighty an instrumental",picks=["Another section’s audio","Chorus 2"],secs=[[1,2,3,5,5,7,9,10]],block=(4,OFF),asks=["own music","Whose audio"]),
+ dict(LA2,id="x3",say0="turn the first bridge in lord almighty into an instrumental, just lose the vocals",picks=[],secs=[[1,2,3,5,6,7,9,10]],block=(4,OFF),asks=[]),
+ dict(AS,id="x4",say0="make verse 3 in all hail king jesus instrumental with the turnaround's music",edit=True,where=False,picks=[],secs=[[1,2,3,4,5,6,6,8,9,10,12,13]],block=(6,OFF),asks=[]),
+ dict(LA2,id="x5",say0="can the first bridge of lord almighty be instrumental this week",where=True,picks=["Its own music"],secs=[[1,2,3,5,6,7,9,10]],block=(4,OFF),asks=["own music"]),
+]
+ADD=[
+ dict(AH3,id="y1",say0="add a turnaround after chorus 2 in all hail king jesus",picks=["Turnaround","All 4 bars"],secs=[[1,2,3,4,5,6,9,10,11]],block=(5,TA),asks=["Which section","some of its bars"]),
+ dict(AH3,id="y2",say0="add a turnaround after chorus 2 in all hail king jesus",picks=["Bridge","The first 2 bars"],secs=[[1,2,3,4,5,9,9,10,11]],block=(5,dict(TA,bars=2)),asks=["Which section","some of its bars"]),
+ dict(AH3,id="y3",say0="add a turnaround after chorus 2 in all hail king jesus using the first 2 bars of the bridge",picks=[],secs=[[1,2,3,4,5,9,9,10,11]],block=(5,dict(TA,bars=2)),asks=[]),
+ dict(AH3,id="y4",say0="put a 2 bar turnaround between the second chorus and the bridge on all hail king jesus",picks=["Turnaround","The last 2 bars"],secs=[[1,2,3,4,5,6,9,10,11]],block=(5,dict(TA,bars=2)),asks=["Which section","Which 2 bars"]),
+ dict(AH3,id="y5",say0="we need a breakdown after the bridge in all hail king jesus",picks=["Turnaround","All 4 bars"],secs=[[1,2,3,4,5,9,6,10,11]],block=(6,dict(OFF,name="Breakdown")),asks=["Which section","some of its bars"]),
+]
 # mixes: off is every track that should be off, down the ones that should be quieter. before is what was said earlier
 M=[
  dict(id="m1",say0="create a new mix for all hail king jesus",song=H,off=[],down=[]),
@@ -105,4 +168,4 @@ I=[
  "can you make the turnaround the intro on all hail king jesus",
  "i want to start all hail king jesus on the turnaround instead of the intro"],1)]
 for c in C+N+F: c.setdefault("song",{"n-existing":G,"f7":G}.get(c["id"],H))
-ALL=C+N+F+L+M+W+I+U+E
+ALL=C+N+F+L+M+W+I+U+E+K+Q+TAG+SHORT+INST+ADD
