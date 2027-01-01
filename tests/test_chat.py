@@ -209,8 +209,8 @@ def test_a_change_that_is_only_talked_about_is_asked_for_once(root, model):  # n
 def test_a_past_service_is_looked_up_and_never_made_up(root, model, monkeypatch):  # noqa: F811
     monkeypatch.setattr(past, "last_played", lambda song, person="", *a, **k: f"{song}, {person}")
     c = chat.Chat(root)
-    model.says = ["Jackie last sang it in C.", ("last_played", {"song": "Hail", "person": "Jackie"})]
-    assert _say(c, "what key did jackie sing hail in last time?")["text"] == "Hail, Jackie"
+    model.says = ["Robin last sang it in C.", ("last_played", {"song": "Hail", "person": "Robin"})]
+    assert _say(c, "what key did robin sing hail in last time?")["text"] == "Hail, Robin"
     for text in ("when did we last do hail", "who led hail last time", "what key do we usually do hail in"):
         assert chat.PAST.search(text)
     for text in ("leave the last chorus off", "end on the last ch", "what key is hail in sunday", "use the last chorus twice"):
@@ -565,6 +565,14 @@ def test_when_it_was_last_played_and_by_nobody_by_that_name(root, model, church)
     assert past.last_played("Hail") == "You last played Hail (Live) on 2026-11-29 (Sunday), in A. The song’s note says “Mark”."
     assert past.last_played("Hail", "Zoe").startswith("I didn’t find Zoe with Hail (Live), in its notes or on the schedule. I looked at the last 4 times")
     assert past.last_played("Morning Road") == "Planning Center has no past service with Morning Road."
+
+
+def test_a_made_up_past_is_never_shown(root, model, church):  # noqa: F811
+    c = chat.Chat(root)
+    model.says = ["Robin last sang it in C.", "It was in the key of C."]
+    assert _say(c, "what key did Robin sing hail in last time?")["text"] == chat.NOT_LOOKED_UP
+    model.says = ["Robin last sang it in C.", ("last_played", {"song": "hail", "person": "Robin"})]
+    assert "Probably G" in _say(c, "what key did Robin sing hail in last time?")["text"]
 
 
 def test_which_song_is_meant():

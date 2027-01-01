@@ -47,7 +47,7 @@ F=[
 
 # when a song was last played: past=(title, person or None) is what last_played has to be asked
 L=[
- dict(id="l1",say0="what key did jackie sing all hail in last time?",past=(H,"jackie")),
+ dict(id="l1",say0="what key did robin sing all hail in last time?",past=(H,"robin")),
  dict(id="l2",say0="when did we last do goodness of god",past=(G,None)),
  dict(id="l3",say0="what key do we usually do i speak jesus in with marcus?",past=(S,"marcus")),
  dict(id="l4",say0="who led all hail king jesus last time",past=(H,None)),

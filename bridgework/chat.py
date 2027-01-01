@@ -485,6 +485,7 @@ MIX = {
 # a small model may say it's doing something without doing it, or make up what happened in a past service: it's told once
 PROMISED = re.compile(r"\b(I['’]?ll|I will|I['’]?m going to|I can look|I (have |['’]ve )?(now )?propos(e|ed|ing))\b", re.I)
 PAST = re.compile(r"\b(last time|when did|who (led|sang|did)|(last|usually|normally|ever) (led|lead|play(ed)?|sang|sing|did|do|done|use[ds]?)|did \w+ (sing|lead|do)|do we (usually|normally))\b", re.I)
+NOT_LOOKED_UP = "The model didn’t look that up, and I won’t show you a guess. Ask about one song by name, like “when did we last play Goodness, and in what key?”"
 STUCK = ("I’m asking you the same thing over, so I’ll stop. I can change which sections a song plays, make a mix with tracks off, quieter or louder, "
          "and look up when a song was last played. Try saying it in one message, with the song’s name.")
 
@@ -907,6 +908,8 @@ class Chat:
                 messages += [{"role": "assistant", "content": m["content"]}, {"role": "user", "content": "[From Bridgework: " + (
                     "you can't know that without looking. Call last_played now.]" if PAST.search(text) else "that was only said, not done. Call the action now.]")}]
                 continue
+            if not m["calls"] and PAST.search(text):        # told to look, and still answering from nowhere: better none than a made-up key
+                return {"text": NOT_LOOKED_UP}
             if not m["calls"]:
                 return {"text": m["content"] or "I don’t have an answer to that. Try saying it another way."}
             messages.append({"role": "assistant", "content": m["content"], "calls": m["calls"]})
