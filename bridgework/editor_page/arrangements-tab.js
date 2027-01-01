@@ -75,6 +75,7 @@ function drawArrange(m){arrInit();arrRelayout();
   main.append($("div",{class:"arrtools one"},
    one?$("label",{class:"lbl"},"Name ",$("input",{class:"txt",style:"width:120px",value:bn(a.sequence[l[0]]),title:"What this part is called in Live and AbleSet (e.g. Intro). Its Guide cue follows the name.",onchange:e=>setLabel(e.target.value)})):null,
    $("button",{class:lyricsOff()?"":"on",title:lyricsOff()?"Lyrics are off here. Click to turn them back on.":"Lyrics are on. Click to turn them off here (and silence the vocal tracks), e.g. to make a chorus an instrumental.",onclick:toggleLyrics},"Lyrics"),
+   singers()&&!lyricsOff()&&l.every(i=>borrows(i)||asObj(a.sequence[i]).vocals===false)?$("button",{class:"vox"+(vocalsOff()?"":" on"),title:vocalsOff()?"The vocal tracks are off here, as they'd sing the words of the section this audio is from. Click to turn them on.":"The vocal tracks play here, with the words of the section this audio is from. Click to turn them off.",onclick:toggleVocals},"Vocals"):null,
    one?(()=>{const o=asObj(a.sequence[l[0]]),b=body[l[0]]||{},cur=o.cue!=null?String(o.cue):"";
     return $("label",{class:"lbl"+(b.guide_missing?" gwarn":""),title:"What the Guide calls out a bar before this part. Automatic uses the song's own cue for its name; if the song has none, the cue from Config/Guide; else the one its audio comes from."},"Guide cue ",
      $("select",{class:"occ",onchange:e=>setCue(e.target.value===""?null:+e.target.value)},
@@ -114,7 +115,7 @@ function drawArrange(m){arrInit();arrRelayout();
   const srcSec=b&&b.index!=null?S.sections.find(s=>s.index===b.index):null;
   const from=b?"bar "+(b.src_start/N+1):"";
   const el=$("div",{class:"ablock"+(o.bleed?" hasbleed":"")+(bsel.has(i)?" sel":"")+(cut?" cut":"")+(ro&&!made?" ro":""),...(ro&&!made?{}:{draggable:"true"}),"data-i":i,style:`background:${secColor(n)}`,
-   title:(b?`${n} · ${bars(i)} bars, from bar ${b.src_start/N+1} of the song`+(o.audio!=null&&srcSec?` (the audio of ${srcSec.name})`:""):n)+(o.lyrics===-1?" · no lyrics":"")+(o.fadein?" · the stems fade in over "+fadeText(o.fadein):"")+(o.fade?" · the stems fade out over "+fadeText(o.fade):"")+(cut?` · cut (jumps from bar ${prev.src_end/N+1} to bar ${b.src_start/N+1})`:"")+(ro?"":"\nClick to select · ⌘-click adds · ⇧-click a range\nDrag to move · ⌥-drag to copy · Delete to remove"),
+   title:(b?`${n} · ${bars(i)} bars, from bar ${b.src_start/N+1} of the song`+(o.audio!=null&&srcSec?` (the audio of ${srcSec.name})`:""):n)+(o.lyrics===-1?" · no lyrics":"")+(o.vocals===false&&singers()?" · vocal tracks off":"")+(o.fadein?" · the stems fade in over "+fadeText(o.fadein):"")+(o.fade?" · the stems fade out over "+fadeText(o.fade):"")+(cut?` · cut (jumps from bar ${prev.src_end/N+1} to bar ${b.src_start/N+1})`:"")+(ro?"":"\nClick to select · ⌘-click adds · ⇧-click a range\nDrag to move · ⌥-drag to copy · Delete to remove"),
    onclick:e=>{e.stopPropagation();if(b&&!ap&&!apBusy)apSeek(b.start);       // stopped: the playhead goes to the part clicked (playing: it plays on)
     if(made){if(madeBusy)return;setSel(bsel.size===1&&bsel.has(i)?[]:[i]);draw();return}if(ro)return;
     if(e.shiftKey&&banchor!=null){const x=Math.min(banchor,i),y=Math.max(banchor,i);bsel=new Set(Array.from({length:y-x+1},(_,k)=>x+k))}
@@ -122,7 +123,7 @@ function drawArrange(m){arrInit();arrRelayout();
     else{if(bsel.size===1&&bsel.has(i))return;setSel([i])}
     draw()},
    ondragstart:e=>{if(!bsel.has(i)){setSel([i]);el.classList.add("sel")}dragData={copy:e.altKey};e.dataTransfer.effectAllowed="copyMove";e.dataTransfer.setData("text/plain",n)},ondragend:()=>{dragData=null;clearDrop()}},
-   $("span",{text:n}),$("small",{text:bars(i)+" bars"+(from?" · "+from:"")+(o.lyrics===-1?" · no lyrics":"")}),
+   $("span",{text:n}),$("small",{text:bars(i)+" bars"+(from?" · "+from:"")+(o.lyrics===-1?" · no lyrics":o.vocals===false&&singers()?" · vocals off":"")}),
    o.audio!=null&&srcSec&&srcSec.name!==n?$("small",{class:"aplays",text:"♪ plays "+srcSec.name}):null,
    (()=>{if(!b||b.lyrics==null||b.lyrics<0||!S.text)return null;const par=S.text.mapping[b.lyrics];if(!par||!(S.text.alternates||{})[par]||!S.text.alternates[par].length)return null;
     const def=((S.text.timing||{}).alt_at||{})[b.lyrics]||"",v=o.alt==null?def:o.alt;

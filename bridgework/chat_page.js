@@ -22,7 +22,7 @@ function chContext(){const P=SV.P,rows=P?P.items:[],m=String(SV.sel||"").match(/
 
 // ---- typing. A section picked from the list is a label in the box that holds the song's exact section
 const chInput=h("div",{class:"chinput",id:"chinput",contenteditable:"true",role:"textbox","aria-label":"Ask Bridgework","aria-haspopup":"listbox",spellcheck:"false",
- oninput:()=>{if(!chInput.textContent.trim()&&!chInput.querySelector(".chsec"))chInput.textContent="";chErr="";chReady();chAsk()},onkeydown:chKey,onblur:()=>setTimeout(()=>{if(document.activeElement!==chInput)chMenuShut()},150),
+ oninput:()=>{if(!chInput.textContent.trim()&&!chInput.querySelector(".chsec"))chInput.textContent="";chErr="";chReady();chFind();chAsk()},onkeydown:chKey,onblur:()=>setTimeout(()=>{if(document.activeElement!==chInput)chMenuShut()},150),
  onpaste:e=>{e.preventDefault();document.execCommand("insertText",false,(e.clipboardData.getData("text/plain")||"").replace(/\s+/g," "))},
  ondrop:e=>e.preventDefault()});
 const chSend=h("button",{class:"chsend",title:"Send","aria-label":"Send",onclick:()=>chGo()},svg(CHICON.up,17));
@@ -30,14 +30,36 @@ const chParts=()=>[...chInput.childNodes].map(n=>n.dataset&&n.dataset.section?{s
 const chReady=()=>{const on=!!chInput.textContent.trim();chSend.classList.toggle("on",on);chSend.disabled=!on};
 async function chGo(){const parts=chParts();if(CH.busy||!parts.map(p=>p.text||p.name).join("").trim())return;
  chMenuShut();chHid=0;if(await chDo("send",{parts,context:chContext()})){chInput.textContent="";chReady()}}
-function chSay(text){chInput.textContent=text;chReady();chFocus();chAsk()}
+function chSay(text){chInput.textContent=text;chReady();chFocus();chFind();chAsk()}
 function chFocus(){if(view!=="chat"&&!chStripped()){go("chat");setTimeout(chFocus,0);return}
  chInput.focus();const s=getSelection();s.selectAllChildren(chInput);s.collapseToEnd()}
 
 // the song's sections, over the box, when what was just typed is shorthand for one ("ch2", "down chorus")
 let chHit=null,chAskT=null,chAskN=0;
+// the places and songs what's typed could mean (find.js), under the sections in the same list. chAt: the row Return picks,
+// -1 for none, when it reads as something to ask. chNeed: a place that's waiting to hear which song
+let chPlaces=[],chHead="",chAt=0,chNeed=null;
+const chRest=()=>chHit||!chPlaces.length||chNeed||fdLooking(chInput.textContent)&&!chHead?0:-1;
+const chList=()=>[...(chHit?chHit.options.map(o=>({o})):[]),...(chHit?chPlaces.slice(0,3):chPlaces)];
+function chFind(){const text=chInput.textContent.replace(/\u00a0/g," "),songs=(L&&L.songs)||[],last=CH.turns[CH.turns.length-1];chHead="";
+ if(chNeed){const p=chNeed;chHead=p.t+": which song?";
+  chPlaces=(text.trim()?findMatch(text,{songs}).filter(r=>r.s&&!r.p).map(r=>r.s):songs.slice().sort((a,b)=>a.title.localeCompare(b.title))).map(s=>({p,s}))}
+ // an answer to its question, or a message with a section in it, isn't looking for a place
+ else if(!text.trim()||last&&last.ask||chInput.querySelector(".chsec"))chPlaces=[];
+ else if(fdAll(text)){const here=fdHere();chHead="Where do you want to go?";chPlaces=[here,...FDGROUPS.filter(g=>g!==here)].filter(Boolean).flatMap(g=>FIND.filter(p=>p.in===g).map(p=>({p})))}
+ else{chPlaces=findMatch(text,{songs,here:fdHere(),inService:fdInService});
+  if(chPlaces.length&&chPlaces[0].near){if(fdWhereAsk(text))chHead="Closest to that";else chPlaces=[]}
+  chPlaces=chPlaces.slice(0,7)}
+ chAt=chRest();chMenu()}
+function chWhich(p){chNeed=p;chInput.textContent="";chReady();chPh();chInput.focus();chFind()}
+function chUnneed(){if(!chNeed)return;chNeed=null;chPh()}
+const chPh=()=>{chInput.dataset.ph=chNeed?"Which song?":chInput.dataset.ask||""};
+// off to a place: the words were only to find it
+function chThere(r){const p=r.p;let s=fdAbout(r);
+ if(p&&p.in==="Song"&&!s||p&&p.in==="Library"&&p.song&&!s){chWhich(p);return}
+ chMenuShut();chInput.textContent="";chReady();chInput.blur();findGo(p,s)}
 const chCaret=()=>{const s=getSelection(),n=s.anchorNode;return s.isCollapsed&&n&&n.nodeType===3&&n.parentNode===chInput?{node:n,at:s.anchorOffset}:null};
-function chAsk(){clearTimeout(chAskT);const c=chCaret();if(!c){chAskN++;chMenuShut();return}
+function chAsk(){clearTimeout(chAskT);const c=chCaret();if(!c||chNeed){chAskN++;chHit=null;chMenu();return}
  // a space or a comma just after a word: whether the word was a clear one, asked at once so the next letters don't get in first
  const past=/[\w)][\s,.]$/.test(c.node.data.slice(0,c.at));
  chAskT=setTimeout(async()=>{const n=++chAskN,head=c.node.data.slice(0,c.at-(past?1:0));c.at=head.length;let before="";
@@ -47,34 +69,43 @@ function chAsk(){clearTimeout(chAskT);const c=chCaret();if(!c){chAskN++;chMenuSh
   // already typed on past a clear one: put it in where it was
   if(ok&&got.sure&&now&&now.node===c.node&&now.at>c.at&&/^[\s,.]/.test(c.node.data.slice(c.at))){chPut(got,got.options[0],c.node,c.at,now.at-c.at);return}
   if(n!==chAskN)return;
-  if(!ok||!now||now.node!==c.node||now.at!==c.at){chMenuShut();return}
-  chHit={...got,node:c.node,at:c.at,i:0};chMenu()},past?0:70)}
-function chMenuShut(){chHit=null;const m=chEl("chmenu");if(m)m.remove();chInput.removeAttribute("aria-activedescendant")}
-function chMenu(){const H=chHit,old=chEl("chmenu");if(!H){if(old)old.remove();return}
- const r=document.createRange();r.setStart(H.node,Math.max(0,H.at-H.typed.length));r.setEnd(H.node,H.at);const box=r.getBoundingClientRect(),cur=H.options[H.i],are=new Set(H.options.map(o=>o.section));
- const m=h("div",{id:"chmenu",onmousedown:e=>e.preventDefault()},
-  h("div",{class:"chmini","aria-hidden":"true"},...H.sections.map(s=>h("span",{class:s.section===cur.section?"on":are.has(s.section)?"":"off",style:"flex-grow:"+s.bars+";background:"+sectionColor(s.name),title:s.name},s.bars>3?secTiny(s.name):""))),
-  h("div",{role:"listbox","aria-label":"Sections of "+H.title},...H.options.map((o,i)=>h("button",{role:"option",id:"chopt"+i,class:i===H.i?"on":"","aria-selected":i===H.i?"true":"false",onclick:()=>{chPick(o)}},
-   h("i",{style:"background:"+sectionColor(o.name)}),h("span",{text:o.name}),h("em",{text:o.why})))),
-  h("div",{class:"chfoot",text:H.sure&&!H.i?"Keep typing to use "+cur.name+(H.options.length>1?", or pick another":""):"Return to pick "+cur.name+", Esc to leave it as typed"}));
- if(old)old.replaceWith(m);else document.body.append(m);
- chInput.setAttribute("aria-activedescendant","chopt"+H.i);
- m.style.left=Math.max(8,Math.min(box.left-14,innerWidth-m.offsetWidth-8))+"px";m.style.bottom=innerHeight-box.top+8+"px"}
+  if(!ok||!now||now.node!==c.node||now.at!==c.at){if(chHit){chHit=null;chAt=chRest()}chMenu();return}
+  chHit={...got,node:c.node,at:c.at};chAt=0;chMenu()},past?0:70)}
+function chMenuShut(){chHit=null;chPlaces=[];chUnneed();const m=chEl("chmenu");if(m)m.remove();chInput.removeAttribute("aria-activedescendant")}
+function chMenu(){const H=chHit,rows=chList(),old=chEl("chmenu");if(!rows.length&&!chNeed){if(old)old.remove();chInput.removeAttribute("aria-activedescendant");return}
+ let box=chInput.getBoundingClientRect(),mini="";const on=rows[chAt];
+ if(H){const r=document.createRange(),cur=on&&on.o||H.options[0],are=new Set(H.options.map(o=>o.section));r.setStart(H.node,Math.max(0,H.at-H.typed.length));r.setEnd(H.node,H.at);box=r.getBoundingClientRect();
+  mini=h("div",{class:"chmini","aria-hidden":"true"},...H.sections.map(s=>h("span",{class:s.section===cur.section?"on":are.has(s.section)?"":"off",style:"flex-grow:"+s.bars+";background:"+sectionColor(s.name),title:s.name},s.bars>3?secTiny(s.name):"")))}
+ const all=!chNeed&&chHead&&rows.length>7,list=[];let group="";
+ if(chHead&&!H)list.push(h("div",{class:"lpk-h",role:"presentation",text:chHead}));
+ rows.forEach((r,i)=>{const at={role:"option",id:"chopt"+i,tabindex:"-1",class:(r.o?"":"chplace")+(i===chAt?" on":""),"aria-selected":i===chAt?"true":"false",onclick:()=>chPickRow(r)};
+  if(r.o){list.push(h("button",at,h("i",{style:"background:"+sectionColor(r.o.name)}),h("span",{text:r.o.name}),h("em",{text:r.o.why})));return}
+  const p=chNeed?null:r.p,s=p?fdAbout(r):r.s;
+  if(all&&p.in!==group)list.push(h("div",{class:"lpk-h",role:"presentation",text:FDWHERE[group=p.in]||p.in}));
+  list.push(h("button",at,p?"":svg(ICON.music,15),h("strong",{text:p?p.t:s.title}),p&&s&&p.in!=="Library"?h("span",{text:(p.after?"after ":"in ")+s.title}):"",h("em",{text:p?fdWhere(p):[s.artist,s.key,foldName(s.group)].filter(Boolean).join(" · ")})))});
+ if(!rows.length)list.push(h("div",{class:"chfoot",text:"No song by that name."}));
+ const foot=on&&on.o?(H.sure&&!chAt?"Keep typing to use "+on.o.name+(rows.length>1?", or pick another":""):"Return to pick "+on.o.name+", Esc to leave it as typed"):on?"Return to go there"+(chNeed?", Esc to go back":""):rows.length?"Return to ask the chat, ↓ to go to one of these":"";
+ const m=h("div",{id:"chmenu",class:chPlaces.length||chNeed?"chfar":"",onmousedown:e=>e.preventDefault()},mini,h("div",{class:"chlist",role:"listbox","aria-label":H?"Sections of "+H.title:"Places and songs"},...list),foot?h("div",{class:"chfoot",text:foot}):"");
+ const was=old&&old.querySelector(".chlist").scrollTop;if(old)old.replaceWith(m);else document.body.append(m);
+ if(on)chInput.setAttribute("aria-activedescendant","chopt"+chAt);else chInput.removeAttribute("aria-activedescendant");
+ m.style.maxHeight=Math.max(160,Math.min(460,box.top-76))+"px";m.style.left=Math.max(8,Math.min(box.left-14,innerWidth-m.offsetWidth-8))+"px";m.style.bottom=innerHeight-box.top+8+"px";
+ const scroll=m.querySelector(".chlist");scroll.scrollTop=was||0;if(on)chEl("chopt"+chAt).scrollIntoView({block:"nearest"});if(chAt<1)scroll.scrollTop=0}
+const chPickRow=r=>r.o?chPick(r.o):chThere(r);
 // the typed words become the label; `on`: how far past them the cursor is
 function chPut(hit,o,node,at,on){const tail=node.splitText(at);node.data=node.data.slice(0,at-hit.typed.length);
  const s=h("span",{class:"chsec",contenteditable:"false","data-section":o.section,"data-song":hit.song,style:"background:"+sectionColor(o.name),title:o.name+" of "+hit.title},o.name);
  node.after(s);if(!node.data)node.remove();if(!tail.data)tail.data="\u00a0",on=1;chMenuShut();getSelection().collapse(tail,Math.min(on,tail.data.length));chReady()}
 function chPick(o,then){const H=chHit;if(!H)return;if(then)H.node.insertData(H.at,then);chPut(H,o,H.node,H.at,then?then.length:/^[\s\u00a0]/.test(H.node.data.slice(H.at))?1:0);chInput.focus()}
 function chKey(e){if(e.isComposing)return;if(!(e.metaKey||e.ctrlKey))e.stopPropagation();           // the page's own keys (space plays, arrows move) aren't for here
- const H=chHit;
- if(H){if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();H.i=(H.i+(e.key==="ArrowDown"?1:-1)+H.options.length)%H.options.length;chMenu();return}
-  if(e.key==="Enter"||e.key==="Tab"){e.preventDefault();chPick(H.options[H.i]);return}
-  if(e.key==="Escape"){e.preventDefault();chAskN++;chMenuShut();return}
-  if(H.sure&&!H.i&&(e.key===" "||e.key===","||e.key===".")){e.preventDefault();chPick(H.options[0],e.key===" "?"\u00a0":e.key);return}}
+ const H=chHit,rows=chList(),n=rows.length,low=chRest();
+ if(n||chNeed){if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if(n){const k=n-low;chAt=(chAt-low+(e.key==="ArrowDown"?1:-1)+k)%k+low;chMenu()}return}
+  if(e.key==="Enter"&&(chNeed||rows[chAt])||e.key==="Tab"&&rows[chAt]){e.preventDefault();if(rows[chAt])chPickRow(rows[chAt]);return}
+  if(e.key==="Escape"||e.key==="Backspace"&&chNeed&&!chInput.textContent){e.preventDefault();chAskN++;chMenuShut();return}
+  if(H&&H.sure&&!chAt&&(e.key===" "||e.key===","||e.key===".")){e.preventDefault();chPick(H.options[0],e.key===" "?"\u00a0":e.key);return}}
  if(e.key==="Enter"){e.preventDefault();chGo()}}
 
 // ---- a change: listen, look, apply, undo
-const chMixed=c=>c.kind==="mix",chWord=c=>chMixed(c)?"Mix: "+c.short:c.short+", "+clock(c.seconds);
+const chMixed=c=>c.kind==="mix",chWord=c=>chMixed(c)?"Mix: "+c.short:c.short+", "+clock(c.seconds)+(c.update?" · changes this arrangement":c.saving?" · new arrangement":"");
 const chDone=c=>chMixed(c)?(c.used?c.day+" now plays "+c.title+" with the mix “"+c.name+"”":"The mix “"+c.name+"” is saved with "+c.title):c.used?c.day+" now plays "+c.name:c.name+" is saved with "+c.title;
 // the song's window when the Song editor has it: saved first, since it reads the song again afterwards
 async function chSave(what,t){const c=t.change,w=openInEditor({folder:c.song});let session="";
@@ -104,10 +135,10 @@ const chBtns=(t,small)=>[h("button",{class:"btn"+(small?" small":""),disabled:!!
  h("button",{class:"btn primary"+(small?" small":""),disabled:!!chDoing||null,onclick:()=>chSave("apply",t)},chDoing==="apply"?"Saving…":"Apply")];
 const chUndo=(t,small)=>h("button",{class:"btn"+(small?" small":""),disabled:!!chDoing||null,onclick:()=>chSave("undo",t)},chDoing==="undo"?"Undoing…":"Undo");
 const chState=c=>({new:h("span",{class:"chtag attn",text:"Not saved yet"}),applied:h("span",{class:"chtag ok"},svg(CHICON.check,13),"Applied"),undone:h("span",{class:"chtag",text:"Undone"}),cancelled:h("span",{class:"chtag",text:"Cancelled"}),replaced:h("span",{class:"chtag",text:"Replaced below"})}[c.status]);
-// both orders on one scale, so a shorter one looks shorter
+// both orders on one scale, so a shorter one looks shorter; a part on another one's tracks says whose ("V1 ♪V3")
 function chBars(c){const own=(SECS[c.song]&&SECS[c.song].got||{}).colors,sum=x=>x.reduce((n,y)=>n+y[1],0),most=Math.max(sum(c.now),sum(c.then));
  const bar=(name,x)=>[h("span",{text:name}),h("div",{class:"chbar",role:"img","aria-label":name+": "+x.map(y=>y[0]).join(", ")},h("div",{style:"width:"+100*sum(x)/most+"%"},
-  ...x.map(([n,b])=>h("span",{style:"flex-grow:"+b+";background:"+sectionColor(n,own),title:n+" · "+fmtBpm(b)+(b===1?" bar":" bars")},h("i",{text:secTiny(n.replace(/ \(.* music\)$/,""))})))))];
+  ...x.map(([n,b])=>h("span",{style:"flex-grow:"+b+";background:"+sectionColor(n,own),title:n+" · "+fmtBpm(b)+(b===1?" bar":" bars")},h("i",{text:secTiny(n.replace(/ \(.* music\)$/,""))}),(m=>m?h("small",{text:"♪"+secTiny(m[1])}):"")(/ \((.*) music\)$/.exec(n))))))];
  return h("div",{class:"chbars"},...bar("Now",c.now),...bar(c.name,c.then))}
 // a mix: every track, the ones that are off or changed told apart, and outlined where that's new
 const chMix=c=>h("div",{class:"chmix",role:"list","aria-label":"Tracks in "+c.name},...c.rows.map(r=>{const moved=r.on!==r.was_on||r.on&&r.db!==r.was_db;
@@ -116,7 +147,7 @@ const chMix=c=>h("div",{class:"chmix",role:"list","aria-label":"Tracks in "+c.na
 const chAsks=t=>h("div",{class:"chasks",role:"group","aria-label":"Answers"},...t.ask.map(a=>h("button",{class:"chsug",disabled:CH.busy||null,title:a.why||null,onclick:()=>{chHid=0;chDo("send",{parts:a.send,context:chContext()})}},
  a.send[0].section?h("i",{style:"background:"+sectionColor(a.label)}):"",a.label,a.why?h("em",{text:a.why}):"")));
 const chLook=c=>chMixed(c)?chMix(c):chBars(c);
-function chCard(t){const c=t.change,d=c.seconds-c.was_seconds,open=c.status==="new",facts=chMixed(c)?[c.used?"Used in "+c.called:"Saved with the song, not used in a service",c.first?"It’s the song’s first mix, so other services use it too unless they pick another":""].filter(Boolean):[c.follows,d?clock(Math.abs(d))+(d<0?" shorter":" longer")+" than "+(c.used?"now":"the whole song"):"",c.used?"":"Saved with the song, not used in a service"].filter(Boolean);
+function chCard(t){const c=t.change,d=c.seconds-c.was_seconds,open=c.status==="new",facts=chMixed(c)?[c.used?"Used in "+c.called:"Saved with the song, not used in a service",c.first?"It’s the song’s first mix, so other services use it too unless they pick another":""].filter(Boolean):[c.saving,c.follows,d?clock(Math.abs(d))+(d<0?" shorter":" longer")+" than "+(c.used?"now":"the whole song"):"",c.used?"":c.update?"Not used in a service":"Saved with the song, not used in a service"].filter(Boolean);
  return h("section",{class:"chcard"+(open||c.status==="applied"?"":" past"),"aria-label":c.title+": "+c.name},
   h("div",{class:"chcardhead"},h("strong",{text:c.title+": "+c.name}),h("span",{class:"dim",text:chMixed(c)?"Mix":clock(c.seconds)}),h("span",{class:"grow"}),chState(c)),
   chLook(c),facts.length?h("div",{class:"chfacts"},...facts.map(f=>h("div",{text:f}))):"",
@@ -154,13 +185,13 @@ function chDraw(){const full=chEl("chatview"),strip=chEl("chstrip"),on=view==="c
  const typing=document.activeElement===chInput,chips=[P?h("span",{class:"chctx",title:"Changes are to this service unless you name another",text:[P.plan.dates,svcFolder()].filter(Boolean).join(" · ")}):"",ctx.title?h("span",{class:"chctx",title:"The song it means unless you name another",text:ctx.title}):""];
  const err=chErr?h("div",{class:"chrow chtext amber",role:"alert"},h("span",{class:"chsaid",text:chErr})):"",set=CH.model===""?chNeeds():"";
  if(on){const empty=!CH.turns.length&&!CH.busy,was=full.querySelector(".chlog"),top=was?was.scrollTop:0,end=was&&was.scrollHeight-was.scrollTop-was.clientHeight<40;
-  chInput.dataset.ph=empty?"Ask for a change to a song or service":"Ask for a change, like “skip the instrumental”";
+  chInput.dataset.ask=empty?"Ask for a change, or type a place to go, like “pad”":"Ask for a change, like “skip the instrumental”, or type a place to go";chPh();
   const box=h("div",{class:"chbox"},chInput,h("div",{class:"chunder"},h("span",{class:"dim",text:"Working on"}),...chips,P||ctx.title?"":h("span",{class:"chctx",text:"No service open"}),h("span",{class:"grow"}),set,chSend));
   full.className=empty?"fresh":"";const log=empty?"":h("div",{class:"chlog"},h("div",{class:"chcol"},...chLog()));
   full.replaceChildren(...[empty?h("h1",{text:"What are we changing?"}):h("div",{class:"chtop"},h("button",{class:"btn small",onclick:()=>{chHush();chDo("clear")}},"New chat")),log,
-   h("div",{class:"chcol chdock"},err,box,empty?h("div",{class:"chsugs"},...(ctx.title?[["Tag "+ctx.title,"Tag "+ctx.title+", starting from "],["Leave out a section","Play "+ctx.title+" without the "],["Make a mix","Make a mix of "+ctx.title+" without the "],["When was it last played?","When was "+ctx.title+" last played, and in what key?"]]:[["Tag a song","Tag "]]).concat([["What’s in this service?","What’s in this service?"]]).map(([l,t])=>h("button",{class:"chsug",onclick:()=>chSay(t)},l))):"")].filter(Boolean));
+   h("div",{class:"chcol chdock"},err,box,empty?h("div",{class:"chsugs"},...(ctx.title?[["Tag "+ctx.title,"Tag "+ctx.title+", starting from "],["Leave out a section","Play "+ctx.title+" without the "],["Make a mix","Make a mix of "+ctx.title+" without the "],["When was it last played?","When was "+ctx.title+" last played, and in what key?"]]:[["Tag a song","Tag "]]).concat([["What’s in this service?","What’s in this service?"],["Where do I…?","Where do I "]]).map(([l,t])=>h("button",{class:"chsug",onclick:()=>chSay(t)},l))):"")].filter(Boolean));
   const last=CH.turns.length?CH.turns[CH.turns.length-1].id:0;if(log)log.scrollTop=!was||moved||end||last!==chLastTurn?log.scrollHeight:top;chLastTurn=last}
- else{chInput.dataset.ph=view==="editor"?"Ask for a change to this song or service":"Ask for a change to this service or a song";
+ else{chInput.dataset.ask="Ask for a change, or type a place to go, like “pad”";chPh();
   strip.replaceChildren(...(CH.busy?[h("div",{class:"chrow",role:"status"},h("span",{class:"spinr"}),h("span",{class:"chname",text:(CH.steps[CH.steps.length-1]||{text:"Starting"}).text}),chTime(),h("span",{class:"chwhat dim",text:([...CH.turns].reverse().find(t=>t.who==="you")||{}).text||""}),h("span",{class:"grow"}),chOpen(),h("button",{class:"btn small",onclick:()=>chDo("stop")},"Stop"))]:
    [...chRows(),err,h("div",{class:"chrow chtype"},chInput,set,chips[1],chOpen(),chSend)].filter(Boolean)))}
  if(typing&&chInput.isConnected&&document.activeElement!==chInput)chFocus()}

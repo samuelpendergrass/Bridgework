@@ -10,7 +10,7 @@ def grade(c,t):
     ch,said,why=t.get("change"),t.get("text") or "",[]
     if c.get("past"):
         want,who=c["past"]
-        if said!="LOOKED UP": return ["not looked up: "+str(ch and ch["sections"] or said[:160])]
+        if said!=(c.get("told") or "LOOKED UP") or not PAST: return ["not looked up: "+str(ch and ch["sections"] or said[:160])]
         return [] if PAST[0].lower()==want.lower() and ((who or "")==PAST[1].lower()) else [f"asked {PAST}"]
     if t.get("error"): return ["error: "+said]
     if c.get("quiet"):
@@ -25,6 +25,9 @@ def grade(c,t):
         return why+([] if off==sorted(c["off"]) and down==sorted(c["down"]) else [f"off {off} quieter {down}"])
     if ch.get("kind")=="mix": return why+["a mix"]
     if "secs" in c and ch["sections"] not in c["secs"]: why.append(f"sections {ch['sections']}")
+    for n,x in c.get("words",{}).items():
+        q=ch.get("sequence") or []; b=q[n] if n<len(q) else None
+        if not(isinstance(b,dict) and b.get("lyrics")==x): why.append(f"lyrics {b}")
     if "arr" in c and not(ch["existing"] and ch["name"].lower()==c["arr"]): why.append(f"arrangement {ch['name']} {ch['sections']}")
     if c.get("name") and ch["name"].lower()!=c["name"]: why.append("name "+ch["name"])
     if c.get("use"):
@@ -36,7 +39,12 @@ def one(a):
     c,address,model,think,out=a
     root=world.build(Path(tempfile.mkdtemp()),c.get("intro",False))
     from bridgework import chat,local_model,past
-    PAST.clear(); past.last_played=lambda song,person="",*x,**k: PAST.extend([song,person]) or "LOOKED UP"
+    PAST.clear()
+    def looked(song,person="",*x,told=None,**k):
+        PAST.extend([song,person])
+        if told is not None: told.update(title=song,person=person,here="",at=world.days(-54)+"T17:00:00Z")
+        return c.get("told") or "LOOKED UP"
+    past.last_played=looked
     local_model.configure({"address":address}); local_model.configure({"model":model,"think":think})
     C=chat.Chat(root); t0=time.time(); calls=[]
     ask=local_model.answer
@@ -45,10 +53,12 @@ def one(a):
     local_model.answer=spy
     say=[[{"text":x}] for x in c.get("before",[])+[c["say0"]]]
     while say:
-        C.send(say.pop(0),{})
+        PAST.clear(); C.send(say.pop(0),{})
         while C.state()["busy"]: time.sleep(.2)
         t=C.state()["turns"][-1]
-        if c.get("intro") and t.get("ask"): say=[t["ask"][0]["send"]]      # Bridgework asks about the intro: the first choice; why=grade(c,t)
+        if c.get("intro") and t.get("ask"): say.insert(0,t["ask"][0]["send"])      # Bridgework asks about the intro: the first choice
+        elif c.get("apply") and say and t.get("change"): C.apply(t["id"])
+    why=grade(c,t)
     r=dict(id=c["id"],ok=not why,why=why,secs=round(time.time()-t0),calls=[x[0] for y in calls for x in y["calls"]])
     Path(out).mkdir(parents=True,exist_ok=True); (Path(out)/f"{c['id']}.json").write_text(json.dumps({"r":r,"asked":c["say0"],"answer":t,"model":calls},indent=1)); print(json.dumps(r),flush=True); return r
 if __name__=="__main__":

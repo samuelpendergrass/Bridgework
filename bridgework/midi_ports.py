@@ -1,0 +1,61 @@
+"""The MIDI outputs on this Mac, named as Live names them in a track's "MIDI To" (CoreMIDI, through ctypes).
+
+Live writes a port as "Device (Port)", like "Network (Session 1)" or "IAC Driver (Bus 1)", and that name is how a set finds
+it. A port called the same as its device is taken to be the device's name alone, and another app's virtual port to be its own.
+"""
+from __future__ import annotations
+
+import ctypes
+import sys
+from typing import List
+
+CORE_MIDI = "/System/Library/Frameworks/CoreMIDI.framework/CoreMIDI"
+CORE_FOUNDATION = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
+UTF8 = 0x08000100
+
+
+def live_name(device: str, port: str) -> str:
+    device, port = device.strip(), port.strip()
+    return f"{device} ({port})" if device and port and device != port else device or port
+
+
+def outputs() -> List[str]:
+    """Every output that's there now. [] when it can't be known (not a Mac)."""
+    if sys.platform != "darwin":
+        return []
+    try:
+        return _read(ctypes.CDLL(CORE_MIDI), ctypes.CDLL(CORE_FOUNDATION))
+    except (OSError, AttributeError, ValueError):
+        return []
+
+
+def _read(midi, cf) -> List[str]:
+    u32, ref = ctypes.c_uint32, ctypes.c_void_p
+    for name, args, res in (("MIDIGetNumberOfDestinations", [], ctypes.c_ulong), ("MIDIGetDestination", [ctypes.c_ulong], u32),
+                            ("MIDIEndpointGetEntity", [u32, ctypes.POINTER(u32)], ctypes.c_int32),
+                            ("MIDIEntityGetDevice", [u32, ctypes.POINTER(u32)], ctypes.c_int32),
+                            ("MIDIObjectGetStringProperty", [u32, ref, ctypes.POINTER(ref)], ctypes.c_int32)):
+        f = getattr(midi, name)
+        f.argtypes, f.restype = args, res
+    cf.CFStringGetCString.argtypes, cf.CFStringGetCString.restype = [ref, ctypes.c_char_p, ctypes.c_long, u32], ctypes.c_ubyte
+    cf.CFRelease.argtypes, cf.CFRelease.restype = [ref], None
+    key = ref.in_dll(midi, "kMIDIPropertyName")
+
+    def name_of(thing: int) -> str:
+        got = ref()
+        if not thing or midi.MIDIObjectGetStringProperty(thing, key, ctypes.byref(got)) or not got.value:
+            return ""
+        buf = ctypes.create_string_buffer(1024)
+        ok = cf.CFStringGetCString(got, buf, len(buf), UTF8)
+        cf.CFRelease(got)
+        return buf.value.decode("utf-8", "replace") if ok else ""
+
+    out = []
+    for i in range(midi.MIDIGetNumberOfDestinations()):
+        end, entity, device = midi.MIDIGetDestination(i), u32(), u32()
+        if not midi.MIDIEndpointGetEntity(end, ctypes.byref(entity)):
+            midi.MIDIEntityGetDevice(entity, ctypes.byref(device))
+        n = live_name(name_of(device.value), name_of(end))
+        if n and n not in out:
+            out.append(n)
+    return out

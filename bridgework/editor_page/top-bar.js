@@ -26,8 +26,10 @@ function tabState(k){const ok=n=>({st:"ok",note:n}),miss=n=>({st:"miss",note:n})
 // each tab opens small: the line-up closed, the section sheet on one row, How recording works closed
 function goTab(k){if(k===tab||!S)return;stop();stopSolo();solo=null;alStop();LINE_T=null;lineOpen=null;sheetAll=false;foldReset();howtoOpen=false;if(tab==="cues")cuesFlush();if(ctRec)ctFinishRun(false,true);ctStop(true);tab=k;draw()}
 // the app's banner asks for a tab (Song setup → the tab that needs work)
-window.addEventListener("message",e=>{const d=e.data;if(e.source!==window.parent||!d||d.tb!=="goTab")return;
- const k=tabId(d.tab);if(k)goTab(k)});
+window.addEventListener("message",e=>{const d=e.data;if(e.source===window.parent&&d&&d.tb==="cueDevices"&&S){S.cue_devices=d.devices;if(tab==="cues")draw();return}
+ if(e.source!==window.parent||!d||d.tb!=="goTab")return;
+ const k=tabId(d.tab);if(!k)return;goTab(k);
+ if(d.pane&&S){FOLDS["ed-"+d.pane]=true;draw();spotlight(()=>document.querySelector(`[data-fold="ed-${d.pane}"]`))}});     // a place picked in the chat box: this panel, open
 // tab names: "reference" and "custom" (before the Song and Tracks tabs) open Tracks, where the reference and custom tracks are now
 const TABS=[["song","Song"],["tracks","Tracks"],["stems","Stem Mix"],["lyrics","Lyrics"],["cues","Cues"],["arrange","Arrangements"]];
 function tabId(k){k={reference:"tracks",custom:"tracks"}[k]||k;return TABS.some(x=>x[0]===k)?k:null}

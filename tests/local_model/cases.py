@@ -53,6 +53,26 @@ L=[
  dict(id="l4",say0="who led all hail king jesus last time",past=(H,None)),
  dict(id="l5",say0="all hail again this week, but leave the last chorus off",song=H,secs=[[1,2,3,4,5,6,7,9]],use=(S1,"103")),
 ]
+# follow-ups, where the song and the person are only in what was said before. told is what Bridgework answered with
+D="Robin last led All Hail King Jesus on Sunday, November 8. Before that, on Sunday, September 20."
+U=[
+ dict(id="u1",before=["when did robin last sing all hail"],told=D,say0="what key did robin sing it in?",past=(H,"robin")),
+ dict(id="u2",before=["when did robin last sing all hail"],told=D,say0="what key was it in",past=(H,"robin")),
+ dict(id="u3",before=["when did robin last sing all hail"],told=D,say0="what about goodness of god?",past=(G,"robin")),
+ dict(id="u4",before=["when did we last do goodness of god"],told="You last played Goodness Of God on Sunday, November 15.",say0="and who led it?",past=(G,None)),
+ dict(id="u5",before=["drop v2 from all hail this sunday"],say0="lose the instrumental too",song=H,secs=[[1,2,4,6,7,8,9]],use=(S1,"103")),
+ dict(id="u6",before=["what comes right before all hail this sunday?"],say0="skip the intro on that one",song=S,secs=[[2,3,4,5,6,7,8]],use=(S1,"102")),
+]
+# changing the arrangement just made, before or after Apply. words: {block: the section its lyrics are from}
+T=dict(intro="v3",before=["use the turnaround as the intro to all hail king jesus with verse 2 dynamics"],song=H,use=(S1,"102"))
+V=dict(T,say0="use verse 3 dynamics for verse 1 and verse 2",secs=[[6,7,3,7,5,9,10,11]],words={1:2,3:4})
+E=[
+ dict(V,id="e1"),
+ dict(V,id="e2",apply=True),
+ dict(T,id="e3",apply=True,say0="actually use verse 3 dynamics for verse 1",secs=[[6,7,3,4,5,9,10,11]],words={1:2}),
+ dict(T,id="e4",apply=True,say0="now take the bridge out",secs=[[6,4,3,4,5,10,11]],words={1:2}),
+ dict(T,id="e5",apply=True,say0="use the down chorus for the intro instead",secs=[[10,4,3,4,5,9,10,11],[10,2,3,4,5,9,10,11]]),
+]
 # mixes: off is every track that should be off, down the ones that should be quieter. before is what was said earlier
 M=[
  dict(id="m1",say0="create a new mix for all hail king jesus",song=H,off=[],down=[]),
@@ -85,4 +105,4 @@ I=[
  "can you make the turnaround the intro on all hail king jesus",
  "i want to start all hail king jesus on the turnaround instead of the intro"],1)]
 for c in C+N+F: c.setdefault("song",{"n-existing":G,"f7":G}.get(c["id"],H))
-ALL=C+N+F+L+M+W+I
+ALL=C+N+F+L+M+W+I+U+E

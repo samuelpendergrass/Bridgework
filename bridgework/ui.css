@@ -86,3 +86,6 @@ button.play.play.on,button.play.play.on:hover{background:var(--accent);border-co
 .dlgtext{white-space:pre-line;overflow-wrap:anywhere}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:90;max-width:min(80vw,640px);padding:10px 16px;border:1px solid var(--n25);border-radius:8px;background:var(--n19);color:var(--text);box-shadow:0 10px 30px rgba(0,0,0,.4);white-space:pre-line;cursor:pointer}
 .toast.err{background:var(--red-bg);border-color:var(--red-line);color:var(--red-lt)}
+
+/* what someone was just taken to (spotlight in ui.js) */
+.spotlit{outline:3px solid var(--accent);outline-offset:6px;border-radius:8px;scroll-margin:80px 0}

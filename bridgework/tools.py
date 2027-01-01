@@ -321,15 +321,19 @@ def sections_read(body: dict, root: Path) -> dict:
             key = f"{p.stat().st_mtime_ns}-{k}"
             if m.path and m.path.suffix.lower() in (".wav", ".aif", ".aiff"):
                 _SAID[key] = (m.path, m.second)
-            rows.append({"time": m.time, "name": m.name, "on": m.on, "how": m.how, "like": m.like,
+            rows.append({"time": m.time, "name": m.name, "on": m.on, "how": m.how, "like": m.like, "track": m.track,
                          "sound": key if key in _SAID else ""})
         out = guide_sections.default_out(p)
-        there = guide_sections.sections_track(als.read_als(p))
+        xml = als.read_als(p)
+        under = [t for _, _, t in guide_sections.homes(xml, picked) if t]
+        starts = {t.start for t in under}
+        other = [t for t in als.tracks(xml) if guide_sections._is_sections(t) and t.start not in starts
+                 and guide_sections._clips_there(t.body(xml))]
         return {"path": str(p), "picked": picked, "rows": rows, "problems": problems, "bars": s.bars.rows, "lead": lead, "how": how,
                 "can": {"names": any(t.named for t in using)},
                 "tracks": [{"id": t.id, "name": t.name, "group": t.group, "on": t.on, "clips": len(t.clips), "named": t.named,
                             "guide": t in named, "from": t.clips[0].time, "to": t.clips[-1].end} for t in s.tracks],
-                "there": len(guide_sections._clips_there(there.body(als.read_als(p)))) if there else 0,
+                "there": sum(len(guide_sections._clips_there(t.body(xml))) for t in under), "elsewhere": len(other),
                 "out": str(out), "exists": out.exists()}
 
     return _reading(p, run)

@@ -25,9 +25,9 @@ from .rehearsal import _tool
 OLLAMA = "http://127.0.0.1:11434"
 # what Settings offers; anything else Ollama has on this Mac can be picked too
 MODELS = [
-    {"id": "gemma4:e4b-it-qat", "name": "Gemma 4 E4B", "bytes": 6_100_000_000, "about": "The smallest. The one tried with Bridgework so far."},
-    {"id": "gemma4:12b-it-qat", "name": "Gemma 4 12B", "bytes": 7_200_000_000, "about": "Bigger and slower. Not tried with Bridgework yet."},
-    {"id": "qwen3.5:9b", "name": "Qwen 3.5 9B", "bytes": 7_600_000_000, "about": "In between. Not tried with Bridgework yet."},
+    {"id": "qwen3.5:9b", "name": "Qwen 3.5 9B", "bytes": 7_600_000_000, "about": "Recommended. It got the most right when tried with Bridgework."},
+    {"id": "gemma4:e4b-it-qat", "name": "Gemma 4 E4B", "bytes": 6_100_000_000, "about": "The smallest. Gets more wrong than Qwen."},
+    {"id": "gemma4:12b-it-qat", "name": "Gemma 4 12B", "bytes": 7_200_000_000, "about": "Bigger and slower. Gets more wrong than Qwen."},
 ]
 CONTEXT = 16384                    # Ollama's own default (4096) is less than a service, a song and a few messages
 KEEP = (0, 5, 30)                  # minutes it stays in memory after an answer

@@ -54,6 +54,7 @@ from . import set_rehearsal
 from . import custom_tracks
 from . import drive_pins
 from . import library as libids
+from . import cues as cues_mod, midi_ports
 
 AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
 
@@ -2321,6 +2322,8 @@ def production_payload(root: Path) -> dict:
     st = paths.read_settings(root)
     return {"template": tinfo, "video_tracks": production.video_tracks(st, tinfo),
             "trigger_tracks": production.trigger_tracks(st, tinfo), "ltc": production.ltc_track(st, tinfo),
+            "cue_devices": cues_mod.clean_devices(st.get("cue_devices")),
+            "midi_outputs": sorted(set(midi_ports.outputs()) | set(tinfo["midi"].values())),
             "videos_dir": str(cfg / production.VIDEOS), "video_files": production.video_files(cfg),
             "production_dir": str(cfg / production.FOLDER), "production_files": production.production_files(cfg),
             "pad_default": production.default_pad(tinfo["pads"]), "fps_default": production.DEFAULT_FPS,
@@ -3181,6 +3184,8 @@ def make_handler(state: dict):
                         shared_cfg["countdown_types"] = clean_countdown_types(body["countdown_types"])
                     if "trigger_tracks" in body:
                         shared_cfg["trigger_tracks"] = clean_video_tracks(body["trigger_tracks"], "trigger enables")
+                    if isinstance(body.get("cue_devices"), list):
+                        shared_cfg["cue_devices"] = cues_mod.clean_devices(body["cue_devices"])
                     if isinstance(body.get("ltc"), dict):
                         lt = clean_video_tracks([dict(body["ltc"], name="LTC")], "LTC")[0]
                         shared_cfg["ltc"] = {"out": lt["out"], "file": lt["file"]}
@@ -3280,6 +3285,8 @@ PAGE_FILE = Path(__file__).parent / "app_page.html"
 def app_page(root: Path) -> bytes:
     """The app's page, with this Mac's theme and the church's section colours (the Song editor's) for song maps."""
     from .pro_build import section_colors
-    html = PAGE_FILE.read_text(encoding="utf-8").replace("__CHAT_JS__", PAGE_FILE.with_name("chat_page.js").read_text(encoding="utf-8"), 1)
+    html = PAGE_FILE.read_text(encoding="utf-8")
+    for mark, name in (("__FIND_JS__", "find.js"), ("__CHAT_JS__", "chat_page.js")):
+        html = html.replace(mark, PAGE_FILE.with_name(name).read_text(encoding="utf-8"), 1)
     return themes.dress(html, "app", load_config().get("theme"),
                         section_colors(paths.read_settings(root))).encode("utf-8")

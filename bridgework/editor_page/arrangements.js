@@ -5,7 +5,7 @@ let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs
 let ap=null, apP=0, apBusy=false, apSel=0;
 const bn=x=>typeof x==="string"?x:x.name;
 const asObj=x=>typeof x==="string"?{name:x}:{...x};
-function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.bleed&&o.hard)r.hard=true;if(o.cue!=null)r.cue=o.cue;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
+function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.audio!=null&&o.vocals===false)r.vocals=false;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.bleed&&o.hard)r.hard=true;if(o.cue!=null)r.cue=o.cue;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
 const selList=()=>[...bsel].sort((x,y)=>x-y);
 function setSel(list){bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
@@ -90,11 +90,16 @@ function lyricsOff(){const a=curArr();const l=selList();return l.length&&l.every
 function toggleLyrics(){const a=curArr();const off=lyricsOff();selList().forEach(i=>{const o=asObj(a.sequence[i]);
  if(!off)o.lyrics=-1;else{delete o.lyrics;if(o.audio!=null){const s=S.sections.find(x=>x.name===o.name&&S.text&&S.text.mapping[String(x.index)]);if(s)o.lyrics=s.index}}
  a.sequence[i]=tidyBlock(o)});markArr()}
-// drop a section onto another: the target plays that audio and keeps its own lyrics
+// drop a section onto another: the target plays that audio and keeps its own lyrics. The vocal tracks are off there, as they'd
+// sing the other section's words, until they're turned on
+const singers=()=>S.stems.some(s=>s.vocal&&!s.reference)||((S.custom||{}).tracks||[]).some(t=>t.role==="harmony");
+function borrows(i){const b=arrBody()[i];return !!(b&&b.lyrics>=0&&b.index!=null&&b.lyrics!==b.index)}
+function vocalsOff(){const a=curArr(),l=selList();return l.length>0&&l.every(i=>asObj(a.sequence[i]).vocals===false)}
+function toggleVocals(){const a=curArr(),off=vocalsOff();selList().forEach(i=>{const o=asObj(a.sequence[i]);if(off)delete o.vocals;else if(o.audio!=null)o.vocals=false;a.sequence[i]=tidyBlock(o)});markArr()}
 function dropOnto(t,d){const a=curArr();if(isRO(a))return;let src=null;
  if(d.add)src=d.pal.index;else{const l=selList();src=l.length===1?srcOf(l[0]):null}
  if(src==null||(!d.add&&selList()[0]===t))return;
- const o=asObj(a.sequence[t]);if(o.lyrics==null){const bt=arrBody()[t];o.lyrics=bt?bt.lyrics:-1}o.audio=src;a.sequence[t]=tidyBlock(o);setSel([t]);markArr()}
+ const o=asObj(a.sequence[t]);if(o.lyrics==null){const bt=arrBody()[t];o.lyrics=bt?bt.lyrics:-1}o.audio=src;if(o.lyrics>=0&&o.lyrics!==src)o.vocals=false;else delete o.vocals;a.sequence[t]=tidyBlock(o);setSel([t]);markArr()}
 // the Guide of a block whose audio was taken from elsewhere stays its own; this switches to the audio's Guide
 function guideOwn(){const a=curArr();const l=selList().filter(i=>asObj(a.sequence[i]).audio!=null);return l.length?l.every(i=>asObj(a.sequence[i]).guide):null}
 function toggleGuide(){const a=curArr();const on=!guideOwn();selList().forEach(i=>{const o=asObj(a.sequence[i]);if(o.audio==null)return;if(on)o.guide=true;else delete o.guide;a.sequence[i]=tidyBlock(o)});markArr()}

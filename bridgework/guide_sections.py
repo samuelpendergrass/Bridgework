@@ -8,7 +8,8 @@
   isn't one of them is still found and can be heard, for the person to name; nothing is guessed.
 - A section starts on the downbeat after the bar its cue is called in (`lead` bars, 1 unless picked otherwise).
 
-`write` puts what the person kept on the set's Sections track (made if there isn't one), in a new copy.
+`write` puts what the person kept on the Sections track under each Guide (`homes`; made if there isn't one there), in a
+new copy. A Sections track anywhere else in the set is left as it is.
 """
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ import math
 import re
 import xml.etree.ElementTree as ET
 from array import array
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import accumulate
 from operator import mul
 from pathlib import Path
@@ -406,6 +407,7 @@ class Mark:
     path: Optional[Path] = None
     second: float = 0.0
     like: int = -1
+    track: str = ""                # the Guide it's from
 
 
 def _spans(clips) -> List[List[float]]:
@@ -452,7 +454,7 @@ def find(s: LiveSet, picked: Sequence[str], lib: Sequence[Cue] = (), lead: int =
         for c in t.clips:
             if by_name and c.label:
                 count = setaudio._is_count_in(c.label)
-                marks.append(Mark(_tidy(c.time) if count else s.bars.later(_tidy(c.time), lead), c.label, path=c.path, second=c.first()))
+                marks.append(Mark(_tidy(c.time) if count else s.bars.later(_tidy(c.time), lead), c.label, path=c.path, second=c.first(), track=t.id))
             elif how != "names" and (not by_name or c.end - c.time >= LONG):
                 if c.path is None:
                     problems.append("Some of the Guide's audio wasn't found, so it couldn't be listened to.")
@@ -463,7 +465,7 @@ def find(s: LiveSet, picked: Sequence[str], lib: Sequence[Cue] = (), lead: int =
                 except (OSError, ValueError, EOFError) as e:
                     problems.append(f"Couldn't listen to {c.path.name}: {e}")
         for c, heard in said:
-            marks += _place(s, c, heard, lead)
+            marks += [replace(m, track=t.id) for m in _place(s, c, heard, lead)]
     marks.sort(key=lambda m: (m.time, m.how == "ask", m.how == "hint"))
     kept: List[Mark] = []
     for m in marks:                                 # two things for one downbeat: the section wins
@@ -472,7 +474,7 @@ def find(s: LiveSet, picked: Sequence[str], lib: Sequence[Cue] = (), lead: int =
     for at in _song_starts(s, tracks, listened):
         nxt = next((m for m in kept if m.time >= at - EPS and m.on), None)
         if nxt and nxt.time > at + EPS and not setaudio._is_count_in(nxt.name) and not any(at - EPS <= m.time < nxt.time and m.on for m in kept):
-            kept.append(Mark(at, "Count In"))
+            kept.append(Mark(at, "Count In", track=nxt.track))
     return sorted(kept, key=lambda m: m.time), list(dict.fromkeys(problems))
 
 
@@ -516,7 +518,41 @@ def default_out(path: Path) -> Path:
 
 
 def sections_track(xml: str) -> Optional[als.TrackSpan]:
-    return next((t for t in als.tracks(xml) if t.kind == "MidiTrack" and t.name.strip().lower() == "sections"), None)
+    return next((t for t in als.tracks(xml) if _is_sections(t)), None)
+
+
+def _is_sections(t: als.TrackSpan) -> bool:
+    return t.kind == "MidiTrack" and t.name.strip().lower() == "sections"
+
+
+def _id(xml: str, t: als.TrackSpan) -> str:
+    return re.match(r'<\w+ Id="(\d+)"', xml[t.start:t.start + 60]).group(1)
+
+
+def _group(xml: str, t: als.TrackSpan) -> str:
+    found = re.search(r'<TrackGroupId Value="(-?\d+)"', t.body(xml))
+    return found.group(1) if found else "-1"
+
+
+def homes(xml: str, guides: Sequence[str]) -> List[Tuple[List[str], str, Optional[als.TrackSpan]]]:
+    """Where each Guide's sections go: [(the Guides that share it, the one it's under, the Sections track there or
+    None)]. Under a Guide means next below it in its group, past any other Guide or Click."""
+    spans, out = list(als.tracks(xml)), []
+    k = 0
+    while k < len(spans):
+        if not (spans[k].kind == "AudioTrack" and _id(xml, spans[k]) in guides):
+            k += 1
+            continue
+        group, n, mine = _group(xml, spans[k]), k, []
+        while n < len(spans) and spans[n].kind == "AudioTrack" and _group(xml, spans[n]) == group and \
+                (_id(xml, spans[n]) in guides or GUIDE.search(spans[n].name) or re.search("click", spans[n].name, re.I)):
+            if _id(xml, spans[n]) in guides:
+                mine.append(_id(xml, spans[n]))
+            n += 1
+        there = spans[n] if n < len(spans) and _is_sections(spans[n]) and _group(xml, spans[n]) == group else None
+        out.append((mine, mine[-1], there))
+        k = n
+    return out
 
 
 def _clips_there(body: str) -> List[Tuple[float, float, str]]:
@@ -553,11 +589,11 @@ def _fit_sends(body: str, want: int, ids) -> str:
     return body
 
 
-def _new_track(xml: str, template: Optional[Path], guides: Sequence[str]) -> str:
-    """The set with an empty Sections track: made from one of its own plain MIDI tracks, else the template's Sections."""
+def _new_track(xml: str, template: Optional[Path], guide: str) -> str:
+    """The set with an empty Sections track right under a Guide, in its group: made from one of its own plain MIDI tracks, else the template's Sections."""
     plain = [t for t in als.tracks(xml) if t.kind == "MidiTrack" and
              re.search(r"<Devices />|<Devices>\s*</Devices>", t.body(xml)) and "<AutomationEnvelope " not in t.body(xml)]
-    plain.sort(key=lambda t: "lyric" not in t.name.lower())
+    plain.sort(key=lambda t: (not _is_sections(t), "lyric" not in t.name.lower()))
     ids = si._Ids(xml)
     if plain:
         body = ids.renumber(plain[0].body(xml))
@@ -570,41 +606,48 @@ def _new_track(xml: str, template: Optional[Path], guides: Sequence[str]) -> str
                              "Sections, save, and choose the set again.")
         body = _fit_sends(ids.renumber(span.body(other)), sum(1 for t in als.tracks(xml) if t.kind == "ReturnTrack"), ids)
     body = si._clear_arranger_clips(si._set_name(si._set_track_id(body, ids.track()), "Sections"))
-    spans = [t for t in als.tracks(xml) if re.match(r'<AudioTrack Id="(\d+)"', xml[t.start:t.start + 40])
-             and re.match(r'<AudioTrack Id="(\d+)"', xml[t.start:t.start + 40]).group(1) in guides]
-    group, at = "-1", next(als.tracks(xml)).start
-    if len(spans) == 1:                              # beside its Guide, in the same group; above everything for several
-        found = re.search(r'<TrackGroupId Value="(-?\d+)"', spans[0].body(xml))
-        group, at = found.group(1) if found else "-1", spans[0].end
-    body = re.sub(r'<TrackGroupId Value="-?\d+" />', f'<TrackGroupId Value="{group}" />', body, count=1)
-    xml = xml[:at] + ("\n\t\t\t" + body if at != next(als.tracks(xml)).start else body + "\n\t\t\t") + xml[at:]
+    under = next(t for t in als.tracks(xml) if _id(xml, t) == guide)
+    body = re.sub(r'<TrackGroupId Value="-?\d+" />', f'<TrackGroupId Value="{_group(xml, under)}" />', body, count=1)
+    xml = xml[:under.end] + "\n\t\t\t" + body + xml[under.end:]
     return ids.finish(xml)
 
 
 def write(path: Path, rows: Sequence[dict], guides: Sequence[str], template: Optional[Path] = None,
           out: Optional[Path] = None) -> Tuple[Path, int]:
-    """A new copy of the set with these sections ([{"time", "name"}]) on its Sections track. Pauses already there stay,
-    and so does a flag like +LOOP on a section that starts where one did. Returns (the copy, sections written)."""
+    """A new copy of the set with these sections ([{"time", "name", "track": its Guide's id}]) on the Sections track under
+    their Guide. Pauses already there stay, and so does a flag like +LOOP on a section that starts where one did.
+    Returns (the copy, sections written)."""
     path, out = Path(path), Path(out or default_out(path))
     if out.resolve() == path.resolve():
         raise ValueError("The new copy can't replace the original set.")
     s = read(path)
-    named = {round(float(r["time"]), 6): re.sub(r"\s+", " ", str(r.get("name") or "")).strip() for r in rows}
-    want = sorted((t, n) for t, n in named.items() if n and t >= 0)
+    xml = si.use_template(als.read_als(path))
+    places = homes(xml, guides)
+    if not places:
+        raise ValueError("Pick the Guide track.")
+    where = {g: k for k, (mine, _, _) in enumerate(places) for g in mine}
+    named = {round(float(r["time"]), 6): (re.sub(r"\s+", " ", str(r.get("name") or "")).strip(), where.get(str(r.get("track")), 0))
+             for r in rows}
+    want = sorted((t, n, k) for t, (n, k) in named.items() if n and t >= 0)
     if not want:
         raise ValueError("There are no sections to write.")
-    xml = si.use_template(als.read_als(path))
-    span = sections_track(xml)
-    if span is None:
-        xml = _new_track(xml, template, guides)
-        span = sections_track(xml)
-    there = _clips_there(span.body(xml))
-    pauses = [c for c in there if "+PAUSE" in c[2]]
-    want = [(t, n + "".join(f for a, _, old in there if abs(a - t) < 0.01 and "+PAUSE" not in old
-                            for f in FLAGS.findall(" " + old) if f.strip() not in n)) for t, n in want
-            if not any(a - EPS <= t < b - EPS for a, b, _ in pauses)]
-    clips = sorted(_ends(s, want, [p[0] for p in pauses]) + pauses)
-    body = si._clear_arranger_clips(span.body(xml))
-    body = si._insert_arranger_clips(body, "\n".join(si._midi_clip(n, a, b, i) for i, (a, b, n) in enumerate(clips)))
-    als.write_als(out, xml[:span.start] + body + xml[span.end:])
+    there = [_clips_there(span.body(xml)) if span else [] for _, _, span in places]
+    pauses = [[c for c in clips if "+PAUSE" in c[2]] for clips in there]
+    stops = [c for p in pauses for c in p]
+    want = [(t, n + "".join(f for a, _, old in there[k] if abs(a - t) < 0.01 and "+PAUSE" not in old
+                            for f in FLAGS.findall(" " + old) if f.strip() not in n), k) for t, n, k in want
+            if not any(a - EPS <= t < b - EPS for a, b, _ in stops)]
+    ends = _ends(s, [(t, n) for t, n, _ in want], [p[0] for p in stops])
+    for k, (_, guide, span) in enumerate(places):
+        clips = sorted([e for e, w in zip(ends, want) if w[2] == k] + pauses[k])
+        if not clips and span is None:
+            continue
+        if span is None:
+            xml = _new_track(xml, template, guide)
+        span = next(t for _, g, t in homes(xml, guides) if g == guide)
+        body = si._clear_arranger_clips(span.body(xml))
+        if clips:
+            body = si._insert_arranger_clips(body, "\n".join(si._midi_clip(n, a, b, i) for i, (a, b, n) in enumerate(clips)))
+        xml = xml[:span.start] + body + xml[span.end:]
+    als.write_als(out, xml)
     return out, len(want)

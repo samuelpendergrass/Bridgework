@@ -11,11 +11,10 @@ another address is one change. A device is a name and MIDI or OSC, nothing about
 told, and `message` turns that into what is sent.
 
 How each thing gets out of Live:
-  * program changes and notes: a clip on a MIDI track named for the device. Where it goes is the "MIDI To" of the
-    template's own track of that name, so it's chosen once, in Live. Without one the track is built with no output.
+  * MIDI: a clip on a track named for the device, going to the output picked in Settings > Production tracks
+    ("midi_out" and "channel"), else to wherever the template's own track of that name goes. One clip carries a program
+    change, control changes (clip envelopes on the track's ControllerTargets, laid out as Live 12 saved them) and notes.
   * OSC: a clip named with the command, on a "+OSC [address:port]" track, which AbleSet (Pro) sends.
-  * control changes: also through AbleSet, whose /midi/send/cc takes the MIDI port's name. Live keeps
-    them in clip envelopes, and we have no set of Live's with one to copy the layout from.
 """
 from __future__ import annotations
 
@@ -23,17 +22,19 @@ import json
 import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
+from xml.sax.saxutils import escape, unescape
 
 from . import shared
 from . import song_import as si
 
 FILE = "cues.json"
 MIN_CLIP = 0.25          # beats: the shortest clip, and how far apart two program changes at one spot are sent
+FIRST_CC = 2             # a MIDI track's ControllerTargets.0 and .1 are pitch bend and pressure; CC 0 is .2, CC 69 is .71
 EARLIEST = -16.0         # beats before its section a cue can be
 
 # type: what it's called, and what it can be told: {do: [(value, lowest, highest, used when missing)]}
 TYPES = {
-    "midi": {"name": "MIDI", "cc": True,
+    "midi": {"name": "MIDI",
              "do": {"program": [("n", 0, 127, 0), ("bank", -1, 127, -1)], "cc": [("n", 0, 127, 0), ("value", 0, 127, 127)],
                     "note": [("n", 0, 127, 60), ("velocity", 1, 127, 127)]}},
     "osc": {"name": "OSC", "osc": True, "port": 8000, "do": {"message": []}},
@@ -76,8 +77,8 @@ def clean_devices(raw) -> List[dict]:
             if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?", host):
                 raise ValueError(f"{name}: {host} isn't an address. Type it like 192.168.1.25.")
             one.update(host=host, port=_int(d.get("port"), 1, 65535, kind["port"]))
-        if kind.get("cc"):
-            one.update(output=_text(d.get("output"), 100), channel=_int(d.get("channel"), 1, 16, 1))
+        if d["type"] == "midi":
+            one.update(midi_out=_text(d.get("midi_out"), 100), channel=_int(d.get("channel"), 1, 16, 1))
         out.append(one)
     return out
 
@@ -211,10 +212,6 @@ def place(song: si.Song, placements: List[si.Placement], cues: List[dict]) -> Li
 
 # ---- what's sent -----------------------------------------------------------------------
 
-def _quote(s: str) -> str:
-    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
 def describe(cue: dict) -> str:
     """The cue in a few words."""
     v, do = cue["v"], cue["do"]
@@ -224,7 +221,7 @@ def describe(cue: dict) -> str:
 
 
 def message(device: dict, cue: dict) -> Optional[tuple]:
-    """What a cue sends: ("program", bank or None, number), ("note", number, velocity), ("cc", command) or
+    """What a cue sends: ("program", bank or None, number), ("note", number, velocity), ("cc", number, value) or
     ("osc", command). None when it isn't something this device can be told, or it isn't filled in."""
     do, v = cue["do"], cue["v"]
     if do not in TYPES[device["type"]]["do"]:
@@ -234,9 +231,7 @@ def message(device: dict, cue: dict) -> Optional[tuple]:
     if do == "note":
         return "note", v["n"], v["velocity"]
     if do == "cc":
-        if not device.get("output"):
-            return None
-        return "cc", f"/midi/send/cc {_quote(device['output'])} {device['channel']} {v['n']} {v['value']}"
+        return "cc", v["n"], v["value"]
     return ("osc", v["text"]) if v["text"].startswith("/") and len(v["text"]) > 1 else None
 
 
@@ -248,14 +243,12 @@ def why_not(device: Optional[dict], cue: dict) -> str:
         return ""
     if cue["do"] not in TYPES[device["type"]]["do"]:
         return f"{device['name']} can't be told that"
-    if cue["do"] == "cc":
-        return f"{device['name']} has no MIDI port name yet (Cues > Devices)"
     return "an OSC message starts with /" if cue["v"].get("text") else "it's empty"
 
 
 # ---- tracks for a Live set ---------------------------------------------------------------
 
-def _midi_clip(name: str, start: float, end: float, clip_id: int, program, notes) -> str:
+def _midi_clip(name: str, start: float, end: float, clip_id: int, program, notes, ccs) -> str:
     c = si._midi_clip(name, start, end, clip_id)
     if notes:
         keys = "".join(f'<KeyTrack Id="{i}"><Notes><MidiNoteEvent Time="0" Duration="{min(0.25, end - start):g}" '
@@ -263,10 +256,17 @@ def _midi_clip(name: str, start: float, end: float, clip_id: int, program, notes
                        for i, (n, vel) in enumerate(sorted(notes.items())))
         c = c.replace("<KeyTracks />", f"<KeyTracks>{keys}</KeyTracks>", 1)
         c = re.sub(r'(<NoteIdGenerator>\s*<NextId Value=")\d+', rf"\g<1>{len(notes) + 1}", c, count=1)
+    if ccs:                                           # in_order puts in the track's own id for each controller
+        envs = "".join(f'<ClipEnvelope Id="{i}"><EnvelopeTarget><PointeeId Value="cc:{n}" /></EnvelopeTarget><Automation><Events>'
+                       f'<FloatEvent Id="0" Time="-63072000" Value="{val}" /><FloatEvent Id="1" Time="0.25" Value="{val}" /></Events>'
+                       f'<AutomationTransformViewState><IsTransformPending Value="false" /><TimeAndValueTransforms />'
+                       f'</AutomationTransformViewState></Automation><LoopSlot><Value /></LoopSlot><ScrollerTimePreserver>'
+                       f'<LeftTime Value="0" /><RightTime Value="0" /></ScrollerTimePreserver></ClipEnvelope>'
+                       for i, (n, val) in enumerate(sorted(ccs.items())))
+        c = re.sub(r"(<Envelopes>\s*)<Envelopes />", lambda m: f"{m.group(1)}<Envelopes>{envs}</Envelopes>", c, count=1)
     if program:
         bank, number = program
-        if bank is not None:                          # Live's Bank and Sub-bank: CC 0 and CC 32
-            c = re.sub(r'<BankSelectCoarse Value="[^"]*"', '<BankSelectCoarse Value="0"', c, count=1)
+        if bank is not None:                          # Live's Sub-bank (CC 32); its Bank (CC 0) stays off
             c = re.sub(r'<BankSelectFine Value="[^"]*"', f'<BankSelectFine Value="{bank}"', c, count=1)
         c = re.sub(r'<ProgramChange Value="[^"]*"', f'<ProgramChange Value="{number}"', c, count=1)
     return c
@@ -278,24 +278,24 @@ def _clip_end(t: float, end: float, following: Optional[float]) -> float:
 
 
 def _midi_clips(rows) -> List[str]:
-    """Clips for one device's programs and notes. A clip sends one program change, so a second one at the same spot goes
-    a moment later."""
+    """Clips for one MIDI device. A clip sends one program change, and one value for each controller and note, so a second
+    one at the same spot goes a moment later."""
     spots: List[dict] = []
     for t, name, msg, end in rows:
         t = max(t, spots[-1]["t"]) if spots else t
         last = spots[-1] if spots and t - spots[-1]["t"] < MIN_CLIP - 1e-6 else None
-        if last is not None and (last["program"] and msg[0] == "program" or msg[0] == "note" and msg[1] in last["notes"]):
+        if last is not None and (last["program"] if msg[0] == "program" else msg[1] in last[msg[0]]):
             t, last = last["t"] + MIN_CLIP, None
         if last is None:
-            last = {"t": t, "end": end, "names": [], "program": None, "notes": {}}
+            last = {"t": t, "end": end, "names": [], "program": None, "note": {}, "cc": {}}
             spots.append(last)
         last["names"].append(name)
         if msg[0] == "program":
             last["program"] = msg[1:]
         else:
-            last["notes"][msg[1]] = msg[2]
+            last[msg[0]][msg[1]] = msg[2]
     return [_midi_clip(" + ".join(s["names"]), s["t"], _clip_end(s["t"], s["end"], spots[i + 1]["t"] if i + 1 < len(spots) else None), i,
-                       s["program"], s["notes"]) for i, s in enumerate(spots)]
+                       s["program"], s["note"], s["cc"]) for i, s in enumerate(spots)]
 
 
 def _osc_clips(rows) -> List[str]:
@@ -311,9 +311,9 @@ def _osc_clips(rows) -> List[str]:
 
 
 def tracks(parts, devs: List[dict], notes: Optional[list] = None) -> List[dict]:
-    """The cue tracks of a set: [{name, device, midi, clips}], in the devices' order. `parts`: one per song, {song,
+    """The cue tracks of a set: [{name, device, midi, out, clips}], in the devices' order. `parts`: one per song, {song,
     placements, cues, start, end}, in beats of the set; nothing plays at or past `end`. `notes` collects (part, text) for
-    cues that can't be sent. `midi`: it takes the output of the template's track of that name."""
+    cues that can't be sent. `midi`: MIDI, not OSC; `out`: its (port, channel), or None for the template's."""
     by_id = {d["id"]: d for d in devs}
     rows: Dict[tuple, list] = {}
     for part in parts:
@@ -329,37 +329,47 @@ def tracks(parts, devs: List[dict], notes: Optional[list] = None) -> List[dict]:
                 continue
             msg = message(d, c)
             what = describe(c)
-            rows.setdefault((d["id"], msg[0] if msg[0] in ("osc", "cc") else "midi"), []).append(
+            rows.setdefault((d["id"], "osc" if msg[0] == "osc" else "midi"), []).append(
                 (t, f"{c['label']} · {what}" if c["label"] else what, msg, part["end"]))
         for why, n in bad.items():
             if notes is not None:
                 notes.append((part, f"{n} cue{'s' if n > 1 else ''} left out: {why}"))
     out = []
     for d in devs:
-        for kind in ("midi", "cc", "osc"):
+        for kind in ("midi", "osc"):
             got = sorted(rows.get((d["id"], kind)) or [], key=lambda r: r[0])
             if not got:
                 continue
-            name = {"midi": d["name"], "cc": f"{d['name']} CC +OSC"}.get(kind) or f"{d['name']} +OSC [{d['host']}:{d['port']}]"
+            name = d["name"] if kind == "midi" else f"{d['name']} +OSC [{d['host']}:{d['port']}]"
             out.append({"name": name, "device": d["name"], "midi": kind == "midi",
+                        "out": (d["midi_out"], d["channel"]) if d.get("midi_out") else None,
                         "clips": (_midi_clips if kind == "midi" else _osc_clips)(got)})
     return out
 
 
-def no_output(body: str) -> str:
-    """A MIDI track that sends nowhere (the one it's copied from goes to ProPresenter)."""
-    return re.sub(r'(<MidiOutputRouting>\s*<Target Value=")[^"]*("\s*/>\s*<UpperDisplayString Value=")[^"]*'
-                  r'("\s*/>\s*<LowerDisplayString Value=")[^"]*(")', r"\1MidiOut/None\2None\3\4", body, count=1)
+def set_output(body: str, port: str, channel: int) -> str:
+    """Send a MIDI track to a port, by the name Live gives it, on a channel from 1. "" for nowhere (the track it's copied
+    from goes to ProPresenter)."""
+    target, upper, lower = ((f"MidiOut/External.Dev:{port}/{channel - 1}", port, f"Ch. {channel}") if port
+                            else ("MidiOut/None", "None", ""))
+    return re.sub(r'(<MidiOutputRouting>\s*<Target Value=)"[^"]*"(\s*/>\s*<UpperDisplayString Value=)"[^"]*"'
+                  r'(\s*/>\s*<LowerDisplayString Value=)"[^"]*"',
+                  lambda m: m.group(1) + _attr(target) + m.group(2) + _attr(upper) + m.group(3) + _attr(lower), body, count=1)
+
+
+def _attr(s: str) -> str:
+    return '"' + escape(s, {'"': "&quot;"}) + '"'
+
+
+def output_of(body: str) -> str:
+    """The MIDI output a track goes to, by Live's name for it, or ""."""
+    m = re.search(r'<MidiOutputRouting>\s*<Target Value="MidiOut/External\.Dev:([^"]*)/\d+"', body)
+    return unescape(m.group(1), {"&quot;": '"', "&apos;": "'"}) if m else ""
 
 
 def model(track: dict, names) -> Optional[str]:
-    """The template's own track for a cue track (its output comes along), by name."""
+    """The template's own track for a cue track, by name: it's copied with anything set up on it."""
     return next((n for n in names if track["midi"] and n.strip().lower() == track["name"].lower()), None)
-
-
-def no_track(track: dict) -> str:
-    return (f"The cues for {track['device']} have no MIDI output: add a MIDI track named “{track['name']}” to Template.als, outside "
-            f"any group, and set its MIDI To")
 
 
 def in_order(tracks_: List[dict], names, lyrics: Optional[str], template_track, insert, notes: list) -> List[str]:
@@ -371,9 +381,19 @@ def in_order(tracks_: List[dict], names, lyrics: Optional[str], template_track, 
             notes.append(f"The cues for {t['device']} were left out: Template.als has no lyrics track to copy")
             continue
         body = template_track(own or lyrics, t["name"])
-        if own is None:
-            body = no_output(body)
+        if t.get("out"):
+            body = set_output(body, *t["out"])
+        elif own is None:
+            body = set_output(body, "", 1)
             if t["midi"]:
-                notes.append(no_track(t))
-        out.append(insert(body, "\n".join(t["clips"])))
+                notes.append(f"The cues for {t['device']} have no MIDI output: pick one in Settings > Production tracks")
+        clips = "\n".join(t["clips"])
+        ids = dict(re.findall(r'<ControllerTargets\.(\d+) Id="(\d+)"', body))
+        lost = {n for n in re.findall(r'<PointeeId Value="cc:(\d+)"', clips) if str(int(n) + FIRST_CC) not in ids}
+        if lost:
+            clips = re.sub(r'<ClipEnvelope Id="\d+"><EnvelopeTarget><PointeeId Value="cc:(\d+)".*?</ClipEnvelope>',
+                           lambda m: "" if m.group(1) in lost else m.group(0), clips, flags=re.S)
+            notes.append(f"The control changes for {t['device']} were left out: the template's {own or lyrics} track can't hold them")
+        out.append(insert(body, re.sub(r'<PointeeId Value="cc:(\d+)"',
+                                       lambda m: f'<PointeeId Value="{ids[str(int(m.group(1)) + FIRST_CC)]}"', clips)))
     return out

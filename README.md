@@ -127,8 +127,9 @@ the lighting desk or anything else. Add a MIDI or OSC device and name it, then p
 song and press C to drop a cue, or add it to a section, and label it. Each new note is one
 higher than the last. Every section has its own cues, so a song can build: **Use again**
 adds a cue that is already in the song, and **Copy to** gives a section's cues to the
-ones you pick. For MIDI, add a MIDI track with the device's name to
-Template.als, outside any group, and set its MIDI To. OSC and control changes are
+ones you pick. Pick each MIDI device's output and channel
+in **Settings > Production tracks**; Bridgework makes its track, so the template doesn't
+need one. (A track of that name in Template.als is used when no output is picked.) OSC is
 sent by AbleSet Pro.
 
 ### Rehearsal tracks
@@ -175,8 +176,8 @@ quietest, or to one you pick. A song moves as a whole, so its own mix stays. In 
 group's fader doesn't change what reaches the Aux Returns, so it moves every track's fader in the song by the same amount.
 It doesn't hear plug-ins or MIDI instruments.
 
-**Tools > Write sections** puts AbleSet sections on a set's `Sections` track, from its
-Guide. A Guide cut into clips named by section is read from the names; one that isn't is
+**Tools > Write sections** puts AbleSet sections on a `Sections` track under a set's
+Guide (made if there isn't one there), from what the Guide calls out. A Guide cut into clips named by section is read from the names; one that isn't is
 listened to and compared with the cues in `Config/Guide`. It picks the Guide track itself
 (several, when each song has its own) and you can pick others. Check the list first: hear
 each cue, rename it, move it a bar or leave it out. You get a new copy of the set.
@@ -300,7 +301,8 @@ The **Arrangements** tab keeps arrangements with the song (in
 `Bridgework/settings.json`): click or drag the song's sections into a strip,
 drag to reorder, ⌥-drag to copy, Delete to remove. Each part shows where it comes
 from in the song and which lyrics it plays; cuts are marked, with the bar count
-and length. Planning Center arrangements can be copied in to change them (read
+and length. Drop a section onto another to give it that audio: its lyrics stay, and the
+vocal tracks are off there until **Vocals** turns them on. Planning Center arrangements can be copied in to change them (read
 only, as always). **Save & build** writes `<Song> - <Arrangement> vN.als` and its
 .pro. The ProPresenter file mirrors this tab: a Planning Center arrangement is
 only in it once it's copied in here.

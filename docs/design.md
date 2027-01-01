@@ -22,6 +22,11 @@ Three areas, plus a settings gear on every screen:
 Importing is an action (Library → Import song), not a screen. It opens the new
 song on Stem Mix.
 
+**Finding things** is for people who don't know yet where things are. It's in the chat's box, so there's one place to
+type. It lists the app's places by the words they'd use ("metronome", "gap", "dark mode"), and songs; "all hail lyrics"
+goes straight to that song's lyrics. It goes there, opens the panel and outlines it, so next time they know the way. It
+never changes anything, and doesn't wait for the model or need one.
+
 ## Song data
 
 Lyrics, slide timing and custom tracks belong to the **song**, attached to its
