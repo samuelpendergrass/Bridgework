@@ -92,3 +92,16 @@ def test_a_day_names_the_next_service_on_it(root):  # noqa: F811
     day = lambda n: f"{datetime.date.fromisoformat(_day(n)):%A}"
     look = lambda text: chat.look_up(root, text, {}, [], "", lambda *a, **k: None)[1]["service"]
     assert look(f"short hail {day(4)}").startswith("Youth/") and look(f"short hail {day(2)}").startswith("Sunday/")
+
+
+def test_a_blank_that_says_the_opposite_of_the_message_is_put_right(root):  # noqa: F811
+    for text, name, args, want in [
+            ("finish on chorus 2", "play_from", {"start": "Chorus 2", "end": "Chorus 2", "tag": True}, ("play_from", {"end": "Chorus 2"})),
+            ("be done once we've sung the bridge", "play_from", {"start": "Bridge", "end": "Ending"}, ("play_from", {"end": "Bridge"})),
+            ("start at verse 2 and end on chorus 2", "play_from", {"start": "Verse 2", "end": "Chorus 2"}, None),
+            ("pick it up at the bridge", "play_from", {"start": "Bridge"}, None),
+            ("use chorus 2 as a tag and end on it", "play_from", {"start": "Chorus 2", "tag": True}, None),
+            ("walk in on the vamp and then everything else like normal", "play_from", {"start": "Vamp"}, ("new_intro", {"made_from": "Vamp"})),
+            ("a turnaround leading into the bridge", "add_section", {"kind": "Turnaround", "after": "Bridge"}, ("add_section", {"kind": "Turnaround", "before": "Bridge"})),
+            ("a turnaround after the bridge, into chorus 4", "add_section", {"kind": "Turnaround", "after": "Bridge"}, None)]:
+        assert commands.settled(root, {}, name, args, text, []) == (want or (name, args)), text

@@ -101,8 +101,13 @@ def joined(call: dict, calls: List[dict]) -> dict:
     return call["args"]
 
 
+_REST = re.compile(r"\b(everything else|(the )?rest (of it|of the song|as|like|is|stays)|then (as|like) (normal|usual|always)|(as|like) we (normally|usually|always))", re.I)
+_FINISH = re.compile(r"\b(finish|end|ends|ending|done|stop|stops|wrap|over|out) ?(it |up |it up )?(on|with|after|once|at|when)\b", re.I)
+_START = re.compile(r"\b(from|start|starts|starting|begin|begins|open|pick|picks|jump|come in|straight in|go(ing)? (right |straight )?(in)?to)\b", re.I)
+
+
 def settled(root: Path, use: dict, name: str, args: dict, text: str, picked: List[dict]):
-    """(the command, its blanks), with three mix-ups put right: small models make them often, and what was said is plain."""
+    """(the command, its blanks), with the mix-ups put right that small models make often and where what was said is plain."""
     song = {k: args[k] for k in ("song",) if args.get(k)}
     if name == "new_intro" and alt_intro.GONE.search(text) and not alt_intro.wanted(re.sub(alt_intro.GONE, " ", text)):
         return "leave_out", dict(song, sections=["Intro"])          # "lose the intro"
@@ -113,6 +118,18 @@ def settled(root: Path, use: dict, name: str, args: dict, text: str, picked: Lis
     if name == "set_order" and re.search(r"\bintro\b", text, re.I) and not alt_intro.NOT.search(text) and (song or use.get("song")) and \
             alt_intro.unsaid(text, chat.song_sections(root, args.get("song") or use["song"]), picked):
         return "new_intro", song                                    # a whole order of its own, and they never said which section
+    if name == "play_from":
+        args = {k: v for k, v in args.items() if k != "tag" or re.search(r"\btag", text, re.I)}
+        start = str(args.get("start") or "")
+        if start and not args.get("tag") and _REST.search(text) and _kind(start) != "Intro":
+            return "new_intro", dict(song, made_from=start)         # "walk in on the vamp, then everything else like normal"
+        if start and not args.get("tag") and _FINISH.search(text) and not _START.search(text) and (
+                not args.get("end") or args["end"] == start or _kind(args["end"]) == "Ending"):
+            args = dict({k: v for k, v in args.items() if k != "start"}, end=start)     # "finish on chorus 2"
+    if name == "add_section" and args.get("after") and not args.get("before"):
+        next_to = re.escape(re.split(r"\s", str(args["after"]).strip())[0])
+        if re.search(rf"\b(in)?to (the )?{next_to}", text, re.I) and not re.search(rf"\b(after|following|out of|between) (the )?{next_to}", text, re.I):
+            args = dict({k: v for k, v in args.items() if k != "after"}, before=args["after"])      # "leading into the bridge"
     return name, args
 
 

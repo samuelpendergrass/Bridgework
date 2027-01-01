@@ -401,6 +401,9 @@ def look_up(root: Path, text: str, context: dict, picked: List[dict], open_song:
     songs = {i["title"]: i["song"] for i in (svc or {}).get("items", []) if i.get("song")}
     named = _about(text, list(songs))
     song = next((p["song"] for p in picked if p.get("song")), "") or (songs[named] if named else "") or open_song or str(context.get("song") or "")
+    only = [] if song else songs_in(text, list(songs))
+    if len(only) == 1:                                  # "go right into All Hail at chorus 2", with no song open
+        song = songs[only[0][1]]
     if song:
         try:
             step("Reading the song's sections")
