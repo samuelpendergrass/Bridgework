@@ -158,16 +158,19 @@ In the Service editor, each song has a **Cues** row under Layout: a lane for eve
 have, with a mark where each cue plays in that service and what it sends. Click one to see it
 or edit it in the song. A device the song has no cues for says so, and takes you to add some.
 
-**Song patches, or built for this set.** Under each device's name in that row is how this
-service uses it. With *Song patches*, each song calls its own saved numbers, the same every
-week. With *Built for this set*, the cues stay where they are but their numbers count through
-the service in order: a pedalboard as one preset per song with its snapshots inside, or as one
-long run; lights as one cue list. The same window lists every sound in order to build from
-(**Copy list**), and **It's built: keep these** holds the numbers when songs move, with new
-cues added after them. Pick what each device usually does, and how it counts, in **Settings >
-Production tracks**. An OSC device needs its command there, with {n} where the number goes:
-for a grandMA3, `/cmd "Goto Sequence 1 Cue {n}"`. grandMA2 doesn't list OSC among its remote
-inputs: use a MIDI device that counts notes, and give each note a command in its MIDI Remotes.
+**Song cues or service cues.** Under each device's name in that row is what it gets in this
+service. *Song cues* are sent as they're saved with each song, the same in every service.
+*Service cues* stay where they are in the songs but are numbered in order through this service,
+for a device that's set up for one service at a time. The same window lists every cue in order
+to set the device up from (**Copy list**), and **Keep these numbers** holds them when songs move,
+with new cues added after them. Pick what each device usually gets, and its **Numbering**, in
+**Settings > Production tracks**: a MIDI device can count programs, notes, or a control change
+inside each program, and an OSC device needs its command, with {n} where the number goes.
+
+Two examples. A pedalboard with one preset per song and its snapshots inside: a program and a
+control change, with a new program for each song. A grandMA3 cue list: the command
+`/cmd "Goto Sequence 1 Cue {n}"`. (grandMA2 doesn't list OSC among its remote inputs: use a MIDI
+device that counts notes, and give each note a command in its MIDI Remotes.)
 
 ### Rehearsal tracks
 
