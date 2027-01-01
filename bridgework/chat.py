@@ -51,6 +51,9 @@ WHICH = "|".join([*QUIET, *BIG, "last", "final", *NTH])
 SAID = re.compile(r"(?<![\w'’-])(?:(" + WHICH + r")\s+)?(pre-chorus|[a-z]+)\s?(\d{1,2})?(?![\w'’-])", re.I)
 
 
+TAIL = re.compile(r"\s?\(\d+(?:st|nd|rd|th) time\)|\s?\d+[a-z](?!\w)", re.I)
+
+
 def label(sections: List[dict]) -> List[dict]:
     """read_song's sections with names that tell them apart: three called Chorus are Chorus 1, 2 and 3, and a second Verse 1
     is "Verse 1 (2nd time)". A quiet one is marked down."""
@@ -108,6 +111,82 @@ def meant(which: str, word: str, number: str, sections: List[dict]) -> Tuple[Lis
     return of, len(of) == 1
 
 
+def exactly(m: re.Match, rows: List[dict]) -> str:
+    """The name one of the rows has, when that's what stands where the match is: "Chorus 2A" and "Chorus 2 (2nd time)" are read as
+    "Chorus" and "Chorus 2" otherwise, and that's asked about again however often it's answered."""
+    rest, best = m.string[m.start():].lstrip(), ""
+    for r in rows:
+        parts = re.findall(r"\w+", r["name"])
+        if len(r["name"]) > len(best) and parts and re.match(r"\W*".join(map(re.escape, parts)) + r"(?!\w)", rest, re.I):
+            best = r["name"]
+    return best
+
+
+def name_end(m: re.Match) -> int:
+    """Where the name that starts at the match ends: SAID stops before the "(2nd time)", and before the "2A"."""
+    more = TAIL.match(m.string, m.start() + len(m.group(0).rstrip()))
+    return more.end() if more else m.end()
+
+
+def chip(m: re.Match, rows: List[dict], picked: List[dict]) -> Optional[List[int]]:
+    """The blocks that play the section picked from the list where the match is. None: it was typed. What was picked is that section,
+    whatever the arrangement calls its blocks and whichever order it plays them in."""
+    p = max((p for p in picked if exactly(m, [p])), key=lambda p: len(p["name"]), default=None)
+    if p is None or len(exactly(m, rows)) > len(p["name"]):
+        return None
+    hits = [i for i, r in enumerate(rows) if r.get("own") == p["section"] - 1] or [i for i, r in enumerate(rows) if r["at"] == p["section"] - 1]
+    if isinstance(p.get("nth"), int):                   # "this section": that time it plays, in the arrangement that's open
+        plays = [i for i, r in enumerate(rows) if r["at"] == p["section"] - 1]
+        hits = plays[p["nth"]:p["nth"] + 1] or hits
+    return hits
+
+
+THIS = re.compile(r"\b(?:this|the (?:current|selected|highlighted)) (section|part|pre-?\s?chorus|[a-z]+)\b(?!\s?\d)", re.I)
+HERE = re.compile(r"\b(?:(right |just )?(after|before|from|until|up to|over|on|in) )?(right )?here\b", re.I)
+PUT = re.compile(r"\b(?:add|put|insert|stick|throw|drop|need|want|have|get)\b", re.I)
+
+
+def pointed(parts: List[dict], context: dict) -> List[dict]:
+    """A message with "this section" and "here" put as the section the chat's label says is picked, or playing."""
+    at = context.get("section")
+    if not isinstance(at, dict) or not isinstance(at.get("section"), int) or not str(at.get("name") or "").strip():
+        return parts
+    chip_ = {"section": at["section"], "name": str(at["name"])[:80], "song": str(context.get("song") or "")} | ({"nth": at["nth"]} if isinstance(at.get("nth"), int) and at["nth"] >= 0 else {})
+    kind, out = _kind(re.split(r"[\s\d]", chip_["name"])[0]), []
+    for p in parts:
+        text, past = p.get("text"), 0
+        if not text:
+            out.append(p)
+            continue
+        found = [(m, "") for m in THIS.finditer(text) if m.group(1).lower() in ("section", "part") or _kind(re.sub(r"[\s-]", "-", m.group(1))) == kind != ""]
+        found += [(m, (m.group(2) or "after") + " ") for m in HERE.finditer(text) if m.group(2) or PUT.search(text[:m.start()])]
+        for m, lead in sorted(found, key=lambda x: x[0].start()):
+            out += [{"text": text[past:m.start()] + lead}, chip_]
+            past = m.end()
+        out.append({"text": text[past:]})
+    return [p for p in out if p.get("text") != ""]
+
+
+def lettered(m: re.Match, rows: List[dict]) -> Optional[List[int]]:
+    """The rows "ch 2a" means. None when there's no letter: SAID reads only the "ch" of it, which would be another chorus."""
+    n = None if m.group(3) else re.match(r"\s?(\d+[a-z])(?!\w)", m.string[m.start() + len(m.group(0).rstrip()):], re.I)
+    return None if n is None else [i for i, r in enumerate(rows) if _kind(re.split(r"[\s\d]", r["name"])[0]) == _kind(m.group(2))
+                                   and re.search(rf"\b{n.group(1)}(?!\w)", r["name"], re.I)]
+
+
+def play(name: str, names: List[str]) -> str:
+    """A name for a button: "Chorus 2 (1st time)" when there's a 2nd time too."""
+    return f"{name} (1st time)" if any(n.startswith(f"{name} (2nd time") for n in names) else name
+
+
+def meant_by(m: re.Match, sections: List[dict]) -> Tuple[List[int], bool]:
+    """`meant` for a match of SAID, where a section's whole name is that section and nothing else."""
+    name, by = exactly(m, sections), lettered(m, sections)
+    if not name and by is not None:
+        return by, len(by) == 1
+    return ([i for i, x in enumerate(sections) if x["name"] == name][:1], True) if name else meant(m.group(1) or "", m.group(2), m.group(3) or "", sections)
+
+
 def _why(s: dict, which: str, best: bool) -> str:
     """What tells one section from the others of its kind. `best`: the first guess of several, for "down" and "big"."""
     bars = f"{s['bars']:g} bar" + ("" if s["bars"] == 1 else "s")
@@ -159,7 +238,7 @@ def sections_for(root: Path, text: str, context: dict) -> dict:
         return {}                                       # "a big intro", "a big ending": how they want it, not which of several
     from . import alt_intro, instrumental
     if not at.group(1) and not at.group(3) and _kind(at.group(2)) in ("Instrumental", "Turnaround", "Interlude", "Breakdown", "Vamp", "Tag") and (
-            re.search(r"\b(a|an|another|new)\s+([\w-]+\s+){0,2}$", text[:at.start()], re.I) or instrumental.wanted(text)):
+            re.search(r"\b(a|an|another|new)\s+([\w-]+\s+){0,2}$", text[:at.start()], re.I) or instrumental.wanted("".join(x.get("text") or x["name"] for x in pointed([{"text": text}], context)))):
         return {}                                       # "add a turnaround", "make it an instrumental": a new one, not the song's
     if _kind(at.group(2)) == "Intro" and alt_intro.wanted(text):
         return {}                                       # "a new intro" isn't the one the song has
@@ -172,20 +251,59 @@ def sections_for(root: Path, text: str, context: dict) -> dict:
 
 # ---- what a message is about ---------------------------------------------------------------------
 
+# words that are said all the time: a title isn't named by these alone ("another turnaround" isn't "Another One Like You")
+COMMON = set("""a about above add after again all almost alone already also always am an and another any anything are around as at away back bass be because
+been before beginning behind below better between big bigger both bring build but by can change chords click come coming could cut day did different do does
+done down drums during each else end ending enough entire even ever every everyone everything extra fade faster few finally first for forever from full get
+getting give go going good great guitar guitars had half hard has have having he hear her here high him his hold how i i'd i'll i'm i've if in inside instead into
+is it it's its just keep key keys last later lead leave less let let's like little long longer loud louder low lower make making many may maybe me middle
+might mix more most much music must my near need never new next nice nobody no not nothing now of off ok okay on once one only open or original other our out
+over pad part piano play playing please put quick quiet quieter raise ready really remove repeat right same see section service set she short shorter should simple
+since single skip slow slower so soft softer some someone something song soon sound start starting still stop straight such sure take tempo than thank thanks that
+that's the their them then there there's these they thing things think this those three through time to together tonight too track tracks try turn two under until
+up use using very version vocals wait want was way we well were what what's when where which while who whole why will with without working would yes yet you you're your""".split())
+SPEAKING = re.compile(r"\b(?:that['’]?s|that is|this is|it['’]?s|you['’]?re|sounds?|looks?|feels?|so|how|really|pretty|just|an?)\s+$")       # "that's amazing"
+
+
 def songs_in(text: str, titles: List[str]) -> List[Tuple[int, str]]:
-    """The songs named in it, by their title or its first words ("all hail"), and where."""
+    """The songs named in it, by their title or its first words ("all hail"), and where. Everyday words name one only as the
+    whole title, or with capitals or quotes that say it's a name."""
     words = [(m.start(), m.group()) for m in re.finditer(r"[\w'’]+", text.lower())]
     out = []
+
+    def name(i: int, k: int, whole: bool) -> bool:
+        at, end, said = words[i][0], words[i + k - 1][0] + len(words[i + k - 1][1]), [w.replace("’", "'") for _, w in words[i:i + k]]
+        if re.search(r"[\"“‘']$", text[:at]):
+            return True
+        starts = not re.search(r"[\w,;:)\"”]\s*$", text[:at])       # a sentence's first capital says nothing
+        if any(text[a].isupper() and w != "i" and not w.startswith(("i'", "i’")) for a, w in words[i + (1 if starts else 0):i + k]):
+            return True
+        if k == 1 and SPEAKING.search(text[:at].lower()):
+            return False
+        return whole and k > 1 or any(w not in COMMON and _kind(w) is None for w in said)
     for t in dict.fromkeys(titles):
         tw = re.findall(r"[\w'’]+", t.lower())
+        if not tw:
+            continue
         alone = len(tw) == 1 or len(tw[0]) > 5 and sum(x.lower().startswith(tw[0]) for x in set(titles)) == 1      # "goodness"
         for k in range(len(tw), 0 if alone else 1, -1):
-            i = next((i for i in range(len(words)) if [w for _, w in words[i:i + k]] == tw[:k]), None)
+            i = next((i for i in range(len(words) - k + 1) if [w for _, w in words[i:i + k]] == tw[:k] and name(i, k, k == len(tw))), None)
             if i is not None:
                 out.append((words[i][0], k, t))
                 break
     out = [x for x in out if not any(y[0] == x[0] and y[1] > x[1] for y in out)]      # two that start alike: the longer
     return [(at, t) for at, _, t in sorted(out)]
+
+
+def strayed(text: str, title: str) -> bool:
+    """Whether nothing they said points to this song, so the model only guessed it."""
+    words = re.findall(r"[\w'’]+", text.lower())
+    tw = re.findall(r"[\w'’]+", title.lower())
+    if songs_in(text, [title]) or re.search(r"\b(songs?|opener|closer|other one|next one|last one|first one|one (before|after))\b", text, re.I):
+        return False
+    if "".join(w[0] for w in tw) in words and len(tw) > 2:       # "gog"
+        return False
+    return not any(w not in COMMON and len(w) > 3 and difflib.get_close_matches(w, words, 1, .8) for w in tw)
 
 
 def _about(text: str, titles: List[str]) -> Optional[str]:
@@ -264,6 +382,8 @@ def look_up(root: Path, text: str, context: dict, picked: List[dict], open_song:
     named_svc = _named_service(root, text, context)
     svc, why = _items(root, dict(context, service=named_svc) if named_svc else context)
     use = {"service": "", "item": str(context.get("item") or ""), "song": "", "waiting": waiting, "text": text}
+    if isinstance(context.get("arrangement"), str):         # the one that's open in the Song editor. "": the label was taken off, so the whole song
+        use["open"] = [str(context.get("song") or ""), context["arrangement"]]
     if svc is None:
         lines = [f"Service: none. {why}"]
     else:
@@ -514,6 +634,8 @@ NOT_LOOKED_UP = "The model didn’t look that up, and I won’t show you a guess
 STUCK = ("I’m asking you the same thing over, so I’ll stop. I can change which sections a song plays, make a mix with tracks off, quieter or louder, "
          "and look up when a song was last played. Try saying it in one message, with the song’s name.")
 
+AGAIN = "I couldn’t tell which one that was, so I’ve stopped asking and nothing was changed. Try it in one message, with each section’s name as the song has it."
+
 LAST = {
     "name": "last_played",
     "description": "Look up in Planning Center when a song was last played, in what key and who led it, and tell the person. Use it for any question about past services.",
@@ -608,13 +730,16 @@ def _playing(root: Path, use: dict, song: str, service: str = "") -> Tuple[list,
     waiting, afresh = use.get("waiting") or {}, _afresh(use)
     if waiting.get("song") == song and waiting.get("kind") != "mix" and not service and not afresh:
         return waiting["sequence"], waiting["name"]
+    from . import app
+    one = None if service else _opened(root, use, song)
+    if one is not None and not (afresh and one[1] in {x["arrangement"].get("name") for x in actions._log() if x.get("did") == "add_arrangement" and x.get("song") == str(actions._song_folder(root, song))}):
+        return one
     try:
         svc = actions._service(root, service or use.get("service") or "", exact=bool(use.get("service")) and not service)
     except ValueError:
         if service:
             raise
         return [], ""
-    from . import app
     P = app.plan_payload(root, svc["service_type_id"], svc["plan_id"])
     r = _row(P, {"song": song, "title": song}, use)
     if not r:
@@ -642,6 +767,15 @@ def _playing(root: Path, use: dict, song: str, service: str = "") -> Tuple[list,
         if pick.get("name") in saved and pick["name"] not in made_:
             return list(saved[pick["name"]]), pick["name"]
     return [], ""
+
+
+def _opened(root: Path, use: dict, song: str) -> Optional[Tuple[list, str]]:
+    """The arrangement the chat's label names, when it isn't simply what the service plays. ([], "") is the whole song."""
+    from . import app
+    where, name = use.get("open") or ("", None)
+    if name is None or where != song:
+        return None
+    return next(((list(a["sequence"]), a["name"]) for a in app.saved_arrangements(actions._song_folder(root, song)) if a["name"] == name), None) if name else ([], "")
 
 
 def _afresh(use: dict) -> bool:
@@ -755,12 +889,15 @@ def _order(s: si.Song, sequence: list, sections: List[dict]) -> List[dict]:
         starts = {round(a, 3): i for i, (_, _, a, _) in enumerate(have)}
         out = [{"item": x, "at": starts[round(p.src_start, 3)]} for x, p in zip(items, placed)]
     for row in out:
+        row["own"] = row["at"]                          # the section it is to whoever reads the list. None: it's called something else
         mine, called = sections[row["at"]], arrange.item_parts(row["item"])[0] if row["item"] is not None else ""
         row["name"] = called if called and _renamed(called, have[row["at"]][1]) else mine["name"]       # a block they renamed
         words = row["item"].get("lyrics") if isinstance(row["item"], dict) else None
         own = next((i for i, x in enumerate(have) if x[0] == words), None)
+        if called and _renamed(called, have[row["at"]][1]):
+            row["own"] = None
         if own is not None and own != row["at"] and not _renamed(called, have[own][1]):
-            row["name"] = sections[own]["name"]         # on another section's tracks
+            row["name"], row["own"] = sections[own]["name"], own         # on another section's tracks
         if "fullness" in mine:
             row["fullness"] = mine["fullness"]
     return [dict(row, name=x["name"]) for row, x in zip(out, label([{"name": row["name"]} for row in out]))]
@@ -1025,6 +1162,10 @@ def propose(root: Path, use: dict, song: str = "", name: str = "", sections: Opt
         r = _row(P, c, use)
         if r is None:
             c["note"] = f"{got['title']} isn’t in {actions._say(svc)}, so this only saves it with the song."
+        elif (_opened(root, use, got["song"]) or ("", ""))[1] not in ("", r["arrangement"]) and not c["existing"]:
+            base = _opened(root, use, got["song"])          # they're working on one this service doesn't play: it goes on playing its own
+            c["now"], was = _bars(s, base[0], labels)
+            c.update(was_seconds=round(was), now_name=base[1], note=f"{_day(svc)} keeps playing {'“' + r['arrangement'] + '”' if r['arrangement'] else 'the whole song'}, so this only saves it with the song.")
         else:
             at = rows.index(r)
             before = rows[at - 1] if at else None
@@ -1096,14 +1237,20 @@ class Chat:
     # ---- asking
     def send(self, parts: list, context: dict) -> None:
         clean, picked = [], []
-        for p in parts if isinstance(parts, list) else []:
+        parts = [p for p in parts if isinstance(p, dict)] if isinstance(parts, list) else []
+        for p in pointed(parts, context) if isinstance(context, dict) else parts:
             if isinstance(p, dict) and p.get("section") and isinstance(p["section"], int):
-                x = {"section": p["section"], "name": str(p.get("name") or "")[:80], "song": str(p.get("song") or "")}
+                x = {"section": p["section"], "name": str(p.get("name") or "")[:80], "song": str(p.get("song") or "")} | ({"nth": p["nth"]} if isinstance(p.get("nth"), int) else {})
                 picked.append(x)
                 clean.append(x)
             elif isinstance(p, dict) and isinstance(p.get("text"), str) and p["text"]:
                 clean.append({"text": p["text"]})
-        text = "".join(p.get("text") or p["name"] for p in clean).strip()
+        text, was = "", False
+        for p in clean:                                 # a picked section is a word of its own, however close it's typed to the next
+            x = p.get("text") or p["name"]
+            text += (" " if text and ("name" in p or was) and re.match(r"\w", x) and re.search(r"[\w)]$", text) else "") + x
+            was = "name" in p
+        text = text.strip()
         if not text:
             raise ValueError("Type what you'd like to change.")
         if len(text) > LONGEST:
@@ -1183,7 +1330,8 @@ class Chat:
         from . import add_section, alt_intro, borrow, dynamics, instrumental, versions
 
         def intro(flow: dict, answer: bool = False) -> Optional[dict]:
-            flow = dict(flow, use=dict(flow["use"], text=flow["use"].get("text") or text, talked=self._talked()))
+            here = [p for p in picked if p["song"] in ("", flow["use"].get("song"))]
+            flow = dict(flow, use=dict(flow["use"], text=flow["use"].get("text") or text, talked=self._talked(), now=here, picked=flow["use"].get("picked", []) if answer else here))
             if not flow.get("about"):
                 flow["use"]["either"] = True
             self.used = flow["use"]
@@ -1212,6 +1360,9 @@ class Chat:
             except ValueError as e:                     # worded for the model: what's meant for it alone is left out
                 said, left = {"text": str(e).replace(" Tell them so.", "")}, None
             with self.lock:
+                last = next((t for t in reversed(self.turns) if t["who"] == "bridgework"), {})
+                if answer and left and left.get("text") != text and said and said.get("text") == last.get("text"):      # the answer didn't settle it: never the same question again
+                    said, left = {"text": AGAIN}, None
                 if self.job is job:
                     self.flow = left
             return said
@@ -1282,6 +1433,13 @@ class Chat:
             messages.append({"role": "assistant", "content": m["content"], "calls": m["calls"]})
             for c in m["calls"]:
                 try:
+                    if c["name"] in ("propose_change", "change_part", "use_dynamics", "propose_mix") and c["args"].get("song") and use["song"]:
+                        try:
+                            other = song_sections(self.root, str(c["args"]["song"]))
+                        except ValueError:                  # said further on, in its own words
+                            other = None
+                        if other and other["song"] != use["song"] and strayed(" ".join([*mine, text]), other["title"]):
+                            c["args"] = dict(c["args"], song=use["song"])       # they're on this one, and named no other
                     if c["name"] == "cant_do":
                         return {"text": CANT.get(c["args"].get("about"), CANT["other"])}
                     if c["name"] == "propose_change":

@@ -15,7 +15,7 @@ function drawArrange(m){arrInit();arrRelayout();
    Object.assign(aitem("Delete “"+ca.name+"”…",ca.locked&&!ca.set?"Unlock it to delete":"Delete this arrangement (sets already built from it stay)",async()=>{
     if(ca.locked&&!ca.set){toast("“"+ca.name+"” is read only. Unlock it to delete it.",true);return}
     if(!(await sure("Delete the “"+ca.name+"” arrangement? (Sets already built from it stay.)","Delete",{danger:true})))return;arrs.splice(arrSel-1,1);arrSel=Math.max(0,arrSel-1);setSel([]);arrBuild=null;markArr()}),{className:"danger"})]:[])));
- side.append($("div",{class:"cardhead mixhead"},$("h3",{text:"Arrangements"}),
+ if(!VER)side.append($("div",{class:"cardhead mixhead"},$("h3",{text:"Arrangements"}),
   $("div",{class:"mixchips"},
    $("button",{class:"mixchip newmix",title:"Make a new arrangement: its own order of the song's sections",onclick:()=>addArr({name:uniqueName("New arrangement"),sequence:[],locked:false})},"+ New arrangement"),
    $("span",{class:"mixsep"}),
@@ -23,7 +23,7 @@ function drawArrange(m){arrInit();arrRelayout();
      title:arrLabel(a)+" · "+(a.default?(S.made?"the whole song: set its sections here":"the whole song, as downloaded"):a.set?"plays its Ableton set as cut":a.sequence.length+" sections"),
      onclick:()=>{if(i===arrSel)return;arrSel=i;setSel([]);arrBuild=null;draw()}},(isRO(a)&&!(a.default&&S.made)?"🔒 ":"")+arrShort(a)))),
   $("div",{class:"mixacts"},ca?$("button",{class:"mixbtn",title:"Make an editable copy of “"+(S.made&&ca.default?S.made.title:ca.name)+"”",onclick:()=>addArr({name:uniqueName((S.made&&ca.default?S.made.title:ca.name)+" copy"),sequence:JSON.parse(JSON.stringify(ca.sequence)),locked:false})},"Duplicate"):null,amore)));
- side.append($("p",{class:"lbl arrnote",text:S.made?"The ProPresenter file has exactly these arrangements. The first one is the whole song, made from the sections you set; duplicate it to start from it.":"The ProPresenter file has exactly these arrangements. The first one is the song as it came from MultiTracks and can't be changed; duplicate it to start from it."}));
+ if(!VER)side.append($("p",{class:"lbl arrnote",text:S.made?"The ProPresenter file has exactly these arrangements. The first one is the whole song, made from the sections you set; duplicate it to start from it.":"The ProPresenter file has exactly these arrangements. The first one is the song as it came from MultiTracks and can't be changed; duplicate it to start from it."}));
  if(pcSeqs!==null){const pcl=$("div",{class:"arrlist pcbody"},$("span",{class:"lbl caps",text:"Planning Center"}));
   if(pcSeqMsg)pcl.append($("small",{class:"lbl",text:pcSeqMsg}));
   pcSeqs.forEach(p=>pcl.append($("div",{class:"arritem pc",title:p.sequence.join(" · ")},$("span",{text:S.title+" ["+p.name+"]"}),
@@ -36,7 +36,7 @@ function drawArrange(m){arrInit();arrRelayout();
   pcl.append($("button",{class:"mini",style:"align-self:flex-start;margin-top:4px",onclick:()=>{pcSeqs=null;pcSeqMsg="";draw()}},"Close"));side.append(pcl)}
  const main=$("div",{class:"cardbody"});      // everything about the arrangement picked in the title bar
  const a=curArr();
- let bad=false;const whole=()=>pane(side,"arrangements",{main:true,held:()=>pcSeqs!==null||bad});
+ let bad=false;const whole=()=>VER?side:pane(side,"arrangements",{main:true,held:()=>pcSeqs!==null||bad});
  if(!a){m.append(whole());return}
  const ro=isRO(a);
  const L=arrBlocks();const N=S.numerator||4;
@@ -45,11 +45,11 @@ function drawArrange(m){arrInit();arrRelayout();
  const made=!!(a.default&&S.made);      // a song without tracks: its first arrangement is the song, edited right here
  const name=made?$("input",{class:"txt arrname",value:S.made.title,"aria-label":"Song title",title:"The song's title",...(madeBusy?{disabled:""}:{}),onchange:e=>{const v=e.target.value.trim();if(!v||v===S.made.title){e.target.value=S.made.title;return}renameSong(v)}}):
   $("input",{class:"txt arrname",value:a.name,"aria-label":"Arrangement name",...(ro&&!a.set?{disabled:""}:{}),onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=a.name;return}a.name=v;markArr()}});
- const bpmBox=a.default?null:$("label",{class:"lbl",style:"display:flex;align-items:center;gap:6px;white-space:nowrap",title:"Play this arrangement at another tempo (Live stretches the stems). Blank: the song's own "+S.bpm+" BPM. A service can still set its own."},"BPM ",
+ const bpmBox=a.default||VER?null:$("label",{class:"lbl",style:"display:flex;align-items:center;gap:6px;white-space:nowrap",title:"Play this arrangement at another tempo (Live stretches the stems). Blank: the song's own "+S.bpm+" BPM. A service can still set its own."},"BPM ",
   $("input",{class:"txt mbars",style:"width:72px",type:"number",step:"0.5",min:"30",max:"240",placeholder:String(S.bpm),value:a.bpm?String(a.bpm):"","aria-label":"Arrangement BPM",...(ro?{disabled:""}:{}),
    onchange:e=>{const v=Math.round(parseFloat(e.target.value)*2)/2;if(v>=30&&v<=240&&Math.abs(v-S.bpm)>0.01)a.bpm=v;else{delete a.bpm;e.target.value=""}markArr()}}));
- main.append($("div",{class:"arrhead"},name,$("span",{class:"lbl",text:stats}),bpmBox,$("span",{style:"flex:1"}),
-  made?null:a.default?$("span",{class:"lbl",text:"🔒 Read only"}):a.set?$("span",{class:"lbl",title:a.set,text:"🎛 From a Live set"}):
+ main.append($("div",{class:"arrhead"},VER?null:name,$("span",{class:"lbl",text:stats}),bpmBox,$("span",{style:"flex:1"}),
+  made||VER?null:a.default?$("span",{class:"lbl",text:"🔒 Read only"}):a.set?$("span",{class:"lbl",title:a.set,text:"🎛 From a Live set"}):
    $("button",{title:a.locked?"Allow changes again":"Protect this arrangement from changes",onclick:()=>{a.locked=!a.locked;markArr()}},a.locked?"🔒 Unlock":"Lock"),
   null));
  if(made)main.append(madeTools(selList()));       // the song bar, then the section bar, then the arrangement under them

@@ -1,4 +1,5 @@
 """The chat (chat.py) with a stand-in for the model: what it's told, what it may do, and that only Apply saves."""
+import gzip
 import json
 import re
 import threading
@@ -190,6 +191,16 @@ def test_what_a_small_model_gets_wrong_is_settled_for_it(root, model):  # noqa: 
     assert "give arrangement 'Short'" in told("for youth do the short hail")[0] and "give arrangement" not in told("short hail, no bridge")[0]
     assert chat.songs_in("lose the intro on goodness", ["Goodness Of God", "Great Are You Lord"]) == [(18, "Goodness Of God")]
     assert chat.songs_in("great, do it", ["Great Are You Lord"]) == []
+    service = ["Amazing!", "Another One Like You", "At The Cross", "This Is Our God", "Goodness Of God", "More"]
+    named = lambda t: [x for _, x in chat.songs_in(t, service)]
+    for t in ("add another turnaround after Refrain 1", "Another turnaround after refrain 1", "add another one", "at the end, add a tag", "this is too long", "make it more quiet",
+              "that's amazing, now add a tag"):
+        assert named(t) == [], t
+    for t, want in (("make Amazing shorter", "Amazing!"), ("add a tag to amazing", "Amazing!"), ("amazing! needs another turnaround", "Amazing!"), ("add a tag to another one like you", "Another One Like You"),
+                    ("shorten Another One", "Another One Like You"), ("add a turnaround to at the cross", "At The Cross"), ("tag “more”", "More"), ("play More twice", "More"), ("slow goodness down", "Goodness Of God")):
+        assert named(t) == [want], t
+    assert chat.strayed("add another turnaround after refrain 1", "Another One Like You") and not chat.strayed("now the same on the next song", "Another One Like You")
+    assert not chat.strayed("shorten speak jesus", "I Speak Jesus") and not chat.strayed("shorten gog", "Goodness Of God")
     use = {"service": "", "item": "", "song": HAIL}
     got = chat.propose(root, use, arrangement="short", sections=[1, 2, 3], name="Short version")
     assert got["existing"] and got["name"] == "Short"                                    # a saved one that's named wins
@@ -945,6 +956,144 @@ def test_vocals_off_in_a_section_asks_about_its_lyrics_and_other_wordings_are_he
     assert not model.asked
 
 
+@pytest.mark.parametrize("order", [[1, 2, 3, 4, 6, 5, 8], [1, 2, 3, 5, 6, 4, 8], [1, 5, 6, 8]])
+@pytest.mark.parametrize("called", ["Chorus 2", "Chorus 3"])
+def test_a_section_picked_from_the_list_is_that_section(root, model, order, called):  # noqa: F811
+    """Two Chorus 2s, in either order, or the second one under another name: the pick is the section, not its name."""
+    names = ["Verse 1", "Chorus 1", "Verse 2", "Chorus 2", "Chorus 2", "Bridge", "Chorus 3", "Ending"]
+    _rename(root, names)
+    have = chat.song_sections(root, HAIL)["sections"]
+    _hail(root, [{"name": called if i == 5 else names[i - 1], "audio": i} for i in order])
+    c, chip = chat.Chat(root), lambda n: {"section": n, "name": have[n - 1]["name"], "song": HAIL}
+    for n in {4, 5} & set(order):
+        at = order.index(n)
+        _say(c, [{"text": "add a turnaround after "}, chip(n)], {"song": HAIL})
+        _say(c, "the bridge")
+        t = _say(c, "the first 2 bars")
+        assert [isinstance(x, dict) and x.get("bars") == 2 for x in t["change"]["sequence"]].index(True) == at + 1, (n, t["text"])
+        c.cancel(t["id"])
+        t = _say(c, [{"text": "make "}, chip(n), {"text": " instrumental with its own music"}], {"song": HAIL})
+        assert [x.get("vocals") is False for x in map(lambda x: x if isinstance(x, dict) else {}, t["change"]["sequence"])] == [i == at for i in range(len(order))]
+        c.cancel(t["id"])
+        t = _say(c, [{"text": "use the first 2 bars of the bridge for "}, chip(n)], {"song": HAIL})
+        while t.get("ask"):
+            t = _say(c, t["ask"][0]["send"])
+        assert [bool(isinstance(x, dict) and x.get("swap")) for x in t["change"]["sequence"]] == [i == at for i in range(len(order))]
+        c.cancel(t["id"])
+        t = _say(c, [{"text": "use the bridge dynamics for "}, chip(n)], {"song": HAIL})
+        assert [x.get("audio") == 6 and x.get("lyrics") == n for x in map(lambda x: x if isinstance(x, dict) else {}, t["change"]["sequence"])] == [i == at for i in range(len(order))]
+        c.cancel(t["id"])
+        t = _say(c, [{"text": "make it shorter without "}, chip(n)], {"song": HAIL})
+        assert t["change"]["sections"] == [i for i in order if i != n]
+        c.cancel(t["id"])
+    assert not model.asked
+
+
+def test_the_labels_say_what_this_section_here_and_the_arrangement_are(root, model):  # noqa: F811
+    have = chat.song_sections(root, HAIL)["sections"]
+    chorus = next(x["section"] for x in have if x["name"].startswith("Chorus"))
+    again = {"name": "Chorus", "audio": chorus}
+    _hail(root, ["Verse 1", again, "Verse 2", again, "Bridge", "Ending"])
+    cur = si.load_settings(root / "Library" / HAIL)
+    si.save_settings(root / "Library" / HAIL, dict(cur, arrangements=cur["arrangements"] + [{"name": "Compact", "sequence": ["Verse 1", again, "Bridge", again]}]))
+    at = lambda nth, **more: {"song": HAIL, "section": {"section": chorus, "name": "Chorus", "nth": nth}, **more}
+    c = chat.Chat(root)
+    off = lambda t: [i for i, x in enumerate(t["change"]["sequence"]) if isinstance(x, dict) and x.get("vocals") is False]
+    for nth, row in ((0, 1), (1, 3)):                   # that time it plays
+        for say in ("make this section instrumental with its own music", "make this chorus instrumental with its own music"):
+            t = _say(c, say, at(nth))
+            assert off(t) == [row], (say, t["text"])
+            c.cancel(t["id"])
+        for say in ("add a turnaround here", "add a turnaround after this section", "can we add a turnaround right after this part"):
+            t = _say(c, say, at(nth))
+            _say(c, "the bridge")
+            t = _say(c, "the first 2 bars")
+            assert [isinstance(x, dict) and x.get("bars") == 2 for x in t["change"]["sequence"]].index(True) == row + 1, (say, t["text"])
+            c.cancel(t["id"])
+    assert [p.get("name") for p in c.state()["turns"][-6]["parts"]].count("Chorus") == 1       # shown as the section it was taken as
+    # the arrangement that's open is what a change starts from, and a service that plays another keeps it
+    t = _say(c, "make this section instrumental with its own music", at(1, arrangement="Compact"))
+    assert len(t["change"]["sequence"]) == 4 and off(t) == [3] and not t["change"]["used"] and "keeps playing “Weekend”" in t["change"]["note"]
+    c.cancel(t["id"])
+    t = _say(c, "make the bridge instrumental with its own music", {"song": HAIL, "arrangement": "Weekend"})
+    assert t["change"]["used"] and len(t["change"]["sequence"]) == 6
+    c.cancel(t["id"])
+    t = _say(c, "make the bridge instrumental with its own music", {"song": HAIL, "arrangement": ""})        # its label taken off: the whole song
+    assert len(t["change"]["sequence"]) == len(have)
+    c.cancel(t["id"])
+    assert not model.asked
+    told = lambda say, **more: [p.get("name") or p["text"] for p in chat.pointed([{"text": say}], at(0, **more))]
+    assert told("is this week here in the list") == ["is this week here in the list"] and told("use this verse for the intro") == ["use this verse for the intro"]
+    assert not chat.sections_for(root, "make this section instrumental", at(0)) and chat.sections_for(root, "make this section ch 2", at(0))
+    assert told("play it from here to the end") == ["play it from ", "Chorus", " to the end"]
+
+
+def _rename(root, names):  # noqa: F811
+    """Hail's sections, called something else in its set."""
+    f = root / "Library" / HAIL / "MultiTrack.als"
+    xml = gzip.decompress(f.read_bytes()).decode()
+    have = iter(names)
+    swap = {"Verse 1", "Verse 2", "Chorus", "Instrumental", "Bridge", "Ending"}
+    xml = re.sub(r'<Name Value="([^"]*)" />', lambda m: f'<Name Value="{next(have)}" />' if m.group(1) in swap else m.group(0), xml)
+    f.write_bytes(gzip.compress(xml.encode()))
+
+
+@pytest.mark.parametrize("names", [["Verse 1", "Chorus 1", "Verse 2", "Chorus 2A", "Chorus 2B", "Bridge", "Chorus 3", "Ending"],
+                                   ["Verse 1", "Chorus 1", "Verse 2", "Chorus 2", "Chorus 2", "Bridge", "Chorus 3", "Ending"]])
+def test_an_answered_question_is_never_asked_again(root, model, names):  # noqa: F811
+    _rename(root, names)
+    have = chat.song_sections(root, HAIL)["sections"]
+    assert [x["name"] for x in have][3:5] in (["Chorus 2A", "Chorus 2B"], ["Chorus 2", "Chorus 2 (2nd time)"])
+    _hail(root, [{"name": x, "audio": i} for i, x in enumerate(names, 1)])
+    c = chat.Chat(root)
+    for n in (4, 5):                                    # picked from the list: that one, and no question about where
+        chip = {"section": n, "name": have[n - 1]["name"], "song": HAIL}
+        for parts in ([{"text": "add a turnaround after "}, chip], [{"text": "add a turnaround after"}, chip], [{"text": "add a turnaround "}, chip]):
+            t = _say(c, parts, {"song": HAIL})
+            assert t["text"] == f"Which section should the turnaround after {chat.play(chip['name'], [x['name'] for x in have])} use?", parts
+    assert [a["label"] for a in t["ask"]] == [chat.play(x["name"], [y["name"] for y in have]) for x in have]
+    _say(c, next(a for a in t["ask"] if a["label"] == have[4]["name"])["send"])
+    t = _say(c, "all of it")
+    assert t["change"]["sequence"][5]["name"] == "Turnaround" and t["change"]["sequence"][5]["audio"] == 5
+    c.cancel(t["id"])
+    if names[3] == "Chorus 2":                          # typed, it could be either: asked once, and the first is the first
+        t = _say(c, "add a turnaround to hail after ch 2")
+        assert t["text"] == "After which chorus?" and [a["label"] for a in t["ask"]] == ["After Chorus 2 (1st time)", "After Chorus 2 (2nd time)"]
+        for i, which in enumerate(("1st", "2nd")):
+            t = _say(c, "add a turnaround to hail after ch 2")
+            assert _say(c, t["ask"][i]["send"])["text"] == f"Which section should the turnaround after Chorus 2 ({which} time) use?"
+            assert _say(c, "the bridge")["text"] == "All of Bridge, or only some of its bars?"
+            t = _say(c, "the first 2 bars")
+            assert [x.get("bars") if isinstance(x, dict) else None for x in t["change"]["sequence"]].index(2) == 4 + i
+            c.cancel(t["id"])
+    cur = si.load_settings(root / "Library" / HAIL)
+    plays = [{"name": names[i - 1], "audio": i} for i in (1, 2, 4, 6, 4, 8)]
+    si.save_settings(root / "Library" / HAIL, dict(cur, arrangements=[dict(a, sequence=plays) if a["name"] == "Weekend" else a for a in cur["arrangements"]]))      # one section the arrangement plays twice
+    t = _say(c, f"add a turnaround to hail after {names[3]}")
+    assert t["text"] == "After which chorus?" and len(t["ask"]) == 2 and all(a["label"].startswith(f"After {names[3]} ") for a in t["ask"])
+    _say(c, t["ask"][1]["send"])
+    _say(c, "the bridge")
+    t = _say(c, "all of it")
+    assert t["change"]["then"][5][0] == "Turnaround (Bridge music)" and len(t["change"]["then"]) == 7
+    c.cancel(t["id"])
+    si.save_settings(root / "Library" / HAIL, cur)
+    # every question, answered with each of its own buttons, gets somewhere
+    for say in ("add a turnaround to hail after a chorus", "make a chorus in hail an instrumental", "use hail as a tag", "use a chorus as the intro to hail", "use the first 2 bars of a chorus for the bridge in hail",
+                "borrow 2 bars from the bridge for a chorus in hail", "use chorus 2 dynamics for the bridge in hail", "use a chorus dynamics for the bridge in hail", "make the bridge in hail instrumental with a chorus's music"):
+        first = _say(c, say)
+        assert not model.asked, say
+        for k in range(len(first.get("ask") or [])):
+            t, seen = first if not k else _say(c, say), []
+            while t.get("ask"):
+                assert t["text"] not in seen, (say, seen)
+                seen.append(t["text"])
+                t = _say(c, t["ask"][min(k, len(t["ask"]) - 1) if len(seen) == 1 else 0]["send"])
+            assert t["text"] != chat.AGAIN and (t.get("change") or "already" in t["text"] or "only" in t["text"]), (say, k, seen, t["text"])
+            if t.get("change"):
+                c.cancel(t["id"])
+    assert not model.asked
+
+
 def _service_folder(root):  # noqa: F811
     return actions.read_service(root)["service"]
 
@@ -1226,3 +1375,29 @@ def test_leaving_out_the_right_parts(root, model):  # noqa: F811
     model.says = [("propose_change", {"song": HAIL, "name": "Short", "sections": [1, 2]})]
     ch = _say(c, "use short for hail this sunday")["change"]
     assert ch["existing"] and ch["name"] == "Short"
+
+
+def test_another_isnt_the_song_another_one_like_you(root, model, monkeypatch):  # noqa: F811
+    """In one song, with one in the service whose title starts with an everyday word: the drop-down and the change stay on the open song."""
+    real = actions.read_service
+
+    def read(*a, **k):
+        svc = real(*a, **k)
+        for i in svc["items"]:
+            i["title"] = {"Morning Road": "Another One Like You"}.get(i["title"], i["title"])
+        return svc
+    monkeypatch.setattr(actions, "read_service", read)
+    other = next(i["song"] for i in read(root)["items"] if i["title"] == "Another One Like You")
+    assert other and other != HAIL
+    here = {"song": HAIL}
+    assert chat.sections_for(root, "add another turnaround after ch 1", here)["song"] == HAIL
+    assert chat._song_meant(root, "add a turnaround to another one like you after ch 1", here) == other
+    c = chat.Chat(root)
+    for say in ("add another turnaround after ch 1", [{"text": "add another turnaround after "}, {"section": 2, "name": "Chorus 1", "song": HAIL}]):
+        t = _say(c, say, here)
+        assert t["text"] == "Which section should the turnaround after Chorus 1 use?" and all(x["send"][0]["song"] == HAIL for x in t["ask"] if x["send"][0].get("song")), t
+        assert c.used["song"] == HAIL
+        c.clear()
+    # the model's own guess at that song is put right, unless they pointed away from this one
+    model.says = [("propose_change", {"song": other, "sections": [4, 5, 6, 7, 8], "name": "Tag"})]
+    assert _say(c, "play another chorus 2 through the end", here)["change"]["song"] == HAIL

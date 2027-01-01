@@ -34,15 +34,19 @@ window.addEventListener("message",e=>{const d=e.data;if(e.source===window.parent
 const TABS=[["song","Song"],["tracks","Tracks"],["stems","Stem Mix"],["lyrics","Lyrics"],["cues","Cues"],["arrange","Arrangements"]];
 function tabId(k){k={reference:"tracks",custom:"tracks"}[k]||k;return TABS.some(x=>x[0]===k)?k:null}
 const onRefTab=()=>tab==="song"||tab==="tracks";
-function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
+function header(m){if(VER){const u=undoFor(),b=(t,tip,f,on)=>$("button",{title:tip,onclick:f,...(on?{}:{disabled:""})},t);
+  document.getElementById("edtop").replaceChildren($("header",{},$("span",{style:"flex:1"}),$("span",{class:"status",id:"status"}),
+   b("↶","Undo (⌘Z)",arrUndo,u.canUndo),b("↷","Redo (⇧⌘Z)",arrRedo,u.canRedo)));return}
+ m.append($("div",{class:"crumb",text:"Song editor"}));
  const lyr=tab==="lyrics",emb=document.documentElement.classList.contains("embed");
  const tabs=$("div",{class:"tabs"},...TABS.map(([k,l])=>
   {const t=tabState(k);return $("span",{class:tab===k?"on":"",title:l+": "+t.note,onclick:()=>goTab(k)},
    $("i",{class:"tmark "+t.st,"aria-label":t.st==="ok"?"done":t.st==="miss"?"needs something":"optional"}),l)}));
  // in the app, the title bar above holds Import, Export, Save and Save & build; this row is the tabs, then
  // undo and redo, always in the same place (greyed out on a tab with nothing to undo)
+ const top=document.getElementById("edtop");top.replaceChildren();
  if(emb){const u=undoFor(),ids=lyr?["undobtn","redobtn"]:onRefTab()?["refundo","refredo"]:["tbundo","tbredo"];
-  m.append($("header",{},tabs,$("span",{style:"flex:1"}),
+  top.append($("header",{},tabs,$("span",{style:"flex:1"}),
    $("span",{class:"status",id:"status",text:(tab==="arrange"?arrDirty:(dirty||settingsDirty))?"Unsaved changes":""}),
    $("button",{id:ids[0],title:"Undo (⌘Z)",onclick:u.undo||(()=>{}),...(u.canUndo?{}:{disabled:""})},"↶"),
    $("button",{id:ids[1],title:"Redo (⇧⌘Z)",onclick:u.redo||(()=>{}),...(u.canRedo?{}:{disabled:""})},"↷")));
@@ -175,6 +179,7 @@ async function makeFiles(all){if(making||(rh&&rh.busy))return;if(soloPlay){stopS
  lastBuild=arrBuild={msg,log:log.join("\n"),ok:!bad&&!stopped};
  draw();tellApp();const s2=document.getElementById("status");if(s2)s2.textContent=msg}
 function draw(){const m=document.getElementById("main");if(onRefTab())refInit();if(tab==="cues")cueInit();const y=m.scrollTop;
+ if(VER&&!arrs)return;                    // the app hasn't said what the service plays yet
  if(tab==="stems"||tab==="song"){drawStems();return}
  m.innerHTML="";header(m);
  if(tab==="arrange"){drawArrange(m);m.scrollTop=y;return}

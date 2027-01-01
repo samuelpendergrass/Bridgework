@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape, unescape
 
-from . import shared
+from . import cue_numbers, shared
 from . import song_import as si
 
 FILE = "cues.json"
@@ -79,6 +79,10 @@ def clean_devices(raw) -> List[dict]:
             one.update(host=host, port=_int(d.get("port"), 1, 65535, kind["port"]))
         if d["type"] == "midi":
             one.update(midi_out=_text(d.get("midi_out"), 100), channel=_int(d.get("channel"), 1, 16, 1))
+        if d.get("mode") == "set":                    # its board or cue list is usually built for each service (cue_numbers)
+            one["mode"] = "set"
+        if isinstance(d.get("set"), dict):
+            one["set"] = cue_numbers.clean_set(d["type"], d["set"])
         out.append(one)
     return out
 
@@ -284,7 +288,8 @@ def _midi_clips(rows) -> List[str]:
     for t, name, msg, end in rows:
         t = max(t, spots[-1]["t"]) if spots else t
         last = spots[-1] if spots and t - spots[-1]["t"] < MIN_CLIP - 1e-6 else None
-        if last is not None and (last["program"] if msg[0] == "program" else msg[1] in last[msg[0]]):
+        if last is not None and (last["program"] if msg[0] == "program" else last["program"] or msg[3] in last["cc"] if msg[0] == "sound"
+                                 else msg[1] in last[msg[0]]):
             t, last = last["t"] + MIN_CLIP, None
         if last is None:
             last = {"t": t, "end": end, "names": [], "program": None, "note": {}, "cc": {}}
@@ -292,6 +297,8 @@ def _midi_clips(rows) -> List[str]:
         last["names"].append(name)
         if msg[0] == "program":
             last["program"] = msg[1:]
+        elif msg[0] == "sound":                       # a preset and the controller that picks a sound in it, together
+            last["program"], last["cc"][msg[3]] = msg[1:3], msg[4]
         else:
             last[msg[0]][msg[1]] = msg[2]
     return [_midi_clip(" + ".join(s["names"]), s["t"], _clip_end(s["t"], s["end"], spots[i + 1]["t"] if i + 1 < len(spots) else None), i,
@@ -311,17 +318,22 @@ def _osc_clips(rows) -> List[str]:
 
 
 def fires(parts, devs: List[dict]) -> List[dict]:
-    """Every cue as it plays in a set, in order: [{part, t, cue, device, why, msg}]. `parts`: one per song, {song,
+    """Every cue as it plays in a set, in order: [{part, t, cue, device, why, msg, what}]. `parts`: one per song, {song,
     placements, cues, start, end}, in beats of the set; nothing plays at or past `end`. `why`: it won't be sent, and why
-    (`device` is None if it was removed). The build and the Service editor both go by this, so what's shown is what's sent."""
+    (`device` is None if it was removed). The build and the Service editor both go by this, so what's shown is what's sent.
+    A device with "count" is built for this set, and its numbers come from there (cue_numbers.number)."""
     by_id, out = {d["id"]: d for d in devs}, []
     for part in parts:
         for t, c in place(part["song"], part["placements"], part["cues"]):
             t += part["start"]
             if t < part["end"] - 1e-6:
                 d = by_id.get(c["device"])
-                out.append({"part": part, "t": t, "cue": c, "device": d, "why": why_not(d, c), "msg": message(d, c) if d else None})
-    return out
+                out.append({"part": part, "t": t, "cue": c, "device": d, "why": why_not(d, c), "msg": message(d, c) if d else None, "what": describe(c)})
+    for d in devs:
+        if d.get("count"):
+            mine = [f for f in out if f["device"] is d]
+            out = [f for f in out if f["device"] is not d] + cue_numbers.number(mine, d, describe)
+    return sorted(out, key=lambda f: f["t"])
 
 
 def tracks(parts, devs: List[dict], notes: Optional[list] = None) -> List[dict]:
@@ -335,7 +347,7 @@ def tracks(parts, devs: List[dict], notes: Optional[list] = None) -> List[dict]:
         if f["why"]:
             bad[k, f["why"]] = bad.get((k, f["why"]), 0) + 1
             continue
-        c, what = f["cue"], describe(f["cue"])
+        c, what = f["cue"], f["what"]
         rows.setdefault((f["device"]["id"], "osc" if f["msg"][0] == "osc" else "midi"), []).append(
             (f["t"], f"{c['label']} · {what}" if c["label"] else what, f["msg"], f["part"]["end"]))
     if notes is not None:

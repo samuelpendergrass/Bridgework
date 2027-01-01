@@ -1,4 +1,4 @@
-"""The open service's tab in the top bar, and the sidebar that shrinks beside a song outside it (app_page.html)."""
+"""The open service's tab in the top bar, and the sidebar that's the same on every page (app_page.html)."""
 import json
 import re
 import shutil
@@ -19,25 +19,18 @@ def between(a: str, b: str) -> str:
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
-def test_the_sidebar_shrinks_beside_a_song_outside_the_service():
+def test_the_sidebar_is_open_or_hidden_on_every_page_at_once():
     js = """
 const kept={};const recall=(k,d)=>k in kept?kept[k]:d,store=(k,v)=>{kept[k]=v},render=()=>{},SW={},window={innerWidth:1400};
 let view="editor",ed={folder:"in"},SV={P:{items:[{song:true,folder:"in"},{kind:"header"}]}};
-""" + between("let PEEK=null", "// the open service as the Services folder") + """
-const out=[],see=()=>out.push(sideHidden());
-see();                               // a song in the service: shown
-ed.folder="out";see();               // one that isn't: a strip
-SV.P=null;see();                     // another service is opening: as it was
-SV.P={items:[{song:true,folder:"in"}]};
-sideToggle();see();                  // opened by hand
-ed.folder="in";see();ed.folder="out";see();   // only for that visit
-view="services";see();               // the service itself: shown
-out.push("tb.app.sidehide" in kept); // none of it changed the setting
-view="editor";ed.folder="in";sideToggle();see();   // hidden by choice
+""" + between("const sideHidden=", "// the open service as the Services folder") + """
+const out=[],see=()=>{for(const [v,f] of [["library",""],["editor","in"],["editor","out"],["services","in"]]){view=v;ed.folder=f;out.push(sideHidden())}};
+see();view="editor";ed.folder="out";sideToggle();see();      // hidden beside a song that isn't in the service
+view="library";sideToggle();see();
 console.log(JSON.stringify(out))"""
     r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout) == [False, True, True, False, False, True, False, False, True]
+    assert json.loads(r.stdout) == [False] * 4 + [True] * 4 + [False] * 4
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
