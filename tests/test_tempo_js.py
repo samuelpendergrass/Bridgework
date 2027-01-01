@@ -39,7 +39,7 @@ def test_the_line_is_what_the_build_plays(song):
         t += beats
     seq = [{"name": n, "slow": s} if s else n for n, _, s in song if not n.startswith("Count")]
     beats = [b / 4 for b in range(0, int(t * 4) + 9)]
-    got = node(between("const isCountIn=", "const slowSeq=") + between("function slowBlocks", "function slowSet") + between("function lsSec(", "// the stretches of it")
+    got = node(between("const isCountIn=", "// the arrangement as it plays now. The first") + between("function slowBlocks", "function slowSet") + between("function lsSec(", "// the stretches of it")
                + f"const T=slowLine({json.dumps(secs)},{json.dumps(seq)},72,4),S={{play_bpm:72,tempo:T}},B={json.dumps(beats)};"
                "console.log(JSON.stringify({steps:T.steps,ramps:T.ramps,secs:B.map(b=>lsSec(S,b)),back:B.map(b=>lsBeat(S,lsSec(S,b)))}))")
     want = tempo.summary(placed, 72, 4)

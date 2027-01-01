@@ -4231,7 +4231,13 @@ function sectionStrip(P,i,r){const seg=((P.preview&&P.preview.segments)||[]).fin
 // ---- the Tempo line under a song's sections: flat until a dot is picked and slowed. Each change is kept on the arrangement's
 // block it leads into, {"slow": {by, bars, at}} (tempo.py), in this service's own version of the song (changeHere)
 const isCountIn=n=>/^count/i.test(n||"");
-const slowSeq=r=>{const a=(svState().songs[r.id]||{}).arrangement;return a&&Array.isArray(a.sequence)&&!a.library?a.sequence:r.sequence||[]};
+// the arrangement as it plays now. The first change waits for the service's own version to be made, and shows meanwhile (`slowWait`)
+function slowSeq(r,secs){const a=(svState().songs[r.id]||{}).arrangement,f=r.version;
+ if(verIs(a))return f&&JSON.stringify(f.changed.sections)!==JSON.stringify(a.changed.sections)?f.sequence:a.sequence;
+ const seq=a&&Array.isArray(a.sequence)&&!a.library&&a.sequence.length?a.sequence:r.sequence&&r.sequence.length?r.sequence:secs.filter(x=>!isCountIn(x.name)).map(x=>x.name);
+ return SV.slowWait&&SV.slowWait.id===r.id?slowPut(seq.slice(),secs,SV.slowWait.k,SV.slowWait.o):seq}
+function slowPut(seq,secs,k,o){const j=slowBlocks(secs,seq)[k];if(j<0)return seq;const b=Object.assign({},typeof seq[j]==="string"?{name:seq[j]}:seq[j]);delete b.slow;
+ if(o.by)b.slow=Object.assign({by:o.by,bars:o.bars},o.at?{at:o.at}:{});seq[j]=Object.keys(b).length>1?b:b.name;return seq}
 // which block of the arrangement each section is: one the song doesn't have was left out of the layout
 function slowBlocks(secs,seq){let j=0;return secs.map(x=>{if(isCountIn(x.name))return -1;while(j<seq.length&&((seq[j].name||seq[j])!==x.name))j++;return j<seq.length?j++:-1})}
 // the line, in beats from the song's start, as tempo.of_song works it out: {steps, ramps, dots}
@@ -4243,12 +4249,12 @@ function slowLine(secs,seq,bpm,bar){const z=secs[0].start,at=slowBlocks(secs,seq
   d.from=Math.max(floor,d.land-d.bars*bar);if(d.land-d.from>1e-6){if(steps[steps.length-1][0]!==d.from)steps.push([d.from,now]);ramps.push(d.from)}steps.push([d.land,to]);now=to;floor=d.land}
  return {steps,ramps,dots:dots.filter(d=>!d.off),first,last}}
 function slowSet(r,secs,k,o){const by=Math.round(Math.max(-60,Math.min(60,o.by))*100)/100;SV.slow={id:r.id,k,bars:o.bars,at:o.at};
- const was=slowSeq(r)[slowBlocks(secs,slowSeq(r))[k]],old=was&&was.slow||null;if(!by&&!old){render();return}
+ const now=slowSeq(r,secs),was=now[slowBlocks(secs,now)[k]],old=was&&was.slow||null;if(!by&&!old){render();return}
  if(old&&old.by===by&&old.bars===o.bars&&(old.at||0)===o.at)return;
- changeHere(r,seq=>{const j=slowBlocks(secs,seq)[k];if(j<0)return;const b=Object.assign({},typeof seq[j]==="string"?{name:seq[j]}:seq[j]);delete b.slow;
-  if(by)b.slow=Object.assign({by,bars:o.bars},o.at?{at:o.at}:{});seq[j]=Object.keys(b).length>1?b:b.name})}
+ const made=()=>verIs((svState().songs[r.id]||{}).arrangement),P=SV.P.folder,put={by,bars:o.bars,at:o.at};if(!made()){SV.slowWait={id:r.id,k,o:put};render()}
+ changeHere(r,seq=>slowPut(seq,secs,k,put)).then(()=>{if(SV.slowWait&&!verWait[P+"|"+r.id]){SV.slowWait=null;render()}})}
 const slowBars=n=>{const v=Math.round(n*100)/100;return v+(v===1?" bar":" bars")};
-function tempoLane(g,P,i,r,seg,secs){const bar=seg.measure||4,pulse=seg.pulse||1,z=secs[0].start,T=slowLine(secs,slowSeq(r),seg.bpm,bar),own=!r.folder||seg.own_set,
+function tempoLane(g,P,i,r,seg,secs){const bar=seg.measure||4,pulse=seg.pulse||1,z=secs[0].start,T=slowLine(secs,slowSeq(r,secs),seg.bpm,bar),own=!r.folder||seg.own_set,
   ids=k=>secLabel(secs[k],secs),pick=SV.slow&&SV.slow.id===r.id?SV.slow:null,vs=T.steps.map(x=>x[1]),top=Math.max(...vs),span=Math.max(4,top-Math.min(...vs)),y=v=>12+(top-v)/span*20;
  const beatAt=b=>{let v=T.steps[0][1];for(let n=0;n<T.steps.length;n++){const [a,w]=T.steps[n],nx=T.steps[n+1];if(b<a-1e-9)break;v=nx&&T.ramps.includes(a)?w+(nx[1]-w)*Math.min(1,(b-a)/(nx[0]-a)):w}return v};
  g.append(h("span",{class:"slane-l",title:"Pick a dot to slow the song down into that section",text:"Tempo"}));
