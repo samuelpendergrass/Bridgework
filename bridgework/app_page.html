@@ -4045,9 +4045,17 @@ function verStart(r){const s=svState().songs[r.id]||{},a=s.arrangement;if(verIs(
  return {song:r.folder,name:a?a.name||WHOLE:isWhole(r.arrangement)?WHOLE:r.arrangement,sequence:lib?lib.sequence:r.sequence||[],kind:!a?"plan":a.library?"library":isWhole(a.name)?"whole":"pc",bpm:(lib&&lib.bpm)||null}}
 const verPut=(id,v)=>svEdit(S=>{const o=S.songs[id]=S.songs[id]||{};o.arrangement=v;delete o.kept},true);
 // Change what a song plays in this service, from anywhere in the page: fn is given the parts (the sequence) and changes them.
-// The first change makes the service its own version; one that changes nothing leaves everything as it was.
-async function changeHere(r,fn){const v=(await api("/api/service/version",verStart(r))).version,was=JSON.stringify(v.sequence);
- const seq=fn(v.sequence)||v.sequence;if(JSON.stringify(seq)===was)return;verPut(r.id,Object.assign({},v,{sequence:seq}))}
+// The first change makes the service its own version; one that changes nothing leaves everything as it was. Once it has one,
+// a change is there at once (a key held down makes many); while the first is being made, the ones after it wait their turn.
+const verWait={};
+async function changeHere(r,fn){
+ const put=(v,fns)=>{const w=JSON.parse(JSON.stringify(v)),was=JSON.stringify(w.sequence);for(const f of fns)w.sequence=f(w.sequence)||w.sequence;if(JSON.stringify(w.sequence)!==was)verPut(r.id,w)};
+ const a=(svState().songs[r.id]||{}).arrangement;
+ if(verIs(a)){const f=r.version;      // the song's sections moved since it was kept: from where its parts are now
+  put(f&&JSON.stringify(f.changed.sections)!==JSON.stringify(a.changed.sections)?f:a,[fn]);return}
+ const k=SV.P.folder+"|"+r.id;if(verWait[k]){verWait[k].push(fn);return}
+ const fns=verWait[k]=[fn],P=SV.P.folder;
+ try{const v=(await api("/api/service/version",verStart(r))).version;if(SV.P&&SV.P.folder===P)put(v,fns)}catch(e){toast(e.message,true)}finally{delete verWait[k]}}
 async function verOpen(r){const s=svState().songs[r.id]||{};
  if(!verIs(s.arrangement)&&verIs(s.kept)&&!(await ask("Start again from "+(isWhole(r.arrangement)?WHOLE:r.arrangement)+"? What you changed from "+verFrom(s.kept)+" for this service is set aside, and the first change here replaces it.","Start again")))return;
  let v;try{v=(await api("/api/service/version",verStart(r))).version}catch(e){toast(e.message,true);return}
