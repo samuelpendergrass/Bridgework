@@ -2,7 +2,8 @@
 const barOf=s=>Math.round(s.bar*100)/100;
 // change which song sections lyric sections play at, keeping each one's taps on the
 // time through it was tapped against (or moving them to its first one if that's gone)
-function relink(fn,stay){if(stay){keepSection(stay,()=>relink(fn));return}const keep={};coreList().forEach(b=>keep[b.name]=occOf(b));fn();
+function relink(fn,stay){if(stay){keepSection(stay,()=>relink(fn));return}const keep={};coreList().forEach(b=>keep[b.name]=occOf(b));const was={...S.text.mapping};fn();
+ const more=(S.text.timing||{}).again;if(more)for(const k in more)if(S.text.mapping[k]!==was[k])delete more[k];       // other words there now
  coreList().forEach(b=>{const was=keep[b.name];if(!was)return;const o=occurrences(b);let i=o.indexOf(was);
   if(i<0){i=0;const d=o[0].start-was.start;shiftOwn(b,d);tapEntries().filter(e=>e.b===b).forEach(e=>{if(taps[e.key]!=null)taps[e.key]+=d});}
   occ[b.name]=i});storeTaps();mark();draw()}
@@ -13,7 +14,12 @@ function linkRow(b){const linked=S.sections.filter(s=>S.text.mapping[s.index]===
   extendOf(b)?$("span",{class:"lbl",text:`(${extendOf(b)>0?"+":"−"}${Math.abs(extendOf(b))/n} ${extendOf(b)>0?"past":"before the end of"} ${occ0.name})`}):"",
   extendOf(b)?$("button",{class:"mini",title:"Back to the song section's own length",onclick:()=>{delete S.text.timing.extend[b.name];storeTaps();mark();draw()}},"✕"):""):"";
  return $("div",{class:"links"},len,$("span",{class:"lbl",text:"Plays at"}),songMap(b),
-  $("span",{class:"lbl",text:linked.length?`${linked.length}×`:"nowhere yet"}))}
+  $("span",{class:"lbl",text:linked.length?`${linked.length}×`:"nowhere yet"}),...againChips(linked))}
+// where the words are sung again inside one section, each to take off
+function againChips(linked){const n=S.numerator||4,out=linked.flatMap(s=>againAt(s).map(a=>$("span",{class:"lenbox"},
+   $("b",{text:`${s.name} · bar ${Math.round((s.bar+a.beats/n)*100)/100}`}),
+   $("button",{class:"mini",title:"Take this repeat off","aria-label":`Take the repeat in ${s.name} off`,onclick:()=>{histPush();S.text.timing.again[s.index]=againAt(s).filter(x=>x!==a);mark();draw()}},"✕"))));
+ return out.length?[$("span",{class:"lbl",text:"Sung again at"}),...out]:[]}
 // the whole song in a strip: click a part to play these lyrics there (or not); shift-click
 // links every part from the last one linked before it
 // with alternates, each time through is coloured by the version it plays; clicking one gives it the version open

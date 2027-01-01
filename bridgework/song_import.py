@@ -458,7 +458,9 @@ def _read_multitracks_edited(folder: Path, als_name: str = None, edits: bool = T
     song = _read_multitracks(folder, als_name, edits)
     song.key_detected = song.key
     if als_name is None and edits:
-        from . import made
+        from . import guide_choice, made
+        if not made.is_made(folder):
+            guide_choice.use(song)       # the finished set's own Guide, where it was picked over the download's (Song tab)
         made.use_cue_guide(song)        # cues from Config/Guide for parts the song's own Guide can't call out
         if not made.is_made(folder):
             made.use_set_click(song)     # Bridgework's click, counting what the band wants (Song tab)

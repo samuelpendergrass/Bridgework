@@ -47,9 +47,9 @@ function storeTaps(){histSoon();syncFollowers();const blocks={};const sep=separa
  const own={};Object.keys(taps).forEach(k=>{if(k[0]!=="@"||taps[k]==null)return;let a;try{a=JSON.parse(k.slice(1))}catch(e){return}
   const [v,bn,i]=a,b=block(bn);if(!b||!b.slides[v]||!coreList().includes(b))return;const sec=occOf(b);
   const o=(own[v]=own[v]||{})[bn]=own[v][bn]||{offsets:b.slides[v].map(()=>null),section:String(sec.index)};if(i<o.offsets.length)o.offsets[i]=taps[k]-sec.start});
- const dflt=(S.text.timing&&S.text.timing.default_layout)||null,at=(S.text.timing&&S.text.timing.alt_at)||null;          // which version each time through plays (Plays at)
+ const dflt=(S.text.timing&&S.text.timing.default_layout)||null,at=(S.text.timing&&S.text.timing.alt_at)||null,more=(S.text.timing&&S.text.timing.again)||null;          // which version each time through plays (Plays at)
  S.text.timing={blocks,slides:{},blank:{},extend:(S.text.timing&&S.text.timing.extend)||{},reference_offset:refOff(),read_ahead:readAhead(),separate:sep};
- if(at&&Object.keys(at).length)S.text.timing.alt_at=at;if(dflt)S.text.timing.default_layout=dflt;if(Object.keys(own).length)S.text.timing.own=own}
+ if(more&&Object.keys(more).length)S.text.timing.again=more;if(at&&Object.keys(at).length)S.text.timing.alt_at=at;if(dflt)S.text.timing.default_layout=dflt;if(Object.keys(own).length)S.text.timing.own=own}
 function readAhead(){return (S.text.timing&&S.text.timing.read_ahead)||0}
 function refOff(){const r=(S.settings&&S.settings.reference)||{};return r.offset!=null&&r.file?r.offset:((S.text&&S.text.timing&&S.text.timing.reference_offset)||0)}
 const fmt=b=>{if(b==null)return"—";const n=S.numerator||4,bar=Math.floor(b/n)+1,beat=b-(bar-1)*n;return bar+"."+(Math.floor(beat)+1)+(beat%1?"½":"")};
@@ -142,6 +142,12 @@ function runOf(s,b){let a=S.sections.indexOf(s),z=a;
  while(z<S.sections.length-1&&S.text.mapping[S.sections[z+1].index]===b.name&&near(S.sections[z].end,S.sections[z+1].start))z++;
  return [S.sections[a].start,S.sections[z].end]}
 // extra bars a lyric section runs on past the end of its song section (set with Length)
+// the words sung again inside one song section (a Tag twice in a Refrain): the same timing, so many beats later
+function againAt(s){return ((S.text.timing||{}).again||{})[s.index]||[]}
+// how far into the lyrics a moment in section s is: counted from the latest time through that has started
+function inPass(b,s,local,v){const ts=blockTimes(b,v);let out=local;
+ for(const a of againAt(s)){const f=ts.filter((t,k)=>t!=null&&(v!==DEF||!a.slides||a.slides.includes(k)));if(f.length&&local-a.beats>=Math.min(...f)-1e-6)out=local-a.beats}
+ return out}
 function extendOf(b){return ((S.text.timing||{}).extend||{})[b.name]||0}
 // the stretch after the time through that s is in: only over parts with no lyrics of their
 // own (it stops where the next lyrics start, so elsewhere it may be shorter or none)

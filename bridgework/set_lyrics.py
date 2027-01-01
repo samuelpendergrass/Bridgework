@@ -159,6 +159,19 @@ def _fill(mine: LyricText, theirs: LyricText, was: LyricText, anywhere=(), recut
                 if None not in o:
                     timing.setdefault("slides", {})[i] = o
         filled.append({"block": b.name, "slides": sum(x is None and y is not None for x, y in zip(taps, now))})
+    for i, more in (theirs.timing.get("again") or {}).items():
+        # sung again inside one section: added where the words and their timing here are the set's, unless there's
+        # an answer here already (one of its own, or [] where someone took it off)
+        b, t = _named(mine).get(mine.mapping.get(i) or ""), theirs_named.get(theirs.mapping.get(i) or "")
+        if not b or not t or i in (timing.get("again") or {}) or not _said(b) or _said(b) != _said(t):
+            continue
+        taps, cues = _taps(mine, b, i), _onto(b, t, _taps(theirs, t, i))
+        if not _full(b, taps) or any(x is not None and y is not None and abs(x - y) > NEAR for x, y in zip(taps, cues)):
+            continue
+        if any("slides" in x for x in more) and [_words(s) for s in b.slides[DEFAULT]] != [_words(s) for s in t.slides[DEFAULT]]:
+            continue                                         # some of its slides, and they're cut another way here
+        timing.setdefault("again", {})[i] = copy.deepcopy(more)
+        filled.append({"block": b.name, "slides": len(more) * len(b.slides[DEFAULT]), "again": i})
     return filled, uncut, off
 
 
@@ -210,7 +223,7 @@ def onto(src: si.Song, song: si.Song, text: LyricText) -> LyricText:
     t = copy.deepcopy(text)
     t.mapping = {str(i): None for i, _ in b}
     t.mapping.update({to[i]: n for i, n in text.mapping.items() if i in to})
-    for part in ("slides", "blank", "extend", "alt_at"):
+    for part in ("slides", "blank", "extend", "alt_at", "again"):
         if isinstance(t.timing.get(part), dict):
             t.timing[part] = {to[i]: v for i, v in t.timing[part].items() if i in to}
     for name, v in (t.timing.get("blocks") or {}).items():
@@ -346,7 +359,7 @@ def answer(song: si.Song, picks: Dict[str, str]) -> dict:
             touched.append(b.name)
             for i in map(str, q["sections"]):
                 mine.mapping[i] = b.name
-                for part in ("slides", "alt_at"):
+                for part in ("slides", "alt_at", "again"):
                     (mine.timing.get(part) or {}).pop(i, None)
         else:
             for name in q["blocks"]:

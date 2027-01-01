@@ -24,10 +24,12 @@ from .propresenter import read_presentation
 
 MIN_MATCH = 0.75          # share of cues that must land in a section of the same name (the rest is left to tap)
 SAME = 0.05               # beats: offsets closer than this are the same tap
+AGAIN_NEAR = 1.0          # beats: how much a repeat's taps may drift from the first time through and still be it
 MARKER = "existing-set.json"
-VERSION = 7                # bump to look again at songs checked by an older version (5: edited MultiTrack.als with its original in Backup/;
+VERSION = 8                # bump to look again at songs checked by an older version (5: edited MultiTrack.als with its original in Backup/;
                            # 6: every readable set plays, as cut when its stems don't follow its Guide;
-                           # 7: a song with lyrics is compared with its finished set: set_lyrics)
+                           # 7: a song with lyrics is compared with its finished set: set_lyrics;
+                           # 8: words sung again inside one section are kept: timing["again"])
 
 
 class NotComplete(Exception):
@@ -138,7 +140,7 @@ def text_and_left(song: si.Song, v: "song_lyrics.Version", pres, source: str) ->
     timing: Dict[str, dict] = {"blocks": {}}
     per_section: Dict[str, List[Optional[float]]] = {}
     uses: Dict[str, List[Tuple[str, List[Optional[float]]]]] = {}
-    seen_in: Dict[Tuple[str, int], int] = {}
+    seen_in: Dict[Tuple[str, int], List[Optional[float]]] = {}
     for r in runs:
         b = by_name[r["block"]]
         n = len(b.slides[DEFAULT])
@@ -147,9 +149,13 @@ def text_and_left(song: si.Song, v: "song_lyrics.Version", pres, source: str) ->
         for p, t in zip(r["pos"], r["t"]):
             offs[p] = round(t - start, 6)
         key = (r["block"], r["start"])
-        seen_in[key] = seen_in.get(key, 0) + 1
-        if seen_in[key] > 1:
-            left.append(f"{r['block']} is sung twice in {secs[r['start']][0]}: only the first is kept")
+        first = seen_in.setdefault(key, offs)
+        if first is not offs:                                # sung again in the same section: the same timing, later
+            more = _again(first, offs)
+            if more is None:
+                left.append(f"{r['block']} is sung again in {secs[r['start']][0]} with other timing: only the first is kept")
+            else:
+                timing.setdefault("again", {}).setdefault(str(r["start"]), []).append(more)
             continue
         uses.setdefault(r["block"], []).append((str(r["start"]), offs))
     for name, us in uses.items():
@@ -174,6 +180,17 @@ def text_and_left(song: si.Song, v: "song_lyrics.Version", pres, source: str) ->
     text = LyricText(source, blocks, mapping, True, timing)
     merge_identical(text)
     return text, left
+
+
+def _again(first: List[Optional[float]], offs: List[Optional[float]]) -> Optional[dict]:
+    """A lyric section's second time through inside one song section, as its first one moved later
+    (timing["again"]); None when it isn't sung with the same timing."""
+    later = [b - a for a, b in zip(first, offs) if a is not None and b is not None]
+    if not later or any(a is None and b is not None for a, b in zip(first, offs)) or min(later) <= 0 \
+            or max(later) - min(later) > AGAIN_NEAR:
+        return None
+    only = [k for k, x in enumerate(offs) if x is not None]
+    return {"beats": round(later[0], 6), **({"slides": only} if len(only) < len(offs) else {})}
 
 
 def _signature(folder: Path) -> list:

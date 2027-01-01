@@ -31,6 +31,7 @@ from pathlib import Path
 from . import shared
 from . import lyric_text as lt
 from . import layout as paths
+from . import guide_choice
 from . import spanish_lyrics
 from . import themes
 from . import planning_center as pc
@@ -194,6 +195,12 @@ def make_handler(song_folder: Path):
                         if locks.other(sid) is None and made_mod.set_click_stale(song_folder):
                             try:
                                 made_mod.render_set_click(song_folder, config_for(song_folder))
+                            except (OSError, ValueError, wave.Error):
+                                pass
+                        if locks.other(sid) is None and guide_choice.stale(song_folder):      # its set was saved again in Live
+                            try:
+                                guide_choice.write(song_folder, si.load_settings(song_folder)["guide_from"])
+                                cue_guide(song())
                             except (OSError, ValueError, wave.Error):
                                 pass
                         payload = song_payload(song(), write=locks.other(sid) is None and not newer)
@@ -412,6 +419,10 @@ def make_handler(song_folder: Path):
                                     "section": str(o.get("section", ""))}
                     if own:
                         clean["own"] = own
+                    # words sung again inside one section (an older copy of the app drops it: keep what's saved)
+                    more = lt.clean_again(timing.get("again") if "again" in timing else (old.timing.get("again") if old else {}), mapping)
+                    if more:
+                        clean["again"] = more
                     # alternates (an older copy of the app doesn't send them: keep what's saved)
                     alts = lt.clean_alternates(body["alternates"] if "alternates" in body else (old.alternates if old else {}),
                                                {b.name: len(b.slides.get(lt.DEFAULT) or []) for b in blocks})
@@ -534,6 +545,10 @@ def make_handler(song_folder: Path):
                         cur.pop("click_unit", None)
                     si.save_settings(song_folder, cur)
                     gnotes = made.render_set_click(song_folder, config_for(song_folder))
+                    return self._send(200, {"song": song_payload(song()), "guide_notes": gnotes})
+                if path == "/api/guide-from":           # a download: the finished set's own Guide, or "" for the download's
+                    gnotes = guide_choice.choose(song_folder, str(body.get("set") or ""))
+                    cue_guide(song())             # the cue-folder cues follow the Guide in use
                     return self._send(200, {"song": song_payload(song()), "guide_notes": gnotes})
                 if path == "/api/guide-count":
                     from . import made
