@@ -99,7 +99,7 @@ def go(root: Path, flow: dict, text: str, picked: List[dict], answer: bool) -> T
     if said is None:
         return None, None
     if asked and _parts(text, title):
-        return go(root, {"about": "add", "use": dict(use, text=text), "text": text}, text, picked, False)
+        return go(root, {"about": "add", "use": dict(use, text=text, picked=use.get("now") or []), "text": text}, text, picked, False)
     kind = said["kind"].lower() or "new section"
     a_kind = ("an " if kind[0] == "i" else "a ") + kind
     now = _read(text, title)[1] if asked else []
@@ -122,11 +122,11 @@ def go(root: Path, flow: dict, text: str, picked: List[dict], answer: bool) -> T
         if how in ("end", "start"):
             spot = len(rows) if how == "end" else 0
         elif m is not None:
-            hit = dynamics._rows_meant(m, rows, asked == "spot" or any(p["name"].lower().startswith(m.group(0).strip().lower()) for p in picked))
+            hit = dynamics._rows_meant(m, rows, asked == "spot", picked)
             if not hit:
                 return {"text": f"What {title} plays now has no {m.group(0).strip().lower()}. It plays: {', '.join(r['name'] for r in rows)}. Nothing was changed."}, None
             if said["next"] is not None and asked != "spot":        # "between chorus and bridge": the one that has the other next to it
-                then = dynamics._rows_meant(said["next"], rows, True)
+                then = dynamics._rows_meant(said["next"], rows, True, picked)
                 hit = [i for i in hit if i + 1 in then] or hit
             names = list(dict.fromkeys(rows[i]["name"] for i in hit))
             if len(names) > 1:

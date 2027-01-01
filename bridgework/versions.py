@@ -131,7 +131,7 @@ def _shorter(root, flow, use, text, picked, asked, song, s, each) -> Tuple[Optio
     jump = JUMP.search(plain)
     ends = [next(iter(dynamics._said(x)), None) for x in (jump.group(1) or jump.group(3), jump.group(2) or jump.group(4))] if jump else []
     if jump and all(ends):
-        a, b = (dynamics._rows_meant(m, rows, True) for m in ends)
+        a, b = (dynamics._rows_meant(m, rows, True, picked) for m in ends)
         b = [i for i in b if not a or i > a[0]]
         for m, hit in zip(ends, (a, b)):
             if not hit:
@@ -144,7 +144,7 @@ def _shorter(root, flow, use, text, picked, asked, song, s, each) -> Tuple[Optio
         plain = plain[:jump.start()] + " " + plain[jump.start(2 if jump.group(2) else 4) + ends[1].end():]
     for m in dynamics._said(plain):
         exact = [i for i, r in enumerate(rows) if r["name"].lower() == m.group(0).strip().lower()]
-        hit = exact or dynamics._rows_meant(m, rows)
+        hit = dynamics._rows_meant(m, rows, picked=picked) if chat.chip(m, rows, picked) is not None else exact or dynamics._rows_meant(m, rows)
         if not hit:
             return {"text": f"What {title} plays now has no {m.group(0).strip().lower()}. It plays: {', '.join(r['name'] for r in rows)}. Nothing was changed."}, None
         every = re.search(r"\b(both|all|every|each)\b[\w\s]{0,12}$", plain[:m.start()], re.I)

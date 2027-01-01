@@ -158,11 +158,13 @@ def go(root: Path, flow: dict, text: str, answer: bool) -> Tuple[Optional[dict],
         return None, None
     _, secs, spans = _read(text, title) if asked else ("", [], [])
     if asked and _parts(text, title):                   # they said it all again, another way
-        return go(root, {"about": "borrow", "use": use, "text": text}, text, False)
+        return go(root, {"about": "borrow", "use": dict(use, picked=use.get("now") or []), "text": text}, text, False)
     got = dict(flow.get("got") or {})
     if asked and "got" in flow:
         if asked in ("src", "to") and secs:
             got[asked] = text
+            if asked == "to":
+                got["chips"] = use.get("now") or []
         elif asked in ("take", "place") and spans and spans[0]["n"]:
             got[asked] = spans[0]
         elif asked in ("take", "place") and BARE.fullmatch(text):
@@ -189,7 +191,7 @@ def go(root: Path, flow: dict, text: str, answer: bool) -> Tuple[Optional[dict],
     # the sections they're for: every time one plays, when it's named with its number
     places: List[int] = []
     for w in ([x for x in dynamics._said(dynamics._plain(got["to"], title))] if got.get("to") else said["to"]):
-        hit = dynamics._rows_meant(w, rows, bool(got.get("to")))
+        hit = dynamics._rows_meant(w, rows, bool(got.get("to")), got.get("chips") or [] if got.get("to") else use.get("picked") or [])
         if not hit:
             return {"text": f"What {title} plays now has no {w.group(0).strip().lower()}. It plays: {', '.join(r['name'] for r in rows)}. Nothing was changed."}, None
         if len(hit) > 1 and not w.group(3) and not w.group(1) and not re.search(rf"\b(?:both|all|every|each)\b[\w\s]{{0,12}}\b{re.escape(w.group(2))}", flow["text"], re.I):

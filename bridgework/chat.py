@@ -51,6 +51,9 @@ WHICH = "|".join([*QUIET, *BIG, "last", "final", *NTH])
 SAID = re.compile(r"(?<![\w'’-])(?:(" + WHICH + r")\s+)?(pre-chorus|[a-z]+)\s?(\d{1,2})?(?![\w'’-])", re.I)
 
 
+TAIL = re.compile(r"\s?\(\d+(?:st|nd|rd|th) time\)|\s?\d+[a-z](?!\w)", re.I)
+
+
 def label(sections: List[dict]) -> List[dict]:
     """read_song's sections with names that tell them apart: three called Chorus are Chorus 1, 2 and 3, and a second Verse 1
     is "Verse 1 (2nd time)". A quiet one is marked down."""
@@ -117,6 +120,21 @@ def exactly(m: re.Match, rows: List[dict]) -> str:
         if len(r["name"]) > len(best) and parts and re.match(r"\W*".join(map(re.escape, parts)) + r"(?!\w)", rest, re.I):
             best = r["name"]
     return best
+
+
+def name_end(m: re.Match) -> int:
+    """Where the name that starts at the match ends: SAID stops before the "(2nd time)", and before the "2A"."""
+    more = TAIL.match(m.string, m.start() + len(m.group(0).rstrip()))
+    return more.end() if more else m.end()
+
+
+def chip(m: re.Match, rows: List[dict], picked: List[dict]) -> Optional[List[int]]:
+    """The blocks that play the section picked from the list where the match is. None: it was typed. What was picked is that section,
+    whatever the arrangement calls its blocks and whichever order it plays them in."""
+    p = max((p for p in picked if exactly(m, [p])), key=lambda p: len(p["name"]), default=None)
+    if p is None or len(exactly(m, rows)) > len(p["name"]):
+        return None
+    return [i for i, r in enumerate(rows) if r.get("own") == p["section"] - 1] or [i for i, r in enumerate(rows) if r["at"] == p["section"] - 1]
 
 
 def lettered(m: re.Match, rows: List[dict]) -> Optional[List[int]]:
@@ -788,12 +806,15 @@ def _order(s: si.Song, sequence: list, sections: List[dict]) -> List[dict]:
         starts = {round(a, 3): i for i, (_, _, a, _) in enumerate(have)}
         out = [{"item": x, "at": starts[round(p.src_start, 3)]} for x, p in zip(items, placed)]
     for row in out:
+        row["own"] = row["at"]                          # the section it is to whoever reads the list. None: it's called something else
         mine, called = sections[row["at"]], arrange.item_parts(row["item"])[0] if row["item"] is not None else ""
         row["name"] = called if called and _renamed(called, have[row["at"]][1]) else mine["name"]       # a block they renamed
         words = row["item"].get("lyrics") if isinstance(row["item"], dict) else None
         own = next((i for i, x in enumerate(have) if x[0] == words), None)
+        if called and _renamed(called, have[row["at"]][1]):
+            row["own"] = None
         if own is not None and own != row["at"] and not _renamed(called, have[own][1]):
-            row["name"] = sections[own]["name"]         # on another section's tracks
+            row["name"], row["own"] = sections[own]["name"], own         # on another section's tracks
         if "fullness" in mine:
             row["fullness"] = mine["fullness"]
     return [dict(row, name=x["name"]) for row, x in zip(out, label([{"name": row["name"]} for row in out]))]
@@ -1221,7 +1242,8 @@ class Chat:
         from . import add_section, alt_intro, borrow, dynamics, instrumental, versions
 
         def intro(flow: dict, answer: bool = False) -> Optional[dict]:
-            flow = dict(flow, use=dict(flow["use"], text=flow["use"].get("text") or text, talked=self._talked()))
+            here = [p for p in picked if p["song"] in ("", flow["use"].get("song"))]
+            flow = dict(flow, use=dict(flow["use"], text=flow["use"].get("text") or text, talked=self._talked(), now=here, picked=flow["use"].get("picked", []) if answer else here))
             if not flow.get("about"):
                 flow["use"]["either"] = True
             self.used = flow["use"]

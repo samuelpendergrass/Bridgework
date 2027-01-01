@@ -57,10 +57,11 @@ def _parts(text: str, title: str = "") -> Tuple[Optional[re.Match], List[re.Matc
             if lead and not PUTS.search(t[:lead.start(1)]):
                 source = m
     if source is None:
-        source = next((m for m in said if m.start() not in out and re.match(rf"\s*(?:own\s+)?(?:{FEEL}\b|{BAND}\s+(?:for|under|on|in)\b)", t[m.end():], re.I)), None)
+        source = next((m for m in said if m.start() not in out and re.match(rf"\s*(?:own\s+)?(?:{FEEL}\b|{BAND}\s+(?:for|under|on|in)\b)", t[chat.name_end(m):], re.I)), None)
     mine = [m for m in said if m is not source and m.start() not in out]
     if source:                                          # named again as it is: "verse 1 dynamics to verse 3 dynamics"
-        mine = [m for m in mine if m.group(0).strip().lower() != source.group(0).strip().lower()]
+        whole = lambda m: t[m.start():chat.name_end(m)].strip().lower()
+        mine = [m for m in mine if whole(m) != whole(source)]
     groups = [chat._kind(m.group(1)) for m in GROUP.finditer(t) if not source or not source.start() <= m.start(1) < source.end()]
     mine = [m for m in mine if not (chat._kind(m.group(2)) in groups and not m.group(1) and not m.group(3))]
     return source, mine, groups, t
@@ -86,10 +87,12 @@ def _of(kind: str, rows: List[dict]) -> List[int]:
     return [i for i, r in enumerate(rows) if chat._kind(re.split(r"[\s\d]", r["name"])[0]) == kind]
 
 
-def _rows_meant(m: re.Match, rows: List[dict], one: bool = False) -> List[int]:
+def _rows_meant(m: re.Match, rows: List[dict], one: bool = False, picked: List[dict] = ()) -> List[int]:
     """The blocks a name means in what the song plays: every one by that number, or all of a kind when no number was said.
-    `one`: it's the answer to which of them, or can only be one, so a name that fits exactly is that."""
-    name = chat.exactly(m, rows)
+    `one`: it's the answer to which of them, or can only be one, so a name that fits exactly is that. `picked`: the sections picked from the list in that message."""
+    name, these = chat.exactly(m, rows), chat.chip(m, rows, picked)
+    if these is not None:
+        return ([i for i in these if rows[i]["name"] == name] or these)[:1] if one else these
     if name and (one or len(re.findall(r"\w", name)) > len(re.findall(r"\w", m.group(0)))):
         return [i for i, r in enumerate(rows) if r["name"] == name or not one and re.fullmatch(re.escape(name) + r" \(\d+(nd|rd|th) time\)", r["name"])]
     by = chat.lettered(m, rows)
@@ -139,7 +142,7 @@ def go(root: Path, flow: dict, text: str, answer: bool) -> Tuple[Optional[dict],
             return None, None
     places: List[int] = []
     for m in mine:
-        hit = _rows_meant(m, rows)
+        hit = _rows_meant(m, rows, picked=use.get("now" if asked == "for" else "picked") or [])
         if not hit:
             return {"text": f"What {title} plays now has no {m.group(0).strip().lower()}. It plays: {', '.join(r['name'] for r in rows)}. Nothing was changed."}, None
         places += hit

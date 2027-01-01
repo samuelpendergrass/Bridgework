@@ -946,6 +946,39 @@ def test_vocals_off_in_a_section_asks_about_its_lyrics_and_other_wordings_are_he
     assert not model.asked
 
 
+@pytest.mark.parametrize("order", [[1, 2, 3, 4, 6, 5, 8], [1, 2, 3, 5, 6, 4, 8], [1, 5, 6, 8]])
+@pytest.mark.parametrize("called", ["Chorus 2", "Chorus 3"])
+def test_a_section_picked_from_the_list_is_that_section(root, model, order, called):  # noqa: F811
+    """Two Chorus 2s, in either order, or the second one under another name: the pick is the section, not its name."""
+    names = ["Verse 1", "Chorus 1", "Verse 2", "Chorus 2", "Chorus 2", "Bridge", "Chorus 3", "Ending"]
+    _rename(root, names)
+    have = chat.song_sections(root, HAIL)["sections"]
+    _hail(root, [{"name": called if i == 5 else names[i - 1], "audio": i} for i in order])
+    c, chip = chat.Chat(root), lambda n: {"section": n, "name": have[n - 1]["name"], "song": HAIL}
+    for n in {4, 5} & set(order):
+        at = order.index(n)
+        _say(c, [{"text": "add a turnaround after "}, chip(n)], {"song": HAIL})
+        _say(c, "the bridge")
+        t = _say(c, "the first 2 bars")
+        assert [isinstance(x, dict) and x.get("bars") == 2 for x in t["change"]["sequence"]].index(True) == at + 1, (n, t["text"])
+        c.cancel(t["id"])
+        t = _say(c, [{"text": "make "}, chip(n), {"text": " instrumental with its own music"}], {"song": HAIL})
+        assert [x.get("vocals") is False for x in map(lambda x: x if isinstance(x, dict) else {}, t["change"]["sequence"])] == [i == at for i in range(len(order))]
+        c.cancel(t["id"])
+        t = _say(c, [{"text": "use the first 2 bars of the bridge for "}, chip(n)], {"song": HAIL})
+        while t.get("ask"):
+            t = _say(c, t["ask"][0]["send"])
+        assert [bool(isinstance(x, dict) and x.get("swap")) for x in t["change"]["sequence"]] == [i == at for i in range(len(order))]
+        c.cancel(t["id"])
+        t = _say(c, [{"text": "use the bridge dynamics for "}, chip(n)], {"song": HAIL})
+        assert [x.get("audio") == 6 and x.get("lyrics") == n for x in map(lambda x: x if isinstance(x, dict) else {}, t["change"]["sequence"])] == [i == at for i in range(len(order))]
+        c.cancel(t["id"])
+        t = _say(c, [{"text": "make it shorter without "}, chip(n)], {"song": HAIL})
+        assert t["change"]["sections"] == [i for i in order if i != n]
+        c.cancel(t["id"])
+    assert not model.asked
+
+
 def _rename(root, names):  # noqa: F811
     """Hail's sections, called something else in its set."""
     f = root / "Library" / HAIL / "MultiTrack.als"

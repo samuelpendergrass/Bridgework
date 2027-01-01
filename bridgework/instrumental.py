@@ -57,7 +57,7 @@ def _read(text: str, title: str) -> Tuple[str, List[re.Match]]:
     t = re.sub(r"\b(verse|chorus|bridge|pre-chorus)e?s\b(?!\s?\d)", r"\1", dynamics._plain(text, title), flags=re.I)
     secs = [m for m in dynamics._said(t) if chat._kind(m.group(2)) != "Instrumental" or m.group(3)]
     for i, m in reversed(list(enumerate(secs))):
-        t = t[:m.start()] + f"§{i}§" + t[m.end():]
+        t = t[:m.start()] + f"§{i}§" + t[chat.name_end(m):]
     return t, secs
 
 
@@ -79,7 +79,7 @@ def go(root: Path, flow: dict, text: str, picked: List[dict], answer: bool) -> T
     rows = chat._order(s, base, have)
     said = _parts(flow["text"], title)
     if said is None or asked and _parts(text, title):
-        return (None, None) if said is None else go(root, {"about": "instrumental", "use": dict(use, text=text), "text": text}, text, picked, False)
+        return (None, None) if said is None else go(root, {"about": "instrumental", "use": dict(use, text=text, picked=use.get("now") or []), "text": text}, text, picked, False)
     got = {k: flow[k] for k in ("places", "own", "other") if k in flow}
     now = _read(text, title)[1] if asked else []
     if asked and not now:                               # "the instrumental" is a fine answer for whose audio
@@ -93,7 +93,7 @@ def go(root: Path, flow: dict, text: str, picked: List[dict], answer: bool) -> T
     if not places:
         every = said["all"] or asked == "to" and bool(re.search(r"\b(?:both|all|every|each)\b", text, re.I))
         for m in (now if asked == "to" and now else said["to"]):
-            hit = dynamics._rows_meant(m, rows, asked == "to")
+            hit = dynamics._rows_meant(m, rows, asked == "to", use.get("now" if asked == "to" and now else "picked") or [])
             if not hit:
                 return {"text": f"What {title} plays now has no {m.group(0).strip().lower()}. It plays: {', '.join(r['name'] for r in rows)}. Nothing was changed."}, None
             if len(hit) > 1 and not m.group(1) and not m.group(3) and not every:
