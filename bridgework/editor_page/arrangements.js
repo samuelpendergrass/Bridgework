@@ -21,8 +21,13 @@ function arrLabel(a){return S.title+" ["+(a.default?(S.made?"Custom Song":S.set_
 let arrHist=[],arrPos=-1;
 const arrSnap=()=>JSON.stringify({arrs,arrSel});
 function arrPush(){if(arrHist[arrPos]===arrSnap())return;arrHist=arrHist.slice(0,arrPos+1);arrHist.push(arrSnap());if(arrHist.length>200)arrHist.shift();arrPos=arrHist.length-1}
-function markArr(){arrDirty=true;arrPush();const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";draw()}
-function arrGo(d){if(arrPos+d<0||arrPos+d>=arrHist.length)return;arrPos+=d;const x=JSON.parse(arrHist[arrPos]);arrs=x.arrs;arrSel=Math.min(x.arrSel,arrs.length);setSel([]);arrBuild=null;arrDirty=true;draw()}
+function markArr(){if(VER){arrPush();versionTell();draw();return}arrDirty=true;arrPush();const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";draw()}
+function arrGo(d){if(arrPos+d<0||arrPos+d>=arrHist.length)return;arrPos+=d;const x=JSON.parse(arrHist[arrPos]);arrs=x.arrs;arrSel=Math.min(x.arrSel,arrs.length);setSel([]);arrBuild=null;if(VER)versionTell();else arrDirty=true;draw()}
+// a song changed for one service (?version=1): the app says what it plays, and is told each change
+window.addEventListener("message",e=>{const d=e.data;if(!VER||e.source!==window.parent||!d)return;
+ if(d.tb==="version"&&S)versionOpen(d);else if(d.tb==="quiet"){apStop();pvStop()}});
+function versionOpen(d){apStop(true);pvStop();arrs=[{name:d.name,sequence:d.sequence,locked:false}];arrSel=1;setSel([]);arrHist=[arrSnap()];arrPos=0;tab="arrange";draw()}
+function versionTell(){parent.postMessage({tb:"versionChanged",sequence:arrs[0].sequence,start:arrPos===0},"*")}
 const arrUndo=()=>arrGo(-1),arrRedo=()=>arrGo(1);
 function uniqueName(base){const have=new Set(allArrs().map(a=>a.name.toLowerCase()));base=base.slice(0,52);if(!have.has(base.toLowerCase()))return base;let n=2;while(have.has((base+" "+n).toLowerCase()))n++;return base+" "+n}
 function addArr(a){arrs.push(a);arrSel=arrs.length;setSel([]);arrBuild=null;markArr()}

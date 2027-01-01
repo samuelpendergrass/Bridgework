@@ -25,6 +25,7 @@ window.bwAt=()=>{if(!S)return {};const arr=tab==="arrange"&&curArr(),out=arr?{ar
 window.bwSave=async()=>{if(await saveAll())return;const st=document.getElementById("status");throw new Error((st?st.textContent:"").replace(/^Not saved: /,"")||"Try again.")};
 // opened from the app: ?embed=1 (inside its Song editor tab), ?tab=song|tracks|stems|lyrics|cues|arrange (reference, custom: tracks), &arr=<arrangement>
 const QS=new URLSearchParams(location.search);
+if(VER)document.documentElement.classList.add("verpage");
 if(QS.get("embed"))document.documentElement.classList.add("embed");
 if(tabId(QS.get("tab")))tab=tabId(QS.get("tab"));
 if(QS.get("open"))FOLDS["ed-"+QS.get("open")]=true;     // a song just made from a recording: its panel open, to listen

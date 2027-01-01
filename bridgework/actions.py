@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
-from . import arrange, made, rehearsal, scan, shared
+from . import arrange, made, rehearsal, scan, shared, weekend
 from . import layout as paths
 from . import song_import as si
 
@@ -397,7 +397,10 @@ def use_arrangement(root: Path, service: str, item: str, arrangement: str, stop_
         pick = {"name": arr["name"], "sequence": arr["sequence"], "library": True}
         undo = {"did": "use_arrangement", "service": P["folder"], "item": str(row["id"]), "title": row["title"],
                 "was": ((state.get("songs") or {}).get(str(row["id"])) or {}).get("arrangement"), "now": pick}
-        state.setdefault("songs", {}).setdefault(str(row["id"]), {})["arrangement"] = pick
+        mine = state.setdefault("songs", {}).setdefault(str(row["id"]), {})
+        if weekend.is_version(mine.get("arrangement")):          # changed for this service: set aside, as a click there does
+            mine["kept"] = mine["arrangement"]
+        mine["arrangement"] = pick
         if key:
             undo.update(join=key, stop_was=bool((state.setdefault("transitions", {}).get(key) or {}).get("stop")), stop_now=bool(stop_before))
             _set_stop(state, key, bool(stop_before))
@@ -511,6 +514,8 @@ def undo(root: Path, session: str = "") -> dict:
                     del state["songs"][x["item"]]
             else:
                 song["arrangement"] = x["was"]
+                if song.get("kept") == x["was"]:
+                    del song["kept"]
             if x.get("join") and bool((state.get("transitions") or {}).get(x["join"], {}).get("stop")) == x["stop_now"]:
                 _set_stop(state, x["join"], x["stop_was"])
             _save_service(root, x["service"], state, rev)
