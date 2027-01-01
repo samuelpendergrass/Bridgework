@@ -639,10 +639,49 @@ def _real(song: si.Song, folder: Path, file: str) -> Path:
     return p
 
 
+def plain(song: si.Song, folder: Path, sa: setaudio.SetAudio) -> bool:
+    """The set plays the download's own files straight through, at their own levels: it's the song as downloaded, and
+    nobody has to listen to know it (its Guide and Click aside: `own_guide`)."""
+    his, raw = set_side(song, folder, sa), raw_side(song)
+    if abs(sa.bpm - song.bpm) > 0.05 or sa.pitch or {k for k, s in his.stems.items() if s["on"] and not is_cue(k)} \
+            != {k for k in raw.stems if not is_cue(k)}:
+        return False
+    bar = song.numerator
+    for k, s in his.stems.items():
+        if is_cue(k) or not s["on"]:
+            continue
+        mine = Path(os.path.normpath(Path(song.folder) / raw.stems[k]["clips"][0]["file"]))
+        upto = 0.0
+        for c in sorted(s["clips"], key=lambda c: c["at"]):
+            at = c["at"] + sa.start                   # from the set's beginning, where the download starts
+            if _real(song, folder, c["file"]) != mine or abs(c["sec"] - at * his.spb) > 0.01 or abs(c["gain"]) >= LEVEL \
+                    or max(c["fin"], c["fout"]) > 1 or at - upto > 0.01 + (bar if not upto else 0):
+                return False
+            upto = at + c["len"]
+        if upto < song.length - bar:
+            return False
+    return not any(c.pitch for t in sa.tracks for c in t.clips if t.on and not is_cue(t.name))
+
+
+def own_guide(song: si.Song, folder: Path, sa: setaudio.SetAudio) -> bool:
+    """The set's Guide is a recording of its own, not the download's (someone added or moved a spoken cue)."""
+    theirs = {Path(os.path.normpath(Path(song.folder) / "MultiTracks" / s.file)) for s in song.stems if s.file and re.search("guide", s.name, re.I)}
+    return bool(theirs) and any(c.file and _real(song, folder, c.file) not in theirs
+                                for t in sa.tracks if t.on and re.search("guide", t.name, re.I) for c in t.clips)
+
+
 def needs(song: si.Song, folder: Path, vs: List[dict]) -> List[Path]:
-    """The audio files a look at these versions reads, both sides."""
+    """The audio files a look at these versions reads, both sides (none for those that are plainly the download)."""
     out: List[Path] = []
     raw = raw_side(song)
+    listen = []
+    for v in vs:
+        sa = _pick_set(song, folder, v["sets"])[1]
+        if sa is not None and not plain(song, folder, sa):
+            listen.append(v)
+    vs = listen
+    if not vs:
+        return []
     out += [Path(song.folder) / f for f in raw.files() if not is_cue(Path(f).stem)]
     for v in vs:
         _, sa = _pick_set(song, folder, v["sets"])
@@ -658,11 +697,14 @@ def look(song: si.Song, folder: Path, v: dict, lows: Dict[Path, array], step: Ca
     sections [(name, from, to)] on the rebuilt one's beats, as `blocks` are. `lows`: the small copies, by file."""
     folder = Path(folder)
     row = {"name": v["name"], "keys": v["keys"], "set": v["set"], "state": "cant", "why": "", "sequence": [], "blocks": [],
-           "labels": [], "waves": None, "mix": {}, "only": [], "missing": [], "shift": 0.0, "play": None, "heard": ""}
+           "labels": [], "waves": None, "mix": {}, "only": [], "missing": [], "shift": 0.0, "play": None, "heard": "",
+           "guide": False}
     rel, sa = _pick_set(song, folder, v["sets"])
     if sa is None:
         return dict(row, why="its Ableton set couldn't be read")
-    row.update(set=rel, heard=next((k for r, k in v["sets"] if r == rel), ""))
+    row.update(set=rel, heard=next((k for r, k in v["sets"] if r == rel), ""), guide=own_guide(song, folder, sa))
+    if plain(song, folder, sa):
+        return dict(row, state="same", sequence=[n for n, _, _ in si.source_sections(song) if not si.is_count_in(n)])
     if abs(sa.bpm - song.bpm) > 0.05:
         return dict(row, why=f"it plays at {sa.bpm:g} BPM and the multitracks are {song.bpm:g}")
     his, raw = set_side(song, folder, sa), raw_side(song)
@@ -828,6 +870,30 @@ def clip(folder: Path, file: str, start_: float, end: float) -> bytes:
 
 
 # --- keeping it --------------------------------------------------------------------------------------------
+
+def _mark(folder: Path, rel: str) -> Optional[list]:
+    try:
+        st = (Path(folder) / rel).stat()
+        return [st.st_size, int(st.st_mtime)]
+    except OSError:
+        return None
+
+
+def settle(folder: Path, rel: str) -> None:
+    """Remember that an Ableton set in the song is the song as downloaded, so nobody is asked to rebuild it (until the
+    set is saved again)."""
+    cur = si.load_settings(folder)
+    mark = _mark(folder, rel)
+    if mark:
+        cur["same"] = dict(cur["same"] if isinstance(cur.get("same"), dict) else {}, **{rel: mark})
+        si.save_settings(folder, cur)
+
+
+def is_same(folder: Path, rel: str, cur: dict) -> bool:
+    """Whether a set was found to be the song as downloaded, and hasn't changed since."""
+    got = cur.get("same") if isinstance(cur.get("same"), dict) else {}
+    return bool(rel) and rel in got and got[rel] == _mark(folder, rel)
+
 
 def save(folder: Path, picked: List[dict], replace: bool = False) -> List[str]:
     """Save rebuilt versions with the song: [{"name", "sequence", "mix"}]. A name that's taken gets a number, unless
