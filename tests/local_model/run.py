@@ -71,7 +71,7 @@ def one(a):
         t=C.state()["turns"][-1]
         asked+=[t["text"]] if t.get("ask") or t.get("cut") else []
         if t.get("cut") and len(asked)<6:                    # the picker: leave out Verse 3
-            r=next(r for r in t["cut"]["now"] if r["name"].startswith("Verse 3")); say.insert(0,[{"text":f"Leave out {r['name']} (#{r['n']})"}])
+            r=next(r for r in t["cut"]["rows"] if r["name"].startswith("Verse 3")); say.insert(0,[{"text":f"Leave out {r['name']} (#{r['n']})"}])
         if len(asked)<6 and c.get("intro") and t.get("ask"): say.insert(0,next((a for a in t["ask"] if a["label"]==c.get("pick")),t["ask"][0])["send"])      # Bridgework asks about the intro
         elif c.get("apply") and say and t.get("change"): C.apply(t["id"])
     why=grade(c,t)
