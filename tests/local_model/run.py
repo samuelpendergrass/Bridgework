@@ -25,6 +25,9 @@ def grade(c,t):
         return why+([] if off==sorted(c["off"]) and down==sorted(c["down"]) else [f"off {off} quieter {down}"])
     if ch.get("kind")=="mix": return why+["a mix"]
     if "secs" in c and ch["sections"] not in c["secs"]: why.append(f"sections {ch['sections']}")
+    for n,x in c.get("words",{}).items():
+        q=ch.get("sequence") or []; b=q[n] if n<len(q) else None
+        if not(isinstance(b,dict) and b.get("lyrics")==x): why.append(f"lyrics {b}")
     if "arr" in c and not(ch["existing"] and ch["name"].lower()==c["arr"]): why.append(f"arrangement {ch['name']} {ch['sections']}")
     if c.get("name") and ch["name"].lower()!=c["name"]: why.append("name "+ch["name"])
     if c.get("use"):
@@ -53,7 +56,8 @@ def one(a):
         PAST.clear(); C.send(say.pop(0),{})
         while C.state()["busy"]: time.sleep(.2)
         t=C.state()["turns"][-1]
-        if c.get("intro") and t.get("ask"): say=[t["ask"][0]["send"]]      # Bridgework asks about the intro: the first choice
+        if c.get("intro") and t.get("ask"): say.insert(0,t["ask"][0]["send"])      # Bridgework asks about the intro: the first choice
+        elif c.get("apply") and say and t.get("change"): C.apply(t["id"])
     why=grade(c,t)
     r=dict(id=c["id"],ok=not why,why=why,secs=round(time.time()-t0),calls=[x[0] for y in calls for x in y["calls"]])
     Path(out).mkdir(parents=True,exist_ok=True); (Path(out)/f"{c['id']}.json").write_text(json.dumps({"r":r,"asked":c["say0"],"answer":t,"model":calls},indent=1)); print(json.dumps(r),flush=True); return r

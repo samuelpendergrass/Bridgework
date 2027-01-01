@@ -63,6 +63,16 @@ U=[
  dict(id="u5",before=["drop v2 from all hail this sunday"],say0="lose the instrumental too",song=H,secs=[[1,2,4,6,7,8,9]],use=(S1,"103")),
  dict(id="u6",before=["what comes right before all hail this sunday?"],say0="skip the intro on that one",song=S,secs=[[2,3,4,5,6,7,8]],use=(S1,"102")),
 ]
+# changing the arrangement just made, before or after Apply. words: {block: the section its lyrics are from}
+T=dict(intro="v3",before=["use the turnaround as the intro to all hail king jesus with verse 2 dynamics"],song=H,use=(S1,"102"))
+V=dict(T,say0="use verse 3 dynamics for verse 1 and verse 2",secs=[[6,7,3,7,5,9,10,11]],words={1:2,3:4})
+E=[
+ dict(V,id="e1"),
+ dict(V,id="e2",apply=True),
+ dict(T,id="e3",apply=True,say0="actually use verse 3 dynamics for verse 1",secs=[[6,7,3,4,5,9,10,11]],words={1:2}),
+ dict(T,id="e4",apply=True,say0="now take the bridge out",secs=[[6,4,3,4,5,10,11]],words={1:2}),
+ dict(T,id="e5",apply=True,say0="use the down chorus for the intro instead",secs=[[10,4,3,4,5,9,10,11],[10,2,3,4,5,9,10,11]]),
+]
 # mixes: off is every track that should be off, down the ones that should be quieter. before is what was said earlier
 M=[
  dict(id="m1",say0="create a new mix for all hail king jesus",song=H,off=[],down=[]),
@@ -95,4 +105,4 @@ I=[
  "can you make the turnaround the intro on all hail king jesus",
  "i want to start all hail king jesus on the turnaround instead of the intro"],1)]
 for c in C+N+F: c.setdefault("song",{"n-existing":G,"f7":G}.get(c["id"],H))
-ALL=C+N+F+L+M+W+I+U
+ALL=C+N+F+L+M+W+I+U+E
