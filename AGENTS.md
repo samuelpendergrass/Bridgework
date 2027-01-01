@@ -111,6 +111,7 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 | `dynamics.py` | One section's dynamics in others, asked for in the chat: hears it, asks what's missing, and swaps only those blocks' audio |
 | `versions.py` | A tag or a shorter version asked for in the chat: hears it, asks where to start or what to leave out, and works it out |
 | `borrow.py` | Some bars of one section in another, asked for in the chat: hears it, asks what wasn't said, and works it out |
+| `fades.py` | Fades (a section or some of its tracks) and crossfades between two sections, asked for in the chat |
 | `instrumental.py`, `add_section.py` | A section made instrumental, and a new one added ("a turnaround after chorus 2"), asked for in the chat: hear it, ask what wasn't said, and work it out |
 | `past.py` | When a song was last played, in what key and who led it, from Planning Center (read only), for the chat: the song's note first, then who was scheduled. What a service had is kept on this Mac a week after it (`past-songs.json`), by the Library's sorting too |
 | `plays.py` | What each past service played, as Library songs, for sorting the Library by last or most played (`SORTS`, `sortSongs`, `needPlays` in `app_page.html`). A folder goes by the service types that belong to it, as auto-add decides. Past services are kept on this Mac once read (`past-services.json`) |
