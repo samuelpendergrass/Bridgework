@@ -157,6 +157,13 @@ assumed wrong): one slide per region, a `.pro` for one song or a `.proplaylist` 
 several (split at song start cues, else locators), and a new copy of the set with the
 cues numbered to match. It uses the styles in `Config/Template`.
 
+**Tools > Match song loudness** takes a set where each song is a group and turns the songs up or down
+so they're equally loud, in a new copy of the set. It measures what you'd hear (tracks that are off, or
+that reach no Aux Return or output, don't count; neither do Click and Guide) and matches every song to the
+quietest, or to one you pick. A song moves as a whole, so its own mix stays. In a set on **Sends only** the
+group's fader doesn't change what reaches the Aux Returns, so it moves every track's fader in the song by the same amount.
+It doesn't hear plug-ins or MIDI instruments.
+
 Its translation model is installed from **Settings > Lyrics** (Homebrew's `mlx-lm`,
 then the model, about 4.5 GB; Apple silicon only).
 

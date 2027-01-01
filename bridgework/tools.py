@@ -5,6 +5,7 @@ AbleSet lyrics (`lyric_regions`): name a set's ProPresenter cue track(s) with th
 ProPresenter file (`pro_from_set`): a .pro or playlist from a set's lyric regions, cues numbered again.
 Spanish lyrics (`lyric_translate`): translate a set's lyric regions, proof them, write a Spanish track. The work
 is kept beside the set in "<set> Spanish lines.json".
+Song loudness (`match_loudness`): each song's group in a set turned so the songs are equally loud.
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ import threading
 from pathlib import Path
 from typing import Dict, List
 
-from . import als, layout, pro_build, pro_from_set, pro_playlist, shared, spanish_engine
+from . import als, layout, match_loudness, pro_build, pro_from_set, pro_playlist, shared, spanish_engine
 from . import lyric_regions as lr
 from . import lyric_translate as tr
 from .propresenter import read_presentation
@@ -334,6 +335,53 @@ def translate_progress(body: dict) -> dict:
     return dict(JOB, spanish=dict(JOB.get("spanish") or {}))
 
 
+# ------------------------------------------------------------------- song loudness
+def _loud(body: dict, fn):
+    p = _file(body.get("path"), "set")
+    return _reading(p, lambda: fn(p, match_loudness.load(p)))
+
+
+def loud_read(body: dict) -> dict:
+    def run(p, live):
+        out = match_loudness.default_out(p)
+        return {"path": str(p), "out": str(out), "exists": out.exists(), "missing": live.missing,
+                "files": [match_loudness.about(f) for f in live.files],
+                "songs": [{"id": s.id, "name": s.name, "notes": s.notes, "files": match_loudness.files(live, s),
+                           "tracks": [t.name for t, _, _ in s.counted], "by_group": s.by_group,
+                           "on": bool(match_loudness.files(live, s)) and not match_loudness.NOT_A_SONG.search(s.name)}
+                          for s in live.songs]}
+    return _loud(body, run)
+
+
+def loud_audio(q: dict) -> bytes:
+    """Some of the samples of a file the set plays, for the page to measure."""
+    return _loud(q, lambda p, live: match_loudness.audio(live, int(q.get("file", -1)), int(q.get("from") or 0), int(q.get("to") or 0)))
+
+
+def loud_heard(body: dict) -> dict:
+    _loud(body, lambda p, live: match_loudness.heard(live, int(body.get("file", -1)), body.get("power") or [], body.get("peak") or []))
+    return {"kept": True}
+
+
+def _loud_plan(live, body: dict) -> dict:
+    return match_loudness.plan(live, [str(x) for x in body.get("songs") or []], body.get("to") or None)
+
+
+def loud_plan(body: dict) -> dict:
+    return _loud(body, lambda p, live: _loud_plan(live, body))
+
+
+def loud_write(body: dict) -> dict:
+    def run(p, live):
+        moves = {s["id"]: s["db"] for s in _loud_plan(live, body)["songs"]}
+        if not any(moves.values()):
+            raise ValueError("These songs already match, so there's nothing to write.")
+        out = match_loudness.default_out(p)
+        als.write_als(out, match_loudness.change(live, als.read_als(p), moves))
+        return {"wrote": str(out)}
+    return _loud(body, run)
+
+
 _WRITTEN: set = set()          # files the tools wrote since the app started: the only ones Show in Finder opens
 
 
@@ -355,6 +403,8 @@ POSTS = {"/api/tools/pro/preview": pro_preview,
          "/api/tools/spanish/write": spanish_write, "/api/tools/spanish/table": spanish_table,
          "/api/tools/spanish/import": spanish_import, "/api/tools/spanish/translate": translate_start,
          "/api/tools/spanish/progress": translate_progress,
+         "/api/tools/loudness/read": loud_read, "/api/tools/loudness/heard": loud_heard,
+         "/api/tools/loudness/plan": loud_plan, "/api/tools/loudness/write": loud_write,
          "/api/tools/pick": lambda b: pick_file(b.get("kind")),
          "/api/tools/lyrics/set": read_set, "/api/tools/lyrics/source": read_source,
          "/api/tools/lyrics/preview": preview, "/api/tools/lyrics/write": write}

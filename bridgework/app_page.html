@@ -560,6 +560,15 @@ details summary{cursor:pointer}
 .trows th{position:sticky;top:0;background:var(--panel2);color:var(--dim);font-weight:600}
 .trows tr.other{color:var(--faint)}
 .trows.tall{max-height:56vh}
+.lrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.lrow:first-child{border-top:0}.lrow.off{color:var(--faint)}
+.lrow input{width:18px;height:18px}.lrow .lname{color:inherit;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.lrow .ldb{min-width:74px;text-align:right;font-variant-numeric:tabular-nums}
+.lbar,.lrow .note{grid-column:2/-1}.lbar{display:flex;align-items:center;gap:10px}
+.lbar>div{flex:1;position:relative;height:10px;border-radius:5px;background:var(--n19)}
+.lbar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--blue-strong)}
+.lbar b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--accent)}
+.lbar span{min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
 .tes{width:100%;min-width:200px;padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg)}
 .tgloss{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);resize:vertical}
 .tstate{white-space:nowrap}.tstate.ok{border-color:var(--green-line);background:var(--green-bg);color:var(--green2)}.tstate.todo{border-color:var(--attn-line);color:var(--attn-lt)}
@@ -865,7 +874,8 @@ const TOOLS=[
  {id:"song",scope:"one",name:"Write song lyrics",about:"Write AbleSet lyric regions from an imported ProPresenter song."},
  {id:"set",scope:"set",name:"Write set lyrics",about:"Write AbleSet lyric regions from an imported ProPresenter playlist."},
  {id:"pro",name:"Write ProPresenter file",about:"Build a ProPresenter song or playlist from a set's AbleSet lyric regions."},
- {id:"spanish",name:"Write Español lyrics",about:"Translate a set's AbleSet lyric regions, proof them and add an Español track."}];
+ {id:"spanish",name:"Write Español lyrics",about:"Translate a set's AbleSet lyric regions, proof them and add an Español track."},
+ {id:"loud",name:"Match song loudness",about:"Turn each song's group in a set up or down, so every song is as loud as the next."}];
 const TL={id:"",set:"",source:"",S:null,Src:null,scope:"one",lines:"auto",tracks:{},item:null,song:null,from:"",to:"",P:null,err:"",busy:"",wrote:"",seq:0,shown:0};
 // each tool starts empty; coming back to the one you were on keeps what you had
 function toolOpen(id){const t=TOOLS.find(x=>x.id===id);if(!t||!t.scope||TL.id===id){TL.at=t?id:"";return}
@@ -1028,11 +1038,92 @@ function spView(tool){const D=SP.D;
  return h("div",{class:"center"},h("div",{class:"tool"},toolHead(tool,"You get a new copy beside the set; the original isn't changed."),
   h("div",{class:"card"},h("div",{class:"cardbody"},form)),out))}
 
+// ---- match song loudness: the page measures the audio (Python is too slow for it), match_loudness.py does the rest
+// K-weighting (ITU-R BS.1770) at any sample rate: a shelf, then a high pass. Each is [b0,b1,b2,a1,a2]
+function loudFilters(rate){const K=Math.tan(Math.PI*1681.974450955533/rate),Q=0.7071752369554196,V=Math.pow(10,3.999843853973347/20),W=Math.pow(V,0.4996667741545416),a=1+K/Q+K*K,
+  k=Math.tan(Math.PI*38.13547087602444/rate),q=0.5003270373238773,b=1+k/q+k*k;
+ return [[(V+W*K/Q+K*K)/a,2*(K*K-V)/a,(V-W*K/Q+K*K)/a,2*(K*K-1)/a,(1-K/Q+K*K)/a],[1,-2,1,2*(k*k-1)/b,(1-k/q+k*k)/b]]}
+// feed it a file's samples a stretch at a time, as one array per channel (Live plays the first two; one plays on both sides)
+function loudPower(rate,channels){const [f,g]=loudFilters(rate),n=Math.min(2,channels),st=Array.from({length:n},()=>new Float64Array(4)),power=[],peak=[];
+ let sum=0,top=0,at=0,hop=0,next=Math.round(rate/10);
+ const close=()=>{power.push(sum/Math.max(1,next-at)*(n===1?2:1));peak.push(top);sum=top=0;at=next;hop++;next=Math.round((hop+1)*rate/10)};
+ let done=0;
+ return {power,peak,add(ch){const len=ch[0].length;let i=0;
+   while(i<len){const end=Math.min(len,i+next-done);
+    for(let c=0;c<n;c++){const x=ch[c],s=st[c];let [a1,a2,b1,b2]=s;
+     for(let j=i;j<end;j++){const v=x[j],p=v<0?-v:v;if(p>top)top=p;
+      const y=f[0]*v+a1;a1=f[1]*v-f[3]*y+a2;a2=f[2]*v-f[4]*y;
+      const z=g[0]*y+b1;b1=g[1]*y-g[3]*z+b2;b2=g[2]*y-g[4]*z;sum+=z*z}
+     s[0]=a1;s[1]=a2;s[2]=b1;s[3]=b2}
+    done+=end-i;i=end;if(done===next)close()}},
+  end(){if(done>at)close();return {power,peak}}}}
+// raw samples (16, 24 or 32 bit, or float; either byte order) as one array per channel, -1 to 1
+function loudSamples(buf,f){const v=new DataView(buf),w=f.width,n=Math.floor(buf.byteLength/(w*f.channels)),use=Math.min(2,f.channels),little=!f.big,out=[];
+ const get=f.float?p=>v.getFloat32(p,little):w===2?p=>v.getInt16(p,little)/32768:w===4?p=>v.getInt32(p,little)/2147483648:
+  little?p=>(v.getInt16(p+1,true)*256+v.getUint8(p))/8388608:p=>(v.getInt16(p,false)*256+v.getUint8(p+2))/8388608;
+ for(let c=0;c<use;c++){const x=new Float32Array(n);for(let i=0,p=c*w;i<n;i++,p+=w*f.channels)x[i]=get(p);out.push(x)}return out}
+// ---- end of measuring
+const LD={path:"",D:null,on:{},to:null,P:null,busy:"",bar:null,err:"",wrote:"",seq:0};
+const ldOn=()=>LD.D.songs.filter(s=>LD.on[s.id]),ldBody=()=>({path:LD.path,songs:ldOn().map(s=>s.id),to:LD.to});
+const ldFiles=()=>[...new Set(ldOn().flatMap(s=>s.files))].filter(i=>!LD.D.files[i].measured);
+const ldShow=()=>{if(toolsHere())render()};
+function ldStop(){LD.seq++;if(LD.bar)LD.bar.stop();LD.bar=null;LD.busy=""}
+async function ldLoad(path){ldStop();const n=LD.seq;Object.assign(LD,{path,D:null,on:{},to:null,P:null,err:"",wrote:"",busy:path.trim()?"Reading the set…":""});render();if(!path.trim())return;
+ try{const d=await api("/api/tools/loudness/read",{path});if(n!==LD.seq)return;LD.D=d;LD.path=d.path;d.songs.forEach(s=>{LD.on[s.id]=s.on})}
+ catch(e){if(n!==LD.seq)return;LD.err=e.message}
+ LD.busy="";ldShow()}
+async function ldMeasure(){const n=++LD.seq,D=LD.D,todo=ldFiles(),all=todo.reduce((a,i)=>a+D.files[i].size,0)||1;let past=0;
+ LD.P=null;LD.err="";LD.wrote="";const bar=LD.bar=progBar();bar.set(0,"Listening to the songs");render();
+ try{for(const i of todo){const f=D.files[i],url="/api/tools/loudness/audio?"+new URLSearchParams({path:LD.path,file:i});
+   const get=async u=>{const r=await fetch(u);if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"error "+r.status);return r.arrayBuffer()};
+   bar.set(past/all,"Listening to "+f.name);let m;
+   if(f.whole){let a;try{a=await new OfflineAudioContext(2,1,48000).decodeAudioData(await get(url))}catch(e){throw new Error("Couldn't read "+f.name+": "+e.message)}
+    m=loudPower(a.sampleRate,a.numberOfChannels);m.add(Array.from({length:Math.min(2,a.numberOfChannels)},(_,c)=>a.getChannelData(c)))}
+   else{m=loudPower(f.rate,f.channels);const step=f.width*f.channels*(1<<20);
+    for(let p=0;p<f.bytes;p+=step){const buf=await get(url+"&from="+p+"&to="+Math.min(f.bytes,p+step));if(n!==LD.seq)return;
+     m.add(loudSamples(buf,f));bar.set((past+p)/all)}}
+   if(n!==LD.seq)return;await api("/api/tools/loudness/heard",Object.assign({path:LD.path,file:i},m.end()));f.measured=true;past+=f.size}
+  if(n!==LD.seq)return;ldStop();await ldPlan()}
+ catch(e){if(n!==LD.seq)return;ldStop();LD.err=e.message;ldShow()}}
+async function ldPlan(){LD.wrote="";LD.err="";if(ldOn().length<2||ldFiles().length){LD.P=null;ldShow();return}
+ const n=++LD.seq;try{const P=await api("/api/tools/loudness/plan",ldBody());if(n!==LD.seq)return;LD.P=P}catch(e){if(n!==LD.seq)return;LD.P=null;LD.err=e.message}
+ ldShow()}
+async function ldWrite(){if(LD.busy||!LD.P)return;
+ if(LD.D.exists&&!(await ask("Replace the copy that's already there?\n\n"+LD.D.out,"Replace",{danger:true})))return;
+ const n=++LD.seq;LD.busy="Writing the new copy…";LD.err="";render();
+ try{const r=await api("/api/tools/loudness/write",ldBody());if(n!==LD.seq)return;LD.wrote=r.wrote;LD.D.exists=true}catch(e){if(n!==LD.seq)return;LD.err=e.message}
+ LD.busy="";ldShow()}
+const ldNum=x=>(x<0?"−":"")+Math.abs(x).toFixed(1),ldWide=x=>Math.max(2,Math.min(100,(x+40)/40*100))+"%";
+function loudRow(s){const P=LD.P,r=P&&P.songs.find(x=>x.id===s.id),on=!!LD.on[s.id],goal=P&&P.to&&(P.songs.find(x=>x.id===P.to)||{}).lufs,it=P&&P.to===s.id,
+  flat=r&&Math.abs(r.db)<0.05,busy=!!LD.bar||!!LD.busy;
+ return h("div",{class:"lrow"+(on?"":" off")},
+  h("input",{type:"checkbox",id:"tool-loud"+s.id,checked:on,disabled:busy||!s.files.length,"aria-label":"Match "+s.name,onchange:e=>{LD.on[s.id]=e.target.checked;if(!e.target.checked&&LD.to===s.id)LD.to=null;ldPlan()}}),
+  h("label",{class:"lname",for:"tool-loud"+s.id,title:s.tracks.join(", ")},s.name),
+  r&&r.lufs!=null?h("button",{class:"btn small","aria-pressed":it?"true":"false",disabled:busy,onclick:()=>{LD.to=s.id;ldPlan()}},it?"✓ The others match this":"Match to this"):h("span"),
+  h("span",{class:"ldb"},!r?"":r.lufs==null?"silent":it||flat?"no change":(r.db>0?"+":"")+ldNum(r.db)+" dB"),
+  r&&r.lufs!=null?h("div",{class:"lbar"},h("div",{},h("i",{style:"width:"+ldWide(r.lufs)}),h("b",{style:"left:"+ldWide(goal)})),h("span",{class:"dim"},ldNum(r.lufs)+" LUFS")):"",
+  r&&r.warn?h("div",{class:"note amber"},r.warn):"",on||!s.files.length?s.notes.map(t=>h("div",{class:"note"},t)):"")}
+function loudView(tool){const D=LD.D,out=[];
+ if(LD.err)out.push(h("p",{class:"red",role:"alert",text:LD.err}));
+ if(D){const n=ldOn().length,todo=ldFiles().length,some=LD.P&&LD.P.songs.some(s=>Math.abs(s.db)>=0.05);
+  out.push(h("div",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"Songs"}),h("span",{class:"dim",text:"Click and Guide aren't counted and stay where they are."})),
+   h("div",{class:"cardbody",style:"gap:0"},D.songs.map(loudRow))));
+  if(LD.bar)out.push(LD.bar.el,h("div",{},h("button",{class:"btn",onclick:()=>{ldStop();render()}},"Stop")));
+  else if(!LD.busy)out.push(n<2?h("p",{class:"dim",text:"Tick at least two songs."}):
+   todo||!LD.P?h("div",{class:"titlebar"},h("button",{class:"btn primary",onclick:ldMeasure},"Measure songs"),h("div",{class:"dim",text:"Listens to every track you'd hear. Nothing is changed yet."})):
+   h("div",{class:"titlebar"},h("button",{class:"btn primary",disabled:!some,onclick:ldWrite},"Write matched set"),
+    h("div",{class:LD.wrote?"green":"dim",role:"status",style:"word-break:break-all",text:LD.wrote?"Wrote "+LD.wrote:some?D.out:"These songs already match."}),LD.wrote?toolShow(LD.wrote):""));
+  if(LD.P&&some&&ldOn().some(s=>!s.by_group))out.push(h("div",{class:"note",text:"In the copy, look at the track faders: they all move by the same amount. The group's own fader doesn't change what its tracks send to the Aux Returns."}))}
+ if(LD.busy)out.push(toolBusy(LD.busy));
+ return h("div",{class:"center"},h("div",{class:"tool"},toolHead(tool,"Each song moves as a whole, so its own mix stays as it is. You get a new copy beside the set; the original isn't changed."),
+  h("div",{class:"card"},h("div",{class:"cardbody"},toolPath("tool-loudset","Live set",LD.path,"…or paste the .als file's path",ldLoad,()=>pickPath("set",ldLoad)))),out))}
+
 function toolsView(){const S=TL.S,Src=TL.Src,tool=TOOLS.find(t=>t.id===TL.at);
  if(!tool)return h("div",{class:"center"},h("div",{class:"tool"},h("h1",{text:"Tools"}),
   h("div",{class:"tpicks"},TOOLS.map(t=>h("button",{class:"tpick",onclick:()=>go("tools",t.id)},h("h3",{text:t.name}),h("span",{class:"dim",text:t.about}))))));
  if(tool.id==="pro")return proView(tool);
  if(tool.id==="spanish")return spView(tool);
+ if(tool.id==="loud")return loudView(tool);
  const chip=(label,on,pick,title)=>h("button",{class:"btn small","aria-pressed":on?"true":"false",title:title||null,onclick:pick},label);
  const step=(label,...k)=>h("div",{class:"tstep"},h("div",{class:"label",text:label}),...k);
  const seg=(opts,cur,pick)=>h("div",{class:"seg"},opts.map(([v,l])=>h("button",{class:cur===v?"on":"","aria-pressed":cur===v?"true":"false",onclick:()=>pick(v)},l)));
