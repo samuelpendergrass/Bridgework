@@ -125,5 +125,5 @@ Both pages build with these (`ui.js`, looks in `ui.css`), so a change is made on
 | Saying it worked, or what went wrong | `toast(text)`, `toast(text, true)` |
 | Which service is open, and switching it | `svcTab` in the top bar (its date and Library folder), `setService`; the page itself is called the Service editor only in code and notes, never in the UI |
 | Playing part of a service (`app_page.html`) | `lsPlayItem` (the countdown, a pad set on an item), `lsPlaySong`, `lsPlay` (a transition); `lsOnward` / `lsPrefetch` + `lsHandover` go from one to the next, and the panel with them. `itemPad` says when a pad set on an item plays: a test holds it to `service.pad_spans` |
-| Dragging a pad in the transition picture (`app_page.html`) | `padHandles`, `padMoved` (limits and steps), `padSet`; the time between (the handle, or the next song's own bar) is `gapHandle`. Changes while it plays: `lsRetime` |
+| Dragging a pad in the transition picture (`app_page.html`) | `padHandles`, `padMoved` (limits and steps), `padSet`; the time between (the handle, or the next song's own bar) is `gapHandle`. Changes while it plays: `lsRetime`; the lyrics (layout, hidden, held or moved slides): `lsReword` |
 | The Service editor's play buttons | `lsPlayBtn`, `lsChip`, `lsMute`, `lsWords`, `lsAfter` (`app_page.html`) |
