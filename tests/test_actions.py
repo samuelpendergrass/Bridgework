@@ -32,6 +32,12 @@ def _do(root, name, values):
     return getattr(actions, name)(root, **values)
 
 
+def _would(root, song, sections):
+    """What these sections would be, before anything is saved."""
+    s = actions._read(actions._song_folder(root, song))
+    return actions._describe(s, actions._numbers(s, sections))
+
+
 def _hail(lib: Path) -> Path:
     folder = lib / "Hail-The Examples-C-120.00bpm"
     (folder / "MultiTracks").mkdir(parents=True)
@@ -89,9 +95,9 @@ def test_the_tag_is_the_song_from_chorus_2_on(root):
     assert secs[6]["out"] == ["Drums"] and secs[6]["light"] == ["Piano"] and secs[6]["fullness"] < 30    # its own down chorus
     assert secs[3]["fullness"] == 100 and "out" not in secs[3]
     tag = {"song": item["song"], "sections": [4, 5, 6, 7, 8]}
-    got = _do(root, "try_arrangement", tag)
+    got = _would(root, **tag)
     assert got["what"] == "This is the song as recorded, from Chorus to its own ending. Nothing is moved or repeated."
-    assert got["seconds"] == 40 and got["saved"] is False
+    assert got["seconds"] == 40
     folder = root / "Library" / item["song"]
     before = si.load_settings(folder)
     _do(root, "add_arrangement", {**tag, "name": "Tag"})
@@ -120,7 +126,7 @@ def test_the_first_of_two_choruses_is_not_the_second(root):
 
 
 def test_what_the_arrangement_is_said_to_be(root):
-    say = lambda *n: _do(root, "try_arrangement", {"song": "Hail", "sections": list(n)})["what"]
+    say = lambda *n: _would(root, "Hail", list(n))["what"]
     assert say(*range(1, 9)) == "This is the whole song as recorded."
     assert "one unbroken stretch" in say(4, 5, 6) and "before the song's own ending" in say(4, 5, 6)
     assert "Bridge to Bridge" in say(6, 6, 7, 8) and "own ending" not in say(6, 6, 7, 8)

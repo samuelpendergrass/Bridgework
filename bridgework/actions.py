@@ -1,10 +1,9 @@
-"""What an AI can ask Bridgework to do: a short list of actions that each do one thing, called by name with plain
-values (POST /api/actions/<name>). The add-on for the Claude desktop app (connect/claude) passes Claude's calls on to
-them; a prompt inside Bridgework would use the same ones.
+"""What an AI can do in Bridgework: a short list of actions that each do one thing. The Claude add-on (addon.py) and the
+chat (chat.py) work through them.
 
-Two only look (read_service, read_song), one works something out without saving it (try_arrangement), two change one
-thing and leave everything beside it alone (add_arrangement, use_arrangement), and undo takes the last change back.
-None of them deletes anything, sends out lyrics or writes to Planning Center.
+Two only look (read_service, read_song), others change one thing and leave everything beside it alone (add_arrangement,
+update_arrangement, use_arrangement, the mixes), and undo takes the last change back. None of them deletes anything,
+sends out lyrics or writes to Planning Center.
 """
 from __future__ import annotations
 
@@ -281,19 +280,6 @@ def _describe(s: si.Song, sections: List[int]) -> dict:
             "" if sections[-1] == len(have) else " It doesn't end with the song's own ending.")
     beats = sum(have[n - 1][3] - have[n - 1][2] for n in sections)
     return {"what": what, "plays": names, "seconds": round(beats * 60 / s.bpm), "sequence": seq}
-
-
-def try_arrangement(root: Path, song: str, sections: list) -> dict:
-    from . import app
-    folder = _song_folder(root, song)
-    s = _read(folder)
-    d = _describe(s, _numbers(s, sections))
-    same = next((a["name"] for a in app.saved_arrangements(folder) if a["sequence"] == d["sequence"]), None)
-    out = {k: d[k] for k in ("what", "plays", "seconds")}
-    if same:
-        out["already_saved_as"] = same
-    out["saved"] = False
-    return out
 
 
 def add_arrangement(root: Path, song: str, name: str, sections: list, session: str = "", sequence: Optional[list] = None) -> dict:
