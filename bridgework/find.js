@@ -69,6 +69,7 @@ const FIND=[
  {in:"Song",t:"Save & build the song",at:"top right",w:"save build make ableton live als set finish",spot:fdQ(".edbar .buildbar")},
  // the Library
  {in:"Library",t:"Add a song",at:"Add song",w:"add new song import multitracks download ableton zip upload create mp3 recording bridgework",run:()=>addSongDialog()},
+ {in:"Library",t:"Sort the songs",at:"the list's headings",w:"sort order songs alphabetical most played recently played last played least year date added newest artist key bpm",spot:fdQ("#sortbtn")},
  {in:"Library",t:"Library folders",at:"the folders",w:"folder folders campus organize add planning center list browse",spot:fdQ(".libside")},
  {in:"Library",t:"Move or loan a song",at:"Folder",w:"move song folder loan borrow share campus organize put",song:1,spot:fdQ('.songopen [data-part="folder"]')},
  {in:"Library",t:"Keep a song on this Mac",at:"Google Drive",w:"offline download google drive online cloud mac available pin missing local files wifi",song:1,spot:fdQ('tr.sel [data-part="drive"]')},
