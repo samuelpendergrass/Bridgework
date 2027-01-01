@@ -1609,11 +1609,19 @@ def apply_refresh(root: Path, st: str, plan: str, rel: str, rev: str, accept: li
     return {"applied": len(take)}
 
 
+def cue_row(f: dict) -> dict:
+    """A cue for the Service editor: where it plays (bars from 1), and what this service sends."""
+    return {"bar": f["t"] / service.BAR + 1, "device": f["device"]["name"] if f["device"] else "No device", "label": f["cue"]["label"],
+            "what": cues_mod.describe(f["cue"]), "why": f["why"]}
+
+
 def preview_segments(rows: list, layout) -> list:
     """The preview in plan order: one segment per non-header item (bars from 1), each with
     the plan row it belongs to and whether a pause follows it before the next one starts."""
     playable = [i for i, r in enumerate(rows) if r["kind"] != "header"]
     stops = list(layout.pauses)
+    parts = service.cue_parts(layout)
+    fired = cues_mod.fires(parts, cues_mod.devices(Path(parts[0]["song"].folder))) if parts else []
     segs = []
     for sg, i in zip(layout.segments, playable):
         r = rows[i]
@@ -1634,6 +1642,7 @@ def preview_segments(rows: list, layout) -> list:
                 ref = (si.song_reference(ps.song.folder) if getattr(ps.song, "folder", None) else None) or {}
                 seg["reference"] = bool(ref.get("file") and ref.get("in_set", True)
                                         and Path(ref["file"]).suffix.lower() in si.IN_SET)
+            seg["cues"] = [cue_row(f) for f in fired if f["part"]["ps"] is ps]
             r["seconds"] = round((ps.end - ps.start) * 60 / ps.bpm) if ps.bpm else None
         else:
             seg = {"row": i, "kind": "item", "start": sg.start, "end": sg.end, "audio_end": getattr(sg, "tail_end", None) or sg.end}

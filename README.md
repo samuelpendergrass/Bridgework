@@ -132,6 +132,9 @@ in **Settings > Production tracks**; Bridgework makes its track, so the template
 need one. (A track of that name in Template.als is used when no output is picked.) OSC is
 sent by AbleSet Pro.
 
+In the Service editor, a song's sections show its cues under the lyrics, where each one
+plays in that service and what it sends. Click one to see it or edit it in the song.
+
 ### Rehearsal tracks
 
 On the Song editor's **Stem Mix** and **Custom tracks** tabs, the **Rehearsal** column
