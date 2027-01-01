@@ -1,7 +1,7 @@
 """Scores a local model on how Sam asks for things, through the real chat (bridgework/chat.py):
     python3 tests/local_model/run.py <address of the model's server> <folder for the chats> [think] [commands] [only=id,id]
 It needs a server on this computer with /v1/chat/completions. The songs are made up, and nothing real is read or changed."""
-import json,sys,tempfile,time,multiprocessing as mp
+import json,re,sys,tempfile,time,multiprocessing as mp
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent))
 import world,cases,fresh
@@ -79,6 +79,10 @@ def one(a):
             while C.state()["busy"]: time.sleep(.2)
         C.apply(C.state()["turns"][-1]["id"]); C.clear(); local_model.answer=spy
     def typed(x):                                       # as the chat box sends it, with the label where {intro} is
+        m=re.search(r"\{(?!intro\})(.+?)\}",x)
+        if m:
+            got=chat.song_sections(root,c["song"]); p=next(p for p in got["sections"] if p["name"].lower()==m.group(1).lower())
+            return [y for y in ({"text":x[:m.start()]},{"section":p["section"],"name":p["name"],"song":got["song"]},{"text":x[m.end():]}) if y.get("text")!=""]
         a,_,b=x.partition("{intro}")
         return [{"text":x}] if a==x else [y for y in ({"text":a},{"section":1,"name":"Intro","song":chat.song_sections(root,c["song"])["song"]},{"text":b}) if y.get("text")!=""]
     asked,where,picks=[],False,list(c["picks"]) if "picks" in c else None
@@ -109,6 +113,6 @@ def one(a):
 if __name__=="__main__":
     address,out,think=sys.argv[1],sys.argv[2],"think" in sys.argv[3:]
     only=next((x[5:].split(",") for x in sys.argv if x.startswith("only=")),None)
-    L=[(c,address,"model",think,out,"commands" in sys.argv[3:]) for c in cases.ALL+fresh.FRESH if not only or c["id"] in only]
+    L=[(c,address,"model",think,out,"commands" in sys.argv[3:]) for c in cases.ALL+fresh.FRESH+fresh.SECOND if not only or c["id"] in only]
     with mp.get_context("spawn").Pool(1) as p: rs=p.map(one,L,1)
     print("PASS",sum(r["ok"] for r in rs),"of",len(rs),"| seconds each, middle one:",sorted(r["secs"] for r in rs)[len(rs)//2])
