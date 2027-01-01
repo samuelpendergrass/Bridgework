@@ -76,7 +76,7 @@ desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/act
 - **Tags and shorter versions** (`versions.py`), also without the model, and always as new arrangements. "Use All Hail as a tag" asks
   where to start unless it was said, then plays from there to the song's own ending. "Make it shorter" or "cut it to about 4 minutes"
   lists what the song plays with the time each section saves and the new length as they're picked (`cut` on the turn). It never picks
-  or suggests any: what can go depends on the song. Sections they name skip the question. A tag put together from several
+  or suggests any: what can go depends on the song. Sections they name skip the question, and so does "from the first chorus straight to the bridge", which leaves out what's between. A tag put together from several
   sections still goes to the model.
 - A mix ("without the electrics, pad quieter") is which tracks are off or changed. `propose_mix` takes the words and Bridgework
   finds the tracks. With nothing said it's shown with every track on, rather than asked about. Listen plays it exactly as it

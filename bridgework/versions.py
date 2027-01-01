@@ -23,6 +23,8 @@ SHORT = re.compile(r"\b(shorter|shorten|trim|condense|tighten)\b|\btoo long\b|\b
                    r"|\b(get|keep|bring|make|needs?|has|should|want)\b[^,.]{0,30}\b(under|below|down to|less than|to|about|around|be)\s+(about\s+|around\s+)?(\d+(:\d\d|\.\d+)?|one|two|three|four|five|six|seven|eight)( and a half)?[\s-]*(min(ute)?s?)\b"
                    r"|\b(take|cut|knock|shave)\b[^,.]{0,12}\b(a|\d+|one|two|half a|thirty)\s*(min(ute)?s?|sec(ond)?s?)\s+(off|out)\b", re.I)
 ONLY = re.compile(r"\b((just|only)\s+(the|do|play|use)|nothing but|start(ing)?\s+(from|at|on|with)|from\s+the)\b", re.I)
+# "from the first chorus straight to the bridge": both play, and what's between them doesn't
+JUMP = re.compile(r"\b(?:straight|right|directly|skip\w*|jump\w*)\s+from\b([^,.]{3,40}?)\b(?:in)?to\b([^,.]*)|\bfrom\b([^,.]{3,40}?)\b(?:straight|right|directly)\s+(?:in)?to\b([^,.]*)", re.I)
 STOP = re.compile(r"\b(stop|pause)\s+(before|ahead of)\b", re.I)
 CALLED = re.compile(r"\b(?:call|name) it\s+[\"“']?([\w'’ -]{2,40})", re.I)
 DROP = re.compile(r"\b(never ?mind|cancel|forget it|stop)\b", re.I)
@@ -45,7 +47,7 @@ def wanted(text: str, title: str) -> str:
         if len(_sections(text, title)) > 1 or on and _sections(on.group(1), title):
             return ""                                   # a tag put together from several sections, or a section used as one
         return "tag"
-    return "shorter" if SHORT.search(text) and not ONLY.search(text) else ""
+    return "shorter" if SHORT.search(text) and (JUMP.search(text) or not ONLY.search(text)) else ""
 
 
 def _length(text: str, now: float) -> Optional[float]:
@@ -126,6 +128,20 @@ def _shorter(root, flow, use, text, picked, asked, song, s, each) -> Tuple[Optio
     out, which = [], ""
     keep = re.search(r"\b(keep|not|don['’]?t|leave in|but)\b.*", text, re.I) if not asked else None        # "but keep the bridge"
     plain = dynamics._plain(CALLED.sub(" ", text[:keep.start()] if keep else text), title)
+    jump = JUMP.search(plain)
+    ends = [next(iter(dynamics._said(x)), None) for x in (jump.group(1) or jump.group(3), jump.group(2) or jump.group(4))] if jump else []
+    if jump and all(ends):
+        a, b = (dynamics._rows_meant(m, rows) for m in ends)
+        b = [i for i in b if not a or i > a[0]]
+        for m, hit in zip(ends, (a, b)):
+            if not hit:
+                return {"text": f"What {title} plays now has no {m.group(0).strip().lower()}{'' if m is ends[0] else ' after ' + rows[a[0]]['name']}. It plays: {', '.join(r['name'] for r in rows)}. Nothing was changed."}, None
+            which = which or (m.group(0).strip() if len(hit) > 1 else "")
+        if not which:
+            out = list(range(a[0] + 1, b[0]))
+            if not out:
+                return {"text": f"{title} already goes from {rows[a[0]]['name']} straight to {rows[b[0]]['name']}. Nothing was changed."}, None
+        plain = plain[:jump.start()] + " " + plain[jump.start(2 if jump.group(2) else 4) + ends[1].end():]
     for m in dynamics._said(plain):
         exact = [i for i, r in enumerate(rows) if r["name"].lower() == m.group(0).strip().lower()]
         hit = exact or dynamics._rows_meant(m, rows)

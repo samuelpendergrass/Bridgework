@@ -748,6 +748,24 @@ def test_a_shorter_one_asks_what_to_leave_out_and_never_picks(root, model):  # n
     assert not model.asked
 
 
+def test_a_shorter_one_can_go_from_one_section_straight_to_another(root, model):  # noqa: F811
+    _weekend(root, ["Verse 1", "Chorus", "Verse 2", "Chorus", "Bridge", "Chorus", "Ending"])
+    c = chat.Chat(root)
+    for say, plays in (("make hail shorter by going from the first chorus straight to the bridge", ["Verse 1", "Chorus 1", "Bridge", "Chorus 3", "Ending"]),
+                       ("shorten hail, skip from verse 1 to chorus 2", ["Verse 1", "Chorus 2", "Bridge", "Chorus 3", "Ending"]),
+                       ("shorten hail, go from chorus 1 straight to the bridge and drop the ending", ["Verse 1", "Chorus 1", "Bridge", "Chorus 3"])):
+        t = _say(c, say)
+        assert _plays(t["change"]) == plays, say
+        c.cancel(t["id"])
+    assert "more than one chorus" in _say(c, "shorten hail, go from verse 1 straight to the chorus")["text"]
+    t = _say(c, "go from verse 1 straight to chorus 2")                            # the answer to that question
+    assert _plays(t["change"]) == ["Verse 1", "Chorus 2", "Bridge", "Chorus 3", "Ending"]
+    c.cancel(t["id"])
+    assert "already goes from Verse 1 straight to Chorus 1" in _say(c, "shorten hail, go from verse 1 straight to chorus 1")["text"]
+    assert "no chorus 1 after Bridge." in _say(c, "shorten hail, go from the bridge straight to chorus 1")["text"]
+    assert not model.asked
+
+
 def _service_folder(root):  # noqa: F811
     return actions.read_service(root)["service"]
 
