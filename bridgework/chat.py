@@ -1181,6 +1181,56 @@ def _day(svc: dict) -> str:
         return svc["service_type"]
 
 
+def follow(root: Path, flow: dict, text: str, picked: List[dict], answer: bool, step=lambda what: None) -> Tuple[Optional[dict], Optional[dict]]:
+    """(what to say, the question that's then open) for a request Bridgework works out itself, or the answer to its question."""
+    from . import add_section, alt_intro, borrow, dynamics, instrumental, versions
+    about = flow.get("about")
+    if about == "where":
+        step("Putting the change together")
+        return decided(root, flow, text)
+    if about == "dynamics":
+        step("Working out the dynamics")
+        return dynamics.go(root, flow, text, answer)
+    if about == "borrow":
+        step("Working out the bars")
+        return borrow.go(root, flow, text, answer)
+    how, what = {"add": (add_section, "new section"), "instrumental": (instrumental, "instrumental"), "tag": (versions, "tag")}.get(
+        about, (versions, "shorter version") if about else (alt_intro, "intro"))
+    step("Working out the " + what)
+    return how.go(root, flow, text, picked, answer)
+
+
+def save(root: Path, c: dict, session: str = "") -> List[dict]:
+    """Save a change that was shown: the arrangement or mix with the song, then its use in the service, or neither. What undo's list has for it."""
+    if c["sections"]:
+        s = actions._read(actions._song_folder(root, c["song"]))
+        ok = _bars(s, c["sequence"], [x["name"] for x in song_sections(root, c["song"])["sections"]])[0] == c["then"] if c.get("part") \
+            else actions._sequence(s, actions._numbers(s, c["sections"])) == c["sequence"]
+        if not ok:
+            raise ValueError("The song's sections changed since. Ask for it again.")
+    n, mix = 0, c.get("kind") == "mix"
+    if not c["existing"]:
+        if c.get("update"):
+            actions.update_arrangement(root, c["song"], c["name"], c["was_sequence"], c["sequence"], session)
+        elif mix:
+            actions.add_mix(root, c["song"], c["name"], c["tracks"], session)
+        else:
+            actions.add_arrangement(root, c["song"], c["name"], c["sections"], session, c["sequence"] if c.get("part") else None)
+        n = 1
+    if c["used"]:
+        try:
+            if mix:
+                actions.use_mix(root, c["service"], c["item"], c["name"])
+            else:
+                actions.use_arrangement(root, c["service"], c["item"], c["name"], c.get("stop_before"))
+        except Exception:
+            if n:
+                actions.undo(root, session)        # all of it or none of it
+            raise
+        n += 1
+    return actions._log()[-n:]
+
+
 # ---- the conversation ----------------------------------------------------------------------------
 
 class Chat:
@@ -1321,27 +1371,7 @@ class Chat:
                 flow["use"]["either"] = True
             self.used = flow["use"]
             try:
-                if flow.get("about") == "where":
-                    step("Putting the change together")
-                    said, left = decided(self.root, flow, text)
-                elif flow.get("about") == "add":
-                    step("Working out the new section")
-                    said, left = add_section.go(self.root, flow, text, picked, answer)
-                elif flow.get("about") == "instrumental":
-                    step("Working out the instrumental")
-                    said, left = instrumental.go(self.root, flow, text, picked, answer)
-                elif flow.get("about") == "dynamics":
-                    step("Working out the dynamics")
-                    said, left = dynamics.go(self.root, flow, text, answer)
-                elif flow.get("about") == "borrow":
-                    step("Working out the bars")
-                    said, left = borrow.go(self.root, flow, text, answer)
-                elif flow.get("about"):
-                    step("Working out the " + ("tag" if flow["about"] == "tag" else "shorter version"))
-                    said, left = versions.go(self.root, flow, text, picked, answer)
-                else:
-                    step("Working out the intro")
-                    said, left = alt_intro.go(self.root, flow, text, picked, answer)
+                said, left = follow(self.root, flow, text, picked, answer, step)
             except ValueError as e:                     # worded for the model: what's meant for it alone is left out
                 said, left = {"text": str(e).replace(" Tell them so.", "")}, None
             with self.lock:
@@ -1490,7 +1520,7 @@ class Chat:
     def _look(self, name: str, args: dict, step) -> dict:
         if name == "read_service":
             step("Reading the service")
-            got = actions.run(self.root, name, {k: v for k, v in args.items() if k == "service"})
+            got = actions.read_service(self.root, str(args.get("service") or ""))
             step(f"Found {got['called']}", instead=True)
             return got
         if name == "read_song":
@@ -1526,33 +1556,7 @@ class Chat:
         it has the song open."""
         with self.lock:
             c = self._change(id_, "new")
-            if c["sections"]:
-                s = actions._read(actions._song_folder(self.root, c["song"]))
-                ok = _bars(s, c["sequence"], [x["name"] for x in song_sections(self.root, c["song"])["sections"]])[0] == c["then"] if c.get("part") \
-                    else actions._sequence(s, actions._numbers(s, c["sections"])) == c["sequence"]
-                if not ok:
-                    raise ValueError("The song's sections changed since. Ask for it again.")
-            n, mix = 0, c.get("kind") == "mix"
-            if not c["existing"]:
-                if c.get("update"):
-                    actions.update_arrangement(self.root, c["song"], c["name"], c["was_sequence"], c["sequence"], session)
-                elif mix:
-                    actions.add_mix(self.root, c["song"], c["name"], c["tracks"], session)
-                else:
-                    actions.add_arrangement(self.root, c["song"], c["name"], c["sections"], session, c["sequence"] if c.get("part") else None)
-                n = 1
-            if c["used"]:
-                try:
-                    if mix:
-                        actions.use_mix(self.root, c["service"], c["item"], c["name"])
-                    else:
-                        actions.use_arrangement(self.root, c["service"], c["item"], c["name"], c.get("stop_before"))
-                except Exception:
-                    if n:
-                        actions.undo(self.root, session)        # all of it or none of it
-                    raise
-                n += 1
-            c.update(status="applied", log=actions._log()[-n:])
+            c.update(log=save(self.root, c, session), status="applied")
             self.rev += 1
 
     def cancel(self, id_: int) -> None:

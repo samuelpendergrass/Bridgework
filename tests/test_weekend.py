@@ -152,15 +152,15 @@ def test_saved_to_the_song_and_found_from_another_week(root):
 def test_an_ai_picking_an_arrangement_sets_it_aside(root):
     v = dict(weekend.begin(_song(root, HAIL), "Short", ["Verse 1", "Chorus", "Ending"], "library"), sequence=["Chorus"])
     _put(root, "b", v)
-    svc = actions.run(root, "read_service", {})
-    actions.run(root, "use_arrangement", {"service": svc["service"], "item": "b", "arrangement": "Short"})
+    svc = actions.read_service(root)
+    actions.use_arrangement(root, svc["service"], "b", "Short")
     assert _state(root)["songs"]["b"]["kept"] == v and _state(root)["songs"]["b"]["arrangement"]["library"]
     actions.undo(root)
     assert _state(root)["songs"]["b"] == {"arrangement": v}
 
 
 def test_an_action_reads_changes_and_undoes_it_with_no_page_open(root):
-    svc = actions.run(root, "read_service", {})["service"]
+    svc = actions.read_service(root)["service"]
     clean = _state(root)
     library = {f: f.read_bytes() for f in (root / "Library").rglob("*.json")}
     now = actions.service_arrangement(root, svc, "a")
@@ -184,7 +184,7 @@ def test_an_action_reads_changes_and_undoes_it_with_no_page_open(root):
 
 
 def test_an_actions_change_starts_from_the_pick_and_undo_brings_back_what_was_set_aside(root):
-    svc = actions.run(root, "read_service", {})["service"]
+    svc = actions.read_service(root)["service"]
     actions.use_arrangement(root, svc, "b", "Short")
     now = actions.service_arrangement(root, svc, "b")
     assert now["from"] == "Short"

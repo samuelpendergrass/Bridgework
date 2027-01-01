@@ -36,7 +36,7 @@ from . import shared
 from . import timing
 from . import applog
 from .applog import log
-from . import actions, chat, existing_lyrics, editor, scan, set_lyrics, tools
+from . import addon, chat, existing_lyrics, editor, scan, set_lyrics, tools
 from . import lyric_text
 from . import layout as paths
 from . import refresh
@@ -2847,7 +2847,7 @@ def make_handler(state: dict):
                     q = self._query()
                     return self._send(200, {"versions": weekend.elsewhere(root(), q["song"], q.get("not", ""))})
                 if path == "/api/actions":                  # what an AI can ask for (the add-on in connect/claude)
-                    return self._send(200, actions.listing())
+                    return self._send(200, addon.listing())
                 if path == "/api/chat" or path.startswith("/api/chat/"):
                     return self._send(200, chat.get(root(), path, self._query()))
                 if path == "/api/services/offline":
@@ -2888,7 +2888,7 @@ def make_handler(state: dict):
                     return self._send(200, {"added": True})
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 if path.startswith("/api/actions/"):
-                    return self._send(200, actions.run(root(), path[len("/api/actions/"):], body))
+                    return self._send(200, addon.run(root(), path[len("/api/actions/"):], body))
                 if path.startswith("/api/chat/"):
                     return self._send(200, chat.post(root(), path, body))
                 if path == "/api/tools/pro/write":          # needs the ProPresenter styles in Config/Template

@@ -151,10 +151,10 @@ def test_undo_leaves_what_was_changed_after_it(root, model):  # noqa: F811
     model.says = [TAG]
     t = _say(c, "do hail from ch2 on")
     c.apply(t["id"])
-    actions.run(root, "add_arrangement", {"song": HAIL, "name": "Other", "sections": [1]})
+    actions.add_arrangement(root, HAIL, "Other", [1])
     with pytest.raises(ValueError, match="Something else was changed"):
         c.undo(t["id"])
-    actions.run(root, "undo", {})
+    actions.undo(root)
     c.undo(t["id"])
 
 

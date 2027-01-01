@@ -2,7 +2,7 @@
 
 The chat is part of Bridgework. It was tried on a `chat` branch first; its work goes to `main` like everything else now.
 It runs on a model on the same Mac, with no account (Settings > Local model). An AI from elsewhere works through the Claude
-desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/actions.py`).
+desktop add-on (`connect/claude/`), which has the same commands and questions (`bridgework/addon.py`).
 
 ## The design the owner has seen
 **One conversation, two places:**
