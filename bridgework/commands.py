@@ -1,4 +1,4 @@
-"""The commands the chat can turn a person's words into (docs/chat.md), each with its blanks.
+"""The commands the chat and the Claude add-on can turn a person's words into (docs/chat.md, addon.py), each with its blanks.
 
 The model picks a command and fills in only what was said. Bridgework takes out a blank the message has nothing for, and asks for
 what's still missing with the questions it already has (alt_intro, add_section, instrumental, borrow, versions). To have the chat

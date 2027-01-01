@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from bridgework import __version__, actions, app, libcache, shared, songcache
+from bridgework import __version__, actions, addon, app, libcache, shared, songcache
 from bridgework import song_import as si
 from test_full_service import _tracks_folder, _write_set
 
@@ -26,6 +26,16 @@ HAIL = [("Count Off", 0), ("Verse 1", 4), ("Chorus", 20), ("Verse 2", 36), ("Cho
         ("Chorus", 100), ("Ending", 116), ("", 132)]
 DOWN = (100, 116)            # no drums in the last chorus, and the piano comes down
 STEMS = {"Click": None, "Guide": None, "Drums": 0.0, "Piano": 0.3}      # what's left of each in the down chorus
+
+
+def _do(root, name, values):
+    return getattr(actions, name)(root, **values)
+
+
+def _would(root, song, sections):
+    """What these sections would be, before anything is saved."""
+    s = actions._read(actions._song_folder(root, song))
+    return actions._describe(s, actions._numbers(s, sections))
 
 
 def _hail(lib: Path) -> Path:
@@ -76,35 +86,35 @@ def _state(root):
 
 
 def test_the_tag_is_the_song_from_chorus_2_on(root):
-    svc = actions.run(root, "read_service", {})
+    svc = _do(root, "read_service", {})
     item = next(x for x in svc["items"] if x["title"] == "Hail")
     assert item["comes_after"] == "Morning Road" and item["how"].startswith("straight after")
-    song = actions.run(root, "read_song", {"song": item["song"]})
+    song = _do(root, "read_song", {"song": item["song"]})
     secs = song["sections"]
     assert [x["name"] for x in secs] == ["Verse 1", "Chorus", "Verse 2", "Chorus", "Instrumental", "Bridge", "Chorus", "Ending"]
     assert secs[6]["out"] == ["Drums"] and secs[6]["light"] == ["Piano"] and secs[6]["fullness"] < 30    # its own down chorus
     assert secs[3]["fullness"] == 100 and "out" not in secs[3]
     tag = {"song": item["song"], "sections": [4, 5, 6, 7, 8]}
-    got = actions.run(root, "try_arrangement", tag)
+    got = _would(root, **tag)
     assert got["what"] == "This is the song as recorded, from Chorus to its own ending. Nothing is moved or repeated."
-    assert got["seconds"] == 40 and got["saved"] is False
+    assert got["seconds"] == 40
     folder = root / "Library" / item["song"]
     before = si.load_settings(folder)
-    actions.run(root, "add_arrangement", {**tag, "name": "Tag"})
+    _do(root, "add_arrangement", {**tag, "name": "Tag"})
     after = si.load_settings(folder)
     assert after["arrangements"][:1] == before["arrangements"] and after["routes"] == before["routes"]     # the rest is untouched
     from bridgework import arrange
     placed = [p.src_start for p in arrange.place(si.read_multitracks(folder), after["arrangements"][1]["sequence"])[0]]
     assert placed == [0, 52, 68, 84, 100, 116]           # the second chorus, not the first, after the count-in
-    used = actions.run(root, "use_arrangement", {"service": svc["service"], "item": "b", "arrangement": "tag", "stop_before": True})
+    used = _do(root, "use_arrangement", {"service": svc["service"], "item": "b", "arrangement": "tag", "stop_before": True})
     assert used["now"]["arrangement"] == "Tag" and used["now"]["how"] == "playback pauses before it"
     assert _state(root)["songs"]["b"]["arrangement"]["library"] is True
-    assert "what it did before" in actions.run(root, "undo", {})["done"]
+    assert "what it did before" in _do(root, "undo", {})["done"]
     assert "arrangement" not in (_state(root).get("songs") or {}).get("b", {}) and not _state(root).get("transitions")
-    actions.run(root, "undo", {})
+    _do(root, "undo", {})
     assert si.load_settings(folder)["arrangements"] == before["arrangements"]
     with pytest.raises(ValueError, match="nothing to undo"):
-        actions.run(root, "undo", {})
+        _do(root, "undo", {})
 
 
 def test_the_first_of_two_choruses_is_not_the_second(root):
@@ -116,7 +126,7 @@ def test_the_first_of_two_choruses_is_not_the_second(root):
 
 
 def test_what_the_arrangement_is_said_to_be(root):
-    say = lambda *n: actions.run(root, "try_arrangement", {"song": "Hail", "sections": list(n)})["what"]
+    say = lambda *n: _would(root, "Hail", list(n))["what"]
     assert say(*range(1, 9)) == "This is the whole song as recorded."
     assert "one unbroken stretch" in say(4, 5, 6) and "before the song's own ending" in say(4, 5, 6)
     assert "Bridge to Bridge" in say(6, 6, 7, 8) and "own ending" not in say(6, 6, 7, 8)
@@ -132,42 +142,39 @@ def test_what_cant_be_done_is_said_and_nothing_changes(root):
             ("add_arrangement", {"song": "Hail", "name": "x", "sections": []}, "section numbers"),
             ("add_arrangement", {"song": "Nowhere At All", "name": "x", "sections": [1]}, "isn't in the Library"),
             ("add_arrangement", {"song": "../../Services", "name": "x", "sections": [1]}, "isn't in the Library"),
-            ("add_arrangement", {"song": "Hail", "sections": [1]}, "needs name"),
-            ("read_service", {"service": "../Library"}, "no saved service"),
-            ("read_song", {"song": "Hail", "extra": 1}, "doesn't take"),
-            ("delete_everything", {}, "no action")):
+            ("read_service", {"service": "../Library"}, "no saved service")):
         with pytest.raises(ValueError, match=why):
-            actions.run(root, name, values)
+            _do(root, name, values)
     lock = shared.Locks(folder / si.OUTPUT_FOLDER)
     lock.acquire("a page")
     with pytest.raises(ValueError, match="open in the Song editor"):
-        actions.run(root, "add_arrangement", {"song": "Hail", "name": "x", "sections": [1]})
+        _do(root, "add_arrangement", {"song": "Hail", "name": "x", "sections": [1]})
     assert lock.current()["session"] == "a page" and si.load_settings(folder) == was
 
 
 def test_undo_leaves_what_someone_changed_since(root):
-    svc = actions.run(root, "read_service", {})["service"]
-    actions.run(root, "use_arrangement", {"service": svc, "item": "b", "arrangement": "Short"})
+    svc = _do(root, "read_service", {})["service"]
+    _do(root, "use_arrangement", {"service": svc, "item": "b", "arrangement": "Short"})
     state = _state(root)
     state["songs"]["b"]["arrangement"] = {"name": "Mine", "sequence": ["Chorus"]}
     app.save_state(root, svc, state, shared.revision(root / "Services" / svc / "service.json"))
     with pytest.raises(ValueError, match="changed in Bridgework since"):
-        actions.run(root, "undo", {})
+        _do(root, "undo", {})
     assert _state(root)["songs"]["b"]["arrangement"]["name"] == "Mine"
 
 
 def test_two_services_on_one_day_have_to_be_told_apart(root):
     _plan(root, "Youth", [("z", "Hail", "C")])
     with pytest.raises(ValueError, match="2 services fit"):
-        actions.run(root, "read_service", {})
-    assert actions.run(root, "read_service", {"service": "youth"})["service"].startswith("Youth/")
+        _do(root, "read_service", {})
+    assert _do(root, "read_service", {"service": "youth"})["service"].startswith("Youth/")
 
 
 def test_the_next_service_unless_another_is_named(root):
     _plan(root, "Youth", [("z", "Hail", "C")], _day(5))
     _plan(root, "Sunday", [("y", "Hail", "C")], _day(9))
     _plan(root, "Sunday", [("x", "Hail", "C")], _day(-5))
-    read = lambda **v: actions.run(root, "read_service", v)
+    read = lambda **v: _do(root, "read_service", v)
     got = read()
     assert got["service"] == f"Sunday/{_day(2)} Sunday - Example" and "none was named" in got["picked"]
     d = datetime.date.today() + datetime.timedelta(days=2)
@@ -179,15 +186,15 @@ def test_the_next_service_unless_another_is_named(root):
     with pytest.raises(ValueError, match="Add from Planning Center"):
         read(service=_day(30))
     with pytest.raises(ValueError, match="Use the folder"):                                 # saving takes no guesses
-        actions.run(root, "use_arrangement", {"service": "youth", "item": "z", "arrangement": "Short"})
-    done = actions.run(root, "use_arrangement", {"service": read(service="youth")["service"], "item": "z", "arrangement": "Short"})
+        _do(root, "use_arrangement", {"service": "youth", "item": "z", "arrangement": "Short"})
+    done = _do(root, "use_arrangement", {"service": read(service="youth")["service"], "item": "z", "arrangement": "Short"})
     assert "in Youth · Example (" in done["done"]
 
 
 def test_a_weekend_service_is_still_the_next_one_on_its_second_day(root):
     a, b = (datetime.date.today() + datetime.timedelta(days=n) for n in (-1, 0))
     _plan(root, "Weekend", [("w", "Hail", "C")], a.isoformat(), f"{a:%B} {a.day} & {b:%B} {b.day}, {b.year}")
-    assert actions.run(root, "read_service", {})["service"].startswith("Weekend/")
+    assert _do(root, "read_service", {})["service"].startswith("Weekend/")
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
@@ -216,8 +223,8 @@ def test_the_add_on_talks_to_bridgework(root, tmp_path):
     finally:
         server.shutdown()
         server.server_close()
-    assert got[1]["result"]["protocolVersion"] == "2025-06-18" and "try_arrangement" in got[1]["result"]["instructions"]
-    assert [t["name"] for t in got[2]["result"]["tools"]] == list(actions.ACTIONS)
+    assert got[1]["result"]["protocolVersion"] == "2025-06-18" and "save_change" in got[1]["result"]["instructions"]
+    assert [t["name"] for t in got[2]["result"]["tools"]] == list(addon.ACTIONS)
     assert json.loads(got[3]["result"]["content"][0]["text"])["title"] == "Hail"
     assert got[4]["result"]["isError"] and "isn't in the Library" in got[4]["result"]["content"][0]["text"]
     assert got[5]["error"]["code"] == -32601 and len(got) == 5
