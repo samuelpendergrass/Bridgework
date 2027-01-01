@@ -34,6 +34,8 @@ enough. The page has the Library, the Song editor, the open service and Settings
   it still needs (lyrics, timing, a build) and whether its files are on this
   Mac or online only in Google Drive (**Keep on this Mac** shows it in Finder to pin). Click a song to
   open it under its row: move or loan it, lock, duplicate or edit its arrangements, or open its newest build in Live.
+  The order, beside the list's **Song** heading: name, artist, key, BPM, date added, last played, or most played this year
+  or last. What was played comes from the past services in Planning Center that belong to the folder (All songs: every service).
 - **Song editor:** the song editor (Reference, Stem Mix, Lyrics, Cues, Custom tracks,
   Arrangements) for the chosen song, with a song switcher on top.
 - **The service** (the tab named by its date and folder, such as “Dec 27 Weekends”;

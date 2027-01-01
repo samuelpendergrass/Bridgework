@@ -991,7 +991,7 @@ def song_entry(folder: Path, library: Path = None, fmap: dict = None, pins: Opti
                 imported=_imported_note(folder), set_lyrics=set_lyrics.summary(folder),
                 sets=(_import_marker(folder).get("arrangements") or {}), found=scan.found(folder),
                 custom=_custom_count(folder), downloading=download_state(fid, files), art=_art.find(folder),
-                pinned=drive_pins.is_pinned(folder, drive_pins.pinned_ids() if pins is None else pins))
+                pinned=drive_pins.is_pinned(folder, drive_pins.pinned_ids() if pins is None else pins), added=libids.added(folder))
 
 
 LOCK_FRESH = shared.STALE    # the editing Mac rewrites its lock every minute; one untouched this long is stale
@@ -1033,7 +1033,7 @@ def cached_entry(d: Path, lib: Path, fmap: dict, ids_out: dict = None, pins: Opt
                 borrowed=libids.borrowed_paths(got.get("info") or {}, fmap or {}, group),
                 importing=maybe_import_existing(fid, d, files) if look else False,
                 editing=shared.holder(lock) if lock and lock.get("app") != shared.APP_ID else None,
-                downloading=download_state(fid, files), pinned=drive_pins.is_pinned(d, pins))
+                downloading=download_state(fid, files), pinned=drive_pins.is_pinned(d, pins), added=libids.added(d))
 
 
 def library_payload(root: Path) -> dict:
@@ -2426,7 +2426,7 @@ _APPLIED: dict = {}
 
 
 def apply_shared(root: Path, force: bool = False) -> None:
-    """Put the shared settings that shape builds (Aux Returns, stem rules, MIDI notes) in place."""
+    """Put the shared settings that shape builds (Aux Returns, stem rules, MIDI notes, song notes) in place."""
     try:
         stamp = (str(root), paths.settings_path(root).stat().st_mtime_ns)
     except OSError:
@@ -2437,6 +2437,7 @@ def apply_shared(root: Path, force: bool = False) -> None:
     cfg = paths.read_settings(root)
     si.configure(cfg)
     rehearsal.configure(cfg)
+    service.configure(cfg)
     notes = cfg.get("midi") if isinstance(cfg.get("midi"), dict) else {}
     for k, d in (("slide", 19), ("item", 18)):
         v = notes.get(k)
@@ -2555,6 +2556,7 @@ def settings_payload(root: Path, port: int = 8760) -> dict:
             "rehearsal_parts": [dict(p) for p in rehearsal.RULES],
             "rehearsal_keep_pitch": list(rehearsal.KEEP_PITCH),
             "midi": dict(song_lyrics.NOTES),
+            "song_notes": dict(service.SONG_NOTES), "song_notes_default": service.SONG_NOTES_DEFAULT,
             "lyric_rules": __import__("bridgework.lyric_text", fromlist=["x"]).clean_rules(paths.read_settings(root).get("lyric_rules")),
             "lyric_snap": __import__("bridgework.lyric_text", fromlist=["x"]).clean_snap(paths.read_settings(root).get("lyric_snap")),
             "pc": pc_status(root, port), "mac": sys.platform == "darwin",
@@ -2732,6 +2734,10 @@ def make_handler(state: dict):
                     return self._send(200, tools.loud_audio(self._query()), "application/octet-stream")
                 if path == "/api/library/progress":         # what the Library read is doing (the loading screen)
                     return self._send(200, PROGRESS)
+                if path == "/api/library/plays":            # what each past service played, to sort by (plays.py)
+                    from . import plays
+                    q = self._query()
+                    return self._send(200, plays.services(root(), q.get("folder", ""), q.get("since", "")))
                 if path == "/api/library/art":          # a song's artwork, small, for the Library list
                     from . import art
                     q = self._query()
@@ -3232,6 +3238,10 @@ def make_handler(state: dict):
                             shared_cfg["rehearsal_keep_pitch"] = rehearsal.clean_words(body["rehearsal_keep_pitch"])
                     if isinstance(body.get("midi"), dict):
                         shared_cfg["midi"] = clean_midi(body["midi"])
+                    if isinstance(body.get("song_notes"), dict):
+                        shared_cfg["song_notes"] = service.clean_song_notes(body["song_notes"])
+                        if shared_cfg["song_notes"] == service.SONG_NOTES_DEFAULT:
+                            shared_cfg.pop("song_notes")
                     if "video_tracks" in body:
                         shared_cfg["video_tracks"] = clean_video_tracks(body["video_tracks"])
                     if "countdowns" in body:
