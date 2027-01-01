@@ -189,7 +189,7 @@ def _change(root: Path, use: dict, s: si.Song, song: dict, source: int, gone: Li
     fuller, sung, off = [], "", []
     for i, own in group if down or other is not None else ():
         was = rest[i]["item"]
-        item = {k: v for k, v in (was if isinstance(was, dict) else {"name": secs[own][1]}).items() if k not in ("audio", "lyrics", "bars", "vocals")}
+        item = {k: v for k, v in (was if isinstance(was, dict) else {"name": secs[own][1]}).items() if k not in ("audio", "lyrics", "bars", "vocals", "swap")}
         if other is not None and other != own:
             item.update(audio=secs[other][0], lyrics=secs[own][0])
             sung = actions.other_words(s, item, have[other]["name"], use.get("text", ""))

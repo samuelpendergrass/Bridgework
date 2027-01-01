@@ -100,6 +100,58 @@ def item_bars(x) -> Optional[int]:
     return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else None
 
 
+def item_swaps(x) -> List[dict]:
+    """The bars of a block that play other bars of the song: {"swap": [{"at", "bars", "audio", "from"}]}, for `bars` bars from
+    the block's bar `at`, the song section `audio` from its bar `from` (both counted from 0). The rest of the block plays its
+    own audio, and its lyrics, Click and Guide stay. The vocal tracks are off there unless it has "vocals": true."""
+    out: List[dict] = []
+    whole = lambda v, least: isinstance(v, int) and not isinstance(v, bool) and least <= v <= 1000
+    for w in (x.get("swap") if isinstance(x, dict) and isinstance(x.get("swap"), list) else []):
+        if isinstance(w, dict) and whole(w.get("at"), 0) and whole(w.get("bars"), 1) and whole(w.get("audio"), 0) and whole(w.get("from"), 0):
+            out.append({k: w[k] for k in ("at", "bars", "audio", "from")} | ({"vocals": True} if w.get("vocals") is True else {}))
+    out.sort(key=lambda w: w["at"])
+    keep: List[dict] = []
+    for w in out:                                      # one bar can't play two things: the first stays
+        if not keep or w["at"] >= keep[-1]["at"] + keep[-1]["bars"]:
+            keep.append(w)
+    return keep[:200]
+
+
+def swap_bars(x, at: int, bars: int, audio: int, start: int = 0, fill: int = 0, vocals: bool = False) -> dict:
+    """The block with `bars` bars from its bar `at` playing section `audio` from that section's bar `start` (from 0). `fill`:
+    the block's length in bars, to repeat them until its end. What was borrowed there before makes way."""
+    if at < 0 or bars < 1 or start < 0:
+        raise ValueError("Those bars don't exist.")
+    new = [{"at": k, "bars": min(bars, fill - k) if fill else bars, "audio": audio, "from": start, **({"vocals": True} if vocals else {})}
+           for k in (range(at, max(fill, at + 1), bars) if fill else [at])]
+    a, b = at, new[-1]["at"] + new[-1]["bars"]
+    kept = []
+    for w in item_swaps(x):
+        e = w["at"] + w["bars"]
+        if w["at"] < a:
+            kept.append(dict(w, bars=min(e, a) - w["at"]))
+        if e > b:
+            by = max(0, b - w["at"])
+            kept.append(dict(w, at=w["at"] + by, bars=w["bars"] - by, **{"from": w["from"] + by}))
+    return dict(x if isinstance(x, dict) else {"name": str(x)}, swap=sorted(kept + new, key=lambda w: w["at"]))
+
+
+def _swaps(x, length: float, secs: List[tuple], bar: float, end: float) -> List[Tuple[float, float, float, bool]]:
+    """item_swaps in beats, (into the block, how long, where in the song, with vocals), kept inside the block and the song
+    and split where the song's next section starts (recorded takes are kept by section)."""
+    out = []
+    for w in item_swaps(x):
+        if w["audio"] >= len(secs):
+            continue
+        at, src = w["at"] * bar, secs[w["audio"]][1] + w["from"] * bar
+        left = min(w["bars"] * bar, length - at, end - src)
+        while left > 1e-6:
+            n = min([left] + [a - src for _, a, _ in secs if a > src + 1e-6])
+            out.append((at, n, src, bool(w.get("vocals"))))
+            at, src, left = at + n, src + n, left - n
+    return out
+
+
 def item_fade(x, length: float, beats_per_bar: int) -> float:
     """Beats a block fades out over at its end: {"fade": 1 or 2 (bars), or "all"} (whole block)."""
     v = x.get("fade") if isinstance(x, dict) else None
@@ -201,9 +253,11 @@ def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
                              fade=item_fade(x, b - a, song.numerator), fade_in=fin, pre=pre, xl=max(0.0, -bleed), xr=max(0.0, bleed),
                              hard=bool(bleed and x.get("hard")),
                              guide_off=cue == -1, guide_lib=lib, no_vocals=vocals_off(x),
+                             swap=_swaps(x, b - a, secs, song.numerator, secs[-1][2]),
                              lyric_alt=x.get("alt") if isinstance(x, dict) and isinstance(x.get("alt"), str) else None))
         t += b - a
-    cuts = sum(1 for x, y in zip(out, out[1:]) if abs(x.src_end - y.src_start) > 1e-6)
+    pieces = si.swapped(out)
+    cuts = sum(1 for x, y in zip(pieces, pieces[1:]) if abs(x.src_end - y.src_start) > 1e-6)
     from .song_import import add_tail
     return add_tail(song, out), cuts
 

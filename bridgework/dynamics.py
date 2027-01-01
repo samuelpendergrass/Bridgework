@@ -194,7 +194,7 @@ def swap(root: Path, use: dict, song: str, at: int, places: List[int]) -> dict:
         if r["at"] == at:
             continue
         own, was = _own(s, r), r["item"]
-        item = {k: v for k, v in was.items() if k not in ("audio", "lyrics", "bars", "vocals")} if isinstance(was, dict) else {"name": was or secs[r["at"]][1]}
+        item = {k: v for k, v in was.items() if k not in ("audio", "lyrics", "bars", "vocals", "swap")} if isinstance(was, dict) else {"name": was or secs[r["at"]][1]}
         item["audio"] = secs[at][0]
         if own != at:
             item["lyrics"] = -1 if own is None else secs[own][0]

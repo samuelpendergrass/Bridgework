@@ -548,7 +548,7 @@ def compare_many(library: Path, folders: List[Path]) -> dict:
             row = {k2: v for k2, v in it.items() if k2 != "value"}
             row.update(key=k, sig=_sig(it["value"]))
             if it["kind"] == "arrangement":
-                row["pinned"] = any(isinstance(x, dict) and any(isinstance(x.get(f), int) and x[f] >= 0 for f in ("audio", "lyrics", "cue"))
+                row["pinned"] = any(isinstance(x, dict) and any(isinstance(x.get(f), int) and x[f] >= 0 for f in ("audio", "lyrics", "cue")) or arrange.item_swaps(x)
                                     for x in it["value"])          # points at its own copy's sections by number
                 row["uses"] = list(dict.fromkeys(_section_name(x) for x in it["value"] if _section_name(x)))
                 row["seq"] = [_section_name(x) for x in it["value"] if _section_name(x)][:200]
