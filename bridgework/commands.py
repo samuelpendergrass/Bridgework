@@ -150,7 +150,7 @@ def settled(root: Path, use: dict, name: str, args: dict, text: str, picked: Lis
     if name == "play_from" and stop and (song or use.get("song")) and not picked:
         title = chat.song_sections(root, args.get("song") or use["song"])["title"]
         if not dynamics._said(dynamics._plain(text, title)) and not re.search(r"\btag", text, re.I):
-            return "between_songs", {stop.group(1).lower(): title, "play": "stop"}      # "stop after Hail so we can pray": no section was said
+            name, args = "between_songs", {stop.group(1).lower(): title, "play": "stop"}      # "stop after Hail so we can pray": no section was said
     if name == "between_songs" and args.get("before") and not args.get("after") and args.get("play") == "stop":
         try:
             it = chat.song_sections(root, str(args["before"]))
