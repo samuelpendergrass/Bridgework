@@ -594,13 +594,22 @@ def test_what_another_service_plays_isnt_changed_under_it(root, model):  # noqa:
 
 
 def test_dynamics_are_heard_asked_about_and_worked_out_for_the_model(root, model):  # noqa: F811
-    from bridgework import dynamics
+    from bridgework import alt_intro, dynamics
     hear = lambda t: (lambda a, b, g, _: (a and a.group(0).strip(), [x.group(0).strip() for x in b], g))(*dynamics._parts(t))
     for t in ("use verse 3 dynamics for verse 1 and verse 2", "play verses 1 and 2 with verse 3's dynamics", "make verse 1 and verse 2 sound like verse 3",
               "change verse 1 and verse 2 dynamics to verse 3", "apply verse 3's energy to verse 1 & 2", "make verse 1 and verse 2 as big as verse 3",
               "I want verse 3 dynamics instead of verse 4 for verse 1, 2", "put verse 3's band under verse 1 and verse 2"):
         assert dynamics.wanted(t) and hear(t) == ("verse 3", ["verse 1", "verse 2"], []), t
     assert hear("give all the verses verse 3 dynamics") == ("verse 3", [], ["Verse"])
+    for word in ("feel", "vibe", "volume", "energy", "intensity", "level", "mood", "groove", "power"):
+        for t in (f"use verse 3 {word} for verse 1 and verse 2", f"give verse 1 and verse 2 the same {word} as verse 3", f"verse 1 and verse 2 with verse 3's {word}",
+                  f"change the {word} of verse 1 and verse 2 to match verse 3"):
+            assert dynamics.wanted(t) and hear(t)[:2] == ("verse 3", ["verse 1", "verse 2"]), t
+    assert dynamics.wanted("make verse 1 match verse 3") and dynamics.wanted("how about verse 3 vibes for verse 1")
+    for t in ("turn the keys volume down", "turn verse 1 volume down", "turn the keys volume down in verse 1 and verse 2", "keys volume in verse 1 and verse 2",
+              "drums volume in verse 1 like verse 3", "raise the volume of verse 1", "i feel like verse 1 is too long", "volume", "bring verse 2 energy down"):
+        assert not dynamics.wanted(t), t
+    assert alt_intro._feel("turnaround intro with verse 3 vibe", "Verse 1", ["Verse 2", "Verse 3"], False) == 1
     for t in ("what dynamics does verse 1 have?", "turn the drums off in verse 1", "tag the last chorus", "play it like last week", "make a mix with verse 3 levels"):
         assert not dynamics.wanted(t), t
     c = chat.Chat(root)

@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from . import actions, chat
+from . import actions, chat, dynamics
 from . import song_import as si
 
 GONE = re.compile(r"\b(no|without|skip|remove|cut|delete|leave out|take out|lose|drop)\b[^,.]{0,15}\bintro\b|\bintro\b[^,.]{0,8}\b(off|out)\b", re.I)
@@ -35,7 +35,7 @@ YES = [re.compile(x, re.I) for x in (
 MORE = re.compile(r"\b(and|then|also)\b[^.]*\b(skip|without|leave out|end (with|on)|repeat|tag|double)\b", re.I)
 OPENERS = ("Turnaround", "Instrumental", "Interlude", "Vamp")
 DROP = re.compile(r"\b(never ?mind|cancel|forget it|stop)\b", re.I)
-FEEL = r"(?:\s*(?:['’]s)?\s*(?:dynamics?|feel|energy|levels?|tracks|music|band))"
+FEEL = r"(?:\s*(?:['’]s)?\s*(?:" + dynamics.FEEL + r"|tracks|music|band)\b)"
 
 
 def wanted(text: str) -> bool:

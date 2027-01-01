@@ -63,7 +63,8 @@ desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/act
 - The chat reads what's saved. If the song open in the Song editor has changes that aren't, it asks to save them before it answers.
 - **Dynamics** (`dynamics.py`), "use Verse 3 dynamics for Verse 1 and Verse 2": Bridgework hears it and swaps only the audio of those
   blocks, as dropping a section onto another does in the Arrangements tab. Lyrics stay with their own sections and nothing moves. If
-  it isn't clear whose dynamics, or where, it asks. The model has `use_dynamics` for wording that isn't heard.
+  it isn't clear whose dynamics, or where, it asks. Feel, vibe, energy, intensity and the like are the same thing (`FEEL`). Volume
+  and levels are too, but only from one section to another: "keys volume down in Verse 1" is a mix. The model has `use_dynamics` for wording that isn't heard.
 - **Vocal tracks are off** on a block that plays another section's audio, as they'd sing its words (`"vocals": false` on the block).
   "Keep the vocals" in the message leaves them on, and so does Vocals in the Arrangements tab. An arrangement saved without it plays
   as it always did.
