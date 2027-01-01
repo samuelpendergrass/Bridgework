@@ -326,7 +326,7 @@ def build_song(folder: Path, template: Path, routes=None, sequence=None, arrange
     cue_notes, left_out = [], []
     end = placements[-1].dst_end + placements[-1].tail if placements else song.length
     cue_tracks = cues.tracks([{"song": song, "placements": placements, "cues": cues.load(folder), "start": 0.0, "end": end}],
-                             cues.devices(folder), left_out)
+                             cues.with_boards(folder, cues.devices(folder)), left_out)
     als.write_als(out, song_import.build(song, template, placements, group, clips, mix=mix, colors=_colors_for(folder),
                                               bpm=bpm, cue_tracks=cue_tracks, notes=cue_notes))
     for t in cue_tracks:

@@ -687,29 +687,41 @@ def fit_cues(placed, ps: PlacedSong, next_start: Optional[float]):
     return None, out
 
 
-def cue_parts(layout: Layout) -> List[dict]:
-    """The songs with cues, as cues.fires takes them: each song's own cues, where it plays in the service."""
+def cue_parts(layout: Layout, production=None) -> List[dict]:
+    """The songs with cues, as cues.fires takes them: each song's own cues, or the ones this service has instead, where it
+    plays in the service."""
     from . import cues
+    own, picks = getattr(production, "cues", None) or {}, getattr(production, "cue_presets", None) or {}
     parts = []
     for k, ps in enumerate(layout.songs):
-        got = cues.load(Path(ps.song.folder)) if getattr(ps.song, "folder", None) else []
-        if got:
+        if not getattr(ps.song, "folder", None):
+            continue
+        got, mine = cues.load(Path(ps.song.folder)), own.get(str(ps.item.id)) or {}
+        if got or any(mine.values()):
             end = layout.songs[k + 1].start if k + 1 < len(layout.songs) else ps.audio_end
             parts.append({"song": ps.song, "placements": ps.placements, "cues": got, "start": ps.start,
-                          "end": min(end, max(ps.audio_end, ps.end)), "ps": ps})
+                          "end": min(end, max(ps.audio_end, ps.end)), "ps": ps, "title": ps.title, "own": mine,
+                          "picks": picks.get(str(ps.item.id)) or {}})
     return parts
 
 
-def cue_tracks(layout: Layout, notes: List[str], spans: dict) -> List[dict]:
+def cue_devices(layout: Layout, production=None) -> List[dict]:
+    """The devices cues go to, with the boards this service plays."""
+    from . import cues
+    folder = next((Path(ps.song.folder) for ps in layout.songs if getattr(ps.song, "folder", None)), None)
+    return cues.with_boards(folder, cues.devices(folder), getattr(production, "cue_boards", None)) if folder else []
+
+
+def cue_tracks(layout: Layout, notes: List[str], spans: dict, production=None) -> List[dict]:
     """The service's MIDI and OSC cue tracks (cues.tracks)."""
     from . import cues
-    parts = cue_parts(layout)
+    parts = cue_parts(layout, production)
     if not parts:
         return []
     for p in parts:
         spans.setdefault("cues", []).append((p["ps"].start, p["ps"].end))
     bad: list = []
-    out = cues.tracks(parts, cues.devices(Path(parts[0]["song"].folder)), bad)
+    out = cues.tracks(parts, cue_devices(layout, production), bad)
     for part, text in bad:
         notes.append(Note(f"{part['ps'].label}: {text}", "cue-unsent", part["ps"].item.id))
     return out
@@ -874,7 +886,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
     # cues for other gear (cues.py), one track per device for the whole service
     from . import cues
     cue_notes: List[str] = []
-    parts += cues.in_order(cue_tracks(layout, notes, spans), bodies, lyrics, template_track, si._insert_arranger_clips, cue_notes)
+    parts += cues.in_order(cue_tracks(layout, notes, spans, production), bodies, lyrics, template_track, si._insert_arranger_clips, cue_notes)
     notes += [Note(n, "cue-output") for n in cue_notes]
 
     # one Reference track for the service, under the lyrics (like Click and Guide): each song's reference

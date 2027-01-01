@@ -198,7 +198,7 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
             "cores": [{"name": n, "sections": idx} for n, idx in ct.cores(song, text.mapping if text else {})],
             "builds": [p.name for p in sorted((Path(song.folder) / si.OUTPUT_FOLDER).glob("*.als"),
                                                key=lambda p: p.stat().st_mtime)],
-            "cues": cues.load(song.folder), "cue_devices": cues.devices(song.folder),
+            "cues": cues.load(song.folder), "cue_devices": cues.devices(song.folder), "cue_boards": cues.boards_for(song),
             "text": None if text is None else {"source": text.source, "edited": text.edited, "mapping": text.mapping,
                                                "blocks": [b.__dict__ for b in text.blocks],
                                                "timing": text.timing, "alternates": text.alternates,

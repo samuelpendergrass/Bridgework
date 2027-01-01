@@ -687,6 +687,9 @@ class Plan:
     lyrics_hold: Dict[str, Dict[str, float]] = field(default_factory=dict)   # plan item id -> section key -> beats
     #   its last words stay up past its end, over parts with no lyrics (otherwise lyric_text.hold_after)
     lyric_shift: Dict[str, float] = field(default_factory=dict)  # plan item id -> beats its lyric cues move (+ later)
+    cues: dict = field(default_factory=dict)       # plan item id -> device id -> cues this service has instead of the song's
+    cue_boards: dict = field(default_factory=dict)   # device id -> the pedalboard this service plays (boards.py)
+    cue_presets: dict = field(default_factory=dict)  # plan item id -> device id -> {n, name}: the board's preset for a song
 
     def countdown_id(self, pairs):
         return countdown_id(self.countdown, pairs)
@@ -718,7 +721,7 @@ def chosen(override: dict, name: str, default: str) -> str:
 
 
 def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
-    from . import layout as paths
+    from . import cues, layout as paths
     tinfo = template_info(template)
     prod = (state or {}).get("production") or {}
     vp = prod.get("video_pitch") if isinstance(prod.get("video_pitch"), dict) else {}
@@ -755,7 +758,8 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
                 dict((state or {}).get("item_pads") or {}),
                 opening_for(settings, prod), str(prod.get("countdown_key") or ""), si.clean_colors(settings.get("colors")),
                 clean_loops(prod.get("loops")), clean_output(prod.get("output") or settings.get("output")), none,
-                clean_loops(prod.get("lyrics_off")), clean_holds(prod.get("lyrics_hold")), clean_shifts(prod.get("lyric_shift")))
+                clean_loops(prod.get("lyrics_off")), clean_holds(prod.get("lyrics_hold")), clean_shifts(prod.get("lyric_shift")),
+                cues.clean_own(prod.get("cues")), *(dict(prod[k]) if isinstance(prod.get(k), dict) else {} for k in ("boards", "cue_presets")))
 
 
 def clean_holds(raw) -> Dict[str, Dict[str, float]]:

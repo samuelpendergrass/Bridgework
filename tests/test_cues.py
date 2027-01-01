@@ -1,13 +1,16 @@
 """MIDI and OSC cues kept with a song: where they land, what they send, and the tracks they make (cues.py)."""
+import base64
+import json
 import re
 import threading
+import zlib
 import xml.etree.ElementTree as ET
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
-from bridgework import als, app, cues, editor, library, libcache, made, midi_ports, song_import as si, songcache
+from bridgework import als, app, boards, cues, editor, library, libcache, made, midi_ports, song_import as si, songcache
 from bridgework.cli import build_song
 from tests.test_full_service import _build, _midi_track, _tracks_folder
 from tests.test_song_tab import _post
@@ -242,3 +245,106 @@ def test_the_service_editor_shows_what_the_build_sends(root):
     first, turned = [s for s in p["preview"]["segments"] if s.get("cues")]
     within = lambda s, c: next(x["name"] for x in s["sections"] if x["start"] <= c["bar"] < x["end"])
     assert [within(first, c) for c in first["cues"]] == ["Verse 1", "Chorus"] and [within(turned, c) for c in turned["cues"]] == ["Chorus", "Verse 1"]
+
+
+# ---- a pedalboard's own setlist (boards.py) -----------------------------------------------
+
+def hls(*presets):
+    """A setlist file as HX Edit is said to write one: (name, [snapshot names]) in order, None for an empty slot."""
+    def one(p):
+        if p is None:
+            return {"meta": {"name": "New Preset"}, "tone": {"dsp0": {"inputA": {}}, "snapshot0": {"@name": "SNAPSHOT 1", "@valid": True}}}
+        snaps = {f"snapshot{k}": {"@name": (p[1][k:k + 1] or [f"SNAPSHOT {k + 1}"])[0], "@valid": k < len(p[1])} for k in range(8)}
+        return {"meta": {"name": p[0]}, "tone": {"dsp0": {"block0": {}}, **snaps}}
+    raw = json.dumps({"meta": {"name": "Sunday"}, "presets": [one(p) for p in presets]}).encode()
+    return json.dumps({"encoding": {}, "encoded_data": base64.b64encode(zlib.compress(raw)).decode()})
+
+
+def snap(section, at, preset, name, p=0, s=0):
+    return cue(section, at, "d1", "snapshot", preset=preset, snap=name, p=p, s=s)
+
+
+def test_a_setlist_file_is_read_by_place_and_name():
+    b = boards.read(hls(("Center", ["Clean", "Lead"]), None, ("Morning Road", ["SNAPSHOT 1"])), "Sunday.hls")
+    assert [(p["n"], p["name"], [s for s in p["snaps"] if s]) for p in b["presets"]] == \
+        [(0, "Center", ["Clean", "Lead"]), (2, "Morning Road", ["SNAPSHOT 1"])]
+    assert boards.clean(json.loads(json.dumps(b))) == b
+    assert [boards.slot(n) for n in (0, 1, 5, 127)] == ["01A", "01B", "02B", "32D"]
+    one = json.dumps({"data": {"meta": {"name": "x"}, "tone": {}}})
+    for text, said in (("no", "isn't a Helix setlist"), ("[]", "isn't a Helix"), (one, "one preset"), (hls(None), "empty"),
+                       (json.dumps({"encoded_data": "AAAA"}), "isn't a Helix")):
+        with pytest.raises(ValueError, match=said):
+            boards.read(text)
+
+
+def test_sounds_are_found_by_name_wherever_they_are():
+    b = boards.read(hls(("Set 1", ["Angels intro", "Lead"]), ("Angels We Have H", ["Clean", "Lead", "Big"]), ("Oh", ["Lead"])))
+    at = lambda preset, name, **k: (lambda p, s, why: (p and p["n"], s, why))(*boards.find(b, {"preset": preset, "snap": name, "p": 9, "s": 0}, **k))
+    song = boards.for_song(b, "Angels We Have Heard On High (Live)")
+    assert song["n"] == 1 and boards.for_song(b, "Oh Holy Night") is None
+    assert at("angels we have h", "big") == (1, 2, "")
+    assert at("Gone", "Angels intro") == (0, 0, "")                           # only one sound has that name
+    assert at("Gone", "Lead")[2] == "the board has no preset called Gone"     # three do
+    assert at("Gone", "Lead", song=song) == (1, 1, "") and at("Set 1", "Lead", instead=song) == (1, 1, "")
+    assert at("Oh", "Big")[2] == "01C Oh has no snapshot called Big"
+
+
+def test_a_snapshot_cue_follows_a_newer_setlist(root, capsys):
+    f = road(root)
+    template = routed(root, "Helix")
+    cues.save_devices(f, [PEDALS])
+    cues.save(f, [snap(1, 0, "Road", "Clean", 3, 0), snap(2, 0, "Road", "Lead", 3, 1)])
+    sent = lambda: [(program, bank, [e.get("Value") for e in c.iter("FloatEvent")][0]) for c, (*_, program, bank, _) in zip(
+        next(t for t in ET.fromstring(als.read_als(build_song(f, template))).find("LiveSet/Tracks")
+             if t.find("Name/EffectiveName").get("Value") == "Helix").iter("MidiClip"), tracks(build_song(f, template))["Helix"][1])]
+    assert sent() == [(3, -1, "0"), (3, -1, "1")]                                          # no board: as they were made
+    config = root / "Config"
+    boards.save(config, "d1", dict(boards.read(hls(None, ("Road", ["Lead", "x", "Clean"]))), bank=2))
+    assert sent() == [(1, 2, "2"), (1, 2, "0")]
+    boards.save(config, "d1", boards.read(hls(("Road", ["Lead"]))))
+    capsys.readouterr()
+    assert sent() == [(0, -1, "0")]
+    assert "01A Road has no snapshot called Clean" in capsys.readouterr().out
+
+
+def test_a_service_has_its_own_board_and_cues(root):
+    f = road(root)
+    routed(root, "Helix")
+    cues.save_devices(f, [PEDALS, MA3])
+    cues.save(f, [snap(1, 0, "Road", "Lead"), cue(2, 0, "d3", "message", "Blue", text="/go 1")])
+    boards.save(root / "Config", "d1", boards.read(hls(("Road", ["Lead"]))))
+    _build(root)
+    p = app.plan_payload(root, "1", "made-up")
+    songs = lambda p: [s for s in p["preview"]["segments"] if s.get("cues")]
+    first, second = (p["items"][s["row"]]["id"] for s in songs(p))
+    key = songs(p)[0]["sections"][-2]["key"]
+    state = dict(p["state"], production={
+        "boards": {"d1": boards.read(hls(None, ("Drive", ["Lead"]), ("Own", ["Big"])))},
+        "cue_presets": {second: {"d1": {"n": 1, "name": "Drive"}}},
+        "cues": {first: {"d1": [{"key": key, "at": 4, "do": "snapshot", "v": {"preset": "Own", "snap": "Big"}},
+                                {"key": "Gone#1", "at": 0, "do": "program", "v": {"n": 9}}]}}})
+    app.save_state(root, p["folder"], state, p["state_rev"])
+    p = app.plan_payload(root, "1", "made-up")
+    a, b = songs(p)
+    pedal = lambda s: [(c["key"], c["at"], c["what"], c["why"]) for c in s["cues"] if c["id"] == "d1"]
+    assert pedal(a) == [(key, 4, "Big · 01C Own", "")] and [c["label"] for c in a["cues"] if c["id"] == "d3"] == ["Blue"]
+    assert pedal(b) == [("Verse 1#1", 0, "Lead · 01B Drive", "")]
+    assert [(d["name"], d["own"]) for d in p["preview"]["boards"]] == [("Helix", True)]
+    plan = app.production_plan(root, p["state"])
+    assert (plan.cues[first]["d1"][0]["v"]["snap"], list(plan.cue_boards), list(plan.cue_presets)) == ("Big", ["d1"], [second])
+
+
+def test_the_editor_keeps_a_board_with_its_device(root):
+    f = road(root)
+    cues.save_devices(f, [PEDALS, MA3])
+    server = ThreadingHTTPServer(("127.0.0.1", 0), editor.make_handler(f))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    send = lambda **b: _post(server.server_address[1], "/api/cue-board", b)
+    try:
+        code, got = send(device="d1", file="Sunday.hls", text=hls(("Morning Road", ["Lead"])), bank=2)
+        assert code == 200 and (got["boards"]["d1"]["song"], got["boards"]["d1"]["bank"]) == (0, 2)
+        assert send(device="d1", text=hls(None, ("Morning Road", ["Lead"])))[1]["boards"]["d1"]["bank"] == 2      # kept with a newer one
+        assert send(device="d1", text="x")[0] == 400 and send(device="d3", text=hls(("a", ["b"])))[0] == 400
+        assert send(device="d1", remove=True)[1]["boards"] == {} and boards.load(root / "Config", "d1") is None
+    finally:
+        server.shutdown()

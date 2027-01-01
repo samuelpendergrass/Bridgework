@@ -29,7 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import shared
-from . import cues
+from . import boards, cues
 from . import lyric_text as lt
 from . import layout as paths
 from . import guide_choice
@@ -60,7 +60,7 @@ WRITES = {"/api/song": ["lyrics"], "/api/import/pro": ["lyrics"], "/api/import/t
           "/api/import/link": ["lyrics"],
           "/api/pc/import": ["lyrics"], "/api/settings": ["settings", "custom"], "/api/arrangements": ["settings"], "/api/names": ["settings"],
           "/api/reference/upload": ["settings", "custom"], "/api/reference/delete": ["settings", "custom"], "/api/reference/convert": ["settings", "custom"], "/api/reference/from-set": ["settings", "custom"], "/api/key": ["settings"], "/api/tracks/add": ["custom"], "/api/tracks/use": ["custom"],
-          "/api/tracks/role": ["custom"], "/api/tracks/delete": ["custom"], "/api/set-reference": ["settings"], "/api/sections": ["settings", "cues"], "/api/cues": ["cues"], "/api/cue-devices": [], "/api/guide-count": ["settings"],
+          "/api/tracks/role": ["custom"], "/api/tracks/delete": ["custom"], "/api/set-reference": ["settings"], "/api/sections": ["settings", "cues"], "/api/cues": ["cues"], "/api/cue-devices": [], "/api/cue-board": [], "/api/guide-count": ["settings"],
           "/api/custom": ["custom"], "/api/custom/take": ["custom"],
           "/api/sets/add": ["settings"], "/api/colors": ["settings"], "/api/build": [], "/api/arrangement/build": [], "/api/export": [], "/api/made": ["settings", "lyrics", "custom", "cues"], "/api/rehearsal/save": [], "/api/stems/save": []}
 # requests whose answer is the whole song again (the page replaces what it had)
@@ -459,6 +459,17 @@ def make_handler(song_folder: Path):
                     return self._send(200, {"cues": cues.save(song_folder, body.get("cues"))})
                 if path == "/api/cue-devices":   # shared by every song (Config)
                     return self._send(200, {"devices": cues.save_devices(song_folder, body.get("devices"))})
+                if path == "/api/cue-board":     # a pedalboard's setlist file for a device ("text"), its place on the Helix, or gone
+                    config, did = config_for(song_folder), str(body.get("device") or "")
+                    if not any(d["id"] == did and d["type"] == "midi" for d in cues.devices(song_folder)):
+                        raise ValueError("That device was removed.")
+                    b = boards.load(config, did)
+                    if "text" in body:
+                        b = dict(boards.read(str(body["text"]), str(body.get("file") or "")), bank=(b or {}).get("bank"))
+                    if "bank" in body and b:
+                        b["bank"] = body["bank"]
+                    boards.save(config, did, None if body.get("remove") else b)
+                    return self._send(200, {"boards": cues.boards_for(song())})
                 if path == "/api/reveal":        # the Files chip: open a folder the set plays from in Finder
                     rel = str(body.get("path") or "")
                     lib = next((d for d in song_folder.parents if d.name == "Library"), None)

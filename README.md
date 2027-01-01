@@ -135,6 +135,15 @@ sent by AbleSet Pro.
 In the Service editor, a song's sections show its cues under the lyrics, where each one
 plays in that service and what it sends. Click one to see it or edit it in the song.
 
+**A Helix setlist.** Instead of typing numbers, import the setlist a guitarist exports from
+HX Edit (a `.hls` file). Its presets and snapshots show by name: drag one onto a section, or
+play the song and press 1 to 8 to drop that snapshot at the playhead. In the Song editor the
+setlist is shared by every song. In the Service editor it is for that service only, and so
+are the sounds you place there. Each song starts on the preset with its name, and you can
+pick another. Sounds are found by name when a set is built, so a newer export only changes
+the numbers that are sent, and any sound that isn't on the board any more is marked and left
+out.
+
 ### Rehearsal tracks
 
 On the Song editor's **Stem Mix** and **Custom tracks** tabs, the **Rehearsal** column

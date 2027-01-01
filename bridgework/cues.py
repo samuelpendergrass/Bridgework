@@ -8,7 +8,8 @@ lands (`place`). `place` and `tracks` take the list of cues, so a service can co
 
 Devices are shared by every song (Config/settings.json "cue_devices"): a cue names one by id, so moving the desk to
 another address is one change. A device is a name and MIDI or OSC, nothing about a make of gear: TYPES says what each can be
-told, and `message` turns that into what is sent.
+told, and `message` turns that into what is sent. A "snapshot" is a sound picked by name from the board's own setlist file
+(boards.py): {"preset", "snap"}, and the numbers it had then {"p", "s"}; what's sent is looked up when a set is built.
 
 How each thing gets out of Live:
   * MIDI: a clip on a track named for the device, going to the output picked in Settings > Production tracks
@@ -24,7 +25,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape, unescape
 
-from . import shared
+from . import boards, shared
 from . import song_import as si
 
 FILE = "cues.json"
@@ -36,7 +37,7 @@ EARLIEST = -16.0         # beats before its section a cue can be
 TYPES = {
     "midi": {"name": "MIDI",
              "do": {"program": [("n", 0, 127, 0), ("bank", -1, 127, -1)], "cc": [("n", 0, 127, 0), ("value", 0, 127, 127)],
-                    "note": [("n", 0, 127, 60), ("velocity", 1, 127, 127)]}},
+                    "note": [("n", 0, 127, 60), ("velocity", 1, 127, 127)], "snapshot": []}},
     "osc": {"name": "OSC", "osc": True, "port": 8000, "do": {"message": []}},
 }
 
@@ -97,6 +98,22 @@ def devices(song_folder: Path) -> List[dict]:
         return []
 
 
+def with_boards(song_folder: Path, devs: List[dict], own: Optional[dict] = None) -> List[dict]:
+    """The devices, each with its "board" (boards.py) if it has one: a service's `own`, by device id, over the shared one."""
+    from . import layout
+    config = layout.config_for_song(song_folder)
+    return [dict(d, board=boards.clean((own or {}).get(d["id"])) or boards.load(config, d["id"])) if d["type"] == "midi" else d for d in devs]
+
+
+def boards_for(song: si.Song) -> Dict[str, dict]:
+    """The pedalboards for the Song editor, by device id, each with the preset named for the song ("song", or None)."""
+    out = {}
+    for d in with_boards(Path(song.folder), devices(Path(song.folder))):
+        if d.get("board"):
+            out[d["id"]] = dict(d["board"], song=(boards.for_song(d["board"], song.title) or {}).get("n"))
+    return out
+
+
 def save_devices(song_folder: Path, raw) -> List[dict]:
     from . import layout
     got = clean_devices(raw)
@@ -131,7 +148,10 @@ def clean(raw) -> List[dict]:
         if not cid or cid in ids:
             cid = next(f"c{k}" for k in range(1, 10 ** 6) if f"c{k}" not in ids)
         ids.add(cid)
-        vals = {"text": _text(v.get("text"), 400)} if do == "message" else {k: _int(v.get(k), lo, hi, d) for k, lo, hi, d in spec}
+        vals = ({"text": _text(v.get("text"), 400)} if do == "message" else
+                {"preset": _text(v.get("preset"), 60), "snap": _text(v.get("snap"), 60), "p": _int(v.get("p"), 0, 127, 0),
+                 "s": _int(v.get("s"), 0, boards.SNAPSHOTS - 1, 0)} if do == "snapshot" else
+                {k: _int(v.get(k), lo, hi, d) for k, lo, hi, d in spec})
         out.append({"id": cid, "section": section, "at": at, "device": _text(c.get("device"), 24), "do": do, "v": vals,
                     "label": _text(c.get("label"), 60)})
     return sorted(out, key=lambda c: (c["section"], c["at"]))
@@ -210,6 +230,31 @@ def place(song: si.Song, placements: List[si.Placement], cues: List[dict]) -> Li
     return sorted(out, key=lambda x: x[0])
 
 
+def clean_own(raw) -> Dict[str, Dict[str, List[dict]]]:
+    """A service's own cues, {plan item id: {device id: [cue]}}: they play instead of the song's for that device. Each is kept
+    by the section as the service plays it ("key": "Chorus#2"), so two choruses can differ."""
+    out: Dict[str, Dict[str, List[dict]]] = {}
+    for item, devs in raw.items() if isinstance(raw, dict) else []:
+        for did, got in devs.items() if isinstance(devs, dict) else []:
+            if not isinstance(got, list):
+                continue
+            mine = []
+            for c in got:
+                one = clean([dict(c, section=0, device=did)]) if isinstance(c, dict) and isinstance(c.get("key"), str) else []
+                mine += [dict(one[0], key=c["key"])] if one else []
+            out.setdefault(str(item), {})[str(did)] = mine
+    return out
+
+
+def place_own(placements: List[si.Placement], cues: List[dict]) -> List[Tuple[float, dict]]:
+    """(beat, cue) for a service's own cues. One whose section isn't in the arrangement any more is silent."""
+    from .production import section_keys
+    at = dict(zip(section_keys([p.name for p in placements]), placements))
+    got = [(max(0.0, at[c["key"]].dst_start + c["at"]), c) for c in cues
+           if c["key"] in at and c["at"] < at[c["key"]].dst_end - at[c["key"]].dst_start - 1e-6]
+    return sorted(got, key=lambda x: x[0])
+
+
 # ---- what's sent -----------------------------------------------------------------------
 
 def describe(cue: dict) -> str:
@@ -217,12 +262,13 @@ def describe(cue: dict) -> str:
     v, do = cue["v"], cue["do"]
     return {"program": lambda: f"Program {v['n']}" + (f", bank {v['bank']}" if v["bank"] >= 0 else ""),
             "cc": lambda: f"CC {v['n']} = {v['value']}",
-            "note": lambda: f"Note {v['n']}"}.get(do, lambda: v.get("text", ""))()
+            "note": lambda: f"Note {v['n']}",
+            "snapshot": lambda: f"{v['snap']} · {boards.slot(v['p'])} {v['preset']}"}.get(do, lambda: v.get("text", ""))()
 
 
 def message(device: dict, cue: dict) -> Optional[tuple]:
-    """What a cue sends: ("program", bank or None, number), ("note", number, velocity), ("cc", number, value) or
-    ("osc", command). None when it isn't something this device can be told, or it isn't filled in."""
+    """What a cue sends: ("program", bank or None, number), ("note", number, velocity), ("cc", number, value),
+    ("snapshot", bank or None, program, snapshot) or ("osc", command). None when it isn't something this device can be told, or it isn't filled in."""
     do, v = cue["do"], cue["v"]
     if do not in TYPES[device["type"]]["do"]:
         return None
@@ -232,6 +278,8 @@ def message(device: dict, cue: dict) -> Optional[tuple]:
         return "note", v["n"], v["velocity"]
     if do == "cc":
         return "cc", v["n"], v["value"]
+    if do == "snapshot":
+        return "snapshot", (device.get("board") or {}).get("bank"), v["p"], v["s"]
     return ("osc", v["text"]) if v["text"].startswith("/") and len(v["text"]) > 1 else None
 
 
@@ -284,7 +332,8 @@ def _midi_clips(rows) -> List[str]:
     for t, name, msg, end in rows:
         t = max(t, spots[-1]["t"]) if spots else t
         last = spots[-1] if spots and t - spots[-1]["t"] < MIN_CLIP - 1e-6 else None
-        if last is not None and (last["program"] if msg[0] == "program" else msg[1] in last[msg[0]]):
+        if last is not None and (last["program"] or boards.SNAPSHOT_CC in last["cc"] if msg[0] == "snapshot" else
+                                 last["program"] if msg[0] == "program" else msg[1] in last[msg[0]]):
             t, last = last["t"] + MIN_CLIP, None
         if last is None:
             last = {"t": t, "end": end, "names": [], "program": None, "note": {}, "cc": {}}
@@ -292,6 +341,8 @@ def _midi_clips(rows) -> List[str]:
         last["names"].append(name)
         if msg[0] == "program":
             last["program"] = msg[1:]
+        elif msg[0] == "snapshot":                    # the preset and which of its snapshots, together
+            last["program"], last["cc"][boards.SNAPSHOT_CC] = msg[1:3], msg[3]
         else:
             last[msg[0]][msg[1]] = msg[2]
     return [_midi_clip(" + ".join(s["names"]), s["t"], _clip_end(s["t"], s["end"], spots[i + 1]["t"] if i + 1 < len(spots) else None), i,
@@ -310,17 +361,40 @@ def _osc_clips(rows) -> List[str]:
             for i, (t, cmds, end) in enumerate(spots)]
 
 
+def _sound(part: dict, d: Optional[dict], picks: dict, cue: dict) -> Tuple[dict, str]:
+    """A snapshot cue with the preset and snapshot the board has it at now, and why it can't be sent ("")."""
+    if cue["do"] != "snapshot" or not d:
+        return cue, ""
+    board, v = d.get("board"), cue["v"]
+    pick = picks.get(d["id"]) if "key" not in cue else None      # (a service's own cues say their preset themselves)
+    instead = boards.by_name(board, pick.get("name"), pick.get("n")) if board and isinstance(pick, dict) else None
+    if instead is not None:                           # stands in for the song's main preset, not for another it also uses
+        mine = [c["v"]["preset"] for c in part["cues"] if c["device"] == d["id"] and c["do"] == "snapshot"]
+        if mine and v["preset"] != max(mine, key=mine.count):
+            instead = None
+    p, k, why = boards.find(board, v, instead, boards.for_song(board, part.get("title") or part["song"].title))
+    return (cue if why else dict(cue, v=dict(v, preset=p["name"], p=p["n"], s=k))), why
+
+
 def fires(parts, devs: List[dict]) -> List[dict]:
     """Every cue as it plays in a set, in order: [{part, t, cue, device, why, msg}]. `parts`: one per song, {song,
-    placements, cues, start, end}, in beats of the set; nothing plays at or past `end`. `why`: it won't be sent, and why
-    (`device` is None if it was removed). The build and the Service editor both go by this, so what's shown is what's sent."""
+    placements, cues, start, end}, in beats of the set; nothing plays at or past `end`. A service adds "own" (clean_own, for
+    this song), "picks" ({device id: {n, name}}, the board's preset for it) and "title". `devs` come with their boards
+    (with_boards). `why`: it won't be sent, and why (`device` is None if it was removed). A snapshot cue has the numbers it's
+    sent with. The build and the Service editor both go by this, so what's shown is what's sent."""
     by_id, out = {d["id"]: d for d in devs}, []
     for part in parts:
-        for t, c in place(part["song"], part["placements"], part["cues"]):
+        own = part.get("own") or {}
+        got = place(part["song"], part["placements"], [c for c in part["cues"] if c["device"] not in own])
+        for cs in own.values():
+            got += place_own(part["placements"], cs)
+        for t, c in sorted(got, key=lambda x: x[0]):
             t += part["start"]
             if t < part["end"] - 1e-6:
                 d = by_id.get(c["device"])
-                out.append({"part": part, "t": t, "cue": c, "device": d, "why": why_not(d, c), "msg": message(d, c) if d else None})
+                c, lost = _sound(part, d, part.get("picks") or {}, c)
+                why = why_not(d, c) or lost
+                out.append({"part": part, "t": t, "cue": c, "device": d, "why": why, "msg": message(d, c) if d and not why else None})
     return out
 
 
