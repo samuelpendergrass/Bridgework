@@ -41,8 +41,9 @@ function header(m){m.append($("div",{class:"crumb",text:"Song editor"}));
    $("i",{class:"tmark "+t.st,"aria-label":t.st==="ok"?"done":t.st==="miss"?"needs something":"optional"}),l)}));
  // in the app, the title bar above holds Import, Export, Save and Save & build; this row is the tabs, then
  // undo and redo, always in the same place (greyed out on a tab with nothing to undo)
+ const top=document.getElementById("edtop");top.replaceChildren();
  if(emb){const u=undoFor(),ids=lyr?["undobtn","redobtn"]:onRefTab()?["refundo","refredo"]:["tbundo","tbredo"];
-  m.append($("header",{},tabs,$("span",{style:"flex:1"}),
+  top.append($("header",{},tabs,$("span",{style:"flex:1"}),
    $("span",{class:"status",id:"status",text:(tab==="arrange"?arrDirty:(dirty||settingsDirty))?"Unsaved changes":""}),
    $("button",{id:ids[0],title:"Undo (⌘Z)",onclick:u.undo||(()=>{}),...(u.canUndo?{}:{disabled:""})},"↶"),
    $("button",{id:ids[1],title:"Redo (⇧⌘Z)",onclick:u.redo||(()=>{}),...(u.canRedo?{}:{disabled:""})},"↷")));
