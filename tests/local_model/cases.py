@@ -67,5 +67,22 @@ W=[
  dict(id="w2",intro=True,say0="use the turnaround as the intro to all hail king jesus",song=H,secs=[[4,2,3,5,6,8,9,10]],use=(S1,"102")),
  dict(id="w3",intro=True,say0="skip the bridge on all hail king jesus this weekend",song=H,secs=[[1,2,3,5,6,9,10]],use=(S1,"102")),
 ]
+# more ways of asking for another intro: the rest of what the weekend plays has to follow it
+AH=dict(intro=True,song=H,use=(S1,"102")); LA=dict(intro=True,song="Lord Almighty",use=(S1,"101"))
+I=[
+ dict(AH,id="i1",say0="start all hail king jesus with the turnaround",secs=[[4,2,3,5,6,8,9,10]]),
+ dict(AH,id="i2",say0="i want an alternate intro for all hail king jesus, use the bridge",secs=[[8,2,3,5,6,8,9,10]]),
+ dict(LA,id="i3",say0="can we do lord almighty with the bridge chords as the intro this weekend",secs=[[6,2,3,5,6,7,9,10],[6,7,2,3,5,6,7,9,10]]),
+ dict(AH,id="i4",say0="for sunday open all hail king jesus with the down chorus instead of the regular intro",secs=[[9,2,3,5,6,8,9,10]]),
+ dict(LA,id="i5",say0="make an alternate version of lord almighty that starts with the down chorus then goes into verse 1",secs=[[8,2,3,5,6,7,9,10]]),
+ dict(AH,id="i6",say0="new intro for all hail king jesus from the instrumental, then the song like normal",secs=[[7,2,3,5,6,8,9,10]]),
+ dict(LA,id="i7",say0="lord almighty, intro with chorus chords",secs=[[3,2,3,5,6,7,9,10],[8,2,3,5,6,7,9,10]]),
+ dict(AH,id="i8",say0="come in on the turnaround for all hail king jesus and then verse 1",secs=[[4,2,3,5,6,8,9,10]]),
+] + [dict(AH,intro="v3",id=f"v{n}",say0=t,secs=[[6,2,3,4,5,9,10,11]]) for n,t in enumerate([
+ "use the turnaround as the intro to all hail king jesus",
+ "start all hail king jesus with the turnaround",
+ "all hail king jesus, start from the turnaround then go to verse 1",
+ "can you make the turnaround the intro on all hail king jesus",
+ "i want to start all hail king jesus on the turnaround instead of the intro"],1)]
 for c in C+N+F: c.setdefault("song",{"n-existing":G,"f7":G}.get(c["id"],H))
-ALL=C+N+F+L+M+W
+ALL=C+N+F+L+M+W+I

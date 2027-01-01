@@ -17,6 +17,9 @@ INTRO = {
  "All Hail King Jesus": ("C", ["Intro","Verse 1","Chorus","Turnaround","Verse 2","Chorus","Instrumental","Bridge","Chorus*","Ending"], [("Weekend", ["Intro","Verse 1","Chorus","Verse 2","Chorus 2nd","Bridge","Chorus 3rd","Ending"])]),
  "Lord Almighty": ("D", ["Intro","Verse 1","Chorus","Verse 2","Chorus","Bridge","Bridge","Chorus*","Chorus","Ending"], [("Weekend", ["Intro","Verse 1","Chorus","Chorus 2nd","Bridge","Bridge 2nd","Chorus 4th","Ending"])]),
 }
+# Sam's All Hail went from the turnaround to Verse 3, the section recorded after it, instead of Verse 1
+VERSE3 = dict(INTRO, **{"All Hail King Jesus": ("C", ["Intro","Verse 1","Chorus","Verse 2","Chorus","Turnaround","Verse 3","Chorus","Bridge","Chorus*","Ending"],
+    [("Weekend", ["Intro","Verse 1","Chorus","Verse 2","Chorus 2nd","Bridge","Chorus 4th","Ending"])])})
 STEMS = {"Click": None, "Guide": None, "Drums": 0.0, "Bass": 0.1, "Piano": 0.35, "EG 1": 0.3, "EG 2": 0.3, "Keys": 0.5, "Pad": 1, "BGVs": 0.5}
 def place(secs, said):
     """"Chorus 2nd" as the Arrangements tab saves it: the name, and which place in the recording's own list."""
@@ -30,7 +33,7 @@ def build(root: Path, intro=False):
     from bridgework import song_import as si, libcache, songcache
     libcache._mem = None; songcache._facts = None
     tr = _tracks_folder(root/"Tracks")
-    songs = INTRO if intro else SONGS
+    songs = VERSE3 if intro == "v3" else INTRO if intro else SONGS
     for title,(key,secs,arrs) in songs.items():
         f = tr/"Library"/f"{title}-The Examples-{key}-120.00bpm"; (f/"MultiTracks").mkdir(parents=True)
         marks=[("Count Off",0)]; down=[]
@@ -53,7 +56,7 @@ def build(root: Path, intro=False):
           **({"songs":{i:{"arrangement":{"name":n,"sequence":[place(songs_[t][1],x) for x in q],"library":True}} for i,(t,n,q) in plays.items()}} if plays else {})}))
     if intro:
         A,L="All Hail King Jesus","Lord Almighty"
-        plan("Sunday",SUN,[("101",L,"D"),("102",A,"C")],{"101":(L,*INTRO[L][2][0]),"102":(A,*INTRO[A][2][0])})
+        plan("Sunday",SUN,[("101",L,"D"),("102",A,"C")],{"101":(L,*songs[L][2][0]),"102":(A,*songs[A][2][0])})
         return tr
     H,S,G=("All Hail King Jesus","C"),("I Speak Jesus","E"),("Goodness Of God","G")
     plan("Sunday",SUN,[("101",*G),("102",*S),("103",*H)])
