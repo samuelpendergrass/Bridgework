@@ -26,10 +26,10 @@ function chLooking(){const ctx=chContext(),w=view==="editor"&&ed.folder?openInEd
  const out={song:ctx.title?{key:ctx.song,text:ctx.title,title:"The song it means unless you name another"}:null,
   arrangement:c&&c.song===ctx.song&&!chMixed(c)?{key:c.name,text:c.name,fixed:true,title:"The change that’s waiting: another one adds to it"}:at.arrangement?{key:at.arrangement,text:at.arrangement,open:true,title:"The arrangement that’s open: changes start from it"}:
    r&&r.arrangement?{key:r.arrangement,text:r.arrangement,title:"What the service plays: changes start from it. Leave it out to start from the whole song"}:at.shown?{key:at.shown,text:at.shown,fixed:true,title:"The whole song"}:null,
-  section:at.section?{key:at.name+"/"+at.section+"/"+at.nth,at:{section:at.section,name:at.name,nth:at.nth},text:at.name,title:(at.picked?"The section that’s picked":"Where playback is")+": “this section” and “here” mean it"}:null};
+  section:at.section?{key:at.name+"/"+at.section+"/"+at.nth,at:{section:at.section,name:at.name,nth:at.nth},text:at.name,color:sectionColor(at.name),title:(at.picked?"The section that’s picked":"Where playback is")+": “this section” and “here” mean it"}:null};
  for(const k in out)if(out[k]&&chOff[k]===out[k].key||k!=="song"&&!out.song)out[k]=null;else if(out[k])delete chOff[k];
  return out}
-const chLabel=(k,x)=>h("span",{class:"chctx",title:x.title},h("span",{text:x.text}),x.fixed?"":h("button",{title:"Leave this out","aria-label":"Leave out "+x.text,onclick:()=>{chOff[k]=x.key;chDraw()}},svg(CHICON.x,11)));
+const chLabel=(k,x)=>h("span",{class:"chctx",title:x.title},x.color?h("i",{style:"background:"+x.color}):"",h("span",{text:x.text}),x.fixed?"":h("button",{title:"Leave this out","aria-label":"Leave out "+x.text,onclick:()=>{chOff[k]=x.key;chDraw()}},svg(CHICON.x,11)));
 
 // what goes along with a message: what the labels say, and nothing they don't
 function chSends(){const ctx=chContext(),x=chLooking();if(!x.song)return {service:ctx.service,song:"",item:"",title:""};

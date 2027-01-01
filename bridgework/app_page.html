@@ -730,7 +730,7 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 .chinput:empty::before{content:attr(data-ph);color:var(--dim)}
 .chsend{flex:none;width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--accent);color:var(--accent-ink)}.chsend:disabled{opacity:1}
 .chctx,.chtag{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border:1px solid var(--line2);border-radius:99px;font-size:12.5px;line-height:1.5;color:var(--soft);white-space:nowrap}
-.chctx{position:relative;max-width:230px;min-width:0;border:0;padding:0;color:var(--dim)}.chctx+.chctx::before{content:"·";margin-right:4px}.chctx span{overflow:hidden;text-overflow:ellipsis}.chctx button{flex:none;display:grid;place-items:center;width:17px;height:17px;position:absolute;right:-15px;padding:0;border:0;border-radius:50%;background:var(--n25);color:var(--text);opacity:0;z-index:1}.chctx:hover button,.chctx button:focus-visible{opacity:1}.chctx button:hover{background:var(--raise);color:var(--text)}.chctxs{display:flex;gap:9px;min-width:0;flex:0 1 auto}.chtag.attn{border-color:var(--attn-line2);color:var(--attn-lt)}.chtag.ok{border-color:var(--accent-line2);color:var(--accent)}
+.chctx{position:relative;max-width:230px;min-width:0;border:0;padding:0;color:var(--dim)}.chctx+.chctx::before{content:"·";margin-right:4px}.chctx i{flex:none;width:9px;height:9px;border-radius:3px}.chctx span{overflow:hidden;text-overflow:ellipsis}.chctx button{flex:none;display:grid;place-items:center;width:17px;height:17px;position:absolute;right:-15px;padding:0;border:0;border-radius:50%;background:var(--n25);color:var(--text);opacity:0;z-index:1}.chctx:hover button,.chctx button:focus-visible{opacity:1}.chctx button:hover{background:var(--raise);color:var(--text)}.chctxs{display:flex;gap:9px;min-width:0;flex:0 1 auto}.chtag.attn{border-color:var(--attn-line2);color:var(--attn-lt)}.chtag.ok{border-color:var(--accent-line2);color:var(--accent)}
 .chsugs{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:20px}.chsug{padding:9px 16px;border:1px solid var(--line2);border-radius:99px;background:none;color:var(--soft)}.chsug:hover{background:var(--panel2);color:var(--text)}
 .chsec{display:inline-block;padding:0 9px;border-radius:6px;color:#fff;font-weight:600;line-height:1.55;white-space:nowrap}
 .chcard{display:flex;flex-direction:column;gap:14px;padding:16px 18px;border:1px solid var(--line2);border-radius:14px;background:var(--panel);font-size:14px;white-space:normal}.chcard.past{opacity:.6}
@@ -742,10 +742,14 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 .chmix{flex:1;display:flex;flex-wrap:wrap;gap:6px;min-width:0}.chmix span{padding:4px 10px;border-radius:7px;background:var(--n10);color:var(--soft);font-size:12.5px;white-space:nowrap}.chmix .off{color:var(--dim);text-decoration:line-through;background:none;border:1px dashed var(--line2)}.chmix .moved{outline:1.5px solid var(--accent);outline-offset:-1px}
 .chfacts{display:flex;flex-wrap:wrap;gap:8px;color:var(--soft);font-size:13.5px}.chfacts div{flex:1 1 220px;padding:9px 12px;border-radius:9px;background:var(--n10)}
 #chstrip{flex:none;margin:6px 16px 14px;border-radius:24px;overflow:hidden;z-index:6}
-/* plain on purpose: the send button is the field's only color, so a section picked in it is gray too */
+/* plain on purpose: only the send button and the sections have a color */
 #chstrip,.chbox{border:1px solid var(--line);background:var(--n17)}#chstrip:focus-within,.chbox:focus-within{border-color:var(--line2)}
-.chinput .chsec{background:var(--n32)!important;color:var(--text)}
-.chrow{min-height:54px;padding:6px 14px 6px 20px;display:flex;align-items:center;gap:12px}.chrow+.chrow{border-top:1px solid var(--line)}
+.chrow{min-height:54px;padding:6px 14px 6px 20px;display:flex;align-items:center;gap:12px}.chtype{box-sizing:border-box;transition:min-height .16s ease}#chstrip{transition:margin-top .16s ease}
+/* clicked in, or with something typed: it grows up over the page, which stays where it is. The labels and Send don't move */
+#chstrip:has(.chinput:focus,.chinput:not(:empty)){margin-top:-44px}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chtype{min-height:104px;flex-wrap:wrap;justify-content:flex-end;align-content:space-between;padding-top:13px;padding-bottom:10px;gap:6px 12px}
+#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chinput{flex:1 0 100%}
+@media (prefers-reduced-motion:reduce){.chtype,#chstrip{transition:none}}
+.chrow+.chrow{border-top:1px solid var(--line)}
 .chrow .chinput{font-size:15px;max-height:4.8em}.chname{white-space:nowrap}.chwhat{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;color:var(--soft)}
 .chchange{flex-wrap:wrap}.chchange .chwhat{flex:9 1 120px}.chrow.chlook{min-height:0;padding-top:9px;padding-bottom:9px}.chlook .prog{flex:1}
 .chsaid{flex:1;min-width:0;max-height:7.5em;overflow:auto;white-space:pre-line;overflow-wrap:anywhere}
@@ -760,7 +764,7 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 .chmark{outline:2px dashed var(--attn);outline-offset:-1px}
 body.haschat .toast{bottom:92px}
 .lmlist{display:flex;flex-direction:column;gap:10px}.lmrow{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:9px}.lmrow.on{border-color:var(--accent-line2)}
-@media (max-width:1180px){.chrow .chctxs{display:none}}
+@media (max-width:1180px){.chrow .chinput:empty:not(:focus)~.chctxs{display:none}}
 </style>
 <style id="theme">__THEME__</style></head>
 <body>
@@ -779,7 +783,7 @@ body.haschat .toast{bottom:92px}
  <div class="edbar" id="edbar"></div>
  <iframe id="ed" title="Song editor"></iframe>
 </div>
-<section id="chstrip" aria-label="Chat" hidden></section>
+<section id="chstrip" aria-label="Chat" hidden onmousedown="if(document.activeElement.id==='chinput'&&!event.target.closest('#chinput'))event.preventDefault()"></section>
 </div>
 </div>
 <script>
