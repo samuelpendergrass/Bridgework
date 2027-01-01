@@ -159,6 +159,45 @@ def test_an_ai_picking_an_arrangement_sets_it_aside(root):
     assert _state(root)["songs"]["b"] == {"arrangement": v}
 
 
+def test_an_action_reads_changes_and_undoes_it_with_no_page_open(root):
+    svc = actions.run(root, "read_service", {})["service"]
+    clean = _state(root)
+    library = {f: f.read_bytes() for f in (root / "Library").rglob("*.json")}
+    now = actions.service_arrangement(root, svc, "a")
+    assert now["sequence"] == ["Verse 1", "Chorus", "Ending"] and not now["changed"]
+    assert _state(root) == clean                                 # reading starts nothing
+    down = ["Verse 1", "Chorus", {"name": "Down", "audio": 2, "lyrics": -1}, "Ending"]
+    got = actions.change_for_service(root, svc, "a", now["sequence"], down)
+    assert got["changed"] and got["sequence"] == down and got["from"] == "Complete Multitracks"
+    more = actions.change_for_service(root, svc, "a", down, down[1:])
+    assert more["sequence"] == down[1:] and _state(root)["songs"]["a"]["arrangement"]["changed"]["from"]["kind"] == "plan"
+    with pytest.raises(ValueError, match="since"):               # worked out from what it was before
+        actions.change_for_service(root, svc, "a", down, ["Chorus"])
+    with pytest.raises(ValueError):
+        actions.change_for_service(root, svc, "a", down[1:], ["Nowhere"])
+    actions.undo(root)
+    assert actions.service_arrangement(root, svc, "a")["sequence"] == down
+    actions.undo(root)
+    assert "a" not in (_state(root).get("songs") or {})
+    for f, was in library.items():
+        assert f.read_bytes() == was, f
+
+
+def test_an_actions_change_starts_from_the_pick_and_undo_brings_back_what_was_set_aside(root):
+    svc = actions.run(root, "read_service", {})["service"]
+    actions.use_arrangement(root, svc, "b", "Short")
+    now = actions.service_arrangement(root, svc, "b")
+    assert now["from"] == "Short"
+    actions.change_for_service(root, svc, "b", now["sequence"], ["Chorus", "Ending"])
+    assert _state(root)["songs"]["b"]["arrangement"]["changed"]["from"]["kind"] == "library"
+    actions.use_arrangement(root, svc, "b", "Short")             # sets it aside
+    before = _state(root)["songs"]["b"]
+    actions.change_for_service(root, svc, "b", now["sequence"], ["Bridge", "Ending"])
+    assert "kept" not in _state(root)["songs"]["b"]
+    actions.undo(root)
+    assert _state(root)["songs"]["b"] == before and before["kept"]["sequence"] == ["Chorus", "Ending"]
+
+
 def test_the_page_asks_for_it(root):
     server = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler({"root": root}))
     threading.Thread(target=server.serve_forever, daemon=True).start()

@@ -411,6 +411,64 @@ def use_arrangement(root: Path, service: str, item: str, arrangement: str, stop_
             "now": now, "next": "Refresh Bridgework's page to see it. The Live set isn't rebuilt until someone builds it there."}
 
 
+# ---- a song changed for one service (weekend.py): for the chat (chat.py); not in the add-on's list
+
+def _service_song(root: Path, service: str, item: str) -> Tuple[dict, dict]:
+    from . import app
+    svc = _service(root, service, exact=True)
+    P = app.plan_payload(root, svc["service_type_id"], svc["plan_id"])
+    row = next((r for r in P["items"] if str(r["id"]) == str(item) and r.get("song")), None)
+    if row is None or not row.get("folder"):
+        raise ValueError("That song isn't in the service any more, or isn't linked to one in the Library.")
+    return P, row
+
+
+def _here(root: Path, P: dict, row: dict) -> dict:
+    """The service's own version of the song, or the one a first change would start (nothing is saved)."""
+    from . import app
+    if row.get("version"):
+        return row["version"]
+    folder, pick = _library(root) / row["folder"], ((P["state"].get("songs") or {}).get(str(row["id"])) or {}).get("arrangement")
+    whole = lambda name: not name or name == app.WHOLE or name in app.OLD_WHOLE
+    name, seq, kind, bpm = row["arrangement"] or app.WHOLE, row.get("sequence") or [], "plan", None
+    if pick:
+        name, kind = pick.get("name") or app.WHOLE, "library" if pick.get("library") else "whole" if whole(pick.get("name")) else "pc"
+        bpm = next((a.get("bpm") for a in app.saved_arrangements(folder) if kind == "library" and a["name"] == name), None)
+    return weekend.begin(_read(folder), app.WHOLE if whole(name) else name, seq, kind, bpm, row["folder"])
+
+
+def service_arrangement(root: Path, service: str, item: str) -> dict:
+    """What a song plays in one service, as the parts change_for_service takes. `changed`: it's the service's own version."""
+    P, row = _service_song(root, service, item)
+    v = _here(root, P, row)
+    return {"service": P["folder"], "item": str(row["id"]), "song": row["folder"], "from": v["changed"]["from"]["name"], "changed": bool(row.get("version")),
+            "sequence": v["sequence"], "drift": row.get("version_drift") or "", "lost": row.get("version_lost") or []}
+
+
+def change_for_service(root: Path, service: str, item: str, was: list, sequence: list) -> dict:
+    """Change a song's parts for one service, as its "Change for this service…" does. The song and other services stay as
+    they are. `was`: the parts service_arrangement gave, when the change was worked out. undo takes it back."""
+    from . import editor
+    with _MUTEX:
+        P, row = _service_song(root, service, item)
+        v = _here(root, P, row)
+        if v["sequence"] != was:
+            raise ValueError(f"{row['title']} was changed in this service since. Ask for it again.")
+        if not isinstance(sequence, list) or not sequence:
+            raise ValueError("Keep at least one part.")
+        new = dict(v, sequence=editor.clean_arrangements([{"name": v["name"], "sequence": sequence}])[0]["sequence"])
+        song = _read(_library(root) / row["folder"])
+        arrange.place(song, new["sequence"])                     # says so when it has a part the song doesn't
+        mine = P["state"].setdefault("songs", {}).setdefault(str(row["id"]), {})
+        did = {"did": "use_arrangement", "service": P["folder"], "item": str(row["id"]), "title": row["title"], "was": mine.get("arrangement"), "now": new}
+        if "kept" in mine:                                       # an older one that was set aside: this one takes its place
+            did["kept"] = mine.pop("kept")
+        mine["arrangement"] = new
+        _save_service(root, P["folder"], P["state"], P["state_rev"])
+        _remember(root, did)
+    return service_arrangement(root, P["folder"], item)
+
+
 # ---- mixes: for the chat (chat.py); not in the add-on's list
 
 def mix_tracks(song: si.Song) -> List[str]:
@@ -516,6 +574,8 @@ def undo(root: Path, session: str = "") -> dict:
                 song["arrangement"] = x["was"]
                 if song.get("kept") == x["was"]:
                     del song["kept"]
+            if x.get("kept") and "kept" not in song:
+                state.setdefault("songs", {}).setdefault(x["item"], song)["kept"] = x["kept"]
             if x.get("join") and bool((state.get("transitions") or {}).get(x["join"], {}).get("stop")) == x["stop_now"]:
                 _set_stop(state, x["join"], x["stop_was"])
             _save_service(root, x["service"], state, rev)
