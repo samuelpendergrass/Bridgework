@@ -385,6 +385,20 @@ def use_arrangement(root: Path, service: str, item: str, arrangement: str, stop_
             "now": now, "next": "Refresh Bridgework's page to see it. The Live set isn't rebuilt until someone builds it there."}
 
 
+def pick_arrangement(root: Path, service: str, item: str, pick: Optional[dict]) -> None:
+    """Have a song play this in one service, as a click on one of its arrangements there does. None: what Planning Center has. For the chat (usual.py)."""
+    with _MUTEX:
+        P, row = _service_song(root, service, item)
+        mine = P["state"].setdefault("songs", {}).setdefault(str(row["id"]), {})
+        was = mine.pop("arrangement", None)
+        if weekend.is_version(was):                              # changed for this service: set aside
+            mine["kept"] = was
+        if pick:
+            mine["arrangement"] = pick
+        _save_service(root, P["folder"], P["state"], P["state_rev"])
+        _remember(root, {"did": "use_arrangement", "service": P["folder"], "item": str(row["id"]), "title": row["title"], "was": was, "now": pick})
+
+
 # ---- a song changed for one service (weekend.py): for the chat (chat.py); not in the add-on's list
 
 def _service_song(root: Path, service: str, item: str) -> Tuple[dict, dict]:
@@ -570,10 +584,11 @@ def undo(root: Path, session: str = "") -> dict:
             if song.get("arrangement") != x["now"]:
                 raise ValueError(f"{x['title']}'s arrangement was changed in Bridgework since, so it's left as it is.")
             if x["was"] is None:
-                del song["arrangement"]
+                song.pop("arrangement", None)
                 if not song:
-                    del state["songs"][x["item"]]
+                    (state.get("songs") or {}).pop(x["item"], None)
             else:
+                state.setdefault("songs", {})[x["item"]] = song
                 song["arrangement"] = x["was"]
                 if song.get("kept") == x["was"]:
                     del song["kept"]

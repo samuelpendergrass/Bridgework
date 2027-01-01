@@ -25,7 +25,7 @@ desktop add-on (`connect/claude/`), which has the same commands and questions (`
   guess is first and says why ("Quietest, drums drop out"). That needs the song's tracks; without them it only lists the choruses.
   Esc leaves it as typed.
 - A picked section becomes a label in its section color, and the model is given that exact section, not the shorthand.
-- The song is the one named, or else the one selected.
+- The song is the one named, or else the one the conversation is about, or the one selected.
 
 **Finding a place.** The same box lists places in the app and songs as you type ("pad", "harbor light lyrics"), from
 `find.js`, without the model.
@@ -40,7 +40,7 @@ desktop add-on (`connect/claude/`), which has the same commands and questions (`
   has less to get wrong. Nothing the model can call saves anything.
 - **Commands** (`commands.py`). A request goes first to the steps that know its wording (below), which are instant. Whatever they don't
   hear goes to the model, which picks one command and fills in its blanks: `new_intro`, `add_section`, `make_instrumental`, `use_dynamics`,
-  `borrow_bars`, `fade`, `crossfade`, `leave_out`, `repeat_section`, `play_from`, `make_shorter`, `set_order`, `use_arrangement`, `slow_down`, the service's own (below), or `not_sure` when it could be
+  `borrow_bars`, `fade`, `crossfade`, `leave_out`, `repeat_section`, `play_from`, `make_shorter`, `set_order`, `use_arrangement`, `use_regular`, `slow_down`, the service's own (below), or `not_sure` when it could be
   two things. It also has `read_service`, `read_song`, `propose_mix`, `last_played` and `cant_do`. Commands run the same code as the
   steps, so they ask the same questions and make the same changes. To teach the chat something new, add a command, not a wording.
   - A blank nothing in the message is about is emptied (`grounded`), so Bridgework asks instead of taking the model's guess.
@@ -77,6 +77,9 @@ desktop add-on (`connect/claude/`), which has the same commands and questions (`
   one, and so do tags and shorter versions. Anything else is asked (`either`): another intro, a whole new order, "just for this week", or
   an arrangement another coming service plays too, as it would change there as well. One that's locked, or isn't saved with the song, can't
   be changed, so that's a new one and the card says why. Apply refuses if it was changed by hand in between.
+- **The regular version** (`usual.py`, `use_regular`): the arrangement played most in the last 10 times at this kind of service, or the one Planning Center has for it.
+  It asks which, unless they said "Planning Center". What was played comes from the services saved in Bridgework, and for the others from Planning Center's name for the arrangement.
+  Those already read are on this Mac; when too few are, looking through the rest is one of the answers, as it's slow. Going back to Planning Center's takes the service's own pick off, as a click on it does.
 - The chat reads what's saved. If the song open in the Song editor has changes that aren't, it asks to save them before it answers.
 - **Dynamics** (`dynamics.py`), "use Verse 3 dynamics for Verse 1 and Verse 2": Bridgework hears it and swaps only the audio of those
   blocks, as dropping a section onto another does in the Arrangements tab. Lyrics stay with their own sections and nothing moves. If
@@ -100,6 +103,8 @@ desktop add-on (`connect/claude/`), which has the same commands and questions (`
   "No vocals on the first bridge" keeps its own music, and asks whether the lyrics stay up for people to sing.
 - **A new section** (`add_section.py`), without the model: "add a turnaround after chorus 2" asks which section it should use, then all of it or
   only some bars. The section after "after" is only the place. Turnarounds, instrumentals, interludes and breakdowns have no vocals or lyrics.
+- **The song stays** (`Chat.about`, `chContext`): once a message names a song, the next ones are about it, with its label in the box, whatever is open. Naming or opening another song
+  moves on, and × on the label goes back to the one that's open.
 - **The labels are what it's told.** The box shows the song, the arrangement and the section that's picked or playing (`chLooking`, from the Song editor's `bwAt`, or `chLibAt` in the Library), and
   `chSends` sends just those: `arrangement` only when the open one isn't what the service plays ("" when its label was taken off: the whole song), and
   `section` {section, name, nth: which time it plays}. "This section" and "here" are turned into that section before anything reads the message (`pointed`).

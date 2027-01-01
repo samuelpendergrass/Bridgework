@@ -134,5 +134,5 @@ def test_the_words_for_places_arent_taken_for_sections():
 def test_the_chat_is_along_the_bottom_of_the_library_too():
     """Beside the folders, as it's beside the service order, and about the song that's open in the list."""
     page, chat = ((Path(app.__file__).parent / f).read_text(encoding="utf-8") for f in ("app_page.html", "chat_page.js"))
-    assert 'chStripped=()=>view==="library"||' in chat and "openSong()" in chat.split("function chContext()")[1].split("\n\n")[0]
+    assert 'chStripped=()=>view==="library"||' in chat and "openSong()" in chat.split("function chScreen()")[1].split("\n\n")[0]
     assert page.index('<div id="foldside">') < page.index('<div id="work">') < page.index('<section id="chstrip"')
