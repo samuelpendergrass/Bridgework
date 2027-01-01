@@ -353,6 +353,30 @@ def test_the_page_can_reach_it(root, model):  # noqa: F811
         chat.post(root, "/api/chat/nope", {})
 
 
+def test_what_it_knows_is_the_very_text_the_model_is_sent(root, model):  # noqa: F811
+    c = chat.chat(root)
+    c.clear()
+    assert chat.get(root, "/api/chat/knows", {})["told"] == ""
+    model.says = ["Three songs."]
+    _say(c, "what's in this service?")
+    k, sent = chat.get(root, "/api/chat/knows", {}), model.asked[0]
+    assert sent["messages"][0]["content"] == k["instructions"] and k["told"] in sent["messages"][-1]["content"] and "Service: " in k["told"]
+    assert [a["about"] for a in k["actions"]] == [t["function"]["description"] for t in sent["tools"]]
+    c.clear()
+    assert chat.get(root, "/api/chat/knows", {})["told"] == ""
+    # the person's own notes go with the next message, after Bridgework's instructions, and can be taken out again
+    chat.post(root, "/api/chat/model", {"notes": " Kick-off means the first song. "})
+    model.says = ["Hail."]
+    _say(c, "what's the kick-off?")
+    told = model.asked[1]["messages"][0]["content"]
+    assert told.startswith(k["instructions"]) and told.endswith("\nKick-off means the first song.")
+    assert chat.get(root, "/api/chat/knows", {})["notes"] == "Kick-off means the first song." and local_model.config()["model"]
+    with pytest.raises(ValueError, match="under 1,500"):
+        chat.post(root, "/api/chat/model", {"notes": "x" * 1501})
+    chat.post(root, "/api/chat/model", {"notes": ""})
+    assert chat.instructions() == k["instructions"]
+
+
 # ---- one part of what a song plays now ------------------------------------------------------------
 
 def _weekend(root, sequence, name="Weekend"):  # noqa: F811
