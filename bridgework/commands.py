@@ -151,6 +151,10 @@ def settled(root: Path, use: dict, name: str, args: dict, text: str, picked: Lis
         title = chat.song_sections(root, args.get("song") or use["song"])["title"]
         if not dynamics._said(dynamics._plain(text, title)) and not re.search(r"\btag", text, re.I):
             name, args = "between_songs", {stop.group(1).lower(): title, "play": "stop"}      # "stop after Hail so we can pray": no section was said
+    gap = re.search(r"\b(?:gap|time|space|silence|pause)s? (?:right )?(after|before|between)\b", text, re.I)
+    if name == "make_shorter" and gap:                  # "too much time after Hail, tighten it up": the gap, not the song
+        here = args.get("song") or use.get("song")
+        return "between_songs", dict({gap.group(1).lower(): chat.song_sections(root, here)["title"]} if here and gap.group(1).lower() != "between" else {}, time=str(args.get("length") or "shorter"))
     if name == "between_songs" and args.get("before") and not args.get("after") and args.get("play") == "stop":
         try:
             it = chat.song_sections(root, str(args["before"]))

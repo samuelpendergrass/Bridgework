@@ -137,6 +137,12 @@ def test_leaving_a_section_out_isnt_leaving_the_song_out(root):  # noqa: F811
     assert commands.settled(root, use, "skip_item", {"what": "Hail"}, "skip hail this week", [])[0] == "skip_item"
 
 
+def test_less_time_after_a_song_isnt_a_shorter_song(root):  # noqa: F811
+    use = {"song": HAIL}
+    assert commands.settled(root, use, "make_shorter", {"song": HAIL}, "there's too much time after hail, tighten it up", []) == ("between_songs", {"after": "Hail", "time": "shorter"})
+    assert commands.settled(root, use, "make_shorter", {"song": HAIL}, "hail takes too much time", [])[0] == "make_shorter"
+
+
 @pytest.mark.parametrize("name, args", [("between_songs", {"before": "Hail", "play": "stop"}), ("play_from", {"song": HAIL, "start": "Intro"})])
 def test_an_arrangement_and_a_stop_are_one_change(root, name, args):  # noqa: F811
     assert commands.settled(root, {"song": HAIL}, name, args, "use short for hail and stop before it so the pastor can talk", []) == (
