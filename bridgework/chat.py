@@ -108,6 +108,37 @@ def meant(which: str, word: str, number: str, sections: List[dict]) -> Tuple[Lis
     return of, len(of) == 1
 
 
+def exactly(m: re.Match, rows: List[dict]) -> str:
+    """The name one of the rows has, when that's what stands where the match is: "Chorus 2A" and "Chorus 2 (2nd time)" are read as
+    "Chorus" and "Chorus 2" otherwise, and that's asked about again however often it's answered."""
+    rest, best = m.string[m.start():].lstrip(), ""
+    for r in rows:
+        parts = re.findall(r"\w+", r["name"])
+        if len(r["name"]) > len(best) and parts and re.match(r"\W*".join(map(re.escape, parts)) + r"(?!\w)", rest, re.I):
+            best = r["name"]
+    return best
+
+
+def lettered(m: re.Match, rows: List[dict]) -> Optional[List[int]]:
+    """The rows "ch 2a" means. None when there's no letter: SAID reads only the "ch" of it, which would be another chorus."""
+    n = None if m.group(3) else re.match(r"\s?(\d+[a-z])(?!\w)", m.string[m.start() + len(m.group(0).rstrip()):], re.I)
+    return None if n is None else [i for i, r in enumerate(rows) if _kind(re.split(r"[\s\d]", r["name"])[0]) == _kind(m.group(2))
+                                   and re.search(rf"\b{n.group(1)}(?!\w)", r["name"], re.I)]
+
+
+def play(name: str, names: List[str]) -> str:
+    """A name for a button: "Chorus 2 (1st time)" when there's a 2nd time too."""
+    return f"{name} (1st time)" if any(n.startswith(f"{name} (2nd time") for n in names) else name
+
+
+def meant_by(m: re.Match, sections: List[dict]) -> Tuple[List[int], bool]:
+    """`meant` for a match of SAID, where a section's whole name is that section and nothing else."""
+    name, by = exactly(m, sections), lettered(m, sections)
+    if not name and by is not None:
+        return by, len(by) == 1
+    return ([i for i, x in enumerate(sections) if x["name"] == name][:1], True) if name else meant(m.group(1) or "", m.group(2), m.group(3) or "", sections)
+
+
 def _why(s: dict, which: str, best: bool) -> str:
     """What tells one section from the others of its kind. `best`: the first guess of several, for "down" and "big"."""
     bars = f"{s['bars']:g} bar" + ("" if s["bars"] == 1 else "s")
@@ -513,6 +544,8 @@ NOT_SINGER = set("i we you they he she it who one someone anyone everyone people
 NOT_LOOKED_UP = "The model didn’t look that up, and I won’t show you a guess. Ask about one song by name, like “when did we last play Goodness, and in what key?”"
 STUCK = ("I’m asking you the same thing over, so I’ll stop. I can change which sections a song plays, make a mix with tracks off, quieter or louder, "
          "and look up when a song was last played. Try saying it in one message, with the song’s name.")
+
+AGAIN = "I couldn’t tell which one that was, so I’ve stopped asking and nothing was changed. Try it in one message, with each section’s name as the song has it."
 
 LAST = {
     "name": "last_played",
@@ -1103,7 +1136,12 @@ class Chat:
                 clean.append(x)
             elif isinstance(p, dict) and isinstance(p.get("text"), str) and p["text"]:
                 clean.append({"text": p["text"]})
-        text = "".join(p.get("text") or p["name"] for p in clean).strip()
+        text, was = "", False
+        for p in clean:                                 # a picked section is a word of its own, however close it's typed to the next
+            x = p.get("text") or p["name"]
+            text += (" " if text and ("name" in p or was) and re.match(r"\w", x) and re.search(r"[\w)]$", text) else "") + x
+            was = "name" in p
+        text = text.strip()
         if not text:
             raise ValueError("Type what you'd like to change.")
         if len(text) > LONGEST:
@@ -1212,6 +1250,9 @@ class Chat:
             except ValueError as e:                     # worded for the model: what's meant for it alone is left out
                 said, left = {"text": str(e).replace(" Tell them so.", "")}, None
             with self.lock:
+                last = next((t for t in reversed(self.turns) if t["who"] == "bridgework"), {})
+                if answer and left and left.get("text") != text and said and said.get("text") == last.get("text"):      # the answer didn't settle it: never the same question again
+                    said, left = {"text": AGAIN}, None
                 if self.job is job:
                     self.flow = left
             return said

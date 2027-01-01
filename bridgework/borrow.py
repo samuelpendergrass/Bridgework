@@ -26,7 +26,7 @@ STOP = re.compile(r"\b(?:never ?mind|cancel|forget it|stop)\b", re.I)
 
 # a message is read as §0§ for a section and ¤0¤ for bars, so what's left is how they're joined
 S, B = r"§(\d+)§", r"¤(\d+)¤"
-OF = rf"{B}\s+(?:\w+\s+)?(?:of|from|in|out of)\s+(?:the\s+)?{S}|{S}\s+(?:own\s+)?{B}|{S}\s+(?:from|starting (?:at|on|from)|at|,)\s*{B}"
+OF = rf"{B}\s+(?:\w+\s+)?(?:of|from|in|out of)\s+(?:(?:the|a|an)\s+)?{S}|{S}\s+(?:own\s+)?{B}|{S}\s+(?:from|starting (?:at|on|from)|at|,)\s*{B}"
 SPAN = rf"(?:{OF}|{S})"                                 # seven groups: bars and section each way round, or the section alone
 SMALL = r"(?:(?:the|a|an|in|just|me|my|over|out|up|audio|music|sound|band|tracks?|dynamics|feel|energy|from|of|same)\s+)*"
 TAKES = r"(?:use|using|pull|pulling|take|taking|borrow|borrowing|grab|grabbing|copy|copying|steal|put|putting|bring|move|moving|apply|want|swap in|drop in|play|lay)"
@@ -162,7 +162,7 @@ def go(root: Path, flow: dict, text: str, answer: bool) -> Tuple[Optional[dict],
     got = dict(flow.get("got") or {})
     if asked and "got" in flow:
         if asked in ("src", "to") and secs:
-            got[asked] = secs[0].group(0) if asked == "src" else text
+            got[asked] = text
         elif asked in ("take", "place") and spans and spans[0]["n"]:
             got[asked] = spans[0]
         elif asked in ("take", "place") and BARE.fullmatch(text):
@@ -176,29 +176,29 @@ def go(root: Path, flow: dict, text: str, answer: bool) -> Tuple[Optional[dict],
 
     # the section they come from
     m = next(iter(dynamics._said(got["src"])), said["src"]) if got.get("src") else said["src"]
-    hits, sure = chat.meant(m.group(1) or "", m.group(2), m.group(3) or "", have)
+    hits, sure = chat.meant_by(m, have)
     if m.group(3) and not sure:
         hits = [i for i in hits if re.search(rf"(?<!\d){m.group(3)}(?!\d)", have[i]["name"])]
     if not hits:
         return {"text": f"{title} has no {m.group(0).strip().lower()}. It has: {', '.join(x['name'] for x in have)}. Nothing was changed."}, None
     if not sure and len(hits) > 1 and not got.get("src"):
-        return wait("src", f"Which {m.group(2).lower() if len(m.group(2)) > 3 else 'one'} should the bars come from?", [_button(have[i]["name"], chat._why(have[i], "", False)) for i in hits[:10]])
+        return wait("src", f"Which {chat._kind(m.group(2)).lower()} should the bars come from?", [_button(chat.play(have[i]["name"], [x["name"] for x in have]), chat._why(have[i], "", False)) for i in hits[:10]])
     at = hits[0]
     like, long = have[at]["name"], have[at]["bars"]
 
     # the sections they're for: every time one plays, when it's named with its number
     places: List[int] = []
     for w in ([x for x in dynamics._said(dynamics._plain(got["to"], title))] if got.get("to") else said["to"]):
-        hit = dynamics._rows_meant(w, rows)
+        hit = dynamics._rows_meant(w, rows, bool(got.get("to")))
         if not hit:
             return {"text": f"What {title} plays now has no {w.group(0).strip().lower()}. It plays: {', '.join(r['name'] for r in rows)}. Nothing was changed."}, None
         if len(hit) > 1 and not w.group(3) and not w.group(1) and not re.search(rf"\b(?:both|all|every|each)\b[\w\s]{{0,12}}\b{re.escape(w.group(2))}", flow["text"], re.I):
-            return wait("to", f"Which {w.group(2).lower() if len(w.group(2)) > 3 else 'one'} should play them?", [_button(rows[i]["name"]) for i in hit[:10]])
+            return wait("to", f"Which {chat._kind(w.group(2)).lower()} should play them?", [_button(n) for n in dict.fromkeys(chat.play(rows[i]["name"], [r["name"] for r in rows]) for i in hit[:10])])
         places += hit
     if not places:
         kind = chat._kind(re.split(r"[\s\d]", like)[0])
         among = [i for i in dynamics._of(kind, rows) if rows[i]["at"] != at] or [i for i, r in enumerate(rows) if r["at"] != at]
-        return wait("to", f"Which section should play bars from {like}?", [_button(n) for n in dict.fromkeys(rows[i]["name"] for i in among[:10])])
+        return wait("to", f"Which section should play bars from {like}?", [_button(n) for n in dict.fromkeys(chat.play(rows[i]["name"], [r["name"] for r in rows]) for i in among[:10])])
     places = sorted(set(places))
     room = min(lengths[i] for i in places)
     names = chat._and(list(dict.fromkeys(rows[i]["name"] for i in places)))

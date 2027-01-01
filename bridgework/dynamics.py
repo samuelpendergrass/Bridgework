@@ -86,8 +86,15 @@ def _of(kind: str, rows: List[dict]) -> List[int]:
     return [i for i, r in enumerate(rows) if chat._kind(re.split(r"[\s\d]", r["name"])[0]) == kind]
 
 
-def _rows_meant(m: re.Match, rows: List[dict]) -> List[int]:
-    """The blocks a name means in what the song plays: every one by that number, or all of a kind when no number was said."""
+def _rows_meant(m: re.Match, rows: List[dict], one: bool = False) -> List[int]:
+    """The blocks a name means in what the song plays: every one by that number, or all of a kind when no number was said.
+    `one`: it's the answer to which of them, or can only be one, so a name that fits exactly is that."""
+    name = chat.exactly(m, rows)
+    if name and (one or len(re.findall(r"\w", name)) > len(re.findall(r"\w", m.group(0)))):
+        return [i for i, r in enumerate(rows) if r["name"] == name or not one and re.fullmatch(re.escape(name) + r" \(\d+(nd|rd|th) time\)", r["name"])]
+    by = chat.lettered(m, rows)
+    if by is not None:
+        return by
     hits, _ = chat.meant(m.group(1) or "", m.group(2), m.group(3) or "", rows)
     if m.group(3):
         return [i for i in hits if re.search(rf"(?<!\d){m.group(3)}(?!\d)", re.sub(r"\(.*", "", rows[i]["name"]))] or hits[:1]
@@ -109,7 +116,7 @@ def go(root: Path, flow: dict, text: str, answer: bool) -> Tuple[Optional[dict],
     at = flow.get("at")
     if asked == "from":
         again = _said(_plain(text, title))
-        hits = chat.meant(again[0].group(1) or "", again[0].group(2), again[0].group(3) or "", have)[0] if again else []
+        hits = chat.meant_by(again[0], have)[0] if again else []
         if not hits:
             return None, None
         at = hits[0]
@@ -117,13 +124,13 @@ def go(root: Path, flow: dict, text: str, answer: bool) -> Tuple[Optional[dict],
         if source is None:
             return None, None
         word = source.group(0).strip()
-        hits, sure = chat.meant(source.group(1) or "", source.group(2), source.group(3) or "", have)
+        hits, sure = chat.meant_by(source, have)
         if source.group(3) and hits and not re.search(rf"(?<!\d){source.group(3)}(?!\d)", have[hits[0]]["name"]) and not sure:
             hits = []
         if not hits:
             return {"text": f"{title} has no {word.lower()}. It has: {', '.join(x['name'] for x in have)}. Nothing was changed."}, None
         if not sure and len(hits) > 1:
-            return ({"text": f"Which one’s dynamics should it use?", "ask": [{"label": have[i]["name"], "why": chat._why(have[i], "", False),
+            return ({"text": f"Which one’s dynamics should it use?", "ask": [{"label": chat.play(have[i]["name"], [x["name"] for x in have]), "why": chat._why(have[i], "", False),
                      "send": [{"text": have[i]["name"]}]} for i in hits[:10]]}, dict(flow, asked="from"))
         at = hits[0]
     if asked == "for":

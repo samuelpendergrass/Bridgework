@@ -84,6 +84,8 @@ desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/act
   "No vocals on the first bridge" keeps its own music, and asks whether the lyrics stay up for people to sing.
 - **A new section** (`add_section.py`), without the model: "add a turnaround after chorus 2" asks which section it should use, then all of it or
   only some bars. The section after "after" is only the place. Turnarounds, instrumentals, interludes and breakdowns have no vocals or lyrics.
+- **No question comes round twice.** A name that fits a section exactly ("Chorus 2A", "Chorus 2 (2nd time)") is that section (`exactly`), buttons
+  say "(1st time)" when there's a 2nd, and if an answer would bring the same question back the chat stops and says so (`AGAIN`).
 - **Some bars from another section** (`borrow.py`), without the model: "use the first 4 bars of pre ch 2 for pre ch 1", "put the last 2
   bars of chorus 3 on the last 2 bars of chorus 1". Only those bars change: the section keeps its length, its lyrics and the rest of
   its own audio, and vocals are off in the borrowed bars unless they say "with the vocals". "Repeat them" fills the section. It asks

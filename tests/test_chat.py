@@ -1,4 +1,5 @@
 """The chat (chat.py) with a stand-in for the model: what it's told, what it may do, and that only Apply saves."""
+import gzip
 import json
 import re
 import threading
@@ -942,6 +943,72 @@ def test_vocals_off_in_a_section_asks_about_its_lyrics_and_other_wordings_are_he
     assert _say(c, t["ask"][1]["send"])["change"]["sequence"][2] == {"name": "Bridge", "vocals": False, "lyrics": -1}
     c.cancel(c.state()["turns"][-1]["id"])
     assert _say(c, "turn off the vocals and lyrics in the bridge in hail")["change"]["sequence"][2]["lyrics"] == -1
+    assert not model.asked
+
+
+def _rename(root, names):  # noqa: F811
+    """Hail's sections, called something else in its set."""
+    f = root / "Library" / HAIL / "MultiTrack.als"
+    xml = gzip.decompress(f.read_bytes()).decode()
+    have = iter(names)
+    swap = {"Verse 1", "Verse 2", "Chorus", "Instrumental", "Bridge", "Ending"}
+    xml = re.sub(r'<Name Value="([^"]*)" />', lambda m: f'<Name Value="{next(have)}" />' if m.group(1) in swap else m.group(0), xml)
+    f.write_bytes(gzip.compress(xml.encode()))
+
+
+@pytest.mark.parametrize("names", [["Verse 1", "Chorus 1", "Verse 2", "Chorus 2A", "Chorus 2B", "Bridge", "Chorus 3", "Ending"],
+                                   ["Verse 1", "Chorus 1", "Verse 2", "Chorus 2", "Chorus 2", "Bridge", "Chorus 3", "Ending"]])
+def test_an_answered_question_is_never_asked_again(root, model, names):  # noqa: F811
+    _rename(root, names)
+    have = chat.song_sections(root, HAIL)["sections"]
+    assert [x["name"] for x in have][3:5] in (["Chorus 2A", "Chorus 2B"], ["Chorus 2", "Chorus 2 (2nd time)"])
+    _hail(root, [{"name": x, "audio": i} for i, x in enumerate(names, 1)])
+    c = chat.Chat(root)
+    for n in (4, 5):                                    # picked from the list: that one, and no question about where
+        chip = {"section": n, "name": have[n - 1]["name"], "song": HAIL}
+        for parts in ([{"text": "add a turnaround after "}, chip], [{"text": "add a turnaround after"}, chip], [{"text": "add a turnaround "}, chip]):
+            t = _say(c, parts, {"song": HAIL})
+            assert t["text"] == f"Which section should the turnaround after {chat.play(chip['name'], [x['name'] for x in have])} use?", parts
+    assert [a["label"] for a in t["ask"]] == [chat.play(x["name"], [y["name"] for y in have]) for x in have]
+    _say(c, next(a for a in t["ask"] if a["label"] == have[4]["name"])["send"])
+    t = _say(c, "all of it")
+    assert t["change"]["sequence"][5]["name"] == "Turnaround" and t["change"]["sequence"][5]["audio"] == 5
+    c.cancel(t["id"])
+    if names[3] == "Chorus 2":                          # typed, it could be either: asked once, and the first is the first
+        t = _say(c, "add a turnaround to hail after ch 2")
+        assert t["text"] == "After which chorus?" and [a["label"] for a in t["ask"]] == ["After Chorus 2 (1st time)", "After Chorus 2 (2nd time)"]
+        for i, which in enumerate(("1st", "2nd")):
+            t = _say(c, "add a turnaround to hail after ch 2")
+            assert _say(c, t["ask"][i]["send"])["text"] == f"Which section should the turnaround after Chorus 2 ({which} time) use?"
+            assert _say(c, "the bridge")["text"] == "All of Bridge, or only some of its bars?"
+            t = _say(c, "the first 2 bars")
+            assert [x.get("bars") if isinstance(x, dict) else None for x in t["change"]["sequence"]].index(2) == 4 + i
+            c.cancel(t["id"])
+    cur = si.load_settings(root / "Library" / HAIL)
+    plays = [{"name": names[i - 1], "audio": i} for i in (1, 2, 4, 6, 4, 8)]
+    si.save_settings(root / "Library" / HAIL, dict(cur, arrangements=[dict(a, sequence=plays) if a["name"] == "Weekend" else a for a in cur["arrangements"]]))      # one section the arrangement plays twice
+    t = _say(c, f"add a turnaround to hail after {names[3]}")
+    assert t["text"] == "After which chorus?" and len(t["ask"]) == 2 and all(a["label"].startswith(f"After {names[3]} ") for a in t["ask"])
+    _say(c, t["ask"][1]["send"])
+    _say(c, "the bridge")
+    t = _say(c, "all of it")
+    assert t["change"]["then"][5][0] == "Turnaround (Bridge music)" and len(t["change"]["then"]) == 7
+    c.cancel(t["id"])
+    si.save_settings(root / "Library" / HAIL, cur)
+    # every question, answered with each of its own buttons, gets somewhere
+    for say in ("add a turnaround to hail after a chorus", "make a chorus in hail an instrumental", "use hail as a tag", "use a chorus as the intro to hail", "use the first 2 bars of a chorus for the bridge in hail",
+                "borrow 2 bars from the bridge for a chorus in hail", "use chorus 2 dynamics for the bridge in hail", "use a chorus dynamics for the bridge in hail", "make the bridge in hail instrumental with a chorus's music"):
+        first = _say(c, say)
+        assert not model.asked, say
+        for k in range(len(first.get("ask") or [])):
+            t, seen = first if not k else _say(c, say), []
+            while t.get("ask"):
+                assert t["text"] not in seen, (say, seen)
+                seen.append(t["text"])
+                t = _say(c, t["ask"][min(k, len(t["ask"]) - 1) if len(seen) == 1 else 0]["send"])
+            assert t["text"] != chat.AGAIN and (t.get("change") or "already" in t["text"] or "only" in t["text"]), (say, k, seen, t["text"])
+            if t.get("change"):
+                c.cancel(t["id"])
     assert not model.asked
 
 

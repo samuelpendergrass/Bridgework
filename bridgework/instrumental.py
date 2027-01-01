@@ -93,7 +93,7 @@ def go(root: Path, flow: dict, text: str, picked: List[dict], answer: bool) -> T
     if not places:
         every = said["all"] or asked == "to" and bool(re.search(r"\b(?:both|all|every|each)\b", text, re.I))
         for m in (now if asked == "to" and now else said["to"]):
-            hit = dynamics._rows_meant(m, rows)
+            hit = dynamics._rows_meant(m, rows, asked == "to")
             if not hit:
                 return {"text": f"What {title} plays now has no {m.group(0).strip().lower()}. It plays: {', '.join(r['name'] for r in rows)}. Nothing was changed."}, None
             if len(hit) > 1 and not m.group(1) and not m.group(3) and not every:
@@ -102,7 +102,7 @@ def go(root: Path, flow: dict, text: str, picked: List[dict], answer: bool) -> T
                 names = list(dict.fromkeys(rows[i]["name"] for i in hit))
                 if len(names) > 1:
                     return ({"text": f"Which {chat._kind(m.group(2)).lower()} should be instrumental?",
-                             "ask": [button(n) for n in names[:10]] + [button("Both" if len(names) == 2 else "All of them")]}, dict(flow, asked="to"))
+                             "ask": [button(chat.play(n, names)) for n in names[:10]] + [button("Both" if len(names) == 2 else "All of them")]}, dict(flow, asked="to"))
             places += hit
         places = sorted(set(places))
     names = list(dict.fromkeys(rows[i]["name"] for i in places))
@@ -120,20 +120,20 @@ def go(root: Path, flow: dict, text: str, picked: List[dict], answer: bool) -> T
         if not own and not src:
             among = [i for i in range(len(have)) if not any(rows[p]["at"] == i for p in places)]
             return ({"text": f"Whose audio should {chat._and(names)} play?",
-                     "ask": [button(have[i]["name"], chat._why(have[i], "", False)) for i in among[:16]]}, dict(flow, asked="src"))
+                     "ask": [button(chat.play(have[i]["name"], [x["name"] for x in have]), chat._why(have[i], "", False)) for i in among[:16]]}, dict(flow, asked="src"))
         mine = [p["section"] - 1 for p in picked if p.get("song") in ("", None, song["song"]) and 0 < p["section"] <= len(have)]
         at = mine[0] if len(mine) == 1 else None
     if not own and not src:
         return ({"text": f"Should {chat._and(names)} use another section’s audio, or keep {'its' if one else 'their'} own music with the vocals and lyrics off?",
                  "ask": [button("Another section’s audio"), button("Its own music" if one else "Their own music")]}, dict(flow, asked="how"))
     if src and at is None:
-        hits, sure = chat.meant(src.group(1) or "", src.group(2), src.group(3) or "", have)
+        hits, sure = chat.meant_by(src, have)
         if src.group(3) and not sure:
             hits = [i for i in hits if re.search(rf"(?<!\d){src.group(3)}(?!\d)", have[i]["name"])]
         if not hits:
             return {"text": f"{title} has no {src.group(0).strip().lower()}. It has: {', '.join(x['name'] for x in have)}. Nothing was changed."}, None
         if not sure and len(hits) > 1:
-            return ({"text": f"Which {chat._kind(src.group(2)).lower()}’s audio?", "ask": [button(have[i]["name"], chat._why(have[i], "", False)) for i in hits[:10]]}, dict(flow, asked="src"))
+            return ({"text": f"Which {chat._kind(src.group(2)).lower()}’s audio?", "ask": [button(chat.play(have[i]["name"], [x["name"] for x in have]), chat._why(have[i], "", False)) for i in hits[:10]]}, dict(flow, asked="src"))
         at = hits[0]
 
     words_on = False
