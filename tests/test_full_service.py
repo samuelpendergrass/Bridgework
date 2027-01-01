@@ -228,3 +228,16 @@ def test_the_set_is_whole(built):
     targets = re.findall(r'<[\w.]*(?:AutomationTarget|ModulationTarget|Pointee) Id="(\d+)"', xml)
     assert len(tracks) == len(set(tracks)) and len(targets) == len(set(targets))
     assert max(map(int, targets)) < int(re.search(r'<NextPointeeId Value="(\d+)"', xml).group(1))
+
+
+def test_song_locators_carry_their_key_and_midi_note(built):
+    found = [(loc.find("Name").get("Value"), loc.find("Mapping")) for loc in ET.fromstring(als.read_als(built)).iter("Locator")]
+    songs = [(n, m) for n, m in found if "[nosong]" not in n]
+    assert songs and all(m is None for n, m in found if "[nosong]" in n and "Call to Worship" not in n)
+    for _, m in found:
+        if m is not None:
+            assert [c.tag for c in m] == ["PersistentKeyString", "IsNote", "Channel", "NoteOrController", "LowerRangeNote",
+                                          "UpperRangeNote", "ControllerMapMode"]
+    got = [(m.find("PersistentKeyString").get("Value"), m.find("Channel").get("Value"), m.find("NoteOrController").get("Value"))
+           for _, m in songs]
+    assert got == [(str(i), "9", str(n)) for i, n in zip(range(1, len(got) + 1), (40, 41, 42, 43))]
