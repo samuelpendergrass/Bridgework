@@ -2704,7 +2704,7 @@ function spanishOf(r){if(!r.folder)return {cls:"faint",text:"Not in the library"
 function svState(){const P=SV.P;if(!P.state)P.state={};const s=P.state;s.songs=s.songs||{};s.transitions=s.transitions||{};s.production=s.production||{};return s}
 function svEdit(fn,relayout){fn(svState());SV.saving=true;render();if(!relayout)lsRetime();clearTimeout(saveT);saveT=setTimeout(()=>svSave(relayout),relayout?150:600)}
 async function svSave(relayout){const P=SV.P;if(!P)return;
- try{const r=await api("/api/service/state",{folder:P.folder,state:P.state,rev:P.state_rev});P.state=r.state;P.state_rev=r.state_rev;SV.saving=false;SV.err="";
+ try{const r=await api("/api/service/state",{folder:P.folder,state:P.state,rev:P.state_rev});P.state=r.state;P.state_rev=r.state_rev;SV.saving=false;SV.err="";lsReword();
   if(relayout)await loadPlanQuiet();else render()}
  catch(e){SV.saving=false;SV.err=e.message;render()}}
 function savedLabel(P){if(SV.saving)return "Saving…";const s=P&&P.state;if(!s||!s.saved_at)return "Not edited yet";
@@ -3027,7 +3027,7 @@ const lsTime=(T,L,bar)=>{if(L.bAt==null||(T.J&&!T.stop))return L.aEnd+(bar-T.a.e
 // a transition's mixes: the end of the first song and the start of the next (whole songs when playing through,
 // so they're the same mixes Play song uses and nothing is mixed twice)
 async function lsPrepT(T,whole,report){const ids=[T.a.kind==="song"?T.ra.id:null,T.b&&T.b.kind==="song"?T.rb.id:null,T.isOp&&T.opn&&T.opn.via?T.opn.first:null].filter(x=>x!=null);
- report(0.02,"Getting ready");const info=await api("/api/service/listen",{st:SV.st,plan:SV.plan,ids});
+ report(0.02,"Getting ready");const info=await lsListen(ids);
  const cd=await lsCountdown(T.isOp&&T.opn,info.pitch,report);
  const L=lsTimeline(T,info,whole,cd);for(const p of [L.pad,...L.pads])if(p)p.rec=await lsPadRec(p.track,report);
  const need=[L.A,L.B].some(s=>s&&(s.steps||Math.abs(s.play_bpm-s.bpm)>0.01));
@@ -3069,6 +3069,15 @@ async function lsRetime(){const r=LS.run;if(!r||!r.T||!SV.P)return;const T=svTra
  const job=r.retime=(r.retime||0)+1;for(const x of [L.pad,...L.pads])if(x)x.rec=await lsPadRec(x.track,()=>{});
  if(LS.run!==r||r.retime!==job)return;
  const from=Math.max(0,lsMoved(r.L,L,lsNow()+0.05));lsStop();lsStartT({...p,T,L},from,r.chain);lsTick()}
+// the lyrics' layout, or anything else about the slides, was changed while it plays: the new slides are read once the change is
+// saved, and the sound plays on. A song whose arrangement was changed too keeps its slides, which fit what's playing
+const lsSlideKey=()=>{if(SV.saving||!SV.P)return "";const s=svState(),p=s.production;
+ return JSON.stringify([SV.st,SV.plan,s.lyrics,p.lyrics_off,p.lyrics_hold,p.lyric_shift,Object.entries(s.songs).map(([k,o])=>[k,o.layout,o.arrangement,o.folder])])};
+async function lsListen(ids){const k=lsSlideKey(),info=await api("/api/service/listen",{st:SV.st,plan:SV.plan,ids});for(const S of Object.values(info.songs))S.slides=k;return info}
+async function lsReword(){const k=lsSlideKey(),r=LS.run,q=LS.next&&LS.next.prep;if(!r||!k)return;
+ const use=x=>!x?[]:x.S?[[String(SV.P.items[x.i].id),x.S]]:Object.entries((x.info||x.prep&&x.prep.info||{}).songs||{}),old=[...use(r),...use(q)].filter(([,S])=>S.slides!==k);if(!old.length)return;
+ const job=LS.reword=(LS.reword||0)+1;let got;try{got=(await lsListen([...new Set(old.map(x=>x[0]))])).songs}catch(e){return}if(job!==LS.reword)return;
+ for(const [id,S] of old){const n=got[id];S.slides=n?n.slides:k;if(n&&n.id===S.id&&JSON.stringify(n.sequence)===JSON.stringify(S.sequence))S.lyrics=n.lyrics}}
 // one output for each part. The pad's and the countdown's are kept from one run to the next, since those ring on over a hand-over
 function lsGains(ac){const g={};LS.bus=LS.bus||{};
  for(const k of ["song","click","guide","pad","cd"]){const own=k==="pad"||k==="cd",n=own&&LS.bus[k]&&LS.bus[k].context===ac?LS.bus[k]:ac.createGain();
@@ -3081,7 +3090,7 @@ async function lsPlay(T){if(LS.busy)return;lsStop();const job=LS.job=(LS.job||0)
   if(LS.cancel||SV.sel!=="t"+T.key){LS.busy=false;render();return}
   const ac=lsCtx();await lsResume(ac);if(job!==LS.job)return;const L=p.L;
   const from=Math.max(0,Math.min(L.end-1,LS.from&&LS.from.key===T.key?lsTime(T,L,LS.from.bar):Math.max(0,L.aEnd-6)));
-  LS.next=null;lsStartT(p,from,LS.through);LS.busy=false;LS.msg="";render();lsTick();lsRetime()}
+  LS.next=null;lsStartT(p,from,LS.through);LS.busy=false;LS.msg="";render();lsTick();lsRetime();lsReword()}
  catch(e){if(job!==LS.job)return;LS.busy=false;LS.err=LS.cancel?"":e.message;if(LS.bar)LS.bar.stop();render()}}
 // the pad: its recording (which fades itself in) from where it would be by now, let go at the end of the pad
 const LS_PAD_OUT=5;
@@ -3176,7 +3185,7 @@ function lsPrefetchAfter(i){const T=svTransitions(SV.P).find(x=>x.a&&x.a.row===i
 // at(prep): when to hand over, in this run's seconds. from(prep): where the transition starts then (the same spot when left out)
 function lsPrefetch(T,at,from){
  const job=LS.job,nx={kind:"t",T,prep:null,at:null,msg:"Getting the transition ready"};LS.next=nx;
- lsPrepT(T,true,(f,t)=>{nx.msg="Getting "+(T.rb?T.rb.title:"the next item")+" ready · "+Math.round(f*100)+"%"}).then(p=>{if(LS.job!==job||LS.next!==nx)return;nx.prep=p;nx.at=at(p);nx.from=from?from(p):null;nx.msg="";render()})
+ lsPrepT(T,true,(f,t)=>{nx.msg="Getting "+(T.rb?T.rb.title:"the next item")+" ready · "+Math.round(f*100)+"%"}).then(p=>{if(LS.job!==job||LS.next!==nx)return;nx.prep=p;nx.at=at(p);nx.from=from?from(p):null;nx.msg="";render();lsReword()})
   .catch(e=>{if(LS.next===nx){nx.msg="";nx.err=e.message;render()}})}
 // hand over to what comes next once the playhead gets there: the transition panel opens and plays on from the same spot
 function lsHandover(r,t){const nx=LS.next;if(!r.chain||!nx||!nx.prep||nx.at==null||t<nx.at||document.querySelector("#tpic .drag"))return false;      // (not under a drag)
@@ -3187,14 +3196,14 @@ function lsHandover(r,t){const nx=LS.next;if(!r.chain||!nx||!nx.prep||nx.at==nul
  render();lsTick();lsRetime();return true}
 async function lsPlaySong(r,i){if(LS.busy)return;lsStop();const key="r"+i,job=LS.job=(LS.job||0)+1;LS.err="";LS.busy=true;LS.cancel=false;LS.key=key;LS.bar=progBar();LS.bar.set(0.01,"Starting");render();
  const report=(f,t)=>{LS.msg=t;LS.bar.set(f,t)};
- try{report(0.02,"Getting ready");const info=await api("/api/service/listen",{st:SV.st,plan:SV.plan,ids:[r.id]}),S=info.songs[String(r.id)];
+ try{report(0.02,"Getting ready");const info=await lsListen([r.id]),S=info.songs[String(r.id)];
   if(!S)throw new Error((info.notes||[]).join(" ")||"this song can't be mixed here");
   const note=(S.steps||Math.abs(S.play_bpm-S.bpm)>0.01)&&!info.pitch?"The transposer isn't installed (Settings > Rehearsal), so this plays in the downloaded key.":(info.notes||[]).join(" ");
   const a=await lsMix(S,[0,S.length],info.pitch,report,0.05,0.9),pads=lsOwnPad(i,S.play_bpm);for(const p of pads)p.rec=await lsPadRec(p.track,report);report(1,"Ready");LS.bar.stop();
   if(job!==LS.job)return;
   if(LS.cancel||SV.sel!==key){LS.busy=false;render();return}
   const ac=lsCtx();await lsResume(ac);if(job!==LS.job)return;const end=S.length*60/S.play_bpm,from=LS.from&&LS.from.key===key?Math.max(0,Math.min(end-1,LS.from.t)):0;
-  LS.note=[note,pads.some(p=>!p.rec)?"The pad's recording couldn't be read, so a stand-in plays.":""].filter(Boolean).join(" ");lsStartSong({i,S,a,pads},from,LS.through);LS.busy=false;LS.msg="";render();lsTick()}
+  LS.note=[note,pads.some(p=>!p.rec)?"The pad's recording couldn't be read, so a stand-in plays.":""].filter(Boolean).join(" ");lsStartSong({i,S,a,pads},from,LS.through);LS.busy=false;LS.msg="";render();lsTick();lsReword()}
  catch(e){if(job!==LS.job)return;LS.busy=false;LS.err=LS.cancel?"":e.message;if(LS.bar)LS.bar.stop();render()}}
 function lsSongToggle(r,i){const key="r"+i;if(LS.busy&&LS.key===key){lsCancel();return}lsWake();
  if(LS.run&&LS.run.key===key){LS.from={key,t:lsNow()};lsStop();render()}else lsPlaySong(r,i)}
