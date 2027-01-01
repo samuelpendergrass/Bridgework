@@ -111,7 +111,10 @@ def pro_files(folder: Path) -> List[Path]:
     """The song's ProPresenter files: in its folder, and beside any of its sets (a download nested in it
     keeps its own), not Bridgework's own."""
     folder = Path(folder)
-    dirs = {folder} | {(folder / r).parent for r in song_sets(folder)}
+    from . import setsong
+    sets = song_sets(folder)
+    dirs = {folder} | {(folder / r).parent for r in sets}
+    dirs |= {folder / Path(*Path(r).parts[:2]) for r in sets if r.startswith(setsong.SETS + "/") and r.count("/") > 1}   # (a copy that joined it)
     out = []
     for d in sorted(dirs, key=lambda d: (d != folder, str(d))):
         out += [p for p in sorted(d.glob("*.pro")) if not p.name.startswith(".") and p not in out]

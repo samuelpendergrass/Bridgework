@@ -366,10 +366,14 @@ def remove_copies(root: Path, library: Path, keep: Path, others: List[Path], bri
     if any(a not in others for a in add_sets):
         raise ValueError("Only another copy can be added as arrangements.")
     brought = []
-    if taken or rebuilt:
+    from . import set_lyrics, setsong
+    projects = [o for o in others if setsong.is_set_song(o) and not setsong.is_set_song(keep)]
+    if taken or rebuilt or projects:
         _snapshot(root, keep)
     for o in others:
         brought += bring(root, keep, o, picks[o], snapshot=False)
+        if o in projects and "lyrics" not in taken:       # a version's lyrics go with the song, whatever becomes of its sets
+            brought += [x for x in [set_lyrics.bring_over(keep, o)] if x]
     if rebuilt:
         from . import rebuild
         brought += [n + " arrangement" for n in rebuild.save(keep, rebuilt)]

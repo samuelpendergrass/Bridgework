@@ -829,7 +829,8 @@ def arrangements(folder: Path, title: str) -> list:
     """The song as imported (always read only), then the arrangements saved with it. A song
     made without tracks has "Custom Song" first instead, which can be edited."""
     from . import made as _made
-    saved = si.load_settings(folder).get("arrangements") or []
+    cur = si.load_settings(folder)
+    saved = cur.get("arrangements") or []
     custom = _made.is_made(folder)
     from . import setsong
     projects = not custom and setsong.is_set_song(folder)
@@ -838,7 +839,8 @@ def arrangements(folder: Path, title: str) -> list:
             arrangement_label(title, base) if projects else complete_name(title),
             "default": True, "locked": not custom, "sections": None}]
     out += [{"name": a.get("name", ""), "label": arrangement_label(title, a.get("name", "")), "default": False,
-             "locked": bool(a.get("locked")), "sections": len(a.get("sequence") or []), "set": a.get("set") or ""}
+             "locked": bool(a.get("locked")), "sections": len(a.get("sequence") or []), "set": a.get("set") or "",
+             **({"same": True} if rebuild.is_same(folder, a.get("set") or "", cur) else {})}
             for a in saved if isinstance(a, dict)]
     for a in out:
         b = newest_build(folder, title, None if a["default"] else a["name"])
@@ -2874,6 +2876,16 @@ def make_handler(state: dict):
                 if path == "/api/library/rebuild/stop":
                     rebuild.stop(str(body.get("id") or ""))
                     return self._send(200, {"stopped": True})
+                if path == "/api/library/rebuild/same":     # one song: the look found these to be the song as downloaded
+                    f = song_folder(body["folder"])
+                    check_not_editing([f])
+                    job = rebuild.state(str(body.get("id") or ""))
+                    mine = {a.get("name"): a.get("set") for a in si.load_settings(f).get("arrangements") or [] if isinstance(a, dict)}
+                    for v in job["versions"] or []:
+                        if job["from"] == str(f) and v["state"] == "same" and mine.get(v["name"]):
+                            rebuild.settle(f, mine[v["name"]])
+                    editors.clear()
+                    return self._send(200, song_entry(f, lib()))
                 if path == "/api/library/rebuild/save":     # one song: an arrangement that played its Ableton set, rebuilt
                     f = song_folder(body["folder"])
                     check_not_editing([f])

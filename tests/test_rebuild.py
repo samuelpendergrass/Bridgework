@@ -304,3 +304,81 @@ def test_compare_says_what_an_arrangement_needs(tmp_path):
         assert set(rows["Short"]["needs"]) <= set(y["has"])
     library.bring(tmp_path, a, b, ["arr:Short"])
     assert si.load_settings(a)["arrangements"][0]["sequence"] == ["Intro", "Chorus"]
+
+
+# --- the same as the download, and what the set holds besides its audio
+
+def _plain_set(folder: Path, guide="MultiTracks/Guide.wav", bass_at=0):
+    """A set beside the download that plays its own files straight through (the Guide can be another recording)."""
+    _wav(folder / "Samples" / "Guide.wav", [0] * 4000)
+    _set(folder / "Finished.als", [_track(n, [_clip(0, 80, bass_at if n == "Bass" else 0, f"MultiTracks/{n}.wav")]) for n in RAW]
+         + [_track("+GUIDE", [_clip(0, 80, 0, guide, volume=0.5)])])
+    cur = si.load_settings(folder)
+    cur["arrangements"] = [{"name": "Finished set", "set": "Finished.als", "locked": True, "sequence": [{"name": "Intro", "set": "Finished.als"}]}]
+    si.save_settings(folder, cur)
+
+
+def test_a_set_that_plays_the_downloads_files_is_known_without_listening(tmp_path):
+    keep = _download(tmp_path / NAME)
+    _plain_set(keep, guide="Samples/Guide.wav")
+    assert rebuild.before(keep, keep)["files"] == 0
+    _, (v,) = _look(keep, keep)
+    assert v["state"] == "same" and v["guide"] is True                # his Guide is another recording: said, not decided
+    _plain_set(keep)
+    assert _look(keep, keep)[1][0]["guide"] is False
+    _plain_set(keep, bass_at=8)                                       # one stem moved: it has to be heard
+    assert rebuild.before(keep, keep)["files"] == 3
+
+
+def test_one_found_to_be_the_download_stops_offering_until_its_set_changes(tmp_path):
+    keep = _download(tmp_path / NAME)
+    _plain_set(keep)
+    same = lambda: app.arrangements(keep, "Song")[1].get("same")
+    assert not same()
+    rebuild.settle(keep, "Finished.als")
+    assert same() is True
+    _plain_set(keep, bass_at=8)                                       # saved again in Live, and now it plays something else
+    import os
+    os.utime(keep / "Finished.als", (1, 1))
+    assert not same()
+
+
+def _lyrics(folder: Path, blocks, mapping, timing):
+    from bridgework import lyric_text as lt
+    lt.save(si.read_multitracks(folder), lt.LyricText("test", [lt.Block(n, list(l), {lt.DEFAULT: list(l)}) for n, l in blocks],
+                                                      mapping, True, {"blocks": timing}))
+
+
+def _read(folder: Path):
+    from bridgework import lyric_text as lt
+    return lt.load(si.read_multitracks(folder))
+
+
+VERSE, BRIDGE = ("VERSE 1", ["one two", "three four"]), ("BRIDGE", ["five six"])
+
+
+def test_a_copys_lyrics_go_into_the_kept_song_by_section(tmp_path):
+    root, lib, keep, src = _library(tmp_path)
+    # the copy goes Intro, Verse 1, Bridge, Ending; the download has a Chorus between them
+    _lyrics(src, [VERSE, BRIDGE], {"1": None, "2": "VERSE 1", "3": "BRIDGE", "4": None},
+            {"VERSE 1": {"offsets": [0.0, 8.0], "section": "2"}, "BRIDGE": {"offsets": [-1.0], "section": "3"}})
+    r = app.resolve_copies(root, f"Main/{NAME}", ["Students/Song"])
+    t = _read(keep)
+    assert t.mapping == {"1": None, "2": "VERSE 1", "3": None, "4": "BRIDGE", "5": None}
+    assert t.timing["blocks"] == {"VERSE 1": {"offsets": [0.0, 8.0], "section": "2"}, "BRIDGE": {"offsets": [-1.0], "section": "4"}}
+    assert "lyrics" in r["brought"]
+
+
+def test_a_copys_lyrics_fill_in_and_ask_but_never_overwrite(tmp_path):
+    from bridgework import set_lyrics
+    root, lib, keep, src = _library(tmp_path)
+    _lyrics(src, [VERSE, BRIDGE], {"1": None, "2": "VERSE 1", "3": "BRIDGE", "4": None},
+            {"VERSE 1": {"offsets": [0.0, 8.0], "section": "2"}, "BRIDGE": {"offsets": [0.0], "section": "3"}})
+    # the kept one has the verse without timing, and other words, all timed, in the bridge
+    _lyrics(keep, [VERSE, ("BRIDGE", ["seven eight"])], {"1": None, "2": "VERSE 1", "3": None, "4": "BRIDGE", "5": None},
+            {"BRIDGE": {"offsets": [2.0], "section": "4"}})
+    set_lyrics.bring_over(keep, src)
+    t = _read(keep)
+    assert t.timing["blocks"]["VERSE 1"]["offsets"] == [0.0, 8.0]
+    assert t.timing["blocks"]["BRIDGE"]["offsets"] == [2.0]
+    assert next(b for b in t.blocks if b.name == "BRIDGE").slides["Default"] == ["seven eight"]
