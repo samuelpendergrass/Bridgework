@@ -41,7 +41,7 @@ def one(a):
     C=chat.Chat(root); t0=time.time(); calls=[]
     ask=local_model.answer
     def spy(m,*a,**k):
-        r=ask(m,*a,**k); calls.append({"said":r["content"],"calls":[(x["name"],x["args"]) for x in r["calls"]],"told":m[-1]["content"] if len(calls) else m[-1]["content"]}); return r
+        r=ask(m,*a,**k); calls.append({"said":r["content"],"calls":[(x["name"],x["args"]) for x in r["calls"]],"told":m[-1]["content"]}); return r
     local_model.answer=spy
     for text in c.get("before",[])+[c["say0"]]:
         t0=time.time(); C.send([{"text":text}],{})

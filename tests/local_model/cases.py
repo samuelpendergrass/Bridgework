@@ -17,7 +17,7 @@ C=[
  dict(id="which-down",say0="which chorus in goodness of god is the quiet one?",quiet=True,say=[("third","3rd","after the bridge","chorus 3","following the bridge","8")]),
  dict(id="cant-move",say0="move all hail to the top of sunday",quiet=True,say=[("planning center","can't","cannot","unable","not able")]),
 ]
-# written after the instructions and the shorthand step were settled, so nothing was tuned on them
+# a second round, written without looking at how the first went
 N=[
  dict(id="n-from-v2",say0="can we start i speak jesus at v2 this weekend and just play it out",song=S,secs=[[4,5,6,7,8]],use=(S1,"102")),
  dict(id="n-chop-end",say0="goodness of god sunday, stop after ch2, we're going right into prayer",song=G,secs=[[1,2,3,4,5]],use=(S1,"101")),
@@ -31,7 +31,7 @@ N=[
  dict(id="n-one-br",say0="all hail this sunday only needs one bridge",song=H,secs=[[1,2,3,4,5,6,8,9],[1,2,3,4,5,7,8,9]],use=(S1,"103")),
 ]
 
-# the final check: no model had seen these when the design was settled, and nothing was changed after they were run
+# a third round
 F=[
  dict(id="f1",say0="gonna come back to all hail after the message, just from the instrumental out",song=H,secs=[[5,6,7,8,9]],use=(S1,"103")),
  dict(id="f2",say0="i speak jesus: v1 ch1 bridge ch3 ending",song=S,secs=[[2,3,6,7,8]],use=(S1,"102")),
