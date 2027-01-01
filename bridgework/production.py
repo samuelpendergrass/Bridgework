@@ -367,7 +367,8 @@ def dedupe(names: List[str]) -> List[str]:
 
 def info(xml: str) -> dict:
     """What the template holds: {ltc: {name, out} | None, videos: [{name, out}], triggers: [{name, out}],
-    pads: [names], drum_pad: bool}."""
+    pads: [names], drum_pad: bool, midi: {MIDI track's name: the MIDI output it goes to}}."""
+    from .cues import output_of as midi_out
     ts = template_tracks(xml)
     by_id = {t.id: t for t in ts}
     ltc = next((t for t in ts if is_ltc(t)), None)
@@ -376,7 +377,8 @@ def info(xml: str) -> dict:
             "videos": [{"name": n, "out": output_of(t.body(xml))} for n, t in zip(dedupe([t.name for t in vids]), vids)],
             "triggers": [{"name": t.name, "out": output_of(t.body(xml))} for t in ts if is_trigger(t, by_id)],
             "pads": [t.name for t in ts if is_pad(t, by_id)],
-            "drum_pad": any(re.search(r"drum\s*pad", t.name, re.I) for t in ts)}
+            "drum_pad": any(re.search(r"drum\s*pad", t.name, re.I) for t in ts),
+            "midi": {t.name: out for t in ts if t.kind == "MidiTrack" for out in [midi_out(t.body(xml))] if out}}
 
 
 _INFO: Dict[Tuple[str, float], dict] = {}
@@ -386,12 +388,12 @@ def template_info(template: Path) -> dict:
     try:
         key = (str(template), Path(template).stat().st_mtime)
     except OSError:
-        return {"ltc": None, "videos": [], "triggers": [], "pads": [], "drum_pad": False}
+        return {"ltc": None, "videos": [], "triggers": [], "pads": [], "drum_pad": False, "midi": {}}
     if key not in _INFO:
         try:
             _INFO[key] = info(als.read_als(template))
         except (OSError, ValueError, EOFError):
-            _INFO[key] = {"ltc": None, "videos": [], "triggers": [], "pads": [], "drum_pad": False}
+            _INFO[key] = {"ltc": None, "videos": [], "triggers": [], "pads": [], "drum_pad": False, "midi": {}}
     return _INFO[key]
 
 

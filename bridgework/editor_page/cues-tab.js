@@ -17,7 +17,6 @@ function cueWords(c){const v=c.v;return {note:()=>"Note "+v.n,program:()=>"Progr
 function cueBad(c){const d=cueDevice(c),x=cueSec(c),t=(c.v.text||"").trim();if(!d)return "Its device was removed. Pick another.";
  if(!CUE_TYPES[d.type][1].some(k=>k[0]===c.do))return d.name+" can't be told this. Pick what it should do.";
  if(!x||c.at>=x.end-x.start)return "It's past the end of its section, so it won't play.";
- if(c.do==="cc"&&!d.output)return d.name+" needs its MIDI port's name, under Devices.";
  if(c.do==="message"&&!(t.startsWith("/")&&t.length>1))return "An OSC message starts with /, like /light/go 1.";return ""}
 const hasCues=()=>!!(S.cues&&S.cues.length);
 // ---- changes: undo, and saving a moment after the last one
@@ -133,25 +132,23 @@ function drawCues(m){cueInit();const ds=cueDevs();
    S.cues.length?$("button",{title:"Add one that's already in the song, at the playhead","aria-haspopup":"dialog",onclick:e=>cueAgainOpen(cueHere(),e.currentTarget)},"Use again…"):""),
   cuePicture(),cueList()));
  m.append(pane(card,"cues",{main:true}));stemTick()}
-// ---- devices: shared by every song
+// ---- devices: shared by every song. Where a MIDI one goes is picked in the app's Settings > Production tracks, with the other outputs
 const cueTypeBtns=go=>$("div",{class:"row"},...Object.entries(CUE_TYPES).map(([t,[name]])=>$("button",{onclick:()=>go(t)},"+ "+name+" device")));
-function cueDevicesOpen(first){const list=JSON.parse(JSON.stringify(cueDevs())),body=$("div",{class:"cuedevs"});
- const add=t=>{let n=1;while([...list,...cueDevs()].some(d=>d.id==="d"+n)||(S.cues||[]).some(c=>c.device==="d"+n))n++;
-  list.push({id:"d"+n,type:t,name:"",host:"127.0.0.1",port:8000,output:"",channel:1});show();setTimeout(()=>{const el=[...body.querySelectorAll(".cuedev")].pop();if(el)el.querySelector("input").focus()},0)};
+function cueDevicesOpen(first){const list=JSON.parse(JSON.stringify(cueDevs())),body=$("div",{class:"cuedevs"}),app=window.parent!==window;
+ const add=t=>{list.push({id:"d"+Date.now().toString(36),type:t,name:"",...(t==="osc"?{host:"127.0.0.1",port:8000}:{midi_out:"",channel:1})});show();
+  setTimeout(()=>{const el=[...body.querySelectorAll(".cuedev")].pop();if(el)el.querySelector("input").focus()},0)};
  const field=(d,k,label,o={})=>$("label",{class:"cuefield"},$("span",{class:"lbl",text:label}),$("input",{class:"txt",value:String(d[k]??""),...o,oninput:e=>{d[k]=e.target.value}}));
- const track=d=>"Goes out of the MIDI track named “"+(d.name.trim()||"MIDI")+"” in Template.als. Add that track in Live, outside any group, and set its MIDI To once.";
- const help={
-  midi:d=>track(d)+" Control changes go through AbleSet Pro instead, which needs the port's name as AbleSet lists it.",osc:()=>"Sent by AbleSet Pro to this address."};
- function show(){body.innerHTML="";list.forEach((d,i)=>{const osc=d.type==="osc",cc=d.type==="midi",why=$("div",{class:"lbl",text:help[d.type](d)});
-   const name=field(d,"name","Name",{maxlength:"40",placeholder:"Like Pedalboard or Lights"});name.querySelector("input").addEventListener("input",()=>{why.textContent=help[d.type](d)});
-   body.append($("div",{class:"cuedev"},$("div",{class:"row"},name,osc?field(d,"host","Address",{placeholder:"192.168.1.25"}):"",osc?field(d,"port","Port",{type:"number",min:"1",max:"65535"}):"",
-     cc?field(d,"output","MIDI port (for control changes)"):"",cc?field(d,"channel","Channel",{type:"number",min:"1",max:"16"}):"",
-     $("button",{title:"Remove this device","aria-label":"Remove this device",onclick:()=>{list.splice(i,1);show()}},"✕")),why))})}
+ function show(){body.innerHTML="";list.forEach((d,i)=>{const osc=d.type==="osc";
+   body.append($("div",{class:"cuedev"},$("div",{class:"row"},field(d,"name","Name",{maxlength:"40",placeholder:"Like Pedalboard or Lights"}),
+     osc?field(d,"host","Address",{placeholder:"192.168.1.25"}):"",osc?field(d,"port","Port",{type:"number",min:"1",max:"65535"}):"",
+     $("button",{title:"Remove this device","aria-label":"Remove this device",onclick:()=>{list.splice(i,1);show()}},"✕")),
+    $("div",{class:"lbl",text:osc?"OSC, sent by AbleSet Pro to this address.":d.midi_out?"MIDI, to "+d.midi_out+" on channel "+d.channel+".":"MIDI. Pick its output in Settings > Production tracks."})))})}
  if(typeof first==="string")add(first);else show();
- const done=$("button",{class:"btn primary",onclick:async()=>{done.disabled=true;try{const r=await fetch("api/cue-devices",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({devices:list})});
-   if(!r.ok)throw new Error(await whyNot(r));S.cue_devices=(await r.json()).devices;w.close();draw()}catch(e){done.disabled=false;toast(e.message,true)}}},"Save");
+ const save=async settings=>{done.disabled=true;try{const r=await fetch("api/cue-devices",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({devices:list})});
+   if(!r.ok)throw new Error(await whyNot(r));S.cue_devices=(await r.json()).devices;w.close();draw();if(app)parent.postMessage({tb:"cueDevices",settings},"*")}catch(e){done.disabled=false;toast(e.message,true)}};
+ const done=$("button",{class:"btn primary",onclick:()=>save(false)},"Save");
  const w=popup("Devices",[$("div",{class:"lbl",text:"Shared by every song in the Library."}),body,$("div",{},$("div",{class:"lbl",style:"margin-bottom:6px",text:"Add"}),cueTypeBtns(add)),
-  $("div",{class:"dlgbtns"},$("button",{class:"btn",onclick:()=>w.close()},"Cancel"),done)],{width:720})}
+  $("div",{class:"dlgbtns"},$("button",{class:"btn",onclick:()=>w.close()},"Cancel"),app?$("button",{class:"btn",onclick:()=>save(true)},"Save and pick MIDI outputs"):"",done)],{width:720})}
 document.addEventListener("keydown",e=>{if(tab!=="cues"||!S||popOpen()||/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName))return;
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"){e.preventDefault();cueGo(e.shiftKey?1:-1);return}
  if(e.metaKey||e.ctrlKey||e.altKey)return;
