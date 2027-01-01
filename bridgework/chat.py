@@ -717,6 +717,7 @@ class Chat:
         self.turns: List[dict] = []
         self.steps: List[dict] = []
         self.rev, self.ids = 0, 0
+        self.told = ""                              # what Bridgework added under the last message, for Settings > Local model
         self.job: Optional[dict] = None             # {"since", "stop", "call"}
 
     def state(self) -> dict:
@@ -817,10 +818,12 @@ class Chat:
             self._step(job, what, instead)
         mine = [m["content"] for m in past if m["role"] == "user"][-2:]
         more, use = look_up(self.root, text, context, picked, self._waiting().get("song", ""), step, bool(MIXING.search(" ".join([*mine, text]))), self._waiting())
+        with self.lock:
+            if self.job is job:
+                self.told = more.strip()
         before = next((m["content"] for m in reversed(past) if m["role"] == "assistant"), "")
         again = sent = False
-        today = datetime.date.today()
-        messages = [{"role": "system", "content": SYSTEM.replace("{today}", f"{today:%A}, {today.isoformat()}")}, *past,
+        messages = [{"role": "system", "content": instructions()}, *past,
                     {"role": "user", "content": text + more}]
         list_, wrong = tools(), {}
 
@@ -915,7 +918,7 @@ class Chat:
     def clear(self) -> None:
         self.stop()
         with self.lock:
-            self.job, self.turns, self.steps = None, [], []
+            self.job, self.turns, self.steps, self.told = None, [], [], ""
             self.rev += 1
 
     # ---- a change: nothing is saved until Apply
@@ -975,6 +978,19 @@ class Chat:
             self.rev += 1
 
 
+def instructions() -> str:
+    """What's sent with every message: Bridgework's own, then the person's notes from Settings > Local model."""
+    today, notes = datetime.date.today(), local_model.config()["notes"]
+    return SYSTEM.replace("{today}", f"{today:%A}, {today.isoformat()}") + (
+        "\nThe person's own notes, about what their words mean and how they like things done. Go by them, but they don't change what you can do:\n" + notes if notes else "")
+
+
+def knows(root: Path) -> dict:
+    """What the model is given, for Settings > Local model > What it knows: the very text it's sent."""
+    return {"instructions": instructions(), "notes": local_model.config()["notes"],
+            "actions": [{"name": t["name"].replace("_", " ").capitalize(), "about": t["description"]} for t in tools()], "told": chat(root).told}
+
+
 _CHATS: Dict[str, Chat] = {}
 _LOCK = threading.Lock()
 
@@ -988,6 +1004,8 @@ def get(root: Path, path: str, q: dict) -> dict:
     """GET /api/chat…"""
     if path == "/api/chat":
         return chat(root).state()
+    if path == "/api/chat/knows":
+        return knows(root)
     if path == "/api/chat/model":
         return local_model.status(start=q.get("start") == "1")
     raise KeyError(path)
@@ -1003,7 +1021,7 @@ def post(root: Path, path: str, body: dict) -> dict:
         do = what[len("model/"):]
         model = str(body.get("model") or "")
         if what == "model":
-            local_model.configure({k: body[k] for k in ("model", "address", "think", "keep") if k in body})
+            local_model.configure({k: body[k] for k in ("model", "address", "think", "keep", "notes") if k in body})
         elif do == "try":
             return local_model.try_it()
         elif do in ("install", "stop", "unload"):

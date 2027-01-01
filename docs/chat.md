@@ -53,6 +53,9 @@ Already on `main`, and staying there: `bridgework/actions.py` and the Claude des
   would be saved. Apply saves it with the song and uses it in the service; a song's first mix is also its default, as in Stem Mix.
 - A small model can ask the same question again and again. The second time, it's told they answered; if it asks once more, Bridgework
   says what the chat can do instead.
+- Settings > Local model > What it knows shows the very text the model is sent (`chat.knows`): instructions, actions, and what was
+  looked up for the last message. Those are for reading only. The person's own notes there are added after the instructions, on this
+  Mac only (`local_model` in the app's settings file).
 - The conversation is kept until Bridgework quits.
 
 ## Not there yet

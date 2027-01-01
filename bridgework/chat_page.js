@@ -202,4 +202,19 @@ function modelSettings(sec){if(!LM){loadModel();return [sec("lm-h","Model","What
   h("span",{class:"dim",text:"Thinks first"}),h("div",{class:"optrow",role:"group","aria-label":"Thinks first"},choose(!M.think,"No",0,{think:false}),choose(M.think,"Yes",1,{think:true}),h("span",{class:"dim",text:"Yes is slower, and not every model can."})),
   h("label",{class:"dim",for:"lmaddr",text:"Another program"}),h("div",{class:"optrow",style:"flex-wrap:nowrap"},addr,h("button",{class:"btn small",style:"white-space:nowrap",onclick:()=>lmDo("",{address:addr.value})},"Use it"),other?h("button",{class:"btn small",style:"white-space:nowrap",onclick:()=>lmDo("",{address:""})},"Back to Ollama"):""),
   h("div",{class:"full ro-note",text:"For a model you already run with LM Studio, mlx-lm or llama.cpp: start its server, then put its address here. It has to be on this Mac."})));
- return [model,test,how]}
+ return [model,test,knowsSettings(sec),how]}
+// the very text the model is sent, to read. Asked for again each time the page opens: the last message changes it
+let LK=null,lkAt=0,lkNotes=null,lkSaid="";          // lkNotes: notes typed and not saved yet
+async function loadKnows(){try{LK=await api("/api/chat/knows")}catch(e){LK={error:e.message}}if(view==="settings"&&setTab==="model")keepFocus(render)}
+function knowsSettings(sec){if(Date.now()-lkAt>3000){lkAt=Date.now();loadKnows()}
+ const draft=()=>lkNotes!=null&&LK&&lkNotes!==LK.notes,save=h("button",{class:"btn primary",onclick:async()=>{const sent=lkNotes;lkSaid="";try{await api("/api/chat/model",{notes:sent});if(lkNotes===sent)lkNotes=null;lkSaid="Saved"}catch(e){lkSaid=e.message}await loadKnows()}},"Save notes"),
+  said=h("span",{class:lkSaid==="Saved"?"green":"amber",role:"status",text:lkSaid});save.disabled=!draft();
+ const part=(title,about,...body)=>h("div",{class:"lkpart"},h("h4",{text:title}),h("div",{class:"dim",text:about}),...body),K=LK;
+ return sec("lmk-h","What it knows","Your notes, and what the model is told",...(!K||K.error?[h("p",{class:"empty",text:K?K.error:"Looking…"})]:[
+  part("Your notes","What your words mean and how you like things done. They’re added to the instructions below, from your next message on.",
+   h("textarea",{class:"in wide lknotes",id:"lknotes",rows:"4",maxlength:"1500","aria-label":"Your notes",placeholder:"One per line, like: Down chorus means the quiet one",value:lkNotes??K.notes,oninput:e=>{lkNotes=e.target.value;lkSaid="";said.textContent="";save.disabled=!draft()}}),
+   h("div",{class:"optrow",style:"margin-top:8px"},save,said)),
+  part("Its instructions","Sent with every message, word for word. These come with Bridgework and can’t be changed here.",h("div",{class:"lktext",tabindex:"0",role:"region","aria-label":"Its instructions",text:K.instructions})),
+  part("What it can use","It can look things up and show you a change. Only you can apply one.",h("dl",{class:"lkacts"},...K.actions.flatMap(a=>[h("dt",{text:a.name}),h("dd",{text:a.about})]))),
+  part("What it was told with your last message","Bridgework looks up the service and song first, so the model doesn’t have to.",K.told?h("div",{class:"lktext",tabindex:"0",role:"region","aria-label":"Told with your last message",text:K.told}):h("p",{class:"empty",text:"Nothing yet. Ask something in the chat, then look here."})),
+  h("div",{class:"ro-note",text:"It also gets the last few messages of the chat, and can look up your other songs and services. Your notes stay. The rest starts over with a new chat, or when Bridgework quits."})]))}

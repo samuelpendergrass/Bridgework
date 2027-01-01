@@ -50,6 +50,9 @@ class NotReady(ValueError):
 
 # ---- what's picked on this Mac -------------------------------------------------------------------
 
+NOTES = 1500                       # letters of the person's own notes, sent with every message
+
+
 def config() -> dict:
     from . import app
     c = app.load_config().get("local_model")
@@ -60,11 +63,12 @@ def config() -> dict:
     except ValueError:
         address = ""
     return {"model": str(c.get("model") or ""), "address": address, "think": bool(c.get("think")),
-            "keep": keep if keep in KEEP and not isinstance(keep, bool) else 5}
+            "keep": keep if keep in KEEP and not isinstance(keep, bool) else 5,
+            "notes": c["notes"][:NOTES] if isinstance(c.get("notes"), str) else ""}
 
 
 def configure(values: dict) -> dict:
-    """Save what's given of model, address, think and keep."""
+    """Save what's given of model, address, think, keep and notes."""
     from . import app
     new = config()
     if "address" in values:
@@ -79,6 +83,11 @@ def configure(values: dict) -> dict:
         if values["keep"] not in KEEP or isinstance(values["keep"], bool):
             raise ValueError("Pick one of the times.")
         new["keep"] = values["keep"]
+    if "notes" in values:
+        notes = str(values["notes"] or "").strip()
+        if len(notes) > NOTES:
+            raise ValueError(f"Keep your notes under {NOTES:,} letters. The model follows short ones better.")
+        new["notes"] = notes
     cfg = app.load_config()
     cfg["local_model"] = new
     app.save_config(cfg)
