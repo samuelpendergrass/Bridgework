@@ -17,7 +17,7 @@ WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, 
          "half": .5, "quarter": .25, "couple": 2, "½": .5, "¼": .25, "¾": .75}
 _N = r"\d+(?:\.\d+)?|\.\d+|[½¼¾]|" + "|".join(sorted((w for w in WORDS if w.isalpha()), key=len, reverse=True))
 _UNIT = r"(beats?|bars?|measures?|seconds?|secs?|s)\b"
-LENGTH = re.compile(rf"(?<![\w.])({_N})\s*(?:(half|quarter|couple|½|¼|¾)\s*)?(?:(?:of\s+)?(?:an?\s+)?[\s-]*{_UNIT})(\s+and\s+a\s+half\b)?", re.I)
+LENGTH = re.compile(rf"(?<![\w.])(?!as\b)({_N})\s*(?:(half|quarter|couple|½|¼|¾)\s*)?(?:(?:of\s+)?(?:an?\s+)?[\s-]*{_UNIT})(\s+and\s+a\s+half\b)?", re.I)
 WHOLE = re.compile(r"\b(whole|entire|all|full)\b", re.I)
 NONE = re.compile(r"\b(none|no|off|remove|without|zero)\b|^0$", re.I)
 

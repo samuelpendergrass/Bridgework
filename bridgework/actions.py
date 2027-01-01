@@ -443,6 +443,33 @@ def change_for_service(root: Path, service: str, item: str, was: list, sequence:
     return service_arrangement(root, P["folder"], item)
 
 
+def change_service(root: Path, service: str, title: str, ops: List[dict]) -> None:
+    """Save a change in_service.py worked out: each op sets one value of the service's service.json. All of them or none."""
+    from . import app, in_service
+    svc = _service(root, service, exact=True)
+    with _MUTEX:
+        P = app.plan_payload(root, svc["service_type_id"], svc["plan_id"])
+        if any(in_service.get(P["state"], x["path"]) != x["was"] for x in ops):
+            raise ValueError("This service was changed since. Ask for it again.")
+        for x in ops:
+            in_service.put(P["state"], x["path"], x["now"])
+        _save_service(root, P["folder"], P["state"], P["state_rev"])
+        _remember(root, {"did": "change_service", "service": P["folder"], "title": title, "ops": ops})
+
+
+def _undo_service(root: Path, x: dict) -> str:
+    from . import app, in_service
+    path = paths.services_dir(root) / x["service"] / "service.json"
+    rev = shared.revision(path)
+    state = app.load_state(path.parent)
+    if any(in_service.get(state, o["path"]) != o["now"] for o in x["ops"]):
+        raise ValueError(f"{x['title']} was changed in that service since, so it's left as it is.")
+    for o in x["ops"]:
+        in_service.put(state, o["path"], o["was"])
+    _save_service(root, x["service"], state, rev)
+    return f"{x['title']} is as it was before in that service."
+
+
 # ---- mixes: for the chat (chat.py); not in the add-on's list
 
 def mix_tracks(song: si.Song) -> List[str]:
@@ -522,6 +549,8 @@ def undo(root: Path, session: str = "") -> dict:
         x = log[mine[-1]]
         if x["did"] in ("add_mix", "use_mix"):
             said = _undo_mix(root, x, session)
+        elif x["did"] == "change_service":
+            said = _undo_service(root, x)
         elif x["did"] in ("add_arrangement", "update_arrangement"):
             folder = Path(x["song"])
             with _editing(folder, session):

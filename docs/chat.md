@@ -40,12 +40,19 @@ desktop add-on (`connect/claude/`), which has the same commands and questions (`
   has less to get wrong. Nothing the model can call saves anything.
 - **Commands** (`commands.py`). A request goes first to the steps that know its wording (below), which are instant. Whatever they don't
   hear goes to the model, which picks one command and fills in its blanks: `new_intro`, `add_section`, `make_instrumental`, `use_dynamics`,
-  `borrow_bars`, `fade`, `crossfade`, `leave_out`, `repeat_section`, `play_from`, `make_shorter`, `set_order`, `use_arrangement`, or `not_sure` when it could be
+  `borrow_bars`, `fade`, `crossfade`, `leave_out`, `repeat_section`, `play_from`, `make_shorter`, `set_order`, `use_arrangement`, `slow_down`, the service's own (below), or `not_sure` when it could be
   two things. It also has `read_service`, `read_song`, `propose_mix`, `last_played` and `cant_do`. Commands run the same code as the
   steps, so they ask the same questions and make the same changes. To teach the chat something new, add a command, not a wording.
   - A blank nothing in the message is about is emptied (`grounded`), so Bridgework asks instead of taking the model's guess.
   - `settled` puts right a few mix-ups where what was said is plain: "finish on chorus 2" filled in as where to start, or "into the bridge" as after it.
   - `doubt` sends a command back once when it leaves out something other than what was said, or would lose sections on borrowed tracks.
+- **The service itself** (`in_service.py`): `change_song` (key, tempo, a saved mix, when the lyrics show, their layout), `section_switch` (loop a
+  section, or no words up in it), `between_songs` (time, stop or play through, pad), `service_start`, `leave_out_item`, and `check_service`, which only answers.
+  - Few commands with several blanks each, as every command is more for a small model to read. Add a blank before adding a command.
+  - Each change is a list of `ops`, one value of `service.json` each, with what it was. Apply refuses if one isn't what it was any more, and so does Undo.
+  - The card says what each thing was and would be (`rows`). Another change to the service adds to the one that's waiting. One to a song's sections waits beside it, with its own Apply.
+  - A key, tempo or length nobody said is asked for, with the answers as buttons. The answer doesn't go through the model.
+- **What it can't do** (`cant_do`): the model says what they want in a few words (`place`), and the page shows buttons to where that's done, found with `find.js`.
 - Bridgework writes what a change does ("That's the song from Chorus 2 to its own ending") from the section numbers, not the model.
 - Apply saves the arrangement and uses it in the service, or neither. Undo takes back both, unless something was changed since.
 - A song open in the Song editor on this page: Apply asks to save what's unsaved, changes the song, and opens it again. A song
@@ -120,6 +127,6 @@ desktop add-on (`connect/claude/`), which has the same commands and questions (`
 ## Not there yet
 - Past services are only looked up by song, so not "what did we open with at Easter?".
 - A past service is read from Planning Center once and then kept on this Mac, from a week after it. A note added to it later than that isn't seen.
-- It can arrange songs and make mixes. Exports, lyrics, keys and changing a saved mix have no action, and it's told to say so.
+- Exports, building the set, writing or timing lyrics, cues, changing a saved mix, the Library, Settings and Tools have no command. It says so, with a button to the place.
 - In the Song view the new order is shown in the strip, above the box, not drawn into the Arrangements tab.
 - A small model still gets some requests wrong (`tests/local_model/` scores them), which is why nothing is saved before Apply.
