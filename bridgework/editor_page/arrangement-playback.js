@@ -1,9 +1,10 @@
 // ---- playing the arrangement ----
+let apUntil=null;      // where it stops by itself: the end of the section being played (barPlay)
 function apTime(){return ap?ap.p0+(AC.currentTime-ap.at)*(ap.bpm||S.bpm)/60:apP}
-function apStop(reset){if(ap){const L=arrLayout;apP=Math.min(apTime(),L&&L.beats?L.beats:0);ap.srcs.forEach(x=>{try{x.stop()}catch(e){}});ap=null}if(reset)apP=0;apPaint()}
+function apStop(reset){if(ap){const L=arrLayout;apP=Math.min(apTime(),L&&L.beats?L.beats:0);ap.srcs.forEach(x=>{try{x.stop()}catch(e){}});ap=null;apUntil=null}if(reset)apP=0;apPaint()}
 // runs of the song played straight on; the Guide switches a bar early at every cut
-function apRegions(L,kind){const n=S.numerator||4,out=[];
- if((kind===""||kind==="vocal")&&L.regions)return L.regions[kind===""?"stems":"vocal"].map(r=>({s0:r.s0,s1:r.s1,d0:r.d0,d1:r.d1,fin:r.fin||0,fout:r.fout||0}));
+function apRegions(L,kind,name){const n=S.numerator||4,out=[];
+ if((kind===""||kind==="vocal")&&L.regions)return ((L.regions.tracks||{})[name]||L.regions[kind===""?"stems":"vocal"]).map(r=>({s0:r.s0,s1:r.s1,d0:r.d0,d1:r.d1,fin:r.fin||0,fout:r.fout||0}));
  L.blocks.forEach(b=>{if(kind==="vocal"&&(b.no_lyrics||b.no_vocals))return;if(kind==="guide"&&b.guide_off)return;let s0=b.src_start,s1=b.src_end;
   if(kind==="guide"&&b.guide){s0=b.guide[0];s1=s0+Math.min(b.src_end-b.src_start,b.guide[1]-b.guide[0])}
   const l=out[out.length-1];
@@ -53,7 +54,7 @@ async function apPlay(){const L=arrBlocks();if(!L||!L.beats)return;if(L.set&&!(L
   if(AC.state==="suspended")AC.resume();
   if(apP>=L.beats-0.01)apP=0;
   const spb=60/S.bpm,at=AC.currentTime+0.05,P=apP,srcs=[];
-  files.forEach((f,k)=>{const st=S.stems.find(x=>x.file===f);apRegions(L,g&&f===g.file?"guide":isClick(st)?"click":st&&st.vocal?"vocal":"").forEach(r=>{const from=Math.max(r.d0,P);if(r.d1<=from)return;
+  files.forEach((f,k)=>{const st=S.stems.find(x=>x.file===f);apRegions(L,g&&f===g.file?"guide":isClick(st)?"click":st&&st.vocal?"vocal":"",st&&st.name).forEach(r=>{const from=Math.max(r.d0,P);if(r.d1<=from)return;
    let when=at+(from-P)*spb,off=(r.s0+(from-r.d0))*spb+offs[k],dur=(r.d1-from)*spb;if(off<0){when-=off;dur+=off;off=0}if(dur<=0)return;
    const x=AC.createBufferSource();x.buffer=bufs[k];
    if(r.fin||r.fout){const gn=AC.createGain(),t0=at+(r.d0-P)*spb,t1=at+(r.d1-P)*spb,lvl=t=>{let v=1;   // fades as they'll be built
@@ -78,9 +79,10 @@ async function pvPlay(p,i){if(pv&&pv.i===i){pvStop();return}pvStop();if(ap)apSto
   pv={i,srcs,timer:setTimeout(pvStop,(s1-s0)*spb*1000+200)}}
  catch(e){const st=document.getElementById("status");if(st)st.textContent="Can't play: "+e.message}
  pvBusy=null;pvPaint()}
-function apTick(){if(!ap)return;if(tab!=="arrange"){apStop();return}const L=arrLayout;if(L&&apTime()>=L.beats){apStop(true);return}apPaint();requestAnimationFrame(apTick)}
+function apTick(){if(!ap)return;if(tab!=="arrange"){apStop();return}const L=arrLayout;if(L&&apTime()>=L.beats){apStop(true);return}
+ if(apUntil!=null&&apTime()>=apUntil){const b=L&&L.blocks.find(b=>Math.abs(b.end-apUntil)<1e-6);apStop();if(b)apP=b.start;apPaint();return}apPaint();requestAnimationFrame(apTick)}
 function apSeek(beats){const N=S.numerator||4;beats=Math.round(beats/N)*N;const was=!!ap;apStop();apP=beats;apPaint();if(was)apPlay()}
-function apPaint(){const L=arrBlocks();const P=apTime();const pb=document.getElementById("applay");
+function apPaint(){barPaint();const L=arrBlocks();const P=apTime();const pb=document.getElementById("applay");
  if(pb){const t=apBusy?"… Loading":ap?"⏸ Pause":"▶ Play";if(pb.textContent!==t)pb.textContent=t;pb.classList.toggle("on",!!ap)}
  const t=document.getElementById("aptime");if(t)t.textContent=apBusy?(apLoad?"Loading "+apLoad+"…":"Loading…"):L?fmtTime(Math.min(P,L.beats))+" / "+fmtTime(L.beats):"";
  const bar=document.getElementById("abar"),ph=bar&&bar.querySelector(".aph");if(ph&&L&&L.beats)ph.style.left=(100*Math.min(1,P/L.beats))+"%";

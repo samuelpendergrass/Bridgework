@@ -152,7 +152,7 @@ def go(root: Path, flow: dict, text: str, picked: List[dict], answer: bool) -> T
         if at is not None and at != rows[i]["at"]:
             item = {k: v for k, v in item.items() if k not in ("bars", "swap")} | {"audio": secs[at][0]}
         if item.get("swap"):                            # bars borrowed with their vocals
-            item["swap"] = [{k: v for k, v in w.items() if k != "vocals"} for w in item["swap"]]
+            item["swap"] = [{k: v for k, v in w.items() if k != "vocals"} for w in item["swap"] if not si.is_vocal(w.get("track") or "")]
         after[i] = dict(rows[i], item=dict(item, vocals=False, **({} if words_on else {"lyrics": -1})), at=rows[i]["at"] if at is None else at)
     who = chat._and(names)
     if at is None:

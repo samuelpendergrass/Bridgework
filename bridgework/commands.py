@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 from typing import List, Optional
 
-from . import actions, add_section, alt_intro, borrow, chat, dynamics, instrumental, versions
+from . import actions, add_section, alt_intro, borrow, chat, dynamics, fades, instrumental, versions
 
 _s = lambda about: {"type": "string", "description": about}
 _list = lambda about: {"type": "array", "items": {"type": "string"}, "description": about}
@@ -43,6 +43,13 @@ COMMANDS: List[dict] = [
     _command("borrow_bars", "Use some bars of another section", "Play a few bars of one section inside another. Only for some bars, never a whole section.", ("made_from",),
              made_from=_s("The section the bars come from"), bars=_s("Which bars of it: first 4, last 2, 3 to 4, first half. Leave out if they didn't say"),
              into=_s("The section they're played in"), place=_s("Where in that section: first 4, last 2. Leave out if they didn't say")),
+    _command("fade", "Fade a section or a track", "Fade a section in at its start or out at its end, or only some of its tracks (drums, keys, BGVs).", ("section",),
+             section=_s("The section it happens in"), way={"type": "string", "enum": ["in", "out", "both"], "description": "in at the section's start, out at its end"},
+             length=_s("How long, in their words: 4 beats, 2 seconds, half a bar, the whole section. none to take a fade off. Leave out if they didn't say"),
+             tracks=_list("The tracks or instruments that fade, when it isn't the whole section")),
+    _command("crossfade", "Crossfade two sections", "Blend one section into the next one: the first fades out while the second fades in.",
+             out_of=_s("The section that fades out"), into=_s("The section that fades in"),
+             length=_s("How long, in their words: 4 beats, 2 seconds, 1 bar. none to take it off. Leave out if they didn't say")),
     _command("leave_out", "Leave sections out", "Take sections out of what the song plays now, or jump from one section to a later one. Everything else stays. Not for songs, and not for how a song opens.",
              sections=_list("Every section to take out, by its exact name"),
              jump_from=_s("Instead of sections, when they say to go straight from one section to another: the one before the jump"), jump_to=_s("The section it jumps to"), name=NAME),
@@ -181,7 +188,7 @@ def run(root: Path, use: dict, name: str, args: dict, text: str, picked: List[di
     song = chat.song_sections(root, args.get("song") or use.get("song") or "")
     use = dict(use, song=song["song"])
     have, title = song["sections"], song["title"]
-    for k in ("made_from", "music", "dynamics", "after", "before", "like", "into", "jump_from", "jump_to", "section", "start", "end"):
+    for k in ("made_from", "music", "dynamics", "after", "before", "like", "into", "jump_from", "jump_to", "section", "start", "end", "out_of"):
         if args.get(k):
             args[k] = _listed(args[k], have)
     if isinstance(args.get("sections"), str):
@@ -247,6 +254,12 @@ def run(root: Path, use: dict, name: str, args: dict, text: str, picked: List[di
             many = re.search(r"\d+|half", str(args.get("bars") or ""))
             args["place"] = ("last " if edge.group(1).lower() in ("end", "last") else "first ") + many.group() if many else ""
         return go(borrow.go, {"about": "borrow"}, f"borrow {what}" if not to else f"use {what} for " + (f"the {bars(args['place'])} of {to}" if args.get("place") else to), False)
+    if name == "fade":
+        return fades.fade(root, use, text, now(args["section"]), args.get("way", ""), args.get("length", ""), args.get("tracks"))
+    if name == "crossfade":
+        if not args.get("into") and not args.get("out_of"):
+            raise ValueError("crossfade needs into or out_of.")
+        return fades.crossfade(root, use, text, *(now(args[k]) if args.get(k) else "" for k in ("into", "out_of")), args.get("length", ""))
     if name == "leave_out":
         out = [now(x) for x in args.get("sections") or []]
         if args.get("jump_from") and args.get("jump_to"):

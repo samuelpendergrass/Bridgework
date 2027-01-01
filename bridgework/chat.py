@@ -649,7 +649,7 @@ def _bars(s: si.Song, sequence: list, labels: List[str]) -> Tuple[List[list], fl
         return f"{n} ({label_} music)" if _renamed(n, name) else f"{label_} (instrumental)" if words == -1 else f"{label_} (no vocals)" if quiet else label_
 
     def lent(swap: list) -> list:
-        out = [[round(a / s.numerator, 2), round(n / s.numerator, 2), next((labels[i] for i, x in enumerate(have) if x[2] - 1e-6 <= src < x[3] - 1e-6), "")] for a, n, src, _ in swap]
+        out = [[round(a / s.numerator, 2), round(n / s.numerator, 2), next((labels[i] for i, x in enumerate(have) if x[2] - 1e-6 <= src < x[3] - 1e-6), "")] for a, n, src, *_ in swap]
         return [out] if out else []
     return [[called(n, src, words, quiet), round(beats / s.numerator, 2), *lent(swap)] for n, beats, src, words, swap, quiet in rows], sum(r[1] for r in rows) * 60 / s.bpm
 

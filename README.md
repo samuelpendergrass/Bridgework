@@ -110,7 +110,7 @@ With the add-on, you can ask the Claude desktop app things like "play All Hail K
 Jesus this week, from chorus 2 on". Claude reads the service and the song's sections from the Bridgework that's open
 on the same computer, says what it would change, and after your yes saves it and uses it in that service.
 It has the same commands as the chat in Bridgework: another intro, a new section, a section made instrumental, another
-section's dynamics, some bars borrowed, sections left out or repeated, a tag, a shorter version, a whole new order, or an
+section's dynamics, some bars borrowed, a fade or crossfade, sections left out or repeated, a tag, a shorter version, a whole new order, or an
 arrangement the song already has. What you didn't say, such as which section an intro should use, it asks.
 A request is about the next service coming up unless you name another: a date,
 "next week" or part of its name ("youth"), as long as it's in Bridgework's service list. When several fit, Claude asks.

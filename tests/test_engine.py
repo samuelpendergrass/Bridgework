@@ -2383,6 +2383,7 @@ def test_peaks_seconds_covers_what_peaks_draws(tmp_path):
         w.writeframes(b"\0\0" * 10_050)
     assert len(editor.peaks(f)) == 400
     assert editor.peaks_seconds(f) == 10.0                    # 400 buckets of 25 frames; the last 50 frames aren't drawn
+    assert len(editor.peaks(f, 2000)) == 2000 and len(editor.peaks(f)) == 400      # a finer one is kept beside it
 
 
 def test_one_walk_reuses_the_library_walk(tmp_path, monkeypatch):

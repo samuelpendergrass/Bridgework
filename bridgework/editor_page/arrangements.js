@@ -5,9 +5,9 @@ let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs
 let ap=null, apP=0, apBusy=false, apSel=0;
 const bn=x=>typeof x==="string"?x:x.name;
 const asObj=x=>typeof x==="string"?{name:x}:{...x};
-function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.audio!=null&&o.vocals===false)r.vocals=false;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.bleed&&o.hard)r.hard=true;if(o.swap&&o.swap.length)r.swap=o.swap;if(o.slow)r.slow=o.slow;if(o.cue!=null)r.cue=o.cue;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
+function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.audio!=null&&o.vocals===false)r.vocals=false;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.bleed&&o.hard)r.hard=true;if(o.swap&&o.swap.length)r.swap=o.swap;if(o.fades&&Object.keys(o.fades).length)r.fades=o.fades;if(o.slow)r.slow=o.slow;if(o.cue!=null)r.cue=o.cue;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
 const selList=()=>[...bsel].sort((x,y)=>x-y);
-function setSel(list){barPick=null;barPal=null;bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
+function setSel(list){barSel=undefined;barTrack=null;barFrom=null;barFoc="";bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
 function defaultArr(){// a song without tracks carries its sections' fades, so the ramps show on the strip
  const ms=S.made?S.made.sections:null;
@@ -22,7 +22,8 @@ let arrHist=[],arrPos=-1;
 const arrSnap=()=>JSON.stringify({arrs,arrSel});
 function arrPush(){if(arrHist[arrPos]===arrSnap())return;arrHist=arrHist.slice(0,arrPos+1);arrHist.push(arrSnap());if(arrHist.length>200)arrHist.shift();arrPos=arrHist.length-1}
 function markArr(){if(VER){arrPush();versionTell();draw();return}arrDirty=true;arrPush();const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";draw()}
-function arrGo(d){if(arrPos+d<0||arrPos+d>=arrHist.length)return;arrPos+=d;const x=JSON.parse(arrHist[arrPos]);arrs=x.arrs;arrSel=Math.min(x.arrSel,arrs.length);setSel([]);arrBuild=null;if(VER)versionTell();else arrDirty=true;draw()}
+function arrGo(d){if(arrPos+d<0||arrPos+d>=arrHist.length)return;arrPos+=d;const x=JSON.parse(arrHist[arrPos]),l=selList(),k=arrSel,n=(curArr()||{sequence:[]}).sequence.length,f=barFrom,t=barTrack;arrs=x.arrs;arrSel=Math.min(x.arrSel,arrs.length);
+ if(arrSel===k&&l.length&&curArr().sequence.length===n){setSel(l);barFrom=f;barTrack=t}else setSel([]);arrBuild=null;if(VER)versionTell();else arrDirty=true;draw()}
 // a song changed for one service (?version=1): the app says what it plays, and is told each change
 window.addEventListener("message",e=>{const d=e.data;if(!VER||e.source!==window.parent||!d)return;
  if(d.tb==="version"&&S)versionOpen(d);else if(d.tb==="quiet"){apStop();pvStop()}});
@@ -42,7 +43,7 @@ async function arrRelayout(){const a=curArr();const key=a?JSON.stringify(a.seque
  const r=await fetch("api/arrangement/layout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sequence:a.sequence})});
  const j=await r.json();if(key!==arrLayoutKey)return;arrLayout=r.ok?j:{error:j.error,blocks:[]};
  const g=guideStem();if(g&&j.guide_file&&j.guide_file!==g.file){delete bufP[g.file];delete soloBuf[g.file];g.file=j.guide_file}   // cues added from the cue folder
- if(keep!==null){apStop();if(arrLayout.beats){apP=Math.min(keep,Math.max(0,arrLayout.beats-(S.numerator||4)));apPlay()}else apP=0}
+ if(keep!==null){const u=apUntil;apStop();apUntil=u;if(arrLayout.beats){apP=Math.min(keep,Math.max(0,arrLayout.beats-(S.numerator||4)));apPlay()}else apP=0}
  if(tab==="arrange")draw()}
 // Arrangements › Add Ableton set: the Mac's file window picks a set; Bridgework says what it plays, then copies it
 // (and the audio from its own project) into the song's Sets folder. It plays as cut, as a new arrangement, or as
@@ -104,7 +105,7 @@ function toggleVocals(){const a=curArr(),off=vocalsOff();selList().forEach(i=>{c
 function dropOnto(t,d){const a=curArr();if(isRO(a))return;let src=null;
  if(d.add)src=d.pal.index;else{const l=selList();src=l.length===1?srcOf(l[0]):null}
  if(src==null||(!d.add&&selList()[0]===t))return;
- const o=asObj(a.sequence[t]);if(o.lyrics==null){const bt=arrBody()[t];o.lyrics=bt?bt.lyrics:-1}o.audio=src;delete o.swap;if(o.lyrics>=0&&o.lyrics!==src)o.vocals=false;else delete o.vocals;a.sequence[t]=tidyBlock(o);setSel([t]);markArr()}
+ const o=asObj(a.sequence[t]);if(o.lyrics==null){const bt=arrBody()[t];o.lyrics=bt?bt.lyrics:-1}o.audio=src;delete o.swap;delete o.fades;if(o.lyrics>=0&&o.lyrics!==src)o.vocals=false;else delete o.vocals;a.sequence[t]=tidyBlock(o);setSel([t]);markArr()}
 // the Guide of a block whose audio was taken from elsewhere stays its own; this switches to the audio's Guide
 function guideOwn(){const a=curArr();const l=selList().filter(i=>asObj(a.sequence[i]).audio!=null);return l.length?l.every(i=>asObj(a.sequence[i]).guide):null}
 function toggleGuide(){const a=curArr();const on=!guideOwn();selList().forEach(i=>{const o=asObj(a.sequence[i]);if(o.audio==null)return;if(on)o.guide=true;else delete o.guide;a.sequence[i]=tidyBlock(o)});markArr()}
@@ -118,7 +119,7 @@ function setFadeKey(k,v){const a=curArr();const i=selList()[0];if(i==null)return
 // a fade chosen before the choices were trimmed stays shown (lit) until it's turned off
 const keepOld=(opts,v)=>v==null||opts.some(o=>o[0]===v)?opts:[...opts,[v,fadeText(v)]];
 // crossfade ("bleed"): quarter bars into the part before (−, the stems start early, fading in) or after (+, they ring on, fading out)
-const qBars=v=>{const a=Math.abs(v)/4,w=Math.floor(a),f=["","¼","½","¾"][Math.round((a-w)*4)];return (w||"")+f+(a>1?" bars":" bar")};
+const qBars=v=>{const a=Math.abs(v)/4,w=Math.floor(a),f=["","¼","½","¾"][Math.round((a-w)*4)];if(Math.abs(a*4-Math.round(a*4))>.01)return Math.round(a*100)/100+(a>1?" bars":" bar");return (w||"")+f+(a>1?" bars":" bar")};
 function setBleed(i,v){const a=curArr();const o=asObj(a.sequence[i]);v=Math.max(-64,Math.min(64,v));if(v)o.bleed=v;else delete o.bleed;a.sequence[i]=tidyBlock(o);markArr()}
 function setHard(i,on){const a=curArr();const o=asObj(a.sequence[i]);if(on)o.hard=true;else delete o.hard;a.sequence[i]=tidyBlock(o);markArr()}
 function bleedCtl(a,i){const v=asObj(a.sequence[i]).bleed||0,hard=!!asObj(a.sequence[i]).hard;
@@ -128,7 +129,7 @@ function bleedCtl(a,i){const v=asObj(a.sequence[i]).bleed||0,hard=!!asObj(a.sequ
    $("button",{title:"A quarter bar more to the right",onclick:()=>setBleed(i,v+1)},"▶"),
    v?$("button",{title:hard?"Crossfade over that stretch instead of cutting":"Cut there instead of crossfading",onclick:()=>setHard(i,!hard)},hard?"Crossfade":"Cut"):null,
    v?$("button",{title:hard?"Cut on the downbeat":"No crossfade",onclick:()=>setBleed(i,0)},"✕"):null))}
-const fadeText=f=>f==="all"?"the whole part":f==="pre"?"a bar before it (pre-fade)":f+(f===1?" bar":" bars");
+const fadeText=f=>f==="all"?"the whole part":f==="pre"?"a bar before it (pre-fade)":Math.round(f*100)/100+(f===1?" bar":" bars");
 function setLabel(t){const a=curArr();const i=selList()[0];t=t.trim();if(i==null||!t)return;const o=asObj(a.sequence[i]);
  if(o.audio==null&&srcOf(i)!=null)o.audio=srcOf(i);o.name=t;a.sequence[i]=tidyBlock(o);markArr()}
 // drag a part's right edge: left cuts it in half (again for a quarter), right repeats it (a trimmed part goes back to full length first)
