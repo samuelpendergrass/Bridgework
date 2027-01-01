@@ -42,8 +42,10 @@ Already on `main`, and staying there: `bridgework/actions.py` and the Claude des
   open anywhere else is still refused.
 - `local_model.py` and Settings > Local model: Ollama by default, or any program on this Mac with `/v1/chat/completions`. The
   models offered are `local_model.MODELS`; which one is best is still being tested.
-- "What key did Robin sing All Hail in last time?": `last_played` (`past.py`) reads Planning Center's past services, back from the
-  song's last date, the kinds of service used in Bridgework first. (A song's own `song_schedules` lists only what's to come.) What's
+- "What key did Robin sing All Hail in last time?": `last_played` (`past.py`) reads Planning Center's past services, never ones
+  to come. "Last time" means at the kind of service they're in; one they name, a person, or "any service" looks wider, as does a song
+  that kind never had. Each date says which service it's from. If the last time was only a tag (by the name of the item, its
+  arrangement or a note), it gives the last full one too. (A song's own `song_schedules` lists only what's to come.) What's
   read is kept until Bridgework quits. There's no field for who led a song, so the note on the song comes first, then who was
   scheduled, and the answer says which it is. Bridgework words it, so the model can't get the key wrong. A note naming someone else
   rules that day out.

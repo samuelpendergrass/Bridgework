@@ -644,17 +644,17 @@ def test_when_it_was_last_played_and_by_nobody_by_that_name(root, model, church)
     assert past.last_played("Morning Road") == "I didn’t find Morning Road in your last 4 services, back to 2026-09-06."
 
 
-def test_past_services_are_read_once_from_the_songs_last_date_and_their_kind_first(root, model, church, monkeypatch):  # noqa: F811
-    church.last = "2026-11-08T17:00:00Z"
-    church.plans["94"] = ("2026-11-29", "A", [], [])
-    assert "on 2026-11-08 (Sunday), in G" in past.last_played("Hail", types=["7"])
-    assert not any("/plans/94/" in u for u in church.asked) and "/service_types/8/plans" not in church.asked
+def test_past_services_are_read_once_and_an_old_song_from_its_last_date(root, model, church, monkeypatch):  # noqa: F811
+    church.last = "2026-11-08T17:00:00Z"                                  # every service counts, whatever date the song gives
+    assert "on 2026-11-29 (Sunday), in A" in past.last_played("Hail")
     church.asked.clear()
-    past.last_played("Hail", types=["7"])
+    past.last_played("Hail")
     assert not any(u.endswith("/items") for u in church.asked)          # read already
-    church.kind = "8"                                                     # not in theirs: the other kinds
-    assert "(Youth)" in past.last_played("Hail", types=["7"])
-    # too much at once: it waits and goes on
+    monkeypatch.setattr(past, "LOOK", 0)
+    assert past.last_played("Hail") == "I didn’t find Hail (Live) in any past service I can see in Planning Center."
+
+
+def test_a_busy_planning_center_is_waited_for(root, model, church, monkeypatch):  # noqa: F811
     real, busy, slept = pc.Client.get, ["once"], []
     def get(self, url, **k):
         if url.endswith("/items") and busy:
@@ -663,8 +663,43 @@ def test_past_services_are_read_once_from_the_songs_last_date_and_their_kind_fir
         return real(self, url, **k)
     monkeypatch.setattr(pc.Client, "get", get)
     monkeypatch.setattr(past.time, "sleep", slept.append)
+    assert "in A" in past.last_played("Hail") and slept == [3]
+
+
+def test_a_tag_is_named_and_the_last_full_one_given_too(root, model, church, monkeypatch):  # noqa: F811
+    """The song in several kinds of service, last as a tag, with one to come."""
+    play = lambda key, arrangement="Default Arrangement", item="Hail", song="1", title="Hail (Live)", notes=(): {
+        "song_id": song, "title": title, "item": item, "arrangement": arrangement, "key": key, "notes": list(notes)}
+    plans = {("7", "4"): ("2099-01-03", [play("F")]), ("8", "3"): ("2026-12-20", [play("B", "Tag")]),
+             ("7", "2"): ("2026-10-04", [play("A", "Full with tag", notes=[("", "tag the chorus twice")])]),
+             ("8", "1"): ("2026-10-04", [play("G")]), ("7", "0"): ("2026-09-06", [play("C")])}
+    monkeypatch.setattr(pc, "plans_before", lambda c, t, before: [pc.Plan(p, t, "", d, d + "T17:00:00Z") for (k, p), (d, _) in plans.items() if k == t and d < before])
+    monkeypatch.setattr(pc, "plan_songs", lambda c, t, p: plans[t, p][1])
+    monkeypatch.setattr(pc, "plan_team", lambda c, t, p: [])
+    who = " Planning Center doesn’t say who led it."
+    full = f" The last full one was 2026-10-04 (Sunday), in A. The same day, Youth in G.{who}"
+    assert past.last_played("Hail") == f"You last played Hail (Live) on 2026-12-20 (Youth), as a tag, in B.{who}{full}"
+    # "last time" is at this service, unless they name another, ask about any, or it never had it
+    sunday = f"You last played Hail (Live) on 2026-10-04 (Sunday), in A.{who}"
+    assert past.last_played("Hail", here="sunday") == past.last_played("Hail", here="7") == sunday
+    assert "2026-12-20 (Youth)" in past.last_played("Hail", text="when did youth last do hail", here="sunday")
+    assert "2026-12-20 (Youth)" in past.last_played("Hail", text="last time in any service", here="sunday")
+    c = chat.Chat(root)
+    model.says = [("last_played", {"song": HAIL})]
+    assert _say(c, "what key did we do hail in last time")["text"] == sunday
+    kept = {k: plans.pop(k) for k in (("7", "2"), ("7", "0"))}
     past._READ.clear()
-    assert "in G" in past.last_played("Hail") and slept == [3]
+    assert past.last_played("Hail", here="sunday").startswith("I didn’t find Hail (Live) in Sunday. In your other services: you last played Hail (Live) on 2026-12-20 (Youth)")
+    plans.update(kept)
+    for x in (play("B", item="Hail (Tag)"), play("B", notes=[("", "tag only")]), play("B", item="Morning Road / Hail (Live) tag", song="3", title="Morning Road")):
+        plans["8", "3"] = ("2026-12-20", [x])
+        past._READ.clear()
+        assert ", as a tag, in B." in past.last_played("Hail") and full in past.last_played("Hail")
+    plans["8", "3"] = ("2026-12-20", [play("B", "Tag", notes=[("Leader", "Robin")])])
+    plans["7", "0"] = ("2026-09-06", [play("C", notes=[("Leader", "Robin")])])
+    past._READ.clear()
+    assert past.last_played("Hail", "Robin", here="sunday") == ("B, on 2026-12-20 (Youth), as a tag. The song’s note says “Robin”. "
+                                                "For the full song: C, on 2026-09-06 (Sunday). The song’s note says “Robin”.")
 
 
 def test_a_made_up_past_is_never_shown(root, model, church):  # noqa: F811

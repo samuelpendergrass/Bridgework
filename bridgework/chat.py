@@ -1065,19 +1065,17 @@ class Chat:
             pass
         svc, _ = _items(self.root, {"service": use["service"]})
         near = [i["title"] for i in (svc or {}).get("items", []) if i.get("song")]
+        from . import app
+        at = (svc or {}).get("service") or use["service"]
+        here = next((s for s in app.saved_services(self.root) if s["folder"] == at), {})
         try:
-            return {"text": past.last_played(song, str(args.get("person") or ""), text, near, step, types=self._types())}
+            return {"text": past.last_played(song, str(args.get("person") or ""), text, near, step,
+                                             here=next((str(here[k]) for k in ("service_type_id", "service_type") if here.get(k)), ""))}
         except (ValueError, pc.NotSignedIn) as e:
             return {"text": str(e)}
         except (OSError, urllib.error.HTTPError):
             log.exception("Planning Center didn't answer the chat")
             return {"text": "Planning Center didn’t answer. Try again in a minute."}
-
-    def _types(self) -> List[str]:
-        """The kinds of service this library has from Planning Center, the busiest first."""
-        from . import app
-        kinds = [str(s["service_type_id"]) for s in app.saved_services(self.root) if str(s["service_type_id"]).isdigit()]
-        return sorted(dict.fromkeys(kinds), key=lambda k: -kinds.count(k))
 
     def _look(self, name: str, args: dict, step) -> dict:
         if name == "read_service":

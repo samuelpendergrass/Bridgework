@@ -579,9 +579,10 @@ def plans_before(client: Client, service_type_id: str, before: str) -> List[Plan
 
 
 def plan_songs(client: Client, service_type_id: str, plan_id: str) -> List[dict]:
-    """The songs in a plan as they were done: song_id, title, key, and notes as [(category, text)], the description among them."""
+    """The songs in a plan as they were done: song_id, title, the item's own name, arrangement, key, and notes as [(category, text)], the
+    description among them."""
     out = []
-    for r, inc in client.all(f"/service_types/{service_type_id}/plans/{plan_id}/items", include="song,item_notes"):
+    for r, inc in client.all(f"/service_types/{service_type_id}/plans/{plan_id}/items", include="song,arrangement,item_notes"):
         a = r["attributes"]
         if a.get("item_type") != "song" and not _rel_id(r, "song"):
             continue
@@ -592,6 +593,7 @@ def plan_songs(client: Client, service_type_id: str, plan_id: str) -> List[dict]
             notes.append(("", a["description"].strip()))
         song = _related(r, "song", inc)
         out.append({"song_id": _rel_id(r, "song"), "title": (song or {}).get("attributes", {}).get("title") or a.get("title") or "",
+                    "item": a.get("title") or "", "arrangement": (_related(r, "arrangement", inc) or {}).get("attributes", {}).get("name") or "",
                     "key": a.get("key_name") or "", "notes": notes})
     return out
 
