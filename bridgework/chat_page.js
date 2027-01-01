@@ -76,15 +76,15 @@ function chKey(e){if(e.isComposing)return;if(!(e.metaKey||e.ctrlKey))e.stopPropa
  if(e.key==="Enter"){e.preventDefault();chGo()}}
 
 // ---- a change: listen, look, apply, undo
-const chWord=c=>c.short+", "+clock(c.seconds);
-const chDone=c=>c.used?c.day+" now plays "+c.name:c.name+" is saved with "+c.title;
+const chMixed=c=>c.kind==="mix",chWord=c=>chMixed(c)?"Mix: "+c.short:c.short+", "+clock(c.seconds);
+const chDone=c=>chMixed(c)?(c.used?c.day+" now plays "+c.title+" with the mix “"+c.name+"”":"The mix “"+c.name+"” is saved with "+c.title):c.used?c.day+" now plays "+c.name:c.name+" is saved with "+c.title;
 // the song's window when the Song editor has it: saved first, since it reads the song again afterwards
 async function chSave(what,t){const c=t.change,w=openInEditor({folder:c.song});let session="";
  if(w){if(w.bwDirty()&&!(await askLeave("“"+c.title+"” is open in the Song editor with unsaved changes. It opens again after this.",()=>w.bwSave())))return;session=w.bwSession()}
  chDoing=what;chDraw();const ok=await chDo(what,{id:t.id,session});chDoing="";
- if(ok){chHush();if(w)loadEditor(c.song,null,what==="apply"?c.name:null,true,true);secsNow++;loadLibrary(true);if(SV.P&&SV.plan===c.plan)await loadPlanQuiet()}
+ if(ok){chHush();if(w)loadEditor(c.song,null,what==="apply"&&!chMixed(c)?c.name:null,true,true);secsNow++;loadLibrary(true);if(SV.P&&SV.plan===c.plan)await loadPlanQuiet()}
  chDraw();if(!ok&&chErr)toast(chErr,true)}
-function chShow(c,where){if(where==="song"){if(view!=="editor"||ed.folder!==c.song)openEditor(c.song,"arrange");return}
+function chShow(c,where){if(where==="song"){if(chMixed(c)||view!=="editor"||ed.folder!==c.song)openEditor(c.song,chMixed(c)?"stems":"arrange");return}
  if(SV.plan!==c.plan)setService(c.st,c.plan);const i=SV.P?SV.P.items.findIndex(r=>String(r.id)===c.item):-1;if(i>=0)SV.sel="r"+i;if(view==="services")render();else go("services")}
 function chHush(){clearTimeout(CHP.timer);for(const s of CHP.srcs)try{s.stop()}catch(e){}const was=CHP.id;if(CHP.bar){LS.cancel=true;LS.busy=false;CHP.bar.stop();CHP.bar=null}
  CHP.srcs=[];CHP.id=0;if(was)chDraw()}
@@ -95,7 +95,7 @@ async function chListen(t){const c=t.change;if(CHP.id){const same=CHP.id===t.id;
  const mine=()=>CHP.id===t.id&&CHP.bar===bar;
  try{let S={id:c.song,title:c.title,steps:0,mix:null,bpm:c.tempo,play_bpm:c.tempo},pitch=false;
   if(c.used&&SV.plan===c.plan){const info=await lsListen([c.item]),x=info.songs[c.item];if(x){S=x;pitch=info.pitch}}
-  const mix=await lsMix({...S,sequence:c.sequence},null,pitch,(f,x)=>{if(mine())bar.set(f,x)},0.05,0.95);if(!mine())return;
+  const mix=await lsMix(chMixed(c)?{...S,mix:c.tracks}:{...S,sequence:c.sequence},null,pitch,(f,x)=>{if(mine())bar.set(f,x)},0.05,0.95);if(!mine())return;
   const ac=lsCtx();await lsResume(ac);if(!mine())return;const gains=lsGains(ac),t0=ac.currentTime+0.05,rate=S.play_bpm/S.bpm;let len=0;
   for(const k of ["song","click","guide"]){if(!mix[k])continue;const s=ac.createBufferSource();s.buffer=mix[k];s.playbackRate.value=rate;s.connect(gains[k]);s.start(t0);CHP.srcs.push(s);len=Math.max(len,mix[k].duration/rate)}
   CHP.timer=setTimeout(chHush,len*1000+100)}
@@ -111,10 +111,14 @@ function chBars(c){const own=(SECS[c.song]&&SECS[c.song].got||{}).colors,sum=x=>
  const bar=(name,x)=>[h("span",{text:name}),h("div",{class:"chbar",role:"img","aria-label":name+": "+x.map(y=>y[0]).join(", ")},h("div",{style:"width:"+100*sum(x)/most+"%"},
   ...x.map(([n,b])=>h("span",{style:"flex-grow:"+b+";background:"+sectionColor(n,own),title:n+" · "+fmtBpm(b)+(b===1?" bar":" bars")},h("i",{text:secTiny(n)})))))];
  return h("div",{class:"chbars"},...bar("Now",c.now),...bar(c.name,c.then))}
-function chCard(t){const c=t.change,d=c.seconds-c.was_seconds,open=c.status==="new",facts=[c.follows,d?clock(Math.abs(d))+(d<0?" shorter":" longer")+" than "+(c.used?"now":"the whole song"):"",c.used?"":"Saved with the song, not used in a service"].filter(Boolean);
+// a mix: every track, the ones that are off or changed told apart, and outlined where that's new
+const chMix=c=>h("div",{class:"chmix",role:"list","aria-label":"Tracks in "+c.name},...c.rows.map(r=>{const moved=r.on!==r.was_on||r.on&&r.db!==r.was_db;
+ return h("span",{role:"listitem",class:(r.on?"":"off")+(moved?" moved":""),title:r.name+(r.on?" plays"+(r.db?", "+r.db+" dB":""):" is off")+(moved?" (different from now)":"")},r.name+(r.on&&r.db?" "+(r.db>0?"+":"−")+Math.abs(r.db)+" dB":""))}));
+const chLook=c=>chMixed(c)?chMix(c):chBars(c);
+function chCard(t){const c=t.change,d=c.seconds-c.was_seconds,open=c.status==="new",facts=chMixed(c)?[c.used?"Used in "+c.called:"Saved with the song, not used in a service",c.first?"It’s the song’s first mix, so other services use it too unless they pick another":""].filter(Boolean):[c.follows,d?clock(Math.abs(d))+(d<0?" shorter":" longer")+" than "+(c.used?"now":"the whole song"):"",c.used?"":"Saved with the song, not used in a service"].filter(Boolean);
  return h("section",{class:"chcard"+(open||c.status==="applied"?"":" past"),"aria-label":c.title+": "+c.name},
-  h("div",{class:"chcardhead"},h("strong",{text:c.title+": "+c.name}),h("span",{class:"dim",text:clock(c.seconds)}),h("span",{class:"grow"}),chState(c)),
-  chBars(c),facts.length?h("div",{class:"chfacts"},...facts.map(f=>h("div",{text:f}))):"",
+  h("div",{class:"chcardhead"},h("strong",{text:c.title+": "+c.name}),h("span",{class:"dim",text:chMixed(c)?"Mix":clock(c.seconds)}),h("span",{class:"grow"}),chState(c)),
+  chLook(c),facts.length?h("div",{class:"chfacts"},...facts.map(f=>h("div",{text:f}))):"",
   open&&CHP.id===t.id&&CHP.bar?CHP.bar.el:"",
   open?h("div",{class:"chbtns"},chListenBtn(t),c.used?h("button",{class:"btn",onclick:()=>chShow(c,"service")},"Show in service"):h("button",{class:"btn",onclick:()=>chShow(c,"song")},"Show song"),h("span",{class:"grow"}),...chBtns(t)):
    c.status==="applied"?h("div",{class:"chbtns"},chUndo(t),c.used?h("button",{class:"btn",onclick:()=>chShow(c,"service")},"Open service"):h("button",{class:"btn",onclick:()=>chShow(c,"song")},"Open song")):"")}
@@ -134,7 +138,7 @@ function chRow(t){const c=t.change;
  const shut=h("button",{class:"chopen",title:"Close","aria-label":"Close",onclick:()=>{chHid=t.id;chDraw()}},svg(CHICON.x,15));
  if(c&&c.status==="new"){const at=view==="editor"?"song":"service";return [h("div",{class:"chrow chchange"},h("strong",{class:"chname",text:c.title+": "+c.name}),h("span",{class:"chwhat",text:chWord(c),title:t.text}),chState(c),h("span",{class:"grow"}),chListenBtn(t,true),
    c.used?h("div",{class:"seg",role:"group","aria-label":"Where to look at it"},...[["service","Service"],["song","Song"]].map(([k,l])=>h("button",{class:at===k?"on":"","aria-pressed":at===k?"true":"false",onclick:()=>chShow(c,k)},l))):"",...chBtns(t,true)),
-  h("div",{class:"chrow chlook"},CHP.id===t.id&&CHP.bar?CHP.bar.el:chBars(c))]}
+  h("div",{class:"chrow chlook"},CHP.id===t.id&&CHP.bar?CHP.bar.el:chLook(c))]}
  if(c&&c.status==="applied")return [h("div",{class:"chrow"},svg(CHICON.check,18),h("span",{class:"chname",text:chDone(c)}),chUndo(t,true),h("span",{class:"grow"}),shut)];
  if(c&&c.status!=="undone")return [];
  return [h("div",{class:"chrow chtext"+(t.error&&t.error!=="stopped"?" amber":""),role:"status"},h("span",{class:"chsaid",text:c?"Undone. "+c.title+" is as it was.":t.text}),t.error==="model"?chNeeds():"",shut)]}
@@ -152,7 +156,7 @@ function chDraw(){const full=chEl("chatview"),strip=chEl("chstrip"),on=view==="c
   const box=h("div",{class:"chbox"},chInput,h("div",{class:"chunder"},h("span",{class:"dim",text:"Working on"}),...chips,P||ctx.title?"":h("span",{class:"chctx",text:"No service open"}),h("span",{class:"grow"}),set,chSend));
   full.className=empty?"fresh":"";const log=empty?"":h("div",{class:"chlog"},h("div",{class:"chcol"},...chLog()));
   full.replaceChildren(...[empty?h("h1",{text:"What are we changing?"}):h("div",{class:"chtop"},h("button",{class:"btn small",onclick:()=>{chHush();chDo("clear")}},"New chat")),log,
-   h("div",{class:"chcol chdock"},err,box,empty?h("div",{class:"chsugs"},...(ctx.title?[["Tag "+ctx.title,"Tag "+ctx.title+", starting from "],["Leave out a section","Play "+ctx.title+" without the "],["When was it last played?","When was "+ctx.title+" last played, and in what key?"]]:[["Tag a song","Tag "]]).concat([["What’s in this service?","What’s in this service?"]]).map(([l,t])=>h("button",{class:"chsug",onclick:()=>chSay(t)},l))):"")].filter(Boolean));
+   h("div",{class:"chcol chdock"},err,box,empty?h("div",{class:"chsugs"},...(ctx.title?[["Tag "+ctx.title,"Tag "+ctx.title+", starting from "],["Leave out a section","Play "+ctx.title+" without the "],["Make a mix","Make a mix of "+ctx.title+" without the "],["When was it last played?","When was "+ctx.title+" last played, and in what key?"]]:[["Tag a song","Tag "]]).concat([["What’s in this service?","What’s in this service?"]]).map(([l,t])=>h("button",{class:"chsug",onclick:()=>chSay(t)},l))):"")].filter(Boolean));
   const last=CH.turns.length?CH.turns[CH.turns.length-1].id:0;if(log)log.scrollTop=!was||moved||end||last!==chLastTurn?log.scrollHeight:top;chLastTurn=last}
  else{chInput.dataset.ph=view==="editor"?"Ask for a change to this song or service":"Ask for a change to this service or a song";
   strip.replaceChildren(...(CH.busy?[h("div",{class:"chrow",role:"status"},h("span",{class:"spinr"}),h("span",{class:"chname",text:(CH.steps[CH.steps.length-1]||{text:"Starting"}).text}),chTime(),h("span",{class:"chwhat dim",text:([...CH.turns].reverse().find(t=>t.who==="you")||{}).text||""}),h("span",{class:"grow"}),chOpen(),h("button",{class:"btn small",onclick:()=>chDo("stop")},"Stop"))]:

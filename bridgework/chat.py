@@ -23,7 +23,7 @@ import urllib.error
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from . import actions, arrange, local_model, past, shared
+from . import actions, arrange, local_model, past, rehearsal, shared
 from . import planning_center as pc
 from . import song_import as si
 
@@ -203,7 +203,7 @@ def _song_meant(root: Path, text: str, context: dict) -> str:
     return _SERVICE["songs"][named] if named else str(context.get("song") or "")
 
 
-def look_up(root: Path, text: str, context: dict, picked: List[dict], open_song: str, step) -> Tuple[str, dict]:
+def look_up(root: Path, text: str, context: dict, picked: List[dict], open_song: str, step, mixing: bool = False) -> Tuple[str, dict]:
     """What Bridgework adds under a message for the model, and {"service", "item", "song"} that a change would be for."""
     step("Reading the service")
     svc, why = _items(root, context)
@@ -228,6 +228,8 @@ def look_up(root: Path, text: str, context: dict, picked: List[dict], open_song:
             lines.append("All its sections in order: " + ", ".join(
                 f"{s['section']} {s['name']}" + (" (down" + (", no " + " or ".join(s["out"]) if s.get("out") else "") + ")" if s.get("down") else "")
                 for s in got["sections"]) + ".")
+            if mixing:
+                lines.append(_mix_lines(root, got["song"]))
             for p in picked:
                 if p.get("song") in (got["song"], song):
                     lines.append(f"\"{p['name']}\" is section {p['section']}.")
@@ -242,17 +244,136 @@ def look_up(root: Path, text: str, context: dict, picked: List[dict], open_song:
     return "\n\n[Looked up by Bridgework:\n" + "\n".join(dict.fromkeys(lines)) + "]", use
 
 
+# ---- mixes: which of a song's tracks are off, quieter or louder ------------------------------------
+
+MIXING = re.compile(r"\b(mix(es)?|mute[ds]?|unmute|turn(ed)? (it |them )?(off|down|up)|off|quieter|softer|louder|levels?|volume|tracks?|stems?|d\.?b)\b", re.I)
+VOICES = re.compile(r"voc|vox|bgv|choir|soprano|alto|tenor|^lead$|^melody$|harmon", re.I)
+_plain = lambda s: re.sub(r"[^a-z0-9]+", " ", str(s).lower()).strip()
+
+
+def tracks_meant(word: str, tracks: List[str], tags: Optional[dict] = None) -> List[str]:
+    """The tracks someone means by "electrics", "the drums", "BGVs" or a track's own name."""
+    w = re.sub(r"^(the|all|all the|my) ", "", _plain(word))
+    one = w[:-1] if w.endswith("s") and not w.endswith("ss") else w
+    exact = [t for t in tracks if _plain(t) in (w, one)]
+    if exact:
+        return exact
+    if one in ("vocal", "voice", "bgv", "vox", "background vocal", "backing vocal", "singer"):
+        hits = [t for t in tracks if VOICES.search(_plain(t))]
+        return [t for t in hits if not re.fullmatch(r"lead( voc.*| vox)?|melody", _plain(t))] if one in ("bgv", "background vocal", "backing vocal") else hits
+    parts = {"Acoustic", "Electric"} if one == "guitar" else {rehearsal.auto_part(one)} - {""}
+    hits = [t for t in tracks if rehearsal.stem_part(t, tags) in parts]
+    return hits or [t for t in tracks if one and f" {one}" in f" {_plain(t)}"]
+
+
+def _mix_lines(root: Path, song: str) -> str:
+    folder = actions._song_folder(root, song)
+    cur = si.load_settings(folder)
+    have, default = si.clean_mixes(cur.get("mixes"), cur.get("default_mix"))
+    return ("Its tracks: " + (", ".join(actions.mix_tracks(actions._read(folder))) or "none") + ". Its mixes: "
+            + (", ".join(m["name"] + (" (the default)" if m["name"] == default else "") for m in have) or "none yet") + ".")
+
+
+def _levels(tracks: dict) -> str:
+    """A mix in words: "no Drums or Bass, Piano 6 dB quieter"."""
+    off = [n for n, t in tracks.items() if t.get("on") is False]
+    out = ["no " + (off[0] if len(off) == 1 else ", ".join(off[:-1]) + " or " + off[-1])] if off else []
+    for n, t in tracks.items():
+        if t.get("on") is not False and t.get("db"):
+            out.append(f"{n} {abs(t['db']):g} dB {'quieter' if t['db'] < 0 else 'louder'}")
+    return ", ".join(out)
+
+
+def propose_mix(root: Path, use: dict, song: str = "", name: str = "", off: Optional[list] = None, only: Optional[list] = None,
+                levels: Optional[list] = None, based_on: str = "", service: str = "", only_save: bool = False) -> dict:
+    """Work out a mix without saving it. Bridgework finds the tracks the words mean. ValueError tells the model what's wrong."""
+    from . import app
+    folder = actions._song_folder(root, song or use.get("song") or "")
+    s = actions._read(folder)
+    cur, have = si.load_settings(folder), actions.mix_tracks(s)
+    mixes, default = si.clean_mixes(cur.get("mixes"), cur.get("default_mix"))
+    if not have:
+        raise ValueError(f"{s.title} has no tracks of its own, so there's nothing to mix. Tell them so.")
+
+    def find(words) -> List[str]:
+        out: List[str] = []
+        for w in [words] if isinstance(words, str) else words or []:
+            hits = tracks_meant(str(w), have, cur.get("rehearsal"))
+            if not hits:
+                raise ValueError(f"The song has no track for {str(w)!r}. Its tracks are: {', '.join(have)}.")
+            out += [h for h in hits if h not in out]
+        return out
+    tracks: Dict[str, dict] = {}
+    if based_on:
+        base = next((m for m in mixes if m["name"].lower() == str(based_on).strip().lower()), None)
+        if base is None:
+            raise ValueError(f"The song has no mix called {based_on!r}. It has: {', '.join(m['name'] for m in mixes) or 'none yet'}.")
+        tracks = {k: dict(v) for k, v in base["tracks"].items()}
+    keep = find(only)
+    for t in find(off) + ([t for t in have if t not in keep] if keep else []):
+        tracks.setdefault(t, {})["on"] = False
+    for x in levels or []:
+        try:
+            db = float(x["db"])
+        except (TypeError, ValueError, KeyError):
+            raise ValueError("Each of levels needs a track and db, a number such as -6.") from None
+        for t in find([x.get("track") or ""]):
+            tracks.setdefault(t, {}).update(db=db)
+    tracks = si.clean_mixes([{"name": "x", "tracks": tracks}])[0][0]["tracks"]
+    tracks = {t: tracks[t] for t in have if t in tracks}
+    if all(tracks.get(t, {}).get("on") is False for t in have):
+        raise ValueError("That would turn off every track. Ask which ones should play.")
+    same = next((m["name"] for m in mixes if m["tracks"] == tracks and (tracks or m["name"].lower() == str(name).strip().lower())), None)
+    name = " ".join(str(name or "").split())[:36] or app.my_folder_name(actions._library(root), folder, app.load_config().get("primary_folders"))[:36] or "New mix"
+    said = _levels(tracks)
+    c = {"kind": "mix", "song": app.rel_id(actions._library(root).resolve(), folder), "title": s.title, "existing": bool(same), "sections": None, "sequence": None,
+         "name": same or _free(name, [m["name"] for m in mixes]), "tracks": tracks, "used": False, "tempo": s.bpm, "seconds": 0, "was_seconds": 0,
+         "first": not mixes, "short": said or "every track on", "stop_before": None, "follows": "",
+         "what": f"In this mix: {said}. Everything else plays as it was recorded." if said
+                 else "This mix starts with every track on. Tell me what to turn off or change, or apply it and set the levels in the Song editor > Stem Mix."}
+    was: dict = si.mix_for(cur)
+    if not only_save:
+        svc = actions._service(root, service or use.get("service") or "", exact=bool(use.get("service")) and not service)
+        P = app.plan_payload(root, svc["service_type_id"], svc["plan_id"])
+        r = _row(P, c, use)
+        if r is None:
+            c["note"] = f"{s.title} isn’t in {actions._say(svc)}, so this only saves it with the song."
+        else:
+            picked = ((P["state"].get("songs") or {}).get(str(r["id"])) or {}).get("mix")
+            was = si.mix_for(cur, picked)
+            if same and same == (default if picked is None else picked):
+                raise ValueError(f"{s.title} already plays with {same!r} in that service, and it's exactly this. Tell them so.")
+            c.update(used=True, service=svc["folder"], called=actions._say(svc), day=_day(svc), item=str(r["id"]), st=svc["service_type_id"], plan=svc["plan_id"])
+    if not c["used"] and same:
+        raise ValueError(f"The song already has exactly this, saved as the mix {same!r}. Tell them so.")
+    c["rows"] = [{"name": t, "on": tracks.get(t, {}).get("on", True), "db": tracks.get(t, {}).get("db", 0),
+                  "was_on": was.get(t, {}).get("on", True), "was_db": was.get(t, {}).get("db", 0)} for t in have]
+    return c
+
+
+def _row(P: dict, c: dict, use: dict) -> Optional[dict]:
+    """The song's place in a service, or None when it isn't in it."""
+    mine = [r for r in P["items"] if r["kind"] != "header" and r["song"] and r.get("folder") == c["song"]]
+    if len(mine) > 1:
+        mine = [r for r in mine if str(r["id"]) == use.get("item")]
+        if not mine:
+            raise ValueError(f"{c['title']} is in the service more than once. Ask them to click the one they mean in the service order, then ask again.")
+    return mine[0] if mine else None
+
+
 # ---- what the model is told and can do -----------------------------------------------------------
 
 SYSTEM = """You are the chat inside Bridgework, which builds Ableton Live sets for church services. Today is {today}.
 Act on what the person asks. Look things up instead of asking for what you can find yourself. Work only from what Bridgework tells you, never from what you know of a song: recordings differ.
 Under a message, Bridgework adds what it looked up: the service, the song, and which sections the person's words mean. Trust it, and use its section numbers and folders.
+You can do only this: change which sections a song plays (propose_change), make a mix (propose_mix), look up when a song was last played (last_played), and answer questions about the services and songs here. If they ask for anything else, such as exporting files, lyrics, keys or adding a song, say in one sentence that the chat can't do that yet, and ask nothing.
 To change what a song plays:
 1. Work out the section numbers, in the order to play them. "From X on", "from X through Y" and "start with X and end with Y" play everything in between too. Unless they say to stop earlier, it runs to the song's last section, with its ending. To leave a part out, list every other section in order.
 2. Call propose_change once with those numbers. It saves nothing: the person sees the change and presses Apply, or asks for something else.
 A "down" section is a quiet one. A "tag" is part of a song played after another.
+A mix is which of a song's tracks are off, quieter or louder. It has nothing to do with sections or arrangements, so never ask about those for a mix. Call propose_mix once, with everything that should differ. If they don't say what should, call it anyway with every track on: they'll say what to change.
 For when a song was last played, what key it was in, or who led or sang it in a past service, call last_played. It reads Planning Center and answers the person itself.
-If they only ask another question, answer it in a sentence or two, and say sections by name, not by number. If something could mean two different sections, ask which. If no action does what they ask, say so and say where in Bridgework it's done. Taking a change back is the Undo button on it. Answer in plain words, without headings or lists."""
+If they only ask another question, answer it in a sentence or two, and say sections by name, not by number. If something could mean two different sections, ask which. Never ask again what you asked before: act on what they answered. Taking a change back is the Undo button on it. Answer in plain words, without headings or lists."""
 
 PROPOSE = {
     "name": "propose_change",
@@ -265,6 +386,23 @@ PROPOSE = {
         "only_save": {"type": "boolean", "description": "true only when they say not to use it in a service"},
         "stop_before": {"type": "boolean", "description": "true: playback pauses before the song. Leave out unless they ask"}}}}
 
+
+_WORDS = {"type": "array", "items": {"type": "string"}}
+MIX = {
+    "name": "propose_mix",
+    "description": "Show the person a new mix of a song: which tracks are off, quieter or louder. Saves nothing. Not for sections.",
+    "parameters": {"type": "object", "required": ["song"], "properties": {
+        "song": actions._SONG,
+        "name": {"type": "string", "description": "A short name for the mix, if they give one"},
+        "off": dict(_WORDS, description="Tracks or instruments to turn off, such as Drums or electric guitars"),
+        "only": dict(_WORDS, description="Use instead of off when only these should play"),
+        "levels": {"type": "array", "description": "Tracks to make quieter or louder", "items": {"type": "object", "required": ["track", "db"], "properties": {
+            "track": {"type": "string"}, "db": {"type": "number", "description": "-3 a little quieter, -6 quieter, 3 louder"}}}},
+        "based_on": {"type": "string", "description": "A mix the song already has to start from, only if they say so"},
+        "service": PROPOSE["parameters"]["properties"]["service"],
+        "only_save": {"type": "boolean", "description": "true only when they say not to use it in a service"}}}}
+STUCK = ("I’m asking you the same thing over, so I’ll stop. I can change which sections a song plays, make a mix with tracks off, quieter or louder, "
+         "and look up when a song was last played. Try saying it in one message, with the song’s name.")
 
 LAST = {
     "name": "last_played",
@@ -279,7 +417,7 @@ def tools() -> List[dict]:
     for name in ("read_service", "read_song"):
         t = actions.ACTIONS[name]["tool"]
         out.append({"name": name, "description": t["description"], "parameters": {k: v for k, v in t["inputSchema"].items() if k != "additionalProperties"}})
-    return out + [PROPOSE, LAST]
+    return out + [PROPOSE, MIX, LAST]
 
 
 def _bars(s: si.Song, sequence: list, labels: List[str]) -> Tuple[List[list], float]:
@@ -372,15 +510,11 @@ def propose(root: Path, use: dict, song: str = "", name: str = "", sections: Opt
         svc = actions._service(root, service or use.get("service") or "", exact=bool(use.get("service")) and not service)
         P = app.plan_payload(root, svc["service_type_id"], svc["plan_id"])
         rows = [r for r in P["items"] if r["kind"] != "header"]
-        mine = [r for r in rows if r["song"] and r.get("folder") == got["song"]]
-        if len(mine) > 1:
-            mine = [r for r in mine if str(r["id"]) == use.get("item")]
-            if not mine:
-                raise ValueError(f"{got['title']} is in the service more than once. Ask them to click the one they mean in the service order, then ask again.")
-        if not mine:
+        r = _row(P, c, use)
+        if r is None:
             c["note"] = f"{got['title']} isn’t in {actions._say(svc)}, so this only saves it with the song."
         else:
-            r, at = mine[0], rows.index(mine[0])
+            at = rows.index(r)
             before = rows[at - 1] if at else None
             if stop_before is not None and not (before and before["song"]):
                 stop_before = None
@@ -478,7 +612,8 @@ class Chat:
                 out.append({"role": "user", "content": t["text"]})
             elif not t.get("error"):
                 c = t.get("change")
-                more = "" if not c else (f" [Shown: {c['title']} plays {c['name']!r}" + (f", sections {c['sections']}" if c["sections"] else "")
+                what = "" if not c else f", a mix with {c['short']}" if c.get("kind") == "mix" else f", sections {c['sections']}" if c["sections"] else ""
+                more = "" if not c else (f" [Shown: {c['title']} plays {c['name']!r}" + what
                                          + {"new": ". Not applied yet.", "applied": ". They applied it.", "cancelled": ". They cancelled it.",
                                             "undone": ". Applied, then undone.", "replaced": ". Replaced by a later one."}[c["status"]] + "]")
                 out.append({"role": "assistant", "content": (t.get("text") or "") + more})
@@ -514,7 +649,10 @@ class Chat:
     def _answer(self, job: dict, past: List[dict], text: str, context: dict, picked: List[dict]) -> dict:
         def step(what: str, instead: bool = False) -> None:
             self._step(job, what, instead)
-        more, use = look_up(self.root, text, context, picked, self._open_song(), step)
+        mine = [m["content"] for m in past if m["role"] == "user"][-2:]
+        more, use = look_up(self.root, text, context, picked, self._open_song(), step, bool(MIXING.search(" ".join([*mine, text]))))
+        before = next((m["content"] for m in reversed(past) if m["role"] == "assistant"), "")
+        again = False
         today = datetime.date.today()
         messages = [{"role": "system", "content": SYSTEM.replace("{today}", f"{today:%A}, {today.isoformat()}")}, *past,
                     {"role": "user", "content": text + more}]
@@ -527,6 +665,13 @@ class Chat:
         for _ in range(ROUNDS):
             step("Working it out")
             m = local_model.answer(messages, list_, hold)
+            if not m["calls"] and "?" in m["content"] and difflib.SequenceMatcher(None, before.lower(), m["content"].lower()).ratio() > .7:
+                if again:
+                    return {"text": STUCK}
+                again = True                                # small models can go round in circles: one nudge, then it's said
+                messages += [{"role": "assistant", "content": m["content"]},
+                             {"role": "user", "content": "[From Bridgework: you asked that already, and they answered. Use their answers and call an action now, or say in one sentence that the chat can't do it. Ask nothing.]"}]
+                continue
             if not m["calls"]:
                 return {"text": m["content"] or "I don’t have an answer to that. Try saying it another way."}
             messages.append({"role": "assistant", "content": m["content"], "calls": m["calls"]})
@@ -536,6 +681,11 @@ class Chat:
                         step("Putting the change together")
                         args = {k: v for k, v in c["args"].items() if k in PROPOSE["parameters"]["properties"] and v not in (None, "")}
                         change = propose(self.root, use, **args)
+                        return {"text": change["what"] + (" " + change["note"] if change.get("note") else ""), "change": dict(change, status="new")}
+                    if c["name"] == "propose_mix":
+                        step("Putting the mix together")
+                        args = {k: v for k, v in c["args"].items() if k in MIX["parameters"]["properties"] and v not in (None, "", [])}
+                        change = propose_mix(self.root, use, **args)
                         return {"text": change["what"] + (" " + change["note"] if change.get("note") else ""), "change": dict(change, status="new")}
                     if c["name"] == "last_played":
                         return self._last(c["args"], text, use, step)
@@ -609,13 +759,19 @@ class Chat:
                 s = actions._read(actions._song_folder(self.root, c["song"]))
                 if actions._sequence(s, actions._numbers(s, c["sections"])) != c["sequence"]:
                     raise ValueError("The song's sections changed since. Ask for it again.")
-            n = 0
+            n, mix = 0, c.get("kind") == "mix"
             if not c["existing"]:
-                actions.add_arrangement(self.root, c["song"], c["name"], c["sections"], session)
+                if mix:
+                    actions.add_mix(self.root, c["song"], c["name"], c["tracks"], session)
+                else:
+                    actions.add_arrangement(self.root, c["song"], c["name"], c["sections"], session)
                 n = 1
             if c["used"]:
                 try:
-                    actions.use_arrangement(self.root, c["service"], c["item"], c["name"], c.get("stop_before"))
+                    if mix:
+                        actions.use_mix(self.root, c["service"], c["item"], c["name"])
+                    else:
+                        actions.use_arrangement(self.root, c["service"], c["item"], c["name"], c.get("stop_before"))
                 except Exception:
                     if n:
                         actions.undo(self.root, session)        # all of it or none of it

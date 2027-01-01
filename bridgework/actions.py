@@ -368,6 +368,76 @@ def use_arrangement(root: Path, service: str, item: str, arrangement: str, stop_
             "now": now, "next": "Refresh Bridgework's page to see it. The Live set isn't rebuilt until someone builds it there."}
 
 
+# ---- mixes: for the chat (chat.py); not in the add-on's list
+
+def mix_tracks(song: si.Song) -> List[str]:
+    """The tracks a mix can turn off or change: all but Click, Guide and the reference."""
+    return [s.name for s in song.stems if si.in_mixes(s.name) and not getattr(s, "reference", False)]
+
+
+def add_mix(root: Path, song: str, name: str, tracks: dict, session: str = "") -> None:
+    """Save a new mix with the song. Its first one is its default, as in the Song editor."""
+    folder = _song_folder(root, song)
+    with _MUTEX, _editing(folder, session):
+        cur = si.load_settings(folder)
+        have, default = si.clean_mixes(cur.get("mixes"), cur.get("default_mix"))
+        new = si.clean_mixes([{"name": name, "tracks": tracks}])[0][0]
+        if new["name"].lower() in {m["name"].lower() for m in have}:
+            raise ValueError(f"The song already has a mix called {new['name']!r}. Pick another name.")
+        cur["mixes"], first = have + [new], not have
+        cur["default_mix"] = new["name"] if first else default
+        si.save_settings(folder, cur)
+        _remember(root, {"did": "add_mix", "song": str(folder), "title": _read(folder).title, "mix": new, "first": first})
+
+
+def use_mix(root: Path, service: str, item: str, mix: str) -> None:
+    """Set which of its saved mixes a song plays with in one service."""
+    from . import app
+    svc = _service(root, service, exact=True)
+    P = app.plan_payload(root, svc["service_type_id"], svc["plan_id"])
+    row = next((r for r in P["items"] if str(r["id"]) == str(item) and r.get("song")), None)
+    if row is None or not row.get("folder"):
+        raise ValueError("That song isn't in the service any more.")
+    have = si.clean_mixes(si.load_settings(_library(root) / row["folder"]).get("mixes"))[0]
+    if mix not in [m["name"] for m in have]:
+        raise ValueError(f"{row['title']} has no mix called {mix!r}.")
+    with _MUTEX:
+        song = P["state"].setdefault("songs", {}).setdefault(str(row["id"]), {})
+        was = song.get("mix")
+        song["mix"] = mix
+        _save_service(root, P["folder"], P["state"], P["state_rev"])
+        _remember(root, {"did": "use_mix", "service": P["folder"], "item": str(row["id"]), "title": row["title"], "was": was, "now": mix})
+
+
+def _undo_mix(root: Path, x: dict, session: str) -> str:
+    if x["did"] == "add_mix":
+        folder = Path(x["song"])
+        with _editing(folder, session):
+            cur = si.load_settings(folder)
+            have, default = si.clean_mixes(cur.get("mixes"), cur.get("default_mix"))
+            if x["mix"] not in have:
+                raise ValueError(f"{x['mix']['name']!r} was changed or removed in Bridgework since, so it's left as it is.")
+            cur["mixes"] = [m for m in have if m != x["mix"]]
+            cur["default_mix"] = None if default == x["mix"]["name"] else default
+            si.save_settings(folder, cur)
+        return f"Took {x['mix']['name']!r} off {x['title']}."
+    from . import app
+    path = paths.services_dir(root) / x["service"] / "service.json"
+    rev = shared.revision(path)
+    state = app.load_state(path.parent)
+    song = (state.get("songs") or {}).get(x["item"]) or {}
+    if song.get("mix") != x["now"]:
+        raise ValueError(f"{x['title']}'s mix was changed in Bridgework since, so it's left as it is.")
+    if x["was"] is None:
+        del song["mix"]
+        if not song:
+            del state["songs"][x["item"]]
+    else:
+        song["mix"] = x["was"]
+    _save_service(root, x["service"], state, rev)
+    return f"{x['title']} plays with the mix it had before in that service."
+
+
 def undo(root: Path, session: str = "") -> dict:
     with _MUTEX:
         log = _log()
@@ -375,7 +445,9 @@ def undo(root: Path, session: str = "") -> dict:
         if not mine:
             raise ValueError("There's nothing to undo: no change was made this way.")
         x = log[mine[-1]]
-        if x["did"] == "add_arrangement":
+        if x["did"] in ("add_mix", "use_mix"):
+            said = _undo_mix(root, x, session)
+        elif x["did"] == "add_arrangement":
             folder = Path(x["song"])
             with _editing(folder, session):
                 cur = si.load_settings(folder)

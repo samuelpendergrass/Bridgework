@@ -96,7 +96,7 @@ def test_a_change_is_shown_then_saved_by_apply_and_taken_back_by_undo(root, mode
     told = model.asked[0]["messages"]
     assert '"ch2" is section 4 (Chorus 2).' in told[-1]["content"] and '"down ch" is section 7 (Chorus 3).' in told[-1]["content"]
     assert "7 Chorus 3 (down, no Drums)" in told[-1]["content"] and "8 Ending" in told[-1]["content"]
-    assert {x["function"]["name"] for x in model.asked[0]["tools"]} == {"read_service", "read_song", "propose_change", "last_played"}      # nothing that saves
+    assert {x["function"]["name"] for x in model.asked[0]["tools"]} == {"read_service", "read_song", "propose_change", "propose_mix", "last_played"}      # nothing that saves
     assert model.asked[0]["options"]["num_ctx"] >= 8192 and model.asked[0]["think"] is False
     assert t["text"] == "That’s the song from Chorus 2 to its own ending, so nothing is moved or repeated."
     ch = t["change"]
@@ -308,6 +308,64 @@ def test_the_page_can_reach_it(root, model):  # noqa: F811
     assert chat.post(root, "/api/chat/model", {"keep": 30, "think": True})["keep"] == 30 and app.load_config()["local_model"]["think"] is True
     with pytest.raises(KeyError):
         chat.post(root, "/api/chat/nope", {})
+
+
+# ---- mixes ---------------------------------------------------------------------------------------
+
+def _mixes(root):  # noqa: F811
+    cur = si.load_settings(root / "Library" / HAIL)
+    return cur.get("mixes") or [], cur.get("default_mix")
+
+
+def test_a_mix_is_shown_then_saved_used_and_taken_back(root, model):  # noqa: F811
+    c = chat.Chat(root)
+    before, settings = _state(root), si.load_settings(root / "Library" / HAIL)
+    model.says = [("propose_mix", {"song": HAIL, "name": "Soft", "off": ["the drums"], "levels": [{"track": "piano", "db": -6}]})]
+    t = _say(c, "make a mix of hail with the drums off and the piano quieter")
+    assert "Its tracks: Drums, Piano. Its mixes: none yet." in model.asked[0]["messages"][-1]["content"]
+    assert t["text"] == "In this mix: no Drums, Piano 6 dB quieter. Everything else plays as it was recorded."
+    ch = t["change"]
+    assert ch["tracks"] == {"Drums": {"on": False}, "Piano": {"db": -6.0}} and ch["used"] and ch["first"]
+    assert ch["rows"][0] == {"name": "Drums", "on": False, "db": 0, "was_on": True, "was_db": 0}
+    assert _state(root) == before and si.load_settings(root / "Library" / HAIL) == settings       # nothing saved yet
+    c.apply(t["id"])
+    assert _mixes(root) == ([{"name": "Soft", "tracks": {"Drums": {"on": False}, "Piano": {"db": -6.0}}}], "Soft")
+    assert _state(root)["songs"]["b"]["mix"] == "Soft"
+    c.undo(t["id"])
+    assert _mixes(root) == ([], None) and "mix" not in (_state(root).get("songs") or {}).get("b", {})
+
+
+def test_a_mix_with_nothing_said_is_shown_with_every_track_on_then_changed(root, model):  # noqa: F811
+    c = chat.Chat(root)
+    model.says = [("propose_mix", {"song": "hail"}), ("propose_mix", {"song": "hail", "only": ["piano"]})]
+    first = _say(c, "create a new mix for hail")
+    assert first["text"].startswith("This mix starts with every track on.") and first["change"]["name"] == "New mix"
+    second = _say(c, "just the keys part")
+    assert "a mix with every track on. Not applied yet." in model.asked[1]["messages"][-2]["content"]
+    assert "Its tracks: Drums, Piano" in model.asked[1]["messages"][-1]["content"]            # still about the mix
+    assert second["change"]["tracks"] == {"Drums": {"on": False}}
+    assert [x["change"]["status"] for x in c.state()["turns"] if x.get("change")] == ["replaced", "new"]
+
+
+def test_which_tracks_are_meant():
+    t = ["Drums", "Drum Loop", "Bass", "Synth Bass", "Acoustic", "EG 1", "EG 2", "Keys", "Lead", "BGV 1", "Bass Vocal", "Choir"]
+    said = {"the electrics": ["EG 1", "EG 2"], "electric guitars": ["EG 1", "EG 2"], "guitars": ["Acoustic", "EG 1", "EG 2"], "drums": ["Drums"], "eg 2": ["EG 2"],
+            "bass": ["Bass"], "bgvs": ["BGV 1", "Bass Vocal", "Choir"], "vocals": ["Lead", "BGV 1", "Bass Vocal", "Choir"], "loops": [], "keys": ["Keys"], "tuba": []}
+    got = {k: chat.tracks_meant(k, t) for k in said}
+    assert got.pop("loops") == ["Drum Loop"] and got == {k: v for k, v in said.items() if k != "loops"}
+
+
+def test_it_stops_asking_the_same_question(root, model):  # noqa: F811
+    c = chat.Chat(root)
+    ask = "Which arrangement would you like to use for the mix?"
+    model.says = [ask, ask, ("propose_mix", {"song": "hail"})]
+    assert _say(c, "create a new mix for hail")["text"] == ask
+    assert _say(c, "the whole song")["change"]["kind"] == "mix"                 # told that it had asked, it acts
+    assert "you asked that already" in model.asked[2]["messages"][-1]["content"]
+    c.clear()
+    model.says = [ask, ask, ask]
+    _say(c, "create a new mix for hail")
+    assert _say(c, "the whole song")["text"] == chat.STUCK
 
 
 # ---- past services, from Planning Center ---------------------------------------------------------
