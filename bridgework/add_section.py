@@ -14,8 +14,12 @@ from . import song_import as si
 
 NEW = r"(turn\s?-?arounds?|ta|instrumentals?|inst|interlude|break\s?downs?|break|vamp|tag|section|part)"
 QUIET = {"turnaround": "Turnaround", "ta": "Turnaround", "instrumental": "Instrumental", "inst": "Instrumental", "interlude": "Interlude", "breakdown": "Breakdown", "break": "Break"}
-VERB = r"(?:add(?:ing)?|insert(?:ing)?|put(?:ting)?|throw(?:ing)?|stick(?:ing)?|drop(?:ping)?|need|want|do|have|play|go (?:in)?to|create|make)"
+VERB = r"(?:add(?:ing)?|insert(?:ing)?|put(?:ting)?|throw(?:ing)?|stick(?:ing)?|drop(?:ping)?|need|want|do|have|play|go (?:in)?to|create|make|get|like|love|should be|there['’]?s|there is)"
 ADD = re.compile(rf"\b({VERB})\b(?:\s+(?:in|me|us|to|have))*\s+(?:a|an|another|some|one more)\s+((?:[\w-]+\s+){{0,4}}?){NEW}\b(?!\s+(?:version|arrangement|mix|intro|of)\b)", re.I)
+PLAIN = r"(?:(?:short|quick|little|long|new|\d+|bars?|of|" + "|".join(borrow.NUMBER) + r")[\s-]+)"
+BARE = [re.compile(x, re.I) for x in (                   # "turnaround after chorus 2", "let's have 4 bars of instrumental after chorus 2"
+    rf"^\W*(?:(?:and|then|ok(?:ay)?|maybe|how about|what about|also)\W+)*()(?:(?:a|an|another)\s+)?({PLAIN}{{0,4}}?){NEW}\s+(?=(?:right |straight )?(?:after|before|between|at the end)\b)",
+    rf"\b({VERB})\s+({PLAIN}{{2,4}}){NEW}\s+(?=(?:right |straight )?(?:after|before|between|at the end)\b)")]
 NOT = re.compile(r"\b(?:mix|pad|countdown|lyrics? (?:timing|slides?))\b|^\W*(?:what|which|how|does|is|are|who|when|why|did)\b(?! about\b)", re.I)
 S = r"§(\d+)§"
 AT = re.compile(rf"\b(right after|straight after|after|following|before|ahead of)\s+(?:the\s+)?{S}|\bbetween\s+(?:the\s+)?{S}\s+and\s+(?:the\s+)?{S}", re.I)
@@ -44,7 +48,7 @@ def _parts(text: str, title: str = "") -> Optional[dict]:
     if NOT.search(text):
         return None
     plain = dynamics._plain(text, title)
-    m = ADD.search(plain)
+    m = ADD.search(plain) or BARE[0].search(plain) or BARE[1].search(plain)
     if not m:
         return None
     t, secs = _read(plain[:m.start()] + " ¶ " + plain[m.end():], "")
@@ -66,6 +70,19 @@ def wanted(text: str, title: str = "") -> bool:
     return _parts(text, title) is not None
 
 
+def _times(rows: List[dict]) -> List[dict]:
+    """The blocks, told apart when one section plays more than once: "Chorus 2", then "Chorus 2 (2nd time)"."""
+    if len({r["name"] for r in rows}) == len(rows):
+        return rows
+    seen: dict = {}
+    out = []
+    for r in rows:
+        name = re.sub(r" \(\d+(?:nd|rd|th) time\)$", "", r["name"])
+        k = seen[name] = seen.get(name, 0) + 1
+        out.append(dict(r, name=name if k == 1 else f"{name} ({k}{ {2: 'nd', 3: 'rd'}.get(k, 'th')} time)"))
+    return out
+
+
 def go(root: Path, flow: dict, text: str, picked: List[dict], answer: bool) -> Tuple[Optional[dict], Optional[dict]]:
     """(what to say, the question that's then open). (None, None): this message isn't about it."""
     use, asked = flow["use"], flow.get("asked") if answer else None
@@ -77,12 +94,12 @@ def go(root: Path, flow: dict, text: str, picked: List[dict], answer: bool) -> T
     have, title = song["sections"], song["title"]
     s = actions._read(actions._song_folder(root, song["song"]))
     base, called = chat._playing(root, use, song["song"])
-    rows = chat._order(s, base, have)
+    rows = _times(chat._order(s, base, have))
     said = _parts(flow["text"], title)
     if said is None:
         return None, None
     if asked and _parts(text, title):
-        return go(root, {"about": "add", "use": dict(use, text=text), "text": text}, text, picked, False)
+        return go(root, {"about": "add", "use": dict(use, text=text, picked=use.get("now") or []), "text": text}, text, picked, False)
     kind = said["kind"].lower() or "new section"
     a_kind = ("an " if kind[0] == "i" else "a ") + kind
     now = _read(text, title)[1] if asked else []
@@ -97,31 +114,35 @@ def go(root: Path, flow: dict, text: str, picked: List[dict], answer: bool) -> T
         m, how = (now[0], "before" if re.search(r"\bbefore\b", text, re.I) else "after") if now else (None, "end" if edge.group(1).lower() == "end" else "start")
     else:
         m, how = said["at"], said["how"]
+        here = [p for p in picked if p.get("song") in ("", None, song["song"])]
+        if m is None and not how and not said["src"] and len(here) == 1:       # picked, without "after" just ahead of it
+            m = next(iter(dynamics._said(here[0]["name"])), None)
+            how = "before" if re.search(r"\bbefore\b", text, re.I) else "after"
     if spot is None:
         if how in ("end", "start"):
             spot = len(rows) if how == "end" else 0
         elif m is not None:
-            hit = dynamics._rows_meant(m, rows)
+            hit = dynamics._rows_meant(m, rows, asked == "spot", picked)
             if not hit:
                 return {"text": f"What {title} plays now has no {m.group(0).strip().lower()}. It plays: {', '.join(r['name'] for r in rows)}. Nothing was changed."}, None
             if said["next"] is not None and asked != "spot":        # "between chorus and bridge": the one that has the other next to it
-                then = dynamics._rows_meant(said["next"], rows)
+                then = dynamics._rows_meant(said["next"], rows, True, picked)
                 hit = [i for i in hit if i + 1 in then] or hit
             names = list(dict.fromkeys(rows[i]["name"] for i in hit))
             if len(names) > 1:
-                return ({"text": f"{how.capitalize()} which {m.group(2).lower() if len(m.group(2)) > 3 else 'one'}?", "ask": [button(f"{how.capitalize()} {n}") for n in names[:10]]}, dict(flow, asked="spot"))
+                return ({"text": f"{how.capitalize()} which {chat._kind(m.group(2)).lower()}?", "ask": [button(f"{how.capitalize()} {chat.play(n, names)}") for n in names[:10]]}, dict(flow, asked="spot"))
             spot = hit[0] + (how == "after")
         else:
-            return ({"text": f"Where should the {kind} go?", "ask": [button(f"After {n}") for n in dict.fromkeys(r["name"] for r in rows[:-1])][:16]}, dict(flow, asked="spot"))
+            return ({"text": f"Where should the {kind} go?", "ask": [button(f"After {chat.play(n, [r['name'] for r in rows])}") for n in dict.fromkeys(r["name"] for r in rows[:-1])][:16]}, dict(flow, asked="spot"))
     flow = dict(flow, spot=spot)
-    place = "at the beginning" if not spot else "at the end" if spot == len(rows) else f"after {rows[spot - 1]['name']}"
+    place = "at the beginning" if not spot else "at the end" if spot == len(rows) else f"after {chat.play(rows[spot - 1]['name'], [r['name'] for r in rows])}"
 
     # made of what
     at = flow.get("src")
     if at is None:
         src = now[0] if asked == "src" and now else None if asked == "src" else said["src"]
         mine = [p["section"] - 1 for p in picked if p.get("song") in ("", None, song["song"]) and 0 < p["section"] <= len(have)] if asked == "src" else []
-        hits, sure = (mine, True) if len(mine) == 1 else chat.meant(src.group(1) or "", src.group(2), src.group(3) or "", have) if src else ([], True)
+        hits, sure = (mine, True) if len(mine) == 1 else chat.meant_by(src, have) if src else ([], True)
         if asked == "src" and not src and not mine:
             return None, None
         if src and not mine and src.group(3) and not sure:
@@ -132,7 +153,7 @@ def go(root: Path, flow: dict, text: str, picked: List[dict], answer: bool) -> T
             first = lambda i: chat._kind(re.split(r"[\s\d]", have[i]["name"])[0]) != said["kind"]           # its own turnaround leads
             among = hits or sorted(range(len(have)), key=first)
             return ({"text": f"Which section should the {kind} {place} use?",
-                     "ask": [button(have[i]["name"], chat._why(have[i], "", False)) for i in among[:16]]}, dict(flow, asked="src"))
+                     "ask": [button(chat.play(have[i]["name"], [x["name"] for x in have]), chat._why(have[i], "", False)) for i in among[:16]]}, dict(flow, asked="src"))
         at = hits[0]
     flow = dict(flow, src=at)
     like, long = have[at]["name"], have[at]["bars"]

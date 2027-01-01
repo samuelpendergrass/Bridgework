@@ -28,7 +28,9 @@ PUTS = re.compile(r"\b(?:apply|copy|use|put|take|bring|move|give|add|want)\b", r
 
 
 def _plain(text: str, title: str) -> str:
-    t = re.sub(re.escape(title), " ", text, flags=re.I) if title else text
+    words, t = title.split(), text
+    for name in [title, *([" ".join(words[:2])] if len(words) > 2 and len(words[0] + words[1]) > 5 else [])] if title else []:      # "the first bridge of all hail"
+        t = re.sub(rf"(?:\b(?:of|in|on|for)\s+)?(?<![\w'’]){re.escape(name)}(?![\w'’])", " ", t, flags=re.I)
     t = re.sub(r"['’]s?\b", "", t)
     t = re.sub(r"\bpre[\s-]*(?:ch(?:orus)?|c)(?:es)?(?=\s?\d|\b)", "pre-chorus", t, flags=re.I)        # "pre ch 2"
     return LIST.sub(lambda m: " and ".join(f"{m.group(1)} {n}" for n in [m.group(2), *re.findall(r"\d+", m.group(3))]), t)
@@ -55,10 +57,11 @@ def _parts(text: str, title: str = "") -> Tuple[Optional[re.Match], List[re.Matc
             if lead and not PUTS.search(t[:lead.start(1)]):
                 source = m
     if source is None:
-        source = next((m for m in said if m.start() not in out and re.match(rf"\s*(?:own\s+)?(?:{FEEL}\b|{BAND}\s+(?:for|under|on|in)\b)", t[m.end():], re.I)), None)
+        source = next((m for m in said if m.start() not in out and re.match(rf"\s*(?:own\s+)?(?:{FEEL}\b|{BAND}\s+(?:for|under|on|in)\b)", t[chat.name_end(m):], re.I)), None)
     mine = [m for m in said if m is not source and m.start() not in out]
     if source:                                          # named again as it is: "verse 1 dynamics to verse 3 dynamics"
-        mine = [m for m in mine if m.group(0).strip().lower() != source.group(0).strip().lower()]
+        whole = lambda m: t[m.start():chat.name_end(m)].strip().lower()
+        mine = [m for m in mine if whole(m) != whole(source)]
     groups = [chat._kind(m.group(1)) for m in GROUP.finditer(t) if not source or not source.start() <= m.start(1) < source.end()]
     mine = [m for m in mine if not (chat._kind(m.group(2)) in groups and not m.group(1) and not m.group(3))]
     return source, mine, groups, t
@@ -84,8 +87,17 @@ def _of(kind: str, rows: List[dict]) -> List[int]:
     return [i for i, r in enumerate(rows) if chat._kind(re.split(r"[\s\d]", r["name"])[0]) == kind]
 
 
-def _rows_meant(m: re.Match, rows: List[dict]) -> List[int]:
-    """The blocks a name means in what the song plays: every one by that number, or all of a kind when no number was said."""
+def _rows_meant(m: re.Match, rows: List[dict], one: bool = False, picked: List[dict] = ()) -> List[int]:
+    """The blocks a name means in what the song plays: every one by that number, or all of a kind when no number was said.
+    `one`: it's the answer to which of them, or can only be one, so a name that fits exactly is that. `picked`: the sections picked from the list in that message."""
+    name, these = chat.exactly(m, rows), chat.chip(m, rows, picked)
+    if these is not None:
+        return ([i for i in these if rows[i]["name"] == name] or these)[:1] if one else these
+    if name and (one or len(re.findall(r"\w", name)) > len(re.findall(r"\w", m.group(0)))):
+        return [i for i, r in enumerate(rows) if r["name"] == name or not one and re.fullmatch(re.escape(name) + r" \(\d+(nd|rd|th) time\)", r["name"])]
+    by = chat.lettered(m, rows)
+    if by is not None:
+        return by
     hits, _ = chat.meant(m.group(1) or "", m.group(2), m.group(3) or "", rows)
     if m.group(3):
         return [i for i in hits if re.search(rf"(?<!\d){m.group(3)}(?!\d)", re.sub(r"\(.*", "", rows[i]["name"]))] or hits[:1]
@@ -107,7 +119,7 @@ def go(root: Path, flow: dict, text: str, answer: bool) -> Tuple[Optional[dict],
     at = flow.get("at")
     if asked == "from":
         again = _said(_plain(text, title))
-        hits = chat.meant(again[0].group(1) or "", again[0].group(2), again[0].group(3) or "", have)[0] if again else []
+        hits = chat.meant_by(again[0], have)[0] if again else []
         if not hits:
             return None, None
         at = hits[0]
@@ -115,13 +127,13 @@ def go(root: Path, flow: dict, text: str, answer: bool) -> Tuple[Optional[dict],
         if source is None:
             return None, None
         word = source.group(0).strip()
-        hits, sure = chat.meant(source.group(1) or "", source.group(2), source.group(3) or "", have)
+        hits, sure = chat.meant_by(source, have)
         if source.group(3) and hits and not re.search(rf"(?<!\d){source.group(3)}(?!\d)", have[hits[0]]["name"]) and not sure:
             hits = []
         if not hits:
             return {"text": f"{title} has no {word.lower()}. It has: {', '.join(x['name'] for x in have)}. Nothing was changed."}, None
         if not sure and len(hits) > 1:
-            return ({"text": f"Which one’s dynamics should it use?", "ask": [{"label": have[i]["name"], "why": chat._why(have[i], "", False),
+            return ({"text": f"Which one’s dynamics should it use?", "ask": [{"label": chat.play(have[i]["name"], [x["name"] for x in have]), "why": chat._why(have[i], "", False),
                      "send": [{"text": have[i]["name"]}]} for i in hits[:10]]}, dict(flow, asked="from"))
         at = hits[0]
     if asked == "for":
@@ -130,7 +142,7 @@ def go(root: Path, flow: dict, text: str, answer: bool) -> Tuple[Optional[dict],
             return None, None
     places: List[int] = []
     for m in mine:
-        hit = _rows_meant(m, rows)
+        hit = _rows_meant(m, rows, picked=use.get("now" if asked == "for" else "picked") or [])
         if not hit:
             return {"text": f"What {title} plays now has no {m.group(0).strip().lower()}. It plays: {', '.join(r['name'] for r in rows)}. Nothing was changed."}, None
         places += hit

@@ -101,7 +101,7 @@ def _tag(root, flow, use, text, picked, asked, song, s, each) -> Tuple[Optional[
     have, title = song["sections"], song["title"]
     named = _sections(text, title)
     mine = [p["section"] - 1 for p in picked if p.get("song") in ("", None, song["song"]) and 0 < p["section"] <= len(have)]
-    hits, sure = (mine[:1], True) if len(mine) == 1 else chat.meant(named[0].group(1) or "", named[0].group(2), named[0].group(3) or "", have) if named else ([], False)
+    hits, sure = (mine[:1], True) if len(mine) == 1 else chat.meant_by(named[0], have) if named else ([], False)
     if asked and not named and not mine:
         return None, None
     ask = f"Where should the {title} tag start? It plays from there to the song’s own ending."
@@ -109,7 +109,7 @@ def _tag(root, flow, use, text, picked, asked, song, s, each) -> Tuple[Optional[
         ask = f"{title} has no {named[0].group(0).strip().lower()}. " + ask
     if not (hits and (sure or len(hits) == 1)):
         among = hits or [i for i, x in enumerate(have) if i and chat._kind(re.split(r"[\s\d]", x["name"])[0]) not in ("Intro", "Ending", "Outro") or not i and not x["name"].lower().startswith("intro")]
-        return ({"text": ask, "ask": [{"label": have[i]["name"], "why": _clock(sum(x["bars"] for x in have[i:]) * each) + " to the end",
+        return ({"text": ask, "ask": [{"label": chat.play(have[i]["name"], [x["name"] for x in have]), "why": _clock(sum(x["bars"] for x in have[i:]) * each) + " to the end",
                  "send": [{"section": have[i]["section"], "name": have[i]["name"], "song": song["song"]}]} for i in among[:16]]}, dict(flow, asked="start"))
     at = hits[0]
     called = CALLED.search(flow["text"])
@@ -131,7 +131,7 @@ def _shorter(root, flow, use, text, picked, asked, song, s, each) -> Tuple[Optio
     jump = JUMP.search(plain)
     ends = [next(iter(dynamics._said(x)), None) for x in (jump.group(1) or jump.group(3), jump.group(2) or jump.group(4))] if jump else []
     if jump and all(ends):
-        a, b = (dynamics._rows_meant(m, rows) for m in ends)
+        a, b = (dynamics._rows_meant(m, rows, True, picked) for m in ends)
         b = [i for i in b if not a or i > a[0]]
         for m, hit in zip(ends, (a, b)):
             if not hit:
@@ -144,7 +144,7 @@ def _shorter(root, flow, use, text, picked, asked, song, s, each) -> Tuple[Optio
         plain = plain[:jump.start()] + " " + plain[jump.start(2 if jump.group(2) else 4) + ends[1].end():]
     for m in dynamics._said(plain):
         exact = [i for i, r in enumerate(rows) if r["name"].lower() == m.group(0).strip().lower()]
-        hit = exact or dynamics._rows_meant(m, rows)
+        hit = dynamics._rows_meant(m, rows, picked=picked) if chat.chip(m, rows, picked) is not None else exact or dynamics._rows_meant(m, rows)
         if not hit:
             return {"text": f"What {title} plays now has no {m.group(0).strip().lower()}. It plays: {', '.join(r['name'] for r in rows)}. Nothing was changed."}, None
         every = re.search(r"\b(both|all|every|each)\b[\w\s]{0,12}$", plain[:m.start()], re.I)
