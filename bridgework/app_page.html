@@ -2174,8 +2174,12 @@ function songBtns(){const s=openSong(),x=s&&(s.arrangements[selArr]||s.arrangeme
   h("button",{class:"btn",disabled:!s,"aria-haspopup":"dialog","aria-label":"More",title:s?"More for “"+s.title+"”":pick,onclick:e=>songMenu(s,e.currentTarget)},"⋯")]}
 function songMenu(s,anchor){const item=(t,go)=>h("button",{class:"navb",onclick:()=>{w.close();go()}},t);
  const w=popup("",[h("div",{class:"pcflist"},h("div",{class:"note",style:"padding:0 10px 2px;margin:0",text:s.title}),item("Show in Finder",()=>reveal({folder:s.folder})),s.made?item("Rename…",()=>renameDialog(s,anchor)):"")],{anchor,width:210,label:"More"})}
-// another folder starts at its top, unless the open song is in it too: that one stays open, and in view
-function openFold(path){fold=path;store("tb.app.fold",path);const s=openSong();if(s){holdRow(s.folder,render);return}render();const w=document.querySelector(".libtable");if(w)w.scrollTop=0}
+// another folder starts at its top, where every song is in its place. The open song, when it's in this one too, stays open: only if
+// it would be out of sight does the list scroll to it, with the song before it and some of the one before that still showing
+function openFold(path){fold=path;store("tb.app.fold",path);render();const w=document.querySelector(".libtable");if(!w)return;w.scrollTop=0;
+ const s=openSong(),r=s&&songRow(s.folder);if(!r)return;const box=w.getBoundingClientRect(),y=r.getBoundingClientRect().top;
+ if(y+r.offsetHeight+Math.min(r.nextElementSibling.offsetHeight,150)<=box.bottom)return;
+ const before=r.previousElementSibling;w.scrollTop=y-box.top-w.querySelector("thead").offsetHeight-(before?before.offsetHeight+34:0)}
 function closeSong(){selOpen=false;holdRow(sel,render)}
 // opens a song wherever it is: out of the folder, search or filter that leaves it out
 function showSong(f){const s=song(f);if(s&&!filtered().includes(s)){q="";filt="all";if(!inFold(s,fold)){fold=null;store("tb.app.fold",fold)}}picked.clear();selectSong(f)}
