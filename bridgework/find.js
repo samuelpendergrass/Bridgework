@@ -68,9 +68,9 @@ const FIND=[
  // the Library
  {in:"Library",t:"Add a song",at:"Add song",w:"add new song import multitracks download ableton zip upload create mp3 recording bridgework",run:()=>addSongDialog()},
  {in:"Library",t:"Library folders",at:"the folders",w:"folder folders campus organize add planning center list browse",spot:fdQ(".libside")},
- {in:"Library",t:"Move or loan a song",at:"Folder",w:"move song folder loan borrow share campus organize put",song:1,pane:"lib-folder"},
- {in:"Library",t:"Keep a song on this Mac",at:"Google Drive",w:"offline download google drive online cloud mac available pin missing local files wifi",song:1,pane:"lib-drive"},
- {in:"Library",t:"Open a song in Live, or its folder",at:"bottom right",w:"open live ableton finder folder files show reveal",song:1,spot:fdQ(".aside>div:last-child")},
+ {in:"Library",t:"Move or loan a song",at:"Folder",w:"move song folder loan borrow share campus organize put",song:1,spot:fdQ('.songopen [data-part="folder"]')},
+ {in:"Library",t:"Keep a song on this Mac",at:"Google Drive",w:"offline download google drive online cloud mac available pin missing local files wifi",song:1,spot:fdQ('tr.sel [data-part="drive"]')},
+ {in:"Library",t:"Open a song in Live, or its folder",at:"a song",w:"open live ableton finder folder files show reveal",song:1,spot:fdQ('.songopen [data-part="open"]')},
  // Settings
  {in:"Settings",t:"Your name and Planning Center sign-in",at:"Profile",to:"profile/prof-h",w:"name account login log sign in out connect pco planning center user profile my folders"},
  {in:"Settings",t:"Add new plans automatically",at:"Profile › Folders",to:"profile/fold-h",w:"folders automatic auto plans services recurring weeks broadcast decode mode acronym campus planning center"},
@@ -156,10 +156,10 @@ function findGo(p,s){const f=s?s.folder:null;
  if(!p){openEditor(f);return}
  if(p.in==="Settings"){go("settings",p.to);const id=p.to.split("/")[1];spotlight(p.spot||(()=>{const t=view==="settings"&&document.getElementById(id);return t&&t.closest(".card")}));return}
  if(p.in==="Tools"){go("tools",p.to);return}
- if(p.in==="Library"){go("library");if(f){picked.clear();if(p.pane)FOLDS[p.pane]=true}let done=false;
+ if(p.in==="Library"){go("library");let done=false;
   spotlight(()=>{if(view!=="library"||!L)return null;
-   if(!done){done=true;if(p.pane)FOLDS[p.pane]=true;if(f)selectSong(f);if(p.run)p.run()}
-   return p.pane?document.querySelector('[data-fold="'+p.pane+'"]'):p.spot?p.spot():document.body},{quiet:!p.pane&&!p.spot});return}
+   if(!done){done=true;if(f)showSong(f);if(p.run)p.run()}
+   return p.spot?p.spot():document.body},{quiet:!p.spot});return}
  if(p.in==="Song"){const shown=()=>view==="editor"&&ed.folder===f&&ED.tab;
   if(ed.folder===f&&ED.tab&&!p.es)go("editor",enc(f));else openEditor(f,p.es?"espanol":p.tab);
   let done=false;
