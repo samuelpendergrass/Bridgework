@@ -745,8 +745,8 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 /* plain on purpose: only the send button and the sections have a color */
 #chstrip,.chbox{border:1px solid var(--line);background:var(--n17)}#chstrip:focus-within,.chbox:focus-within{border-color:var(--line2)}
 .chrow{min-height:54px;padding:6px 14px 6px 20px;display:flex;align-items:center;gap:12px}.chtype{box-sizing:border-box;transition:min-height .16s ease}#chstrip{transition:margin .16s ease}.chmore{display:none}.chmore+.chctx:not(.chmore)::before{display:none}
-/* clicked in, or with something typed: it's the field of the whole page (.chbox), grown up over what's above, which stays where it is */
-#chstrip:has(.chinput:focus,.chinput:not(:empty)){margin-top:-40px}#chstrip:has(.chinput:focus,.chinput:not(:empty)):not(:has(.chchange)){margin-left:max(16px,calc(50% - 360px));margin-right:max(16px,calc(50% - 360px))}
+/* clicked in, or with something typed: it's the field of the whole page (.chbox) at the bar's own width, grown up over what's above, which stays where it is */
+#chstrip:has(.chinput:focus,.chinput:not(:empty)){margin-top:-40px}
 #chstrip:has(.chinput:focus,.chinput:not(:empty)) .chtype{min-height:100px;flex-wrap:wrap;align-content:space-between;padding:15px 13px 13px 20px;gap:8px}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chinput{flex:1 0 100%;font-size:16px}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chinput:empty::before{content:attr(data-long)}
 #chstrip:has(.chinput:focus,.chinput:not(:empty)) .chctxs{gap:8px;margin-right:auto;flex:0 1 auto}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chmore{display:inline-flex}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chmore+.chctx::before{display:inline}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chwork{font-size:13px;white-space:nowrap}#chstrip:has(.chinput:focus,.chinput:not(:empty)) .chwork+.chctx::before{display:none}
 @media (prefers-reduced-motion:reduce){.chtype,#chstrip{transition:none}}
