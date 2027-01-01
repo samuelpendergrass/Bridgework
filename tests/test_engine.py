@@ -1530,7 +1530,7 @@ def test_short_dates_and_service_order(tmp_path, monkeypatch):
     root, _ = _app_library(tmp_path)
     today = __import__("time").strftime("%Y-%m-%d")
     y = int(today[:4])
-    for pid, date in [("a", f"{y + 1}-03-01"), ("b", f"{y}-01-02"), ("c", f"{y}-01-05"), ("d", f"{y + 1}-01-10"), ("e", today)]:
+    for pid, date in [("a", f"{y + 1}-03-01"), ("b", f"{y - 1}-01-02"), ("c", f"{y - 1}-01-05"), ("d", f"{y + 1}-01-10"), ("e", today)]:
         d = root / "Services" / "Weekend" / date
         d.mkdir(parents=True)
         (d / "service.json").write_text(json.dumps({"plan": {"id": pid, "service_type": "Weekend", "dates": "November 21 & 22, 2026", "date": date}}))

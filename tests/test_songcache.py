@@ -107,8 +107,8 @@ def test_offline_state_per_service_and_pins(tmp_path, monkeypatch):
         (tmp_path / "Library" / "W" / n).mkdir(parents=True)
     songs = lambda *names: [{"folder": f"W/{n}", "song_name": n} for n in names]
     monkeypatch.setattr(app, "saved_services", lambda root: [
-        {"folder": "T/one", "date": "2026-12-20", "song_list": songs("A", "B", "Missing")},
-        {"folder": "T/two", "date": "2026-12-27", "song_list": songs("B", "B", "C")},    # a song twice counts once
+        {"folder": "T/one", "date": "2999-12-20", "song_list": songs("A", "B", "Missing")},
+        {"folder": "T/two", "date": "2999-12-27", "song_list": songs("B", "B", "C")},    # a song twice counts once
         {"folder": "T/past", "date": "2026-01-01", "song_list": songs("A")}])
     monkeypatch.setattr(app, "song_facts", lambda f: {"files": ["a.wav"]})
     here = {"A": {"online": 0, "online_bytes": 0}, "B": {"online": 2, "online_bytes": 500}, "C": {"online": 0, "online_bytes": 0}}
