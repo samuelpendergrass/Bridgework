@@ -766,6 +766,58 @@ def test_a_shorter_one_can_go_from_one_section_straight_to_another(root, model):
     assert not model.asked
 
 
+def test_it_borrows_a_few_bars_from_another_section(root, model):  # noqa: F811
+    from bridgework import borrow
+    read = lambda t: (lambda p: p and (p["src"].group(0).strip(), p["take"], [m.group(0).strip() for m in p["to"]], p["place"]))(borrow._parts(t, "Hail"))
+    first4 = {"from": "first", "n": 4}
+    for t in ("use the first 4 bars of pre ch 2 for pre ch 1", "pull the first 4 bars of pre ch 2 and use them as the audio fro pre ch 1", "for pre ch 1, use the first four bars of pre ch 2",
+              "pre ch 1 should use pre ch 2's first 4 bars", "replace pre ch 1 with the first 4 bars of pre ch 2"):
+        assert read(t) == ("pre-chorus 2", first4, ["pre-chorus 1"], None), t
+    assert read("put the last 2 bars of ch 3 on the last 2 bars of ch 1") == ("ch 3", {"from": "last", "n": 2}, ["ch 1"], {"from": "last", "n": 2})
+    assert read("make the first 4 bars of ch 1 sound like ch 3") == ("ch 3", None, ["ch 1"], first4)
+    for t in ("cut the last 4 bars of ch 2", "repeat the last 4 bars of ch 2", "play the first 4 bars of ch 2 and then the bridge", "use only the first 4 bars of ch 2", "add 2 bars between ch 1 and v 2",
+              "use the first 4 bars of ch 2 after the bridge", "use verse 3 dynamics for verse 1", "pull the drums from the first 4 bars of ch 2 for ch 1", "use ch 2 for ch 1"):
+        assert read(t) is None, t
+
+    _weekend(root, ["Verse 1", "Chorus", "Verse 2", "Chorus", "Bridge", "Chorus", "Ending"])
+    c = chat.Chat(root)
+    src = {x["name"]: i for i, x in enumerate(chat.song_sections(root, HAIL)["sections"])}
+    have = actions._sections(actions._read(actions._song_folder(root, HAIL)))
+
+    def swaps(t):
+        seq = t["change"]["sequence"]
+        return {i: [(x["at"], x["bars"], x["from"]) for x in b["swap"]] for i, b in enumerate(seq) if isinstance(b, dict) and b.get("swap")}
+    t = _say(c, "use the first 2 bars of verse 2 for verse 1 in hail")
+    assert t["text"].startswith("Verse 1 plays the first 2 bars of Verse 2. It keeps its length and lyrics, and the other bars stay its own. Vocals are off in those bars.")
+    assert swaps(t) == {0: [(0, 2, 0)]} and t["change"]["sequence"][0]["swap"][0]["audio"] == have[src["Verse 2"]][0] and not t["change"].get("update")
+    assert _plays(t["change"])[1:] == ["Chorus 1", "Verse 2", "Chorus 2", "Bridge", "Chorus 3", "Ending"]
+    assert t["change"]["then"][0] == ["Verse 1", 4, [[0, 2, "Verse 2"]]] and len(t["change"]["then"][1]) == 2
+    c.cancel(t["id"])
+    for say, want in (("use the first 2 bars of verse 2 for the last 2 bars of verse 1 in hail", [(2, 2, 0)]), ("use the first bar of verse 2 for verse 1 in hail and repeat it", [(i, 1, 0) for i in range(4)])):
+        t = _say(c, say)
+        assert swaps(t) == {0: want}, say
+        c.cancel(t["id"])
+    t = _say(c, "use the first 2 bars of verse 2 for verse 1 in hail with the vocals")
+    assert t["change"]["sequence"][0]["swap"][0]["vocals"] is True and "The borrowed vocals play too." in t["text"]
+    c.cancel(t["id"])
+    t = _say(c, "use the last bar of verse 2 for verse 1 in hail")                       # which bars of verse 1?
+    assert [a["label"] for a in t["ask"]] == ["The first bar", "The last bar"]
+    t = _say(c, t["ask"][-1]["send"])
+    assert swaps(t) == {0: [(3, 1, 3)]}
+    c.cancel(t["id"])
+    t = _say(c, "borrow some bars from verse 2 for verse 1 in hail")
+    assert t["text"].startswith("How many bars of Verse 2 should Verse 1 play?")
+    assert swaps(_say(c, "first 2")) == {0: [(0, 2, 0)]}
+    c.cancel(c.state()["turns"][-1]["id"])
+    t = _say(c, "grab the first 2 bars of chorus 3 in hail")
+    assert t["text"] == "Which section should play bars from Chorus 3?"
+    assert swaps(_say(c, t["ask"][0]["send"])) == {1: [(0, 2, 0)]}
+    c.cancel(c.state()["turns"][-1]["id"])
+    assert "is only" in _say(c, "use the first 9 bars of verse 2 for verse 1 in hail")["text"]
+    assert "has no pre-chorus 2" in _say(c, "use the first 4 bars of pre ch 2 for verse 1 in hail")["text"]
+    assert not model.asked
+
+
 def _service_folder(root):  # noqa: F811
     return actions.read_service(root)["service"]
 

@@ -528,12 +528,12 @@ def tools() -> List[dict]:
 
 
 def _bars(s: si.Song, sequence: list, labels: List[str]) -> Tuple[List[list], float]:
-    """[[name, bars]] of what plays, and its seconds. `labels`: what the song's own sections are called, by place."""
+    """[[name, bars]] of what plays, and its seconds; a part with borrowed bars has them third: [[from its bar, how many, whose]]. `labels`: what the song's own sections are called, by place."""
     have = actions._sections(s)
     if sequence:
-        rows = [(p.name, p.dst_end - p.dst_start, p.src_start, p.lyric_src) for p in arrange.place(s, sequence)[0] if not si.is_count_in(p.name)]
+        rows = [(p.name, p.dst_end - p.dst_start, p.src_start, p.lyric_src, p.swap) for p in arrange.place(s, sequence)[0] if not si.is_count_in(p.name)]
     else:
-        rows = [(n, b - a, a, None) for _, n, a, b in have]
+        rows = [(n, b - a, a, None, []) for _, n, a, b in have]
     at = {round(a, 3): (labels[i], name) for i, (_, name, a, _) in enumerate(have)}
 
     own = {x[0]: labels[i] for i, x in enumerate(have)}
@@ -543,7 +543,11 @@ def _bars(s: si.Song, sequence: list, labels: List[str]) -> Tuple[List[list], fl
         if words in own and own[words] != label_ and not _renamed(n, next(x[1] for x in have if x[0] == words)):
             return f"{own[words]} ({label_} music)"
         return f"{n} ({label_} music)" if _renamed(n, name) else label_
-    return [[called(n, src, words), round(beats / s.numerator, 2)] for n, beats, src, words in rows], sum(r[1] for r in rows) * 60 / s.bpm
+
+    def lent(swap: list) -> list:
+        out = [[round(a / s.numerator, 2), round(n / s.numerator, 2), next((labels[i] for i, x in enumerate(have) if x[2] - 1e-6 <= src < x[3] - 1e-6), "")] for a, n, src, _ in swap]
+        return [out] if out else []
+    return [[called(n, src, words), round(beats / s.numerator, 2), *lent(swap)] for n, beats, src, words, swap in rows], sum(r[1] for r in rows) * 60 / s.bpm
 
 
 def _in_words(numbers: List[int], labels: List[str]) -> str:
@@ -1136,7 +1140,7 @@ class Chat:
     def _answer(self, job: dict, past: List[dict], text: str, context: dict, picked: List[dict]) -> dict:
         def step(what: str, instead: bool = False) -> None:
             self._step(job, what, instead)
-        from . import alt_intro, dynamics, versions
+        from . import alt_intro, borrow, dynamics, versions
 
         def intro(flow: dict, answer: bool = False) -> Optional[dict]:
             flow = dict(flow, use=dict(flow["use"], text=flow["use"].get("text") or text, talked=self._talked()))
@@ -1144,6 +1148,9 @@ class Chat:
                 if flow.get("about") == "dynamics":
                     step("Working out the dynamics")
                     said, left = dynamics.go(self.root, flow, text, answer)
+                elif flow.get("about") == "borrow":
+                    step("Working out the bars")
+                    said, left = borrow.go(self.root, flow, text, answer)
                 elif flow.get("about"):
                     step("Working out the " + ("tag" if flow["about"] == "tag" else "shorter version"))
                     said, left = versions.go(self.root, flow, text, picked, answer)
@@ -1169,6 +1176,10 @@ class Chat:
                 self.told = more.strip()
         if alt_intro.wanted(text):                          # not left to the model: small ones start the song there
             return intro({"use": use, "text": text}) or {"text": STUCK}
+        if borrow.wanted(text, use.get("song") and song_sections(self.root, use["song"])["title"] or ""):
+            said = intro({"about": "borrow", "use": use, "text": text})
+            if said:
+                return said
         if dynamics.wanted(text):
             said = intro({"about": "dynamics", "use": use, "text": text})
             if said:
