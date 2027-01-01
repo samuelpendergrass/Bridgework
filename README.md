@@ -164,8 +164,8 @@ quietest, or to one you pick. A song moves as a whole, so its own mix stays. In 
 group's fader doesn't change what reaches the Aux Returns, so it moves every track's fader in the song by the same amount.
 It doesn't hear plug-ins or MIDI instruments.
 
-**Tools > Write sections** puts AbleSet sections on a set's `Sections` track, from its
-Guide. A Guide cut into clips named by section is read from the names; one that isn't is
+**Tools > Write sections** puts AbleSet sections on a `Sections` track under a set's
+Guide (made if there isn't one there), from what the Guide calls out. A Guide cut into clips named by section is read from the names; one that isn't is
 listened to and compared with the cues in `Config/Guide`. It picks the Guide track itself
 (several, when each song has its own) and you can pick others. Check the list first: hear
 each cue, rename it, move it a bar or leave it out. You get a new copy of the set.
