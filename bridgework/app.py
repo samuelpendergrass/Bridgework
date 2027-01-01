@@ -1645,7 +1645,7 @@ def preview_segments(rows: list, layout, pplan=None) -> list:
                 seg["reference"] = bool(ref.get("file") and ref.get("in_set", True)
                                         and Path(ref["file"]).suffix.lower() in si.IN_SET)
             seg["cues"] = [cue_row(f) for f in fired if f["part"]["ps"] is ps]
-            r["seconds"] = round((ps.end - ps.start) * 60 / ps.bpm) if ps.bpm else None
+            r["seconds"] = round(ps.seconds(0, ps.end - ps.start)) if ps.bpm else None
         else:
             seg = {"row": i, "kind": "item", "start": sg.start, "end": sg.end, "audio_end": getattr(sg, "tail_end", None) or sg.end}
             if sg.end - sg.start > service.NONSONG_BARS * service.BAR:
@@ -2034,7 +2034,7 @@ def rehearsal_timing(root: Path, items: list, state: dict, gap: float, mixed: se
     from .cli import find_song_folder, item_extra, item_seconds, item_tail
     lib = root / "Library"
     # the mixes play at each song's own tempo; a song that can't be mixed keeps its place as an item
-    rows = [dataclasses.replace(it, bpm=None) if i in mixed or it.kind != "song" else
+    rows = [dataclasses.replace(it, bpm=None, steady=True) if i in mixed or it.kind != "song" else
             dataclasses.replace(it, kind="item", bpm=None) for i, it in enumerate(items)]
     plan = pads = None
     try:
