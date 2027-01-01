@@ -32,6 +32,10 @@ def grade(c,t):
     if c.get("shorter"):
         plays,left=[1,2,3,4,5,6,7,8,9,10,12,13],list(ch["sections"] or [])
         if not(left and left!=plays and left==[n for n in plays if n in left] and left[-1]==13): why.append(f"not a shorter one: {left}")
+    if "block" in c:
+        n,x=c["block"]; q=ch.get("sequence") or []; b=q[n] if n<len(q) and isinstance(q[n],dict) else {}
+        if any(b.get(k)!=v for k,v in x.items()): why.append(f"block {q[n] if n<len(q) else None}")
+    if c.get("edit") and not (ch.get("update") and ch["name"]=="Weekend"): why.append("not in Weekend: "+str(ch.get("saving")))
     if c.get("new") and ch.get("update"): why.append("changed "+ch["name"]+" in place")
     if c.get("name") and ch["name"].lower()!=c["name"]: why.append("name "+ch["name"])
     if c.get("use"):
@@ -59,22 +63,31 @@ def one(a):
         local_model.answer=lambda *a,**k: {"content":"","calls":[{"id":"1","name":"propose_change","args":{"song":c["song"],"name":"Turnaround as the intro","sections":c["bad"]}}]}
         C.send([{"text":f"play {c['song']} in another order"}],{})
         while C.state()["busy"]: time.sleep(.2)
+        if C.state()["turns"][-1].get("ask"):           # whether to change the weekend's own arrangement: no
+            C.send([{"text":"New arrangement"}],{})
+            while C.state()["busy"]: time.sleep(.2)
         C.apply(C.state()["turns"][-1]["id"]); C.clear(); local_model.answer=spy
     def typed(x):                                       # as the chat box sends it, with the label where {intro} is
         a,_,b=x.partition("{intro}")
         return [{"text":x}] if a==x else [y for y in ({"text":a},{"section":1,"name":"Intro","song":chat.song_sections(root,c["song"])["song"]},{"text":b}) if y.get("text")!=""]
-    asked=[]
+    asked,where,picks=[],False,list(c["picks"]) if "picks" in c else None
     say=[typed(x) for x in c.get("before",[])+[c["say0"]]]
     while say:
         PAST.clear(); C.send(say.pop(0),{})
         while C.state()["busy"]: time.sleep(.2)
         t=C.state()["turns"][-1]
+        if "or be a new arrangement?" in t["text"] and t.get("ask") and len(asked)<6:      # not one of asks: where says whether it's expected
+            where=True; say.insert(0,t["ask"][0 if c.get("edit") else 1]["send"]); continue
         asked+=[t["text"]] if t.get("ask") or t.get("cut") else []
         if t.get("cut") and len(asked)<6:                    # the picker: leave out Verse 3
             r=next(r for r in t["cut"]["rows"] if r["name"].startswith("Verse 3")); say.insert(0,[{"text":f"Leave out {r['name']} (#{r['n']})"}])
-        if len(asked)<6 and c.get("intro") and t.get("ask"): say.insert(0,next((a for a in t["ask"] if a["label"]==c.get("pick")),t["ask"][0])["send"])      # Bridgework asks about the intro
+        if t.get("ask") and picks is not None:
+            a=next((a for a in t["ask"] if picks and a["label"]==picks[0]),None)
+            if a: picks.pop(0); say.insert(0,a["send"])
+        elif len(asked)<6 and c.get("intro") and t.get("ask"): say.insert(0,next((a for a in t["ask"] if a["label"]==c.get("pick")),t["ask"][0])["send"])      # Bridgework asks about the intro
         elif c.get("apply") and say and t.get("change"): C.apply(t["id"])
     why=grade(c,t)
+    if "where" in c and where!=c["where"]: why.append(("asked" if where else "didn't ask")+" whether to edit or make a new one")
     if "asks" in c and not(len(asked)==len(c["asks"]) and all(w in a for w,a in zip(c["asks"],asked))): why.append(f"asked {asked}")
     r=dict(id=c["id"],ok=not why,why=why,secs=round(time.time()-t0),calls=[x[0] for y in calls for x in y["calls"]])
     Path(out).mkdir(parents=True,exist_ok=True); (Path(out)/f"{c['id']}.json").write_text(json.dumps({"r":r,"asked":c["say0"],"answer":t,"model":calls},indent=1)); print(json.dumps(r),flush=True); return r
