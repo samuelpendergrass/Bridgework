@@ -15,7 +15,7 @@ document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="s"){
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("button");if(b&&tab==="lyrics")setTimeout(()=>b.blur(),0)});
 window.onbeforeunload=()=>(dirty||settingsDirty||arrDirty)?true:undefined;
 // the app asks before switching songs (and keeps the open tab)
-window.bwDirty=()=>!!(dirty||settingsDirty||arrDirty);window.bwTab=()=>tab;
+window.bwDirty=()=>!!(dirty||settingsDirty||arrDirty);window.bwTab=()=>tab;window.bwSession=()=>SID;
 // Save in that question: saves the song, or throws with the reason, so the app doesn't leave it
 window.bwSave=async()=>{if(await saveAll())return;const st=document.getElementById("status");throw new Error((st?st.textContent:"").replace(/^Not saved: /,"")||"Try again.")};
 // opened from the app: ?embed=1 (inside its Song editor tab), ?tab=song|tracks|stems|lyrics|arrange (reference, custom: tracks), &arr=<arrangement>

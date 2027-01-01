@@ -161,10 +161,10 @@ tr.warnrow{background:var(--attn-bg0)}
 
 /* song editor tab */
 #edview{flex:1;min-height:0;display:flex;flex-direction:column}
-#edview[hidden],#view[hidden]{display:none!important}
+#edview[hidden],#view[hidden],#chatview[hidden],#chstrip[hidden]{display:none!important}
 /* the Planning Center sidebar (beside a song and beside the service) and the service switcher */
 #shell{flex:1;min-height:0;display:flex}
-#shell>#view,#shell>#edview{min-width:0}
+#work{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 #pcside{width:var(--sidew,340px);flex:none;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--panel)}
 #pcside[hidden]{display:none!important}
 #pcside{position:relative}.pcgrip{position:absolute;top:0;bottom:0;right:-4px;width:8px;cursor:col-resize;z-index:5}
@@ -559,7 +559,16 @@ details summary{cursor:pointer}
 .trows th,.trows td{text-align:left;padding:5px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .trows th{position:sticky;top:0;background:var(--panel2);color:var(--dim);font-weight:600}
 .trows tr.other{color:var(--faint)}
-.trows.tall{max-height:56vh}
+.trows.tall{max-height:56vh}.gsrows td{vertical-align:middle}
+.lrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.lrow:first-child{border-top:0}.lrow.off{color:var(--faint)}
+.lrow input{width:18px;height:18px}.lrow .lname{color:inherit;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.lrow .ldb{min-width:74px;text-align:right;font-variant-numeric:tabular-nums}
+.lbar,.lrow .note{grid-column:2/-1}.lbar{display:flex;align-items:center;gap:10px}
+.lbar>div{flex:1;position:relative;height:10px;border-radius:5px;background:var(--n19)}
+.lbar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--blue-strong)}
+.lbar b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--accent)}
+.lbar span{min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
 .tes{width:100%;min-width:200px;padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg)}
 .tgloss{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);resize:vertical}
 .tstate{white-space:nowrap}.tstate.ok{border-color:var(--green-line);background:var(--green-bg);color:var(--green2)}.tstate.todo{border-color:var(--attn-line);color:var(--attn-lt)}
@@ -699,21 +708,71 @@ details summary{cursor:pointer}
 .lyban .lyt{aspect-ratio:7/1;max-height:220px;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 6%;color:#fff;font-weight:700;font-size:clamp(18px,2.3vw,34px);line-height:1.25;white-space:pre-line;letter-spacing:.01em}
 @media (prefers-reduced-motion:reduce){.lyban{transition:none}}
 .lsdemo{flex-basis:100%;margin-top:0}
+/* the chat (chat_page.js): over the page from the logo, and the strip under the Song editor and the service */
+button.brand{position:relative;margin:-7px -10px;padding:7px 10px;border:1px solid transparent;border-radius:9px;background:none;color:inherit}
+button.brand:hover,button.brand:focus-visible,button.brand.on{background:var(--n19);border-color:var(--line)}
+button.brand::after{content:"Chat";position:absolute;top:calc(100% + 7px);left:50%;transform:translateX(-50%);z-index:30;padding:5px 14px;border-radius:7px;background:var(--text);color:var(--bg);font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .12s}
+button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{opacity:1}
+#chatview{flex:1;min-height:0;display:flex;flex-direction:column}
+#chatview.fresh{justify-content:center;padding-bottom:9vh}#chatview.fresh h1{margin:0 24px 26px;text-align:center;font-size:30px;font-weight:600;letter-spacing:-.01em}
+.chcol{box-sizing:border-box;width:100%;max-width:768px;margin:0 auto;padding:0 24px}
+.chtop{display:flex;justify-content:flex-end;padding:12px 18px 0;flex:none}
+.chlog{flex:1;min-height:0;overflow:auto;padding:8px 0 24px}.chlog .chcol{display:flex;flex-direction:column;gap:24px;font-size:15.5px;line-height:1.55}
+.chyou{align-self:flex-end;max-width:80%;padding:11px 17px;border-radius:18px;background:var(--panel2);overflow-wrap:anywhere}
+.chthem{display:flex;flex-direction:column;gap:14px;white-space:pre-line;overflow-wrap:anywhere}
+.chstep{display:flex;align-items:center;gap:10px}.chstep.done{color:var(--soft)}.chstep.done svg,.chrow>svg{color:var(--accent);flex:none}.chtime{font-size:13px}
+.chdock{flex:none;padding-bottom:22px}
+.chbox{padding:15px 13px 13px 20px;border:1px solid var(--line2);border-radius:20px;background:var(--pop);box-shadow:0 16px 50px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:12px}.chbox:focus-within{border-color:var(--accent-line2)}
+.chunder{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}
+.chinput{flex:1;min-width:0;outline:none;font-size:16px;line-height:1.6;overflow-wrap:anywhere;max-height:9em;overflow-y:auto;cursor:text}
+.chinput:empty::before{content:attr(data-ph);color:var(--dim)}
+.chsend{flex:none;width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--raise);color:var(--dim)}.chsend.on{background:var(--accent);color:var(--accent-ink)}.chsend:disabled{opacity:1}
+.chctx,.chtag{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border:1px solid var(--line2);border-radius:99px;font-size:12.5px;line-height:1.5;color:var(--soft);white-space:nowrap}
+.chctx{max-width:230px;overflow:hidden;text-overflow:ellipsis;display:inline-block}.chtag.attn{border-color:var(--attn-line2);color:var(--attn-lt)}.chtag.ok{border-color:var(--accent-line2);color:var(--accent)}
+.chsugs{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:20px}.chsug{padding:9px 16px;border:1px solid var(--line2);border-radius:99px;background:none;color:var(--soft)}.chsug:hover{background:var(--panel2);color:var(--text)}
+.chsec{display:inline-block;padding:0 9px;border-radius:6px;color:#fff;font-weight:600;line-height:1.55;white-space:nowrap}
+.chcard{display:flex;flex-direction:column;gap:14px;padding:16px 18px;border:1px solid var(--line2);border-radius:14px;background:var(--panel);font-size:14px;white-space:normal}.chcard.past{opacity:.6}
+.chcardhead,.chbtns{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}.chcardhead strong{font-size:16px}
+.chbars{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:7px 12px;align-items:center;font-size:12.5px;color:var(--dim)}.chbars>span{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chbar>div{display:flex;gap:2px}.chbar span{flex:1 1 0;min-width:0;height:22px;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:4px;color:#fff;font-size:11.5px;font-weight:600}.chbar i{font-style:normal;white-space:nowrap}
+.lkpart{margin-bottom:18px;font-size:13.5px}.lkpart h4{margin:0 0 2px;font-size:14px}.lktext{margin-top:8px;max-height:280px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 14px;border-radius:9px;background:var(--n10);color:var(--soft);line-height:1.5}.lknotes{display:block;width:100%;box-sizing:border-box;margin-top:8px;resize:vertical;font:inherit;line-height:1.5}.lkacts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px 16px;margin:10px 0 0}.lkacts dt{font-weight:600}.lkacts dd{margin:0;color:var(--soft)}
+.chasks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.chrow .chasks{margin:0;max-height:120px;overflow:auto}.chasks .chsug{display:inline-flex;align-items:center;gap:8px;color:var(--text)}.chasks i{width:10px;height:10px;border-radius:3px}.chasks em{font-style:normal;color:var(--dim);font-size:12.5px}
+.chmix{flex:1;display:flex;flex-wrap:wrap;gap:6px;min-width:0}.chmix span{padding:4px 10px;border-radius:7px;background:var(--n10);color:var(--soft);font-size:12.5px;white-space:nowrap}.chmix .off{color:var(--dim);text-decoration:line-through;background:none;border:1px dashed var(--line2)}.chmix .moved{outline:1.5px solid var(--accent);outline-offset:-1px}
+.chfacts{display:flex;flex-wrap:wrap;gap:8px;color:var(--soft);font-size:13.5px}.chfacts div{flex:1 1 220px;padding:9px 12px;border-radius:9px;background:var(--n10)}
+#chstrip{flex:none;border-top:1px solid var(--line2);background:var(--n14);box-shadow:0 -10px 30px rgba(0,0,0,.25);z-index:6}
+.chrow{min-height:54px;padding:6px 14px 6px 20px;display:flex;align-items:center;gap:12px}.chrow+.chrow{border-top:1px solid var(--line)}
+.chrow .chinput{font-size:15px;max-height:4.8em}.chname{white-space:nowrap}.chwhat{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;color:var(--soft)}
+.chchange{flex-wrap:wrap}.chrow.chlook{min-height:0;padding-top:9px;padding-bottom:9px}.chlook .prog{flex:1}
+.chsaid{flex:1;min-width:0;max-height:7.5em;overflow:auto;white-space:pre-line;overflow-wrap:anywhere}
+.chopen{flex:none;display:inline-flex;align-items:center;gap:7px;padding:7px 9px;border:0;border-radius:7px;background:none;color:var(--soft);font-size:13px;white-space:nowrap}.chopen:hover{background:var(--panel2);color:var(--text)}
+#chmenu{position:fixed;z-index:60;width:390px;max-width:calc(100vw - 16px);padding:11px 8px 8px;border:1px solid var(--line2);border-radius:12px;background:var(--pop);box-shadow:0 20px 60px rgba(0,0,0,.55)}
+.chmini{display:flex;gap:3px;padding:2px 6px 9px}.chmini span{flex:1 1 0;min-width:0;height:22px;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:4px;color:#fff;font-size:10.5px;font-weight:600}.chmini .on{box-shadow:0 0 0 2px var(--text)}.chmini .off{opacity:.4}
+#chmenu button{display:flex;align-items:center;gap:11px;width:100%;min-height:40px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--text);text-align:left}#chmenu button.on{background:var(--accent-bg2);font-weight:600}#chmenu button:hover{background:var(--n19)}#chmenu button.on:hover{background:var(--accent-bg2)}
+#chmenu button i{flex:none;width:12px;height:12px;border-radius:3px}#chmenu button em{flex:1;text-align:right;font-style:normal;font-weight:400;font-size:13px;color:var(--dim)}
+.chfoot{margin-top:5px;padding:8px 12px 2px;border-top:1px solid var(--line);font-size:12.5px;color:var(--dim)}
+.chmark{outline:2px dashed var(--attn);outline-offset:-1px}
+body.haschat .toast{bottom:76px}
+.lmlist{display:flex;flex-direction:column;gap:10px}.lmrow{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:9px}.lmrow.on{border-color:var(--accent-line2)}
+@media (max-width:1180px){.chrow .chctx{display:none}}
 </style>
 <style id="theme">__THEME__</style></head>
 <body>
 <header class="top">
- <div class="brand" title="Organize stems, map lyrics, build sets."><img class="brand-logo" src="data:image/png;base64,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" alt="" height="26">Bridgework</div>
+ <button class="brand" id="brand" aria-label="Bridgework, open Chat" onclick="go('chat')"><img class="brand-logo" src="data:image/png;base64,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" alt="" height="26">Bridgework</button>
  <nav class="main" aria-label="Main" id="nav"></nav>
  <div class="grow"></div>
  <div class="hright" id="hright"></div>
 </header>
 <div id="shell">
 <aside id="pcside" aria-label="Service order" hidden></aside>
+<div id="work">
 <div id="view"></div>
+<div id="chatview" hidden></div>
 <div id="edview" hidden>
  <div class="edbar" id="edbar"></div>
  <iframe id="ed" title="Song editor"></iframe>
+</div>
+<section id="chstrip" aria-label="Chat" hidden></section>
 </div>
 </div>
 <script>
@@ -777,7 +836,7 @@ function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=p
  if(view==="editor"&&v!=="editor")quietEditor();
  // back from another page: a song may have changed (a new default mix, lyrics, a reference), so read the service again
  if(v!==view&&(v==="library"||v==="services")){SVT.key="";secsNow++;if(v==="services"&&SV.P)loadPlanQuiet()}
- view=["library","editor","services","tools","settings"].includes(v)?v:"library";
+ view=["library","editor","services","chat","tools","settings"].includes(v)?v:"library";
  if(view==="editor"&&parts[1]){const f=decodeURIComponent(parts[1]);if(f!==ed.folder&&!loadEditor(f)){history.replaceState(null,"","#editor/"+enc(ed.folder));LASTHASH=location.hash}}
  if(view==="editor"&&!parts[1]&&!ed.folder&&sel)loadEditor(sel);
  if(view==="tools")toolOpen(parts[1]||"");
@@ -786,7 +845,7 @@ function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=p
 let LASTHASH=location.hash;
 window.addEventListener("hashchange",()=>{
  if(!SKIPGUARD&&LASTHASH!==location.hash&&unsaved()){const to=location.hash;history.replaceState(null,"",LASTHASH);leaveFor(to);return}
- SKIPGUARD=false;foldReset();setMsg="";STM=null;PS=null;RHS=null;RHT=null;SPE=null;SETDIRTY=SETSAVE=null;LASTHASH=location.hash;route()});
+ SKIPGUARD=false;foldReset();setMsg="";STM=null;PS=null;RHS=null;RHT=null;SPE=null;LM=null;lmTry=null;SETDIRTY=SETSAVE=null;LASTHASH=location.hash;route()});
 window.addEventListener("beforeunload",e=>{if(unsaved()){e.preventDefault();e.returnValue=""}});
 function quietEditor(){try{const w=document.getElementById("ed").contentWindow;w.stop&&w.stop();w.stopSolo&&w.stopSolo();w.ctStop&&w.ctStop(true)}catch(e){}}
 
@@ -799,7 +858,7 @@ document.addEventListener("input",e=>{const t=e.target;if(t&&t.id&&/^(INPUT|TEXT
 function render(){const same=lastView===view,keep=[...document.querySelectorAll(SCROLLERS)].map(e=>[e.scrollTop,e.scrollLeft]);
  const gf=SV.gapFocus||(same&&document.activeElement&&/^(gap(grip|less|more|num)|pad(start|end))$/.test(document.activeElement.id)?document.activeElement.id:"");SV.gapFocus="";
  const typed=same?[...document.querySelectorAll("input[data-typed],textarea[data-typed]")].map(e=>[e.id,e.value]):[];
- renderInner();renderSide();lastView=view;renderAddService();renderBuildSummary();
+ renderInner();renderSide();lastView=view;renderAddService();renderBuildSummary();chDraw();
  typed.forEach(([id,v])=>{const e=document.getElementById(id);if(e&&e.value!==v&&e.type!=="file"){e.value=v;e.dataset.typed="1"}});
  if(same)document.querySelectorAll(SCROLLERS).forEach((e,i)=>{const k=keep[i];if(k){e.scrollTop=k[0];e.scrollLeft=k[1]}});
  if(gf){const e=document.getElementById(gf);if(e)e.focus({preventScroll:true})}}
@@ -818,7 +877,7 @@ function renderAddService(){if(!SV.addOpen){closePopup("addsvc");return}
   {id:"addsvc",label:title,anchor:a,width:820,locked:()=>!!SV.adding,dismiss:close,flush:true})}
 function renderInner(){renderNav();
  const v=document.getElementById("view"),e=document.getElementById("edview");
- e.hidden=view!=="editor";v.hidden=view==="editor";
+ e.hidden=view!=="editor";v.hidden=view==="editor"||view==="chat";
  if(view==="editor"){renderEdbar();return}
  v.innerHTML="";
  if(view==="library")v.append(libraryView());
@@ -865,7 +924,9 @@ const TOOLS=[
  {id:"song",scope:"one",name:"Write song lyrics",about:"Write AbleSet lyric regions from an imported ProPresenter song."},
  {id:"set",scope:"set",name:"Write set lyrics",about:"Write AbleSet lyric regions from an imported ProPresenter playlist."},
  {id:"pro",name:"Write ProPresenter file",about:"Build a ProPresenter song or playlist from a set's AbleSet lyric regions."},
- {id:"spanish",name:"Write Español lyrics",about:"Translate a set's AbleSet lyric regions, proof them and add an Español track."}];
+ {id:"spanish",name:"Write Español lyrics",about:"Translate a set's AbleSet lyric regions, proof them and add an Español track."},
+ {id:"loud",name:"Match song loudness",about:"Turn each song's group in a set up or down, so every song is as loud as the next."},
+ {id:"sections",name:"Write sections",about:"Write AbleSet sections from a set's Guide track."}];
 const TL={id:"",set:"",source:"",S:null,Src:null,scope:"one",lines:"auto",tracks:{},item:null,song:null,from:"",to:"",P:null,err:"",busy:"",wrote:"",seq:0,shown:0};
 // each tool starts empty; coming back to the one you were on keeps what you had
 function toolOpen(id){const t=TOOLS.find(x=>x.id===id);if(!t||!t.scope||TL.id===id){TL.at=t?id:"";return}
@@ -1028,11 +1089,153 @@ function spView(tool){const D=SP.D;
  return h("div",{class:"center"},h("div",{class:"tool"},toolHead(tool,"You get a new copy beside the set; the original isn't changed."),
   h("div",{class:"card"},h("div",{class:"cardbody"},form)),out))}
 
+// ---- match song loudness: the page measures the audio (Python is too slow for it), match_loudness.py does the rest
+// K-weighting (ITU-R BS.1770) at any sample rate: a shelf, then a high pass. Each is [b0,b1,b2,a1,a2]
+function loudFilters(rate){const K=Math.tan(Math.PI*1681.974450955533/rate),Q=0.7071752369554196,V=Math.pow(10,3.999843853973347/20),W=Math.pow(V,0.4996667741545416),a=1+K/Q+K*K,
+  k=Math.tan(Math.PI*38.13547087602444/rate),q=0.5003270373238773,b=1+k/q+k*k;
+ return [[(V+W*K/Q+K*K)/a,2*(K*K-V)/a,(V-W*K/Q+K*K)/a,2*(K*K-1)/a,(1-K/Q+K*K)/a],[1,-2,1,2*(k*k-1)/b,(1-k/q+k*k)/b]]}
+// feed it a file's samples a stretch at a time, as one array per channel (Live plays the first two; one plays on both sides)
+function loudPower(rate,channels){const [f,g]=loudFilters(rate),n=Math.min(2,channels),st=Array.from({length:n},()=>new Float64Array(4)),power=[],peak=[];
+ let sum=0,top=0,at=0,hop=0,next=Math.round(rate/10);
+ const close=()=>{power.push(sum/Math.max(1,next-at)*(n===1?2:1));peak.push(top);sum=top=0;at=next;hop++;next=Math.round((hop+1)*rate/10)};
+ let done=0;
+ return {power,peak,add(ch){const len=ch[0].length;let i=0;
+   while(i<len){const end=Math.min(len,i+next-done);
+    for(let c=0;c<n;c++){const x=ch[c],s=st[c];let [a1,a2,b1,b2]=s;
+     for(let j=i;j<end;j++){const v=x[j],p=v<0?-v:v;if(p>top)top=p;
+      const y=f[0]*v+a1;a1=f[1]*v-f[3]*y+a2;a2=f[2]*v-f[4]*y;
+      const z=g[0]*y+b1;b1=g[1]*y-g[3]*z+b2;b2=g[2]*y-g[4]*z;sum+=z*z}
+     s[0]=a1;s[1]=a2;s[2]=b1;s[3]=b2}
+    done+=end-i;i=end;if(done===next)close()}},
+  end(){if(done>at)close();return {power,peak}}}}
+// raw samples (16, 24 or 32 bit, or float; either byte order) as one array per channel, -1 to 1
+function loudSamples(buf,f){const v=new DataView(buf),w=f.width,n=Math.floor(buf.byteLength/(w*f.channels)),use=Math.min(2,f.channels),little=!f.big,out=[];
+ const get=f.float?p=>v.getFloat32(p,little):w===2?p=>v.getInt16(p,little)/32768:w===4?p=>v.getInt32(p,little)/2147483648:
+  little?p=>(v.getInt16(p+1,true)*256+v.getUint8(p))/8388608:p=>(v.getInt16(p,false)*256+v.getUint8(p+2))/8388608;
+ for(let c=0;c<use;c++){const x=new Float32Array(n);for(let i=0,p=c*w;i<n;i++,p+=w*f.channels)x[i]=get(p);out.push(x)}return out}
+// ---- end of measuring
+const LD={path:"",D:null,on:{},to:null,P:null,busy:"",bar:null,err:"",wrote:"",seq:0};
+const ldOn=()=>LD.D.songs.filter(s=>LD.on[s.id]),ldBody=()=>({path:LD.path,songs:ldOn().map(s=>s.id),to:LD.to});
+const ldFiles=()=>[...new Set(ldOn().flatMap(s=>s.files))].filter(i=>!LD.D.files[i].measured);
+const ldShow=()=>{if(toolsHere())render()};
+function ldStop(){LD.seq++;if(LD.bar)LD.bar.stop();LD.bar=null;LD.busy=""}
+async function ldLoad(path){ldStop();const n=LD.seq;Object.assign(LD,{path,D:null,on:{},to:null,P:null,err:"",wrote:"",busy:path.trim()?"Reading the set…":""});render();if(!path.trim())return;
+ try{const d=await api("/api/tools/loudness/read",{path});if(n!==LD.seq)return;LD.D=d;LD.path=d.path;d.songs.forEach(s=>{LD.on[s.id]=s.on})}
+ catch(e){if(n!==LD.seq)return;LD.err=e.message}
+ LD.busy="";ldShow()}
+async function ldMeasure(){const n=++LD.seq,D=LD.D,todo=ldFiles(),all=todo.reduce((a,i)=>a+D.files[i].size,0)||1;let past=0;
+ LD.P=null;LD.err="";LD.wrote="";const bar=LD.bar=progBar();bar.set(0,"Listening to the songs");render();
+ try{for(const i of todo){const f=D.files[i],url="/api/tools/loudness/audio?"+new URLSearchParams({path:LD.path,file:i});
+   const get=async u=>{const r=await fetch(u);if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"error "+r.status);return r.arrayBuffer()};
+   bar.set(past/all,"Listening to "+f.name);let m;
+   if(f.whole){let a;try{a=await new OfflineAudioContext(2,1,48000).decodeAudioData(await get(url))}catch(e){throw new Error("Couldn't read "+f.name+": "+e.message)}
+    m=loudPower(a.sampleRate,a.numberOfChannels);m.add(Array.from({length:Math.min(2,a.numberOfChannels)},(_,c)=>a.getChannelData(c)))}
+   else{m=loudPower(f.rate,f.channels);const step=f.width*f.channels*(1<<20);
+    for(let p=0;p<f.bytes;p+=step){const buf=await get(url+"&from="+p+"&to="+Math.min(f.bytes,p+step));if(n!==LD.seq)return;
+     m.add(loudSamples(buf,f));bar.set((past+p)/all)}}
+   if(n!==LD.seq)return;await api("/api/tools/loudness/heard",Object.assign({path:LD.path,file:i},m.end()));f.measured=true;past+=f.size}
+  if(n!==LD.seq)return;ldStop();await ldPlan()}
+ catch(e){if(n!==LD.seq)return;ldStop();LD.err=e.message;ldShow()}}
+async function ldPlan(){LD.wrote="";LD.err="";if(ldOn().length<2||ldFiles().length){LD.P=null;ldShow();return}
+ const n=++LD.seq;try{const P=await api("/api/tools/loudness/plan",ldBody());if(n!==LD.seq)return;LD.P=P}catch(e){if(n!==LD.seq)return;LD.P=null;LD.err=e.message}
+ ldShow()}
+async function ldWrite(){if(LD.busy||!LD.P)return;
+ if(LD.D.exists&&!(await ask("Replace the copy that's already there?\n\n"+LD.D.out,"Replace",{danger:true})))return;
+ const n=++LD.seq;LD.busy="Writing the new copy…";LD.err="";render();
+ try{const r=await api("/api/tools/loudness/write",ldBody());if(n!==LD.seq)return;LD.wrote=r.wrote;LD.D.exists=true}catch(e){if(n!==LD.seq)return;LD.err=e.message}
+ LD.busy="";ldShow()}
+const ldNum=x=>(x<0?"−":"")+Math.abs(x).toFixed(1),ldWide=x=>Math.max(2,Math.min(100,(x+40)/40*100))+"%";
+function loudRow(s){const P=LD.P,r=P&&P.songs.find(x=>x.id===s.id),on=!!LD.on[s.id],goal=P&&P.to&&(P.songs.find(x=>x.id===P.to)||{}).lufs,it=P&&P.to===s.id,
+  flat=r&&Math.abs(r.db)<0.05,busy=!!LD.bar||!!LD.busy;
+ return h("div",{class:"lrow"+(on?"":" off")},
+  h("input",{type:"checkbox",id:"tool-loud"+s.id,checked:on,disabled:busy||!s.files.length,"aria-label":"Match "+s.name,onchange:e=>{LD.on[s.id]=e.target.checked;if(!e.target.checked&&LD.to===s.id)LD.to=null;ldPlan()}}),
+  h("label",{class:"lname",for:"tool-loud"+s.id,title:s.tracks.join(", ")},s.name),
+  r&&r.lufs!=null?h("button",{class:"btn small","aria-pressed":it?"true":"false",disabled:busy,onclick:()=>{LD.to=s.id;ldPlan()}},it?"✓ The others match this":"Match to this"):h("span"),
+  h("span",{class:"ldb"},!r?"":r.lufs==null?"silent":it||flat?"no change":(r.db>0?"+":"")+ldNum(r.db)+" dB"),
+  r&&r.lufs!=null?h("div",{class:"lbar"},h("div",{},h("i",{style:"width:"+ldWide(r.lufs)}),h("b",{style:"left:"+ldWide(goal)})),h("span",{class:"dim"},ldNum(r.lufs)+" LUFS")):"",
+  r&&r.warn?h("div",{class:"note amber"},r.warn):"",on||!s.files.length?s.notes.map(t=>h("div",{class:"note"},t)):"")}
+function loudView(tool){const D=LD.D,out=[];
+ if(LD.err)out.push(h("p",{class:"red",role:"alert",text:LD.err}));
+ if(D){const n=ldOn().length,todo=ldFiles().length,some=LD.P&&LD.P.songs.some(s=>Math.abs(s.db)>=0.05);
+  out.push(h("div",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"Songs"}),h("span",{class:"dim",text:"Click and Guide aren't counted and stay where they are."})),
+   h("div",{class:"cardbody",style:"gap:0"},D.songs.map(loudRow))));
+  if(LD.bar)out.push(LD.bar.el,h("div",{},h("button",{class:"btn",onclick:()=>{ldStop();render()}},"Stop")));
+  else if(!LD.busy)out.push(n<2?h("p",{class:"dim",text:"Tick at least two songs."}):
+   todo||!LD.P?h("div",{class:"titlebar"},h("button",{class:"btn primary",onclick:ldMeasure},"Measure songs"),h("div",{class:"dim",text:"Listens to every track you'd hear. Nothing is changed yet."})):
+   h("div",{class:"titlebar"},h("button",{class:"btn primary",disabled:!some,onclick:ldWrite},"Write matched set"),
+    h("div",{class:LD.wrote?"green":"dim",role:"status",style:"word-break:break-all",text:LD.wrote?"Wrote "+LD.wrote:some?D.out:"These songs already match."}),LD.wrote?toolShow(LD.wrote):""));
+  if(LD.P&&some&&ldOn().some(s=>!s.by_group))out.push(h("div",{class:"note",text:"In the copy, look at the track faders: they all move by the same amount. The group's own fader doesn't change what its tracks send to the Aux Returns."}))}
+ if(LD.busy)out.push(toolBusy(LD.busy));
+ return h("div",{class:"center"},h("div",{class:"tool"},toolHead(tool,"Each song moves as a whole, so its own mix stays as it is. You get a new copy beside the set; the original isn't changed."),
+  h("div",{class:"card"},h("div",{class:"cardbody"},toolPath("tool-loudset","Live set",LD.path,"…or paste the .als file's path",ldLoad,()=>pickPath("set",ldLoad)))),out))}
+
+// ---- write sections: what the Guide calls out (clip names, or listened to), checked here, then written
+const GS={path:"",D:null,busy:"",err:"",wrote:"",all:false,seq:0,au:null,playing:""};
+function gsStop(){if(GS.au)GS.au.pause();GS.au=null;GS.playing=""}
+async function gsLoad(path,more){const n=++GS.seq;gsStop();if(!more)GS.D=null;
+ Object.assign(GS,{path,err:"",wrote:"",busy:path.trim()?"Reading the Guide… a song that isn't cut up is listened to, which takes a few seconds.":""});render();if(!path.trim())return;
+ try{const d=await api("/api/tools/sections/read",Object.assign({path},more||{}));if(n!==GS.seq)return;GS.D=d;GS.path=d.path;if(!more)GS.all=!d.tracks.some(t=>t.guide)}
+ catch(e){if(n!==GS.seq)return;GS.err=e.message;if(more&&GS.D)GS.D.rows=[]}
+ GS.busy="";if(toolsHere())render()}
+// reading again drops names typed here, so that's asked first
+async function gsAgain(change){const D=GS.D;if(D.edited&&!(await ask("Read the Guide again? The names and checks you changed here are lost.","Read again")))return;
+ gsLoad(D.path,Object.assign({tracks:D.picked,lead:D.lead,how:D.how},change))}
+function gsWhere(beat){const r=GS.D.bars.filter(b=>b[0]<=beat+1e-3).pop()||GS.D.bars[0],k=Math.floor((beat-r[0])/r[1]+1e-3),x=beat-r[0]-k*r[1];
+ return (r[2]+k)+(x>0.01?"."+(+(x+1).toFixed(2)):"")}
+const gsBar=beat=>(GS.D.bars.filter(b=>b[0]<=beat+1e-3).pop()||GS.D.bars[0])[1];
+function gsTouch(){GS.D.edited=true;GS.wrote=""}
+async function gsPlay(r){const was=GS.playing;gsStop();if(was===r.sound){render();return}
+ const a=new Audio("api/tools/sections/sound?id="+encodeURIComponent(r.sound));GS.au=a;GS.playing=r.sound;
+ a.onended=()=>{if(GS.au===a){gsStop();if(toolsHere())render()}};render();
+ try{await a.play()}catch(e){if(GS.au===a){gsStop();toast("Couldn't play that.",true);render()}}}
+async function gsWrite(){const D=GS.D,rows=D.rows.filter(r=>r.on&&r.name.trim());if(GS.busy||!rows.length)return;
+ if(D.exists&&!(await ask("Replace the copy that's already there?\n\n"+D.out,"Replace",{danger:true})))return;
+ const n=++GS.seq;GS.busy="Writing the new copy…";GS.err="";render();
+ try{const r=await api("/api/tools/sections/write",{path:D.path,tracks:D.picked,rows:rows.map(r=>({time:r.time,name:r.name}))});if(n!==GS.seq)return;GS.wrote=r.wrote;D.exists=true}
+ catch(e){if(n!==GS.seq)return;GS.err=e.message}
+ GS.busy="";if(toolsHere())render()}
+function gsRow(r,i){const D=GS.D,len=gsBar(r.time);
+ const name=h("input",{id:"tool-gs"+i,class:"search",style:"width:200px",value:r.name,placeholder:"What does it say?","aria-label":"Section at bar "+gsWhere(r.time),
+  onchange:e=>{delete e.target.dataset.typed;const v=e.target.value.trim();
+   D.rows.forEach(x=>{if(x===r||(r.how==="ask"&&x.how==="ask"&&x.like===r.like&&!x.name)){x.name=v;x.on=!!v}});gsTouch();render()}});
+ return h("tr",{class:r.on?"":"other"},
+  h("td",{},h("input",{type:"checkbox",checked:!!r.on,disabled:!r.name.trim(),"aria-label":"Write "+(r.name||"this one"),onchange:e=>{r.on=e.target.checked;gsTouch();render()}})),
+  h("td",{class:"mono",style:"white-space:nowrap"},h("button",{class:"btn small",title:"A bar earlier",disabled:r.time-len<-1e-3,onclick:()=>{r.time-=len;gsTouch();render()}},"‹"),
+   h("span",{style:"display:inline-block;min-width:52px;text-align:center",text:gsWhere(r.time)}),h("button",{class:"btn small",title:"A bar later",onclick:()=>{r.time+=len;gsTouch();render()}},"›")),
+  h("td",{},name),
+  h("td",{},r.sound?h("button",{class:"btn small play"+(GS.playing===r.sound?" on":""),title:"Hear the Guide here","aria-label":"Hear the Guide at bar "+gsWhere(r.time),onclick:()=>gsPlay(r)},GS.playing===r.sound?"■":"▶"):""),
+  h("td",{class:r.how==="ask"&&!r.name?"amber":"dim",text:{name:r.name==="Count In"?"":"Clip name",heard:"Heard",hint:"Heard, not a section",ask:r.name?"Named by you":"Not recognized"}[r.how]}))}
+function gsView(tool){const D=GS.D,step=(l,...k)=>h("div",{class:"tstep"},h("div",{class:"label",text:l}),...k);
+ const form=[toolPath("tool-gsset","Live set",GS.path,"…or paste the .als file's path",v=>gsLoad(v),()=>pickPath("set",v=>gsLoad(v)))];
+ if(D){const shown=D.tracks.filter(t=>GS.all||t.guide||D.picked.includes(t.id)),more=D.tracks.length-D.tracks.filter(t=>t.guide||D.picked.includes(t.id)).length;
+  const about=t=>(t.group?t.group+" › ":"")+t.name+" · bars "+gsWhere(t.from).split(".")[0]+" to "+gsWhere(Math.max(t.from,t.to-0.01)).split(".")[0]+(t.named>1?" · cut into sections":"")+(t.on?"":" · off");
+  form.push(step("Guide track",h("div",{class:"tchips"},shown.map(t=>toolChip(about(t),D.picked.includes(t.id),()=>gsAgain({tracks:D.picked.includes(t.id)?D.picked.filter(x=>x!==t.id):D.picked.concat(t.id)}))),
+     more?h("button",{class:"btn small",onclick:()=>{GS.all=!GS.all;render()}},GS.all?"Only Guide tracks":"Show every audio track"):""),
+    h("div",{class:"note",text:"Sections come from every track that's picked, so a set can have a Guide for each song."})));
+  form.push(step("A section starts",h("div",{class:"tchips"},[[1,"1 bar after its cue"],[2,"2 bars after"],[0,"On its cue"]].map(([v,l])=>toolChip(l,D.lead===v,()=>{if(D.lead!==v)gsAgain({lead:v})})))));
+  if(D.can.names)form.push(step("Take the names from",h("div",{class:"tchips"},[["auto","Clip names, else listen"],["names","Clip names only"],["listen","Listen to all of it"]].map(([v,l])=>toolChip(l,D.how===v,()=>{if(D.how!==v)gsAgain({how:v})})))))}
+ const out=[];
+ if(GS.err)out.push(h("p",{class:"red",role:"alert",text:GS.err}));
+ if(GS.busy)out.push(toolBusy(GS.busy));
+ if(D&&!(GS.busy&&!D.rows.length)){const on=D.rows.filter(r=>r.on&&r.name.trim()).length,asks=D.rows.filter(r=>r.how==="ask"&&!r.name).length,warn=D.problems.slice();
+  if(D.there)warn.push("This set already has a Sections track with "+D.there+(D.there===1?" clip":" clips")+". In the new copy these replace them; pauses stay.");
+  if(warn.length)out.push(h("ul",{class:"twarn"},warn.map(p=>h("li",{text:p}))));
+  if(!D.rows.length)out.push(h("p",{class:"dim",text:D.picked.length?"No sections were found on that track. Try another one.":"Pick the Guide track."}));
+  else out.push(h("div",{class:"card"},h("div",{class:"cardhead"},h("h3",{text:"Sections"}),h("span",{class:"dim",text:on+" to write"}),h("div",{class:"grow"}),
+     asks?h("span",{class:"amber",text:asks+" not recognized"}):""),
+    h("div",{class:"cardbody"},h("div",{class:"trows tall gsrows",tabindex:"0"},h("table",{},h("thead",{},h("tr",{},["","Bar","Section","",""].map(t=>h("th",{text:t})))),h("tbody",{},D.rows.map(gsRow)))))),
+   h("div",{class:"titlebar"},h("button",{class:"btn primary",disabled:!!GS.busy||!on,onclick:gsWrite},"Write sections"),
+    h("div",{class:GS.wrote?"green":"dim",role:"status",style:"word-break:break-all",text:(GS.wrote?"Wrote ":"")+(GS.wrote||D.out)}),GS.wrote?toolShow(GS.wrote):""))}
+ return h("div",{class:"center"},h("div",{class:"tool"},toolHead(tool,"You get a new copy beside the set; the original isn't changed."),
+  h("div",{class:"card"},h("div",{class:"cardbody"},form)),out))}
+
 function toolsView(){const S=TL.S,Src=TL.Src,tool=TOOLS.find(t=>t.id===TL.at);
  if(!tool)return h("div",{class:"center"},h("div",{class:"tool"},h("h1",{text:"Tools"}),
   h("div",{class:"tpicks"},TOOLS.map(t=>h("button",{class:"tpick",onclick:()=>go("tools",t.id)},h("h3",{text:t.name}),h("span",{class:"dim",text:t.about}))))));
  if(tool.id==="pro")return proView(tool);
  if(tool.id==="spanish")return spView(tool);
+ if(tool.id==="loud")return loudView(tool);
+ if(tool.id==="sections")return gsView(tool);
  const chip=(label,on,pick,title)=>h("button",{class:"btn small","aria-pressed":on?"true":"false",title:title||null,onclick:pick},label);
  const step=(label,...k)=>h("div",{class:"tstep"},h("div",{class:"label",text:label}),...k);
  const seg=(opts,cur,pick)=>h("div",{class:"seg"},opts.map(([v,l])=>h("button",{class:cur===v?"on":"","aria-pressed":cur===v?"true":"false",onclick:()=>pick(v)},l)));
@@ -2230,7 +2433,7 @@ function sideToggle(){if(sideOutside())PEEK=PEEK?null:ed.folder;else store("tb.a
 // the open service as the Services folder lists it
 const curSaved=()=>(SV.saved||[]).find(x=>x.plan_id===SV.plan);
 // the service in the top bar. It's read where it shows (beside a song, or in the service); elsewhere only the tab changes
-const svcShows=()=>view==="editor"||view==="services";
+const svcShows=()=>view==="editor"||view==="services"||view==="chat";
 function setService(st,plan){SW.open=false;if(SV.plan===plan&&(SV.P||!svcShows())){swRender();return}
  SV.st=st||"";SV.plan=plan;SV.P=null;SV.sel=null;SV.autoTried=svcShows();SV.err="";SV.reviewOpen=false;store("tb.app.st",SV.st);store("tb.app.plan",plan);
  if(svcShows())loadPlan();else swRender()}
@@ -2287,7 +2490,7 @@ function sideStrip(){const P=SV.P;
   if(isSong(r)){n++;const st=r.song?sideState(r):"red";
    const c=r.song?songLive(P,r,n-1):null;
    out.push(h("button",{class:"pcsdot "+(c?inkOn(c):"plain")+(on?" on":""),style:c?"background:"+c:null,title:r.title+" · "+(r.song?svStateRow(r).text:"No Library song linked yet"),onclick:()=>sidePick(r,i),
-    ondblclick:r.song&&r.folder&&view==="services"?()=>openEditor(r.folder):null},String(n),st==="green"?"":h("i",{class:st})));return}
+    ondblclick:r.song&&r.folder&&view!=="editor"?()=>openEditor(r.folder):null},String(n),st==="green"?"":h("i",{class:st})));return}
   const k=r.countdown?"countdown":r.type==="video"?"video":"other";
   out.push(h("button",{class:"pcsitem"+(on?" on":""),title:r.title+" · "+(ITEM_KIND[k]||"Item")+(view==="editor"?" · double-click to open it in the service":""),"aria-label":r.title,
    onclick:()=>sidePick(r,i),ondblclick:view==="editor"?()=>{SV.sel="r"+i;go("services")}:null},svg(STRIP_ICON[k],15)))});
@@ -2315,12 +2518,12 @@ function sideFull(){const P=SV.P;
  const body=h("div",{class:"pcsbody"});
  if(!P)body.append(h("div",{class:"pcsempty dim",text:SV.err&&!SV.loading?"Couldn't open the service: "+SV.err:"Opening the service…"}));
  else sideRows(P,body);
- const foot=h("div",{class:"pcsfoot",text:view==="editor"?"Click a song to open it here. Double-click anything else to open it in the service.":"Click an item to edit it. Double-click a song to open it in the Song editor."});
+ const foot=h("div",{class:"pcsfoot",text:view==="editor"?"Click a song to open it here. Double-click anything else to open it in the service.":view==="chat"?"Click a song to ask about it. Double-click it to open it in the Song editor.":"Click an item to edit it. Double-click a song to open it in the Song editor."});
  return [head,body,foot]}
 function sidePick(r,i){
  // the Song editor stays put: a song opens here, one not linked yet asks for its Library song, anything else is just marked
  if(view==="editor"){SV.sel="r"+i;if(r.song&&r.folder&&song(r.folder)){if(r.folder!==ed.folder)openEditor(r.folder);else render()}else if(r.song||r.type==="song")songPicker(r);else render();return}
- SV.sel="r"+i;if(view!=="services")go("services");else{render();const el=document.querySelector(".overview .sel");if(el&&el.scrollIntoView)el.scrollIntoView({block:"nearest"})}}
+ SV.sel="r"+i;if(view!=="services"&&view!=="chat")go("services");else{render();const el=document.querySelector(".overview .sel");if(el&&el.scrollIntoView)el.scrollIntoView({block:"nearest"})}}
 // a tag's fix: the Song editor tab or Settings page it names, else this item in the Service editor
 function sideFix(r,i,fix){const [k,v]=fix.split(":");
  if(k==="song"&&r.folder&&song(r.folder))return openEditor(r.folder,v,v==="arrange"&&r.arrangement&&!isWhole(r.arrangement)?r.arrangement:undefined);
@@ -2357,10 +2560,10 @@ function sideRows(P,body){const items=P.items,B=Object.assign({limit:1380,margin
   if(!judged){const l=sideLink(r,i);if(l)tags.push(l)}
   const ok=judged&&!tags.length;
   const modes=r.countdown?countdownModes(items,P.state&&P.state.production,fn=>svEdit(S=>openingEdit(S,fn),true)):"";
-  const canOpen=view==="services"||r.song;
-  body.append(h("div",{class:"pcsi"+(on?" on":"")+(r.song?" song":"")+(canOpen?"":" dimmed"),role:"button",tabindex:"0",
+  const canOpen=view!=="editor"||r.song;
+  body.append(h("div",{class:"pcsi"+(on?" on":"")+(chIsFor(r)?" chmark":"")+(r.song?" song":"")+(canOpen?"":" dimmed"),role:"button",tabindex:"0",
     title:view==="editor"?(r.song?(r.folder?"Open it here":"Not linked yet: click to pick its Library song"):"Double-click to open it in the service"):(r.song&&r.folder?"Double-click to open it in the Song editor":""),
-    onclick:()=>sidePick(r,i),ondblclick:r.song&&r.folder&&view==="services"?()=>openEditor(r.folder):view==="editor"&&!r.song?()=>{SV.sel="r"+i;go("services")}:null,onkeydown:e=>{if(e.key==="Enter"){e.preventDefault();sidePick(r,i)}}},
+    onclick:()=>sidePick(r,i),ondblclick:r.song&&r.folder&&view!=="editor"?()=>openEditor(r.folder):view==="editor"&&!r.song?()=>{SV.sel="r"+i;go("services")}:null,onkeydown:e=>{if(e.key==="Enter"){e.preventDefault();sidePick(r,i)}}},
    h("span",{class:"pcsl mono",title:chg?"Changed in Planning Center: "+(r.length?clock(r.length):"no length")+" → "+(pcNow?clock(pcNow):"no length")+". The service still uses the old one until you apply the change.":null},
     h("span",{class:chg?"chg":null,text:pcNow?clock(pcNow):"–"}),chg&&r.length?h("s",{text:clock(r.length)}):""),
    h("span",{class:"pcsl mono abl"+(r.song?"":" item")+(off?" off":""),title:r.song&&pcNow&&ab!=null?(diff===0?"Same as Planning Center":(diff>0?"+":"−")+clock(Math.abs(diff))+" against Planning Center"):null,text:ab!=null?clock(ab):""}),
@@ -2978,7 +3181,7 @@ function lsCtx(){if(!LS.ctx)LS.ctx=new (window.AudioContext||window.webkitAudioC
 try{navigator.mediaDevices&&navigator.mediaDevices.addEventListener&&navigator.mediaDevices.addEventListener("devicechange",()=>{
  if(!LS.ctx||LS.run)return;const c=LS.ctx;LS.ctx=null;try{c.close()}catch(e){}})}catch(e){}
 // start the sound while the click still counts as the person's (a browser can keep audio off when it starts later)
-function lsWake(){try{lsCtx().resume().catch(()=>{})}catch(e){}}
+function lsWake(){if(CHP.id)chHush();try{lsCtx().resume().catch(()=>{})}catch(e){}}
 async function lsResume(ac){if(ac.state!=="running")await Promise.race([ac.resume().catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);
  if(ac.state!=="running")throw new Error("the browser kept the sound off. Press play again (the mix is ready, so it starts right away)")}
 // Cancel: let go at once, whatever is still running; a mix that finishes later is dropped (its job is old)
@@ -2988,7 +3191,7 @@ function lsKeep(k,v){LS.order=(LS.order||[]).filter(x=>x!==k);LS.order.push(k);L
 async function lsMix(s,win,pitch,report,at,span){const comp=pitch?-12*Math.log2(s.play_bpm/s.bpm):0,steps=pitch?s.steps:0;
  const k=JSON.stringify([s.id,s.sequence,steps,s.mix,win,Math.round(comp*1000)]);if(LS.cache[k])return LS.cache[k];
  report(at,"Opening "+s.title);const f=await setSongFrame(s.id);
- try{const got=await f.contentWindow.bwRender({sequence:s.sequence,steps,mix:s.mix==null?undefined:s.mix,click:true,guide:true,spare:false,window:win,split:true,comp,fast:true},
+ try{const got=await f.contentWindow.bwRender({sequence:s.sequence,steps,mix:typeof s.mix==="string"?s.mix:undefined,levels:s.mix&&typeof s.mix==="object"?s.mix:undefined,click:true,guide:true,spare:false,window:win,split:true,comp,fast:true},
    (x,t)=>report(at+span*0.1+span*0.9*x,s.title+" · "+t),()=>!LS.cancel);
   if(!got)throw new Error("stopped");
   const ac=lsCtx(),mk=()=>ac.createBuffer(2,got.n,got.sr),out={song:mk(),click:mk(),guide:mk()};
@@ -3718,7 +3921,8 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
   .concat(r.folder?[{name:whole,sequence:[],whole:true}]:[]);
  const O=s.arrangement,isCur=a=>a.pcSel?!O:!!O&&(a.whole?!O.library&&isWhole(O.name):O.name===a.name&&!!O.library===!!a.library);   // older services saved the whole song as "Straight through"
  const arrChips=chips("Arrangement",...arrOpts.map(a=>chip(isCur(a),isWhole(a.name)?WHOLE:a.name,()=>setSong(o=>{if(a.pcSel)delete o.arrangement;else o.arrangement=Object.assign({name:a.name,sequence:a.sequence||[]},a.library?{library:true}:{})}),
-  {tag:a.pcSel?"Planning Center":a.library?"Library":"",title:a.sequence&&a.sequence.length?a.sequence.join(" "):null})));
+  {tag:a.pcSel?"Planning Center":a.library?"Library":"",title:a.sequence&&a.sequence.length?a.sequence.map(x=>x.name||x).join(" "):null})),
+  chIsFor(r)?h("span",{class:"chtag chmark",title:"From the chat, at the bottom of the page. Apply saves it.",text:chPending().name+" · not saved yet"}):"");
  // the key: twelve buttons, tagged with Planning Center's key (PCO) and the download's (MT); a key the arrangement has
  // its own Ableton set in plays as it is, with nothing transposed
  const pk=r.pc.key,curKey=s.key||pk||r.library_key,sk=r.set_keys||[];
@@ -4043,7 +4247,7 @@ async function setExportRun(){const my=SX,songs=setSongs(),parts=setParts(),kind
 
 // ---- settings ---------------------------------------------------------------------
 const TAGLINE="Organize stems, map lyrics, build sets.";
-const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["rehearsal","Rehearsal"],["colors","Colors"],["services","Service defaults"],["production","Production tracks"],["propresenter","Lyrics"],["about","About"],["updates","Updates"]];
+const SECTIONS=[["profile","Profile"],["library","Library"],["stems","Stems"],["rehearsal","Rehearsal"],["colors","Colors"],["services","Service defaults"],["production","Production tracks"],["propresenter","Lyrics"],["model","Local model"],["about","About"],["updates","Updates"]];
 const OLD_TABS={general:"library",auxes:"stems",midi:"propresenter",pc:"profile",template:"library"};
 let UPD=null,updChecking=false,updChecked=null,UPG=null;
 async function loadUpdate(){if(updChecking)return;updChecking=true;if(UPD&&view==="settings")render();try{UPD=await api("/api/app/update")}catch(e){UPD={error:e.message}}updChecking=false;updChecked=new Date();if(view==="settings")render();else renderNav()}
@@ -4492,8 +4696,10 @@ function settingsView(){SETDIRTY=SETSAVE=null;if(!SET){loadSettings();return h("
    h("label",{for:"pplib",class:"dim"},"ProPresenter library"),pp,
    h("div",{class:"full ro-note",text:"MIDI notes are numbers 0 to 127 (Live shows 60 as C3). They apply to sets built from now on; change the same notes in ProPresenter's MIDI settings so the two match. The library is the folder the .proplaylist points at. Leave it empty for ProPresenter's default ("+decodeURIComponent(SET.propresenter_default.replace("file://",""))+")."}))))
   m.append(spanishCard(sec));}
+ if(setTab==="model")m.append(...modelSettings(sec));
  return h("div",{class:"cols"},side,m)}
 
+__CHAT_JS__
 // ---- start ------------------------------------------------------------------------
 // the editor saves things the Library shows (arrangements, lyrics, builds): read it again when going back
 window.addEventListener("focus",()=>{if(view==="library"){secsNow++;askSecs(song(sel));loadLibrary(true)}});
