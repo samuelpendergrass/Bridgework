@@ -195,9 +195,15 @@ function chCard(t){const c=t.change,d=c.seconds-c.was_seconds,open=c.status==="n
 // ---- drawing it. Only what changed since is drawn again, so the page keeps its place while it works
 const chTime=()=>h("span",{class:"chtime dim",text:clock(CH.seconds)}),chNeeds=()=>h("button",{class:"btn small warn",onclick:()=>go("settings","model")},"Set up the model");
 const chOpen=()=>h("button",{class:"chopen",title:"Open in Chat: the same conversation, over the whole page","aria-label":"Open in Chat",onclick:()=>go("chat")},svg(CHICON.out,15));
+// how long ago a message was: shown while it's pointed at, and worked out again each time it is
+function chAgo(t){const at=new Date(t.at*1000),m=Math.floor((Date.now()-at)/60000),H=Math.floor(m/60),d=Math.round((new Date().setHours(0,0,0,0)-new Date(at).setHours(0,0,0,0))/864e5);
+ return m<1?"just now":m<60?m+(m===1?" minute ago":" minutes ago"):H<24?H+(H===1?" hour ago":" hours ago"):d===1?"yesterday":d+" days ago"}
+const chWhen=t=>new Date(t.at*1000).toLocaleString([],{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+function chTimed(el,t){const when=h("time",{class:"chago",title:chWhen(t),text:chAgo(t)});el.append(when);el.addEventListener("pointerenter",()=>{when.textContent=chAgo(t)});return el}
+const chSaid=(t,text)=>h("span",{class:"chsaid",onpointerenter:e=>{e.currentTarget.title=chAgo(t)},text});
 function chLog(){const out=[];
- for(const t of CH.turns){if(t.who==="you"){out.push(h("div",{class:"chyou"},...t.parts.map(p=>p.section?h("span",{class:"chsec",style:"background:"+sectionColor(p.name),text:p.name}):p.text.replace(/ \(#\d+\)/g,""))));continue}
-  out.push(h("div",{class:"chthem"},h("div",{class:t.error&&t.error!=="stopped"?"amber":"",text:t.text}),t.error==="model"?h("div",{},chNeeds()):"",t.ask&&t===CH.turns[CH.turns.length-1]?chAsks(t):"",t.cut&&t===CH.turns[CH.turns.length-1]?chCut(t):"",t.change?chCard(t):"",t.change&&t.change.status==="applied"?h("div",{text:"Done. "+chDone(t.change)+"."+(t.change.used?" Build the Live set when you’re ready.":"")}):""))}
+ for(const t of CH.turns){if(t.who==="you"){out.push(chTimed(h("div",{class:"chyou"},...t.parts.map(p=>p.section?h("span",{class:"chsec",style:"background:"+sectionColor(p.name),text:p.name}):p.text.replace(/ \(#\d+\)/g,""))),t));continue}
+  out.push(chTimed(h("div",{class:"chthem"},h("div",{class:t.error&&t.error!=="stopped"?"amber":"",text:t.text}),t.error==="model"?h("div",{},chNeeds()):"",t.ask&&t===CH.turns[CH.turns.length-1]?chAsks(t):"",t.cut&&t===CH.turns[CH.turns.length-1]?chCut(t):"",t.change?chCard(t):"",t.change&&t.change.status==="applied"?h("div",{text:"Done. "+chDone(t.change)+"."+(t.change.used?" Build the Live set when you’re ready.":"")}):""),t))}
  if(CH.busy)out.push(h("div",{class:"chthem",role:"status"},...CH.steps.map(s=>h("div",{class:"chstep"+(s.done?" done":"")},s.done?svg(CHICON.check,17):h("span",{class:"spinr"}),h("span",{text:s.text}),s.done?"":chTime())),h("div",{},h("button",{class:"btn",onclick:()=>chDo("stop")},"Stop"))));
  return out}
 // the rows over the strip's box: what it's doing, the change, or the answer
@@ -210,9 +216,9 @@ function chRow(t){const c=t.change;
   h("div",{class:"chrow chlook"},CHP.id===t.id&&CHP.bar?CHP.bar.el:chLook(c))]}
  if(c&&c.status==="applied")return [h("div",{class:"chrow"},svg(CHICON.check,18),h("span",{class:"chname",text:chDone(c)}),chUndo(t,true),h("span",{class:"grow"}),shut)];
  if(c&&c.status!=="undone")return [];
- if(t.cut)return [h("div",{class:"chrow chtext",role:"status"},h("span",{class:"chsaid",text:t.text}),shut),h("div",{class:"chrow"},chCut(t))];
- if(t.ask)return [h("div",{class:"chrow chtext",role:"status"},h("span",{class:"chsaid",text:t.text}),shut),h("div",{class:"chrow"},chAsks(t))];
- return [h("div",{class:"chrow chtext"+(t.error&&t.error!=="stopped"?" amber":""),role:"status"},h("span",{class:"chsaid",text:c?"Undone. "+c.title+" is as it was.":t.text}),t.error==="model"?chNeeds():"",shut)]}
+ if(t.cut)return [h("div",{class:"chrow chtext",role:"status"},chSaid(t,t.text),shut),h("div",{class:"chrow"},chCut(t))];
+ if(t.ask)return [h("div",{class:"chrow chtext",role:"status"},chSaid(t,t.text),shut),h("div",{class:"chrow"},chAsks(t))];
+ return [h("div",{class:"chrow chtext"+(t.error&&t.error!=="stopped"?" amber":""),role:"status"},chSaid(t,c?"Undone. "+c.title+" is as it was.":t.text),t.error==="model"?chNeeds():"",shut)]}
 function chDraw(){const full=chEl("chatview"),strip=chEl("chstrip"),on=view==="chat",brand=chEl("brand");
  full.hidden=!on;strip.hidden=!chStripped();document.body.classList.toggle("haschat",!strip.hidden);brand.classList.toggle("on",on);on?brand.setAttribute("aria-current","page"):brand.removeAttribute("aria-current");
  if(CH.rev<0&&!CH.asked){CH.asked=true;chLoad()}
