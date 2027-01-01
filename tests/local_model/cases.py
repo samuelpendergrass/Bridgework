@@ -63,7 +63,7 @@ M=[
 ]
 # two Qwen got wrong for Sam: start from what the weekend plan plays, and change only the intro
 W=[
- dict(id="w1",intro=True,say0="add a down chorus intro to the beginning of lord almighty",song="Lord Almighty",secs=[[8,2,3,5,6,7,9,10],[8,1,2,3,5,6,7,9,10]],use=(S1,"101")),
+ dict(id="w1",intro=True,say0="add a down chorus intro to the beginning of lord almighty",song="Lord Almighty",secs=[[8,2,3,5,6,7,9,10]],use=(S1,"101")),
  dict(id="w2",intro=True,say0="use the turnaround as the intro to all hail king jesus",song=H,secs=[[4,2,3,5,6,8,9,10]],use=(S1,"102")),
  dict(id="w3",intro=True,say0="skip the bridge on all hail king jesus this weekend",song=H,secs=[[1,2,3,5,6,9,10]],use=(S1,"102")),
 ]
