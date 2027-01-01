@@ -308,7 +308,8 @@ def try_arrangement(root: Path, song: str, sections: list) -> dict:
     return out
 
 
-def add_arrangement(root: Path, song: str, name: str, sections: list, session: str = "") -> dict:
+def add_arrangement(root: Path, song: str, name: str, sections: list, session: str = "", sequence: Optional[list] = None) -> dict:
+    """`sequence`: exactly what to save, when it was made from an arrangement whose own fades and cues are kept (chat.py)."""
     from . import editor
     folder = _song_folder(root, song)
     s = _read(folder)
@@ -316,7 +317,7 @@ def add_arrangement(root: Path, song: str, name: str, sections: list, session: s
     with _MUTEX, _editing(folder, session):
         cur = si.load_settings(folder)
         have = [a for a in cur.get("arrangements") or [] if isinstance(a, dict)]
-        new = editor.clean_arrangements([{"name": name, "sequence": d["sequence"]}], folder.name)[0]
+        new = editor.clean_arrangements([{"name": name, "sequence": sequence or d["sequence"]}], folder.name)[0]
         if new["name"].lower() in {str(a.get("name") or "").lower() for a in have}:
             raise ValueError(f"The song already has an arrangement called {new['name']!r}. Pick another name.")
         cur["arrangements"] = have + [new]

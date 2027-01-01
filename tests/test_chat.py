@@ -96,7 +96,7 @@ def test_a_change_is_shown_then_saved_by_apply_and_taken_back_by_undo(root, mode
     told = model.asked[0]["messages"]
     assert '"ch2" is section 4 (Chorus 2).' in told[-1]["content"] and '"down ch" is section 7 (Chorus 3).' in told[-1]["content"]
     assert "7 Chorus 3 (down, no Drums)" in told[-1]["content"] and "8 Ending" in told[-1]["content"]
-    assert {x["function"]["name"] for x in model.asked[0]["tools"]} == {"read_service", "read_song", "propose_change", "propose_mix", "last_played", "cant_do"}      # nothing that saves
+    assert {x["function"]["name"] for x in model.asked[0]["tools"]} == {"read_service", "read_song", "change_part", "propose_change", "propose_mix", "last_played", "cant_do"}      # nothing that saves
     assert model.asked[0]["options"]["num_ctx"] >= 8192 and model.asked[0]["think"] is False
     assert t["text"] == "That’s the song from Chorus 2 to its own ending, so nothing is moved or repeated."
     ch = t["change"]
@@ -204,6 +204,17 @@ def test_a_change_that_is_only_talked_about_is_asked_for_once(root, model):  # n
     assert _say(c, "tag hail from ch2")["change"]["sections"] == [4, 5, 6, 7, 8]
     model.says = ["I propose the same again.", "I propose it."]
     assert _say(c, "again")["text"] == "I propose it." and not model.says                 # once, not for ever
+
+
+def test_a_past_service_is_looked_up_and_never_made_up(root, model, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(past, "last_played", lambda song, person="", *a, **k: f"{song}, {person}")
+    c = chat.Chat(root)
+    model.says = ["Jackie last sang it in C.", ("last_played", {"song": "Hail", "person": "Jackie"})]
+    assert _say(c, "what key did jackie sing hail in last time?")["text"] == "Hail, Jackie"
+    for text in ("when did we last do hail", "who led hail last time", "what key do we usually do hail in"):
+        assert chat.PAST.search(text)
+    for text in ("leave the last chorus off", "end on the last ch", "what key is hail in sunday", "use the last chorus twice"):
+        assert not chat.PAST.search(text)
 
 
 def test_a_picked_section_and_the_change_before_reach_the_model(root, model):  # noqa: F811
@@ -340,6 +351,80 @@ def test_the_page_can_reach_it(root, model):  # noqa: F811
     assert chat.post(root, "/api/chat/model", {"keep": 30, "think": True})["keep"] == 30 and app.load_config()["local_model"]["think"] is True
     with pytest.raises(KeyError):
         chat.post(root, "/api/chat/nope", {})
+
+
+# ---- one part of what a song plays now ------------------------------------------------------------
+
+def _weekend(root, sequence, name="Weekend"):  # noqa: F811
+    """Hail in the service plays this arrangement."""
+    f = next((root / "Services" / "Sunday").glob("*/service.json"))
+    state = json.loads(f.read_text())
+    state.setdefault("songs", {}).setdefault("b", {})["arrangement"] = {"name": name, "sequence": sequence, "library": True}
+    f.write_text(json.dumps(state))
+
+
+def _plays(ch):
+    return [x[0] for x in ch["then"]]
+
+
+def test_another_intro_starts_from_what_the_service_plays(root, model):  # noqa: F811
+    # an arrangement with its own order, a fade, and a block called Intro that's really the instrumental
+    fade = {"name": "Verse 2", "audio": 3, "fade": 1}
+    _weekend(root, [{"name": "Intro", "audio": 5}, "Verse 1", fade, "Bridge", "Chorus", "Ending"])
+    c = chat.Chat(root)
+    model.says = [("change_part", {"song": HAIL, "part": "intro", "play": ["down chorus"], "how": "before"})]
+    t = _say(c, "add a down chorus intro to the beginning of hail")
+    assert "What it plays now (Weekend): Intro, Verse 1, Verse 2, Bridge, Chorus 3, Ending." in model.asked[0]["messages"][-1]["content"]
+    ch = t["change"]
+    assert _plays(ch) == ["Chorus 3", "Verse 1", "Verse 2", "Bridge", "Chorus 3", "Ending"]
+    assert t["text"] == "That’s Chorus 3 instead of Intro. The rest plays as it does now, from the arrangement “Weekend”."
+    c.apply(t["id"])
+    saved = next(a for a in si.load_settings(root / "Library" / HAIL)["arrangements"] if a["name"] == ch["name"])
+    assert saved["sequence"][2].get("fade") == 1                       # its fade came along
+    assert _state(root)["songs"]["b"]["arrangement"]["name"] == ch["name"] == "Chorus 3 intro"
+    c.undo(t["id"])
+    assert _state(root)["songs"]["b"]["arrangement"]["name"] == "Weekend"
+
+
+def test_a_section_as_the_intro_of_a_song_that_has_none_and_then_another_change(root, model):  # noqa: F811
+    c = chat.Chat(root)
+    model.says = [("change_part", {"song": HAIL, "part": "intro", "play": ["instrumental"]}), ("change_part", {"song": HAIL, "part": "bridge"})]
+    t = _say(c, "use the instrumental as the intro to hail")
+    assert _plays(t["change"]) == ["Instrumental", "Verse 1", "Chorus 1", "Verse 2", "Chorus 2", "Instrumental", "Bridge", "Chorus 3", "Ending"]
+    t = _say(c, "and leave out the bridge")                            # from the change that's waiting, not the service
+    assert _plays(t["change"]) == ["Instrumental", "Verse 1", "Chorus 1", "Verse 2", "Chorus 2", "Instrumental", "Chorus 3", "Ending"]
+
+
+def test_an_intro_isnt_all_it_plays_and_takes_the_place_of_the_one_there(root, model):  # noqa: F811
+    _weekend(root, [{"name": "Intro", "audio": 5}, "Verse 1", "Chorus", "Ending"])
+    c = chat.Chat(root)
+    model.says = [("propose_change", {"song": HAIL, "sections": [6, 5], "name": "Alt intro"}),             # what a real one did
+                  ("change_part", {"song": HAIL, "part": "beginning", "play": ["bridge"], "how": "before"})]
+    t = _say(c, "add a bridge intro to the beginning of hail")
+    assert "call change_part" in model.asked[1]["messages"][-1]["content"]
+    assert _plays(t["change"]) == ["Bridge", "Verse 1", "Chorus 1", "Ending"]
+    use = {"service": _service_folder(root), "item": "b", "song": HAIL}
+    both = chat.change_part(root, use, "add the bridge before the intro", part="intro", play=["bridge"], how="before")
+    assert _plays(both) == ["Bridge", "Instrumental", "Verse 1", "Chorus 1", "Ending"]
+
+
+def test_changing_a_part_says_what_it_cant_find(root, model):  # noqa: F811
+    _weekend(root, ["Verse 1", "Chorus", "Verse 2", "Chorus", "Ending"])
+    use = {"service": _service_folder(root), "item": "b", "song": HAIL}
+    part = lambda **k: chat.change_part(root, use, **k)
+    with pytest.raises(ValueError, match="no section 'turnaround'. It has: Verse 1"):
+        part(part="intro", play=["turnaround"])
+    with pytest.raises(ValueError, match="has no 'bridge'. It plays: Verse 1"):
+        part(part="bridge")
+    with pytest.raises(ValueError, match="more than one: Chorus 1, Chorus 2"):
+        part(part="chorus", play=["6"])
+    assert _plays(part(part="Chorus 2", play=["6"], how="after")) == ["Verse 1", "Chorus 1", "Verse 2", "Chorus 2", "Bridge", "Ending"]
+    assert _plays(part(part="end", play=["7"], how="after"))[-2:] == ["Ending", "Chorus 3"]
+    assert _plays(part(part="beginning", play=["6"]))[:2] == ["Bridge", "Verse 1"]
+
+
+def _service_folder(root):  # noqa: F811
+    return actions.read_service(root)["service"]
 
 
 # ---- mixes ---------------------------------------------------------------------------------------
