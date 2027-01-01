@@ -181,10 +181,10 @@ async function rhGroups(my,a,report,alive){
    for(const f of new Set(t.clips.map(c=>c.file))){const buf=await load(async()=>soloBuf[f]||decode(f),t.name);if(!alive())return null;
     for(const c of t.clips)if(c.file===f)addW(acc,buf,c.src,c.at,c.at+c.len,gain*Math.pow(10,(c.gain||0)/20),c.fin||0,c.fout||0)}}}
  else{const clickEnd=(L?L.click_end:S.click_end)??Infinity,guide=guideStem(),guideFile=guide&&((L&&L.guide_file)||guide.file);
-  const levels=(((S.settings.mixes)||[]).find(m=>m.name===my.mix)||{}).tracks||{};
+  const levels=my.levels||(((S.settings.mixes)||[]).find(m=>m.name===my.mix)||{}).tracks||{};   // my.levels: a mix not saved yet, heard exactly as it is
   const used=rhUsed(),drop=(part,auto)=>my.spare&&rhSpare(part,auto,used);
   const stems=S.stems.filter(s=>!s.reference).filter(s=>{const isG=guide&&s.file===guide.file;
-   return isG?my.guide:isClick(s)?my.click:!!stemPart(s)||((levels[s.name]||{}).on!==false&&!drop(stemPart(s),s.part_auto))});   // a part plays even if the live mix turns it off
+   return isG?my.guide:isClick(s)?my.click:(!my.levels&&!!stemPart(s))||((levels[s.name]||{}).on!==false&&!drop(stemPart(s),s.part_auto))});   // a part plays even if the live mix turns it off
   const custom=my.plan.tracks.filter(t=>!drop(t.part,t.auto)),files=new Set(custom.flatMap(t=>t.clips.map(c=>c.file)));total=stems.length+files.size;
   for(const s of stems){const isG=guide&&s.file===guide.file,cue=isG||isClick(s),file=isG?guideFile:s.file;
    const buf=await load(async()=>soloBuf[file]||decode(file),s.name);if(!alive())return null;
@@ -281,7 +281,7 @@ async function rhStems(my,a,report,alive){
 let rhReady=null;
 window.bwRender=async(o,report,alive)=>{await rhReady;
  rh=rhState("rehearsal");Object.assign(rh,{click:o.click,guide:o.guide,spare:o.spare,steps:o.steps,comp:o.comp||0,fast:!!o.fast});
- if(o.mix!=null)rh.mix=o.mix;
+ if(o.mix!=null)rh.mix=o.mix;if(o.levels)rh.levels=o.levels;
  rh.plan=await rhPost("api/rehearsal/plan",{sequence:o.sequence});
  if((o.steps||o.comp)&&!rh.plan.pitch)throw new Error("it needs to change key. Install the transposer in Settings > Rehearsal.");
  const got=await rhGroups(rh,{sequence:o.sequence,window:o.window,split:o.split},report,alive);

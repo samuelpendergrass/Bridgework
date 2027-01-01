@@ -5,6 +5,8 @@ AbleSet lyrics (`lyric_regions`): name a set's ProPresenter cue track(s) with th
 ProPresenter file (`pro_from_set`): a .pro or playlist from a set's lyric regions, cues numbered again.
 Spanish lyrics (`lyric_translate`): translate a set's lyric regions, proof them, write a Spanish track. The work
 is kept beside the set in "<set> Spanish lines.json".
+Song loudness (`match_loudness`): each song's group in a set turned so the songs are equally loud.
+Sections (`guide_sections`): find a set's sections on its Guide track, check them, write its Sections track.
 """
 from __future__ import annotations
 
@@ -16,7 +18,8 @@ import threading
 from pathlib import Path
 from typing import Dict, List
 
-from . import als, layout, pro_build, pro_from_set, pro_playlist, shared, spanish_engine
+from . import (als, guide_sections, layout, match_loudness, pro_build, pro_from_set, pro_playlist, rebuild, shared,
+               spanish_engine)
 from . import lyric_regions as lr
 from . import lyric_translate as tr
 from .propresenter import read_presentation
@@ -288,6 +291,68 @@ def spanish_import(body: dict) -> dict:
     return _reading(table, run)
 
 
+# ------------------------------------------------------------------ sections from the Guide
+_SAID: Dict[str, tuple] = {}          # what the sections on screen can play: id -> (recording, seconds in)
+
+
+def sections_read(body: dict, root: Path) -> dict:
+    """The set's Guide tracks, and the sections found on the ones picked (`tracks`: ids; none: the best ones)."""
+    p = _file(body.get("path"), "set")
+    lead = body.get("lead") if body.get("lead") in (0, 1, 2) else 1
+    how = body.get("how") if body.get("how") in ("names", "listen") else "auto"
+
+    def run():
+        s = guide_sections.read(p)
+        if not s.tracks:
+            raise ValueError(f"{p.name} has no audio tracks with clips.")
+        named = s.guides()
+        best = guide_sections.best(named)
+        ids = {t.id for t in s.tracks}
+        picked = [str(x) for x in body["tracks"] if str(x) in ids] if isinstance(body.get("tracks"), list) else best
+        using = [t for t in s.tracks if t.id in picked]
+        listens = bool(using) and how != "names" and (how == "listen" or any(t.named < 2 for t in using))
+        lib = guide_sections.cues(layout.config_dir(root)) if using and how != "names" else []
+        marks, problems = guide_sections.find(s, picked, lib, lead, how)
+        if listens and not lib:
+            problems.append("There are no Guide cues in Config/Guide to recognize the names with, so name what was heard yourself.")
+        _SAID.clear()
+        rows = []
+        for k, m in enumerate(marks):
+            key = f"{p.stat().st_mtime_ns}-{k}"
+            if m.path and m.path.suffix.lower() in (".wav", ".aif", ".aiff"):
+                _SAID[key] = (m.path, m.second)
+            rows.append({"time": m.time, "name": m.name, "on": m.on, "how": m.how, "like": m.like,
+                         "sound": key if key in _SAID else ""})
+        out = guide_sections.default_out(p)
+        there = guide_sections.sections_track(als.read_als(p))
+        return {"path": str(p), "picked": picked, "rows": rows, "problems": problems, "bars": s.bars.rows, "lead": lead, "how": how,
+                "can": {"names": any(t.named for t in using)},
+                "tracks": [{"id": t.id, "name": t.name, "group": t.group, "on": t.on, "clips": len(t.clips), "named": t.named,
+                            "guide": t in named, "from": t.clips[0].time, "to": t.clips[-1].end} for t in s.tracks],
+                "there": len(guide_sections._clips_there(there.body(als.read_als(p)))) if there else 0,
+                "out": str(out), "exists": out.exists()}
+
+    return _reading(p, run)
+
+
+def sections_sound(key: str) -> bytes:
+    """What the Guide says for one of the sections on screen, as a WAV."""
+    if key not in _SAID:
+        raise ValueError("Choose the set again to hear that.")
+    path, second = _SAID[key]
+    return rebuild.Recording(path).stretch(max(0.0, second - 0.05), second + 2.5)
+
+
+def sections_write(body: dict, root: Path) -> dict:
+    p = _file(body.get("path"), "set")
+
+    def run():
+        out, n = guide_sections.write(p, body.get("rows") or [], [str(x) for x in body.get("tracks") or []], layout.template_als(root))
+        return {"wrote": str(out), "sections": n}
+
+    return _reading(p, run)
+
+
 JOB: dict = {"running": False}
 _JOB_LOCK = threading.Lock()
 
@@ -334,6 +399,53 @@ def translate_progress(body: dict) -> dict:
     return dict(JOB, spanish=dict(JOB.get("spanish") or {}))
 
 
+# ------------------------------------------------------------------- song loudness
+def _loud(body: dict, fn):
+    p = _file(body.get("path"), "set")
+    return _reading(p, lambda: fn(p, match_loudness.load(p)))
+
+
+def loud_read(body: dict) -> dict:
+    def run(p, live):
+        out = match_loudness.default_out(p)
+        return {"path": str(p), "out": str(out), "exists": out.exists(), "missing": live.missing,
+                "files": [match_loudness.about(f) for f in live.files],
+                "songs": [{"id": s.id, "name": s.name, "notes": s.notes, "files": match_loudness.files(live, s),
+                           "tracks": [t.name for t, _, _ in s.counted], "by_group": s.by_group,
+                           "on": bool(match_loudness.files(live, s)) and not match_loudness.NOT_A_SONG.search(s.name)}
+                          for s in live.songs]}
+    return _loud(body, run)
+
+
+def loud_audio(q: dict) -> bytes:
+    """Some of the samples of a file the set plays, for the page to measure."""
+    return _loud(q, lambda p, live: match_loudness.audio(live, int(q.get("file", -1)), int(q.get("from") or 0), int(q.get("to") or 0)))
+
+
+def loud_heard(body: dict) -> dict:
+    _loud(body, lambda p, live: match_loudness.heard(live, int(body.get("file", -1)), body.get("power") or [], body.get("peak") or []))
+    return {"kept": True}
+
+
+def _loud_plan(live, body: dict) -> dict:
+    return match_loudness.plan(live, [str(x) for x in body.get("songs") or []], body.get("to") or None)
+
+
+def loud_plan(body: dict) -> dict:
+    return _loud(body, lambda p, live: _loud_plan(live, body))
+
+
+def loud_write(body: dict) -> dict:
+    def run(p, live):
+        moves = {s["id"]: s["db"] for s in _loud_plan(live, body)["songs"]}
+        if not any(moves.values()):
+            raise ValueError("These songs already match, so there's nothing to write.")
+        out = match_loudness.default_out(p)
+        als.write_als(out, match_loudness.change(live, als.read_als(p), moves))
+        return {"wrote": str(out)}
+    return _loud(body, run)
+
+
 _WRITTEN: set = set()          # files the tools wrote since the app started: the only ones Show in Finder opens
 
 
@@ -355,6 +467,8 @@ POSTS = {"/api/tools/pro/preview": pro_preview,
          "/api/tools/spanish/write": spanish_write, "/api/tools/spanish/table": spanish_table,
          "/api/tools/spanish/import": spanish_import, "/api/tools/spanish/translate": translate_start,
          "/api/tools/spanish/progress": translate_progress,
+         "/api/tools/loudness/read": loud_read, "/api/tools/loudness/heard": loud_heard,
+         "/api/tools/loudness/plan": loud_plan, "/api/tools/loudness/write": loud_write,
          "/api/tools/pick": lambda b: pick_file(b.get("kind")),
          "/api/tools/lyrics/set": read_set, "/api/tools/lyrics/source": read_source,
          "/api/tools/lyrics/preview": preview, "/api/tools/lyrics/write": write}
