@@ -4,16 +4,17 @@ They belong to the song, like lyrics: each one is kept against the section it's 
 (negative = just before it), in <song>/Bridgework/cues.json. Any arrangement or service lays them wherever that section
 lands (`place`). `place` and `tracks` take the list of cues, so a service can come to have a list of its own.
 
-    {"cues": [{"id": "c1", "section": 2, "at": 0, "device": "d1", "do": "preset", "v": {"n": 9}, "label": "Lead"}]}
+    {"cues": [{"id": "c1", "section": 2, "at": 0, "device": "d1", "do": "program", "v": {"n": 9}, "label": "Lead"}]}
 
 Devices are shared by every song (Config/settings.json "cue_devices"): a cue names one by id, so moving the desk to
-another address is one change. A device's type says what it can be told (TYPES), and `messages` turns that into what is sent.
+another address is one change. A device is a name and MIDI or OSC, nothing about a make of gear: TYPES says what each can be
+told, and `message` turns that into what is sent.
 
 How each thing gets out of Live:
   * program changes and notes: a clip on a MIDI track named for the device. Where it goes is the "MIDI To" of the
     template's own track of that name, so it's chosen once, in Live. Without one the track is built with no output.
   * OSC: a clip named with the command, on a "+OSC [address:port]" track, which AbleSet (Pro) sends.
-  * control changes (a Helix snapshot): also through AbleSet, whose /midi/send/cc takes the MIDI port's name. Live keeps
+  * control changes: also through AbleSet, whose /midi/send/cc takes the MIDI port's name. Live keeps
     them in clip envelopes, and we have no set of Live's with one to copy the layout from.
 """
 from __future__ import annotations
@@ -32,17 +33,11 @@ EARLIEST = -16.0         # beats before its section a cue can be
 
 # type: what it's called, and what it can be told: {do: [(value, lowest, highest, used when missing)]}
 TYPES = {
-    "helix": {"name": "Helix", "cc": True,
-              "do": {"preset": [("n", 0, 127, 0), ("setlist", 0, 8, 0)], "snapshot": [("n", 1, 8, 1)]}},
-    "kemper": {"name": "Kemper", "do": {"slot": [("performance", 1, 125, 1), ("slot", 1, 5, 1)]}},
-    "ma2": {"name": "grandMA2", "do": {"note": [("n", 0, 127, 0), ("velocity", 1, 127, 127)]}},
-    "ma3": {"name": "grandMA3", "osc": True, "port": 8000, "do": {"command": []}},
     "midi": {"name": "MIDI", "cc": True,
              "do": {"program": [("n", 0, 127, 0), ("bank", -1, 127, -1)], "cc": [("n", 0, 127, 0), ("value", 0, 127, 127)],
                     "note": [("n", 0, 127, 60), ("velocity", 1, 127, 127)]}},
     "osc": {"name": "OSC", "osc": True, "port": 8000, "do": {"message": []}},
 }
-TEXT = ("command", "message")       # what's typed instead of picked
 
 
 # ---- devices ---------------------------------------------------------------------------
@@ -135,7 +130,7 @@ def clean(raw) -> List[dict]:
         if not cid or cid in ids:
             cid = next(f"c{k}" for k in range(1, 10 ** 6) if f"c{k}" not in ids)
         ids.add(cid)
-        vals = {"text": _text(v.get("text"), 400)} if do in TEXT else {k: _int(v.get(k), lo, hi, d) for k, lo, hi, d in spec}
+        vals = {"text": _text(v.get("text"), 400)} if do == "message" else {k: _int(v.get(k), lo, hi, d) for k, lo, hi, d in spec}
         out.append({"id": cid, "section": section, "at": at, "device": _text(c.get("device"), 24), "do": do, "v": vals,
                     "label": _text(c.get("label"), 60)})
     return sorted(out, key=lambda c: (c["section"], c["at"]))
@@ -220,18 +215,10 @@ def _quote(s: str) -> str:
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def preset_name(n: int) -> str:
-    """A Helix preset as the unit shows it: 0 is 01A, 127 is 32D."""
-    return f"{n // 4 + 1:02d}{'ABCD'[n % 4]}"
-
-
 def describe(cue: dict) -> str:
     """The cue in a few words."""
     v, do = cue["v"], cue["do"]
-    return {"preset": lambda: f"Preset {preset_name(v['n'])}" + (f", setlist {v['setlist']}" if v["setlist"] else ""),
-            "snapshot": lambda: f"Snapshot {v['n']}",
-            "slot": lambda: f"Performance {v['performance']}, slot {v['slot']}",
-            "program": lambda: f"Program {v['n']}" + (f", bank {v['bank']}" if v["bank"] >= 0 else ""),
+    return {"program": lambda: f"Program {v['n']}" + (f", bank {v['bank']}" if v["bank"] >= 0 else ""),
             "cc": lambda: f"CC {v['n']} = {v['value']}",
             "note": lambda: f"Note {v['n']}"}.get(do, lambda: v.get("text", ""))()
 
@@ -242,22 +229,14 @@ def message(device: dict, cue: dict) -> Optional[tuple]:
     do, v = cue["do"], cue["v"]
     if do not in TYPES[device["type"]]["do"]:
         return None
-    if do == "preset":                                # the bank (CC 32) picks the setlist
-        return "program", v["setlist"] - 1 if v["setlist"] else None, v["n"]
-    if do == "slot":                                  # every slot of every performance, counted through in banks of 128
-        n = (v["performance"] - 1) * 5 + v["slot"] - 1
-        return "program", n // 128, n % 128
     if do == "program":
         return "program", v["bank"] if v["bank"] >= 0 else None, v["n"]
     if do == "note":
         return "note", v["n"], v["velocity"]
-    if do in ("snapshot", "cc"):
+    if do == "cc":
         if not device.get("output"):
             return None
-        n, value = (69, v["n"] - 1) if do == "snapshot" else (v["n"], v["value"])
-        return "cc", f"/midi/send/cc {_quote(device['output'])} {device['channel']} {n} {value}"
-    if do == "command":
-        return ("osc", f"/cmd {_quote(v['text'])}") if v["text"] else None
+        return "cc", f"/midi/send/cc {_quote(device['output'])} {device['channel']} {v['n']} {v['value']}"
     return ("osc", v["text"]) if v["text"].startswith("/") and len(v["text"]) > 1 else None
 
 
@@ -269,9 +248,9 @@ def why_not(device: Optional[dict], cue: dict) -> str:
         return ""
     if cue["do"] not in TYPES[device["type"]]["do"]:
         return f"{device['name']} can't be told that"
-    if cue["do"] in ("snapshot", "cc"):
+    if cue["do"] == "cc":
         return f"{device['name']} has no MIDI port name yet (Cues > Devices)"
-    return "an OSC message starts with /" if cue["do"] == "message" and cue["v"]["text"] else "it's empty"
+    return "an OSC message starts with /" if cue["v"].get("text") else "it's empty"
 
 
 # ---- tracks for a Live set ---------------------------------------------------------------
@@ -379,7 +358,7 @@ def model(track: dict, names) -> Optional[str]:
 
 
 def no_track(track: dict) -> str:
-    return (f"{track['device']}'s cues have no MIDI output: add a MIDI track named “{track['name']}” to Template.als, outside "
+    return (f"The cues for {track['device']} have no MIDI output: add a MIDI track named “{track['name']}” to Template.als, outside "
             f"any group, and set its MIDI To")
 
 
@@ -389,7 +368,7 @@ def in_order(tracks_: List[dict], names, lyrics: Optional[str], template_track, 
     for t in tracks_:
         own = model(t, names)
         if own is None and lyrics is None:
-            notes.append(f"{t['device']}'s cues were left out: Template.als has no lyrics track to copy")
+            notes.append(f"The cues for {t['device']} were left out: Template.als has no lyrics track to copy")
             continue
         body = template_track(own or lyrics, t["name"])
         if own is None:

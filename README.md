@@ -122,10 +122,11 @@ double-click that file and choose Install. Claude doesn't update it by itself: t
 
 ### Cues
 
-The Song editor's **Cues** tab stores MIDI and OSC cues with the song, for a Helix,
-Kemper, grandMA2, grandMA3 or anything else. Play the song and press C to drop one,
-or add it to a section. For MIDI, add a MIDI track with the device's name to
-Template.als, outside any group, and set its MIDI To. OSC and Helix snapshots are
+The Song editor's **Cues** tab stores MIDI and OSC cues with the song, for a pedalboard,
+the lighting desk or anything else. Add a MIDI or OSC device and name it, then play the
+song and press C to drop a cue, or add it to a section, and label it. Each new note is one
+higher than the last. For MIDI, add a MIDI track with the device's name to
+Template.als, outside any group, and set its MIDI To. OSC and control changes are
 sent by AbleSet Pro.
 
 ### Rehearsal tracks
