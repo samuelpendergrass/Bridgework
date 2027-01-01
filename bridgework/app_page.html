@@ -142,6 +142,11 @@ tr.warnrow{background:var(--attn-bg0)}
 .arr .nm{display:flex;align-items:center;gap:6px;font-weight:600;min-width:0}
 .arr .nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .arr .meta{color:var(--dim);font-size:12px}
+.arr{flex-wrap:wrap}.arrsecs{flex:1 1 100%;min-width:0;height:20px;display:flex;font-size:12px;line-height:20px;color:var(--dim)}
+.arrsecs>b{font-weight:400;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arrsecs>div{display:flex;gap:1px;min-width:0;border-radius:5px;overflow:hidden}
+.arrsecs span{flex:1 1 0;min-width:0;container-type:inline-size;overflow:hidden;text-align:center;font-size:10px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.55);white-space:nowrap}
+@container (max-width:13px){.arrsecs i{display:none}}.arrsecs i{font-style:normal}
 .lockb{width:34px;height:34px;flex:none;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);background:transparent;color:var(--dim)}
 .lockb.on{border-color:var(--attn-line);background:var(--attn-bg2);color:var(--attn-lt)}
 
@@ -759,7 +764,7 @@ let SKIPGUARD=false;
 function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=parts[0]||"library";
  if(view==="editor"&&v!=="editor")quietEditor();
  // back from another page: a song may have changed (a new default mix, lyrics, a reference), so read the service again
- if(v!==view&&(v==="library"||v==="services")){SVT.key="";if(v==="services"&&SV.P)loadPlanQuiet()}
+ if(v!==view&&(v==="library"||v==="services")){SVT.key="";secsNow++;if(v==="services"&&SV.P)loadPlanQuiet()}
  view=["library","editor","services","tools","settings"].includes(v)?v:"library";
  if(view==="editor"&&parts[1]){const f=decodeURIComponent(parts[1]);if(f!==ed.folder&&!loadEditor(f)){history.replaceState(null,"","#editor/"+enc(ed.folder));LASTHASH=location.hash}}
  if(view==="editor"&&!parts[1]&&!ed.folder&&sel)loadEditor(sel);
@@ -1082,7 +1087,7 @@ function watchProgress(on){clearInterval(progT);progT=null;if(!on){if(progToast)
    if(pct!=null){b.style.visibility="visible";b.firstChild.style.width=pct+"%";b.setAttribute("aria-valuenow",pct)}}
   else if(L&&txt&&p.step!=="Done"){progToast=true;toast(txt+" · "+VOICE.library)}},400)}
 async function loadLibrary(quiet){let n=null;watchProgress(!quiet||!L);try{n=await api("/api/library");libErr=""}catch(e){libErr=e.message}finally{watchProgress(false)}
- const sig=n?JSON.stringify(n):"";const same=quiet&&n&&sig===libSig;if(n){L=n;libSig=sig}
+ const sig=n?JSON.stringify(n):"";const same=quiet&&n&&sig===libSig;if(n){L=n;libSig=sig;if(!same)secsNow++}
  if(L)[...picked].forEach(i=>{if(!L.songs.some(s=>s.folder===i))picked.delete(i)});
  if(L&&sel&&!L.songs.some(s=>s.folder===sel))sel=null;
  if(L&&!sel&&L.songs.length)sel=L.songs[0].folder;
@@ -1851,6 +1856,24 @@ function multiAside(){const ids=[...picked],ss=ids.map(song).filter(Boolean),a=h
 // one panel beside the Library's list. o is foldable's, and head: what its title bar has after the title
 const sidePanel=(title,o,...body)=>foldable(h("section",{class:"card sidecard","aria-label":title},
  h("div",{class:"cardhead"},h("h3",{text:title}),...(o.head||[])),h("div",{class:"cardbody"},...body)),o);
+// What's in each arrangement, as a bar of its sections under its name: all of a song's on one scale, so a shorter one looks
+// shorter. Only to look at: a click picks the arrangement, as anywhere on its row. Read for the song that's open, and again
+// when it may have changed (secsNow); what was there stays up meanwhile.
+const SECS={};let secsNow=0;
+const secShort=n=>n.replace(/^Verse\s*/i,"V").replace(/^Chorus\s*/i,"C").replace(/^Bridge\s*/i,"B").replace(/^Pre-?Chorus\s*/i,"PC");
+const secTiny=n=>secShort(n).replace(/^Intro\b/i,"In").replace(/^Interlude\b/i,"Int").replace(/^Instrumental\b/i,"Inst").replace(/^Outro\b/i,"Out").replace(/^Ending\b/i,"End").replace(/^Turn-?\s*around\b/i,"TA").replace(/^Refrain\b/i,"Ref");
+async function askSecs(s){if(!s)return;const was=SECS[s.folder]||(SECS[s.folder]={});if(was.asked===secsNow)return;const ask=was.asked=secsNow;
+ let got;try{got=await api("/api/library/sections?folder="+enc(s.folder))}catch(e){got={error:e.message}}
+ if(was.asked!==ask||JSON.stringify(got)===JSON.stringify(was.got))return;was.got=got;
+ document.querySelectorAll(".arrsecs").forEach(el=>{if(el.dataset.song===s.folder){const x=(song(s.folder)||s).arrangements.find(a=>a.name===el.dataset.arr&&!!a.default===!!el.dataset.whole);if(x)el.replaceWith(arrSecs(s,x))}})}
+function arrSecs(s,x){const got=(SECS[s.folder]||{}).got,box=h("div",{class:"arrsecs","data-song":s.folder,"data-arr":x.name,"data-whole":x.default?"1":null});if(!got)return box;
+ const all=got.arrangements||[],a=all.find(a=>a.name===x.name&&a.default===!!x.default),len=r=>r.sections.reduce((n,y)=>n+y[1],0),why=got.error||(a&&a.error);
+ if(why){box.title=why;const w=got.error?"Its sections can't be read":why.replace(/ \(it has:.*/,"");box.append(h("b",{text:w[0].toUpperCase()+w.slice(1)}));return box}
+ if(!a)return box;
+ if(!a.sections.length){box.append(x.default?"No sections marked in this song":"No sections in it yet");return box}
+ box.append(h("div",{role:"img","aria-label":"Sections: "+a.sections.map(y=>y[0]).join(", "),style:"width:"+100*len(a)/Math.max(...all.map(len))+"%"},
+  ...a.sections.map(([n,b])=>h("span",{style:"flex-grow:"+b+";background:"+sectionColor(n,got.colors),title:n+" · "+fmtBpm(b)+(b===1?" bar":" bars")},h("i",{text:secTiny(n)})))));
+ return box}
 function songAside(){if(picked.size>1)return multiAside();const s=song(sel);const a=h("aside",{class:"aside","aria-label":"Selected song"});
  if(!s){a.append(h("p",{class:"dim",text:"Choose a song."}));return a}
  if(selArr>=s.arrangements.length)selArr=0;const cur=s.arrangements[selArr];
@@ -1880,7 +1903,7 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
   !f.online&&s.pinned?h("div",{class:"note",text:"Pinned, so it stays on this Mac."}):!f.online&&s.pinned===false?h("div",{class:"note",text:UNPINNED}):"",
   !s.pinned&&(f.online||s.pinned===false)?[h("button",{class:"btn small"+(f.online?" warn":""),style:"align-self:flex-start;margin-top:4px",title:KEEPTIP,onclick:()=>keepLocal([s.folder])},"Keep on this Mac"),
    h("div",{class:"note",text:"Shows it in Finder. Right-click it, then Offline access > Available offline."})]:""));
- const arrs=[];
+ const arrs=[];askSecs(s);
  s.arrangements.forEach((x,i)=>{const ro=x.locked;
   arrs.push(h("div",{class:"arr"+(ro?" ro":"")+(i===selArr?" on":""),role:"button",tabindex:"0","aria-pressed":i===selArr?"true":"false",onclick:()=>{selArr=i;render()},onkeydown:e=>{if(e.key==="Enter"){selArr=i;render()}}},
    h("div",{style:"flex:1;min-width:0"},h("div",{class:"nm"},h("span",{text:x.label,title:x.default?x.name:x.label}),ro?h("span",{class:"amber",title:"Read only",style:"display:inline-flex"},svg(ICON.lock,13)):""),
@@ -1889,7 +1912,8 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
    x.default?"":h("button",{class:"lockb"+(ro?" on":""),"aria-pressed":ro?"true":"false",title:ro?"Allow editing "+x.label:"Make "+x.label+" read only","aria-label":ro?"Allow editing "+x.label:"Make "+x.label+" read only",
     onclick:e=>{e.stopPropagation();setLock(s,x,!ro)}},svg(ro?ICON.lock:ICON.unlock,16)),
    ro?h("button",{class:"btn small warn",title:"Make an editable copy",onclick:e=>{e.stopPropagation();duplicate(s,x)}},"Duplicate"):
-    h("button",{class:"btn small",onclick:e=>{e.stopPropagation();openEditor(s.folder,"arrange",x.name)}},"Edit")))});
+    h("button",{class:"btn small",onclick:e=>{e.stopPropagation();openEditor(s.folder,"arrange",x.name)}},"Edit"),
+   arrSecs(s,x)))});
  a.append(sidePanel("Arrangements",{id:"lib-arrs",first:true,head:[h("div",{class:"grow"}),h("button",{class:"btn small",onclick:()=>openEditor(s.folder,"arrange")},"+ New")]},...arrs));
  a.append(foundBox(s));
  a.append(h("div",{style:"margin-top:auto;display:flex;gap:8px;flex-wrap:wrap"},
@@ -3668,7 +3692,7 @@ function songLayoutChips(r,s,setSong){const L=songLayout(r,s);
 function sectionStrip(P,i,r){const seg=((P.preview&&P.preview.segments)||[]).find(x=>x.row===i),secs=(seg&&seg.sections)||[],lp=loopsOf(r);
  const TT=(SET&&SET.production&&SET.production.trigger_tracks)||[];
  if(!secs.length)return h("span",{class:"snote",text:"The sections show once the song is laid out."});
- const bars=x=>Math.max(0.25,x.end-x.start),short=x=>secLabel(x,secs).replace(/^Verse\s*/i,"V").replace(/^Chorus\s*/i,"C").replace(/^Bridge\s*/i,"B").replace(/^Pre-?Chorus\s*/i,"PC");
+ const bars=x=>Math.max(0.25,x.end-x.start),short=x=>secShort(secLabel(x,secs));
  const g=h("div",{class:"sstrip",style:"grid-template-columns:76px "+secs.map(x=>"minmax(30px,"+bars(x)+"fr)").join(" ")});
  g.append(h("span",{class:"slane-l",text:lp.length?lp.length+(lp.length>1?" loops":" loop"):"Click to loop"}));
  secs.forEach(x=>{const lo=lp.includes(x.key),nm=secLabel(x,secs),b=fmtBpm(Math.round(bars(x)*100)/100);
@@ -4386,7 +4410,7 @@ function settingsView(){SETDIRTY=SETSAVE=null;if(!SET){loadSettings();return h("
 
 // ---- start ------------------------------------------------------------------------
 // the editor saves things the Library shows (arrangements, lyrics, builds): read it again when going back
-window.addEventListener("focus",()=>{if(view==="library")loadLibrary(true)});
+window.addEventListener("focus",()=>{if(view==="library"){secsNow++;askSecs(song(sel));loadLibrary(true)}});
 document.getElementById("ed").addEventListener("load",()=>{loadLibrary(true)});
 route();loadLibrary(true);loadSettings();loadUpdate();
 </script></body></html>
