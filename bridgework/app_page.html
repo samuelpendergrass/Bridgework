@@ -141,7 +141,7 @@ tr.warnrow{background:var(--attn-bg0)}
 
 /* cards */
 /* the Library's list is a window of its own: the songs scroll inside it, under their headings, and its corners stay round */
-.libtable{container-type:inline-size;flex:0 1 auto;min-height:260px;overflow:auto;background:var(--panel)}
+.libtable{container-type:inline-size;flex:0 1 auto;min-height:260px;overflow:auto;background:var(--panel)}.libtable.few{flex:none;min-height:0}
 .libtable thead{position:sticky;top:0;z-index:2}.libtable thead th{background:var(--pop);box-shadow:inset 0 -1px 0 var(--line)}
 /* set widths, so nothing shifts sideways when a song opens or the headings change */
 .libtable table{table-layout:fixed;min-width:900px}.libtable col.c0{width:50px}.libtable col.c1{width:24%}.libtable col.c2{width:112px}.libtable col.c4{width:190px}.libtable col.c5{width:204px}.keepall{margin-left:10px;font-size:12px;font-weight:600;text-transform:none;letter-spacing:0}
@@ -1418,7 +1418,7 @@ function libraryView(){
  const strip=sideHidden();          // collapsed, along with the service order: each folder is its acronym
  const folderRow=(label,path,depth,n,extra,short)=>h("button",{class:"navb"+(fold===path?" on":"")+(depth>1?" sub":""),style:strip?null:"padding-left:"+(8+depth*14)+"px",
    title:strip?label+" · "+n+" song"+(n===1?"":"s"):null,"aria-label":strip?label:null,
-   onclick:()=>{fold=path;store("tb.app.fold",path);render()},
+   onclick:()=>openFold(path),
    ondragenter:e=>{if(dragIds&&path!==null){e.preventDefault();dropOn(e.currentTarget,path)}},
    ondragover:e=>{if(dragIds&&path!==null){e.preventDefault();e.dataTransfer.dropEffect="move";dropOn(e.currentTarget,path)}},
    ondragleave:e=>{if(!e.currentTarget.contains(e.relatedTarget))dropOff()},
@@ -1450,7 +1450,7 @@ function libraryView(){
    h("button",{class:"btn","aria-label":"Refresh",title:"Refresh: look at the Library and Services folders on the Drive again (also happens when you come back to this window)",onclick:()=>rescan(true)},svg(ICON.refresh,16),h("span",{class:"rft",text:"Refresh"})),
    ...songBtns()),
   h("div",{class:"libbody"},dupBanner(),
-  L.songs.length?h("div",{class:"tablewrap libtable"},h("table",{},h("colgroup",{},...[0,1,2,3,4,5].map(i=>h("col",{class:"c"+i}))),
+  L.songs.length?h("div",{class:"tablewrap libtable"+(list.length<4&&!openSong()?" few":"")},h("table",{},h("colgroup",{},...[0,1,2,3,4,5].map(i=>h("col",{class:"c"+i}))),
    h("thead",{},h("tr",{class:picked.size?"picking":null},h("th",{class:"ck"},h("input",{type:"checkbox","aria-label":"Select all shown",checked:list.length>0&&list.every(x=>picked.has(x.folder)),onchange:e=>{list.forEach(x=>togglePick(x.folder,e.target.checked));render()}})),...(picked.size?[pickBar()]:["Song","Key · BPM","Arrangements","Song setup"].map(t=>h("th",{text:t})).concat(h("th",{},"Google Drive",online.length?h("button",{class:"linkbtn keepall",title:(online.length===1?"1 song":online.length+" songs")+" in this list not fully on this Mac. Shows them in Finder, selected. Right-click, then Offline access > Available offline: Google Drive downloads them and keeps them.",onclick:()=>keepLocal(online.map(s=>s.folder))},"Keep all"):""))))),
    h("tbody",{},...list.flatMap(s=>{const open=isOpen(s);return [h("tr",{class:"click"+(open?" sel":"")+(picked.has(s.folder)?" pick":""),tabindex:"0",draggable:"true","aria-selected":picked.has(s.folder)?"true":null,
      ondragstart:e=>dragStart(e,s),ondragend:()=>{dragIds=null;dropOff()},title:open?"Click to close it. Double-click to open it in the Song editor":"Click to see what's in it. Double-click to open it in the Song editor","data-song":s.folder,
@@ -1501,13 +1501,13 @@ function pcoFolderDialog(anchor){const close=()=>w.close();let P=null,q="";const
  async function add(f,isType){try{const r=await api("/api/library/pco-folder",isType?{type:f.id}:{id:f.id});PCF=null;close();fold=r.path;store("tb.app.fold",fold);libSig="";await loadLibrary(true);toast("Added "+f.name+" to the Library.")}catch(e){toast(e.message,true)}}
  function typeRow(t,depth){return h("div",{class:"pcfrow",style:"padding-left:"+(4+depth*16)+"px",title:"Service type"},
    h("span",{class:"pcftog"}),h("span",{class:"sico dim",text:"▤"}),h("span",{class:"pcfname",text:t.name}),h("span",{class:"faint",style:"font-size:12px",text:"service type"}),
-   t.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();fold=t.library;store("tb.app.fold",fold);render()}},"In Library"):
+   t.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();openFold(t.library)}},"In Library"):
     h("button",{class:"btn small primary",title:"Add only this service type",onclick:()=>add(t,true)},"Add service type"))}
  function row(f,depth){const kids=P.list.filter(x=>x.parent_id===f.id),types=P.types.filter(t=>t.folder_id===f.id),open=opened.has(f.id);
   const r=[h("div",{class:"pcfrow",style:"padding-left:"+(4+depth*16)+"px"},
    (kids.length||types.length)&&!q?h("button",{class:"pcftog","aria-label":(open?"Close ":"Open ")+f.name,"aria-expanded":open?"true":"false",onclick:()=>{open?opened.delete(f.id):opened.add(f.id);draw()}},open?"▾":"▸"):h("span",{class:"pcftog"}),
    svg(ICON.folder,15),h("span",{class:"pcfname",title:f.path,text:q?f.path:f.name}),
-   f.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();fold=f.library;store("tb.app.fold",fold);render()}},"In Library"):
+   f.library!=null?h("button",{class:"btn small",title:"Open it in the Library",onclick:()=>{close();openFold(f.library)}},"In Library"):
     (()=>{const ts=folderTypes(P,f.id);return h("button",{class:"btn small",title:"Add everything in this folder: "+(ts.map(t=>t.name).join(", ")||"no service types yet"),
      onclick:async()=>{if((await ask("Add the whole “"+f.name+"” folder?\n\nIts Library folder takes in every service type inside it, now and any added later"+(ts.length?":\n"+ts.map(t=>"• "+t.name).join("\n"):".")+
       "\n\nTo add just one, press Cancel, open the folder with ▸ and press Add service type on that one.","Add whole folder")))add(f)}},"Add whole folder"+(ts.length?" ("+nTypes(ts.length)+")":""))})())];
@@ -2159,6 +2159,8 @@ function songBtns(){const s=openSong(),x=s&&(s.arrangements[selArr]||s.arrangeme
   h("button",{class:"btn",disabled:!s,"aria-haspopup":"dialog","aria-label":"More",title:s?"More for “"+s.title+"”":pick,onclick:e=>songMenu(s,e.currentTarget)},"⋯")]}
 function songMenu(s,anchor){const item=(t,go)=>h("button",{class:"navb",onclick:()=>{w.close();go()}},t);
  const w=popup("",[h("div",{class:"pcflist"},h("div",{class:"note",style:"padding:0 10px 2px;margin:0",text:s.title}),item("Show in Finder",()=>reveal({folder:s.folder})),s.made?item("Rename…",()=>renameDialog(s,anchor)):"")],{anchor,width:210,label:"More"})}
+// another folder starts at its top, unless the open song is in it too: that one stays open, and in view
+function openFold(path){fold=path;store("tb.app.fold",path);const s=openSong();if(s){holdRow(s.folder,render);return}render();const w=document.querySelector(".libtable");if(w)w.scrollTop=0}
 function closeSong(){selOpen=false;holdRow(sel,render)}
 // opens a song wherever it is: out of the folder, search or filter that leaves it out
 function showSong(f){const s=song(f);if(s&&!filtered().includes(s)){q="";filt="all";if(!inFold(s,fold)){fold=null;store("tb.app.fold",fold)}}picked.clear();selectSong(f)}
