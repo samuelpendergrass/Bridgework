@@ -65,6 +65,7 @@ const FIND=[
  {in:"Song",t:"MIDI and OSC cues",at:"Cues",tab:"cues",pane:"cues",w:"midi osc cue cues helix snapshot preset pedalboard lights lighting program change control device send"},
  {in:"Song",t:"Arrangements",at:"Arrangements",tab:"arrange",pane:"arrangements",w:"arrangement arrangements order structure sections shorter shorten cut skip repeat extra chorus edit rearrange version loop fade crossfade bleed"},
  {in:"Song",t:"Use bars from another section",at:"Arrangements",tab:"arrange",pane:"arrangements",w:"bars borrow swap replace some few first half section audio pull copy from another part"},
+ {in:"Song",t:"Fade or change one track in a section",at:"Arrangements",tab:"arrange",pane:"arrangements",w:"track stem instrument drums bass keys mute silence fade in out crossfade seconds beats bars one single section"},
  {in:"Song",t:"Export rehearsal tracks, stems or lyrics",at:"Export",press:[".edbar","Export"],w:"export rehearsal practice mp3 stems aiff wav lyrics propresenter send share download band file live als"},
  {in:"Song",t:"Save & build the song",at:"top right",w:"save build make ableton live als set finish",spot:fdQ(".edbar .buildbar")},
  // the Library

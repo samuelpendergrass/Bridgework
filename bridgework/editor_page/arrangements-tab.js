@@ -68,7 +68,7 @@ function drawArrange(m){arrInit();arrRelayout();
  const l=selList(),one=l.length===1;
  if(made){}
  else if(ro)main.append($("p",{class:"lbl",text:a.default?"The song exactly as it came from MultiTracks. Duplicate it to make changes.":a.set?"":"Read only. Unlock it to make changes."}));
- else if(!l.length)main.append($("div",{class:"arrtools arrhint"},$("span",{class:"lbl",text:"Select a part below to set its lyrics, name, Guide cue and fades."})));
+ else if(!l.length)main.append($("div",{class:"arrtools arrhint"},$("span",{class:"lbl",text:"Select a part below to set its lyrics, name, Guide cue and fades, or to use bars from another section in it."})));
  else if(l.length){
   const fades=(label,key,opts,tip)=>{const f=asObj(a.sequence[l[0]])[key]||null;return $("span",{class:"lbl fadeset",title:tip},label,
     $("span",{class:"seg"},...opts.map(([v,t,tt])=>$("button",{class:f===v?"on":"","aria-pressed":f===v?"true":"false",title:tt||"",onclick:()=>setFadeKey(key,f===v?null:v)},t))))};
@@ -100,15 +100,14 @@ function drawArrange(m){arrInit();arrRelayout();
     $("button",{class:"del",onclick:seqRemoveSel},"Delete"))));
  }
  const arrSlot=$("div",{class:"arrslot"});main.append(arrSlot);       // the arrangement, under Play and the part's settings
- const barSlot=$("div",{});main.append(barSlot);      // the selected part's bars (barsPanel)
+ const barSlot=$("div",{});main.append(barSlot);      // the selected part's bars, drawn large (barsPanel)
  // palette: click adds at the end (or after the selection), drag to drop anywhere
  if(!ro){main.append($("div",{class:"lbl",text:"Song sections · click to add"+(bsel.size?" after the selection":" at the end")+", drag between parts to insert, or onto a part to give it that audio (its lyrics stay)"}));
   main.append($("div",{class:"palette"},...arrPalette().map((p,pi)=>{const c=secColor(p.name);
    return $("span",{class:"pwrap"},$("button",{class:"play pplay","data-pv":pi,title:"Hear this section",onclick:e=>{e.stopPropagation();pvPlay(p,pi)}},"▶"),$("button",{class:"pchip",draggable:"true",style:`border-left-color:${c}`,onclick:()=>seqInsert(bsel.size?selList().pop()+1:a.sequence.length,p),
     ondragstart:e=>{dragData={add:p.name,pal:p};e.dataTransfer.effectAllowed="copy";e.dataTransfer.setData("text/plain",p.name)},ondragend:()=>{dragData=null;clearDrop()}},
-    p.name,$("small",{text:p.bars+" bars"+(p.first?"":" · bar "+p.bar)})),
-    L&&!body.some(b=>b.index===p.index)?$("button",{class:"pbars"+(barPal===p.index?" on":""),title:"Use some of its bars in a part, without adding it",onclick:()=>{const on=barPal!==p.index;setSel([]);if(on)barPal=p.index;draw()}},"Bars"):null)})));
-  const box=L&&!L.error?barsPanel(a):null;if(box)barSlot.append(box);pvPaint()}
+    p.name,$("small",{text:p.bars+" bars"+(p.first?"":" · bar "+p.bar)})))})));
+  const box=L&&(L.error||L.set)?null:barsPanel();if(box)barSlot.append(box);pvPaint()}
  // the arrangement strip, sized by bars (it always fits the window), with the Guide and the lyric section each part plays
  const bars=i=>body[i]?(body[i].end-body[i].start)/N:((arrPalette().find(p=>p.name===bn(a.sequence[i]))||{}).bars||4);
  const pairs=[];const ra=S.text&&S.text.timing&&S.text.timing.read_ahead||0;
@@ -136,6 +135,7 @@ function drawArrange(m){arrInit();arrRelayout();
     b&&b.guide_lib&&o.cue==null?$("small",{class:"aplays",title:"The song's own Guide has no “"+n+"” cue, so it comes from the cue folder (Config/Guide)",text:"Guide: "+b.guide_says+" · cue folder"}):
     b&&o.cue!=null?$("small",{class:"aplays",text:b.guide_off?"Guide: none":"Guide: "+b.guide_says}):null,
    ...swapMarks(i),...(L&&b?swapRuns(i).slice(0,2).map(r=>$("small",{class:"aplays",text:"♪ "+(r.bars===1?r.at+1:(r.at+1)+"–"+(r.at+r.bars))+" "+secAt(r.audio).name})):[]),
+   (k=>k?$("small",{class:"aplays",title:"Changed on their own: "+ownTracks(item).join(", "),text:"♪ "+k+(k===1?" track":" tracks")+" changed"}):null)(ownTracks(item).length),
    o.fadein?$("div",{class:"afadein"+(o.fadein==="pre"?" pre":""),style:"width:"+(o.fadein==="pre"?12:Math.min(100,o.fadein==="all"?100:o.fadein/Math.max(1,bars(i))*100))+"%"}):null,
    o.fade?$("div",{class:"afade",style:"width:"+Math.min(100,o.fade==="all"?100:o.fade/Math.max(1,bars(i))*100)+"%"}):null,
    o.bleed?$("div",{class:"ableed "+(o.bleed<0?"l":"r"),style:"width:"+(Math.abs(o.bleed)/4/Math.max(0.25,bars(i))*100)+"%;--c:"+secColor(n),title:(o.hard?"Cuts ":"Crossfades ")+qBars(o.bleed)+(o.bleed<0?" into the part before":" into the next part")+(ro?"":" · drag the arrow to change it")},
@@ -149,13 +149,13 @@ function drawArrange(m){arrInit();arrRelayout();
   const early=cut&&ln&&ra;
   pairs.push({w:bars(i),el,g:$("span",{class:cut?"early":"",title:cut?`The Guide switches 1 bar early here, so it calls out ${n} before you get there`+(early?`, and its first slide shows ${nb(ra)} early`:""):"",text:cut?"◂ 1 bar"+(early?" · "+ra:""):""})})});
  const rows=$("div",{class:"arows"});
- const strip=$("div",{class:"astrip",onclick:()=>{if(bsel.size){setSel([]);draw()}},ondragover:e=>{if(!dragData||(ro&&!made))return;if(dragData.bars){const t=barsOn(e);if(t){e.preventDefault();e.dataTransfer.dropEffect="copy"}showBars(t,e);return}e.preventDefault();const on=made?null:dropOn(strip,e);e.dataTransfer.dropEffect=on!=null||dragData.add||dragData.copy||e.altKey?"copy":"move";showDrop(strip,dropIndex(strip,e.clientX,e.clientY),on)},
-  ondragleave:e=>{if(!strip.contains(e.relatedTarget)){clearDrop();showBars(null)}},
-  ondrop:e=>{e.preventDefault();if(ro&&!made)return;const d=dragData;if(d&&d.bars){const t=barsOn(e);dragData=null;showBars(null);if(t)barsInto(t.i,t.at,d.bars);return}const on=made?null:dropOn(strip,e);dragData=null;clearDrop();if(!d)return;const at=dropIndex(strip,e.clientX,e.clientY);
+ const strip=$("div",{class:"astrip",onclick:()=>{if(bsel.size){setSel([]);draw()}},ondragover:e=>{if(!dragData||(ro&&!made))return;e.preventDefault();const on=made?null:dropOn(strip,e);e.dataTransfer.dropEffect=on!=null||dragData.add||dragData.copy||e.altKey?"copy":"move";showDrop(strip,dropIndex(strip,e.clientX,e.clientY),on)},
+  ondragleave:e=>{if(!strip.contains(e.relatedTarget))clearDrop()},
+  ondrop:e=>{e.preventDefault();if(ro&&!made)return;const d=dragData;const on=made?null:dropOn(strip,e);dragData=null;clearDrop();if(!d)return;const at=dropIndex(strip,e.clientX,e.clientY);
    if(made){if(!d.add&&!madeBusy)madeMoveSel(at)}
    else if(on!=null)dropOnto(on,d);else if(d.add)seqInsert(at,d.pal);else seqMoveSel(at,d.copy||e.altKey)}},rows,$("div",{class:"alyrlbl lbl",text:"◂ marks where the Guide switches 1 bar early at a cut"+(ra?" · lyrics show "+nb(ra)+" early (set on the Lyrics tab)":"")}),$("div",{class:"aph2",style:"display:none"}));
  strip._pairs=pairs;if(!a.sequence.length)rows.append($("div",{class:"lbl",style:"padding:18px 6px",text:"Drag song sections here, or click them below."}));
- arrSlot.append($("div",{class:"lbl",style:"margin-top:4px",text:made?"Arrangement · click a section to edit it · drag to reorder":ro?"Arrangement":"Arrangement · click, ⌘-click or ⇧-click to select · drag to move · ⌥-drag to copy · drop a part onto another to give it that audio, or just some of its bars (select it, then pick them below) · drag a part's right edge left to cut it in half, right to repeat it · Delete removes the selection"}),strip);
+ arrSlot.append($("div",{class:"lbl",style:"margin-top:4px",text:made?"Arrangement · click a section to edit it · drag to reorder":ro?"Arrangement":"Arrangement · click, ⌘-click or ⇧-click to select · drag to move · ⌥-drag to copy · drop a part onto another to give it that audio · drag a part's right edge left to cut it in half, right to repeat it · Delete removes the selection"}),strip);
  if(L&&L.error)arrSlot.append($("div",{class:"warnbox",text:L.error}));
  else if(arrLayout&&arrLayout.error&&!L)arrSlot.append($("div",{class:"warnbox",text:arrLayout.error}));
  else if(body.length&&!made&&!(L&&L.set))arrSlot.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut; ♪ marks audio taken from another section). Where it cuts, the Guide switches a bar early and lyric slides show a beat or two early, so everyone is ready."}));
