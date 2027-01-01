@@ -306,8 +306,10 @@ iframe#ed{flex:1;width:100%;border:0;background:var(--n08)}
 .popitem:hover{background:var(--n17)}
 .popnote{color:var(--dim);font-size:12px;padding:4px 6px}
 .pophead{display:flex;align-items:center;justify-content:space-between;padding:4px 6px}
-.libside{width:var(--sidew,340px);font-size:13px}
+.libside{width:var(--sidew,340px);font-size:13px;padding-top:12px}.libside .sbtop{padding:0 0 6px 8px}.libside .sbtop .pcsib{margin-left:4px}
 .libside .navb{font-size:13px;padding:7px 8px;gap:8px}
+.libside.strip{width:56px;align-items:center;gap:8px;padding:12px 0}
+.libside.strip .navb{flex:none;width:44px;height:34px;padding:0;justify-content:center;font-size:12.5px;font-weight:600;white-space:nowrap}.libside.strip .navb.sub{font-weight:400;color:var(--dim)}
 .sbtop{display:flex;align-items:center;padding:4px 8px 6px}.sbtop .label{flex:1}
 .iconbtn{width:26px;height:26px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--dim);cursor:pointer;font:inherit;line-height:1}
 .iconbtn:hover{background:var(--n15);color:var(--text)}
@@ -1135,6 +1137,9 @@ const foldName=p=>p===null||p===""?"All songs":(L.folders.find(f=>f.path===p)||{
 // Library folders, top to bottom: the person's own (Settings > Profile > My folders), then the other
 // Planning Center folders, then folders made in Finder; by name within each. A folder's subfolders stay right under it
 const isMine=f=>!!(f&&f.pco&&SET&&(SET.primary_folders||[]).includes(f.pco));
+// a folder's acronym in the collapsed sidebar: the one picked in Settings > Profile > Folders, else its initials (one word: two letters)
+const autoShort=n=>{const w=n.split(/[^\p{L}\p{N}]+/u).filter(Boolean);return ((w.length>1?w.map(x=>x[0]).join(""):w[0]||n).slice(0,w.length>1?4:2)).toUpperCase()};
+const foldShort=f=>f.short||autoShort(f.name);
 const foldRank=f=>isMine(f)?0:f&&f.pco?1:2;
 function foldTree(){const fs=L.folders||[],top=p=>p.split("/")[0],byTop={};fs.forEach(f=>{if(!f.path.includes("/"))byTop[f.path]=f});
  const rank=p=>foldRank(byTop[top(p)]);
@@ -1166,25 +1171,28 @@ function libraryView(){
  if(!L)return h("div",{class:"center"},h("div",{id:"libprog",class:"empty",role:"status","aria-live":"polite",style:"display:flex;flex-direction:column;align-items:center;gap:8px"},
   h("div",{class:"pt",text:"Loading the library…"}),h("div",{class:"dim",style:"font-size:12px",text:VOICE.library}),
   h("span",{class:"bar",style:"width:260px;visibility:hidden",role:"progressbar","aria-valuemin":"0","aria-valuemax":"100"},h("span",{style:"width:0%"}))));
- const folderRow=(label,path,depth,n,extra)=>h("button",{class:"navb"+(fold===path?" on":""),style:"padding-left:"+(8+depth*14)+"px",
+ const strip=sideHidden();          // collapsed, along with the service order: each folder is its acronym
+ const folderRow=(label,path,depth,n,extra,short)=>h("button",{class:"navb"+(fold===path?" on":"")+(depth>1?" sub":""),style:strip?null:"padding-left:"+(8+depth*14)+"px",
+   title:strip?label+" · "+n+" song"+(n===1?"":"s"):null,"aria-label":strip?label:null,
    onclick:()=>{fold=path;store("tb.app.fold",path);render()},
    ondragenter:e=>{if(dragIds&&path!==null){e.preventDefault();dropOn(e.currentTarget,path)}},
    ondragover:e=>{if(dragIds&&path!==null){e.preventDefault();e.dataTransfer.dropEffect="move";dropOn(e.currentTarget,path)}},
    ondragleave:e=>{if(!e.currentTarget.contains(e.relatedTarget))dropOff()},
    ondrop:e=>{e.preventDefault();const ids=dragIds,alt=e.altKey;dropOff();dragIds=null;if(ids&&path!==null)dropSongs(ids,path,alt)}},
-   extra||svg(ICON.folder,16),h("span",{text:label}),h("span",{class:"n",text:n}));
+   ...(strip?[short]:[extra||svg(ICON.folder,16),h("span",{text:label}),h("span",{class:"n",text:n})]));
  const tree=foldTree();
  // your starred folders show; the others are folded away until asked for (the open folder always shows)
  const topOf=p=>p.split("/")[0],tops={};(L.folders||[]).forEach(f=>{if(!f.path.includes("/"))tops[f.path]=f});
  const starred=f=>isMine(tops[topOf(f.path)]),anyStar=tree.some(starred),showAll=!anyStar||recall("tb.app.showother",false);
  const shown=showAll?tree:tree.filter(f=>starred(f)||topOf(f.path)===topOf(fold||"")),
   hidden=new Set(tree.filter(f=>!shown.includes(f)).map(f=>topOf(f.path))).size;
- const side=h("nav",{class:"side libside","aria-label":"Library folders"},
-  h("div",{class:"sbtop"},h("span",{class:"label",text:"Songs"}),h("button",{class:"iconbtn",style:"margin-right:4px;display:inline-flex;align-items:center;justify-content:center","aria-label":"Show Library in Finder",title:"Show Library in Finder",onclick:()=>reveal({sub:"Library"})},svg(ICON.folder,14)),h("button",{class:"iconbtn","aria-label":"Add a folder from Planning Center",title:"Add a folder from Planning Center",onclick:e=>pcoFolderDialog(e.currentTarget)},"+")),
-  folderRow("All songs",null,0,L.songs.length),
+ const side=h("nav",{class:"side libside"+(strip?" strip":""),"aria-label":"Library folders"},
+  strip?sideIcon(PANEL_L,"Show the folders",sideToggle):
+  h("div",{class:"sbtop"},h("span",{class:"label",text:"Songs"}),h("button",{class:"iconbtn",style:"margin-right:4px;display:inline-flex;align-items:center;justify-content:center","aria-label":"Show Library in Finder",title:"Show Library in Finder",onclick:()=>reveal({sub:"Library"})},svg(ICON.folder,14)),h("button",{class:"iconbtn","aria-label":"Add a folder from Planning Center",title:"Add a folder from Planning Center",onclick:e=>pcoFolderDialog(e.currentTarget)},"+"),sideIcon(PANEL_L,"Hide the folders",sideToggle)),
+  folderRow("All songs",null,0,L.songs.length,null,"All"),
   ...shown.map(f=>folderRow(f.name,f.path,f.path.split("/").length,L.songs.filter(s=>inFold(s,f.path)).length,
-    isMine(f)?h("span",{class:"mystar",title:"One of your folders (Settings > Profile)",text:"★"}):null)),
-  anyStar&&(hidden||showAll)?h("button",{class:"navb dim","aria-expanded":showAll?"true":"false",onclick:()=>{store("tb.app.showother",!showAll);render()}},
+    isMine(f)?h("span",{class:"mystar",title:"One of your folders (Settings > Profile)",text:"★"}):null,foldShort(f))),
+  !strip&&anyStar&&(hidden||showAll)?h("button",{class:"navb dim","aria-expanded":showAll?"true":"false",onclick:()=>{store("tb.app.showother",!showAll);render()}},
    h("span",{class:"sico dim",text:showAll?"▾":"▸"}),h("span",{text:showAll?"Hide other folders":"Show "+hidden+" other folder"+(hidden===1?"":"s")})):"",
   );
  const list=filtered(),online=list.filter(canPin);
@@ -1216,7 +1224,7 @@ function libraryView(){
     list.length?"":h("tr",{},h("td",{colspan:"6",class:"empty",text:"No songs match."}))))):
    h("div",{class:"card"},h("div",{class:"cardbody"},h("p",{style:"margin:0 0 10px",text:"No songs in the library yet."}),h("button",{class:"btn primary",onclick:addSongDialog},"Add song"))));
  svcBoot();
- return h("div",{class:"cols"},side,h("div",{class:"griphold"},sideGrip("the folders")),center,songAside())}
+ return h("div",{class:"cols"},side,strip?"":h("div",{class:"griphold"},sideGrip("the folders")),center,songAside())}
 const SVC_TAG={built:["Built","var(--green)"],saved:["Saved","var(--blue3)"],changed:["Changed in PCO","var(--attn)"]};
 // Add from Planning Center (in the service list): Planning Center's plans in a window
 function addService(e){if(unsaved()){SW.open=false;swRender();go("services");return}
@@ -1292,21 +1300,28 @@ function linkLine(f){if(!PCF||PCF.busy)return h("span",{class:"dim",style:"font-
     if(!(await ask("Link “"+f.name+"” to the "+t.name+" service type only?\n\nThe other service types in "+(fo?fo.name:"that folder")+" stop belonging to it. Its songs and settings stay.","Link"))){e.target.value="";return}
     try{await api("/api/library/relink",{path:f.path,pco:"st:"+t.id});toast("“"+f.name+"” is linked to "+t.name+" only.");PCF=null;libSig="";await loadLibrary(true);loadPcf().then(()=>render());render()}catch(x){toast(x.message,true);render()}}},
    h("option",{value:"",text:"Change to one service type…"}),...ts.map(t=>h("option",{value:t.id,text:t.name}))):"")}
+function shortBox(f){return h("label",{class:"optrow dim",title:"Shown for "+f.name+" when the Library's sidebar is collapsed. Leave it empty to use "+autoShort(f.name)+"."},h("span",{text:"Acronym"}),
+ h("input",{class:"in",style:"width:72px",maxlength:"4",autocomplete:"off",spellcheck:"false","aria-label":"Acronym for "+f.name,placeholder:autoShort(f.name),value:f.short||"",
+  onkeydown:e=>{if(e.key==="Enter"){e.stopPropagation();e.target.blur()}},
+  onchange:async e=>{const t=e.target,v=t.value.trim();try{await api("/api/library/folder-auto",{path:f.path,short:v});f.short=v;t.value=v;libSig="";toast(f.name+" shows as "+foldShort(f)+".")}catch(x){t.value=f.short||"";toast(x.message,true)}}}))}
 function foldersPanel(){if(!L){setTimeout(()=>loadLibrary(true).then(()=>{if(view==="settings")render()}),0);return h("div",{class:"dim",text:"Reading the Library…"})}
  if(!PCF&&!CDT_ASKED&&SET&&SET.pc&&SET.pc.signed_in){CDT_ASKED=true;loadPcf().then(()=>{if(view==="settings")render()})}
- const fs=foldTree().filter(f=>f.pco);
- if(!fs.length)return h("div",{class:"dim",text:"No Planning Center folders in the Library yet. Add them with + next to Songs in the Library."});
+ const fs=foldTree().filter(f=>f.pco),rest=foldTree().filter(f=>!f.pco);
+ const own=rest.length?h("div",{class:"form"},...rest.flatMap(f=>[h("div",{style:"display:flex;flex-direction:column;gap:2px"},h("span",{text:f.path.split("/").join(" / ")}),h("span",{class:"dim",style:"font-size:12px",text:"Not linked to Planning Center"})),h("div",{class:"optrow"},shortBox(f))])):"";
+ const about=h("div",{class:"ro-note",text:"The acronym stands for the folder when the Library's sidebar is collapsed: up to 4 characters, or empty to use the one shown in gray."});
+ if(!fs.length)return h("div",{style:"display:flex;flex-direction:column;gap:6px"},h("div",{class:"dim",text:"No Planning Center folders in the Library yet. Add them with + next to Songs in the Library."}),own,own?about:"");
  return h("div",{style:"display:flex;flex-direction:column;gap:6px"},
   h("div",{class:"form"},...fs.flatMap(f=>[h("div",{style:"display:flex;flex-direction:column;gap:2px"},h("span",{text:f.name}),linkLine(f)),
-   h("div",{class:"optrow"},h("label",{class:"optrow"},h("input",{type:"checkbox",checked:!!f.auto,onchange:async e=>{try{await api("/api/library/folder-auto",{path:f.path,auto:e.target.checked});f.auto=e.target.checked;libSig="";
+   h("div",{class:"optrow"},shortBox(f),h("label",{class:"optrow"},h("input",{type:"checkbox",checked:!!f.auto,onchange:async e=>{try{await api("/api/library/folder-auto",{path:f.path,auto:e.target.checked});f.auto=e.target.checked;libSig="";
       if(f.auto)autoAdd(true);render()}catch(x){toast(x.message,true);render()}}}),h("span",{text:"Add new plans automatically"})),
     f.auto?h("label",{class:"optrow dim"},h("span",{text:"for the next"}),h("select",{class:"in","aria-label":"Weeks ahead for "+f.name,onchange:async e=>{try{await api("/api/library/folder-auto",{path:f.path,weeks:+e.target.value});f.weeks=+e.target.value;libSig="";autoAdd(true)}catch(x){toast(x.message,true)}}},
      ...[1,2,3,4,6,8,10,12].map(n=>h("option",{value:String(n),selected:(f.weeks||4)===n,text:n+" week"+(n>1?"s":"")})))):"",
     h("div",{class:"secchips",role:"group","aria-label":"Mode for "+f.name,style:"margin-left:auto",title:"How its services' bumper time is judged on the Library page"},
      ...["broadcast","decode","free"].map(md=>{const on=(f.mode||"broadcast")===md;return h("button",{class:"secchip loopchip"+(on?" on":""),"aria-pressed":on?"true":"false",
       onclick:async()=>{try{await api("/api/library/folder-auto",{path:f.path,mode:md});f.mode=md;libSig="";render()}catch(x){toast(x.message,true)}}},MODE_NAME[md])})))])),
+  own,
   h("div",{class:"ro-note",text:"When it's on, coming plans in that folder (and its subfolders in Planning Center) are added to the service list by themselves: good for recurring services. Leave it off for one-off events and add those with Add from Planning Center in the service list (the service name at the top of the sidebar). Shared by every Mac. A service you delete isn't added again (say, a cancelled week)."}),
-  h("div",{class:"ro-note",text:"Broadcast, Decode or Free sets how its services' bumper time is judged. Broadcast: by the threshold (Service defaults), with a Buffer time card for the Decode services on the same day (a Saturday and Sunday plan matches a Sunday-only one). Decode: no sooner than the threshold plus the minimum buffer, with a Buffer time card after the Broadcast service. Free: only against Planning Center."}))}
+  h("div",{class:"ro-note",text:"Broadcast, Decode or Free sets how its services' bumper time is judged. Broadcast: by the threshold (Service defaults), with a Buffer time card for the Decode services on the same day (a Saturday and Sunday plan matches a Sunday-only one). Decode: no sooner than the threshold plus the minimum buffer, with a Buffer time card after the Broadcast service. Free: only against Planning Center."}),about)}
 // new plans in folders set to add them automatically: looked for when the Library opens (at most every 10 minutes)
 let autoAt=0;
 async function autoAdd(force){if(!force&&Date.now()-autoAt<600000)return;autoAt=Date.now();
@@ -4387,7 +4402,7 @@ function settingsView(){SETDIRTY=SETSAVE=null;if(!SET){loadSettings();return h("
    h("span",{class:"dim"},"My folders"),myFoldersBox(),
    h("div",{class:"full ro-note",text:"Sign in with your own Planning Center account: Bridgework sees what you can see in Services, read only, and never changes anything there. Your sign-in stays in this Mac's Keychain and renews by itself; after 90 days without opening Bridgework you'll be asked to sign in again. Sign out before someone else uses this Mac."}),
    h("div",{class:"full ro-note",text:"Your name is shown to others while you have a song open, so they know who to ask. A song open on another Mac is read only here; use Ask to edit."}))));
-  m.append(sec("fold-h","Folders","Planning Center folders in the Library, shared by every Mac",foldersPanel()))}
+  m.append(sec("fold-h","Folders","The Library's folders, shared by every Mac",foldersPanel()))}
  if(setTab==="library"){const root=h("input",{class:"in wide mono",id:"root",value:SET.root});
   settingsBar(m,{dirty:()=>root.value!==SET.root,save:()=>save({root:root.value},"Saved. The library now reads from "+root.value+"."),undo:()=>render()});
   m.append(sec("gen-h","Bridgework Library","Where the songs, services and template live",h("div",{class:"form"},

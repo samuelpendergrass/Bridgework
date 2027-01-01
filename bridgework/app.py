@@ -2965,7 +2965,8 @@ def make_handler(state: dict):
                         raise ValueError("That isn't a Library folder.")
                     libids.set_folder_auto(f, bool(body["auto"]) if "auto" in body else None,
                                            int(body["weeks"]) if body.get("weeks") else None,
-                                           str(body["mode"]) if body.get("mode") else None)
+                                           str(body["mode"]) if body.get("mode") else None,
+                                           str(body["short"] or "") if "short" in body else None)
                     return self._send(200, {"ok": True})
                 if path == "/api/library/relink":          # change what a Library folder is linked to in Planning Center
                     f = _under(lib(), str(body["path"]))
