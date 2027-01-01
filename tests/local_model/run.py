@@ -29,6 +29,9 @@ def grade(c,t):
         q=ch.get("sequence") or []; b=q[n] if n<len(q) else None
         if not(isinstance(b,dict) and b.get("lyrics")==x): why.append(f"lyrics {b}")
     if "arr" in c and not(ch["existing"] and ch["name"].lower()==c["arr"]): why.append(f"arrangement {ch['name']} {ch['sections']}")
+    if c.get("shorter"):
+        plays,left=[1,2,3,4,5,6,7,8,9,10,12,13],list(ch["sections"] or [])
+        if not(left and left!=plays and left==[n for n in plays if n in left] and left[-1]==13): why.append(f"not a shorter one: {left}")
     if c.get("new") and ch.get("update"): why.append("changed "+ch["name"]+" in place")
     if c.get("name") and ch["name"].lower()!=c["name"]: why.append("name "+ch["name"])
     if c.get("use"):
@@ -67,7 +70,7 @@ def one(a):
         while C.state()["busy"]: time.sleep(.2)
         t=C.state()["turns"][-1]
         asked+=[t["text"]] if t.get("ask") else []
-        if c.get("intro") and t.get("ask"): say.insert(0,next((a for a in t["ask"] if a["label"]==c.get("pick")),t["ask"][0])["send"])      # Bridgework asks about the intro
+        if len(asked)<6 and c.get("intro") and t.get("ask"): say.insert(0,next((a for a in t["ask"] if a["label"]==c.get("pick")),t["ask"][0])["send"])      # Bridgework asks about the intro
         elif c.get("apply") and say and t.get("change"): C.apply(t["id"])
     why=grade(c,t)
     if "asks" in c and not(len(asked)==len(c["asks"]) and all(w in a for w,a in zip(c["asks"],asked))): why.append(f"asked {asked}")

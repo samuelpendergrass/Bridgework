@@ -98,6 +98,23 @@ Q=[dict(ASK,id=f"q{n}{x}",say0=t if x=="b" else t.replace("{intro}","intro")) fo
  "can we try a full band {intro} for all hail king jesus",
  "all hail king jesus needs a better {intro}"],1) for x in "ab"]
 Q+=[dict(ASK,id="q10",say0="build a version of all hail king jesus with a big {intro} from the turnaround",pick=None,secs=[[6,2,3,4,5,6,7,8,9,10,12,13]],asks=["dynamics"])]
+# a song as a tag: from one section through the rest of it, asking which section unless it's said
+AS=dict(intro="sams",song=H,use=(S1,"102"))
+TAG=[
+ dict(AS,id="t1",say0="use all hail king jesus as a tag",pick="Refrain",secs=[[10,12,13],[10,11,12,13]],asks=[""]),
+ dict(AS,id="t2",say0="tag all hail king jesus after lord almighty",pick="Refrain",secs=[[10,12,13],[10,11,12,13]],asks=[""]),
+ dict(AS,id="t3",say0="tag all hail king jesus starting at the last chorus",secs=[[12,13]],asks=[]),
+ dict(AS,id="t4",say0="all hail king jesus is just a tag this week, from chorus 2",secs=[[9,10,12,13],[9,10,11,12,13]],asks=[]),
+ dict(AS,id="t5",say0="go from lord almighty into a tag of all hail king jesus, start at the vamp",secs=[[11,12,13]],asks=[]),
+]
+# a shorter song: what to leave out is asked, unless it's said. shorter: some of what it plays, in order, with its ending
+SHORT=[
+ dict(AS,id="s1",say0="make all hail king jesus shorter",shorter=True,asks=[""]),
+ dict(AS,id="s2",say0="we only have time for 3 minutes of all hail king jesus, cut it down",shorter=True,asks=[""]),
+ dict(AS,id="s3",say0="shorten all hail king jesus, drop verse 3 and the second chorus",secs=[[1,2,3,4,5,6,8,10,12,13]],asks=[]),
+ dict(AS,id="s4",say0="i need a shorter version of all hail king jesus, no turnaround and no verse 3",secs=[[1,2,3,4,5,8,9,10,12,13]],asks=[]),
+ dict(AS,id="s5",say0="make all hail king jesus shorter by going from the first chorus straight to the refrain",secs=[[1,2,3,4,5,10,12,13]],asks=[]),
+]
 # mixes: off is every track that should be off, down the ones that should be quieter. before is what was said earlier
 M=[
  dict(id="m1",say0="create a new mix for all hail king jesus",song=H,off=[],down=[]),
@@ -130,4 +147,4 @@ I=[
  "can you make the turnaround the intro on all hail king jesus",
  "i want to start all hail king jesus on the turnaround instead of the intro"],1)]
 for c in C+N+F: c.setdefault("song",{"n-existing":G,"f7":G}.get(c["id"],H))
-ALL=C+N+F+L+M+W+I+U+E+K+Q
+ALL=C+N+F+L+M+W+I+U+E+K+Q+TAG+SHORT
