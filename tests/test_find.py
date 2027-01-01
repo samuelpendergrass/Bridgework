@@ -3,6 +3,7 @@ import json
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -102,8 +103,10 @@ def test_every_place_is_in_the_app():
         assert tabs[tab] == at or at == "Import"
     for pane in re.findall(r'tab:"\w+",pane:"(\w+)"', FIND):
         assert re.search(rf'"{pane}"(?:,\{{[^\n]*)?\)', editor.PAGE), pane
-    for pane in re.findall(r'pane:"(lib-\w+)"', FIND):
-        assert f'{{id:"{pane}"' in PAGE
+    parts = re.findall(r'data-part="(\w+)"', FIND)
+    assert len(parts) == 3
+    for part in parts:
+        assert f'"data-part":"{part}"' in PAGE, part
     for bar, text in re.findall(r'press:\["(\.\w+)","(\w+)"\]', FIND):
         assert f'{text} ▾' in PAGE and f'class:"{bar[1:]}' in PAGE or f'id="{bar[1:]}"' in PAGE
     for name in re.findall(r'"([^"]+)"', " ".join(re.findall(r"fdPart\(([^)]*)\)", FIND.split("const FIND=", 1)[1]))):
@@ -126,3 +129,10 @@ def test_the_words_for_places_arent_taken_for_sections():
     words = set(" ".join(re.findall(r'\{in:"[^}]*?w:"([^"]+)"', FIND)).split())
     taken = {w for w in words if chat._kind(w) and w not in chat.LOOSE}
     assert taken <= {"verse", "chorus", "bridge", "intro", "outro", "vamp", "instrument", "instruments"}
+
+
+def test_the_chat_is_along_the_bottom_of_the_library_too():
+    """Beside the folders, as it's beside the service order, and about the song that's open in the list."""
+    page, chat = ((Path(app.__file__).parent / f).read_text(encoding="utf-8") for f in ("app_page.html", "chat_page.js"))
+    assert 'chStripped=()=>view==="library"||' in chat and "openSong()" in chat.split("function chContext()")[1].split("\n\n")[0]
+    assert page.index('<div id="foldside">') < page.index('<div id="work">') < page.index('<section id="chstrip"')

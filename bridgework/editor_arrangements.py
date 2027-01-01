@@ -9,6 +9,7 @@ from . import cues
 from . import custom_tracks as ct
 from . import lyric_text as lt
 from . import song_import as si
+from . import tempo
 
 
 def _swap_places(song: si.Song, arrangements: list) -> dict:
@@ -287,6 +288,8 @@ def clean_arrangements(items, imported: str = "") -> list:
                     item["bleed"] = f                                # crossfade: quarter bars into the part before (−) or after (+)
                     if x.get("hard") is True:
                         item["hard"] = True                          # ... as a plain cut that much early or late, no crossfade
+                if tempo.clean(x.get("slow")):
+                    item["slow"] = tempo.clean(x["slow"])            # the song slows down into it
                 if isinstance(x.get("set"), str) and _safe_set(x["set"]):
                     item["set"] = _safe_set(x["set"])                # a set arrangement's part
                 if nm:

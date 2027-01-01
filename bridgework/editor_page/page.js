@@ -1,6 +1,10 @@
 // a section's colour in this song: its own, else the church's (ui.js)
 const secColor=n=>sectionColor(n,S&&S.settings&&S.settings.colors);
 const DEF="Default",ES="Español";
+// ?version=1: the Service editor shows just the Arrangements tools here, for a song changed for that one service. The app
+// sends what the service plays and keeps what comes back (versionOpen, versionTell in arrangements.js). Nothing is saved
+// with the song, so its editing lock isn't taken, and it has a session of its own.
+const VER=!!new URLSearchParams(location.search).get("version");
 let S=null, ver=DEF, dirty=false, pcList=null, pcMsg="";
 const $=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x.startsWith("on"))e[x]=y;else if(x==="text")e.textContent=y;else if(x==="value")e.value=y;else e.setAttribute(x,y)}k.forEach(c=>c!==""&&c!=null&&e.append(c));return e};
 // a question, or a name to type, about something in the song. If the song was read again while it was up (a hand-over),

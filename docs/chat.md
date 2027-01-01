@@ -9,8 +9,9 @@ desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/act
 - **Full chat.** Clicking the Bridgework logo opens it where the Song and Service editors go; the service order stays on the
   left. Pointing at the logo highlights it with a "Chat" label, and it stays highlighted while the chat is open. There is no
   Chat tab and no Ask button.
-- **The strip.** Always along the bottom of the Song and Service editors, beside the sidebar and not under it. One line to
-  type in. "Open in Chat" goes to the full chat. The Library has no strip.
+- **The strip.** Always along the bottom of the Library and the Song and Service editors, beside the sidebar and not under it. One line to
+  type in. "Open in Chat" goes to the full chat. In the Library it's about the song that's open in the list, and the arrangement
+  clicked in it (until one is, what the service plays). With no song open it still finds places and answers questions.
 
 **A change is shown before it's saved:**
 - The strip grows by a row: what it is, "Not saved yet", Listen, Service / Song (where to look at it), Cancel, Apply. The page
@@ -84,7 +85,7 @@ desktop add-on (`connect/claude/`), which uses the same actions (`bridgework/act
   "No vocals on the first bridge" keeps its own music, and asks whether the lyrics stay up for people to sing.
 - **A new section** (`add_section.py`), without the model: "add a turnaround after chorus 2" asks which section it should use, then all of it or
   only some bars. The section after "after" is only the place. Turnarounds, instrumentals, interludes and breakdowns have no vocals or lyrics.
-- **The labels are what it's told.** The box shows the song, the arrangement and the section that's picked or playing (`chLooking`, from the Song editor's `bwAt`), and
+- **The labels are what it's told.** The box shows the song, the arrangement and the section that's picked or playing (`chLooking`, from the Song editor's `bwAt`, or `chLibAt` in the Library), and
   `chSends` sends just those: `arrangement` only when the open one isn't what the service plays ("" when its label was taken off: the whole song), and
   `section` {section, name, nth: which time it plays}. "This section" and "here" are turned into that section before anything reads the message (`pointed`).
   A change to an arrangement the service doesn't play is saved with the song, and the service keeps its own.

@@ -49,10 +49,12 @@ from . import song_lyrics
 from . import rebuild
 from . import rehearsal
 from . import spanish_engine
+from . import tempo
 from . import themes
 from . import set_rehearsal
 from . import custom_tracks
 from . import drive_pins
+from . import weekend
 from . import library as libids
 from . import cue_numbers, cues as cues_mod, midi_ports, rig
 
@@ -185,7 +187,7 @@ def one_walk(reuse: float = 0.0):
 
 
 REUSE_WALK = ("/api/pc/plan", "/api/services")      # GETs that may use a recent walk
-KEEP_WALK = ("/api/service/state", "/api/service/listen", "/api/chat/sections", "/api/chat/send", "/api/chat/stop")                  # POSTs that can't change which songs the Library holds
+KEEP_WALK = ("/api/service/state", "/api/service/version", "/api/service/listen", "/api/chat/sections", "/api/chat/send", "/api/chat/stop")                  # POSTs that can't change which songs the Library holds
 
 
 def forget_walks() -> None:
@@ -808,10 +810,27 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
 
 def use_library_arrangements(lib: Path, raw: list, items: list, state: dict) -> None:
     """Songs set to one of their own saved arrangements in the service editor play its
-    current section order (it may have been edited since it was picked)."""
+    current section order (it may have been edited since it was picked). One changed for this service
+    (weekend.py) plays as it is here, fitted to the song's sections as they are now."""
     songs = state.get("songs") or {}
     for it, eff in zip(raw, items):
         arr = (songs.get(it.id) or {}).get("arrangement") or {}
+        if weekend.is_version(arr):
+            f = eff.folder or resolve_song(lib, it, state)[0]
+            if f is None:
+                continue
+            if arr.get("bpm"):
+                eff.arr_bpm = arr["bpm"]
+                if eff.bpm is None:
+                    eff.bpm = float(arr["bpm"])
+            try:
+                song = si.read_multitracks(f)
+                version, eff.version_lost = weekend.fit(arr, song)
+                eff.sequence, eff.version = version["sequence"], version
+                eff.version_drift = weekend.drift(arr, song, saved_arrangements(f), it)
+            except (LookupError, OSError, EOFError, ValueError) as e:
+                log.info("Couldn't read %s for its version here: %s", f.name, e)
+            continue
         if not arr.get("library"):
             continue
         f = eff.folder or resolve_song(lib, it, state)[0]
@@ -1630,7 +1649,8 @@ def preview_segments(rows: list, layout, pplan=None) -> list:
         if sg.song:
             ps = sg.song
             seg = {"row": i, "kind": "song", "start": ps.start, "end": ps.end, "audio_end": ps.audio_end,
-                   "bpm": ps.bpm, "transpose": ps.transpose,
+                   "bpm": ps.bpm, "end_bpm": ps.end_bpm, "transpose": ps.transpose,
+                   "measure": float(ps.song.numerator or service.BAR), "pulse": ps.pulse, "own_set": bool(ps.song.set_path),
                    "sections": [{"key": k, "name": p.name, "start": (ps.start + p.dst_start) / service.BAR + 1,
                                  "end": (ps.start + p.dst_end) / service.BAR + 1}
                                 for k, p in zip(production.section_keys([p.name for p in ps.placements]), ps.placements)]}
@@ -1645,7 +1665,7 @@ def preview_segments(rows: list, layout, pplan=None) -> list:
                 seg["reference"] = bool(ref.get("file") and ref.get("in_set", True)
                                         and Path(ref["file"]).suffix.lower() in si.IN_SET)
             seg["cues"] = [cue_row(f) for f in fired if f["part"]["ps"] is ps]
-            r["seconds"] = round((ps.end - ps.start) * 60 / ps.bpm) if ps.bpm else None
+            r["seconds"] = round(ps.seconds(0, ps.end - ps.start)) if ps.bpm else None
         else:
             seg = {"row": i, "kind": "item", "start": sg.start, "end": sg.end, "audio_end": getattr(sg, "tail_end", None) or sg.end}
             if sg.end - sg.start > service.NONSONG_BARS * service.BAR:
@@ -1857,6 +1877,8 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
                            saved_arrangement=it.arrangement in saved,
                            transpose=service.transpose_steps(info["key"], eff.key)
                            if info["key"] and eff.key and service.key_root(eff.key) is not None else 0)
+                if getattr(eff, "version", None):       # changed for this service: as it plays now, and what to look at
+                    row.update(version=eff.version, version_drift=eff.version_drift, version_lost=eff.version_lost)
                 set_keys = _set_keys(f, eff.sequence)
                 if set_keys:                     # his projects in several keys: the one nearest plays as it is
                     row.update(set_keys=[k for k, _ in set_keys])
@@ -1999,6 +2021,9 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
     if not got["ok"]:
         raise shared.Busy(got["lock"], f"building {name} right now")
     production.progress("Getting ready")
+    for it in items:                        # a part this service renamed gets its Guide cue, as the Arrangements tab does it
+        if getattr(it, "version", None):
+            weekend.ensure_cues(root, si.read_multitracks(it.folder), [it.sequence])
     try:
         folder.mkdir(parents=True, exist_ok=True)
         paths.make_live_project(folder, root)          # the set sits at the top of its own Live project
@@ -2034,7 +2059,7 @@ def rehearsal_timing(root: Path, items: list, state: dict, gap: float, mixed: se
     from .cli import find_song_folder, item_extra, item_seconds, item_tail
     lib = root / "Library"
     # the mixes play at each song's own tempo; a song that can't be mixed keeps its place as an item
-    rows = [dataclasses.replace(it, bpm=None) if i in mixed or it.kind != "song" else
+    rows = [dataclasses.replace(it, bpm=None, steady=True) if i in mixed or it.kind != "song" else
             dataclasses.replace(it, kind="item", bpm=None) for i, it in enumerate(items)]
     plan = pads = None
     try:
@@ -2285,7 +2310,8 @@ def listen_songs(root: Path, st: str, plan: str, ids: list) -> dict:
             cues = []
         out[str(it.id)] = {"id": rel_id(lib.resolve(), f.resolve()), "title": it.title, "sequence": it.sequence or None,
                            "steps": service.transpose_steps(song.key, it.key) if song.key and it.key else 0,
-                           "mix": it.mix, "bpm": song.bpm, "play_bpm": placed.bpm,
+                           "mix": it.mix, "bpm": song.bpm, "play_bpm": placed.bpm, "end_bpm": placed.end_bpm,
+                           "tempo": tempo.summary(placements, placed.bpm, song.numerator) if placed.slows[0] else None,
                            "count_in": first.dst_end if first is not None and si.is_count_in(first.name) else 0.0,
                            "end": placed.end, "length": placed.audio_end, "lyrics": cues}
     return {"songs": out, "notes": notes, "pitch": rehearsal.tool_status()["tools"]["rubberband"]}
@@ -2816,6 +2842,9 @@ def make_handler(state: dict):
                     return self._send(200, compare_wave(song_folder(self._query()["song"])))
                 if path == "/api/services":
                     return self._send(200, {"services": saved_services(root())})
+                if path == "/api/service/versions":         # how other services changed this song
+                    q = self._query()
+                    return self._send(200, {"versions": weekend.elsewhere(root(), q["song"], q.get("not", ""))})
                 if path == "/api/actions":                  # what an AI can ask for (the add-on in connect/claude)
                     return self._send(200, actions.listing())
                 if path == "/api/chat" or path.startswith("/api/chat/"):
@@ -3106,6 +3135,18 @@ def make_handler(state: dict):
                     except shared.Conflict:
                         return self._send(409, {"error": "Someone else saved this service since you opened it, so "
                                                          "your change wasn't saved. Reload to see their version."})
+                if path == "/api/service/version":         # a song changed for this service: what to start from, or as kept
+                    f = song_folder(body["song"])
+                    s, v = si.read_multitracks(f), body.get("version")
+                    if weekend.is_version(v):
+                        return self._send(200, {"version": weekend.fit(v, s)[0]})
+                    return self._send(200, {"version": weekend.begin(s, str(body.get("name") or ""), list(body.get("sequence") or []),
+                                                                     str(body.get("kind") or ""), body.get("bpm"), str(body["song"]))})
+                if path == "/api/service/version/save":    # ... kept with the song, as one of its arrangements
+                    f = song_folder(body["song"])
+                    kept = weekend.save_to_song(root(), f, str(body.get("name") or ""), list(body.get("sequence") or []),
+                                                body.get("bpm"), str(body.get("session") or ""))
+                    return self._send(200, {"arrangement": kept, "song": song_entry(f, lib())})
                 if path == "/api/service/reset":
                     return self._send(200, reset_service(root(), str(body["folder"])))
                 if path == "/api/service/delete":

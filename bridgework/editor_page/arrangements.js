@@ -5,7 +5,7 @@ let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs
 let ap=null, apP=0, apBusy=false, apSel=0;
 const bn=x=>typeof x==="string"?x:x.name;
 const asObj=x=>typeof x==="string"?{name:x}:{...x};
-function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.audio!=null&&o.vocals===false)r.vocals=false;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.bleed&&o.hard)r.hard=true;if(o.swap&&o.swap.length)r.swap=o.swap;if(o.cue!=null)r.cue=o.cue;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
+function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.audio!=null&&o.vocals===false)r.vocals=false;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.bleed&&o.hard)r.hard=true;if(o.swap&&o.swap.length)r.swap=o.swap;if(o.slow)r.slow=o.slow;if(o.cue!=null)r.cue=o.cue;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
 const selList=()=>[...bsel].sort((x,y)=>x-y);
 function setSel(list){barPick=null;barPal=null;bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
@@ -21,8 +21,13 @@ function arrLabel(a){return S.title+" ["+(a.default?(S.made?"Custom Song":S.set_
 let arrHist=[],arrPos=-1;
 const arrSnap=()=>JSON.stringify({arrs,arrSel});
 function arrPush(){if(arrHist[arrPos]===arrSnap())return;arrHist=arrHist.slice(0,arrPos+1);arrHist.push(arrSnap());if(arrHist.length>200)arrHist.shift();arrPos=arrHist.length-1}
-function markArr(){arrDirty=true;arrPush();const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";draw()}
-function arrGo(d){if(arrPos+d<0||arrPos+d>=arrHist.length)return;arrPos+=d;const x=JSON.parse(arrHist[arrPos]);arrs=x.arrs;arrSel=Math.min(x.arrSel,arrs.length);setSel([]);arrBuild=null;arrDirty=true;draw()}
+function markArr(){if(VER){arrPush();versionTell();draw();return}arrDirty=true;arrPush();const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";draw()}
+function arrGo(d){if(arrPos+d<0||arrPos+d>=arrHist.length)return;arrPos+=d;const x=JSON.parse(arrHist[arrPos]);arrs=x.arrs;arrSel=Math.min(x.arrSel,arrs.length);setSel([]);arrBuild=null;if(VER)versionTell();else arrDirty=true;draw()}
+// a song changed for one service (?version=1): the app says what it plays, and is told each change
+window.addEventListener("message",e=>{const d=e.data;if(!VER||e.source!==window.parent||!d)return;
+ if(d.tb==="version"&&S)versionOpen(d);else if(d.tb==="quiet"){apStop();pvStop()}});
+function versionOpen(d){apStop(true);pvStop();arrs=[{name:d.name,sequence:d.sequence,locked:false}];arrSel=1;setSel([]);arrHist=[arrSnap()];arrPos=0;tab="arrange";draw()}
+function versionTell(){parent.postMessage({tb:"versionChanged",sequence:arrs[0].sequence,start:arrPos===0},"*")}
 const arrUndo=()=>arrGo(-1),arrRedo=()=>arrGo(1);
 function uniqueName(base){const have=new Set(allArrs().map(a=>a.name.toLowerCase()));base=base.slice(0,52);if(!have.has(base.toLowerCase()))return base;let n=2;while(have.has((base+" "+n).toLowerCase()))n++;return base+" "+n}
 function addArr(a){arrs.push(a);arrSel=arrs.length;setSel([]);arrBuild=null;markArr()}

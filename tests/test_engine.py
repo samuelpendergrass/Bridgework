@@ -1369,8 +1369,8 @@ def test_preview_segments():
             {"kind": "item", "song": False, "title": "Sermon"},
             {"kind": "song", "song": True, "title": "Response"}]
     def placed(start, end, bpm):
-        return NS(start=start, end=end, audio_end=end + 2, transpose=-1, bpm=bpm, song=NS(bpm=bpm),
-                  placements=[NS(name="Chorus", dst_start=0, dst_end=8), NS(name="Chorus", dst_start=8, dst_end=16)])
+        return NS(start=start, end=end, audio_end=end + 2, transpose=-1, bpm=bpm, end_bpm=bpm, pulse=1.0, song=NS(bpm=bpm, numerator=4, set_path=""),
+                  seconds=lambda a, b: (b - a) * 60 / bpm, placements=[NS(name="Chorus", dst_start=0, dst_end=8), NS(name="Chorus", dst_start=8, dst_end=16)])
     center, response = placed(20, 120, 60), placed(148, 248, 75)
     item = lambda a, b: NS(song=None, start=a, end=b)
     layout = NS(songs=[center, response],

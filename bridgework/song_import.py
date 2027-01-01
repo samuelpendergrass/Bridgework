@@ -637,6 +637,7 @@ class Placement:
     fade: float = 0.0   # beats the stems fade out over at the end of this part (0 = none); Click and Guide never fade
     fade_in: float = 0.0   # beats the stems fade in over at its start
     no_vocals: bool = False   # the vocal tracks are silent here (it plays another section's audio, so they'd sing its words)
+    slow: Optional[dict] = None   # the song slows down into this part: {"by": BPM, "bars"} (tempo.py)
     swap: List[Tuple[float, float, float, bool]] = field(default_factory=list)   # bars played from elsewhere in the song:
                         # (beats into this part, how long, where in the song, with the vocal tracks); see `swapped`
     guide_off: bool = False   # no Guide cue under this part (chosen by hand)
@@ -1432,6 +1433,10 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         notes += [text for text, kind in said if kind == "lyrics-output"]
     check_meter(song)
     xml = _set_tempo(xml, bpm or song.bpm, song.numerator, song.meter)
+    from . import tempo
+    steps, ramps = tempo.of_song(placements, bpm or song.bpm, song.numerator)
+    if steps:                                   # the arrangement slows down partway through
+        xml = tempo.write(xml, [(0.0, bpm or song.bpm)] + steps, ramps)
     xml = _set_signature_steps(xml, signature_steps(song, placements))      # odd bars (a 5/4 bar in 4/4)
     xml = re.sub(r"<Locators>\s*<Locators>.*?</Locators>\s*</Locators>",
                  "<Locators>\n\t\t\t<Locators />\n\t\t</Locators>", xml, count=1, flags=re.S)

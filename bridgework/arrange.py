@@ -253,6 +253,7 @@ def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
                              fade=item_fade(x, b - a, song.numerator), fade_in=fin, pre=pre, xl=max(0.0, -bleed), xr=max(0.0, bleed),
                              hard=bool(bleed and x.get("hard")),
                              guide_off=cue == -1, guide_lib=lib, no_vocals=vocals_off(x),
+                             slow=x.get("slow") if isinstance(x, dict) else None,
                              swap=_swaps(x, b - a, secs, song.numerator, secs[-1][2]),
                              lyric_alt=x.get("alt") if isinstance(x, dict) and isinstance(x.get("alt"), str) else None))
         t += b - a
