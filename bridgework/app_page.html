@@ -850,10 +850,12 @@ function renderNav(){const n=document.getElementById("nav");n.innerHTML="";
  r.append(h("button",{class:"btn toolsb"+(view==="tools"?" on":""),title:"Small jobs on files you pick","aria-current":view==="tools"?"page":null,onclick:()=>go("tools")},svg(ICON.wrench,18),"Tools"));
  r.append(h("button",{class:"btn gear"+(view==="settings"?" on":""),"aria-label":"Settings",title:"Settings","aria-current":view==="settings"?"page":null,onclick:()=>go("settings",setTab)},svg(ICON.gear,20)))}
 
-// Every arrangement is shown as "Song Name [Arrangement]"; the song as downloaded is [Complete Multitracks].
+// An arrangement is "Song Name [Arrangement]"; the song as downloaded is [Complete Multitracks]. Where the song is already
+// named (the Library's list and its panel), it's just the arrangement's name: arrName.
 const WHOLE="Complete Multitracks";
 const isWhole=n=>!n||n==="Straight through"||n===WHOLE||/ Complete Multitracks$/.test(n);
 const arrLabel=(song,name)=>song+" ["+(isWhole(name)?WHOLE:name)+"]";
+const arrName=(s,a)=>!a.default?a.name:s.made?"Bridgework song":s.projects?(a.label.match(/\[([^\]]*)\]$/)||[,WHOLE])[1]:WHOLE;
 // ---- tools ------------------------------------------------------------------------
 // Small jobs on files picked by hand. AbleSet lyrics: name a set's ProPresenter cues with the slides' words.
 const TOOLS=[
@@ -1207,8 +1209,7 @@ function libraryView(){
       isCopy(s)?h("span",{class:"borrowtag copy",title:"This song is in the Library twice. See the note above the list.",text:"Copy"}):""),
      h("div",{class:"t2",text:[s.artist,s.version].filter(Boolean).join(" · ")})))),
     h("td",{class:"mono",text:[s.key,fmtBpm(s.bpm)].filter(Boolean).join(" · ")||"—"}),
-    h("td",{},h("div",{class:"arrchips"},s.arrangements.map(a=>{const n=a.default?(/\[Custom Song\]$/.test(a.label)?"Bridgework song":s.projects?(a.label.match(/\[([^\]]*)\]$/)||[,WHOLE])[1]:WHOLE):a.name;
-     return h("span",{class:"arrchip"+(a.default?" base":""),title:a.label+(a.sections?" · "+a.sections+" sections":""),text:n})}))),
+    h("td",{},h("div",{class:"arrchips"},s.arrangements.map(a=>h("span",{class:"arrchip"+(a.default?" base":""),title:a.label+(a.sections?" · "+a.sections+" sections":""),text:arrName(s,a)})))),
     h("td",{},setupCell(s)),
     h("td",{},driveCell(s)))),
     list.length?"":h("tr",{},h("td",{colspan:"6",class:"empty",text:"No songs match."}))))):
@@ -1933,7 +1934,7 @@ function songAside(){if(picked.size>1)return multiAside();const s=song(sel);cons
  const arrs=[];askSecs(s);
  s.arrangements.forEach((x,i)=>{const ro=x.locked;
   arrs.push(h("div",{class:"arr"+(ro?" ro":"")+(i===selArr?" on":""),role:"button",tabindex:"0","aria-pressed":i===selArr?"true":"false",onclick:()=>{selArr=i;render()},onkeydown:e=>{if(e.key==="Enter"){selArr=i;render()}}},
-   h("div",{style:"flex:1;min-width:0"},h("div",{class:"nm"},h("span",{text:x.label,title:x.default?x.name:x.label}),ro?h("span",{class:"amber",title:"Read only",style:"display:inline-flex"},svg(ICON.lock,13)):""),
+   h("div",{style:"flex:1;min-width:0"},h("div",{class:"nm"},h("span",{text:arrName(s,x),title:x.default?x.name:x.label}),ro?h("span",{class:"amber",title:"Read only",style:"display:inline-flex"},svg(ICON.lock,13)):""),
     h("div",{class:"meta",text:(x.default?(s.made?"The whole song, as you made it":s.projects?"The song, as its Ableton sets play it":(s.found&&s.found.origin&&s.found.origin[0]==="MultiTracks, edited in Live")?"The whole song, as its set was edited":"The whole song, as downloaded"):x.set?"Plays its Ableton set as cut":x.sections+" section"+(x.sections===1?"":"s"))+" · "+(x.build?"built":"not built yet")+(ro?" · read only":"")}),
     x.set&&!s.projects&&!s.made?h("button",{class:"btn small",style:"margin-top:6px",title:"Find it in the raw multitracks and hear both. Then it's an ordinary arrangement you can edit, and no longer needs its Ableton set",onclick:e=>{e.stopPropagation();rebuildOwn(s,x)}},"Rebuild…"):""),
    x.default?"":h("button",{class:"lockb"+(ro?" on":""),"aria-pressed":ro?"true":"false",title:ro?"Allow editing "+x.label:"Make "+x.label+" read only","aria-label":ro?"Allow editing "+x.label:"Make "+x.label+" read only",
