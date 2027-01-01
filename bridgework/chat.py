@@ -292,7 +292,7 @@ def look_up(root: Path, text: str, context: dict, picked: List[dict], open_song:
                 called = re.search(rf"(?<!\w){re.escape(a['name'])}(?!\w)", text, re.I)
                 if called and not mixing and not re.search(r"\b(delete|remove|rename|get rid)\b", text, re.I) and not any(meant(m.group(1) or "", m.group(2), m.group(3) or "", got["sections"])[0]
                                                      for m in SAID.finditer(text[:called.start()] + "." * len(called.group()) + text[called.end():])):
-                    lines.append(f"They name the saved arrangement {a['name']!r}: give arrangement {a['name']!r} and no sections.")
+                    lines.append(f"They name the saved arrangement {a['name']!r}: give arrangement {a['name']!r}, and [] for sections.")
             at = _start(text, got["sections"], picked)
             if at:
                 lines.append(f"Playing straight on from section {at} to the end is sections " + ", ".join(
@@ -429,7 +429,7 @@ To change one part of a song, such as another intro, an added section, or one le
 To set the whole order, such as a tag, or to change several parts at once, call propose_change with every section number to play:
 - "From X", or "from X through Y", plays everything in between too and runs to the song's last section, unless they say to stop earlier.
 - To leave parts out, list every other section in order. To repeat one, list its number twice.
-- If they name an arrangement the song already has, give arrangement and no sections.
+- If they name an arrangement the song already has, give arrangement, and [] for sections.
 A "down" section is a quiet one. A "tag" is part of a song played after another.
 A mix is which of a song's tracks are off, quieter or louder. It has nothing to do with sections or arrangements, so never ask about those for a mix. Call propose_mix once, with everything that should differ. If they don't say what should, call it anyway with every track on: they'll say what to change.
 For when a song was last played, what key it was in, or who led or sang it in a past service, call last_played. It reads Planning Center and answers the person itself.
@@ -438,9 +438,9 @@ If they ask another question, answer it in a sentence or two, and say sections b
 PROPOSE = {
     "name": "propose_change",
     "description": "Show the person a change: what a song would play, and in which service. Saves nothing. Use it as soon as you know the sections.",
-    "parameters": {"type": "object", "required": ["song"], "properties": {
+    "parameters": {"type": "object", "required": ["song", "sections"], "properties": {
         "song": actions._SONG,
-        "sections": dict(actions._NUMBERS, description="Every section number to play, in order, with the ones in between. Leave out only to use an arrangement the song already has"),
+        "sections": dict(actions._NUMBERS, minItems=0, description="Every section number to play, in order, with the ones in between. [] only to use an arrangement the song already has"),
         "name": {"type": "string", "description": "A short name for the new arrangement, such as Tag"},
         "arrangement": {"type": "string", "description": "The name of an arrangement the song already has, instead of sections"},
         "service": {"type": "string", "description": "Only when they mean another service than the one Bridgework looked up: its folder from read_service"},
@@ -463,7 +463,7 @@ PART = {
     "description": "Show the person a change to one part of what a song plays now: a different intro or ending, a section added, or one left out. Everything else stays as it is. Saves nothing.",
     "parameters": {"type": "object", "required": ["song", "part"], "properties": {
         "song": actions._SONG,
-        "part": {"type": "string", "description": "The part of what it plays now that changes, such as intro, Chorus 2 or ending. Or beginning or end, to add something there"},
+        "part": {"type": "array", "items": {"type": "string"}, "description": "The part of what it plays now that changes, such as intro, Chorus 2 or ending. Every one of them, when several are left out. Or beginning or end, to add something there"},
         "play": {"type": "array", "items": {"type": "string"}, "description": "What plays there: section numbers or names, such as 7 or down chorus. Leave out to take the part out"},
         "how": {"type": "string", "enum": ["instead", "before", "after"], "description": "instead: replaces the part (the usual). before or after: added beside it, and the part stays"},
         "name": {"type": "string", "description": "A short name for the new arrangement, if they give one"},
@@ -512,8 +512,12 @@ def _bars(s: si.Song, sequence: list, labels: List[str]) -> Tuple[List[list], fl
         rows = [(p.name, p.dst_end - p.dst_start, p.src_start) for p in arrange.place(s, sequence)[0] if not si.is_count_in(p.name)]
     else:
         rows = [(n, b - a, a) for _, n, a, b in have]
-    at = {round(a, 3): labels[i] for i, (_, _, a, _) in enumerate(have)}
-    return [[at.get(round(src, 3), n), round(beats / s.numerator, 2)] for n, beats, src in rows], sum(b for _, b, _ in rows) * 60 / s.bpm
+    at = {round(a, 3): (labels[i], name) for i, (_, name, a, _) in enumerate(have)}
+
+    def called(n: str, src: float) -> str:
+        label_, name = at.get(round(src, 3), (n, n))
+        return f"{n} ({label_} music)" if _renamed(n, name) else label_
+    return [[called(n, src), round(beats / s.numerator, 2)] for n, beats, src in rows], sum(b for _, b, _ in rows) * 60 / s.bpm
 
 
 def _in_words(numbers: List[int], labels: List[str]) -> str:
@@ -581,6 +585,23 @@ def _playing(root: Path, use: dict, song: str, service: str = "") -> Tuple[list,
     return (list(r.get("sequence") or []), r["arrangement"] or "") if r else ([], "")
 
 
+def _renamed(called: str, section: str) -> bool:
+    """Whether a block goes by another section's name than the audio it plays: an Intro made of a chorus, Verse 1 on Verse 2's tracks."""
+    split = lambda n: (re.sub(r"[\W\d]+", "", n).lower(), re.sub(r"\D+", "", n))
+    (a, i), (b, j) = split(called), split(section)
+    return a != b or bool(i and j and i != j)
+
+
+def _sequence_of(s: si.Song, rows: List[dict]) -> list:
+    """What to save for rows of {"item": as saved or None, "at": the section it plays}."""
+    have = actions._sections(s)
+    seq = [have[r["at"]][1] if r["item"] is None else r["item"] for r in rows]
+    starts = [p.src_start for p in arrange.place(s, seq)[0] if not si.is_count_in(p.name)]
+    if any(abs(a - have[r["at"]][2]) > 1e-6 for a, r in zip(starts, rows)):      # a name alone would now mean another copy: say which
+        seq = [dict(x if isinstance(x, dict) else {"name": x}, audio=have[r["at"]][0]) for x, r in zip(seq, rows)]
+    return seq
+
+
 def _order(s: si.Song, sequence: list, sections: List[dict]) -> List[dict]:
     """What an arrangement plays, one row a block: {"item": as it's saved, "at": the section's place, "name", and its fullness}."""
     from . import setaudio
@@ -597,10 +618,9 @@ def _order(s: si.Song, sequence: list, sections: List[dict]) -> List[dict]:
             raise ValueError(f"The order this service has doesn't fit the song: {e}. Tell them so.") from None
         starts = {round(a, 3): i for i, (_, _, a, _) in enumerate(have)}
         out = [{"item": x, "at": starts[round(p.src_start, 3)]} for x, p in zip(items, placed)]
-    kind = lambda n: re.sub(r"[\W\d]+", "", n).lower()
     for row in out:
         mine, called = sections[row["at"]], arrange.item_parts(row["item"])[0] if row["item"] is not None else ""
-        row["name"] = called if called and kind(called) != kind(have[row["at"]][1]) else mine["name"]       # a block they renamed
+        row["name"] = called if called and _renamed(called, have[row["at"]][1]) else mine["name"]       # a block they renamed
         if "fullness" in mine:
             row["fullness"] = mine["fullness"]
     return [dict(row, name=x["name"]) for row, x in zip(out, label([{"name": row["name"]} for row in out]))]
@@ -614,12 +634,71 @@ def _find(word, rows: List[dict]) -> Tuple[List[int], bool]:
     return (exact, True) if exact else meant(m.group(1) or "", m.group(2), m.group(3) or "", rows) if m else ([], False)
 
 
-def change_part(root: Path, use: dict, text: str = "", song: str = "", part: str = "", play: Optional[list] = None, how: str = "instead",
+def change_parts(root: Path, use: dict, text: str = "", part=None, play: Optional[list] = None, name: str = "", service: str = "", **more) -> dict:
+    """change_part for each part given: several can be left out at once, and nothing else can be done to several."""
+    parts = [str(p) for p in (part if isinstance(part, list) else [part]) if p not in (None, "")]
+    if len(parts) < 2:
+        return change_part(root, use, text, part=parts[0] if parts else "", play=play, name=name, service=service, **more)
+    if play:
+        raise ValueError("Give one part when something plays there instead. To change several, call propose_change with every section number to play.")
+    c, out = {}, []
+    for p in parts:                                     # by the names it has now, which change as parts go
+        song = actions._song_folder(root, more.get("song") or use.get("song") or "")
+        s, got = actions._read(song), song_sections(root, more.get("song") or use.get("song") or "")
+        rows = _order(s, _playing(root, use, got["song"], service)[0], got["sections"])
+        hits, sure = _find(p, rows)
+        if not hits:
+            raise ValueError(f"What it plays now has no {p!r}. It plays: {', '.join(r['name'] for r in rows)}.")
+        out += [i for i in (hits[:1] if sure else hits) if i not in out]
+    keep = [r for i, r in enumerate(rows) if i not in out]
+    if not keep:
+        raise ValueError("That would leave nothing to play.")
+    have, was = actions._sections(s), _and([rows[i]["name"] for i in sorted(out)])
+    return propose(root, use, got["song"], name or "Shorter", service=service, part={
+        "sections": [r["at"] + 1 for r in keep], "part": True, "short": f"Without {was}", "what": f"That’s without {was}. The rest plays as it does now.",
+        "sequence": [{"audio": have[r["at"]][0], **r["item"]} if isinstance(r["item"], dict) else {"name": r["item"] or have[r["at"]][1], "audio": have[r["at"]][0]}
+                     for r in keep]})
+
+
+def _named(text: str, rows: List[dict]) -> List[int]:
+    """The places in rows that the message clearly names: "ch3", "the last chorus"."""
+    out = []
+    for m in SAID.finditer(text):
+        hits, sure = meant(m.group(1) or "", m.group(2), m.group(3) or "", rows)
+        out += [i for i in hits[:1] if sure and i not in out]
+    return out
+
+
+def missed(root: Path, use: dict, text: str, part=None, play: Optional[list] = None, song: str = "", service: str = "", **more) -> str:
+    """What to tell the model when it leaves out something other than what was said, or only some of it. "" when it fits."""
+    if play:
+        return ""
+    got = song_sections(root, song or use.get("song") or "")
+    rows = _order(actions._read(actions._song_folder(root, got["song"])), _playing(root, use, got["song"], service)[0], got["sections"])
+    mine: List[int] = []
+    for p in part if isinstance(part, list) else [part]:
+        hits, sure = _find(p or "", rows)
+        mine += hits[:1] if sure else hits
+    said = _named(text, rows)
+    left = [rows[i]["name"] for i in said if i not in mine]
+    if not left:
+        return ""
+    if mine and not set(mine) & set(said):
+        return (f"You left out {_and([rows[i]['name'] for i in mine])}, which they didn't say. They said {_and(left)}. Call change_part again, with part: "
+                + json.dumps(left) + ".")
+    return (f"You left out {_and([rows[i]['name'] for i in mine]) if mine else 'nothing'}, but they also named {_and(left)}. Read their message again. "
+            "If those should be left out, call change_part with every part to leave out. If you had it right, make the same call again.")
+
+
+def change_part(root: Path, use: dict, text: str = "", song: str = "", part: str = "", play: Optional[list] = None, how: str = "",
                 name: str = "", service: str = "") -> dict:
     """One part of what the song plays now, changed: everything else stays as it is, with its fades and cues."""
+    if not how:                                         # "repeat the last chorus before the ending"
+        beside = re.search(rf"\b(before|after)\s+(the\s+)?{re.escape(re.sub(r'^(the|its) +', '', str(part).strip().lower()))}(?!\w)", text.lower()) if part and play else None
+        how = beside.group(1) if beside else "instead"
     folder = actions._song_folder(root, song or use.get("song") or "")
     s, got = actions._read(folder), song_sections(root, song or use.get("song") or "")
-    sections, have = got["sections"], actions._sections(s)
+    sections = got["sections"]
     base, called = _playing(root, use, got["song"], service)
     rows = _order(s, base, sections)
     names, notes, new = ", ".join(r["name"] for r in rows), [], []
@@ -677,11 +756,7 @@ def change_part(root: Path, use: dict, text: str = "", song: str = "", part: str
     after = rows[:lo] + [{"item": None, "at": i} for i in new] + rows[hi:]
     if not after:
         raise ValueError("That would leave nothing to play.")
-    want = [have[r["at"]][2] for r in after]
-    seq = [have[r["at"]][1] if r["item"] is None else r["item"] for r in after]
-    starts = lambda q: [p.src_start for p in arrange.place(s, q)[0] if not si.is_count_in(p.name)]
-    if any(abs(a - b) > 1e-6 for a, b in zip(starts(seq), want)):      # a name alone would now mean another copy: say which
-        seq = [dict(x if isinstance(x, dict) else {"name": x}, audio=have[r["at"]][0]) for x, r in zip(seq, after)]
+    seq = _sequence_of(s, after)
     added = [sections[i]["name"] for i in new]
     was = _and([r["name"] for r in gone]) if gone else ""
     if added and gone:
@@ -729,7 +804,7 @@ def propose(root: Path, use: dict, song: str = "", name: str = "", sections: Opt
         a = next((a for a in saved if a["name"].lower() == name.lower()), None)
         if a is None:
             raise ValueError(f"The song has no arrangement called {name!r}. It has: {', '.join(a['name'] for a in saved) or 'none of its own'}. "
-                             "To make a new one, give its section numbers.")
+                             "To make a new one, call again with sections: every section number to play, in order.")
         c.update(name=a["name"], existing=True, sequence=a["sequence"], what=f"That’s the arrangement {got['title']} already has.", short="Already saved with the song")
     c["then"], seconds = _bars(s, c["sequence"], labels)
     c["now"], was = _bars(s, [], labels)
@@ -779,6 +854,7 @@ class Chat:
         self.turns: List[dict] = []
         self.steps: List[dict] = []
         self.rev, self.ids = 0, 0
+        self.flow: Optional[dict] = None            # an alternate intro being asked about (alt_intro.py)
         self.told = ""                              # what Bridgework added under the last message, for Settings > Local model
         self.job: Optional[dict] = None             # {"since", "stop", "call"}
 
@@ -878,13 +954,29 @@ class Chat:
     def _answer(self, job: dict, past: List[dict], text: str, context: dict, picked: List[dict]) -> dict:
         def step(what: str, instead: bool = False) -> None:
             self._step(job, what, instead)
+        from . import alt_intro
+
+        def intro(flow: dict, answer: bool = False) -> Optional[dict]:
+            step("Working out the intro")
+            said, left = alt_intro.go(self.root, flow, text, picked, answer)
+            with self.lock:
+                if self.job is job:
+                    self.flow = left
+            return said
+        with self.lock:
+            flow, self.flow = self.flow, None
+        said = intro(flow, True) if flow else None
+        if said:
+            return said
         mine = [m["content"] for m in past if m["role"] == "user"][-2:]
         more, use = look_up(self.root, text, context, picked, self._waiting().get("song", ""), step, bool(MIXING.search(" ".join([*mine, text]))), self._waiting())
         with self.lock:
             if self.job is job:
                 self.told = more.strip()
+        if alt_intro.wanted(text):                          # not left to the model: small ones start the song there
+            return intro({"use": use, "text": text}) or {"text": STUCK}
         before = next((m["content"] for m in reversed(past) if m["role"] == "assistant"), "")
-        again = told = sent = False
+        again = told = sent = checked = False
         messages = [{"role": "system", "content": instructions()}, *past,
                     {"role": "user", "content": text + more}]
         list_, wrong = tools(), {}
@@ -903,7 +995,7 @@ class Chat:
                 messages += [{"role": "assistant", "content": m["content"]},
                              {"role": "user", "content": "[From Bridgework: you asked that already, and they answered. Use their answers and call an action now, or say in one sentence that the chat can't do it. Ask nothing.]"}]
                 continue
-            if not m["calls"] and not told and (PAST.search(text) or PROMISED.search(m["content"])):
+            if not m["calls"] and not told and (PAST.search(text) or PROMISED.search(m["content"]) or "[Shown" in m["content"]):
                 told = True
                 messages += [{"role": "assistant", "content": m["content"]}, {"role": "user", "content": "[From Bridgework: " + (
                     "you can't know that without looking. Call last_played now.]" if PAST.search(text) else "that was only said, not done. Call the action now.]")}]
@@ -922,7 +1014,7 @@ class Chat:
                         args = {k: v for k, v in c["args"].items() if k in PROPOSE["parameters"]["properties"] and v not in (None, "")}
                         if args.get("stop_before") and not re.search(r"\b(stop|pause|wait|break|hold|talk|pray|speak|read|announce)", text, re.I):
                             del args["stop_before"]         # small models add one nobody asked for
-                        few = isinstance(args.get("sections"), list) and len(args["sections"]) < 4
+                        few = not args.get("arrangement") and isinstance(args.get("sections"), list) and len(args["sections"]) < 4
                         if few and not sent and re.search(r"\bintro\b", text, re.I) and not re.search(r"\b(only|just|by itself)\b", text, re.I):
                             sent = True                     # the new intro and nothing after it
                             raise ValueError("That would play only those sections and then stop. To give the song another intro and keep the rest, call change_part.")
@@ -931,7 +1023,21 @@ class Chat:
                     if c["name"] == "change_part":
                         step("Putting the change together")
                         args = {k: v for k, v in c["args"].items() if k in PART["parameters"]["properties"] and v not in (None, "", [])}
-                        change = change_part(self.root, use, text, **args)
+                        if len([x for x in m["calls"] if x["name"] == "change_part"]) > 1 and not any(
+                                x["args"].get("play") for x in m["calls"]):        # one call for each part it leaves out
+                            args["part"] = [p for x in m["calls"] if x["name"] == "change_part"
+                                            for p in (x["args"].get("part") if isinstance(x["args"].get("part"), list) else [x["args"].get("part")])]
+                        play, part = args.get("play"), args.get("part")
+                        if _kind(str(part[0] if isinstance(part, list) and len(part) == 1 else part or "")) == "Intro" and isinstance(play, list) and len(play) == 1 and args.get("how", "instead") == "instead":
+                            sections = song_sections(self.root, str(args.get("song") or use["song"]))
+                            hit = [int(play[0]) - 1] if str(play[0]).strip().isdigit() else _find(play[0], sections["sections"])[0]
+                            if hit and 0 <= hit[0] < len(sections["sections"]):
+                                return intro({"use": dict(use, song=sections["song"]), "text": text, "source": hit[0]}) or {"text": STUCK}
+                        off = "" if checked else missed(self.root, use, text, **args)
+                        if off:
+                            checked = True
+                            raise ValueError(off)
+                        change = change_parts(self.root, use, text, **args)
                         return {"text": change["what"] + (" " + change["note"] if change.get("note") else ""), "change": dict(change, status="new")}
                     if c["name"] == "propose_mix":
                         step("Putting the mix together")
@@ -959,8 +1065,12 @@ class Chat:
             pass
         svc, _ = _items(self.root, {"service": use["service"]})
         near = [i["title"] for i in (svc or {}).get("items", []) if i.get("song")]
+        from . import app
+        at = (svc or {}).get("service") or use["service"]
+        here = next((s for s in app.saved_services(self.root) if s["folder"] == at), {})
         try:
-            return {"text": past.last_played(song, str(args.get("person") or ""), text, near, step)}
+            return {"text": past.last_played(song, str(args.get("person") or ""), text, near, step,
+                                             here=next((str(here[k]) for k in ("service_type_id", "service_type") if here.get(k)), ""))}
         except (ValueError, pc.NotSignedIn) as e:
             return {"text": str(e)}
         except (OSError, urllib.error.HTTPError):
@@ -991,7 +1101,7 @@ class Chat:
     def clear(self) -> None:
         self.stop()
         with self.lock:
-            self.job, self.turns, self.steps, self.told = None, [], [], ""
+            self.job, self.turns, self.steps, self.told, self.flow = None, [], [], "", None
             self.rev += 1
 
     # ---- a change: nothing is saved until Apply

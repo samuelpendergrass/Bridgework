@@ -7,6 +7,9 @@ services (made-up sections and tracks; nothing real is read). `run.py` sends eac
     llama-server -m <model.gguf> --port 9000 -c 16384 -np 1 --jinja
     python3 tests/local_model/run.py http://127.0.0.1:9000 /tmp/scores            # add only=tag,w1 for some of them, or think
 
+Requests for another intro (`w1`, `w2`, `i1` to `i8`, `v1` to `v5`) are answered by `bridgework/alt_intro.py`, mostly without the
+model, so leave them out when comparing models: 44 requests measure it.
+
 Each conversation is kept in the folder given, to read what the model was told and said. When Sam reports a request that went
 wrong, add it to `cases.py` with the right answer before changing the instructions, and run the others again: a wording that
 fixes one can break another.

@@ -42,12 +42,20 @@ Already on `main`, and staying there: `bridgework/actions.py` and the Claude des
   open anywhere else is still refused.
 - `local_model.py` and Settings > Local model: Ollama by default, or any program on this Mac with `/v1/chat/completions`. The
   models offered are `local_model.MODELS`; which one is best is still being tested.
-- "What key did Robin sing All Hail in last time?": `last_played` (`past.py`) reads Planning Center. It has no field for who
-  led a song, so the note on the song comes first, then who was scheduled, and the answer says which it is. Bridgework
-  words it and the turn ends there, so the model can't get the key wrong. A note naming someone else rules that day out.
+- "What key did Robin sing All Hail in last time?": `last_played` (`past.py`) reads Planning Center's past services, never ones
+  to come. "Last time" means at the kind of service they're in; one they name, a person, or "any service" looks wider, as does a song
+  that kind never had. Each date says which service it's from. If the last time was only a tag (by the name of the item, its
+  arrangement or a note), it gives the last full one too. (A song's own `song_schedules` lists only what's to come.) What's
+  read is kept until Bridgework quits. There's no field for who led a song, so the note on the song comes first, then who was
+  scheduled, and the answer says which it is. Bridgework words it, so the model can't get the key wrong. A note naming someone else
+  rules that day out.
 - One part changed ("use the turnaround as the intro"): `change_part` starts from what the song plays in the service, or the
   change that's waiting, and keeps the rest with its fades and cues, so the model never has to list the whole song. Another intro takes
   the place of the one there, unless they say "before" or "keep". It's saved as a new arrangement; the one it came from stays.
+- **Alternate intros** (`alt_intro.py`) don't go to the model, which kept starting the song at the section asked for. Bridgework hears
+  the wording, asks which section if it wasn't said, then whether Verse 1 drops down or plays on Verse 2's tracks with Verse 1's
+  lyrics. The intro is that section's music under the name Intro with its lyrics off, which also leaves the vocal tracks out. A
+  question has its answers as buttons (`ask` on the turn); typing one works, and anything else drops the question.
 - A mix ("without the electrics, pad quieter") is which tracks are off or changed. `propose_mix` takes the words and Bridgework
   finds the tracks. With nothing said it's shown with every track on, rather than asked about. Listen plays it exactly as it
   would be saved. Apply saves it with the song and uses it in the service; a song's first mix is also its default, as in Stem Mix.

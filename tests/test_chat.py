@@ -2,6 +2,7 @@
 import json
 import threading
 import time
+import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -206,6 +207,38 @@ def test_a_change_that_is_only_talked_about_is_asked_for_once(root, model):  # n
     assert _say(c, "again")["text"] == "I propose it." and not model.says                 # once, not for ever
 
 
+def test_leaving_out_several_parts_or_the_wrong_one(root, model):  # noqa: F811
+    c = chat.Chat(root)
+    part = lambda *p, **k: ("change_part", {"song": HAIL, "part": list(p), **k})
+    plays = lambda t: t["change"]["sections"]
+    model.says = [part("Chorus 2"), part("Chorus 2", "Chorus 3")]
+    t = _say(c, "hail is too long, take out ch2 and ch3")                # only half of it: it's told what else was named
+    assert plays(t) == [1, 2, 3, 5, 6, 8] and t["text"].startswith("That’s without Chorus 2 and Chorus 3.")
+    assert "they also named Chorus 3" in model.asked[1]["messages"][-1]["content"]
+    c.clear()
+    model.says = [part("ending"), part("Chorus 3")]
+    assert plays(_say(c, "hail again, but leave the last chorus off")) == [1, 2, 3, 4, 5, 6, 8]
+    assert 'didn\'t say. They said Chorus 3. Call change_part again, with part: ["Chorus 3"]' in json.loads(model.asked[3]["messages"][-1]["content"])["error"]
+    c.clear()
+    model.says = [("propose_change", {"song": HAIL, "sections": [], "arrangement": "Short"})]
+    assert _say(c, "use short for hail, the one with no intro")["change"]["name"] == "Short"
+    c.clear()
+    model.says = [part("Verse 2"), part("Verse 2")]                      # it was right the first time
+    assert plays(_say(c, "hail without v2, but keep ch2")) == [1, 2, 4, 5, 6, 7, 8]
+    c.clear()
+    model.says = [part("ending", play=["7"])]
+    assert plays(_say(c, "hail, repeat the last chorus before the ending")) == [1, 2, 3, 4, 5, 6, 7, 7, 8]
+    c.apply(c.state()["turns"][-1]["id"])
+    s = si.read_multitracks(root / "Library" / HAIL)
+    from bridgework import arrange
+    use = {"service": "", "item": "", "song": HAIL}
+    got = chat.change_parts(root, use, part=["Chorus 1", "Chorus 3"])     # from that arrangement, by the names it has now
+    assert got["sections"] == [1, 3, 4, 5, 6, 7, 8]
+    assert [p.src_start for p in arrange.place(s, got["sequence"])[0]][-2:] == [100, 116]
+    with pytest.raises(ValueError, match="Give one part"):
+        chat.change_parts(root, use, part=["Chorus 1", "Chorus 3"], play=["2"])
+
+
 def test_a_past_service_is_looked_up_and_never_made_up(root, model, monkeypatch):  # noqa: F811
     monkeypatch.setattr(past, "last_played", lambda song, person="", *a, **k: f"{song}, {person}")
     c = chat.Chat(root)
@@ -391,45 +424,81 @@ def _plays(ch):
     return [x[0] for x in ch["then"]]
 
 
-def test_another_intro_starts_from_what_the_service_plays(root, model):  # noqa: F811
-    # an arrangement with its own order, a fade, and a block called Intro that's really the instrumental
-    fade = {"name": "Verse 2", "audio": 3, "fade": 1}
-    _weekend(root, [{"name": "Intro", "audio": 5}, "Verse 1", fade, "Bridge", "Chorus", "Ending"])
+def _last_sequence(root, name):  # noqa: F811
+    return next(a for a in si.load_settings(root / "Library" / HAIL)["arrangements"] if a["name"] == name)["sequence"]
+
+
+def test_an_alternate_intro_keeps_the_song_going_from_verse_1(root, model):  # noqa: F811
+    # the weekend's own order, with a fade; its Intro is really the instrumental
+    _weekend(root, [{"name": "Intro", "audio": 5}, "Verse 1", {"name": "Verse 2", "audio": 3, "fade": 1}, "Bridge", "Chorus", "Ending"])
     c = chat.Chat(root)
-    model.says = [("change_part", {"song": HAIL, "part": "intro", "play": ["down chorus"], "how": "before"})]
     t = _say(c, "add a down chorus intro to the beginning of hail")
-    assert "What it plays now (Weekend): Intro, Verse 1, Verse 2, Bridge, Chorus 3, Ending." in model.asked[0]["messages"][-1]["content"]
+    assert not model.asked                                          # Bridgework hears it itself
+    assert t["text"] == "After the intro, should Verse 1 drop all the way down, or play with Verse 2’s dynamics and Verse 1’s lyrics?"
+    assert [a["label"] for a in t["ask"]] == ["Drop to Verse 1 dynamics", "Verse 2 dynamics, Verse 1 lyrics"] and not t.get("change")
+    t = _say(c, t["ask"][0]["send"])
     ch = t["change"]
-    assert _plays(ch) == ["Chorus 3", "Verse 1", "Verse 2", "Bridge", "Chorus 3", "Ending"]
-    assert t["text"] == "That’s Chorus 3 instead of Intro. The rest plays as it does now, from the arrangement “Weekend”."
+    assert _plays(ch) == ["Intro (Chorus 3 music)", "Verse 1", "Verse 2", "Bridge", "Chorus 3", "Ending"]
+    assert t["text"] == ("That’s the music of Chorus 3 as the intro, without lyrics or vocals, instead of Intro. "
+                         "The rest plays as it does now, from the arrangement “Weekend”.")
     c.apply(t["id"])
-    saved = next(a for a in si.load_settings(root / "Library" / HAIL)["arrangements"] if a["name"] == ch["name"])
-    assert saved["sequence"][2].get("fade") == 1                       # its fade came along
-    assert _state(root)["songs"]["b"]["arrangement"]["name"] == ch["name"] == "Chorus 3 intro"
+    seq = _last_sequence(root, "Chorus 3 intro")
+    assert seq[0] == {"name": "Intro", "audio": 7, "lyrics": -1} and seq[2]["fade"] == 1
+    assert _state(root)["songs"]["b"]["arrangement"]["name"] == "Chorus 3 intro"
     c.undo(t["id"])
     assert _state(root)["songs"]["b"]["arrangement"]["name"] == "Weekend"
 
 
-def test_a_section_as_the_intro_of_a_song_that_has_none_and_then_another_change(root, model):  # noqa: F811
+def test_verse_1_can_play_on_verse_2s_tracks_with_its_own_lyrics(root, model):  # noqa: F811
     c = chat.Chat(root)
-    model.says = [("change_part", {"song": HAIL, "part": "intro", "play": ["instrumental"]}), ("change_part", {"song": HAIL, "part": "bridge"})]
-    t = _say(c, "use the instrumental as the intro to hail")
-    assert _plays(t["change"]) == ["Instrumental", "Verse 1", "Chorus 1", "Verse 2", "Chorus 2", "Instrumental", "Bridge", "Chorus 3", "Ending"]
+    _say(c, "use the instrumental as the intro to hail")
+    t = _say(c, "verse 2 dynamics with verse 1 lyrics")
+    assert _plays(t["change"])[:3] == ["Intro (Instrumental music)", "Verse 1 (Verse 2 music)", "Chorus 1"]
+    assert "Verse 1 plays with Verse 2’s dynamics and Verse 1’s lyrics." in t["text"] and "vocal tracks" not in t["text"]      # it has none
+    assert t["change"]["sequence"][1] == {"name": "Verse 1", "audio": 3, "lyrics": 1}
+    # asked again with the answer in it: no questions, and verse 1 goes back to its own tracks
+    t = _say(c, "actually use the bridge as the intro, and drop all the way down to verse 1")
+    assert _plays(t["change"])[:3] == ["Intro (Bridge music)", "Verse 1", "Chorus 1"]
+    model.says = [("change_part", {"song": HAIL, "part": "bridge"})]
     t = _say(c, "and leave out the bridge")                            # from the change that's waiting, not the service
-    assert _plays(t["change"]) == ["Instrumental", "Verse 1", "Chorus 1", "Verse 2", "Chorus 2", "Instrumental", "Chorus 3", "Ending"]
+    assert _plays(t["change"]) == ["Intro (Bridge music)", "Verse 1", "Chorus 1", "Verse 2", "Chorus 2", "Instrumental", "Chorus 3", "Ending"]
 
 
-def test_an_intro_isnt_all_it_plays_and_takes_the_place_of_the_one_there(root, model):  # noqa: F811
+def test_it_asks_which_section_an_alternate_intro_uses(root, model):  # noqa: F811
+    c = chat.Chat(root)
+    t = _say(c, "let's do an alternate intro for hail")
+    assert t["text"] == "Which part of Hail should the intro use? It plays the music only, without the lyrics."
+    assert [a["label"] for a in t["ask"]] == ["Verse 1", "Chorus 1", "Verse 2", "Chorus 2", "Instrumental", "Bridge", "Chorus 3"]
+    t = _say(c, "chorus chords")
+    assert t["text"] == "Which one should Hail’s intro use?" and [a["label"] for a in t["ask"]] == ["Chorus 1", "Chorus 2", "Chorus 3"]
+    t = _say(c, t["ask"][1]["send"])
+    assert "dynamics" in t["text"]
+    assert _plays(_say(c, "drop it down")["change"])[:2] == ["Intro (Chorus 2 music)", "Verse 1"]
+    assert _say(c, "give hail a turnaround intro")["text"].startswith("Hail has no turnaround. Which part")
+    assert _say(c, "never mind")["text"] == "All right. Nothing was changed."
+    _say(c, "alternate intro for hail")                                 # something else instead of an answer goes to the model
+    model.says = ["Three songs."]
+    assert _say(c, "what's in this service?")["text"] == "Three songs." and not c.flow
+
+
+def test_what_sounds_like_an_alternate_intro():
+    from bridgework import alt_intro
+    yes = ["add a down chorus intro to the beginning of lord almighty", "use the turnaround as the intro to all hail king jesus", "alt intro for goodness",
+           "I want a different intro on this one", "swap the intro for the bridge", "start with chorus chords", "open hail with the turnaround", "make the turnaround the intro", "bridge 2 intro"]
+    no = ["skip the intro", "play it without the intro", "what's the intro?", "add the bridge before the intro", "intro, verse 1, chorus, then tag the bridge",
+          "add the intro again at the end", "tag hail starting from ch2 and ending with a down ch", "make a mix with no drums in the intro", "keep the intro and repeat the chorus"]
+    assert [t for t in yes if not alt_intro.wanted(t)] == [] and [t for t in no if alt_intro.wanted(t)] == []
+
+
+def test_an_intro_the_model_heard_is_worked_out_the_same_way(root, model):  # noqa: F811
     _weekend(root, [{"name": "Intro", "audio": 5}, "Verse 1", "Chorus", "Ending"])
     c = chat.Chat(root)
-    model.says = [("propose_change", {"song": HAIL, "sections": [6, 5], "name": "Alt intro"}),             # what a real one did
-                  ("change_part", {"song": HAIL, "part": "beginning", "play": ["bridge"], "how": "before"})]
-    t = _say(c, "add a bridge intro to the beginning of hail")
-    assert "call change_part" in model.asked[1]["messages"][-1]["content"]
-    assert _plays(t["change"]) == ["Bridge", "Verse 1", "Chorus 1", "Ending"]
+    model.says = [("change_part", {"song": HAIL, "part": "intro", "play": ["6"]})]
+    assert "dynamics" in _say(c, "could the bridge open hail this week?")["text"]
+    assert _plays(_say(c, "verse 1")["change"]) == ["Intro (Bridge music)", "Verse 1", "Chorus 1", "Ending"]
     use = {"service": _service_folder(root), "item": "b", "song": HAIL}
     both = chat.change_part(root, use, "add the bridge before the intro", part="intro", play=["bridge"], how="before")
-    assert _plays(both) == ["Bridge", "Instrumental", "Verse 1", "Chorus 1", "Ending"]
+    assert _plays(both) == ["Bridge", "Intro (Instrumental music)", "Verse 1", "Chorus 1", "Ending"]
 
 
 def test_changing_a_part_says_what_it_cant_find(root, model):  # noqa: F811
@@ -527,25 +596,32 @@ def church(monkeypatch):
     c.asked, c.plans = [], dict(Church.plans)
     rel = lambda **k: {n: {"data": {"type": n, "id": i}} for n, i in k.items()}
 
+    c.last = "2026-11-29T17:00:00Z"
+
     def get(self, url, **params):
         c.asked.append(url)
         part = url.strip("/").split("/")
         if url == "/songs":
-            return {"data": [{"type": "Song", "id": i, "attributes": {"title": t}} for i, t in c.titles.items()]}
-        if part[-1] == "song_schedules":
-            return {"data": [{"type": "SongSchedule", "id": p, "attributes": {"plan_dates": d, "plan_sort_date": d + "T17:00:00Z", "key_name": k, "service_type_name": "Sunday"},
-                              "relationships": rel(plan=p, service_type="7", item="i" + p)} for p, (d, k, _, _) in c.plans.items()] if part[1] == "1" else []}
-        _, _, notes, team = c.plans[part[3]]
+            return {"data": [{"type": "Song", "id": i, "attributes": {"title": t, "last_scheduled_at": c.last if i == "1" else None}} for i, t in c.titles.items()]}
+        if url == "/service_types":
+            return {"data": [{"type": "ServiceType", "id": i, "attributes": {"name": n}} for i, n in (("7", "Sunday"), ("8", "Youth"))]}
+        assert part[-1] != "song_schedules"                       # only the services to come: it found nothing in a real account
+        if part[-1] == "plans":                                   # as if "before" did nothing: the one to come is there too
+            return {"data": [{"type": "Plan", "id": p, "attributes": {"dates": d, "sort_date": d + "T17:00:00Z"}} for p, (d, *_) in c.plans.items()] if part[1] == c.kind else []}
+        _, key, notes, team = c.plans[part[3]]
         if part[-1] == "team_members":
             return {"data": [{"type": "PlanPerson", "id": str(i), "attributes": {"name": n, "team_position_name": pos, "status": st}} for i, (n, pos, st) in enumerate(team)]}
         me = "i" + part[3]
-        return {"data": [{"type": "Item", "id": me, "attributes": {"title": "Hail"}, "relationships": rel(song="1")},
-                         {"type": "Item", "id": "other", "attributes": {"title": "Morning Road"}, "relationships": rel(song="3")}],
+        return {"data": [{"type": "Item", "id": me, "attributes": {"title": "Hail", "item_type": "song", "key_name": key}, "relationships": rel(song="1")},
+                         {"type": "Item", "id": "other", "attributes": {"title": "Something Else", "item_type": "song"}, "relationships": rel(song="9")},
+                         {"type": "Item", "id": "talk", "attributes": {"title": "Message", "item_type": "item"}, "relationships": {}}],
                 "included": [{"type": "ItemNote", "id": str(i), "attributes": {"category_name": a, "content": b}, "relationships": rel(item=me)} for i, (a, b) in enumerate(notes)]
                 + [{"type": "ItemNote", "id": "x", "attributes": {"category_name": "Leader", "content": "Robin"}, "relationships": rel(item="other")}]}
+    c.kind = "7"
     monkeypatch.setattr(pc.Client, "get", get)
     monkeypatch.setattr(pc, "load_oauth", lambda: {"access_token": "T", "expires_at": 4e9})
     monkeypatch.setattr(past, "_SONGS", {})
+    monkeypatch.setattr(past, "_READ", {})
     return c
 
 
@@ -558,13 +634,72 @@ def test_who_sang_it_last_goes_by_the_schedule_and_says_so_then_by_a_note(root, 
                          "The last time a note names Robin: F, on 2026-09-06 (Sunday). The song’s note says “robin leading, big ending”.")
     assert len(model.asked) == 1 and not t.get("change")                   # the model doesn't get to reword it
     church.plans["92"] = ("2026-11-08", "G", [("", "Robin")], [])
+    past._READ.clear()
     assert past.last_played("hail", "Robin") == "G, on 2026-11-08 (Sunday). The song’s note says “Robin”."
 
 
 def test_when_it_was_last_played_and_by_nobody_by_that_name(root, model, church):  # noqa: F811
     assert past.last_played("Hail") == "You last played Hail (Live) on 2026-11-29 (Sunday), in A. The song’s note says “Mark”."
     assert past.last_played("Hail", "Zoe").startswith("I didn’t find Zoe with Hail (Live), in its notes or on the schedule. I looked at the last 4 times")
-    assert past.last_played("Morning Road") == "Planning Center has no past service with Morning Road."
+    assert past.last_played("Morning Road") == "I didn’t find Morning Road in your last 4 services, back to 2026-09-06."
+
+
+def test_past_services_are_read_once_and_an_old_song_from_its_last_date(root, model, church, monkeypatch):  # noqa: F811
+    church.last = "2026-11-08T17:00:00Z"                                  # every service counts, whatever date the song gives
+    assert "on 2026-11-29 (Sunday), in A" in past.last_played("Hail")
+    church.asked.clear()
+    past.last_played("Hail")
+    assert not any(u.endswith("/items") for u in church.asked)          # read already
+    monkeypatch.setattr(past, "LOOK", 0)
+    assert past.last_played("Hail") == "I didn’t find Hail (Live) in any past service I can see in Planning Center."
+
+
+def test_a_busy_planning_center_is_waited_for(root, model, church, monkeypatch):  # noqa: F811
+    real, busy, slept = pc.Client.get, ["once"], []
+    def get(self, url, **k):
+        if url.endswith("/items") and busy:
+            busy.pop()
+            raise urllib.error.HTTPError(url, 429, "slow down", {"Retry-After": "3"}, None)
+        return real(self, url, **k)
+    monkeypatch.setattr(pc.Client, "get", get)
+    monkeypatch.setattr(past.time, "sleep", slept.append)
+    assert "in A" in past.last_played("Hail") and slept == [3]
+
+
+def test_a_tag_is_named_and_the_last_full_one_given_too(root, model, church, monkeypatch):  # noqa: F811
+    """The song in several kinds of service, last as a tag, with one to come."""
+    play = lambda key, arrangement="Default Arrangement", item="Hail", song="1", title="Hail (Live)", notes=(): {
+        "song_id": song, "title": title, "item": item, "arrangement": arrangement, "key": key, "notes": list(notes)}
+    plans = {("7", "4"): ("2099-01-03", [play("F")]), ("8", "3"): ("2026-12-20", [play("B", "Tag")]),
+             ("7", "2"): ("2026-10-04", [play("A", "Full with tag", notes=[("", "tag the chorus twice")])]),
+             ("8", "1"): ("2026-10-04", [play("G")]), ("7", "0"): ("2026-09-06", [play("C")])}
+    monkeypatch.setattr(pc, "plans_before", lambda c, t, before: [pc.Plan(p, t, "", d, d + "T17:00:00Z") for (k, p), (d, _) in plans.items() if k == t and d < before])
+    monkeypatch.setattr(pc, "plan_songs", lambda c, t, p: plans[t, p][1])
+    monkeypatch.setattr(pc, "plan_team", lambda c, t, p: [])
+    who = " Planning Center doesn’t say who led it."
+    full = f" The last full one was 2026-10-04 (Sunday), in A. The same day, Youth in G.{who}"
+    assert past.last_played("Hail") == f"You last played Hail (Live) on 2026-12-20 (Youth), as a tag, in B.{who}{full}"
+    # "last time" is at this service, unless they name another, ask about any, or it never had it
+    sunday = f"You last played Hail (Live) on 2026-10-04 (Sunday), in A.{who}"
+    assert past.last_played("Hail", here="sunday") == past.last_played("Hail", here="7") == sunday
+    assert "2026-12-20 (Youth)" in past.last_played("Hail", text="when did youth last do hail", here="sunday")
+    assert "2026-12-20 (Youth)" in past.last_played("Hail", text="last time in any service", here="sunday")
+    c = chat.Chat(root)
+    model.says = [("last_played", {"song": HAIL})]
+    assert _say(c, "what key did we do hail in last time")["text"] == sunday
+    kept = {k: plans.pop(k) for k in (("7", "2"), ("7", "0"))}
+    past._READ.clear()
+    assert past.last_played("Hail", here="sunday").startswith("I didn’t find Hail (Live) in Sunday. In your other services: you last played Hail (Live) on 2026-12-20 (Youth)")
+    plans.update(kept)
+    for x in (play("B", item="Hail (Tag)"), play("B", notes=[("", "tag only")]), play("B", item="Morning Road / Hail (Live) tag", song="3", title="Morning Road")):
+        plans["8", "3"] = ("2026-12-20", [x])
+        past._READ.clear()
+        assert ", as a tag, in B." in past.last_played("Hail") and full in past.last_played("Hail")
+    plans["8", "3"] = ("2026-12-20", [play("B", "Tag", notes=[("Leader", "Robin")])])
+    plans["7", "0"] = ("2026-09-06", [play("C", notes=[("Leader", "Robin")])])
+    past._READ.clear()
+    assert past.last_played("Hail", "Robin", here="sunday") == ("B, on 2026-12-20 (Youth), as a tag. The song’s note says “Robin”. "
+                                                "For the full song: C, on 2026-09-06 (Sunday). The song’s note says “Robin”.")
 
 
 def test_a_made_up_past_is_never_shown(root, model, church):  # noqa: F811
@@ -596,3 +731,16 @@ def test_planning_center_out_of_reach_is_said_plainly(root, model, church, monke
         raise ConnectionError("no")
     monkeypatch.setattr(pc.Client, "get", down)
     assert _say(c, "when did we last play hail")["text"] == "Planning Center didn’t answer. Try again in a minute."
+
+
+def test_hearing_a_request_for_another_intro():
+    """Started at a section and carried on from there is another thing: coming back after the message, or a tag."""
+    from bridgework import alt_intro
+    for t in ("start from the turnaround then go to verse 1", "open hail with the down chorus instead of the regular intro", "intro should be the instrumental",
+              "start with the down chorus then goes into verse 1", "play the turnaround in place of the intro", "chorus chords up front then verse 1",
+              "for the intro do the turnaround", "have the intro be the last chorus", "use turnaround instead of intro"):
+        assert alt_intro.wanted(t), t
+    for t in ("start at the turnaround when we come back after the message", "start from the bridge", "tag from the bridge", "no intro this week",
+              "skip the intro and start with verse 1", "how long is the intro", "turn the electrics off in the intro", "repeat the intro",
+              "come back in at the bridge and go out"):
+        assert not alt_intro.wanted(t), t
