@@ -936,6 +936,7 @@ def test_vocals_off_in_a_section_asks_about_its_lyrics_and_other_wordings_are_he
     assert t["text"] == "With the vocals off in Bridge, should the lyrics stay up so people can sing, or go off too?"
     t2 = _say(c, t["ask"][0]["send"])
     assert t2["change"]["sequence"][2] == {"name": "Bridge", "vocals": False} and "with the vocals off and the lyrics on." in t2["text"]
+    assert _plays(t2["change"])[2] == "Bridge (no vocals)"
     c.cancel(t2["id"])
     _say(c, "no vocals on the bridge in hail")
     assert _say(c, t["ask"][1]["send"])["change"]["sequence"][2] == {"name": "Bridge", "vocals": False, "lyrics": -1}

@@ -534,23 +534,23 @@ def _bars(s: si.Song, sequence: list, labels: List[str]) -> Tuple[List[list], fl
     """[[name, bars]] of what plays, and its seconds; a part with borrowed bars has them third: [[from its bar, how many, whose]]. `labels`: what the song's own sections are called, by place."""
     have = actions._sections(s)
     if sequence:
-        rows = [(p.name, p.dst_end - p.dst_start, p.src_start, p.lyric_src, p.swap) for p in arrange.place(s, sequence)[0] if not si.is_count_in(p.name)]
+        rows = [(p.name, p.dst_end - p.dst_start, p.src_start, p.lyric_src, p.swap, p.no_vocals) for p in arrange.place(s, sequence)[0] if not si.is_count_in(p.name)]
     else:
-        rows = [(n, b - a, a, None, []) for _, n, a, b in have]
+        rows = [(n, b - a, a, None, [], False) for _, n, a, b in have]
     at = {round(a, 3): (labels[i], name) for i, (_, name, a, _) in enumerate(have)}
 
     own = {x[0]: labels[i] for i, x in enumerate(have)}
 
-    def called(n: str, src: float, words: Optional[int]) -> str:
+    def called(n: str, src: float, words: Optional[int], quiet: bool) -> str:
         label_, name = at.get(round(src, 3), (n, n))
         if words in own and own[words] != label_ and not _renamed(n, next(x[1] for x in have if x[0] == words)):
             return f"{own[words]} ({label_} music)"
-        return f"{n} ({label_} music)" if _renamed(n, name) else f"{label_} (instrumental)" if words == -1 else label_
+        return f"{n} ({label_} music)" if _renamed(n, name) else f"{label_} (instrumental)" if words == -1 else f"{label_} (no vocals)" if quiet else label_
 
     def lent(swap: list) -> list:
         out = [[round(a / s.numerator, 2), round(n / s.numerator, 2), next((labels[i] for i, x in enumerate(have) if x[2] - 1e-6 <= src < x[3] - 1e-6), "")] for a, n, src, _ in swap]
         return [out] if out else []
-    return [[called(n, src, words), round(beats / s.numerator, 2), *lent(swap)] for n, beats, src, words, swap in rows], sum(r[1] for r in rows) * 60 / s.bpm
+    return [[called(n, src, words, quiet), round(beats / s.numerator, 2), *lent(swap)] for n, beats, src, words, swap, quiet in rows], sum(r[1] for r in rows) * 60 / s.bpm
 
 
 def _in_words(numbers: List[int], labels: List[str]) -> str:
