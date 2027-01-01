@@ -217,6 +217,10 @@ def test_leaving_out_several_parts_or_the_wrong_one(root, model):  # noqa: F811
     c.clear()
     model.says = [part("ending"), part("Chorus 3")]
     assert plays(_say(c, "hail again, but leave the last chorus off")) == [1, 2, 3, 4, 5, 6, 8]
+    assert 'didn\'t say. They said Chorus 3. Call change_part again, with part: ["Chorus 3"]' in json.loads(model.asked[3]["messages"][-1]["content"])["error"]
+    c.clear()
+    model.says = [("propose_change", {"song": HAIL, "sections": [], "arrangement": "Short"})]
+    assert _say(c, "use short for hail, the one with no intro")["change"]["name"] == "Short"
     c.clear()
     model.says = [part("Verse 2"), part("Verse 2")]                      # it was right the first time
     assert plays(_say(c, "hail without v2, but keep ch2")) == [1, 2, 4, 5, 6, 7, 8]

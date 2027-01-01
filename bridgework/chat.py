@@ -659,9 +659,13 @@ def missed(root: Path, use: dict, text: str, part=None, play: Optional[list] = N
     for p in part if isinstance(part, list) else [part]:
         hits, sure = _find(p or "", rows)
         mine += hits[:1] if sure else hits
-    left = [rows[i]["name"] for i in _named(text, rows) if i not in mine]
+    said = _named(text, rows)
+    left = [rows[i]["name"] for i in said if i not in mine]
     if not left:
         return ""
+    if mine and not set(mine) & set(said):
+        return (f"You left out {_and([rows[i]['name'] for i in mine])}, which they didn't say. They said {_and(left)}. Call change_part again, with part: "
+                + json.dumps(left) + ".")
     return (f"You left out {_and([rows[i]['name'] for i in mine]) if mine else 'nothing'}, but they also named {_and(left)}. Read their message again. "
             "If those should be left out, call change_part with every part to leave out. If you had it right, make the same call again.")
 
@@ -977,7 +981,7 @@ class Chat:
                         args = {k: v for k, v in c["args"].items() if k in PROPOSE["parameters"]["properties"] and v not in (None, "")}
                         if args.get("stop_before") and not re.search(r"\b(stop|pause|wait|break|hold|talk|pray|speak|read|announce)", text, re.I):
                             del args["stop_before"]         # small models add one nobody asked for
-                        few = isinstance(args.get("sections"), list) and len(args["sections"]) < 4
+                        few = not args.get("arrangement") and isinstance(args.get("sections"), list) and len(args["sections"]) < 4
                         if few and not sent and re.search(r"\bintro\b", text, re.I) and not re.search(r"\b(only|just|by itself)\b", text, re.I):
                             sent = True                     # the new intro and nothing after it
                             raise ValueError("That would play only those sections and then stop. To give the song another intro and keep the rest, call change_part.")
