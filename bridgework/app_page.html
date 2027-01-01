@@ -160,6 +160,7 @@ tr.songopen{border-top:0;background:var(--sel-row2)}tr.songopen>td{padding:0 16p
 .sofacts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 14px;align-items:center}.sofacts>.label{align-self:start;line-height:36px}.sofacts>div{display:flex;flex-direction:column;gap:8px;min-width:0}.sofacts select{width:100%}
 .sosets summary{color:var(--soft);width:max-content}.sosets>div{margin-top:8px;max-width:760px}
 /* several songs ticked: what to do with them, in place of the headings, so the list doesn't move */
+.sortmore{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:10px;border-top:1px solid var(--line);margin-top:6px}
 .libtable .picking th{background:linear-gradient(var(--blue-bg),var(--blue-bg)),var(--pop)}.libtable th.pickbar{padding:0 16px 0 12px;text-transform:none;letter-spacing:0;color:var(--blue-lt);font-size:13px}
 .pickbar>div{display:flex;align-items:center;gap:10px;height:40px}.pickbar select{width:auto;max-width:210px;padding:4px 8px}.pickbar .names{flex:1;min-width:0;max-width:max-content;overflow:hidden;text-overflow:ellipsis;font-weight:400;opacity:.85}
 .box{padding:12px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);display:flex;flex-direction:column;gap:6px;font-size:13px}
@@ -1402,7 +1403,52 @@ function foldTree(){const fs=L.folders||[],top=p=>p.split("/")[0],byTop={};fs.fo
  const rank=p=>foldRank(byTop[top(p)]);
  return fs.slice().sort((a,b)=>(rank(a.path)-rank(b.path))||(a.path.toLowerCase()<b.path.toLowerCase()?-1:1))}
 function filtered(){const f=FILTERS.find(x=>x[0]===filt)[2];const w=q.trim().toLowerCase();
- return L.songs.filter(s=>inFold(s,fold)).filter(f).filter(s=>!w||[s.title,s.artist,s.key,s.folder,...s.arrangements.map(a=>a.label)].join(" ").toLowerCase().includes(w))}
+ return sortSongs(L.songs.filter(s=>inFold(s,fold)).filter(f).filter(s=>!w||[s.title,s.artist,s.key,s.folder,...s.arrangements.map(a=>a.label)].join(" ").toLowerCase().includes(w)))}
+// ---- the list's order, the same in every folder and kept on this Mac: {by, flip: the other way round, ago: the year Most played counts, 0 this one, 1 the last}.
+// Each: its name, the two ways it goes (the usual one first), and what a song has (null: nothing to go by, so it's last either way)
+const keyNum=k=>{const m=/^\s*([A-G])([b♭#♯]?)(m(?!aj))?/.exec(k||"");return m?"ABCDEFG".indexOf(m[1])*10+(/[b♭]/.test(m[2])?-2:m[2]?2:0)+(m[3]?1:0):null};
+const SORTS={name:["Name",["A to Z","Z to A"],s=>s.title],artist:["Artist",["A to Z","Z to A"],s=>s.artist||null],
+ key:["Key",["A to G","G to A"],s=>keyNum(s.key)],bpm:["BPM",["Slowest first","Fastest first"],s=>parseFloat(s.bpm)||null],
+ added:["Date added",["Newest first","Oldest first"],s=>s.added?-s.added:null],
+ last:["Last played",["Most recent first","Longest ago first"],s=>{const p=playOf(s);return p?-Date.parse(p.last):null}],
+ count:["Most played",["Most first","Least first"],s=>{const p=playOf(s);return p?-p.n:0}]};
+let SORT={by:"name",flip:false,ago:0,...recall("tb.app.sort",{})};if(!SORTS[SORT.by])SORT.by="name";
+const byTitle=(a,b)=>a.title.localeCompare(b.title,undefined,{numeric:true})||(a.artist||"").localeCompare(b.artist||"")||(a.version||"").localeCompare(b.version||"");
+function sortSongs(list){const of=SORTS[SORT.by][2],by=new Map(list.map(s=>[s,of(s)])),way=SORT.flip?-1:1;
+ return list.sort((a,b)=>{const x=by.get(a),y=by.get(b);if(x===null||y===null)return (x===null)-(y===null)||byTitle(a,b);
+  return way*(typeof x==="string"?x.localeCompare(y,undefined,{numeric:true}):x-y)||byTitle(a,b)})}
+// what the past services of the open folder played (plays.py), for the two that go by it. Read a few seconds at a time, latest
+// service first, so the list fills in from the top; kept until the folder or the Library's songs change, or half an hour
+const sortNeeds=()=>SORT.by==="last"||SORT.by==="count",sortYear=()=>new Date().getFullYear()-SORT.ago,yearOf=r=>new Date(r.date).getFullYear();
+let PLAYS={key:null,rows:[],more:true,busy:false,err:"",at:0,of:"",seen:null};
+// the services it counts: all it has read, or that year's
+const playRows=()=>SORT.by==="count"?PLAYS.rows.filter(r=>yearOf(r)===sortYear()):PLAYS.rows;
+function playOf(s){if(!PLAYS.seen){const m=PLAYS.seen=new Map();playRows().forEach(r=>r.songs.forEach(f=>{const p=m.get(f);p?p.n++:m.set(f,{n:1,last:r.date})}))}
+ return PLAYS.seen.get(s.folder)||null}
+async function needPlays(){if(!sortNeeds()||!L)return;
+ const since=SORT.by==="count"?new Date(sortYear(),0,1).toISOString().slice(0,19)+"Z":"",key=(fold||"")+"\n"+since+"\n"+L.songs.map(s=>s.folder).join("\n");
+ if(PLAYS.key!==key||Date.now()-PLAYS.at>18e5)PLAYS={key,rows:[],more:true,busy:false,err:"",at:Date.now(),of:"",seen:null};
+ const P=PLAYS;if(P.busy||P.err&&Date.now()-P.errAt<15e3||!P.more)return;P.busy=true;
+ try{const r=await api("api/library/plays?folder="+enc(fold||"")+"&since="+enc(since));P.rows=r.services;P.more=r.more;P.of=r.of;P.seen=null;P.err=""}
+ catch(e){P.err=e.data&&e.data.signed_out?"Sign in to Planning Center to sort by what you’ve played.":"Couldn’t read past services: "+e.message;P.signedOut=!!(e.data&&e.data.signed_out);P.errAt=Date.now()}
+ P.busy=false;if(PLAYS===P&&view==="library"){keepFocus(render);const n=document.getElementById("sortnote");if(n)n.textContent=playNote()}}
+// whose services it goes by, or how far back it has read
+const playNote=()=>{const R=PLAYS.rows;if(!sortNeeds()||PLAYS.err)return "";
+ return PLAYS.more?"Reading past services"+(R.length?", back to "+dayOf(R[R.length-1].date):"")+"…":
+  SORT.by==="count"&&!playRows().length?"No services with songs in "+sortYear()+(SORT.ago?".":" yet."):(PLAYS.of?"Goes by the services in "+PLAYS.of:"Goes by every service")+", from Planning Center."};
+const dayOf=t=>{const d=new Date(t);return d.toLocaleDateString([],{month:"short",day:"numeric",...(d.getFullYear()===new Date().getFullYear()?{}:{year:"numeric"})})};
+// what the order goes by, on each song (nothing for what its row says already)
+function sortFact(s){if(SORT.by==="added")return s.added?"Added "+dayOf(s.added*1000):"";
+ if(!sortNeeds()||PLAYS.err)return "";const p=playOf(s),rows=playRows();
+ if(SORT.by==="count")return p?(p.n===1?"Once":p.n+" times")+" in "+sortYear():PLAYS.more||!rows.length?"":"Not played in "+sortYear();
+ return p?"Played "+dayOf(p.last):PLAYS.more||!rows.length?"":"Not since "+dayOf(rows[rows.length-1].date)}
+function setSort(o){Object.assign(SORT,o);store("tb.app.sort",SORT);PLAYS.seen=null;if(PLAYS.err)PLAYS.key=null;render();const w=document.querySelector(".libtable");if(w)w.scrollTop=0;sortMenu()}
+function sortMenu(){const S=SORTS[SORT.by];
+ const years=SORT.by==="count"?h("div",{class:"seg",role:"group","aria-label":"Year"},...["This year","Last year"].map((t,i)=>h("button",{class:SORT.ago===i?"on":"","aria-pressed":SORT.ago===i?"true":"false",onclick:()=>setSort({ago:i})},t))):"";
+ popup("",[h("div",{class:"pcflist"},...Object.entries(SORTS).map(([k,[name]])=>h("button",{class:"navb","aria-pressed":k===SORT.by?"true":"false",onclick:()=>{if(k!==SORT.by)setSort({by:k,flip:false})}},h("span",{text:name}),h("span",{class:"n","aria-hidden":"true",text:k===SORT.by?"✓":""})))),
+  h("div",{class:"sortmore"},h("div",{class:"seg",role:"group","aria-label":"Order"},...S[1].map((t,i)=>h("button",{class:SORT.flip===!!i?"on":"","aria-pressed":SORT.flip===!!i?"true":"false",onclick:()=>setSort({flip:!!i})},t))),years,
+   sortNeeds()?h("div",{class:"note",id:"sortnote",role:"status",text:playNote()}):"")],
+  {id:"sortpop",anchor:document.getElementById("sortbtn"),width:270,label:"Sort songs"})}
 function song(f){return L&&L.songs.find(s=>s.folder===f)}
 function driveCell(s){const f=s.files,d=s.downloading;
  if(d){const i=dlInfo(d);return [h("div",{class:"optrow"},h("span",{class:"blue",style:"font-weight:600;font-size:13px",text:i.text}),dlBar(i.pct)),
@@ -1453,6 +1499,7 @@ function libraryView(){
   !strip&&anyStar&&(hidden||showAll)?h("button",{class:"navb dim","aria-expanded":showAll?"true":"false",onclick:()=>{store("tb.app.showother",!showAll);render()}},
    h("span",{class:"sico dim",text:showAll?"▾":"▸"}),h("span",{text:showAll?"Hide other folders":"Show "+hidden+" other folder"+(hidden===1?"":"s")})):"",
   );
+ if(sortNeeds())setTimeout(needPlays,0);
  const list=filtered(),online=list.filter(canPin);
  const search=h("input",{class:"search",id:"search",placeholder:"Search title, artist, key…",value:q,oninput:e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById("search");n.focus();n.setSelectionRange(p,p)}});
  const center=h("main",{class:"center lib"},
@@ -1464,8 +1511,9 @@ function libraryView(){
    h("button",{class:"btn","aria-label":"Refresh",title:"Refresh: look at the Library and Services folders on the Drive again (also happens when you come back to this window)",onclick:()=>rescan(true)},svg(ICON.refresh,16),h("span",{class:"rft",text:"Refresh"})),
    ...songBtns()),
   h("div",{class:"libbody"},dupBanner(),
+  sortNeeds()&&PLAYS.err?h("div",{class:"warnbox",role:"alert",style:"flex:none;flex-direction:row;align-items:center"},h("span",{class:"grow",text:PLAYS.err}),h("button",{class:"btn small",onclick:()=>{if(PLAYS.signedOut)go("settings","profile");else{PLAYS.key=null;render()}}},PLAYS.signedOut?"Sign in":"Try again")):"",
   L.songs.length?h("div",{class:"tablewrap libtable"+(list.length<4&&!openSong()?" few":"")},h("table",{},h("colgroup",{},...[0,1,2,3,4,5].map(i=>h("col",{class:"c"+i}))),
-   h("thead",{},h("tr",{class:picked.size?"picking":null},h("th",{class:"ck"},h("input",{type:"checkbox","aria-label":"Select all shown",checked:list.length>0&&list.every(x=>picked.has(x.folder)),onchange:e=>{list.forEach(x=>togglePick(x.folder,e.target.checked));render()}})),...(picked.size?[pickBar()]:["Song","Key · BPM","Arrangements","Song setup"].map(t=>h("th",{text:t})).concat(h("th",{},"Google Drive",online.length?h("button",{class:"linkbtn keepall",title:(online.length===1?"1 song":online.length+" songs")+" in this list not fully on this Mac. Shows them in Finder, selected. Right-click, then Offline access > Available offline: Google Drive downloads them and keeps them.",onclick:()=>keepLocal(online.map(s=>s.folder))},"Keep all"):""))))),
+   h("thead",{},h("tr",{class:picked.size?"picking":null},h("th",{class:"ck"},h("input",{type:"checkbox","aria-label":"Select all shown",checked:list.length>0&&list.every(x=>picked.has(x.folder)),onchange:e=>{list.forEach(x=>togglePick(x.folder,e.target.checked));render()}})),...(picked.size?[pickBar()]:[h("th",{},"Song",h("button",{class:"linkbtn keepall",id:"sortbtn","aria-haspopup":"dialog","aria-label":"Sort: "+SORTS[SORT.by][0],title:"Sorted by "+SORTS[SORT.by][0].toLowerCase()+", "+SORTS[SORT.by][1][+SORT.flip].toLowerCase()+". Click for another order",onclick:sortMenu},SORTS[SORT.by][0]+(SORT.flip?" ↑":" ↓")))].concat(["Key · BPM","Arrangements","Song setup"].map(t=>h("th",{text:t}))).concat(h("th",{},"Google Drive",online.length?h("button",{class:"linkbtn keepall",title:(online.length===1?"1 song":online.length+" songs")+" in this list not fully on this Mac. Shows them in Finder, selected. Right-click, then Offline access > Available offline: Google Drive downloads them and keeps them.",onclick:()=>keepLocal(online.map(s=>s.folder))},"Keep all"):""))))),
    h("tbody",{},...list.flatMap(s=>{const open=isOpen(s);return [h("tr",{class:"click"+(open?" sel":"")+(picked.has(s.folder)?" pick":""),tabindex:"0",draggable:"true","aria-selected":picked.has(s.folder)?"true":null,
      ondragstart:e=>dragStart(e,s),ondragend:()=>{dragIds=null;dropOff()},title:open?"Click to close it. Double-click to open it in the Song editor":"Click to see what's in it. Double-click to open it in the Song editor","data-song":s.folder,
      onclick:e=>rowClick(e,s,list),onkeydown:e=>rowKey(e,s,list)},
@@ -1473,7 +1521,7 @@ function libraryView(){
     h("td",{},h("div",{class:"songcell"},h("button",{class:"opencv","aria-expanded":open?"true":"false","aria-label":(open?"Close ":"Open ")+s.title,tabindex:"-1"},h("span",{"aria-hidden":"true",text:"▶"})),artThumb(s),h("div",{class:"songtext"},h("div",{class:"t1"},h("span",{text:s.title}),
       !lives(s,fold)?h("span",{class:"borrowtag",title:"Lives in "+homeName(s)+" and is loaned here: nothing is copied.",text:"Borrowed from "+homeName(s)}):"",
       isCopy(s)?h("span",{class:"borrowtag copy",title:"This song is in the Library twice. See the note above the list.",text:"Copy"}):""),
-     h("div",{class:"t2",text:[s.artist,s.version].filter(Boolean).join(" · ")})))),
+     h("div",{class:"t2",text:[s.artist,s.version].filter(Boolean).join(" · ")}),sortFact(s)?h("div",{class:"t2",text:sortFact(s)}):""))),
     h("td",{class:"mono",text:[s.key,fmtBpm(s.bpm)].filter(Boolean).join(" · ")||"—"}),
     h("td",{},open?h("span",{class:"dim",style:"font-size:13px",text:s.arrangements.length+" arrangement"+(s.arrangements.length===1?"":"s")}):h("div",{class:"arrchips"},s.arrangements.map(a=>h("span",{class:"arrchip"+(a.default?" base":""),title:a.label+(a.sections?" · "+a.sections+" sections":""),text:arrName(s,a)})))),
     h("td",{},setupCell(s)),

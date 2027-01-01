@@ -991,7 +991,7 @@ def song_entry(folder: Path, library: Path = None, fmap: dict = None, pins: Opti
                 imported=_imported_note(folder), set_lyrics=set_lyrics.summary(folder),
                 sets=(_import_marker(folder).get("arrangements") or {}), found=scan.found(folder),
                 custom=_custom_count(folder), downloading=download_state(fid, files), art=_art.find(folder),
-                pinned=drive_pins.is_pinned(folder, drive_pins.pinned_ids() if pins is None else pins))
+                pinned=drive_pins.is_pinned(folder, drive_pins.pinned_ids() if pins is None else pins), added=libids.added(folder))
 
 
 LOCK_FRESH = shared.STALE    # the editing Mac rewrites its lock every minute; one untouched this long is stale
@@ -1033,7 +1033,7 @@ def cached_entry(d: Path, lib: Path, fmap: dict, ids_out: dict = None, pins: Opt
                 borrowed=libids.borrowed_paths(got.get("info") or {}, fmap or {}, group),
                 importing=maybe_import_existing(fid, d, files) if look else False,
                 editing=shared.holder(lock) if lock and lock.get("app") != shared.APP_ID else None,
-                downloading=download_state(fid, files), pinned=drive_pins.is_pinned(d, pins))
+                downloading=download_state(fid, files), pinned=drive_pins.is_pinned(d, pins), added=libids.added(d))
 
 
 def library_payload(root: Path) -> dict:
@@ -2734,6 +2734,10 @@ def make_handler(state: dict):
                     return self._send(200, tools.loud_audio(self._query()), "application/octet-stream")
                 if path == "/api/library/progress":         # what the Library read is doing (the loading screen)
                     return self._send(200, PROGRESS)
+                if path == "/api/library/plays":            # what each past service played, to sort by (plays.py)
+                    from . import plays
+                    q = self._query()
+                    return self._send(200, plays.services(root(), q.get("folder", ""), q.get("since", "")))
                 if path == "/api/library/art":          # a song's artwork, small, for the Library list
                     from . import art
                     q = self._query()
