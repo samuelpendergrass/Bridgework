@@ -2,22 +2,30 @@
 
 Planning Center has no field for who led a song. The note on the song in that service usually says; without one, all it has
 is who was scheduled that day. The answer says which of the two it rests on. Bridgework words it, not the model.
+
+Reading the past services is the slow part, one request each. They don't change, so once one is SETTLED what it had is kept on this
+Mac (`path()`), and only new ones are asked for the next time.
 """
 from __future__ import annotations
 
 import datetime
+import json
 import re
+import threading
 import time
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Tuple
 
 from . import planning_center as pc
+from . import shared
 
 PLANS = 30                         # how many services with the song to look through for a person
 LOOK = 200                         # how many past services to read, to find the ones with the song
 AT_ONCE = 4                        # read at the same time; Planning Center allows 100 requests in 20 seconds
 FURTHER = 6                        # how many more, for a note that says so, once they were only scheduled
+SETTLED = 7                        # days after a service before what it had is kept for good
 KEEP = 600                         # seconds the list of songs is kept
 SINGS = re.compile(r"voc|voice|sing|lead|worship|choir|bgv|soprano|alto|tenor|harmon", re.I)
 TAG = re.compile(r"(?<!with )(?<!with a )(?<!w/ )(?<!w/)(?<!\+ )(?<!and )(?<!& )\btag\b", re.I)      # "Tag", not "Full with tag"
@@ -28,6 +36,61 @@ _SONGS: dict = {}
 _PLANS: dict = {}                  # the lists of past services, for KEEP seconds
 _TEAM: Dict[str, List[dict]] = {}  # who was scheduled, by plan
 _READ: Dict[str, List[dict]] = {}  # the songs of past services already read, by plan: they don't change, so the next question is quick
+_OLD: Dict[str, set] = {"songs": set(), "team": set()}      # the plans in each that are settled, so they're kept
+_new = False                       # whether there's any to save
+_DISK = threading.Lock()
+_from = None                       # the file _READ and _TEAM were filled from
+
+
+def path() -> Path:
+    return Path.home() / "Library" / "Application Support" / "Bridgework" / "past-songs.json"
+
+
+def remember() -> None:
+    """Take in what was read on other days, once."""
+    global _from
+    with _DISK:
+        if _from == path():
+            return
+        _from = path()
+        try:
+            d = json.loads(path().read_text(encoding="utf-8"))
+            for what, have in (("songs", _READ), ("team", _TEAM)):
+                for id_, rows in d[what].items():
+                    have.setdefault(id_, rows)
+                    _OLD[what].add(id_)
+        except (OSError, ValueError, KeyError, AttributeError, TypeError):
+            pass
+
+
+def keep() -> None:
+    """Save the settled services read since the last time."""
+    global _new
+    with _DISK:
+        if not _new:
+            return
+        _new = False
+        try:
+            path().parent.mkdir(parents=True, exist_ok=True)
+            shared.write_json(path(), {what: {i: have[i] for i in list(have) if i in _OLD[what]} for what, have in (("songs", _READ), ("team", _TEAM))}, indent=None)
+            path().chmod(0o600)             # names, and what's in the notes
+        except (OSError, ValueError):
+            pass
+
+
+def songs_in_plan(client: pc.Client, type_id: str, plan_id: str, when: str) -> List[dict]:
+    """What a past service had, asked for once. `when`: its time, as Planning Center gives it."""
+    return _once("songs", _READ, plan_id, when, lambda: pc.plan_songs(client, type_id, plan_id))
+
+
+def _once(what: str, have: Dict[str, List[dict]], plan_id: str, when: str, ask) -> List[dict]:
+    global _new
+    if plan_id not in have:
+        have[plan_id] = _patient(ask)
+        if when < f"{datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=SETTLED):%Y-%m-%dT%H:%M:%SZ}":
+            _OLD[what].add(plan_id)
+            _new = True
+    return have[plan_id]
 
 
 def _songs(client: pc.Client) -> List[dict]:
@@ -119,9 +182,7 @@ def _before(client: pc.Client, kind: str, until: str) -> List[pc.Plan]:
 
 
 def _team(client: pc.Client, play: dict) -> List[dict]:
-    if play["plan_id"] not in _TEAM:
-        _TEAM[play["plan_id"]] = _patient(lambda: pc.plan_team(client, play["service_type_id"], play["plan_id"]))
-    return _TEAM[play["plan_id"]]
+    return _once("team", _TEAM, play["plan_id"], play["sort"], lambda: pc.plan_team(client, play["service_type_id"], play["plan_id"]))
 
 
 def _tag(x: dict, title: str) -> Optional[bool]:
@@ -137,13 +198,11 @@ def _plays(client: pc.Client, title: str, ids: List[str], names: Dict[str, str],
     to come, so this reads the past ones themselves. `seen` is told how many were read and how far back."""
     from .cli import _loose_key
     step("Looking through past services", instead=True)
-    plans = sorted((p for t in names for p in _before(client, t, until)), key=lambda p: p.sort_date, reverse=True)[:LOOK]
 
     def read(p: pc.Plan) -> List[dict]:
-        if p.id not in _READ:
-            _READ[p.id] = _patient(lambda: pc.plan_songs(client, p.service_type_id, p.id))
-        return _READ[p.id]
+        return songs_in_plan(client, p.service_type_id, p.id, p.sort_date)
     with ThreadPoolExecutor(AT_ONCE) as pool:
+        plans = sorted((p for some in pool.map(lambda t: _before(client, t, until), names) for p in some), key=lambda p: p.sort_date, reverse=True)[:LOOK]
         for i in range(0, len(plans), AT_ONCE):
             some = plans[i:i + AT_ONCE]
             if any(p.id not in _READ for p in some):
@@ -179,11 +238,17 @@ def last_played(asked: str, person: str = "", text: str = "", near: Optional[Lis
     """The answer, in words. `here`: the kind of service they're in, by id or name. "Last time" means there, unless they name
     another; a person may have sung it at any. When the last time was only a tag, the last full one too.
     `before`: only services before this time. `told` is given what a question after this one goes on from."""
-    told = {} if told is None else told
+    remember()
+    try:
+        return _last_played(asked, person, text, near or [], step, client or pc.Client(), here, before, {} if told is None else told)
+    finally:
+        keep()
+
+
+def _last_played(asked: str, person: str, text: str, near: List[str], step, client: pc.Client, here: str, before: str, told: dict) -> str:
     step("Looking in Planning Center")
-    client = client or pc.Client()
     person = " ".join(str(person or "").split())[:60]
-    title, ids = find(_songs(client), asked, text, near or [])
+    title, ids = find(_songs(client), asked, text, near)
     now, seen, first = datetime.datetime.now(datetime.timezone.utc), {}, ""
     names = {t.id: t.name for t in pc.service_types(client)}
     some = {} if ANYWHERE.search(text) else {i: n for i, n in names.items() if n and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text, re.I)}

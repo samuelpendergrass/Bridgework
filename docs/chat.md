@@ -116,6 +116,7 @@ desktop add-on (`connect/claude/`), which has the same commands and questions (`
 
 ## Not there yet
 - Past services are only looked up by song, so not "what did we open with at Easter?".
+- A past service is read from Planning Center once and then kept on this Mac, from a week after it. A note added to it later than that isn't seen.
 - It can arrange songs and make mixes. Exports, lyrics, keys and changing a saved mix have no action, and it's told to say so.
 - In the Song view the new order is shown in the strip, above the box, not drawn into the Arrangements tab.
 - A small model still gets some requests wrong (`tests/local_model/` scores them), which is why nothing is saved before Apply.

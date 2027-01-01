@@ -1,4 +1,5 @@
 """The chat (chat.py) with a stand-in for the model: what it's told, what it may do, and that only Apply saves."""
+import datetime
 import gzip
 import json
 import re
@@ -1235,6 +1236,25 @@ def test_past_services_are_read_once_and_an_old_song_from_its_last_date(root, mo
     assert not any(u.endswith("/items") for u in church.asked)          # read already
     monkeypatch.setattr(past, "LOOK", 0)
     assert past.last_played("Hail") == "I didn’t find Hail (Live) in any past service I can see in Planning Center."
+
+
+def test_past_services_are_kept_on_this_mac_once_settled(root, model, church, monkeypatch):  # noqa: F811
+    def again():                                                          # as if Bridgework was closed and opened
+        for x in ("_READ", "_TEAM", "_PLANS", "_SONGS"):
+            monkeypatch.setattr(past, x, {})
+        monkeypatch.setattr(past, "_OLD", {"songs": set(), "team": set()})
+        monkeypatch.setattr(past, "_from", None)
+        church.asked.clear()
+        return past.last_played("hail", "Robin")
+    lately = (datetime.date.today() - datetime.timedelta(days=2)).isoformat()
+    church.plans["96"] = (lately, "D", [("Leader", "Mark")], [("Mark Hill", "Vocals", "C")])
+    first = again()
+    assert first.startswith("Probably G, on 2026-11-08") and len([u for u in church.asked if u.endswith("/items")]) == 5
+    assert json.loads(past.path().read_text())["songs"].keys() == {"91", "92", "93", "94"} and past.path().stat().st_mode & 0o77 == 0
+    assert again() == first                                               # only the one that may still be changed is read again
+    assert [u for u in church.asked if u.endswith(("/items", "/team_members"))] == ["/service_types/7/plans/96/items", "/service_types/7/plans/96/team_members"]
+    past.path().write_text("not json")
+    assert again() == first
 
 
 def test_a_question_after_one_about_the_past_goes_on_from_it(root, model, church):  # noqa: F811
