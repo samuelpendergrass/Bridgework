@@ -11,14 +11,74 @@ from . import lyric_text as lt
 from . import song_import as si
 
 
-def fix_section_references(song_folder: Path, res: dict) -> list:
+def _swap_places(song: si.Song, arrangements: list) -> dict:
+    """Where borrowed bars sit in the song's audio: {id(block): [(from, to, where they come from, the swap)]}, in beats."""
+    from . import arrange
+    out = {}
+    for a in arrangements or []:
+        items = [w for w in a.get("sequence") or [] if not si.is_count_in(arrange.item_parts(w)[0])]
+        if not any(arrange.item_swaps(w) for w in items):
+            continue
+        try:
+            placed = [p for p in arrange.place(song, items)[0] if not si.is_count_in(p.name)]
+        except ValueError:
+            continue
+        secs = si.source_sections(song)
+        for w, p in zip(items, placed):
+            rows = [(p.src_start + s["at"] * song.numerator, p.src_start + (s["at"] + s["bars"]) * song.numerator,
+                     secs[s["audio"]][1] + s["from"] * song.numerator, s) for s in arrange.item_swaps(w) if s["audio"] < len(secs)]
+            if rows:
+                out[id(w)] = rows
+    return out
+
+
+def _put_swaps(song: si.Song, arrangements: list, places: dict, halves: dict) -> bool:
+    """After a section's start or end moved: borrowed bars stay on the same audio, and keep playing the same audio.
+    `halves`: {id(block): the block after it}, where its section was split in two."""
+    from . import arrange
+    secs, bar, changed = si.source_sections(song), song.numerator, False
+    for a in arrangements or []:
+        seq = a.get("sequence") or []
+        if not any(id(w) in places for w in seq):
+            continue
+        items = [(k, w) for k, w in enumerate(seq) if not si.is_count_in(arrange.item_parts(w)[0])]
+        try:
+            placed = [p for p in arrange.place(song, [w for _, w in items])[0] if not si.is_count_in(p.name)]
+        except ValueError:
+            continue
+        todo, rows_after = {}, None
+        for (k, w), p in zip(items, placed):
+            rows = places.get(id(w)) or rows_after or []
+            rows_after = places.get(id(w)) if id(w) in halves else None
+            if not rows:
+                continue
+            new = []
+            for t0, t1, src, s in rows:
+                lo, hi = max(t0, p.src_start), min(t1, p.src_end)
+                src += lo - t0
+                i = next((i for i, (_, x, y) in enumerate(secs) if x - 1e-6 <= src < y - 1e-6), None)
+                if hi - lo > 1e-6 and i is not None:
+                    new.append({**s, "at": round((lo - p.src_start) / bar), "bars": max(1, round((hi - lo) / bar)), "audio": i,
+                                "from": round((src - secs[i][1]) / bar)})
+            todo[k] = new
+        for k, new in todo.items():
+            w = seq[k] if isinstance(seq[k], dict) else {"name": seq[k]}
+            if new != arrange.item_swaps(w):
+                w = {n: v for n, v in w.items() if n != "swap"}
+                seq[k], changed = (dict(w, swap=new) if new else w if len(w) > 1 else w["name"]), True
+    return changed
+
+
+def fix_section_references(song_folder: Path, res: dict, before: si.Song = None) -> list:
     """After sections were merged: arrangements that named the absorbed section use the surviving one's name, blocks
-    and takes that point at a section by number follow it, and any arrangement that still can't be laid out is listed."""
+    and takes that point at a section by number follow it, and any arrangement that still can't be laid out is listed.
+    `before`: the song as it was, when the audio stays where it is, so that borrowed bars keep to theirs."""
     from . import arrange
     song_folder = Path(song_folder)
     mapping, renamed = res.get("map"), {k.strip().lower(): v for k, v in (res.get("renamed") or {}).items()}
     cur = si.load_settings(song_folder)
     changed = False
+    places, halves = _swap_places(before, cur.get("arrangements")) if before else {}, {}
     for a in cur.get("arrangements") or []:
         for n, w in enumerate(a.get("sequence") or []):
             nm = arrange.item_parts(w)[0].strip().lower()
@@ -27,6 +87,11 @@ def fix_section_references(song_folder: Path, res: dict) -> list:
                     w["name"], changed = renamed[nm], True
                 if mapping and isinstance(w.get("audio"), int) and w["audio"] in mapping and mapping[w["audio"]] != w["audio"]:
                     w["audio"], changed = mapping[w["audio"]], True
+                for s in arrange.item_swaps(w) if mapping and not before else []:
+                    if mapping.get(s["audio"], s["audio"]) != s["audio"]:
+                        w["swap"] = [dict(x, audio=mapping.get(x["audio"], x["audio"])) for x in arrange.item_swaps(w)]
+                        changed = True
+                        break
             elif nm in renamed and str(w).strip().lower() == nm:
                 a["sequence"][n], changed = renamed[nm], True
     split, extra = res.get("split"), []
@@ -42,12 +107,15 @@ def fix_section_references(song_folder: Path, res: dict) -> list:
                     if isinstance(w, dict) and "fade" in w:      # a fade-out belongs at the end of the whole section
                         nxt["fade"] = w.pop("fade")
                     out.append(nxt if "fade" in nxt else split["new"])
+                    halves[id(w)] = True
                     changed = True
                 elif arrange.item_parts(w)[0].strip().lower() == old and a["name"] not in extra:
                     extra.append(a["name"])
             if split["unique"]:
                 a["sequence"] = out
         extra = [f"{n} (plays {split['name']} in more than one place; check each)" for n in extra]
+    if places:
+        changed = _put_swaps(si.read_multitracks(song_folder), cur.get("arrangements"), places, halves) or changed
     if changed:
         si.save_settings(song_folder, cur)
     if mapping:
@@ -76,6 +144,7 @@ def follow_made_moves(song_folder: Path, moves: dict, before: si.Song) -> list:
     arrangement's part chosen by hand, recorded takes, and the lining up of a file track by sections (its map
     pieces move with their section). A deleted section's lyrics and pieces go; a new one's lyrics are matched by
     its name. Returns the arrangements that need a look (fix_section_references)."""
+    from . import arrange
     song_folder = Path(song_folder)
     after = si.read_multitracks(song_folder)
     # arrangements' parts chosen by hand: a deleted section's goes back to being found by name; words taken from
@@ -88,6 +157,12 @@ def follow_made_moves(song_folder: Path, moves: dict, before: si.Song) -> list:
                 continue
             if isinstance(w.get("audio"), int) and w["audio"] not in moves:
                 del w["audio"]
+                gone = True
+            swaps = arrange.item_swaps(w)
+            if any(s["audio"] not in moves for s in swaps):      # bars borrowed from a deleted section: its own again
+                w["swap"] = [s for s in swaps if s["audio"] in moves]
+                if not w["swap"]:
+                    del w["swap"]
                 gone = True
             ly = w.get("lyrics")
             if isinstance(ly, int) and not isinstance(ly, bool) and ly >= 0 and moves.get(ly) != ly:
@@ -165,6 +240,7 @@ def _safe_set(rel: str) -> str:
 def clean_arrangements(items, imported: str = "") -> list:
     """[{name, sequence}] as saved: names trimmed, usable in a file name, unique;
     sequences are lists of section names (as Planning Center writes them)."""
+    from . import arrange
     out, seen = [], set()
     for a in items or []:
         if not isinstance(a, dict):
@@ -194,6 +270,8 @@ def clean_arrangements(items, imported: str = "") -> list:
                     item["vocals"] = False
                 if isinstance(x.get("bars"), int) and not isinstance(x.get("bars"), bool) and 0 < x["bars"] <= 200:
                     item["bars"] = x["bars"]                         # a shortened section
+                if arrange.item_swaps(x):
+                    item["swap"] = arrange.item_swaps(x)             # some of its bars play other bars of the song
                 f = x.get("fade")
                 if f == "all" or isinstance(f, int) and not isinstance(f, bool) and 0 < f <= 200:
                     item["fade"] = f                                 # the stems fade out at its end
@@ -262,6 +340,7 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
                "src_end": p.src_end, "start": p.dst_start, "end": p.dst_end,
                "lyrics": (lambda v: -1 if v is None else v)(si.lyric_section(p, index)),
                "no_lyrics": p.lyric_src == -1, "no_vocals": p.no_vocals,
+               "swap_quiet": any(not w[3] for w in p.swap),      # borrowed bars with the vocal tracks off
                "guide": [p.guide[0], p.guide[1]] if p.guide else None,
                "guide_off": p.guide_off, "guide_says": says(p), "alt": p.lyric_alt, "guide_lib": bool(p.guide_lib),
                "guide_missing": not p.guide_off and not p.guide_lib and w is not None and not has_cue(p.name)
@@ -285,5 +364,6 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
                 "set": {"file": set_rel, "key": ss.key, "bpm": ss.bpm,
                         "notes": [n.split("] ", 1)[-1] for n in ss.notes if n.startswith("[")]},
                 "plan": setaudio.play_plan(ss)}
-    regions = {"stems": play(placements), "vocal": play([p for p in placements if p.lyric_src != -1 and not p.no_vocals])}
+    pieces = si.swapped(placements)
+    regions = {"stems": play(pieces), "vocal": play([p for p in pieces if p.lyric_src != -1 and not p.no_vocals])}
     return {"blocks": blocks, "cuts": cuts, "beats": beats, "regions": regions, "click_end": si.click_end(song, placements)}
