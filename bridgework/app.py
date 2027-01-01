@@ -36,7 +36,7 @@ from . import shared
 from . import timing
 from . import applog
 from .applog import log
-from . import actions, existing_lyrics, editor, scan, set_lyrics, tools
+from . import actions, chat, existing_lyrics, editor, scan, set_lyrics, tools
 from . import lyric_text
 from . import layout as paths
 from . import refresh
@@ -184,7 +184,7 @@ def one_walk(reuse: float = 0.0):
 
 
 REUSE_WALK = ("/api/pc/plan", "/api/services")      # GETs that may use a recent walk
-KEEP_WALK = ("/api/service/state", "/api/service/listen")                  # POSTs that can't change which songs the Library holds
+KEEP_WALK = ("/api/service/state", "/api/service/listen", "/api/chat/sections", "/api/chat/send", "/api/chat/stop")                  # POSTs that can't change which songs the Library holds
 
 
 def forget_walks() -> None:
@@ -2791,6 +2791,8 @@ def make_handler(state: dict):
                     return self._send(200, {"services": saved_services(root())})
                 if path == "/api/actions":                  # what an AI can ask for (the add-on in connect/claude)
                     return self._send(200, actions.listing())
+                if path == "/api/chat" or path.startswith("/api/chat/"):
+                    return self._send(200, chat.get(root(), path, self._query()))
                 if path == "/api/services/offline":
                     return self._send(200, offline_state(root(), detail=self._query().get("debug") == "1"))
             except (pc.NotSignedIn, ConnectionError) as e:
@@ -2830,6 +2832,8 @@ def make_handler(state: dict):
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 if path.startswith("/api/actions/"):
                     return self._send(200, actions.run(root(), path[len("/api/actions/"):], body))
+                if path.startswith("/api/chat/"):
+                    return self._send(200, chat.post(root(), path, body))
                 if path == "/api/tools/pro/write":          # needs the ProPresenter styles in Config/Template
                     return self._send(200, tools.remember(tools.pro_write(body, root(),
                                                                           load_config().get("propresenter_library") or "")))
@@ -3217,7 +3221,8 @@ def stop_server(state: dict) -> None:
         threading.Timer(0.4, server.shutdown).start()
 
 
-QUIET_POSTS = ("/api/service/state", "/api/tools/spanish/save", "/api/tools/spanish/progress")     # saved as you go: too many to log one by one
+QUIET_POSTS = ("/api/service/state", "/api/tools/spanish/save", "/api/tools/spanish/progress",
+               "/api/chat/sections")     # saved as you go, or asked while typing: too many to log one by one
 
 
 def start_log(root: Path) -> None:
@@ -3267,5 +3272,6 @@ PAGE_FILE = Path(__file__).parent / "app_page.html"
 def app_page(root: Path) -> bytes:
     """The app's page, with this Mac's theme and the church's section colours (the Song editor's) for song maps."""
     from .pro_build import section_colors
-    return themes.dress(PAGE_FILE.read_text(encoding="utf-8"), "app", load_config().get("theme"),
+    html = PAGE_FILE.read_text(encoding="utf-8").replace("__CHAT_JS__", PAGE_FILE.with_name("chat_page.js").read_text(encoding="utf-8"), 1)
+    return themes.dress(html, "app", load_config().get("theme"),
                         section_colors(paths.read_settings(root))).encode("utf-8")

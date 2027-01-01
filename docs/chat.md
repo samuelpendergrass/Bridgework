@@ -26,12 +26,25 @@ Already on `main`, and staying there: `bridgework/actions.py` and the Claude des
   buttons. "Show in service" goes to the page with the strip showing the change.
 - While it works, it says what it's doing and for how long, with Stop, and the page can still be used.
 
-**Section shorthand** (shown to the owner, not yet answered): typing "ch2" opens a list of the song's real sections.
-- One clear match is highlighted, and typing on uses it. An unclear one ("down chorus") has to be picked; the best guess is
-  first and says why ("Quietest, drums drop out"). That needs the song's tracks; without them it only lists the choruses.
+**Section shorthand.** Typing "ch2" opens a list of the song's real sections.
+- One clear match is highlighted, and typing on uses it. An unclear one ("down chorus") is picked from the list; the best
+  guess is first and says why ("Quietest, drums drop out"). That needs the song's tracks; without them it only lists the choruses.
+  Esc leaves it as typed.
 - A picked section becomes a label in its section color, and the model is given that exact section, not the shorthand.
 - The song is the one named, or else the one selected.
 
-## To work out when building
-- `actions.py` refuses to change a song that's open in the Song editor. The strip lives in that editor, so it needs a way through.
-- Showing a change on the page before it's saved: today `try_arrangement` only works it out.
+## How it's built
+- `chat.py` looks up the service, the song and the sections the words mean before the model sees a message, so a small model
+  has less to get wrong. The model has `read_service`, `read_song` and `propose_change`; nothing it can call saves anything.
+- Bridgework writes what a change does ("That's the song from Chorus 2 to its own ending") from the section numbers, not the model.
+- Apply saves the arrangement and uses it in the service, or neither. Undo takes back both, unless something was changed since.
+- A song open in the Song editor on this page: Apply asks to save what's unsaved, changes the song, and opens it again. A song
+  open anywhere else is still refused.
+- `local_model.py` and Settings > Local model: Ollama by default, or any program on this Mac with `/v1/chat/completions`. The
+  models offered are `local_model.MODELS`; which one is best is still being tested.
+- The conversation is kept until Bridgework quits.
+
+## Not there yet
+- It can only arrange songs. Mutes ("turn off the electrics") and exports have no action, so they aren't suggested.
+- In the Song view the new order is shown in the strip, above the box, not drawn into the Arrangements tab.
+- Not tried with a real model on a Mac: how good and how fast it is there is still the open question above.

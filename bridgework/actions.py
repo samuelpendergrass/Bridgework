@@ -308,12 +308,12 @@ def try_arrangement(root: Path, song: str, sections: list) -> dict:
     return out
 
 
-def add_arrangement(root: Path, song: str, name: str, sections: list) -> dict:
+def add_arrangement(root: Path, song: str, name: str, sections: list, session: str = "") -> dict:
     from . import editor
     folder = _song_folder(root, song)
     s = _read(folder)
     d = _describe(s, _numbers(s, sections))
-    with _MUTEX, _editing(folder):
+    with _MUTEX, _editing(folder, session):
         cur = si.load_settings(folder)
         have = [a for a in cur.get("arrangements") or [] if isinstance(a, dict)]
         new = editor.clean_arrangements([{"name": name, "sequence": d["sequence"]}], folder.name)[0]
@@ -368,7 +368,7 @@ def use_arrangement(root: Path, service: str, item: str, arrangement: str, stop_
             "now": now, "next": "Refresh Bridgework's page to see it. The Live set isn't rebuilt until someone builds it there."}
 
 
-def undo(root: Path) -> dict:
+def undo(root: Path, session: str = "") -> dict:
     with _MUTEX:
         log = _log()
         mine = [i for i, x in enumerate(log) if x.get("root") == str(Path(root).resolve())]
@@ -377,7 +377,7 @@ def undo(root: Path) -> dict:
         x = log[mine[-1]]
         if x["did"] == "add_arrangement":
             folder = Path(x["song"])
-            with _editing(folder):
+            with _editing(folder, session):
                 cur = si.load_settings(folder)
                 have = cur.get("arrangements") or []
                 if x["arrangement"] not in have:
@@ -411,20 +411,25 @@ def undo(root: Path) -> dict:
 # ---- saving -----------------------------------------------------------------------------------
 
 class _editing:
-    """Holds the song while it's changed; refuses when someone has it open in the Song editor."""
+    """Holds the song while it's changed; refuses when someone has it open in the Song editor. `session`: the page's own
+    Song editor window, when Apply was pressed beside it (chat.py). It saved first and reloads after, so its lock is kept."""
 
-    def __init__(self, folder: Path):
-        self.locks, self.sid = shared.Locks(Path(folder) / si.OUTPUT_FOLDER), "action-" + uuid.uuid4().hex
+    def __init__(self, folder: Path, session: str = ""):
+        self.locks, self.sid, self.session = shared.Locks(Path(folder) / si.OUTPUT_FOLDER), "action-" + uuid.uuid4().hex, session
 
     def __enter__(self):
         lock = self.locks.current()
+        if lock and self.session and lock.get("session") == self.session and shared.same_mac(lock):
+            self.sid = ""
+            return
         if lock:
             raise ValueError("The song is open in the Song editor on this computer. Go to another tab in Bridgework, then ask again."
                              if shared.same_mac(lock) else f"{shared.holder(lock)} is editing this song. Try again when they're done.")
         self.locks.acquire(self.sid)
 
     def __exit__(self, *a):
-        self.locks.release(self.sid)
+        if self.sid:
+            self.locks.release(self.sid)
 
 
 def _set_stop(state: dict, key: str, stop: bool) -> None:

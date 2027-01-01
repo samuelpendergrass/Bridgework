@@ -1,0 +1,309 @@
+"""The chat (chat.py) with a stand-in for the model: what it's told, what it may do, and that only Apply saves."""
+import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+
+from bridgework import actions, app, chat, local_model, shared
+from bridgework import song_import as si
+from test_actions import _state, root  # noqa: F401  (the library with Hail, whose last chorus is a down one)
+
+HAIL = "Hail-The Examples-C-120.00bpm"
+
+
+@pytest.fixture
+def model(root, monkeypatch):  # noqa: F811
+    """A program on this Mac that answers what it's told to, either way a real one does, and keeps what it was asked."""
+    class Model:
+        says, asked, paths, wait, ps = [], [], [], None, []
+    m = Model()
+    m.says, m.asked, m.paths = [], [], []
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _send(self, data, code=200):
+            b = json.dumps(data).encode()
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+        def do_GET(self):
+            self._send({"/api/version": {"version": "1"}, "/v1/models": {"data": [{"id": "some-model"}]},
+                        "/api/ps": {"models": [{"model": "gemma4:e4b-it-qat", "size": 7_000_000_000}]},
+                        "/api/tags": {"models": [{"model": "gemma4:e4b-it-qat", "size": 6_123_000_000}, {"model": "mine:latest", "size": 5},
+                                                 {"model": "big:cloud", "remote_host": "https://ollama.com"}]}}.get(self.path, {}))
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            m.asked.append(body)
+            m.paths.append(self.path)
+            if self.path == "/api/pull":
+                self.send_response(200)
+                self.end_headers()
+                for x in m.says.pop(0):
+                    self.wfile.write(json.dumps(x).encode() + b"\n")
+                return
+            if m.wait:
+                m.wait.wait(10)
+            says = m.says.pop(0)
+            if isinstance(says, int):
+                return self._send({"error": "model not found"}, says)
+            text, calls = (says, []) if isinstance(says, str) else ("", [says])
+            if self.path == "/api/chat":
+                return self._send({"message": {"role": "assistant", "content": text, "tool_calls": [{"function": {"name": n, "arguments": a}} for n, a in calls]}})
+            self._send({"choices": [{"message": {"content": text, "tool_calls": [
+                {"id": "x1", "function": {"name": n, "arguments": json.dumps(a)}} for n, a in calls]}}]})
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    m.address = f"http://127.0.0.1:{srv.server_address[1]}"
+    monkeypatch.setattr(local_model, "OLLAMA", m.address)
+    monkeypatch.setattr(local_model, "_tool", lambda name: None)          # never one that's really here
+    monkeypatch.setattr(chat, "_SERVICE", {})
+    monkeypatch.setattr(chat, "_SECTIONS", {})
+    local_model.configure({"model": "gemma4:e4b-it-qat"})
+    yield m
+    srv.shutdown()
+    srv.server_close()
+
+
+def _say(c, text, context=None):
+    c.send(text if isinstance(text, list) else [{"text": text}], context or {})
+    return _wait(c)
+
+
+def _wait(c):
+    end = time.time() + 20
+    while c.state()["busy"]:
+        assert time.time() < end
+        time.sleep(0.01)
+    return c.state()["turns"][-1]
+
+
+TAG = ("propose_change", {"song": HAIL, "sections": [4, 5, 6, 7, 8], "name": "Tag"})
+
+
+def test_a_change_is_shown_then_saved_by_apply_and_taken_back_by_undo(root, model):  # noqa: F811
+    c = chat.Chat(root)
+    before, settings = _state(root), si.load_settings(root / "Library" / HAIL)
+    model.says = [TAG]
+    t = _say(c, "tag hail after morning road, starting from ch2, through the bridge and ending with a down ch")
+    told = model.asked[0]["messages"]
+    assert '"ch2" is section 4 (Chorus 2).' in told[-1]["content"] and '"down ch" is section 7 (Chorus 3).' in told[-1]["content"]
+    assert "7 Chorus 3 (down, no Drums)" in told[-1]["content"] and "8 Ending" in told[-1]["content"]
+    assert {x["function"]["name"] for x in model.asked[0]["tools"]} == {"read_service", "read_song", "propose_change"}      # nothing that saves
+    assert model.asked[0]["options"]["num_ctx"] >= 8192 and model.asked[0]["think"] is False
+    assert t["text"] == "That’s the song from Chorus 2 to its own ending, so nothing is moved or repeated."
+    ch = t["change"]
+    assert (ch["name"], ch["status"], ch["item"], ch["follows"]) == ("Tag", "new", "b", "Straight after Morning Road, no stop")
+    assert [x[0] for x in ch["then"]] == ["Chorus 2", "Instrumental", "Bridge", "Chorus 3", "Ending"] and len(ch["now"]) == 8
+    assert (ch["was_seconds"], ch["seconds"]) == (64, 40)
+    assert _state(root) == before and si.load_settings(root / "Library" / HAIL) == settings       # nothing saved yet
+    c.apply(t["id"])
+    assert _state(root)["songs"]["b"]["arrangement"]["name"] == "Tag"
+    assert [a["name"] for a in si.load_settings(root / "Library" / HAIL)["arrangements"]] == ["Short", "Tag"]
+    with pytest.raises(ValueError, match="isn't waiting"):
+        c.apply(t["id"])
+    c.undo(t["id"])
+    assert not (_state(root).get("songs") or {}).get("b", {}).get("arrangement")
+    assert [a["name"] for a in si.load_settings(root / "Library" / HAIL)["arrangements"]] == ["Short"]
+    assert c.state()["turns"][-1]["change"]["status"] == "undone"
+
+
+def test_apply_works_beside_the_open_song_but_not_over_someone_else(root, model):  # noqa: F811
+    c = chat.Chat(root)
+    model.says = [TAG]
+    t = _say(c, "tag hail")
+    locks = shared.Locks(root / "Library" / HAIL / si.OUTPUT_FOLDER)
+    locks.acquire("this-page")
+    with pytest.raises(ValueError, match="open in the Song editor"):
+        c.apply(t["id"], "another-page")
+    assert c.state()["turns"][-1]["change"]["status"] == "new"
+    c.apply(t["id"], "this-page")
+    assert locks.current()["session"] == "this-page"           # the editor still has its song
+    c.undo(t["id"], "this-page")
+    assert locks.current()["session"] == "this-page"
+
+
+def test_it_is_all_saved_or_none_of_it(root, model, monkeypatch):  # noqa: F811
+    c = chat.Chat(root)
+    model.says = [TAG]
+    t = _say(c, "tag hail")
+    def no(*a):
+        raise ValueError("Someone saved this service just now")
+    monkeypatch.setattr(actions, "use_arrangement", no)
+    with pytest.raises(ValueError, match="just now"):
+        c.apply(t["id"])
+    assert [a["name"] for a in si.load_settings(root / "Library" / HAIL)["arrangements"]] == ["Short"]
+    assert c.state()["turns"][-1]["change"]["status"] == "new"
+
+
+def test_undo_leaves_what_was_changed_after_it(root, model):  # noqa: F811
+    c = chat.Chat(root)
+    model.says = [TAG]
+    t = _say(c, "tag hail")
+    c.apply(t["id"])
+    actions.run(root, "add_arrangement", {"song": HAIL, "name": "Other", "sections": [1]})
+    with pytest.raises(ValueError, match="Something else was changed"):
+        c.undo(t["id"])
+    actions.run(root, "undo", {})
+    c.undo(t["id"])
+
+
+def test_names_and_places_are_bridgeworks_to_work_out(root, model):  # noqa: F811
+    use = {"service": "", "item": "", "song": HAIL}
+    got = chat.propose(root, use, name="short", sections=[1, 2, 3])
+    assert got["name"] == "short 2" and not got["existing"]                          # the name is taken by another arrangement
+    assert got["what"].startswith("That’s the song from Verse 1 through Verse 2.") and "own ending" in got["what"]
+    got = chat.propose(root, use, name="Short")
+    assert got["existing"] and got["sections"] is None and [x[0] for x in got["then"]] == ["Verse 1", "Chorus 1", "Ending"]
+    assert chat.propose(root, use, name="No Inst", sections=[1, 2, 3, 4, 6, 7, 8])["what"] == "That’s the song without Instrumental."
+    short = lambda *n: chat._short(list(n), ["V1", "C1", "B1", "C2", "End"])
+    assert [short(2, 3, 4, 5), short(1, 2, 4, 5), short(2, 4), short(4), short(4, 2)] == [
+        "C1 to the ending", "Without B1", "C1 to C2, without B1", "C2", "2 sections, in a new order"]
+    assert chat.propose(root, use, name="Mix", sections=[7, 4, 8])["what"] == "The song jumps from Chorus 3 to Chorus 2 and from Chorus 2 to Ending."
+    assert chat.propose(root, use, name="Tag", sections=[7, 8], only_save=True)["used"] is False
+    with pytest.raises(ValueError, match="no arrangement called"):
+        chat.propose(root, use, name="Nope")
+    with pytest.raises(ValueError, match="no section 9"):
+        chat.propose(root, use, name="Tag", sections=[9])
+
+
+def test_a_picked_section_and_the_change_before_reach_the_model(root, model):  # noqa: F811
+    c = chat.Chat(root)
+    model.says = [TAG, ("propose_change", {"song": HAIL, "sections": [4, 6, 7, 8], "name": "Tag"})]
+    first = _say(c, [{"text": "Start from "}, {"section": 4, "name": "Chorus 2", "song": HAIL}])
+    assert c.state()["turns"][0]["text"] == "Start from Chorus 2"
+    assert '"Chorus 2" is section 4.' in model.asked[0]["messages"][-1]["content"]
+    t = _say(c, "skip the instrumental")                      # no song named or selected: the one that's waiting
+    told = model.asked[1]["messages"]
+    assert "sections [4, 5, 6, 7, 8]. Not applied yet." in told[2]["content"] and '"instrumental" is section 5' in told[-1]["content"]
+    assert t["text"] == "That’s the song from Chorus 2 to its own ending, without Instrumental."
+    assert next(x for x in c.state()["turns"] if x["id"] == first["id"])["change"]["status"] == "replaced"
+
+
+def test_it_answers_looks_things_up_and_is_told_what_went_wrong(root, model):  # noqa: F811
+    c = chat.Chat(root)
+    model.says = [("read_song", {"song": "Quiet Harbor"}), ("add_arrangement", {"song": HAIL, "name": "x", "sections": [1]}), "It’s in E."]
+    assert _say(c, "what key is it in?")["text"] == "It’s in E."
+    said = model.asked[2]["messages"]
+    assert json.loads(said[3]["content"])["key"] == "E" and said[3]["tool_name"] == "read_song"
+    assert "no action 'add_arrangement'" in said[5]["content"]
+    model.says = [("propose_change", {"song": HAIL, "sections": [99], "name": "x"})] * 3
+    assert _say(c, "tag it")["text"].startswith("I couldn’t work that out.")          # it isn't asked for ever
+
+
+def test_stop_ends_it_while_the_model_is_thinking(root, model):  # noqa: F811
+    c = chat.Chat(root)
+    model.wait, model.says = threading.Event(), [TAG]
+    c.send([{"text": "tag hail"}], {})
+    end = time.time() + 10
+    while not model.asked:
+        assert time.time() < end
+        time.sleep(0.01)
+    assert c.state()["steps"][-1] == {"text": "Working it out", "done": False}
+    with pytest.raises(ValueError, match="still working"):
+        c.send([{"text": "and another"}], {})
+    c.stop()
+    assert _wait(c)["error"] == "stopped"
+    model.wait.set()
+
+
+def test_another_program_on_this_mac_can_run_it(root, model):  # noqa: F811
+    local_model.configure({"address": model.address + "/v1"})
+    assert local_model.config()["model"] == ""                 # it has its own models
+    st = local_model.status()
+    assert [m["id"] for m in st["models"]] == ["some-model"] and st["running"] and not st["ready"]
+    local_model.configure({"model": "some-model"})
+    model.says = [("read_service", {}), "All set."]
+    assert _say(chat.Chat(root), "what's this week?")["text"] == "All set."
+    assert set(model.paths) == {"/v1/chat/completions"}
+    assert model.asked[1]["messages"][-1]["tool_call_id"] == "x1"
+    for bad in ("https://api.example.com", "http://192.168.1.4:1234", "http://localhost"):
+        with pytest.raises(ValueError):
+            local_model.configure({"address": bad})
+
+
+def test_without_a_model_it_says_where_to_get_one(root, model, monkeypatch):  # noqa: F811
+    local_model.configure({"model": ""})
+    with pytest.raises(ValueError, match="Settings > Local model"):
+        chat.Chat(root).send([{"text": "hi"}], {})
+    local_model.configure({"model": "gone"})
+    model.says = [404]
+    assert "isn't on this Mac any more" in _say(chat.Chat(root), "hi")["text"]
+    monkeypatch.setattr(local_model, "OLLAMA", "http://127.0.0.1:9")
+    assert "Ollama, the program that runs the model, isn't on this Mac" in _say(chat.Chat(root), "hi")["text"]
+
+
+def test_settings_lists_downloads_and_picks_models(root, model):  # noqa: F811
+    st = local_model.status()
+    have = {m["id"]: m["have"] for m in st["models"]}
+    assert have == {"gemma4:e4b-it-qat": True, "gemma4:12b-it-qat": False, "qwen3.5:9b": False, "mine:latest": True}     # no cloud ones
+    assert st["ready"] and st["loaded"] == 7_000_000_000
+    local_model.configure({"model": ""})
+    model.says = [[{"status": "pulling manifest"}, {"status": "pulling", "digest": "a", "total": 100, "completed": 100}, {"status": "success"}]]
+    local_model.download("qwen3.5:9b")
+    end = time.time() + 10
+    while local_model._JOB["running"]:
+        assert time.time() < end
+        time.sleep(0.01)
+    assert not local_model._JOB["error"] and local_model.config()["model"] == "qwen3.5:9b"
+    model.says = [[{"error": "no such model"}]]
+    local_model.download("gemma4:12b-it-qat")
+    while local_model._JOB["running"]:
+        assert time.time() < end
+        time.sleep(0.01)
+    assert "no such model" in local_model._JOB["error"]
+    with pytest.raises(ValueError):
+        local_model.download("anything")
+    model.says = [("read_song", {"song": "Morning Road"})]
+    assert local_model.try_it()["works"] is True
+
+
+def _row(name, fullness=None, **kw):
+    return dict({"name": name, "bars": 8}, **({} if fullness is None else {"fullness": fullness}), **kw)
+
+
+def test_shorthand_means_the_songs_own_sections():
+    def said(which, word, number, secs):
+        hits, sure = chat.meant(which, word, number, secs)
+        return [secs[i]["name"] for i in hits], sure
+    plain = [dict(x, section=i) for i, x in enumerate(chat.label([_row("Intro"), _row("Verse 1"), _row("Chorus", 90), _row("Verse 2"), _row("Chorus", 100),
+                                                                  _row("Bridge"), _row("Chorus", 30, out=["Drums"]), _row("Ending")]), 1)]
+    assert [x["name"] for x in plain if "Chorus" in x["name"]] == ["Chorus 1", "Chorus 2", "Chorus 3"] and plain[6]["down"]
+    assert said("", "ch", "2", plain) == (["Chorus 2", "Chorus 1", "Chorus 3"], True)
+    assert said("down", "chorus", "", plain) == (["Chorus 3", "Chorus 1", "Chorus 2"], False)       # has to be picked
+    assert said("last", "chorus", "", plain)[0][0] == "Chorus 3" and said("second", "verse", "", plain)[0][0] == "Verse 2"
+    assert said("", "chrous", "", plain)[0] == ["Chorus 1", "Chorus 2", "Chorus 3"]
+    assert said("", "outro", "", plain) == (["Ending"], True) and said("", "bridge", "", plain) == (["Bridge"], True)
+    assert said("", "tag", "", plain) == ([], False) and said("", "song", "", plain) == ([], False)
+    twice = chat.label([_row("Chorus 1"), _row("Chorus 1"), _row("Chorus 2")])
+    assert [x["name"] for x in twice] == ["Chorus 1", "Chorus 1 (2nd time)", "Chorus 2"]
+    got, sure = said("", "ch", "2", twice)
+    assert set(got[:2]) == {"Chorus 2", "Chorus 1 (2nd time)"} and not sure          # the one called that, or the second one sung
+
+
+def test_typing_shorthand_offers_the_sections_of_the_song_meant(root, model):  # noqa: F811
+    got = chat.sections_for(root, "Tag Hail after Morning Road. Start from ch2", {})
+    assert (got["typed"], got["start"], got["title"], got["sure"]) == ("ch2", 40, "Hail", True) and got["options"][0] == {"section": 4, "name": "Chorus 2", "why": "Full band"}
+    got = chat.sections_for(root, "and end with the down chorus", {"song": HAIL})
+    assert got["typed"] == "down chorus" and not got["sure"] and got["options"][0] == {"section": 7, "name": "Chorus 3", "why": "Quietest, drums drop out"}
+    for text in ("ch", "change", "start from ch2 ", "tag", ""):
+        assert chat.sections_for(root, text, {"song": HAIL}) == {}
+    assert chat.sections_for(root, "ch2", {}) == {}                       # no song to mean
+
+
+def test_the_page_can_reach_it(root, model):  # noqa: F811
+    assert chat.get(root, "/api/chat", {})["turns"] == [] and chat.get(root, "/api/chat/model", {})["ready"]
+    assert chat.post(root, "/api/chat/sections", {"text": "ch2", "context": {"song": HAIL}})["sure"]
+    model.says = ["Hello."]
+    chat.post(root, "/api/chat/send", {"parts": [{"text": "hi"}], "context": {}})
+    assert _wait(chat.chat(root))["text"] == "Hello."
+    assert chat.post(root, "/api/chat/clear", {})["turns"] == []
+    assert chat.post(root, "/api/chat/model", {"keep": 30, "think": True})["keep"] == 30 and app.load_config()["local_model"]["think"] is True
+    with pytest.raises(KeyError):
+        chat.post(root, "/api/chat/nope", {})
