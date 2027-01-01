@@ -191,6 +191,16 @@ def test_what_a_small_model_gets_wrong_is_settled_for_it(root, model):  # noqa: 
     assert "give arrangement 'Short'" in told("for youth do the short hail")[0] and "give arrangement" not in told("short hail, no bridge")[0]
     assert chat.songs_in("lose the intro on goodness", ["Goodness Of God", "Great Are You Lord"]) == [(18, "Goodness Of God")]
     assert chat.songs_in("great, do it", ["Great Are You Lord"]) == []
+    service = ["Amazing!", "Another One Like You", "At The Cross", "This Is Our God", "Goodness Of God", "More"]
+    named = lambda t: [x for _, x in chat.songs_in(t, service)]
+    for t in ("add another turnaround after Refrain 1", "Another turnaround after refrain 1", "add another one", "at the end, add a tag", "this is too long", "make it more quiet",
+              "that's amazing, now add a tag"):
+        assert named(t) == [], t
+    for t, want in (("make Amazing shorter", "Amazing!"), ("add a tag to amazing", "Amazing!"), ("amazing! needs another turnaround", "Amazing!"), ("add a tag to another one like you", "Another One Like You"),
+                    ("shorten Another One", "Another One Like You"), ("add a turnaround to at the cross", "At The Cross"), ("tag “more”", "More"), ("play More twice", "More"), ("slow goodness down", "Goodness Of God")):
+        assert named(t) == [want], t
+    assert chat.strayed("add another turnaround after refrain 1", "Another One Like You") and not chat.strayed("now the same on the next song", "Another One Like You")
+    assert not chat.strayed("shorten speak jesus", "I Speak Jesus") and not chat.strayed("shorten gog", "Goodness Of God")
     use = {"service": "", "item": "", "song": HAIL}
     got = chat.propose(root, use, arrangement="short", sections=[1, 2, 3], name="Short version")
     assert got["existing"] and got["name"] == "Short"                                    # a saved one that's named wins
@@ -1365,3 +1375,29 @@ def test_leaving_out_the_right_parts(root, model):  # noqa: F811
     model.says = [("propose_change", {"song": HAIL, "name": "Short", "sections": [1, 2]})]
     ch = _say(c, "use short for hail this sunday")["change"]
     assert ch["existing"] and ch["name"] == "Short"
+
+
+def test_another_isnt_the_song_another_one_like_you(root, model, monkeypatch):  # noqa: F811
+    """In one song, with one in the service whose title starts with an everyday word: the drop-down and the change stay on the open song."""
+    real = actions.read_service
+
+    def read(*a, **k):
+        svc = real(*a, **k)
+        for i in svc["items"]:
+            i["title"] = {"Morning Road": "Another One Like You"}.get(i["title"], i["title"])
+        return svc
+    monkeypatch.setattr(actions, "read_service", read)
+    other = next(i["song"] for i in read(root)["items"] if i["title"] == "Another One Like You")
+    assert other and other != HAIL
+    here = {"song": HAIL}
+    assert chat.sections_for(root, "add another turnaround after ch 1", here)["song"] == HAIL
+    assert chat._song_meant(root, "add a turnaround to another one like you after ch 1", here) == other
+    c = chat.Chat(root)
+    for say in ("add another turnaround after ch 1", [{"text": "add another turnaround after "}, {"section": 2, "name": "Chorus 1", "song": HAIL}]):
+        t = _say(c, say, here)
+        assert t["text"] == "Which section should the turnaround after Chorus 1 use?" and all(x["send"][0]["song"] == HAIL for x in t["ask"] if x["send"][0].get("song")), t
+        assert c.used["song"] == HAIL
+        c.clear()
+    # the model's own guess at that song is put right, unless they pointed away from this one
+    model.says = [("propose_change", {"song": other, "sections": [4, 5, 6, 7, 8], "name": "Tag"})]
+    assert _say(c, "play another chorus 2 through the end", here)["change"]["song"] == HAIL

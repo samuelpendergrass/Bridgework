@@ -251,20 +251,59 @@ def sections_for(root: Path, text: str, context: dict) -> dict:
 
 # ---- what a message is about ---------------------------------------------------------------------
 
+# words that are said all the time: a title isn't named by these alone ("another turnaround" isn't "Another One Like You")
+COMMON = set("""a about above add after again all almost alone already also always am an and another any anything are around as at away back bass be because
+been before beginning behind below better between big bigger both bring build but by can change chords click come coming could cut day did different do does
+done down drums during each else end ending enough entire even ever every everyone everything extra fade faster few finally first for forever from full get
+getting give go going good great guitar guitars had half hard has have having he hear her here high him his hold how i i'd i'll i'm i've if in inside instead into
+is it it's its just keep key keys last later lead leave less let let's like little long longer loud louder low lower make making many may maybe me middle
+might mix more most much music must my near need never new next nice nobody no not nothing now of off ok okay on once one only open or original other our out
+over pad part piano play playing please put quick quiet quieter raise ready really remove repeat right same see section service set she short shorter should simple
+since single skip slow slower so soft softer some someone something song soon sound start starting still stop straight such sure take tempo than thank thanks that
+that's the their them then there there's these they thing things think this those three through time to together tonight too track tracks try turn two under until
+up use using very version vocals wait want was way we well were what what's when where which while who whole why will with without working would yes yet you you're your""".split())
+SPEAKING = re.compile(r"\b(?:that['’]?s|that is|this is|it['’]?s|you['’]?re|sounds?|looks?|feels?|so|how|really|pretty|just|an?)\s+$")       # "that's amazing"
+
+
 def songs_in(text: str, titles: List[str]) -> List[Tuple[int, str]]:
-    """The songs named in it, by their title or its first words ("all hail"), and where."""
+    """The songs named in it, by their title or its first words ("all hail"), and where. Everyday words name one only as the
+    whole title, or with capitals or quotes that say it's a name."""
     words = [(m.start(), m.group()) for m in re.finditer(r"[\w'’]+", text.lower())]
     out = []
+
+    def name(i: int, k: int, whole: bool) -> bool:
+        at, end, said = words[i][0], words[i + k - 1][0] + len(words[i + k - 1][1]), [w.replace("’", "'") for _, w in words[i:i + k]]
+        if re.search(r"[\"“‘']$", text[:at]):
+            return True
+        starts = not re.search(r"[\w,;:)\"”]\s*$", text[:at])       # a sentence's first capital says nothing
+        if any(text[a].isupper() and w != "i" and not w.startswith(("i'", "i’")) for a, w in words[i + (1 if starts else 0):i + k]):
+            return True
+        if k == 1 and SPEAKING.search(text[:at].lower()):
+            return False
+        return whole and k > 1 or any(w not in COMMON and _kind(w) is None for w in said)
     for t in dict.fromkeys(titles):
         tw = re.findall(r"[\w'’]+", t.lower())
+        if not tw:
+            continue
         alone = len(tw) == 1 or len(tw[0]) > 5 and sum(x.lower().startswith(tw[0]) for x in set(titles)) == 1      # "goodness"
         for k in range(len(tw), 0 if alone else 1, -1):
-            i = next((i for i in range(len(words)) if [w for _, w in words[i:i + k]] == tw[:k]), None)
+            i = next((i for i in range(len(words) - k + 1) if [w for _, w in words[i:i + k]] == tw[:k] and name(i, k, k == len(tw))), None)
             if i is not None:
                 out.append((words[i][0], k, t))
                 break
     out = [x for x in out if not any(y[0] == x[0] and y[1] > x[1] for y in out)]      # two that start alike: the longer
     return [(at, t) for at, _, t in sorted(out)]
+
+
+def strayed(text: str, title: str) -> bool:
+    """Whether nothing they said points to this song, so the model only guessed it."""
+    words = re.findall(r"[\w'’]+", text.lower())
+    tw = re.findall(r"[\w'’]+", title.lower())
+    if songs_in(text, [title]) or re.search(r"\b(songs?|opener|closer|other one|next one|last one|first one|one (before|after))\b", text, re.I):
+        return False
+    if "".join(w[0] for w in tw) in words and len(tw) > 2:       # "gog"
+        return False
+    return not any(w not in COMMON and len(w) > 3 and difflib.get_close_matches(w, words, 1, .8) for w in tw)
 
 
 def _about(text: str, titles: List[str]) -> Optional[str]:
@@ -1394,6 +1433,13 @@ class Chat:
             messages.append({"role": "assistant", "content": m["content"], "calls": m["calls"]})
             for c in m["calls"]:
                 try:
+                    if c["name"] in ("propose_change", "change_part", "use_dynamics", "propose_mix") and c["args"].get("song") and use["song"]:
+                        try:
+                            other = song_sections(self.root, str(c["args"]["song"]))
+                        except ValueError:                  # said further on, in its own words
+                            other = None
+                        if other and other["song"] != use["song"] and strayed(" ".join([*mine, text]), other["title"]):
+                            c["args"] = dict(c["args"], song=use["song"])       # they're on this one, and named no other
                     if c["name"] == "cant_do":
                         return {"text": CANT.get(c["args"].get("about"), CANT["other"])}
                     if c["name"] == "propose_change":
