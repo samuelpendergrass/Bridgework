@@ -512,8 +512,12 @@ def _bars(s: si.Song, sequence: list, labels: List[str]) -> Tuple[List[list], fl
         rows = [(p.name, p.dst_end - p.dst_start, p.src_start) for p in arrange.place(s, sequence)[0] if not si.is_count_in(p.name)]
     else:
         rows = [(n, b - a, a) for _, n, a, b in have]
-    at = {round(a, 3): labels[i] for i, (_, _, a, _) in enumerate(have)}
-    return [[at.get(round(src, 3), n), round(beats / s.numerator, 2)] for n, beats, src in rows], sum(b for _, b, _ in rows) * 60 / s.bpm
+    at = {round(a, 3): (labels[i], name) for i, (_, name, a, _) in enumerate(have)}
+
+    def called(n: str, src: float) -> str:
+        label_, name = at.get(round(src, 3), (n, n))
+        return f"{n} ({label_} music)" if _renamed(n, name) else label_
+    return [[called(n, src), round(beats / s.numerator, 2)] for n, beats, src in rows], sum(b for _, b, _ in rows) * 60 / s.bpm
 
 
 def _in_words(numbers: List[int], labels: List[str]) -> str:
@@ -581,6 +585,23 @@ def _playing(root: Path, use: dict, song: str, service: str = "") -> Tuple[list,
     return (list(r.get("sequence") or []), r["arrangement"] or "") if r else ([], "")
 
 
+def _renamed(called: str, section: str) -> bool:
+    """Whether a block goes by another section's name than the audio it plays: an Intro made of a chorus, Verse 1 on Verse 2's tracks."""
+    split = lambda n: (re.sub(r"[\W\d]+", "", n).lower(), re.sub(r"\D+", "", n))
+    (a, i), (b, j) = split(called), split(section)
+    return a != b or bool(i and j and i != j)
+
+
+def _sequence_of(s: si.Song, rows: List[dict]) -> list:
+    """What to save for rows of {"item": as saved or None, "at": the section it plays}."""
+    have = actions._sections(s)
+    seq = [have[r["at"]][1] if r["item"] is None else r["item"] for r in rows]
+    starts = [p.src_start for p in arrange.place(s, seq)[0] if not si.is_count_in(p.name)]
+    if any(abs(a - have[r["at"]][2]) > 1e-6 for a, r in zip(starts, rows)):      # a name alone would now mean another copy: say which
+        seq = [dict(x if isinstance(x, dict) else {"name": x}, audio=have[r["at"]][0]) for x, r in zip(seq, rows)]
+    return seq
+
+
 def _order(s: si.Song, sequence: list, sections: List[dict]) -> List[dict]:
     """What an arrangement plays, one row a block: {"item": as it's saved, "at": the section's place, "name", and its fullness}."""
     from . import setaudio
@@ -597,10 +618,9 @@ def _order(s: si.Song, sequence: list, sections: List[dict]) -> List[dict]:
             raise ValueError(f"The order this service has doesn't fit the song: {e}. Tell them so.") from None
         starts = {round(a, 3): i for i, (_, _, a, _) in enumerate(have)}
         out = [{"item": x, "at": starts[round(p.src_start, 3)]} for x, p in zip(items, placed)]
-    kind = lambda n: re.sub(r"[\W\d]+", "", n).lower()
     for row in out:
         mine, called = sections[row["at"]], arrange.item_parts(row["item"])[0] if row["item"] is not None else ""
-        row["name"] = called if called and kind(called) != kind(have[row["at"]][1]) else mine["name"]       # a block they renamed
+        row["name"] = called if called and _renamed(called, have[row["at"]][1]) else mine["name"]       # a block they renamed
         if "fullness" in mine:
             row["fullness"] = mine["fullness"]
     return [dict(row, name=x["name"]) for row, x in zip(out, label([{"name": row["name"]} for row in out]))]
@@ -619,7 +639,7 @@ def change_part(root: Path, use: dict, text: str = "", song: str = "", part: str
     """One part of what the song plays now, changed: everything else stays as it is, with its fades and cues."""
     folder = actions._song_folder(root, song or use.get("song") or "")
     s, got = actions._read(folder), song_sections(root, song or use.get("song") or "")
-    sections, have = got["sections"], actions._sections(s)
+    sections = got["sections"]
     base, called = _playing(root, use, got["song"], service)
     rows = _order(s, base, sections)
     names, notes, new = ", ".join(r["name"] for r in rows), [], []
@@ -677,11 +697,7 @@ def change_part(root: Path, use: dict, text: str = "", song: str = "", part: str
     after = rows[:lo] + [{"item": None, "at": i} for i in new] + rows[hi:]
     if not after:
         raise ValueError("That would leave nothing to play.")
-    want = [have[r["at"]][2] for r in after]
-    seq = [have[r["at"]][1] if r["item"] is None else r["item"] for r in after]
-    starts = lambda q: [p.src_start for p in arrange.place(s, q)[0] if not si.is_count_in(p.name)]
-    if any(abs(a - b) > 1e-6 for a, b in zip(starts(seq), want)):      # a name alone would now mean another copy: say which
-        seq = [dict(x if isinstance(x, dict) else {"name": x}, audio=have[r["at"]][0]) for x, r in zip(seq, after)]
+    seq = _sequence_of(s, after)
     added = [sections[i]["name"] for i in new]
     was = _and([r["name"] for r in gone]) if gone else ""
     if added and gone:
@@ -779,6 +795,7 @@ class Chat:
         self.turns: List[dict] = []
         self.steps: List[dict] = []
         self.rev, self.ids = 0, 0
+        self.flow: Optional[dict] = None            # an alternate intro being asked about (alt_intro.py)
         self.told = ""                              # what Bridgework added under the last message, for Settings > Local model
         self.job: Optional[dict] = None             # {"since", "stop", "call"}
 
@@ -878,11 +895,27 @@ class Chat:
     def _answer(self, job: dict, past: List[dict], text: str, context: dict, picked: List[dict]) -> dict:
         def step(what: str, instead: bool = False) -> None:
             self._step(job, what, instead)
+        from . import alt_intro
+
+        def intro(flow: dict, answer: bool = False) -> Optional[dict]:
+            step("Working out the intro")
+            said, left = alt_intro.go(self.root, flow, text, picked, answer)
+            with self.lock:
+                if self.job is job:
+                    self.flow = left
+            return said
+        with self.lock:
+            flow, self.flow = self.flow, None
+        said = intro(flow, True) if flow else None
+        if said:
+            return said
         mine = [m["content"] for m in past if m["role"] == "user"][-2:]
         more, use = look_up(self.root, text, context, picked, self._waiting().get("song", ""), step, bool(MIXING.search(" ".join([*mine, text]))), self._waiting())
         with self.lock:
             if self.job is job:
                 self.told = more.strip()
+        if alt_intro.wanted(text):                          # not left to the model: small ones start the song there
+            return intro({"use": use, "text": text}) or {"text": STUCK}
         before = next((m["content"] for m in reversed(past) if m["role"] == "assistant"), "")
         again = told = sent = False
         messages = [{"role": "system", "content": instructions()}, *past,
@@ -931,6 +964,12 @@ class Chat:
                     if c["name"] == "change_part":
                         step("Putting the change together")
                         args = {k: v for k, v in c["args"].items() if k in PART["parameters"]["properties"] and v not in (None, "", [])}
+                        play = args.get("play")
+                        if _kind(str(args.get("part") or "")) == "Intro" and isinstance(play, list) and len(play) == 1 and args.get("how", "instead") == "instead":
+                            sections = song_sections(self.root, str(args.get("song") or use["song"]))
+                            hit = [int(play[0]) - 1] if str(play[0]).strip().isdigit() else _find(play[0], sections["sections"])[0]
+                            if hit and 0 <= hit[0] < len(sections["sections"]):
+                                return intro({"use": dict(use, song=sections["song"]), "text": text, "source": hit[0]}) or {"text": STUCK}
                         change = change_part(self.root, use, text, **args)
                         return {"text": change["what"] + (" " + change["note"] if change.get("note") else ""), "change": dict(change, status="new")}
                     if c["name"] == "propose_mix":
@@ -991,7 +1030,7 @@ class Chat:
     def clear(self) -> None:
         self.stop()
         with self.lock:
-            self.job, self.turns, self.steps, self.told = None, [], [], ""
+            self.job, self.turns, self.steps, self.told, self.flow = None, [], [], "", None
             self.rev += 1
 
     # ---- a change: nothing is saved until Apply

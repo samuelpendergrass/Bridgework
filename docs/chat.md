@@ -48,6 +48,10 @@ Already on `main`, and staying there: `bridgework/actions.py` and the Claude des
 - One part changed ("use the turnaround as the intro"): `change_part` starts from what the song plays in the service, or the
   change that's waiting, and keeps the rest with its fades and cues, so the model never has to list the whole song. Another intro takes
   the place of the one there, unless they say "before" or "keep". It's saved as a new arrangement; the one it came from stays.
+- **Alternate intros** (`alt_intro.py`) don't go to the model, which kept starting the song at the section asked for. Bridgework hears
+  the wording, asks which section if it wasn't said, then whether Verse 1 drops down or plays on Verse 2's tracks with Verse 1's
+  lyrics. The intro is that section's music under the name Intro with its lyrics off, which also leaves the vocal tracks out. A
+  question has its answers as buttons (`ask` on the turn); typing one works, and anything else drops the question.
 - A mix ("without the electrics, pad quieter") is which tracks are off or changed. `propose_mix` takes the words and Bridgework
   finds the tracks. With nothing said it's shown with every track on, rather than asked about. Listen plays it exactly as it
   would be saved. Apply saves it with the song and uses it in the service; a song's first mix is also its default, as in Stem Mix.

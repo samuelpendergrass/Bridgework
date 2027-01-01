@@ -391,45 +391,81 @@ def _plays(ch):
     return [x[0] for x in ch["then"]]
 
 
-def test_another_intro_starts_from_what_the_service_plays(root, model):  # noqa: F811
-    # an arrangement with its own order, a fade, and a block called Intro that's really the instrumental
-    fade = {"name": "Verse 2", "audio": 3, "fade": 1}
-    _weekend(root, [{"name": "Intro", "audio": 5}, "Verse 1", fade, "Bridge", "Chorus", "Ending"])
+def _last_sequence(root, name):  # noqa: F811
+    return next(a for a in si.load_settings(root / "Library" / HAIL)["arrangements"] if a["name"] == name)["sequence"]
+
+
+def test_an_alternate_intro_keeps_the_song_going_from_verse_1(root, model):  # noqa: F811
+    # the weekend's own order, with a fade; its Intro is really the instrumental
+    _weekend(root, [{"name": "Intro", "audio": 5}, "Verse 1", {"name": "Verse 2", "audio": 3, "fade": 1}, "Bridge", "Chorus", "Ending"])
     c = chat.Chat(root)
-    model.says = [("change_part", {"song": HAIL, "part": "intro", "play": ["down chorus"], "how": "before"})]
     t = _say(c, "add a down chorus intro to the beginning of hail")
-    assert "What it plays now (Weekend): Intro, Verse 1, Verse 2, Bridge, Chorus 3, Ending." in model.asked[0]["messages"][-1]["content"]
+    assert not model.asked                                          # Bridgework hears it itself
+    assert t["text"] == "After the intro, should Verse 1 drop all the way down, or play with Verse 2’s dynamics and Verse 1’s lyrics?"
+    assert [a["label"] for a in t["ask"]] == ["Drop to Verse 1 dynamics", "Verse 2 dynamics, Verse 1 lyrics"] and not t.get("change")
+    t = _say(c, t["ask"][0]["send"])
     ch = t["change"]
-    assert _plays(ch) == ["Chorus 3", "Verse 1", "Verse 2", "Bridge", "Chorus 3", "Ending"]
-    assert t["text"] == "That’s Chorus 3 instead of Intro. The rest plays as it does now, from the arrangement “Weekend”."
+    assert _plays(ch) == ["Intro (Chorus 3 music)", "Verse 1", "Verse 2", "Bridge", "Chorus 3", "Ending"]
+    assert t["text"] == ("That’s the music of Chorus 3 as the intro, without lyrics or vocals, instead of Intro. "
+                         "The rest plays as it does now, from the arrangement “Weekend”.")
     c.apply(t["id"])
-    saved = next(a for a in si.load_settings(root / "Library" / HAIL)["arrangements"] if a["name"] == ch["name"])
-    assert saved["sequence"][2].get("fade") == 1                       # its fade came along
-    assert _state(root)["songs"]["b"]["arrangement"]["name"] == ch["name"] == "Chorus 3 intro"
+    seq = _last_sequence(root, "Chorus 3 intro")
+    assert seq[0] == {"name": "Intro", "audio": 7, "lyrics": -1} and seq[2]["fade"] == 1
+    assert _state(root)["songs"]["b"]["arrangement"]["name"] == "Chorus 3 intro"
     c.undo(t["id"])
     assert _state(root)["songs"]["b"]["arrangement"]["name"] == "Weekend"
 
 
-def test_a_section_as_the_intro_of_a_song_that_has_none_and_then_another_change(root, model):  # noqa: F811
+def test_verse_1_can_play_on_verse_2s_tracks_with_its_own_lyrics(root, model):  # noqa: F811
     c = chat.Chat(root)
-    model.says = [("change_part", {"song": HAIL, "part": "intro", "play": ["instrumental"]}), ("change_part", {"song": HAIL, "part": "bridge"})]
-    t = _say(c, "use the instrumental as the intro to hail")
-    assert _plays(t["change"]) == ["Instrumental", "Verse 1", "Chorus 1", "Verse 2", "Chorus 2", "Instrumental", "Bridge", "Chorus 3", "Ending"]
+    _say(c, "use the instrumental as the intro to hail")
+    t = _say(c, "verse 2 dynamics with verse 1 lyrics")
+    assert _plays(t["change"])[:3] == ["Intro (Instrumental music)", "Verse 1 (Verse 2 music)", "Chorus 1"]
+    assert "Verse 1 plays with Verse 2’s dynamics and Verse 1’s lyrics." in t["text"] and "vocal tracks" not in t["text"]      # it has none
+    assert t["change"]["sequence"][1] == {"name": "Verse 1", "audio": 3, "lyrics": 1}
+    # asked again with the answer in it: no questions, and verse 1 goes back to its own tracks
+    t = _say(c, "actually use the bridge as the intro, and drop all the way down to verse 1")
+    assert _plays(t["change"])[:3] == ["Intro (Bridge music)", "Verse 1", "Chorus 1"]
+    model.says = [("change_part", {"song": HAIL, "part": "bridge"})]
     t = _say(c, "and leave out the bridge")                            # from the change that's waiting, not the service
-    assert _plays(t["change"]) == ["Instrumental", "Verse 1", "Chorus 1", "Verse 2", "Chorus 2", "Instrumental", "Chorus 3", "Ending"]
+    assert _plays(t["change"]) == ["Intro (Bridge music)", "Verse 1", "Chorus 1", "Verse 2", "Chorus 2", "Instrumental", "Chorus 3", "Ending"]
 
 
-def test_an_intro_isnt_all_it_plays_and_takes_the_place_of_the_one_there(root, model):  # noqa: F811
+def test_it_asks_which_section_an_alternate_intro_uses(root, model):  # noqa: F811
+    c = chat.Chat(root)
+    t = _say(c, "let's do an alternate intro for hail")
+    assert t["text"] == "Which part of Hail should the intro use? It plays the music only, without the lyrics."
+    assert [a["label"] for a in t["ask"]] == ["Verse 1", "Chorus 1", "Verse 2", "Chorus 2", "Instrumental", "Bridge", "Chorus 3"]
+    t = _say(c, "chorus chords")
+    assert t["text"] == "Which one should Hail’s intro use?" and [a["label"] for a in t["ask"]] == ["Chorus 1", "Chorus 2", "Chorus 3"]
+    t = _say(c, t["ask"][1]["send"])
+    assert "dynamics" in t["text"]
+    assert _plays(_say(c, "drop it down")["change"])[:2] == ["Intro (Chorus 2 music)", "Verse 1"]
+    assert _say(c, "give hail a turnaround intro")["text"].startswith("Hail has no turnaround. Which part")
+    assert _say(c, "never mind")["text"] == "All right. Nothing was changed."
+    _say(c, "alternate intro for hail")                                 # something else instead of an answer goes to the model
+    model.says = ["Three songs."]
+    assert _say(c, "what's in this service?")["text"] == "Three songs." and not c.flow
+
+
+def test_what_sounds_like_an_alternate_intro():
+    from bridgework import alt_intro
+    yes = ["add a down chorus intro to the beginning of lord almighty", "use the turnaround as the intro to all hail king jesus", "alt intro for goodness",
+           "I want a different intro on this one", "swap the intro for the bridge", "start with chorus chords", "open hail with the turnaround", "make the turnaround the intro", "bridge 2 intro"]
+    no = ["skip the intro", "play it without the intro", "what's the intro?", "add the bridge before the intro", "intro, verse 1, chorus, then tag the bridge",
+          "add the intro again at the end", "tag hail starting from ch2 and ending with a down ch", "make a mix with no drums in the intro", "keep the intro and repeat the chorus"]
+    assert [t for t in yes if not alt_intro.wanted(t)] == [] and [t for t in no if alt_intro.wanted(t)] == []
+
+
+def test_an_intro_the_model_heard_is_worked_out_the_same_way(root, model):  # noqa: F811
     _weekend(root, [{"name": "Intro", "audio": 5}, "Verse 1", "Chorus", "Ending"])
     c = chat.Chat(root)
-    model.says = [("propose_change", {"song": HAIL, "sections": [6, 5], "name": "Alt intro"}),             # what a real one did
-                  ("change_part", {"song": HAIL, "part": "beginning", "play": ["bridge"], "how": "before"})]
-    t = _say(c, "add a bridge intro to the beginning of hail")
-    assert "call change_part" in model.asked[1]["messages"][-1]["content"]
-    assert _plays(t["change"]) == ["Bridge", "Verse 1", "Chorus 1", "Ending"]
+    model.says = [("change_part", {"song": HAIL, "part": "intro", "play": ["6"]})]
+    assert "dynamics" in _say(c, "could the bridge open hail this week?")["text"]
+    assert _plays(_say(c, "verse 1")["change"]) == ["Intro (Bridge music)", "Verse 1", "Chorus 1", "Ending"]
     use = {"service": _service_folder(root), "item": "b", "song": HAIL}
     both = chat.change_part(root, use, "add the bridge before the intro", part="intro", play=["bridge"], how="before")
-    assert _plays(both) == ["Bridge", "Instrumental", "Verse 1", "Chorus 1", "Ending"]
+    assert _plays(both) == ["Bridge", "Intro (Instrumental music)", "Verse 1", "Chorus 1", "Ending"]
 
 
 def test_changing_a_part_says_what_it_cant_find(root, model):  # noqa: F811
