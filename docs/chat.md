@@ -42,9 +42,11 @@ Already on `main`, and staying there: `bridgework/actions.py` and the Claude des
   open anywhere else is still refused.
 - `local_model.py` and Settings > Local model: Ollama by default, or any program on this Mac with `/v1/chat/completions`. The
   models offered are `local_model.MODELS`; which one is best is still being tested.
-- "What key did Robin sing All Hail in last time?": `last_played` (`past.py`) reads Planning Center. It has no field for who
-  led a song, so the note on the song comes first, then who was scheduled, and the answer says which it is. Bridgework
-  words it and the turn ends there, so the model can't get the key wrong. A note naming someone else rules that day out.
+- "What key did Robin sing All Hail in last time?": `last_played` (`past.py`) reads Planning Center's past services, back from the
+  song's last date, the kinds of service used in Bridgework first. (A song's own `song_schedules` lists only what's to come.) What's
+  read is kept until Bridgework quits. There's no field for who led a song, so the note on the song comes first, then who was
+  scheduled, and the answer says which it is. Bridgework words it, so the model can't get the key wrong. A note naming someone else
+  rules that day out.
 - One part changed ("use the turnaround as the intro"): `change_part` starts from what the song plays in the service, or the
   change that's waiting, and keeps the rest with its fades and cues, so the model never has to list the whole song. Another intro takes
   the place of the one there, unless they say "before" or "keep". It's saved as a new arrangement; the one it came from stays.

@@ -556,40 +556,44 @@ def song_arrangements(client: Client, song_id: str) -> List[dict]:
 
 
 def songs(client: Client) -> List[dict]:
-    """Every song in the church's Planning Center: id and title."""
-    return [{"id": r["id"], "title": r["attributes"].get("title") or ""} for r, _ in client.all("/songs")]
+    """Every song in the church's Planning Center: id, title, and when it was last in a plan, past or to come ("" when not said)."""
+    return [{"id": r["id"], "title": r["attributes"].get("title") or "", "last": r["attributes"].get("last_scheduled_at") or ""} for r, _ in client.all("/songs")]
 
 
 def _rel_id(record: dict, name: str) -> str:
     return str((((record.get("relationships") or {}).get(name) or {}).get("data") or {}).get("id") or "")
 
 
-def song_schedules(client: Client, song_id: str) -> List[dict]:
-    """The services a song is in, latest first (one page), with the key it was in."""
+def plans_before(client: Client, service_type_id: str, before: str) -> List[Plan]:
+    """A service type's plans up to a time, latest first (one page). A song's own song_schedules are only the ones to come."""
+    page = lambda **how: [Plan(r["id"], str(service_type_id), r["attributes"].get("title") or "", r["attributes"].get("dates") or "", r["attributes"].get("sort_date") or "")
+                          for r in client.get(f"/service_types/{service_type_id}/plans", order="-sort_date", per_page=100, **how).get("data", [])]
+    try:
+        out = page(filter="before", before=before)
+    except urllib.error.HTTPError as e:
+        if e.code not in (400, 422):
+            raise
+        out = []
+    out = out or page(filter="past")
+    return [p for p in out if p.sort_date and p.sort_date <= before]
+
+
+def plan_songs(client: Client, service_type_id: str, plan_id: str) -> List[dict]:
+    """The songs in a plan as they were done: song_id, title, key, and notes as [(category, text)], the description among them."""
     out = []
-    for r in client.get(f"/songs/{song_id}/song_schedules", order="-plan_sort_date", per_page=100).get("data", []):
+    for r, inc in client.all(f"/service_types/{service_type_id}/plans/{plan_id}/items", include="song,item_notes"):
         a = r["attributes"]
-        out.append({"song_id": str(song_id), "service_type_id": _rel_id(r, "service_type"), "plan_id": _rel_id(r, "plan"), "item_id": _rel_id(r, "item"),
-                    "dates": a.get("plan_dates") or "", "sort_date": a.get("plan_sort_date") or "", "service": a.get("service_type_name") or "",
-                    "key": a.get("key_name") or ""})
-    return [x for x in out if x["service_type_id"] and x["plan_id"]]
-
-
-def song_notes(client: Client, service_type_id: str, plan_id: str, song_id: str, item_id: str = "") -> Tuple[str, List[Tuple[str, str]]]:
-    """(key, [(category, text)]) of a song in a plan: the notes on it, and its description."""
-    key, notes = "", []
-    for r, inc in client.all(f"/service_types/{service_type_id}/plans/{plan_id}/items", include="item_notes"):
-        if not (r["id"] == item_id if item_id else _rel_id(r, "song") == song_id):
+        if a.get("item_type") != "song" and not _rel_id(r, "song"):
             continue
-        a = r["attributes"]
-        key = key or a.get("key_name") or ""
         mine = {str(d["id"]) for d in ((r.get("relationships") or {}).get("item_notes") or {}).get("data") or []}
-        for (kind, id_), n in inc.items():
-            if kind == "ItemNote" and (id_ in mine or _rel_id(n, "item") == r["id"]) and (n["attributes"].get("content") or "").strip():
-                notes.append((n["attributes"].get("category_name") or "", n["attributes"]["content"].strip()))
+        notes = [(n["attributes"].get("category_name") or "", n["attributes"]["content"].strip()) for (kind, id_), n in inc.items()
+                 if kind == "ItemNote" and (id_ in mine or _rel_id(n, "item") == r["id"]) and (n["attributes"].get("content") or "").strip()]
         if (a.get("description") or "").strip():
             notes.append(("", a["description"].strip()))
-    return key, notes
+        song = _related(r, "song", inc)
+        out.append({"song_id": _rel_id(r, "song"), "title": (song or {}).get("attributes", {}).get("title") or a.get("title") or "",
+                    "key": a.get("key_name") or "", "notes": notes})
+    return out
 
 
 def plan_team(client: Client, service_type_id: str, plan_id: str) -> List[dict]:

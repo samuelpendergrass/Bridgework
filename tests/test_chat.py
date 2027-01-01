@@ -2,6 +2,7 @@
 import json
 import threading
 import time
+import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -563,25 +564,32 @@ def church(monkeypatch):
     c.asked, c.plans = [], dict(Church.plans)
     rel = lambda **k: {n: {"data": {"type": n, "id": i}} for n, i in k.items()}
 
+    c.last = "2026-11-29T17:00:00Z"
+
     def get(self, url, **params):
         c.asked.append(url)
         part = url.strip("/").split("/")
         if url == "/songs":
-            return {"data": [{"type": "Song", "id": i, "attributes": {"title": t}} for i, t in c.titles.items()]}
-        if part[-1] == "song_schedules":
-            return {"data": [{"type": "SongSchedule", "id": p, "attributes": {"plan_dates": d, "plan_sort_date": d + "T17:00:00Z", "key_name": k, "service_type_name": "Sunday"},
-                              "relationships": rel(plan=p, service_type="7", item="i" + p)} for p, (d, k, _, _) in c.plans.items()] if part[1] == "1" else []}
-        _, _, notes, team = c.plans[part[3]]
+            return {"data": [{"type": "Song", "id": i, "attributes": {"title": t, "last_scheduled_at": c.last if i == "1" else None}} for i, t in c.titles.items()]}
+        if url == "/service_types":
+            return {"data": [{"type": "ServiceType", "id": i, "attributes": {"name": n}} for i, n in (("7", "Sunday"), ("8", "Youth"))]}
+        assert part[-1] != "song_schedules"                       # only the services to come: it found nothing in a real account
+        if part[-1] == "plans":                                   # as if "before" did nothing: the one to come is there too
+            return {"data": [{"type": "Plan", "id": p, "attributes": {"dates": d, "sort_date": d + "T17:00:00Z"}} for p, (d, *_) in c.plans.items()] if part[1] == c.kind else []}
+        _, key, notes, team = c.plans[part[3]]
         if part[-1] == "team_members":
             return {"data": [{"type": "PlanPerson", "id": str(i), "attributes": {"name": n, "team_position_name": pos, "status": st}} for i, (n, pos, st) in enumerate(team)]}
         me = "i" + part[3]
-        return {"data": [{"type": "Item", "id": me, "attributes": {"title": "Hail"}, "relationships": rel(song="1")},
-                         {"type": "Item", "id": "other", "attributes": {"title": "Morning Road"}, "relationships": rel(song="3")}],
+        return {"data": [{"type": "Item", "id": me, "attributes": {"title": "Hail", "item_type": "song", "key_name": key}, "relationships": rel(song="1")},
+                         {"type": "Item", "id": "other", "attributes": {"title": "Something Else", "item_type": "song"}, "relationships": rel(song="9")},
+                         {"type": "Item", "id": "talk", "attributes": {"title": "Message", "item_type": "item"}, "relationships": {}}],
                 "included": [{"type": "ItemNote", "id": str(i), "attributes": {"category_name": a, "content": b}, "relationships": rel(item=me)} for i, (a, b) in enumerate(notes)]
                 + [{"type": "ItemNote", "id": "x", "attributes": {"category_name": "Leader", "content": "Robin"}, "relationships": rel(item="other")}]}
+    c.kind = "7"
     monkeypatch.setattr(pc.Client, "get", get)
     monkeypatch.setattr(pc, "load_oauth", lambda: {"access_token": "T", "expires_at": 4e9})
     monkeypatch.setattr(past, "_SONGS", {})
+    monkeypatch.setattr(past, "_READ", {})
     return c
 
 
@@ -594,13 +602,37 @@ def test_who_sang_it_last_goes_by_the_schedule_and_says_so_then_by_a_note(root, 
                          "The last time a note names Robin: F, on 2026-09-06 (Sunday). The song’s note says “robin leading, big ending”.")
     assert len(model.asked) == 1 and not t.get("change")                   # the model doesn't get to reword it
     church.plans["92"] = ("2026-11-08", "G", [("", "Robin")], [])
+    past._READ.clear()
     assert past.last_played("hail", "Robin") == "G, on 2026-11-08 (Sunday). The song’s note says “Robin”."
 
 
 def test_when_it_was_last_played_and_by_nobody_by_that_name(root, model, church):  # noqa: F811
     assert past.last_played("Hail") == "You last played Hail (Live) on 2026-11-29 (Sunday), in A. The song’s note says “Mark”."
     assert past.last_played("Hail", "Zoe").startswith("I didn’t find Zoe with Hail (Live), in its notes or on the schedule. I looked at the last 4 times")
-    assert past.last_played("Morning Road") == "Planning Center has no past service with Morning Road."
+    assert past.last_played("Morning Road") == "I didn’t find Morning Road in your last 4 services, back to 2026-09-06."
+
+
+def test_past_services_are_read_once_from_the_songs_last_date_and_their_kind_first(root, model, church, monkeypatch):  # noqa: F811
+    church.last = "2026-11-08T17:00:00Z"
+    church.plans["94"] = ("2026-11-29", "A", [], [])
+    assert "on 2026-11-08 (Sunday), in G" in past.last_played("Hail", types=["7"])
+    assert not any("/plans/94/" in u for u in church.asked) and "/service_types/8/plans" not in church.asked
+    church.asked.clear()
+    past.last_played("Hail", types=["7"])
+    assert not any(u.endswith("/items") for u in church.asked)          # read already
+    church.kind = "8"                                                     # not in theirs: the other kinds
+    assert "(Youth)" in past.last_played("Hail", types=["7"])
+    # too much at once: it waits and goes on
+    real, busy, slept = pc.Client.get, ["once"], []
+    def get(self, url, **k):
+        if url.endswith("/items") and busy:
+            busy.pop()
+            raise urllib.error.HTTPError(url, 429, "slow down", {"Retry-After": "3"}, None)
+        return real(self, url, **k)
+    monkeypatch.setattr(pc.Client, "get", get)
+    monkeypatch.setattr(past.time, "sleep", slept.append)
+    past._READ.clear()
+    assert "in G" in past.last_played("Hail") and slept == [3]
 
 
 def test_a_made_up_past_is_never_shown(root, model, church):  # noqa: F811

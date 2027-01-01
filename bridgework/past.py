@@ -6,18 +6,24 @@ is who was scheduled that day. The answer says which of the two it rests on. Bri
 from __future__ import annotations
 
 import datetime
+import itertools
 import re
 import time
-from typing import Dict, List, Optional, Tuple
+import urllib.error
+from concurrent.futures import ThreadPoolExecutor
+from typing import Dict, Iterator, List, Optional, Tuple
 
 from . import planning_center as pc
 
-PLANS = 30                         # how many past services to look through for a person
+PLANS = 30                         # how many services with the song to look through for a person
+LOOK = 200                         # how many past services to read, to find the ones with the song
+AT_ONCE = 4                        # read at the same time; Planning Center allows 100 requests in 20 seconds
 FURTHER = 6                        # how many more, for a note that says so, once they were only scheduled
 KEEP = 600                         # seconds the list of songs is kept
 SINGS = re.compile(r"voc|voice|sing|lead|worship|choir|bgv|soprano|alto|tenor|harmon", re.I)
 LEADS = re.compile(r"\blead|\bled\b", re.I)
 _SONGS: dict = {}
+_READ: Dict[str, List[dict]] = {}  # the songs of past services already read, by plan: they don't change, so the next question is quick
 
 
 def _songs(client: pc.Client) -> List[dict]:
@@ -85,25 +91,74 @@ def _key(play: dict) -> str:
     return play["key"] or "no key given"
 
 
+def _patient(ask):
+    """Ask Planning Center, waiting when it says that was too much at once."""
+    for tries in range(4):
+        try:
+            return ask()
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or tries == 3:
+                raise
+            try:
+                wait = float((e.headers or {}).get("Retry-After") or 5)
+            except ValueError:
+                wait = 5
+            time.sleep(min(20, max(0, wait)))
+
+
+def _plays(client: pc.Client, songs: List[dict], types: List[str], step, seen: dict) -> Iterator[dict]:
+    """The past services with one of these songs, latest first. Planning Center only lists a song's services to come, so this
+    reads the services themselves, back from the song's last date when it gives one. `types`: the kinds of service to read.
+    `seen` is told how many were read and how far back."""
+    from .cli import _loose_key
+    now = f"{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
+    ids, titles, last = {s["id"] for s in songs}, {_loose_key(s["title"]) for s in songs}, max((s.get("last") or "" for s in songs), default="")
+    until = now
+    if last and last < now:
+        try:
+            until = min(now, f"{datetime.datetime.fromisoformat(last[:10]) + datetime.timedelta(days=2):%Y-%m-%dT%H:%M:%SZ}")
+        except ValueError:
+            pass
+    names = {t.id: t.name for t in pc.service_types(client)}
+    step("Looking through past services", instead=True)
+    plans = sorted((p for t in types or names for p in _patient(lambda: pc.plans_before(client, t, until))), key=lambda p: p.sort_date, reverse=True)[:LOOK]
+
+    def read(p: pc.Plan) -> List[dict]:
+        if p.id not in _READ:
+            _READ[p.id] = _patient(lambda: pc.plan_songs(client, p.service_type_id, p.id))
+        return _READ[p.id]
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        for i in range(0, len(plans), AT_ONCE):
+            some = plans[i:i + AT_ONCE]
+            step(f"Looking through past services, back to {some[-1].dates}", instead=True)
+            for p, found in zip(some, list(pool.map(read, some))):
+                seen.update(n=seen.get("n", 0) + 1, back=p.dates)
+                for x in found:
+                    if x["song_id"] in ids or _loose_key(x["title"]) in titles:
+                        yield {**x, "service_type_id": p.service_type_id, "plan_id": p.id, "dates": p.dates, "service": names.get(p.service_type_id, "")}
+
+
 def last_played(asked: str, person: str = "", text: str = "", near: Optional[List[str]] = None, step=lambda *a, **k: None,
-                client: Optional[pc.Client] = None) -> str:
-    """The answer, in words."""
+                client: Optional[pc.Client] = None, types: Optional[List[str]] = None) -> str:
+    """The answer, in words. `types`: the kinds of service they use in Bridgework, looked through before any others."""
     step("Looking in Planning Center")
     client = client or pc.Client()
     person = " ".join(str(person or "").split())[:60]
     title, ids = find(_songs(client), asked, text, near or [])
-    now = f"{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
-    plays = sorted((p for i in ids for p in pc.song_schedules(client, i) if p["sort_date"] and p["sort_date"] <= now),
-                   key=lambda p: p["sort_date"], reverse=True)
-    if not plays:
-        return f"Planning Center has no past service with {title}."
-    maybe, until = None, PLANS
-    for n, p in enumerate(plays[:PLANS]):
+    songs, seen = [x for x in _songs(client) if x["id"] in ids], {}
+    plays = _plays(client, songs, types or [], step, seen)
+    first = next(plays, None)
+    if first is None and types:                         # not in theirs: every kind of service
+        plays = _plays(client, songs, [], step, seen := {})
+        first = next(plays, None)
+    if first is None:
+        return (f"I didn’t find {title} in " + (f"your last {seen['n']} services, back to {seen['back']}." if seen.get("n", 0) > 1 else "any past service I can see in Planning Center."))
+    maybe, until, looked = None, PLANS, []
+    for n, p in enumerate(itertools.chain([first], plays)):
         if n >= until:
             break
-        step(f"Checking {p['dates']}", instead=n > 0)
-        key, notes = pc.song_notes(client, p["service_type_id"], p["plan_id"], p["song_id"], p["item_id"])
-        p["key"] = key or p["key"]
+        looked.append(p)
+        notes = p["notes"]
         said = [t for _, t in notes]
         if person:
             mine = [t for t in said if _in(person, t)]
@@ -114,7 +169,7 @@ def last_played(asked: str, person: str = "", text: str = "", near: Optional[Lis
                 return maybe + f" The last time a note names {person}: {sure}"
             if maybe:
                 continue
-        team = pc.plan_team(client, p["service_type_id"], p["plan_id"])
+        team = _patient(lambda: pc.plan_team(client, p["service_type_id"], p["plan_id"]))
         leads = [t for c, t in notes if LEADS.search(c) or LEADS.search(t) or any(_in(m["name"], t) for m in team if SINGS.search(m["position"]))]
         if not person:
             singing = list(dict.fromkeys(m["name"] for m in team if SINGS.search(m["position"])))
@@ -130,7 +185,6 @@ def last_played(asked: str, person: str = "", text: str = "", near: Optional[Lis
             until = n + 1 + FURTHER
     if maybe:
         return maybe
-    looked = plays[:PLANS]
     last = looked[0]
     return (f"I didn’t find {person} with {title}, in its notes or on the schedule. I looked at the last "
             + ("time" if len(looked) == 1 else f"{len(looked)} times") + f" it was played, back to {looked[-1]['dates']}. "
