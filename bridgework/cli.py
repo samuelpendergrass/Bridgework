@@ -276,6 +276,13 @@ def _colors_for(folder: Path) -> dict:
     return dict(song_import.COLORS_DEFAULT)
 
 
+def _rig_for(folder: Path) -> dict:
+    """Where the set's sound and MIDI go (rig.py), from the Tracks folder the song is in."""
+    from . import layout as paths, rig
+    lib = next((p for p in Path(folder).resolve().parents if p.name == "Library"), None)
+    return rig.load(paths.read_settings(lib.parent) if lib else {})
+
+
 CUE_NOTE = "cues: note: "         # the Song editor shows these lines with what was built
 
 
@@ -328,7 +335,7 @@ def build_song(folder: Path, template: Path, routes=None, sequence=None, arrange
     cue_tracks = cues.tracks([{"song": song, "placements": placements, "cues": cues.load(folder), "start": 0.0, "end": end}],
                              cues.devices(folder), left_out)
     als.write_als(out, song_import.build(song, template, placements, group, clips, mix=mix, colors=_colors_for(folder),
-                                              bpm=bpm, cue_tracks=cue_tracks, notes=cue_notes))
+                                              bpm=bpm, cue_tracks=cue_tracks, notes=cue_notes, rig=_rig_for(folder)))
     for t in cue_tracks:
         print(f"cues: {len(t['clips'])} on {t['name']}")
     for n in [text for _, text in left_out] + cue_notes:

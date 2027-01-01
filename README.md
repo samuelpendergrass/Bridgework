@@ -132,6 +132,13 @@ in **Settings > Production tracks**; Bridgework makes its track, so the template
 need one. (A track of that name in Template.als is used when no output is picked.) OSC is
 sent by AbleSet Pro.
 
+### Outputs and the template
+Where everything goes is picked in Settings, for every Mac: each Aux Return's output, the Main and
+headphones (**Stems**), ProPresenter's MIDI port (**Lyrics**), and the pads, Drum Pad, video, trigger
+and LTC tracks with their volumes (**Production tracks**). Anything left blank is as Template.als has
+it, so the template is only needed for sounds and effects. Ports are the ones on the Mac that plays the
+service; building says when this Mac doesn't have one.
+
 ### Rehearsal tracks
 
 On the Song editor's **Stem Mix** and **Custom tracks** tabs, the **Rehearsal** column

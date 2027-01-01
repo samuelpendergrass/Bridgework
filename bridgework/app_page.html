@@ -530,7 +530,7 @@ details summary{cursor:pointer}
 .lpk-row{display:flex;flex-direction:column;gap:2px;text-align:left;padding:8px 10px;border-radius:6px;border:1px solid transparent;background:none;color:var(--text);cursor:pointer}
 .lpk-row.on{background:var(--panel2);border-color:var(--n25)}.lpk-m{font-size:12px}
 .addpicks{display:flex;flex-direction:column;gap:8px}.addpick{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:14px 16px;border-radius:10px;border:1px solid var(--n25);background:var(--n14);color:inherit;font:inherit;cursor:pointer}.addpick:hover{border-color:var(--accent);background:var(--n17)}.addpick b{font-size:15px}.addpick span{font-size:13px}
-.auxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 12px}.auxcell{display:flex;align-items:center;gap:8px;min-width:0}
+.auxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:6px 20px}.auxcell{display:flex;align-items:center;gap:8px;min-width:0}
 .swatch{width:30px;height:30px;border-radius:6px;border:2px solid transparent;padding:0;cursor:pointer;font-size:11px;font-weight:700;color:#111}
 .swatch.on{border-color:#fff;box-shadow:0 0 0 2px rgb(var(--blue-rgb)/.6)}.swrow{gap:10px;flex-wrap:wrap}.swwrap{display:inline-flex;align-items:center;gap:2px}
 .swx{background:none;border:0;color:var(--dim);cursor:pointer;padding:0 3px;font-size:13px}.swx:hover{color:var(--text)}
@@ -848,7 +848,7 @@ function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=p
 let LASTHASH=location.hash;
 window.addEventListener("hashchange",()=>{
  if(!SKIPGUARD&&LASTHASH!==location.hash&&unsaved()){const to=location.hash;history.replaceState(null,"",LASTHASH);leaveFor(to);return}
- SKIPGUARD=false;foldReset();setMsg="";STM=null;PS=null;RHS=null;RHT=null;SPE=null;LM=null;lmTry=null;SETDIRTY=SETSAVE=null;LASTHASH=location.hash;route()});
+ SKIPGUARD=false;foldReset();setMsg="";STM=null;PS=null;LYM=null;RHS=null;RHT=null;SPE=null;LM=null;lmTry=null;SETDIRTY=SETSAVE=null;LASTHASH=location.hash;route()});
 window.addEventListener("beforeunload",e=>{if(unsaved()){e.preventDefault();e.returnValue=""}});
 function quietEditor(){try{const w=document.getElementById("ed").contentWindow;w.stop&&w.stop();w.stopSolo&&w.stopSolo();w.ctStop&&w.ctStop(true)}catch(e){}}
 
@@ -3860,7 +3860,7 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
    SET&&SET.production?h("div",{class:"optrow",style:"gap:10px;margin-top:8px"},h("span",{class:"dim",text:"Audio"}),
     filePick("LTC audio",SET.production.production_files,SET.production.ltc.file,"file" in L?(L.file||""):undefined,"Made by Bridgework",x=>svEdit(s=>{const l=Object.assign({},s.production.ltc);if(x===undefined)delete l.file;else l.file=x;s.production.ltc=l})),
     ltcFile()?h("span",{class:"amber",text:"A file plays as it is: one timecode, no restarts or frame rate change"}):""):"",
-   h("div",{class:"note",text:"Starts at the countdown, restarts at each song, keeps running over items between songs, stops after the last song. "+(SET&&SET.production&&SET.production.template.ltc?"Plays on the template's "+SET.production.template.ltc.name+" track (output "+SET.production.template.ltc.out+"). Bridgework makes the LTC audio the first time it's needed and keeps it in Config/Production.":"The template has no LTC track, so nothing is written. Add an audio track named LTC to Template.als.")}));return c}
+   h("div",{class:"note",text:"Starts at the countdown, restarts at each song, keeps running over items between songs, stops after the last song. "+(()=>{const P=SET&&SET.production,t=P&&P.template.ltc,out=P&&P.ltc.out||t&&t.out;return t||out?"Plays on the "+(P.ltc.name||t&&t.name||"LTC")+" track (output "+(out||"—")+"). Bridgework makes the LTC audio the first time it's needed and keeps it in Config/Production.":"There's no LTC track, so nothing is written. Pick its output in Settings > Production tracks."})()}));return c}
  if(sel==="cd"){c.append(head("Production","Countdown videos"));c.append(...countdownPickers());return c}
  if(sel.startsWith("vid:")){const PR=SET&&SET.production,v=PR&&PR.video_tracks.find(x=>"vid:"+x.name===sel);if(!v){c.append(head("Production","—"));return c}
   const f=vidFile(v);c.append(head("Video track",v.name,v.out?"Out "+v.out:"","greenp"));
@@ -4362,14 +4362,23 @@ function sectionColors(ST){const D=SET.section_colors_default,rows={};
   h("span",{class:"sectname",text:title(b)}),...ks.map(k=>swatch(k,ks.length>1)),
   ks.some(k=>ST[k])?h("button",{class:"btn small",title:"Back to ProPresenter's colors for "+title(b),onclick:()=>{ks.forEach(k=>delete ST[k]);render()}},"Default"):"")))}
 async function loadSettings(){try{SET=await api("/api/app/settings")}catch(e){setMsg=e.message}if(view==="settings"||view==="services")render();else if(view==="editor")renderSide()}
-let STM=null;     // the Aux Returns and stem rules being edited
+let LYM=null;     // the MIDI output to ProPresenter being picked
+let STM=null;     // the Aux Returns, their outputs and the stem rules being edited
+const rigOf=()=>SET.production.rig,tplRig=()=>SET.production.template.rig||{};     // Settings' choices, and what the template has
+// pick an output of the audio interface; blank: the template's
+const outPick=(now,set,own,label,list)=>h("select",{class:"in mono",style:"width:172px;flex:none","aria-label":label,onchange:e=>{set(e.target.value);render()}},
+  h("option",{value:"",selected:!now,text:own?"Template's ("+own+")":"Template's"}),...[...new Set([...(list||OUTS),now].filter(Boolean))].map(o=>h("option",{value:o,selected:now===o,text:"Out "+o})));
 function stemsSettings(sec,save,m){
- if(!STM)STM={auxes:SET.auxes.map(n=>({name:n,was:n})),rules:SET.rules.map(r=>({pattern:r.pattern,aux:r.aux||"",check:!!r.check})),test:""};
+ const R=rigOf(),T=tplRig(),fresh=()=>({auxes:SET.auxes.map(n=>({name:n,was:n,out:R.aux_outs[n]||""})),main:R.main,cue:R.cue});
+ // the template's output for a return: by where it was when this page opened, so one that moves up keeps its own
+ const own=(a,i)=>{const at=a.was?SET.auxes.indexOf(a.was):i;return ((T.returns||[])[at]||{}).out||""};
+ if(!STM)STM={...fresh(),rules:SET.rules.map(r=>({pattern:r.pattern,aux:r.aux||"",check:!!r.check})),test:""};
  const names=()=>STM.auxes.map(a=>a.name).filter(Boolean);
  const auxRows=STM.auxes.map((a,i)=>h("div",{class:"auxcell"},
    h("span",{class:"dim",style:"width:20px;text-align:right;flex:none",text:String(i+1)}),
    h("input",{class:"in",id:"aux"+i,value:a.name,"aria-label":"Aux Return "+(i+1)+" name",title:a.was&&a.was!==a.name?"was "+a.was:null,maxlength:40,style:"min-width:0;flex:1",
     oninput:e=>{const v=e.target.value;STM.rules.forEach(r=>{if(r.aux===a.name)r.aux=v});a.name=v},onchange:()=>render()}),
+   outPick(a.out,v=>{a.out=v},own(a,i),"Output for "+(a.name||"Aux Return "+(i+1))),
    h("button",{class:"btn small","aria-label":"Remove "+(a.name||"Aux Return"),title:"Remove",onclick:async()=>{
      const n=STM.rules.filter(r=>r.aux===a.name&&a.name).length;
      if(n&&!(await ask("Remove "+a.name+"?\n\n"+n+" stem rule"+(n===1?" sends":"s send")+" stems to it. They'll become Not routed.","Remove",{danger:true})))return;
@@ -4388,20 +4397,23 @@ function stemsSettings(sec,save,m){
     h("button",{class:"btn small","aria-label":"Remove rule "+(i+1),onclick:()=>{STM.rules.splice(i,1);render()}},"✕")))));
  const test=h("input",{class:"in",id:"rtest",value:STM.test,placeholder:"e.g. Electric Guitar 2",oninput:e=>{STM.test=e.target.value;clearTimeout(STM.t);STM.t=setTimeout(()=>{render();const x=document.getElementById("rtest");if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250)}});
  const found=hit>=0?"Rule "+(hit+1)+" matches"+(STM.rules[hit].aux?" and sends it to "+STM.rules[hit].aux:", so it isn't routed"):(STM.test.trim()?"No rule matches: not routed":"");
- const payload=()=>({auxes:STM.auxes.map(a=>({name:a.name,was:a.was})),rules:STM.rules.map(r=>({pattern:r.pattern,aux:r.aux||null,check:r.check}))});
- const snap=JSON.stringify({a:SET.auxes.map(n=>({name:n,was:n})),r:SET.rules.map(r=>({pattern:r.pattern,aux:r.aux||null,check:!!r.check}))});
- settingsBar(m,{dirty:()=>JSON.stringify({a:STM.auxes.map(a=>({name:a.name,was:a.was||a.name})),r:STM.rules.map(r=>({pattern:r.pattern,aux:r.aux||null,check:!!r.check}))})!==snap,
+ const payload=()=>({rig:{main:STM.main,cue:STM.cue},auxes:STM.auxes.map(a=>({name:a.name,was:a.was,...(a.out||R.aux_outs[a.was]?{out:a.out}:{})})),rules:STM.rules.map(r=>({pattern:r.pattern,aux:r.aux||null,check:r.check}))});
+ const snap=JSON.stringify({...fresh(),a:fresh().auxes,auxes:0,r:SET.rules.map(r=>({pattern:r.pattern,aux:r.aux||null,check:!!r.check}))});
+ settingsBar(m,{dirty:()=>JSON.stringify({auxes:0,main:STM.main,cue:STM.cue,a:STM.auxes.map(a=>({name:a.name,was:a.was||a.name,out:a.out})),r:STM.rules.map(r=>({pattern:r.pattern,aux:r.aux||null,check:!!r.check}))})!==snap,
   label:"Save Aux Returns and rules",undo:()=>{STM=null;render()},
   save:async()=>{await save(payload(),"Saved. New and rebuilt sets use these.");if(/^Saved/.test(setMsg))STM=null;render()}});
  return [sec("rule-h","Stem rules","First match wins · stems with no aux stay in the set but aren't routed",h("div",{},
    h("div",{class:"tablewrap"},h("table",{},h("thead",{},h("tr",{},...["","Stem name matches","Goes to","",""].map(t=>h("th",{text:t})))),h("tbody",{},...rows))),
    h("div",{class:"optrow",style:"margin-top:8px"},h("button",{class:"btn",onclick:()=>{STM.rules.push({pattern:"",aux:"",check:false});render()}},"Add rule"),
-    h("button",{class:"btn",onclick:async()=>{if((await ask("Put back the rules and Aux Returns Bridgework came with?","Put back"))){save({auxes:SET.auxes_default.map(n=>({name:n,was:null})),rules:SET.rules_default,reset:true});STM=null}}},"Reset to built-in")),
+    h("button",{class:"btn",onclick:async()=>{if((await ask("Put back the rules and Aux Returns Bridgework came with?","Put back"))){save({auxes:SET.auxes_default.map(n=>({name:n,was:SET.auxes.includes(n)?n:null})),rules:SET.rules_default,reset:true});STM=null}}},"Reset to built-in")),
    h("div",{class:"optrow",style:"margin-top:12px"},h("label",{for:"rtest",class:"dim"},"Try a stem name"),test,h("span",{role:"status",class:hit>=0?"green":"dim",text:found})),
    h("p",{class:"ro-note",style:"margin:12px 0 0",text:"Each rule is a pattern matched anywhere in the stem's name, ignoring capitals: separate words with |, and \\b means the start of a word (so \\bag\\b doesn't match “bag”). A stem's aux can also be changed per song in the Song editor (Stems & routing)."}))),
-  sec("aux-h","Aux Returns","The return tracks in every Live set, in order. Rename them or add and remove them",h("div",{},auxGrid,
-   h("div",{class:"optrow",style:"margin-top:8px"},STM.auxes.length<SET.max_auxes?h("button",{class:"btn",onclick:()=>{STM.auxes.push({name:"",was:""});render();const x=document.getElementById("aux"+(STM.auxes.length-1));if(x)x.focus()}},"Add Aux Return"):h("span",{class:"dim",text:"Live allows "+SET.max_auxes+" return tracks."})),
-   h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Each Aux Return becomes a return track, matched to the template's return tracks in order, so a return keeps the effects at its position. Remove from the end to leave the others as they are. Renamed returns keep working in songs that already use them."})))]}
+  sec("aux-h","Aux Returns","The return tracks in every Live set, in order, and the output each one plays from",h("div",{},auxGrid,
+   h("div",{class:"optrow",style:"margin-top:8px"},STM.auxes.length<SET.max_auxes?h("button",{class:"btn",onclick:()=>{STM.auxes.push({name:"",was:"",out:""});render();const x=document.getElementById("aux"+(STM.auxes.length-1));if(x)x.focus()}},"Add Aux Return"):h("span",{class:"dim",text:"Live allows "+SET.max_auxes+" return tracks."})),
+   h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Each Aux Return becomes a return track, matched to the template's return tracks in order, so a return keeps the effects at its position. Remove from the end to leave the effects of the others as they are; outputs stay with their names. Renamed returns keep working in songs that already use them."}))),
+  sec("outs-h","Main and headphones","Where Live's Main and its Cue play",h("div",{class:"form"},
+   h("span",{class:"dim"},"Main"),h("div",{},outPick(STM.main,v=>{STM.main=v},T.main,"Main output")),
+   h("span",{class:"dim"},"Headphones (Cue)"),h("div",{},outPick(STM.cue,v=>{STM.cue=v},T.cue,"Headphones output"))))]}
 let RHT=null,rhtTimer=null;    // which rehearsal tools are on this Mac, and an install under way
 const RH_TOOLS=[["lame","MP3 maker","LAME. Needed to export MP3 files."],["rubberband","Transposer","Rubber Band. Needed to export in another key."]];
 async function loadTools(){clearTimeout(rhtTimer);let next;try{next=await api("/api/app/tools")}catch(e){next={error:e.message}}
@@ -4480,11 +4492,13 @@ function rehearsalSettings(sec,save,m){
   toolsCard(sec)]}
 // pick a MIDI output: the ones found here, or a typed name, as the Mac that plays the set may have others. `blank`: what "" means
 let midiTyping=null;
-function midiOutPick(now,set,ports,blank,label){if(midiTyping===label)return h("input",{class:"in",id:"miditype",style:"width:230px",value:now||"",placeholder:"As Live's MIDI To shows it","aria-label":label,
-   onchange:e=>{set(e.target.value.trim())},onblur:()=>{midiTyping=null;setTimeout(render,0)},onkeydown:e=>{if(e.key==="Enter")e.target.blur()}});
- return h("span",{class:"optrow",style:"gap:6px;flex-wrap:nowrap"},h("select",{class:"in",style:"width:230px","aria-label":label,onchange:e=>{if(e.target.value==="\n"){midiTyping=label;render();const x=document.getElementById("miditype");if(x)x.focus();return}set(e.target.value);render()}},
+function midiOutPick(now,set,ports,blank,label,again=render){if(midiTyping===label)return h("input",{class:"in",id:"miditype",style:"width:230px",value:now||"",placeholder:"As Live's MIDI To shows it","aria-label":label,
+   onchange:e=>{set(e.target.value.trim())},onblur:()=>{midiTyping=null;setTimeout(again,0)},onkeydown:e=>{if(e.key==="Enter")e.target.blur()}});
+ return h("span",{class:"optrow",style:"gap:6px;flex-wrap:nowrap"},h("select",{class:"in",style:"width:230px","aria-label":label,onchange:e=>{if(e.target.value==="\n"){midiTyping=label;again();const x=document.getElementById("miditype");if(x)x.focus();return}set(e.target.value);again()}},
    h("option",{value:"",selected:!now,text:blank}),...[...new Set([...ports,now].filter(Boolean))].map(o=>h("option",{value:o,selected:now===o,text:o})),h("option",{value:"\n",text:"Type a name…"})),
   now&&!ports.includes(now)?h("span",{class:"dim",style:"font-size:12px",title:"Fine if it's on the Mac that plays the set",text:"Not found here"}):"")}
+const channelPick=(d,label,all,again=render)=>h("label",{class:"optrow",style:"gap:6px;flex-wrap:nowrap"},h("span",{class:"dim",style:"font-size:12px",text:"Channel"}),h("select",{class:"in","aria-label":label,onchange:e=>{d.channel=+e.target.value;again()}},
+  ...(all?[h("option",{value:"0",selected:!d.channel,text:"All"})]:[]),...[...Array(16)].map((_,n)=>h("option",{value:String(n+1),selected:d.channel===n+1,text:String(n+1)}))));
 // Settings > Production tracks > MIDI and OSC devices: where each one's cues go
 function cueDeviceRows(PR,T){const list=PS.cue_devices,field=(label,el)=>h("label",{class:"optrow",style:"gap:6px;flex-wrap:nowrap"},h("span",{class:"dim",style:"font-size:12px",text:label}),el);
  const box=(d,k,what,o)=>h("input",Object.assign({class:"in",value:String(d[k]==null?"":d[k]),"aria-label":what+" for "+(d.name||"this device"),oninput:e=>{d[k]=e.target.value},onchange:()=>render()},o));
@@ -4495,26 +4509,34 @@ function cueDeviceRows(PR,T){const list=PS.cue_devices,field=(label,el)=>h("labe
  return h("div",{},...list.map((d,i)=>h("div",{class:"optrow",style:"gap:8px;margin-bottom:6px"},
    box(d,"name","Name",{id:"cued-"+d.id,style:"width:210px",maxlength:"40",placeholder:"Like Pedalboard or Lights","aria-label":"Device "+(i+1)+" name"}),h("span",{class:"pill",text:d.type==="osc"?"OSC":"MIDI"}),
    ...(d.type==="osc"?[field("Address",box(d,"host","Address",{style:"width:150px",placeholder:"192.168.1.25"})),field("Port",box(d,"port","Port",{style:"width:84px",type:"number",min:"1",max:"65535"}))]
-    :[field("Output",out(d)),d.midi_out?field("Channel",h("select",{class:"in","aria-label":"MIDI channel for "+(d.name||"this device"),onchange:e=>{d.channel=+e.target.value;render()}},...[...Array(16)].map((_,n)=>h("option",{value:String(n+1),selected:d.channel===n+1,text:String(n+1)})))):""]),
+    :[field("Output",out(d)),d.midi_out?channelPick(d,"MIDI channel for "+(d.name||"this device")):""]),
    h("button",{class:"btn small danger","aria-label":"Remove "+(d.name||"this device"),onclick:()=>{list.splice(i,1);render()}},"Remove"))),
   h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},add("midi"),add("osc")),
   h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Bridgework makes a track for each device that has cues, so the template doesn't need one. OSC is sent by AbleSet Pro."+(PR.midi_outputs.length?"":" No MIDI outputs found on this Mac.")}))}
-let PS=null;     // the production settings being edited: {video_tracks, trigger_tracks, ltc, cue_devices, countdowns, countdown_types}
+let PS=null;     // the production settings being edited: {rig, video_tracks, trigger_tracks, ltc, cue_devices, countdowns, countdown_types}
 const OUTS=[...Array(16)].map((_,i)=>(2*i+1)+"/"+(2*i+2)).concat([...Array(32)].map((_,i)=>String(i+1)));
 const MONO=[...Array(32)].map((_,i)=>String(i+1)).concat([...Array(16)].map((_,i)=>(2*i+1)+"/"+(2*i+2)));
 function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
  const saved=()=>({video_tracks:PR.video_tracks.map(v=>Object.assign({},v)),trigger_tracks:PR.trigger_tracks.map(v=>Object.assign({},v)),ltc:Object.assign({},PR.ltc),cue_devices:PR.cue_devices.map(v=>Object.assign({},v)),
+  rig:{pad_default:PR.rig.pad_default,pads_aux:PR.rig.pads_aux,drum_aux:PR.rig.drum_aux,drum_in:{...PR.rig.drum_in}},
   countdowns:JSON.parse(JSON.stringify(PR.countdowns||{})),countdown_types:JSON.parse(JSON.stringify(PR.countdown_types||{}))});
  if(!PS)PS=saved();
  const dirty=JSON.stringify(PS)!==JSON.stringify(saved());
- const outSel=(v,list,label)=>h("select",{class:"in mono",style:"width:130px","aria-label":label,onchange:e=>{v.out=e.target.value;render()}},
-   h("option",{value:"",selected:!v.out,text:"Template's"}),...list.map(o=>h("option",{value:o,selected:v.out===o,text:"Out "+o})));
+ const TR=T.rig||{},LV=TR.levels||{};
+ // the template's track a Settings one is a copy of: the one with its name, else the first
+ const ownOf=(v,have)=>(have||[]).find(x=>x.name===v.name)||(have||[])[0];
+ const outSel=(v,list,label,t)=>h("select",{class:"in mono",style:"width:172px;flex:none","aria-label":label,onchange:e=>{v.out=e.target.value;render()}},
+   h("option",{value:"",selected:!v.out,text:!t?"Pick an output":t.out?"Template's ("+t.out+")":"Template's"}),...[...new Set([...list,v.out].filter(Boolean))].map(o=>h("option",{value:o,selected:v.out===o,text:"Out "+o})));
+ const dbIn=(v,t,label)=>h("span",{class:"optrow",style:"gap:4px;flex-wrap:nowrap"},h("input",{class:"in",style:"width:72px",type:"number",step:"0.5",min:"-60",max:"6","aria-label":label,value:v.db==null?"":String(v.db),
+   placeholder:String(t?(LV[t.name]==null?0:LV[t.name]):0),title:t?"Blank: the template's volume":"Blank: 0 dB",onchange:e=>{const n=parseFloat(e.target.value);if(isNaN(n))delete v.db;else v.db=Math.max(-60,Math.min(6,n));render()}}),h("span",{class:"dim",text:"dB"}));
+ const auxPick=(k,label)=>{const now=PS.rig[k],has=TR[k]||[],t=has.map(i=>SET.auxes[i]).filter(Boolean).join(", ");return h("select",{class:"in","aria-label":label,style:"min-width:230px",onchange:e=>{PS.rig[k]=e.target.value;render()}},
+   h("option",{value:"",selected:!now,text:t?"Template's ("+t+")":"Template's"}),...SET.auxes.map(a=>h("option",{value:a,selected:now===a,text:a})),now&&!SET.auxes.includes(now)?h("option",{value:now,selected:true,text:now+" (removed)"}):"")};
  const fileSel=(v,files,none,label)=>h("select",{class:"in",style:"min-width:220px","aria-label":label,onchange:e=>{v.file=e.target.value;render()}},
    h("option",{value:"",selected:!v.file,text:none}),...files.map(f=>h("option",{value:f,selected:v.file===f,text:f})),
    v.file&&!files.includes(v.file)?h("option",{value:v.file,selected:true,text:v.file+" (missing)"}):"");
- const rows=(list,outs,files,none,what)=>list.map((v,i)=>h("div",{class:"optrow",style:"flex-wrap:nowrap;gap:8px;margin-bottom:6px"},
+ const rows=(list,outs,files,none,what,have)=>list.map((v,i)=>h("div",{class:"optrow",style:"flex-wrap:nowrap;gap:8px;margin-bottom:6px"},
   h("input",{class:"in",style:"width:210px","aria-label":what+" "+(i+1)+" name",value:v.name,oninput:e=>{v.name=e.target.value},onchange:()=>render()}),
-  outSel(v,outs,"Output for "+(v.name||what+" "+(i+1))),what==="Video track"?h("select",{class:"in",style:"width:200px","aria-label":"What "+(v.name||"this track")+" plays",onchange:e=>{v.part=+e.target.value;render()}},
+  outSel(v,outs,"Output for "+(v.name||what+" "+(i+1)),ownOf(v,have)),dbIn(v,ownOf(v,have),"Volume of "+(v.name||what+" "+(i+1))),what==="Video track"?h("select",{class:"in",style:"width:200px","aria-label":"What "+(v.name||"this track")+" plays",onchange:e=>{v.part=+e.target.value;render()}},
    h("option",{value:"1",selected:v.part!==2,text:"The countdown"}),h("option",{value:"2",selected:v.part===2,text:"Its second file"})):fileSel(v,files,none,"Default file for "+(v.name||what+" "+(i+1))),
   false?h("label",{class:"optrow",title:"Pitch this file to the first song's key (within the limit in Service defaults). Off: it plays as recorded."},
    h("input",{type:"checkbox","aria-label":"Match the first song's key for "+v.name,checked:!!v.pitch,onchange:e=>{v.pitch=e.target.checked;render()}}),h("span",{class:"dim",text:"Match key"})):"",
@@ -4523,28 +4545,34 @@ function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
     onchange:e=>{const t=e.target.value.trim();if(!t)v.length=null;else{const p=t.split(":").map(Number);v.length=p.some(isNaN)?v.length:p.reduce((a,b)=>a*60+b,0)};render()}})):"",
   h("button",{class:"btn small","aria-label":"Move "+v.name+" up",disabled:i===0,onclick:()=>{list.splice(i-1,0,list.splice(i,1)[0]);render()}},"↑"),
   h("button",{class:"btn small danger","aria-label":"Remove "+v.name,onclick:()=>{list.splice(i,1);render()}},"Remove")));
- const head=(third)=>h("div",{class:"optrow",style:"gap:8px;padding:2px 0 8px;font-size:12px"},h("span",{class:"dim",style:"width:210px",text:"Name"}),h("span",{class:"dim",style:"width:130px",text:"Output"}),h("span",{class:"dim",text:third||"Default file (a service can pick another)"}));
+ const head=(third)=>h("div",{class:"optrow",style:"gap:8px;padding:2px 0 8px;font-size:12px"},h("span",{class:"dim",style:"width:210px",text:"Name"}),h("span",{class:"dim",style:"width:172px",text:"Output"}),h("span",{class:"dim",style:"width:94px",text:"Volume"}),h("span",{class:"dim",text:third||"Default file (a service can pick another)"}));
  const rescan=h("button",{class:"btn small",title:"Look in Config/Videos and Config/Production again",onclick:async()=>{await loadSettings();setMsg="Looked again: "+(SET.production.video_files.length)+" video file"+(SET.production.video_files.length===1?"":"s")+", "+(SET.production.production_files.length)+" other file"+(SET.production.production_files.length===1?"":"s")+".";render()}},"Refresh files");
  settingsBar(m,{dirty:()=>JSON.stringify(PS)!==JSON.stringify(saved()),extra:[rescan],label:"Save production tracks",undo:()=>{PS=null;render()},
-  save:async()=>{await save({video_tracks:PS.video_tracks,trigger_tracks:PS.trigger_tracks,ltc:PS.ltc,cue_devices:PS.cue_devices,countdowns:PS.countdowns,countdown_types:PS.countdown_types},"Saved for every Mac.");if(!/^Saved/.test(setMsg))return;PS=null;edSend({tb:"cueDevices",devices:SET.production.cue_devices});render()}});
+  save:async()=>{await save({rig:PS.rig,video_tracks:PS.video_tracks,trigger_tracks:PS.trigger_tracks,ltc:PS.ltc,cue_devices:PS.cue_devices,countdowns:PS.countdowns,countdown_types:PS.countdown_types},"Saved for every Mac.");if(!/^Saved/.test(setMsg))return;PS=null;edSend({tb:"cueDevices",devices:SET.production.cue_devices});render()}});
  const freeOut=()=>{const used=new Set(PS.trigger_tracks.map(t=>t.out).concat(PR.ltc.out||(T.ltc?T.ltc.out:"")));for(let n=26;n<=64;n++)if(!used.has(String(n)))return String(n);return ""};
  const out=[
   countdownSettings(sec,PR),
-  sec("prodt-h","Pads","Set up in Template.als (the Pad Group)",h("div",{class:"form"},
-   h("span",{class:"dim"},"Pads"),T.pads.length?h("div",{class:"optrow",style:"gap:6px"},...T.pads.map(n=>h("span",{class:"pill"+(n===PR.pad_default?" g":""),text:n+(n===PR.pad_default?" · default":"")}))):h("span",{class:"amber",text:"No pad tracks"}),
+  sec("prodt-h","Pads and Drum Pad","Their sounds are in Template.als; where they go is here",h("div",{class:"form"},
+   h("span",{class:"dim"},"Pads"),T.pads.length?h("div",{class:"optrow",style:"gap:6px"},...[...new Set(T.pads)].map(n=>{const on=n===(PS.rig.pad_default===PR.rig.pad_default?PR.pad_default:PS.rig.pad_default);return h("button",{class:"btn small"+(on?" on":""),"aria-pressed":on?"true":"false",title:"The pad a transition plays unless it picks another",
+     onclick:()=>{PS.rig.pad_default=n===PR.pad_default?PR.rig.pad_default:n;render()}},n+(on?" · default":""))})):h("span",{class:"amber",text:"No pad tracks"}),
+   ...(T.pads.length?[h("span",{class:"dim"},"Pads go to"),h("div",{},auxPick("pads_aux","Aux Return for the pads"))]:[]),
+   ...(T.drum_pad?[h("span",{class:"dim"},"Drum Pad goes to"),h("div",{},auxPick("drum_aux","Aux Return for the Drum Pad")),
+    h("span",{class:"dim"},"Drum Pad played from"),h("div",{class:"optrow",style:"gap:8px"},midiOutPick(PS.rig.drum_in.port,v=>{PS.rig.drum_in.port=v},PR.midi_inputs,TR.drum_in?"Template's ("+TR.drum_in.port+")":"Template's","MIDI input for the Drum Pad"),
+     PS.rig.drum_in.port?channelPick(PS.rig.drum_in,"MIDI channel for the Drum Pad",true):"")]:[]),
    h("div",{class:"full ro-note",text:"Pads are sampled in C: each transition holds one note on its key's root (C4 = C up to B), and the instrument fades itself in and out. Pick another pad per transition in the service."}))),
-  sec("vid-h","Video tracks","The countdown's audio for each video machine",h("div",{},head("Plays"),...rows(PS.video_tracks,OUTS,PR.video_files,"No file","Video track"),
+  sec("vid-h","Video tracks","The countdown's audio for each video machine",h("div",{},head("Plays"),...rows(PS.video_tracks,OUTS,PR.video_files,"No file","Video track",T.videos),
    h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},h("button",{class:"btn small dashed",onclick:()=>{const n=PS.video_tracks.length+1;PS.video_tracks.push({name:"Video "+n,out:n%2?"1/2":"3/4",file:""});render()}},"+ Add video track"),
     h("button",{class:"btn small",onclick:()=>reveal({sub:"Videos"})},"Show Videos folder"),PR.video_files.length?h("span",{class:"dim",text:PR.video_files.length+" file"+(PR.video_files.length===1?"":"s")+" in Config/Videos"}):h("span",{class:"amber",text:"No files in Config/Videos yet"})),
-   h("p",{class:"ro-note",style:"margin:10px 0 0",text:T.videos.length?"Each is a copy of the template's "+T.videos[0].name+" track. Each plays the service's countdown or the file that plays with it (its second file, set under Countdowns). Tracks that play the same one are copies, for each output. A service can pick another file for any track.":"The template has no video track (an audio track named Video …), so these aren't built yet."}))),
-  sec("trg-h","Trigger enables","A tone opens a drum gate on the console while songs play",h("div",{},head(),...rows(PS.trigger_tracks,MONO,PR.production_files,"Tone made by Bridgework (C2)","Trigger enable"),
+   h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Each plays the service's countdown or the file that plays with it (its second file, set under Countdowns). Tracks that play the same one are copies, for each output. A service can pick another file for any track."+(T.videos.length?" Color and effects come from the template's track of the same name, or its first video track.":"")}))),
+  sec("trg-h","Trigger enables","A tone opens a drum gate on the console while songs play",h("div",{},head(),...rows(PS.trigger_tracks,MONO,PR.production_files,"Tone made by Bridgework (C2)","Trigger enable",T.triggers),
    h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},h("button",{class:"btn small dashed",onclick:()=>{PS.trigger_tracks.push({name:"Trigger "+(PS.trigger_tracks.length+1)+" Enable",out:freeOut(),file:""});render()}},"+ Add trigger enable"),
     h("button",{class:"btn small",onclick:()=>reveal({sub:"Production"})},"Show Production folder")),
-   h("p",{class:"ro-note",style:"margin:10px 0 0",text:T.triggers.length?"Each is a copy of the template's "+T.triggers[0].name+" track, in its group. Your own tone files go in Config/Production. In a service, click a gate to switch its tone off for sections of a song.":"The template has no trigger enable track (in a Trigger group), so these aren't built yet."}))),
+   h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Your own tone files go in Config/Production. In a service, click a gate to switch its tone off for sections of a song."}))),
   sec("cued-h","MIDI and OSC devices","What the Song editor's Cues tab can control, like a pedalboard or the lights",cueDeviceRows(PR,T)),
   sec("ltc-h","LTC","Timecode for lights and video",h("div",{class:"form"},
-   h("span",{class:"dim"},"Track"),T.ltc?h("span",{text:T.ltc.name+" (template output "+(T.ltc.out||"—")+")"}):h("span",{class:"amber",text:"The template has no LTC track"}),
-   h("span",{class:"dim"},"Output"),h("div",{},outSel(PS.ltc,MONO,"LTC output")),
+   h("span",{class:"dim"},"Name"),h("div",{},h("input",{class:"in",style:"width:210px",maxlength:"40","aria-label":"LTC track name",value:PS.ltc.name||"",placeholder:T.ltc?T.ltc.name:"LTC",oninput:e=>{const v=e.target.value;if(v.trim())PS.ltc.name=v;else delete PS.ltc.name},onchange:()=>render()})),
+   h("span",{class:"dim"},"Output"),h("div",{class:"optrow",style:"gap:8px"},outSel(PS.ltc,MONO,"LTC output",T.ltc),T.ltc||PS.ltc.out?"":h("span",{class:"dim",text:"No LTC track until you pick one"})),
+   h("span",{class:"dim"},"Volume"),h("div",{},dbIn(PS.ltc,T.ltc,"LTC volume")),
    h("span",{class:"dim"},"Default audio"),h("div",{},fileSel(PS.ltc,PR.production_files,"Made by Bridgework","Default LTC audio")),
    h("div",{class:"full ro-note",text:"Made by Bridgework: starts at the countdown and restarts an hour later at each song, "+PR.fps_default+" fps unless a service picks another rate. A file of your own plays as it is from the countdown."})))];
  return out}
@@ -4705,19 +4733,24 @@ function settingsView(){SETDIRTY=SETSAVE=null;if(!SET){loadSettings();return h("
  if(setTab==="production")m.append(...productionSettings(sec,save,m));
  if(setTab==="stems")m.append(...stemsSettings(sec,save,m));
  if(setTab==="rehearsal")m.append(...rehearsalSettings(sec,save,m));
- if(setTab==="propresenter"){const pp=h("input",{class:"in wide mono",id:"pplib",value:SET.propresenter_library,placeholder:SET.propresenter_default}),
+ if(setTab==="propresenter"){const PRX=SET.production,LT=tplRig().lyrics;if(!LYM)LYM={...PRX.rig.lyrics};
+  const lym=h("div",{class:"optrow",style:"gap:8px"}),lymAgain=()=>{lymDraw();lym.dispatchEvent(new Event("change",{bubbles:true}))},lymDraw=()=>lym.replaceChildren(midiOutPick(LYM.port,v=>{LYM.port=v},PRX.midi_outputs,LT?"Template's ("+LT.port+", channel "+LT.channel+")":"Template's","MIDI output to ProPresenter",lymAgain),
+   ...(LYM.port?[channelPick(LYM,"MIDI channel to ProPresenter",false,lymAgain)]:[]));      // on its own: the other boxes here keep what's typed
+  lymDraw();
+  const pp=h("input",{class:"in wide mono",id:"pplib",value:SET.propresenter_library,placeholder:SET.propresenter_default}),
    ns=h("input",{class:"in",id:"nslide",type:"number",min:0,max:127,value:SET.midi.slide,style:"width:90px"}),ni=h("input",{class:"in",id:"nitem",type:"number",min:0,max:127,value:SET.midi.item,style:"width:90px"}),
    LR=SET.lyric_rules||{comma_break:false,strip:""},lrc=h("input",{type:"checkbox",id:"lrcomma",checked:!!LR.comma_break}),lrs=h("input",{class:"in",id:"lrstrip",value:LR.strip||"",placeholder:"? ! ;",style:"width:140px","aria-label":"Characters to remove"}),
    lrnow=()=>({comma_break:lrc.checked,strip:lrs.value.replace(/\s+/g,"")}),
    snp=h("select",{class:"in",id:"lsnap",style:"width:120px"},...[[1,"Bar"],[0.5,"1/2 bar"],[0.25,"1/4 bar"],[0.125,"1/8 bar"]].map(([v,l])=>h("option",{value:String(v),text:l,...(v===(SET.lyric_snap||0.5)?{selected:true}:{})})));
-  settingsBar(m,{dirty:()=>+ns.value!==SET.midi.slide||+ni.value!==SET.midi.item||pp.value!==(SET.propresenter_library||"")||JSON.stringify(lrnow())!==JSON.stringify({comma_break:!!LR.comma_break,strip:LR.strip||""})||+snp.value!==(SET.lyric_snap||0.5),
-   save:()=>save({midi:{slide:ns.value,item:ni.value},propresenter_library:pp.value,lyric_rules:lrnow(),lyric_snap:+snp.value}),undo:()=>render()});
+  settingsBar(m,{dirty:()=>+ns.value!==SET.midi.slide||+ni.value!==SET.midi.item||pp.value!==(SET.propresenter_library||"")||JSON.stringify(lrnow())!==JSON.stringify({comma_break:!!LR.comma_break,strip:LR.strip||""})||+snp.value!==(SET.lyric_snap||0.5)||JSON.stringify(LYM)!==JSON.stringify(PRX.rig.lyrics),
+   save:()=>save({midi:{slide:ns.value,item:ni.value},propresenter_library:pp.value,lyric_rules:lrnow(),lyric_snap:+snp.value,rig:{lyrics:LYM}}).then(()=>{if(/^Saved/.test(setMsg)){LYM=null;render()}}),undo:()=>{LYM=null;render()}});
   m.append(sec("lr-h","Text rules","How slide text is tidied when a song's lyrics are exported to ProPresenter and when a set is built. The slides in the song editor stay as typed",h("div",{class:"form"},
    h("label",{for:"lrcomma",class:"dim"},"One comma"),h("div",{class:"optrow"},lrc,h("span",{class:"dim",text:"a slide with just one comma breaks into two lines there, and the comma goes"})),
    h("label",{for:"lrstrip",class:"dim"},"Remove characters"),h("div",{class:"optrow"},lrs,h("span",{class:"dim",text:"every one of these is taken out of the slides, e.g. ? to have no question marks"})))));
   m.append(sec("le-h","Lyric editor","Defaults for the song editor's Lyrics tab",h("div",{class:"form"},
    h("label",{for:"lsnap",class:"dim"},"Snap"),h("div",{class:"optrow"},snp,h("span",{class:"dim",text:"how far taps and the ← → buttons snap, to start with; the Snap buttons in the editor still change it while you work"})))));
   m.append(sec("midi-h","ProPresenter","How the Live set drives ProPresenter",h("div",{class:"form"},
+   h("span",{class:"dim"},"MIDI output"),lym,
    h("label",{for:"nslide",class:"dim"},"Slide cue note"),h("div",{class:"optrow"},ns,h("span",{class:"dim",text:"velocity = slide number in the song's arrangement"})),
    h("label",{for:"nitem",class:"dim"},"Playlist item note"),h("div",{class:"optrow"},ni,h("span",{class:"dim",text:"velocity = item number in the playlist"})),
    h("label",{for:"pplib",class:"dim"},"ProPresenter library"),pp,

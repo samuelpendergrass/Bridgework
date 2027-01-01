@@ -1388,16 +1388,20 @@ DEFAULT_LAYOUT = "Default"          # the lyrics layout every song has: its chun
 
 def build(song: Song, template: Path, placements: List[Placement] = None, name: str = None,
           lyric_clips: Dict[str, List[str]] = None, mix: Optional[dict] = None, colors: Optional[dict] = None,
-          bpm: Optional[float] = None, cue_tracks: Optional[list] = None, notes: Optional[list] = None) -> str:
+          bpm: Optional[float] = None, cue_tracks: Optional[list] = None, notes: Optional[list] = None, rig: Optional[dict] = None) -> str:
     """lyric_clips: clips for the lyrics tracks, keyed by layout name (Default first), plus "Spanish". mix: the song's mix (mix_for).
     bpm: the set's tempo when it isn't the song's own (the clips are warped, so Live stretches them).
-    cue_tracks: cues.tracks; notes: what to tell the user about them."""
+    cue_tracks: cues.tracks; notes: what to tell the user about them and the outputs; rig: rig.load."""
     lyric_clips = lyric_clips or {}
     placements = placements if placements is not None else straight_through(song)
     regions = audio_regions(placements)
     xml = use_template(als.read_als(template))
     ids = _Ids(xml)
-    xml = _rename_returns(xml, ids)
+    from . import rig as rigs
+    said: list = []
+    xml = rigs.prepare(_rename_returns(xml, ids), ids, rig, said)
+    if notes is not None and lyric_clips:
+        notes += [text for text, kind in said if kind == "lyrics-output"]
     check_meter(song)
     xml = _set_tempo(xml, bpm or song.bpm, song.numerator, song.meter)
     xml = _set_signature_steps(xml, signature_steps(song, placements))      # odd bars (a 5/4 bar in 4/4)

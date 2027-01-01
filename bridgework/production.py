@@ -14,7 +14,8 @@ The template (Config/Template/Template.als) holds them, the way they were set up
 A service build keeps those groups where they are and fills them: Bridgework makes the LTC and
 tone audio (cached in Config/Production), places the countdown files chosen for each video
 track, and writes one note per transition pad. Video tracks come from Settings (so there can be
-any number of them); the template's first video track is the model for each.
+any number of them), each a copy of the template's track of that name, else of its first. A template without
+any of these gets them made (rig.add_production).
 """
 from __future__ import annotations
 
@@ -367,7 +368,8 @@ def dedupe(names: List[str]) -> List[str]:
 
 def info(xml: str) -> dict:
     """What the template holds: {ltc: {name, out} | None, videos: [{name, out}], triggers: [{name, out}],
-    pads: [names], drum_pad: bool, midi: {MIDI track's name: the MIDI output it goes to}}."""
+    pads: [names], drum_pad: bool, midi: {MIDI track's name: the MIDI output it goes to}, rig: rig.info}."""
+    from . import rig
     from .cues import output_of as midi_out
     ts = template_tracks(xml)
     by_id = {t.id: t for t in ts}
@@ -377,7 +379,7 @@ def info(xml: str) -> dict:
             "videos": [{"name": n, "out": output_of(t.body(xml))} for n, t in zip(dedupe([t.name for t in vids]), vids)],
             "triggers": [{"name": t.name, "out": output_of(t.body(xml))} for t in ts if is_trigger(t, by_id)],
             "pads": [t.name for t in ts if is_pad(t, by_id)],
-            "drum_pad": any(re.search(r"drum\s*pad", t.name, re.I) for t in ts),
+            "rig": rig.info(xml), "drum_pad": any(re.search(r"drum\s*pad", t.name, re.I) for t in ts),
             "midi": {t.name: out for t in ts if t.kind == "MidiTrack" for out in [midi_out(t.body(xml))] if out}}
 
 
@@ -397,10 +399,19 @@ def template_info(template: Path) -> dict:
     return _INFO[key]
 
 
+def clean_db(raw) -> Optional[float]:
+    """A track's volume in dB, within Live's fader. None (or anything that isn't a number): as the template has it."""
+    try:
+        v = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return round(max(si.MIX_DB[0], min(si.MIX_DB[1], v)), 1) if math.isfinite(v) else None
+
+
 def _track_list(got, fallback: List[dict]) -> List[dict]:
     if isinstance(got, list):
         return [{"name": str(v.get("name") or "").strip(), "out": str(v.get("out") or "").strip(),
-                 "file": str(v.get("file") or "").strip()}
+                 "file": str(v.get("file") or "").strip(), **({"db": clean_db(v["db"])} if clean_db(v.get("db")) is not None else {})}
                 for v in got if isinstance(v, dict) and str(v.get("name") or "").strip()]
     return [dict(v, file="") for v in fallback]
 
@@ -517,10 +528,12 @@ def trigger_tracks(settings: dict, tinfo: dict) -> List[dict]:
 
 
 def ltc_track(settings: dict, tinfo: dict) -> dict:
-    """{out, file}: out "" = the template's; file "" = LTC made by Bridgework, else a file in
+    """{out, file, and name and db when they're set}: out "" = the template's; file "" = LTC made by Bridgework, else a file in
     Config/Production played as it is (one timecode, no hourly restarts)."""
     got = settings.get("ltc") if isinstance(settings.get("ltc"), dict) else {}
-    return {"out": str(got.get("out") or "").strip(), "file": str(got.get("file") or "").strip()}
+    db, name = clean_db(got.get("db")), str(got.get("name") or "").strip()
+    return {"out": str(got.get("out") or "").strip(), "file": str(got.get("file") or "").strip(),
+            **({"name": name} if name else {}), **({"db": db} if db is not None else {})}
 
 
 GENERATED = re.compile(r"^(LTC \d\d-00-00-00 [\d.]+(?:df)?fps|Trigger tone C2)\.wav$")
@@ -560,8 +573,9 @@ def tone_regions(start: float, end: float, sections: List[Tuple[str, float, floa
     return [(a, b) for a, b in out if b - a > 1e-6]
 
 
-def default_pad(pads: List[str]) -> Optional[str]:
-    return next((p for p in pads if p.lower() == DEFAULT_PAD.lower()), pads[0] if pads else None)
+def default_pad(pads: List[str], want: str = "") -> Optional[str]:
+    """The pad a transition plays unless it picks one: `want` (Settings), else Pad Clouds, else the first."""
+    return next((p for w in (want, DEFAULT_PAD) for p in pads if p.lower() == str(w or "").lower()), pads[0] if pads else None)
 
 
 # ---- clips -------------------------------------------------------------------------------------------
@@ -687,6 +701,8 @@ class Plan:
     lyrics_hold: Dict[str, Dict[str, float]] = field(default_factory=dict)   # plan item id -> section key -> beats
     #   its last words stay up past its end, over parts with no lyrics (otherwise lyric_text.hold_after)
     lyric_shift: Dict[str, float] = field(default_factory=dict)  # plan item id -> beats its lyric cues move (+ later)
+    rig: dict = field(default_factory=dict)        # where the sound and MIDI go (rig.load)
+    cue_devices: List[dict] = field(default_factory=list)
 
     def countdown_id(self, pairs):
         return countdown_id(self.countdown, pairs)
@@ -718,8 +734,12 @@ def chosen(override: dict, name: str, default: str) -> str:
 
 
 def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
-    from . import layout as paths
+    from . import cues, layout as paths, rig
     tinfo = template_info(template)
+    try:
+        devices = cues.clean_devices(settings.get("cue_devices"))
+    except ValueError:
+        devices = []
     prod = (state or {}).get("production") or {}
     vp = prod.get("video_pitch") if isinstance(prod.get("video_pitch"), dict) else {}
     fades = prod.get("video_fade") if isinstance(prod.get("video_fade"), dict) else {}
@@ -747,7 +767,7 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
              for t in trigger_tracks(settings, tinfo)]
     lt = ltc_track(settings, tinfo)
     ltc = dict(prod.get("ltc") or {})
-    ltc = dict(ltc, out=lt["out"], file=(ltc["file"] if "file" in ltc else lt["file"]) or None)
+    ltc = dict(ltc, out=lt["out"], **{k: lt[k] for k in ("name", "db") if k in lt}, file=(ltc["file"] if "file" in ltc else lt["file"]) or None)
     off = prod.get("trigger_off") if isinstance(prod.get("trigger_off"), dict) else {}
     none = cd == ""
     return Plan(paths.config_dir(root), Path(template).parent, dict((state or {}).get("transitions") or {}),
@@ -755,7 +775,8 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
                 dict((state or {}).get("item_pads") or {}),
                 opening_for(settings, prod), str(prod.get("countdown_key") or ""), si.clean_colors(settings.get("colors")),
                 clean_loops(prod.get("loops")), clean_output(prod.get("output") or settings.get("output")), none,
-                clean_loops(prod.get("lyrics_off")), clean_holds(prod.get("lyrics_hold")), clean_shifts(prod.get("lyric_shift")))
+                clean_loops(prod.get("lyrics_off")), clean_holds(prod.get("lyrics_hold")), clean_shifts(prod.get("lyric_shift")),
+                rig.load(settings), devices)
 
 
 def clean_holds(raw) -> Dict[str, Dict[str, float]]:
@@ -1078,7 +1099,7 @@ def listen_sound(config: Path, name: str) -> Optional[Path]:
 PAD_SECONDS = 150            # of a pad's recording kept for Listen; the page loops it for a longer pad
 
 
-def pad_sample(template: Path, name: str = "") -> Optional[Tuple[Path, int]]:
+def pad_sample(template: Path, name: str = "", default: str = "") -> Optional[Tuple[Path, int]]:
     """(recording, the note it's recorded at) of one of the template's pads: `name`, or the default pad when the
     template has no such pad. None when that pad's instrument plays no audio file that's there."""
     from html import unescape
@@ -1089,7 +1110,7 @@ def pad_sample(template: Path, name: str = "") -> Optional[Tuple[Path, int]]:
     ts = template_tracks(xml)
     by_id = {t.id: t for t in ts}
     pads = [t for t in ts if is_pad(t, by_id)]
-    want = name if name in [t.name for t in pads] else default_pad([t.name for t in pads])
+    want = name if name in [t.name for t in pads] else default_pad([t.name for t in pads], default)
     track = next((t for t in pads if t.name == want), None)
     for part in re.findall(r"<MultiSamplePart\b.*?</MultiSamplePart>", track.body(xml), re.S) if track else []:
         ref = re.search(r"<FileRef>.*?</FileRef>", part, re.S)
@@ -1123,7 +1144,7 @@ def _wav_start(src: Path, out: Path) -> bool:
         return False
 
 
-def pad_audio(template: Path, name: str = "") -> Optional[Tuple[Path, int]]:
+def pad_audio(template: Path, name: str = "", default: str = "") -> Optional[Tuple[Path, int]]:
     """(WAV, its note) for Listen: the start of the recording the Live set's pad plays. The recordings are long
     and on Google Drive, so a short copy is made once and kept on this Mac until the file changes. None when
     there's none or it can't be read (the page then plays its own soft synth)."""
@@ -1131,7 +1152,7 @@ def pad_audio(template: Path, name: str = "") -> Optional[Tuple[Path, int]]:
     import shutil
     import subprocess
     import tempfile
-    got = pad_sample(template, name)
+    got = pad_sample(template, name, default)
     if not got:
         return None
     src, root = got

@@ -1,4 +1,4 @@
-"""The MIDI outputs on this Mac, named as Live names them in a track's "MIDI To" (CoreMIDI, through ctypes).
+"""The MIDI ports on this Mac, named as Live names them in a track's "MIDI To" and "MIDI From" (CoreMIDI, through ctypes).
 
 Live writes a port as "Device (Port)", like "Network (Session 1)" or "IAC Driver (Bus 1)", and that name is how a set finds
 it. A port called the same as its device is taken to be the device's name alone, and another app's virtual port to be its own.
@@ -21,17 +21,26 @@ def live_name(device: str, port: str) -> str:
 
 def outputs() -> List[str]:
     """Every output that's there now. [] when it can't be known (not a Mac)."""
+    return _ports("Destination")
+
+
+def inputs() -> List[str]:
+    """Every input that's there now, the same way."""
+    return _ports("Source")
+
+
+def _ports(kind: str) -> List[str]:
     if sys.platform != "darwin":
         return []
     try:
-        return _read(ctypes.CDLL(CORE_MIDI), ctypes.CDLL(CORE_FOUNDATION))
+        return _read(ctypes.CDLL(CORE_MIDI), ctypes.CDLL(CORE_FOUNDATION), kind)
     except (OSError, AttributeError, ValueError):
         return []
 
 
-def _read(midi, cf) -> List[str]:
+def _read(midi, cf, kind: str = "Destination") -> List[str]:
     u32, ref = ctypes.c_uint32, ctypes.c_void_p
-    for name, args, res in (("MIDIGetNumberOfDestinations", [], ctypes.c_ulong), ("MIDIGetDestination", [ctypes.c_ulong], u32),
+    for name, args, res in ((f"MIDIGetNumberOf{kind}s", [], ctypes.c_ulong), (f"MIDIGet{kind}", [ctypes.c_ulong], u32),
                             ("MIDIEndpointGetEntity", [u32, ctypes.POINTER(u32)], ctypes.c_int32),
                             ("MIDIEntityGetDevice", [u32, ctypes.POINTER(u32)], ctypes.c_int32),
                             ("MIDIObjectGetStringProperty", [u32, ref, ctypes.POINTER(ref)], ctypes.c_int32)):
@@ -51,8 +60,8 @@ def _read(midi, cf) -> List[str]:
         return buf.value.decode("utf-8", "replace") if ok else ""
 
     out = []
-    for i in range(midi.MIDIGetNumberOfDestinations()):
-        end, entity, device = midi.MIDIGetDestination(i), u32(), u32()
+    for i in range(getattr(midi, f"MIDIGetNumberOf{kind}s")()):
+        end, entity, device = getattr(midi, f"MIDIGet{kind}")(i), u32(), u32()
         if not midi.MIDIEndpointGetEntity(end, ctypes.byref(entity)):
             midi.MIDIEntityGetDevice(entity, ctypes.byref(device))
         n = live_name(name_of(device.value), name_of(end))
