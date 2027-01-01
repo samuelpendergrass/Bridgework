@@ -687,6 +687,27 @@ def fit_cues(placed, ps: PlacedSong, next_start: Optional[float]):
     return None, out
 
 
+def cue_tracks(layout: Layout, notes: List[str], spans: dict) -> List[dict]:
+    """The service's MIDI and OSC cue tracks (cues.tracks), each song's own cues where it plays."""
+    from . import cues
+    parts = []
+    for k, ps in enumerate(layout.songs):
+        got = cues.load(Path(ps.song.folder))
+        if not got:
+            continue
+        end = layout.songs[k + 1].start if k + 1 < len(layout.songs) else ps.audio_end
+        parts.append({"song": ps.song, "placements": ps.placements, "cues": got, "start": ps.start,
+                      "end": min(end, max(ps.audio_end, ps.end)), "ps": ps})
+        spans.setdefault("cues", []).append((ps.start, ps.end))
+    if not parts:
+        return []
+    bad: list = []
+    out = cues.tracks(parts, cues.devices(Path(parts[0]["song"].folder)), bad)
+    for part, text in bad:
+        notes.append(Note(f"{part['ps'].label}: {text}", "cue-unsent", part["ps"].item.id))
+    return out
+
+
 def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Default",
           production=None, notes: List[str] = None, spans: dict = None) -> str:
     """`production` (production.Plan) fills the template's production tracks (LTC, videos,
@@ -842,6 +863,12 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
         track = template_track(lyrics, spanish_lyrics.NAME)
         clips = spanish_for(layout, lyrics_version, per_song, ends, off, shifts, hold)
         parts.append(si._insert_arranger_clips(track, "\n".join(clips)) if clips else track)
+
+    # cues for other gear (cues.py), one track per device for the whole service
+    from . import cues
+    cue_notes: List[str] = []
+    parts += cues.in_order(cue_tracks(layout, notes, spans), bodies, lyrics, template_track, si._insert_arranger_clips, cue_notes)
+    notes += [Note(n, "cue-output") for n in cue_notes]
 
     # one Reference track for the service, under the lyrics (like Click and Guide): each song's reference
     # recording (Song editor: "add it to the song's set"), trimmed where the next song's starts

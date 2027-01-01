@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from . import cues
 from . import custom_tracks as ct
 from . import lyric_text as lt
 from . import song_import as si
@@ -114,6 +115,9 @@ def follow_made_moves(song_folder: Path, moves: dict, before: si.Song) -> list:
             if isinstance(text.timing.get(key), dict):
                 text.timing[key] = remap(text.timing[key])
         lt.save(after, text)
+    old_cues = cues.load(song_folder)
+    if old_cues:
+        cues.save(song_folder, cues.follow(old_cues, si.source_sections(before), si.source_sections(after), moves, drop=True))
     # file tracks lined up by sections: each piece moves with the section it's in
     old_secs, new_secs = si.source_sections(before), si.source_sections(after)
     data = ct.load(song_folder)

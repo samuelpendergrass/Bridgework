@@ -1387,9 +1387,10 @@ DEFAULT_LAYOUT = "Default"          # the lyrics layout every song has: its chun
 
 def build(song: Song, template: Path, placements: List[Placement] = None, name: str = None,
           lyric_clips: Dict[str, List[str]] = None, mix: Optional[dict] = None, colors: Optional[dict] = None,
-          bpm: Optional[float] = None) -> str:
+          bpm: Optional[float] = None, cue_tracks: Optional[list] = None, notes: Optional[list] = None) -> str:
     """lyric_clips: clips for the lyrics tracks, keyed by layout name (Default first), plus "Spanish". mix: the song's mix (mix_for).
-    bpm: the set's tempo when it isn't the song's own (the clips are warped, so Live stretches them)."""
+    bpm: the set's tempo when it isn't the song's own (the clips are warped, so Live stretches them).
+    cue_tracks: cues.tracks; notes: what to tell the user about them."""
     lyric_clips = lyric_clips or {}
     placements = placements if placements is not None else straight_through(song)
     regions = audio_regions(placements)
@@ -1513,8 +1514,10 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
 
     lyrics_template = next((n for n in bodies if "lyric" in n.lower()), None)
     built_ref = song.set_reference is not None or ref is not None
+    from . import cues
+    filled = {cues.model(t, bodies) for t in cue_tracks or []}        # a cue track takes the place of the template's own
     for n in bodies:
-        if n != "Sections" and n != lyrics_template and not (built_ref and n.strip().lower() == "reference"):
+        if n != "Sections" and n != lyrics_template and n not in filled and not (built_ref and n.strip().lower() == "reference"):
             parts.append(template_track(n))           # (the template's empty Reference: one was built above)
     if lyrics_template:
         for version in [DEFAULT_LAYOUT] + [k for k in lyric_clips if k not in (DEFAULT_LAYOUT, "Spanish")]:
@@ -1527,6 +1530,8 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         if lyric_clips.get("Spanish"):
             body = _insert_arranger_clips(body, "\n".join(lyric_clips["Spanish"]))
         parts.append(body)
+    parts += cues.in_order(cue_tracks or [], bodies, lyrics_template, lambda n, new: template_track(n, new, clear=True),
+                           _insert_arranger_clips, notes if notes is not None else [])
 
     xml = xml[:insert_at] + "\n\t\t\t".join(parts) + "\n\t\t\t" + xml[insert_at:]
     return ids.finish(_match_sends(xml, ids))

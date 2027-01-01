@@ -66,7 +66,7 @@ def test_a_song_without_tracks_keeps_its_key_with_its_sections(tmp_path: Path, m
 
 def test_old_tab_names_open_tracks_and_the_library_points_at_the_new_tabs():
     page = editor.PAGE
-    assert 'const TABS=[["song","Song"],["tracks","Tracks"],["stems","Stem Mix"],["lyrics","Lyrics"],["arrange","Arrangements"]];' in page
+    assert 'const TABS=[["song","Song"],["tracks","Tracks"],["stems","Stem Mix"],["lyrics","Lyrics"],["cues","Cues"],["arrange","Arrangements"]];' in page
     assert 'k={reference:"tracks",custom:"tracks"}[k]||k' in page
     app_src = (Path(editor.__file__).parent / "app.py").read_text()
     assert '"song:reference"' not in app_src and '"song:tracks"' in app_src

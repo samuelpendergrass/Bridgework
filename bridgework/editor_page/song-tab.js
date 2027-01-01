@@ -212,6 +212,7 @@ function spaceToggle(){
  if(tab==="lyrics"){if(!S.text)return;playing||starting?stop():play(posBeats);return}
  if(tab==="arrange"){apPlay();return}
  if(tab==="tracks"){if(ctRec){ctFinishRun(false,true);return}if(stopLineUp())return;ctPlay?ctStop():ctStart(ctPos).then(draw);return}
+ if(tab==="cues"){soloPlay||soloLoad?(stopSolo(),updateSoloButtons()):playAt(scrubBeats);return}
  if(tab!=="song"&&tab!=="stems")return;
  if(al.src||soloPlay||soloLoad){stopLineUp();return}
  if(tab==="song"){playFrom(refSel??0);return}
