@@ -692,7 +692,7 @@ details summary{cursor:pointer}
 .sblk .n{font-size:12.5px;font-weight:600;white-space:nowrap}.sblk .b{font-size:10.5px;color:var(--faint)}
 .sblk:hover{border-color:var(--blue-line2)}
 .sblk.loop{border-color:var(--blue-line2);color:var(--blue-lt);background:repeating-linear-gradient(135deg,var(--blue-bg2) 0 6px,var(--tint1) 6px 12px)}.sblk.loop .b{color:var(--blue3)}
-.scueh{font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:3px}.scuenone{grid-column:2/-1;height:20px;padding:0 8px;border:1px dashed var(--line2);border-radius:4px;background:transparent;color:var(--dim);font:inherit;font-size:11px;text-align:left;cursor:pointer}.scuenone:hover{color:var(--text);border-color:var(--violet)}.scuel{display:flex;flex-direction:column;align-items:flex-start;min-width:0;overflow:hidden}.scuemode{border:0;padding:0;background:none;color:var(--dim);font:inherit;font-size:10.5px;white-space:nowrap;cursor:pointer}.scuemode:hover{color:var(--text)}.scuemode.set{color:var(--violet-lt)}.cuelist{max-height:40vh;overflow:auto;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;font-size:13px;align-items:baseline}.cuelist .song{grid-column:1/-1;font-weight:600;margin-top:8px}.scue{position:relative;height:20px;min-width:0}.scuem{position:absolute;top:0;bottom:0;min-width:5px;padding:0 5px;border:0;border-left:3px solid var(--violet);border-radius:0 4px 4px 0;background:var(--violet-bg2);color:var(--violet-lt);font:inherit;font-size:10.5px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.scuem:hover{color:var(--text)}.scueadd{width:100%;height:100%;padding:0;border:1px dashed var(--line2);border-radius:4px;background:transparent;color:var(--faint);font:inherit;font-size:11px;cursor:pointer}.scueadd:hover{color:var(--text);border-color:var(--violet)}.scue.drop{box-shadow:0 0 0 2px var(--violet);border-radius:4px}.scueb{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.scueb .dim{font-size:12px}.scues{cursor:grab;border-left:3px solid var(--violet)}.scues small{margin-right:5px;color:var(--dim)}.scuem.bad{border:1px dashed var(--attn);background:transparent;color:var(--attn-lt)}
+.scueh{font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:3px}.scuenone{grid-column:2/-1;height:20px;padding:0 8px;border:1px dashed var(--line2);border-radius:4px;background:transparent;color:var(--dim);font:inherit;font-size:11px;text-align:left;cursor:pointer}.scuenone:hover{color:var(--text);border-color:var(--violet)}.scuel{display:flex;flex-direction:column;align-items:flex-start;min-width:0;overflow:hidden}.scuemode{border:0;padding:0;background:none;color:var(--dim);font:inherit;font-size:10.5px;white-space:nowrap;cursor:pointer}.scuemode:hover{color:var(--text)}.scuemode.set{color:var(--violet-lt)}.cuelist{max-height:40vh;overflow:auto;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;font-size:13px;align-items:baseline}.cuelist .song{grid-column:1/-1;font-weight:600;margin-top:8px}.scue{position:relative;height:20px;min-width:0}.scuem{position:absolute;top:0;bottom:0;min-width:5px;padding:0 5px;border:0;border-left:3px solid var(--violet);border-radius:0 4px 4px 0;background:var(--violet-bg2);color:var(--violet-lt);font:inherit;font-size:10.5px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.scuem:hover{color:var(--text)}.scueadd{width:100%;height:100%;padding:0;border:1px dashed var(--line2);border-radius:4px;background:transparent;color:var(--faint);font:inherit;font-size:11px;cursor:pointer}.scueadd:hover{color:var(--text);border-color:var(--violet)}.scue.drop{box-shadow:0 0 0 2px var(--violet);border-radius:4px}.scueb{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.scueb .dim{font-size:12px}.scues{cursor:grab;border-left:3px solid var(--violet)}.scues small{margin-right:5px;color:var(--dim)}.scuem.tap{border-left-color:var(--line2);background:var(--tint1);color:var(--soft)}.scuem.tap.off{border:1px dashed var(--line2);background:transparent;color:var(--faint)}.scuem.bad{border:1px dashed var(--attn);background:transparent;color:var(--attn-lt)}
 .tlcell{position:relative;height:44px;min-width:0}.tlcell svg{position:absolute;inset:0 -3px 0 0;width:calc(100% + 3px);height:44px;overflow:visible;pointer-events:none}.tlcell:nth-last-child(1 of .tlcell) svg{right:0;width:100%}
 .tlcell polygon{fill:rgb(var(--blue-rgb)/.13)}.tlcell polyline{fill:none;stroke:var(--blue);stroke-width:2.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .tldot,.tlfrom{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;padding:0;border:0;background:none;cursor:pointer;z-index:2;touch-action:none}.tldot::before,.tlfrom::before{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--panel);border:1.5px solid var(--blue)}
@@ -887,13 +887,25 @@ async function saveSettingsPage(){setMsg="";await SETSAVE();if(!/^Saved/.test(se
 async function leaveFor(hsh){if(await askLeave("This page has changes you haven't saved.",saveSettingsPage)){SKIPGUARD=true;location.hash=hsh}}
 function go(v,extra){const hsh="#"+v+(extra?"/"+extra:"");if(location.hash===hsh)route();else if(unsaved())leaveFor(hsh);else{SKIPGUARD=true;location.hash=hsh}}
 let SKIPGUARD=false;
+// One song is selected in the whole app (sel): the last one picked, in the Library, the Song editor, the service or its order
+// in the sidebar. Each page opens on it. SV.seen is what was selected in the service when that was last looked at, so a song
+// it starts on by itself isn't taken for a pick; null makes the next look count, as clicking what's already selected does.
+function setSong(f){if(sel!==f){sel=f;selArr=0;selPick=""}store("tb.app.sel",f);svcFollow()}
+const svcRow=()=>{const m=String(SV.sel||"").match(/^r(\d+)$/);return m&&SV.P?SV.P.items[+m[1]]:null};
+const svcFind=()=>SV.P?SV.P.items.findIndex(r=>r.song&&r.folder&&r.folder===sel):-1;
+// the service selects it too, if it's in there (the one that's selected, when a song is in there twice)
+function svcFollow(){const r=svcRow();if(r&&r.song&&r.folder===sel){SV.seen=SV.sel;return}const i=svcFind();if(i>=0)SV.sel=SV.seen="r"+i}
+function svcPicked(){if(view!=="services"&&view!=="chat"||!SV.P||SV.sel===SV.seen)return;SV.seen=SV.sel;
+ const r=svcRow();if(r&&r.song&&r.folder&&song(r.folder))setSong(r.folder)}
+// the Song editor, on the selected song
+function goEditor(){const f=sel&&song(sel)?sel:ed.folder;if(f&&f!==ed.folder)openEditor(f);else go("editor",f?enc(f):"")}
 function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=parts[0]||"library";
  if(view==="editor"&&v!=="editor")quietEditor();
  if(VERS&&v!=="services")verClose();
  // back from another page: a song may have changed (a new default mix, lyrics, a reference), so read the service again
  if(v!==view&&(v==="library"||v==="services")){SVT.key="";secsNow++;if(v==="services"&&SV.P)loadPlanQuiet()}
  view=["library","editor","services","chat","tools","settings"].includes(v)?v:"library";
- if(view==="editor"&&parts[1]){const f=decodeURIComponent(parts[1]);if(f!==ed.folder&&!loadEditor(f)){history.replaceState(null,"","#editor/"+enc(ed.folder));LASTHASH=location.hash}}
+ if(view==="editor"&&parts[1]){const f=decodeURIComponent(parts[1]);if(f!==ed.folder){if(loadEditor(f))setSong(f);else{history.replaceState(null,"","#editor/"+enc(ed.folder));LASTHASH=location.hash}}}
  if(view==="editor"&&!parts[1]&&!ed.folder&&sel)loadEditor(sel);
  if(view==="tools")toolOpen(parts[1]||"");
  if(view==="settings"&&parts[1]){setTab=OLD_TABS[parts[1]]||parts[1];if(parts[2])FOLDS[parts[2]]=true}      // #settings/profile/fold-h opens that panel too
@@ -911,7 +923,7 @@ const SCROLLERS="#view .svbody,#view .svwrap,#view .svmain,#view .center,#view .
 // Text typed into a field (and not saved yet) survives a redraw: the page redraws when the
 // window comes back, when the Library is read again, and so on.
 document.addEventListener("input",e=>{const t=e.target;if(t&&t.id&&/^(INPUT|TEXTAREA)$/.test(t.tagName))t.dataset.typed="1"},true);
-function render(){const same=lastView===view,keep=[...document.querySelectorAll(SCROLLERS)].map(e=>[e.scrollTop,e.scrollLeft]);
+function render(){svcPicked();const same=lastView===view,keep=[...document.querySelectorAll(SCROLLERS)].map(e=>[e.scrollTop,e.scrollLeft]);
  const gf=SV.gapFocus||(same&&document.activeElement&&/^(gap(grip|less|more|num)|pad(start|end)|slow(from)?-\d+)$/.test(document.activeElement.id)?document.activeElement.id:"");SV.gapFocus="";
  const typed=same?[...document.querySelectorAll("input[data-typed],textarea[data-typed]")].map(e=>[e.id,e.value]):[];
  renderInner();renderSide();lastView=view;renderAddService();renderBuildSummary();chDraw();
@@ -958,8 +970,7 @@ function svcFolder(){const P=SV.P,x=curSaved(),st=(x&&x.service_type_id)||SV.st,
  return name}
 function renderNav(){const n=document.getElementById("nav");n.innerHTML="";
  [["library","Library"],["editor","Song editor"]].forEach(([k,l])=>n.append(h("button",{class:view===k?"on":"","aria-current":view===k?"page":null,
-  onclick:()=>{const s=k==="editor"&&view==="library"&&openSong();         // the song that's open in the Library is the one to edit
-   if(s&&s.folder!==ed.folder)openEditor(s.folder);else go(k,k==="editor"&&ed.folder?enc(ed.folder):"")}},l)));
+  onclick:()=>k==="editor"?goEditor():go(k)},l)));
  n.append(svcTab());
  const r=document.getElementById("hright");r.innerHTML="";
  if(L&&L.songs.length){const s=L.songs,local=s.filter(x=>!x.files.online).length,online=s.filter(x=>x.files.online).length,dl=s.filter(x=>x.downloading).length;
@@ -2184,7 +2195,7 @@ document.addEventListener("click",e=>{if(view!=="library"||!e.target.closest||!e
 function rowClick(e,s,list){
  if(e.shiftKey&&pickAnchor){const ids=list.map(x=>x.folder),a=ids.indexOf(pickAnchor),b=ids.indexOf(s.folder);
   if(a>=0&&b>=0){if(!e.metaKey&&!e.ctrlKey)picked.clear();ids.slice(Math.min(a,b),Math.max(a,b)+1).forEach(i=>picked.add(i));render();return}}
- if(e.metaKey||e.ctrlKey){if(!picked.size&&selOpen&&sel&&sel!==s.folder)picked.add(sel);togglePick(s.folder);pickAnchor=s.folder;if(picked.size===1)sel=[...picked][0];render();return}
+ if(e.metaKey||e.ctrlKey){if(!picked.size&&selOpen&&sel&&sel!==s.folder)picked.add(sel);togglePick(s.folder);pickAnchor=s.folder;if(picked.size===1)setSong([...picked][0]);render();return}
  CLICKED=s.folder;const had=picked.size;picked.clear();pickAnchor=s.folder;if(isOpen(s)&&!had)closeSong();else selectSong(s.folder)}
 // ↑ and ↓ go from song to song, taking what's open along; Space opens and closes; Return is the Song editor
 function rowKey(e,s,list){if(e.target!==e.currentTarget)return;
@@ -2216,7 +2227,7 @@ function holdRow(f,draw){const a=songRow(f),y=a&&a.getBoundingClientRect().top;d
  const d=r.nextElementSibling;if(!d||!d.classList.contains("songopen"))return;
  const box=w.getBoundingClientRect(),top=r.getBoundingClientRect().top-box.top-w.querySelector("thead").offsetHeight,over=d.getBoundingClientRect().bottom-box.bottom;
  if(top<0)w.scrollTop+=top;else if(over>0)w.scrollTop+=Math.min(over+1,top)}
-function selectSong(f){if(sel!==f){sel=f;selArr=0;selPick="";store("tb.app.sel",f)}selOpen=true;holdRow(f,render)}
+function selectSong(f){setSong(f);selOpen=true;holdRow(f,render)}
 const openSong=()=>selOpen&&L&&filtered().find(s=>s.folder===sel)||null;
 // what's for the open song, in the row over the list: its set in Live (the arrangement that's picked), and the rest under ⋯
 function songBtns(){const s=openSong(),x=s&&(s.arrangements[selArr]||s.arrangements[0]),pick="Click a song in the list first";
@@ -2230,7 +2241,8 @@ function openFold(path){fold=path;store("tb.app.fold",path);render();const w=doc
  const s=openSong(),r=s&&songRow(s.folder);if(!r)return;const box=w.getBoundingClientRect(),y=r.getBoundingClientRect().top;
  if(y+r.offsetHeight+Math.min(r.nextElementSibling.offsetHeight,150)<=box.bottom)return;
  const before=r.previousElementSibling;w.scrollTop=y-box.top-w.querySelector("thead").offsetHeight-(before?before.offsetHeight+34:0)}
-function closeSong(){selOpen=false;holdRow(sel,render)}
+// closed again, it isn't picked any more: the Song editor's song is
+function closeSong(){selOpen=false;holdRow(sel,render);if(ed.folder)setSong(ed.folder)}
 // opens a song wherever it is: out of the folder, search or filter that leaves it out
 function showSong(f){const s=song(f);if(s&&!filtered().includes(s)){q="";filt="all";if(!inFold(s,fold)){fold=null;store("tb.app.fold",fold)}}picked.clear();selectSong(f)}
 // songs ticked: move or loan them all, in place of the list's headings
@@ -2446,18 +2458,19 @@ async function abletonDialog(done){let r;
   msg,h("div",{class:"dlgbtns"},h("button",{class:"btn",onclick:close},"Cancel"),go)],{focus:naming?t:go,locked:()=>busy});if(naming)t.select()}
 
 // ---- song editor tab --------------------------------------------------------------
-function openEditor(folder,tab,arr,sure){if(!loadEditor(folder,tab,arr,true,sure)){pickOpen=false;renderEdbar();return}sel=folder;store("tb.app.sel",folder);go("editor",enc(folder))}
+function openEditor(folder,tab,arr,sure){if(!loadEditor(folder,tab,arr,true,sure)){pickOpen=false;renderEdbar();return}setSong(folder);go("editor",enc(folder))}
 // Switching songs keeps the tab that's open. Unsaved changes are asked about here, not by the
 // browser's own leave prompt: "Stay on page" there kept the old song while the picker showed the new one.
 // false: it's asking, and opens the song itself if the answer is yes
 function loadEditor(folder,tab,arr,force,sure){if(folder===ed.folder&&!tab&&!force)return true;
  const fr=document.getElementById("ed");let w=null;try{w=ed.folder&&fr.contentWindow&&fr.contentWindow.bwTab?fr.contentWindow:null}catch(e){}
  if(w){try{if(!sure&&w.bwDirty()){const s=song(ed.folder);
-   askLeave((s?"“"+s.title+"”":"This song")+" has unsaved changes.",()=>w.bwSave()).then(ok=>{if(ok)openEditor(folder,tab,arr,true)});return false}
+   askLeave((s?"“"+s.title+"”":"This song")+" has unsaved changes.",()=>w.bwSave()).then(ok=>{if(ok)openEditor(folder,tab,arr,true);else if(ed.folder){setSong(ed.folder);render()}});return false}
    if(!tab)tab=w.bwTab();w.onbeforeunload=null}catch(e){}}
  ed.incomplete=false;
  const p=new URLSearchParams({embed:"1"});if(tab==="espanol"){tab="lyrics";p.set("es","1")}if(tab==="recording"){tab="song";p.set("open","source")}if(tab)p.set("tab",tab);if(arr)p.set("arr",arr);
- ED={};ed.folder=folder;ed.src="/song/"+enc(folder)+"/?"+p;fr.src=ed.src;pickOpen=false;return true}
+ ED={};ed.folder=folder;ed.src="/song/"+enc(folder)+"/?"+p;fr.contentWindow.location.replace(ed.src);      // not fr.src: the browser's Back would change the song in here and leave its title
+ pickOpen=false;return true}
 // the banner's status blocks: Song setup (as in the Library) and Google Drive, each a label over a value.
 // Song setup jumps to the tab that needs work, in the open editor (no reload, nothing lost).
 function edGoTab(t){const fr=document.getElementById("ed");try{fr.contentWindow.postMessage({tb:"goTab",tab:t},"*")}catch(e){}}
@@ -2633,8 +2646,9 @@ function sideFull(){const P=SV.P;
  return [head,body]}
 function sidePick(r,i){
  // the Song editor stays put: a song opens here, one not linked yet asks for its Library song, anything else is just marked
- if(view==="editor"){SV.sel="r"+i;if(r.song&&r.folder&&song(r.folder)){if(r.folder!==ed.folder)openEditor(r.folder);else render()}else if(r.song||r.type==="song")songPicker(r);else render();return}
- SV.sel="r"+i;if(view!=="services"&&view!=="chat")go("services");else{render();const el=document.querySelector(".overview .sel");if(el&&el.scrollIntoView)el.scrollIntoView({block:"nearest"})}}
+ if(view==="editor"){if(r.song&&r.folder&&song(r.folder)){if(r.folder!==ed.folder)openEditor(r.folder);if(r.folder===ed.folder)SV.sel=SV.seen="r"+i;render();return}      // (not yet, while it asks about unsaved changes)
+  SV.sel="r"+i;if(r.song||r.type==="song")songPicker(r);else render();return}
+ SV.sel="r"+i;SV.seen=null;if(view!=="services"&&view!=="chat")go("services");else{render();const el=document.querySelector(".overview .sel");if(el&&el.scrollIntoView)el.scrollIntoView({block:"nearest"})}}
 // a tag's fix: the Song editor tab or Settings page it names, else this item in the Service editor
 function sideFix(r,i,fix){const [k,v]=fix.split(":");
  if(k==="song"&&r.folder&&song(r.folder))return openEditor(r.folder,v,v==="arrange"&&r.arrangement&&!isWhole(r.arrangement)?r.arrangement:undefined);
@@ -2779,7 +2793,7 @@ async function loadSaved(){if(SV.savedBusy)return;SV.savedBusy=true;
 // a saved service opens from the Drive; Planning Center is only asked for a plan that hasn't been saved yet
 async function loadPlan(){if(!SV.plan||(!SV.st&&!/^local-/.test(SV.plan)))return;store("tb.app.st",SV.st);store("tb.app.plan",SV.plan);SV.loading=true;SV.P=null;SV.sel=null;SV.closed=ALLFOLDED();render();
  try{SV.P=await api(planUrl());SV.err=""}catch(e){SV.err=e.message}SV.loading=false;
- if(SV.selAfterLoad&&SV.P){const k=SV.P.items.findIndex(y=>String(y.id)===SV.selAfterLoad);if(k>=0)SV.sel="r"+k}SV.selAfterLoad=null;render();
+ if(SV.selAfterLoad&&SV.P){const k=SV.P.items.findIndex(y=>String(y.id)===SV.selAfterLoad);if(k>=0)SV.sel="r"+k}SV.selAfterLoad=null;if(!SV.sel&&ed.folder)svcFollow();render();
  if(SV.reviewAfterLoad){SV.reviewAfterLoad=false;if(SV.P)refreshLive()}}
 // read Planning Center again, keeping the page as it is
 async function refreshLive(){if(!SV.plan||SV.refreshing)return;SV.refreshing=true;render();
@@ -2886,7 +2900,7 @@ function servicesView(){
  if(msgs.childNodes.length)wrap.append(msgs);
  const P=SV.P;
  if(SV.loading||!P){wrap.append(SV.loading||SV.plan?h("p",{class:"empty",text:SV.loading?"Opening the service…":""}):h("div",{class:"empty"},h("p",{text:"Which service are you working on?"}),h("button",{class:"btn primary",onclick:e=>{e.stopPropagation();SW.open=true;render()}},"Pick a service")));return wrap}
- if(!SV.sel){const i=P.items.findIndex(r=>r.song);SV.sel=i>=0?"r"+i:"r0"}
+ if(!SV.sel){const k=recall("tb.app.sel",null)===sel?svcFind():-1,i=k>=0?k:P.items.findIndex(r=>r.song);SV.sel=SV.seen=i>=0?"r"+i:"r0"}
  if(P.newer)wrap.append(h("div",{class:"warnbox",role:"status",text:"This service was saved by a newer version of Bridgework, so this Mac can show it but won't save changes or build it. Update this Mac (Settings > Updates)."}));
  wrap.append(h("div",{class:"svbody"},h("main",{class:"svmain"},svOverview(P),lyricsBanner(),inspector(P))));
  return wrap}
@@ -3104,7 +3118,7 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
  const run=campusRun(P),lead=run&&run.lead||0;
  let t=lead;onClock.forEach(o=>{o.t0=t;t+=Math.max(0,len(o.r));o.t1=t});
  const order=[],tOf=r=>T.find(x=>String(x.ra.id)===String(r.id));
- const pick=id=>()=>{SV.sel=id;render()};
+ const pick=id=>()=>{SV.sel=id;SV.seen=null;render()};
  const fill=(bar,pct,span)=>{bar.classList.add("ed");let n=0;
   const W=(a,b)=>"left:"+pct(a)+";width:calc("+Math.max(0,(b-a)/span*100)+"% - 2px)";
   const blk=(id,a,b,cls,label,title,r,style)=>{const el=h("button",{class:"oseg "+cls+(SV.sel===id?" sel":""),style:W(a,b)+(style||""),title,"aria-label":title,
@@ -4236,9 +4250,9 @@ function cueLane(g,r,secs,seg,dev,mine,b){const own=b&&svCueOwn(r,b.id),d=((SV.P
   secs.forEach((x,i)=>{const spots=[];mine.filter(c=>(c.bar>=x.start-1e-6||!i)&&(c.bar<x.end-1e-6||i===secs.length-1)).forEach(c=>{const last=spots[spots.length-1];
     if(last&&Math.abs(last[0].bar-c.bar)<1e-6)last.push(c);else spots.push([c])});
    const at=c=>Math.max(0,Math.min(96,100*(c.bar-x.start)/(x.end-x.start)));
-   const cell=h("div",{class:"scue"},...spots.map((s,k)=>{const a=at(s[0]),bad=s.some(c=>c.why),say=s.map(c=>c.do==="snapshot"&&c.n==null?c.label||c.v.snap:[c.label,c.what].filter(Boolean).join(" · ")||"Empty").join(" + ");
-    return h("button",{class:"scuem"+(bad?" bad":""),style:"left:"+a+"%;width:calc("+((k+1<spots.length?at(spots[k+1][0]):100)-a)+"% - 2px)","aria-haspopup":"dialog","aria-label":dev+" in "+secLabel(x,secs)+": "+say,
-     title:s.map(c=>(c.label?c.label+" · ":"")+c.what+(c.new?" (added after the numbers were kept)":"")+(c.why?" (not sent: "+c.why+")":"")).join("\n"),onclick:e=>cueOpen(r,x,secs,dev,s,e.currentTarget,seg,b)},(bad?"! ":"")+say)}),
+   const cell=h("div",{class:"scue"},...spots.map((s,k)=>{const a=at(s[0]),bad=s.some(c=>c.why),say=s.map(c=>c.taps?c.what+(c.off?" off":""):c.do==="snapshot"&&c.n==null?c.label||c.v.snap:[c.label,c.what].filter(Boolean).join(" · ")||"Empty").join(" + ");
+    return h("button",{class:"scuem"+(bad?" bad":s.every(c=>c.taps)?" tap"+(s[0].off?" off":""):""),style:"left:"+a+"%;width:calc("+((k+1<spots.length?at(spots[k+1][0]):100)-a)+"% - 2px)","aria-haspopup":"dialog","aria-label":dev+" in "+secLabel(x,secs)+": "+say,
+     title:s.map(c=>(c.label?c.label+" · ":"")+c.what+(c.taps?c.off?" isn't tapped in this service":", tapped "+c.taps+" times":"")+(c.new?" (added after the numbers were kept)":"")+(c.why?" (not sent: "+c.why+")":"")).join("\n"),onclick:e=>cueOpen(r,x,secs,dev,s,e.currentTarget,seg,b)},(bad?"! ":"")+say)}),
     b&&!spots.length?h("button",{class:"scueadd","aria-haspopup":"dialog","aria-label":"Pick "+dev+"'s sound for "+secLabel(x,secs),title:"Pick "+dev+"'s sound for "+secLabel(x,secs),onclick:e=>svSoundPick(r,seg,b,x,0,e.currentTarget)},"+"):"");
    if(b){cell.addEventListener("dragover",e=>{if(svHeld&&svHeld.b.id===b.id){e.preventDefault();e.dataTransfer.dropEffect="copy";cell.classList.add("drop")}});
     cell.addEventListener("dragleave",()=>cell.classList.remove("drop"));
@@ -4246,12 +4260,16 @@ function cueLane(g,r,secs,seg,dev,mine,b){const own=b&&svCueOwn(r,b.id),d=((SV.P
      svSoundPut(r,seg,b,q.p,q.k,x,Math.max(0,Math.min(Math.ceil(len/n)-1,Math.round((e.clientX-R.left)/R.width*len/n)))*n)})}
    g.append(cell)})}
 function cueOpen(r,x,secs,dev,s,btn,seg,b){const into=(s[0].bar-x.start)*4,when=Math.abs(into)<1e-6?"at the start":into<0?"just before the start":fmtBpm(Math.round(into*100)/100)+(Math.abs(into-1)<1e-6?" beat":" beats")+" in";
- const act=fn=>()=>{w.close();fn()},one=b&&s.length===1&&s[0],moved=d=>svCueEdit(r,seg,b.id,l=>l.map(c=>svSameCue(c,one)?Object.assign({},c,{at:c.at+d}):c));
+ const act=fn=>()=>{w.close();fn()},own=s.filter(c=>!c.taps),one=b&&own.length===1&&own[0],tap=s.find(c=>c.taps),moved=d=>svCueEdit(r,seg,b.id,l=>l.map(c=>svSameCue(c,one)?Object.assign({},c,{at:c.at+d}):c));
+ const flip=()=>{svEdit(o=>{const all=Object.assign({},o.production.tempo_off),now=(all[r.id]||[]).filter(y=>y!==tap.id);if(!tap.off)now.push(tap.id);
+   if(now.length)all[r.id]=now;else delete all[r.id];if(Object.keys(all).length)o.production.tempo_off=all;else delete o.production.tempo_off},true)};
  const w=popup(dev,[h("div",{class:"dim",text:secLabel(x,secs)+", "+when}),...s.map(c=>h("div",{},h("b",{text:c.label||c.what||"Empty"}),c.label?h("div",{class:"mono",style:"font-size:13px;overflow-wrap:anywhere",text:c.what||"Nothing typed yet"}):"",
+   c.taps?h("div",{class:"dim",style:"font-size:12.5px",text:c.off?"Not tapped for this song in this service.":"Tapped on "+c.taps+" beats, so the device plays at this tempo."}):"",
    c.sends?h("div",{class:"mono dim",style:"font-size:12px;overflow-wrap:anywhere",text:c.sends}):"",c.why?h("div",{class:"amber",text:"Not sent: "+c.why}):"")),
   one?h("div",{class:"optrow"},h("button",{class:"btn small",onclick:act(()=>svSoundPick(r,seg,b,x,one.at,btn))},"Change…"),
    h("button",{class:"btn small",disabled:one.at<1,onclick:act(()=>moved(-1))},"Beat earlier"),h("button",{class:"btn small",disabled:one.at+1>=(x.end-x.start)*4-1e-6,onclick:act(()=>moved(1))},"Beat later")):"",
-  h("div",{class:"dlgbtns"},b?h("button",{class:"btn",onclick:act(()=>svCueEdit(r,seg,b.id,l=>l.filter(c=>!s.some(y=>svSameCue(c,y)))))},"Remove"):"",h("button",{class:"btn",onclick:act(()=>openEditor(r.folder,"cues"))},"Edit in the Cues tab"))],{anchor:btn,width:320})}
+  h("div",{class:"dlgbtns"},tap?h("button",{class:"btn",onclick:act(flip)},tap.off?"Tap this song's tempo":"Don't tap this song"):"",
+   b&&!own.length?h("button",{class:"btn",onclick:act(()=>svSoundPick(r,seg,b,x,Math.max(0,Math.round(into)),btn))},"Pick a sound…"):"",b&&own.length?h("button",{class:"btn",onclick:act(()=>svCueEdit(r,seg,b.id,l=>l.filter(c=>!own.some(y=>svSameCue(c,y)))))},"Remove"):"",own.length?h("button",{class:"btn",onclick:act(()=>openEditor(r.folder,"cues"))},"Edit in the Cues tab"):"")],{anchor:btn,width:320})}
 // ---- a pedalboard's sounds in a service
 let svHeld=null;             // the sound being dragged: {b, p, k}
 const svBoards=()=>(SV.P&&SV.P.preview&&SV.P.preview.boards)||[],cueSlot=n=>String(Math.floor(n/4)+1).padStart(2,"0")+"ABCD"[n%4];
@@ -4259,7 +4277,7 @@ const svCueOwn=(r,dev)=>((svState().production.cues||{})[r.id]||{})[dev],svSameC
 function svPut(k,id,dev,v){svEdit(s=>{const all=Object.assign({},s.production[k]),per=Object.assign({},all[id]);if(v==null)delete per[dev];else per[dev]=v;
   if(Object.keys(per).length)all[id]=per;else delete all[id];if(Object.keys(all).length)s.production[k]=all;else delete s.production[k]},true)}
 // this service's own cues for a device: the song's as they play here, until the first change
-function svCueEdit(r,seg,dev,fn){const now=svCueOwn(r,dev)||(seg.cues||[]).filter(c=>c.id===dev).map(c=>({key:c.key,at:c.at,do:c.do,v:c.v,label:c.label}));svPut("cues",r.id,dev,fn(now))}
+function svCueEdit(r,seg,dev,fn){const now=svCueOwn(r,dev)||(seg.cues||[]).filter(c=>c.id===dev&&!c.taps).map(c=>({key:c.key,at:c.at,do:c.do,v:c.v,label:c.label}));svPut("cues",r.id,dev,fn(now))}
 // the preset a song's sounds come from: picked here, the one its cues use, the one named for it, else the first
 function svPreset(r,seg,b){const ps=b.board.presets,pick=((svState().production.cue_presets||{})[r.id]||{})[b.id],used=(seg.cues||[]).filter(c=>c.id===b.id&&c.do==="snapshot"&&!c.why).pop();
  return (pick&&(ps.find(p=>p.n===pick.n&&p.name===pick.name)||ps.find(p=>p.name===pick.name)))||(used&&ps.find(p=>p.n===used.v.p))||ps.find(p=>p.n===(seg.cue_presets||{})[b.id])||ps[0]}
@@ -4928,6 +4946,12 @@ function cueCounting(PR,d,btn){const c=Object.assign({},PR.cue_counting[d.type],
     c.how!=="note"&&c.per>1?sel("group","Usually numbered",[["song",c.how==="snap"?"New program for each song":"New group for each song"],["run","Straight through"]]):"",
     num("first",c.how==="note"?"First note":"First program",0,127,c.how==="note"?"":"Programs count from 0. A device that counts from 1 shows one more."),c.how!=="note"?num("bank","Bank",0,127,"Bank (CC 32), or empty for none","none"):""]),
   h("label",{class:"optrow"},h("input",{type:"checkbox",checked:c.reuse,onchange:e=>set({reuse:e.target.checked})}),h("span",{text:"A cue that comes back in a song keeps its number"}))],{id:"cuecount",anchor:btn,width:440});draw()}
+// each song's tempo, tapped into a device that has tap tempo (taps.py)
+function cueTap(PR,d,btn){let w;const was=Object.assign({},PR.cue_tap,d.tap),set=o=>{Object.assign(was,o);d.tap=Object.assign({},was);render();draw()};
+ const num=(k,label,lo,tip)=>h("label",{class:"optrow",style:"justify-content:space-between;gap:12px",title:tip},h("span",{text:label}),h("input",{class:"in",type:"number",min:String(lo),max:"127",style:"width:90px",value:String(was[k]),onchange:e=>{const t=e.target.value.trim(),v=Math.round(+t);if(t&&v>=lo&&v<=127)set({[k]:v});else{toast(label+": "+lo+" to 127",true);draw()}}}));
+ const draw=()=>{w=popup((d.name||"Device")+" tempo",[h("label",{class:"optrow"},h("input",{type:"checkbox",checked:!!d.tap,onchange:e=>{if(e.target.checked)set({});else{delete d.tap;render();draw()}}}),h("span",{text:"Tap each song's tempo on its count-in"})),
+  ...(d.tap?[num("cc","Tap tempo controller (CC)",0,"The device's MIDI manual has the number"),num("value","Value of a tap",1,"Most take 127. 0 is sent after each tap"),
+   h("div",{class:"dim",style:"font-size:12.5px",text:(d.midi_out?"Sent to the output and channel of its cues (channel "+d.channel+").":"Pick the device's output and channel first.")+" A song with no count-in is tapped on its first four beats, and a tempo change is tapped once it lands."})]:[])],{id:"cuetap",anchor:btn,width:400})};draw()}
 // Settings > Production tracks > MIDI and OSC devices: where each one's cues go
 function cueDeviceRows(PR,T){const list=PS.cue_devices,field=(label,el)=>h("label",{class:"optrow",style:"gap:6px;flex-wrap:nowrap"},h("span",{class:"dim",style:"font-size:12px",text:label}),el);
  const box=(d,k,what,o)=>h("input",Object.assign({class:"in",value:String(d[k]==null?"":d[k]),"aria-label":what+" for "+(d.name||"this device"),oninput:e=>{d[k]=e.target.value},onchange:()=>render()},o));
@@ -4941,6 +4965,7 @@ function cueDeviceRows(PR,T){const list=PS.cue_devices,field=(label,el)=>h("labe
     :[field("Output",out(d)),d.midi_out?channelPick(d,"MIDI channel for "+(d.name||"this device")):""]),
    field("Usually",h("select",{class:"in","aria-label":"How "+(d.name||"this device")+" is usually used",title:"A service can change it, on the device's cue lane",onchange:e=>{if(e.target.value==="set")d.mode="set";else delete d.mode;render()}},h("option",{value:"song",selected:d.mode!=="set",text:"Song cues"}),h("option",{value:"set",selected:d.mode==="set",text:"Service cues"}))),
    h("button",{class:"btn small","aria-haspopup":"dialog","aria-label":"Numbering for "+(d.name||"this device")+"'s service cues",onclick:e=>cueCounting(PR,d,e.currentTarget)},"Numbering…"),
+   d.type==="midi"?h("button",{class:"btn small","aria-haspopup":"dialog","aria-label":"Tap tempo for "+(d.name||"this device"),onclick:e=>cueTap(PR,d,e.currentTarget)},d.tap?"Tempo: CC "+d.tap.cc:"Tempo: off"):"",
    h("button",{class:"btn small danger","aria-label":"Remove "+(d.name||"this device"),onclick:()=>{list.splice(i,1);render()}},"Remove"))),
   h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},add("midi"),add("osc")),
   h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Bridgework makes a track for each device that has cues, so the template doesn't need one. OSC is sent by AbleSet Pro."+(PR.midi_outputs.length?"":" No MIDI outputs found on this Mac.")}))}

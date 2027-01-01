@@ -706,6 +706,7 @@ class Plan:
     cue_presets: dict = field(default_factory=dict)  # plan item id -> device id -> {n, name}: the board's preset for a song
     rig: dict = field(default_factory=dict)        # where the sound and MIDI go (rig.load)
     cue_devices: List[dict] = field(default_factory=list)
+    tempo_off: Dict[str, List[str]] = field(default_factory=dict)   # plan item id -> devices its tempo isn't tapped into (taps.py)
     cue_sets: Dict[str, dict] = field(default_factory=dict)   # device id -> this service's {mode, group, lock} (cue_numbers)
 
     def countdown_id(self, pairs):
@@ -782,7 +783,7 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
                 clean_loops(prod.get("lyrics_off")), clean_holds(prod.get("lyrics_hold")), clean_shifts(prod.get("lyric_shift")),
                 cues.clean_own(prod.get("cues")), *(dict(prod[k]) if isinstance(prod.get(k), dict) else {} for k in ("boards", "cue_presets")),
                 rig.load(settings), devices,
-                cue_sets=cue_numbers.clean_sets(prod.get("cue_sets")))
+                tempo_off=clean_loops(prod.get("tempo_off")), cue_sets=cue_numbers.clean_sets(prod.get("cue_sets")))
 
 
 def clean_holds(raw) -> Dict[str, Dict[str, float]]:

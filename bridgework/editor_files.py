@@ -33,12 +33,13 @@ def peaks(path: Path, buckets: int = 400, song_folder: Path = None) -> list:
     the song's other Bridgework files (never inside a Live project's own folders)."""
     import array
     import wave
+    finer = "" if buckets == 400 else f".{buckets}"
     path = Path(os.path.normpath(path))      # a stem may live outside MultiTracks ("MultiTracks/../Samples/...")
     if song_folder is not None and path.parent.parent != Path(song_folder):
         rel = os.path.relpath(path, song_folder).replace(os.sep, "/")
-        cache = Path(song_folder) / si.OUTPUT_FOLDER / "peaks" / (re.sub(r"[/\\:]+", " · ", rel) + ".json")
+        cache = Path(song_folder) / si.OUTPUT_FOLDER / "peaks" / (re.sub(r"[/\\:]+", " · ", rel) + finer + ".json")
     else:
-        cache = path.parent.parent / si.OUTPUT_FOLDER / "peaks" / (path.name + ".json")
+        cache = path.parent.parent / si.OUTPUT_FOLDER / "peaks" / (path.name + finer + ".json")
     try:
         if cache.stat().st_mtime >= path.stat().st_mtime:
             return json.loads(cache.read_text())
@@ -53,15 +54,16 @@ def peaks(path: Path, buckets: int = 400, song_folder: Path = None) -> list:
         with wave.open(src if not isinstance(src, Path) else str(src)) as w:
             n, ch, width = w.getnframes(), w.getnchannels(), w.getsampwidth()
             per = max(1, n // buckets)
+            skip = 1 if buckets == 400 else 7          # a fine outline of every track: a seventh of the samples is plenty
             for _ in range(buckets):
                 raw = w.readframes(per)
                 if not raw:
                     break
                 if width == 2:
-                    a = array.array("h", raw)
+                    a = array.array("h", raw)[::skip]
                     top = max(max(a), -min(a)) / 32768 if a else 0
                 elif width == 3:       # 24-bit: look at the high bytes only
-                    hi = array.array("b", raw[2::3])
+                    hi = array.array("b", raw[2::3 * skip])
                     top = max(max(hi), -min(hi)) / 128 if hi else 0
                 else:
                     top = 0

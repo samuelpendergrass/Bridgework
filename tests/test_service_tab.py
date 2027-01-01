@@ -87,3 +87,29 @@ def test_the_closed_service_panel_keeps_its_timeline():
     ui = (app.PAGE_FILE.parent / "ui.js").read_text(encoding="utf-8")
     assert '!c.closest(".foldkeep")' in ui and "if(o.drawn)o.drawn(open)" in ui
     assert 'class:"ovmini foldkeep"' in PAGE and "card.mine=[track,len,num]" in PAGE
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_the_song_picked_last_is_selected_on_every_page():
+    js = """
+let view="services",sel="a",selArr=2,selPick="a",ed={folder:"a"},opened=[],went=[];
+const kept={},store=(k,v)=>{kept[k]=v},song=f=>"abx".includes(f)?{folder:f}:null,enc=f=>f;
+const openEditor=f=>{opened.push(f);ed.folder=f;setSong(f)},go=(v,x)=>went.push(v+"/"+x);
+const S=f=>({song:true,folder:f}),SV={sel:"r1",seen:"r1",P:{items:[{kind:"item"},S("a"),S("b"),S("a"),S("gone")]}};
+""" + between("function setSong(", "function route()") + """
+const out=[],see=()=>out.push([sel,ed.folder,SV.sel]);
+SV.sel="r2";svcPicked();see();goEditor();see();      // picked in the service: the Song editor opens it
+view="editor";openEditor("a");see();                 // opened in the Song editor: the service selects it
+SV.sel="r3";openEditor("a");see();                   // in there twice: the one that's selected stays
+openEditor("x");view="services";svcPicked();see();   // not in the service: what it has selected isn't taken for a pick...
+SV.seen=null;svcPicked();see();                      // ...until it's clicked
+SV.sel="r0";svcPicked();see();SV.sel="r4";svcPicked();see();      // not a song, or not in the Library: the song stays
+goEditor();see();goEditor();
+console.log(JSON.stringify([out,opened,went,selArr,kept["tb.app.sel"]]))"""
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    out, opened, went, arr, kept = json.loads(r.stdout)
+    assert out == [["b", "a", "r2"], ["b", "b", "r2"], ["a", "a", "r1"], ["a", "a", "r3"], ["x", "x", "r3"],
+                   ["a", "x", "r3"], ["a", "x", "r0"], ["a", "x", "r4"], ["a", "a", "r1"]]
+    assert opened == ["b", "a", "a", "x", "a"] and went == ["editor/a"]
+    assert arr == 0 and kept == "a"

@@ -772,19 +772,22 @@ def fit_cues(placed, ps: PlacedSong, next_start: Optional[float]):
 
 def cue_parts(layout: Layout, production=None) -> List[dict]:
     """The songs with cues, as cues.fires takes them: each song's own cues, or the ones this service has instead, where it
-    plays in the service."""
+    plays in the service. Every song, when a device has its tempo tapped."""
     from . import cues
     own, picks = getattr(production, "cues", None) or {}, getattr(production, "cue_presets", None) or {}
-    parts = []
+    parts, tapped = [], any(d.get("tap") for d in cue_devices(layout, production))
+    off = getattr(production, "tempo_off", None) or {}
     for k, ps in enumerate(layout.songs):
-        if not getattr(ps.song, "folder", None):
+        folder = getattr(ps.song, "folder", None)
+        if not folder and not tapped:
             continue
-        got, mine = cues.load(Path(ps.song.folder)), own.get(str(ps.item.id)) or {}
-        if got or any(mine.values()):
+        item = str(ps.item.id)
+        got, mine = cues.load(Path(folder)) if folder else [], (own.get(item) or {}) if folder else {}
+        if got or any(mine.values()) or tapped:
             end = layout.songs[k + 1].start if k + 1 < len(layout.songs) else ps.audio_end
             parts.append({"song": ps.song, "placements": ps.placements, "cues": got, "start": ps.start,
                           "end": min(end, max(ps.audio_end, ps.end)), "ps": ps, "title": ps.title, "own": mine,
-                          "picks": picks.get(str(ps.item.id)) or {}})
+                          "picks": picks.get(item) or {}, "bpm": ps.bpm, "tempo": ps.slows, "tempo_off": off.get(item)})
     return parts
 
 
@@ -1518,7 +1521,7 @@ def _is_on(body: str) -> bool:
 def _devices_used(layout: Layout, plan) -> List[dict]:
     """The MIDI cue devices that have something to send in this service."""
     from . import cues
-    used = {f["cue"]["device"] for f in cues.fires(cue_parts(layout, plan), cue_devices(layout, plan)) if not f["why"]}
+    used = {f["cue"]["device"] for f in cues.fires(cue_parts(layout, plan), cue_devices(layout, plan)) if not f["why"] and not f.get("off")}
     return [d for d in plan.cue_devices if d["id"] in used]
 
 

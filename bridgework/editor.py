@@ -255,11 +255,12 @@ def make_handler(song_folder: Path):
                     kind = {".mp3": "audio/mpeg", ".m4a": "audio/mp4"}.get(f.suffix.lower(), "audio/wav")
                     return self._send(200, f.read_bytes(), kind)
                 if path == "/api/peaks":
-                    name = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query)).get("file", "")
+                    ask = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
+                    name, n = ask.get("file", ""), 8000 if ask.get("n") == "8000" else 400      # drawn large, or the whole song small
                     if name not in {st.file for st in song().stems}:
                         return self._send(404, {"error": "no such stem"})
                     f = Path(os.path.normpath(song_folder / "MultiTracks" / name))
-                    return self._send(200, {"p": peaks(f, song_folder=song_folder), "s": peaks_seconds(f)})
+                    return self._send(200, {"p": peaks(f, n, song_folder), "s": peaks_seconds(f, n)})
                 if path == "/api/pc/arrangements":
                     return self._send(200, pc_arrangements(song()))
             except (pc.NotSignedIn, ConnectionError) as e:

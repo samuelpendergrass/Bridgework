@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape, unescape
 
-from . import boards, cue_numbers, shared
+from . import boards, cue_numbers, shared, taps
 from . import song_import as si
 
 FILE = "cues.json"
@@ -80,6 +80,8 @@ def clean_devices(raw) -> List[dict]:
             one.update(host=host, port=_int(d.get("port"), 1, 65535, kind["port"]))
         if d["type"] == "midi":
             one.update(midi_out=_text(d.get("midi_out"), 100), channel=_int(d.get("channel"), 1, 16, 1))
+            if taps.clean(d.get("tap")):              # each song's tempo is tapped into it (taps.py)
+                one["tap"] = taps.clean(d["tap"])
         if d.get("mode") == "set":                    # its board or cue list is usually built for each service (cue_numbers)
             one["mode"] = "set"
         if isinstance(d.get("set"), dict):
@@ -300,7 +302,8 @@ def why_not(device: Optional[dict], cue: dict) -> str:
 
 # ---- tracks for a Live set ---------------------------------------------------------------
 
-def _midi_clip(name: str, start: float, end: float, clip_id: int, program, notes, ccs) -> str:
+def midi_clip(name: str, start: float, end: float, clip_id: int, program, notes, ccs) -> str:
+    """`ccs`: {controller: its value, or [(beat, value)] with the value before the clip first}."""
     c = si._midi_clip(name, start, end, clip_id)
     if notes:
         keys = "".join(f'<KeyTrack Id="{i}"><Notes><MidiNoteEvent Time="0" Duration="{min(0.25, end - start):g}" '
@@ -310,7 +313,8 @@ def _midi_clip(name: str, start: float, end: float, clip_id: int, program, notes
         c = re.sub(r'(<NoteIdGenerator>\s*<NextId Value=")\d+', rf"\g<1>{len(notes) + 1}", c, count=1)
     if ccs:                                           # in_order puts in the track's own id for each controller
         envs = "".join(f'<ClipEnvelope Id="{i}"><EnvelopeTarget><PointeeId Value="cc:{n}" /></EnvelopeTarget><Automation><Events>'
-                       f'<FloatEvent Id="0" Time="-63072000" Value="{val}" /><FloatEvent Id="1" Time="0.25" Value="{val}" /></Events>'
+                       + "".join(f'<FloatEvent Id="{k}" Time="{t:g}" Value="{v}" />' if t > -1e6 else f'<FloatEvent Id="{k}" Time="{t}" Value="{v}" />'
+                                 for k, (t, v) in enumerate(val if isinstance(val, list) else [(-63072000, val), (0.25, val)])) + '</Events>'
                        f'<AutomationTransformViewState><IsTransformPending Value="false" /><TimeAndValueTransforms />'
                        f'</AutomationTransformViewState></Automation><LoopSlot><Value /></LoopSlot><ScrollerTimePreserver>'
                        f'<LeftTime Value="0" /><RightTime Value="0" /></ScrollerTimePreserver></ClipEnvelope>'
@@ -349,7 +353,7 @@ def _midi_clips(rows) -> List[str]:
             last["program"], last["cc"][msg[3]] = msg[1:3], msg[4]
         else:
             last[msg[0]][msg[1]] = msg[2]
-    return [_midi_clip(" + ".join(s["names"]), s["t"], _clip_end(s["t"], s["end"], spots[i + 1]["t"] if i + 1 < len(spots) else None), i,
+    return [midi_clip(" + ".join(s["names"]), s["t"], _clip_end(s["t"], s["end"], spots[i + 1]["t"] if i + 1 < len(spots) else None), i,
                        s["program"], s["note"], s["cc"]) for i, s in enumerate(spots)]
 
 
@@ -386,7 +390,9 @@ def fires(parts, devs: List[dict]) -> List[dict]:
     this song), "picks" ({device id: {n, name}}, the board's preset for it) and "title". `devs` come with their boards
     (with_boards). `why`: it won't be sent, and why (`device` is None if it was removed). A snapshot cue has the numbers it's
     sent with. The build and the Service editor both go by this, so what's shown is what's sent. A device built for this set
-    (cue_numbers.for_service) gets its numbers there: from its own setlist ("built") or counted ("count")."""
+    (cue_numbers.for_service) gets its numbers there: from its own setlist ("built") or counted ("count").
+    A part with "bpm" and "tempo" (tempo.of_song) has it tapped into the devices with `tap`: "taps", or "off" in the service's
+    "tempo_off"."""
     by_id, out = {d["id"]: d for d in devs}, []
     for part in parts:
         own = part.get("own") or {}
@@ -406,6 +412,12 @@ def fires(parts, devs: List[dict]) -> List[dict]:
             mine = [f for f in out if f["device"] is d]
             out = [f for f in out if f["device"] is not d] + (cue_numbers.number(mine, d, describe) if d.get("count") else
                                                              cue_numbers.by_board(mine, d, describe, message))
+    for d in devs:
+        for part in parts if d.get("tap") else []:
+            off = d["id"] in (part.get("tempo_off") or ())
+            for t, bpm, n in taps.runs(part["placements"], part["bpm"], *part["tempo"], part["end"] - part["start"]) if part.get("bpm") else []:
+                out.append({"part": part, "t": part["start"] + t, "cue": {"device": d["id"], "do": "tempo", "v": {}, "label": ""}, "device": d, "why": "",
+                            "msg": ("taps", d["tap"]["cc"], d["tap"]["value"], n), "what": f"Tempo {round(bpm, 2):g}", "taps": n, "off": off})
     return sorted(out, key=lambda f: f["t"])
 
 
@@ -417,24 +429,30 @@ def tracks(parts, devs: List[dict], notes: Optional[list] = None) -> List[dict]:
     bad: Dict[tuple, int] = {}
     for f in fires(parts, devs):
         k = next(i for i, p in enumerate(parts) if p is f["part"])
+        if f.get("off"):
+            continue
         if f["why"]:
             bad[k, f["why"]] = bad.get((k, f["why"]), 0) + 1
             continue
         c, what = f["cue"], f["what"]
-        rows.setdefault((f["device"]["id"], "osc" if f["msg"][0] == "osc" else "midi"), []).append(
+        rows.setdefault((f["device"]["id"], {"osc": "osc", "taps": "taps"}.get(f["msg"][0], "midi")), []).append(
             (f["t"], f"{c['label']} · {what}" if c["label"] else what, f["msg"], f["part"]["end"]))
     if notes is not None:
         notes += [(parts[k], f"{n} cue{'s' if n > 1 else ''} left out: {why}") for (k, why), n in bad.items()]
     out = []
     for d in devs:
-        for kind in ("midi", "osc"):
+        for kind in ("midi", "osc", "taps"):
             got = sorted(rows.get((d["id"], kind)) or [], key=lambda r: r[0])
             if not got:
                 continue
-            name = d["name"] if kind == "midi" else f"{d['name']} +OSC [{d['host']}:{d['port']}]"
-            out.append({"name": name, "device": d["name"], "midi": kind == "midi",
+            if kind == "taps":                        # a track of their own, so a cue in the count-in doesn't cut them short
+                clips = [taps.clip(what, t, msg[3], i, msg[1], msg[2]) for i, (t, what, msg, _) in enumerate(got)]
+            else:
+                clips = (_midi_clips if kind == "midi" else _osc_clips)(got)
+            name = {"midi": d["name"], "taps": f"{d['name']} tempo"}.get(kind) or f"{d['name']} +OSC [{d['host']}:{d['port']}]"
+            out.append({"name": name, "device": d["name"], "midi": kind != "osc",
                         "out": (d["midi_out"], d["channel"]) if d.get("midi_out") else None,
-                        "clips": (_midi_clips if kind == "midi" else _osc_clips)(got)})
+                        "clips": clips})
     return out
 
 
@@ -467,7 +485,7 @@ def in_order(tracks_: List[dict], names, lyrics: Optional[str], template_track, 
     """The tracks' XML. `template_track(name, new name)` copies a template track without its clips."""
     out = []
     for t in tracks_:
-        own = model(t, names)
+        own = model(t, names) or model(dict(t, name=t["device"]), names)
         if own is None and lyrics is None:
             notes.append(f"The cues for {t['device']} were left out: Template.als has no lyrics track to copy")
             continue
@@ -476,8 +494,9 @@ def in_order(tracks_: List[dict], names, lyrics: Optional[str], template_track, 
             body = set_output(body, *t["out"])
         elif own is None:
             body = set_output(body, "", 1)
-            if t["midi"]:
-                notes.append(f"The cues for {t['device']} have no MIDI output: pick one in Settings > Production tracks")
+            say = f"The cues for {t['device']} have no MIDI output: pick one in Settings > Production tracks"
+            if t["midi"] and say not in notes:
+                notes.append(say)
         clips = "\n".join(t["clips"])
         ids = dict(re.findall(r'<ControllerTargets\.(\d+) Id="(\d+)"', body))
         lost = {n for n in re.findall(r'<PointeeId Value="cc:(\d+)"', clips) if str(int(n) + FIRST_CC) not in ids}

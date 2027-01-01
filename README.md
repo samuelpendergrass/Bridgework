@@ -110,7 +110,7 @@ With the add-on, you can ask the Claude desktop app things like "play All Hail K
 Jesus this week, from chorus 2 on". Claude reads the service and the song's sections from the Bridgework that's open
 on the same computer, says what it would change, and after your yes saves it and uses it in that service.
 It has the same commands as the chat in Bridgework: another intro, a new section, a section made instrumental, another
-section's dynamics, some bars borrowed, sections left out or repeated, a tag, a shorter version, a whole new order, or an
+section's dynamics, some bars borrowed, a fade or crossfade, sections left out or repeated, a tag, a shorter version, a whole new order, or an
 arrangement the song already has. What you didn't say, such as which section an intro should use, it asks.
 A request is about the next service coming up unless you name another: a date,
 "next week" or part of its name ("youth"), as long as it's in Bridgework's service list. When several fit, Claude asks.
@@ -167,6 +167,15 @@ pick another. Sounds are found by name when a set is built, so a newer export on
 the numbers that are sent, and any sound that isn't on the board any more is marked and left
 out. A setlist imported for one service means the board was built for it, so that device turns to
 *Service cues*, and cues saved as plain preset numbers look for the sound with their label.
+
+**Tap tempo.** A MIDI device with tap tempo, like a pedalboard, can follow each song's BPM. Turn it
+on under **Tempo** beside the device in **Settings > Production tracks** and type the controller
+number its MIDI manual gives for tap tempo (64 on a Helix; 30 on a Kemper, with a tap value of 1).
+It uses the output and channel of the device's cues. Every set then taps the song's BPM on each beat
+of the count-in, or on the first four beats of a song that has none. A tempo change inside a song is
+tapped once it lands. The Cues row shows the taps; click them to leave a song out of it in that
+service. If presets store their own tempo, set the device to keep one tempo for all of them (on a
+Helix, **Global Settings > MIDI/Tempo > Tempo Select > Global**), or a preset change can undo the taps.
 
 **Song cues or service cues.** Under each device's name in that row is what it gets in this
 service. *Song cues* are sent as they're saved with each song, the same in every service.
