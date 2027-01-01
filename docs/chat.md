@@ -35,16 +35,20 @@ Already on `main`, and staying there: `bridgework/actions.py` and the Claude des
 
 ## How it's built
 - `chat.py` looks up the service, the song and the sections the words mean before the model sees a message, so a small model
-  has less to get wrong. The model has `read_service`, `read_song` and `propose_change`; nothing it can call saves anything.
+  has less to get wrong. The model has `read_service`, `read_song`, `propose_change` and `last_played`; nothing it can call saves anything.
 - Bridgework writes what a change does ("That's the song from Chorus 2 to its own ending") from the section numbers, not the model.
 - Apply saves the arrangement and uses it in the service, or neither. Undo takes back both, unless something was changed since.
 - A song open in the Song editor on this page: Apply asks to save what's unsaved, changes the song, and opens it again. A song
   open anywhere else is still refused.
 - `local_model.py` and Settings > Local model: Ollama by default, or any program on this Mac with `/v1/chat/completions`. The
   models offered are `local_model.MODELS`; which one is best is still being tested.
+- "What key did Robin sing All Hail in last time?": `last_played` (`past.py`) reads Planning Center. It has no field for who
+  led a song, so the note on the song comes first, then who was scheduled, and the answer says which it is. Bridgework
+  words it and the turn ends there, so the model can't get the key wrong. A note naming someone else rules that day out.
 - The conversation is kept until Bridgework quits.
 
 ## Not there yet
+- Past services are only looked up by song, so not "what did we open with at Easter?".
 - It can only arrange songs. Mutes ("turn off the electrics") and exports have no action, so they aren't suggested.
 - In the Song view the new order is shown in the strip, above the box, not drawn into the Arrangements tab.
 - Not tried with a real model on a Mac: how good and how fast it is there is still the open question above.

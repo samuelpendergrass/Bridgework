@@ -6,7 +6,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from bridgework import actions, app, chat, local_model, shared
+from bridgework import actions, app, chat, local_model, past, shared
+from bridgework import planning_center as pc
 from bridgework import song_import as si
 from test_actions import _state, root  # noqa: F401  (the library with Hail, whose last chorus is a down one)
 
@@ -95,7 +96,7 @@ def test_a_change_is_shown_then_saved_by_apply_and_taken_back_by_undo(root, mode
     told = model.asked[0]["messages"]
     assert '"ch2" is section 4 (Chorus 2).' in told[-1]["content"] and '"down ch" is section 7 (Chorus 3).' in told[-1]["content"]
     assert "7 Chorus 3 (down, no Drums)" in told[-1]["content"] and "8 Ending" in told[-1]["content"]
-    assert {x["function"]["name"] for x in model.asked[0]["tools"]} == {"read_service", "read_song", "propose_change"}      # nothing that saves
+    assert {x["function"]["name"] for x in model.asked[0]["tools"]} == {"read_service", "read_song", "propose_change", "last_played"}      # nothing that saves
     assert model.asked[0]["options"]["num_ctx"] >= 8192 and model.asked[0]["think"] is False
     assert t["text"] == "That’s the song from Chorus 2 to its own ending, so nothing is moved or repeated."
     ch = t["change"]
@@ -307,3 +308,84 @@ def test_the_page_can_reach_it(root, model):  # noqa: F811
     assert chat.post(root, "/api/chat/model", {"keep": 30, "think": True})["keep"] == 30 and app.load_config()["local_model"]["think"] is True
     with pytest.raises(KeyError):
         chat.post(root, "/api/chat/nope", {})
+
+
+# ---- past services, from Planning Center ---------------------------------------------------------
+
+@pytest.fixture
+def church(monkeypatch):
+    """A Planning Center with Hail played on four past Sundays and one to come. `plans`: id -> (date, key, notes, team)."""
+    class Church:
+        asked = []
+        titles = {"1": "Hail (Live)", "2": "Hail The Morning", "3": "Morning Road"}
+        plans = {"95": ("2099-01-04", "B", [], []),
+                 "94": ("2026-11-29", "A", [("Leader", "Mark")], [("Robin Reed", "Vocals", "C"), ("Mark Hill", "Vocals", "C")]),
+                 "93": ("2026-11-22", "Bb", [], [("Robin Reed", "Vocals", "D")]),
+                 "92": ("2026-11-08", "G", [], [("Robin Reed", "Vocals", "C"), ("Ann Lee", "Drums", "C")]),
+                 "91": ("2026-09-06", "F", [("Vocals", "robin leading, big ending")], [])}
+
+    c = Church()
+    c.asked, c.plans = [], dict(Church.plans)
+    rel = lambda **k: {n: {"data": {"type": n, "id": i}} for n, i in k.items()}
+
+    def get(self, url, **params):
+        c.asked.append(url)
+        part = url.strip("/").split("/")
+        if url == "/songs":
+            return {"data": [{"type": "Song", "id": i, "attributes": {"title": t}} for i, t in c.titles.items()]}
+        if part[-1] == "song_schedules":
+            return {"data": [{"type": "SongSchedule", "id": p, "attributes": {"plan_dates": d, "plan_sort_date": d + "T17:00:00Z", "key_name": k, "service_type_name": "Sunday"},
+                              "relationships": rel(plan=p, service_type="7", item="i" + p)} for p, (d, k, _, _) in c.plans.items()] if part[1] == "1" else []}
+        _, _, notes, team = c.plans[part[3]]
+        if part[-1] == "team_members":
+            return {"data": [{"type": "PlanPerson", "id": str(i), "attributes": {"name": n, "team_position_name": pos, "status": st}} for i, (n, pos, st) in enumerate(team)]}
+        me = "i" + part[3]
+        return {"data": [{"type": "Item", "id": me, "attributes": {"title": "Hail"}, "relationships": rel(song="1")},
+                         {"type": "Item", "id": "other", "attributes": {"title": "Morning Road"}, "relationships": rel(song="3")}],
+                "included": [{"type": "ItemNote", "id": str(i), "attributes": {"category_name": a, "content": b}, "relationships": rel(item=me)} for i, (a, b) in enumerate(notes)]
+                + [{"type": "ItemNote", "id": "x", "attributes": {"category_name": "Leader", "content": "Robin"}, "relationships": rel(item="other")}]}
+    monkeypatch.setattr(pc.Client, "get", get)
+    monkeypatch.setattr(pc, "load_oauth", lambda: {"access_token": "T", "expires_at": 4e9})
+    monkeypatch.setattr(past, "_SONGS", {})
+    return c
+
+
+def test_who_sang_it_last_goes_by_the_schedule_and_says_so_then_by_a_note(root, model, church):  # noqa: F811
+    c = chat.Chat(root)
+    model.says = [("last_played", {"song": HAIL, "person": "Robin"})]
+    t = _say(c, "what key did Robin sing hail in last time?")
+    # not the 29th, which Mark led, nor the 22nd, which Robin declined, nor the one to come
+    assert t["text"] == ("Probably G, on 2026-11-08 (Sunday). Robin was scheduled for Vocals that day, but no note says who led the song. "
+                         "The last time a note names Robin: F, on 2026-09-06 (Sunday). The song’s note says “robin leading, big ending”.")
+    assert len(model.asked) == 1 and not t.get("change")                   # the model doesn't get to reword it
+    church.plans["92"] = ("2026-11-08", "G", [("", "Robin")], [])
+    assert past.last_played("hail", "Robin") == "G, on 2026-11-08 (Sunday). The song’s note says “Robin”."
+
+
+def test_when_it_was_last_played_and_by_nobody_by_that_name(root, model, church):  # noqa: F811
+    assert past.last_played("Hail") == "You last played Hail (Live) on 2026-11-29 (Sunday), in A. The song’s note says “Mark”."
+    assert past.last_played("Hail", "Zoe").startswith("I didn’t find Zoe with Hail (Live), in its notes or on the schedule. I looked at the last 4 times")
+    assert past.last_played("Morning Road") == "Planning Center has no past service with Morning Road."
+
+
+def test_which_song_is_meant():
+    songs = [{"id": str(i), "title": t} for i, t in enumerate(["All Hail King Jesus", "All Hail the Power", "Goodness", "I Speak Jesus", "I Speak Jesus (Live)"])]
+    with pytest.raises(ValueError, match="All Hail King Jesus, All Hail the Power. Which one"):
+        past.find(songs, "all hail", "what key was all hail in", [])
+    assert past.find(songs, "all hail", "what key was all hail in", ["All Hail King Jesus (Live)"])[1] == ["0"]
+    assert past.find(songs, "I Speak Jesus", "when did we do it", [])[1] == ["3", "4"]
+    assert past.find(songs, "Goodness", "who sang I speak Jesus last", [])[1] == ["3", "4"]      # the model picked the selected song
+    with pytest.raises(ValueError, match="couldn’t find Nope"):
+        past.find(songs, "Nope", "nope", [])
+
+
+def test_planning_center_out_of_reach_is_said_plainly(root, model, church, monkeypatch):  # noqa: F811
+    c = chat.Chat(root)
+    monkeypatch.setattr(pc, "load_oauth", lambda: None)
+    model.says = [("last_played", {"song": "hail"}), ("last_played", {"song": "hail"})]
+    assert "Sign in in Settings > Profile" in _say(c, "when did we last play hail")["text"]
+    monkeypatch.setattr(pc, "load_oauth", lambda: {"access_token": "T", "expires_at": 4e9})
+    def down(*a, **k):
+        raise ConnectionError("no")
+    monkeypatch.setattr(pc.Client, "get", down)
+    assert _say(c, "when did we last play hail")["text"] == "Planning Center didn’t answer. Try again in a minute."

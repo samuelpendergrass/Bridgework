@@ -19,10 +19,12 @@ import logging
 import re
 import threading
 import time
+import urllib.error
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from . import actions, arrange, local_model, shared
+from . import actions, arrange, local_model, past, shared
+from . import planning_center as pc
 from . import song_import as si
 
 log = logging.getLogger(__name__)
@@ -249,7 +251,8 @@ To change what a song plays:
 1. Work out the section numbers, in the order to play them. "From X on", "from X through Y" and "start with X and end with Y" play everything in between too. Unless they say to stop earlier, it runs to the song's last section, with its ending. To leave a part out, list every other section in order.
 2. Call propose_change once with those numbers. It saves nothing: the person sees the change and presses Apply, or asks for something else.
 A "down" section is a quiet one. A "tag" is part of a song played after another.
-If they only ask a question, answer it in a sentence or two, and say sections by name, not by number. If something could mean two different sections, ask which. If no action does what they ask, say so and say where in Bridgework it's done. Taking a change back is the Undo button on it. Answer in plain words, without headings or lists."""
+For when a song was last played, what key it was in, or who led or sang it in a past service, call last_played. It reads Planning Center and answers the person itself.
+If they only ask another question, answer it in a sentence or two, and say sections by name, not by number. If something could mean two different sections, ask which. If no action does what they ask, say so and say where in Bridgework it's done. Taking a change back is the Undo button on it. Answer in plain words, without headings or lists."""
 
 PROPOSE = {
     "name": "propose_change",
@@ -263,12 +266,20 @@ PROPOSE = {
         "stop_before": {"type": "boolean", "description": "true: playback pauses before the song. Leave out unless they ask"}}}}
 
 
+LAST = {
+    "name": "last_played",
+    "description": "Look up in Planning Center when a song was last played, in what key and who led it, and tell the person. Use it for any question about past services.",
+    "parameters": {"type": "object", "required": ["song"], "properties": {
+        "song": {"type": "string", "description": "The song's title as the person said it"},
+        "person": {"type": "string", "description": "Who sang or led it, only if they name someone"}}}}
+
+
 def tools() -> List[dict]:
     out = []
     for name in ("read_service", "read_song"):
         t = actions.ACTIONS[name]["tool"]
         out.append({"name": name, "description": t["description"], "parameters": {k: v for k, v in t["inputSchema"].items() if k != "additionalProperties"}})
-    return out + [PROPOSE]
+    return out + [PROPOSE, LAST]
 
 
 def _bars(s: si.Song, sequence: list, labels: List[str]) -> Tuple[List[list], float]:
@@ -526,6 +537,8 @@ class Chat:
                         args = {k: v for k, v in c["args"].items() if k in PROPOSE["parameters"]["properties"] and v not in (None, "")}
                         change = propose(self.root, use, **args)
                         return {"text": change["what"] + (" " + change["note"] if change.get("note") else ""), "change": dict(change, status="new")}
+                    if c["name"] == "last_played":
+                        return self._last(c["args"], text, use, step)
                     out = self._look(c["name"], c["args"], step)
                 except (ValueError, TypeError) as e:
                     out = {"error": str(e)}
@@ -535,6 +548,23 @@ class Chat:
                         return {"text": "I couldn’t work that out. Try saying which song and which sections."}
                 messages.append({"role": "tool", "id": c["id"], "name": c["name"], "content": json.dumps(out, ensure_ascii=False)})
         return {"text": "I couldn’t work that out. Try saying which song and which sections."}
+
+    def _last(self, args: dict, text: str, use: dict, step) -> dict:
+        """What Planning Center has on a song's past, worded by Bridgework."""
+        song = str(args.get("song") or "") or use["song"]
+        try:                                                # the model may give its folder
+            song = song_sections(self.root, song)["title"]
+        except ValueError:
+            pass
+        svc, _ = _items(self.root, {"service": use["service"]})
+        near = [i["title"] for i in (svc or {}).get("items", []) if i.get("song")]
+        try:
+            return {"text": past.last_played(song, str(args.get("person") or ""), text, near, step)}
+        except (ValueError, pc.NotSignedIn) as e:
+            return {"text": str(e)}
+        except (OSError, urllib.error.HTTPError):
+            log.exception("Planning Center didn't answer the chat")
+            return {"text": "Planning Center didn’t answer. Try again in a minute."}
 
     def _look(self, name: str, args: dict, step) -> dict:
         if name == "read_service":
