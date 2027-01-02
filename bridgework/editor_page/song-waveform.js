@@ -1,7 +1,7 @@
 // ---- the Song tab's waveform: one track of the song under the section blocks, on the same timeline, so each
 // section's edge lines up with the audio. Faint lines mark the sections, the selected one is lit, and the playhead
 // runs through it. A click plays from exactly there. The label in its right corner picks
-// the track: the reference by default (else the Guide), or any stem.
+// the track: the reference by default (else the Guide), or any stem. White whichever it is: the label says which.
 let waveTrack=null;        // a stem's file, or null for the reference (or the Guide when there's none)
 function waveChoices(){const rc=refChoice(),out=[];if(rc.file)out.push({f:"ref:"+rc.file,name:"Reference"});
  (S.stems||[]).filter(x=>!x.reference).forEach(x=>out.push({f:x.file,name:x.name}));return out}
@@ -16,8 +16,7 @@ function songWave(tot){const spb=60/S.bpm,t1=tot*spb,w=waveNow();if(!w)return ""
  const pick=$("button",{class:"wavepick",title:"Which track the waveform shows",onclick:e=>{e.stopPropagation();wavePick(pick)}},w.name+" ▾");
  box.append(pick);
  box.onclick=e=>{const r=box.getBoundingClientRect(),b=Math.max(0,Math.min(tot,tot*(e.clientX-r.left)/r.width));playAt(b)};
- const color=tok(w.f.startsWith("ref:")?"accent":"n59");
- getBuf(w.f).then(b=>{if(cv.isConnected)drawLane(cv,b,w.f.startsWith("ref:")?refEff():0,0,t1,color,false)}).catch(()=>{});
+ getBuf(w.f).then(b=>{if(cv.isConnected)drawLane(cv,b,w.f.startsWith("ref:")?refEff():0,0,t1,tok("n74"),false)}).catch(()=>{});
  return box}
 function wavePick(btn){document.querySelectorAll(".colorpop").forEach(x=>x.remove());const cur=waveNow();
  const pop=$("div",{class:"colorpop wavelist",role:"listbox","aria-label":"Track to show"},
