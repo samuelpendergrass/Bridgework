@@ -154,7 +154,7 @@ async function rhGroups(my,a,report,alive){
  const rec=my.mode==="recording";
  if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
  report(0,"Getting ready");
- const L=a.sequence?await rhPost("api/arrangement/layout",{sequence:a.sequence}):null;
+ const L=a.sequence?await rhPost("api/arrangement/layout",{sequence:a.sequence}):null;guideFresh(L);
  if(L&&L.set&&!(L.plan&&L.plan.tracks.length))throw new Error("This arrangement's Live set has no audio Bridgework can read.");
  // a.window [from, to] (beats of the arrangement, count-in included): only that stretch, from 0 (the Service
  // editor's Listen). a.split: Click and Guide in groups of their own. my.comp: semitones the pitched groups
@@ -248,7 +248,7 @@ function rhAiff(l,r,n,sr){const ch=r?2:1,bytes=n*ch*3,buf=new ArrayBuffer(54+byt
 async function rhStems(my,a,report,alive){
  if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
  report(0,"Getting ready");
- const L=a.sequence?await rhPost("api/arrangement/layout",{sequence:a.sequence}):null;
+ const L=a.sequence?await rhPost("api/arrangement/layout",{sequence:a.sequence}):null;guideFresh(L);
  if(L&&L.set)throw new Error("This arrangement plays a Live set's own clips, which can't be exported here yet.");
  const spb=60/S.bpm,sr=AC.sampleRate,size=Math.ceil(((L?L.beats:S.length)*spb+15)*sr),guide=guideStem();
  const jobs=rhStemJobs(my),arr=a.label+(my.steps?" in "+rhKeyName(my.steps):""),saved=[];let folder="",rel="";
