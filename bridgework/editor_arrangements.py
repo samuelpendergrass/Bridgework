@@ -72,12 +72,18 @@ def _put_swaps(song: si.Song, arrangements: list, places: dict, halves: dict) ->
 
 
 def fix_section_references(song_folder: Path, res: dict, before: si.Song = None) -> list:
-    """After sections were merged: arrangements that named the absorbed section use the surviving one's name, blocks
-    and takes that point at a section by number follow it, and any arrangement that still can't be laid out is listed.
+    """After sections were merged, split or put back: arrangements that named the absorbed section use the surviving one's
+    name, blocks (their audio, lyrics and Guide cue) and takes that point at a section by number follow it, and any
+    arrangement that still can't be laid out is listed.
     `before`: the song as it was, when the audio stays where it is, so that borrowed bars keep to theirs."""
     from . import arrange
     song_folder = Path(song_folder)
     mapping, renamed = res.get("map"), {k.strip().lower(): v for k, v in (res.get("renamed") or {}).items()}
+    if mapping is None and before:              # an undo or a reset: the audio stays, so by where each section starts
+        was, now = si.source_sections(before), si.source_sections(si.read_multitracks(song_folder))
+        mapping = {i: max((j for j, (_, t, _e) in enumerate(now) if t <= a + 1e-6), default=0) for i, (_, a, _e) in enumerate(was)}
+        if len(was) == len(now):                # as many as before: one only starts sooner or later
+            mapping = {i: i for i in mapping}
     cur = si.load_settings(song_folder)
     changed = False
     places, halves = _swap_places(before, cur.get("arrangements")) if before else {}, {}
@@ -87,8 +93,9 @@ def fix_section_references(song_folder: Path, res: dict, before: si.Song = None)
             if isinstance(w, dict):
                 if nm in renamed:
                     w["name"], changed = renamed[nm], True
-                if mapping and isinstance(w.get("audio"), int) and w["audio"] in mapping and mapping[w["audio"]] != w["audio"]:
-                    w["audio"], changed = mapping[w["audio"]], True
+                for k in ("audio", "lyrics", "cue") if mapping else ():      # (-1, none, is in no mapping)
+                    if isinstance(w.get(k), int) and mapping.get(w[k], w[k]) != w[k]:
+                        w[k], changed = mapping[w[k]], True
                 for s in arrange.item_swaps(w) if mapping and not before else []:
                     if mapping.get(s["audio"], s["audio"]) != s["audio"]:
                         w["swap"] = [dict(x, audio=mapping.get(x["audio"], x["audio"])) for x in arrange.item_swaps(w)]
@@ -166,13 +173,10 @@ def follow_made_moves(song_folder: Path, moves: dict, before: si.Song) -> list:
                 if not w["swap"]:
                     del w["swap"]
                 gone = True
-            ly = w.get("lyrics")
-            if isinstance(ly, int) and not isinstance(ly, bool) and ly >= 0 and moves.get(ly) != ly:
-                if ly in moves:
-                    w["lyrics"] = moves[ly]
-                else:
-                    del w["lyrics"]
-                gone = True
+            for k in ("lyrics", "cue"):
+                if isinstance(w.get(k), int) and not isinstance(w[k], bool) and w[k] >= 0 and w[k] not in moves:
+                    del w[k]
+                    gone = True
     if gone:
         si.save_settings(song_folder, cur)
     broken = fix_section_references(song_folder, {"map": moves, "renamed": {}, "split": None})
@@ -268,7 +272,7 @@ def clean_arrangements(items, imported: str = "") -> list:
                         item[k] = v
                 if x.get("guide") is True and "audio" in item:      # use the audio's own Guide too
                     item["guide"] = True
-                if x.get("vocals") is False and "audio" in item:   # the vocal tracks silent: they'd sing the other section's words
+                if x.get("vocals") is False:                        # the vocal tracks silent: muted, or they'd sing the other section's words
                     item["vocals"] = False
                 if isinstance(x.get("bars"), int) and not isinstance(x.get("bars"), bool) and 0 < x["bars"] <= 200:
                     item["bars"] = x["bars"]                         # a shortened section

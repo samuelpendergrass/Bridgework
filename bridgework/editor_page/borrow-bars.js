@@ -62,6 +62,12 @@ const barStems=()=>S.stems.filter(s=>!s.reference&&!isClick(s)&&s!==guideStem())
 const ownOf=i=>(partAt(i)||{}).index,rowList=(q,i,t)=>t==null?swapsOf(q[i]):trackList(swapsAll(q[i]),t,ownOf(i),isSung(t));
 function rowPut(q,i,t,list){const o=asObj(q[i]),all=swapsAll(o);
  o.swap=(t==null?[...list,...all.filter(w=>w.track)]:[...all.filter(w=>w.track!==t),...trackKeeps(all,t,list,ownOf(i),isSung(t))]).sort((x,y)=>x.at-y.at);q[i]=tidyBlock(o)}
+// whether any vocals are heard in part i (borrowed bars have them only when they're asked for), and muting them all or turning them on
+const voxFree=(q,i)=>swapsOf(q[i]).reduce((n,w)=>n-w.bars,blockBars(i))>0,voxOwn=w=>w.track&&isSung(w.track)&&!w.off;
+function voxOn(q,i){return asObj(q[i]).vocals!==false&&voxFree(q,i)||swapsAll(q[i]).some(w=>w.track?voxOwn(w):w.vocals)}
+function voxPut(q,i,on){const o=asObj(q[i]),all=swapsAll(o),lent=on&&!voxFree(q,i);
+ if(on)delete o.vocals;else o.vocals=false;
+ o.swap=on?all.map(w=>lent&&!w.track&&!w.off?{...w,vocals:true}:w):all.filter(w=>!voxOwn(w)).map(({vocals,...w})=>w);q[i]=tidyBlock(o)}
 const swapRuns=i=>piecesOf(swapsOf(seqNow()[i]),blockBars(i));
 
 // ---- fades ----

@@ -5,25 +5,38 @@ let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs
 let ap=null, apP=0, apBusy=false, apSel=0;
 const bn=x=>typeof x==="string"?x:x.name;
 const asObj=x=>typeof x==="string"?{name:x}:{...x};
-function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.audio!=null&&o.vocals===false)r.vocals=false;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.bleed&&o.hard)r.hard=true;if(o.cross){r.cross=o.cross;if(o.cut)r.cut=true}if(o.swap&&o.swap.length)r.swap=o.swap;if(o.fades&&Object.keys(o.fades).length)r.fades=o.fades;if(o.slow)r.slow=o.slow;if(o.cue!=null)r.cue=o.cue;if(o.count&&o.count.at.length)r.count=o.count;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
+function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.vocals===false)r.vocals=false;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.bleed&&o.hard)r.hard=true;if(o.cross){r.cross=o.cross;if(o.cut)r.cut=true}if(o.swap&&o.swap.length)r.swap=o.swap;if(o.fades&&Object.keys(o.fades).length)r.fades=o.fades;if(o.slow)r.slow=o.slow;if(o.cue!=null)r.cue=o.cue;if(o.count&&o.count.at.length)r.count=o.count;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
 const selList=()=>[...bsel].sort((x,y)=>x-y);
 function setSel(list){barSel=null;barRange=null;barRows=[];barDot=null;barPick=false;barHold=false;barFoc="";bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
 function defaultArr(){// a song without tracks carries its sections' fades, so the ramps show on the strip
  const ms=S.made?S.made.sections:null;
  return {name:S.folder,sequence:S.sections.map((s,i)=>{const m=ms&&ms[i];return m&&(m.fade||m.fadein)?tidyBlock({name:s.name,fade:m.fade,fadein:m.fadein}):s.name}),locked:true,default:true}}
-function arrInit(){if(!arrs){arrs=JSON.parse(JSON.stringify((S.settings&&S.settings.arrangements)||[]));arrHist=[arrSnap()];arrPos=0}if(arrSel>arrs.length)arrSel=arrs.length}
+// Parts point at sections by number, and saving a change to the sections moves those numbers in the saved arrangements. So they're read
+// again when either isn't what it was, and undo starts over: a step from before would bring the old numbers back
+let arrFrom=null;
+const arrSaved=()=>JSON.stringify((S.settings&&S.settings.arrangements)||[]),arrSecs=()=>JSON.stringify(S.sections.map(s=>[s.name,s.start]));
+function arrInit(){const now=[arrSaved(),arrSecs()];
+ if(!arrs||!VER&&!arrDirty&&arrFrom&&(arrFrom[0]!==now[0]||arrFrom[1]!==now[1])){const open=arrs&&arrSel?arrs[arrSel-1].name:"";
+  arrs=JSON.parse(now[0]);arrFrom=now;arrLayoutKey="";const k=arrs.findIndex(a=>a.name===open);if(k>=0)arrSel=k+1;arrHist=[arrSnap()];arrPos=0}
+ if(arrSel>arrs.length)arrSel=arrs.length}
 function allArrs(){return [defaultArr(),...(arrs||[])]}      // arrs is loaded when the Arrangements tab opens; a custom song's sections can be edited before that
 function curArr(){return allArrs()[arrSel]||null}
 function isRO(a){return !!(a&&(a.locked||a.default))}
 // shown as "Song Name [Arrangement]"; the song as downloaded is [Complete Multitracks]
 function arrLabel(a){return S.title+" ["+(a.default?(S.made?"Custom Song":S.set_names&&S.set_names.base?(S.set_names.base.name||"Live projects"):"Complete Multitracks"):a.name)+"]"}
-let arrHist=[],arrPos=-1;
-const arrSnap=()=>JSON.stringify({arrs,arrSel});
-function arrPush(){if(arrHist[arrPos]===arrSnap())return;arrHist=arrHist.slice(0,arrPos+1);arrHist.push(arrSnap());if(arrHist.length>200)arrHist.shift();arrPos=arrHist.length-1}
+// undo: after each change, all the arrangements, the one it was made on (at), and the one open before it (was)
+let arrHist=[],arrPos=-1,arrOpen=0;      // arrOpen: the arrangement on the page
+const arrSnap=()=>({arrs:JSON.stringify(arrs),at:arrSel,was:arrOpen});
+function arrPush(){const x=arrSnap();if(arrHist[arrPos].arrs===x.arrs)return;arrHist=arrHist.slice(0,arrPos+1);arrHist.push(x);if(arrHist.length>200)arrHist.shift();arrPos=arrHist.length-1}
+// where an undone (or redone) change leaves them: on the open arrangement, unless the change was on another, or that one comes or goes
+function arrAfter(step,undo,grew){const [from,to]=undo?[step.at,step.was]:[step.was,step.at];
+ return grew>0?to:grew<0?(arrSel===from?to:arrSel>from?arrSel-1:arrSel):step.at}
 function markArr(){if(VER){arrPush();versionTell();draw();return}arrDirty=true;arrPush();const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";draw()}
-function arrGo(d){if(arrPos+d<0||arrPos+d>=arrHist.length)return;arrPos+=d;const x=JSON.parse(arrHist[arrPos]),l=selList(),k=arrSel,n=(curArr()||{sequence:[]}).sequence.length,keep=[barRange,barRows,barDot];arrs=x.arrs;arrSel=Math.min(x.arrSel,arrs.length);
- if(arrSel===k&&l.length&&curArr().sequence.length===n){setSel(l);[barRange,barRows,barDot]=keep}else setSel([]);arrBuild=null;if(VER)versionTell();else arrDirty=true;draw()}
+function arrGo(d){if(!d||arrPos+d<0||arrPos+d>=arrHist.length)return;const step=arrHist[d<0?arrPos:arrPos+d],l=selList(),k=arrSel,n=(curArr()||{sequence:[]}).sequence.length,had=arrs.length,keep=[barRange,barRows,barDot];
+ arrPos+=d;arrs=JSON.parse(arrHist[arrPos].arrs);const grew=arrs.length-had;arrSel=arrAfter(step,d<0,grew);
+ if(!grew&&arrSel!==k)toast((d<0?"Undone":"Redone")+" in “"+curArr().name+"”, where that change was made.");
+ if(!grew&&arrSel===k&&l.length&&curArr().sequence.length===n){setSel(l);[barRange,barRows,barDot]=keep}else setSel([]);arrBuild=null;if(VER)versionTell();else arrDirty=true;draw()}
 // a song changed for one service (?version=1): the app says what it plays, and is told each change
 window.addEventListener("message",e=>{const d=e.data;if(!VER||e.source!==window.parent||!d)return;
  if(d.tb==="version"&&S)versionOpen(d);else if(d.tb==="quiet"){apStop();pvStop()}});
@@ -85,7 +98,7 @@ async function saveArrs(){
  const r=await fetch("api/arrangements",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({arrangements:arrs})});
  const j=await r.json();const st=document.getElementById("status");
  if(!r.ok){if(st)st.textContent="Not saved: "+j.error;return false}
- S.settings.arrangements=j.arrangements;arrs=JSON.parse(JSON.stringify(j.arrangements));arrDirty=false;if(st)st.textContent="Saved";return true}
+ S.settings.arrangements=j.arrangements;arrs=JSON.parse(JSON.stringify(j.arrangements));if(arrFrom)arrFrom[0]=arrSaved();arrDirty=false;if(st)st.textContent="Saved";return true}
 async function loadPcSeqs(){pcSeqs=[];pcSeqMsg="Looking in Planning Center…";draw();
  const r=await fetch("api/pc/sequences");const j=await r.json();if(!r.ok){pcSeqMsg=j.error;draw();return}
  pcSeqs=j;pcSeqMsg=j.length?"":"No arrangements with a sequence for this song in Planning Center.";draw()}

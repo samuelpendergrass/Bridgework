@@ -97,6 +97,7 @@ desktop add-on (`connect/claude/`), which has the same commands and questions (`
   it isn't clear whose dynamics, or where, it asks. Feel, vibe, energy, intensity and the like are the same thing (`FEEL`). Volume
   and levels are too, but only from one section to another: "keys volume down in Verse 1" is a mix. Wording it doesn't hear gets to the model's `use_dynamics`.
 - **Vocal tracks are off** on a block that plays another section's audio, as they'd sing its words (`"vocals": false` on the block).
+  Vocals in the Arrangements tab mutes them on any block the same way.
   "Keep the vocals" in the message leaves them on, and so does Vocals in the Arrangements tab. An arrangement saved without it plays
   as it always did.
 - **Alternate intros** (`alt_intro.py`). Bridgework hears

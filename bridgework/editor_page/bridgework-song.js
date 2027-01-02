@@ -20,11 +20,13 @@ function madeApply(fn,sel){const E=JSON.parse(JSON.stringify(S.made));fn(E);
  S.made=E;madeDerive();madeSeq++;madeMsg="Saving…";arrLayoutKey="";arrLayout=null;if(sel)setSel(sel);refPush();draw();
  madeSaving=true;clearTimeout(madeTimer);return new Promise(res=>{madeTimer=setTimeout(()=>madeSave().then(res),450)})}
 async function madeSave(){const seq=madeSeq;
- try{const r=await fetch("api/made",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({song:S.made})});
+ try{if(arrs&&arrDirty&&!(await saveArrs()))throw new Error("an arrangement needs another name first.");      // what isn't saved yet has to follow the sections too
+  const r=await fetch("api/made",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({song:S.made})});
   const j=await r.json();if(!r.ok)throw new Error(j.error||("HTTP "+r.status));
   for(const k in soloBuf)if(/Click|Guide/i.test(k))delete soloBuf[k];for(const k in bufP)if(/Click|Guide/i.test(k))delete bufP[k];peaksCache={};
   if(seq!==madeSeq)return;                         // more edits came in: their save brings the song back
   const keep=S.made,mine=settingsDirty?{settings:S.settings,file_tracks:S.file_tracks}:null;
+  if(mine)mine.settings.arrangements=j.song.settings.arrangements;      // (they follow the sections)
   S=j.song;if(mine)Object.assign(S,mine);if(JSON.stringify(S.made)!==JSON.stringify(keep))madeDerive();
   if(!refBusy&&refHist.length&&refPos>=0)refHist[refPos]=refSnapStr();      // the latest step is the song as saved, so undo goes back one real step
   arrLayoutKey="";arrLayout=null;madeMsg=j.notes&&j.notes.length?j.notes.join(" "):"Saved. Click and Guide made.";tellApp()}

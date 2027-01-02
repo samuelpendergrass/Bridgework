@@ -74,7 +74,7 @@ def test_arrangement_parts_chosen_by_hand_follow_and_a_deleted_ones_go_back_to_i
     cur = si.load_settings(f)
     cur["arrangements"] = [{"name": "Short", "sequence": [{"name": "Verse 1", "audio": 1},
                                                           {"name": "Chorus", "audio": 2, "lyrics": 3},
-                                                          {"name": "Bridge", "audio": 3}, "Ending"]}]
+                                                          {"name": "Bridge", "audio": 3, "cue": 3}, "Ending"]}]
     si.save_settings(f, cur)
     _move(f, tmp_path, lambda secs: secs.insert(0, secs.pop(1)))                  # the Chorus first
     seq = si.load_settings(f)["arrangements"][0]["sequence"]

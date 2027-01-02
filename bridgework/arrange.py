@@ -280,8 +280,8 @@ def item_count(x) -> Optional[dict]:
 
 
 def vocals_off(x) -> bool:
-    """A block that plays another section's audio with the vocal tracks silent: {"vocals": false}. Without it they play, as
-    they did in arrangements saved before there was a choice."""
+    """A block with the vocal tracks silent: {"vocals": false}. They're muted there, or it plays another section's audio, whose
+    words they'd sing. Without it they play, as they did in arrangements saved before there was a choice."""
     return isinstance(x, dict) and x.get("vocals") is False
 
 

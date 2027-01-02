@@ -74,13 +74,13 @@ function countLane(V){const o=asObj(curArr().sequence[V.i]),c=o.count;if(!c)retu
      (ok,moved)=>{if(!moved)m.focus();else if(ok&&to!==p)go(to);else draw()})},
     onkeydown:e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const d=e.key==="ArrowLeft"?-1:e.key==="ArrowRight"?1:0;if(!d&&e.key!=="Delete"&&e.key!=="Backspace")return;e.preventDefault();e.stopPropagation();if(d)go(d<0?free.filter(z=>at(z)<x-1e-6).pop():free.find(z=>at(z)>x+1e-6));else put([])}},$("b",{text:label(p)})))}
  return row}
-// the vocal tracks where the audio is from another section, as they'd sing its words: the picked bars, or all of it in the part.
-// Only there: a part playing its own audio sings its own words, and with its lyrics off they're silent
-function voxButton(l,V){if(!singers()||lyricsOff())return null;const q=curArr().sequence,whole=i=>borrows(i)||asObj(q[i]).vocals===false;
- const runs=V?swapRuns(V.i).filter(r=>!r.off&&(barSel!=null?r.at===barSel:!barRange||r.at<barRange[1]&&r.at+r.bars>barRange[0])):[],parts=V&&(barSel!=null&&runs.length||barRange)?[]:l.filter(whole),on=runs.every(r=>r.vocals)&&parts.every(i=>asObj(q[i]).vocals!==false);if(!runs.length&&!parts.length)return null;
- return $("button",{class:"vox"+(on?" on":""),"aria-pressed":on?"true":"false",title:(on?"The vocal tracks play, with the words of the section the audio is from. Click to turn them off":"The vocal tracks are off, as they’d sing the words of the section the audio is from. Click to turn them on")+(runs.length&&!parts.length?" on those bars.":"."),
-  onclick:()=>barsEdit(q=>{for(const r of runs)editRuns(q,V.i,[null],r,({vocals,...x})=>on?x:{...x,vocals:true});for(const i of parts){const o=asObj(q[i]);if(!on)delete o.vocals;else if(o.audio!=null)o.vocals=false;q[i]=tidyBlock(o)}})},"Vocals")}
-function drawArrange(m){arrInit();arrRelayout();
+// the vocal tracks, on or muted, in the whole part or in the picked bars that are another section's. With the lyrics off they're silent
+// whatever this says, and it's as it was once the lyrics are back
+function voxButton(l,V){if(!singers())return null;if(lyricsOff())return $("button",{class:"vox",disabled:"",title:"Turning the lyrics off mutes the vocal tracks too. They’re back as they were when the lyrics are on again."},"Vocals off with Lyrics");
+ const q=curArr().sequence,runs=V&&(barSel!=null||barRange)?swapRuns(V.i).filter(r=>!r.off&&(barSel!=null?r.at===barSel:r.at<barRange[1]&&r.at+r.bars>barRange[0])):[],on=runs.length?runs.every(r=>r.vocals):l.some(i=>voxOn(q,i));
+ return $("button",{class:"vox"+(on?" on":""),"aria-pressed":on?"true":"false",title:"The vocal tracks "+(on?"play":"are muted")+(runs.length?" on those bars":" here")+(!on&&(runs.length||l.some(borrows))?", as they’d sing the words of the section the audio is from":"")+". Click to "+(on?"mute them. The lyrics stay on.":"turn them on."),
+  onclick:()=>barsEdit(q=>{for(const r of runs)editRuns(q,V.i,[null],r,({vocals,...x})=>on?x:{...x,vocals:true});if(!runs.length)for(const i of l)voxPut(q,i,!on)})},"Vocals")}
+function drawArrange(m){arrInit();arrOpen=arrSel;arrRelayout();
  // the header, like the Stem mix and Layouts ones: + New arrangement, then a chip for each arrangement, and ⋯ for the rest
  const arrShort=x=>x.default?arrLabel(x).replace(/^.*\[(.*)\]$/,"$1"):x.name;
  const side=$("div",{class:"card arrside"});

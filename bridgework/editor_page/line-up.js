@@ -80,7 +80,8 @@ let refSel=null,secBusy=false;
 // a song read from a set: correct what was detected (names, and where a section ends). Saved with the song, so the
 // built set and every arrangement see it. Adding and removing sections isn't offered: arrangements refer to them in order.
 async function secSave(body){if(secBusy)return;secBusy=true;draw();
- try{const r=await fetch(body.op==="guide-count"?"api/guide-count":body.op==="click-unit"?"api/click-unit":body.op==="guide-from"?"api/guide-from":"api/sections",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();
+ try{if(arrs&&arrDirty&&!(await saveArrs())){secBusy=false;draw();return}      // what isn't saved yet has to follow the sections too
+  const r=await fetch(body.op==="guide-count"?"api/guide-count":body.op==="click-unit"?"api/click-unit":body.op==="guide-from"?"api/guide-from":"api/sections",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();
   if(!r.ok)toast(j.error,true);else{S=j.song;
    for(const k of Object.keys(bufP))if(/(Guide|Click)\.wav$/i.test(k)){delete bufP[k];delete soloBuf[k]}       // the Guide or click may have been remade
    if(j.guide_notes&&j.guide_notes.length)tell("About the Guide",j.guide_notes.join("\n"));
