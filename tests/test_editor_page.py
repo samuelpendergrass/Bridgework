@@ -71,15 +71,35 @@ posBeats=30.5;out.push(recordBeat());playing={};rec={};out.push(recordBeat());co
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_arrangements_are_read_again_when_the_sections_change():
+    """They name sections by number: saved as they were before a merge, they'd play the wrong ones."""
+    page = editor.PAGE
+    js = """
+let arrs=null,arrSel=0,arrDirty=false,arrLayoutKey="x",arrHist=[],arrPos=-1;const VER=false,arrSnap=()=>JSON.stringify(arrs);
+const arr=(name,audio)=>({name,sequence:[{name:"V",audio}]}),song=(n,...a)=>({sections:Array.from({length:n},(_,i)=>({name:"s"+i,start:i*8})),settings:{arrangements:a}});
+let S=song(5,arr("A",4),arr("B",4));
+""" + page[page.index("let arrFrom=null;"):page.index("function allArrs()")] + """
+const out={},now=()=>[arrs.map(a=>a.sequence[0].audio).join(),arrSel,arrHist.length,arrPos];
+arrInit();arrSel=2;arrHist.push("step");arrPos=1;arrInit();out.same=now();
+S=song(4,arr("A",3),arr("B",3));arrInit();out.merged=now();
+arrHist.push("step");arrPos=1;S=song(3,arr("A",3),arr("B",3));arrInit();out.sections=now();
+arrDirty=true;arrs[1].sequence[0].audio=1;S=song(4,arr("A",3),arr("B",3));arrInit();out.unsaved=now();
+console.log(JSON.stringify(out))"""
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == {"same": ["4,4", 2, 2, 1], "merged": ["3,3", 2, 1, 0], "sections": ["3,3", 2, 1, 0], "unsaved": ["3,1", 2, 1, 0]}
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
 def test_undo_stays_on_the_arrangement_being_edited():
     """Not on the one that was open when the change before was made: at first that's the song as downloaded."""
     page = editor.PAGE
     between = lambda a, b: page[page.index(a):page.index(b)]
     js = """
-let arrs=null,arrSel=0,arrDirty=false,arrBuild=null,bsel=[],barRange=null,barRows=[],barDot=null,said=[];const VER=false,document={getElementById:()=>null};
-const S={settings:{arrangements:["A","B","C"].map(name=>({name,sequence:["V","C"]}))}},setSel=l=>{bsel=l},selList=()=>bsel,toast=t=>said.push(t),draw=()=>{arrOpen=arrSel};
+let arrs=null,arrSel=0,arrDirty=false,arrLayoutKey="",arrBuild=null,bsel=[],barRange=null,barRows=[],barDot=null,said=[];const VER=false,document={getElementById:()=>null};
+const S={sections:[],settings:{arrangements:["A","B","C"].map(name=>({name,sequence:["V","C"]}))}},setSel=l=>{bsel=l},selList=()=>bsel,toast=t=>said.push(t),draw=()=>{arrOpen=arrSel};
 const allArrs=()=>[{name:"Song",sequence:["V","C"]},...arrs],curArr=()=>allArrs()[arrSel];
-""" + between("function arrInit()", "function allArrs()") + between("// undo: after each change", "// a song changed for one service (?version=1)") + between("function addArr(a)", "// the song's sections, each name once") + """
+""" + between("let arrFrom=null;", "function allArrs()") + between("// undo: after each change", "// a song changed for one service (?version=1)") + between("function addArr(a)", "// the song's sections, each name once") + """
 const open=i=>{arrSel=i;setSel([]);draw()},add=x=>{curArr().sequence.push(x);markArr()},del=()=>{arrs.splice(arrSel-1,1);arrSel=Math.max(0,arrSel-1);setSel([]);markArr()};
 const at=()=>curArr().name+":"+curArr().sequence.join(""),go=d=>{arrGo(d);return at()},out={};
 arrInit();draw();

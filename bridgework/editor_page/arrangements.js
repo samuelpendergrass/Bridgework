@@ -12,7 +12,14 @@ function setSel(list){barSel=null;barRange=null;barRows=[];barDot=null;barPick=f
 function defaultArr(){// a song without tracks carries its sections' fades, so the ramps show on the strip
  const ms=S.made?S.made.sections:null;
  return {name:S.folder,sequence:S.sections.map((s,i)=>{const m=ms&&ms[i];return m&&(m.fade||m.fadein)?tidyBlock({name:s.name,fade:m.fade,fadein:m.fadein}):s.name}),locked:true,default:true}}
-function arrInit(){if(!arrs){arrs=JSON.parse(JSON.stringify((S.settings&&S.settings.arrangements)||[]));arrHist=[arrSnap()];arrPos=0}if(arrSel>arrs.length)arrSel=arrs.length}
+// Parts point at sections by number, and saving a change to the sections moves those numbers in the saved arrangements. So they're read
+// again when either isn't what it was, and undo starts over: a step from before would bring the old numbers back
+let arrFrom=null;
+const arrSaved=()=>JSON.stringify((S.settings&&S.settings.arrangements)||[]),arrSecs=()=>JSON.stringify(S.sections.map(s=>[s.name,s.start]));
+function arrInit(){const now=[arrSaved(),arrSecs()];
+ if(!arrs||!VER&&!arrDirty&&arrFrom&&(arrFrom[0]!==now[0]||arrFrom[1]!==now[1])){const open=arrs&&arrSel?arrs[arrSel-1].name:"";
+  arrs=JSON.parse(now[0]);arrFrom=now;arrLayoutKey="";const k=arrs.findIndex(a=>a.name===open);if(k>=0)arrSel=k+1;arrHist=[arrSnap()];arrPos=0}
+ if(arrSel>arrs.length)arrSel=arrs.length}
 function allArrs(){return [defaultArr(),...(arrs||[])]}      // arrs is loaded when the Arrangements tab opens; a custom song's sections can be edited before that
 function curArr(){return allArrs()[arrSel]||null}
 function isRO(a){return !!(a&&(a.locked||a.default))}
@@ -91,7 +98,7 @@ async function saveArrs(){
  const r=await fetch("api/arrangements",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({arrangements:arrs})});
  const j=await r.json();const st=document.getElementById("status");
  if(!r.ok){if(st)st.textContent="Not saved: "+j.error;return false}
- S.settings.arrangements=j.arrangements;arrs=JSON.parse(JSON.stringify(j.arrangements));arrDirty=false;if(st)st.textContent="Saved";return true}
+ S.settings.arrangements=j.arrangements;arrs=JSON.parse(JSON.stringify(j.arrangements));if(arrFrom)arrFrom[0]=arrSaved();arrDirty=false;if(st)st.textContent="Saved";return true}
 async function loadPcSeqs(){pcSeqs=[];pcSeqMsg="Looking in Planning Center…";draw();
  const r=await fetch("api/pc/sequences");const j=await r.json();if(!r.ok){pcSeqMsg=j.error;draw();return}
  pcSeqs=j;pcSeqMsg=j.length?"":"No arrangements with a sequence for this song in Planning Center.";draw()}

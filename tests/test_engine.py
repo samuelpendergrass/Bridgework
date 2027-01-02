@@ -2110,6 +2110,28 @@ def test_merging_sections_updates_arrangements_and_takes_that_pointed_at_them(tm
     assert broken == [] and seq[2] == {"name": "Verse 1", "audio": 2}
 
 
+def test_parts_keep_to_their_sections_through_a_merge_a_split_and_their_undo(tmp_path):
+    """The audio, lyrics and Guide cue chosen for a part: all are kept as a section's number."""
+    from bridgework import editor, song_import as si
+    f = _detected_song(tmp_path)                            # 1 Intro, 2 Verse 1, 3 Chorus, 4 Ending
+    st = si.load_settings(f)
+    st["arrangements"] = [{"name": "Short", "sequence": ["Intro", {"name": "Intro", "audio": 4, "lyrics": 3, "cue": 4},
+                                                         {"name": "Ending", "audio": 1, "lyrics": -1, "cue": -1}]}]
+    si.save_settings(f, st)
+
+    def after(edit):
+        before = si.read_multitracks(f)
+        assert editor.fix_section_references(f, si.edit_sections(f, edit), before) == []
+        seq = si.load_settings(f)["arrangements"][0]["sequence"]
+        assert seq[2] == {"name": "Ending", "audio": 1, "lyrics": -1, "cue": -1}
+        names = [n for n, *_ in si.source_sections(si.read_multitracks(f))]
+        return [names[seq[1][k]] for k in ("audio", "lyrics", "cue")]
+    assert after({"op": "merge", "i": 0}) == ["Ending", "Chorus", "Ending"]
+    assert after({"op": "restore", "sections": None}) == ["Ending", "Chorus", "Ending"]
+    assert after({"op": "add", "i": 1, "name": "Tag", "bars": 2}) == ["Ending", "Chorus", "Ending"]
+    assert after({"op": "reset", "i": 0}) == ["Ending", "Chorus", "Ending"]
+
+
 def test_adding_a_section_to_a_detected_song_carves_it_from_the_end_of_one(tmp_path):
     from bridgework import editor, song_import as si
     f = _detected_song(tmp_path)
