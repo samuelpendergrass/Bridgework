@@ -636,7 +636,7 @@ class Placement:
     lyric_src: Optional[int] = None   # whose lyrics play here: None = the audio's own section, -1 = none, else a section index
     fade: float = 0.0   # beats the stems fade out over at the end of this part (0 = none); Click and Guide never fade
     fade_in: float = 0.0   # beats the stems fade in over at its start
-    no_vocals: bool = False   # the vocal tracks are silent here (it plays another section's audio, so they'd sing its words)
+    no_vocals: bool = False   # the vocal tracks are silent here (muted, or it plays another section's audio, so they'd sing its words)
     slow: Optional[dict] = None   # the song slows down into this part: {"by": BPM, "bars"} (tempo.py)
     swap: List[tuple] = field(default_factory=list)   # bars played from elsewhere in the song:
                         # (beats into this part, how long, where in the song, with the vocal tracks, crossfades at its start and end); see `swapped`

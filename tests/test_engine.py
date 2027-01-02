@@ -946,7 +946,20 @@ def test_vocal_tracks_are_silent_where_a_block_says_so():
     assert at(on, "harmony") == at(off, "instrument") and set(at(on, "harmony")) - set(at(off, "harmony")) == {40}
     L = editor.arrangement_layout(song, off)
     assert L["blocks"][2]["no_vocals"] and not any(r["d0"] <= 40 < r["d1"] for r in L["regions"]["vocal"])
-    assert editor.clean_arrangements([{"name": "A", "sequence": [off[1], {"name": "W", "vocals": False}]}])[0]["sequence"] == [off[1], "W"]
+    assert editor.clean_arrangements([{"name": "A", "sequence": [off[1], {"name": "W", "vocals": False}]}])[0]["sequence"] == [off[1], {"name": "W", "vocals": False}]
+
+
+def test_the_vocals_can_be_muted_on_a_block_with_its_own_audio():
+    from bridgework import arrange, editor
+    secs = [si.Section("Count In", 0), si.Section("Intro", 8), si.Section("Verse 1", 40), si.Section("Chorus", 72), si.Section("", 104)]
+    song = si.Song(Path("x"), "S", "C", 120, 4, [], secs, length=112)
+    plays = lambda stem, **x: [(r.dst_start, r.dst_end) for r in si.stem_regions(stem, arrange.place(song, ["Intro", {"name": "Verse 1", **x}, "Chorus"])[0], 4)]
+    sings = lambda at, **x: any(a <= at < b for a, b in plays("BGVs", **x))
+    assert sings(50) and not sings(50, vocals=False) and sings(20, vocals=False) and sings(80, vocals=False)
+    assert plays("Bass", vocals=False) == plays("Bass")
+    assert not sings(50, lyrics=-1, vocals=False) and sings(50, lyrics=2)
+    L = editor.arrangement_layout(song, ["Intro", {"name": "Verse 1", "vocals": False}, "Chorus"])
+    assert L["blocks"][2]["no_vocals"] and not L["blocks"][2]["no_lyrics"]
 
 
 def test_a_block_can_play_only_its_first_bars():

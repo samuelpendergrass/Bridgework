@@ -150,6 +150,9 @@ dot([null],0,"",1);dot([null],8,"",1);keep("fades");dot([null],8,"",8.5);keep("o
 dot(["Drums","Bass"],0,"",.5);keep("two");dot(["Bass"],0,"",1);keep("same");
 dot(["Drums"],8,"b",7);keep("track",1);out.trackdots=at("Drums");barsEdit(q=>rowPut(q,0,"Drums",[]));out.back=A.sequence[0].swap.filter(w=>w.track);
 A.sequence=["Pre 1",{name:"Pre 2",bleed:-2,hard:true}];out.old=joinAt(A.sequence,1,null);barsEdit(q=>dotLenPut(q,0,null,8,0));keep("off",1);
+const vox=(seq,on)=>{const q=[JSON.parse(JSON.stringify(seq)),"Pre 2"];voxPut(q,0,on);return [voxOn([seq,"Pre 2"],0),q[0],voxOn(q,0)]},lent=(n,...x)=>({name:"Pre 1",swap:[{at:0,bars:n,audio:2,from:0},...x]});
+out.mute=vox("Pre 1",false);out.back=[out.back,vox({name:"Pre 1",vocals:false,fade:2},true)];out.part=[vox(lent(4),false),vox({...lent(4),vocals:false},true)];out.all=vox(lent(8),true);
+out.voxtrack=vox(lent(4,{at:0,bars:4,audio:1,from:0,track:"BGVs"},{at:0,bars:4,audio:1,from:0,track:"Bass"}),false);
 barUnit="sec";out.sec=[lenText(1),round3(1.5*unitBars())];barUnit="beats";out.beats=[lenText(.25),lenText(1)];
 console.log(JSON.stringify(out))"""], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
@@ -165,7 +168,12 @@ console.log(JSON.stringify(out))"""], capture_output=True, text=True, timeout=60
     assert got["over"] == block(faded, fadein=1) and got["next"] == {"name": "Pre 2", "cross": [0, 2]}
     assert got["ends"] == [[0, "", 1], [3, "b", 3], [3, "a", 3.25], [6, "", 6], [8, "b", 8], [8, "a", 8.5]] and got["two"]["fades"] == {"Drums": {"in": .5}, "Bass": {"in": .5}} and got["same"]["fades"] == {"Drums": {"in": .5}}
     assert got["track"] == {"name": "Pre 2", "cross": [0, 2], "fades": {"Drums": {"cross": [4, 2]}}}
-    assert got["trackdots"][-2:] == [[8, "b", 7], [8, "a", 8.5]] and got["back"] == [{"at": 3, "bars": 3, "audio": 1, "from": 3, "track": "Drums"}]
+    assert got["trackdots"][-2:] == [[8, "b", 7], [8, "a", 8.5]] and got["back"][0] == [{"at": 3, "bars": 3, "audio": 1, "from": 3, "track": "Drums"}]
+    # the vocals muted and back: borrowed bars stay as they were, unless they're all there is
+    lent, off = (lambda n, **x: {"at": 0, "bars": n, "audio": 2, "from": 0, **x}), {"vocals": False}
+    assert got["mute"] == [True, {"name": "Pre 1", **off}, False] and got["back"][1] == [False, {"name": "Pre 1", "fade": 2}, True]
+    assert got["part"] == [[True, block(lent(4), **off), False], [False, block(lent(4)), True]] and got["all"] == [False, block(lent(8, vocals=True)), True]
+    assert got["voxtrack"] == [True, block(lent(4), {"at": 0, "bars": 4, "audio": 1, "from": 0, "track": "Bass"}, **off), False]
     assert got["old"] == {"b": .5, "a": 0, "cut": True} and got["off"] == "Pre 2"
     assert [got["sec"], got["beats"]] == [["2 s", .75], ["1 beat", "4 beats"]]
 
