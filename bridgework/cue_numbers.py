@@ -16,10 +16,15 @@ for OSC: `text`, a command with {n} where the number goes, and the `first` numbe
 
 `lock` keeps the numbers once the board is built: {"set": the counting then, "at": {sound: place}}. What's in it stays put
 when songs move; anything new goes after, in its song's own preset if there's room.
+
+A service that brings its board's own setlist (boards.py; service.json production.boards) is built for the set too, but has
+nothing to count: each cue finds its sound there by name (`by_board`).
 """
 from __future__ import annotations
 
 from typing import Dict, List, Optional
+
+from . import boards
 
 MIDI = {"how": "snap", "group": "song", "per": 8, "cc": 69, "first": 0, "bank": -1, "reuse": True}
 OSC = {"text": "", "first": 1, "reuse": True}
@@ -71,12 +76,17 @@ def clean_sets(raw) -> Dict[str, dict]:
     return out
 
 
-def for_service(devs: List[dict], choices: Optional[dict]) -> List[dict]:
-    """The devices as a service uses them: one built for the set gets "count", how it counts here (and its lock, or None)."""
+def for_service(devs: List[dict], choices: Optional[dict], own: Optional[dict] = None) -> List[dict]:
+    """The devices as a service uses them: one built for the set gets "count", how it counts here (and its lock, or None), or
+    "built" and its "board" when the service has the board's setlist (`own`: {device id: board})."""
     out = []
     for d in devs:
         mine = _dict((choices or {}).get(d["id"]))
-        if (mine.get("mode") or d.get("mode") or "song") == "set":
+        board = boards.clean((own or {}).get(d["id"])) if d["type"] == "midi" else None
+        built = (mine.get("mode") or ("set" if board else d.get("mode"))) == "set"
+        if built and board:
+            d = dict(d, board=board, built=True)
+        elif built:
             lock = mine.get("lock")
             how = clean_set(d["type"], lock["set"] if lock else dict(_dict(d.get("set")), **({"group": mine["group"]} if "group" in mine else {})))
             if d["type"] == "osc":                    # (the command can still be changed: it isn't one of the numbers)
@@ -90,7 +100,8 @@ def _counts(d: dict, cue: dict) -> bool:
     """Whether this cue is one of the numbers that are counted (anything else is sent as it's saved)."""
     c = d["count"]
     return cue["do"] == "message" if d["type"] == "osc" else \
-        cue["do"] == HOWS[c["how"]] or c["how"] == "snap" and (cue["do"] == "cc" and cue["v"]["n"] == c["cc"])
+        cue["do"] == HOWS[c["how"]] or c["how"] != "note" and cue["do"] == "snapshot" or \
+        c["how"] == "snap" and (cue["do"] == "cc" and cue["v"]["n"] == c["cc"])
 
 
 def places(sounds: List[str], per: int, group: str, lock: Optional[dict]) -> Dict[str, int]:
@@ -130,26 +141,33 @@ def _sent(d: dict, n: int) -> tuple:
     return msg, what, "" if k <= 127 else "there are only programs up to 127"
 
 
-def number(fired: List[dict], d: dict, describe) -> List[dict]:
-    """cues.fires for one device that's built for the set: what's counted at one spot becomes one cue, with its "sound", its
-    place "n", and "new" if the numbers were locked without it. A cue that isn't filled in yet counts too."""
+def _spots(fired: List[dict], ours) -> tuple:
+    """(the cues `ours` says are sounds, one for each spot with its "cues" and "label"; the rest)."""
     spots: List[dict] = []
-    out = []
+    rest = []
     for f in fired:
-        if not _counts(d, f["cue"]):
-            out.append(f)
-            continue
         last = spots[-1] if spots else None
-        if last and last["part"] is f["part"] and abs(last["t"] - f["t"]) < 1e-6:
+        if not ours(f["cue"]):
+            rest.append(f)
+        elif last and last["part"] is f["part"] and abs(last["t"] - f["t"]) < 1e-6:
             last["cues"].append(f["cue"])
         else:
             spots.append(dict(f, cues=[f["cue"]]))
+    for s in spots:
+        s["label"] = " + ".join(dict.fromkeys(c["label"] for c in s["cues"] if c["label"]))
+    return spots, rest
+
+
+def number(fired: List[dict], d: dict, describe) -> List[dict]:
+    """cues.fires for one device that's built for the set: what's counted at one spot becomes one cue, with its "sound", its
+    place "n", and "new" if the numbers were locked without it. A cue that isn't filled in yet counts too."""
+    spots, out = _spots(fired, lambda c: _counts(d, c))
+    saved = lambda c: f"{c['v']['snap']} · {c['v']['preset']}" if c["do"] == "snapshot" else describe(c) or c["id"]
     times: Dict[str, int] = {}
     for s in spots:
-        labels = list(dict.fromkeys(c["label"] for c in s["cues"] if c["label"]))
-        s["label"] = " + ".join(labels)
         song = getattr(s["part"]["song"], "folder", None)
-        s["sound"] = f"{getattr(song, 'name', '') or s['part']['song'].title}|{s['label'].lower() or ' + '.join(describe(c) or c['id'] for c in s['cues'])}"
+        s["sound"] = f"{getattr(song, 'name', '') or s['part']['song'].title}|{s['label'].lower() or ' + '.join(map(saved, s['cues']))}"
+        s["label"] = s["label"] or next((c["v"]["snap"] for c in s["cues"] if c["do"] == "snapshot"), "")
         if not d["count"]["reuse"]:
             times[s["sound"]] = times.get(s["sound"], 0) + 1
             s["sound"] += f"|{times[s['sound']]}"
@@ -159,4 +177,23 @@ def number(fired: List[dict], d: dict, describe) -> List[dict]:
         msg, what, why = _sent(d, at[s["sound"]])
         out.append({"part": s["part"], "t": s["t"], "cue": dict(s["cue"], label=s["label"]), "device": d, "why": why, "what": what,
                     "msg": None if why else msg, "sound": s["sound"], "n": at[s["sound"]], "new": lock is not None and s["sound"] not in lock})
+    return sorted(out, key=lambda f: f["t"])
+
+
+def by_board(fired: List[dict], d: dict, describe, message) -> List[dict]:
+    """cues.fires for one device whose board was built for the set and imported: a song's saved preset numbers mean nothing
+    on it, so each looks for the sound with its label, in the song's preset. (Cues that name a sound have found it already.)"""
+    board = d["board"]
+    spots, out = _spots(fired, lambda c: c["do"] == "program" or c["do"] == "cc" and c["v"]["n"] == boards.SNAPSHOT_CC)
+    for s in spots:
+        part, cue = s["part"], dict(s["cue"], label=s["label"])
+        pick = (part.get("picks") or {}).get(d["id"])
+        pick = boards.by_name(board, pick.get("name"), pick.get("n")) if isinstance(pick, dict) else None
+        p, k, why = boards.find(board, {"preset": "", "snap": s["label"], "p": 0, "s": 0}, pick,
+                                boards.for_song(board, part.get("title") or part["song"].title)) if s["label"] else \
+            (None, None, "it has no label to find on the board")
+        if not why:
+            cue.update(do="snapshot", v={"preset": p["name"], "snap": p["snaps"][k], "p": p["n"], "s": k}, label="")
+        out.append({"part": part, "t": s["t"], "cue": cue, "device": d, "why": why, "what": " + ".join(map(describe, s["cues"])) if why else describe(cue),
+                    "msg": None if why else message(d, cue)})
     return sorted(out, key=lambda f: f["t"])

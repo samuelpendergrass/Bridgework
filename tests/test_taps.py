@@ -3,9 +3,9 @@ import re
 import xml.etree.ElementTree as ET
 from types import SimpleNamespace as NS
 
-from bridgework import als, app, cues, service, taps
+from bridgework import als, app, boards, cues, service, taps
 from bridgework.cli import build_song
-from tests.test_cues import KEMPER, PEDALS, cue, road, root, routed, tracks   # noqa: F401 (root is a fixture)
+from tests.test_cues import KEMPER, PEDALS, cue, hls, road, root, routed, tracks   # noqa: F401 (root is a fixture)
 from tests.test_full_service import _build
 
 
@@ -83,3 +83,20 @@ def test_a_song_set_taps_too_and_nothing_changes_without_it(root):
     cues.save_devices(f, [PEDALS])
     assert "Helix tempo" not in tracks(build_song(f, t))
     assert service.cue_parts(NS(songs=[])) == []
+
+
+def test_taps_go_with_a_setlist_and_a_services_own_cues(root):
+    f = road(root)
+    cues.save_devices(f, [dict(PEDALS, tap={"cc": 64, "value": 127})])
+    cues.save(f, [cue(1, 0, "d1", "program", "Lead", n=3)])
+    _build(root)
+    p = app.plan_payload(root, "1", "made-up")
+    songs = lambda p: [s for s in p["preview"]["segments"] if s["kind"] == "song"]
+    rows = lambda p: [[(c["bar"], c["what"]) for c in s["cues"] if c.get("taps")] for s in songs(p)]
+    before, s = rows(p), next(s for s in songs(p) if any(not c.get("taps") for c in s["cues"]))
+    app.save_state(root, p["folder"], dict(p["state"], production={
+        "boards": {"d1": boards.read(hls(("Road", ["Lead", "Big"])))}, "cue_sets": {"d1": {"mode": "set"}},
+        "cues": {p["items"][s["row"]]["id"]: {"d1": [{"key": s["sections"][-2]["key"], "at": 4, "do": "snapshot", "v": {"preset": "Road", "snap": "Big"}}]}}}), p["state_rev"])
+    after = app.plan_payload(root, "1", "made-up")
+    assert rows(after) == before and all(before)
+    assert [c["what"] for c in songs(after)[songs(p).index(s)]["cues"] if not c.get("taps")] == ["Big · 01A Road"]

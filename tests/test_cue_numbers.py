@@ -1,6 +1,6 @@
 """A board or cue list built for one service: the numbers its cues count through (cue_numbers.py)."""
-from bridgework import app, build_notes, cue_numbers as cn, cues
-from tests.test_cues import KEMPER, MA3, PEDALS, cue, road, root, routed, tracks   # noqa: F401 (root is a fixture)
+from bridgework import app, boards, build_notes, cue_numbers as cn, cues
+from tests.test_cues import KEMPER, MA3, PEDALS, cue, hls, road, root, routed, snap, tracks   # noqa: F401 (root is a fixture)
 from tests.test_full_service import _build
 
 
@@ -74,3 +74,42 @@ def test_numbers_stay_once_the_board_is_built(root):
     out = app.build_service(root, "1", "made-up", 1.0, "Default")
     said = out["log"]
     assert said.count("Intro (Program 0, CC 69 = 2) was added after Helix's numbers were kept") == 1 and build_notes.KINDS["cue-new"][0] == "check"
+
+
+def test_a_board_imported_for_the_service_gives_the_numbers(root):
+    f = road(root)
+    routed(root, "Helix")
+    cues.save_devices(f, [PEDALS])
+    cues.save(f, [cue(1, 0, "d1", "program", "lead", n=40), cue(1, 0, "d1", "cc", n=69, value=5), cue(1, 4, "d1", "cc", n=11, value=90),
+                  cue(1, 8, "d1", "program", "Solo", n=41), cue(1, 12, "d1", "program", n=42), snap(2, 0, "Elsewhere", "Big")])
+    _build(root)
+    p = app.plan_payload(root, "1", "made-up")
+    own = boards.read(hls(None, ("Morning Road", ["Clean", "Lead", "Big"])), "sunday.hls")
+
+    def with_(**prod):
+        now = app.plan_payload(root, "1", "made-up")
+        app.save_state(root, p["folder"], dict(now["state"], production=prod), now["state_rev"])
+        return app.plan_payload(root, "1", "made-up")
+    got = with_(boards={"d1": own})
+    assert shown(got, "d1")[0] == [("", "Lead · 01B Morning Road", ""), ("", "CC 11 = 90", ""), ("Solo", "Program 41", "01B Morning Road has no snapshot called Solo"),
+                                   ("", "Program 42", "it has no label to find on the board"), ("", "Big · 01B Morning Road", "")]
+    assert [(d["built"], d["count"]) for d in got["preview"]["cue_devices"]] == [("sunday.hls", None)]
+    out = app.build_service(root, "1", "made-up", 1.0, "Default")
+    clips = tracks(root / "Services" / out["folder"] / out["file"])["Helix"][1]
+    assert [x[3] for x in clips[:3]] == [1, -1, 1] and "has no snapshot called Solo" in out["log"]
+    # the same service back on song cues, with the setlist kept for later
+    got = with_(boards={"d1": own}, cue_sets={"d1": {"mode": "song"}})
+    assert shown(got, "d1")[0][0] == ("lead", "Program 40", "") and got["preview"]["boards"][0]["own"] is False
+
+
+def test_sounds_picked_by_name_are_counted_too(root):
+    f = road(root)
+    routed(root, "Helix")
+    cues.save_devices(f, [PEDALS])
+    cues.save(f, [snap(1, 0, "Road", "Lead", s=4), snap(2, 0, "Road", "Clean")])
+    boards.save(root / "Config", "d1", boards.read(hls(("Road", ["Clean", "", "", "", "Lead"]))))
+    _build(root)
+    assert shown(service(root), "d1")[0] == [("", "Lead · 01A Road", ""), ("", "Clean · 01A Road", "")]
+    p = service(root, d1={"mode": "set"})
+    assert shown(p, "d1")[0] == [("Lead", "Program 0, CC 69 = 0", ""), ("Clean", "Program 0, CC 69 = 1", "")]
+    assert p["preview"]["boards"][0]["board"] is None

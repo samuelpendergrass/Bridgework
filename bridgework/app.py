@@ -56,7 +56,7 @@ from . import custom_tracks
 from . import drive_pins
 from . import weekend
 from . import library as libids
-from . import controllers, cue_numbers, cues as cues_mod, midi_listen, midi_ports, rig, taps
+from . import boards, controllers, cue_numbers, cues as cues_mod, midi_listen, midi_ports, rig, taps
 
 AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
 
@@ -187,7 +187,7 @@ def one_walk(reuse: float = 0.0):
 
 
 REUSE_WALK = ("/api/pc/plan", "/api/services")      # GETs that may use a recent walk
-KEEP_WALK = ("/api/service/state", "/api/service/version", "/api/service/listen", "/api/chat/sections", "/api/chat/send", "/api/chat/stop")                  # POSTs that can't change which songs the Library holds
+KEEP_WALK = ("/api/service/state", "/api/service/version", "/api/service/listen", "/api/service/board", "/api/chat/sections", "/api/chat/send", "/api/chat/stop")                  # POSTs that can't change which songs the Library holds
 
 
 def forget_walks() -> None:
@@ -1628,12 +1628,23 @@ def apply_refresh(root: Path, st: str, plan: str, rel: str, rev: str, accept: li
     return {"applied": len(take)}
 
 
-def cue_row(f: dict) -> dict:
-    """A cue for the Service editor: where it plays (bars from 1), and what this service sends."""
+def cue_row(f: dict, keys: list) -> dict:
+    """A cue for the Service editor: where it plays (bars from 1, and as `at` beats into the section `key`), and what this
+    service sends. `keys`: [(section key, its start in the set)], in order."""
+    key, a = next((x for x in reversed(keys) if x[1] <= f["t"] + 1e-6), keys[0] if keys else ("", f["t"]))
     return {"bar": f["t"] / service.BAR + 1, "device": f["device"]["name"] if f["device"] else "No device", "label": f["cue"]["label"],
-            "what": f["what"], "why": f["why"], "id": f["cue"]["device"], **({"taps": f["taps"], "off": f["off"]} if "taps" in f else {}),
+            "what": f["what"], "why": f["why"], "id": f["cue"]["device"], "do": f["cue"]["do"], "v": f["cue"]["v"],
+            "key": key, "at": round(f["t"] - a, 4),
+            **({"taps": f["taps"], "off": f["off"]} if "taps" in f else {}),
             **({k: f[k] for k in ("sound", "n", "new")} if "sound" in f else {}),
             **({"sends": f["msg"][1]} if "sound" in f and f["msg"] and f["msg"][0] == "osc" else {})}
+
+
+def cue_boards(layout, pplan) -> list:
+    """The MIDI devices, each with its pedalboard and whether that's this service's own: what the Service editor assigns from.
+    One that's counted through the set has none: the shared setlist isn't what's on it."""
+    return [{"id": d["id"], "name": d["name"], "board": None if d.get("count") else d["board"], "own": bool(d.get("built"))}
+            for d in service.cue_devices(layout, pplan) if d["type"] == "midi"]
 
 
 def preview_segments(rows: list, layout, pplan=None) -> list:
@@ -1642,7 +1653,8 @@ def preview_segments(rows: list, layout, pplan=None) -> list:
     playable = [i for i, r in enumerate(rows) if r["kind"] != "header"]
     stops = list(layout.pauses)
     parts = service.cue_parts(layout, pplan)
-    fired = cues_mod.fires(parts, service.cue_devices(layout, pplan)) if parts else []
+    devs = service.cue_devices(layout, pplan)
+    fired = cues_mod.fires(parts, devs) if parts else []
     segs = []
     for sg, i in zip(layout.segments, playable):
         r = rows[i]
@@ -1664,7 +1676,11 @@ def preview_segments(rows: list, layout, pplan=None) -> list:
                 ref = (si.song_reference(ps.song.folder) if getattr(ps.song, "folder", None) else None) or {}
                 seg["reference"] = bool(ref.get("file") and ref.get("in_set", True)
                                         and Path(ref["file"]).suffix.lower() in si.IN_SET)
-            seg["cues"] = [cue_row(f) for f in fired if f["part"]["ps"] is ps]
+            keys = [(s["key"], ps.start + p.dst_start) for s, p in zip(seg["sections"], ps.placements)]
+            seg["cues"] = [cue_row(f, keys) for f in fired if f["part"]["ps"] is ps]
+            seg["beats"] = getattr(ps.song, "numerator", 4)
+            # the board's preset named for the song, by device
+            seg["cue_presets"] = {d["id"]: p["n"] for d in devs if d.get("board") and (p := boards.for_song(d["board"], ps.title))}
             r["seconds"] = round(ps.seconds(0, ps.end - ps.start)) if ps.bpm else None
         else:
             seg = {"row": i, "kind": "item", "start": sg.start, "end": sg.end, "audio_end": getattr(sg, "tail_end", None) or sg.end}
@@ -1908,9 +1924,10 @@ def _plan_payload(root: Path, st: str, plan: str, gap: float = None, live: bool 
                        "length": max([ps.audio_end for ps in layout.songs] + [t for t, _ in layout.locators] + list(layout.pauses)
                                      + [sg.tail_end for sg in layout.segments if getattr(sg, "tail_end", None)])
                        / service.BAR + 1,
-                       "notes": layout.notes, "segments": preview_segments(rows, layout, pplan),
-                       # each cue device: whether it's built for this set, and how it counts if it is
-                       "cue_devices": [{"id": d["id"], "name": d["name"], "type": d["type"], "count": d.get("count"), "usual": d.get("mode", "song")}
+                       "notes": layout.notes, "segments": preview_segments(rows, layout, pplan), "boards": cue_boards(layout, pplan),
+                       # each cue device: whether it's built for this set, and how it counts (or whose setlist it has) if it is
+                       "cue_devices": [{"id": d["id"], "name": d["name"], "type": d["type"], "count": d.get("count"), "usual": d.get("mode", "song"),
+                                        "built": d["board"]["file"] or "its setlist" if d.get("built") else ""}
                                        for d in service.cue_devices(layout, pplan)],
                        "stretched": {k: list(v) for k, v in layout.stretched.items()},
                        "cramped": {k: list(v) for k, v in layout.cramped.items()},
@@ -3121,6 +3138,8 @@ def make_handler(state: dict):
                 if path == "/api/service/spanish/checked":
                     return self._send(200, spanish_service_checked(root(), str(body["st"]), str(body["plan"]),
                                                                    str(body.get("csv") or ""), str(body.get("by") or "").strip()))
+                if path == "/api/service/board":           # a guitarist's setlist file, read for the page to keep with the service
+                    return self._send(200, {"board": boards.read(str(body.get("text") or ""), str(body.get("file") or ""))})
                 if path == "/api/service/mix/save":        # a mix made in a service, kept with the song
                     from . import actions
                     return self._send(200, actions.save_mix(root(), str(body["song"]), str(body.get("name") or ""),

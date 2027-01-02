@@ -760,26 +760,32 @@ def fit_cues(placed, ps: PlacedSong, next_start: Optional[float]):
 
 
 def cue_parts(layout: Layout, production=None) -> List[dict]:
-    """The songs with cues, as cues.fires takes them: each song's own cues, where it plays in the service. Every song, when
-    a device has its tempo tapped."""
+    """The songs with cues, as cues.fires takes them: each song's own cues, or the ones this service has instead, where it
+    plays in the service. Every song, when a device has its tempo tapped."""
     from . import cues
+    own, picks = getattr(production, "cues", None) or {}, getattr(production, "cue_presets", None) or {}
     parts, tapped = [], any(d.get("tap") for d in cue_devices(layout, production))
     off = getattr(production, "tempo_off", None) or {}
     for k, ps in enumerate(layout.songs):
-        got = cues.load(Path(ps.song.folder)) if getattr(ps.song, "folder", None) else []
-        if got or tapped:
+        folder = getattr(ps.song, "folder", None)
+        if not folder and not tapped:
+            continue
+        item = str(ps.item.id)
+        got, mine = cues.load(Path(folder)) if folder else [], (own.get(item) or {}) if folder else {}
+        if got or any(mine.values()) or tapped:
             end = layout.songs[k + 1].start if k + 1 < len(layout.songs) else ps.audio_end
             parts.append({"song": ps.song, "placements": ps.placements, "cues": got, "start": ps.start,
-                          "end": min(end, max(ps.audio_end, ps.end)), "ps": ps, "bpm": ps.bpm, "tempo": ps.slows,
-                          "tempo_off": off.get(str(ps.item.id))})
+                          "end": min(end, max(ps.audio_end, ps.end)), "ps": ps, "title": ps.title, "own": mine,
+                          "picks": picks.get(item) or {}, "bpm": ps.bpm, "tempo": ps.slows, "tempo_off": off.get(item)})
     return parts
 
 
 def cue_devices(layout: Layout, production=None) -> List[dict]:
-    """The devices cues go to, as this service uses them (cue_numbers.for_service)."""
+    """The devices cues go to, as this service uses them (cue_numbers.for_service), with their boards."""
     from . import cue_numbers, cues
     folder = next((Path(ps.song.folder) for ps in layout.songs if getattr(ps.song, "folder", None)), None)
-    return cue_numbers.for_service(cues.devices(folder), getattr(production, "cue_sets", None)) if folder else []
+    return cues.with_boards(folder, cue_numbers.for_service(cues.devices(folder), getattr(production, "cue_sets", None),
+                                                            getattr(production, "cue_boards", None))) if folder else []
 
 
 def cue_tracks(layout: Layout, notes: List[str], spans: dict, production=None) -> List[dict]:

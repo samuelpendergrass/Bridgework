@@ -701,6 +701,9 @@ class Plan:
     lyrics_hold: Dict[str, Dict[str, float]] = field(default_factory=dict)   # plan item id -> section key -> beats
     #   its last words stay up past its end, over parts with no lyrics (otherwise lyric_text.hold_after)
     lyric_shift: Dict[str, float] = field(default_factory=dict)  # plan item id -> beats its lyric cues move (+ later)
+    cues: dict = field(default_factory=dict)       # plan item id -> device id -> cues this service has instead of the song's
+    cue_boards: dict = field(default_factory=dict)   # device id -> the pedalboard this service plays (boards.py)
+    cue_presets: dict = field(default_factory=dict)  # plan item id -> device id -> {n, name}: the board's preset for a song
     rig: dict = field(default_factory=dict)        # where the sound and MIDI go (rig.load)
     cue_devices: List[dict] = field(default_factory=list)
     tempo_off: Dict[str, List[str]] = field(default_factory=dict)   # plan item id -> devices its tempo isn't tapped into (taps.py)
@@ -780,6 +783,7 @@ def plan_for(root: Path, state: dict, settings: dict, template: Path) -> Plan:
                 opening_for(settings, prod), str(prod.get("countdown_key") or ""), si.clean_colors(settings.get("colors")),
                 clean_loops(prod.get("loops")), clean_output(prod.get("output") or settings.get("output")), none,
                 clean_loops(prod.get("lyrics_off")), clean_holds(prod.get("lyrics_hold")), clean_shifts(prod.get("lyric_shift")),
+                cues.clean_own(prod.get("cues")), *(dict(prod[k]) if isinstance(prod.get(k), dict) else {} for k in ("boards", "cue_presets")),
                 rig.load(settings), devices,
                 tempo_off=clean_loops(prod.get("tempo_off")), cue_sets=cue_numbers.clean_sets(prod.get("cue_sets")),
                 controller=controllers.pick(settings, state), pads_db=clean_db(prod.get("pads_db")) or 0.0)

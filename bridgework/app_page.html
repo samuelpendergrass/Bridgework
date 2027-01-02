@@ -734,7 +734,7 @@ details summary{cursor:pointer}
 .sblk .n{font-size:12.5px;font-weight:600;white-space:nowrap}.sblk .b{font-size:10.5px;color:var(--faint)}
 .sblk:hover{border-color:var(--blue-line2)}
 .sblk.loop{border-color:var(--blue-line2);color:var(--blue-lt);background:repeating-linear-gradient(135deg,var(--blue-bg2) 0 6px,var(--tint1) 6px 12px)}.sblk.loop .b{color:var(--blue3)}
-.scuehd{grid-column:1/-1;display:flex;align-items:baseline;gap:10px;margin-top:6px;padding-top:7px;border-top:1px solid var(--line)}.scuehd .label{font-size:11px}.scuenone{grid-column:2/-1;height:20px;padding:0 8px;border:1px dashed var(--line2);border-radius:4px;background:transparent;color:var(--dim);font:inherit;font-size:11px;text-align:left;cursor:pointer}.scuenone:hover{color:var(--text);border-color:var(--violet)}.scuel{display:flex;flex-direction:column;align-items:flex-start;min-width:0;overflow:hidden}.scuemode{border:0;padding:0;background:none;color:var(--dim);font:inherit;font-size:10.5px;white-space:nowrap;cursor:pointer}.scuemode:hover{color:var(--text)}.scuemode.set{color:var(--violet-lt)}.cuelist{max-height:40vh;overflow:auto;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;font-size:13px;align-items:baseline}.cuelist .song{grid-column:1/-1;font-weight:600;margin-top:8px}.scue{position:relative;height:20px;min-width:0}.scuem{position:absolute;top:0;bottom:0;min-width:5px;padding:0 5px;border:0;border-left:3px solid var(--violet);border-radius:0 4px 4px 0;background:var(--violet-bg2);color:var(--violet-lt);font:inherit;font-size:10.5px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.scuem:hover{color:var(--text)}.scuem.tap{border-left-color:var(--line2);background:var(--tint1);color:var(--soft)}.scuem.tap.off{border:1px dashed var(--line2);background:transparent;color:var(--faint)}.scuem.bad{border:1px dashed var(--attn);background:transparent;color:var(--attn-lt)}
+.scuehd{grid-column:1/-1;display:flex;align-items:baseline;gap:10px;margin-top:6px;padding-top:7px;border-top:1px solid var(--line)}.scuehd .label{font-size:11px}.scuenone{grid-column:2/-1;height:20px;padding:0 8px;border:1px dashed var(--line2);border-radius:4px;background:transparent;color:var(--dim);font:inherit;font-size:11px;text-align:left;cursor:pointer}.scuenone:hover{color:var(--text);border-color:var(--violet)}.scuel{display:flex;flex-direction:column;align-items:flex-start;min-width:0;overflow:hidden}.scuemode{border:0;padding:0;background:none;color:var(--dim);font:inherit;font-size:10.5px;white-space:nowrap;cursor:pointer}.scuemode:hover{color:var(--text)}.scuemode.set{color:var(--violet-lt)}.cuelist{max-height:40vh;overflow:auto;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;font-size:13px;align-items:baseline}.cuelist .song{grid-column:1/-1;font-weight:600;margin-top:8px}.scue{position:relative;height:20px;min-width:0}.scuem{position:absolute;top:0;bottom:0;min-width:5px;padding:0 5px;border:0;border-left:3px solid var(--violet);border-radius:0 4px 4px 0;background:var(--violet-bg2);color:var(--violet-lt);font:inherit;font-size:10.5px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.scuem:hover{color:var(--text)}.scueadd{width:100%;height:100%;padding:0;border:1px dashed var(--line2);border-radius:4px;background:transparent;color:var(--faint);font:inherit;font-size:11px;cursor:pointer}.scueadd:hover{color:var(--text);border-color:var(--violet)}.scue.drop{box-shadow:0 0 0 2px var(--violet);border-radius:4px}.scueb{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.scueb .dim{font-size:12px}.scues{cursor:grab;border-left:3px solid var(--violet)}.scues small{margin-right:5px;color:var(--dim)}.scuem.tap{border-left-color:var(--line2);background:var(--tint1);color:var(--soft)}.scuem.tap.off{border:1px dashed var(--line2);background:transparent;color:var(--faint)}.scuem.bad{border:1px dashed var(--attn);background:transparent;color:var(--attn-lt)}
 .tlcell{position:relative;height:44px;min-width:0}.tlcell svg{position:absolute;inset:0 -3px 0 0;width:calc(100% + 3px);height:44px;overflow:visible;pointer-events:none}.tlcell:nth-last-child(1 of .tlcell) svg{right:0;width:100%}
 .tlcell polygon{fill:rgb(var(--blue-rgb)/.13)}.tlcell polyline{fill:none;stroke:var(--blue);stroke-width:2.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .tldot,.tlfrom{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;padding:0;border:0;background:none;cursor:pointer;z-index:2;touch-action:none}.tldot::before,.tlfrom::before{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--panel);border:1.5px solid var(--blue)}
@@ -4326,41 +4326,101 @@ const secCols=secs=>"grid-template-columns:76px "+secs.map(x=>"minmax(30px,"+Mat
 // Cues, under a song's other lanes in Sections: every device there is, even one this song has nothing for yet
 function cueRows(g,P,r,seg,secs){const devs=((SET&&SET.production&&SET.production.cue_devices)||[]).map(d=>d.name),cues=seg.cues||[],names=[...new Set([...devs,...cues.map(c=>c.device)])];
  g.append(h("div",{class:"scuehd"},h("span",{class:"label",text:"Cues"}),names.length?"":h("span",{class:"snote"},"No MIDI or OSC devices set up yet. ",h("a",{href:"#settings/production/cued-h",text:"Add a device"}))));
- cueLanes(g,r,secs,cues,names,P)}
+ cueLanes(g,r,secs,seg,names)}
 // a lane for each device: a mark where each one plays in this service, with what it sends.
-// Ones at the same spot share a mark. They're changed in the song's Cues tab.
-function cueLanes(g,r,secs,cues,names,P){names.forEach(dev=>{const mine=cues.filter(c=>c.device===dev),d=((P.preview&&P.preview.cue_devices)||[]).find(x=>x.name===dev);
-  g.append(h("div",{class:"scuel"},h("button",{class:"slane-l btnl",title:"Open "+dev+"'s cues in the Song editor",onclick:()=>openEditor(r.folder,"cues")},dev),
-   d?h("button",{class:"scuemode"+(d.count?" set":""),"aria-haspopup":"dialog","aria-label":dev+": "+(d.count?"service cues":"song cues")+". Change or see the list",title:d.count?"Service cues: numbered in order through this service":"Song cues: sent as they're saved with each song",onclick:e=>cueSetOpen(d.id,e.currentTarget)},(d.count?"Service cues":"Song cues")+" ▾"):""));
-  if(!mine.length){g.append(h("button",{class:"scuenone",title:"Add "+dev+"'s cues in the Song editor",onclick:()=>openEditor(r.folder,"cues")},"No cues in this song. Add some"));return}
+// Ones at the same spot share a mark. They're changed in the song's Cues tab, except on a device with a pedalboard's
+// setlist (boards.py): its sounds are placed here too, by name, for this service only.
+function cueLanes(g,r,secs,seg,names){names.forEach(dev=>cueLane(g,r,secs,seg,dev,(seg.cues||[]).filter(c=>c.device===dev),svBoards().find(b=>b.board&&b.name===dev)))}
+function cueLane(g,r,secs,seg,dev,mine,b){const own=b&&svCueOwn(r,b.id),d=((SV.P.preview&&SV.P.preview.cue_devices)||[]).find(x=>x.name===dev);
+  g.append(h("div",{class:"scuel"},h("button",{class:"slane-l btnl",title:"Open "+dev+"'s cues in the Song editor",onclick:()=>openEditor(r.folder,"cues")},dev,own?h("small",{class:"amber",text:" changed"}):""),
+   d?h("button",{class:"scuemode"+(d.count||d.built?" set":""),"aria-haspopup":"dialog","aria-label":dev+": "+(d.count||d.built?"service cues":"song cues")+". Change or see the list",title:d.built?"Service cues: found by name in "+d.built:d.count?"Service cues: numbered in order through this service":"Song cues: sent as they're saved with each song",onclick:e=>cueSetOpen(d.id,e.currentTarget)},(d.count||d.built?"Service cues":"Song cues")+" ▾"):""));
+  if(!b&&!mine.length){g.append(h("button",{class:"scuenone",title:"Add "+dev+"'s cues in the Song editor",onclick:()=>openEditor(r.folder,"cues")},"No cues in this song. Add some"));return}
   secs.forEach((x,i)=>{const spots=[];mine.filter(c=>(c.bar>=x.start-1e-6||!i)&&(c.bar<x.end-1e-6||i===secs.length-1)).forEach(c=>{const last=spots[spots.length-1];
     if(last&&Math.abs(last[0].bar-c.bar)<1e-6)last.push(c);else spots.push([c])});
    const at=c=>Math.max(0,Math.min(96,100*(c.bar-x.start)/(x.end-x.start)));
-   g.append(h("div",{class:"scue"},...spots.map((s,k)=>{const a=at(s[0]),bad=s.some(c=>c.why),say=s.map(c=>c.taps?c.what+(c.off?" off":""):[c.label,c.what].filter(Boolean).join(" · ")||"Empty").join(" + ");
+   const cell=h("div",{class:"scue"},...spots.map((s,k)=>{const a=at(s[0]),bad=s.some(c=>c.why),say=s.map(c=>c.taps?c.what+(c.off?" off":""):c.do==="snapshot"&&c.n==null?c.label||c.v.snap:[c.label,c.what].filter(Boolean).join(" · ")||"Empty").join(" + ");
     return h("button",{class:"scuem"+(bad?" bad":s.every(c=>c.taps)?" tap"+(s[0].off?" off":""):""),style:"left:"+a+"%;width:calc("+((k+1<spots.length?at(spots[k+1][0]):100)-a)+"% - 2px)","aria-haspopup":"dialog","aria-label":dev+" in "+secLabel(x,secs)+": "+say,
-     title:s.map(c=>(c.label?c.label+" · ":"")+c.what+(c.taps?c.off?" isn't tapped in this service":", tapped "+c.taps+" times":"")+(c.new?" (added after the numbers were kept)":"")+(c.why?" (not sent: "+c.why+")":"")).join("\n"),onclick:e=>cueOpen(r,x,secs,dev,s,e.currentTarget)},(bad?"! ":"")+say)})))})})}
-function cueOpen(r,x,secs,dev,s,btn){const into=(s[0].bar-x.start)*4,when=Math.abs(into)<1e-6?"at the start":into<0?"just before the start":fmtBpm(Math.round(into*100)/100)+(Math.abs(into-1)<1e-6?" beat":" beats")+" in";
- const tap=s.find(c=>c.taps),flip=()=>{w.close();svEdit(o=>{const all=Object.assign({},o.production.tempo_off),now=(all[r.id]||[]).filter(y=>y!==tap.id);if(!tap.off)now.push(tap.id);
+     title:s.map(c=>(c.label?c.label+" · ":"")+c.what+(c.taps?c.off?" isn't tapped in this service":", tapped "+c.taps+" times":"")+(c.new?" (added after the numbers were kept)":"")+(c.why?" (not sent: "+c.why+")":"")).join("\n"),onclick:e=>cueOpen(r,x,secs,dev,s,e.currentTarget,seg,b)},(bad?"! ":"")+say)}),
+    b&&!spots.length?h("button",{class:"scueadd","aria-haspopup":"dialog","aria-label":"Pick "+dev+"'s sound for "+secLabel(x,secs),title:"Pick "+dev+"'s sound for "+secLabel(x,secs),onclick:e=>svSoundPick(r,seg,b,x,0,e.currentTarget)},"+"):"");
+   if(b){cell.addEventListener("dragover",e=>{if(svHeld&&svHeld.b.id===b.id){e.preventDefault();e.dataTransfer.dropEffect="copy";cell.classList.add("drop")}});
+    cell.addEventListener("dragleave",()=>cell.classList.remove("drop"));
+    cell.addEventListener("drop",e=>{cell.classList.remove("drop");const q=svHeld;svHeld=null;if(!q||q.b.id!==b.id)return;e.preventDefault();const R=cell.getBoundingClientRect(),n=seg.beats||4,len=(x.end-x.start)*4;
+     svSoundPut(r,seg,b,q.p,q.k,x,Math.max(0,Math.min(Math.ceil(len/n)-1,Math.round((e.clientX-R.left)/R.width*len/n)))*n)})}
+   g.append(cell)})}
+function cueOpen(r,x,secs,dev,s,btn,seg,b){const into=(s[0].bar-x.start)*4,when=Math.abs(into)<1e-6?"at the start":into<0?"just before the start":fmtBpm(Math.round(into*100)/100)+(Math.abs(into-1)<1e-6?" beat":" beats")+" in";
+ const act=fn=>()=>{w.close();fn()},own=s.filter(c=>!c.taps),one=b&&own.length===1&&own[0],tap=s.find(c=>c.taps),moved=d=>svCueEdit(r,seg,b.id,l=>l.map(c=>svSameCue(c,one)?Object.assign({},c,{at:c.at+d}):c));
+ const flip=()=>{svEdit(o=>{const all=Object.assign({},o.production.tempo_off),now=(all[r.id]||[]).filter(y=>y!==tap.id);if(!tap.off)now.push(tap.id);
    if(now.length)all[r.id]=now;else delete all[r.id];if(Object.keys(all).length)o.production.tempo_off=all;else delete o.production.tempo_off},true)};
  const w=popup(dev,[h("div",{class:"dim",text:secLabel(x,secs)+", "+when}),...s.map(c=>h("div",{},h("b",{text:c.label||c.what||"Empty"}),c.label?h("div",{class:"mono",style:"font-size:13px;overflow-wrap:anywhere",text:c.what||"Nothing typed yet"}):"",
-   c.taps?h("div",{class:"dim",style:"font-size:12.5px",text:c.off?"Not tapped for this song in this service.":"Tapped on "+c.taps+" beats, so the device plays at this tempo."}):"",c.sends?h("div",{class:"mono dim",style:"font-size:12px;overflow-wrap:anywhere",text:c.sends}):"",c.why?h("div",{class:"amber",text:"Not sent: "+c.why}):"")),h("div",{class:"dlgbtns"},tap?h("button",{class:"btn",onclick:flip},tap.off?"Tap this song's tempo":"Don't tap this song"):"",s.some(c=>!c.taps)?h("button",{class:"btn",onclick:()=>{w.close();openEditor(r.folder,"cues")}},"Edit in the Cues tab"):"")],{anchor:btn,width:300})}
+   c.taps?h("div",{class:"dim",style:"font-size:12.5px",text:c.off?"Not tapped for this song in this service.":"Tapped on "+c.taps+" beats, so the device plays at this tempo."}):"",
+   c.sends?h("div",{class:"mono dim",style:"font-size:12px;overflow-wrap:anywhere",text:c.sends}):"",c.why?h("div",{class:"amber",text:"Not sent: "+c.why}):"")),
+  one?h("div",{class:"optrow"},h("button",{class:"btn small",onclick:act(()=>svSoundPick(r,seg,b,x,one.at,btn))},"Change…"),
+   h("button",{class:"btn small",disabled:one.at<1,onclick:act(()=>moved(-1))},"Beat earlier"),h("button",{class:"btn small",disabled:one.at+1>=(x.end-x.start)*4-1e-6,onclick:act(()=>moved(1))},"Beat later")):"",
+  h("div",{class:"dlgbtns"},tap?h("button",{class:"btn",onclick:act(flip)},tap.off?"Tap this song's tempo":"Don't tap this song"):"",
+   b&&!own.length?h("button",{class:"btn",onclick:act(()=>svSoundPick(r,seg,b,x,Math.max(0,Math.round(into)),btn))},"Pick a sound…"):"",b&&own.length?h("button",{class:"btn",onclick:act(()=>svCueEdit(r,seg,b.id,l=>l.filter(c=>!own.some(y=>svSameCue(c,y)))))},"Remove"):"",own.length?h("button",{class:"btn",onclick:act(()=>openEditor(r.folder,"cues"))},"Edit in the Cues tab"):"")],{anchor:btn,width:320})}
+// ---- a pedalboard's sounds in a service
+let svHeld=null;             // the sound being dragged: {b, p, k}
+const svBoards=()=>(SV.P&&SV.P.preview&&SV.P.preview.boards)||[],cueSlot=n=>String(Math.floor(n/4)+1).padStart(2,"0")+"ABCD"[n%4];
+const svCueOwn=(r,dev)=>((svState().production.cues||{})[r.id]||{})[dev],svSameCue=(a,c)=>a.key===c.key&&Math.abs(a.at-c.at)<0.01&&a.do===c.do&&JSON.stringify(a.v)===JSON.stringify(c.v);
+function svPut(k,id,dev,v){svEdit(s=>{const all=Object.assign({},s.production[k]),per=Object.assign({},all[id]);if(v==null)delete per[dev];else per[dev]=v;
+  if(Object.keys(per).length)all[id]=per;else delete all[id];if(Object.keys(all).length)s.production[k]=all;else delete s.production[k]},true)}
+// this service's own cues for a device: the song's as they play here, until the first change
+function svCueEdit(r,seg,dev,fn){const now=svCueOwn(r,dev)||(seg.cues||[]).filter(c=>c.id===dev&&!c.taps).map(c=>({key:c.key,at:c.at,do:c.do,v:c.v,label:c.label}));svPut("cues",r.id,dev,fn(now))}
+// the preset a song's sounds come from: picked here, the one its cues use, the one named for it, else the first
+function svPreset(r,seg,b){const ps=b.board.presets,pick=((svState().production.cue_presets||{})[r.id]||{})[b.id],used=(seg.cues||[]).filter(c=>c.id===b.id&&c.do==="snapshot"&&!c.why).pop();
+ return (pick&&(ps.find(p=>p.n===pick.n&&p.name===pick.name)||ps.find(p=>p.name===pick.name)))||(used&&ps.find(p=>p.n===used.v.p))||ps.find(p=>p.n===(seg.cue_presets||{})[b.id])||ps[0]}
+// a sound takes the place of the one at the same spot: the board is on one at a time
+function svSoundPut(r,seg,b,p,k,x,at){svCueEdit(r,seg,b.id,l=>[...l.filter(c=>!(c.do==="snapshot"&&c.key===x.key&&Math.abs(c.at-at)<0.01)),{key:x.key,at,do:"snapshot",v:{preset:p.name,snap:p.snaps[k],p:p.n,s:k},label:""}])}
+function svSoundPick(r,seg,b,x,at,btn){const p=svPreset(r,seg,b),w=popup(secLabel(x,seg.sections),[h("div",{class:"dim",text:cueSlot(p.n)+" "+p.name}),
+  h("div",{style:"display:flex;flex-direction:column;gap:4px"},...p.snaps.flatMap((s,k)=>s?[h("button",{class:"btn small",style:"justify-content:flex-start;text-align:left",onclick:()=>{w.close();svSoundPut(r,seg,b,p,k,x,at)}},h("small",{class:"dim",text:(k+1)+"  "}),s)]:[]))],{anchor:btn,width:240})}
+// at the playhead, on the nearest beat, while the song plays in Listen
+function svSoundHere(r,i,seg,b,k){const run=LS.run,p=svPreset(r,seg,b);if(!p.snaps[k])return;
+ if(!run||!run.song||run.i!==i){toast("Play the song first, or drag the sound onto a section.");return}
+ const bar=seg.start+lsBeat(run.S,lsNow())/4,x=[...seg.sections].reverse().find(y=>y.start<=bar+1e-6)||seg.sections[0],last=Math.ceil((x.end-x.start)*4)-1;svSoundPut(r,seg,b,p,k,x,Math.max(0,Math.min(last,Math.round((bar-x.start)*4))))}
+function svBoardPick(b){const f=h("input",{type:"file",accept:".hls",style:"display:none",onchange:async()=>{const x=f.files[0];f.remove();if(!x)return;
+  try{const got=(await api("/api/service/board",{file:x.name,text:await x.text()})).board;if(b.board)got.bank=b.board.bank;svBoardSet(b,got);toast(b.name+": "+got.presets.length+" preset"+(got.presets.length>1?"s":"")+", for this service")}catch(e){toast(e.message,true)}}});
+ document.body.append(f);f.click()}
+// (a setlist brought for one service means the board was built for it)
+function svBoardSet(b,board){svEdit(s=>{const all=Object.assign({},s.production.boards);if(board){all[b.id]=board;const sets=s.production.cue_sets=Object.assign({},s.production.cue_sets);sets[b.id]=Object.assign({},sets[b.id],{mode:"set"})}
+  else{delete all[b.id];const sets=Object.assign({},s.production.cue_sets),one=Object.assign({},sets[b.id]);delete one.mode;if(Object.keys(one).length)sets[b.id]=one;else delete sets[b.id];
+   if(Object.keys(sets).length)s.production.cue_sets=sets;else delete s.production.cue_sets}
+  if(Object.keys(all).length)s.production.boards=all;else delete s.production.boards},true)}
+function svBoardOpen(b,btn){const act=fn=>()=>{w.close();fn()},w=popup(b.name+"'s setlist",[h("div",{class:"dim",text:b.board.file+" · "+b.board.presets.length+" presets · imported "+b.board.at}),
+  h("div",{class:"dim",text:b.own?"For this service only. Sounds are found by name, so a newer export only changes the numbers sent.":"The one every song uses. Import another and it's for this service only."}),
+  b.own?h("label",{class:"optrow"},h("span",{text:"Setlist on the Helix"}),h("select",{class:"in",style:"width:auto",onchange:e=>{const v=e.target.value;svBoardSet(b,Object.assign({},b.board,{bank:v===""?null:+v}));w.close()}},
+   ...[["","Stay in the one it's on"],...Array.from({length:8},(_,k)=>[k,"Setlist "+(k+1)])].map(([v,t])=>h("option",{value:String(v),selected:String(b.board.bank??"")===String(v),text:t})))):"",
+  h("div",{class:"dlgbtns"},b.own?h("button",{class:"btn",onclick:act(()=>svBoardSet(b,null))},"Remove from this service"):"",h("button",{class:"btn primary",onclick:act(()=>svBoardPick(b))},"Import a setlist…"))],{anchor:btn,width:340})}
+function svBoardRows(r,i,seg){const bs=svBoards(),none=bs.filter(b=>!b.board),keys=(bs.find(b=>b.board)||{}).id;
+ return [...bs.filter(b=>b.board).map(b=>{const p=svPreset(r,seg,b);return h("div",{class:"scueb"},h("span",{class:"dim",text:b.name}),
+   h("select",{class:"in",style:"width:auto;font-size:12px","aria-label":b.name+"'s preset for this song",title:"The preset this song uses in this service",onchange:e=>{const q=b.board.presets.find(y=>y.n===+e.target.value);svPut("cue_presets",r.id,b.id,{n:q.n,name:q.name})}},
+    ...b.board.presets.map(q=>h("option",{value:String(q.n),selected:q===p,text:cueSlot(q.n)+" "+q.name}))),
+   ...p.snaps.flatMap((s,k)=>s?[h("button",{class:"btn small scues",draggable:"true",title:"Drag onto a section"+(b.id===keys?", or press "+(k+1)+" while the song plays":""),onclick:()=>svSoundHere(r,i,seg,b,k),
+     ondragstart:e=>{svHeld={b,p,k};e.dataTransfer.setData("text/plain",s);e.dataTransfer.effectAllowed="copy"},ondragend:()=>{svHeld=null}},b.id===keys?h("small",{text:String(k+1)}):"",s)]:[]),
+   h("button",{class:"linkb",style:"font-size:12px","aria-haspopup":"dialog",onclick:e=>svBoardOpen(b,e.currentTarget)},"Setlist…"),
+   svCueOwn(r,b.id)?h("button",{class:"linkb",style:"font-size:12px",title:"Drop this service's changes",onclick:()=>svPut("cues",r.id,b.id,null)},"Back to the song's cues"):"")}),
+  none.length?h("div",{class:"scueb"},...none.map(b=>h("button",{class:"linkb",style:"font-size:12px",title:"A .hls file exported from HX Edit: place "+b.name+"'s sounds by name",onclick:()=>svBoardPick(b)},"Import a Helix setlist"+(bs.length>1?" for "+b.name:"")+"…")),
+   ...none.filter(b=>svCueOwn(r,b.id)).map(b=>h("button",{class:"linkb",style:"font-size:12px",title:"Drop this service's changes",onclick:()=>svPut("cues",r.id,b.id,null)},"Back to the song's "+b.name+" cues"))):""]}
+document.addEventListener("keydown",e=>{if(view!=="services"||!SV.P||!LS.run||!LS.run.song||popOpen()||e.repeat||e.metaKey||e.ctrlKey||e.altKey||!/^[1-8]$/.test(e.key)||/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName))return;
+ const i=LS.run.i,seg=((SV.P.preview&&SV.P.preview.segments)||[]).find(x=>x.row===i),b=svBoards().find(x=>x.board);if(!seg||!b||SV.sel!=="r"+i)return;e.preventDefault();svSoundHere(SV.P.items[i],i,seg,b,+e.key-1)});
 // what a device gets in this service: song cues (as saved with each song) or service cues (numbered in order through the
-// service, cue_numbers.py). With the list to set the device up from, and a lock for once that's done.
+// service, cue_numbers.py, or found in its setlist). With the list to set the device up from, and a lock for once that's done.
 function cueSetOpen(id,btn){const dev=()=>((SV.P.preview&&SV.P.preview.cue_devices)||[]).find(x=>x.id===id);
  const change=async fn=>{const s=svState(),all=Object.assign({},s.production.cue_sets),one=Object.assign({},all[id]);fn(one);if(Object.keys(one).length)all[id]=one;else delete all[id];
   if(Object.keys(all).length)s.production.cue_sets=all;else delete s.production.cue_sets;SV.saving=true;render();clearTimeout(saveT);await svSave(true);if(SV.err)toast(SV.err,true);if(w.box.isConnected)w=draw()};
  const sounds=()=>{const by={};((SV.P.preview&&SV.P.preview.segments)||[]).forEach(g=>(g.cues||[]).forEach(c=>{if(c.id!==id||c.n==null)return;const x=(g.sections||[]).filter(y=>y.start<=c.bar+1e-6).pop();
-   const e=by[c.n]=by[c.n]||Object.assign({song:SV.P.items[g.row].title,at:[]},c),l=x?secLabel(x,g.sections):"";if(l&&!e.at.includes(l))e.at.push(l)}));return Object.values(by).sort((a,b)=>a.n-b.n)};
- const draw=()=>{const d=dev();if(!d)return w;const c=d.count,list=c?sounds():[],locked=c&&c.lock,grouped=c&&!locked&&d.type==="midi"&&c.how!=="note"&&c.per>1;let song="";
+   const e=by[c.n]=by[c.n]||Object.assign({},c,{song:SV.P.items[g.row].title,at:[]}),l=x?secLabel(x,g.sections):"";if(l&&!e.at.includes(l))e.at.push(l)}));return Object.values(by).sort((a,b)=>a.n-b.n)};
+ const draw=()=>{const d=dev();if(!d)return w;const b=svBoards().find(x=>x.id===id);const c=d.count,set=c||d.built,list=c?sounds():[],locked=c&&c.lock,grouped=c&&!locked&&d.type==="midi"&&c.how!=="note"&&c.per>1;let song="";
   const pick=(on,label,what,fn)=>h("button",{class:"btn"+(on?" on":""),"aria-pressed":on?"true":"false",style:"flex:1 1 0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;white-space:normal"+(on?";border-color:var(--violet)":""),onclick:()=>{if(!on)change(fn)}},h("b",{text:label}),h("span",{class:"dim",style:"font-size:12px;font-weight:400",text:what}));
-  const mode=m=>o=>{if(d.usual===m)delete o.mode;else o.mode=m};
-  return popup(d.name+" in this service",[h("div",{style:"display:flex;gap:8px"},pick(!c,"Song cues","Sent as they're saved with each song, the same in every service.",mode("song")),
-    pick(!!c,"Service cues","Numbered in order through this service.",mode("set"))),
+  const mode=m=>o=>{if(d.usual===m&&!(svState().production.boards||{})[id])delete o.mode;else o.mode=m};
+  return popup(d.name+" in this service",[h("div",{style:"display:flex;gap:8px"},pick(!set,"Song cues","Sent as they're saved with each song, the same in every service.",mode("song")),
+    pick(!!set,"Service cues",d.built||(svState().production.boards||{})[id]?"Found by name in the setlist you imported.":"Numbered in order through this service.",mode("set"))),
    grouped?h("div",{style:"display:flex;gap:8px"},pick(c.group==="song","New program for each song","Its cues are numbered inside it.",o=>{o.group="song"}),pick(c.group==="run","Straight through","Songs share programs.",o=>{o.group="run"})):"",
+   d.built?h("div",{class:"dim",text:d.built+". Each cue finds its sound there by name, in the song's preset."}):"",
    c&&list.length?h("div",{class:"cuelist"},...list.flatMap(x=>[x.song!==song?h("div",{class:"song",text:song=x.song}):"",h("span",{class:x.why?"amber":"",text:x.what}),h("span",{text:x.label||"No label"},x.new?h("small",{class:"amber",text:" new"}):""),h("span",{class:"dim",style:"font-size:12px",text:x.why||x.at.join(", ")})])):
     c?h("div",{class:"dim",text:"No cues for "+d.name+" in this service yet."}):"",
    c&&list.length?h("div",{class:"dim",style:"font-size:12.5px",text:(locked?"These numbers stay put when songs move. New cues go after them.":"These numbers change if the order does. Keep them once the device is set up to match.")+(d.type==="midi"&&c.how!=="note"?" Programs count from 0. A device that counts from 1 shows one more.":"")}):"",
    h("div",{class:"dlgbtns"},c?h("button",{class:"btn",onclick:()=>{w.close();location.hash="#settings/production/cued-h"}},"Numbering…"):"",
+    set&&b?h("button",{class:"btn",title:"A .hls file exported from HX Edit",onclick:()=>{w.close();d.built?svBoardOpen(b,btn):svBoardPick(b)}},d.built?"Setlist…":"Import a Helix setlist…"):"",
     list.length?h("button",{class:"btn",onclick:async()=>{let s="";const t=list.map(x=>(x.song!==s?(s?"\n":"")+(s=x.song)+"\n":"")+[x.what,x.label,x.at.join(", ")].filter(Boolean).join(" · ")).join("\n");try{await navigator.clipboard.writeText(t);toast("Copied")}catch(e){toast("Couldn't copy it.",true)}}},"Copy list"):"",
     c&&list.length?(locked?h("button",{class:"btn",onclick:()=>change(o=>{delete o.lock})},"Number again"):h("button",{class:"btn primary",onclick:()=>change(o=>{const set=Object.assign({},c);delete set.lock;o.lock={set,at:Object.fromEntries(list0().map(x=>[x.sound,x.n]))}})},"Keep these numbers")):"")],{id:"cueset",anchor:btn,width:560})};
  const list0=()=>((SV.P.preview&&SV.P.preview.segments)||[]).flatMap(g=>(g.cues||[]).filter(c=>c.id===id&&c.n!=null));
@@ -4393,7 +4453,7 @@ function sectionStrip(P,i,r){const seg=((P.preview&&P.preview.segments)||[]).fin
   secs.forEach(x=>{const o=on(tr,x);g.append(h("button",{class:"strig"+(o?" on":""),"aria-pressed":o?"true":"false","aria-label":tr.name+" in "+secLabel(x,secs),
    title:tr.name+(o?" plays":" is off")+" in "+secLabel(x,secs)+": click to turn it "+(o?"off":"on"),onclick:()=>setTrigOff([tr.name],r.id,[x.key],!o)}))})});
  cueRows(g,P,r,seg,secs);
- const box=h("div",{class:"sstripbox"},g,h("div",{class:"sph"}));
+ const box=h("div",{class:"sstripbox"},g,h("div",{class:"sph"}),...svBoardRows(r,i,seg));
  if(lp.length)box.append(h("button",{class:"linkb",style:"font-size:12px",onclick:()=>svEdit(s=>{const all=Object.assign({},s.production.loops);delete all[r.id];s.production.loops=all})},"Clear loops"));
  return box}
 

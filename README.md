@@ -158,9 +158,19 @@ in **Settings > Production tracks**; Bridgework makes its track, so the template
 need one. (A track of that name in Template.als is used when no output is picked.) OSC is
 sent by AbleSet Pro.
 
-In the Service editor, each song has a **Cues** row under Layout: a lane for every device you
+In the Service editor, each song has **Cues** under its Sections: a lane for every device you
 have, with a mark where each cue plays in that service and what it sends. Click one to see it
 or edit it in the song. A device the song has no cues for says so, and takes you to add some.
+
+**A Helix setlist.** Instead of typing numbers, import the setlist a guitarist exports from
+HX Edit (a `.hls` file). Its presets and snapshots show by name: drag one onto a section, or
+play the song and press 1 to 8 to drop that snapshot at the playhead. In the Song editor the
+setlist is shared by every song. In the Service editor it is for that service only, and so
+are the sounds you place there. Each song starts on the preset with its name, and you can
+pick another. Sounds are found by name when a set is built, so a newer export only changes
+the numbers that are sent, and any sound that isn't on the board any more is marked and left
+out. A setlist imported for one service means the board was built for it, so that device turns to
+*Service cues*, and cues saved as plain preset numbers look for the sound with their label.
 
 **Tap tempo.** A MIDI device with tap tempo, like a pedalboard, can follow each song's BPM. Turn it
 on under **Tempo** beside the device in **Settings > Production tracks** and type the controller
