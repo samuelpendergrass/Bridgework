@@ -219,3 +219,10 @@ def test_the_page_asks_for_it(root):
         assert ask("/api/service/versions?song=Hail") == {"versions": []}
     finally:
         server.shutdown()
+
+
+def test_its_window_has_the_mix_windows_buttons_and_keeps_nothing_by_itself():
+    page = app.PAGE_FILE.read_text(encoding="utf-8")
+    assert 'hereBtns(w,{what:"arrangement"' in page and 'hereBtns(w,{what:"mix"' in page
+    told = page.split("function hear(e)", 1)[1].split("window.addEventListener", 1)[0]       # each change in the window
+    assert "versionChanged" in told and "verPut" not in told and "svEdit" not in told

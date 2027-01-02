@@ -29,6 +29,7 @@ window.addEventListener("message",e=>{const d=e.data;if(!VER||e.source!==window.
  if(d.tb==="version"&&S)versionOpen(d);else if(d.tb==="quiet"){apStop();pvStop()}});
 function versionOpen(d){apStop(true);pvStop();arrs=[{name:d.name,sequence:d.sequence,locked:false}];arrSel=1;setSel([]);arrHist=[arrSnap()];arrPos=0;tab="arrange";draw()}
 function versionTell(){parent.postMessage({tb:"versionChanged",sequence:arrs[0].sequence,start:arrPos===0},"*")}
+if(VER)window.addEventListener("keydown",e=>{if(e.key==="Escape"&&!e.defaultPrevented&&!popOpen())parent.postMessage({tb:"versionClose"},"*")});
 const arrUndo=()=>arrGo(-1),arrRedo=()=>arrGo(1);
 // names as they're saved (editor_arrangements.clean_arrangements refuses the rest). What's wrong with one, for `a` itself; "" if nothing
 const arrTidy=n=>String(n).replace(/\s+/g," ").trim().slice(0,60).trim();
