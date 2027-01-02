@@ -43,7 +43,7 @@ function progBar(){const fill=mk("div","progfill"),text=mk("span"),pct=mk("b"),t
 //   locked(): true while it mustn't be closed · dismiss(): instead of closing, on Escape or a click beside it
 //   closed(): after it closed, however that happened
 let POPS=[];
-const popOpen=()=>POPS.length>0,popFocus=b=>[...b.querySelectorAll("button,input,select,textarea,summary,a[href],[tabindex='0']")].filter(x=>!x.disabled&&x.offsetParent);
+const popOpen=()=>POPS.length>0,popFocus=b=>[...b.querySelectorAll("button,input,select,textarea,summary,iframe,a[href],[tabindex='0']")].filter(x=>!x.disabled&&x.offsetParent);
 function popup(title,kids,o={}){const box=mk("div","dialog"+(o.flush?" flush":"")),was=o.id&&POPS.find(p=>p.o.id===o.id);
  box.setAttribute("role","dialog");box.setAttribute("aria-modal","true");box.setAttribute("aria-label",title||o.label||"");box.tabIndex=-1;
  if(o.width)box.style.width=o.width+"px";

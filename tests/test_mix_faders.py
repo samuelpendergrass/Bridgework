@@ -133,5 +133,5 @@ def test_the_fader_goes_from_minus_60_to_plus_6_and_back():
 def test_the_song_editor_changes_the_open_mix_and_a_service_says_what_it_keeps():
     page = app.PAGE_FILE.read_text(encoding="utf-8")
     faders = (app.PAGE_FILE.parent / "editor_page" / "stem-mix.js").read_text(encoding="utf-8")
-    assert "Use for this service only" in page and "Save as a song mix…" in page
+    assert "Use for this service only" in page and '"Save as a song "+o.what+"…"' in page and 'hereBtns(w,{what:"mix"' in page
     assert "live:t=>" in faders and "Use these levels" not in faders and '"Recall"' in JS
