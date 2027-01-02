@@ -100,7 +100,7 @@ def one(a):
             where=True; say.insert(0,t["ask"][0 if c.get("edit") else 1]["send"]); continue
         asked+=[t["text"]] if t.get("ask") or t.get("cut") else []
         if t.get("cut") and len(asked)<6:                    # the picker: leave out Verse 3
-            r=next(r for r in t["cut"]["rows"] if r["name"].startswith("Verse 3")); say.insert(0,[{"text":f"Leave out {r['name']} (#{r['n']})"}])
+            r=next((r for r in t["cut"]["rows"] if r["name"].startswith("Verse 3")),t["cut"]["rows"][-1]); say.insert(0,[{"text":f"Leave out {r['name']} (#{r['n']})"}])
         if c.get("question"): break
         if t.get("ask") and "any" in c:                      # whichever of these buttons is offered
             a=next((a for a in t["ask"] if a["label"] in c["any"] or "dynamics" in t["text"] and a["label"].startswith("Drop")),None)
