@@ -29,6 +29,7 @@ window.addEventListener("message",e=>{const d=e.data;if(!VER||e.source!==window.
  if(d.tb==="version"&&S)versionOpen(d);else if(d.tb==="quiet"){apStop();pvStop()}});
 function versionOpen(d){apStop(true);pvStop();arrs=[{name:d.name,sequence:d.sequence,locked:false}];arrSel=1;setSel([]);arrHist=[arrSnap()];arrPos=0;tab="arrange";draw()}
 function versionTell(){parent.postMessage({tb:"versionChanged",sequence:arrs[0].sequence,start:arrPos===0},"*")}
+if(VER)window.addEventListener("keydown",e=>{if(e.key==="Escape"&&!e.defaultPrevented&&!popOpen())parent.postMessage({tb:"versionClose"},"*")});
 const arrUndo=()=>arrGo(-1),arrRedo=()=>arrGo(1);
 // names as they're saved (editor_arrangements.clean_arrangements refuses the rest). What's wrong with one, for `a` itself; "" if nothing
 const arrTidy=n=>String(n).replace(/\s+/g," ").trim().slice(0,60).trim();
@@ -94,8 +95,6 @@ async function buildArr(){const a=curArr();if(!a||!a.sequence.length)return;if(a
   arrBuild=r.ok?{msg:j.message,log:j.log,ok:true}:{msg:j.error,ok:false}}catch(e){arrBuild={msg:"Build failed: "+e.message,ok:false}}
  S=await (await fetch("api/song")).json();draw();tellApp()}
 // ---- editing the selected blocks ----
-// a section picked from the palette: the first of its name is placed automatically (fewest cuts); a later copy of the same name is that very copy
-function seqInsert(at,p){const a=curArr();if(isRO(a))return;a.sequence.splice(at,0,p.first?p.name:{name:p.name,audio:p.index});setSel([at]);markArr()}
 function seqRemoveSel(){const a=curArr();if(isRO(a)||!bsel.size)return;const l=selList();a.sequence=a.sequence.filter((_,i)=>!bsel.has(i));
  setSel(a.sequence.length?[Math.min(l[0],a.sequence.length-1)]:[]);markArr()}
 function seqMoveSel(at,copy,mod){const a=curArr();if(isRO(a)||!bsel.size)return;const l=selList();

@@ -121,9 +121,10 @@ function cueDrag(e,c,el,tot){if(e.button)return;e.preventDefault();const box=el.
   if(to!==from){const [x,at]=cueAt(to);c.section=x.index;c.at=at;cueChanged()}else{draw();const r=document.querySelector(".cuerow.sel");if(r)r.scrollIntoView({block:"nearest"})}}}
 // ---- the picture: the sections, the waveform, and a lane for each device
 function cuePicture(){const s=cueSecs(),tot=s.length?s[s.length-1].end:S.length||1,t1=String(tot*60/S.bpm),g=$("div",{class:"cuepic"});
- const line=$("div",{class:"timeline"});s.forEach(x=>line.append($("div",{class:"tsecb",style:`left:${100*x.start/tot}%;width:${100*(x.end-x.start)/tot}%;background:${x.index===0&&x.name==="Count In"?"var(--n25)":secColor(x.name)}`,title:x.name},x.name)));
+ const from=(e,el)=>{const r=el.getBoundingClientRect();playAt(Math.max(0,Math.min(tot,tot*(e.clientX-r.left)/r.width)))};
+ const line=$("div",{class:"timeline",style:"cursor:pointer",onclick:e=>from(e,line)});s.forEach(x=>line.append($("div",{class:"tsecb",style:`left:${100*x.start/tot}%;width:${100*(x.end-x.start)/tot}%;background:${x.index===0&&x.name==="Count In"?"var(--n25)":secColor(x.name)}`,title:x.name},x.name)));
  g.append($("span"),$("div",{},line,songWave(tot)));
- cueDevs().forEach(d=>{const lane=$("div",{class:"cuelane",title:"Click to play from here"});lane.onclick=e=>{if(e.target!==lane)return;const r=lane.getBoundingClientRect();playAt(Math.round(tot*(e.clientX-r.left)/r.width))};
+ cueDevs().forEach(d=>{const lane=$("div",{class:"cuelane",title:"Click to play from here"});lane.onclick=e=>{if(e.target===lane)from(e,lane)};
   if(cueBoard(d))cueDrop(lane,d,e=>{const r=lane.getBoundingClientRect();return cueBars(tot*(e.clientX-r.left)/r.width)});
   s.forEach(x=>{if(x.start>0)lane.append($("div",{class:"waveline",style:`left:${100*x.start/tot}%`}))});
   const at={};let deep=1;      // cues on the same beat go under each other

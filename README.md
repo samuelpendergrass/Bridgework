@@ -130,12 +130,15 @@ double-click that file and choose Install. Claude doesn't update it by itself: t
 ### Changing a song for one service
 
 For a down chorus or a cut that's only for this weekend, open the song in the service and click
-**Change for this service…** under Arrangement. It starts from what the song plays there now, with the
-Song editor's arrangement tools, and saves as you go. The first change gives the service its own version,
-shown as "Full, changed for this service". The Live set, ProPresenter file, lyrics, cues, rehearsal tracks and lengths
-all use it. The song and every other service stay as they are.
+**Change for this service…** under Arrangement. A window opens with the Song editor's arrangement tools, starting
+from what the song plays there now. Nothing is kept until you pick one of its buttons:
 
-- **Save to song…** names it and adds it to the song's arrangements, to use any week.
+- **Use for this service only** gives the service its own version, shown as "Full, changed for this service". The Live set,
+  ProPresenter file, lyrics, cues, rehearsal tracks and lengths all use it. The song and every other service stay as they are.
+- **Save as a song arrangement…** names it and adds it to the song's arrangements, to use any week. This service plays it from there.
+
+After that:
+
 - **Drop changes…** goes back to what it was started from. Picking another arrangement only sets your changes aside.
 - The same song in another service offers it too ("changed for Dec 20"), to start from.
 - If the arrangement it was started from changes later, the service says so and keeps playing its own version until you change it.

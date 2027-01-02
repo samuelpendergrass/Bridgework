@@ -8,7 +8,7 @@ function drawStems(){if(tab!=="stems"&&tab!=="song"){draw();return}      // the 
  S.sections.forEach(s=>tl.append($("div",{class:"tsecb",style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;background:${secColor(s.name)}`,title:`${s.name} · bar ${s.bar}`},s.name)));
  // a track's own lane: while one plays, clicking another track's lane switches playback to it there
  const seekBox=(el,f)=>{el.onclick=e=>{const r=el.getBoundingClientRect(),at=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*L;
-   if(f&&!soloPlay&&!soloLoad){const n=S.numerator||4;scrubBeats=Math.round(at/n)*n;solo=f;playStems(...soloArgs());return}   // stopped: play this track from here
+   if(f&&!soloPlay&&!soloLoad){scrubBeats=at;solo=f;playStems(...soloArgs());return}   // stopped: play this track from here
    if(f&&soloPlay&&solo!==f){solo=f;updateSoloButtons()}seek(at)};
   el.title=f?"Click to play this track from here":"Click to move the playhead here";return el};
  const card=$("div",{class:"card"});
@@ -20,7 +20,7 @@ function drawStems(){if(tab!=="stems"&&tab!=="song"){draw();return}      // the 
  grid.append($("div",{class:"rrow rhead"},$("span",{text:"Stem"}),$("span",{text:"Send to aux"}),$("span",{}),
   M?$("span",{class:"mixh",text:"In “"+M.name+"”"}):null,
   $("span",{text:"Rehearsal",title:"Whose part each track is, for rehearsal tracks"}),
-  $("div",{class:"tlwrap"},seekBox(tl),$("div",{class:"playhead"}),$("span",{id:"stemtime",class:"lbl tltime",text:fmt(scrubBeats)}))));
+  $("div",{class:"tlwrap"},seekBox(tl),$("div",{class:"playhead"}),$("span",{id:"stemtime",class:"lbl tltime",text:fmt(Math.floor(scrubBeats))}))));
  const soloBtn=f=>$("button",{class:"play solo"+(solo===f&&soloPlay?" on":"")+(solo===f&&soloLoad?" loading":""),"data-f":f,onclick:()=>{if(solo===f&&(soloPlay||soloLoad)){stopSolo();solo=null;updateSoloButtons()}else{solo=f;playStems(...soloArgs())}}},solo===f&&soloPlay?"❚❚":"▶");
  S.stems.filter(s=>!s.reference).forEach(s=>{const cv=$("canvas",{width:800,height:36,class:"wave"});
   grid.append($("div",{class:"rrow"+(solo===s.file?" soloed":""),"data-f":s.file},
@@ -40,15 +40,18 @@ let mixSel;                                   // the mix being edited (null: non
 const mixes=()=>(S.settings.mixes=S.settings.mixes||[]);
 const curMix=()=>mixes().find(m=>m.name===mixSel)||null;
 const inMixes=n=>!/click|guide/i.test(n);
-// the mix window (mix-faders.js), for a new mix or the one shown. What it makes is saved with the song, like the table's changes
+// the mix window (mix-faders.js), for a new mix, or as another view of the one shown: a fader there is its level in the table
+// here, changed as it moves. Save keeps it with the song, like the table's changes
 async function mixFaders(M){stopSolo();solo=null;updateSoloButtons();
- const s=S,f=M?"":(await loadMyFolder()).slice(0,40);if(S!==s)return;
+ let told=false;const s=S,f=M?"":(await loadMyFolder()).slice(0,40);if(S!==s)return;
  mixWindow({base:"",title:M?"Mix: "+M.name:"New mix",sub:S.title,name:M?null:f?uniqueMix(f):"",tracks:M?M.tracks:{},mixes:mixes().filter(m=>m!==M),
-  buttons:w=>{const go=$("button",{class:"btn primary",onclick:()=>{if(S!==s){toast("This song was read again while that was open. Try again.",true);return}
-    if(M){const t=w.tracks();w.close();M.tracks=t;markSettings();drawStems();return}
+  note:M?"Save the song to keep your changes.":"",
+  ...(M?{live:t=>{if(S===s){M.tracks=t;markSettings()}else if(!told){told=true;toast("This song was read again while that was open, so “"+M.name+"” isn't changed any more. Close the faders and open them again.",true)}},closed:()=>{if(S===s&&tab==="stems")drawStems()}}:{}),
+  buttons:w=>{if(M)return [$("button",{class:"btn primary",onclick:()=>w.close()},"Done")];
+   const go=$("button",{class:"btn primary",onclick:()=>{if(S!==s){toast("This song was read again while that was open. Try again.",true);return}
     const n=w.name();if(!n){w.say("Give the mix a name first.");return}
     if(mixes().some(m=>m.name.toLowerCase()===n.toLowerCase())){w.say("There's already a mix called “"+n+"”.");return}
-    const t=w.tracks();w.close();addMix(n,t)}},M?"Use these levels":"Add mix");
+    const t=w.tracks();w.close();addMix(n,t)}},"Add mix");
    return [$("button",{class:"btn",onclick:()=>w.close()},"Cancel"),go]}})}
 // custom tracks have no row in the table, so what the mix does to them is said under it
 function mixCustom(M){const all=[...((S.custom||{}).tracks||[]),...(S.file_tracks||[])],said=all.flatMap(t=>{const v=(M.tracks||{})["custom:"+t.id];return v?[t.name+(v.on===false?" off":" "+mxSay(v.db)+" dB")]:[]});

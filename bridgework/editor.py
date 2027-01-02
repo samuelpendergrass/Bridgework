@@ -909,6 +909,7 @@ PAGE_JS = (
     "bridgework-song",       # a song without tracks: tempo, key, sections; the play buttons
     "arrangements",          # arrangements: the list, undo, saving, editing blocks
     "borrow-bars",           # arrangements: some bars of a part playing other bars of the song
+    "add-section",           # arrangements: the + between two parts, and its chooser
     "arrangement-playback",  # playing an arrangement
     "arrangements-tab",      # the Arrangements tab itself, dragging blocks
     "recorded-tracks",       # tracks recorded here

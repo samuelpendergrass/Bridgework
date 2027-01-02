@@ -34,9 +34,9 @@ window.addEventListener("message",e=>{const d=e.data;if(e.source===window.parent
 const TABS=[["song","Song"],["tracks","Tracks"],["stems","Stem Mix"],["lyrics","Lyrics"],["cues","Cues"],["arrange","Arrangements"]];
 function tabId(k){k={reference:"tracks",custom:"tracks"}[k]||k;return TABS.some(x=>x[0]===k)?k:null}
 const onRefTab=()=>tab==="song"||tab==="tracks";
-function header(m){if(VER){const u=undoFor(),b=(t,tip,f,on)=>$("button",{title:tip,onclick:f,...(on?{}:{disabled:""})},t);
-  document.getElementById("edtop").replaceChildren($("header",{},$("span",{style:"flex:1"}),$("span",{class:"status",id:"status"}),
-   b("↶","Undo (⌘Z)",arrUndo,u.canUndo),b("↷","Redo (⇧⌘Z)",arrRedo,u.canRedo)));return}
+function header(m){if(VER){const u=undoFor(),b=(t,tip,f)=>$("button",{class:"mxquiet",title:tip,onclick:f},t);      // in a window of the service: as the mix's
+  document.getElementById("edtop").replaceChildren($("header",{},$("span",{class:"status",id:"status"}),$("span",{style:"flex:1"}),
+   ...(u.canUndo?[b("Undo","Take back the last change (⌘Z; ⇧⌘Z puts it back)",arrUndo)]:[]),...(arrPos>1?[b("Undo all","Back to how it was when this opened",()=>arrGo(-arrPos))]:[])));return}
  m.append($("div",{class:"crumb",text:"Song editor"}));
  const lyr=tab==="lyrics",emb=document.documentElement.classList.contains("embed");
  const tabs=$("div",{class:"tabs"},...TABS.map(([k,l])=>
