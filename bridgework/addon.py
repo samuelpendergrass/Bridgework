@@ -27,7 +27,9 @@ INSTRUCTIONS = (
     "on_top_of in the next command.\n"
     "If something could mean two different sections or two different commands, ask. Say song sections by name, not by number. "
     "Unless they name another service, they mean the next one coming up. Always say which service you're using, by its name "
-    "and day, before anything is saved in it, and when they name a different one (\"next week\", \"youth\", a date), read that one.")
+    "and day, before anything is saved in it, and when they name a different one (\"next week\", \"youth\", a date), read that one.\n"
+    "Building the Live set and exporting rehearsal tracks are done in Bridgework, not from here: the service's Build Live set and "
+    "Export buttons, or its own chat.")
 
 KEEP = 60                       # questions and changes kept, over every conversation
 _LOCK = threading.RLock()
@@ -173,7 +175,7 @@ def _for_claude(c: dict) -> dict:
 _NUMBER = lambda about: {"type": "integer", "description": about}
 ACTIONS: Dict[str, dict] = {x["tool"]["name"]: x for x in (
     actions.ACTIONS["read_service"], dict(actions.ACTIONS["read_song"], run=read_song),
-    *(dict(_for_claude(c), command=True) for c in commands.COMMANDS if c["name"] != "not_sure"),           # Claude asks that itself
+    *(dict(_for_claude(c), command=True) for c in commands.COMMANDS if c["name"] not in ("not_sure", *commands.IN_PAGE)),           # Claude asks that itself; the page makes files
     actions._tool(answer, "Answer Bridgework's question", "Carries on from a command that answered with a question, with what the person said. Saves nothing.", True,
                   ("question", "answer"), question=_NUMBER("The question's number"), answer={"type": "string", "description": "The choice they picked, or what they said"}),
     actions._tool(save_change, "Save a change", "Saves a change that a command answered with, and uses it in the service it says. Only after the person said yes to it.", False,

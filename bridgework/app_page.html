@@ -4477,15 +4477,19 @@ function spChecked(){svClose();render();const f=h("input",{type:"file",accept:".
   try{const r=await api("/api/service/spanish/checked",{st:SV.st,plan:SV.plan,csv:await file.text(),by});
    toast((r.songs.length?r.checked+" slides marked checked"+(r.changed?", "+r.changed+" changed":"")+" in "+r.songs.join(", ")+".":"Nothing changed.")+(r.notes.length?" "+r.notes.join(" "):""),!!r.notes.length&&!r.songs.length)}catch(e){toast(e.message,true)}}});
  document.body.append(f);f.click();setTimeout(()=>f.remove(),60000)}
-function setExportOpen(){svClose();render();
+function setExportOpen(asked){svClose();render();
  let p={},spare=true;try{p=JSON.parse(localStorage.getItem("bw.rhprefs"))||{};spare=!["play","keep"].includes(localStorage.getItem("bw.rhspare"))}catch(e){}
  SX={st:SV.st,plan:SV.plan,gap:defGap(),label:[SV.P&&SV.P.plan&&SV.P.plan.dates,SV.P&&SV.P.service_type].filter(Boolean).join(" · "),
   D:null,err:"",busy:false,stop:false,done:null,sel:null,job:null,fine:{},songOff:{},partOff:{},kinds:{focus:true,practice:true,...p.kinds},click:p.click!==false,guide:p.guide!==false,pads:recall("bw.rhpads","play")!=="off",
   down:[6,12,18].includes(p.down)?p.down:12,format:p.format==="m4a"?"m4a":"mp3",spare,frac:0,step:"",t0:0};
- setExportDraw();setExportLoad()}
+ if(asked&&asked.what){if(asked.kinds)SX.kinds={focus:asked.kinds.includes("focus"),practice:asked.kinds.includes("practice")};if(asked.format)SX.format=asked.format;
+  for(const k of asked.leave_out)SX[k]=false;SX.asked=asked}      // from the chat: what it was asked for
+ setExportDraw();return setExportLoad()}
 async function setExportLoad(){const my=SX,first=!my.D;
  try{const d=await api("/api/service/rehearsal/plan",{st:my.st,plan:my.plan,gap:my.gap});if(SX!==my)return;my.D=d;my.err="";
-  if(first&&d.scheduled.length)d.parts.forEach(p=>{if(!d.scheduled.includes(p))my.partOff[p]=true});
+  const A=my.asked;if(first&&A&&A.songs.length)d.songs.forEach(s=>{if(!A.songs.includes(s.item))my.songOff[s.item]=true});
+  if(first&&A&&A.parts.length)d.parts.forEach(p=>{if(!A.parts.includes(p))my.partOff[p]=true});
+  else if(first&&d.scheduled.length)d.parts.forEach(p=>{if(!d.scheduled.includes(p))my.partOff[p]=true});
   if(!d.formats[my.format])my.format=d.formats.mp3?"mp3":"m4a"}
  catch(e){if(SX!==my)return;my.err=e.message}
  setExportDraw()}
@@ -4543,7 +4547,7 @@ const setParts=()=>((SX.D&&SX.D.parts)||[]).filter(p=>!SX.partOff[p]);
 const setKinds=()=>["focus","practice"].filter(k=>SX.kinds[k]);
 function setExportDraw(){if(!SX){closePopup("setx");return}
  const D=SX.D,dis=SX.busy||null;
- const chip=(on,label,set,title,off)=>h("button",{class:"btn small"+(on?" on":""),"aria-pressed":on?"true":"false",title:title||null,disabled:dis||off||null,onclick:()=>{set();SX.done=null;setExportDraw()}},label);
+ const chip=(on,label,set,title,off)=>h("button",{class:"btn small"+(on?" on":""),"aria-pressed":on?"true":"false",title:title||null,disabled:dis||off||null,onclick:()=>{set();SX.asked=null;SX.done=null;setExportDraw()}},label);
  const row=(label,...kids)=>[h("span",{class:"dim",text:label}),h("div",{class:"optrow"},...kids)];
  const kids=[];
  let ready=false;
@@ -4568,7 +4572,7 @@ function setExportDraw(){if(!SX){closePopup("setx");return}
   kids.push(setPicture(marks),h("div",{class:"dim",style:"font-size:12px;margin-top:-6px",title:"Songs follow the service's timing, each in its key and arrangement here, with a short silence where playback pauses. Pads between songs and on songs play as in the service.",
    text:D.songs.length?"Click a song to leave it out."+(D.strip.some(x=>x.n==null&&!x.out)?" The narrow items aren't in the files.":""):"No songs here can be mixed."}),open?setCard(open):"");
   kids.push(h("div",{class:"form"},...rows));
-  if(D.scheduled.length)kids.push(h("div",{class:"dim",style:"font-size:12px",text:"Parts start on for the positions scheduled in Planning Center: "+D.scheduled.join(", ")+"."}));
+  if(D.scheduled.length&&!(SX.asked&&SX.asked.parts.length))kids.push(h("div",{class:"dim",style:"font-size:12px",text:"Parts start on for the positions scheduled in Planning Center: "+D.scheduled.join(", ")+"."}));
   D.notes.forEach(n=>kids.push(h("div",{class:"warnbox",text:n})))}
  if(SX.busy)kids.push(SX.bar.el);
  if(SX.err)kids.push(h("div",{class:"errbox",role:"alert",text:SX.err}));
@@ -4592,8 +4596,8 @@ async function setPads(got,pads){const recs=[];for(const p of pads){const rec=aw
  return recs.length===pads.length}
 async function setExportRun(){const my=SX,songs=setSongs(),parts=setParts(),kinds=setKinds(),alive=()=>SX===my&&!my.stop;
  Object.assign(my,{busy:true,stop:false,err:"",done:null,bar:progBar()});my.bar.set(0,"Getting ready");
- try{localStorage.setItem("bw.rhprefs",JSON.stringify({kinds:my.kinds,click:my.click,guide:my.guide,down:my.down,format:my.format}));localStorage.setItem("bw.rhspare",my.spare?"mute":"play")}catch(e){}
- store("bw.rhpads",my.pads?"play":"off");setExportDraw();
+ if(!my.asked)try{localStorage.setItem("bw.rhprefs",JSON.stringify({kinds:my.kinds,click:my.click,guide:my.guide,down:my.down,format:my.format}));localStorage.setItem("bw.rhspare",my.spare?"mute":"play")}catch(e){}
+ if(!my.asked)store("bw.rhpads",my.pads?"play":"off");setExportDraw();
  let job="",frame=null,title="",service="";const notes=[],mixes=[];for(const p of parts)for(const k of kinds)mixes.push([p,k]);
  const total=songs.length+0.6;
  try{const s=await api("/api/service/rehearsal/start",{st:my.st,plan:my.plan,format:my.format});job=s.job;service=s.folder;

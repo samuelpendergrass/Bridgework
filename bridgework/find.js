@@ -187,7 +187,7 @@ const fdHere=()=>({library:"Library",editor:"Song",services:"Service",settings:"
 const fdInService=f=>!!(f&&SV.P&&SV.P.items.some(r=>r.song&&r.folder===f));
 // what was typed reads as looking for a place, so Return goes to the first one. A request or a question is the chat's to
 // answer, and its places are only offered: "mute the guitar" is a mix it can make, "mute" alone is where that's done
-const FDASKS=new Set("when who whom what whats why did was were has have last play plays played use skip leave without except mute cut remove drop take tag put turn make start end swap replace move give keep less more louder quieter softer instead then".split(" "));
+const FDASKS=new Set("when who whom what whats why did was were has have last play plays played use skip leave without except mute cut remove drop take tag put turn make start end swap replace move give keep less more louder quieter softer instead then build export".split(" "));
 const fdWhereAsk=text=>/^\s*(where|how (do|can|would|should) (i|we|you)|how to|go to|take me|open|jump to)\b/i.test(text);
 function fdLooking(text){const w=fdWords(text);return fdWhereAsk(text)||w.filter(x=>!FDSMALL.has(x)).length<2&&w.length<3||!w.some(x=>FDASKS.has(x))}
 // "where do I…" with nothing after it yet: everything there is

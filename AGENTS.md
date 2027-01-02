@@ -114,6 +114,7 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 | `versions.py` | A tag or a shorter version asked for in the chat: hears it, asks where to start or what to leave out, and works it out |
 | `borrow.py` | Some bars of one section in another, asked for in the chat: hears it, asks what wasn't said, and works it out |
 | `in_service.py` | What the chat changes in a service besides a song's sections: key, tempo, mix, lyrics, loops, the time, stop and pad between songs, the start, and what's left out. Also slowing down partway, and answers about what a service still needs |
+| `chat_files.py` | The Live set and the rehearsal tracks asked for in the chat: works out what the page is to make and says it. Nothing is made before the button is pressed |
 | `fades.py` | Fades (a section or some of its tracks) and crossfades between two sections, asked for in the chat |
 | `instrumental.py`, `add_section.py` | A section made instrumental, and a new one added ("a turnaround after chorus 2"), asked for in the chat: hear it, ask what wasn't said, and work it out |
 | `past.py` | When a song was last played, in what key and who led it, from Planning Center (read only), for the chat: the song's note first, then who was scheduled. What a service had is kept on this Mac a week after it (`past-songs.json`), by the Library's sorting too |

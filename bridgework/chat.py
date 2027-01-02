@@ -568,9 +568,10 @@ Under a message, Bridgework adds what it looked up: the service, the song, and t
 - A "down" section is a quiet one. A "tag" is part of a song played after another.
 - After a change, what they ask next is about that same song, unless they name another.
 - A key, tempo, gap, stop, pad, loop or lyrics timing is a change too: change_song, slow_down, section_switch, between_songs or service_start.
+- To make the set file, call build_set. For practice files for the band, call rehearsal_tracks.
 - If two commands fit equally well, or you can't tell what should change, call not_sure. "Make it bigger" or "do something with the bridge" could be several things.
 For tracks that should be off, quieter or louder in the whole song, call propose_mix. For anything about when a song was played before, its key then, or who led it, call last_played.
-If they ask a question about this service or song, answer it in a sentence, with no command. For anything else, such as exports, building the set, writing lyrics, settings, or moving, adding, swapping or deleting songs, call cant_do.
+If they ask a question about this service or song, answer it in a sentence, with no command. For anything else, such as exporting stems or lyrics, writing lyrics, settings, or moving, adding, swapping or deleting songs, call cant_do.
 Never ask again what you asked before: act on what they answered. Taking a change back is the Undo button on it. Answer in plain words, without headings or lists."""
 
 # what the chat can't do, and where it's done
@@ -582,7 +583,7 @@ CANT_DO = {
     "name": "cant_do",
     "description": "For anything no command does. Shows the person where it's done.",
     "parameters": {"type": "object", "required": ["about"], "properties": {"about": {
-        "type": "string", "enum": list(CANT), "description": "order: adding, moving or removing songs. delete: deleting an arrangement or song. other: exports, settings and the rest"},
+        "type": "string", "enum": list(CANT), "description": "order: adding, moving or removing songs. delete: deleting an arrangement or song. other: settings and the rest"},
         "place": {"type": "string", "description": "What they want to do, in two to four of their own words"}}}}
 
 
@@ -623,6 +624,9 @@ LAST = {
     "parameters": {"type": "object", "required": ["song"], "properties": {
         "song": {"type": "string", "description": "The song's title as the person said it"},
         "person": {"type": "string", "description": "Who sang or led it, only if they name someone"}}}}
+
+
+YES = re.compile(r"\W*(yes|yep|yeah|yup|ok|okay|sure|go|go ahead|go for it|do it|start( it)?|please|build it|export (it|them)|perfect|sounds good|looks good)(,? please)?\W*", re.I)
 
 
 def tools() -> List[dict]:
@@ -1325,6 +1329,8 @@ class Chat:
                 more = "" if not c else (f" [Shown: {shown}" + what
                                          + {"new": ". Not applied yet.", "applied": ". They applied it.", "cancelled": ". They cancelled it.",
                                             "undone": ". Applied, then undone.", "replaced": ". Replaced by a later one."}[c["status"]] + "]")
+                if t.get("run"):
+                    more = " [Shown with a button that starts it.]"
                 out.append({"role": "assistant", "content": (t.get("text") or "") + more})
         return out
 
@@ -1401,6 +1407,10 @@ class Chat:
         said = intro(flow, True) if flow else None
         if said:
             return said
+        with self.lock:
+            ready = next((t for t in reversed(self.turns) if t["who"] == "bridgework"), {}).get("run")
+        if ready and YES.fullmatch(text):                   # it's started by its button alone
+            return {"text": f"Press {ready['button']} to start it.", "run": ready}
         mine = [m["content"] for m in past if m["role"] == "user"][-2:]
         more, use = look_up(self.root, text, context, picked, self._waiting().get("song", "") or ("" if context.get("song") else self._last_changed()), step, bool(MIXING.search(" ".join([*mine, text]))), self._waiting())
         use["talked"], use["in_service"] = self._talked(), self._waiting(True)
@@ -1480,7 +1490,7 @@ class Chat:
                         place = " ".join(str(c["args"].get("place") or "").split())[:80]
                         return {"text": CANT.get(c["args"].get("about"), CANT["other"]), **({"place": place} if place else {})}
                     if c["name"] in commands.BY:
-                        step("Putting the change together")
+                        step("Getting it ready" if c["name"] in commands.IN_PAGE else "Putting the change together")
                         here = [p for p in picked if p["song"] in ("", use["song"])]
                         name, args = commands.settled(self.root, use, c["name"], commands.joined(c, m["calls"]), text, here)
                         off = "" if checked else commands.doubt(self.root, use, name, args, text)

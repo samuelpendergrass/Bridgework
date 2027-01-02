@@ -583,16 +583,19 @@ def slow_down(root: Path, use: dict, text: str, song: str = "", section: str = "
 # ---- running one -----------------------------------------------------------------------------------
 
 DOES = {"change_song": change_song, "section_switch": section_switch, "between_songs": between_songs, "service_start": service_start,
-        "skip_item": skip_item, "check_service": check_service, "slow_down": None}
+        "skip_item": skip_item, "check_service": check_service, "slow_down": None, "build_set": None, "rehearsal_tracks": None}      # None: run gives it other blanks
 
 
 def run(root: Path, use: dict, name: str, args: dict, text: str) -> Tuple[dict, Optional[dict]]:
     """(what to say, the question that's then open), as commands.run."""
-    args = {k: v for k, v in args.items() if k != "song" or name in ("change_song", "section_switch", "slow_down")}
+    from . import chat_files
+    args = {k: v for k, v in args.items() if k != "song" or name in ("change_song", "section_switch", "slow_down", "rehearsal_tracks")}
     if not use.get("answering"):
         args = grounded(name, args, " ".join([*(use.get("before") or []), text]))
     try:
-        return slow_down(root, use, text, **args) if name == "slow_down" else DOES[name](Service(root, use), text, **args)
+        if name in ("slow_down", "rehearsal_tracks"):
+            return (slow_down if name == "slow_down" else chat_files.rehearsal_tracks)(root, use, text, **args)
+        return (chat_files.build_set if name == "build_set" else DOES[name])(Service(root, use), text, **args)
     except Say as e:
         return {"text": str(e)}, None
     except Ask as e:
