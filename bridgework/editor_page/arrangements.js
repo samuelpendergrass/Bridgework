@@ -7,7 +7,7 @@ const bn=x=>typeof x==="string"?x:x.name;
 const asObj=x=>typeof x==="string"?{name:x}:{...x};
 function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.vocals===false)r.vocals=false;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.bleed&&o.hard)r.hard=true;if(o.cross){r.cross=o.cross;if(o.cut)r.cut=true}if(o.swap&&o.swap.length)r.swap=o.swap;if(o.fades&&Object.keys(o.fades).length)r.fades=o.fades;if(o.slow)r.slow=o.slow;if(o.cue!=null)r.cue=o.cue;if(o.count&&o.count.at.length)r.count=o.count;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
 const selList=()=>[...bsel].sort((x,y)=>x-y);
-function setSel(list){barSel=null;barRange=null;barRows=[];barDot=null;barPick=false;barHold=false;barFoc="";bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
+function setSel(list){barSel=null;barRange=null;barRows=[];barDot=null;barPick=false;cueOpen=false;barHold=false;barFoc="";bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
 function defaultArr(){// a song without tracks carries its sections' fades, so the ramps show on the strip
  const ms=S.made?S.made.sections:null;

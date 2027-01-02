@@ -1,17 +1,12 @@
 // the top row of the section panel: play it, its name, and what goes for the whole part. For several parts, what they can share
-function partHead(l,V){const a=curArr(),body=arrBody(),one=l.length===1;
+function partHead(l,V){const a=curArr(),body=arrBody(),one=l.length===1,cue=one?cuePick(asObj(a.sequence[l[0]]),body[l[0]]||{}):null;
  return $("div",{class:"barhead"},
    V?$("button",{class:"play",id:"barplay",title:"Play this section","aria-label":"Play this section",onclick:()=>barPlay(V)},"▶"):null,
    one?$("input",{class:"txt barnm","aria-label":"Name",value:bn(a.sequence[l[0]]),title:"What this part is called in Live and AbleSet (e.g. Intro). Its Guide cue follows the name.",onchange:e=>setLabel(e.target.value)}):$("b",{text:l.length+" sections"}),
    V?$("span",{class:"lbl",text:V.n+(V.n===1?" bar":" bars")}):null,
    $("button",{class:lyricsOff()?"":"on",title:lyricsOff()?"Lyrics are off here. Click to turn them back on.":"Lyrics are on. Click to turn them off here (and silence the vocal tracks), e.g. to make a chorus an instrumental.",onclick:toggleLyrics},"Lyrics"),
    voxButton(l,V),
-   one?(()=>{const o=asObj(a.sequence[l[0]]),b=body[l[0]]||{},cur=o.cue!=null?String(o.cue):"";
-    return $("label",{class:"lbl"+(b.guide_missing?" gwarn":""),title:"What the Guide calls out a bar before this part. Automatic uses the song's own cue for its name; if the song has none, the cue from Config/Guide; else the one its audio comes from."},"Guide cue ",
-     $("select",{class:"occ",onchange:e=>setCue(e.target.value===""?null:+e.target.value)},
-      $("option",{value:"",...(cur===""?{selected:""}:{}),text:"Auto ("+(b.guide_says||"?")+(b.guide_lib?" · cue folder":"")+(b.guide_missing?", no “"+bn(a.sequence[l[0]])+"” cue":"")+")"}),
-      ...S.sections.filter(x=>x.name&&!/count/i.test(x.name)).map(x=>$("option",{value:String(x.index),...(cur===String(x.index)?{selected:""}:{}),text:x.name+" · bar "+x.bar})),
-      $("option",{value:"-1",...(cur==="-1"?{selected:""}:{}),text:"None (no Guide here)"})))})():null,
+   ...(cue?[$("span",{class:"lbl",text:"Guide cue"}),cue.now]:[]),
    one?countPick(l[0],asObj(a.sequence[l[0]]),body[l[0]]):null,
    one?(()=>{const o=asObj(a.sequence[l[0]]),b=body[l[0]]||{},par=b.lyrics!=null&&b.lyrics>=0&&S.text?S.text.mapping[b.lyrics]:null,
      L=par&&S.text.alternates&&S.text.alternates[par]||[];if(!L.length)return null;
@@ -24,7 +19,15 @@ function partHead(l,V){const a=curArr(),body=arrBody(),one=l.length===1;
    $("span",{class:"arrright"},
     $("button",{title:"Copy after the selection (⌥-drag copies anywhere)",onclick:()=>seqMoveSel(l[l.length-1]+1,true)},"Copy"),
     $("button",{class:"del",onclick:seqRemoveSel},"Delete")),
-  $("button",{class:"barx",title:"Close (Esc)","aria-label":"Close the section panel",onclick:panelClose},"Close"))}
+  $("button",{class:"barx",title:"Close (Esc)","aria-label":"Close the section panel",onclick:panelClose},"Close"),cue&&cue.list)}
+// what the Guide calls out before the part, chosen as its section audio is: the button says what it is, and opens all there are
+function cuePick(o,b){const secs=pickSecs(),cur=o.cue!=null?o.cue:null,at=cur>=0&&cur!==null?secAt(cur):null,says=b.guide_says||"",name=cur===-1?"None":at?at.name:says||"…";
+ const why=b.guide_missing?"Neither the song's Guide nor the cue folder (Config/Guide) has a “"+o.name+"” cue, so it calls out “"+says+"”. ":b.guide_lib?"From the cue folder (Config/Guide), as the song's own Guide doesn't have it. ":"";
+ const now=$("button",{id:"cuenow",class:"btn small barnow"+(b.guide_missing?" gwarn":""),"aria-expanded":cueOpen?"true":"false",title:why+(cueOpen?"Close the list":"Choose what the Guide calls out a bar before this section"),onclick:()=>{cueOpen=!cueOpen;barPick=false;barFoc="cuenow";draw()}},
+  cur===-1||!name||name==="…"?null:secSw(name),(b.guide_missing?"⚠ ":"")+name,at?secBar(at):cur===null?$("small",{text:" auto"}):null,$("span",{class:"bararr",text:cueOpen?"▴":"▾"}));
+ const pick=(v,title,...x)=>$("button",{class:"btn small"+(cur===v?" on":""),"aria-pressed":cur===v?"true":"false",title,onclick:()=>{cueOpen=false;barFoc="cuenow";if(cur===v)draw();else setCue(v)}},...x);
+ return {now,list:!cueOpen?null:$("div",{class:"bartools barpicks cuepicks"},pick(null,"The song's own cue for this section's name. If it has none, the one in the cue folder (Config/Guide), or else the one its audio comes with","Auto"),
+  ...secs.map(s=>pick(s.index,"Call out “"+s.name+"”",secSw(s.name),s.name,secBar(s)||"")),pick(-1,"The Guide calls out nothing here","None"))}}
 // the Guide counts in here: the button is for the part's start, its arrow picks the bars (1 is the start) and how a bar is counted, as on the
 // Song tab. A count's marker over the waveform (countLane) can be moved to any beat
 let countOpen=false;

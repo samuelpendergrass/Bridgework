@@ -13,6 +13,7 @@ let barSel=null,           // the piece picked: its first bar
  barRows=[],               // the tracks picked; none: all of them together
  barDot=null,              // the fade picked: {k: the bar line, side: "b", "a" (a crossfade's start, end) or ""}
  barPick=false,            // whether the list of sections to play is open
+ cueOpen=false,            // ... or the one of what the Guide can call out (cuePick)
  barHold=false,            // whether the bars were picked by dragging, and nothing has been done with them yet
  barFoc="",barBody=null,barTrial=null;      // what had the focus; the part as last laid out; the sequence as it would be while something's dragged
 const secAt=x=>S.sections.find(s=>s.index===x);
@@ -262,19 +263,22 @@ function barFocus(){const f=barFoc&&document.activeElement===document.body&&docu
 function barPaint(){const b=document.getElementById("barplay");if(b){const t=ap&&apUntil!=null?"■":"▶";if(b.textContent!==t)b.textContent=t}
  document.querySelectorAll(".barph").forEach(p=>{const x=(apTime()-p.dataset.from)/p.dataset.room;p.style.display=x>=0&&x<1&&(ap||apTime()>0)?"":"none";p.style.left=100*x+"%"})}
 function barPlay(V){if(ap&&apUntil!=null){apStop();return}if(ap)apStop();apP=V.b.start;apUntil=V.b.end;apPlay()}
+// the song's sections to choose from, each with its color, and the bar it's at where others have its name
+const pickSecs=()=>S.sections.filter(s=>s.name&&!/count/i.test(s.name)&&s.bars>0),secSw=x=>$("i",{class:"barsw",style:"background:"+secColor(x)});
+const secBar=s=>pickSecs().filter(y=>y.name===s.name).length>1?$("small",{text:" bar "+s.bar}):null;
 // the buttons, at the top: they work on the rows, the bars and the fade that are picked, and stay where they are whatever that is
 function barTools(V){const {i,n,name}=V,q=curArr().sequence,rows=picked(),r=barSel==null?null:rows.map(t=>piecesOf(rowList(q,i,t),n).find(r=>r.at===barSel)).find(Boolean),all=!barRows.length,who=all?"all tracks":barRows.length>2?barRows.length+" tracks":barRows.join(" and ");
  const [a,b]=r?[r.at,r.at+r.bars]:barRange||[0,n],where=a===0&&b===n?"the whole section":barsText(a,b-a),btn=(text,title,on,f,lit)=>$("button",{class:"btn small"+(lit?" on":""),...(lit!=null?{"aria-pressed":lit?"true":"false"}:{}),...(on?{}:{disabled:""}),title,onclick:f},text);
- const secs=S.sections.filter(s=>s.name&&!/count/i.test(s.name)&&s.bars>0),names=secs.map(s=>s.name),lent=rows.some(t=>piecesOf(rowList(q,i,t),n).some(w=>w.at<b&&w.at+w.bars>a)),runs=f=>barsEdit(q=>editRuns(q,i,rows,r,f)),rep=r&&r.bars>r.one,m=r&&!r.off?secBars(secAt(r.audio)):0;
+ const secs=pickSecs(),lent=rows.some(t=>piecesOf(rowList(q,i,t),n).some(w=>w.at<b&&w.at+w.bars>a)),runs=f=>barsEdit(q=>editRuns(q,i,rows,r,f)),rep=r&&r.bars>r.one,m=r&&!r.off?secBars(secAt(r.audio)):0;
  const own=barRows.filter(t=>ownTracks(q[i]).includes(t)),d=barDot,got=d?dotLen(q,i,rows[0],d.k):{v:0,e:{}},cross=!!(got.e.b||got.e.a),edge=d&&(d.k===0||d.k===n),what=!d?"Fade":cross?"Crossfade":d.k===0?"Fade in":d.k===n?"Fade out":"Crossfade";
  // the section it plays, and all the others once it's opened. For the whole part it's as if one was dragged onto it
- const now=r?r.off?null:secAt(r.audio):secAt(V.own),whole=all&&!r&&!barRange,also=r||barRange?[]:swapRuns(i),sw=x=>$("i",{class:"barsw",style:"background:"+secColor(x)}),many=s=>names.filter(y=>y===s.name).length>1?$("small",{text:" bar "+s.bar}):null;
+ const now=r?r.off?null:secAt(r.audio):secAt(V.own),whole=all&&!r&&!barRange,also=r||barRange?[]:swapRuns(i);
  const first=$("div",{class:"bartools"},$("span",{class:"barwhat",text:"Section audio"}),
-  $("button",{class:"btn small barnow","aria-expanded":barPick?"true":"false",title:barPick?"Close the list":"Play another section here",onclick:()=>{barPick=!barPick;draw()}},now?sw(now.name):null,now?now.name:"Silent",now?many(now):null,$("span",{class:"bararr",text:barPick?"▴":"▾"})),
+  $("button",{class:"btn small barnow","aria-expanded":barPick?"true":"false",title:barPick?"Close the list":"Play another section here",onclick:()=>{barPick=!barPick;cueOpen=false;draw()}},now?secSw(now.name):null,now?now.name:"Silent",now?secBar(now):null,$("span",{class:"bararr",text:barPick?"▴":"▾"})),
   $("span",{class:"lbl",text:also.length?"and "+also.map(r=>secAt(r.audio).name+" on "+barsText(r.at,r.bars)).join(", "):whole?"":who[0].toUpperCase()+who.slice(1)+", "+where}));
  const list=!barPick?null:$("div",{class:"bartools barpicks"},...secs.map(s=>{const x=btn("",whole?"Play "+s.name+" here, as if you dragged it onto "+name:s.index===V.own?"Its own section again ("+who+", "+where+")":"Play "+s.name+" here ("+who+", "+where+")",true,()=>{barPick=false;
    if(whole){if(s.index===V.own&&!also.length)draw();else dropOnto(i,{add:s.name,pal:s});return}
-   const z=takeBars(s,a,b,n,rows,i);barRange=z;barSel=z[0];barDot=null;draw()},now===s);x.append(sw(s.name),s.name,many(s)||"");return x}));
+   const z=takeBars(s,a,b,n,rows,i);barRange=z;barSel=z[0];barDot=null;draw()},now===s);x.append(secSw(s.name),s.name,secBar(s)||"");return x}));
  const second=$("div",{class:"bartools"},
   $("span",{class:"seg barslip",title:"Which bars of that section it plays"},btn("◀","A bar earlier in its section",!!m&&r.from>0,()=>runs(x=>runMoved(x,"from",-1,n,m))),$("span",{text:m?barsText(r.from,r.one).replace("bar","Bar"):"Bars"}),btn("▶","A bar later in its section",!!m&&r.from+r.one<m,()=>runs(x=>runMoved(x,"from",1,n,m)))),
   btn("Repeat to fill","Repeat these bars to the end of "+name,!!m&&(rep||r.at+r.one<n),()=>runs(x=>({...x,bars:rep?x.one:n-x.at})),!!rep),
