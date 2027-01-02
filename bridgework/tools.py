@@ -405,6 +405,11 @@ def translate_progress(body: dict) -> dict:
 
 # ------------------------------------------------------------------- song loudness
 def _loud(body: dict, fn):
+    if body.get("build"):               # a service being built: its set isn't written yet
+        live = match_loudness.WAITING.get(str(body["build"]))
+        if live is None:
+            raise ValueError("That build is no longer waiting. Build the Live set again.")
+        return fn(live.path, live)
     p = _file(body.get("path"), "set")
     return _reading(p, lambda: fn(p, match_loudness.load(p)))
 
