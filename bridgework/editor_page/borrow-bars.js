@@ -13,7 +13,7 @@ let barSel=null,           // the piece picked: its first bar
  barRows=[],               // the tracks picked; none: all of them together
  barDot=null,              // the fade picked: {k: the bar line, side: "b", "a" (a crossfade's start, end) or ""}
  barPick=false,            // whether the list of sections to play is open
- cueOpen=false,            // ... or the one of what the Guide can call out (cuePick)
+ cueOpen=false,            // ... or the one of what the Guide can call out (guideCuePick)
  barHold=false,            // whether the bars were picked by dragging, and nothing has been done with them yet
  barFoc="",barBody=null,barTrial=null;      // what had the focus; the part as last laid out; the sequence as it would be while something's dragged
 const secAt=x=>S.sections.find(s=>s.index===x);
