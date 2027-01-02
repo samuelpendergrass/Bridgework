@@ -30,7 +30,15 @@ window.addEventListener("message",e=>{const d=e.data;if(!VER||e.source!==window.
 function versionOpen(d){apStop(true);pvStop();arrs=[{name:d.name,sequence:d.sequence,locked:false}];arrSel=1;setSel([]);arrHist=[arrSnap()];arrPos=0;tab="arrange";draw()}
 function versionTell(){parent.postMessage({tb:"versionChanged",sequence:arrs[0].sequence,start:arrPos===0},"*")}
 const arrUndo=()=>arrGo(-1),arrRedo=()=>arrGo(1);
-function uniqueName(base){const have=new Set(allArrs().map(a=>a.name.toLowerCase()));base=base.slice(0,52);if(!have.has(base.toLowerCase()))return base;let n=2;while(have.has((base+" "+n).toLowerCase()))n++;return base+" "+n}
+// names as they're saved (editor_arrangements.clean_arrangements refuses the rest). What's wrong with one, for `a` itself; "" if nothing
+const arrTidy=n=>String(n).replace(/\s+/g," ").trim().slice(0,60).trim();
+function nameWhy(n,a){n=arrTidy(n);const same=x=>arrTidy(x.name).toLowerCase()===n.toLowerCase();
+ return !n?"An arrangement needs a name.":/[/\\:*?"<>|]/.test(n)?"A name can't have / \\ : * ? \" < > or | in it.":
+  same(defaultArr())?"That's the name of the song as downloaded. Pick another name.":arrs.some(x=>x!==a&&same(x))?"Another arrangement is called “"+n+"”. Pick another name.":""}
+// a name that's free, from `base` and what goes after it (" copy"), which is never what's cut off when it's long
+function uniqueName(base,end=""){const have=new Set(allArrs().map(a=>arrTidy(a.name).toLowerCase()));
+ base=arrTidy(arrTidy(base.replace(/[/\\:*?"<>|]/g,"-")).slice(0,52-end.length))+end;
+ if(!have.has(base.toLowerCase()))return base;let n=2;while(have.has((base+" "+n).toLowerCase()))n++;return base+" "+n}
 function addArr(a){arrs.push(a);arrSel=arrs.length;setSel([]);arrBuild=null;markArr()}
 // the song's sections, each name once (an arrangement picks the copies with the fewest cuts)
 function arrPalette(){const seen=new Set();return S.sections.filter(s=>s.name).map(s=>{const first=!seen.has(s.name);seen.add(s.name);return {name:s.name,bars:s.bars,index:s.index,bar:s.bar,first}})}
@@ -68,7 +76,12 @@ async function addAbleton(){
   c.warning&&!c.problem?$("div",{class:"notice",text:c.warning}):"",
   $("div",{class:"lbl",text:"It's copied into this song's Sets folder and plays as it was cut. If its sections match an arrangement it already has, it becomes another key of that one. The set you picked isn't moved or changed."}),
   msg,$("div",{class:"dlgbtns"},$("button",{class:"btn",onclick:close},"Cancel"),go)],{focus:c.problem?go:nm,locked:()=>busy});if(!c.problem)nm.select()}
-async function saveArrs(){const r=await fetch("api/arrangements",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({arrangements:arrs})});
+async function saveArrs(){
+ // one with a name that can't be saved holds up all of them: say which, and have it open to rename
+ const k=arrs.findIndex(a=>nameWhy(a.name,a));
+ if(k>=0){const why="“"+arrs[k].name+"” needs another name. "+nameWhy(arrs[k].name,arrs[k]);if(arrSel!==k+1){arrSel=k+1;setSel([])}tab="arrange";draw();
+  const st=document.getElementById("status");if(st)st.textContent="Not saved: "+why;return false}
+ const r=await fetch("api/arrangements",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({arrangements:arrs})});
  const j=await r.json();const st=document.getElementById("status");
  if(!r.ok){if(st)st.textContent="Not saved: "+j.error;return false}
  S.settings.arrangements=j.arrangements;arrs=JSON.parse(JSON.stringify(j.arrangements));arrDirty=false;if(st)st.textContent="Saved";return true}

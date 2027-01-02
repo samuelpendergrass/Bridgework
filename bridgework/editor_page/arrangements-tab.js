@@ -41,7 +41,7 @@ function drawArrange(m){arrInit();arrRelayout();
   aitem("Import from Planning Center…","Read this song's arrangements from Planning Center (read only)",()=>{if(pcSeqs===null)loadPcSeqs();else{pcSeqs=null;pcSeqMsg="";draw()}}),
   ...(ca&&!ca.default?[aitem("Rename “"+ca.name+"”…",ca.locked&&!ca.set?"Unlock it to rename":"Give this arrangement another name",async()=>{
     if(ca.locked&&!ca.set){toast("“"+ca.name+"” is read only. Unlock it to rename it.",true);return}
-    const n=await named("Rename the arrangement",ca.name,{yes:"Rename"});if(!n||n===ca.name)return;ca.name=n;markArr()}),
+    const n=await named("Rename the arrangement",ca.name,{yes:"Rename",go:v=>{const w=nameWhy(v,ca);if(w)throw new Error(w)}});if(!n||n===ca.name)return;ca.name=n;markArr()}),
    Object.assign(aitem("Delete “"+ca.name+"”…",ca.locked&&!ca.set?"Unlock it to delete":"Delete this arrangement (sets already built from it stay)",async()=>{
     if(ca.locked&&!ca.set){toast("“"+ca.name+"” is read only. Unlock it to delete it.",true);return}
     if(!(await sure("Delete the “"+ca.name+"” arrangement? (Sets already built from it stay.)","Delete",{danger:true})))return;arrs.splice(arrSel-1,1);arrSel=Math.max(0,arrSel-1);setSel([]);arrBuild=null;markArr()}),{className:"danger"})]:[])));
@@ -52,7 +52,7 @@ function drawArrange(m){arrInit();arrRelayout();
    ...allArrs().map((a,i)=>$("button",{class:"mixchip"+(i===arrSel?" cur":""),"aria-pressed":i===arrSel?"true":"false",
      title:arrLabel(a)+" · "+(a.default?(S.made?"the whole song: set its sections here":"the whole song, as downloaded"):a.set?"plays its Ableton set as cut":a.sequence.length+" sections"),
      onclick:()=>{if(i===arrSel)return;arrSel=i;setSel([]);arrBuild=null;draw()}},(isRO(a)&&!(a.default&&S.made)?"🔒 ":"")+arrShort(a)))),
-  $("div",{class:"mixacts"},ca?$("button",{class:"mixbtn",title:"Make an editable copy of “"+(S.made&&ca.default?S.made.title:ca.name)+"”",onclick:()=>addArr({name:uniqueName((S.made&&ca.default?S.made.title:ca.name)+" copy"),sequence:JSON.parse(JSON.stringify(ca.sequence)),locked:false})},"Duplicate"):null,amore)));
+  $("div",{class:"mixacts"},ca?$("button",{class:"mixbtn",title:"Make an editable copy of “"+(S.made&&ca.default?S.made.title:ca.name)+"”",onclick:()=>addArr({name:uniqueName((S.made&&ca.default?S.made.title:ca.name)," copy"),sequence:JSON.parse(JSON.stringify(ca.sequence)),locked:false})},"Duplicate"):null,amore)));
  if(!VER)side.append($("p",{class:"lbl arrnote",text:S.made?"The ProPresenter file has exactly these arrangements. The first one is the whole song, made from the sections you set; duplicate it to start from it.":"The ProPresenter file has exactly these arrangements. The first one is the song as it came from MultiTracks and can't be changed; duplicate it to start from it."}));
  if(pcSeqs!==null){const pcl=$("div",{class:"arrlist pcbody"},$("span",{class:"lbl caps",text:"Planning Center"}));
   if(pcSeqMsg)pcl.append($("small",{class:"lbl",text:pcSeqMsg}));
@@ -74,7 +74,7 @@ function drawArrange(m){arrInit();arrRelayout();
  const stats=L&&L.beats?`${Math.round(L.beats/N)} bars · ${fmtTime(L.beats)} · ${L.cuts} cut${L.cuts===1?"":"s"}`:"";
  const made=!!(a.default&&S.made);      // a song without tracks: its first arrangement is the song, edited right here
  const name=made?$("input",{class:"txt arrname",value:S.made.title,"aria-label":"Song title",title:"The song's title",...(madeBusy?{disabled:""}:{}),onchange:e=>{const v=e.target.value.trim();if(!v||v===S.made.title){e.target.value=S.made.title;return}renameSong(v)}}):
-  $("input",{class:"txt arrname",value:a.name,"aria-label":"Arrangement name",...(ro&&!a.set?{disabled:""}:{}),onchange:e=>{const v=e.target.value.trim();if(!v){e.target.value=a.name;return}a.name=v;markArr()}});
+  $("input",{class:"txt arrname",value:a.name,"aria-label":"Arrangement name",...(ro&&!a.set?{disabled:""}:{}),onchange:e=>{const v=arrTidy(e.target.value),w=v&&nameWhy(v,a);if(!v||w){if(w)toast(w,true);e.target.value=a.name;return}a.name=v;markArr()}});
  const bpmBox=a.default||VER?null:$("label",{class:"lbl",style:"display:flex;align-items:center;gap:6px;white-space:nowrap",title:"Play this arrangement at another tempo (Live stretches the stems). Blank: the song's own "+S.bpm+" BPM. A service can still set its own."},"BPM ",
   $("input",{class:"txt mbars",style:"width:72px",type:"number",step:"0.5",min:"30",max:"240",placeholder:String(S.bpm),value:a.bpm?String(a.bpm):"","aria-label":"Arrangement BPM",...(ro?{disabled:""}:{}),
    onchange:e=>{const v=Math.round(parseFloat(e.target.value)*2)/2;if(v>=30&&v<=240&&Math.abs(v-S.bpm)>0.01)a.bpm=v;else{delete a.bpm;e.target.value=""}markArr()}}));
