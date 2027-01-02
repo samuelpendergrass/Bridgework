@@ -124,7 +124,8 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 | `chat_files.py` | The Live set and the rehearsal tracks asked for in the chat: works out what the page is to make and says it. Nothing is made before the button is pressed |
 | `fades.py` | Fades (a section or some of its tracks) and crossfades between two sections, asked for in the chat |
 | `instrumental.py`, `add_section.py` | A section made instrumental, and a new one added ("a turnaround after chorus 2"), asked for in the chat: hear it, ask what wasn't said, and work it out |
-| `past.py` | When a song was last played, in what key and who led it, from Planning Center (read only), for the chat: the song's note first, then who was scheduled. What a service had is kept on this Mac a week after it (`past-songs.json`), by the Library's sorting too |
+| `led.py` | Who led a song, read from its description, details and notes in Planning Center: "Lead: Robin" with the other parts under it, or said in words |
+| `past.py` | When a song was last played, in what key and who led it, from Planning Center (read only), for the chat: what's written on the song says who (`led.py`). What a service had is kept on this Mac a week after it (`past-songs.json`), by the Library's sorting too |
 | `plays.py` | What each past service played, as Library songs, for sorting the Library by last or most played (`SORTS`, `sortSongs`, `needPlays` in `app_page.html`). A folder goes by the service types that belong to it, as auto-add decides. Past services are kept on this Mac once read (`past-services.json`) |
 | `local_model.py` | The model on this Mac that answers in the chat: installing Ollama, downloading and picking a model, and asking it (or another program on this Mac with `/v1/chat/completions`). Never an address off this Mac |
 | `spanish_engine.py` | The Spanish translation model: installing Homebrew's `mlx-lm` and the model, and running it as its own process |

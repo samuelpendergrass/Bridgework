@@ -617,6 +617,8 @@ PAST = re.compile(r"\b(last time|when did|who (led|sang|sung|did)|(last|usually|
 # a question right after one about the past: about the same song, unless it names another
 AFTER_PAST = re.compile(r"\b(key|who|when|sings?|sang|sung|leads?|led|before that|time before|what about|how about)\b|^\W*and [^\W\d_]+\W*$", re.I)
 TO_COME = re.compile(r"\b(this (week|weekend|sunday|saturday|service)|next|today|tonight|tomorrow|now|change|make|use|start|intro|mix)\b", re.I)
+ASKS_PAST = re.compile(r"\W*(?:(?:so|ok|okay|and|hey)\W+)?(?:who\b|(?:when|(?:what|which) key)\b.*\bwe\b)", re.I)       # no one is named, so there's only the song to know
+THIS_SONG = re.compile(r"\b(it|this|that|this one|(this|that|the) song)\b", re.I)
 EARLIER = re.compile(r"\b(before (that|then)|(the )?time before|previous(ly)?)\b", re.I)
 SINGER = re.compile(r"\b([^\W\d_]+)(?:['’]s)?\s+(?:sing|sings|sang|sung|led|leads)\b", re.I)
 NOT_SINGER = set("i we you they he she it who one someone anyone everyone people last ever usually normally often always never also just only really actually "
@@ -1383,8 +1385,8 @@ class Chat:
         except Exception:
             log.exception("The chat couldn't answer")
             said = {"text": "Something went wrong in Bridgework, and nothing was changed. Try saying it another way.", "error": "failed"}
-        if job.get("model"):                                # where the time went, and nothing of what was said
-            log.info("The chat answered in %.0f s: %.0f s in the model%s", time.time() - job["since"], job["model"],
+        if job.get("model") or "looking" in job:                                # where the time went, and nothing of what was said
+            log.info("The chat answered in %.0f s: %.0f s in the model%s", time.time() - job["since"], job.get("model", 0),
                      f", {job['looking']:.0f} s looking through Planning Center" if "looking" in job else "")
         with self.lock:
             if self.job is job:
@@ -1470,6 +1472,8 @@ class Chat:
             more += (f"\n\n[They just asked about {looked['title']} in past services. Unless they name another song, this is about {looked['title']} too: "
                      "call last_played with that song, and the person if they name one.]")
         back = on or bool(PAST.search(text))
+        if ASKS_PAST.match(text) and PAST.search(text) and not TO_COME.search(text) and (use["song"] and use["named"] or (use["song"] or on) and THIS_SONG.search(text) and len(text.split()) < 10):
+            return self._looked_up({}, text, use, step, looked if on else {}, job)      # nothing for the model to work out, and it's the slow part
         before = next((m["content"] for m in reversed(past) if m["role"] == "assistant"), "")
         again = told = checked = False
         messages = [{"role": "system", "content": instructions()}, *past,
@@ -1540,11 +1544,7 @@ class Chat:
                         change = propose_mix(self.root, use, **args)
                         return {"text": change["what"] + (" " + change["note"] if change.get("note") else ""), "change": dict(change, status="new")}
                     if c["name"] == "last_played":
-                        began = time.time()
-                        try:
-                            return self._last(c["args"], text, use, step, looked if on else {})
-                        finally:
-                            job["looking"] = time.time() - began
+                        return self._looked_up(c["args"], text, use, step, looked if on else {}, job)
                     out = self._look(c["name"], c["args"], step)
                 except (ValueError, TypeError) as e:
                     out = {"error": str(e)}
@@ -1554,6 +1554,13 @@ class Chat:
                         return {"text": "I couldn’t work that out. Try saying which song and which sections."}
                 messages.append({"role": "tool", "id": c["id"], "name": c["name"], "content": json.dumps(out, ensure_ascii=False)})
         return {"text": "I couldn’t work that out. Try saying which song and which sections."}
+
+    def _looked_up(self, args: dict, text: str, use: dict, step, looked: dict, job: dict) -> dict:
+        began = time.time()
+        try:
+            return self._last(args, text, use, step, looked)
+        finally:
+            job["looking"] = time.time() - began
 
     def _last(self, args: dict, text: str, use: dict, step, looked: dict) -> dict:
         """What Planning Center has on a song's past, worded by Bridgework. `looked`: the question this one follows."""
