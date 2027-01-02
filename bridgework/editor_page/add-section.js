@@ -29,7 +29,7 @@ function addOpen(at,now){if(addGap&&addGap.at===at)return;addShut(true);const st
  for(const [el,side,,give] of put){el.style.flex="0 0 "+el._w+"px";el.style[side]="0px";el.offsetWidth;el.classList.toggle("agiving",!now);el.style.flexBasis=el._w-give+"px";el.style[side]=give+"px"}
  // the gap took the place of the left part's edge: a drag from it still trims that part, and a click opens the chooser
  const box=$("div",{class:"agap"+(now?" now":""),onmousedown:e=>{if(at&&L&&addAt==null)rzStart(e,at-1,L)},style:`left:${x-a}px;width:${a+b}px;top:${r.top-s.top-strip.clientTop}px;height:${r.height}px`,onclick:e=>{e.stopPropagation();addChoose(at)}},
-  $("button",{class:"aplus",title:"Add a section here","aria-label":"Add a section here"},"+"));
+  $("button",{class:"aplus",title:"Add a section here","aria-label":"Add a section here"}));
  box._left=L;strip.append(box);addGap={at,put,box}}
 function addHover(strip){
  // waits a moment, so passing across does nothing; and holds while the chooser is open
@@ -40,9 +40,14 @@ function addHover(strip){
  strip.addEventListener("pointerleave",()=>{want=null;if(addAt==null)to(null)});
  strip.addEventListener("pointerdown",e=>{clearTimeout(addWait);if(!e.target.closest(".agap,.rz")){want=null;if(addAt==null)addShut()}})}
 // the + that's always there, after the last part
-function addEnd(){return $("button",{class:"aplus end",title:"Add a section at the end","aria-label":"Add a section at the end",onclick:e=>{e.stopPropagation();addChoose(curArr().sequence.length)}},"+")}
+function addEnd(){return $("button",{class:"aplus end",title:"Add a section at the end","aria-label":"Add a section at the end",onclick:e=>{e.stopPropagation();addChoose(curArr().sequence.length)}})}
 function addChoose(at){addAt=addAt===at?null:at;if(addAt==null)pvStop();addDraw()}
-function addDraw(){const old=document.querySelector(".achoose");if(old)old.remove();const a=curArr(),slot=document.querySelector(".arrslot");
+const addGlide=()=>matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth";
+// closed again: the page is shorter without the chooser, so it glides back instead of jumping
+function addGone(old){const m=document.querySelector("main"),at=m.scrollTop;old.remove();const to=m.scrollTop;if(to>=at||addGlide()==="auto")return;
+ const room=$("div",{style:"height:"+(at-to)+"px"});m.append(room);m.scrollTop=at;m.scrollTo({top:to,behavior:"smooth"});
+ const done=()=>{m.removeEventListener("scrollend",done);clearTimeout(t);room.remove()},t=setTimeout(done,900);m.addEventListener("scrollend",done)}
+function addDraw(){const old=document.querySelector(".achoose");if(old){if(addAt==null)addGone(old);else old.remove()}const a=curArr(),slot=document.querySelector(".arrslot");
  if(addAt!=null&&(!a||isRO(a)||addAt>a.sequence.length||!slot))addAt=null;if(addAt==null){addShut();return}
  if(addAt<a.sequence.length)addOpen(addAt,true);else addShut(true);
  const had=!!old,from=addGap?addGap.box:slot.querySelector(".aplus.end");if(!from){addAt=null;return}
@@ -54,6 +59,6 @@ function addDraw(){const old=document.querySelector(".achoose");if(old)old.remov
   $("div",{class:"agrid"},...arrPalette().map((p,pi)=>$("span",{class:"apick"},$("button",{class:"play","data-pv":pi,title:"Hear this section",onclick:()=>pvPlay(p,pi)},"▶"),
    $("button",{class:"btn",title:"Add "+p.name,onclick:()=>addPart(p.first?p.name:{name:p.name,audio:p.index})},sw(p.name),$("span",{text:p.name}),$("small",{text:p.bars+" bars"+(p.first?"":" · bar "+p.bar)}))))));
  slot.append(box);const f=from.getBoundingClientRect(),row=(from.closest(".arow")||from).getBoundingClientRect(),s=slot.getBoundingClientRect(),w=box.offsetWidth;
- box.style.left=Math.max(0,Math.min(s.width-w,f.left+f.width/2-s.left-w/2))+"px";box.style.top=row.bottom-s.top+8+"px";pvPaint();if(!had)box.scrollIntoView({block:"nearest"})}
+ box.style.left=Math.max(0,Math.min(s.width-w,f.left+f.width/2-s.left-w/2))+"px";box.style.top=row.bottom-s.top+8+"px";pvPaint();if(!had)box.scrollIntoView({block:"nearest",behavior:addGlide()})}
 document.addEventListener("click",e=>{if(addAt!=null&&!e.target.closest(".achoose,.agap,.aplus")){addAt=null;pvStop();addDraw()}},true);
 document.addEventListener("keydown",e=>{if(addAt!=null&&e.key==="Escape"){e.preventDefault();e.stopPropagation();addAt=null;pvStop();addDraw()}},true);
