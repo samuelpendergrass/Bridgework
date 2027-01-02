@@ -110,7 +110,6 @@ function drawArrange(m){arrInit();arrRelayout();
  if(ci){const w=(ci.end-ci.start)/N;pairs.push({w,el:$("div",{class:"ablock lock"+(waves?" waved":""),style:"background:var(--n25)",title:"The count-in always comes first",onclick:e=>goTo(ci,e)},$("span",{text:"Count In"}),barCount(w),waves?waveStrip(null,playTo(ci)):null),g:$("span",{})})}
  a.sequence.forEach((item,i)=>{const n=bn(item),o=asObj(item),b=body[i],prev=i?body[i-1]:ci;const cut=b&&prev&&Math.abs(prev.src_end-b.src_start)>1e-6;
   const srcSec=b&&b.index!=null?S.sections.find(s=>s.index===b.index):null;
-  const lent=o.audio!=null&&srcSec&&srcSec.name!==n;      // all of it is another section's audio
   const el=$("div",{class:"ablock"+(bsel.has(i)?" sel":"")+(cut?" cut":"")+(ro&&!made?" ro":"")+(waves?" waved":""),...(ro&&!made?{}:{draggable:"true"}),"data-i":i,style:`background:${secColor(n)}`,
    title:(b?`${n} · ${bars(i)} bars, from bar ${b.src_start/N+1} of the song`+(o.audio!=null&&srcSec?` (the audio of ${srcSec.name})`:""):n)+(o.lyrics===-1?" · no lyrics":"")+(o.vocals===false&&singers()?" · vocal tracks off":"")+(o.fadein?" · the stems fade in over "+fadeText(o.fadein):"")+(o.fade?" · the stems fade out over "+fadeText(o.fade):"")+(L&&b?swapRuns(i).map(r=>"\n♪ "+runText(r)).join(""):"")+(cut?` · cut (jumps from bar ${prev.src_end/N+1} to bar ${b.src_start/N+1})`:"")+(ro?"":"\nDrag the dots in its top corners to fade it in and out, or over an edge to crossfade\nClick to select · ⌘-click adds · ⇧-click a range\nDrag to move · ⌥-drag to copy · Delete to remove"),
    onclick:e=>{e.stopPropagation();if(b&&!(ap&&(e.shiftKey||e.metaKey||e.ctrlKey)))goTo(b,e);
@@ -128,7 +127,7 @@ function drawArrange(m){arrInit();arrRelayout();
    b&&b.guide_missing?$("small",{class:"gwarn",title:"Neither the song's Guide nor the cue folder (Config/Guide) has a “"+n+"” cue, so it calls out “"+b.guide_says+"”. Pick a Guide cue for this part.",text:"⚠ Guide: "+b.guide_says}):
     b&&b.guide_lib&&o.cue==null?$("small",{class:"aplays",title:"The song's own Guide has no “"+n+"” cue, so it comes from the cue folder (Config/Guide)",text:"Guide: "+b.guide_says+" · cue folder"}):
     b&&o.cue!=null?$("small",{class:"aplays",text:b.guide_off?"Guide: none":"Guide: "+b.guide_says}):null,
-   ...(lent?swapMarks(i,true):[]),...swapMarks(i),
+   ...(lentAll(i)?swapMarks(i,true):[]),...swapMarks(i),
    (k=>k?$("small",{class:"aplays",title:"Changed on their own: "+ownTracks(item).join(", "),text:"✎ "+k+(k===1?" track":" tracks")}):null)(ownTracks(item).length),
    waves?waveStrip(i,playTo(b)):null,stripFades(i,!ro),
    ...(ro?[]:[$("div",{class:"rz",title:"Drag left to cut it in half, right to repeat it",onmousedown:e=>rzStart(e,i,el)})]));
@@ -157,7 +156,7 @@ function arrFit(){const strip=document.querySelector(".astrip");if(!strip||!stri
  let ppb=(W-GAP*(P.length-1))/T;const fits=ppb>=MIN;let chunks=[P];
  if(!fits){ppb=MIN;chunks=[[]];let used=0;P.forEach(p=>{const w=p.w*ppb,cur=chunks[chunks.length-1];if(cur.length&&used+GAP+w>W){chunks.push([]);used=0}chunks[chunks.length-1].push(p);used+=(used?GAP:0)+w})}
  chunks.forEach(ch=>{const r=$("div",{class:"arow"}),g=$("div",{class:"alyr"});
-  ch.forEach(p=>{const f=fits?p.w+" 1 0":"0 0 "+(p.w*ppb)+"px";p.el.style.flex=f;p.g.style.flex=f;p.el.classList.toggle("thin",p.w*ppb<46);r.append(p.el);g.append(p.g)});if(END&&ch===chunks[chunks.length-1]){r.append(strip._end);if(fits)g.append($("i",{style:"flex:none;width:"+(END-3)+"px"}))}rows.append(r,g)});wavesPaint();apPaint();if(addAt!=null)addDraw()}
+  ch.forEach(p=>{const f=fits?p.w+" 1 0":"0 0 "+(p.w*ppb)+"px";p.el.style.flex=f;p.g.style.flex=f;p.el.classList.toggle("thin",p.w*ppb<46);r.append(p.el);g.append(p.g)});if(END&&ch===chunks[chunks.length-1]){r.append(strip._end);if(fits)g.append($("i",{style:"flex:none;width:"+(END-3)+"px"}))}rows.append(r,g)});wavesPaint();barsPaint();apPaint();if(addAt!=null)addDraw()}
 window.addEventListener("resize",()=>{if(typeof tab!=="undefined"&&tab==="arrange"&&S)arrFit()});
 // the drop position among all the rows: before the first part that is below the pointer, or to the right of it in its row
 function dropIndex(strip,x,y){const els=[...strip.querySelectorAll(".ablock[data-i]")];for(const el of els){const r=el.getBoundingClientRect();if(y<r.top-2||(y<=r.bottom+2&&x<r.left+r.width/2))return +el.dataset.i}return els.length}
