@@ -17,8 +17,8 @@ function addPart(x){const at=addAt;addAt=null;pvStop();const q=JSON.parse(JSON.s
 function addNear(q,at){const near=[];for(const [i,tag] of [[at-1,"before"],[at,"after"]])if(q[i]!=null){const x=addCopy(q[i],blockBars(i));if(!near.some(y=>JSON.stringify(y.x)===JSON.stringify(x)))near.push({x,tag})}return near}
 
 // where the pointer is between parts: the edge of the part on the right, and a little of the one on the left, whose own edge is for dragging.
-// Above it are the dots
-function addSpot(strip,x,y){for(const el of strip.querySelectorAll(".ablock[data-i]")){const r=el.getBoundingClientRect();if(y>r.top+14&&y<r.bottom&&x>r.left-7&&x<r.left+10)return +el.dataset.i}return null}
+// Above it are the dots, and under it the waveforms, which play from where they're clicked
+function addSpot(strip,x,y){for(const el of strip.querySelectorAll(".ablock[data-i]")){const r=el.getBoundingClientRect(),w=el.querySelector(".awave");if(y>r.top+14&&y<(w?w.getBoundingClientRect().top:r.bottom)&&x>r.left-7&&x<r.left+10)return +el.dataset.i}return null}
 function addShut(now){clearTimeout(addWait);const g=addGap;addGap=null;if(!g)return;g.box.remove();
  for(const [el,side,flex] of g.put){const back=()=>{if(addGap&&addGap.put.some(p=>p[0]===el))return;el.classList.remove("agiving");el.style.margin="";el.style.flex=flex};
   if(now||!el.isConnected){back();continue}el.style[side]="0px";el.style.flexBasis=el._w+"px";setTimeout(back,150)}}

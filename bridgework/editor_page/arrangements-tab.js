@@ -102,13 +102,15 @@ function drawArrange(m){arrInit();arrRelayout();
  const bars=i=>body[i]?(body[i].end-body[i].start)/N:((arrPalette().find(p=>p.name===bn(a.sequence[i]))||{}).bars||4);
  // the playhead goes to the spot clicked on a part, and plays on from there (from the keyboard: to its start)
  const goTo=(b,e)=>{const r=e.currentTarget.getBoundingClientRect(),f=r.width?(e.clientX-r.left)/r.width:0;apSeek(b.start+Math.max(0,Math.min(1,f))*(b.end-b.start))};
+ // on its waveform it always plays from there (⌘- or ⇧-click still picks parts)
+ const waves=hasWaves(L),playTo=b=>e=>{if(!b||e.shiftKey||e.metaKey||e.ctrlKey)return;e.stopPropagation();goTo(b,e);if(!ap&&!apBusy)apPlay()};
  const pairs=[];const ra=S.text&&S.text.timing&&S.text.timing.read_ahead||0;
  const nb=n=>n+" beat"+(n===1?"":"s");
- if(ci){const w=(ci.end-ci.start)/N;pairs.push({w,el:$("div",{class:"ablock lock",style:"background:var(--n25)",title:"The count-in always comes first",onclick:e=>goTo(ci,e)},$("span",{text:"Count In"}),$("small",{text:w+" bars"})),g:$("span",{})})}
+ if(ci){const w=(ci.end-ci.start)/N;pairs.push({w,el:$("div",{class:"ablock lock"+(waves?" waved":""),style:"background:var(--n25)",title:"The count-in always comes first",onclick:e=>goTo(ci,e)},$("span",{text:"Count In"}),barCount(w),waves?waveStrip(null,playTo(ci)):null),g:$("span",{})})}
  a.sequence.forEach((item,i)=>{const n=bn(item),o=asObj(item),b=body[i],prev=i?body[i-1]:ci;const cut=b&&prev&&Math.abs(prev.src_end-b.src_start)>1e-6;
   const srcSec=b&&b.index!=null?S.sections.find(s=>s.index===b.index):null;
-  const from=b?"bar "+(b.src_start/N+1):"";
-  const el=$("div",{class:"ablock"+(bsel.has(i)?" sel":"")+(cut?" cut":"")+(ro&&!made?" ro":""),...(ro&&!made?{}:{draggable:"true"}),"data-i":i,style:`background:${secColor(n)}`,
+  const lent=o.audio!=null&&srcSec&&srcSec.name!==n;      // all of it is another section's audio
+  const el=$("div",{class:"ablock"+(bsel.has(i)?" sel":"")+(cut?" cut":"")+(ro&&!made?" ro":"")+(waves?" waved":""),...(ro&&!made?{}:{draggable:"true"}),"data-i":i,style:`background:${secColor(n)}`,
    title:(b?`${n} · ${bars(i)} bars, from bar ${b.src_start/N+1} of the song`+(o.audio!=null&&srcSec?` (the audio of ${srcSec.name})`:""):n)+(o.lyrics===-1?" · no lyrics":"")+(o.vocals===false&&singers()?" · vocal tracks off":"")+(o.fadein?" · the stems fade in over "+fadeText(o.fadein):"")+(o.fade?" · the stems fade out over "+fadeText(o.fade):"")+(L&&b?swapRuns(i).map(r=>"\n♪ "+runText(r)).join(""):"")+(cut?` · cut (jumps from bar ${prev.src_end/N+1} to bar ${b.src_start/N+1})`:"")+(ro?"":"\nDrag the dots in its top corners to fade it in and out, or over an edge to crossfade\nClick to select · ⌘-click adds · ⇧-click a range\nDrag to move · ⌥-drag to copy · Delete to remove"),
    onclick:e=>{e.stopPropagation();if(b&&!(ap&&(e.shiftKey||e.metaKey||e.ctrlKey)))goTo(b,e);
     if(made){if(madeBusy)return;setSel(bsel.size===1&&bsel.has(i)?[]:[i]);draw();return}if(ro)return;
@@ -117,8 +119,7 @@ function drawArrange(m){arrInit();arrRelayout();
     else{if(bsel.size===1&&bsel.has(i))return;setSel([i])}
     draw()},
    ondragstart:e=>{if(!bsel.has(i)){setSel([i]);el.classList.add("sel")}dragData={copy:e.altKey};e.dataTransfer.effectAllowed="copyMove";e.dataTransfer.setData("text/plain",n)},ondragend:()=>{dragData=null;clearDrop()}},
-   $("span",{text:n}),$("small",{text:bars(i)+" bars"+(from?" · "+from:"")+(o.lyrics===-1?" · no lyrics":o.vocals===false&&singers()?" · vocals off":"")}),
-   o.audio!=null&&srcSec&&srcSec.name!==n?$("small",{class:"aplays",text:"♪ plays "+srcSec.name}):null,
+   $("span",{text:n}),barCount(bars(i)),o.lyrics===-1||o.vocals===false&&singers()?$("small",{text:o.lyrics===-1?"no lyrics":"vocals off"}):null,
    (()=>{if(!b||b.lyrics==null||b.lyrics<0||!S.text)return null;const par=S.text.mapping[b.lyrics];if(!par||!(S.text.alternates||{})[par]||!S.text.alternates[par].length)return null;
     const def=((S.text.timing||{}).alt_at||{})[b.lyrics]||"",v=o.alt==null?def:o.alt;
     return o.alt!=null&&o.alt!==def?$("small",{class:"gwarn",title:"Chosen here; the Lyrics tab's default for this time through is "+(def||"the original"),text:"✎ lyrics: "+(v||"Original")}):
@@ -126,9 +127,9 @@ function drawArrange(m){arrInit();arrRelayout();
    b&&b.guide_missing?$("small",{class:"gwarn",title:"Neither the song's Guide nor the cue folder (Config/Guide) has a “"+n+"” cue, so it calls out “"+b.guide_says+"”. Pick a Guide cue for this part.",text:"⚠ Guide: "+b.guide_says}):
     b&&b.guide_lib&&o.cue==null?$("small",{class:"aplays",title:"The song's own Guide has no “"+n+"” cue, so it comes from the cue folder (Config/Guide)",text:"Guide: "+b.guide_says+" · cue folder"}):
     b&&o.cue!=null?$("small",{class:"aplays",text:b.guide_off?"Guide: none":"Guide: "+b.guide_says}):null,
-   ...swapMarks(i),...(L&&b?swapRuns(i).slice(0,2).map(r=>$("small",{class:"aplays",text:"♪ "+(r.bars===1?r.at+1:(r.at+1)+"–"+(r.at+r.bars))+" "+secAt(r.audio).name})):[]),
+   ...(lent?swapMarks(i,true):[]),...swapMarks(i),
    (k=>k?$("small",{class:"aplays",title:"Changed on their own: "+ownTracks(item).join(", "),text:"✎ "+k+(k===1?" track":" tracks")}):null)(ownTracks(item).length),
-   stripFades(i,!ro),
+   waves?waveStrip(i,playTo(b)):null,stripFades(i,!ro),
    ...(ro?[]:[$("div",{class:"rz",title:"Drag left to cut it in half, right to repeat it",onmousedown:e=>rzStart(e,i,el)})]));
   const li=b?b.lyrics:-1,ln=li>=0&&S.text?S.text.mapping[String(li)]:null;
   const early=cut&&ln&&ra;
@@ -141,19 +142,21 @@ function drawArrange(m){arrInit();arrRelayout();
    else if(on!=null)dropOnto(on,d);else seqMoveSel(at,d.copy||e.altKey)}},rows,$("div",{class:"alyrlbl lbl",text:"◂ marks where the Guide switches 1 bar early at a cut"+(ra?" · lyrics show "+nb(ra)+" early (set on the Lyrics tab)":"")}),$("div",{class:"aph2",style:"display:none"}));
  strip._pairs=pairs;if(!ro){strip._end=addEnd();addHover(strip)}
  if(!a.sequence.length&&!pairs.length)rows.append($("div",{class:"arow"},strip._end||null,$("div",{class:"lbl",style:"align-self:center",text:"Nothing here yet."+(ro?"":" Click + to add a section.")})));
- arrSlot.append($("div",{class:"lbl",style:"margin-top:4px",text:made?"Arrangement · click a section to edit it · drag to reorder":ro?"Arrangement":"Arrangement · click, ⌘-click or ⇧-click to select · point between two sections to add one · drag the dots to fade or crossfade · drag to move · ⌥-drag to copy · drop a part onto another to give it that audio · drag a part's right edge left to cut it in half, right to repeat it · Delete removes the selection"}),strip);
+ arrSlot.append($("div",{class:"lbl",style:"margin-top:4px",text:made?"Arrangement · click a section to edit it · drag to reorder":ro?"Arrangement":"Arrangement · click, ⌘-click or ⇧-click to select · click a waveform to play from there · point between two sections to add one · drag the dots to fade or crossfade · drag to move · ⌥-drag to copy · drop a part onto another to give it that audio · drag a part's right edge left to cut it in half, right to repeat it · Delete removes the selection"}),strip);
  if(L&&L.error)arrSlot.append($("div",{class:"warnbox",text:L.error}));
  else if(arrLayout&&arrLayout.error&&!L)arrSlot.append($("div",{class:"warnbox",text:arrLayout.error}));
- else if(body.length&&!made&&!(L&&L.set))arrSlot.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut; ♪ marks audio taken from another section). Where it cuts, the Guide switches a bar early and lyric slides show a beat or two early, so everyone is ready."}));
+ else if(body.length&&!made&&!(L&&L.set))arrSlot.append($("p",{class:"lbl",text:"The song's audio is cut together in this order, picking the copy of each section that needs the fewest cuts (a dashed line marks each cut; stripes mark audio taken from another section, and the waveform has that section's color). Where it cuts, the Guide switches a bar early and lyric slides show a beat or two early, so everyone is ready."}));
  bad=!!(L&&L.error||arrLayout&&arrLayout.error||arrBuild&&arrBuild.ok===false);
  side.append(main);m.append(whole());arrFit();apPaint();barFocus()}
+// how long a part is, under its name; in a very narrow one just the number
+const barCount=n=>$("small",{class:"alen"},String(n),$("i",{text:n===1?" bar":" bars"}));
 // the strip keeps one scale for every part; when they don't all fit across the window they carry on in another row
 function arrFit(){const strip=document.querySelector(".astrip");if(!strip||!strip._pairs)return;const rows=strip.querySelector(".arows"),P=strip._pairs;if(!P.length){if(addAt!=null)addDraw();return}      // nothing in it yet: its hint stays
  addShut(true);rows.replaceChildren();const END=strip._end?34:0,W=(rows.clientWidth||600)-END,GAP=3,MIN=15,T=P.reduce((x,p)=>x+p.w,0);
  let ppb=(W-GAP*(P.length-1))/T;const fits=ppb>=MIN;let chunks=[P];
  if(!fits){ppb=MIN;chunks=[[]];let used=0;P.forEach(p=>{const w=p.w*ppb,cur=chunks[chunks.length-1];if(cur.length&&used+GAP+w>W){chunks.push([]);used=0}chunks[chunks.length-1].push(p);used+=(used?GAP:0)+w})}
  chunks.forEach(ch=>{const r=$("div",{class:"arow"}),g=$("div",{class:"alyr"});
-  ch.forEach(p=>{const f=fits?p.w+" 1 0":"0 0 "+(p.w*ppb)+"px";p.el.style.flex=f;p.g.style.flex=f;r.append(p.el);g.append(p.g)});if(END&&ch===chunks[chunks.length-1]){r.append(strip._end);if(fits)g.append($("i",{style:"flex:none;width:"+(END-3)+"px"}))}rows.append(r,g)});apPaint();if(addAt!=null)addDraw()}
+  ch.forEach(p=>{const f=fits?p.w+" 1 0":"0 0 "+(p.w*ppb)+"px";p.el.style.flex=f;p.g.style.flex=f;p.el.classList.toggle("thin",p.w*ppb<46);r.append(p.el);g.append(p.g)});if(END&&ch===chunks[chunks.length-1]){r.append(strip._end);if(fits)g.append($("i",{style:"flex:none;width:"+(END-3)+"px"}))}rows.append(r,g)});wavesPaint();apPaint();if(addAt!=null)addDraw()}
 window.addEventListener("resize",()=>{if(typeof tab!=="undefined"&&tab==="arrange"&&S)arrFit()});
 // the drop position among all the rows: before the first part that is below the pointer, or to the right of it in its row
 function dropIndex(strip,x,y){const els=[...strip.querySelectorAll(".ablock[data-i]")];for(const el of els){const r=el.getBoundingClientRect();if(y<r.top-2||(y<=r.bottom+2&&x<r.left+r.width/2))return +el.dataset.i}return els.length}

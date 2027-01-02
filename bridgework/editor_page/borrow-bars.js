@@ -136,11 +136,11 @@ const hueNear=(a,b,by)=>{const d=Math.abs(a-b)%360;return Math.min(d,360-d)<by};
 // a borrowed piece's color: its section's, unless that's too close to the part's own to tell them apart
 function lentColor(own,name){const a=secColor(own),b=secColor(name),x=hueOf(a),y=hueOf(b);return a!==b&&(x==null||y==null?x!==y:!hueNear(x,y,18))?b:x!=null&&hueNear(x,155,45)?"var(--violet-strong)":"var(--green-strong)"}
 // the waveform: all the song's tracks together (no Click or Guide), from the server's outlines of each file
-let barWave=null;
-function barWaves(){const files=barStems(),key=files.map(s=>s.file).join("|");if(barWave&&barWave.key===key)return barWave;
- const W=barWave={key,got:[],top:{}};
- (async()=>{for(const s of files){try{const r=await fetch("api/peaks?n=8000&file="+encodeURIComponent(s.file));if(!r.ok)continue;const j=await r.json();if(barWave!==W)return;
-   if(j.p&&j.p.length&&j.s){W.got.push({p:j.p,s:j.s,vocal:!!s.vocal,name:s.name});delete W.top[""];document.querySelectorAll("canvas.barwave").forEach(c=>{if(c._t==null||c._t===s.name)c._paint()})}}catch(e){}}})();return W}
+const barWaveOf={};
+function barWaves(files=barStems()){const key=files.map(s=>s.file).join("|");if(barWaveOf[key])return barWaveOf[key];
+ const W=barWaveOf[key]={got:[],top:{}};
+ (async()=>{for(const s of files){try{const r=await fetch("api/peaks?n=8000&file="+encodeURIComponent(s.file));if(!r.ok)continue;const j=await r.json();
+   if(j.p&&j.p.length&&j.s){W.got.push({p:j.p,s:j.s,file:s.file,vocal:!!s.vocal,name:s.name});delete W.top[""];document.querySelectorAll("canvas.barwave").forEach(c=>{if(c._t==null||c._t===s.name)c._paint()});wavesPaint()}}catch(e){}}})();return W}
 function waveAt(W,sec,sing,t){let v=0;for(const g of W.got)if(t!=null?g.name===t:sing||!g.vocal)v+=g.p[Math.floor(sec/g.s*g.p.length)]||0;return v}
 // bars of the song from beat `beat`, the first `one` over and over, from `skip` bars in; for one track or all of them
 function barCanvas(beat,bars,one,sing,t,skip=0){const PX=64,cv=$("canvas",{class:"barwave",width:Math.max(1,Math.round(bars*PX)),height:64,"aria-hidden":"true"}),N=S.numerator||4,spb=60/S.bpm;cv._t=t;
@@ -148,8 +148,8 @@ function barCanvas(beat,bars,one,sing,t,skip=0){const PX=64,cv=$("canvas",{class
   if(!W.top[key]){let m=0;for(let x=0;x<S.length*spb;x+=.04)m=Math.max(m,waveAt(W,x,true,t));W.top[key]=m||1}
   c.fillStyle="#fff";c.globalAlpha=.6;for(let x=0;x<cv.width;x+=2){const h=Math.max(1,Math.min(1,waveAt(W,(beat+((skip+x/PX)%one)*N)*spb,sing,t)/W.top[key])*58);c.fillRect(x,32-h/2,1.5,h)}};
  cv._paint();return cv}
-// on the part itself: the stretch that's borrowed
-function swapMarks(i){const n=blockBars(i);return !n?[]:swapRuns(i).map(r=>$("div",{class:"aswap",style:`left:${100*r.at/n}%;width:${100*r.bars/n}%;--c:${lentColor(bn(curArr().sequence[i]),secAt(r.audio).name)}`}))}
+// on the part itself: stripes where it plays another section's audio. Its waveform, under them, has that section's color
+function swapMarks(i,all){const n=blockBars(i);return !n?[]:(all?[{at:0,bars:n}]:swapRuns(i)).map(r=>$("div",{class:"aswap",style:`left:${100*r.at/n}%;width:${100*r.bars/n}%`}))}
 const runText=r=>barsText(r.at,r.bars).replace("bar","Bar")+(r.bars===1?" plays ":" play ")+secAt(r.audio).name+", "+barsText(r.from,r.one)+(r.bars>r.one?", repeated":"");
 let barOpen=(()=>{try{return localStorage.getItem("bw.trackrows")==="1"}catch(e){return false}})();      // the tracks, under the whole part: folded until they're opened
 // the selected part: {i, n, name, own: the section its audio is from, L, R: bars of the parts next to it that show, W: bars across}
