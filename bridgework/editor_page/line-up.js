@@ -31,7 +31,7 @@ function alignPanel(){const rc=refChoice(),m=refMarks(),box=$("div",{class:"card
  box.append($("div",{class:"row"},$("b",{text:"Line up by listening"}),$("span",{class:"lbl",text:"For a recording that's longer, a different tempo, or drifts. Play it, then mark where parts of the song happen."}),$("span",{style:"flex:1"}),
   $("button",{onclick:()=>{al.open=!al.open;if(!al.open)alStop();drawStems()}},al.open?"Hide":m.length?"Show ("+m.length+" mark"+(m.length>1?"s":"")+")":"Open")));
  if(!al.open)return box;
- const wrap=$("div",{style:"position:relative;margin:8px 0;cursor:pointer"}),cv=$("canvas",{width:1400,height:64,class:"wave",style:"width:100%;display:block"}),
+ const wrap=$("div",{style:"position:relative;margin:8px 0;cursor:text"}),cv=$("canvas",{width:1400,height:64,class:"wave",style:"width:100%;display:block"}),
   ph=$("div",{id:"alph",style:"position:absolute;top:0;bottom:0;width:2px;background:#fff;left:0;pointer-events:none"});wrap.append(cv,ph);
  wrap.onclick=e=>{const r=cv.getBoundingClientRect();if(al.buf)alSeek((e.clientX-r.left)/r.width*al.buf.duration)};
  box.append(wrap,$("div",{class:"row",id:"alrow"},$("span",{class:"lbl",text:"Loading the whole file…"})));

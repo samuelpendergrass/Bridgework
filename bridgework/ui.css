@@ -93,7 +93,7 @@ button.play.play.on,button.play.play.on:hover{background:var(--accent);border-co
 /* the mix window (mix-faders.js): a fader for each track, with its level beside it while it plays */
 .mxwin{overflow:hidden}.mxwin>*{flex:none}.mxwin>.mxbody{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;gap:14px}.mxbody>*{flex:none}.mxname{max-width:340px}
 .mxtop{display:flex;align-items:center;gap:10px}.mxplay.mxplay{min-width:104px;padding:8px 12px}.mxtime{flex:none;font-size:12px;color:var(--dim)}
-.mxmap{position:relative;flex:1;min-width:120px;border-radius:7px;overflow:hidden;background:var(--n10);cursor:pointer}.mxstrip{position:relative;height:26px}.mxwave{display:block;width:100%;height:48px;color:var(--n74)}
+.mxmap{position:relative;flex:1;min-width:120px;border-radius:7px;overflow:hidden;background:var(--n10);cursor:pointer}.mxstrip{position:relative;height:26px}.mxwave{display:block;width:100%;height:48px;color:var(--n74);cursor:text}
 .mxstrip span{position:absolute;top:0;bottom:0;padding:0 6px;border-right:1px solid var(--n08);font-size:11px;font-weight:600;line-height:26px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mxph{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 4px rgba(0,0,0,.8);pointer-events:none}
 .mxset{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.mxword{margin-right:4px;font-size:12px;color:var(--dim)}.mxset .mxundo{margin-left:auto}
