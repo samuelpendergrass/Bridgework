@@ -89,3 +89,34 @@ button.play.play.on,button.play.play.on:hover{background:var(--accent);border-co
 
 /* what someone was just taken to (spotlight in ui.js) */
 .spotlit{outline:3px solid var(--accent);outline-offset:6px;border-radius:8px;scroll-margin:80px 0}
+
+/* the mix window (mix-faders.js): a fader for each track, with its level beside it while it plays */
+.mxwin{overflow:hidden}.mxwin>*{flex:none}.mxwin>.mxbody{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;gap:14px}.mxbody>*{flex:none}.mxname{max-width:340px}
+.mxtop{display:flex;align-items:center;gap:10px}.mxplay.mxplay{min-width:104px;padding:8px 12px}.mxtime{flex:none;font-size:12px;color:var(--dim)}
+.mxstrip{position:relative;flex:1;min-width:120px;height:30px;border-radius:7px;overflow:hidden;background:var(--n10);cursor:pointer}
+.mxstrip span{position:absolute;top:0;bottom:0;padding:0 6px;border-right:1px solid var(--n08);font-size:11px;font-weight:600;line-height:30px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mxstrip span:hover{filter:brightness(1.15)}.mxph{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 4px rgba(0,0,0,.8);pointer-events:none}
+.mxset{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.mxword{margin-right:4px;font-size:12px;color:var(--dim)}.mxset .mxown{margin-left:auto}
+button.mxchip.mxchip{flex:none;padding:6px 11px;border:1px solid var(--line);border-radius:7px;background:var(--panel2);color:var(--soft);font-size:12.5px}
+button.mxchip.mxchip:hover{border-color:var(--n39)}button.mxchip.mxchip.on{border-color:var(--accent);background:var(--accent-bg2);color:var(--accent2);font-weight:600}
+.mxbody>.mxgrid{flex:0 1 auto;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.mxch{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;padding:10px 6px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+.mxch[hidden]{display:none}.mxch.custom{border-style:dashed;border-color:var(--accent-line2)}.mxch.held{border-color:var(--accent)}
+.mxnum.mxnum{width:58px;padding:4px 2px;border:1px solid transparent;border-radius:6px;background:var(--n10);color:var(--text);font:600 12.5px "JetBrains Mono",ui-monospace,Menlo,monospace;text-align:center}
+.mxnum:hover{border-color:var(--line2)}
+.mxlane{position:relative;width:64px;height:176px;margin:12px 0;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+.mxgroove{position:absolute;left:50%;top:0;bottom:0;width:6px;margin-left:-3px;border-radius:3px;background:var(--n08);box-shadow:inset 0 1px 2px rgba(0,0,0,.6);overflow:hidden}
+.mxfill{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(0deg,var(--accent-dim),var(--accent))}
+.mxtick{position:absolute;left:14px;width:36px;height:1px;background:var(--line2);font-size:10px;line-height:0;color:var(--dim)}.mxtick.zero{background:var(--n59);text-indent:-9px}
+.mxcap{position:absolute;left:50%;width:34px;height:20px;margin:0 0 -10px -17px;border:1px solid var(--n46);border-radius:5px;background:linear-gradient(180deg,var(--n46),var(--n25) 46%,var(--n20));box-shadow:0 3px 8px rgba(0,0,0,.5);cursor:grab}
+.mxcap::after{content:"";position:absolute;left:4px;right:4px;top:8px;height:2px;border-radius:1px;background:var(--accent)}
+.mxcap:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.mxch.held .mxcap{cursor:grabbing}
+.mxmeter{position:absolute;right:0;top:0;bottom:0;width:5px;border-radius:3px;background:var(--n08);overflow:hidden}
+.mxmeter i{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--green)}.mxmeter i.hot{background:var(--red)}
+.mxbtns{display:flex;gap:4px;width:100%}
+.mxbtns button{flex:1;min-width:0;padding:4px 0;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--dim);font-size:11px;font-weight:600}
+.mxbtns button:hover:not(:disabled){color:var(--text);border-color:var(--n39)}
+.mxbtns .mxon.on{border-color:var(--accent-line2);background:var(--accent-bg2);color:var(--accent2)}.mxbtns .mxsolo.on{border-color:var(--blue-line2);background:var(--blue-strong);color:var(--blue-hi)}
+.mxlabel{width:100%;height:2.5em;font-size:12px;font-weight:600;line-height:1.25;text-align:center;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.mxch.off .mxlane,.mxch.off .mxlabel,.mxch.off .mxnum,.mxch.hush .mxlane{opacity:.4}.mxch.off .mxfill{background:var(--n39)}
+.mxstatus{font-size:12.5px;color:var(--dim)}

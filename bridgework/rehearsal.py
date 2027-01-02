@@ -245,16 +245,16 @@ def install(name: str) -> dict:
 
 # ---- custom tracks in a rehearsal mix ------------------------------------------------------------
 
-def custom_clips(song: si.Song, sequence: Optional[list]) -> dict:
+def custom_clips(song: si.Song, sequence: Optional[list], any_key: bool = False) -> dict:
     """What each custom track plays, in the song (sequence None) or an arrangement of it.
 
-    {"tracks": [{"name", "part", "auto", "steps", "vocal", "unpitched", "clips": [{"file", "at", "src", "len", "fin", "fout"}]}], "notes": []}
+    {"tracks": [{"id", "name", "part", "auto", "in_set", "steps", "vocal", "unpitched", "clips": [{"file", "at", "src", "len", "fin", "fout"}]}], "notes": []}
     `at` is the beat in the mix, `src` the beats into the take's file, `steps` the semitones from the key
     it was recorded in to the song's. A track that is in no part and not in the Live set isn't heard; one
-    recorded in another key is left out when this Mac can't change key."""
+    recorded in another key is left out when this Mac can't change key (unless `any_key`)."""
     from . import arrange
     from .service import transpose_steps
-    can_pitch = _tool("rubberband") is not None
+    can_pitch = any_key or _tool("rubberband") is not None
     placements = arrange.place(song, list(sequence))[0] if sequence else si.straight_through(song)
     out: List[dict] = []
     notes: List[str] = []
@@ -275,7 +275,7 @@ def custom_clips(song: si.Song, sequence: Optional[list]) -> dict:
                 notes.append(f"{t['name']} is in {t['key']} and the song is in {song.key}, so it was left out. "
                              "Install the transposer in Settings > Rehearsal to include it.")
                 continue
-            out.append({"name": t["name"], "part": part, "auto": auto_part(t["name"]), "steps": steps,
+            out.append({"id": t["id"], "name": t["name"], "part": part, "auto": auto_part(t["name"]), "in_set": t["in_set"], "steps": steps,
                         "vocal": si.is_vocal(t["name"]) or si.is_vocal(part), "unpitched": keep, "clips": clips})
             continue
         clips = []
@@ -296,7 +296,7 @@ def custom_clips(song: si.Song, sequence: Optional[list]) -> dict:
             notes.append(f"{t['name']} was recorded in {t['key']} and the song is in {song.key}, so it was left out. "
                          "Install the transposer in Settings > Rehearsal to include it.")
             continue
-        out.append({"name": t["name"], "part": part, "auto": auto_part(t["name"]), "steps": steps,
+        out.append({"id": t["id"], "name": t["name"], "part": part, "auto": auto_part(t["name"]), "in_set": t["in_set"], "steps": steps,
                     "vocal": si.is_vocal(t["name"]) or si.is_vocal(part), "unpitched": keep,
                     "clips": clips})
     return {"tracks": out, "notes": notes}
@@ -423,7 +423,7 @@ def save_mix(song_folder: Path, arrangement: str, part: str, kind: str, fmt: str
     return out
 
 
-def spare_tracks(song: si.Song, settings: dict, sequence: Optional[list] = None, mix: Optional[str] = None) -> List[dict]:
+def spare_tracks(song: si.Song, settings: dict, sequence: Optional[list] = None, mix=None) -> List[dict]:
     """The tracks an export's Mute / Play is about, as [{"part", "name"}] in the order of the parts: untagged ones
     whose name says they're an instrument that has a tagged track (the Song editor page's rhSpares finds the same
     ones). Left out are stems the mix turns off, which don't play either way, and an arrangement that plays a Live
@@ -435,7 +435,8 @@ def spare_tracks(song: si.Song, settings: dict, sequence: Optional[list] = None,
     tracks = [(s.name, stem_part(s.name, settings.get("rehearsal")), auto_part(s.name),
                (levels.get(s.name) or {}).get("on") is not False) for s in song.stems]
     if any(t["role"] != "reference" for t in ct.load(Path(song.folder))["tracks"]):
-        tracks += [(t["name"] + " (custom)", t["part"], t["auto"], True) for t in custom_clips(song, sequence)["tracks"]]
+        tracks += [(t["name"] + " (custom)", t["part"], t["auto"],
+                    (levels.get(si.CUSTOM_MIX + t["id"]) or {}).get("on") is not False) for t in custom_clips(song, sequence)["tracks"]]
     tagged = {part for _name, part, _auto, _on in tracks if part}
     return [{"part": p, "name": name} for p in PARTS if p in tagged
             for name, part, auto, on in tracks if not part and auto == p and on]

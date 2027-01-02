@@ -133,6 +133,66 @@ def aiff_as_wav(path: Path) -> bytes:
     return out.getvalue()
 
 
+def audio_part(path: Path, start: float, seconds: float) -> bytes:
+    """A stretch of a WAV or AIFF as a WAV of its own, reading only that stretch, so the mix window can play every
+    track of a song at once without loading them whole. b"" past the file's end; ValueError for other kinds."""
+    import struct
+    with open(path, "rb") as f:
+        head = f.read(12)
+        wav, aiff = head[:4] == b"RIFF" and head[8:] == b"WAVE", head[:4] == b"FORM" and head[8:] in (b"AIFF", b"AIFC")
+        if not wav and not aiff:
+            raise ValueError("only a WAV or AIFF can be read in parts")
+        order, fmt, at, size = "<" if wav else ">", b"", None, 0
+        while True:                                  # the chunks: how the audio is kept, and where it is
+            h = f.read(8)
+            if len(h) < 8:
+                break
+            cid, n = h[:4], struct.unpack(order + "I", h[4:])[0]
+            here = f.tell()
+            if cid in (b"fmt ", b"COMM"):
+                fmt = f.read(n)
+            elif cid == b"data":
+                at, size = here, n
+            elif cid == b"SSND":
+                off = struct.unpack(">I", f.read(4))[0]
+                at, size = here + 8 + off, n - 8 - off
+            if fmt and at is not None:
+                break
+            f.seek(here + n + (n & 1))
+        if not fmt or at is None:
+            raise ValueError("no audio in it")
+        swap = False
+        if wav:
+            _kind, _ch, rate, _bps, frame, _bits = struct.unpack("<HHIIHH", fmt[:16])
+            width = 1
+        else:
+            ch, _frames, bits = struct.unpack(">hIh", fmt[:8])
+            exp, mant = struct.unpack(">HQ", fmt[8:18])
+            rate, width = int(round(mant * 2.0 ** ((exp & 0x7FFF) - 16383 - 63))), (bits + 7) // 8
+            kind = fmt[18:22] if head[8:] == b"AIFC" else b"NONE"
+            if kind not in (b"NONE", b"sowt", b"twos") or width not in (2, 3, 4):
+                raise ValueError("compressed AIFF isn't supported")
+            frame, swap = ch * width, kind != b"sowt"
+            fmt = struct.pack("<HHIIHH", 1, ch, rate, rate * frame, frame, width * 8)
+        if not frame or not rate:
+            raise ValueError("no audio in it")
+        size = min(size, max(0, os.path.getsize(path) - at))         # (a recording that was cut off says more than it has)
+        a = max(0, round(start * rate)) * frame
+        n = min(round(seconds * rate) * frame, size - a)
+        n -= n % frame
+        if n <= 0:
+            return b""
+        f.seek(at + a)
+        pcm = f.read(n)
+    if swap:
+        raw, pcm = pcm, bytearray(len(pcm))
+        for k in range(width):
+            pcm[k::width] = raw[width - 1 - k::width]
+    fmt += b"\0" * (len(fmt) & 1)
+    return (b"RIFF" + struct.pack("<I", 20 + len(fmt) + len(pcm)) + b"WAVEfmt " + struct.pack("<I", len(fmt)) + fmt
+            + b"data" + struct.pack("<I", len(pcm)) + bytes(pcm))
+
+
 def template_for(song_folder: Path) -> Path:
     """Config/Template/Template.als (or the older Template/Template.als) next to the Library,
     however deep in organizing folders the song is."""

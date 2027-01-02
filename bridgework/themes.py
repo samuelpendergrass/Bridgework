@@ -143,10 +143,10 @@ def css(theme, page: str = "app") -> str:
 
 
 def dress(html: str, page: str, theme, section_colors: dict) -> str:
-    """A page ("app" or "editor") with what both share (ui.css, ui.js), the theme and the section colors put in."""
+    """A page ("app" or "editor") with what both share (ui.css, ui.js and the mix window), the theme and the section colors put in."""
     here = Path(__file__).parent
     for mark, text in (("__UI_CSS__", (here / "ui.css").read_text(encoding="utf-8")),
-                       ("__UI_JS__", (here / "ui.js").read_text(encoding="utf-8")),
+                       ("__UI_JS__", "".join((here / f).read_text(encoding="utf-8") for f in ("ui.js", "mix-faders.js"))),
                        ("__GC__", json.dumps(section_colors)), ("__THEME__", css(theme, page))):
         html = html.replace(mark, text, 1)
     return html

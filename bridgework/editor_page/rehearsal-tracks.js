@@ -105,7 +105,7 @@ function rhDraw(){if(!rh||making){closePopup("rhx");return}
     ...(rh.busy||(v&&!(rh.plan&&rh.plan.pitch))?{disabled:""}:{}),title:v?rhSigned(v)+" semitones":"No change",onclick:()=>{rh.steps=v;rh.done=null;rhDraw()}},l))),
   rh.plan&&!rh.plan.pitch?$("div",{class:"lbl warn",text:"To change key, install the transposer in Settings > Rehearsal."}):null,
   rh.steps?$("div",{class:"lbl",text:(rhRoot(S.key)==null?rhSigned(rh.steps)+" semitones":rhSigned(rh.steps)+" semitones from "+S.key)+(band?". Click, Guide and the tracks Settings > Rehearsal keeps at pitch (drums, percussion) don't move.":". The whole recording moves, drums included.")+" Changing key takes longer."}):null,
-  band&&!stm&&mixes_.length?row("Levels from",...mixes_.map(m=>chip(rh.mix===m.name,m.name,()=>{rh.mix=m.name})),chip(!rh.mix,"Original",()=>{rh.mix=""})):null,
+  band&&!stm&&(mixes_.length||rh.svcMix)?row("Levels from",...mixes_.map(m=>chip(rh.mix===m.name,m.name,()=>{rh.mix=m.name})),rh.svcMix?chip(rh.mix===rh.svcMix,"This service’s",()=>{rh.mix=rh.svcMix}):"",chip(!rh.mix,"Original",()=>{rh.mix=""})):null,
   reh?$("div",{class:"rhrow top"},$("span",{class:"lbl",text:"Parts"}),
    $("div",{class:"rhparts"},...(parts.length?parts.map(([p,names])=>$("div",{class:"rhpart"},chip(!rh.off[p],p,()=>{rh.off[p]=!rh.off[p]}),$("span",{class:"lbl"},names.join(", "),rhSpares(p).length?$("span",{class:rh.spare?"warn":"",text:" · "+(rh.spare?"muted: ":"also playing: ")+rhSpares(p).join(", ")}):""))):
     [$("span",{class:"lbl",text:"No tracks are tagged yet. Tag them on the Stem Mix or Tracks tab."})]))):null,
@@ -181,11 +181,11 @@ async function rhGroups(my,a,report,alive){
    for(const f of new Set(t.clips.map(c=>c.file))){const buf=await load(async()=>soloBuf[f]||decode(f),t.name);if(!alive())return null;
     for(const c of t.clips)if(c.file===f)addW(acc,buf,c.src,c.at,c.at+c.len,gain*Math.pow(10,(c.gain||0)/20),c.fin||0,c.fout||0)}}}
  else{const clickEnd=(L?L.click_end:S.click_end)??Infinity,guide=guideStem(),guideFile=guide&&((L&&L.guide_file)||guide.file);
-  const levels=my.levels||(((S.settings.mixes)||[]).find(m=>m.name===my.mix)||{}).tracks||{};   // my.levels: a mix not saved yet, heard exactly as it is
+  const levels=my.levels||(my.mix&&my.mix.tracks)||(((S.settings.mixes)||[]).find(m=>m.name===my.mix)||{}).tracks||{},exact=!!my.levels||my.exact;   // my.levels: a mix not saved yet; exact: heard as the Live set plays it
   const used=rhUsed(),drop=(part,auto)=>my.spare&&rhSpare(part,auto,used);
   const stems=S.stems.filter(s=>!s.reference).filter(s=>{const isG=guide&&s.file===guide.file;
-   return isG?my.guide:isClick(s)?my.click:(!my.levels&&!!stemPart(s))||((levels[s.name]||{}).on!==false&&!drop(stemPart(s),s.part_auto))});   // a part plays even if the live mix turns it off
-  const custom=my.plan.tracks.filter(t=>!drop(t.part,t.auto)),files=new Set(custom.flatMap(t=>t.clips.map(c=>c.file)));total=stems.length+files.size;
+   return isG?my.guide:isClick(s)?my.click:(!exact&&!!stemPart(s))||((levels[s.name]||{}).on!==false&&!drop(stemPart(s),s.part_auto))});   // a part plays even if the live mix turns it off
+  const own=t=>levels["custom:"+t.id]||{},custom=my.plan.tracks.filter(t=>!drop(t.part,t.auto)&&(own(t).on!==false||!exact&&!!t.part)),files=new Set(custom.flatMap(t=>t.clips.map(c=>c.file)));total=stems.length+files.size;
   for(const s of stems){const isG=guide&&s.file===guide.file,cue=isG||isClick(s),file=isG?guideFile:s.file;
    const buf=await load(async()=>soloBuf[file]||decode(file),s.name);if(!alive())return null;
    const part=cue?(a.split?(isG?"guide":"click"):"cues"):stemPart(s)||"rest",acc=group(part,cue||s.unpitched||rhKeeps(part)?0:my.steps+comp,s.vocal||/vocal|soprano|alto|tenor/i.test(part)),lv=levels[s.name]||{},gain=cue||lv.on===false?1:Math.pow(10,(lv.db||0)/20);
@@ -193,7 +193,7 @@ async function rhGroups(my,a,report,alive){
    if(!L)addW(acc,buf,0,0,Math.min(to,buf.duration/spb),gain,0,0);
    else for(const r of apRegions(L,isG?"guide":isClick(s)?"click":s.vocal?"vocal":""))if(r.d0<to)addW(acc,buf,r.s0,r.d0,Math.min(to,r.d1),gain,r.fin||0,r.fout||0)}
   for(const f of files){const k=f.startsWith("ref:")?f:"custom:"+f,buf=await load(async()=>soloBuf[k]||decode(k),"a custom take");if(!alive())return null;
-   for(const t of custom)for(const c of t.clips)if(c.file===f)addW(group(t.part||"rest",t.unpitched||rhKeeps(t.part)?t.steps:my.steps+t.steps+comp,t.vocal),buf,c.src,c.at,c.at+c.len,1,c.fin||0,c.fout||0)}}
+   for(const t of custom)for(const c of t.clips)if(c.file===f)addW(group(t.part||"rest",t.unpitched||rhKeeps(t.part)?t.steps:my.steps+t.steps+comp,t.vocal),buf,c.src,c.at,c.at+c.len,own(t).on===false?1:Math.pow(10,(own(t).db||0)/20),c.fin||0,c.fout||0)}}
  const n=Math.max(0,...Object.values(groups).map(g=>g.end));if(!n)throw new Error("There's no audio to mix.");
  const move=Object.values(groups).filter(g=>g.steps&&g.end);
  if(my.fast){let done=0;report(0.5,"Changing key · "+move.length+" part"+(move.length===1?"":"s"));      // Listen: a few at once
@@ -283,14 +283,14 @@ let rhReady=null;
 window.bwRehearse=async(o,go)=>{await rhReady;if(rh&&rh.busy){toast("An export is running. Stop it first, or let it finish.");return}
  await rhOpen("rehearsal",()=>{const a=o.arrangement;
   if(o.sequence)rh.own={name:"\0service",label:a||"This service",sequence:o.sequence};rh.arr=o.sequence?"\0service":a||null;
-  if(o.key&&rhRoot(o.key)!=null&&rhRoot(S.key)!=null)rh.steps=rhSteps(S.key,o.key);if(o.mix!=null)rh.mix=o.mix;
+  if(o.key&&rhRoot(o.key)!=null&&rhRoot(S.key)!=null)rh.steps=rhSteps(S.key,o.key);if(o.mix!=null)rh.mix=o.mix;if(o.mix&&o.mix.tracks)rh.svcMix=o.mix;
   if(o.kinds)rh.kinds={focus:o.kinds.includes("focus"),practice:o.kinds.includes("practice")};if(o.format)rh.format=o.format;
   for(const k of ["click","guide"])if((o.leave_out||[]).includes(k))rh[k]=false;
   if(o.parts.length)for(const p of S.parts||[])rh.off[p]=!o.parts.includes(p)});
  if(!go||!rh||rh.steps&&!(rh.plan&&rh.plan.pitch))return;
  const b=document.querySelector("#rhx .btn.primary:not([disabled])");if(b)b.click()};
 window.bwRender=async(o,report,alive)=>{await rhReady;
- rh=rhState("rehearsal");Object.assign(rh,{click:o.click,guide:o.guide,spare:o.spare,steps:o.steps,comp:o.comp||0,fast:!!o.fast});
+ rh=rhState("rehearsal");Object.assign(rh,{click:o.click,guide:o.guide,spare:o.spare,steps:o.steps,comp:o.comp||0,fast:!!o.fast,exact:!!o.exact});
  if(o.mix!=null)rh.mix=o.mix;if(o.levels)rh.levels=o.levels;
  rh.plan=await rhPost("api/rehearsal/plan",{sequence:o.sequence});
  if((o.steps||o.comp)&&!rh.plan.pitch)throw new Error("it needs to change key. Install the transposer in Settings > Rehearsal.");

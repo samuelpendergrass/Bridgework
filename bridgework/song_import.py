@@ -1058,9 +1058,12 @@ def _into_group(body: str, group_id: int) -> str:
 MIX_DB = (-60.0, 6.0)          # the volume range a mix can set, in dB (Live's fader tops out at +6 dB)
 
 
+CUSTOM_MIX = "custom:"         # a custom track in a mix goes by its id ("custom:t1"); a stem goes by its name
+
+
 def in_mixes(stem_name: str) -> bool:
     """Click and Guide are shared tracks in a service set, so a song's mix leaves them alone."""
-    return re.search(r"click|guide", stem_name, re.I) is None
+    return stem_name.startswith(CUSTOM_MIX) or re.search(r"click|guide", stem_name, re.I) is None
 
 
 def clean_mixes(raw, default=None) -> Tuple[List[dict], Optional[str]]:
@@ -1091,8 +1094,21 @@ def clean_mixes(raw, default=None) -> Tuple[List[dict], Optional[str]]:
     return out, (default if default in names else None)
 
 
-def mix_for(settings: dict, name: Optional[str] = None) -> dict:
-    """The tracks of a song's mix: `name`, or the song's default mix when None ("" = no mix: all on, 0 dB)."""
+def service_mix(raw):
+    """A song's "mix" in a service as it's used: a mix's name, "" for none, {"tracks": {...}} for one made for that
+    service only (not saved with the song), or None for the song's default."""
+    if isinstance(raw, str):
+        return raw
+    if isinstance(raw, dict) and isinstance(raw.get("tracks"), dict):
+        return {"tracks": clean_mixes([{"name": "x", "tracks": raw["tracks"]}])[0][0]["tracks"]}
+    return None
+
+
+def mix_for(settings: dict, name=None) -> dict:
+    """The tracks of a song's mix: `name`, or the song's default mix when None ("" = no mix: all on, 0 dB).
+    A service's own mix (service_mix) is its tracks as they are."""
+    if isinstance(name, dict):
+        return dict(name.get("tracks") or {})
     mixes = settings.get("mixes") if isinstance(settings.get("mixes"), list) else []
     by = {m.get("name"): m for m in mixes if isinstance(m, dict)}
     m = by.get(settings.get("default_mix")) if name is None else by.get(name) if name else None
@@ -1125,6 +1141,11 @@ def apply_mix(body: str, stem_name: str, mix: Optional[dict]) -> str:
     if not t or not in_mixes(stem_name):
         return body
     return set_mixer(body, t.get("on", True) is not False, float(t.get("db") or 0))
+
+
+def custom_mixer(body: str, track: dict, mix: Optional[dict]) -> str:
+    """A custom track's on/off and level in the song's mix."""
+    return apply_mix(body, CUSTOM_MIX + track["id"], mix)
 
 
 # ---- colours (Settings > Service defaults > Colours) ----------------------------------------------
@@ -1587,7 +1608,7 @@ def build(song: Song, template: Path, placements: List[Placement] = None, name: 
         body = _set_track_id(body, ids.track())
         body = _set_name(body, track["name"])
         body = _into_group(body, group_id)
-        body = _set_sends(body, track["aux"])
+        body = custom_mixer(_set_sends(body, track["aux"]), track, mix)
         if (colors or COLORS_DEFAULT).get("tracks") == "group":
             body = set_color(body, gcol)
         clips = []

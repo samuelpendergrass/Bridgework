@@ -250,9 +250,12 @@ def files(data: dict) -> list:
     return [t for t in data["tracks"] if t.get("file") and t["role"] != "reference"]
 
 
-def _new_id(tracks: list) -> str:
+def _new_id(tracks: list, song_folder: Path) -> str:
+    """An id no track has, nor a mix: a mix keeps a custom track's level by its id, also after the track is gone."""
+    taken = {t["id"] for t in tracks} | {k[len(si.CUSTOM_MIX):] for m in si.load_settings(song_folder).get("mixes") or []
+                                         if isinstance(m, dict) for k in m.get("tracks") or {} if k.startswith(si.CUSTOM_MIX)}
     n = 1
-    while f"t{n}" in {t["id"] for t in tracks}:
+    while f"t{n}" in taken:
         n += 1
     return f"t{n}"
 
@@ -260,7 +263,7 @@ def _new_id(tracks: list) -> str:
 def add_file(song_folder: Path, rel: str, name: str, role: str) -> str:
     """An added file as a new track (not the Reference: that's set with `set_reference`). Returns its id."""
     data = load(song_folder)
-    tid = _new_id(data["tracks"])
+    tid = _new_id(data["tracks"], song_folder)
     role = role if role in ("harmony", "instrument") else ("harmony" if si.is_vocal(name) else "instrument")
     data["tracks"].append({"id": tid, "name": name, "role": role, "file": rel, "offset": 0.0,
                            "in_set": Path(rel).suffix.lower() in si.IN_SET})

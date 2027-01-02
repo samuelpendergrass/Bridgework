@@ -491,8 +491,17 @@ def mix_tracks(song: si.Song) -> List[str]:
     return [s.name for s in song.stems if si.in_mixes(s.name) and not getattr(s, "reference", False)]
 
 
-def add_mix(root: Path, song: str, name: str, tracks: dict, session: str = "") -> None:
-    """Save a new mix with the song. Its first one is its default, as in the Song editor."""
+def save_mix(root: Path, song: str, name: str, tracks: dict, session: str = "") -> dict:
+    """Save a new mix with the song, from the mix window in a service: its name as saved, and the song's mixes now."""
+    new = add_mix(root, song, name, tracks, session, undo=False)
+    mixes, default = si.clean_mixes(*(si.load_settings(_song_folder(root, song)).get(k) for k in ("mixes", "default_mix")))
+    return {"name": new["name"], "mixes": [m["name"] for m in mixes], "default_mix": default}
+
+
+def add_mix(root: Path, song: str, name: str, tracks: dict, session: str = "", undo: bool = True) -> dict:
+    """Save a new mix with the song. Its first one is its default, as in the Song editor. `undo`: the chat can take it back."""
+    if not str(name).strip():
+        raise ValueError("Give the mix a name.")
     folder = _song_folder(root, song)
     with _MUTEX, _editing(folder, session):
         cur = si.load_settings(folder)
@@ -503,7 +512,9 @@ def add_mix(root: Path, song: str, name: str, tracks: dict, session: str = "") -
         cur["mixes"], first = have + [new], not have
         cur["default_mix"] = new["name"] if first else default
         si.save_settings(folder, cur)
-        _remember(root, {"did": "add_mix", "song": str(folder), "title": _read(folder).title, "mix": new, "first": first})
+        if undo:
+            _remember(root, {"did": "add_mix", "song": str(folder), "title": _read(folder).title, "mix": new, "first": first})
+    return new
 
 
 def use_mix(root: Path, service: str, item: str, mix: str) -> None:
