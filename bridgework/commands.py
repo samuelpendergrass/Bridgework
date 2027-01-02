@@ -145,7 +145,7 @@ def settled(root: Path, use: dict, name: str, args: dict, text: str, picked: Lis
     song = {k: args[k] for k in ("song",) if args.get(k)}
     if name == "new_intro" and alt_intro.GONE.search(text) and not alt_intro.wanted(re.sub(alt_intro.GONE, " ", text)):
         return "leave_out", dict(song, sections=["Intro"])          # "lose the intro"
-    if name not in ("use_regular", "use_mix") and usual.wanted(text) and (song or use.get("song")):
+    if name not in ("use_regular", "use_mix", *IN_PAGE) and usual.wanted(text) and (song or use.get("song")):
         have = chat.song_sections(root, args.get("song") or use["song"])["arrangements"]
         if not any(re.search(rf"(?<!\w){re.escape(a['name'])}(?!\w)", text, re.I) for a in have):
             return "use_regular", song                  # "the regular version" isn't a new one

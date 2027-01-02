@@ -143,3 +143,8 @@ def test_in_the_conversation(root, model):  # noqa: F811
 
 def test_the_add_on_says_where_instead():
     assert not set(commands.IN_PAGE) & set(addon.ACTIONS) and "Build Live set" in addon.INSTRUCTIONS
+
+
+def test_files_in_the_original_key_arent_the_regular_arrangement(root):  # noqa: F811
+    use, text = {"song": chat.song_sections(root, HAIL)["song"]}, "rehearsal tracks for Hail in the original key"
+    assert commands.settled(root, use, "rehearsal_tracks", {"key": "original"}, text, [])[0] == "rehearsal_tracks"
