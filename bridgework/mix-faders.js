@@ -53,8 +53,17 @@ function mxPlayer(base,voices,length,rate,say){
 // opens it. Options:
 //   base: where the song's requests go ("" in the Song editor, "/song/…/" in the app) · title, sub, note: words
 //   tracks: the levels it starts with · mixes: the song's mixes as the page has them, if they can be newer than the saved ones
-//   name: a field for the mix's name, with this in it · buttons(w): its buttons, where w is {tracks(), name(), changed(),
+//   live(tracks): the window is another view of a mix that's open: each change goes straight to it, so closing asks nothing
+//   closed(): after it closed · name: a field for the mix's name, with this in it · buttons(w): its buttons, where w is {tracks(), name(), changed(),
 //   close(), say(text)}
+// the song's waveform: its stems together, from the outlines the Song editor keeps of each (api/peaks). Drawn as they come
+async function mxWave(cv,base,stems,length,alive){const W=1600,H=cv.height=96,sum=new Float32Array(W);cv.width=W;
+ for(const t of stems){if(!alive())return;
+  try{const r=await fetch(base+"api/peaks?n=8000&file="+encodeURIComponent(t.file)),j=r.ok?await r.json():{},p=j.p||[];if(!p.length||!j.s)continue;
+   const at=x=>x/W*length/j.s*p.length;
+   for(let x=0;x<W;x++){let v=0;for(let i=Math.floor(at(x));i<Math.max(at(x)+1,at(x+1))&&i<p.length;i++)v=Math.max(v,p[i]);sum[x]+=v}
+   const g=cv.getContext("2d"),top=Math.max(...sum)||1;g.clearRect(0,0,W,H);g.fillStyle=getComputedStyle(cv).color;
+   sum.forEach((v,x)=>{const h=Math.max(1,v/top*H*.9);g.fillRect(x,(H-h)/2,1,h)})}catch(e){}}}
 function mixWindow(o){
  const L=JSON.parse(JSON.stringify(o.tracks||{})),was=JSON.stringify(o.tracks||{}),solo=new Set(),hear={click:false,guide:false};
  let V=null,P=null,raf=0,gone=false,shown=recall("bw.mixcustom",true);const chans={};
@@ -70,8 +79,8 @@ function mixWindow(o){
  const btns=mk("div","dlgbtns");btns.append(status,...o.buttons(w));
  if(name){name.value=o.name;name.maxLength=40;name.setAttribute("aria-label","Name of the mix");name.placeholder="Name of the mix"}
  body.append(mk("div","dlgsub","Reading the song's tracks…"));
- const pop=popup(o.title,[name||"",body,o.note?mk("div","dlgsub",o.note):"",btns],{sub:o.sub,width:1180,closed(){gone=true;cancelAnimationFrame(raf);if(P)P.close()},
-  async dismiss(){if(!changed()||await ask("Close without keeping this mix? What you set here is lost.","Close",{danger:true}))pop.close()}});
+ const pop=popup(o.title,[name||"",body,o.note?mk("div","dlgsub",o.note):"",btns],{sub:o.sub,width:1180,closed(){gone=true;cancelAnimationFrame(raf);if(P)P.close();if(o.closed)o.closed()},
+  async dismiss(){if(o.live||!changed()||await ask("Close without keeping this mix? What you set here is lost.","Close",{danger:true}))pop.close()}});
  pop.box.classList.add("mxwin");
  const heard=()=>{if(!P)return;for(const t of V.tracks)P.gain(t.key,t.off||(solo.size?!solo.has(t.key):!on(t))?0:mxGain(db(t)));
   for(const k of ["click","guide"])if(V.cues[k])P.gain("cue:"+k,hear[k]?1:0)};
@@ -80,43 +89,56 @@ function mixWindow(o){
   if(document.activeElement!==c.num)c.num.value=mxSay(d);
   c.on.textContent=on(t)?"On":"Off";c.on.classList.toggle("on",on(t));c.on.setAttribute("aria-pressed",on(t)?"true":"false");
   c.solo.classList.toggle("on",solo.has(t.key));c.solo.setAttribute("aria-pressed",solo.has(t.key)?"true":"false")}
- const all=()=>{V.tracks.forEach(draw);heard();starts();customs()};
- function set(t,patch){const x={...L[t.key],...patch};if(x.on!==false)delete x.on;if(x.db!=null){x.db=Math.max(-60,Math.min(6,x.db));if(t.own&&!x.db)x.db=.1;if(x.db===(t.own||0))delete x.db}      // (0 isn't kept in a mix, so a track with a level of its own gets next to it)
-  if(Object.keys(x).length)L[t.key]=x;else delete L[t.key];draw(t);heard();starts();customs()}
+ const all=()=>{V.tracks.forEach(draw);heard();recalls();customs();undos()};
+ // every change can be taken back, one at a time or all since the window opened. A drag, or a held arrow key, is one change
+ const back=[],ahead=[];let doing="",doneAt=0;
+ function change(what,go){const before=JSON.stringify(L),from=tracks();go();if(same(from,tracks()))return;
+  if(what!==doing||!what||!what.startsWith("drag")&&Date.now()-doneAt>800)back.push(before);ahead.length=0;doing=what;doneAt=Date.now();
+  if(same(JSON.parse(back[back.length-1]),tracks())){back.pop();doing=""}told()}                    // back where it began: nothing to undo
+ const told=()=>{if(o.live)o.live(tracks());recalls();customs();undos()};
+ const put=x=>{for(const k of Object.keys(L))delete L[k];Object.assign(L,JSON.parse(x))};
+ function undo(way){const [a,b]=way==="redo"?[ahead,back]:[back,ahead];if(!a.length)return;const to=way==="all"?a[0]:a[a.length-1];
+  if(way==="all"){ahead.length=0;ahead.push(JSON.stringify(L),...a.slice(1).reverse());back.length=0}else{b.push(JSON.stringify(L));a.pop()}
+  doing="";put(to);all();told()}
+ const set=(t,patch,what)=>change(what||"",()=>adjust(t,patch));
+ function adjust(t,patch){const x={...L[t.key],...patch};if(x.on!==false)delete x.on;if(x.db!=null){x.db=Math.max(-60,Math.min(6,x.db));if(t.own&&!x.db)x.db=.1;if(x.db===(t.own||0))delete x.db}      // (0 isn't kept in a mix, so a track with a level of its own gets next to it)
+  if(Object.keys(x).length)L[t.key]=x;else delete L[t.key];draw(t);heard()}
  function channel(t){const el=mk("div","mxch"+(t.custom?" custom":"")),lane=mk("div","mxlane"),fill=mk("div","mxfill"),cap=mk("div","mxcap"),meter=mk("div","mxmeter"),lit=mk("i"),num=mk("input","mxnum");
   for(const d of [6,0,-6,-12,-24,-40]){const m=mk("span","mxtick"+(d?"":" zero"),d===0?"0":"");m.style.bottom=mxPos(d)*100+"%";lane.append(m)}
   const groove=mk("div","mxgroove");groove.append(fill);meter.append(lit);lane.append(groove,cap,meter);
   cap.tabIndex=0;for(const [k,v] of [["role","slider"],["aria-orientation","vertical"],["aria-label",t.name+" level"],["aria-valuemin","-60"],["aria-valuemax","6"]])cap.setAttribute(k,v);
   lane.title="Drag to set the level. Double-click for "+(t.own?"its own level":"0 dB");
-  const at=y=>{const r=lane.getBoundingClientRect();return 1-(y-r.top)/r.height};let off=null;
-  lane.onpointerdown=ev=>{if(t.off||ev.button)return;ev.preventDefault();cap.focus({preventScroll:true});lane.setPointerCapture(ev.pointerId);const here=at(ev.clientY),p=mxPos(db(t));
-   off=ev.target===cap?p-here:0;el.classList.add("held");if(!off)set(t,{db:mxDb(here)})};
-  lane.onpointermove=ev=>{if(off!=null)set(t,{db:mxDb(at(ev.clientY)+off)})};
+  const at=y=>{const r=lane.getBoundingClientRect();return 1-(y-r.top)/r.height};let off=null,drag="",downAt=0;
+  lane.onpointerdown=ev=>{if(t.off||ev.button)return;ev.preventDefault();cap.focus({preventScroll:true});lane.setPointerCapture(ev.pointerId);const here=at(ev.clientY),p=mxPos(db(t));if(ev.timeStamp-downAt>500)drag="drag"+Math.random();downAt=ev.timeStamp;      // (a double-click is one change)
+   off=ev.target===cap?p-here:0;el.classList.add("held");if(!off)set(t,{db:mxDb(here)},drag)};
+  lane.onpointermove=ev=>{if(off!=null)set(t,{db:mxDb(at(ev.clientY)+off)},drag)};
   lane.onpointerup=lane.onpointercancel=()=>{off=null;el.classList.remove("held")};
-  lane.ondblclick=()=>{if(!t.off)set(t,{db:t.own||0})};
+  lane.ondblclick=()=>{if(!t.off)set(t,{db:t.own||0},drag)};
   cap.onkeydown=ev=>{const step={ArrowUp:.5,ArrowRight:.5,ArrowDown:-.5,ArrowLeft:-.5,PageUp:3,PageDown:-3}[ev.key];if(t.off||!step&&ev.key!=="Home"&&ev.key!=="End")return;
-   ev.preventDefault();set(t,{db:step?db(t)+step:ev.key==="Home"?6:-60})};
+   ev.preventDefault();set(t,{db:step?db(t)+step:ev.key==="Home"?6:-60},"key "+t.key)};
   num.inputMode="decimal";num.setAttribute("aria-label",t.name+" level in dB");num.title="Type a level in dB";num.onfocus=()=>num.select();
   num.onchange=()=>{const v=parseFloat(num.value.replace("−","-").replace(",","."));if(!isNaN(v))set(t,{db:Math.round(v*2)/2});num.value=mxSay(db(t))};
-  num.onblur=()=>{num.value=mxSay(db(t))};num.onkeydown=ev=>{if(ev.key==="Enter")num.blur()};
+  num.onblur=()=>{num.value=mxSay(db(t))};num.onkeydown=ev=>{if(ev.key==="Enter")cap.focus({preventScroll:true})};
   const ob=btn("mxon","On","Plays in this mix. An off track stays in the Live set, muted",()=>set(t,{on:!on(t)})),
    sb=btn("mxsolo","Solo","Hear only this one (more than one can be on). It doesn't change the mix",()=>{solo.has(t.key)?solo.delete(t.key):solo.add(t.key);all()});
   ob.setAttribute("aria-label",t.name+" plays");sb.setAttribute("aria-label","Solo "+t.name);
   const label=mk("div","mxlabel",t.name);label.title=t.name+(t.custom?" (custom track)":"")+(t.steps?". Plays here in the key it was recorded in":"");
   if(t.off){el.title="Switched off in this song's Live set, so a mix can't turn it on";num.disabled=ob.disabled=sb.disabled=true;cap.tabIndex=-1}
   const row=mk("div","mxbtns");row.append(ob,sb);el.append(num,lane,row,label);chans[t.key]={el,cap,fill,num,lit,on:ob,solo:sb,lv:0};return el}
- // where to start from: every track as recorded, or one of the song's mixes
- const from=mk("div","mxset");let starts=()=>{},customs=()=>{};
+ // recall: the levels every track was recorded at, or another of the song's mixes, copied onto these faders
+ const from=mk("div","mxset");let recalls=()=>{},customs=()=>{},undos=()=>{};
  function build(){body.textContent="";const mixes=o.mixes||V.mixes,stems=V.tracks.filter(t=>!t.custom),own=V.tracks.filter(t=>t.custom);
-  const play=btn("btn play mxplay","▶ Play","Space plays and stops",()=>toggle()),time=mk("span","mono mxtime"),strip=mk("div","mxstrip"),ph=mk("div","mxph");
+  const play=btn("btn play mxplay","▶ Play","Space plays and stops",()=>toggle()),time=mk("span","mono mxtime"),map=mk("div","mxmap"),strip=mk("div","mxstrip"),wave=mk("canvas","mxwave"),ph=mk("div","mxph");
   for(const s of V.sections){const b=mk("span","",s.name);b.title=s.name;b.style.cssText="left:"+100*s.start/V.length+"%;width:"+100*(s.end-s.start)/V.length+"%;background:"+sectionColor(s.name,V.colors);strip.append(b)}
-  strip.append(ph);strip.title="Click to play from there";strip.onclick=ev=>{const r=strip.getBoundingClientRect(),x=Math.max(0,Math.min(1,(ev.clientX-r.left)/r.width))*V.length,
-    s=V.sections.find(y=>x>=y.start&&x<y.end);P.play(s&&ev.target!==strip?s.start:x);tick()};
+  map.append(strip,wave,ph);wave.title="Click to play from there";wave.setAttribute("aria-hidden","true");mxWave(wave,o.base,stems,V.length,()=>!gone);
+  map.onclick=ev=>{const r=map.getBoundingClientRect();P.play(Math.max(0,Math.min(1,(ev.clientX-r.left)/r.width))*V.length);tick()};
   const cue=k=>{const b=btn("mxchip",k==="click"?"Click":"Guide","Hear it while you mix. A mix doesn't change it",()=>{hear[k]=!hear[k];b.classList.toggle("on",hear[k]);b.setAttribute("aria-pressed",hear[k]?"true":"false");heard()});b.setAttribute("aria-pressed","false");return b};
-  const top=mk("div","mxtop");top.append(play,time,strip,...["click","guide"].filter(k=>V.cues[k]).map(cue));
-  const picks=[["Original",{},"Every track on, at its own level"],...mixes.map(m=>[m.name,m.tracks||{},"The levels of “"+m.name+"”"])].map(([n,x,t])=>{const b=btn("mxchip",n,t,()=>{for(const k of Object.keys(L))delete L[k];Object.assign(L,JSON.parse(JSON.stringify(x)));all()});b.levels=x;return b});
-  starts=()=>picks.forEach(b=>{const is=same(tracks(),b.levels);b.classList.toggle("on",is);b.setAttribute("aria-pressed",is?"true":"false")});
-  from.append(mk("span","mxword","Start from"),...picks);
+  const top=mk("div","mxtop");top.append(play,time,map,...["click","guide"].filter(k=>V.cues[k]).map(cue));
+  const picks=[["Original",{}],...mixes.map(m=>[m.name,m.tracks||{}])].map(([n,x])=>{const b=btn("mxchip",n,"",()=>{change("",()=>put(JSON.stringify(x)));all()});b.levels=x;return b});
+  recalls=()=>picks.forEach(b=>{const is=same(tracks(),b.levels);b.classList.toggle("on",is);b.setAttribute("aria-pressed",is?"true":"false")});
+  const un=btn("mxquiet","Undo","Take back the last change (⌘Z; ⇧⌘Z puts it back)",()=>undo()),unall=btn("mxquiet","Undo all","Back to how it was when this opened",()=>undo("all"));
+  undos=()=>{if(back.length<(document.activeElement===unall?2:1)&&[un,unall].includes(document.activeElement))play.focus({preventScroll:true});un.hidden=!back.length;unall.hidden=back.length<2};
+  const undone=mk("span","mxundo");undone.append(un,unall);from.append(mk("span","mxword","Recall"),...picks,undone);
   const grid=mk("div","mxgrid");grid.append(...V.tracks.map(channel));
   if(own.length){const b=btn("mxchip mxown","","Shows or hides their faders. Hidden ones still play, at the level they're set to",()=>{shown=!shown;store("bw.mixcustom",shown);customs()});
    customs=()=>{const n=own.filter(t=>L[t.key]).length;b.textContent="Custom tracks"+(shown?"":" ("+own.length+" hidden"+(n?", "+n+" changed":"")+")");b.classList.toggle("on",shown);b.setAttribute("aria-pressed",shown?"true":"false");own.forEach(t=>{chans[t.key].el.hidden=!shown})};from.append(b)}
@@ -129,7 +151,8 @@ function mixWindow(o){
   toggle=()=>{P.on()?P.stop():P.play();if(!P.on())say("");tick()};
   all();show()}
  let tick=()=>{},toggle=()=>{};
- pop.box.addEventListener("keydown",ev=>{if(ev.key!==" "||!P||ev.target.closest("input,button"))return;ev.preventDefault();toggle()});
+ pop.box.addEventListener("keydown",ev=>{if((ev.metaKey||ev.ctrlKey)&&ev.key.toLowerCase()==="z"&&P&&!ev.target.closest("input")){ev.preventDefault();undo(ev.shiftKey?"redo":"");return}
+  if(ev.key!==" "||!P||ev.target.closest("input,button"))return;ev.preventDefault();toggle()});
  fetch(o.base+"api/mix").then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.error||"error "+r.status);return j})
   .then(j=>{if(gone)return;V=j;build()}).catch(e=>{if(!gone){body.textContent="";body.append(mk("div","errbox","The song's tracks couldn't be read: "+e.message))}});
  return pop}

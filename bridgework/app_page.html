@@ -4211,7 +4211,7 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
   row("Arrangement",arrChips,arrHere,here?verNotice(r):"",here?"":tip(s.arrangement?"Changed here · Planning Center has "+arrLabel(sname,r.pc.arrangement):(r.sequence&&r.sequence.length?"":"The whole song, as downloaded"))),
   r.folder?row("Mix",chips("Mix",chip(curMix==="@default",r.default_mix||"Song's default",()=>setSong(o=>{delete o.mix}),{tag:"default"}),
     ...mixes.filter(n=>n!==r.default_mix).map(n=>chip(curMix===n,n,()=>setSong(o=>{o.mix=n}))),chip(curMix==="","No mix",()=>setSong(o=>{o.mix=""}),{title:"Every track on, at 0 dB"}),
-     ownMix?chip(true,"This service’s",()=>mixHere(r,ownMix),{title:"Made for this service only, not saved with the song. Click to change it or save it"}):""),
+     ownMix?chip(true,"This service only",()=>mixHere(r,ownMix),{title:"Made for this service only, not saved with the song. Click to change it or save it"}):""),
     h("button",{class:"btn small dashed",title:"Set each track with a fader, for this service only or to save with the song",onclick:()=>mixHere(r,ownMix)},ownMix?"Change the mix…":"Build a mix…"),
    mixes.length||ownMix?"":tip("No mixes yet.")):"",
   r.folder&&r.lyrics?row("Layout",chips("Layout",...songLayoutChips(r,s,setSong))):"",
@@ -4308,15 +4308,15 @@ function mixHere(r,own){const s=svState().songs[r.id]||{},plan=SV.plan,title=r.s
  api("/song/"+enc(r.folder)+"/api/mix").then(V=>{const named=typeof s.mix==="string"&&(s.mix===""||V.mixes.some(m=>m.name===s.mix))?s.mix:V.default,base=own||V.mixes.find(m=>m.name===named)||{};
   mixWindow({base:"/song/"+enc(r.folder)+"/",title:own?"This service’s mix":"Build a mix",sub:title,tracks:base.tracks||{},
    note:"You hear the song straight through, in the key and tempo it was recorded in."+(own||!named?"":" It starts from “"+named+"”."),
-   buttons:w=>[h("button",{class:"btn",onclick:()=>mixSave(r,w,put),title:"Keep it with the song, for any service to pick. This service plays it from there"},"Save to the song…"),
+   buttons:w=>[h("button",{class:"btn",onclick:()=>mixSave(r,w,put),title:"Keep it with the song, for any service to pick. This service plays it from there"},"Save as a song mix…"),
     h("button",{class:"btn",onclick:()=>w.close()},"Cancel"),
-    h("button",{class:"btn primary",title:"Only this service plays it. The song's own mixes stay as they are",onclick:()=>{if(own||w.changed())put({tracks:w.tracks()});w.close()}},"Use in this service")]})})
+    h("button",{class:"btn primary",title:"Only this service plays it. The song's own mixes stay as they are",onclick:()=>{if(own||w.changed())put({tracks:w.tracks()});w.close()}},"Use for this service only")]})})
   .catch(e=>toast("The song's tracks couldn't be read: "+e.message,true))}
 async function mixSave(r,w,put){const e=openInEditor({folder:r.folder});let session="",x=null,mine="";
  if(e){if(e.bwDirty()&&!(await askLeave("“"+r.title+"” is open in the Song editor with unsaved changes.",()=>e.bwSave())))return;session=e.bwSession()}
  try{mine=(await api("/song/"+enc(r.folder)+"/api/my-folder")).name||""}catch(z){}
  if((r.mixes||[]).some(n=>n.toLowerCase()===mine.toLowerCase()))mine="";
- const name=await askText("Save to "+(r.song_name||r.title),mine.slice(0,40),{yes:"Save",max:40,note:"Name the mix. It joins the song’s mixes, and this service plays it from there.",
+ const name=await askText("Save as a mix of "+(r.song_name||r.title),mine.slice(0,40),{yes:"Save",max:40,note:"Name the mix. It joins the song’s mixes, and this service plays it from there.",
   go:async n=>{x=await api("/api/service/mix/save",{song:r.folder,name:n,tracks:w.tracks(),session})}});
  if(!name||!x)return;w.close();r.mixes=x.mixes;r.default_mix=x.default_mix;if(e)loadEditor(r.folder,null,null,true,true);put(x.name);loadLibrary(true);
  toast("Saved “"+x.name+"” with "+(r.song_name||r.title)+".")}
