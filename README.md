@@ -212,6 +212,10 @@ arrangement and key), rehearsal tracks, the ProPresenter file, or the Live sets.
 **Save & build** makes the Live sets and the ProPresenter file. Rehearsal tracks take
 longer, so they're only made from Export. Every export summary has **Show in Finder**.
 
+The arrow beside **Pad every transition** opens one volume for every transition's pad, countdown included. It's
+kept with the service, and goes for **Listen**, the Live set and the rehearsal tracks. Pads on items and songs stay as
+they are; where one plays on the same pad track, the Live set puts it on a copy of that track ("… (items)").
+
 In the service, **Export > Rehearsal tracks for the set** makes one focus and one
 practice file per part for the whole service: its songs in order, each in the service's
 key, arrangement and mix, spaced by the service's timing (overlaps included; the
