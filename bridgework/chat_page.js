@@ -194,6 +194,11 @@ function chCut(t){const c=t.cut;if(CHCUT.id!==t.id){CHCUT.id=t.id;CHCUT.on=new S
  tally();return h("div",{class:"chcutbox"},list,h("div",{class:"chcutgo"},says,go))}
 // a change to the service: what each thing was, and would be
 const chWas=c=>h("dl",{class:"chwas"},...c.rows.flatMap((r,i)=>[c.rows.some(x=>x.of!==c.rows[0].of)&&(!i||c.rows[i-1].of!==r.of)?h("dt",{class:"chof",text:r.of}):"",h("dt",{text:r.label}),h("dd",{},h("span",{class:"dim",text:r.was}),h("span",{class:"dim","aria-label":"becomes",text:"→"}),h("strong",{text:r.now}))].filter(Boolean)));
+// an answer's facts as a table Bridgework filled in: the first few rows, and the rest when asked for
+const CHALL=new Set();
+function chTable(t){const T=t.table,all=CHALL.has(t.id)||T.rows.length<=T.first+1,more=T.rows.length-T.first;
+ return h("div",{class:"chtable"},h("table",{},h("thead",{},h("tr",{},...T.head.map(x=>h("th",{scope:"col",text:x})))),h("tbody",{},...(all?T.rows:T.rows.slice(0,Math.max(T.first,(T.on||0)+1))).map((r,i)=>h("tr",{class:i===T.on?"on":null},...r.map(x=>h("td",{text:x})))))),
+  T.note?h("div",{class:"chnote",text:T.note}):"",T.rows.length>T.first+1?h("button",{class:"chmorerows","aria-expanded":all?"true":"false",onclick:()=>{all?CHALL.delete(t.id):CHALL.add(t.id);chDraw()}},all?"Show fewer":"Show "+more+" more "+T.of):"")}
 // what the chat can't do itself: buttons to where it's done, the ones typing it would find
 function chWhere(t){const at=findMatch(t.place,{here:fdHere(),inService:fdInService}).filter(r=>r.p).slice(0,3);
  return at.length?h("div",{class:"chasks",role:"group","aria-label":"Where it’s done"},...at.map(r=>h("button",{class:"chsug",onclick:()=>chThere({p:r.p})},r.p.t,h("em",{text:r.p.in+(r.p.at?" › "+r.p.at:"")})))):""}
@@ -217,7 +222,7 @@ function chTimed(el,t){const when=h("time",{class:"chago",title:chWhen(t),text:c
 const chSaid=(t,text)=>h("span",{class:"chsaid",onpointerenter:e=>{e.currentTarget.title=chAgo(t)},text});
 function chLog(){const out=[];
  for(const t of CH.turns){if(t.who==="you"){out.push(chTimed(h("div",{class:"chyou"},...t.parts.map(p=>p.section?h("span",{class:"chsec",style:"background:"+sectionColor(p.name),text:p.name}):p.text.replace(/ \(#\d+\)/g,""))),t));continue}
-  out.push(chTimed(h("div",{class:"chthem"},h("div",{class:t.error&&t.error!=="stopped"?"amber":"",text:t.text}),t.error==="model"?h("div",{},chNeeds()):"",t.ask&&t===CH.turns[CH.turns.length-1]?chAsks(t):"",t.cut&&t===CH.turns[CH.turns.length-1]?chCut(t):"",t.place?chWhere(t):"",t.change?chCard(t):"",t.change&&t.change.status==="applied"?h("div",{text:"Done. "+chDone(t.change)+"."+(t.change.used?" Build the Live set when you’re ready.":"")}):""),t))}
+  out.push(chTimed(h("div",{class:"chthem"},h("div",{class:t.error&&t.error!=="stopped"?"amber":"",text:t.text}),t.error==="model"?h("div",{},chNeeds()):"",t.ask&&t===CH.turns[CH.turns.length-1]?chAsks(t):"",t.cut&&t===CH.turns[CH.turns.length-1]?chCut(t):"",t.place?chWhere(t):"",t.table?chTable(t):"",t.change?chCard(t):"",t.change&&t.change.status==="applied"?h("div",{text:"Done. "+chDone(t.change)+"."+(t.change.used?" Build the Live set when you’re ready.":"")}):""),t))}
  if(CH.busy)out.push(h("div",{class:"chthem",role:"status"},...CH.steps.map(s=>h("div",{class:"chstep"+(s.done?" done":"")},s.done?svg(CHICON.check,17):h("span",{class:"spinr"}),h("span",{text:s.text}),s.done?"":chTime())),h("div",{},h("button",{class:"btn",onclick:()=>chDo("stop")},"Stop"))));
  return out}
 // the rows over the strip's box: what it's doing, the change, or the answer
@@ -232,6 +237,7 @@ function chRow(t){const c=t.change;
  if(c&&c.status!=="undone")return [];
  if(t.cut)return [h("div",{class:"chrow chtext",role:"status"},chSaid(t,t.text),shut),h("div",{class:"chrow"},chCut(t))];
  if(t.ask)return [h("div",{class:"chrow chtext",role:"status"},chSaid(t,t.text),shut),h("div",{class:"chrow"},chAsks(t))];
+ if(t.table)return [h("div",{class:"chrow chtext",role:"status"},chSaid(t,t.text),shut),h("div",{class:"chrow chtablerow"},chTable(t))];
  if(t.place)return [h("div",{class:"chrow chtext",role:"status"},chSaid(t,t.text),shut),h("div",{class:"chrow"},chWhere(t))];
  return [h("div",{class:"chrow chtext"+(t.error&&t.error!=="stopped"?" amber":""),role:"status"},chSaid(t,c?"Undone. "+c.title+" is as it was.":t.text),t.error==="model"?chNeeds():"",shut)]}
 function chDraw(){const full=chEl("chatview"),strip=chEl("chstrip"),on=view==="chat",brand=chEl("brand");
@@ -239,7 +245,7 @@ function chDraw(){const full=chEl("chatview"),strip=chEl("chstrip"),on=view==="c
  if(CH.rev<0&&!CH.asked){CH.asked=true;chLoad()}
  if(!on&&strip.hidden){chMenuShut();return}
  document.querySelectorAll(".chtime").forEach(e=>{e.textContent=clock(CH.seconds)});
- const ctx=chContext(),P=SV.P,looks=chLooks=chLooking(),sig=JSON.stringify([view,looks,CH.rev,CH.busy,CH.model,ctx,P&&P.plan.dates,chHid,chDoing,chErr,CHP.id,!!CHP.bar,CHP.srcs.length]);if(sig===chDrawn)return;
+ const ctx=chContext(),P=SV.P,looks=chLooks=chLooking(),sig=JSON.stringify([view,looks,CH.rev,CH.busy,CH.model,ctx,P&&P.plan.dates,chHid,chDoing,chErr,CHP.id,!!CHP.bar,CHP.srcs.length,[...CHALL]]);if(sig===chDrawn)return;
  const moved=chDrawn&&JSON.parse(chDrawn)[0]!==view;chDrawn=sig;
  const typing=document.activeElement===chInput,chips=[P?h("span",{class:"chctx"+(on?"":" chmore"),title:"Changes are to this service unless you name another",text:[P.plan.dates,svcFolder()].filter(Boolean).join(" · ")}):"",...["song","arrangement","section"].filter(k=>looks[k]).map(k=>chLabel(k,looks[k]))];
  const err=chErr?h("div",{class:"chrow chtext amber",role:"alert"},h("span",{class:"chsaid",text:chErr})):"",set=CH.model===""?chNeeds():"";

@@ -14,7 +14,8 @@ import re
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from . import actions, chat, fades, production, service, tempo
+from . import actions, chat, fades, past, production, service, tempo
+from . import planning_center as pc
 
 KEYS = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
 RESET = re.compile(r"\b(original|normal|usual|default|recorded|recording|regular|own|planning center|automatic(ally)?|as (it )?(was|recorded)|reset|back to)\b", re.I)
@@ -526,19 +527,51 @@ def skip_item(S: Service, text: str, what: str = "", put_back: bool = False) -> 
                     "Put back" if put_back else "Left out")
 
 
+def _leaders(S: Service, songs: List[dict]) -> dict:
+    """Who leads each song by its note in Planning Center, by item: {} when none says, or it can't be asked."""
+    if str(S.svc["plan_id"]).startswith("local") or not S.svc["service_type_id"]:
+        return {}
+    try:
+        client, at = pc.Client(), (S.svc["service_type_id"], S.svc["plan_id"])
+        notes = {x["id"]: x["notes"] for x in pc.plan_songs(client, *at)}
+        team = pc.plan_team(client, *at) if any(notes.values()) else []
+    except (pc.NotSignedIn, OSError, ValueError, KeyError):
+        return {}
+    led = {str(r["id"]): past.leader(notes.get(str(r["id"]), []), team) for r in songs}
+    return {i: who if sure else f"A note names {who}" for i, (who, sure) in led.items() if who}
+
+
+def lists(root: Path, use: dict, said: str) -> bool:
+    """Whether a model's answer goes through every song in the service."""
+    try:
+        songs = {r["title"].lower() for r in Service(root, use).items if r["song"]}
+    except ValueError:
+        return False
+    return len(songs) > 2 and all(t in said.lower() for t in songs)
+
+
 def check_service(S: Service, text: str, about: str = "ready") -> Tuple[dict, None]:
     """An answer, with nothing to apply. Bridgework words it, so the model can't get it wrong."""
     called, songs = actions._say(S.svc), [r for r in S.items if r["song"]]
+    count = f"{len(songs)} song{'' if len(songs) == 1 else 's'}"
+    if about != "ready" and not songs:
+        return {"text": f"{called} has no songs."}, None
+    table = lambda head, rows, note="": {"head": head, "rows": rows, "on": None, "first": 6, "of": "songs", "note": note}
+    key = lambda r: r["key"] or r.get("library_key") or "Not given"
+    if about == "songs":
+        led = _leaders(S, songs)
+        return {"text": f"{count} in {called}.", "table": table(["Song", "Key", *(["Led by"] if led else [])], [[r["title"], key(r), *([led.get(str(r["id"]), "Not noted")] if led else [])] for r in songs])}, None
     if about == "keys":
-        line = lambda r: f"{r['title']}: {r['key'] or r.get('library_key') or 'no key'}" + (f", {_bpm(r.get('bpm_override') or r.get('library_bpm'))}" if r.get("bpm_override") or r.get("library_bpm") else "")
-        return {"text": f"{called}:\n" + "\n".join(line(r) for r in songs) if songs else f"{called} has no songs."}, None
+        tempo_ = lambda r: r.get("bpm_override") or r.get("library_bpm")
+        return {"text": f"The keys and tempos in {called}.", "table": table(["Song", "Key", "Tempo"], [[r["title"], key(r), _bpm(tempo_(r)) if tempo_(r) else "Not given"] for r in songs])}, None
     if about == "length":
         known = [(r, r.get("seconds")) for r in songs]
         if not any(s for _, s in known):
             return {"text": "The songs’ lengths can’t be worked out until every song is in the Library."}, None
         b = (S.P.get("preview") or {}).get("bumper")
-        return {"text": f"The songs in {called} come to {_clock(sum(s or 0 for _, s in known))}:\n" + "\n".join(f"{r['title']}: {_clock(s) if s else 'not known'}" for r, s in known)
-                + (f"\n\n{b['title']} starts {_clock(b['at'])} after {'the countdown' if b['from'] == 'countdown' else 'the start'}." if b else "")}, None
+        return {"text": f"The songs in {called} come to {_clock(sum(s or 0 for _, s in known))}.",
+                "table": table(["Song", "Length"], [[r["title"], _clock(s) if s else "Not known"] for r, s in known],
+                               f"{b['title']} starts {_clock(b['at'])} after {'the countdown' if b['from'] == 'countdown' else 'the start'}." if b else "")}, None
     todo = [(r["title"], list(dict.fromkeys(x["note"].rstrip(".") for x in r["checks"]))) for r in S.items if r.get("checks")]
     if not todo:
         return {"text": f"Every item in {called} is ready to build."}, None

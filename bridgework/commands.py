@@ -82,8 +82,8 @@ COMMANDS: List[dict] = [
     _command("service_start", "Change how the service starts", "How the countdown leads into the first song.",
              how={"type": "string", "enum": ["hold", "straight", "none"], "description": "hold: a call to worship, a pad held before the song. straight: right into the song. none: no pad"}, length=_s("How long the pad holds, such as 3 minutes")),
     _command("skip_item", "Leave a song or item out", "Skip a whole song or item in this service, so none of it plays, or put it back.", what=_s("The song or item"), put_back={"type": "boolean", "description": "true to put it back in"}),
-    _command("check_service", "Check a service", "Answer what the service still needs before it's ready, how long its songs are, or what keys and tempos they're in.",
-             about={"type": "string", "enum": ["ready", "length", "keys"], "description": "ready: what's missing or left to do"}),
+    _command("check_service", "Check a service", "Answer which songs are in the service, with their keys and who leads them, what it still needs before it's ready, how long its songs are, or their tempos.",
+             about={"type": "string", "enum": ["songs", "ready", "length", "keys"], "description": "songs: what's in it, the keys, who leads. ready: what's missing or left to do. keys: keys and tempos"}),
     _command("not_sure", "Ask which one", "When what they want could be two or more different commands, or nothing says what should change (bigger, different, better): ask them. Bridgework already asks for blanks, so never use this for a missing blank.",
              ("question", "choices"), question=_s("One short question"), choices=_list("Two to four things they could mean, each a full request in a few words, such as: Add a big intro")),
 ]

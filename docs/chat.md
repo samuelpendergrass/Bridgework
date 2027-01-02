@@ -67,6 +67,11 @@ desktop add-on (`connect/claude/`), which has the same commands and questions (`
   read is kept until Bridgework quits. There's no field for who led a song, so the note on the song comes first, then who was
   scheduled, and the answer says which it is. Bridgework words it, so the model can't get the key wrong. A note naming someone else
   rules that day out.
+- **Answers as a table.** An answer can have a `table` beside its one-line `text`: `{"head", "rows", "on", "first", "of", "note"}`. Bridgework fills
+  it in and the page draws it (`chTable`), with "Show more" past the first few rows. `chat.spelled` puts it in words for the model and the Claude add-on.
+  `last_played` shows the last few times with the one asked about in bold: it reads on for three (at most `WORTH` more services), and adds others only
+  when they're on this Mac already. "Led by" goes by a note that says so (`past.leader`). `check_service` shows a service's songs, keys, tempos or lengths.
+  When the model writes out every song in the service itself, the table takes its place.
 - One part changed ("take out the turnaround"): `leave_out`, `repeat_section` and another intro start from what the song plays in the service, or the
   change that's waiting, and keeps the rest with its fades and cues, so the model never has to list the whole song. Another intro takes
   the place of the one there, unless they say "before" or "keep".
