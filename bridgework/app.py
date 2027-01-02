@@ -47,6 +47,7 @@ from . import updater
 from . import song_import as si
 from . import song_lyrics
 from . import rebuild
+from . import records
 from . import rehearsal
 from . import spanish_engine
 from . import tempo
@@ -1982,6 +1983,18 @@ def reset_service(root: Path, rel: str) -> dict:
     return {"state": fresh, "state_rev": shared.revision(path)}
 
 
+def service_records(root: Path, rel: str) -> dict:
+    """What's kept of each set built for a service (records.py), for its list in the page."""
+    return {"records": records.rows(_service_dir(root, rel))}
+
+
+def remove_record(root: Path, rel: str, which: str) -> dict:
+    folder = _service_dir(root, rel)
+    records.remove(folder, which)
+    paths.log(folder, "removed the record of a build")
+    return service_records(root, rel)
+
+
 def delete_service(root: Path, rel: str) -> dict:
     """Move a service folder to Services/_Deleted/<type>/ (nothing is erased; take it out of there to bring it back)."""
     folder = _service_dir(root, rel)
@@ -2027,13 +2040,13 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
     try:
         folder.mkdir(parents=True, exist_ok=True)
         paths.make_live_project(folder, root)          # the set sits at the top of its own Live project
-        kept = None
+        kept, turned = None, []
 
         def finish(xml, out, notes):
             nonlocal kept
             if ((state or {}).get("production") or {}).get("match_loudness"):
                 production.progress("Matching song loudness")
-                xml = match_loudness.match_build(xml, out, notes)          # NeedsMeasuring: nothing is written yet
+                xml = match_loudness.match_build(xml, out, notes, turned)          # NeedsMeasuring: nothing is written yet
             kept = paths.snapshot(folder, [out_als, out_pl, folder / "service.json"])   # what was there before
             return xml
 
@@ -2048,6 +2061,14 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
             st_now.update(plan=plan_meta(st, st_name, p), plan_items=refresh.to_snapshot(raw),
                           saved_at=time.strftime("%Y-%m-%dT%H:%M:%S"), saved_by=shared.whoami()["person"])
             shared.write_json(folder / "service.json", st_now)
+        built = report.pop("built", None)
+        production.progress("Keeping a record of it")
+        try:                                               # what this set was made of, for later (records.py); the set is fine without it
+            if built:
+                records.save(folder, type_id=st, type_name=st_name, plan=p, state=state, set_name=out.name, client=pc.Client,
+                             made=records.what(root, built, {str(i.id): i for i in raw}, lyrics, turned, gap, template))
+        except Exception:
+            applog.log.exception("Couldn't keep a record of %s", out.name)
     except match_loudness.NeedsMeasuring as e:         # the page listens to these, then asks again
         return {"measure": {"build": e.build, "files": e.files, "todo": e.todo}}
     except (LookupError, arrange.SectionNotFound) as e:
@@ -2799,6 +2820,8 @@ def make_handler(state: dict):
                     return self._send(200, settings_payload(root(), self.server.server_address[1]))
                 if path == "/api/app/update":
                     return self._send(200, updater.status())
+                if path == "/api/service/records":          # the sets built for a service, and what was in them
+                    return self._send(200, service_records(root(), self._query().get("folder", "")))
                 if path == "/api/service/build/progress":
                     return self._send(200, dict(production.PROGRESS))
                 if path == "/api/app/tools":
@@ -3190,6 +3213,8 @@ def make_handler(state: dict):
                     return self._send(200, {"arrangement": kept, "song": song_entry(f, lib())})
                 if path == "/api/service/reset":
                     return self._send(200, reset_service(root(), str(body["folder"])))
+                if path == "/api/service/records/remove":
+                    return self._send(200, remove_record(root(), str(body["folder"]), str(body["record"])))
                 if path == "/api/service/delete":
                     return self._send(200, delete_service(root(), str(body["folder"])))
                 if path == "/api/service/new":

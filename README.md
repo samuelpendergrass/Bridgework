@@ -154,6 +154,15 @@ After that:
 It's kept in the service's `service.json`. A Bridgework from before this plays the same parts, as an
 arrangement called "Full (changed)", and can't edit it.
 
+### What was used last time
+
+Every time a service's Live set is built, Bridgework keeps a record of it in the service's `Records` folder: each song's mix and
+levels, lyrics layout, arrangement, key and tempo, the controller, and the plan as Planning Center had it then, with its notes and
+who was scheduled. Changing a song later doesn't change it. What was used is the last build on or before the day of the service.
+
+To see them, open the list of services in the top bar and choose **⋯ > Builds on record…** beside one. **Remove…** takes out a build
+that was only a test. If Planning Center can't be reached, the set is still built, and the record has everything else.
+
 ### Cues
 
 The Song editor's **Cues** tab stores MIDI and OSC cues with the song, for a pedalboard,

@@ -1151,12 +1151,18 @@ def set_mixer(body: str, on: bool = True, db: float = 0.0) -> str:
     return re.sub(r'(<Volume>\s*<LomId Value="0" />\s*<Manual Value=")[^"]*(")', rf"\g<1>{gain:.10g}\2", body, count=1)
 
 
-def stem_mixer(body: str, stem: "Stem", mix: Optional[dict]) -> str:
-    """A stem's on/off and level: the set's own (a set arrangement starts from how the set was balanced),
+def stem_level(stem: "Stem", mix: Optional[dict]) -> Tuple[bool, float]:
+    """A stem's on/off and level (dB): the set's own (a set arrangement starts from how the set was balanced),
     with the song's mix on top for the tracks it names. A track switched off in the set stays off."""
     t = (mix or {}).get(stem.name) if in_mixes(stem.name) else None
     on = stem.on and (t.get("on", True) is not False if t else True)
-    db = float(t.get("db") or 0) if t else float(stem.db or 0)
+    return on, float(t.get("db") or 0) if t else float(stem.db or 0)
+
+
+def stem_mixer(body: str, stem: "Stem", mix: Optional[dict]) -> str:
+    """A stem's track with its stem_level on it."""
+    t = (mix or {}).get(stem.name) if in_mixes(stem.name) else None
+    on, db = stem_level(stem, mix)
     if on and not db and not t:
         return body
     return set_mixer(body, on, db)

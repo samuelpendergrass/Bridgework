@@ -217,6 +217,7 @@ class Layout:
     joins: Dict[str, Join] = field(default_factory=dict)  # "<id>|<id>" -> how a song follows the song before
     meters: List[Tuple[float, str]] = field(default_factory=list)    # (beat, meter): a short bar, so a song starts on a bar line
     ramps: List[float] = field(default_factory=list)     # the beats of the tempo steps that ease into the next one (tempo.py)
+    pads: List["PadSpan"] = field(default_factory=list)  # every pad, once the set is built
 
     def seconds(self, a: float, b: float) -> float:
         """Real time from beat a to beat b under the tempo steps."""
@@ -1388,7 +1389,8 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
     pad_clips: dict = {}
     item_clips: dict = {}               # the pads on items and songs, when the transitions' are turned on their own
     turn = getattr(plan, "pads_db", 0) if plan else 0
-    for p in pad_spans(layout, plan, pads, opening, notes) if plan and pads else []:
+    layout.pads = pad_spans(layout, plan, pads, opening, notes) if plan and pads else []
+    for p in layout.pads:
         (pad_clips if p.between or not turn else item_clips).setdefault(p.track, []).append(prod.pad_clip(p.start, p.end, p.note, p.key, next_id()))
         spans.setdefault("pads", []).append((p.start, p.end))
 
