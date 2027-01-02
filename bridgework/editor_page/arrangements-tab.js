@@ -58,6 +58,7 @@ function countPick(i,o,b){const E=countMeter(),n=E.numerator||4,d=E.denominator|
 function countNote(o,b){if(!o.count||!b||arrLayout.of!==arrLayoutKey)return null;const got=b.counts||[],at=got.map(x=>[x.bar,x.beat]),lost=o.count.at.filter(p=>!at.some(q=>q.join()===p.join())),odd=got.find(x=>!x.named);
  const say=(w,title,text)=>$("small",{class:w?"gwarn":"aplays",title,text});
  if(lost.length)return lost[0].join()==="1,1"?say(1,"There's nothing before this section to count over, so the Guide can't count in to its start.","⚠ No count in to bar 1"):say(1,"This section is shorter than that now.","⚠ No count in to "+countAll(lost));
+ if(arrLayout.held)return say(1,arrLayout.held+" is editing this song, so the count can't be added to its Guide yet. It goes in by itself once they close the song.","⚠ Count in waits for the other editor");
  if(got.some(x=>!x.ok))return say(1,"The cue folder (Config/Guide) doesn't have the numbers to count with, so the Guide stays as it was.","⚠ No count in");
  if(odd)return say(1,"The cue folder (Config/Guide) has no “"+odd.name+"” cue, so the count starts with “1” instead of the name.","Count in: "+odd.says);
  return say(0,got.map(x=>bigFirst(countAt([x.bar,x.beat]))+": “"+x.says+"”").join("\n"),"Count in: "+(at.join()==="1,1"?got[0].says:countAll(at)))}

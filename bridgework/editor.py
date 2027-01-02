@@ -704,7 +704,8 @@ def make_handler(song_folder: Path):
                 if path == "/api/arrangement/layout":
                     from . import arrange
                     seq = clean_arrangements([{"name": "x", "sequence": body.get("sequence") or []}])[0]["sequence"]
-                    if locks.other(self._session()) is None:      # (only the Mac editing the song writes the cues)
+                    held = locks.other_app()              # (only the Mac editing the song writes the cues, from any of its windows)
+                    if held is None:
                         with mutex:
                             before = s.cue_slots
                             cue_guide(s, [seq])
@@ -716,6 +717,9 @@ def make_handler(song_folder: Path):
                         out = {"error": str(e), "blocks": [], "cuts": 0, "beats": 0.0}
                     g = made_mod.guide_stem(s)
                     out["guide_file"] = g.file if g else None
+                    out["guide_rev"] = g.size if g else None      # it grows with each cue added, under the same name
+                    if held and any(not (c["ok"] and c["named"]) for b in out["blocks"] for c in b["counts"]):
+                        out["held"] = shared.holder(held)         # a count waits for them to close it
                     return self._send(200, out)
                 if path == "/api/arrangement/build":
                     from .cli import build_song
