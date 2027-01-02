@@ -5,7 +5,7 @@ let arrs=null, arrSel=0, arrDirty=false, arrLayout=null, arrLayoutKey="", pcSeqs
 let ap=null, apP=0, apBusy=false, apSel=0;
 const bn=x=>typeof x==="string"?x:x.name;
 const asObj=x=>typeof x==="string"?{name:x}:{...x};
-function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.audio!=null&&o.vocals===false)r.vocals=false;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.bleed&&o.hard)r.hard=true;if(o.cross){r.cross=o.cross;if(o.cut)r.cut=true}if(o.swap&&o.swap.length)r.swap=o.swap;if(o.fades&&Object.keys(o.fades).length)r.fades=o.fades;if(o.slow)r.slow=o.slow;if(o.cue!=null)r.cue=o.cue;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
+function tidyBlock(o){const r={name:o.name};if(o.audio!=null)r.audio=o.audio;if(o.lyrics!=null)r.lyrics=o.lyrics;if(o.audio!=null&&o.guide)r.guide=true;if(o.audio!=null&&o.vocals===false)r.vocals=false;if(o.bars)r.bars=o.bars;if(o.fade)r.fade=o.fade;if(o.fadein)r.fadein=o.fadein;if(o.bleed)r.bleed=o.bleed;if(o.bleed&&o.hard)r.hard=true;if(o.cross){r.cross=o.cross;if(o.cut)r.cut=true}if(o.swap&&o.swap.length)r.swap=o.swap;if(o.fades&&Object.keys(o.fades).length)r.fades=o.fades;if(o.slow)r.slow=o.slow;if(o.cue!=null)r.cue=o.cue;if(o.count&&o.count.at.length)r.count=o.count;if(o.alt!=null)r.alt=o.alt;return Object.keys(r).length>1?r:r.name}
 const selList=()=>[...bsel].sort((x,y)=>x-y);
 function setSel(list){barSel=null;barRange=null;barRows=[];barDot=null;barPick=false;barHold=false;barFoc="";bsel=new Set(list);banchor=list.length?list[list.length-1]:null}
 // the first arrangement is always the song as imported: named after its MultiTracks folder, in order, read only
@@ -51,7 +51,7 @@ async function arrRelayout(){const a=curArr();const key=a?JSON.stringify(a.seque
  const keep=ap&&apSel===arrSel&&a&&a.sequence.length?apTime():null,stay=keep===null&&!ap&&arrLaid===arrSel?apP:0;arrLaid=arrSel;if(keep===null){apStop(true);apP=stay}      // stopped: the playhead stays where it was put
  if(!a||!a.sequence.length){arrLayout=null;return}
  const r=await fetch("api/arrangement/layout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sequence:a.sequence})});
- const j=await r.json();if(key!==arrLayoutKey)return;arrLayout=r.ok?j:{error:j.error,blocks:[]};
+ const j=await r.json();if(key!==arrLayoutKey)return;arrLayout=r.ok?j:{error:j.error,blocks:[]};arrLayout.of=key;
  const g=guideStem();if(g&&j.guide_file&&j.guide_file!==g.file){delete bufP[g.file];delete soloBuf[g.file];g.file=j.guide_file}   // cues added from the cue folder
  if(keep!==null){const u=apUntil;apStop();apUntil=u;if(arrLayout.beats){apP=Math.min(keep,Math.max(0,arrLayout.beats-(S.numerator||4)));apPlay();apShown=apPart(apP)}else apP=0}
  else if(!ap)apP=Math.min(apP,Math.max(0,(arrLayout.beats||0)-(S.numerator||4)));
@@ -125,6 +125,11 @@ function setAlt(v){const a=curArr();const i=selList()[0];if(i==null)return;const
  if(v==null)delete o.alt;else o.alt=v;a.sequence[i]=tidyBlock(o);markArr()}
 function setCue(v){const a=curArr();const i=selList()[0];if(i==null)return;const o=asObj(a.sequence[i]);
  if(v==null)delete o.cue;else o.cue=v;a.sequence[i]=tidyBlock(o);markArr()}
+// where the Guide counts in to the part: {at: [[bar, beat], …], by}, [1, 1] being its start. `by` is how, as the Song tab's Guide counts
+function setCount(at,by){const a=curArr(),i=selList()[0];if(i==null)return;const o=asObj(a.sequence[i]),seen=new Set();
+ at=at.filter(p=>!seen.has(p.join())&&seen.add(p.join())).sort((x,y)=>x[0]-y[0]||x[1]-y[1]);
+ if(at.length)o.count={at,by};else delete o.count;a.sequence[i]=tidyBlock(o);markArr()}
+function countMeter(){if(S.made)return S.made;const m=String(S.meter||"").match(/^(\d+)\/(\d+)$/);return {numerator:m?+m[1]:4,denominator:m?+m[2]:4}}
 const fadeText=f=>f==="all"?"the whole part":f==="pre"?"a bar before it (pre-fade)":Math.round(f*100)/100+(f===1?" bar":" bars");
 function setLabel(t){const a=curArr();const i=selList()[0];t=t.trim();if(i==null||!t)return;const o=asObj(a.sequence[i]);
  if(o.audio==null&&srcOf(i)!=null)o.audio=srcOf(i);o.name=t;a.sequence[i]=tidyBlock(o);markArr()}

@@ -99,7 +99,7 @@ def built(tmp_path_factory):
         yield _build(_tracks_folder(tmp / "Tracks"))
 
 
-def _build(root: Path, production=None) -> Path:
+def _build(root: Path, production=None, last=("Chorus", "Verse 1", "Ending")) -> Path:
     items = [{"id": "h", "position": 1, "kind": "header", "title": "Gathering"},
              {"id": "w", "position": 2, "kind": "item", "title": "Welcome", "length": 60},
              {"id": "a", "position": 3, "kind": "song", "title": "Quiet Harbor", "key": "F#"},
@@ -108,7 +108,7 @@ def _build(root: Path, production=None) -> Path:
              {"id": "d", "position": 6, "kind": "song", "title": "Morning Road", "key": "C"}]
     state = {"plan": {"id": "made-up", "local": True, "service_type": "Sunday", "title": "Example", "date": "2026-11-22"},
              "plan_items": items,
-             "songs": {"d": {"key": "Bb", "arrangement": {"name": "Turned", "sequence": ["Chorus", "Verse 1", "Ending"]}}},
+             "songs": {"d": {"key": "Bb", "arrangement": {"name": "Turned", "sequence": list(last)}}},
              "transitions": {"a|b": {"gap": 2}, "c|d": {"gap": 5}}}
     if production is not None:
         state["production"] = production
@@ -263,3 +263,22 @@ def test_the_set_is_made_for_the_controller_the_service_picked(tmp_path, monkeyp
     assert sent({"controller": "nanokontrol2"}) == ([("false", "0", str(n)) for n in (32, 33, 34, 35)], ("false", "0", "41"), ("false", "0", "42"))
     assert sent({}) == ([("true", "9", str(n)) for n in (40, 41, 42, 43)], ("true", "9", "48"), ("true", "9", "49"))
     assert sent({"controller": "none"}) == ([("true", "-1", "-1")] * 4, False, False)
+
+
+def test_a_count_into_a_section_is_on_the_guide(tmp_path, monkeypatch):
+    """Bar 1 of the verse and beat 3 of its bar 2, where the song also slows down into the verse."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(libcache, "_mem", None)
+    monkeypatch.setattr(songcache, "_facts", None)
+    root = _tracks_folder(tmp_path / "Tracks")
+    for name in ("Chorus", "Verse 1", "Ending", "1", "2", "3", "4"):
+        f = root / "Config" / "Guide" / made.DEFAULT_VOICE / f"English Female - {name}.wav"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        with wave.open(str(f), "wb") as w:
+            w.setnchannels(1), w.setsampwidth(2), w.setframerate(made.RATE), w.writeframes(b"\1\1" * 2000)
+    verse = {"name": "Verse 1", "slow": {"by": 4, "bars": 1}, "count": {"at": [[1, 1], [2, 3]], "by": "full"}}
+    out = _build(root, last=["Chorus", verse, "Ending"])
+    at = [c for c in _clips(out, "Sections") if c[2].startswith("Verse 1")][-1][0]
+    clips = [c for c in _clips(out, "Guide") if c[4] == made.CUE_WAV]
+    guide = [(a - at, b - at) for a, b, _n, _k, f in _clips(out, "Guide +GUIDE") if f.endswith(made.CUE_WAV) and at - 5 < a < at + 6.5]
+    assert guide == [(-4, 0), (0, 4), (4, 6), (6, 12)]            # Verse 1 2 3 4, 1 2 3 4, 1 2, and the song's own Guide again

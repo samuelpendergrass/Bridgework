@@ -127,6 +127,14 @@ makes `dist/Bridgework.mcpb`. Each release has it too, with the same version num
 [the newest one](https://github.com/samuelpendergrass/Bridgework/releases/latest/download/Bridgework.mcpb). Open Bridgework, then
 double-click that file and choose Install. Claude doesn't update it by itself: to update, install the newer file the same way.
 
+### Counting in to a section
+
+In the Song editor's Arrangements, select a section and press **Count in** beside Guide cue: the Guide counts the bar before it
+("Chorus, 2, 3, 4"), in place of what it said there. The arrow on the button picks other bars of the section to count in to, several if you
+like, and how a bar is counted in the song's meter, as on the Song tab. Each count has a marker above the waveform. Drag it, or click it and
+press ← or →, to count in to another beat.
+The numbers are always the real beats, so a count to beat 3 says "1, 2, 3, 4, 1, 2". The numbers and names come from `Config/Guide`.
+
 ### Changing a song for one service
 
 For a down chorus or a cut that's only for this weekend, open the song in the service and click

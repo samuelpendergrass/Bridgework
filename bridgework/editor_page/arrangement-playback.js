@@ -7,19 +7,18 @@ function apPart(beat){const k=arrBody().findIndex(b=>beat>=b.start-1e-6&&beat<b.
 // The section panel shows the part that plays, from where each one starts. Another picked by hand stays until the next one starts, and it
 // waits while something is being changed: a drag, typing, a list that's open, bars picked and not used yet, or a change a moment ago
 function apFollow(){const a=curArr();if(!a||isRO(a))return;const i=apPart(apTime());if(i==null||i===apShown)return;const f=document.activeElement;
- if(apShut||apHeld||dragData||addAt!=null||bsel.size>1||barPick||barHold&&barRange||(barSel!=null||barDot)&&Date.now()-apHand<8000||f&&/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName))return;
+ if(apShut||apHeld||countOpen||dragData||addAt!=null||bsel.size>1||barPick||barHold&&barRange||(barSel!=null||barDot)&&Date.now()-apHand<8000||f&&/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName))return;
  apShown=i;if(bsel.size===1&&bsel.has(i))return;const r=barRows;setSel([i]);barRows=r;draw()}
 let apUntil=null;      // where it stops by itself: the end of the section being played (barPlay)
 function apTime(){return ap?ap.p0+(AC.currentTime-ap.at)*(ap.bpm||S.bpm)/60:apP}
 function apStop(reset){if(ap){const L=arrLayout;apP=Math.min(apTime(),L&&L.beats?L.beats:0);ap.srcs.forEach(x=>{try{x.stop()}catch(e){}});ap=null;apUntil=null;apShown=null}if(reset)apP=0;apPaint()}
-// runs of the song played straight on; the Guide switches a bar early at every cut
-function apRegions(L,kind,name){const n=S.numerator||4,out=[];
+// runs of the song played straight on. The Guide's come from the build (it switches a bar early at every cut, and counts in)
+function apRegions(L,kind,name){const out=[];
+ if(kind==="guide"&&L.regions)return L.regions.guide.map(r=>({...r,fin:0,fout:0}));
  if((kind===""||kind==="vocal")&&L.regions)return ((L.regions.tracks||{})[name]||L.regions[kind===""?"stems":"vocal"]).map(r=>({s0:r.s0,s1:r.s1,d0:r.d0,d1:r.d1,fin:r.fin||0,fout:r.fout||0}));
- L.blocks.forEach(b=>{if(kind==="vocal"&&(b.no_lyrics||b.no_vocals))return;if(kind==="guide"&&b.guide_off)return;let s0=b.src_start,s1=b.src_end;
-  if(kind==="guide"&&b.guide){s0=b.guide[0];s1=s0+Math.min(b.src_end-b.src_start,b.guide[1]-b.guide[0])}
+ L.blocks.forEach(b=>{if(kind==="vocal"&&(b.no_lyrics||b.no_vocals))return;const s0=b.src_start,s1=b.src_end;
   const l=out[out.length-1];
   if(l&&Math.abs(l.s1-s0)<1e-6&&Math.abs(l.d1-b.start)<1e-6){l.s1=s1;l.d1=b.start+(s1-s0)}else out.push({s0,s1,d0:b.start,d1:b.start+(s1-s0)})});
- if(kind==="guide"){for(let k=1;k<out.length;k++){const p=out[k-1],c=out[k],lead=Math.min(n,c.s0,p.s1-p.s0);p.s1-=lead;p.d1-=lead;c.s0-=lead;c.d0-=lead}}
  return out}
 // what the arrangement plays: the stems with or without Click and Guide, or the reference (with the Guide)
 const AP_MIX=[["cgt","Click + Guide + Tracks"],["gt","Guide + Tracks"],["t","Tracks"],["ref","Reference"]];

@@ -283,6 +283,8 @@ def clean_arrangements(items, imported: str = "") -> list:
                     item["alt"] = re.sub(r"\s+", " ", x["alt"]).strip()[:40]
                 if isinstance(x.get("cue"), int) and not isinstance(x.get("cue"), bool) and x["cue"] >= -1:
                     item["cue"] = x["cue"]                           # the Guide cue chosen by hand (-1: none)
+                if arrange.item_count(x):
+                    item["count"] = arrange.item_count(x)            # the Guide counts into it, or into some of its bars
                 f = x.get("fadein")
                 if f in ("all", "pre") or (arrange.amount(f, 200) or 0) > 0:
                     item["fadein"] = f if f in ("all", "pre") else arrange.amount(f, 200)        # ... and in at its start (or a bar early)
@@ -355,6 +357,7 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
                "guide_off": p.guide_off, "guide_says": says(p), "alt": p.lyric_alt, "guide_lib": bool(p.guide_lib),
                "guide_missing": not p.guide_off and not p.guide_lib and w is not None and not has_cue(p.name)
                and arrange.item_cue(w) is None,
+               "counts": p.counts,
                "count_in": i == 0 and si.is_count_in(p.name)}
               for i, (p, w) in enumerate(zip(placements, [None] * (len(placements) - len(items)) + items))]
     # what the stems actually play, with the pre-fades and bleeds worked out, for listening in the browser
@@ -374,6 +377,8 @@ def arrangement_layout(song: si.Song, sequence) -> dict:
                 "set": {"file": set_rel, "key": ss.key, "bpm": ss.bpm,
                         "notes": [n.split("] ", 1)[-1] for n in ss.notes if n.startswith("[")]},
                 "plan": setaudio.play_plan(ss)}
-    regions = {"stems": play(si.swapped(placements)), "vocal": play(si.swapped(placements, vocal=True)),
+    guide = [{"s0": r.src_start, "s1": r.src_end, "d0": r.dst_start, "d1": r.dst_end}
+             for r in si.stem_regions("Guide", placements, song.numerator)]
+    regions = {"guide": guide, "stems": play(si.swapped(placements)), "vocal": play(si.swapped(placements, vocal=True)),
                "tracks": {t: play(si.swapped(placements, vocal=si.is_vocal(t), track=t)) for t in sorted({t for p in placements for t in (*p.tracks, *p.fades)})}}
     return {"blocks": blocks, "cuts": cuts, "beats": beats, "regions": regions, "click_end": si.click_end(song, placements)}

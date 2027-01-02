@@ -267,6 +267,18 @@ def item_cue(x):
     return v if isinstance(v, int) and not isinstance(v, bool) and v >= -1 else None
 
 
+def item_count(x) -> Optional[dict]:
+    """Where the Guide counts in for a block, and how: {"at": [[bar, beat], ...], "by"}. A count leads to that bar and beat of the block
+    ([1, 1] is its start; beats are the meter's own, six in 6/8). "by" is "full" or the parts of the bar, one count each ("3+3").
+    None: nowhere."""
+    v = x.get("count") if isinstance(x, dict) else None
+    if not isinstance(v, dict) or not re.fullmatch(r"full|\d+(\+\d+)+", str(v.get("by") or "")) or not isinstance(v.get("at"), list):
+        return None
+    at = sorted({(p[0], p[1]) for p in v["at"] if isinstance(p, (list, tuple)) and len(p) == 2
+                 and all(isinstance(k, int) and not isinstance(k, bool) for k in p) and 1 <= p[0] <= 200 and 1 <= p[1] <= 15})
+    return {"at": [list(p) for p in at], "by": v["by"]} if at else None
+
+
 def vocals_off(x) -> bool:
     """A block that plays another section's audio with the vocal tracks silent: {"vocals": false}. Without it they play, as
     they did in arrangements saved before there was a choice."""
@@ -280,7 +292,7 @@ def wants_audio_guide(x) -> bool:
 
 def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
     """Placements for the arrangement, and how many cut points it has."""
-    from . import setaudio
+    from . import made, setaudio
     if setaudio.set_of(sequence):              # a set arrangement: where the set itself plays its parts
         return setaudio.placements(song, sequence)
     secs = source_sections(song)
@@ -311,7 +323,7 @@ def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
         t += b - a
     raw = [x for x in sequence if not is_count_in(item_parts(x)[0])]
     slots = getattr(song, "cue_slots", None) or {}
-    for x, (wanted, _, lyr), j, k, has_own in zip(raw, items, picks, own, named):
+    for at, (x, (wanted, _, lyr), j, k, has_own) in enumerate(zip(raw, items, picks, own, named)):
         _, a, b = body[j]
         if item_bars(x):
             b = min(b, a + item_bars(x) * song.numerator)       # a shortened section plays its first bars
@@ -324,7 +336,12 @@ def place(song: Song, sequence: Sequence) -> Tuple[List[Placement], int]:
             guide = (secs[cue][1], secs[cue][2]) if abs(secs[cue][1] - a) > 1e-6 else None
         elif cue is None and not has_own and not wants_audio_guide(x) and si.cue_key(wanted) in slots:
             guide, lib = slots[si.cue_key(wanted)], wanted      # the song's Guide has no such cue: the cue folder's
-        out.append(Placement(wanted, a, b, t, guide=guide, lyric_src=lyr if isinstance(lyr, int) else None,
+        says = "" if cue == -1 else lib or next((n for n, s, _ in secs if abs(s - (guide[0] if guide else a)) < 1e-6), "")
+        if cue is None and not wants_audio_guide(x):
+            says = wanted                       # its own name, even where the song's Guide can't say it
+        counts = made.counts(song, item_count(x), says, b - a, out[-1] if out else None,
+                             seq[at + 1] if at + 1 < len(raw) and item_cue(raw[at + 1]) != -1 else "")
+        out.append(Placement(wanted, a, b, t, guide=guide, counts=counts, lyric_src=lyr if isinstance(lyr, int) else None,
                              fade=item_fade(x, b - a, song.numerator), fade_in=fin, pre=pre, xl=max(0.0, -bleed), xr=max(0.0, bleed),
                              hard=("l" if bleed < 0 else "r") if bleed and x.get("hard") else "", cut=isinstance(x, dict) and x.get("cut") is True,
                              cross=tuple(v * song.numerator / 4 for v in item_cross(x)) if item_cross(x) is not None else None,

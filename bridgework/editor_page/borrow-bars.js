@@ -292,6 +292,7 @@ function barsPanel(l,V){if(!l.length)return $("div",{class:"arrtools arrhint"},$
  const box=$("div",{class:"barbox"},partHead(l,V),
   ...barTools(V),
   row($("div",{class:"barlabel"}),$("div",{class:"barruler",style:"padding-left:"+100*L/W+"%"},...Array.from({length:n},(_,k)=>$("span",{style:"width:"+100/(W-L)+"%",text:String(k+1),title:"Click to play from here",onclick:e=>{const r=e.currentTarget.getBoundingClientRect();apSeek(V.b.start+(k+Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)))*N)}})))));
+ const counts=countLane(V);if(counts)box.append(row($("div",{class:"barlabel lbl",text:"Count in"}),counts));
  for(const t of [null,...(barOpen?stems.map(s=>s.name):[])]){const on=picked().includes(t);
   box.append(row($("button",{class:"barlabel"+(on?" cur":"")+(t!=null&&changed.includes(t)?" own":""),"aria-pressed":on?"true":"false",title:t==null?"Change all the tracks together":"Change "+t+" alone. ⌘-click or ⇧-click to pick several"+(changed.includes(t)?"\nIt’s changed on its own here":""),
    onclick:e=>{if(e.shiftKey&&t!=null&&barRows.length){const z=stems.map(s=>s.name),x=z.indexOf(barRows[0]),y=z.indexOf(t);barRows=[barRows[0],...z.slice(Math.min(x,y),Math.max(x,y)+1).filter(k=>k!==barRows[0])]}else{const d=barDot,g=barRange,s=barSel;pickRow(t,e.metaKey||e.ctrlKey);if(e.metaKey||e.ctrlKey){barDot=d;barRange=g;barSel=s}else barRange=g}draw()}},t==null?"All tracks":t),partLane(V,t)))}
