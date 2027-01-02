@@ -130,11 +130,6 @@ function takeBars(s,a,b,n,rows,i){const m=secBars(s),bars=Math.min(b-a,m),from=M
  barsEdit(q=>{for(const t of rows)rowPut(q,i,t,withRun(rowList(q,i,t),null,{at:a,bars,one:bars,audio:s.index,from}).filter(w=>w.off||w.audio!==ownOf(i)||w.from!==w.at))});return [a,a+bars]}
 
 // ---- how it looks ----
-const hueOf=c=>{const m=/^#(..)(..)(..)$/.exec(c);if(!m)return null;const [r,g,b]=m.slice(1).map(x=>parseInt(x,16)),hi=Math.max(r,g,b),d=hi-Math.min(r,g,b);
- return d<12?null:60*(hi===r?((g-b)/d+6)%6:hi===g?(b-r)/d+2:(r-g)/d+4)};
-const hueNear=(a,b,by)=>{const d=Math.abs(a-b)%360;return Math.min(d,360-d)<by};
-// a borrowed piece's color: its section's, unless that's too close to the part's own to tell them apart
-function lentColor(own,name){const a=secColor(own),b=secColor(name),x=hueOf(a),y=hueOf(b);return a!==b&&(x==null||y==null?x!==y:!hueNear(x,y,18))?b:x!=null&&hueNear(x,155,45)?"var(--violet-strong)":"var(--green-strong)"}
 // the waveform: all the song's tracks together (no Click or Guide), from the server's outlines of each file
 const barWaveOf={};
 function barWaves(files=barStems()){const key=files.map(s=>s.file).join("|");if(barWaveOf[key])return barWaveOf[key];
@@ -142,12 +137,20 @@ function barWaves(files=barStems()){const key=files.map(s=>s.file).join("|");if(
  (async()=>{for(const s of files){try{const r=await fetch("api/peaks?n=8000&file="+encodeURIComponent(s.file));if(!r.ok)continue;const j=await r.json();
    if(j.p&&j.p.length&&j.s){W.got.push({p:j.p,s:j.s,file:s.file,vocal:!!s.vocal,name:s.name});delete W.top[""];document.querySelectorAll("canvas.barwave").forEach(c=>{if(c._t==null||c._t===s.name)c._paint()});wavesPaint()}}catch(e){}}})();return W}
 function waveAt(W,sec,sing,t){let v=0;for(const g of W.got)if(t!=null?g.name===t:sing||!g.vocal)v+=g.p[Math.floor(sec/g.s*g.p.length)]||0;return v}
-// bars of the song from beat `beat`, the first `one` over and over, from `skip` bars in; for one track or all of them
-function barCanvas(beat,bars,one,sing,t,skip=0){const PX=64,cv=$("canvas",{class:"barwave",width:Math.max(1,Math.round(bars*PX)),height:64,"aria-hidden":"true"}),N=S.numerator||4,spb=60/S.bpm;cv._t=t;
- cv._paint=()=>{const W=barWaves(),c=cv.getContext("2d"),key=t||"";c.clearRect(0,0,cv.width,64);if(!W.got.some(g=>t==null||g.name===t))return;
+// bars of the song from beat `beat`, the first `one` over and over, from `skip` bars in; for one track or all of them. ink: its color.
+// It's drawn at the size it has on the page, so once it's there (barsPaint)
+function barCanvas(beat,bars,one,sing,t,ink,skip=0){const cv=$("canvas",{class:"barwave","aria-hidden":"true"}),N=S.numerator||4,spb=60/S.bpm;cv._t=t;
+ cv._paint=()=>{const W=barWaves(),key=t||"",w=cv.clientWidth,h=cv.clientHeight,ratio=window.devicePixelRatio||1;if(!w||!W.got.some(g=>t==null||g.name===t))return;
   if(!W.top[key]){let m=0;for(let x=0;x<S.length*spb;x+=.04)m=Math.max(m,waveAt(W,x,true,t));W.top[key]=m||1}
-  c.fillStyle="#fff";c.globalAlpha=.6;for(let x=0;x<cv.width;x+=2){const h=Math.max(1,Math.min(1,waveAt(W,(beat+((skip+x/PX)%one)*N)*spb,sing,t)/W.top[key])*58);c.fillRect(x,32-h/2,1.5,h)}};
- cv._paint();return cv}
+  cv.width=Math.round(w*ratio);cv.height=Math.round(h*ratio);const c=cv.getContext("2d");c.scale(ratio,ratio);
+  c.fillStyle=ink;for(let x=0;x<w;x+=2){const y=Math.max(1,Math.min(1,waveAt(W,(beat+((skip+x/w*bars)%one)*N)*spb,sing,t)/W.top[key])*(h-4));c.fillRect(x,(h-y)/2,1.5,y)}};
+ return cv}
+const barsPaint=()=>document.querySelectorAll("canvas.barwave").forEach(c=>c._paint());
+// whether all of part i is another section's audio, chosen for it
+const lentAll=i=>{const x=curArr().sequence[i],b=partAt(i),s=x!=null&&asObj(x).audio!=null&&b&&secAt(b.index);return !!s&&s.name!==bn(x)};
+// a waveform's color. All the tracks together: their section's, as on the arrangement. One track: white, and the section's only where it's another one's
+function pieceInk(j,t,s){const own=secAt((partAt(j)||{}).index),name=s.run?secAt(s.run.audio).name:own?own.name:bn(curArr().sequence[j]);
+ return t==null||(s.run?s.run.audio!==(own||{}).index:lentAll(j))?waveInk(name):"rgba(255,255,255,.72)"}
 // on the part itself: stripes where it plays another section's audio. Its waveform, under them, has that section's color
 function swapMarks(i,all){const n=blockBars(i);return !n?[]:(all?[{at:0,bars:n}]:swapRuns(i)).map(r=>$("div",{class:"aswap",style:`left:${100*r.at/n}%;width:${100*r.bars/n}%`}))}
 const runText=r=>barsText(r.at,r.bars).replace("bar","Bar")+(r.bars===1?" plays ":" play ")+secAt(r.audio).name+", "+barsText(r.from,r.one)+(r.bars>r.one?", repeated":"");
@@ -167,7 +170,7 @@ function barDrag(e,lane,W,show,done){if(e.button)return;e.preventDefault();e.sto
  addEventListener("pointermove",move);addEventListener("pointerup",up);addEventListener("pointercancel",up)}
 // rows drawn again for a change that isn't made yet
 function barsLive(V,rows,f,say){barTrial=JSON.parse(JSON.stringify(curArr().sequence));f(barTrial);const open=barOpen?barStems().map(s=>s.name):[];
- for(const t of rows.includes(null)?[null,...open]:rows){const x=document.getElementById(laneId(t));if(x)x.replaceWith(partLane(V,t,rows.includes(t)?say:null))}barTrial=null;barPaint()}
+ for(const t of rows.includes(null)?[null,...open]:rows){const x=document.getElementById(laneId(t));if(x)x.replaceWith(partLane(V,t,rows.includes(t)?say:null))}barTrial=null;barsPaint();barPaint()}
 // the dot the pointer has, moved to x for every row picked: at the same bar line. Its own row's other dots are as far as it goes
 function dotHandle(V,t,d,x0,lo,hi){const {i}=V,N=S.numerator||4,rows=rowsWith(t),has=rows.filter(r=>d.k===0||d.k===V.n||dotsOf(seqNow(),i,r).some(y=>y.k===d.k)),id=dotId(t,d);
  const put=(q,x)=>{for(const r of has)dotPut(q,i,r,d.k,d.side,x)},to=(x,free)=>Math.max(lo,Math.min(hi,free?round3(x):Math.round(x*N)/N)),says=q=>{const {v,e}=dotLen(q,i,t,d.k);return !v?"No fade":(e.b||e.a?e.cut?"Cut moved ":"Crossfade ":d.k?"Fade out ":"Fade in ")+lenText(v)};
@@ -196,13 +199,16 @@ function stretches(q,j,t){const b=partAt(j),n=blockBars(j),N=S.numerator||4,quie
  const own=z=>{if(z>k)out.push({a:k,b:z,beat:b.src_start+k*N,one:z-k,off:quiet,sing:!b.no_vocals&&!b.no_lyrics})};
  for(const r of piecesOf(rowList(q,j,t),n)){own(r.at);out.push({a:r.at,b:r.at+r.bars,beat:secAt(r.audio).start+r.from*N,one:r.one,off:r.off,sing:!!r.vocals,run:r});k=r.at+r.bars}own(n);return out}
 function partLane(V,t,say){const {i,n,L,R,W,P,own}=V,N=S.numerator||4,q=seqNow(),id=laneId(t),on=picked().includes(t),base=t==null?[]:trackBase(swapsOf(q[i]),own,isSung(t)),w=x=>100*x/W;
- const el=$("div",{class:"barlane"+(t==null?"":" half")+(on?" cur":""),id,tabindex:"-1",...rangeHandle(V,t)});
+ const el=$("div",{class:"barlane"+(t==null?" sec":" half")+(on?" cur":""),id,tabindex:"-1",...rangeHandle(V,t)});
  // the parts next to it, as far as they show
- for(const [j,from,to,x] of [[i-1,blockBars(i-1)-L,blockBars(i-1),-L],[i+1,0,R,n]])if(to>from)for(const s of stretches(q,j,t)){const a=Math.max(from,s.a),b=Math.min(to,s.b);if(b>a)el.append($("div",{class:"barpiece next"+(s.off?" off":""),style:`left:${P(x+a-from)}%;width:${w(b-a)}%;--c:${s.run&&!s.off?lentColor(bn(q[j]),secAt(s.run.audio).name):secColor(bn(q[j]))}`},s.off?null:barCanvas(s.beat,b-a,s.one,s.sing,t,a-s.a),x+a-from===-L||x+a===n?$("span",{class:"barname",text:bn(q[j])}):null))}
- for(const s of stretches(q,i,t)){const r=s.run,sel=r&&on&&r.at===barSel,name=r&&!r.off?secAt(r.audio).name:"",says=r?r.off?"Silent":name+" · "+barsText(r.from,r.one)+(r.bars>r.one?", repeated":""):s.off?"Vocals off":"";
-  el.append($("div",{class:"barpiece"+(r?"":" own")+(s.off?" off":"")+(sel?" on":"")+(r&&t!=null&&base.some(b=>alike(b,r))?" same":""),style:`left:${P(s.a)}%;width:${w(s.b-s.a)}%;--c:${name?lentColor(V.name,name):secColor(V.name)}`,
+ for(const [j,from,to,x] of [[i-1,blockBars(i-1)-L,blockBars(i-1),-L],[i+1,0,R,n]])if(to>from)for(const s of stretches(q,j,t)){const a=Math.max(from,s.a),b=Math.min(to,s.b);if(b>a)el.append($("div",{class:"barpiece next"+(s.off?" off":""),style:`left:${P(x+a-from)}%;width:${w(b-a)}%;--c:${secColor(bn(q[j]))}`},t==null&&(s.run||lentAll(j))?$("i",{class:"barstripes"}):null,s.off?null:barCanvas(s.beat,b-a,s.one,s.sing,t,pieceInk(j,t,s),a-s.a),x+a-from===-L||x+a===n?$("span",{class:"barname",text:bn(q[j])}):null))}
+ for(const s of stretches(q,i,t)){const r=s.run,sel=r&&on&&r.at===barSel,name=r&&!r.off?secAt(r.audio).name:"",says=r?r.off?"Silent":name+" · "+barsText(r.from,r.one)+(r.bars>r.one?", repeated":""):s.off?"Vocals off":"",lent=r?!r.off&&r.audio!==own:lentAll(i);
+  // on the section's own track: which audio it is, and which bars of it under that, as the arrangement has the name and length
+  const two=t==null&&(r?[name,barsText(r.from,r.one).replace("bar","Bar")+(r.bars>r.one?", repeated":"")]:[V.name,s.a===0&&s.b===n?n+(n===1?" bar":" bars"):barsText(s.a,s.b-s.a).replace("bar","Bar")]);
+  const label=two?[$("span",{class:"barname",text:two[0]}),$("small",{class:"barof",text:two[1]})]:[$("span",{class:"barname",text:says})];
+  el.append($("div",{class:"barpiece"+(r?"":" own")+(s.off?" off":"")+(sel?" on":"")+(r&&t!=null&&base.some(b=>alike(b,r))?" same":""),style:`left:${P(s.a)}%;width:${w(s.b-s.a)}%;--c:${secColor(V.name)}`,
     ...(r?{id:id+"at"+r.at,tabindex:"0",role:"button","aria-pressed":sel?"true":"false","aria-label":barsText(r.at,r.bars).replace("bar","Bar")+": "+says,onkeydown:runHandle(V,t,r,"move").onkeydown}:{})},
-   s.off?null:barCanvas(s.beat,s.b-s.a,s.one,s.sing,t),r?$("div",{class:"barband",title:says+"\nDrag this bar to move it"+(r.off?"":" · ⌥-drag to play other bars of "+name)+" · Delete puts its own audio back",...runHandle(V,t,r,"move"),onkeydown:null},$("span",{class:"barname",text:says})):says?$("span",{class:"barname",text:says}):null,
+   lent&&!r&&t==null?$("i",{class:"barstripes"}):null,s.off?null:barCanvas(s.beat,s.b-s.a,s.one,s.sing,t,pieceInk(i,t,s)),r?$("div",{class:"barband"+(lent?" lent":""),title:says+"\nDrag this bar to move it"+(r.off?"":" · ⌥-drag to play other bars of "+name)+" · Delete puts its own audio back",...runHandle(V,t,r,"move"),onkeydown:null},...label):t==null||says?label[0]:null,t==null&&!r?label[1]:null,
    ...(sel?[["start","l","Where it starts"],["end","r","Where it ends"]].map(([how,side,label])=>$("span",{class:"bargrip "+side,title:label+": drag it",...runHandle(V,t,r,how)})):[])))}
  if(on&&barRange&&barSel==null)el.append($("div",{class:"barrange",style:`left:${P(barRange[0])}%;width:${w(barRange[1]-barRange[0])}%`}));
  for(const k of [0,n])if(k?R:L)el.append($("i",{class:"baredge",style:`left:${P(k)}%`}));
@@ -221,7 +227,7 @@ function rangeHandle(V,t){const {n,L,W}=V,N=S.numerator||4,names=barStems().map(
  return {onpointerdown:e=>{if(e.button)return;const lane=e.currentTarget,box=lane.getBoundingClientRect(),k0=at(e,box),add=e.metaKey||e.ctrlKey||e.shiftKey;lane.focus({preventScroll:true});barFoc=laneId(t);
    barDrag(e,lane,W,(d,v)=>{const k=at(v,box);barRange=[Math.min(k0,k),Math.max(k0,k)+1];barHold=true;barSel=null;barDot=null;
      if(t==null)barRows=[];else{const over=names.findIndex(x=>{const r=document.getElementById(laneId(x)).getBoundingClientRect();return v.clientY>=r.top-4&&v.clientY<=r.bottom+4}),a=names.indexOf(t),z=over<0?a:over;if(over>=0||!barRows.includes(t))barRows=names.slice(Math.min(a,z),Math.max(a,z)+1)}
-     for(const x of [null,...(barOpen?names:[])])document.getElementById(laneId(x)).replaceWith(partLane(V,x,x===t?()=>({x:(barRange[0]+barRange[1])/2,text:barsText(barRange[0],barRange[1]-barRange[0]).replace("bar","Bar")}):null))},
+     for(const x of [null,...(barOpen?names:[])])document.getElementById(laneId(x)).replaceWith(partLane(V,x,x===t?()=>({x:(barRange[0]+barRange[1])/2,text:barsText(barRange[0],barRange[1]-barRange[0]).replace("bar","Bar")}):null));barsPaint()},
     (ok,moved)=>{if(!moved){const x=(e.clientX-box.left)/box.width*W-L,r=x>=0&&x<n&&piecesOf(rowList(seqNow(),V.i,t),n).find(r=>x>=r.at&&x<r.at+r.bars);pickRow(t,add);barRange=r?[r.at,r.at+r.bars]:null;barSel=r?r.at:null;apSeek(V.b.start+x*N)}draw()})}}}
 function pickRow(t,add){barSel=null;barDot=null;if(t==null)barRows=[];else if(!add)barRows=[t];else barRows=barRows.includes(t)?barRows.filter(x=>x!==t):[...barRows,t]}
 // on the arrangement itself: a part's fades and crossfades, with a dot in each of its top corners. At a crossfade they're its two ends
