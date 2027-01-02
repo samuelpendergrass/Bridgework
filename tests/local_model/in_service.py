@@ -18,7 +18,7 @@ SERVICE=[
  dict(id="sv12",say0="stop after goodness of god so we can pray",song=GS,rows={"Playback":"pauses"}),
  dict(id="sv13",say0="put a pad between goodness of god and i speak jesus",song=GS,rows={"Pad":"in E"}),
  dict(id="sv14",say0="can we get pads between all the songs",song=None,rows={"Pad":"in "}),
- dict(id="sv15",say0="what keys are we in sunday",quiet=True,say=["goodness of god: g","i speak jesus: e"]),
+ dict(id="sv15",say0="what keys are we in sunday",quiet=True,say=["goodness of god, key g","i speak jesus, key e"]),
  dict(id="sv16",say0="what still has to get done before sunday",quiet=True,say=[("ready","can't","missing")]),
  dict(id="sv17",say0="how long are the songs in this service",quiet=True,say=["come to"]),
  dict(id="sv18",say0="open the service with a 2 minute call to worship",quiet=True,say=["no countdown"]),
