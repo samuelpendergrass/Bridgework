@@ -206,8 +206,13 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .arrside h4{margin:12px 16px 2px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}button.addarr{border-style:dashed;margin-top:6px}button.mini{padding:3px 9px;font-size:12px}
 .arrhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}input.arrname{font-size:18px;font-weight:700;width:300px;padding:6px 10px}
 .arrhead button.del{color:var(--dim)}.arrhead button.del:hover{color:var(--red);border-color:var(--red)}
-.palette{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.pchip{border-left-width:5px;background:var(--panel2);padding:7px 10px;cursor:grab;font-weight:600;font-size:13px}
-.pchip small{font-weight:400;color:var(--dim);margin-left:6px;font-family:ui-monospace,Menlo,monospace;font-size:11px}
+.arrslot{position:relative}
+.aplus{flex:none;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:var(--green-bg3);color:#fff;font-size:18px;line-height:24px;cursor:pointer}.aplus:hover{filter:brightness(1.25)}.aplus.end{align-self:center;margin-left:3px}
+.agap{position:absolute;display:flex;align-items:center;justify-content:center;z-index:8;cursor:pointer}.agap .aplus{animation:aplus .13s ease-out}.agap.now .aplus{animation:none}@keyframes aplus{from{opacity:0;transform:scale(.4)}}
+.ablock.agiving{transition:flex-basis .13s ease-out,margin .13s ease-out}@media (prefers-reduced-motion:reduce){.ablock.agiving{transition:none}.agap .aplus{animation:none}}
+.achoose{position:absolute;z-index:9;width:min(640px,100%);max-height:60vh;overflow:auto;padding:10px 12px 12px;background:var(--pop);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 36px rgba(0,0,0,.5)}.achoose p{margin:0 0 6px}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:6px}.agrid .btn{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-width:0;padding:7px 10px;font-size:13px;font-weight:600;text-align:left}.agrid .btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.agrid small{margin-left:auto;flex:none;font-weight:400;font-size:11px;color:var(--dim)}
+.anear{padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--line)}.apick{display:flex;min-width:0}.apick .play{flex:none;width:28px;padding:0;font-size:11px;border-radius:8px 0 0 8px}.apick .btn{border-top-left-radius:0;border-bottom-left-radius:0;border-left:0}
 .astrip,.barbox{isolation:isolate}      /* their dots and names stay under an open menu */
 .astrip{position:relative;padding:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow-x:auto;margin-top:6px}
 .arow{position:relative;display:flex;gap:3px;min-height:58px}.arow.dropend{box-shadow:inset -4px 0 0 var(--accent);border-radius:6px}
@@ -220,12 +225,10 @@ select.occ{background:var(--bg);color:var(--text);border:1px solid var(--line);b
 .ablock>span,.ablock>small{position:relative;z-index:6}
 .ablock small.aplays{opacity:1;font-weight:600}.ablock small.gwarn{opacity:1;font-weight:700;color:var(--attn2)}
 .arrright{margin-left:auto;display:inline-flex;gap:8px}
-.pwrap{display:inline-flex;align-items:stretch}.pwrap .pplay{border-radius:6px 0 0 6px;padding:0 8px;font-size:11px;min-width:28px}
-.pwrap .pchip{border-top-left-radius:0;border-bottom-left-radius:0}
 .fadeset button{margin-left:3px}.fadeset button.on{background:var(--green-bg3);border-color:var(--green-bg3)}
 
 .afades{position:absolute;inset:0;pointer-events:none}.afades .bardot{pointer-events:auto;top:-7px;width:11px;height:11px;margin-left:-5.5px}.afades .barfade,.afades .barramp{top:0;bottom:0;z-index:1}.afades .barramp{border-radius:5px}
-.ablock .rz{position:absolute;right:0;top:0;bottom:0;width:9px;cursor:ew-resize}.ablock:hover .rz{background:rgba(255,255,255,.35)}
+.ablock .rz{position:absolute;right:0;top:0;bottom:0;width:11px;cursor:ew-resize}.ablock:hover .rz{background:rgba(255,255,255,.35)}
 .rzhint{position:fixed;z-index:50;background:#111;color:#fff;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:12px;pointer-events:none}
 .ablock.dropb{box-shadow:-5px 0 0 var(--accent)}.ablock.dropon{outline:3px dashed #fff;outline-offset:-3px}.arrtools button.on{background:var(--green-bg3);border-color:var(--green-bg3)}
 .alyrlbl{margin:8px 0 2px}.alyr{display:flex;gap:3px}.alyr span{flex:1 1 0;min-width:0;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}

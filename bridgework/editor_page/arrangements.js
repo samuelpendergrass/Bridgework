@@ -95,8 +95,6 @@ async function buildArr(){const a=curArr();if(!a||!a.sequence.length)return;if(a
   arrBuild=r.ok?{msg:j.message,log:j.log,ok:true}:{msg:j.error,ok:false}}catch(e){arrBuild={msg:"Build failed: "+e.message,ok:false}}
  S=await (await fetch("api/song")).json();draw();tellApp()}
 // ---- editing the selected blocks ----
-// a section picked from the palette: the first of its name is placed automatically (fewest cuts); a later copy of the same name is that very copy
-function seqInsert(at,p){const a=curArr();if(isRO(a))return;a.sequence.splice(at,0,p.first?p.name:{name:p.name,audio:p.index});setSel([at]);markArr()}
 function seqRemoveSel(){const a=curArr();if(isRO(a)||!bsel.size)return;const l=selList();a.sequence=a.sequence.filter((_,i)=>!bsel.has(i));
  setSel(a.sequence.length?[Math.min(l[0],a.sequence.length-1)]:[]);markArr()}
 function seqMoveSel(at,copy,mod){const a=curArr();if(isRO(a)||!bsel.size)return;const l=selList();
