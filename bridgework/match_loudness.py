@@ -10,23 +10,33 @@ What counts is what's heard. In a Bridgework service the song groups are Sends O
 Return: a track with no send up isn't heard, and **the group's own fader does nothing**, because a track's sends leave
 before it. So every track's fader in the song moves by the same amount instead. The group's fader is used only when
 the whole song really goes through it. Click and Guide don't count, and don't move.
+
+A service with Match song loudness on (`production.match_loudness` in its service.json) is matched as it's built:
+`match_build` turns the songs before the set is written. When it needs audio that hasn't been measured, nothing is
+written: `NeedsMeasuring` goes back to the page, which measures and asks for the build again. What was measured is kept
+on this Mac, so a song is listened to once.
 """
 from __future__ import annotations
 
 import gzip
+import hashlib
 import math
 import os
 import re
 import struct
+import uuid
 import xml.etree.ElementTree as ET
+from array import array
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from . import als
+from .build_notes import INFO, Note
 from .rebuild import Recording
 from .setaudio import REFERENCE, _f, _file_ref, _master, _tempo, _v
+from .shared import write_bytes
 
 HOP = 0.1                # seconds each measured power stands for
 OFF = 0.00032            # Live's lowest fader or send: -70 dB is off
@@ -112,9 +122,10 @@ def _events(holder, target: str) -> List[Tuple[float, float]]:
     return []
 
 
-def read(path: Path) -> LiveSet:
+def read(path: Path, xml: str = None) -> LiveSet:
+    """`xml`: a set that isn't written yet, and will be at `path`."""
     path = Path(path)
-    root = ET.fromstring(gzip.open(path).read())
+    root = ET.fromstring(gzip.open(path).read() if xml is None else xml.encode("utf-8"))
     top = root.find("LiveSet/Tracks")
     if top is None:
         raise ValueError(f"{path.name} isn't a Live set.")
@@ -258,6 +269,26 @@ def load(path: Path) -> LiveSet:
 _HEARD: Dict[tuple, Tuple[List[float], List[float]]] = {}      # a file: its power and peak every HOP seconds
 
 
+def _kept(key: tuple) -> Path:
+    name = hashlib.sha1(repr(key).encode("utf-8")).hexdigest()
+    return Path.home() / "Library" / "Application Support" / "Bridgework" / "Loudness" / f"{name}.f32"
+
+
+def _known(f: Path) -> Optional[Tuple[List[float], List[float]]]:
+    """What was measured of a file, now or on another day. None when it hasn't been, or the file has changed."""
+    key = _key(f)
+    if key not in _HEARD:
+        try:
+            raw = _kept(key).read_bytes()
+            a = array("f", raw[:len(raw) // 8 * 8])
+        except OSError:
+            return None
+        if not a:
+            return None
+        _HEARD[key] = a[:len(a) // 2].tolist(), a[len(a) // 2:].tolist()
+    return _HEARD[key]
+
+
 def _key(f: Path) -> tuple:
     st = f.stat()
     return str(f), st.st_size, st.st_mtime_ns
@@ -269,7 +300,7 @@ def files(live: LiveSet, song: Song) -> List[int]:
 
 def about(f: Path) -> dict:
     """What the page needs to read a file: its samples as they are, or the whole of it for the browser to decode."""
-    out = {"name": f.name, "size": f.stat().st_size, "measured": _key(f) in _HEARD}
+    out = {"name": f.name, "size": f.stat().st_size, "measured": _known(f) is not None}
     try:
         r = Recording(f)
         return dict(out, rate=r.rate, channels=r.ch, width=r.width, float=r.float, big=r.swap, bytes=r.frames * r.frame)
@@ -294,7 +325,15 @@ def audio(live: LiveSet, n: int, start: int, end: int) -> bytes:
 def heard(live: LiveSet, n: int, power: List[float], peak: List[float]) -> None:
     if not 0 <= n < len(live.files) or len(power) != len(peak):
         raise ValueError("The set doesn't play that file.")
-    _HEARD[_key(live.files[n])] = [float(x) for x in power], [float(x) for x in peak]
+    key = _key(live.files[n])
+    _HEARD[key] = [float(x) for x in power], [float(x) for x in peak]
+    if not power:                       # it couldn't be read: known for now, tried again another day
+        return
+    try:
+        _kept(key).parent.mkdir(parents=True, exist_ok=True)
+        write_bytes(_kept(key), array("f", _HEARD[key][0] + _HEARD[key][1]).tobytes())
+    except OSError:                     # only kept to save time
+        pass
 
 
 # --- how loud a song is ------------------------------------------------------------------------------------
@@ -342,7 +381,7 @@ def measure(live: LiveSet, song: Song) -> Tuple[Optional[float], Dict[str, float
         for c in t.clips:
             if c.file < 0:
                 continue
-            got = _HEARD.get(_key(live.files[c.file]))
+            got = _known(live.files[c.file])
             if got is None:
                 raise ValueError(f"{live.files[c.file].name} hasn't been measured yet.")
             power, peak = got
@@ -418,3 +457,43 @@ def change(live: LiveSet, xml: str, moves: Dict[str, float]) -> str:
 
 def default_out(path: Path) -> Path:
     return path.with_name(path.stem + " + matched loudness.als")
+
+
+# --- while a service is built ------------------------------------------------------------------------------
+
+WAITING: Dict[str, LiveSet] = {}         # builds waiting for the page to measure their audio
+
+
+class NeedsMeasuring(Exception):
+    """A build that can't match its songs yet: `build` names it in WAITING, `files` are all the set's files."""
+
+    def __init__(self, build: str, files: List[dict], todo: List[int]):
+        super().__init__("Some of the songs haven't been measured yet.")
+        self.build, self.files, self.todo = build, files, todo
+
+
+def match_build(xml: str, out: Path, notes: List[str]) -> str:
+    """A service's set, about to be written to `out`, with its songs as loud as the quietest."""
+    try:
+        live = read(out, xml)
+    except ValueError:                  # no song has audio of its own
+        return xml
+    songs = [s for s in live.songs if not NOT_A_SONG.search(s.name) and files(live, s)]
+    if len(songs) < 2:
+        return xml
+    todo = sorted({n for s in songs for n in files(live, s) if _known(live.files[n]) is None})
+    if todo:
+        build = uuid.uuid4().hex
+        while len(WAITING) > 3:
+            WAITING.pop(next(iter(WAITING)))
+        WAITING[build] = live
+        raise NeedsMeasuring(build, [about(f) for f in live.files], todo)
+    unread = sorted({live.files[n].name for s in songs for n in files(live, s) if not _known(live.files[n])[0]})
+    if unread:
+        notes.append(Note("Match song loudness couldn't read " + ", ".join(unread) + ", so the songs with them may be off.", "loudness"))
+    got = plan(live, [s.id for s in songs])
+    names, rows = {s.id: s.name for s in songs}, [r for r in got["songs"] if r["lufs"] is not None]
+    if len(rows) > 1:
+        said = ", ".join(f"{names[r['id']]} " + f"{r['db']:+.1f} dB".replace("-", "\u2212") for r in rows if abs(r["db"]) >= 0.05) or "no change needed"
+        notes.append(Note(f"Song loudness is matched to {names[got['to']]}: {said}.", INFO))
+    return change(live, xml, {r["id"]: r["db"] for r in rows})

@@ -1234,18 +1234,22 @@ async function ldLoad(path){ldStop();const n=LD.seq;Object.assign(LD,{path,D:nul
  try{const d=await api("/api/tools/loudness/read",{path});if(n!==LD.seq)return;LD.D=d;LD.path=d.path;d.songs.forEach(s=>{LD.on[s.id]=s.on})}
  catch(e){if(n!==LD.seq)return;LD.err=e.message}
  LD.busy="";ldShow()}
-async function ldMeasure(){const n=++LD.seq,D=LD.D,todo=ldFiles(),all=todo.reduce((a,i)=>a+D.files[i].size,0)||1;let past=0;
- LD.P=null;LD.err="";LD.wrote="";const bar=LD.bar=progBar();bar.set(0,"Listening to the songs");render();
- try{for(const i of todo){const f=D.files[i],url="/api/tools/loudness/audio?"+new URLSearchParams({path:LD.path,file:i});
+// listens to the files `todo` of a set (`from`: {path}, or {build} for a service being built) and tells the app what it heard.
+// `set(part, words)` shows how far; false when `going` says to stop. `skip`: one that can't be read counts as silent
+async function loudListen(from,files,todo,set,going,skip){const all=todo.reduce((a,i)=>a+files[i].size,0)||1;let past=0;
+ for(const i of todo){const f=files[i],url="/api/tools/loudness/audio?"+new URLSearchParams(Object.assign({file:i},from));
    const get=async u=>{const r=await fetch(u);if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"error "+r.status);return r.arrayBuffer()};
-   bar.set(past/all,"Listening to "+f.name);let m;
-   if(f.whole){let a;try{a=await new OfflineAudioContext(2,1,48000).decodeAudioData(await get(url))}catch(e){throw new Error("Couldn't read "+f.name+": "+e.message)}
-    m=loudPower(a.sampleRate,a.numberOfChannels);m.add(Array.from({length:Math.min(2,a.numberOfChannels)},(_,c)=>a.getChannelData(c)))}
+   set(past/all,"Listening to "+f.name);let m;
+   if(f.whole){const raw=await get(url);let a=null;try{a=await new OfflineAudioContext(2,1,48000).decodeAudioData(raw)}catch(e){if(!skip)throw new Error("Couldn't read "+f.name+": "+e.message)}
+    if(!a)m={end:()=>({power:[],peak:[]})};else{m=loudPower(a.sampleRate,a.numberOfChannels);m.add(Array.from({length:Math.min(2,a.numberOfChannels)},(_,c)=>a.getChannelData(c)))}}
    else{m=loudPower(f.rate,f.channels);const step=f.width*f.channels*(1<<20);
-    for(let p=0;p<f.bytes;p+=step){const buf=await get(url+"&from="+p+"&to="+Math.min(f.bytes,p+step));if(n!==LD.seq)return;
-     m.add(loudSamples(buf,f));bar.set((past+p)/all)}}
-   if(n!==LD.seq)return;await api("/api/tools/loudness/heard",Object.assign({path:LD.path,file:i},m.end()));f.measured=true;past+=f.size}
-  if(n!==LD.seq)return;ldStop();await ldPlan()}
+    for(let p=0;p<f.bytes;p+=step){const buf=await get(url+"&from="+p+"&to="+Math.min(f.bytes,p+step));if(!going())return false;
+     m.add(loudSamples(buf,f));set((past+p)/all)}}
+   if(!going())return false;await api("/api/tools/loudness/heard",Object.assign({file:i},from,m.end()));f.measured=true;past+=f.size}
+ return going()}
+async function ldMeasure(){const n=++LD.seq;
+ LD.P=null;LD.err="";LD.wrote="";const bar=LD.bar=progBar();bar.set(0,"Listening to the songs");render();
+ try{if(!await loudListen({path:LD.path},LD.D.files,ldFiles(),bar.set,()=>n===LD.seq))return;ldStop();await ldPlan()}
  catch(e){if(n!==LD.seq)return;ldStop();LD.err=e.message;ldShow()}}
 async function ldPlan(){LD.wrote="";LD.err="";if(ldOn().length<2||ldFiles().length){LD.P=null;ldShow();return}
  const n=++LD.seq;try{const P=await api("/api/tools/loudness/plan",ldBody());if(n!==LD.seq)return;LD.P=P}catch(e){if(n!==LD.seq)return;LD.P=null;LD.err=e.message}
@@ -3180,11 +3184,13 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
    order.push("r"+i);const x=tOf(r);if(x)mark(x,t1)})};
  const xs=(SV.saved||[]).find(y=>y.folder===P.folder)||{folder:P.folder,service_type_id:P.service_type_id||SV.st,service_type:P.service_type,plan_id:SV.plan,dates:P.plan&&P.plan.dates};
  const card=glancePanel(xs,{d:P,pre:cdLen+ctw,total:t,fill});card.classList.add("overview");
- const allPad=T.length&&T.every(x=>x.pad);
+ const allPad=T.length&&T.every(x=>x.pad),loud=!!S.production.match_loudness;
  card.prepend(h("div",{class:"cardhead"},h("h3",{text:"Service"}),h("span",{class:"dim",style:"font-size:12px",text:"Click an item to edit it, or a number between two songs for the bars between them · ← → move between them"}),h("div",{class:"grow"}),
   P.local?h("button",{class:"btn small",onclick:addItem,title:"Add an item after the selected one"},"+ Add item"):"",
-  T.length?h("button",{class:"chip"+(allPad?" on":""),"aria-pressed":allPad?"true":"false",title:allPad?"Click to remove every pad":"Add a pad to each transition that has none",
-   onclick:()=>svEdit(s=>T.forEach(x=>{const t=s.transitions[x.key]=s.transitions[x.key]||{};if(allPad){if(x.isOp)t.pad=false;else delete t.pad;if(!Object.keys(t).length)delete s.transitions[x.key]}else if(!x.pad)t.pad=newPad(x)}),true)},"♪ Pad every transition"):""));
+  h("div",{class:"chips"},T.length?h("button",{class:"chip"+(allPad?" on":""),"aria-pressed":allPad?"true":"false",title:allPad?"Click to remove every pad":"Add a pad to each transition that has none",
+   onclick:()=>svEdit(s=>T.forEach(x=>{const t=s.transitions[x.key]=s.transitions[x.key]||{};if(allPad){if(x.isOp)t.pad=false;else delete t.pad;if(!Object.keys(t).length)delete s.transitions[x.key]}else if(!x.pad)t.pad=newPad(x)}),true)},"♪ Pad every transition"):"",
+   P.items.filter(r=>r.song).length>1?chip(loud,"Match song loudness",()=>svEdit(s=>{if(loud)delete s.production.match_loudness;else s.production.match_loudness=true}),
+    {again:true,title:"When you build the Live set, turn each song down to match the quietest one. Your mix inside each song stays the same"}):"")));
  const body=card.querySelector(".cardbody");
  if(pv&&pv.error)body.prepend(h("div",{class:"errbox",text:"Couldn't lay out the service: "+pv.error}));
  else if(!pv)body.prepend(h("div",{class:"note",style:"margin:0 0 10px",text:P.missing?"Transitions show once every song is in the library.":P.local?"Add items, then link a Library song to each song item. Drag items to reorder them.":"No songs in this plan."}));
@@ -4423,8 +4429,8 @@ const slowBy=by=>(by>0?"−":by<0?"+":"")+fmtBpm(Math.abs(by));
 const slowBeats=n=>{const v=Math.round(n*100)/100;return v+(v===1?" beat":" beats")};
 
 let buildT=null;
-async function buildProgress(){if(!SV.building)return;try{const p=await api("/api/service/build/progress");if(SV.building&&JSON.stringify(p)!==JSON.stringify(SV.prog)){SV.prog=p;render()}}catch(e){}
- if(SV.building)buildT=setTimeout(buildProgress,400)}
+async function buildProgress(){if(!SV.building||SV.listening)return;try{const p=await api("/api/service/build/progress");if(SV.building&&!SV.listening&&JSON.stringify(p)!==JSON.stringify(SV.prog)){SV.prog=p;render()}}catch(e){}
+ if(SV.building&&!SV.listening)buildT=setTimeout(buildProgress,400)}
 function buildProgressBox(){const p=SV.prog||{},b=SV.bar;b.set(p.total?p.done/p.total:null,p.step||sea("Building the Live set…","build"));
  return h("div",{role:"status"},b.el,p.step&&/^Making/.test(p.step)?h("div",{class:"dim",style:"font-size:12px;margin-top:6px",text:"Made once and kept in Config/Production, so later builds skip this."}):"")}
 // Build Live set: a window shows progress, then the built set drawn small, one lane per kind of track, with a mark where
@@ -4432,8 +4438,13 @@ function buildProgressBox(){const p=SV.prog||{},b=SV.bar;b.set(p.total?p.done/p.
 // Plain information is folded away. Closed, it can be opened again from the Build bar until the next build.
 let BS=null;      // {label, plan, building, result, ready, sel: the open mark, more, went: a fix was opened, hidden}
 async function runBuild(st,plan,label,after){if(SV.building)return;svClose();SV.building=true;SV.prog=null;SV.bar=progBar();const B=BS={label,plan,building:true};render();
- clearTimeout(buildT);buildT=setTimeout(buildProgress,300);let res;
- try{res=await api("/api/service/build",{st,plan,gap:SV.gap!=null?SV.gap:(SET?SET.gap:1),lyrics:svLyrics()})}catch(e){res={error:e.message}}
+ const poll=()=>{clearTimeout(buildT);buildT=setTimeout(buildProgress,300)},body={st,plan,gap:SV.gap!=null?SV.gap:(SET?SET.gap:1),lyrics:svLyrics()};poll();let res;
+ try{res=await api("/api/service/build",body);
+  if(res.measure){const m=res.measure;SV.listening=true;      // Match song loudness: audio nobody has listened to yet, then the build again
+   try{await loudListen({build:m.build},m.files,m.todo,(part,words)=>{const p=SV.prog={step:words||(SV.prog||{}).step,done:part,total:1};SV.bar.set(p.done,p.step)},()=>true,true)}
+   finally{SV.listening=false;SV.prog=null}
+   poll();res=await api("/api/service/build",body);if(res.measure)throw new Error("The songs changed while they were being measured. Build the Live set again.")}}
+ catch(e){res={error:e.message}}
  SV.building=false;SV.bar.stop();Object.assign(B,{building:false,result:res,fine:new Set((SV.P&&SV.P.state&&SV.P.state.build_fine)||[])});
  if(after)B.ready=after(res);render()}
 async function buildService(){const P=SV.P;if(!P)return;
