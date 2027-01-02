@@ -69,7 +69,7 @@ def test_what_isnt_about_a_past_set_is_left_alone(text):
 
 
 def test_who_was_on_a_part(root, model, church):  # noqa: F811
-    band = [("Pat Example", "Drums", "C"), ("Lee Example", "Bass", "C"), ("Kim Example", "Electric Guitar", "D"), ("Jo Example", "EG 1", "C")]
+    band = [("Pat Example", "Drums", "C"), ("Lee Example", "Bass", "C"), ("Kim Example", "Electric Guitar", "D"), ("Jo Example", "EG 1", "U")]
     church.plans["94"] = ("2026-11-29", "A", [("", "Lead: Robin")], band)
     church.plans["93"] = ("2026-11-22", "Bb", [], [("Ann Example", "Drums", "C")])
     c = chat.Chat(root)
@@ -77,7 +77,7 @@ def test_who_was_on_a_part(root, model, church):  # noqa: F811
     t = _say(c, "who played drums last time we did hail?")
     assert t["text"] == "Pat Example was scheduled on drums the last time you played Hail (Live), on 2026-11-29."
     assert t["table"]["rows"][:2] == [["2026-11-29", "Pat Example"], ["2026-11-22", "Ann Example"]] and not model.asked
-    assert _say(c, "what about electric?")["text"].startswith("Jo Example was scheduled on electric guitar")            # Kim declined
+    assert _say(c, "what about electric?")["text"].startswith("Jo Example (not confirmed) was scheduled on electric guitar")            # Kim declined
     assert _say(c, "and before that?")["text"].startswith("Nobody was scheduled on electric guitar the time before that")
     t = _say(c, "who was in the band last time we did hail?")
     assert t["text"].startswith("3 people were scheduled the last time") and "Lee Example (Bass)" in t["table"]["rows"][0][1]
@@ -86,10 +86,16 @@ def test_who_was_on_a_part(root, model, church):  # noqa: F811
 
 def test_the_record_says_who_when_planning_center_cant(root, model, monkeypatch):  # noqa: F811
     _rec(root, _day(-7), [_song()], people=[{"name": "Pat Example", "position": "Drums", "status": "confirmed", "person": "1", "team": "Band"},
-                                            {"name": "Ann Example", "position": "Drums", "status": "declined", "person": "2", "team": "Band"}])
+                                            {"name": "Ann Example", "position": "Drums", "status": "unconfirmed", "person": "2", "team": "Band"}])
 
     def signed_out(*a, **k):
         raise pc.NotSignedIn("Sign in first.")
     monkeypatch.setattr(pc, "Client", signed_out)
     t = _say(chat.Chat(root), "who was on drums last time we did hail?")
-    assert t["text"].startswith("Pat Example was scheduled on drums") and "when the set was built" in t["text"] and "Ann" not in json.dumps(t["table"])
+    assert t["text"].startswith("Pat Example (Drums) and Ann Example (Drums, not confirmed) were scheduled on drums") and "when the set was built" in t["text"]
+
+
+def test_a_singer_who_never_confirmed_is_said_to_be_so(root, model, church):  # noqa: F811
+    church.plans = {"94": ("2026-11-29", "A", [], [("Robin Example", "Vocals", "U"), ("Mark Example", "Vocals", "D")])}
+    assert "Robin (not confirmed) was scheduled for Vocals" in past.last_played("Hail", "Robin")
+    assert "Mark" not in past.last_played("Hail", "Mark").replace("I didn’t find Mark", "")

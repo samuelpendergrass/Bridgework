@@ -35,7 +35,7 @@ TAG = re.compile(r"(?<!with )(?<!with a )(?<!w/ )(?<!w/)(?<!\+ )(?<!and )(?<!& )
 ONLY_TAG = re.compile(r"^\W*(just |only |as )?(a |the )?tag( only)?\W*$", re.I)       # a note such as "tag the chorus" is about a full one
 ANYWHERE = re.compile(r"\b(any ?where|any (other )?services?|(all|every|other)( of)?( our| the)? services?)\b", re.I)
 WHO = re.compile(r"\b(who|whose|leads?|led|leader|sang|sung|sings?)\b", re.I)
-WRITTEN = 2                        # the kind of file what was read is kept in: 1 was without an item's details
+WRITTEN = 3                        # the kind of file what was read is kept in: 1 was without an item's details, 2 without who had confirmed
 _SONGS: dict = {}
 _PLANS: dict = {}                  # the lists of past services, for KEEP seconds
 _TEAM: Dict[str, List[dict]] = {}  # who was scheduled, by plan
@@ -330,10 +330,14 @@ def on_part(title: str, label: str, part: Optional[re.Pattern], times: List[dict
     """The answer, from each time's team ([{name, position}])."""
     def names(team: List[dict]) -> List[str]:
         by: Dict[str, List[str]] = {}
+        unsure = set()
         for m in team:
             if part is None or part.search(m["position"]):
                 by.setdefault(m["name"], []).append(m["position"])
-        return [f"{n} ({', '.join(dict.fromkeys(x for x in ps if x))})" if any(ps) and (part is None or len(by) > 1) else n for n, ps in by.items() if n]
+                if m.get("status") == "unconfirmed":
+                    unsure.add(m["name"])
+        aside = {n: [x for x in dict.fromkeys(ps) if x and (part is None or len(by) > 1)] + ["not confirmed"] * (n in unsure) for n, ps in by.items()}
+        return [n + (f" ({', '.join(a)})" if a else "") for n, a in aside.items() if n]
     told.update(at=at, title=title, part=label)
     got, when = names(times[0]["team"]), ("the time before that" if earlier else "the last time") + f" you played {title}, on {times[0]['at']}"
     if not times[0]["team"]:
@@ -397,6 +401,12 @@ def _lead(client: pc.Client, play: dict, person: str = "") -> dict:
     return got
 
 
+def _unsure(play: dict, name: str) -> str:
+    """" (not confirmed)" for someone who never said they'd be there."""
+    mine = [m for m in _TEAM.get(play["plan_id"], []) if _is(name, m["name"]) or m["name"] == name]
+    return " (not confirmed)" if mine and all(m.get("status") == "unconfirmed" for m in mine) else ""
+
+
 def _led(client: pc.Client, play: dict) -> str:
     got = _lead(client, play)
     return f" The song’s note says {_quote([got['line']])}." if got["who"] else " Planning Center doesn’t say who led it."
@@ -426,7 +436,7 @@ def _answer(client: pc.Client, title: str, person: str, plays, told: dict, found
         team = _team(client, p)
         as_ = list(dict.fromkeys(m["position"] for m in team if _is(person, m["name"])))
         if as_:
-            maybe = f"Probably {_key(p)}, on {_at(p)}{as_tag}. {person} was scheduled" \
+            maybe = f"Probably {_key(p)}, on {_at(p)}{as_tag}. {person}{_unsure(p, person)} was scheduled" \
                     + (f" for {_names([a for a in as_ if a])}" if any(as_) else "") + " that day, but no note says who led the song."
             found.append((p, "scheduled"))
             tag, until = p["tag"], n + 1 + FURTHER
@@ -504,7 +514,7 @@ def _shown(client: pc.Client, title: str, person: str, plays, found: list, said:
     elif how == "noted":
         line = f"{person} {'' if mine['sure'] else 'probably '}led {title}{key} on {on(p)}{tag}."
     elif how == "scheduled":
-        line = f"Probably {_key(p)}, on {on(p)}{tag}. {person} was scheduled, but no note says who led."
+        line = f"Probably {_key(p)}, on {on(p)}{tag}. {person}{_unsure(p, person)} was scheduled, but no note says who led."
     else:
         line = said
     if person and how:
@@ -527,6 +537,6 @@ def _shown(client: pc.Client, title: str, person: str, plays, found: list, said:
         note = f"The song’s note on {when}: {_quote([mine['line']])}" if mine["line"] else ""
     else:
         note = " ".join(x for x in ("" if asks and how == "last" else f"Nothing written on the song on {when} says who led it.",
-                                    f"{singing[0]} was the only one scheduled to sing on {when}." if len(singing) == 1 else "") if x)
+                                    f"{singing[0]}{_unsure(p, singing[0])} was the only one scheduled to sing on {when}." if len(singing) == 1 else "") if x)
     return {"line": line, "table": {"head": ["When", "Led by", "Key", "Arrangement"], "rows": [row(x) for x in rows], "on": next(i for i, x in enumerate(rows) if x is p),
                                     "first": FIRST, "of": "times", "note": note}}

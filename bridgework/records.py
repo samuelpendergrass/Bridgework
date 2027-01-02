@@ -175,7 +175,7 @@ def _plain(r: dict) -> dict:
 
 def read_plan(client, type_id: str, plan_id: str, wait: float = WAIT) -> dict:
     """Everything about a plan worth having later, as Planning Center gives it: {"read_at", "plan", "items", "included" (their songs,
-    arrangements, keys and notes), "notes", "times", "team" (everyone asked, with what they said), "needed" (positions not filled), "missing": what couldn't be read}."""
+    arrangements, keys and notes), "notes", "times", "team" (without anyone who declined), "needed" (positions not filled), "missing": what couldn't be read}."""
     at = f"/service_types/{type_id}/plans/{plan_id}"
     got: Dict[str, list] = {}
     included: Dict[tuple, dict] = {}
@@ -197,8 +197,9 @@ def read_plan(client, type_id: str, plan_id: str, wait: float = WAIT) -> dict:
             try:
                 rows = []
                 for r, inc in client.all(at + "/team_members", **more):
-                    rows.append(_plain(r))
                     with_team.update(inc)
+                    if pc.team_status(r.get("attributes") or {}) != "declined":
+                        rows.append(_plain(r))
                 got["team"] = rows
                 return
             except Exception as e:
@@ -226,18 +227,15 @@ def read_plan(client, type_id: str, plan_id: str, wait: float = WAIT) -> dict:
     return out
 
 
-SAID = {"C": "confirmed", "U": "unconfirmed", "D": "declined"}
-
-
 def people(theirs: Optional[dict]) -> List[dict]:
-    """Everyone asked to serve, once per position: {"person" (their id in Planning Center, which stays when a name changes), "name", "team",
-    "position", "status"}."""
+    """Everyone scheduled, once per position, without those who declined: {"person" (their id in Planning Center, which stays when a name changes), "name", "team",
+    "position", "status": "confirmed" or "unconfirmed"}."""
     teams = {t["id"]: t["name"] for t in (theirs or {}).get("teams") or []}
     out = []
     for r in (theirs or {}).get("team") or []:
         a, of = r["attributes"], lambda k: str((r["relationships"].get(k) or {}).get("id") or "")
         out.append({"person": of("person"), "name": a.get("name") or "", "team": teams.get(of("team"), ""), "position": a.get("team_position_name") or "",
-                    "status": SAID.get(a.get("status"), a.get("status") or "")})
+                    "status": pc.team_status(a)})
     return out
 
 

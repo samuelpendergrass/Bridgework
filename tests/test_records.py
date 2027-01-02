@@ -136,7 +136,7 @@ class Church:
             yield {"type": "Item", "id": "a", "attributes": {"title": "Quiet Harbor", "description": "Alto: Ann (Below Robin)"},
                    "relationships": {"song": {"data": {"type": "Song", "id": "s1"}}, "key": {"data": None}}}, {("ItemNote", "n1"): note}
         if what == "team_members":
-            for who, name, status in (("p1", "Robin Example", "C"), ("p2", "Ann Example", "D")):
+            for who, name, status in (("p1", "Robin Example", "C"), ("p2", "Ann Example", "U"), ("p3", "Kim Example", "D"), ("p4", "Lou Example", "Declined")):
                 yield ({"type": "PlanPerson", "id": "x" + who, "attributes": {"name": name, "status": status, "decline_reason": "private", "team_position_name": "Drums"},
                         "relationships": {"person": {"data": {"type": "Person", "id": who}}, "team": {"data": {"type": "Team", "id": "t1"}}}},
                        {("Team", "t1"): {"type": "Team", "id": "t1", "attributes": {"name": "Band"}}})
@@ -147,9 +147,10 @@ def test_the_plan_is_kept_as_planning_center_has_it():
     assert got["missing"] == [] and got["plan"]["attributes"]["title"] == "Hope" and "links" not in got["plan"]
     assert got["items"][0]["attributes"]["description"].startswith("Alto") and got["items"][0]["relationships"] == {"song": {"type": "Song", "id": "s1"}}
     assert got["included"][0]["attributes"]["content"] == "Lead: Robin"
-    assert "private" not in json.dumps(got)                          # that someone declined, and not why
+    assert "private" not in json.dumps(got)                          # nothing of who declined, nor why
+    assert "Kim" not in json.dumps(got) and "Lou" not in json.dumps(got)
     assert records.people(got) == [{"person": "p1", "name": "Robin Example", "team": "Band", "position": "Drums", "status": "confirmed"},
-                                   {"person": "p2", "name": "Ann Example", "team": "Band", "position": "Drums", "status": "declined"}]
+                                   {"person": "p2", "name": "Ann Example", "team": "Band", "position": "Drums", "status": "unconfirmed"}]
 
 
 def test_the_team_is_kept_without_its_teams_names():

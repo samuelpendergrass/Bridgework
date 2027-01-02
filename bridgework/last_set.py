@@ -78,7 +78,7 @@ def team(root: Path, label: str, part: Optional[re.Pattern], song: str, title: s
         if rec["people"] and (not here or kind == here) and any(s["folder"] == song or _loose_key(s["title"]) == _loose_key(title) for s in rec["songs"]):
             d = rec["service"]
             got.append({"at": past.day(d["dates"], d["date"]), "short": past.day(d["dates"], d["date"], True), "sort": d["date"] + "T00:00:00Z",
-                        "team": [p for p in rec["people"] if p["status"] != "declined"]})
+                        "team": rec["people"]})
             if len(got) == FIRST:
                 break
     if not got:
