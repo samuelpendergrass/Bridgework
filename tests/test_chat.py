@@ -1340,12 +1340,12 @@ def test_a_tag_is_named_and_the_last_full_one_given_too(root, model, church, mon
 TEAM = [{"name": "Robin Reed", "position": "Vocals"}, {"name": "Mark Hill", "position": "Vocals"}, {"name": "Ann Lee", "position": "Drums"}]
 
 
-LISTED = ("Lead: Robin\nAlto: Nikki (Below Robin)\nSoprano: Jo (Above Robin)\nTenor: Mark (Below Nikki)\n\nDouble Chorus\nDown Chorus\n\n"
+LISTED = ("Lead: Robin\nAlto: Liz (Below Robin)\nSoprano: Jo (Above Robin)\nTenor: Mark (Below Liz)\n\nDouble Chorus\nDown Chorus\n\n"
           "I will build a big intro. It's a tag but it flows right in.\n\nIntro\n| E / / / | A / / C#m | B / / / |")
 
 
 def test_who_led_comes_from_the_lead_line_and_not_everyone_named(root, model, church):  # noqa: F811
-    team = [("Robin Reed", "Vocals", "C"), ("Nicole Fox", "Vocals", "C"), ("Mark Hill", "Vocals", "C"), ("Jo Day", "Vocals", "C")]
+    team = [("Robin Reed", "Vocals", "C"), ("Elizabeth Fox", "Vocals", "C"), ("Mark Hill", "Vocals", "C"), ("Jo Day", "Vocals", "C")]
     church.plans["94"] = ("2026-11-29", "A", [("", LISTED)], team)
     church.plans["93"] = ("2026-11-22", "Bb", [], team)
     c = chat.Chat(root)
@@ -1353,10 +1353,10 @@ def test_who_led_comes_from_the_lead_line_and_not_everyone_named(root, model, ch
     asked = len(model.asked)
     t = _say(c, "who sang hail last time?")
     assert t["text"] == "Robin led Hail (Live) in A on 2026-11-29." and len(model.asked) == asked                      # nothing for the model to work out
-    assert t["table"]["note"] == "2026-11-29: Nikki on alto, Jo on soprano and Mark on tenor."
+    assert t["table"]["note"] == "2026-11-29: Liz on alto, Jo on soprano and Mark on tenor."
     t = _say(c, "and who sang it before that?")
     assert t["text"].startswith("Before that, you played Hail (Live) in Bb on 2026-11-22. Nothing written on the song says who led it.")
-    assert not any(n in chat.spelled(t) for n in ("Nicole", "Jo"))                                                    # never everyone who was scheduled
+    assert not any(n in chat.spelled(t) for n in ("Elizabeth", "Jo"))                                                    # never everyone who was scheduled
 
 
 def test_the_table_reads_few_more_services(root, model, church, monkeypatch):  # noqa: F811

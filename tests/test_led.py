@@ -3,16 +3,16 @@ import pytest
 
 from bridgework import led, planning_center as pc
 
-TEAM = [{"name": n, "position": p} for n, p in (("Robin Reed", "Vocals"), ("Mark Hill", "Vocals"), ("Ann Lee", "Vocals"), ("Nicole Fox", "Vocals"), ("Will Poe", "Vocals"), ("Bob Ray", "Drums"))]
+TEAM = [{"name": n, "position": p} for n, p in (("Robin Reed", "Vocals"), ("Mark Hill", "Vocals"), ("Ann Lee", "Vocals"), ("Elizabeth Fox", "Vocals"), ("Will Poe", "Vocals"), ("Bob Ray", "Drums"))]
 REST = "\n\nDouble Chorus\nBridge Buildup\n\nListen to the click with The River. It's a tag but it flows right into Hail.\n\nI will create a big intro.\n\nIntro\n| E / / / | A / / C#m | E"
 
 
 def test_a_part_to_a_line():
-    text = "Lead: Robin\nAlto: Nikki (Below Robin)\nSoprano: Mark (Above Robin)\nTenor: Ann (Below Nikki)\nMelody: Izzy (Below Ann)"
+    text = "Lead: Robin\nAlto: Liz (Below Robin)\nSoprano: Mark (Above Robin)\nTenor: Ann (Below Liz)\nMelody: Jo (Below Ann)"
     for team in (TEAM, []):
         got = led.read([("", text + REST)], team)
         assert got["who"] == ["Robin"] and got["sure"] and got["line"] == "Lead: Robin"
-        assert got["parts"] == [["alto", ["Nikki"]], ["soprano", ["Mark"]], ["tenor", ["Ann"]], ["melody", ["Izzy"]]]
+        assert got["parts"] == [["alto", ["Liz"]], ["soprano", ["Mark"]], ["tenor", ["Ann"]], ["melody", ["Jo"]]]
     assert led.read([("", REST)], TEAM)["who"] == []
 
 
@@ -20,7 +20,7 @@ def test_a_part_to_a_line():
     ("Robin lead, Mark & Ann bgv", ["Robin"], True), ("Robin (lead), Mark, Ann", ["Robin"], True), ("Lead: Robin, BGV: Mark, Ann", ["Robin"], True),
     ("Robin - lead\nMark - harmony", ["Robin"], True), ("Led by Robin with Mark and Ann", ["Robin"], True), ("Lead vocal Robin. Ann harmony", ["Robin"], True),
     ("Mark, Ann, Robin lead", ["Robin"], True), ("Robin and Mark lead", ["Robin", "Mark"], True), ("Lead: Robin (v1), Mark (v2)", ["Robin", "Mark"], True),
-    ("LEAD: ROBIN\nALTO: ANN", ["Robin"], True), ("lead: robin", ["Robin"], True), ("Rob lead", ["Rob"], True), ("Lead: Nikki", ["Nikki"], True),
+    ("LEAD: ROBIN\nALTO: ANN", ["Robin"], True), ("lead: robin", ["Robin"], True), ("Rob lead", ["Rob"], True), ("Lead: Liz", ["Liz"], True),
     ("Lead Vocals: Robin\nLead Guitar: Bob", ["Robin"], True), ("Robin leads, tag the chorus", ["Robin"], True), ("Robin", ["Robin"], True),
     ("V1 Robin, V2 Mark", ["Robin", "Mark"], False), ("Robin in E", ["Robin"], False), ("Alto: Ann\nMelody: Mark", ["Mark"], False),
     ("Robin/Mark/Ann", [], False), ("Lead: TBD", [], False), ("Guitar leads in", [], False), ("Ann harmony on the bridge", [], False), ("we will lead into prayer", [], False), ("", [], False)])
@@ -34,7 +34,7 @@ def test_a_category_that_says_so():
 
 
 def test_two_names_for_one_person():
-    assert led.same("Nikki", "Nicole Fox") and led.same("Rob", "Robin Reed") and led.same("Robin R.", "Robin Reed")
+    assert led.same("Liz", "Elizabeth Fox") and led.same("Rob", "Robin Reed") and led.same("Robin R.", "Robin Reed")
     assert not led.same("Ann", "Mark Hill") and not led.same("Robin Hill", "Robin Reed")
 
 
