@@ -71,7 +71,7 @@ def _told(root: Path, used: dict, said: dict, left: Optional[dict]) -> dict:
             out["follows"] = c["follows"]
         return dict(out, saved=False, next="Show this to the person. Call save_change only after they say yes.")
     if left is None:
-        return {"said": said["text"], "saved": False}
+        return {"said": chat.spelled(said), "saved": False}
     out = {"question": _keep(root, used=used, flow=left), "ask": said["text"]}
     if said.get("ask"):
         out["choices"] = [x["label"] + (f" ({x['why']})" if x.get("why") else "") for x in said["ask"]]
