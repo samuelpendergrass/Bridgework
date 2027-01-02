@@ -519,10 +519,11 @@ def item_extra(items, production) -> dict:
 def build_service(items, library: Path, template: Path, services: Path, name: str, routes=None,
                   dry_run=False, gap: float = service.GAP_BARS, gap_before=None, lyrics_version="Default",
                   propresenter_library: str = None, out: Path = None, pro_dir: Path = None,
-                  production=None, same_key_gap: float = None, report: dict = None) -> Path:
+                  production=None, same_key_gap: float = None, report: dict = None, finish=None) -> Path:
     """`report` is filled with what the app shows after a build: the sorted notes and the picture they're marked
     on (build_notes). `out` and `pro_dir` put the set and its loose presentations at fixed places (the service's
-    own folder); without them the set is written to `services` as "<name>.als" (replaced on each build)."""
+    own folder); without them the set is written to `services` as "<name>.als" (replaced on each build).
+    `finish(xml, out, notes)` has the last word on the set before it's written."""
     propresenter_library = propresenter_library or (
         Path.home() / "Documents" / "ProPresenter" / "Libraries" / "Default").as_uri()
     layout = service.lay_out(items, lambda title: find_song_folder(library, title), _overrides(routes),
@@ -550,7 +551,8 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
         out = Path(out)
         out.parent.mkdir(parents=True, exist_ok=True)
     notes, spans = [], {}
-    als.write_als(out, service.build(layout, template, out, lyrics_version, production, notes, spans))
+    xml = service.build(layout, template, out, lyrics_version, production, notes, spans)
+    als.write_als(out, finish(xml, out, notes) if finish else xml)
     for n in notes:
         print("note:", n)
 

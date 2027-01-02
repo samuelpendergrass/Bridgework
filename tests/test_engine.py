@@ -1463,6 +1463,7 @@ def test_build_service_writes_into_the_service_folder(tmp_path, monkeypatch):
 
     def fake(items, library, template, services, name, **kw):
         seen.update(template=template, **kw)
+        kw["finish"]("", kw["out"], [])              # as the real one does, just before it writes
         kw["out"].write_text("set")
         return kw["out"]
     monkeypatch.setattr(cli, "build_service", fake)

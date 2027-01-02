@@ -155,7 +155,7 @@ in **Settings > Production tracks**; Bridgework makes its track, so the template
 need one. (A track of that name in Template.als is used when no output is picked.) OSC is
 sent by AbleSet Pro.
 
-In the Service editor, each song has a **Cues** row under Layout: a lane for every device you
+In the Service editor, each song has **Cues** under its Sections: a lane for every device you
 have, with a mark where each cue plays in that service and what it sends. Click one to see it
 or edit it in the song. A device the song has no cues for says so, and takes you to add some.
 
@@ -243,6 +243,9 @@ that reach no Aux Return or output, don't count; neither do Click and Guide) and
 quietest, or to one you pick. A song moves as a whole, so its own mix stays. In a set on **Sends only** the
 group's fader doesn't change what reaches the Aux Returns, so it moves every track's fader in the song by the same amount.
 It doesn't hear plug-ins or MIDI instruments.
+
+In a service, **Match song loudness** in the Service panel does this every time you build the Live set, so the set
+comes out matched to its quietest song. The first build with a song listens to its tracks; after that it's remembered on that Mac.
 
 **Tools > Write sections** puts AbleSet sections on a `Sections` track under a set's
 Guide (made if there isn't one there), from what the Guide calls out. A Guide cut into clips named by section is read from the names; one that isn't is
