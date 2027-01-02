@@ -134,6 +134,32 @@ def _set_names(song: si.Song, write: bool):
         return None
 
 
+def mix_view(song: si.Song) -> dict:
+    """What the mix window (mix-faders.js) shows and plays: the song straight through, in seconds. "tracks" have a fader:
+    the stems, by name, then the custom tracks that go in the Live set ("custom:<id>", with clips of their own: a take
+    plays at every repeat). "cues" are the Click and Guide, which no mix changes."""
+    spb = 60.0 / song.bpm
+    settings = si.load_settings(song.folder)
+    tracks, cue = [], {}
+    for st in song.stems:
+        if si.in_mixes(st.name):
+            tracks.append({"key": st.name, "name": st.name, "file": st.file,
+                           **({"own": st.db} if st.db else {}), **({} if st.on else {"off": True})})
+        else:
+            cue.setdefault("click" if re.search("click", st.name, re.I) else "guide", st.file)
+    if not song.set_path:                            # an arrangement that is a Live set plays only its own tracks
+        for t in rehearsal.custom_clips(song, None, any_key=True)["tracks"]:
+            if t["in_set"]:
+                tracks.append({"key": si.CUSTOM_MIX + t["id"], "name": t["name"], "custom": True, "steps": t["steps"],
+                               "clips": [{"file": c["file"] if c["file"].startswith("ref:") else "custom:" + c["file"],
+                                          **{k: c[k] * spb for k in ("at", "src", "len")},
+                                          "fin": (c.get("fin") or 0) * spb, "fout": (c.get("fout") or 0) * spb} for c in t["clips"]]})
+    mixes, default = si.clean_mixes(settings.get("mixes"), settings.get("default_mix"))
+    return {"title": song.title, "length": song.length * spb, "rate": next((st.rate for st in song.stems if st.rate), 44100),
+            "sections": [{"name": n, "start": a * spb, "end": b * spb} for n, a, b in si.source_sections(song)],
+            "colors": settings.get("colors") or {}, "tracks": tracks, "cues": cue, "mixes": mixes, "default": default}
+
+
 def custom_view(data: dict) -> dict:
     """Custom tracks as the page gets them: with the rehearsal part each name suggests."""
     return {**data, "tracks": [{**t, "part_auto": rehearsal.auto_part(t["name"])} for t in ct.recorded(data)]}

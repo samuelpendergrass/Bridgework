@@ -25,7 +25,7 @@ import os
 import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Union
 
 from . import als, arrange, controllers, song_lyrics, spanish_lyrics, tempo as tempo_lane
 from . import rehearsal
@@ -70,7 +70,8 @@ class PlanItem:
     id: str = ""                     # Planning Center item id (transitions are keyed by these)
     seconds: float = 0               # its length in Planning Center
     gap_after: Optional[float] = None    # bars of space after a non-song item before the next song (set by hand)
-    mix: Optional[str] = None            # the song's mix for this service: a name, "" for none, None for its default
+    mix: Union[str, dict, None] = None   # the song's mix for this service: a name, "" for none, None for its default,
+                                         # {"tracks": {...}} for one made here (si.service_mix)
     layout: Optional[str] = None         # the song's lyrics layout for this service: a name, None for the service's pick
     gap_before: Optional[float] = None   # bars of space between the song before and this one's count-in (set by hand)
     land_before: Optional[float] = None  # beats of the song before, from its End to this song's first downbeat (set by hand)
@@ -1066,7 +1067,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
                 clips.append(si._audio_clip(stem, ps.song, clip_id, region, ps.start, 0 if keep else transpose + ps.transpose, loc,
                                             audio_offset=audio_offset, warp_points=warp, bend=bends[id(ps)]))
                 clip_id += 1
-            body = audio_track(track["name"], track["aux"], gid, clips)
+            body = si.custom_mixer(audio_track(track["name"], track["aux"], gid, clips), track, mix)
             parts.append(si.clips_like_track(si.set_color(body, gcol if colors.get("tracks") == "group" else None),
                                              gcol if colors.get("clips") == "group" else None))
 

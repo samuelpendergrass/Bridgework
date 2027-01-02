@@ -34,12 +34,25 @@ function drawStems(){if(tab!=="stems"&&tab!=="song"){draw();return}      // the 
   grid.append($("div",{class:"rrow refrow"+(solo==="refonly"?" soloed":""),"data-f":"refonly"},
    $("div",{},$("div",{class:"sname",text:refLabel()}),$("div",{class:"lbl",id:"reflbl",text:refRowText()})),
    refAuxSelect(),soloBtn("refonly"),M?$("span",{class:"lbl",text:"—",title:"The reference isn't part of mixes"}):null,$("span",{class:"lbl",text:"—"}),seekBox($("div",{class:"wavebox"},cv,$("div",{class:"playhead"})),"refonly")))}
- card.append(grid);m.append(pane(card,"stemmix",{main:true}));m.scrollTop=y;drawRefCanvases();stemTick()}
+ card.append(grid);if(M)card.append(mixCustom(M)||"");m.append(pane(card,"stemmix",{main:true}));m.scrollTop=y;drawRefCanvases();stemTick()}
 // ---- mixes: each song keeps its own (which tracks play and how loud); a service picks one per song ----
 let mixSel;                                   // the mix being edited (null: none, as downloaded)
 const mixes=()=>(S.settings.mixes=S.settings.mixes||[]);
 const curMix=()=>mixes().find(m=>m.name===mixSel)||null;
 const inMixes=n=>!/click|guide/i.test(n);
+// the mix window (mix-faders.js), for a new mix or the one shown. What it makes is saved with the song, like the table's changes
+async function mixFaders(M){stopSolo();solo=null;updateSoloButtons();
+ const s=S,f=M?"":(await loadMyFolder()).slice(0,40);if(S!==s)return;
+ mixWindow({base:"",title:M?"Mix: "+M.name:"New mix",sub:S.title,name:M?null:f?uniqueMix(f):"",tracks:M?M.tracks:{},mixes:mixes().filter(m=>m!==M),
+  buttons:w=>{const go=$("button",{class:"btn primary",onclick:()=>{if(S!==s){toast("This song was read again while that was open. Try again.",true);return}
+    if(M){const t=w.tracks();w.close();M.tracks=t;markSettings();drawStems();return}
+    const n=w.name();if(!n){w.say("Give the mix a name first.");return}
+    if(mixes().some(m=>m.name.toLowerCase()===n.toLowerCase())){w.say("There's already a mix called “"+n+"”.");return}
+    const t=w.tracks();w.close();addMix(n,t)}},M?"Use these levels":"Add mix");
+   return [$("button",{class:"btn",onclick:()=>w.close()},"Cancel"),go]}})}
+// custom tracks have no row in the table, so what the mix does to them is said under it
+function mixCustom(M){const all=[...((S.custom||{}).tracks||[]),...(S.file_tracks||[])],said=all.flatMap(t=>{const v=(M.tracks||{})["custom:"+t.id];return v?[t.name+(v.on===false?" off":" "+mxSay(v.db)+" dB")]:[]});
+ return said.length?$("div",{class:"lbl mixcustom",text:"Custom tracks in this mix: "+said.join(", ")}):null}
 function mixTrack(n){const m=curMix();return (m&&m.tracks&&m.tracks[n])||{}}
 function setMixTrack(n,patch){const m=curMix();if(!m)return;m.tracks=m.tracks||{};const t=Object.assign({},m.tracks[n]||{},patch);
  if(t.on!==false)delete t.on;if(!t.db)delete t.db;if(Object.keys(t).length)m.tracks[n]=t;else delete m.tracks[n];markSettings();drawStems()}
@@ -49,9 +62,6 @@ const mixName=(title,start,old)=>named(title,start,{max:40,yes:old?"Rename":"Add
 // Only the app knows it; the editor on its own just asks for a name.
 // asked each time: it changes when you change your folders in Settings
 async function loadMyFolder(){try{const r=await fetch("api/my-folder");return r.ok?((await r.json()).name||""):""}catch(e){return ""}}
-async function newMix(){const have=n=>mixes().some(m=>m.name.toLowerCase()===n.toLowerCase());
- const f=(await loadMyFolder()).slice(0,40);
- const n=f&&!have(f)?f:await mixName("Name the new mix",f?f+" 2":"");if(!n)return;addMix(n,{})}
 async function dupMix(){const M=curMix();if(!M)return;const n=await mixName("Name the copy of “"+M.name+"”",uniqueMix(M.name+" copy"));if(!n)return;
  addMix(n,JSON.parse(JSON.stringify(M.tracks||{})))}
 function uniqueMix(base){const have=n=>mixes().some(m=>m.name.toLowerCase()===n.toLowerCase());base=base.slice(0,36);if(!have(base))return base;let k=2;while(have(base+" "+k))k++;return base+" "+k}
@@ -71,11 +81,12 @@ function mixBar(){const M=curMix(),def=S.settings.default_mix||null;
  const isDef=M&&M.name===def,dis=M?{}:{disabled:""};
  return [
   $("div",{class:"mixchips"},
-   $("button",{class:"mixchip newmix",title:"A new mix with every track on at 0 dB",onclick:newMix},"+ New mix"),
+   $("button",{class:"mixchip newmix",title:"Make a mix with a fader for each track",onclick:()=>mixFaders(null)},"+ New mix"),
    mixes().length?$("span",{class:"mixsep"}):null,
    ...mixes().map(m=>chip(m.name,(m.name===def?"★ ":"")+m.name,m.name===def?"def":"","Show and edit “"+m.name+"”"+(m.name===def?" (the default: used unless a service picks another)":". A service can pick it."))),
    mixes().length?chip(null,"Original","none","Every track on at 0 dB, as MultiTracks made it. Not a mix: nothing to edit here."):null),
   mixes().length?$("div",{class:"mixacts"},
+   $("button",{class:"mixbtn",title:M?"Every track of “"+M.name+"” as a fader, heard as you move them":"Pick a mix first",...dis,onclick:()=>mixFaders(M)},"Faders"),
    $("button",{class:"mixbtn",title:M?"A copy of “"+M.name+"” to change":"Pick a mix to copy",...dis,onclick:dupMix},"Duplicate"),
    $("button",{class:"mixbtn"+(isDef?" isdef":""),...dis,title:!M?"Pick a mix first":isDef?"Used unless a service picks another. Click to stop using it by default.":"Use this mix unless a service picks another (also in the song's own set)",
     onclick:()=>{S.settings.default_mix=isDef?null:M.name;markSettings();drawStems()}},isDef?"★ Default":"Set as default"),

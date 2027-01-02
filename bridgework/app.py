@@ -767,7 +767,7 @@ def item_checks(root: Path, it, eff, row: dict, state: dict, pplan, folder: Opti
         mix = ((state.get("songs") or {}).get(str(it.id)) or {}).get("mix")
         # every song should play with a mix: this service's pick, else the song's default
         mixes, default = row.get("mixes") or [], row.get("default_mix")
-        if mix and mix in mixes:
+        if isinstance(mix, dict) or mix and mix in mixes:          # (a dict: a mix made for this service)
             pass
         elif mix == "" and mixes:
             add("mix", "This service plays it with no mix")
@@ -1357,7 +1357,7 @@ def apply_state(raw: list, state: dict) -> list:
         items.append(service.PlanItem(it.kind, it.title, arr.get("name", it.arrangement), o.get("key") or it.key,
                                       list(arr["sequence"]) if "sequence" in arr else it.sequence,
                                       float(bpm) if bpm else None, id=str(it.id), seconds=float(getattr(it, "length", 0) or 0),
-                                      mix=o.get("mix") if isinstance(o.get("mix"), str) else None,
+                                      mix=si.service_mix(o.get("mix")),
                                       layout=o.get("layout") if isinstance(o.get("layout"), str) and o.get("layout") else None))
     playable = [(r, i) for r, i in zip(raw, items) if r.kind != "header"]
     for (ra, a), (rb, b) in zip(playable, playable[1:]):
@@ -3109,6 +3109,10 @@ def make_handler(state: dict):
                 if path == "/api/service/spanish/checked":
                     return self._send(200, spanish_service_checked(root(), str(body["st"]), str(body["plan"]),
                                                                    str(body.get("csv") or ""), str(body.get("by") or "").strip()))
+                if path == "/api/service/mix/save":        # a mix made in a service, kept with the song
+                    from . import actions
+                    return self._send(200, actions.save_mix(root(), str(body["song"]), str(body.get("name") or ""),
+                                                            body.get("tracks") or {}, str(body.get("session") or "")))
                 if path == "/api/service/listen":
                     return self._send(200, listen_songs(root(), str(body["st"]), str(body["plan"]), list(body.get("ids") or [])))
                 if path == "/api/service/rehearsal/plan":

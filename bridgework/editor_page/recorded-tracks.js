@@ -21,7 +21,7 @@ function ctChanged(redraw){clearTimeout(ctSaveT);ctSaveT=setTimeout(ctFlush,300)
 async function ctFlush(){clearTimeout(ctSaveT);ctSaveT=null;
  const r=await fetch("api/custom",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({custom:S.custom})});
  const j=await r.json();if(!r.ok){ctStatus("Not saved: "+j.error);return}if(!ctRec)S.custom=j.custom}
-function ctNewTrack(){FOLDS["ed-recorded"]=true;const ids=new Set(S.custom.tracks.map(t=>t.id));let n=1;while(ids.has("t"+n))n++;
+function ctNewTrack(){FOLDS["ed-recorded"]=true;const ids=new Set([...S.custom.tracks.map(t=>t.id),...mixes().flatMap(m=>Object.keys(m.tracks||{})).filter(k=>k.startsWith("custom:")).map(k=>k.slice(7))]);let n=1;while(ids.has("t"+n))n++;
  S.custom.tracks.push({id:"t"+n,name:"Custom track "+n,key:S.key||"",in_set:true,aux:null,pickup:1,skip:[],takes:{}});ctFlush().then(draw);draw()}
 // where a track's takes play in the song (straight through), like custom_tracks.clip_regions
 function ctRegions(t){const out=[];let last=-Infinity;
