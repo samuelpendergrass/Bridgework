@@ -50,6 +50,12 @@ def _set(folder: Path, *tracks) -> str:
     return str(folder / "s.als")
 
 
+@pytest.fixture(autouse=True)
+def _home(tmp_path_factory, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path_factory.mktemp("home")))          # what was measured is kept there
+    monkeypatch.setattr(ml, "_HEARD", {})
+
+
 def _hear(path: str, **lufs):
     """What the page would say about each file: the same loudness all through, for 30 seconds."""
     for i, f in enumerate(tools.loud_read({"path": path})["files"]):
@@ -157,3 +163,52 @@ for(let p=0;p<b.length;p+=st)m.add(loudSamples(new Uint8Array(b.subarray(p,p+st)
                 heard(48000, lambda x: struct.pack("<f", x), 4, float=True)):
         assert len(got["power"]) == 20 and max(got["peak"]) == pytest.approx(1, abs=0.001)
         assert ml.integrated(got["power"][2:]) == pytest.approx(-3.01, abs=0.03)
+
+
+def test_a_service_is_matched_before_its_set_is_written(tmp_path, monkeypatch):
+    from bridgework import libcache, songcache
+    from bridgework import song_import as si
+    from test_full_service import _build, _midi_track, _tracks_folder, _write_set
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(libcache, "_mem", None)
+    monkeypatch.setattr(songcache, "_facts", None)
+    monkeypatch.setattr(ml, "_HEARD", {})
+    root = _tracks_folder(tmp_path / "Tracks")
+    returns = "".join(_track(20 + i, str(i), kind="ReturnTrack", out="AudioOut/External/S0").replace(
+        f'<EffectiveName Value="{i}" />', f'<EffectiveName Value="{i}" /><UserName Value="{i}" />') for i in range(len(si.AUXES)))
+    _write_set(root / "Config" / "Template" / "Template.als", _midi_track(1, "Sections") + _midi_track(2, "Lyrics") + returns, 100)
+    folder = root / "Services" / "Sunday" / "2026-11-22 Sunday - Example"
+    plain = _build(root, {"output": "main"})
+    was, history = plain.read_bytes(), sorted((folder / "History").rglob("*"))
+
+    def build():
+        return app.build_service(root, "1", "made-up", 1.0, "Default")
+
+    state = json.loads((folder / "service.json").read_text())
+    state["production"]["match_loudness"] = True
+    (folder / "service.json").write_text(json.dumps(state))
+    ask = build()["measure"]                                     # nobody has listened yet: nothing is written
+    assert plain.read_bytes() == was and sorted((folder / "History").rglob("*")) == history
+    assert {ask["files"][i]["name"] for i in ask["todo"]} == {"Bass.wav", "Drums.wav"} and len(ask["todo"]) == 4
+    assert tools.loud_audio({"build": ask["build"], "file": str(ask["todo"][0]), "from": "0", "to": "64"}) == bytes(64)
+    live = ml.WAITING[ask["build"]]
+    for i in ask["todo"]:
+        db = -20 if "Quiet Harbor" in str(live.files[i]) else -14
+        tools.loud_heard({"build": ask["build"], "file": i, "power": [10 ** ((db + 0.691) / 10)] * 600, "peak": [0.5] * 600})
+    out = build()
+    said = [n["text"] for n in out["notes"] if n["text"].startswith("Song loudness")]
+    assert len(said) == 1 and said[0].count("−6.0 dB") == 2 and "matched to Quiet Harbor" in said[0]
+    got = ml.read(plain)
+    db = [round(s["db"], 1) for s in ml.plan(got, [s.id for s in got.songs])["songs"]]
+    assert len(db) == 4 and all(abs(x) < 0.05 for x in db) and plain.read_bytes() != was
+    assert len(sorted((folder / "History").rglob("*"))) > len(history)
+    monkeypatch.setattr(ml, "_HEARD", {})                        # another day: it's remembered on this computer
+    assert "measure" not in build()
+    bass = next(f for f in live.files if "Morning" in str(f) and f.name == "Bass.wav")
+    bass.write_bytes(bass.read_bytes() + b"\0\0")                # the file changed: that one only
+    again = build()["measure"]
+    assert [again["files"][i]["name"] for i in again["todo"]] == ["Bass.wav"]
+    tools.loud_heard({"build": again["build"], "file": again["todo"][0], "power": [], "peak": []})      # unreadable: built anyway
+    assert any("couldn't read Bass.wav" in n["text"] and n["level"] == "check" for n in build()["notes"])
+    with pytest.raises(ValueError, match="no longer waiting"):
+        tools.loud_audio({"build": "gone"})
