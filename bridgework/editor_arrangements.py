@@ -268,7 +268,7 @@ def clean_arrangements(items, imported: str = "") -> list:
                         item[k] = v
                 if x.get("guide") is True and "audio" in item:      # use the audio's own Guide too
                     item["guide"] = True
-                if x.get("vocals") is False and "audio" in item:   # the vocal tracks silent: they'd sing the other section's words
+                if x.get("vocals") is False:                        # the vocal tracks silent: muted, or they'd sing the other section's words
                     item["vocals"] = False
                 if isinstance(x.get("bars"), int) and not isinstance(x.get("bars"), bool) and 0 < x["bars"] <= 200:
                     item["bars"] = x["bars"]                         # a shortened section
