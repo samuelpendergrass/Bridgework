@@ -11,12 +11,14 @@ the service's folder. In a record:
     lyrics           the lyrics layout the service was built with; a song's own is in its `lyrics`
     controller       the MIDI controller the set answers to, whole ("picked": chosen for this service, not the default); null: keyboard only
     songs            in order, as they play: see `song_row`. Beats in a song count from its start, all others from the set's
+    spanish          the Spanish words as they were shown: [[beat, words]]
     flow             every item in order, the pauses, pads (with their level), how songs follow each other, tempo and locators
     cues             every MIDI and OSC cue, where it plays and what it sends ("sent": false for one that can't be, and why)
     production       the production tracks as they were set: videos, timecode, triggers, loops, outputs, devices, colors
     loudness         how much Match song loudness turned each song (empty: it was off)
     settings         Config/settings.json, and which Live template it was
     notes            what the build had to say
+    people           the whole team when it was built: see `people`
     choices          the service's service.json as it was built: transitions, pads, one-weekend changes, the plan it goes by
     planning_center  the plan as Planning Center had it then, in its own words (`read_plan`); null when it couldn't be read
 
@@ -27,6 +29,7 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import hashlib
+import html
 import json
 import logging
 import re
@@ -48,6 +51,16 @@ WAIT = 12.0                       # seconds a build waits for Planning Center, a
 # about people, and no use for a set: not kept
 PRIVATE = {"decline_reason", "photo_thumbnail", "photo_thumbnail_url", "notification_changed_at", "notification_changed_by_name",
            "notification_prepared_at", "notification_read_at", "notification_sender_name", "notification_sent_at"}
+
+
+SECRET = re.compile(r"token|secret|password|authorization|api_?key", re.I)
+
+
+def _safe(x):
+    """Without anything that signs someone in, should a setting or Planning Center's answer ever hold it."""
+    if isinstance(x, dict):
+        return {k: _safe(v) for k, v in x.items() if not SECRET.search(str(k))}
+    return [_safe(v) for v in x] if isinstance(x, (list, tuple)) else x
 
 
 # ---- what was built --------------------------------------------------------------------------------
@@ -99,7 +112,7 @@ def _section(p) -> dict:
 
 def song_row(library: Path, ps, item, got, lyrics: str, shift: float = 0) -> dict:
     """One song as it plays in the set. `item`: its item in the plan. `got`: its words in the set (service.lyrics_for)."""
-    from . import service
+    from . import custom_tracks, service
     it, song, folder = ps.item, ps.song, Path(ps.song.folder)
     mix = mix_used(si.load_settings(folder), it.mix)
     try:
@@ -112,7 +125,8 @@ def song_row(library: Path, ps, item, got, lyrics: str, shift: float = 0) -> dic
             "arrangement": it.arrangement, "sections": [_section(p) for p in ps.placements], "sequence": it.sequence or None,
             "changed_here": bool(getattr(it, "version", None)),
             "mix": mix, "levels": _levels(ps, mix["tracks"]), "lyrics": _lyrics(service.pick_for(it, lyrics), got, shift),
-            "start": ps.start, "end": ps.end}
+            "start": ps.start, "end": ps.end, "seconds": ps.seconds(0, ps.end - ps.start), "custom_tracks": custom_tracks.load(folder)["tracks"],
+            "settings": si.load_settings(folder)}
 
 
 def _flow(layout, plan, gap: float) -> dict:
@@ -144,6 +158,8 @@ def what(root: Path, built: dict, raw: dict, lyrics: str, turned: list, gap: flo
     return {"lyrics": lyrics, "controller": plan.controller if plan else None,
             "songs": [song_row(Path(root) / "Library", ps, raw.get(str(ps.item.id)), got, lyrics, shifts.get(str(ps.item.id)) or 0)
                       for ps, got in zip(layout.songs, built["words"])],
+            "spanish": [[float(a), html.unescape(n)] for c in layout.spanish
+                        for a, n in re.findall(r'<MidiClip [^>]*Time="([^"]*)".*?<Name Value="([^"]*)"', c, re.S)[:1]],
             "flow": _flow(layout, plan, gap), "cues": _cues(layout, plan),
             "production": {f.name: getattr(plan, f.name) for f in dataclasses.fields(plan) if f.name not in ("config", "template_dir", "controller")} if plan else None,
             "loudness": turned, "settings": {**paths.read_settings(root), "template": _template(Path(template))},
@@ -159,10 +175,11 @@ def _plain(r: dict) -> dict:
 
 def read_plan(client, type_id: str, plan_id: str, wait: float = WAIT) -> dict:
     """Everything about a plan worth having later, as Planning Center gives it: {"read_at", "plan", "items", "included" (their songs,
-    arrangements, keys and notes), "notes", "times", "team" (without those who declined), "missing": what couldn't be read}."""
+    arrangements, keys and notes), "notes", "times", "team" (everyone asked, with what they said), "needed" (positions not filled), "missing": what couldn't be read}."""
     at = f"/service_types/{type_id}/plans/{plan_id}"
     got: Dict[str, list] = {}
     included: Dict[tuple, dict] = {}
+    with_team: Dict[tuple, dict] = {}
 
     def read(name: str, path: str, **params) -> None:
         try:
@@ -175,25 +192,52 @@ def read_plan(client, type_id: str, plan_id: str, wait: float = WAIT) -> dict:
         except Exception as e:                      # one part less, and the record says so
             log.info("No %s from Planning Center for the record: %s", name, e)
 
+    def team() -> None:
+        for more in ({"include": "team"}, {}):      # the teams' names are extra: who is on them matters more
+            try:
+                rows = []
+                for r, inc in client.all(at + "/team_members", **more):
+                    rows.append(_plain(r))
+                    with_team.update(inc)
+                got["team"] = rows
+                return
+            except Exception as e:
+                log.info("No team from Planning Center for the record: %s", e)
+
     def plan() -> None:
         try:
             got["plan"] = _plain(client.get(at)["data"])
         except Exception as e:
             log.info("No plan from Planning Center for the record: %s", e)
 
-    jobs = [threading.Thread(target=plan, daemon=True)] + [threading.Thread(target=read, args=a, kwargs=k, daemon=True) for a, k in (
+    jobs = [threading.Thread(target=f, daemon=True) for f in (plan, team)] + [threading.Thread(target=read, args=a, kwargs=k, daemon=True) for a, k in (
         (("items", at + "/items"), {"include": "song,arrangement,key,item_notes"}), (("notes", at + "/notes"), {}),
-        (("times", at + "/plan_times"), {}), (("team", at + "/team_members"), {}))]
+        (("times", at + "/plan_times"), {}), (("needed", at + "/needed_positions"), {}))]
     end = time.monotonic() + wait
     for j in jobs:
         j.start()
     for j in jobs:
         j.join(max(0.0, end - time.monotonic()))
     have = dict(got)                                # what comes in after this is too late
-    parts = ("plan", "items", "notes", "times", "team")
+    parts = ("plan", "items", "notes", "times", "team", "needed")
     out = {"read_at": now(), **{k: have.get(k) for k in parts}, "missing": [k for k in parts if k not in have]}
-    out["team"] = out["team"] and [r for r in out["team"] if r["attributes"].get("status") != "D"]
+    out["teams"] = sorted(({"id": r["id"], "name": (r.get("attributes") or {}).get("name") or ""} for (kind, _), r in with_team.items() if kind == "Team"), key=lambda t: t["name"])
     out["included"] = [_plain(r) for r in list(included.values())] if "items" in have else []
+    return out
+
+
+SAID = {"C": "confirmed", "U": "unconfirmed", "D": "declined"}
+
+
+def people(theirs: Optional[dict]) -> List[dict]:
+    """Everyone asked to serve, once per position: {"person" (their id in Planning Center, which stays when a name changes), "name", "team",
+    "position", "status"}."""
+    teams = {t["id"]: t["name"] for t in (theirs or {}).get("teams") or []}
+    out = []
+    for r in (theirs or {}).get("team") or []:
+        a, of = r["attributes"], lambda k: str((r["relationships"].get(k) or {}).get("id") or "")
+        out.append({"person": of("person"), "name": a.get("name") or "", "team": teams.get(of("team"), ""), "position": a.get("team_position_name") or "",
+                    "status": SAID.get(a.get("status"), a.get("status") or "")})
     return out
 
 
@@ -209,7 +253,7 @@ def save(folder: Path, *, type_id: str, type_name: str, plan, state: dict, set_n
     if client and not local:
         try:
             theirs = read_plan(client(), type_id, plan.id)
-            if len(theirs["missing"]) == 5:
+            if not any(theirs[k] is not None for k in ("plan", "items", "team")):
                 theirs = None
         except Exception as e:                      # not signed in, or offline: the plan's id is kept, so it can be looked up
             log.info("Nothing from Planning Center for the record: %s", e)
@@ -221,14 +265,14 @@ def save(folder: Path, *, type_id: str, type_name: str, plan, state: dict, set_n
                        "link": "" if local else f"https://services.planningcenteronline.com/plans/{plan.id}"},
            "set": set_name, **made,
            "controller": controller and {**controller, "picked": bool((state.get("production") or {}).get("controller"))},
-           "choices": state, "planning_center": theirs}
+           "choices": state, "people": people(theirs), "planning_center": theirs}
     d = Path(folder) / FOLDER
     d.mkdir(parents=True, exist_ok=True)
     base = time.strftime("%Y-%m-%d %H-%M-%S")
     f, n = d / f"{base}.json", 2
     while f.exists():
         f, n = d / f"{base} ({n}).json", n + 1
-    shared.write_json(f, rec, indent=None, ensure_ascii=False)
+    shared.write_json(f, _safe(rec), indent=None, ensure_ascii=False)
     return f
 
 
@@ -238,17 +282,20 @@ def _when(rec: dict) -> datetime.datetime:
     return datetime.datetime.fromisoformat(rec["built_at"])
 
 
+def read(f: Path) -> Optional[dict]:
+    """A record, with its file's name as "id"; None when it can't be read."""
+    try:
+        rec = json.loads(f.read_text(encoding="utf-8"))
+        _when(rec), rec["service"]["days"], rec["songs"]
+        return {**rec, "id": f.name}
+    except (OSError, ValueError, KeyError, TypeError):
+        log.info("Couldn't read the record %s", f.name)
+        return None
+
+
 def load(folder: Path) -> List[dict]:
-    """A service's records, latest first, each with its file's name as "id". One that can't be read is left out."""
-    out = []
-    for f in (Path(folder) / FOLDER).glob("*.json"):
-        try:
-            rec = json.loads(f.read_text(encoding="utf-8"))
-            _when(rec), rec["service"], rec["songs"]
-            out.append({**rec, "id": f.name})
-        except (OSError, ValueError, KeyError, TypeError):
-            log.info("Couldn't read the record %s", f.name)
-    return sorted(out, key=_when, reverse=True)
+    """A service's records, latest first. One that can't be read is left out."""
+    return sorted(filter(None, map(read, (Path(folder) / FOLDER).glob("*.json"))), key=_when, reverse=True)
 
 
 def used(recs: List[dict]) -> Optional[dict]:

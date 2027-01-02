@@ -2763,7 +2763,7 @@ function reviewPop(){const ch=SV.P.review.changes,n=ch.length,take=ch.filter(c=>
 async function recordsPop(x,got){let R=got;try{R=R||await api("/api/service/records?folder="+encodeURIComponent(x.folder))}catch(e){return toast(e.message,true)}
  const rs=R.records,past=(x.days&&x.days.length?x.days[x.days.length-1]:x.date||"")<todayISO();
  const mixOf=s=>s.mix||(s.mix_from==="service"?"mix made for this service":"no mix");
- const one=(r,i)=>h("details",{class:"bsmore",open:i===0},
+ const open=rs.find(r=>r.used)||rs[0],one=r=>h("details",{class:"bsmore",open:r===open},
   h("summary",{text:new Date(r.at).toLocaleString([],{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+(r.by?" · "+r.by:"")+(r.used?past?" · what was used":" · the latest":"")}),
   h("ul",{style:"margin:6px 0;padding-left:20px"},...r.songs.map(s=>h("li",{},h("span",{text:s.title}),h("span",{class:"dim",text:" · "+[s.key,s.arrangement||"Whole song",mixOf(s),s.lyrics?"lyrics: "+s.lyrics:"no lyrics"].filter(Boolean).join(" · ")})))),
   h("div",{class:"dim",style:"font-size:12px",text:"Controller: "+(r.controller||"keyboard only")+(r.plan||r.local?"":". Planning Center couldn’t be read for this one.")}),
@@ -2772,7 +2772,7 @@ async function recordsPop(x,got){let R=got;try{R=R||await api("/api/service/reco
    try{recordsPop(x,await api("/api/service/records/remove",{folder:x.folder,record:r.id}))}catch(e){toast(e.message,true)}}},"Remove…")));
  const shut=h("button",{class:"btn",onclick:()=>closePopup("recpop")},"Close");
  popup("Builds on record",[rs.length?h("div",{class:"dlgtext",text:"What was used is the last build on or before the day of the service."}):h("div",{class:"dlgtext",text:"Nothing yet. Each time the Live set is built, what was in it is kept here."}),
-  ...rs.map(one),h("div",{class:"dlgbtns"},shut)],{id:"recpop",sub:x.dates,width:560})}
+  ...rs.map(r=>one(r)),h("div",{class:"dlgbtns"},shut)],{id:"recpop",sub:x.dates,width:560})}
 // ---- the service switcher: open, add and organize services -------------------------------
 function renderSwitcher(){const old=document.getElementById("swpop");if(old)old.remove();
  if(!SW.open)return;

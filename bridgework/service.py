@@ -218,6 +218,7 @@ class Layout:
     meters: List[Tuple[float, str]] = field(default_factory=list)    # (beat, meter): a short bar, so a song starts on a bar line
     ramps: List[float] = field(default_factory=list)     # the beats of the tempo steps that ease into the next one (tempo.py)
     pads: List["PadSpan"] = field(default_factory=list)  # every pad, once the set is built
+    spanish: List[str] = field(default_factory=list)     # and the Spanish track's clips
 
     def seconds(self, a: float, b: float) -> float:
         """Real time from beat a to beat b under the tempo steps."""
@@ -969,7 +970,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
 
         # Spanish on the English clips' times, no notes (spanish_lyrics): SundayBridge shows it on phones
         track = template_track(lyrics, spanish_lyrics.NAME)
-        clips = spanish_for(layout, lyrics_version, per_song, ends, off, shifts, hold)
+        clips = layout.spanish = spanish_for(layout, lyrics_version, per_song, ends, off, shifts, hold)
         parts.append(si._insert_arranger_clips(track, "\n".join(clips)) if clips else track)
 
     # cues for other gear (cues.py), one track per device for the whole service

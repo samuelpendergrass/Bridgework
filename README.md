@@ -158,7 +158,10 @@ arrangement called "Full (changed)", and can't edit it.
 
 Every time a service's Live set is built, Bridgework keeps a record of it in the service's `Records` folder: each song's mix and
 levels, lyrics layout, arrangement, key and tempo, the controller, and the plan as Planning Center had it then, with its notes and
-who was scheduled. Changing a song later doesn't change it. What was used is the last build on or before the day of the service.
+the whole team, with their positions and who declined. Changing a song later doesn't change it. What was used is the last build on or before the day of the service.
+
+Ask the chat: "what mix did we use last time we did this song?", "did we use one or two line lyrics?", "what controller did we use last time?",
+"who played drums last time we did this?".
 
 To see them, open the list of services in the top bar and choose **⋯ > Builds on record…** beside one. **Remove…** takes out a build
 that was only a test. If Planning Center can't be reached, the set is still built, and the record has everything else.

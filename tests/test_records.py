@@ -66,7 +66,29 @@ def test_a_record_has_the_rest_of_the_set_too(root):
     at = lambda r: [t for t, w in r["songs"][0]["lyrics"]["slides"] if w.strip()][0]
     assert at(new) == at(first) + 2                                  # when they were shown, not when they were timed
     assert new["production"]["loops"] == {"a": ["Chorus"]} and new["choices"]["production"]["loops"] == {"a": ["Chorus"]}
+    assert new["songs"][0]["seconds"] > 0 and "settings" in new["songs"][0]
     assert str(root) not in json.dumps(new) and song.exists()        # nothing says where this computer keeps things
+
+
+def test_spanish_cues_and_loudness_are_kept_as_they_were_sent(root, monkeypatch):
+    from bridgework import cues, match_loudness, service
+    monkeypatch.setattr(service, "spanish_for", lambda *a, **k: [si._midi_clip("se\u00f1al & luz", 8, 12, 0)])
+
+    def matched(xml, out, notes, turned):
+        turned.append({"song": "Quiet Harbor", "db": -2.0, "lufs": -14.0})
+        return xml
+    monkeypatch.setattr(match_loudness, "match_build", matched)
+    road = next(p for p in (root / "Library").iterdir() if p.name.startswith("Morning Road"))
+    cues.save_devices(road, [{"id": "d1", "type": "midi", "name": "Pedals", "channel": 12}])
+    cues.save(road, [{"section": "1", "at": 0, "device": "d1", "do": "program", "v": {"n": 4}, "label": "Verse"}])
+    rec = records.load(_build(root, {"match_loudness": True}).parent)[0]
+    assert rec["spanish"] == [[8.0, "se\u00f1al & luz"]] and rec["loudness"][0]["db"] == -2.0
+    sent = [(c["item"], c["device"], c["label"], c["sends"][0], c["sends"][2], c["sent"]) for c in rec["cues"]]
+    assert sent and set(sent) == {(i, "Pedals", "Verse", "program", 4, True) for i in ("b", "d")}
+
+
+def test_nothing_that_signs_someone_in_is_kept():
+    assert records._safe({"a": [{"refresh_token": "x", "b": 1}], "client_secret": "y", "api_key": "z", "key": "G"}) == {"a": [{"b": 1}], "key": "G"}
 
 
 def test_the_build_that_counts_is_the_last_one_by_the_day(root):
@@ -114,8 +136,10 @@ class Church:
             yield {"type": "Item", "id": "a", "attributes": {"title": "Quiet Harbor", "description": "Alto: Ann (Below Robin)"},
                    "relationships": {"song": {"data": {"type": "Song", "id": "s1"}}, "key": {"data": None}}}, {("ItemNote", "n1"): note}
         if what == "team_members":
-            for name, status in (("Robin Example", "C"), ("Ann Example", "D")):
-                yield {"type": "PlanPerson", "id": name, "attributes": {"name": name, "status": status, "decline_reason": "private", "team_position_name": "Vocals"}}, {}
+            for who, name, status in (("p1", "Robin Example", "C"), ("p2", "Ann Example", "D")):
+                yield ({"type": "PlanPerson", "id": "x" + who, "attributes": {"name": name, "status": status, "decline_reason": "private", "team_position_name": "Drums"},
+                        "relationships": {"person": {"data": {"type": "Person", "id": who}}, "team": {"data": {"type": "Team", "id": "t1"}}}},
+                       {("Team", "t1"): {"type": "Team", "id": "t1", "attributes": {"name": "Band"}}})
 
 
 def test_the_plan_is_kept_as_planning_center_has_it():
@@ -123,7 +147,19 @@ def test_the_plan_is_kept_as_planning_center_has_it():
     assert got["missing"] == [] and got["plan"]["attributes"]["title"] == "Hope" and "links" not in got["plan"]
     assert got["items"][0]["attributes"]["description"].startswith("Alto") and got["items"][0]["relationships"] == {"song": {"type": "Song", "id": "s1"}}
     assert got["included"][0]["attributes"]["content"] == "Lead: Robin"
-    assert [r["attributes"] for r in got["team"]] == [{"name": "Robin Example", "status": "C", "team_position_name": "Vocals"}]
+    assert "private" not in json.dumps(got)                          # that someone declined, and not why
+    assert records.people(got) == [{"person": "p1", "name": "Robin Example", "team": "Band", "position": "Drums", "status": "confirmed"},
+                                   {"person": "p2", "name": "Ann Example", "team": "Band", "position": "Drums", "status": "declined"}]
+
+
+def test_the_team_is_kept_without_its_teams_names():
+    class Strict(Church):
+        def all(self, path, **params):
+            if params.get("include") == "team":
+                raise ValueError("400")
+            return super().all(path, **params)
+    got = records.read_plan(Strict(), "1", "55")
+    assert got["missing"] == [] and [p["name"] for p in records.people(got)] == ["Robin Example", "Ann Example"]
 
 
 def test_a_part_planning_center_doesnt_give_is_left_out():
@@ -131,7 +167,7 @@ def test_a_part_planning_center_doesnt_give_is_left_out():
     assert sorted(got["missing"]) == ["notes", "team"] and got["team"] is None and got["items"]
 
 
-@pytest.mark.parametrize("client", [lambda: Church(down=("made-up", "items", "notes", "plan_times", "team_members")), None])
+@pytest.mark.parametrize("client", [lambda: Church(down=("made-up", "items", "notes", "plan_times", "team_members", "needed_positions")), None])
 def test_a_build_finishes_without_planning_center(root, monkeypatch, client):
     folder = _build(root).parent
     state = json.loads((folder / "service.json").read_text())

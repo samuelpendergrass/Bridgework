@@ -248,7 +248,8 @@ def last_played(asked: str, person: str = "", text: str = "", near: Optional[Lis
         keep()
 
 
-def _last_played(asked: str, person: str, text: str, near: List[str], step, client: pc.Client, here: str, before: str, told: dict) -> str:
+def _find_plays(asked: str, person: str, text: str, near: List[str], step, client: pc.Client, here: str, before: str, told: dict) -> Tuple[str, "_Kept", str, bool]:
+    """(the song, its plays, what to say first, whether only the kind of service they mean was looked at). ValueError: it was never played, in words."""
     step("Looking in Planning Center")
     person = " ".join(str(person or "").split())[:60]
     title, ids = find(_songs(client), asked, text, near)
@@ -274,14 +275,75 @@ def _last_played(asked: str, person: str, text: str, near: List[str], step, clie
         if last and last < f"{now:%Y-%m-%d}":
             plays = look(names, last + "T23:59:59Z", {})
     if next(iter(plays), None) is None and before:
-        return f"I didn’t find {title} before that in the services I looked through."
+        raise NeverPlayed(f"I didn’t find {title} before that in the services I looked through.")
     if next(iter(plays), None) is None:
-        return (f"I didn’t find {title} in " + (f"your last {seen['n']} services, back to {seen['back']}." if seen.get("n", 0) > 1 else "any past service I can see in Planning Center."))
+        raise NeverPlayed(f"I didn’t find {title} in " + (f"your last {seen['n']} services, back to {seen['back']}." if seen.get("n", 0) > 1 else "any past service I can see in Planning Center."))
+    return title, plays, first, bool(some) and not first
+
+
+class NeverPlayed(ValueError):
+    pass
+
+
+def _last_played(asked: str, person: str, text: str, near: List[str], step, client: pc.Client, here: str, before: str, told: dict) -> str:
+    try:
+        title, plays, first, there = _find_plays(asked, person, text, near, step, client, here, before, told)
+    except NeverPlayed as e:
+        return str(e)
     found: List[Tuple[dict, str]] = []
     said = _worded(client, title, person, plays, told, first, found)
     step("Putting the answer together")
-    told["shown"] = _shown(client, title, person, plays, found, said, first, bool(some) and not first, bool(before), bool(WHO.search(text)))
+    told["shown"] = _shown(client, title, person, plays, found, said, first, there, bool(before), bool(WHO.search(text)))
     return said
+
+
+def who_played(asked: str, label: str, part: Optional[re.Pattern], text: str = "", near: Optional[List[str]] = None, step=lambda *a, **k: None,
+               client: Optional[pc.Client] = None, here: str = "", before: str = "", told: Optional[dict] = None) -> dict:
+    """Who was scheduled on a part ("drums") the last few times a song was played: {"text", "table"}. `part`: what its positions are called in
+    Planning Center; None for the whole team. It's the schedule, so someone who stepped in on the day without it isn't known."""
+    remember()
+    client, told = client or pc.Client(), {} if told is None else told
+    try:
+        title, plays, first, there = _find_plays(asked, "", text, near or [], step, client, here, before, told)
+        plays.seen["until"] = plays.seen.get("n", 0) + WORTH
+        rows, days = [], set()
+        for p in plays:
+            if p["plan_id"] in days:
+                continue
+            days.add(p["plan_id"])
+            rows.append(p)
+            if len(rows) == FIRST:
+                break
+        return on_part(title, label, part, [{"at": _at_day(p, there), "short": day(p["dates"], p["sort"], True) + ("" if there or not p["service"] else f" · {p['service']}"),
+                                             "team": _team(client, p)} for p in rows], first, bool(before), told, rows[0]["sort"])
+    except NeverPlayed as e:
+        return {"text": str(e)}
+    finally:
+        keep()
+
+
+def _at_day(p: dict, there: bool) -> str:
+    return day(p["dates"], p["sort"]) + (f" ({p['service']})" if p["service"] and not there else "")
+
+
+def on_part(title: str, label: str, part: Optional[re.Pattern], times: List[dict], first: str, earlier: bool, told: dict, at: str) -> dict:
+    """The answer, from each time's team ([{name, position}])."""
+    def names(team: List[dict]) -> List[str]:
+        by: Dict[str, List[str]] = {}
+        for m in team:
+            if part is None or part.search(m["position"]):
+                by.setdefault(m["name"], []).append(m["position"])
+        return [f"{n} ({', '.join(dict.fromkeys(x for x in ps if x))})" if any(ps) and (part is None or len(by) > 1) else n for n, ps in by.items() if n]
+    told.update(at=at, title=title, part=label)
+    got, when = names(times[0]["team"]), ("the time before that" if earlier else "the last time") + f" you played {title}, on {times[0]['at']}"
+    if not times[0]["team"]:
+        text = f"Planning Center has nobody scheduled {when}."
+    elif part is None:
+        text = f"{first}{len(got)} {'person was' if len(got) == 1 else 'people were'} scheduled {when}."
+    else:
+        text = f"{first}{_names(got)} {'was' if len(got) == 1 else 'were'} scheduled on {label} {when}." if got else f"{first}Nobody was scheduled on {label} {when}."
+    return {"text": text, "table": {"head": ["When", "Team" if part is None else label[0].upper() + label[1:]], "on": 0, "first": FIRST, "of": "times", "note": "",
+                                    "rows": [[t["short"], ", ".join(names(t["team"])) or "Nobody"] for t in times]}}
 
 
 def _worded(client: pc.Client, title: str, person: str, plays, told: dict, first: str, found: list) -> str:

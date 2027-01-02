@@ -23,7 +23,7 @@ import urllib.error
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from . import actions, arrange, local_model, past, rehearsal, shared
+from . import actions, arrange, last_set, local_model, past, rehearsal, shared
 from . import planning_center as pc
 from . import song_import as si
 
@@ -1450,6 +1450,9 @@ class Chat:
         with self.lock:
             if self.job is job:
                 self.told = more.strip()
+        said = self._last_set(text, use, step, job)
+        if said:
+            return said
         if alt_intro.wanted(text):                          # not left to the model: small ones start the song there
             return intro({"use": use, "text": text}) or {"text": STUCK}
         title = song_sections(self.root, use["song"])["title"] if use.get("song") else ""
@@ -1555,6 +1558,40 @@ class Chat:
                 messages.append({"role": "tool", "id": c["id"], "name": c["name"], "content": json.dumps(out, ensure_ascii=False)})
         return {"text": "I couldn’t work that out. Try saying which song and which sections."}
 
+    def _last_set(self, text: str, use: dict, step, job: dict) -> Optional[dict]:
+        """What a past service's set had, or who was on a part. None: that isn't what they ask. Nothing in it is for the model to work out."""
+        looked = self.looked
+        part, about = last_set.part_wanted(text, looked), last_set.wanted(text, looked)
+        if not part and not about:
+            return None
+        song, title = "", ""
+        if use["song"] and (use["named"] or not looked or THIS_SONG.search(text)):
+            got = song_sections(self.root, use["song"])
+            song, title = got["song"], got["title"]
+        elif looked:
+            title = looked["title"]
+        if about == ["controller"] and not (use["song"] and use["named"]) and not THIS_SONG.search(text) and not last_set.follows(text, looked):
+            song = title = ""                               # the one for the service, whatever song is open
+        elif not title:
+            return {"text": "Which song? Say its name, like “what mix did we use last time we did Goodness?”"}
+        here, back = use["service"].split("/")[0] if use["service"] and not past.ANYWHERE.search(text) else "", bool(looked and EARLIER.search(text))
+        if part is None:
+            step("Looking in the sets you built")
+            out = last_set.answer(self.root, about, song, title, here, looked.get("at", "")[:10] if back else "")
+            return out if out.get("table") or about != ["arrangement"] else None        # Planning Center may know the arrangement
+        began, told = time.time(), {"person": ""}
+        try:
+            out = past.who_played(title, *part, text, [title], step, here=here, before=looked.get("at", "") if back else "", told=told)
+            return {**out, "looked": told}
+        except ValueError as e:
+            return {"text": str(e)}
+        except (pc.NotSignedIn, OSError, urllib.error.HTTPError) as e:
+            log.info("Planning Center didn't say who was on a part: %s", e)
+            return last_set.team(self.root, *part, song, title, here, looked.get("at", "")[:10] if back else "") or {
+                "text": str(e) if isinstance(e, pc.NotSignedIn) else "Planning Center didn’t answer. Try again in a minute."}
+        finally:
+            job["looking"] = time.time() - began
+
     def _looked_up(self, args: dict, text: str, use: dict, step, looked: dict, job: dict) -> dict:
         began = time.time()
         try:
@@ -1587,7 +1624,7 @@ class Chat:
             shown = told.pop("shown", None)
             if shown:                                       # the short of it, and the rest as a table
                 out = {"text": shown["line"], "table": shown["table"]}
-            return {**out, "looked": {**looked, **told}}
+            return {**out, "looked": {**looked, **told, "about": None, "part": None}}
         except (ValueError, pc.NotSignedIn) as e:
             return {"text": str(e)}
         except (OSError, urllib.error.HTTPError):
