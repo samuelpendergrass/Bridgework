@@ -238,6 +238,9 @@ quietest, or to one you pick. A song moves as a whole, so its own mix stays. In 
 group's fader doesn't change what reaches the Aux Returns, so it moves every track's fader in the song by the same amount.
 It doesn't hear plug-ins or MIDI instruments.
 
+In a service, **Match song loudness** in the Service panel does this every time you build the Live set, so the set
+comes out matched to its quietest song. The first build with a song listens to its tracks; after that it's remembered on that Mac.
+
 **Tools > Write sections** puts AbleSet sections on a `Sections` track under a set's
 Guide (made if there isn't one there), from what the Guide calls out. A Guide cut into clips named by section is read from the names; one that isn't is
 listened to and compared with the cues in `Config/Guide`. It picks the Guide track itself

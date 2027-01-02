@@ -46,6 +46,7 @@ KINDS = {
     "file-left-out": (CHECK, "songs", "A recording was left out", "Open its tracks", "song:tracks"),
     "no-shortcut": (CHECK, "songs", "More than 9 songs", "", ""),
     "no-pad": (CHECK, "songs", "No controller button for a song", "Open Settings", "settings:controllers"),
+    "loudness": (CHECK, "songs", "A song's loudness couldn't be matched", "", ""),
     "no-lyrics": (CHECK, "lyrics", "No lyrics for this song", "Add lyrics", "song:lyrics"),
     "other": (CHECK, "other", "Worth a look", "", ""),
     "info": (INFO, "", "", "", ""),

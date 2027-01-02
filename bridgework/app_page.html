@@ -734,7 +734,7 @@ details summary{cursor:pointer}
 .sblk .n{font-size:12.5px;font-weight:600;white-space:nowrap}.sblk .b{font-size:10.5px;color:var(--faint)}
 .sblk:hover{border-color:var(--blue-line2)}
 .sblk.loop{border-color:var(--blue-line2);color:var(--blue-lt);background:repeating-linear-gradient(135deg,var(--blue-bg2) 0 6px,var(--tint1) 6px 12px)}.sblk.loop .b{color:var(--blue3)}
-.scueh{font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:3px}.scuenone{grid-column:2/-1;height:20px;padding:0 8px;border:1px dashed var(--line2);border-radius:4px;background:transparent;color:var(--dim);font:inherit;font-size:11px;text-align:left;cursor:pointer}.scuenone:hover{color:var(--text);border-color:var(--violet)}.scuel{display:flex;flex-direction:column;align-items:flex-start;min-width:0;overflow:hidden}.scuemode{border:0;padding:0;background:none;color:var(--dim);font:inherit;font-size:10.5px;white-space:nowrap;cursor:pointer}.scuemode:hover{color:var(--text)}.scuemode.set{color:var(--violet-lt)}.cuelist{max-height:40vh;overflow:auto;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;font-size:13px;align-items:baseline}.cuelist .song{grid-column:1/-1;font-weight:600;margin-top:8px}.scue{position:relative;height:20px;min-width:0}.scuem{position:absolute;top:0;bottom:0;min-width:5px;padding:0 5px;border:0;border-left:3px solid var(--violet);border-radius:0 4px 4px 0;background:var(--violet-bg2);color:var(--violet-lt);font:inherit;font-size:10.5px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.scuem:hover{color:var(--text)}.scuem.tap{border-left-color:var(--line2);background:var(--tint1);color:var(--soft)}.scuem.tap.off{border:1px dashed var(--line2);background:transparent;color:var(--faint)}.scuem.bad{border:1px dashed var(--attn);background:transparent;color:var(--attn-lt)}
+.scuehd{grid-column:1/-1;display:flex;align-items:baseline;gap:10px;margin-top:6px;padding-top:7px;border-top:1px solid var(--line)}.scuehd .label{font-size:11px}.scuenone{grid-column:2/-1;height:20px;padding:0 8px;border:1px dashed var(--line2);border-radius:4px;background:transparent;color:var(--dim);font:inherit;font-size:11px;text-align:left;cursor:pointer}.scuenone:hover{color:var(--text);border-color:var(--violet)}.scuel{display:flex;flex-direction:column;align-items:flex-start;min-width:0;overflow:hidden}.scuemode{border:0;padding:0;background:none;color:var(--dim);font:inherit;font-size:10.5px;white-space:nowrap;cursor:pointer}.scuemode:hover{color:var(--text)}.scuemode.set{color:var(--violet-lt)}.cuelist{max-height:40vh;overflow:auto;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;font-size:13px;align-items:baseline}.cuelist .song{grid-column:1/-1;font-weight:600;margin-top:8px}.scue{position:relative;height:20px;min-width:0}.scuem{position:absolute;top:0;bottom:0;min-width:5px;padding:0 5px;border:0;border-left:3px solid var(--violet);border-radius:0 4px 4px 0;background:var(--violet-bg2);color:var(--violet-lt);font:inherit;font-size:10.5px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.scuem:hover{color:var(--text)}.scuem.tap{border-left-color:var(--line2);background:var(--tint1);color:var(--soft)}.scuem.tap.off{border:1px dashed var(--line2);background:transparent;color:var(--faint)}.scuem.bad{border:1px dashed var(--attn);background:transparent;color:var(--attn-lt)}
 .tlcell{position:relative;height:44px;min-width:0}.tlcell svg{position:absolute;inset:0 -3px 0 0;width:calc(100% + 3px);height:44px;overflow:visible;pointer-events:none}.tlcell:nth-last-child(1 of .tlcell) svg{right:0;width:100%}
 .tlcell polygon{fill:rgb(var(--blue-rgb)/.13)}.tlcell polyline{fill:none;stroke:var(--blue);stroke-width:2.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .tldot,.tlfrom{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;padding:0;border:0;background:none;cursor:pointer;z-index:2;touch-action:none}.tldot::before,.tlfrom::before{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--panel);border:1.5px solid var(--blue)}
@@ -1237,18 +1237,22 @@ async function ldLoad(path){ldStop();const n=LD.seq;Object.assign(LD,{path,D:nul
  try{const d=await api("/api/tools/loudness/read",{path});if(n!==LD.seq)return;LD.D=d;LD.path=d.path;d.songs.forEach(s=>{LD.on[s.id]=s.on})}
  catch(e){if(n!==LD.seq)return;LD.err=e.message}
  LD.busy="";ldShow()}
-async function ldMeasure(){const n=++LD.seq,D=LD.D,todo=ldFiles(),all=todo.reduce((a,i)=>a+D.files[i].size,0)||1;let past=0;
- LD.P=null;LD.err="";LD.wrote="";const bar=LD.bar=progBar();bar.set(0,"Listening to the songs");render();
- try{for(const i of todo){const f=D.files[i],url="/api/tools/loudness/audio?"+new URLSearchParams({path:LD.path,file:i});
+// listens to the files `todo` of a set (`from`: {path}, or {build} for a service being built) and tells the app what it heard.
+// `set(part, words)` shows how far; false when `going` says to stop. `skip`: one that can't be read counts as silent
+async function loudListen(from,files,todo,set,going,skip){const all=todo.reduce((a,i)=>a+files[i].size,0)||1;let past=0;
+ for(const i of todo){const f=files[i],url="/api/tools/loudness/audio?"+new URLSearchParams(Object.assign({file:i},from));
    const get=async u=>{const r=await fetch(u);if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"error "+r.status);return r.arrayBuffer()};
-   bar.set(past/all,"Listening to "+f.name);let m;
-   if(f.whole){let a;try{a=await new OfflineAudioContext(2,1,48000).decodeAudioData(await get(url))}catch(e){throw new Error("Couldn't read "+f.name+": "+e.message)}
-    m=loudPower(a.sampleRate,a.numberOfChannels);m.add(Array.from({length:Math.min(2,a.numberOfChannels)},(_,c)=>a.getChannelData(c)))}
+   set(past/all,"Listening to "+f.name);let m;
+   if(f.whole){const raw=await get(url);let a=null;try{a=await new OfflineAudioContext(2,1,48000).decodeAudioData(raw)}catch(e){if(!skip)throw new Error("Couldn't read "+f.name+": "+e.message)}
+    if(!a)m={end:()=>({power:[],peak:[]})};else{m=loudPower(a.sampleRate,a.numberOfChannels);m.add(Array.from({length:Math.min(2,a.numberOfChannels)},(_,c)=>a.getChannelData(c)))}}
    else{m=loudPower(f.rate,f.channels);const step=f.width*f.channels*(1<<20);
-    for(let p=0;p<f.bytes;p+=step){const buf=await get(url+"&from="+p+"&to="+Math.min(f.bytes,p+step));if(n!==LD.seq)return;
-     m.add(loudSamples(buf,f));bar.set((past+p)/all)}}
-   if(n!==LD.seq)return;await api("/api/tools/loudness/heard",Object.assign({path:LD.path,file:i},m.end()));f.measured=true;past+=f.size}
-  if(n!==LD.seq)return;ldStop();await ldPlan()}
+    for(let p=0;p<f.bytes;p+=step){const buf=await get(url+"&from="+p+"&to="+Math.min(f.bytes,p+step));if(!going())return false;
+     m.add(loudSamples(buf,f));set((past+p)/all)}}
+   if(!going())return false;await api("/api/tools/loudness/heard",Object.assign({file:i},from,m.end()));f.measured=true;past+=f.size}
+ return going()}
+async function ldMeasure(){const n=++LD.seq;
+ LD.P=null;LD.err="";LD.wrote="";const bar=LD.bar=progBar();bar.set(0,"Listening to the songs");render();
+ try{if(!await loudListen({path:LD.path},LD.D.files,ldFiles(),bar.set,()=>n===LD.seq))return;ldStop();await ldPlan()}
  catch(e){if(n!==LD.seq)return;ldStop();LD.err=e.message;ldShow()}}
 async function ldPlan(){LD.wrote="";LD.err="";if(ldOn().length<2||ldFiles().length){LD.P=null;ldShow();return}
  const n=++LD.seq;try{const P=await api("/api/tools/loudness/plan",ldBody());if(n!==LD.seq)return;LD.P=P}catch(e){if(n!==LD.seq)return;LD.P=null;LD.err=e.message}
@@ -3158,7 +3162,7 @@ function padChip(T){const all=T.every(x=>x.pad),db=padsDb(),open=!!SV.padsOpen;
    h("input",{id:"padsvol",type:"range",min:"-30",max:"6",step:"1",value:String(db),"aria-valuetext":dbText(db),
     oninput:e=>{const v=+e.target.value;out.textContent=dbText(v);e.target.setAttribute("aria-valuetext",dbText(v));if(LS.bus&&LS.bus.join)LS.bus.join.gain.value=dbGain(v)},      // heard at once; saved when it's let go
     onchange:e=>{delete e.target.dataset.typed;save(+e.target.value)}}),
-   h("div",{class:"optrow"},h("span",{class:"dim",style:"font-size:12px",text:"Pads on items and songs stay as they are."}),h("div",{class:"grow"}),reset)));
+   h("div",{class:"optrow"},h("span",{class:"dim",style:"font-size:12px",text:"Item and song pads don't change."}),h("div",{class:"grow"}),reset)));
   // the row wraps on a narrower window, which puts the button at the left: open to the right there
   requestAnimationFrame(()=>{const p=box.querySelector(".padvol"),c=box.closest(".overview");if(p&&c&&p.getBoundingClientRect().left<c.getBoundingClientRect().left)p.classList.remove("right")})}
  return box}
@@ -3205,9 +3209,12 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
    order.push("r"+i);const x=tOf(r);if(x)mark(x,t1)})};
  const xs=(SV.saved||[]).find(y=>y.folder===P.folder)||{folder:P.folder,service_type_id:P.service_type_id||SV.st,service_type:P.service_type,plan_id:SV.plan,dates:P.plan&&P.plan.dates};
  const card=glancePanel(xs,{d:P,pre:cdLen+ctw,total:t,fill});card.classList.add("overview");
+ const loud=!!S.production.match_loudness;
  card.prepend(h("div",{class:"cardhead"},h("h3",{text:"Service"}),h("span",{class:"dim",style:"font-size:12px",text:"Click an item to edit it, or a number between two songs for the bars between them · ← → move between them"}),h("div",{class:"grow"}),
   P.local?h("button",{class:"btn small",onclick:addItem,title:"Add an item after the selected one"},"+ Add item"):"",
-  T.length?padChip(T):""));
+  h("div",{class:"chips"},T.length?padChip(T):"",
+   P.items.filter(r=>r.song).length>1?chip(loud,"Match song loudness",()=>svEdit(s=>{if(loud)delete s.production.match_loudness;else s.production.match_loudness=true}),
+    {again:true,title:"When you build the Live set, turn each song down to match the quietest one. Your mix inside each song stays the same"}):"")));
  const body=card.querySelector(".cardbody");
  if(pv&&pv.error)body.prepend(h("div",{class:"errbox",text:"Couldn't lay out the service: "+pv.error}));
  else if(!pv)body.prepend(h("div",{class:"note",style:"margin:0 0 10px",text:P.missing?"Transitions show once every song is in the library.":P.local?"Add items, then link a Library song to each song item. Drag items to reorder them.":"No songs in this plan."}));
@@ -3672,11 +3679,10 @@ async function lsPlaySong(r,i){if(LS.busy)return;lsStop();const key="r"+i,job=LS
 function lsSongToggle(r,i){const key="r"+i;if(LS.busy&&LS.key===key){lsCancel();return}lsWake();
  if(LS.run&&LS.run.key===key){LS.from={key,t:lsNow()};lsStop();render()}else lsPlaySong(r,i)}
 // the playhead over the section blocks: the song's beat as a bar of the service, placed inside the block it falls in
-// on each strip of the song's sections: Cues and Sections
 function songPlayhead(r,t){for(const ph of document.querySelectorAll(".sstripbox>.sph"))stripPlayhead(ph,r,t)}
 function stripPlayhead(ph,r,t){const box=ph.parentNode,seg=((SV.P.preview&&SV.P.preview.segments)||[]).find(x=>x.row===r.i);
  if(!seg){ph.style.display="none";return}const bar=seg.start+lsBeat(r.S,t)/4;let hit=null;
- for(const b of box.querySelectorAll(".sblk,.scueh")){if(bar>=+b.dataset.a&&bar<+b.dataset.b){hit=b;break}}
+ for(const b of box.querySelectorAll(".sblk")){if(bar>=+b.dataset.a&&bar<+b.dataset.b){hit=b;break}}
  if(!hit){ph.style.display="none";return}const R=hit.getBoundingClientRect(),B=box.getBoundingClientRect(),f=(bar-hit.dataset.a)/(hit.dataset.b-hit.dataset.a);
  ph.style.left=(R.left-B.left+box.scrollLeft+f*R.width)+"px";ph.style.top=(R.top-B.top)+"px";ph.style.bottom="auto";ph.style.height=(box.querySelector(".sstrip").getBoundingClientRect().height)+"px";ph.style.display="block"}
 const lsThrough=title=>lsChip(LS.through,"Play through ⟶",title,
@@ -4207,7 +4213,6 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
     ...mixes.filter(n=>n!==r.default_mix).map(n=>chip(curMix===n,n,()=>setSong(o=>{o.mix=n}))),chip(curMix==="","No mix",()=>setSong(o=>{o.mix=""}),{title:"Every track on, at 0 dB"})),
    mixes.length?"":tip("No mixes yet. Make them in the Song editor > Stems & routing.")):"",
   r.folder&&r.lyrics?row("Layout",chips("Layout",...songLayoutChips(r,s,setSong))):"",
-  r.folder?row("Cues",cueStrip(P,i,r)):"",
   r.folder?row("Sections",sectionStrip(P,i,r)):"",
   row("Pad",itemPadBox(P,i,r,seg,stepper,steps))));
  const acts=h("div",{class:"optrow"});
@@ -4301,14 +4306,10 @@ function songLayoutChips(r,s,setSong){const L=songLayout(r,s);
  return L.has.map(n=>chip(L.now===n,n,()=>setSong(o=>{if(n===L.auto)delete o.layout;else o.layout=n}),{tag:n===(r.default_layout||"Default")?"default":""}))}
 // one column for each of a song's sections, drawn to scale, after one for the lanes' names
 const secCols=secs=>"grid-template-columns:76px "+secs.map(x=>"minmax(30px,"+Math.max(0.25,x.end-x.start)+"fr)").join(" ");
-// Cues: every device there is, even one this song has nothing for yet
-function cueStrip(P,i,r){const seg=((P.preview&&P.preview.segments)||[]).find(x=>x.row===i),secs=(seg&&seg.sections)||[],devs=((SET&&SET.production&&SET.production.cue_devices)||[]).map(d=>d.name),cues=(seg&&seg.cues)||[];
- const names=[...new Set([...devs,...cues.map(c=>c.device)])];
- if(!names.length)return h("span",{class:"snote"},"No MIDI or OSC devices set up yet. ",h("a",{href:"#settings/production/cued-h",text:"Add a device"}));
- if(!secs.length)return h("span",{class:"snote",text:"The cues show once the song is laid out."});
- const g=h("div",{class:"sstrip",style:secCols(secs)});g.append(h("span"));
- secs.forEach(x=>g.append(h("span",{class:"scueh","data-a":x.start,"data-b":x.end,title:secLabel(x,secs),text:secShort(secLabel(x,secs))})));
- cueLanes(g,r,secs,cues,names,P);return h("div",{class:"sstripbox"},g,h("div",{class:"sph"}))}
+// Cues, under a song's other lanes in Sections: every device there is, even one this song has nothing for yet
+function cueRows(g,P,r,seg,secs){const devs=((SET&&SET.production&&SET.production.cue_devices)||[]).map(d=>d.name),cues=seg.cues||[],names=[...new Set([...devs,...cues.map(c=>c.device)])];
+ g.append(h("div",{class:"scuehd"},h("span",{class:"label",text:"Cues"}),names.length?"":h("span",{class:"snote"},"No MIDI or OSC devices set up yet. ",h("a",{href:"#settings/production/cued-h",text:"Add a device"}))));
+ cueLanes(g,r,secs,cues,names,P)}
 // a lane for each device: a mark where each one plays in this service, with what it sends.
 // Ones at the same spot share a mark. They're changed in the song's Cues tab.
 function cueLanes(g,r,secs,cues,names,P){names.forEach(dev=>{const mine=cues.filter(c=>c.device===dev),d=((P.preview&&P.preview.cue_devices)||[]).find(x=>x.name===dev);
@@ -4350,6 +4351,7 @@ function cueSetOpen(id,btn){const dev=()=>((SV.P.preview&&SV.P.preview.cue_devic
 // a song's sections drawn to scale, one block per section: click a block to loop it in this service (AbleSet loops
 // it until you leave the loop). Under it, one thin lane per drum trigger gate: lit where the gate plays, click a
 // piece to switch it there (off where the drummer plays something else, say a cross-stick verse), or its name for all.
+// The cues for other gear are the last lanes, under their own name.
 function sectionStrip(P,i,r){const seg=((P.preview&&P.preview.segments)||[]).find(x=>x.row===i),secs=(seg&&seg.sections)||[],lp=loopsOf(r);
  const TT=(SET&&SET.production&&SET.production.trigger_tracks)||[];
  if(!secs.length)return h("span",{class:"snote",text:"The sections show once the song is laid out."});
@@ -4373,6 +4375,7 @@ function sectionStrip(P,i,r){const seg=((P.preview&&P.preview.segments)||[]).fin
    h("span",{text:tr.name}),all?"":h("small",{class:"amber",text:" "+n+"/"+secs.length})));
   secs.forEach(x=>{const o=on(tr,x);g.append(h("button",{class:"strig"+(o?" on":""),"aria-pressed":o?"true":"false","aria-label":tr.name+" in "+secLabel(x,secs),
    title:tr.name+(o?" plays":" is off")+" in "+secLabel(x,secs)+": click to turn it "+(o?"off":"on"),onclick:()=>setTrigOff([tr.name],r.id,[x.key],!o)}))})});
+ cueRows(g,P,r,seg,secs);
  const box=h("div",{class:"sstripbox"},g,h("div",{class:"sph"}));
  if(lp.length)box.append(h("button",{class:"linkb",style:"font-size:12px",onclick:()=>svEdit(s=>{const all=Object.assign({},s.production.loops);delete all[r.id];s.production.loops=all})},"Clear loops"));
  return box}
@@ -4453,8 +4456,8 @@ const slowBy=by=>(by>0?"−":by<0?"+":"")+fmtBpm(Math.abs(by));
 const slowBeats=n=>{const v=Math.round(n*100)/100;return v+(v===1?" beat":" beats")};
 
 let buildT=null;
-async function buildProgress(){if(!SV.building)return;try{const p=await api("/api/service/build/progress");if(SV.building&&JSON.stringify(p)!==JSON.stringify(SV.prog)){SV.prog=p;render()}}catch(e){}
- if(SV.building)buildT=setTimeout(buildProgress,400)}
+async function buildProgress(){if(!SV.building||SV.listening)return;try{const p=await api("/api/service/build/progress");if(SV.building&&!SV.listening&&JSON.stringify(p)!==JSON.stringify(SV.prog)){SV.prog=p;render()}}catch(e){}
+ if(SV.building&&!SV.listening)buildT=setTimeout(buildProgress,400)}
 function buildProgressBox(){const p=SV.prog||{},b=SV.bar;b.set(p.total?p.done/p.total:null,p.step||sea("Building the Live set…","build"));
  return h("div",{role:"status"},b.el,p.step&&/^Making/.test(p.step)?h("div",{class:"dim",style:"font-size:12px;margin-top:6px",text:"Made once and kept in Config/Production, so later builds skip this."}):"")}
 // Build Live set: a window shows progress, then the built set drawn small, one lane per kind of track, with a mark where
@@ -4462,8 +4465,13 @@ function buildProgressBox(){const p=SV.prog||{},b=SV.bar;b.set(p.total?p.done/p.
 // Plain information is folded away. Closed, it can be opened again from the Build bar until the next build.
 let BS=null;      // {label, plan, building, result, ready, sel: the open mark, more, went: a fix was opened, hidden}
 async function runBuild(st,plan,label,after){if(SV.building)return;svClose();SV.building=true;SV.prog=null;SV.bar=progBar();const B=BS={label,plan,building:true};render();
- clearTimeout(buildT);buildT=setTimeout(buildProgress,300);let res;
- try{res=await api("/api/service/build",{st,plan,gap:SV.gap!=null?SV.gap:(SET?SET.gap:1),lyrics:svLyrics()})}catch(e){res={error:e.message}}
+ const poll=()=>{clearTimeout(buildT);buildT=setTimeout(buildProgress,300)},body={st,plan,gap:SV.gap!=null?SV.gap:(SET?SET.gap:1),lyrics:svLyrics()};poll();let res;
+ try{res=await api("/api/service/build",body);
+  if(res.measure){const m=res.measure;SV.listening=true;      // Match song loudness: audio nobody has listened to yet, then the build again
+   try{await loudListen({build:m.build},m.files,m.todo,(part,words)=>{const p=SV.prog={step:words||(SV.prog||{}).step,done:part,total:1};SV.bar.set(p.done,p.step)},()=>true,true)}
+   finally{SV.listening=false;SV.prog=null}
+   poll();res=await api("/api/service/build",body);if(res.measure)throw new Error("The songs changed while they were being measured. Build the Live set again.")}}
+ catch(e){res={error:e.message}}
  SV.building=false;SV.bar.stop();Object.assign(B,{building:false,result:res,fine:new Set((SV.P&&SV.P.state&&SV.P.state.build_fine)||[])});
  if(after)B.ready=after(res);render()}
 async function buildService(){const P=SV.P;if(!P)return;

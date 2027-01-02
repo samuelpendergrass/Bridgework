@@ -36,7 +36,7 @@ from . import shared
 from . import timing
 from . import applog
 from .applog import log
-from . import addon, chat, existing_lyrics, editor, scan, set_lyrics, tools
+from . import addon, chat, existing_lyrics, editor, match_loudness, scan, set_lyrics, tools
 from . import lyric_text
 from . import layout as paths
 from . import refresh
@@ -2027,18 +2027,29 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
     try:
         folder.mkdir(parents=True, exist_ok=True)
         paths.make_live_project(folder, root)          # the set sits at the top of its own Live project
-        kept = paths.snapshot(folder, [out_als, out_pl, folder / "service.json"])   # what was there before
+        kept = None
+
+        def finish(xml, out, notes):
+            nonlocal kept
+            if ((state or {}).get("production") or {}).get("match_loudness"):
+                production.progress("Matching song loudness")
+                xml = match_loudness.match_build(xml, out, notes)          # NeedsMeasuring: nothing is written yet
+            kept = paths.snapshot(folder, [out_als, out_pl, folder / "service.json"])   # what was there before
+            return xml
+
         with contextlib.redirect_stdout(log):
             out = build(items, root / "Library", template, root / "Services", name,
                         gap=gap, same_key_gap=same_key_gap(root), lyrics_version=lyrics,
                         propresenter_library=cfg.get("propresenter_library") or None,
-                        out=out_als, pro_dir=folder / "ProPresenter", production=plan_prod, report=report)
+                        out=out_als, pro_dir=folder / "ProPresenter", production=plan_prod, report=report, finish=finish)
         paths.log(folder, f"built {out.name}" + (f" (the previous one is in History/{kept.name})" if kept else ""))
         st_now = load_state(folder)
         if refresh.from_snapshot(st_now.get("plan_items")) is None:       # the plan this set was built from
             st_now.update(plan=plan_meta(st, st_name, p), plan_items=refresh.to_snapshot(raw),
                           saved_at=time.strftime("%Y-%m-%dT%H:%M:%S"), saved_by=shared.whoami()["person"])
             shared.write_json(folder / "service.json", st_now)
+    except match_loudness.NeedsMeasuring as e:         # the page listens to these, then asks again
+        return {"measure": {"build": e.build, "files": e.files, "todo": e.todo}}
     except (LookupError, arrange.SectionNotFound) as e:
         raise ValueError(str(e))
     finally:
