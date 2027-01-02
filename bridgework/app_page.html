@@ -2526,7 +2526,7 @@ function renderEdbar(){const b=document.getElementById("edbar");b.innerHTML="";
   edBtn("Import ▾","import","Bring lyrics, Español or a checked sheet into this song"),
   edBtn("Export ▾","export","Make one of this song's files"),
   ED.made?edBtn("⋯","more","Rename song"):"",
-  h("button",{class:"btn"+(ED.dirty?" warn":""),title:ED.dirty?"Unsaved changes. Save everything in this song (⌘S)":"Save everything in this song (⌘S)",onclick:()=>edSend({tb:"save"})},ED.dirty?"Save •":"Save"),
+  h("button",{class:"btn"+(ED.dirty?" primary":""),title:ED.dirty?"Unsaved changes. Save everything in this song (⌘S)":"Save everything in this song (⌘S)",onclick:()=>edSend({tb:"save"})},ED.dirty?"Save •":"Save"),
   edBuild(s))}
  if(pickOpen){const w=pickQ.trim().toLowerCase();const inp=h("input",{class:"search",style:"width:100%",placeholder:"Search songs…",value:pickQ,"aria-label":"Search songs",
    oninput:e=>{pickQ=e.target.value;renderEdbar();const n=document.querySelector(".pop input");n.focus();n.setSelectionRange(pickQ.length,pickQ.length)},
