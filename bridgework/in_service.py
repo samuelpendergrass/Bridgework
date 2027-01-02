@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from . import actions, chat, fades, past, production, service, tempo
+from . import actions, chat, fades, led, production, service, tempo
 from . import planning_center as pc
 
 KEYS = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
@@ -527,18 +527,20 @@ def skip_item(S: Service, text: str, what: str = "", put_back: bool = False) -> 
                     "Put back" if put_back else "Left out")
 
 
-def _leaders(S: Service, songs: List[dict]) -> dict:
+def _leaders(S: Service) -> dict:
     """Who leads each song by its note in Planning Center, by item: {} when none says, or it can't be asked."""
     if str(S.svc["plan_id"]).startswith("local") or not S.svc["service_type_id"]:
         return {}
     try:
         client, at = pc.Client(), (S.svc["service_type_id"], S.svc["plan_id"])
         notes = {x["id"]: x["notes"] for x in pc.plan_songs(client, *at)}
-        team = pc.plan_team(client, *at) if any(notes.values()) else []
+        said = {i: led.read(n) for i, n in notes.items() if n}
+        if not all(x["sure"] for x in said.values()):
+            team = pc.plan_team(client, *at)
+            said = {i: x if x["sure"] else led.read(notes[i], team) for i, x in said.items()}
     except (pc.NotSignedIn, OSError, ValueError, KeyError):
         return {}
-    led = {str(r["id"]): past.leader(notes.get(str(r["id"]), []), team) for r in songs}
-    return {i: who if sure else f"A note names {who}" for i, (who, sure) in led.items() if who}
+    return {i: ("" if x["sure"] else "Probably ") + chat._and(x["who"]) for i, x in said.items() if x["who"]}
 
 
 def lists(root: Path, use: dict, said: str) -> bool:
@@ -559,8 +561,8 @@ def check_service(S: Service, text: str, about: str = "ready") -> Tuple[dict, No
     table = lambda head, rows, note="": {"head": head, "rows": rows, "on": None, "first": 6, "of": "songs", "note": note}
     key = lambda r: r["key"] or r.get("library_key") or "Not given"
     if about == "songs":
-        led = _leaders(S, songs)
-        return {"text": f"{count} in {called}.", "table": table(["Song", "Key", *(["Led by"] if led else [])], [[r["title"], key(r), *([led.get(str(r["id"]), "Not noted")] if led else [])] for r in songs])}, None
+        who = _leaders(S)
+        return {"text": f"{count} in {called}.", "table": table(["Song", "Key", *(["Led by"] if who else [])], [[r["title"], key(r), *([who.get(str(r["id"]), "Not noted")] if who else [])] for r in songs])}, None
     if about == "keys":
         tempo_ = lambda r: r.get("bpm_override") or r.get("library_bpm")
         return {"text": f"The keys and tempos in {called}.", "table": table(["Song", "Key", "Tempo"], [[r["title"], key(r), _bpm(tempo_(r)) if tempo_(r) else "Not given"] for r in songs])}, None

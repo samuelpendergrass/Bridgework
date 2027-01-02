@@ -23,6 +23,7 @@ import base64
 import hashlib
 import re
 import secrets
+import html
 import json
 import time
 import os
@@ -578,9 +579,16 @@ def plans_before(client: Client, service_type_id: str, before: str) -> List[Plan
     return [p for p in out if p.sort_date and p.sort_date <= before]
 
 
+def _plain_text(page: str) -> str:
+    """What an item's Details say, a line to each line."""
+    page = re.sub(r"(?i)<br\s*/?>|</(?:p|div|li|h\d|tr)>", "\n", page)
+    lines = (" ".join(x.split()) for x in html.unescape(re.sub(r"<[^>]*>", "", page)).splitlines())
+    return "\n".join(lines).strip()
+
+
 def plan_songs(client: Client, service_type_id: str, plan_id: str) -> List[dict]:
     """The songs in a plan as they were done: id (the item's), song_id, title, the item's own name, arrangement, key, and notes as [(category, text)], the
-    description among them."""
+    description and details among them."""
     out = []
     for r, inc in client.all(f"/service_types/{service_type_id}/plans/{plan_id}/items", include="song,arrangement,item_notes"):
         a = r["attributes"]
@@ -591,6 +599,9 @@ def plan_songs(client: Client, service_type_id: str, plan_id: str) -> List[dict]
                  if kind == "ItemNote" and (id_ in mine or _rel_id(n, "item") == r["id"]) and (n["attributes"].get("content") or "").strip()]
         if (a.get("description") or "").strip():
             notes.append(("", a["description"].strip()))
+        details = _plain_text(a.get("html_details") or "")
+        if details and details not in [t for _, t in notes]:
+            notes.append(("", details))
         song = _related(r, "song", inc)
         out.append({"id": str(r["id"]), "song_id": _rel_id(r, "song"), "title": (song or {}).get("attributes", {}).get("title") or a.get("title") or "",
                     "item": a.get("title") or "", "arrangement": (_related(r, "arrangement", inc) or {}).get("attributes", {}).get("name") or "",

@@ -1216,7 +1216,7 @@ def test_who_sang_it_last_goes_by_the_schedule_and_says_so_then_by_a_note(root, 
     # not the 29th, which Mark led, nor the 22nd, which Robin declined, nor the one to come
     assert past.last_played("hail", "Robin") == ("Probably G, on 2026-11-08 (Sunday). Robin was scheduled for Vocals that day, but no note says who led the song. "
                                                  "The last time a note names Robin: F, on 2026-09-06 (Sunday). The song’s note says “robin leading, big ending”.")
-    assert t["text"] == "Probably G, on 2026-11-08 (Sunday). Robin was scheduled, but no note says who led. A note names Robin on 2026-09-06 (Sunday), in F."
+    assert t["text"] == "Probably G, on 2026-11-08 (Sunday). Robin was scheduled, but no note says who led. Robin led it on 2026-09-06 (Sunday), in F."
     assert [r[:3] for r in t["table"]["rows"]] == [["2026-11-08", "Not noted", "G"], ["2026-09-06", "Robin", "F"]] and t["table"]["on"] == 0
     assert len(model.asked) == 1 and not t.get("change")                   # the model doesn't get to reword it
     church.plans["92"] = ("2026-11-08", "G", [("", "Robin")], [])
@@ -1254,7 +1254,7 @@ def test_past_services_are_kept_on_this_mac_once_settled(root, model, church, mo
     assert first.startswith("Probably G, on 2026-11-08") and len([u for u in church.asked if u.endswith("/items")]) == 5
     assert json.loads(past.path().read_text())["songs"].keys() == {"91", "92", "93", "94"} and past.path().stat().st_mode & 0o77 == 0
     assert again() == first                                               # only the one that may still be changed is read again
-    assert [u for u in church.asked if u.endswith(("/items", "/team_members"))] == ["/service_types/7/plans/96/items", "/service_types/7/plans/96/team_members"]
+    assert [u for u in church.asked if u.endswith(("/items", "/team_members"))] == ["/service_types/7/plans/96/items"]
     past.path().write_text("not json")
     assert again() == first
 
@@ -1340,12 +1340,23 @@ def test_a_tag_is_named_and_the_last_full_one_given_too(root, model, church, mon
 TEAM = [{"name": "Robin Reed", "position": "Vocals"}, {"name": "Mark Hill", "position": "Vocals"}, {"name": "Ann Lee", "position": "Drums"}]
 
 
-@pytest.mark.parametrize("notes, team, who", [
-    ([("", "Robin leads, Mark on verse 2")], TEAM, ("Robin", True)), ([("", "Mark & Robin")], TEAM, ("Robin and Mark", True)), ([("Leader", "Jo")], TEAM, ("Jo", True)),
-    ([("", "Robin harmony on the bridge")], TEAM, ("Robin", False)), ([("", "robin leading")], [], ("Robin", True)), ([("", "Guitar leads in")], TEAM, ("", False)),
-    ([("", "Ann counts in")], TEAM, ("", False)), ([], TEAM, ("", False))])
-def test_who_led_is_only_said_when_a_note_says_so(notes, team, who):
-    assert past.leader(notes, team) == who
+LISTED = ("Lead: Robin\nAlto: Liz (Below Robin)\nSoprano: Jo (Above Robin)\nTenor: Mark (Below Liz)\n\nDouble Chorus\nDown Chorus\n\n"
+          "I will build a big intro. It's a tag but it flows right in.\n\nIntro\n| E / / / | A / / C#m | B / / / |")
+
+
+def test_who_led_comes_from_the_lead_line_and_not_everyone_named(root, model, church):  # noqa: F811
+    team = [("Robin Reed", "Vocals", "C"), ("Elizabeth Fox", "Vocals", "C"), ("Mark Hill", "Vocals", "C"), ("Jo Day", "Vocals", "C")]
+    church.plans["94"] = ("2026-11-29", "A", [("", LISTED)], team)
+    church.plans["93"] = ("2026-11-22", "Bb", [], team)
+    c = chat.Chat(root)
+    model.says = []
+    asked = len(model.asked)
+    t = _say(c, "who sang hail last time?")
+    assert t["text"] == "Robin led Hail (Live) in A on 2026-11-29." and len(model.asked) == asked                      # nothing for the model to work out
+    assert t["table"]["note"] == "2026-11-29: Liz on alto, Jo on soprano and Mark on tenor."
+    t = _say(c, "and who sang it before that?")
+    assert t["text"].startswith("Before that, you played Hail (Live) in Bb on 2026-11-22. Nothing written on the song says who led it.")
+    assert not any(n in chat.spelled(t) for n in ("Elizabeth", "Jo"))                                                    # never everyone who was scheduled
 
 
 def test_the_table_reads_few_more_services(root, model, church, monkeypatch):  # noqa: F811

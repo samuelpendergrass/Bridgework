@@ -70,13 +70,15 @@ desktop add-on (`connect/claude/`), which has the same commands and questions (`
   that kind never had. Each date says which service it's from. A question right after ("what key did Robin
   sing it in?", "and before that?") is about the same song, and what was read isn't read again. If the last time was only a tag (by the name of the item, its
   arrangement or a note), it gives the last full one too. (A song's own `song_schedules` lists only what's to come.) What's
-  read is kept until Bridgework quits. There's no field for who led a song, so the note on the song comes first, then who was
-  scheduled, and the answer says which it is. Bridgework words it, so the model can't get the key wrong. A note naming someone else
-  rules that day out.
+  read is kept until Bridgework quits. There's no field for who led a song, so `led.py` reads
+  what's written on it (description, details, notes): a "Lead: Robin" line with the other parts under it ("Alto: Ann (Below Robin)"; brackets never name
+  a singer), or words such as "Robin leads, Ann harmony". A nickname counts as the person. When nothing says, the answer says that, and never lists
+  everyone who was scheduled. Bridgework words it, so the model can't get the key wrong. Someone else on lead rules that day out.
+  "Who sang this last time?" with the song known goes straight to the lookup, without the model.
 - **Answers as a table.** An answer can have a `table` beside its one-line `text`: `{"head", "rows", "on", "first", "of", "note"}`. Bridgework fills
   it in and the page draws it (`chTable`), with "Show more" past the first few rows. `chat.spelled` puts it in words for the model and the Claude add-on.
   `last_played` shows the last few times with the one asked about in bold: it reads on for three (at most `WORTH` more services), and adds others only
-  when they're on this Mac already. "Led by" goes by a note that says so (`past.leader`). `check_service` shows a service's songs, keys, tempos or lengths.
+  when they're on this Mac already. The parts on that day are under it. `check_service` shows a service's songs, keys, tempos or lengths.
   When the model writes out every song in the service itself, the table takes its place.
 - One part changed ("take out the turnaround"): `leave_out`, `repeat_section` and another intro start from what the song plays in the service, or the
   change that's waiting, and keeps the rest with its fades and cues, so the model never has to list the whole song. Another intro takes
