@@ -72,7 +72,7 @@ function guideNow(E){const n=E.numerator||4,d=E.denominator||4;return E.guide_gr
 function guideLabel(g,n,d){if(g==="full")return ["Full",d===8?"every eighth":"every beat"];const sz=g.split("+").map(Number);let at=1;const on=sz.map(s=>{const a=at;at+=s;return a});
  return [sz.every(s=>s===sz[0])?"1/"+sz.length:g,"on "+on.join(", ")]}
 // the words a full count into a section says: its name, then the bar's other counts
-function fullCountWords(E){const n=E.numerator||4,g=guideNow(E),k=g==="full"?n:g.split("+").length;
+function fullCountWords(E){if(E===S.made&&S.count_words)return ["Chorus",...S.count_words].join(", ");const n=E.numerator||4,g=guideNow(E),k=g==="full"?n:g.split("+").length;
  return ["Chorus",...Array.from({length:Math.max(0,k-1)},(_,i)=>String(i+2))].join(", ")}
 function guideCounts(E,dis){const n=E.numerator||4,d=E.denominator||4,opts=guideGroupOpts(n,d),cur=guideNow(E);if(opts.length<2)return [];
  return [$("div",{class:"lbl",style:"margin-top:10px",text:"Guide counts"}),

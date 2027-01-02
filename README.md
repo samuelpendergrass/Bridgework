@@ -134,6 +134,7 @@ In the Song editor's Arrangements, select a section and press **Count in** besid
 like, and how a bar is counted in the song's meter, as on the Song tab. Each count has a marker above the waveform. Drag it, or click it and
 press ← or →, to count in to another beat.
 The numbers are always the real beats, so a count to beat 3 says "1, 2, 3, 4, 1, 2". The numbers and names come from `Config/Guide`.
+If it has no recording of a number a Full count needs (a 9 in 9/8), the bar is counted in groups instead: "Chorus, 2, 3, 2, 2, 3, 3, 2, 3".
 
 ### Changing a song for one service
 

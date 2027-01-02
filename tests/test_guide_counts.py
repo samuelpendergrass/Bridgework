@@ -46,3 +46,35 @@ def test_a_new_meter_counts_the_guide_its_usual_way(tmp_path):
     assert made.load(f)["guide_groups"] == "3+3+3+3"                 # not the 4/4 song's choice
     made.update(f, tmp_path / "cfg", {"title": "T2"})                 # anything else keeps the choice
     assert made.load(f)["guide_groups"] == "3+3+3+3"
+
+
+def test_a_full_count_past_the_recorded_numbers_is_said_in_groups():
+    have = {str(k): None for k in range(1, 9)}
+    say = lambda k, num, den, lib=have: " ".join(made.count_words(k, num, den, lib))
+    assert say(9, 9, 8) == "1 2 3 2 2 3 3 2 3"
+    assert say(12, 12, 8) == "1 2 3 2 2 3 3 2 3 4 2 3"
+    assert say(8, 8, 8) == "1 2 3 4 5 6 7 8" and say(7, 7, 8) == "1 2 3 4 5 6 7"       # every number is there
+    four = {str(k): None for k in range(1, 5)}
+    assert say(7, 7, 8, four) == "1 2 2 2 3 2 3" and say(5, 5, 4, four) == "1 2 3 2 2"
+    assert say(9, 9, 8, {"1": None, "2": None}) == "1 2 3 4 5 6 7 8 9"                  # can't be said either way
+
+
+def test_the_song_tabs_full_count_says_the_groups_and_what_it_cant_say(tmp_path):
+    import test_count_in as t
+    spec = {"meter": "9/8", "guide_groups": "full", "full_count": True}
+    (tmp_path / "a").mkdir()
+    f, cfg = t._song(tmp_path / "a", {k: v for k, v in t.CUES.items() if k != "9"}, **spec)
+    assert not [n for n in made.render(f, cfg) if "silent" in n]
+    from bridgework import editor_song, song_import as si
+    assert editor_song.song_payload(si.read_multitracks(f), write=False)["count_words"] == "2 3 2 2 3 3 2 3".split()
+    (tmp_path / "b").mkdir()
+    g, cfg = t._song(tmp_path / "b", {k: v for k, v in t.CUES.items() if k not in "39"}, **spec)
+    assert any("has no “3”, “9”" in n for n in made.render(g, cfg))
+
+
+def test_a_part_with_a_cue_of_its_own_is_counted_in_9_8_too(tmp_path):
+    import test_count_in as t
+    from bridgework import song_import as si
+    f, cfg = t._song(tmp_path, meter="9/8")
+    si.save_settings(f, dict(si.load_settings(f), guide_full_count=True))
+    assert "couldn't" not in " ".join(made.ensure_cue_guide(si.read_multitracks(f), cfg, [["Intro", {"name": "Tag", "audio": "Chorus"}]]))

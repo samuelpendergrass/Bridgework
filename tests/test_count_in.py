@@ -205,3 +205,27 @@ def test_a_count_waits_while_another_mac_edits_the_song_and_goes_in_after(tmp_pa
         assert "held" not in got and all(c["ok"] for c in got["blocks"][-1]["counts"]) and got["guide_rev"] > rev
     finally:
         server.shutdown()
+
+
+def test_full_is_counted_in_groups_when_the_cue_folder_has_no_recording_of_a_number(tmp_path):
+    f, cfg = _song(tmp_path, {k: v for k, v in CUES.items() if k != "9"}, meter="9/8", full_count=True)
+    seq = ["Intro", "Verse", _count("Chorus", 1, (2, 4))]
+    got = _heard(f, cfg, seq)
+    at = 2 * 4.5 + 4 * 4.5 + 4.5
+    one, two, three = 11000, 12000, 13000
+    bar = [(k * 0.5, v) for k, v in enumerate([3000, two, three, two, two, three, three, two, three])]      # Chorus 2 3, 2 2 3, 3 2 3
+    assert _between(got, at - 4.5, at) == bar
+    assert _between(got, at, at + 6) == [(0, one)] + bar[1:] + [(4.5, one), (5.0, two), (5.5, three)]       # on to beat 4 of bar 2
+    song = si.read_multitracks(f)
+    c = arrange.place(song, seq)[0][-1].counts[0]
+    assert c["ok"] and c["grouped"] and c["says"] == "Chorus, 2, 3, 2, 2, 3, 3, 2, 3"
+    # with a 9 added, it counts straight through
+    _wav(cfg / "Guide" / made.DEFAULT_VOICE / "English Female - 9.wav", 19000)
+    assert [v for _, v in _between(_heard(f, cfg, seq), at - 4.5, at)] == [3000] + [10000 + 1000 * k for k in range(2, 10)]
+
+
+def test_a_count_with_no_recordings_to_say_it_is_never_called_ok(tmp_path):
+    f, cfg = _song(tmp_path, {k: v for k, v in CUES.items() if k != "3"}, meter="9/8")
+    seq = ["Intro", "Verse", _count("Chorus")]
+    assert any("doesn't have the numbers" in n for n in made.ensure_cue_guide(si.read_multitracks(f), cfg, [seq]))
+    assert not arrange.place(si.read_multitracks(f), seq)[0][-1].counts[0]["ok"]
