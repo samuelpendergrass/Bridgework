@@ -1,6 +1,6 @@
 // ---- the Song tab's waveform: one track of the song under the section blocks, on the same timeline, so each
 // section's edge lines up with the audio. Faint lines mark the sections, the selected one is lit, and the playhead
-// runs through it. A click moves the playhead there (to the beat) and plays from it. The label in its corner picks
+// runs through it. A click moves the playhead there (to the beat) and plays from it. The label in its right corner picks
 // the track: the reference by default (else the Guide), or any stem.
 let waveTrack=null;        // a stem's file, or null for the reference (or the Guide when there's none)
 function waveChoices(){const rc=refChoice(),out=[];if(rc.file)out.push({f:"ref:"+rc.file,name:"Reference"});
@@ -22,7 +22,8 @@ function songWave(tot){const spb=60/S.bpm,t1=tot*spb,w=waveNow();if(!w)return ""
 function wavePick(btn){document.querySelectorAll(".colorpop").forEach(x=>x.remove());const cur=waveNow();
  const pop=$("div",{class:"colorpop wavelist",role:"listbox","aria-label":"Track to show"},
   ...waveChoices().map(x=>$("button",{class:x.f===(cur&&cur.f)?"on":"",role:"option","aria-selected":x.f===(cur&&cur.f)?"true":"false",onclick:()=>{pop.remove();waveTrack=x.f.startsWith("ref:")?null:x.f;draw()}},x.name)));
- const r=btn.getBoundingClientRect();pop.style.left=Math.round(r.left+window.scrollX)+"px";pop.style.top=Math.round(r.bottom+window.scrollY+4)+"px";document.body.append(pop);
+ const r=btn.getBoundingClientRect();pop.style.top=Math.round(r.bottom+window.scrollY+4)+"px";document.body.append(pop);
+ pop.style.left=Math.round(Math.max(4,r.right-pop.offsetWidth)+window.scrollX)+"px";      // under the label, its right edge on the label's
  setTimeout(()=>document.addEventListener("mousedown",function off(e){if(!pop.contains(e.target)){pop.remove();document.removeEventListener("mousedown",off)}}),0)}
 // play the song (Guide, Click and reference, as the Song tab plays) from beat b to the end; while it plays, jump there
 function playAt(b){const spb=60/S.bpm,end=Math.max(S.length,S.sections.length?S.sections[S.sections.length-1].end:0);
