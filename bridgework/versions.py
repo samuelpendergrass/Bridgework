@@ -12,7 +12,7 @@ from typing import List, Optional, Tuple
 
 from . import actions, chat, dynamics
 
-NOT = re.compile(r"\b(mix|lyrics?|slides?|intro|pad|countdown|click)\b|^\W*(what|which|how|does|is|are|who|when|why|did)\b(?! about\b)", re.I)
+NOT = re.compile(r"\b(mix|lyrics?|slides?|intro|pad|countdown|click|gap|(time|space|silence|pause) (between|after|before))\b|^\W*(what|which|how|does|is|are|who|when|why|did)\b(?! about\b)", re.I)
 TAG = [re.compile(x, re.I) for x in (
     r"\b(as|for|into|like)\s+(a|an|the|our|my)\s+([\w-]+\s+){0,2}tag\b",
     r"\btag\s+(it|this|that|this song|the song)\b(?!\s+section)",

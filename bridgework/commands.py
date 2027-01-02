@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 from typing import List, Optional
 
-from . import actions, add_section, alt_intro, borrow, chat, dynamics, fades, instrumental, versions
+from . import actions, add_section, alt_intro, borrow, chat, dynamics, fades, in_service, instrumental, versions
 
 _s = lambda about: {"type": "string", "description": about}
 _list = lambda about: {"type": "array", "items": {"type": "string"}, "description": about}
@@ -20,9 +20,13 @@ SAVE = {"type": "boolean", "description": "true only when they say not to put it
 STOP = {"type": "boolean", "description": "true only if they ask for a stop or pause before the song"}
 
 
+WHOLE = ("between_songs", "service_start", "skip_item", "check_service")        # about the service, not one song
+ON = lambda about: {"type": "string", "enum": ["on", "off"], "description": about}
+
+
 def _command(name: str, title: str, about: str, needed=(), /, **blanks) -> dict:
     """`title` is the button or heading a person would see; `about` is what the model is told."""
-    return {"name": name, "title": title, "description": about, "parameters": {"type": "object", "required": list(needed), "properties": {**blanks, "song": SONG}}}
+    return {"name": name, "title": title, "description": about, "parameters": {"type": "object", "required": list(needed), "properties": {**blanks, **({} if name in WHOLE else {"song": SONG})}}}
 
 
 COMMANDS: List[dict] = [
@@ -63,6 +67,22 @@ COMMANDS: List[dict] = [
     _command("set_order", "Set the whole order", "Play a list of sections they spell out one by one, in that order.", ("sections",), sections=_list("Every section to play, in order. One that plays twice is listed twice"),
              name=NAME, only_save=SAVE, stop_before=STOP),
     _command("use_arrangement", "Use a saved arrangement", "Play an arrangement the song already has, by its name.", ("arrangement",), arrangement=_s("The saved arrangement's name"), stop_before=STOP),
+    _command("change_song", "Change a song's key, tempo or mix", "Change how a whole song plays in this service: its key, its tempo, a saved mix, or when its lyrics show.",
+             key=_s("The key, such as Bb, or how far: up 2, down a half step, original. Too high or low to sing is this: lower or higher"), tempo=_s("The BPM, or the change: 72, 3 faster, slower, original"),
+             mix=_s("A saved mix's name, or none. For tracks off, quieter or louder it's propose_mix"),
+             lyrics_timing=_s("How much earlier or later the words show: 1 beat earlier"), lyrics_layout=_s("A lyrics layout's name, such as 2 Line")),
+    _command("slow_down", "Slow down partway through", "Change tempo partway through a song, easing into a section and staying there.", section=_s("The section it slows down into"),
+             by=_s("How many BPM, or to what: 5, to 64. none to take it off. Leave out if they didn't say"), over=_s("Over how long, such as 2 bars. Leave out if they didn't say"), faster={"type": "boolean", "description": "true when it speeds up"}),
+    _command("section_switch", "Loop a section, or hide its lyrics", "Loop (vamp) sections until someone moves on, or turn the words on the screen off or on in them.", ("sections",),
+             sections=_list("The sections, or all"), loop=ON("on to loop, off to stop looping"), lyrics=ON("off to hide the words, on to show them")),
+    _command("between_songs", "Change what's between two songs", "Change what happens from one song to the next: the time or gap between, whether playback stops, or a pad.",
+             after=_s("The song it comes after, or all"), before=_s("The song it comes before, if they say that one"),
+             time=_s("2 bars, 4 beats, 3 seconds, 1 bar longer, shorter, or as close as possible"), play={"type": "string", "enum": ["stop", "straight"], "description": "stop: pause there. straight: go right on, no stop"}, pad=ON("A pad or drone under the change")),
+    _command("service_start", "Change how the service starts", "How the countdown leads into the first song.",
+             how={"type": "string", "enum": ["hold", "straight", "none"], "description": "hold: a call to worship, a pad held before the song. straight: right into the song. none: no pad"}, length=_s("How long the pad holds, such as 3 minutes")),
+    _command("skip_item", "Leave a song or item out", "Skip a whole song or item in this service, so none of it plays, or put it back.", what=_s("The song or item"), put_back={"type": "boolean", "description": "true to put it back in"}),
+    _command("check_service", "Check a service", "Answer what the service still needs before it's ready, how long its songs are, or what keys and tempos they're in.",
+             about={"type": "string", "enum": ["ready", "length", "keys"], "description": "ready: what's missing or left to do"}),
     _command("not_sure", "Ask which one", "When what they want could be two or more different commands, or nothing says what should change (bigger, different, better): ask them. Bridgework already asks for blanks, so never use this for a missing blank.",
              ("question", "choices"), question=_s("One short question"), choices=_list("Two to four things they could mean, each a full request in a few words, such as: Add a big intro")),
 ]
@@ -126,6 +146,34 @@ def settled(root: Path, use: dict, name: str, args: dict, text: str, picked: Lis
     if name == "set_order" and re.search(r"\bintro\b", text, re.I) and not alt_intro.NOT.search(text) and (song or use.get("song")) and \
             alt_intro.unsaid(text, chat.song_sections(root, args.get("song") or use["song"]), picked):
         return "new_intro", song                                    # a whole order of its own, and they never said which section
+    stop = re.search(r"\b(?:stop|pause|break)\b (?:\w+ )?(after|before)\b", text, re.I)
+    if name == "play_from" and stop and (song or use.get("song")) and not picked:
+        title = chat.song_sections(root, args.get("song") or use["song"])["title"]
+        if not dynamics._said(dynamics._plain(text, title)) and not re.search(r"\btag", text, re.I):
+            name, args = "between_songs", {stop.group(1).lower(): title, "play": "stop"}      # "stop after Hail so we can pray": no section was said
+    gap = re.search(r"\b(?:gap|time|space|silence|pause)s? (?:right )?(after|before|between)\b", text, re.I)
+    if name == "make_shorter" and gap:                  # "too much time after Hail, tighten it up": the gap, not the song
+        here = args.get("song") or use.get("song")
+        return "between_songs", dict({gap.group(1).lower(): chat.song_sections(root, here)["title"]} if here and gap.group(1).lower() != "between" else {}, time=str(args.get("length") or "shorter"))
+    if name == "between_songs" and args.get("before") and not args.get("after") and args.get("play") == "stop":
+        try:
+            it = chat.song_sections(root, str(args["before"]))
+        except ValueError:
+            return name, args
+        called = next((a["name"] for a in it["arrangements"] if re.search(rf"\b(use|play|do|put|on) (the )?{re.escape(a['name'])}(?!\w)", text, re.I)), "")
+        if called:                                      # "use Short for Hail and stop before it": both, as one change
+            return "use_arrangement", {"song": it["song"], "arrangement": called, "stop_before": True}
+    if name == "skip_item" and not args.get("put_back"):
+        try:
+            whole = chat.song_sections(root, str(args.get("what") or use.get("song") or ""))
+        except ValueError:                              # an item that isn't a song
+            return name, args
+        parts = [m.group(0).strip() for m in dynamics._said(dynamics._plain(text, whole["title"]))] + [p["name"] for p in picked]
+        if parts:                                       # "do Hail with no bridge": part of it, not the song
+            return "leave_out", {"song": whole["song"], "sections": parts}
+    if name == "slow_down" and (song or use.get("song")) and not picked and not dynamics._said(dynamics._plain(text, chat.song_sections(root, args.get("song") or use["song"])["title"])):
+        by = str(args.get("by") or "")                  # "slow it down by 4": the whole song, and no section was said
+        return "change_song", dict(song, tempo=by if re.search(r"\b(to|at)\b|slower|faster", by) else f"{by} {'faster' if args.get('faster') is True else 'slower'}".strip())
     if name == "play_from":
         args = {k: v for k, v in args.items() if k != "tag" or re.search(r"\btag", text, re.I)}
         start = str(args.get("start") or "")
@@ -185,6 +233,12 @@ def run(root: Path, use: dict, name: str, args: dict, text: str, picked: List[di
     for k in BY[name]["parameters"]["required"]:
         if not args.get(k):
             raise ValueError(f"{name} needs {k}.")
+    if name in in_service.DOES:
+        for k in ("sections", "section"):               # "4 Chorus 2", as they're listed to it
+            if args.get(k) and (args.get("song") or use.get("song")):
+                have = chat.song_sections(root, args.get("song") or use["song"])["sections"]
+                args[k] = [_listed(x, have) for x in args[k]] if isinstance(args[k], list) else _listed(args[k], have)
+        return in_service.run(root, use, name, args, text)
     song = chat.song_sections(root, args.get("song") or use.get("song") or "")
     use = dict(use, song=song["song"])
     have, title = song["sections"], song["title"]

@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from . import actions, chat, commands
+from . import actions, chat, commands, in_service
 
 INSTRUCTIONS = (
     "Bridgework builds Ableton Live sets for church services. Work from what read_service and read_song say, never from "
@@ -59,6 +59,9 @@ def _told(root: Path, used: dict, said: dict, left: Optional[dict]) -> dict:
     if c and c.get("either"):
         said, left = chat.either(c, used)
         c = None
+    if c and c.get("kind") == "service":
+        return {"change": _keep(root, used=used, change=c), "what": said["text"], "service": c["called"], "changes": [{"of": x["of"], "what": x["label"], "was": x["was"], "would_be": x["now"]} for x in c["rows"]],
+                "where_its_saved": c["saving"], "saved": False, "next": "Show this to the person. Call save_change only after they say yes."}
     if c:
         out = {"change": _keep(root, used=used, change=c), "what": said["text"], "song": c["title"], "arrangement": c["name"],
                "where_its_saved": c.get("saving") or "That arrangement is already saved with the song.",
@@ -79,23 +82,23 @@ def _told(root: Path, used: dict, said: dict, left: Optional[dict]) -> dict:
         ", giving the # of every section that goes." if said.get("cut") else "."))
 
 
-def command(root: Path, name: str, song: str, said: str, service: str = "", item: str = "", on_top_of: Optional[int] = None, **blanks) -> dict:
+def command(root: Path, name: str, said: str, song: str = "", service: str = "", item: str = "", on_top_of: Optional[int] = None, **blanks) -> dict:
     """One of the chat's commands, with the blanks Claude filled in. Saves nothing."""
     with _LOCK:
-        folder = actions._song_folder(root, song).name
+        folder = actions._song_folder(root, song).name if song else ""
         use = {"song": folder, "item": item, "text": said, "waiting": None, "talked": [], "before": [], "now": [], "picked": [],
                "service": service or chat._named_service(root, said, {})}
         if service:
             use["service"] = actions._service(root, service)["folder"]
         if on_top_of:
             c = _kept(root, on_top_of, "change")["change"]
-            if c["song"] != folder:
+            if c["song"] != folder and not (c.get("kind") == "service" and name in in_service.DOES):
                 raise ValueError(f"Change {on_top_of} is for {c['title']}, not this song.")
             if c["status"] == "new":
-                use["waiting"] = c
+                use["in_service" if c.get("kind") == "service" else "waiting"] = c
             elif c["status"] == "applied" and not c["existing"]:
                 use["talked"] = [[c["song"], c["name"]]]
-        got, left = commands.run(root, use, name, dict(blanks, song=folder), said, [])
+        got, left = commands.run(root, use, name, dict(blanks, song=folder) if folder else blanks, said, [])
         return _told(root, use, got, left)
 
 
@@ -126,6 +129,8 @@ def save_change(root: Path, change: int) -> dict:
             raise ValueError("That change was saved already." if c["status"] == "applied" else "That change was undone. Ask for it again with a command.")
         c["log"] = chat.save(root, c)
         c["status"] = "applied"
+        if c.get("kind") == "service":
+            return {"done": f"{c['title']} is changed in {c['called']}: {c['short']}.", "see_it": "The service, in Bridgework. The Live set isn't rebuilt until someone builds it there.", "undo": "undo takes it back."}
         return {"done": (f"{c['title']} plays {c['name']!r} in {c['called']}." if c["used"] else f"{c['name']!r} is saved with {c['title']}."),
                 "plays": [x[0] for x in c["then"]], "see_it": "Song editor > Arrangements, where it can be played.", "undo": "undo takes it back."}
 
@@ -142,6 +147,8 @@ def undo(root: Path) -> dict:
             out = actions.undo(root)
             mine["log"] = mine["log"][:-1]
         mine["status"] = "undone"
+        if mine.get("kind"):
+            return out
         return dict(out, done=f"{mine['title']} is as it was before: {mine['name']!r} {'is back to what it was' if mine.get('update') else 'isn’t used or saved any more' if not mine['existing'] else 'isn’t used any more'}.")
 
 
@@ -154,9 +161,9 @@ def read_song(root: Path, song: str) -> dict:
 
 def _for_claude(c: dict) -> dict:
     """A command as one of the add-on's actions: the chat's own, with the song and the person's words always given."""
-    p = c["parameters"]
-    return actions._tool(c["name"], c["title"], c["description"] + " Saves nothing: answers with the change to show, or a question to ask.", True, ("song", "said", *p["required"]),
-                         song=actions._SONG, said={"type": "string", "description": "What the person asked for, in their own words"},
+    p, whole = c["parameters"], c["name"] in commands.WHOLE
+    return actions._tool(c["name"], c["title"], c["description"] + " Saves nothing: answers with the change to show, or a question to ask.", True, (*(() if whole else ("song",)), "said", *p["required"]),
+                         **({} if whole else {"song": actions._SONG}), said={"type": "string", "description": "What the person asked for, in their own words"},
                          **{k: v for k, v in p["properties"].items() if k != "song"},
                          service={"type": "string", "description": "The service's folder, from read_service. Leave out for the next one coming up"},
                          item={"type": "string", "description": "The song's item in that service, only when the service has the song twice"},

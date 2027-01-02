@@ -797,6 +797,7 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 .chsaid{flex:1;min-width:0;max-height:7.5em;overflow:auto;white-space:pre-line;overflow-wrap:anywhere}
 .chopen{flex:none;display:inline-flex;align-items:center;gap:7px;padding:7px 9px;border:0;border-radius:7px;background:none;color:var(--soft);font-size:13px;white-space:nowrap}.chopen:hover{background:var(--panel2);color:var(--text)}
 #chmenu{position:fixed;z-index:60;width:390px;max-width:calc(100vw - 16px);padding:11px 8px 8px;border:1px solid var(--line2);border-radius:12px;background:var(--pop);box-shadow:0 20px 60px rgba(0,0,0,.55)}
+.chwas{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0;font-size:14px}.chwas dt{color:var(--dim)}.chwas dt.chof{grid-column:1/-1;color:var(--text);font-weight:600}.chwas dd{margin:0;display:flex;flex-wrap:wrap;gap:0 9px}
 .chmini{display:flex;gap:3px;padding:2px 6px 9px}.chmini span{flex:1 1 0;min-width:0;height:22px;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:4px;color:#fff;font-size:10.5px;font-weight:600}.chmini .on{box-shadow:0 0 0 2px var(--text)}.chmini .off{opacity:.4}
 #chmenu button{display:flex;align-items:center;gap:11px;width:100%;min-height:40px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--text);text-align:left}#chmenu button.on{background:var(--accent-bg2);font-weight:600}#chmenu button:hover{background:var(--n19)}#chmenu button.on:hover{background:var(--accent-bg2)}
 #chmenu button i{flex:none;width:12px;height:12px;border-radius:3px}#chmenu button em{flex:1;text-align:right;font-style:normal;font-weight:400;font-size:13px;color:var(--dim)}
@@ -2793,7 +2794,7 @@ async function loadSaved(){if(SV.savedBusy)return;SV.savedBusy=true;
 // a saved service opens from the Drive; Planning Center is only asked for a plan that hasn't been saved yet
 async function loadPlan(){if(!SV.plan||(!SV.st&&!/^local-/.test(SV.plan)))return;store("tb.app.st",SV.st);store("tb.app.plan",SV.plan);SV.loading=true;SV.P=null;SV.sel=null;SV.closed=ALLFOLDED();render();
  try{SV.P=await api(planUrl());SV.err=""}catch(e){SV.err=e.message}SV.loading=false;
- if(SV.selAfterLoad&&SV.P){const k=SV.P.items.findIndex(y=>String(y.id)===SV.selAfterLoad);if(k>=0)SV.sel="r"+k}SV.selAfterLoad=null;if(!SV.sel&&ed.folder)svcFollow();render();
+ if(SV.selAfterLoad&&SV.P){const k=SV.P.items.findIndex(y=>String(y.id)===SV.selAfterLoad);SV.sel=k>=0?"r"+k:SV.selAfterLoad.includes("|")?"t"+SV.selAfterLoad:null}SV.selAfterLoad=null;if(!SV.sel&&ed.folder)svcFollow();render();
  if(SV.reviewAfterLoad){SV.reviewAfterLoad=false;if(SV.P)refreshLive()}}
 // read Planning Center again, keeping the page as it is
 async function refreshLive(){if(!SV.plan||SV.refreshing)return;SV.refreshing=true;render();
