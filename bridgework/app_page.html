@@ -2759,6 +2759,20 @@ function reviewPop(){const ch=SV.P.review.changes,n=ch.length,take=ch.filter(c=>
    h("button",{class:"btn",onclick:()=>{svClose();render()}},"Not now"),
    h("button",{class:"btn primary",disabled:!take,onclick:applyReview},"Apply "+take+" change"+(take===1?"":"s"))));
  return pop}
+// What's kept of every set built for a service (records.py). One made for a test can be taken out, so it doesn't count later
+async function recordsPop(x,got){let R=got;try{R=R||await api("/api/service/records?folder="+encodeURIComponent(x.folder))}catch(e){return toast(e.message,true)}
+ const rs=R.records,past=(x.days&&x.days.length?x.days[x.days.length-1]:x.date||"")<todayISO();
+ const mixOf=s=>s.mix||(s.mix_from==="service"?"mix made for this service":"no mix");
+ const open=rs.find(r=>r.used)||rs[0],one=r=>h("details",{class:"bsmore",open:r===open},
+  h("summary",{text:new Date(r.at).toLocaleString([],{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+(r.by?" · "+r.by:"")+(r.used?past?" · what was used":" · the latest":"")}),
+  h("ul",{style:"margin:6px 0;padding-left:20px"},...r.songs.map(s=>h("li",{},h("span",{text:s.title}),h("span",{class:"dim",text:" · "+[s.key,s.arrangement||"Whole song",mixOf(s),s.lyrics?"lyrics: "+s.lyrics:"no lyrics"].filter(Boolean).join(" · ")})))),
+  h("div",{class:"dim",style:"font-size:12px",text:"Controller: "+(r.controller||"keyboard only")+(r.plan||r.local?"":". Planning Center couldn’t be read for this one.")}),
+  h("div",{class:"dlgbtns"},h("button",{class:"btn small danger",onclick:async()=>{
+   if(!(await ask("Remove this record?\n\nBridgework won’t count this build as what you used. The Live set stays as it is, and the record moves to Records/_Deleted in the service’s folder.","Remove",{danger:true})))return;
+   try{recordsPop(x,await api("/api/service/records/remove",{folder:x.folder,record:r.id}))}catch(e){toast(e.message,true)}}},"Remove…")));
+ const shut=h("button",{class:"btn",onclick:()=>closePopup("recpop")},"Close");
+ popup("Builds on record",[rs.length?h("div",{class:"dlgtext",text:"What was used is the last build on or before the day of the service."}):h("div",{class:"dlgtext",text:"Nothing yet. Each time the Live set is built, what was in it is kept here."}),
+  ...rs.map(r=>one(r)),h("div",{class:"dlgbtns"},shut)],{id:"recpop",sub:x.dates,width:560})}
 // ---- the service switcher: open, add and organize services -------------------------------
 function renderSwitcher(){const old=document.getElementById("swpop");if(old)old.remove();
  if(!SW.open)return;
@@ -2779,10 +2793,11 @@ function renderSwitcher(){const old=document.getElementById("swpop");if(old)old.
      h("span",{class:"faint",text:[x.songs!=null?x.songs+" song"+(x.songs===1?"":"s"):"",x.saved_by?"saved by "+x.saved_by:""].filter(Boolean).join(" · ")})),
     h("span",{class:"swtag",style:"color:"+col+";border-color:color-mix(in srgb,"+col+" 40%,transparent)",text:(open?"Open · ":"")+tag})),
    btn||"",
-   h("div",{class:"svrel"},h("button",{class:"iconbtn swmore","aria-label":"More for "+x.dates,"aria-expanded":more?"true":"false",title:"Show in Finder, Reset, Delete",
+   h("div",{class:"svrel"},h("button",{class:"iconbtn swmore","aria-label":"More for "+x.dates,"aria-expanded":more?"true":"false",title:"Show in Finder, Builds on record, Reset, Delete",
      onclick:e=>{e.stopPropagation();SW.more=more?null:x.folder;swRender()}},"⋯"),
     more?h("div",{class:"svpop right",style:"width:300px"},
      h("button",{class:"popitem",onclick:()=>{SW.more=null;swRender();reveal({service:x.folder})}},h("strong",{text:"Show in Finder"}),h("span",{class:"dim",text:"The service's folder: the Live set, playlist and edits"})),
+     h("button",{class:"popitem",onclick:()=>{SW.more=null;swRender();recordsPop(x)}},h("strong",{text:"Builds on record…"}),h("span",{class:"dim",text:"What each built set had: mixes, lyrics, controller"})),
      h("button",{class:"popitem",title:"Drop every edit (gaps, pads, keys, arrangements, production choices) and go back to what Planning Center says. The earlier edits are kept in History.",
       onclick:async()=>{SW.more=null;swRender();if(!(await ask("Reset “"+x.dates+"” to its defaults?\n\nEvery edit you made (arrangements, keys, gaps, pads, stops, countdown and video choices) is dropped and the service goes back to Planning Center's plan. The edits are kept in this service's History folder.","Reset",{danger:true})))return;
        try{await api("/api/service/reset",{folder:x.folder});toast("Reset “"+x.dates+"” to its defaults.");await loadSaved();if(x.plan_id===SV.plan)loadPlan();swRender()}catch(e){toast(e.message,true)}}},h("strong",{text:"Reset to defaults…"}),h("span",{class:"dim",text:"Drop every edit; the old ones stay in History"})),

@@ -10,6 +10,7 @@
             ProPresenter/           the playlist's presentations, loose
             history.jsonl           one line per event
             History/<stamp>/        what was there before each build
+            Records/<stamp>.json    what each built set was made of, and the plan then (records.py)
         Old/                        services built before this layout
       Config/
         settings.json               defaults shared by every Mac

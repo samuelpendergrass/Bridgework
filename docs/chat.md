@@ -80,6 +80,11 @@ desktop add-on (`connect/claude/`), which has the same commands and questions (`
   `last_played` shows the last few times with the one asked about in bold: it reads on for three (at most `WORTH` more services), and adds others only
   when they're on this Mac already. The parts on that day are under it. `check_service` shows a service's songs, keys, tempos or lengths.
   When the model writes out every song in the service itself, the table takes its place.
+- **What a past set had** (`last_set.py`): "what mix did we use last time we did Hail?", "one or two line lyrics?", "what controller did we use?", the tempo and the
+  arrangement. It comes from the record kept with every build (`records.py`), so no model and no Planning Center: the last service that's over whose set had the
+  song, and for that service the last build on or before its day. It says when the mix was changed since. Services built before there were records aren't known, and it says so.
+- **Who was on a part** ("who played drums last time we did Hail?", "who was in the band?"): `past.who_played`, from Planning Center's schedule, without those who
+  declined, and marking anyone who hadn't confirmed. When Planning Center can't be asked, the team in the record, as it was when the set was built. "Who sang" and "who led" still go to `past.py`'s leader.
 - One part changed ("take out the turnaround"): `leave_out`, `repeat_section` and another intro start from what the song plays in the service, or the
   change that's waiting, and keeps the rest with its fades and cues, so the model never has to list the whole song. Another intro takes
   the place of the one there, unless they say "before" or "keep".

@@ -609,11 +609,16 @@ def plan_songs(client: Client, service_type_id: str, plan_id: str) -> List[dict]
     return out
 
 
+def team_status(attributes: dict) -> str:
+    """"confirmed", "unconfirmed" or "declined", from what Planning Center gives (a letter, or the word)."""
+    return {"C": "confirmed", "U": "unconfirmed", "D": "declined"}.get(str(attributes.get("status") or "")[:1].upper(), "")
+
+
 def plan_team(client: Client, service_type_id: str, plan_id: str) -> List[dict]:
-    """Who's scheduled for a plan, without the ones who declined: name and position."""
-    return [{"name": a.get("name") or "", "position": a.get("team_position_name") or ""}
+    """Who's scheduled for a plan, without the ones who declined: name, position and status ("confirmed", or "unconfirmed" when they never answered)."""
+    return [{"name": a.get("name") or "", "position": a.get("team_position_name") or "", "status": team_status(a)}
             for a in (r.get("attributes") or {} for r, _ in client.all(f"/service_types/{service_type_id}/plans/{plan_id}/team_members"))
-            if a.get("status") != "D"]
+            if team_status(a) != "declined"]
 
 
 def section_headings(text: str) -> List[str]:

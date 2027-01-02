@@ -35,7 +35,7 @@ TAG = re.compile(r"(?<!with )(?<!with a )(?<!w/ )(?<!w/)(?<!\+ )(?<!and )(?<!& )
 ONLY_TAG = re.compile(r"^\W*(just |only |as )?(a |the )?tag( only)?\W*$", re.I)       # a note such as "tag the chorus" is about a full one
 ANYWHERE = re.compile(r"\b(any ?where|any (other )?services?|(all|every|other)( of)?( our| the)? services?)\b", re.I)
 WHO = re.compile(r"\b(who|whose|leads?|led|leader|sang|sung|sings?)\b", re.I)
-WRITTEN = 2                        # the kind of file what was read is kept in: 1 was without an item's details
+WRITTEN = 3                        # the kind of file what was read is kept in: 1 was without an item's details, 2 without who had confirmed
 _SONGS: dict = {}
 _PLANS: dict = {}                  # the lists of past services, for KEEP seconds
 _TEAM: Dict[str, List[dict]] = {}  # who was scheduled, by plan
@@ -248,7 +248,8 @@ def last_played(asked: str, person: str = "", text: str = "", near: Optional[Lis
         keep()
 
 
-def _last_played(asked: str, person: str, text: str, near: List[str], step, client: pc.Client, here: str, before: str, told: dict) -> str:
+def _find_plays(asked: str, person: str, text: str, near: List[str], step, client: pc.Client, here: str, before: str, told: dict) -> Tuple[str, "_Kept", str, bool]:
+    """(the song, its plays, what to say first, whether only the kind of service they mean was looked at). ValueError: it was never played, in words."""
     step("Looking in Planning Center")
     person = " ".join(str(person or "").split())[:60]
     title, ids = find(_songs(client), asked, text, near)
@@ -274,14 +275,79 @@ def _last_played(asked: str, person: str, text: str, near: List[str], step, clie
         if last and last < f"{now:%Y-%m-%d}":
             plays = look(names, last + "T23:59:59Z", {})
     if next(iter(plays), None) is None and before:
-        return f"I didn’t find {title} before that in the services I looked through."
+        raise NeverPlayed(f"I didn’t find {title} before that in the services I looked through.")
     if next(iter(plays), None) is None:
-        return (f"I didn’t find {title} in " + (f"your last {seen['n']} services, back to {seen['back']}." if seen.get("n", 0) > 1 else "any past service I can see in Planning Center."))
+        raise NeverPlayed(f"I didn’t find {title} in " + (f"your last {seen['n']} services, back to {seen['back']}." if seen.get("n", 0) > 1 else "any past service I can see in Planning Center."))
+    return title, plays, first, bool(some) and not first
+
+
+class NeverPlayed(ValueError):
+    pass
+
+
+def _last_played(asked: str, person: str, text: str, near: List[str], step, client: pc.Client, here: str, before: str, told: dict) -> str:
+    try:
+        title, plays, first, there = _find_plays(asked, person, text, near, step, client, here, before, told)
+    except NeverPlayed as e:
+        return str(e)
     found: List[Tuple[dict, str]] = []
     said = _worded(client, title, person, plays, told, first, found)
     step("Putting the answer together")
-    told["shown"] = _shown(client, title, person, plays, found, said, first, bool(some) and not first, bool(before), bool(WHO.search(text)))
+    told["shown"] = _shown(client, title, person, plays, found, said, first, there, bool(before), bool(WHO.search(text)))
     return said
+
+
+def who_played(asked: str, label: str, part: Optional[re.Pattern], text: str = "", near: Optional[List[str]] = None, step=lambda *a, **k: None,
+               client: Optional[pc.Client] = None, here: str = "", before: str = "", told: Optional[dict] = None) -> dict:
+    """Who was scheduled on a part ("drums") the last few times a song was played: {"text", "table"}. `part`: what its positions are called in
+    Planning Center; None for the whole team. It's the schedule, so someone who stepped in on the day without it isn't known."""
+    remember()
+    client, told = client or pc.Client(), {} if told is None else told
+    try:
+        title, plays, first, there = _find_plays(asked, "", text, near or [], step, client, here, before, told)
+        plays.seen["until"] = plays.seen.get("n", 0) + WORTH
+        rows, days = [], set()
+        for p in plays:
+            if p["plan_id"] in days:
+                continue
+            days.add(p["plan_id"])
+            rows.append(p)
+            if len(rows) == FIRST:
+                break
+        return on_part(title, label, part, [{"at": _at_day(p, there), "short": day(p["dates"], p["sort"], True) + ("" if there or not p["service"] else f" · {p['service']}"),
+                                             "team": _team(client, p)} for p in rows], first, bool(before), told, rows[0]["sort"])
+    except NeverPlayed as e:
+        return {"text": str(e)}
+    finally:
+        keep()
+
+
+def _at_day(p: dict, there: bool) -> str:
+    return day(p["dates"], p["sort"]) + (f" ({p['service']})" if p["service"] and not there else "")
+
+
+def on_part(title: str, label: str, part: Optional[re.Pattern], times: List[dict], first: str, earlier: bool, told: dict, at: str) -> dict:
+    """The answer, from each time's team ([{name, position}])."""
+    def names(team: List[dict]) -> List[str]:
+        by: Dict[str, List[str]] = {}
+        unsure = set()
+        for m in team:
+            if part is None or part.search(m["position"]):
+                by.setdefault(m["name"], []).append(m["position"])
+                if m.get("status") == "unconfirmed":
+                    unsure.add(m["name"])
+        aside = {n: [x for x in dict.fromkeys(ps) if x and (part is None or len(by) > 1)] + ["not confirmed"] * (n in unsure) for n, ps in by.items()}
+        return [n + (f" ({', '.join(a)})" if a else "") for n, a in aside.items() if n]
+    told.update(at=at, title=title, part=label)
+    got, when = names(times[0]["team"]), ("the time before that" if earlier else "the last time") + f" you played {title}, on {times[0]['at']}"
+    if not times[0]["team"]:
+        text = f"Planning Center has nobody scheduled {when}."
+    elif part is None:
+        text = f"{first}{len(got)} {'person was' if len(got) == 1 else 'people were'} scheduled {when}."
+    else:
+        text = f"{first}{_names(got)} {'was' if len(got) == 1 else 'were'} scheduled on {label} {when}." if got else f"{first}Nobody was scheduled on {label} {when}."
+    return {"text": text, "table": {"head": ["When", "Team" if part is None else label[0].upper() + label[1:]], "on": 0, "first": FIRST, "of": "times", "note": "",
+                                    "rows": [[t["short"], ", ".join(names(t["team"])) or "Nobody"] for t in times]}}
 
 
 def _worded(client: pc.Client, title: str, person: str, plays, told: dict, first: str, found: list) -> str:
@@ -335,6 +401,12 @@ def _lead(client: pc.Client, play: dict, person: str = "") -> dict:
     return got
 
 
+def _unsure(play: dict, name: str) -> str:
+    """" (not confirmed)" for someone who never said they'd be there."""
+    mine = [m for m in _TEAM.get(play["plan_id"], []) if _is(name, m["name"]) or m["name"] == name]
+    return " (not confirmed)" if mine and all(m.get("status") == "unconfirmed" for m in mine) else ""
+
+
 def _led(client: pc.Client, play: dict) -> str:
     got = _lead(client, play)
     return f" The song’s note says {_quote([got['line']])}." if got["who"] else " Planning Center doesn’t say who led it."
@@ -364,7 +436,7 @@ def _answer(client: pc.Client, title: str, person: str, plays, told: dict, found
         team = _team(client, p)
         as_ = list(dict.fromkeys(m["position"] for m in team if _is(person, m["name"])))
         if as_:
-            maybe = f"Probably {_key(p)}, on {_at(p)}{as_tag}. {person} was scheduled" \
+            maybe = f"Probably {_key(p)}, on {_at(p)}{as_tag}. {person}{_unsure(p, person)} was scheduled" \
                     + (f" for {_names([a for a in as_ if a])}" if any(as_) else "") + " that day, but no note says who led the song."
             found.append((p, "scheduled"))
             tag, until = p["tag"], n + 1 + FURTHER
@@ -442,7 +514,7 @@ def _shown(client: pc.Client, title: str, person: str, plays, found: list, said:
     elif how == "noted":
         line = f"{person} {'' if mine['sure'] else 'probably '}led {title}{key} on {on(p)}{tag}."
     elif how == "scheduled":
-        line = f"Probably {_key(p)}, on {on(p)}{tag}. {person} was scheduled, but no note says who led."
+        line = f"Probably {_key(p)}, on {on(p)}{tag}. {person}{_unsure(p, person)} was scheduled, but no note says who led."
     else:
         line = said
     if person and how:
@@ -465,6 +537,6 @@ def _shown(client: pc.Client, title: str, person: str, plays, found: list, said:
         note = f"The song’s note on {when}: {_quote([mine['line']])}" if mine["line"] else ""
     else:
         note = " ".join(x for x in ("" if asks and how == "last" else f"Nothing written on the song on {when} says who led it.",
-                                    f"{singing[0]} was the only one scheduled to sing on {when}." if len(singing) == 1 else "") if x)
+                                    f"{singing[0]}{_unsure(p, singing[0])} was the only one scheduled to sing on {when}." if len(singing) == 1 else "") if x)
     return {"line": line, "table": {"head": ["When", "Led by", "Key", "Arrangement"], "rows": [row(x) for x in rows], "on": next(i for i, x in enumerate(rows) if x is p),
                                     "first": FIRST, "of": "times", "note": note}}

@@ -48,6 +48,7 @@ const FIND=[
  {in:"Service",t:"Changes from Planning Center",at:"the service order",w:"planning center pco changes changed sync update refresh review different",pick:()=>SV.sel,spot:()=>document.querySelector('.pcschg,#pcside [aria-label^="Refresh from"]')||document.getElementById("pcside")},
  {in:"Service",t:"Rehearsal tracks for the whole set",at:"Export",w:"rehearsal practice mp3 export download send band musicians parts share click",press:[".planbar","Export"]},
  {in:"Service",t:"Build the Live set",at:"top right",w:"build make create ableton live als set finish generate export done propresenter playlist",pick:()=>SV.sel,spot:fdQ(".planbar .buildbar")},
+ {in:"Service",t:"Builds on record",at:"⋯ beside a service, in the top bar",w:"record records history archive past builds built before last time used what we used",run:()=>{SW.open=true;swRender()},spot:fdQ("#swpop")},
  {in:"Service",t:"Switch or add a service",at:"the top bar",w:"service services open another switch date week sunday saturday weekend plan new add past previous delete reset from scratch",run:()=>{SW.open=true;swRender()},spot:fdQ("#swpop")},
  // one song
  {in:"Song",t:"Key, tempo and meter",at:"Song",tab:"song",pane:"details",w:"key tempo bpm meter time signature speed details wrong bars"},

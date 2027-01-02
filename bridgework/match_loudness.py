@@ -472,8 +472,8 @@ class NeedsMeasuring(Exception):
         self.build, self.files, self.todo = build, files, todo
 
 
-def match_build(xml: str, out: Path, notes: List[str]) -> str:
-    """A service's set, about to be written to `out`, with its songs as loud as the quietest."""
+def match_build(xml: str, out: Path, notes: List[str], turned: Optional[list] = None) -> str:
+    """A service's set, about to be written to `out`, with its songs as loud as the quietest. `turned` gets how much each was: {song, db, lufs}."""
     try:
         live = read(out, xml)
     except ValueError:                  # no song has audio of its own
@@ -496,4 +496,6 @@ def match_build(xml: str, out: Path, notes: List[str]) -> str:
     if len(rows) > 1:
         said = ", ".join(f"{names[r['id']]} " + f"{r['db']:+.1f} dB".replace("-", "\u2212") for r in rows if abs(r["db"]) >= 0.05) or "no change needed"
         notes.append(Note(f"Song loudness is matched to {names[got['to']]}: {said}.", INFO))
+    if turned is not None:
+        turned += [{"song": names[r["id"]], "db": r["db"], "lufs": r["lufs"]} for r in rows]
     return change(live, xml, {r["id"]: r["db"] for r in rows})

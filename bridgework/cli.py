@@ -521,7 +521,7 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
                   propresenter_library: str = None, out: Path = None, pro_dir: Path = None,
                   production=None, same_key_gap: float = None, report: dict = None, finish=None) -> Path:
     """`report` is filled with what the app shows after a build: the sorted notes and the picture they're marked
-    on (build_notes). `out` and `pro_dir` put the set and its loose presentations at fixed places (the service's
+    on (build_notes), and `built`: what it was made from (records). `out` and `pro_dir` put the set and its loose presentations at fixed places (the service's
     own folder); without them the set is written to `services` as "<name>.als" (replaced on each build).
     `finish(xml, out, notes)` has the last word on the set before it's written."""
     propresenter_library = propresenter_library or (
@@ -666,7 +666,8 @@ def build_service(items, library: Path, template: Path, services: Path, name: st
     pro_playlist.write(pl, out.stem, playlist, propresenter_library)
     print(f"wrote {pl.name} ({len(playlist)} items; ProPresenter files also in {pro_dir.name}/)")
     if report is not None:
-        report.update(notes=build_notes.describe(layout.notes + notes, layout), picture=build_notes.picture(layout, spans))
+        report.update(notes=build_notes.describe(layout.notes + notes, layout), picture=build_notes.picture(layout, spans),
+                      built={"layout": layout, "words": [lyr[id(ps)] for ps in layout.songs], "production": production, "notes": layout.notes + notes})
     return out
 
 
