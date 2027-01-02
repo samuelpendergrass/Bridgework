@@ -2021,8 +2021,8 @@ def build_service(root: Path, st: str, plan: str, gap: float, lyrics: str) -> di
     if not got["ok"]:
         raise shared.Busy(got["lock"], f"building {name} right now")
     production.progress("Getting ready")
-    for it in items:                        # a part this service renamed gets its Guide cue, as the Arrangements tab does it
-        if getattr(it, "version", None):
+    for it in items:                        # a part this service renamed gets its Guide cue, and a count its bar, as the Arrangements tab does it
+        if getattr(it, "version", None) or any(arrange.item_count(x) for x in it.sequence or []):
             weekend.ensure_cues(root, si.read_multitracks(it.folder), [it.sequence])
     try:
         folder.mkdir(parents=True, exist_ok=True)

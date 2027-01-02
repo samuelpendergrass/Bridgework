@@ -1,17 +1,13 @@
 // the top row of the section panel: play it, its name, and what goes for the whole part. For several parts, what they can share
-function partHead(l,V){const a=curArr(),body=arrBody(),one=l.length===1;
+function partHead(l,V){const a=curArr(),body=arrBody(),one=l.length===1,cue=one?guideCuePick(asObj(a.sequence[l[0]]),body[l[0]]||{}):null;
  return $("div",{class:"barhead"},
    V?$("button",{class:"play",id:"barplay",title:"Play this section","aria-label":"Play this section",onclick:()=>barPlay(V)},"▶"):null,
    one?$("input",{class:"txt barnm","aria-label":"Name",value:bn(a.sequence[l[0]]),title:"What this part is called in Live and AbleSet (e.g. Intro). Its Guide cue follows the name.",onchange:e=>setLabel(e.target.value)}):$("b",{text:l.length+" sections"}),
    V?$("span",{class:"lbl",text:V.n+(V.n===1?" bar":" bars")}):null,
    $("button",{class:lyricsOff()?"":"on",title:lyricsOff()?"Lyrics are off here. Click to turn them back on.":"Lyrics are on. Click to turn them off here (and silence the vocal tracks), e.g. to make a chorus an instrumental.",onclick:toggleLyrics},"Lyrics"),
    voxButton(l,V),
-   one?(()=>{const o=asObj(a.sequence[l[0]]),b=body[l[0]]||{},cur=o.cue!=null?String(o.cue):"";
-    return $("label",{class:"lbl"+(b.guide_missing?" gwarn":""),title:"What the Guide calls out a bar before this part. Automatic uses the song's own cue for its name; if the song has none, the cue from Config/Guide; else the one its audio comes from."},"Guide cue ",
-     $("select",{class:"occ",onchange:e=>setCue(e.target.value===""?null:+e.target.value)},
-      $("option",{value:"",...(cur===""?{selected:""}:{}),text:"Auto ("+(b.guide_says||"?")+(b.guide_lib?" · cue folder":"")+(b.guide_missing?", no “"+bn(a.sequence[l[0]])+"” cue":"")+")"}),
-      ...S.sections.filter(x=>x.name&&!/count/i.test(x.name)).map(x=>$("option",{value:String(x.index),...(cur===String(x.index)?{selected:""}:{}),text:x.name+" · bar "+x.bar})),
-      $("option",{value:"-1",...(cur==="-1"?{selected:""}:{}),text:"None (no Guide here)"})))})():null,
+   ...(cue?[$("span",{class:"lbl",text:"Guide cue"}),cue.now]:[]),
+   one?countPick(l[0],asObj(a.sequence[l[0]]),body[l[0]]):null,
    one?(()=>{const o=asObj(a.sequence[l[0]]),b=body[l[0]]||{},par=b.lyrics!=null&&b.lyrics>=0&&S.text?S.text.mapping[b.lyrics]:null,
      L=par&&S.text.alternates&&S.text.alternates[par]||[];if(!L.length)return null;
      const def=((S.text.timing||{}).alt_at||{})[b.lyrics]||"",cur=o.alt==null?"@":o.alt;
@@ -23,7 +19,64 @@ function partHead(l,V){const a=curArr(),body=arrBody(),one=l.length===1;
    $("span",{class:"arrright"},
     $("button",{title:"Copy after the selection (⌥-drag copies anywhere)",onclick:()=>seqMoveSel(l[l.length-1]+1,true)},"Copy"),
     $("button",{class:"del",onclick:seqRemoveSel},"Delete")),
-  $("button",{class:"barx",title:"Close (Esc)","aria-label":"Close the section panel",onclick:panelClose},"Close"))}
+  $("button",{class:"barx",title:"Close (Esc)","aria-label":"Close the section panel",onclick:panelClose},"Close"),cue&&cue.list)}
+// what the Guide calls out before the part, chosen as its section audio is: the button says what it is, and opens all there are
+function guideCuePick(o,b){const secs=pickSecs(),cur=o.cue!=null?o.cue:null,at=cur>=0&&cur!==null?secAt(cur):null,says=b.guide_says||"",name=cur===-1?"None":at?at.name:says||"…";
+ const why=b.guide_missing?"Neither the song's Guide nor the cue folder (Config/Guide) has a “"+o.name+"” cue, so it calls out “"+says+"”. ":b.guide_lib?"From the cue folder (Config/Guide), as the song's own Guide doesn't have it. ":"";
+ const now=$("button",{id:"cuenow",class:"btn small barnow"+(b.guide_missing?" gwarn":""),"aria-expanded":cueOpen?"true":"false",title:why+(cueOpen?"Close the list":"Choose what the Guide calls out a bar before this section"),onclick:()=>{cueOpen=!cueOpen;barPick=false;barFoc="cuenow";draw()}},
+  cur===-1||!name||name==="…"?null:secSw(name),(b.guide_missing?"⚠ ":"")+name,at?secBar(at):cur===null?$("small",{text:" auto"}):null,$("span",{class:"bararr",text:cueOpen?"▴":"▾"}));
+ const pick=(v,title,...x)=>$("button",{class:"btn small"+(cur===v?" on":""),"aria-pressed":cur===v?"true":"false",title,onclick:()=>{cueOpen=false;barFoc="cuenow";if(cur===v)draw();else setCue(v)}},...x);
+ return {now,list:!cueOpen?null:$("div",{class:"bartools barpicks cuepicks"},pick(null,"The song's own cue for this section's name. If it has none, the one in the cue folder (Config/Guide), or else the one its audio comes with","Auto"),
+  ...secs.map(s=>pick(s.index,"Call out “"+s.name+"”",secSw(s.name),s.name,secBar(s)||"")),pick(-1,"The Guide calls out nothing here","None"))}}
+// the Guide counts in here: the button is for the part's start, its arrow picks the bars (1 is the start) and how a bar is counted, as on the
+// Song tab. A count's marker over the waveform (countLane) can be moved to any beat
+let countOpen=false;
+addEventListener("pointerdown",e=>{if(countOpen&&!(e.target.closest&&e.target.closest(".countin")))countShut()},true);
+addEventListener("keydown",e=>{if(countOpen&&e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();countShut()}},true);
+function countShut(){countOpen=false;document.querySelectorAll(".countin.open").forEach(x=>x.classList.remove("open"))}
+const countAt=([k,t])=>"bar "+k+(t>1?", beat "+t:""),bigFirst=s=>s[0].toUpperCase()+s.slice(1);
+const countAll=l=>l.every(p=>p[1]===1)?"bar"+(l.length===1?" ":"s ")+l.map(p=>p[0]).join(", "):l.length>2?l.length+" places":l.map(countAt).join(" · ");
+function countHow(c){const E=countMeter(),opts=guideGroupOpts(E.numerator||4,E.denominator||4);return !c?guideNow(E):opts.includes(c.by)?c.by:opts[0]}
+function countPick(i,o,b){const E=countMeter(),n=E.numerator||4,d=E.denominator||4,opts=guideGroupOpts(n,d),c=o.count,at=c?c.at:[],by=countHow(c);
+ const first=!!b&&b.start<1e-6,len=b?Math.ceil((b.end-b.start)/(S.numerator||4)-1e-6):0,says=(b&&b.counts||[]).filter(x=>x.ok).map(x=>"\n"+bigFirst(countAt([x.bar,x.beat]))+": “"+x.says+"”").join("");
+ const all=S.made?S.made.full_count:S.sections_edited&&S.settings.guide_full_count&&!(S.own_guide&&S.own_guide.from);
+ const has=p=>at.some(q=>q.join()===p.join()),flip=p=>setCount(has(p)?at.filter(q=>q.join()!==p.join()):[...at,p],by),odd=at.filter(p=>p[1]>1);
+ const chip=(text,on,title,go,off)=>$("button",{class:on?"on":"","aria-pressed":on?"true":"false",...(off?{disabled:""}:{}),title,onclick:go},text);
+ const open=()=>{countOpen=!countOpen;box.classList.toggle("open",countOpen)};
+ const box=$("span",{class:"menu countin"+(countOpen?" open":""),onclick:e=>e.stopPropagation()},
+  $("button",{id:"countin",class:"cmain"+(c?" on":""),"aria-pressed":c?"true":"false",title:c?"The Guide counts in here. Click to turn it off"+says:first?"Pick the bars to count in to":"Have the Guide count the bar before this section"+(all?". The Song tab already counts into every section; this sets how for this one":", in place of what it says there"),
+   onclick:()=>{if(c)setCount([]);else if(first)open();else setCount([[1,1]],by)}},"Count in"+(c&&at.join()!=="1,1"?": "+countAll(at):"")),
+  $("button",{class:"carrow"+(c?" on":""),"aria-label":"Where to count in","aria-expanded":countOpen?"true":"false",title:"Choose where to count in, and how",onclick:open},"▾"),
+  $("div",{class:"items"},
+   $("div",{class:"lbl",text:"Count in to bar"}),
+   $("div",{class:"cbars"},...Array.from({length:len},(_,k)=>k+1).map(k=>chip(String(k),has([k,1]),k===1?(first?"There's nothing before this section to count over":"The start of the section"):"The count is in bar "+(k-1)+" and leads to bar "+k,()=>flip([k,1]),k===1&&first&&!has([1,1])))),
+   ...(odd.length?[$("div",{class:"lbl",text:"And to"}),$("div",{class:"cbars"},...odd.map(p=>chip(bigFirst(countAt(p))+" ✕",true,"Take this count away",()=>flip(p))))]:[]),
+   $("div",{class:"lbl chint",text:"For another beat, drag a count's marker above the waveform, or click it and press ← or →."}),
+   ...(opts.length>1?[$("div",{class:"lbl",text:"Guide counts"}),$("div",{class:"cbars"},...opts.map(g=>{const [t,w]=guideLabel(g,n,d);return chip(t,g===by&&!!c,g==="full"?"A count on "+w:"The bar in "+g.split("+").length+" parts, one count each: "+w,()=>setCount(at.length?at:first?[]:[[1,1]],g),!c&&first)}))]:[])));
+ return box}
+// under the part's name: where it's counted in, or why it isn't
+function countNote(o,b){if(!o.count||!b||arrLayout.of!==arrLayoutKey)return null;const got=b.counts||[],at=got.map(x=>[x.bar,x.beat]),lost=o.count.at.filter(p=>!at.some(q=>q.join()===p.join())),odd=got.find(x=>!x.named);
+ const say=(w,title,text)=>$("small",{class:w?"gwarn":"aplays",title,text});
+ if(lost.length)return lost[0].join()==="1,1"?say(1,"There's nothing before this section to count over, so the Guide can't count in to its start.","⚠ No count in to bar 1"):say(1,"This section is shorter than that now.","⚠ No count in to "+countAll(lost));
+ if(got.some(x=>!x.ok))return say(1,"The cue folder (Config/Guide) doesn't have the numbers to count with, so the Guide stays as it was.","⚠ No count in");
+ if(odd)return say(1,"The cue folder (Config/Guide) has no “"+odd.name+"” cue, so the count starts with “1” instead of the name.","Count in: "+odd.says);
+ return say(0,got.map(x=>bigFirst(countAt([x.bar,x.beat]))+": “"+x.says+"”").join("\n"),"Count in: "+(at.join()==="1,1"?got[0].says:countAll(at)))}
+// over the waveforms: each count as a line over the beats it takes, with a marker where it leads. A click picks the marker (blue), then ← → move it
+// a quarter note, as they do a slide on the Lyrics tab, and Delete takes it away. It can be dragged there too
+function countLane(V){const o=asObj(curArr().sequence[V.i]),c=o.count;if(!c)return null;const {W,P,n}=V,N=S.numerator||4,q=4/(countMeter().denominator||4),by=countHow(c),beats=V.b.end-V.b.start;
+ const row=$("div",{class:"countlane"}),at=([k,t])=>(k-1)*N+(t-1)*q,spots=[];
+ for(let k=0;k<n;k++)for(let y=0;y<N-1e-6;y+=NUDGE)if(k*N+y<beats-1e-6&&(k||y||V.b.start>1e-6))spots.push([k+1,Math.round(y/q)+1]);
+ for(const p of c.at){const got=(V.b.counts||[]).find(y=>y.bar===p[0]&&y.beat===p[1]),x=at(p);if(x>=beats-1e-6)continue;
+  const from=Math.max(-V.L*N,got?got.from:x),put=l=>setCount([...c.at.filter(y=>y!==p),...l],by);
+  const free=spots.filter(z=>!c.at.some(y=>y!==p&&y.join()===z.join())),go=to=>{if(!to)return;barFoc="cmark"+to.join("-");put([to])};
+  const label=z=>z[1]>1?z.join("."):String(z[0]);
+  row.append($("i",{style:`left:${P(from/N)}%;width:${100*(x-from)/N/W}%`}),
+   $("span",{class:"countmark",id:"cmark"+p.join("-"),tabindex:"0",role:"slider","aria-label":"Count in to","aria-valuemin":"0","aria-valuemax":String(beats),"aria-valuenow":String(x),"aria-valuetext":countAt(p),style:`left:${P(x/N)}%`,
+    title:"Count in to "+countAt(p)+(got&&got.ok?": “"+got.says+"”":"")+"\nDrag it, or click it and press ← →, to move it a quarter note · Delete removes it",onclick:e=>{e.stopPropagation();e.currentTarget.focus()},
+    onpointerdown:e=>{const m=e.currentTarget;let to=p;barDrag(e,row,W,d=>{to=free.reduce((l,z)=>Math.abs(at(z)-x-d*N)<Math.abs(at(l)-x-d*N)?z:l,p);m.style.left=P(at(to)/N)+"%";m.querySelector("b").textContent=label(to);m.previousElementSibling.style.display="none"},
+     (ok,moved)=>{if(!moved)m.focus();else if(ok&&to!==p)go(to);else draw()})},
+    onkeydown:e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const d=e.key==="ArrowLeft"?-1:e.key==="ArrowRight"?1:0;if(!d&&e.key!=="Delete"&&e.key!=="Backspace")return;e.preventDefault();e.stopPropagation();if(d)go(d<0?free.filter(z=>at(z)<x-1e-6).pop():free.find(z=>at(z)>x+1e-6));else put([])}},$("b",{text:label(p)})))}
+ return row}
 // the vocal tracks, on or muted, in the whole part or in the picked bars that are another section's. With the lyrics off they're silent
 // whatever this says, and it's as it was once the lyrics are back
 function voxButton(l,V){if(!singers())return null;if(lyricsOff())return $("button",{class:"vox",disabled:"",title:"Turning the lyrics off mutes the vocal tracks too. They’re back as they were when the lyrics are on again."},"Vocals off with Lyrics");
@@ -128,6 +181,7 @@ function drawArrange(m){arrInit();arrOpen=arrSel;arrRelayout();
    b&&b.guide_missing?$("small",{class:"gwarn",title:"Neither the song's Guide nor the cue folder (Config/Guide) has a “"+n+"” cue, so it calls out “"+b.guide_says+"”. Pick a Guide cue for this part.",text:"⚠ Guide: "+b.guide_says}):
     b&&b.guide_lib&&o.cue==null?$("small",{class:"aplays",title:"The song's own Guide has no “"+n+"” cue, so it comes from the cue folder (Config/Guide)",text:"Guide: "+b.guide_says+" · cue folder"}):
     b&&o.cue!=null?$("small",{class:"aplays",text:b.guide_off?"Guide: none":"Guide: "+b.guide_says}):null,
+   countNote(o,b),
    ...(lentAll(i)?swapMarks(i,true):[]),...swapMarks(i),
    (k=>k?$("small",{class:"aplays",title:"Changed on their own: "+ownTracks(item).join(", "),text:"✎ "+k+(k===1?" track":" tracks")}):null)(ownTracks(item).length),
    waves?waveStrip(i,playTo(b)):null,stripFades(i,!ro),

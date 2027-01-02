@@ -212,6 +212,12 @@ def guide_ticks(spec: dict, length: float) -> List[float]:
     return out
 
 
+def count_bar(cue, lib: Dict[str, Path], ticks: List[float]) -> List[Tuple[float, Optional[Path]]]:
+    """A full count into something, as (where in the bar, what's said): its name ("Chorus", or "1" when it has none),
+    then the bar's other counts."""
+    return [(at, lib.get(str(k + 1)) if k else cue or lib.get("1")) for k, at in enumerate(ticks)]
+
+
 def section_moves(old: dict, new: dict) -> Optional[Dict[int, int]]:
     """How the song's sections moved between two versions of made.json, as {old index: new index} in the song's
     own section list (the count-in counts, as in si.source_sections). Sections that were deleted aren't in it.
@@ -539,9 +545,8 @@ def guide_audio(s, n: float, count_in: int, lib: Dict[str, Path], voice: str, to
         lead = x.time - prev if prev is not None and 0 < x.time - prev <= 16 else n
         put(f, x.time - lead)                    # the section's name on the downbeat of the bar before it
         if i and full_count:                     # a full count into later sections: name, 2, 3, 4
-            for k, at in enumerate(ticks(lead)):
-                if k:
-                    put(lib.get(str(k + 1)), x.time - lead + at)
+            for at, said in count_bar(None, lib, ticks(lead))[1:]:
+                put(said, x.time - lead + at)
     if missing:
         notes.append("Guide: no cue for " + ", ".join(dict.fromkeys(missing)) + ".")
     return guide, notes
@@ -826,9 +831,99 @@ UNIT_NAMES = {"eighth": "eighths", "quarter": "quarters", "dotted": "dotted quar
 # (arrange.place), so song builds, services and the editor's Play all work as they do with the song's own cues.
 # Slots are only ever added, never moved, so a set built earlier still finds its cues.
 
+#
+# A count into one part of an arrangement ("count" on its block) gets a slot the same way: its bar ("Chorus, 2, 3,
+# 4") and a beat of room, laid over the Guide right before the part, or before a later bar of it (si.counted_in). Its key says what's in it, so
+# parts that count alike share one.
+
 CUE_WAV = "Guide cues.wav"
 CUE_SPEC = "guide-cues.json"
 SLOT_BARS = 3
+
+
+COUNT = "count"
+COUNT_ROOM = 1.0            # beats after a count's bar, for its last number to ring
+
+
+def count_key(by: str, beats: float, name: str) -> str:
+    return "|".join((COUNT, by, f"{beats:g}", si.cue_key(name) if name else ""))
+
+
+def counts(song, item: Optional[dict], name: str, length: float, before, after: str) -> List[dict]:
+    """The counts of an arrangement's part (si.Placement.counts) from `item` (arrange.item_count): each place one leads to, what it
+    says and the pieces of the Guide file it's made of. The numbers are always the beats they fall on: a count to the start of a bar
+    is the bar before it ("1, 2, 3, 4"), and one to a beat inside a bar goes on from there to the beat ("1, 2, 3, 4, 1, 2, 3" to beat 4).
+
+    The bar before the part starts with its name (`name`) instead of "1", and is as long as that bar is, or as what's left of a shorter
+    part (`before`, None at the very start, where there's nothing to count over). In the part's last bar the Guide already calls the
+    next part (`after`) on the first beat: that stays."""
+    if item is None:
+        return []
+    n = float(song.numerator)
+    num, den = song_meter(song)
+    by = item["by"] if item["by"] in guide_group_options(num, den) else default_guide_groups(num, den)
+    slots = getattr(song, "cue_slots", None) or {}
+
+    def piece(start: float, bar: float, upto: float, says: str, skip: bool = False) -> Optional[dict]:
+        """One bar's counts up to `upto` beats; `skip`: not its first, which says `after`."""
+        ticks = [t for t in guide_ticks({"numerator": num, "denominator": den, "guide_groups": by}, bar) if t < upto - 1e-6]
+        said = next((x for x in dict.fromkeys((says, "")) if count_key(by, bar, x) in slots), None)     # "1" where there's no cue for its name
+        words = [after if skip else said or "1"] + [str(k + 1) for k in range(1, len(ticks))]
+        skipped = (ticks[1] if len(ticks) > 1 else upto) if skip else 0.0
+        return {"start": start + skipped, "beats": upto - skipped, "skip": skipped, "bar": bar, "name": says, "words": words,
+                "rings": upto == bar, "slot": slots[count_key(by, bar, said)] if said is not None else None, "named": said == says}
+    out = []
+    for bar, beat in item["at"]:
+        down = (bar - 1) * n
+        at = down + (beat - 1) * 4 / den
+        if at >= length - 1e-6:
+            continue
+        pieces = []
+        if bar > 1:
+            pieces.append(piece(down - n, n, n, ""))
+        elif before is not None:
+            spec = load(song.folder) if is_made(song.folder) else None      # a song without tracks may have an odd bar there
+            lead = next((ln for t, ln, _, _ in bars_of(spec) if t < before.src_end - 1e-6 <= t + ln), n) if spec else n
+            lead = min(lead, before.src_end - before.src_start)
+            pieces.append(piece(-lead, lead, lead, name))
+        if beat > 1:
+            pieces.append(piece(down, n, at - down, "", skip=bool(after) and down + n >= length - 1e-6))
+        if pieces:
+            out.append({"bar": bar, "beat": beat, "at": at, "by": by, "says": ", ".join(w for p in pieces for w in p["words"]),
+                        "from": min(p["start"] - p["skip"] for p in pieces), "ok": all(p["slot"] for p in pieces if p["beats"] > 0),
+                        "named": all(p["named"] for p in pieces if p["slot"]), "name": name, "pieces": [p for p in pieces if p["beats"] > 0]})
+    return out
+
+
+def count_slot(song, key: str, name: str, lib: Dict[str, Path]) -> List[Tuple[float, Optional[Path]]]:
+    """What a count's slot says, as (beat in it, sound)."""
+    _, by, beats, _ = key.split("|", 3)
+    num, den = song_meter(song)
+    return count_bar(cue_for(name, lib) if name else None, lib,
+                     guide_ticks({"numerator": num, "denominator": den, "guide_groups": by}, float(beats)))
+
+
+def wanted_counts(song, sequences, lib: Dict[str, Path]) -> Tuple[Dict[str, str], List[str]]:
+    """({key: name} of every count these arrangements need a slot for, what can't be counted)."""
+    from . import arrange
+    out: Dict[str, str] = {}
+    missing = []
+    for seq in sequences:
+        if not any(arrange.item_count(x) for x in seq or []):
+            continue
+        try:
+            placed = arrange.place(song, list(seq))[0]
+        except ValueError:
+            continue
+        for p in placed:
+            for by, c in ((c["by"], x) for c in p.counts for x in c["pieces"]):
+                name = c["name"] if c["name"] and cue_for(c["name"], lib) else ""
+                key = count_key(by, c["bar"], name)
+                if all(f for _, f in count_slot(song, key, name, lib)):
+                    out.setdefault(key, name)
+                else:
+                    missing.append(p.name)
+    return out, missing
 
 
 def guide_stem(song):
@@ -868,7 +963,11 @@ def use_cue_guide(song) -> None:
     except (OSError, ValueError):
         return
     g.file, g.frames, g.rate, g.size = f"../{si.OUTPUT_FOLDER}/{CUE_WAV}", frames, rate, wav.stat().st_size
-    song.cue_slots = {k: (float(a), float(b)) for k, a, b in spec["slots"]}
+    song.cue_slots = {k: (float(a), float(b)) for k, a, b in spec["slots"] if spec.get("counts") or not _is_count(k)}
+
+
+def _is_count(key: str) -> bool:
+    return key.startswith(COUNT + "|")
 
 
 def wanted_cues(song, sequences) -> List[str]:
@@ -941,15 +1040,22 @@ def ensure_cue_guide(song, config: Path, sequences) -> List[str]:
     order = [k for k, _, _ in spec.get("slots") or []]           # keep earlier slots where they were
     lib = cue_library(config, DEFAULT_VOICE)
     missing = [n for n in want if not cue_for(n, lib)]
+    counted, uncounted = wanted_counts(song, sequences, lib)
+    missing_notes = [f"Guide: no cue for {n} in Config/{GUIDE}/{DEFAULT_VOICE}." for n in missing] + \
+        [f"Guide: no count into {n}, as Config/{GUIDE}/{DEFAULT_VOICE} doesn't have the numbers." for n in dict.fromkeys(uncounted)]
     new = [si.cue_key(n) for n in want if cue_for(n, lib) and si.cue_key(n) not in order]
-    if not new and spec.get("base") == sig and (Path(song.folder) / si.OUTPUT_FOLDER / CUE_WAV).is_file():
-        return [f"Guide: no cue for {n} in Config/{GUIDE}/{DEFAULT_VOICE}." for n in missing]
+    new += [k for k in counted if k not in order]
+    # (an older Bridgework keeps a count's slot but writes it silent, and doesn't say "counts")
+    stale = any(_is_count(k) for k in order) and not spec.get("counts")
+    if not new and not stale and spec.get("base") == sig and (Path(song.folder) / si.OUTPUT_FOLDER / CUE_WAV).is_file():
+        return missing_notes
     keys = order + new
     if not keys:
-        return [f"Guide: no cue for {n} in Config/{GUIDE}/{DEFAULT_VOICE}." for n in missing]
+        return missing_notes
     names = {si.cue_key(n): n for n in want}
     for k, _, _ in spec.get("slots") or []:
-        names.setdefault(k, k)
+        names.setdefault(k, k.rsplit("|", 1)[-1] if _is_count(k) else k)
+    names.update(counted)
     full = bool(si.load_settings(song.folder).get("guide_full_count"))
     n = song.numerator
     spb = 60.0 / song.bpm
@@ -972,14 +1078,17 @@ def ensure_cue_guide(song, config: Path, sequences) -> List[str]:
                     left -= len(chunk) // (ch * sw)
                 written = frames - left
                 start = (math.ceil(frames / rate / spb / n) + 1) * n      # a bar of room after the song's Guide
-                slots = []
-                for i, k in enumerate(keys):
-                    s0 = start + i * SLOT_BARS * n
+                slots, s0 = [], start
+                for k in keys:
+                    bars = SLOT_BARS
+                    if _is_count(k):
+                        beats = float(k.split("|")[2])
+                        bars = max(bars, math.ceil((beats + COUNT_ROOM) / n))
                     at = int(round(s0 * spb * rate))
                     if at > written:
                         o.writeframes(_encode([0.0] * (at - written), ch, sw))
                         written = at
-                    buf = [0.0] * int(round(SLOT_BARS * n * spb * rate))
+                    buf = [0.0] * int(round(bars * n * spb * rate))
                     def put(f, beat):
                         if f is None:
                             return
@@ -987,19 +1096,21 @@ def ensure_cue_guide(song, config: Path, sequences) -> List[str]:
                         for j, v in enumerate(_resample(read_mono(f), rate)):
                             if p + j < len(buf):
                                 buf[p + j] += v
-                    put(cue_for(names.get(k, k), lib), 0)
-                    if full:
+                    for b, f in count_slot(song, k, names[k], lib) if _is_count(k) else [(0, cue_for(names.get(k, k), lib))]:
+                        put(f, b)
+                    if full and not _is_count(k):
                         for b in range(1, n):
                             put(lib.get(str(b + 1)), b)
                     o.writeframes(_encode(buf, ch, sw))
                     written += len(buf)
-                    slots.append([k, s0 + n, s0 + SLOT_BARS * n])
+                    slots.append([k, s0, s0 + beats + COUNT_ROOM] if _is_count(k) else [k, s0 + n, s0 + bars * n])
+                    s0 += bars * n
         tmp.replace(out)
     except (OSError, wave.Error, ValueError, EOFError) as e:
         return [f"Guide: couldn't add cues from Config/{GUIDE} ({e})"]
-    shared.write_json(Path(song.folder) / si.OUTPUT_FOLDER / CUE_SPEC, {"base": sig, "slots": slots})
-    notes = [f"Guide: “{names.get(k, k)}” comes from Config/{GUIDE}/{DEFAULT_VOICE}." for k in new]
-    return notes + [f"Guide: no cue for {n} in Config/{GUIDE}/{DEFAULT_VOICE}." for n in missing]
+    shared.write_json(Path(song.folder) / si.OUTPUT_FOLDER / CUE_SPEC, {"base": sig, "slots": slots, "counts": True})
+    notes = [f"Guide: “{names.get(k, k)}” comes from Config/{GUIDE}/{DEFAULT_VOICE}." for k in new if not _is_count(k)]
+    return notes + missing_notes
 
 
 def cue_slots_changed(folder: Path, before: dict) -> bool:

@@ -649,6 +649,7 @@ class Placement:
     pre: float = 0.0    # a pre-fade: the stems start this many beats early (the song's audio before the section),
                         # fading in so they're full on the part's downbeat; they replace the end of what came before
     guide_lib: str = ""   # the Guide cue comes from the cue folder (Config/Guide), not the song's own Guide
+    counts: List[dict] = field(default_factory=list)   # the Guide counts in here: made.counts
     post: float = 0.0   # the stems ring on this many beats past the part's end, fading out, where nothing follows
                         # straight on (into a gap); they'd replace the start of what comes after
     xl: float = 0.0     # a crossfade with the part before, starting this many beats before this part (Arrangements)
@@ -880,7 +881,7 @@ def stem_regions(name: str, placements: List[Placement], bar: float) -> List[Pla
     if re.search(r"guide", name, re.I):
         own = [Placement(p.name, p.guide[0], p.guide[0] + min(p.src_end - p.src_start, p.guide[1] - p.guide[0]),
                          p.dst_start, p.tail) if p.guide else unfaded(p) for p in placements if not p.guide_off]
-        return guide_regions(audio_regions(own), bar)
+        return counted_in(guide_regions(audio_regions(own), bar), placements, bar)
     if re.search(r"click", name, re.I):
         return audio_regions([unfaded(p) for p in placements])          # the click never fades
     return prefaded(audio_regions(swapped(placements, vocal=is_vocal(name), track=name)))
@@ -974,6 +975,31 @@ def guide_regions(regions: List[Placement], bar: float) -> List[Placement]:
         cur.src_start -= lead
         cur.dst_start -= lead
     return out
+
+
+COUNT_RING = 0.5            # beats the last number of a count may ring on past the downbeat
+
+
+def counted_in(regions: List[Placement], placements: List[Placement], bar: float) -> List[Placement]:
+    """The Guide's clips with each count put in (`Placement.counts`, made.counts): it takes the place of whatever the
+    Guide had in those beats, so the two never talk over each other."""
+    for p in placements:
+        for c in (x for count in p.counts if count["ok"] for x in count["pieces"]):
+            a, src = p.dst_start + c["start"], c["slot"][0] + c["skip"]
+            b = a + c["beats"]
+            if c["rings"]:                    # (not into the bar that calls the next part)
+                b += max(0.0, min(COUNT_RING, p.dst_end - b - bar))
+            out = []
+            for r in regions:
+                if r.dst_end <= a + 1e-6 or r.dst_start >= b - 1e-6:
+                    out.append(r)
+                    continue
+                if r.dst_start < a - 1e-6:
+                    out.append(replace(r, src_end=r.src_start + a - r.dst_start))
+                if r.dst_end > b + 1e-6:
+                    out.append(replace(r, src_start=r.src_start + b - r.dst_start, dst_start=b))
+            regions = sorted(out + [Placement(p.name, src, src + b - a, a)], key=lambda r: r.dst_start)
+    return regions
 
 
 # --- writing the set ----------------------------------------------------------
