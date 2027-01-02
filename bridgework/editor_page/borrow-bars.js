@@ -148,8 +148,8 @@ function barCanvas(beat,bars,one,sing,t,ink,skip=0){const cv=$("canvas",{class:"
 const barsPaint=()=>document.querySelectorAll("canvas.barwave").forEach(c=>c._paint());
 // whether all of part i is another section's audio, chosen for it
 const lentAll=i=>{const x=curArr().sequence[i],b=partAt(i),s=x!=null&&asObj(x).audio!=null&&b&&secAt(b.index);return !!s&&s.name!==bn(x)};
-// a waveform's color: its section's, as on the arrangement
-function pieceInk(j,s){const own=secAt((partAt(j)||{}).index);return waveInk(s.run?secAt(s.run.audio).name:own?own.name:bn(curArr().sequence[j]))}
+// a waveform's color, as on the arrangement: white, or another section's where it plays that one's audio
+function pieceInk(j,s){return lentAt(j,s)?waveInk(secAt(s.run?s.run.audio:partAt(j).index).name):tok("n74")}
 // on the part itself: stripes where it plays another section's audio. Its waveform, under them, has that section's color
 function swapMarks(i,all){const n=blockBars(i);return !n?[]:(all?[{at:0,bars:n}]:swapRuns(i)).map(r=>$("div",{class:"aswap",style:`left:${100*r.at/n}%;width:${100*r.bars/n}%`}))}
 const runText=r=>barsText(r.at,r.bars).replace("bar","Bar")+(r.bars===1?" plays ":" play ")+secAt(r.audio).name+", "+barsText(r.from,r.one)+(r.bars>r.one?", repeated":"");
