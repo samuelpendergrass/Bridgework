@@ -165,6 +165,13 @@ def custom_view(data: dict) -> dict:
     return {**data, "tracks": [{**t, "part_auto": rehearsal.auto_part(t["name"])} for t in ct.recorded(data)]}
 
 
+def _count_words(song: si.Song, spec: dict) -> list:
+    """What a full count into a section of a song without tracks says after its name, with the numbers the cue folder has."""
+    from . import made
+    n = len(made.guide_ticks(spec, song.numerator))
+    return made.spec_words(spec, n, made.cue_library(config_for(Path(song.folder)), spec.get("voice") or made.DEFAULT_VOICE))[1:]
+
+
 def song_payload(song: si.Song, write: bool = True) -> dict:
     """Everything the editor shows. `write` is False for a read-only view (someone
     else is editing the song): tidying the lyrics is then left to them."""
@@ -203,7 +210,7 @@ def song_payload(song: si.Song, write: bool = True) -> dict:
             # where a download's click stops in a mix (a song without tracks has its click made to stop there)
             "click_end": None if made_spec or song.set_path else si.click_end(song, si.straight_through(song)),
             "settings": settings, "folder": Path(song.folder).name, "set_names": _set_names(song, write),
-            "made": made_spec, "sections_edited": bool(settings.get("sections")),
+            "made": made_spec, "count_words": _count_words(song, made_spec) if made_spec else None, "sections_edited": bool(settings.get("sections")),
             "own_guide": guide_choice.info(song) if not made_spec else None,
             "set_click": _set_click_info(song) if not made_spec else None,
             "origin": list(__import__("bridgework.scan", fromlist=["origin"]).origin(song.folder, song)),

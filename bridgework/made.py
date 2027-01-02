@@ -212,10 +212,48 @@ def guide_ticks(spec: dict, length: float) -> List[float]:
     return out
 
 
-def count_bar(cue, lib: Dict[str, Path], ticks: List[float]) -> List[Tuple[float, Optional[Path]]]:
+def straight_words(k: int) -> List[str]:
+    """A bar's `k` counts: "1", "2", "3" and on."""
+    return [str(i + 1) for i in range(k)]
+
+
+def grouped_words(k: int, num: int, den: int) -> List[str]:
+    """A bar counted in its groups, for numbers past the ones there are recordings of: 9/8 is "1 2 3, 2 2 3, 3 2 3",
+    each group starting with its own number. Groups are the meter's usual ones, else threes, else fours."""
+    g = default_guide_groups(num, den)
+    if g != "full":
+        sizes = [int(x) for x in g.split("+")]
+    else:
+        sizes = [3] * (num // 3) if num % 3 == 0 else [3, 2] if num == 5 else [4] * (num // 4) + ([num % 4] if num % 4 else [])
+    out: List[str] = []
+    at = 0
+    while len(out) < k:
+        out += [str(at + 1)] + [str(i) for i in range(2, sizes[at % len(sizes)] + 1)]
+        at += 1
+    return out[:k]
+
+
+def count_words(k: int, num: int, den: int, lib: Dict[str, Path], full: bool = True) -> List[str]:
+    """What a bar's `k` counts say with these recordings: straight through, or in groups when a number of a Full
+    count has none. Straight when neither can be said."""
+    words = straight_words(k)
+    if full and not all(w in lib for w in words[1:]):
+        grouped = grouped_words(k, num, den)
+        if all(w in lib for w in grouped[1:]):
+            return grouped
+    return words
+
+
+def count_bar(cue, lib: Dict[str, Path], ticks: List[float], words: List[str]) -> List[Tuple[float, Optional[Path]]]:
     """A full count into something, as (where in the bar, what's said): its name ("Chorus", or "1" when it has none),
     then the bar's other counts."""
-    return [(at, lib.get(str(k + 1)) if k else cue or lib.get("1")) for k, at in enumerate(ticks)]
+    return [(at, lib.get(w) if k else cue or lib.get("1")) for k, (at, w) in enumerate(zip(ticks, words))]
+
+
+def spec_words(spec: dict, k: int, lib: Dict[str, Path]) -> List[str]:
+    """What a bar's `k` counts say in a song without tracks."""
+    num, den = spec.get("numerator") or 4, spec.get("denominator") or 4
+    return count_words(k, num, den, lib, (spec.get("guide_groups") or default_guide_groups(num, den)) == "full")
 
 
 def section_moves(old: dict, new: dict) -> Optional[Dict[int, int]]:
@@ -499,7 +537,7 @@ def _swapped(buf):
 
 
 def guide_audio(s, n: float, count_in: int, lib: Dict[str, Path], voice: str, total: int, spb: float,
-                full_count: bool = False, ticks=None):
+                full_count: bool = False, ticks=None, words=None):
     """(samples, notes) for a Guide track over song `s` (anything with .sections, .length): the count-in's numbers
     on its last bar's beats ("1 2 3 4"), each section's name in the bar before it. With `full_count`, every later
     section is led in by the whole bar ("Chorus, 2, 3, 4"); otherwise it's just its name."""
@@ -523,6 +561,13 @@ def guide_audio(s, n: float, count_in: int, lib: Dict[str, Path], voice: str, to
         notes.append(f"Guide: no cues in Config/{GUIDE}/{spec['voice']}, so the Guide is silent.")
     # where the counts go in a bar of a given length (quarter notes): each click by default, else every beat
     ticks = ticks or (lambda length: [float(k) for k in range(int(math.ceil(length - 1e-9)))])
+    words = words or (lambda k: count_words(k, k, 4, lib))
+    unsaid: List[str] = []                                 # numbers there's no recording of
+
+    def number(w: str, beat_at: float):
+        if lib and w not in lib:
+            unsaid.append(w)
+        put(lib.get(w), beat_at)
     named = [x for x in s.sections if x.name and not si.is_count_in(x.name)]
     if spec["count_in"]:
         first = named[0].time if named else n * spec["count_in"]
@@ -532,9 +577,10 @@ def guide_audio(s, n: float, count_in: int, lib: Dict[str, Path], voice: str, to
             at = first - (spec["count_in"] - bar) * n
             put(lib.get("1"), at)
             put(lib.get("2"), at + n / 2)
-        for k, at in enumerate(ticks(n)):
+        on = ticks(n)
+        for k, (at, w) in enumerate(zip(on, words(len(on)))):
             if k or not named:
-                put(lib.get(str(k + 1)), first - n + at)
+                number(w, first - n + at)
     missing = []
     bars = getattr(s, "bar_starts", None) or {}           # bar start -> beats in it, when bars differ in length
     for i, x in enumerate(named):
@@ -545,10 +591,13 @@ def guide_audio(s, n: float, count_in: int, lib: Dict[str, Path], voice: str, to
         lead = x.time - prev if prev is not None and 0 < x.time - prev <= 16 else n
         put(f, x.time - lead)                    # the section's name on the downbeat of the bar before it
         if i and full_count:                     # a full count into later sections: name, 2, 3, 4
-            for at, said in count_bar(None, lib, ticks(lead))[1:]:
-                put(said, x.time - lead + at)
+            on = ticks(lead)
+            for at, w in list(zip(on, words(len(on))))[1:]:
+                number(w, x.time - lead + at)
     if missing:
         notes.append("Guide: no cue for " + ", ".join(dict.fromkeys(missing)) + ".")
+    if unsaid:
+        notes.append(f"Guide: Config/{GUIDE}/{voice} has no " + ", ".join(f"“{w}”" for w in dict.fromkeys(unsaid)) + ", so the count is silent there.")
     return guide, notes
 
 
@@ -572,8 +621,9 @@ def render(folder: Path, config: Path) -> List[str]:
                 _mix(click, int((at + off) * spb * RATE), down if k == 0 else beat, 0.8)
     _write(folder / "MultiTracks" / "Click Track.wav", click)
     s.bar_starts = {at: length for at, length, _, _ in bars_of(spec)}
-    guide, gnotes = guide_audio(s, n, spec["count_in"], cue_library(config, spec["voice"]), spec["voice"], total, spb,
-                               bool(spec.get("full_count")), ticks=lambda length: guide_ticks(spec, length))
+    lib = cue_library(config, spec["voice"])
+    guide, gnotes = guide_audio(s, n, spec["count_in"], lib, spec["voice"], total, spb, bool(spec.get("full_count")),
+                                ticks=lambda length: guide_ticks(spec, length), words=lambda k: spec_words(spec, k, lib))
     notes += gnotes
     _write(folder / "MultiTracks" / "Guide.wav", guide)
     return notes
@@ -646,6 +696,15 @@ def update(folder: Path, config: Path, raw: dict) -> List[str]:
     return render(folder, config)
 
 
+def set_ticks(song):
+    """Where a full count goes in a download's bars: every quarter, or the meter's usual parts when a bar isn't whole
+    quarters (9/8). For guide_audio."""
+    num, den = song_meter(song)
+    if song.numerator == int(song.numerator):
+        return None
+    return lambda length: guide_ticks({"numerator": num, "denominator": den}, length)
+
+
 def render_set_guide(folder: Path, config: Path) -> List[str]:
     """For a detected song whose sections were corrected: render a Guide from the cue library for those sections
     (Bridgework/Guide.wav) and remember which sections it was made for. The song then uses it in place of the set's."""
@@ -664,7 +723,7 @@ def render_set_guide(folder: Path, config: Path) -> List[str]:
     count_in = max(1, round(named[0].time / n)) if named else 1
     spb = 60.0 / song.bpm
     guide, notes = guide_audio(song, n, count_in, lib, DEFAULT_VOICE, int(song.length * spb * RATE), spb,
-                               bool(cur.get("guide_full_count")))
+                               bool(cur.get("guide_full_count")), ticks=set_ticks(song))
     _write(folder / si.OUTPUT_FOLDER / "Guide.wav", guide)
     cur["sections"]["guide"] = si.section_signature(song)
     si.save_settings(folder, cur)
@@ -842,6 +901,7 @@ SLOT_BARS = 3
 
 
 COUNT = "count"
+GROUPED = "full/groups"     # in a count's key: Full, said in groups (grouped_words)
 COUNT_ROOM = 1.0            # beats after a count's bar, for its last number to ring
 
 
@@ -867,11 +927,13 @@ def counts(song, item: Optional[dict], name: str, length: float, before, after: 
     def piece(start: float, bar: float, upto: float, says: str, skip: bool = False) -> Optional[dict]:
         """One bar's counts up to `upto` beats; `skip`: not its first, which says `after`."""
         ticks = [t for t in guide_ticks({"numerator": num, "denominator": den, "guide_groups": by}, bar) if t < upto - 1e-6]
-        said = next((x for x in dict.fromkeys((says, "")) if count_key(by, bar, x) in slots), None)     # "1" where there's no cue for its name
-        words = [after if skip else said or "1"] + [str(k + 1) for k in range(1, len(ticks))]
+        how, said = next(((h, x) for x in dict.fromkeys((says, "")) for h in ((by, GROUPED) if by == "full" else (by,))
+                          if count_key(h, bar, x) in slots), (by, None))                  # "1" where there's no cue for its name
+        words = [after if skip else said or "1"] + (grouped_words(len(ticks), num, den) if how == GROUPED else straight_words(len(ticks)))[1:]
         skipped = (ticks[1] if len(ticks) > 1 else upto) if skip else 0.0
         return {"start": start + skipped, "beats": upto - skipped, "skip": skipped, "bar": bar, "name": says, "words": words,
-                "rings": upto == bar, "slot": slots[count_key(by, bar, said)] if said is not None else None, "named": said == says}
+                "rings": upto == bar, "slot": slots[count_key(how, bar, said)] if said is not None else None, "named": said == says,
+                "grouped": how == GROUPED}
     out = []
     for bar, beat in item["at"]:
         down = (bar - 1) * n
@@ -891,7 +953,7 @@ def counts(song, item: Optional[dict], name: str, length: float, before, after: 
         if pieces:
             out.append({"bar": bar, "beat": beat, "at": at, "by": by, "says": ", ".join(w for p in pieces for w in p["words"]),
                         "from": min(p["start"] - p["skip"] for p in pieces), "ok": all(p["slot"] for p in pieces if p["beats"] > 0),
-                        "named": all(p["named"] for p in pieces if p["slot"]), "name": name, "pieces": [p for p in pieces if p["beats"] > 0]})
+                        "named": all(p["named"] for p in pieces if p["slot"]), "grouped": any(p["grouped"] for p in pieces), "name": name, "pieces": [p for p in pieces if p["beats"] > 0]})
     return out
 
 
@@ -899,8 +961,9 @@ def count_slot(song, key: str, name: str, lib: Dict[str, Path]) -> List[Tuple[fl
     """What a count's slot says, as (beat in it, sound)."""
     _, by, beats, _ = key.split("|", 3)
     num, den = song_meter(song)
-    return count_bar(cue_for(name, lib) if name else None, lib,
-                     guide_ticks({"numerator": num, "denominator": den, "guide_groups": by}, float(beats)))
+    ticks = guide_ticks({"numerator": num, "denominator": den, "guide_groups": "full" if by == GROUPED else by}, float(beats))
+    return count_bar(cue_for(name, lib) if name else None, lib, ticks,
+                     grouped_words(len(ticks), num, den) if by == GROUPED else straight_words(len(ticks)))
 
 
 def wanted_counts(song, sequences, lib: Dict[str, Path]) -> Tuple[Dict[str, str], List[str]]:
@@ -918,8 +981,9 @@ def wanted_counts(song, sequences, lib: Dict[str, Path]) -> Tuple[Dict[str, str]
         for p in placed:
             for by, c in ((c["by"], x) for c in p.counts for x in c["pieces"]):
                 name = c["name"] if c["name"] and cue_for(c["name"], lib) else ""
-                key = count_key(by, c["bar"], name)
-                if all(f for _, f in count_slot(song, key, name, lib)):
+                key = next((k for k in (count_key(h, c["bar"], name) for h in ((by, GROUPED) if by == "full" else (by,)))
+                            if all(f for _, f in count_slot(song, k, name, lib))), None)
+                if key:
                     out.setdefault(key, name)
                 else:
                     missing.append(p.name)
@@ -1099,8 +1163,9 @@ def ensure_cue_guide(song, config: Path, sequences) -> List[str]:
                     for b, f in count_slot(song, k, names[k], lib) if _is_count(k) else [(0, cue_for(names.get(k, k), lib))]:
                         put(f, b)
                     if full and not _is_count(k):
-                        for b in range(1, n):
-                            put(lib.get(str(b + 1)), b)
+                        on = (set_ticks(song) or (lambda length: [float(b) for b in range(int(length))]))(n)
+                        for b, w in list(zip(on, count_words(len(on), len(on), 4, lib)))[1:]:
+                            put(lib.get(w), b)
                     o.writeframes(_encode(buf, ch, sw))
                     written += len(buf)
                     slots.append([k, s0, s0 + beats + COUNT_ROOM] if _is_count(k) else [k, s0 + n, s0 + bars * n])
