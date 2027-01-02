@@ -23,11 +23,12 @@ function partHead(l,V){const a=curArr(),body=arrBody(),one=l.length===1;
    $("span",{class:"arrright"},
     $("button",{title:"Copy after the selection (⌥-drag copies anywhere)",onclick:()=>seqMoveSel(l[l.length-1]+1,true)},"Copy"),
     $("button",{class:"del",onclick:seqRemoveSel},"Delete")),
-  $("button",{class:"barx",title:"Close (Esc)","aria-label":"Close the section panel",onclick:panelClose},"✕"))}
-// the vocal tracks where the audio is from another section, as they'd sing its words: the picked bars, or all of it in the part
-function voxButton(l,V){if(!singers())return null;const q=curArr().sequence,off=lyricsOff(),whole=i=>borrows(i)||asObj(q[i]).vocals===false;
- const runs=V?swapRuns(V.i).filter(r=>!r.off&&(barSel!=null?r.at===barSel:!barRange||r.at<barRange[1]&&r.at+r.bars>barRange[0])):[],parts=V&&(barSel!=null&&runs.length||barRange)?[]:l.filter(whole),any=!off&&(runs.length>0||parts.length>0),on=!off&&runs.every(r=>r.vocals)&&parts.every(i=>asObj(q[i]).vocals!==false);
- return $("button",{class:"vox"+(on?" on":""),"aria-pressed":on?"true":"false",...(any?{}:{disabled:""}),title:off?"Off with the lyrics":!any?"The vocal tracks play. You can turn them off where the audio is from another section.":(on?"The vocal tracks play, with the words of the section the audio is from. Click to turn them off":"The vocal tracks are off, as they’d sing the words of the section the audio is from. Click to turn them on")+(runs.length&&!parts.length?" on those bars.":"."),
+  $("button",{class:"barx",title:"Close (Esc)","aria-label":"Close the section panel",onclick:panelClose},"Close"))}
+// the vocal tracks where the audio is from another section, as they'd sing its words: the picked bars, or all of it in the part.
+// Only there: a part playing its own audio sings its own words, and with its lyrics off they're silent
+function voxButton(l,V){if(!singers()||lyricsOff())return null;const q=curArr().sequence,whole=i=>borrows(i)||asObj(q[i]).vocals===false;
+ const runs=V?swapRuns(V.i).filter(r=>!r.off&&(barSel!=null?r.at===barSel:!barRange||r.at<barRange[1]&&r.at+r.bars>barRange[0])):[],parts=V&&(barSel!=null&&runs.length||barRange)?[]:l.filter(whole),on=runs.every(r=>r.vocals)&&parts.every(i=>asObj(q[i]).vocals!==false);if(!runs.length&&!parts.length)return null;
+ return $("button",{class:"vox"+(on?" on":""),"aria-pressed":on?"true":"false",title:(on?"The vocal tracks play, with the words of the section the audio is from. Click to turn them off":"The vocal tracks are off, as they’d sing the words of the section the audio is from. Click to turn them on")+(runs.length&&!parts.length?" on those bars.":"."),
   onclick:()=>barsEdit(q=>{for(const r of runs)editRuns(q,V.i,[null],r,({vocals,...x})=>on?x:{...x,vocals:true});for(const i of parts){const o=asObj(q[i]);if(!on)delete o.vocals;else if(o.audio!=null)o.vocals=false;q[i]=tidyBlock(o)}})},"Vocals")}
 function drawArrange(m){arrInit();arrRelayout();
  // the header, like the Stem mix and Layouts ones: + New arrangement, then a chip for each arrangement, and ⋯ for the rest
