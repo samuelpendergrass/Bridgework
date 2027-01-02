@@ -8,7 +8,7 @@ function drawStems(){if(tab!=="stems"&&tab!=="song"){draw();return}      // the 
  S.sections.forEach(s=>tl.append($("div",{class:"tsecb",style:`left:${100*s.start/L}%;width:${100*(s.end-s.start)/L}%;background:${secColor(s.name)}`,title:`${s.name} · bar ${s.bar}`},s.name)));
  // a track's own lane: while one plays, clicking another track's lane switches playback to it there
  const seekBox=(el,f)=>{el.onclick=e=>{const r=el.getBoundingClientRect(),at=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*L;
-   if(f&&!soloPlay&&!soloLoad){const n=S.numerator||4;scrubBeats=Math.round(at/n)*n;solo=f;playStems(...soloArgs());return}   // stopped: play this track from here
+   if(f&&!soloPlay&&!soloLoad){scrubBeats=at;solo=f;playStems(...soloArgs());return}   // stopped: play this track from here
    if(f&&soloPlay&&solo!==f){solo=f;updateSoloButtons()}seek(at)};
   el.title=f?"Click to play this track from here":"Click to move the playhead here";return el};
  const card=$("div",{class:"card"});
@@ -20,7 +20,7 @@ function drawStems(){if(tab!=="stems"&&tab!=="song"){draw();return}      // the 
  grid.append($("div",{class:"rrow rhead"},$("span",{text:"Stem"}),$("span",{text:"Send to aux"}),$("span",{}),
   M?$("span",{class:"mixh",text:"In “"+M.name+"”"}):null,
   $("span",{text:"Rehearsal",title:"Whose part each track is, for rehearsal tracks"}),
-  $("div",{class:"tlwrap"},seekBox(tl),$("div",{class:"playhead"}),$("span",{id:"stemtime",class:"lbl tltime",text:fmt(scrubBeats)}))));
+  $("div",{class:"tlwrap"},seekBox(tl),$("div",{class:"playhead"}),$("span",{id:"stemtime",class:"lbl tltime",text:fmt(Math.floor(scrubBeats))}))));
  const soloBtn=f=>$("button",{class:"play solo"+(solo===f&&soloPlay?" on":"")+(solo===f&&soloLoad?" loading":""),"data-f":f,onclick:()=>{if(solo===f&&(soloPlay||soloLoad)){stopSolo();solo=null;updateSoloButtons()}else{solo=f;playStems(...soloArgs())}}},solo===f&&soloPlay?"❚❚":"▶");
  S.stems.filter(s=>!s.reference).forEach(s=>{const cv=$("canvas",{width:800,height:36,class:"wave"});
   grid.append($("div",{class:"rrow"+(solo===s.file?" soloed":""),"data-f":s.file},

@@ -88,7 +88,7 @@ function updateSoloButtons(){document.querySelectorAll("button.solo").forEach(b=
  document.querySelectorAll("button.solo-ref").forEach(b=>{const me=solo==="ref"&&soloSec==null,on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);b.textContent=ld?"… Loading":on?"❚❚ Stop":(b.dataset.idle||"▶ Play")});
  document.querySelectorAll("button.secplay,button.mapplay").forEach(b=>{const me=solo==="ref"&&soloSec===+b.dataset.i,on=soloPlay&&me,ld=soloLoad&&me;b.classList.toggle("on",!!on);b.classList.toggle("loading",!!ld);const idle=b.dataset.idle;b.textContent=ld?"…"+(idle?" Loading":""):on?"❚❚"+(idle?" Stop":""):idle||"▶";b.title=ld?"Loading… click to cancel":on?"Stop":"Hear this section"});
  document.querySelectorAll(".rrow[data-f]").forEach(r=>r.classList.toggle("soloed",r.dataset.f===solo))}
-function seek(beats){if(ctRec)return;const n=S.numerator||4;beats=Math.round(beats/n)*n;     // land on a downbeat
+function seek(beats){if(ctRec)return;      // exactly where it was clicked
  if(ctPlay){ctStart(beats);scrubBeats=beats;return}
  if(soloPlay){const args=soloArgs();stopSolo();scrubBeats=beats;ctPos=beats;playStems(...args)}else{scrubBeats=beats;ctPos=beats;stemTick()}}
 function soloArgs(){const rc=refChoice(),g=guideStem();if(solo==="ref"){const real=S.stems.filter(x=>!x.reference),

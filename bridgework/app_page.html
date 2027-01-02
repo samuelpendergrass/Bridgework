@@ -1894,7 +1894,7 @@ async function rebuildDialog({title,keep,from,name,use,yes,no,found}){let told="
    requestAnimationFrame(()=>rbWave(cv,v.waves,side));
    const lit=on&&P.side===side;
    return [h("div",{class:"rbwho"+(lit?" on":""),style:row+1},side==="yours"?"Your version":"Rebuilt",lit&&P.on?h("i",{text:"playing"}):""),
-    h("div",{class:"rbv"+(lit?" on":""),style:row+2},h("div",{class:"rbsecs"},...secs.map(([n,a,b])=>h("button",{class:"rbb",style:"left:"+pc(a*spb)+";width:"+pc((b-a)*spb)+";background:"+sectionColor(n),title:n+" · "+clock(a*spb)+" · play from its start",onclick:()=>hear(a*spb,side)},h("span",{text:n})))),cv)]};
+    h("div",{class:"rbv"+(lit?" on":""),style:row+2},h("div",{class:"rbsecs"},...secs.map(([n,a,b])=>h("button",{class:"rbb",style:"left:"+pc(a*spb)+";width:"+pc((b-a)*spb)+";background:"+sectionColor(n),title:n+" · "+clock(a*spb)+" · click to play from there",onclick:e=>hear(e.detail?at(e):a*spb,side)},h("span",{text:n})))),cv)]};
   const strip=h("div",{class:"rbmap"},...lane("yours",v.labels),...lane("rebuilt",v.blocks.map(b=>[b.name,b.start,b.end])),
    h("div",{class:"rbspan"},...v.blocks.map((b,k)=>b.why?h("div",{class:"rbask"+(on&&open===k?" on":""),style:"left:"+pc(b.start*spb)+";width:"+pc((b.end-b.start)*spb)},h("button",{"aria-label":b.name+": "+b.why,title:b.why,onclick:()=>hear(b.start*spb)},bsMark("check"))):""),hover,head2));
   const why=on&&open!=null&&v.blocks[open];
