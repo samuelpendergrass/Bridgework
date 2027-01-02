@@ -148,9 +148,8 @@ function barCanvas(beat,bars,one,sing,t,ink,skip=0){const cv=$("canvas",{class:"
 const barsPaint=()=>document.querySelectorAll("canvas.barwave").forEach(c=>c._paint());
 // whether all of part i is another section's audio, chosen for it
 const lentAll=i=>{const x=curArr().sequence[i],b=partAt(i),s=x!=null&&asObj(x).audio!=null&&b&&secAt(b.index);return !!s&&s.name!==bn(x)};
-// a waveform's color. All the tracks together: their section's, as on the arrangement. One track: white, and the section's only where it's another one's
-function pieceInk(j,t,s){const own=secAt((partAt(j)||{}).index),name=s.run?secAt(s.run.audio).name:own?own.name:bn(curArr().sequence[j]);
- return t==null||(s.run?s.run.audio!==(own||{}).index:lentAll(j))?waveInk(name):"rgba(255,255,255,.72)"}
+// a waveform's color: its section's, as on the arrangement
+function pieceInk(j,s){const own=secAt((partAt(j)||{}).index);return waveInk(s.run?secAt(s.run.audio).name:own?own.name:bn(curArr().sequence[j]))}
 // on the part itself: stripes where it plays another section's audio. Its waveform, under them, has that section's color
 function swapMarks(i,all){const n=blockBars(i);return !n?[]:(all?[{at:0,bars:n}]:swapRuns(i)).map(r=>$("div",{class:"aswap",style:`left:${100*r.at/n}%;width:${100*r.bars/n}%`}))}
 const runText=r=>barsText(r.at,r.bars).replace("bar","Bar")+(r.bars===1?" plays ":" play ")+secAt(r.audio).name+", "+barsText(r.from,r.one)+(r.bars>r.one?", repeated":"");
@@ -201,14 +200,14 @@ function stretches(q,j,t){const b=partAt(j),n=blockBars(j),N=S.numerator||4,quie
 function partLane(V,t,say){const {i,n,L,R,W,P,own}=V,N=S.numerator||4,q=seqNow(),id=laneId(t),on=picked().includes(t),base=t==null?[]:trackBase(swapsOf(q[i]),own,isSung(t)),w=x=>100*x/W;
  const el=$("div",{class:"barlane"+(t==null?" sec":" half")+(on?" cur":""),id,tabindex:"-1",...rangeHandle(V,t)});
  // the parts next to it, as far as they show
- for(const [j,from,to,x] of [[i-1,blockBars(i-1)-L,blockBars(i-1),-L],[i+1,0,R,n]])if(to>from)for(const s of stretches(q,j,t)){const a=Math.max(from,s.a),b=Math.min(to,s.b);if(b>a)el.append($("div",{class:"barpiece next"+(s.off?" off":""),style:`left:${P(x+a-from)}%;width:${w(b-a)}%;--c:${secColor(bn(q[j]))}`},t==null&&(s.run||lentAll(j))?$("i",{class:"barstripes"}):null,s.off?null:barCanvas(s.beat,b-a,s.one,s.sing,t,pieceInk(j,t,s),a-s.a),x+a-from===-L||x+a===n?$("span",{class:"barname",text:bn(q[j])}):null))}
+ for(const [j,from,to,x] of [[i-1,blockBars(i-1)-L,blockBars(i-1),-L],[i+1,0,R,n]])if(to>from)for(const s of stretches(q,j,t)){const a=Math.max(from,s.a),b=Math.min(to,s.b);if(b>a)el.append($("div",{class:"barpiece next"+(s.off?" off":""),style:`left:${P(x+a-from)}%;width:${w(b-a)}%;--c:${secColor(bn(q[j]))}`},!s.off&&(s.run||lentAll(j))?$("i",{class:"barstripes"}):null,s.off?null:barCanvas(s.beat,b-a,s.one,s.sing,t,pieceInk(j,s),a-s.a),x+a-from===-L||x+a===n?$("span",{class:"barname",text:bn(q[j])}):null))}
  for(const s of stretches(q,i,t)){const r=s.run,sel=r&&on&&r.at===barSel,name=r&&!r.off?secAt(r.audio).name:"",says=r?r.off?"Silent":name+" · "+barsText(r.from,r.one)+(r.bars>r.one?", repeated":""):s.off?"Vocals off":"",lent=r?!r.off&&r.audio!==own:lentAll(i);
   // on the section's own track: which audio it is, and which bars of it under that, as the arrangement has the name and length
   const two=t==null&&(r?[name,barsText(r.from,r.one).replace("bar","Bar")+(r.bars>r.one?", repeated":"")]:[V.name,s.a===0&&s.b===n?n+(n===1?" bar":" bars"):barsText(s.a,s.b-s.a).replace("bar","Bar")]);
   const label=two?[$("span",{class:"barname",text:two[0]}),$("small",{class:"barof",text:two[1]})]:[$("span",{class:"barname",text:says})];
   el.append($("div",{class:"barpiece"+(r?"":" own")+(s.off?" off":"")+(sel?" on":"")+(r&&t!=null&&base.some(b=>alike(b,r))?" same":""),style:`left:${P(s.a)}%;width:${w(s.b-s.a)}%;--c:${secColor(V.name)}`,
     ...(r?{id:id+"at"+r.at,tabindex:"0",role:"button","aria-pressed":sel?"true":"false","aria-label":barsText(r.at,r.bars).replace("bar","Bar")+": "+says,onkeydown:runHandle(V,t,r,"move").onkeydown}:{})},
-   lent&&!r&&t==null?$("i",{class:"barstripes"}):null,s.off?null:barCanvas(s.beat,s.b-s.a,s.one,s.sing,t,pieceInk(i,t,s)),r?$("div",{class:"barband"+(lent?" lent":""),title:says+"\nDrag this bar to move it"+(r.off?"":" · ⌥-drag to play other bars of "+name)+" · Delete puts its own audio back",...runHandle(V,t,r,"move"),onkeydown:null},...label):t==null||says?label[0]:null,t==null&&!r?label[1]:null,
+   lent&&!r&&!s.off?$("i",{class:"barstripes"}):null,s.off?null:barCanvas(s.beat,s.b-s.a,s.one,s.sing,t,pieceInk(i,s)),r?$("div",{class:"barband"+(lent?" lent":""),title:says+"\nDrag this bar to move it"+(r.off?"":" · ⌥-drag to play other bars of "+name)+" · Delete puts its own audio back",...runHandle(V,t,r,"move"),onkeydown:null},...label):t==null||says?label[0]:null,t==null&&!r?label[1]:null,
    ...(sel?[["start","l","Where it starts"],["end","r","Where it ends"]].map(([how,side,label])=>$("span",{class:"bargrip "+side,title:label+": drag it",...runHandle(V,t,r,how)})):[])))}
  if(on&&barRange&&barSel==null)el.append($("div",{class:"barrange",style:`left:${P(barRange[0])}%;width:${w(barRange[1]-barRange[0])}%`}));
  for(const k of [0,n])if(k?R:L)el.append($("i",{class:"baredge",style:`left:${P(k)}%`}));
