@@ -26,6 +26,7 @@ const NO_BETWEEN="This service has no two songs to go between yet. They show onc
 const FIND=[
  // the open service
  {in:"Service",t:"Pad between two songs",at:"between songs",w:"pad pads drone ambient keys synth strings sound underneath transition key change swell",after:1,pick:fdBetween,none:NO_BETWEEN,spot:fdPart("Pad")},
+ {in:"Service",t:"Volume of all transition pads",at:"Service",w:"pads volume pad level quieter louder turn down all transitions loud",pick:()=>SV.sel,fold:"svc-overview",spot:fdQ(".padchip")},
  {in:"Service",t:"Time between songs",at:"between songs",w:"gap space silence wait pause bars beats transition closer sooner count",after:1,pick:fdBetween,none:NO_BETWEEN,spot:fdPart("Time between")},
  {in:"Service",t:"Stop or play through after a song",at:"between songs",w:"pause stop continue playback transition flow straight automatically next wait",after:1,pick:fdBetween,none:NO_BETWEEN,spot:fdPart("Playback")},
  {in:"Service",t:"Key for this service",at:"a song",w:"key transpose pitch higher lower capo sing range semitones",song:1,pick:fdRow,none:NO_SONG,spot:fdPart("Key")},

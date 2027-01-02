@@ -1,5 +1,6 @@
 """The rehearsal export for a whole service puts its songs and pads where the built Live set has them."""
 import json
+import re
 
 import pytest
 
@@ -137,3 +138,27 @@ def test_the_page_plays_a_pad_set_on_an_item_when_the_set_does(root):
     song, welcome = json.loads(out.stdout)
     assert [(p["at"], p["to"], p["key"]) for p in song] == [(p["at"], p["to"], p["key"]) for p in got]
     assert [(p["at"], p["to"], p["key"]) for p in welcome] == [(0, 16, "E")]      # 4 bars at 60 bpm, the next song's key
+
+
+def test_the_transition_pads_are_turned_down_together_and_the_others_stay(root):
+    from bridgework import rig
+    f = root / "Config" / "Template" / "Template.als"       # Pad Clouds sits at -4 dB, Pad Warm at 0
+    xml = als.read_als(f)
+    for name, db in (("Pad Clouds", -4), ("Pad Warm", 0)):
+        at = xml.index("<DeviceChain>", xml.index(f'<EffectiveName Value="{name}" />')) + len("<DeviceChain>")
+        xml = xml[:at] + f'<Mixer><Volume><LomId Value="0" /><Manual Value="{10 ** (db / 20):.10g}" /></Volume></Mixer>' + xml[at:]
+    als.write_als(f, xml)
+    state = dict(transitions={"a|b": {"pad": PAD}, "b|c": {"pad": dict(PAD, track="Pad Warm")}},
+                 item_pads={"c": {"in": 1, "len": 2, "root": "self"}})
+    plan = [("a", "Quiet Harbor", "E"), ("b", "Morning Road", "E"), ("c", "Quiet Harbor", "D")]
+
+    def pads(**production):
+        folder = _service(root, plan, production=production, **state)
+        out = als.read_als(folder / app.build_service(root, "1", "made-up", 1.0, "Default")["file"])
+        ids = [re.match(r"<\w+ Id=\"(\d+)\"", t.body(out))[1] for t in als.tracks(out)]
+        assert len(ids) == len(set(ids))
+        return {t.name: (rig.level_of(t.body(out)), t.body(out).count("<MidiClip ")) for t in als.tracks(out) if t.name.startswith("Pad ") and t.kind == "MidiTrack"}
+    assert pads() == {"Pad Clouds": (-4, 2), "Pad Warm": (0, 1)}
+    assert pads(pads_db=-8) == {"Pad Clouds": (-12, 1), "Pad Clouds (items)": (-4, 1), "Pad Warm": (-8, 1)}
+    a, b, c = app.rehearsal_set(root, "1", "made-up", 1.0)["songs"]
+    assert [p.get("db") for s in (a, b, c) for p in s["pads"]] == [-8, -8, None]

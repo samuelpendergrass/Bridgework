@@ -1382,10 +1382,13 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
         return clips
 
     # pads: one held note each
+    from . import rig
     pads = [t.name for t in kept if prod.is_pad(t, by_id)]
     pad_clips: dict = {}
+    item_clips: dict = {}               # the pads on items and songs, when the transitions' are turned on their own
+    turn = getattr(plan, "pads_db", 0) if plan else 0
     for p in pad_spans(layout, plan, pads, opening, notes) if plan and pads else []:
-        pad_clips.setdefault(p.track, []).append(prod.pad_clip(p.start, p.end, p.note, p.key, next_id()))
+        (pad_clips if p.between or not turn else item_clips).setdefault(p.track, []).append(prod.pad_clip(p.start, p.end, p.note, p.key, next_id()))
         spans.setdefault("pads", []).append((p.start, p.end))
 
     def copier(have, what: str, kind: str):
@@ -1483,7 +1486,16 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
                 body = si._set_name(body, L["name"])
             body = with_clips(body, ltc_clips)
         elif t.name in pad_clips:
+            own = body
+            db = rig.level_of(body) if turn else None
+            if db is not None:
+                body = si.set_mixer(body, on=_is_on(body), db=db + turn)
             body = with_clips(body, pad_clips[t.name])
+            if t.name in item_clips:    # these stay at the template's level, so they play on a copy of the track
+                body += "\n\t\t\t" + with_clips(si._set_name(si._set_track_id(ids.renumber(own), ids.track()), f"{t.name} (items)"),
+                                               item_clips[t.name])
+        elif t.name in item_clips:
+            body = with_clips(body, item_clips[t.name])
         out[t.id] = body
     while True:                         # Live won't open a set with an empty group, like the gates' when Settings has none
         empty = [t.id for t in kept if t.kind == "GroupTrack" and out[t.id] and not any(c.group == t.id and out[c.id] for c in kept)]

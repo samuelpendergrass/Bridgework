@@ -2107,7 +2107,8 @@ def rehearsal_timing(root: Path, items: list, state: dict, gap: float, mixed: se
         if end <= start:
             continue
         out[place[n]]["pads"].append({"at": round(secs(at, start), 4), "to": round(secs(at, end), 4),
-                                      "key": p.key, "track": p.track, "into": into})
+                                      "key": p.key, "track": p.track, "into": into,
+                                      **({"db": plan.pads_db} if p.between and plan.pads_db else {})})
     return out
 
 
