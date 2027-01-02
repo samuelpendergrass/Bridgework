@@ -116,7 +116,7 @@ and set the time, a stop or a pad between songs. What you didn't say, such as wh
 A request is about the next service coming up unless you name another: a date,
 "next week" or part of its name ("youth"), as long as it's in Bridgework's service list. When several fit, Claude asks.
 It changes an arrangement you have only when you ask for a change in it, and it can undo what it did. It can't delete
-anything or write to Planning Center.
+anything, build the Live set, export tracks or write to Planning Center. The chat in Bridgework can start those two.
 Song titles, sections, keys and the service order go to Claude as part of the chat; lyrics don't.
 
 ```

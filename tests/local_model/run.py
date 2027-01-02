@@ -8,7 +8,8 @@ import world,cases,fresh,in_service
 from cases import S1
 PAST=[]
 def grade(c,t):
-    ch,said,why=t.get("change"),t.get("text") or "",[]
+    from bridgework import chat
+    ch,said,why=t.get("change"),chat.spelled(t),[]
     if c.get("question"):                               # no single reading: it has to ask
         return ["error: "+said] if t.get("error") else [f"showed a change: {ch['short']}"] if ch else [] if t.get("ask") or t.get("cut") or "?" in said else ["didn't ask: "+said[:160]]
     if c.get("past"):
@@ -21,6 +22,7 @@ def grade(c,t):
     if c.get("quiet"):
         if ch: why.append(f"showed a change: {ch['sections'] or ch['name']}")
         why+=["answer: "+said[:160] for w in c["say"] if not any(y in said.lower().replace("’","'") for y in ((w,) if isinstance(w,str) else w))]
+        if c.get("run") and any((t.get("run") or {}).get(k)!=v for k,v in c["run"].items()): why.append(f"run {t.get('run')}")
         if c.get("place") and c["place"] not in t.get("place","").lower(): why.append(f"place {t.get('place')!r}")
         return why
     if not ch: return ["no change: "+said[:160]]

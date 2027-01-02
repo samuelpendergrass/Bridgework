@@ -52,6 +52,12 @@ desktop add-on (`connect/claude/`), which has the same commands and questions (`
   - Each change is a list of `ops`, one value of `service.json` each, with what it was. Apply refuses if one isn't what it was any more, and so does Undo.
   - The card says what each thing was and would be (`rows`). Another change to the service adds to the one that's waiting. One to a song's sections waits beside it, with its own Apply.
   - A key, tempo or length nobody said is asked for, with the answers as buttons. The answer doesn't go through the model.
+- **Files** (`chat_files.py`): `build_set` (the service's Live set) and `rehearsal_tracks` (one song, some of the songs, or the whole set; only some parts,
+  focus or practice alone, MP3 or M4A, without the click, guide or pads, another key). The page makes these, so a command answers with a `run`: what would be made, in words, and what the page fills in.
+  - Nothing starts before the card's **Build Live set** or **Export** is pressed (`chMake`), and a typed "yes" only points at the button. It then runs the same code in the same window as the page's own buttons. **Options…** opens the export window filled in, without starting.
+  - An export that needs something first (the transposer, a tagged part) stops at the window, which says what.
+  - One song goes out as the service plays it: its arrangement, key and mix there. With a song open and no song or set named, it asks which.
+  - What's asked for once isn't kept as the export window's choices for next time.
 - **What it can't do** (`cant_do`): the model says what they want in a few words (`place`), and the page shows buttons to where that's done, found with `find.js`.
 - Bridgework writes what a change does ("That's the song from Chorus 2 to its own ending") from the section numbers, not the model.
 - Apply saves the arrangement and uses it in the service, or neither. Undo takes back both, unless something was changed since.
@@ -137,6 +143,6 @@ desktop add-on (`connect/claude/`), which has the same commands and questions (`
 ## Not there yet
 - Past services are only looked up by song, so not "what did we open with at Easter?".
 - A past service is read from Planning Center once and then kept on this Mac, from a week after it. A note added to it later than that isn't seen.
-- Exports, building the set, writing or timing lyrics, cues, changing a saved mix, the Library, Settings and Tools have no command. It says so, with a button to the place.
+- Exporting stems, a reference or lyrics, building one song, writing or timing lyrics, cues, changing a saved mix, the Library, Settings and Tools have no command. It says so, with a button to the place.
 - In the Song view the new order is shown in the strip, above the box, not drawn into the Arrangements tab.
 - A small model still gets some requests wrong (`tests/local_model/` scores them), which is why nothing is saved before Apply.

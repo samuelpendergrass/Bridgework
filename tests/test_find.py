@@ -118,7 +118,7 @@ def test_return_goes_to_a_place_and_still_asks_a_question():
     """The first place is picked ahead of Return only when what's typed is looking for one."""
     places = ["pad", "stem mix", "where do I change the pad?", "how do I tag a song", "mute", "harbor light lyrics", "dark mode", "add a song", "open harbor light"]
     asks = ["when was harbor light last played", "mute the electric guitar", "play harbor light", "skip the bridge in all hail",
-            "what key did they sing all hail in", "make a mix of all hail", "use the turnaround as the intro"]
+            "what key did they sing all hail in", "make a mix of all hail", "use the turnaround as the intro", "build the live set", "export rehearsal tracks for all hail"]
     got = run(f"console.log(JSON.stringify({json.dumps(places + asks)}.map(fdLooking)))")
     assert got == [True] * len(places) + [False] * len(asks)
     assert run('console.log(JSON.stringify(["Where do I ","where","how do we…","where is the pad"].map(fdAll)))') == [True, True, True, False]

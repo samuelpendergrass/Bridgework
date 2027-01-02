@@ -20,7 +20,8 @@ SAVE = {"type": "boolean", "description": "true only when they say not to put it
 STOP = {"type": "boolean", "description": "true only if they ask for a stop or pause before the song"}
 
 
-WHOLE = ("between_songs", "service_start", "skip_item", "check_service")        # about the service, not one song
+WHOLE = ("between_songs", "service_start", "skip_item", "check_service", "build_set")        # about the service, not one song
+IN_PAGE = ("build_set", "rehearsal_tracks")        # the page makes these, when a button is pressed (chat_files.py)
 ON = lambda about: {"type": "string", "enum": ["on", "off"], "description": about}
 
 
@@ -84,6 +85,10 @@ COMMANDS: List[dict] = [
     _command("skip_item", "Leave a song or item out", "Skip a whole song or item in this service, so none of it plays, or put it back.", what=_s("The song or item"), put_back={"type": "boolean", "description": "true to put it back in"}),
     _command("check_service", "Check a service", "Answer which songs are in the service, with their keys and who leads them, what it still needs before it's ready, how long its songs are, or their tempos.",
              about={"type": "string", "enum": ["songs", "ready", "length", "keys"], "description": "songs: what's in it, the keys, who leads. ready: what's missing or left to do. keys: keys and tempos"}),
+    _command("build_set", "Build the Live set", "Make the Ableton Live set file of the whole service. Not for building an arrangement or a part of a song."),
+    _command("rehearsal_tracks", "Export rehearsal tracks", "Make practice audio files for the band and singers, of one song or the whole set. Not for stems or lyrics.",
+             parts=_list("The instruments or voices they're for, only if they name some"), files={"type": "string", "enum": ["focus", "practice"], "description": "Only if they want just one: focus has their part loud, practice is without it"},
+             format={"type": "string", "enum": ["mp3", "m4a"], "description": "Only if they say"}, leave_out=_list("click, guide or pads, if they don't want it in the files"), key=_s("The key, only if they name one")),
     _command("not_sure", "Ask which one", "When what they want could be two or more different commands, or nothing says what should change (bigger, different, better): ask them. Bridgework already asks for blanks, so never use this for a missing blank.",
              ("question", "choices"), question=_s("One short question"), choices=_list("Two to four things they could mean, each a full request in a few words, such as: Add a big intro")),
 ]
@@ -140,7 +145,7 @@ def settled(root: Path, use: dict, name: str, args: dict, text: str, picked: Lis
     song = {k: args[k] for k in ("song",) if args.get(k)}
     if name == "new_intro" and alt_intro.GONE.search(text) and not alt_intro.wanted(re.sub(alt_intro.GONE, " ", text)):
         return "leave_out", dict(song, sections=["Intro"])          # "lose the intro"
-    if name not in ("use_regular", "use_mix") and usual.wanted(text) and (song or use.get("song")):
+    if name not in ("use_regular", "use_mix", *IN_PAGE) and usual.wanted(text) and (song or use.get("song")):
         have = chat.song_sections(root, args.get("song") or use["song"])["arrangements"]
         if not any(re.search(rf"(?<!\w){re.escape(a['name'])}(?!\w)", text, re.I) for a in have):
             return "use_regular", song                  # "the regular version" isn't a new one

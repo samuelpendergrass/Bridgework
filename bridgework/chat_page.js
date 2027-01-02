@@ -202,6 +202,27 @@ function chTable(t){const T=t.table,all=CHALL.has(t.id)||T.rows.length<=T.first+
 // what the chat can't do itself: buttons to where it's done, the ones typing it would find
 function chWhere(t){const at=findMatch(t.place,{here:fdHere(),inService:fdInService}).filter(r=>r.p).slice(0,3);
  return at.length?h("div",{class:"chasks",role:"group","aria-label":"Where it’s done"},...at.map(r=>h("button",{class:"chsug",onclick:()=>chThere({p:r.p})},r.p.t,h("em",{text:r.p.in+(r.p.at?" › "+r.p.at:"")})))):""}
+// what the page makes itself (chat_files.py): nothing starts until its button is pressed, and then it's the page's own Build or
+// Export, in its own window. `go` false: the window only, to change something first
+let chMaking=false;
+const chUntil=(ok,ms)=>new Promise(done=>{const end=Date.now()+ms,look=()=>{let got=null;try{got=ok()}catch(e){}if(got||Date.now()>end)done(got||null);else setTimeout(look,120)};look()});
+async function chMake(t,go_){const r=t.run;if(chMaking)return;
+ if(SV.building||SX&&SX.busy){toast(SV.building?"The Live set is being built. This can start when it’s done.":"Rehearsal tracks are being exported. This can start when they’re done.");return}
+ if(!(await chSaved()))return;chHush();chHid=t.id;chMaking=true;chDraw();
+ try{if(r.what==="song"){const there=()=>{const w=view==="editor"&&ED.tab&&openInEditor({folder:r.song});return w&&w.bwRehearse?w:null};
+   if(ed.folder===r.song)go("editor",enc(r.song));else openEditor(r.song);
+   const w=await chUntil(there,60000);if(w)await w.bwRehearse(r,go_);else if(view==="editor")toast("The Song editor didn’t open. Try again.",true);return}
+  if(SV.plan!==r.plan)setService(r.st,r.plan);go("services");
+  const P=await chUntil(()=>SV.plan===r.plan&&!SV.loading&&!SV.saving&&SV.P,60000);if(!P){toast("The service didn’t open. Try again.",true);return}
+  if(r.what==="build"){if(P.missing)toast("A song here isn’t in the Library yet, so the set can’t be built.",true);else buildService();return}
+  await setExportOpen(r);if(go_&&SX&&SX.asked===r){const b=document.querySelector("#setx .btn.primary:not([disabled])");if(b)b.click()}}
+ finally{chMaking=false;chDraw()}}
+const chMakeBtns=(t,small)=>[t.run.what==="build"?"":h("button",{class:"btn"+(small?" small":""),disabled:chMaking||null,title:"Opens the export window with this filled in",onclick:()=>chMake(t,false)},"Options…"),
+ h("button",{class:"btn primary"+(small?" small":""),disabled:chMaking||null,onclick:()=>chMake(t,true)},t.run.button)];
+const chRunCard=(t,last)=>h("section",{class:"chcard"+(last?"":" past"),"aria-label":t.run.title+": "+t.run.name},
+ h("div",{class:"chcardhead"},h("strong",{text:t.run.title+": "+t.run.name})),h("div",{class:"chfacts"},...t.run.facts.map(f=>h("div",{text:f})),chWaits()?h("div",{class:"amber",text:"A change above isn’t applied yet, so it won’t be in this."}):""),
+ h("div",{class:"chbtns"},h("span",{class:"grow"}),...chMakeBtns(t)));
+const chWaits=()=>CH.turns.some(t=>t.change&&t.change.status==="new");
 const chLook=c=>chServed(c)?chWas(c):chMixed(c)?chMix(c):chBars(c);
 function chCard(t){const c=t.change,d=c.seconds-c.was_seconds,open=c.status==="new",facts=chServed(c)?["In "+c.called+". The song and other services stay as they are."]:chMixed(c)?[c.used?"Used in "+c.called:"Saved with the song, not used in a service",c.first?"It’s the song’s first mix, so other services use it too unless they pick another":""].filter(Boolean):[c.saving,c.follows,d?clock(Math.abs(d))+(d<0?" shorter":" longer")+" than "+(c.used?"now":"the whole song"):"",c.used?"":c.update?"Not used in a service":"Saved with the song, not used in a service"].filter(Boolean);
  return h("section",{class:"chcard"+(open||c.status==="applied"?"":" past"),"aria-label":c.title+": "+c.name},
@@ -222,7 +243,7 @@ function chTimed(el,t){const when=h("time",{class:"chago",title:chWhen(t),text:c
 const chSaid=(t,text)=>h("span",{class:"chsaid",onpointerenter:e=>{e.currentTarget.title=chAgo(t)},text});
 function chLog(){const out=[];
  for(const t of CH.turns){if(t.who==="you"){out.push(chTimed(h("div",{class:"chyou"},...t.parts.map(p=>p.section?h("span",{class:"chsec",style:"background:"+sectionColor(p.name),text:p.name}):p.text.replace(/ \(#\d+\)/g,""))),t));continue}
-  out.push(chTimed(h("div",{class:"chthem"},h("div",{class:t.error&&t.error!=="stopped"?"amber":"",text:t.text}),t.error==="model"?h("div",{},chNeeds()):"",t.ask&&t===CH.turns[CH.turns.length-1]?chAsks(t):"",t.cut&&t===CH.turns[CH.turns.length-1]?chCut(t):"",t.place?chWhere(t):"",t.table?chTable(t):"",t.change?chCard(t):"",t.change&&t.change.status==="applied"?h("div",{text:"Done. "+chDone(t.change)+"."+(t.change.used?" Build the Live set when you’re ready.":"")}):""),t))}
+  out.push(chTimed(h("div",{class:"chthem"},h("div",{class:t.error&&t.error!=="stopped"?"amber":"",text:t.text}),t.error==="model"?h("div",{},chNeeds()):"",t.ask&&t===CH.turns[CH.turns.length-1]?chAsks(t):"",t.cut&&t===CH.turns[CH.turns.length-1]?chCut(t):"",t.place?chWhere(t):"",t.table?chTable(t):"",t.run?chRunCard(t,t===CH.turns[CH.turns.length-1]):"",t.change?chCard(t):"",t.change&&t.change.status==="applied"?h("div",{text:"Done. "+chDone(t.change)+"."+(t.change.used?" Build the Live set when you’re ready.":"")}):""),t))}
  if(CH.busy)out.push(h("div",{class:"chthem",role:"status"},...CH.steps.map(s=>h("div",{class:"chstep"+(s.done?" done":"")},s.done?svg(CHICON.check,17):h("span",{class:"spinr"}),h("span",{text:s.text}),s.done?"":chTime())),h("div",{},h("button",{class:"btn",onclick:()=>chDo("stop")},"Stop"))));
  return out}
 // the rows over the strip's box: what it's doing, the change, or the answer
@@ -237,6 +258,7 @@ function chRow(t){const c=t.change;
  if(c&&c.status!=="undone")return [];
  if(t.cut)return [h("div",{class:"chrow chtext",role:"status"},chSaid(t,t.text),shut),h("div",{class:"chrow"},chCut(t))];
  if(t.ask)return [h("div",{class:"chrow chtext",role:"status"},chSaid(t,t.text),shut),h("div",{class:"chrow"},chAsks(t))];
+ if(t.run)return [h("div",{class:"chrow"},h("strong",{class:"chname",text:t.run.title+": "+t.run.name}),h("span",{class:"chwhat",text:t.run.facts.join(" "),title:t.run.facts.join("\n")}),h("span",{class:"grow"}),...chMakeBtns(t,true),shut)];
  if(t.table)return [h("div",{class:"chrow chtext",role:"status"},chSaid(t,t.text),shut),h("div",{class:"chrow chtablerow"},chTable(t))];
  if(t.place)return [h("div",{class:"chrow chtext",role:"status"},chSaid(t,t.text),shut),h("div",{class:"chrow"},chWhere(t))];
  return [h("div",{class:"chrow chtext"+(t.error&&t.error!=="stopped"?" amber":""),role:"status"},chSaid(t,c?"Undone. "+c.title+" is as it was.":t.text),t.error==="model"?chNeeds():"",shut)]}
@@ -245,7 +267,7 @@ function chDraw(){const full=chEl("chatview"),strip=chEl("chstrip"),on=view==="c
  if(CH.rev<0&&!CH.asked){CH.asked=true;chLoad()}
  if(!on&&strip.hidden){chMenuShut();return}
  document.querySelectorAll(".chtime").forEach(e=>{e.textContent=clock(CH.seconds)});
- const ctx=chContext(),P=SV.P,looks=chLooks=chLooking(),sig=JSON.stringify([view,looks,CH.rev,CH.busy,CH.model,ctx,P&&P.plan.dates,chHid,chDoing,chErr,CHP.id,!!CHP.bar,CHP.srcs.length,[...CHALL]]);if(sig===chDrawn)return;
+ const ctx=chContext(),P=SV.P,looks=chLooks=chLooking(),sig=JSON.stringify([view,looks,CH.rev,CH.busy,CH.model,ctx,P&&P.plan.dates,chHid,chDoing,chErr,CHP.id,!!CHP.bar,CHP.srcs.length,[...CHALL],chMaking]);if(sig===chDrawn)return;
  const moved=chDrawn&&JSON.parse(chDrawn)[0]!==view;chDrawn=sig;
  const typing=document.activeElement===chInput,chips=[P?h("span",{class:"chctx"+(on?"":" chmore"),title:"Changes are to this service unless you name another",text:[P.plan.dates,svcFolder()].filter(Boolean).join(" · ")}):"",...["song","arrangement","section"].filter(k=>looks[k]).map(k=>chLabel(k,looks[k]))];
  const err=chErr?h("div",{class:"chrow chtext amber",role:"alert"},h("span",{class:"chsaid",text:chErr})):"",set=CH.model===""?chNeeds():"";
