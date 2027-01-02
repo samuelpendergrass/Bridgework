@@ -87,7 +87,9 @@ function countIn(at,from,to){const n=S.numerator||4,spb=60/S.bpm;
   o.frequency.value=((bt%n)+n)%n===0?1600:1100;clicks.push(o);
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(0.6,t+0.002);g.gain.exponentialRampToValueAtTime(0.001,t+0.06);
   o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+0.08)}}
-function seekTap(beats){const n=S.numerator||4;posBeats=Math.max(0,Math.round(beats/n)*n);
+let clickedAt=null;      // where the last click put the playhead: recording from there starts on the nearest bar (recordBeat)
+function recordBeat(){const n=S.numerator||4;return playing?beatsNow():posBeats===clickedAt?Math.round(posBeats/n)*n:posBeats}
+function seekTap(beats){posBeats=clickedAt=Math.max(0,beats);
  if(playing&&!rec)play(posBeats);else tick()}
 // the whole song: every section, lyric sections in their group colour, a mark for each slide change
 // a stretched part: the section's colour in diagonal stripes with dark lines

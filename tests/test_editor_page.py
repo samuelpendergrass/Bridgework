@@ -52,3 +52,19 @@ console.log(JSON.stringify({out,slash:uniqueName("Key / Live"),why:["one","Two",
         assert [a["name"] for a in saved] == names and why == ["", "", ""] and " copy" in names[0]
     assert got["slash"] == "Key - Live"
     assert got["why"] == [True, False, True, True, True, False]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_a_click_puts_the_playhead_exactly_there():
+    """Not on the nearest bar. Lyrics recorded from a click still start on a bar, so a near miss doesn't skip a section's first slide."""
+    page = editor.PAGE
+    take = lambda a, b: page[page.index(a):page.index(b, page.index(a))]
+    js = ("let S={numerator:4,bpm:120},ap=null,apP=0,apUntil=null,arrLayout=null,ctRec=null,ctPlay=null,soloPlay=null,scrubBeats=0,ctPos=0,"
+          "posBeats=0,playing=null,rec=null;const apStop=()=>{},apPaint=apStop,apPlay=apStop,stemTick=apStop,tick=apStop,beatsNow=()=>7.3;"
+          + take("function apSeek(", "function apPaint(") + take("function seek(", "function soloArgs(")
+          + take("let clickedAt=", "// the whole song: every section") + """
+apSeek(9.3);seek(21.7);seekTap(24.4);const out=[apP,scrubBeats,ctPos,posBeats,recordBeat()];
+posBeats=30.5;out.push(recordBeat());playing={};rec={};out.push(recordBeat());console.log(JSON.stringify(out))""")
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == [9.3, 21.7, 21.7, 24.4, 24, 30.5, 7.3]
