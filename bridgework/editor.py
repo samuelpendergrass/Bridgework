@@ -73,6 +73,15 @@ def revisions(song_folder: Path) -> dict:
     return {k: shared.revision(out / f) for k, f in SOURCES.items()}
 
 
+def set_audio(song_folder: Path, name: str):
+    """A clip of a Live set's arrangement ("set:" + its path from MultiTracks): any audio inside this song's folder, else None."""
+    f = Path(os.path.normpath(Path(song_folder) / "MultiTracks" / name[4:]))
+    root = os.path.realpath(song_folder)
+    if f.suffix.lower() not in (".wav", ".aif", ".aiff", ".mp3", ".m4a", ".flac") or os.path.commonpath([root, os.path.realpath(f)]) != root:
+        return None
+    return f
+
+
 def cue_notes_in(log: str) -> str:
     """What a build said about cues that won't be sent, to follow its message."""
     from .cli import CUE_NOTE
@@ -238,11 +247,8 @@ def make_handler(song_folder: Path):
                     if name.startswith("ref:"):
                         refs = {"ref:" + str(f.relative_to(song_folder)): f for f in references(song_folder)}
                         f = refs.get(name)
-                    elif name.startswith("set:"):       # a clip of a Live set's arrangement: any audio inside this song's folder
-                        f = Path(os.path.normpath(song_folder / "MultiTracks" / name[4:]))
-                        root = os.path.realpath(song_folder)
-                        if f.suffix.lower() not in (".wav", ".aif", ".aiff", ".mp3", ".m4a", ".flac") or os.path.commonpath([root, os.path.realpath(f)]) != root:
-                            f = None
+                    elif name.startswith("set:"):
+                        f = set_audio(song_folder, name)
                     elif name.startswith("custom:"):
                         rel = ct._safe_rel(song_folder, name[7:])
                         f = ct.folder(song_folder) / rel if rel else None
@@ -269,9 +275,12 @@ def make_handler(song_folder: Path):
                 if path == "/api/peaks":
                     ask = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
                     name, n = ask.get("file", ""), 8000 if ask.get("n") == "8000" else 400      # drawn large, or the whole song small
-                    if name not in {st.file for st in song().stems}:
+                    if name.startswith("set:"):
+                        f = set_audio(song_folder, name)
+                    else:
+                        f = Path(os.path.normpath(song_folder / "MultiTracks" / name)) if name in {st.file for st in song().stems} else None
+                    if f is None:
                         return self._send(404, {"error": "no such stem"})
-                    f = Path(os.path.normpath(song_folder / "MultiTracks" / name))
                     return self._send(200, {"p": peaks(f, n, song_folder), "s": peaks_seconds(f, n)})
                 if path == "/api/pc/arrangements":
                     return self._send(200, pc_arrangements(song()))
@@ -899,6 +908,7 @@ PAGE_JS = (
     "arrangements",          # arrangements: the list, undo, saving, editing blocks
     "borrow-bars",           # arrangements: some bars of a part playing other bars of the song
     "add-section",           # arrangements: the + between two parts, and its chooser
+    "arrangement-waves",     # the waveform along the bottom of each part of an arrangement
     "arrangement-playback",  # playing an arrangement
     "arrangements-tab",      # the Arrangements tab itself, dragging blocks
     "recorded-tracks",       # tracks recorded here
