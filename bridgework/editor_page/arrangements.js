@@ -18,12 +18,18 @@ function curArr(){return allArrs()[arrSel]||null}
 function isRO(a){return !!(a&&(a.locked||a.default))}
 // shown as "Song Name [Arrangement]"; the song as downloaded is [Complete Multitracks]
 function arrLabel(a){return S.title+" ["+(a.default?(S.made?"Custom Song":S.set_names&&S.set_names.base?(S.set_names.base.name||"Live projects"):"Complete Multitracks"):a.name)+"]"}
-let arrHist=[],arrPos=-1;
-const arrSnap=()=>JSON.stringify({arrs,arrSel});
-function arrPush(){if(arrHist[arrPos]===arrSnap())return;arrHist=arrHist.slice(0,arrPos+1);arrHist.push(arrSnap());if(arrHist.length>200)arrHist.shift();arrPos=arrHist.length-1}
+// undo: after each change, all the arrangements, the one it was made on (at), and the one open before it (was)
+let arrHist=[],arrPos=-1,arrOpen=0;      // arrOpen: the arrangement on the page
+const arrSnap=()=>({arrs:JSON.stringify(arrs),at:arrSel,was:arrOpen});
+function arrPush(){const x=arrSnap();if(arrHist[arrPos].arrs===x.arrs)return;arrHist=arrHist.slice(0,arrPos+1);arrHist.push(x);if(arrHist.length>200)arrHist.shift();arrPos=arrHist.length-1}
+// where an undone (or redone) change leaves them: on the open arrangement, unless the change was on another, or that one comes or goes
+function arrAfter(step,undo,grew){const [from,to]=undo?[step.at,step.was]:[step.was,step.at];
+ return grew>0?to:grew<0?(arrSel===from?to:arrSel>from?arrSel-1:arrSel):step.at}
 function markArr(){if(VER){arrPush();versionTell();draw();return}arrDirty=true;arrPush();const st=document.getElementById("status");if(st)st.textContent="Unsaved changes";draw()}
-function arrGo(d){if(arrPos+d<0||arrPos+d>=arrHist.length)return;arrPos+=d;const x=JSON.parse(arrHist[arrPos]),l=selList(),k=arrSel,n=(curArr()||{sequence:[]}).sequence.length,keep=[barRange,barRows,barDot];arrs=x.arrs;arrSel=Math.min(x.arrSel,arrs.length);
- if(arrSel===k&&l.length&&curArr().sequence.length===n){setSel(l);[barRange,barRows,barDot]=keep}else setSel([]);arrBuild=null;if(VER)versionTell();else arrDirty=true;draw()}
+function arrGo(d){if(!d||arrPos+d<0||arrPos+d>=arrHist.length)return;const step=arrHist[d<0?arrPos:arrPos+d],l=selList(),k=arrSel,n=(curArr()||{sequence:[]}).sequence.length,had=arrs.length,keep=[barRange,barRows,barDot];
+ arrPos+=d;arrs=JSON.parse(arrHist[arrPos].arrs);const grew=arrs.length-had;arrSel=arrAfter(step,d<0,grew);
+ if(!grew&&arrSel!==k)toast((d<0?"Undone":"Redone")+" in “"+curArr().name+"”, where that change was made.");
+ if(!grew&&arrSel===k&&l.length&&curArr().sequence.length===n){setSel(l);[barRange,barRows,barDot]=keep}else setSel([]);arrBuild=null;if(VER)versionTell();else arrDirty=true;draw()}
 // a song changed for one service (?version=1): the app says what it plays, and is told each change
 window.addEventListener("message",e=>{const d=e.data;if(!VER||e.source!==window.parent||!d)return;
  if(d.tb==="version"&&S)versionOpen(d);else if(d.tb==="quiet"){apStop();pvStop()}});

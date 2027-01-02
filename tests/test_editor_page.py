@@ -68,3 +68,35 @@ posBeats=30.5;out.push(recordBeat());playing={};rec={};out.push(recordBeat());co
     r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout) == [9.3, 21.7, 21.7, 24.4, 24, 30.5, 7.3]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_undo_stays_on_the_arrangement_being_edited():
+    """Not on the one that was open when the change before was made: at first that's the song as downloaded."""
+    page = editor.PAGE
+    between = lambda a, b: page[page.index(a):page.index(b)]
+    js = """
+let arrs=null,arrSel=0,arrDirty=false,arrBuild=null,bsel=[],barRange=null,barRows=[],barDot=null,said=[];const VER=false,document={getElementById:()=>null};
+const S={settings:{arrangements:["A","B","C"].map(name=>({name,sequence:["V","C"]}))}},setSel=l=>{bsel=l},selList=()=>bsel,toast=t=>said.push(t),draw=()=>{arrOpen=arrSel};
+const allArrs=()=>[{name:"Song",sequence:["V","C"]},...arrs],curArr=()=>allArrs()[arrSel];
+""" + between("function arrInit()", "function allArrs()") + between("// undo: after each change", "// a song changed for one service (?version=1)") + between("function addArr(a)", "// the song's sections, each name once") + """
+const open=i=>{arrSel=i;setSel([]);draw()},add=x=>{curArr().sequence.push(x);markArr()},del=()=>{arrs.splice(arrSel-1,1);arrSel=Math.max(0,arrSel-1);setSel([]);markArr()};
+const at=()=>curArr().name+":"+curArr().sequence.join(""),go=d=>{arrGo(d);return at()},out={};
+arrInit();draw();
+open(2);add("x");setSel([1]);curArr().sequence[1]="D";markArr();
+out.stays=[go(-1),bsel.length,go(-1),go(1),go(1),said.length];
+open(1);add("y");open(3);out.other=[go(-1),said.length,go(-1),said.length];          // made on A, then on B, while C was open
+open(3);add("z");open(0);addArr({name:"Copy",sequence:["V"]});out.added=[go(-1),go(1)];open(1);out.elsewhere=[go(-1),arrs.length];
+go(1);open(2);del();out.deleted=[at(),go(-1),go(1)];open(3);out.back=[at(),go(-1)];
+open(4);out.moved=[at(),go(1),arrs.length];
+const n=arrHist.length;open(1);markArr();out.nothing=arrHist.length-n;
+console.log(JSON.stringify(out))"""
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    got = json.loads(r.stdout)
+    assert got["stays"] == ["B:VCx", 1, "B:VC", "B:VCx", "B:VDx", 0]
+    assert got["other"] == ["A:VC", 1, "B:VCx", 2]                 # goes to the change, and says so, rather than change what isn't on the page
+    assert got["added"] == ["Song:VC", "Copy:V"] and got["elsewhere"] == ["A:VC", 3]
+    assert got["deleted"] == ["A:VC", "B:VCx", "A:VC"] and got["back"] == ["Copy:V", "B:VCx"]
+    assert got["moved"] == ["Copy:V", "Copy:V", 3]                 # the one that goes is before it: still on the same one
+    assert got["nothing"] == 0

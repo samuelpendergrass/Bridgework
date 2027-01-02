@@ -30,7 +30,7 @@ function voxButton(l,V){if(!singers())return null;if(lyricsOff())return $("butto
  const q=curArr().sequence,runs=V&&(barSel!=null||barRange)?swapRuns(V.i).filter(r=>!r.off&&(barSel!=null?r.at===barSel:r.at<barRange[1]&&r.at+r.bars>barRange[0])):[],on=runs.length?runs.every(r=>r.vocals):l.some(i=>voxOn(q,i));
  return $("button",{class:"vox"+(on?" on":""),"aria-pressed":on?"true":"false",title:"The vocal tracks "+(on?"play":"are muted")+(runs.length?" on those bars":" here")+(!on&&(runs.length||l.some(borrows))?", as they’d sing the words of the section the audio is from":"")+". Click to "+(on?"mute them. The lyrics stay on.":"turn them on."),
   onclick:()=>barsEdit(q=>{for(const r of runs)editRuns(q,V.i,[null],r,({vocals,...x})=>on?x:{...x,vocals:true});if(!runs.length)for(const i of l)voxPut(q,i,!on)})},"Vocals")}
-function drawArrange(m){arrInit();arrRelayout();
+function drawArrange(m){arrInit();arrOpen=arrSel;arrRelayout();
  // the header, like the Stem mix and Layouts ones: + New arrangement, then a chip for each arrangement, and ⋯ for the rest
  const arrShort=x=>x.default?arrLabel(x).replace(/^.*\[(.*)\]$/,"$1"):x.name;
  const side=$("div",{class:"card arrside"});
