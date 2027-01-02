@@ -5019,7 +5019,10 @@ function countdownSettings(sec,PR){const files=PR.video_files,C=PS.countdowns,TY
      ...known.filter(f=>f!==d).map(f=>{const on=alts.includes(f);return chip(on,fileBase(f),on?"Offered in services. Click to take it off.":"Click to offer it in services",()=>{const e=entry(id,name);e.alternates=on?e.alternates.filter(x=>x!==f):[...e.alternates,f];render()})}),
      known.filter(f=>f!==d).length?"":h("span",{class:"dim",text:"Put more files in Config/Videos"}))))};
  return sec("cd-h","Countdowns","Each service type's default, picked by itself when a plan comes in",h("div",{},
-  files.length?h("div",{},...fileRows):h("div",{class:"amber",text:"No files in Config/Videos yet. Put the countdown files (WAV, AIFF, MOV or MP4) there, then Refresh files."}),
+  h("div",{class:"optrow",style:"flex-wrap:nowrap;gap:10px;margin-bottom:12px"},h("button",{class:"btn small",style:"flex:none",title:"Open Config/Videos in Finder",onclick:()=>reveal({sub:"Videos"})},"Show Videos folder"),
+   files.length?h("span",{class:"ro-note",text:"These are the files in Config/Videos on the shared drive. To add or remove a countdown, change what's in that folder, then Refresh files."}):
+    h("span",{class:"amber",text:"No files in Config/Videos yet. Put the countdown files (WAV, AIFF, MOV or MP4) in that folder, then Refresh files."})),
+  files.length?h("div",{},...fileRows):"",
   h("p",{class:"ro-note",style:"margin:4px 0 12px",text:"Ends at, Key and Match key belong to the file, wherever it plays. A countdown can have a second file that plays with it in sync (say the last song, pitched to the first song's key); a second file isn't a countdown on its own. A service can still change the key and Match key for itself."}),
   ...ids.map(id=>typeRow(id,names[id]||(TY[id]&&TY[id].name)||"Service type "+id,"")),
   PCF&&!PCF.busy&&!PCF.err&&!ids.length?h("p",{class:"dim",text:"No Planning Center service types in the Library yet. Add a Planning Center folder or service type to the Library to give it its own countdown."}):"",
