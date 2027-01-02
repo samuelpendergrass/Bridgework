@@ -42,10 +42,10 @@ from . import custom_tracks as ct
 from . import rehearsal
 from .editor_arrangements import (_safe_set, arrangement_layout, clean_arrangements, fix_section_references,
                                   follow_made_moves)
-from .editor_files import (ADDED, aiff_as_wav, config_for, convert_reference, delete_reference, peaks, peaks_seconds,
+from .editor_files import (ADDED, aiff_as_wav, audio_part, config_for, convert_reference, delete_reference, peaks, peaks_seconds,
                            references, save_reference, template_for, use_set_mp3)
 from .editor_song import (_text_from_body, clean_map_auto, custom_view, has_lyric_timing,
-                          pc_arrangements, pc_sequences, song_payload)
+                          mix_view, pc_arrangements, pc_sequences, song_payload)
 
 
 # ---- several people: the editing lock and the files each save changes ------------------
@@ -94,6 +94,7 @@ def make_handler(song_folder: Path):
 
     locks = shared.Locks(Path(song_folder) / si.OUTPUT_FOLDER)
     mutex = threading.RLock()          # one save at a time for this song
+    heard: set = set()                 # the song's stem files, as /audio has been asked for them
     seen: dict = {}                    # editor session -> {kind: revision it has}
 
     class Handler(BaseHTTPRequestHandler):
@@ -229,8 +230,11 @@ def make_handler(song_folder: Path):
                         return self._send(400, {"error": str(e)})
                 if path == "/favicon.ico":
                     return self._send(204, b"", "image/x-icon")
-                if path == "/audio":
-                    name = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query)).get("file", "")
+                if path == "/api/mix":                     # the mix window: the tracks, and what they play
+                    return self._send(200, mix_view(song()))
+                if path in ("/audio", "/audio/part"):
+                    ask = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
+                    name = ask.get("file", "")
                     if name.startswith("ref:"):
                         refs = {"ref:" + str(f.relative_to(song_folder)): f for f in references(song_folder)}
                         f = refs.get(name)
@@ -243,10 +247,18 @@ def make_handler(song_folder: Path):
                         rel = ct._safe_rel(song_folder, name[7:])
                         f = ct.folder(song_folder) / rel if rel else None
                     else:
+                        if name not in heard:              # (kept: the mix window asks for every track every few seconds)
+                            heard.update(st.file for st in song().stems)
                         f = Path(os.path.normpath(song_folder / "MultiTracks" / name)) \
-                            if name in {st.file for st in song().stems} else None      # a project's audio: ../(C) …
+                            if name in heard else None      # a project's audio: ../(C) …
                     if f is None or not f.is_file():
                         return self._send(404, {"error": "no such audio"})
+                    if path == "/audio/part":              # a few seconds of it, for the mix window
+                        try:
+                            part = audio_part(f, float(ask.get("from") or 0), min(60.0, float(ask.get("for") or 0)))
+                        except ValueError as e:
+                            return self._send(415, {"error": f"{f.name}: {e}"})
+                        return self._send(200, part, "audio/wav")
                     if f.suffix.lower() in (".aif", ".aiff"):
                         try:
                             return self._send(200, aiff_as_wav(f), "audio/wav")

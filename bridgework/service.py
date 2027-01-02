@@ -25,7 +25,7 @@ import os
 import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Union
 
 from . import als, arrange, controllers, song_lyrics, spanish_lyrics, tempo as tempo_lane
 from . import rehearsal
@@ -70,7 +70,8 @@ class PlanItem:
     id: str = ""                     # Planning Center item id (transitions are keyed by these)
     seconds: float = 0               # its length in Planning Center
     gap_after: Optional[float] = None    # bars of space after a non-song item before the next song (set by hand)
-    mix: Optional[str] = None            # the song's mix for this service: a name, "" for none, None for its default
+    mix: Union[str, dict, None] = None   # the song's mix for this service: a name, "" for none, None for its default,
+                                         # {"tracks": {...}} for one made here (si.service_mix)
     layout: Optional[str] = None         # the song's lyrics layout for this service: a name, None for the service's pick
     gap_before: Optional[float] = None   # bars of space between the song before and this one's count-in (set by hand)
     land_before: Optional[float] = None  # beats of the song before, from its End to this song's first downbeat (set by hand)
@@ -1072,7 +1073,7 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
                 clips.append(si._audio_clip(stem, ps.song, clip_id, region, ps.start, 0 if keep else transpose + ps.transpose, loc,
                                             audio_offset=audio_offset, warp_points=warp, bend=bends[id(ps)]))
                 clip_id += 1
-            body = audio_track(track["name"], track["aux"], gid, clips)
+            body = si.custom_mixer(audio_track(track["name"], track["aux"], gid, clips), track, mix)
             parts.append(si.clips_like_track(si.set_color(body, gcol if colors.get("tracks") == "group" else None),
                                              gcol if colors.get("clips") == "group" else None))
 
@@ -1388,10 +1389,13 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
         return clips
 
     # pads: one held note each
+    from . import rig
     pads = [t.name for t in kept if prod.is_pad(t, by_id)]
     pad_clips: dict = {}
+    item_clips: dict = {}               # the pads on items and songs, when the transitions' are turned on their own
+    turn = getattr(plan, "pads_db", 0) if plan else 0
     for p in pad_spans(layout, plan, pads, opening, notes) if plan and pads else []:
-        pad_clips.setdefault(p.track, []).append(prod.pad_clip(p.start, p.end, p.note, p.key, next_id()))
+        (pad_clips if p.between or not turn else item_clips).setdefault(p.track, []).append(prod.pad_clip(p.start, p.end, p.note, p.key, next_id()))
         spans.setdefault("pads", []).append((p.start, p.end))
 
     def copier(have, what: str, kind: str):
@@ -1489,7 +1493,16 @@ def _production_tracks(layout: Layout, kept, by_id, xml: str, ids, out_dir: Path
                 body = si._set_name(body, L["name"])
             body = with_clips(body, ltc_clips)
         elif t.name in pad_clips:
+            own = body
+            db = rig.level_of(body) if turn else None
+            if db is not None:
+                body = si.set_mixer(body, on=_is_on(body), db=db + turn)
             body = with_clips(body, pad_clips[t.name])
+            if t.name in item_clips:    # these stay at the template's level, so they play on a copy of the track
+                body += "\n\t\t\t" + with_clips(si._set_name(si._set_track_id(ids.renumber(own), ids.track()), f"{t.name} (items)"),
+                                               item_clips[t.name])
+        elif t.name in item_clips:
+            body = with_clips(body, item_clips[t.name])
         out[t.id] = body
     while True:                         # Live won't open a set with an empty group, like the gates' when Settings has none
         empty = [t.id for t in kept if t.kind == "GroupTrack" and out[t.id] and not any(c.group == t.id and out[c.id] for c in kept)]

@@ -659,6 +659,9 @@ details summary{cursor:pointer}
 .chip:hover:not(:disabled){border-color:var(--n32)}
 .chip.on{border-color:var(--accent);background:var(--accent-bg2);color:var(--accent2);font-weight:600}
 .chip:disabled{opacity:.5;cursor:default}
+.padchip{display:inline-flex}.padchip>.chip{height:34px;padding-top:0;padding-bottom:0}.padchip>.chip:first-child{border-radius:7px 0 0 7px}
+.padchip>.svpopbtn{border-radius:0 7px 7px 0;margin-left:-1px;padding:0 8px}.padchip>.svpopbtn[aria-expanded=true]{background:var(--n19);color:var(--text)}
+.padvol{width:320px;padding:12px;gap:10px}.padvol .optrow{flex-wrap:nowrap}.padchip>.svpop:not(.right){left:0}.padvol input{width:100%;margin:0;accent-color:var(--accent);cursor:pointer}
 .chip .ctag{font-size:10.5px;font-weight:600;letter-spacing:.03em;color:var(--dim);text-transform:uppercase}.chip.on .ctag{color:var(--accent)}
 .chip.setkey{text-decoration:underline;text-underline-offset:3px}
 .chip.vcard{flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;padding:10px 12px}
@@ -967,7 +970,7 @@ const SCROLLERS="#view .svbody,#view .svwrap,#view .svmain,#view .center,#view .
 // window comes back, when the Library is read again, and so on.
 document.addEventListener("input",e=>{const t=e.target;if(t&&t.id&&/^(INPUT|TEXTAREA)$/.test(t.tagName))t.dataset.typed="1"},true);
 function render(){svcPicked();const same=lastView===view,keep=[...document.querySelectorAll(SCROLLERS)].map(e=>[e.scrollTop,e.scrollLeft]);
- const gf=SV.gapFocus||(same&&document.activeElement&&/^(gap(grip|less|more|num)|pad(start|end)|slow(from)?-\d+)$/.test(document.activeElement.id)?document.activeElement.id:"");SV.gapFocus="";
+ const gf=SV.gapFocus||(same&&document.activeElement&&/^(gap(grip|less|more|num)|pad(start|end)|slow(from)?-\d+|padsvol)$/.test(document.activeElement.id)?document.activeElement.id:"");SV.gapFocus="";
  const typed=same?[...document.querySelectorAll("input[data-typed],textarea[data-typed]")].map(e=>[e.id,e.value]):[];
  renderInner();renderSide();lastView=view;renderAddService();renderBuildSummary();chDraw();
  typed.forEach(([id,v])=>{const e=document.getElementById(id);if(e&&e.value!==v&&e.type!=="file"){e.value=v;e.dataset.typed="1"}});
@@ -2931,10 +2934,10 @@ const bumperFrom=bb=>bb.from==="countdown"?"the countdown reads zero":bb.from===
 // campus names without the words every service type shares ("North Campus Decode" / "South Campus Decode": North / South)
 function shortNames(names){const W=names.map(n=>String(n).split(/\s+/)),shared=W[0].filter(w=>W.every(ws=>ws.includes(w)));
  return W.map((ws,i)=>{const t=ws.filter(w=>!shared.includes(w)).join(" ");return t||names[i]})}
-function svClose(){SV.pickerOpen=SV.exportOpen=SV.reviewOpen=SV.importOpen=SV.readyOpen=false}
+function svClose(){SV.pickerOpen=SV.exportOpen=SV.reviewOpen=SV.importOpen=SV.readyOpen=SV.padsOpen=false}
 document.addEventListener("click",e=>{if(view!=="services")return;if(e.target.closest(".svpop,.svpopbtn"))return;
- if(SV.pickerOpen||SV.exportOpen||SV.importOpen||SV.readyOpen){svClose();render()}});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&view==="services"&&(SV.pickerOpen||SV.exportOpen||SV.importOpen||SV.readyOpen)){svClose();render()}});
+ if(SV.pickerOpen||SV.exportOpen||SV.importOpen||SV.readyOpen||SV.padsOpen){svClose();render()}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&view==="services"&&(SV.pickerOpen||SV.exportOpen||SV.importOpen||SV.readyOpen||SV.padsOpen)){svClose();render()}});
 
 function servicesView(){
  if(SV.saved==null&&!SV.savedBusy)setTimeout(loadSaved,0);
@@ -3142,6 +3145,28 @@ const newPad=T=>T.dpad?Object.assign({},T.dpad):({in:T.kc||!T.a||T.a.kind!=="son
 // change a transition's pad. The one the countdown gets by itself isn't in the service yet: the first change puts it there
 const padEdit=(T,fn,relayout)=>tEdit(T.key,t=>{if(!t.pad)t.pad=newPad(T);fn(t)},relayout);
 
+// Every transition's pad turned up or down together (production.pads_db): kept with the service, over the level the pad
+// has in the template. Pads on items and songs aren't a transition's, so they stay.
+const padsDb=()=>{const v=+svState().production.pads_db;return isFinite(v)?Math.max(-60,Math.min(6,v)):0};
+const dbText=v=>(v>0?"+":v<0?"−":"")+Math.abs(v)+" dB",dbGain=v=>Math.pow(10,(v||0)/20);
+// Pad every transition, and the arrow beside it for their volume
+function padChip(T){const all=T.every(x=>x.pad),db=padsDb(),open=!!SV.padsOpen;
+ const toggle=()=>svEdit(s=>T.forEach(x=>{const t=s.transitions[x.key]=s.transitions[x.key]||{};if(all){if(x.isOp)t.pad=false;else delete t.pad;if(!Object.keys(t).length)delete s.transitions[x.key]}else if(!x.pad)t.pad=newPad(x)}),true);
+ const save=v=>svEdit(s=>{if(v)s.production.pads_db=v;else delete s.production.pads_db});
+ const box=h("div",{class:"svrel padchip"},
+  h("button",{class:"chip"+(all?" on":""),"aria-pressed":all?"true":"false",title:all?"Click to remove every pad":"Add a pad to each transition that has none",onclick:toggle},"♪ Pad every transition"),
+  h("button",{class:"chip svpopbtn"+(all?" on":""),"aria-expanded":open?"true":"false","aria-label":"Volume of the transition pads"+(db?", "+dbText(db):""),title:"Volume of the transition pads",
+   onclick:()=>{const o=!SV.padsOpen;svClose();SV.padsOpen=o;render()}},db?h("b",{text:dbText(db)}):"",svg(ICON.down,14)));
+ if(open){const out=h("b",{text:dbText(db)}),reset=h("button",{class:"btn small",disabled:!db,onclick:()=>save(0)},"Reset");
+  box.append(h("div",{class:"svpop right padvol"},h("div",{class:"optrow"},h("label",{for:"padsvol",text:"Transition pads"}),h("div",{class:"grow"}),out),
+   h("input",{id:"padsvol",type:"range",min:"-30",max:"6",step:"1",value:String(db),"aria-valuetext":dbText(db),
+    oninput:e=>{const v=+e.target.value;out.textContent=dbText(v);e.target.setAttribute("aria-valuetext",dbText(v));if(LS.bus&&LS.bus.join)LS.bus.join.gain.value=dbGain(v)},      // heard at once; saved when it's let go
+    onchange:e=>{delete e.target.dataset.typed;save(+e.target.value)}}),
+   h("div",{class:"optrow"},h("span",{class:"dim",style:"font-size:12px",text:"Item and song pads don't change."}),h("div",{class:"grow"}),reset)));
+  // the row wraps on a narrower window, which puts the button at the left: open to the right there
+  requestAnimationFrame(()=>{const p=box.querySelector(".padvol"),c=box.closest(".overview");if(p&&c&&p.getBoundingClientRect().left<c.getBoundingClientRect().left)p.classList.remove("right")})}
+ return box}
+
 // ---- the overview: every campus on one clock, and the only way to pick what to edit ----------------
 // Each item is a block, clickable; between two neighbours a marker for their transition (blue: same key,
 // the attention color: a key change, gray square: the set pauses). The countdown and a call to worship Bridgework holds
@@ -3184,11 +3209,10 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
    order.push("r"+i);const x=tOf(r);if(x)mark(x,t1)})};
  const xs=(SV.saved||[]).find(y=>y.folder===P.folder)||{folder:P.folder,service_type_id:P.service_type_id||SV.st,service_type:P.service_type,plan_id:SV.plan,dates:P.plan&&P.plan.dates};
  const card=glancePanel(xs,{d:P,pre:cdLen+ctw,total:t,fill});card.classList.add("overview");
- const allPad=T.length&&T.every(x=>x.pad),loud=!!S.production.match_loudness;
+ const loud=!!S.production.match_loudness;
  card.prepend(h("div",{class:"cardhead"},h("h3",{text:"Service"}),h("span",{class:"dim",style:"font-size:12px",text:"Click an item to edit it, or a number between two songs for the bars between them · ← → move between them"}),h("div",{class:"grow"}),
   P.local?h("button",{class:"btn small",onclick:addItem,title:"Add an item after the selected one"},"+ Add item"):"",
-  h("div",{class:"chips"},T.length?h("button",{class:"chip"+(allPad?" on":""),"aria-pressed":allPad?"true":"false",title:allPad?"Click to remove every pad":"Add a pad to each transition that has none",
-   onclick:()=>svEdit(s=>T.forEach(x=>{const t=s.transitions[x.key]=s.transitions[x.key]||{};if(allPad){if(x.isOp)t.pad=false;else delete t.pad;if(!Object.keys(t).length)delete s.transitions[x.key]}else if(!x.pad)t.pad=newPad(x)}),true)},"♪ Pad every transition"):"",
+  h("div",{class:"chips"},T.length?padChip(T):"",
    P.items.filter(r=>r.song).length>1?chip(loud,"Match song loudness",()=>svEdit(s=>{if(loud)delete s.production.match_loudness;else s.production.match_loudness=true}),
     {again:true,title:"When you build the Live set, turn each song down to match the quietest one. Your mix inside each song stays the same"}):"")));
  const body=card.querySelector(".cardbody");
@@ -3407,7 +3431,7 @@ async function lsMix(s,win,pitch,report,at,span){if(!s.tempo)return lsMixAt(s,wi
 async function lsMixAt(s,win,pitch,report,at,span,once){const comp=pitch?-12*Math.log2(s.play_bpm/s.bpm):0,steps=pitch?s.steps:0;
  const k=JSON.stringify([s.id,s.sequence,steps,s.mix,win,Math.round(comp*1000)]);if(LS.cache[k])return LS.cache[k];
  report(at,"Opening "+s.title);const f=await setSongFrame(s.id);
- try{const got=await f.contentWindow.bwRender({sequence:s.sequence,steps,mix:typeof s.mix==="string"?s.mix:undefined,levels:s.mix&&typeof s.mix==="object"?s.mix:undefined,click:true,guide:true,spare:false,window:win,split:true,comp,fast:true},
+ try{const got=await f.contentWindow.bwRender({sequence:s.sequence,steps,mix:typeof s.mix==="string"?s.mix:undefined,levels:s.mix&&typeof s.mix==="object"?s.mix.tracks:undefined,exact:true,click:true,guide:true,spare:false,window:win,split:true,comp,fast:true},
    (x,t)=>report(at+span*0.1+span*0.9*x,s.title+" · "+t),()=>!LS.cancel);
   if(!got)throw new Error("stopped");
   const ac=lsCtx(),mk=()=>ac.createBuffer(2,got.n,got.sr),out={song:mk(),click:mk(),guide:mk()};
@@ -3487,7 +3511,7 @@ function lsStartT(p,from,chain){const {T,L,a,b}=p,ac=lsCtx(),t0=ac.currentTime+0
  if(L.cd&&!tail.some(s=>s.cd))for(const b of L.cd.bufs)put(b,L.aEnd-L.cd.zero,1,"cd");       // its zero point lands on the run's zero; the rest rings on
  if(a)for(const k of ["song","click","guide"])put(a[k],0,rate(L.A),k,k==="song"?null:cues);
  if(b)for(const k of ["song","click","guide"])put(b[k],L.bAt,rate(L.B),k);
- if(L.pad&&L.pad.to>from)srcs.push(...lsPad(ac,gains.pad,L.pad,t0,from));
+ if(L.pad&&L.pad.to>from)srcs.push(...lsPad(ac,gains.join,L.pad,t0,from));
  for(const p of L.pads)if(p.to>from&&!tail.some(s=>s.padRow===p.row))srcs.push(...lsPad(ac,gains.pad,p,t0,from));       // not one that rings on from the song just handed over
  LS.note=p.note;LS.run={key:"t"+T.key,T,L,prep:p,t0,from,srcs,gains,chain,bufs:[a&&{mix:a,at:0,rate:rate(L.A),cues},b&&{mix:b,at:L.bAt,rate:rate(L.B)},...lsCdSides(L.cd,L.aEnd)]};
  if(chain)lsOnward(LS.run)}
@@ -3525,7 +3549,10 @@ async function lsReword(){const k=lsSlideKey(),r=LS.run,q=LS.next&&LS.next.prep;
 // one output for each part. The pad's and the countdown's are kept from one run to the next, since those ring on over a hand-over
 function lsGains(ac){const g={};LS.bus=LS.bus||{};
  for(const k of ["song","click","guide","pad","cd"]){const own=k==="pad"||k==="cd",n=own&&LS.bus[k]&&LS.bus[k].context===ac?LS.bus[k]:ac.createGain();
-  if(n!==LS.bus[k]){n.connect(ac.destination);if(own)LS.bus[k]=n}n.gain.value=LS.mute[k]?0:1;g[k]=n}return g}
+  if(n!==LS.bus[k]){n.connect(ac.destination);if(own)LS.bus[k]=n}n.gain.value=LS.mute[k]?0:1;g[k]=n}
+ // the transitions' pads go through their own volume, into the pad's output
+ if(!LS.bus.join||LS.bus.join.context!==ac){LS.bus.join=ac.createGain();LS.bus.join.connect(g.pad)}
+ LS.bus.join.gain.value=dbGain(padsDb());g.join=LS.bus.join;return g}
 const lsCdSides=(cd,zeroAt)=>cd?cd.bufs.map(b=>({mix:{cd:b},at:zeroAt-cd.zero,rate:1})):[];
 async function lsPlay(T){if(LS.busy)return;lsStop();const job=LS.job=(LS.job||0)+1;LS.err="";LS.busy=true;LS.cancel=false;LS.key="t"+T.key;LS.bar=progBar();LS.bar.set(0.01,"Starting");render();
  const report=(f,t)=>{LS.msg=t;LS.bar.set(f,t)};
@@ -4168,7 +4195,7 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
  const lib=r.library_bpm,ab=r.arrangement_bpm,base=ab||lib,curB=s.bpm||base||r.bpm||0;
  const setB=v=>setSong(o=>{v=Math.round(v*2)/2;if(!v||Math.abs(v-(base||0))<0.01)delete o.bpm;else o.bpm=Math.max(30,Math.min(240,v))});
  const now=s.bpm||ab,pct=now&&lib?(now-lib)/lib*100:0;
- const mixes=r.mixes||[],curMix=s.mix===undefined||(s.mix&&!mixes.includes(s.mix))?"@default":s.mix;
+ const mixes=r.mixes||[],ownMix=s.mix&&typeof s.mix==="object"?s.mix:null,curMix=ownMix||(s.mix===undefined||s.mix===null||(s.mix&&!mixes.includes(s.mix))?"@default":s.mix);
  // one compact row each, label on the left: tempo, arrangement and its sections, key, mix, pad
  const row=(label,...v)=>h("div",{class:"srow"},h("span",{class:"label",text:label}),h("div",{class:"sval"},...v));
  const tip=(t,cls)=>t?h("span",{class:"snote"+(cls?" "+cls:""),text:t}):"";
@@ -4183,8 +4210,10 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
   row("Key",h("div",{class:"keyrow"},keyGrid),tip(r.folder?(r.transpose?"Transposed "+(r.transpose>0?"+":"−")+Math.abs(r.transpose)+" from "+r.library_key:"")+(s.key?(r.transpose?" · ":"")+"Planning Center has "+(pk||"no key"):""):"")),
   row("Arrangement",arrChips,arrHere,here?verNotice(r):"",here?"":tip(s.arrangement?"Changed here · Planning Center has "+arrLabel(sname,r.pc.arrangement):(r.sequence&&r.sequence.length?"":"The whole song, as downloaded"))),
   r.folder?row("Mix",chips("Mix",chip(curMix==="@default",r.default_mix||"Song's default",()=>setSong(o=>{delete o.mix}),{tag:"default"}),
-    ...mixes.filter(n=>n!==r.default_mix).map(n=>chip(curMix===n,n,()=>setSong(o=>{o.mix=n}))),chip(curMix==="","No mix",()=>setSong(o=>{o.mix=""}),{title:"Every track on, at 0 dB"})),
-   mixes.length?"":tip("No mixes yet. Make them in the Song editor > Stems & routing.")):"",
+    ...mixes.filter(n=>n!==r.default_mix).map(n=>chip(curMix===n,n,()=>setSong(o=>{o.mix=n}))),chip(curMix==="","No mix",()=>setSong(o=>{o.mix=""}),{title:"Every track on, at 0 dB"}),
+     ownMix?chip(true,"This service’s",()=>mixHere(r,ownMix),{title:"Made for this service only, not saved with the song. Click to change it or save it"}):""),
+    h("button",{class:"btn small dashed",title:"Set each track with a fader, for this service only or to save with the song",onclick:()=>mixHere(r,ownMix)},ownMix?"Change the mix…":"Build a mix…"),
+   mixes.length||ownMix?"":tip("No mixes yet.")):"",
   r.folder&&r.lyrics?row("Layout",chips("Layout",...songLayoutChips(r,s,setSong))):"",
   r.folder?row("Sections",sectionStrip(P,i,r)):"",
   row("Pad",itemPadBox(P,i,r,seg,stepper,steps))));
@@ -4272,6 +4301,25 @@ function verOthers(r){if(!r.folder)return [];const k=SV.P.folder+"|"+r.folder;
 async function verTake(r,x){const s=svState().songs[r.id]||{},mine=verIs(s.arrangement)||verIs(s.kept);
  if(mine&&!(await ask("Use what was changed for "+x.dates+"? It replaces what you changed for this service.","Use it",{danger:true})))return;const v=JSON.parse(JSON.stringify(x.version)),f=v.changed.from;
  if(f.kind==="plan"&&f.name!==r.pc.arrangement)f.kind="pc";verPut(r.id,v)}      // that week's pick in Planning Center isn't this week's
+// the mix window for a song of this service: its levels are this service's own ({tracks} in place of a mix's name) until
+// they're saved with the song, and then the service plays that mix
+function mixHere(r,own){const s=svState().songs[r.id]||{},plan=SV.plan,title=r.song_name||r.title;lsStop();lsCancel();
+ const put=mix=>{if(SV.plan!==plan){toast("Another service is open now, so the mix wasn't put in.",true);return}svEdit(S=>{(S.songs[r.id]=S.songs[r.id]||{}).mix=mix},true)};
+ api("/song/"+enc(r.folder)+"/api/mix").then(V=>{const named=typeof s.mix==="string"&&(s.mix===""||V.mixes.some(m=>m.name===s.mix))?s.mix:V.default,base=own||V.mixes.find(m=>m.name===named)||{};
+  mixWindow({base:"/song/"+enc(r.folder)+"/",title:own?"This service’s mix":"Build a mix",sub:title,tracks:base.tracks||{},
+   note:"You hear the song straight through, in the key and tempo it was recorded in."+(own||!named?"":" It starts from “"+named+"”."),
+   buttons:w=>[h("button",{class:"btn",onclick:()=>mixSave(r,w,put),title:"Keep it with the song, for any service to pick. This service plays it from there"},"Save to the song…"),
+    h("button",{class:"btn",onclick:()=>w.close()},"Cancel"),
+    h("button",{class:"btn primary",title:"Only this service plays it. The song's own mixes stay as they are",onclick:()=>{if(own||w.changed())put({tracks:w.tracks()});w.close()}},"Use in this service")]})})
+  .catch(e=>toast("The song's tracks couldn't be read: "+e.message,true))}
+async function mixSave(r,w,put){const e=openInEditor({folder:r.folder});let session="",x=null,mine="";
+ if(e){if(e.bwDirty()&&!(await askLeave("“"+r.title+"” is open in the Song editor with unsaved changes.",()=>e.bwSave())))return;session=e.bwSession()}
+ try{mine=(await api("/song/"+enc(r.folder)+"/api/my-folder")).name||""}catch(z){}
+ if((r.mixes||[]).some(n=>n.toLowerCase()===mine.toLowerCase()))mine="";
+ const name=await askText("Save to "+(r.song_name||r.title),mine.slice(0,40),{yes:"Save",max:40,note:"Name the mix. It joins the song’s mixes, and this service plays it from there.",
+  go:async n=>{x=await api("/api/service/mix/save",{song:r.folder,name:n,tracks:w.tracks(),session})}});
+ if(!name||!x)return;w.close();r.mixes=x.mixes;r.default_mix=x.default_mix;if(e)loadEditor(r.folder,null,null,true,true);put(x.name);loadLibrary(true);
+ toast("Saved “"+x.name+"” with "+(r.song_name||r.title)+".")}
 // the layout a song plays in this service: its own pick here, else what the service picked if the song has it, else its default
 function songLayout(r,s){const has=["Default",...(r.layouts||[])],dl=has.includes(r.default_layout)?r.default_layout:"Default",pick=svLyrics();
  const auto=has.includes(pick)?pick:dl;return {has,auto,now:has.includes(s.layout)?s.layout:auto}}
@@ -4701,7 +4749,7 @@ function setSongFrame(id){return new Promise((ok,no)=>{const f=h("iframe",{src:"
 // under the next one. False when a recording couldn't be read (its pad is left out: no stand-in in files for the band)
 async function setPads(got,pads){const recs=[];for(const p of pads){const rec=await lsPadRec(p.track,()=>{});if(rec)recs.push({...p,rec})}
  if(recs.length){const n=Math.ceil((Math.max(...recs.map(p=>p.to))+LS_PAD_OUT+0.5)*got.sr);
-  if(n>0){const ac=new OfflineAudioContext(2,n,got.sr);for(const p of recs)lsPad(ac,ac.destination,p,0,0);
+  if(n>0){const ac=new OfflineAudioContext(2,n,got.sr);for(const p of recs){const g=ac.createGain();g.gain.value=dbGain(p.db);g.connect(ac.destination);lsPad(ac,g,p,0,0)}
    const b=await ac.startRendering();got.groups.push({part:"pads",l:b.getChannelData(0),r:b.getChannelData(1)});got.n=Math.max(got.n,n)}}
  return recs.length===pads.length}
 async function setExportRun(){const my=SX,songs=setSongs(),parts=setParts(),kinds=setKinds(),alive=()=>SX===my&&!my.stop;

@@ -161,7 +161,7 @@ def _one(root: Path, use: dict, S: Optional[Service], got: dict, folder: Path, k
     if key and re.search(r"\bkey\b|\b(in|to) [A-G](b|#|♭|♯)?(?!\w)|\b(up|down|original|higher|lower|capo)\b", text, re.I):
         to = key_meant(key, to, own, str(((r or {}).get("pc") or {}).get("key") or ""))
     mix = ((S.P["state"].get("songs") or {}).get(str(r["id"])) or {}).get("mix") if r else None
-    run = {"what": "song", "song": got["song"], "arrangement": called if seq else "", "sequence": None if saved or not seq else seq, "key": to, "mix": mix if isinstance(mix, str) else None}
+    run = {"what": "song", "song": got["song"], "arrangement": called if seq else "", "sequence": None if saved or not seq else seq, "key": to, "mix": si.service_mix(mix)}
     there = f", as the {chat._day(S.svc)} service plays it" if r and opened is None and to == str(r.get("key") or own) else ""
     facts = [(f"{called or 'Its own order'}" if seq else "The whole song") + (f" in {to}" if to else "") + there + ".", "Saved with the song, in its Rehearsal folder."]
     if own and to and service.transpose_steps(own, to) and not rehearsal.tool_status()["tools"]["rubberband"]:

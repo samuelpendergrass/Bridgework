@@ -473,6 +473,7 @@ def _mix_lines(root: Path, song: str) -> str:
 
 def _levels(tracks: dict) -> str:
     """A mix in words: "no Drums or Bass, Piano 6 dB quieter"."""
+    tracks = {n: t for n, t in tracks.items() if not n.startswith(si.CUSTOM_MIX)}
     off = [n for n, t in tracks.items() if t.get("on") is False]
     out = ["no " + (off[0] if len(off) == 1 else ", ".join(off[:-1]) + " or " + off[-1])] if off else []
     for n, t in tracks.items():
@@ -517,7 +518,7 @@ def propose_mix(root: Path, use: dict, song: str = "", name: str = "", off: Opti
         for t in find([x.get("track") or ""]):
             tracks.setdefault(t, {}).update(db=db)
     tracks = si.clean_mixes([{"name": "x", "tracks": tracks}])[0][0]["tracks"]
-    tracks = {t: tracks[t] for t in have if t in tracks}
+    tracks = {t: tracks[t] for t in have + [k for k in tracks if k.startswith(si.CUSTOM_MIX)] if t in tracks}      # (custom tracks as the mix it's from has them)
     if all(tracks.get(t, {}).get("on") is False for t in have):
         raise ValueError("That would turn off every track. Ask which ones should play.")
     same = next((m["name"] for m in mixes if m["tracks"] == tracks and (tracks or m["name"].lower() == str(name).strip().lower())), None)

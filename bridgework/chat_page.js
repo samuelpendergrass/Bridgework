@@ -160,7 +160,7 @@ async function chListen(t){const c=t.change;if(CHP.id){const same=CHP.id===t.id;
  const mine=()=>CHP.id===t.id&&CHP.bar===bar;
  try{let S={id:c.song,title:c.title,steps:0,mix:null,bpm:c.tempo,play_bpm:c.tempo},pitch=false;
   if(c.used&&SV.plan===c.plan){const info=await lsListen([c.item]),x=info.songs[c.item];if(x){S=x;pitch=info.pitch}}
-  const mix=await lsMix(chMixed(c)?{...S,mix:c.tracks}:{...S,sequence:c.sequence},null,pitch,(f,x)=>{if(mine())bar.set(f,x)},0.05,0.95);if(!mine())return;
+  const mix=await lsMix(chMixed(c)?{...S,mix:{tracks:c.tracks}}:{...S,sequence:c.sequence},null,pitch,(f,x)=>{if(mine())bar.set(f,x)},0.05,0.95);if(!mine())return;
   const ac=lsCtx();await lsResume(ac);if(!mine())return;const gains=lsGains(ac),t0=ac.currentTime+0.05,rate=S.play_bpm/S.bpm;let len=0;
   for(const k of ["song","click","guide"]){if(!mix[k])continue;const s=ac.createBufferSource();s.buffer=mix[k];s.playbackRate.value=rate;s.connect(gains[k]);s.start(t0);CHP.srcs.push(s);len=Math.max(len,mix[k].duration/rate)}
   CHP.timer=setTimeout(chHush,len*1000+100)}
