@@ -113,6 +113,7 @@ Status and history aren't kept here, because they go stale. Ask the owner what's
 | `dynamics.py` | One section's dynamics in others, asked for in the chat: hears it, asks what's missing, and swaps only those blocks' audio |
 | `versions.py` | A tag or a shorter version asked for in the chat: hears it, asks where to start or what to leave out, and works it out |
 | `borrow.py` | Some bars of one section in another, asked for in the chat: hears it, asks what wasn't said, and works it out |
+| `usual.py` | "The regular version" in the chat: the arrangement usually played, from past services, or the one Planning Center has |
 | `in_service.py` | What the chat changes in a service besides a song's sections: key, tempo, mix, lyrics, loops, the time, stop and pad between songs, the start, and what's left out. Also slowing down partway, and answers about what a service still needs |
 | `chat_files.py` | The Live set and the rehearsal tracks asked for in the chat: works out what the page is to make and says it. Nothing is made before the button is pressed |
 | `fades.py` | Fades (a section or some of its tracks) and crossfades between two sections, asked for in the chat |

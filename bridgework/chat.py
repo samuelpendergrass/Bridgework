@@ -400,6 +400,7 @@ def look_up(root: Path, text: str, context: dict, picked: List[dict], open_song:
             i["title"] + (f" (song {i['song']!r}, plays {i['arrangement']})" if i.get("song") else "") for i in svc["items"]) + "."]
     songs = {i["title"]: i["song"] for i in (svc or {}).get("items", []) if i.get("song")}
     named = _about(text, list(songs))
+    use["named"] = bool(named or any(p.get("song") for p in picked))
     song = next((p["song"] for p in picked if p.get("song")), "") or (songs[named] if named else "") or open_song or str(context.get("song") or "")
     only = [] if song else songs_in(text, list(songs))
     if len(only) == 1:                                  # "go right into All Hail at chorus 2", with no song open
@@ -1196,6 +1197,9 @@ def follow(root: Path, flow: dict, text: str, picked: List[dict], answer: bool, 
         from . import in_service
         step("Putting the change together")
         return in_service.resume(root, flow, text)
+    if about == "regular":
+        from . import usual
+        return usual.go(root, flow, text, answer, step)
     if about == "where":
         step("Putting the change together")
         return decided(root, flow, text)
@@ -1221,6 +1225,9 @@ def save(root: Path, c: dict, session: str = "") -> List[dict]:
             raise ValueError("The song's sections changed since. Ask for it again.")
     if c.get("kind") == "service":
         actions.change_service(root, c["service"], c["title"], c["ops"])
+        return actions._log()[-1:]
+    if "pick" in c:                                         # the regular one (usual.py)
+        actions.pick_arrangement(root, c["service"], c["item"], c["pick"])
         return actions._log()[-1:]
     n, mix = 0, c.get("kind") == "mix"
     if not c["existing"]:
@@ -1251,6 +1258,7 @@ class Chat:
     def __init__(self, root: Path):
         self.root, self.lock = Path(root), threading.RLock()
         self.turns: List[dict] = []
+        self.about: dict = {}                               # {"song", "title", "screen": the song that was open}: what the conversation is about once a song is named
         self.steps: List[dict] = []
         self.rev, self.ids = 0, 0
         self.used: dict = {}                        # what the message being answered was about
@@ -1262,7 +1270,7 @@ class Chat:
     def state(self) -> dict:
         with self.lock:
             return {"rev": self.rev, "busy": self.job is not None, "seconds": round(time.time() - self.job["since"], 1) if self.job else 0,
-                    "steps": [dict(s) for s in self.steps], "turns": json.loads(json.dumps(self.turns)), "model": local_model.config()["model"]}
+                    "steps": [dict(s) for s in self.steps], "turns": json.loads(json.dumps(self.turns)), "about": dict(self.about), "model": local_model.config()["model"]}
 
     def _turn(self, **t) -> dict:
         self.ids += 1
@@ -1378,7 +1386,20 @@ class Chat:
                     for t in self.turns:
                         if (t.get("change") or {}).get("status") == "new" and (t["change"].get("kind") == "service") == (said["change"].get("kind") == "service"):
                             t["change"]["status"] = "replaced"
+                self._stay(context, said)
                 self._turn(who="bridgework", **said)
+
+    def _stay(self, context: dict, said: dict) -> None:
+        """Keep to the song a message named, whatever is open beside the chat. The page (chContext) goes by it until another song is named or opened."""
+        song = (said.get("change") or {}).get("song") or ((self.flow or {}).get("use") or {}).get("song") or (self.used.get("song") if self.used.get("named") else "")
+        on = str(context.get("song") or "")
+        if song:
+            try:
+                self.about = {"song": song, "title": song_sections(self.root, song)["title"], "screen": str(context.get("screen", on) or ""), "id": self.ids}
+            except ValueError:
+                pass
+        elif on and on != self.about.get("song"):           # they've gone on to the one that's open
+            self.about = {}
 
     def _answer(self, job: dict, past: List[dict], text: str, context: dict, picked: List[dict]) -> dict:
         def step(what: str, instead: bool = False) -> None:
@@ -1577,6 +1598,7 @@ class Chat:
     def clear(self) -> None:
         self.stop()
         with self.lock:
+            self.about = {}
             self.job, self.turns, self.steps, self.told, self.flow, self.looked = None, [], [], "", None, {}
             self.rev += 1
 

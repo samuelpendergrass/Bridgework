@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 from typing import List, Optional
 
-from . import actions, add_section, alt_intro, borrow, chat, dynamics, fades, in_service, instrumental, versions
+from . import actions, add_section, alt_intro, borrow, chat, dynamics, fades, in_service, instrumental, usual, versions
 
 _s = lambda about: {"type": "string", "description": about}
 _list = lambda about: {"type": "array", "items": {"type": "string"}, "description": about}
@@ -68,6 +68,7 @@ COMMANDS: List[dict] = [
     _command("set_order", "Set the whole order", "Play a list of sections they spell out one by one, in that order.", ("sections",), sections=_list("Every section to play, in order. One that plays twice is listed twice"),
              name=NAME, only_save=SAVE, stop_before=STOP),
     _command("use_arrangement", "Use a saved arrangement", "Play an arrangement the song already has, by its name.", ("arrangement",), arrangement=_s("The saved arrangement's name"), stop_before=STOP),
+    _command("use_regular", "Go back to the regular arrangement", "Play the regular, normal, usual or original version of the song, or the one Planning Center has. Bridgework knows which those are."),
     _command("change_song", "Change a song's key, tempo or mix", "Change how a whole song plays in this service: its key, its tempo, a saved mix, or when its lyrics show.",
              key=_s("The key, such as Bb, or how far: up 2, down a half step, original. Too high or low to sing is this: lower or higher"), tempo=_s("The BPM, or the change: 72, 3 faster, slower, original"),
              mix=_s("A saved mix's name, or none. For tracks off, quieter or louder it's propose_mix"),
@@ -144,6 +145,10 @@ def settled(root: Path, use: dict, name: str, args: dict, text: str, picked: Lis
     song = {k: args[k] for k in ("song",) if args.get(k)}
     if name == "new_intro" and alt_intro.GONE.search(text) and not alt_intro.wanted(re.sub(alt_intro.GONE, " ", text)):
         return "leave_out", dict(song, sections=["Intro"])          # "lose the intro"
+    if name not in ("use_regular", "use_mix") and usual.wanted(text) and (song or use.get("song")):
+        have = chat.song_sections(root, args.get("song") or use["song"])["arrangements"]
+        if not any(re.search(rf"(?<!\w){re.escape(a['name'])}(?!\w)", text, re.I) for a in have):
+            return "use_regular", song                  # "the regular version" isn't a new one
     called = str(args.get("name") or "").strip()
     if name == "set_order" and called and re.search(rf"\b(use|play|do|put|on) (the )?{re.escape(called)}(?!\w)", text, re.I) and any(
             a["name"].lower() == called.lower() for a in chat.song_sections(root, args.get("song") or use.get("song") or "")["arrangements"]):
@@ -246,6 +251,8 @@ def run(root: Path, use: dict, name: str, args: dict, text: str, picked: List[di
         return in_service.run(root, use, name, args, text)
     song = chat.song_sections(root, args.get("song") or use.get("song") or "")
     use = dict(use, song=song["song"])
+    if name == "use_regular":
+        return usual.go(root, {"use": use, "text": text}, text, False)
     have, title = song["sections"], song["title"]
     for k in ("made_from", "music", "dynamics", "after", "before", "like", "into", "jump_from", "jump_to", "section", "start", "end", "out_of"):
         if args.get(k):

@@ -17,27 +17,33 @@ function chTake(s){const was=JSON.stringify(chPending());chSet(s);if(was!==JSON.
 async function chDo(what,body){chErr="";try{chTake(await api("/api/chat/"+what,body||{}));return true}catch(e){chErr=e.message;chDraw();return false}}
 
 // what a message is about when it doesn't say: the open service, and the song that's open (in the Library: in its list) or selected
-function chContext(){const P=SV.P,rows=P?P.items:[],m=String(SV.sel||"").match(/^r(\d+)$/);let r=m?rows[+m[1]]:null;
+function chScreen(){const P=SV.P,rows=P?P.items:[],m=String(SV.sel||"").match(/^r(\d+)$/);let r=m?rows[+m[1]]:null;
  const f=view==="editor"?ed.folder:view==="library"?(openSong()||{}).folder||"":null;
  if(f){if(!r||r.folder!==f)r=rows.find(x=>x.folder===f)||null;const s=song(f);return {service:P?P.folder:"",song:f,item:r?String(r.id):"",title:s?s.title:""}}
  if(view==="library")return {service:P?P.folder:"",song:"",item:"",title:""};
  const on=r&&r.song&&r.folder;return {service:P?P.folder:"",song:on?r.folder:"",item:on?String(r.id):"",title:on?r.title:""}}
 
+// once a song is named, the conversation stays on it: until another is named or opened, or its label is taken off
+let chLeft=0;
+function chContext(){const on=chScreen(),a=CH.about||{},P=SV.P;
+ if(!a.song||a.id===chLeft||on.song===a.song||on.song&&on.song!==a.screen)return {...on,screen:on.song};
+ const r=P&&P.items.find(x=>x.folder===a.song);return {service:on.service,song:a.song,item:r?String(r.id):"",title:a.title,screen:on.song,stays:true}}
+
 // what's on screen besides: the arrangement, and the section that's picked or playing. A label taken off stays off until it would say something else
 const chOff={};let chLooks={};
 // the arrangement clicked in the Library's open song; until one is, it's what the service plays
 function chLibAt(){const s=openSong(),x=s&&s.arrangements[selArr];return !x?{}:selPick!==s.folder?{shown:arrName(s,s.arrangements[0])}:x.default?{whole:true,shown:arrName(s,x)}:{arrangement:x.name}}
-function chLooking(){const ctx=chContext(),w=view==="editor"&&ed.folder?openInEditor({folder:ed.folder}):null,at=w&&w.bwAt?w.bwAt():view==="library"?chLibAt():{},c=chPending(),r=((SV.P||{}).items||[]).find(x=>String(x.id)===ctx.item);
- const out={song:ctx.title?{key:ctx.song,text:ctx.title,title:"The song it means unless you name another"}:null,
+function chLooking(){const ctx=chContext(),w=view==="editor"&&ed.folder?openInEditor({folder:ed.folder}):null,at=ctx.stays?{}:w&&w.bwAt?w.bwAt():view==="library"?chLibAt():{},c=chPending(),r=((SV.P||{}).items||[]).find(x=>String(x.id)===ctx.item);
+ const out={song:ctx.title?{key:ctx.song,text:ctx.title,...(ctx.stays?{title:"The song you’re talking about, until you name or open another",off:()=>{chLeft=CH.about.id}}:{title:"The song it means unless you name another"})}:null,
   arrangement:c&&c.song===ctx.song&&!chMixed(c)?{key:c.name,text:c.name,fixed:true,title:"The change that’s waiting: another one adds to it"}:at.arrangement?{key:at.arrangement,text:at.arrangement,open:true,title:"The arrangement that’s open: changes start from it"}:
    at.whole?{key:"",text:at.shown,fixed:true,open:true,title:"The whole song: changes start from it"}:r&&r.arrangement?{key:r.arrangement,text:r.arrangement,title:"What the service plays: changes start from it. Leave it out to start from the whole song"}:at.shown?{key:at.shown,text:at.shown,fixed:true,title:"The whole song"}:null,
   section:at.section?{key:at.name+"/"+at.section+"/"+at.nth,at:{section:at.section,name:at.name,nth:at.nth},text:at.name,color:sectionColor(at.name),title:(at.picked?"The section that’s picked":"Where playback is")+": “this section” and “here” mean it"}:null};
  for(const k in out)if(out[k]&&chOff[k]===out[k].key||k!=="song"&&!out.song)out[k]=null;else if(out[k])delete chOff[k];
  return out}
-const chLabel=(k,x)=>h("span",{class:"chctx",title:x.title},x.color?h("i",{style:"background:"+x.color}):"",h("span",{text:x.text}),x.fixed?"":h("button",{title:"Leave this out","aria-label":"Leave out "+x.text,onclick:()=>{chOff[k]=x.key;chDraw()}},svg(CHICON.x,11)));
+const chLabel=(k,x)=>h("span",{class:"chctx",title:x.title},x.color?h("i",{style:"background:"+x.color}):"",h("span",{text:x.text}),x.fixed?"":h("button",{title:"Leave this out","aria-label":"Leave out "+x.text,onclick:()=>{if(x.off)x.off();else chOff[k]=x.key;chDraw()}},svg(CHICON.x,11)));
 
 // what goes along with a message: what the labels say, and nothing they don't
-function chSends(){const ctx=chContext(),x=chLooking();if(!x.song)return {service:ctx.service,song:"",item:"",title:""};
+function chSends(){const ctx=chContext(),x=chLooking();if(!x.song)return {service:ctx.service,song:"",item:"",title:"",screen:""};
  return {...ctx,...(x.arrangement?x.arrangement.open?{arrangement:x.arrangement.key}:{}:chOff.arrangement?{arrangement:""}:{}),...(x.section?{section:x.section.at}:{})}}
 
 // ---- typing. A section picked from the list is a label in the box that holds the song's exact section
