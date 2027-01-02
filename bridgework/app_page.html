@@ -4709,7 +4709,7 @@ function colorsForm(CS){const box=h("div",{class:"form"});
    note("Each song in a service gets the next color, starting over after the last. A song's own set uses the first. Click a color to change it.")),
   h("span",{class:"dim"},"Tracks in a song"),h("div",{},tracks,note(CS.tracks==="group"?"Every track takes its song group's color.":"Each track keeps its color from the MultiTracks download (drums, bass, guitars… each their own).")),
   h("span",{class:"dim"},"Clips in a song"),h("div",{},clipsRow,note((CS.clips==="group"?"Every clip takes its song group's color":"Each clip keeps its track's color from the MultiTracks download")+", whatever color the track is. Click, Guide and Reference clips match their own track.")),
-  ...one("productions","PRODUCTIONS group","the template's group"),
+  ...one("productions","PRODUCTIONS group","LTC, videos and trigger enables"),
   h("span",{class:"dim"},"Tracks in PRODUCTIONS"),h("div",{},prodTracks,note(CS.productions_tracks==="group"?"Every track in the PRODUCTIONS group (LTC, videos, trigger enables) takes the group's color.":"Each track in the PRODUCTIONS group keeps the color it has in the Live template.")),
   ...one("click","Click","the Click +CLICK track"),
   ...one("guide","Guide","the Guide +GUIDE track"),
@@ -5090,8 +5090,12 @@ function settingsView(){SETDIRTY=SETSAVE=null;if(!SET){loadSettings();return h("
    h("span",{class:"dim"},"Services"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.services}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Services"})},"Show")),
    h("span",{class:"dim"},"Config"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.config}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Config"})},"Show")),
    h("div",{class:"full ro-note",text:"The Tracks folder is the one on the shared drive that holds Library, Services and Config (Productions/Tracks). Every computer points at the same folder."}))));
-  m.append(sec("tpl-h","Live template","Every song and service set is built from it",h("div",{class:"form"},
-   h("span",{class:"dim"},"Template"),h("span",{class:"mono",text:SET.template.path}),
+  m.append(sec("tpl-h","Live template","The sounds and effects in the sets Bridgework builds",h("div",{class:"form"},
+   h("span",{class:"dim"},"Sounds"),h("span",{text:"Pads and Drum Pad"}),
+   h("span",{class:"dim"},"Effects"),h("span",{text:"On the Aux Returns, the Main and the production tracks"}),
+   h("span",{class:"dim"},"Extra tracks"),h("span",{text:"Any of your own: in a group for service sets, outside a group for song sets"}),
+   h("div",{class:"full ro-note"},"Outputs, MIDI ports and volumes are picked in ",h("a",{href:"#settings/stems/aux-h"},"Stems"),", ",h("a",{href:"#settings/production"},"Production tracks")," and ",h("a",{href:"#settings/propresenter/midi-h"},"Lyrics"),". Anything left blank there comes from the template."),
+   h("span",{class:"dim"},"File"),h("span",{class:"mono",text:SET.template.path}),
    h("span",{class:"dim"},"Status"),SET.template.exists?h("span",{class:"green",text:"● Found"}):h("span",{class:"red",text:"✕ Missing: builds won't work until Config/Template/Template.als is there"}),
    h("span",{}),h("div",{},h("button",{class:"btn small",onclick:()=>reveal({sub:"Template"})},"Show in Finder")))));
   if(recall("tb.app.dropmode",null))m.append(sec("keep-h","Dragging songs","Dropping a song on a folder",h("div",{class:"optrow"},h("span",{class:"dim",text:"Dragging a song onto a folder "+(recall("tb.app.dropmode")==="borrow"?"borrows":"moves")+" it without asking."}),

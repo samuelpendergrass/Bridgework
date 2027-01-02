@@ -186,7 +186,8 @@ device that counts notes, and give each note a command in its MIDI Remotes.)
 Where everything goes is picked in Settings, for every Mac: each Aux Return's output, the Main and
 headphones (**Stems**), ProPresenter's MIDI port (**Lyrics**), and the pads, Drum Pad, video, trigger
 and LTC tracks with their volumes (**Production tracks**). Anything left blank is as Template.als has
-it, so the template is only needed for sounds and effects. Ports are the ones on the Mac that plays the
+it. The template itself is for the pad and Drum Pad sounds, effects, and any extra tracks of your own (in a
+group for service sets, outside one for song sets). Ports are the ones on the Mac that plays the
 service; building says when this Mac doesn't have one.
 
 ### Rehearsal tracks
