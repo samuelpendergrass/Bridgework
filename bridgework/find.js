@@ -90,7 +90,7 @@ const FIND=[
  {in:"Settings",t:"Live set colors",at:"Colors",to:"colors/col-h",w:"color colors colour ableton live tracks clips groups palette"},
  {in:"Settings",t:"Usual time between songs, and output",at:"Service defaults",to:"services/svc-h",w:"default defaults gap time between songs output main sends bumper buffer lyrics services every"},
  {in:"Settings",t:"Usual start after the countdown",at:"Service defaults",to:"services/open-h",w:"default countdown opening pad call to worship start first song straight length key change"},
- {in:"Settings",t:"Countdowns",at:"Production tracks",to:"production/cd-h",w:"countdown countdowns video timer default file length key"},
+ {in:"Settings",t:"Countdowns",at:"Production tracks",to:"production/cd-h",w:"countdown countdowns video timer default file length key files folder add remove"},
  {in:"Settings",t:"Pads and Drum Pad",at:"Production tracks",to:"production/prodt-h",w:"pad pads sound sounds default instrument template drone drum input midi aux return output"},
  {in:"Settings",t:"Video tracks",at:"Production tracks",to:"production/vid-h",w:"video videos output track file volume level"},
  {in:"Settings",t:"Drum trigger tracks",at:"Production tracks",to:"production/trg-h",w:"drum trigger triggers gate enable tone output volume"},

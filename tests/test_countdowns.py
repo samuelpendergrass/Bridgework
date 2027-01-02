@@ -1,6 +1,11 @@
 """Countdowns per service type: facts on the file, a default and alternates per type, chosen when a
 service is made; Video D plays a copy unless a service picks another file."""
 import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
 
 from bridgework import app, production as prod
 
@@ -173,3 +178,18 @@ def test_listen_moves_a_countdown_to_the_songs_key_once(tmp_path, monkeypatch):
     assert prod.listen_audio(tmp_path / "Config", f.name, -1) != prod.listen_audio(tmp_path / "Config", f.name, 2)
     assert calls == [2, -1] and f.read_bytes() == before
     assert prod.listen_audio(tmp_path / "Config", "Nope.wav", 2) is None
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_refreshing_the_files_isnt_an_unsaved_change_and_keeps_edits():
+    page = (Path(app.__file__).parent / "app_page.html").read_text()
+    js = page[page.index("function psFollow("):page.index("const OUTS=")] + """
+const c=(k)=>({length:null,pitch:false,key:k||"",with:""}),s=(C,x)=>({ltc:{out:x||"1"},countdowns:C}),j=JSON.stringify;
+const base=s({a:c(),b:c()}),now=s({b:c(),n:c()});
+console.log(j([psFollow(s({a:c(),b:c()}),j(base),now),psFollow(s({a:c("C"),b:c("D")},"2"),j(base),now)]))"""
+    out = subprocess.run(["node", "-e", js], capture_output=True, text=True)
+    assert not out.stderr
+    clean, edited = json.loads(out.stdout)
+    blank = {"length": None, "pitch": False, "key": "", "with": ""}
+    assert clean == {"ltc": {"out": "1"}, "countdowns": {"b": blank, "n": blank}}       # as saved: nothing to save
+    assert edited == {"ltc": {"out": "2"}, "countdowns": {"b": {**blank, "key": "D"}, "n": blank}}

@@ -4918,13 +4918,20 @@ function cueDeviceRows(PR,T){const list=PS.cue_devices,field=(label,el)=>h("labe
   h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},add("midi"),add("osc")),
   h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Bridgework makes a track for each device that has cues, so the template doesn't need one. OSC is sent by AbleSet Pro."+(PR.midi_outputs.length?"":" No MIDI outputs found on this Mac.")}))}
 let PS=null;     // the production settings being edited: {rig, video_tracks, trigger_tracks, ltc, cue_devices, countdowns, countdown_types}
+let PSB="";      // what was saved when PS was last in step with it
+// what's being edited, after the files or the saved settings were read again: nothing edited, so as saved; else the edits
+// stay, and the countdowns are the files there are now
+function psFollow(ps,base,now){if(JSON.stringify(ps)===base)return now;
+ const was=JSON.parse(base).countdowns,C={};
+ for(const f of Object.keys(now.countdowns)){const e=ps.countdowns[f];C[f]=e&&JSON.stringify(e)!==JSON.stringify(was[f])?e:now.countdowns[f]}
+ return Object.assign({},ps,{countdowns:C})}
 const OUTS=[...Array(16)].map((_,i)=>(2*i+1)+"/"+(2*i+2)).concat([...Array(32)].map((_,i)=>String(i+1)));
 const MONO=[...Array(32)].map((_,i)=>String(i+1)).concat([...Array(16)].map((_,i)=>(2*i+1)+"/"+(2*i+2)));
 function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
  const saved=()=>({video_tracks:PR.video_tracks.map(v=>Object.assign({},v)),trigger_tracks:PR.trigger_tracks.map(v=>Object.assign({},v)),ltc:Object.assign({},PR.ltc),cue_devices:PR.cue_devices.map(v=>Object.assign({},v)),
   rig:{pad_default:PR.rig.pad_default,pads_aux:PR.rig.pads_aux,drum_aux:PR.rig.drum_aux,drum_in:{...PR.rig.drum_in}},
   countdowns:JSON.parse(JSON.stringify(PR.countdowns||{})),countdown_types:JSON.parse(JSON.stringify(PR.countdown_types||{}))});
- if(!PS)PS=saved();
+ {const now=JSON.stringify(saved());if(!PS)PS=saved();else if(now!==PSB)PS=psFollow(PS,PSB,saved());PSB=now}
  const dirty=JSON.stringify(PS)!==JSON.stringify(saved());
  const TR=T.rig||{},LV=TR.levels||{};
  // the template's track a Settings one is a copy of: the one with its name, else the first
@@ -4950,7 +4957,7 @@ function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
   h("button",{class:"btn small","aria-label":"Move "+v.name+" up",disabled:i===0,onclick:()=>{list.splice(i-1,0,list.splice(i,1)[0]);render()}},"↑"),
   h("button",{class:"btn small danger","aria-label":"Remove "+v.name,onclick:()=>{list.splice(i,1);render()}},"Remove")));
  const head=(third)=>h("div",{class:"optrow",style:"gap:8px;padding:2px 0 8px;font-size:12px"},h("span",{class:"dim",style:"width:210px",text:"Name"}),h("span",{class:"dim",style:"width:172px",text:"Output"}),h("span",{class:"dim",style:"width:94px",text:"Volume"}),h("span",{class:"dim",text:third||"Default file (a service can pick another)"}));
- const rescan=h("button",{class:"btn small",title:"Look in Config/Videos and Config/Production again",onclick:async()=>{await loadSettings();setMsg="Looked again: "+(SET.production.video_files.length)+" video file"+(SET.production.video_files.length===1?"":"s")+", "+(SET.production.production_files.length)+" other file"+(SET.production.production_files.length===1?"":"s")+".";render()}},"Refresh files");
+ const rescan=h("button",{class:"btn small",title:"Look in Config/Videos and Config/Production again",onclick:async()=>{setMsg="";await loadSettings();if(setMsg)return;setMsg="Looked again: "+(SET.production.video_files.length)+" video file"+(SET.production.video_files.length===1?"":"s")+", "+(SET.production.production_files.length)+" other file"+(SET.production.production_files.length===1?"":"s")+".";render()}},"Refresh files");
  settingsBar(m,{dirty:()=>JSON.stringify(PS)!==JSON.stringify(saved()),extra:[rescan],label:"Save production tracks",undo:()=>{PS=null;render()},
   save:async()=>{await save({rig:PS.rig,video_tracks:PS.video_tracks,trigger_tracks:PS.trigger_tracks,ltc:PS.ltc,cue_devices:PS.cue_devices,countdowns:PS.countdowns,countdown_types:PS.countdown_types},"Saved for every Mac.");if(!/^Saved/.test(setMsg))return;PS=null;edSend({tb:"cueDevices",devices:SET.production.cue_devices});render()}});
  const freeOut=()=>{const used=new Set(PS.trigger_tracks.map(t=>t.out).concat(PR.ltc.out||(T.ltc?T.ltc.out:"")));for(let n=26;n<=64;n++)if(!used.has(String(n)))return String(n);return ""};
@@ -5019,7 +5026,10 @@ function countdownSettings(sec,PR){const files=PR.video_files,C=PS.countdowns,TY
      ...known.filter(f=>f!==d).map(f=>{const on=alts.includes(f);return chip(on,fileBase(f),on?"Offered in services. Click to take it off.":"Click to offer it in services",()=>{const e=entry(id,name);e.alternates=on?e.alternates.filter(x=>x!==f):[...e.alternates,f];render()})}),
      known.filter(f=>f!==d).length?"":h("span",{class:"dim",text:"Put more files in Config/Videos"}))))};
  return sec("cd-h","Countdowns","Each service type's default, picked by itself when a plan comes in",h("div",{},
-  files.length?h("div",{},...fileRows):h("div",{class:"amber",text:"No files in Config/Videos yet. Put the countdown files (WAV, AIFF, MOV or MP4) there, then Refresh files."}),
+  h("div",{class:"optrow",style:"flex-wrap:nowrap;gap:10px;margin-bottom:12px"},h("button",{class:"btn small",style:"flex:none",title:"Open Config/Videos in Finder",onclick:()=>reveal({sub:"Videos"})},"Show Videos folder"),
+   files.length?h("span",{class:"ro-note",text:"These are the files in Config/Videos on the shared drive. To add or remove a countdown, change what's in that folder, then Refresh files."}):
+    h("span",{class:"amber",text:"No files in Config/Videos yet. Put the countdown files (WAV, AIFF, MOV or MP4) in that folder, then Refresh files."})),
+  files.length?h("div",{},...fileRows):"",
   h("p",{class:"ro-note",style:"margin:4px 0 12px",text:"Ends at, Key and Match key belong to the file, wherever it plays. A countdown can have a second file that plays with it in sync (say the last song, pitched to the first song's key); a second file isn't a countdown on its own. A service can still change the key and Match key for itself."}),
   ...ids.map(id=>typeRow(id,names[id]||(TY[id]&&TY[id].name)||"Service type "+id,"")),
   PCF&&!PCF.busy&&!PCF.err&&!ids.length?h("p",{class:"dim",text:"No Planning Center service types in the Library yet. Add a Planning Center folder or service type to the Library to give it its own countdown."}):"",
@@ -5064,7 +5074,7 @@ function settingsView(){SETDIRTY=SETSAVE=null;if(!SET){loadSettings();return h("
   h("div",{class:"foot",style:SET.packaged?"margin-top:8px":null,text:"Saved on this Mac in "+SET.app_config}));
  const m=h("main",{class:"center",style:"max-width:1100px"});
  if(SET.newer)m.append(h("div",{class:"warnbox",role:"status",text:"The shared settings (Config/settings.json) were saved by a newer version of Bridgework, so this Mac won't change them. Update this Mac (Settings > Updates)."}));
- if(setMsg)m.append(h("div",{class:/^Saved|^Signed/.test(setMsg)?"okbox":"errbox",text:setMsg}));
+ if(setMsg)m.append(h("div",{class:/^Saved|^Signed|^Looked/.test(setMsg)?"okbox":"errbox",text:setMsg}));
  let cards=0;
  const sec=(id,title,sub,...body)=>foldCard({id,title,sub,body,first:!cards++,open:id==="mig-h"||(id==="tpl-h"&&!SET.template.exists)||(id==="rht-h"&&toolsMissing())});
  const save=async(body,msg)=>{try{SET=await api("/api/app/settings",body);setMsg=msg||"Saved.";if(body.root){L=null;ed.folder=null;loadLibrary(true)}}catch(e){setMsg=e.message}render()};
