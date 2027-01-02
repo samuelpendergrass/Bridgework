@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import ctypes
 import sys
-from typing import List
+from typing import List, Tuple
 
 CORE_MIDI = "/System/Library/Frameworks/CoreMIDI.framework/CoreMIDI"
 CORE_FOUNDATION = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
@@ -39,6 +39,11 @@ def _ports(kind: str) -> List[str]:
 
 
 def _read(midi, cf, kind: str = "Destination") -> List[str]:
+    return list(dict.fromkeys(name for _, name in endpoints(midi, cf, kind)))
+
+
+def endpoints(midi, cf, kind: str) -> List[Tuple[int, str]]:
+    """(CoreMIDI's number for it, its name) for every named input ("Source") or output ("Destination")."""
     u32, ref = ctypes.c_uint32, ctypes.c_void_p
     for name, args, res in ((f"MIDIGetNumberOf{kind}s", [], ctypes.c_ulong), (f"MIDIGet{kind}", [ctypes.c_ulong], u32),
                             ("MIDIEndpointGetEntity", [u32, ctypes.POINTER(u32)], ctypes.c_int32),
@@ -65,6 +70,6 @@ def _read(midi, cf, kind: str = "Destination") -> List[str]:
         if not midi.MIDIEndpointGetEntity(end, ctypes.byref(entity)):
             midi.MIDIEntityGetDevice(entity, ctypes.byref(device))
         n = live_name(name_of(device.value), name_of(end))
-        if n and n not in out:
-            out.append(n)
+        if n:
+            out.append((end, n))
     return out
