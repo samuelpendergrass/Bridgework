@@ -58,6 +58,14 @@ function addArr(a){arrs.push(a);arrSel=arrs.length;setSel([]);arrBuild=null;mark
 function arrPalette(){const seen=new Set();return S.sections.filter(s=>s.name).map(s=>{const first=!seen.has(s.name);seen.add(s.name);return {name:s.name,bars:s.bars,index:s.index,bar:s.bar,first}})}
 function arrBlocks(){const a=curArr();return a&&arrLayout&&arrLayout.blocks&&arrLayoutKey===JSON.stringify(a.sequence)?arrLayout:null}
 function arrBody(){const L=arrBlocks();return L?L.blocks.filter(b=>!b.count_in):[]}
+// the Guide's audio is loaded again once cues were added to it: the file grows, often under the same name
+let guideRev=null;
+function guideFresh(L){const g=guideStem();if(!g||!L||!L.guide_file||L.guide_rev===guideRev)return;guideRev=L.guide_rev;for(const f of [g.file,L.guide_file]){delete bufP[f];delete soloBuf[f];delete peaksCache[f]}}
+// a count that waits because another Mac is editing the song: looks again now and then, and puts it in once they've closed it
+function arrWait(key){setTimeout(async()=>{if(key!==arrLayoutKey||!arrLayout||!arrLayout.held)return;const f=document.activeElement;
+  if(tab==="arrange"&&!ap&&!apHeld&&!(f&&/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName)))try{const r=await fetch("api/arrangement/layout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sequence:JSON.parse(key)})}),j=await r.json();
+   if(r.ok&&!j.held&&key===arrLayoutKey&&!ap){arrLayoutKey="";arrRelayout();return}}catch(e){}
+  arrWait(key)},5000)}
 let arrLaid=-1;       // the arrangement the playhead is in
 async function arrRelayout(){const a=curArr();const key=a?JSON.stringify(a.sequence):"";if(key===arrLayoutKey)return;arrLayoutKey=key;
  // playing: keep going through an edit (same arrangement), picking up again at the same time in the new layout
@@ -65,7 +73,8 @@ async function arrRelayout(){const a=curArr();const key=a?JSON.stringify(a.seque
  if(!a||!a.sequence.length){arrLayout=null;return}
  const r=await fetch("api/arrangement/layout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sequence:a.sequence})});
  const j=await r.json();if(key!==arrLayoutKey)return;arrLayout=r.ok?j:{error:j.error,blocks:[]};arrLayout.of=key;
- const g=guideStem();if(g&&j.guide_file&&j.guide_file!==g.file){delete bufP[g.file];delete soloBuf[g.file];g.file=j.guide_file}   // cues added from the cue folder
+ guideFresh(j);const g=guideStem();if(g&&j.guide_file)g.file=j.guide_file;      // cues added from the cue folder
+ if(arrLayout.held)arrWait(key);
  if(keep!==null){const u=apUntil;apStop();apUntil=u;if(arrLayout.beats){apP=Math.min(keep,Math.max(0,arrLayout.beats-(S.numerator||4)));apPlay();apShown=apPart(apP)}else apP=0}
  else if(!ap)apP=Math.min(apP,Math.max(0,(arrLayout.beats||0)-(S.numerator||4)));
  if(tab==="arrange")draw()}

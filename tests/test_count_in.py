@@ -170,3 +170,38 @@ def test_an_imported_song_keeps_its_own_guide_apart_from_the_count(tmp_path):
     assert [(x.dst_start, x.dst_end) for x in mine] == [(at - 4, at + si.COUNT_RING)]
     nxt = next(x for x in r if x.dst_start == at + si.COUNT_RING)
     assert nxt.src_start == ps[-1].src_start + si.COUNT_RING                                       # its own Guide goes on from there
+
+
+def test_a_count_waits_while_another_mac_edits_the_song_and_goes_in_after(tmp_path):
+    import json
+    import threading
+    import time
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+    from bridgework import shared
+    f, _ = _song(tmp_path)
+    lock = f / si.OUTPUT_FOLDER / shared.LOCK_FILE
+    server = ThreadingHTTPServer(("127.0.0.1", 0), editor.make_handler(f))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def layout(*bars):
+        req = urllib.request.Request(f"http://127.0.0.1:{server.server_port}/api/arrangement/layout", method="POST",
+                                     data=json.dumps({"sequence": ["Intro", "Verse", _count("Chorus", *bars)]}).encode(),
+                                     headers={"Content-Type": "application/json", "X-Editor-Session": "me"})
+        return json.loads(urllib.request.urlopen(req).read())
+
+    def held_by(**who):
+        shared.write_json(lock, {"session": "them", "beat": time.time(), "since": time.time(), "person": "Jess", "mac": "Booth Mac", **who})
+    try:
+        held_by(app="another", mac_id="another")
+        got = layout(1)
+        assert got["held"].startswith("Jess on Booth Mac") and not got["blocks"][-1]["counts"][0]["ok"]
+        lock.unlink()
+        got = layout(1)
+        assert "held" not in got and got["blocks"][-1]["counts"][0]["ok"]
+        rev = got["guide_rev"]
+        held_by(app=shared.APP_ID)                                  # another window of this Mac's: nothing to wait for
+        got = layout(1, 3)
+        assert "held" not in got and all(c["ok"] for c in got["blocks"][-1]["counts"]) and got["guide_rev"] > rev
+    finally:
+        server.shutdown()
