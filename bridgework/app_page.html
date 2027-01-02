@@ -538,6 +538,45 @@ button.cell:hover{filter:brightness(1.15)}
 .ifield .big{font-size:15px;color:var(--blue-hi)}
 .ifield .big.green{color:var(--green)}.ifield .big.amber{color:var(--attn)}.ifield .big.blue{color:var(--blue)}.ifield .big.faint{color:var(--faint)}
 .opt{display:flex;flex-direction:column;gap:8px}
+/* MIDI controllers (controllers.js) */
+.ctcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-bottom:18px}.ctcards.three{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px}
+.ctcard{display:flex;flex-direction:column;gap:4px;text-align:left;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--text);min-width:0}
+.ctcard:hover{border-color:var(--n39)}.ctcard.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.ctcard b{font-size:14px}.ctcard small{color:var(--dim);font-size:12px;min-height:15px}.ctcard.add{border-style:dashed;background:transparent;align-items:center;justify-content:center;color:var(--dim);min-height:120px}
+.ctth{height:112px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--n08);overflow:hidden;margin-bottom:4px;color:var(--dim);--ctw:400px;--ctk:.25}
+.ctth.mpk{--ctw:560px;--ctk:.3}.ctth.nano{--ctw:760px;--ctk:.23}.ctth.wide{--ctw:560px;--ctk:.3}
+.ctth>span{width:calc(var(--ctw)*var(--ctk));height:0;flex:none;display:flex;align-items:center}.ctth>span>*{width:var(--ctw);flex:none;transform:scale(var(--ctk));transform-origin:0 50%}
+.ctth.photo>span{width:100%;height:100%}.ctth.photo>span>*{width:100%;height:100%;transform:none;border:0}.ctth.photo img{height:100%;object-fit:cover}.ctth.photo .ctpad{display:none}
+.ctth .ctpad b{font-size:34px}.ctth .ctpad.flat b{font-size:22px}
+.cted{border-top:1px solid var(--line);padding-top:16px}
+.ctrec{display:flex;align-items:center;gap:14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);margin-bottom:16px}.ctrec.on{border-color:var(--red-line2);background:var(--red-bg)}
+.ctrec .btn{min-width:104px}#ctsay{font-weight:600}
+.ctwork{display:grid;grid-template-columns:minmax(0,480px) minmax(260px,1fr);gap:26px;align-items:start}.ctwork.tall{grid-template-columns:minmax(0,1fr)}
+@media(max-width:1150px){.ctwork{grid-template-columns:minmax(0,1fr)}}
+.ctpanel h3{margin:0 0 4px;font-size:16px}.ctrow{display:grid;grid-template-columns:70px minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid var(--line)}.ctrow:first-of-type{border-top:0}.ctrow>.dim{padding-top:6px}
+.ctdoes{display:flex;flex-wrap:wrap;gap:6px}.ctdoes .chip{min-width:34px;justify-content:center}.ctdoes .chip.used{opacity:.55}
+.ctdev{background:linear-gradient(var(--n17),var(--n11));border:1px solid var(--n25);border-radius:14px;padding:16px;color:var(--soft)}
+.ctgrid{display:grid;gap:8px}
+.ctpad{position:relative;min-width:0;aspect-ratio:1;border-radius:8px;border:1px solid var(--n32);background:var(--n22);color:var(--dim);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:3px;font-size:11.5px;line-height:1.15;text-align:center;overflow:hidden}
+.ctpad b{font-size:22px;line-height:1}.ctpad span{max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+button.ctpad:hover{border-color:var(--n59)}
+.ctpad.s{background:var(--accent-bg);border-color:var(--accent);color:var(--accent-lt)}.ctpad.go{background:var(--green-bg);border-color:var(--green);color:var(--green)}.ctpad.st{background:var(--red-bg);border-color:var(--red-line2);color:var(--red-lt)}.ctpad.off{opacity:.45}
+.ctpad.sel{outline:3px solid var(--text);outline-offset:1px;overflow:visible}
+.ctpad.flat{aspect-ratio:auto;border-radius:5px;padding:4px 2px;font-size:9.5px;min-height:36px;gap:2px}.ctpad.flat b{font-size:13px}.ctpad.flat span{-webkit-line-clamp:1}
+.ctknob{display:block;flex:none;border-radius:50%;background:radial-gradient(var(--n25),var(--n08));border:1px solid var(--n39);position:relative}
+.ctknob:not(.stick):after{content:"";position:absolute;left:calc(50% - 1px);top:8%;width:2px;height:40%;background:var(--n74);transform-origin:50% 105%;transform:rotate(var(--ctr))}
+.ctbtn{font-style:normal;border:1px solid var(--n32);border-radius:5px;background:var(--n17);color:var(--dim);font-size:8.5px;text-align:center;padding:5px 2px;line-height:1.15}
+.ctknobs{display:grid;grid-template-columns:1fr 1fr;gap:12px 8px;justify-items:center}.ctknobs.four{grid-template-columns:repeat(4,1fr);gap:12px 6px}
+.ctmpd{display:grid;grid-template-columns:86px minmax(0,1fr);gap:16px}.ctside{display:flex;flex-direction:column;justify-content:space-between;gap:12px}.ctbtns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ctmpk .cttop{display:grid;grid-template-columns:54px minmax(0,1fr) 126px;gap:14px;align-items:center}.ctstick{display:grid;gap:10px;justify-items:center}.ctstick .ctbtn{padding:5px 6px}
+.ctkeys{position:relative;height:80px;display:flex;gap:2px;margin-top:14px}.ctkeys i{flex:1;background:var(--n74);border-radius:0 0 4px 4px}.ctkeys i.bk{position:absolute;width:4%;height:60%;margin-left:-2%;background:var(--n04);border-radius:0 0 3px 3px}
+.ctnano{display:grid;grid-template-columns:minmax(190px,2.6fr) repeat(8,minmax(0,1fr));gap:8px;min-width:640px}.cttrans{display:grid;grid-template-columns:repeat(5,1fr);gap:6px 4px;align-content:space-between;padding-right:8px}
+.ctstrip{display:grid;gap:8px;justify-items:center;border-left:1px solid var(--n25);padding-left:8px}.ctsmr{display:grid;grid-template-columns:minmax(0,1fr) 12px;gap:6px;width:100%}.ctsmr .ctpad{grid-column:1}
+.ctfader{grid-column:2;grid-row:1/4;border-radius:4px;background:var(--n08);position:relative}.ctfader:after{content:"";position:absolute;left:-2px;right:-2px;height:16px;top:var(--ctf);border-radius:3px;background:var(--n46)}
+.ctwork>div:first-child,.ctlive{overflow-x:auto;padding:3px}.ctlive>.ctdev{max-width:560px;margin:0 auto}.ctlive>.ctmpd{max-width:430px}.ctlive>.ctnano{max-width:none}.ctlive>.ctphoto{max-width:480px;margin:0 auto}#ctsvc .ctth{height:88px}
+.ctphoto{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden}.ctphoto img{display:block;width:100%}.ctphoto.add{cursor:crosshair}
+.ctpad.dot{position:absolute;transform:translate(-50%,-50%);width:52px;border-radius:50%;box-shadow:0 2px 8px var(--n04);background-color:var(--n15)}.ctpad.dot b{font-size:18px}.ctpad.dot span{font-size:9.5px}
+.ctpad.dot.s{background:var(--accent);color:var(--accent-ink)}.ctpad.dot.go{background:var(--green);color:var(--green-ink)}.ctpad.dot.st{background:var(--red-strong)}
 .optrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 select.in,input.in,textarea.in{font:inherit;padding:7px 10px;border-radius:6px;border:1px solid var(--line2);background:var(--raise);color:var(--text)}
 input.in.wide{width:100%}
@@ -797,6 +836,10 @@ button.brand:not(.on):hover::after,button.brand:not(.on):focus-visible::after{op
 .chsaid{flex:1;min-width:0;max-height:7.5em;overflow:auto;white-space:pre-line;overflow-wrap:anywhere}
 .chopen{flex:none;display:inline-flex;align-items:center;gap:7px;padding:7px 9px;border:0;border-radius:7px;background:none;color:var(--soft);font-size:13px;white-space:nowrap}.chopen:hover{background:var(--panel2);color:var(--text)}
 #chmenu{position:fixed;z-index:60;width:390px;max-width:calc(100vw - 16px);padding:11px 8px 8px;border:1px solid var(--line2);border-radius:12px;background:var(--pop);box-shadow:0 20px 60px rgba(0,0,0,.55)}
+.chwas{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0;font-size:14px}.chwas dt{color:var(--dim)}.chwas dt.chof{grid-column:1/-1;color:var(--text);font-weight:600}.chwas dd{margin:0;display:flex;flex-wrap:wrap;gap:0 9px}
+.chtable{border:1px solid var(--line2);border-radius:12px;background:var(--panel);overflow:hidden;font-size:14px;line-height:1.4;max-width:600px;white-space:normal}.chtable table{width:100%;border-collapse:collapse}.chtable th{padding:9px 16px 5px;background:none;text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:400;color:var(--dim);text-align:left}.chtable td{padding:8px 16px;border-top:1px solid var(--line);overflow-wrap:anywhere}.chtable .on td{font-weight:600}
+.chnote,.chmorerows{padding:9px 16px;border:0;border-top:1px solid var(--line);color:var(--dim);font-size:13px}.chmorerows{display:block;width:100%;background:none;text-align:left}.chmorerows:hover{color:var(--text);background:var(--panel2)}
+.chtablerow .chtable{flex:1;max-width:none;border:0;background:none;max-height:min(300px,40vh);overflow:auto}.chtablerow .chtable :is(th,td),.chtablerow :is(.chnote,.chmorerows){padding-left:0}
 .chmini{display:flex;gap:3px;padding:2px 6px 9px}.chmini span{flex:1 1 0;min-width:0;height:22px;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:4px;color:#fff;font-size:10.5px;font-weight:600}.chmini .on{box-shadow:0 0 0 2px var(--text)}.chmini .off{opacity:.4}
 #chmenu button{display:flex;align-items:center;gap:11px;width:100%;min-height:40px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--text);text-align:left}#chmenu button.on{background:var(--accent-bg2);font-weight:600}#chmenu button:hover{background:var(--n19)}#chmenu button.on:hover{background:var(--accent-bg2)}
 #chmenu button i{flex:none;width:12px;height:12px;border-radius:3px}#chmenu button em{flex:1;text-align:right;font-style:normal;font-weight:400;font-size:13px;color:var(--dim)}
@@ -913,7 +956,7 @@ function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=p
 let LASTHASH=location.hash;
 window.addEventListener("hashchange",()=>{
  if(!SKIPGUARD&&LASTHASH!==location.hash&&unsaved()){const to=location.hash;history.replaceState(null,"",LASTHASH);leaveFor(to);return}
- SKIPGUARD=false;foldReset();setMsg="";STM=null;PS=null;LYM=null;RHS=null;RHT=null;SPE=null;LM=null;lmTry=null;SETDIRTY=SETSAVE=null;LASTHASH=location.hash;route()});
+ SKIPGUARD=false;foldReset();setMsg="";STM=null;PS=null;LYM=null;RHS=null;RHT=null;SPE=null;LM=null;lmTry=null;CT=null;SETDIRTY=SETSAVE=null;LASTHASH=location.hash;route()});
 window.addEventListener("beforeunload",e=>{if(unsaved()){e.preventDefault();e.returnValue=""}});
 function quietEditor(){try{const w=document.getElementById("ed").contentWindow;w.stop&&w.stop();w.stopSolo&&w.stopSolo();w.ctStop&&w.ctStop(true)}catch(e){}}
 
@@ -2522,7 +2565,7 @@ function renderEdbar(){const b=document.getElementById("edbar");b.innerHTML="";
   edBtn("Import ▾","import","Bring lyrics, Español or a checked sheet into this song"),
   edBtn("Export ▾","export","Make one of this song's files"),
   ED.made?edBtn("⋯","more","Rename song"):"",
-  h("button",{class:"btn"+(ED.dirty?" warn":""),title:ED.dirty?"Unsaved changes. Save everything in this song (⌘S)":"Save everything in this song (⌘S)",onclick:()=>edSend({tb:"save"})},ED.dirty?"Save •":"Save"),
+  h("button",{class:"btn"+(ED.dirty?" primary":""),title:ED.dirty?"Unsaved changes. Save everything in this song (⌘S)":"Save everything in this song (⌘S)",onclick:()=>edSend({tb:"save"})},ED.dirty?"Save •":"Save"),
   edBuild(s))}
  if(pickOpen){const w=pickQ.trim().toLowerCase();const inp=h("input",{class:"search",style:"width:100%",placeholder:"Search songs…",value:pickQ,"aria-label":"Search songs",
    oninput:e=>{pickQ=e.target.value;renderEdbar();const n=document.querySelector(".pop input");n.focus();n.setSelectionRange(pickQ.length,pickQ.length)},
@@ -2793,7 +2836,7 @@ async function loadSaved(){if(SV.savedBusy)return;SV.savedBusy=true;
 // a saved service opens from the Drive; Planning Center is only asked for a plan that hasn't been saved yet
 async function loadPlan(){if(!SV.plan||(!SV.st&&!/^local-/.test(SV.plan)))return;store("tb.app.st",SV.st);store("tb.app.plan",SV.plan);SV.loading=true;SV.P=null;SV.sel=null;SV.closed=ALLFOLDED();render();
  try{SV.P=await api(planUrl());SV.err=""}catch(e){SV.err=e.message}SV.loading=false;
- if(SV.selAfterLoad&&SV.P){const k=SV.P.items.findIndex(y=>String(y.id)===SV.selAfterLoad);if(k>=0)SV.sel="r"+k}SV.selAfterLoad=null;if(!SV.sel&&ed.folder)svcFollow();render();
+ if(SV.selAfterLoad&&SV.P){const k=SV.P.items.findIndex(y=>String(y.id)===SV.selAfterLoad);SV.sel=k>=0?"r"+k:SV.selAfterLoad.includes("|")?"t"+SV.selAfterLoad:null}SV.selAfterLoad=null;if(!SV.sel&&ed.folder)svcFollow();render();
  if(SV.reviewAfterLoad){SV.reviewAfterLoad=false;if(SV.P)refreshLive()}}
 // read Planning Center again, keeping the page as it is
 async function refreshLive(){if(!SV.plan||SV.refreshing)return;SV.refreshing=true;render();
@@ -3155,6 +3198,7 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
  if(PR){foot.append(h("span",{class:"label",text:"Production"}),chip(SV.sel==="ltc","LTC",pick("ltc"),{again:true}),
   ...PR.video_tracks.map(v=>chip(SV.sel==="vid:"+v.name,v.name,pick("vid:"+v.name),{again:true})),
   PR.trigger_tracks.length?chip(String(SV.sel||"").startsWith("trig:"),"Drum triggers ×"+PR.trigger_tracks.length,pick("trig:*"),{again:true}):"")}
+ if(SET&&SET.controllers&&P.items.some(r=>r.song))foot.append(h("span",{class:"label",text:"Controller"}),ctChip());
  if((P.left_out||[]).length)foot.append(h("span",{class:"label",text:"Left out"}),...P.left_out.map(x=>h("span",{class:"lochip"},h("span",{text:x.title}),
   h("button",{class:"linkb",title:"Put this item back in the Live set",onclick:()=>svEdit(S=>{S.left_out=(S.left_out||[]).filter(i=>String(i)!==String(x.id));if(!S.left_out.length)delete S.left_out},true)},"Put back"))));
  if(foot.childNodes.length)body.append(foot);
@@ -4536,15 +4580,19 @@ function spChecked(){svClose();render();const f=h("input",{type:"file",accept:".
   try{const r=await api("/api/service/spanish/checked",{st:SV.st,plan:SV.plan,csv:await file.text(),by});
    toast((r.songs.length?r.checked+" slides marked checked"+(r.changed?", "+r.changed+" changed":"")+" in "+r.songs.join(", ")+".":"Nothing changed.")+(r.notes.length?" "+r.notes.join(" "):""),!!r.notes.length&&!r.songs.length)}catch(e){toast(e.message,true)}}});
  document.body.append(f);f.click();setTimeout(()=>f.remove(),60000)}
-function setExportOpen(){svClose();render();
+function setExportOpen(asked){svClose();render();
  let p={},spare=true;try{p=JSON.parse(localStorage.getItem("bw.rhprefs"))||{};spare=!["play","keep"].includes(localStorage.getItem("bw.rhspare"))}catch(e){}
  SX={st:SV.st,plan:SV.plan,gap:defGap(),label:[SV.P&&SV.P.plan&&SV.P.plan.dates,SV.P&&SV.P.service_type].filter(Boolean).join(" · "),
   D:null,err:"",busy:false,stop:false,done:null,sel:null,job:null,fine:{},songOff:{},partOff:{},kinds:{focus:true,practice:true,...p.kinds},click:p.click!==false,guide:p.guide!==false,pads:recall("bw.rhpads","play")!=="off",
   down:[6,12,18].includes(p.down)?p.down:12,format:p.format==="m4a"?"m4a":"mp3",spare,frac:0,step:"",t0:0};
- setExportDraw();setExportLoad()}
+ if(asked&&asked.what){if(asked.kinds)SX.kinds={focus:asked.kinds.includes("focus"),practice:asked.kinds.includes("practice")};if(asked.format)SX.format=asked.format;
+  for(const k of asked.leave_out)SX[k]=false;SX.asked=asked}      // from the chat: what it was asked for
+ setExportDraw();return setExportLoad()}
 async function setExportLoad(){const my=SX,first=!my.D;
  try{const d=await api("/api/service/rehearsal/plan",{st:my.st,plan:my.plan,gap:my.gap});if(SX!==my)return;my.D=d;my.err="";
-  if(first&&d.scheduled.length)d.parts.forEach(p=>{if(!d.scheduled.includes(p))my.partOff[p]=true});
+  const A=my.asked;if(first&&A&&A.songs.length)d.songs.forEach(s=>{if(!A.songs.includes(s.item))my.songOff[s.item]=true});
+  if(first&&A&&A.parts.length)d.parts.forEach(p=>{if(!A.parts.includes(p))my.partOff[p]=true});
+  else if(first&&d.scheduled.length)d.parts.forEach(p=>{if(!d.scheduled.includes(p))my.partOff[p]=true});
   if(!d.formats[my.format])my.format=d.formats.mp3?"mp3":"m4a"}
  catch(e){if(SX!==my)return;my.err=e.message}
  setExportDraw()}
@@ -4602,7 +4650,7 @@ const setParts=()=>((SX.D&&SX.D.parts)||[]).filter(p=>!SX.partOff[p]);
 const setKinds=()=>["focus","practice"].filter(k=>SX.kinds[k]);
 function setExportDraw(){if(!SX){closePopup("setx");return}
  const D=SX.D,dis=SX.busy||null;
- const chip=(on,label,set,title,off)=>h("button",{class:"btn small"+(on?" on":""),"aria-pressed":on?"true":"false",title:title||null,disabled:dis||off||null,onclick:()=>{set();SX.done=null;setExportDraw()}},label);
+ const chip=(on,label,set,title,off)=>h("button",{class:"btn small"+(on?" on":""),"aria-pressed":on?"true":"false",title:title||null,disabled:dis||off||null,onclick:()=>{set();SX.asked=null;SX.done=null;setExportDraw()}},label);
  const row=(label,...kids)=>[h("span",{class:"dim",text:label}),h("div",{class:"optrow"},...kids)];
  const kids=[];
  let ready=false;
@@ -4627,7 +4675,7 @@ function setExportDraw(){if(!SX){closePopup("setx");return}
   kids.push(setPicture(marks),h("div",{class:"dim",style:"font-size:12px;margin-top:-6px",title:"Songs follow the service's timing, each in its key and arrangement here, with a short silence where playback pauses. Pads between songs and on songs play as in the service.",
    text:D.songs.length?"Click a song to leave it out."+(D.strip.some(x=>x.n==null&&!x.out)?" The narrow items aren't in the files.":""):"No songs here can be mixed."}),open?setCard(open):"");
   kids.push(h("div",{class:"form"},...rows));
-  if(D.scheduled.length)kids.push(h("div",{class:"dim",style:"font-size:12px",text:"Parts start on for the positions scheduled in Planning Center: "+D.scheduled.join(", ")+"."}));
+  if(D.scheduled.length&&!(SX.asked&&SX.asked.parts.length))kids.push(h("div",{class:"dim",style:"font-size:12px",text:"Parts start on for the positions scheduled in Planning Center: "+D.scheduled.join(", ")+"."}));
   D.notes.forEach(n=>kids.push(h("div",{class:"warnbox",text:n})))}
  if(SX.busy)kids.push(SX.bar.el);
  if(SX.err)kids.push(h("div",{class:"errbox",role:"alert",text:SX.err}));
@@ -4651,8 +4699,8 @@ async function setPads(got,pads){const recs=[];for(const p of pads){const rec=aw
  return recs.length===pads.length}
 async function setExportRun(){const my=SX,songs=setSongs(),parts=setParts(),kinds=setKinds(),alive=()=>SX===my&&!my.stop;
  Object.assign(my,{busy:true,stop:false,err:"",done:null,bar:progBar()});my.bar.set(0,"Getting ready");
- try{localStorage.setItem("bw.rhprefs",JSON.stringify({kinds:my.kinds,click:my.click,guide:my.guide,down:my.down,format:my.format}));localStorage.setItem("bw.rhspare",my.spare?"mute":"play")}catch(e){}
- store("bw.rhpads",my.pads?"play":"off");setExportDraw();
+ if(!my.asked)try{localStorage.setItem("bw.rhprefs",JSON.stringify({kinds:my.kinds,click:my.click,guide:my.guide,down:my.down,format:my.format}));localStorage.setItem("bw.rhspare",my.spare?"mute":"play")}catch(e){}
+ if(!my.asked)store("bw.rhpads",my.pads?"play":"off");setExportDraw();
  let job="",frame=null,title="",service="";const notes=[],mixes=[];for(const p of parts)for(const k of kinds)mixes.push([p,k]);
  const total=songs.length+0.6;
  try{const s=await api("/api/service/rehearsal/start",{st:my.st,plan:my.plan,format:my.format});job=s.job;service=s.folder;
@@ -4761,7 +4809,7 @@ function colorsForm(CS){const box=h("div",{class:"form"});
    note("Each song in a service gets the next color, starting over after the last. A song's own set uses the first. Click a color to change it.")),
   h("span",{class:"dim"},"Tracks in a song"),h("div",{},tracks,note(CS.tracks==="group"?"Every track takes its song group's color.":"Each track keeps its color from the MultiTracks download (drums, bass, guitars… each their own).")),
   h("span",{class:"dim"},"Clips in a song"),h("div",{},clipsRow,note((CS.clips==="group"?"Every clip takes its song group's color":"Each clip keeps its track's color from the MultiTracks download")+", whatever color the track is. Click, Guide and Reference clips match their own track.")),
-  ...one("productions","PRODUCTIONS group","the template's group"),
+  ...one("productions","PRODUCTIONS group","LTC, videos and trigger enables"),
   h("span",{class:"dim"},"Tracks in PRODUCTIONS"),h("div",{},prodTracks,note(CS.productions_tracks==="group"?"Every track in the PRODUCTIONS group (LTC, videos, trigger enables) takes the group's color.":"Each track in the PRODUCTIONS group keeps the color it has in the Live template.")),
   ...one("click","Click","the Click +CLICK track"),
   ...one("guide","Guide","the Guide +GUIDE track"),
@@ -4970,13 +5018,20 @@ function cueDeviceRows(PR,T){const list=PS.cue_devices,field=(label,el)=>h("labe
   h("div",{class:"optrow",style:"gap:8px;margin-top:8px"},add("midi"),add("osc")),
   h("p",{class:"ro-note",style:"margin:10px 0 0",text:"Bridgework makes a track for each device that has cues, so the template doesn't need one. OSC is sent by AbleSet Pro."+(PR.midi_outputs.length?"":" No MIDI outputs found on this Mac.")}))}
 let PS=null;     // the production settings being edited: {rig, video_tracks, trigger_tracks, ltc, cue_devices, countdowns, countdown_types}
+let PSB="";      // what was saved when PS was last in step with it
+// what's being edited, after the files or the saved settings were read again: nothing edited, so as saved; else the edits
+// stay, and the countdowns are the files there are now
+function psFollow(ps,base,now){if(JSON.stringify(ps)===base)return now;
+ const was=JSON.parse(base).countdowns,C={};
+ for(const f of Object.keys(now.countdowns)){const e=ps.countdowns[f];C[f]=e&&JSON.stringify(e)!==JSON.stringify(was[f])?e:now.countdowns[f]}
+ return Object.assign({},ps,{countdowns:C})}
 const OUTS=[...Array(16)].map((_,i)=>(2*i+1)+"/"+(2*i+2)).concat([...Array(32)].map((_,i)=>String(i+1)));
 const MONO=[...Array(32)].map((_,i)=>String(i+1)).concat([...Array(16)].map((_,i)=>(2*i+1)+"/"+(2*i+2)));
 function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
  const saved=()=>({video_tracks:PR.video_tracks.map(v=>Object.assign({},v)),trigger_tracks:PR.trigger_tracks.map(v=>Object.assign({},v)),ltc:Object.assign({},PR.ltc),cue_devices:PR.cue_devices.map(v=>Object.assign({},v)),
   rig:{pad_default:PR.rig.pad_default,pads_aux:PR.rig.pads_aux,drum_aux:PR.rig.drum_aux,drum_in:{...PR.rig.drum_in}},
   countdowns:JSON.parse(JSON.stringify(PR.countdowns||{})),countdown_types:JSON.parse(JSON.stringify(PR.countdown_types||{}))});
- if(!PS)PS=saved();
+ {const now=JSON.stringify(saved());if(!PS)PS=saved();else if(now!==PSB)PS=psFollow(PS,PSB,saved());PSB=now}
  const dirty=JSON.stringify(PS)!==JSON.stringify(saved());
  const TR=T.rig||{},LV=TR.levels||{};
  // the template's track a Settings one is a copy of: the one with its name, else the first
@@ -5002,7 +5057,7 @@ function productionSettings(sec,save,m){const PR=SET.production,T=PR.template;
   h("button",{class:"btn small","aria-label":"Move "+v.name+" up",disabled:i===0,onclick:()=>{list.splice(i-1,0,list.splice(i,1)[0]);render()}},"↑"),
   h("button",{class:"btn small danger","aria-label":"Remove "+v.name,onclick:()=>{list.splice(i,1);render()}},"Remove")));
  const head=(third)=>h("div",{class:"optrow",style:"gap:8px;padding:2px 0 8px;font-size:12px"},h("span",{class:"dim",style:"width:210px",text:"Name"}),h("span",{class:"dim",style:"width:172px",text:"Output"}),h("span",{class:"dim",style:"width:94px",text:"Volume"}),h("span",{class:"dim",text:third||"Default file (a service can pick another)"}));
- const rescan=h("button",{class:"btn small",title:"Look in Config/Videos and Config/Production again",onclick:async()=>{await loadSettings();setMsg="Looked again: "+(SET.production.video_files.length)+" video file"+(SET.production.video_files.length===1?"":"s")+", "+(SET.production.production_files.length)+" other file"+(SET.production.production_files.length===1?"":"s")+".";render()}},"Refresh files");
+ const rescan=h("button",{class:"btn small",title:"Look in Config/Videos and Config/Production again",onclick:async()=>{setMsg="";await loadSettings();if(setMsg)return;setMsg="Looked again: "+(SET.production.video_files.length)+" video file"+(SET.production.video_files.length===1?"":"s")+", "+(SET.production.production_files.length)+" other file"+(SET.production.production_files.length===1?"":"s")+".";render()}},"Refresh files");
  settingsBar(m,{dirty:()=>JSON.stringify(PS)!==JSON.stringify(saved()),extra:[rescan],label:"Save production tracks",undo:()=>{PS=null;render()},
   save:async()=>{await save({rig:PS.rig,video_tracks:PS.video_tracks,trigger_tracks:PS.trigger_tracks,ltc:PS.ltc,cue_devices:PS.cue_devices,countdowns:PS.countdowns,countdown_types:PS.countdown_types},"Saved for every Mac.");if(!/^Saved/.test(setMsg))return;PS=null;edSend({tb:"cueDevices",devices:SET.production.cue_devices});render()}});
  const freeOut=()=>{const used=new Set(PS.trigger_tracks.map(t=>t.out).concat(PR.ltc.out||(T.ltc?T.ltc.out:"")));for(let n=26;n<=64;n++)if(!used.has(String(n)))return String(n);return ""};
@@ -5071,7 +5126,10 @@ function countdownSettings(sec,PR){const files=PR.video_files,C=PS.countdowns,TY
      ...known.filter(f=>f!==d).map(f=>{const on=alts.includes(f);return chip(on,fileBase(f),on?"Offered in services. Click to take it off.":"Click to offer it in services",()=>{const e=entry(id,name);e.alternates=on?e.alternates.filter(x=>x!==f):[...e.alternates,f];render()})}),
      known.filter(f=>f!==d).length?"":h("span",{class:"dim",text:"Put more files in Config/Videos"}))))};
  return sec("cd-h","Countdowns","Each service type's default, picked by itself when a plan comes in",h("div",{},
-  files.length?h("div",{},...fileRows):h("div",{class:"amber",text:"No files in Config/Videos yet. Put the countdown files (WAV, AIFF, MOV or MP4) there, then Refresh files."}),
+  h("div",{class:"optrow",style:"flex-wrap:nowrap;gap:10px;margin-bottom:12px"},h("button",{class:"btn small",style:"flex:none",title:"Open Config/Videos in Finder",onclick:()=>reveal({sub:"Videos"})},"Show Videos folder"),
+   files.length?h("span",{class:"ro-note",text:"These are the files in Config/Videos on the shared drive. To add or remove a countdown, change what's in that folder, then Refresh files."}):
+    h("span",{class:"amber",text:"No files in Config/Videos yet. Put the countdown files (WAV, AIFF, MOV or MP4) in that folder, then Refresh files."})),
+  files.length?h("div",{},...fileRows):"",
   h("p",{class:"ro-note",style:"margin:4px 0 12px",text:"Ends at, Key and Match key belong to the file, wherever it plays. A countdown can have a second file that plays with it in sync (say the last song, pitched to the first song's key); a second file isn't a countdown on its own. A service can still change the key and Match key for itself."}),
   ...ids.map(id=>typeRow(id,names[id]||(TY[id]&&TY[id].name)||"Service type "+id,"")),
   PCF&&!PCF.busy&&!PCF.err&&!ids.length?h("p",{class:"dim",text:"No Planning Center service types in the Library yet. Add a Planning Center folder or service type to the Library to give it its own countdown."}):"",
@@ -5084,22 +5142,6 @@ let SETDIRTY=null,SETSAVE=null;     // asks the open settings page whether it ha
 // One save bar for every settings page that has a Save: always the first thing, in the same place.
 // o: {dirty(): are there unsaved changes, save(): saves them, undo(): puts the saved values back,
 //     label: the Save button's name, extra: buttons to show at the left}
-// Settings > Controllers: the MIDI note that starts each song in a service's Live set, beside the key that always does
-const noteName=n=>["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][n%12]+(Math.floor(n/12)-2);     // as Live writes it: 60 is C3
-function controllerSettings(sec,save,m){const N=SET.song_notes,D=SET.song_notes_default;
- const ch=h("select",{class:"in",id:"snch"},...[...Array(16)].map((_,i)=>h("option",{value:String(i+1),selected:N.channel===i+1,text:String(i+1)})));
- const rows=N.notes.map((v,i)=>{const name=h("span",{class:"dim mono",style:"width:44px"}),box=h("input",{class:"in",id:"sn"+(i+1),type:"number",min:0,max:127,value:v==null?"":String(v),placeholder:"None",style:"width:90px","aria-label":"MIDI note for song "+(i+1)});
-  const say=()=>{const t=box.value.trim(),n=+t;name.textContent=t!==""&&Number.isInteger(n)&&n>=0&&n<=127?noteName(n):""};box.addEventListener("input",say);say();return {box,name,say}});
- const now=()=>({channel:+ch.value,notes:rows.map(r=>r.box.value.trim()===""?null:+r.box.value)});
- const usual=h("button",{class:"btn small",title:"Put back the channel and notes Bridgework came with",onclick:()=>{ch.value=String(D.channel);rows.forEach((r,i)=>{r.box.value=String(D.notes[i]);r.say()});ch.dispatchEvent(new Event("change",{bubbles:true}))}},"Reset to built-in");
- settingsBar(m,{dirty:()=>JSON.stringify(now())!==JSON.stringify({channel:N.channel,notes:N.notes}),save:()=>save({song_notes:now()},"Saved for every Mac. Sets built from now on use these."),undo:()=>render()});
- const cell=(t,w)=>h("span",{class:"dim",style:"font-size:12px;width:"+w+"px",text:t});
- return [sec("songn-h","Song shortcuts","Jump to a song in the Live set from a MIDI controller or the keyboard",h("div",{},
-  h("div",{class:"optrow",style:"margin-bottom:14px"},h("label",{for:"snch",class:"dim",style:"width:132px"},"MIDI channel"),ch),
-  h("div",{class:"optrow",style:"margin-bottom:6px"},cell("Song",60),cell("Key",64),cell("MIDI note",90)),
-  ...rows.map((r,i)=>h("div",{class:"optrow",style:"margin-bottom:6px"},h("label",{for:"sn"+(i+1),style:"width:60px",text:String(i+1)}),h("span",{class:"mono",style:"width:64px",text:String(i+1)}),r.box,r.name)),
-  h("div",{class:"optrow",style:"margin-top:10px"},usual),
-  h("p",{class:"ro-note",style:"margin:12px 0 0",text:"Songs are numbered as in the service order; other items don't count. Leave a note blank for a song with only its key. Key 0 goes to the Call to Worship. Sets that are already built keep the notes they have."})))]}
 function settingsBar(m,o){
  const note=h("span",{class:"amber",role:"status"}),undo=h("button",{class:"btn small",onclick:()=>{for(const x of m.querySelectorAll("[data-typed]"))delete x.dataset.typed;o.undo()}},"Undo changes"),
   sv=h("button",{class:"btn primary",onclick:o.save},o.label||"Save");
@@ -5116,7 +5158,7 @@ function settingsView(){SETDIRTY=SETSAVE=null;if(!SET){loadSettings();return h("
   h("div",{class:"foot",style:SET.packaged?"margin-top:8px":null,text:"Saved on this Mac in "+SET.app_config}));
  const m=h("main",{class:"center",style:"max-width:1100px"});
  if(SET.newer)m.append(h("div",{class:"warnbox",role:"status",text:"The shared settings (Config/settings.json) were saved by a newer version of Bridgework, so this Mac won't change them. Update this Mac (Settings > Updates)."}));
- if(setMsg)m.append(h("div",{class:/^Saved|^Signed/.test(setMsg)?"okbox":"errbox",text:setMsg}));
+ if(setMsg)m.append(h("div",{class:/^Saved|^Signed|^Looked/.test(setMsg)?"okbox":"errbox",text:setMsg}));
  let cards=0;
  const sec=(id,title,sub,...body)=>foldCard({id,title,sub,body,first:!cards++,open:id==="mig-h"||(id==="tpl-h"&&!SET.template.exists)||(id==="rht-h"&&toolsMissing())});
  const save=async(body,msg)=>{try{SET=await api("/api/app/settings",body);setMsg=msg||"Saved.";if(body.root){L=null;ed.folder=null;loadLibrary(true)}}catch(e){setMsg=e.message}render()};
@@ -5142,8 +5184,12 @@ function settingsView(){SETDIRTY=SETSAVE=null;if(!SET){loadSettings();return h("
    h("span",{class:"dim"},"Services"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.services}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Services"})},"Show")),
    h("span",{class:"dim"},"Config"),h("div",{class:"optrow"},h("span",{class:"mono",text:SET.config}),h("button",{class:"btn small",onclick:()=>reveal({sub:"Config"})},"Show")),
    h("div",{class:"full ro-note",text:"The Tracks folder is the one on the shared drive that holds Library, Services and Config (Productions/Tracks). Every computer points at the same folder."}))));
-  m.append(sec("tpl-h","Live template","Every song and service set is built from it",h("div",{class:"form"},
-   h("span",{class:"dim"},"Template"),h("span",{class:"mono",text:SET.template.path}),
+  m.append(sec("tpl-h","Live template","The sounds and effects in the sets Bridgework builds",h("div",{class:"form"},
+   h("span",{class:"dim"},"Sounds"),h("span",{text:"Pads and Drum Pad"}),
+   h("span",{class:"dim"},"Effects"),h("span",{text:"On the Aux Returns, the Main and the production tracks"}),
+   h("span",{class:"dim"},"Extra tracks"),h("span",{text:"Any of your own: in a group for service sets, outside a group for song sets"}),
+   h("div",{class:"full ro-note"},"Outputs, MIDI ports and volumes are picked in ",h("a",{href:"#settings/stems/aux-h"},"Stems"),", ",h("a",{href:"#settings/production"},"Production tracks")," and ",h("a",{href:"#settings/propresenter/midi-h"},"Lyrics"),". Anything left blank there comes from the template."),
+   h("span",{class:"dim"},"File"),h("span",{class:"mono",text:SET.template.path}),
    h("span",{class:"dim"},"Status"),SET.template.exists?h("span",{class:"green",text:"● Found"}):h("span",{class:"red",text:"✕ Missing: builds won't work until Config/Template/Template.als is there"}),
    h("span",{}),h("div",{},h("button",{class:"btn small",onclick:()=>reveal({sub:"Template"})},"Show in Finder")))));
   if(recall("tb.app.dropmode",null))m.append(sec("keep-h","Dragging songs","Dropping a song on a folder",h("div",{class:"optrow"},h("span",{class:"dim",text:"Dragging a song onto a folder "+(recall("tb.app.dropmode")==="borrow"?"borrows":"moves")+" it without asking."}),
@@ -5204,7 +5250,7 @@ function settingsView(){SETDIRTY=SETSAVE=null;if(!SET){loadSettings();return h("
    undo:()=>{colorsState=sectState=null;colorPick=null;render()}})}
  if(setTab==="production")m.append(...productionSettings(sec,save,m));
  if(setTab==="stems")m.append(...stemsSettings(sec,save,m));
- if(setTab==="controllers")m.append(...controllerSettings(sec,save,m));
+ if(setTab==="controllers")m.append(sec("ctl-h","Controllers","The pads and buttons that start each song in the Live set",controllerPage(save,m)));
  if(setTab==="rehearsal")m.append(...rehearsalSettings(sec,save,m));
  if(setTab==="propresenter"){const PRX=SET.production,LT=tplRig().lyrics;if(!LYM)LYM={...PRX.rig.lyrics};
   const lym=h("div",{class:"optrow",style:"gap:8px"}),lymAgain=()=>{lymDraw();lym.dispatchEvent(new Event("change",{bubbles:true}))},lymDraw=()=>lym.replaceChildren(midiOutPick(LYM.port,v=>{LYM.port=v},PRX.midi_outputs,LT?"Template's ("+LT.port+", channel "+LT.channel+")":"Template's","MIDI output to ProPresenter",lymAgain),
@@ -5233,6 +5279,7 @@ function settingsView(){SETDIRTY=SETSAVE=null;if(!SET){loadSettings();return h("
  return h("div",{class:"cols"},side,m)}
 
 __FIND_JS__
+__CONTROLLERS_JS__
 __CHAT_JS__
 // ---- start ------------------------------------------------------------------------
 // the editor saves things the Library shows (arrangements, lyrics, builds): read it again when going back

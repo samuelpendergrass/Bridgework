@@ -79,7 +79,7 @@ const FIND=[
  {in:"Settings",t:"Your name and Planning Center sign-in",at:"Profile",to:"profile/prof-h",w:"name account login log sign in out connect pco planning center user profile my folders"},
  {in:"Settings",t:"Add new plans automatically",at:"Profile › Folders",to:"profile/fold-h",w:"folders automatic auto plans services recurring weeks broadcast decode mode acronym campus planning center"},
  {in:"Settings",t:"Where the Library is",at:"Library",to:"library/gen-h",w:"library folder location path drive root tracks shared config"},
- {in:"Settings",t:"Live template",at:"Library",to:"library/tpl-h",w:"template ableton live als set default missing"},
+ {in:"Settings",t:"Live template",at:"Library",to:"library/tpl-h",w:"template ableton live als set default missing sounds effects pads drum pad"},
  {in:"Settings",t:"Aux Returns and their outputs",at:"Stems",to:"stems/aux-h",w:"aux auxes return returns output outputs routing sends ears iem monitor names"},
  {in:"Settings",t:"Main and headphone outputs",at:"Stems",to:"stems/outs-h",w:"main master headphones headphone cue output outputs speakers interface"},
  {in:"Settings",t:"Stem rules",at:"Stems",to:"stems/rule-h",w:"stem stems rules routing aux automatic names goes output"},
@@ -90,13 +90,13 @@ const FIND=[
  {in:"Settings",t:"Live set colors",at:"Colors",to:"colors/col-h",w:"color colors colour ableton live tracks clips groups palette"},
  {in:"Settings",t:"Usual time between songs, and output",at:"Service defaults",to:"services/svc-h",w:"default defaults gap time between songs output main sends bumper buffer lyrics services every"},
  {in:"Settings",t:"Usual start after the countdown",at:"Service defaults",to:"services/open-h",w:"default countdown opening pad call to worship start first song straight length key change"},
- {in:"Settings",t:"Countdowns",at:"Production tracks",to:"production/cd-h",w:"countdown countdowns video timer default file length key"},
+ {in:"Settings",t:"Countdowns",at:"Production tracks",to:"production/cd-h",w:"countdown countdowns video timer default file length key files folder add remove"},
  {in:"Settings",t:"Pads and Drum Pad",at:"Production tracks",to:"production/prodt-h",w:"pad pads sound sounds default instrument template drone drum input midi aux return output"},
  {in:"Settings",t:"Video tracks",at:"Production tracks",to:"production/vid-h",w:"video videos output track file volume level"},
  {in:"Settings",t:"Drum trigger tracks",at:"Production tracks",to:"production/trg-h",w:"drum trigger triggers gate enable tone output volume"},
  {in:"Settings",t:"LTC output",at:"Production tracks",to:"production/ltc-h",w:"ltc timecode smpte lights lighting output volume"},
  {in:"Settings",t:"MIDI and OSC devices",at:"Production tracks",to:"production/cued-h",w:"midi osc device devices output channel port helix pedalboard lights lighting cues"},
- {in:"Settings",t:"Song shortcuts: MIDI notes and keys",at:"Controllers",to:"controllers/songn-h",w:"controller controllers midi note notes channel pad pads launchpad keyboard shortcut shortcuts locator locators jump"},
+ {in:"Settings",t:"MIDI controllers: pads that start songs",at:"Controllers",to:"controllers/ctl-h",w:"controller controllers midi note notes cc channel pads launchpad akai korg mpd mpk nano record keyboard shortcut shortcuts locator locators jump"},
  {in:"Settings",t:"Lyric text rules",at:"Lyrics",to:"propresenter/lr-h",w:"lyrics text rules comma punctuation characters remove question marks propresenter"},
  {in:"Settings",t:"Lyric editor snap",at:"Lyrics",to:"propresenter/le-h",w:"lyrics lyric snap grid tap timing"},
  {in:"Settings",t:"ProPresenter port, notes and library",at:"Lyrics",to:"propresenter/midi-h",w:"propresenter midi note notes slide library playlist connect cue channel output"},
@@ -187,7 +187,7 @@ const fdHere=()=>({library:"Library",editor:"Song",services:"Service",settings:"
 const fdInService=f=>!!(f&&SV.P&&SV.P.items.some(r=>r.song&&r.folder===f));
 // what was typed reads as looking for a place, so Return goes to the first one. A request or a question is the chat's to
 // answer, and its places are only offered: "mute the guitar" is a mix it can make, "mute" alone is where that's done
-const FDASKS=new Set("when who whom what whats why did was were has have last play plays played use skip leave without except mute cut remove drop take tag put turn make start end swap replace move give keep less more louder quieter softer instead then".split(" "));
+const FDASKS=new Set("when who whom what whats why did was were has have last play plays played use skip leave without except mute cut remove drop take tag put turn make start end swap replace move give keep less more louder quieter softer instead then build export".split(" "));
 const fdWhereAsk=text=>/^\s*(where|how (do|can|would|should) (i|we|you)|how to|go to|take me|open|jump to)\b/i.test(text);
 function fdLooking(text){const w=fdWords(text);return fdWhereAsk(text)||w.filter(x=>!FDSMALL.has(x)).length<2&&w.length<3||!w.some(x=>FDASKS.has(x))}
 // "where do I…" with nothing after it yet: everything there is

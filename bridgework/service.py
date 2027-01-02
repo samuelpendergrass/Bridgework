@@ -27,7 +27,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from . import als, arrange, song_lyrics, spanish_lyrics, tempo as tempo_lane
+from . import als, arrange, controllers, song_lyrics, spanish_lyrics, tempo as tempo_lane
 from . import rehearsal
 from . import song_import as si
 from .build_notes import Note, song_kind, song_note
@@ -558,82 +558,70 @@ def group_output(body: str, output: str) -> str:
 
 # --- writing ---------------------------------------------------------------------
 
-# Notes that start songs 1 to 9: a pad controller's rows of four, as in the Christmas Eve 2026 set (1-4 on one row,
-# 5-8 on the row below; 9 begins the row above, and 48 and 49 are Live's Play and Stop there). Like the keys, they stop at 9.
-# Settings > Controllers changes them (Config/settings.json "song_notes"); a None there is a song with no note
-SONG_NOTES_DEFAULT = {"channel": 10, "notes": [40, 41, 42, 43, 36, 37, 38, 39, 44]}
-
-
-def clean_song_notes(raw) -> dict:
-    """{"channel": 1 to 16, "notes": [nine notes, None for none]}; ValueError says what's wrong. None: the usual ones."""
-    if raw is None:
-        return {"channel": SONG_NOTES_DEFAULT["channel"], "notes": list(SONG_NOTES_DEFAULT["notes"])}
-
-    def whole(v, low, high, what):
-        try:
-            n = int(str(v).strip())
-        except ValueError:
-            n = low - 1
-        if not low <= n <= high:
-            raise ValueError(f"{what} must be a number from {low} to {high}.")
-        return n
-    most = len(SONG_NOTES_DEFAULT["notes"])
-    notes = raw.get("notes") if isinstance(raw, dict) else None
-    if not isinstance(notes, list) or len(notes) != most:
-        raise ValueError(f"There should be {most} song notes.")
-    out = [None if n is None or not str(n).strip() else whole(n, 0, 127, f"Song {i}'s note") for i, n in enumerate(notes, 1)]
-    for i, n in enumerate(out):
-        if n is not None and n in out[:i]:
-            raise ValueError(f"Songs {out.index(n) + 1} and {i + 1} have the same note, {n}.")
-    return {"channel": whole(raw.get("channel"), 1, 16, "The MIDI channel"), "notes": out}
-
-
-SONG_NOTES = clean_song_notes(None)
-
-
-def configure(cfg: dict) -> None:
-    """Put the shared settings' song notes in place (app.apply_shared)."""
-    try:
-        got = clean_song_notes(cfg.get("song_notes"))
-    except ValueError:                      # a file changed by hand: the usual notes
-        got = clean_song_notes(None)
-    SONG_NOTES.update(got)
-
-
-def locator_mappings(layout: Layout) -> List[Optional[Tuple[str, int]]]:
-    """(computer key, MIDI note) for each of the layout's locators, None where it has neither. Songs go by their
-    number in the service order (the numbered circles in the app), which other items don't add to: keys 1 to 9 and
-    SONG_NOTES, nothing after that (past_shortcuts says so). The Call to Worship gets key 0 and no note (-1)."""
+def locator_mappings(layout: Layout, controller: Optional[dict] = None) -> List[Optional[Tuple[str, Optional[dict]]]]:
+    """(computer key, the controller's pad or button) for each of the layout's locators, None where it has neither. Songs
+    go by their number in the service order (the numbered circles in the app), which other items don't add to: 1 to 9,
+    nothing after that (past_shortcuts says so). The Call to Worship is 0."""
+    pads = controllers.sent(controller)
     numbers = {(ps.start, ps.title): n for n, ps in enumerate(layout.songs, 1)}
-    out: List[Optional[Tuple[str, int]]] = []
+    out: List[Optional[Tuple[str, Optional[dict]]]] = []
     for t, name in layout.locators:
         n = numbers.get((t, name))
-        if n is not None and n <= len(SONG_NOTES["notes"]):
-            note = SONG_NOTES["notes"][n - 1]
-            out.append((str(n), -1 if note is None else note))
-        elif name == f"{CALL_TO_WORSHIP} [nosong]":
-            out.append(("0", -1))
-        else:
-            out.append(None)
+        key = "0" if n is None and name == f"{CALL_TO_WORSHIP} [nosong]" else str(n) if n and n <= controllers.SONGS else ""
+        out.append((key, pads.get(key)) if key else None)
     return out
+
+
+def without_pad(songs: List[PlacedSong], controller: Optional[dict]) -> List[Note]:
+    """What to say when the chosen controller has no pad or button for some of the service's songs."""
+    if not controller:
+        return []
+    pads = controllers.sent(controller)
+    left = [(n, ps) for n, ps in enumerate(songs[:controllers.SONGS], 1) if str(n) not in pads]
+    if not left:
+        return []
+    line = f"{controller['name']} has nothing set for: {', '.join(f'{n}. {ps.title}' for n, ps in left)}."
+    return [Note(line, "no-pad", left[0][1].item.id, line=line)]
 
 
 def past_shortcuts(songs: List[PlacedSong]) -> List[Note]:
     """What to say when a service has more songs than there are keys and notes for."""
-    most = len(SONG_NOTES["notes"])
+    most = controllers.SONGS
     left = [f"{n}. {ps.title}" for n, ps in enumerate(songs, 1) if n > most]
     if not left:
         return []
-    line = f"Keys and MIDI notes only go to song {most}. Without one: {', '.join(left)}."
+    line = f"Keys and controllers only go to song {most}. Without one: {', '.join(left)}."
     return [Note(f"This service has {len(songs)} songs. {line}", "no-shortcut", songs[most].item.id, line=line)]
 
 
-def _mapping(key: str, note: int) -> str:
-    """A locator's key and MIDI mapping, laid out as a set saved by Live 12.4."""
-    pad = "\n\t\t\t\t\t"
-    values = (("PersistentKeyString", key), ("IsNote", "true"), ("Channel", SONG_NOTES["channel"] - 1 if note >= 0 else -1),
-              ("NoteOrController", note), ("LowerRangeNote", -1), ("UpperRangeNote", -1), ("ControllerMapMode", 0))
-    return f"{pad}<Mapping>" + "".join(f'{pad}\t<{k} Value="{v}" />' for k, v in values) + f"{pad}</Mapping>"
+def _mapping(key: str, pad: Optional[dict], tag: str = "Mapping", depth: int = 5) -> str:
+    """A key and a controller's message that do something in Live, laid out as a set saved by Live 12.4."""
+    pre = "\n" + "\t" * depth
+    values = (("PersistentKeyString", key), ("IsNote", "false" if pad and pad["type"] == "cc" else "true"),
+              ("Channel", pad["channel"] - 1 if pad else -1), ("NoteOrController", pad["number"] if pad else -1),
+              ("LowerRangeNote", -1), ("UpperRangeNote", -1), ("ControllerMapMode", 0))
+    return f"{pre}<{tag}>" + "".join(f'{pre}\t<{k} Value="{v}" />' for k, v in values) + f"{pre}</{tag}>"
+
+
+def _set_transport(xml: str, controller: Optional[dict]) -> str:
+    """Live's Play and Stop on the controller's pads. One the controller doesn't have stays as the template has it, with
+    its key either way."""
+    pads = controllers.sent(controller)
+    m = re.search(r"<Transport>.*?</Transport>", xml, re.S)
+    if not m:
+        return xml
+    body = m.group(0)
+    for does, tag in (("stop", "StopKeyMidi"), ("play", "StartKeyMidi")):        # Live keeps Play before Stop
+        if does not in pads:
+            continue
+        old = re.search(rf"\s*<{tag}>.*?</{tag}>", body, re.S)
+        key = re.search(r'<PersistentKeyString Value="([^"]*)"', old.group(0)) if old else None
+        new = _mapping(key.group(1) if key else "", pads[does], tag, 3)
+        if old:
+            body = body[:old.start()] + new + body[old.end():]
+        else:
+            body = re.sub(r"<MetronomeTickDuration [^>]*/>", lambda t: t.group(0) + new, body, count=1)
+    return xml[:m.start()] + body + xml[m.end():]
 
 
 def _set_locators(xml: str, locators: List[Tuple[float, str]], mappings=None) -> str:
@@ -842,7 +830,11 @@ def build(layout: Layout, template: Path, out: Path, lyrics_version: str = "Defa
     xml = tempo_lane.write(xml, layout.tempo, layout.ramps) if layout.tempo else xml
     xml = si._set_signature_steps(xml, layout.meters)
     # (the mappings' layout is known from Live 12 only)
-    xml = _set_locators(xml, layout.locators, locator_mappings(layout) if si.LIVE12 else None)
+    controller = production.controller if production else controllers.pick({}, None)
+    xml = _set_locators(xml, layout.locators, locator_mappings(layout, controller) if si.LIVE12 else None)
+    if si.LIVE12:
+        xml = _set_transport(xml, controller)
+        notes += without_pad(layout.songs, controller)
     out_dir = Path(os.path.abspath(out)).parent
 
     # The template's groups (PRODUCTIONS, Pad Group …) and the Drum Pad stay where they are and are

@@ -385,6 +385,20 @@ def use_arrangement(root: Path, service: str, item: str, arrangement: str, stop_
             "now": now, "next": "Refresh Bridgework's page to see it. The Live set isn't rebuilt until someone builds it there."}
 
 
+def pick_arrangement(root: Path, service: str, item: str, pick: Optional[dict]) -> None:
+    """Have a song play this in one service, as a click on one of its arrangements there does. None: what Planning Center has. For the chat (usual.py)."""
+    with _MUTEX:
+        P, row = _service_song(root, service, item)
+        mine = P["state"].setdefault("songs", {}).setdefault(str(row["id"]), {})
+        was = mine.pop("arrangement", None)
+        if weekend.is_version(was):                              # changed for this service: set aside
+            mine["kept"] = was
+        if pick:
+            mine["arrangement"] = pick
+        _save_service(root, P["folder"], P["state"], P["state_rev"])
+        _remember(root, {"did": "use_arrangement", "service": P["folder"], "item": str(row["id"]), "title": row["title"], "was": was, "now": pick})
+
+
 # ---- a song changed for one service (weekend.py): for the chat (chat.py); not in the add-on's list
 
 def _service_song(root: Path, service: str, item: str) -> Tuple[dict, dict]:
@@ -441,6 +455,33 @@ def change_for_service(root: Path, service: str, item: str, was: list, sequence:
         _save_service(root, P["folder"], P["state"], P["state_rev"])
         _remember(root, did)
     return service_arrangement(root, P["folder"], item)
+
+
+def change_service(root: Path, service: str, title: str, ops: List[dict]) -> None:
+    """Save a change in_service.py worked out: each op sets one value of the service's service.json. All of them or none."""
+    from . import app, in_service
+    svc = _service(root, service, exact=True)
+    with _MUTEX:
+        P = app.plan_payload(root, svc["service_type_id"], svc["plan_id"])
+        if any(in_service.get(P["state"], x["path"]) != x["was"] for x in ops):
+            raise ValueError("This service was changed since. Ask for it again.")
+        for x in ops:
+            in_service.put(P["state"], x["path"], x["now"])
+        _save_service(root, P["folder"], P["state"], P["state_rev"])
+        _remember(root, {"did": "change_service", "service": P["folder"], "title": title, "ops": ops})
+
+
+def _undo_service(root: Path, x: dict) -> str:
+    from . import app, in_service
+    path = paths.services_dir(root) / x["service"] / "service.json"
+    rev = shared.revision(path)
+    state = app.load_state(path.parent)
+    if any(in_service.get(state, o["path"]) != o["now"] for o in x["ops"]):
+        raise ValueError(f"{x['title']} was changed in that service since, so it's left as it is.")
+    for o in x["ops"]:
+        in_service.put(state, o["path"], o["was"])
+    _save_service(root, x["service"], state, rev)
+    return f"{x['title']} is as it was before in that service."
 
 
 # ---- mixes: for the chat (chat.py); not in the add-on's list
@@ -522,6 +563,8 @@ def undo(root: Path, session: str = "") -> dict:
         x = log[mine[-1]]
         if x["did"] in ("add_mix", "use_mix"):
             said = _undo_mix(root, x, session)
+        elif x["did"] == "change_service":
+            said = _undo_service(root, x)
         elif x["did"] in ("add_arrangement", "update_arrangement"):
             folder = Path(x["song"])
             with _editing(folder, session):
@@ -541,10 +584,11 @@ def undo(root: Path, session: str = "") -> dict:
             if song.get("arrangement") != x["now"]:
                 raise ValueError(f"{x['title']}'s arrangement was changed in Bridgework since, so it's left as it is.")
             if x["was"] is None:
-                del song["arrangement"]
+                song.pop("arrangement", None)
                 if not song:
-                    del state["songs"][x["item"]]
+                    (state.get("songs") or {}).pop(x["item"], None)
             else:
+                state.setdefault("songs", {})[x["item"]] = song
                 song["arrangement"] = x["was"]
                 if song.get("kept") == x["was"]:
                     del song["kept"]

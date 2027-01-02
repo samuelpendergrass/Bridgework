@@ -56,7 +56,7 @@ from . import custom_tracks
 from . import drive_pins
 from . import weekend
 from . import library as libids
-from . import boards, cue_numbers, cues as cues_mod, midi_ports, rig, taps
+from . import boards, controllers, cue_numbers, cues as cues_mod, midi_listen, midi_ports, rig, taps
 
 AUDIO = (".wav", ".aif", ".aiff", ".mp3", ".m4a")
 
@@ -2447,7 +2447,7 @@ _APPLIED: dict = {}
 
 
 def apply_shared(root: Path, force: bool = False) -> None:
-    """Put the shared settings that shape builds (Aux Returns, stem rules, MIDI notes, song notes) in place."""
+    """Put the shared settings that shape builds (Aux Returns, stem rules, MIDI notes) in place."""
     try:
         stamp = (str(root), paths.settings_path(root).stat().st_mtime_ns)
     except OSError:
@@ -2458,7 +2458,6 @@ def apply_shared(root: Path, force: bool = False) -> None:
     cfg = paths.read_settings(root)
     si.configure(cfg)
     rehearsal.configure(cfg)
-    service.configure(cfg)
     notes = cfg.get("midi") if isinstance(cfg.get("midi"), dict) else {}
     for k, d in (("slide", 19), ("item", 18)):
         v = notes.get(k)
@@ -2577,7 +2576,7 @@ def settings_payload(root: Path, port: int = 8760) -> dict:
             "rehearsal_parts": [dict(p) for p in rehearsal.RULES],
             "rehearsal_keep_pitch": list(rehearsal.KEEP_PITCH),
             "midi": dict(song_lyrics.NOTES),
-            "song_notes": dict(service.SONG_NOTES), "song_notes_default": service.SONG_NOTES_DEFAULT,
+            "controllers": controllers.load(paths.read_settings(root)), "controller_models": controllers.MODELS,
             "lyric_rules": __import__("bridgework.lyric_text", fromlist=["x"]).clean_rules(paths.read_settings(root).get("lyric_rules")),
             "lyric_snap": __import__("bridgework.lyric_text", fromlist=["x"]).clean_snap(paths.read_settings(root).get("lyric_snap")),
             "pc": pc_status(root, port), "mac": sys.platform == "darwin",
@@ -2760,6 +2759,21 @@ def make_handler(state: dict):
                     from . import plays
                     q = self._query()
                     return self._send(200, plays.services(root(), q.get("folder", ""), q.get("since", "")))
+                if path == "/api/midi/heard":               # what a connected controller just sent (Settings > Controllers)
+                    n = self._query().get("since", "")
+                    return self._send(200, midi_listen.heard(int(n) if n.isdigit() else None))
+                if path == "/api/app/controller-picture":
+                    f = controllers.picture(paths.config_dir(root()), self._query().get("f", ""))
+                    if not f:
+                        return self._send(404, {"error": "No such picture"})
+                    data = f.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/png" if f.suffix == ".png" else "image/jpeg")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "private, max-age=31536000")    # named by what's in it
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 if path == "/api/library/art":          # a song's artwork, small, for the Library list
                     from . import art
                     q = self._query()
@@ -2908,6 +2922,11 @@ def make_handler(state: dict):
                     set_rehearsal.add(q.get("job", ""), q.get("part", ""), q.get("kind", ""), self.rfile.read(size),
                                       float(q["follow"]) if q.get("follow") else None)
                     return self._send(200, {"added": True})
+                if path == "/api/app/controller-picture":   # a photo of a controller
+                    size = int(self.headers.get("Content-Length", 0))
+                    if not 0 < size <= controllers.PICTURE_SIZE:
+                        raise ValueError("That picture is empty or too big.")
+                    return self._send(200, {"picture": controllers.save_picture(paths.config_dir(root()), self.rfile.read(size))})
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 if path.startswith("/api/actions/"):
                     return self._send(200, addon.run(root(), path[len("/api/actions/"):], body))
@@ -3268,10 +3287,8 @@ def make_handler(state: dict):
                             shared_cfg["rehearsal_keep_pitch"] = rehearsal.clean_words(body["rehearsal_keep_pitch"])
                     if isinstance(body.get("midi"), dict):
                         shared_cfg["midi"] = clean_midi(body["midi"])
-                    if isinstance(body.get("song_notes"), dict):
-                        shared_cfg["song_notes"] = service.clean_song_notes(body["song_notes"])
-                        if shared_cfg["song_notes"] == service.SONG_NOTES_DEFAULT:
-                            shared_cfg.pop("song_notes")
+                    if "controllers" in body:
+                        shared_cfg["controllers"] = controllers.clean(body["controllers"])
                     if "video_tracks" in body:
                         shared_cfg["video_tracks"] = clean_video_tracks(body["video_tracks"])
                     if "countdowns" in body:
@@ -3383,7 +3400,7 @@ def app_page(root: Path) -> bytes:
     """The app's page, with this Mac's theme and the church's section colours (the Song editor's) for song maps."""
     from .pro_build import section_colors
     html = PAGE_FILE.read_text(encoding="utf-8")
-    for mark, name in (("__FIND_JS__", "find.js"), ("__CHAT_JS__", "chat_page.js")):
+    for mark, name in (("__FIND_JS__", "find.js"), ("__CONTROLLERS_JS__", "controllers.js"), ("__CHAT_JS__", "chat_page.js")):
         html = html.replace(mark, PAGE_FILE.with_name(name).read_text(encoding="utf-8"), 1)
     return themes.dress(html, "app", load_config().get("theme"),
                         section_colors(paths.read_settings(root))).encode("utf-8")

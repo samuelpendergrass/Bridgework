@@ -38,7 +38,8 @@ def _main(bpm) -> str:
 def _write_set(path: Path, tracks: str, bpm, marks=()):
     path.parent.mkdir(parents=True, exist_ok=True)
     als.write_als(path, f'<Ableton Creator="Ableton Live 12.0"><LiveSet><NextPointeeId Value="1000" />'
-                        f'<Tracks>{tracks}</Tracks>{_main(bpm)}{_locators(marks)}</LiveSet></Ableton>')
+                        f'<Tracks>{tracks}</Tracks>{_main(bpm)}<Transport><MetronomeTickDuration Value="0" />'
+                        f'<DrawMode Value="false" /></Transport>{_locators(marks)}</LiveSet></Ableton>')
 
 
 def _song(lib: Path, title, key, bpm, marks, beats, blocks) -> Path:
@@ -98,7 +99,7 @@ def built(tmp_path_factory):
         yield _build(_tracks_folder(tmp / "Tracks"))
 
 
-def _build(root: Path) -> Path:
+def _build(root: Path, production=None) -> Path:
     items = [{"id": "h", "position": 1, "kind": "header", "title": "Gathering"},
              {"id": "w", "position": 2, "kind": "item", "title": "Welcome", "length": 60},
              {"id": "a", "position": 3, "kind": "song", "title": "Quiet Harbor", "key": "F#"},
@@ -109,8 +110,10 @@ def _build(root: Path) -> Path:
              "plan_items": items,
              "songs": {"d": {"key": "Bb", "arrangement": {"name": "Turned", "sequence": ["Chorus", "Verse 1", "Ending"]}}},
              "transitions": {"a|b": {"gap": 2}, "c|d": {"gap": 5}}}
+    if production is not None:
+        state["production"] = production
     folder = root / "Services" / "Sunday" / "2026-11-22 Sunday - Example"
-    folder.mkdir(parents=True)
+    folder.mkdir(parents=True, exist_ok=True)
     (folder / "service.json").write_text(json.dumps(state))
     out = app.build_service(root, "1", "made-up", 1.0, "Default")
     return folder / out["file"]
@@ -241,3 +244,22 @@ def test_song_locators_carry_their_key_and_midi_note(built):
     got = [(m.find("PersistentKeyString").get("Value"), m.find("Channel").get("Value"), m.find("NoteOrController").get("Value"))
            for _, m in songs]
     assert got == [(str(i), "9", str(n)) for i, n in zip(range(1, len(got) + 1), (40, 41, 42, 43))]
+
+
+def test_the_set_is_made_for_the_controller_the_service_picked(tmp_path, monkeypatch):
+    from bridgework import controllers
+    from bridgework import layout as paths
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(libcache, "_mem", None)
+    monkeypatch.setattr(songcache, "_facts", None)
+    root = _tracks_folder(tmp_path / "Tracks")
+    paths.write_settings(root, {**paths.read_settings(root), "controllers": {
+        "list": [controllers.new("mpd218"), controllers.new("nanokontrol2")], "default": "mpd218"}})
+    def sent(production):
+        tree = ET.fromstring(als.read_als(_build(root, production)))
+        said = lambda m: m is not None and tuple(m.find(t).get("Value") for t in ("IsNote", "Channel", "NoteOrController"))
+        songs = [said(x.find("Mapping")) for x in tree.iter("Locator") if "[nosong]" not in x.find("Name").get("Value")]
+        return songs, said(tree.find(".//StartKeyMidi")), said(tree.find(".//StopKeyMidi"))
+    assert sent({"controller": "nanokontrol2"}) == ([("false", "0", str(n)) for n in (32, 33, 34, 35)], ("false", "0", "41"), ("false", "0", "42"))
+    assert sent({}) == ([("true", "9", str(n)) for n in (40, 41, 42, 43)], ("true", "9", "48"), ("true", "9", "49"))
+    assert sent({"controller": "none"}) == ([("true", "-1", "-1")] * 4, False, False)

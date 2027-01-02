@@ -400,6 +400,7 @@ def look_up(root: Path, text: str, context: dict, picked: List[dict], open_song:
             i["title"] + (f" (song {i['song']!r}, plays {i['arrangement']})" if i.get("song") else "") for i in svc["items"]) + "."]
     songs = {i["title"]: i["song"] for i in (svc or {}).get("items", []) if i.get("song")}
     named = _about(text, list(songs))
+    use["named"] = bool(named or any(p.get("song") for p in picked))
     song = next((p["song"] for p in picked if p.get("song")), "") or (songs[named] if named else "") or open_song or str(context.get("song") or "")
     only = [] if song else songs_in(text, list(songs))
     if len(only) == 1:                                  # "go right into All Hail at chorus 2", with no song open
@@ -557,6 +558,13 @@ def _row(P: dict, c: dict, use: dict) -> Optional[dict]:
     return mine[0] if mine else None
 
 
+def spelled(said: dict) -> str:
+    """An answer with its table in words, for a model. {"head", "rows", "on": the row it's about, "first": how many show at once, "of": what they are, "note"}"""
+    t = said.get("table")
+    return (said.get("text") or "") + ("" if not t else "\n" + "\n".join(", ".join(f"{h.lower()} {x}" if i else x for i, (h, x) in enumerate(zip(t["head"], r))) for r in t["rows"])
+                                       + (f"\n{t['note']}" if t.get("note") else ""))
+
+
 # ---- what the model is told and can do -----------------------------------------------------------
 
 SYSTEM = """You are the chat inside Bridgework, which builds Ableton Live sets for church services. Today is {today}.
@@ -567,20 +575,24 @@ Under a message, Bridgework adds what it looked up: the service, the song, and t
 - Give sections by the exact names Bridgework looked up, such as Chorus 2, never by number.
 - A "down" section is a quiet one. A "tag" is part of a song played after another.
 - After a change, what they ask next is about that same song, unless they name another.
+- A key, tempo, gap, stop, pad, loop or lyrics timing is a change too: change_song, slow_down, section_switch, between_songs or service_start.
+- To make the set file, call build_set. For practice files for the band, call rehearsal_tracks.
 - If two commands fit equally well, or you can't tell what should change, call not_sure. "Make it bigger" or "do something with the bridge" could be several things.
 For tracks that should be off, quieter or louder in the whole song, call propose_mix. For anything about when a song was played before, its key then, or who led it, call last_played.
-If they ask a question about this service or song, answer it in a sentence, with no command. For anything else, such as changing keys or tempo, exports, lyrics, or moving, adding, swapping or deleting songs, call cant_do.
+For which songs are in the service, their keys, or who leads them, call check_service. If they ask another question about this service or song, answer it in a sentence, with no command. For anything else, such as exporting stems or lyrics, writing lyrics, settings, or moving, adding, swapping or deleting songs, call cant_do.
 Never ask again what you asked before: act on what they answered. Taking a change back is the Undo button on it. Answer in plain words, without headings or lists."""
 
 # what the chat can't do, and where it's done
 CANT = {"order": "I can’t add, move or remove songs in a service. That’s done in Planning Center, or in the service order here for a service made in Bridgework.",
         "delete": "I can’t delete anything. Arrangements are removed in the Song editor, under Arrangements.",
-        "other": "I can’t do that from the chat yet. I can change which sections a song plays, make a mix, and look up when a song was last played."}
+        "other": "I can’t do that from the chat yet."}
+CANT_SAID = re.compile(r"(sorry, |i'?m sorry,? (but )?)?i (can[’']?t|cannot|can not|am not able to|am unable to) (?!(tell|see|find|know|say|be sure)\b)", re.I)
 CANT_DO = {
     "name": "cant_do",
-    "description": "For anything that isn't sections, a mix or when a song was last played. Tells the person where it's done.",
+    "description": "For anything no command does. Shows the person where it's done.",
     "parameters": {"type": "object", "required": ["about"], "properties": {"about": {
-        "type": "string", "enum": list(CANT), "description": "order: adding, moving or removing songs. delete: deleting an arrangement or song. other: keys, tempo, exports and the rest"}}}}
+        "type": "string", "enum": list(CANT), "description": "order: adding, moving or removing songs. delete: deleting an arrangement or song. other: settings and the rest"},
+        "place": {"type": "string", "description": "What they want to do, in two to four of their own words"}}}}
 
 
 _WORDS = {"type": "array", "items": {"type": "string"}}
@@ -620,6 +632,9 @@ LAST = {
     "parameters": {"type": "object", "required": ["song"], "properties": {
         "song": {"type": "string", "description": "The song's title as the person said it"},
         "person": {"type": "string", "description": "Who sang or led it, only if they name someone"}}}}
+
+
+YES = re.compile(r"\W*(yes|yep|yeah|yup|ok|okay|sure|go|go ahead|go for it|do it|start( it)?|please|build it|export (it|them)|perfect|sounds good|looks good)(,? please)?\W*", re.I)
 
 
 def tools() -> List[dict]:
@@ -707,7 +722,7 @@ def _playing(root: Path, use: dict, song: str, service: str = "") -> Tuple[list,
     else the whole song. [] is the whole song. "Build a version with..." starts over: from what the service played before the
     chat changed it, and not from one that's been deleted (a service that has it goes on playing it)."""
     waiting, afresh = use.get("waiting") or {}, _afresh(use)
-    if waiting.get("song") == song and waiting.get("kind") != "mix" and not service and not afresh:
+    if waiting.get("song") == song and not waiting.get("kind") and not service and not afresh:
         return waiting["sequence"], waiting["name"]
     from . import app
     one = None if service else _opened(root, use, song)
@@ -779,7 +794,7 @@ def _saving(root: Path, use: dict, song: str, service: str = "") -> dict:
     from . import app, dynamics
     w, text, folder = use.get("waiting") or {}, str(use.get("text") or ""), actions._song_folder(root, song)
     named, afresh = "", _afresh(use)
-    if w.get("song") == song and w.get("kind") != "mix" and not service and not afresh:
+    if w.get("song") == song and not w.get("kind") and not service and not afresh:
         if not w.get("update") and not w["existing"]:
             return {"name": w["name"], "why": w.get("saving", "")}
         called = w["name"]
@@ -1185,6 +1200,13 @@ def follow(root: Path, flow: dict, text: str, picked: List[dict], answer: bool, 
     """(what to say, the question that's then open) for a request Bridgework works out itself, or the answer to its question."""
     from . import add_section, alt_intro, borrow, dynamics, instrumental, versions
     about = flow.get("about")
+    if about == "service":
+        from . import in_service
+        step("Putting the change together")
+        return in_service.resume(root, flow, text)
+    if about == "regular":
+        from . import usual
+        return usual.go(root, flow, text, answer, step)
     if about == "where":
         step("Putting the change together")
         return decided(root, flow, text)
@@ -1208,6 +1230,12 @@ def save(root: Path, c: dict, session: str = "") -> List[dict]:
             else actions._sequence(s, actions._numbers(s, c["sections"])) == c["sequence"]
         if not ok:
             raise ValueError("The song's sections changed since. Ask for it again.")
+    if c.get("kind") == "service":
+        actions.change_service(root, c["service"], c["title"], c["ops"])
+        return actions._log()[-1:]
+    if "pick" in c:                                         # the regular one (usual.py)
+        actions.pick_arrangement(root, c["service"], c["item"], c["pick"])
+        return actions._log()[-1:]
     n, mix = 0, c.get("kind") == "mix"
     if not c["existing"]:
         if c.get("update"):
@@ -1237,6 +1265,7 @@ class Chat:
     def __init__(self, root: Path):
         self.root, self.lock = Path(root), threading.RLock()
         self.turns: List[dict] = []
+        self.about: dict = {}                               # {"song", "title", "screen": the song that was open}: what the conversation is about once a song is named
         self.steps: List[dict] = []
         self.rev, self.ids = 0, 0
         self.used: dict = {}                        # what the message being answered was about
@@ -1248,7 +1277,7 @@ class Chat:
     def state(self) -> dict:
         with self.lock:
             return {"rev": self.rev, "busy": self.job is not None, "seconds": round(time.time() - self.job["since"], 1) if self.job else 0,
-                    "steps": [dict(s) for s in self.steps], "turns": json.loads(json.dumps(self.turns)), "model": local_model.config()["model"]}
+                    "steps": [dict(s) for s in self.steps], "turns": json.loads(json.dumps(self.turns)), "about": dict(self.about), "model": local_model.config()["model"]}
 
     def _turn(self, **t) -> dict:
         self.ids += 1
@@ -1310,26 +1339,30 @@ class Chat:
                 out.append({"role": "user", "content": t["text"]})
             elif not t.get("error"):
                 c = t.get("change")
-                what = "" if not c else f", a mix with {c['short']}" if c.get("kind") == "mix" else f", sections {c['sections']}" if c["sections"] else ""
-                more = "" if not c else (f" [Shown: {c['title']} plays {c['name']!r}" + what
+                what = "" if not c else f", a mix with {c['short']}" if c.get("kind") == "mix" else f", {c['short']}" if c.get("kind") else f", sections {c['sections']}" if c["sections"] else ""
+                shown = "" if not c else f"{c['title']} in {c['called']}" if c.get("kind") == "service" else f"{c['title']} plays {c['name']!r}"
+                more = "" if not c else (f" [Shown: {shown}" + what
                                          + {"new": ". Not applied yet.", "applied": ". They applied it.", "cancelled": ". They cancelled it.",
                                             "undone": ". Applied, then undone.", "replaced": ". Replaced by a later one."}[c["status"]] + "]")
-                out.append({"role": "assistant", "content": (t.get("text") or "") + more})
+                if t.get("run"):
+                    more = " [Shown with a button that starts it.]"
+                out.append({"role": "assistant", "content": spelled(t) + more})
         return out
 
-    def _waiting(self) -> dict:
-        """The change that's still waiting for an answer: "skip the instrumental" means that one."""
-        c = next((t["change"] for t in reversed(self.turns) if t.get("change")), None)
+    def _waiting(self, service: bool = False) -> dict:
+        """The change that's still waiting for an answer: "skip the instrumental" means that one. One to the service itself
+        (in_service.py) waits beside one to a song: another of the same sort adds to it."""
+        c = next((t["change"] for t in reversed(self.turns) if t.get("change") and (t["change"].get("kind") == "service") == service), None)
         return c if c and c["status"] == "new" else {}
 
     def _talked(self) -> List[list]:
         """[song, arrangement] for each the chat made or changed in this conversation: the ones a follow-up is about."""
         return [[t["change"]["song"], t["change"]["name"]] for t in self.turns
-                if t.get("change") and t["change"]["status"] == "applied" and not t["change"]["existing"] and t["change"].get("kind") != "mix"]
+                if t.get("change") and t["change"]["status"] == "applied" and not t["change"]["existing"] and not t["change"].get("kind")]
 
     def _last_changed(self) -> str:
         """The song of the last change, for a message that names none with none selected."""
-        return next((t["change"]["song"] for t in reversed(self.turns) if t.get("change")), "")
+        return next((t["change"]["song"] for t in reversed(self.turns) if (t.get("change") or {}).get("song")), "")
 
     def _work(self, job: dict, past: List[dict], text: str, context: dict, picked: List[dict]) -> None:
         said: dict
@@ -1358,14 +1391,27 @@ class Chat:
                 self.looked = {} if said.get("change") or said.get("ask") else said.pop("looked", None) or self.looked
                 if said.get("change"):                     # only the newest one waits for an answer
                     for t in self.turns:
-                        if (t.get("change") or {}).get("status") == "new":
+                        if (t.get("change") or {}).get("status") == "new" and (t["change"].get("kind") == "service") == (said["change"].get("kind") == "service"):
                             t["change"]["status"] = "replaced"
+                self._stay(context, said)
                 self._turn(who="bridgework", **said)
+
+    def _stay(self, context: dict, said: dict) -> None:
+        """Keep to the song a message named, whatever is open beside the chat. The page (chContext) goes by it until another song is named or opened."""
+        song = (said.get("change") or {}).get("song") or ((self.flow or {}).get("use") or {}).get("song") or (self.used.get("song") if self.used.get("named") else "")
+        on = str(context.get("song") or "")
+        if song:
+            try:
+                self.about = {"song": song, "title": song_sections(self.root, song)["title"], "screen": str(context.get("screen", on) or ""), "id": self.ids}
+            except ValueError:
+                pass
+        elif on and on != self.about.get("song"):           # they've gone on to the one that's open
+            self.about = {}
 
     def _answer(self, job: dict, past: List[dict], text: str, context: dict, picked: List[dict]) -> dict:
         def step(what: str, instead: bool = False) -> None:
             self._step(job, what, instead)
-        from . import add_section, alt_intro, borrow, commands, dynamics, instrumental, versions
+        from . import add_section, alt_intro, borrow, commands, dynamics, in_service, instrumental, versions
 
         def intro(flow: dict, answer: bool = False) -> Optional[dict]:
             here = [p for p in picked if p["song"] in ("", flow["use"].get("song"))]
@@ -1389,9 +1435,13 @@ class Chat:
         said = intro(flow, True) if flow else None
         if said:
             return said
+        with self.lock:
+            ready = next((t for t in reversed(self.turns) if t["who"] == "bridgework"), {}).get("run")
+        if ready and YES.fullmatch(text):                   # it's started by its button alone
+            return {"text": f"Press {ready['button']} to start it.", "run": ready}
         mine = [m["content"] for m in past if m["role"] == "user"][-2:]
         more, use = look_up(self.root, text, context, picked, self._waiting().get("song", "") or ("" if context.get("song") else self._last_changed()), step, bool(MIXING.search(" ".join([*mine, text]))), self._waiting())
-        use["talked"] = self._talked()
+        use["talked"], use["in_service"] = self._talked(), self._waiting(True)
         use["before"] = mine[-1:] if len(text.split()) < 5 else []          # "the first one": an answer about what was said before
         self.used = use
         with self.lock:
@@ -1450,6 +1500,10 @@ class Chat:
                 continue
             if not m["calls"] and back:        # told to look, and still answering from nowhere: better none than a made-up key
                 return {"text": NOT_LOOKED_UP}
+            if not m["calls"] and CANT_SAID.match(m["content"]):        # said instead of called: where it's done is then a guess of the model's
+                return {"text": CANT["other"], "place": text[:80]}
+            if not m["calls"] and use["service"] and in_service.lists(self.root, use, m["content"]):       # every song, written out: the same as a table
+                return in_service.run(self.root, use, "check_service", {"about": "songs"}, text)[0]
             if not m["calls"]:
                 return {"text": m["content"] or "I don’t have an answer to that. Try saying it another way."}
             messages.append({"role": "assistant", "content": m["content"], "calls": m["calls"]})
@@ -1463,9 +1517,10 @@ class Chat:
                         if other and other["song"] != use["song"] and strayed(" ".join([*mine, text]), other["title"]):
                             c["args"] = dict(c["args"], song=use["song"])       # they're on this one, and named no other
                     if c["name"] == "cant_do":
-                        return {"text": CANT.get(c["args"].get("about"), CANT["other"])}
+                        place = " ".join(str(c["args"].get("place") or "").split())[:80]
+                        return {"text": CANT.get(c["args"].get("about"), CANT["other"]), **({"place": place} if place else {})}
                     if c["name"] in commands.BY:
-                        step("Putting the change together")
+                        step("Getting it ready" if c["name"] in commands.IN_PAGE else "Putting the change together")
                         here = [p for p in picked if p["song"] in ("", use["song"])]
                         name, args = commands.settled(self.root, use, c["name"], commands.joined(c, m["calls"]), text, here)
                         off = "" if checked else commands.doubt(self.root, use, name, args, text)
@@ -1521,6 +1576,9 @@ class Chat:
         try:
             out = {"text": past.last_played(song, person, text, near, step, told=told, before=looked.get("at", "") if EARLIER.search(text) else "",
                                             here=looked.get("here") or next((str(here[k]) for k in ("service_type_id", "service_type") if here.get(k)), ""))}
+            shown = told.pop("shown", None)
+            if shown:                                       # the short of it, and the rest as a table
+                out = {"text": shown["line"], "table": shown["table"]}
             return {**out, "looked": {**looked, **told}}
         except (ValueError, pc.NotSignedIn) as e:
             return {"text": str(e)}
@@ -1552,6 +1610,7 @@ class Chat:
     def clear(self) -> None:
         self.stop()
         with self.lock:
+            self.about = {}
             self.job, self.turns, self.steps, self.told, self.flow, self.looked = None, [], [], "", None, {}
             self.rev += 1
 

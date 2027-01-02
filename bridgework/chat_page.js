@@ -8,34 +8,42 @@ const CHICON={up:'<path d="M12 19V5M5 12l7-7 7 7"/>',out:'<path d="M15 4h5v5M20 
 const chEl=id=>document.getElementById(id),chStripped=()=>view==="library"||view==="editor"||view==="services";
 const chSet=s=>{CH=s;clearTimeout(chT);if(s.busy)chT=setTimeout(chLoad,400)};
 // the change waiting for Apply, and whether a row of the service is the one it's to
-const chPending=()=>{const t=[...CH.turns].reverse().find(t=>t.change);return t&&t.change.status==="new"?t.change:null};
+// the song's change that waits. One to the service itself (a key, a gap, a loop) waits beside it, and has no arrangement to show
+const chPending=()=>{const t=[...CH.turns].reverse().find(t=>t.change&&!chServed(t.change));return t&&t.change.status==="new"?t.change:null};
 const chIsFor=r=>{const c=chPending();return !!(c&&c.used&&r&&SV.plan===c.plan&&String(r.id)===c.item)};
 async function chLoad(){let s;try{s=await api("/api/chat")}catch(e){clearTimeout(chT);if(CH.busy)chT=setTimeout(chLoad,2000);return}chTake(s)}
+const chServed=c=>c.kind==="service";
 function chTake(s){const was=JSON.stringify(chPending());chSet(s);if(was!==JSON.stringify(chPending()))render();else chDraw()}
 async function chDo(what,body){chErr="";try{chTake(await api("/api/chat/"+what,body||{}));return true}catch(e){chErr=e.message;chDraw();return false}}
 
 // what a message is about when it doesn't say: the open service, and the song that's open (in the Library: in its list) or selected
-function chContext(){const P=SV.P,rows=P?P.items:[],m=String(SV.sel||"").match(/^r(\d+)$/);let r=m?rows[+m[1]]:null;
+function chScreen(){const P=SV.P,rows=P?P.items:[],m=String(SV.sel||"").match(/^r(\d+)$/);let r=m?rows[+m[1]]:null;
  const f=view==="editor"?ed.folder:view==="library"?(openSong()||{}).folder||"":null;
  if(f){if(!r||r.folder!==f)r=rows.find(x=>x.folder===f)||null;const s=song(f);return {service:P?P.folder:"",song:f,item:r?String(r.id):"",title:s?s.title:""}}
  if(view==="library")return {service:P?P.folder:"",song:"",item:"",title:""};
  const on=r&&r.song&&r.folder;return {service:P?P.folder:"",song:on?r.folder:"",item:on?String(r.id):"",title:on?r.title:""}}
 
+// once a song is named, the conversation stays on it: until another is named or opened, or its label is taken off
+let chLeft=0;
+function chContext(){const on=chScreen(),a=CH.about||{},P=SV.P;
+ if(!a.song||a.id===chLeft||on.song===a.song||on.song&&on.song!==a.screen)return {...on,screen:on.song};
+ const r=P&&P.items.find(x=>x.folder===a.song);return {service:on.service,song:a.song,item:r?String(r.id):"",title:a.title,screen:on.song,stays:true}}
+
 // what's on screen besides: the arrangement, and the section that's picked or playing. A label taken off stays off until it would say something else
 const chOff={};let chLooks={};
 // the arrangement clicked in the Library's open song; until one is, it's what the service plays
 function chLibAt(){const s=openSong(),x=s&&s.arrangements[selArr];return !x?{}:selPick!==s.folder?{shown:arrName(s,s.arrangements[0])}:x.default?{whole:true,shown:arrName(s,x)}:{arrangement:x.name}}
-function chLooking(){const ctx=chContext(),w=view==="editor"&&ed.folder?openInEditor({folder:ed.folder}):null,at=w&&w.bwAt?w.bwAt():view==="library"?chLibAt():{},c=chPending(),r=((SV.P||{}).items||[]).find(x=>String(x.id)===ctx.item);
- const out={song:ctx.title?{key:ctx.song,text:ctx.title,title:"The song it means unless you name another"}:null,
+function chLooking(){const ctx=chContext(),w=view==="editor"&&ed.folder?openInEditor({folder:ed.folder}):null,at=ctx.stays?{}:w&&w.bwAt?w.bwAt():view==="library"?chLibAt():{},c=chPending(),r=((SV.P||{}).items||[]).find(x=>String(x.id)===ctx.item);
+ const out={song:ctx.title?{key:ctx.song,text:ctx.title,...(ctx.stays?{title:"The song you’re talking about, until you name or open another",off:()=>{chLeft=CH.about.id}}:{title:"The song it means unless you name another"})}:null,
   arrangement:c&&c.song===ctx.song&&!chMixed(c)?{key:c.name,text:c.name,fixed:true,title:"The change that’s waiting: another one adds to it"}:at.arrangement?{key:at.arrangement,text:at.arrangement,open:true,title:"The arrangement that’s open: changes start from it"}:
    at.whole?{key:"",text:at.shown,fixed:true,open:true,title:"The whole song: changes start from it"}:r&&r.arrangement?{key:r.arrangement,text:r.arrangement,title:"What the service plays: changes start from it. Leave it out to start from the whole song"}:at.shown?{key:at.shown,text:at.shown,fixed:true,title:"The whole song"}:null,
   section:at.section?{key:at.name+"/"+at.section+"/"+at.nth,at:{section:at.section,name:at.name,nth:at.nth},text:at.name,color:sectionColor(at.name),title:(at.picked?"The section that’s picked":"Where playback is")+": “this section” and “here” mean it"}:null};
  for(const k in out)if(out[k]&&chOff[k]===out[k].key||k!=="song"&&!out.song)out[k]=null;else if(out[k])delete chOff[k];
  return out}
-const chLabel=(k,x)=>h("span",{class:"chctx",title:x.title},x.color?h("i",{style:"background:"+x.color}):"",h("span",{text:x.text}),x.fixed?"":h("button",{title:"Leave this out","aria-label":"Leave out "+x.text,onclick:()=>{chOff[k]=x.key;chDraw()}},svg(CHICON.x,11)));
+const chLabel=(k,x)=>h("span",{class:"chctx",title:x.title},x.color?h("i",{style:"background:"+x.color}):"",h("span",{text:x.text}),x.fixed?"":h("button",{title:"Leave this out","aria-label":"Leave out "+x.text,onclick:()=>{if(x.off)x.off();else chOff[k]=x.key;chDraw()}},svg(CHICON.x,11)));
 
 // what goes along with a message: what the labels say, and nothing they don't
-function chSends(){const ctx=chContext(),x=chLooking();if(!x.song)return {service:ctx.service,song:"",item:"",title:""};
+function chSends(){const ctx=chContext(),x=chLooking();if(!x.song)return {service:ctx.service,song:"",item:"",title:"",screen:""};
  return {...ctx,...(x.arrangement?x.arrangement.open?{arrangement:x.arrangement.key}:{}:chOff.arrangement?{arrangement:""}:{}),...(x.section?{section:x.section.at}:{})}}
 
 // ---- typing. A section picked from the list is a label in the box that holds the song's exact section
@@ -132,15 +140,16 @@ function chKey(e){if(e.isComposing)return;if(!(e.metaKey||e.ctrlKey))e.stopPropa
  if(e.key==="Enter"){e.preventDefault();chGo()}}
 
 // ---- a change: listen, look, apply, undo
-const chMixed=c=>c.kind==="mix",chWord=c=>chMixed(c)?"Mix: "+c.short:c.short+", "+clock(c.seconds)+(c.update?" · changes this arrangement":c.saving?" · new arrangement"+(c.start?" from "+c.start:""):"");
-const chDone=c=>chMixed(c)?(c.used?c.day+" now plays "+c.title+" with the mix “"+c.name+"”":"The mix “"+c.name+"” is saved with "+c.title):c.used?c.day+" now plays "+c.name:c.name+" is saved with "+c.title;
+const chMixed=c=>c.kind==="mix",chWord=c=>chServed(c)?c.day:chMixed(c)?"Mix: "+c.short:c.short+", "+clock(c.seconds)+(c.update?" · changes this arrangement":c.saving?" · new arrangement"+(c.start?" from "+c.start:""):"");
+const chDone=c=>chServed(c)?(c.rows.length>2?c.day+" has the "+c.name:c.day+" is changed: "+c.short):chMixed(c)?(c.used?c.day+" now plays "+c.title+" with the mix “"+c.name+"”":"The mix “"+c.name+"” is saved with "+c.title):c.used?c.day+" now plays "+c.name:c.name+" is saved with "+c.title;
 // the song's window when the Song editor has it: saved first, since it reads the song again afterwards
-async function chSave(what,t){const c=t.change,w=openInEditor({folder:c.song});let session="";
+async function chSave(what,t){const c=t.change,w=chServed(c)?null:openInEditor({folder:c.song});let session="";
  if(w){if(w.bwDirty()&&!(await askLeave("“"+c.title+"” is open in the Song editor with unsaved changes. It opens again after this.",()=>w.bwSave())))return;session=w.bwSession()}
  chDoing=what;chDraw();const ok=await chDo(what,{id:t.id,session});chDoing="";
  if(ok){chHush();if(w)loadEditor(c.song,null,what==="apply"&&!chMixed(c)?c.name:null,true,true);secsNow++;loadLibrary(true);if(SV.P&&SV.plan===c.plan)await loadPlanQuiet()}
  chDraw();if(!ok&&chErr)toast(chErr,true)}
-function chShow(c,where){if(where==="song"){if(chMixed(c)||view!=="editor"||ed.folder!==c.song)openEditor(c.song,chMixed(c)?"stems":"arrange");return}
+function chShow(c,where){if(chServed(c)&&c.at.between&&where!=="song"){if(SV.plan!==c.plan)setService(c.st,c.plan);if(SV.P)SV.sel="t"+c.at.between;else SV.selAfterLoad=c.at.between;if(view==="services")render();else go("services");return}
+ if(where==="song"){if(chMixed(c)||view!=="editor"||ed.folder!==c.song)openEditor(c.song,chMixed(c)?"stems":"arrange");return}
  if(SV.plan!==c.plan)setService(c.st,c.plan);const i=SV.P?SV.P.items.findIndex(r=>String(r.id)===c.item):-1;if(i>=0)SV.sel="r"+i;else if(!SV.P)SV.selAfterLoad=c.item;if(view==="services")render();else go("services")}
 function chHush(){clearTimeout(CHP.timer);for(const s of CHP.srcs)try{s.stop()}catch(e){}const was=CHP.id;if(CHP.bar){LS.cancel=true;LS.busy=false;CHP.bar.stop();CHP.bar=null}
  CHP.srcs=[];CHP.id=0;if(was)chDraw()}
@@ -183,13 +192,44 @@ function chCut(t){const c=t.cut;if(CHCUT.id!==t.id){CHCUT.id=t.id;CHCUT.on=new S
  const list=h("div",{class:"chasks chcut",role:"group","aria-label":"Sections to leave out"},...c.rows.map(r=>h("button",{class:"chsug"+(CHCUT.on.has(r.n)?" on":""),"aria-pressed":CHCUT.on.has(r.n)?"true":"false",disabled:CH.busy||null,
   onclick:e=>{const b=e.currentTarget,on=!CHCUT.on.has(r.n);CHCUT.on[on?"add":"delete"](r.n);b.classList.toggle("on",on);b.setAttribute("aria-pressed",on?"true":"false");tally()}},h("i",{style:"background:"+sectionColor(r.name)}),h("span",{text:r.name}),h("em",{text:clock(r.seconds)}))));
  tally();return h("div",{class:"chcutbox"},list,h("div",{class:"chcutgo"},says,go))}
-const chLook=c=>chMixed(c)?chMix(c):chBars(c);
-function chCard(t){const c=t.change,d=c.seconds-c.was_seconds,open=c.status==="new",facts=chMixed(c)?[c.used?"Used in "+c.called:"Saved with the song, not used in a service",c.first?"It’s the song’s first mix, so other services use it too unless they pick another":""].filter(Boolean):[c.saving,c.follows,d?clock(Math.abs(d))+(d<0?" shorter":" longer")+" than "+(c.used?"now":"the whole song"):"",c.used?"":c.update?"Not used in a service":"Saved with the song, not used in a service"].filter(Boolean);
+// a change to the service: what each thing was, and would be
+const chWas=c=>h("dl",{class:"chwas"},...c.rows.flatMap((r,i)=>[c.rows.some(x=>x.of!==c.rows[0].of)&&(!i||c.rows[i-1].of!==r.of)?h("dt",{class:"chof",text:r.of}):"",h("dt",{text:r.label}),h("dd",{},h("span",{class:"dim",text:r.was}),h("span",{class:"dim","aria-label":"becomes",text:"→"}),h("strong",{text:r.now}))].filter(Boolean)));
+// an answer's facts as a table Bridgework filled in: the first few rows, and the rest when asked for
+const CHALL=new Set();
+function chTable(t){const T=t.table,all=CHALL.has(t.id)||T.rows.length<=T.first+1,more=T.rows.length-T.first;
+ return h("div",{class:"chtable"},h("table",{},h("thead",{},h("tr",{},...T.head.map(x=>h("th",{scope:"col",text:x})))),h("tbody",{},...(all?T.rows:T.rows.slice(0,Math.max(T.first,(T.on||0)+1))).map((r,i)=>h("tr",{class:i===T.on?"on":null},...r.map(x=>h("td",{text:x})))))),
+  T.note?h("div",{class:"chnote",text:T.note}):"",T.rows.length>T.first+1?h("button",{class:"chmorerows","aria-expanded":all?"true":"false",onclick:()=>{all?CHALL.delete(t.id):CHALL.add(t.id);chDraw()}},all?"Show fewer":"Show "+more+" more "+T.of):"")}
+// what the chat can't do itself: buttons to where it's done, the ones typing it would find
+function chWhere(t){const at=findMatch(t.place,{here:fdHere(),inService:fdInService}).filter(r=>r.p).slice(0,3);
+ return at.length?h("div",{class:"chasks",role:"group","aria-label":"Where it’s done"},...at.map(r=>h("button",{class:"chsug",onclick:()=>chThere({p:r.p})},r.p.t,h("em",{text:r.p.in+(r.p.at?" › "+r.p.at:"")})))):""}
+// what the page makes itself (chat_files.py): nothing starts until its button is pressed, and then it's the page's own Build or
+// Export, in its own window. `go` false: the window only, to change something first
+let chMaking=false;
+const chUntil=(ok,ms)=>new Promise(done=>{const end=Date.now()+ms,look=()=>{let got=null;try{got=ok()}catch(e){}if(got||Date.now()>end)done(got||null);else setTimeout(look,120)};look()});
+async function chMake(t,go_){const r=t.run;if(chMaking)return;
+ if(SV.building||SX&&SX.busy){toast(SV.building?"The Live set is being built. This can start when it’s done.":"Rehearsal tracks are being exported. This can start when they’re done.");return}
+ if(!(await chSaved()))return;chHush();chHid=t.id;chMaking=true;chDraw();
+ try{if(r.what==="song"){const there=()=>{const w=view==="editor"&&ED.tab&&openInEditor({folder:r.song});return w&&w.bwRehearse?w:null};
+   if(ed.folder===r.song)go("editor",enc(r.song));else openEditor(r.song);
+   const w=await chUntil(there,60000);if(w)await w.bwRehearse(r,go_);else if(view==="editor")toast("The Song editor didn’t open. Try again.",true);return}
+  if(SV.plan!==r.plan)setService(r.st,r.plan);go("services");
+  const P=await chUntil(()=>SV.plan===r.plan&&!SV.loading&&!SV.saving&&SV.P,60000);if(!P){toast("The service didn’t open. Try again.",true);return}
+  if(r.what==="build"){if(P.missing)toast("A song here isn’t in the Library yet, so the set can’t be built.",true);else buildService();return}
+  await setExportOpen(r);if(go_&&SX&&SX.asked===r){const b=document.querySelector("#setx .btn.primary:not([disabled])");if(b)b.click()}}
+ finally{chMaking=false;chDraw()}}
+const chMakeBtns=(t,small)=>[t.run.what==="build"?"":h("button",{class:"btn"+(small?" small":""),disabled:chMaking||null,title:"Opens the export window with this filled in",onclick:()=>chMake(t,false)},"Options…"),
+ h("button",{class:"btn primary"+(small?" small":""),disabled:chMaking||null,onclick:()=>chMake(t,true)},t.run.button)];
+const chRunCard=(t,last)=>h("section",{class:"chcard"+(last?"":" past"),"aria-label":t.run.title+": "+t.run.name},
+ h("div",{class:"chcardhead"},h("strong",{text:t.run.title+": "+t.run.name})),h("div",{class:"chfacts"},...t.run.facts.map(f=>h("div",{text:f})),chWaits()?h("div",{class:"amber",text:"A change above isn’t applied yet, so it won’t be in this."}):""),
+ h("div",{class:"chbtns"},h("span",{class:"grow"}),...chMakeBtns(t)));
+const chWaits=()=>CH.turns.some(t=>t.change&&t.change.status==="new");
+const chLook=c=>chServed(c)?chWas(c):chMixed(c)?chMix(c):chBars(c);
+function chCard(t){const c=t.change,d=c.seconds-c.was_seconds,open=c.status==="new",facts=chServed(c)?["In "+c.called+". The song and other services stay as they are."]:chMixed(c)?[c.used?"Used in "+c.called:"Saved with the song, not used in a service",c.first?"It’s the song’s first mix, so other services use it too unless they pick another":""].filter(Boolean):[c.saving,c.follows,d?clock(Math.abs(d))+(d<0?" shorter":" longer")+" than "+(c.used?"now":"the whole song"):"",c.used?"":c.update?"Not used in a service":"Saved with the song, not used in a service"].filter(Boolean);
  return h("section",{class:"chcard"+(open||c.status==="applied"?"":" past"),"aria-label":c.title+": "+c.name},
-  h("div",{class:"chcardhead"},h("strong",{text:c.title+": "+c.name}),h("span",{class:"dim",text:chMixed(c)?"Mix":clock(c.seconds)}),h("span",{class:"grow"}),chState(c)),
+  h("div",{class:"chcardhead"},h("strong",{text:c.title+": "+c.name}),h("span",{class:"dim",text:chServed(c)?"This service":chMixed(c)?"Mix":clock(c.seconds)}),h("span",{class:"grow"}),chState(c)),
   chLook(c),facts.length?h("div",{class:"chfacts"},...facts.map(f=>h("div",{text:f}))):"",
   open&&CHP.id===t.id&&CHP.bar?CHP.bar.el:"",
-  open?h("div",{class:"chbtns"},chListenBtn(t),c.used?h("button",{class:"btn",onclick:()=>chShow(c,"service")},"Show in service"):h("button",{class:"btn",onclick:()=>chShow(c,"song")},"Show song"),h("span",{class:"grow"}),...chBtns(t)):
+  open?h("div",{class:"chbtns"},chServed(c)?"":chListenBtn(t),c.used?h("button",{class:"btn",onclick:()=>chShow(c,"service")},"Show in service"):h("button",{class:"btn",onclick:()=>chShow(c,"song")},"Show song"),h("span",{class:"grow"}),...chBtns(t)):
    c.status==="applied"?h("div",{class:"chbtns"},chUndo(t),c.used?h("button",{class:"btn",onclick:()=>chShow(c,"service")},"Open service"):h("button",{class:"btn",onclick:()=>chShow(c,"song")},"Open song")):"")}
 
 // ---- drawing it. Only what changed since is drawn again, so the page keeps its place while it works
@@ -203,28 +243,31 @@ function chTimed(el,t){const when=h("time",{class:"chago",title:chWhen(t),text:c
 const chSaid=(t,text)=>h("span",{class:"chsaid",onpointerenter:e=>{e.currentTarget.title=chAgo(t)},text});
 function chLog(){const out=[];
  for(const t of CH.turns){if(t.who==="you"){out.push(chTimed(h("div",{class:"chyou"},...t.parts.map(p=>p.section?h("span",{class:"chsec",style:"background:"+sectionColor(p.name),text:p.name}):p.text.replace(/ \(#\d+\)/g,""))),t));continue}
-  out.push(chTimed(h("div",{class:"chthem"},h("div",{class:t.error&&t.error!=="stopped"?"amber":"",text:t.text}),t.error==="model"?h("div",{},chNeeds()):"",t.ask&&t===CH.turns[CH.turns.length-1]?chAsks(t):"",t.cut&&t===CH.turns[CH.turns.length-1]?chCut(t):"",t.change?chCard(t):"",t.change&&t.change.status==="applied"?h("div",{text:"Done. "+chDone(t.change)+"."+(t.change.used?" Build the Live set when you’re ready.":"")}):""),t))}
+  out.push(chTimed(h("div",{class:"chthem"},h("div",{class:t.error&&t.error!=="stopped"?"amber":"",text:t.text}),t.error==="model"?h("div",{},chNeeds()):"",t.ask&&t===CH.turns[CH.turns.length-1]?chAsks(t):"",t.cut&&t===CH.turns[CH.turns.length-1]?chCut(t):"",t.place?chWhere(t):"",t.table?chTable(t):"",t.run?chRunCard(t,t===CH.turns[CH.turns.length-1]):"",t.change?chCard(t):"",t.change&&t.change.status==="applied"?h("div",{text:"Done. "+chDone(t.change)+"."+(t.change.used?" Build the Live set when you’re ready.":"")}):""),t))}
  if(CH.busy)out.push(h("div",{class:"chthem",role:"status"},...CH.steps.map(s=>h("div",{class:"chstep"+(s.done?" done":"")},s.done?svg(CHICON.check,17):h("span",{class:"spinr"}),h("span",{text:s.text}),s.done?"":chTime())),h("div",{},h("button",{class:"btn",onclick:()=>chDo("stop")},"Stop"))));
  return out}
 // the rows over the strip's box: what it's doing, the change, or the answer
-function chRows(){const t=CH.turns[CH.turns.length-1],wait=CH.turns.find(t=>t.change&&t.change.status==="new");if(!t)return [];
- return [...(wait?chRow(wait):[]),...(t===wait||t.who==="you"||t.id<=chHid?[]:chRow(t))]}
+function chRows(){const t=CH.turns[CH.turns.length-1],wait=CH.turns.filter(t=>t.change&&t.change.status==="new");if(!t)return [];
+ return [...wait.flatMap(chRow),...(wait.includes(t)||t.who==="you"||t.id<=chHid?[]:chRow(t))]}
 function chRow(t){const c=t.change;
  const shut=h("button",{class:"chopen",title:"Close","aria-label":"Close",onclick:()=>{chHid=t.id;chDraw()}},svg(CHICON.x,15));
- if(c&&c.status==="new"){const at=view==="editor"?"song":view==="services"?"service":"";return [h("div",{class:"chrow chchange"},h("strong",{class:"chname",text:c.title+": "+c.name}),h("span",{class:"chwhat",text:chWord(c),title:t.text}),chState(c),h("span",{class:"grow"}),chListenBtn(t,true),
-   c.used?h("div",{class:"seg",role:"group","aria-label":"Where to look at it"},...[["service","Service"],["song","Song"]].map(([k,l])=>h("button",{class:at===k?"on":"","aria-pressed":at===k?"true":"false",onclick:()=>chShow(c,k)},l))):"",...chBtns(t,true)),
+ if(c&&c.status==="new"){const at=view==="editor"?"song":view==="services"?"service":"";return [h("div",{class:"chrow chchange"},h("strong",{class:"chname",text:c.title+": "+c.name}),h("span",{class:"chwhat",text:chWord(c),title:t.text}),chState(c),h("span",{class:"grow"}),chServed(c)?"":chListenBtn(t,true),
+   chServed(c)?h("button",{class:"btn small",onclick:()=>chShow(c,"service")},"Show in service"):c.used?h("div",{class:"seg",role:"group","aria-label":"Where to look at it"},...[["service","Service"],["song","Song"]].map(([k,l])=>h("button",{class:at===k?"on":"","aria-pressed":at===k?"true":"false",onclick:()=>chShow(c,k)},l))):"",...chBtns(t,true)),
   h("div",{class:"chrow chlook"},CHP.id===t.id&&CHP.bar?CHP.bar.el:chLook(c))]}
  if(c&&c.status==="applied")return [h("div",{class:"chrow"},svg(CHICON.check,18),h("span",{class:"chname",text:chDone(c)}),chUndo(t,true),h("span",{class:"grow"}),shut)];
  if(c&&c.status!=="undone")return [];
  if(t.cut)return [h("div",{class:"chrow chtext",role:"status"},chSaid(t,t.text),shut),h("div",{class:"chrow"},chCut(t))];
  if(t.ask)return [h("div",{class:"chrow chtext",role:"status"},chSaid(t,t.text),shut),h("div",{class:"chrow"},chAsks(t))];
+ if(t.run)return [h("div",{class:"chrow"},h("strong",{class:"chname",text:t.run.title+": "+t.run.name}),h("span",{class:"chwhat",text:t.run.facts.join(" "),title:t.run.facts.join("\n")}),h("span",{class:"grow"}),...chMakeBtns(t,true),shut)];
+ if(t.table)return [h("div",{class:"chrow chtext",role:"status"},chSaid(t,t.text),shut),h("div",{class:"chrow chtablerow"},chTable(t))];
+ if(t.place)return [h("div",{class:"chrow chtext",role:"status"},chSaid(t,t.text),shut),h("div",{class:"chrow"},chWhere(t))];
  return [h("div",{class:"chrow chtext"+(t.error&&t.error!=="stopped"?" amber":""),role:"status"},chSaid(t,c?"Undone. "+c.title+" is as it was.":t.text),t.error==="model"?chNeeds():"",shut)]}
 function chDraw(){const full=chEl("chatview"),strip=chEl("chstrip"),on=view==="chat",brand=chEl("brand");
  full.hidden=!on;strip.hidden=!chStripped();document.body.classList.toggle("haschat",!strip.hidden);brand.classList.toggle("on",on);on?brand.setAttribute("aria-current","page"):brand.removeAttribute("aria-current");
  if(CH.rev<0&&!CH.asked){CH.asked=true;chLoad()}
  if(!on&&strip.hidden){chMenuShut();return}
  document.querySelectorAll(".chtime").forEach(e=>{e.textContent=clock(CH.seconds)});
- const ctx=chContext(),P=SV.P,looks=chLooks=chLooking(),sig=JSON.stringify([view,looks,CH.rev,CH.busy,CH.model,ctx,P&&P.plan.dates,chHid,chDoing,chErr,CHP.id,!!CHP.bar,CHP.srcs.length]);if(sig===chDrawn)return;
+ const ctx=chContext(),P=SV.P,looks=chLooks=chLooking(),sig=JSON.stringify([view,looks,CH.rev,CH.busy,CH.model,ctx,P&&P.plan.dates,chHid,chDoing,chErr,CHP.id,!!CHP.bar,CHP.srcs.length,[...CHALL],chMaking]);if(sig===chDrawn)return;
  const moved=chDrawn&&JSON.parse(chDrawn)[0]!==view;chDrawn=sig;
  const typing=document.activeElement===chInput,chips=[P?h("span",{class:"chctx"+(on?"":" chmore"),title:"Changes are to this service unless you name another",text:[P.plan.dates,svcFolder()].filter(Boolean).join(" · ")}):"",...["song","arrangement","section"].filter(k=>looks[k]).map(k=>chLabel(k,looks[k]))];
  const err=chErr?h("div",{class:"chrow chtext amber",role:"alert"},h("span",{class:"chsaid",text:chErr})):"",set=CH.model===""?chNeeds():"";

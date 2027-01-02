@@ -1214,8 +1214,10 @@ def test_who_sang_it_last_goes_by_the_schedule_and_says_so_then_by_a_note(root, 
     model.says = [("last_played", {"song": HAIL, "person": "Robin"})]
     t = _say(c, "what key did Robin sing hail in last time?")
     # not the 29th, which Mark led, nor the 22nd, which Robin declined, nor the one to come
-    assert t["text"] == ("Probably G, on 2026-11-08 (Sunday). Robin was scheduled for Vocals that day, but no note says who led the song. "
-                         "The last time a note names Robin: F, on 2026-09-06 (Sunday). The song’s note says “robin leading, big ending”.")
+    assert past.last_played("hail", "Robin") == ("Probably G, on 2026-11-08 (Sunday). Robin was scheduled for Vocals that day, but no note says who led the song. "
+                                                 "The last time a note names Robin: F, on 2026-09-06 (Sunday). The song’s note says “robin leading, big ending”.")
+    assert t["text"] == "Probably G, on 2026-11-08 (Sunday). Robin was scheduled, but no note says who led. A note names Robin on 2026-09-06 (Sunday), in F."
+    assert [r[:3] for r in t["table"]["rows"]] == [["2026-11-08", "Not noted", "G"], ["2026-09-06", "Robin", "F"]] and t["table"]["on"] == 0
     assert len(model.asked) == 1 and not t.get("change")                   # the model doesn't get to reword it
     church.plans["92"] = ("2026-11-08", "G", [("", "Robin")], [])
     past._READ.clear(), past._TEAM.clear(), past._PLANS.clear()
@@ -1261,18 +1263,18 @@ def test_a_question_after_one_about_the_past_goes_on_from_it(root, model, church
     c = chat.Chat(root)
     model.says = [("last_played", {"song": HAIL})]
     first = _say(c, "when did we last play hail")["text"]
-    assert "on 2026-11-29 (Sunday), in A" in first
+    assert first == "Mark led Hail (Live) in A on 2026-11-29."
     church.asked.clear()
     # the model gives the song that's open and leaves the name out: still Hail, and Robin
     model.says = ["Robin sang it in D.", ("last_played", {"song": "Morning Road"})]
     t = _say(c, "what key robin sung it in")["text"]
-    assert t.startswith("Probably G, on 2026-11-08 (Sunday). Robin was scheduled")
+    assert t.startswith("Probably G, on 2026-11-08 (Sunday). Robin was scheduled, but")
     assert not any(u.endswith(("/items", "/7/plans", "/94/team_members")) for u in church.asked)        # what was read isn't read again
     model.says = [("last_played", {"song": "hail"})]
-    assert "on 2026-11-29 (Sunday)" in _say(c, "what key did we last do it in")["text"]                   # "we": not Robin any more
+    assert "on 2026-11-29" in _say(c, "what key did we last do it in")["text"]                   # "we": not Robin any more
     for day in ("2026-11-22", "2026-11-08", "2026-09-06"):
         model.says = [("last_played", {"song": "hail"})]
-        assert f"on {day} (Sunday)" in _say(c, "and when did we do it before that?")["text"]
+        assert f"on {day}" in _say(c, "and when did we do it before that?")["text"]
     model.says = [("last_played", {"song": "hail"})]
     assert _say(c, "and before that?")["text"] == "I didn’t find Hail (Live) before that in the services I looked through."
     # another song that they name is another song, and this weekend isn't the past
@@ -1314,7 +1316,12 @@ def test_a_tag_is_named_and_the_last_full_one_given_too(root, model, church, mon
     assert "2026-12-20 (Youth)" in past.last_played("Hail", text="last time in any service", here="sunday")
     c = chat.Chat(root)
     model.says = [("last_played", {"song": HAIL})]
-    assert _say(c, "what key did we do hail in last time")["text"] == sunday
+    t = _say(c, "what key did we do hail in last time")
+    assert t["text"] == "You last played Hail (Live) in A on 2026-10-04." and t["table"]["rows"][0] == ["2026-10-04", "Not noted", "A", "Full with tag"]
+    told = {}
+    past.last_played("Hail", told=told)
+    assert told["shown"]["line"] == "You last played Hail (Live) in B on 2026-12-20 (Youth), as a tag. The last full one was 2026-10-04 (Sunday), in A."
+    assert [r[0] for r in told["shown"]["table"]["rows"]] == ["2026-12-20 · Youth", "2026-10-04 · Sunday", "2026-10-04 · Youth", "2026-09-06 · Sunday"]
     kept = {k: plans.pop(k) for k in (("7", "2"), ("7", "0"))}
     past._READ.clear(), past._TEAM.clear(), past._PLANS.clear()
     assert past.last_played("Hail", here="sunday").startswith("I didn’t find Hail (Live) in Sunday. In your other services: you last played Hail (Live) on 2026-12-20 (Youth)")
@@ -1330,12 +1337,56 @@ def test_a_tag_is_named_and_the_last_full_one_given_too(root, model, church, mon
                                                 "For the full song: C, on 2026-09-06 (Sunday). The song’s note says “Robin”.")
 
 
+TEAM = [{"name": "Robin Reed", "position": "Vocals"}, {"name": "Mark Hill", "position": "Vocals"}, {"name": "Ann Lee", "position": "Drums"}]
+
+
+@pytest.mark.parametrize("notes, team, who", [
+    ([("", "Robin leads, Mark on verse 2")], TEAM, ("Robin", True)), ([("", "Mark & Robin")], TEAM, ("Robin and Mark", True)), ([("Leader", "Jo")], TEAM, ("Jo", True)),
+    ([("", "Robin harmony on the bridge")], TEAM, ("Robin", False)), ([("", "robin leading")], [], ("Robin", True)), ([("", "Guitar leads in")], TEAM, ("", False)),
+    ([("", "Ann counts in")], TEAM, ("", False)), ([], TEAM, ("", False))])
+def test_who_led_is_only_said_when_a_note_says_so(notes, team, who):
+    assert past.leader(notes, team) == who
+
+
+def test_the_table_reads_few_more_services(root, model, church, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(past, "WORTH", 0)
+    told = {}
+    past.last_played("Hail", told=told)
+    assert len(told["shown"]["table"]["rows"]) == 4                                                       # read together with the latest
+    church.plans = {str(900 - i): (f"{datetime.date(2026, 11, 29) - datetime.timedelta(days=7 * i)}", "A", [], []) for i in range(12)}
+    for more, n in ((0, 4), (past.LOOK, 4)):                                                             # with enough, more only if they're here already
+        past._READ.clear(), past._TEAM.clear(), past._PLANS.clear()
+        monkeypatch.setattr(past, "WORTH", more)
+        past.last_played("Hail", told=told)
+        assert len(told["shown"]["table"]["rows"]) == n
+
+
+def test_the_year_is_said_when_its_a_while_ago():
+    ago = lambda n: datetime.date.today() - datetime.timedelta(days=n)
+    for n, year in ((30, False), (400, True)):
+        d = ago(n)
+        for short in (False, True):
+            said = past.day(f"{d:%B} {d.day}, {d.year}", d.isoformat(), short)
+            assert (str(d.year) in said) == year and said.startswith(f"{d:%b} " if short else f"{d:%B} ")
+
+
+def test_a_table_is_told_to_the_model_in_words():
+    assert chat.spelled({"text": "Two songs.", "table": {"head": ["Song", "Key"], "rows": [["Hail", "C"], ["Road", "D"]], "note": "So."}}) == "Two songs.\nHail, key C\nRoad, key D\nSo."
+
+
 def test_a_made_up_past_is_never_shown(root, model, church):  # noqa: F811
     c = chat.Chat(root)
     model.says = ["Robin last sang it in C.", "It was in the key of C."]
     assert _say(c, "what key did Robin sing hail in last time?")["text"] == chat.NOT_LOOKED_UP
     model.says = ["Robin last sang it in C.", ("last_played", {"song": "hail", "person": "Robin"})]
     assert "Probably G" in _say(c, "what key did Robin sing hail in last time?")["text"]
+
+
+def test_every_song_written_out_is_shown_as_a_table(root, model):  # noqa: F811
+    from bridgework import in_service
+    use = {"service": "", "item": "", "song": ""}
+    titles = [r["title"] for r in in_service.Service(root, use).items if r["song"]]
+    assert in_service.lists(root, use, "You have " + ", ".join(titles) + ".") == (len(set(titles)) > 2) and not in_service.lists(root, use, f"{titles[0]} is in C.")
 
 
 def test_which_song_is_meant():

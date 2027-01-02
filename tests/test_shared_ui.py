@@ -70,3 +70,9 @@ const parts=()=>{const [leave,stay,save]=W.kids[2].kids;return {leave,stay,save,
 def test_every_leave_question_offers_save():
     for name, page in PAGES.items():
         assert "Leave without saving?" not in page, f"{name}: use askLeave() from ui.js"
+
+
+def test_save_is_filled_with_the_accent_while_something_isnt_saved():
+    assert '"btn"+(ED.dirty?" primary":"")' in PAGES["app"]  # the Song editor's, in the app's title bar
+    assert 'id:"savebtn",class:bwDirty()?"primary":""' in PAGES["editor"]  # and on its own
+    assert "dirty:bwDirty()" in PAGES["editor"]  # changes on any tab count, not only the open one

@@ -118,7 +118,7 @@ def test_return_goes_to_a_place_and_still_asks_a_question():
     """The first place is picked ahead of Return only when what's typed is looking for one."""
     places = ["pad", "stem mix", "where do I change the pad?", "how do I tag a song", "mute", "harbor light lyrics", "dark mode", "add a song", "open harbor light"]
     asks = ["when was harbor light last played", "mute the electric guitar", "play harbor light", "skip the bridge in all hail",
-            "what key did they sing all hail in", "make a mix of all hail", "use the turnaround as the intro"]
+            "what key did they sing all hail in", "make a mix of all hail", "use the turnaround as the intro", "build the live set", "export rehearsal tracks for all hail"]
     got = run(f"console.log(JSON.stringify({json.dumps(places + asks)}.map(fdLooking)))")
     assert got == [True] * len(places) + [False] * len(asks)
     assert run('console.log(JSON.stringify(["Where do I ","where","how do we…","where is the pad"].map(fdAll)))') == [True, True, True, False]
@@ -134,5 +134,5 @@ def test_the_words_for_places_arent_taken_for_sections():
 def test_the_chat_is_along_the_bottom_of_the_library_too():
     """Beside the folders, as it's beside the service order, and about the song that's open in the list."""
     page, chat = ((Path(app.__file__).parent / f).read_text(encoding="utf-8") for f in ("app_page.html", "chat_page.js"))
-    assert 'chStripped=()=>view==="library"||' in chat and "openSong()" in chat.split("function chContext()")[1].split("\n\n")[0]
+    assert 'chStripped=()=>view==="library"||' in chat and "openSong()" in chat.split("function chScreen()")[1].split("\n\n")[0]
     assert page.index('<div id="foldside">') < page.index('<div id="work">') < page.index('<section id="chstrip"')

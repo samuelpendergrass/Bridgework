@@ -111,11 +111,12 @@ Jesus this week, from chorus 2 on". Claude reads the service and the song's sect
 on the same computer, says what it would change, and after your yes saves it and uses it in that service.
 It has the same commands as the chat in Bridgework: another intro, a new section, a section made instrumental, another
 section's dynamics, some bars borrowed, a fade or crossfade, sections left out or repeated, a tag, a shorter version, a whole new order, or an
-arrangement the song already has. What you didn't say, such as which section an intro should use, it asks.
+arrangement the song already has. In the service, it can change a song's key, tempo, mix and lyrics, loop a section, slow down into one,
+and set the time, a stop or a pad between songs. What you didn't say, such as which section an intro should use, it asks.
 A request is about the next service coming up unless you name another: a date,
 "next week" or part of its name ("youth"), as long as it's in Bridgework's service list. When several fit, Claude asks.
 It changes an arrangement you have only when you ask for a change in it, and it can undo what it did. It can't delete
-anything or write to Planning Center.
+anything, build the Live set, export tracks or write to Planning Center. The chat in Bridgework can start those two.
 Song titles, sections, keys and the service order go to Claude as part of the chat; lyrics don't.
 
 ```
@@ -195,7 +196,8 @@ device that counts notes, and give each note a command in its MIDI Remotes.)
 Where everything goes is picked in Settings, for every Mac: each Aux Return's output, the Main and
 headphones (**Stems**), ProPresenter's MIDI port (**Lyrics**), and the pads, Drum Pad, video, trigger
 and LTC tracks with their volumes (**Production tracks**). Anything left blank is as Template.als has
-it, so the template is only needed for sounds and effects. Ports are the ones on the Mac that plays the
+it. The template itself is for the pad and Drum Pad sounds, effects, and any extra tracks of your own (in a
+group for service sets, outside one for song sets). Ports are the ones on the Mac that plays the
 service; building says when this Mac doesn't have one.
 
 ### Rehearsal tracks

@@ -17,7 +17,7 @@ function partCell(name,cur,auto,set){const menu=$("div",{class:"menu rpmenu"});
    title:cur?name+" is the "+cur+" part. Click to take it out.":back?"Not part of any rehearsal part. Click to put it back in "+back+".":"Not part of any rehearsal part. Click to pick one.",
    onclick:e=>{if(cur)set("");else if(back)set(back);else open(e)}},cur?"✓ "+cur:"—"),menu)}
 let rh=null;      // the export window: {arr, mix, off, kinds, click, guide, down, format, busy, msg, notes, done, plan}
-const rhArrs=()=>[{name:null,label:arrLabel({default:true})},...((S.settings.arrangements)||[]).filter(a=>a.sequence&&a.sequence.length).map(a=>({name:a.name,label:arrLabel(a),sequence:a.sequence,bpm:a.bpm}))];
+const rhArrs=()=>[{name:null,label:arrLabel({default:true})},...((S.settings.arrangements)||[]).filter(a=>a.sequence&&a.sequence.length).map(a=>({name:a.name,label:arrLabel(a),sequence:a.sequence,bpm:a.bpm})),...(rh&&rh.own?[rh.own]:[])];       // rh.own: a service's own order, when the chat asked for it
 const rhArr=()=>rhArrs().find(a=>a.name===rh.arr)||rhArrs()[0];
 // spare tracks: untagged ones whose name says they're an instrument that has a tagged track (the guitar parts nobody plays)
 const rhSpare=(part,auto,used)=>!part&&!!auto&&used.has(auto);
@@ -69,10 +69,10 @@ function rhState(mode){let spare=true,kept={};
  if(mode==="stems")Object.assign(st,{click:true,guide:true,ref:true,custom:true});
  return st}
 function rhRemember(){if(!rh||rh.mode!=="rehearsal")return;try{localStorage.setItem("bw.rhprefs",JSON.stringify(Object.fromEntries(RH_REMEMBER.map(k=>[k,rh[k]]))))}catch(e){}}
-async function rhOpen(mode){if(LINE_T){LINE_T=null;lineOpen=null;stopSolo();solo=null;draw()}       // exports use the Reference, never the open line-up
+async function rhOpen(mode,fill){if(LINE_T){LINE_T=null;lineOpen=null;stopSolo();solo=null;draw()}       // exports use the Reference, never the open line-up
  stop();stopSolo();solo=null;ctStop(true);apStop();
  if(ctSaveT)await ctFlush();
- rh=rhState(mode||"rehearsal");rhDraw();rhLoadPlan()}
+ rh=rhState(mode||"rehearsal");if(fill)fill();rhDraw();await rhLoadPlan()}
 async function rhClose(){const my=rh;
  if(my&&my.busy&&(!(await ask("Stop exporting?","Stop exporting",{danger:true,no:"Keep going"}))||rh!==my||!my.busy))return;      // (finished meanwhile: it stays, to show what was saved)
  if(rh&&rh.bar)rh.bar.stop();rh=null;closePopup("rhx")}
@@ -279,6 +279,16 @@ async function rhStems(my,a,report,alive){
 // The Service editor's whole-set export loads this page unseen (?render=1) and asks it for one song, mixed
 // its way: the service's arrangement, key and mix. Nothing is drawn, saved or locked.
 let rhReady=null;
+// The chat's Export button: this window with what was asked for filled in, and started unless something in it needs a look first
+window.bwRehearse=async(o,go)=>{await rhReady;if(rh&&rh.busy){toast("An export is running. Stop it first, or let it finish.");return}
+ await rhOpen("rehearsal",()=>{const a=o.arrangement;
+  if(o.sequence)rh.own={name:"\0service",label:a||"This service",sequence:o.sequence};rh.arr=o.sequence?"\0service":a||null;
+  if(o.key&&rhRoot(o.key)!=null&&rhRoot(S.key)!=null)rh.steps=rhSteps(S.key,o.key);if(o.mix!=null)rh.mix=o.mix;
+  if(o.kinds)rh.kinds={focus:o.kinds.includes("focus"),practice:o.kinds.includes("practice")};if(o.format)rh.format=o.format;
+  for(const k of ["click","guide"])if((o.leave_out||[]).includes(k))rh[k]=false;
+  if(o.parts.length)for(const p of S.parts||[])rh.off[p]=!o.parts.includes(p)});
+ if(!go||!rh||rh.steps&&!(rh.plan&&rh.plan.pitch))return;
+ const b=document.querySelector("#rhx .btn.primary:not([disabled])");if(b)b.click()};
 window.bwRender=async(o,report,alive)=>{await rhReady;
  rh=rhState("rehearsal");Object.assign(rh,{click:o.click,guide:o.guide,spare:o.spare,steps:o.steps,comp:o.comp||0,fast:!!o.fast});
  if(o.mix!=null)rh.mix=o.mix;if(o.levels)rh.levels=o.levels;
