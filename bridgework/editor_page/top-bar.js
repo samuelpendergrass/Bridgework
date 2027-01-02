@@ -47,7 +47,7 @@ function header(m){if(VER){const u=undoFor(),b=(t,tip,f,on)=>$("button",{title:t
  const top=document.getElementById("edtop");top.replaceChildren();
  if(emb){const u=undoFor(),ids=lyr?["undobtn","redobtn"]:onRefTab()?["refundo","refredo"]:["tbundo","tbredo"];
   top.append($("header",{},tabs,$("span",{style:"flex:1"}),
-   $("span",{class:"status",id:"status",text:(tab==="arrange"?arrDirty:(dirty||settingsDirty))?"Unsaved changes":""}),
+   $("span",{class:"status",id:"status",text:bwDirty()?"Unsaved changes":""}),
    $("button",{id:ids[0],title:"Undo (⌘Z)",onclick:u.undo||(()=>{}),...(u.canUndo?{}:{disabled:""})},"↶"),
    $("button",{id:ids[1],title:"Redo (⇧⌘Z)",onclick:u.redo||(()=>{}),...(u.canRedo?{}:{disabled:""})},"↷")));
   m.append(songStrip());tellState();return}
@@ -62,9 +62,9 @@ function header(m){if(VER){const u=undoFor(),b=(t,tip,f,on)=>$("button",{title:t
   lyr&&S.text?$("button",{id:"undobtn",title:"Undo (⌘Z)",onclick:undo,...(hpos<=0?{disabled:""}:{})},"↶"):"",
   lyr&&S.text?$("button",{id:"redobtn",title:"Redo (⇧⌘Z)",onclick:redo,...(hpos>=hist.length-1?{disabled:""}:{})},"↷"):"",
   songMenu(),
-  $("span",{class:"status",id:"status",text:(tab==="arrange"?arrDirty:(dirty||settingsDirty))?"Unsaved changes":""}),
+  $("span",{class:"status",id:"status",text:bwDirty()?"Unsaved changes":""}),
   exportMenu(),
-  $("button",{onclick:saveAll,title:"Save everything in this song (⌘S)"},"Save"),
+  $("button",{id:"savebtn",class:bwDirty()?"primary":"",onclick:saveAll,title:"Save everything in this song (⌘S)"},"Save"),
   $("button",{class:"primary",...(canBuild()?{}:{disabled:""}),onclick:buildAll,title:canBuild()?"Save, then build the Live sets and the ProPresenter file":buildWhy()},"Save & build")));
  if(!emb)m.append(tabs);
  if(tab!=="song")m.append(songStrip())}
@@ -76,8 +76,9 @@ function undoFor(){if(tab==="arrange")return {undo:arrUndo,redo:arrRedo,canUndo:
  return {}}
 // what the app's title bar shows for this song: unsaved changes, whether it can build, the last build
 let toldState="";
-function tellState(){if(window.parent===window)return;
- const st={tb:"edState",dirty:!!(cuesDirty||(tab==="arrange"?arrDirty:(dirty||settingsDirty))),canBuild:canBuild(),why:canBuild()?"":buildWhy(),template:!!S.template,
+function tellState(){const sv=document.getElementById("savebtn");if(sv)sv.classList.toggle("primary",bwDirty());     // (the editor on its own has Save in its header)
+ if(window.parent===window)return;
+ const st={tb:"edState",dirty:bwDirty(),canBuild:canBuild(),why:canBuild()?"":buildWhy(),template:!!S.template,
   built:S.builds&&S.builds.length?S.builds[S.builds.length-1]:"",made:!!S.made,hasText:!!S.text,tab};
  const k=JSON.stringify(st);if(k===toldState)return;toldState=k;try{parent.postMessage(st,"*")}catch(e){}}
 // the app's title bar asks for Import, Export, Save, Save & build, or ⋯ (Rename song)
