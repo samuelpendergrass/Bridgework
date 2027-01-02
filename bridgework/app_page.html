@@ -317,11 +317,11 @@ button.edgo .edarrow{opacity:.55;transition:transform .12s,opacity .12s}button.e
 .pop .pi{display:flex;align-items:center;gap:8px;padding:8px 14px;cursor:pointer}
 .pop .pi:hover,.pop .pi.on{background:var(--n15)}
 .pop .pi .t{font-weight:600;flex:1}
-iframe#ed,#verfr{flex:1;width:100%;border:0;background:var(--n08)}
+iframe#ed{flex:1;width:100%;border:0;background:var(--n08)}
 /* a song changed for this service: the Song editor's Arrangements tools, over the service's own page */
-#verview{flex:1;min-height:0;display:flex;flex-direction:column}#verview[hidden]{display:none}
-.verbar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:12px 24px;border-bottom:1px solid var(--line)}
-.verbar h2{margin:0;font-size:17px}.warnbox.verwarn{flex:1 1 100%;flex-direction:row;text-align:left;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0}
+/* a song's arrangement for one service: the same window as the mix's, with the Song editor's arrangement tools in it */
+.verwin{height:100%;overflow:hidden}.verwin>*{flex:none}.verwin>iframe{flex:1;min-height:0;width:100%;border:0}
+.warnbox.verwarn{flex:1 1 100%;flex-direction:row;text-align:left;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0}
 .verrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
 
 /* services */
@@ -868,7 +868,6 @@ body.haschat .toast{bottom:92px}
 <div id="work">
 <div id="view"></div>
 <div id="chatview" hidden></div>
-<div id="verview" hidden><div class="verbar" id="verbar"></div><iframe id="verfr" title="Arrangement for this service"></iframe></div>
 <div id="edview" hidden>
  <div class="edbar" id="edbar"></div>
  <iframe id="ed" title="Song editor"></iframe>
@@ -947,7 +946,6 @@ function svcPicked(){if(view!=="services"&&view!=="chat"||!SV.P||SV.sel===SV.see
 function goEditor(){const f=sel&&song(sel)?sel:ed.folder;if(f&&f!==ed.folder)openEditor(f);else go("editor",f?enc(f):"")}
 function route(){const parts=location.hash.replace(/^#/,"").split("/");const v=parts[0]||"library";
  if(view==="editor"&&v!=="editor")quietEditor();
- if(VERS&&v!=="services")verClose();
  // back from another page: a song may have changed (a new default mix, lyrics, a reference), so read the service again
  if(v!==view&&(v==="library"||v==="services")){SVT.key="";secsNow++;if(v==="services"&&SV.P)loadPlanQuiet()}
  view=["library","editor","services","chat","tools","settings"].includes(v)?v:"library";
@@ -991,7 +989,7 @@ function renderAddService(){if(!SV.addOpen){closePopup("addsvc");return}
   {id:"addsvc",label:title,anchor:a,width:820,locked:()=>!!SV.adding,dismiss:close,flush:true})}
 function renderInner(){renderNav();
  const v=document.getElementById("view"),e=document.getElementById("edview");
- e.hidden=view!=="editor";v.hidden=view==="editor"||view==="chat"||verShown();verDraw();const fs=document.getElementById("foldside");fs.replaceChildren();
+ e.hidden=view!=="editor";v.hidden=view==="editor"||view==="chat";const fs=document.getElementById("foldside");fs.replaceChildren();
  if(view==="editor"){renderEdbar();return}
  v.innerHTML="";
  if(view==="library"){v.append(libraryView());fs.append(...v.querySelectorAll(".libside,.griphold"))}   // the chat is beside the folders, not under them
@@ -4174,8 +4172,8 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
   ...shownV.map(x=>chip(false,verFrom(x.version),()=>verTake(r,x),{tag:"changed for "+x.dates,title:x.service+", "+x.dates+". Start from what was changed then. That service stays as it is"})),
   chIsFor(r)?h("span",{class:"chtag chmark",title:"From the chat, at the bottom of the page. Apply saves it.",text:chPending().name+" · not saved yet"}):"");
  const arrHere=!r.folder?"":h("div",{class:"verrow"},
-  h("button",{class:"btn small"+(here?"":" primary"),id:"verchange",disabled:setsOnly||SV.P.newer||null,title:setsOnly?"This plays an Ableton set as it was cut. Change its parts in the set, in Live":"Add, cut or move parts for this service. The song and other services stay as they are",onclick:()=>verOpen(r)},here?"Edit…":"Change for this service…"),
-  ...(here?[h("button",{class:"btn small",title:"Make it one of the song's own arrangements, to use any week",onclick:()=>verSave(r)},"Save to song…"),
+  h("button",{class:"btn small"+(here?"":" primary"),id:"verchange",disabled:setsOnly||SV.P.newer||null,title:setsOnly?"This plays an Ableton set as it was cut. Change its parts in the set, in Live":"Add, cut or move parts for this service. The song and other services stay as they are",onclick:()=>verOpen(r)},here?"Change the arrangement…":"Change for this service…"),
+  ...(here?[h("button",{class:"btn small",title:"Make it one of the song's own arrangements, to use any week",onclick:()=>verSave(r)},"Save as a song arrangement…"),
    h("button",{class:"btn small",title:"Drop what was changed here",onclick:()=>verDrop(r)},"Drop changes…")]:[]));
  // the key: twelve buttons, tagged with Planning Center's key (PCO) and the download's (MT); a key the arrangement has
  // its own Ableton set in plays as it is, with nothing transposed
@@ -4211,7 +4209,7 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
   row("Arrangement",arrChips,arrHere,here?verNotice(r):"",here?"":tip(s.arrangement?"Changed here · Planning Center has "+arrLabel(sname,r.pc.arrangement):(r.sequence&&r.sequence.length?"":"The whole song, as downloaded"))),
   r.folder?row("Mix",chips("Mix",chip(curMix==="@default",r.default_mix||"Song's default",()=>setSong(o=>{delete o.mix}),{tag:"default"}),
     ...mixes.filter(n=>n!==r.default_mix).map(n=>chip(curMix===n,n,()=>setSong(o=>{o.mix=n}))),chip(curMix==="","No mix",()=>setSong(o=>{o.mix=""}),{title:"Every track on, at 0 dB"}),
-     ownMix?chip(true,"This service’s",()=>mixHere(r,ownMix),{title:"Made for this service only, not saved with the song. Click to change it or save it"}):""),
+     ownMix?chip(true,"This service only",()=>mixHere(r,ownMix),{title:"Made for this service only, not saved with the song. Click to change it or save it"}):""),
     h("button",{class:"btn small dashed",title:"Set each track with a fader, for this service only or to save with the song",onclick:()=>mixHere(r,ownMix)},ownMix?"Change the mix…":"Build a mix…"),
    mixes.length||ownMix?"":tip("No mixes yet.")):"",
   r.folder&&r.lyrics?row("Layout",chips("Layout",...songLayoutChips(r,s,setSong))):"",
@@ -4229,10 +4227,8 @@ function inspector(P){const c=h("section",{class:"card insp"+(SV.swap?" swapin":
  c.append(acts);return c}
 // ---- a song changed for this service (weekend.py) -----------------------------------
 // The service keeps its own copy of an arrangement, songs[id].arrangement with "changed" in it, and plays that. It's edited
-// with the Song editor's Arrangements tools, shown over the service (#verview). One that isn't played is songs[id].kept.
+// with the Song editor's Arrangements tools, in a window (verOpen). One that isn't played is songs[id].kept.
 const verIs=a=>!!(a&&a.changed&&a.sequence),verFrom=a=>{const n=((a.changed||{}).from||{}).name||"";return isWhole(n)?WHOLE:n};
-let VERS=null;          // the one that's open: {id, song, base, v (as it is now), ready}
-const verShown=()=>!!VERS&&view==="services",verRow=()=>VERS&&SV.P&&SV.P.items.find(r=>String(r.id)===VERS.id);
 // what a service's version starts from: what the song plays there now
 function verStart(r){const s=svState().songs[r.id]||{},a=s.arrangement;if(verIs(a))return {song:r.folder,version:a};
  const lib=a&&a.library&&(r.library_arrangements||[]).find(x=>x.name===a.name);
@@ -4250,28 +4246,30 @@ async function changeHere(r,fn){
  const k=SV.P.folder+"|"+r.id;if(verWait[k]){verWait[k].push(fn);return}
  const fns=verWait[k]=[fn],P=SV.P.folder;
  try{const v=(await api("/api/service/version",verStart(r))).version;if(SV.P&&SV.P.folder===P)put(v,fns)}catch(e){toast(e.message,true)}finally{delete verWait[k]}}
-async function verOpen(r){const s=svState().songs[r.id]||{};
- if(!verIs(s.arrangement)&&verIs(s.kept)&&!(await ask("Start again from "+(isWhole(r.arrangement)?WHOLE:r.arrangement)+"? What you changed from "+verFrom(s.kept)+" for this service is set aside, and the first change here replaces it.","Start again")))return;
+// the buttons of a window that makes something for one service (a mix, an arrangement), so both say and do the same
+const hereBtns=(w,o)=>[h("button",{class:"btn",onclick:o.save,title:"Keep it with the song, for any service to pick. This service plays it from there"},"Save as a song "+o.what+"…"),
+ h("button",{class:"btn",onclick:()=>w.close()},"Cancel"),
+ h("button",{class:"btn primary",title:"Only this service plays it. The song's own "+o.what+"s stay as they are",onclick:o.use},"Use for this service only")];
+async function verOpen(r){const s=svState().songs[r.id]||{},own=verIs(s.arrangement),plan=SV.plan;
+ if(!own&&verIs(s.kept)&&!(await ask("Start again from "+(isWhole(r.arrangement)?WHOLE:r.arrangement)+"? What you changed from "+verFrom(s.kept)+" for this service stays set aside, until you use the new one.","Start again")))return;
  let v;try{v=(await api("/api/service/version",verStart(r))).version}catch(e){toast(e.message,true);return}
- lsStop();const had=svState().songs[r.id];
- VERS={id:String(r.id),song:r.folder,v,before:JSON.stringify(had||null),ready:false};
- document.getElementById("verfr").src="/song/"+enc(r.folder)+"/?embed=1&tab=arrange&version=1";render()}
-function verClose(){if(!VERS)return;VERS=null;document.getElementById("verbar").replaceChildren();document.getElementById("verfr").src="about:blank"}
-function verSend(m){try{document.getElementById("verfr").contentWindow.postMessage(m,"*")}catch(e){}}
-window.addEventListener("message",e=>{const d=e.data,fr=document.getElementById("verfr");if(!d||!VERS||!fr||e.source!==fr.contentWindow)return;
- if(d.tb==="versionReady"){VERS.ready=true;verSend({tb:"version",name:VERS.v.name,sequence:VERS.v.sequence})}
- else if(d.tb==="versionChanged"){VERS.v=Object.assign({},VERS.v,{sequence:d.sequence});
-  if(d.start){const was=JSON.parse(VERS.before);svEdit(S=>{if(was)S.songs[VERS.id]=was;else delete S.songs[VERS.id]},true)}       // undone all the way: as it was
-  else verPut(VERS.id,VERS.v)}});
-function verDraw(){const box=document.getElementById("verview");if(!box)return;box.hidden=!verShown();if(box.hidden)return;
- const r=verRow();if(!r){verClose();box.hidden=true;document.getElementById("view").hidden=false;return}
- const here=verIs((svState().songs[r.id]||{}).arrangement),from=verFrom(VERS.v),n=verNotice(r);
- document.getElementById("verbar").replaceChildren(h("button",{class:"btn",id:"verback",onclick:()=>{verClose();render()}},"‹ Back to "+((SV.P.plan&&SV.P.plan.dates)||"the service")),
-  h("h2",{text:r.title}),h("span",{class:"pill "+(here?"greenp":"")},here?from+", changed for this service":from+", nothing changed yet"),
-  h("span",{class:"dim",style:"font-size:13px",text:SV.err||(SV.saving?"Saving…":here?"Saved. The song and other services stay as they are.":"Changes here are for this service only.")}),h("span",{class:"grow"}),
-  here?h("button",{class:"btn",onclick:async()=>{if(await verDrop(r)){verClose();render()}}},"Drop changes…"):"",
-  here?h("button",{class:"btn",onclick:async()=>{if(await verSave(r)){verClose();render()}}},"Save to song…"):"",
-  ...(n?[n]:[]))}
+ if(SV.plan!==plan||popOpen())return;
+ lsStop();lsCancel();
+ // what's changed in the window is kept nowhere until a button says where
+ const V={v,changed:false},w={close:()=>pop.close()},fr=h("iframe",{id:"verfr",title:"The arrangement’s parts"}),lost=r.version_lost||[];
+ const done=()=>{if(SV.plan!==plan){toast("Another service is open now, so the arrangement wasn't put in.",true);return false}return true};
+ const pop=popup(own?"This service’s arrangement":"Change the arrangement",[lost.length?h("div",{class:"warnbox"},"The song’s sections moved, so check "+andList(lost)+"."):"",fr,
+   h("div",{class:"dlgsub",text:"It starts from “"+verFrom(v)+"”. You hear it in the key and tempo it was recorded in."}),
+   h("div",{class:"dlgbtns"},...hereBtns(w,{what:"arrangement",save:async()=>{if(V.ready&&done()&&await verSave(r,V.v))pop.close()},
+    use:()=>{if(V.changed&&done())verPut(r.id,V.v);pop.close()}}))],
+  {sub:r.song_name||r.title,width:1180,closed(){window.removeEventListener("message",hear)},
+   async dismiss(){if(!V.changed||await ask("Close without keeping this arrangement? What you changed here is lost.","Close",{danger:true}))pop.close()}});
+ pop.box.classList.add("verwin");
+ function hear(e){const d=e.data;if(!d||e.source!==fr.contentWindow)return;
+  if(d.tb==="versionReady"){V.ready=true;fr.contentWindow.postMessage({tb:"version",name:v.name,sequence:v.sequence},"*");fr.focus()}
+  else if(d.tb==="versionChanged"){V.v=Object.assign({},v,{sequence:d.sequence});V.changed=!d.start}
+  else if(d.tb==="versionClose")popDismiss(pop)}
+ window.addEventListener("message",hear);fr.src="/song/"+enc(r.folder)+"/?embed=1&tab=arrange&version=1"}
 // what the song or Planning Center has now, when it isn't what this was started from. Nothing is merged
 function verNotice(r){const a=(svState().songs[r.id]||{}).arrangement;if(!verIs(a))return "";const lost=r.version_lost||[];if(!r.version_drift&&!lost.length)return "";
  return h("div",{class:"warnbox verwarn",role:"status"},h("span",{style:"flex:1 1 300px",text:[r.version_drift?r.version_drift+" This service still plays its own version.":"",lost.length?"The song’s sections moved, so check "+andList(lost)+"." : ""].filter(Boolean).join(" ")}),
@@ -4287,13 +4285,13 @@ async function verDrop(r){const a=svState().songs[r.id].arrangement,F=a.changed.
  const lib=(r.library_arrangements||[]).some(x=>x.name===F.name);
  svEdit(S=>{const o=S.songs[r.id];if(F.kind==="plan"||F.kind==="library"&&!lib)delete o.arrangement;else o.arrangement=F.kind==="library"?{name:F.name,sequence:F.sequence,library:true}:{name:F.name,sequence:F.kind==="whole"?[]:F.sequence};
   if(!Object.keys(o).length)delete S.songs[r.id]},true);return true}
-async function verSave(r){const a=svState().songs[r.id].arrangement,w=openInEditor({folder:r.folder});let session="",x=null;
+async function verSave(r,draft){const a=draft||svState().songs[r.id].arrangement,w=openInEditor({folder:r.folder});let session="",x=null;
  // the song may be open in the Song editor: saved first, and read again after, as the chat does
  if(w){if(w.bwDirty()&&!(await askLeave("“"+r.title+"” is open in the Song editor with unsaved changes.",()=>w.bwSave())))return false;session=w.bwSession()}
- const v=r.version||a,name=await askText("Save to "+(r.song_name||r.title),"",{yes:"Save",max:60,note:"Name it, like Short or Down chorus ending. It joins the song’s arrangements, and this service plays it from there.",
+ const v=draft||r.version||a,name=await askText("Save as an arrangement of "+(r.song_name||r.title),"",{yes:"Save",max:60,note:"Name the arrangement, like Short or Down chorus ending. It joins the song’s arrangements, and this service plays it from there.",
   go:async n=>{x=await api("/api/service/version/save",{song:r.folder,name:n,sequence:v.sequence,bpm:v.bpm||null,session})}});
  if(!name||!x)return false;replaceSong(x.song);if(w)loadEditor(r.folder,null,null,true,true);secsNow++;
- svEdit(S=>{S.songs[r.id].arrangement={name:x.arrangement.name,sequence:x.arrangement.sequence,library:true}},true);toast("Saved “"+x.arrangement.name+"” with "+(r.song_name||r.title)+".");return true}
+ svEdit(S=>{(S.songs[r.id]=S.songs[r.id]||{}).arrangement={name:x.arrangement.name,sequence:x.arrangement.sequence,library:true}},true);toast("Saved “"+x.arrangement.name+"” with "+(r.song_name||r.title)+".");return true}
 // the same song, changed for other services: read once for each song while a service is open
 const VERO={};
 function verOthers(r){if(!r.folder)return [];const k=SV.P.folder+"|"+r.folder;
@@ -4308,15 +4306,13 @@ function mixHere(r,own){const s=svState().songs[r.id]||{},plan=SV.plan,title=r.s
  api("/song/"+enc(r.folder)+"/api/mix").then(V=>{const named=typeof s.mix==="string"&&(s.mix===""||V.mixes.some(m=>m.name===s.mix))?s.mix:V.default,base=own||V.mixes.find(m=>m.name===named)||{};
   mixWindow({base:"/song/"+enc(r.folder)+"/",title:own?"This service’s mix":"Build a mix",sub:title,tracks:base.tracks||{},
    note:"You hear the song straight through, in the key and tempo it was recorded in."+(own||!named?"":" It starts from “"+named+"”."),
-   buttons:w=>[h("button",{class:"btn",onclick:()=>mixSave(r,w,put),title:"Keep it with the song, for any service to pick. This service plays it from there"},"Save to the song…"),
-    h("button",{class:"btn",onclick:()=>w.close()},"Cancel"),
-    h("button",{class:"btn primary",title:"Only this service plays it. The song's own mixes stay as they are",onclick:()=>{if(own||w.changed())put({tracks:w.tracks()});w.close()}},"Use in this service")]})})
+   buttons:w=>hereBtns(w,{what:"mix",save:()=>mixSave(r,w,put),use:()=>{if(own||w.changed())put({tracks:w.tracks()});w.close()}})})})
   .catch(e=>toast("The song's tracks couldn't be read: "+e.message,true))}
 async function mixSave(r,w,put){const e=openInEditor({folder:r.folder});let session="",x=null,mine="";
  if(e){if(e.bwDirty()&&!(await askLeave("“"+r.title+"” is open in the Song editor with unsaved changes.",()=>e.bwSave())))return;session=e.bwSession()}
  try{mine=(await api("/song/"+enc(r.folder)+"/api/my-folder")).name||""}catch(z){}
  if((r.mixes||[]).some(n=>n.toLowerCase()===mine.toLowerCase()))mine="";
- const name=await askText("Save to "+(r.song_name||r.title),mine.slice(0,40),{yes:"Save",max:40,note:"Name the mix. It joins the song’s mixes, and this service plays it from there.",
+ const name=await askText("Save as a mix of "+(r.song_name||r.title),mine.slice(0,40),{yes:"Save",max:40,note:"Name the mix. It joins the song’s mixes, and this service plays it from there.",
   go:async n=>{x=await api("/api/service/mix/save",{song:r.folder,name:n,tracks:w.tracks(),session})}});
  if(!name||!x)return;w.close();r.mixes=x.mixes;r.default_mix=x.default_mix;if(e)loadEditor(r.folder,null,null,true,true);put(x.name);loadLibrary(true);
  toast("Saved “"+x.name+"” with "+(r.song_name||r.title)+".")}

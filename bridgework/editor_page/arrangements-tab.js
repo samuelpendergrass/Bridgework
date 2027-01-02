@@ -172,10 +172,10 @@ document.addEventListener("keydown",e=>{if(tab!=="arrange"||!S||e.target.isConte
  if(e.target.tagName==="BUTTON")return;
  if(e.key===" "&&!e.metaKey&&!e.ctrlKey){e.preventDefault();apPlay();return}
  if(a&&a.default&&S.made&&bsel.size===1&&(e.key==="Delete"||e.key==="Backspace")&&!madeBusy){e.preventDefault();madeDel(selList()[0]);return}
- if(a&&a.default&&S.made&&e.key==="Escape"){setSel([]);draw();return}
+ if(a&&a.default&&S.made&&e.key==="Escape"){e.preventDefault();setSel([]);draw();return}
  if(!a||isRO(a))return;
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="a"){e.preventDefault();setSel(a.sequence.map((_,i)=>i));draw();return}
  if(e.metaKey||e.ctrlKey||!bsel.size)return;
  if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();seqRemoveSel()}
- else if(e.key==="Escape"){setSel([]);draw()}
+ else if(e.key==="Escape"){e.preventDefault();setSel([]);draw()}
  else if((e.key==="ArrowLeft"||e.key==="ArrowRight")&&e.altKey){e.preventDefault();seqNudge(e.key==="ArrowLeft"?-1:1)}});
